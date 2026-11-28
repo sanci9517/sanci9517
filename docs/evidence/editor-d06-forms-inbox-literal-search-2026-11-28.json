@@ -65,7 +65,10 @@
       },
       "editor_core": {
         "run_id": 46180288506,
-        "status": "in_progress when last checked; not PASS"
+        "status": "success",
+        "source_sha": "63a86720c3e2553a16cf4c257526370611fd54d0",
+        "checked_at": "2026-11-28T19:46:59Z",
+        "url": "https://github.com/sanci9517/sanci9517/actions/runs/46180288506"
       }
     }
   },
@@ -76,5 +79,5 @@
     "d06_status": "OPEN / NOT CERTIFIED",
     "full_visual_editor_acceptance": "OPEN / DEFERRED until the complete planned Editor scope is implemented"
   },
-  "documentation_follow_up": "This evidence is persisted separately because the execution environment went offline after the runtime release. The 1.95 MB canonical master was not rewritten from a partial or remote Contents-API read; its append and updated latest-state header remain pending a complete writable checkout."
+  "documentation_follow_up": "2026-11-28 19:48 UTC readback: this evidence file is present on v2/foundation. Editor Core run 46180288506 completed SUCCESS for exact runtime source SHA 63a86720c3e2553a16cf4c257526370611fd54d0 at 19:46:59 UTC. The documentation-only commit 0fbb0e721aa56291976bdc5ad509e3870a991c3c has no Actions runs; Cloudflare readback still shows deployment 747556b4-a045-4c33-b775-f75b68c07eea with Worker version 19ce6955-4313-42eb-b54c-9eb2c21cb7ce at 100% traffic. The canonical 1.95 MB plan remains unchanged and was not rewritten from an incomplete checkout/API read; its latest-state header and the genuine dev-metrics run archive remain pending restoration of a writable full checkout. No new CI, deploy, database write, migration, R2 action, or cost was initiated in this follow-up."
 }
