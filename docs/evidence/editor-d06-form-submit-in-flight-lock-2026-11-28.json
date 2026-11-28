@@ -1,0 +1,63 @@
+{
+  "evidence_id": "editor-d06-form-submit-in-flight-lock-2026-11-28",
+  "date_utc": "2026-11-28",
+  "canonical_plan_point": "77.44.7.D / D-06 / WEB-020 Forms public submission",
+  "source_commit": "1d3c9e3f03cc600d3be93e5b250d01e7730dfb23",
+  "implementation": {
+    "runtime": "The public form now disables every control while a submission request is unresolved, ignores repeat submit events during that interval, and restores the prior control state while recalculating conditional fields when the request settles.",
+    "risk_fixed": "Previously only the submit button was disabled. A user could edit the submitted form while the request was in flight, then a successful response would reset the form and erase those later edits; a second submit event could also race the pending request.",
+    "regression": "A real Chromium test delays the response, verifies input and submit controls stay disabled, dispatches a second requestSubmit event and verifies only one request is sent, then confirms controls are restored after success.",
+    "scope": "No database/schema change, no retention or consent contract change, no new dependency, and no change to Save/Publish separation."
+  },
+  "local_checks": {
+    "npm run test:forms": "PASS; 5/5 files.",
+    "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser": "PASS; 3 browser files, 10/10 tests. The initial sandboxed Chromium attempt exited with SIGTRAP/setsockopt EPERM; the same suite passed with local browser execution permission.",
+    "CHROMIUM_PATH=/usr/bin/chromium node --test tests/browser/editor-form-public-page.test.js": "PASS; 8/8 tests, including the new in-flight lock regression.",
+    "npm run test:editor": "PASS; 25/25 files.",
+    "npm run typecheck": "PASS.",
+    "python3 scripts/build-feature-traceability.py --check": "PASS; 396/396 file mappings.",
+    "python3 scripts/check-canonical-plan.py": "PASS before the release follow-up; canonical plan still contains one 13-part master and 396 mappings.",
+    "python3 scripts/audit-active-plan-point.py": "PASS as accounting only; next cursor 77.44.7.D; functional acceptance remains NOT CERTIFIED.",
+    "git diff --check": "PASS.",
+    "npx wrangler deploy --dry-run": "PASS; Wrangler 4.130.0, 206 assets, 495.92 KiB / 122.28 KiB gzip."
+  },
+  "production_d1_preflight": {
+    "mode": "Cloudflare D1 Query API, SELECT-only.",
+    "queries": [
+      "SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name IN ('forms','form_revisions','form_submissions','form_submission_rate_limits') ORDER BY type,name",
+      "SELECT id,name,applied_at FROM d1_migrations ORDER BY id DESC LIMIT 3"
+    ],
+    "observed": "Forms service tables exist, form_submissions.id is TEXT PRIMARY KEY, latest migration marker is 0032_forms_service.sql (id 38), database size is 3883008 bytes.",
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false
+  },
+  "github": {
+    "repository_visibility": "public",
+    "branch": "v2/foundation",
+    "commit": "1d3c9e3f03cc600d3be93e5b250d01e7730dfb23",
+    "parent": "e265d401a519fa8e0ddd59f75670c1ffdc4de9b9",
+    "push": "Normal fast-forward; branch API readback verified exact source SHA.",
+    "ci": {
+      "production_source_smoke": { "run_id": 46186418216, "status": "success" },
+      "canonical_plan_active_point_audit": { "run_id": 46186418265, "status": "success" },
+      "canonical_creator_platform_plan": { "run_id": 46186418260, "status": "success" },
+      "twitch_integration_check": { "run_id": 46186418257, "status": "success" },
+      "f0_baseline_checks": { "run_id": 46186418201, "status": "success" },
+      "editor_core_test": { "run_id": 46186418246, "status": "in_progress", "note": "Forms, Editor unit, typecheck, D1 ledger, R2 API, and showcase steps passed; isolated Worker/R2 test is running, followed by layout and other suites." }
+    }
+  },
+  "production": {
+    "deployment_id": "16714310-7124-4959-925e-31153016b473",
+    "worker_version_id": "c4844364-4938-4202-a625-f96bf61cc9d1",
+    "worker_version_number": 4238,
+    "traffic_percent": 100,
+    "health": "Direct read-only GET of /api/health?release=1d3c9e3f03cc600d3be93e5b250d01e7730dfb23 returned HTTP 200 and {ok:true,service:sanci9517-streamer-brand,version:2.0.0,server:cloudflare-worker}.",
+    "public_assets": {
+      "public/assets/page-renderer.js": { "expected_sha256": "b223ada505ba0997e6a9de8e7a8ee5d102b58c86c77caeddd2733fca2ef70e37", "live_sha256": "b223ada505ba0997e6a9de8e7a8ee5d102b58c86c77caeddd2733fca2ef70e37", "match": true },
+      "public/visual-page.html": { "expected_sha256": "ef6d7722d05ee24e9b3868081bf65ea927850e2fa0ca6c01b635158e1d234d68", "live_sha256": "ef6d7722d05ee24e9b3868081bf65ea927850e2fa0ca6c01b635158e1d234d68", "match": true }
+    }
+  },
+  "acceptance": "This is one released Forms slice. D-06, D-01–D-07, 77.44.7.D, WEB-020 complete-contract acceptance, and complete Visual Editor acceptance remain OPEN / NOT CERTIFIED. Save and Publish remain separate; manual/physical Editor acceptance remains deferred until the full Editor scope is implemented.",
+  "cost": "No paid service, D1 mutation, R2 deletion, or new dependency was used. Public-repository standard GitHub hosted runner workflows were triggered only by the normal fast-forward push."
+}

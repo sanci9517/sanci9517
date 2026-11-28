@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261128201215-198205ff",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-11-28T20:12:15.779Z",
+  "finished_at": "2026-11-28T20:31:16.249Z",
+  "wall_seconds": 1140,
+  "paused_seconds": 114,
+  "measured_seconds": 1026,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "In-flight Forms submit now locks controls and ignores duplicates. Local Forms 5/5, browser 10/10, Editor unit 25/25 and typecheck pass. Source 1d3c9e3f is deployed on Worker c4844364 at 100%; health/assets verified. Editor Core CI still runs isolated Worker/R2 and layout steps.",
+  "evidence": [
+    "docs/evidence/editor-d06-form-submit-in-flight-lock-2026-11-28.json"
+  ],
+  "checks": "Forms 5/5; browser 10/10; Editor 25/25; typecheck; Wrangler dry-run 206 assets; SELECT-only D1 0 writes; plan 17/17; traceability 396/396; production smoke PASS; Editor Core IN_PROGRESS",
+  "started_revision": "63a86720c3e2553a16cf4c257526370611fd54d0",
+  "finished_revision": "1d3c9e3f03cc600d3be93e5b250d01e7730dfb23",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

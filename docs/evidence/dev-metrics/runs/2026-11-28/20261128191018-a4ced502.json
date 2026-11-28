@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261128191018-a4ced502",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-11-28T19:10:18.802Z",
+  "finished_at": "2026-11-28T19:15:53.565Z",
+  "wall_seconds": 335,
+  "paused_seconds": 0,
+  "measured_seconds": 335,
+  "status": "pass",
+  "kind": "code",
+  "summary": "Javítva a Forms Inbox és CSV export keresésének szó szerinti LIKE wildcard kezelése; százalék, aláhúzás és escape-karakter regressziókat fed le.",
+  "evidence": [
+    "src/routes/admin/forms.ts",
+    "tests/forms-routes.test.js"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "cc9033566c9a90a1bdda85f2899ba08600ba2fef",
+  "finished_revision": "cc9033566c9a90a1bdda85f2899ba08600ba2fef",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
