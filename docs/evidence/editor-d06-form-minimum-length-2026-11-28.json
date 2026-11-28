@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "evidence_id": "editor-d06-form-minimum-length-2026-11-28",
+  "date_utc": "2026-11-28",
+  "canonical_plan_point": "77.44.7.D / D-06 / 77.44.4.5 Forms validation",
+  "status": "RUNTIME DEPLOYED; exact-source production health and changed-asset SHA checks PASSED; Editor Core hosted CI still IN_PROGRESS; complete Visual Editor acceptance OPEN / NOT CERTIFIED.",
+  "scope": "Adds the planned optional minimum character length to text-like Forms fields as schema v5. This is one D-06 Forms feature slice, not completion of the complete Forms contract or Visual Editor.",
+  "source": {
+    "repository": "sanci9517/sanci9517",
+    "branch": "v2/foundation",
+    "base_sha": "65f4371bd8c5db203deeb7f57a96796bfa57f382",
+    "runtime_commit": "f9f35159cb59dc1dbc18d00e6915438aee741b71",
+    "parent": "65f4371bd8c5db203deeb7f57a96796bfa57f382",
+    "push": "Normal fast-forward; GitHub branch API readback resolved v2/foundation to the runtime commit."
+  },
+  "implementation": {
+    "contract": "Forms schema v5 adds optional integer minLength 1..effective maxLength for text, email, tel, url, and textarea only. Schemas v1-v4 remain accepted unchanged when minLength is absent; earlier versions reject minLength; unsupported versions and non-string field usage fail closed. Server submissions trim values and reject values shorter than minLength with FORM_FIELD_TOO_SHORT. Schema v5 also retains schema v4 bounded-number behavior.",
+    "inspector": "Forms Inspector exposes an optional Hungarian-labeled minimum-length field and displays it in the inert preview. A minimum above the maximum disables Save and announces the constraint. The first explicit minimum upgrades the definition to schema v5. Changing to a non-string field removes incompatible length settings. Save remains separate from Publish.",
+    "public_rendering": "Public controls receive native minlength. Before native constraint validation, the renderer synchronizes trim-aware custom validity so whitespace padding cannot pass the browser check while failing server normalization. Accessible errors announce the minimum; the Worker independently enforces the same rule.",
+    "data_safety": "No production D1 migration or data write, no production R2 operation, no new dependency, and no change to form-submission storage or Save/Publish semantics."
+  },
+  "checks": {
+    "npm run test:forms": "PASS; 5/5 Forms test files, including v5 boundaries, legacy compatibility, unsupported types, trim enforcement and v4 numeric-bound compatibility under v5.",
+    "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser": "PASS; all 3 browser files, 11/11 tests, including public accessible minLength validation, Inspector invalid-bound/save behavior, and Admin inbox regression.",
+    "npm run test:editor": "PASS; 25/25 Editor test files.",
+    "npm run typecheck": "PASS.",
+    "python3 tests/plan-contract.test.py": "PASS; 17/17 tests.",
+    "python3 scripts/check-canonical-plan.py": "PASS; one complete 13-file master, one current cursor, acceptance NOT CERTIFIED.",
+    "python3 scripts/build-feature-traceability.py --check": "PASS; 396/396 mappings.",
+    "python3 scripts/audit-active-plan-point.py": "PASS as accounting only; current cursor 77.44 / WEB-011, next 77.44.7.D; acceptance NOT CERTIFIED.",
+    "npm run test:web013:migration-gate": "PASS; deploy:safe is guarded and does not apply production D1 migrations.",
+    "node --check changed JavaScript and test files; git diff --check": "PASS.",
+    "Wrangler 4.130.0 deploy --dry-run": "PASS; 206 assets read, 498.19 KiB / 122.56 KiB gzip, no deployment from dry-run. Wrangler emitted a sandbox EROFS warning for its read-only /home/agent log path but exited 0.",
+    "exact-SHA Editor Core GitHub Actions": "IN_PROGRESS at the isolated Worker media upload step when recorded. Typecheck, Editor core, Forms schema/routes, Forms Inspector/public Chromium, offline D1 ledger, private R2 media API, and showcase unit/Chromium steps had succeeded. Full workflow is not reported PASS.",
+    "exact-SHA GitHub runs": {
+      "canonical_creator_platform_plan": {"run_id": 46191931591, "status": "completed", "conclusion": "success"},
+      "canonical_plan_active_point_audit": {"run_id": 46191931623, "status": "completed", "conclusion": "success"},
+      "production_worker_source_smoke": {"run_id": 46191931586, "status": "completed", "conclusion": "success"},
+      "f0_baseline_checks": {"run_id": 46191931537, "status": "completed", "conclusion": "success"},
+      "twitch_integration_check": {"run_id": 46191931543, "status": "completed", "conclusion": "success"},
+      "editor_core_test": {"run_id": 46191931512, "status": "in_progress", "conclusion": null}
+    }
+  },
+  "production_preflight": {
+    "method": "Cloudflare D1 Query API; SELECT-only.",
+    "queries": [
+      "SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name IN ('forms','form_revisions','form_submissions','form_submission_rate_limits') ORDER BY type,name",
+      "SELECT id,name,applied_at FROM d1_migrations ORDER BY id DESC LIMIT 3"
+    ],
+    "observed": "Forms tables and submission id primary key exist. Latest migration ledger entries: 0032_forms_service.sql (id 38), 0031_media_archive_malformed_json_guard.sql (id 37), 0030_media_library_organization.sql (id 36). Database size remained 3,883,008 bytes.",
+    "schema_query_rows_read": 168,
+    "ledger_rows_read": 3,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false
+  },
+  "release": {
+    "automatic_cloudflare_build": {
+      "build_uuid": "5f96e1b0-9c29-49f5-bbc8-95ff0468e48a",
+      "source_sha": "f9f35159cb59dc1dbc18d00e6915438aee741b71",
+      "outcome": "success",
+      "command": "npm run typecheck && npm run deploy:safe"
+    },
+    "deployment": {
+      "deployment_id": "67f380aa-e863-475e-bbb5-8245a92e990b",
+      "worker_version_id": "044fa389-07b8-4fe6-a4f8-718b8cea826f",
+      "traffic_percent": 100,
+      "verified_by": "Cloudflare Workers deployment API readback"
+    },
+    "production_health": {
+      "url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health?release=f9f35159cb59dc1dbc18d00e6915438aee741b71",
+      "http_status": 200,
+      "body": {"ok": true, "service": "sanci9517-streamer-brand", "version": "2.0.0", "server": "cloudflare-worker"}
+    },
+    "changed_public_asset_sha256": {
+      "public/assets/page-renderer.js": {
+        "source": "11544bbad34d72d2caddc08a982c2b02e5879aa7d7b068912adb136ac35c916d",
+        "production": "11544bbad34d72d2caddc08a982c2b02e5879aa7d7b068912adb136ac35c916d",
+        "match": true
+      },
+      "public/editor-v2/ui/forms-inspector.js": {
+        "source": "a474b80dd7489cec0f472e7782a4798ffbc127d1fff1d1495ef565e1a0bbf19e",
+        "production": "a474b80dd7489cec0f472e7782a4798ffbc127d1fff1d1495ef565e1a0bbf19e",
+        "match": true
+      }
+    }
+  },
+  "acceptance": {
+    "D06": "OPEN / NOT CERTIFIED",
+    "D01_D07": "OPEN / NOT CERTIFIED",
+    "complete_visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_physical_acceptance": "DEFERRED until all planned Editor functionality is implemented",
+    "save_publish": "separate and unchanged"
+  },
+  "cost_huf": 0,
+  "quota": "No paid service was used. Required exact-SHA CI ran through repository workflows; remaining GitHub free-minute quota was not available from the checked APIs."
+}
