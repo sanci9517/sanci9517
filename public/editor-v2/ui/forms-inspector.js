@@ -53,11 +53,23 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
   let dirty = false;
 
   const announce = text => { status.textContent = text; };
+  const numericRangesValid = () => (selected?.definition.fields || []).every(field =>
+    field.type !== "number" ||
+    ((field.min === undefined || (Number.isFinite(field.min) && Math.abs(field.min) <= 1_000_000_000_000)) &&
+     (field.max === undefined || (Number.isFinite(field.max) && Math.abs(field.max) <= 1_000_000_000_000)) &&
+     (field.min === undefined || field.max === undefined || field.min <= field.max)));
   const jsonCall = (action, definition) => requestJson("/api/admin/forms", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action, formId: selected.id, expectedVersion, definition })
   });
-  const markDirty = () => { dirty = true; saveButton.disabled = !selected || selected.status === "archived"; publishButton.disabled = true; renderPreview(); };
+  const markDirty = () => {
+    dirty = true;
+    const rangesValid = numericRangesValid();
+    saveButton.disabled = !selected || selected.status === "archived" || !rangesValid;
+    if (!rangesValid) announce("A számmező minimuma nem lehet nagyobb a maximumánál; javítsd a határértékeket a mentéshez.");
+    publishButton.disabled = true;
+    renderPreview();
+  };
   const saveButton = document.createElement("button"); saveButton.type = "button"; saveButton.textContent = "Űrlap piszkozat mentése"; saveButton.disabled = true;
   const publishButton = document.createElement("button"); publishButton.type = "button"; publishButton.textContent = "Űrlap publikálása"; publishButton.disabled = true;
   const archiveButton = document.createElement("button"); archiveButton.type = "button"; archiveButton.textContent = "Űrlap archiválása"; archiveButton.disabled = true;
@@ -132,9 +144,10 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
         const previousType = field.type;
         field.type = type.value;
         if (field.type === "slider") {
-          definition.schemaVersion = 3;
+          if (previousType === "number") { delete field.min; delete field.max; }
+          definition.schemaVersion = Math.max(definition.schemaVersion || 1, 3);
           field.min ??= 0; field.max ??= 100; field.step ??= 1;
-        } else if (previousType === "slider") {
+        } else if (previousType === "slider" || previousType === "number") {
           delete field.min; delete field.max; delete field.step;
         }
         if (previousType !== field.type) {
@@ -180,6 +193,25 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
         maxInput.input.onchange = () => { field.max = Number(maxInput.input.value); markDirty(); };
         stepInput.input.onchange = () => { field.step = Number(stepInput.input.value); markDirty(); };
         card.append(minInput.wrapper, maxInput.wrapper, stepInput.wrapper);
+      } else if (field.type === "number") {
+        const minInput = control("input", "Szám minimumértéke", field.min ?? "", { type: "number", maxLength: 16 });
+        const maxInput = control("input", "Szám maximumértéke", field.max ?? "", { type: "number", maxLength: 16 });
+        for (const input of [minInput.input, maxInput.input]) {
+          input.step = "any"; input.min = "-1000000000000"; input.max = "1000000000000";
+        }
+        minInput.input.onchange = () => {
+          if (minInput.input.value === "") delete field.min;
+          else field.min = Number(minInput.input.value);
+          if (minInput.input.value !== "" || maxInput.input.value !== "") definition.schemaVersion = 4;
+          markDirty();
+        };
+        maxInput.input.onchange = () => {
+          if (maxInput.input.value === "") delete field.max;
+          else field.max = Number(maxInput.input.value);
+          if (minInput.input.value !== "" || maxInput.input.value !== "") definition.schemaVersion = 4;
+          markDirty();
+        };
+        card.append(minInput.wrapper, maxInput.wrapper);
       }
       const conditionLabel = document.createElement("label"); conditionLabel.className = "form-inspector-field";
       const conditionCaption = document.createElement("span"); conditionCaption.textContent = "Feltételes megjelenítés";
@@ -418,6 +450,10 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
         if (type === "slider") {
           control.min = String(field.min ?? 0); control.max = String(field.max ?? 100); control.step = String(field.step ?? 1);
           control.value = String((Number(field.min ?? 0) + Number(field.max ?? 100)) / 2);
+        } else if (type === "number") {
+          if (Number.isFinite(field.min)) control.min = String(field.min);
+          if (Number.isFinite(field.max)) control.max = String(field.max);
+          control.step = "any";
         }
         if (control.type !== "checkbox" && type !== "slider") { control.maxLength = maxLength; control.placeholder = label; }
         wrapper.append(control);

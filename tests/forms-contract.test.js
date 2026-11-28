@@ -41,7 +41,7 @@ test("legacy email field lengths normalize to the address limit without rejectin
 
 test("unsupported versions, field types, duplicate IDs, and external actions fail closed", () => {
   const cases = [
-    value => { value.schemaVersion = 4; },
+    value => { value.schemaVersion = 5; },
     value => { value.fields[0].type = "file"; },
     value => { value.fields[1].id = "email"; },
     value => { value.action = "https://attacker.test/collect"; },
@@ -366,6 +366,37 @@ test("number fields accept finite bounded numeric values and reject malformed or
   assert.equal(missing.ok, false);
   assert.equal(missing.code, "FORM_FIELD_REQUIRED");
   assert.equal(missing.fieldId, "viewers");
+});
+
+test("number field min/max use schema v4 and are enforced again by the server", () => {
+  const input = validDefinition();
+  input.schemaVersion = 4;
+  input.fields.push({ id: "viewers", type: "number", label: "Nézőszám", required: false, min: 1.5, max: 250 });
+  const normalized = normalizeFormDefinition(input);
+  assert.equal(normalized.ok, true);
+  assert.deepEqual({ min: normalized.value.fields.at(-1).min, max: normalized.value.fields.at(-1).max }, { min: 1.5, max: 250 });
+
+  for (const [value, code] of [[1.49, "FORM_NUMBER_OUT_OF_RANGE"], [250.01, "FORM_NUMBER_OUT_OF_RANGE"], ["nope", "INVALID_FORM_NUMBER"]]) {
+    const result = normalizeFormSubmission(normalized.value, {
+      values: { email: "creator@example.com", message: "Szia", viewers: value }, consentAccepted: true
+    });
+    assert.equal(result.ok, false, String(value));
+    assert.equal(result.code, code, String(value));
+    assert.equal(result.fieldId, "viewers");
+  }
+
+  const backwardsCompatibility = validDefinition();
+  backwardsCompatibility.fields.push({ id: "viewers", type: "number", label: "Nézőszám", required: false });
+  assert.equal(normalizeFormDefinition(backwardsCompatibility).ok, true, "unbounded legacy number fields stay valid");
+  backwardsCompatibility.fields.at(-1).min = 1;
+  assert.equal(normalizeFormDefinition(backwardsCompatibility).code, "FORM_NUMBER_SCHEMA_VERSION_REQUIRED");
+
+  const invalidBounds = structuredClone(input);
+  invalidBounds.fields.at(-1).min = 251;
+  assert.equal(normalizeFormDefinition(invalidBounds).code, "INVALID_FORM_FIELD_RANGE");
+  const nonFiniteBound = structuredClone(input);
+  nonFiniteBound.fields.at(-1).max = Number.POSITIVE_INFINITY;
+  assert.equal(normalizeFormDefinition(nonFiniteBound).code, "INVALID_FORM_FIELD_RANGE");
 });
 
 test("slider fields enforce a versioned finite range and normalize only in-range step-aligned values", () => {

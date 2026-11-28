@@ -11,7 +11,7 @@ import { execute } from '../../public/editor-v2/core/commands.js';
 
 const formId = '11111111-1111-4111-8111-111111111111';
 const formDefinition = {
-  schemaVersion: 3, name: 'Kapcsolat',
+  schemaVersion: 4, name: 'Kapcsolat',
   fields: [
     { id: 'email', type: 'email', label: 'E-mail', required: true, maxLength: 254 },
     { id: 'message', type: 'textarea', label: 'Üzenet', required: true, maxLength: 2000 },
@@ -20,7 +20,7 @@ const formDefinition = {
     { id: 'contact', type: 'radio', label: 'Kapcsolat módja', required: true, options: ['E-mail', 'Telefon'] },
     { id: 'event-date', type: 'date', label: 'Időpont', required: true },
     { id: 'phone', type: 'tel', label: 'Telefonszám', required: false, maxLength: 40 },
-    { id: 'viewers', type: 'number', label: 'Nézőszám', required: false },
+    { id: 'viewers', type: 'number', label: 'Nézőszám', required: false, min: 0, max: 500 },
     { id: 'intensity', type: 'slider', label: 'Intenzitás', required: true, min: 0, max: 10, step: 0.5 },
     { id: 'website', type: 'url', label: 'Weboldal', required: false, maxLength: 2048 }
   ],
@@ -133,6 +133,8 @@ test('public form renders only data, enforces browser consent and submits first-
   const viewers = region.getByLabel('Nézőszám', { exact: true });
   assert.equal(await viewers.getAttribute('type'), 'number', 'number fields use the native numeric input');
   assert.equal(await viewers.getAttribute('step'), 'any', 'number fields accept decimal values without an implicit integer-only constraint');
+  assert.equal(await viewers.getAttribute('min'), '0', 'number fields expose the schema minimum to native validation');
+  assert.equal(await viewers.getAttribute('max'), '500', 'number fields expose the schema maximum to native validation');
   await viewers.fill('125.5');
   const intensity = region.getByLabel('Intenzitás', { exact: true });
   assert.equal(await intensity.getAttribute('type'), 'range', 'slider fields use a native accessible range control');
@@ -151,6 +153,13 @@ test('public form renders only data, enforces browser consent and submits first-
   assert.equal(await region.locator('img,script,b').count(), 0, 'form copy is rendered as text, not interpreted markup');
   assert.equal(await region.locator('.creator-form-consent a').count(), 0, 'privacy link is not nested in the checkbox label');
   assert.equal(await region.getByRole('link', { name: 'Adatkezelési tájékoztató' }).getAttribute('href'), 'https://creator.test/privacy');
+  await viewers.fill('501');
+  await region.getByLabel('Elfogadom az adatkezelési <szabályokat>.').check();
+  await region.getByRole('button', { name: 'Küldés' }).click();
+  assert.equal(f.submissions.length, 0, 'native numeric bounds prevent an out-of-range public submission');
+  assert.match(await region.getByRole('alert').textContent(), /Nézőszám/);
+  await viewers.fill('125.5');
+  await region.getByLabel('Elfogadom az adatkezelési <szabályokat>.').uncheck();
   await region.getByRole('button', { name: 'Küldés' }).click();
   assert.equal(f.submissions.length, 0, 'required consent blocks a public submit');
   await region.getByLabel('Elfogadom az adatkezelési <szabályokat>.').check();

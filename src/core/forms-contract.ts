@@ -8,6 +8,7 @@
 export const FORM_SCHEMA_VERSION = 1 as const;
 export const CONDITIONAL_FORM_SCHEMA_VERSION = 2 as const;
 export const RANGE_FORM_SCHEMA_VERSION = 3 as const;
+export const BOUNDED_NUMBER_FORM_SCHEMA_VERSION = 4 as const;
 export const MAX_FORM_FIELDS = 24;
 export const MAX_FORM_OPTIONS = 20;
 export const MAX_FORM_EMAIL_LENGTH = 254;
@@ -32,7 +33,7 @@ export type FormFieldDefinition = {
 };
 
 export type FormDefinition = {
-  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION;
+  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION;
   name: string;
   fields: FormFieldDefinition[];
   consent: {
@@ -131,7 +132,7 @@ const validEmailFieldValue = (value: string): boolean => {
 
 export function normalizeFormDefinition(input: unknown): FormValidationResult<FormDefinition> {
   if (!isRecord(input) || !hasOnlyKeys(input, ["schemaVersion", "name", "fields", "consent", "successMessage", "retentionDays"]) ||
-      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION)) {
+      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION)) {
     return { ok: false, code: "UNSUPPORTED_FORM_SCHEMA_VERSION" };
   }
   const schemaVersion = input.schemaVersion;
@@ -186,7 +187,7 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
       return { ok: false, code: "UNEXPECTED_FORM_FIELD_OPTIONS", fieldId: raw.id };
     }
     if (raw.type === "slider") {
-      if (schemaVersion !== RANGE_FORM_SCHEMA_VERSION) return { ok: false, code: "FORM_SLIDER_SCHEMA_VERSION_REQUIRED", fieldId: raw.id };
+      if (schemaVersion < RANGE_FORM_SCHEMA_VERSION) return { ok: false, code: "FORM_SLIDER_SCHEMA_VERSION_REQUIRED", fieldId: raw.id };
       if (typeof raw.min !== "number" || typeof raw.max !== "number" || typeof raw.step !== "number" ||
           !Number.isFinite(raw.min) || !Number.isFinite(raw.max) || !Number.isFinite(raw.step) ||
           Math.abs(raw.min) > 1_000_000_000_000 || Math.abs(raw.max) > 1_000_000_000_000 ||
@@ -200,6 +201,18 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
       field.min = raw.min;
       field.max = raw.max;
       field.step = raw.step;
+    } else if (raw.type === "number") {
+      if (raw.min !== undefined || raw.max !== undefined) {
+        if (schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION) return { ok: false, code: "FORM_NUMBER_SCHEMA_VERSION_REQUIRED", fieldId: raw.id };
+        if ((raw.min !== undefined && (typeof raw.min !== "number" || !Number.isFinite(raw.min) || Math.abs(raw.min) > 1_000_000_000_000)) ||
+            (raw.max !== undefined && (typeof raw.max !== "number" || !Number.isFinite(raw.max) || Math.abs(raw.max) > 1_000_000_000_000)) ||
+            (raw.min !== undefined && raw.max !== undefined && (raw.max as number) < (raw.min as number))) {
+          return { ok: false, code: "INVALID_FORM_FIELD_RANGE", fieldId: raw.id };
+        }
+        if (raw.min !== undefined) field.min = raw.min as number;
+        if (raw.max !== undefined) field.max = raw.max as number;
+      }
+      if (raw.step !== undefined) return { ok: false, code: "UNEXPECTED_FORM_FIELD_RANGE", fieldId: raw.id };
     } else if (raw.min !== undefined || raw.max !== undefined || raw.step !== undefined) {
       return { ok: false, code: "UNEXPECTED_FORM_FIELD_RANGE", fieldId: raw.id };
     }
@@ -291,6 +304,9 @@ export function normalizeFormSubmission(
     if (field.type === "number" || field.type === "slider") {
       const normalized = normalizeNumberFieldValue(value);
       if (normalized === null) return { ok: false, code: "INVALID_FORM_NUMBER", fieldId: field.id };
+      if (field.type === "number" && ((field.min !== undefined && normalized < field.min) || (field.max !== undefined && normalized > field.max))) {
+        return { ok: false, code: "FORM_NUMBER_OUT_OF_RANGE", fieldId: field.id };
+      }
       if (field.type === "slider") {
         if (normalized < field.min! || normalized > field.max!) {
           return { ok: false, code: "FORM_SLIDER_OUT_OF_RANGE", fieldId: field.id };

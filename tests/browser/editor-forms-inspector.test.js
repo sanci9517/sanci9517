@@ -255,4 +255,31 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.equal(publishedVersion, 2);
   assert.deepEqual(pageDraft.props, { formId, formBindingVersion: 1 });
   assert.deepEqual(publishedPageSnapshot.props, {}, "publishing a form still does not publish the page");
+
+  await page.getByRole("button", { name: "Mező hozzáadása" }).click();
+  const boundedNumber = cards.nth(2);
+  await boundedNumber.getByLabel("Mezőtípus").selectOption("number");
+  const minimum = boundedNumber.getByLabel("Szám minimumértéke");
+  const maximum = boundedNumber.getByLabel("Szám maximumértéke");
+  await minimum.fill("2.5");
+  await maximum.fill("9");
+  await maximum.press("Tab", { timeout: 1_000 });
+  assert.equal(await preview.getByLabel("Új mező").getAttribute("min"), "2.5");
+  assert.equal(await preview.getByLabel("Új mező").getAttribute("max"), "9");
+  assert.equal(await preview.getByLabel("Új mező").getAttribute("step"), "any");
+  assert.equal(await preview.getByLabel("Új mező").isDisabled(), true, "the preview remains inert with numeric bounds");
+  await minimum.fill("10");
+  await minimum.press("Tab", { timeout: 1_000 });
+  assert.equal(await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).isDisabled(), true,
+    "inverted minimum and maximum cannot be saved");
+  await minimum.fill("3");
+  await minimum.press("Tab", { timeout: 1_000 });
+  const save = page.getByRole("button", { name: "Űrlap piszkozat mentése" });
+  assert.equal(await save.isDisabled(), false);
+  await save.click();
+  await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v3" }).waitFor();
+  assert.equal(storedDefinition.schemaVersion, 4);
+  assert.deepEqual({ min: storedDefinition.fields[2].min, max: storedDefinition.fields[2].max }, { min: 3, max: 9 });
+  assert.deepEqual(formActions, ["save", "publish", "save"]);
+  assert.equal(publishedVersion, 2, "saving new numeric constraints does not publish them");
 });
