@@ -54,6 +54,8 @@ async function fixture(t, { withSubmitInteraction = false, definitionOverride = 
   const submissionKeys = [];
   const acceptedSubmissions = new Map();
   let submissionOutcome = 'success';
+  let resolveSubmissionStarted;
+  let releasePendingSubmission;
   const publicRoot = resolve(import.meta.dirname, '../../public');
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost');
@@ -70,6 +72,8 @@ async function fixture(t, { withSubmitInteraction = false, definitionOverride = 
         let body = ''; for await (const chunk of request) body += chunk;
         const values = JSON.parse(body), key = request.headers['idempotency-key'];
         submissions.push(values); submissionKeys.push(key);
+        resolveSubmissionStarted?.(); resolveSubmissionStarted = undefined;
+        if (submissionOutcome === 'delayed-success') await new Promise(resolve => { releasePendingSubmission = resolve; });
         if (submissionOutcome === 'accepted-response-lost') {
           if (!acceptedSubmissions.has(key)) {
             acceptedSubmissions.set(key, values);
@@ -80,7 +84,7 @@ async function fixture(t, { withSubmitInteraction = false, definitionOverride = 
           }
           return json({ ok: true, data: { submitted: true, message: activeDefinition.successMessage } });
         }
-        if (submissionOutcome !== 'success') return json({ ok: false, error: { message: 'A beküldés most nem sikerült.' } }, 503);
+        if (!['success', 'delayed-success'].includes(submissionOutcome)) return json({ ok: false, error: { message: 'A beküldés most nem sikerült.' } }, 503);
         acceptedSubmissions.set(key, values);
         return json({ ok: true, data: { submitted: true, message: activeDefinition.successMessage } });
       }
@@ -102,7 +106,9 @@ async function fixture(t, { withSubmitInteraction = false, definitionOverride = 
   page.on('pageerror', error => { throw error; });
   return { page, base: `http://127.0.0.1:${server.address().port}`, submissions, submissionKeys,
     acceptedSubmissionCount: () => acceptedSubmissions.size, getFormReads: () => formGetCount, tabsId,
-    setSubmissionOutcome: outcome => { submissionOutcome = outcome; } };
+    setSubmissionOutcome: outcome => { submissionOutcome = outcome; },
+    waitForSubmissionStart: () => new Promise(resolve => { resolveSubmissionStarted = resolve; }),
+    releaseSubmission: () => releasePendingSubmission?.() };
 }
 
 test('public form renders only data, enforces browser consent and submits first-party values', async t => {
@@ -334,6 +340,36 @@ test('a retry after the server accepts but its response is lost reuses the key; 
   await region.getByRole('status').filter({ hasText: 'Köszönöm a megkeresést.' }).waitFor();
   assert.notEqual(f.submissionKeys[2], firstKey, 'a successful submit or payload edit must never reuse the previous key');
   assert.equal(f.acceptedSubmissionCount(), 2, 'edited content is a distinct deliberate submission');
+});
+
+test('in-flight submission locks fields and ignores duplicate submit events until the response settles', async t => {
+  const f = await fixture(t);
+  await f.page.goto(f.base + '/p/forms-test');
+  const region = f.page.getByRole('region', { name: 'Írj a Sanci9517-nek' });
+  await region.waitFor();
+  await region.getByRole('textbox', { name: 'E-mail', exact: true }).fill('creator@example.test');
+  await region.getByLabel('Üzenet', { exact: true }).fill('A beküldés alatt rögzített üzenet');
+  await region.getByLabel('Téma', { exact: true }).selectOption('Együttműködés');
+  await region.getByLabel('Telefon', { exact: true }).check();
+  await region.getByLabel('Időpont', { exact: true }).fill('2024-02-29');
+  await region.getByLabel('Intenzitás', { exact: true }).evaluate(element => { element.value = '5'; element.dispatchEvent(new Event('input', { bubbles: true })); });
+  await region.getByLabel('Elfogadom az adatkezelési <szabályokat>.').check();
+
+  f.setSubmissionOutcome('delayed-success');
+  const started = f.waitForSubmissionStart();
+  await region.getByRole('button', { name: 'Küldés' }).click();
+  await started;
+  assert.equal(f.submissions.length, 1);
+  assert.equal(await region.getByRole('textbox', { name: 'E-mail', exact: true }).isDisabled(), true,
+    'users cannot edit values after the request snapshot is sent');
+  assert.equal(await region.getByRole('button', { name: 'Küldés' }).isDisabled(), true);
+  await region.locator('form').evaluate(form => form.requestSubmit());
+  assert.equal(f.submissions.length, 1, 'a second submit event cannot race the pending request');
+
+  f.releaseSubmission();
+  await region.getByRole('status').filter({ hasText: 'Köszönöm a megkeresést.' }).waitFor();
+  assert.equal(await region.getByRole('textbox', { name: 'E-mail', exact: true }).isDisabled(), false,
+    'controls are restored after the response settles');
 });
 
 test('draft preview displays an inert form notice and never reads or submits the public form API', async t => {

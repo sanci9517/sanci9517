@@ -365,6 +365,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
    // Keep one opaque request key for a retry after an ambiguous network
    // failure. A changed payload or accepted submission starts a new attempt.
    let pendingSubmission=null;
+   let submissionInFlight=false;
    const validationMessage=(control,label)=>{
     const validity=control.validity;
     if(validity.valueMissing)return label==='Adatkezelési hozzájárulás'?'A beküldéshez el kell fogadnod az adatkezelési feltételeket.':`A(z) „${label}” mező kitöltése kötelező.`;
@@ -427,7 +428,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
     form.addEventListener('input',()=>{updateConditionalFields();if(!errorSummary.hidden)updateValidationErrors()});
     form.addEventListener('change',()=>{updateConditionalFields();if(!errorSummary.hidden)updateValidationErrors()});
    form.addEventListener('submit',async event=>{
-     event.preventDefault();updateConditionalFields();if(!form.checkValidity()){updateValidationErrors({focus:true});return}updateValidationErrors();submit.disabled=true;status.textContent='Küldés…';
+     event.preventDefault();if(submissionInFlight)return;updateConditionalFields();if(!form.checkValidity()){updateValidationErrors({focus:true});return}updateValidationErrors();submissionInFlight=true;const disabledBeforeSubmit=[...form.elements].map(control=>control.disabled);for(const control of form.elements)control.disabled=true;status.textContent='Küldés…';
      const values=Object.fromEntries([...fieldControls].filter(([id])=>!fieldWrappers.get(id)?.hidden).map(([id,control])=>[id,control.classList?.contains('creator-form-radio-group')?(control.querySelector('input:checked')?.value||''):control.type==='checkbox'?control.checked:control.value]));
      const fingerprint=JSON.stringify({values,consentAccepted:consent.checked});
      if(!pendingSubmission||pendingSubmission.fingerprint!==fingerprint)pendingSubmission={fingerprint,key:crypto.randomUUID()};
@@ -445,7 +446,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
       form.reset();updateConditionalFields();status.textContent=typeof resultPayload.data?.message==='string'?resultPayload.data.message:'Köszönöm, a beküldés megérkezett.';
      emitAcceptedPublicFormSubmission(form);
     }catch(error){status.textContent=error?.message||'A beküldés most nem sikerült. Próbáld újra később.'}
-    finally{submit.disabled=false}
+    finally{[...form.elements].forEach((control,index)=>{control.disabled=disabledBeforeSubmit[index]});updateConditionalFields();submissionInFlight=false}
    });
   }catch{showError()}
  }
