@@ -104,6 +104,12 @@ function requiredString(value: unknown, maximum: number): value is string {
   return typeof value === "string" && value.trim().length > 0 && value.trim().length <= maximum;
 }
 
+function submissionSearchPattern(query: string): string {
+  // Search text is user input, not a LIKE expression. Escape the escape
+  // character first so literal percent/underscore characters stay literal.
+  return `%${query.replace(/[\\%_]/g, "\\$&")}%`;
+}
+
 function csvCell(value: unknown): string {
   const text = value === null || value === undefined ? "" : String(value);
   // Prefix spreadsheet formulas with a literal apostrophe before CSV quoting.
@@ -126,9 +132,9 @@ async function exportSubmissions(env: Env, siteId: string, formId: string, query
     FROM form_submissions s
     LEFT JOIN form_revisions r ON r.site_id=s.site_id AND r.form_id=s.form_id AND r.version=s.form_version
     WHERE s.site_id=? AND s.form_id=? AND s.expires_at>CURRENT_TIMESTAMP
-      AND (?='' OR lower(s.values_json) LIKE lower(?))
+      AND (?='' OR lower(s.values_json) LIKE lower(?) ESCAPE '\\')
     ORDER BY s.received_at DESC,s.id DESC LIMIT ?`)
-    .bind(siteId, formId, query, `%${query}%`, MAX_FORM_EXPORT_ROWS + 1)
+    .bind(siteId, formId, query, submissionSearchPattern(query), MAX_FORM_EXPORT_ROWS + 1)
     .all<Record<string, unknown>>();
   if (rows.results.length > MAX_FORM_EXPORT_ROWS) return error("FORM_EXPORT_TOO_LARGE", 413,
     `Az export legfeljebb ${MAX_FORM_EXPORT_ROWS} aktív beküldést tartalmazhat. Szűkítsd a keresést, és próbáld újra.`);
@@ -215,10 +221,10 @@ async function listSubmissions(request: Request, env: Env, siteId: string): Prom
       received_at AS receivedAt,expires_at AS expiresAt,reviewed_at AS reviewedAt
     FROM form_submissions
     WHERE site_id=? AND form_id=? AND expires_at>CURRENT_TIMESTAMP
-      AND (?='' OR lower(values_json) LIKE lower(?))
+      AND (?='' OR lower(values_json) LIKE lower(?) ESCAPE '\\')
       AND (?='' OR received_at<? OR (received_at=? AND id<?))
     ORDER BY received_at DESC,id DESC LIMIT ?`)
-    .bind(siteId, formId, query, `%${query}%`, beforeTime, beforeTime, beforeTime, beforeId, limit)
+    .bind(siteId, formId, query, submissionSearchPattern(query), beforeTime, beforeTime, beforeTime, beforeId, limit)
     .all<Record<string, unknown>>();
   const items: Array<Record<string, unknown> & { id: string; receivedAt: string; values: unknown }> = rows.results.map(row => {
     let values: unknown = {};

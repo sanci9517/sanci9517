@@ -559,3 +559,48 @@ test("form inbox returns only unexpired site-scoped rows, records status changes
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions WHERE id=?").get(submissionId).n, 0);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.delete'").get().n, 1);
 });
+
+test("submission inbox and CSV search treat LIKE wildcards as literal text", async t => {
+  const { db, env } = makeDb();
+  t.after(() => db.close());
+  bindPublishedForm(db);
+  await addSession(db, editorToken, "editor");
+  await addSession(db, adminToken, "admin");
+  const insert = db.prepare(`INSERT INTO form_submissions
+    (id,site_id,form_id,form_version,page_id,page_revision_id,values_json,consent_text,consent_version,consent_accepted_at,received_at,expires_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,?)`);
+  const add = message => {
+    const id = crypto.randomUUID();
+    insert.run(id, siteId, formId, 1, pageId, "page-revision-v1", JSON.stringify({ email: "test@example.test", message }),
+      "Hozzájárulási szöveg", "privacy-v1", "2026-11-28T12:00:00.000Z", "2999-01-01 00:00:00");
+    return id;
+  };
+  const percentId = add("100% complete");
+  add("100 percent complete");
+  const underscoreId = add("user_name");
+  add("username");
+  const backslashId = add("path\\name");
+  add("pathname");
+  const request = (token, url) => new Request(`https://creator.test${url}`, {
+    headers: { Cookie: `sanci9517_session=${token}`, "Sec-Fetch-Site": "same-origin" }
+  });
+
+  for (const [query, expectedId] of [["%", percentId], ["_", underscoreId], ["\\", backslashId]]) {
+    const inbox = await adminFormsRoute(request(editorToken,
+      `/api/admin/forms?submissions=${formId}&q=${encodeURIComponent(query)}`), env, siteId);
+    assert.equal(inbox.status, 200);
+    const items = (await inbox.json()).data.items;
+    assert.deepEqual(items.map(item => item.id), [expectedId], `inbox search ${query} is literal`);
+
+    const exported = await adminFormsRoute(new Request("https://creator.test/api/admin/forms", {
+      method: "POST",
+      headers: { Cookie: `sanci9517_session=${adminToken}`, Origin: "https://creator.test", "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "export", formId, query })
+    }), env, siteId);
+    assert.equal(exported.status, 200);
+    assert.equal(exported.headers.get("x-export-rows"), "1", `CSV search ${query} is literal`);
+    const csv = await exported.text();
+    assert.ok(csv.includes(expectedId));
+    assert.ok(!csv.includes(expectedId === percentId ? underscoreId : percentId));
+  }
+});
