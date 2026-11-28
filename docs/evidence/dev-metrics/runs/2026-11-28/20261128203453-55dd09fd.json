@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261128203453-55dd09fd",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-11-28T20:34:53.294Z",
+  "finished_at": "2026-11-28T20:55:15.519Z",
+  "wall_seconds": 1222,
+  "paused_seconds": 0,
+  "measured_seconds": 1222,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "D-06 határolt number Forms mező, regressionok, safe production deploy és exact health/asset SHA ellenőrzés; Editor Core CI még fut.",
+  "evidence": [
+    "docs/evidence/editor-d06-form-number-bounds-2026-11-28.json",
+    "023b5042546217d6aab5faf7335072899f580d3d"
+  ],
+  "checks": "Forms 5/5; Chromium 10/10; Editor 25/25; typecheck; canonical 13/13; contract 17/17; traceability 396/396; deploy:safe+health+assets PASS; Editor Core CI IN_PROGRESS",
+  "started_revision": "e20ce0b3a125603c476bb2a62c4c9fa1ce2f3923",
+  "finished_revision": "023b5042546217d6aab5faf7335072899f580d3d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

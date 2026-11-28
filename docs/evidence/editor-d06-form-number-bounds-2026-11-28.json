@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "evidence_id": "editor-d06-form-number-bounds-2026-11-28",
+  "date_utc": "2026-11-28",
+  "canonical_plan_point": "77.44.7.D / D-06 / WEB-020 Forms numeric field constraints",
+  "status": "RUNTIME DEPLOYED; exact-source production health and changed-asset SHA checks PASSED; complete Editor acceptance remains OPEN / NOT CERTIFIED.",
+  "scope": "Adds versioned min/max constraints to the already planned Forms number field. This is one D-06 feature slice, not completion of the complete Forms contract or Visual Editor.",
+  "source": {
+    "branch": "v2/foundation",
+    "base_sha": "e20ce0b3a125603c476bb2a62c4c9fa1ce2f3923",
+    "runtime_commit": "023b5042546217d6aab5faf7335072899f580d3d",
+    "parent": "e20ce0b3a125603c476bb2a62c4c9fa1ce2f3923",
+    "push": "Normal fast-forward; GitHub branch API readback resolved v2/foundation to the runtime commit."
+  },
+  "implementation": {
+    "contract": "Forms schema v4 accepts optional finite number min/max bounds up to absolute 1e12, rejects reversed/invalid bounds and number step, remains compatible with v3 sliders, and rejects out-of-range submissions server-side with FORM_NUMBER_OUT_OF_RANGE.",
+    "inspector": "Number fields expose Hungarian-labeled min/max controls and inert preview attributes. Invalid reversed ranges disable Save. Valid bounds save in schema v4; Save remains separate from Publish.",
+    "public_rendering": "Public number inputs receive their finite min/max attributes and keep step=any for decimal values. Browser constraint validation prevents an out-of-range request; server normalization independently enforces the same bounds.",
+    "data_safety": "No production D1 write or migration, no R2 operation, no new dependency, and no change to form submission storage or Save/Publish semantics."
+  },
+  "checks": {
+    "npm run test:forms": "PASS; 5/5 Forms test files.",
+    "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser": "PASS; 3 browser files, 10/10 tests, including public range enforcement, Inspector editing/save behavior, and Admin inbox regressions.",
+    "npm run test:editor": "PASS; 25/25 Editor test files.",
+    "npm run typecheck": "PASS.",
+    "python3 tests/plan-contract.test.py": "PASS; 17/17 tests.",
+    "python3 scripts/check-canonical-plan.py": "PASS after the plan status update; 13-file master, single cursor, acceptance NOT CERTIFIED.",
+    "python3 scripts/build-feature-traceability.py --check": "PASS; 396/396 mappings.",
+    "python3 scripts/audit-active-plan-point.py": "PASS as accounting only; cursor 77.44 / WEB-011, next 77.44.7.D; acceptance NOT CERTIFIED.",
+    "npm run test:web013:migration-gate": "PASS; deploy:safe is guarded and does not apply production D1 migrations.",
+    "node --check changed JavaScript and tests; git diff --check": "PASS.",
+    "Wrangler 4.130.0 deploy --dry-run": "PASS; 206 assets, 497.09 KiB / 122.42 KiB gzip; no deployment from dry-run.",
+    "npm run deploy:safe": "PASS; migration safety gate passed and fallback deployment completed. Wrangler emitted an EROFS warning while attempting to write its log under the read-only /home/agent config path, but exited 0, uploaded the two changed assets, and deployed successfully."
+  },
+  "production_preflight": {
+    "method": "Cloudflare D1 Query API, SELECT-only; no Wrangler remote migration-list command.",
+    "queries": [
+      "SELECT type,name,tbl_name,sql FROM sqlite_master WHERE name IN ('forms','form_revisions','form_submissions','form_submission_rate_limits') ORDER BY type,name",
+      "SELECT id,name,applied_at FROM d1_migrations ORDER BY id DESC LIMIT 3"
+    ],
+    "observed": "Forms service tables exist; form_submissions.id is TEXT PRIMARY KEY; latest ledger marker is 0032_forms_service.sql (id 38); database size 3,883,008 bytes.",
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false
+  },
+  "release": {
+    "automatic_cloudflare_build": {
+      "build_uuid": "61dac39e-bb5a-41ce-afe6-d5d078fe715b",
+      "source_sha": "023b5042546217d6aab5faf7335072899f580d3d",
+      "outcome": "fail",
+      "failure": "Cloudflare dependency installation reported a corrupted @cloudflare/workerd-linux-64 tarball (zlib unexpected end of file); deploy:safe then failed because the workerd platform package/binary was missing. The typecheck and migration safety gate had passed."
+    },
+    "safe_fallback_deployment": {
+      "command": "npm run deploy:safe",
+      "deployment_id": "54802a99-01c3-4a72-9073-773015c7397d",
+      "worker_version_id": "f89d5e1b-eb90-4cf0-91bd-338d5c952c74",
+      "traffic_percent": 100,
+      "verified_by": "Cloudflare Workers deployment API readback"
+    },
+    "production_health": {
+      "url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health?release=023b5042546217d6aab5faf7335072899f580d3d",
+      "http_status": 200,
+      "body": {"ok": true, "service": "sanci9517-streamer-brand", "version": "2.0.0", "server": "cloudflare-worker"}
+    },
+    "changed_public_asset_sha256": {
+      "public/assets/page-renderer.js": {
+        "source": "a35ca4dd932aa92ddf6208bc2dc81bd7557c98b26ebf578b039a46109fd8f0a0",
+        "production": "a35ca4dd932aa92ddf6208bc2dc81bd7557c98b26ebf578b039a46109fd8f0a0",
+        "match": true
+      },
+      "public/editor-v2/ui/forms-inspector.js": {
+        "source": "244c014898c893df4e30e9fbf631b9bd443abfc37800daf2cbe84d481b8e20a1",
+        "production": "244c014898c893df4e30e9fbf631b9bd443abfc37800daf2cbe84d481b8e20a1",
+        "match": true
+      }
+    },
+    "github_exact_sha_runs": {
+      "production_worker_source_smoke": {"run_id": 46188385893, "status": "completed", "conclusion": "success"},
+      "canonical_creator_platform_plan": {"run_id": 46188385887, "status": "completed", "conclusion": "success"},
+      "canonical_plan_active_point_audit": {"run_id": 46188385904, "status": "completed", "conclusion": "success"},
+      "f0_baseline_checks": {"run_id": 46188385902, "status": "completed", "conclusion": "success"},
+      "twitch_integration_check": {"run_id": 46188385951, "status": "completed", "conclusion": "success"},
+      "editor_core_test": {"run_id": 46188385892, "status": "in_progress", "conclusion": null, "note": "Forms/browser, typecheck, offline D1 ledger, private R2 API and Editor unit steps succeeded; browser/layout and the remaining suites were not yet complete when recorded."}
+    },
+    "acceptance": {
+      "D06": "OPEN / NOT CERTIFIED",
+      "D01_D07": "OPEN / NOT CERTIFIED",
+      "complete_visual_editor": "OPEN / NOT CERTIFIED",
+      "manual_physical_acceptance": "DEFERRED until all planned Editor functionality is implemented",
+      "save_publish": "separate and unchanged"
+    }
+  },
+  "cost_huf": 0
+}
