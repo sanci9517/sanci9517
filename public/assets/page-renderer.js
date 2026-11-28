@@ -346,6 +346,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
     }else if(field.type!=='radio'){
      if(field.type==='email')control.maxLength=Math.min(Number.isInteger(field.maxLength)?field.maxLength:254,254);
      else if(['text','tel','url','textarea'].includes(field.type)&&Number.isInteger(field.maxLength))control.maxLength=field.maxLength;
+     if(['text','email','tel','url','textarea'].includes(field.type)&&Number.isInteger(field.minLength))control.minLength=field.minLength;
      if(field.helpText){const help=document.createElement('small');help.id=fieldDomId+'-help';help.textContent=field.helpText;label.append(control,help);control.setAttribute('aria-describedby',help.id)}else label.append(control);
      if(sliderOutput)label.append(sliderOutput);
     }
@@ -372,9 +373,11 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
     if(validity.typeMismatch&&control.type==='email')return `A(z) „${label}” mezőben adj meg érvényes e-mail címet.`;
     if(validity.typeMismatch&&control.type==='url')return `A(z) „${label}” mezőben adj meg érvényes webcímet.`;
     if(validity.badInput)return `A(z) „${label}” mezőben ellenőrizd a megadott értéket.`;
+    if((validity.tooShort||validity.customError)&&Number.isInteger(control.minLength))return `A(z) „${label}” mező legalább ${control.minLength} karakter legyen.`;
     if(validity.tooLong)return `A(z) „${label}” mező legfeljebb ${control.maxLength} karakter lehet.`;
     return `A(z) „${label}” mező értéke nem megfelelő.`;
    };
+    const syncMinimumLengthValidity=()=>{for(const field of definition.fields){if(!Number.isInteger(field.minLength))continue;const control=fieldControls.get(field.id);if(!control||control.type==='checkbox'||control.type==='radio')continue;const value=control.value||'';control.setCustomValidity(value.trim()&&value.trim().length<field.minLength?`Minimum ${field.minLength} karakter szükséges.`:'')}};
     const conditionValue=(field)=>{
      const source=definition.fields.find(candidate=>candidate.id===field.condition?.fieldId);
      if(!source)return undefined;
@@ -406,6 +409,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
     const updateValidationErrors=({focus=false}={})=>{
     const errors=[];
      const clearError=clearFieldError;
+    syncMinimumLengthValidity();
     const addError=(id,label,wrapper,controls,target)=>{
      clearError(wrapper,controls);
      const error=document.createElement('small');error.className='creator-form-field-error';error.id=wrapper.id+'-error';error.setAttribute('aria-live','polite');error.textContent=validationMessage(target,label);wrapper.append(error);
@@ -428,7 +432,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
     form.addEventListener('input',()=>{updateConditionalFields();if(!errorSummary.hidden)updateValidationErrors()});
     form.addEventListener('change',()=>{updateConditionalFields();if(!errorSummary.hidden)updateValidationErrors()});
    form.addEventListener('submit',async event=>{
-     event.preventDefault();if(submissionInFlight)return;updateConditionalFields();if(!form.checkValidity()){updateValidationErrors({focus:true});return}updateValidationErrors();submissionInFlight=true;const disabledBeforeSubmit=[...form.elements].map(control=>control.disabled);for(const control of form.elements)control.disabled=true;status.textContent='Küldés…';
+     event.preventDefault();if(submissionInFlight)return;updateConditionalFields();syncMinimumLengthValidity();if(!form.checkValidity()){updateValidationErrors({focus:true});return}updateValidationErrors();submissionInFlight=true;const disabledBeforeSubmit=[...form.elements].map(control=>control.disabled);for(const control of form.elements)control.disabled=true;status.textContent='Küldés…';
      const values=Object.fromEntries([...fieldControls].filter(([id])=>!fieldWrappers.get(id)?.hidden).map(([id,control])=>[id,control.classList?.contains('creator-form-radio-group')?(control.querySelector('input:checked')?.value||''):control.type==='checkbox'?control.checked:control.value]));
      const fingerprint=JSON.stringify({values,consentAccepted:consent.checked});
      if(!pendingSubmission||pendingSubmission.fingerprint!==fingerprint)pendingSubmission={fingerprint,key:crypto.randomUUID()};

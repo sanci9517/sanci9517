@@ -282,4 +282,24 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.deepEqual({ min: storedDefinition.fields[2].min, max: storedDefinition.fields[2].max }, { min: 3, max: 9 });
   assert.deepEqual(formActions, ["save", "publish", "save"]);
   assert.equal(publishedVersion, 2, "saving new numeric constraints does not publish them");
+
+  await page.getByRole("button", { name: "Mező hozzáadása" }).click();
+  const minLengthField = cards.nth(3);
+  const minimumLength = minLengthField.getByLabel("Minimális karakterszám");
+  const maximumLength = minLengthField.getByLabel("Maximális karakterszám");
+  await minimumLength.fill("3"); await minimumLength.press("Tab", { timeout: 1_000 });
+  assert.equal(await preview.getByRole("textbox", { name: "Új mező" }).getAttribute("minlength"), "3",
+    "the inert preview reflects the minimum configured in the Inspector");
+  await maximumLength.fill("2"); await maximumLength.press("Tab", { timeout: 1_000 });
+  assert.equal(await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).isDisabled(), true,
+    "a minimum above the field's maximum cannot be saved");
+  assert.match(await page.getByRole("status").textContent(), /minimális karakterszám.*nem lehet nagyobb/);
+  await maximumLength.fill("120"); await maximumLength.press("Tab", { timeout: 1_000 });
+  assert.equal(await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).isDisabled(), false);
+  await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).click();
+  await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v4" }).waitFor();
+  assert.equal(storedDefinition.schemaVersion, 5, "minLength upgrades Forms to schema v5 without downgrades");
+  assert.equal(storedDefinition.fields.find(field => field.minLength === 3).maxLength, 120);
+  assert.deepEqual(formActions, ["save", "publish", "save", "save"]);
+  assert.equal(publishedVersion, 2, "saving minimum-length rules leaves the published form version untouched");
 });

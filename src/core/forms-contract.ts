@@ -9,6 +9,7 @@ export const FORM_SCHEMA_VERSION = 1 as const;
 export const CONDITIONAL_FORM_SCHEMA_VERSION = 2 as const;
 export const RANGE_FORM_SCHEMA_VERSION = 3 as const;
 export const BOUNDED_NUMBER_FORM_SCHEMA_VERSION = 4 as const;
+export const MINIMUM_LENGTH_FORM_SCHEMA_VERSION = 5 as const;
 export const MAX_FORM_FIELDS = 24;
 export const MAX_FORM_OPTIONS = 20;
 export const MAX_FORM_EMAIL_LENGTH = 254;
@@ -26,6 +27,7 @@ export type FormFieldDefinition = {
   helpText?: string;
   options?: string[];
   maxLength?: number;
+  minLength?: number;
   min?: number;
   max?: number;
   step?: number;
@@ -33,7 +35,7 @@ export type FormFieldDefinition = {
 };
 
 export type FormDefinition = {
-  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION;
+  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION | typeof MINIMUM_LENGTH_FORM_SCHEMA_VERSION;
   name: string;
   fields: FormFieldDefinition[];
   consent: {
@@ -132,7 +134,7 @@ const validEmailFieldValue = (value: string): boolean => {
 
 export function normalizeFormDefinition(input: unknown): FormValidationResult<FormDefinition> {
   if (!isRecord(input) || !hasOnlyKeys(input, ["schemaVersion", "name", "fields", "consent", "successMessage", "retentionDays"]) ||
-      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION)) {
+      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION && input.schemaVersion !== MINIMUM_LENGTH_FORM_SCHEMA_VERSION)) {
     return { ok: false, code: "UNSUPPORTED_FORM_SCHEMA_VERSION" };
   }
   const schemaVersion = input.schemaVersion;
@@ -144,7 +146,7 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
   const fields: FormFieldDefinition[] = [];
   const conditions: Array<{ fieldId: string; condition: unknown }> = [];
   for (const raw of input.fields) {
-    if (!isRecord(raw) || !hasOnlyKeys(raw, ["id", "type", "label", "required", "helpText", "options", "maxLength", "min", "max", "step", "condition"]) ||
+    if (!isRecord(raw) || !hasOnlyKeys(raw, ["id", "type", "label", "required", "helpText", "options", "maxLength", "minLength", "min", "max", "step", "condition"]) ||
         typeof raw.id !== "string" || !/^[a-z][a-z0-9_-]{0,39}$/.test(raw.id) || ids.has(raw.id)) {
       return { ok: false, code: "INVALID_FORM_FIELD_ID" };
     }
@@ -176,6 +178,19 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
         ? Math.min(raw.maxLength as number, MAX_FORM_EMAIL_LENGTH)
         : raw.maxLength as number;
     }
+    if (raw.minLength !== undefined) {
+      if (schemaVersion < MINIMUM_LENGTH_FORM_SCHEMA_VERSION) {
+        return { ok: false, code: "FORM_FIELD_MIN_LENGTH_SCHEMA_VERSION_REQUIRED", fieldId: raw.id };
+      }
+      if (!(raw.type === "text" || raw.type === "email" || raw.type === "tel" || raw.type === "url" || raw.type === "textarea")) {
+        return { ok: false, code: "INVALID_FORM_FIELD_MIN_LENGTH", fieldId: raw.id };
+      }
+      const effectiveMaxLength = field.maxLength ?? (raw.type === "email" ? MAX_FORM_EMAIL_LENGTH : raw.type === "textarea" ? 4_000 : raw.type === "tel" ? 40 : 500);
+      if (!Number.isInteger(raw.minLength) || (raw.minLength as number) < 1 || (raw.minLength as number) > effectiveMaxLength) {
+        return { ok: false, code: "INVALID_FORM_FIELD_MIN_LENGTH", fieldId: raw.id };
+      }
+      field.minLength = raw.minLength as number;
+    }
     if (raw.type === "select" || raw.type === "radio") {
       if (!Array.isArray(raw.options) || raw.options.length < 1 || raw.options.length > MAX_FORM_OPTIONS ||
           raw.options.some(option => !boundedText(option, 120)) ||
@@ -203,7 +218,7 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
       field.step = raw.step;
     } else if (raw.type === "number") {
       if (raw.min !== undefined || raw.max !== undefined) {
-        if (schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION) return { ok: false, code: "FORM_NUMBER_SCHEMA_VERSION_REQUIRED", fieldId: raw.id };
+        if (schemaVersion < BOUNDED_NUMBER_FORM_SCHEMA_VERSION) return { ok: false, code: "FORM_NUMBER_SCHEMA_VERSION_REQUIRED", fieldId: raw.id };
         if ((raw.min !== undefined && (typeof raw.min !== "number" || !Number.isFinite(raw.min) || Math.abs(raw.min) > 1_000_000_000_000)) ||
             (raw.max !== undefined && (typeof raw.max !== "number" || !Number.isFinite(raw.max) || Math.abs(raw.max) > 1_000_000_000_000)) ||
             (raw.min !== undefined && raw.max !== undefined && (raw.max as number) < (raw.min as number))) {
@@ -326,6 +341,9 @@ export function normalizeFormSubmission(
       : field.maxLength ?? (field.type === "textarea" ? 4_000 : field.type === "tel" ? 40 : 500);
     if (normalized.length > maxLength) {
       return { ok: false, code: "FORM_FIELD_TOO_LONG", fieldId: field.id };
+    }
+    if (field.minLength !== undefined && normalized.length < field.minLength) {
+      return { ok: false, code: "FORM_FIELD_TOO_SHORT", fieldId: field.id };
     }
     if (field.type === "date" && !isValidIsoDate(normalized)) {
       return { ok: false, code: "INVALID_FORM_DATE", fieldId: field.id };

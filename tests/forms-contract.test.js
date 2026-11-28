@@ -41,7 +41,7 @@ test("legacy email field lengths normalize to the address limit without rejectin
 
 test("unsupported versions, field types, duplicate IDs, and external actions fail closed", () => {
   const cases = [
-    value => { value.schemaVersion = 5; },
+    value => { value.schemaVersion = 6; },
     value => { value.fields[0].type = "file"; },
     value => { value.fields[1].id = "email"; },
     value => { value.action = "https://attacker.test/collect"; },
@@ -53,6 +53,51 @@ test("unsupported versions, field types, duplicate IDs, and external actions fai
     const result = normalizeFormDefinition(value);
     assert.equal(result.ok, false);
   }
+});
+
+test("Forms v5 minimum length is bounded, string-only, backward-compatible, and enforced server-side", () => {
+  const legacy = validDefinition();
+  assert.equal(normalizeFormDefinition(legacy).ok, true, "legacy definitions remain unchanged without minimum lengths");
+  const requiresVersion = structuredClone(legacy);
+  requiresVersion.fields[1].minLength = 3;
+  assert.equal(normalizeFormDefinition(requiresVersion).code, "FORM_FIELD_MIN_LENGTH_SCHEMA_VERSION_REQUIRED");
+
+  const input = structuredClone(legacy);
+  input.schemaVersion = 5;
+  input.fields[1].minLength = 3;
+  const normalized = normalizeFormDefinition(input);
+  assert.equal(normalized.ok, true);
+  assert.equal(normalized.value.fields[1].minLength, 3);
+
+  for (const minLength of [0, -1, 2.5, 2_001]) {
+    const invalid = structuredClone(input);
+    invalid.fields[1].minLength = minLength;
+    assert.equal(normalizeFormDefinition(invalid).code, "INVALID_FORM_FIELD_MIN_LENGTH");
+  }
+  const impossibleEmail = structuredClone(input);
+  impossibleEmail.fields[0].minLength = 255;
+  assert.equal(normalizeFormDefinition(impossibleEmail).code, "INVALID_FORM_FIELD_MIN_LENGTH",
+    "the minimum cannot exceed the normalized email limit");
+  for (const [id, type, extra] of [
+    ["choice", "select", { options: ["A"] }], ["check", "checkbox", {}], ["day", "date", {}], ["count", "number", {}],
+    ["range", "slider", { min: 0, max: 10, step: 1 }]
+  ]) {
+    const invalid = structuredClone(input);
+    invalid.fields.push({ id, type, label: "Mező", required: false, minLength: 2, ...extra });
+    assert.equal(normalizeFormDefinition(invalid).code, "INVALID_FORM_FIELD_MIN_LENGTH", `${type} cannot use minLength`);
+  }
+
+  const short = normalizeFormSubmission(normalized.value, {
+    values: { email: "creator@example.com", message: "  ok " }, consentAccepted: true
+  });
+  assert.deepEqual({ ok: short.ok, code: short.code, fieldId: short.fieldId }, {
+    ok: false, code: "FORM_FIELD_TOO_SHORT", fieldId: "message"
+  }, "the server checks the trimmed value rather than trusting browser validation");
+  const boundary = normalizeFormSubmission(normalized.value, {
+    values: { email: "creator@example.com", message: "  okay " }, consentAccepted: true
+  });
+  assert.equal(boundary.ok, true);
+  assert.equal(boundary.value.values.message, "okay");
 });
 
 test("conditional Forms v2 fields preserve v1 and validate choice/checkbox sources", () => {
@@ -397,6 +442,11 @@ test("number field min/max use schema v4 and are enforced again by the server", 
   const nonFiniteBound = structuredClone(input);
   nonFiniteBound.fields.at(-1).max = Number.POSITIVE_INFINITY;
   assert.equal(normalizeFormDefinition(nonFiniteBound).code, "INVALID_FORM_FIELD_RANGE");
+
+  const newerSchema = structuredClone(input);
+  newerSchema.schemaVersion = 5;
+  assert.equal(normalizeFormDefinition(newerSchema).ok, true,
+    "a newer Forms version retains the existing v4 numeric-bound contract");
 });
 
 test("slider fields enforce a versioned finite range and normalize only in-range step-aligned values", () => {

@@ -190,6 +190,41 @@ test('legacy email field limits render with the shared 254-character ceiling', a
   assert.equal(f.submissions.length, 0, 'the length correction does not auto-submit');
 });
 
+test('public Forms v5 minimum length blocks short text accessibly until the value is corrected', async t => {
+  const minLengthDefinition = structuredClone(formDefinition);
+  minLengthDefinition.schemaVersion = 5;
+  for (const field of minLengthDefinition.fields) field.required = false;
+  minLengthDefinition.fields[0].required = true;
+  minLengthDefinition.fields[1].required = true;
+  minLengthDefinition.fields[1].minLength = 10;
+  const f = await fixture(t, { definitionOverride: minLengthDefinition });
+  await f.page.goto(f.base + '/p/forms-test');
+  const region = f.page.getByRole('region', { name: 'Írj a Sanci9517-nek' });
+  await region.waitFor();
+  await region.getByRole('textbox', { name: 'E-mail', exact: true }).fill('creator@example.test');
+  const message = region.getByLabel('Üzenet', { exact: true });
+  assert.equal(await message.getAttribute('minlength'), '10');
+  await message.fill('  rövid  ');
+  const consent = region.getByLabel('Elfogadom az adatkezelési <szabályokat>.');
+  await consent.check();
+  assert.equal(await consent.evaluate(element => element.validity.valid), true);
+  await region.getByRole('button', { name: 'Küldés' }).click();
+  const summary = region.getByRole('alert');
+  await summary.waitFor();
+  assert.match(await summary.innerText(), /Üzenet:.*legalább 10 karakter/,
+    'client validation checks the trimmed minimum and announces it accessibly');
+  assert.equal(await message.getAttribute('aria-invalid'), 'true');
+  assert.equal(f.submissions.length, 0, 'too-short content never reaches the first-party submit endpoint');
+
+  await message.fill('Együttműködés');
+  await summary.getByRole('link', { name: /^Üzenet:/ }).waitFor({ state: 'detached' });
+  await region.getByRole('button', { name: 'Küldés' }).click();
+  assert.equal(f.submissions.length, 1, `corrected v5 should submit: ${summary.hidden ? "hidden" : await summary.innerText()}`);
+  await region.getByRole('status').filter({ hasText: 'Köszönöm a megkeresést.' }).waitFor();
+  assert.equal(f.submissions.length, 1);
+  assert.equal(f.submissions[0].values.message, 'Együttműködés');
+});
+
 test('conditional public fields clear hidden values, skip hidden requirements, and return to required validation when shown', async t => {
   const conditionalDefinition = structuredClone(formDefinition);
   conditionalDefinition.schemaVersion = 3;

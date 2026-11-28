@@ -53,20 +53,25 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
   let dirty = false;
 
   const announce = text => { status.textContent = text; };
-  const numericRangesValid = () => (selected?.definition.fields || []).every(field =>
-    field.type !== "number" ||
-    ((field.min === undefined || (Number.isFinite(field.min) && Math.abs(field.min) <= 1_000_000_000_000)) &&
-     (field.max === undefined || (Number.isFinite(field.max) && Math.abs(field.max) <= 1_000_000_000_000)) &&
-     (field.min === undefined || field.max === undefined || field.min <= field.max)));
+  const fieldConstraintsValid = () => (selected?.definition.fields || []).every(field => {
+    if (field.type === "number" && !(
+      (field.min === undefined || (Number.isFinite(field.min) && Math.abs(field.min) <= 1_000_000_000_000)) &&
+      (field.max === undefined || (Number.isFinite(field.max) && Math.abs(field.max) <= 1_000_000_000_000)) &&
+      (field.min === undefined || field.max === undefined || field.min <= field.max))) return false;
+    if (field.minLength === undefined) return true;
+    const effectiveMaxLength = field.maxLength ?? (field.type === "email" ? 254 : field.type === "textarea" ? 4_000 : field.type === "tel" ? 40 : 500);
+    return ["text", "email", "tel", "url", "textarea"].includes(field.type) &&
+      Number.isInteger(field.minLength) && field.minLength >= 1 && field.minLength <= effectiveMaxLength;
+  });
   const jsonCall = (action, definition) => requestJson("/api/admin/forms", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action, formId: selected.id, expectedVersion, definition })
   });
   const markDirty = () => {
     dirty = true;
-    const rangesValid = numericRangesValid();
-    saveButton.disabled = !selected || selected.status === "archived" || !rangesValid;
-    if (!rangesValid) announce("A számmező minimuma nem lehet nagyobb a maximumánál; javítsd a határértékeket a mentéshez.");
+    const constraintsValid = fieldConstraintsValid();
+    saveButton.disabled = !selected || selected.status === "archived" || !constraintsValid;
+    if (!constraintsValid) announce("Ellenőrizd a mezők minimum- és maximumértékeit; a minimális karakterszám nem lehet nagyobb a maximumnál.");
     publishButton.disabled = true;
     renderPreview();
   };
@@ -161,7 +166,7 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
           const limit = field.type === "url" ? 2_048 : field.type === "tel" ? 40 : field.type === "email" ? 254 : 4_000;
           const fallback = field.type === "url" ? 2_048 : field.type === "textarea" ? 2_000 : field.type === "email" ? 254 : field.type === "tel" ? 40 : 500;
           field.maxLength = Math.max(1, Math.min(limit, field.maxLength ?? fallback));
-        } else delete field.maxLength;
+        } else { delete field.maxLength; delete field.minLength; }
         renderEditor(); markDirty(); focusFieldControl(focusFieldId, "Mezőtípus");
       };
       typeLabel.append(typeCaption, type);
@@ -175,9 +180,27 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
       const defaultTextLength = field.type === "email" ? 254 : field.type === "textarea" ? 2_000 : field.type === "url" ? 2_048 : field.type === "tel" ? 40 : 500;
       const lengthInput = control("input", "Maximális karakterszám", Math.min(field.maxLength ?? defaultTextLength, maxTextLength), { type: "number", maxLength: 4 });
       lengthInput.input.min = "1"; lengthInput.input.max = String(maxTextLength);
-      lengthInput.input.onchange = () => { field.maxLength = Math.max(1, Math.min(maxTextLength, Number(lengthInput.input.value) || defaultTextLength)); lengthInput.input.value = String(field.maxLength); markDirty(); };
       card.append(idInput.wrapper, labelInput.wrapper, typeLabel, requiredLabel, helpInput.wrapper);
-      if (["text", "email", "tel", "url", "textarea"].includes(field.type)) card.append(lengthInput.wrapper);
+      if (["text", "email", "tel", "url", "textarea"].includes(field.type)) {
+        const minimumTextLength = control("input", "Minimális karakterszám", field.minLength ?? "", { type: "number", maxLength: 4 });
+        minimumTextLength.input.min = "1";
+        const updateMinimumLengthBound = () => {
+          const effectiveMax = field.maxLength ?? (field.type === "email" ? 254 : field.type === "textarea" ? 4_000 : field.type === "tel" ? 40 : 500);
+          minimumTextLength.input.max = String(Math.min(effectiveMax, maxTextLength));
+        };
+        updateMinimumLengthBound();
+        lengthInput.input.onchange = () => {
+          field.maxLength = Math.max(1, Math.min(maxTextLength, Number(lengthInput.input.value) || defaultTextLength));
+          lengthInput.input.value = String(field.maxLength); updateMinimumLengthBound(); markDirty();
+        };
+        minimumTextLength.input.onchange = () => {
+          if (minimumTextLength.input.value === "") delete field.minLength;
+          else field.minLength = Number(minimumTextLength.input.value);
+          if (field.minLength !== undefined) definition.schemaVersion = Math.max(definition.schemaVersion || 1, 5);
+          markDirty();
+        };
+        card.append(lengthInput.wrapper, minimumTextLength.wrapper);
+      }
       if (field.type === "select" || field.type === "radio") {
         const optionsInput = control("textarea", "Választások (soronként egy)", (field.options || []).join("\n"), { maxLength: 2_400 });
         optionsInput.input.rows = 4;
@@ -202,13 +225,13 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
         minInput.input.onchange = () => {
           if (minInput.input.value === "") delete field.min;
           else field.min = Number(minInput.input.value);
-          if (minInput.input.value !== "" || maxInput.input.value !== "") definition.schemaVersion = 4;
+          if (minInput.input.value !== "" || maxInput.input.value !== "") definition.schemaVersion = Math.max(definition.schemaVersion || 1, 4);
           markDirty();
         };
         maxInput.input.onchange = () => {
           if (maxInput.input.value === "") delete field.max;
           else field.max = Number(maxInput.input.value);
-          if (minInput.input.value !== "" || maxInput.input.value !== "") definition.schemaVersion = 4;
+          if (minInput.input.value !== "" || maxInput.input.value !== "") definition.schemaVersion = Math.max(definition.schemaVersion || 1, 4);
           markDirty();
         };
         card.append(minInput.wrapper, maxInput.wrapper);
@@ -417,7 +440,8 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
       const wrapper = document.createElement("div"); wrapper.className = "form-inspector-preview-field";
     const conditionSource = field.condition ? previewFields.find(candidate => candidate?.id === field.condition.fieldId) : null;
     const conditionLabel = field.condition ? ` · Csak akkor jelenik meg: ${String(conditionSource?.label || field.condition.fieldId)} = ${String(field.condition.equals)}` : "";
-    const caption = document.createElement("span"); caption.textContent = `${label}${field.required === true ? " · Kötelező" : ""}${conditionLabel}`;
+    const minLengthLabel = Number.isInteger(field.minLength) ? ` · Minimum ${field.minLength} karakter` : "";
+    const caption = document.createElement("span"); caption.textContent = `${label}${field.required === true ? " · Kötelező" : ""}${minLengthLabel}${conditionLabel}`;
       wrapper.append(caption);
       const type = String(field.type || "text");
       const maxLength = Number.isInteger(field.maxLength)
@@ -425,6 +449,7 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
         : field.type === "email" ? 254 : 500;
       if (type === "textarea") {
         const control = document.createElement("textarea"); control.rows = 3; control.maxLength = maxLength;
+        if (Number.isInteger(field.minLength)) control.minLength = field.minLength;
         control.setAttribute("aria-label", label); control.placeholder = label; wrapper.append(control);
       } else if (type === "select") {
         const control = document.createElement("select"); control.setAttribute("aria-label", label);
@@ -447,6 +472,7 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
         const control = document.createElement("input");
         control.type = ({ email: "email", tel: "tel", url: "url", number: "number", date: "date", checkbox: "checkbox", slider: "range" })[type] || "text";
         control.setAttribute("aria-label", label);
+        if (["text", "email", "tel", "url"].includes(type) && Number.isInteger(field.minLength)) control.minLength = field.minLength;
         if (type === "slider") {
           control.min = String(field.min ?? 0); control.max = String(field.max ?? 100); control.step = String(field.step ?? 1);
           control.value = String((Number(field.min ?? 0) + Number(field.max ?? 100)) / 2);
