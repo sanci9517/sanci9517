@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "evidence_id": "editor-edt044-dialog-close-focus-2026-11-29",
+  "date_utc": "2026-11-29",
+  "canonical_plan_point": "77.44.7.D / D-06 / EDT-044 Editor focus regression",
+  "status": "RUNTIME DEPLOYED; exact-source production health and asset SHA smoke PASSED; Editor Core hosted CI IN_PROGRESS at browser layout regression; full Visual Editor acceptance OPEN / NOT CERTIFIED.",
+  "scope": "Fixes a proven keyboard focus race when native workspace appearance dialog closes. This is a targeted regression repair in the planned Editor experience, not completion of D-06 or the Visual Editor.",
+  "source": {
+    "repository": "sanci9517/sanci9517",
+    "branch": "v2/foundation",
+    "runtime_commit": "9dba8e553f9cd93d5015b0007ebf6cf1b1aaca2b",
+    "parent": "c9a217bfe3b67f0c453bd0e6cb3101b32240e0ae",
+    "github_branch_api_readback": "v2/foundation resolved to runtime_commit",
+    "push": "Normal fast-forward; exact branch SHA independently verified via GitHub API."
+  },
+  "implementation": {
+    "root_cause": "HTMLDialogElement.close() dispatches a queued close event. The unconditional appearance dialog close handler could restore focus to its opener and reopen the stale More-actions menu after the user had already moved focus to another Editor control, swallowing the next ArrowUp/ArrowDown navigation key.",
+    "fix": "Restore focus/reopen More-actions only if focus is still inside the dialog, on its opener, or has no meaningful target. If the user already moved to another Editor control, preserve that focus. Bumped the workspace-appearance module cache key.",
+    "regression": "Added deterministic native dialog close/focus transfer regression; verifies the focused personalized left-rail item receives ArrowUp and navigates to the preceding item. Existing keyboard ordering test now waits for native dialog close before directing focus. Regression asserts no draft-save or Publish-side write.",
+    "files": [
+      "public/editor-v2/ui/workspace-appearance.js",
+      "public/editor-v2/ui/shell.js",
+      "tests/browser/editor-workspace-appearance.test.js",
+      "docs/evidence/feature-traceability.json"
+    ]
+  },
+  "checks": {
+    "targeted_browser": "PASS 2/2: left rail keyboard order and immediate post-dialog focus preservation.",
+    "full_affected_browser": "PASS 94/94 tests in tests/browser/editor-workspace-appearance.test.js.",
+    "editor_unit": "PASS npm run test:editor; 25/25 test files.",
+    "typecheck": "PASS npm run typecheck.",
+    "plan_contract": "PASS tests/plan-contract.test.py; 17/17.",
+    "canonical_plan": "PASS; one 13-part master and 396 mappings; functional acceptance not certified.",
+    "traceability": "PASS scripts/build-feature-traceability.py --check; 396/396 source mappings.",
+    "wrangler_dry_run": "PASS Wrangler 4.130.0; 206 assets, 498.19 KiB / gzip 122.56 KiB; clean XDG_CONFIG_HOME rerun exited 0 with no deployment.",
+    "production_d1_preflight": "SELECT-only; forms tables and migration marker 0032_forms_service.sql present; rows_written=0, changes=0, changed_db=false.",
+    "production_r2": "No production R2 operation.",
+    "git_diff_check": "PASS.",
+    "previous_editor_core_ci_failure": {
+      "run_id": 46191931512,
+      "result": "FAIL at tests/browser/editor-workspace-appearance.test.js:2125; expected navigation after ArrowUp but got pages due focus being stolen by the queued native dialog close handler.",
+      "resolution": "Fixed and covered by runtime_commit."
+    },
+    "exact_sha_github_actions": {
+      "f0_baseline": {
+        "run_id": 46237411046,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      "twitch_integration": {
+        "run_id": 46237411043,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      "worker_production_source_smoke": {
+        "run_id": 46237411062,
+        "status": "completed",
+        "conclusion": "success",
+        "verification": "Exact runtime SHA checkout; HTTP 200 health plus SHA-256 equality for all listed public source files, including both changed editor modules."
+      },
+      "editor_core": {
+        "run_id": 46237411099,
+        "status": "in_progress",
+        "conclusion": null,
+        "last_observed_step": "Run Editor browser layout regression"
+      }
+    }
+  },
+  "production": {
+    "worker": "sanci9517-streamer-brand",
+    "cloudflare_build_id": "4ff7586c-516f-4e49-930a-7a290faefc23",
+    "build_outcome": "success; build npm run typecheck; deploy npm run deploy:safe; source commit runtime_commit",
+    "deployment_id": "a18b5298-4db3-4f60-b4f6-4ae9a313657c",
+    "version_id": "a4345fc0-4206-4af2-96da-03552be4417e",
+    "traffic_percent": 100,
+    "direct_health": "HTTP 200; {\"ok\":true,\"service\":\"sanci9517-streamer-brand\",\"version\":\"2.0.0\",\"server\":\"cloudflare-worker\"}",
+    "changed_asset_sha256": {
+      "public/editor-v2/ui/shell.js": "3991182607a286a6e26a006fa7044a463701f2fab8afa87301e768d7c339a2a2",
+      "public/editor-v2/ui/workspace-appearance.js": "3935b8e7735a8a8b736219ad7b287076ab8f935008e972be9f47f3339bbc09e0"
+    },
+    "asset_readback": "Exact-SHA production source-smoke workflow succeeded and verified the live bytes against these exact-source SHA-256 values."
+  },
+  "safety_and_scope": {
+    "save_publish": "Save remains draft-only and Publish stays a separate action.",
+    "full_visual_editor_acceptance": "OPEN / NOT CERTIFIED; manual and physical acceptance remains scheduled after Editor implementation is complete.",
+    "plan_point": "77.44.7.D / D-06 remains OPEN / NOT CERTIFIED.",
+    "production_writes": "No production D1 writes or migrations.",
+    "production_r2": "No production R2 operation.",
+    "new_dependency": false,
+    "new_cost_huf": 0
+  }
+}

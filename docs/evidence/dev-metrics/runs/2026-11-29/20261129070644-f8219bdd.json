@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261129070644-f8219bdd",
+  "task": "EDT-044",
+  "trigger": "scheduled",
+  "started_at": "2026-11-29T07:06:44.204Z",
+  "finished_at": "2026-11-29T07:27:04.380Z",
+  "wall_seconds": 1220,
+  "paused_seconds": 0,
+  "measured_seconds": 1220,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Javított dialog-close billentyűzetfókusz-race; exact-SHA deploy és smoke sikeres, hosted Editor Core layout CI még futott.",
+  "evidence": [
+    "docs/evidence/editor-edt044-dialog-close-focus-2026-11-29.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "c9a217bfe3b67f0c453bd0e6cb3101b32240e0ae",
+  "finished_revision": "9dba8e553f9cd93d5015b0007ebf6cf1b1aaca2b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
