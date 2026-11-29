@@ -2151,12 +2151,34 @@ test('left tool rail order is customizable, undoable, profile-aware and keyboard
   await page.locator('#loadWorkspaceProfile').click();
   assert.deepEqual(await order(),['pages','layers','elements','schedule','navigation'],'saved profiles restore the user tool order');
   await page.locator('#closeWorkspaceAppearance').click();
+  await page.locator('#workspaceAppearanceDialog[open]').waitFor({state:'hidden'});
   await page.locator('#leftTabPages').focus();
   await page.locator('#leftTabPages').press('ArrowUp');
   assert.equal(await rail.locator('.rail-btn[aria-selected="true"]').getAttribute('data-tab'),'navigation','vertical keyboard navigation follows the personalized order');
   await page.reload({waitUntil:'load'});
   assert.deepEqual(await order(),['pages','layers','elements','schedule','navigation'],'rail order survives reload');
   assert.deepEqual(writes,[],'tool ordering, profile and workspace history never submit page content');
+  assert.deepEqual(errors,[]);
+});
+
+test('closing workspace preferences does not steal a newer Editor focus target before the native close event',async t=>{
+  const {page,writes,errors}=await openEditor(t,{width:1366,height:900});
+  await openPreferences(page);
+  const focus=await page.evaluate(async()=>{
+    const dialog=document.querySelector('#workspaceAppearanceDialog');
+    const closed=new Promise(resolve=>dialog.addEventListener('close',()=>resolve(),{once:true}));
+    // HTMLDialogElement queues its close event. Model the user moving directly
+    // to a Canvas/rail control in that same task before focus restoration runs.
+    dialog.close();
+    document.querySelector('#leftTabPages').focus();
+    await closed;
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    return {activeId:document.activeElement?.id,menuOpen:document.querySelector('.more-actions')?.hasAttribute('open')};
+  });
+  assert.deepEqual(focus,{activeId:'leftTabPages',menuOpen:false},'the deferred dialog close handler must preserve deliberate Editor focus and avoid reopening its stale menu');
+  await page.locator('#leftTabPages').press('ArrowUp');
+  assert.equal(await page.locator('.tool-rail .rail-btn[aria-selected="true"]').getAttribute('data-tab'),'navigation');
+  assert.deepEqual(writes,[],'closing workspace preferences and changing focus never saves or publishes Page content');
   assert.deepEqual(errors,[]);
 });
 

@@ -464,6 +464,12 @@ export function mountWorkspaceAppearance({documentRef=globalThis.document,root=d
   closeButton?.addEventListener('click',close);
   dialog?.addEventListener('close',()=>{
     openButton?.setAttribute('aria-expanded','false');
+    const active=documentRef.activeElement;
+    // The native `close` event is queued. If the user has already moved to a
+    // different Editor control while it was pending, keep that newer focus
+    // target instead of restoring the stale opener and stealing the action.
+    const shouldRestoreFocus=!active||active===documentRef.body||active===documentRef.documentElement||active===openButton||dialog.contains(active);
+    if(!shouldRestoreFocus)return;
     documentRef.querySelector('.more-actions')?.setAttribute('open','');openButton?.focus({preventScroll:true});
   });
   fields.layout?.addEventListener('change',()=>setLayout(fields.layout.value));
