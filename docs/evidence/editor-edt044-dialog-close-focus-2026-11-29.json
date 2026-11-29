@@ -3,7 +3,7 @@
   "evidence_id": "editor-edt044-dialog-close-focus-2026-11-29",
   "date_utc": "2026-11-29",
   "canonical_plan_point": "77.44.7.D / D-06 / EDT-044 Editor focus regression",
-  "status": "RUNTIME DEPLOYED; exact-source production health and asset SHA smoke PASSED; Editor Core hosted CI IN_PROGRESS at browser layout regression; full Visual Editor acceptance OPEN / NOT CERTIFIED.",
+  "status": "RUNTIME DEPLOYED; exact-source production health and asset SHA smoke PASSED; all six required exact-SHA GitHub workflow gates PASSED; full Visual Editor acceptance OPEN / NOT CERTIFIED.",
   "scope": "Fixes a proven keyboard focus race when native workspace appearance dialog closes. This is a targeted regression repair in the planned Editor experience, not completion of D-06 or the Visual Editor.",
   "source": {
     "repository": "sanci9517/sanci9517",
@@ -60,9 +60,37 @@
       },
       "editor_core": {
         "run_id": 46237411099,
-        "status": "in_progress",
-        "conclusion": null,
-        "last_observed_step": "Run Editor browser layout regression"
+        "status": "completed",
+        "conclusion": "success",
+        "job": "editor-core",
+        "completed_steps": 25,
+        "failed_steps": 0,
+        "passed_scope": [
+          "typecheck",
+          "editor core tests",
+          "Forms schema/route tests",
+          "Forms Inspector and public-page Chromium regressions",
+          "offline D1 ledger/bootstrap",
+          "private R2 media API tests",
+          "SANCI public showcase unit and Chromium regressions",
+          "Editor browser layout regression",
+          "WEB-013 Admin mobile browser regression",
+          "canonical schedule tests",
+          "domain contract tests",
+          "Brand Kit storage/access regression",
+          "Admin home contract tests"
+        ],
+        "conditional_screenshot_upload": "skipped because the workflow uploads diagnostics only for failed checks."
+      },
+      "canonical_plan": {
+        "run_id": 46237411082,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      "active_point_audit": {
+        "run_id": 46237411075,
+        "status": "completed",
+        "conclusion": "success"
       }
     }
   },

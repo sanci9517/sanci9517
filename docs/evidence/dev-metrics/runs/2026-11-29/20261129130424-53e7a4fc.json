@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261129130424-53e7a4fc",
+  "task": "77.44.7.D-06",
+  "trigger": "scheduled",
+  "started_at": "2026-11-29T13:04:24.229Z",
+  "finished_at": "2026-11-29T13:07:37.322Z",
+  "wall_seconds": 193,
+  "paused_seconds": 0,
+  "measured_seconds": 193,
+  "status": "pass",
+  "kind": "docs",
+  "summary": "Exact-SHA Editor Core CI végső SUCCESS rögzítve a canonical planben és evidence-ben; tervszerződések PASS.",
+  "evidence": [
+    "docs/evidence/editor-edt044-dialog-close-focus-2026-11-29.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "87e6cac7cbc96595c424b4fdd50bb56b17df7f3b",
+  "finished_revision": "87e6cac7cbc96595c424b4fdd50bb56b17df7f3b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
