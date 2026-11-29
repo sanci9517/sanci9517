@@ -5,7 +5,7 @@
     "77.44.7.D / D-06 Forms",
     "77.44.4.5 Űrlapok"
   ],
-  "status": "RUNTIME_DEPLOYED_AND_EXACT_SOURCE_PRODUCTION_SMOKE_PASS; EDITOR_CORE_CI_IN_PROGRESS",
+  "status": "RUNTIME_DEPLOYED_EXACT_SOURCE_PRODUCTION_SMOKE_PASS_AND_ALL_EXACT_SHA_GITHUB_WORKFLOWS_SUCCESS",
   "repository": "sanci9517/sanci9517",
   "target_branch": "v2/foundation",
   "base_sha": "4cd1e43702364630105cbc8e361835487e971f3e",
@@ -33,7 +33,7 @@
     "tests/forms-contract.test.js": "475973f3db0363885ee226a3a34eed453539be3869bc6242419d21a1b725e62b",
     "tests/browser/editor-form-public-page.test.js": "a6baa8d09333305e3a959c7525b9058f7625508f6d913b1aa0e3de0d1ab89f6c",
     "tests/browser/editor-forms-inspector.test.js": "ff0c3711a8a2d9ec569fb30ac458b193cf408cc30a008b9e2eb54f854e56577b",
-    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md": "e1d08825ec03fda3004bc3beac22d08fa2e840b3772cadc0f578caeb52330bcd",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md": "a47483a5fdcbd566847ddf3a8e1f27180c444c27e4cc9cd6dbed40ef79987575",
     "docs/evidence/feature-traceability.json": "c019acd0668c51a5258e829bb2709bb39d135d565971965c77b1286868bdc80c"
   },
   "checks": {
@@ -148,8 +148,7 @@
       {
         "id": 46268130648,
         "name": "Editor Core Test",
-        "result": "in_progress",
-        "completed": false
+        "result": "success"
       }
     ],
     "direct_live_smoke": {
@@ -174,7 +173,16 @@
     },
     "previous_deployment_id": "a18b5298-4db3-4f60-b4f6-4ae9a313657c",
     "production_health": "PASS",
-    "production_asset_hashes": "PASS"
+    "production_asset_hashes": "PASS",
+    "editor_core_ci": {
+      "id": 46268130648,
+      "url": "https://github.com/sanci9517/sanci9517/actions/runs/46268130648",
+      "result": "success",
+      "all_substantive_steps": "success",
+      "diagnostic_screenshot_upload": "skipped_no_failed_checks"
+    },
+    "exact_sha_workflows": "ALL_SUCCESS",
+    "runtime_unchanged_after_ci_followup": true
   },
   "manual_acceptance": "DEFERRED until complete Visual Editor scope; this feature slice is not an Editor acceptance pass",
   "cost": "0 Ft; GitHub Actions public repository; Cloudflare build limit endpoint reports not exhausted; no paid service, D1 writes/migrations, R2 operation or artifact upload"
