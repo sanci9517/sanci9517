@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261129134131-7031dcef",
+  "task": "77.44.7.D-06-follow-up",
+  "trigger": "scheduled",
+  "started_at": "2026-11-29T13:41:31.581Z",
+  "finished_at": "2026-11-29T13:45:17.309Z",
+  "wall_seconds": 226,
+  "paused_seconds": 0,
+  "measured_seconds": 226,
+  "status": "partial",
+  "kind": "none",
+  "summary": "Verified v2/foundation HEAD, live Worker traffic and exact-SHA Editor Core progress; no code changed while required exact-SHA browser-layout CI remains in progress.",
+  "evidence": [
+    "docs/evidence/editor-d06-checkbox-group-2026-11-29.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "ea9bfc6daf54a497c5fb2beb4ca292401ecae084",
+  "finished_revision": "ea9bfc6daf54a497c5fb2beb4ca292401ecae084",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
