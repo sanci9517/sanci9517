@@ -41,7 +41,7 @@ test("legacy email field lengths normalize to the address limit without rejectin
 
 test("unsupported versions, field types, duplicate IDs, and external actions fail closed", () => {
   const cases = [
-    value => { value.schemaVersion = 6; },
+    value => { value.schemaVersion = 7; },
     value => { value.fields[0].type = "file"; },
     value => { value.fields[1].id = "email"; },
     value => { value.action = "https://attacker.test/collect"; },
@@ -98,6 +98,67 @@ test("Forms v5 minimum length is bounded, string-only, backward-compatible, and 
   });
   assert.equal(boundary.ok, true);
   assert.equal(boundary.value.values.message, "okay");
+});
+
+test("Forms v6 checkbox groups are bounded, multi-valued, and backward-compatible", () => {
+  const legacy = validDefinition();
+  assert.equal(normalizeFormDefinition(legacy).ok, true, "v1 definitions keep working without multi-choice fields");
+  const input = validDefinition(); input.schemaVersion = 6;
+  input.fields.push({ id: "topics", type: "checkbox_group", label: "Érdeklődési kör", required: true, options: ["Partner", "Együttműködés", "Egyéb"] });
+  const normalized = normalizeFormDefinition(input);
+  assert.equal(normalized.ok, true);
+  assert.equal(normalized.value.schemaVersion, 6);
+  assert.deepEqual(normalized.value.fields.at(-1).options, ["Partner", "Együttműködés", "Egyéb"]);
+
+  const accepted = normalizeFormSubmission(normalized.value, {
+    values: { email: "creator@example.com", message: "Szia", topics: [" Partner ", "Egyéb"] }, consentAccepted: true
+  });
+  assert.equal(accepted.ok, true);
+  assert.deepEqual(accepted.value.values.topics, ["Partner", "Egyéb"]);
+
+  for (const [topics, code] of [
+    [[], "FORM_FIELD_REQUIRED"],
+    [["Partner", "Partner"], "INVALID_FORM_OPTION"],
+    [["Partner", "Nincs ilyen"], "INVALID_FORM_OPTION"],
+    [["Partner", 1], "INVALID_FORM_FIELD_VALUE"],
+    ["Partner", "INVALID_FORM_FIELD_VALUE"]
+  ]) {
+    const rejected = normalizeFormSubmission(normalized.value, {
+      values: { email: "creator@example.com", message: "Szia", topics }, consentAccepted: true
+    });
+    assert.equal(rejected.ok, false);
+    assert.equal(rejected.code, code);
+    assert.equal(rejected.fieldId, "topics");
+  }
+
+  const legacyVersion = structuredClone(input); legacyVersion.schemaVersion = 5;
+  assert.equal(normalizeFormDefinition(legacyVersion).code, "FORM_CHECKBOX_GROUP_SCHEMA_VERSION_REQUIRED");
+  for (const options of [[], Array.from({ length: 21 }, (_, i) => `V${i}`), ["A", " A "]]) {
+    const invalid = structuredClone(input); invalid.fields.at(-1).options = options;
+    assert.equal(normalizeFormDefinition(invalid).code, "INVALID_FORM_FIELD_OPTIONS");
+  }
+});
+
+test("Forms v6 checkbox groups can drive a single-choice conditional field without hidden-value forgery", () => {
+  const input = validDefinition(); input.schemaVersion = 6;
+  input.fields.push(
+    { id: "topics", type: "checkbox_group", label: "Érdeklődési kör", required: false, options: ["Partner", "Egyéb"] },
+    { id: "details", type: "text", label: "Részletek", required: true, maxLength: 120, condition: { fieldId: "topics", equals: "Egyéb" } }
+  );
+  const normalized = normalizeFormDefinition(input);
+  assert.equal(normalized.ok, true);
+  const shown = normalizeFormSubmission(normalized.value, {
+    values: { email: "creator@example.com", message: "Szia", topics: ["Egyéb"], details: "Részletes kérés" }, consentAccepted: true
+  });
+  assert.equal(shown.ok, true);
+  const hidden = normalizeFormSubmission(normalized.value, {
+    values: { email: "creator@example.com", message: "Szia", topics: ["Partner"], details: "Rejtett" }, consentAccepted: true
+  });
+  assert.deepEqual({ ok: hidden.ok, code: hidden.code, fieldId: hidden.fieldId }, { ok: false, code: "HIDDEN_FORM_FIELD_SUBMITTED", fieldId: "details" });
+  const omittedOptional = normalizeFormSubmission(normalized.value, {
+    values: { email: "creator@example.com", message: "Szia" }, consentAccepted: true
+  });
+  assert.equal(omittedOptional.ok, true, "an unselected optional group leaves its conditional target hidden");
 });
 
 test("conditional Forms v2 fields preserve v1 and validate choice/checkbox sources", () => {

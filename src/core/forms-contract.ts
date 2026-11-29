@@ -10,13 +10,14 @@ export const CONDITIONAL_FORM_SCHEMA_VERSION = 2 as const;
 export const RANGE_FORM_SCHEMA_VERSION = 3 as const;
 export const BOUNDED_NUMBER_FORM_SCHEMA_VERSION = 4 as const;
 export const MINIMUM_LENGTH_FORM_SCHEMA_VERSION = 5 as const;
+export const CHECKBOX_GROUP_FORM_SCHEMA_VERSION = 6 as const;
 export const MAX_FORM_FIELDS = 24;
 export const MAX_FORM_OPTIONS = 20;
 export const MAX_FORM_EMAIL_LENGTH = 254;
 export const MAX_FORM_DEFINITION_BYTES = 16_384;
 export const MAX_FORM_SUBMISSION_BYTES = 12_288;
 
-export type FormFieldType = "text" | "email" | "tel" | "url" | "number" | "textarea" | "select" | "radio" | "date" | "checkbox" | "slider";
+export type FormFieldType = "text" | "email" | "tel" | "url" | "number" | "textarea" | "select" | "radio" | "date" | "checkbox" | "checkbox_group" | "slider";
 export type FormFieldCondition = { fieldId: string; equals: string | boolean };
 
 export type FormFieldDefinition = {
@@ -35,7 +36,7 @@ export type FormFieldDefinition = {
 };
 
 export type FormDefinition = {
-  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION | typeof MINIMUM_LENGTH_FORM_SCHEMA_VERSION;
+  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION | typeof MINIMUM_LENGTH_FORM_SCHEMA_VERSION | typeof CHECKBOX_GROUP_FORM_SCHEMA_VERSION;
   name: string;
   fields: FormFieldDefinition[];
   consent: {
@@ -54,7 +55,7 @@ export type FormSubmissionInput = {
 };
 
 export type NormalizedFormSubmission = {
-  values: Record<string, string | number | boolean>;
+  values: Record<string, string | number | boolean | string[]>;
   consentAccepted: true;
   spam: boolean;
 };
@@ -134,7 +135,7 @@ const validEmailFieldValue = (value: string): boolean => {
 
 export function normalizeFormDefinition(input: unknown): FormValidationResult<FormDefinition> {
   if (!isRecord(input) || !hasOnlyKeys(input, ["schemaVersion", "name", "fields", "consent", "successMessage", "retentionDays"]) ||
-      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION && input.schemaVersion !== MINIMUM_LENGTH_FORM_SCHEMA_VERSION)) {
+      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION && input.schemaVersion !== MINIMUM_LENGTH_FORM_SCHEMA_VERSION && input.schemaVersion !== CHECKBOX_GROUP_FORM_SCHEMA_VERSION)) {
     return { ok: false, code: "UNSUPPORTED_FORM_SCHEMA_VERSION" };
   }
   const schemaVersion = input.schemaVersion;
@@ -151,7 +152,7 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
       return { ok: false, code: "INVALID_FORM_FIELD_ID" };
     }
     ids.add(raw.id);
-    if (!(["text", "email", "tel", "url", "number", "textarea", "select", "radio", "date", "checkbox", "slider"] as unknown[]).includes(raw.type)) {
+    if (!(["text", "email", "tel", "url", "number", "textarea", "select", "radio", "date", "checkbox", "checkbox_group", "slider"] as unknown[]).includes(raw.type)) {
       return { ok: false, code: "UNSUPPORTED_FORM_FIELD_TYPE", fieldId: raw.id };
     }
     if (!boundedText(raw.label, 120) || typeof raw.required !== "boolean") {
@@ -168,7 +169,7 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
     };
     if (raw.helpText !== undefined && raw.helpText.trim()) field.helpText = raw.helpText.trim();
     if (raw.maxLength !== undefined) {
-      if (!Number.isInteger(raw.maxLength) || (raw.maxLength as number) < 1 || (raw.maxLength as number) > (raw.type === "url" ? 2_048 : raw.type === "tel" ? 40 : 4_000) || raw.type === "checkbox" || raw.type === "select" || raw.type === "radio" || raw.type === "date" || raw.type === "number" || raw.type === "slider") {
+      if (!Number.isInteger(raw.maxLength) || (raw.maxLength as number) < 1 || (raw.maxLength as number) > (raw.type === "url" ? 2_048 : raw.type === "tel" ? 40 : 4_000) || raw.type === "checkbox" || raw.type === "checkbox_group" || raw.type === "select" || raw.type === "radio" || raw.type === "date" || raw.type === "number" || raw.type === "slider") {
         return { ok: false, code: "INVALID_FORM_FIELD_LENGTH", fieldId: raw.id };
       }
       // Older saved definitions could allow email text beyond the platform's
@@ -191,7 +192,10 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
       }
       field.minLength = raw.minLength as number;
     }
-    if (raw.type === "select" || raw.type === "radio") {
+    if (raw.type === "select" || raw.type === "radio" || raw.type === "checkbox_group") {
+      if (raw.type === "checkbox_group" && schemaVersion < CHECKBOX_GROUP_FORM_SCHEMA_VERSION) {
+        return { ok: false, code: "FORM_CHECKBOX_GROUP_SCHEMA_VERSION_REQUIRED", fieldId: raw.id };
+      }
       if (!Array.isArray(raw.options) || raw.options.length < 1 || raw.options.length > MAX_FORM_OPTIONS ||
           raw.options.some(option => !boundedText(option, 120)) ||
           new Set((raw.options as string[]).map(option => option.trim())).size !== raw.options.length) {
@@ -241,7 +245,7 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
       return { ok: false, code: "INVALID_FORM_FIELD_CONDITION", fieldId };
     }
     const source = fields.find(field => field.id === condition.fieldId);
-    if (!source || source.id === target.id || source.condition || !["select", "radio", "checkbox"].includes(source.type)) {
+    if (!source || source.id === target.id || source.condition || !["select", "radio", "checkbox", "checkbox_group"].includes(source.type)) {
       return { ok: false, code: "INVALID_FORM_CONDITION_SOURCE", fieldId };
     }
     if (source.type === "checkbox") {
@@ -294,14 +298,17 @@ export function normalizeFormSubmission(
   if (input.consentAccepted !== true) return { ok: false, code: "FORM_CONSENT_REQUIRED" };
   const allowedIds = new Set(definition.fields.map(field => field.id));
   if (Object.keys(input.values).some(id => !allowedIds.has(id))) return { ok: false, code: "UNKNOWN_FORM_FIELD" };
-  const values: Record<string, string | number | boolean> = {};
+  const values: Record<string, string | number | boolean | string[]> = {};
   for (const field of definition.fields) {
     if (field.condition) {
       const source = definition.fields.find(candidate => candidate.id === field.condition!.fieldId);
       // An omitted optional checkbox has the same meaning as an unchecked one.
       const rawConditionValue = input.values[field.condition.fieldId];
       const conditionValue = source?.type === "checkbox" && rawConditionValue === undefined ? false : rawConditionValue;
-      if (conditionValue !== field.condition.equals) {
+      const conditionMatches = source?.type === "checkbox_group"
+        ? Array.isArray(conditionValue) && conditionValue.includes(field.condition.equals as string)
+        : conditionValue === field.condition.equals;
+      if (!conditionMatches) {
         if (Object.hasOwn(input.values, field.id)) return { ok: false, code: "HIDDEN_FORM_FIELD_SUBMITTED", fieldId: field.id };
         continue;
       }
@@ -314,6 +321,18 @@ export function normalizeFormSubmission(
       if (typeof value !== "boolean") return { ok: false, code: "INVALID_FORM_FIELD_VALUE", fieldId: field.id };
       if (field.required && value !== true) return { ok: false, code: "FORM_FIELD_REQUIRED", fieldId: field.id };
       values[field.id] = value;
+      continue;
+    }
+    if (field.type === "checkbox_group") {
+      if (!Array.isArray(value) || value.length > MAX_FORM_OPTIONS || value.some(item => typeof item !== "string")) {
+        return { ok: false, code: "INVALID_FORM_FIELD_VALUE", fieldId: field.id };
+      }
+      const normalized = value.map(item => item.trim());
+      if (new Set(normalized).size !== normalized.length || normalized.some(item => !item || !field.options?.includes(item))) {
+        return { ok: false, code: "INVALID_FORM_OPTION", fieldId: field.id };
+      }
+      if (field.required && normalized.length === 0) return { ok: false, code: "FORM_FIELD_REQUIRED", fieldId: field.id };
+      values[field.id] = normalized;
       continue;
     }
     if (field.type === "number" || field.type === "slider") {

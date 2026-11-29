@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261129132322-dbc64afd",
+  "task": "77.44.7.D-06-checkbox-group",
+  "trigger": "scheduled",
+  "started_at": "2026-11-29T13:23:22.054Z",
+  "finished_at": "2026-11-29T13:33:04.223Z",
+  "wall_seconds": 582,
+  "paused_seconds": 0,
+  "measured_seconds": 582,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "checkbox_group Forms slice implemented with contract, Inspector, public renderer and regressions; local release gates pass, deployment remains unverified",
+  "evidence": [
+    "docs/evidence/editor-d06-checkbox-group-2026-11-29.json",
+    "docs/evidence/feature-traceability.json"
+  ],
+  "checks": "npm run test:forms PASS; npm run test:forms:browser 12/12 PASS; npm run test:typecheck PASS; npm run test:editor PASS; plan contracts PASS; Wrangler dry-run exit 0",
+  "started_revision": "4cd1e43702364630105cbc8e361835487e971f3e",
+  "finished_revision": "4cd1e43702364630105cbc8e361835487e971f3e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

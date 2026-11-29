@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261129131129-b6673a2e",
+  "task": "77.44.7.D-06-checkbox-group",
+  "trigger": "scheduled",
+  "started_at": "2026-11-29T13:11:29.105Z",
+  "abandoned_at": "2026-11-29T13:23:22.009Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "prior scheduled turn ended without a reliable finish time; implementation continuation begins in a new measured block",
+  "started_revision": "4cd1e43702364630105cbc8e361835487e971f3e",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

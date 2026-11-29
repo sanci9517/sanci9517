@@ -302,4 +302,30 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.equal(storedDefinition.fields.find(field => field.minLength === 3).maxLength, 120);
   assert.deepEqual(formActions, ["save", "publish", "save", "save"]);
   assert.equal(publishedVersion, 2, "saving minimum-length rules leaves the published form version untouched");
+
+  await page.getByRole("button", { name: "Mező hozzáadása" }).click();
+  const checkboxGroup = cards.nth(4);
+  const checkboxGroupId = await checkboxGroup.getAttribute("data-form-field-id");
+  await checkboxGroup.getByLabel("Mezőtípus").selectOption("checkbox_group");
+  const choices = checkboxGroup.getByLabel("Választások (soronként egy)");
+  await choices.fill("Kampány\nKözösség\nEgyéb"); await choices.press("Tab", { timeout: 1_000 });
+  assert.equal(storedDefinition.schemaVersion, 5, "editing a new multi-choice field does not auto-save");
+  assert.deepEqual(await preview.getByRole("group", { name: "Új mező" }).getByRole("checkbox").evaluateAll(elements => elements.map(element => element.matches(":disabled"))),
+    [true, true, true], "checkbox-group preview shows all options as inert controls");
+  assert.equal(await preview.getByRole("group", { name: "Új mező" }).getByText("Egyéb").count(), 1,
+    "untrusted option labels are displayed as text in the accessible preview");
+  await page.getByRole("button", { name: "Mező hozzáadása" }).click();
+  const dependentField = cards.nth(5);
+  await dependentField.getByLabel("Feltétel forrása").selectOption(checkboxGroupId);
+  await dependentField.getByLabel("Feltétel értéke").selectOption("Közösség");
+  assert.match(await preview.locator(".form-inspector-preview-field").nth(5).textContent(), /Csak akkor jelenik meg: Új mező = Közösség/);
+  const finalSave = page.getByRole("button", { name: "Űrlap piszkozat mentése" });
+  assert.equal(await finalSave.isDisabled(), false);
+  await finalSave.click();
+  await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v5" }).waitFor();
+  assert.equal(storedDefinition.schemaVersion, 6, "checkbox groups upgrade the form to the additive v6 schema");
+  assert.deepEqual(storedDefinition.fields[4].options, ["Kampány", "Közösség", "Egyéb"]);
+  assert.deepEqual(storedDefinition.fields[5].condition, { fieldId: checkboxGroupId, equals: "Közösség" });
+  assert.deepEqual(formActions, ["save", "publish", "save", "save", "save"]);
+  assert.equal(publishedVersion, 2, "saving checkbox group options never publishes them implicitly");
 });

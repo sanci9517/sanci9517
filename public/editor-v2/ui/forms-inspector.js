@@ -1,6 +1,6 @@
 const FIELD_TYPES = Object.freeze([
   ["text", "Rövid szöveg"], ["email", "E-mail"], ["tel", "Telefonszám"], ["url", "Webcím"], ["number", "Szám"], ["textarea", "Hosszú szöveg"],
-  ["select", "Legördülő választás"], ["radio", "Választógombok"], ["date", "Dátum"], ["checkbox", "Jelölőnégyzet"], ["slider", "Csúszka"]
+  ["select", "Legördülő választás"], ["radio", "Választógombok"], ["checkbox_group", "Több válasz (jelölőnégyzetek)"], ["date", "Dátum"], ["checkbox", "Jelölőnégyzet"], ["slider", "Csúszka"]
 ]);
 const clone = value => structuredClone(value);
 const defaultDefinition = () => ({
@@ -54,6 +54,10 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
 
   const announce = text => { status.textContent = text; };
   const fieldConstraintsValid = () => (selected?.definition.fields || []).every(field => {
+    if (["select", "radio", "checkbox_group"].includes(field.type) &&
+        (!Array.isArray(field.options) || field.options.length < 1 || field.options.length > 20 ||
+         field.options.some(option => typeof option !== "string" || !option.trim() || option.trim().length > 120) ||
+         new Set(field.options.map(option => option.trim())).size !== field.options.length)) return false;
     if (field.type === "number" && !(
       (field.min === undefined || (Number.isFinite(field.min) && Math.abs(field.min) <= 1_000_000_000_000)) &&
       (field.max === undefined || (Number.isFinite(field.max) && Math.abs(field.max) <= 1_000_000_000_000)) &&
@@ -71,7 +75,7 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
     dirty = true;
     const constraintsValid = fieldConstraintsValid();
     saveButton.disabled = !selected || selected.status === "archived" || !constraintsValid;
-    if (!constraintsValid) announce("Ellenőrizd a mezők minimum- és maximumértékeit; a minimális karakterszám nem lehet nagyobb a maximumnál.");
+    if (!constraintsValid) announce("Ellenőrizd a mezők minimum- és maximumértékeit és választásait; a minimális karakterszám nem lehet nagyobb a maximumnál.");
     publishButton.disabled = true;
     renderPreview();
   };
@@ -160,8 +164,9 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
           for (const candidate of dependent) delete candidate.condition;
           if (dependent.length) announce("A feltétel forrásának típusa megváltozott; az érintett mezők feltételeit újra be kell állítani.");
         }
-        if ((field.type === "select" || field.type === "radio") && !field.options?.length) field.options = ["Első választás"];
-        if (field.type !== "select" && field.type !== "radio") delete field.options;
+        if ((field.type === "select" || field.type === "radio" || field.type === "checkbox_group") && !field.options?.length) field.options = ["Első választás"];
+        if (field.type === "checkbox_group") definition.schemaVersion = Math.max(definition.schemaVersion || 1, 6);
+        if (field.type !== "select" && field.type !== "radio" && field.type !== "checkbox_group") delete field.options;
         if (["text", "email", "tel", "url", "textarea"].includes(field.type)) {
           const limit = field.type === "url" ? 2_048 : field.type === "tel" ? 40 : field.type === "email" ? 254 : 4_000;
           const fallback = field.type === "url" ? 2_048 : field.type === "textarea" ? 2_000 : field.type === "email" ? 254 : field.type === "tel" ? 40 : 500;
@@ -201,7 +206,7 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
         };
         card.append(lengthInput.wrapper, minimumTextLength.wrapper);
       }
-      if (field.type === "select" || field.type === "radio") {
+      if (field.type === "select" || field.type === "radio" || field.type === "checkbox_group") {
         const optionsInput = control("textarea", "Választások (soronként egy)", (field.options || []).join("\n"), { maxLength: 2_400 });
         optionsInput.input.rows = 4;
         optionsInput.input.oninput = () => { field.options = optionsInput.input.value.split("\n").map(value => value.trim()).filter(Boolean).slice(0, 20); refreshConditionValueOptions(field.id); markDirty(); };
@@ -240,7 +245,7 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
       const conditionCaption = document.createElement("span"); conditionCaption.textContent = "Feltételes megjelenítés";
       const conditionSource = document.createElement("select"); conditionSource.setAttribute("aria-label", "Feltétel forrása");
       const noCondition = document.createElement("option"); noCondition.value = ""; noCondition.textContent = "Mindig látható"; conditionSource.append(noCondition);
-      const conditionSources = definition.fields.filter(candidate => candidate.id !== field.id && !candidate.condition && ["select", "radio", "checkbox"].includes(candidate.type));
+      const conditionSources = definition.fields.filter(candidate => candidate.id !== field.id && !candidate.condition && ["select", "radio", "checkbox", "checkbox_group"].includes(candidate.type));
       for (const candidate of conditionSources) {
         const option = document.createElement("option"); option.value = candidate.id; option.textContent = `${candidate.label} (${candidate.id})`; conditionSource.append(option);
       }
@@ -458,12 +463,12 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
           const option = document.createElement("option"); option.value = String(optionIndex); option.textContent = String(value); control.append(option);
         }
         wrapper.append(control);
-      } else if (type === "radio") {
+      } else if (type === "radio" || type === "checkbox_group") {
         const choices = document.createElement("fieldset"); choices.className = "form-inspector-preview-choices";
         const choiceLegend = document.createElement("legend"); choiceLegend.textContent = label; choices.append(choiceLegend);
         for (const [optionIndex, value] of (Array.isArray(field.options) ? field.options : []).slice(0, 20).entries()) {
           const choiceLabel = document.createElement("label");
-          const control = document.createElement("input"); control.type = "radio"; control.name = `form-preview-${index}`; control.value = String(optionIndex);
+          const control = document.createElement("input"); control.type = type === "radio" ? "radio" : "checkbox"; control.name = `form-preview-${index}`; control.value = String(optionIndex);
           control.setAttribute("aria-label", `${label}: ${String(value)}`);
           choiceLabel.append(control, document.createTextNode(String(value))); choices.append(choiceLabel);
         }

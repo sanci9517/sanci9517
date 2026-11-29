@@ -174,6 +174,52 @@ test('public form renders only data, enforces browser consent and submits first-
   assert.equal(f.getFormReads(), 1);
 });
 
+test('public checkbox groups enforce one-or-more selection, support conditional fields, and submit arrays', async t => {
+  const definition = structuredClone(formDefinition);
+  definition.schemaVersion = 6;
+  definition.fields.push(
+    { id: 'interests', type: 'checkbox_group', label: 'Érdeklődési körök', required: true, helpText: 'Többet is választhatsz.', options: ['Együttműködés', 'Szponzoráció', 'Egyéb'] },
+    { id: 'details', type: 'text', label: 'Egyéb részletei', required: true, maxLength: 120, condition: { fieldId: 'interests', equals: 'Egyéb' } }
+  );
+  const f = await fixture(t, { definitionOverride: definition });
+  await f.page.goto(f.base + '/p/forms-test');
+  const region = f.page.getByRole('region', { name: 'Írj a Sanci9517-nek' });
+  await region.waitFor();
+  await region.getByRole('textbox', { name: 'E-mail', exact: true }).fill('creator@example.test');
+  await region.getByLabel('Üzenet', { exact: true }).fill('Szia');
+  await region.getByLabel('Téma', { exact: true }).selectOption('Együttműködés');
+  await region.getByLabel('Telefon', { exact: true }).check();
+  await region.getByLabel('Időpont', { exact: true }).fill('2024-02-29');
+  await region.getByLabel('Elfogadom az adatkezelési <szabályokat>.').check();
+
+  const group = region.getByRole('group', { name: 'Érdeklődési körök' });
+  assert.equal(await group.count(), 1, 'a multi-choice field has an accessible group name');
+  assert.match(await group.textContent(), /Többet is választhatsz/);
+  await region.getByRole('button', { name: 'Küldés' }).click();
+  assert.equal(f.submissions.length, 0, 'required group validity accepts any selected option, not just the first checkbox');
+  assert.match(await region.getByRole('alert').textContent(), /legalább egy lehetőséget/);
+  assert.equal(await group.getByLabel('Érdeklődési körök: Együttműködés').getAttribute('aria-invalid'), 'true');
+
+  await group.getByLabel('Érdeklődési körök: Együttműködés').check();
+  await group.getByLabel('Érdeklődési körök: Egyéb').check();
+  const details = region.getByLabel('Egyéb részletei', { exact: true });
+  assert.equal(await details.isVisible(), true, 'selecting a group option reveals its conditional field');
+  await details.fill('Egyedi igény');
+  await group.getByLabel('Érdeklődési körök: Egyéb').uncheck();
+  assert.equal(await details.isVisible(), false, 'unselecting the source option hides the dependent field');
+  assert.equal(await details.isDisabled(), true);
+  assert.equal(await details.inputValue(), '', 'hidden target content is cleared');
+  await group.getByLabel('Érdeklődési körök: Egyéb').check();
+  await region.getByRole('button', { name: 'Küldés' }).click();
+  assert.equal(f.submissions.length, 0, 'a visible required dependent field still blocks submission');
+  await details.fill('Egyedi igény');
+  await region.getByRole('button', { name: 'Küldés' }).click();
+  await region.getByRole('status').filter({ hasText: 'Köszönöm a megkeresést.' }).waitFor();
+  assert.deepEqual(f.submissions[0].values.interests, ['Együttműködés', 'Egyéb']);
+  assert.equal(f.submissions[0].values.details, 'Egyedi igény');
+  assert.equal(f.submissions.length, 1);
+});
+
 test('legacy email field limits render with the shared 254-character ceiling', async t => {
   const legacyDefinition = structuredClone(formDefinition);
   legacyDefinition.fields[0].maxLength = 4_000;

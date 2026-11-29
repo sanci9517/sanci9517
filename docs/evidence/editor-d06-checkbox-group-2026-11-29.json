@@ -1,0 +1,111 @@
+{
+  "schema": "sanci9517.dev-evidence.v1",
+  "date_utc": "2026-11-29",
+  "plan_items": [
+    "77.44.7.D / D-06 Forms",
+    "77.44.4.5 Űrlapok"
+  ],
+  "status": "LOCAL_IMPLEMENTATION_AND_AUTOMATED_CHECKS_PASS; RELEASE_PENDING",
+  "repository": "sanci9517/sanci9517",
+  "target_branch": "v2/foundation",
+  "base_sha": "4cd1e43702364630105cbc8e361835487e971f3e",
+  "working_tree_commit": null,
+  "finding": "The existing Forms contract supported a single boolean checkbox but no multi-select checkbox group. During implementation, the public renderer shared append path was also found to append a group container into itself; the branch now excludes the group after rendering it once.",
+  "scope": {
+    "schema_version": 6,
+    "field_type": "checkbox_group",
+    "constraints": [
+      "options are non-empty, bounded, unique after trimming",
+      "submission arrays are limited to the Forms option bound",
+      "server trims and allowlists each selected option; duplicates and unknown values reject",
+      "required groups need at least one selection",
+      "conditional fields sourced from a group match a selected option",
+      "public controls have a named accessible group and aggregate required validity",
+      "Inspector preview remains inert",
+      "Save persists a draft; Publish remains a distinct action",
+      "no database migration, new dependency, file upload, or R2 use"
+    ]
+  },
+  "changed_source_sha256": {
+    "src/core/forms-contract.ts": "9919d87d17baa1496ed2489e2da2930a0c37c0f73ac34ac9a082407deb992d1f",
+    "public/assets/page-renderer.js": "547691b78b04f47a850506530481381dc5faf9113d3149dff88a9773cd8e0c82",
+    "public/editor-v2/ui/forms-inspector.js": "a776ade9bef84f5d9d73801cc026cfca4e6782ff37c47ceb4f67784f93f696a2",
+    "tests/forms-contract.test.js": "475973f3db0363885ee226a3a34eed453539be3869bc6242419d21a1b725e62b",
+    "tests/browser/editor-form-public-page.test.js": "a6baa8d09333305e3a959c7525b9058f7625508f6d913b1aa0e3de0d1ab89f6c",
+    "tests/browser/editor-forms-inspector.test.js": "ff0c3711a8a2d9ec569fb30ac458b193cf408cc30a008b9e2eb54f854e56577b",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md": "e1d08825ec03fda3004bc3beac22d08fa2e840b3772cadc0f578caeb52330bcd",
+    "docs/evidence/feature-traceability.json": "c019acd0668c51a5258e829bb2709bb39d135d565971965c77b1286868bdc80c"
+  },
+  "checks": {
+    "npm run test:forms": {
+      "result": "PASS",
+      "summary": "5/5 test files, no failures"
+    },
+    "npm run test:forms:browser": {
+      "result": "PASS",
+      "summary": "3/3 browser files, 12/12 tests; Chromium suite required an unrestricted local test process after sandbox SIGTRAP"
+    },
+    "npm run typecheck": {
+      "result": "PASS",
+      "summary": "tsc --noEmit"
+    },
+    "node --check public/assets/page-renderer.js && node --check public/editor-v2/ui/forms-inspector.js": {
+      "result": "PASS"
+    },
+    "npm run test:editor": {
+      "result": "PASS",
+      "summary": "preferences 12/12; browser-runner tests 4/4; editor test files 25/25"
+    },
+    "python3 tests/plan-contract.test.py": {
+      "result": "PASS",
+      "summary": "17/17"
+    },
+    "python3 scripts/check-canonical-plan.py": {
+      "result": "PASS",
+      "summary": "one complete master, 13 linked files; acceptance remains not certified"
+    },
+    "python3 scripts/build-feature-traceability.py --check": {
+      "result": "PASS",
+      "summary": "396 source mappings current; acceptance remains not certified"
+    },
+    "npm run test:web013:migration-gate": {
+      "result": "PASS"
+    },
+    "npx wrangler deploy --dry-run": {
+      "result": "PASS_WITH_ENVIRONMENT_WARNING",
+      "summary": "exit 0; read 206 assets, 499.47 KiB (122.73 KiB gzip); Wrangler could not write its debug log under read-only /home/agent/.config (EROFS)"
+    },
+    "git diff --check": {
+      "result": "PASS"
+    }
+  },
+  "production_d1_preflight": {
+    "timestamp_utc": "2026-11-29T13:31Z",
+    "method": "Cloudflare D1 Query API; SELECT statements only",
+    "account_id": "64bbd6a12ac732ed2cac4ca25d8bfa7e",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "schema_objects": 111,
+    "migration_rows": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "forms_tables": [
+      "forms",
+      "form_submissions",
+      "form_submission_rate_limits"
+    ],
+    "all_queries_rows_written": 0,
+    "all_queries_changes": 0,
+    "all_queries_changed_db": false
+  },
+  "release": {
+    "runtime_commit": null,
+    "push": "NOT DONE",
+    "ci": "NOT RUN FOR THIS SOURCE",
+    "deployment": "NOT DONE",
+    "previous_deployment_id": "a18b5298-4db3-4f60-b4f6-4ae9a313657c",
+    "previous_worker_version": "a4345fc0-4206-4af2-96da-03552be4417e",
+    "previous_traffic_percent": 100,
+    "production_health": "NOT CHECKED FOR NEW SOURCE"
+  },
+  "manual_acceptance": "DEFERRED until complete Visual Editor scope; this feature slice is not an Editor acceptance pass",
+  "cost": "0 Ft; no paid service, D1 write/migration, R2 operation or artifact upload"
+}
