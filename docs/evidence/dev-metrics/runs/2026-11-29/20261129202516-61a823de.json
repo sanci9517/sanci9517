@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261129202516-61a823de",
+  "task": "77.44.4.1-rich-text-wysiwyg",
+  "trigger": "scheduled",
+  "started_at": "2026-11-29T20:25:16.619Z",
+  "finished_at": "2026-11-29T20:52:06.030Z",
+  "wall_seconds": 1609,
+  "paused_seconds": 0,
+  "measured_seconds": 1609,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Fixed and released Rich Text hard-break loss for multi-block paste; exact-SHA production smoke passed. Editor Core CI remained in progress, and canonical/audit CI failed on a truncated crosswalk blob that was corrected in a [skip ci] follow-up.",
+  "evidence": [
+    "docs/evidence/editor-d06-richtext-hardbreak-paste-2026-11-29.json"
+  ],
+  "checks": "targeted Chromium regression: reproduced pre-fix loss and post-fix PASS; 13-file Rich Text Chromium suite PASS; npm run test:editor PASS (25/25), typecheck PASS, web013 migration gate PASS, plan contract 17/17, canonical plan PASS, active point audit PASS, traceability 396/396 PASS; Wrangler dry-run PASS (206 assets); D1 SELECT-only preflight 0 writes/0 changes; exact-SHA production source-smoke SUCCESS; Editor Core CI IN_PROGRESS; canonical/active CI corrected after invalid traceability blob, no hosted rerun yet.",
+  "started_revision": "ea9bfc6daf54a497c5fb2beb4ca292401ecae084",
+  "finished_revision": "ea9bfc6daf54a497c5fb2beb4ca292401ecae084",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

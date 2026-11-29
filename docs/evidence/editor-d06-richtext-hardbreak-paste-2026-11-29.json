@@ -1,0 +1,99 @@
+{
+  "schema": "sanci9517.dev-evidence.v1",
+  "date_utc": "2026-11-29",
+  "plan_items": [
+    "77.44.7.D / D-06",
+    "77.44.4.1 Rich Text Editor"
+  ],
+  "status": "RUNTIME_DEPLOYED_EXACT_SOURCE_SMOKE_PASS; EDITOR_CORE_IN_PROGRESS; CANONICAL_AND_ACTIVE_AUDIT_FAILED_THEN_TRACEABILITY_REPAIRED_NO_HOSTED_RERUN",
+  "repository": "sanci9517/sanci9517",
+  "target_branch": "v2/foundation",
+  "runtime_commit": "9bb801ea8cc791655551628c1c39a97fa8939a3a",
+  "runtime_commit_url": "https://github.com/sanci9517/sanci9517/commit/9bb801ea8cc791655551628c1c39a97fa8939a3a",
+  "base_sha": "5d9a31ec5d7bba45ab01634dd98f7f9f0281e51b",
+  "docs_followup_commit": "2ffe2f87a287655e02a94c2b12e9c5db12a3f692",
+  "docs_followup_url": "https://github.com/sanci9517/sanci9517/commit/2ffe2f87a287655e02a94c2b12e9c5db12a3f692",
+  "finding": "Multi-block HTML paste dropped an empty paragraph wrapper when the selected range started after or ended before a real Shift+Enter hard break. The clipboard fragment contained only <br>; meaningful() incorrectly used textContent and treated it as empty.",
+  "fix": "Hard-break-aware prefix/suffix preservation checks the cloned fragment and source block: real hard breaks keep their empty wrapper around multi-block paste, while a single placeholder <br> in an empty paragraph remains ignorable. App import query was versioned to avoid stale module cache. Save and Publish behavior was not changed.",
+  "changed_source_sha256": {
+    "public/editor-v2/app.js": "f491d730ef4ba44c456d5eb6bf54bc968bb20b0407599a42f3c52ab2b68f6205",
+    "public/editor-v2/core/richtext-paste.js": "a73ba578050aebd820c4b3833a60db899f2c71eacbe3aae4e68903521bfc3854",
+    "tests/browser/editor-richtext-hardbreak-clipboard.test.js": "cc6244e9ecb6bfd29d40c4a4e5dca7eb8596bd10f4ae7fe0bca7e4fb2a739d45"
+  },
+  "regressions": {
+    "baseline": "Chromium regression failed before fix: multi-block paste lost leading/trailing hard-break-only selected prefix/suffix.",
+    "after_fix": "Targeted browser regression PASS; full 13-file editor-richtext Chromium suite PASS.",
+    "invariants": [
+      "leading hard break remains before inserted blocks",
+      "trailing hard break remains after inserted blocks",
+      "placeholder BR in an empty paragraph remains empty",
+      "clipboard operations do not auto-save"
+    ]
+  },
+  "local_checks": {
+    "npm run test:editor": "PASS: 25/25 unit test files; preferences 12/12; Linux subreaper 4/4",
+    "Rich Text Chromium matrix": "PASS: 13 browser test files, including hard-break boundary regression and Save/Publish",
+    "npm run typecheck": "PASS",
+    "npm run test:web013:migration-gate": "PASS",
+    "python3 tests/plan-contract.test.py": "PASS: 17/17",
+    "python3 scripts/check-canonical-plan.py": "PASS: 13-part canonical master; functional acceptance not certified",
+    "python3 scripts/audit-active-plan-point.py": "PASS: 77.44 / WEB-011 -> 77.44.7.D",
+    "python3 scripts/build-feature-traceability.py --check": "PASS: 396/396",
+    "wrangler deploy --dry-run": "PASS: Wrangler 4.130.0; 206 assets; 500.20 KiB / 122.87 KiB gzip; sandbox EROFS log warning only; no deploy"
+  },
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 REST Query API, SELECT-only batch; no migration or write statement",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "results": {
+      "migration_count": 38,
+      "latest_migration": "0032_forms_service.sql",
+      "forms_tables_present": [
+        "form_revisions",
+        "form_submission_rate_limits",
+        "form_submissions",
+        "forms"
+      ],
+      "rows_read": 210,
+      "rows_written": 0,
+      "changes": 0,
+      "changed_db": false,
+      "size_after": 3883008
+    }
+  },
+  "production": {
+    "worker": "sanci9517-streamer-brand",
+    "deployment_id": "29dfd1e6-a626-41df-bc11-88bf5a45b9e4",
+    "version_id": "4a7bace3-0dab-4024-ac00-e239b44606aa",
+    "version_number": 4244,
+    "traffic_percent": 100,
+    "source_smoke_run": "https://github.com/sanci9517/sanci9517/actions/runs/46308226963",
+    "source_smoke_result": "SUCCESS: hosted live /api/health HTTP 200 and all exact public source SHA-256 checks match",
+    "modified_public_sha256": {
+      "public/editor-v2/app.js": "f491d730ef4ba44c456d5eb6bf54bc968bb20b0407599a42f3c52ab2b68f6205",
+      "public/editor-v2/core/richtext-paste.js": "a73ba578050aebd820c4b3833a60db899f2c71eacbe3aae4e68903521bfc3854"
+    },
+    "local_direct_health_probe": "403 from managed sandbox egress; hosted exact-SHA source smoke returned HTTP 200 and matching hashes"
+  },
+  "ci": {
+    "F0": "SUCCESS https://github.com/sanci9517/sanci9517/actions/runs/46308226987",
+    "Twitch": "SUCCESS https://github.com/sanci9517/sanci9517/actions/runs/46308226962",
+    "Production source smoke": "SUCCESS https://github.com/sanci9517/sanci9517/actions/runs/46308226963",
+    "Editor Core": "IN_PROGRESS https://github.com/sanci9517/sanci9517/actions/runs/46308226971; all substantive steps through TypeScript, unit, Forms, showcase, isolated D1/R2 passed; Chromium layout running when captured",
+    "Canonical Plan": "FAILURE https://github.com/sanci9517/sanci9517/actions/runs/46308227016; tool output limit caused invalid truncated traceability JSON in runtime commit 9bb801e; full reproducible traceability blob restored in docs-only 2ffe2f8; no hosted rerun yet",
+    "Active Point Audit": "FAILURE https://github.com/sanci9517/sanci9517/actions/runs/46308226977 for same malformed traceability JSON; local audit passes after repair; no hosted rerun yet"
+  },
+  "cost_and_mutations": {
+    "new_paid_usage": "none",
+    "production_d1_mutation": "none",
+    "r2_operation": "none",
+    "new_dependency": "none",
+    "ci_rerun_dispatch": "none",
+    "worker_deployment": "one automatic exact-source deployment, 100% traffic"
+  },
+  "scope_limits": "This fixes a single Rich Text clipboard defect. D-06, D-01–D-07, 77.44.7.D and full Visual Editor manual/physical acceptance remain OPEN / NOT_CERTIFIED. Save ≠ Publish.",
+  "documentation_sha256": {
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md": "8fddc2c1c10bdcbad37f9d30f143fbb3ec73ba9121bf188eea341a659d04550c",
+    "docs/evidence/feature-traceability.json": "b3cd1a46ec087e716a55c2ad6e7316941803d4df7271470d8cae70afa1530677"
+  },
+  "work_session_metric": "docs/evidence/dev-metrics/runs/2026-11-29/20261129202516-61a823de.json"
+}
