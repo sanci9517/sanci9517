@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261129212213-7f59b74c",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-11-29T21:22:13.968Z",
+  "finished_at": "2026-11-29T21:27:11.304Z",
+  "wall_seconds": 297,
+  "paused_seconds": 0,
+  "measured_seconds": 297,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Forms conditional choices aligned with accepted normalization; exact SHA deployed, direct health verified; Editor Core CI remains in progress.",
+  "evidence": [
+    "docs/evidence/editor-d06-conditional-choice-normalization-2026-11-29.json"
+  ],
+  "checks": "Forms 5/5; Forms Chromium 13/13; Editor 25/25; typecheck, migration gate and plan contracts PASS; Editor Core hosted job still running",
+  "started_revision": "3e24ebcb297b6d01192204623705def230433c3a",
+  "finished_revision": "3e24ebcb297b6d01192204623705def230433c3a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
