@@ -314,9 +314,15 @@ export function normalizeFormSubmission(
       // An omitted optional checkbox has the same meaning as an unchecked one.
       const rawConditionValue = input.values[field.condition.fieldId];
       const conditionValue = source?.type === "checkbox" && rawConditionValue === undefined ? false : rawConditionValue;
+      // Choice values are trimmed by their normal field validators below. Use
+      // that same representation here so whitespace-normalized submissions do
+      // not hide a dependent field before the source field is normalized.
       const conditionMatches = source?.type === "checkbox_group"
-        ? Array.isArray(conditionValue) && conditionValue.includes(field.condition.equals as string)
-        : conditionValue === field.condition.equals;
+        ? Array.isArray(conditionValue) && conditionValue.some(value =>
+          typeof value === "string" && value.trim() === field.condition!.equals)
+        : source?.type === "select" || source?.type === "radio"
+          ? typeof conditionValue === "string" && conditionValue.trim() === field.condition.equals
+          : conditionValue === field.condition.equals;
       if (!conditionMatches) {
         if (Object.hasOwn(input.values, field.id)) return { ok: false, code: "HIDDEN_FORM_FIELD_SUBMITTED", fieldId: field.id };
         continue;

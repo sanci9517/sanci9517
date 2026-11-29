@@ -161,6 +161,36 @@ test("Forms v6 checkbox groups can drive a single-choice conditional field witho
   assert.equal(omittedOptional.ok, true, "an unselected optional group leaves its conditional target hidden");
 });
 
+test("conditional Forms fields evaluate the same normalized choice value that submission validation stores", () => {
+  const input = validDefinition(); input.schemaVersion = 6;
+  input.fields.push(
+    { id: "topics", type: "checkbox_group", label: "Érdeklődési kör", required: false, options: ["Partner", "Egyéb"] },
+    { id: "details", type: "text", label: "Részletek", required: true, condition: { fieldId: "topics", equals: "Egyéb" } }
+  );
+  const normalized = normalizeFormDefinition(input);
+  assert.equal(normalized.ok, true);
+  const result = normalizeFormSubmission(normalized.value, {
+    values: { email: "creator@example.com", message: "Szia", topics: [" Egyéb "], details: "Részletes kérés" },
+    consentAccepted: true
+  });
+  assert.equal(result.ok, true, "a conditional check must use the trimmed checkbox-group option value");
+  assert.deepEqual(result.value.values.topics, ["Egyéb"]);
+  assert.equal(result.value.values.details, "Részletes kérés");
+
+  const singleChoice = validDefinition(); singleChoice.schemaVersion = 2;
+  singleChoice.fields.push({ id: "details", type: "text", label: "Részletek", required: true,
+    condition: { fieldId: "topic", equals: "Egyéb" } });
+  const normalizedSingleChoice = normalizeFormDefinition(singleChoice);
+  assert.equal(normalizedSingleChoice.ok, true);
+  const singleChoiceResult = normalizeFormSubmission(normalizedSingleChoice.value, {
+    values: { email: "creator@example.com", message: "Szia", topic: " Egyéb ", details: "Részletes kérés" },
+    consentAccepted: true
+  });
+  assert.equal(singleChoiceResult.ok, true, "select/radio conditions use the trimmed value accepted by field validation");
+  assert.equal(singleChoiceResult.value.values.topic, "Egyéb");
+  assert.equal(singleChoiceResult.value.values.details, "Részletes kérés");
+});
+
 test("conditional Forms v2 fields preserve v1 and validate choice/checkbox sources", () => {
   const v1 = validDefinition();
   assert.equal(normalizeFormDefinition(v1).ok, true, "existing v1 forms keep their schema and behavior");
