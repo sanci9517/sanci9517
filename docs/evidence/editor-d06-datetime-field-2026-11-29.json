@@ -5,7 +5,7 @@
     "77.44.7.D / D-06 Forms",
     "77.44.4.5 Űrlapok"
   ],
-  "status": "RUNTIME_DEPLOYED_EXACT_SOURCE_PRODUCTION_SMOKE_PASS; EDITOR_CORE_CI_IN_PROGRESS",
+  "status": "RUNTIME_DEPLOYED_EXACT_SOURCE_SMOKE_PASS_ALL_EXACT_SHA_WORKFLOWS_SUCCESS",
   "repository": "sanci9517/sanci9517",
   "target_branch": "v2/foundation",
   "base_sha": "7d5d19afe50951ed3e0d704dbfda7d394c2bf05f",
@@ -172,17 +172,21 @@
       {
         "id": 46280235526,
         "name": "Editor Core Test",
-        "result": "in_progress",
-        "url": "https://github.com/sanci9517/sanci9517/actions/runs/46280235526"
+        "result": "success",
+        "url": "https://github.com/sanci9517/sanci9517/actions/runs/46280235526",
+        "all_substantive_steps": "success",
+        "completed_steps": 25,
+        "diagnostic_screenshot_upload": "skipped_no_failed_checks"
       }
     ],
-    "runtime_release_gate": "DEPLOYED; exact-SHA Editor Core hosted gate is still running; not all CI is claimed complete"
+    "runtime_release_gate": "DEPLOYED; exact-SHA required workflows completed successfully; D-06 and full Editor acceptance remain open",
+    "exact_sha_workflows": "ALL_SUCCESS (Twitch, F0, Production source smoke, Editor Core)"
   },
   "manual_acceptance": "DEFERRED until the complete Visual Editor scope is implemented; this slice is not full Editor acceptance",
   "status_limits": "D-06, D-01-D-07, 77.44.7.D and full Visual Editor acceptance remain OPEN / NOT_CERTIFIED. Save != Publish.",
   "cost": "0 Ft new cost; no paid service, production D1 mutation, production R2 operation or new dependency",
   "documentation_sha256": {
-    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md": "af5d84136a78d9cac8b8a121af2e992162f6101c833c5d5f9f503777128e1025",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md": "fba5c079f31edc5c8c98429c596c206a4b62ef68ff4a09307057bdd4f0c70b19",
     "docs/evidence/feature-traceability.json": "31bf35587696ca5a71cca06213327264eb39f649f54644a7b5ac178405a76e96"
   }
 }
