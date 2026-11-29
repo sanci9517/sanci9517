@@ -5,11 +5,11 @@
     "77.44.7.D / D-06 Forms",
     "77.44.4.5 Űrlapok"
   ],
-  "status": "LOCAL_IMPLEMENTATION_AND_AUTOMATED_CHECKS_PASS; RELEASE_PENDING",
+  "status": "RUNTIME_DEPLOYED_AND_EXACT_SOURCE_PRODUCTION_SMOKE_PASS; EDITOR_CORE_CI_IN_PROGRESS",
   "repository": "sanci9517/sanci9517",
   "target_branch": "v2/foundation",
   "base_sha": "4cd1e43702364630105cbc8e361835487e971f3e",
-  "working_tree_commit": null,
+  "working_tree_commit": "e55147a586a9de58b744e9446b31902c856eabb2",
   "finding": "The existing Forms contract supported a single boolean checkbox but no multi-select checkbox group. During implementation, the public renderer shared append path was also found to append a group container into itself; the branch now excludes the group after rendering it once.",
   "scope": {
     "schema_version": 6,
@@ -97,15 +97,85 @@
     "all_queries_changed_db": false
   },
   "release": {
-    "runtime_commit": null,
-    "push": "NOT DONE",
-    "ci": "NOT RUN FOR THIS SOURCE",
-    "deployment": "NOT DONE",
+    "runtime_commit": "e55147a586a9de58b744e9446b31902c856eabb2",
+    "runtime_parent": "4cd1e43702364630105cbc8e361835487e971f3e",
+    "branch": "v2/foundation",
+    "branch_readback_sha": "e55147a586a9de58b744e9446b31902c856eabb2",
+    "push": "NORMAL_FAST_FORWARD_VERIFIED",
+    "cloudflare_build": {
+      "id": "aed1c23f-2e7a-4b66-ae59-69ed5c1a7bff",
+      "source_sha": "e55147a586a9de58b744e9446b31902c856eabb2",
+      "outcome": "success",
+      "build_command": "npm run typecheck",
+      "deploy_command": "npm run deploy:safe"
+    },
+    "deployment_id": "3c98bea0-74d2-4411-a384-90f1294c6d46",
+    "worker_version": "bb0486b9-d5e5-4918-910c-4fe8df679cfb",
+    "worker_version_number": 4242,
+    "worker_traffic_percent": 100,
+    "github_runs": [
+      {
+        "id": 46268130877,
+        "name": "Canonical Creator Platform Plan",
+        "result": "success"
+      },
+      {
+        "id": 46268130650,
+        "name": "Canonical Plan Active Point Audit",
+        "result": "success"
+      },
+      {
+        "id": 46268130646,
+        "name": "F0 baseline checks",
+        "result": "success"
+      },
+      {
+        "id": 46268130634,
+        "name": "Twitch Integration Check",
+        "result": "success"
+      },
+      {
+        "id": 46268130644,
+        "name": "Production Worker source smoke",
+        "result": "success",
+        "source_sha": "e55147a586a9de58b744e9446b31902c856eabb2",
+        "health_http": 200,
+        "asset_hashes_match": [
+          "public/assets/page-renderer.js",
+          "public/editor-v2/ui/forms-inspector.js"
+        ]
+      },
+      {
+        "id": 46268130648,
+        "name": "Editor Core Test",
+        "result": "in_progress",
+        "completed": false
+      }
+    ],
+    "direct_live_smoke": {
+      "origin": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev",
+      "release_query_sha": "e55147a586a9de58b744e9446b31902c856eabb2",
+      "health_http": 200,
+      "health_json": {
+        "ok": true,
+        "service": "sanci9517-streamer-brand",
+        "version": "2.0.0",
+        "server": "cloudflare-worker"
+      },
+      "asset_hashes": {
+        "public/assets/page-renderer.js": "547691b78b04f47a850506530481381dc5faf9113d3149dff88a9773cd8e0c82",
+        "public/editor-v2/ui/forms-inspector.js": "a776ade9bef84f5d9d73801cc026cfca4e6782ff37c47ceb4f67784f93f696a2"
+      },
+      "result": "PASS"
+    },
+    "cloudflare_build_minutes": {
+      "has_reached_build_minutes_limit": false,
+      "refresh_on": "2026-11-30T23:59:59.999Z"
+    },
     "previous_deployment_id": "a18b5298-4db3-4f60-b4f6-4ae9a313657c",
-    "previous_worker_version": "a4345fc0-4206-4af2-96da-03552be4417e",
-    "previous_traffic_percent": 100,
-    "production_health": "NOT CHECKED FOR NEW SOURCE"
+    "production_health": "PASS",
+    "production_asset_hashes": "PASS"
   },
   "manual_acceptance": "DEFERRED until complete Visual Editor scope; this feature slice is not an Editor acceptance pass",
-  "cost": "0 Ft; no paid service, D1 write/migration, R2 operation or artifact upload"
+  "cost": "0 Ft; GitHub Actions public repository; Cloudflare build limit endpoint reports not exhausted; no paid service, D1 writes/migrations, R2 operation or artifact upload"
 }
