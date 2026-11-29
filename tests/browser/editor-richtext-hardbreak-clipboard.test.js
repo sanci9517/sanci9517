@@ -145,6 +145,32 @@ test('Rich Text preserves HTML and native hard breaks, rejects empty clipboard a
     assert.equal(direct.unchanged,true);
     assert.match(direct.error,/nincs beilleszthető szöveg/);
     assert.equal(direct.emptyParagraph,'','placeholder BR in an empty paragraph is not a hard break');
+
+    const boundaryPaste=await inspector.evaluate(async()=>{
+      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js');
+      const {richTextEditorToDocument}=await import('/editor-v2/core/richtext-engine.js');
+      const payload={schemaVersion:1,type:'richtext-document',blocks:[
+        {type:'paragraph',children:[{type:'text',text:'Inserted one',marks:[]}]},
+        {type:'paragraph',children:[{type:'text',text:'Inserted two',marks:[]}]}
+      ]};
+      const apply=(html,start,end)=>{
+        const root=document.createElement('div');root.contentEditable='true';root.innerHTML=html;document.body.append(root);
+        const text=root.querySelector('p').querySelector('br')?.nextSibling??root.querySelector('p').firstChild;
+        const range=document.createRange();range.setStart(text,start);range.setEnd(text,end);
+        const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);
+        pasteRichTextDocument(root,payload);
+        const result={html:root.innerHTML,blockTypes:richTextEditorToDocument(root).blocks.map(block=>block.type),
+          blockTexts:richTextEditorToDocument(root).blocks.map(block=>block.children?.map(run=>run.text).join('')??'')};
+        root.remove();return result;
+      };
+      return {leading:apply('<p><br>Keep</p>',0,4),trailing:apply('<p>Keep<br></p>',0,4)};
+    });
+    assert.match(boundaryPaste.leading.html,/^<p><br><\/p><p data-rich-block="0"><span>Inserted one/,
+      'a selected suffix leaves the original leading hard break before the imported blocks');
+    assert.match(boundaryPaste.trailing.html,/<p data-rich-block="1"><span>Inserted two<\/span><\/p><p><br><\/p>$/,
+      'a selected prefix leaves the original trailing hard break after the imported blocks');
+    assert.deepEqual(boundaryPaste.leading.blockTexts,['','Inserted one','Inserted two']);
+    assert.deepEqual(boundaryPaste.trailing.blockTexts,['Inserted one','Inserted two','']);
     assert.equal(posts.length,0,'clipboard operations do not trigger automatic server save');
 
     if(width===1366){

@@ -145,16 +145,25 @@ export function pasteRichTextDocument(editor,documentModel){
     suffixRange.setStart(range.endContainer,range.endOffset);
     suffix.append(suffixRange.cloneContents());
   }
-  const meaningful=fragment=>[...fragment.childNodes].some(node=>node.nodeType===Node.TEXT_NODE?Boolean(node.nodeValue):Boolean(node.textContent));
+  const meaningful=(fragment,sourceBlock)=>{
+    if([...fragment.childNodes].some(node=>node.nodeType===Node.TEXT_NODE?Boolean(node.nodeValue):Boolean(node.textContent)))return true;
+    // A hard break can be the whole selected prefix/suffix (for example
+    // replacing the text after Shift+Enter). Its cloned <br> has no
+    // textContent, but it is still real content in the source block. Keep
+    // the empty wrapper so splitting a multi-block paste cannot erase it.
+    const sourceBreaks=sourceBlock?.querySelectorAll('br').length??0;
+    const sourceHasHardBreak=sourceBreaks>1||Boolean(sourceBlock?.textContent);
+    return Boolean(sourceHasHardBreak&&sourceBreaks&&fragment.querySelector('br'));
+  };
   const fragment=document.createDocumentFragment();
-  if(meaningful(prefix)){
+  if(meaningful(prefix,startBlock)){
     const wrapper=startBlock.cloneNode(false);
     wrapper.removeAttribute('data-rich-block');
     fragment.append(wrapper);
     wrapper.append(prefix);
   }
   fragment.append(...incoming);
-  if(meaningful(suffix)){
+  if(meaningful(suffix,endBlock)){
     const wrapper=endBlock.cloneNode(false);
     wrapper.removeAttribute('data-rich-block');
     wrapper.append(suffix);fragment.append(wrapper);
