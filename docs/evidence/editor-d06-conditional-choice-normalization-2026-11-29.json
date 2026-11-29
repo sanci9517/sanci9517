@@ -1,0 +1,133 @@
+{
+  "schema": "sanci9517.dev-evidence.v1",
+  "date_utc": "2026-11-29",
+  "plan_items": [
+    "77.44.7.D / D-06 Forms"
+  ],
+  "status": "RUNTIME_DEPLOYED_EXACT_SOURCE_AND_LIVE_HEALTH_PASS; EDITOR_CORE_CI_IN_PROGRESS; D06_OPEN_NOT_CERTIFIED",
+  "repository": "sanci9517/sanci9517",
+  "target_branch": "v2/foundation",
+  "baseline_sha": "6705bb2c665872628dc92e44ba5f012d9b987e71",
+  "runtime_commit": "3e24ebcb297b6d01192204623705def230433c3a",
+  "commit_url": "https://github.com/sanci9517/sanci9517/commit/3e24ebcb297b6d01192204623705def230433c3a",
+  "finding": "Conditional field visibility was evaluated against raw choice values, while select/radio and checkbox-group validators trim accepted values. A value such as ' Egyéb ' could validate to 'Egyéb' but leave its required dependent field hidden, causing a legitimate submission to fail. The forged hidden-field rejection remains in place.",
+  "implementation": {
+    "files": [
+      "src/core/forms-contract.ts",
+      "tests/forms-contract.test.js",
+      "docs/evidence/feature-traceability.json"
+    ],
+    "behavior": "Conditional comparisons for select, radio, and checkbox_group now use the normalized trimmed string representation; boolean checkbox matching is unchanged.",
+    "regression": "A regression covers checkbox_group and select choices with surrounding whitespace, required dependent values, and the normalized persisted values.",
+    "save_publish": "unchanged and separate",
+    "production_data": "no writes, migrations, or R2 operations",
+    "dependencies": "none added"
+  },
+  "checks": {
+    "pre_fix_regression": "FAIL as expected: reproduced visibility mismatch before code change",
+    "npm run test:forms": "PASS — 5/5 files",
+    "npm run test:forms:browser": "PASS — 13/13 Chromium tests across public Forms, Inspector, and Admin inbox suites",
+    "npm run typecheck": "PASS — tsc --noEmit",
+    "npm run test:editor": "PASS — 25/25 unit files; preferences 12/12; Linux subreaper 4/4",
+    "npm run test:web013:migration-gate": "PASS — deploy:safe migration safety contract",
+    "python3 tests/plan-contract.test.py": "PASS — 17/17",
+    "python3 scripts/check-canonical-plan.py": "PASS — one complete canonical master; 396 source mappings; functional acceptance not certified",
+    "python3 scripts/audit-active-plan-point.py": "PASS — active cursor 77.44.7.D; acceptance remains not certified",
+    "python3 scripts/build-feature-traceability.py --check": "PASS — 396 mappings current",
+    "npx wrangler deploy --dry-run": "PASS — Wrangler 4.130.0, 206 assets, no deployment performed",
+    "git diff --check": "PASS"
+  },
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 Query API; SELECT-only",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "queries": [
+      "SELECT type,name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY type,name",
+      "SELECT name FROM d1_migrations ORDER BY name"
+    ],
+    "migration_rows": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false
+  },
+  "release": {
+    "branch_readback_sha": "3e24ebcb297b6d01192204623705def230433c3a",
+    "push": "NORMAL_FAST_FORWARD; exact GitHub branch ref readback verified",
+    "initial_cloudflare_build": {
+      "id": "1cd2cd0f-e53a-4716-acee-ff7638014db3",
+      "result": "failed before deploy",
+      "cause": "cached @cloudflare/workerd-linux-64 tarball was corrupted/truncated; deploy:safe then could not resolve the package",
+      "deployment_created": false
+    },
+    "retry_cloudflare_build": {
+      "id": "2ec6b641-2871-4f35-8b2e-897505cc90e9",
+      "source_sha": "3e24ebcb297b6d01192204623705def230433c3a",
+      "result": "success",
+      "build_command": "npm run typecheck",
+      "deploy_command": "npm run deploy:safe",
+      "migration_gate": "PASS; no migrations applied",
+      "wrangler": "4.130.0; no updated asset files to upload"
+    },
+    "deployment_id": "1cf9077a-84cd-4034-b0f1-0d793d4661e5",
+    "worker_version": "437a82f2-033b-4931-8731-0751dbca9281",
+    "worker_version_number": 4245,
+    "worker_traffic_percent": 100,
+    "live_health": {
+      "url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health?release=3e24ebcb297b6d01192204623705def230433c3a",
+      "http": 200,
+      "body": {
+        "ok": true,
+        "service": "sanci9517-streamer-brand",
+        "version": "2.0.0",
+        "server": "cloudflare-worker"
+      }
+    },
+    "public_assets": {
+      "changed_in_runtime_commit": [],
+      "verification": "The source smoke for exact SHA 3e24ebc verified HTTP 200 and all listed public asset SHA-256 values; the runtime diff changed no public path, and the successful deploy reported no updated assets to upload."
+    }
+  },
+  "github_workflows": [
+    {
+      "id": 46311255749,
+      "name": "F0 baseline checks",
+      "result": "success"
+    },
+    {
+      "id": 46311255754,
+      "name": "Canonical Plan Active Point Audit",
+      "result": "success"
+    },
+    {
+      "id": 46311255757,
+      "name": "Production Worker source smoke",
+      "result": "success",
+      "health_http": 200,
+      "exact_sha": "3e24ebcb297b6d01192204623705def230433c3a"
+    },
+    {
+      "id": 46311255809,
+      "name": "Twitch Integration Check",
+      "result": "success"
+    },
+    {
+      "id": 46311255954,
+      "name": "Canonical Creator Platform Plan",
+      "result": "success"
+    },
+    {
+      "id": 46311255782,
+      "name": "Editor Core Test",
+      "result": "in_progress_at_evidence_creation",
+      "completed_regression_steps": "typecheck, editor-core unit, Forms schema/routes, Forms Chromium, offline D1, isolated R2 worker, showcase unit/browser all success; editor browser layout currently running"
+    }
+  ],
+  "manual_acceptance": "DEFERRED until complete Visual Editor scope; this slice is not the final Editor acceptance",
+  "plan_status": "D-06 and the complete D block remain OPEN / NOT CERTIFIED",
+  "cost": "0 Ft reported; no paid service, production D1 mutation, migration, or R2 operation",
+  "changed_source_sha256": {
+    "src/core/forms-contract.ts": "587391171ac2b631d2a492a8fe82370e32ac8d439920e6e7a32010b958160472",
+    "tests/forms-contract.test.js": "8f565645b909e897b97814ccd80de31d980386e392df88c0b22db8d8fe74a7b4",
+    "docs/evidence/feature-traceability.json": "dcaf94abe8899f0c42815ad7037b1f1314a705ca9156603f4c6f68d28e9ce037"
+  }
+}
