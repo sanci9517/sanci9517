@@ -1,7 +1,9 @@
 {
   "schema": "sanci9517.dev-evidence.v1",
   "date_utc": "2026-11-29",
-  "plan_items": ["77.44.7.D / D-06 Forms"],
+  "plan_items": [
+    "77.44.7.D / D-06 Forms"
+  ],
   "status": "RUNTIME_DEPLOYED_EXACT_SOURCE_AND_HEALTH_PASS; FORMS_CI_PASS; EDITOR_CORE_CI_IN_PROGRESS; D06_OPEN_NOT_CERTIFIED",
   "repository": "sanci9517/sanci9517",
   "target_branch": "v2/foundation",
@@ -9,7 +11,11 @@
   "commit_url": "https://github.com/sanci9517/sanci9517/commit/239378f991e3b30f13e7d746a01e50278309c57f",
   "finding": "Admin Forms CSV export rejected checkbox_group values even though the published schema and public submission validator store them as string arrays. Valid submissions consequently returned FORM_EXPORT_DATA_UNAVAILABLE (503) and could not be exported.",
   "implementation": {
-    "files": ["src/routes/admin/forms.ts", "tests/forms-routes.test.js", "docs/evidence/feature-traceability.json"],
+    "files": [
+      "src/routes/admin/forms.ts",
+      "tests/forms-routes.test.js",
+      "docs/evidence/feature-traceability.json"
+    ],
     "behavior": "The CSV export now accepts only bounded string arrays for checkbox_group fields, trims and checks unique values against the versioned schema options, joins selections into one semicolon-separated cell, and continues using the existing formula-safe CSV cell encoder. Unknown options, duplicate/empty selections, arrays for other field types, and malformed stored values fail closed without a success audit entry.",
     "regression": "The regression submits an allowed schema-v6 multi-select value, verifies the export and formula neutralization, checks that no submitted PII enters export audit metadata, then mutates the test row to contain an unknown option and confirms the whole export is rejected without a second success audit.",
     "save_publish": "unchanged and separate",
@@ -81,12 +87,36 @@
       "verification": "The successful exact-source deploy reported no updated assets to upload. The pre-deploy exact-SHA source smoke passed HTTP 200 and public source SHA-256 checks; since this runtime commit changed no public paths, deployed public asset bytes were unchanged."
     },
     "github_workflows": [
-      {"id": 46316895606, "name": "F0 baseline checks", "result": "success"},
-      {"id": 46316895519, "name": "Canonical Plan Active Point Audit", "result": "success"},
-      {"id": 46316895547, "name": "Canonical Creator Platform Plan", "result": "success"},
-      {"id": 46316895541, "name": "Production Worker source smoke", "result": "success; it completed before the Cloudflare deploy, so the after-deploy health check above is authoritative"},
-      {"id": 46316895607, "name": "Twitch Integration Check", "result": "success"},
-      {"id": 46316895502, "name": "Editor Core Test", "result": "in_progress_at_evidence_creation; Forms schema/routes and Chromium steps passed"}
+      {
+        "id": 46316895606,
+        "name": "F0 baseline checks",
+        "result": "success"
+      },
+      {
+        "id": 46316895519,
+        "name": "Canonical Plan Active Point Audit",
+        "result": "success"
+      },
+      {
+        "id": 46316895547,
+        "name": "Canonical Creator Platform Plan",
+        "result": "success"
+      },
+      {
+        "id": 46316895541,
+        "name": "Production Worker source smoke",
+        "result": "success; it completed before the Cloudflare deploy, so the after-deploy health check above is authoritative"
+      },
+      {
+        "id": 46316895607,
+        "name": "Twitch Integration Check",
+        "result": "success"
+      },
+      {
+        "id": 46316895502,
+        "name": "Editor Core Test",
+        "result": "in_progress_at_evidence_creation; Forms schema/routes and Chromium steps passed"
+      }
     ]
   },
   "manual_acceptance": "DEFERRED until the complete Visual Editor scope; this bounded CSV fix is not final Editor acceptance",
@@ -96,5 +126,11 @@
     "src/routes/admin/forms.ts": "36bced97f0f62153986a825edaebcc3edf3577fb98d54c84744bc4487044cc25",
     "tests/forms-routes.test.js": "ae9edbaf4aa759b4347bd0d2516dfa8813bcae73f8353e0233ba69dc7137f670",
     "docs/evidence/feature-traceability.json": "9e17ba4b9681f4f13499f11cddeda94bafe9f5adedd83c6a3693026644430a38"
+  },
+  "follow_up_verification": {
+    "branch_docs_commit": "68072be2db1dccf948c0134dd577b18419c18afe",
+    "branch_runtime_source_sha": "239378f991e3b30f13e7d746a01e50278309c57f",
+    "worker_deployment_unchanged": "e430ed88-2b38-4aed-976d-51b309f83a91; Worker f2ce4a0b-16a9-4875-9936-1dd5a1b77f9c remains at 100% traffic",
+    "node --test tests/dev-metrics.test.mjs": "BLOCKED by managed shell: fixture cannot spawn git init in temporary directory (EPERM); the test-only tooling was not changed by this runtime fix"
   }
 }
