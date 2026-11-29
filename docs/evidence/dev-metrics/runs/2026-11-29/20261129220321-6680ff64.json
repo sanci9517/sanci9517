@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261129220321-6680ff64",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-11-29T22:03:21.394Z",
+  "finished_at": "2026-11-29T22:25:38.800Z",
+  "wall_seconds": 1337,
+  "paused_seconds": 0,
+  "measured_seconds": 1337,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Fixed and deployed checkbox-group CSV export with schema validation; D-06 and full Editor acceptance remain open.",
+  "evidence": [
+    "docs/evidence/forms-d06-checkbox-group-csv-export-2026-11-29.json"
+  ],
+  "checks": "Forms tests 5/5; typecheck; SELECT-only D1 preflight; Wrangler dry-run; deploy:safe; live health HTTP 200",
+  "started_revision": "3e24ebcb297b6d01192204623705def230433c3a",
+  "finished_revision": "3e24ebcb297b6d01192204623705def230433c3a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
