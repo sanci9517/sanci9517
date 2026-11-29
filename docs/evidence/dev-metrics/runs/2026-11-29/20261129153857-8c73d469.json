@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261129153857-8c73d469",
+  "task": "77.44.7.D-06-datetime-field",
+  "trigger": "manual",
+  "started_at": "2026-11-29T15:38:57.530Z",
+  "finished_at": "2026-11-29T15:57:57.177Z",
+  "wall_seconds": 1140,
+  "paused_seconds": 137,
+  "measured_seconds": 1003,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Forms D-06 dátum/idő mező runtime 6fbe4d89 kiadva; Cloudflare build/deployment, 100% traffic és exact-SHA health/hash smoke ellenőrizve; helyi és canonical tesztek sikeresek, Editor Core exact-SHA CI még fut.",
+  "evidence": [
+    "docs/evidence/editor-d06-datetime-field-2026-11-29.json"
+  ],
+  "checks": "Forms 5/5; Editor 25/25; typecheck PASS; canonical contract 17/17; Wrangler dry-run PASS; exact-SHA Editor Core IN_PROGRESS",
+  "started_revision": "ea9bfc6daf54a497c5fb2beb4ca292401ecae084",
+  "finished_revision": "ea9bfc6daf54a497c5fb2beb4ca292401ecae084",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

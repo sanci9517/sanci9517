@@ -1,0 +1,188 @@
+{
+  "schema": "sanci9517.dev-evidence.v1",
+  "date_utc": "2026-11-29",
+  "plan_items": [
+    "77.44.7.D / D-06 Forms",
+    "77.44.4.5 Űrlapok"
+  ],
+  "status": "RUNTIME_DEPLOYED_EXACT_SOURCE_PRODUCTION_SMOKE_PASS; EDITOR_CORE_CI_IN_PROGRESS",
+  "repository": "sanci9517/sanci9517",
+  "target_branch": "v2/foundation",
+  "base_sha": "7d5d19afe50951ed3e0d704dbfda7d394c2bf05f",
+  "runtime_commit": "6fbe4d8916b167b6534aef46b5426d2322d648b7",
+  "runtime_commit_url": "https://github.com/sanci9517/sanci9517/commit/6fbe4d8916b167b6534aef46b5426d2322d648b7",
+  "finding": "The planned Forms type contract had date but no date-and-time field. The new additive type uses native datetime-local controls and preserves the timezone-free local wall-clock string end to end; it does not silently reinterpret local input as UTC.",
+  "scope": {
+    "schema_version": 7,
+    "field_type": "datetime",
+    "input_type": "datetime-local",
+    "minute_step_seconds": 60,
+    "wire_format": "YYYY-MM-DDTHH:mm",
+    "constraints": [
+      "schema versions 1 through 6 remain accepted; datetime requires v7",
+      "the server validates calendar date, hour 00-23 and minute 00-59",
+      "timezone suffixes, impossible dates and malformed values reject",
+      "local wall-clock input is stored and submitted unchanged; no implicit UTC conversion",
+      "the public control uses native required validation and an accessible field label",
+      "the Editor preview is inert; selecting the type alone does not save; Save persists the draft and does not Publish",
+      "no database migration, new dependency, open file upload, R2 operation or data mutation"
+    ]
+  },
+  "changed_source_sha256": {
+    "src/core/forms-contract.ts": "858d5151bf8b139eba8a262a5ebc533b0d562c464149f44de21a291c3f6c9211",
+    "public/editor-v2/ui/forms-inspector.js": "b407f355eb075095c6f1e06d1a380c7044aa4c040cd31c37809c8c8923bef08c",
+    "public/assets/page-renderer.js": "ccc847254b8a89f8773330e2df94202c38f102694e262ac3b0a8f95e43159",
+    "public/editor-v2/app.js": "c0b1e8e4f10a8e0fc6ab51eafa79d0408838674ab35f3259cc8cd6055ef8c800",
+    "public/visual-page.html": "05f714ef404cd77c809ec6238fe34a4d809f94188427ac3d1dc2dd57c0973443",
+    "tests/forms-contract.test.js": "8b9b4e640b33c4f25588dc9fa4eb9190ec2009c062ba28e34bc8248dce5c41e1",
+    "tests/browser/editor-form-public-page.test.js": "0cdcaa576ced7de34245f2756c57535325e011c8202c8c33ceda8c6773f81a52",
+    "tests/browser/editor-forms-inspector.test.js": "24995b2acfacafeb292e45d6ce4cc97c420fcc4ef3082c3630bcc28ea131b7f7",
+    "tests/editor-public-asset-cache-bust.test.js": "95be9469c1b0d9166461eb99e7583946a5e9619aa27b5a254de05e11e9bbd3f7"
+  },
+  "checks": {
+    "npm run test:forms": {
+      "result": "PASS",
+      "summary": "5/5 test files"
+    },
+    "npm run test:forms:browser": {
+      "result": "LOCAL_BLOCKED_ENVIRONMENT",
+      "summary": "Local Chromium exits SIGTRAP during launch; crashpad reports setsockopt Operation not permitted. This is an environment launch failure, not an assertion result."
+    },
+    "Editor Core Run Editor Forms Inspector and public-page Chromium regressions": {
+      "result": "SUCCESS",
+      "run_id": 46280235526,
+      "step_number": 9,
+      "summary": "Hosted exact-SHA workflow reports this Forms browser step completed successfully."
+    },
+    "npm run test:editor": {
+      "result": "PASS",
+      "summary": "25/25 test files; preferences 12/12; browser runner 4/4"
+    },
+    "npm run typecheck": {
+      "result": "PASS",
+      "summary": "tsc --noEmit"
+    },
+    "node tests/editor-public-asset-cache-bust.test.js": {
+      "result": "PASS",
+      "summary": "4/4 tests"
+    },
+    "python3 tests/plan-contract.test.py": {
+      "result": "PASS",
+      "summary": "17/17 after plan update"
+    },
+    "python3 scripts/check-canonical-plan.py": {
+      "result": "PASS",
+      "summary": "one complete 13-file canonical master, 396 source mappings; functional acceptance NOT_CERTIFIED"
+    },
+    "python3 scripts/audit-active-plan-point.py": {
+      "result": "PASS",
+      "summary": "cursor 77.44 / WEB-011 -> 77.44.7.D; this is bookkeeping only; 149 PARTIAL_SOURCE, 247 UNVERIFIED; acceptance NOT_CERTIFIED"
+    },
+    "python3 scripts/build-feature-traceability.py --check": {
+      "result": "PASS",
+      "summary": "396 current source mappings"
+    },
+    "npm run test:web013:migration-gate": {
+      "result": "PASS"
+    },
+    "node --check changed JavaScript and tests": {
+      "result": "PASS"
+    },
+    "XDG_CONFIG_HOME=/tmp/wrangler-config npx wrangler deploy --dry-run": {
+      "result": "PASS",
+      "summary": "Wrangler 4.130.0 read 206 assets; 500.20 KiB / 122.87 KiB gzip; no deploy"
+    },
+    "git diff --check": {
+      "result": "PASS"
+    }
+  },
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 Query API, SELECT-only",
+    "account_id": "64bbd6a12ac732ed2cac4ca25d8bfa7e",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "schema_objects": {
+      "indexes": 45,
+      "tables": 37,
+      "triggers": 29
+    },
+    "forms_tables_present": [
+      "forms",
+      "form_submissions",
+      "form_submission_rate_limits"
+    ],
+    "latest_migration_marker": "0032_forms_service.sql",
+    "queries": 4,
+    "all_queries_rows_written": 0,
+    "all_queries_changes": 0,
+    "all_queries_changed_db": false
+  },
+  "release": {
+    "branch_head_verified": "6fbe4d8916b167b6534aef46b5426d2322d648b7",
+    "cloudflare_build": {
+      "id": "ce92004c-24b9-4b53-abdc-56e363cba30b",
+      "source_sha": "6fbe4d8916b167b6534aef46b5426d2322d648b7",
+      "build_outcome": "success",
+      "deploy_command": "npm run deploy:safe"
+    },
+    "deployment_id": "c5f32d6c-c002-4d1c-b550-414ffc106871",
+    "worker_version_id": "8e50d93f-eabe-4f5f-a2a6-a28454069c92",
+    "worker_version_number": 4243,
+    "traffic_percentage": 100,
+    "production_smoke": {
+      "run_id": 46280235402,
+      "url": "https://github.com/sanci9517/sanci9517/actions/runs/46280235402",
+      "result": "success",
+      "live_health_http_status": 200,
+      "changed_public_assets": {
+        "public/visual-page.html": {
+          "sha256": "05f714ef404cd77c809ec6238fe34a4d809f94188427ac3d1dc2dd57c0973443",
+          "matches_source": true
+        },
+        "public/assets/page-renderer.js": {
+          "sha256": "ccc847254b8a89f8773330e2df94202c38f102694e262ac3b0a8f95e43159",
+          "matches_source": true
+        },
+        "public/editor-v2/app.js": {
+          "sha256": "c0b1e8e4f10a8e0fc6ab51eafa79d0408838674ab35f3259cc8cd6055ef8c800",
+          "matches_source": true
+        },
+        "public/editor-v2/ui/forms-inspector.js": {
+          "sha256": "b407f355eb075095c6f1e06d1a380c7044aa4c040cd31c37809c8c8923bef08c",
+          "matches_source": true
+        }
+      },
+      "propagation": "six initial attempts observed the prior edge bytes; bounded retry then verified exact SHA bytes and health HTTP 200"
+    },
+    "github_workflows": [
+      {
+        "id": 46280235423,
+        "name": "Twitch Integration Check",
+        "result": "success"
+      },
+      {
+        "id": 46280235452,
+        "name": "F0 baseline checks",
+        "result": "success"
+      },
+      {
+        "id": 46280235402,
+        "name": "Production Worker source smoke",
+        "result": "success"
+      },
+      {
+        "id": 46280235526,
+        "name": "Editor Core Test",
+        "result": "in_progress",
+        "url": "https://github.com/sanci9517/sanci9517/actions/runs/46280235526"
+      }
+    ],
+    "runtime_release_gate": "DEPLOYED; exact-SHA Editor Core hosted gate is still running; not all CI is claimed complete"
+  },
+  "manual_acceptance": "DEFERRED until the complete Visual Editor scope is implemented; this slice is not full Editor acceptance",
+  "status_limits": "D-06, D-01-D-07, 77.44.7.D and full Visual Editor acceptance remain OPEN / NOT_CERTIFIED. Save != Publish.",
+  "cost": "0 Ft new cost; no paid service, production D1 mutation, production R2 operation or new dependency",
+  "documentation_sha256": {
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md": "af5d84136a78d9cac8b8a121af2e992162f6101c833c5d5f9f503777128e1025",
+    "docs/evidence/feature-traceability.json": "31bf35587696ca5a71cca06213327264eb39f649f54644a7b5ac178405a76e96"
+  }
+}
