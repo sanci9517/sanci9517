@@ -174,6 +174,26 @@ test('public form renders only data, enforces browser consent and submits first-
   assert.equal(f.getFormReads(), 1);
 });
 
+test('public Forms v7 date-time input is native, required, and submits its local wall time', async t => {
+  const definition = structuredClone(formDefinition);
+  definition.schemaVersion = 7;
+  definition.fields = [{ id: 'meeting', type: 'datetime', label: 'Időpont', required: true }];
+  const f = await fixture(t, { definitionOverride: definition });
+  await f.page.goto(f.base + '/p/forms-test');
+  const region = f.page.getByRole('region', { name: 'Írj a Sanci9517-nek' });
+  await region.waitFor();
+  const input = region.getByLabel('Időpont', { exact: true });
+  assert.equal(await input.getAttribute('type'), 'datetime-local');
+  assert.equal(await input.getAttribute('step'), '60', 'the control advertises the minute-precision contract');
+  await region.getByLabel('Elfogadom az adatkezelési <szabályokat>.').check();
+  await region.getByRole('button', { name: 'Küldés' }).click();
+  assert.equal(f.submissions.length, 0, 'native required validation prevents an empty date-time submission');
+  await input.fill('2026-11-29T14:30');
+  await region.getByRole('button', { name: 'Küldés' }).click();
+  await region.getByRole('status').filter({ hasText: 'Köszönöm a megkeresést.' }).waitFor();
+  assert.deepEqual(f.submissions[0], { values: { meeting: '2026-11-29T14:30' }, consentAccepted: true, website: '' });
+});
+
 test('public checkbox groups enforce one-or-more selection, support conditional fields, and submit arrays', async t => {
   const definition = structuredClone(formDefinition);
   definition.schemaVersion = 6;

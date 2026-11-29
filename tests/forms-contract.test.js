@@ -41,7 +41,7 @@ test("legacy email field lengths normalize to the address limit without rejectin
 
 test("unsupported versions, field types, duplicate IDs, and external actions fail closed", () => {
   const cases = [
-    value => { value.schemaVersion = 7; },
+    value => { value.schemaVersion = 8; },
     value => { value.fields[0].type = "file"; },
     value => { value.fields[1].id = "email"; },
     value => { value.action = "https://attacker.test/collect"; },
@@ -368,6 +368,38 @@ test("radio submissions stay within options and date fields require a real ISO c
   }
 });
 
+
+test("Forms v7 datetime fields preserve local wall time and validate calendar and clock bounds server-side", () => {
+  const legacy = validDefinition();
+  legacy.fields.push({ id: "meeting", type: "datetime", label: "Időpont", required: true });
+  assert.equal(normalizeFormDefinition(legacy).code, "FORM_DATETIME_SCHEMA_VERSION_REQUIRED");
+
+  const input = structuredClone(legacy);
+  input.schemaVersion = 7;
+  const normalized = normalizeFormDefinition(input);
+  assert.equal(normalized.ok, true);
+  assert.equal(normalized.value.schemaVersion, 7);
+  const valid = normalizeFormSubmission(normalized.value, {
+    values: { email: "creator@example.com", message: "Szia", meeting: "2024-02-29T23:59" }, consentAccepted: true
+  });
+  assert.equal(valid.ok, true);
+  assert.equal(valid.value.values.meeting, "2024-02-29T23:59", "local wall time is kept as entered without UTC conversion");
+
+  const required = normalizeFormSubmission(normalized.value, {
+    values: { email: "creator@example.com", message: "Szia" }, consentAccepted: true
+  });
+  assert.deepEqual({ ok: required.ok, code: required.code, fieldId: required.fieldId }, {
+    ok: false, code: "FORM_FIELD_REQUIRED", fieldId: "meeting"
+  });
+  for (const value of ["2025-02-29T12:30", "2024-02-29T24:00", "2024-02-29T12:60", "2024-02-29T12:30Z", "2024-02-29 12:30", "2024-2-09T12:30"]) {
+    const rejected = normalizeFormSubmission(normalized.value, {
+      values: { email: "creator@example.com", message: "Szia", meeting: value }, consentAccepted: true
+    });
+    assert.equal(rejected.ok, false, `invalid local date-time accepted: ${value}`);
+    assert.equal(rejected.code, "INVALID_FORM_DATETIME");
+    assert.equal(rejected.fieldId, "meeting");
+  }
+});
 
 test("URL fields accept safe absolute HTTP(S) values and reject non-web or credentialed URLs", () => {
   const input = validDefinition();

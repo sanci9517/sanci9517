@@ -1,6 +1,6 @@
 const FIELD_TYPES = Object.freeze([
   ["text", "Rövid szöveg"], ["email", "E-mail"], ["tel", "Telefonszám"], ["url", "Webcím"], ["number", "Szám"], ["textarea", "Hosszú szöveg"],
-  ["select", "Legördülő választás"], ["radio", "Választógombok"], ["checkbox_group", "Több válasz (jelölőnégyzetek)"], ["date", "Dátum"], ["checkbox", "Jelölőnégyzet"], ["slider", "Csúszka"]
+  ["select", "Legördülő választás"], ["radio", "Választógombok"], ["checkbox_group", "Több válasz (jelölőnégyzetek)"], ["date", "Dátum"], ["datetime", "Dátum és idő"], ["checkbox", "Jelölőnégyzet"], ["slider", "Csúszka"]
 ]);
 const clone = value => structuredClone(value);
 const defaultDefinition = () => ({
@@ -166,6 +166,7 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
         }
         if ((field.type === "select" || field.type === "radio" || field.type === "checkbox_group") && !field.options?.length) field.options = ["Első választás"];
         if (field.type === "checkbox_group") definition.schemaVersion = Math.max(definition.schemaVersion || 1, 6);
+        if (field.type === "datetime") definition.schemaVersion = Math.max(definition.schemaVersion || 1, 7);
         if (field.type !== "select" && field.type !== "radio" && field.type !== "checkbox_group") delete field.options;
         if (["text", "email", "tel", "url", "textarea"].includes(field.type)) {
           const limit = field.type === "url" ? 2_048 : field.type === "tel" ? 40 : field.type === "email" ? 254 : 4_000;
@@ -475,9 +476,10 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
         wrapper.append(choices);
       } else {
         const control = document.createElement("input");
-        control.type = ({ email: "email", tel: "tel", url: "url", number: "number", date: "date", checkbox: "checkbox", slider: "range" })[type] || "text";
+        control.type = ({ email: "email", tel: "tel", url: "url", number: "number", date: "date", datetime: "datetime-local", checkbox: "checkbox", slider: "range" })[type] || "text";
         control.setAttribute("aria-label", label);
         if (["text", "email", "tel", "url"].includes(type) && Number.isInteger(field.minLength)) control.minLength = field.minLength;
+        if (type === "datetime") control.step = "60";
         if (type === "slider") {
           control.min = String(field.min ?? 0); control.max = String(field.max ?? 100); control.step = String(field.step ?? 1);
           control.value = String((Number(field.min ?? 0) + Number(field.max ?? 100)) / 2);

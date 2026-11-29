@@ -328,4 +328,19 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.deepEqual(storedDefinition.fields[5].condition, { fieldId: checkboxGroupId, equals: "Közösség" });
   assert.deepEqual(formActions, ["save", "publish", "save", "save", "save"]);
   assert.equal(publishedVersion, 2, "saving checkbox group options never publishes them implicitly");
+
+  await page.getByRole("button", { name: "Mező hozzáadása" }).click();
+  const dateTimeField = cards.nth(6);
+  await dateTimeField.getByLabel("Mezőtípus").selectOption("datetime");
+  assert.equal(await preview.locator('input[type="datetime-local"]').count(), 1,
+    "the inert Editor preview uses the browser's local date-time control");
+  assert.equal(await preview.locator('input[type="datetime-local"]').isDisabled(), true,
+    "the date-time preview cannot submit data");
+  assert.equal(storedDefinition.schemaVersion, 6, "selecting date-time stays in the draft until Save");
+  await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).click();
+  await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v6" }).waitFor();
+  assert.equal(storedDefinition.schemaVersion, 7, "date-time uses the additive v7 schema");
+  assert.equal(storedDefinition.fields[6].type, "datetime");
+  assert.deepEqual(formActions, ["save", "publish", "save", "save", "save", "save"]);
+  assert.equal(publishedVersion, 2, "saving date-time never publishes the form or page implicitly");
 });

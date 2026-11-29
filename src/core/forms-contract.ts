@@ -11,13 +11,14 @@ export const RANGE_FORM_SCHEMA_VERSION = 3 as const;
 export const BOUNDED_NUMBER_FORM_SCHEMA_VERSION = 4 as const;
 export const MINIMUM_LENGTH_FORM_SCHEMA_VERSION = 5 as const;
 export const CHECKBOX_GROUP_FORM_SCHEMA_VERSION = 6 as const;
+export const DATETIME_FORM_SCHEMA_VERSION = 7 as const;
 export const MAX_FORM_FIELDS = 24;
 export const MAX_FORM_OPTIONS = 20;
 export const MAX_FORM_EMAIL_LENGTH = 254;
 export const MAX_FORM_DEFINITION_BYTES = 16_384;
 export const MAX_FORM_SUBMISSION_BYTES = 12_288;
 
-export type FormFieldType = "text" | "email" | "tel" | "url" | "number" | "textarea" | "select" | "radio" | "date" | "checkbox" | "checkbox_group" | "slider";
+export type FormFieldType = "text" | "email" | "tel" | "url" | "number" | "textarea" | "select" | "radio" | "date" | "datetime" | "checkbox" | "checkbox_group" | "slider";
 export type FormFieldCondition = { fieldId: string; equals: string | boolean };
 
 export type FormFieldDefinition = {
@@ -36,7 +37,7 @@ export type FormFieldDefinition = {
 };
 
 export type FormDefinition = {
-  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION | typeof MINIMUM_LENGTH_FORM_SCHEMA_VERSION | typeof CHECKBOX_GROUP_FORM_SCHEMA_VERSION;
+  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION | typeof MINIMUM_LENGTH_FORM_SCHEMA_VERSION | typeof CHECKBOX_GROUP_FORM_SCHEMA_VERSION | typeof DATETIME_FORM_SCHEMA_VERSION;
   name: string;
   fields: FormFieldDefinition[];
   consent: {
@@ -135,7 +136,7 @@ const validEmailFieldValue = (value: string): boolean => {
 
 export function normalizeFormDefinition(input: unknown): FormValidationResult<FormDefinition> {
   if (!isRecord(input) || !hasOnlyKeys(input, ["schemaVersion", "name", "fields", "consent", "successMessage", "retentionDays"]) ||
-      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION && input.schemaVersion !== MINIMUM_LENGTH_FORM_SCHEMA_VERSION && input.schemaVersion !== CHECKBOX_GROUP_FORM_SCHEMA_VERSION)) {
+      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION && input.schemaVersion !== MINIMUM_LENGTH_FORM_SCHEMA_VERSION && input.schemaVersion !== CHECKBOX_GROUP_FORM_SCHEMA_VERSION && input.schemaVersion !== DATETIME_FORM_SCHEMA_VERSION)) {
     return { ok: false, code: "UNSUPPORTED_FORM_SCHEMA_VERSION" };
   }
   const schemaVersion = input.schemaVersion;
@@ -152,7 +153,7 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
       return { ok: false, code: "INVALID_FORM_FIELD_ID" };
     }
     ids.add(raw.id);
-    if (!(["text", "email", "tel", "url", "number", "textarea", "select", "radio", "date", "checkbox", "checkbox_group", "slider"] as unknown[]).includes(raw.type)) {
+    if (!(["text", "email", "tel", "url", "number", "textarea", "select", "radio", "date", "datetime", "checkbox", "checkbox_group", "slider"] as unknown[]).includes(raw.type)) {
       return { ok: false, code: "UNSUPPORTED_FORM_FIELD_TYPE", fieldId: raw.id };
     }
     if (!boundedText(raw.label, 120) || typeof raw.required !== "boolean") {
@@ -169,7 +170,7 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
     };
     if (raw.helpText !== undefined && raw.helpText.trim()) field.helpText = raw.helpText.trim();
     if (raw.maxLength !== undefined) {
-      if (!Number.isInteger(raw.maxLength) || (raw.maxLength as number) < 1 || (raw.maxLength as number) > (raw.type === "url" ? 2_048 : raw.type === "tel" ? 40 : 4_000) || raw.type === "checkbox" || raw.type === "checkbox_group" || raw.type === "select" || raw.type === "radio" || raw.type === "date" || raw.type === "number" || raw.type === "slider") {
+      if (!Number.isInteger(raw.maxLength) || (raw.maxLength as number) < 1 || (raw.maxLength as number) > (raw.type === "url" ? 2_048 : raw.type === "tel" ? 40 : 4_000) || raw.type === "checkbox" || raw.type === "checkbox_group" || raw.type === "select" || raw.type === "radio" || raw.type === "date" || raw.type === "datetime" || raw.type === "number" || raw.type === "slider") {
         return { ok: false, code: "INVALID_FORM_FIELD_LENGTH", fieldId: raw.id };
       }
       // Older saved definitions could allow email text beyond the platform's
@@ -204,6 +205,9 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
       field.options = (raw.options as string[]).map(option => option.trim());
     } else if (raw.options !== undefined) {
       return { ok: false, code: "UNEXPECTED_FORM_FIELD_OPTIONS", fieldId: raw.id };
+    }
+    if (raw.type === "datetime" && schemaVersion < DATETIME_FORM_SCHEMA_VERSION) {
+      return { ok: false, code: "FORM_DATETIME_SCHEMA_VERSION_REQUIRED", fieldId: raw.id };
     }
     if (raw.type === "slider") {
       if (schemaVersion < RANGE_FORM_SCHEMA_VERSION) return { ok: false, code: "FORM_SLIDER_SCHEMA_VERSION_REQUIRED", fieldId: raw.id };
@@ -287,6 +291,11 @@ const isValidIsoDate = (value: string): boolean => {
   return Number.isFinite(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === value;
 };
 
+const isValidIsoDateTimeLocal = (value: string): boolean => {
+  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  return Boolean(match && isValidIsoDate(match[1]) && Number(match[2]) <= 23 && Number(match[3]) <= 59);
+};
+
 export function normalizeFormSubmission(
   definition: FormDefinition,
   input: unknown
@@ -366,6 +375,9 @@ export function normalizeFormSubmission(
     }
     if (field.type === "date" && !isValidIsoDate(normalized)) {
       return { ok: false, code: "INVALID_FORM_DATE", fieldId: field.id };
+    }
+    if (field.type === "datetime" && !isValidIsoDateTimeLocal(normalized)) {
+      return { ok: false, code: "INVALID_FORM_DATETIME", fieldId: field.id };
     }
     if (field.type === "url" && !validHttpUrlFieldValue(normalized)) {
       return { ok: false, code: "INVALID_FORM_URL", fieldId: field.id };
