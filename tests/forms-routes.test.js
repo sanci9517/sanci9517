@@ -560,6 +560,56 @@ test("form inbox returns only unexpired site-scoped rows, records status changes
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.delete'").get().n, 1);
 });
 
+test("checkbox-group submissions export as one validated, formula-safe CSV cell", async t => {
+  const { db, env } = makeDb();
+  t.after(() => db.close());
+  const groupedDefinition = {
+    schemaVersion: 6,
+    name: "published-checkbox-v6",
+    fields: [
+      { id: "email", type: "email", label: "E-mail", required: true, maxLength: 254 },
+      { id: "message", type: "textarea", label: "Üzenet", required: true, maxLength: 2_000 },
+      { id: "topics", type: "checkbox_group", label: "Témák", required: true, options: ["=HYPERLINK(\"https://attacker.test\")", "Partner"] }
+    ],
+    consent: { text: "Az üzenet kezeléséhez hozzájárulok.", version: "privacy-v6", privacyUrl: "https://creator.test/privacy" },
+    successMessage: "Köszönöm, megkaptuk.",
+    retentionDays: 30
+  };
+  bindPublishedForm(db, { publishedDefinition: groupedDefinition, draftDefinition: groupedDefinition });
+  await addSession(db, adminToken, "admin");
+
+  const submitted = await publicFormRoute(publicRequest("POST", validSubmission({
+    values: { email: "creator@example.test", message: "Szia", topics: ["=HYPERLINK(\"https://attacker.test\")", "Partner"] }
+  }), { headers: { "CF-Connecting-IP": "203.0.113.24" } }), env, siteId);
+  assert.equal(submitted.status, 200);
+  const stored = JSON.parse(db.prepare("SELECT values_json FROM form_submissions").get().values_json);
+  assert.deepEqual(stored.topics, ["=HYPERLINK(\"https://attacker.test\")", "Partner"]);
+
+  const request = new Request("https://creator.test/api/admin/forms", {
+    method: "POST",
+    headers: { Cookie: `sanci9517_session=${adminToken}`, Origin: "https://creator.test", "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "export", formId, query: "" })
+  });
+  const exported = await adminFormsRoute(request, env, siteId);
+  assert.equal(exported.status, 200, "valid checkbox-group arrays must not be mistaken for corrupt export data");
+  const csv = new TextDecoder().decode(await exported.arrayBuffer());
+  assert.ok(csv.includes("\"'=HYPERLINK(\"\"https://attacker.test\"\"); Partner\""),
+    "multi-select values stay in one cell and formula-like leading text is neutralized");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.export'").get().n, 1);
+  const exportAudit = JSON.parse(db.prepare("SELECT metadata_json FROM audit_log WHERE action='form.submission.export'").get().metadata_json);
+  assert.deepEqual(exportAudit, { rows: 1, filtered: false, format: "csv" }, "the export audit records no submission content");
+
+  db.prepare("UPDATE form_submissions SET values_json=?").run(JSON.stringify({ ...stored, topics: ["Unknown"] }));
+  const malformed = await adminFormsRoute(new Request("https://creator.test/api/admin/forms", {
+    method: "POST",
+    headers: { Cookie: `sanci9517_session=${adminToken}`, Origin: "https://creator.test", "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "export", formId, query: "" })
+  }), env, siteId);
+  assert.equal(malformed.status, 503, "unknown stored options fail closed rather than being exported");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.export'").get().n, 1,
+    "malformed stored selections do not create a success audit event");
+});
+
 test("submission inbox and CSV search treat LIKE wildcards as literal text", async t => {
   const { db, env } = makeDb();
   t.after(() => db.close());
