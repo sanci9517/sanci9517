@@ -2,13 +2,13 @@
   "schema_version": 1,
   "kind": "implementation-and-release-readiness-evidence",
   "feature": "77.44.7.D / D-06 Forms private submission file uploads",
-  "status": "RUNTIME_DEPLOYED_EXACT_SOURCE_CI_SUCCESS_LOCAL_HARDENING_READY_NOT_PUBLISHED_PRODUCTION_SCHEMA_REVIEW_ONLY_ACCEPTANCE_OPEN",
-  "observed_at": "2026-11-30T15:56:00Z",
+  "status": "RUNTIME_DEPLOYED_EXACT_SOURCE_GATES_PASS_EDITOR_CORE_PENDING_PRODUCTION_UPLOAD_SCHEMA_REVIEW_ONLY_ACCEPTANCE_OPEN",
+  "observed_at": "2026-11-30T16:04:25Z",
   "repository": "sanci9517/sanci9517",
   "branch": "v2/foundation",
   "base_commit": "77334443a990880e4f24cca05633fd242feb0bcc",
-  "runtime_commit": "e9012807e4f6c062d312439c660369479cb335c4",
-  "runtime_commit_status": "PUSHED_BY_NORMAL_FAST_FORWARD_AND_GITHUB_REF_VERIFIED; Cloudflare exact-source build and rollout verified",
+  "runtime_commit": "21f56ae12ae9ba097844e0df0bff99d2c697e0de",
+  "runtime_commit_status": "PUSHED_BY_NORMAL_FAST_FORWARD_AND_EXACT_SOURCE_CLOUDFLARE_DEPLOYMENT_VERIFIED; EDITOR_CORE_CI_PENDING",
   "implementation": [
     "Added a review-only, hash-pinned additive migration candidate for private form upload metadata and scope-enforcing keys; it remains outside automatic and applied migration chains.",
     "Added fail-closed schema readiness checks requiring the upload table and every expected index.",
@@ -211,51 +211,62 @@
     "asset_hashes_against_exact_head": "MATCH; verified earlier by direct production GET, GitHub exact-source production source-smoke also SUCCESS"
   },
   "release_gates": {
-    "push": "PASS; v2/foundation GitHub branch ref reads exact e9012807e4f6c062d312439c660369479cb335c4",
+    "push": "PASS; GitHub v2/foundation branch API exact head 21f56ae12ae9ba097844e0df0bff99d2c697e0de, parent e9012807e4f6c062d312439c660369479cb335c4; normal fast-forward",
     "cloudflare_build": {
-      "id": "1f611382-917f-4002-a3d2-027c8f7b371f",
-      "source_commit": "e9012807e4f6c062d312439c660369479cb335c4",
+      "id": "d359a3ca-8c16-45c3-8839-3ecc59cd1d75",
+      "github_check_run_id": 141982164899,
+      "source_commit": "21f56ae12ae9ba097844e0df0bff99d2c697e0de",
       "branch": "v2/foundation",
       "status": "SUCCESS",
-      "command": "npm run typecheck && npm run deploy:safe"
+      "command": "Cloudflare Workers Git integration build"
     },
-    "cloudflare_deployment_id": "eecd13d9-f096-46ff-8b71-8f16553f3403",
-    "worker_version": "9330fd3a-9bc1-4439-8e0c-69950f563bd8",
+    "cloudflare_deployment_id": "ed9565a7-ef80-4c05-a43d-35657c1baa9a",
+    "worker_version": "3ae26621-8ebf-4c5b-92c5-5e07ae5d8c5b",
     "worker_traffic_percent": 100,
-    "production_health_and_public_hashes": "GitHub exact-source production smoke SUCCESS; direct shell GET blocked by proxy CONNECT 403; exact local/production asset SHA-256s match per prior direct probe",
+    "production_health_and_public_hashes": "Exact-SHA GitHub production source-smoke run 46456700653 COMPLETED/SUCCESS, including live health and changed-public-source check. This hardening commit changes no public assets; changed public asset hash list is empty/not applicable.",
     "github_actions_exact_sha": {
-      "twitch_integration": {
-        "run_id": 46449382246,
-        "status": "COMPLETED_SUCCESS"
-      },
-      "canonical_plan_active_point_audit": {
-        "run_id": 46449382205,
-        "status": "COMPLETED_SUCCESS"
-      },
-      "editor_core": {
-        "run_id": 46449382226,
-        "status": "COMPLETED_SUCCESS; run 46449382226 completed 2026-11-30T15:51:54Z"
-      },
-      "f0_baseline": {
-        "run_id": 46449382415,
-        "status": "COMPLETED_SUCCESS"
-      },
-      "production_worker_source_smoke": {
-        "run_id": 46449382641,
+      "source_commit": "21f56ae12ae9ba097844e0df0bff99d2c697e0de",
+      "cloudflare_workers_build": {
+        "check_run_id": 141982164899,
+        "build_id": "d359a3ca-8c16-45c3-8839-3ecc59cd1d75",
         "status": "COMPLETED_SUCCESS"
       },
       "canonical_plan": {
-        "run_id": 46449382494,
+        "run_id": 46456700518,
         "status": "COMPLETED_SUCCESS"
-      }
+      },
+      "source_audit": {
+        "run_id": 46456700647,
+        "status": "COMPLETED_SUCCESS"
+      },
+      "f0_baseline": {
+        "run_id": 46456700712,
+        "status": "COMPLETED_SUCCESS"
+      },
+      "twitch_integration": {
+        "run_id": 46456700556,
+        "status": "COMPLETED_SUCCESS"
+      },
+      "production_worker_source_smoke": {
+        "run_id": 46456700653,
+        "status": "COMPLETED_SUCCESS"
+      },
+      "editor_core": {
+        "run_id": 46456700762,
+        "url": "https://github.com/sanci9517/sanci9517/actions/runs/46456700762",
+        "status": "IN_PROGRESS",
+        "conclusion": null
+      },
+      "scope": "Five GitHub Actions workflows and the exact-SHA Cloudflare build succeeded; Editor Core remains pending. D-06 and full Visual Editor acceptance remain OPEN."
     },
     "cloudflare_build_quota": {
       "status": "READ_ONLY_CHECK_PASS",
       "has_reached_build_minutes_limit": false,
-      "refresh_on": "2026-11-30T23:59:59.999Z"
+      "refresh_on": "2026-11-30T23:59:59.999Z",
+      "observed_at": "2026-11-30T16:04:25Z"
     },
     "cost": "No new paid service or cost authorized or observed; exact provider billing remains UNVERIFIED",
-    "direct_shell_public_probe": "BLOCKED by proxy CONNECT 403; GitHub production-source-smoke passed",
+    "direct_shell_public_probe": "NOT_USED; exact-source GitHub production smoke verified live health. No changed public assets in this runtime hardening commit.",
     "github_exact_source_ci": {
       "source_commit": "e9012807e4f6c062d312439c660369479cb335c4",
       "editor_core_run": {
@@ -282,18 +293,18 @@
     "visual_editor": "OPEN_NOT_CERTIFIED",
     "manual_and_physical_acceptance": "DEFERRED_UNTIL_COMPLETE_EDITOR"
   },
-  "blocker_and_next_step": "The local D-06 hardening and resumable 0033 manual-release candidate now pass focused Forms, migration-chain, migration-safety, activation-contract, typecheck and canonical checks; the e9012807 exact-SHA Editor Core CI has also completed successfully. The current published runtime remains e9012807 / Worker 9330fd3a at 100%. A new local runtime commit is not yet pushed. Production D1 still has only 0032 (38 markers), no upload table/indexes, and remains unchanged; the feature intentionally fails closed until 0033 receives a separate approved production release. Next: commit and fast-forward-push the verified runtime hardening, wait for its exact-SHA build/CI, verify health/assets, and obtain explicit approval for applying 0033 if the user wants uploads activated.",
+  "blocker_and_next_step": "The explicit applied-schema marker hardening is pushed and deployed from exact source 21f56ae12ae9ba097844e0df0bff99d2c697e0de. Cloudflare build d359a3ca-8c16-45c3-8839-3ecc59cd1d75 succeeded and deployment ed9565a7-ef80-4c05-a43d-35657c1baa9a routes 100% traffic to Worker 3ae26621-8ebf-4c5b-92c5-5e07ae5d8c5b; exact-SHA production health/source smoke and five non-Editor GitHub workflows succeeded. Editor Core run 46456700762 remains IN_PROGRESS, so full exact-SHA CI is pending. D1 remains at 0032 (38 markers), with no upload table/indexes; 0033 is still review-only and feature-gated. No production migration or R2 operation was performed. Next: let the existing Editor Core CI finish, record its exact-SHA result, then continue the next dependency-ready canonical Editor item; obtain operation-specific authorization before any production 0033 migration.",
   "repository_readback": {
-    "github_branch_head": "e9012807e4f6c062d312439c660369479cb335c4",
-    "worktree_head": "e9012807e4f6c062d312439c660369479cb335c4",
+    "github_branch_head": "21f56ae12ae9ba097844e0df0bff99d2c697e0de",
+    "worktree_head": "21f56ae12ae9ba097844e0df0bff99d2c697e0de",
     "branch_head_matches_worktree": true,
-    "worktree_changes_pushed": false,
-    "follow_up_test_change": "Local, not yet committed: Browser consent-before-upload regression and explicit 0033 marker gating. The current worktree has reviewed tests/docs plus runtime schema hardening not yet pushed."
+    "worktree_changes_pushed": true,
+    "follow_up_test_change": "The schema-marker fail-closed runtime commit and related regression/release helper tests were pushed. This evidence/plan/metering follow-up is docs-only and will use [skip ci]."
   },
   "candidate_0033_local_changes": {
-    "status": "NOT_PUBLISHED; exact source still review-only and absent from applied manual registry",
+    "status": "REVIEW_ONLY; hash-pinned candidate remains absent from the applied manual migration registry and was not applied to production",
     "candidate_sha256": "405e28c18c9112724b9f82acad0d11cc8add423be1457d69dd1735771237b3f8",
-    "release_helper": "tests/review/prepare-0033-release.mjs emits five idempotent CREATE statements and one guard-last ledger activation",
-    "production_migration": "NOT RUN; requires separate specific approval and post-deploy preflight"
+    "release_helper": "tests/review/prepare-0033-release.mjs emits five idempotent CREATE statements and a final guard-last ledger activation only for the verified expected baseline",
+    "production_migration": "NOT RUN; separate operation-specific approval remains required"
   }
 }

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261130153053-190b3eae",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-11-30T15:30:53.654Z",
+  "finished_at": "2026-11-30T15:37:39.419Z",
+  "wall_seconds": 406,
+  "paused_seconds": 0,
+  "measured_seconds": 406,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Recorded exact e9012807 production build/rollout, SELECT-only schema readback and pending exact-SHA CI; added Chromium consent-before-upload regression (7/7) and refreshed feature crosswalk. Production schema remains fail-closed.",
+  "evidence": [
+    "docs/evidence/editor-d06-forms-private-uploads-2026-11-30.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "e9012807e4f6c062d312439c660369479cb335c4",
+  "finished_revision": "e9012807e4f6c062d312439c660369479cb335c4",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
