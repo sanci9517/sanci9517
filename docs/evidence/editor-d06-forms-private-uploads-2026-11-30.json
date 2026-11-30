@@ -270,7 +270,7 @@
     "cost": "No new paid service or cost authorized or observed; exact provider billing remains UNVERIFIED",
     "direct_shell_public_probe": "NOT_USED; exact-source GitHub production smoke verified live health. No changed public assets in this runtime hardening commit.",
     "github_exact_source_ci": {
-      "source_commit": "e9012807e4f6c062d312439c660369479cb335c4",
+      "source_commit": "21f56ae12ae9ba097844e0df0bff99d2c697e0de",
       "editor_core_run": {
         "id": 46456700762,
         "url": "https://github.com/sanci9517/sanci9517/actions/runs/46456700762",
