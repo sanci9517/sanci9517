@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "kind": "runtime-release-and-regression-evidence",
+  "feature": "77.44.7.D / D-06 — Forms Inspector validates HTTPS privacy notice before form publication",
+  "status": "PARTIAL_RELEASED",
+  "observed_at": "2026-11-30T04:37:34Z",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "commit": "c8082cd67fa3a88c0df54bc9192ef491b48baa26",
+  "parent": "41d8ddd1584469a6db968796e7b4ea6d89792c16",
+  "implementation": [
+    "Forms Inspector applies the existing server URL contract to persisted and edited privacy-notice URLs: HTTPS, <=2048 characters, no credentials, no fragment.",
+    "Publish is disabled for legacy invalid values and the click handler revalidates before any request; the accessible guidance explains correction.",
+    "Form Save remains a separate explicit draft operation; a valid URL is saved before form Publish; page Save/Publish are unaffected."
+  ],
+  "changed_files": [
+    "public/editor-v2/ui/forms-inspector.js",
+    "public/editor-v2/app.js",
+    "tests/browser/editor-forms-inspector.test.js",
+    "tests/editor-public-asset-cache-bust.test.js",
+    "docs/evidence/feature-traceability.json"
+  ],
+  "public_asset_sha256": {
+    "public/editor-v2/app.js": "f9bda23b2287e94abb048d67d3f6e1a22e392ad7d77bf8c9362a230c256e535b",
+    "public/editor-v2/ui/forms-inspector.js": "cea1f2e2ab08db38689204e803a4194966dbc6b8224be6068c165ebddbf0d0d1"
+  },
+  "local_checks": [
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 tests/browser/editor-forms-inspector.test.js",
+      "result": "PASS 1/1; test first failed against old implementation, then passed after the fix"
+    },
+    {
+      "command": "npm run test:forms:browser",
+      "result": "PASS 13/13 across editor-form-public-page (11), editor-forms-inspector (1), admin-forms-inbox (1)"
+    },
+    {
+      "command": "npm run test:forms",
+      "result": "PASS 5/5"
+    },
+    {
+      "command": "npm run test:editor",
+      "result": "PASS 25/25 main test files; preferences 12/12; Linux subreaper 4/4"
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS"
+    },
+    {
+      "command": "node --test tests/editor-public-asset-cache-bust.test.js",
+      "result": "PASS 1/1"
+    },
+    {
+      "command": "python3 tests/plan-contract.test.py",
+      "result": "PASS 17/17 after regenerating a stale source fingerprint crosswalk"
+    },
+    {
+      "command": "python3 scripts/build-feature-traceability.py --check",
+      "result": "PASS 396/396 source mappings; acceptance remains NOT_CERTIFIED"
+    },
+    {
+      "command": "python3 scripts/check-canonical-plan.py",
+      "result": "PASS one canonical 13-file master, 396 mappings"
+    },
+    {
+      "command": "python3 scripts/audit-active-plan-point.py",
+      "result": "PASS cursor 77.44 / WEB-011; next 77.44.7.D; this audit does not certify functional acceptance"
+    },
+    {
+      "command": "npm run test:web013:migration-gate",
+      "result": "PASS; deploy:safe cannot apply D1 migrations"
+    },
+    {
+      "command": "git diff --check and node --check for changed JavaScript",
+      "result": "PASS"
+    }
+  ],
+  "pre_deploy_d1_preflight": {
+    "method": "Cloudflare D1 Query API, SELECT/PRAGMA only",
+    "database": "sanci9517-db",
+    "ledger_rows": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "quick_check": "ok",
+    "foreign_key_check_rows": 0,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false
+  },
+  "wrangler_dry_run": {
+    "command": "npx wrangler deploy --dry-run",
+    "result": "PASS, Wrangler 4.130.0, 206 assets, 501.82 KiB / 123.08 KiB gzip, exit code 0",
+    "note": "The managed read-only home emitted an EROFS debug-log warning; the dry-run completed successfully and packaged the assets."
+  },
+  "github": {
+    "branch_head_verified": true,
+    "push": "normal fast-forward from 41d8ddd1584469a6db968796e7b4ea6d89792c16",
+    "exact_sha_workflows": {
+      "Cloudflare Workers Build": {
+        "run": "50176f5f-9c32-4a60-b19c-7b79c35d49d7",
+        "result": "SUCCESS"
+      },
+      "Production source smoke": {
+        "run": 46354323569,
+        "result": "SUCCESS",
+        "job": 141634764077,
+        "health": "HTTP 200",
+        "exact_changed_asset_hashes": "PASS"
+      },
+      "F0 baseline": {
+        "run": 46354323555,
+        "result": "SUCCESS"
+      },
+      "Twitch integration": {
+        "run": 46354323513,
+        "result": "SUCCESS"
+      },
+      "Canonical plan": {
+        "run": 46354323505,
+        "result": "SUCCESS"
+      },
+      "Active point audit": {
+        "run": 46354323502,
+        "result": "SUCCESS"
+      },
+      "Editor Core": {
+        "run": 46354323544,
+        "result": "IN_PROGRESS at Editor browser layout; not a PASS"
+      }
+    }
+  },
+  "cloudflare_production": {
+    "worker": "sanci9517-streamer-brand",
+    "build_id": "50176f5f-9c32-4a60-b19c-7b79c35d49d7",
+    "build_source_sha": "c8082cd67fa3a88c0df54bc9192ef491b48baa26",
+    "build_result": "SUCCESS",
+    "deployment_id": "b72e39fe-7b17-4127-bbae-bc83f2f036f1",
+    "version_id": "71de2b8d-167f-4344-a221-b39b3e135bcc",
+    "traffic_percent": 100,
+    "source_smoke_run": 46354323569,
+    "health_http": 200,
+    "exact_source_asset_hashes": "PASS for all changed public source files"
+  },
+  "data_safety": {
+    "production_d1_writes_or_migrations": 0,
+    "r2_operations": 0,
+    "new_dependencies": 0,
+    "new_cost_huf": 0
+  },
+  "scope_limit": "This is one shipped D-06 Forms correction. D-06, D-01–D-07, the full Visual Editor and manual/physical acceptance remain OPEN / NOT CERTIFIED; manual/physical acceptance is deferred until the complete Editor scope."
+}
