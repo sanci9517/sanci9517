@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "kind": "runtime-regression-and-release-evidence",
+  "feature": "77.44.7.D / D-06 Forms submission review metadata follows status",
+  "status": "DEPLOYED_EXACT_SHA_EDITOR_CORE_PENDING",
+  "observed_at": "2026-11-30T07:43:00Z",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "base_commit": "7553ae9b2f136dc615f35f81b989eb50eb491fe2",
+  "runtime_commit": "2c6385d8f91040cd8cbb7da16a0be9fa87dd01e8",
+  "implementation": [
+    "Admin Forms status PATCH now stores reviewed_by and reviewed_at only when status is reviewed; transitions to new or archived clear both review fields.",
+    "Status remains site/form/submission-scoped and compare-and-set guarded by the prior status. Existing audit-after-change ordering and conflict response are unchanged.",
+    "The route regression exercises new→reviewed, reviewed→new, new→archived, and archived→reviewed, including actor/timestamp assertions and one audit entry for each successful transition.",
+    "No migration, public asset, form publication, page publication, or Save/Publish behavior changed."
+  ],
+  "changed_files": [
+    "src/routes/admin/forms.ts",
+    "tests/forms-routes.test.js",
+    "docs/evidence/feature-traceability.json"
+  ],
+  "local_checks": [
+    {
+      "command": "npm run test:forms",
+      "result": "PASS; 5/5 test files"
+    },
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser",
+      "result": "PASS; 3/3 browser files, 15/15 Chromium tests; local server permission was granted for the loopback-only harness"
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS"
+    },
+    {
+      "command": "python3 scripts/web013-migration-safety-gate.mjs",
+      "result": "PASS; safe deploy gate verifies routine release does not apply D1 migrations"
+    },
+    {
+      "command": "python3 scripts/check-canonical-plan.py",
+      "result": "PASS; one complete 13-file canonical master"
+    },
+    {
+      "command": "python3 tests/plan-contract.test.py",
+      "result": "PASS; 17/17"
+    },
+    {
+      "command": "python3 scripts/build-feature-traceability.py --check",
+      "result": "PASS; 396/396 source mappings"
+    },
+    {
+      "command": "python3 scripts/audit-active-plan-point.py",
+      "result": "PASS; cursor 77.44.7.D; functional acceptance NOT_CERTIFIED"
+    },
+    {
+      "command": "git diff --check",
+      "result": "PASS"
+    }
+  ],
+  "pre_deploy_d1_preflight": {
+    "method": "Cloudflare D1 Query API; SELECT and PRAGMA read-only statements only",
+    "database": "sanci9517-db",
+    "migration_count": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "required_forms_tables_present": [
+      "forms",
+      "form_revisions",
+      "form_submissions",
+      "form_submission_rate_limits"
+    ],
+    "foreign_key_check": "0 rows",
+    "quick_check": "ok",
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false
+  },
+  "wrangler_dry_run": {
+    "command": "npx wrangler deploy --dry-run",
+    "version": "4.130.0",
+    "result": "Read 206 assets; 502.92 KiB / 123.28 KiB gzip; dry-run exited 0.",
+    "note": "Wrangler's read-only log path under /home/agent/.config emitted EROFS; dry-run completed successfully."
+  },
+  "release_gates": {
+    "normal_fast_forward_push": {
+      "status": "PASS",
+      "branch": "v2/foundation",
+      "exact_branch_head": "2c6385d8f91040cd8cbb7da16a0be9fa87dd01e8",
+      "parent": "7553ae9b2f136dc615f35f81b989eb50eb491fe2"
+    },
+    "cloudflare_build_and_deployment": {
+      "status": "PASS",
+      "build_uuid": "867d99d7-293f-44cb-9792-21c401e9cbf2",
+      "source_sha": "2c6385d8f91040cd8cbb7da16a0be9fa87dd01e8",
+      "build_outcome": "success",
+      "build_command": "npm run typecheck",
+      "deploy_command": "npm run deploy:safe",
+      "deployment_id": "1248cd2a-f8ae-49d7-8264-90502f314ea8",
+      "worker_version": "143599c3-c091-4582-a7c0-c6a5e6be3c9c",
+      "traffic_percent": 100
+    },
+    "exact_sha_production_health_and_public_asset_hashes": {
+      "status": "PASS; no public assets changed in this runtime commit",
+      "health_url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health?release=2c6385d8f91040cd8cbb7da16a0be9fa87dd01e8",
+      "health_http": 200,
+      "health_body": {
+        "ok": true,
+        "service": "sanci9517-streamer-brand",
+        "version": "2.0.0",
+        "server": "cloudflare-worker"
+      },
+      "changed_public_assets": []
+    },
+    "exact_sha_hosted_ci": {
+      "status": "PENDING_EDITOR_CORE",
+      "successful_runs": [
+        {
+          "name": "Canonical Creator Platform Plan",
+          "run_id": 46375619151,
+          "status": "success"
+        },
+        {
+          "name": "Production Worker source smoke",
+          "run_id": 46375619256,
+          "status": "success"
+        },
+        {
+          "name": "Twitch Integration Check",
+          "run_id": 46375619197,
+          "status": "success"
+        },
+        {
+          "name": "Canonical Plan Active Point Audit",
+          "run_id": 46375619439,
+          "status": "success"
+        },
+        {
+          "name": "F0 baseline checks",
+          "run_id": 46375619381,
+          "status": "success"
+        }
+      ],
+      "pending_runs": [
+        {
+          "name": "Editor Core Test",
+          "run_id": 46375619435,
+          "status": "in_progress"
+        }
+      ],
+      "aggregate_pass": false
+    }
+  },
+  "cost_and_data_safety": {
+    "new_paid_service_or_dependency": false,
+    "production_d1_migration_or_write": false,
+    "production_r2_operation": false,
+    "new_cost_huf": 0
+  },
+  "scope": "One D-06 Forms lifecycle consistency fix released and directly verified. Full D-06, D-01–D-07, 77.44.7.D, and the full Visual Editor remain OPEN / NOT CERTIFIED. Manual/physical acceptance remains deferred until full Editor scope is implemented. Save ≠ Publish. Exact-SHA Editor Core is still in progress; aggregate hosted CI is not claimed PASS.",
+  "documentation_files": [
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+    "docs/evidence/editor-d06-forms-review-metadata-2026-11-30.json",
+    "docs/evidence/dev-metrics/runs/2026-11-30/20261130073514-bcad0fc4.json"
+  ]
+}
