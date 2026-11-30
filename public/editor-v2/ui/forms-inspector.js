@@ -64,6 +64,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
   let saving = false;
   let hasConstraintNotice = false;
   let canUploadFiles = fileUploadsEnabled === true;
+  let selectionGeneration = 0;
 
   const announce = text => { status.textContent = text; };
   const setSaving = active => {
@@ -758,8 +759,16 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
       selector.value = selected?.id || "";
       return;
     }
+    const requestGeneration = ++selectionGeneration;
     if (!id) { selected = null; expectedVersion = 0; dirty = false; canUploadFiles = false; onSelect(""); renderEditor(); return; }
-    const value = await requestJson(`/api/admin/forms?formId=${encodeURIComponent(id)}`);
+    let value;
+    try { value = await requestJson(`/api/admin/forms?formId=${encodeURIComponent(id)}`); }
+    catch (error) {
+      if (requestGeneration !== selectionGeneration) return;
+      selector.value = selected?.id || "";
+      throw error;
+    }
+    if (requestGeneration !== selectionGeneration) return;
     selected = { ...value, definition: clone(value.definition) };
     canUploadFiles = value.fileUploadsEnabled === true;
     expectedVersion = Number(value.currentVersion);

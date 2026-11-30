@@ -589,3 +589,100 @@ test("Forms Inspector locks the selected draft while Save is pending and restore
   assert.equal(savedName, "Megőrzendő piszkozat");
   assert.equal(saveRequests, 2);
 });
+
+test("Forms Inspector ignores an older selection response after a faster later selection", async t => {
+  const ids = [formId, "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444"];
+  const definitions = ids.slice(0, 3).map((id, index) => ({
+    id,
+    name: `Kapcsolat ${index + 1}`,
+    status: "draft",
+    currentVersion: 1,
+    publishedVersion: null,
+    definition: {
+      ...structuredClone(definition),
+      name: `Kapcsolat ${index + 1}`,
+      consent: { ...definition.consent, privacyUrl: "https://creator.test/privacy" }
+    }
+  }));
+  let releaseSecond;
+  let releaseThird;
+  let signalSecond;
+  let signalThird;
+  const secondReceived = new Promise(resolve => { signalSecond = resolve; });
+  const thirdReceived = new Promise(resolve => { signalThird = resolve; });
+  const secondGate = new Promise(resolve => { releaseSecond = resolve; });
+  const thirdGate = new Promise(resolve => { releaseThird = resolve; });
+  const publicRoot = resolve(import.meta.dirname, "../../public");
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url, "http://localhost");
+    response.setHeader("Access-Control-Allow-Origin", "*");
+    const json = payload => { response.setHeader("Content-Type", "application/json; charset=utf-8"); response.end(JSON.stringify(payload)); };
+    if (url.pathname === "/") { response.setHeader("Content-Type", "text/html; charset=utf-8"); return response.end("<!doctype html><html><body></body></html>"); }
+    if (url.pathname === "/editor-v2/ui/forms-inspector.js") {
+      response.setHeader("Content-Type", "text/javascript; charset=utf-8");
+      return response.end(await readFile(resolve(publicRoot, "editor-v2/ui/forms-inspector.js")));
+    }
+    if (url.pathname === "/api/admin/forms" && request.method === "GET" && !url.searchParams.has("formId")) {
+      return json({ ok: true, data: [
+        ...definitions.map(({ id, name, status, currentVersion, publishedVersion }) => ({ id, name, status, currentVersion, publishedVersion })),
+        { id: ids[3], name: "Kapcsolat 4", status: "draft", currentVersion: 1, publishedVersion: null }
+      ] });
+    }
+    if (url.pathname === "/api/admin/forms" && request.method === "GET") {
+      const id = url.searchParams.get("formId");
+      if (id === ids[3]) return json({ ok: false, error: { message: "Not found" } });
+      const selected = definitions.find(item => item.id === id);
+      if (id === ids[1]) { signalSecond(); await secondGate; }
+      if (id === ids[2]) { signalThird(); await thirdGate; }
+      return selected ? json({ ok: true, data: selected }) : json({ ok: false, error: { message: "Not found" } });
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", args: ["--no-sandbox"] });
+  t.after(async () => {
+    releaseSecond(); releaseThird();
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  });
+  const page = await browser.newPage();
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.evaluate(async ({ base, ids }) => {
+    const { renderFormsInspector } = await import(`${base}/editor-v2/ui/forms-inspector.js`);
+    const node = { props: { formId: ids[0], formBindingVersion: 1 } };
+    window.formNode = node;
+    window.formSelectionEvents = [];
+    document.body.append(renderFormsInspector(node, { onSelect(id) {
+      window.formSelectionEvents.push(id);
+      if (id) { node.props.formId = id; node.props.formBindingVersion = 1; }
+      else delete node.props.formId;
+    } }));
+  }, { base: `http://127.0.0.1:${server.address().port}`, ids });
+  await page.getByLabel("Űrlap neve").waitFor();
+  const selector = page.getByLabel("Hozzárendelt űrlap");
+  await selector.selectOption(ids[1]);
+  await secondReceived;
+  await selector.selectOption(ids[2]);
+  await thirdReceived;
+
+  releaseThird();
+  await page.getByLabel("Űrlap neve").waitFor();
+  await page.waitForFunction(id => window.formNode.props.formId === id, ids[2]);
+  assert.equal(await selector.inputValue(), ids[2]);
+  assert.equal(await page.getByLabel("Űrlap neve").inputValue(), "Kapcsolat 3");
+
+  const staleResponse = page.waitForResponse(response => response.url().includes(`formId=${ids[1]}`));
+  releaseSecond();
+  await staleResponse;
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 0)));
+  assert.equal(await selector.inputValue(), ids[2], "the selector keeps the latest user choice");
+  assert.equal(await page.getByLabel("Űrlap neve").inputValue(), "Kapcsolat 3", "a stale response cannot replace the active form editor");
+  assert.equal(await page.evaluate(() => window.formNode.props.formId), ids[2], "the page draft binding follows only the latest selection");
+  assert.deepEqual(await page.evaluate(() => window.formSelectionEvents), [ids[0], ids[2]], "the older response never publishes a stale binding callback");
+
+  await selector.selectOption(ids[3]);
+  await page.getByRole("status").filter({ hasText: "Not found" }).waitFor();
+  assert.equal(await selector.inputValue(), ids[2], "a failed current selection restores the selector to the still-active form");
+  assert.equal(await page.getByLabel("Űrlap neve").inputValue(), "Kapcsolat 3");
+  assert.equal(await page.evaluate(() => window.formNode.props.formId), ids[2]);
+});
