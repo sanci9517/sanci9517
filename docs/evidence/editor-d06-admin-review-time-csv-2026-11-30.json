@@ -95,9 +95,11 @@
   },
   "cost_and_data_safety": {
     "new_paid_service_or_dependency": false,
+    "billing_or_quota_usage": "UNVERIFIED; no billing API was queried. No paid plan, card, quota, or spending-limit setting was changed.",
     "production_d1_migration_or_write": false,
     "production_r2_operation": false,
-    "new_cost_huf": 0,
+    "new_cost_huf": null,
+    "new_cost_limit_huf": 0,
     "save_publish_separation_preserved": true
   },
   "acceptance": {
