@@ -2,8 +2,8 @@
   "schema_version": 1,
   "kind": "runtime-regression-and-release-evidence",
   "feature": "77.44.7.D / D-06 Forms review timestamp in Admin inbox",
-  "status": "DEPLOYED_EXACT_SHA_EDITOR_CORE_PENDING",
-  "observed_at": "2026-11-30T08:44:00Z",
+  "status": "DEPLOYED_EXACT_SHA_CI_COMPLETE_ACCEPTANCE_OPEN",
+  "observed_at": "2026-11-30T09:23:30Z",
   "repository": "sanci9517/sanci9517",
   "branch": "v2/foundation",
   "base_commit": "9c9499953473cdada5623011ce16ed70547db6b2",
@@ -23,17 +23,50 @@
     "docs/evidence/dev-metrics/runs/2026-11-30/20261130083336-8f423754.json"
   ],
   "local_checks": [
-    { "command": "npm run test:forms", "result": "PASS; 5/5 files" },
-    { "command": "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser", "result": "PASS; 3/3 files and 15/15 real Chromium tests" },
-    { "command": "npm run typecheck", "result": "PASS" },
-    { "command": "node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/editor-public-asset-cache-bust.test.js tests/worker-production-source-smoke.test.mjs", "result": "PASS; 2/2" },
-    { "command": "npm run test:web013:migration-gate", "result": "PASS; routine deploy does not apply D1 migrations" },
-    { "command": "python3 scripts/check-canonical-plan.py", "result": "PASS; one complete 13-file canonical master" },
-    { "command": "python3 tests/plan-contract.test.py", "result": "PASS; 17/17" },
-    { "command": "python3 scripts/build-feature-traceability.py --check", "result": "PASS; 396/396" },
-    { "command": "python3 scripts/audit-active-plan-point.py", "result": "PASS; next cursor 77.44.7.D, functional acceptance NOT_CERTIFIED" },
-    { "command": "git diff --check", "result": "PASS" },
-    { "command": "npx wrangler deploy --dry-run", "result": "PASS; Wrangler 4.130.0 read 206 assets; exit 0 (diagnostic log path emitted EROFS only)" }
+    {
+      "command": "npm run test:forms",
+      "result": "PASS; 5/5 files"
+    },
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser",
+      "result": "PASS; 3/3 files and 15/15 real Chromium tests"
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS"
+    },
+    {
+      "command": "node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/editor-public-asset-cache-bust.test.js tests/worker-production-source-smoke.test.mjs",
+      "result": "PASS; 2/2"
+    },
+    {
+      "command": "npm run test:web013:migration-gate",
+      "result": "PASS; routine deploy does not apply D1 migrations"
+    },
+    {
+      "command": "python3 scripts/check-canonical-plan.py",
+      "result": "PASS; one complete 13-file canonical master"
+    },
+    {
+      "command": "python3 tests/plan-contract.test.py",
+      "result": "PASS; 17/17"
+    },
+    {
+      "command": "python3 scripts/build-feature-traceability.py --check",
+      "result": "PASS; 396/396"
+    },
+    {
+      "command": "python3 scripts/audit-active-plan-point.py",
+      "result": "PASS; next cursor 77.44.7.D, functional acceptance NOT_CERTIFIED"
+    },
+    {
+      "command": "git diff --check",
+      "result": "PASS"
+    },
+    {
+      "command": "npx wrangler deploy --dry-run",
+      "result": "PASS; Wrangler 4.130.0 read 206 assets; exit 0 (diagnostic log path emitted EROFS only)"
+    }
   ],
   "production_d1_preflight": {
     "method": "Cloudflare D1 Query API, SELECT-only",
@@ -71,18 +104,45 @@
       "note": "The first three bounded reads saw the previous asset during edge propagation; the workflow completed successfully after propagation and verified all configured sources. Admin HTML is intentionally excluded from unauthenticated fetch and covered through authenticated browser tests."
     },
     "exact_sha_github_workflows": {
-      "status": "EDITOR_CORE_PENDING",
+      "status": "ALL_6_SUCCESS",
       "successful_runs": [
-        { "name": "Canonical Plan Active Point Audit", "run_id": 46384039039 },
-        { "name": "Canonical Creator Platform Plan", "run_id": 46384039034 },
-        { "name": "Twitch Integration Check", "run_id": 46384039051 },
-        { "name": "F0 baseline checks", "run_id": 46384038948 },
-        { "name": "Production Worker source smoke", "run_id": 46384039087 }
+        {
+          "name": "Canonical Plan Active Point Audit",
+          "run_id": 46384039039,
+          "result": "SUCCESS"
+        },
+        {
+          "name": "Canonical Creator Platform Plan",
+          "run_id": 46384039034,
+          "result": "SUCCESS"
+        },
+        {
+          "name": "Twitch Integration Check",
+          "run_id": 46384039051,
+          "result": "SUCCESS"
+        },
+        {
+          "name": "F0 baseline checks",
+          "run_id": 46384038948,
+          "result": "SUCCESS"
+        },
+        {
+          "name": "Production Worker source smoke",
+          "run_id": 46384039087,
+          "result": "SUCCESS; health HTTP 200; exact public asset SHA-256 matches"
+        },
+        {
+          "name": "Editor Core Test",
+          "run_id": 46384038990,
+          "result": "COMPLETED / SUCCESS",
+          "started_at": "2026-11-30T08:42:44Z",
+          "completed_at": "2026-11-30T09:23:30Z",
+          "url": "https://github.com/sanci9517/sanci9517/actions/runs/46384038990",
+          "checks": "Typecheck, Editor core, Forms unit and browser, isolated D1 ledger/bootstrap and R2 media API, SANCI showcase unit and Chromium, isolated real Worker media upload, Editor browser layout, WEB-013 mobile, schedule, domain, Brand Kit and Admin home all passed. Diagnostic screenshots skipped because the run succeeded."
+        }
       ],
-      "pending_runs": [
-        { "name": "Editor Core Test", "run_id": 46384038990, "status": "in_progress", "current_step": "Test real Worker media upload with isolated D1 and R2" }
-      ],
-      "aggregate_pass": false
+      "pending_runs": [],
+      "aggregate_pass": true
     }
   },
   "cost_and_data_safety": {
