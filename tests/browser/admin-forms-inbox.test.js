@@ -72,7 +72,10 @@ test("Admin Forms inbox is scoped to the selected form, searchable, cursor-pagin
         return response.end(JSON.stringify({ ok: false, error: { code: "FORMS_UNAVAILABLE" } }));
       }
       if (url.searchParams.get("q")) {
-        return json({ items: [submission(7, { values: { email: "<img src=x onerror=alert(1)>", message: "needle result" } })], nextCursor: null });
+        return json({ items: [submission(7, {
+          values: { email: "<img src=x onerror=alert(1)>", message: "needle result" },
+          ...(currentStatus === "reviewed" ? { status: currentStatus, reviewedAt: "2026-11-26 12:30:00" } : {})
+        })], nextCursor: null });
       }
       if (url.searchParams.has("before")) return json({ items: [submission(51), submission(52)], nextCursor: null });
       return json({ items: items.map(item => item.id === submission(1).id ? { ...item, status: currentStatus } : item), nextCursor: `${items.at(-1).receivedAt}|${items.at(-1).id}` });
@@ -224,6 +227,9 @@ test("Admin Forms inbox is scoped to the selected form, searchable, cursor-pagin
   await page.waitForFunction(() => document.querySelector("#newSubmissionNotice")?.textContent === "2 új beküldés vár átnézésre.");
   assert.equal(await statusSelect.inputValue(), "reviewed");
   assert.equal(await page.getByText("Állapot: Átnézve").count(), 1);
+  await page.locator(".review-meta").waitFor();
+  assert.match(await page.locator(".review-meta").textContent(), /Felülvizsgálva/);
+  assert.equal(await page.locator(".submission script").count(), 0);
   assert.ok(calls.some(call => call.method === "PATCH" && call.body.status === "reviewed"));
 
   const noticeRequestCount = () => page.evaluate(() => window.__formsInboxTest.noticeRequests.length);

@@ -133,6 +133,12 @@ function createSubmission(item) {
   const page = document.createElement("span");
   page.textContent = `Állapot: ${STATUS_LABELS[item.status] || "Új"}`;
   meta.append(version, page);
+  if (item.status === "reviewed" && item.reviewedAt) {
+    const review = document.createElement("span");
+    review.className = "review-meta";
+    review.textContent = `Felülvizsgálva · ${formatDate(item.reviewedAt)}`;
+    meta.append(review);
+  }
   article.append(meta);
 
   const values = document.createElement("dl");
@@ -263,8 +269,8 @@ async function updateStatus(item, select) {
     const article = select.closest(".submission");
     const statusValue = article?.querySelector(".meta span:last-child");
     if (statusValue) statusValue.textContent = `Állapot: ${STATUS_LABELS[nextStatus]}`;
+    await Promise.all([loadSubmissions(cursors.at(-1)), loadNewSubmissionCount()]);
     message("A beküldés állapota frissült.", "success");
-    await loadNewSubmissionCount();
   } catch (cause) {
     select.value = oldStatus;
     message(`Az állapot nem menthető: ${cause.message}`, "error");

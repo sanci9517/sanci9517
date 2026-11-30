@@ -514,10 +514,16 @@ test("form inbox returns only unexpired site-scoped rows, records status changes
   assert.equal(readSubmission().reviewed_by, "editor");
   assert.ok(readSubmission().reviewedAt, "entering reviewed records the reviewer and timestamp");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.status'").get().n, 1);
+  const reviewedInbox = await adminFormsRoute(request(editorToken, "GET", `/api/admin/forms?submissions=${formId}&q=creator%40example.test`), env, siteId);
+  const reviewedItem = (await reviewedInbox.json()).data.items[0];
+  assert.ok(reviewedItem.reviewedAt, "review details remain tied to the site-scoped submission");
+  assert.equal(Object.hasOwn(reviewedItem, "reviewedBy"), false, "the inbox does not expose internal reviewer identity without a site-privacy contract");
   const reopened = await adminFormsRoute(request(editorToken, "PATCH", "/api/admin/forms", { formId, submissionId, status: "new" }), env, siteId);
   assert.equal(reopened.status, 200);
   assert.deepEqual({ ...readSubmission() }, { status: "new", reviewed_by: null, reviewedAt: null },
     "reopening a submission clears stale review metadata");
+  const reopenedInbox = await adminFormsRoute(request(editorToken, "GET", `/api/admin/forms?submissions=${formId}&q=creator%40example.test`), env, siteId);
+  assert.equal((await reopenedInbox.json()).data.items[0].reviewedAt, null, "a reopened item does not expose former review metadata");
   const archived = await adminFormsRoute(request(editorToken, "PATCH", "/api/admin/forms", { formId, submissionId, status: "archived" }), env, siteId);
   assert.equal(archived.status, 200);
   assert.deepEqual({ ...readSubmission() }, { status: "archived", reviewed_by: null, reviewedAt: null },
