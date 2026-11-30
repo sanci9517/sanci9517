@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261130064704-6decc39b",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-11-30T06:47:04.639Z",
+  "finished_at": "2026-11-30T06:51:03.787Z",
+  "wall_seconds": 239,
+  "paused_seconds": 0,
+  "measured_seconds": 239,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Verified exact-source 48ec release: branch head, deployment 100%, health and both asset hashes pass; hosted Editor Core remains in progress. Updated canonical plan and machine evidence.",
+  "evidence": [
+    "docs/evidence/editor-d06-forms-inbox-historical-labels-2026-11-30.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "48ec5130155153295b8605bf0ed110a0742dbfb9",
+  "finished_revision": "48ec5130155153295b8605bf0ed110a0742dbfb9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

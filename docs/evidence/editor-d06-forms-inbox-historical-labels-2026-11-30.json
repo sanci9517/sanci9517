@@ -2,8 +2,8 @@
   "schema_version": 1,
   "kind": "runtime-regression-and-release-evidence",
   "feature": "77.44.7.D / D-06 Forms inbox historical field labels",
-  "status": "LOCAL_VERIFIED_RELEASE_PENDING",
-  "observed_at": "2026-11-30T06:36:00Z",
+  "status": "RELEASED_HOSTED_EDITOR_CORE_PENDING",
+  "observed_at": "2026-11-30T06:47:30Z",
   "repository": "sanci9517/sanci9517",
   "branch": "v2/foundation",
   "base_commit": "74ab273654fab951ab3047af5822e7078ff13ae5",
@@ -24,16 +24,46 @@
     "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
   ],
   "local_checks": [
-    { "command": "npm run test:forms", "result": "PASS; 5/5 test files" },
-    { "command": "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser", "result": "PASS; 3/3 files, 14/14 Chromium tests" },
-    { "command": "npm run typecheck", "result": "PASS" },
-    { "command": "npm run test:editor:publish-guard", "result": "PASS; 25/25 tests" },
-    { "command": "node --test tests/editor-public-asset-cache-bust.test.js", "result": "PASS; 1/1" },
-    { "command": "python3 scripts/build-feature-traceability.py --check", "result": "PASS; 396 source mappings" },
-    { "command": "python3 scripts/check-canonical-plan.py", "result": "PASS; 13/13 canonical master files" },
-    { "command": "python3 tests/plan-contract.test.py", "result": "PASS; 17/17" },
-    { "command": "python3 scripts/audit-active-plan-point.py", "result": "PASS; cursor 77.44.7.D, functional acceptance NOT_CERTIFIED" },
-    { "command": "git diff --check", "result": "PASS" }
+    {
+      "command": "npm run test:forms",
+      "result": "PASS; 5/5 test files"
+    },
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser",
+      "result": "PASS; 3/3 files, 14/14 Chromium tests"
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS"
+    },
+    {
+      "command": "npm run test:editor:publish-guard",
+      "result": "PASS; 25/25 tests"
+    },
+    {
+      "command": "node --test tests/editor-public-asset-cache-bust.test.js",
+      "result": "PASS; 1/1"
+    },
+    {
+      "command": "python3 scripts/build-feature-traceability.py --check",
+      "result": "PASS; 396 source mappings"
+    },
+    {
+      "command": "python3 scripts/check-canonical-plan.py",
+      "result": "PASS; 13/13 canonical master files"
+    },
+    {
+      "command": "python3 tests/plan-contract.test.py",
+      "result": "PASS; 17/17"
+    },
+    {
+      "command": "python3 scripts/audit-active-plan-point.py",
+      "result": "PASS; cursor 77.44.7.D, functional acceptance NOT_CERTIFIED"
+    },
+    {
+      "command": "git diff --check",
+      "result": "PASS"
+    }
   ],
   "pre_deploy_d1_preflight": {
     "method": "Cloudflare D1 Query API; one SELECT only",
@@ -54,11 +84,96 @@
     "note": "Wrangler 4.130.0 could not write its diagnostic log under read-only /home/agent/.config (EROFS); the dry-run itself completed."
   },
   "release_gates": {
-    "normal_fast_forward_push": "PENDING",
-    "exact_sha_github_ci": "PENDING",
-    "cloudflare_deployment": "PENDING",
-    "health_and_asset_hash_smoke": "PENDING"
+    "normal_fast_forward_push": {
+      "result": "PASS",
+      "branch_head": "48ec5130155153295b8605bf0ed110a0742dbfb9"
+    },
+    "exact_sha_github_ci": {
+      "result": "PENDING_EDITOR_CORE",
+      "runs": [
+        {
+          "workflow": "Production Worker source smoke",
+          "run_id": 46367853739,
+          "result": "SUCCESS"
+        },
+        {
+          "workflow": "Canonical Creator Platform Plan",
+          "run_id": 46367852408,
+          "result": "SUCCESS"
+        },
+        {
+          "workflow": "Canonical Plan Active Point Audit",
+          "run_id": 46367852311,
+          "result": "SUCCESS"
+        },
+        {
+          "workflow": "F0 baseline checks",
+          "run_id": 46367852391,
+          "result": "SUCCESS"
+        },
+        {
+          "workflow": "Twitch Integration Check",
+          "run_id": 46367852448,
+          "result": "SUCCESS"
+        },
+        {
+          "workflow": "Editor Core Test",
+          "run_id": 46367852422,
+          "result": "IN_PROGRESS; all steps through isolated D1/R2 media integration passed; browser layout step 16 in progress at 2026-11-30T06:47Z"
+        }
+      ]
+    },
+    "cloudflare_deployment": {
+      "automatic_build_attempt": {
+        "id": "7096ea14-5f44-4101-8a0b-ee0d26e758cb",
+        "result": "FAILED_REMOTE_NPM_CACHE_CORRUPTION",
+        "detail": "Cloudflare build logs reported a corrupted @cloudflare/workerd-linux-64@1.20260908.1 cache tarball; typecheck and deploy:safe migration gate passed before package resolution failed."
+      },
+      "safe_fallback": {
+        "command": "npm run deploy:safe",
+        "result": "PASS",
+        "deployment_id": "9a48eb32-c6f6-4dd6-ab4a-dbed378146a2",
+        "worker_version": "245ebe17-efc8-4be6-90fd-828fdc033a6e",
+        "traffic_percent": 100
+      }
+    },
+    "health_and_asset_hash_smoke": {
+      "source_smoke_run_id": 46367853739,
+      "health": {
+        "url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health?release=48ec5130155153295b8605bf0ed110a0742dbfb9",
+        "http_status": 200,
+        "body": {
+          "ok": true,
+          "service": "sanci9517-streamer-brand",
+          "version": "2.0.0",
+          "server": "cloudflare-worker"
+        }
+      },
+      "assets": [
+        {
+          "path": "public/editor-v2/ui/forms-inspector.js",
+          "local_sha256": "35d6f8a2af56d707433a8044d2e65bb7f06a65c11d24764ac6fc9b9d5bb34c7b",
+          "production_sha256": "35d6f8a2af56d707433a8044d2e65bb7f06a65c11d24764ac6fc9b9d5bb34c7b",
+          "result": "PASS"
+        },
+        {
+          "path": "public/editor-v2/app.js",
+          "local_sha256": "96ee2998ca855a1be89ace8abe3416c523597bfe84eac409225f811d0b19e6ba",
+          "production_sha256": "96ee2998ca855a1be89ace8abe3416c523597bfe84eac409225f811d0b19e6ba",
+          "result": "PASS"
+        }
+      ]
+    }
   },
-  "cost": { "new_dependencies": 0, "new_cost_huf": 0 },
-  "scope_limit": "This is one Forms inbox display slice. D-06, D-01–D-07, 77.44.7.D, full Visual Editor acceptance remain OPEN / NOT CERTIFIED; manual/physical acceptance remains DEFERRED. Save and Publish remain separate."
+  "cost": {
+    "new_dependencies": 0,
+    "new_cost_huf": 0
+  },
+  "scope_limit": "This is one Forms inbox display slice. D-06, D-01–D-07, 77.44.7.D, full Visual Editor acceptance remain OPEN / NOT CERTIFIED; manual/physical acceptance remains DEFERRED. Save and Publish remain separate.",
+  "notes": [
+    "The exact source SHA is 48ec5130155153295b8605bf0ed110a0742dbfb9 and the v2/foundation branch API readback confirms that exact head.",
+    "Wrangler deploy --dry-run read 206 assets and exited successfully; only the read-only /home/agent/.config Wrangler diagnostic log path produced EROFS.",
+    "D1 preflight was SELECT-only. No production D1 write/migration, R2 operation, new dependency, or new cost occurred.",
+    "The hosted Editor Core run is still in progress; its overall result remains pending and is not represented as PASS."
+  ]
 }
