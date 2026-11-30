@@ -4,7 +4,7 @@
   "plan_items": [
     "77.44.7.D / D-06 Forms"
   ],
-  "status": "RUNTIME_DEPLOYED_EXACT_SOURCE_AND_HEALTH_PASS; FORMS_CI_PASS; EDITOR_CORE_CI_IN_PROGRESS; D06_OPEN_NOT_CERTIFIED",
+  "status": "RUNTIME_DEPLOYED_EXACT_SOURCE_AND_HEALTH_PASS; FORMS_CI_PASS; EDITOR_CORE_CI_PASS; D06_OPEN_NOT_CERTIFIED",
   "repository": "sanci9517/sanci9517",
   "target_branch": "v2/foundation",
   "runtime_commit": "239378f991e3b30f13e7d746a01e50278309c57f",
@@ -36,7 +36,8 @@
     "python3 scripts/audit-active-plan-point.py": "PASS — active cursor 77.44.7.D; acceptance remains NOT CERTIFIED",
     "python3 scripts/build-feature-traceability.py --check": "PASS — 396 source mappings current",
     "npx wrangler deploy --dry-run": "PASS — Wrangler 4.130.0; 206 assets read; no deployment performed",
-    "git diff --check": "PASS"
+    "git diff --check": "PASS",
+    "Editor Core exact-SHA workflow": "PASS — run 46316895502 completed SUCCESS for source SHA 239378f991e3b30f13e7d746a01e50278309c57f; 24 job steps succeeded and diagnostic screenshot upload was skipped by design"
   },
   "production_d1_preflight": {
     "method": "Cloudflare D1 Query API; SELECT-only",
@@ -105,7 +106,7 @@
       {
         "id": 46316895541,
         "name": "Production Worker source smoke",
-        "result": "success; it completed before the Cloudflare deploy, so the after-deploy health check above is authoritative"
+        "result": "success; completed before Cloudflare deployment, with post-deploy HTTP 200 check recorded above"
       },
       {
         "id": 46316895607,
@@ -115,7 +116,7 @@
       {
         "id": 46316895502,
         "name": "Editor Core Test",
-        "result": "in_progress_at_evidence_creation; Forms schema/routes and Chromium steps passed"
+        "result": "completed / success; all functional steps succeeded; optional diagnostic screenshot upload skipped"
       }
     ]
   },
@@ -131,6 +132,9 @@
     "branch_docs_commit": "68072be2db1dccf948c0134dd577b18419c18afe",
     "branch_runtime_source_sha": "239378f991e3b30f13e7d746a01e50278309c57f",
     "worker_deployment_unchanged": "e430ed88-2b38-4aed-976d-51b309f83a91; Worker f2ce4a0b-16a9-4875-9936-1dd5a1b77f9c remains at 100% traffic",
-    "node --test tests/dev-metrics.test.mjs": "BLOCKED by managed shell: fixture cannot spawn git init in temporary directory (EPERM); the test-only tooling was not changed by this runtime fix"
+    "node --test tests/dev-metrics.test.mjs": "BLOCKED by managed shell: fixture cannot spawn git init in temporary directory (EPERM); the test-only tooling was not changed by this runtime fix",
+    "editor_core_ci_run": "https://github.com/sanci9517/sanci9517/actions/runs/46316895502 — COMPLETED / SUCCESS on source SHA 239378f991e3b30f13e7d746a01e50278309c57f",
+    "editor_core_ci_steps": "25 total; 24 success; optional diagnostic screenshot upload skipped; final job conclusion success",
+    "plan_scope": "CI success closes the exact-SHA hosted regression gate only; Forms requirement set, D-06, D block and complete Visual Editor remain OPEN / NOT CERTIFIED"
   }
 }

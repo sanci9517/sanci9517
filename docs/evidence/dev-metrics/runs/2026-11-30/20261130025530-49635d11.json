@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261130025530-49635d11",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-11-30T02:55:30.228Z",
+  "finished_at": "2026-11-30T02:56:26.859Z",
+  "wall_seconds": 57,
+  "paused_seconds": 0,
+  "measured_seconds": 57,
+  "status": "pass",
+  "kind": "docs",
+  "summary": "Recorded the successful exact-SHA Editor Core regression gate and preserved D-06 OPEN status.",
+  "evidence": [
+    "docs/evidence/forms-d06-checkbox-group-csv-export-2026-11-29.json"
+  ],
+  "checks": "GitHub Editor Core run 46316895502 SUCCESS; evidence JSON validation; current branch readback",
+  "started_revision": "3e24ebcb297b6d01192204623705def230433c3a",
+  "finished_revision": "3e24ebcb297b6d01192204623705def230433c3a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
