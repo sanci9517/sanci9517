@@ -1,0 +1,100 @@
+{
+  "schema_version": 1,
+  "kind": "runtime-regression-and-release-evidence",
+  "feature": "77.44.7.D / D-06 Forms review timestamp in Admin inbox",
+  "status": "DEPLOYED_EXACT_SHA_EDITOR_CORE_PENDING",
+  "observed_at": "2026-11-30T08:44:00Z",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "base_commit": "9c9499953473cdada5623011ce16ed70547db6b2",
+  "runtime_commit": "40144461c1b6ef82619e76d1c92006f3a5178322",
+  "implementation": [
+    "The Admin Forms inbox now renders the persisted reviewedAt value for reviewed submissions using textContent; it does not reveal reviewer identity.",
+    "After a status transition the inbox refetches the selected page and new-submission count, so review metadata reflects the server's persisted state.",
+    "The route regression confirms reviewedAt is returned for reviewed submissions, reviewer identity is not exposed, and reopening clears the displayed review time.",
+    "No D1 schema, public form behavior, form/page publication, or Save/Publish semantics changed. The admin HTML remains authenticated and is not requested through its denied backing URL."
+  ],
+  "changed_files": [
+    "public/assets/admin-forms.js",
+    "public/admin-forms.html",
+    "tests/browser/admin-forms-inbox.test.js",
+    "tests/forms-routes.test.js",
+    "docs/evidence/feature-traceability.json",
+    "docs/evidence/dev-metrics/runs/2026-11-30/20261130083336-8f423754.json"
+  ],
+  "local_checks": [
+    { "command": "npm run test:forms", "result": "PASS; 5/5 files" },
+    { "command": "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser", "result": "PASS; 3/3 files and 15/15 real Chromium tests" },
+    { "command": "npm run typecheck", "result": "PASS" },
+    { "command": "node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/editor-public-asset-cache-bust.test.js tests/worker-production-source-smoke.test.mjs", "result": "PASS; 2/2" },
+    { "command": "npm run test:web013:migration-gate", "result": "PASS; routine deploy does not apply D1 migrations" },
+    { "command": "python3 scripts/check-canonical-plan.py", "result": "PASS; one complete 13-file canonical master" },
+    { "command": "python3 tests/plan-contract.test.py", "result": "PASS; 17/17" },
+    { "command": "python3 scripts/build-feature-traceability.py --check", "result": "PASS; 396/396" },
+    { "command": "python3 scripts/audit-active-plan-point.py", "result": "PASS; next cursor 77.44.7.D, functional acceptance NOT_CERTIFIED" },
+    { "command": "git diff --check", "result": "PASS" },
+    { "command": "npx wrangler deploy --dry-run", "result": "PASS; Wrangler 4.130.0 read 206 assets; exit 0 (diagnostic log path emitted EROFS only)" }
+  ],
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 Query API, SELECT-only",
+    "database": "sanci9517-db",
+    "tables": 38,
+    "migration_count": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false
+  },
+  "release_gates": {
+    "push": {
+      "status": "PASS",
+      "branch": "v2/foundation",
+      "exact_branch_head": "40144461c1b6ef82619e76d1c92006f3a5178322",
+      "parent": "9c9499953473cdada5623011ce16ed70547db6b2"
+    },
+    "cloudflare_deployment": {
+      "status": "LIVE_100_PERCENT",
+      "deployment_id": "48b07b59-7bc1-4291-a563-a84b2e8db75b",
+      "deployment_source": "wrangler",
+      "worker_version": "3b20a6c6-f295-4dcf-b717-cc7ab7cc7ae0",
+      "traffic_percent": 100,
+      "source_sha_correlation": "Exact-SHA production source smoke verified the changed public JS bytes; Cloudflare deployment API did not expose a build UUID/source SHA for this Wrangler deployment."
+    },
+    "production_smoke": {
+      "status": "PASS",
+      "run_id": 46384039087,
+      "url": "https://github.com/sanci9517/sanci9517/actions/runs/46384039087",
+      "health": "HTTP 200",
+      "checked_asset": "public/assets/admin-forms.js",
+      "source_sha256": "638d73a6eaf661a35f19573765d7f00cf4f508de1272dd62e8c0e1ea7c47d3e3",
+      "live_sha256": "638d73a6eaf661a35f19573765d7f00cf4f508de1272dd62e8c0e1ea7c47d3e3",
+      "note": "The first three bounded reads saw the previous asset during edge propagation; the workflow completed successfully after propagation and verified all configured sources. Admin HTML is intentionally excluded from unauthenticated fetch and covered through authenticated browser tests."
+    },
+    "exact_sha_github_workflows": {
+      "status": "EDITOR_CORE_PENDING",
+      "successful_runs": [
+        { "name": "Canonical Plan Active Point Audit", "run_id": 46384039039 },
+        { "name": "Canonical Creator Platform Plan", "run_id": 46384039034 },
+        { "name": "Twitch Integration Check", "run_id": 46384039051 },
+        { "name": "F0 baseline checks", "run_id": 46384038948 },
+        { "name": "Production Worker source smoke", "run_id": 46384039087 }
+      ],
+      "pending_runs": [
+        { "name": "Editor Core Test", "run_id": 46384038990, "status": "in_progress", "current_step": "Test real Worker media upload with isolated D1 and R2" }
+      ],
+      "aggregate_pass": false
+    }
+  },
+  "cost_and_data_safety": {
+    "new_paid_service_or_dependency": false,
+    "production_d1_migration_or_write": false,
+    "production_r2_operation": false,
+    "new_cost_huf": 0,
+    "save_publish_separation_preserved": true
+  },
+  "acceptance": {
+    "d06": "OPEN / NOT CERTIFIED",
+    "full_visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_physical_acceptance": "DEFERRED until the full Editor scope is implemented"
+  }
+}
