@@ -1,0 +1,209 @@
+{
+  "schema_version": 1,
+  "kind": "runtime-regression-and-release-evidence",
+  "feature": "77.44.7.D / D-06 Forms versioned default values",
+  "status": "DEPLOYED_EXACT_SHA_EDITOR_CORE_PENDING",
+  "observed_at": "2026-11-30T13:37:00Z",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "base_commit": "617b46dc9fb40a2afcb5cca77f280d77c2537b99",
+  "runtime_commit": "ee6f18f3500ae504d46b9a67ee37960b83a37785",
+  "implementation": [
+    "Additive Forms schema v9 supports optional type-checked defaultValue for the existing field types, validates configured defaults through the same format/range/choice/length rules as submitted values, and leaves absent legacy defaults unchanged.",
+    "Forms Inspector edits typed defaults in the form draft, validates before save, clears stale incompatible values after field-type changes, and refreshes the preview without replacing the focused control while typing.",
+    "The public renderer maps defaults to native input value/checked/selected state, including false, empty values, arrays, and numeric inputs. Conditional hidden fields do not receive visible defaults.",
+    "The Inspector warns that defaults are public and are submitted as response values. Form Save remains separate from form and page Publish."
+  ],
+  "changed_files": [
+    "src/core/forms-contract.ts",
+    "public/editor-v2/ui/forms-inspector.js",
+    "public/editor-v2/app.js",
+    "public/editor-v2/index.html",
+    "public/assets/page-renderer.js",
+    "public/visual-page.html",
+    "tests/forms-contract.test.js",
+    "tests/browser/editor-form-public-page.test.js",
+    "tests/browser/editor-forms-inspector.test.js",
+    "tests/editor-public-asset-cache-bust.test.js",
+    "docs/evidence/feature-traceability.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+    "docs/evidence/dev-metrics/runs/2026-11-30/20261130130629-bef9e94f.json"
+  ],
+  "local_checks": [
+    {
+      "command": "npm run test:forms",
+      "result": "PASS; 5/5 test files"
+    },
+    {
+      "command": "npm run test:forms:browser",
+      "result": "PASS; 3/3 browser files, 17/17 tests"
+    },
+    {
+      "command": "npm run test:editor",
+      "result": "PASS; Editor unit 25/25, preferences 12/12, Linux subreaper 4/4"
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS"
+    },
+    {
+      "command": "node --test tests/editor-public-asset-cache-bust.test.js",
+      "result": "PASS"
+    },
+    {
+      "command": "npm run test:web013:migration-gate",
+      "result": "PASS"
+    },
+    {
+      "command": "python3 scripts/check-canonical-plan.py",
+      "result": "PASS"
+    },
+    {
+      "command": "python3 tests/plan-contract.test.py",
+      "result": "PASS"
+    },
+    {
+      "command": "python3 scripts/build-feature-traceability.py --check",
+      "result": "PASS; 396 mappings"
+    },
+    {
+      "command": "python3 scripts/audit-active-plan-point.py",
+      "result": "PASS; 77.44.7.D is still OPEN / NOT CERTIFIED"
+    },
+    {
+      "command": "git diff --check",
+      "result": "PASS"
+    },
+    {
+      "command": "npx wrangler deploy --dry-run",
+      "result": "PASS; Wrangler 4.130.0, 206 assets, 504.81 KiB (123.79 KiB gzip)"
+    }
+  ],
+  "pre_deploy_d1_preflight": {
+    "method": "Cloudflare D1 Query API; SELECT-only schema and migration-ledger queries",
+    "database": "sanci9517-db",
+    "migration_count": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false
+  },
+  "release_gates": {
+    "normal_fast_forward_push": {
+      "status": "PASS",
+      "branch": "v2/foundation",
+      "exact_branch_head": "ee6f18f3500ae504d46b9a67ee37960b83a37785",
+      "parent": "617b46dc9fb40a2afcb5cca77f280d77c2537b99"
+    },
+    "exact_sha_hosted_ci": {
+      "status": "PENDING_EDITOR_CORE",
+      "successful_runs": [
+        {
+          "name": "Canonical Creator Platform Plan",
+          "run_id": 46428500123,
+          "status": "success"
+        },
+        {
+          "name": "Canonical Plan Active Point Audit",
+          "run_id": 46428499926,
+          "status": "success"
+        },
+        {
+          "name": "Twitch Integration Check",
+          "run_id": 46428500005,
+          "status": "success"
+        },
+        {
+          "name": "F0 baseline checks",
+          "run_id": 46428500048,
+          "status": "success"
+        },
+        {
+          "name": "Production Worker source smoke",
+          "run_id": 46428500050,
+          "status": "success"
+        }
+      ],
+      "pending_runs": [
+        {
+          "name": "Editor Core Test",
+          "run_id": 46428499931,
+          "status": "in_progress",
+          "active_step": "Run Editor browser layout regression"
+        }
+      ],
+      "aggregate_pass": false
+    },
+    "cloudflare_build_and_deployment": {
+      "status": "PASS",
+      "build_uuid": "98617e5f-c246-45b1-93f6-341d0454f21a",
+      "source_sha": "ee6f18f3500ae504d46b9a67ee37960b83a37785",
+      "branch": "v2/foundation",
+      "build_outcome": "success",
+      "build_command": "npm run typecheck",
+      "deploy_command": "npm run deploy:safe",
+      "deployment_id": "f56e67a7-a4ec-429b-98a9-09819bb857c8",
+      "worker_version": "33fc4d49-298c-44a9-8f61-15fbd89c1955",
+      "worker_version_number": 4259,
+      "traffic_percent": 100
+    },
+    "exact_sha_production_health_and_public_asset_hashes": {
+      "status": "PASS",
+      "health_url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health?release=ee6f18f3500ae504d46b9a67ee37960b83a37785",
+      "health_http": 200,
+      "health_body": {
+        "ok": true,
+        "service": "sanci9517-streamer-brand",
+        "version": "2.0.0",
+        "server": "cloudflare-worker"
+      },
+      "assets": [
+        {
+          "path": "public/editor-v2/app.js",
+          "http": 200,
+          "sha256": "28ef81d492b2acd9bcfa99d1e5d8c833cf0868e3db1e1527bafcbf5a2d6e3ece",
+          "match": true
+        },
+        {
+          "path": "public/editor-v2/index.html",
+          "live_path": "/editor-v2/",
+          "http": 200,
+          "sha256": "52f0dc3820af1fdef75ccd15e1367556007525a996d572e21ddd2ebe8448f120",
+          "match": true
+        },
+        {
+          "path": "public/editor-v2/ui/forms-inspector.js",
+          "http": 200,
+          "sha256": "bf044a734f3e810dfd0cf2b874502986a1566dff12556e910cea7c03b2fb50d1",
+          "match": true
+        },
+        {
+          "path": "public/assets/page-renderer.js",
+          "http": 200,
+          "sha256": "df18959769a2e0643920329d8de3f0965572e274123847f70a485c3aaa9c0a65",
+          "match": true
+        },
+        {
+          "path": "public/visual-page.html",
+          "http": 200,
+          "sha256": "c8bfd267a9bbd6e3d5d009f520f135432f1a7b6852716a60e2700d63de12f8bf",
+          "match": true
+        }
+      ]
+    }
+  },
+  "cost_and_data_safety": {
+    "new_paid_service_or_dependency": false,
+    "production_d1_migration_or_write": false,
+    "production_r2_operation": false,
+    "new_cost_huf": 0,
+    "actual_account_billing": "UNVERIFIED"
+  },
+  "scope": "One D-06 Forms capability slice is released and directly verified. Full D-06, D-01–D-07, 77.44.7.D and full Visual Editor acceptance remain OPEN / NOT CERTIFIED. Manual/physical Editor acceptance remains deferred until the complete planned Editor scope is implemented. Save is distinct from Publish; hosted exact-SHA Editor Core CI is still in progress and must not be reported as aggregate PASS.",
+  "development_metrics": {
+    "id": "20261130130629-bef9e94f",
+    "measured_seconds": 1955,
+    "status": "partial",
+    "record": "docs/evidence/dev-metrics/runs/2026-11-30/20261130130629-bef9e94f.json"
+  }
+}
