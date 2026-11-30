@@ -487,7 +487,11 @@ test("form inbox returns only unexpired site-scoped rows, records status changes
     "Hozzájárulási szöveg", "privacy-v1", "2026-11-25T12:00:00.000Z", "2999-01-01 00:00:00");
   const formulaSubmissionId = crypto.randomUUID();
   insert.run(formulaSubmissionId, siteId, formId, 1, pageId, "page-revision-v1",
-    JSON.stringify({ email: "=HYPERLINK(\"https://attacker.test\")", message: "-SUM(1,1)" }),
+    JSON.stringify({ email: "formula@example.test", message: "=HYPERLINK(\"https://attacker.test\")" }),
+    "Hozzájárulási szöveg", "privacy-v1", "2026-11-25T12:00:00.000Z", "2999-01-01 00:00:00");
+  const negativeFormulaSubmissionId = crypto.randomUUID();
+  insert.run(negativeFormulaSubmissionId, siteId, formId, 1, pageId, "page-revision-v1",
+    JSON.stringify({ email: "formula@example.test", message: "-SUM(1,1)" }),
     "Hozzájárulási szöveg", "privacy-v1", "2026-11-25T12:00:00.000Z", "2999-01-01 00:00:00");
   insert.run(crypto.randomUUID(), siteId, formId, 1, pageId, "page-revision-v1", JSON.stringify({ email: "expired@example.test", message: "Régi" }),
     "Hozzájárulási szöveg", "privacy-v1", "2026-11-25T12:00:00.000Z", "2000-01-01 00:00:00");
@@ -516,7 +520,7 @@ test("form inbox returns only unexpired site-scoped rows, records status changes
   assert.match(exported.headers.get("content-type"), /text\/csv; charset=utf-8/i);
   assert.match(exported.headers.get("content-disposition"), /attachment; filename="Kapcsolat-[0-9a-f]{8}\.csv"/i);
   assert.match(exported.headers.get("cache-control"), /private, no-store/i);
-  assert.equal(exported.headers.get("x-export-rows"), "2");
+  assert.equal(exported.headers.get("x-export-rows"), "3");
   const csvBytes = new Uint8Array(await exported.arrayBuffer());
   assert.deepEqual([...csvBytes.slice(0, 3)], [0xef, 0xbb, 0xbf], "UTF-8 BOM preserves accented CSV headers in spreadsheet applications");
   const csv = new TextDecoder().decode(csvBytes);
@@ -527,7 +531,7 @@ test("form inbox returns only unexpired site-scoped rows, records status changes
   assert.doesNotMatch(csv, /2000-01-01|expired@example\.test/, "expired private submissions are excluded from export");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.export'").get().n, 1);
   const exportAudit = JSON.parse(db.prepare("SELECT metadata_json FROM audit_log WHERE action='form.submission.export'").get().metadata_json);
-  assert.deepEqual(exportAudit, { rows: 2, filtered: false, format: "csv" }, "audit metadata never stores the search text or submitted values");
+  assert.deepEqual(exportAudit, { rows: 3, filtered: false, format: "csv" }, "audit metadata never stores the search text or submitted values");
   const foreignFormExport = await adminFormsRoute(request(adminToken, "POST", "/api/admin/forms", { action: "export", formId: "33333333-3333-4333-8333-333333333333", query: "" }), env, siteId);
   assert.equal(foreignFormExport.status, 404, "export remains scoped to an existing form owned by the active site");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.export'").get().n, 1,
@@ -608,6 +612,31 @@ test("checkbox-group submissions export as one validated, formula-safe CSV cell"
   assert.equal(malformed.status, 503, "unknown stored options fail closed rather than being exported");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.export'").get().n, 1,
     "malformed stored selections do not create a success audit event");
+});
+
+test("form CSV export rejects historic values that no longer satisfy their published field type", async t => {
+  const { db, env } = makeDb();
+  t.after(() => db.close());
+  bindPublishedForm(db);
+  await addSession(db, adminToken, "admin");
+  const malformedId = crypto.randomUUID();
+  db.prepare(`INSERT INTO form_submissions
+    (id,site_id,form_id,form_version,page_id,page_revision_id,values_json,consent_text,consent_version,consent_accepted_at,received_at,expires_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,'2999-01-01 00:00:00')`)
+    .run(malformedId, siteId, formId, 1, pageId, "page-revision-v1",
+      JSON.stringify({ email: "creator@example.test", message: "Szia", viewers: "Infinity" }),
+      "Hozzájárulási szöveg", "privacy-v1", "2026-11-30T12:00:00.000Z");
+
+  const response = await adminFormsRoute(new Request("https://creator.test/api/admin/forms", {
+    method: "POST",
+    headers: { Cookie: `sanci9517_session=${adminToken}`, Origin: "https://creator.test", "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "export", formId, query: "" })
+  }), env, siteId);
+
+  assert.equal(response.status, 503, "a historic value invalid for its versioned field type fails closed instead of being exported");
+  assert.equal((await response.json()).error.code, "FORM_EXPORT_DATA_UNAVAILABLE");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.export'").get().n, 0,
+    "invalid historic data must not produce a success export audit event");
 });
 
 test("submission inbox and CSV search treat LIKE wildcards as literal text", async t => {

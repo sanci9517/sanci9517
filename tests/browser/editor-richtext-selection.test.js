@@ -121,6 +121,10 @@ test('Rich Text selection survives consecutive formatting, link edits and draft 
       assert.equal(writes[0].publish,false,'formatting and draft Save must never publish');
       const persisted=writes[0].document.pages[pageId].nodes[nodeId].props.richText;
       assert.equal(persisted.blocks[0].children.find(item=>item.text==='Beta')?.link?.href,'/p/selection-test');
+      await page.locator(`.node[data-node-id="${nodeId}"] .canvas-edit-richtext:not(.canvas-format-richtext)`).click();
+      const inline=page.getByRole('textbox',{name:'Rich Text közvetlen szerkesztése'});
+      await inline.waitFor();
+      assert.equal(await inline.getAttribute('aria-multiline'),'true','the canvas inline Rich Text textbox must advertise multiline editing');
     }else{
       assert.equal(writes.length,0,'formatting is draft-only before explicit Save');
     }

@@ -653,7 +653,7 @@ function renderNode(currentPage,id,managed=false){const node=getNode(currentPage
     el.classList.toggle('richtext-empty',empty);
     if(inlineEditingId===id&&!isNodeEffectivelyLocked(currentPage,node)){
       c.classList.add('richtext-inline-surface');c.contentEditable='true';c.spellcheck=true;
-      c.setAttribute('role','textbox');c.setAttribute('aria-label','Rich Text közvetlen szerkesztése');
+      c.setAttribute('role','textbox');c.setAttribute('aria-label','Rich Text közvetlen szerkesztése');c.setAttribute('aria-multiline','true');
       let dirty=false,composing=false,compositionRevision=0;
       const typingGroup=crypto.randomUUID();
       const save=()=>{

@@ -2,7 +2,7 @@ import { error, ok } from "../../core/response";
 import { getAuthenticatedUser, hasRole, type AuthUser } from "../../core/auth/require-auth";
 import { requireSiteGrant } from "../../core/auth/site-access";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
-import { MAX_FORM_FIELDS, MAX_FORM_OPTIONS, normalizeFormDefinition } from "../../core/forms-contract";
+import { MAX_FORM_FIELDS, normalizeFormDefinition, normalizeFormSubmission } from "../../core/forms-contract";
 import type { Env } from "../../types/env";
 
 const MAX_FORM_EXPORT_ROWS = 500;
@@ -154,36 +154,16 @@ async function exportSubmissions(env: Env, siteId: string, formId: string, query
     if (!definition.ok || !values || typeof values !== "object" || Array.isArray(values)) {
       return error("FORM_EXPORT_DATA_UNAVAILABLE", 503, "Egy beküldés vagy űrlapséma nem érvényes, ezért az exportot megszakítottuk.");
     }
-    const valuesRecord = values as Record<string, unknown>;
-    const fieldsById = new Map(definition.value.fields.map(field => [field.id, field]));
-    if (Object.keys(valuesRecord).some(id => !fieldsById.has(id))) {
-      return error("FORM_EXPORT_DATA_UNAVAILABLE", 503, "Egy beküldés ismeretlen mezőt tartalmaz, ezért az exportot megszakítottuk.");
-    }
-    const exportValues: Record<string, string | number | boolean | string[]> = {};
-    for (const [id, value] of Object.entries(valuesRecord)) {
-      const field = fieldsById.get(id)!;
-      if (field.type === "checkbox_group") {
-        if (!Array.isArray(value) || value.length > MAX_FORM_OPTIONS || value.some(item => typeof item !== "string")) {
-          return error("FORM_EXPORT_DATA_UNAVAILABLE", 503, "Egy beküldés vagy űrlapséma nem érvényes, ezért az exportot megszakítottuk.");
-        }
-        const normalized = value.map(item => (item as string).trim());
-        if ((field.required && normalized.length === 0) || new Set(normalized).size !== normalized.length ||
-            normalized.some(option => !option || !field.options?.includes(option))) {
-          return error("FORM_EXPORT_DATA_UNAVAILABLE", 503, "Egy beküldés vagy űrlapséma nem érvényes, ezért az exportot megszakítottuk.");
-        }
-        exportValues[id] = normalized;
-      } else if (typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))) {
-        exportValues[id] = value;
-      } else {
-        return error("FORM_EXPORT_DATA_UNAVAILABLE", 503, "Egy beküldés vagy űrlapséma nem érvényes, ezért az exportot megszakítottuk.");
-      }
+    const normalizedSubmission = normalizeFormSubmission(definition.value, { values, consentAccepted: true });
+    if (!normalizedSubmission.ok) {
+      return error("FORM_EXPORT_DATA_UNAVAILABLE", 503, "Egy beküldés vagy űrlapséma nem érvényes, ezért az exportot megszakítottuk.");
     }
     for (const field of definition.value.fields) {
       if (!fields.has(field.id)) fields.set(field.id, field.label);
       if (fields.size > MAX_FORM_EXPORT_COLUMNS) return error("FORM_EXPORT_TOO_WIDE", 413,
         "Az export túl sok korábbi mezőváltozatot tartalmaz. Szűkítsd a keresést, és próbáld újra.");
     }
-    entries.push({ row, values: exportValues });
+    entries.push({ row, values: normalizedSubmission.value.values });
   }
 
   const fixedHeaders = ["Beküldés azonosítója", "Beküldés ideje", "Állapot", "Űrlapséma verzió", "Hozzájárulás verzió", "Elfogadva", "Hozzájárulási szöveg"];
