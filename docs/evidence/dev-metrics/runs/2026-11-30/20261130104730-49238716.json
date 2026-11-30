@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261130104730-49238716",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-11-30T10:47:30.322Z",
+  "finished_at": "2026-11-30T10:57:00.739Z",
+  "wall_seconds": 570,
+  "paused_seconds": 0,
+  "measured_seconds": 570,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Admin Forms CSV export includes the persisted review timestamp without reviewer identity. Runtime cf60f9e is on v2/foundation and Cloudflare Build deployed it at 100%; unit/browser/typecheck, read-only D1, migration gate and dry-run passed. Exact-SHA Editor Core CI remains running.",
+  "evidence": [
+    "docs/evidence/editor-d06-admin-review-time-csv-2026-11-30.json"
+  ],
+  "checks": "PASS locally: Forms route unit, Forms 5-file suite, Chromium Forms 3/3 files 15/15, typecheck, migration safety gate, Wrangler dry-run, diff-check; production: D1 SELECT-only 0 writes, Cloudflare exact-source build/deploy 100%, health HTTP 200, source-smoke and 3/4 GitHub workflows SUCCESS; Editor Core remains IN_PROGRESS.",
+  "started_revision": "6de452a74358344f5e966284129e954a96992ccd",
+  "finished_revision": "cf60f9e5ae2888e68f9b93f69e48e83894f20afa",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
