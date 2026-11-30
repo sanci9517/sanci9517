@@ -265,8 +265,24 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.equal(await lifecycleSave.isDisabled(), false, "restoring valid schema data re-enables explicit Save");
   assert.equal(await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).isDisabled(), false);
   assert.equal(await publish.isDisabled(), true, "editing the definition must be saved before it can be published");
+  const retention = page.getByLabel("Beküldések megőrzése (nap)");
+  await retention.fill("366");
+  await retention.press("Tab");
+  assert.equal(await retention.inputValue(), "365", "the visible retention control reflects the clamped model value");
+  assert.equal(await lifecycleSave.isDisabled(), false, "a clamped valid retention value can be explicitly saved");
+  assert.deepEqual(formActions, [], "clamping retention never saves implicitly");
+  assert.equal(publishedVersion, null, "clamping retention never publishes implicitly");
+  assert.deepEqual(pageDraft.props, { formId, formBindingVersion: 1 });
+  assert.deepEqual(publishedPageSnapshot.props, {});
+  await retention.fill("");
+  await retention.press("Tab");
+  assert.equal(await retention.inputValue(), "30", "clearing retention restores the default in the visible control");
+  await retention.fill("366");
+  await retention.press("Tab");
+  assert.equal(await retention.inputValue(), "365");
   await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).click();
   await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v2" }).waitFor();
+  assert.equal(storedDefinition.retentionDays, 365, "Save persists the same normalized retention value shown in the control");
   assert.deepEqual(storedDefinition.fields.map(field => field.type), ["select", "slider"]);
   assert.deepEqual(storedDefinition.fields.map(field => field.id), ["email", "field-3"],
     "the saved field order persists through explicit save after reordering");

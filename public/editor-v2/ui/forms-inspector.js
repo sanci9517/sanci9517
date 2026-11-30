@@ -547,7 +547,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
     };
     const retention = control("input", "Beküldések megőrzése (nap)", definition.retentionDays, { type: "number", maxLength: 3 });
     retention.input.min = "1"; retention.input.max = "365";
-    retention.input.onchange = () => { definition.retentionDays = Math.max(1, Math.min(365, Number(retention.input.value) || 30)); markDirty(); };
+    retention.input.onchange = () => { definition.retentionDays = Math.max(1, Math.min(365, Number(retention.input.value) || 30)); retention.input.value = String(definition.retentionDays); markDirty(); };
     const inbox = document.createElement("details"); inbox.className = "form-inspector-inbox";
     const inboxSummary = document.createElement("summary"); inboxSummary.textContent = "Beküldések kezelése";
     const inboxHelp = document.createElement("p"); inboxHelp.textContent = selected.publishedVersion
