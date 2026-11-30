@@ -1,0 +1,142 @@
+{
+  "schema_version": 1,
+  "kind": "runtime-regression-and-release-evidence",
+  "feature": "77.44.7.D / D-06 Forms Inspector lifecycle-request serialization",
+  "status": "LIVE_EXACT_SHA_CI_PENDING_ACCEPTANCE_OPEN",
+  "observed_at": "2026-11-30T20:09:07Z",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "base_commit": "6aecf9040779733c1613dbdcc789007492c9cbea",
+  "runtime_commit": "522fbce5bddb0de4ad6cb2433e1bbb877df197c8",
+  "implementation": [
+    "Publish and Archive now use the same busy-state lock as explicit form Save: the form selector and create action are disabled, the Editor is inert, and aria-busy is exposed until the request and list refresh settle.",
+    "Publish and Archive handlers reject overlapping lifecycle requests and capture the target form id and expected version before sending the request; a response cannot mutate a newly selected form.",
+    "The live status region distinguishes pending Publish and Archive from draft Save. Page Save and Page Publish remain independent; Form Save still does not publish."
+  ],
+  "changed_files": [
+    "public/editor-v2/app.js",
+    "public/editor-v2/ui/forms-inspector.js",
+    "tests/browser/editor-forms-inspector.test.js",
+    "tests/editor-public-asset-cache-bust.test.js",
+    "docs/evidence/feature-traceability.json",
+    "docs/evidence/editor-d06-forms-publish-archive-serialization-2026-11-30.json"
+  ],
+  "changed_public_asset_sha256": {
+    "public/editor-v2/app.js": "bcfef446ca4b7dcca294d66dc275e857cb493470ce746fd3273ba9f3036c6325",
+    "public/editor-v2/ui/forms-inspector.js": "b14badb1b9fd83f35e35180c78297f55b358f8ac6259d68dc42c497e4ba47297"
+  },
+  "local_checks": [
+    {
+      "command": "python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 --test-name-pattern='preserves field focus' tests/browser/editor-forms-inspector.test.js (pre-fix)",
+      "result": "EXPECTED REGRESSION FAILURE: while Publish was pending, the form selector was still enabled."
+    },
+    {
+      "command": "python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 --test-name-pattern='preserves field focus' tests/browser/editor-forms-inspector.test.js",
+      "result": "PASS 1/1 after fix; covers busy selector/create/editor and aria-busy for Publish and Archive, with independent Page Save/Publish behavior preserved."
+    },
+    {
+      "command": "npm run test:forms:browser",
+      "result": "PASS 3/3 Chromium files, 18/18 tests (public form 13, Forms Inspector 4, Admin inbox 1)."
+    },
+    {
+      "command": "npm run test:forms",
+      "result": "PASS 7/7 files."
+    },
+    {
+      "command": "npm run test:editor",
+      "result": "PASS: preferences 12/12, Linux subreaper runner 4/4, Editor unit tests 25/25."
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS."
+    },
+    {
+      "command": "node --test tests/editor-public-asset-cache-bust.test.js; node --check public/editor-v2/ui/forms-inspector.js; node --check public/editor-v2/app.js; node --check tests/browser/editor-forms-inspector.test.js",
+      "result": "PASS; cache bust 1/1 and all syntax checks."
+    },
+    {
+      "command": "npm run test:web013:migration-gate",
+      "result": "PASS; deploy:safe does not apply migrations; 0033 remains unapplied/review-only."
+    },
+    {
+      "command": "python3 scripts/check-canonical-plan.py; python3 tests/plan-contract.test.py; python3 scripts/audit-active-plan-point.py; python3 scripts/build-feature-traceability.py --check",
+      "result": "PASS: canonical master 13 files; plan contract 17/17; cursor 77.44.7.D / acceptance NOT_CERTIFIED; crosswalk 396/396."
+    },
+    {
+      "command": "npx wrangler deploy --dry-run --outdir /tmp/sanci9517-d06-action-serialization",
+      "result": "PASS; Wrangler 4.130.0 read 206 public assets (533.28 KiB / 130.15 KiB gzip), exit 0; read-only diagnostic log path emitted EROFS only."
+    },
+    {
+      "command": "git diff --check",
+      "result": "PASS."
+    }
+  ],
+  "pre_deploy_d1_preflight": {
+    "method": "Cloudflare D1 Query API; SELECT-only",
+    "database": "sanci9517-db",
+    "queries": [
+      "SELECT COUNT(*) AS migration_markers, MAX(name) AS latest_migration, SUM(CASE WHEN name='0033_forms_submission_uploads.sql' THEN 1 ELSE 0 END) AS upload_marker FROM d1_migrations",
+      "SELECT type,name,tbl_name FROM sqlite_master WHERE type IN ('table','index') AND (name LIKE '%form_submission_upload%' OR tbl_name='form_submission_uploads') ORDER BY type,name"
+    ],
+    "migration_markers": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "0033_upload_migration_applied": false,
+    "upload_objects_found": 0,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "production_data_mutation": false
+  },
+  "production": {
+    "cloudflare_build_id": "2e1f6daa-cc20-4daa-9815-494c92f9712f",
+    "cloudflare_build_status": "SUCCESS",
+    "deployment_id": "f89df888-87ed-4a88-bab7-507cec676e18",
+    "worker_version_id": "0d3edd0e-3931-45cf-b0e7-e06be48a1e1a",
+    "traffic_percent": 100,
+    "health_url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health?release=522fbce5bddb0de4ad6cb2433e1bbb877df197c8",
+    "health_http_status": 200,
+    "health_response": {
+      "ok": true,
+      "service": "sanci9517-streamer-brand",
+      "version": "2.0.0",
+      "server": "cloudflare-worker"
+    },
+    "changed_asset_live_sha256_matches_source": true,
+    "changed_asset_live_sha256": {
+      "editor-v2/app.js": "bcfef446ca4b7dcca294d66dc275e857cb493470ce746fd3273ba9f3036c6325",
+      "editor-v2/ui/forms-inspector.js": "b14badb1b9fd83f35e35180c78297f55b358f8ac6259d68dc42c497e4ba47297"
+    },
+    "exact_sha_source_smoke_run": "https://github.com/sanci9517/sanci9517/actions/runs/46502414262",
+    "exact_sha_source_smoke_status": "SUCCESS"
+  },
+  "exact_sha_github_checks": {
+    "total": 7,
+    "success": [
+      "Workers Builds: sanci9517-streamer-brand",
+      "source-audit",
+      "Verify live health and exact changed public source bytes",
+      "canonical-plan",
+      "twitch-integration",
+      "verify"
+    ],
+    "in_progress": [
+      {
+        "name": "editor-core",
+        "run": "https://github.com/sanci9517/sanci9517/actions/runs/46502413447"
+      }
+    ],
+    "failed": [],
+    "aggregate_ci": "PENDING_NOT_CERTIFIED"
+  },
+  "safety": {
+    "save_is_separate_from_form_publish": true,
+    "page_save_and_publish_remain_separate": true,
+    "production_d1_migration_or_data_write": false,
+    "production_r2_operation": false,
+    "new_dependency_or_paid_service": false,
+    "new_authorized_cost_huf": 0,
+    "provider_billing_status": "UNVERIFIED",
+    "full_visual_editor_acceptance": "OPEN_NOT_CERTIFIED; manual and physical acceptance deferred until the complete planned Editor scope is implemented"
+  },
+  "development_measurement": "pending finish for run 20261130195707-72abcbe7"
+}
