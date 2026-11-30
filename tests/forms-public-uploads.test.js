@@ -1,0 +1,233 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import { publicFormRoute } from "../src/routes/public/forms.ts";
+import { publicFormUploadRoute } from "../src/routes/public/form-uploads.ts";
+import { DEFAULT_SITE_ID } from "../src/core/site-context.ts";
+
+const formsMigration = readFileSync(new URL("../scripts/pending/0032_forms_service.sql", import.meta.url), "utf8");
+const uploadsMigration = readFileSync(new URL("../scripts/pending/0033_forms_submission_uploads.sql", import.meta.url), "utf8");
+const siteId = DEFAULT_SITE_ID;
+const formId = "11111111-1111-4111-8111-111111111111";
+const pageId = "22222222-2222-4222-8222-222222222222";
+const pageRevisionId = "page-revision-v10";
+const fields = [
+  { id: "email", type: "email", label: "E-mail", required: true, maxLength: 254 },
+  { id: "message", type: "textarea", label: "Üzenet", required: true, maxLength: 200 },
+  { id: "attachment", type: "file", label: "Fájl", required: true }
+];
+const definition = {
+  schemaVersion: 10,
+  name: "Kapcsolat",
+  fields,
+  consent: { text: "Az üzenet kezeléséhez hozzájárulok.", version: "v10", privacyUrl: "https://creator.test/privacy" },
+  successMessage: "Megkaptuk.",
+  retentionDays: 30
+};
+
+function makeDb({ published = true } = {}) {
+  const db = new DatabaseSync(":memory:");
+  db.exec("PRAGMA foreign_keys=ON;");
+  db.exec(`
+    CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'active');
+    CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT NOT NULL,display_name TEXT NOT NULL,role TEXT NOT NULL,is_active INTEGER NOT NULL);
+    CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,is_published INTEGER NOT NULL DEFAULT 0,archived_at TEXT,
+      published_revision_id TEXT,published_content_json TEXT);
+    INSERT INTO sites(id,name) VALUES('${siteId}','SANCI9517');
+  `);
+  db.exec(formsMigration);
+  db.prepare(`INSERT INTO forms(id,site_id,name,status,current_version,published_version,retention_days)
+      VALUES(?,?,?,'published',1,NULL,30)`)
+    .run(formId, siteId, "Kapcsolat");
+  db.prepare("INSERT INTO form_revisions(site_id,form_id,version,definition_json) VALUES(?,?,1,?)")
+    .run(siteId, formId, JSON.stringify(definition));
+  if (published) {
+    db.prepare("UPDATE forms SET published_version=1 WHERE id=? AND site_id=?").run(formId, siteId);
+    const content = { pages: { [pageId]: { nodes: { contact: {
+      type: "form", props: { formId, formBindingVersion: 1 }
+    } } } } };
+    db.prepare(`INSERT INTO pages(id,site_id,is_published,published_revision_id,published_content_json)
+      VALUES(?,?,1,?,?)`).run(pageId, siteId, pageRevisionId, JSON.stringify(content));
+  } else {
+    db.prepare("INSERT INTO pages(id,site_id,is_published,published_revision_id,published_content_json) VALUES(?,?,0,NULL,NULL)")
+      .run(pageId, siteId);
+  }
+  db.exec(uploadsMigration);
+
+  const binding = {
+    prepare(query) {
+      const statement = db.prepare(query);
+      let values = [];
+      const prepared = {
+        bind(...args) { values = args; return prepared; },
+        async first() { return statement.get(...values) ?? null; },
+        async all() { return { results: statement.all(...values) }; },
+        async run() { const result = statement.run(...values); return { meta: { changes: Number(result.changes) } }; },
+        _runForTest() { const result = statement.run(...values); return { meta: { changes: Number(result.changes) } }; }
+      };
+      return prepared;
+    },
+    async batch(statements) { return statements.map(statement => statement._runForTest()); }
+  };
+  return { db, binding };
+}
+
+function pngBytes() {
+  const bytes = new Uint8Array(33);
+  bytes.set([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82]);
+  bytes.set([0,0,0,1,0,0,0,1,8,6], 16);
+  return bytes;
+}
+
+function uploadRequest(file, { origin = "https://creator.test", form = formId, page = pageId, field = "attachment" } = {}) {
+  const url = new URL("https://creator.test/api/public/forms/uploads");
+  url.searchParams.set("formId", form);
+  url.searchParams.set("pageId", page);
+  url.searchParams.set("fieldId", field);
+  const body = new FormData();
+  body.append("file", new File([file.bytes], file.name, { type: file.type }));
+  return new Request(url, { method: "POST", headers: { Origin: origin, "CF-Connecting-IP": "203.0.113.99" }, body });
+}
+
+function uploadEnv(binding, bucket = new Map(), { failPut = false, failDelete = false } = {}) {
+  const events = [];
+  return {
+    events,
+    env: {
+      DB: binding,
+      SESSION_SECRET: "a-test-only-hmac-secret-long-enough",
+      MEDIA: {
+        async put(key, value, options) { events.push(["put", key]); if (failPut) throw new Error("R2 unavailable"); bucket.set(key, { bytes: value, options }); },
+        async delete(key) { events.push(["delete", key]); if (failDelete) throw new Error("R2 unavailable"); bucket.delete(key); },
+        async get(key) { const object = bucket.get(key); return object ? { body: new Response(object.bytes).body, size: object.bytes.byteLength } : null; }
+      }
+    }
+  };
+}
+
+function jsonRequest({ uploads, values, key = crypto.randomUUID() }) {
+  return new Request(`https://creator.test/api/public/forms?formId=${formId}&pageId=${pageId}`, {
+    method: "POST",
+    headers: {
+      Origin: "https://creator.test", "CF-Connecting-IP": "203.0.113.99",
+      "Content-Type": "application/json", "Idempotency-Key": key
+    },
+    body: JSON.stringify({ values: values || { email: "creator@example.com", message: "Szia", attachment: [uploads[0].uploadId] },
+      uploads, consentAccepted: true })
+  });
+}
+
+test("public upload accepts only the exact published file field and stores a private object with a hashed token", async t => {
+  const { db, binding } = makeDb();
+  t.after(() => db.close());
+  const objects = new Map();
+  const { env, events } = uploadEnv(binding, objects);
+  const response = await publicFormUploadRoute(uploadRequest({ bytes: pngBytes(), name: "../önéletrajz.png", type: "image/png" }), env, siteId);
+  assert.equal(response.status, 200);
+  const data = (await response.json()).data;
+  assert.match(data.uploadId, /^[0-9a-f-]{36}$/);
+  assert.match(data.uploadToken, /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(data.displayName, "önéletrajz.png");
+  assert.equal(data.mimeType, "image/png");
+  const row = db.prepare("SELECT * FROM form_submission_uploads WHERE id=?").get(data.uploadId);
+  assert.equal(row.site_id, siteId);
+  assert.equal(row.form_version, 1);
+  assert.equal(row.page_revision_id, pageRevisionId);
+  assert.equal(row.field_id, "attachment");
+  assert.equal(row.object_key, `form-uploads/${data.uploadId}`);
+  assert.equal(row.submission_id, null);
+  assert.notEqual(row.token_hash, data.uploadToken);
+  assert.equal(row.token_hash.length, 64);
+  assert.deepEqual(events, [["put", row.object_key]]);
+  assert.equal(objects.get(row.object_key).options.httpMetadata.contentType, "image/png");
+  assert.equal(db.prepare("SELECT attempts FROM form_submission_rate_limits").get().attempts, 1);
+});
+
+test("origin, published revision, file type and bounded body checks fail before R2 writes", async t => {
+  const { db, binding } = makeDb();
+  t.after(() => db.close());
+  const { env, events } = uploadEnv(binding);
+  const wrongOrigin = await publicFormUploadRoute(uploadRequest({ bytes: pngBytes(), name: "x.png", type: "image/png" }, { origin: "https://attacker.test" }), env, siteId);
+  assert.equal(wrongOrigin.status, 403);
+  const hiddenField = await publicFormUploadRoute(uploadRequest({ bytes: pngBytes(), name: "x.png", type: "image/png" }, { field: "email" }), env, siteId);
+  assert.equal(hiddenField.status, 404);
+  const mismatch = await publicFormUploadRoute(uploadRequest({ bytes: pngBytes(), name: "x.pdf", type: "application/pdf" }), env, siteId);
+  assert.equal(mismatch.status, 400);
+  const missingSignature = await publicFormUploadRoute(uploadRequest({ bytes: new Uint8Array([1,2,3]), name: "x.png", type: "image/png" }), env, siteId);
+  assert.equal(missingSignature.status, 400);
+  const unpublished = makeDb({ published: false });
+  t.after(() => unpublished.db.close());
+  const unavailable = await publicFormUploadRoute(uploadRequest({ bytes: pngBytes(), name: "x.png", type: "image/png" }), uploadEnv(unpublished.binding).env, siteId);
+  assert.equal(unavailable.status, 404);
+  assert.deepEqual(events, []);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submission_uploads").get().n, 0);
+});
+
+test("R2 write failures never return an accepted token and leave bounded cleanup metadata", async t => {
+  const { db, binding } = makeDb();
+  t.after(() => db.close());
+  const { env } = uploadEnv(binding, new Map(), { failPut: true });
+  const response = await publicFormUploadRoute(uploadRequest({ bytes: pngBytes(), name: "x.png", type: "image/png" }), env, siteId);
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).data, undefined);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submission_uploads").get().n, 1,
+    "an ambiguous put keeps bounded cleanup metadata for a possibly-created object");
+  const row = db.prepare("SELECT id,submission_id,expires_at FROM form_submission_uploads").get();
+  assert.ok(row.id);
+  assert.equal(row.submission_id, null);
+  assert.ok(Date.parse(row.expires_at) > Date.now());
+});
+
+test("only the same-origin bearer token can discard its own pending object", async t => {
+  const { db, binding } = makeDb();
+  t.after(() => db.close());
+  const objects = new Map();
+  const { env, events } = uploadEnv(binding, objects);
+  const uploaded = await publicFormUploadRoute(uploadRequest({ bytes: pngBytes(), name: "x.png", type: "image/png" }), env, siteId);
+  const data = (await uploaded.json()).data;
+  const makeDiscard = ({ token = data.uploadToken, origin = "https://creator.test", field = "attachment" } = {}) => {
+    const url = new URL("https://creator.test/api/public/forms/uploads");
+    url.searchParams.set("formId", formId); url.searchParams.set("pageId", pageId);
+    url.searchParams.set("fieldId", field); url.searchParams.set("uploadId", data.uploadId);
+    return new Request(url, { method: "DELETE", headers: { Origin: origin, "X-Form-Upload-Token": token } });
+  };
+  assert.equal((await publicFormUploadRoute(makeDiscard({ token: "x" }), env, siteId)).status, 400);
+  assert.equal((await publicFormUploadRoute(makeDiscard({ origin: "https://attacker.test" }), env, siteId)).status, 403);
+  assert.equal((await publicFormUploadRoute(makeDiscard({ field: "other" }), env, siteId)).status, 404);
+  const discarded = await publicFormUploadRoute(makeDiscard(), env, siteId);
+  assert.equal(discarded.status, 200);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submission_uploads").get().n, 0);
+  assert.equal(objects.size, 0);
+  assert.equal(events.at(-1)[0], "delete");
+});
+
+test("submission binds the pending upload token and immutable published page/form revision atomically", async t => {
+  const { db, binding } = makeDb();
+  t.after(() => db.close());
+  const objects = new Map();
+  const { env } = uploadEnv(binding, objects);
+  const uploaded = await publicFormUploadRoute(uploadRequest({ bytes: pngBytes(), name: "x.png", type: "image/png" }), env, siteId);
+  const data = (await uploaded.json()).data;
+  const reference = { fieldId: "attachment", uploadId: data.uploadId, uploadToken: data.uploadToken };
+  const idempotencyKey = crypto.randomUUID();
+  const body = () => jsonRequest({ uploads: [reference], key: idempotencyKey });
+  const result = await publicFormRoute(body(), env, siteId);
+  assert.equal(result.status, 200, await result.clone().text());
+  const submission = db.prepare("SELECT id,form_version,page_id,page_revision_id,values_json,expires_at FROM form_submissions").get();
+  const attachment = db.prepare("SELECT submission_id,expires_at,token_hash FROM form_submission_uploads WHERE id=?").get(data.uploadId);
+  assert.equal(submission.form_version, 1);
+  assert.equal(submission.page_revision_id, pageRevisionId);
+  assert.deepEqual(JSON.parse(submission.values_json).attachment, [data.uploadId]);
+  assert.equal(attachment.submission_id, submission.id);
+  assert.equal(attachment.expires_at, submission.expires_at);
+  assert.notEqual(JSON.stringify(submission), JSON.stringify(reference));
+  assert.equal(await objects.get(`form-uploads/${data.uploadId}`).bytes.byteLength, 33);
+
+  const replay = await publicFormRoute(body(), env, siteId);
+  assert.equal(replay.status, 200, "the same idempotency key replays the single accepted submission");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n, 1);
+  const forged = await publicFormRoute(jsonRequest({ uploads: [{ ...reference, uploadToken: "A".repeat(43) }], key: crypto.randomUUID() }), env, siteId);
+  assert.equal(forged.status, 400);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n, 1);
+});

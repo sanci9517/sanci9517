@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_FORM_ERROR_MESSAGE, FORM_DEFAULT_VALUE_SCHEMA_VERSION, FORM_ERROR_MESSAGE_SCHEMA_VERSION, normalizeFormDefinition, normalizeFormSubmission } from "../src/core/forms-contract.ts";
+import { DEFAULT_FORM_ERROR_MESSAGE, FORM_DEFAULT_VALUE_SCHEMA_VERSION, FORM_ERROR_MESSAGE_SCHEMA_VERSION, FORM_FILE_UPLOAD_SCHEMA_VERSION, MAX_FORM_UPLOADS_PER_SUBMISSION, normalizeFormDefinition, normalizeFormSubmission } from "../src/core/forms-contract.ts";
 
 const validDefinition = () => ({
   schemaVersion: 1,
@@ -174,7 +174,7 @@ test("submission defaults apply only to omitted fields, including conditional va
 
 test("unsupported versions, field types, duplicate IDs, and external actions fail closed", () => {
   const cases = [
-    value => { value.schemaVersion = 10; },
+    value => { value.schemaVersion = 11; },
     value => { value.fields[0].type = "file"; },
     value => { value.fields[1].id = "email"; },
     value => { value.action = "https://attacker.test/collect"; },
@@ -186,6 +186,96 @@ test("unsupported versions, field types, duplicate IDs, and external actions fai
     const result = normalizeFormDefinition(value);
     assert.equal(result.ok, false);
   }
+});
+
+test("Forms v10 introduces bounded file fields without changing older definitions", () => {
+  const v9 = validDefinition();
+  v9.schemaVersion = FORM_DEFAULT_VALUE_SCHEMA_VERSION;
+  v9.fields.push({ id: "attachment", type: "file", label: "Csatolmány", required: false });
+  assert.equal(normalizeFormDefinition(v9).code, "FORM_FILE_UPLOAD_SCHEMA_VERSION_REQUIRED");
+
+  const v10 = validDefinition();
+  v10.schemaVersion = FORM_FILE_UPLOAD_SCHEMA_VERSION;
+  v10.fields.push({ id: "attachment", type: "file", label: "Csatolmány", required: false, helpText: "JPEG, PNG, WebP vagy PDF." });
+  const normalized = normalizeFormDefinition(v10);
+  assert.equal(normalized.ok, true);
+  assert.equal(normalized.value.schemaVersion, 10);
+  assert.equal(normalized.value.fields.at(-1).type, "file");
+
+  const tooMany = structuredClone(v10);
+  tooMany.fields.push(
+    { id: "attachment2", type: "file", label: "Második", required: false },
+    { id: "attachment3", type: "file", label: "Harmadik", required: false },
+    { id: "attachment4", type: "file", label: "Negyedik", required: false }
+  );
+  assert.equal(normalizeFormDefinition(tooMany).code, "TOO_MANY_FORM_FILE_FIELDS");
+
+  const invalidDefault = structuredClone(v10);
+  invalidDefault.fields.at(-1).defaultValue = "10000000-0000-4000-8000-000000000001";
+  assert.equal(normalizeFormDefinition(invalidDefault).code, "INVALID_FORM_FIELD_DEFAULT");
+});
+
+test("Forms file submissions bind unique opaque upload tokens to the exact file field IDs", () => {
+  const input = validDefinition();
+  input.schemaVersion = FORM_FILE_UPLOAD_SCHEMA_VERSION;
+  input.fields.push(
+    { id: "resume", type: "file", label: "Önéletrajz", required: true },
+    { id: "portfolio", type: "file", label: "Portfólió", required: false }
+  );
+  const normalizedDefinition = normalizeFormDefinition(input);
+  assert.equal(normalizedDefinition.ok, true);
+  const resumeId = "10000000-0000-4000-8000-000000000001";
+  const portfolioId = "10000000-0000-4000-8000-000000000002";
+  const resumeToken = "A".repeat(43);
+  const portfolioToken = "B".repeat(43);
+  const valid = normalizeFormSubmission(normalizedDefinition.value, {
+    values: { email: "creator@example.com", message: "Szia", resume: [resumeId], portfolio: [portfolioId] },
+    uploads: [
+      { fieldId: "resume", uploadId: resumeId, uploadToken: resumeToken },
+      { fieldId: "portfolio", uploadId: portfolioId, uploadToken: portfolioToken }
+    ],
+    consentAccepted: true
+  });
+  assert.equal(valid.ok, true);
+  assert.deepEqual(valid.value.values.resume, [resumeId]);
+  assert.deepEqual(valid.value.values.portfolio, [portfolioId]);
+  assert.doesNotMatch(JSON.stringify(valid.value), /uploadToken/,
+    "bearer tokens are validation input and never enter submission data");
+
+  const missingToken = normalizeFormSubmission(normalizedDefinition.value, {
+    values: { email: "creator@example.com", message: "Szia", resume: [resumeId] }, consentAccepted: true
+  });
+  assert.equal(missingToken.code, "INVALID_FORM_UPLOADS");
+  const mismatchedField = normalizeFormSubmission(normalizedDefinition.value, {
+    values: { email: "creator@example.com", message: "Szia", resume: [resumeId] },
+    uploads: [{ fieldId: "portfolio", uploadId: resumeId, uploadToken: resumeToken }], consentAccepted: true
+  });
+  assert.equal(mismatchedField.code, "INVALID_FORM_UPLOADS");
+  const duplicateId = normalizeFormSubmission(normalizedDefinition.value, {
+    values: { email: "creator@example.com", message: "Szia", resume: [resumeId], portfolio: [resumeId] },
+    uploads: [
+      { fieldId: "resume", uploadId: resumeId, uploadToken: resumeToken },
+      { fieldId: "portfolio", uploadId: resumeId, uploadToken: portfolioToken }
+    ], consentAccepted: true
+  });
+  assert.equal(duplicateId.code, "INVALID_FORM_UPLOADS");
+  const missingRequired = normalizeFormSubmission(normalizedDefinition.value, {
+    values: { email: "creator@example.com", message: "Szia" }, consentAccepted: true
+  });
+  assert.deepEqual({ code: missingRequired.code, fieldId: missingRequired.fieldId }, { code: "FORM_FIELD_REQUIRED", fieldId: "resume" });
+  assert.equal(MAX_FORM_UPLOADS_PER_SUBMISSION, 3);
+  const fourFiles = structuredClone(normalizedDefinition.value);
+  fourFiles.fields = Array.from({ length: 4 }, (_, index) => ({ id: `file${index}`, type: "file", label: `Fájl ${index}`, required: false }));
+  const tooMany = normalizeFormSubmission(fourFiles, { values: {
+    file0: ["10000000-0000-4000-8000-000000000001"], file1: ["10000000-0000-4000-8000-000000000002"],
+    file2: ["10000000-0000-4000-8000-000000000003"], file3: ["10000000-0000-4000-8000-000000000004"]
+  }, uploads: [
+    { fieldId: "file0", uploadId: "10000000-0000-4000-8000-000000000001", uploadToken: resumeToken },
+    { fieldId: "file1", uploadId: "10000000-0000-4000-8000-000000000002", uploadToken: portfolioToken },
+    { fieldId: "file2", uploadId: "10000000-0000-4000-8000-000000000003", uploadToken: resumeToken },
+    { fieldId: "file3", uploadId: "10000000-0000-4000-8000-000000000004", uploadToken: portfolioToken }
+  ], consentAccepted: true });
+  assert.equal(tooMany.code, "INVALID_FORM_UPLOADS");
 });
 
 test("Forms v5 minimum length is bounded, string-only, backward-compatible, and enforced server-side", () => {

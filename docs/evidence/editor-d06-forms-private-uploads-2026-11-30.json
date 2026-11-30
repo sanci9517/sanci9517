@@ -1,0 +1,185 @@
+{
+  "schema_version": 1,
+  "kind": "implementation-and-release-readiness-evidence",
+  "feature": "77.44.7.D / D-06 Forms private submission file uploads",
+  "status": "LOCAL_IMPLEMENTATION_VERIFIED_RELEASE_NOT_RUN_ACCEPTANCE_OPEN",
+  "observed_at": "2026-11-30T15:17:25Z",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "base_commit": "77334443a990880e4f24cca05633fd242feb0bcc",
+  "runtime_commit": null,
+  "runtime_commit_status": "NOT_CREATED; changes remain in the shared worktree; no push or deployment claimed",
+  "implementation": [
+    "Added a review-only, hash-pinned additive migration candidate for private form upload metadata and scope-enforcing keys; it remains outside automatic and applied migration chains.",
+    "Added fail-closed schema readiness checks requiring the upload table and every expected index.",
+    "Added same-origin public multipart uploads with a 5 MiB streaming limit, supported MIME allowlist and signature verification, safe filenames, published form/revision/field scope, private random R2 keys, opaque references, one-time bearer tokens stored only as hashes, shared submission rate limiting and bounded expiry.",
+    "Added site-scoped authenticated admin download without exposing the object key, with no-store and safe attachment headers.",
+    "Extended form submission validation/atomic attachment, file-field capability gating, inbox/CSV metadata handling and scheduled retention; submission deletion detaches and expires metadata for asynchronous cleanup rather than synchronously deleting R2 objects.",
+    "Added Editor field controls, feature-gated capability response, inert preview and cache-busted Editor/public renderer entry assets. Save and Publish remain separate."
+  ],
+  "changed_files": [
+    "public/assets/page-renderer.js",
+    "public/editor-v2/app.js",
+    "public/editor-v2/index.html",
+    "public/editor-v2/ui/forms-inspector.js",
+    "public/visual-page.html",
+    "scripts/build-feature-traceability.py",
+    "scripts/d1/review-only-candidates.json",
+    "scripts/pending/0033_forms_submission_uploads.sql",
+    "scripts/web013-migration-safety-gate.mjs",
+    "src/core/forms-contract.ts",
+    "src/core/forms-retention.ts",
+    "src/core/forms-upload-policy.ts",
+    "src/core/forms-upload-schema.ts",
+    "src/index.ts",
+    "src/routes/admin/forms.ts",
+    "src/routes/admin/form-uploads.ts",
+    "src/routes/public/forms.ts",
+    "src/routes/public/form-uploads.ts",
+    "tests/browser/editor-forms-inspector.test.js",
+    "tests/browser/editor-forms-uploads.test.js",
+    "tests/editor-public-asset-cache-bust.test.js",
+    "tests/forms-contract.test.js",
+    "tests/forms-migration-candidate.test.js",
+    "tests/forms-public-uploads.test.js",
+    "tests/forms-retention.test.js",
+    "tests/forms-routes.test.js",
+    "tests/forms-upload-admin.test.js",
+    "tests/forms-upload-migration-candidate.test.js",
+    "tests/forms-upload-policy.test.js",
+    "tests/web013-live-activation-contract.test.js",
+    "docs/evidence/feature-traceability.json"
+  ],
+  "regression": {
+    "cache_bust": "An initial Editor aggregate run exposed stale app.js and public renderer entry versions; the entry tokens and exact cache contract assertions were updated, and the cache-bust test then passed.",
+    "migration": "No production migration or database data mutation was performed. Candidate 0033 remains review-only and the upload capability stays fail-closed until the required D1 schema is available."
+  },
+  "local_checks": [
+    {
+      "command": "npm run test:forms",
+      "result": "PASS; 5/5 test files"
+    },
+    {
+      "command": "node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/forms-public-uploads.test.js tests/forms-upload-admin.test.js tests/forms-upload-policy.test.js tests/forms-upload-migration-candidate.test.js",
+      "result": "PASS; 4/4 test files"
+    },
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium node --test tests/browser/editor-forms-uploads.test.js",
+      "result": "PASS; 6/6 real Chromium tests; loopback-only fixtures"
+    },
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser",
+      "result": "PASS; 3/3 files, 17/17 tests; loopback-only fixtures"
+    },
+    {
+      "command": "npm run test:editor",
+      "result": "PASS; Editor 25/25 test files, preferences 12/12 and Linux subreaper 4/4"
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS; tsc --noEmit"
+    },
+    {
+      "command": "npm run test:web013",
+      "result": "PASS; migration safety gate and 81/81 tests; Miniflare required local networking permission"
+    },
+    {
+      "command": "python3 scripts/check-canonical-plan.py",
+      "result": "PASS; one 13-file canonical master, current cursor and 396 mappings; functional acceptance NOT certified"
+    },
+    {
+      "command": "python3 tests/plan-contract.test.py",
+      "result": "PASS; 17/17"
+    },
+    {
+      "command": "python3 scripts/build-feature-traceability.py --check",
+      "result": "PASS; 396/396 mappings and current source fingerprints; acceptance NOT certified"
+    },
+    {
+      "command": "python3 scripts/audit-active-plan-point.py",
+      "result": "PASS; current 77.44.7.D, 396 features, 149 partial source references / 247 unverified; NOT_CERTIFIED"
+    },
+    {
+      "command": "node --test tests/editor-public-asset-cache-bust.test.js",
+      "result": "PASS; 1/1"
+    },
+    {
+      "command": "node --test tests/worker-production-source-smoke.test.mjs",
+      "result": "PASS; 1/1 local source contract test; not production smoke"
+    },
+    {
+      "command": "node --check public/assets/page-renderer.js && node --check public/editor-v2/app.js && node --check public/editor-v2/ui/forms-inspector.js && git diff --check",
+      "result": "PASS"
+    },
+    {
+      "command": "npx wrangler deploy --dry-run",
+      "result": "PASS; Wrangler 4.130.0, 206 assets, 533.07 KiB / 130.08 KiB gzip, exit 0, not deployed; read-only log path emitted EROFS only"
+    }
+  ],
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 Query API, read-only SELECT queries only",
+    "database": "sanci9517-db",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "queries": 3,
+    "latest_migration": "0032_forms_service.sql",
+    "migration_count": 38,
+    "tables": 38,
+    "upload_table_present": false,
+    "required_upload_indexes_present": false,
+    "per_query_rows_written": 0,
+    "per_query_changes": 0,
+    "changed_db": false,
+    "candidate_0033_sha256": "4bb4a0fde88a031d2d0e020ad7eedc768f40d203d8a89b82d74d29b71f397bed",
+    "candidate_0033_status": "REVIEW_ONLY_NOT_APPLIED",
+    "latest_readback_at": "2026-11-30T15:18:00Z",
+    "latest_three_markers": [
+      "0032_forms_service.sql",
+      "0031_media_archive_malformed_json_guard.sql",
+      "0030_media_library_organization.sql"
+    ],
+    "required_tables_present": [
+      "forms",
+      "form_revisions",
+      "form_submissions"
+    ],
+    "required_tables_missing": [
+      "form_submission_uploads"
+    ],
+    "required_upload_indexes_missing": [
+      "idx_form_submissions_upload_scope",
+      "idx_pages_upload_scope",
+      "idx_form_submission_uploads_pending_expiry",
+      "idx_form_submission_uploads_submission"
+    ],
+    "all_three_query_rows_written": 0,
+    "all_three_query_changes": 0,
+    "all_three_queries_changed_db": false
+  },
+  "production_baseline": {
+    "latest_known_deployment_id": "f56e67a7-a4ec-429b-98a9-09819bb857c8",
+    "latest_known_worker_version": "33fc4d49-298c-44a9-8f61-15fbd89c1955",
+    "traffic_percent": 100,
+    "note": "Baseline deployment is unchanged before release; exact-source post-deploy health and asset hashes will be recorded after the build."
+  },
+  "release_gates": {
+    "push": "NOT_RUN; no new commit created",
+    "github_actions": "READY_FOR_NORMAL_PUSH; repository visibility is public, so standard Actions are free",
+    "cloudflare_deploy": "PENDING_EXACT_SHA_PUSH; runtime feature is fail-closed until manual 0033 schema migration is separately released",
+    "deployment_health_and_public_hashes": "NOT_RUN_FOR_THIS_SOURCE",
+    "cost": "No paid service; public-repository standard Actions and Cloudflare build minutes are currently within free allowance; no cost incurred by the read-only quota check",
+    "cloudflare_build_quota": "READ_ONLY_CHECK_PASS; GET /accounts/{account_id}/builds/account/limits returned has_reached_build_minutes_limit=false and refresh_on=2026-11-30T23:59:59.999Z"
+  },
+  "acceptance": {
+    "d06": "OPEN_NOT_CERTIFIED",
+    "full_d_block": "OPEN_NOT_CERTIFIED",
+    "visual_editor": "OPEN_NOT_CERTIFIED",
+    "manual_and_physical_acceptance": "DEFERRED_UNTIL_COMPLETE_EDITOR"
+  },
+  "blocker_and_next_step": "The 0033 SQL is an additive review-only proposal and the live D1 preflight confirms it is not present. Runtime code is safe to release and fail-closed; deploy first, complete the separate reviewed manual migration before enabling the upload UI/route, and then verify exact deployed source, health and public asset hashes.",
+  "repository_readback": {
+    "github_branch_head": "77334443a990880e4f24cca05633fd242feb0bcc",
+    "worktree_head": "77334443a990880e4f24cca05633fd242feb0bcc",
+    "branch_head_matches_worktree": true,
+    "worktree_changes_pushed": false
+  }
+}

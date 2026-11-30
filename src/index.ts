@@ -18,7 +18,9 @@ import { editorPreferencesRoute } from "./routes/admin/editor-preferences";
 import { adminMediaRoute, publishedMediaRoute } from "./routes/admin/media";
 import { publicSiteSettingsRoute } from "./routes/public/site-settings";
 import { adminFormsRoute } from "./routes/admin/forms";
+import { adminFormUploadRoute } from "./routes/admin/form-uploads";
 import { publicFormRoute } from "./routes/public/forms";
+import { publicFormUploadRoute } from "./routes/public/form-uploads";
 import { purgeExpiredFormData } from "./core/forms-retention";
 import { publicScheduleRoute } from "./routes/public/schedule";
 import {
@@ -73,6 +75,7 @@ export default {
     if (pathname === "/admin/design") { const user=await presentationAccess(request,env,siteId);if(user instanceof Response)return user.status===401?Response.redirect(new URL("/admin/login",request.url).toString(),302):user;return env.ASSETS.fetch(assetRequest("/admin-design.html",request)); }
     if (pathname === "/api/admin/settings") return adminSettingsRoute(request, env, siteId, site.siteName);
     if (pathname === "/api/admin/forms") return adminFormsRoute(request, env, siteId);
+    if (pathname === "/api/admin/form-uploads") return adminFormUploadRoute(request, env, siteId);
     if (pathname === "/api/admin/schedule") return adminScheduleRoute(request, env);
     if (pathname === "/api/admin/schedule/media") return adminScheduleMediaRoute(request, env);
     if (pathname === "/api/admin/twitch/schedule-sync") return adminTwitchScheduleSyncRoute(request, env);
@@ -85,6 +88,7 @@ export default {
     if (pathname.startsWith("/media/")) return publishedMediaRoute(request, env, siteId, pathname.slice("/media/".length));
     if (pathname === "/api/public/site-settings") return publicSiteSettingsRoute(env, siteId, site.siteName);
     if (pathname === "/api/public/forms") return publicFormRoute(request, env, siteId);
+    if (pathname === "/api/public/forms/uploads") return publicFormUploadRoute(request, env, siteId);
     if (pathname === "/api/public/schedule") return publicScheduleRoute(request, env, siteId);
     if (pathname === "/api/integrations/twitch/diagnostic") return twitchConfigDiagnosticRoute(request, env);
     if (pathname === "/api/integrations/twitch/connect") return twitchConnectRoute(request, env);

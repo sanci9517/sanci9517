@@ -14,14 +14,16 @@ export const CHECKBOX_GROUP_FORM_SCHEMA_VERSION = 6 as const;
 export const DATETIME_FORM_SCHEMA_VERSION = 7 as const;
 export const FORM_ERROR_MESSAGE_SCHEMA_VERSION = 8 as const;
 export const FORM_DEFAULT_VALUE_SCHEMA_VERSION = 9 as const;
+export const FORM_FILE_UPLOAD_SCHEMA_VERSION = 10 as const;
 export const DEFAULT_FORM_ERROR_MESSAGE = "A beküldést most nem tudtuk fogadni. Ellenőrizd az adatokat, majd próbáld újra.";
 export const MAX_FORM_FIELDS = 24;
 export const MAX_FORM_OPTIONS = 20;
+export const MAX_FORM_UPLOADS_PER_SUBMISSION = 3;
 export const MAX_FORM_EMAIL_LENGTH = 254;
 export const MAX_FORM_DEFINITION_BYTES = 16_384;
 export const MAX_FORM_SUBMISSION_BYTES = 12_288;
 
-export type FormFieldType = "text" | "email" | "tel" | "url" | "number" | "textarea" | "select" | "radio" | "date" | "datetime" | "checkbox" | "checkbox_group" | "slider";
+export type FormFieldType = "text" | "email" | "tel" | "url" | "number" | "textarea" | "select" | "radio" | "date" | "datetime" | "checkbox" | "checkbox_group" | "slider" | "file";
 export type FormFieldCondition = { fieldId: string; equals: string | boolean };
 
 export type FormFieldDefaultValue = string | number | boolean | string[];
@@ -42,7 +44,7 @@ export type FormFieldDefinition = {
 };
 
 export type FormDefinition = {
-  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION | typeof MINIMUM_LENGTH_FORM_SCHEMA_VERSION | typeof CHECKBOX_GROUP_FORM_SCHEMA_VERSION | typeof DATETIME_FORM_SCHEMA_VERSION | typeof FORM_ERROR_MESSAGE_SCHEMA_VERSION | typeof FORM_DEFAULT_VALUE_SCHEMA_VERSION;
+  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION | typeof MINIMUM_LENGTH_FORM_SCHEMA_VERSION | typeof CHECKBOX_GROUP_FORM_SCHEMA_VERSION | typeof DATETIME_FORM_SCHEMA_VERSION | typeof FORM_ERROR_MESSAGE_SCHEMA_VERSION | typeof FORM_DEFAULT_VALUE_SCHEMA_VERSION | typeof FORM_FILE_UPLOAD_SCHEMA_VERSION;
   name: string;
   fields: FormFieldDefinition[];
   consent: {
@@ -59,6 +61,7 @@ export type FormSubmissionInput = {
   values: Record<string, unknown>;
   consentAccepted: unknown;
   website?: unknown;
+  uploads?: unknown;
 };
 
 export type NormalizedFormSubmission = {
@@ -142,7 +145,7 @@ const validEmailFieldValue = (value: string): boolean => {
 
 export function normalizeFormDefinition(input: unknown): FormValidationResult<FormDefinition> {
   if (!isRecord(input) || !hasOnlyKeys(input, ["schemaVersion", "name", "fields", "consent", "successMessage", "errorMessage", "retentionDays"]) ||
-      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION && input.schemaVersion !== MINIMUM_LENGTH_FORM_SCHEMA_VERSION && input.schemaVersion !== CHECKBOX_GROUP_FORM_SCHEMA_VERSION && input.schemaVersion !== DATETIME_FORM_SCHEMA_VERSION && input.schemaVersion !== FORM_ERROR_MESSAGE_SCHEMA_VERSION && input.schemaVersion !== FORM_DEFAULT_VALUE_SCHEMA_VERSION)) {
+      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION && input.schemaVersion !== MINIMUM_LENGTH_FORM_SCHEMA_VERSION && input.schemaVersion !== CHECKBOX_GROUP_FORM_SCHEMA_VERSION && input.schemaVersion !== DATETIME_FORM_SCHEMA_VERSION && input.schemaVersion !== FORM_ERROR_MESSAGE_SCHEMA_VERSION && input.schemaVersion !== FORM_DEFAULT_VALUE_SCHEMA_VERSION && input.schemaVersion !== FORM_FILE_UPLOAD_SCHEMA_VERSION)) {
     return { ok: false, code: "UNSUPPORTED_FORM_SCHEMA_VERSION" };
   }
   const schemaVersion = input.schemaVersion;
@@ -159,8 +162,11 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
       return { ok: false, code: "INVALID_FORM_FIELD_ID" };
     }
     ids.add(raw.id);
-    if (!(["text", "email", "tel", "url", "number", "textarea", "select", "radio", "date", "datetime", "checkbox", "checkbox_group", "slider"] as unknown[]).includes(raw.type)) {
+    if (!(["text", "email", "tel", "url", "number", "textarea", "select", "radio", "date", "datetime", "checkbox", "checkbox_group", "slider", "file"] as unknown[]).includes(raw.type)) {
       return { ok: false, code: "UNSUPPORTED_FORM_FIELD_TYPE", fieldId: raw.id };
+    }
+    if (raw.type === "file" && schemaVersion < FORM_FILE_UPLOAD_SCHEMA_VERSION) {
+      return { ok: false, code: "FORM_FILE_UPLOAD_SCHEMA_VERSION_REQUIRED", fieldId: raw.id };
     }
     if (!boundedText(raw.label, 120) || typeof raw.required !== "boolean") {
       return { ok: false, code: "INVALID_FORM_FIELD", fieldId: raw.id };
@@ -176,7 +182,7 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
     };
     if (raw.helpText !== undefined && raw.helpText.trim()) field.helpText = raw.helpText.trim();
     if (raw.maxLength !== undefined) {
-      if (!Number.isInteger(raw.maxLength) || (raw.maxLength as number) < 1 || (raw.maxLength as number) > (raw.type === "url" ? 2_048 : raw.type === "tel" ? 40 : 4_000) || raw.type === "checkbox" || raw.type === "checkbox_group" || raw.type === "select" || raw.type === "radio" || raw.type === "date" || raw.type === "datetime" || raw.type === "number" || raw.type === "slider") {
+      if (!Number.isInteger(raw.maxLength) || (raw.maxLength as number) < 1 || (raw.maxLength as number) > (raw.type === "url" ? 2_048 : raw.type === "tel" ? 40 : 4_000) || raw.type === "checkbox" || raw.type === "checkbox_group" || raw.type === "select" || raw.type === "radio" || raw.type === "date" || raw.type === "datetime" || raw.type === "number" || raw.type === "slider" || raw.type === "file") {
         return { ok: false, code: "INVALID_FORM_FIELD_LENGTH", fieldId: raw.id };
       }
       // Older saved definitions could allow email text beyond the platform's
@@ -276,6 +282,9 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
     if (raw.condition !== undefined) conditions.push({ fieldId: raw.id, condition: raw.condition });
     fields.push(field);
   }
+  if (fields.filter(field => field.type === "file").length > MAX_FORM_UPLOADS_PER_SUBMISSION) {
+    return { ok: false, code: "TOO_MANY_FORM_FILE_FIELDS" };
+  }
   for (const { fieldId, condition } of conditions) {
     const target = fields.find(field => field.id === fieldId)!;
     if (schemaVersion < CONDITIONAL_FORM_SCHEMA_VERSION || !isRecord(condition) || !hasOnlyKeys(condition, ["fieldId", "equals"]) ||
@@ -341,9 +350,10 @@ const isValidIsoDateTimeLocal = (value: string): boolean => {
 
 export function normalizeFormSubmission(
   definition: FormDefinition,
-  input: unknown
+  input: unknown,
+  options: { allowStoredFileIds?: boolean } = {}
 ): FormValidationResult<NormalizedFormSubmission> {
-  if (!isRecord(input) || !hasOnlyKeys(input, ["values", "consentAccepted", "website"]) || !isRecord(input.values)) return { ok: false, code: "INVALID_FORM_SUBMISSION" };
+  if (!isRecord(input) || !hasOnlyKeys(input, ["values", "consentAccepted", "website", "uploads"]) || !isRecord(input.values)) return { ok: false, code: "INVALID_FORM_SUBMISSION" };
   // The honeypot is evaluated before schema errors to avoid revealing field
   // behavior to common bot probes. It is never persisted or echoed.
   const spam = typeof input.website === "string" && input.website.length > 0;
@@ -351,6 +361,22 @@ export function normalizeFormSubmission(
   const allowedIds = new Set(definition.fields.map(field => field.id));
   if (Object.keys(input.values).some(id => !allowedIds.has(id))) return { ok: false, code: "UNKNOWN_FORM_FIELD" };
   const values: Record<string, string | number | boolean | string[]> = {};
+  const uploadReferences = new Map<string, { uploadId: string; uploadToken: string }>();
+  if (input.uploads !== undefined) {
+    if (!Array.isArray(input.uploads) || input.uploads.length > MAX_FORM_UPLOADS_PER_SUBMISSION) return { ok: false, code: "INVALID_FORM_UPLOADS" };
+    for (const reference of input.uploads) {
+      if (!isRecord(reference) || !hasOnlyKeys(reference, ["fieldId", "uploadId", "uploadToken"]) ||
+          typeof reference.fieldId !== "string" || !/^[a-z][a-z0-9_-]{0,39}$/.test(reference.fieldId) ||
+          typeof reference.uploadId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(reference.uploadId) ||
+          typeof reference.uploadToken !== "string" || !/^[A-Za-z0-9_-]{32,128}$/.test(reference.uploadToken) ||
+          uploadReferences.has(reference.fieldId) || [...uploadReferences.values()].some(item => item.uploadId === reference.uploadId)) {
+        return { ok: false, code: "INVALID_FORM_UPLOADS" };
+      }
+      uploadReferences.set(reference.fieldId, { uploadId: reference.uploadId, uploadToken: reference.uploadToken });
+    }
+  }
+  const seenFileUploadIds = new Set<string>();
+  let fileUploadCount = 0;
   for (const field of definition.fields) {
     if (field.condition) {
       const source = definition.fields.find(candidate => candidate.id === field.condition!.fieldId);
@@ -375,9 +401,27 @@ export function normalizeFormSubmission(
     // A default applies only when the request omitted the key. Explicit empty
     // strings, false, and [] remain intentional user choices.
     const value = Object.hasOwn(input.values, field.id) ? input.values[field.id] : field.defaultValue;
-    const empty = value === undefined || value === null || value === "" || (typeof value === "string" && value.trim() === "");
+    const empty = value === undefined || value === null || value === "" || (typeof value === "string" && value.trim() === "") || (field.type === "file" && Array.isArray(value) && value.length === 0);
     if (empty && field.required) return { ok: false, code: "FORM_FIELD_REQUIRED", fieldId: field.id };
     if (empty) continue;
+    if (field.type === "file") {
+      if (!Array.isArray(value) || value.length > 1 || value.some(item => typeof item !== "string" ||
+          !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(item) || seenFileUploadIds.has(item))) {
+        return { ok: false, code: "INVALID_FORM_FILE_UPLOAD", fieldId: field.id };
+      }
+      for (const id of value as string[]) seenFileUploadIds.add(id);
+      fileUploadCount += value.length;
+      if (fileUploadCount > MAX_FORM_UPLOADS_PER_SUBMISSION) return { ok: false, code: "TOO_MANY_FORM_FILES", fieldId: field.id };
+      if (field.required && value.length === 0) return { ok: false, code: "FORM_FIELD_REQUIRED", fieldId: field.id };
+      const reference = uploadReferences.get(field.id);
+      if (options.allowStoredFileIds === true) {
+        if (uploadReferences.size > 0) return { ok: false, code: "INVALID_FORM_UPLOADS", fieldId: field.id };
+      } else if ((value.length === 1) !== Boolean(reference) || (value.length === 1 && reference?.uploadId !== value[0])) {
+        return { ok: false, code: "INVALID_FORM_UPLOADS", fieldId: field.id };
+      }
+      values[field.id] = [...value] as string[];
+      continue;
+    }
     if (field.type === "checkbox") {
       if (typeof value !== "boolean") return { ok: false, code: "INVALID_FORM_FIELD_VALUE", fieldId: field.id };
       if (field.required && value !== true) return { ok: false, code: "FORM_FIELD_REQUIRED", fieldId: field.id };
@@ -447,6 +491,11 @@ export function normalizeFormSubmission(
       return { ok: false, code: "INVALID_FORM_FIELD_VALUE", fieldId: field.id };
     }
     values[field.id] = normalized;
+  }
+  for (const fieldId of uploadReferences.keys()) {
+    if (!definition.fields.some(field => field.id === fieldId && field.type === "file") || !Object.hasOwn(values, fieldId)) {
+      return { ok: false, code: "INVALID_FORM_UPLOADS", fieldId };
+    }
   }
   return { ok: true, value: { values, consentAccepted: true, spam } };
 }

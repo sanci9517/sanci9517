@@ -2,12 +2,19 @@ import { error, ok } from "../../core/response";
 import { getAuthenticatedUser, hasRole, type AuthUser } from "../../core/auth/require-auth";
 import { requireSiteGrant } from "../../core/auth/site-access";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
-import { MAX_FORM_FIELDS, normalizeFormDefinition, normalizeFormSubmission } from "../../core/forms-contract";
+import { getFormUploadSchemaState } from "../../core/forms-upload-schema";
+import { MAX_FORM_FIELDS, normalizeFormDefinition, normalizeFormSubmission, type FormDefinition } from "../../core/forms-contract";
 import type { Env } from "../../types/env";
 
 const MAX_FORM_EXPORT_ROWS = 500;
 const MAX_FORM_EXPORT_COLUMNS = MAX_FORM_FIELDS * 4;
 const MAX_FORM_EXPORT_BYTES = 16 * 1024 * 1024;
+const MAX_UPLOAD_METADATA_QUERY_IDS = 80;
+
+type FormUploadMetadata = {
+  id: string; submission_id: string; field_id: string; original_name: string;
+  mime_type: string; size_bytes: number;
+};
 
 type FormRow = {
   id: string; name: string; status: "draft" | "published" | "archived";
@@ -110,6 +117,57 @@ function submissionSearchPattern(query: string): string {
   return `%${query.replace(/[\\%_]/g, "\\$&")}%`;
 }
 
+async function formUploadsEnabled(env: Env): Promise<boolean> {
+  return (await getFormUploadSchemaState(env)).ready;
+}
+
+async function loadSubmissionUploadMetadata(
+  env: Env, siteId: string, formId: string, submissionIds: string[]
+): Promise<Map<string, FormUploadMetadata[]>> {
+  const result = new Map<string, FormUploadMetadata[]>();
+  for (let start = 0; start < submissionIds.length; start += MAX_UPLOAD_METADATA_QUERY_IDS) {
+    const ids = submissionIds.slice(start, start + MAX_UPLOAD_METADATA_QUERY_IDS);
+    const placeholders = ids.map(() => "?").join(",");
+    const rows = await env.DB.prepare(`SELECT id,submission_id,field_id,original_name,mime_type,size_bytes
+      FROM form_submission_uploads
+      WHERE site_id=? AND form_id=? AND submission_id IN (${placeholders})
+        AND expires_at>CURRENT_TIMESTAMP
+      ORDER BY submission_id,field_id,id LIMIT ?`)
+      .bind(siteId, formId, ...ids, ids.length * 3)
+      .all<FormUploadMetadata>();
+    for (const row of rows.results) {
+      const grouped = result.get(row.submission_id) || [];
+      grouped.push(row);
+      result.set(row.submission_id, grouped);
+    }
+  }
+  return result;
+}
+
+function bindUploadMetadata(
+  fields: Array<{ id: string; type: string }>,
+  values: Record<string, unknown>,
+  uploads: FormUploadMetadata[]
+): Array<{ uploadId: string; fieldId: string; displayName: string; mimeType: string; sizeBytes: number }> | null {
+  const expected = new Map<string, string>();
+  for (const field of fields) {
+    if (field.type !== "file") continue;
+    const ids = values[field.id];
+    if (ids === undefined) continue;
+    if (!Array.isArray(ids) || ids.length > 1 || ids.some(id => typeof id !== "string")) return null;
+    for (const id of ids as string[]) expected.set(id, field.id);
+  }
+  if (expected.size !== uploads.length) return null;
+  const bound: Array<{ uploadId: string; fieldId: string; displayName: string; mimeType: string; sizeBytes: number }> = [];
+  for (const upload of uploads) {
+    if (expected.get(upload.id) !== upload.field_id || typeof upload.original_name !== "string" ||
+        !Number.isInteger(upload.size_bytes) || upload.size_bytes < 1) return null;
+    bound.push({ uploadId: upload.id, fieldId: upload.field_id, displayName: upload.original_name,
+      mimeType: upload.mime_type, sizeBytes: upload.size_bytes });
+  }
+  return bound;
+}
+
 function csvCell(value: unknown): string {
   const text = value === null || value === undefined ? "" : String(value);
   // Prefix spreadsheet formulas with a literal apostrophe before CSV quoting.
@@ -141,7 +199,7 @@ async function exportSubmissions(env: Env, siteId: string, formId: string, query
     `Az export legfeljebb ${MAX_FORM_EXPORT_ROWS} aktív beküldést tartalmazhat. Szűkítsd a keresést, és próbáld újra.`);
 
   const fields = new Map<string, string>();
-  const entries: Array<{ row: Record<string, unknown>; values: Record<string, string | number | boolean | string[]> }> = [];
+  const entries: Array<{ row: Record<string, unknown>; definition: FormDefinition; values: Record<string, string | number | boolean | string[]> }> = [];
   for (const row of rows.results) {
     let rawDefinition: unknown;
     let values: unknown;
@@ -155,7 +213,7 @@ async function exportSubmissions(env: Env, siteId: string, formId: string, query
     if (!definition.ok || !values || typeof values !== "object" || Array.isArray(values)) {
       return error("FORM_EXPORT_DATA_UNAVAILABLE", 503, "Egy beküldés vagy űrlapséma nem érvényes, ezért az exportot megszakítottuk.");
     }
-    const normalizedSubmission = normalizeFormSubmission(definition.value, { values, consentAccepted: true });
+    const normalizedSubmission = normalizeFormSubmission(definition.value, { values, consentAccepted: true }, { allowStoredFileIds: true });
     if (!normalizedSubmission.ok) {
       return error("FORM_EXPORT_DATA_UNAVAILABLE", 503, "Egy beküldés vagy űrlapséma nem érvényes, ezért az exportot megszakítottuk.");
     }
@@ -164,7 +222,20 @@ async function exportSubmissions(env: Env, siteId: string, formId: string, query
       if (fields.size > MAX_FORM_EXPORT_COLUMNS) return error("FORM_EXPORT_TOO_WIDE", 413,
         "Az export túl sok korábbi mezőváltozatot tartalmaz. Szűkítsd a keresést, és próbáld újra.");
     }
-    entries.push({ row, values: normalizedSubmission.value.values });
+    entries.push({ row, definition: definition.value, values: normalizedSubmission.value.values });
+  }
+
+  if (entries.some(entry => entry.definition.fields.some(field => {
+      const value = entry.values[field.id];
+      return field.type === "file" && Array.isArray(value) && value.length > 0;
+    }))) {
+    const uploadsBySubmission = await loadSubmissionUploadMetadata(env, siteId, formId, entries.map(entry => String(entry.row.id)));
+    for (const entry of entries) {
+      const uploads = uploadsBySubmission.get(String(entry.row.id)) || [];
+      const bound = bindUploadMetadata(entry.definition.fields, entry.values, uploads);
+      if (!bound) return error("FORM_EXPORT_DATA_UNAVAILABLE", 503, "Egy beküldés csatolmányai nem egyeznek az űrlapmezőkkel.");
+      for (const file of bound) entry.values[file.fieldId] = [file.displayName];
+    }
   }
 
   const fixedHeaders = ["Beküldés azonosítója", "Beküldés ideje", "Állapot", "Felülvizsgálat ideje", "Űrlapséma verzió", "Hozzájárulás verzió", "Elfogadva", "Hozzájárulási szöveg"];
@@ -228,6 +299,7 @@ async function listSubmissions(request: Request, env: Env, siteId: string): Prom
     .bind(siteId, formId, query, submissionSearchPattern(query), beforeTime, beforeTime, beforeTime, beforeId, limit)
     .all<Record<string, unknown>>();
   const items: Array<Record<string, unknown> & { id: string; receivedAt: string; values: unknown }> = [];
+  const definitionsBySubmission = new Map<string, FormDefinition>();
   for (const row of rows.results) {
     let rawDefinition: unknown;
     let values: unknown;
@@ -241,7 +313,7 @@ async function listSubmissions(request: Request, env: Env, siteId: string): Prom
     if (!definition.ok || !values || typeof values !== "object" || Array.isArray(values)) {
       return error("FORM_SUBMISSION_DATA_UNAVAILABLE", 503, "Egy beküldés vagy űrlapséma nem érvényes, ezért a listát nem tudtuk betölteni.");
     }
-    const normalizedSubmission = normalizeFormSubmission(definition.value, { values, consentAccepted: true });
+    const normalizedSubmission = normalizeFormSubmission(definition.value, { values, consentAccepted: true }, { allowStoredFileIds: true });
     if (!normalizedSubmission.ok) {
       return error("FORM_SUBMISSION_DATA_UNAVAILABLE", 503, "Egy beküldés vagy űrlapséma nem érvényes, ezért a listát nem tudtuk betölteni.");
     }
@@ -253,8 +325,19 @@ async function listSubmissions(request: Request, env: Env, siteId: string): Prom
       // Keep the display contract bound to the immutable submission revision.
       // Never expose the raw schema JSON to the browser.
       fields: definition.value.fields.map(field => ({ id: field.id, label: field.label })),
-      values: normalizedSubmission.value.values
+      values: normalizedSubmission.value.values,
+      uploads: []
     });
+    definitionsBySubmission.set(String(row.id), definition.value);
+  }
+  const uploadsBySubmission = await loadSubmissionUploadMetadata(env, siteId, formId, items.map(item => item.id));
+  for (const item of items) {
+    const definition = definitionsBySubmission.get(item.id);
+    if (!definition) return error("FORM_SUBMISSION_DATA_UNAVAILABLE", 503, "Egy beküldés űrlapsémája nem érvényes, ezért a listát nem tudtuk betölteni.");
+    const uploads = uploadsBySubmission.get(item.id) || [];
+    const bound = bindUploadMetadata(definition.fields, item.values as Record<string, unknown>, uploads);
+    if (!bound) return error("FORM_SUBMISSION_DATA_UNAVAILABLE", 503, "Egy beküldés csatolmányai nem egyeznek az űrlapmezőkkel.");
+    item.uploads = bound;
   }
   const last = items.at(-1);
   return ok({ items, nextCursor: items.length === limit && last ? `${last.receivedAt}|${last.id}` : null });
@@ -295,7 +378,7 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
         const definition = normalizeFormDefinition(raw);
         if (!definition.ok) return error("FORM_SCHEMA_UNAVAILABLE", 503);
         const { definitionJson: _definitionJson, ...form } = selected;
-        return ok({ ...form, definition: definition.value });
+        return ok({ ...form, definition: definition.value, fileUploadsEnabled: await formUploadsEnabled(env) });
       }
       const forms = await env.DB.prepare(`SELECT id,name,status,current_version AS currentVersion,
         published_version AS publishedVersion,retention_days AS retentionDays,created_at AS createdAt,updated_at AS updatedAt
@@ -323,6 +406,7 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
         if (!hasOnlyKeys(body, ["action", "name", "definition"])) return error("INVALID_FORM_ACTION", 400);
         const definition = normalizeFormDefinition(body.definition);
         if (!definition.ok) return error(definition.code, 400);
+        if (definition.value.fields.some(field => field.type === "file") && !await formUploadsEnabled(env)) return error("FORM_UPLOADS_NOT_ENABLED", 503);
         const id = crypto.randomUUID();
         const name = requiredString(body.name, 100) ? body.name.trim() : definition.value.name;
         const nowVersion = 1;
@@ -344,6 +428,7 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
         if (!/^[0-9a-f-]{36}$/i.test(formId) || !Number.isInteger(expectedVersion) || expectedVersion < 1) return error("INVALID_FORM_REVISION", 400);
         const definition = normalizeFormDefinition(body.definition);
         if (!definition.ok) return error(definition.code, 400);
+        if (definition.value.fields.some(field => field.type === "file") && !await formUploadsEnabled(env)) return error("FORM_UPLOADS_NOT_ENABLED", 503);
         const current = await env.DB.prepare("SELECT current_version AS version,status FROM forms WHERE id=? AND site_id=? LIMIT 1")
           .bind(formId, siteId).first<{ version: number; status: string }>();
         if (!current) return error("FORM_NOT_FOUND", 404);
@@ -380,6 +465,7 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
           try { rawDefinition = JSON.parse(current.definitionJson || "null"); } catch { return error("FORM_SCHEMA_UNAVAILABLE", 503); }
           const publishDefinition = normalizeFormDefinition(rawDefinition);
           if (!publishDefinition.ok) return error("FORM_SCHEMA_UNAVAILABLE", 503);
+          if (publishDefinition.value.fields.some(field => field.type === "file") && !await formUploadsEnabled(env)) return error("FORM_UPLOADS_NOT_ENABLED", 503);
           if (!publishDefinition.value.consent.privacyUrl) return error("FORM_PRIVACY_NOTICE_REQUIRED", 409,
             "Publikálás előtt adj meg HTTPS adatkezelési tájékoztató hivatkozást.");
           const changed = await env.DB.batch([
@@ -415,11 +501,19 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
       if (request.method === "DELETE") {
         const admin = await authorizeAdmin(request, env, siteId);
         if (admin instanceof Response) return admin;
-        const removed = await env.DB.batch([
+        const hasUploadTable = (await getFormUploadSchemaState(env)).tableExists;
+        const deleteStatements = hasUploadTable ? [
+          env.DB.prepare(`UPDATE form_submission_uploads SET submission_id=NULL,expires_at=CURRENT_TIMESTAMP
+            WHERE submission_id=? AND form_id=? AND site_id=?`).bind(submissionId, formId, siteId),
           env.DB.prepare("DELETE FROM form_submissions WHERE id=? AND form_id=? AND site_id=?").bind(submissionId, formId, siteId),
           auditAfterChange(env, admin.id, "form.submission.delete", "form_submission", submissionId, { formId })
-        ]);
-        if (Number(removed[0]?.meta?.changes || 0) !== 1) return error("FORM_SUBMISSION_NOT_FOUND", 404);
+        ] : [
+          env.DB.prepare("DELETE FROM form_submissions WHERE id=? AND form_id=? AND site_id=?").bind(submissionId, formId, siteId),
+          auditAfterChange(env, admin.id, "form.submission.delete", "form_submission", submissionId, { formId })
+        ];
+        const removed = await env.DB.batch(deleteStatements);
+        const deleteIndex = hasUploadTable ? 1 : 0;
+        if (Number(removed[deleteIndex]?.meta?.changes || 0) !== 1) return error("FORM_SUBMISSION_NOT_FOUND", 404);
         return ok({ id: submissionId, deleted: true });
       }
       if (!(["new", "reviewed", "archived"] as unknown[]).includes(body.status)) return error("INVALID_FORM_SUBMISSION_STATUS", 400);

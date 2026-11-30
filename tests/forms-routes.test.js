@@ -8,6 +8,7 @@ import { hashSessionToken } from "../src/core/auth/session.ts";
 import { DEFAULT_SITE_ID } from "../src/core/site-context.ts";
 
 const migration = readFileSync(new URL("../scripts/pending/0032_forms_service.sql", import.meta.url), "utf8");
+const uploadsMigration = readFileSync(new URL("../scripts/pending/0033_forms_submission_uploads.sql", import.meta.url), "utf8");
 const siteId = DEFAULT_SITE_ID;
 const formId = "11111111-1111-4111-8111-111111111111";
 const pageId = "22222222-2222-4222-8222-222222222222";
@@ -27,7 +28,7 @@ const definition = (retentionDays = 30, versionName = "contact-v1") => ({
   retentionDays
 });
 
-function makeDb() {
+function makeDb({ applyUploadsMigration = true } = {}) {
   const db = new DatabaseSync(":memory:");
   db.exec("PRAGMA foreign_keys=ON;");
   db.exec(`
@@ -42,6 +43,7 @@ function makeDb() {
       ('editor','editor@example.test','Editor','editor',1),('admin','admin@example.test','Admin','admin',1);
   `);
   db.exec(migration);
+  if (applyUploadsMigration) db.exec(uploadsMigration);
   const binding = {
     afterVersionRead: null,
     prepare(query) {
@@ -344,6 +346,101 @@ test("admin form save and publish are versioned separately and audit only commit
   const audit = db.prepare("SELECT action,entity_id FROM audit_log ORDER BY rowid").all();
   assert.deepEqual(audit.map(row => row.action), ["form.create", "form.save", "form.publish", "form.save"]);
   assert.ok(audit.every(row => row.entity_id === created.id));
+});
+
+test("file-field capability is server gated until migration and stored attachments resolve to scoped names in inbox/CSV", async t => {
+  const { db, env } = makeDb({ applyUploadsMigration: false });
+  t.after(() => db.close());
+  await addSession(db, editorToken, "editor");
+  bindPublishedForm(db);
+  const selected = await adminFormsRoute(new Request(`https://creator.test/api/admin/forms?formId=${formId}`, {
+    headers: { Cookie: `sanci9517_session=${editorToken}` }
+  }), env, siteId);
+  assert.equal((await selected.json()).data.fileUploadsEnabled, false);
+  db.exec("CREATE TABLE form_submission_uploads(id TEXT PRIMARY KEY)");
+  const incomplete = await adminFormsRoute(new Request(`https://creator.test/api/admin/forms?formId=${formId}`, {
+    headers: { Cookie: `sanci9517_session=${editorToken}` }
+  }), env, siteId);
+  assert.equal((await incomplete.json()).data.fileUploadsEnabled, false,
+    "an interrupted migration with only the table created must not expose the capability");
+  db.exec("DROP TABLE form_submission_uploads");
+
+  const fileSchema = {
+    ...definition(), schemaVersion: 10,
+    fields: [
+      { id: "attachment", type: "file", label: "Portfólió", required: true },
+      ...definition().fields.slice(0, 1)
+    ]
+  };
+  const create = await adminFormsRoute(new Request("https://creator.test/api/admin/forms", {
+    method: "POST", headers: { Cookie: `sanci9517_session=${editorToken}`, Origin: "https://creator.test", "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "create", definition: fileSchema })
+  }), env, siteId);
+  assert.equal(create.status, 503);
+  assert.equal((await create.json()).error.code, "FORM_UPLOADS_NOT_ENABLED");
+
+  db.exec(uploadsMigration);
+  const enabled = await adminFormsRoute(new Request(`https://creator.test/api/admin/forms?formId=${formId}`, {
+    headers: { Cookie: `sanci9517_session=${editorToken}` }
+  }), env, siteId);
+  assert.equal((await enabled.json()).data.fileUploadsEnabled, true);
+
+  const fileFormId = "55555555-5555-4555-8555-555555555555";
+  const fileSubmissionId = "66666666-6666-4666-8666-666666666666";
+  const uploadId = "77777777-7777-4777-8777-777777777777";
+  const filePageId = "88888888-8888-4888-8888-888888888888";
+  const fileDefinition = {
+    ...fileSchema, name: "Portfólió beküldés", consent: { ...fileSchema.consent, version: "v10" }
+  };
+  db.prepare("INSERT INTO pages(id,site_id,is_published,published_revision_id,published_content_json) VALUES(?,?,1,'page-rev-upload-v1','{}')")
+    .run(filePageId, siteId);
+  db.prepare("INSERT INTO forms(id,site_id,name,status,current_version,published_version,retention_days) VALUES(?,?,?,'draft',1,NULL,30)")
+    .run(fileFormId, siteId, fileDefinition.name);
+  db.prepare("INSERT INTO form_revisions(site_id,form_id,version,definition_json) VALUES(?,?,1,?)")
+    .run(siteId, fileFormId, JSON.stringify(fileDefinition));
+  db.prepare("UPDATE forms SET status='published',published_version=1 WHERE id=? AND site_id=?")
+    .run(fileFormId, siteId);
+  db.prepare(`INSERT INTO form_submissions
+    (id,site_id,form_id,form_version,page_id,page_revision_id,values_json,consent_text,consent_version,consent_accepted_at,expires_at)
+    VALUES(?,?,?,1,?,?,'{}','Consent','v10','2026-11-30T10:00:00Z','2999-01-01 00:00:00')`)
+    .run(fileSubmissionId, siteId, fileFormId, filePageId, "page-rev-upload-v1");
+  db.prepare("UPDATE form_submissions SET values_json=? WHERE id=?")
+    .run(JSON.stringify({ attachment: [uploadId], email: "creator@example.test" }), fileSubmissionId);
+  db.prepare(`INSERT INTO form_submission_uploads
+    (id,token_hash,site_id,form_id,form_version,page_id,page_revision_id,field_id,object_key,original_name,mime_type,size_bytes,submission_id,expires_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+    .run(uploadId, "a".repeat(64), siteId, fileFormId, 1, filePageId, "page-rev-upload-v1", "attachment",
+      `form-uploads/${uploadId}`, "portfolio-final.pdf", "application/pdf", 1, fileSubmissionId, "2999-01-01 00:00:00");
+
+  const inbox = await adminFormsRoute(new Request(`https://creator.test/api/admin/forms?submissions=${fileFormId}`, {
+    headers: { Cookie: `sanci9517_session=${editorToken}` }
+  }), env, siteId);
+  assert.equal(inbox.status, 200);
+  const item = (await inbox.json()).data.items[0];
+  assert.deepEqual(item.uploads, [{ uploadId, fieldId: "attachment", displayName: "portfolio-final.pdf", mimeType: "application/pdf", sizeBytes: 1 }]);
+  assert.deepEqual(item.values.attachment, [uploadId]);
+  assert.doesNotMatch(JSON.stringify(item), /token_hash|object_key|form-uploads\//);
+
+  await addSession(db, adminToken, "admin");
+  const csv = await adminFormsRoute(new Request("https://creator.test/api/admin/forms", {
+    method: "POST", headers: { Cookie: `sanci9517_session=${adminToken}`, Origin: "https://creator.test", "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "export", formId: fileFormId, query: "" })
+  }), env, siteId);
+  assert.equal(csv.status, 200);
+  const csvText = await csv.text();
+  assert.match(csvText, /portfolio-final\.pdf/);
+  assert.doesNotMatch(csvText, new RegExp(uploadId));
+
+  const deleted = await adminFormsRoute(new Request("https://creator.test/api/admin/forms", {
+    method: "DELETE", headers: { Cookie: `sanci9517_session=${adminToken}`, Origin: "https://creator.test", "Content-Type": "application/json" },
+    body: JSON.stringify({ formId: fileFormId, submissionId: fileSubmissionId })
+  }), env, siteId);
+  assert.equal(deleted.status, 200, "a scoped admin delete can remove a submission that owns private files");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions WHERE id=?").get(fileSubmissionId).n, 0);
+  const deferredFile = db.prepare("SELECT submission_id,expires_at FROM form_submission_uploads WHERE id=?").get(uploadId);
+  assert.equal(deferredFile.submission_id, null);
+  assert.equal(db.prepare("SELECT datetime(?)<=CURRENT_TIMESTAMP AS expired").get(deferredFile.expires_at).expired, 1,
+    "file metadata remains only as expired cleanup work; the route does not delete R2 synchronously");
 });
 
 test("form publication is blocked until an HTTPS privacy notice is configured", async t => {

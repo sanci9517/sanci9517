@@ -1,1 +1,7 @@
-[]
+[
+  {
+    "name": "0033_forms_submission_uploads.sql",
+    "path": "scripts/pending/0033_forms_submission_uploads.sql",
+    "sha256": "4bb4a0fde88a031d2d0e020ad7eedc768f40d203d8a89b82d74d29b71f397bed"
+  }
+]

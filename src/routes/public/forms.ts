@@ -1,8 +1,9 @@
 import { error, ok } from "../../core/response";
 import { MAX_FORM_SUBMISSION_BYTES, normalizeFormDefinition, normalizeFormSubmission, type FormDefinition } from "../../core/forms-contract";
+import { publicFormUploadRoute } from "./form-uploads";
 import type { Env } from "../../types/env";
 
-type PublishedForm = {
+export type PublishedForm = {
   id: string; name: string; retention_days: number; version: number; definition_json: string;
 };
 type PublishedPage = { id: string; published_revision_id: string | null; published_content_json: string | null };
@@ -49,7 +50,7 @@ function safeFormBinding(page: PublishedPage, formId: string): boolean {
   }
 }
 
-async function loadPublishedForm(env: Env, siteId: string, pageId: string, formId: string): Promise<{
+export async function loadPublishedForm(env: Env, siteId: string, pageId: string, formId: string): Promise<{
   form: PublishedForm; page: PublishedPage; definition: FormDefinition;
 } | null> {
   const page = await env.DB.prepare(`SELECT id,published_revision_id,published_content_json FROM pages
@@ -117,7 +118,12 @@ async function readBody(request: Request): Promise<Record<string, unknown> | Res
 
 function isResponse(value: unknown): value is Response { return value instanceof Response; }
 
-async function clientDigest(siteId: string, formId: string, clientIp: string, secret: string): Promise<string> {
+async function formUploadTokenHash(token: string): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token)));
+  return [...digest].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export async function clientDigest(siteId: string, formId: string, clientIp: string, secret: string): Promise<string> {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${siteId}\0${formId}\0${clientIp}`)));
   return [...signature].map(byte => byte.toString(16).padStart(2, "0")).join("");
@@ -142,7 +148,7 @@ export async function publicFormRoute(request: Request, env: Env, siteId: string
     if (originError) return originError;
     const body = await readBody(request);
     if (isResponse(body)) return body;
-    if (Object.keys(body).some(key => !["values", "consentAccepted", "website"].includes(key))) return error("INVALID_FORM_SUBMISSION", 400);
+    if (Object.keys(body).some(key => !["values", "consentAccepted", "website", "uploads"].includes(key))) return error("INVALID_FORM_SUBMISSION", 400);
     const suppliedKey = request.headers.get("Idempotency-Key");
     if (suppliedKey !== null && !validIdempotencyKey(suppliedKey)) return error("INVALID_IDEMPOTENCY_KEY", 400);
     const normalized = normalizeFormSubmission(published.definition, body);
@@ -167,6 +173,28 @@ export async function publicFormRoute(request: Request, env: Env, siteId: string
       const replay = await resolveIdempotencyReplay(env, submissionId, expectedSubmission, published.definition.successMessage);
       if (replay) return replay;
     }
+    const uploadReferences = Array.isArray(body.uploads)
+      ? body.uploads as Array<{ fieldId: string; uploadId: string; uploadToken: string }>
+      : [];
+    const uploadRows: Array<{ reference: { fieldId: string; uploadId: string; uploadToken: string }; tokenHash: string }> = [];
+    for (const reference of uploadReferences) {
+      const tokenHash = await formUploadTokenHash(reference.uploadToken);
+      const upload = await env.DB.prepare(`SELECT id FROM form_submission_uploads
+        WHERE id=? AND token_hash=? AND site_id=? AND form_id=? AND form_version=?
+          AND page_id=? AND page_revision_id IS ? AND field_id=?
+          AND submission_id IS NULL AND expires_at>CURRENT_TIMESTAMP LIMIT 1`)
+        .bind(reference.uploadId, tokenHash, siteId, formId, published.form.version, pageId,
+          published.page.published_revision_id, reference.fieldId).first<{ id: string }>();
+      if (!upload) return error("FORM_UPLOAD_NOT_FOUND", 400);
+      uploadRows.push({ reference, tokenHash });
+    }
+    const submittedUploadGuards = uploadRows.map(() => ` AND EXISTS(SELECT 1 FROM form_submission_uploads
+      WHERE id=? AND token_hash=? AND site_id=? AND form_id=? AND form_version=? AND page_id=?
+        AND page_revision_id IS ? AND field_id=? AND submission_id IS NULL AND expires_at>CURRENT_TIMESTAMP)`).join("");
+    const submittedUploadGuardParameters = uploadRows.flatMap(({ reference, tokenHash }) => [
+      reference.uploadId, tokenHash, siteId, formId, published.form.version, pageId,
+      published.page.published_revision_id, reference.fieldId
+    ]);
     await env.DB.prepare(`DELETE FROM form_submission_rate_limits
       WHERE expires_at<=? AND rowid IN (SELECT rowid FROM form_submission_rate_limits WHERE expires_at<=? LIMIT 100)`)
       .bind(nowSeconds, nowSeconds).run();
@@ -179,12 +207,23 @@ export async function publicFormRoute(request: Request, env: Env, siteId: string
       env.DB.prepare(`INSERT INTO form_submissions
         (id,site_id,form_id,form_version,page_id,page_revision_id,values_json,consent_text,consent_version,consent_accepted_at,received_at,expires_at)
         SELECT ?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,datetime('now','+' || ? || ' days')
-        WHERE changes()=1 AND NOT EXISTS(SELECT 1 FROM form_submissions WHERE id=?)
+        WHERE changes()=1 AND NOT EXISTS(SELECT 1 FROM form_submissions WHERE id=?)${submittedUploadGuards}
         ON CONFLICT(id) DO NOTHING`)
         .bind(submissionId, siteId, formId, published.form.version, pageId, published.page.published_revision_id,
           valuesJson, published.definition.consent.text, published.definition.consent.version,
-          consentAcceptedAt, published.definition.retentionDays, submissionId)
+          consentAcceptedAt, published.definition.retentionDays, submissionId, ...submittedUploadGuardParameters),
+      ...uploadRows.map(({ reference, tokenHash }) => env.DB.prepare(`UPDATE form_submission_uploads
+        SET submission_id=?,expires_at=(SELECT expires_at FROM form_submissions WHERE id=?)
+        WHERE id=? AND token_hash=? AND site_id=? AND form_id=? AND form_version=? AND page_id=?
+          AND page_revision_id IS ? AND field_id=? AND submission_id IS NULL AND expires_at>CURRENT_TIMESTAMP
+          AND EXISTS(SELECT 1 FROM form_submissions WHERE id=? AND site_id=? AND form_id=? AND form_version=? AND values_json=?)`)
+        .bind(submissionId, submissionId, reference.uploadId, tokenHash, siteId, formId, published.form.version,
+          pageId, published.page.published_revision_id, reference.fieldId, submissionId, siteId, formId,
+          published.form.version, valuesJson))
     ]);
+    if (uploadRows.length && uploadRows.some((_, index) => Number(result[2 + index]?.meta?.changes || 0) !== 1)) {
+      return error("FORM_UPLOAD_NOT_FOUND", 409);
+    }
     if (Number(result[1]?.meta?.changes || 0) !== 1) {
       if (suppliedKey) {
         // A concurrent request may have committed the same key after the

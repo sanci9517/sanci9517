@@ -2,7 +2,9 @@
  * WEB-013 migration safety gate.
  *
  * Production received 0025-0032 through the reviewed manual release chain.
- * Applied manual migrations stay outside automatic migrations.
+ * Applied manual migrations stay outside automatic migrations. The one
+ * hash-pinned 0033 Forms upload proposal is review-only and never applied by
+ * deploy:safe.
  * The 0025 SQL is a one-shot table rebuild. No part of this manual chain
  * may be copied into automatic migrations unchanged.
  *
@@ -29,15 +31,23 @@ const mediaArchiveUnicode = readFileSync(resolve(root,"tests/fixtures/0029_media
 const mediaOrganization = readFileSync(resolve(root,"scripts/pending/0030_media_library_organization.sql"),"utf8");
 const mediaArchiveMalformed = readFileSync(resolve(root,"tests/fixtures/0031_media_archive_malformed_json_guard.sql"),"utf8");
 const formsCandidate = readFileSync(resolve(root,"scripts/pending/0032_forms_service.sql"),"utf8");
+const formsUploadsCandidate = readFileSync(resolve(root,"scripts/pending/0033_forms_submission_uploads.sql"),"utf8");
 const manualManifest = JSON.parse(readFileSync(resolve(root, "scripts/d1/manual-migrations.json"), "utf8"));
 const candidateManifest = JSON.parse(readFileSync(resolve(root,"scripts/d1/review-only-candidates.json"),"utf8"));
 const expectedNames = ["0025_site_domains_and_site_slug.sql", "0026_site_memberships.sql", "0027_site_scoped_settings.sql", "0028_media_archive.sql", "0029_media_archive_unicode_additive.sql", "0030_media_library_organization.sql", "0031_media_archive_malformed_json_guard.sql", "0032_forms_service.sql"];
 const expectedPaths = new Map(expectedNames.map((name,index)=>[name,index===4||index===6?"tests/fixtures/"+name:"scripts/pending/"+name]));
+const formsUploadsName = "0033_forms_submission_uploads.sql";
+const formsUploadsPath = "scripts/pending/0033_forms_submission_uploads.sql";
+const formsUploadsSha256 = "4bb4a0fde88a031d2d0e020ad7eedc768f40d203d8a89b82d74d29b71f397bed";
 if (JSON.stringify(manualManifest.map(entry => entry.name)) !== JSON.stringify(expectedNames)) {
   throw new Error("Applied/manual migration registry must preserve exactly the reviewed 0025-0032 chain");
 }
-if (candidateManifest.length !== 0) {
-  throw new Error("All manually applied D1 candidates must be removed from the review-only registry");
+if (candidateManifest.length !== 1 ||
+    candidateManifest[0]?.name !== formsUploadsName ||
+    candidateManifest[0]?.path !== formsUploadsPath ||
+    candidateManifest[0]?.sha256 !== formsUploadsSha256 ||
+    createHash("sha256").update(formsUploadsCandidate).digest("hex") !== formsUploadsSha256) {
+  throw new Error("The sole review-only candidate must be the exact hash-pinned 0033 Forms uploads SQL proposal");
 }
 for (const entry of manualManifest) {
   if (entry.path !== expectedPaths.get(entry.name) ||
@@ -47,9 +57,13 @@ for (const entry of manualManifest) {
 }
 const retention = readFileSync(resolve(root,"scripts/pending/media_retention_requests.sql"),"utf8");
 
-if (migrations.some((name) => /^(?:002[5-9]|003[0-2])[_-]/.test(name))) {
-  console.error("BLOCK: migrations 0025-0032 are reserved for manually reviewed rollout; never auto-replay them from deploy:safe.");
+if (migrations.some((name) => /^(?:002[5-9]|003[0-3])[_-]/.test(name))) {
+  console.error("BLOCK: migrations 0025-0033 are reserved for manually reviewed rollout; never auto-replay them from deploy:safe.");
   process.exit(1);
+}
+if (manualManifest.some(entry => entry.name === formsUploadsName) ||
+    readdirSync(resolve(root,"migrations")).includes(formsUploadsName)) {
+  throw new Error("0033 Forms uploads must remain excluded from the applied manual and automatic migration chains");
 }
 if (!retention.includes("CREATE TABLE IF NOT EXISTS media_retention_requests") ||
     !retention.includes("UNIQUE(site_id,asset_id)") ||
@@ -95,4 +109,14 @@ if (!formsBody.includes("CREATE TABLE forms") || !formsBody.includes("CREATE TAB
     /\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX)|DELETE\s+FROM|UPDATE\s+[a-z_]+\s+SET|ALTER\s+TABLE)\b/i.test(formsBody)) {
   throw new Error("0032 Forms migration must remain additive, site-scoped, consent-aware and expiry-bounded.");
 }
-console.log("PASS: deploy:safe runs the repository migration gate and never applies D1 migrations; manually applied 0025-0032 SQL stays outside automatic migrations. Retention stays manual-only.");
+const formsUploadsBody=formsUploadsCandidate.split("\n").filter(line=>!line.trimStart().startsWith("--")).join("\n");
+if (!formsUploadsBody.includes("CREATE TABLE form_submission_uploads") ||
+    !formsUploadsBody.includes("FOREIGN KEY (site_id,form_id,form_version) REFERENCES form_revisions(site_id,form_id,version)") ||
+    !formsUploadsBody.includes("FOREIGN KEY (page_id,site_id) REFERENCES pages(id,site_id)") ||
+    !formsUploadsBody.includes("token_hash TEXT NOT NULL UNIQUE") ||
+    !formsUploadsBody.includes("object_key LIKE 'form-uploads/%'") ||
+    !formsUploadsBody.includes("size_bytes INTEGER NOT NULL CHECK (size_bytes BETWEEN 1 AND 5242880)") ||
+    /\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX)|DELETE\s+FROM|INSERT\s+INTO|UPDATE\s+[a-z_]+\s+SET|ALTER\s+TABLE)\b/i.test(formsUploadsBody)) {
+  throw new Error("0033 Forms uploads must remain a bounded, tenant/revision-scoped additive review candidate");
+}
+console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; reviewed 0025-0032 stays pinned, while only the hash-pinned additive 0033 upload candidate remains outside both apply chains. Retention stays manual-only.");

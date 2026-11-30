@@ -303,6 +303,31 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   setDevice(['desktop','tablet','mobile'].includes(params.get('device'))?params.get('device'):'desktop');
   return true;
  }
+ const FORM_UPLOAD_MIMES=['image/jpeg','image/png','image/webp','application/pdf'];
+ const FORM_UPLOAD_MAX_BYTES=5*1024*1024;
+ const FORM_UPLOAD_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+ function formUploadUrl(formId,pageId,fieldId,upload){
+  const query=new URLSearchParams({formId,pageId,fieldId});
+  if(upload)query.set('uploadId',upload.uploadId);
+  return '/api/public/forms/uploads?'+query.toString();
+ }
+ async function discardPublicFormUpload(formId,pageId,fieldId,upload){
+  if(!upload?.uploadId||!upload?.uploadToken)return false;
+  try{const response=await fetch(formUploadUrl(formId,pageId,fieldId,upload),{method:'DELETE',credentials:'same-origin',cache:'no-store',headers:{'X-Form-Upload-Token':upload.uploadToken}});return response.ok}catch{return false}
+ }
+ async function createPublicFormUpload(formId,pageId,fieldId,file){
+  const body=new FormData();body.append('file',file,file.name);
+  const response=await fetch(formUploadUrl(formId,pageId,fieldId),{method:'POST',credentials:'same-origin',cache:'no-store',body});
+  const payload=await response.json().catch(()=>null),data=payload?.data;
+  if(!response.ok||payload?.ok!==true||!data||!FORM_UPLOAD_ID.test(data.uploadId||'')||
+     typeof data.uploadToken!=='string'||data.uploadToken.length<16||data.uploadToken.length>512||
+     typeof data.displayName!=='string'||!data.displayName.trim()||Array.from(data.displayName).length>120||
+     !FORM_UPLOAD_MIMES.includes(data.mimeType)||data.mimeType!==file.type.toLowerCase()||data.sizeBytes!==file.size){
+   throw new Error('A kiválasztott fájl feltöltése nem sikerült. Próbáld újra.')
+  }
+  return {file,uploadId:data.uploadId,uploadToken:data.uploadToken,displayName:data.displayName,mimeType:data.mimeType,sizeBytes:data.sizeBytes};
+ }
+
  async function activatePublicForms(host,{preview=false}={}){
  if(preview){for(const mount of host.querySelectorAll("[data-public-form-id][data-public-page-id]")){const note=document.createElement("p");note.setAttribute("role","note");note.textContent="Az űrlap beküldése előnézetben ki van kapcsolva.";mount.replaceChildren(note)}return}
 
@@ -322,13 +347,19 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
    const errorHeading=document.createElement('h3');errorHeading.textContent='Ellenőrizd az űrlap hibáit';errorSummary.append(errorHeading);
    const errorList=document.createElement('ul');errorSummary.append(errorList);form.append(errorSummary);
    const fieldControls=new Map();
+   const fileUploadStatuses=new Map();
+   const fileUploads=new Map();
    const fieldWrappers=new Map();
    for(const [fieldIndex,field] of definition.fields.entries()){
     const label=document.createElement(field.type==='checkbox'||field.type==='radio'||field.type==='checkbox_group'?'div':'label');label.className='creator-form-field';
      const fieldDomId='creator-form-field-'+fieldIndex;label.id=fieldDomId;fieldWrappers.set(field.id,label);
     const caption=document.createElement(field.type==='radio'?'legend':'span');caption.textContent=field.label;caption.id=fieldDomId+'-label';label.append(caption);if(field.type==='radio'){label.className='creator-form-radio-group';label.setAttribute('role','group');label.setAttribute('aria-labelledby',caption.id)}if(field.type==='checkbox_group'){label.className='creator-form-field creator-form-checkbox-group';label.setAttribute('role','group');label.setAttribute('aria-labelledby',caption.id)}
     let control,sliderOutput=null;
-    if(field.type==='textarea')control=document.createElement('textarea');
+    if(field.type==='file'){
+     control=document.createElement('input');control.type='file';control.accept=FORM_UPLOAD_MIMES.join(',');control.multiple=false;
+     const uploadStatus=document.createElement('small');uploadStatus.className='creator-form-upload-status';uploadStatus.setAttribute('role','status');uploadStatus.setAttribute('aria-live','polite');uploadStatus.setAttribute('aria-atomic','true');uploadStatus.textContent='Egy fájl, legfeljebb 5 MiB. JPEG, PNG, WebP vagy PDF. A fájl nem jelenik meg előnézetként.';
+     fileUploadStatuses.set(field.id,uploadStatus);
+    }else if(field.type==='textarea')control=document.createElement('textarea');
     else if(field.type==='radio'){
      for(const [optionIndex,value] of (field.options||[]).entries()){const optionLabel=document.createElement('label');optionLabel.className='creator-form-radio-option';const option=document.createElement('input');option.type='radio';option.id=fieldDomId+'-'+optionIndex;option.name=field.id;option.value=value;option.required=field.required===true;option.defaultChecked=option.checked=field.defaultValue===value;const optionText=document.createElement('span');optionText.textContent=value;optionLabel.append(option,optionText);label.append(optionLabel)}
      if(field.helpText){const help=document.createElement('small');help.id=fieldDomId+'-help';help.textContent=field.helpText;label.append(help);for(const input of label.querySelectorAll('input[type="radio"]'))input.setAttribute('aria-describedby',help.id)}
@@ -356,6 +387,18 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
      if(sliderOutput)label.append(sliderOutput);
     }
     fieldControls.set(field.id,control);form.append(label);
+    if(field.type==='file'){
+     const uploadStatus=fileUploadStatuses.get(field.id);uploadStatus.id=fieldDomId+'-upload-status';control.setAttribute('aria-describedby',uploadStatus.id);label.append(uploadStatus);
+     control.addEventListener('change',()=>{
+      const file=control.files?.[0]||null,previous=fileUploads.get(field.id);
+      if(previous&&previous.file!==file){fileUploads.delete(field.id);void discardPublicFormUpload(formId,pageId,field.id,previous)}
+      control.setCustomValidity('');
+      if(!file){uploadStatus.textContent='Egy fájl, legfeljebb 5 MiB. JPEG, PNG, WebP vagy PDF. A fájl nem jelenik meg előnézetként.';return}
+      if(file.size<1||file.size>FORM_UPLOAD_MAX_BYTES){control.setCustomValidity('A fájl mérete 1 bájt és 5 MiB között lehet.');uploadStatus.textContent='A kiválasztott fájl túl nagy vagy üres.';return}
+      if(!FORM_UPLOAD_MIMES.includes(String(file.type||'').toLowerCase())){control.setCustomValidity('A fájltípus nem támogatott.');uploadStatus.textContent='Csak JPEG, PNG, WebP vagy PDF tölthető fel.';return}
+      uploadStatus.textContent=`${file.name} · ${Math.ceil(file.size/1024)} KiB · beküldéskor biztonságosan feltöltjük.`;
+     });
+    }
    }
    const consentWrap=document.createElement('div');consentWrap.className='creator-form-consent-wrap';consentWrap.id='creator-form-consent';
    const consentLabel=document.createElement('label');consentLabel.className='creator-form-consent';
@@ -411,6 +454,17 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
        item.disabled=!visible;
        if(!visible){if(item.type==='checkbox'||item.type==='radio')item.checked=false;else item.value='';}
       }
+      if(!visible&&field.type==='file'){
+       const pending=fileUploads.get(field.id);
+       if(pending){
+        fileUploads.delete(field.id);
+        const uploadStatus=fileUploadStatuses.get(field.id);
+        if(uploadStatus)uploadStatus.textContent='A feltétel miatt rejtett; a függő feltöltés törlése folyamatban.';
+        void discardPublicFormUpload(formId,pageId,field.id,pending).then(deleted=>{if(uploadStatus&&wrapper.hidden)uploadStatus.textContent=deleted?'A feltétel miatt rejtett; a függő feltöltés törölve.':'A feltétel miatt rejtett; a függő feltöltés lejáratkor törlődik.'});
+       }
+       const uploadStatus=fileUploadStatuses.get(field.id);
+       if(uploadStatus&&!pending)uploadStatus.textContent='A feltétel miatt ez a mező rejtett.';
+      }
       if(!visible)clearFieldError(wrapper,controls);
      }
     };
@@ -440,15 +494,39 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
    };
     form.addEventListener('input',()=>{updateConditionalFields();syncMinimumLengthValidity();if(!errorSummary.hidden)updateValidationErrors()});
     form.addEventListener('change',()=>{updateConditionalFields();syncMinimumLengthValidity();if(!errorSummary.hidden)updateValidationErrors()});
+   const prepareFileUploads=async()=>{
+    const selected=definition.fields.filter(field=>field.type==='file'&&!fieldWrappers.get(field.id)?.hidden&&(fieldControls.get(field.id)?.files?.[0]||fileUploads.has(field.id)));
+    if(selected.length>3){status.textContent='Egy beküldéshez legfeljebb három fájl csatolható.';return null}
+    const uploads=[];
+    for(const field of selected){
+     const control=fieldControls.get(field.id),file=control?.files?.[0],existing=fileUploads.get(field.id);
+     if(existing&&existing.file===file){uploads.push({fieldId:field.id,uploadId:existing.uploadId,uploadToken:existing.uploadToken});continue}
+     if(!file)continue;
+     try{
+      const uploaded=await createPublicFormUpload(formId,pageId,field.id,file);
+      fileUploads.set(field.id,uploaded);
+      fileUploadStatuses.get(field.id).textContent=`${uploaded.displayName} · ${Math.ceil(uploaded.sizeBytes/1024)} KiB · feltöltve, küldésre vár.`;
+      uploads.push({fieldId:field.id,uploadId:uploaded.uploadId,uploadToken:uploaded.uploadToken});
+     }catch{
+      control.setCustomValidity('A fájl biztonságos feltöltése nem sikerült. Próbáld újra.');
+      fileUploadStatuses.get(field.id).textContent='A fájl feltöltése nem sikerült. Ellenőrizd a fájlt, majd próbáld újra.';
+      updateValidationErrors({focus:true});return null;
+     }
+    }
+    return uploads;
+   };
    form.addEventListener('submit',async event=>{
      event.preventDefault();if(submissionInFlight)return;updateConditionalFields();syncMinimumLengthValidity();if(!form.checkValidity()){updateValidationErrors({focus:true});return}updateValidationErrors();submissionInFlight=true;const disabledBeforeSubmit=[...form.elements].map(control=>control.disabled);for(const control of form.elements)control.disabled=true;status.textContent='Küldés…';
-     const values=Object.fromEntries([...fieldControls].filter(([id])=>!fieldWrappers.get(id)?.hidden).map(([id,control])=>[id,control.classList?.contains('creator-form-radio-group')?(control.querySelector('input:checked')?.value||''):control.classList?.contains('creator-form-checkbox-group')?[...control.querySelectorAll('input[type="checkbox"]:checked')].map(input=>input.value):control.type==='checkbox'?control.checked:control.value]));
+     const uploads=await prepareFileUploads();
+     if(!uploads){for(const [index,control] of [...form.elements].entries())control.disabled=disabledBeforeSubmit[index];submissionInFlight=false;return}
+     const uploadIds=new Map(uploads.map(upload=>[upload.fieldId,upload.uploadId]));
+     const values=Object.fromEntries([...fieldControls].filter(([id])=>!fieldWrappers.get(id)?.hidden).map(([id,control])=>{const field=definition.fields.find(candidate=>candidate.id===id);return [id,field?.type==='file'?(uploadIds.has(id)?[uploadIds.get(id)]:[]):control.classList?.contains('creator-form-radio-group')?(control.querySelector('input:checked')?.value||''):control.classList?.contains('creator-form-checkbox-group')?[...control.querySelectorAll('input[type="checkbox"]:checked')].map(input=>input.value):control.type==='checkbox'?control.checked:control.value]}));
      const fingerprint=JSON.stringify({values,consentAccepted:consent.checked});
      if(!pendingSubmission||pendingSubmission.fingerprint!==fingerprint)pendingSubmission={fingerprint,key:crypto.randomUUID()};
     try{
      const result=await fetch('/api/public/forms?formId='+encodeURIComponent(formId)+'&pageId='+encodeURIComponent(pageId),{
       method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Idempotency-Key':pendingSubmission.key},
-      body:JSON.stringify({values,consentAccepted:consent.checked,website:trap.value})
+      body:JSON.stringify({values,...(definition.fields.some(field=>field.type==='file')?{uploads}:{}),consentAccepted:consent.checked,website:trap.value})
      });
      const resultPayload=await result.json().catch(()=>null);
      if(!result.ok||resultPayload?.ok!==true){
@@ -456,6 +534,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
       status.textContent=result.status===400?'A beküldés egy vagy több mezőjét ellenőrizd, majd próbáld újra.':result.status===409?'A beküldési adatok megváltoztak. Küldd el újra az űrlapot.':failureMessage;return;
      }
       pendingSubmission=null;
+      fileUploads.clear();
       form.reset();updateConditionalFields();status.textContent=typeof resultPayload.data?.message==='string'?resultPayload.data.message:'Köszönöm, a beküldés megérkezett.';
      emitAcceptedPublicFormSubmission(form);
     }catch{status.textContent=failureMessage}

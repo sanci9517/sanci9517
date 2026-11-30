@@ -22,6 +22,7 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   let currentVersion = 1;
   let publishedVersion = null;
   let formStatus = "draft";
+  let uploadsEnabled = false;
   let storedDefinition = structuredClone(definition);
   const formActions = [];
   const pageDraft = { props: { formId, formBindingVersion: 1 } };
@@ -40,7 +41,7 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
       return json({ ok: true, data: [{ id: formId, name: storedDefinition.name, status: formStatus, currentVersion, publishedVersion }] });
     }
     if (url.pathname === "/api/admin/forms" && request.method === "GET" && url.searchParams.get("formId") === formId) {
-      return json({ ok: true, data: { id: formId, name: storedDefinition.name, status: formStatus, currentVersion, publishedVersion, definition: storedDefinition } });
+      return json({ ok: true, data: { id: formId, name: storedDefinition.name, status: formStatus, currentVersion, publishedVersion, fileUploadsEnabled: uploadsEnabled, definition: storedDefinition } });
     }
     if (url.pathname === "/api/admin/forms" && request.method === "POST") {
       const chunks = [];
@@ -382,6 +383,32 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.equal(publishedVersion, 2, "saving a default never publishes the form or the page");
   assert.deepEqual(pageDraft.props, { formId, formBindingVersion: 1 });
   assert.deepEqual(publishedPageSnapshot.props, {}, "the Page Model stays independently unpublished");
+
+  assert.equal(await cards.nth(6).getByLabel("Mezőtípus").locator('option[value="file"]').count(), 0,
+    "file uploads remain unavailable while the server reports the migration as pending");
+  uploadsEnabled = true;
+  const selector = page.getByLabel("Hozzárendelt űrlap");
+  await selector.selectOption("");
+  await selector.selectOption(formId);
+  await page.waitForFunction(() => document.querySelector('.form-inspector-field-card [aria-label="Mezőtípus"] option[value="file"]'));
+  const uploadField = cards.nth(6);
+  assert.equal(await uploadField.getByLabel("Mezőtípus").locator('option[value="file"]').count(), 1,
+    "the Editor reveals file fields only after the selected-form capability check succeeds");
+  await uploadField.getByLabel("Mezőtípus").selectOption("file");
+  assert.equal(storedDefinition.schemaVersion, 9, "selecting the file type still only edits the local draft");
+  assert.equal(await preview.locator('input[type="file"]').count(), 1);
+  assert.equal(await preview.locator('input[type="file"]').getAttribute("accept"), "image/jpeg,image/png,image/webp,application/pdf");
+  assert.equal(await preview.locator('input[type="file"]').isDisabled(), true, "the Editor preview never uploads a file");
+  assert.match(await uploadField.locator(".form-inspector-preview-notice").filter({ hasText: "legfeljebb 5 MiB" }).textContent(), /legfeljebb 5 MiB.*privát tárba/);
+  await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).click();
+  await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v9" }).waitFor();
+  assert.equal(storedDefinition.schemaVersion, 10);
+  assert.equal(storedDefinition.fields[6].type, "file");
+  assert.equal(Object.hasOwn(storedDefinition.fields[6], "defaultValue"), false);
+  assert.equal(formActions.at(-1), "save");
+  assert.equal(publishedVersion, 2, "saving the file field does not publish the Form or page");
+  assert.deepEqual(pageDraft.props, { formId, formBindingVersion: 1 }, "the Page Model remains unchanged by Form Save");
+  assert.deepEqual(publishedPageSnapshot.props, {}, "the published page remains unchanged by Form Save");
 });
 
 test("Forms Inspector displays inbox values with historical labels as text", async t => {

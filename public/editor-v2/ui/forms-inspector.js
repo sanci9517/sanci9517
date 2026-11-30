@@ -1,6 +1,6 @@
 const FIELD_TYPES = Object.freeze([
   ["text", "Rövid szöveg"], ["email", "E-mail"], ["tel", "Telefonszám"], ["url", "Webcím"], ["number", "Szám"], ["textarea", "Hosszú szöveg"],
-  ["select", "Legördülő választás"], ["radio", "Választógombok"], ["checkbox_group", "Több válasz (jelölőnégyzetek)"], ["date", "Dátum"], ["datetime", "Dátum és idő"], ["checkbox", "Jelölőnégyzet"], ["slider", "Csúszka"]
+  ["select", "Legördülő választás"], ["radio", "Választógombok"], ["checkbox_group", "Több válasz (jelölőnégyzetek)"], ["date", "Dátum"], ["datetime", "Dátum és idő"], ["checkbox", "Jelölőnégyzet"], ["slider", "Csúszka"], ["file", "Fájl csatolása"]
 ]);
 const clone = value => structuredClone(value);
 const DEFAULT_ERROR_MESSAGE = "A beküldést most nem tudtuk fogadni. Ellenőrizd az adatokat, majd próbáld újra.";
@@ -40,7 +40,7 @@ function control(tag, label, value, { type = "text", maxLength = 240 } = {}) {
   return { wrapper, input };
 }
 
-export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
+export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEnabled = false } = {}) {
   const root = document.createElement("section"); root.className = "forms-inspector";
   const heading = document.createElement("h3"); heading.textContent = "Űrlap és beküldések";
   const explanation = document.createElement("p");
@@ -62,6 +62,7 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
   let expectedVersion = 0;
   let dirty = false;
   let saving = false;
+  let canUploadFiles = fileUploadsEnabled === true;
 
   const announce = text => { status.textContent = text; };
   const setSaving = active => {
@@ -76,6 +77,7 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
   };
   const defaultValueValid = field => {
     if (!Object.hasOwn(field, "defaultValue")) return true;
+    if (field.type === "file") return false;
     const value = field.defaultValue;
     if (field.type === "checkbox") return typeof value === "boolean" && (!field.required || value === true);
     if (field.type === "checkbox_group") return Array.isArray(value) && value.length <= 20 &&
@@ -105,6 +107,7 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
     const errorMessage = selected?.definition.errorMessage;
     if (errorMessage !== undefined && (typeof errorMessage !== "string" || !errorMessage.trim() || errorMessage.length > 240)) return false;
     return (selected?.definition.fields || []).every(field => {
+      if (field.type === "file" && !canUploadFiles) return false;
       if (!defaultValueValid(field)) return false;
       if (["select", "radio", "checkbox_group"].includes(field.type) &&
           (!Array.isArray(field.options) || field.options.length < 1 || field.options.length > 20 ||
@@ -200,12 +203,22 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
       const typeLabel = document.createElement("label"); typeLabel.className = "form-inspector-field";
       const typeCaption = document.createElement("span"); typeCaption.textContent = "Mezőtípus";
       const type = document.createElement("select"); type.setAttribute("aria-label", "Mezőtípus");
-      for (const [value, title] of FIELD_TYPES) { const option = document.createElement("option"); option.value = value; option.textContent = title; type.append(option); }
+      for (const [value, title] of FIELD_TYPES) {
+        if (value === "file" && !canUploadFiles && field.type !== "file") continue;
+        const option = document.createElement("option"); option.value = value; option.textContent = title;
+        if (value === "file" && !canUploadFiles) option.disabled = true;
+        type.append(option);
+      }
       type.value = field.type;
       type.onchange = () => {
         const focusFieldId = field.id;
         const previousType = field.type;
         field.type = type.value;
+        if (field.type === "file" && definition.fields.filter(candidate => candidate !== field && candidate.type === "file").length >= 3) {
+          field.type = previousType; type.value = previousType;
+          announce("Egy űrlapon legfeljebb három fájlmező használható.");
+          return;
+        }
         if (previousType !== field.type) delete field.defaultValue;
         if (field.type === "slider") {
           if (previousType === "number") { delete field.min; delete field.max; }
@@ -222,6 +235,7 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
         if ((field.type === "select" || field.type === "radio" || field.type === "checkbox_group") && !field.options?.length) field.options = ["Első választás"];
         if (field.type === "checkbox_group") definition.schemaVersion = Math.max(definition.schemaVersion || 1, 6);
         if (field.type === "datetime") definition.schemaVersion = Math.max(definition.schemaVersion || 1, 7);
+        if (field.type === "file") definition.schemaVersion = Math.max(definition.schemaVersion || 1, 10);
         if (field.type !== "select" && field.type !== "radio" && field.type !== "checkbox_group") delete field.options;
         if (["text", "email", "tel", "url", "textarea"].includes(field.type)) {
           const limit = field.type === "url" ? 2_048 : field.type === "tel" ? 40 : field.type === "email" ? 254 : 4_000;
@@ -231,6 +245,14 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
         renderEditor(); markDirty(); focusFieldControl(focusFieldId, "Mezőtípus");
       };
       typeLabel.append(typeCaption, type);
+      if (field.type === "file") {
+        const uploadPolicy = document.createElement("small"); uploadPolicy.className = "form-inspector-preview-notice";
+        uploadPolicy.setAttribute("role", "note");
+        uploadPolicy.textContent = canUploadFiles
+          ? "Egy fájl, legfeljebb 5 MiB; JPEG, PNG, WebP vagy PDF. A fájlt a beküldéshez privát tárba továbbítjuk, az előnézet nem tölt fel és nem mutat fájltartalmat."
+          : "A fájlmező-kiszolgálás jelenleg nincs aktiválva; ezt a mezőt most nem lehet menteni vagy publikálni.";
+        typeLabel.append(uploadPolicy);
+      }
       const requiredLabel = document.createElement("label"); requiredLabel.className = "form-inspector-checkbox";
       const required = document.createElement("input"); required.type = "checkbox"; required.checked = field.required; required.setAttribute("aria-label", "Kötelező mező");
       required.onchange = () => { field.required = required.checked; markDirty(); };
@@ -357,7 +379,7 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
       defaultSetting.append(defaultToggleLabel);
       defaultSetting.append(defaultPrivacyHint);
       if (defaultEnabledInput.checked) renderDefaultEditor();
-      card.append(defaultSetting);
+      if (field.type !== "file") card.append(defaultSetting);
       if (field.type === "slider") {
         const minInput = control("input", "Csúszka minimumértéke", field.min ?? 0, { type: "number", maxLength: 16 });
         const maxInput = control("input", "Csúszka maximumértéke", field.max ?? 100, { type: "number", maxLength: 16 });
@@ -537,14 +559,28 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
           const heading = document.createElement("h5");
           heading.textContent = `Beküldés · ${new Date(submission.receivedAt).toLocaleString("hu-HU")}`; card.append(heading);
           const values = submission.values && typeof submission.values === "object" ? submission.values : {};
+          const uploads = Array.isArray(submission.uploads) ? submission.uploads : [];
           const list = document.createElement("dl");
           for (const field of Array.isArray(submission.fields) ? submission.fields : []) {
             if (!Object.hasOwn(values, field.id)) continue;
             const term = document.createElement("dt"); term.textContent = field.label;
             const fieldValue = values[field.id];
-            const displayValue = typeof fieldValue === "boolean" ? (fieldValue ? "Igen" : "Nem")
-              : Array.isArray(fieldValue) ? fieldValue.join(", ") : String(fieldValue ?? "");
-            const value = document.createElement("dd"); value.textContent = displayValue;
+            const value = document.createElement("dd");
+            if (field.type === "file" && Array.isArray(fieldValue)) {
+              const attachment = uploads.find(file => file.fieldId === field.id && file.uploadId === fieldValue[0]);
+              if (attachment && typeof attachment.displayName === "string") {
+                const params = new URLSearchParams({ uploadId: attachment.uploadId, formId: selected.id, submissionId: submission.id });
+                const link = document.createElement("a");
+                link.href = `/api/admin/form-uploads?${params}`;
+                link.download = attachment.displayName;
+                link.textContent = `${attachment.displayName} · ${(attachment.sizeBytes / 1024).toFixed(0)} KiB`;
+                value.append(link);
+              } else value.textContent = "A csatolmány nem érhető el.";
+            } else {
+              const displayValue = typeof fieldValue === "boolean" ? (fieldValue ? "Igen" : "Nem")
+                : Array.isArray(fieldValue) ? fieldValue.join(", ") : String(fieldValue ?? "");
+              value.textContent = displayValue;
+            }
             list.append(term, value);
           }
           card.append(list);
@@ -617,7 +653,14 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
       const maxLength = Number.isInteger(field.maxLength)
         ? Math.max(1, Math.min(field.type === "email" ? 254 : 4_000, field.maxLength))
         : field.type === "email" ? 254 : 500;
-      if (type === "textarea") {
+      if (type === "file") {
+        const control = document.createElement("input"); control.type = "file"; control.disabled = true;
+        control.accept = "image/jpeg,image/png,image/webp,application/pdf";
+        control.setAttribute("aria-label", label); control.setAttribute("aria-describedby", `form-preview-file-help-${index}`);
+        const help = document.createElement("small"); help.id = `form-preview-file-help-${index}`;
+        help.textContent = "Inaktív előnézet · legfeljebb 5 MiB · nincs fájl-előnézet";
+        wrapper.append(control, help);
+      } else if (type === "textarea") {
         const control = document.createElement("textarea"); control.rows = 3; control.maxLength = maxLength;
         if (Number.isInteger(field.minLength)) control.minLength = field.minLength;
         if (typeof field.defaultValue === "string") control.defaultValue = field.defaultValue;
@@ -697,9 +740,10 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
       selector.value = selected?.id || "";
       return;
     }
-    if (!id) { selected = null; expectedVersion = 0; dirty = false; onSelect(""); renderEditor(); return; }
+    if (!id) { selected = null; expectedVersion = 0; dirty = false; canUploadFiles = false; onSelect(""); renderEditor(); return; }
     const value = await requestJson(`/api/admin/forms?formId=${encodeURIComponent(id)}`);
     selected = { ...value, definition: clone(value.definition) };
+    canUploadFiles = value.fileUploadsEnabled === true;
     expectedVersion = Number(value.currentVersion);
     dirty = false;
     onSelect(id);

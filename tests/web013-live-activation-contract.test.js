@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
@@ -29,6 +30,14 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
     assert.match(text, /CREATE TABLE site_/);
   }
   assert.match(read("../scripts/web013-migration-safety-gate.mjs"), /Production received 0025-0032 through the reviewed manual release chain/);
-  assert.equal(JSON.parse(read("../scripts/d1/review-only-candidates.json")).length, 0);
+  const uploadName = "0033_forms_submission_uploads.sql";
+  const uploadPath = "scripts/pending/0033_forms_submission_uploads.sql";
+  const uploadSql = read("../" + uploadPath);
+  assert.deepEqual(JSON.parse(read("../scripts/d1/review-only-candidates.json")), [{
+    name: uploadName,
+    path: uploadPath,
+    sha256: createHash("sha256").update(uploadSql).digest("hex")
+  }], "0033 is the single hash-pinned review candidate, not an applied migration");
   assert.ok(JSON.parse(read("../scripts/d1/manual-migrations.json")).some(entry => entry.name === "0032_forms_service.sql"));
+  assert.equal(JSON.parse(read("../scripts/d1/manual-migrations.json")).some(entry => entry.name === uploadName), false);
 });

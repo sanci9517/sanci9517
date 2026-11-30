@@ -22,11 +22,13 @@ function database() {
   return db;
 }
 
-test("0032 is hash-pinned in the applied manual registry and absent from review-only candidates", () => {
+test("0032 stays applied while 0033 is pinned as the sole review-only candidate", () => {
   const entry = manualManifest.find(candidate => candidate.name === "0032_forms_service.sql");
   assert.ok(entry);
   assert.equal(entry.path, "scripts/pending/0032_forms_service.sql");
-  assert.deepEqual(candidateManifest, []);
+  assert.equal(candidateManifest.length, 1, "0033 remains a separate, review-only proposal");
+  assert.equal(candidateManifest[0].name, "0033_forms_submission_uploads.sql");
+  assert.equal(candidateManifest[0].path, "scripts/pending/0033_forms_submission_uploads.sql");
   assert.equal(createHash("sha256").update(migration).digest("hex"), entry.sha256);
 });
 
