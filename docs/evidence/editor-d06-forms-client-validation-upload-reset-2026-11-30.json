@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "kind": "runtime-regression-and-release-evidence",
+  "feature": "77.44.7.D / D-06 Forms client validation and post-submit upload state",
+  "status": "DEPLOYED_EXACT_SHA_EDITOR_CORE_PENDING_ACCEPTANCE_OPEN",
+  "observed_at": "2026-11-30T17:38:00Z",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "base_commit": "c421db015f08f290f277c54ed3b1077c4dbf5ca4",
+  "runtime_commit": "eab909272abf2b5435c24b906bd24d9f62dc518c",
+  "implementation": [
+    "Forms Inspector client validation now blocks Save for blank/oversized form name, consent copy/version, success/error copy, invalid non-empty privacy URL, retention outside 1–365 days, invalid/duplicate field IDs, blank/oversized labels, and invalid field constraints, matching normalizeFormDefinition before a request is sent.",
+    "A correction clears the stale validation announcement and re-enables explicit draft Save only when the definition is valid; form Save remains separate from form Publish and page Save/Publish.",
+    "After a successful upload-backed public submission, reset the native form and per-file status so a consumed temporary upload is no longer announced as pending."
+  ],
+  "changed_files": [
+    "public/editor-v2/ui/forms-inspector.js",
+    "public/editor-v2/app.js",
+    "public/assets/page-renderer.js",
+    "public/visual-page.html",
+    "tests/browser/editor-forms-inspector.test.js",
+    "tests/browser/editor-forms-uploads.test.js",
+    "tests/editor-public-asset-cache-bust.test.js",
+    "docs/evidence/feature-traceability.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+    "docs/evidence/editor-d06-forms-client-validation-upload-reset-2026-11-30.json",
+    "docs/evidence/dev-metrics/runs/2026-11-30/20261130173332-f5f87ad6.json"
+  ],
+  "local_checks": [
+    {"command": "npm run test:forms", "result": "PASS; 75/75 tests in 7 files"},
+    {"command": "npm run test:forms:browser", "result": "PASS; 3/3 files, 17/17 real Chromium tests"},
+    {"command": "npm run typecheck", "result": "PASS"},
+    {"command": "node --test tests/editor-public-asset-cache-bust.test.js", "result": "PASS; 4/4"},
+    {"command": "node --check public/assets/page-renderer.js && node --check public/editor-v2/ui/forms-inspector.js", "result": "PASS"},
+    {"command": "python3 scripts/check-canonical-plan.py", "result": "PASS; 13/13 canonical parts"},
+    {"command": "python3 tests/plan-contract.test.py", "result": "PASS; 17/17"},
+    {"command": "python3 scripts/build-feature-traceability.py --check", "result": "PASS; 396 feature mappings"},
+    {"command": "python3 scripts/audit-active-plan-point.py", "result": "PASS; cursor 77.44.7.D, 396 mappings; functional acceptance NOT_CERTIFIED"},
+    {"command": "git diff --check", "result": "PASS"},
+    {"command": "npx wrangler deploy --dry-run", "result": "PASS; Wrangler 4.130.0, 206 assets, 533.28 KiB total / 130.15 KiB gzip; no deployment performed"}
+  ],
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 Query API; read-only SELECT/PRAGMA preflight completed before this runtime deployment",
+    "database": "sanci9517-db",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "migration_count": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "forms_upload_migration_0033_applied": false,
+    "quick_check": "ok",
+    "foreign_key_violations": 0,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "production_migration_or_data_write": false
+  },
+  "release_gates": {
+    "push": {
+      "status": "PUSHED_FAST_FORWARD",
+      "branch": "v2/foundation",
+      "base_commit": "c421db015f08f290f277c54ed3b1077c4dbf5ca4",
+      "runtime_commit": "eab909272abf2b5435c24b906bd24d9f62dc518c",
+      "branch_head_verified": "eab909272abf2b5435c24b906bd24d9f62dc518c"
+    },
+    "cloudflare_build": {
+      "status": "SUCCESS",
+      "check_run_id": 142047689671
+    },
+    "deployment": {
+      "status": "DEPLOYED_100_PERCENT",
+      "deployment_id": "f99459f7-e8a1-459d-8d7a-9b251133dba6",
+      "worker_version": "80b47e0c-c241-4b65-b97b-04e472eb16e1",
+      "worker_version_number": 4262,
+      "traffic_percent": 100
+    },
+    "exact_sha_github_ci": {
+      "status": "PENDING_EDITOR_CORE",
+      "check_run_total": 7,
+      "successful": [
+        {"name": "Workers Builds: sanci9517-streamer-brand", "check_run_id": 142047689671, "result": "SUCCESS"},
+        {"name": "Verify live health and exact changed public source bytes", "check_run_id": 142047026191, "result": "SUCCESS"},
+        {"name": "verify", "check_run_id": 142047023639, "result": "SUCCESS"},
+        {"name": "twitch-integration", "check_run_id": 142047023511, "result": "SUCCESS"},
+        {"name": "source-audit", "check_run_id": 142047023502, "result": "SUCCESS"},
+        {"name": "canonical-plan", "check_run_id": 142047023043, "result": "SUCCESS"}
+      ],
+      "pending": [
+        {"name": "editor-core", "run_id": 46475103089, "status": "IN_PROGRESS", "current_step": "Test real Worker media upload with isolated D1 and R2"}
+      ],
+      "aggregate_pass": false
+    },
+    "production_smoke": {
+      "run_id": 46475103039,
+      "status": "SUCCESS",
+      "health_http_status": 200,
+      "live_public_sha256_checks": "all exact-SHA source smoke assets match after bounded cache-propagation retries"
+    }
+  },
+  "production_asset_hashes": {
+    "visual-page.html": {"local_sha256": "00052cbf4582af961af4c3914ebca57a86e82a7dd7dcaf023ca764b6a74ea5ce", "live_sha256_match": true},
+    "assets/page-renderer.js": {"local_sha256": "7a3f9cdeedbb0525d6f44325a646adf439aab3913d7b17c097cb546227531e02", "live_sha256_match": true},
+    "editor-v2/app.js": {"local_sha256": "37e568e46164689d8824ab0317214efe9cd61a96e2351620ae116df111251258", "live_sha256_match": true},
+    "editor-v2/ui/forms-inspector.js": {"local_sha256": "5ab4c3ffe77aca60b7232eed5279496dcd9e9ad9bbd29974ad0f494a1a28a395", "live_sha256_match": true}
+  },
+  "cost_and_data_safety": {
+    "new_paid_service_or_dependency": false,
+    "billing_or_quota_usage": "UNVERIFIED; no billing setting or spending limit was changed.",
+    "production_d1_migration_or_write": false,
+    "production_r2_operation": false,
+    "new_cost_huf": 0,
+    "new_cost_limit_huf": 0,
+    "save_publish_separation_preserved": true
+  },
+  "acceptance": {
+    "d06": "OPEN / NOT CERTIFIED",
+    "full_visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_physical_acceptance": "DEFERRED until the full Editor scope is implemented"
+  }
+}
