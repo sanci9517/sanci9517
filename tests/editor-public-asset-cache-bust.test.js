@@ -32,7 +32,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const recoveryVersion='20261124-edt042-publish-recovery-safe-label-v1';
   const editorEntryVersion='20261125-edt016-child-reference-limit-v1';
   const editorScriptVersion='20261130-d06-page-load-cancel-guard-v1';
-  const formInspectorVersion='20261130-d06-form-selection-race-guard-v1';
+  const formInspectorVersion='20261130-d06-form-action-serialization-v1';
   const authoredContentVersion='20261130-d06-cta-label-publication-v1';
   const pageInteractionControlsVersion='20261127-edt039-form-submit-controls-v1';
   const editorTreeVersion='20261126-edt007-canvas-pan-v1';

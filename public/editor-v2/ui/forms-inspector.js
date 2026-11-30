@@ -67,14 +67,14 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
   let selectionGeneration = 0;
 
   const announce = text => { status.textContent = text; };
-  const setSaving = active => {
+  const setSaving = (active, message = "Az űrlap piszkozatának mentése folyamatban…") => {
     saving = active;
     selector.disabled = active;
     create.disabled = active;
     editor.inert = active;
     if (active) {
       editor.setAttribute("aria-busy", "true");
-      announce("Az űrlap piszkozatának mentése folyamatban…");
+      announce(message);
     } else editor.removeAttribute("aria-busy");
   };
   const defaultValueValid = field => {
@@ -811,27 +811,37 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
     }
   };
   publishButton.onclick = async () => {
-    if (!selected || dirty) return;
+    if (!selected || dirty || saving) return;
     if (!validPrivacyNoticeUrl(selected.definition.consent.privacyUrl)) {
       announce("Publikálás előtt adj meg érvényes HTTPS adatkezelési tájékoztató hivatkozást felhasználónév, jelszó és URL-töredék nélkül."); return;
     }
+    const targetFormId = selected.id;
+    const publishVersion = expectedVersion;
     publishButton.disabled = true;
+    setSaving(true, "Az űrlap publikálása folyamatban…");
     try {
       const published = await requestJson("/api/admin/forms", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "publish", formId: selected.id, expectedVersion }) });
+        body: JSON.stringify({ action: "publish", formId: targetFormId, expectedVersion: publishVersion }) });
+      if (selected?.id !== targetFormId) return;
       selected.status = "published"; selected.publishedVersion = published.publishedVersion;
+      await loadList(targetFormId);
       announce(`Űrlap v${published.publishedVersion} publikálva. Az oldal saját Publish művelete még szükséges.`);
-      await loadList(selected.id);
     } catch (error) { announce(error.message); publishButton.disabled = false; }
+    finally { setSaving(false); }
   };
   archiveButton.onclick = async () => {
-    if (!selected || dirty || !confirm("Archiválod ezt az űrlapot? A publikált oldalak beküldése leáll.")) return;
+    if (!selected || dirty || saving || !confirm("Archiválod ezt az űrlapot? A publikált oldalak beküldése leáll.")) return;
+    const targetFormId = selected.id;
+    const archiveVersion = expectedVersion;
     archiveButton.disabled = true;
+    setSaving(true, "Az űrlap archiválása folyamatban…");
     try {
       await requestJson("/api/admin/forms", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "archive", formId: selected.id, expectedVersion }) });
+        body: JSON.stringify({ action: "archive", formId: targetFormId, expectedVersion: archiveVersion }) });
+      if (selected?.id !== targetFormId) return;
       announce("Az űrlap archiválva; új beküldés nem fogadható."); selected = null; await loadList("");
     } catch (error) { announce(error.message); archiveButton.disabled = false; }
+    finally { setSaving(false); }
   };
 
   renderEditor();

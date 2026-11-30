@@ -25,6 +25,14 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   let uploadsEnabled = false;
   let storedDefinition = structuredClone(definition);
   const formActions = [];
+  let releasePublish;
+  let signalPublish;
+  let releaseArchive;
+  let signalArchive;
+  const publishStarted = new Promise(resolve => { signalPublish = resolve; });
+  const publishGate = new Promise(resolve => { releasePublish = resolve; });
+  const archiveStarted = new Promise(resolve => { signalArchive = resolve; });
+  const archiveGate = new Promise(resolve => { releaseArchive = resolve; });
   const pageDraft = { props: { formId, formBindingVersion: 1 } };
   const publishedPageSnapshot = { props: {} };
   const publicRoot = resolve(import.meta.dirname, "../../public");
@@ -57,16 +65,23 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
       if (body.action === "publish") {
         assert.equal(body.expectedVersion, currentVersion);
         assert.match(storedDefinition.consent.privacyUrl, /^https:\/\//);
+        signalPublish(); await publishGate;
         publishedVersion = currentVersion;
         formStatus = "published";
         return json({ ok: true, data: { id: formId, status: formStatus, publishedVersion } });
+      }
+      if (body.action === "archive") {
+        assert.equal(body.expectedVersion, currentVersion);
+        signalArchive(); await archiveGate;
+        formStatus = "archived";
+        return json({ ok: true, data: { id: formId, status: formStatus } });
       }
     }
     response.writeHead(404).end();
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", args: ["--no-sandbox"] });
-  t.after(async () => { await browser.close(); await new Promise(resolve => server.close(resolve)); });
+  t.after(async () => { releasePublish(); releaseArchive(); await browser.close(); await new Promise(resolve => server.close(resolve)); });
   const page = await browser.newPage();
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   const base = `http://127.0.0.1:${server.address().port}`;
@@ -296,6 +311,14 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
 
   assert.equal(await page.getByRole("button", { name: "Űrlap publikálása" }).isDisabled(), false);
   await page.getByRole("button", { name: "Űrlap publikálása" }).click();
+  await publishStarted;
+  assert.equal(await page.getByLabel("Hozzárendelt űrlap").isDisabled(), true,
+    "the active form cannot be changed while its Publish response is pending");
+  assert.equal(await page.getByRole("button", { name: "Új űrlap létrehozása" }).isDisabled(), true);
+  assert.equal(await page.locator(".form-inspector-editor").evaluate(element => element.inert), true,
+    "the selected form remains a stable request snapshot until Publish settles");
+  assert.equal(await page.locator(".form-inspector-editor").getAttribute("aria-busy"), "true");
+  releasePublish();
   await page.getByRole("status").filter({ hasText: "Űrlap v2 publikálva" }).waitFor();
   assert.deepEqual(formActions, ["save", "publish"]);
   assert.equal(publishedVersion, 2);
@@ -451,6 +474,21 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.equal(publishedVersion, 2, "saving the file field does not publish the Form or page");
   assert.deepEqual(pageDraft.props, { formId, formBindingVersion: 1 }, "the Page Model remains unchanged by Form Save");
   assert.deepEqual(publishedPageSnapshot.props, {}, "the published page remains unchanged by Form Save");
+
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Űrlap archiválása" }).click();
+  await archiveStarted;
+  assert.equal(await page.getByLabel("Hozzárendelt űrlap").isDisabled(), true,
+    "the active form cannot be changed while its Archive response is pending");
+  assert.equal(await page.getByRole("button", { name: "Új űrlap létrehozása" }).isDisabled(), true);
+  assert.equal(await page.locator(".form-inspector-editor").evaluate(element => element.inert), true);
+  assert.equal(await page.locator(".form-inspector-editor").getAttribute("aria-busy"), "true",
+    "the Editor exposes the pending archive state accessibly");
+  releaseArchive();
+  await page.getByRole("status").filter({ hasText: "Az űrlap archiválva" }).waitFor();
+  assert.equal(await page.getByLabel("Hozzárendelt űrlap").inputValue(), "");
+  assert.equal(formActions.at(-1), "archive");
+  assert.equal(formActions.filter(action => action === "publish").length, 1);
 });
 
 test("Forms Inspector displays inbox values with historical labels as text", async t => {
