@@ -32,9 +32,8 @@ export async function purgeExpiredFormData(env: Env, nowSeconds = Math.floor(Dat
   const maxBatches = FORMS_RETENTION_MAX_BATCHES;
   const batchSize = FORMS_RETENTION_BATCH_SIZE;
 
-  // 0033 remains review-only until separately authorized. During an
-  // interrupted manual migration, preserve any attached rows, but do not run
-  // cleanup queries until the complete table/index contract is present.
+  // During an interrupted manual 0033 migration, preserve attached rows and
+  // defer object cleanup until its complete table/index/ledger contract exists.
   const uploadSchema = await getFormUploadSchemaState(env);
 
   if (uploadSchema.ready) {

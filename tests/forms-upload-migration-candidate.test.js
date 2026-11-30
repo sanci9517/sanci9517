@@ -68,15 +68,16 @@ function insertUpload(db, value) {
   );
 }
 
-test("0033 is hash-pinned as a review-only candidate and cannot enter the automatic/manual apply chains", () => {
+test("0033 is hash-pinned as a review-only manual release candidate, not yet applied", () => {
   const name = "0033_forms_submission_uploads.sql";
   const candidate = candidateManifest.find(entry => entry.name === name);
-  assert.equal(candidateManifest.length, 1);
-  assert.deepEqual(candidate, {
+  assert.equal(manualManifest.at(-1)?.name, "0032_forms_service.sql");
+  assert.deepEqual(candidateManifest, [{
     name,
     path: `scripts/pending/${name}`,
     sha256: createHash("sha256").update(migration).digest("hex")
-  });
+  }]);
+  assert.deepEqual(candidate, candidateManifest[0]);
   assert.equal(manualManifest.some(entry => entry.name === name), false);
   assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(name), false);
   assert.equal(candidate.path, "scripts/pending/0033_forms_submission_uploads.sql");

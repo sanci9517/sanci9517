@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 
 const read = path => readFileSync(new URL(path, import.meta.url), "utf8");
@@ -37,7 +37,9 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
     name: uploadName,
     path: uploadPath,
     sha256: createHash("sha256").update(uploadSql).digest("hex")
-  }], "0033 is the single hash-pinned review candidate, not an applied migration");
-  assert.ok(JSON.parse(read("../scripts/d1/manual-migrations.json")).some(entry => entry.name === "0032_forms_service.sql"));
-  assert.equal(JSON.parse(read("../scripts/d1/manual-migrations.json")).some(entry => entry.name === uploadName), false);
+  }], "0033 remains review-only until production D1 approval and apply");
+  const manual = JSON.parse(read("../scripts/d1/manual-migrations.json"));
+  assert.ok(manual.some(entry => entry.name === "0032_forms_service.sql"));
+  assert.equal(manual.some(entry => entry.name === uploadName), false);
+  assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(uploadName), false);
 });

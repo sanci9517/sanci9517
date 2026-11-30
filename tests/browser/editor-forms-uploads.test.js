@@ -135,6 +135,16 @@ test('local validation rejects unsupported and oversized files before any upload
   assert.match(await region.getByRole('alert').innerText(), /Csatolmány/);
 });
 
+test('required privacy consent is checked before any file is uploaded', async t => {
+  const f = await fixture(t); await f.page.goto(f.base + '/p/upload-test');
+  const region = f.page.getByRole('region', { name: 'Kapcsolatfelvételi űrlap' });
+  await region.getByLabel('Csatolmány', { exact: true }).setInputFiles({ name: 'picture.png', mimeType: 'image/png', buffer: png });
+  await region.getByRole('button', { name: 'Küldés' }).click();
+  assert.equal(f.uploads.length, 0, 'consent must be present before the browser starts a private upload');
+  assert.equal(f.submissions.length, 0, 'invalid forms must not submit');
+  assert.equal(await region.getByLabel('Elfogadom az adatkezelést.').isChecked(), false);
+});
+
 test('client refuses more than three selected files before starting any upload', async t => {
   const f = await fixture(t, { fileFieldCount: 4 }); await f.page.goto(f.base + '/p/upload-test');
   const region = f.page.getByRole('region', { name: 'Kapcsolatfelvételi űrlap' });

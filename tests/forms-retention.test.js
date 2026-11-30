@@ -17,6 +17,7 @@ function makeDb({ uploads = false, failingObjectKeys = new Set(), failUploadMeta
     CREATE TABLE form_submission_rate_limits(
       site_id TEXT NOT NULL,form_id TEXT NOT NULL,client_hash TEXT NOT NULL,window_start INTEGER NOT NULL,expires_at INTEGER NOT NULL
     );`);
+  db.exec(`CREATE TABLE d1_migrations(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE,applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);`);
   db.exec("CREATE TABLE pages(id TEXT,site_id TEXT)");
   if (uploads) db.exec(`CREATE TABLE form_submission_uploads(
       id TEXT PRIMARY KEY,site_id TEXT NOT NULL,form_id TEXT NOT NULL,form_version INTEGER NOT NULL,
@@ -28,6 +29,7 @@ function makeDb({ uploads = false, failingObjectKeys = new Set(), failUploadMeta
     CREATE UNIQUE INDEX idx_pages_upload_scope ON pages(id,site_id);
     CREATE INDEX idx_form_submission_uploads_pending_expiry ON form_submission_uploads(expires_at,id) WHERE submission_id IS NULL;
     CREATE INDEX idx_form_submission_uploads_submission ON form_submission_uploads(site_id,form_id,submission_id,field_id,id);`);
+  if (uploads) db.prepare("INSERT INTO d1_migrations(name) VALUES('0033_forms_submission_uploads.sql')").run();
   const events = [];
   const env = { DB: { prepare(sql) {
     let parameters = [];

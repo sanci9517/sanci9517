@@ -34,6 +34,7 @@ function makeDb({ published = true } = {}) {
     CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT NOT NULL,display_name TEXT NOT NULL,role TEXT NOT NULL,is_active INTEGER NOT NULL);
     CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,is_published INTEGER NOT NULL DEFAULT 0,archived_at TEXT,
       published_revision_id TEXT,published_content_json TEXT);
+    CREATE TABLE d1_migrations(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE,applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
     INSERT INTO sites(id,name) VALUES('${siteId}','SANCI9517');
   `);
   db.exec(formsMigration);
@@ -54,6 +55,7 @@ function makeDb({ published = true } = {}) {
       .run(pageId, siteId);
   }
   db.exec(uploadsMigration);
+  db.prepare("INSERT INTO d1_migrations(name) VALUES('0033_forms_submission_uploads.sql')").run();
 
   const binding = {
     prepare(query) {

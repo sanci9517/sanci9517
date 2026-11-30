@@ -2,9 +2,9 @@
  * WEB-013 migration safety gate.
  *
  * Production received 0025-0032 through the reviewed manual release chain.
- * Applied manual migrations stay outside automatic migrations. The one
- * hash-pinned 0033 Forms upload proposal is review-only and never applied by
- * deploy:safe.
+ * Applied manual migrations stay outside automatic migrations. The hash-pinned
+ * 0033 Forms upload migration is a manual-release candidate; it remains review-only
+ * until its production D1 migration is explicitly approved and verified.
  * The 0025 SQL is a one-shot table rebuild. No part of this manual chain
  * may be copied into automatic migrations unchanged.
  *
@@ -38,16 +38,17 @@ const expectedNames = ["0025_site_domains_and_site_slug.sql", "0026_site_members
 const expectedPaths = new Map(expectedNames.map((name,index)=>[name,index===4||index===6?"tests/fixtures/"+name:"scripts/pending/"+name]));
 const formsUploadsName = "0033_forms_submission_uploads.sql";
 const formsUploadsPath = "scripts/pending/0033_forms_submission_uploads.sql";
-const formsUploadsSha256 = "4bb4a0fde88a031d2d0e020ad7eedc768f40d203d8a89b82d74d29b71f397bed";
+const formsUploadsSha256 = "405e28c18c9112724b9f82acad0d11cc8add423be1457d69dd1735771237b3f8";
 if (JSON.stringify(manualManifest.map(entry => entry.name)) !== JSON.stringify(expectedNames)) {
-  throw new Error("Applied/manual migration registry must preserve exactly the reviewed 0025-0032 chain");
+  throw new Error("Applied/manual migration registry must preserve exactly the currently applied 0025-0032 chain");
 }
 if (candidateManifest.length !== 1 ||
     candidateManifest[0]?.name !== formsUploadsName ||
     candidateManifest[0]?.path !== formsUploadsPath ||
     candidateManifest[0]?.sha256 !== formsUploadsSha256 ||
+    manualManifest.some(entry => entry.name === formsUploadsName) ||
     createHash("sha256").update(formsUploadsCandidate).digest("hex") !== formsUploadsSha256) {
-  throw new Error("The sole review-only candidate must be the exact hash-pinned 0033 Forms uploads SQL proposal");
+  throw new Error("0033 Forms uploads must remain the exact hash-pinned review-only manual candidate until its D1 release is applied");
 }
 for (const entry of manualManifest) {
   if (entry.path !== expectedPaths.get(entry.name) ||
@@ -61,9 +62,8 @@ if (migrations.some((name) => /^(?:002[5-9]|003[0-3])[_-]/.test(name))) {
   console.error("BLOCK: migrations 0025-0033 are reserved for manually reviewed rollout; never auto-replay them from deploy:safe.");
   process.exit(1);
 }
-if (manualManifest.some(entry => entry.name === formsUploadsName) ||
-    readdirSync(resolve(root,"migrations")).includes(formsUploadsName)) {
-  throw new Error("0033 Forms uploads must remain excluded from the applied manual and automatic migration chains");
+if (readdirSync(resolve(root,"migrations")).includes(formsUploadsName)) {
+  throw new Error("0033 Forms uploads must remain excluded from automatic migrations");
 }
 if (!retention.includes("CREATE TABLE IF NOT EXISTS media_retention_requests") ||
     !retention.includes("UNIQUE(site_id,asset_id)") ||
@@ -117,6 +117,6 @@ if (!formsUploadsBody.includes("CREATE TABLE form_submission_uploads") ||
     !formsUploadsBody.includes("object_key LIKE 'form-uploads/%'") ||
     !formsUploadsBody.includes("size_bytes INTEGER NOT NULL CHECK (size_bytes BETWEEN 1 AND 5242880)") ||
     /\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX)|DELETE\s+FROM|INSERT\s+INTO|UPDATE\s+[a-z_]+\s+SET|ALTER\s+TABLE)\b/i.test(formsUploadsBody)) {
-  throw new Error("0033 Forms uploads must remain a bounded, tenant/revision-scoped additive review candidate");
+  throw new Error("0033 Forms uploads must remain a bounded, tenant/revision-scoped additive manual migration");
 }
-console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; reviewed 0025-0032 stays pinned, while only the hash-pinned additive 0033 upload candidate remains outside both apply chains. Retention stays manual-only.");
+console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual 0025-0032 and review-only candidate 0033 stay hash-pinned and outside automatic migrations. Retention stays manual-only.");

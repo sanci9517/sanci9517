@@ -29,6 +29,7 @@ function makeDb() {
       PRIMARY KEY(user_id,site_id));
     CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,is_published INTEGER NOT NULL DEFAULT 0,archived_at TEXT,
       published_revision_id TEXT,published_content_json TEXT);
+    CREATE TABLE d1_migrations(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE,applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
     INSERT INTO sites(id,name) VALUES('${siteId}','SANCI9517'),('${otherSiteId}','Other');
     INSERT INTO users(id,email,display_name,role,is_active) VALUES
       ('editor','editor@example.test','Editor','editor',1);
@@ -48,6 +49,7 @@ function makeDb() {
   insertSubmission.run(submissionId,siteId,formId,pageId,"page-revision-v1","2999-01-01T00:00:00Z");
   insertSubmission.run(otherSubmissionId,otherSiteId,otherFormId,otherPageId,"page-revision-v1","2999-01-01T00:00:00Z");
   db.exec(uploadsMigration);
+  db.prepare("INSERT INTO d1_migrations(name) VALUES('0033_forms_submission_uploads.sql')").run();
 
   const binding = {
     prepare(query) {

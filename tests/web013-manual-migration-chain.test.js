@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { build0031ReleaseStatements } from "./review/prepare-0031-release.mjs";
 import { build0032ReleaseStatements } from "./review/prepare-0032-release.mjs";
+import { build0033ReleaseStatements } from "./review/prepare-0033-release.mjs";
 
 const migrations = new URL("../migrations/", import.meta.url);
 const pendingNames = [
@@ -14,7 +15,8 @@ const pendingNames = [
   "0029_media_archive_unicode_additive.sql",
   "0030_media_library_organization.sql",
   "0031_media_archive_malformed_json_guard.sql",
-  "0032_forms_service.sql"
+  "0032_forms_service.sql",
+  "0033_forms_submission_uploads.sql"
 ];
 const pending = pendingNames.slice(0, 6).map(name =>
   readFileSync(new URL(name.startsWith("0029_") ? "../tests/fixtures/" + name : "../scripts/pending/" + name, import.meta.url), "utf8")
@@ -31,6 +33,7 @@ function applyFullManualChain(db) {
   }
   for (const sql of build0031ReleaseStatements()) db.exec("BEGIN;" + sql + ";COMMIT;");
   for (const sql of build0032ReleaseStatements()) db.exec("BEGIN;" + sql + ";COMMIT;");
+  for (const sql of build0033ReleaseStatements()) db.exec("BEGIN;" + sql + ";COMMIT;");
 }
 
 function freshDatabase(t) {
@@ -51,7 +54,7 @@ function count(db, name) {
   return db.prepare("SELECT COUNT(*) AS n FROM " + name).get().n;
 }
 
-test("fresh 0024 DB upgrades through manually staged 0025-0032 without data loss", t => {
+test("fresh 0024 DB upgrades through manually staged 0025-0033 without data loss", t => {
   const db = freshDatabase(t);
   db.prepare("INSERT INTO users(id,email,display_name,role,is_active) VALUES (?,?,?,?,?)")
     .run("owner-1", "owner@example.test", "Owner", "admin", 1);
@@ -87,8 +90,8 @@ test("fresh 0024 DB upgrades through manually staged 0025-0032 without data loss
   assert.equal(count(db, "site_domains"), 1);
   assert.equal(count(db, "forms"), 0);
   assert.equal(count(db, "form_submissions"), 0);
-  assert.equal(count(db, "d1_migrations"), 38);
-  assert.equal(db.prepare("SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1").get().name, "0032_forms_service.sql");
+  assert.equal(count(db, "d1_migrations"), 39);
+  assert.equal(db.prepare("SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1").get().name, "0033_forms_submission_uploads.sql");
   assert.ok(db.prepare('PRAGMA table_info(media)').all().some(col=>col.name==='archived_at'));
   assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE name='media_archive_pages_update_guard'").get());
   assert.deepEqual(db.prepare("SELECT id,site_id,folder_id FROM media").all().map(row=>({...row})),[{id:"asset-1",site_id:"site-default",folder_id:null}],
@@ -126,12 +129,16 @@ test("fresh 0024 DB upgrades through manually staged 0025-0032 without data loss
   assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
 });
 
-test("replaying the manual chain is rejected before the original data can be rebuilt", t => {
+test("a failed legacy-chain replay can be rolled back without losing data after uploads exist", t => {
   const db = freshDatabase(t);
   applyFullManualChain(db);
   const original = rows(db, "pages");
-  assert.throws(() => db.exec("BEGIN;" + pending[0] + ";COMMIT;"), /already exists/);
-  if (db.inTransaction) db.exec("ROLLBACK");
+  // The upload table adds a composite FK to pages. Replaying the old rebuild
+  // migration now fails on that FK, leaving the explicit transaction open.
+  // Always roll back the still-open D1 transaction before asserting data state.
+  assert.throws(() => db.exec("BEGIN;" + pending[0] + ";COMMIT;"), /foreign key mismatch/);
+  assert.equal(db.isTransaction, true, "failed migration transaction remains open until explicitly rolled back");
+  db.exec("ROLLBACK");
   assert.deepEqual(rows(db, "pages"), original);
   assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
 });

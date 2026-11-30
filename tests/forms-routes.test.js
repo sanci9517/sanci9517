@@ -38,12 +38,16 @@ function makeDb({ applyUploadsMigration = true } = {}) {
     CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,is_published INTEGER NOT NULL DEFAULT 0,archived_at TEXT,
       published_revision_id TEXT,published_content_json TEXT);
     CREATE TABLE audit_log(id TEXT PRIMARY KEY,user_id TEXT,action TEXT NOT NULL,entity_type TEXT NOT NULL,entity_id TEXT,metadata_json TEXT NOT NULL);
+    CREATE TABLE d1_migrations(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE,applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
     INSERT INTO sites(id,name) VALUES ('site-default','SANCI9517');
     INSERT INTO users(id,email,display_name,role,is_active) VALUES
       ('editor','editor@example.test','Editor','editor',1),('admin','admin@example.test','Admin','admin',1);
   `);
   db.exec(migration);
-  if (applyUploadsMigration) db.exec(uploadsMigration);
+  if (applyUploadsMigration) {
+    db.exec(uploadsMigration);
+    db.prepare("INSERT INTO d1_migrations(name) VALUES(?)").run("0033_forms_submission_uploads.sql");
+  }
   const binding = {
     afterVersionRead: null,
     prepare(query) {
@@ -380,6 +384,12 @@ test("file-field capability is server gated until migration and stored attachmen
   assert.equal((await create.json()).error.code, "FORM_UPLOADS_NOT_ENABLED");
 
   db.exec(uploadsMigration);
+  const schemaWithoutMarker = await adminFormsRoute(new Request(`https://creator.test/api/admin/forms?formId=${formId}`, {
+    headers: { Cookie: `sanci9517_session=${editorToken}` }
+  }), env, siteId);
+  assert.equal((await schemaWithoutMarker.json()).data.fileUploadsEnabled, false,
+    "complete DDL without its 0033 ledger marker stays fail-closed");
+  db.prepare("INSERT INTO d1_migrations(name) VALUES(?)").run("0033_forms_submission_uploads.sql");
   const enabled = await adminFormsRoute(new Request(`https://creator.test/api/admin/forms?formId=${formId}`, {
     headers: { Cookie: `sanci9517_session=${editorToken}` }
   }), env, siteId);
