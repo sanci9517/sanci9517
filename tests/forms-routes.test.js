@@ -548,6 +548,10 @@ test("form inbox returns only unexpired site-scoped rows, records status changes
   assert.deepEqual([...csvBytes.slice(0, 3)], [0xef, 0xbb, 0xbf], "UTF-8 BOM preserves accented CSV headers in spreadsheet applications");
   const csv = new TextDecoder().decode(csvBytes);
   assert.ok(csv.startsWith("\"Beküldés azonosítója\",\"Beküldés ideje\""));
+  assert.match(csv, /"Állapot","Felülvizsgálat ideje","Űrlapséma verzió"/,
+    "the export carries the inbox review event next to its status without exposing reviewer identity");
+  assert.ok(csv.includes(`"${readSubmission().reviewedAt}"`), "review timestamp in the inbox is preserved in the Admin export");
+  assert.doesNotMatch(csv, /\beditor\b/, "the export does not expose the internal reviewer identity");
   assert.match(csv, /"E-mail · email"/);
   assert.match(csv, /"'=HYPERLINK\(""https:\/\/attacker\.test""\)"/, "CSV quoting must neutralize formula-like submitted text");
   assert.match(csv, /"'-SUM\(1,1\)"/);

@@ -128,6 +128,7 @@ async function exportSubmissions(env: Env, siteId: string, formId: string, query
   const rows = await env.DB.prepare(`SELECT s.id,s.form_version AS formVersion,s.values_json AS valuesJson,
       s.consent_text AS consentText,s.consent_version AS consentVersion,
       s.consent_accepted_at AS consentAcceptedAt,s.status,s.received_at AS receivedAt,
+      s.reviewed_at AS reviewedAt,
       r.definition_json AS definitionJson
     FROM form_submissions s
     LEFT JOIN form_revisions r ON r.site_id=s.site_id AND r.form_id=s.form_id AND r.version=s.form_version
@@ -166,7 +167,7 @@ async function exportSubmissions(env: Env, siteId: string, formId: string, query
     entries.push({ row, values: normalizedSubmission.value.values });
   }
 
-  const fixedHeaders = ["Beküldés azonosítója", "Beküldés ideje", "Állapot", "Űrlapséma verzió", "Hozzájárulás verzió", "Elfogadva", "Hozzájárulási szöveg"];
+  const fixedHeaders = ["Beküldés azonosítója", "Beküldés ideje", "Állapot", "Felülvizsgálat ideje", "Űrlapséma verzió", "Hozzájárulás verzió", "Elfogadva", "Hozzájárulási szöveg"];
   const fieldHeaders = [...fields].map(([id, label]) => `${label} · ${id}`);
   const encoder = new TextEncoder();
   const lines = [[...fixedHeaders, ...fieldHeaders].map(csvCell).join(",")];
@@ -174,7 +175,7 @@ async function exportSubmissions(env: Env, siteId: string, formId: string, query
   for (const { row, values } of entries) {
     const line = [
       row.id,
-      row.receivedAt, row.status, row.formVersion, row.consentVersion,
+      row.receivedAt, row.status, row.reviewedAt, row.formVersion, row.consentVersion,
       row.consentAcceptedAt, row.consentText,
       ...[...fields.keys()].map(id => Array.isArray(values[id]) ? values[id].join("; ") : values[id] ?? "")
     ].map(csvCell).join(",");
