@@ -23,7 +23,7 @@ test('failed page selection restores the active page and draft, then retries wit
     if(delayedLoads.has(id)){resolve();return}
     const waiters=delayedWaiters.get(id)||[];waiters.push(resolve);delayedWaiters.set(id,waiters);
   });
-  const releaseDelayedLoad=id=>delayedLoads.get(id)?.();
+  const releaseDelayedLoad=id=>{const release=delayedLoads.get(id);delayedLoads.delete(id);release?.()};
   const requests=[],root=resolve(import.meta.dirname,'../../public');
   const json=(res,data,status=200)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(data))};
   const server=createServer(async(req,res)=>{
@@ -62,8 +62,12 @@ test('failed page selection restores the active page and draft, then retries wit
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(process.env.CI?undefined:'/usr/bin/chromium'),args:['--no-sandbox']});
   t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
   const editor=await browser.newPage({viewport:{width:1366,height:900}}),dialogs=[],errors=[];
+  let cancelNextConfirm=false;
   editor.setDefaultTimeout(10000);editor.on('pageerror',error=>errors.push(error.message));
-  editor.on('dialog',async dialog=>{dialogs.push(dialog.type());await dialog.accept()});
+  editor.on('dialog',async dialog=>{
+    if(dialog.type()==='confirm'&&cancelNextConfirm){cancelNextConfirm=false;dialogs.push('confirm:dismiss');await dialog.dismiss();return}
+    dialogs.push(dialog.type());await dialog.accept();
+  });
   await editor.goto(`http://127.0.0.1:${server.address().port}/editor-v2/index.html`);
   await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Mentve');
   await editor.locator(`.node[data-node-id="${nodeA}"]`).click();
@@ -89,6 +93,25 @@ test('failed page selection restores the active page and draft, then retries wit
   assert.doesNotMatch(await editor.locator('.page-canvas').innerText(),/A nem mentett helyi piszkozata/,'the successful retry displays B without leaking A draft content');
   assert.equal(requests.filter(request=>request.method==='GET'&&request.id===pageB.id).length,3);
   assert.equal(requests.filter(request=>request.method==='POST').length,0,'recovery and retry never call Save or Publish implicitly');
+  await editor.locator('#pageSelect').selectOption(pageA.id);
+  await editor.locator(`.node[data-node-id="${nodeA}"]`).click();
+  if(!await editor.locator('#inspectorBody').isVisible())await editor.locator('#openInspector').click();
+  await editor.locator('.inspector-tabs button').nth(1).click();
+  await textField.fill('A módosítása a megszakított váltás után is megmarad');
+  await editor.locator('#pageSelect').selectOption(pageC.id);
+  await waitForDelayedLoad(pageC.id);
+  cancelNextConfirm=true;
+  await editor.locator('#pageSelect').selectOption(pageD.id);
+  await editor.waitForFunction(()=>document.querySelector('#pageSelect')?.value==='page-a');
+  releaseDelayedLoad(pageC.id);
+  await editor.waitForTimeout(25);
+  assert.equal(await editor.locator('.page-canvas').getAttribute('data-page-id'),pageA.id,'a later cancelled selection invalidates the previously pending page response');
+  assert.equal(await editor.locator('#pageSelect').inputValue(),pageA.id,'the cancelled choice returns the selector to the retained page');
+  assert.equal(await textField.inputValue(),'A módosítása a megszakított váltás után is megmarad','the cancelled choice retains the unsaved Inspector draft');
+  assert.equal(await editor.locator('#saveStatus').textContent(),'Nem mentett módosítás','cancel recovery keeps the dirty state visible');
+  assert.equal(requests.filter(request=>request.method==='POST').length,0,'cancel recovery does not Save or Publish');
+  await editor.locator('#pageSelect').selectOption(pageB.id);
+  await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Mentve'&&document.querySelector('#pageSelect')?.value==='page-b');
   await editor.locator('#pageSelect').selectOption(pageC.id);
   await waitForDelayedLoad(pageC.id);
   await editor.locator('#pageSelect').selectOption(pageD.id);
@@ -100,9 +123,9 @@ test('failed page selection restores the active page and draft, then retries wit
   releaseDelayedLoad(pageD.id);
   await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Mentve'&&document.querySelector('#pageSelect')?.value==='page-d');
   assert.equal(await editor.locator('.page-canvas').getAttribute('data-page-id'),pageD.id,'the most recently requested page wins when network responses arrive out of order');
-  assert.equal(requests.filter(request=>request.method==='GET'&&request.id===pageC.id).length,1);
+  assert.equal(requests.filter(request=>request.method==='GET'&&request.id===pageC.id).length,2);
   assert.equal(requests.filter(request=>request.method==='GET'&&request.id===pageD.id).length,1);
   assert.equal(requests.filter(request=>request.method==='POST').length,0,'out-of-order page recovery never performs implicit Save or Publish');
-  assert.deepEqual(dialogs,['confirm','alert','confirm','alert','confirm']);
+  assert.deepEqual(dialogs,['confirm','alert','confirm','alert','confirm','confirm','confirm:dismiss','confirm']);
   assert.deepEqual(errors,[]);
 });

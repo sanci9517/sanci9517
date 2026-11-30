@@ -2180,7 +2180,7 @@ async function deletePage(id){if(!flushLayerRename()||flushRichTextDraft?.()===f
 async function loadPages(){setStatus('Oldalak betöltése…');const data=await api('/api/admin/pages');if(!Array.isArray(data.data))throw new Error('Hibás oldallistázó válasz');const archiveData=await api('/api/admin/pages?archived=1&meta=1');if(!Array.isArray(archiveData.data))throw new Error('Hibás archívum-válasz');pages=data.data;archivedPages=archiveData.data;renderPageList();const initialId=initialPageId(requestedPageId(),pages);if(!state&&initialId)await loadPage(initialId);else if(state){renderPageList();render();setStatus(state.persistence.dirty?'Nem mentett módosítás':'Mentve')}else{rememberPageId(null);setStatus('Nincs oldal')}}
 async function loadPage(id,{discardConfirmed=false}={}){
   if(!flushLayerRename()||flushRichTextDraft?.()===false)return;
-  if(state?.persistence?.dirty&&!discardConfirmed&&!confirm('Nem mentett módosítások vannak. Elveted őket az oldal betöltésével?')){renderPageList();return;}
+  if(state?.persistence?.dirty&&!discardConfirmed&&!confirm('Nem mentett módosítások vannak. Elveted őket az oldal betöltésével?')){pageLoadRequestSequence++;renderPageList();setStatus('Nem mentett módosítás');return;}
   const requestSequence=++pageLoadRequestSequence;
   const loadingState=state,loadingSnapshot=JSON.stringify(state?.document??null);
   setStatus('Oldal betöltése…');const meta=pages.find(x=>x.id===id);if(!meta)throw new Error('Az oldal nem található.');
