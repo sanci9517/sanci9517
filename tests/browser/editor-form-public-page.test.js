@@ -152,7 +152,10 @@ test('public form renders only data, enforces browser consent and submits first-
   await website.fill('https://creator.test/portfolio');
   assert.equal(await region.locator('img,script,b').count(), 0, 'form copy is rendered as text, not interpreted markup');
   assert.equal(await region.locator('.creator-form-consent a').count(), 0, 'privacy link is not nested in the checkbox label');
-  assert.equal(await region.getByRole('link', { name: 'Adatkezelési tájékoztató' }).getAttribute('href'), 'https://creator.test/privacy');
+  const privacyLink = region.getByRole('link', { name: 'Adatkezelési tájékoztató' });
+  assert.equal(await privacyLink.getAttribute('href'), 'https://creator.test/privacy');
+  assert.deepEqual((await privacyLink.getAttribute('rel')).split(/\s+/).sort(), ['noopener', 'noreferrer'],
+    'the external privacy destination must not get an opener or the submitting page URL as referrer');
   await viewers.fill('501');
   await region.getByLabel('Elfogadom az adatkezelési <szabályokat>.').check();
   await region.getByRole('button', { name: 'Küldés' }).click();

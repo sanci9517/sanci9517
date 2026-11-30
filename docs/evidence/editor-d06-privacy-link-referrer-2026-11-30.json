@@ -1,0 +1,64 @@
+{
+  "schema": "sanci9517.dev-evidence.v1",
+  "date_utc": "2026-11-30",
+  "plan_items": [
+    "77.44.7.D / D-06 Forms",
+    "WEB-020"
+  ],
+  "status": "REGRESSION_PASS; D06_OPEN_NOT_CERTIFIED",
+  "repository": "sanci9517/sanci9517",
+  "target_branch": "v2/foundation",
+  "base_branch_sha": "6af92ee643257479b3e4c481e10a685901cb9687",
+  "finding": "The public Forms privacy notice link already uses rel=noopener noreferrer, but the browser contract asserted only its URL. A regression now pins the existing opener/referrer protection.",
+  "implementation": {
+    "kind": "test-only browser regression; no runtime behavior changed",
+    "file": "tests/browser/editor-form-public-page.test.js",
+    "runtime_source_file": "public/assets/page-renderer.js",
+    "runtime_source_blob": "252b5c9448a675b54db4d4113e1af5cb873dbeab",
+    "test_source_blob_before": "cdc09b50de40343a81ec2f7df4de1f46f214710a",
+    "test_source_blob_after": "8c0faaac78ba000c9f79503c5d868c9e80316e7e",
+    "verified_contract": "The rendered external privacy-notice link retains its clean HTTPS destination, remains outside the consent checkbox label, and has exactly noopener noreferrer; the page continues to require consent before submission.",
+    "save_publish": "unchanged and separate",
+    "production_data_changed": false,
+    "dependencies_added": false
+  },
+  "checks": {
+    "npm run test:forms:browser": "PASS — 13/13 tests across public-form, Editor Forms Inspector, and Admin Forms inbox. The first run was blocked by sandbox EPERM on 127.0.0.1; rerun with reviewer-approved local test execution passed.",
+    "python3 tests/plan-contract.test.py": "PASS — 17/17",
+    "python3 scripts/check-canonical-plan.py": "PASS — one complete 13-part master and 396 source mappings; functional acceptance remains NOT CERTIFIED",
+    "python3 scripts/audit-active-plan-point.py": "PASS — cursor 77.44.7.D; acceptance remains NOT CERTIFIED",
+    "python3 scripts/build-feature-traceability.py --check": "PASS — 396/396 mappings",
+    "git diff --check": "PASS",
+    "npm run test:forms": "Previously verified on the unchanged contract/route/migration source at the immediately preceding test-only commit: PASS 5/5 files; not repeated because only browser test/docs changed.",
+    "new GitHub Actions / CI run": "NOT RUN; test/docs-only change used [skip ci] policy"
+  },
+  "branch_and_production_readback": {
+    "branch_before_change": "6af92ee643257479b3e4c481e10a685901cb9687",
+    "unchanged_runtime_source": "239378f991e3b30f13e7d746a01e50278309c57f",
+    "exact_source_editor_core_run": "46316895502 COMPLETED / SUCCESS for runtime SHA 239378f991e3b30f13e7d746a01e50278309c57f; it does not include this newly added browser assertion",
+    "cloudflare_deployment": "e430ed88-2b38-4aed-976d-51b309f83a91",
+    "worker_version": "f2ce4a0b-16a9-4875-9936-1dd5a1b77f9c",
+    "worker_traffic_percent": 100,
+    "runtime_deploy_for_follow_up": "not required; no runtime or public asset changed"
+  },
+  "plan_and_work_rules": {
+    "files": [
+      "AGENTS.md",
+      "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+    ],
+    "changes": [
+      "Parallel agents receive independent explicit acceptance/evidence/file scope; one writer per shared file.",
+      "After a validated batch, start the next dependency-ready OPEN canonical item in order; continue independent authorized work behind a blocker.",
+      "Reuse exact-SHA checks only with unchanged inputs; otherwise rerun affected tests, while retaining all security and release gates."
+    ],
+    "plan_order_changed": false,
+    "full_editor_manual_and_physical_acceptance": "deferred until complete Editor scope",
+    "agents_blob_before": "5d59cb0b4887d7f72689c299d0fd8afa165839d7",
+    "agents_blob_after": "b876927bb17d7ff290d6e459f04394e1a1d1acfe",
+    "canonical_plan_blob_before": "dbdacc272e511863ec77c98fa544fd5dc1274d6c",
+    "canonical_plan_blob_after": "38a55f0f1bc6ac7c85e0f81a794ff9db7bc686ab"
+  },
+  "metrics_run": "20261130031338-99a8000c",
+  "plan_status": "D-06, D-01–D-07 and the complete Visual Editor remain OPEN / NOT CERTIFIED. Consent withdrawal/data-subject deletion semantics remain a product/privacy blocker; no destructive route or production D1 write was invented.",
+  "cost": "0 Ft; no new dependency, paid service, CI dispatch, Worker deploy, production D1 mutation, or R2 operation"
+}

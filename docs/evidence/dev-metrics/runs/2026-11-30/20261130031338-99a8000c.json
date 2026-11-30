@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261130031338-99a8000c",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-11-30T03:13:38.556Z",
+  "finished_at": "2026-11-30T03:27:19.695Z",
+  "wall_seconds": 821,
+  "paused_seconds": 0,
+  "measured_seconds": 821,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Added external Forms privacy-link noopener/noreferrer browser regression; consolidated agent parallelization, change-based tests, and immediate next-open-item rules; refreshed D-06 current plan status without certifying it.",
+  "evidence": [
+    "docs/evidence/editor-d06-privacy-link-referrer-2026-11-30.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "3e24ebcb297b6d01192204623705def230433c3a",
+  "finished_revision": "3e24ebcb297b6d01192204623705def230433c3a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

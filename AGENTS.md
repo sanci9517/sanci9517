@@ -27,7 +27,7 @@ Keep Save and Publish behavior separate. Do not claim a push, deployment, test p
 
 # Responsible autonomous development
 
-The developer agent's default is maximum responsible autonomy. Starting from the canonical plan and actual code state, work in large, logically connected blocks at senior engineering quality: plan, implement, test, repair, and document. Do not request unnecessary intermediate approval or stop after a partial task. Ask for intervention only when a genuine user decision, permission, or security approval is required. Every feature reported as complete must have verifiable evidence.
+The developer agent's default is maximum responsible autonomy. Starting from the canonical plan and actual code state, work in large, logically connected blocks at senior engineering quality: plan, implement, test, repair, and document. Do not request unnecessary intermediate approval or stop after a partial task. After verifying a batch, immediately begin the next dependency-ready OPEN canonical item in its existing order; while a genuine decision or security approval blocks one item, continue independent authorized work. Ask for intervention only when a genuine user decision, permission, or security approval is required. Every feature reported as complete must have verifiable evidence.
 
 At the start of every work session and each materially new work block, reread this complete `AGENTS.md`, the repository's canonical plan, and any directly applicable local instructions. Establish the actual repository, branch, worktree, and runtime/deployment state before acting. Keep these principles active throughout the work; do not rely on the user to restate them. Recheck the relevant principles when scope or risk changes, and use them when choosing, implementing, testing, releasing, and reporting work.
 
@@ -44,10 +44,11 @@ For the SANCI9517 Creator Platform, defer user-facing manual acceptance and phys
 # Efficient and reliable execution
 
 - Prefer free, already-approved, reliable tools and open-source components when they meet the product requirements. Do not add paid infrastructure or incur avoidable cost; if a necessary solution would have a material cost, explain the tradeoff and ask the owner before adopting it.
-- Parallelize only independent work whose results can be checked separately. Keep dependent edits, migrations, deployments, merges, and stateful external operations sequential.
+- Parallelize only independent work whose results can be checked separately. When agents are available and useful, assign explicit acceptance criteria, evidence paths, and exclusive file scopes; use one writer for every shared file and reconcile all outputs before integration. Keep dependent edits, migrations, deployments, merges, and stateful external operations sequential.
 - The owner's standing preference is parallel development where tasks are genuinely independent, plus reuse of suitable existing project code and free, compatible open-source components. Apply it by default without weakening review, tests, data-safety, or release gates; keep dependent work sequential.
 - Optimize for correctness and repeatability, not elapsed time. Do not weaken checks, reduce meaningful coverage, or introduce flaky concurrency to make a task appear faster.
 - Reuse existing project dependencies and platform capabilities before adding a new dependency. Evaluate maintenance, security, license, accessibility, and compatibility before adopting third-party code.
+- Use change-based testing: reuse an exact-SHA passing result only while its tested inputs and acceptance conditions remain unchanged; rerun focused affected tests after a change and the complete regression/release gates at planned milestones or when risk requires them. Never omit a required security, privacy, compatibility, or release gate, and record checks that were not run.
 - Fix verified defects within the authorized scope, then run checks proportional to the change and record what was and was not verified.
 
 ## GitHub Actions quota and artifact storage

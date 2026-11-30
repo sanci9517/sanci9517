@@ -121,7 +121,7 @@
     "tests/browser/admin-media-organization.test.js": "c8be2bd093487861c2fc8dbdeaaac4b22f2aae7a8104e2a4311ffeee167f0850",
     "tests/browser/editor-diagnostics-redaction.test.js": "c534abc0d1f89cf51b929b870017a14c4f039383226137c705f4dd2c1eed1842",
     "tests/browser/editor-element-insertion.test.js": "238ce1f64f459c1d0ab6423f4a660acd72efc63fb8f206e63d02fb149b8884ab",
-    "tests/browser/editor-form-public-page.test.js": "0cdcaa576ced7de34245f2756c57535325e011c8202c8c33ceda8c6773f81a52",
+    "tests/browser/editor-form-public-page.test.js": "3ba70ab356d7dc30ef368fece1533b5ac400a06003ccce6d401eaf18eaa07a86",
     "tests/browser/editor-inspector-breakpoint-lifecycle.test.js": "fb756c7f6fe6e807affa6aa1b8447ae5690a84ebc076bdaaa496abf9c24fa0b9",
     "tests/browser/editor-legacy-media-parity.test.js": "5c18bea8a369b73bcf1f11a7993a8847021c72f8b51ed542f21942593176ecb0",
     "tests/browser/editor-page-load-recovery.test.js": "dd97dfea5b4b92b3b77bc456826a5864cb182147766b270c8134dcb0e77b6370",
