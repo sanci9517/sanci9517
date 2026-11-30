@@ -14,19 +14,37 @@ test('failed page selection restores the active page and draft, then retries wit
   const nodeA=stateA.selection.primaryId;
   execute(stateA,{type:'element.content.set',payload:{nodeId:nodeA,content:'Mentett A'}});
   const pageB=createPage({id:'page-b',name:'B oldal',slug:'b'}),documentB=createDocument(pageB);
+  const pageC=createPage({id:'page-c',name:'C oldal',slug:'c'}),documentC=createDocument(pageC);
+  const pageD=createPage({id:'page-d',name:'D oldal',slug:'d'}),documentD=createDocument(pageD);
   const invalidDocument={...structuredClone(documentB),activePageId:'missing-page'};
   let pageBAttempts=0;
+  const delayedLoads=new Map(),delayedWaiters=new Map();
+  const waitForDelayedLoad=id=>new Promise(resolve=>{
+    if(delayedLoads.has(id)){resolve();return}
+    const waiters=delayedWaiters.get(id)||[];waiters.push(resolve);delayedWaiters.set(id,waiters);
+  });
+  const releaseDelayedLoad=id=>delayedLoads.get(id)?.();
   const requests=[],root=resolve(import.meta.dirname,'../../public');
   const json=(res,data,status=200)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(data))};
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost');
     if(url.pathname==='/api/admin/pages')return json(res,{ok:true,data:url.searchParams.get('archived')==='1'?[]:[
       {id:pageA.id,slug:pageA.slug,title:pageA.name,content:stateA.document,revision:1,isPublished:false},
-      {id:pageB.id,slug:pageB.slug,title:pageB.name,content:documentB,revision:1,isPublished:false}
+      {id:pageB.id,slug:pageB.slug,title:pageB.name,content:documentB,revision:1,isPublished:false},
+      {id:pageC.id,slug:pageC.slug,title:pageC.name,content:documentC,revision:1,isPublished:false},
+      {id:pageD.id,slug:pageD.slug,title:pageD.name,content:documentD,revision:1,isPublished:false}
     ]});
     if(url.pathname==='/api/admin/editor'&&req.method==='GET'){
       const id=url.searchParams.get('pageId');requests.push({method:'GET',id});
       if(id===pageA.id)return json(res,{ok:true,data:{page:{id,document:stateA.document,publishedRevisionId:null},revisions:[{id:'a-r1',version:1}]}});
+      if(id===pageC.id||id===pageD.id){
+        return await new Promise(resolve=>{
+          const document=id===pageC.id?documentC:documentD;
+          delayedLoads.set(id,()=>{json(res,{ok:true,data:{page:{id,document,publishedRevisionId:null},revisions:[{id:`${id}-r1`,version:1}]}});resolve()});
+          for(const wake of delayedWaiters.get(id)||[])wake();
+          delayedWaiters.delete(id);
+        });
+      }
       pageBAttempts++;
       if(pageBAttempts===1)return json(res,{ok:false,error:{message:'A B oldal most nem érhető el.'}},503);
       return json(res,{ok:true,data:{page:{id,document:pageBAttempts===2?invalidDocument:documentB,publishedRevisionId:null},revisions:[{id:'b-r1',version:1}]}});
@@ -71,6 +89,20 @@ test('failed page selection restores the active page and draft, then retries wit
   assert.doesNotMatch(await editor.locator('.page-canvas').innerText(),/A nem mentett helyi piszkozata/,'the successful retry displays B without leaking A draft content');
   assert.equal(requests.filter(request=>request.method==='GET'&&request.id===pageB.id).length,3);
   assert.equal(requests.filter(request=>request.method==='POST').length,0,'recovery and retry never call Save or Publish implicitly');
+  await editor.locator('#pageSelect').selectOption(pageC.id);
+  await waitForDelayedLoad(pageC.id);
+  await editor.locator('#pageSelect').selectOption(pageD.id);
+  await waitForDelayedLoad(pageD.id);
+  releaseDelayedLoad(pageC.id);
+  await editor.waitForTimeout(25);
+  assert.equal(await editor.locator('.page-canvas').getAttribute('data-page-id'),pageB.id,'a response for an older in-flight page choice cannot replace the still-active Canvas');
+  assert.equal(await editor.locator('#pageSelect').inputValue(),pageD.id,'the latest user choice remains selected while its response is pending');
+  releaseDelayedLoad(pageD.id);
+  await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Mentve'&&document.querySelector('#pageSelect')?.value==='page-d');
+  assert.equal(await editor.locator('.page-canvas').getAttribute('data-page-id'),pageD.id,'the most recently requested page wins when network responses arrive out of order');
+  assert.equal(requests.filter(request=>request.method==='GET'&&request.id===pageC.id).length,1);
+  assert.equal(requests.filter(request=>request.method==='GET'&&request.id===pageD.id).length,1);
+  assert.equal(requests.filter(request=>request.method==='POST').length,0,'out-of-order page recovery never performs implicit Save or Publish');
   assert.deepEqual(dialogs,['confirm','alert','confirm','alert','confirm']);
   assert.deepEqual(errors,[]);
 });
