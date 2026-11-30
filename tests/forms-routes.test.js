@@ -509,8 +509,25 @@ test("form inbox returns only unexpired site-scoped rows, records status changes
   assert.equal(payload.items[0].consentText, "Hozzájárulási szöveg");
   const changed = await adminFormsRoute(request(editorToken, "PATCH", "/api/admin/forms", { formId, submissionId, status: "reviewed" }), env, siteId);
   assert.equal(changed.status, 200);
-  assert.equal(db.prepare("SELECT status FROM form_submissions WHERE id=?").get(submissionId).status, "reviewed");
+  const readSubmission = () => db.prepare("SELECT status,reviewed_by,reviewed_at AS reviewedAt FROM form_submissions WHERE id=?").get(submissionId);
+  assert.equal(readSubmission().status, "reviewed");
+  assert.equal(readSubmission().reviewed_by, "editor");
+  assert.ok(readSubmission().reviewedAt, "entering reviewed records the reviewer and timestamp");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.status'").get().n, 1);
+  const reopened = await adminFormsRoute(request(editorToken, "PATCH", "/api/admin/forms", { formId, submissionId, status: "new" }), env, siteId);
+  assert.equal(reopened.status, 200);
+  assert.deepEqual({ ...readSubmission() }, { status: "new", reviewed_by: null, reviewedAt: null },
+    "reopening a submission clears stale review metadata");
+  const archived = await adminFormsRoute(request(editorToken, "PATCH", "/api/admin/forms", { formId, submissionId, status: "archived" }), env, siteId);
+  assert.equal(archived.status, 200);
+  assert.deepEqual({ ...readSubmission() }, { status: "archived", reviewed_by: null, reviewedAt: null },
+    "archiving an unreviewed submission does not claim that it was reviewed");
+  const reviewedAgain = await adminFormsRoute(request(editorToken, "PATCH", "/api/admin/forms", { formId, submissionId, status: "reviewed" }), env, siteId);
+  assert.equal(reviewedAgain.status, 200);
+  assert.equal(readSubmission().reviewed_by, "editor", "reviewing an archived submission records the current reviewer");
+  assert.ok(readSubmission().reviewedAt);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.status'").get().n, 4,
+    "each successful transition remains auditable");
   const editorExport = await adminFormsRoute(request(editorToken, "POST", "/api/admin/forms", { action: "export", formId, query: "" }), env, siteId);
   assert.equal(editorExport.status, 403, "PII export is reserved for an Admin-granted user");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.export'").get().n, 0,

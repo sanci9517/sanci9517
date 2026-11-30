@@ -423,8 +423,11 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
       }
       if (!(["new", "reviewed", "archived"] as unknown[]).includes(body.status)) return error("INVALID_FORM_SUBMISSION_STATUS", 400);
       const changed = await env.DB.batch([
-        env.DB.prepare("UPDATE form_submissions SET status=?,reviewed_by=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=? AND form_id=? AND site_id=? AND status=?")
-          .bind(body.status, grant.id, submissionId, formId, siteId, existing.status),
+        env.DB.prepare(`UPDATE form_submissions SET status=?,
+          reviewed_by=CASE WHEN ?='reviewed' THEN ? ELSE NULL END,
+          reviewed_at=CASE WHEN ?='reviewed' THEN CURRENT_TIMESTAMP ELSE NULL END
+          WHERE id=? AND form_id=? AND site_id=? AND status=?`)
+          .bind(body.status, body.status, grant.id, body.status, submissionId, formId, siteId, existing.status),
         auditAfterChange(env, grant.id, "form.submission.status", "form_submission", submissionId, { formId, status: body.status })
       ]);
       if (Number(changed[0]?.meta?.changes || 0) !== 1) return error("FORM_SUBMISSION_CONFLICT", 409);
