@@ -1525,7 +1525,7 @@ function renderInspector(){
         const fontSizeInput=document.createElement('input');fontSizeInput.type='number';fontSizeInput.min='8';fontSizeInput.max='96';fontSizeInput.step='1';fontSizeInput.value='16';fontSizeInput.setAttribute('aria-label','Betűméret képpontban');fontSizeLabel.append(fontSizeInput);characterTools.append(fontSizeLabel);
         const editor=document.createElement('div');editor.className='richtext-content richtext-editor-surface';
         editor.dataset.textNodeId=node.id;editor.contentEditable=isNodeEffectivelyLocked(page(),node)?'false':'true';applyTextSurfaceStyle(editor,node);editor.spellcheck=true;editor.setAttribute('role','textbox');
-        editor.setAttribute('aria-label','Rich Text szerkesztő');
+        editor.setAttribute('aria-label','Rich Text szerkesztő');editor.setAttribute('aria-multiline','true');
         renderRichTextEditor(editor,currentRichText);
         let linkTargetSelect;
         let richTextDirty=false, savedLinkSelection=richTextBookmark?.nodeId===node.id?richTextBookmark.range:null,

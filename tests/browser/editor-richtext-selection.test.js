@@ -58,6 +58,8 @@ test('Rich Text selection survives consecutive formatting, link edits and draft 
     await page.locator('.inspector-tabs button').nth(1).evaluate(button=>button.click());
     const surface=page.locator('.richtext-editor-surface');
     await surface.waitFor();
+    const accessibleSurface=page.getByRole('textbox',{name:'Rich Text szerkesztő'});
+    assert.equal(await accessibleSurface.getAttribute('aria-multiline'),'true',`Rich Text textbox must advertise its multiline editing model at ${width}px`);
     const toolTabs=page.getByRole('tablist',{name:'Szövegformázási eszközök'});
     const characterTab=toolTabs.getByRole('tab',{name:'Karakter'});
     const tabPanelWiring=await toolTabs.evaluate(tablist=>[...tablist.querySelectorAll('[role="tab"]')].map(tab=>{
