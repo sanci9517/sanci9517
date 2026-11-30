@@ -2,12 +2,12 @@
   "schema_version": 1,
   "kind": "runtime-regression-and-release-evidence",
   "feature": "77.44.7.D / D-06 Forms draft protection during in-flight save",
-  "status": "LOCAL_CHECKS_PASS_RELEASE_PENDING",
-  "observed_at": "2026-11-30T12:35:00Z",
+  "status": "DEPLOYED_EXACT_SHA_CI_PENDING_ACCEPTANCE_OPEN",
+  "observed_at": "2026-11-30T12:48:00Z",
   "repository": "sanci9517/sanci9517",
   "branch": "v2/foundation",
   "base_commit": "efa863b5bb8ac72807c6ee7aa96623aad05d38d5",
-  "runtime_commit": "PENDING_NORMAL_FAST_FORWARD",
+  "runtime_commit": "374035dee3077fe2cc21b139d4224597255c05d1",
   "implementation": [
     "Forms Inspector disables form switching and creation during draft save, marks its editor subtree inert and aria-busy, and restores interactivity/focus after the request.",
     "If the save request fails, the unsaved form definition stays in the editor and can be retried.",
@@ -20,7 +20,9 @@
     "tests/editor-public-asset-cache-bust.test.js",
     "docs/evidence/feature-traceability.json",
     "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
-    "docs/evidence/editor-d06-forms-save-in-flight-2026-11-30.json"
+    "docs/evidence/editor-d06-forms-save-in-flight-2026-11-30.json",
+    "docs/evidence/editor-d06-admin-review-time-csv-2026-11-30.json",
+    "docs/evidence/dev-metrics/runs/2026-11-30/20261130122741-d2b067b3.json"
   ],
   "regression": {
     "before_fix": "FAIL: the Forms selector remained enabled while the save POST was pending; assertion in the new test detected it.",
@@ -88,24 +90,71 @@
   },
   "release_gates": {
     "push": {
-      "status": "NOT_PUSHED",
+      "status": "PUSHED_FAST_FORWARD",
       "branch": "v2/foundation",
-      "base_commit": "efa863b5bb8ac72807c6ee7aa96623aad05d38d5"
+      "base_commit": "efa863b5bb8ac72807c6ee7aa96623aad05d38d5",
+      "runtime_commit": "374035dee3077fe2cc21b139d4224597255c05d1"
     },
     "cloudflare_build": {
-      "status": "NOT_STARTED"
+      "status": "SUCCESS",
+      "check_id": 141855940687,
+      "build_id": "0fada592-76c4-473c-96ca-1271f63fe563"
     },
     "deployment": {
-      "status": "NOT_DEPLOYED"
+      "status": "DEPLOYED_100_PERCENT",
+      "deployment_id": "3a3840d9-77f0-49d0-8656-3381f788508c",
+      "worker_version": "ceed677c-0346-4590-8ace-d35f423fea9c",
+      "traffic_percent": 100
     },
     "exact_sha_github_ci": {
-      "status": "NOT_STARTED"
+      "status": "IN_PROGRESS_EDITOR_CORE",
+      "check_run_total": 7,
+      "successes": [
+        {
+          "name": "Workers Builds: sanci9517-streamer-brand",
+          "check_run_id": 141855940687,
+          "result": "SUCCESS"
+        },
+        {
+          "name": "source-audit",
+          "check_run_id": 141855865340,
+          "result": "SUCCESS"
+        },
+        {
+          "name": "verify",
+          "check_run_id": 141855864425,
+          "result": "SUCCESS"
+        },
+        {
+          "name": "Verify live health and exact changed public source bytes",
+          "check_run_id": 141855863357,
+          "result": "SUCCESS"
+        },
+        {
+          "name": "twitch-integration",
+          "check_run_id": 141855863243,
+          "result": "SUCCESS"
+        },
+        {
+          "name": "canonical-plan",
+          "check_run_id": 141855863151,
+          "result": "SUCCESS"
+        }
+      ],
+      "pending": [
+        {
+          "name": "editor-core",
+          "run_id": 46421011046,
+          "status": "IN_PROGRESS"
+        }
+      ],
+      "aggregate_pass": false
     },
     "production_health": {
-      "status": "NOT_RUN_FOR_THIS_RUNTIME_SHA"
+      "status": "HTTP_200_VERIFIED_DIRECTLY"
     },
     "production_asset_hashes": {
-      "status": "NOT_RUN_FOR_THIS_RUNTIME_SHA"
+      "status": "2_OF_2_CHANGED_EDITOR_ASSETS_MATCH_DIRECTLY"
     }
   },
   "cost_and_data_safety": {
@@ -121,5 +170,24 @@
     "d06": "OPEN / NOT CERTIFIED",
     "full_visual_editor": "OPEN / NOT CERTIFIED",
     "manual_physical_acceptance": "DEFERRED until the full Editor scope is implemented"
+  },
+  "production_health": {
+    "url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health?release=374035dee3077fe2cc21b139d4224597255c05d1",
+    "http_status": 200,
+    "response": "{\"ok\":true,\"service\":\"sanci9517-streamer-brand\",\"version\":\"2.0.0\",\"server\":\"cloudflare-worker\"}",
+    "check_run_id": 141855863357
+  },
+  "production_asset_hashes": {
+    "editor-v2/app.js": {
+      "local_sha256": "e25d788f81a43767e173ce576c473d43ecf5ec46eb13344225131d3a0a59b2c2",
+      "live_sha256": "e25d788f81a43767e173ce576c473d43ecf5ec46eb13344225131d3a0a59b2c2",
+      "match": true
+    },
+    "editor-v2/ui/forms-inspector.js": {
+      "local_sha256": "f999fbb97b644e7bfb43b330a209a228eb524154d16b6430c0e0868e1a6345b5",
+      "live_sha256": "f999fbb97b644e7bfb43b330a209a228eb524154d16b6430c0e0868e1a6345b5",
+      "match": true
+    },
+    "source_smoke_status": "EXACT_SHA_WORKFLOW_SUCCESS"
   }
 }
