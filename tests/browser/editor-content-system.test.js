@@ -1121,6 +1121,60 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
     'published carousel region inherits the exact accessible Inspector name');
   assert.equal(await node(live,'carousel').locator('img').nth(1).getAttribute('alt'),'Márkajel',
     'separate Publish renders the inherited Media Library description on the public carousel slide');
+  // A safe URL never makes an authored CTA with a blank visible name acceptable.
+  // Draft Save/reload remains available, while the existing public snapshot only
+  // changes after the label is repaired and Publish is explicitly requested.
+  for(const type of ['button','link']){
+    const publishedText=await node(live,type).textContent();
+    assert.ok(publishedText.trim(),`${type} starts with a visible published label`);
+    await select(type);
+    const label=editor.locator(`.plain-text-editor[data-text-node-id="${ids[type]}"]`);
+    const beforeBlankEdit=posts.length;
+    await label.fill(' \t\n ');
+    assert.equal(await editor.locator('.editor-publication-warning').isVisible(),true,
+      `${type} shows publication guidance while its visible text is blank`);
+    assert.match(await editor.locator('.editor-publication-warning').textContent(),/Adj meg látható feliratot\./);
+    assert.equal((await node(editor,type).locator('.node-content').textContent()).trim(),'');
+    await editor.locator('#save').click();
+    await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+    assert.equal(posts.length,beforeBlankEdit+1,`${type} blank-label state is saved only as a draft`);
+    assert.equal(posts.at(-1).publish,false);
+    await live.reload();
+    assert.equal((await node(live,type).textContent()).trim(),publishedText.trim(),
+      `${type} draft Save leaves the previous public label untouched`);
+    await editor.reload();
+    await select(type);
+    const reloadedLabel=editor.locator(`.plain-text-editor[data-text-node-id="${ids[type]}"]`);
+    assert.equal(await reloadedLabel.inputValue(),' \t\n ',`${type} draft reload restores the exact blank label`);
+    assert.match(await editor.locator('.editor-publication-warning').textContent(),/Adj meg látható feliratot\./);
+    const beforeBlockedPublish=posts.length;
+    await editor.locator('#publish').click();
+    await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.includes('Adj meg látható feliratot.'));
+    assert.equal(posts.length,beforeBlockedPublish,`${type} blank-label Publish is rejected before a request`);
+    assert.equal((await node(live,type).textContent()).trim(),publishedText.trim(),
+      `${type} rejected Publish does not mutate the published Page Model`);
+    await reloadedLabel.fill(type==='button'?'Tovább':authoredLinkText);
+    assert.equal(await editor.locator('.editor-publication-warning').isHidden(),true,
+      `${type} visible label repair clears publication guidance`);
+    await editor.locator('#save').click();
+    await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+    assert.equal(posts.at(-1).publish,false,`${type} repaired label Save remains distinct from Publish`);
+    await live.reload();
+    assert.equal((await node(live,type).textContent()).trim(),publishedText.trim(),
+      `${type} repaired draft remains private after Save`);
+    await editor.reload();
+    await select(type);
+    assert.equal(await editor.locator(`.plain-text-editor[data-text-node-id="${ids[type]}"]`).inputValue(),
+      type==='button'?'Tovább':authoredLinkText,`${type} repaired draft survives reload before Publish`);
+    const beforeExplicitPublish=posts.length;
+    await editor.locator('#publish').click();
+    await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');
+    assert.equal(posts.length,beforeExplicitPublish+1);
+    assert.equal(posts.at(-1).publish,true,`${type} only reaches the public snapshot after explicit Publish`);
+    await live.reload();
+    assert.equal((await node(live,type).textContent()).trim(),type==='button'?'Tovább':authoredLinkText,
+      `${type} explicit Publish renders the repaired visible label publicly`);
+  }
   // Audio playback controls are part of the authored lifecycle, not merely a
   // renderer default: an incomplete draft may be saved, but must stay private
   // until the required native controls are restored and explicitly Published.

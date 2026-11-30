@@ -208,6 +208,10 @@ test('Inspector publication issue reader mirrors real server required-content ga
  const cases=[
   ['heading',{},'A címsor nem lehet üres.'],
   ['button',{text:'Megnyitás'},'Adj meg hivatkozási célt. Művelet nélküli gomb nem publikálható.'],
+  ['button',{text:'  ',href:'/p/home'},'Adj meg látható feliratot.'],
+  ['link',{text:'\t\n',href:'https://creator.example/story'},'Adj meg látható feliratot.'],
+  ['button',{text:'Tovább',href:'/p/home'},null],
+  ['link',{text:'Történet',href:'https://creator.example/story'},null],
   ['image',{src:'/photo.png'},'Adj meg képleírást, vagy jelöld a képet díszítőnek.'],
   ['image',{src:'/photo.png',alt:'Kép'},null],
   ['audio',{src:'/sound.ogg',controls:false},'A hanglejátszó vezérlőit nem rejtheted el.'],
@@ -255,6 +259,22 @@ test('publication guidance uses the same required-field rule as server publicati
  const complete=probe('heading',{metadata:{contentVersion:1},props:{text:'Valódi címsor'}});
  assert.equal(getPublicationContentGuidance(complete.node),null);
  assert.equal(getPublicationContentGuidance(createNode('heading')),null);
+});
+
+test('authored links and buttons cannot publish without visible text, even with a safe destination',()=>{
+ for(const [type,text,href,ariaLabel] of [['button','', '/p/home',undefined],['button',' \t\n ', '/p/home',undefined],['link',' \t ', 'https://creator.example/story','Külső történet']]){
+  const {document,node,publish}=probe(type,{metadata:{contentVersion:1},props:{text,href,ariaLabel}});
+  const before=structuredClone(document);
+  const guidance=getPublicationContentGuidance(node);
+  assert.deepEqual(guidance,{fieldKey:'text',message:'Adj meg látható feliratot.'},`${type}/${JSON.stringify(text)}`);
+  assert.equal(publish(),'INCOMPLETE_EDITOR_CONTENT',`${type}/${JSON.stringify(text)}`);
+  assert.deepEqual(document,before,'failed publication must preserve the full Page Model');
+ }
+ for(const [type,text,href] of [['button','Tovább','/p/home'],['link','Történet','https://creator.example/story']]){
+  const {node,publish}=probe(type,{metadata:{contentVersion:1},props:{text,href}});
+  assert.equal(getPublicationContentGuidance(node),null,`${type} with a visible label remains publishable`);
+  assert.equal(publish(),null,`${type} with a visible label passes the authoritative server validator`);
+ }
 });
 
 

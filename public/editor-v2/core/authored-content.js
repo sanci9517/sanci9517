@@ -169,6 +169,7 @@ export function getPublicationContentGuidance(node,{pageNodes=null}={}){
   if(node.type==='image'&&(hasMediaSource(p.src)||hasAssetId(p.assetId))&&!p.decorative&&!hasText(p.alt))requireField('alt','Adj meg képleírást, vagy jelöld a képet díszítőnek.');
   if(node.type==='link'&&!safeHref(p.href))requireField('href','Adj meg hivatkozási célt.');
   if(node.type==='button'&&!safeHref(p.href)&&!safePageInteraction(node,pageNodes))requireField('href','Adj meg hivatkozási célt. Művelet nélküli gomb nem publikálható.');
+  if(['link','button'].includes(node.type)&&!hasText(p.text))requireField('text','Adj meg látható feliratot.');
   if(node.type==='heading'&&!hasText(p.text))requireField('text','A címsor nem lehet üres.');
   if(['gallery','carousel'].includes(node.type)&&items.some(item=>item&&typeof item==='object'&&!Array.isArray(item)&&hasInvalidAssetId(item.assetId)))requireField('items','Egy kép Médiatár-azonosítója érvénytelen. Válassz új fájlt, vagy töröld az adott választást.');
   const hasIncompleteMediaItem=item=>!item||typeof item!=='object'||Array.isArray(item)||(!hasMediaSource(item.src)&&!hasAssetId(item.assetId))||!(hasText(item.alt)||hasText(item.caption));

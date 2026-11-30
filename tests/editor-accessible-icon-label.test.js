@@ -158,8 +158,8 @@ test('private editor media previews remain editable but cannot pass Publish or r
   assert.equal(getPublicationContentGuidance(publicAsset),null);
   assert.doesNotThrow(()=>validateElementContent(publicAsset));
 
-  assert.equal(getPublicationContentGuidance({type:'link',metadata:{contentVersion:1},props:{href:'mailto:creator@example.com'}}),null,
+  assert.equal(getPublicationContentGuidance({type:'link',metadata:{contentVersion:1},props:{text:'Írj e-mailt',href:'mailto:creator@example.com'}}),null,
     'media-route filtering does not reject an intentionally supported mailto link');
-  assert.equal(getPublicationContentGuidance({type:'button',metadata:{contentVersion:1},props:{href:'/p/portfolio'}}),null,
+  assert.equal(getPublicationContentGuidance({type:'button',metadata:{contentVersion:1},props:{text:'Portfólió',href:'/p/portfolio'}}),null,
     'ordinary internal links keep the existing publication contract');
 });
