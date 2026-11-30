@@ -3,6 +3,15 @@ const FIELD_TYPES = Object.freeze([
   ["select", "Legördülő választás"], ["radio", "Választógombok"], ["checkbox_group", "Több válasz (jelölőnégyzetek)"], ["date", "Dátum"], ["datetime", "Dátum és idő"], ["checkbox", "Jelölőnégyzet"], ["slider", "Csúszka"]
 ]);
 const clone = value => structuredClone(value);
+const validPrivacyNoticeUrl = value => {
+  if (typeof value !== "string" || !value || value.length > 2_048) return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password && !url.hash;
+  } catch {
+    return false;
+  }
+};
 const defaultDefinition = () => ({
   schemaVersion: 1, name: "Kapcsolat", fields: [
     { id: "email", type: "email", label: "E-mail-cím", required: true, maxLength: 254 },
@@ -87,7 +96,8 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
     editor.replaceChildren();
     renderPreview();
     saveButton.disabled = !selected || selected.status === "archived" || !dirty;
-    publishButton.disabled = !selected || selected.status === "archived" || dirty || selected.publishedVersion === expectedVersion || !selected.definition.consent.privacyUrl;
+    publishButton.disabled = !selected || selected.status === "archived" || dirty || selected.publishedVersion === expectedVersion ||
+      !validPrivacyNoticeUrl(selected.definition.consent.privacyUrl);
     archiveButton.disabled = !selected || selected.status === "archived";
     if (!selected) {
       const hint = document.createElement("p"); hint.textContent = "Hozz létre új űrlapot, vagy válassz a listából. A Page Modelbe csak az űrlapazonosító kerül.";
@@ -340,12 +350,18 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
     const consentVersion = control("input", "Adatkezelési tájékoztató verziója", definition.consent.version, { maxLength: 64 });
     consentVersion.input.oninput = () => { definition.consent.version = consentVersion.input.value; markDirty(); };
     const privacyUrl = control("input", "Adatkezelési tájékoztató HTTPS hivatkozása", definition.consent.privacyUrl || "", { maxLength: 2_048 });
-    privacyUrl.input.type = "url"; privacyUrl.input.oninput = () => { definition.consent.privacyUrl = privacyUrl.input.value; markDirty(); };
-    if (!definition.consent.privacyUrl) {
-      const privacyRequired = document.createElement("p"); privacyRequired.className = "form-inspector-status";
-      privacyRequired.textContent = "Publikáláshoz add meg az adatkezelési tájékoztató HTTPS hivatkozását.";
-      editor.append(privacyRequired);
-    }
+    privacyUrl.input.type = "url";
+    const privacyHint = document.createElement("p"); privacyHint.className = "form-inspector-status";
+    privacyHint.setAttribute("role", "status"); privacyHint.setAttribute("aria-live", "polite");
+    const refreshPrivacyHint = () => {
+      privacyHint.textContent = validPrivacyNoticeUrl(definition.consent.privacyUrl)
+        ? "A HTTPS tájékoztató hivatkozás érvényes. Mentsd a piszkozatot a publikálás előtt."
+        : "Publikáláshoz érvényes HTTPS-címet adj meg felhasználónév, jelszó és URL-töredék nélkül.";
+      privacyHint.hidden = validPrivacyNoticeUrl(definition.consent.privacyUrl);
+    };
+    refreshPrivacyHint();
+    privacyUrl.input.oninput = () => { definition.consent.privacyUrl = privacyUrl.input.value; markDirty(); refreshPrivacyHint(); };
+    editor.append(privacyHint);
     const success = control("input", "Sikeres beküldés üzenete", definition.successMessage, { maxLength: 240 });
     success.input.oninput = () => { definition.successMessage = success.input.value; markDirty(); };
     const retention = control("input", "Beküldések megőrzése (nap)", definition.retentionDays, { type: "number", maxLength: 3 });
@@ -557,8 +573,8 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
   };
   publishButton.onclick = async () => {
     if (!selected || dirty) return;
-    if (!selected.definition.consent.privacyUrl) {
-      announce("Publikálás előtt add meg az adatkezelési tájékoztató HTTPS hivatkozását."); return;
+    if (!validPrivacyNoticeUrl(selected.definition.consent.privacyUrl)) {
+      announce("Publikálás előtt adj meg érvényes HTTPS adatkezelési tájékoztató hivatkozást felhasználónév, jelszó és URL-töredék nélkül."); return;
     }
     publishButton.disabled = true;
     try {

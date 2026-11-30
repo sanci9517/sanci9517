@@ -14,7 +14,7 @@ const definition = {
     { id: "field-2", type: "text", label: "Név", required: true, maxLength: 120 },
     { id: "field-3", type: "textarea", label: "Üzenet", required: false, maxLength: 500 }
   ],
-  consent: { text: "Elfogadom.", version: "privacy-v1" },
+  consent: { text: "Elfogadom.", version: "privacy-v1", privacyUrl: "http://creator.test/privacy" },
   successMessage: "Köszönjük.", retentionDays: 30
 };
 
@@ -97,6 +97,10 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.equal(await preview.getByRole("heading", { name: "Űrlap előnézete" }).count(), 1);
   assert.match(await preview.locator(".form-inspector-preview-notice").textContent(), /nem küld adatot és nem publikál/);
   assert.equal(await preview.locator("form").count(), 0, "the preview has no form or submit lifecycle");
+  const publish = page.getByRole("button", { name: "Űrlap publikálása" });
+  assert.equal(await publish.isDisabled(), true, "an HTTP privacy notice URL cannot be published before any edits");
+  assert.match(await page.locator(".form-inspector-editor .form-inspector-status").textContent(), /érvényes HTTPS/,
+    "the Inspector explains why the legacy HTTP notice must be corrected");
   assert.deepEqual(await preview.locator("input, select, textarea, button").evaluateAll(elements => elements.map(element => element.matches(":disabled"))),
     [true, true, true, true], "every preview control is inert");
   assert.equal(await preview.getByLabel('E-mail "creator"').getAttribute("type"), "email");
@@ -230,8 +234,7 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.deepEqual(pageDraft.props, { formId, formBindingVersion: 1 }, "Inspector edits do not mutate the page draft");
   assert.deepEqual(publishedPageSnapshot.props, {}, "Inspector edits do not mutate the published page snapshot");
 
-  const publish = page.getByRole("button", { name: "Űrlap publikálása" });
-  assert.equal(await publish.isDisabled(), true, "privacy notice is mandatory before publish");
+  assert.equal(await publish.isDisabled(), true, "an HTTP privacy notice URL cannot be published");
   await page.getByLabel("Adatkezelési tájékoztató HTTPS hivatkozása").fill("https://creator.test/privacy");
   assert.equal(await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).isDisabled(), false);
   assert.equal(await publish.isDisabled(), true, "editing the definition must be saved before it can be published");
