@@ -2,8 +2,8 @@
   "schema_version": 1,
   "kind": "runtime-regression-and-release-evidence",
   "feature": "77.44.7.D / D-06 Forms inbox historical schema validation",
-  "status": "LOCAL_CHECKS_AND_PREFLIGHT_PASS_RELEASE_PENDING",
-  "observed_at": "2026-11-30T06:20:50Z",
+  "status": "DEPLOYED_EXACT_SHA_CI_FOLLOWUP_REQUIRED",
+  "observed_at": "2026-11-30T06:25:10Z",
   "repository": "sanci9517/sanci9517",
   "branch": "v2/foundation",
   "base_commit": "9604e2495d4873b411238fd35261aa3320c84dcd",
@@ -42,10 +42,10 @@
   "release_gates": {
     "select_only_production_d1_preflight": "PASS; one SELECT; zero rows written and zero changes",
     "wrangler_deploy_dry_run": "PASS; Wrangler 4.130.0; 206 assets",
-    "normal_fast_forward_push": "PENDING",
-    "exact_sha_github_ci": "PENDING",
-    "cloudflare_deployment": "PENDING",
-    "health_and_asset_hash_smoke": "PENDING"
+    "normal_fast_forward_push": "PASS; branch API verified v2/foundation at ca2480f4e44068b030908be8cf105345de379794",
+    "exact_sha_github_ci": "FOLLOW-UP REQUIRED; plan-contract and active-point audit failed because tests/forms-routes.js fingerprint was stale; crosswalk has been regenerated and local validators pass. Other exact-SHA workflows are still running.",
+    "cloudflare_deployment": "PASS; exact source build succeeded and deployment 2eee492c-e7d5-481e-85e2-f37fe1e66e14 serves Worker version 2b90de7b-bfab-4f6d-b6a1-8a3a9bacccc9 at 100%",
+    "health_and_asset_hash_smoke": "PASS; exact-SHA source smoke run 46365887300 succeeded; direct /api/health returned HTTP 200. This change modifies no public assets."
   },
   "cost": {
     "new_dependencies": 0,
@@ -69,5 +69,47 @@
     "command": "npx wrangler deploy --dry-run",
     "result": "PASS, Wrangler 4.130.0, 206 assets, 501.79 KiB / 122.98 KiB gzip; dry-run exited successfully",
     "note": "Wrangler emitted a read-only log-path EROFS warning but completed the dry run."
+  },
+  "runtime_commit": "ca2480f4e44068b030908be8cf105345de379794",
+  "github": {
+    "branch_head_verified": "ca2480f4e44068b030908be8cf105345de379794",
+    "push": "normal fast-forward from 9604e2495d4873b411238fd35261aa3320c84dcd",
+    "exact_sha_workflows": {
+      "Production Worker source smoke": {
+        "run": 46365887300,
+        "result": "SUCCESS"
+      },
+      "Canonical Creator Platform Plan": {
+        "run": 46365887366,
+        "result": "FAILURE; stale tests/forms-routes.js source fingerprint in traceability JSON"
+      },
+      "Canonical Plan Active Point Audit": {
+        "run": 46365887370,
+        "result": "FAILURE; same stale source fingerprint"
+      },
+      "Editor Core Test": {
+        "run": 46365887362,
+        "result": "IN_PROGRESS"
+      },
+      "F0 baseline checks": {
+        "run": 46365887365,
+        "result": "IN_PROGRESS"
+      },
+      "Twitch Integration Check": {
+        "run": 46365887429,
+        "result": "IN_PROGRESS"
+      }
+    }
+  },
+  "cloudflare": {
+    "build_uuid": "ae1c5038-758e-40fc-8f0a-276b5cd4e379",
+    "result": "SUCCESS",
+    "source_commit": "ca2480f4e44068b030908be8cf105345de379794",
+    "deployment": "2eee492c-e7d5-481e-85e2-f37fe1e66e14",
+    "worker_version": "2b90de7b-bfab-4f6d-b6a1-8a3a9bacccc9",
+    "traffic_percent": 100,
+    "health_url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health?release=ca2480f4e44068b030908be8cf105345de379794",
+    "health_http": 200,
+    "changed_public_assets": []
   }
 }

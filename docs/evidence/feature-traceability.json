@@ -134,7 +134,7 @@
     "tests/editor-public-asset-cache-bust.test.js": "d6a32112bc544e2ae283e8df918b18440cc8c97db6f066f8542178f69c2cb9aa",
     "tests/f0-3-route-integration.test.js": "6e8fefd46eaf7b8c180bcc6bab94136f1023098fa90c20aec32c99386bd21ca7",
     "tests/forms-contract.test.js": "e7f2133a7187caad7ebef5f477ae251864da58f20ac32912938fd46ade826cb1",
-    "tests/forms-routes.test.js": "3a8366695adc2b179b23e9c7eb611a4da5ef3e6c740ca8637930c719af019370",
+    "tests/forms-routes.test.js": "3bbfd3d396d8716d2fc4cf2b13c6c48ecf551b53cb632d7bf5d8e8bdba5d5ca5",
     "tests/media-api.test.js": "0d96e3835336394d6cc18cf075abc0da6926cc42ebc9b985f5b581076796cedb"
   },
   "schema_version": 1,
