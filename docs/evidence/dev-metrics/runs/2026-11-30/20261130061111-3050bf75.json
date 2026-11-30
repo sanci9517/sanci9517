@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261130061111-3050bf75",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-11-30T06:11:11.075Z",
+  "finished_at": "2026-11-30T06:18:44.088Z",
+  "wall_seconds": 453,
+  "paused_seconds": 0,
+  "measured_seconds": 453,
+  "status": "pass",
+  "kind": "docs",
+  "summary": "Recorded the exact-source Editor Core SUCCESS in the canonical plan and machine evidence.",
+  "evidence": [
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+    "docs/evidence/editor-d06-forms-export-richtext-multiline-2026-11-30.json"
+  ],
+  "checks": "Editor Core 46356330848 COMPLETED/SUCCESS; canonical plan 13/13; plan contract 17/17; traceability 396/396; active point audited; diff check PASS",
+  "started_revision": "9604e2495d4873b411238fd35261aa3320c84dcd",
+  "finished_revision": "9604e2495d4873b411238fd35261aa3320c84dcd",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

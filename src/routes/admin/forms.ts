@@ -213,22 +213,40 @@ async function listSubmissions(request: Request, env: Env, siteId: string): Prom
   const requestedLimit = Number(url.searchParams.get("limit") || 50);
   if (!Number.isInteger(requestedLimit)) return error("INVALID_LIMIT", 400);
   const limit = Math.min(100, Math.max(1, requestedLimit));
-  const rows = await env.DB.prepare(`SELECT id,form_id AS formId,form_version AS formVersion,page_id AS pageId,
-      page_revision_id AS pageRevisionId,values_json AS valuesJson,consent_text AS consentText,
-      consent_version AS consentVersion,consent_accepted_at AS consentAcceptedAt,status,
-      received_at AS receivedAt,expires_at AS expiresAt,reviewed_at AS reviewedAt
-    FROM form_submissions
-    WHERE site_id=? AND form_id=? AND expires_at>CURRENT_TIMESTAMP
-      AND (?='' OR lower(values_json) LIKE lower(?) ESCAPE '\\')
-      AND (?='' OR received_at<? OR (received_at=? AND id<?))
-    ORDER BY received_at DESC,id DESC LIMIT ?`)
+  const rows = await env.DB.prepare(`SELECT s.id,s.form_id AS formId,s.form_version AS formVersion,s.page_id AS pageId,
+      s.page_revision_id AS pageRevisionId,s.values_json AS valuesJson,s.consent_text AS consentText,
+      s.consent_version AS consentVersion,s.consent_accepted_at AS consentAcceptedAt,s.status,
+      s.received_at AS receivedAt,s.expires_at AS expiresAt,s.reviewed_at AS reviewedAt,
+      r.definition_json AS definitionJson
+    FROM form_submissions s
+    LEFT JOIN form_revisions r ON r.site_id=s.site_id AND r.form_id=s.form_id AND r.version=s.form_version
+    WHERE s.site_id=? AND s.form_id=? AND s.expires_at>CURRENT_TIMESTAMP
+      AND (?='' OR lower(s.values_json) LIKE lower(?) ESCAPE '\\')
+      AND (?='' OR s.received_at<? OR (s.received_at=? AND s.id<?))
+    ORDER BY s.received_at DESC,s.id DESC LIMIT ?`)
     .bind(siteId, formId, query, submissionSearchPattern(query), beforeTime, beforeTime, beforeTime, beforeId, limit)
     .all<Record<string, unknown>>();
-  const items: Array<Record<string, unknown> & { id: string; receivedAt: string; values: unknown }> = rows.results.map(row => {
-    let values: unknown = {};
-    try { values = JSON.parse(String(row.valuesJson)); } catch { /* malformed legacy payload stays redacted */ }
-    return { ...row, id: String(row.id), receivedAt: String(row.receivedAt), values };
-  });
+  const items: Array<Record<string, unknown> & { id: string; receivedAt: string; values: unknown }> = [];
+  for (const row of rows.results) {
+    let rawDefinition: unknown;
+    let values: unknown;
+    try {
+      rawDefinition = JSON.parse(String(row.definitionJson || "null"));
+      values = JSON.parse(String(row.valuesJson || "null"));
+    } catch {
+      return error("FORM_SUBMISSION_DATA_UNAVAILABLE", 503, "Egy beküldés vagy űrlapséma nem olvasható, ezért a listát nem tudtuk betölteni.");
+    }
+    const definition = normalizeFormDefinition(rawDefinition);
+    if (!definition.ok || !values || typeof values !== "object" || Array.isArray(values)) {
+      return error("FORM_SUBMISSION_DATA_UNAVAILABLE", 503, "Egy beküldés vagy űrlapséma nem érvényes, ezért a listát nem tudtuk betölteni.");
+    }
+    const normalizedSubmission = normalizeFormSubmission(definition.value, { values, consentAccepted: true });
+    if (!normalizedSubmission.ok) {
+      return error("FORM_SUBMISSION_DATA_UNAVAILABLE", 503, "Egy beküldés vagy űrlapséma nem érvényes, ezért a listát nem tudtuk betölteni.");
+    }
+    const { valuesJson: _valuesJson, definitionJson: _definitionJson, ...submission } = row;
+    items.push({ ...submission, id: String(row.id), receivedAt: String(row.receivedAt), values: normalizedSubmission.value.values });
+  }
   const last = items.at(-1);
   return ok({ items, nextCursor: items.length === limit && last ? `${last.receivedAt}|${last.id}` : null });
 }

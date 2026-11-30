@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "kind": "runtime-regression-and-release-evidence",
+  "feature": "77.44.7.D / D-06 Forms inbox historical schema validation",
+  "status": "LOCAL_CHECKS_AND_PREFLIGHT_PASS_RELEASE_PENDING",
+  "observed_at": "2026-11-30T06:20:50Z",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "base_commit": "9604e2495d4873b411238fd35261aa3320c84dcd",
+  "implementation": [
+    "Admin inbox reads each submission schema from the immutable exact site/form/version form revision.",
+    "The existing form-definition and submission normalizers validate and normalize stored values before response.",
+    "A missing schema, malformed JSON, unknown field, invalid field type, or invalid checkbox-group value fails the whole page closed with 503 and no partial rows.",
+    "Internal values_json and definition_json are not returned; no migration, write, R2 operation, or new dependency."
+  ],
+  "changed_files": [
+    "src/routes/admin/forms.ts",
+    "tests/forms-routes.test.js"
+  ],
+  "local_checks": [
+    {
+      "command": "npm run test:forms",
+      "result": "PASS, 5/5 test files"
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS"
+    },
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser",
+      "result": "PASS, 3/3 files and 13/13 Chromium tests"
+    },
+    {
+      "command": "git diff --check",
+      "result": "PASS"
+    },
+    {
+      "command": "npm run test:web013:migration-gate",
+      "result": "PASS; deploy:safe does not apply production migrations"
+    }
+  ],
+  "release_gates": {
+    "select_only_production_d1_preflight": "PASS; one SELECT; zero rows written and zero changes",
+    "wrangler_deploy_dry_run": "PASS; Wrangler 4.130.0; 206 assets",
+    "normal_fast_forward_push": "PENDING",
+    "exact_sha_github_ci": "PENDING",
+    "cloudflare_deployment": "PENDING",
+    "health_and_asset_hash_smoke": "PENDING"
+  },
+  "cost": {
+    "new_dependencies": 0,
+    "new_cost_huf": 0
+  },
+  "scope_limit": "This is one D-06 Forms slice. D-06, D-01–D-07, full Visual Editor scope and manual/physical acceptance remain OPEN / NOT CERTIFIED. Save and Publish remain separate.",
+  "pre_deploy_d1_preflight": {
+    "method": "Cloudflare D1 Query API, SELECT only",
+    "database": "sanci9517-db",
+    "query": "One SELECT over sqlite_master, d1_migrations, form_revisions, and form_submissions",
+    "table_count": 38,
+    "migration_count": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "form_revision_count": 1,
+    "form_submission_count": 0,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false
+  },
+  "wrangler_dry_run": {
+    "command": "npx wrangler deploy --dry-run",
+    "result": "PASS, Wrangler 4.130.0, 206 assets, 501.79 KiB / 122.98 KiB gzip; dry-run exited successfully",
+    "note": "Wrangler emitted a read-only log-path EROFS warning but completed the dry run."
+  }
+}

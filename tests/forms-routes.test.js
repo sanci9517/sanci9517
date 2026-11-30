@@ -564,6 +564,89 @@ test("form inbox returns only unexpired site-scoped rows, records status changes
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.delete'").get().n, 1);
 });
 
+test("form inbox validates historical values against the exact immutable schema version", async t => {
+  const { db, env } = makeDb();
+  t.after(() => db.close());
+  const groupedDefinition = {
+    schemaVersion: 6,
+    name: "published-checkbox-v6",
+    fields: [
+      { id: "email", type: "email", label: "E-mail", required: true, maxLength: 254 },
+      { id: "message", type: "textarea", label: "Üzenet", required: true, maxLength: 2_000 },
+      { id: "topics", type: "checkbox_group", label: "Témák", required: true, options: ["Játék", "Közösség"] }
+    ],
+    consent: { text: "Az üzenet kezeléséhez hozzájárulok.", version: "privacy-v6", privacyUrl: "https://creator.test/privacy" },
+    successMessage: "Köszönöm, megkaptuk.",
+    retentionDays: 30
+  };
+  bindPublishedForm(db, { publishedDefinition: groupedDefinition, draftDefinition: definition(7, "current-draft-v1") });
+  await addSession(db, editorToken, "editor");
+  const submissionId = crypto.randomUUID();
+  db.prepare(`INSERT INTO form_submissions
+    (id,site_id,form_id,form_version,page_id,page_revision_id,values_json,consent_text,consent_version,consent_accepted_at,received_at,expires_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP,?)`)
+    .run(submissionId, siteId, formId, 1, pageId, "page-revision-v1",
+      JSON.stringify({ email: " creator@example.test ", message: " Szia ", topics: ["Játék", "Közösség"] }),
+      "Hozzájárulási szöveg", "privacy-v6", "2026-11-30T12:00:00.000Z", "2999-01-01 00:00:00");
+  const response = await adminFormsRoute(new Request(`https://creator.test/api/admin/forms?submissions=${formId}`, {
+    headers: { Cookie: `sanci9517_session=${editorToken}` }
+  }), env, siteId);
+  assert.equal(response.status, 200);
+  const payload = (await response.json()).data;
+  assert.equal(payload.items.length, 1);
+  assert.deepEqual(payload.items[0].values, {
+    email: "creator@example.test", message: "Szia", topics: ["Játék", "Közösség"]
+  }, "the inbox returns normalized values validated against form_version=1, not the current draft");
+  assert.equal(Object.hasOwn(payload.items[0], "definitionJson"), false);
+  assert.equal(Object.hasOwn(payload.items[0], "valuesJson"), false);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n, 0, "schema validation remains a read-only inbox operation");
+});
+
+test("form inbox fails closed without returning partial rows for corrupt historical data", async t => {
+  const cases = [
+    { name: "unknown field", values: { email: "creator@example.test", message: "Szia", unexpected: "private" } },
+    { name: "invalid field type", values: { email: "creator@example.test", message: "Szia", viewers: "Infinity" } },
+    { name: "invalid checkbox-group options", schemaVersion: 6, values: { email: "creator@example.test", message: "Szia", topics: ["Ismeretlen"] } },
+    { name: "missing immutable revision", values: { email: "creator@example.test", message: "Szia" }, missingRevision: true }
+  ];
+  for (const scenario of cases) await t.test(scenario.name, async subtest => {
+    const { db, env } = makeDb();
+    subtest.after(() => db.close());
+    const formDefinition = scenario.schemaVersion === 6 ? {
+      schemaVersion: 6,
+      name: "published-checkbox-v6",
+      fields: [
+        { id: "email", type: "email", label: "E-mail", required: true, maxLength: 254 },
+        { id: "message", type: "textarea", label: "Üzenet", required: true, maxLength: 2_000 },
+        { id: "topics", type: "checkbox_group", label: "Témák", required: true, options: ["Játék", "Közösség"] }
+      ],
+      consent: { text: "Hozzájárulás", version: "privacy-v6", privacyUrl: "https://creator.test/privacy" },
+      successMessage: "Köszönöm.", retentionDays: 30
+    } : definition(30, "published-v1");
+    bindPublishedForm(db, { publishedDefinition: formDefinition, draftDefinition: formDefinition });
+    await addSession(db, editorToken, "editor");
+    const insert = db.prepare(`INSERT INTO form_submissions
+      (id,site_id,form_id,form_version,page_id,page_revision_id,values_json,consent_text,consent_version,consent_accepted_at,received_at,expires_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`);
+    insert.run(crypto.randomUUID(), siteId, formId, 1, pageId, "page-revision-v1",
+      JSON.stringify({ email: "valid@example.test", message: "Valid" }),
+      "Hozzájárulás", "privacy-v1", "2026-11-30T12:00:00.000Z", "2026-11-28 12:00:00", "2999-01-01 00:00:00");
+    if (scenario.missingRevision) db.exec("PRAGMA foreign_keys=OFF;");
+    insert.run(crypto.randomUUID(), siteId, formId, scenario.missingRevision ? 99 : 1, pageId, "page-revision-v1",
+      JSON.stringify(scenario.values), "Hozzájárulás", "privacy-v1", "2026-11-30T12:00:00.000Z", "2026-11-29 12:00:00", "2999-01-01 00:00:00");
+
+    const response = await adminFormsRoute(new Request(`https://creator.test/api/admin/forms?submissions=${formId}`, {
+      headers: { Cookie: `sanci9517_session=${editorToken}` }
+    }), env, siteId);
+    assert.equal(response.status, 503);
+    const payload = await response.json();
+    assert.equal(payload.error.code, "FORM_SUBMISSION_DATA_UNAVAILABLE");
+    assert.equal(Object.hasOwn(payload, "data"), false, "a valid row is not returned alongside a corrupt row");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n, 2, "the read does not mutate or delete submissions");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n, 0, "a failed inbox read is not logged as successful work");
+  });
+});
+
 test("checkbox-group submissions export as one validated, formula-safe CSV cell", async t => {
   const { db, env } = makeDb();
   t.after(() => db.close());
