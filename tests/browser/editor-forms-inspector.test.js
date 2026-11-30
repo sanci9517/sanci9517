@@ -347,3 +347,56 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.deepEqual(formActions, ["save", "publish", "save", "save", "save", "save"]);
   assert.equal(publishedVersion, 2, "saving date-time never publishes the form or page implicitly");
 });
+
+test("Forms Inspector displays inbox values with historical labels as text", async t => {
+  const historical = {
+    id: "22222222-2222-4222-8222-222222222222", formId, formVersion: 1, pageId: "home", pageRevisionId: "rev-1",
+    status: "new", receivedAt: "2026-11-30T12:00:00.000Z", consentVersion: "privacy-v1",
+    consentAcceptedAt: "2026-11-30T12:00:00.000Z",
+    fields: [{ id: "email", label: "Régi <img src=x onerror=alert(1)>" }, { id: "message", label: "Korábbi kérdés" }],
+    values: { email: "creator@example.test", message: "Régi beküldés" }
+  };
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url, "http://localhost");
+    response.setHeader("Access-Control-Allow-Origin", "*");
+    const json = payload => { response.setHeader("Content-Type", "application/json; charset=utf-8"); response.end(JSON.stringify(payload)); };
+    if (url.pathname === "/") { response.setHeader("Content-Type", "text/html; charset=utf-8"); return response.end("<!doctype html><html><body></body></html>"); }
+    if (url.pathname === "/editor-v2/ui/forms-inspector.js") {
+      response.setHeader("Content-Type", "text/javascript; charset=utf-8");
+      return response.end(await readFile(resolve(import.meta.dirname, "../../public/editor-v2/ui/forms-inspector.js")));
+    }
+    if (url.pathname === "/api/admin/forms" && request.method === "GET" && url.searchParams.has("submissions")) {
+      return json({ ok: true, data: { items: [historical], nextCursor: null } });
+    }
+    if (url.pathname === "/api/admin/forms" && request.method === "GET" && !url.searchParams.has("formId")) {
+      return json({ ok: true, data: [{ id: formId, name: "Kapcsolat", status: "published", currentVersion: 2, publishedVersion: 1 }] });
+    }
+    if (url.pathname === "/api/admin/forms" && request.method === "GET" && url.searchParams.get("formId") === formId) {
+      return json({ ok: true, data: {
+        id: formId, name: "Kapcsolat", status: "published", currentVersion: 2, publishedVersion: 1,
+        definition: { ...structuredClone(definition), fields: [
+          { id: "email", type: "email", label: "Current email", required: true, maxLength: 254 },
+          { id: "message", type: "textarea", label: "Current message", required: true, maxLength: 500 }
+        ] }
+      } });
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", args: ["--no-sandbox"] });
+  t.after(async () => { await browser.close(); await new Promise(resolve => server.close(resolve)); });
+  const page = await browser.newPage();
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.evaluate(async ({ base, formId }) => {
+    const { renderFormsInspector } = await import(`${base}/editor-v2/ui/forms-inspector.js`);
+    document.body.append(renderFormsInspector({ props: { formId, formBindingVersion: 1 } }, {}));
+  }, { base: `http://127.0.0.1:${server.address().port}`, formId });
+  await page.getByText("Beküldések kezelése").click();
+  await page.getByRole("button", { name: "Keresés" }).click();
+  const inbox = page.locator(".form-inspector-inbox-items");
+  await inbox.getByText("Régi beküldés").waitFor();
+  assert.deepEqual(await inbox.locator("dt").allTextContents(), ["Régi <img src=x onerror=alert(1)>", "Korábbi kérdés"]);
+  assert.deepEqual(await inbox.locator("dd").allTextContents(), ["creator@example.test", "Régi beküldés"]);
+  assert.equal(await inbox.locator("img").count(), 0, "historical field labels are displayed as text, never parsed as HTML");
+  assert.equal(await inbox.getByText("Current email").count(), 0, "current draft labels cannot relabel old submission values");
+});

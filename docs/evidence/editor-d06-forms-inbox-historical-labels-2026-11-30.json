@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "kind": "runtime-regression-and-release-evidence",
+  "feature": "77.44.7.D / D-06 Forms inbox historical field labels",
+  "status": "LOCAL_VERIFIED_RELEASE_PENDING",
+  "observed_at": "2026-11-30T06:36:00Z",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "base_commit": "74ab273654fab951ab3047af5822e7078ff13ae5",
+  "implementation": [
+    "The admin inbox returns a strict historical field presentation whitelist (id and label) derived from the exact immutable schema already used to validate each submission.",
+    "The Forms Inspector renders each value with that submission's historical labels, not the mutable current draft labels; arrays display as readable comma-separated text.",
+    "Labels and values use textContent; raw definition_json is not returned and no schema or storage change is made.",
+    "A test proves historical labels survive current-draft reorder/rename and HTML-looking labels remain inert text."
+  ],
+  "changed_files": [
+    "src/routes/admin/forms.ts",
+    "public/editor-v2/ui/forms-inspector.js",
+    "public/editor-v2/app.js",
+    "tests/forms-routes.test.js",
+    "tests/browser/editor-forms-inspector.test.js",
+    "tests/editor-public-asset-cache-bust.test.js",
+    "docs/evidence/feature-traceability.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "local_checks": [
+    { "command": "npm run test:forms", "result": "PASS; 5/5 test files" },
+    { "command": "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser", "result": "PASS; 3/3 files, 14/14 Chromium tests" },
+    { "command": "npm run typecheck", "result": "PASS" },
+    { "command": "npm run test:editor:publish-guard", "result": "PASS; 25/25 tests" },
+    { "command": "node --test tests/editor-public-asset-cache-bust.test.js", "result": "PASS; 1/1" },
+    { "command": "python3 scripts/build-feature-traceability.py --check", "result": "PASS; 396 source mappings" },
+    { "command": "python3 scripts/check-canonical-plan.py", "result": "PASS; 13/13 canonical master files" },
+    { "command": "python3 tests/plan-contract.test.py", "result": "PASS; 17/17" },
+    { "command": "python3 scripts/audit-active-plan-point.py", "result": "PASS; cursor 77.44.7.D, functional acceptance NOT_CERTIFIED" },
+    { "command": "git diff --check", "result": "PASS" }
+  ],
+  "pre_deploy_d1_preflight": {
+    "method": "Cloudflare D1 Query API; one SELECT only",
+    "database": "sanci9517-db",
+    "query_shape": "Bounded aggregate SELECT from sqlite_master, d1_migrations, form_revisions and form_submissions",
+    "table_count": 37,
+    "migration_count": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "form_revision_count": 1,
+    "form_submission_count": 0,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false
+  },
+  "wrangler_dry_run": {
+    "command": "npx wrangler deploy --dry-run",
+    "result": "Read 206 assets; 502.04 KiB / 123.08 KiB gzip; completed --dry-run",
+    "note": "Wrangler 4.130.0 could not write its diagnostic log under read-only /home/agent/.config (EROFS); the dry-run itself completed."
+  },
+  "release_gates": {
+    "normal_fast_forward_push": "PENDING",
+    "exact_sha_github_ci": "PENDING",
+    "cloudflare_deployment": "PENDING",
+    "health_and_asset_hash_smoke": "PENDING"
+  },
+  "cost": { "new_dependencies": 0, "new_cost_huf": 0 },
+  "scope_limit": "This is one Forms inbox display slice. D-06, D-01–D-07, 77.44.7.D, full Visual Editor acceptance remain OPEN / NOT CERTIFIED; manual/physical acceptance remains DEFERRED. Save and Publish remain separate."
+}

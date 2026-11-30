@@ -245,7 +245,15 @@ async function listSubmissions(request: Request, env: Env, siteId: string): Prom
       return error("FORM_SUBMISSION_DATA_UNAVAILABLE", 503, "Egy beküldés vagy űrlapséma nem érvényes, ezért a listát nem tudtuk betölteni.");
     }
     const { valuesJson: _valuesJson, definitionJson: _definitionJson, ...submission } = row;
-    items.push({ ...submission, id: String(row.id), receivedAt: String(row.receivedAt), values: normalizedSubmission.value.values });
+    items.push({
+      ...submission,
+      id: String(row.id),
+      receivedAt: String(row.receivedAt),
+      // Keep the display contract bound to the immutable submission revision.
+      // Never expose the raw schema JSON to the browser.
+      fields: definition.value.fields.map(field => ({ id: field.id, label: field.label })),
+      values: normalizedSubmission.value.values
+    });
   }
   const last = items.at(-1);
   return ok({ items, nextCursor: items.length === limit && last ? `${last.receivedAt}|${last.id}` : null });

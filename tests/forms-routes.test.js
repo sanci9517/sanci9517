@@ -571,15 +571,21 @@ test("form inbox validates historical values against the exact immutable schema 
     schemaVersion: 6,
     name: "published-checkbox-v6",
     fields: [
-      { id: "email", type: "email", label: "E-mail", required: true, maxLength: 254 },
-      { id: "message", type: "textarea", label: "Üzenet", required: true, maxLength: 2_000 },
-      { id: "topics", type: "checkbox_group", label: "Témák", required: true, options: ["Játék", "Közösség"] }
+      { id: "email", type: "email", label: "Korábbi e-mail", required: true, maxLength: 254 },
+      { id: "message", type: "textarea", label: "Korábbi üzenet", required: true, maxLength: 2_000 },
+      { id: "topics", type: "checkbox_group", label: "Korábbi témák", required: true, options: ["Játék", "Közösség"] }
     ],
     consent: { text: "Az üzenet kezeléséhez hozzájárulok.", version: "privacy-v6", privacyUrl: "https://creator.test/privacy" },
     successMessage: "Köszönöm, megkaptuk.",
     retentionDays: 30
   };
-  bindPublishedForm(db, { publishedDefinition: groupedDefinition, draftDefinition: definition(7, "current-draft-v1") });
+  const currentDraft = definition(7, "current-draft-v1");
+  currentDraft.fields = [
+    { ...currentDraft.fields[2], label: "Current viewers" },
+    { ...currentDraft.fields[0], label: "Current email" },
+    { ...currentDraft.fields[1], label: "Current message" }
+  ];
+  bindPublishedForm(db, { publishedDefinition: groupedDefinition, draftDefinition: currentDraft });
   await addSession(db, editorToken, "editor");
   const submissionId = crypto.randomUUID();
   db.prepare(`INSERT INTO form_submissions
@@ -597,6 +603,11 @@ test("form inbox validates historical values against the exact immutable schema 
   assert.deepEqual(payload.items[0].values, {
     email: "creator@example.test", message: "Szia", topics: ["Játék", "Közösség"]
   }, "the inbox returns normalized values validated against form_version=1, not the current draft");
+  assert.deepEqual(payload.items[0].fields, [
+    { id: "email", label: "Korábbi e-mail" },
+    { id: "message", label: "Korábbi üzenet" },
+    { id: "topics", label: "Korábbi témák" }
+  ], "the inbox returns only the historical field labels needed to display this version");
   assert.equal(Object.hasOwn(payload.items[0], "definitionJson"), false);
   assert.equal(Object.hasOwn(payload.items[0], "valuesJson"), false);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n, 0, "schema validation remains a read-only inbox operation");

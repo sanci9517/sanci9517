@@ -397,10 +397,13 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
           heading.textContent = `Beküldés · ${new Date(submission.receivedAt).toLocaleString("hu-HU")}`; card.append(heading);
           const values = submission.values && typeof submission.values === "object" ? submission.values : {};
           const list = document.createElement("dl");
-          for (const field of definition.fields) {
+          for (const field of Array.isArray(submission.fields) ? submission.fields : []) {
             if (!Object.hasOwn(values, field.id)) continue;
             const term = document.createElement("dt"); term.textContent = field.label;
-            const value = document.createElement("dd"); value.textContent = typeof values[field.id] === "boolean" ? (values[field.id] ? "Igen" : "Nem") : String(values[field.id] ?? "");
+            const fieldValue = values[field.id];
+            const displayValue = typeof fieldValue === "boolean" ? (fieldValue ? "Igen" : "Nem")
+              : Array.isArray(fieldValue) ? fieldValue.join(", ") : String(fieldValue ?? "");
+            const value = document.createElement("dd"); value.textContent = displayValue;
             list.append(term, value);
           }
           card.append(list);

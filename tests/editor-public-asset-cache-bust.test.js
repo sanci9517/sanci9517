@@ -66,7 +66,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the versioned entry script must request the responsive resolver cache key');
   assert.match(app,/ui\/structured-inspector\.js\?v=20261125-d06-structured-accordion-behavior-v1/,
     'the versioned entry script must request the structured Inspector accessible-name controls, including Accordion');
-  assert.match(app,/ui\/forms-inspector\.js\?v=20261130-d06-privacy-https-publish-guard-v1/,
+  assert.match(app,/ui\/forms-inspector\.js\?v=20261130-d06-inbox-historical-labels-v1/,
     'the versioned entry script must request the active, inert form preview');
   assert.match(app,new RegExp(`ui\/page-interaction-controls\\.js\\?v=${pageInteractionControlsVersion}`),
     'the Editor loads the form-submit action controls');
