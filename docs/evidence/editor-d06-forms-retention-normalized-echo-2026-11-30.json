@@ -1,0 +1,170 @@
+{
+  "schema_version": 1,
+  "kind": "runtime-regression-and-release-evidence",
+  "feature": "77.44.7.D / D-06 Forms Inspector retention normalization echo",
+  "status": "DEPLOYED_EXACT_SHA_SMOKE_PASS_EDITOR_CORE_IN_PROGRESS_ACCEPTANCE_OPEN",
+  "observed_at": "2026-11-30T19:52:26Z",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "base_commit": "8a9c32b9b880327f6fe416d94450f4fc98b85a47",
+  "runtime_commit": "bbcdb2ab3d3f513e4195e2f74d7478c8389df8c6",
+  "implementation": [
+    "When the retention-days control changes, its displayed value is rewritten from the clamped model value so the UI never displays 366 while the saved model contains 365, or a blank while the model defaults to 30.",
+    "The regression asserts 366→365 and blank→30 on blur, verifies explicit Save persists the displayed 365-day value, and confirms no implicit Save/Publish or page-model/published-snapshot mutation occurs.",
+    "No D1 schema, public form behavior, form publication workflow, or Save/Publish separation changed."
+  ],
+  "changed_files": [
+    "public/editor-v2/ui/forms-inspector.js",
+    "public/editor-v2/app.js",
+    "tests/browser/editor-forms-inspector.test.js",
+    "tests/editor-public-asset-cache-bust.test.js",
+    "docs/evidence/feature-traceability.json"
+  ],
+  "changed_public_asset_sha256": {
+    "public/editor-v2/app.js": "2aeaf9bd13dd629ba19f77dc2f3c5726c668c765c8446cbb87524862374c3ecc",
+    "public/editor-v2/ui/forms-inspector.js": "244c8470eab9a26ca3accce0202bb52f1945d0e7d2394b74dade32d20de10054"
+  },
+  "local_checks": [
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 tests/browser/editor-forms-inspector.test.js tests/editor-public-asset-cache-bust.test.js",
+      "result": "PASS; 3 Forms Inspector Chromium tests and 4 cache-bust tests; the new assertion failed on pre-fix source and passed after the fix."
+    },
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser",
+      "result": "PASS; 3 browser files, 17/17 Chromium tests."
+    },
+    {
+      "command": "npm run test:forms",
+      "result": "PASS; 7/7 test files."
+    },
+    {
+      "command": "npm run test:editor",
+      "result": "PASS; 12/12 preferences, 4/4 Linux subreaper tests, 25/25 Editor unit test files."
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS"
+    },
+    {
+      "command": "python3 scripts/check-canonical-plan.py",
+      "result": "PASS; one complete 13-file master."
+    },
+    {
+      "command": "python3 tests/plan-contract.test.py",
+      "result": "PASS; 17/17."
+    },
+    {
+      "command": "python3 scripts/audit-active-plan-point.py",
+      "result": "PASS; cursor 77.44.7.D; functional acceptance NOT_CERTIFIED."
+    },
+    {
+      "command": "python3 scripts/build-feature-traceability.py --check",
+      "result": "PASS; 396/396 source mappings."
+    },
+    {
+      "command": "npm run test:web013:migration-gate",
+      "result": "PASS; deploy:safe does not apply D1 migrations; 0033 remains review-only."
+    },
+    {
+      "command": "node --check public/editor-v2/app.js && node --check public/editor-v2/ui/forms-inspector.js && git diff --check",
+      "result": "PASS"
+    },
+    {
+      "command": "npx wrangler deploy --dry-run",
+      "result": "PASS; Wrangler 4.130.0 read 206 assets, 533.28 KiB / 130.15 KiB gzip, exited 0; known read-only EROFS Wrangler log warning."
+    }
+  ],
+  "pre_deploy_d1_preflight": {
+    "method": "Cloudflare D1 Query API; SELECT-only",
+    "database": "sanci9517-db",
+    "queries": [
+      "SELECT COUNT(*) AS migration_markers, MAX(name) AS latest_migration, SUM(CASE WHEN name='0033_forms_submission_uploads.sql' THEN 1 ELSE 0 END) AS upload_marker FROM d1_migrations",
+      "SELECT type,name,tbl_name FROM sqlite_master WHERE type IN ('table','index') AND (name LIKE '%form_submission_upload%' OR tbl_name='form_submission_uploads') ORDER BY type,name"
+    ],
+    "migration_markers": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "0033_upload_migration_applied": false,
+    "upload_objects_found": 0,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "no_migration_or_data_write": true
+  },
+  "github": {
+    "branch_head": "bbcdb2ab3d3f513e4195e2f74d7478c8389df8c6",
+    "fast_forward_from": "8a9c32b9b880327f6fe416d94450f4fc98b85a47",
+    "workflow_runs": [
+      {
+        "id": 46495389228,
+        "name": "Editor Core Test",
+        "status": "IN_PROGRESS",
+        "active_step": "Run Editor browser layout regression"
+      },
+      {
+        "id": 46495389254,
+        "name": "Production Worker source smoke",
+        "status": "COMPLETED",
+        "result": "SUCCESS; production health HTTP 200 and exact public source SHA-256 verified."
+      },
+      {
+        "id": 46495389289,
+        "name": "Canonical Plan Active Point Audit",
+        "status": "COMPLETED",
+        "result": "SUCCESS"
+      },
+      {
+        "id": 46495389298,
+        "name": "Canonical Creator Platform Plan",
+        "status": "COMPLETED",
+        "result": "SUCCESS"
+      },
+      {
+        "id": 46495389232,
+        "name": "F0 baseline checks",
+        "status": "COMPLETED",
+        "result": "SUCCESS"
+      },
+      {
+        "id": 46495389500,
+        "name": "Twitch Integration Check",
+        "status": "COMPLETED",
+        "result": "SUCCESS"
+      }
+    ],
+    "cloudflare_build_check": "PENDING"
+  },
+  "cloudflare": {
+    "latest_verified_deployment_before_bbcdb2ab": {
+      "id": "b7742257-95a9-40c5-820a-d9077b70b196",
+      "worker_version": "647f43e6-2ae6-4dee-b31e-78f498f9e6a7",
+      "traffic_percentage": 100
+    },
+    "bbcdb2ab_deployment": {
+      "deployment_id": "f8da4c69-cc37-4713-9571-680e2c65c3c4",
+      "worker_version": "f65ba5e6-eca8-46f4-9133-c933eb07430b",
+      "traffic_percentage": 100
+    },
+    "health_asset_smoke": {
+      "status": "PASS",
+      "workflow_run_id": 46495389254,
+      "health_http": 200,
+      "exact_changed_public_asset_hashes_match": true
+    }
+  },
+  "production_data_mutations": {
+    "d1_migration": false,
+    "d1_write": false,
+    "r2_write_or_delete": false
+  },
+  "cost": {
+    "new_paid_service_or_spend": false,
+    "provider_billing": "UNVERIFIED"
+  },
+  "acceptance": {
+    "d06": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_physical": "DEFERRED until full Editor scope",
+    "save_publish_separate": true
+  },
+  "cloudflare_build_check": "SUCCESS; exact-source Cloudflare build d2466ef0-0bbe-4220-afda-0429420c164e."
+}

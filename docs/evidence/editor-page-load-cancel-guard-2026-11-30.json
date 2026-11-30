@@ -1,0 +1,180 @@
+{
+  "schema_version": 1,
+  "kind": "runtime-regression-and-release-evidence",
+  "feature": "77.44.7.D / Editor page selection cancellation preserves the current draft",
+  "status": "DEPLOYED_EXACT_SHA_CI_COMPLETE_ACCEPTANCE_OPEN",
+  "observed_at": "2026-11-30T19:52:26Z",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "base_commit": "659a74dbee8682b0e4f3fec00ec2b6938feff1a0",
+  "runtime_commit": "8a9c32b9b880327f6fe416d94450f4fc98b85a47",
+  "implementation": [
+    "When a dirty page navigation is cancelled at the discard confirmation, the page-load request sequence is advanced so an older delayed response cannot replace the still-active page or discard its local draft.",
+    "The regression exercises a delayed page C response followed by a cancelled page D selection, then confirms the canvas, selector, dirty Inspector draft and status remain on page A without any Save or Publish request.",
+    "The existing latest-request-wins delayed response case remains covered; Save and Publish handlers and behavior are unchanged."
+  ],
+  "changed_files": [
+    "public/editor-v2/app.js",
+    "public/editor-v2/index.html",
+    "tests/browser/editor-page-load-recovery.test.js",
+    "tests/editor-public-asset-cache-bust.test.js",
+    "docs/evidence/feature-traceability.json"
+  ],
+  "changed_public_asset_sha256": {
+    "public/editor-v2/app.js": "64e4af57014aca7ba4319dd27f9810acc21d14673a55e79b0af1845a9a309543",
+    "public/editor-v2/index.html": "b645fa5bedfc519bc4223996a4c5aae5c2946639245a452f86d76e68c1aabf8b"
+  },
+  "local_checks": [
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 tests/browser/editor-page-load-recovery.test.js tests/editor-public-asset-cache-bust.test.js",
+      "result": "PASS; 1 real Chromium page-load regression and 4 cache-bust tests. Initial sandbox loopback bind was denied; rerun with approved local loopback permission passed."
+    },
+    {
+      "command": "npm run test:editor",
+      "result": "PASS; 12/12 preferences, 4/4 Linux subreaper tests, 25/25 Editor unit test files."
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS"
+    },
+    {
+      "command": "python3 scripts/check-canonical-plan.py",
+      "result": "PASS; one complete 13-file master."
+    },
+    {
+      "command": "python3 tests/plan-contract.test.py",
+      "result": "PASS; 17/17."
+    },
+    {
+      "command": "python3 scripts/audit-active-plan-point.py",
+      "result": "PASS; cursor 77.44.7.D; functional acceptance NOT_CERTIFIED."
+    },
+    {
+      "command": "python3 scripts/build-feature-traceability.py --check",
+      "result": "PASS; 396/396 source mappings."
+    },
+    {
+      "command": "npm run test:web013:migration-gate",
+      "result": "PASS; deploy:safe does not apply migrations and 0033 remains review-only."
+    },
+    {
+      "command": "node --check public/editor-v2/app.js && git diff --check",
+      "result": "PASS"
+    },
+    {
+      "command": "npx wrangler deploy --dry-run",
+      "result": "PASS; Wrangler 4.130.0 read 206 assets, 533.28 KiB / 130.15 KiB gzip, exited 0; emitted known read-only EROFS log-file warning."
+    }
+  ],
+  "pre_deploy_d1_preflight": {
+    "method": "Cloudflare D1 Query API; SELECT-only",
+    "database": "sanci9517-db",
+    "queries": [
+      "SELECT COUNT(*) AS migration_markers, MAX(name) AS latest_migration, SUM(CASE WHEN name='0033_forms_submission_uploads.sql' THEN 1 ELSE 0 END) AS upload_marker FROM d1_migrations",
+      "SELECT type,name,tbl_name FROM sqlite_master WHERE type IN ('table','index') AND (name LIKE '%form_submission_upload%' OR tbl_name='form_submission_uploads') ORDER BY type,name"
+    ],
+    "migration_markers": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "0033_upload_migration_applied": false,
+    "upload_objects_found": 0,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "no_migration_or_data_write": true
+  },
+  "github": {
+    "branch_head": "8a9c32b9b880327f6fe416d94450f4fc98b85a47",
+    "fast_forward_from": "659a74dbee8682b0e4f3fec00ec2b6938feff1a0",
+    "cloudflare_build_check": {
+      "id": 142112429309,
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    "editor_core_check": {
+      "id": 142111683929,
+      "workflow_run_id": 46493392136,
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "completed_at": "2026-11-30T19:47:17Z"
+    },
+    "production_source_smoke_check": {
+      "id": 142111687694,
+      "workflow_run_id": 46493392225,
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    "canonical_plan_check": {
+      "id": 142111685204,
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    "source_audit_check": {
+      "id": 142111683990,
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    "verify_check": {
+      "id": 142111684086,
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    "twitch_check": {
+      "id": 142111685314,
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    "prior_659a_editor_core": {
+      "id": 142103277005,
+      "status": "IN_PROGRESS"
+    },
+    "canonical_plan_workflow_run_id": 46493392376,
+    "canonical_plan_conclusion": "SUCCESS",
+    "active_point_audit_workflow_run_id": 46493392117,
+    "active_point_audit_conclusion": "SUCCESS",
+    "f0_workflow_run_id": 46493392216,
+    "f0_conclusion": "SUCCESS",
+    "twitch_workflow_run_id": 46493392510,
+    "twitch_conclusion": "SUCCESS",
+    "cloudflare_build_id": "60b9c765-79cb-4411-b59c-f42afab685dc",
+    "hosted_exact_sha_ci": "PASS; all seven exact-SHA checks are completed successfully, including Editor Core run 46493392136."
+  },
+  "cloudflare": {
+    "deployment_id": "b7742257-95a9-40c5-820a-d9077b70b196",
+    "worker_version": "647f43e6-2ae6-4dee-b31e-78f498f9e6a7",
+    "traffic_percentage": 100,
+    "created_on": "2026-11-30T19:17:27.230773Z",
+    "production_health_and_asset_smoke": {
+      "status": "PASS",
+      "workflow_run_id": 46493392225,
+      "check_run_id": 142111687694,
+      "health_http": 200,
+      "health_body": {
+        "ok": true,
+        "service": "sanci9517-streamer-brand",
+        "version": "2.0.0",
+        "server": "cloudflare-worker"
+      },
+      "exact_public_asset_hashes_match": true,
+      "checked_assets": {
+        "public/editor-v2/app.js": "64e4af57014aca7ba4319dd27f9810acc21d14673a55e79b0af1845a9a309543",
+        "public/editor-v2/index.html": "b645fa5bedfc519bc4223996a4c5aae5c2946639245a452f86d76e68c1aabf8b"
+      }
+    },
+    "build_id": "60b9c765-79cb-4411-b59c-f42afab685dc"
+  },
+  "production_data_mutations": {
+    "d1_migration": false,
+    "d1_write": false,
+    "r2_delete_or_write": false
+  },
+  "cost": {
+    "new_paid_service_or_spend": false,
+    "provider_billing": "UNVERIFIED"
+  },
+  "acceptance": {
+    "d06": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_physical": "DEFERRED until full Editor scope",
+    "save_publish_separate": true
+  }
+}

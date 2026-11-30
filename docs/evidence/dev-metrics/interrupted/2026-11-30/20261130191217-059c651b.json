@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261130191217-059c651b",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-11-30T19:12:17.624Z",
+  "abandoned_at": "2026-11-30T19:34:10.808Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "New execution block begins after prior session handoff; previous task CI/release was pending at handoff and elapsed idle time is not measured.",
+  "started_revision": "659a74dbee8682b0e4f3fec00ec2b6938feff1a0",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}
