@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261130072426-3f6e4911",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-11-30T07:24:26.901Z",
+  "finished_at": "2026-11-30T07:32:37.837Z",
+  "wall_seconds": 491,
+  "paused_seconds": 0,
+  "measured_seconds": 491,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Exact-SHA production health and four public asset hash checks passed; Cloudflare deploy verified; five hosted workflows passed but Editor Core remains in progress. Canonical plan and release evidence updated, full Editor CI not certified.",
+  "evidence": [
+    "docs/evidence/editor-d06-forms-error-message-2026-11-30.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "364b04eab15afda0c562ef93fc8ae8ff853d9837",
+  "finished_revision": "364b04eab15afda0c562ef93fc8ae8ff853d9837",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -2,8 +2,8 @@
   "schema_version": 1,
   "kind": "runtime-regression-and-release-evidence",
   "feature": "77.44.7.D / D-06 Forms configurable generic submission failure message",
-  "status": "READY_FOR_RELEASE_PENDING",
-  "observed_at": "2026-11-30T07:17:44Z",
+  "status": "DEPLOYED_EXACT_SHA_HOSTED_EDITOR_CORE_PENDING",
+  "observed_at": "2026-11-30T07:31:06Z",
   "repository": "sanci9517/sanci9517",
   "branch": "v2/foundation",
   "base_commit": "383f15866f65209164bc55fa93f220b1a62eaf70",
@@ -97,11 +97,100 @@
     "note": "Wrangler log path under read-only /home/agent/.config emitted EROFS diagnostic; dry-run still completed."
   },
   "release_gates": {
-    "runtime_commit": "PENDING",
-    "normal_fast_forward_push": "PENDING",
-    "exact_sha_hosted_ci": "PENDING",
-    "cloudflare_build_and_deployment": "PENDING",
-    "exact_sha_production_health_and_public_asset_hashes": "PENDING"
+    "runtime_commit": "364b04eab15afda0c562ef93fc8ae8ff853d9837",
+    "normal_fast_forward_push": {
+      "status": "PASS",
+      "branch": "v2/foundation",
+      "exact_branch_head": "364b04eab15afda0c562ef93fc8ae8ff853d9837",
+      "parent": "383f15866f65209164bc55fa93f220b1a62eaf70"
+    },
+    "exact_sha_hosted_ci": {
+      "status": "PENDING_EDITOR_CORE",
+      "successful_runs": [
+        {
+          "name": "Production Worker source smoke",
+          "run_id": 46372843109,
+          "status": "success"
+        },
+        {
+          "name": "Canonical Creator Platform Plan",
+          "run_id": 46372843267,
+          "status": "success"
+        },
+        {
+          "name": "Canonical Plan Active Point Audit",
+          "run_id": 46372843104,
+          "status": "success"
+        },
+        {
+          "name": "F0 baseline checks",
+          "run_id": 46372843157,
+          "status": "success"
+        },
+        {
+          "name": "Twitch Integration Check",
+          "run_id": 46372843184,
+          "status": "success"
+        }
+      ],
+      "pending_runs": [
+        {
+          "name": "Editor Core Test",
+          "run_id": 46372843282,
+          "status": "in_progress"
+        }
+      ],
+      "aggregate_pass": false
+    },
+    "cloudflare_build_and_deployment": {
+      "status": "PASS",
+      "build_uuid": "c701c810-17c9-478e-bebb-9d8bc8b8e34f",
+      "source_sha": "364b04eab15afda0c562ef93fc8ae8ff853d9837",
+      "build_outcome": "success",
+      "build_command": "npm run typecheck",
+      "deploy_command": "npm run deploy:safe",
+      "deployment_id": "f6ee5b7c-2eef-47ed-90bc-1f3a09dd1a11",
+      "worker_version": "0f57dbc3-7b71-43d7-92c5-9354f7305a40",
+      "worker_version_number": 4254,
+      "traffic_percent": 100
+    },
+    "exact_sha_production_health_and_public_asset_hashes": {
+      "status": "PASS",
+      "health_url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health?release=364b04eab15afda0c562ef93fc8ae8ff853d9837",
+      "health_http": 200,
+      "health_body": {
+        "ok": true,
+        "service": "sanci9517-streamer-brand",
+        "version": "2.0.0",
+        "server": "cloudflare-worker"
+      },
+      "assets": [
+        {
+          "path": "public/editor-v2/app.js",
+          "http": 200,
+          "sha256": "9a8d39b4796f853e5921053786ef50694bc0009aecbcc0cbbfccbb565138ef62",
+          "match": true
+        },
+        {
+          "path": "public/editor-v2/ui/forms-inspector.js",
+          "http": 200,
+          "sha256": "78612964dd1d6d079799359dad04d45ecff5e0b5471330594aef4e431c08998c",
+          "match": true
+        },
+        {
+          "path": "public/assets/page-renderer.js",
+          "http": 200,
+          "sha256": "5140073241ab4b7d3ac11b4cf50cdd8689448c74af1b41efb5c00b3fbba68e95",
+          "match": true
+        },
+        {
+          "path": "public/visual-page.html",
+          "http": 200,
+          "sha256": "74ec2895e30b886915ca18bc25f675f247a0aa1c70d5be216d696b677c784b50",
+          "match": true
+        }
+      ]
+    }
   },
   "cost_and_data_safety": {
     "new_paid_service_or_dependency": false,
@@ -109,5 +198,5 @@
     "production_r2_operation": false,
     "new_cost_huf": 0
   },
-  "scope": "One D-06 Forms feature slice. Full D-06, D-01–D-07, the 77.44.7.D point and full Visual Editor remain OPEN / NOT_CERTIFIED."
+  "scope": "One D-06 Forms feature slice released and directly verified. Full D-06, D-01–D-07, 77.44.7.D, and full Visual Editor remain OPEN / NOT CERTIFIED; full manual/physical acceptance is deferred until full Editor scope is implemented. Exact-SHA Editor Core hosted workflow remains in progress; do not claim aggregate CI PASS."
 }
