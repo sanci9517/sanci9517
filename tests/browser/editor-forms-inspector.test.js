@@ -416,3 +416,86 @@ test("Forms Inspector displays inbox values with historical labels as text", asy
   assert.equal(await inbox.locator("img").count(), 0, "historical field labels are displayed as text, never parsed as HTML");
   assert.equal(await inbox.getByText("Current email").count(), 0, "current draft labels cannot relabel old submission values");
 });
+
+test("Forms Inspector locks the selected draft while Save is pending and restores edits after failure", async t => {
+  let currentVersion = 1;
+  let savedName = definition.name;
+  let saveRequests = 0;
+  let releaseFirstSave;
+  let signalFirstSave;
+  const firstSaveReceived = new Promise(resolve => { signalFirstSave = resolve; });
+  const firstSaveGate = new Promise(resolve => { releaseFirstSave = resolve; });
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url, "http://localhost");
+    const json = (payload, status = 200) => {
+      response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+      response.end(JSON.stringify(payload));
+    };
+    if (url.pathname === "/") { response.setHeader("Content-Type", "text/html; charset=utf-8"); return response.end("<!doctype html><html><body></body></html>"); }
+    if (url.pathname === "/editor-v2/ui/forms-inspector.js") {
+      response.setHeader("Content-Type", "text/javascript; charset=utf-8");
+      return response.end(await readFile(resolve(import.meta.dirname, "../../public/editor-v2/ui/forms-inspector.js")));
+    }
+    if (url.pathname === "/api/admin/forms" && request.method === "GET" && !url.searchParams.has("formId")) {
+      return json({ ok: true, data: [{ id: formId, name: savedName, status: "draft", currentVersion, publishedVersion: null }] });
+    }
+    if (url.pathname === "/api/admin/forms" && request.method === "GET" && url.searchParams.get("formId") === formId) {
+      return json({ ok: true, data: { id: formId, name: savedName, status: "draft", currentVersion, publishedVersion: null, definition: { ...structuredClone(definition), name: savedName } } });
+    }
+    if (url.pathname === "/api/admin/forms" && request.method === "POST") {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      assert.equal(body.action, "save");
+      assert.equal(body.expectedVersion, currentVersion);
+      saveRequests += 1;
+      if (saveRequests === 1) {
+        signalFirstSave();
+        await firstSaveGate;
+        return json({ ok: false, error: { message: "Ideiglenes mentési hiba." } }, 503);
+      }
+      savedName = body.definition.name;
+      currentVersion += 1;
+      return json({ ok: true, data: { id: formId, status: "draft", currentVersion } });
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", args: ["--no-sandbox"] });
+  t.after(async () => { releaseFirstSave(); await browser.close(); await new Promise(resolve => server.close(resolve)); });
+  const page = await browser.newPage();
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  await page.evaluate(async ({ base, formId }) => {
+    const { renderFormsInspector } = await import(`${base}/editor-v2/ui/forms-inspector.js`);
+    document.body.append(renderFormsInspector({ props: { formId, formBindingVersion: 1 } }, {}));
+  }, { base: `http://127.0.0.1:${server.address().port}`, formId });
+
+  const formName = page.getByLabel("Űrlap neve");
+  await formName.fill("Megőrzendő piszkozat");
+  const save = page.getByRole("button", { name: "Űrlap piszkozat mentése" });
+  await save.click();
+  await firstSaveReceived;
+
+  assert.equal(await page.getByLabel("Hozzárendelt űrlap").isDisabled(), true,
+    "changing the selected form while its save is pending could otherwise apply the response to the wrong form");
+  assert.equal(await page.getByRole("button", { name: "Új űrlap létrehozása" }).isDisabled(), true);
+  assert.equal(await page.locator(".form-inspector-editor").evaluate(element => element.inert), true,
+    "the complete editor subtree is non-interactive for the in-flight request snapshot");
+  assert.equal(await page.locator(".form-inspector-editor").getAttribute("aria-busy"), "true",
+    "assistive technology can identify the pending save state");
+
+  releaseFirstSave();
+  await page.getByRole("status").filter({ hasText: "Ideiglenes mentési hiba." }).waitFor();
+  assert.equal(await page.locator(".form-inspector-editor").evaluate(element => element.inert), false,
+    "a failed request restores editor controls");
+  assert.equal(await page.locator(".form-inspector-editor").getAttribute("aria-busy"), null);
+  assert.equal(await formName.inputValue(), "Megőrzendő piszkozat", "a failed request keeps the unsaved value");
+  assert.equal(await page.getByLabel("Hozzárendelt űrlap").isDisabled(), false);
+  assert.equal(await page.getByRole("button", { name: "Új űrlap létrehozása" }).isDisabled(), false);
+  assert.equal(await save.isDisabled(), false, "the retained draft can be retried");
+
+  await save.click();
+  await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v2" }).waitFor();
+  assert.equal(savedName, "Megőrzendő piszkozat");
+  assert.equal(saveRequests, 2);
+});

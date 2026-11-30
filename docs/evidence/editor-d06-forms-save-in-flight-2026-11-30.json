@@ -1,0 +1,125 @@
+{
+  "schema_version": 1,
+  "kind": "runtime-regression-and-release-evidence",
+  "feature": "77.44.7.D / D-06 Forms draft protection during in-flight save",
+  "status": "LOCAL_CHECKS_PASS_RELEASE_PENDING",
+  "observed_at": "2026-11-30T12:35:00Z",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "base_commit": "efa863b5bb8ac72807c6ee7aa96623aad05d38d5",
+  "runtime_commit": "PENDING_NORMAL_FAST_FORWARD",
+  "implementation": [
+    "Forms Inspector disables form switching and creation during draft save, marks its editor subtree inert and aria-busy, and restores interactivity/focus after the request.",
+    "If the save request fails, the unsaved form definition stays in the editor and can be retried.",
+    "The Forms Inspector module cache token was advanced; no D1 schema, submission, consent, retention, public asset, or Publish contract changed."
+  ],
+  "changed_files": [
+    "public/editor-v2/ui/forms-inspector.js",
+    "public/editor-v2/app.js",
+    "tests/browser/editor-forms-inspector.test.js",
+    "tests/editor-public-asset-cache-bust.test.js",
+    "docs/evidence/feature-traceability.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+    "docs/evidence/editor-d06-forms-save-in-flight-2026-11-30.json"
+  ],
+  "regression": {
+    "before_fix": "FAIL: the Forms selector remained enabled while the save POST was pending; assertion in the new test detected it.",
+    "after_fix": "PASS: the pending-save editor is inert and aria-busy, selector/create actions are disabled, and failure preserves the draft and permits retry."
+  },
+  "local_checks": [
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium node --test --test-reporter=spec tests/browser/editor-forms-inspector.test.js",
+      "result": "PASS; 3/3 tests after fix"
+    },
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser",
+      "result": "PASS; 3/3 files, 16/16 tests; local 127.0.0.1-only server permission required"
+    },
+    {
+      "command": "npm run test:forms",
+      "result": "PASS; 5/5 files"
+    },
+    {
+      "command": "npm run test:editor",
+      "result": "PASS; 25/25 Editor unit files, preferences 12/12, Linux subreaper 4/4"
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS"
+    },
+    {
+      "command": "npm run test:web013:migration-gate",
+      "result": "PASS; deploy:safe does not apply D1 migrations"
+    },
+    {
+      "command": "node --check public/editor-v2/ui/forms-inspector.js && node --check public/editor-v2/app.js && git diff --check",
+      "result": "PASS"
+    },
+    {
+      "command": "python3 scripts/build-feature-traceability.py",
+      "result": "PASS; source fingerprints regenerated for changed inputs"
+    }
+  ],
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 Query API; SELECT-only; no user rows queried",
+    "database": "sanci9517-db",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "queries": [
+      "SELECT name FROM pragma_table_info('form_submissions') WHERE name='reviewed_at'",
+      "SELECT id,name,applied_at FROM d1_migrations ORDER BY id DESC LIMIT 3",
+      "SELECT COUNT(*) AS migration_count FROM d1_migrations"
+    ],
+    "reviewed_at_column_present": true,
+    "migration_count": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "production_migration_or_data_write": false
+  },
+  "wrangler_dry_run": {
+    "status": "PASS",
+    "version": "4.130.0",
+    "assets": 206,
+    "total_upload_kib": 503.0,
+    "gzip_kib": 123.3,
+    "exit_code": 0,
+    "deployed": false
+  },
+  "release_gates": {
+    "push": {
+      "status": "NOT_PUSHED",
+      "branch": "v2/foundation",
+      "base_commit": "efa863b5bb8ac72807c6ee7aa96623aad05d38d5"
+    },
+    "cloudflare_build": {
+      "status": "NOT_STARTED"
+    },
+    "deployment": {
+      "status": "NOT_DEPLOYED"
+    },
+    "exact_sha_github_ci": {
+      "status": "NOT_STARTED"
+    },
+    "production_health": {
+      "status": "NOT_RUN_FOR_THIS_RUNTIME_SHA"
+    },
+    "production_asset_hashes": {
+      "status": "NOT_RUN_FOR_THIS_RUNTIME_SHA"
+    }
+  },
+  "cost_and_data_safety": {
+    "new_paid_service_or_dependency": false,
+    "billing_or_quota_usage": "UNVERIFIED; no billing API queried; no paid plan/card/quota/spending-limit setting changed.",
+    "production_d1_migration_or_write": false,
+    "production_r2_operation": false,
+    "new_cost_huf": null,
+    "new_cost_limit_huf": 0,
+    "save_publish_separation_preserved": true
+  },
+  "acceptance": {
+    "d06": "OPEN / NOT CERTIFIED",
+    "full_visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_physical_acceptance": "DEFERRED until the full Editor scope is implemented"
+  }
+}

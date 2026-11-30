@@ -32,6 +32,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const recoveryVersion='20261124-edt042-publish-recovery-safe-label-v1';
   const editorEntryVersion='20261125-edt016-child-reference-limit-v1';
   const editorScriptVersion='20261130-d06-richtext-inline-multiline-accessibility-v1';
+  const formInspectorVersion='20261130-d06-form-save-lock-v1';
   const authoredContentVersion='20261130-d06-cta-label-publication-v1';
   const pageInteractionControlsVersion='20261127-edt039-form-submit-controls-v1';
   const editorTreeVersion='20261126-edt007-canvas-pan-v1';
@@ -66,8 +67,8 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the versioned entry script must request the responsive resolver cache key');
   assert.match(app,/ui\/structured-inspector\.js\?v=20261125-d06-structured-accordion-behavior-v1/,
     'the versioned entry script must request the structured Inspector accessible-name controls, including Accordion');
-  assert.match(app,/ui\/forms-inspector\.js\?v=20261130-d06-form-error-message-v1/,
-    'the versioned entry script must request the active, inert form preview');
+  assert.match(app,new RegExp(`ui\/forms-inspector\\.js\\?v=${formInspectorVersion}`),
+    'the versioned entry script must request the save-locked Forms Inspector');
   assert.match(app,new RegExp(`ui\/page-interaction-controls\\.js\\?v=${pageInteractionControlsVersion}`),
     'the Editor loads the form-submit action controls');
   assert.match(app,new RegExp(`ui\/element-content-controls\\.js\\?v=${authoredContentVersion}`),

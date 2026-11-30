@@ -2,8 +2,8 @@
   "schema_version": 1,
   "kind": "runtime-regression-and-release-evidence",
   "feature": "77.44.7.D / D-06 Forms Admin CSV review timestamp",
-  "status": "DEPLOYED_EXACT_SHA_EDITOR_CORE_CI_PENDING_ACCEPTANCE_OPEN",
-  "observed_at": "2026-11-30T10:55:00Z",
+  "status": "DEPLOYED_EXACT_SHA_ALL_CI_SUCCESS_ACCEPTANCE_OPEN",
+  "observed_at": "2026-11-30T12:28:50Z",
   "repository": "sanci9517/sanci9517",
   "branch": "v2/foundation",
   "base_commit": "6de452a74358344f5e966284129e954a96992ccd",
@@ -21,13 +21,34 @@
     "docs/evidence/dev-metrics/runs/2026-11-30/20261130104730-49238716.json"
   ],
   "local_checks": [
-    { "command": "node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/forms-routes.test.js", "result": "PASS" },
-    { "command": "npm run test:forms", "result": "PASS; 5/5 test files" },
-    { "command": "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser", "result": "PASS; 3/3 files, 15/15 real Chromium tests; required loopback-bind permission was granted for local-only browser tests" },
-    { "command": "npm run typecheck", "result": "PASS" },
-    { "command": "npm run test:web013:migration-gate", "result": "PASS; deploy:safe does not apply D1 migrations" },
-    { "command": "XDG_CONFIG_HOME=/tmp/sanci-wrangler-xdg npm exec -- wrangler deploy --dry-run", "result": "PASS; Wrangler 4.130.0 packaged 206 assets; dry-run exited without deploying" },
-    { "command": "git diff --check", "result": "PASS" }
+    {
+      "command": "node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/forms-routes.test.js",
+      "result": "PASS"
+    },
+    {
+      "command": "npm run test:forms",
+      "result": "PASS; 5/5 test files"
+    },
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser",
+      "result": "PASS; 3/3 files, 15/15 real Chromium tests; required loopback-bind permission was granted for local-only browser tests"
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS"
+    },
+    {
+      "command": "npm run test:web013:migration-gate",
+      "result": "PASS; deploy:safe does not apply D1 migrations"
+    },
+    {
+      "command": "XDG_CONFIG_HOME=/tmp/sanci-wrangler-xdg npm exec -- wrangler deploy --dry-run",
+      "result": "PASS; Wrangler 4.130.0 packaged 206 assets; dry-run exited without deploying"
+    },
+    {
+      "command": "git diff --check",
+      "result": "PASS"
+    }
   ],
   "production_d1_preflight": {
     "method": "Cloudflare D1 Query API; SELECT-only batch",
@@ -81,16 +102,32 @@
       "result": "Exact-SHA workflow passed health and checked the configured public asset byte hashes. This runtime change modified no public assets."
     },
     "exact_sha_github_workflows": {
-      "status": "PENDING_EDITOR_CORE",
+      "status": "ALL_SUCCESS",
       "successful_runs": [
-        { "name": "F0 baseline checks", "run_id": 46404187012, "result": "SUCCESS" },
-        { "name": "Production Worker source smoke", "run_id": 46404187072, "result": "SUCCESS" },
-        { "name": "Twitch Integration Check", "run_id": 46404187273, "result": "SUCCESS" }
+        {
+          "name": "F0 baseline checks",
+          "run_id": 46404187012,
+          "result": "SUCCESS"
+        },
+        {
+          "name": "Production Worker source smoke",
+          "run_id": 46404187072,
+          "result": "SUCCESS"
+        },
+        {
+          "name": "Twitch Integration Check",
+          "run_id": 46404187273,
+          "result": "SUCCESS"
+        },
+        {
+          "name": "Editor Core Test",
+          "run_id": 46404186929,
+          "result": "SUCCESS",
+          "url": "https://github.com/sanci9517/sanci9517/actions/runs/46404186929"
+        }
       ],
-      "pending_runs": [
-        { "name": "Editor Core Test", "run_id": 46404186929, "result": "IN_PROGRESS", "url": "https://github.com/sanci9517/sanci9517/actions/runs/46404186929" }
-      ],
-      "aggregate_pass": false
+      "pending_runs": [],
+      "aggregate_pass": true
     }
   },
   "cost_and_data_safety": {
@@ -106,5 +143,14 @@
     "d06": "OPEN / NOT CERTIFIED",
     "full_visual_editor": "OPEN / NOT CERTIFIED",
     "manual_physical_acceptance": "DEFERRED until the full Editor scope is implemented"
+  },
+  "ci_followup": {
+    "editor_core_run_id": 46404186929,
+    "status": "COMPLETED / SUCCESS",
+    "completed_at": "2026-11-30T11:24:50Z",
+    "check_runs_api": "https://api.github.com/repos/sanci9517/sanci9517/commits/cf60f9e5ae2888e68f9b93f69e48e83894f20afa/check-runs",
+    "total_check_runs": 5,
+    "all_completed_success": true,
+    "followup_commit_requires_ci": false
   }
 }

@@ -61,8 +61,19 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
   let selected = null;
   let expectedVersion = 0;
   let dirty = false;
+  let saving = false;
 
   const announce = text => { status.textContent = text; };
+  const setSaving = active => {
+    saving = active;
+    selector.disabled = active;
+    create.disabled = active;
+    editor.inert = active;
+    if (active) {
+      editor.setAttribute("aria-busy", "true");
+      announce("Az űrlap piszkozatának mentése folyamatban…");
+    } else editor.removeAttribute("aria-busy");
+  };
   const fieldConstraintsValid = () => {
     const errorMessage = selected?.definition.errorMessage;
     if (errorMessage !== undefined && (typeof errorMessage !== "string" || !errorMessage.trim() || errorMessage.length > 240)) return false;
@@ -450,6 +461,10 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
     inboxMore.onclick = () => loadInbox(false);
     inbox.append(inboxSummary, inboxHelp, inboxSearch, inboxSearchButton, inboxStatus, inboxItems, inboxMore);
     editor.append(consent.wrapper, consentVersion.wrapper, privacyUrl.wrapper, success.wrapper, failure.wrapper, retention.wrapper, saveButton, publishButton, archiveButton, inbox);
+    if (saving) {
+      editor.inert = true;
+      editor.setAttribute("aria-busy", "true");
+    }
   }
 
   function renderPreview() {
@@ -576,14 +591,25 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
     finally { create.disabled = false; }
   };
   saveButton.onclick = async () => {
-    if (!selected || !dirty) return;
-    saveButton.disabled = true;
+    if (!selected || !dirty || saving) return;
+    const previousFocus = editor.contains(document.activeElement) ? document.activeElement : null;
+    let saveCommitted = false;
+    setSaving(true);
     try {
       const saved = await jsonCall("save", selected.definition);
+      saveCommitted = true;
       expectedVersion = Number(saved.currentVersion); selected.currentVersion = expectedVersion; selected.status = saved.status; dirty = false;
+      saveButton.disabled = true;
+      publishButton.disabled = selected.status === "archived" || selected.publishedVersion === expectedVersion ||
+        !validPrivacyNoticeUrl(selected.definition.consent.privacyUrl);
       await loadList(selected.id);
       announce(`Űrlap piszkozat mentve: v${expectedVersion}. Az oldal Save és Publish továbbra külön művelet.`);
     } catch (error) { announce(error.message); saveButton.disabled = false; }
+    finally {
+      setSaving(false);
+      if (previousFocus?.isConnected) previousFocus.focus();
+      if (saveCommitted) saveButton.disabled = true;
+    }
   };
   publishButton.onclick = async () => {
     if (!selected || dirty) return;
