@@ -13,6 +13,7 @@ export const MINIMUM_LENGTH_FORM_SCHEMA_VERSION = 5 as const;
 export const CHECKBOX_GROUP_FORM_SCHEMA_VERSION = 6 as const;
 export const DATETIME_FORM_SCHEMA_VERSION = 7 as const;
 export const FORM_ERROR_MESSAGE_SCHEMA_VERSION = 8 as const;
+export const FORM_DEFAULT_VALUE_SCHEMA_VERSION = 9 as const;
 export const DEFAULT_FORM_ERROR_MESSAGE = "A beküldést most nem tudtuk fogadni. Ellenőrizd az adatokat, majd próbáld újra.";
 export const MAX_FORM_FIELDS = 24;
 export const MAX_FORM_OPTIONS = 20;
@@ -23,6 +24,7 @@ export const MAX_FORM_SUBMISSION_BYTES = 12_288;
 export type FormFieldType = "text" | "email" | "tel" | "url" | "number" | "textarea" | "select" | "radio" | "date" | "datetime" | "checkbox" | "checkbox_group" | "slider";
 export type FormFieldCondition = { fieldId: string; equals: string | boolean };
 
+export type FormFieldDefaultValue = string | number | boolean | string[];
 export type FormFieldDefinition = {
   id: string;
   type: FormFieldType;
@@ -36,10 +38,11 @@ export type FormFieldDefinition = {
   max?: number;
   step?: number;
   condition?: FormFieldCondition;
+  defaultValue?: FormFieldDefaultValue;
 };
 
 export type FormDefinition = {
-  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION | typeof MINIMUM_LENGTH_FORM_SCHEMA_VERSION | typeof CHECKBOX_GROUP_FORM_SCHEMA_VERSION | typeof DATETIME_FORM_SCHEMA_VERSION | typeof FORM_ERROR_MESSAGE_SCHEMA_VERSION;
+  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION | typeof MINIMUM_LENGTH_FORM_SCHEMA_VERSION | typeof CHECKBOX_GROUP_FORM_SCHEMA_VERSION | typeof DATETIME_FORM_SCHEMA_VERSION | typeof FORM_ERROR_MESSAGE_SCHEMA_VERSION | typeof FORM_DEFAULT_VALUE_SCHEMA_VERSION;
   name: string;
   fields: FormFieldDefinition[];
   consent: {
@@ -139,7 +142,7 @@ const validEmailFieldValue = (value: string): boolean => {
 
 export function normalizeFormDefinition(input: unknown): FormValidationResult<FormDefinition> {
   if (!isRecord(input) || !hasOnlyKeys(input, ["schemaVersion", "name", "fields", "consent", "successMessage", "errorMessage", "retentionDays"]) ||
-      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION && input.schemaVersion !== MINIMUM_LENGTH_FORM_SCHEMA_VERSION && input.schemaVersion !== CHECKBOX_GROUP_FORM_SCHEMA_VERSION && input.schemaVersion !== DATETIME_FORM_SCHEMA_VERSION && input.schemaVersion !== FORM_ERROR_MESSAGE_SCHEMA_VERSION)) {
+      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION && input.schemaVersion !== MINIMUM_LENGTH_FORM_SCHEMA_VERSION && input.schemaVersion !== CHECKBOX_GROUP_FORM_SCHEMA_VERSION && input.schemaVersion !== DATETIME_FORM_SCHEMA_VERSION && input.schemaVersion !== FORM_ERROR_MESSAGE_SCHEMA_VERSION && input.schemaVersion !== FORM_DEFAULT_VALUE_SCHEMA_VERSION)) {
     return { ok: false, code: "UNSUPPORTED_FORM_SCHEMA_VERSION" };
   }
   const schemaVersion = input.schemaVersion;
@@ -151,7 +154,7 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
   const fields: FormFieldDefinition[] = [];
   const conditions: Array<{ fieldId: string; condition: unknown }> = [];
   for (const raw of input.fields) {
-    if (!isRecord(raw) || !hasOnlyKeys(raw, ["id", "type", "label", "required", "helpText", "options", "maxLength", "minLength", "min", "max", "step", "condition"]) ||
+    if (!isRecord(raw) || !hasOnlyKeys(raw, ["id", "type", "label", "required", "helpText", "options", "maxLength", "minLength", "min", "max", "step", "condition", "defaultValue"]) ||
         typeof raw.id !== "string" || !/^[a-z][a-z0-9_-]{0,39}$/.test(raw.id) || ids.has(raw.id)) {
       return { ok: false, code: "INVALID_FORM_FIELD_ID" };
     }
@@ -242,6 +245,34 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
     } else if (raw.min !== undefined || raw.max !== undefined || raw.step !== undefined) {
       return { ok: false, code: "UNEXPECTED_FORM_FIELD_RANGE", fieldId: raw.id };
     }
+    if (Object.hasOwn(raw, "defaultValue")) {
+      if (schemaVersion < FORM_DEFAULT_VALUE_SCHEMA_VERSION) {
+        return { ok: false, code: "FORM_FIELD_DEFAULT_SCHEMA_VERSION_REQUIRED", fieldId: raw.id };
+      }
+      if ((field.type === "checkbox" && typeof raw.defaultValue !== "boolean") ||
+          ((field.type === "text" || field.type === "email" || field.type === "tel" || field.type === "url" || field.type === "textarea" || field.type === "date" || field.type === "datetime" || field.type === "select" || field.type === "radio") && typeof raw.defaultValue !== "string") ||
+          ((field.type === "number" || field.type === "slider") && typeof raw.defaultValue !== "number") ||
+          (field.type === "checkbox_group" && !Array.isArray(raw.defaultValue))) {
+        return { ok: false, code: "INVALID_FORM_FIELD_DEFAULT", fieldId: raw.id };
+      }
+      // Reuse the submission validator so defaults obey exactly the same type,
+      // format, bounds, option, and length rules as values submitted by people.
+      const defaultDefinition: FormDefinition = {
+        schemaVersion,
+        name: "Default value validation",
+        fields: [{ ...field, required: false, condition: undefined }],
+        consent: { text: "", version: "" },
+        successMessage: "",
+        retentionDays: 1
+      };
+      const normalizedDefault = normalizeFormSubmission(defaultDefinition, {
+        values: { [field.id]: raw.defaultValue }, consentAccepted: true
+      });
+      if (!normalizedDefault.ok || !Object.hasOwn(normalizedDefault.value.values, field.id)) {
+        return { ok: false, code: "INVALID_FORM_FIELD_DEFAULT", fieldId: raw.id };
+      }
+      field.defaultValue = normalizedDefault.value.values[field.id];
+    }
     if (raw.condition !== undefined) conditions.push({ fieldId: raw.id, condition: raw.condition });
     fields.push(field);
   }
@@ -324,7 +355,8 @@ export function normalizeFormSubmission(
     if (field.condition) {
       const source = definition.fields.find(candidate => candidate.id === field.condition!.fieldId);
       // An omitted optional checkbox has the same meaning as an unchecked one.
-      const rawConditionValue = input.values[field.condition.fieldId];
+      const sourceSubmitted = source ? Object.hasOwn(input.values, source.id) : false;
+      const rawConditionValue = sourceSubmitted ? input.values[source!.id] : source?.defaultValue;
       const conditionValue = source?.type === "checkbox" && rawConditionValue === undefined ? false : rawConditionValue;
       // Choice values are trimmed by their normal field validators below. Use
       // that same representation here so whitespace-normalized submissions do
@@ -340,7 +372,9 @@ export function normalizeFormSubmission(
         continue;
       }
     }
-    const value = input.values[field.id];
+    // A default applies only when the request omitted the key. Explicit empty
+    // strings, false, and [] remain intentional user choices.
+    const value = Object.hasOwn(input.values, field.id) ? input.values[field.id] : field.defaultValue;
     const empty = value === undefined || value === null || value === "" || (typeof value === "string" && value.trim() === "");
     if (empty && field.required) return { ok: false, code: "FORM_FIELD_REQUIRED", fieldId: field.id };
     if (empty) continue;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_FORM_ERROR_MESSAGE, FORM_ERROR_MESSAGE_SCHEMA_VERSION, normalizeFormDefinition, normalizeFormSubmission } from "../src/core/forms-contract.ts";
+import { DEFAULT_FORM_ERROR_MESSAGE, FORM_DEFAULT_VALUE_SCHEMA_VERSION, FORM_ERROR_MESSAGE_SCHEMA_VERSION, normalizeFormDefinition, normalizeFormSubmission } from "../src/core/forms-contract.ts";
 
 const validDefinition = () => ({
   schemaVersion: 1,
@@ -72,9 +72,109 @@ test("legacy email field lengths normalize to the address limit without rejectin
   assert.equal(result.value.fields[0].maxLength, 254, "the normalized field cannot advertise an impossible address limit");
 });
 
+test("Forms v9 accepts validated per-type defaults and preserves v1-v8 definitions unchanged", () => {
+  for (let schemaVersion = 1; schemaVersion < FORM_DEFAULT_VALUE_SCHEMA_VERSION; schemaVersion += 1) {
+    const legacy = validDefinition();
+    legacy.schemaVersion = schemaVersion;
+    const normalized = normalizeFormDefinition(legacy);
+    assert.equal(normalized.ok, true, `v${schemaVersion} remains readable`);
+    assert.equal(Object.hasOwn(normalized.value.fields[0], "defaultValue"), false,
+      `legacy defaults are not backfilled during an unrelated edit`);
+  }
+  const requiresV9 = validDefinition();
+  requiresV9.fields[0].defaultValue = "creator@example.com";
+  assert.equal(normalizeFormDefinition(requiresV9).code, "FORM_FIELD_DEFAULT_SCHEMA_VERSION_REQUIRED");
+
+  const v9 = validDefinition();
+  v9.schemaVersion = FORM_DEFAULT_VALUE_SCHEMA_VERSION;
+  v9.fields[0].defaultValue = " creator@example.com ";
+  v9.fields[1].defaultValue = "  Előre kitöltött üzenet  ";
+  v9.fields[2].defaultValue = "Egyéb";
+  v9.fields[3].defaultValue = false;
+  const normalized = normalizeFormDefinition(v9);
+  assert.equal(normalized.ok, true);
+  assert.equal(normalized.value.fields[0].defaultValue, "creator@example.com");
+  assert.equal(normalized.value.fields[1].defaultValue, "Előre kitöltött üzenet");
+  assert.equal(normalized.value.fields[2].defaultValue, "Egyéb");
+  assert.equal(normalized.value.fields[3].defaultValue, false, "false is a valid explicit checkbox default");
+});
+
+test("Forms defaults use submission validation and reject mismatched or invalid values", () => {
+  const cases = [
+    { type: "email", defaultValue: 123 }, { type: "email", defaultValue: "not-an-email" },
+    { type: "email", defaultValue: "x".repeat(255) + "@example.com" },
+    { type: "url", defaultValue: "javascript:alert(1)" }, { type: "date", defaultValue: "2026-02-30" },
+    { type: "datetime", defaultValue: "2026-02-30T09:00" }, { type: "number", defaultValue: "12", min: 0, max: 10 },
+    { type: "number", defaultValue: 1_000_000_000_001, min: 0, max: 10 },
+    { type: "select", defaultValue: "Nem létező választás", options: ["Egyéb"] },
+    { type: "checkbox", defaultValue: "true" },
+    { type: "checkbox_group", defaultValue: ["Egyéb", "Egyéb"], options: ["Egyéb"] }
+  ];
+  for (const candidate of cases) {
+    const value = validDefinition();
+    value.schemaVersion = FORM_DEFAULT_VALUE_SCHEMA_VERSION;
+    value.fields = [{
+      id: "sample", type: candidate.type, label: "Minta", required: false,
+      ...(candidate.options ? { options: candidate.options } : {}),
+      ...(candidate.min !== undefined ? { min: candidate.min } : {}),
+      ...(candidate.max !== undefined ? { max: candidate.max } : {}),
+      ...(["text", "email", "tel", "url", "textarea"].includes(candidate.type) ? { maxLength: candidate.type === "email" ? 254 : 500 } : {}),
+      defaultValue: candidate.defaultValue
+    }];
+    assert.equal(normalizeFormDefinition(value).code, "INVALID_FORM_FIELD_DEFAULT", `${candidate.type} default ${JSON.stringify(candidate.defaultValue)}`);
+  }
+  const minimum = validDefinition();
+  minimum.schemaVersion = FORM_DEFAULT_VALUE_SCHEMA_VERSION;
+  minimum.fields[1].minLength = 4;
+  minimum.fields[1].defaultValue = "Hi";
+  assert.equal(normalizeFormDefinition(minimum).code, "INVALID_FORM_FIELD_DEFAULT");
+  const groupNeedsV6 = validDefinition();
+  groupNeedsV6.schemaVersion = FORM_DEFAULT_VALUE_SCHEMA_VERSION;
+  groupNeedsV6.fields[2].type = "checkbox_group";
+  groupNeedsV6.fields[2].defaultValue = ["Egyéb"];
+  assert.equal(normalizeFormDefinition(groupNeedsV6).ok, true);
+});
+
+test("submission defaults apply only to omitted fields, including conditional values", () => {
+  const raw = validDefinition();
+  raw.schemaVersion = FORM_DEFAULT_VALUE_SCHEMA_VERSION;
+  raw.fields = [
+    { id: "source", type: "checkbox", label: "Részleteket kérek", required: false, defaultValue: true },
+    { id: "details", type: "text", label: "Részletek", required: false, maxLength: 100, condition: { fieldId: "source", equals: true }, defaultValue: "előre kitöltve" },
+    { id: "choice", type: "select", label: "Téma", required: false, options: ["Együttműködés", "Egyéb"], defaultValue: "Egyéb" },
+    { id: "many", type: "checkbox_group", label: "Több", required: false, options: ["A", "B"], defaultValue: ["B"] }
+  ];
+  const normalized = normalizeFormDefinition(raw);
+  assert.equal(normalized.ok, true);
+  const omitted = normalizeFormSubmission(normalized.value, { values: {}, consentAccepted: true });
+  assert.equal(omitted.ok, true);
+  assert.deepEqual(omitted.value.values, { source: true, details: "előre kitöltve", choice: "Egyéb", many: ["B"] });
+
+  const explicit = normalizeFormSubmission(normalized.value, {
+    values: { source: true, details: "", choice: "", many: [] }, consentAccepted: true
+  });
+  assert.equal(explicit.ok, true);
+  assert.deepEqual(explicit.value.values, { source: true, many: [] },
+    "explicit empty choices are not overwritten, while an explicit empty checkbox group remains an array");
+
+  const hidden = structuredClone(raw);
+  hidden.fields[0].defaultValue = false;
+  const hiddenDefinition = normalizeFormDefinition(hidden);
+  assert.equal(hiddenDefinition.ok, true);
+  const hiddenSubmission = normalizeFormSubmission(hiddenDefinition.value, { values: {}, consentAccepted: true });
+  assert.equal(hiddenSubmission.ok, true);
+  assert.deepEqual(hiddenSubmission.value.values, { source: false, choice: "Egyéb", many: ["B"] }, "the hidden conditional default is omitted while independent defaults still apply");
+
+  const hiddenExplicit = normalizeFormSubmission(hiddenDefinition.value, {
+    values: { source: false, details: "forged" }, consentAccepted: true
+  });
+  assert.equal(hiddenExplicit.ok, false);
+  assert.equal(hiddenExplicit.code, "HIDDEN_FORM_FIELD_SUBMITTED", "a hidden default cannot make a forged value acceptable");
+});
+
 test("unsupported versions, field types, duplicate IDs, and external actions fail closed", () => {
   const cases = [
-    value => { value.schemaVersion = 9; },
+    value => { value.schemaVersion = 10; },
     value => { value.fields[0].type = "file"; },
     value => { value.fields[1].id = "email"; },
     value => { value.action = "https://attacker.test/collect"; },

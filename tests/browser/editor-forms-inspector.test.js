@@ -99,7 +99,7 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.equal(await preview.locator("form").count(), 0, "the preview has no form or submit lifecycle");
   const publish = page.getByRole("button", { name: "Űrlap publikálása" });
   assert.equal(await publish.isDisabled(), true, "an HTTP privacy notice URL cannot be published before any edits");
-  assert.match(await page.locator(".form-inspector-editor .form-inspector-status").textContent(), /érvényes HTTPS/,
+  assert.match(await page.getByRole("status").filter({ hasText: "Publikáláshoz érvényes HTTPS-címet" }).textContent(), /érvényes HTTPS/,
     "the Inspector explains why the legacy HTTP notice must be corrected");
   assert.deepEqual(await preview.locator("input, select, textarea, button").evaluateAll(elements => elements.map(element => element.matches(":disabled"))),
     [true, true, true, true], "every preview control is inert");
@@ -362,6 +362,26 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.equal(storedDefinition.errorMessage, "<img src=x onerror=alert(1)> Kérjük, próbáld később újra.");
   assert.deepEqual(formActions, ["save", "publish", "save", "save", "save", "save", "save"]);
   assert.equal(publishedVersion, 2, "saving the new error message does not publish the form");
+
+  const defaultField = cards.nth(6);
+  const defaultToggle = defaultField.getByLabel("Alapérték beállítása");
+  await defaultToggle.check();
+  assert.match(await defaultField.locator(".form-inspector-status").textContent(), /minden látogatónak megjelenik a publikált űrlapon.*beküldésbe/u,
+    "the Inspector warns that a default becomes public authored content and a stored response value");
+  assert.equal(await defaultField.locator(".form-inspector-status").isVisible(), true);
+  assert.equal(await defaultField.getByRole("textbox", { name: "Alapérték" }).getAttribute("type"), "datetime-local",
+    "date-time defaults use the same native local-time editor control");
+  await defaultField.getByRole("textbox", { name: "Alapérték" }).fill("2027-01-02T10:30");
+  assert.equal(await preview.locator('input[type="datetime-local"]').inputValue(), "2027-01-02T10:30",
+    "the inert preview reflects the unsaved default without submitting");
+  assert.equal(await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).isDisabled(), false);
+  await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).click();
+  await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v8" }).waitFor();
+  assert.equal(storedDefinition.schemaVersion, 9, "an explicit default upgrades additively to Forms schema v9");
+  assert.equal(storedDefinition.fields[6].defaultValue, "2027-01-02T10:30");
+  assert.equal(publishedVersion, 2, "saving a default never publishes the form or the page");
+  assert.deepEqual(pageDraft.props, { formId, formBindingVersion: 1 });
+  assert.deepEqual(publishedPageSnapshot.props, {}, "the Page Model stays independently unpublished");
 });
 
 test("Forms Inspector displays inbox values with historical labels as text", async t => {

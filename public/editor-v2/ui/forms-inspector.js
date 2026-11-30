@@ -74,10 +74,38 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
       announce("Az űrlap piszkozatának mentése folyamatban…");
     } else editor.removeAttribute("aria-busy");
   };
+  const defaultValueValid = field => {
+    if (!Object.hasOwn(field, "defaultValue")) return true;
+    const value = field.defaultValue;
+    if (field.type === "checkbox") return typeof value === "boolean" && (!field.required || value === true);
+    if (field.type === "checkbox_group") return Array.isArray(value) && value.length <= 20 &&
+      value.every(item => typeof item === "string" && field.options?.includes(item)) && new Set(value).size === value.length &&
+      (!field.required || value.length > 0);
+    if (field.type === "select" || field.type === "radio") return typeof value === "string" && field.options?.includes(value);
+    if (field.type === "number" || field.type === "slider") {
+      if (typeof value !== "number" || !Number.isFinite(value) || Math.abs(value) > 1_000_000_000_000) return false;
+      if (field.min !== undefined && value < field.min || field.max !== undefined && value > field.max) return false;
+      if (field.type === "slider" && (field.step <= 0 || Math.abs((value - field.min) / field.step - Math.round((value - field.min) / field.step)) > 1e-8)) return false;
+      return true;
+    }
+    if (typeof value !== "string" || !value.trim()) return false;
+    const maxLength = field.maxLength ?? (field.type === "email" ? 254 : field.type === "url" ? 2_048 : field.type === "tel" ? 40 : 4_000);
+    if (value.length > maxLength || field.minLength !== undefined && value.trim().length < field.minLength) return false;
+    if (field.required && !value.trim()) return false;
+    if (field.type === "email") return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+    if (field.type === "url") {
+      try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password; }
+      catch { return false; }
+    }
+    if (field.type === "date") return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+    if (field.type === "datetime") return /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) && !Number.isNaN(Date.parse(value));
+    return true;
+  };
   const fieldConstraintsValid = () => {
     const errorMessage = selected?.definition.errorMessage;
     if (errorMessage !== undefined && (typeof errorMessage !== "string" || !errorMessage.trim() || errorMessage.length > 240)) return false;
     return (selected?.definition.fields || []).every(field => {
+      if (!defaultValueValid(field)) return false;
       if (["select", "radio", "checkbox_group"].includes(field.type) &&
           (!Array.isArray(field.options) || field.options.length < 1 || field.options.length > 20 ||
            field.options.some(option => typeof option !== "string" || !option.trim() || option.trim().length > 120) ||
@@ -178,6 +206,7 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
         const focusFieldId = field.id;
         const previousType = field.type;
         field.type = type.value;
+        if (previousType !== field.type) delete field.defaultValue;
         if (field.type === "slider") {
           if (previousType === "number") { delete field.min; delete field.max; }
           definition.schemaVersion = Math.max(definition.schemaVersion || 1, 3);
@@ -233,12 +262,102 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
         };
         card.append(lengthInput.wrapper, minimumTextLength.wrapper);
       }
+      let defaultEnabledInput = null;
+      let defaultValueEditor = null;
       if (field.type === "select" || field.type === "radio" || field.type === "checkbox_group") {
         const optionsInput = control("textarea", "Választások (soronként egy)", (field.options || []).join("\n"), { maxLength: 2_400 });
         optionsInput.input.rows = 4;
-        optionsInput.input.oninput = () => { field.options = optionsInput.input.value.split("\n").map(value => value.trim()).filter(Boolean).slice(0, 20); refreshConditionValueOptions(field.id); markDirty(); };
+        optionsInput.input.oninput = () => {
+          field.options = optionsInput.input.value.split("\n").map(value => value.trim()).filter(Boolean).slice(0, 20);
+          if (Object.hasOwn(field, "defaultValue")) {
+            if (field.type === "checkbox_group") {
+              field.defaultValue = field.defaultValue.filter(value => field.options.includes(value));
+              if (!field.defaultValue.length) delete field.defaultValue;
+            } else if (!field.options.includes(field.defaultValue)) delete field.defaultValue;
+            if (!Object.hasOwn(field, "defaultValue") && defaultEnabledInput) {
+              defaultEnabledInput.checked = false;
+              defaultValueEditor?.remove(); defaultValueEditor = null;
+            }
+          }
+          refreshConditionValueOptions(field.id); markDirty();
+        };
         card.append(optionsInput.wrapper);
       }
+      const defaultSetting = document.createElement("div"); defaultSetting.className = "form-inspector-default";
+      const defaultToggleLabel = document.createElement("label"); defaultToggleLabel.className = "form-inspector-checkbox";
+      defaultEnabledInput = document.createElement("input"); defaultEnabledInput.type = "checkbox";
+      defaultEnabledInput.checked = Object.hasOwn(field, "defaultValue");
+      defaultEnabledInput.setAttribute("aria-label", "Alapérték beállítása");
+      defaultToggleLabel.append(defaultEnabledInput, document.createTextNode("Alapérték megadása"));
+      const defaultPrivacyHint = document.createElement("p"); defaultPrivacyHint.className = "form-inspector-status";
+      defaultPrivacyHint.textContent = "Az érték minden látogatónak megjelenik a publikált űrlapon, és az üresen hagyott mező válaszaként is bekerül a beküldésbe.";
+      defaultPrivacyHint.hidden = !defaultEnabledInput.checked;
+      const renderDefaultEditor = () => {
+        defaultValueEditor?.remove(); defaultValueEditor = null;
+        if (!defaultEnabledInput.checked) return;
+        const current = field.defaultValue;
+        if (["select", "radio"].includes(field.type)) {
+          const defaultControl = control("select", "Alapérték", current ?? "");
+          const empty = document.createElement("option"); empty.value = ""; empty.textContent = "Válassz…"; defaultControl.input.append(empty);
+          for (const value of field.options || []) { const option = document.createElement("option"); option.value = value; option.textContent = value; defaultControl.input.append(option); }
+          defaultControl.input.value = typeof current === "string" ? current : "";
+          defaultControl.input.onchange = () => { field.defaultValue = defaultControl.input.value; if (!defaultControl.input.value) delete field.defaultValue; markDirty(); renderPreview(); };
+          defaultValueEditor = defaultControl.wrapper;
+        } else if (field.type === "checkbox_group") {
+          const group = document.createElement("fieldset"); group.className = "form-inspector-field-card";
+          const legend = document.createElement("legend"); legend.textContent = "Alapérték"; group.append(legend);
+          for (const value of field.options || []) {
+            const choice = document.createElement("label"); choice.className = "form-inspector-checkbox";
+            const input = document.createElement("input"); input.type = "checkbox"; input.setAttribute("aria-label", `Alapérték: ${value}`);
+            input.checked = Array.isArray(current) && current.includes(value);
+            input.onchange = () => {
+              const next = new Set(Array.isArray(field.defaultValue) ? field.defaultValue : []);
+              if (input.checked) next.add(value); else next.delete(value);
+              field.defaultValue = (field.options || []).filter(option => next.has(option)); markDirty(); renderPreview();
+            };
+            choice.append(input, document.createTextNode(value)); group.append(choice);
+          }
+          defaultValueEditor = group;
+        } else {
+          const isBoolean = field.type === "checkbox";
+          const typeName = isBoolean ? "checkbox" : ["number", "slider"].includes(field.type) ? "number" : ({ email: "email", tel: "tel", url: "url", date: "date", datetime: "datetime-local" })[field.type] || "text";
+          const initial = isBoolean ? false : ["number", "slider"].includes(field.type)
+            ? (field.type === "slider" ? field.min : Math.max(field.min ?? -1_000_000_000_000, Math.min(field.max ?? 1_000_000_000_000, 0))) : "";
+          const defaultControl = control("input", "Alapérték", isBoolean ? "" : current ?? initial, { type: typeName, maxLength: field.type === "url" ? 2048 : field.type === "email" ? 254 : field.type === "tel" ? 40 : 4000 });
+          if (isBoolean) defaultControl.input.checked = current === true;
+          if (field.type === "number") {
+            defaultControl.input.step = "any";
+            if (Number.isFinite(field.min)) defaultControl.input.min = String(field.min);
+            if (Number.isFinite(field.max)) defaultControl.input.max = String(field.max);
+          }
+          if (field.type === "slider") {
+            defaultControl.input.step = String(field.step); defaultControl.input.min = String(field.min); defaultControl.input.max = String(field.max);
+          }
+          defaultControl.input.oninput = () => {
+            field.defaultValue = isBoolean ? defaultControl.input.checked : typeName === "number"
+              ? defaultControl.input.value === "" ? Number.NaN : Number(defaultControl.input.value) : defaultControl.input.value;
+            markDirty();
+          };
+          defaultControl.input.onchange = () => renderPreview();
+          defaultValueEditor = defaultControl.wrapper;
+        }
+        defaultSetting.append(defaultValueEditor);
+      };
+      defaultEnabledInput.onchange = () => {
+        defaultPrivacyHint.hidden = !defaultEnabledInput.checked;
+        if (defaultEnabledInput.checked) {
+          definition.schemaVersion = Math.max(definition.schemaVersion || 1, 9);
+          field.defaultValue = field.type === "checkbox" ? false : field.type === "checkbox_group" ? [] : ["number", "slider"].includes(field.type) ?
+            (field.type === "slider" ? field.min : Math.max(field.min ?? -1_000_000_000_000, Math.min(field.max ?? 1_000_000_000_000, 0))) : "";
+          renderDefaultEditor();
+          markDirty();
+          defaultValueEditor?.querySelector("[aria-label]")?.focus();
+        } else { delete field.defaultValue; renderDefaultEditor(); markDirty(); }
+      };
+      defaultSetting.append(defaultToggleLabel);
+      defaultSetting.append(defaultPrivacyHint);
+      if (defaultEnabledInput.checked) renderDefaultEditor();
+      card.append(defaultSetting);
       if (field.type === "slider") {
         const minInput = control("input", "Csúszka minimumértéke", field.min ?? 0, { type: "number", maxLength: 16 });
         const maxInput = control("input", "Csúszka maximumértéke", field.max ?? 100, { type: "number", maxLength: 16 });
@@ -501,13 +620,17 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
       if (type === "textarea") {
         const control = document.createElement("textarea"); control.rows = 3; control.maxLength = maxLength;
         if (Number.isInteger(field.minLength)) control.minLength = field.minLength;
+        if (typeof field.defaultValue === "string") control.defaultValue = field.defaultValue;
         control.setAttribute("aria-label", label); control.placeholder = label; wrapper.append(control);
       } else if (type === "select") {
         const control = document.createElement("select"); control.setAttribute("aria-label", label);
         const placeholder = document.createElement("option"); placeholder.value = ""; placeholder.textContent = "Válassz…"; control.append(placeholder);
         for (const [optionIndex, value] of (Array.isArray(field.options) ? field.options : []).slice(0, 20).entries()) {
-          const option = document.createElement("option"); option.value = String(optionIndex); option.textContent = String(value); control.append(option);
+          const option = document.createElement("option"); option.value = String(optionIndex); option.textContent = String(value);
+          option.defaultSelected = option.selected = field.defaultValue === value; control.append(option);
         }
+        const placeholderOption = control.options[0];
+        if (placeholderOption) placeholderOption.defaultSelected = placeholderOption.selected = !Object.hasOwn(field, "defaultValue");
         wrapper.append(control);
       } else if (type === "radio" || type === "checkbox_group") {
         const choices = document.createElement("fieldset"); choices.className = "form-inspector-preview-choices";
@@ -516,6 +639,7 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
           const choiceLabel = document.createElement("label");
           const control = document.createElement("input"); control.type = type === "radio" ? "radio" : "checkbox"; control.name = `form-preview-${index}`; control.value = String(optionIndex);
           control.setAttribute("aria-label", `${label}: ${String(value)}`);
+          control.defaultChecked = control.checked = type === "radio" ? field.defaultValue === value : Array.isArray(field.defaultValue) && field.defaultValue.includes(value);
           choiceLabel.append(control, document.createTextNode(String(value))); choices.append(choiceLabel);
         }
         wrapper.append(choices);
@@ -527,12 +651,16 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
         if (type === "datetime") control.step = "60";
         if (type === "slider") {
           control.min = String(field.min ?? 0); control.max = String(field.max ?? 100); control.step = String(field.step ?? 1);
-          control.value = String((Number(field.min ?? 0) + Number(field.max ?? 100)) / 2);
+          control.value = String(field.defaultValue ?? (Number(field.min ?? 0) + Number(field.max ?? 100)) / 2);
         } else if (type === "number") {
           if (Number.isFinite(field.min)) control.min = String(field.min);
           if (Number.isFinite(field.max)) control.max = String(field.max);
           control.step = "any";
         }
+        if (type === "checkbox") control.defaultChecked = control.checked = field.defaultValue === true;
+        else if (type === "number" && typeof field.defaultValue === "number") control.defaultValue = String(field.defaultValue);
+        else if (type !== "slider" && typeof field.defaultValue === "string") control.defaultValue = field.defaultValue;
+        else if (type === "slider" && typeof field.defaultValue === "number") control.defaultValue = String(field.defaultValue);
         if (control.type !== "checkbox" && type !== "slider") { control.maxLength = maxLength; control.placeholder = label; }
         wrapper.append(control);
       }

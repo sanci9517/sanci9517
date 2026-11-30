@@ -236,6 +236,55 @@ test('public form uses the configured generic message for retryable failures as 
   assert.equal(await region.locator('p.creator-form-status[role="status"] img').count(), 0);
 });
 
+test('public Forms v9 initializes per-type defaults and native reset restores them', async t => {
+  const definition = {
+    schemaVersion: 9,
+    name: 'Előre kitöltött megkeresés',
+    fields: [
+      { id: 'source', type: 'checkbox', label: 'Részleteket kérek', required: false, defaultValue: true },
+      { id: 'details', type: 'text', label: 'Részletek', required: false, maxLength: 120, condition: { fieldId: 'source', equals: true }, defaultValue: 'Előre kitöltött kérdés' },
+      { id: 'topic', type: 'select', label: 'Téma', required: false, options: ['Együttműködés', 'Egyéb'], defaultValue: 'Egyéb' },
+      { id: 'interests', type: 'checkbox_group', label: 'Érdeklődés', required: false, options: ['A', 'B'], defaultValue: ['B'] },
+      { id: 'channel', type: 'radio', label: 'Csatorna', required: false, options: ['Discord', 'E-mail'], defaultValue: 'Discord' },
+      { id: 'meeting', type: 'datetime', label: 'Időpont', required: false, defaultValue: '2026-12-01T10:30' },
+      { id: 'viewers', type: 'number', label: 'Nézőszám', required: false, min: 0, max: 100, defaultValue: 12.5 },
+      { id: 'intensity', type: 'slider', label: 'Intenzitás', required: false, min: 0, max: 10, step: 0.5, defaultValue: 6.5 },
+      { id: 'updates', type: 'checkbox', label: 'Kérek híreket', required: false, defaultValue: false }
+    ],
+    consent: { text: 'Elfogadom.', version: 'privacy-v1' }, successMessage: 'Köszönöm.', retentionDays: 30
+  };
+  const f = await fixture(t, { definitionOverride: definition });
+  await f.page.goto(f.base + '/p/forms-test');
+  const region = f.page.getByRole('region', { name: 'Írj a Sanci9517-nek' });
+  await region.waitFor();
+  assert.equal(await region.getByLabel('Részleteket kérek').isChecked(), true);
+  assert.equal(await region.getByRole('textbox', { name: 'Részletek' }).inputValue(), 'Előre kitöltött kérdés');
+  assert.equal(await region.getByLabel('Téma').inputValue(), 'Egyéb');
+  assert.equal(await region.getByRole('group', { name: 'Érdeklődés' }).getByLabel('Érdeklődés: B').isChecked(), true);
+  assert.equal(await region.getByRole('group', { name: 'Csatorna' }).getByLabel('Discord').isChecked(), true);
+  assert.equal(await region.getByLabel('Időpont').inputValue(), '2026-12-01T10:30');
+  assert.equal(await region.getByLabel('Nézőszám').inputValue(), '12.5');
+  assert.equal(await region.getByRole('slider', { name: 'Intenzitás' }).inputValue(), '6.5');
+  assert.equal(await region.getByLabel('Kérek híreket').isChecked(), false, 'false is a real checkbox default');
+
+  await region.getByLabel('Elfogadom.').check();
+  await region.getByRole('button', { name: 'Küldés' }).click();
+  await region.getByRole('status').filter({ hasText: 'Köszönöm.' }).waitFor();
+  assert.deepEqual(f.submissions[0].values, {
+    source: true, details: 'Előre kitöltött kérdés', topic: 'Egyéb', interests: ['B'], channel: 'Discord',
+    meeting: '2026-12-01T10:30', viewers: '12.5', intensity: '6.5', updates: false
+  });
+  assert.equal(await region.getByLabel('Részleteket kérek').isChecked(), true, 'form.reset restores the checkbox default after a successful submit');
+  assert.equal(await region.getByRole('textbox', { name: 'Részletek' }).inputValue(), 'Előre kitöltött kérdés', 'form.reset restores the conditional text default');
+  assert.equal(await region.getByLabel('Téma').inputValue(), 'Egyéb');
+  assert.equal(await region.getByRole('group', { name: 'Érdeklődés' }).getByLabel('Érdeklődés: B').isChecked(), true);
+  assert.equal(await region.getByRole('group', { name: 'Csatorna' }).getByLabel('Discord').isChecked(), true);
+  assert.equal(await region.getByLabel('Időpont').inputValue(), '2026-12-01T10:30');
+  assert.equal(await region.getByLabel('Nézőszám').inputValue(), '12.5');
+  assert.equal(await region.getByRole('slider', { name: 'Intenzitás' }).inputValue(), '6.5');
+  assert.equal(await region.getByLabel('Kérek híreket').isChecked(), false);
+});
+
 test('public Forms v7 date-time input is native, required, and submits its local wall time', async t => {
   const definition = structuredClone(formDefinition);
   definition.schemaVersion = 7;
