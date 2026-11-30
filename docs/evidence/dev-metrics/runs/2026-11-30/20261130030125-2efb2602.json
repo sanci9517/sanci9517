@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261130030125-2efb2602",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-11-30T03:01:25.522Z",
+  "finished_at": "2026-11-30T03:05:34.797Z",
+  "wall_seconds": 249,
+  "paused_seconds": 0,
+  "measured_seconds": 249,
+  "status": "pass",
+  "kind": "test",
+  "summary": "Added D-06 Forms privacy notice URL regression coverage; Forms suite and all plan/traceability gates pass.",
+  "evidence": [
+    "docs/evidence/editor-d06-privacy-notice-url-contract-2026-11-30.json"
+  ],
+  "checks": "npm run test:forms PASS 5/5; plan-contract 17/17; canonical plan and active-point audit PASS; traceability 396/396; git diff --check PASS",
+  "started_revision": "3e24ebcb297b6d01192204623705def230433c3a",
+  "finished_revision": "3e24ebcb297b6d01192204623705def230433c3a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

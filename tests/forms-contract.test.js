@@ -281,6 +281,31 @@ test("consent wording and a bounded retention period are required in the schema"
   }
 });
 
+test("privacy notice URLs must be clean HTTPS links while draft forms may omit one", () => {
+  const allowed = validDefinition();
+  allowed.consent.privacyUrl = "https://creator.test/privacy?lang=hu";
+  const normalized = normalizeFormDefinition(allowed);
+  assert.equal(normalized.ok, true);
+  assert.equal(normalized.value.consent.privacyUrl, allowed.consent.privacyUrl);
+
+  for (const privacyUrl of [
+    "http://creator.test/privacy",
+    "https://user:password@creator.test/privacy",
+    "https://creator.test/privacy#section",
+    "//creator.test/privacy",
+    "javascript:alert(1)",
+    "https://"
+  ]) {
+    const invalid = validDefinition();
+    invalid.consent.privacyUrl = privacyUrl;
+    assert.equal(normalizeFormDefinition(invalid).ok, false, `${privacyUrl} must not be accepted`);
+  }
+
+  const draftWithoutNotice = normalizeFormDefinition(validDefinition());
+  assert.equal(draftWithoutNotice.ok, true, "a draft can be saved before the privacy page is published");
+  assert.equal(Object.hasOwn(draftWithoutNotice.value.consent, "privacyUrl"), false);
+});
+
 test("valid submissions are allowlisted, normalized, and capture explicit consent", () => {
   const result = normalizeFormSubmission(definition(), {
     values: { email: "  creator@example.com ", message: "  Szia!  ", topic: "Egyéb", updates: false },

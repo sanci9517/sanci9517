@@ -1,0 +1,48 @@
+{
+  "schema": "sanci9517.dev-evidence.v1",
+  "date_utc": "2026-11-30",
+  "plan_items": ["77.44.7.D / D-06 Forms"],
+  "status": "LOCAL_REGRESSION_PASS_DOCS_TEST_PUSH_PENDING; D06_OPEN_NOT_CERTIFIED",
+  "repository": "sanci9517/sanci9517",
+  "target_branch": "v2/foundation",
+  "base_branch_sha": "dc1c67c6b516d0d108f5188a060b18554d23d582",
+  "runtime_source_sha": "239378f991e3b30f13e7d746a01e50278309c57f",
+  "finding": "The Forms schema already constrained privacy-notice URLs to HTTPS without credentials or fragments, while draft schemas could omit the URL until publication. The contract test suite did not pin these existing security and draft-compatibility guarantees.",
+  "implementation": {
+    "kind": "test-only regression coverage",
+    "file": "tests/forms-contract.test.js",
+    "behavior": "A regression accepts a clean HTTPS privacy notice with a query string; rejects HTTP, credential-bearing HTTPS, fragment-bearing HTTPS, protocol-relative, javascript and malformed HTTPS values; and preserves valid draft definitions without privacyUrl.",
+    "runtime_changed": false,
+    "production_data_changed": false,
+    "save_publish": "unchanged and separate",
+    "dependencies_added": false
+  },
+  "checks": {
+    "npm run test:forms": "PASS — 5/5 test files, including Forms contract, route, retention and migration safety tests",
+    "python3 tests/plan-contract.test.py": "PASS — 17/17 after refreshing the tracked source fingerprint",
+    "python3 scripts/check-canonical-plan.py": "PASS — one complete 13-part canonical master, 396 source mappings; acceptance remains NOT CERTIFIED",
+    "python3 scripts/audit-active-plan-point.py": "PASS — active cursor 77.44.7.D; functional acceptance NOT_CERTIFIED",
+    "python3 scripts/build-feature-traceability.py --check": "PASS — all 396 mappings match source after recording the changed test SHA-256",
+    "git diff --check": "PASS",
+    "GitHub Actions for this test-only follow-up": "NOT RUN by policy; no CI dispatch/rerun was needed for a test/docs-only change"
+  },
+  "branch_and_runtime_readback": {
+    "branch_before_follow_up": "dc1c67c6b516d0d108f5188a060b18554d23d582",
+    "runtime_commit": "239378f991e3b30f13e7d746a01e50278309c57f",
+    "prior_exact_source_editor_core_run": "https://github.com/sanci9517/sanci9517/actions/runs/46316895502 — COMPLETED / SUCCESS for runtime source SHA; this does not claim the newly added test ran in hosted CI",
+    "cloudflare_deployment": "e430ed88-2b38-4aed-976d-51b309f83a91",
+    "worker_version": "f2ce4a0b-16a9-4875-9936-1dd5a1b77f9c",
+    "worker_traffic_percent": 100,
+    "health": "Runtime was unchanged; latest exact-source post-deploy health evidence is HTTP 200 in forms-d06-checkbox-group-csv-export-2026-11-29.json",
+    "runtime_deploy_for_follow_up": "not required; no runtime or public asset changed"
+  },
+  "source_control": {
+    "test_file_sha256": "e7f2133a7187caad7ebef5f477ae251864da58f20ac32912938fd46ade826cb1",
+    "test_file_git_blob": "9d9c647351739026eeab85dce07dd2630a03f2b2",
+    "traceability_file_git_blob": "10669236327559209fa170a958cce9e5e25f12be",
+    "pending_branch_update": true
+  },
+  "metrics_run": "20261130030125-2efb2602",
+  "plan_status": "D-06, D-01–D-07 and full Visual Editor acceptance remain OPEN / NOT CERTIFIED. Manual and physical Editor acceptance remains deferred until the complete Editor scope is implemented.",
+  "cost": "0 Ft; no paid service, production D1 write/migration, R2 operation, deployment, or CI dispatch"
+}
