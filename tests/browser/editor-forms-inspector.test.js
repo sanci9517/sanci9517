@@ -236,7 +236,33 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.deepEqual(publishedPageSnapshot.props, {}, "Inspector edits do not mutate the published page snapshot");
 
   assert.equal(await publish.isDisabled(), true, "an HTTP privacy notice URL cannot be published");
+  const lifecycleSave = page.getByRole("button", { name: "Űrlap piszkozat mentése" });
+  const formNameInput = page.getByLabel("Űrlap neve");
+  await formNameInput.fill("   ");
+  assert.equal(await lifecycleSave.isDisabled(), true, "a blank form name is rejected before the server request");
+  await formNameInput.fill(definition.name);
+  const consentText = page.getByLabel("Adatkezelési hozzájárulás szövege");
+  await consentText.fill("   ");
+  assert.equal(await lifecycleSave.isDisabled(), true, "blank consent copy is rejected before the server request");
+  await page.getByRole("status").filter({ hasText: "adatkezelési szöveg/verzió" }).waitFor();
+  assert.deepEqual(formActions, [], "invalid consent copy never sends a save request");
+  await consentText.fill(definition.consent.text);
+  const firstFieldLabel = page.locator(".form-inspector-field-card").first().getByLabel("Mezőcímke");
+  await firstFieldLabel.fill("   ");
+  assert.equal(await lifecycleSave.isDisabled(), true, "a blank field label is rejected before the server request");
+  await firstFieldLabel.fill(definition.fields[0].label);
+  const consentVersion = page.getByLabel("Adatkezelési tájékoztató verziója");
+  await consentVersion.fill("");
+  assert.equal(await lifecycleSave.isDisabled(), true, "a missing consent version is rejected before the server request");
+  await consentVersion.fill(definition.consent.version);
+  const successMessage = page.getByLabel("Sikeres beküldés üzenete");
+  await successMessage.fill(" ");
+  assert.equal(await lifecycleSave.isDisabled(), true, "blank success copy is rejected before the server request");
+  assert.deepEqual(formActions, [], "all invalid lifecycle values are blocked client-side");
+  await successMessage.fill(definition.successMessage);
+  assert.equal(await lifecycleSave.isDisabled(), true, "an invalid legacy privacy link still blocks Save until it is corrected");
   await page.getByLabel("Adatkezelési tájékoztató HTTPS hivatkozása").fill("https://creator.test/privacy");
+  assert.equal(await lifecycleSave.isDisabled(), false, "restoring valid schema data re-enables explicit Save");
   assert.equal(await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).isDisabled(), false);
   assert.equal(await publish.isDisabled(), true, "editing the definition must be saved before it can be published");
   await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).click();
@@ -487,7 +513,8 @@ test("Forms Inspector locks the selected draft while Save is pending and restore
       return json({ ok: true, data: [{ id: formId, name: savedName, status: "draft", currentVersion, publishedVersion: null }] });
     }
     if (url.pathname === "/api/admin/forms" && request.method === "GET" && url.searchParams.get("formId") === formId) {
-      return json({ ok: true, data: { id: formId, name: savedName, status: "draft", currentVersion, publishedVersion: null, definition: { ...structuredClone(definition), name: savedName } } });
+      return json({ ok: true, data: { id: formId, name: savedName, status: "draft", currentVersion, publishedVersion: null,
+        definition: { ...structuredClone(definition), name: savedName, consent: { ...definition.consent, privacyUrl: "https://creator.test/privacy" } } } });
     }
     if (url.pathname === "/api/admin/forms" && request.method === "POST") {
       const chunks = [];

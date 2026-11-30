@@ -535,7 +535,9 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
      }
       pendingSubmission=null;
       fileUploads.clear();
-      form.reset();updateConditionalFields();status.textContent=typeof resultPayload.data?.message==='string'?resultPayload.data.message:'Köszönöm, a beküldés megérkezett.';
+      form.reset();
+      for(const uploadStatus of fileUploadStatuses.values())uploadStatus.textContent='Egy fájl, legfeljebb 5 MiB. JPEG, PNG, WebP vagy PDF. A fájl nem jelenik meg előnézetként.';
+      updateConditionalFields();status.textContent=typeof resultPayload.data?.message==='string'?resultPayload.data.message:'Köszönöm, a beküldés megérkezett.';
      emitAcceptedPublicFormSubmission(form);
     }catch{status.textContent=failureMessage}
     finally{[...form.elements].forEach((control,index)=>{control.disabled=disabledBeforeSubmit[index]});updateConditionalFields();submissionInFlight=false}

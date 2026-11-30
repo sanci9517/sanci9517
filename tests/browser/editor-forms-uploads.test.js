@@ -105,6 +105,10 @@ test('file field uploads same-origin on submit, posts opaque reference, and reus
   assert.equal(f.submissions.length, 2);
   assert.deepEqual(f.submissions[1].body.uploads, f.submissions[0].body.uploads);
   assert.equal(f.submissions[1].key, f.submissions[0].key, 'unchanged payload keeps its idempotency key');
+  assert.equal(await input.inputValue(), '', 'a successful submission clears the file input');
+  assert.equal(await region.locator('.creator-form-upload-status').textContent(),
+    'Egy fájl, legfeljebb 5 MiB. JPEG, PNG, WebP vagy PDF. A fájl nem jelenik meg előnézetként.',
+    'a consumed upload no longer appears pending after the form resets');
 });
 
 test('changing a conditional file field discards its pending upload with token in header, not URL', async t => {

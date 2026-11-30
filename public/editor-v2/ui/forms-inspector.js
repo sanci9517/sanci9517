@@ -62,6 +62,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
   let expectedVersion = 0;
   let dirty = false;
   let saving = false;
+  let hasConstraintNotice = false;
   let canUploadFiles = fileUploadsEnabled === true;
 
   const announce = text => { status.textContent = text; };
@@ -104,9 +105,20 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
     return true;
   };
   const fieldConstraintsValid = () => {
+    const definition = selected?.definition;
+    const hasBoundedText = (value, maxLength) => typeof value === "string" && value.trim().length > 0 && value.length <= maxLength;
+    if (!definition || !hasBoundedText(definition.name, 100) || !hasBoundedText(definition.consent?.text, 2_000) || !hasBoundedText(definition.consent?.version, 64) ||
+        !hasBoundedText(definition.successMessage, 240) || !Number.isInteger(definition.retentionDays) ||
+        definition.retentionDays < 1 || definition.retentionDays > 365 ||
+        definition.consent?.privacyUrl !== undefined && definition.consent.privacyUrl !== "" && !validPrivacyNoticeUrl(definition.consent.privacyUrl)) return false;
+    if (!Array.isArray(definition.fields) || definition.fields.length < 1 || definition.fields.length > 24) return false;
     const errorMessage = selected?.definition.errorMessage;
     if (errorMessage !== undefined && (typeof errorMessage !== "string" || !errorMessage.trim() || errorMessage.length > 240)) return false;
-    return (selected?.definition.fields || []).every(field => {
+    const ids = new Set();
+    return definition.fields.every(field => {
+      if (!hasBoundedText(field.label, 120) || typeof field.required !== "boolean" ||
+          typeof field.id !== "string" || !/^[a-z][a-z0-9_-]{0,39}$/.test(field.id) || ids.has(field.id)) return false;
+      ids.add(field.id);
       if (field.type === "file" && !canUploadFiles) return false;
       if (!defaultValueValid(field)) return false;
       if (["select", "radio", "checkbox_group"].includes(field.type) &&
@@ -131,7 +143,10 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
     dirty = true;
     const constraintsValid = fieldConstraintsValid();
     saveButton.disabled = !selected || selected.status === "archived" || !constraintsValid;
-    if (!constraintsValid) announce("Ellenőrizd a mezők minimum- és maximumértékeit és választásait; a minimális karakterszám nem lehet nagyobb a maximumnál; az üzenetek nem lehetnek üresek, és legfeljebb 240 karakteresek lehetnek.");
+    if (!constraintsValid) {
+      announce("Ellenőrizd az űrlap nevét, az adatkezelési szöveg/verziót és HTTPS-hivatkozást, az üzeneteket, a megőrzési időt és a mezőkorlátokat; a minimális karakterszám nem lehet nagyobb a maximumnál, az üzenetek nem lehetnek üresek, és a megőrzés 1–365 nap.");
+      hasConstraintNotice = true;
+    } else if (hasConstraintNotice) { announce(""); hasConstraintNotice = false; }
     publishButton.disabled = true;
     renderPreview();
   };
@@ -213,6 +228,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
       type.onchange = () => {
         const focusFieldId = field.id;
         const previousType = field.type;
+        let invalidatedConditions = false;
         field.type = type.value;
         if (field.type === "file" && definition.fields.filter(candidate => candidate !== field && candidate.type === "file").length >= 3) {
           field.type = previousType; type.value = previousType;
@@ -230,7 +246,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
         if (previousType !== field.type) {
           const dependent = definition.fields.filter(candidate => candidate.condition?.fieldId === field.id);
           for (const candidate of dependent) delete candidate.condition;
-          if (dependent.length) announce("A feltétel forrásának típusa megváltozott; az érintett mezők feltételeit újra be kell állítani.");
+          invalidatedConditions = dependent.length > 0;
         }
         if ((field.type === "select" || field.type === "radio" || field.type === "checkbox_group") && !field.options?.length) field.options = ["Első választás"];
         if (field.type === "checkbox_group") definition.schemaVersion = Math.max(definition.schemaVersion || 1, 6);
@@ -242,7 +258,9 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
           const fallback = field.type === "url" ? 2_048 : field.type === "textarea" ? 2_000 : field.type === "email" ? 254 : field.type === "tel" ? 40 : 500;
           field.maxLength = Math.max(1, Math.min(limit, field.maxLength ?? fallback));
         } else { delete field.maxLength; delete field.minLength; }
-        renderEditor(); markDirty(); focusFieldControl(focusFieldId, "Mezőtípus");
+        renderEditor(); markDirty();
+        if (invalidatedConditions) announce("A feltétel forrásának típusa megváltozott; az érintett mezők feltételeit újra be kell állítani.");
+        focusFieldControl(focusFieldId, "Mezőtípus");
       };
       typeLabel.append(typeCaption, type);
       if (field.type === "file") {
