@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "kind": "hosted-ci-followup-evidence",
+  "feature": "77.44.7.D / D-06 Forms versioned default values",
+  "observed_at": "2026-11-30T14:04:00Z",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "runtime_commit": "ee6f18f3500ae504d46b9a67ee37960b83a37785",
+  "documentation_commit_before_followup": "8316ad47cc62ba70438101f2676eba789cf6ae4c",
+  "base_evidence": "docs/evidence/editor-d06-forms-default-values-2026-11-30.json",
+  "exact_sha_hosted_ci": {
+    "status": "PASS",
+    "aggregate_pass": true,
+    "runs": [
+      {
+        "name": "Editor Core Test",
+        "run_id": 46428499931,
+        "status": "completed",
+        "conclusion": "success",
+        "completed_at": "2026-11-30T13:57:10Z",
+        "active_steps": [
+          "Run Editor browser layout regression"
+        ],
+        "all_steps_completed_successfully": true,
+        "optional_screenshot_artifact": "skipped"
+      },
+      {
+        "name": "Canonical Creator Platform Plan",
+        "run_id": 46428500123,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "Canonical Plan Active Point Audit",
+        "run_id": 46428499926,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "Twitch Integration Check",
+        "run_id": 46428500005,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "F0 baseline checks",
+        "run_id": 46428500048,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "Production Worker source smoke",
+        "run_id": 46428500050,
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ]
+  },
+  "scope": "Confirms delayed exact-source Editor Core CI completion for the deployed Forms defaults commit. Does not certify full D-06, the D block, or the complete Visual Editor; manual/physical acceptance remains deferred until planned scope is complete. No runtime source change in this follow-up."
+}
