@@ -346,6 +346,22 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.equal(storedDefinition.fields[6].type, "datetime");
   assert.deepEqual(formActions, ["save", "publish", "save", "save", "save", "save"]);
   assert.equal(publishedVersion, 2, "saving date-time never publishes the form or page implicitly");
+
+  const failureMessage = page.getByLabel("Sikertelen beküldés üzenete");
+  assert.equal(await failureMessage.inputValue(), "A beküldést most nem tudtuk fogadni. Ellenőrizd az adatokat, majd próbáld újra.",
+    "legacy definitions show the stable generic default without being upgraded on read");
+  await failureMessage.fill("   ");
+  assert.equal(await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).isDisabled(), true,
+    "an empty versioned failure message cannot be saved");
+  await failureMessage.fill("<img src=x onerror=alert(1)> Kérjük, próbáld később újra.");
+  assert.equal(storedDefinition.schemaVersion, 7, "editing the failure copy stays in the draft until Save");
+  assert.equal(await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).isDisabled(), false);
+  await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).click();
+  await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v7" }).waitFor();
+  assert.equal(storedDefinition.schemaVersion, 8);
+  assert.equal(storedDefinition.errorMessage, "<img src=x onerror=alert(1)> Kérjük, próbáld később újra.");
+  assert.deepEqual(formActions, ["save", "publish", "save", "save", "save", "save", "save"]);
+  assert.equal(publishedVersion, 2, "saving the new error message does not publish the form");
 });
 
 test("Forms Inspector displays inbox values with historical labels as text", async t => {

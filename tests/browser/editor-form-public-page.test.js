@@ -73,6 +73,12 @@ async function fixture(t, { withSubmitInteraction = false, definitionOverride = 
         const values = JSON.parse(body), key = request.headers['idempotency-key'];
         submissions.push(values); submissionKeys.push(key);
         resolveSubmissionStarted?.(); resolveSubmissionStarted = undefined;
+        if (submissionOutcome === 'failure-400') {
+          return json({ ok: false, error: { message: 'Sensitive internal validation details must never reach the visitor.' } }, 400);
+        }
+        if (submissionOutcome === 'failure-409') {
+          return json({ ok: false, error: { message: 'Sensitive internal conflict detail must never reach the visitor.' } }, 409);
+        }
         if (submissionOutcome === 'delayed-success') await new Promise(resolve => { releasePendingSubmission = resolve; });
         if (submissionOutcome === 'accepted-response-lost') {
           if (!acceptedSubmissions.has(key)) {
@@ -84,7 +90,10 @@ async function fixture(t, { withSubmitInteraction = false, definitionOverride = 
           }
           return json({ ok: true, data: { submitted: true, message: activeDefinition.successMessage } });
         }
-        if (!['success', 'delayed-success'].includes(submissionOutcome)) return json({ ok: false, error: { message: 'A beküldés most nem sikerült.' } }, 503);
+        if (!['success', 'delayed-success'].includes(submissionOutcome)) {
+          const status = submissionOutcome === 'failure-429' ? 429 : 503;
+          return json({ ok: false, error: { message: 'Sensitive internal service detail must never reach the visitor.' } }, status);
+        }
         acceptedSubmissions.set(key, values);
         return json({ ok: true, data: { submitted: true, message: activeDefinition.successMessage } });
       }
@@ -175,6 +184,56 @@ test('public form renders only data, enforces browser consent and submits first-
     website: ''
   });
   assert.equal(f.getFormReads(), 1);
+});
+
+test('public form uses the configured generic message for retryable failures as inert accessible text', async t => {
+  const failureMessage = '<img src=x onerror=alert(1)> Kérjük, próbáld később újra.';
+  const definitionOverride = { ...structuredClone(formDefinition), schemaVersion: 8, errorMessage: failureMessage };
+  const f = await fixture(t, { definitionOverride });
+  await f.page.goto(f.base + '/p/forms-test');
+  const region = f.page.getByRole('region', { name: 'Írj a Sanci9517-nek' });
+  await region.waitFor();
+  await region.getByRole('textbox', { name: 'E-mail', exact: true }).fill('creator@example.test');
+  await region.getByLabel('Üzenet', { exact: true }).fill('Próbaüzenet.');
+  await region.getByLabel('Téma', { exact: true }).selectOption('Együttműködés');
+  await region.getByRole('group', { name: 'Kapcsolat módja' }).getByLabel('E-mail', { exact: true }).check();
+  await region.getByLabel('Időpont').fill('2024-02-29');
+  await region.getByLabel('Elfogadom az adatkezelési <szabályokat>.').check();
+
+  for (const outcome of ['failure-503', 'failure-429']) {
+    f.setSubmissionOutcome(outcome);
+    await region.getByRole('button', { name: 'Küldés' }).click();
+    const status = region.locator('p.creator-form-status[role="status"]');
+    await status.filter({ hasText: 'Kérjük, próbáld később újra.' }).waitFor();
+    assert.equal(await status.textContent(), failureMessage, `${outcome} uses only the configured generic copy`);
+    assert.equal(await status.locator('img').count(), 0, 'configured copy is never interpreted as markup');
+    assert.equal(await status.textContent().then(text => text.includes('Sensitive internal service detail')), false,
+      'server diagnostics never reach the public page');
+  }
+  f.setSubmissionOutcome('failure-400');
+  await region.getByRole('button', { name: 'Küldés' }).click();
+  const validationStatus = region.locator('p.creator-form-status[role="status"]');
+  await validationStatus.getByText('A beküldés egy vagy több mezőjét ellenőrizd, majd próbáld újra.', { exact: true }).waitFor();
+  assert.equal(await validationStatus.locator('img').count(), 0, 'field-validation failures remain inert status text');
+  assert.equal(await validationStatus.textContent().then(text => text.includes(failureMessage)), false,
+    'the generic retry message does not replace actionable field-validation feedback');
+  assert.equal(await validationStatus.textContent().then(text => text.includes('Sensitive internal validation details')), false,
+    'validation diagnostics never reach the public page');
+  f.setSubmissionOutcome('failure-409');
+  await region.getByRole('button', { name: 'Küldés' }).click();
+  const conflictStatus = region.locator('p.creator-form-status[role="status"]');
+  await conflictStatus.getByText('A beküldési adatok megváltoztak. Küldd el újra az űrlapot.', { exact: true }).waitFor();
+  assert.equal(await conflictStatus.textContent().then(text => text.includes(failureMessage)), false,
+    'conflicts keep their dedicated safe recovery instruction');
+  assert.equal(await conflictStatus.textContent().then(text => text.includes('Sensitive internal conflict detail')), false);
+  assert.equal(f.submissions.length, 4);
+
+  await f.page.route('**/api/public/forms?*', route => route.request().method() === 'POST' ? route.abort() : route.continue());
+  await region.getByRole('button', { name: 'Küldés' }).click();
+  await region.locator('p.creator-form-status[role="status"]').filter({ hasText: 'Kérjük, próbáld később újra.' }).waitFor();
+  assert.equal(await region.locator('p.creator-form-status[role="status"]').textContent(), failureMessage,
+    'network exceptions use the same configured generic copy');
+  assert.equal(await region.locator('p.creator-form-status[role="status"] img').count(), 0);
 });
 
 test('public Forms v7 date-time input is native, required, and submits its local wall time', async t => {

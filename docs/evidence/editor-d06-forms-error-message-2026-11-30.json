@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "kind": "runtime-regression-and-release-evidence",
+  "feature": "77.44.7.D / D-06 Forms configurable generic submission failure message",
+  "status": "READY_FOR_RELEASE_PENDING",
+  "observed_at": "2026-11-30T07:17:44Z",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "base_commit": "383f15866f65209164bc55fa93f220b1a62eaf70",
+  "implementation": [
+    "Form schema v8 has a bounded optional errorMessage; legacy schema versions remain unchanged when read, and a defaulted v8 value is added only through explicit schema upgrade/save.",
+    "Forms Inspector provides a separate draft-only failure-copy input and does not conflate saving the form with publishing the form or page.",
+    "Public submission failure status uses configured textContent only for retryable/service/network failures; response diagnostics are suppressed. HTTP 400 actionable validation and HTTP 409 conflict messages remain distinct and safe.",
+    "The historical default visitor message is preserved exactly; tests cover inert HTML-looking copy, 429/503, a network abort, HTTP 400 validation feedback and independent Save/Publish."
+  ],
+  "changed_files": [
+    "src/core/forms-contract.ts",
+    "public/editor-v2/ui/forms-inspector.js",
+    "public/editor-v2/app.js",
+    "public/assets/page-renderer.js",
+    "public/visual-page.html",
+    "tests/forms-contract.test.js",
+    "tests/browser/editor-forms-inspector.test.js",
+    "tests/browser/editor-form-public-page.test.js",
+    "tests/editor-public-asset-cache-bust.test.js",
+    "docs/evidence/feature-traceability.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+    "docs/evidence/dev-metrics/runs/2026-11-30/20261130065257-bc9a461e.json"
+  ],
+  "local_checks": [
+    {
+      "command": "npm run test:forms",
+      "result": "PASS; 5/5 test files"
+    },
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser",
+      "result": "PASS; 3/3 files, 15/15 Chromium tests"
+    },
+    {
+      "command": "npm run test:editor",
+      "result": "PASS; preferences 12/12, subreaper 4/4, Editor unit 25/25 files"
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS"
+    },
+    {
+      "command": "node --test tests/editor-public-asset-cache-bust.test.js",
+      "result": "PASS; 1/1"
+    },
+    {
+      "command": "git diff --check",
+      "result": "PASS"
+    },
+    {
+      "command": "npm run test:editor:publish-guard",
+      "result": "PASS; 25/25"
+    },
+    {
+      "command": "python3 scripts/check-canonical-plan.py",
+      "result": "PASS; 13/13 master files"
+    },
+    {
+      "command": "python3 tests/plan-contract.test.py",
+      "result": "PASS; 17/17"
+    },
+    {
+      "command": "python3 scripts/build-feature-traceability.py --check",
+      "result": "PASS; 396 source mappings"
+    },
+    {
+      "command": "python3 scripts/audit-active-plan-point.py",
+      "result": "PASS; cursor 77.44.7.D; functional acceptance NOT_CERTIFIED"
+    },
+    {
+      "command": "npm run test:web013:migration-gate",
+      "result": "PASS"
+    }
+  ],
+  "pre_deploy_d1_preflight": {
+    "method": "Cloudflare D1 Query API; one read-only SELECT",
+    "database": "sanci9517-db",
+    "query_shape": "Bounded aggregate SELECT from sqlite_master, d1_migrations, form_revisions and form_submissions",
+    "table_count": 37,
+    "migration_count": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "form_revision_count": 1,
+    "form_submission_count": 0,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false
+  },
+  "wrangler_dry_run": {
+    "command": "npx wrangler deploy --dry-run",
+    "version": "4.130.0",
+    "result": "Read 206 assets; 502.78 KiB / 123.23 KiB gzip; dry-run exited 0.",
+    "note": "Wrangler log path under read-only /home/agent/.config emitted EROFS diagnostic; dry-run still completed."
+  },
+  "release_gates": {
+    "runtime_commit": "PENDING",
+    "normal_fast_forward_push": "PENDING",
+    "exact_sha_hosted_ci": "PENDING",
+    "cloudflare_build_and_deployment": "PENDING",
+    "exact_sha_production_health_and_public_asset_hashes": "PENDING"
+  },
+  "cost_and_data_safety": {
+    "new_paid_service_or_dependency": false,
+    "production_d1_migration_or_write": false,
+    "production_r2_operation": false,
+    "new_cost_huf": 0
+  },
+  "scope": "One D-06 Forms feature slice. Full D-06, D-01–D-07, the 77.44.7.D point and full Visual Editor remain OPEN / NOT_CERTIFIED."
+}

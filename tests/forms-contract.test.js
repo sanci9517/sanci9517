@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeFormDefinition, normalizeFormSubmission } from "../src/core/forms-contract.ts";
+import { DEFAULT_FORM_ERROR_MESSAGE, FORM_ERROR_MESSAGE_SCHEMA_VERSION, normalizeFormDefinition, normalizeFormSubmission } from "../src/core/forms-contract.ts";
 
 const validDefinition = () => ({
   schemaVersion: 1,
@@ -31,6 +31,39 @@ test("form definitions normalize only versioned, bounded first-party fields", ()
   assert.equal(result.value.retentionDays, 30);
 });
 
+test("Forms v8 adds a bounded generic failure message without changing legacy definitions", () => {
+  for (let schemaVersion = 1; schemaVersion < FORM_ERROR_MESSAGE_SCHEMA_VERSION; schemaVersion += 1) {
+    const legacy = validDefinition();
+    legacy.schemaVersion = schemaVersion;
+    const normalized = normalizeFormDefinition(legacy);
+    assert.equal(normalized.ok, true, `v${schemaVersion} remains readable`);
+    assert.equal(Object.hasOwn(normalized.value, "errorMessage"), false,
+      `normalizing v${schemaVersion} must not inject a v8-only property that breaks a draft-only edit`);
+  }
+
+  const needsVersion = validDefinition();
+  needsVersion.errorMessage = "Most nem sikerült.";
+  assert.equal(normalizeFormDefinition(needsVersion).code, "FORM_ERROR_MESSAGE_SCHEMA_VERSION_REQUIRED");
+
+  const v8 = validDefinition();
+  v8.schemaVersion = FORM_ERROR_MESSAGE_SCHEMA_VERSION;
+  v8.errorMessage = "  <img src=x onerror=alert(1)> Nem sikerült.  ";
+  const normalized = normalizeFormDefinition(v8);
+  assert.equal(normalized.ok, true);
+  assert.equal(normalized.value.errorMessage, "<img src=x onerror=alert(1)> Nem sikerült.",
+    "the setting remains plain data for textContent rendering rather than HTML");
+
+  const defaulted = validDefinition();
+  defaulted.schemaVersion = FORM_ERROR_MESSAGE_SCHEMA_VERSION;
+  assert.equal(normalizeFormDefinition(defaulted).value.errorMessage, DEFAULT_FORM_ERROR_MESSAGE);
+
+  for (const invalid of ["", "  ", "x".repeat(241), 42, null]) {
+    const malformed = structuredClone(v8);
+    malformed.errorMessage = invalid;
+    assert.equal(normalizeFormDefinition(malformed).code, "INVALID_FORM_ERROR_MESSAGE");
+  }
+});
+
 test("legacy email field lengths normalize to the address limit without rejecting the saved form", () => {
   const legacy = validDefinition();
   legacy.fields[0].maxLength = 4_000;
@@ -41,7 +74,7 @@ test("legacy email field lengths normalize to the address limit without rejectin
 
 test("unsupported versions, field types, duplicate IDs, and external actions fail closed", () => {
   const cases = [
-    value => { value.schemaVersion = 8; },
+    value => { value.schemaVersion = 9; },
     value => { value.fields[0].type = "file"; },
     value => { value.fields[1].id = "email"; },
     value => { value.action = "https://attacker.test/collect"; },

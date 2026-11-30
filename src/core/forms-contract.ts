@@ -12,6 +12,8 @@ export const BOUNDED_NUMBER_FORM_SCHEMA_VERSION = 4 as const;
 export const MINIMUM_LENGTH_FORM_SCHEMA_VERSION = 5 as const;
 export const CHECKBOX_GROUP_FORM_SCHEMA_VERSION = 6 as const;
 export const DATETIME_FORM_SCHEMA_VERSION = 7 as const;
+export const FORM_ERROR_MESSAGE_SCHEMA_VERSION = 8 as const;
+export const DEFAULT_FORM_ERROR_MESSAGE = "A beküldést most nem tudtuk fogadni. Ellenőrizd az adatokat, majd próbáld újra.";
 export const MAX_FORM_FIELDS = 24;
 export const MAX_FORM_OPTIONS = 20;
 export const MAX_FORM_EMAIL_LENGTH = 254;
@@ -37,7 +39,7 @@ export type FormFieldDefinition = {
 };
 
 export type FormDefinition = {
-  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION | typeof MINIMUM_LENGTH_FORM_SCHEMA_VERSION | typeof CHECKBOX_GROUP_FORM_SCHEMA_VERSION | typeof DATETIME_FORM_SCHEMA_VERSION;
+  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION | typeof MINIMUM_LENGTH_FORM_SCHEMA_VERSION | typeof CHECKBOX_GROUP_FORM_SCHEMA_VERSION | typeof DATETIME_FORM_SCHEMA_VERSION | typeof FORM_ERROR_MESSAGE_SCHEMA_VERSION;
   name: string;
   fields: FormFieldDefinition[];
   consent: {
@@ -46,6 +48,7 @@ export type FormDefinition = {
     privacyUrl?: string;
   };
   successMessage: string;
+  errorMessage?: string;
   retentionDays: number;
 };
 
@@ -135,8 +138,8 @@ const validEmailFieldValue = (value: string): boolean => {
 };
 
 export function normalizeFormDefinition(input: unknown): FormValidationResult<FormDefinition> {
-  if (!isRecord(input) || !hasOnlyKeys(input, ["schemaVersion", "name", "fields", "consent", "successMessage", "retentionDays"]) ||
-      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION && input.schemaVersion !== MINIMUM_LENGTH_FORM_SCHEMA_VERSION && input.schemaVersion !== CHECKBOX_GROUP_FORM_SCHEMA_VERSION && input.schemaVersion !== DATETIME_FORM_SCHEMA_VERSION)) {
+  if (!isRecord(input) || !hasOnlyKeys(input, ["schemaVersion", "name", "fields", "consent", "successMessage", "errorMessage", "retentionDays"]) ||
+      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION && input.schemaVersion !== MINIMUM_LENGTH_FORM_SCHEMA_VERSION && input.schemaVersion !== CHECKBOX_GROUP_FORM_SCHEMA_VERSION && input.schemaVersion !== DATETIME_FORM_SCHEMA_VERSION && input.schemaVersion !== FORM_ERROR_MESSAGE_SCHEMA_VERSION)) {
     return { ok: false, code: "UNSUPPORTED_FORM_SCHEMA_VERSION" };
   }
   const schemaVersion = input.schemaVersion;
@@ -264,6 +267,12 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
     return { ok: false, code: "INVALID_FORM_CONSENT" };
   }
   if (!boundedText(input.successMessage, 240)) return { ok: false, code: "INVALID_FORM_SUCCESS_MESSAGE" };
+  if (input.errorMessage !== undefined && schemaVersion < FORM_ERROR_MESSAGE_SCHEMA_VERSION) {
+    return { ok: false, code: "FORM_ERROR_MESSAGE_SCHEMA_VERSION_REQUIRED" };
+  }
+  if (input.errorMessage !== undefined && !boundedText(input.errorMessage, 240)) {
+    return { ok: false, code: "INVALID_FORM_ERROR_MESSAGE" };
+  }
   if (!Number.isInteger(input.retentionDays) || (input.retentionDays as number) < 1 || (input.retentionDays as number) > 365) {
     return { ok: false, code: "INVALID_FORM_RETENTION" };
   }
@@ -277,6 +286,9 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
       ...(input.consent.privacyUrl ? { privacyUrl: input.consent.privacyUrl } : {})
     },
     successMessage: input.successMessage.trim(),
+    ...(schemaVersion >= FORM_ERROR_MESSAGE_SCHEMA_VERSION
+      ? { errorMessage: typeof input.errorMessage === "string" ? input.errorMessage.trim() : DEFAULT_FORM_ERROR_MESSAGE }
+      : {}),
     retentionDays: input.retentionDays as number
   };
   if (new TextEncoder().encode(JSON.stringify(definition)).byteLength > MAX_FORM_DEFINITION_BYTES) {

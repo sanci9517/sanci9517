@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261130065257-bc9a461e",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-11-30T06:52:57.386Z",
+  "finished_at": "2026-11-30T07:17:58.556Z",
+  "wall_seconds": 1501,
+  "paused_seconds": 0,
+  "measured_seconds": 1501,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Forms schema-v8 configurable submission failure copy implemented and locally verified; exact-SHA push/Cloudflare rollout and hosted CI remain pending.",
+  "evidence": [
+    "docs/evidence/editor-d06-forms-error-message-2026-11-30.json"
+  ],
+  "checks": "forms 5/5 files; Forms Chromium 3/3 files 15/15; Editor unit 25/25; preferences 12/12; subreaper 4/4; typecheck; plan-contract 17/17; canonical master 13/13; traceability 396/396; active-point audit; D1 SELECT-only preflight 0 writes; Wrangler 4.130.0 dry-run 206 assets exit 0; migration safety gate; source syntax; git diff --check",
+  "started_revision": "383f15866f65209164bc55fa93f220b1a62eaf70",
+  "finished_revision": "383f15866f65209164bc55fa93f220b1a62eaf70",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

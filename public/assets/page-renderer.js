@@ -365,7 +365,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
    form.append(consentWrap);
    const trapWrap=document.createElement('div');trapWrap.className='creator-form-honeypot';trapWrap.setAttribute('aria-hidden','true');
    const trap=document.createElement('input');trap.type='text';trap.name='website';trap.tabIndex=-1;trap.autocomplete='off';trapWrap.append(trap);form.append(trapWrap);
-   const status=document.createElement('p');status.className='creator-form-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.setAttribute('aria-atomic','true');
+   const status=document.createElement('p');status.className='creator-form-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');status.setAttribute('aria-atomic','true');const failureMessage=typeof definition.errorMessage==='string'&&definition.errorMessage.trim()?definition.errorMessage.trim():'A beküldést most nem tudtuk fogadni. Ellenőrizd az adatokat, majd próbáld újra.';
    const submit=document.createElement('button');submit.type='submit';submit.textContent='Küldés';form.append(submit,status);mount.replaceChildren(form);
    // Keep one opaque request key for a retry after an ambiguous network
    // failure. A changed payload or accepted submission starts a new attempt.
@@ -452,12 +452,12 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
      const resultPayload=await result.json().catch(()=>null);
      if(!result.ok||resultPayload?.ok!==true){
       if(result.status===409)pendingSubmission={fingerprint,key:crypto.randomUUID()};
-      throw new Error(result.status===429?'Túl sok beküldés érkezett. Próbáld újra később.':result.status===409?'A beküldési adatok megváltoztak. Küldd el újra az űrlapot.':'A beküldést most nem tudtuk fogadni. Ellenőrizd az adatokat, majd próbáld újra.');
+      status.textContent=result.status===400?'A beküldés egy vagy több mezőjét ellenőrizd, majd próbáld újra.':result.status===409?'A beküldési adatok megváltoztak. Küldd el újra az űrlapot.':failureMessage;return;
      }
       pendingSubmission=null;
       form.reset();updateConditionalFields();status.textContent=typeof resultPayload.data?.message==='string'?resultPayload.data.message:'Köszönöm, a beküldés megérkezett.';
      emitAcceptedPublicFormSubmission(form);
-    }catch(error){status.textContent=error?.message||'A beküldés most nem sikerült. Próbáld újra később.'}
+    }catch{status.textContent=failureMessage}
     finally{[...form.elements].forEach((control,index)=>{control.disabled=disabledBeforeSubmit[index]});updateConditionalFields();submissionInFlight=false}
    });
   }catch{showError()}

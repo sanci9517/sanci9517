@@ -3,6 +3,7 @@ const FIELD_TYPES = Object.freeze([
   ["select", "Legördülő választás"], ["radio", "Választógombok"], ["checkbox_group", "Több válasz (jelölőnégyzetek)"], ["date", "Dátum"], ["datetime", "Dátum és idő"], ["checkbox", "Jelölőnégyzet"], ["slider", "Csúszka"]
 ]);
 const clone = value => structuredClone(value);
+const DEFAULT_ERROR_MESSAGE = "A beküldést most nem tudtuk fogadni. Ellenőrizd az adatokat, majd próbáld újra.";
 const validPrivacyNoticeUrl = value => {
   if (typeof value !== "string" || !value || value.length > 2_048) return false;
   try {
@@ -13,12 +14,12 @@ const validPrivacyNoticeUrl = value => {
   }
 };
 const defaultDefinition = () => ({
-  schemaVersion: 1, name: "Kapcsolat", fields: [
+  schemaVersion: 8, name: "Kapcsolat", fields: [
     { id: "email", type: "email", label: "E-mail-cím", required: true, maxLength: 254 },
     { id: "message", type: "textarea", label: "Üzenet", required: true, maxLength: 2_000 }
   ],
   consent: { text: "Az üzenet elküldésével hozzájárulok a megkeresésem kezeléséhez.", version: "privacy-v1" },
-  successMessage: "Köszönöm, az üzenet megérkezett.", retentionDays: 30
+  successMessage: "Köszönöm, az üzenet megérkezett.", errorMessage: DEFAULT_ERROR_MESSAGE, retentionDays: 30
 });
 
 async function requestJson(url, options = {}) {
@@ -62,20 +63,24 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
   let dirty = false;
 
   const announce = text => { status.textContent = text; };
-  const fieldConstraintsValid = () => (selected?.definition.fields || []).every(field => {
-    if (["select", "radio", "checkbox_group"].includes(field.type) &&
-        (!Array.isArray(field.options) || field.options.length < 1 || field.options.length > 20 ||
-         field.options.some(option => typeof option !== "string" || !option.trim() || option.trim().length > 120) ||
-         new Set(field.options.map(option => option.trim())).size !== field.options.length)) return false;
-    if (field.type === "number" && !(
-      (field.min === undefined || (Number.isFinite(field.min) && Math.abs(field.min) <= 1_000_000_000_000)) &&
-      (field.max === undefined || (Number.isFinite(field.max) && Math.abs(field.max) <= 1_000_000_000_000)) &&
-      (field.min === undefined || field.max === undefined || field.min <= field.max))) return false;
-    if (field.minLength === undefined) return true;
-    const effectiveMaxLength = field.maxLength ?? (field.type === "email" ? 254 : field.type === "textarea" ? 4_000 : field.type === "tel" ? 40 : 500);
-    return ["text", "email", "tel", "url", "textarea"].includes(field.type) &&
-      Number.isInteger(field.minLength) && field.minLength >= 1 && field.minLength <= effectiveMaxLength;
-  });
+  const fieldConstraintsValid = () => {
+    const errorMessage = selected?.definition.errorMessage;
+    if (errorMessage !== undefined && (typeof errorMessage !== "string" || !errorMessage.trim() || errorMessage.length > 240)) return false;
+    return (selected?.definition.fields || []).every(field => {
+      if (["select", "radio", "checkbox_group"].includes(field.type) &&
+          (!Array.isArray(field.options) || field.options.length < 1 || field.options.length > 20 ||
+           field.options.some(option => typeof option !== "string" || !option.trim() || option.trim().length > 120) ||
+           new Set(field.options.map(option => option.trim())).size !== field.options.length)) return false;
+      if (field.type === "number" && !(
+        (field.min === undefined || (Number.isFinite(field.min) && Math.abs(field.min) <= 1_000_000_000_000)) &&
+        (field.max === undefined || (Number.isFinite(field.max) && Math.abs(field.max) <= 1_000_000_000_000)) &&
+        (field.min === undefined || field.max === undefined || field.min <= field.max))) return false;
+      if (field.minLength === undefined) return true;
+      const effectiveMaxLength = field.maxLength ?? (field.type === "email" ? 254 : field.type === "textarea" ? 4_000 : field.type === "tel" ? 40 : 500);
+      return ["text", "email", "tel", "url", "textarea"].includes(field.type) &&
+        Number.isInteger(field.minLength) && field.minLength >= 1 && field.minLength <= effectiveMaxLength;
+    });
+  };
   const jsonCall = (action, definition) => requestJson("/api/admin/forms", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action, formId: selected.id, expectedVersion, definition })
@@ -84,7 +89,7 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
     dirty = true;
     const constraintsValid = fieldConstraintsValid();
     saveButton.disabled = !selected || selected.status === "archived" || !constraintsValid;
-    if (!constraintsValid) announce("Ellenőrizd a mezők minimum- és maximumértékeit és választásait; a minimális karakterszám nem lehet nagyobb a maximumnál.");
+    if (!constraintsValid) announce("Ellenőrizd a mezők minimum- és maximumértékeit és választásait; a minimális karakterszám nem lehet nagyobb a maximumnál; az üzenetek nem lehetnek üresek, és legfeljebb 240 karakteresek lehetnek.");
     publishButton.disabled = true;
     renderPreview();
   };
@@ -364,6 +369,12 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
     editor.append(privacyHint);
     const success = control("input", "Sikeres beküldés üzenete", definition.successMessage, { maxLength: 240 });
     success.input.oninput = () => { definition.successMessage = success.input.value; markDirty(); };
+    const failure = control("input", "Sikertelen beküldés üzenete", definition.errorMessage || DEFAULT_ERROR_MESSAGE, { maxLength: 240 });
+    failure.input.oninput = () => {
+      definition.schemaVersion = Math.max(definition.schemaVersion || 1, 8);
+      definition.errorMessage = failure.input.value;
+      markDirty();
+    };
     const retention = control("input", "Beküldések megőrzése (nap)", definition.retentionDays, { type: "number", maxLength: 3 });
     retention.input.min = "1"; retention.input.max = "365";
     retention.input.onchange = () => { definition.retentionDays = Math.max(1, Math.min(365, Number(retention.input.value) || 30)); markDirty(); };
@@ -438,7 +449,7 @@ export function renderFormsInspector(node, { onSelect = () => {} } = {}) {
     inboxSearch.onkeydown = event => { if (event.key === "Enter") { event.preventDefault(); loadInbox(true); } };
     inboxMore.onclick = () => loadInbox(false);
     inbox.append(inboxSummary, inboxHelp, inboxSearch, inboxSearchButton, inboxStatus, inboxItems, inboxMore);
-    editor.append(consent.wrapper, consentVersion.wrapper, privacyUrl.wrapper, success.wrapper, retention.wrapper, saveButton, publishButton, archiveButton, inbox);
+    editor.append(consent.wrapper, consentVersion.wrapper, privacyUrl.wrapper, success.wrapper, failure.wrapper, retention.wrapper, saveButton, publishButton, archiveButton, inbox);
   }
 
   function renderPreview() {
