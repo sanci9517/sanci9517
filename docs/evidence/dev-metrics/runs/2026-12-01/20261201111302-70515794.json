@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261201111302-70515794",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-01T11:13:02.436Z",
+  "finished_at": "2026-12-01T11:33:53.034Z",
+  "wall_seconds": 1251,
+  "paused_seconds": 0,
+  "measured_seconds": 1251,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Mobilis hosszú Forms rádióopció javítása prodba kiadva; helyi regressziók és health/hash ellenőrzés kész, az exact-SHA Editor Core CI még fut.",
+  "evidence": [
+    "docs/evidence/editor-d06-forms-radio-wrap-2026-12-01.json",
+    "05fffebb7311e2833a2e5a16b7396a4e49f6f758"
+  ],
+  "checks": "Forms browser 23/23; Forms unit 79/79; typecheck; migration gate; 12/12 cache/D contract; plan 17/17; traceability 396/396; Worker health/hash PASS; Editor Core CI IN_PROGRESS",
+  "started_revision": "d000855fc42f59a8146a4542f45a47b66f8eff44",
+  "finished_revision": "05fffebb7311e2833a2e5a16b7396a4e49f6f758",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

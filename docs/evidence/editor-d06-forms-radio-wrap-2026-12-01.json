@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "evidence_id": "editor-d06-forms-radio-wrap-2026-12-01",
+  "recorded_at": "2026-12-01T11:28:31Z",
+  "plan_point": "77.44 / WEB-011 -> 77.44.7.D / D-06",
+  "status": "PARTIAL_RELEASE_CI_PENDING",
+  "branch": "v2/foundation",
+  "source_commit": {
+    "sha": "05fffebb7311e2833a2e5a16b7396a4e49f6f758",
+    "parent_sha": "d000855fc42f59a8146a4542f45a47b66f8eff44",
+    "message": "fix(forms): wrap long mobile radio choices",
+    "push": "Normal fast-forward push; GitHub branch API confirms this exact SHA at v2/foundation tip."
+  },
+  "change": {
+    "feature": "Public Forms long radio-option wrapping at mobile width",
+    "before": "A long option string without spaces remained an intrinsic-width flex child; it overflowed the mobile form and could intercept the submit touch target.",
+    "after": "The radio row can shrink, and its span has min-width:0, flexible width, normal white-space and overflow-wrap:anywhere. The fixed-size control remains intact and multi-line options align to the top.",
+    "save_publish_separation_preserved": true,
+    "schema_api_d1_r2_changes": false
+  },
+  "files": [
+    "public/assets/page-renderer.js",
+    "public/visual-page.html",
+    "tests/browser/editor-form-public-page.test.js",
+    "tests/editor-public-asset-cache-bust.test.js"
+  ],
+  "regressions": {
+    "before_fix": "With the long no-space radio option added and the prior CSS, the mobile Chromium test could not touch the submit target because overflowed/intersecting form controls intercepted its pointer hit test.",
+    "after_fix": "Targeted EDT-019 touch test 1/1 PASS; radio becomes selected, text wraps, page scroll width stays within the 390px viewport, and the touch submission succeeds exactly once.",
+    "full_forms_browser": "npm run test:forms:browser: 23/23 PASS (public page 17, Inspector 5, Admin inbox 1).",
+    "forms_unit": "npm run test:forms: 79/79 PASS."
+  },
+  "verification": {
+    "targeted_chromium": "CHROMIUM_PATH=/usr/bin/chromium node --test --test-concurrency=1 --test-name-pattern='touch-only consent and checkbox-group copy' tests/browser/editor-form-public-page.test.js: 1/1 PASS with the test title that was present during the targeted run; the later renamed test passed within the final 23/23 full Forms browser suite. The same long-option regression failed before the CSS fix.",
+    "forms_browser": "23/23 PASS",
+    "forms_unit": "79/79 PASS",
+    "typecheck": "npm run typecheck PASS",
+    "cache_bust_and_d_content": "node --test tests/editor-public-asset-cache-bust.test.js tests/editor-d-content-contract.test.js: 12/12 PASS",
+    "migration_safety_gate": "npm run test:web013:migration-gate PASS; deploy:safe does not apply migrations.",
+    "syntax_and_diff": "node --check public/assets/page-renderer.js and tests/browser/editor-form-public-page.test.js; git diff --check PASS.",
+    "wrangler_dry_run": "Wrangler 4.130.0; 206 assets, 535.11 KiB / 130.47 KiB gzip; exit 0; no deployment from dry-run.",
+    "canonical_plan": "13 master files / 396 mappings PASS; acceptance remains NOT_CERTIFIED.",
+    "plan_contract": "17/17 PASS.",
+    "feature_traceability": "396/396 source mappings PASS after rebuilding fingerprints.",
+    "active_point_audit": "77.44.7.D / OPEN / NOT_CERTIFIED.",
+    "d_content_contract": "1/1 PASS."
+  },
+  "production_d1_read_only_preflight": {
+    "interface": "Cloudflare D1 Query API; exact database sanci9517-db / 5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "sql": [
+      "SELECT COUNT(*) AS marker_count, MAX(name) AS latest_marker FROM d1_migrations",
+      "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 8",
+      "PRAGMA quick_check"
+    ],
+    "marker_count": 38,
+    "latest_marker": "0032_forms_service.sql",
+    "quick_check": "ok",
+    "rows_read": [
+      38,
+      8,
+      1344
+    ],
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "production_migration_or_data_write": false
+  },
+  "cloudflare_release": {
+    "deployment_id": "ed7edcf7-c9dd-42fc-ad0a-f8a0ac20e9bc",
+    "version_id": "3f00c748-4c59-4dcf-8c90-6f1216b1b0e8",
+    "version_number": 4279,
+    "traffic_percent": 100,
+    "source_smoke_run": 46636227416,
+    "source_smoke_conclusion": "success",
+    "health": {
+      "http_status": 200,
+      "body": {
+        "ok": true,
+        "service": "sanci9517-streamer-brand",
+        "version": "2.0.0",
+        "server": "cloudflare-worker"
+      }
+    },
+    "public_asset_sha256": {
+      "public/assets/page-renderer.js": {
+        "source": "a8e36841b69fe1a05a90102b34f6919215359c8011b2b9cdc10e44d496d03495",
+        "production": "a8e36841b69fe1a05a90102b34f6919215359c8011b2b9cdc10e44d496d03495",
+        "byte_match": true
+      },
+      "public/visual-page.html": {
+        "source": "a3fe6241f7525cce36428bd7a6008271effc36abbc89948e501e140fe0dd5699",
+        "production": "a3fe6241f7525cce36428bd7a6008271effc36abbc89948e501e140fe0dd5699",
+        "byte_match": true
+      }
+    }
+  },
+  "github_actions_exact_sha": {
+    "editor_core_test_46636227299": {
+      "status": "in_progress",
+      "last_observed_step": "Test real Worker media upload with isolated D1 and R2",
+      "completed_steps": 14,
+      "completed_steps_conclusion": "success"
+    },
+    "production_worker_source_smoke_46636227416": "success",
+    "f0_baseline_checks_46636227291": "success",
+    "twitch_integration_check_46636227222": "success",
+    "extra_rerun_or_dispatch": false
+  },
+  "cost_and_mutation": {
+    "new_paid_service_or_intentionally_incurred_huf": 0,
+    "account_billing_status": "UNVERIFIED",
+    "production_d1_migration_or_write": false,
+    "production_r2_operation_or_deletion": false
+  },
+  "acceptance": {
+    "d06": "OPEN / NOT CERTIFIED",
+    "full_d_block": "OPEN / NOT CERTIFIED",
+    "full_visual_editor": "OPEN / NOT CERTIFIED; manual/physical acceptance deferred until complete Editor scope.",
+    "scope_limit": "This closes one public Forms mobile wrapping defect only. The exact-SHA Editor Core CI is still in progress."
+  }
+}
