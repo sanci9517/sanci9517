@@ -3,23 +3,23 @@
   "task": "77.44.7.D",
   "plan_item": "D-06 / EDT-019 Forms public rendering interaction",
   "status": "OPEN / NOT CERTIFIED",
-  "recorded_at": "2026-12-01T03:47:59Z",
+  "recorded_at": "2026-12-01T03:56:50Z",
   "summary": "When a conditionally hidden public Forms field was cleared for privacy, showing it again left the control empty instead of restoring the creator-configured default. Restore defaults only on hidden-to-visible transitions, preserving the existing clear-on-hide behavior. This is a D-06 Forms slice, not full Editor acceptance.",
   "changed_source_sha256": {
     "public/assets/page-renderer.js": "6605c1568e501b672fe695d3dca7fad219bba75e3ecee4a15d2481f0b2e5cc07",
-    "tests/browser/editor-form-public-page.test.js": "543cf9dac36e115812736497fa695f095b0720e25b7dd2e3a5fe0822d3088f7e",
+    "tests/browser/editor-form-public-page.test.js": "db6710adb6eb98d6799ce3d84b8f57f92a04bf9bb327f646338b1171df4bbe85",
     "public/visual-page.html": "c1d00644e42e458c4bbe7b5c9ee90e2b5fbf00513fb69cd5a707e960272cbfa6",
     "tests/editor-public-asset-cache-bust.test.js": "e989b1620edbcb65d96bb144224368bd1d5bc72982df01f0c20518f00b2927be",
-    "docs/evidence/feature-traceability.json": "e0399b78f3b106c3c4ad138a403a50dc296b3dc87b1e8aac6050874b65c16b73"
+    "docs/evidence/feature-traceability.json": "55ac14415dceed4677d27a9143e1685488244a7d74db4267727587eee0203a64"
   },
   "tests": [
     {
       "command": "python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 tests/browser/editor-form-public-page.test.js",
-      "result": "PASS 14/14; regression verifies text/select/radio/checkbox group/checkbox/number/slider defaults, hidden-value clearing and submitted payload."
+      "result": "PASS 14/14 after final follow-up; covers text/select/radio/checkbox group/checkbox/number/explicit slider default/no-default slider midpoint, hidden-value clearing and submitted payload. First midpoint assertion used an ambiguous partial role name (1 test-only failure); exact label matching fixed it and the same suite then passed."
     },
     {
       "command": "npm run test:forms:browser",
-      "result": "PASS 3 files, 20/20 total (public page 14, inspector 5, inbox 1)."
+      "result": "PASS 3 files / 20 tests on the runtime commit before the final test-only midpoint assertion was added (public 14, inspector 5, inbox 1); the final public-page file rerun is 14/14."
     },
     {
       "command": "npm run test:forms",
@@ -82,14 +82,44 @@
     "branch": "v2/foundation",
     "base_sha": "9db918cffa23250bc3179f2952c6bf25d4c2a7b6",
     "base_sha_verified_remote": true,
-    "commit_sha": null,
-    "push": "NOT DONE",
-    "ci": "NOT STARTED",
-    "deployment": "NOT DONE",
+    "commit_sha": "d3b7e3e97a241264c8f2be2d0c6365e92194a01e",
+    "push": "VERIFIED normal fast-forward 9db918cffa23250bc3179f2952c6bf25d4c2a7b6 -> d3b7e3e97a241264c8f2be2d0c6365e92194a01e on v2/foundation; GitHub branch API confirms d3b7 is branch head",
+    "ci": "PARTIAL / PENDING exact-SHA Editor Core run 46571478608; all other five workflows complete SUCCESS, including production source smoke run 46571478712",
+    "deployment": {
+      "id": "cf0c73bc-18c3-4caa-a800-9670b5233073",
+      "worker_version_id": "26aeb173-7b91-48b2-bfb9-a1ea7115632a",
+      "version_number": 4270,
+      "traffic_percent": 100,
+      "source_commit_verified_by_build": "d3b7e3e97a241264c8f2be2d0c6365e92194a01e"
+    },
     "current_production_worker_version": "84e9da33-2b66-4b34-8679-60a7db831d6f",
     "current_traffic_percent": 100,
-    "post_release_health": "NOT RUN",
-    "post_release_asset_hashes": "NOT RUN"
+    "post_release_health": {
+      "url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health?release=d3b7e3e97a241264c8f2be2d0c6365e92194a01e",
+      "http_status": 200,
+      "body": {
+        "ok": true,
+        "service": "sanci9517-streamer-brand",
+        "version": "2.0.0",
+        "server": "cloudflare-worker"
+      }
+    },
+    "post_release_asset_hashes": {
+      "public/assets/page-renderer.js": {
+        "source_sha256": "6605c1568e501b672fe695d3dca7fad219bba75e3ecee4a15d2481f0b2e5cc07",
+        "live_sha256": "6605c1568e501b672fe695d3dca7fad219bba75e3ecee4a15d2481f0b2e5cc07",
+        "http_status": 200,
+        "bytes_identical": true
+      }
+    },
+    "cloudflare_build": {
+      "build_uuid": "128cf860-29d5-4813-a663-3d258a9faaf2",
+      "outcome": "success",
+      "source_commit": "d3b7e3e97a241264c8f2be2d0c6365e92194a01e",
+      "command": "npm run typecheck && npm run deploy:safe"
+    },
+    "exact_sha_source_smoke_run": 46571478712,
+    "exact_sha_source_smoke_status": "SUCCESS"
   },
   "cost": {
     "new_spend_huf": 0,
@@ -104,5 +134,6 @@
     "Default sandbox network namespace denied the loopback browser fixture; reran only the local 127.0.0.1 test fixture with approved narrow permissions, then the suite passed.",
     "No complete D-06, D-block, Visual Editor, manual acceptance or physical-device acceptance is certified.",
     "Save remains separate from Publish."
-  ]
+  ],
+  "status_note": "The runtime commit is deployed and exact source smoke passed. The full Editor Core check remains in progress; this D-06 slice is not a full editor/D-block certification."
 }

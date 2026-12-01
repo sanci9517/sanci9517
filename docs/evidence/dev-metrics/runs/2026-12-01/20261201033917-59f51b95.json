@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261201033917-59f51b95",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-01T03:39:17.937Z",
+  "finished_at": "2026-12-01T03:59:06.496Z",
+  "wall_seconds": 1189,
+  "paused_seconds": 0,
+  "measured_seconds": 1189,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "D-06 conditional Forms defaults restore shipped and production-verified; local regressions and exact-source smoke pass, Editor Core exact-SHA CI still pending.",
+  "evidence": [
+    "docs/evidence/editor-d06-conditional-defaults-2026-12-01.json"
+  ],
+  "checks": "Forms browser 20/20 on runtime source; final public Forms Chromium file 14/14 after midpoint assertion; Forms unit 7/7; Editor 277/277; preference 12/12; subreaper 4/4; typecheck; migration gate; plan 13 files; traceability 396/396; Wrangler dry-run; production D1 SELECT/PRAGMA only; source smoke SUCCESS; Editor Core pending.",
+  "started_revision": "9db918cffa23250bc3179f2952c6bf25d4c2a7b6",
+  "finished_revision": "d3b7e3e97a241264c8f2be2d0c6365e92194a01e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -465,7 +465,8 @@ test('conditional public fields reapply configured defaults after hidden values 
     { id: 'interests', type: 'checkbox_group', label: 'Érdeklődés', required: false, options: ['Közösség', 'Esemény'], condition: { fieldId: 'topic', equals: 'Egyéb' }, defaultValue: ['Esemény'] },
     { id: 'notify', type: 'checkbox', label: 'Külön értesítést kérek', required: false, condition: { fieldId: 'topic', equals: 'Egyéb' }, defaultValue: true },
     { id: 'size', type: 'number', label: 'Közösség mérete', required: false, min: 0, max: 100, condition: { fieldId: 'topic', equals: 'Egyéb' }, defaultValue: 12.5 },
-    { id: 'priority', type: 'slider', label: 'Prioritás', required: false, min: 0, max: 10, step: 0.5, condition: { fieldId: 'topic', equals: 'Egyéb' }, defaultValue: 7.5 }
+    { id: 'priority', type: 'slider', label: 'Prioritás', required: false, min: 0, max: 10, step: 0.5, condition: { fieldId: 'topic', equals: 'Egyéb' }, defaultValue: 7.5 },
+    { id: 'priority-default-midpoint', type: 'slider', label: 'Alapértelmezett prioritás', required: false, min: 0, max: 10, step: 1, condition: { fieldId: 'topic', equals: 'Egyéb' } }
   );
   const f = await fixture(t, { definitionOverride: definition });
   await f.page.goto(f.base + '/p/forms-test');
@@ -483,8 +484,10 @@ test('conditional public fields reapply configured defaults after hidden values 
   assert.equal(await region.getByRole('group', { name: 'Érdeklődés' }).getByLabel('Érdeklődés: Esemény').isChecked(), true);
   assert.equal(await region.getByLabel('Külön értesítést kérek').isChecked(), true);
   assert.equal(await region.getByLabel('Közösség mérete').inputValue(), '12.5');
-  assert.equal(await region.getByRole('slider', { name: 'Prioritás' }).inputValue(), '7.5');
-  assert.equal(await region.getByLabel('Prioritás aktuális értéke').textContent(), '7.5');
+  assert.equal(await region.getByRole('slider', { name: 'Prioritás', exact: true }).inputValue(), '7.5');
+  assert.equal(await region.getByLabel('Prioritás aktuális értéke', { exact: true }).textContent(), '7.5');
+  assert.equal(await region.getByRole('slider', { name: 'Alapértelmezett prioritás' }).inputValue(), '5', 'a slider without a configured default starts at its canonical midpoint');
+  assert.equal(await region.getByLabel('Alapértelmezett prioritás aktuális értéke', { exact: true }).textContent(), '5');
 
   await details.fill('Csak az első megjelenésre szóló szöveg');
   await region.getByLabel('Választott csatorna').selectOption('Discord');
@@ -492,7 +495,8 @@ test('conditional public fields reapply configured defaults after hidden values 
   await region.getByRole('group', { name: 'Érdeklődés' }).getByLabel('Érdeklődés: Közösség').check();
   await region.getByLabel('Külön értesítést kérek').uncheck();
   await region.getByLabel('Közösség mérete').fill('50');
-  await region.getByRole('slider', { name: 'Prioritás' }).fill('3.5');
+  await region.getByRole('slider', { name: 'Prioritás', exact: true }).fill('3.5');
+  await region.getByRole('slider', { name: 'Alapértelmezett prioritás' }).fill('2');
   await topic.selectOption('Együttműködés');
   assert.equal(await details.inputValue(), '', 'hiding the field still clears visitor-entered PII');
 
@@ -503,8 +507,10 @@ test('conditional public fields reapply configured defaults after hidden values 
   assert.equal(await region.getByRole('group', { name: 'Érdeklődés' }).getByLabel('Érdeklődés: Esemény').isChecked(), true);
   assert.equal(await region.getByLabel('Külön értesítést kérek').isChecked(), true);
   assert.equal(await region.getByLabel('Közösség mérete').inputValue(), '12.5');
-  assert.equal(await region.getByRole('slider', { name: 'Prioritás' }).inputValue(), '7.5');
-  assert.equal(await region.getByLabel('Prioritás aktuális értéke').textContent(), '7.5');
+  assert.equal(await region.getByRole('slider', { name: 'Prioritás', exact: true }).inputValue(), '7.5');
+  assert.equal(await region.getByLabel('Prioritás aktuális értéke', { exact: true }).textContent(), '7.5');
+  assert.equal(await region.getByRole('slider', { name: 'Alapértelmezett prioritás' }).inputValue(), '5', 'a slider midpoint is restored after the hidden value is discarded');
+  assert.equal(await region.getByLabel('Alapértelmezett prioritás aktuális értéke', { exact: true }).textContent(), '5');
 
   await region.getByRole('textbox', { name: 'E-mail', exact: true }).fill('creator@example.test');
   await region.getByLabel('Üzenet', { exact: true }).fill('Szia');
@@ -521,10 +527,11 @@ test('conditional public fields reapply configured defaults after hidden values 
     interests: f.submissions[0].values.interests,
     notify: f.submissions[0].values.notify,
     size: f.submissions[0].values.size,
-    priority: f.submissions[0].values.priority
+    priority: f.submissions[0].values.priority,
+    priorityDefaultMidpoint: f.submissions[0].values['priority-default-midpoint']
   }, {
     details: 'Alapértelmezett részlet', channel: 'E-mail', contactMethod: 'Chat', interests: ['Esemény'],
-    notify: true, size: '12.5', priority: '7.5'
+    notify: true, size: '12.5', priority: '7.5', priorityDefaultMidpoint: '5'
   }, 'the public submission uses the visible defaults, not empty values or the discarded hidden edits');
 });
 
