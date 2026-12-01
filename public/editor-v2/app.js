@@ -22,7 +22,7 @@ import {normalizePaletteFavoriteTypes,readPaletteFavoriteTypes,togglePaletteFavo
 import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261117-d03-invalid-media-id-guidance-v1';
 import {initialPageId,rememberPageId,requestedPageId} from './core/page-url.js';
 import {getElementCapability} from './core/capability-matrix.js?v=20261123-edt040-in-view-motion-v1';
-import {renderFormsInspector} from './ui/forms-inspector.js?v=20261201-d06-date-time-bounds-v2';
+import {renderFormsInspector} from './ui/forms-inspector.js?v=20261201-d06-form-accessible-name-v1';
 import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261124-edt042-publish-recovery-safe-label-v1';
 import {renderGeometryPresets} from './ui/geometry-presets.js';
 import {importRichTextClipboard} from './core/richtext-import.js?v=20261125-edt016-child-reference-limit-v1';
@@ -1318,7 +1318,7 @@ function renderExistingContentInspector(node){
   };
   const updateModel=(key,value,options)=>updateProps({[key]:value},options);
   if(node.type===NODE_TYPES.FORM&&isAuthoredContent(node)){
-    inspector.append(renderFormsInspector(node,{onSelect:id=>{
+    inspector.append(renderFormsInspector(node,{onPropsChange:updateProps,onSelect:id=>{
       if(node.props?.formId===id&&node.props?.formBindingVersion===1)return;
       updateProps({formId:id,formBindingVersion:1});
     }}));return true;

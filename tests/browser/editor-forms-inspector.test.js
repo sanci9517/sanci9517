@@ -87,9 +87,14 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   const base = `http://127.0.0.1:${server.address().port}`;
   const selected = await page.evaluate(async ({ base, formId, draft, published }) => {
     const { renderFormsInspector } = await import(`${base}/editor-v2/ui/forms-inspector.js`);
-    const node = { props: { formId, formBindingVersion: 1 } };
+    const node = { id: "form-node", props: { formId, formBindingVersion: 1 } };
     let selectionChanges = 0;
-    const root = renderFormsInspector(node, { onSelect(id) {
+    let nodePropChanges = 0;
+    const root = renderFormsInspector(node, { onPropsChange(props) {
+      node.props = { ...node.props, ...props };
+      draft.props = { ...draft.props, ...props };
+      nodePropChanges += 1;
+    }, onSelect(id) {
       selectionChanges += 1;
       if (id) { draft.props.formId = id; draft.props.formBindingVersion = 1; }
       else delete draft.props.formId;
@@ -102,11 +107,24 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
       observer.observe(root, { childList: true, subtree: true });
       if (root.querySelector('[aria-label="Űrlap neve"]')) { observer.disconnect(); resolve(); }
     });
+    window.__formInspectorState = { node, draft, get nodePropChanges() { return nodePropChanges; } };
     return { selectionChanges, draft, published };
   }, { base, formId, draft: pageDraft, published: publishedPageSnapshot });
   assert.equal(selected.selectionChanges, 1);
   assert.deepEqual(selected.draft.props, { formId, formBindingVersion: 1 });
   assert.deepEqual(selected.published.props, {});
+
+  const accessibleName = page.getByRole("textbox", { name: "Űrlapblokk elérhető neve" });
+  assert.equal(await accessibleName.getAttribute("maxlength"), "160");
+  assert.equal(await accessibleName.getAttribute("data-inspector-key"), "props.ariaLabel");
+  await accessibleName.fill("Kapcsolatfelvételi űrlap");
+  assert.deepEqual(await page.evaluate(() => window.__formInspectorState.draft.props), {
+    formId, formBindingVersion: 1, ariaLabel: "Kapcsolatfelvételi űrlap"
+  }, "the accessible name is authored in the page draft's props.ariaLabel");
+  assert.equal(await page.evaluate(() => window.__formInspectorState.node.props.ariaLabel), "Kapcsolatfelvételi űrlap");
+  assert.ok(await page.evaluate(() => window.__formInspectorState.nodePropChanges) > 0);
+  assert.deepEqual(formActions, [], "editing the block accessible name does not save or publish the form");
+  assert.deepEqual(selected.published.props, {}, "editing the accessible name does not publish the page");
 
   const preview = page.locator(".form-inspector-preview");
   await preview.waitFor({ state: "visible" });

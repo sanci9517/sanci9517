@@ -46,12 +46,23 @@ function control(tag, label, value, { type = "text", maxLength = 240 } = {}) {
   return { wrapper, input };
 }
 
-export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEnabled = false } = {}) {
+export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange = () => {}, fileUploadsEnabled = false } = {}) {
   const root = document.createElement("section"); root.className = "forms-inspector";
   const heading = document.createElement("h3"); heading.textContent = "Űrlap és beküldések";
   const explanation = document.createElement("p");
   explanation.className = "content-field-help";
   explanation.textContent = "Az űrlap piszkozatának mentése és publikálása külön történik az oldal Save/Publish műveleteitől.";
+  const accessibleName = control("input", "Űrlapblokk elérhető neve", node.props?.ariaLabel || "", { maxLength: 160 });
+  accessibleName.input.dataset.inspectorCommand = "element.update";
+  accessibleName.input.dataset.inspectorKey = "props.ariaLabel";
+  accessibleName.input.addEventListener("input", () => onPropsChange({ ariaLabel: accessibleName.input.value }, {
+    render: false,
+    typingGroup: `form-accessible-name:${node.id || "selected"}`
+  }));
+  const accessibleNameHelp = document.createElement("small");
+  accessibleNameHelp.className = "content-field-help";
+  accessibleNameHelp.textContent = "A nyilvános űrlaprégió képernyőolvasó-neve. Üresen hagyva a réteg neve jelenik meg.";
+  accessibleName.wrapper.append(accessibleNameHelp);
   const status = document.createElement("p"); status.className = "form-inspector-status";
   status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
   const selectorLabel = document.createElement("label"); selectorLabel.className = "form-inspector-field";
@@ -61,7 +72,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
   const create = document.createElement("button"); create.type = "button"; create.textContent = "Új űrlap létrehozása";
   const editor = document.createElement("div"); editor.className = "form-inspector-editor";
   const preview = document.createElement("section"); preview.className = "form-inspector-preview"; preview.hidden = true;
-  root.append(heading, explanation, selectorLabel, create, status, editor, preview);
+  root.append(heading, explanation, accessibleName.wrapper, selectorLabel, create, status, editor, preview);
 
   let items = [];
   let selected = null;
