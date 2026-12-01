@@ -18,12 +18,14 @@ test('the authenticated media admin entry and retention module request the refre
 });
 
 test('the Editor and public renderer release tokens bust the structured accessibility assets',async()=>{
-  const [html,css,publicHtml,publicRenderer,app]=await Promise.all([
+  const [html,css,publicHtml,publicRenderer,app,commands,nodeClipboard]=await Promise.all([
     readFile(resolve(root,'index.html'),'utf8'),
     readFile(resolve(root,'editor-refresh.css'),'utf8'),
     readFile(resolve(import.meta.dirname,'../public/visual-page.html'),'utf8'),
     readFile(resolve(import.meta.dirname,'../public/assets/page-renderer.js'),'utf8'),
-    readFile(resolve(root,'app.js'),'utf8')
+    readFile(resolve(root,'app.js'),'utf8'),
+    readFile(resolve(root,'core/commands.js'),'utf8'),
+    readFile(resolve(root,'core/node-clipboard.js'),'utf8')
   ]);
   assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261127-d06-form-preview-v1"/,
     'the deployed HTML must request the stylesheet containing the selected Canvas keyboard controls');
@@ -31,7 +33,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the stylesheet referenced by the versioned link must include the palette-favorites UI');
   const recoveryVersion='20261124-edt042-publish-recovery-safe-label-v1';
   const editorEntryVersion='20261125-edt016-child-reference-limit-v1';
-  const editorScriptVersion='20261130-d06-page-load-cancel-guard-v1';
+  const editorScriptVersion='20261201-edt038-site-clipboard-v2';
   const formInspectorVersion='20261201-d06-date-time-bounds-v2';
   const authoredContentVersion='20261130-d06-cta-label-publication-v1';
   const pageInteractionControlsVersion='20261127-edt039-form-submit-controls-v1';
@@ -60,7 +62,10 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the Editor Canvas must honor reduced motion for authored media');
   assert.match(app,new RegExp(`core/schema\\.js\\?v=${editorEntryVersion}`),'the Editor entry must request the cache-busted shared Page Model validator');
   assert.match(app,new RegExp(`core/state\\.js\\?v=${editorEntryVersion}`),'the Editor entry must request state validation using the node-count contract');
-  assert.match(app,new RegExp(`core/commands\\.js\\?v=${editorEntryVersion}`),'commands must request the node-count admission guard');
+  assert.match(app,/core\/commands\.js\?v=20261201-edt038-site-clipboard-v2/,'commands must request the site-scoped clipboard guard');
+  assert.match(app,/core\/node-clipboard\.js\?v=20261201-edt038-site-clipboard-v2/,'the Editor entry must request the cross-page site-scope policy');
+  assert.match(commands,/node-clipboard\.js\?v=20261201-edt038-site-clipboard-v2/,'the command engine must request the same clipboard policy');
+  assert.match(nodeClipboard,/same site scope|same-site|site-scoped/u,'the clipboard source documents the tenant boundary');
   assert.match(app,new RegExp(`core/editor-templates\\.js\\?v=${editorEntryVersion}`),'templates must use the node-count validation contract');
   for(const path of ['core/state.js','core/commands.js','core/editor-templates.js']){const source=await readFile(resolve(root,path),'utf8');assert.match(source,new RegExp(`validation\\.js\\?v=${editorEntryVersion}`),`${path} must load the refreshed validator`)}
   assert.match(app,/core\/responsive\.js\?v=20261122-edt024-responsive-prototype-safety-v1/,
@@ -138,7 +143,7 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const motionVersion='20261123-edt040-in-view-motion-v1';
   const domIdVersion='20261125-d06-authored-carousel-slide-semantics-v1';
   const editorEntryVersion='20261125-edt016-child-reference-limit-v1';
-  const editorScriptVersion='20261130-d06-page-load-cancel-guard-v1';
+  const editorScriptVersion='20261201-edt038-site-clipboard-v2';
   const mediaPlaybackVersion='20261125-forms-service-v1';
   const publicRendererVersion='20261201-d06-date-time-bounds-v1';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionVersion}`));

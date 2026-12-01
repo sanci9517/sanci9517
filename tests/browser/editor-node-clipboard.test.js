@@ -5,33 +5,42 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument,createNode,NODE_TYPES} from '../../public/editor-v2/core/schema.js';
+import {createDocument,createPage,createNode,NODE_TYPES} from '../../public/editor-v2/core/schema.js';
 
 const root=resolve(import.meta.dirname,'../../public');
 
 test('node clipboard keyboard flow duplicates nested nodes into the draft; Save stays separate from Publish',async t=>{
   const initial=createDocument(),pageId=initial.activePageId,page=initial.pages[pageId];
+  const destinationId='destination-page',destinationDocument=createDocument(createPage({id:destinationId,name:'Másik oldal',slug:'masik-oldal'}));
+  const siteId='site-clipboard-test';initial.siteId=siteId;destinationDocument.siteId=siteId;
   const section=createNode(NODE_TYPES.SECTION,{name:'Másolási próba',parentId:page.rootId});
   const copyText=createNode(NODE_TYPES.TEXT,{name:'Beágyazott szöveg',parentId:section.id,props:{text:'Másolatba kerül'}});
   const tabs=createNode(NODE_TYPES.TABS,{name:'Célfülek',parentId:section.id,props:{items:[{title:'Első fül'}]}});
   const actionButton=createNode(NODE_TYPES.BUTTON,{name:'Belső oldalinterakció',parentId:section.id,props:{text:'Fülre ugrás',href:''},metadata:{contentVersion:1}});
   actionButton.interactions=[{schemaVersion:1,event:'click',action:'select-tab',targetId:tabs.id,itemIndex:0}];
-  section.children.push(copyText.id,tabs.id,actionButton.id);
+  const assetImage=createNode(NODE_TYPES.IMAGE,{name:'Webhely média',parentId:section.id,props:{src:'/media/asset-123',mediaAssetId:'asset-123'}});
+  section.children.push(copyText.id,tabs.id,actionButton.id,assetImage.id);
   const first=createNode(NODE_TYPES.TEXT,{name:'Első kijelölhető',parentId:page.rootId,props:{text:'Első kijelölhető'}});
   const last=createNode(NODE_TYPES.TEXT,{name:'Utolsó kijelölhető',parentId:page.rootId,props:{text:'Utolsó kijelölhető'}});
-  page.nodes[section.id]=section;page.nodes[copyText.id]=copyText;page.nodes[tabs.id]=tabs;page.nodes[actionButton.id]=actionButton;
+  page.nodes[section.id]=section;page.nodes[copyText.id]=copyText;page.nodes[tabs.id]=tabs;page.nodes[actionButton.id]=actionButton;page.nodes[assetImage.id]=assetImage;
   page.nodes[first.id]=first;page.nodes[last.id]=last;page.nodes[page.rootId].children.push(first.id,section.id,last.id);
-  let draft=structuredClone(initial),published=null,revision=1;const posts=[];
+  let draft=structuredClone(initial),destinationDraft=structuredClone(destinationDocument),published=null,revision=1,destinationRevision=1;const posts=[];
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost');
     const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
-    if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'clipboard',title:'Clipboard',content:draft,revision,isPublished:Boolean(published)}]});
+    if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[
+      {id:pageId,slug:'clipboard',title:'Clipboard',content:draft,revision,isPublished:Boolean(published)},
+      {id:destinationId,slug:'masik-oldal',title:'Másik oldal',content:destinationDraft,revision:destinationRevision,isPublished:false}
+    ]});
     if(url.pathname==='/api/admin/editor'){
-      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:published?'published':null},revisions:[{id:'revision-'+revision,version:revision}]}});
+      const requestedPageId=url.searchParams.get('pageId');
+      if(req.method==='GET'){const selected=requestedPageId===destinationId?destinationDraft:draft;const selectedRevision=requestedPageId===destinationId?destinationRevision:revision;return json({ok:true,data:{page:{id:requestedPageId,document:selected,publishedRevisionId:requestedPageId===pageId&&published?'published':null},revisions:[{id:'revision-'+selectedRevision,version:selectedRevision}]}})}
       let body='';for await(const chunk of req)body+=chunk;
-      const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);revision++;
-      if(request.publish)published=structuredClone(draft);
-      return json({ok:true,data:{pageId,version:revision,revisionId:'revision-'+revision,published:Boolean(request.publish)}});
+      const request=JSON.parse(body);posts.push(request);
+      if(request.pageId===destinationId){destinationDraft=structuredClone(request.document);destinationRevision++}
+      else {draft=structuredClone(request.document);revision++;if(request.publish)published=structuredClone(draft)}
+      const nextRevision=request.pageId===destinationId?destinationRevision:revision;
+      return json({ok:true,data:{pageId:request.pageId,version:nextRevision,revisionId:'revision-'+nextRevision,published:Boolean(request.publish)}});
     }
     if(url.pathname==='/api/public/pages')return json(published?{ok:true,data:{id:pageId,slug:'clipboard',title:'Clipboard',content:published.pages[pageId]}}:{ok:false});
     if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
@@ -161,6 +170,47 @@ test('node clipboard keyboard flow duplicates nested nodes into the draft; Save 
   const publicTab=await browser.newPage({viewport:{width:390,height:844}});
   await publicTab.goto(`http://127.0.0.1:${server.address().port}/p/clipboard`);
   await publicTab.getByText('Másolatba kerül',{exact:true}).last().waitFor();
+
+  // The tenant context is server supplied and intentionally survives a page
+  // switch. A copied subtree can move between drafts on this site, while the
+  // Page Model mutation remains undoable and Save still cannot Publish it.
+  await tab.locator('#pageSelect').selectOption(pageId);
+  await tab.locator('.rail-btn[data-tab="layers"]').click();
+  await tab.locator(`#layersTree .layer-row[data-node-id="${section.id}"]`).click();
+  await tab.keyboard.press('Control+c');
+  await tab.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.includes('1 elem másolva ezen a webhelyen'));
+  await tab.locator('#pageSelect').selectOption(destinationId);
+  await tab.locator('#canvas .page-canvas').waitFor();
+  await tab.locator('.more-actions > summary').click();
+  await tab.locator('#nodeClipboardMenu > summary').click();
+  assert.equal(await tab.locator('#pasteNodes').isEnabled(),true,'the site-scoped clipboard remains available on another page in the same site');
+  await tab.locator('#pasteNodes').click();
+  await tab.locator('.more-actions > summary').click();
+  await tab.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.includes('1 elem beillesztve a piszkozatba'));
+  const crossPageCopy=tab.locator('#layersTree .layer-row').filter({has:tab.locator('strong', {hasText:'Másolási próba másolat'})});
+  assert.equal(await crossPageCopy.count(),1,'cross-page paste creates the expected subtree on the destination page');
+  const crossPageRootId=await crossPageCopy.getAttribute('data-node-id');
+  assert.notEqual(crossPageRootId,section.id,'cross-page paste remaps the root ID');
+  assert.ok(await tab.locator(`#canvas .node[data-node-id="${crossPageRootId}"]`).getByText('Másolatba kerül',{exact:true}).count(),'cross-page paste retains the nested subtree');
+  await tab.keyboard.press('Control+z');
+  await tab.locator(`#layersTree .layer-row[data-node-id="${crossPageRootId}"]`).waitFor({state:'detached'});
+  await tab.keyboard.press('Control+Shift+z');
+  await tab.locator(`#layersTree .layer-row[data-node-id="${crossPageRootId}"]`).waitFor({state:'visible'});
+  const crossPageSave=posts.length;
+  await tab.locator('#save').click();
+  await tab.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(posts.length,crossPageSave+1);
+  assert.equal(posts.at(-1).pageId,destinationId);
+  assert.equal(posts.at(-1).publish,false,'cross-page Save remains separate from Publish');
+  const destinationPasted=destinationDraft.pages[destinationId].nodes[crossPageRootId];
+  assert.ok(destinationPasted,'the paste is persisted in the destination draft');
+  const pastedImage=destinationDraft.pages[destinationId].nodes[destinationPasted.children[3]];
+  assert.notEqual(pastedImage.id,assetImage.id);
+  assert.equal(pastedImage.props.mediaAssetId,'asset-123','same-site media references survive cross-page copy');
+  assert.equal(published.pages[pageId].nodes[published.pages[pageId].nodes[clonedSectionId].children[0]].props.text,'Másolatba kerül');
+  await tab.reload();
+  await tab.locator(`#canvas .node[data-node-id="${crossPageRootId}"]`).waitFor();
+  assert.equal(published.pages[pageId].nodes[published.pages[pageId].nodes[clonedSectionId].children[0]].props.text,'Másolatba kerül','destination draft save leaves the source live snapshot intact');
 
   // Exercise the mobile long-press selection path and mobile action bar with
   // touch PointerEvents in Chromium. This is automated browser coverage, not

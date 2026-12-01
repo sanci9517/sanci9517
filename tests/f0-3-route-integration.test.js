@@ -91,6 +91,26 @@ test('anonymous/viewer preview and write attempts are denied without mutations',
   assert.deepEqual(f.state(), before);
 });
 
+test('Editor route owns the persisted site scope and rejects forged cross-site documents before writes',async t=>{
+ const f=await fixture(t);
+ const response=await adminEditorRoute(new Request('https://example.test/api/admin/editor?pageId=p',{method:'GET',headers:{Cookie:'sanci9517_session=editor'}}),f.env);
+ assert.equal(response.status,200);
+ const loaded=(await response.json()).data.page.document;
+ assert.equal(loaded.siteId,'site-default','GET supplies the authenticated route scope for clipboard policy');
+ const before=f.state(),forged=f.document('forged');forged.siteId='other-site';
+ const denied=await f.edit({pageId:'p',expectedVersion:1,document:forged,publish:false});
+ assert.equal(denied.status,403);
+ assert.equal((await denied.json()).error.code,'SITE_SCOPE_MISMATCH');
+ assert.deepEqual(f.state(),before,'forged scope is rejected before revision, audit, or page writes');
+ const legacy=f.document('draft save');
+ const saved=await f.edit({pageId:'p',expectedVersion:1,document:legacy,publish:false});
+ assert.equal(saved.status,200,'legacy documents without a siteId remain save-compatible');
+ const persisted=JSON.parse(f.db.prepare("SELECT content_json FROM pages WHERE id='p'").get().content_json);
+ assert.equal(persisted.siteId,'site-default','the authorized route scope is stamped on draft saves');
+ assert.equal(JSON.parse(f.db.prepare("SELECT published_content_json FROM pages WHERE id='p'").get().published_content_json).pages.p.nodes.root.props.text,'original',
+   'stamping the draft scope does not publish it');
+});
+
 test('save isolates draft, publish exposes it, rollback remains draft until republished', async t => {
   const f = await fixture(t);
   assert.equal((await f.edit({...f.publish('draft-only'), publish:false})).status, 200);

@@ -2,7 +2,7 @@ import {hasContentProfile} from './core/content-profiles.js?v=20261025-inspector
 import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261125-edt016-child-reference-limit-v1';
 import {instantiateEditorTemplate,listEditorTemplates} from './core/editor-templates.js?v=20261125-edt016-child-reference-limit-v1';
 import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261125-edt016-child-reference-limit-v1';
-import {execute,executeCoalesced,executeBatch} from './core/commands.js?v=20261125-edt016-child-reference-limit-v1';
+import {execute,executeCoalesced,executeBatch} from './core/commands.js?v=20261201-edt038-site-clipboard-v2';
 import {applyNodeStyle,getNodeGeometry,resolveNodeStyle} from './core/canvas-engine.js?v=20261123-edt040-in-view-motion-v1';
 import {motionTriggerForStyle} from './core/motion-style.js?v=20261123-edt040-in-view-motion-v1';
 import {computeCanvasMinHeight} from './core/canvas-extent.js';
@@ -27,7 +27,7 @@ import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './c
 import {renderGeometryPresets} from './ui/geometry-presets.js';
 import {importRichTextClipboard} from './core/richtext-import.js?v=20261125-edt016-child-reference-limit-v1';
 import {pasteRichTextDocument} from './core/richtext-paste.js?v=20261129-edt-richtext-hardbreak-paste-v1';
-import {createNodeClipboard,isNodeClipboardForPage} from './core/node-clipboard.js?v=20261118-edt038-node-clipboard-v1';
+import {createNodeClipboard,isNodeClipboardForPage} from './core/node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
 import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js';
 import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount} from './core/layout-presets.js';
 import {resolveElementInsertion} from './core/element-insertion.js';
@@ -143,7 +143,7 @@ function selectedClipboardRoots(current,ids){
  return roots;
 }
 function clipboardPasteTarget(){
- const current=page();if(!current||!isNodeClipboardForPage(nodeClipboard,current.id))return null;
+ const current=page();if(!current||!isNodeClipboardForPage(nodeClipboard,current.id,state?.document?.siteId))return null;
  const types=nodeClipboard.rootIds.map(id=>nodeClipboard.nodes[id]?.type).filter(Boolean);
  const primary=state.selection.primaryId?getNode(current,state.selection.primaryId):null;
  const preferred=primary?.parentId?getNode(current,primary.parentId):null;
@@ -162,12 +162,12 @@ function syncNodeClipboardActions(){
 }
 function copySelectedNodes(){
  if(!state||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return false;
- try{nodeClipboard=createNodeClipboard(page(),state.selection.ids);setStatus(`${nodeClipboard.rootIds.length} elem másolva ezen az oldalon`);syncNodeClipboardActions();return true}
+ try{nodeClipboard=createNodeClipboard(page(),state.selection.ids,{siteId:state?.document?.siteId});setStatus(`${nodeClipboard.rootIds.length} elem másolva ezen a webhelyen`);syncNodeClipboardActions();return true}
  catch(error){setStatus(error instanceof Error?error.message:'A kijelölés nem másolható.');return false}
 }
 function pasteSelectedNodes(){
  if(!state||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return false;
- const target=clipboardPasteTarget();if(!target){setStatus('Ezen az oldalon nincs érvényes beillesztési hely.');return false}
+ const target=clipboardPasteTarget();if(!target){setStatus('Nincs érvényes beillesztési hely ezen a webhelyen.');return false}
  const pasted=command('element.paste',{clipboard:nodeClipboard,parentId:target.parent.id,index:target.index});
  if(pasted)setStatus(`${nodeClipboard.rootIds.length} elem beillesztve a piszkozatba`);
  return pasted;

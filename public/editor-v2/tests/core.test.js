@@ -6,11 +6,11 @@ import { fileURLToPath } from 'node:url';
 import { SourceTextModule } from 'node:vm';
 import test from 'node:test';
 
-import { createDocument, createNode, NODE_TYPES, normalizeRichText } from '../core/schema.js';
+import { createDocument, createPage, createNode, NODE_TYPES, normalizeRichText } from '../core/schema.js';
 import { assertValidEditorDocument,findReachableNodeIds,validateEditorDocument,validateHierarchy } from '../core/validation.js';
 import { createEditorState, activePage } from '../core/state.js';
 import { beginTransaction, commitTransaction, execute, executeBatch, rollbackTransaction } from '../core/commands.js';
-import { createNodeClipboard, isNodeClipboardForPage } from '../core/node-clipboard.js?v=20261118-edt038-node-clipboard-v1';
+import { createNodeClipboard, isNodeClipboardForPage } from '../core/node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
 import { getProperty, listProperties, listPropertyGroups, registerProperty } from '../core/property-registry.js?v=20261123-edt040-in-view-motion-v1';
 import { hasResponsiveOverride, resolveResponsiveValue, setResponsiveValue } from '../core/responsive.js';
 import {collectVisibleDescendants} from '../core/visibility.js';
@@ -850,12 +850,37 @@ test('node clipboard rejects cross-page paste and locked destinations without mu
  execute(state,{type:'element.add',payload:{type:NODE_TYPES.SECTION,parentId:root}});const section=state.selection.primaryId;
  const clipboard=createNodeClipboard(page,[section]);
  const before=structuredClone(state.document);
- assert.throws(()=>execute(state,{type:'element.paste',payload:{clipboard:{...clipboard,pageId:'another-page'},parentId:root}}),/eredeti oldalon/);
+ assert.throws(()=>execute(state,{type:'element.paste',payload:{clipboard:{...clipboard,pageId:'another-page'},parentId:root}}),/ugyanazon webhely/);
  assert.deepEqual(state.document,before);
  execute(state,{type:'element.lock.set',payload:{nodeId:root,locked:true}});
  const lockedBefore=structuredClone(state.document);
  assert.throws(()=>execute(state,{type:'element.paste',payload:{clipboard,parentId:root}}),/zárolt/);
  assert.deepEqual(state.document,lockedBefore);
+});
+
+test('node clipboard permits a same-site cross-page subtree paste and fails closed across site scopes',()=>{
+ const source=createEditorState();source.document.siteId='site-one';
+ execute(source,{type:'element.add',payload:{type:NODE_TYPES.SECTION}});const section=source.selection.primaryId;
+ execute(source,{type:'element.add',payload:{type:NODE_TYPES.IMAGE,parentId:section}});const image=source.selection.primaryId;
+ execute(source,{type:'element.update',payload:{nodeId:image,patch:{props:{...activePage(source).nodes[image].props,mediaAssetId:'asset-123'}}}});
+ const sourcePage=activePage(source),clipboard=createNodeClipboard(sourcePage,[section],{siteId:source.document.siteId});
+ const destinationDocument=createDocument(createPage({id:'destination-page',name:'Céloldal',slug:'celoldal'}));destinationDocument.siteId='site-one';
+ const destination=createEditorState(destinationDocument),destinationPage=activePage(destination),root=destinationPage.rootId;
+ assert.equal(isNodeClipboardForPage(clipboard,destinationPage.id,destination.document.siteId),true);
+ assert.equal(isNodeClipboardForPage(clipboard,destinationPage.id,'site-two'),false);
+ assert.equal(isNodeClipboardForPage(clipboard,destinationPage.id,null),false);
+ assert.equal(isNodeClipboardForPage(clipboard,sourcePage.id,'site-two'),false,'a colliding page ID cannot cross tenant scope');
+ const foreignDocument=createDocument(createPage({id:'foreign-destination',name:'Idegen oldal',slug:'idegen'}));foreignDocument.siteId='site-two';
+ const foreign=createEditorState(foreignDocument),foreignBefore=structuredClone(foreign.document);
+ assert.throws(()=>execute(foreign,{type:'element.paste',payload:{clipboard,parentId:activePage(foreign).rootId}}),/ugyanazon webhely/);
+ assert.deepEqual(foreign.document,foreignBefore,'cross-site rejection is atomic');
+ execute(destination,{type:'element.paste',payload:{clipboard,parentId:root}});
+ const pastedPage=activePage(destination),pasted=pastedPage.nodes[destination.selection.primaryId],pastedImage=pastedPage.nodes[pasted.children[0]];
+ assert.notEqual(pasted.id,section);assert.notEqual(pastedImage.id,image);
+ assert.equal(pastedImage.props.mediaAssetId,'asset-123','same-site asset references remain intact');
+ assert.equal(destination.history.past.at(-1).action.type,'element.paste');
+ execute(destination,{type:'history.undo'});assert.equal(activePage(destination).nodes[pasted.id],undefined);
+ execute(destination,{type:'history.redo'});assert.ok(activePage(destination).nodes[pasted.id]);
 });
 
 test('node clipboard rejects broken child links and unreachable payload nodes atomically',()=>{

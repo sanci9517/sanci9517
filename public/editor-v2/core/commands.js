@@ -25,7 +25,7 @@ import {VISIBILITY_DEVICES,normalizeVisibility} from './visibility.js';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261122-edt024-responsive-prototype-safety-v1';
 import {trackInspectorStylePatch} from './inspector-style-contract.js';
 import {getElementContentProfileMetadata} from './content-profiles.js?v=20261025-inspector-lifecycle-contract';
-import {isNodeClipboardForPage} from './node-clipboard.js?v=20261118-edt038-node-clipboard-v1';
+import {isNodeClipboardForPage} from './node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
 
 function requirePage(state) {
   const page = activePage(state);
@@ -158,7 +158,7 @@ if(authored&&CONTENT_TYPES.includes(type))Object.assign(nodeProps,normalizeAutho
   'element.duplicate': (state, { nodeId, parentId, index } = {}) => commit(state,{type:'element.duplicate',payload:{nodeId,parentId,index}},(draft)=>{const page=requirePage(draft);const {node}=requireNode(draft,nodeId);const sourceIds=[...collectDescendants(page,nodeId)];const usedAnchors=new Set(Object.values(page.nodes).map(n=>n.accessibility?.anchorId).filter(Boolean));const idMap=new Map(sourceIds.map((id)=>[id,createNode('custom').id]));const newRootId=idMap.get(nodeId);const targetParent=getNode(page,parentId??node.parentId??page.rootId);if(!targetParent||!canContain(targetParent,node.type))throw new Error('Invalid duplicate target');if(targetParent.locked)throw new Error(`Cannot duplicate into locked node: ${targetParent.id}`);requireUnlockedAncestors(page,targetParent);for(const sourceId of sourceIds){const source=page.nodes[sourceId];const copy=structuredClone(source);copy.id=idMap.get(sourceId);copy.parentId=sourceId===nodeId?targetParent.id:idMap.get(source.parentId);copy.children=source.children.map((childId)=>idMap.get(childId));copy.name=`${source.name} másolat`;if(copy.accessibility?.anchorId){const base=String(copy.accessibility.anchorId).slice(0,48);let next=`${base}-copy`;let i=2;while(usedAnchors.has(next)){next=`${base}-copy-${i++}`};copy.accessibility={...copy.accessibility,anchorId:next};usedAnchors.add(next)}page.nodes[copy.id]=copy}const copies=[...idMap.values()].map(id=>page.nodes[id]);remapInternalPageActionTargets(copies,idMap);remapDuplicateAnchors(copies,page.nodes);insertChild(targetParent,newRootId,index);setSelection(draft,[newRootId],newRootId);bumpRevision(draft.document)}),
   'element.paste': (state, { clipboard, parentId, index } = {}) => commit(state,{type:'element.paste',payload:{pageId:clipboard?.pageId,rootIds:[...(clipboard?.rootIds??[])]}},(draft)=>{
     const page=requirePage(draft);
-    if(!isNodeClipboardForPage(clipboard,page.id))throw new Error('Az elemvágólap csak az eredeti oldalon használható.');
+    if(!isNodeClipboardForPage(clipboard,page.id,draft.document.siteId))throw new Error('Az elemvágólap csak ugyanazon webhely oldalain használható.');
     const roots=[...new Set(clipboard.rootIds)];
     if(roots.length!==clipboard.rootIds.length)throw new Error('Az elemvágólap ismétlődő gyökereket tartalmaz.');
     const source=clipboard.nodes,sourceIds=Object.keys(source),reachable=new Set(),visiting=new Set();

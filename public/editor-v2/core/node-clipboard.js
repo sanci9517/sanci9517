@@ -18,8 +18,8 @@ function hasLockedAncestor(page, node) {
   return false;
 }
 
-/** Snapshot selected top-level subtrees for the editor's page-scoped clipboard. */
-export function createNodeClipboard(page, nodeIds) {
+/** Snapshot selected top-level subtrees for the editor's site-scoped clipboard. */
+export function createNodeClipboard(page, nodeIds, { siteId = null } = {}) {
   if (!page?.id || !page?.rootId || !page?.nodes || !Array.isArray(nodeIds)) {
     throw new Error('Érvénytelen oldal vagy kijelölés a másoláshoz.');
   }
@@ -52,11 +52,18 @@ export function createNodeClipboard(page, nodeIds) {
   };
   for (const id of orderedRoots) visitSubtree(id);
 
-  return structuredClone({ format: FORMAT, version: 1, pageId: page.id, rootIds: orderedRoots, nodes });
+  const scope = typeof siteId === 'string' && siteId.trim() ? siteId : null;
+  return structuredClone({ format: FORMAT, version: 1, siteId: scope, pageId: page.id, rootIds: orderedRoots, nodes });
 }
 
-export function isNodeClipboardForPage(clipboard, pageId) {
-  return clipboard?.format === FORMAT && clipboard.version === 1 && clipboard.pageId === pageId &&
-    Array.isArray(clipboard.rootIds) && clipboard.rootIds.length > 0 &&
-    clipboard.nodes && typeof clipboard.nodes === 'object' && !Array.isArray(clipboard.nodes);
+export function isNodeClipboardForPage(clipboard, pageId, siteId = null) {
+  if (clipboard?.format !== FORMAT || clipboard.version !== 1 || typeof clipboard.pageId !== 'string' ||
+      !Array.isArray(clipboard.rootIds) || clipboard.rootIds.length === 0 ||
+      !clipboard.nodes || typeof clipboard.nodes !== 'object' || Array.isArray(clipboard.nodes)) return false;
+  const sourceSiteId = typeof clipboard.siteId === 'string' && clipboard.siteId.trim() ? clipboard.siteId : null;
+  const targetSiteId = typeof siteId === 'string' && siteId.trim() ? siteId : null;
+  if (clipboard.pageId === pageId) return !sourceSiteId || sourceSiteId === targetSiteId;
+  // A page ID alone is not an authorization boundary. Cross-page paste must
+  // carry the server-provided tenant scope and match the active document.
+  return Boolean(sourceSiteId && targetSiteId && sourceSiteId === targetSiteId);
 }
