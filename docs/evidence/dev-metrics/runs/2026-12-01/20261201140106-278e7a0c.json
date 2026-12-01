@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261201140106-278e7a0c",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-01T14:01:06.443Z",
+  "finished_at": "2026-12-01T14:04:05.505Z",
+  "wall_seconds": 179,
+  "paused_seconds": 0,
+  "measured_seconds": 179,
+  "status": "pass",
+  "kind": "docs",
+  "summary": "Exact-SHA e8 Editor Core and all five GitHub checks completed successfully. Canonical plan and evidence updated; live Worker remains the prior runtime version, no redundant deployment.",
+  "evidence": [
+    "docs/evidence/editor-d06-form-accessible-name-and-d1-bootstrap-2026-12-01.json"
+  ],
+  "checks": "exact-sha-editor-core-success,5-of-5-github-checks,plan-contract-17-of-17,traceability-396-of-396,d06-contract-1-of-1",
+  "started_revision": "f35d44d0d789d2f7fb498924a6005a91b8932ba3",
+  "finished_revision": "f35d44d0d789d2f7fb498924a6005a91b8932ba3",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "evidence_id": "editor-d06-form-accessible-name-and-d1-bootstrap-2026-12-01",
-  "recorded_at": "2026-12-01T13:32:42Z",
+  "recorded_at": "2026-12-01T14:03:22Z",
   "plan_point": "77.44 / WEB-011 -> 77.44.7.D / D-06",
-  "status": "PARTIAL_RELEASE_EDITOR_CORE_LAYOUT_PENDING",
+  "status": "PARTIAL_RELEASE_EXACT_SHA_CI_COMPLETE_ACCEPTANCE_OPEN",
   "branch": "v2/foundation",
   "runtime_release": {
     "source_sha": "1719d3129bf063eb56a1d45910cabfaefd24052a",
@@ -127,14 +127,13 @@
     "no_redundant_worker_deploy": "Cloudflare latest build and deployment API readbacks still show build 5d057315... for runtime SHA 1719d312... and Worker a9c6ca17... at 100%; no build/deployment was created for scripts/d1-only SHA e8dc104e... .",
     "exact_sha_ci": {
       "head_sha": "e8dc104efdb67c284d8b2980a880e54e66949969",
-      "captured_at": "2026-12-01T13:32:42Z",
+      "captured_at": "2026-12-01T14:03:22Z",
       "checks": [
         {
           "name": "editor-core",
-          "status": "in_progress",
-          "conclusion": null,
-          "run_id": 46654390795,
-          "active_step": "Run Editor browser layout regression"
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46654390795
         },
         {
           "name": "twitch-integration",
@@ -161,7 +160,23 @@
           "run_id": 46654390090
         }
       ],
-      "overall": "PENDING / NOT CERTIFIED"
+      "overall": "COMPLETED / SUCCESS",
+      "editor_core_result": {
+        "run_id": 46654390795,
+        "job_id": 142666800745,
+        "run_url": "https://github.com/sanci9517/sanci9517/actions/runs/46654390795",
+        "head_sha": "e8dc104efdb67c284d8b2980a880e54e66949969",
+        "status": "completed",
+        "conclusion": "success",
+        "success_steps": 24,
+        "skipped_steps": [
+          "Upload Editor layout screenshots (failure-only diagnostic artifact)"
+        ],
+        "failed_or_cancelled_steps": 0,
+        "note": "The exact-source Editor Core workflow completed successfully. D1 bootstrap, full Editor Chromium layout, WEB-013 mobile, schedule, domain, Brand Kit and Admin home all passed."
+      },
+      "all_exact_sha_checks": "5/5 SUCCESS",
+      "completed_at": "2026-12-01T13:56:50Z"
     },
     "production_runtime_readback": {
       "latest_deployment_id": "8e1f4e55-6a55-4d04-b3c1-7a0072794e65",
@@ -170,6 +185,15 @@
       "traffic_percent": 100,
       "runtime_source_sha": "1719d3129bf063eb56a1d45910cabfaefd24052a",
       "e8dc104e_worker_build_or_deployment": "none; D1 tooling path excluded by verified Cloudflare path filter"
+    },
+    "worker_after_docs_followup": {
+      "latest_deployment_id": "8e1f4e55-6a55-4d04-b3c1-7a0072794e65",
+      "worker_version_id": "a9c6ca17-2901-40e5-b2bc-d91210073ace",
+      "traffic_percent": 100,
+      "runtime_source_sha": "1719d3129bf063eb56a1d45910cabfaefd24052a",
+      "latest_build_uuid": "5d057315-ffd9-43eb-a8c7-81ae34dfc1fb",
+      "latest_build_source_sha": "1719d3129bf063eb56a1d45910cabfaefd24052a",
+      "no_deployment_for_e8_or_f35": true
     }
   },
   "cost_and_mutation": {
@@ -183,7 +207,7 @@
   "acceptance": {
     "d06": "OPEN / NOT CERTIFIED",
     "full_d_block": "OPEN / NOT CERTIFIED",
-    "full_visual_editor": "OPEN / NOT CERTIFIED; complete-editor manual/physical acceptance remains deferred",
+    "full_visual_editor": "OPEN / NOT CERTIFIED; manual/physical acceptance deferred until complete Editor scope is implemented",
     "save_publish_separation": "PRESERVED",
     "scope_limit": "This implements one Forms Editor accessibility field and repairs the offline D1 schema-bootstrap verifier surfaced by exact-SHA CI. Neither change certifies the complete Forms lifecycle, D-06, full D block, or Visual Editor."
   }
