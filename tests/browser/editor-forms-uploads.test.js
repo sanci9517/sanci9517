@@ -31,7 +31,7 @@ async function fixture(t, { conditional = false, fileFieldCount = 1 } = {}) {
   execute(model, { type: 'element.add', payload: { type: 'form', parentId: rootId, name: 'Kapcsolat', authored: true, props: { formId, formBindingVersion: 1, ariaLabel: 'Kapcsolatfelvételi űrlap' } } });
   const content = structuredClone(activePage(model));
   const uploads = [], deletes = [], submissions = [];
-  let submitStatus = 503, holdSubmit = false, resolveSubmitStarted, releasePending, formReads = 0;
+  let submitStatus = 503, holdSubmit = false, failNextUpload = false, resolveSubmitStarted, releasePending, formReads = 0;
   const publicRoot = resolve(import.meta.dirname, '../../public');
   const server = createServer(async (request, response) => {
     const url = new URL(request.url, 'http://localhost');
@@ -43,6 +43,7 @@ async function fixture(t, { conditional = false, fileFieldCount = 1 } = {}) {
     if (url.pathname === '/api/public/forms/uploads' && request.method === 'POST') {
       let body = Buffer.alloc(0); for await (const chunk of request) body = Buffer.concat([body, chunk]);
       uploads.push({ url, host: request.headers.host, contentType: request.headers['content-type'], body });
+      if (failNextUpload) { failNextUpload = false; return json({ ok: false }, 503); }
       return json({ ok: true, data: { uploadId, uploadToken: token, displayName: 'safe-file.png', mimeType: 'image/png', sizeBytes: png.length } }, 201);
     }
     if (url.pathname === '/api/public/forms/uploads' && request.method === 'DELETE') {
@@ -68,7 +69,7 @@ async function fixture(t, { conditional = false, fileFieldCount = 1 } = {}) {
   t.after(async () => { await browser.close(); await new Promise(done => server.close(done)); });
   const page = await browser.newPage(); page.setDefaultTimeout(8000);
   page.on('pageerror', error => { throw error; });
-  return { page, base: `http://127.0.0.1:${server.address().port}`, uploads, deletes, submissions, formReads: () => formReads, setSubmitStatus: value => { submitStatus = value; },
+  return { page, base: `http://127.0.0.1:${server.address().port}`, uploads, deletes, submissions, formReads: () => formReads, setSubmitStatus: value => { submitStatus = value; }, failNextUpload: () => { failNextUpload = true; },
     setHoldSubmit: value => { holdSubmit = value; }, waitSubmitStarted: () => new Promise(resolveWait => { resolveSubmitStarted = resolveWait; }), releaseSubmit: () => releasePending?.() };
 }
 
@@ -76,6 +77,25 @@ async function prepareSubmission(page) {
   await page.getByLabel('Elfogadom az adatkezelést.').check();
   return page.getByRole('button', { name: 'Küldés' });
 }
+
+test('transient file upload failure can be retried with the same selected file', async t => {
+  const f = await fixture(t); await f.page.goto(f.base + '/p/upload-test');
+  const region = f.page.getByRole('region', { name: 'Kapcsolatfelvételi űrlap' });
+  await region.getByLabel('Csatolmány', { exact: true }).setInputFiles({ name: 'picture.png', mimeType: 'image/png', buffer: png });
+  const submit = await prepareSubmission(f.page);
+  f.failNextUpload();
+  await submit.click();
+  await region.getByRole('status').filter({ hasText: 'A fájl feltöltése nem sikerült' }).waitFor();
+  assert.equal(f.uploads.length, 1, 'first request reached the upload service and failed once');
+  assert.equal(f.submissions.length, 0, 'a form is not submitted without a successful upload');
+
+  f.setSubmitStatus(200);
+  await submit.click();
+  await region.getByRole('status').filter({ hasText: 'Sikeres beküldés.' }).waitFor();
+  assert.equal(f.uploads.length, 2, 'retry starts a fresh upload for the unchanged selected file');
+  assert.equal(f.submissions.length, 1, 'the form submits once the upload succeeds');
+  assert.deepEqual(f.submissions[0].body.uploads, [{ fieldId: 'attachment', uploadId, uploadToken: token }]);
+});
 
 test('file field uploads same-origin on submit, posts opaque reference, and reuses pending upload on retry', async t => {
   const f = await fixture(t); await f.page.goto(f.base + '/p/upload-test');

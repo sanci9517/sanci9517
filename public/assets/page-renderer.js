@@ -540,9 +540,13 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
       fileUploadStatuses.get(field.id).textContent=`${uploaded.displayName} · ${Math.ceil(uploaded.sizeBytes/1024)} KiB · feltöltve, küldésre vár.`;
       uploads.push({fieldId:field.id,uploadId:uploaded.uploadId,uploadToken:uploaded.uploadToken});
      }catch{
-      control.setCustomValidity('A fájl biztonságos feltöltése nem sikerült. Próbáld újra.');
       fileUploadStatuses.get(field.id).textContent='A fájl feltöltése nem sikerült. Ellenőrizd a fájlt, majd próbáld újra.';
-      updateValidationErrors({focus:true});return null;
+      // Upload failures are transient and happen after native form validation.
+      // Keep the live status/described-by error, but do not leave a customError
+      // on the file input: the browser would block the next submit event before
+      // prepareFileUploads() can retry the same selected file.
+      status.textContent='A fájl biztonságos feltöltése nem sikerült. Próbáld újra.';
+      return null;
      }
     }
     return uploads;

@@ -40,7 +40,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const editorTreeVersion='20261126-edt007-canvas-pan-v1';
   const trustedFormSubmitVersion='20261127-edt039-form-submit-trusted-v2';
   const mediaPlaybackVersion='20261125-forms-service-v1';
-  const publicRendererVersion='20261201-d06-number-bound-copy-v1';
+  const publicRendererVersion='20261201-d06-upload-retry-v1';
   assert.match(html,new RegExp(`src="/editor-v2/app\\.js\\?v=${editorScriptVersion}"`),
     'the deployed entry page must request the active conditional Forms Inspector');
   assert.match(html,new RegExp(`href="/editor-v2/editor\\.css\\?v=${editorTreeVersion}"`),
@@ -145,7 +145,7 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const editorEntryVersion='20261125-edt016-child-reference-limit-v1';
   const editorScriptVersion='20261201-edt038-site-clipboard-v2';
   const mediaPlaybackVersion='20261125-forms-service-v1';
-  const publicRendererVersion='20261201-d06-number-bound-copy-v1';
+  const publicRendererVersion='20261201-d06-upload-retry-v1';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionVersion}`));
   assert.match(editorHtml,new RegExp(`app\\.js\\?v=${editorScriptVersion}`));
   assert.match(editor,new RegExp(`core/property-registry\\.js\\?v=${motionVersion}`));
