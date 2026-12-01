@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "task": "77.44.7.D / D-06 / EDT-019 public Forms mobile touch and wrapping",
-  "captured_at": "2026-12-01T08:37:06Z",
+  "captured_at": "2026-12-01T08:42:00Z",
   "change_kind": "runtime CSS plus real-browser regression coverage",
   "branch": "v2/foundation",
   "branch_head_before": "ff9a7f3782c84dda868277a3f1c820587b9e8ad5",
@@ -28,17 +28,32 @@
   },
   "production_preflight": {
     "method": "Cloudflare D1 query API, read-only SELECT statements only",
-    "result": "PASS: SELECT-only Cloudflare D1 API preflight at 2026-12-01T08:36Z; d1_migrations exists, 38 rows, latest 0032_forms_service.sql, exact 0033_forms_submission_uploads.sql absent; every statement reports rows_written=0, changes=0, changed_db=false.",
+    "result": "PASS: SELECT-only Cloudflare D1 API preflight at 2026-12-01T08:36Z; d1_migrations exists, 38 rows, latest 0032_forms_service.sql, exact 0033_forms_submission_uploads.sql absent; each query reports rows_written=0, changes=0, changed_db=false.",
     "data_write": false,
     "migration": false,
     "r2_operation": false
   },
   "release_state": {
-    "runtime_release": "PENDING normal fast-forward update and exact-SHA CI/Cloudflare rollout",
-    "exact_runtime_sha_ci": "NOT STARTED",
-    "worker_deploy_for_this_change": "NOT VERIFIED; no deploy claimed",
-    "public_health": "NOT RECHECKED for this candidate",
-    "live_modified_asset_hashes": "NOT RECHECKED for this candidate"
+    "runtime_release": "RELEASED to v2/foundation by normal fast-forward",
+    "runtime_commit": "d7ff7b431299313f599f3927b13fc210e1f2e10a",
+    "branch_head_verified": "d7ff7b431299313f599f3927b13fc210e1f2e10a",
+    "cloudflare_build_uuid": "3a786c48-e066-4d8e-9da9-f17dd16b4797",
+    "cloudflare_build_outcome": "success; exact source commit d7ff7b431299313f599f3927b13fc210e1f2e10a; configured npm run typecheck and npm run deploy:safe",
+    "deployment_id": "b2b760a1-b983-4497-86af-76d373c6323b",
+    "worker_version": "20cd8101-20fb-4293-9029-1bc96df99722",
+    "traffic": "100%",
+    "production_smoke_workflow": "46608736772 / Production Worker source smoke / SUCCESS, exact source SHA d7ff7b431299313f599f3927b13fc210e1f2e10a",
+    "production_health": "HTTP 200 on https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health (workflow smoke, attempt 5 after edge propagation)",
+    "modified_live_asset_hashes": "PASS exact SHA-256 match: visual-page.html 19e2c2894e21c99ad9e2e2891aefb1a6ccd776ee3e86a19097e2c663304733ac; page-renderer.js d8099ac357bd5aa7ae1d87a91a5f0ff220100bfec8b8f784b5410bae5efdf08c",
+    "exact_sha_github_workflows": {
+      "canonical_creator_platform_plan": "46608736776 SUCCESS",
+      "f0_baseline_checks": "46608736883 SUCCESS",
+      "canonical_plan_active_point_audit": "46608736927 SUCCESS",
+      "twitch_integration_check": "46608736804 SUCCESS",
+      "production_worker_source_smoke": "46608736772 SUCCESS",
+      "editor_core_test": "46608736801 IN_PROGRESS at isolated Worker media upload step; aggregate CI not yet PASS"
+    },
+    "redeploy_after_documentation_followup": "NOT NEEDED: the verified Cloudflare build configuration excludes docs/**; no runtime asset changes are in the follow-up."
   },
   "candidate_sha256": {
     "public/assets/page-renderer.js": "d8099ac357bd5aa7ae1d87a91a5f0ff220100bfec8b8f784b5410bae5efdf08c",

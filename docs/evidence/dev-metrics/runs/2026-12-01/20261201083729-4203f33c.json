@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261201083729-4203f33c",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-01T08:37:29.950Z",
+  "finished_at": "2026-12-01T08:43:01.239Z",
+  "wall_seconds": 331,
+  "paused_seconds": 0,
+  "measured_seconds": 331,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Verified normal fast-forward deployment and exact-SHA live smoke; five exact-SHA GitHub workflows pass, Editor Core remains in progress. Canonical evidence/plan follow-up prepared with [skip ci] to avoid redundant runtime deployment.",
+  "evidence": [
+    "docs/evidence/editor-edt019-touch-public-forms-2026-12-01.json"
+  ],
+  "checks": "cf_build=success,worker_traffic=100%,production_smoke=health_200_and_exact_asset_hashes,github=5_of_6_pass_editor_core_in_progress",
+  "started_revision": "ff9a7f3782c84dda868277a3f1c820587b9e8ad5",
+  "finished_revision": "d7ff7b431299313f599f3927b13fc210e1f2e10a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
