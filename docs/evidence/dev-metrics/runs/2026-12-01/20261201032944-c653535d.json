@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261201032944-c653535d",
+  "task": "77.44.7.D-EDT-041",
+  "trigger": "manual",
+  "started_at": "2026-12-01T03:29:44.584Z",
+  "finished_at": "2026-12-01T03:32:30.357Z",
+  "wall_seconds": 166,
+  "paused_seconds": 0,
+  "measured_seconds": 166,
+  "status": "pass",
+  "kind": "test",
+  "summary": "EDT-041/042 now covers both dirty-draft and in-flight-save template-start guards in Chromium; 1/1 PASS, no runtime changes.",
+  "evidence": [
+    "tests/browser/editor-template-start.test.js",
+    "docs/evidence/editor-edt041-dirty-template-guard-2026-12-01.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "Chromium template-start regression 1/1 PASS; node --check; canonical-plan; plan-contract 17/17; traceability 396/396; active cursor; diff-check PASS",
+  "started_revision": "d5169d49940014ece6f7b4218be848024b3da046",
+  "finished_revision": "d5169d49940014ece6f7b4218be848024b3da046",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

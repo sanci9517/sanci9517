@@ -22,6 +22,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   const documents = new Map([[originalId, original]]);
   const pages = new Map([[originalId, { id: originalId, slug: 'existing-home', title: 'Meglévő oldal', revision: 1, isPublished: true, publishedRevisionVersion: 1 }]]);
   const pageCreates = [], pageDeletes = [], editorWrites = [];
+  let blockNextEditorWrite = false, releaseEditorWrite = null, onEditorWriteCaptured = null;
   const root = resolve(import.meta.dirname, '../../public');
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -50,7 +51,11 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
     }
     if (url.pathname === '/api/admin/editor' && req.method === 'POST') {
       let raw = ''; for await (const chunk of req) raw += chunk;
-      editorWrites.push(JSON.parse(raw));
+      editorWrites.push(JSON.parse(raw)); onEditorWriteCaptured?.();
+      if (blockNextEditorWrite) {
+        blockNextEditorWrite = false;
+        await new Promise(resolveWrite => { releaseEditorWrite = resolveWrite; });
+      }
       return json({ ok: true, data: { pageId: originalId, version: 2, revisionId: 'revision-2' } });
     }
     if (url.pathname.startsWith('/api/')) return json({ ok: true, data: { items: [], tokens: {}, siteName: 'Test' } });
@@ -99,10 +104,21 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   await ensurePagesPanelVisible();
   await assertTemplateStartBlocked(editor.locator('#newPagePanel'));
 
+  blockNextEditorWrite = true;
+  const saveRequestStarted = new Promise(resolveSave => { onEditorWriteCaptured = resolveSave; });
   await editor.locator('#save').click();
-  await editor.waitForFunction(() => document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
-  assert.equal(editorWrites.length, 1, 'only the explicit Save resolves the dirty-page guard');
+  await saveRequestStarted;
+  onEditorWriteCaptured = null;
+  assert.equal(editorWrites.length, 1, 'the explicit recovery Save is pending');
   assert.equal(editorWrites[0].publish, false, 'the recovery Save is not a Publish');
+  await editor.locator('#newPage').click();
+  await editor.waitForFunction(() => document.querySelector('#saveStatus')?.textContent?.includes('Várd meg az aktuális mentés végét'));
+  assert.equal(await dialog.evaluate(element => element.open), false,
+    'template start also remains closed while the explicit Save is in flight');
+  assert.equal(pageCreates.length, 0, 'a pending Save cannot be replaced by page creation');
+  assert.equal(editorWrites.length, 1, 'a pending Save does not start another Save or Publish');
+  releaseEditorWrite?.();
+  await editor.waitForFunction(() => document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
   editorWrites.length = 0;
 
   await editor.locator('#newPage').click();
