@@ -366,7 +366,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
      control=label;
     }else if(field.type==='checkbox_group'){
      for(const [optionIndex,value] of (field.options||[]).entries()){const optionLabel=document.createElement('label');optionLabel.className='creator-form-checkbox-option';const option=document.createElement('input');option.type='checkbox';option.id=fieldDomId+'-'+optionIndex;option.name=field.id;option.value=value;option.defaultChecked=option.checked=Array.isArray(field.defaultValue)&&field.defaultValue.includes(value);option.setAttribute('aria-label',field.label+': '+value);const optionText=document.createElement('span');optionText.textContent=value;optionLabel.append(option,optionText);label.append(optionLabel)}
-     if(field.helpText){const help=document.createElement('small');help.id=fieldDomId+'-help';help.textContent=field.helpText;label.append(help);for(const input of label.querySelectorAll('input[type="checkbox"]'))input.setAttribute('aria-describedby',help.id)}
+     if(field.helpText){const help=document.createElement('small');help.id=fieldDomId+'-help';help.textContent=field.helpText;label.append(help);label.setAttribute('aria-describedby',help.id);for(const input of label.querySelectorAll('input[type="checkbox"]'))input.setAttribute('aria-describedby',help.id)}
      control=label;
     }else if(field.type==='select'){
      control=document.createElement('select');const empty=document.createElement('option');empty.value='';empty.textContent='Válassz…';empty.defaultSelected=empty.selected=!Object.hasOwn(field,'defaultValue');control.append(empty);
@@ -472,6 +472,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
     };
     const clearFieldError=(wrapper,controls)=>{
      wrapper.querySelector('.creator-form-field-error')?.remove();
+     const wrapperIds=(wrapper.getAttribute('aria-describedby')||'').split(/\s+/).filter(id=>id&&id!==wrapper.id+'-error');if(wrapperIds.length)wrapper.setAttribute('aria-describedby',wrapperIds.join(' '));else wrapper.removeAttribute('aria-describedby');
      for(const control of controls){control.removeAttribute('aria-invalid');const ids=(control.getAttribute('aria-describedby')||'').split(/\s+/).filter(id=>id&&id!==wrapper.id+'-error');if(ids.length)control.setAttribute('aria-describedby',ids.join(' '));else control.removeAttribute('aria-describedby')}
     };
     const updateConditionalFields=()=>{
@@ -510,6 +511,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
     const addError=(id,label,wrapper,controls,target)=>{
      clearError(wrapper,controls);
      const error=document.createElement('small');error.className='creator-form-field-error';error.id=wrapper.id+'-error';error.setAttribute('aria-live','polite');error.textContent=validationMessage(target,label);wrapper.append(error);
+     if(wrapper.getAttribute('role')==='group'){const ids=new Set((wrapper.getAttribute('aria-describedby')||'').split(/\s+/).filter(Boolean));ids.add(error.id);wrapper.setAttribute('aria-describedby',[...ids].join(' '))}
      for(const control of controls){control.setAttribute('aria-invalid','true');const ids=(control.getAttribute('aria-describedby')||'').split(/\s+/).filter(Boolean);if(!ids.includes(error.id))ids.push(error.id);control.setAttribute('aria-describedby',ids.join(' '))}
      errors.push({id,label,message:error.textContent,wrapper,target});
     };

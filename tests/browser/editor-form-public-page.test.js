@@ -489,12 +489,24 @@ test('public checkbox groups enforce one-or-more selection, support conditional 
   const group = region.getByRole('group', { name: 'Érdeklődési körök' });
   assert.equal(await group.count(), 1, 'a multi-choice field has an accessible group name');
   assert.match(await group.textContent(), /Többet is választhatsz/);
+  const help = group.locator('small').filter({ hasText: 'Többet is választhatsz.' });
+  assert.equal(await help.count(), 1, 'the authored group help is rendered once as inert text');
+  const helpId = await help.getAttribute('id');
+  assert.ok((await group.getAttribute('aria-describedby') || '').split(/\s+/).includes(helpId),
+    'the group itself references its authored help, not only its individual checkboxes');
   await region.getByRole('button', { name: 'Küldés' }).click();
   assert.equal(f.submissions.length, 0, 'required group validity accepts any selected option, not just the first checkbox');
   assert.match(await region.getByRole('alert').textContent(), /legalább egy lehetőséget/);
   assert.equal(await group.getByLabel('Érdeklődési körök: Együttműködés').getAttribute('aria-invalid'), 'true');
+  const groupErrorId = await group.getAttribute('id') + '-error';
+  assert.ok((await group.getAttribute('aria-describedby') || '').split(/\s+/).includes(groupErrorId),
+    'required-group validation is described at the group as well as each option');
 
   await group.getByLabel('Érdeklődési körök: Együttműködés').check();
+  assert.ok((await group.getAttribute('aria-describedby') || '').split(/\s+/).includes(helpId),
+    'clearing the required error retains the authored group help association');
+  assert.ok(!(await group.getAttribute('aria-describedby') || '').split(/\s+/).includes(groupErrorId),
+    'clearing the required error removes only the error association');
   await group.getByLabel('Érdeklődési körök: Egyéb').check();
   const details = region.getByLabel('Egyéb részletei', { exact: true });
   assert.equal(await details.isVisible(), true, 'selecting a group option reveals its conditional field');
