@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261201054956-86e485e9",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-01T05:49:56.038Z",
+  "finished_at": "2026-12-01T06:04:16.246Z",
+  "wall_seconds": 860,
+  "paused_seconds": 0,
+  "measured_seconds": 860,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-038 same-site cross-page clipboard shipped on v2/foundation; focused automated and production checks passed; wider exact-SHA Editor Core workflow remains in progress at Chromium layout; D-06/full D/Editor remain open.",
+  "evidence": [
+    "docs/evidence/editor-d06-cross-page-node-clipboard-2026-12-01.json"
+  ],
+  "checks": "core 98/98; Editor 25/25 files; real Chromium clipboard 1/1; route integration; typecheck; D1 SELECT-only; Wrangler dry-run; production source smoke PASS; GitHub Editor Core in progress",
+  "started_revision": "68b851c58c1b3d2c004426063acc30cc2cc6f120",
+  "finished_revision": "68b851c58c1b3d2c004426063acc30cc2cc6f120",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

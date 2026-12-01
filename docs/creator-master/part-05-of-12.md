@@ -394,15 +394,15 @@
 - **Kanonikus owner / adatforrás:** EDITOR / selection.ids + Page Model subtree; clipboard nem lehet második dokumentum-adatforrás.
 - **Séma / invariánsok:** subtree paste új node ID-kat és parent/child mappinget kap; multi-select batch sorrendje és parent-szabálya explicit.
 - **Jogosultság:** csak aktív page/site scope; cross-page paste policy explicit és asset permissionnel egyezik.
-- **API/command:** element.duplicate és hierarchy.group létezik; clipboard copy/paste UI/handler nem bizonyított.
+- **API/command:** `element.duplicate` és `hierarchy.group` megmarad; a site-scope-os vágólap `element.paste` canonical commandot hív. A szerveroldali Editor GET az autentikált route-ból adja a dokumentum `siteId` értékét; POST más site-azonosítót írás előtt 403-mal utasít el, hiányzó legacy mezőt pedig a megbízható route-scope-pal egészíti ki.
 - **Függőségek:** EDT-001–006/011–014/021–024/035–037.
 - **UI-állapotok:** none/single/multiple, clipboard empty/ready, invalid paste target, locked selection.
 - **Biztonság/adatvédelem:** pasted URL/asset references újraellenőrzendők; cross-site reference nem vihető át engedély nélkül.
-- **Tesztcsomag:** multi-select/duplicate core alap; clipboard/ID remap/cross-page E2E hiányzik.
-- **Elfogadás:** nested subtree copy/paste → új ID-k → asset refs validálása → undo/redo → save/reload.
-- **Bizonyíték:** commands.js duplicate/group és app.js selection; clipboard route/UI evidence nincs.
+- **Tesztcsomag:** core és valós Chromium teszt igazolja a nested subtree új node ID-kkal történő ugyanazon site-on belüli oldalváltásos beillesztését, az asset-hivatkozás megőrzését, undo/redo-t, Save/reload piszkozatot és a forrásoldali publikált snapshot változatlanságát. A desktop keyboard-range és multi-root paste kanonikus sorrenddel, az emulált touch long-press mobile multi-select és batch copy/paste, valamint locked cél atomic elutasítása is tesztelt. A más site/collision elutasítása atomic; a route forged `siteId`-jét írás előtti 403-mal védi. Valós fizikai eszköz acceptance a teljes Editor végére halasztott.
+- **Elfogadás:** az automatizált kapu nested subtree copy/paste → új ID-k → azonos site asset refs → undo/redo → Save/reload → source published snapshot unchanged; külön desktop billentyűzetes és emulált touch multi-root útvonallal. Fizikai eszköz acceptance: deferred until full Editor.
+- **Bizonyíték:** `public/editor-v2/core/node-clipboard.js`, `core/commands.js`, `app.js`, az Admin Editor route scope, 98/98 core teszt, útvonal-regresszió, valós Chromium clipboard E2E és [gépi evidence](../evidence/editor-d06-cross-page-node-clipboard-2026-12-01.json). A production release/CI ellenőrzés az evidence-ben utólag kerül rögzítésre.
 - **Visszaállítás:** egy batch undo; sikertelen paste atomic rollback.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; copy/paste scope és UI implementációs döntés.
+- **Státusz / ismert probléma / következő lépés:** az EDT-038 automatizált acceptance PASS a rögzített core/route/Chromium útvonalakon, és a runtime éles. Az exact-SHA GitHub Editor Core futás 46586366239 még az Editor browser-layout lépésnél IN PROGRESS; az ezt követő jobok nem tekinthetők lefutottnak. A teljes feature recertification és fizikai eszköz acceptance a teljes Editor végéig NOT CERTIFIED / DEFERRED. A futás lezárása után a következő D-06 tételre kell haladni. EDT-038 nem zárja le a D-06-ot, a D blokkot vagy a teljes Editort.
 
 #### EDT-039 — Page-local interaction schema
 - **Felhasználói eredmény:** a page komponensek biztonságos, korlátozott interakciót konfigurálhatnak.

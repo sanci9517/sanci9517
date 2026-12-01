@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261201052842-6b77a8ea",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-01T05:28:42.895Z",
+  "abandoned_at": "2026-12-01T05:49:51.416Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "This run supersedes a prior open block; actual work in this current session now being measured separately.",
+  "started_revision": "68b851c58c1b3d2c004426063acc30cc2cc6f120",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

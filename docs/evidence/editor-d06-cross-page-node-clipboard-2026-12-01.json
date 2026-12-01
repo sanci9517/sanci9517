@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "kind": "editor-d06-runtime-release-evidence-not-acceptance",
+  "evidence_id": "editor-d06-cross-page-node-clipboard-2026-12-01",
+  "date_utc": "2026-12-01",
+  "task": "77.44.7.D",
+  "feature": "EDT-038",
+  "scope": "Site-scoped copy/paste of nested Editor node subtrees between pages on the same authenticated site",
+  "repository": {
+    "full_name": "sanci9517/sanci9517",
+    "branch": "v2/foundation",
+    "parent_sha": "68b851c58c1b3d2c004426063acc30cc2cc6f120",
+    "runtime_commit": "0547b01a88b4e1181d9248895bf8fac2df7b9b4c",
+    "push": "GitHub expected-head update; normal fast-forward only; no force",
+    "github_head": "0547b01a88b4e1181d9248895bf8fac2df7b9b4c",
+    "tree_sha": "4211c604c8f71e0dda168486770f530cd066643b"
+  },
+  "implementation": {
+    "finding": "The Editor clipboard could duplicate within one page but the page-bound policy prevented safe reuse on another page. Page IDs alone were not an adequate tenant boundary for cross-page copy/paste.",
+    "fix": "The in-memory clipboard records the server-authoritative site ID. Paste is allowed across pages only when source and destination both have the same non-empty site ID; missing, malformed, or foreign scopes fail closed. The Admin Editor GET stamps the authenticated route site scope, and POST rejects a forged foreign document.siteId before writes while keeping legacy missing-scope draft saves compatible by stamping the trusted route scope.",
+    "regression": "A real Chromium workflow copies a nested subtree on one page, opens another page of the same site, pastes through the Editor UI, verifies remapped node IDs and preserved media reference, exercises undo/redo, saves and reloads the draft, and verifies the source page's published snapshot remains unchanged. Core covers same-site cross-page paste, foreign-site rejection, collision rejection, and atomic state preservation. Route integration covers trusted GET scope, write-free forged-scope rejection, legacy draft save compatibility, and Save remaining separate from Publish.",
+    "files": [
+      "public/editor-v2/app.js",
+      "public/editor-v2/core/commands.js",
+      "public/editor-v2/core/node-clipboard.js",
+      "public/editor-v2/index.html",
+      "public/editor-v2/tests/core.test.js",
+      "src/routes/admin/editor.ts",
+      "tests/browser/editor-node-clipboard.test.js",
+      "tests/editor-public-asset-cache-bust.test.js",
+      "tests/f0-3-route-integration.test.js"
+    ],
+    "schema_or_api_changed": false,
+    "d1_or_r2_changed": false,
+    "save_publish_separation_preserved": true,
+    "new_dependency": false
+  },
+  "checks": {
+    "node --experimental-vm-modules public/editor-v2/tests/core.test.js": "PASS 98/98",
+    "npm run test:editor": "PASS; preference 12/12, Linux subreaper 4/4, Editor unit/contract 25/25 files",
+    "node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/f0-3-route-integration.test.js": "PASS",
+    "CHROMIUM_PATH=/usr/bin/chromium timeout --signal=TERM --kill-after=5s 240s npm run test:editor:clipboard-browser": "PASS; real Chromium, 1/1",
+    "npm run typecheck": "PASS",
+    "python3 scripts/build-feature-traceability.py --check": "PASS; 396/396 source mappings; acceptance remains NOT CERTIFIED",
+    "python3 scripts/check-canonical-plan.py": "PASS; one canonical 13-file plan, 396 IDs",
+    "python3 tests/plan-contract.test.py": "PASS 17/17",
+    "python3 scripts/audit-active-plan-point.py": "PASS accounting only; current cursor remains 77.44.7.D",
+    "git diff --check": "PASS",
+    "./node_modules/.bin/wrangler deploy --dry-run": "PASS; Wrangler 4.130.0; 206 assets; 535.19 KiB / 130.47 KiB gzip; no deployment",
+    "exact-SHA GitHub Editor Core Test": "IN_PROGRESS (run 46586366239, source 0547b01a88b4e1181d9248895bf8fac2df7b9b4c); typecheck, Editor core, Forms route, Forms Inspector/public-page Chromium, offline D1 ledger, private R2 API, showcase unit/Chromium, and isolated real Worker media-upload steps completed successfully; Editor browser layout step 16 is running; following admin mobile, schedule, domain, Brand Kit and admin-home steps are pending. Not a complete CI pass.",
+    "exact-SHA GitHub F0 baseline checks": "PASS",
+    "exact-SHA GitHub Twitch Integration Check": "PASS",
+    "exact-SHA GitHub Production Worker source smoke": "PASS; HTTP 200 health and exact public SHA-256 match"
+  },
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 Query API; SELECT/PRAGMA statements only",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "queries": [
+      "SELECT name FROM d1_migrations ORDER BY name",
+      "SELECT type,name FROM sqlite_master WHERE type IN ('table','index','view','trigger') ORDER BY type,name",
+      "PRAGMA quick_check",
+      "PRAGMA foreign_key_check"
+    ],
+    "migration_count": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "quick_check": "ok",
+    "foreign_key_check_rows": 0,
+    "all_query_meta_rows_written": 0,
+    "all_query_meta_changes": 0,
+    "changed_db": false,
+    "production_migration_or_data_write": false
+  },
+  "cloudflare_release": {
+    "build_uuid": "78c381da-323f-45f9-b810-7ca0b8f60a83",
+    "build_outcome": "success",
+    "source_commit": "0547b01a88b4e1181d9248895bf8fac2df7b9b4c",
+    "branch": "v2/foundation",
+    "build_command": "npm run typecheck",
+    "deploy_command": "npm run deploy:safe",
+    "deployment_id": "045cbc3e-7d80-46ed-b809-a8b8606cc82d",
+    "worker_version_id": "3b1a2f9a-878b-4b3e-98a1-ff53a105a07a",
+    "worker_version_number": 4273,
+    "traffic_percent": 100,
+    "deployed_at": "2026-12-01T05:55:04.239898Z"
+  },
+  "production_smoke": {
+    "health_url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health?release=0547b01a88b4e1181d9248895bf8fac2df7b9b4c",
+    "health_http_status": 200,
+    "github_source_smoke_run": 46586366235,
+    "github_source_smoke_conclusion": "success",
+    "changed_public_asset_sha256": {
+      "public/editor-v2/index.html": {
+        "source": "5b8cbb4d66116e99a030adfddcc731258967c4c324d564376b8a876f2ec6bf4e",
+        "live": "5b8cbb4d66116e99a030adfddcc731258967c4c324d564376b8a876f2ec6bf4e",
+        "bytes_identical": true
+      },
+      "public/editor-v2/app.js": {
+        "source": "c7f385be3dbbc2e78f7e588e271a1e7cbe17616671bf61c68fde2383a7515bb2",
+        "live": "c7f385be3dbbc2e78f7e588e271a1e7cbe17616671bf61c68fde2383a7515bb2",
+        "bytes_identical": true
+      },
+      "public/editor-v2/core/node-clipboard.js": {
+        "source": "cdcac5383e2130116b30630889183480302b30784d7b440dc41be8c598f79c3c",
+        "live": "cdcac5383e2130116b30630889183480302b30784d7b440dc41be8c598f79c3c",
+        "bytes_identical": true
+      },
+      "public/editor-v2/core/commands.js": {
+        "source": "3e10974663efb7e4cc9599d943d88702ec96bb1a31a635937a7da9b84320741d",
+        "live": "3e10974663efb7e4cc9599d943d88702ec96bb1a31a635937a7da9b84320741d",
+        "bytes_identical": true
+      },
+      "public/editor-v2/tests/core.test.js": {
+        "source": "896e590f51eeba15fda5d6338082703846ebab10ad76cc84dcaa1318bf2fae3c",
+        "live": "896e590f51eeba15fda5d6338082703846ebab10ad76cc84dcaa1318bf2fae3c",
+        "bytes_identical": true
+      }
+    }
+  },
+  "development_run": "docs/evidence/dev-metrics/runs/2026-12-01/20261201054956-86e485e9.json",
+  "cost": {
+    "new_paid_service_or_spend": false,
+    "new_cost_huf": 0,
+    "provider_billing": "UNVERIFIED"
+  },
+  "acceptance": {
+    "EDT-038": "AUTOMATED SCOPE PASS for the exercised core, route, and Chromium paths (including desktop keyboard range/multi-root ordering, emulated touch long-press multi-root batch copy/paste, and locked-target atomic rejection); exact-SHA broad CI is still in progress; full feature recertification and physical-device acceptance remain deferred/not certified.",
+    "D06": "OPEN / NOT CERTIFIED",
+    "full_D_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_physical_acceptance": "deferred until complete Visual Editor; no physical-device claim"
+  }
+}
