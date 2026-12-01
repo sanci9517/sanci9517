@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_FORM_ERROR_MESSAGE, FORM_DEFAULT_VALUE_SCHEMA_VERSION, FORM_ERROR_MESSAGE_SCHEMA_VERSION, FORM_FILE_UPLOAD_SCHEMA_VERSION, MAX_FORM_UPLOADS_PER_SUBMISSION, normalizeFormDefinition, normalizeFormSubmission } from "../src/core/forms-contract.ts";
+import { DEFAULT_FORM_ERROR_MESSAGE, FORM_DATE_BOUNDS_SCHEMA_VERSION, FORM_DEFAULT_VALUE_SCHEMA_VERSION, FORM_ERROR_MESSAGE_SCHEMA_VERSION, FORM_FILE_UPLOAD_SCHEMA_VERSION, MAX_FORM_UPLOADS_PER_SUBMISSION, normalizeFormDefinition, normalizeFormSubmission } from "../src/core/forms-contract.ts";
 
 const validDefinition = () => ({
   schemaVersion: 1,
@@ -174,7 +174,7 @@ test("submission defaults apply only to omitted fields, including conditional va
 
 test("unsupported versions, field types, duplicate IDs, and external actions fail closed", () => {
   const cases = [
-    value => { value.schemaVersion = 11; },
+    value => { value.schemaVersion = 12; },
     value => { value.fields[0].type = "file"; },
     value => { value.fields[1].id = "email"; },
     value => { value.action = "https://attacker.test/collect"; },
@@ -213,6 +213,69 @@ test("Forms v10 introduces bounded file fields without changing older definition
   const invalidDefault = structuredClone(v10);
   invalidDefault.fields.at(-1).defaultValue = "10000000-0000-4000-8000-000000000001";
   assert.equal(normalizeFormDefinition(invalidDefault).code, "INVALID_FORM_FIELD_DEFAULT");
+});
+
+test("Forms v11 adds inclusive, versioned date and local date-time bounds", () => {
+  const legacy = validDefinition();
+  legacy.fields = [{ id: "meeting", type: "date", label: "Időpont", required: false, minDate: "2026-01-01" }];
+  assert.equal(normalizeFormDefinition(legacy).code, "FORM_DATE_BOUNDS_SCHEMA_VERSION_REQUIRED");
+
+  const input = validDefinition();
+  input.schemaVersion = FORM_DATE_BOUNDS_SCHEMA_VERSION;
+  input.fields = [
+    { id: "day", type: "date", label: "Nap", required: false, minDate: "2024-02-29", maxDate: "2026-12-31" },
+    { id: "meeting", type: "datetime", label: "Időpont", required: false, minDate: "2026-12-01T09:00", maxDate: "2026-12-01T17:00" }
+  ];
+  const normalized = normalizeFormDefinition(input);
+  assert.equal(normalized.ok, true);
+  assert.deepEqual(normalized.value.fields.map(field => [field.minDate, field.maxDate]), [
+    ["2024-02-29", "2026-12-31"], ["2026-12-01T09:00", "2026-12-01T17:00"]
+  ]);
+
+  const cases = [
+    value => { value.schemaVersion = FORM_FILE_UPLOAD_SCHEMA_VERSION; },
+    value => { value.fields[0].minDate = "2026-02-29"; },
+    value => { value.fields[0].maxDate = "2024-01-01"; },
+    value => { value.fields[1].minDate = "2026-12-01T25:00"; },
+    value => { value.fields[1].minDate = "2026-12-01T18:00"; },
+    value => { value.fields[0].minDate = "2024-01-01"; value.fields[0].type = "text"; value.fields[0].maxLength = 100; }
+  ];
+  for (const mutate of cases) {
+    const invalid = structuredClone(input);
+    mutate(invalid);
+    assert.equal(normalizeFormDefinition(invalid).ok, false);
+  }
+
+  const outOfRangeDefault = structuredClone(input);
+  outOfRangeDefault.fields[1].defaultValue = "2026-12-01T18:00";
+  assert.equal(normalizeFormDefinition(outOfRangeDefault).code, "INVALID_FORM_FIELD_DEFAULT");
+});
+
+test("date and local date-time submissions enforce inclusive bounds on the server", () => {
+  const input = validDefinition();
+  input.schemaVersion = FORM_DATE_BOUNDS_SCHEMA_VERSION;
+  input.fields = [
+    { id: "day", type: "date", label: "Nap", required: false, minDate: "2024-02-29", maxDate: "2026-12-31" },
+    { id: "meeting", type: "datetime", label: "Időpont", required: false, minDate: "2026-12-01T09:00", maxDate: "2026-12-01T17:00" }
+  ];
+  const normalized = normalizeFormDefinition(input);
+  assert.equal(normalized.ok, true);
+  const inclusive = normalizeFormSubmission(normalized.value, { values: {
+    day: "2024-02-29", meeting: "2026-12-01T17:00"
+  }, consentAccepted: true });
+  assert.equal(inclusive.ok, true, "boundaries themselves are valid submissions");
+
+  for (const [fieldId, value, code] of [
+    ["day", "2024-02-28", "FORM_DATE_OUT_OF_RANGE"],
+    ["day", "2027-01-01", "FORM_DATE_OUT_OF_RANGE"],
+    ["meeting", "2026-12-01T08:59", "FORM_DATETIME_OUT_OF_RANGE"],
+    ["meeting", "2026-12-01T17:01", "FORM_DATETIME_OUT_OF_RANGE"]
+  ]) {
+    const result = normalizeFormSubmission(normalized.value, { values: { [fieldId]: value }, consentAccepted: true });
+    assert.equal(result.ok, false);
+    assert.equal(result.code, code);
+    assert.equal(result.fieldId, fieldId);
+  }
 });
 
 test("Forms file submissions bind unique opaque upload tokens to the exact file field IDs", () => {

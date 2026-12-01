@@ -114,6 +114,47 @@ test('empty Rich Text has direct desktop and mobile editing, typed presets, Save
   assert.equal(keyboardPanAfter.top,panKeyboard.top+160,'Shift+Arrow uses the documented 160px viewport step');
   assert.equal(JSON.stringify(draft),modelBeforePan,'keyboard pan leaves the Page Model unchanged');
   assert.equal(posts.length,postsBeforePan,'keyboard pan never saves or publishes');
+  const mobileTab=await browser.newPage({viewport:{width:390,height:900}});
+  mobileTab.setDefaultTimeout(7000);mobileTab.on('pageerror',e=>errors.push(e.message));
+  await mobileTab.goto(base+'/editor-v2/index.html');
+  await mobileTab.locator('.page-canvas .node').first().waitFor();
+  await mobileTab.locator('.canvas-device-btn[data-device="mobile"]').click();
+  for(let index=0;index<8;index++)await mobileTab.locator('#zoomIn').click();
+  const mobileCanvas=mobileTab.locator('#canvas');
+  await mobileCanvas.evaluate(el=>el.scrollTo({left:0,top:0,behavior:'instant'}));
+  const mobilePanBefore=await mobileCanvas.evaluate(el=>({
+    left:el.scrollLeft,top:el.scrollTop,maxLeft:el.scrollWidth-el.clientWidth,maxTop:el.scrollHeight-el.clientHeight
+  }));
+  assert.ok(mobilePanBefore.maxLeft>48&&mobilePanBefore.maxTop>160,'mobile preview zoom exposes enough canvas overflow for both keyboard pan steps');
+  const mobileModelBefore=JSON.stringify(draft),mobilePostsBefore=posts.length;
+  await mobileTab.locator('#panTool').click();
+  const mobilePanMode=await mobileCanvas.evaluate(el=>({
+    shortcuts:el.getAttribute('aria-keyshortcuts'),description:el.getAttribute('aria-description'),active:el.classList.contains('pan-tool-active')
+  }));
+  assert.equal(mobilePanMode.active,true);
+  assert.match(mobilePanMode.shortcuts,/Shift\+ArrowRight/);
+  assert.match(mobilePanMode.description,/nyilakkal mozgathatod a nézetet/u,'the focused mobile canvas explains keyboard panning to assistive technology');
+  await mobileTab.locator('#focusCanvas').click();
+  await mobileCanvas.focus();
+  await mobileTab.keyboard.press('ArrowRight');
+  await mobileTab.keyboard.press('Shift+ArrowDown');
+  const mobilePanAfter=await mobileCanvas.evaluate(el=>({left:el.scrollLeft,top:el.scrollTop,focused:document.activeElement===el}));
+  assert.equal(mobilePanAfter.left,mobilePanBefore.left+48,'mobile ArrowRight pans the viewport by the documented 48px');
+  assert.equal(mobilePanAfter.top,mobilePanBefore.top+160,'mobile Shift+ArrowDown pans the viewport by the documented 160px');
+  assert.equal(mobilePanAfter.focused,true,'keyboard panning keeps focus on the canvas');
+  assert.equal(JSON.stringify(draft),mobileModelBefore,'mobile viewport pan leaves the Page Model unchanged');
+  assert.equal(posts.length,mobilePostsBefore,'mobile keyboard panning does not call Save or Publish');
+  assert.equal(published,null,'mobile keyboard panning does not publish');
+  await mobileTab.locator('#selectTool').click();
+  assert.equal(await mobileTab.locator('#selectTool').getAttribute('aria-pressed'),'true','Select exposes its selected state after mobile panning');
+  assert.equal(await mobileTab.locator('#panTool').getAttribute('aria-pressed'),'false');
+  assert.equal(await mobileCanvas.getAttribute('aria-label'),'Szerkesztő vászon');
+  assert.equal(await mobileCanvas.getAttribute('aria-description'),null,'Select clears the Pan-only keyboard instructions');
+  assert.equal(await mobileTab.evaluate(()=>document.activeElement?.id),'selectTool','keyboard users retain focus on the tool they selected');
+  assert.equal(await mobileTab.locator('#focusCanvas').getAttribute('aria-pressed'),'true','the canvas-focus view remains active until explicitly restored');
+  assert.equal(JSON.stringify(draft),mobileModelBefore,'returning to Select still leaves the Page Model unchanged');
+  assert.equal(posts.length,mobilePostsBefore,'switching tools does not implicitly save or publish');
+  await mobileTab.close();
   await tab.locator('#selectTool').click();
   await tab.locator('.canvas-device-btn[data-device="mobile"]').click();
   const mobileArtboard=await tab.locator('#canvas').evaluate(el=>({pageWidth:el.querySelector('.page-canvas').getBoundingClientRect().width,frameWidth:el.querySelector('.page-canvas-frame').getBoundingClientRect().width,scrollWidth:el.scrollWidth,clientWidth:el.clientWidth}));

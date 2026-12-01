@@ -413,6 +413,24 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.deepEqual(formActions, ["save", "publish", "save", "save", "save", "save"]);
   assert.equal(publishedVersion, 2, "saving date-time never publishes the form or page implicitly");
 
+  const dateMinimum = dateTimeField.getByLabel("Dátum és idő minimuma");
+  const dateMaximum = dateTimeField.getByLabel("Dátum és idő maximuma");
+  await dateMinimum.fill("2027-01-01T09:00"); await dateMinimum.press("Tab", { timeout: 1_000 });
+  await dateMaximum.fill("2027-01-31T17:00"); await dateMaximum.press("Tab", { timeout: 1_000 });
+  const datePreview = preview.locator('input[type="datetime-local"]');
+  assert.equal(await datePreview.getAttribute("min"), "2027-01-01T09:00");
+  assert.equal(await datePreview.getAttribute("max"), "2027-01-31T17:00");
+  await dateMaximum.fill("2027-01-01T08:00"); await dateMaximum.press("Tab", { timeout: 1_000 });
+  assert.equal(await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).isDisabled(), true,
+    "an inverted local date-time range cannot be saved");
+  await dateMaximum.fill("2027-01-31T17:00"); await dateMaximum.press("Tab", { timeout: 1_000 });
+  await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).click();
+  await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v7" }).waitFor();
+  assert.equal(storedDefinition.schemaVersion, 11, "date-time bounds upgrade additively to the v11 schema");
+  assert.deepEqual({ minDate: storedDefinition.fields[6].minDate, maxDate: storedDefinition.fields[6].maxDate },
+    { minDate: "2027-01-01T09:00", maxDate: "2027-01-31T17:00" });
+  assert.equal(publishedVersion, 2, "saving date-time bounds leaves the published form and page unchanged");
+
   const failureMessage = page.getByLabel("Sikertelen beküldés üzenete");
   assert.equal(await failureMessage.inputValue(), "A beküldést most nem tudtuk fogadni. Ellenőrizd az adatokat, majd próbáld újra.",
     "legacy definitions show the stable generic default without being upgraded on read");
@@ -420,13 +438,13 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.equal(await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).isDisabled(), true,
     "an empty versioned failure message cannot be saved");
   await failureMessage.fill("<img src=x onerror=alert(1)> Kérjük, próbáld később újra.");
-  assert.equal(storedDefinition.schemaVersion, 7, "editing the failure copy stays in the draft until Save");
+  assert.equal(storedDefinition.schemaVersion, 11, "editing the failure copy stays in the v11 draft until Save");
   assert.equal(await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).isDisabled(), false);
   await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).click();
-  await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v7" }).waitFor();
-  assert.equal(storedDefinition.schemaVersion, 8);
+  await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v8" }).waitFor();
+  assert.equal(storedDefinition.schemaVersion, 11);
   assert.equal(storedDefinition.errorMessage, "<img src=x onerror=alert(1)> Kérjük, próbáld később újra.");
-  assert.deepEqual(formActions, ["save", "publish", "save", "save", "save", "save", "save"]);
+  assert.deepEqual(formActions, ["save", "publish", "save", "save", "save", "save", "save", "save"]);
   assert.equal(publishedVersion, 2, "saving the new error message does not publish the form");
 
   const defaultField = cards.nth(6);
@@ -437,13 +455,19 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.equal(await defaultField.locator(".form-inspector-status").isVisible(), true);
   assert.equal(await defaultField.getByRole("textbox", { name: "Alapérték" }).getAttribute("type"), "datetime-local",
     "date-time defaults use the same native local-time editor control");
-  await defaultField.getByRole("textbox", { name: "Alapérték" }).fill("2027-01-02T10:30");
+  const dateDefault = defaultField.getByRole("textbox", { name: "Alapérték" });
+  assert.equal(await dateDefault.getAttribute("min"), "2027-01-01T09:00");
+  assert.equal(await dateDefault.getAttribute("max"), "2027-01-31T17:00");
+  await dateDefault.fill("2027-02-01T10:30");
+  assert.equal(await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).isDisabled(), true,
+    "an authored date-time default outside its range cannot be saved");
+  await dateDefault.fill("2027-01-02T10:30");
   assert.equal(await preview.locator('input[type="datetime-local"]').inputValue(), "2027-01-02T10:30",
     "the inert preview reflects the unsaved default without submitting");
   assert.equal(await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).isDisabled(), false);
   await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).click();
-  await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v8" }).waitFor();
-  assert.equal(storedDefinition.schemaVersion, 9, "an explicit default upgrades additively to Forms schema v9");
+  await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v9" }).waitFor();
+  assert.equal(storedDefinition.schemaVersion, 11, "date bounds remain versioned when a default is added later");
   assert.equal(storedDefinition.fields[6].defaultValue, "2027-01-02T10:30");
   assert.equal(publishedVersion, 2, "saving a default never publishes the form or the page");
   assert.deepEqual(pageDraft.props, { formId, formBindingVersion: 1 });
@@ -460,15 +484,17 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.equal(await uploadField.getByLabel("Mezőtípus").locator('option[value="file"]').count(), 1,
     "the Editor reveals file fields only after the selected-form capability check succeeds");
   await uploadField.getByLabel("Mezőtípus").selectOption("file");
-  assert.equal(storedDefinition.schemaVersion, 9, "selecting the file type still only edits the local draft");
+  assert.equal(storedDefinition.schemaVersion, 11, "selecting the file type still only edits the local draft");
   assert.equal(await preview.locator('input[type="file"]').count(), 1);
   assert.equal(await preview.locator('input[type="file"]').getAttribute("accept"), "image/jpeg,image/png,image/webp,application/pdf");
   assert.equal(await preview.locator('input[type="file"]').isDisabled(), true, "the Editor preview never uploads a file");
   assert.match(await uploadField.locator(".form-inspector-preview-notice").filter({ hasText: "legfeljebb 5 MiB" }).textContent(), /legfeljebb 5 MiB.*privát tárba/);
   await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).click();
-  await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v9" }).waitFor();
-  assert.equal(storedDefinition.schemaVersion, 10);
+  await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v10" }).waitFor();
+  assert.equal(storedDefinition.schemaVersion, 11);
   assert.equal(storedDefinition.fields[6].type, "file");
+  assert.equal(Object.hasOwn(storedDefinition.fields[6], "minDate"), false, "saving a non-date field removes incompatible date bounds");
+  assert.equal(Object.hasOwn(storedDefinition.fields[6], "maxDate"), false);
   assert.equal(Object.hasOwn(storedDefinition.fields[6], "defaultValue"), false);
   assert.equal(formActions.at(-1), "save");
   assert.equal(publishedVersion, 2, "saving the file field does not publish the Form or page");

@@ -4,6 +4,12 @@ const FIELD_TYPES = Object.freeze([
 ]);
 const clone = value => structuredClone(value);
 const DEFAULT_ERROR_MESSAGE = "A beküldést most nem tudtuk fogadni. Ellenőrizd az adatokat, majd próbáld újra.";
+const validDateValue = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  !value.startsWith("0000") && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
+const validDateTimeValue = value => {
+  const match = typeof value === "string" && /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})$/.exec(value);
+  return Boolean(match && validDateValue(match[1]) && Number(match[2]) <= 23 && Number(match[3]) <= 59);
+};
 const validPrivacyNoticeUrl = value => {
   if (typeof value !== "string" || !value || value.length > 2_048) return false;
   try {
@@ -101,8 +107,10 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
       try { const url = new URL(value); return ["http:", "https:"].includes(url.protocol) && !url.username && !url.password; }
       catch { return false; }
     }
-    if (field.type === "date") return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(`${value}T00:00:00Z`)) && new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value;
-    if (field.type === "datetime") return /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d$/.test(value) && !Number.isNaN(Date.parse(value));
+    if (field.type === "date") return validDateValue(value) &&
+      (field.minDate === undefined || value >= field.minDate) && (field.maxDate === undefined || value <= field.maxDate);
+    if (field.type === "datetime") return validDateTimeValue(value) &&
+      (field.minDate === undefined || value >= field.minDate) && (field.maxDate === undefined || value <= field.maxDate);
     return true;
   };
   const fieldConstraintsValid = () => {
@@ -130,6 +138,12 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
         (field.min === undefined || (Number.isFinite(field.min) && Math.abs(field.min) <= 1_000_000_000_000)) &&
         (field.max === undefined || (Number.isFinite(field.max) && Math.abs(field.max) <= 1_000_000_000_000)) &&
         (field.min === undefined || field.max === undefined || field.min <= field.max))) return false;
+      if (field.type === "date" || field.type === "datetime") {
+        const validBound = field.type === "date" ? validDateValue : validDateTimeValue;
+        if ((field.minDate !== undefined && !validBound(field.minDate)) ||
+            (field.maxDate !== undefined && !validBound(field.maxDate)) ||
+            (field.minDate !== undefined && field.maxDate !== undefined && field.maxDate < field.minDate)) return false;
+      } else if (field.minDate !== undefined || field.maxDate !== undefined) return false;
       if (field.minLength === undefined) return true;
       const effectiveMaxLength = field.maxLength ?? (field.type === "email" ? 254 : field.type === "textarea" ? 4_000 : field.type === "tel" ? 40 : 500);
       return ["text", "email", "tel", "url", "textarea"].includes(field.type) &&
@@ -237,6 +251,9 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
           return;
         }
         if (previousType !== field.type) delete field.defaultValue;
+        if (previousType !== field.type && (previousType === "date" || previousType === "datetime" || field.type === "date" || field.type === "datetime")) {
+          delete field.minDate; delete field.maxDate;
+        }
         if (field.type === "slider") {
           if (previousType === "number") { delete field.min; delete field.max; }
           definition.schemaVersion = Math.max(definition.schemaVersion || 1, 3);
@@ -374,6 +391,10 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
           if (field.type === "slider") {
             defaultControl.input.step = String(field.step); defaultControl.input.min = String(field.min); defaultControl.input.max = String(field.max);
           }
+          if (field.type === "date" || field.type === "datetime") {
+            if (typeof field.minDate === "string") defaultControl.input.min = field.minDate;
+            if (typeof field.maxDate === "string") defaultControl.input.max = field.maxDate;
+          }
           defaultControl.input.oninput = () => {
             field.defaultValue = isBoolean ? defaultControl.input.checked : typeName === "number"
               ? defaultControl.input.value === "" ? Number.NaN : Number(defaultControl.input.value) : defaultControl.input.value;
@@ -426,6 +447,22 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
           if (minInput.input.value !== "" || maxInput.input.value !== "") definition.schemaVersion = Math.max(definition.schemaVersion || 1, 4);
           markDirty();
         };
+        card.append(minInput.wrapper, maxInput.wrapper);
+      } else if (field.type === "date" || field.type === "datetime") {
+        const boundType = field.type === "date" ? "date" : "datetime-local";
+        const boundLabel = field.type === "date" ? "Dátum" : "Dátum és idő";
+        const minInput = control("input", `${boundLabel} minimuma`, field.minDate ?? "", { type: boundType });
+        const maxInput = control("input", `${boundLabel} maximuma`, field.maxDate ?? "", { type: boundType });
+        const updateBounds = () => {
+          if (minInput.input.value === "") delete field.minDate;
+          else field.minDate = minInput.input.value;
+          if (maxInput.input.value === "") delete field.maxDate;
+          else field.maxDate = maxInput.input.value;
+          if (field.minDate !== undefined || field.maxDate !== undefined) definition.schemaVersion = Math.max(definition.schemaVersion || 1, 11);
+          markDirty();
+        };
+        minInput.input.onchange = updateBounds;
+        maxInput.input.onchange = updateBounds;
         card.append(minInput.wrapper, maxInput.wrapper);
       }
       const conditionLabel = document.createElement("label"); conditionLabel.className = "form-inspector-field";
@@ -711,6 +748,10 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
         control.setAttribute("aria-label", label);
         if (["text", "email", "tel", "url"].includes(type) && Number.isInteger(field.minLength)) control.minLength = field.minLength;
         if (type === "datetime") control.step = "60";
+        if (type === "date" || type === "datetime") {
+          if (typeof field.minDate === "string") control.min = field.minDate;
+          if (typeof field.maxDate === "string") control.max = field.maxDate;
+        }
         if (type === "slider") {
           control.min = String(field.min ?? 0); control.max = String(field.max ?? 100); control.step = String(field.step ?? 1);
           control.value = String(field.defaultValue ?? (Number(field.min ?? 0) + Number(field.max ?? 100)) / 2);

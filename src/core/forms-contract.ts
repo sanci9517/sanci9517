@@ -15,6 +15,7 @@ export const DATETIME_FORM_SCHEMA_VERSION = 7 as const;
 export const FORM_ERROR_MESSAGE_SCHEMA_VERSION = 8 as const;
 export const FORM_DEFAULT_VALUE_SCHEMA_VERSION = 9 as const;
 export const FORM_FILE_UPLOAD_SCHEMA_VERSION = 10 as const;
+export const FORM_DATE_BOUNDS_SCHEMA_VERSION = 11 as const;
 export const DEFAULT_FORM_ERROR_MESSAGE = "A beküldést most nem tudtuk fogadni. Ellenőrizd az adatokat, majd próbáld újra.";
 export const MAX_FORM_FIELDS = 24;
 export const MAX_FORM_OPTIONS = 20;
@@ -39,12 +40,14 @@ export type FormFieldDefinition = {
   min?: number;
   max?: number;
   step?: number;
+  minDate?: string;
+  maxDate?: string;
   condition?: FormFieldCondition;
   defaultValue?: FormFieldDefaultValue;
 };
 
 export type FormDefinition = {
-  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION | typeof MINIMUM_LENGTH_FORM_SCHEMA_VERSION | typeof CHECKBOX_GROUP_FORM_SCHEMA_VERSION | typeof DATETIME_FORM_SCHEMA_VERSION | typeof FORM_ERROR_MESSAGE_SCHEMA_VERSION | typeof FORM_DEFAULT_VALUE_SCHEMA_VERSION | typeof FORM_FILE_UPLOAD_SCHEMA_VERSION;
+  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION | typeof MINIMUM_LENGTH_FORM_SCHEMA_VERSION | typeof CHECKBOX_GROUP_FORM_SCHEMA_VERSION | typeof DATETIME_FORM_SCHEMA_VERSION | typeof FORM_ERROR_MESSAGE_SCHEMA_VERSION | typeof FORM_DEFAULT_VALUE_SCHEMA_VERSION | typeof FORM_FILE_UPLOAD_SCHEMA_VERSION | typeof FORM_DATE_BOUNDS_SCHEMA_VERSION;
   name: string;
   fields: FormFieldDefinition[];
   consent: {
@@ -145,7 +148,7 @@ const validEmailFieldValue = (value: string): boolean => {
 
 export function normalizeFormDefinition(input: unknown): FormValidationResult<FormDefinition> {
   if (!isRecord(input) || !hasOnlyKeys(input, ["schemaVersion", "name", "fields", "consent", "successMessage", "errorMessage", "retentionDays"]) ||
-      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION && input.schemaVersion !== MINIMUM_LENGTH_FORM_SCHEMA_VERSION && input.schemaVersion !== CHECKBOX_GROUP_FORM_SCHEMA_VERSION && input.schemaVersion !== DATETIME_FORM_SCHEMA_VERSION && input.schemaVersion !== FORM_ERROR_MESSAGE_SCHEMA_VERSION && input.schemaVersion !== FORM_DEFAULT_VALUE_SCHEMA_VERSION && input.schemaVersion !== FORM_FILE_UPLOAD_SCHEMA_VERSION)) {
+      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION && input.schemaVersion !== MINIMUM_LENGTH_FORM_SCHEMA_VERSION && input.schemaVersion !== CHECKBOX_GROUP_FORM_SCHEMA_VERSION && input.schemaVersion !== DATETIME_FORM_SCHEMA_VERSION && input.schemaVersion !== FORM_ERROR_MESSAGE_SCHEMA_VERSION && input.schemaVersion !== FORM_DEFAULT_VALUE_SCHEMA_VERSION && input.schemaVersion !== FORM_FILE_UPLOAD_SCHEMA_VERSION && input.schemaVersion !== FORM_DATE_BOUNDS_SCHEMA_VERSION)) {
     return { ok: false, code: "UNSUPPORTED_FORM_SCHEMA_VERSION" };
   }
   const schemaVersion = input.schemaVersion;
@@ -157,7 +160,7 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
   const fields: FormFieldDefinition[] = [];
   const conditions: Array<{ fieldId: string; condition: unknown }> = [];
   for (const raw of input.fields) {
-    if (!isRecord(raw) || !hasOnlyKeys(raw, ["id", "type", "label", "required", "helpText", "options", "maxLength", "minLength", "min", "max", "step", "condition", "defaultValue"]) ||
+    if (!isRecord(raw) || !hasOnlyKeys(raw, ["id", "type", "label", "required", "helpText", "options", "maxLength", "minLength", "min", "max", "step", "minDate", "maxDate", "condition", "defaultValue"]) ||
         typeof raw.id !== "string" || !/^[a-z][a-z0-9_-]{0,39}$/.test(raw.id) || ids.has(raw.id)) {
       return { ok: false, code: "INVALID_FORM_FIELD_ID" };
     }
@@ -250,6 +253,24 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
       if (raw.step !== undefined) return { ok: false, code: "UNEXPECTED_FORM_FIELD_RANGE", fieldId: raw.id };
     } else if (raw.min !== undefined || raw.max !== undefined || raw.step !== undefined) {
       return { ok: false, code: "UNEXPECTED_FORM_FIELD_RANGE", fieldId: raw.id };
+    }
+    if (raw.type === "date" || raw.type === "datetime") {
+      if (raw.minDate !== undefined || raw.maxDate !== undefined) {
+        if (schemaVersion < FORM_DATE_BOUNDS_SCHEMA_VERSION) {
+          return { ok: false, code: "FORM_DATE_BOUNDS_SCHEMA_VERSION_REQUIRED", fieldId: raw.id };
+        }
+        const validBound = (value: unknown) => typeof value === "string" &&
+          (raw.type === "date" ? isValidIsoDate(value) : isValidIsoDateTimeLocal(value));
+        if ((raw.minDate !== undefined && !validBound(raw.minDate)) ||
+            (raw.maxDate !== undefined && !validBound(raw.maxDate)) ||
+            (raw.minDate !== undefined && raw.maxDate !== undefined && (raw.maxDate as string) < (raw.minDate as string))) {
+          return { ok: false, code: "INVALID_FORM_FIELD_DATE_BOUNDS", fieldId: raw.id };
+        }
+        if (raw.minDate !== undefined) field.minDate = raw.minDate as string;
+        if (raw.maxDate !== undefined) field.maxDate = raw.maxDate as string;
+      }
+    } else if (raw.minDate !== undefined || raw.maxDate !== undefined) {
+      return { ok: false, code: "UNEXPECTED_FORM_FIELD_DATE_BOUNDS", fieldId: raw.id };
     }
     if (Object.hasOwn(raw, "defaultValue")) {
       if (schemaVersion < FORM_DEFAULT_VALUE_SCHEMA_VERSION) {
@@ -472,8 +493,14 @@ export function normalizeFormSubmission(
     if (field.type === "date" && !isValidIsoDate(normalized)) {
       return { ok: false, code: "INVALID_FORM_DATE", fieldId: field.id };
     }
+    if (field.type === "date" && ((field.minDate !== undefined && normalized < field.minDate) || (field.maxDate !== undefined && normalized > field.maxDate))) {
+      return { ok: false, code: "FORM_DATE_OUT_OF_RANGE", fieldId: field.id };
+    }
     if (field.type === "datetime" && !isValidIsoDateTimeLocal(normalized)) {
       return { ok: false, code: "INVALID_FORM_DATETIME", fieldId: field.id };
+    }
+    if (field.type === "datetime" && ((field.minDate !== undefined && normalized < field.minDate) || (field.maxDate !== undefined && normalized > field.maxDate))) {
+      return { ok: false, code: "FORM_DATETIME_OUT_OF_RANGE", fieldId: field.id };
     }
     if (field.type === "url" && !validHttpUrlFieldValue(normalized)) {
       return { ok: false, code: "INVALID_FORM_URL", fieldId: field.id };

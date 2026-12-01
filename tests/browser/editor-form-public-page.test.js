@@ -285,10 +285,13 @@ test('public Forms v9 initializes per-type defaults and native reset restores th
   assert.equal(await region.getByLabel('Kérek híreket').isChecked(), false);
 });
 
-test('public Forms v7 date-time input is native, required, and submits its local wall time', async t => {
+test('public Forms v11 date and local date-time controls enforce accessible inclusive bounds', async t => {
   const definition = structuredClone(formDefinition);
-  definition.schemaVersion = 7;
-  definition.fields = [{ id: 'meeting', type: 'datetime', label: 'Időpont', required: true }];
+  definition.schemaVersion = 11;
+  definition.fields = [
+    { id: 'day', type: 'date', label: 'Nap', required: true, minDate: '2024-02-29', maxDate: '2026-12-31' },
+    { id: 'meeting', type: 'datetime', label: 'Időpont', required: true, minDate: '2026-12-01T09:00', maxDate: '2026-12-01T17:00' }
+  ];
   const f = await fixture(t, { definitionOverride: definition });
   await f.page.goto(f.base + '/p/forms-test');
   const region = f.page.getByRole('region', { name: 'Írj a Sanci9517-nek' });
@@ -296,13 +299,26 @@ test('public Forms v7 date-time input is native, required, and submits its local
   const input = region.getByLabel('Időpont', { exact: true });
   assert.equal(await input.getAttribute('type'), 'datetime-local');
   assert.equal(await input.getAttribute('step'), '60', 'the control advertises the minute-precision contract');
+  assert.equal(await input.getAttribute('min'), '2026-12-01T09:00');
+  assert.equal(await input.getAttribute('max'), '2026-12-01T17:00');
+  const date = region.getByLabel('Nap', { exact: true });
+  assert.equal(await date.getAttribute('min'), '2024-02-29');
+  assert.equal(await date.getAttribute('max'), '2026-12-31');
   await region.getByLabel('Elfogadom az adatkezelési <szabályokat>.').check();
+  await date.fill('2024-02-28');
+  await input.fill('2026-12-01T08:59');
   await region.getByRole('button', { name: 'Küldés' }).click();
-  assert.equal(f.submissions.length, 0, 'native required validation prevents an empty date-time submission');
-  await input.fill('2026-11-29T14:30');
+  assert.equal(f.submissions.length, 0, 'both range-underflow values are blocked before transport');
+  assert.match(await region.getByRole('alert').textContent(), /Nap:.*minimum.*Időpont:.*minimum/u);
+  await date.fill('2024-02-29');
+  await input.fill('2026-12-01T17:01');
+  await region.getByRole('button', { name: 'Küldés' }).click();
+  assert.equal(f.submissions.length, 0, 'range-overflow values do not reach the public Forms endpoint');
+  assert.match(await region.getByRole('alert').textContent(), /Időpont:.*maximum/u);
+  await input.fill('2026-12-01T09:00');
   await region.getByRole('button', { name: 'Küldés' }).click();
   await region.getByRole('status').filter({ hasText: 'Köszönöm a megkeresést.' }).waitFor();
-  assert.deepEqual(f.submissions[0], { values: { meeting: '2026-11-29T14:30' }, consentAccepted: true, website: '' });
+  assert.deepEqual(f.submissions[0], { values: { day: '2024-02-29', meeting: '2026-12-01T09:00' }, consentAccepted: true, website: '' });
 });
 
 test('public checkbox groups enforce one-or-more selection, support conditional fields, and submit arrays', async t => {
