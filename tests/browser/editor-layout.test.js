@@ -24,13 +24,13 @@ function server(){return createServer(async(req,res)=>{
 async function audit(page,label){
   const issues=await page.evaluate(selector=>{
     const errors=[];
-    const visible=el=>{if(el.matches('.dock-resizer'))return false;/* Resize handles intentionally overlay dock edges. */const s=getComputedStyle(el);const r=el.getBoundingClientRect();if(s.visibility==='hidden'||s.display==='none'||r.width<=0||r.height<=0||!el.getClientRects().length)return false;const scroller=el.closest('.dock-content,.tool-rail');if(scroller){const c=scroller.getBoundingClientRect();if(r.bottom<=c.top||r.top>=c.bottom||r.right<=c.left||r.left>=c.right)return false}return true};
+    const visible=el=>{if(el.matches('.dock-resizer'))return false;/* Resize handles intentionally overlay dock edges. */const s=getComputedStyle(el);const r=el.getBoundingClientRect();if(s.visibility==='hidden'||s.display==='none'||r.width<=0||r.height<=0||!el.getClientRects().length)return false;const menu=el.closest('.more-actions-menu');const scroller=el.closest('.dock-content,.tool-rail,.more-actions-menu');if(scroller){const c=scroller.getBoundingClientRect();if(r.bottom<=c.top||r.top>=c.bottom||r.right<=c.left||r.left>=c.right)return false;if(menu&&(r.top<c.top||r.bottom>c.bottom||r.left<c.left||r.right>c.right))return false}return true};
     const sheetOpen=innerWidth<=1024 && document.querySelector('.workspace')?.matches('.left-open,.right-open');
     const menuOpen=innerWidth<=1024 && document.querySelector('.more-actions')?.open;
     // An open mobile drawer intentionally covers the canvas and its toolbar.
     const nodes=[...document.querySelectorAll(selector)].filter(el=>visible(el)&&!((sheetOpen||menuOpen)&&el.closest('.canvas-toolbar')));
     for(const id of ['save','publish'])if(!visible(document.getElementById(id)))errors.push(`${id} not visible`);
-    const boxes=nodes.map(el=>{const box=el.getBoundingClientRect(),clip=el.closest('.dock-content,.tool-rail')?.getBoundingClientRect();const r=clip?{left:Math.max(box.left,clip.left),right:Math.min(box.right,clip.right),top:Math.max(box.top,clip.top),bottom:Math.min(box.bottom,clip.bottom),width:Math.max(0,Math.min(box.right,clip.right)-Math.max(box.left,clip.left)),height:Math.max(0,Math.min(box.bottom,clip.bottom)-Math.max(box.top,clip.top))}:box;return {id:el.id||el.textContent.trim().slice(0,25),el,r}});
+    const boxes=nodes.map(el=>{const box=el.getBoundingClientRect(),clip=el.closest('.dock-content,.tool-rail,.more-actions-menu')?.getBoundingClientRect();const r=clip?{left:Math.max(box.left,clip.left),right:Math.min(box.right,clip.right),top:Math.max(box.top,clip.top),bottom:Math.min(box.bottom,clip.bottom),width:Math.max(0,Math.min(box.right,clip.right)-Math.max(box.left,clip.left)),height:Math.max(0,Math.min(box.bottom,clip.bottom)-Math.max(box.top,clip.top))}:box;if(clip){r.x=r.left;r.y=r.top}return {id:el.id||el.textContent.trim().slice(0,25),el,r}});
     const width=document.documentElement.clientWidth;
     if(document.documentElement.scrollWidth>width+1)errors.push(`document horizontal overflow ${document.documentElement.scrollWidth}>${width}`);
     for(const {id,el,r} of boxes){
@@ -248,6 +248,11 @@ test('Editor shell remains usable at an effective 200% zoom and short viewport',
   await audit(page,'200% effective zoom / Inspector drawer');
   await page.locator('.more-actions > summary').click();
   await audit(page,'200% effective zoom / overflow actions');
+  const menu=page.locator('.more-actions-menu');
+  assert.ok(await menu.evaluate(el=>el.scrollHeight>el.clientHeight),'the bounded overflow menu remains scrollable at 200% zoom');
+  await page.locator('#twitchConnection').scrollIntoViewIfNeeded();
+  assert.equal(await page.locator('#twitchConnection').evaluate(el=>{const r=el.getBoundingClientRect(),c=el.closest('.more-actions-menu').getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.top>=c.top&&r.bottom<=c.bottom&&el.contains(hit)}),true,'the last overflow action scrolls fully into the menu viewport and remains hit-testable');
+  await audit(page,'200% effective zoom / overflow action scrolled to end');
   assert.equal(await page.locator('#save').count(),1,'the explicit Save action remains in the shell');
   assert.equal(await page.locator('#publish').count(),1,'the separate Publish action remains in the shell');
 });

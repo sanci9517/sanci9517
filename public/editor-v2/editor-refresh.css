@@ -206,19 +206,18 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 @media (max-width: 1024px) {
   .top-actions:has(.more-actions[open]) .more-actions-menu {
     position: fixed;
-    inset: auto 8px calc(132px + env(safe-area-inset-bottom,0px));
+    /* Keep the expanded menu below the wrapped/zoomed header instead of
+       letting its auto top cover Save, Publish, or the remaining actions. */
+    inset: 144px 8px calc(132px + env(safe-area-inset-bottom,0px));
     width: min(320px,calc(100vw - 16px));
-    max-height: calc(100vh - 164px);
-    max-height: calc(100dvh - 164px);
+    max-height: none;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
 }
 @media (max-width: 700px) {
   .top-actions:has(.more-actions[open]) .more-actions-menu {
-    inset: 156px 8px auto;
-    max-height: calc(100vh - 288px);
-    max-height: calc(100dvh - 288px);
+    inset: 156px 8px calc(132px + env(safe-area-inset-bottom,0px));
   }
 }
 /* At high page zoom with a short viewport, the Inspector tab panel may be

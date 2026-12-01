@@ -10,6 +10,7 @@ export const EDITOR_ACTIONS=Object.freeze({
   publishDraft:{icon:'cloud-upload',label:'Publikálás',description:'Tedd a mentett piszkozatot közzé, vagyis tedd láthatóvá a webhely látogatói számára. Ez külön lépés a Mentéstől.'},
   unpublishPage:{icon:'globe',label:'Publikálás visszavonása',description:'Vedd le ezt az oldalt a látogatók elől; a mentett piszkozat megmarad.'},
   moreActions:{icon:'ellipsis',label:'További szerkesztőműveletek',description:'Nyisd meg a ritkábban használt szerkesztőműveleteket és kapcsolatállapotot.'},
+  commandPalette:{icon:'search',label:'Szerkesztőművelet keresése',description:'Keress az elérhető szerkesztőműveletek között, majd indítsd el a kijelölt műveletet a meglévő vezérlőn keresztül. A keresés önmagában nem ment és nem publikál.'},
   workspaceAppearance:{icon:'sliders-horizontal',label:'Megjelenés és munkaterület',description:'Állítsd be a szerkesztő színeit, sűrűségét és panel-elrendezését ezen az eszközön; a weboldal tartalma nem változik.'},
   twitchConnection:{icon:'radio',label:'Twitch-kapcsolat',description:'Ellenőrizd vagy kezeld a Twitch kapcsolatot. A kapcsolat állapota önmagában nem menti vagy publikálja az oldalt.'},
   openRightPanel:{icon:'panel-right-open',label:'Beállítások megnyitása',description:'Nyisd meg a kijelölt elem szövegének, kinézetének és egyéb beállításainak paneljét.'},

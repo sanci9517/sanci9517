@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261201173816-7f7b3fba",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-01T17:38:16.052Z",
+  "finished_at": "2026-12-01T18:37:03.004Z",
+  "wall_seconds": 3527,
+  "paused_seconds": 118,
+  "measured_seconds": 3409,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-035 command palette and 200% zoom menu regression implemented; focused browser, typecheck, canonical-plan and traceability checks pass; exact-SHA release gates pending.",
+  "evidence": [
+    "docs/evidence/editor-d06-command-palette-2026-12-01.json"
+  ],
+  "checks": "200% Chromium layout 1/1 PASS; cache bust 1/1 PASS; typecheck PASS; plan 13/13, contract 17/17, traceability 396/396 PASS; broad pre-fix layout suite IN_PROGRESS / not certified",
+  "started_revision": "36ebd7347bf8027203d42b7ada43798c79be83c0",
+  "finished_revision": "36ebd7347bf8027203d42b7ada43798c79be83c0",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

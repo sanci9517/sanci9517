@@ -15,6 +15,7 @@ import {renderSchedulePreview} from './core/schedule-preview.js';
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js';
 import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261123-edt040-in-view-motion-v1';
 import {renderPropertyInput} from './ui/property-controls.js?v=20261101-richtext-multiblock-links';
+import {mountCommandPalette} from './ui/command-palette.js?v=20261201-edt039-command-palette-v1';
 import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js';
 import {describeResponsiveOrigin} from './ui/responsive-origin.js';
 import {responsiveGroupResetActions} from './ui/responsive-group-reset.js';
@@ -2314,6 +2315,7 @@ function setDevice(device){
  return true;
 }
 document.addEventListener('DOMContentLoaded',()=>{
+ mountCommandPalette();
  diagnostics.init();
  window.__sanciEditorDiagnostics=diagnostics;
  window.__sanciEditorBoot?.started();

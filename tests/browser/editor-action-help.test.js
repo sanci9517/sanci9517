@@ -99,6 +99,76 @@ test('desktop actions show persistent, dismissible plain-language explanations o
   assert.deepEqual(errors,[],'the shell and its icon/help modules produce no browser error');
 });
 
+test('the accessible command palette filters actions, runs the existing handler and restores focus',async t=>{
+  const {page,editorWrites,errors}=await openEditor(t,{width:1366,height:900});
+  const moreActions=page.locator('.more-actions > summary');
+  await moreActions.click();
+  const trigger=page.locator('#openCommandPalette');
+  await trigger.click();
+  const dialog=page.locator('#commandPaletteDialog');
+  const search=page.locator('#commandPaletteSearch');
+  assert.equal(await dialog.evaluate(element=>element.open),true,'the real modal dialog is open');
+  assert.equal(await search.evaluate(element=>document.activeElement===element),true,'focus moves into the search field');
+  assert.equal(await search.getAttribute('aria-controls'),'commandPaletteResults');
+  assert.equal(await search.getAttribute('aria-expanded'),'true');
+  await search.fill('retegek');
+  await page.keyboard.press('ArrowDown');
+  const layers=page.locator('#commandPaletteOption-layers');
+  assert.equal(await layers.getAttribute('aria-selected'),'true','accent-insensitive search includes and keyboard navigation selects the matching Layers action');
+  assert.equal(await layers.getAttribute('tabindex'),'-1','listbox options do not add extra Tab stops');
+  assert.equal(await search.evaluate(element=>document.activeElement===element),true,'combobox focus stays in the search field while aria-activedescendant tracks the option');
+  assert.equal(await search.getAttribute('aria-activedescendant'),'commandPaletteOption-layers');
+  await page.keyboard.press('Enter');
+  assert.equal(await dialog.evaluate(element=>element.open),false,'running an action dismisses the modal');
+  assert.equal(await page.locator('#leftPanelLayers').isVisible(),true,'the existing Layers tab handler is invoked');
+  assert.deepEqual(editorWrites,[],'opening/searching/running a panel action does not save or publish');
+
+  const moreActionsSummary=page.locator('.more-actions > summary');
+  if(!(await page.locator('.more-actions').evaluate(element=>element.open))) await moreActionsSummary.click();
+  await trigger.click();
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(50);
+  assert.equal(await page.evaluate(()=>{
+    const trigger=document.querySelector('#openCommandPalette');
+    const summary=trigger?.closest('details')?.querySelector(':scope > summary');
+    return document.activeElement===trigger||document.activeElement===summary;
+  }),true,'mouse launch dismissal returns focus to the visible trigger or its visible More actions summary');
+
+  const shortcutFocus=page.locator('#save');
+  await shortcutFocus.focus();
+  const focusBeforeShortcut=await page.evaluate(()=>document.activeElement?.id);
+  await page.keyboard.press('Control+k');
+  assert.equal(await dialog.evaluate(element=>element.open),true,'Ctrl+K opens the palette without the mouse');
+  await page.keyboard.press('Escape');
+  assert.equal(await dialog.evaluate(element=>element.open),false,'Escape closes the palette');
+  await page.waitForFunction(id=>document.activeElement?.id===id,focusBeforeShortcut,{timeout:1000});
+  assert.equal(await page.evaluate(()=>document.activeElement?.id),focusBeforeShortcut,'dismissal restores focus to the element that had focus before Ctrl+K');
+  assert.deepEqual(errors,[],'the palette keyboard lifecycle has no browser errors');
+});
+
+test('palette search never auto-saves or publishes and treats the query as plain text',async t=>{
+  const {page,editorWrites,errors}=await openEditor(t,{width:390,height:850,isMobile:true,hasTouch:true});
+  await page.keyboard.press('Control+k');
+  const dialog=page.locator('#commandPaletteDialog');
+  const search=page.locator('#commandPaletteSearch');
+  assert.equal(await dialog.evaluate(element=>element.open),true,'the keyboard palette is available on touch viewports');
+  await search.fill('Mentés');
+  assert.equal(await page.locator('#commandPaletteOption-saveDraft').count(),1,'Save remains a separately named command');
+  assert.equal(await page.locator('#commandPaletteOption-publishDraft').count(),1,'Publish remains a separately named command');
+  assert.deepEqual(editorWrites,[],'finding Save and Publish does not execute either command');
+  await search.fill('<img src=x onerror=alert(1)>');
+  assert.equal(await page.locator('#commandPaletteResults [role="option"]').count(),0,'an unmatched untrusted query creates no command options');
+  assert.equal(await page.locator('#commandPaletteResults img').count(),0,'search input is never parsed as HTML');
+  const box=await dialog.boundingBox();
+  assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=390&&box.y+box.height<=850,'the modal remains inside the mobile viewport');
+  const close=page.locator('#closeCommandPalette');
+  const closeBox=await close.boundingBox();
+  assert.ok(closeBox.width>=44&&closeBox.height>=44,`the mobile close control is a touch-sized target (${closeBox.width}x${closeBox.height})`);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(editorWrites,[],'closing the palette still leaves the Page Model untouched');
+  assert.deepEqual(errors,[],'mobile command palette produces no browser errors');
+});
+
 test('mobile touch has a visible contextual explanation and a readable selected panel without hover',async t=>{
   const {page,editorWrites,errors}=await openEditor(t,{width:390,height:850,isMobile:true,hasTouch:true});
   assert.equal(await page.evaluate(()=>matchMedia('(pointer: coarse)').matches),true,'the browser must exercise a real coarse-pointer media context');

@@ -27,8 +27,12 @@ test('the Editor and public renderer release tokens bust the structured accessib
     readFile(resolve(root,'core/commands.js'),'utf8'),
     readFile(resolve(root,'core/node-clipboard.js'),'utf8')
   ]);
-  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261127-d06-form-preview-v1"/,
-    'the deployed HTML must request the stylesheet containing the selected Canvas keyboard controls');
+  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261201-edt035-menu-zoom-v1"/,
+    'the deployed HTML must request the refreshed mobile overflow-menu geometry');
+  assert.match(css,/\.top-actions:has\(\.more-actions\[open\]\) \.more-actions-menu\s*\{[^}]*inset:\s*144px 8px calc\(132px \+ env\(safe-area-inset-bottom,0px\)\)/s,
+    'the zoomed overflow menu starts below the responsive header and above the mobile action bar');
+  assert.match(html,/href="\/editor-v2\/command-palette\.css\?v=20261201-edt039-command-palette-v1"/,
+    'the palette dialog must request its responsive, reduced-motion-aware stylesheet');
   assert.match(css,/\.element-favorite-toggle\s*\{/,
     'the stylesheet referenced by the versioned link must include the palette-favorites UI');
   const recoveryVersion='20261124-edt042-publish-recovery-safe-label-v1';
@@ -63,6 +67,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   assert.match(app,new RegExp(`core/schema\\.js\\?v=${editorEntryVersion}`),'the Editor entry must request the cache-busted shared Page Model validator');
   assert.match(app,new RegExp(`core/state\\.js\\?v=${editorEntryVersion}`),'the Editor entry must request state validation using the node-count contract');
   assert.match(app,/core\/commands\.js\?v=20261201-edt038-site-clipboard-v2/,'commands must request the site-scoped clipboard guard');
+  assert.match(app,/ui\/command-palette\.js\?v=20261201-edt039-command-palette-v1/,'the editor entry must request the accessible command palette module');
   assert.match(app,/core\/node-clipboard\.js\?v=20261201-edt038-site-clipboard-v2/,'the Editor entry must request the cross-page site-scope policy');
   assert.match(commands,/node-clipboard\.js\?v=20261201-edt038-site-clipboard-v2/,'the command engine must request the same clipboard policy');
   assert.match(nodeClipboard,/same site scope|same-site|site-scoped/u,'the clipboard source documents the tenant boundary');

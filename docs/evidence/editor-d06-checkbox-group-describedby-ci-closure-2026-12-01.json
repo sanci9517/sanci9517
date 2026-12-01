@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "evidence_id": "editor-d06-checkbox-group-describedby-ci-closure-2026-12-01",
+  "recorded_at": "2026-12-01T17:42:00Z",
+  "source_sha": "372ee2bc7358838e1dfd7405d81b1a7cc2e1bb3c",
+  "branch": "v2/foundation",
+  "scope": "Exact-source CI follow-up for the checkbox group accessible help/error slice only. No runtime source change.",
+  "workflow_runs": [
+    {
+      "workflow": "Editor Core",
+      "run_id": 46698401218,
+      "job_id": 142824745601,
+      "state": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "successful_functional_steps": 21,
+      "failure_only_screenshot_upload": "SKIPPED"
+    },
+    {
+      "workflow": "Production worker source smoke",
+      "run_id": 46698401087,
+      "job_id": 142824746285,
+      "state": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    {
+      "workflow": "Canonical plan",
+      "run_id": 46698401171,
+      "job_id": 142824745572,
+      "state": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    {
+      "workflow": "Twitch integration",
+      "run_id": 46698401178,
+      "job_id": 142824745825,
+      "state": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    {
+      "workflow": "Active point audit",
+      "run_id": 46698401131,
+      "job_id": 142824745396,
+      "state": "COMPLETED",
+      "conclusion": "SUCCESS"
+    },
+    {
+      "workflow": "F0 baseline",
+      "run_id": 46698401101,
+      "job_id": 142824745509,
+      "state": "COMPLETED",
+      "conclusion": "SUCCESS"
+    }
+  ],
+  "aggregate": "6/6 required exact-SHA workflows SUCCESS; no rerun or workflow_dispatch.",
+  "live_worker": {
+    "worker": "sanci9517-streamer-brand",
+    "deployment_id": "e546f732-7621-4b1c-a550-ec24a145ced0",
+    "version_id": "ea09fe8c-cd3b-47e9-9db9-1bdebac25b54",
+    "traffic_percent": 100,
+    "verification": "read-only Cloudflare deployments API"
+  },
+  "release_effect": "documentation-only; no runtime source changed; no new Worker build/deployment expected or observed.",
+  "cost": {
+    "new_cost_huf": 0,
+    "billing_total": "UNVERIFIED"
+  },
+  "acceptance": {
+    "active_point": "77.44.7.D",
+    "d06": "OPEN / NOT CERTIFIED",
+    "full_d_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "save_publish_separate": true
+  },
+  "plan_guard": {
+    "prewrite_head": "36ebd7347bf8027203d42b7ada43798c79be83c0",
+    "prewrite_plan_blob": "0794bc50aab309779376faacd0ad3be40d09abdb",
+    "prewrite_bytes": 2057643,
+    "preserved_existing_bytes_except_replaced_first_line_and_appendix": true
+  }
+}

@@ -1,0 +1,179 @@
+{
+  "schema_version": 1,
+  "evidence_id": "editor-d06-command-palette-2026-12-01",
+  "recorded_at": "2026-12-01T18:37:54Z",
+  "branch": "v2/foundation",
+  "parent_sha": "36ebd7347bf8027203d42b7ada43798c79be83c0",
+  "scope": "EDT-035 accessible command discovery slice; no D-06 Forms or schema change.",
+  "implementation": [
+    "public/editor-v2/ui/command-palette.js",
+    "public/editor-v2/command-palette.css",
+    "public/editor-v2/app.js",
+    "public/editor-v2/index.html",
+    "public/editor-v2/ui/action-catalog.js",
+    "public/editor-v2/ui/action-icons.js",
+    "public/editor-v2/editor-refresh.css",
+    "tests/browser/editor-layout.test.js"
+  ],
+  "tests": [
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium node --test --test-concurrency=1 tests/browser/editor-action-help.test.js",
+      "result": "PASS",
+      "passed": 4,
+      "failed": 0
+    },
+    {
+      "command": "npm run test:editor",
+      "result": "PASS",
+      "passed": 278,
+      "failed": 0
+    },
+    {
+      "command": "npm run test:editor:preferences",
+      "result": "PASS",
+      "passed": 12,
+      "failed": 0
+    },
+    {
+      "command": "python3 tests/run-with-linux-subreaper.test.py",
+      "result": "PASS",
+      "passed": 4,
+      "failed": 0
+    },
+    {
+      "command": "node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/editor-action-catalog.test.js tests/editor-public-asset-cache-bust.test.js",
+      "result": "PASS",
+      "passed": 9,
+      "failed": 0
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS"
+    },
+    {
+      "command": "python3 scripts/check-canonical-plan.py",
+      "result": "PASS",
+      "detail": "13 master files; source mappings validated; acceptance not certified"
+    },
+    {
+      "command": "python3 tests/plan-contract.test.py",
+      "result": "PASS",
+      "passed": 17,
+      "failed": 0
+    },
+    {
+      "command": "python3 scripts/build-feature-traceability.py --check",
+      "result": "PASS",
+      "detail": "396 source-mapped IDs; no new contract ID"
+    },
+    {
+      "command": "python3 scripts/audit-active-plan-point.py",
+      "result": "PASS",
+      "active_point": "77.44.7.D"
+    },
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium npm run test:editor:layout",
+      "result": "CANCELLED_PRE_FIX_RUN",
+      "files_total": 63,
+      "completed_files_at_recording": 3,
+      "passed_count_at_recording": 0,
+      "failed_count_at_recording": 0,
+      "completed_files_before_cancel": 36,
+      "last_observed_file": "tests/browser/editor-legacy-media-parity.test.js",
+      "note": "The 63-file suite began before the final CSS/test-harness follow-up; its earlier 200% zoom check failed against pre-fix source. The run was stopped at 36 completed files to avoid spending more local runtime on a known non-final source. It is not a pass. The final-source focused 200% layout regression passed 1/1."
+    },
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium node --test --test-concurrency=1 --test-name-pattern='effective 200% zoom' tests/browser/editor-layout.test.js",
+      "result": "PASS",
+      "passed": 1,
+      "failed": 0,
+      "detail": "Bounded overflow menu stays below the responsive header and above the mobile action bar; its last action scrolls fully into view and hit-tests."
+    },
+    {
+      "command": "node --test tests/editor-public-asset-cache-bust.test.js",
+      "result": "PASS",
+      "passed": 1,
+      "failed": 0
+    },
+    {
+      "command": "git diff --check && python3 scripts/check-canonical-plan.py && python3 tests/plan-contract.test.py && python3 scripts/build-feature-traceability.py --check && python3 scripts/audit-active-plan-point.py",
+      "result": "PASS",
+      "detail": "13 master files; 17 plan contract tests; 396 source mappings; active point 77.44.7.D."
+    },
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium npm run test:editor:layout",
+      "result": "CANCELLED_PRE_FIX_RUN",
+      "files_total": 63,
+      "completed_files_at_last_observation": 36,
+      "note": "The 63-file suite began before the final CSS/test-harness follow-up; its earlier 200% zoom check failed against pre-fix source. The run was stopped at 36 completed files to avoid spending more local runtime on a known non-final source. It is not a pass. The final-source focused 200% layout regression passed 1/1.",
+      "completed_files_before_cancel": 36,
+      "last_observed_file": "tests/browser/editor-legacy-media-parity.test.js"
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS"
+    }
+  ],
+  "verified_behaviors": [
+    "accent-insensitive Hungarian search",
+    "existing panel/tab handler invocation",
+    "focus restoration for visible launch controls and fallback from a hidden menu entry",
+    "combobox keeps input focus and listbox options are not Tab stops",
+    "plain-text rendering of untrusted query input",
+    "mobile 46px close target and in-viewport modal",
+    "search and open do not save or publish; Save and Publish remain separate",
+    "overflow menu stays between the responsive header and mobile action bar at an effective 200% zoom",
+    "scroll-clipped menu items are not misreported as overlapping controls; the last action is independently scrolled into view and hit-tested"
+  ],
+  "release": {
+    "commit": "PENDING",
+    "push": "PENDING",
+    "production_d1_preflight": "PASS",
+    "wrangler_dry_run": "PASS",
+    "github_ci": "PENDING",
+    "worker_deploy": "PENDING",
+    "exact_sha_smoke": "PENDING"
+  },
+  "production_mutations": {
+    "d1": 0,
+    "r2": 0
+  },
+  "cost": {
+    "new_cost_huf": 0,
+    "billing_total": "UNVERIFIED"
+  },
+  "acceptance": {
+    "active_point": "77.44.7.D",
+    "d06": "OPEN / NOT CERTIFIED",
+    "full_d_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_physical_acceptance": "DEFERRED until all Visual Editor scope is implemented",
+    "save_publish_separate": true
+  },
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 Query API SELECT-only preflight",
+    "database": "sanci9517-db",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "sql": "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 8",
+    "result_names": [
+      "0033_forms_submission_uploads.sql",
+      "0032_forms_service.sql",
+      "0031_media_archive_malformed_json_guard.sql",
+      "0030_media_library_organization.sql",
+      "0029_media_archive_unicode_additive.sql",
+      "0028_media_archive.sql",
+      "0027_site_scoped_settings.sql",
+      "0026_site_memberships.sql"
+    ],
+    "rows_read": 8,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "size_after_bytes": 3923968
+  },
+  "wrangler_dry_run": {
+    "version": "4.130.0",
+    "command": "XDG_CONFIG_HOME=/tmp/sanci-wrangler npx wrangler deploy --dry-run",
+    "result": "PASS; 208 public assets read, 535.11 KiB / 130.47 KiB gzip, bindings read; no deployment performed."
+  }
+}
