@@ -423,7 +423,8 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
     if(validity.typeMismatch&&control.type==='email')return `A(z) „${label}” mezőben adj meg érvényes e-mail címet.`;
     if(validity.typeMismatch&&control.type==='url')return `A(z) „${label}” mezőben adj meg érvényes webcímet.`;
     if(validity.badInput)return `A(z) „${label}” mezőben ellenőrizd a megadott értéket.`;
-    if((validity.tooShort||validity.customError)&&Number.isInteger(control.minLength))return `A(z) „${label}” mező legalább ${control.minLength} karakter legyen.`;
+    if(validity.customError&&control.type==='file')return control.validationMessage||`A(z) „${label}” mezőben válassz támogatott fájlt.`;
+    if((validity.tooShort||validity.customError)&&Number.isInteger(control.minLength)&&control.minLength>=0)return `A(z) „${label}” mező legalább ${control.minLength} karakter legyen.`;
     if(validity.rangeUnderflow)return control.type==='number'?`A(z) „${label}” mező értéke nem lehet kisebb a megadott minimumnál.`:`A(z) „${label}” mező értéke nem lehet korábbi a megadott minimumnál.`;
     if(validity.rangeOverflow)return control.type==='number'?`A(z) „${label}” mező értéke nem lehet nagyobb a megadott maximumnál.`:`A(z) „${label}” mező értéke nem lehet későbbi a megadott maximumnál.`;
     if(validity.tooLong)return `A(z) „${label}” mező legfeljebb ${control.maxLength} karakter lehet.`;

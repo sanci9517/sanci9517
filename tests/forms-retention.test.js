@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { purgeExpiredFormData } from "../src/core/forms-retention.ts";
+import worker from "../src/index.ts";
 
 function makeDb({ uploads = false, failingObjectKeys = new Set(), failUploadMetadataDelete = false } = {}) {
   const db = new DatabaseSync(":memory:");
@@ -73,6 +74,52 @@ test("retention purges old submissions and rate buckets in bounded resumable bat
   assert.deepEqual(second, { submissionsDeleted: 5, rateLimitsDeleted: 5, uploadObjectsDeleted: 0, uploadDeleteFailures: 0, batchSize: 100, maxBatches: 10 });
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions WHERE id!='kept'").get().n, 0);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submission_rate_limits WHERE expires_at>1000").get().n, 1);
+});
+
+test("the Worker Cron entry point waits for Forms retention and preserves unexpired records", async t => {
+  const { db, env } = makeDb();
+  t.after(() => db.close());
+  db.prepare("INSERT INTO form_submissions(id,expires_at) VALUES(?,?)").run("cron-expired-submission", "2000-01-01 00:00:00");
+  db.prepare("INSERT INTO form_submissions(id,expires_at) VALUES(?,?)").run("cron-kept-submission", "2999-01-01 00:00:00");
+  db.prepare("INSERT INTO form_submission_rate_limits(site_id,form_id,client_hash,window_start,expires_at) VALUES(?,?,?,?,?)")
+    .run("site-a", "form-a", "cron-expired", 1, 1);
+  db.prepare("INSERT INTO form_submission_rate_limits(site_id,form_id,client_hash,window_start,expires_at) VALUES(?,?,?,?,?)")
+    .run("site-a", "form-a", "cron-kept", 2, 4_102_444_800);
+
+  const scheduledTasks = [];
+  const log = console.log;
+  const logs = [];
+  console.log = (...args) => logs.push(args);
+  t.after(() => { console.log = log; });
+  await worker.scheduled({}, env, { waitUntil(task) { scheduledTasks.push(task); } });
+
+  assert.equal(scheduledTasks.length, 1, "Cron delegates the retention promise to the Worker execution context");
+  await scheduledTasks[0];
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions WHERE id='cron-expired-submission'").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions WHERE id='cron-kept-submission'").get().n, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submission_rate_limits WHERE client_hash='cron-expired'").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submission_rate_limits WHERE client_hash='cron-kept'").get().n, 1);
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0][0], "Forms retention purge completed");
+  assert.equal(JSON.parse(logs[0][1]).submissionsDeleted, 1);
+  assert.equal(JSON.parse(logs[0][1]).rateLimitsDeleted, 1);
+});
+
+test("the Worker Cron entry point catches and logs a Forms retention failure", async () => {
+  const scheduledTasks = [];
+  const errors = [];
+  const error = console.error;
+  console.error = (...args) => errors.push(args);
+  try {
+    await worker.scheduled({}, { DB: { prepare() { throw new Error("local D1 failure"); } } }, {
+      waitUntil(task) { scheduledTasks.push(task); }
+    });
+    assert.equal(scheduledTasks.length, 1);
+    await scheduledTasks[0];
+  } finally {
+    console.error = error;
+  }
+  assert.deepEqual(errors, [["Forms retention purge failed", "local D1 failure"]]);
 });
 
 function addSubmission(db, id, siteId, formId, expiresAt) {

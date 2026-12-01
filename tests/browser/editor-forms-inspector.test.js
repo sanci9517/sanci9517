@@ -780,6 +780,8 @@ test("Forms Inspector locks selection while creating a form and restores it when
   assert.equal(await page.locator(".form-inspector-editor").evaluate(element => element.inert), true);
   releaseSuccessfulCreate();
   await page.getByRole("status").filter({ hasText: "Az űrlap piszkozatként létrejött" }).waitFor();
+  await page.waitForFunction(() => [...document.querySelectorAll("input")].some(input => input.value === "Új kapcsolat"),
+    null, { timeout: 1_000 });
   assert.equal(await selector.inputValue(), createdFormId, "the successful create selects the created form after refreshing the list");
   assert.equal(await page.getByLabel("Űrlap neve").inputValue(), "Új kapcsolat");
   assert.deepEqual(await page.evaluate(() => window.formSelectionEvents), [formId, createdFormId],

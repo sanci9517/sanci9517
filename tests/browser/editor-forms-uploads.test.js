@@ -153,10 +153,13 @@ test('local validation rejects unsupported and oversized files before any upload
   await input.setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
   await (await prepareSubmission(f.page)).click();
   assert.equal(f.uploads.length, 0);
+  assert.match(await region.getByRole('alert').innerText(), /Csatolmány: A fájltípus nem támogatott\./u,
+    'the accessible error summary must explain the local file-type restriction, not just say the value is invalid');
   await input.setInputFiles({ name: 'large.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(5 * 1024 * 1024 + 1, 0) });
   await region.getByRole('button', { name: 'Küldés' }).click();
   assert.equal(f.uploads.length, 0);
-  assert.match(await region.getByRole('alert').innerText(), /Csatolmány/);
+  assert.match(await region.getByRole('alert').innerText(), /Csatolmány: A fájl mérete 1 bájt és 5 MiB között lehet\./u,
+    'the accessible error summary must state the existing safe size bounds');
 });
 
 test('required privacy consent is checked before any file is uploaded', async t => {
