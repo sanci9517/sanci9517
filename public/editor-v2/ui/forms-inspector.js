@@ -459,6 +459,13 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
           if (maxInput.input.value === "") delete field.maxDate;
           else field.maxDate = maxInput.input.value;
           if (field.minDate !== undefined || field.maxDate !== undefined) definition.schemaVersion = Math.max(definition.schemaVersion || 1, 11);
+          const defaultDateInput = defaultValueEditor?.querySelector(`input[type="${boundType}"]`);
+          if (defaultDateInput) {
+            if (field.minDate === undefined) defaultDateInput.removeAttribute("min");
+            else defaultDateInput.min = field.minDate;
+            if (field.maxDate === undefined) defaultDateInput.removeAttribute("max");
+            else defaultDateInput.max = field.maxDate;
+          }
           markDirty();
         };
         minInput.input.onchange = updateBounds;

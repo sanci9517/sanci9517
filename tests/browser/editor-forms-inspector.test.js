@@ -465,6 +465,25 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.equal(await preview.locator('input[type="datetime-local"]').inputValue(), "2027-01-02T10:30",
     "the inert preview reflects the unsaved default without submitting");
   assert.equal(await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).isDisabled(), false);
+  await dateMinimum.fill("2027-01-03T09:00"); await dateMinimum.press("Tab", { timeout: 1_000 });
+  assert.equal(await dateDefault.getAttribute("min"), "2027-01-03T09:00",
+    "changing date-time bounds updates an already-open authored-default control immediately");
+  assert.equal(await dateDefault.evaluate(input => input.validity.rangeUnderflow), true,
+    "the default editor's native validity follows the latest minimum");
+  assert.equal(await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).isDisabled(), true,
+    "an authored default made out of range by a new minimum cannot be saved");
+  await dateMinimum.fill("2027-01-01T09:00"); await dateMinimum.press("Tab", { timeout: 1_000 });
+  assert.equal(await dateDefault.evaluate(input => input.validity.rangeUnderflow), false,
+    "removing the newly introduced underflow restores native validity");
+  await dateMaximum.fill("2027-01-02T10:00"); await dateMaximum.press("Tab", { timeout: 1_000 });
+  assert.equal(await dateDefault.getAttribute("max"), "2027-01-02T10:00",
+    "changing the maximum updates the default control without recreating it");
+  assert.equal(await dateDefault.evaluate(input => input.validity.rangeOverflow), true,
+    "the default editor's native validity follows the latest maximum");
+  assert.equal(await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).isDisabled(), true);
+  await dateMaximum.fill("2027-01-31T17:00"); await dateMaximum.press("Tab", { timeout: 1_000 });
+  assert.equal(await dateDefault.evaluate(input => input.validity.rangeOverflow), false);
+  assert.equal(await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).isDisabled(), false);
   await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).click();
   await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v9" }).waitFor();
   assert.equal(storedDefinition.schemaVersion, 11, "date bounds remain versioned when a default is added later");
