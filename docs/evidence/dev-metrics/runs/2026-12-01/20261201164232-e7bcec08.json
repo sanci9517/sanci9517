@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261201164232-e7bcec08",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-01T16:42:32.767Z",
+  "finished_at": "2026-12-01T16:45:52.761Z",
+  "wall_seconds": 200,
+  "paused_seconds": 0,
+  "measured_seconds": 200,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Recorded exact-SHA Worker deployment and smoke results in canonical plan and evidence; docs follow-up pushed fast-forward with [skip ci]. Editor Core workflow remains in progress; next verified gap is the planned command palette.",
+  "evidence": [
+    "docs/evidence/editor-d06-form-preview-describedby-2026-12-01.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "Canonical plan 13 files; plan contract 17/17; traceability 396/396; active point audit 77.44.7.D PASS; exact source smoke PASS; Editor Core pending.",
+  "started_revision": "8ba7c9b5e6bdadce2032b1349aea59eea37e4c97",
+  "finished_revision": "8ba7c9b5e6bdadce2032b1349aea59eea37e4c97",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

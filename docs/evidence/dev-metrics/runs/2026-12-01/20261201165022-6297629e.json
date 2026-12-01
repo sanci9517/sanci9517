@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261201165022-6297629e",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-01T16:50:22.520Z",
+  "finished_at": "2026-12-01T17:14:56.601Z",
+  "wall_seconds": 1474,
+  "paused_seconds": 0,
+  "measured_seconds": 1474,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Released and documented the checkbox-group accessible help/error linkage; exact-SHA production smoke passed; Editor Core browser-layout CI still in progress, so full D-06/editor remains open.",
+  "evidence": [
+    "docs/evidence/editor-d06-checkbox-group-describedby-2026-12-01.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "Forms Chromium 24/24; Forms unit 7/7; Editor 278/278 plus subreaper 4/4; typecheck; migration safety; canonical plan; plan contract 17/17; traceability 396/396; Wrangler dry-run; production D1 SELECT preflight; Cloudflare exact-SHA build/deploy and 100% rollout; source-smoke HTTP 200/hashes PASS; Editor Core 46698401218 PENDING.",
+  "started_revision": "8ba7c9b5e6bdadce2032b1349aea59eea37e4c97",
+  "finished_revision": "372ee2bc7358838e1dfd7405d81b1a7cc2e1bb3c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

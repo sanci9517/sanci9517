@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261201164552-bdffa075",
+  "task": "38.3",
+  "trigger": "manual",
+  "started_at": "2026-12-01T16:45:52.830Z",
+  "abandoned_at": "2026-12-01T16:50:22.458Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Handoff did not confirm any implementation from the 38.3 palette task; current canonical execution cursor is 77.44.7.D and the referenced 38.3 item is not in this checkout plan.",
+  "started_revision": "8ba7c9b5e6bdadce2032b1349aea59eea37e4c97",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

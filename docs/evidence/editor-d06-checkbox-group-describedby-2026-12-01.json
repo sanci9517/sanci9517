@@ -1,0 +1,128 @@
+{
+  "schema_version": 1,
+  "evidence_id": "editor-d06-checkbox-group-describedby-2026-12-01",
+  "recorded_at": "2026-12-01T17:12:09Z",
+  "metrics_run": "20261201165022-6297629e",
+  "plan_point": "77.44 / WEB-011 -> 77.44.7.D / D-06 / WEB-020",
+  "status": "RUNTIME_DEPLOYED_PRODUCTION_SMOKE_PASS_EDITOR_CORE_CI_PENDING",
+  "scope": "Checkbox-group help and validation-error descriptions in the public Forms renderer; partial D-06 behavior only.",
+  "branch": {
+    "name": "v2/foundation",
+    "runtime_commit": "372ee2bc7358838e1dfd7405d81b1a7cc2e1bb3c",
+    "parent_commit": "8ba7c9b5e6bdadce2032b1349aea59eea37e4c97",
+    "push": "Normal fast-forward update; GitHub production source-smoke checked out exact SHA 372ee2bc7358838e1dfd7405d81b1a7cc2e1bb3c from origin/v2/foundation.",
+    "runtime_files": [
+      "public/assets/page-renderer.js",
+      "public/visual-page.html",
+      "tests/browser/editor-form-public-page.test.js",
+      "tests/editor-public-asset-cache-bust.test.js",
+      "docs/evidence/feature-traceability.json"
+    ]
+  },
+  "change": {
+    "description": "The public renderer now attaches authored checkbox-group help to the group wrapper with aria-describedby. Required-field validation attaches the dynamic error description to the group as well as each checkbox. Clearing the error removes only the dynamic error ID and preserves authored help. The behavior remains inert text and does not change Save/Publish semantics.",
+    "source_sha256": {
+      "public/assets/page-renderer.js": "a96fb1bcacae899ec53583046216b5b7b1c054956cc418fc32fab1aebfd28023",
+      "public/visual-page.html": "80f6119aa6a9ab40b80b6beb6c91df7f9b8faa9c5df7bf3b2fff46b26c890182"
+    },
+    "cache_bust": "20261201-d06-checkbox-group-describedby-v1",
+    "form_schema_or_database_changed": false,
+    "automatic_save_or_publish_added": false
+  },
+  "regressions": {
+    "tests/browser/editor-form-public-page.test.js": {
+      "sha256": "c879c452d5e4f22df652abed6fba4912feea9c47a302d1f98d33b5cc29624bca",
+      "checks": [
+        "authored group help is rendered once as inert text and linked by the group wrapper",
+        "required group errors are linked on the group and on individual controls",
+        "clearing validation preserves the authored help association and removes only the error association",
+        "existing conditional-field, submission, and Save/Publish lifecycle assertions remain covered"
+      ]
+    },
+    "tests/editor-public-asset-cache-bust.test.js": {
+      "sha256": "02a502ea438e8355d06e5d881045b59dfabda38b1ad2c5e9fc142fd9c7a35aee",
+      "checks": "Both public entry points require the updated page-renderer cache token."
+    }
+  },
+  "local_checks": {
+    "focused_chromium": "PASS 1/1 after enabling the managed environment's loopback network permission; no application assertion failure preceded the permission adjustment.",
+    "forms_chromium": "PASS 24/24: public page 18/18, Forms Inspector 5/5, Admin inbox 1/1.",
+    "npm run test:forms": "PASS 7/7",
+    "node --test tests/editor-public-asset-cache-bust.test.js": "PASS 1/1",
+    "npm run typecheck": "PASS",
+    "npm run test:web013:migration-gate": "PASS; gate checks migration safety and did not apply production migrations.",
+    "npm run test:editor": "PASS 278/278 plus Linux subreaper 4/4.",
+    "node --test tests/editor-d-content-contract.test.js": "PASS 8/8",
+    "python3 scripts/check-canonical-plan.py": "PASS; one complete 13-part master and 396 feature mappings.",
+    "python3 tests/plan-contract.test.py": "PASS 17/17",
+    "python3 scripts/build-feature-traceability.py --check": "PASS 396/396 source mappings and hashes.",
+    "python3 scripts/audit-active-plan-point.py": "PASS bookkeeping; cursor 77.44.7.D, functional acceptance NOT CERTIFIED.",
+    "node --check public/assets/page-renderer.js": "PASS",
+    "node --check tests/browser/editor-form-public-page.test.js": "PASS",
+    "git diff --check": "PASS",
+    "WRANGLER_LOG_PATH=/tmp/sanci9517-wrangler-dry-run.log npx wrangler deploy --dry-run": "PASS on Wrangler 4.130.0; 206 assets, 535.11 KiB / gzip 130.47 KiB; no deployment from the dry-run."
+  },
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 Query API; SELECT-only, before release",
+    "sql": "SELECT COUNT(*) AS migration_count, MAX(name) AS latest_migration, (SELECT COUNT(*) FROM sqlite_schema WHERE type='table' AND name NOT LIKE 'sqlite_%') AS table_count FROM d1_migrations",
+    "migration_count": 39,
+    "latest_migration": "0033_forms_submission_uploads.sql",
+    "table_count": 38,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "size_after_bytes": 3923968,
+    "production_migration_or_data_write": false,
+    "production_r2_operation": false
+  },
+  "cloudflare_release": {
+    "worker": "sanci9517-streamer-brand",
+    "build_id": "92c3ee1a-852b-4fd6-9825-f5e03c943002",
+    "build_source_sha": "372ee2bc7358838e1dfd7405d81b1a7cc2e1bb3c",
+    "build_outcome": "success",
+    "build_command": "npm run typecheck",
+    "deploy_command": "npm run deploy:safe",
+    "deployment_id": "e546f732-7621-4b1c-a550-ec24a145ced0",
+    "worker_version_id": "ea09fe8c-cd3b-47e9-9db9-1bdebac25b54",
+    "traffic_percent": 100,
+    "deployment_created_on": "2026-12-01T17:03:46.859264Z"
+  },
+  "production_source_smoke": {
+    "github_run_id": 46698401087,
+    "job_id": 142824746285,
+    "conclusion": "SUCCESS",
+    "checkout_sha": "372ee2bc7358838e1dfd7405d81b1a7cc2e1bb3c",
+    "health": "HTTP 200",
+    "changed_assets": {
+      "public/visual-page.html": "80f6119aa6a9ab40b80b6beb6c91df7f9b8faa9c5df7bf3b2fff46b26c890182",
+      "public/assets/page-renderer.js": "a96fb1bcacae899ec53583046216b5b7b1c054956cc418fc32fab1aebfd28023"
+    },
+    "live_hashes_match_source": true,
+    "checked_public_asset_count": 46,
+    "edge_propagation": "The bounded smoke saw old asset hashes on attempts 1-4 after deployment; the next attempt returned HTTP 200 and all exact-source hashes matched. Final job conclusion SUCCESS."
+  },
+  "exact_sha_github_workflows": {
+    "editor_core": {"run_id": 46698401218, "state_at_recording": "IN_PROGRESS", "completed_successful_steps": 15, "current_step": "Run Editor browser layout regression", "remaining_steps": ["WEB-013 Admin mobile", "canonical schedule", "domain contract", "Brand Kit storage/access", "Admin home", "failure-only screenshot upload"]},
+    "production_source_smoke": {"run_id": 46698401087, "state": "SUCCESS"},
+    "canonical_plan": {"run_id": 46698401171, "state": "SUCCESS"},
+    "twitch_integration": {"run_id": 46698401178, "state": "SUCCESS"},
+    "active_point_audit": {"run_id": 46698401131, "state": "SUCCESS"},
+    "f0_baseline": {"run_id": 46698401101, "state": "SUCCESS"},
+    "aggregate": "PENDING / NOT CERTIFIED until exact-SHA Editor Core and all required workflows complete. No rerun/dispatch was started."
+  },
+  "cost": {
+    "new_paid_service_or_upgrade": false,
+    "new_authorized_cost_huf": 0,
+    "cloudflare_build_minutes_limit_reached": false,
+    "account_billing_total": "UNVERIFIED; billing API not connected"
+  },
+  "acceptance": {
+    "active_point": "77.44.7.D",
+    "d06": "OPEN / NOT CERTIFIED",
+    "d01_through_d07": "OPEN / NOT CERTIFIED",
+    "full_d_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_physical_acceptance": "DEFERRED until all planned Visual Editor scope is implemented",
+    "save_is_publish": false
+  }
+}
