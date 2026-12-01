@@ -1,0 +1,149 @@
+{
+  "schema_version": 1,
+  "evidence_id": "editor-d06-forms-file-validation-cron-2026-12-01",
+  "recorded_at": "2026-12-01T11:01:00Z",
+  "plan_point": "77.44 / WEB-011 -> 77.44.7.D / D-06",
+  "status": "PARTIAL_RELEASE_CI_PENDING",
+  "branch": "v2/foundation",
+  "source_commit": {
+    "sha": "17de5044dbb79a0a84edb0f95e6c90feff43c9af",
+    "parent_sha": "c938ccd9b533f7c39eecd0f98959753429ba21a1",
+    "message": "fix(forms): clarify public validation and retention cron",
+    "push": "Normal fast-forward push; GitHub branch API read-back verified this exact SHA as v2/foundation tip."
+  },
+  "changes": [
+    {
+      "feature": "Accessible public file validation summary",
+      "before": "File input custom validity was passed through the minlength branch because HTML file inputs expose minLength=-1. Invalid file type/size was announced as a negative character minimum in the accessible summary.",
+      "after": "The file input's existing controlled validationMessage is used in the accessible error summary, and minlength copy is emitted only for nonnegative configured bounds. Unsupported type and oversized file remain blocked before upload.",
+      "save_publish_separation_preserved": true,
+      "schema_api_d1_r2_changes": false
+    },
+    {
+      "feature": "Forms daily retention Cron integration evidence",
+      "before": "The purge helper was tested, but the Worker's scheduled() handler and waitUntil hand-off were not exercised.",
+      "after": "In-memory D1 tests invoke the real Worker scheduled() handler, await waitUntil, verify expired submissions/rate buckets are removed while future rows remain, and verify failures are caught and logged.",
+      "production_database_mutation": false,
+      "production_r2_operation": false
+    },
+    {
+      "feature": "Forms Inspector browser-test stability",
+      "before": "The test asserted the newly selected form's fields immediately after an earlier status announcement, racing the awaited form-detail request.",
+      "after": "The test waits for the selected form detail to render before reading its name; no application behavior changed."
+    }
+  ],
+  "files": [
+    "public/assets/page-renderer.js",
+    "public/visual-page.html",
+    "tests/browser/editor-forms-inspector.test.js",
+    "tests/browser/editor-forms-uploads.test.js",
+    "tests/editor-public-asset-cache-bust.test.js",
+    "tests/forms-retention.test.js"
+  ],
+  "regressions": {
+    "before_fix": "Using the original renderer in Chromium made the new assertion fail: the summary said the attachment must be at least -1 characters.",
+    "after_fix": "node --test --test-concurrency=1 tests/browser/editor-forms-uploads.test.js: 8/8 pass; unsupported type and >5 MiB summaries preserve the existing exact policy messages, and no upload starts.",
+    "cron": "npm run test:forms includes both scheduled() integration tests; each passes on in-memory SQLite only."
+  },
+  "verification": {
+    "npm_run_test_forms": "79/79 PASS",
+    "npm_run_test_forms_browser": "23/23 PASS (public page 17/17; Inspector 5/5; Admin inbox 1/1). A first run exposed an Inspector test timing race; the test now awaits the detail render and the full suite passed.",
+    "public_forms_and_uploads_chromium": "25/25 PASS (17 public form + 8 upload lifecycle)",
+    "editor_core_local": "npm run test:editor 25/25 PASS; preferences 12/12 and Linux subreaper 4/4 PASS",
+    "public_asset_cache_bust": "4/4 PASS with token 20261201-d06-form-validation-v1",
+    "editor_d_content_contract": "8/8 PASS",
+    "typecheck": "npm run typecheck PASS",
+    "migration_safety_gate": "PASS; deploy:safe never applies D1 migrations",
+    "javascript_syntax_and_diff_check": "node --check public/assets/page-renderer.js and git diff --check PASS",
+    "wrangler_dry_run": "Wrangler 4.130.0 PASS; read 206 assets, 535.19 KiB / 130.47 KiB gzip, exited without deploy",
+    "canonical_plan": "python3 scripts/check-canonical-plan.py PASS: 13 master files / 396 mappings; functional acceptance remains NOT CERTIFIED",
+    "plan_contract": "python3 tests/plan-contract.test.py PASS: 17/17",
+    "feature_traceability": "python3 scripts/build-feature-traceability.py --check PASS: 396/396 source mappings; source-status inventory 149 PARTIAL_SOURCE / 247 UNVERIFIED, not acceptance",
+    "active_point_audit": "python3 scripts/audit-active-plan-point.py PASS: 77.44.7.D / OPEN / NOT_CERTIFIED",
+    "editor_d_content_contract_after_plan_update": "node --experimental-vm-modules --test tests/editor-d-content-contract.test.js PASS: 1/1"
+  },
+  "production_d1_preflight": {
+    "interface": "Cloudflare D1 Query API",
+    "sql": "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 8",
+    "latest_marker": "0032_forms_service.sql",
+    "rows_read": 8,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false
+  },
+  "cloudflare_release": {
+    "automatic_build_uuid": "24de5764-c339-407b-80f8-c0c2f818a336",
+    "automatic_build_status": "failed",
+    "automatic_build_source_sha": "17de5044dbb79a0a84edb0f95e6c90feff43c9af",
+    "automatic_build_failure": "npm clean-install restored a corrupted @cloudflare/workerd-linux-64 optional package; deploy:safe reached Wrangler, but workerd could not be loaded.",
+    "manual_recovery": "Ran npm run deploy:safe from the exact checkout; safety gate PASS; Wrangler uploaded only the two modified assets. No D1 migrations were applied.",
+    "deployment_id": "de778e04-0e55-49f1-b116-9f2fa509f494",
+    "worker_version_id": "24bf92e2-12c5-43d3-a713-df279ddd4cb6",
+    "worker_version_number": 4278,
+    "traffic_percent": 100,
+    "health": {
+      "http_status": 200,
+      "body": {
+        "ok": true,
+        "service": "sanci9517-streamer-brand",
+        "version": "2.0.0",
+        "server": "cloudflare-worker"
+      }
+    },
+    "public_asset_sha256": {
+      "public/assets/page-renderer.js": {
+        "source": "81dcef458d16b3648a7a3e38ecf0eef3839b8f415bb76f4ad95faa406964e0ec",
+        "production": "81dcef458d16b3648a7a3e38ecf0eef3839b8f415bb76f4ad95faa406964e0ec",
+        "match": true
+      },
+      "public/visual-page.html": {
+        "source": "5f9161a7c76cff9b8559c19203e27f51c265eb2b6ce71257ff0d908622cbe8ca",
+        "production": "5f9161a7c76cff9b8559c19203e27f51c265eb2b6ce71257ff0d908622cbe8ca",
+        "match": true
+      }
+    },
+    "exact_sha_production_smoke_run": 46631937693,
+    "exact_sha_production_smoke_conclusion": "success"
+  },
+  "github_actions_exact_sha": {
+    "twitch_integration_check_46631937780": "success",
+    "f0_baseline_checks_46631937676": "success",
+    "production_worker_source_smoke_46631937693": "success",
+    "editor_core_test_46631937667": {
+      "status": "in_progress",
+      "last_observed_step": "Test real Worker media upload with isolated D1 and R2",
+      "remaining_steps": [
+        "Editor browser layout",
+        "WEB-013 Admin mobile",
+        "canonical schedule",
+        "domain",
+        "Brand Kit",
+        "Admin home"
+      ]
+    }
+  },
+  "cost_and_mutation": {
+    "new_paid_service_or_intentionally_incurred_huf": 0,
+    "account_billing_status": "UNVERIFIED",
+    "production_d1_migration_or_data_write": false,
+    "production_r2_operation_or_deletion": false,
+    "extra_ci_rerun_or_dispatch": false
+  },
+  "acceptance": {
+    "d06": "OPEN / NOT CERTIFIED",
+    "full_d_block": "OPEN / NOT CERTIFIED",
+    "full_visual_editor": "OPEN / NOT CERTIFIED; manual/physical acceptance deferred until the complete Editor scope is implemented",
+    "scope_limit": "This closes one accessible Forms file-validation issue, adds Cron integration evidence, and removes one flaky browser assertion; it does not certify the full Forms lifecycle or the Editor. Save is separate from Publish."
+  },
+  "canonical_plan_follow_up": {
+    "only_canonical_plan_modified": true,
+    "pre_edit_sha256": "1381c570c54fed037637d032b44812a38e2ed586a5842eda40cbea987eb55d2f",
+    "pre_edit_git_blob": "d0661d758f622e40d94d1dbce6782cb71bf01f40",
+    "after_edit_sha256": "25c1e0402743d4e76be6f29b471ff42e7edda1d56eb68dc9d0825e9400f18934",
+    "after_edit_git_blob": "23deef7c6139b5812ed1eb513061b971f5bf92ee",
+    "after_edit_bytes": 2027559,
+    "feature_traceability_sha256": "b16713442d65ddf10b5b1676929e8fcaab9524916100c35065cf27d5a2e11145",
+    "feature_traceability_regenerated_after_renderer_source_hash_change": true,
+    "no_feature_acceptance_statuses_changed": true
+  }
+}

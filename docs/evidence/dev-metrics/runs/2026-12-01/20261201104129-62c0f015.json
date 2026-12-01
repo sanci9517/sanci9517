@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261201104129-62c0f015",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-01T10:41:29.390Z",
+  "finished_at": "2026-12-01T11:05:06.110Z",
+  "wall_seconds": 1417,
+  "paused_seconds": 0,
+  "measured_seconds": 1417,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "D-06 Forms file validation regression and scheduled retention integration evidence shipped; exact-SHA Editor Core CI remains in progress, so D-06 and full Editor stay open.",
+  "evidence": [
+    "docs/evidence/editor-d06-forms-file-validation-cron-2026-12-01.json"
+  ],
+  "checks": "npm run test:forms; npm run test:forms:browser; npm run test:editor; npm run typecheck; npm run test:web013:migration-gate; node --test tests/editor-public-asset-cache-bust.test.js; node --experimental-vm-modules --test tests/editor-d-content-contract.test.js; Wrangler 4.130.0 deploy --dry-run; exact-SHA Editor Core 46631937667 IN_PROGRESS",
+  "started_revision": "c938ccd9b533f7c39eecd0f98959753429ba21a1",
+  "finished_revision": "17de5044dbb79a0a84edb0f95e6c90feff43c9af",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
