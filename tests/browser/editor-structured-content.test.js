@@ -238,6 +238,61 @@ test('structured tab ARIA references stay unique across sanitization-colliding n
  assert.equal(await secondWidget.getByRole('tab').first().getAttribute('aria-selected'),'true');
 });
 
+test('public structured tabs and Accordion work through mobile-emulated touch',async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+ let server;
+ t.after(async()=>{
+  if(server?.listening)server.closeAllConnections();
+  await browser.close().catch(()=>{});
+  if(server?.listening)await new Promise(done=>server.close(done));
+ });
+ const tabs=authoredNodeHtml({id:'touch-tabs',type:'tabs',metadata:{contentVersion:1},props:{items:[
+  {title:'Első fül',text:'Első panel tartalma'},{title:'Második fül',text:'Második panel tartalma'}
+ ]}});
+ const accordion=authoredNodeHtml({id:'touch-accordion',type:'accordion',metadata:{contentVersion:1},props:{singleOpen:true,openFirst:true,items:[
+  {title:'Első rész',text:'Első rész tartalma'},{title:'Második rész',text:'Második rész tartalma'}
+ ]}});
+ const publicRoot=resolve(import.meta.dirname,'../../public');
+ server=createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');
+  if(url.pathname==='/harness.html'){
+   res.setHeader('content-type','text/html; charset=utf-8');
+   return res.end(`<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><main id="page-content"><article data-page-node-id="touch-tabs">${tabs}</article><article data-page-node-id="touch-accordion">${accordion}</article></main><script type="module" src="/harness.js"></script>`);
+  }
+  if(url.pathname==='/harness.js'){
+   res.setHeader('content-type','text/javascript');
+   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js';initContentInteractions(document.querySelector('#page-content'));");
+  }
+  const file=resolve(publicRoot,'.'+url.pathname);
+  if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
+  try{res.setHeader('content-type',extname(file)==='.js'?'text/javascript':'application/octet-stream');res.end(await readFile(file))}
+  catch{return res.writeHead(404).end()}
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await page.goto(`http://127.0.0.1:${server.address().port}/harness.html`);
+ const tablist=page.getByRole('tablist',{name:'Fülek'}),firstTab=tablist.getByRole('tab',{name:'Első fül'}),secondTab=tablist.getByRole('tab',{name:'Második fül'});
+ await firstTab.waitFor();
+ assert.equal(await firstTab.getAttribute('aria-selected'),'true');
+ assert.equal(await page.getByRole('tabpanel',{name:'Első fül'}).isVisible(),true);
+ assert.equal(await page.getByRole('tabpanel',{name:'Második fül'}).isVisible(),false);
+ await secondTab.tap();
+ assert.equal(await secondTab.getAttribute('aria-selected'),'true','touch selects the tapped public tab');
+ assert.equal(await firstTab.getAttribute('aria-selected'),'false','touch leaves only one public tab selected');
+ assert.equal(await page.getByRole('tabpanel',{name:'Második fül'}).isVisible(),true,'the selected touch tab reveals its labelled panel');
+ assert.equal(await page.getByRole('tabpanel',{name:'Első fül'}).isVisible(),false,'the prior panel is hidden after touch selection');
+ const disclosure=page.getByRole('group',{name:'Harmonika'}),details=disclosure.locator('details'),firstSummary=details.nth(0).locator('summary'),secondSummary=details.nth(1).locator('summary');
+ assert.equal(await details.nth(0).evaluate(el=>el.open),true,'public Accordion starts in its authored open-first state');
+ await secondSummary.tap();
+ assert.equal(await details.nth(1).evaluate(el=>el.open),true,'touch opens the selected public disclosure');
+ assert.equal(await details.nth(0).evaluate(el=>el.open),false,'native single-open keeps the other disclosure closed');
+ await secondSummary.tap();
+ assert.equal(await details.nth(1).evaluate(el=>el.open),false,'a second touch closes the open disclosure');
+ await firstSummary.tap();
+ assert.equal(await details.nth(0).evaluate(el=>el.open),true,'touch can reopen the other native disclosure');
+});
+
 test('structured Inspector editing survives Save, Publish and public interaction on desktop and mobile',async t=>{
  const model=createEditorState(createDocument()),pageId=model.document.activePageId;
  const root=activePage(model).rootId,ids={};

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261201075837-e3e66461",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-01T07:58:37.606Z",
+  "finished_at": "2026-12-01T08:37:16.558Z",
+  "wall_seconds": 2319,
+  "paused_seconds": 0,
+  "measured_seconds": 2319,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-019 touch mobile public Forms slice implemented, regression suites pass; exact-SHA branch CI/Worker rollout and live smoke still pending.",
+  "evidence": [
+    "docs/evidence/editor-edt019-touch-public-forms-2026-12-01.json"
+  ],
+  "checks": "forms_browser=21/21,forms_unit=77/77,editor=278/278,structured_touch=8/8,typecheck=PASS,traceability=396/396,dry_run=PASS",
+  "started_revision": "ff9a7f3782c84dda868277a3f1c820587b9e8ad5",
+  "finished_revision": "ff9a7f3782c84dda868277a3f1c820587b9e8ad5",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

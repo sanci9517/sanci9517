@@ -28,7 +28,7 @@ const formDefinition = {
   successMessage: 'Köszönöm a megkeresést.', retentionDays: 30
 };
 
-async function fixture(t, { withSubmitInteraction = false, definitionOverride = null } = {}) {
+async function fixture(t, { withSubmitInteraction = false, definitionOverride = null, touch = false } = {}) {
   const activeDefinition = definitionOverride || formDefinition;
   const document = createDocument();
   const generatedPageId = document.activePageId;
@@ -110,7 +110,7 @@ async function fixture(t, { withSubmitInteraction = false, definitionOverride = 
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium') ? '/usr/bin/chromium' : undefined), args: ['--no-sandbox'] });
   t.after(async () => { await browser.close(); await new Promise(done => server.close(done)); });
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, ...(touch ? { isMobile: true, hasTouch: true } : {}) });
   page.setDefaultTimeout(8000);
   page.on('pageerror', error => { throw error; });
   return { page, base: `http://127.0.0.1:${server.address().port}`, submissions, submissionKeys,
@@ -184,6 +184,66 @@ test('public form renders only data, enforces browser consent and submits first-
     website: ''
   });
   assert.equal(f.getFormReads(), 1);
+});
+
+test('EDT-019 public Forms accepts touch-only consent and checkbox-group copy without layout overflow', async t => {
+  const longOption = 'Érdekelnek a közösségi eseményekről, fejlesztési hírekről és új videókról szóló értesítések.';
+  const definitionOverride = {
+    ...structuredClone(formDefinition),
+    schemaVersion: 6,
+    fields: [...formDefinition.fields, { id: 'updates-topics', type: 'checkbox_group', label: 'Érdeklődési területek', required: false, options: [longOption] }],
+  };
+  const f = await fixture(t, { touch: true, definitionOverride });
+  await f.page.goto(f.base + '/p/forms-test');
+  const region = f.page.getByRole('region', { name: 'Írj a Sanci9517-nek' });
+  await region.waitFor();
+  await f.page.evaluate(() => {
+    window.__formPointerTypes = [];
+    document.addEventListener('pointerdown', event => window.__formPointerTypes.push(event.pointerType), true);
+  });
+
+  const email = region.getByRole('textbox', { name: 'E-mail', exact: true });
+  await email.tap();
+  assert.equal(await email.evaluate(element => document.activeElement === element), true, 'touch reaches the labeled email control');
+  await email.fill('creator@example.test');
+  await region.getByLabel('Üzenet', { exact: true }).fill('Szia');
+  await region.getByLabel('Téma', { exact: true }).selectOption('Együttműködés');
+  await region.getByLabel('Időpont', { exact: true }).fill('2026-12-01');
+  await region.getByRole('group', { name: 'Kapcsolat módja' }).getByLabel('Telefon', { exact: true }).tap();
+  assert.equal(await region.getByLabel('Telefon', { exact: true }).isChecked(), true, 'the radio option activates by touch');
+  const checkboxGroup = region.getByRole('group', { name: 'Érdeklődési területek' });
+  const longOptionInput = checkboxGroup.getByLabel(`Érdeklődési területek: ${longOption}`);
+  await longOptionInput.tap();
+  assert.equal(await longOptionInput.isChecked(), true, 'the checkbox-group option activates by touch');
+  const consent = region.getByLabel('Elfogadom az adatkezelési <szabályokat>.');
+  await consent.tap();
+  assert.equal(await consent.isChecked(), true, 'the consent target activates by touch');
+  await region.getByRole('button', { name: 'Küldés' }).tap();
+  await region.getByRole('status').filter({ hasText: 'Köszönöm a megkeresést.' }).waitFor();
+
+  const consentLabelWidth = await consent.evaluate(input => {
+    const label = input.closest('.creator-form-consent');
+    const text = label?.querySelector('span');
+    return { clientWidth: label?.clientWidth, scrollWidth: label?.scrollWidth, textWidth: text?.clientWidth, textScrollWidth: text?.scrollWidth };
+  });
+  const longOptionWidth = await longOptionInput.evaluate(input => {
+    const text = input.parentElement.querySelector('span');
+    return { clientWidth: input.parentElement.clientWidth, scrollWidth: input.parentElement.scrollWidth, textWidth: text.clientWidth, textScrollWidth: text.scrollWidth };
+  });
+  const layout = await f.page.evaluate(() => ({
+    viewportWidth: document.documentElement.clientWidth,
+    documentWidth: document.documentElement.scrollWidth,
+    pointerTypes: window.__formPointerTypes,
+  }));
+  assert.ok(consentLabelWidth.textWidth > 0 && consentLabelWidth.textScrollWidth <= consentLabelWidth.textWidth,
+    `the consent copy fits its touch label without clipping: ${JSON.stringify(consentLabelWidth)}`);
+  assert.ok(longOptionWidth.textWidth > 0 && longOptionWidth.textScrollWidth <= longOptionWidth.textWidth,
+    `the long checkbox-group copy wraps inside its touch target: ${JSON.stringify(longOptionWidth)}`);
+  assert.ok(layout.documentWidth <= layout.viewportWidth, `the touch form does not force horizontal page scrolling: ${JSON.stringify(layout)}`);
+  assert.ok(layout.pointerTypes.includes('touch'), 'the flow exercised real emulated touch pointer events');
+  assert.equal(f.submissions.length, 1, 'touch submission is sent once');
+  assert.equal(f.submissions[0].values.consentAccepted, undefined, 'consent remains a separate top-level request contract');
+  assert.equal(f.submissions[0].consentAccepted, true, 'the server receives the explicit consent decision');
 });
 
 test('public form uses the configured generic message for retryable failures as inert accessible text', async t => {

@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "task": "77.44.7.D / D-06 / EDT-019 public Forms mobile touch and wrapping",
+  "captured_at": "2026-12-01T08:37:06Z",
+  "change_kind": "runtime CSS plus real-browser regression coverage",
+  "branch": "v2/foundation",
+  "branch_head_before": "ff9a7f3782c84dda868277a3f1c820587b9e8ad5",
+  "problem": "A long checkbox-group option label rendered in a flex row with a zero-width text child and overflowed the mobile form. The regression reproduced scrollWidth 326 against the 294 px option row.",
+  "fix": "Use a 20 px checkbox grid column and minmax(0, 1fr) text column; wrap the generated label span while preserving the native label/input relationship and touch target.",
+  "coverage": [
+    "Chromium mobile emulation (390x844, isMobile and hasTouch) submits a public first-party form using touch for email focus, radio choice, checkbox-group selection, consent, and submit.",
+    "Consent remains a separate top-level consentAccepted contract; form values do not contain consentAccepted.",
+    "Long checkbox-group copy wraps within its option without overflowing; the page has no horizontal scroll and the browser observes a touch pointer event.",
+    "Mobile-emulated tabs change their selected ARIA state and panel visibility; Accordion details open, close, and reopen using touch/native disclosure behavior."
+  ],
+  "local_checks": {
+    "targeted_public_forms_touch": "PASS: 1/1 Chromium test after the grid correction",
+    "forms_browser_suite": "PASS: 21/21 across public page (15), Forms Inspector (5), and Admin inbox (1)",
+    "structured_content_browser_suite": "PASS: 8/8 Chromium tests including the new touch regression",
+    "forms_unit": "PASS: npm run test:forms, 77/77",
+    "editor_unit_and_contract_suite": "PASS: npm run test:editor, 278/278; preferences 12/12; Linux subreaper 4/4",
+    "typecheck": "PASS: npm run typecheck",
+    "asset_cache_bust_and_production_smoke": "PASS: 4/4 asset/cache checks and 3/3 source smoke checks",
+    "migration_safety_gate": "PASS: npm run test:web013:migration-gate; no production migration was applied",
+    "plan_and_crosswalk": "PASS: 13-file canonical master, 396 mappings; plan_contract; traceability --check; active cursor audit; acceptance remains NOT CERTIFIED",
+    "syntax_and_diff": "PASS: node --check public/assets/page-renderer.js and git diff --check",
+    "wrangler_dry_run": "PASS: Wrangler 4.130.0; 206 public assets; 535.25 KiB (130.48 KiB gzip); no deployment performed"
+  },
+  "production_preflight": {
+    "method": "Cloudflare D1 query API, read-only SELECT statements only",
+    "result": "PASS: SELECT-only Cloudflare D1 API preflight at 2026-12-01T08:36Z; d1_migrations exists, 38 rows, latest 0032_forms_service.sql, exact 0033_forms_submission_uploads.sql absent; every statement reports rows_written=0, changes=0, changed_db=false.",
+    "data_write": false,
+    "migration": false,
+    "r2_operation": false
+  },
+  "release_state": {
+    "runtime_release": "PENDING normal fast-forward update and exact-SHA CI/Cloudflare rollout",
+    "exact_runtime_sha_ci": "NOT STARTED",
+    "worker_deploy_for_this_change": "NOT VERIFIED; no deploy claimed",
+    "public_health": "NOT RECHECKED for this candidate",
+    "live_modified_asset_hashes": "NOT RECHECKED for this candidate"
+  },
+  "candidate_sha256": {
+    "public/assets/page-renderer.js": "d8099ac357bd5aa7ae1d87a91a5f0ff220100bfec8b8f784b5410bae5efdf08c",
+    "public/visual-page.html": "19e2c2894e21c99ad9e2e2891aefb1a6ccd776ee3e86a19097e2c663304733ac",
+    "tests/browser/editor-form-public-page.test.js": "f424e11542f53e18eeb9acc06359392dbc7bce388762ea863a2b0715edd9f188",
+    "tests/browser/editor-structured-content.test.js": "2e7198eb59fa7a8d857c8b0502aa7bd3ffb72a1453d28344caac138ca8b3fa84"
+  },
+  "acceptance": {
+    "public_forms_touch_and_long_copy_slice": "REGRESSION_COVERED",
+    "D-06": "OPEN / NOT CERTIFIED",
+    "full_D_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_and_physical_acceptance": "DEFERRED until the full Visual Editor scope is implemented"
+  },
+  "data_safety": {
+    "new_paid_service": false,
+    "new_cost_huf": 0,
+    "provider_billing_state": "UNVERIFIED",
+    "save_publish_separation_changed": false
+  }
+}
