@@ -331,7 +331,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
  async function activatePublicForms(host,{preview=false}={}){
  if(preview){for(const mount of host.querySelectorAll("[data-public-form-id][data-public-page-id]")){const note=document.createElement("p");note.setAttribute("role","note");note.textContent="Az űrlap beküldése előnézetben ki van kapcsolva.";mount.replaceChildren(note)}return}
 
- for(const mount of host.querySelectorAll('[data-public-form-id][data-public-page-id]')){
+ for(const [formInstanceIndex,mount] of [...host.querySelectorAll('[data-public-form-id][data-public-page-id]')].entries()){
   if(mount.dataset.formInitialized==='1')continue;
   mount.dataset.formInitialized='1';
   const formId=mount.dataset.publicFormId,pageId=mount.dataset.publicPageId;
@@ -341,7 +341,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
    const response=await fetch('/api/public/forms?formId='+encodeURIComponent(formId)+'&pageId='+encodeURIComponent(pageId),{cache:'no-store',credentials:'same-origin'});
    const payload=await response.json().catch(()=>null);
    if(!response.ok||payload?.ok!==true||!Array.isArray(payload.data?.definition?.fields))throw new Error('form-load-failed');
-   const data=payload.data,definition=data.definition,form=document.createElement('form');form.className='creator-form';form.noValidate=true;form.dataset.publicFormRuntime='1';
+   const data=payload.data,definition=data.definition,form=document.createElement('form');form.className='creator-form';form.noValidate=true;form.dataset.publicFormRuntime='1';const formInstanceId=formInstanceIndex+1;
    const heading=document.createElement('h2');heading.textContent=definition.name;form.append(heading);
    const errorSummary=document.createElement('div');errorSummary.className='creator-form-error-summary';errorSummary.setAttribute('role','alert');errorSummary.setAttribute('aria-live','assertive');errorSummary.setAttribute('aria-atomic','true');errorSummary.tabIndex=-1;errorSummary.hidden=true;
    const errorHeading=document.createElement('h3');errorHeading.textContent='Ellenőrizd az űrlap hibáit';errorSummary.append(errorHeading);
@@ -352,7 +352,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
    const fieldWrappers=new Map();
    for(const [fieldIndex,field] of definition.fields.entries()){
     const label=document.createElement(field.type==='checkbox'||field.type==='radio'||field.type==='checkbox_group'?'div':'label');label.className='creator-form-field';
-     const fieldDomId='creator-form-field-'+fieldIndex;label.id=fieldDomId;fieldWrappers.set(field.id,label);
+    const fieldDomId='creator-form-'+formInstanceId+'-field-'+fieldIndex;label.id=fieldDomId;fieldWrappers.set(field.id,label);
     const caption=document.createElement(field.type==='radio'?'legend':'span');caption.textContent=field.label;caption.id=fieldDomId+'-label';label.append(caption);if(field.type==='radio'){label.className='creator-form-radio-group';label.setAttribute('role','group');label.setAttribute('aria-labelledby',caption.id)}if(field.type==='checkbox_group'){label.className='creator-form-field creator-form-checkbox-group';label.setAttribute('role','group');label.setAttribute('aria-labelledby',caption.id)}
     let control,sliderOutput=null;
     if(field.type==='file'){
@@ -371,10 +371,11 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
     }else if(field.type==='select'){
      control=document.createElement('select');const empty=document.createElement('option');empty.value='';empty.textContent='Válassz…';empty.defaultSelected=empty.selected=!Object.hasOwn(field,'defaultValue');control.append(empty);
      for(const value of field.options||[]){const option=document.createElement('option');option.value=value;option.textContent=value;option.defaultSelected=option.selected=field.defaultValue===value;control.append(option)}
-    }else{control=document.createElement('input');control.type=field.type==='email'?'email':field.type==='tel'?'tel':field.type==='url'?'url':field.type==='number'?'number':field.type==='date'?'date':field.type==='datetime'?'datetime-local':field.type==='checkbox'?'checkbox':field.type==='slider'?'range':'text';if(field.type==='datetime')control.step='60';if(field.type==='date'||field.type==='datetime'){if(typeof field.minDate==='string')control.min=field.minDate;if(typeof field.maxDate==='string')control.max=field.maxDate}if(field.type==='number'){control.step='any';if(Number.isFinite(field.min))control.min=String(field.min);if(Number.isFinite(field.max))control.max=String(field.max)}if(field.type==='slider'){control.min=String(field.min);control.max=String(field.max);control.step=String(field.step);control.value=String(field.defaultValue??(field.min+field.max)/2);control.defaultValue=control.value;sliderOutput=document.createElement('output');sliderOutput.className='creator-form-slider-value';sliderOutput.htmlFor='creator-form-field-'+fieldIndex;sliderOutput.setAttribute('aria-label',field.label+' aktuális értéke');sliderOutput.setAttribute('aria-live','polite');sliderOutput.textContent=control.value;control.addEventListener('input',()=>{sliderOutput.textContent=control.value})}}
+    }else{control=document.createElement('input');control.type=field.type==='email'?'email':field.type==='tel'?'tel':field.type==='url'?'url':field.type==='number'?'number':field.type==='date'?'date':field.type==='datetime'?'datetime-local':field.type==='checkbox'?'checkbox':field.type==='slider'?'range':'text';if(field.type==='datetime')control.step='60';if(field.type==='date'||field.type==='datetime'){if(typeof field.minDate==='string')control.min=field.minDate;if(typeof field.maxDate==='string')control.max=field.maxDate}if(field.type==='number'){control.step='any';if(Number.isFinite(field.min))control.min=String(field.min);if(Number.isFinite(field.max))control.max=String(field.max)}if(field.type==='slider'){control.min=String(field.min);control.max=String(field.max);control.step=String(field.step);control.value=String(field.defaultValue??(field.min+field.max)/2);control.defaultValue=control.value;sliderOutput=document.createElement('output');sliderOutput.className='creator-form-slider-value';sliderOutput.setAttribute('aria-label',field.label+' aktuális értéke');sliderOutput.setAttribute('aria-live','polite');sliderOutput.textContent=control.value;control.addEventListener('input',()=>{sliderOutput.textContent=control.value})}}
     if(field.type==='checkbox'){control.defaultChecked=control.checked=field.defaultValue===true}else if(field.type==='number'&&typeof field.defaultValue==='number'){control.defaultValue=String(field.defaultValue)}else if(field.type!=='radio'&&field.type!=='checkbox_group'&&field.type!=='select'&&field.type!=='slider'&&typeof field.defaultValue==='string'){control.defaultValue=field.defaultValue}
     control.name=field.id;control.required=field.required===true;control.setAttribute('aria-label',field.label);if(field.type==='checkbox_group'){const first=control.querySelector('input[type="checkbox"]');if(first)first.dataset.formCheckboxGroup='1'}
-    if(field.type!=='radio')control.id=fieldDomId;
+    if(field.type!=='radio'&&control!==label)control.id=fieldDomId+'-control';
+    if(sliderOutput)sliderOutput.htmlFor=control.id;
     if(field.type==='email')control.autocomplete='email';else if(field.type==='tel')control.autocomplete='tel';else if(field.type==='url')control.autocomplete='url';
     if(field.type==='checkbox'){
      const checkboxLabel=document.createElement('label');checkboxLabel.className='creator-form-checkbox';const checkboxText=document.createElement('span');checkboxText.textContent=' '+field.label;
@@ -400,7 +401,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
      });
     }
    }
-   const consentWrap=document.createElement('div');consentWrap.className='creator-form-consent-wrap';consentWrap.id='creator-form-consent';
+   const consentWrap=document.createElement('div');consentWrap.className='creator-form-consent-wrap';consentWrap.id='creator-form-'+formInstanceId+'-consent';
    const consentLabel=document.createElement('label');consentLabel.className='creator-form-consent';
    const consent=document.createElement('input');consent.type='checkbox';consent.required=true;consent.name='consentAccepted';
    const consentCopy=document.createElement('span');consentCopy.textContent=definition.consent.text;

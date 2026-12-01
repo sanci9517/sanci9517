@@ -28,7 +28,7 @@ const formDefinition = {
   successMessage: 'Köszönöm a megkeresést.', retentionDays: 30
 };
 
-async function fixture(t, { withSubmitInteraction = false, definitionOverride = null, touch = false } = {}) {
+async function fixture(t, { withSubmitInteraction = false, definitionOverride = null, touch = false, multipleForms = false } = {}) {
   const activeDefinition = definitionOverride || formDefinition;
   const document = createDocument();
   const generatedPageId = document.activePageId;
@@ -40,6 +40,9 @@ async function fixture(t, { withSubmitInteraction = false, definitionOverride = 
   const rootId = activePage(model).rootId;
   execute(model, { type: 'element.add', payload: { type: 'form', parentId: rootId, name: 'Kapcsolatfelvétel', authored: true, props: { formId, formBindingVersion: 1, ariaLabel: 'Írj a Sanci9517-nek' } } });
   const formNodeId = model.selection.primaryId;
+  if (multipleForms) {
+    execute(model, { type: 'element.add', payload: { type: 'form', parentId: rootId, name: 'Második kapcsolatfelvétel', authored: true, props: { formId, formBindingVersion: 1, ariaLabel: 'Második kapcsolatfelvétel' } } });
+  }
   let tabsId = null;
   if (withSubmitInteraction) {
     execute(model, { type: 'element.add', payload: { type: 'tabs', parentId: rootId, name: 'Következő lépés' } });
@@ -119,6 +122,38 @@ async function fixture(t, { withSubmitInteraction = false, definitionOverride = 
     waitForSubmissionStart: () => new Promise(resolve => { resolveSubmissionStarted = resolve; }),
     releaseSubmission: () => releasePendingSubmission?.() };
 }
+
+test('multiple public forms keep field IDs and accessible group labels scoped to each form instance', async t => {
+  const f = await fixture(t, { multipleForms: true });
+  await f.page.goto(f.base + '/p/forms-test');
+
+  const firstRegion = f.page.getByRole('region', { name: 'Írj a Sanci9517-nek' });
+  const secondRegion = f.page.getByRole('region', { name: 'Második kapcsolatfelvétel' });
+  await firstRegion.waitFor();
+  await secondRegion.waitFor();
+  await f.page.waitForFunction(() => document.querySelectorAll('form[data-public-form-runtime="1"]').length === 2);
+
+  const associations = await f.page.locator('form[data-public-form-runtime="1"]').evaluateAll(forms => {
+    const ids = forms.flatMap(form => [...form.querySelectorAll('[id]')].map(element => element.id));
+    const radioGroups = forms.map(form => {
+      const group = form.querySelector('.creator-form-radio-group');
+      const labelId = group?.getAttribute('aria-labelledby');
+      const localCaption = labelId ? group?.querySelector(`[id="${CSS.escape(labelId)}"]`) : null;
+      return { labelId, belongsToGroup: Boolean(localCaption), documentResolvesToLocalCaption: Boolean(localCaption && document.getElementById(labelId) === localCaption) };
+    });
+    return { ids, duplicates: ids.filter((id, index) => ids.indexOf(id) !== index), uniqueIds: new Set(ids).size === ids.length, radioGroups };
+  });
+  assert.equal(associations.uniqueIds, true, `each rendered form instance needs document-unique field/caption IDs: ${associations.duplicates.join(', ')}`);
+  assert.deepEqual(associations.radioGroups.map(group => group.belongsToGroup), [true, true], 'each radio group name must point to its own caption');
+  assert.deepEqual(associations.radioGroups.map(group => group.documentResolvesToLocalCaption), [true, true], 'aria-labelledby must resolve to each group’s own caption across the whole page');
+
+  const firstChoice = firstRegion.getByRole('radio', { name: 'Telefon', exact: true });
+  const secondChoice = secondRegion.getByRole('radio', { name: 'E-mail', exact: true });
+  await firstChoice.check();
+  await secondChoice.check();
+  assert.equal(await firstChoice.isChecked(), true, 'a choice in another form must not clear this form');
+  assert.equal(await secondChoice.isChecked(), true);
+});
 
 test('public form renders only data, enforces browser consent and submits first-party values', async t => {
   const f = await fixture(t);
@@ -496,7 +531,10 @@ test('conditional public fields clear hidden values, skip hidden requirements, a
   await topic.selectOption('Egyéb');
   assert.equal(await detailsWrapper.isVisible(), true, 'the matching source option reveals its field');
   await details.fill('Ezt az adatot nem szabad rejtve beküldeni');
-  const conditionalRadios = region.locator('#creator-form-field-11');
+  // Keep a DOM locator for the field after hiding: hidden groups are correctly
+  // removed from the accessibility tree, so getByRole cannot inspect their
+  // preserved option schema while conditional visibility is off.
+  const conditionalRadios = region.locator('.creator-form-radio-group').filter({ hasText: 'Másik elérhetőség' });
   await conditionalRadios.locator('input[type=radio]').nth(1).check();
   await topic.selectOption('Együttműködés');
   assert.equal(await detailsWrapper.isVisible(), false);
