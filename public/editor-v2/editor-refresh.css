@@ -220,6 +220,14 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
     inset: 156px 8px calc(132px + env(safe-area-inset-bottom,0px));
   }
 }
+@media (max-width: 360px) {
+  /* The two-column bottom toolbar wraps to three rows on extra-narrow
+     screens. Reserve its full 150px height (plus an 8px gap and safe area)
+     so the fixed overflow menu cannot cover undo/redo or other quick actions. */
+  .top-actions:has(.more-actions[open]) .more-actions-menu {
+    bottom: calc(166px + env(safe-area-inset-bottom,0px));
+  }
+}
 /* At high page zoom with a short viewport, the Inspector tab panel may be
    shorter than its sticky search header. Let the header scroll away so the
    authored controls below it remain reachable instead of being covered. */

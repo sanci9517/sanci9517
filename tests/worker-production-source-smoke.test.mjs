@@ -11,6 +11,10 @@ test('production source smoke hashes changed public Editor runtime modules befor
   assert.equal(new Set(sources).size, sources.length, 'source list contains no duplicate paths');
   for (const path of [
     'public/editor-v2/core/page-interactions.js',
+    'public/editor-v2/command-palette.css',
+    'public/editor-v2/ui/command-palette.js',
+    'public/editor-v2/ui/action-catalog.js',
+    'public/editor-v2/ui/action-icons.js',
     'public/assets/admin-forms.js',
     'public/editor-v2/core/authored-content.js',
     'public/editor-v2/core/schema.js',
@@ -54,4 +58,17 @@ test('production source smoke checks Editor index through its routed public URL'
     /if \[\[ "\$file" == "public\/editor-v2\/index\.html" \]\]; then\s+relative_path="editor-v2\/"\s+fi/,
     'the Worker serves the Editor index at /editor-v2/; the literal /editor-v2/index.html path returns 410'
   );
+});
+
+test('production source smoke automatically hashes every added or changed public asset in the push range', () => {
+  assert.match(workflow, /fetch-depth:\s*0/u, 'the complete push range must be available to git diff');
+  assert.match(workflow, /PUSH_BASE_SHA:\s*\$\{\{\s*github\.event\.before\s*\}\}/u);
+  assert.match(
+    workflow,
+    /git diff --diff-filter=AM --name-only "\$PUSH_BASE_SHA" "\$GITHUB_SHA" -- public\//u,
+    'added and modified public assets are collected from the actual push range'
+  );
+  assert.match(workflow, /source_files\+=\("\$file"\)/u, 'changed public assets join the source hash set');
+  assert.match(workflow, /public\/admin-forms\.html/u, 'the authenticated Admin Forms HTML remains intentionally excluded');
+  assert.match(workflow, /mapfile -t source_files/u, 'the merged source list is deduplicated before the smoke');
 });

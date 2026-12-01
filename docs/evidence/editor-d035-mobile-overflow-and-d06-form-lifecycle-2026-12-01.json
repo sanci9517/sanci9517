@@ -1,0 +1,182 @@
+{
+  "schema_version": 1,
+  "evidence_id": "editor-d035-mobile-overflow-and-d06-form-lifecycle-2026-12-01",
+  "recorded_at": "2026-12-01T19:29:37Z",
+  "branch": "v2/foundation",
+  "parent_sha": "81875513725acee1def4711ce4967cde46b97f09",
+  "active_plan_point": "77.44.7.D",
+  "scope": [
+    "EDT-035: fix narrow mobile overflow-menu coverage over the three-row bottom toolbar after exact-SHA Editor Core CI found a real overlap.",
+    "D-06 / WEB-020: add a full Editor Forms save/publish/public-submission lifecycle regression; the Form and page actions remain separate."
+  ],
+  "runtime_changes": [
+    "public/editor-v2/editor-refresh.css",
+    "public/editor-v2/index.html"
+  ],
+  "test_changes": [
+    "tests/browser/editor-layout.test.js",
+    "tests/browser/editor-forms-publication-flow.test.js",
+    "tests/editor-public-asset-cache-bust.test.js",
+    "tests/browser/editor-action-help.test.js",
+    "tests/worker-production-source-smoke.test.mjs"
+  ],
+  "other_changes": [
+    ".github/workflows/worker-production-source-smoke.yml",
+    "scripts/build-feature-traceability.py",
+    "docs/evidence/feature-traceability.json",
+    "docs/evidence/editor-d06-command-palette-2026-12-01.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "ci_failure_diagnosis": {
+    "run_id": 46717186708,
+    "job_id": 142892404880,
+    "sha": "81875513725acee1def4711ce4967cde46b97f09",
+    "result": "COMPLETED / FAILURE",
+    "failing_step": "Run Editor browser layout regression",
+    "failing_file": "tests/browser/editor-layout.test.js",
+    "failing_cases": 2,
+    "preceding_steps_passed": 15,
+    "cause": "At <=360px the two-column mobile action bar wraps to three rows (150px). The fixed overflow menu reserved only 132px from the viewport bottom, so the Twitch connection command overlapped mobile Undo/Redo by 26px at 320px and 360px."
+  },
+  "tests": [
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium node --test --test-concurrency=1 tests/browser/editor-layout.test.js",
+      "result": "PASS",
+      "passed": 5,
+      "failed": 0,
+      "detail": "Includes 320x568 and 390x844 touch viewports, an explicit >=7px gap between the fixed overflow menu and mobile action bar, and the 200% zoom geometry audit."
+    },
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium node --test --test-concurrency=1 --test-reporter=spec tests/browser/editor-forms-publication-flow.test.js",
+      "result": "PASS",
+      "passed": 1,
+      "failed": 0,
+      "detail": "In-memory HTTP fixture follows Form insert/select/edit, explicit Form Save, distinct Form Publish, separate page Save and Publish, hidden-before-page-publish public access, then a consented public submission."
+    },
+    {
+      "command": "node --check tests/browser/editor-forms-publication-flow.test.js",
+      "result": "PASS"
+    },
+    {
+      "command": "node --test tests/editor-public-asset-cache-bust.test.js",
+      "result": "PASS",
+      "passed": 1,
+      "failed": 0,
+      "detail": "The Editor requests the new cache key for editor-refresh.css."
+    },
+    {
+      "command": "node --test tests/worker-production-source-smoke.test.mjs tests/editor-public-asset-cache-bust.test.js",
+      "result": "PASS",
+      "passed": 2,
+      "failed": 0
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS"
+    },
+    {
+      "command": "python3 scripts/check-canonical-plan.py",
+      "result": "PASS",
+      "detail": "13 master files; one canonical plan; functional acceptance remains uncertified."
+    },
+    {
+      "command": "python3 tests/plan-contract.test.py",
+      "result": "PASS",
+      "passed": 17,
+      "failed": 0
+    },
+    {
+      "command": "python3 scripts/build-feature-traceability.py --check",
+      "result": "PASS",
+      "detail": "396 source-mapped IDs; new Forms lifecycle test mapped to existing WEB-020."
+    },
+    {
+      "command": "python3 scripts/audit-active-plan-point.py",
+      "result": "PASS",
+      "detail": "Cursor 77.44.7.D; acceptance NOT_CERTIFIED."
+    },
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium npm run test:editor:layout",
+      "result": "CANCELLED_AFTER_TARGETED_PASS",
+      "files_total": 63,
+      "completed_files": 9,
+      "failed_files": 0,
+      "detail": "The exact CI workflow is required to validate the full 63-file serial browser suite after this actual CSS defect fix. The affected editor-layout.test.js file passed 5/5 locally; the unfinished local suite is not counted as a pass."
+    },
+    {
+      "command": "git diff --check",
+      "result": "PASS"
+    }
+  ],
+  "layout_fix": {
+    "rule": "At max-width 360px, reserve 166px plus safe-area-inset-bottom for the fixed overflow menu.",
+    "why": "150px three-row action bar + 8px bottom inset + 8px visual gap.",
+    "new_cache_key": "20261201-edt035-narrow-overflow-v1"
+  },
+  "source_sha256": {
+    "public/editor-v2/editor-refresh.css": "82584857857ffccf87b541bae2bff2263d2ca9dfaa319e2853cf2dcea454b30a",
+    "public/editor-v2/index.html": "d4e0bf79269fc5f0986cbeaf369d66a4ea678aac14f5230048100a6700f7229c"
+  },
+  "preflight": {
+    "production_d1_select": {
+      "query": "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 8",
+      "rows_read": 8,
+      "latest": "0033_forms_submission_uploads.sql",
+      "rows_written": 0,
+      "changes": 0,
+      "changed_db": false,
+      "size_after_bytes": 3923968
+    },
+    "integrity": {
+      "query": "PRAGMA quick_check",
+      "result": "ok",
+      "rows_read": 1355,
+      "rows_written": 0,
+      "changes": 0,
+      "changed_db": false,
+      "size_after_bytes": 3923968
+    },
+    "workers_build_minutes": {
+      "has_reached_build_minutes_limit": false,
+      "refresh_on": "2026-12-31T23:59:59.999Z"
+    },
+    "wrangler_dry_run": {
+      "command": "XDG_CONFIG_HOME=/tmp/sanci-wrangler npx wrangler deploy --dry-run",
+      "version": "4.130.0",
+      "result": "PASS",
+      "assets_read": 208,
+      "deploy_performed": false
+    },
+    "current_worker_before_release": {
+      "deployment": "392ce508-d690-4fba-85ca-7a155da77080",
+      "version": "e143fa43-4ab1-4fa5-9977-73cdb9565051",
+      "traffic_percent": 100,
+      "runtime_sha": "81875513725acee1def4711ce4967cde46b97f09"
+    }
+  },
+  "release": {
+    "runtime_commit": "PENDING",
+    "fast_forward_push": "PENDING",
+    "editor_core_ci_after_fix": "PENDING",
+    "source_smoke_after_fix": "PENDING",
+    "cloudflare_deployment_after_fix": "PENDING",
+    "production_health_after_fix": "PENDING",
+    "production_asset_hashes_after_fix": "PENDING",
+    "runtime_source_sha_deployed": false
+  },
+  "mutations": {
+    "production_d1": 0,
+    "production_r2": 0,
+    "new_paid_service": 0,
+    "new_cost_huf": 0,
+    "cloudflare_account_billing_total": "UNVERIFIED"
+  },
+  "acceptance": {
+    "active_point": "77.44.7.D",
+    "d06": "OPEN / NOT CERTIFIED",
+    "full_d_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_physical_acceptance": "DEFERRED until all Visual Editor scope is implemented",
+    "save_publish_separate": true
+  }
+}

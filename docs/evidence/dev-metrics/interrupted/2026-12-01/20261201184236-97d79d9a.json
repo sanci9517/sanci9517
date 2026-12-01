@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261201184236-97d79d9a",
+  "task": "EDT-035",
+  "trigger": "manual",
+  "started_at": "2026-12-01T18:42:36.616Z",
+  "abandoned_at": "2026-12-01T19:39:28.234Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Prior interrupted desktop run had no reliable finish time; release work resumed in a fresh measured block.",
+  "started_revision": "81875513725acee1def4711ce4967cde46b97f09",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

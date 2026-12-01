@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
   "evidence_id": "editor-d06-command-palette-2026-12-01",
-  "recorded_at": "2026-12-01T18:37:54Z",
+  "recorded_at": "2026-12-01T19:13:16Z",
   "branch": "v2/foundation",
   "parent_sha": "36ebd7347bf8027203d42b7ada43798c79be83c0",
-  "scope": "EDT-035 accessible command discovery slice; no D-06 Forms or schema change.",
+  "scope": "EDT-037 keyboard-accessible command discovery with an EDT-035 responsive-layout contribution; no D-06 Forms or schema change.",
   "implementation": [
     "public/editor-v2/ui/command-palette.js",
     "public/editor-v2/command-palette.css",
@@ -13,14 +13,16 @@
     "public/editor-v2/ui/action-catalog.js",
     "public/editor-v2/ui/action-icons.js",
     "public/editor-v2/editor-refresh.css",
+    "tests/browser/editor-action-help.test.js",
     "tests/browser/editor-layout.test.js"
   ],
   "tests": [
     {
       "command": "CHROMIUM_PATH=/usr/bin/chromium node --test --test-concurrency=1 tests/browser/editor-action-help.test.js",
       "result": "PASS",
-      "passed": 4,
-      "failed": 0
+      "passed": 5,
+      "failed": 0,
+      "detail": "Includes stale command availability rejection: hidden action is aria-disabled and announced; Enter/click cannot invoke it or Save/Publish."
     },
     {
       "command": "npm run test:editor",
@@ -112,6 +114,37 @@
     {
       "command": "npm run typecheck",
       "result": "PASS"
+    },
+    {
+      "command": "node --test tests/worker-production-source-smoke.test.mjs",
+      "result": "PASS",
+      "passed": 1,
+      "failed": 0,
+      "detail": "Contract requires all four command-palette source files in exact public hash verification."
+    },
+    {
+      "command": "python3 scripts/build-feature-traceability.py && python3 scripts/build-feature-traceability.py --check",
+      "result": "PASS",
+      "passed": 396,
+      "failed": 0,
+      "detail": "Reclassified command discovery to existing EDT-037 keyboard-accessible alternatives; EDT-035 remains responsive layout."
+    },
+    {
+      "command": "bash -n /tmp/worker-source-smoke-dynamic-list-test.sh",
+      "result": "PASS",
+      "detail": "Extracted embedded bash body parses."
+    },
+    {
+      "command": "python3 -c \"import yaml; yaml.safe_load(open('.github/workflows/worker-production-source-smoke.yml'))\"",
+      "result": "PASS",
+      "detail": "PyYAML 6.0.3 parses the workflow file."
+    },
+    {
+      "command": "bash /tmp/worker-source-smoke-dynamic-list-test.sh (PUSH_BASE_SHA=36ebd734..., GITHUB_SHA=81875513...)",
+      "result": "PASS",
+      "passed": 7,
+      "failed": 0,
+      "detail": "Exercised the exact dynamic source-list block and found all seven palette-release public assets."
     }
   ],
   "verified_behaviors": [
@@ -126,13 +159,25 @@
     "scroll-clipped menu items are not misreported as overlapping controls; the last action is independently scrolled into view and hit-tested"
   ],
   "release": {
-    "commit": "PENDING",
-    "push": "PENDING",
-    "production_d1_preflight": "PASS",
-    "wrangler_dry_run": "PASS",
-    "github_ci": "PENDING",
-    "worker_deploy": "PENDING",
-    "exact_sha_smoke": "PENDING"
+    "commit": "81875513725acee1def4711ce4967cde46b97f09",
+    "push": "PASS: GitHub v2/foundation ref GET verified exact SHA 81875513725acee1def4711ce4967cde46b97f09",
+    "production_d1_preflight": "PASS: prior exact-release SELECT-only check; this docs/test/workflow follow-up performed no D1 operation",
+    "wrangler_dry_run": "PASS: prior exact-release Wrangler 4.130.0 deploy --dry-run; this follow-up changes no runtime source",
+    "github_ci": "FAILED: exact-SHA Editor Core run 46717186708 completed failure at editor browser layout; 15 preceding steps passed. Failure was two narrow mobile overflow-menu overlaps: Twitch connection overlapped mobile Undo/Redo at 320px and 360px.",
+    "worker_deploy": "PASS: deployment 392ce508-d690-4fba-85ca-7a155da77080, Worker version e143fa43-4ab1-4fa5-9977-73cdb9565051 at 100%; runtime source remains 81875513725acee1def4711ce4967cde46b97f09",
+    "exact_sha_smoke": "PARTIAL: run 46717186703 health 200 and original static list passed, but original list omitted four palette assets; corrected workflow is locally verified and awaits a new push-triggered exact-source smoke",
+    "corrected_exact_sha_smoke": "PENDING follow-up workflow commit and hosted run",
+    "followup_docs_test_workflow_commit": "PENDING",
+    "github_ci_failure": {
+      "run_id": 46717186708,
+      "job_id": 142892404880,
+      "head_sha": "81875513725acee1def4711ce4967cde46b97f09",
+      "failed_step": "Run Editor browser layout regression",
+      "failed_test_file": "tests/browser/editor-layout.test.js",
+      "failing_cases": 2,
+      "root_cause": "At widths <=360px the mobile action bar becomes three rows (150px high) but the fixed overflow menu reserved only 132px from the viewport bottom, creating 26px overlap with the menu child twitchConnection and mobileUndo/mobileRedo.",
+      "job_steps_read_back": true
+    }
   },
   "production_mutations": {
     "d1": 0,
@@ -175,5 +220,75 @@
     "version": "4.130.0",
     "command": "XDG_CONFIG_HOME=/tmp/sanci-wrangler npx wrangler deploy --dry-run",
     "result": "PASS; 208 public assets read, 535.11 KiB / 130.47 KiB gzip, bindings read; no deployment performed."
+  },
+  "runtime_commit_sha": "81875513725acee1def4711ce4967cde46b97f09",
+  "branch_head_verified_sha": "81875513725acee1def4711ce4967cde46b97f09",
+  "asset_sha256_source": {
+    "public/editor-v2/app.js": "48ceb166938e2dc85901993a655c2d25413e0b901221bf6e8d507d87fb262239",
+    "public/editor-v2/command-palette.css": "62286dbc220113b58edcc703c3b50f8d244ed113fb5cdc87ce26ca811706dcfc",
+    "public/editor-v2/editor-refresh.css": "13b121e8fc498001ab3c1b8b0dd364176794ba15557f81dac69ac7e4a1aebcae",
+    "public/editor-v2/index.html": "6bfdbbdc37b40c209e7ef43162e4fd21bf31787db5e949162651d888ad8156a0",
+    "public/editor-v2/ui/action-catalog.js": "3f8dfa1395c770103391cdccf1cf09d6d4e06a6d71d5c9522e4b3745651db67d",
+    "public/editor-v2/ui/action-icons.js": "1fdd971bf43a885252cde013193dcee6ca4a46d7e2d8cec0088c0eb7478d17fd",
+    "public/editor-v2/ui/command-palette.js": "724d7c190b445e7ac6ce8b729eecd57e8ae286e3868ee4fb5d6088ff01dcbc5d"
+  },
+  "source_hash_coverage": {
+    "previous_smoke_run": "46717186703",
+    "previous_coverage": "HTTP 200 and hashes matched for its then-static source list only; it did not include the four palette-specific files below.",
+    "previously_missing_palette_files": [
+      "public/editor-v2/command-palette.css",
+      "public/editor-v2/ui/command-palette.js",
+      "public/editor-v2/ui/action-catalog.js",
+      "public/editor-v2/ui/action-icons.js"
+    ],
+    "corrected_source_list_verified_local": true,
+    "corrected_exact_sha_smoke": "PENDING follow-up workflow commit and hosted run",
+    "changed_public_sources": [
+      "public/editor-v2/app.js",
+      "public/editor-v2/command-palette.css",
+      "public/editor-v2/editor-refresh.css",
+      "public/editor-v2/index.html",
+      "public/editor-v2/ui/action-catalog.js",
+      "public/editor-v2/ui/action-icons.js",
+      "public/editor-v2/ui/command-palette.js"
+    ],
+    "source_sha256": {
+      "public/editor-v2/app.js": "48ceb166938e2dc85901993a655c2d25413e0b901221bf6e8d507d87fb262239",
+      "public/editor-v2/command-palette.css": "62286dbc220113b58edcc703c3b50f8d244ed113fb5cdc87ce26ca811706dcfc",
+      "public/editor-v2/editor-refresh.css": "13b121e8fc498001ab3c1b8b0dd364176794ba15557f81dac69ac7e4a1aebcae",
+      "public/editor-v2/index.html": "6bfdbbdc37b40c209e7ef43162e4fd21bf31787db5e949162651d888ad8156a0",
+      "public/editor-v2/ui/action-catalog.js": "3f8dfa1395c770103391cdccf1cf09d6d4e06a6d71d5c9522e4b3745651db67d",
+      "public/editor-v2/ui/action-icons.js": "1fdd971bf43a885252cde013193dcee6ca4a46d7e2d8cec0088c0eb7478d17fd",
+      "public/editor-v2/ui/command-palette.js": "724d7c190b445e7ac6ce8b729eecd57e8ae286e3868ee4fb5d6088ff01dcbc5d"
+    },
+    "strategy": "static baseline plus every added/modified public asset in the complete GitHub push range",
+    "push_base_sha": "${{ github.event.before }} passed as PUSH_BASE_SHA",
+    "checkout_fetch_depth": 0,
+    "changed_asset_diff": "git diff --diff-filter=AM --name-only \"$PUSH_BASE_SHA\" \"$GITHUB_SHA\" -- public/",
+    "excluded_private_html": "public/admin-forms.html (authenticated /admin/forms route; direct backing path returns 410)",
+    "source_list_deduplicated": true,
+    "changed_asset_range_simulation": {
+      "base": "36ebd7347bf8027203d42b7ada43798c79be83c0",
+      "head": "81875513725acee1def4711ce4967cde46b97f09",
+      "changed_public_assets_found": 7,
+      "all_expected_assets_present": true,
+      "result": "PASS"
+    }
+  },
+  "cloudflare_build_trigger_followup": {
+    "readback_worker": "sanci9517-streamer-brand",
+    "branch": "v2/foundation",
+    "unchanged_build_command": "npm run typecheck",
+    "unchanged_deploy_command": "npm run deploy:safe",
+    "added_exact_exclusion": "scripts/build-feature-traceability.py",
+    "preserved_exclusions": [
+      "docs/**",
+      "tests/**",
+      "AGENTS.md",
+      ".github/workflows/**",
+      "scripts/d1/**"
+    ],
+    "verified_by_cloudflare_api_get": true,
+    "post_config_readback_deployments_unchanged": true
   }
 }

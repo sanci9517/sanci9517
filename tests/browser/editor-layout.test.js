@@ -102,6 +102,13 @@ test('D-035 mobile touch viewports keep toolbar, Inspector, and scrim controls r
       await audit(page,`${viewport.width}×${viewport.height} touch / Inspector sheet`);
       await page.locator('.more-actions > summary').tap();
       await page.waitForFunction(()=>document.querySelector('#rightDock')?.classList.contains('closed'));
+      const menuGeometry=await page.evaluate(()=>{
+        const menu=document.querySelector('.more-actions-menu').getBoundingClientRect();
+        const bar=document.querySelector('.mobile-bottom-bar').getBoundingClientRect();
+        return {menuBottom:menu.bottom,barTop:bar.top,gap:bar.top-menu.bottom};
+      });
+      assert.ok(menuGeometry.gap>=7,
+        `${viewport.width}×${viewport.height} overflow menu stays above the multi-row bottom actions: ${JSON.stringify(menuGeometry)}`);
       await audit(page,`${viewport.width}×${viewport.height} touch / overflow menu`);
     }finally{await context.close()}
   }

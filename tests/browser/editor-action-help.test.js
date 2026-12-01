@@ -169,6 +169,40 @@ test('palette search never auto-saves or publishes and treats the query as plain
   assert.deepEqual(errors,[],'mobile command palette produces no browser errors');
 });
 
+test('a command that becomes unavailable is disabled, cannot run by Enter or click, and is announced',async t=>{
+  const {page,editorWrites,errors}=await openEditor(t,{width:1366,height:900});
+  await page.keyboard.press('Control+k');
+  const dialog=page.locator('#commandPaletteDialog');
+  const search=page.locator('#commandPaletteSearch');
+  const preview=page.locator('#preview');
+  await search.fill('látogatói nézetben');
+  const option=page.locator('#commandPaletteOption-preview');
+  assert.equal(await option.getAttribute('aria-disabled'),'false','Preview is available when it first appears in the results');
+  await page.evaluate(()=>{
+    const control=document.querySelector('#preview');
+    window.__commandPalettePreviewActivations=0;
+    control.addEventListener('click',()=>window.__commandPalettePreviewActivations++);
+    control.hidden=true;
+  });
+  await search.fill('látogatói nézetben ');
+  assert.equal(await option.getAttribute('aria-disabled'),'true','the real command control is rechecked and the now-hidden command is disabled');
+  assert.match(await page.locator('#commandPaletteStatus').textContent(),/most nem érhetők el/u,'the live status announces that the filtered commands are unavailable');
+
+  await search.press('Enter');
+  assert.equal(await dialog.evaluate(element=>element.open),true,'Enter does not dismiss the palette for a disabled option');
+  assert.equal(await option.getAttribute('aria-disabled'),'true');
+  assert.equal(await page.evaluate(()=>window.__commandPalettePreviewActivations),0,'Enter does not activate the hidden Preview control');
+
+  await option.dispatchEvent('click');
+  assert.equal(await dialog.evaluate(element=>element.open),true,'clicking an aria-disabled option leaves the palette open');
+  assert.equal(await option.getAttribute('aria-disabled'),'true');
+  assert.match(await page.locator('#commandPaletteStatus').textContent(),/most nem érhetők el/u,'the status continues to announce unavailable results after the rejected click');
+  assert.equal(await page.evaluate(()=>window.__commandPalettePreviewActivations),0,'the rejected click never reaches the hidden Preview control');
+  assert.deepEqual(editorWrites,[],'an unavailable command cannot save or publish');
+  assert.deepEqual(errors,[],'stale command availability is rejected without a browser error');
+  assert.equal(await preview.evaluate(element=>element.hidden),true,'the test exercised an unavailable real command control');
+});
+
 test('mobile touch has a visible contextual explanation and a readable selected panel without hover',async t=>{
   const {page,editorWrites,errors}=await openEditor(t,{width:390,height:850,isMobile:true,hasTouch:true});
   assert.equal(await page.evaluate(()=>matchMedia('(pointer: coarse)').matches),true,'the browser must exercise a real coarse-pointer media context');
