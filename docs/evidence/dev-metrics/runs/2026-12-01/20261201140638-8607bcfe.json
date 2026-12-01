@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261201140638-8607bcfe",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-01T14:06:38.927Z",
+  "finished_at": "2026-12-01T14:24:56.085Z",
+  "wall_seconds": 1097,
+  "paused_seconds": 0,
+  "measured_seconds": 1097,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Fixed public Forms single-checkbox help text/aria-describedby rendering and deployed exact runtime SHA; production smoke passed. Corrected the new browser test selector after hosted Editor Core failed that assertion; local corrected Forms browser suite passed 24/24. Exact-SHA Editor Core remains uncertified; no rerun.",
+  "evidence": [
+    "docs/evidence/editor-d06-checkbox-help-2026-12-01.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "9b58a09c4460723e4f9748ee82dd48f39eb8ad6b",
+  "finished_revision": "2da005ff19c11ad81c75d9cff2a8bde3ccb2b102",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
