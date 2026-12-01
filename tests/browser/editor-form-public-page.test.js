@@ -734,6 +734,23 @@ test('invalid public form exposes a focused accessible error summary and field a
   assert.equal(f.submissions.length, 0, 'validation announcements do not submit the form');
 });
 
+test('single checkbox help text is visible and included in its accessible description', async t => {
+  const definition = structuredClone(formDefinition);
+  const helpText = 'Bármikor leiratkozhatsz. <img src=x onerror="document.body.dataset.xss=1">';
+  definition.fields.find(field => field.id === 'updates').helpText = helpText;
+  const f = await fixture(t, { definitionOverride: definition });
+  await f.page.goto(f.base + '/p/forms-test');
+  const region = f.page.getByRole('region', { name: 'Írj a Sanci9517-nek' });
+  const checkbox = region.getByRole('checkbox', { name: 'Kérek híreket' });
+  assert.equal(await region.getByText(helpText, { exact: true }).count(), 1);
+  const describedBy = (await checkbox.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+  assert.ok(describedBy.length > 0, 'the checkbox references its help text');
+  assert.equal(await region.locator(`#${describedBy[0]}`).innerText(), helpText);
+  assert.equal(await region.locator(`#${describedBy[0]} img`).count(), 0, 'help content remains text and cannot inject markup');
+  assert.equal(await f.page.locator('body').getAttribute('data-xss'), null);
+  assert.equal(f.submissions.length, 0, 'rendering field help does not submit the form');
+});
+
 test('EDT-039 Form actions run only after an accepted public submission', async t => {
   const f = await fixture(t, { withSubmitInteraction: true });
   await f.page.goto(f.base + '/p/forms-test');

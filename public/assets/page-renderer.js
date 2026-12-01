@@ -380,6 +380,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
     if(field.type==='checkbox'){
      const checkboxLabel=document.createElement('label');checkboxLabel.className='creator-form-checkbox';const checkboxText=document.createElement('span');checkboxText.textContent=' '+field.label;
      checkboxLabel.append(control,checkboxText);label.replaceChildren(checkboxLabel);
+     if(field.helpText){const help=document.createElement('small');help.id=fieldDomId+'-help';help.textContent=field.helpText;label.append(help);control.setAttribute('aria-describedby',help.id)}
     }else if(field.type!=='radio'&&field.type!=='checkbox_group'){
      if(field.type==='email')control.maxLength=Math.min(Number.isInteger(field.maxLength)?field.maxLength:254,254);
      else if(['text','tel','url','textarea'].includes(field.type)&&Number.isInteger(field.maxLength))control.maxLength=field.maxLength;
