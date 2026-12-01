@@ -221,6 +221,30 @@ test('public form renders only data, enforces browser consent and submits first-
   assert.equal(f.getFormReads(), 1);
 });
 
+test('public Forms number bounds use numeric rather than date-specific validation copy', async t => {
+  const definitionOverride = {
+    ...structuredClone(formDefinition),
+    fields: [{ id: 'viewers', type: 'number', label: 'Nézőszám', required: true, min: 1, max: 10 }],
+  };
+  const f = await fixture(t, { definitionOverride });
+  await f.page.goto(f.base + '/p/forms-test');
+  const region = f.page.getByRole('region', { name: 'Írj a Sanci9517-nek' });
+  await region.waitFor();
+  const viewers = region.getByLabel('Nézőszám', { exact: true });
+  await viewers.fill('0');
+  await region.getByLabel('Elfogadom az adatkezelési <szabályokat>.').check();
+  await region.getByRole('button', { name: 'Küldés' }).click();
+  assert.equal(f.submissions.length, 0, 'a value below minimum never reaches the submission endpoint');
+  assert.match(await region.getByRole('alert').textContent(), /nem lehet kisebb a megadott minimumnál/u);
+  assert.doesNotMatch(await region.getByRole('alert').textContent(), /korábbi/u);
+
+  await viewers.fill('11');
+  await region.getByRole('button', { name: 'Küldés' }).click();
+  assert.equal(f.submissions.length, 0, 'a value above maximum never reaches the submission endpoint');
+  assert.match(await region.getByRole('alert').textContent(), /nem lehet nagyobb a megadott maximumnál/u);
+  assert.doesNotMatch(await region.getByRole('alert').textContent(), /későbbi/u);
+});
+
 test('EDT-019 public Forms accepts touch-only consent and checkbox-group copy without layout overflow', async t => {
   const longOption = 'Érdekelnek a közösségi eseményekről, fejlesztési hírekről és új videókról szóló értesítések.';
   const definitionOverride = {
@@ -405,6 +429,8 @@ test('public Forms v11 date and local date-time controls enforce accessible incl
   await region.getByRole('button', { name: 'Küldés' }).click();
   assert.equal(f.submissions.length, 0, 'both range-underflow values are blocked before transport');
   assert.match(await region.getByRole('alert').textContent(), /Nap:.*minimum.*Időpont:.*minimum/u);
+  assert.match(await region.getByRole('alert').textContent(), /Nap:.*korábbi.*Időpont:.*korábbi/u,
+    'date and date-time bounds keep their calendar-specific wording');
   await date.fill('2024-02-29');
   await input.fill('2026-12-01T17:01');
   await region.getByRole('button', { name: 'Küldés' }).click();
