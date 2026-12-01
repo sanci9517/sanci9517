@@ -53,14 +53,20 @@ def bootstrap_sql():
     db=sqlite3.connect(':memory:'); bootstrap(db)
     dump=list(db.iterdump()); db.close()
     # D1 keeps FK enforcement on. Create ALL tables before inserting rows,
-    # then defer cyclic page/revision FKs until the single transaction ends.
+    # create candidate parent unique indexes before data rows, then defer
+    # cyclic page/revision FKs until the single transaction ends. SQLite
+    # resolves composite FK parent keys while preparing child INSERTs, so a
+    # unique parent index emitted after the data can cause "foreign key
+    # mismatch" even with deferred FK checks.
     tables=[s for s in dump if s.startswith('CREATE TABLE')]
     data=[s for s in dump if s.startswith('INSERT INTO') and not s.startswith('INSERT INTO "sqlite_sequence"')]
     sequence=[s for s in dump if s.startswith('INSERT INTO "sqlite_sequence"')]
+    unique_indexes=[s for s in dump if s.startswith('CREATE UNIQUE INDEX')]
     other=[s for s in dump if s.startswith(('CREATE INDEX','CREATE UNIQUE INDEX','CREATE TRIGGER','CREATE VIEW'))]
+    other=[s for s in other if s not in unique_indexes]
     guard=["CREATE TABLE __bootstrap_empty_guard(ok INTEGER NOT NULL CHECK(ok=1));",
            "INSERT INTO __bootstrap_empty_guard SELECT CASE WHEN EXISTS(SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' AND name NOT GLOB '_cf_*' AND name<>'__bootstrap_empty_guard') THEN 0 ELSE 1 END;"]
-    return '\n'.join(['PRAGMA defer_foreign_keys=ON;']+guard+tables+data+['DELETE FROM sqlite_sequence;']+sequence+other+['DROP TABLE __bootstrap_empty_guard;'])+'\n'
+    return '\n'.join(['PRAGMA defer_foreign_keys=ON;']+guard+tables+unique_indexes+data+['DELETE FROM sqlite_sequence;']+sequence+other+['DROP TABLE __bootstrap_empty_guard;'])+'\n'
 
 def expected_schema(manual_names=None):
     db=sqlite3.connect(':memory:'); bootstrap(db, manual_names)
