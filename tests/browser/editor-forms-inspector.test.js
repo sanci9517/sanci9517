@@ -127,6 +127,14 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.deepEqual(selected.published.props, {}, "editing the accessible name does not publish the page");
 
   const preview = page.locator(".form-inspector-preview");
+  const assertPreviewHelpIsDescribed = async (target, text) => {
+    const help = preview.locator(".form-inspector-preview-field small").filter({ hasText: text }).last();
+    const id = await help.getAttribute("id");
+    const ids = (await target.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean);
+    assert.ok(id, "preview help has an ID for assistive-technology references");
+    assert.ok(ids.includes(id), `${await target.getAttribute("aria-label")} references its visible help copy`);
+    assert.equal(await page.locator(`#${id}`).textContent(), text, "described-by points to the rendered text, not markup");
+  };
   await preview.waitFor({ state: "visible" });
   assert.equal(await preview.getByRole("heading", { name: "Űrlap előnézete" }).count(), 1);
   assert.match(await preview.locator(".form-inspector-preview-notice").textContent(), /nem küld adatot és nem publikál/);
@@ -151,6 +159,9 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   const helpPreview = preview.locator(".form-inspector-preview-field").first().locator("small");
   assert.equal(await helpPreview.textContent(), fieldHelpText, "help copy appears in the live draft preview as text");
   assert.equal(await helpPreview.locator("img").count(), 0, "Inspector help copy is inert text, never markup");
+  await assertPreviewHelpIsDescribed(preview.getByLabel('E-mail "creator"'), fieldHelpText);
+  await cards.nth(2).getByLabel("Súgó a mezőhöz").fill("Az üzenetben ne küldj jelszót.");
+  await assertPreviewHelpIsDescribed(preview.getByLabel("Üzenet"), "Az üzenetben ne küldj jelszót.");
   assert.deepEqual(formActions, [], "editing field help does not implicitly save or publish the form");
   assert.equal(publishedVersion, null);
   assert.equal(await cards.nth(2).getByRole("button", { name: "Mező lejjebb: Üzenet" }).isDisabled(), true,
@@ -182,6 +193,7 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
     "select fields should retain their type-specific option editor after rerender");
   assert.equal(await preview.getByLabel('E-mail "creator"').evaluate(element => element.tagName), "SELECT",
     "the preview updates from unsaved draft field types");
+  await assertPreviewHelpIsDescribed(preview.getByLabel('E-mail "creator"'), fieldHelpText);
   assert.equal(await preview.getByLabel('E-mail "creator"').isDisabled(), true);
   assert.equal(await preview.getByLabel('E-mail "creator"').locator("option").nth(1).textContent(), "Első választás");
 
@@ -208,6 +220,10 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
     [true, true], "radio options are visible but cannot be selected or submitted");
   assert.equal(await preview.locator("img").count(), 0, "untrusted form option text is rendered as text, never as HTML");
   assert.equal(await preview.locator(".form-inspector-preview-choices").textContent().then(text => text.includes("<img src=x onerror=alert(1)>")), true);
+  await cards.nth(1).getByLabel("Súgó a mezőhöz").fill("Válassz egy csatornát.");
+  const radioPreview = preview.getByRole("group", { name: "Név" });
+  await assertPreviewHelpIsDescribed(radioPreview, "Válassz egy csatornát.");
+  for (const control of await radioPreview.getByRole("radio").all()) await assertPreviewHelpIsDescribed(control, "Válassz egy csatornát.");
   await cards.nth(2).getByLabel("Mezőtípus").selectOption("url");
   assert.equal(await cards.nth(2).getByLabel("Mezőtípus").evaluate(element => element === document.activeElement), true,
     "changing to a URL field preserves focus on its type control");
@@ -404,11 +420,15 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   const checkboxGroup = cards.nth(4);
   const checkboxGroupId = await checkboxGroup.getAttribute("data-form-field-id");
   await checkboxGroup.getByLabel("Mezőtípus").selectOption("checkbox_group");
+  await checkboxGroup.getByLabel("Súgó a mezőhöz").fill("Több válasz is megadható.");
   const choices = checkboxGroup.getByLabel("Választások (soronként egy)");
   await choices.fill("Kampány\nKözösség\nEgyéb"); await choices.press("Tab", { timeout: 1_000 });
   assert.equal(storedDefinition.schemaVersion, 5, "editing a new multi-choice field does not auto-save");
   assert.deepEqual(await preview.getByRole("group", { name: "Új mező" }).getByRole("checkbox").evaluateAll(elements => elements.map(element => element.matches(":disabled"))),
     [true, true, true], "checkbox-group preview shows all options as inert controls");
+  const checkboxGroupPreview = preview.getByRole("group", { name: "Új mező" });
+  await assertPreviewHelpIsDescribed(checkboxGroupPreview, "Több válasz is megadható.");
+  for (const control of await checkboxGroupPreview.getByRole("checkbox").all()) await assertPreviewHelpIsDescribed(control, "Több válasz is megadható.");
   assert.equal(await preview.getByRole("group", { name: "Új mező" }).getByText("Egyéb").count(), 1,
     "untrusted option labels are displayed as text in the accessible preview");
   await page.getByRole("button", { name: "Mező hozzáadása" }).click();
@@ -531,10 +551,19 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.equal(await uploadField.getByLabel("Mezőtípus").locator('option[value="file"]').count(), 1,
     "the Editor reveals file fields only after the selected-form capability check succeeds");
   await uploadField.getByLabel("Mezőtípus").selectOption("file");
+  await uploadField.getByLabel("Súgó a mezőhöz").fill("PDF vagy kép csatolható.");
   assert.equal(storedDefinition.schemaVersion, 11, "selecting the file type still only edits the local draft");
   assert.equal(await preview.locator('input[type="file"]').count(), 1);
   assert.equal(await preview.locator('input[type="file"]').getAttribute("accept"), "image/jpeg,image/png,image/webp,application/pdf");
   assert.equal(await preview.locator('input[type="file"]').isDisabled(), true, "the Editor preview never uploads a file");
+  const filePreview = preview.locator('input[type="file"]');
+  await assertPreviewHelpIsDescribed(filePreview, "PDF vagy kép csatolható.");
+  const fileDescriptionIds = (await filePreview.getAttribute("aria-describedby")).split(/\s+/).filter(Boolean);
+  let hasFilePolicyDescription = false;
+  for (const id of fileDescriptionIds) {
+    if (/Inaktív előnézet.*legfeljebb 5 MiB/.test(await page.locator(`#${id}`).textContent())) hasFilePolicyDescription = true;
+  }
+  assert.ok(hasFilePolicyDescription, "the file preview retains its static upload limits alongside authored help");
   assert.match(await uploadField.locator(".form-inspector-preview-notice").filter({ hasText: "legfeljebb 5 MiB" }).textContent(), /legfeljebb 5 MiB.*privát tárba/);
   await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).click();
   await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v10" }).waitFor();

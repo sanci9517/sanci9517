@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261201160657-c647e5b4",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-01T16:06:57.559Z",
+  "abandoned_at": "2026-12-01T16:21:00.201Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Session interrupted between turns; preserving measured work without charging idle time.",
+  "started_revision": "cd7436a78d4b55c50b4ae787da4cafc32aee04f5",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

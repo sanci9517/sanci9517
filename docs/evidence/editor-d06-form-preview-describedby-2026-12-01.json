@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "evidence_id": "editor-d06-form-preview-describedby-2026-12-01",
+  "recorded_at": "2026-12-01T16:29:34Z",
+  "metrics_run": "docs/evidence/dev-metrics/runs/2026-12-01/20261201162100-4d541091.json",
+  "plan_point": "77.44 / WEB-011 -> 77.44.7.D / D-06 / WEB-020",
+  "status": "LOCAL_RUNTIME_CHANGE_VERIFIED_RELEASE_PENDING",
+  "branch_target": "v2/foundation",
+  "parent_commit": "cd7436a78d4b55c50b4ae787da4cafc32aee04f5",
+  "remote_parent_readback": {
+    "ref": "refs/heads/v2/foundation",
+    "sha": "cd7436a78d4b55c50b4ae787da4cafc32aee04f5",
+    "method": "Authenticated GitHub REST ref GET",
+    "verified_at": "2026-12-01T16:21:00Z"
+  },
+  "runtime_change": {
+    "description": "Forms Inspector preview now links authored field help with aria-describedby for text/email, textarea, select, radio, checkbox-group, and file controls. Group descriptions are associated with the fieldset and each choice control. File input aria-describedby merges the existing static upload policy description with authored help instead of losing either. Preview text stays inert text and edit does not Save or Publish.",
+    "files": {
+      "public/editor-v2/app.js": "a84dc66cfe24795c5d49605769d51e535b202a212dba6638f0ee9c323cba2f9d",
+      "public/editor-v2/ui/forms-inspector.js": "5f4779fe134646ab75ce4313f540762d887fd45b37ac3bcef432310ae13e5c43"
+    },
+    "cache_bust": "20261201-d06-form-preview-describedby-v1",
+    "page_model_or_schema_changed": false,
+    "production_deployed": false
+  },
+  "regression_tests": {
+    "tests/browser/editor-forms-inspector.test.js": {
+      "sha256": "8fd704bc819184276c4280674f1d3ee97f6b9c0a7e45d4faf4f49f41043e4423",
+      "coverage": "Checks aria-describedby for authored help on text/email, select after field-type changes, textarea, radio fieldset and each radio control, checkbox-group fieldset and every checkbox, and file control while retaining static upload-policy instructions. Existing explicit Save, no implicit Publish and safe text rendering assertions remain."
+    },
+    "tests/editor-public-asset-cache-bust.test.js": {
+      "sha256": "55fc04c8b64681b1a68a2d0afce6ef520945b48ee99a1f1cdc435b2da79dd690",
+      "coverage": "Requires the versioned Forms Inspector import token to change with the public module."
+    }
+  },
+  "verification": {
+    "browser_command": "npm run test:forms:browser",
+    "browser_results": {
+      "tests/browser/editor-form-public-page.test.js": "18/18 PASS",
+      "tests/browser/editor-forms-inspector.test.js": "5/5 PASS",
+      "tests/browser/admin-forms-inbox.test.js": "1/1 PASS",
+      "total": "24/24 PASS"
+    },
+    "unit_command": "npm run test:forms",
+    "unit_result": "7/7 PASS",
+    "node --test tests/editor-public-asset-cache-bust.test.js": "1/1 PASS",
+    "npm run typecheck": "PASS",
+    "npm run test:web013:migration-gate": "PASS; deployment gate does not apply production migrations",
+    "python3 scripts/check-canonical-plan.py": "PASS; 13 master parts, 396 mappings; functional acceptance remains uncertified",
+    "python3 tests/plan-contract.test.py": "17/17 PASS",
+    "python3 scripts/build-feature-traceability.py": "Regenerated from current source map",
+    "python3 scripts/build-feature-traceability.py --check": "PASS; 396/396 source mappings and hashes",
+    "python3 scripts/audit-active-plan-point.py": "PASS; next 77.44.7.D; overall functional acceptance NOT_CERTIFIED",
+    "node --check public/editor-v2/ui/forms-inspector.js": "PASS",
+    "node --check tests/browser/editor-forms-inspector.test.js": "PASS",
+    "git diff --check": "PASS",
+    "wrangler": {
+      "version": "4.130.0",
+      "command": "WRANGLER_LOG_PATH=/tmp/sanci-wrangler-logs npx wrangler deploy --dry-run",
+      "result": "PASS; 206 public assets read, 535.11 KiB / 130.47 KiB gzip, dry-run exited without deployment"
+    },
+    "previous_exact_sha_editor_core_ci": {
+      "run_id": 46682165542,
+      "source_sha": "e34979475eb708bb19febab6b43266f6413e2bfd",
+      "result": "COMPLETED / SUCCESS; does not test the current uncommitted runtime diff"
+    }
+  },
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 Query API",
+    "sql": "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 8",
+    "result_names": [
+      "0033_forms_submission_uploads.sql",
+      "0032_forms_service.sql",
+      "0031_media_archive_malformed_json_guard.sql",
+      "0030_media_library_organization.sql",
+      "0029_media_archive_unicode_additive.sql",
+      "0028_media_archive.sql",
+      "0027_site_scoped_settings.sql",
+      "0026_site_memberships.sql"
+    ],
+    "rows_read": 8,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "size_after_bytes": 3923968
+  },
+  "production_baseline": {
+    "worker": "sanci9517-streamer-brand",
+    "latest_deployment_id": "1a824d2c-bca8-4172-acc2-9231a056d9e8",
+    "latest_deployment_created_on": "2026-12-01T15:42:26.403945Z",
+    "worker_version_id": "351b1310-3a9c-4027-a275-f8a81a624d08",
+    "traffic_percent": 100,
+    "exact_parent_runtime_smoke": "Verified previously on e34979475eb708bb19febab6b43266f6413e2bfd; no claim that the current uncommitted source is in production.",
+    "current_change_health_and_asset_smoke": "NOT RUN; awaits runtime release"
+  },
+  "ci_and_cost": {
+    "repository_visibility": "public",
+    "github_runner_policy": "Standard GitHub-hosted runners for public repositories are free per current GitHub documentation; no dispatch/rerun has been triggered in this session.",
+    "cloudflare_build_minutes_limit": {
+      "has_reached_build_minutes_limit": false,
+      "refresh_on": "2026-12-31T23:59:59.999Z",
+      "note": "Free-plan monthly limit is not reached. API does not expose a remaining-minute count; exact remaining amount is unknown."
+    },
+    "new_paid_service_or_intentionally_incurred_huf": 0,
+    "cloudflare_billing_summary": "UNVERIFIED",
+    "production_d1_write_or_migration": false,
+    "production_r2_mutation": false,
+    "new_dependency": false
+  },
+  "acceptance": {
+    "forms_inspector_preview_describedby_regression_slice": "PASS for listed browser and contract checks",
+    "save_publish_separation": "PRESERVED; preview remains inert and no implicit Save or Publish was added",
+    "d06": "OPEN / NOT CERTIFIED",
+    "full_d_block": "OPEN / NOT CERTIFIED",
+    "full_visual_editor": "OPEN / NOT CERTIFIED; manual/physical acceptance deferred until full Editor scope is implemented",
+    "remaining": "Runtime fast-forward push, exact-SHA hosted CI, Cloudflare build/deployment, production health and changed asset-hash verification."
+  }
+}

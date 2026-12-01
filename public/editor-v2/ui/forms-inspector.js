@@ -724,23 +724,27 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
     const caption = document.createElement("span"); caption.textContent = `${label}${field.required === true ? " · Kötelező" : ""}${minLengthLabel}${conditionLabel}`;
       wrapper.append(caption);
       const type = String(field.type || "text");
+      const descriptionTargets = [];
+      const descriptionIds = [];
       const maxLength = Number.isInteger(field.maxLength)
         ? Math.max(1, Math.min(field.type === "email" ? 254 : 4_000, field.maxLength))
         : field.type === "email" ? 254 : 500;
       if (type === "file") {
         const control = document.createElement("input"); control.type = "file"; control.disabled = true;
         control.accept = "image/jpeg,image/png,image/webp,application/pdf";
-        control.setAttribute("aria-label", label); control.setAttribute("aria-describedby", `form-preview-file-help-${index}`);
+        control.setAttribute("aria-label", label); descriptionTargets.push(control);
         const help = document.createElement("small"); help.id = `form-preview-file-help-${index}`;
         help.textContent = "Inaktív előnézet · legfeljebb 5 MiB · nincs fájl-előnézet";
+        descriptionIds.push(help.id);
         wrapper.append(control, help);
       } else if (type === "textarea") {
         const control = document.createElement("textarea"); control.rows = 3; control.maxLength = maxLength;
         if (Number.isInteger(field.minLength)) control.minLength = field.minLength;
         if (typeof field.defaultValue === "string") control.defaultValue = field.defaultValue;
-        control.setAttribute("aria-label", label); control.placeholder = label; wrapper.append(control);
+        control.setAttribute("aria-label", label); control.placeholder = label; descriptionTargets.push(control); wrapper.append(control);
       } else if (type === "select") {
         const control = document.createElement("select"); control.setAttribute("aria-label", label);
+        descriptionTargets.push(control);
         const placeholder = document.createElement("option"); placeholder.value = ""; placeholder.textContent = "Válassz…"; control.append(placeholder);
         for (const [optionIndex, value] of (Array.isArray(field.options) ? field.options : []).slice(0, 20).entries()) {
           const option = document.createElement("option"); option.value = String(optionIndex); option.textContent = String(value);
@@ -751,11 +755,12 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
         wrapper.append(control);
       } else if (type === "radio" || type === "checkbox_group") {
         const choices = document.createElement("fieldset"); choices.className = "form-inspector-preview-choices";
+        descriptionTargets.push(choices);
         const choiceLegend = document.createElement("legend"); choiceLegend.textContent = label; choices.append(choiceLegend);
         for (const [optionIndex, value] of (Array.isArray(field.options) ? field.options : []).slice(0, 20).entries()) {
           const choiceLabel = document.createElement("label");
           const control = document.createElement("input"); control.type = type === "radio" ? "radio" : "checkbox"; control.name = `form-preview-${index}`; control.value = String(optionIndex);
-          control.setAttribute("aria-label", `${label}: ${String(value)}`);
+          control.setAttribute("aria-label", `${label}: ${String(value)}`); descriptionTargets.push(control);
           control.defaultChecked = control.checked = type === "radio" ? field.defaultValue === value : Array.isArray(field.defaultValue) && field.defaultValue.includes(value);
           choiceLabel.append(control, document.createTextNode(String(value))); choices.append(choiceLabel);
         }
@@ -763,7 +768,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       } else {
         const control = document.createElement("input");
         control.type = ({ email: "email", tel: "tel", url: "url", number: "number", date: "date", datetime: "datetime-local", checkbox: "checkbox", slider: "range" })[type] || "text";
-        control.setAttribute("aria-label", label);
+        control.setAttribute("aria-label", label); descriptionTargets.push(control);
         if (["text", "email", "tel", "url"].includes(type) && Number.isInteger(field.minLength)) control.minLength = field.minLength;
         if (type === "datetime") control.step = "60";
         if (type === "date" || type === "datetime") {
@@ -785,7 +790,15 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
         if (control.type !== "checkbox" && type !== "slider") { control.maxLength = maxLength; control.placeholder = label; }
         wrapper.append(control);
       }
-      if (field.helpText) { const help = document.createElement("small"); help.textContent = String(field.helpText); wrapper.append(help); }
+      if (field.helpText) {
+        const help = document.createElement("small"); help.id = `form-preview-field-help-${index}`;
+        help.textContent = String(field.helpText); descriptionIds.push(help.id); wrapper.append(help);
+      }
+      if (descriptionIds.length) for (const target of descriptionTargets) {
+        const existing = new Set((target.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean));
+        for (const id of descriptionIds) existing.add(id);
+        target.setAttribute("aria-describedby", [...existing].join(" "));
+      }
       fields.append(wrapper);
     }
 
