@@ -283,5 +283,52 @@
     "changes": 0,
     "changed_db": false,
     "quota_effect": "SELECT-only recheck; no D1 writes or new paid use."
+  },
+  "post_push_follow_up": {
+    "checked_at_utc": "2026-12-01T12:38Z",
+    "repository_commit": {
+      "sha": "ca63bde6523d78b2c1db35791c61ed3f7ff9e83f",
+      "branch": "v2/foundation",
+      "message": "[skip ci] docs(d06): record 0033 activation and no-cost authorization",
+      "github_commit_fetch": "PASS: GitHub connector retrieved the exact commit and change; Cloudflare build trigger independently identifies this SHA and branch.",
+      "combined_status": "No GitHub status checks were attached to the [skip ci] documentation commit; no GitHub Actions run is reported as PASS for this commit."
+    },
+    "cloudflare_build": {
+      "build_uuid": "5aca942f-6a49-4977-91fd-a48a8ebf3bc6",
+      "trigger_branch": "v2/foundation",
+      "trigger_commit": "ca63bde6523d78b2c1db35791c61ed3f7ff9e83f",
+      "build_command": "npm run typecheck",
+      "deploy_command": "npm run deploy:safe",
+      "status": "stopped",
+      "build_outcome": "skipped",
+      "stopped_on": "2026-12-01T12:30:38.516Z",
+      "reason": "The verified Cloudflare trigger excludes docs/** and the commit contains only non-runtime documentation/evidence changes; no Worker build/deployment was performed."
+    },
+    "worker_after_docs_push": {
+      "checked_at_utc": "2026-12-01T12:35Z",
+      "api": "GET /accounts/{account_id}/workers/scripts/sanci9517-streamer-brand/deployments",
+      "deployment_id": "ed7edcf7-c9dd-42fc-ad0a-f8a0ac20e9bc",
+      "version_id": "3f00c748-4c59-4dcf-8c90-6f1216b1b0e8",
+      "version_number": 4279,
+      "traffic_percent": 100,
+      "source_commit": "05fffebb7311e2833a2e5a16b7396a4e49f6f758",
+      "runtime_changed": false,
+      "health": "UNVERIFIED: direct public health URL could not be opened from the managed outbound network; this documentation-only follow-up makes no health claim."
+    },
+    "deployed_bundle_read_only_inspection": {
+      "api": "GET /accounts/{account_id}/workers/scripts/sanci9517-streamer-brand/content/v2",
+      "checked_after_runtime_release": "2026-12-01",
+      "contains_upload_table_schema_gate": true,
+      "contains_public_upload_route": "/api/public/forms/uploads",
+      "contains_required_table_check": "form_submission_uploads",
+      "note": "Read-only inspection of the active bundle confirmed the guarded route and schema checks are present. No upload request or R2 mutation was performed.",
+      "checked_at_utc": "2026-12-01T12:38Z"
+    },
+    "cost": {
+      "new_cost_huf": 0,
+      "paid_service_or_upgrade": false,
+      "billing_plan": "UNVERIFIED (billing:read unavailable); measured D1 use remains within documented included quotas."
+    },
+    "development_run": "docs/evidence/dev-metrics/runs/2026-12-01/20261201123552-bcb5be98.json"
   }
 }
