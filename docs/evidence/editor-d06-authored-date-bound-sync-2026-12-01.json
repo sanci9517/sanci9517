@@ -1,0 +1,151 @@
+{
+  "schema_version": 1,
+  "kind": "editor-d06-runtime-release-evidence-not-acceptance",
+  "evidence_id": "editor-d06-authored-date-bound-sync-2026-12-01",
+  "date_utc": "2026-12-01",
+  "task": "77.44.7.D",
+  "scope": "Forms Inspector date/date-time authored default native bounds remain synchronized while editing field limits",
+  "repository": {
+    "full_name": "sanci9517/sanci9517",
+    "branch": "v2/foundation",
+    "parent_sha": "79aa2436c043b2b79a42ef7c5cb72157c79e7732",
+    "runtime_commit": "e91d16460499572a24e971a774b84d852ea3e149",
+    "push": "verified normal fast-forward 79aa2436c043b2b79a42ef7c5cb72157c79e7732 -> e91d16460499572a24e971a774b84d852ea3e149",
+    "github_head": "e91d16460499572a24e971a774b84d852ea3e149"
+  },
+  "implementation": {
+    "finding": "When an authored date/date-time default control stayed open, changing minDate/maxDate updated the inert preview but did not update that control’s native min/max attributes. The displayed value therefore retained stale browser range validity until the Inspector was reconstructed.",
+    "fix": "The existing updateBounds handler now synchronizes or removes the open authored-default control min/max attributes immediately before marking the form dirty. It preserves the authored value; the existing Form Save validity gate blocks an out-of-range default until bounds are corrected.",
+    "regression": "Real Chromium changes minDate above and below an existing datetime-local default, then maxDate below and above it. Assertions cover native rangeUnderflow/rangeOverflow, immediate attributes, and disabled/enabled Form Save.",
+    "files": [
+      "public/editor-v2/ui/forms-inspector.js",
+      "public/editor-v2/app.js",
+      "tests/browser/editor-forms-inspector.test.js",
+      "tests/editor-public-asset-cache-bust.test.js",
+      "docs/evidence/feature-traceability.json"
+    ],
+    "schema_or_api_changed": false,
+    "d1_or_r2_changed": false,
+    "save_publish_separation_preserved": true,
+    "new_dependency": false
+  },
+  "checks": {
+    "node --test tests/browser/editor-forms-inspector.test.js": "PASS 5/5",
+    "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser": "PASS 3 files / 20 tests",
+    "npm run test:forms": "PASS 7/7 test files",
+    "npm run test:editor": "PASS 277/277 Editor tests; preferences 12/12; runner 4/4",
+    "npm run typecheck": "PASS",
+    "npm run test:web013:migration-gate": "PASS; no migration apply",
+    "node --test tests/editor-public-asset-cache-bust.test.js tests/editor-d-content-contract.test.js": "PASS 2/2",
+    "python3 scripts/check-canonical-plan.py": "PASS; one canonical 13-file master, 396 mappings; functional acceptance not certified",
+    "python3 tests/plan-contract.test.py": "PASS 17/17",
+    "python3 scripts/build-feature-traceability.py --check": "PASS 396/396",
+    "python3 scripts/audit-active-plan-point.py": "PASS as accounting; cursor 77.44.7.D, 149 PARTIAL_SOURCE / 247 UNVERIFIED; not feature acceptance",
+    "node --check public/editor-v2/ui/forms-inspector.js && node --check public/editor-v2/app.js": "PASS",
+    "git diff --check": "PASS",
+    "npx wrangler deploy --dry-run": "PASS; Wrangler 4.130.0; read 206 assets; 534.93 KiB / 130.41 KiB gzip; exit 0",
+    "node --test tests/dev-metrics.test.mjs": "NOT PASS: the meta-test fixture was blocked because sandboxed child_process spawnSync git init returned EPERM in /tmp; the actual dev-metrics finish command completed and produced the linked run record."
+  },
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 Query API; read-only SELECT/PRAGMA statements only",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "queries": [
+      "SELECT name FROM d1_migrations ORDER BY name",
+      "SELECT COUNT(*) AS count FROM d1_migrations",
+      "PRAGMA quick_check"
+    ],
+    "migration_count": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "quick_check": "ok",
+    "all_query_meta_changes": 0,
+    "changed_db": false,
+    "production_migration_or_data_write": false
+  },
+  "cloudflare_release": {
+    "build_uuid": "48042eb4-38bb-4ad0-828e-5ba0cd99ff71",
+    "build_outcome": "success",
+    "source_commit": "e91d16460499572a24e971a774b84d852ea3e149",
+    "branch": "v2/foundation",
+    "build_command": "npm run typecheck",
+    "deploy_command": "npm run deploy:safe",
+    "trigger_source": "push_event",
+    "deployment_id": "5e2af49f-9bbf-428c-9605-cbd749915eb5",
+    "worker_version_id": "11d3ba74-695b-4f96-9b59-29e455a72721",
+    "worker_version_number": 4272,
+    "traffic_percent": 100,
+    "deployed_at": "2026-12-01T05:09:22.87489Z"
+  },
+  "production_smoke": {
+    "health_url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health?release=e91d16460499572a24e971a774b84d852ea3e149",
+    "health_http_status": 200,
+    "health_body": {
+      "ok": true,
+      "service": "sanci9517-streamer-brand",
+      "version": "2.0.0",
+      "server": "cloudflare-worker"
+    },
+    "changed_public_asset_sha256": {
+      "public/editor-v2/app.js": {
+        "url": "/editor-v2/app.js",
+        "source": "bc847ff6c4041e5a6e145d313307e50a01cfadf645c3b9c6484ccab2d83a33be",
+        "live": "bc847ff6c4041e5a6e145d313307e50a01cfadf645c3b9c6484ccab2d83a33be",
+        "http_status": 200,
+        "bytes_identical": true
+      },
+      "public/editor-v2/ui/forms-inspector.js": {
+        "url": "/editor-v2/ui/forms-inspector.js",
+        "source": "f6c68dc82ff1dc8de4f3054afe1665b514d08d298ba3af8f6236fae4f0581897",
+        "live": "f6c68dc82ff1dc8de4f3054afe1665b514d08d298ba3af8f6236fae4f0581897",
+        "http_status": 200,
+        "bytes_identical": true
+      }
+    },
+    "github_source_smoke_run": 46580701208,
+    "github_source_smoke_conclusion": "success"
+  },
+  "github_exact_sha_workflows": {
+    "Editor Core Test": {
+      "run_id": 46580701166,
+      "status": "in_progress",
+      "conclusion": null,
+      "current_step": "Test real Worker media upload with isolated D1 and R2"
+    },
+    "Twitch Integration Check": {
+      "run_id": 46580701510,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    "Canonical Plan Active Point Audit": {
+      "run_id": 46580701204,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    "Canonical Creator Platform Plan": {
+      "run_id": 46580701233,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    "F0 baseline checks": {
+      "run_id": 46580701315,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    "Production Worker source smoke": {
+      "run_id": 46580701208,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  },
+  "development_run": "docs/evidence/dev-metrics/runs/2026-12-01/20261201045408-fee6318d.json",
+  "cost": {
+    "new_paid_service_or_spend": false,
+    "new_cost_huf": 0,
+    "provider_billing": "UNVERIFIED"
+  },
+  "acceptance": {
+    "D06": "OPEN / NOT CERTIFIED",
+    "full_D_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_physical_acceptance": "deferred until the complete Visual Editor scope is implemented"
+  }
+}
