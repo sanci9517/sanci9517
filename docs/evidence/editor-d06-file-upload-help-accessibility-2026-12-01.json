@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "evidence_id": "editor-d06-file-upload-help-accessibility-2026-12-01",
+  "recorded_at": "2026-12-01T15:48:00Z",
+  "plan_point": "77.44 / WEB-011 -> 77.44.7.D / D-06 / WEB-020",
+  "status": "RUNTIME_DEPLOYED_EXACT_SHA_HEALTH_AND_ASSET_SMOKE_PASS_HOSTED_EDITOR_CORE_IN_PROGRESS",
+  "branch": "v2/foundation",
+  "runtime_release": {
+    "source_sha": "e34979475eb708bb19febab6b43266f6413e2bfd",
+    "parent_sha": "502ba7ee19594e2f381f3ab9d6b8df26c840a6c2",
+    "commit_url": "https://github.com/sanci9517/sanci9517/commit/e34979475eb708bb19febab6b43266f6413e2bfd",
+    "commit_message": "fix(forms): preserve accessible file field help",
+    "push": "Normal fast-forward push confirmed by GitHub compare: v2/foundation is identical to e34979475eb708bb19febab6b43266f6413e2bfd.",
+    "change": "The public file-input branch previously replaced aria-describedby with the upload-status ID, dropping an authored helpText association created by shared field rendering. It now preserves all existing described-by IDs and adds the upload-status ID. The upload fixture now tests safe text help and confirms render-time behavior starts neither upload nor submission. Updated renderer cache token.",
+    "changed_runtime_assets": [
+      "public/assets/page-renderer.js",
+      "public/visual-page.html"
+    ],
+    "sha256": {
+      "public/assets/page-renderer.js": "04185521a3de7edfc802eebbefb7dce3d975e05498f281004abd789c88304788",
+      "public/visual-page.html": "dce471744c3dc9abb31688ed90e76edaf9d1c3d656dd683edfa8c4c9dd8b580f"
+    },
+    "d1_schema_or_migration_changed": false
+  },
+  "local_checks": {
+    "node --test tests/browser/editor-forms-uploads.test.js": "9/9 PASS (including new public-file-field description regression).",
+    "npm run test:forms:browser": "24/24 PASS (public page 18, inspector 5, admin inbox 1).",
+    "npm run test:forms": "7/7 PASS (per current-run test output).",
+    "npm run typecheck": "PASS.",
+    "node --test tests/editor-public-asset-cache-bust.test.js tests/editor-d-content-contract.test.js": "2/2 PASS.",
+    "python3 scripts/check-canonical-plan.py": "PASS: complete 13-file master, one current cursor, 396 mappings; functional acceptance NOT CERTIFIED.",
+    "python3 tests/plan-contract.test.py": "17/17 PASS.",
+    "python3 scripts/build-feature-traceability.py --check": "PASS: 396/396 mappings after regeneration.",
+    "python3 scripts/audit-active-plan-point.py": "PASS: next 77.44.7.D; overall acceptance NOT CERTIFIED.",
+    "npm run test:web013:migration-gate": "PASS; deploy:safe does not apply D1 migrations.",
+    "git diff --check and node --check public/assets/page-renderer.js": "PASS.",
+    "npx wrangler deploy --dry-run": "PASS, Wrangler 4.130.0; read 206 assets, upload estimate 535.11 KiB / 130.47 KiB gzip, exited in dry-run mode.",
+    "wrangler log note": "First dry-run used the read-only default /home/agent/.config path and Wrangler reported EROFS for its nonessential log file while still exiting dry-run successfully. Repeated with WRANGLER_LOG_PATH=/tmp/sanci-wrangler-logs; exit 0 with no log error."
+  },
+  "production_d1_preflight": {
+    "interface": "Cloudflare D1 Query API",
+    "sql": "SELECT (SELECT COUNT(*) FROM d1_migrations) AS migration_count, (SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1) AS latest_migration, (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%') AS application_table_count, (SELECT COUNT(*) FROM form_submissions) AS submissions_count;",
+    "migration_count": 39,
+    "latest_migration": "0033_forms_submission_uploads.sql",
+    "application_table_count": 38,
+    "submissions_count": 0,
+    "rows_read": 213,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "size_after_bytes": 3923968,
+    "result_region": "EEUR / FRA / primary",
+    "note": "Exactly one read-only SELECT; no production migration or D1 write."
+  },
+  "cloudflare_release": {
+    "latest_deployment_id": "1a824d2c-bca8-4172-acc2-9231a056d9e8",
+    "latest_deployment_created_on": "2026-12-01T15:42:26.403945Z",
+    "worker_version_id": "351b1310-3a9c-4027-a275-f8a81a624d08",
+    "traffic_percent": 100,
+    "readback_method": "Read-only Cloudflare Workers deployments API GET after exact-SHA source smoke.",
+    "exact_sha_production_smoke": {
+      "run_id": 46682165766,
+      "url": "https://github.com/sanci9517/sanci9517/actions/runs/46682165766",
+      "result": "SUCCESS; exact source SHA e34979475eb708bb19febab6b43266f6413e2bfd, /api/health HTTP 200, changed public source bytes match."
+    },
+    "direct_readback": {
+      "health": "HTTP 200; {ok:true, service:sanci9517-streamer-brand, version:2.0.0, server:cloudflare-worker}.",
+      "public/assets/page-renderer.js": "Production SHA-256 04185521a3de7edfc802eebbefb7dce3d975e05498f281004abd789c88304788; matches source.",
+      "public/visual-page.html": "Production SHA-256 dce471744c3dc9abb31688ed90e76edaf9d1c3d656dd683edfa8c4c9dd8b580f; matches source."
+    },
+    "build_id": "NOT_RETURNED_BY_READ-ONLY_DEPLOYMENT_READBACK"
+  },
+  "exact_sha_github_ci": {
+    "head_sha": "e34979475eb708bb19febab6b43266f6413e2bfd",
+    "runtime_workflow_runs": [
+      {
+        "name": "Production Worker source smoke",
+        "run_id": 46682165766,
+        "status": "SUCCESS"
+      },
+      {
+        "name": "Canonical Creator Platform Plan",
+        "run_id": 46682165872,
+        "status": "SUCCESS"
+      },
+      {
+        "name": "Canonical Plan Active Point Audit",
+        "run_id": 46682165853,
+        "status": "SUCCESS"
+      },
+      {
+        "name": "Twitch Integration Check",
+        "run_id": 46682165509,
+        "status": "SUCCESS"
+      },
+      {
+        "name": "F0 baseline checks",
+        "run_id": 46682165707,
+        "status": "SUCCESS"
+      },
+      {
+        "name": "Editor Core Test",
+        "run_id": 46682165542,
+        "status": "IN_PROGRESS at 2026-12-01T15:48Z; typecheck, Editor core, Forms schema/routes, Forms Inspector/public-page Chromium, offline D1 ledger, private R2 media API, Chromium setup, SANCI showcase unit/Chromium, and isolated Worker media-upload integration steps passed. Editor browser layout regression is running; following WEB-013 mobile, schedule, domain, Brand Kit and admin-home steps not yet verified."
+      }
+    ],
+    "extra_ci_rerun_or_dispatch": false
+  },
+  "cost_and_mutation": {
+    "new_paid_service_or_intentionally_incurred_huf": 0,
+    "cloudflare_build_minutes_limit_reached": "UNVERIFIED",
+    "provider_billing_status": "UNVERIFIED",
+    "production_d1_migration_or_data_write": false,
+    "production_r2_operation_or_deletion": false,
+    "dependency_change": false,
+    "manual_ci_dispatch_or_rerun": false
+  },
+  "acceptance": {
+    "file_input_help_accessibility_regression_slice": "PASS; both authored help and upload instructions are now preserved in aria-describedby.",
+    "d06": "OPEN / NOT CERTIFIED",
+    "full_d_block": "OPEN / NOT CERTIFIED",
+    "full_visual_editor": "OPEN / NOT CERTIFIED; manual/physical acceptance deferred until full editor scope is implemented.",
+    "save_publish_separation": "PRESERVED; no save or publish flow changed.",
+    "scope_limit": "This closes one public Forms file-field accessibility/rendering regression only; it does not certify WEB-020's complete form lifecycle, 77.44.7.D, D-06, D-01–D-07 or the full Visual Editor. The exact-SHA Editor Core workflow remains in progress."
+  },
+  "metrics_run": "docs/evidence/dev-metrics/runs/2026-12-01/20261201153410-a4ba625d.json"
+}

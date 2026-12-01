@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261201153410-a4ba625d",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-01T15:34:10.960Z",
+  "finished_at": "2026-12-01T15:46:02.359Z",
+  "wall_seconds": 711,
+  "paused_seconds": 0,
+  "measured_seconds": 711,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Fixed public file-input accessibility: preserve authored help and upload status in aria-describedby. Local Forms/browser and plan gates passed; exact-SHA deploy, health and asset hash smoke verified. Hosted Editor Core Actions still running; D-06 remains open.",
+  "evidence": [
+    "docs/evidence/editor-d06-file-upload-help-accessibility-2026-12-01.json"
+  ],
+  "checks": "forms_browser=24/24; upload_browser=9/9; forms_unit=7/7; typecheck=PASS; plan_contract=17/17; wrangler_dry_run=PASS; production_smoke=PASS",
+  "started_revision": "502ba7ee19594e2f381f3ab9d6b8df26c840a6c2",
+  "finished_revision": "e34979475eb708bb19febab6b43266f6413e2bfd",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
