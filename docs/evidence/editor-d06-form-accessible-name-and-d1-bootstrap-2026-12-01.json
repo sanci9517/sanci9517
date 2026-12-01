@@ -1,0 +1,190 @@
+{
+  "schema_version": 1,
+  "evidence_id": "editor-d06-form-accessible-name-and-d1-bootstrap-2026-12-01",
+  "recorded_at": "2026-12-01T13:32:42Z",
+  "plan_point": "77.44 / WEB-011 -> 77.44.7.D / D-06",
+  "status": "PARTIAL_RELEASE_EDITOR_CORE_LAYOUT_PENDING",
+  "branch": "v2/foundation",
+  "runtime_release": {
+    "source_sha": "1719d3129bf063eb56a1d45910cabfaefd24052a",
+    "parent_sha": "fb08bf08c848afb54b8d9905da288acf8f43c358",
+    "commit_message": "fix(editor): configure form accessible name",
+    "push": "Normal fast-forward push; GitHub Branch API verified this exact SHA at v2/foundation.",
+    "change": "The Forms Inspector now edits the existing Page Model props.ariaLabel used by the public form region. The label is bounded to 160 characters and blank values retain the existing fallback to the layer name. It uses the existing node update route and does not call Forms Save/Publish or Page Publish.",
+    "changed_runtime_assets": [
+      "public/editor-v2/app.js",
+      "public/editor-v2/ui/forms-inspector.js"
+    ],
+    "regression_test": "tests/browser/editor-forms-inspector.test.js verifies the accessible name is written to node and draft props, maxLength=160, and no Forms Save/Publish or page publication action is invoked. Public-page Chromium coverage already verifies the accessible region name.",
+    "local_checks": {
+      "npm run test:forms:browser": "3 files / 23 tests PASS (public page 17, Forms Inspector 5, Admin inbox 1) after rerunning with local loopback permission; the sandbox-only first attempt failed to bind 127.0.0.1 with EPERM.",
+      "npm run test:forms": "7/7 test files PASS",
+      "npm run test:editor": "25/25 files PASS; preferences 12/12; runner 4/4",
+      "npm run typecheck": "PASS",
+      "npm run test:web013:migration-gate": "PASS",
+      "canonical_plan": "PASS: complete 13-file master and 396 feature mappings",
+      "plan_contract": "PASS: 17/17",
+      "traceability": "PASS: 396/396 source mappings after regeneration",
+      "active_point": "PASS: 77.44.7.D / OPEN / NOT_CERTIFIED; 149 PARTIAL_SOURCE and 247 UNVERIFIED are source inventory, not acceptance",
+      "syntax_and_diff_check": "PASS",
+      "wrangler_dry_run": "Wrangler 4.130.0 exit 0; read 206 assets, 535.11 KiB / 130.47 KiB gzip, no deploy. EROFS diagnostic-log warning did not change dry-run exit status."
+    },
+    "production_d1_preflight": {
+      "interface": "Cloudflare D1 Query API",
+      "sql": "SELECT (SELECT COUNT(*) FROM d1_migrations) AS migration_count, (SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1) AS latest_migration, (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%') AS application_table_count, (SELECT COUNT(*) FROM forms) AS forms_count, (SELECT COUNT(*) FROM form_submissions) AS submissions_count;",
+      "migration_count": 39,
+      "latest_migration": "0033_forms_submission_uploads.sql",
+      "application_table_count": 38,
+      "forms_count": 1,
+      "submissions_count": 0,
+      "rows_read": 214,
+      "rows_written": 0,
+      "changes": 0,
+      "changed_db": false,
+      "size_after_bytes": 3923968,
+      "result_region": "EEUR / FRA / primary",
+      "note": "One SELECT only; no migration or D1 write was run."
+    },
+    "cloudflare_release": {
+      "build_id": "5d057315-ffd9-43eb-a8c7-81ae34dfc1fb",
+      "build_source_sha": "1719d3129bf063eb56a1d45910cabfaefd24052a",
+      "build_outcome": "success",
+      "build_command": "npm run typecheck",
+      "deploy_command": "npm run deploy:safe",
+      "deployment_id": "8e1f4e55-6a55-4d04-b3c1-7a0072794e65",
+      "worker_version_id": "a9c6ca17-2901-40e5-b2bc-d91210073ace",
+      "worker_version_number": 4280,
+      "traffic_percent": 100,
+      "exact_sha_production_smoke_run": 46653418198,
+      "production_health": "HTTP 200",
+      "asset_hashes": {
+        "public/editor-v2/app.js": {
+          "sha256": "176dfcaa7a4fb4593754a71672f5948e6a5d1641bf9edb87a9b410b8052b3322",
+          "production_match": true
+        },
+        "public/editor-v2/ui/forms-inspector.js": {
+          "sha256": "0c45498d42e1c30951ed4faa08e77388b049471ccf3082b2c2de44e579c42860",
+          "production_match": true
+        }
+      },
+      "direct_source_smoke": "SUCCESS: exact source SHA, HTTP 200 /api/health and all configured public bundle hashes match."
+    },
+    "exact_sha_checks": {
+      "workers_build": "SUCCESS",
+      "source_audit": "SUCCESS",
+      "canonical_plan": "SUCCESS",
+      "verify_f0": "SUCCESS",
+      "production_source_smoke": "SUCCESS",
+      "twitch_integration": "SUCCESS",
+      "editor_core_run": {
+        "run_id": 46654390795,
+        "status": "FAILURE",
+        "failing_step": "Test offline D1 ledger reconciliation and bootstrap",
+        "cause": "SQLite could not prepare the child INSERT because bootstrap_sql emitted composite parent UNIQUE indexes after data; the seed schema object count also remained hard-coded at 59 after manual 0033 grew it to 72. This is a D1 restore/test harness issue, not a public Forms regression.",
+        "job_id": 142666800745,
+        "head_sha": "e8dc104efdb67c284d8b2980a880e54e66949969",
+        "status_at_capture": "IN_PROGRESS",
+        "current_step": "Run Editor browser layout regression",
+        "completed_steps_before_current": 15,
+        "current_step_started_at": "2026-12-01T13:19:34Z",
+        "note": "The D1 bootstrap step and all preceding Editor Core steps are SUCCESS. The exact-SHA layout test is still running; later WEB-013/schedule/domain/Brand Kit/Admin steps are pending, so hosted Editor Core is not PASS."
+      }
+    }
+  },
+  "d1_bootstrap_fix": {
+    "source_sha": "e8dc104efdb67c284d8b2980a880e54e66949969",
+    "parent_sha": "1719d3129bf063eb56a1d45910cabfaefd24052a",
+    "commit_message": "fix(d1): order bootstrap unique indexes before data",
+    "push": "Normal fast-forward push; GitHub Branch API verified exact v2/foundation head.",
+    "code": "The offline bootstrap SQL now creates unique parent indexes after all table definitions but before data insertion, so SQLite can resolve composite FK target keys when child INSERT statements are prepared. The evidence assertion was updated from 59 to the current reviewed schema count 72.",
+    "local_checks": {
+      "python3 tests/d1-ledger-reconciliation.test.py": "11/11 PASS",
+      "node tests/d1-ledger-miniflare.mjs": "PASS: actual local D1 reconciliation, idempotence, rollback and schema-drift protections",
+      "python3 tests/d1-restore-order.test.py": "PASS",
+      "node tests/d1-restore-order-miniflare.mjs": "PASS: restored schema, data, constraints and triggers preserved",
+      "canonical_plan": "PASS: 13-file master / 396 mappings",
+      "plan_contract": "PASS: 17/17",
+      "traceability": "PASS: 396/396",
+      "active_point": "PASS: 77.44.7.D / OPEN / NOT_CERTIFIED",
+      "migration_safety_gate": "PASS",
+      "diff_check": "PASS"
+    },
+    "cloudflare_build_filter": {
+      "reason": "scripts/d1/** contains offline database tooling rather than Worker runtime; deploying the Worker for its maintenance tests would be redundant.",
+      "verified_production_path_excludes": [
+        "docs/**",
+        "tests/**",
+        "AGENTS.md",
+        ".github/workflows/**",
+        "scripts/d1/**"
+      ],
+      "build_command_preserved": "npm run typecheck",
+      "deploy_command_preserved": "npm run deploy:safe",
+      "branch_preserved": "v2/foundation",
+      "auto_build_preserved": true,
+      "readback_verified": true
+    },
+    "no_redundant_worker_deploy": "Cloudflare latest build and deployment API readbacks still show build 5d057315... for runtime SHA 1719d312... and Worker a9c6ca17... at 100%; no build/deployment was created for scripts/d1-only SHA e8dc104e... .",
+    "exact_sha_ci": {
+      "head_sha": "e8dc104efdb67c284d8b2980a880e54e66949969",
+      "captured_at": "2026-12-01T13:32:42Z",
+      "checks": [
+        {
+          "name": "editor-core",
+          "status": "in_progress",
+          "conclusion": null,
+          "run_id": 46654390795,
+          "active_step": "Run Editor browser layout regression"
+        },
+        {
+          "name": "twitch-integration",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46654390350
+        },
+        {
+          "name": "canonical-plan",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46654390343
+        },
+        {
+          "name": "verify",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46654390253
+        },
+        {
+          "name": "source-audit",
+          "status": "completed",
+          "conclusion": "success",
+          "run_id": 46654390090
+        }
+      ],
+      "overall": "PENDING / NOT CERTIFIED"
+    },
+    "production_runtime_readback": {
+      "latest_deployment_id": "8e1f4e55-6a55-4d04-b3c1-7a0072794e65",
+      "latest_deployment_created_on": "2026-12-01T13:10:27.759989Z",
+      "worker_version_id": "a9c6ca17-2901-40e5-b2bc-d91210073ace",
+      "traffic_percent": 100,
+      "runtime_source_sha": "1719d3129bf063eb56a1d45910cabfaefd24052a",
+      "e8dc104e_worker_build_or_deployment": "none; D1 tooling path excluded by verified Cloudflare path filter"
+    }
+  },
+  "cost_and_mutation": {
+    "new_paid_service_or_intentionally_incurred_huf": 0,
+    "cloudflare_build_minutes_limit_reached": false,
+    "provider_billing_status": "UNVERIFIED",
+    "production_d1_migration_or_data_write": false,
+    "production_r2_operation_or_deletion": false,
+    "manual_ci_dispatch_or_rerun": false
+  },
+  "acceptance": {
+    "d06": "OPEN / NOT CERTIFIED",
+    "full_d_block": "OPEN / NOT CERTIFIED",
+    "full_visual_editor": "OPEN / NOT CERTIFIED; complete-editor manual/physical acceptance remains deferred",
+    "save_publish_separation": "PRESERVED",
+    "scope_limit": "This implements one Forms Editor accessibility field and repairs the offline D1 schema-bootstrap verifier surfaced by exact-SHA CI. Neither change certifies the complete Forms lifecycle, D-06, full D block, or Visual Editor."
+  }
+}
