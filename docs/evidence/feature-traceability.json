@@ -136,7 +136,7 @@
     "tests/browser/editor-legacy-media-parity.test.js": "5c18bea8a369b73bcf1f11a7993a8847021c72f8b51ed542f21942593176ecb0",
     "tests/browser/editor-page-load-recovery.test.js": "5031d196e6c81f584a3a114d77811b06bc5a20c2a5be94890ef202ca0052658d",
     "tests/browser/editor-structured-content.test.js": "5ab03af4009e9cc697de7ef183a8c8232ef349ace10942b9137e96ac9f4e5c32",
-    "tests/browser/editor-template-start.test.js": "4924f607f90163e38053c117a37f30b50ee78b492cf31abe963f2b4669c5ecf0",
+    "tests/browser/editor-template-start.test.js": "2a5fbeeace8f24d1d368c9964440621db991eac0f76b39b7fbe0629bf6bbca39",
     "tests/browser/editor-workspace-appearance.test.js": "319878f9194874a270fea988a29b115c21a5c16ed9c315847f21421064e0aeb8",
     "tests/editor-content-profiles.test.js": "632eddbe8acb71253a763405bb2eed4776d1540f0407f0aafec0f7b73a2f89c9",
     "tests/editor-palette-preferences.test.js": "0cb5936206853a59ebaaebd681dc28d8c959049eadb89d5c15844250aaedbf4e",

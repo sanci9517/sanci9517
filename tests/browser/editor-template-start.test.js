@@ -4,13 +4,19 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
 import { chromium } from 'playwright';
-import { createDocument } from '../../public/editor-v2/core/schema.js';
+import { createDocument, createNode, NODE_TYPES } from '../../public/editor-v2/core/schema.js';
 import { assertValidEditorDocument } from '../../public/editor-v2/core/validation.js';
 
 test('EDT-041 previews and cancels safely, then creates a remapped draft without publishing', async t => {
   const original = createDocument();
   const originalId = original.activePageId;
   const originalPage = original.pages[originalId];
+  const rootNode = originalPage.nodes[originalPage.rootId];
+  const existingTextNode = createNode(NODE_TYPES.TEXT, {
+    name: 'Meglévő tartalom', parentId: rootNode.id, props: { text: 'Publikált szöveg' }
+  });
+  originalPage.nodes[existingTextNode.id] = existingTextNode;
+  rootNode.children.push(existingTextNode.id);
   originalPage.slug = 'existing-home'; originalPage.name = 'Meglévő oldal'; originalPage.status = 'published';
   const originalPublishedBytes = JSON.stringify(original);
   const documents = new Map([[originalId, original]]);
@@ -63,7 +69,42 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   editor.setDefaultTimeout(10000);
   await editor.goto(`${base}/editor-v2/index.html`);
   await editor.waitForFunction(() => document.querySelector('#saveStatus')?.textContent === 'Mentve');
+  const existingText = editor.locator(`.plain-text-editor[data-text-node-id="${existingTextNode.id}"]`);
+  await editor.locator(`.node[data-node-id="${existingTextNode.id}"]`).click();
+  if (!await editor.locator('#inspectorBody').isVisible()) await editor.locator('#openInspector').click();
+  await editor.locator('.inspector-tabs button').nth(1).click();
+  await existingText.fill('Nem mentett helyi módosítás');
+  await editor.waitForFunction(() => document.querySelector('#saveStatus')?.textContent?.includes('Nem mentett módosítás'));
+
   const dialog = editor.locator('#newPageDialog');
+  const ensurePagesPanelVisible = async () => {
+    const panel = editor.locator('#leftPanelPages');
+    if (!await panel.isVisible()) await editor.locator('#editorMenu').click();
+    if (!await panel.isVisible()) await editor.locator('#leftTabPages').click();
+    await panel.waitFor({ state: 'visible' });
+  };
+  const assertTemplateStartBlocked = async button => {
+    await button.click();
+    await editor.waitForFunction(() => document.querySelector('#saveStatus')?.textContent?.includes('Előbb mentsd az aktuális módosításokat'));
+    assert.equal(await dialog.evaluate(element => element.open), false,
+      'template start must not open over an unsaved page draft');
+    assert.equal(await existingText.inputValue(), 'Nem mentett helyi módosítás',
+      'the dirty Editor control remains intact after a blocked template start');
+    assert.match(await editor.locator(`.node[data-node-id="${existingTextNode.id}"]`).innerText(), /Nem mentett helyi módosítás/,
+      'the Canvas keeps the same unsaved content');
+    assert.equal(pageCreates.length, 0, 'a blocked template start does not create a page');
+    assert.equal(editorWrites.length, 0, 'a blocked template start does not Save or Publish the active page');
+  };
+  await assertTemplateStartBlocked(editor.locator('#newPage'));
+  await ensurePagesPanelVisible();
+  await assertTemplateStartBlocked(editor.locator('#newPagePanel'));
+
+  await editor.locator('#save').click();
+  await editor.waitForFunction(() => document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(editorWrites.length, 1, 'only the explicit Save resolves the dirty-page guard');
+  assert.equal(editorWrites[0].publish, false, 'the recovery Save is not a Publish');
+  editorWrites.length = 0;
+
   await editor.locator('#newPage').click();
   assert.equal(await dialog.evaluate(element => element.open), true);
   assert.equal(await editor.locator('#newPageTemplates [role="radio"][aria-checked="true"]').getAttribute('data-template-id'), 'blank-page');
@@ -108,8 +149,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.ok(nodes.some(node => node.props?.text === 'Következő adások'), 'the selected schedule template is in the active canvas document');
   assert.ok(nodes.some(node => node.props?.text === 'Írd ide a napot és az időpontot.'), 'schedule cards contain editable prompts instead of invented times');
   assert.ok(nodes.every(node => !JSON.stringify(node.props || {}).includes('http') && !Object.hasOwn(node.props || {}, 'assetId')), 'schedule content assumes no unverified channel URLs or private media');
-  await editor.locator('#editorMenu').click();
-  await editor.locator('#leftPanelPages').waitFor({ state: 'visible' });
+  await ensurePagesPanelVisible();
   editor.once('dialog', prompt => prompt.accept());
   await editor.locator('.page-row').filter({ hasText: 'SANCI9517 bemutatkozás' }).locator('.page-delete').click();
   await editor.waitForFunction(() => document.querySelectorAll('#pageSelect option').length === 1);

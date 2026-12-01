@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261201031410-cdbe2ae3",
+  "task": "77.44.7.D-EDT-041",
+  "trigger": "manual",
+  "started_at": "2026-12-01T03:14:10.214Z",
+  "abandoned_at": "2026-12-01T03:18:22.041Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Session remained pending across turn boundary; active duration not verifiable",
+  "started_revision": "d1d98be31c57d841c925d2713bccf7125a3e74e8",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

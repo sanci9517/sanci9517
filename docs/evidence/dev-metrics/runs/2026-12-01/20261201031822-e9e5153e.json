@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261201031822-e9e5153e",
+  "task": "77.44.7.D-EDT-041",
+  "trigger": "manual",
+  "started_at": "2026-12-01T03:18:22.091Z",
+  "finished_at": "2026-12-01T03:23:51.474Z",
+  "wall_seconds": 329,
+  "paused_seconds": 0,
+  "measured_seconds": 329,
+  "status": "pass",
+  "kind": "test",
+  "summary": "EDT-041 dirty-template start protection covered by passing Chromium regression for both entry points; no runtime change. Exact runtime CI remains pending.",
+  "evidence": [
+    "tests/browser/editor-template-start.test.js",
+    "docs/evidence/editor-edt041-dirty-template-guard-2026-12-01.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "d1d98be31c57d841c925d2713bccf7125a3e74e8",
+  "finished_revision": "d1d98be31c57d841c925d2713bccf7125a3e74e8",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
