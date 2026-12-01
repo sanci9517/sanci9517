@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "feature": "77.44.7.D Forms file upload retry after a transient upload failure",
+  "recorded_at": "2026-12-01T10:33:00Z",
+  "branch": "v2/foundation",
+  "source_commit": {"sha":"c220f7873b83ba9129df82bcff3e2604e32d7870","parent_sha":"75373309b780cfac6dc90e33f09c3c7846ae9535","message":"fix(forms): allow retry after upload failure","push":"GitHub branch head was re-read as 75373309 before push; normal fast-forward update succeeded and returned c220f787"},
+  "change": {
+    "before": "A failed POST /api/public/forms/uploads set a persistent customError on the file input. The browser then blocked the next submit before the handler could retry the same file.",
+    "after": "The file input remains natively valid after the transient transport failure. A role=status message remains associated with the file field and the form status explains that retry is available. The next submit retries the same selected file; no failed upload is attached to the form submission.",
+    "save_publish_separation_preserved": true,
+    "production_schema_or_storage_change": false
+  },
+  "files": ["public/assets/page-renderer.js","public/visual-page.html","tests/browser/editor-forms-uploads.test.js","tests/editor-public-asset-cache-bust.test.js","docs/evidence/feature-traceability.json"],
+  "regression": {
+    "before_fix": "The new Chromium test first reached the one-shot 503 upload failure and confirmed that no form submission occurred; clicking submit again with the same file timed out waiting for success because the browser suppressed the submit event.",
+    "after_fix": "CHROMIUM_PATH=/usr/bin/chromium node --test --test-concurrency=1 tests/browser/editor-forms-uploads.test.js: 8/8 pass, including the same-file retry regression."
+  },
+  "verification": {
+    "forms_browser_suite": "npm run test:forms:browser: 23/23 pass (public forms 17/17, inspector 5/5, admin inbox 1/1).",
+    "forms_upload_lifecycle_browser": "8/8 pass.",
+    "forms_unit_and_route_suite": "npm run test:forms: 77/77 pass.",
+    "editor_core_local": "npm run test:editor: preferences 12/12, runner 4/4, editor core 25/25 pass.",
+    "typecheck": "PASS",
+    "migration_safety_gate": "PASS; deploy:safe does not apply D1 migrations.",
+    "cache_bust_contract": "4/4 pass.",
+    "canonical_plan": "PASS; 13 canonical master files and 396 feature mappings; acceptance not certified.",
+    "plan_contract": "PASS.",
+    "active_point_audit": "PASS; cursor remains 77.44.7.D and functional acceptance is NOT_CERTIFIED.",
+    "traceability": "PASS; 396/396 mappings after regeneration.",
+    "javascript_syntax_and_diff_check": "PASS.",
+    "wrangler_dry_run": "PASS; Wrangler 4.130.0 read 206 assets (535.19 KiB, 130.47 KiB gzip) and exited without deployment."
+  },
+  "production_d1_preflight": {"interface":"Cloudflare D1 Query API","sql":"SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 8","latest_migration":"0032_forms_service.sql","rows_read":8,"rows_written":0,"changes":0,"changed_db":false},
+  "release": {
+    "cloudflare_build_uuid":"1ff8d0cf-652b-4736-9976-d7d79f1b3b8d","build_outcome":"success","build_command":"npm run typecheck","deploy_command":"npm run deploy:safe","deployed_worker_version":"13354a85-9724-45a8-a7ce-e3d106dcfa05","deployment_id":"931ebb8c-c944-40a8-a04f-c77af8e22495","traffic_percent":100,
+    "health":{"http_status":200,"body":{"ok":true,"service":"sanci9517-streamer-brand","version":"2.0.0","server":"cloudflare-worker"}},
+    "public_asset_sha256":{
+      "public/assets/page-renderer.js":{"source":"3537064595d51d7a1703ef7c2d1d87a50151a491462c2c81687ff483ffe2a499","production":"3537064595d51d7a1703ef7c2d1d87a50151a491462c2c81687ff483ffe2a499","match":true},
+      "public/visual-page.html":{"source":"37fb65ce289a0f99dba20d83b53870ea12799c80a69e0bcc118079f266f87d7e","production":"37fb65ce289a0f99dba20d83b53870ea12799c80a69e0bcc118079f266f87d7e","match":true}
+    }
+  },
+  "github_actions_exact_sha": {
+    "Production Worker source smoke #46626615308":"success","Twitch Integration Check #46626615382":"success","F0 baseline checks #46626615435":"success","Canonical Creator Platform Plan #46626615439":"success","Canonical Plan Active Point Audit #46626615229":"success",
+    "Editor Core Test #46626615294":{"status":"in_progress","last_observed_step":"Run Editor browser layout regression","remaining_steps":["WEB-013 Admin mobile","schedule","domain","Brand Kit","Admin home"]}
+  },
+  "cost_and_limits":{"additional_paid_cost_huf":0,"billing_status":"UNVERIFIED","production_d1_migration_or_write":false,"production_r2_mutation_or_deletion":false,"extra_ci_rerun_or_dispatch":false},
+  "acceptance":{"d06":"OPEN / NOT_CERTIFIED","full_visual_editor":"OPEN / NOT_CERTIFIED; manual and physical acceptance deferred until the complete Editor is ready","scope_limit":"This closes one public Forms retry regression only; it is not overall Forms, D-06, or Editor acceptance."}
+}

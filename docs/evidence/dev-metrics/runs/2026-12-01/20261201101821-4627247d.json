@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261201101821-4627247d",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-01T10:18:21.412Z",
+  "finished_at": "2026-12-01T10:30:46.959Z",
+  "wall_seconds": 746,
+  "paused_seconds": 0,
+  "measured_seconds": 746,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "D-06 public Forms transient upload retry fixed and deployed; exact-SHA Editor Core CI remains in progress, so acceptance is not certified.",
+  "evidence": [
+    "docs/evidence/editor-d06-forms-upload-retry-2026-12-01.json"
+  ],
+  "checks": "focused Chromium regression failed before fix and passed after; Forms browser 23/23, upload lifecycle 8/8, Forms unit 77/77, Editor 25/25, preferences 12/12, runner 4/4, typecheck, migration gate, canonical plan, plan contract, active-point audit, traceability, Wrangler dry-run all passed; exact-SHA CI 5/6 workflows complete and Editor Core pending.",
+  "started_revision": "75373309b780cfac6dc90e33f09c3c7846ae9535",
+  "finished_revision": "c220f7873b83ba9129df82bcff3e2604e32d7870",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
