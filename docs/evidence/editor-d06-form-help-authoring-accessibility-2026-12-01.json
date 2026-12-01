@@ -1,0 +1,65 @@
+{
+  "schema_version": 1,
+  "evidence_id": "editor-d06-form-help-authoring-accessibility-2026-12-01",
+  "recorded_at": "2026-12-01T14:32:51Z",
+  "metrics_run": "docs/evidence/dev-metrics/runs/2026-12-01/20261201143218-9e645dac.json",
+  "plan_point": "77.44 / WEB-011 -> 77.44.7.D / D-06 / WEB-020",
+  "status": "TEST_ONLY_BROWSER_ACCEPTANCE_COVERAGE_PASS_RUNTIME_UNCHANGED",
+  "branch_target": "v2/foundation",
+  "runtime_baseline": {
+    "source_sha": "9be4a1f2045c37eeabb6f99de1059c7523abfd61",
+    "source_feature": "Public single-checkbox help text is rendered safely and associated with aria-describedby.",
+    "latest_deployment_readback": {
+      "deployment_id": "021c9088-851f-463b-9f73-5abda072ee4d",
+      "created_on": "2026-12-01T14:15:46.275722Z",
+      "worker_version_id": "d6fddc56-8a04-46d6-9289-3459862f8aa5",
+      "traffic_percent": 100,
+      "verified_at": "2026-12-01T14:32:51Z",
+      "method": "Read-only Cloudflare Workers deployments API GET; no deployment or mutation."
+    },
+    "runtime_modified": false,
+    "production_health_retested": false,
+    "production_asset_hashes_retested": false
+  },
+  "test_changes": {
+    "tests/browser/editor-form-public-page.test.js": {
+      "sha256": "47799169ef65efd4a707ec4ad458cace531023c19a2a343ce22ec5d860a523c7",
+      "coverage": "A required single checkbox with HTML-like help copy exposes both its visible safe-text help and inline validation error through aria-describedby. After checking it, the invalid state/error reference clears while the help reference remains; no request is submitted automatically."
+    },
+    "tests/browser/editor-forms-inspector.test.js": {
+      "sha256": "d692b089d3ece7db6f6c3d05a5e977b1517c1dcc9b16ed6f739e98b02a6bb4f0",
+      "coverage": "Field help authored in the Forms Inspector appears in the inert preview as text, cannot inject markup, triggers neither implicit form Save nor Publish, and survives explicit versioned form Save despite field-type edits."
+    }
+  },
+  "verification": {
+    "sandbox_attempt": "The default sandbox rejected the tests' local 127.0.0.1 listener with EPERM before the browser cases could run; this is an environment block, not a product assertion result.",
+    "approved_loopback_run": "python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 tests/browser/editor-form-public-page.test.js tests/browser/editor-forms-inspector.test.js",
+    "results": {
+      "editor-form-public-page.test.js": "18/18 PASS",
+      "editor-forms-inspector.test.js": "5/5 PASS",
+      "combined": "23/23 PASS"
+    },
+    "modified_runtime_sources": false,
+    "full_forms_suite_rerun": false,
+    "exact_sha_github_ci_rerun_or_dispatch": false,
+    "worker_deploy": false,
+    "production_d1_operation": false,
+    "production_r2_operation": false,
+    "git_diff_check": "PASS"
+  },
+  "cost_and_mutation": {
+    "new_paid_service_or_intentionally_incurred_huf": 0,
+    "provider_billing_status": "UNVERIFIED",
+    "production_data_mutation": false,
+    "production_r2_mutation": false,
+    "dependency_change": false
+  },
+  "acceptance": {
+    "form_help_authoring_and_public_accessibility_regression_slice": "PASS for the two listed Chromium test files only.",
+    "d06": "OPEN / NOT CERTIFIED",
+    "full_d_block": "OPEN / NOT CERTIFIED",
+    "full_visual_editor": "OPEN / NOT CERTIFIED; manual/physical acceptance deferred until the full Editor scope is implemented.",
+    "save_publish_separation": "PRESERVED and covered: editing and preview do not submit or publish; only explicit form Save persists the draft.",
+    "scope_limit": "Test/evidence follow-up only; no runtime source or production behavior changed."
+  }
+}

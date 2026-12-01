@@ -145,6 +145,14 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   const fieldIds = () => cards.evaluateAll(elements => elements.map(element => element.dataset.formFieldId));
   assert.equal(await cards.nth(0).getByRole("button", { name: 'Mező feljebb: E-mail "creator"' }).isDisabled(), true,
     "the first field cannot move above the start of the ordered schema");
+  const fieldHelpText = 'Kizárólag kapcsolattartásra használjuk. <img src=x onerror=alert(1)>';
+  const fieldHelp = cards.nth(0).getByLabel("Súgó a mezőhöz");
+  await fieldHelp.fill(fieldHelpText);
+  const helpPreview = preview.locator(".form-inspector-preview-field").first().locator("small");
+  assert.equal(await helpPreview.textContent(), fieldHelpText, "help copy appears in the live draft preview as text");
+  assert.equal(await helpPreview.locator("img").count(), 0, "Inspector help copy is inert text, never markup");
+  assert.deepEqual(formActions, [], "editing field help does not implicitly save or publish the form");
+  assert.equal(publishedVersion, null);
   assert.equal(await cards.nth(2).getByRole("button", { name: "Mező lejjebb: Üzenet" }).isDisabled(), true,
     "the last field cannot move beyond the schema boundary");
   await cards.nth(0).getByRole("button", { name: 'Mező lejjebb: E-mail "creator"' }).click();
@@ -316,6 +324,8 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).click();
   await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v2" }).waitFor();
   assert.equal(storedDefinition.retentionDays, 365, "Save persists the same normalized retention value shown in the control");
+  assert.equal(storedDefinition.fields.find(field => field.id === "email").helpText, fieldHelpText,
+    "explicit Save preserves the field help with the versioned form definition");
   assert.deepEqual(storedDefinition.fields.map(field => field.type), ["select", "slider"]);
   assert.deepEqual(storedDefinition.fields.map(field => field.id), ["email", "field-3"],
     "the saved field order persists through explicit save after reordering");

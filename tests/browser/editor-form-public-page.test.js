@@ -737,7 +737,9 @@ test('invalid public form exposes a focused accessible error summary and field a
 test('single checkbox help text is visible and included in its accessible description', async t => {
   const definition = structuredClone(formDefinition);
   const helpText = 'Bármikor leiratkozhatsz. <img src=x onerror="document.body.dataset.xss=1">';
-  definition.fields.find(field => field.id === 'updates').helpText = helpText;
+  const updatesField = definition.fields.find(field => field.id === 'updates');
+  updatesField.helpText = helpText;
+  updatesField.required = true;
   const f = await fixture(t, { definitionOverride: definition });
   await f.page.goto(f.base + '/p/forms-test');
   const region = f.page.getByRole('region', { name: 'Írj a Sanci9517-nek' });
@@ -751,6 +753,18 @@ test('single checkbox help text is visible and included in its accessible descri
   assert.equal(await help.locator('img').count(), 0, 'help content cannot inject markup');
   assert.equal(await f.page.locator('body').getAttribute('data-xss'), null);
   assert.equal(f.submissions.length, 0, 'rendering field help does not submit the form');
+
+  await region.getByRole('button', { name: 'Küldés' }).click();
+  assert.equal(f.submissions.length, 0, 'the required checkbox remains protected by client validation');
+  const invalidDescription = (await checkbox.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+  assert.ok(invalidDescription.includes(describedBy[0]), 'validation preserves the field help relationship');
+  const errorId = invalidDescription.find(id => id.endsWith('-error'));
+  assert.ok(errorId, 'the invalid checkbox also references its inline error');
+  await checkbox.check();
+  assert.equal(await checkbox.getAttribute('aria-invalid'), null, 'the corrected checkbox clears its invalid state');
+  assert.deepEqual((await checkbox.getAttribute('aria-describedby')).split(/\s+/).filter(Boolean), describedBy,
+    'correcting the field removes only the error description and keeps its configured help');
+  assert.equal(f.submissions.length, 0, 'field validation changes do not submit automatically');
 });
 
 test('EDT-039 Form actions run only after an accepted public submission', async t => {
