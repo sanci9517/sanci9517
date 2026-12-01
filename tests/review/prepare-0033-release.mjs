@@ -61,7 +61,7 @@ export function build0033ReleaseStatements() {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv.length !== 3 || process.argv[2] !== "--print") {
-    process.stderr.write("Usage: node tests/review/prepare-0033-release.mjs --print (review-only sequential D1 statements)\n");
+    process.stderr.write("Usage: node tests/review/prepare-0033-release.mjs --print (sequential idempotent D1 statement plan)\n");
     process.exitCode = 2;
   } else {
     process.stdout.write(JSON.stringify({ mode: "sequential-idempotent", statements: build0033ReleaseStatements().map(sql => ({ sql })) }, null, 2) + "\n");

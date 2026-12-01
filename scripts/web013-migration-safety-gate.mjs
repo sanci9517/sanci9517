@@ -1,10 +1,9 @@
 /**
  * WEB-013 migration safety gate.
  *
- * Production received 0025-0032 through the reviewed manual release chain.
- * Applied manual migrations stay outside automatic migrations. The hash-pinned
- * 0033 Forms upload migration is a manual-release candidate; it remains review-only
- * until its production D1 migration is explicitly approved and verified.
+ * Production received manual migrations 0025-0033 through reviewed, hash-pinned releases.
+ * Applied manual migrations stay outside automatic migrations. The 0033 Forms upload
+ * migration is recorded in the manual ledger after its verified production D1 apply.
  * The 0025 SQL is a one-shot table rebuild. No part of this manual chain
  * may be copied into automatic migrations unchanged.
  *
@@ -34,21 +33,20 @@ const formsCandidate = readFileSync(resolve(root,"scripts/pending/0032_forms_ser
 const formsUploadsCandidate = readFileSync(resolve(root,"scripts/pending/0033_forms_submission_uploads.sql"),"utf8");
 const manualManifest = JSON.parse(readFileSync(resolve(root, "scripts/d1/manual-migrations.json"), "utf8"));
 const candidateManifest = JSON.parse(readFileSync(resolve(root,"scripts/d1/review-only-candidates.json"),"utf8"));
-const expectedNames = ["0025_site_domains_and_site_slug.sql", "0026_site_memberships.sql", "0027_site_scoped_settings.sql", "0028_media_archive.sql", "0029_media_archive_unicode_additive.sql", "0030_media_library_organization.sql", "0031_media_archive_malformed_json_guard.sql", "0032_forms_service.sql"];
+const expectedNames = ["0025_site_domains_and_site_slug.sql", "0026_site_memberships.sql", "0027_site_scoped_settings.sql", "0028_media_archive.sql", "0029_media_archive_unicode_additive.sql", "0030_media_library_organization.sql", "0031_media_archive_malformed_json_guard.sql", "0032_forms_service.sql", "0033_forms_submission_uploads.sql"];
 const expectedPaths = new Map(expectedNames.map((name,index)=>[name,index===4||index===6?"tests/fixtures/"+name:"scripts/pending/"+name]));
 const formsUploadsName = "0033_forms_submission_uploads.sql";
 const formsUploadsPath = "scripts/pending/0033_forms_submission_uploads.sql";
 const formsUploadsSha256 = "405e28c18c9112724b9f82acad0d11cc8add423be1457d69dd1735771237b3f8";
 if (JSON.stringify(manualManifest.map(entry => entry.name)) !== JSON.stringify(expectedNames)) {
-  throw new Error("Applied/manual migration registry must preserve exactly the currently applied 0025-0032 chain");
+  throw new Error("Applied/manual migration registry must preserve exactly the currently applied 0025-0033 chain");
 }
-if (candidateManifest.length !== 1 ||
-    candidateManifest[0]?.name !== formsUploadsName ||
-    candidateManifest[0]?.path !== formsUploadsPath ||
-    candidateManifest[0]?.sha256 !== formsUploadsSha256 ||
-    manualManifest.some(entry => entry.name === formsUploadsName) ||
+const appliedFormsUploads = manualManifest.find(entry => entry.name === formsUploadsName);
+if (candidateManifest.length !== 0 ||
+    appliedFormsUploads?.path !== formsUploadsPath ||
+    appliedFormsUploads?.sha256 !== formsUploadsSha256 ||
     createHash("sha256").update(formsUploadsCandidate).digest("hex") !== formsUploadsSha256) {
-  throw new Error("0033 Forms uploads must remain the exact hash-pinned review-only manual candidate until its D1 release is applied");
+  throw new Error("0033 Forms uploads must remain the exact hash-pinned applied manual migration after its verified D1 release");
 }
 for (const entry of manualManifest) {
   if (entry.path !== expectedPaths.get(entry.name) ||
@@ -119,4 +117,4 @@ if (!formsUploadsBody.includes("CREATE TABLE form_submission_uploads") ||
     /\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX)|DELETE\s+FROM|INSERT\s+INTO|UPDATE\s+[a-z_]+\s+SET|ALTER\s+TABLE)\b/i.test(formsUploadsBody)) {
   throw new Error("0033 Forms uploads must remain a bounded, tenant/revision-scoped additive manual migration");
 }
-console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual 0025-0032 and review-only candidate 0033 stay hash-pinned and outside automatic migrations. Retention stays manual-only.");
+console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual 0025-0033 stay hash-pinned and outside automatic migrations. Retention stays manual-only.");

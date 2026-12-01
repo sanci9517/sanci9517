@@ -6,8 +6,8 @@ if not __debug__:
     raise RuntimeError('Do not run safety checks with Python -O')
 ROOT = Path(__file__).resolve().parents[2]
 MANIFEST = ROOT / 'scripts/d1/manual-migrations.json'
-EVIDENCE = ROOT / 'docs/evidence/d1-ledger-postflight-2026-11-21.json'
-RELEVANT = {'pages','editor_revisions','page_slug_redirects','site_domains','site_memberships','site_scoped_settings','media','media_folders','media_tags','media_collections','media_asset_tags','media_collection_assets'}
+EVIDENCE = ROOT / 'docs/evidence/d1-ledger-postflight-2026-12-01.json'
+RELEVANT = {'pages','editor_revisions','page_slug_redirects','site_domains','site_memberships','site_scoped_settings','media','media_folders','media_tags','media_collections','media_asset_tags','media_collection_assets','forms','form_revisions','form_submissions','form_submission_rate_limits','form_submission_uploads'}
 PRE_0029_RELEVANT = {'pages','editor_revisions','page_slug_redirects','site_domains','site_memberships','site_scoped_settings','media'}
 PRE_0029_MANUAL_NAMES = {
     '0025_site_domains_and_site_slug.sql',
@@ -129,7 +129,7 @@ def main():
         assert a.output, '--output required'; a.output.write_text(bootstrap_sql()); print('PASS: empty-database-only bootstrap SQL generated'); return
     if a.action=='bootstrap':
         assert a.output and not a.output.exists(), 'Use a new local database path'
-        db=sqlite3.connect(a.output); bootstrap(db); db.close(); print('PASS: fresh local bootstrap through the registered manual 0030 candidate'); return
+        db=sqlite3.connect(a.output); bootstrap(db); db.close(); print('PASS: fresh local bootstrap through the registered manual migration chain'); return
     e=json.loads(a.evidence.read_text()); n=check_evidence(e)
     if a.action=='sql':
         assert a.output, '--output required'; a.output.write_text(reconciliation_sql(e))

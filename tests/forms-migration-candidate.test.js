@@ -22,17 +22,18 @@ function database() {
   return db;
 }
 
-test("0032 stays registered while 0033 is hash-pinned for manual review, not yet applied", () => {
+test("0032 and approved 0033 remain hash-pinned in the applied manual ledger", () => {
   const entry = manualManifest.find(candidate => candidate.name === "0032_forms_service.sql");
   assert.ok(entry);
   assert.equal(entry.path, "scripts/pending/0032_forms_service.sql");
-  assert.deepEqual(candidateManifest, [{
+  assert.deepEqual(candidateManifest, [], "approved 0033 no longer remains a review-only candidate");
+  const uploads = manualManifest.at(-1);
+  assert.deepEqual(uploads, {
     name: "0033_forms_submission_uploads.sql",
     path: "scripts/pending/0033_forms_submission_uploads.sql",
     sha256: createHash("sha256").update(readFileSync(new URL("../scripts/pending/0033_forms_submission_uploads.sql", import.meta.url))).digest("hex")
-  }], "0033 remains review-only until a separately approved production migration");
-  assert.equal(manualManifest.at(-1).name, "0032_forms_service.sql");
-  assert.equal(manualManifest.some(candidate => candidate.name === "0033_forms_submission_uploads.sql"), false);
+  });
+  assert.equal(manualManifest.some(candidate => candidate.name === "0033_forms_submission_uploads.sql"), true);
   assert.equal(createHash("sha256").update(migration).digest("hex"), entry.sha256);
 });
 

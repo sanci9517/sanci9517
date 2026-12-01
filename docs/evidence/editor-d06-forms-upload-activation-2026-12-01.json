@@ -1,0 +1,287 @@
+{
+  "schema_version": 1,
+  "kind": "d06-forms-upload-production-schema-activation",
+  "evidence_id": "editor-d06-forms-upload-activation-2026-12-01",
+  "date_utc": "2026-12-01",
+  "plan_item": "77.44.7.D / D-06 / WEB-020",
+  "scope": "Approved production activation of the already deployed fail-closed private Forms upload schema; no submission or R2 object was created.",
+  "repository": {
+    "full_name": "sanci9517/sanci9517",
+    "branch": "v2/foundation",
+    "base_commit": "776614aba0a4ac0fc6c55c9d45a231f9f61138ce",
+    "candidate_path": "scripts/pending/0033_forms_submission_uploads.sql",
+    "candidate_sha256": "405e28c18c9112724b9f82acad0d11cc8add423be1457d69dd1735771237b3f8"
+  },
+  "owner_authorization": {
+    "date_utc": "2026-12-01",
+    "authorization": "User explicitly authorized production D1 and required work under the condition of no cost; this exact 0033 additive schema operation was performed after a fresh SELECT-only preflight and usage/quota check."
+  },
+  "production_read_only_preflight": {
+    "timestamp_utc": "2026-12-01T12:03:00Z (approx; immediately before statement sequence)",
+    "method": "Cloudflare D1 Query API SELECT/PRAGMA statements only",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "latest_migration": {
+      "id": 38,
+      "name": "0032_forms_service.sql"
+    },
+    "target_objects_before": [],
+    "pages": 11,
+    "form_submissions": 0,
+    "forms": 1,
+    "form_revisions": 1,
+    "quick_check": "ok",
+    "foreign_key_check_rows": 0,
+    "preflight_query_meta": {
+      "rows_written": 0,
+      "changes": 0,
+      "changed_db": false,
+      "size_after_bytes": 3883008
+    },
+    "usage_last_24_hours_before_mutation": {
+      "rows_read": 52471,
+      "rows_written": 0,
+      "queries": 990,
+      "window": "2026-11-30T12:00:00Z through 2026-12-01T12:00:00Z"
+    },
+    "billing_api": "HTTP 403; connected token lacks billing:read. Account plan/billing details were not available."
+  },
+  "migration": {
+    "path": "scripts/pending/0033_forms_submission_uploads.sql",
+    "sha256": "405e28c18c9112724b9f82acad0d11cc8add423be1457d69dd1735771237b3f8",
+    "execution": "Six sequential idempotent API queries from tests/review/prepare-0033-release.mjs --print: five additive CREATE INDEX/TABLE statements followed by guarded 0033 ledger-marker insert. Each statement was individually checked; per-statement safety guard stopped on API error, >1000 rows_written, or >5MB DB size.",
+    "objects_created": [
+      "idx_form_submissions_upload_scope",
+      "idx_pages_upload_scope",
+      "form_submission_uploads",
+      "idx_form_submission_uploads_pending_expiry",
+      "idx_form_submission_uploads_submission"
+    ],
+    "statement_metadata": [
+      {
+        "step": 1,
+        "rows_written": 1,
+        "changes": 0,
+        "changed_db": true,
+        "size_after_bytes": 3887104
+      },
+      {
+        "step": 2,
+        "rows_written": 12,
+        "changes": 0,
+        "changed_db": true,
+        "size_after_bytes": 3895296
+      },
+      {
+        "step": 3,
+        "rows_written": 6,
+        "changes": 0,
+        "changed_db": true,
+        "size_after_bytes": 3915776
+      },
+      {
+        "step": 4,
+        "rows_written": 1,
+        "changes": 0,
+        "changed_db": true,
+        "size_after_bytes": 3919872
+      },
+      {
+        "step": 5,
+        "rows_written": 1,
+        "changes": 0,
+        "changed_db": true,
+        "size_after_bytes": 3923968
+      },
+      {
+        "step": 6,
+        "rows_written": 3,
+        "changes": 1,
+        "changed_db": true,
+        "size_after_bytes": 3923968
+      }
+    ],
+    "total_rows_written_including_schema_and_index_entries": 24,
+    "user_submission_rows_changed": 0,
+    "r2_operations": 0
+  },
+  "production_read_only_postflight": {
+    "latest_migration": {
+      "id": 39,
+      "name": "0033_forms_submission_uploads.sql"
+    },
+    "target_objects": [
+      {
+        "name": "form_submission_uploads",
+        "type": "table"
+      },
+      {
+        "name": "idx_form_submission_uploads_pending_expiry",
+        "type": "index"
+      },
+      {
+        "name": "idx_form_submission_uploads_submission",
+        "type": "index"
+      },
+      {
+        "name": "idx_form_submissions_upload_scope",
+        "type": "index"
+      },
+      {
+        "name": "idx_pages_upload_scope",
+        "type": "index"
+      }
+    ],
+    "form_submissions": 0,
+    "quick_check": "ok",
+    "foreign_key_check_rows": 0,
+    "query_metadata": "Postflight SELECT/PRAGMA statements: rows_written=0, changes=0, changed_db=false; final database size 3923968 bytes (+40960 bytes)."
+  },
+  "quota_and_cost": {
+    "new_cost_huf": 0,
+    "new_paid_service": false,
+    "billing_plan": "UNVERIFIED; billing API scope unavailable",
+    "quota_check": "The last account usage measurement (through 12:18Z) showed 69,823 rows read, 24 rows written, 1,027 queries and 8,896,512 bytes across three D1 databases. Subsequent SELECT/PRAGMA-only pre-push recheck added 2,650 rows read, 5 queries, 0 writes and 0 DB changes, leaving a known minimum of 72,473 reads, 24 writes and 1,032 queries in the rolling window. These values remain below documented included Free limits; exact billing plan remains UNVERIFIED because billing:read is unavailable.",
+    "official_pricing": "https://developers.cloudflare.com/d1/platform/pricing/",
+    "latest_usage_window_including_migration": {
+      "rows_read": 69823,
+      "rows_written": 24,
+      "queries": 1027,
+      "window": "2026-11-30T12:00:00Z through 2026-12-01T12:18:00Z"
+    },
+    "total_account_d1_storage_bytes": 8896512,
+    "storage_databases_count": 3,
+    "included_free_quota_comparison": "Cloudflare documented Workers Free D1 includes 5 million rows read/day, 100000 rows written/day, and 5 GB storage. Measured values are 69823 reads, 24 writes, and 8896512 account-wide stored bytes, all below those included limits. On Paid, those measures are also below the documented included usage. No paid upgrade or overage was invoked.",
+    "usage_after_read_only_recheck": {
+      "additional_rows_read": 2650,
+      "additional_rows_written": 0,
+      "additional_queries": 5,
+      "changes": 0,
+      "changed_db": false,
+      "known_minimum_rows_read": 72473,
+      "known_rows_written": 24,
+      "known_minimum_queries": 1032
+    }
+  },
+  "local_verification": {
+    "npm run test:forms": "PASS 7/7 test files after updating manifest expectations",
+    "node tests/forms-upload-migration-candidate.test.js": "PASS 3/3 tests",
+    "npm run test:web013:migration-gate": "PASS; 0033 is a hash-pinned applied manual migration and remains outside migrations/",
+    "tests/web013-live-activation-contract.test.js + tests/web013-manual-migration-chain.test.js": "PASS 2/2",
+    "npm run typecheck": "PASS",
+    "wrangler_dry_run": "PASS; Wrangler 4.130.0 read 206 assets, ~535.11 KiB total; sandbox log EROFS warning only",
+    "git_diff_check": "PASS",
+    "python3 scripts/d1/ledger-reconciliation.py check": "PASS: 72 relevant schema objects, seed checks, integrity and ledger baseline match fresh 2026-12-01 SELECT-only postflight evidence.",
+    "python3 scripts/build-feature-traceability.py --check": "PASS: 396 source mappings match catalog, contracts and current file paths; acceptance NOT certified.",
+    "python3 scripts/check-canonical-plan.py": "PASS: one complete 13-file master, one current cursor, 396 source mappings; functional acceptance NOT certified.",
+    "python3 scripts/audit-active-plan-point.py": "PASS: cursor 77.44 / WEB-011; next 77.44.7.D; feature_count 396; 149 partial, 247 unverified; acceptance not certified.",
+    "scripts/d1/ledger-reconciliation.py check": "PASS: fresh SELECT-only postflight matches 72 relevant schema objects, ledger, seed and integrity checks.",
+    "python3 scripts/d1/ledger-reconciliation.py bootstrap --output /tmp/sanci-0033-ledger-bootstrap.sqlite": "PASS: new local bootstrap database built from the registered manual migration chain; no production writes.",
+    "npx wrangler deploy --dry-run (2026-12-01 12:28Z)": "PASS exit 0; Wrangler 4.130.0 read 206 assets, 535.11 KiB total / 130.47 KiB gzip, --dry-run exited without publishing. Sandbox EROFS warning is limited to Wrangler log output.",
+    "final docs/test checks after standing-authorization/status update": "PASS: canonical plan check (13 parts/396 mappings), plan contract 17/17, traceability check 396, active cursor audit and migration-safety gate; git diff --check."
+  },
+  "production_release": {
+    "worker_before_release": {
+      "deployment_id": "ed7edcf7-c9dd-42fc-ad0a-f8a0ac20e9bc",
+      "version_id": "3f00c748-4c59-4dcf-8c90-6f1216b1b0e8",
+      "version_number": 4279,
+      "traffic_percent": 100,
+      "source_commit": "05fffebb7311e2833a2e5a16b7396a4e49f6f758"
+    },
+    "worker_source_changed_by_migration": false,
+    "post_migration_health": "UNVERIFIED: outbound HTTPS is blocked by this environment proxy (curl could not connect); pre-migration exact-SHA smoke 46636227416 had HTTP 200.",
+    "exact_sha_editor_core_run": {
+      "run_id": 46636227299,
+      "status": "COMPLETED",
+      "conclusion": "SUCCESS",
+      "run_url": "https://github.com/sanci9517/sanci9517/actions/runs/46636227299",
+      "all_steps": "All executed steps 1-21 succeeded; Editor browser layout and later regression steps completed successfully; diagnostic screenshot upload skipped by the success-only workflow condition.",
+      "completed_at": "2026-12-01T12:12Z (observed by GitHub REST; exact timestamp not included in job wrapper)."
+    },
+    "no_new_ci_run_dispatched": true,
+    "commit_workflows": [
+      {
+        "run_id": 46636227416,
+        "name": "Production Worker source smoke",
+        "conclusion": "SUCCESS"
+      },
+      {
+        "run_id": 46636227291,
+        "name": "F0 baseline checks",
+        "conclusion": "SUCCESS"
+      },
+      {
+        "run_id": 46636227299,
+        "name": "Editor Core Test",
+        "conclusion": "SUCCESS"
+      },
+      {
+        "run_id": 46636227222,
+        "name": "Twitch Integration Check",
+        "conclusion": "SUCCESS"
+      }
+    ],
+    "commit_workflows_count": "4/4 exact-SHA workflow runs completed successfully for runtime commit 05fffebb7311e2833a2e5a16b7396a4e49f6f758; no CI rerun was dispatched.",
+    "latest_worker_read_only_check": {
+      "checked_at_utc": "2026-12-01T12:25Z",
+      "api": "GET /accounts/{account_id}/workers/scripts/sanci9517-streamer-brand/deployments",
+      "deployment_id": "ed7edcf7-c9dd-42fc-ad0a-f8a0ac20e9bc",
+      "version_id": "3f00c748-4c59-4dcf-8c90-6f1216b1b0e8",
+      "version_number": 4279,
+      "traffic_percent": 100,
+      "source_commit": "05fffebb7311e2833a2e5a16b7396a4e49f6f758",
+      "note": "Read-only Cloudflare deployment API confirms the active deployment is unchanged after D1 schema activation; post-migration external HTTP health remains UNVERIFIED due sandbox outbound-network block."
+    }
+  },
+  "acceptance": {
+    "WEB-020_upload_schema_activation": "APPLIED / POSTFLIGHT VERIFIED",
+    "D06": "OPEN / NOT CERTIFIED",
+    "full_D_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "save_publish_separation": "preserved",
+    "physical_acceptance": "deferred until complete Visual Editor"
+  },
+  "development_run": "docs/evidence/dev-metrics/runs/2026-12-01/20261201114830-8c79a592.json",
+  "d1_schema_ledger_evidence": {
+    "path": "docs/evidence/d1-ledger-postflight-2026-12-01.json",
+    "captured_at": "2026-12-01T12:12:50.754Z",
+    "scope": "SELECT-only capture of migration ledger, all source-audited schema objects, tenant seed checks, PRAGMA foreign_key_check and PRAGMA quick_check; every query rows_written=0, changes=0, changed_db=false.",
+    "status": "PASS, SELECT-only, 72 relevant source-audited schema objects, exact 39-row migration ledger, seed checks and integrity checks; all query metadata has zero writes/changes."
+  },
+  "d1_account_storage_postflight": {
+    "databases_count": 3,
+    "sum_file_size_bytes": 8896512,
+    "database_file_sizes": [
+      {
+        "name": "sanci9517-db",
+        "bytes": 3923968
+      },
+      {
+        "name": "sanci9517_d06_restore_20261113",
+        "bytes": 1839104
+      },
+      {
+        "name": "sanci9517_d06_restore_20261113_b",
+        "bytes": 3133440
+      }
+    ]
+  },
+  "pre_push_read_only_recheck_utc": "2026-12-01T12:24Z",
+  "pre_push_read_only_recheck": {
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "method": "Five sequential Cloudflare D1 Query API SELECT/PRAGMA statements; no DDL, DML, Wrangler migration-list or object write.",
+    "latest_migration": {
+      "id": 39,
+      "name": "0033_forms_submission_uploads.sql"
+    },
+    "expected_objects_present": 5,
+    "form_submission_rows": 0,
+    "quick_check": "ok",
+    "foreign_key_check_rows": 0,
+    "db_size_bytes": 3923968,
+    "total_rows_read": 2650,
+    "total_rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "quota_effect": "SELECT-only recheck; no D1 writes or new paid use."
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261201114830-8c79a592",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-01T11:48:30.517Z",
+  "finished_at": "2026-12-01T12:28:07.023Z",
+  "wall_seconds": 2377,
+  "paused_seconds": 0,
+  "measured_seconds": 2377,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "0033 D1 additive activation verified; registered safety gate/tests/evidence updated; exact-SHA GitHub 4/4 PASS. Public health GET is blocked by sandbox network; full D-06 remains OPEN.",
+  "evidence": [
+    "docs/evidence/editor-d06-forms-upload-activation-2026-12-01.json",
+    "docs/evidence/d1-ledger-postflight-2026-12-01.json"
+  ],
+  "checks": "Forms 7/7; release/live contracts 3/3; typecheck; migration gate; ledger 72; canonical plan; 17 plan contracts; traceability 396; active cursor; JSON and diff check PASS.",
+  "started_revision": "776614aba0a4ac0fc6c55c9d45a231f9f61138ce",
+  "finished_revision": "776614aba0a4ac0fc6c55c9d45a231f9f61138ce",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
