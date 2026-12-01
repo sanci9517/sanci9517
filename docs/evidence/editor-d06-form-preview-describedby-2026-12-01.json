@@ -1,17 +1,17 @@
 {
   "schema_version": 1,
   "evidence_id": "editor-d06-form-preview-describedby-2026-12-01",
-  "recorded_at": "2026-12-01T16:29:34Z",
+  "recorded_at": "2026-12-01T16:39:15Z",
   "metrics_run": "docs/evidence/dev-metrics/runs/2026-12-01/20261201162100-4d541091.json",
   "plan_point": "77.44 / WEB-011 -> 77.44.7.D / D-06 / WEB-020",
-  "status": "LOCAL_RUNTIME_CHANGE_VERIFIED_RELEASE_PENDING",
+  "status": "EXACT_SHA_DEPLOYED_PRODUCTION_SMOKE_PASS_EDITOR_CORE_CI_PENDING",
   "branch_target": "v2/foundation",
   "parent_commit": "cd7436a78d4b55c50b4ae787da4cafc32aee04f5",
   "remote_parent_readback": {
     "ref": "refs/heads/v2/foundation",
-    "sha": "cd7436a78d4b55c50b4ae787da4cafc32aee04f5",
+    "sha": "7034b13c9aff412589e34d16738181c5b6805297",
     "method": "Authenticated GitHub REST ref GET",
-    "verified_at": "2026-12-01T16:21:00Z"
+    "verified_at": "2026-12-01T16:35:10Z"
   },
   "runtime_change": {
     "description": "Forms Inspector preview now links authored field help with aria-describedby for text/email, textarea, select, radio, checkbox-group, and file controls. Group descriptions are associated with the fieldset and each choice control. File input aria-describedby merges the existing static upload policy description with authored help instead of losing either. Preview text stays inert text and edit does not Save or Publish.",
@@ -21,7 +21,8 @@
     },
     "cache_bust": "20261201-d06-form-preview-describedby-v1",
     "page_model_or_schema_changed": false,
-    "production_deployed": false
+    "production_deployed": true,
+    "deployed_commit": "7034b13c9aff412589e34d16738181c5b6805297"
   },
   "regression_tests": {
     "tests/browser/editor-forms-inspector.test.js": {
@@ -86,12 +87,13 @@
   },
   "production_baseline": {
     "worker": "sanci9517-streamer-brand",
-    "latest_deployment_id": "1a824d2c-bca8-4172-acc2-9231a056d9e8",
-    "latest_deployment_created_on": "2026-12-01T15:42:26.403945Z",
-    "worker_version_id": "351b1310-3a9c-4027-a275-f8a81a624d08",
+    "latest_deployment_id": "8f54a530-5481-4399-8a6a-622a9738cb14",
+    "latest_deployment_created_on": "2026-12-01T16:34:45.185049Z",
+    "worker_version_id": "1fbaa378-6afa-4836-9896-d58bdfb03697",
     "traffic_percent": 100,
-    "exact_parent_runtime_smoke": "Verified previously on e34979475eb708bb19febab6b43266f6413e2bfd; no claim that the current uncommitted source is in production.",
-    "current_change_health_and_asset_smoke": "NOT RUN; awaits runtime release"
+    "source_sha": "7034b13c9aff412589e34d16738181c5b6805297",
+    "exact_sha_health": "HTTP 200 verified by GitHub exact-SHA production source-smoke run 46692547959",
+    "changed_asset_sha256s_match": true
   },
   "ci_and_cost": {
     "repository_visibility": "public",
@@ -105,7 +107,40 @@
     "cloudflare_billing_summary": "UNVERIFIED",
     "production_d1_write_or_migration": false,
     "production_r2_mutation": false,
-    "new_dependency": false
+    "new_dependency": false,
+    "exact_sha_workflows": {
+      "completed_success": [
+        {
+          "name": "F0 baseline checks",
+          "run_id": 46692548493
+        },
+        {
+          "name": "Twitch Integration Check",
+          "run_id": 46692547421
+        },
+        {
+          "name": "Canonical Creator Platform Plan",
+          "run_id": 46692547834
+        },
+        {
+          "name": "Canonical Plan Active Point Audit",
+          "run_id": 46692547841
+        },
+        {
+          "name": "Production Worker source smoke",
+          "run_id": 46692547959
+        }
+      ],
+      "pending": [
+        {
+          "name": "Editor Core Test",
+          "run_id": 46692547842,
+          "status": "in_progress",
+          "last_observed_step": "Run Editor browser layout regression"
+        }
+      ],
+      "rerun_or_dispatch_triggered": false
+    }
   },
   "acceptance": {
     "forms_inspector_preview_describedby_regression_slice": "PASS for listed browser and contract checks",
@@ -113,6 +148,36 @@
     "d06": "OPEN / NOT CERTIFIED",
     "full_d_block": "OPEN / NOT CERTIFIED",
     "full_visual_editor": "OPEN / NOT CERTIFIED; manual/physical acceptance deferred until full Editor scope is implemented",
-    "remaining": "Runtime fast-forward push, exact-SHA hosted CI, Cloudflare build/deployment, production health and changed asset-hash verification."
+    "remaining": "Editor Core hosted workflow still in progress at layout regression; D-06/full D block/full Visual Editor remain OPEN / NOT CERTIFIED."
+  },
+  "production_release": {
+    "cloudflare_build_id": "5bfb3424-c746-47bf-a967-ea7065b97c4d",
+    "build_outcome": "success",
+    "build_source_sha": "7034b13c9aff412589e34d16738181c5b6805297",
+    "build_command": "npm run typecheck",
+    "deploy_command": "npm run deploy:safe",
+    "deployment_id": "8f54a530-5481-4399-8a6a-622a9738cb14",
+    "worker_version_id": "1fbaa378-6afa-4836-9896-d58bdfb03697",
+    "traffic_percent": 100,
+    "deployment_source": "wrangler",
+    "verification": "Cloudflare Build and Deployments API GETs; latest deployment lists this Worker version at 100% traffic.",
+    "production_source_smoke": {
+      "workflow_run_id": 46692547959,
+      "url": "https://github.com/sanci9517/sanci9517/actions/runs/46692547959",
+      "conclusion": "success",
+      "job_id": 142803596404,
+      "health": "/api/health HTTP 200",
+      "changed_assets": {
+        "public/editor-v2/app.js": {
+          "sha256": "a84dc66cfe24795c5d49605769d51e535b202a212dba6638f0ee9c323cba2f9d",
+          "result": "live bytes match exact deployed source"
+        },
+        "public/editor-v2/ui/forms-inspector.js": {
+          "sha256": "5f4779fe134646ab75ce4313f540762d887fd45b37ac3bcef432310ae13e5c43",
+          "result": "live bytes match exact deployed source"
+        }
+      },
+      "propagation": "The workflow observed old hashes in attempts 1-7 and succeeded after propagation on a subsequent bounded retry."
+    }
   }
 }

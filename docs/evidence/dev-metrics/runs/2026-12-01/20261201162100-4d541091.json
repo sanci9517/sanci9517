@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261201162100-4d541091",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-01T16:21:00.279Z",
+  "finished_at": "2026-12-01T16:40:33.637Z",
+  "wall_seconds": 1173,
+  "paused_seconds": 0,
+  "measured_seconds": 1173,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Released accessible Forms preview help on exact SHA; Cloudflare 100% traffic and exact-source smoke passed. Editor Core CI remains in progress; D-06 stays open.",
+  "evidence": [
+    "docs/evidence/editor-d06-form-preview-describedby-2026-12-01.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "Forms browser 24/24, unit 7/7, typecheck PASS; Cloudflare exact-SHA deploy/smoke PASS; Editor Core CI pending at layout.",
+  "started_revision": "cd7436a78d4b55c50b4ae787da4cafc32aee04f5",
+  "finished_revision": "7034b13c9aff412589e34d16738181c5b6805297",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
