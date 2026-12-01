@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261201040316-7a0d1a73",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-01T04:03:16.203Z",
+  "abandoned_at": "2026-12-01T04:54:08.524Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "session was interrupted/compacted; exact active duration not reliably measurable",
+  "started_revision": "7a62ffca0ff263b34909f0398fcc01d3d5f1d06c",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}
