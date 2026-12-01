@@ -390,7 +390,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
     }
     fieldControls.set(field.id,control);form.append(label);
     if(field.type==='file'){
-     const uploadStatus=fileUploadStatuses.get(field.id);uploadStatus.id=fieldDomId+'-upload-status';control.setAttribute('aria-describedby',uploadStatus.id);label.append(uploadStatus);
+     const uploadStatus=fileUploadStatuses.get(field.id);uploadStatus.id=fieldDomId+'-upload-status';const describedBy=new Set((control.getAttribute('aria-describedby')||'').split(/\s+/).filter(Boolean));describedBy.add(uploadStatus.id);control.setAttribute('aria-describedby',[...describedBy].join(' '));label.append(uploadStatus);
      control.addEventListener('change',()=>{
       const file=control.files?.[0]||null,previous=fileUploads.get(field.id);
       if(previous&&previous.file!==file){fileUploads.delete(field.id);void discardPublicFormUpload(formId,pageId,field.id,previous)}

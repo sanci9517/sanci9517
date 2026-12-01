@@ -14,12 +14,12 @@ const token = 'pending-upload-token-opaque-01';
 const uploadId = '22222222-2222-4222-8222-222222222222';
 const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
-async function fixture(t, { conditional = false, fileFieldCount = 1 } = {}) {
+async function fixture(t, { conditional = false, fileFieldCount = 1, fileHelpText = '' } = {}) {
   const definition = {
     schemaVersion: 10, name: 'Kapcsolat',
     fields: [
       ...(conditional ? [{ id: 'include', type: 'checkbox', label: 'Csatolok fájlt', required: false }] : []),
-      ...Array.from({ length: fileFieldCount }, (_, index) => ({ id: index ? `attachment-${index + 1}` : 'attachment', type: 'file', label: index ? `Csatolmány ${index + 1}` : 'Csatolmány', required: true, ...(conditional ? { condition: { fieldId: 'include', equals: true } } : {}) }))
+      ...Array.from({ length: fileFieldCount }, (_, index) => ({ id: index ? `attachment-${index + 1}` : 'attachment', type: 'file', label: index ? `Csatolmány ${index + 1}` : 'Csatolmány', required: true, ...(fileHelpText && index === 0 ? { helpText: fileHelpText } : {}), ...(conditional ? { condition: { fieldId: 'include', equals: true } } : {}) }))
     ],
     consent: { text: 'Elfogadom az adatkezelést.', version: 'privacy-v1' },
     successMessage: 'Sikeres beküldés.', retentionDays: 30
@@ -77,6 +77,25 @@ async function prepareSubmission(page) {
   await page.getByLabel('Elfogadom az adatkezelést.').check();
   return page.getByRole('button', { name: 'Küldés' });
 }
+
+test('public file fields retain both authored help and upload instructions in their accessible description', async t => {
+  const fileHelpText = 'Csak a kérelmedhez tartozó dokumentumot válaszd ki. <img src=x onerror=alert(1)>';
+  const f = await fixture(t, { fileHelpText }); await f.page.goto(f.base + '/p/upload-test');
+  const region = f.page.getByRole('region', { name: 'Kapcsolatfelvételi űrlap' });
+  const input = region.getByLabel('Csatolmány', { exact: true });
+  const describedBy = (await input.getAttribute('aria-describedby') || '').split(/\s+/).filter(Boolean);
+  assert.equal(describedBy.length, 2, 'the file input describes both author guidance and upload status');
+  const [helpId, statusId] = describedBy;
+  const help = region.locator(`#${helpId}`);
+  const status = region.locator(`#${statusId}`);
+  assert.equal(await help.textContent(), fileHelpText);
+  assert.equal(await help.locator('img').count(), 0, 'untrusted field-help text is not rendered as markup');
+  assert.match(await status.textContent(), /5 MiB.*JPEG, PNG, WebP vagy PDF/);
+  assert.equal(await input.getAttribute('aria-describedby'), `${helpId} ${statusId}`,
+    'rendering the upload instructions must not replace the authored help reference');
+  assert.equal(f.uploads.length, 0, 'accessible file-field rendering does not start an upload');
+  assert.equal(f.submissions.length, 0, 'accessible file-field rendering does not submit the form');
+});
 
 test('transient file upload failure can be retried with the same selected file', async t => {
   const f = await fixture(t); await f.page.goto(f.base + '/p/upload-test');
