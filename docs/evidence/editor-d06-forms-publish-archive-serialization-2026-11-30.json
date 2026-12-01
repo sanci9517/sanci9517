@@ -2,7 +2,7 @@
   "schema_version": 1,
   "kind": "runtime-regression-and-release-evidence",
   "feature": "77.44.7.D / D-06 Forms Inspector lifecycle-request serialization",
-  "status": "LIVE_EXACT_SHA_CI_PENDING_ACCEPTANCE_OPEN",
+  "status": "LIVE_EXACT_SHA_CI_COMPLETE_ACCEPTANCE_OPEN",
   "observed_at": "2026-11-30T20:09:07Z",
   "repository": "sanci9517/sanci9517",
   "branch": "v2/foundation",
@@ -116,17 +116,15 @@
       "source-audit",
       "Verify live health and exact changed public source bytes",
       "canonical-plan",
+      "editor-core",
       "twitch-integration",
       "verify"
     ],
-    "in_progress": [
-      {
-        "name": "editor-core",
-        "run": "https://github.com/sanci9517/sanci9517/actions/runs/46502413447"
-      }
-    ],
+    "in_progress": [],
     "failed": [],
-    "aggregate_ci": "PENDING_NOT_CERTIFIED"
+    "aggregate_ci": "SUCCESS_ALL_7_EXACT_SHA_CHECKS",
+    "check_runs_api": "https://api.github.com/repos/sanci9517/sanci9517/commits/522fbce5bddb0de4ad6cb2433e1bbb877df197c8/check-runs",
+    "all_success_observed_at": "2026-12-01T03:04:54Z"
   },
   "safety": {
     "save_is_separate_from_form_publish": true,
@@ -138,5 +136,7 @@
     "provider_billing_status": "UNVERIFIED",
     "full_visual_editor_acceptance": "OPEN_NOT_CERTIFIED; manual and physical acceptance deferred until the complete planned Editor scope is implemented"
   },
-  "development_measurement": "pending finish for run 20261130195707-72abcbe7"
+  "development_measurement": "pending finish for run 20261130195707-72abcbe7",
+  "ci_closed_at": "2026-12-01T03:04:54Z",
+  "docs_followup_commit": "PENDING_DOCS_ONLY_SKIP_CI"
 }

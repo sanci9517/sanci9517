@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "kind": "runtime-regression-and-release-evidence",
+  "feature": "77.44.7.D / D-06 Forms Inspector create-request serialization",
+  "status": "LOCAL_CHECKS_PASS_RELEASE_PENDING_ACCEPTANCE_OPEN",
+  "observed_at": "2026-12-01T03:04:54Z",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "base_commit": "0a48e70a0ffac8b8d685753f473569ee94ca9ff3",
+  "runtime_commit": "PENDING",
+  "implementation": [
+    "Create-form POST now uses the shared saving lock and an accessible creation-specific pending message; selector and Editor are disabled/inert while the request and list refresh settle.",
+    "A saving guard ignores duplicate/programmatic create actions. The finally path restores controls on success or failure; errors do not change the active form binding and a retry can select the newly created draft.",
+    "No schema, API, consent, D1/R2, Save/Publish or page binding contract changed."
+  ],
+  "changed_files": [
+    "public/editor-v2/ui/forms-inspector.js",
+    "tests/browser/editor-forms-inspector.test.js",
+    "docs/evidence/feature-traceability.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+    "docs/evidence/editor-d06-forms-create-serialization-2026-12-01.json"
+  ],
+  "changed_source_sha256": {
+    "public/editor-v2/ui/forms-inspector.js": "ac9be5d7ec1545e02b38f5f35a6ec19bb148230e74ab74e7a4cacc05771781a8",
+    "tests/browser/editor-forms-inspector.test.js": "f9ca66fbb261725d61349edbe4fb5d3a3c727ac186f4f615b010c4c666288585"
+  },
+  "local_checks": [
+    {
+      "command": "python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 --test-name-pattern='locks selection while creating a form' tests/browser/editor-forms-inspector.test.js against committed pre-fix source",
+      "result": "EXPECTED REGRESSION FAILURE: form selector remained enabled during pending create."
+    },
+    {
+      "command": "python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 --test-name-pattern='locks selection while creating a form' tests/browser/editor-forms-inspector.test.js",
+      "result": "PASS 1/1 against the fixed source; pending lock, accessible status, failed request restoration, retained selection, successful retry and created form selection verified."
+    },
+    {
+      "command": "npm run test:forms:browser",
+      "result": "PASS 3 files, 19/19 tests: public form 13, Forms Inspector 5, Admin inbox 1."
+    },
+    {
+      "command": "npm run test:forms",
+      "result": "PASS 7/7 test files."
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS."
+    },
+    {
+      "command": "npm run test:web013:migration-gate",
+      "result": "PASS; deploy:safe does not apply migrations; candidate 0033 remains review-only."
+    },
+    {
+      "command": "node --check public/editor-v2/ui/forms-inspector.js",
+      "result": "PASS."
+    },
+    {
+      "command": "python3 scripts/build-feature-traceability.py --check",
+      "result": "PASS 396/396 after refreshing source hashes."
+    },
+    {
+      "command": "npx wrangler deploy --dry-run --outdir /tmp/sanci9517-d06-create-form-lock",
+      "result": "PASS exit 0; Wrangler 4.130.0 read 206 assets, 533.28 KiB / 130.15 KiB gzip. EROFS only affected the optional diagnostic log path."
+    },
+    {
+      "command": "python3 scripts/check-canonical-plan.py; python3 tests/plan-contract.test.py; python3 scripts/audit-active-plan-point.py; git diff --check",
+      "result": "PASS: canonical master 13 files; plan contract 17/17; active cursor 77.44.7.D, acceptance NOT_CERTIFIED; traceability 396/396; syntax and git diff checks PASS."
+    }
+  ],
+  "pre_deploy_d1_preflight": {
+    "method": "Cloudflare D1 Query API; SELECT/PRAGMA-only",
+    "database": "sanci9517-db",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "queries": [
+      "SELECT COUNT(*) AS migration_markers, MAX(name) AS latest_migration, SUM(CASE WHEN name='0033_forms_submission_uploads.sql' THEN 1 ELSE 0 END) AS upload_marker FROM d1_migrations",
+      "SELECT type,name,tbl_name FROM sqlite_master WHERE type IN ('table','index') AND (name LIKE '%form_submission_upload%' OR tbl_name='form_submission_uploads') ORDER BY type,name",
+      "PRAGMA quick_check"
+    ],
+    "migration_markers": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "0033_upload_migration_applied": false,
+    "upload_objects_found": 0,
+    "quick_check": "ok",
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "production_data_mutation": false
+  },
+  "production_baseline_before_release": {
+    "deployment_id": "f89df888-87ed-4a88-bab7-507cec676e18",
+    "worker_version_id": "0d3edd0e-3931-45cf-b0e7-e06be48a1e1a",
+    "traffic_percent": 100,
+    "health_url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health?release=522fbce5bddb0de4ad6cb2433e1bbb877df197c8",
+    "health_http_status": 200,
+    "health_response": {
+      "ok": true,
+      "service": "sanci9517-streamer-brand",
+      "version": "2.0.0",
+      "server": "cloudflare-worker"
+    }
+  },
+  "exact_sha_github_checks": {
+    "runtime_commit": "PENDING",
+    "status": "NOT_STARTED",
+    "checks": []
+  },
+  "safety": {
+    "form_save_separate_from_form_publish": true,
+    "page_save_and_publish_remain_separate": true,
+    "production_d1_migration_or_data_write": false,
+    "production_r2_operation": false,
+    "new_dependency_or_paid_service": false,
+    "new_authorized_cost_huf": 0,
+    "provider_billing_status": "UNVERIFIED",
+    "full_visual_editor_acceptance": "OPEN_NOT_CERTIFIED; manual and physical acceptance deferred until complete Editor scope is implemented"
+  },
+  "development_measurement": "docs/evidence/dev-metrics/runs/2026-12-01/20261201025330-6ebe7bf2.json"
+}

@@ -628,6 +628,121 @@ test("Forms Inspector locks the selected draft while Save is pending and restore
   assert.equal(saveRequests, 2);
 });
 
+test("Forms Inspector locks selection while creating a form and restores it when creation fails", async t => {
+  const secondFormId = "22222222-2222-4222-8222-222222222222";
+  const createdFormId = "33333333-3333-4333-8333-333333333333";
+  const makeForm = (id, name) => ({
+    id, name, status: "draft", currentVersion: 1, publishedVersion: null,
+    definition: { ...structuredClone(definition), name, consent: { ...definition.consent, privacyUrl: "https://creator.test/privacy" } }
+  });
+  const forms = [makeForm(formId, "Kapcsolat"), makeForm(secondFormId, "Másik űrlap"), makeForm(createdFormId, "Új kapcsolat")];
+  const createActions = [];
+  let created = false;
+  let releaseFailedCreate;
+  let releaseSuccessfulCreate;
+  let signalFailedCreate;
+  let signalSuccessfulCreate;
+  const failedCreateReceived = new Promise(resolve => { signalFailedCreate = resolve; });
+  const successfulCreateReceived = new Promise(resolve => { signalSuccessfulCreate = resolve; });
+  const failedCreateGate = new Promise(resolve => { releaseFailedCreate = resolve; });
+  const successfulCreateGate = new Promise(resolve => { releaseSuccessfulCreate = resolve; });
+  const publicRoot = resolve(import.meta.dirname, "../../public");
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url, "http://localhost");
+    const json = (payload, status = 200) => {
+      response.writeHead(status, { "Content-Type": "application/json; charset=utf-8" });
+      response.end(JSON.stringify(payload));
+    };
+    if (url.pathname === "/") { response.setHeader("Content-Type", "text/html; charset=utf-8"); return response.end("<!doctype html><html><body></body></html>"); }
+    if (url.pathname === "/editor-v2/ui/forms-inspector.js") {
+      response.setHeader("Content-Type", "text/javascript; charset=utf-8");
+      return response.end(await readFile(resolve(publicRoot, "editor-v2/ui/forms-inspector.js")));
+    }
+    if (url.pathname === "/api/admin/forms" && request.method === "GET" && !url.searchParams.has("formId")) {
+      return json({ ok: true, data: forms.filter(form => form.id !== createdFormId || created).map(({ id, name, status, currentVersion, publishedVersion }) => ({ id, name, status, currentVersion, publishedVersion })) });
+    }
+    if (url.pathname === "/api/admin/forms" && request.method === "GET" && url.searchParams.has("formId")) {
+      const selected = forms.find(form => form.id === url.searchParams.get("formId") && (form.id !== createdFormId || created));
+      return selected ? json({ ok: true, data: selected }) : json({ ok: false, error: { message: "Not found" } }, 404);
+    }
+    if (url.pathname === "/api/admin/forms" && request.method === "POST") {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      createActions.push(body.action);
+      assert.equal(body.action, "create");
+      if (createActions.length === 1) {
+        signalFailedCreate();
+        await failedCreateGate;
+        return json({ ok: false, error: { message: "Ideiglenes létrehozási hiba." } }, 503);
+      }
+      signalSuccessfulCreate();
+      await successfulCreateGate;
+      created = true;
+      return json({ ok: true, data: { id: createdFormId } });
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", args: ["--no-sandbox"] });
+  t.after(async () => {
+    releaseFailedCreate(); releaseSuccessfulCreate();
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  });
+  const page = await browser.newPage();
+  const base = `http://127.0.0.1:${server.address().port}`;
+  await page.goto(`${base}/`);
+  await page.evaluate(async ({ base, formId }) => {
+    const { renderFormsInspector } = await import(`${base}/editor-v2/ui/forms-inspector.js`);
+    const node = { props: { formId, formBindingVersion: 1 } };
+    window.formNode = node;
+    window.formSelectionEvents = [];
+    document.body.append(renderFormsInspector(node, { onSelect(id) {
+      window.formSelectionEvents.push(id);
+      if (id) { node.props.formId = id; node.props.formBindingVersion = 1; }
+      else delete node.props.formId;
+    } }));
+  }, { base, formId });
+
+  await page.getByLabel("Űrlap neve").waitFor();
+  const selector = page.getByLabel("Hozzárendelt űrlap");
+  const create = page.getByRole("button", { name: "Új űrlap létrehozása" });
+  await create.click();
+  await failedCreateReceived;
+  assert.equal(await selector.isDisabled(), true,
+    "the active form cannot be changed while form creation is pending");
+  assert.equal(await create.isDisabled(), true, "a duplicate create action is blocked while the first request is pending");
+  assert.equal(await page.locator(".form-inspector-editor").evaluate(element => element.inert), true,
+    "the active Editor is locked to the create request lifecycle");
+  assert.equal(await page.locator(".form-inspector-editor").getAttribute("aria-busy"), "true");
+  assert.match(await page.getByRole("status").filter({ hasText: "létrehozása folyamatban" }).textContent(), /létrehozása folyamatban/,
+    "the accessible status describes creation rather than draft save");
+
+  releaseFailedCreate();
+  await page.getByRole("status").filter({ hasText: "Ideiglenes létrehozási hiba." }).waitFor();
+  assert.equal(await selector.inputValue(), formId, "a failed create keeps the active form selected");
+  assert.equal(await page.getByLabel("Űrlap neve").inputValue(), "Kapcsolat");
+  assert.equal(await selector.isDisabled(), false, "a failed request restores form selection");
+  assert.equal(await create.isDisabled(), false, "a failed request permits retry");
+  assert.equal(await page.locator(".form-inspector-editor").evaluate(element => element.inert), false);
+  assert.equal(await page.locator(".form-inspector-editor").getAttribute("aria-busy"), null);
+  assert.deepEqual(await page.evaluate(() => window.formSelectionEvents), [formId], "failure does not change the page's form binding");
+
+  await create.click();
+  await successfulCreateReceived;
+  assert.equal(await selector.isDisabled(), true, "the retry also protects the current form while pending");
+  assert.equal(await page.locator(".form-inspector-editor").evaluate(element => element.inert), true);
+  releaseSuccessfulCreate();
+  await page.getByRole("status").filter({ hasText: "Az űrlap piszkozatként létrejött" }).waitFor();
+  assert.equal(await selector.inputValue(), createdFormId, "the successful create selects the created form after refreshing the list");
+  assert.equal(await page.getByLabel("Űrlap neve").inputValue(), "Új kapcsolat");
+  assert.deepEqual(await page.evaluate(() => window.formSelectionEvents), [formId, createdFormId],
+    "the pending request cannot publish an intermediate stale selection to the page draft");
+  assert.deepEqual(await page.evaluate(() => window.formNode.props), { formId: createdFormId, formBindingVersion: 1 });
+  assert.deepEqual(createActions, ["create", "create"]);
+});
+
 test("Forms Inspector ignores an older selection response after a faster later selection", async t => {
   const ids = [formId, "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333", "44444444-4444-4444-8444-444444444444"];
   const definitions = ids.slice(0, 3).map((id, index) => ({

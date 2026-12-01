@@ -779,15 +779,16 @@ export function renderFormsInspector(node, { onSelect = () => {}, fileUploadsEna
 
   selector.onchange = () => selectForm(selector.value).catch(error => announce(error.message));
   create.onclick = async () => {
+    if (saving) return;
     if (dirty && !confirm("Elveted a nem mentett űrlapmódosításokat az új űrlap létrehozása előtt?")) return;
-    create.disabled = true;
+    setSaving(true, "Az új űrlap létrehozása folyamatban…");
     try {
       const created = await requestJson("/api/admin/forms", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "create", definition: defaultDefinition() }) });
       announce("Az űrlap piszkozatként létrejött. Az oldal külön mentése szükséges a hozzárendeléshez.");
       await loadList(created.id);
     } catch (error) { announce(error.message); }
-    finally { create.disabled = false; }
+    finally { setSaving(false); }
   };
   saveButton.onclick = async () => {
     if (!selected || !dirty || saving) return;
