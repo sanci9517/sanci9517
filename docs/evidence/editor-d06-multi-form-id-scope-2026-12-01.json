@@ -1,0 +1,157 @@
+{
+  "schema_version": 1,
+  "kind": "editor-d06-runtime-release-evidence-not-acceptance",
+  "evidence_id": "editor-d06-multi-form-id-scope-2026-12-01",
+  "date_utc": "2026-12-01",
+  "task": "77.44.7.D",
+  "scope": "Public Forms instances keep field/control/caption/consent DOM IDs unique and radio-group accessible names bound to their own captions when a page contains multiple forms.",
+  "repository": {
+    "full_name": "sanci9517/sanci9517",
+    "branch": "v2/foundation",
+    "parent_sha": "fb4be012cff5416d8e7fa155fe5f5d7b64038a17",
+    "runtime_commit": "b54960cff58052ffe94d7897acf0d691a48a5c76",
+    "push": "verified normal fast-forward fb4be012cff5416d8e7fa155fe5f5d7b64038a17 -> b54960cff58052ffe94d7897acf0d691a48a5c76",
+    "github_head": "b54960cff58052ffe94d7897acf0d691a48a5c76"
+  },
+  "implementation": {
+    "finding": "Each public form previously emitted the same creator-form-field-N IDs. On pages with two form components, wrappers, control targets, help/caption references and consent IDs collided; aria-labelledby on a later radio group could resolve document.getElementById to the earlier form caption. Non-radio wrapper and control also shared one ID, and the slider output target retained a hardcoded pre-scope ID.",
+    "fix": "The renderer assigns each initialized form mount a deterministic instance namespace and scopes wrapper, caption, option, control, help, upload-status, validation-error and consent IDs beneath it. Non-radio controls get an ID distinct from their wrapper; slider output htmlFor is assigned from the final control ID. Form field names stay unchanged; HTML radio groups remain independent because each radio set has its own form owner.",
+    "regression": "A real Chromium page with two public forms asserts every ID is unique across both instances, each radio group aria-labelledby resolves to its own in-group caption via document.getElementById, and choosing a radio in the second form leaves the first choice selected. Existing conditionally-hidden radio regression reads the hidden schema node without relying on the accessibility tree, because hidden controls are correctly removed from that tree.",
+    "files": [
+      "public/assets/page-renderer.js",
+      "public/visual-page.html",
+      "tests/browser/editor-form-public-page.test.js",
+      "tests/editor-public-asset-cache-bust.test.js",
+      "docs/evidence/feature-traceability.json"
+    ],
+    "schema_or_api_changed": false,
+    "d1_or_r2_changed": false,
+    "save_publish_separation_preserved": true,
+    "new_dependency": false
+  },
+  "checks": {
+    "npm run test:forms:browser": "PASS: 3 files / 22 tests (public Forms 16, Forms Inspector 5, Admin inbox 1)",
+    "npm run test:forms": "PASS: 7 files / 77 tests",
+    "npm run test:editor": "PASS: 278/278 Editor tests; preferences 12/12; runner 4/4",
+    "npm run typecheck": "PASS",
+    "npm run test:web013:migration-gate": "PASS; deploy:safe does not apply migrations",
+    "python3 scripts/check-canonical-plan.py": "PASS; one canonical 13-file master, 396 mappings; functional acceptance remains uncertified",
+    "python3 tests/plan-contract.test.py": "PASS 17/17",
+    "python3 scripts/build-feature-traceability.py --check": "PASS 396/396 source mappings; crosswalk updated in runtime commit for changed renderer and regression hashes",
+    "python3 scripts/audit-active-plan-point.py": "PASS as accounting; cursor 77.44 / WEB-011 -> 77.44.7.D; not feature acceptance",
+    "git diff --check": "PASS before runtime commit",
+    "npx wrangler --version && npx wrangler deploy --dry-run": "PASS; Wrangler 4.130.0; 206 assets; 535.25 KiB / 130.48 KiB gzip; exit 0",
+    "superseded test runs": "An early pre-fix run demonstrated duplicate IDs. One intermediate mixed-source run and an existing conditional-hidden-group locator assertion were superseded; the locator now intentionally uses the hidden DOM node, and the fresh full browser/Forms run passed."
+  },
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 Query API; one SELECT and one read-only PRAGMA only, before push/deploy",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "queries": [
+      "SELECT name FROM d1_migrations ORDER BY name",
+      "PRAGMA quick_check"
+    ],
+    "migration_count": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "quick_check": "ok",
+    "select_meta": {
+      "rows_written": 0,
+      "changes": 0,
+      "changed_db": false
+    },
+    "pragma_meta": {
+      "rows_written": 0,
+      "changes": 0,
+      "changed_db": false
+    },
+    "production_migration_or_data_write": false
+  },
+  "cloudflare_release": {
+    "build_uuid": "50605566-d34a-4bf3-82ec-ee93a6998219",
+    "build_outcome": "success",
+    "source_commit": "b54960cff58052ffe94d7897acf0d691a48a5c76",
+    "branch": "v2/foundation",
+    "build_command": "npm run typecheck",
+    "deploy_command": "npm run deploy:safe",
+    "trigger_source": "push_event",
+    "deployment_id": "12d1d3c3-947e-457e-b5d2-0f13f5839943",
+    "worker_version_id": "f40b4db3-e83c-44a4-9b6b-c4b1dbd4c618",
+    "traffic_percent": 100,
+    "deployed_at": "2026-12-01T09:38:27Z",
+    "build_minutes_limit": {
+      "has_reached_build_minutes_limit": false,
+      "refresh_on": "2026-12-31T23:59:59.999Z"
+    }
+  },
+  "production_smoke": {
+    "health_url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health?release=b54960cff58052ffe94d7897acf0d691a48a5c76",
+    "health_http_status": 200,
+    "health_body": {
+      "ok": true,
+      "service": "sanci9517-streamer-brand",
+      "version": "2.0.0",
+      "server": "cloudflare-worker"
+    },
+    "changed_public_asset_sha256": {
+      "public/assets/page-renderer.js": {
+        "url": "/assets/page-renderer.js",
+        "source": "8af0424a435a552f857da64e28a7c028fb93d5564f6d3f77eebd7f38497a5a1b",
+        "live": "8af0424a435a552f857da64e28a7c028fb93d5564f6d3f77eebd7f38497a5a1b",
+        "http_status": 200,
+        "bytes_identical": true
+      },
+      "public/visual-page.html": {
+        "url": "/visual-page.html",
+        "source": "8f126644933358969f13567cec3e1a17795be9c7c55b8ede559d92e62a579605",
+        "live": "8f126644933358969f13567cec3e1a17795be9c7c55b8ede559d92e62a579605",
+        "http_status": 200,
+        "bytes_identical": true
+      }
+    },
+    "github_source_smoke_run": 46618349811,
+    "github_source_smoke_conclusion": "success"
+  },
+  "github_exact_sha_workflows": {
+    "Editor Core Test": {
+      "run_id": 46618349676,
+      "status": "in_progress",
+      "conclusion": null
+    },
+    "F0 baseline checks": {
+      "run_id": 46618350234,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    "Twitch Integration Check": {
+      "run_id": 46618349846,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    "Canonical Creator Platform Plan": {
+      "run_id": 46618349751,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    "Canonical Plan Active Point Audit": {
+      "run_id": 46618349948,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    "Production Worker source smoke": {
+      "run_id": 46618349811,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  },
+  "development_run": "docs/evidence/dev-metrics/runs/2026-12-01/20261201091723-7f24f5c1.json",
+  "cost": {
+    "new_paid_service_or_spend": false,
+    "new_cost_huf": 0,
+    "provider_billing": "UNVERIFIED"
+  },
+  "acceptance": {
+    "D06": "OPEN / NOT CERTIFIED",
+    "full_D_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_physical_acceptance": "deferred until the complete Visual Editor scope is implemented"
+  }
+}

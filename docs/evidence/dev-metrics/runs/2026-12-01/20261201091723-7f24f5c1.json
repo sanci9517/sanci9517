@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261201091723-7f24f5c1",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-01T09:17:23.936Z",
+  "finished_at": "2026-12-01T09:44:57.619Z",
+  "wall_seconds": 1654,
+  "paused_seconds": 0,
+  "measured_seconds": 1654,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Fixed and deployed D-06 duplicate public form DOM IDs. Local Forms/Editor checks and production source-smoke passed; exact-SHA Editor Core CI was still running.",
+  "evidence": [
+    "docs/evidence/editor-d06-multi-form-id-scope-2026-12-01.json"
+  ],
+  "checks": "Forms browser 22/22, unit 77/77, Editor 278/278, typecheck, deploy safety, dry-run; production D1 read-only; CI Editor Core pending",
+  "started_revision": "fb4be012cff5416d8e7fa155fe5f5d7b64038a17",
+  "finished_revision": "b54960cff58052ffe94d7897acf0d691a48a5c76",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
