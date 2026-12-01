@@ -245,12 +245,17 @@ test('public Forms number bounds use numeric rather than date-specific validatio
   assert.doesNotMatch(await region.getByRole('alert').textContent(), /későbbi/u);
 });
 
-test('EDT-019 public Forms accepts touch-only consent and checkbox-group copy without layout overflow', async t => {
+test('EDT-019 public Forms wraps long touch-only radio, checkbox-group and consent copy without overflow', async t => {
   const longOption = 'Érdekelnek a közösségi eseményekről, fejlesztési hírekről és új videókról szóló értesítések.';
+  const longRadioOption = 'Kérem a személyes értesítéseket az összes nyilvános élő adásról és visszanézhető tartalomról'.replaceAll(' ', '');
   const definitionOverride = {
     ...structuredClone(formDefinition),
     schemaVersion: 6,
-    fields: [...formDefinition.fields, { id: 'updates-topics', type: 'checkbox_group', label: 'Érdeklődési területek', required: false, options: [longOption] }],
+    fields: [
+      ...formDefinition.fields,
+      { id: 'update-channel', type: 'radio', label: 'Értesítési mód', required: false, options: [longRadioOption] },
+      { id: 'updates-topics', type: 'checkbox_group', label: 'Érdeklődési területek', required: false, options: [longOption] },
+    ],
   };
   const f = await fixture(t, { touch: true, definitionOverride });
   await f.page.goto(f.base + '/p/forms-test');
@@ -270,6 +275,10 @@ test('EDT-019 public Forms accepts touch-only consent and checkbox-group copy wi
   await region.getByLabel('Időpont', { exact: true }).fill('2026-12-01');
   await region.getByRole('group', { name: 'Kapcsolat módja' }).getByLabel('Telefon', { exact: true }).tap();
   assert.equal(await region.getByLabel('Telefon', { exact: true }).isChecked(), true, 'the radio option activates by touch');
+  const radioGroup = region.getByRole('group', { name: 'Értesítési mód' });
+  const longRadioInput = radioGroup.getByLabel(longRadioOption, { exact: true });
+  await longRadioInput.tap();
+  assert.equal(await longRadioInput.isChecked(), true, 'the long radio option activates by touch');
   const checkboxGroup = region.getByRole('group', { name: 'Érdeklődési területek' });
   const longOptionInput = checkboxGroup.getByLabel(`Érdeklődési területek: ${longOption}`);
   await longOptionInput.tap();
@@ -289,6 +298,10 @@ test('EDT-019 public Forms accepts touch-only consent and checkbox-group copy wi
     const text = input.parentElement.querySelector('span');
     return { clientWidth: input.parentElement.clientWidth, scrollWidth: input.parentElement.scrollWidth, textWidth: text.clientWidth, textScrollWidth: text.scrollWidth };
   });
+  const longRadioOptionWidth = await longRadioInput.evaluate(input => {
+    const text = input.parentElement.querySelector('span');
+    return { clientWidth: input.parentElement.clientWidth, scrollWidth: input.parentElement.scrollWidth, textWidth: text.clientWidth, textScrollWidth: text.scrollWidth };
+  });
   const layout = await f.page.evaluate(() => ({
     viewportWidth: document.documentElement.clientWidth,
     documentWidth: document.documentElement.scrollWidth,
@@ -298,6 +311,8 @@ test('EDT-019 public Forms accepts touch-only consent and checkbox-group copy wi
     `the consent copy fits its touch label without clipping: ${JSON.stringify(consentLabelWidth)}`);
   assert.ok(longOptionWidth.textWidth > 0 && longOptionWidth.textScrollWidth <= longOptionWidth.textWidth,
     `the long checkbox-group copy wraps inside its touch target: ${JSON.stringify(longOptionWidth)}`);
+  assert.ok(longRadioOptionWidth.textWidth > 0 && longRadioOptionWidth.textScrollWidth <= longRadioOptionWidth.textWidth,
+    `the long radio option copy wraps inside its touch target: ${JSON.stringify(longRadioOptionWidth)}`);
   assert.ok(layout.documentWidth <= layout.viewportWidth, `the touch form does not force horizontal page scrolling: ${JSON.stringify(layout)}`);
   assert.ok(layout.pointerTypes.includes('touch'), 'the flow exercised real emulated touch pointer events');
   assert.equal(f.submissions.length, 1, 'touch submission is sent once');
