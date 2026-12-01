@@ -3,11 +3,11 @@
   "kind": "runtime-regression-and-release-evidence",
   "feature": "77.44.7.D / D-06 Forms Inspector create-request serialization",
   "status": "LOCAL_CHECKS_PASS_RELEASE_PENDING_ACCEPTANCE_OPEN",
-  "observed_at": "2026-12-01T03:04:54Z",
+  "observed_at": "2026-12-01T03:09:00Z",
   "repository": "sanci9517/sanci9517",
   "branch": "v2/foundation",
   "base_commit": "0a48e70a0ffac8b8d685753f473569ee94ca9ff3",
-  "runtime_commit": "PENDING",
+  "runtime_commit": "d7c09b20c601f8c4c4c250da37614371e3b18418",
   "implementation": [
     "Create-form POST now uses the shared saving lock and an accessible creation-specific pending message; selector and Editor are disabled/inert while the request and list refresh settle.",
     "A saving guard ignores duplicate/programmatic create actions. The finally path restores controls on success or failure; errors do not change the active form binding and a retry can select the newly created draft.",
@@ -99,9 +99,25 @@
     }
   },
   "exact_sha_github_checks": {
-    "runtime_commit": "PENDING",
-    "status": "NOT_STARTED",
-    "checks": []
+    "runtime_commit": "d7c09b20c601f8c4c4c250da37614371e3b18418",
+    "total": 7,
+    "success": [
+      "Workers Builds: sanci9517-streamer-brand",
+      "verify",
+      "Verify live health and exact changed public source bytes",
+      "source-audit",
+      "twitch-integration",
+      "canonical-plan"
+    ],
+    "in_progress": [
+      {
+        "name": "editor-core",
+        "run": "https://github.com/sanci9517/sanci9517/actions/runs/46566114036",
+        "current_step": "Test real Worker media upload with isolated D1 and R2"
+      }
+    ],
+    "failed": [],
+    "aggregate_ci": "PENDING_NOT_CERTIFIED"
   },
   "safety": {
     "form_save_separate_from_form_publish": true,
@@ -111,7 +127,49 @@
     "new_dependency_or_paid_service": false,
     "new_authorized_cost_huf": 0,
     "provider_billing_status": "UNVERIFIED",
-    "full_visual_editor_acceptance": "OPEN_NOT_CERTIFIED; manual and physical acceptance deferred until complete Editor scope is implemented"
+    "full_visual_editor_acceptance": "OPEN_NOT_CERTIFIED; manual and physical acceptance deferred until complete Editor scope is implemented",
+    "note": "An unintended redundant pair of deployments occurred: Cloudflare automatic build rollout became visible after the first deployment poll while npm run deploy:safe was already running. Both exact-source versions were verified, the latest is 100% traffic; do not start another rollout."
   },
-  "development_measurement": "docs/evidence/dev-metrics/runs/2026-12-01/20261201025330-6ebe7bf2.json"
+  "development_measurement": "docs/evidence/dev-metrics/runs/2026-12-01/20261201025330-6ebe7bf2.json",
+  "production": {
+    "automatic_cloudflare_build_id": "4240af32-45da-4bde-b8e6-b2c6a4fb5eed",
+    "automatic_cloudflare_build_status": "SUCCESS",
+    "automatic_worker_version_id": "1ca0712b-9f46-4a72-b87c-79b39f5fa8f1",
+    "deploy_safe_gate": "PASS",
+    "deploy_safe_status": "SUCCESS",
+    "latest_deployment_id": "5a20b901-8ecf-4e13-b730-18fd07fe32fb",
+    "latest_worker_version_id": "84e9da33-2b66-4b34-8679-60a7db831d6f",
+    "latest_worker_version_number": 4269,
+    "traffic_percent": 100,
+    "deployments_observed": [
+      {
+        "id": "f8b0884b-9ae6-484d-b392-8a4c9f655964",
+        "version_id": "1ca0712b-9f46-4a72-b87c-79b39f5fa8f1",
+        "traffic_percent": 100,
+        "created_on": "2026-12-01T03:07:50.371238Z",
+        "source": "automatic exact-SHA Cloudflare Build"
+      },
+      {
+        "id": "5a20b901-8ecf-4e13-b730-18fd07fe32fb",
+        "version_id": "84e9da33-2b66-4b34-8679-60a7db831d6f",
+        "traffic_percent": 100,
+        "created_on": "2026-12-01T03:07:57.771253Z",
+        "source": "npm run deploy:safe after no build was visible at the initial preflight poll"
+      }
+    ],
+    "health_url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health?release=d7c09b20c601f8c4c4c250da37614371e3b18418",
+    "health_http_status": 200,
+    "health_response": {
+      "ok": true,
+      "service": "sanci9517-streamer-brand",
+      "version": "2.0.0",
+      "server": "cloudflare-worker"
+    },
+    "changed_asset_live_sha256_matches_source": true,
+    "changed_asset_live_sha256": {
+      "editor-v2/ui/forms-inspector.js": "ac9be5d7ec1545e02b38f5f35a6ec19bb148230e74ab74e7a4cacc05771781a8"
+    },
+    "exact_sha_source_smoke_run": "https://github.com/sanci9517/sanci9517/actions/runs/46566114096",
+    "exact_sha_source_smoke_status": "SUCCESS"
+  }
 }
