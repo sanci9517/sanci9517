@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261201193928-4c82e688",
+  "task": "EDT-035",
+  "trigger": "manual",
+  "started_at": "2026-12-01T19:39:28.316Z",
+  "finished_at": "2026-12-01T20:04:32.064Z",
+  "wall_seconds": 1504,
+  "paused_seconds": 315,
+  "measured_seconds": 1189,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-035 mobile fix production verified; D-06 Forms file-upload lifecycle regression hardened and wired into future Editor Core CI; local checks pass, hosted layout job still in progress.",
+  "evidence": [
+    "docs/evidence/editor-d035-mobile-overflow-and-d06-form-lifecycle-2026-12-01.json",
+    "tests/browser/editor-forms-publication-flow.test.js",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "Chromium lifecycle 1/1; file uploads 9/9; API/policy 10/10; typecheck; plan/contract/crosswalk/audit pass; CI pending",
+  "started_revision": "81875513725acee1def4711ce4967cde46b97f09",
+  "finished_revision": "3e5933074d635a558ca017240da6fbb5d52dcd65",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

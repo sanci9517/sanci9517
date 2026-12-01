@@ -18,11 +18,12 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
   let pageVersion = 1;
   const pageActions = [];
   let formDefinition = {
-    schemaVersion: 1,
+    schemaVersion: 8,
     name: 'Kapcsolat',
     fields: [
       { id: 'email', type: 'email', label: 'E-mail', required: true, maxLength: 254 },
-      { id: 'message', type: 'textarea', label: 'Üzenet', required: true, maxLength: 500 }
+      { id: 'message', type: 'textarea', label: 'Üzenet', required: true, maxLength: 500 },
+      { id: 'attachment', type: 'file', label: 'Csatolmány', required: true }
     ],
     consent: { text: 'Elfogadom az adatkezelési tájékoztatót.', version: 'privacy-v1', privacyUrl: 'https://creator.test/privacy' },
     successMessage: 'Köszönjük a megkeresést.',
@@ -34,7 +35,11 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
   const formActions = [];
   const publicPageReads = [];
   const publicFormReads = [];
+  const uploads = [];
   const submissions = [];
+  const uploadId = '33333333-3333-4333-8333-333333333333';
+  const uploadToken = 'opaque-upload-token-that-must-not-render';
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
   const root = resolve(import.meta.dirname, '../../public');
 
   const server = createServer(async (request, response) => {
@@ -65,7 +70,7 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
       return json({ ok: true, data: [{ id: formId, name: formDefinition.name, status: formStatus, currentVersion: formVersion, publishedVersion: publishedFormVersion }] });
     }
     if (url.pathname === '/api/admin/forms' && request.method === 'GET' && url.searchParams.get('formId') === formId) {
-      return json({ ok: true, data: { id: formId, name: formDefinition.name, status: formStatus, currentVersion: formVersion, publishedVersion: publishedFormVersion, definition: formDefinition, fileUploadsEnabled: false } });
+      return json({ ok: true, data: { id: formId, name: formDefinition.name, status: formStatus, currentVersion: formVersion, publishedVersion: publishedFormVersion, definition: formDefinition, fileUploadsEnabled: true } });
     }
     if (url.pathname === '/api/admin/forms' && request.method === 'POST') {
       const body = await readJson(request);
@@ -97,13 +102,23 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
       const publishedFormNode = publishedDocument && Object.values(publishedDocument.pages?.[pageId]?.nodes || {}).find(node => node.type === 'form' && node.props?.formId === formId && node.props?.formBindingVersion === 1);
       const isBoundAndPublic = Boolean(publishedDocument && publishedFormNode && formStatus === 'published' && publishedFormVersion === formVersion);
       if (!isBoundAndPublic) return json({ ok: false, error: { message: 'Not found' } }, 404);
-      if (request.method === 'GET') return json({ ok: true, data: { id: formId, name: formDefinition.name, version: publishedFormVersion, definition: formDefinition } });
+      if (request.method === 'GET') return json({ ok: true, data: { id: formId, name: formDefinition.name, version: publishedFormVersion, definition: formDefinition, fileUploadsEnabled: true } });
       if (request.method === 'POST') {
         const body = await readJson(request);
         submissions.push(body);
         assert.equal(body.consentAccepted, true);
+        assert.deepEqual(body.values.attachment, [uploadId]);
+        assert.deepEqual(body.uploads, [{ fieldId: 'attachment', uploadId, uploadToken }]);
         return json({ ok: true, data: { submitted: true, message: formDefinition.successMessage } });
       }
+    }
+    if (url.pathname === '/api/public/forms/uploads' && request.method === 'POST') {
+      const body = await readMultipartFile(request);
+      uploads.push({
+        formId: url.searchParams.get('formId'), pageId: url.searchParams.get('pageId'), fieldId: url.searchParams.get('fieldId'),
+        contentType: request.headers['content-type'], origin: request.headers.origin, ...body
+      });
+      return json({ ok: true, data: { uploadId, uploadToken, displayName: 'csatolmany.png', mimeType: 'image/png', sizeBytes: png.length } }, 201);
     }
     if (url.pathname.startsWith('/api/')) return json({ ok: true, data: {} });
     const asset = url.pathname === '/p/form-flow' ? '/visual-page.html' : url.pathname;
@@ -184,24 +199,54 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
   assert.equal(formActions.length, 2, 'page Publish does not repeat either Forms lifecycle action');
 
   await publicPage.reload();
-  await publicPage.waitForTimeout(250);
+  await publicPage.locator('[data-public-form-id]').waitFor();
   assert.equal(await publicPage.locator('[data-public-form-id]').count(), 1, `public renderer should mount the bound form; pageReads=${JSON.stringify(publicPageReads)} formReads=${JSON.stringify(publicFormReads)} errors=${JSON.stringify(publicErrors)} html=${await publicPage.locator('#content-canvas').innerHTML()}`);
   const region = publicPage.getByRole('region', { name: 'Kapcsolatfelvétel' });
   await region.waitFor();
   assert.equal(publicFormReads.at(-1)?.method, 'GET', 'the public renderer loads the published and bound form');
   await region.getByRole('textbox', { name: 'E-mail', exact: true }).fill('viewer@example.test');
   await region.getByRole('textbox', { name: 'Üzenet', exact: true }).fill('Együttműködési ajánlat');
+  await region.getByLabel('Csatolmány', { exact: true }).setInputFiles({ name: 'csatolmany.png', mimeType: 'image/png', buffer: png });
   await region.getByRole('checkbox', { name: /Elfogadom az adatkezelési tájékoztatót/ }).check();
   await region.getByRole('button', { name: 'Küldés' }).click();
   await region.getByRole('status').filter({ hasText: 'Köszönjük a megkeresést.' }).waitFor();
   assert.equal(submissions.length, 1, 'the public form sends one submission');
-  assert.deepEqual(submissions[0].values, { email: 'viewer@example.test', message: 'Együttműködési ajánlat' });
+  assert.deepEqual(submissions[0].values, { email: 'viewer@example.test', message: 'Együttműködési ajánlat', attachment: [uploadId] });
+  assert.equal(uploads.length, 1, 'the bound public Form uploads one file before submission');
+  assert.equal(uploads[0].formId, formId);
+  assert.equal(uploads[0].pageId, pageId);
+  assert.equal(uploads[0].fieldId, 'attachment');
+  assert.match(uploads[0].contentType, /^multipart\/form-data; boundary=/);
+  assert.equal(uploads[0].origin, base, 'the private upload is first-party same-origin');
+  assert.equal(uploads[0].filename, 'csatolmany.png');
+  assert.deepEqual(uploads[0].bytes, png);
+  assert.equal((await publicPage.locator('body').innerHTML()).includes(uploadToken), false, 'the bearer upload token never enters the public DOM');
   assert.equal(submissions[0].consentAccepted, true);
   assert.equal(publicFormReads.at(-1)?.method, 'POST');
+  assert.deepEqual(publicFormReads.map(read => read.pageId), Array(publicFormReads.length).fill(pageId), 'all public reads, upload and submission stay scoped to the published page binding');
 });
 
 async function readJson(request) {
   let body = '';
   for await (const chunk of request) body += chunk;
   return JSON.parse(body || '{}');
+}
+
+async function readMultipartFile(request) {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(chunk);
+  const body = Buffer.concat(chunks);
+  const boundary = /boundary=(?:"([^"]+)"|([^;\s]+))/i.exec(request.headers['content-type'] || '');
+  assert.ok(boundary, 'upload has a multipart boundary');
+  const marker = Buffer.from(`--${boundary[1] || boundary[2]}\r\n`);
+  const headerEnd = body.indexOf(Buffer.from('\r\n\r\n'));
+  assert.ok(body.subarray(0, marker.length).equals(marker), 'exactly the first multipart part begins at the expected boundary');
+  assert.ok(headerEnd > marker.length, 'multipart headers are present');
+  const headers = body.subarray(marker.length, headerEnd).toString('utf8');
+  const filename = /filename="([^"]+)"/i.exec(headers)?.[1];
+  const bytesStart = headerEnd + 4;
+  const footer = Buffer.from(`\r\n--${boundary[1] || boundary[2]}--\r\n`);
+  const footerStart = body.lastIndexOf(footer);
+  assert.ok(footerStart >= bytesStart, 'multipart body has a terminating boundary');
+  return { filename, bytes: body.subarray(bytesStart, footerStart) };
 }

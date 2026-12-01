@@ -1,6 +1,6 @@
 {
   "source_hashes": {
-    ".github/workflows/editor-core-test.yml": "8c2fe6739c49550c339e5832572f0303da83bb4b7ed07954cdbc2e2ff9834e0e",
+    ".github/workflows/editor-core-test.yml": "947308c3647147a248731c759649b8daa9c2b736addf407cbee728408b586cce",
     ".github/workflows/f0-baseline.yml": "f2a1d78d5fd46ad208c8579bbd5e2d6de766321a93ddac888fc97e8714e502a5",
     "migrations/0002_editor_platform.sql": "f0f3f646001170c36df0e5f2a7ed225c310db5f236242d8318b2c101b4553969",
     "public/admin-forms.html": "55f3778a8bbd23e028b31527a75ddec38a207b235754baaf8e83885f23548f17",
@@ -134,7 +134,7 @@
     "tests/browser/editor-element-insertion.test.js": "238ce1f64f459c1d0ab6423f4a660acd72efc63fb8f206e63d02fb149b8884ab",
     "tests/browser/editor-form-public-page.test.js": "c879c452d5e4f22df652abed6fba4912feea9c47a302d1f98d33b5cc29624bca",
     "tests/browser/editor-forms-inspector.test.js": "8fd704bc819184276c4280674f1d3ee97f6b9c0a7e45d4faf4f49f41043e4423",
-    "tests/browser/editor-forms-publication-flow.test.js": "cb866674acba0355fcb96629753e103ef9407ab390718dac762af302905bcfad",
+    "tests/browser/editor-forms-publication-flow.test.js": "84198558771687384ab8ac996d0c50d72e936ce7f5392da2787bc28001333cf7",
     "tests/browser/editor-forms-uploads.test.js": "5f0847011f21ecea6a29d715d1d55e534b1b9a19fd3bcb02aca52f11fd905eda",
     "tests/browser/editor-inspector-breakpoint-lifecycle.test.js": "fb756c7f6fe6e807affa6aa1b8447ae5690a84ebc076bdaaa496abf9c24fa0b9",
     "tests/browser/editor-layout.test.js": "fa97e369c855507c71d071f343e93a13109ec013021326f3045c7eba9ef3b2b0",

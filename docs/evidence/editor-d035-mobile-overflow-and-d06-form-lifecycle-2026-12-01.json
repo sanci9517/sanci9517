@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "evidence_id": "editor-d035-mobile-overflow-and-d06-form-lifecycle-2026-12-01",
-  "recorded_at": "2026-12-01T19:29:37Z",
+  "recorded_at": "2026-12-01T20:04:59Z",
   "branch": "v2/foundation",
   "parent_sha": "81875513725acee1def4711ce4967cde46b97f09",
   "active_plan_point": "77.44.7.D",
@@ -25,7 +25,9 @@
     "scripts/build-feature-traceability.py",
     "docs/evidence/feature-traceability.json",
     "docs/evidence/editor-d06-command-palette-2026-12-01.json",
-    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+    ".github/workflows/editor-core-test.yml",
+    "docs/evidence/dev-metrics/runs/2026-12-01/20261201193928-4c82e688.json"
   ],
   "ci_failure_diagnosis": {
     "run_id": 46717186708,
@@ -51,11 +53,38 @@
       "result": "PASS",
       "passed": 1,
       "failed": 0,
-      "detail": "In-memory HTTP fixture follows Form insert/select/edit, explicit Form Save, distinct Form Publish, separate page Save and Publish, hidden-before-page-publish public access, then a consented public submission."
+      "detail": "In-memory HTTP fixture follows Form insert/select/edit, explicit Form Save, distinct Form Publish, separate page Save and Publish, hidden-before-page-publish public access, then a consented multipart file upload bound to the exact form/page/field and a single submission. The opaque bearer token is passed to submit but never rendered in the public DOM."
+    },
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium node --test --test-concurrency=1 --test-reporter=spec tests/browser/editor-forms-uploads.test.js",
+      "result": "PASS",
+      "passed": 9,
+      "failed": 0,
+      "detail": "File-field browser suite covers same-origin private upload, retry/discard, upload-reference submission, MIME/size validation, consent-before-upload, duplicate-submit lock, and no uploads in draft preview."
+    },
+    {
+      "command": "node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-reporter=spec tests/forms-public-uploads.test.js tests/forms-upload-policy.test.js",
+      "result": "PASS",
+      "passed": 10,
+      "failed": 0,
+      "detail": "Local isolated D1/R2 route fixture verifies exact published binding, origin, revision, content validation, token hashing, same-origin token-bound cleanup, and atomic submission binding; policy tests cover signatures, MIME and size bounds."
+    },
+    {
+      "command": "python3 scripts/run-with-linux-subreaper.py node --test --test-concurrency=1 tests/browser/editor-forms-publication-flow.test.js",
+      "result": "PASS",
+      "passed": 1,
+      "failed": 0,
+      "detail": "Exact Editor Core CI invocation passes; Linux subreaper reaped 4 orphaned test descendants."
+    },
+    {
+      "command": "PyYAML parse .github/workflows/editor-core-test.yml and assert Forms lifecycle step invokes the isolated test through scripts/run-with-linux-subreaper.py",
+      "result": "PASS",
+      "detail": "The workflow now permanently includes the Form/Page Save/Publish and file-upload lifecycle regression on the next non-skipped Editor Core run."
     },
     {
       "command": "node --check tests/browser/editor-forms-publication-flow.test.js",
-      "result": "PASS"
+      "result": "PASS",
+      "detail": "Syntax parse for the updated lifecycle/browser integration test."
     },
     {
       "command": "node --test tests/editor-public-asset-cache-bust.test.js",
@@ -155,14 +184,62 @@
     }
   },
   "release": {
-    "runtime_commit": "PENDING",
-    "fast_forward_push": "PENDING",
-    "editor_core_ci_after_fix": "PENDING",
-    "source_smoke_after_fix": "PENDING",
-    "cloudflare_deployment_after_fix": "PENDING",
-    "production_health_after_fix": "PENDING",
-    "production_asset_hashes_after_fix": "PENDING",
-    "runtime_source_sha_deployed": false
+    "runtime_commit": "3e5933074d635a558ca017240da6fbb5d52dcd65",
+    "fast_forward_push": "PASS; GitHub v2/foundation ref equals exact commit SHA",
+    "editor_core_ci_after_fix": {
+      "run_id": 46729318168,
+      "job_id": 142935988554,
+      "sha": "3e5933074d635a558ca017240da6fbb5d52dcd65",
+      "status": "IN_PROGRESS",
+      "active_step": "Run Editor browser layout regression (step 16; 63 serial Chromium files)",
+      "steps_1_through_15": "PASS",
+      "final_conclusion": null
+    },
+    "other_exact_sha_workflows": {
+      "production_worker_source_smoke": {
+        "run_id": 46729318273,
+        "result": "SUCCESS"
+      },
+      "canonical_creator_platform_plan": {
+        "run_id": 46729318276,
+        "result": "SUCCESS"
+      },
+      "canonical_plan_active_point_audit": {
+        "run_id": 46729318106,
+        "result": "SUCCESS"
+      },
+      "f0_baseline_checks": {
+        "run_id": 46729318314,
+        "result": "SUCCESS"
+      },
+      "twitch_integration_check": {
+        "run_id": 46729318175,
+        "result": "SUCCESS"
+      }
+    },
+    "cloudflare_deployment_after_fix": "352d8095-6465-4630-84e2-7e0ba37f52ab",
+    "cloudflare_worker_version_after_fix": "0015a2e5-d0fe-4231-aaec-6bc4cb695a6c",
+    "cloudflare_traffic_percent": 100,
+    "production_health_after_fix": "PASS; /api/health HTTP 200 via exact-SHA source smoke",
+    "production_asset_hashes_after_fix": {
+      "result": "PASS; source-smoke run compared all added/modified public assets from the exact push range (46 source files checked)",
+      "public/editor-v2/index.html": "d4e0bf79269fc5f0986cbeaf369d66a4ea678aac14f5230048100a6700f7229c",
+      "public/editor-v2/editor-refresh.css": "82584857857ffccf87b541bae2bff2263d2ca9dfaa319e2853cf2dcea454b30a"
+    },
+    "runtime_source_sha_deployed": true,
+    "source_smoke_run": 46729318273,
+    "test_only_follow_up": {
+      "runtime_source_changed": false,
+      "worker_deploy_expected": false,
+      "push_mode": "normal fast-forward; [skip ci] (test/evidence/traceability/plan only)",
+      "hosted_editor_core_run_for_runtime_commit": {
+        "run_id": 46729318168,
+        "sha": "3e5933074d635a558ca017240da6fbb5d52dcd65",
+        "status": "IN_PROGRESS at last read; not claimed as pass"
+      },
+      "new_test_source_is_not_part_of_that_immutable_run": true,
+      "workflow_change_current_run": "The already-running exact-SHA workflow targets immutable runtime commit 3e593307… and therefore predates this workflow/test-only follow-up; no rerun was dispatched. The next ordinary non-skipped Editor Core run will include the new test."
+    }
   },
   "mutations": {
     "production_d1": 0,
@@ -178,5 +255,27 @@
     "visual_editor": "OPEN / NOT CERTIFIED",
     "manual_physical_acceptance": "DEFERRED until all Visual Editor scope is implemented",
     "save_publish_separate": true
+  },
+  "ci_quota": {
+    "repository_visibility": "public",
+    "github_hosted_runner": "standard public-repository runner",
+    "new_paid_service_or_overage": false,
+    "cloudflare_build_minutes_limit_reached": false,
+    "account_billing_total": "UNVERIFIED"
+  },
+  "diagnosed_test_attempts": [
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium node --test --test-concurrency=1 tests/browser/editor-forms-publication-flow.test.js",
+      "result": "FAIL (fixture configuration; not an application defect)",
+      "cause": "The first file-upload integration attempt exposed that the in-memory admin GET response set fileUploadsEnabled=false, so the existing Forms Inspector correctly disabled Save for the file field.",
+      "correction": "The admin fixture now advertises the already-implemented private upload capability and uses the existing Forms schemaVersion 8; the rerun passed 1/1."
+    }
+  ],
+  "dev_metrics": {
+    "run_id": "20261201193928-4c82e688",
+    "measured_seconds": 1189,
+    "status": "partial",
+    "kind": "mixed",
+    "detail": "Includes measured work in this block only; exact-SHA Editor Core CI remains in progress, therefore no overall pass."
   }
 }
