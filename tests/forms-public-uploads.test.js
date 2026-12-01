@@ -233,3 +233,79 @@ test("submission binds the pending upload token and immutable published page/for
   assert.equal(forged.status, 400);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n, 1);
 });
+
+test("revoked page binding closes public Form and upload routes until explicit republish, and stale uploads cannot cross revisions", async t => {
+  const { db, binding } = makeDb();
+  t.after(() => db.close());
+  const objects = new Map();
+  const { env, events } = uploadEnv(binding, objects);
+  const getRequest = () => new Request(`https://creator.test/api/public/forms?formId=${formId}&pageId=${pageId}`);
+
+  assert.equal((await publicFormRoute(getRequest(), env, siteId)).status, 200,
+    "the exact published page binding initially exposes its Form");
+  const originalUpload = await publicFormUploadRoute(
+    uploadRequest({ bytes: pngBytes(), name: "original.png", type: "image/png" }), env, siteId);
+  assert.equal(originalUpload.status, 200);
+  const originalData = (await originalUpload.json()).data;
+  const originalReference = { fieldId: "attachment", uploadId: originalData.uploadId, uploadToken: originalData.uploadToken };
+  assert.equal(events.filter(([kind]) => kind === "put").length, 1);
+
+  const unboundContent = { pages: { [pageId]: { nodes: {} } } };
+  db.prepare("UPDATE pages SET published_revision_id=?,published_content_json=? WHERE id=? AND site_id=?")
+    .run("page-revision-v11-unbound", JSON.stringify(unboundContent), pageId, siteId);
+  assert.equal((await publicFormRoute(getRequest(), env, siteId)).status, 404,
+    "a published snapshot without the Form binding must fail closed");
+  assert.equal((await publicFormUploadRoute(
+    uploadRequest({ bytes: pngBytes(), name: "revoked.png", type: "image/png" }), env, siteId)).status, 404,
+  "a revoked page binding cannot mint another private upload");
+  const revokedSubmit = await publicFormRoute(jsonRequest({ uploads: [originalReference] }), env, siteId);
+  assert.equal(revokedSubmit.status, 404,
+    "submission must re-check the currently published page binding rather than trusting an earlier upload");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n, 0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submission_uploads").get().n, 1,
+    "revocation does not mutate or delete the bounded pending upload metadata");
+  assert.equal(events.filter(([kind]) => kind === "put").length, 1,
+    "revoked routes perform no additional R2 writes");
+  assert.equal(events.some(([kind]) => kind === "delete"), false,
+    "revocation never performs an implicit R2 deletion");
+
+  const reboundContent = { pages: { [pageId]: { nodes: { contact: {
+    type: "form", props: { formId, formBindingVersion: 1 }
+  } } } } };
+  db.prepare("UPDATE pages SET published_revision_id=?,published_content_json=? WHERE id=? AND site_id=?")
+    .run("page-revision-v12-republished", JSON.stringify(reboundContent), pageId, siteId);
+  assert.equal((await publicFormRoute(getRequest(), env, siteId)).status, 200,
+    "the explicit newly published revision restores only its current binding");
+  db.prepare("UPDATE forms SET status='draft' WHERE id=? AND site_id=?").run(formId, siteId);
+  assert.equal((await publicFormRoute(getRequest(), env, siteId)).status, 404,
+    "unpublishing the bound Form revokes public reads without changing its saved revision");
+  assert.equal((await publicFormUploadRoute(
+    uploadRequest({ bytes: pngBytes(), name: "unpublished.png", type: "image/png" }), env, siteId)).status, 404,
+  "an unpublished Form cannot mint another private upload");
+  const unpublishedSubmit = await publicFormRoute(jsonRequest({ uploads: [originalReference] }), env, siteId);
+  assert.equal(unpublishedSubmit.status, 404, "an unpublished Form cannot accept an in-flight browser submission");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n, 0);
+  assert.equal(events.filter(([kind]) => kind === "put").length, 1);
+  db.prepare("UPDATE forms SET status='published' WHERE id=? AND site_id=?").run(formId, siteId);
+
+  const staleReference = originalReference;
+  const staleSubmit = await publicFormRoute(jsonRequest({ uploads: [staleReference] }), env, siteId);
+  assert.equal(staleSubmit.status, 400, "an upload from the revoked page revision cannot cross into the new publication");
+  assert.equal((await staleSubmit.json()).error.code, "FORM_UPLOAD_NOT_FOUND");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n, 0);
+
+  const currentUpload = await publicFormUploadRoute(
+    uploadRequest({ bytes: pngBytes(), name: "current.png", type: "image/png" }), env, siteId);
+  assert.equal(currentUpload.status, 200);
+  const currentData = (await currentUpload.json()).data;
+  const currentReference = { fieldId: "attachment", uploadId: currentData.uploadId, uploadToken: currentData.uploadToken };
+  assert.equal(db.prepare("SELECT page_revision_id FROM form_submission_uploads WHERE id=?")
+    .get(currentReference.uploadId).page_revision_id, "page-revision-v12-republished");
+  const accepted = await publicFormRoute(jsonRequest({ uploads: [currentReference] }), env, siteId);
+  assert.equal(accepted.status, 200, await accepted.clone().text());
+  const submission = db.prepare("SELECT page_revision_id,values_json FROM form_submissions").get();
+  assert.equal(submission.page_revision_id, "page-revision-v12-republished");
+  assert.deepEqual(JSON.parse(submission.values_json).attachment, [currentReference.uploadId]);
+  assert.deepEqual(events.filter(([kind]) => kind === "put").map(([kind, key]) => kind), ["put", "put"]);
+  assert.equal(events.some(([kind]) => kind === "delete"), false);
+});

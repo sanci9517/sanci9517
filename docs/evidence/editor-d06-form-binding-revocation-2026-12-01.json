@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "evidence_id": "editor-d06-form-binding-revocation-2026-12-01",
+  "recorded_at": "2026-12-01T20:19:02Z",
+  "branch": "v2/foundation",
+  "parent_sha": "24a6ed5433e91568469bc90c79a770760e9f0a23",
+  "active_plan_point": "77.44.7.D / D-06 / WEB-020",
+  "result": "LOCAL_REGRESSION_PASS; D-06 AND FULL EDITOR REMAIN OPEN / NOT_CERTIFIED",
+  "scope": [
+    "Exercise the real public Form and Form upload route handlers as one revision-bound lifecycle using isolated in-memory SQLite/D1 and an in-memory R2 bucket.",
+    "Verify that removing the published page binding fails closed for public Form GET, upload, and submission; creates no submission, performs no additional R2 put, and never performs implicit R2 deletion.",
+    "Verify that Form unpublication fails closed through GET/upload/submit, re-publishing a page binding on a new revision still rejects an upload from the prior revision, and a fresh upload on the new revision can be submitted."
+  ],
+  "runtime_changes": [],
+  "test_changes": [
+    "tests/forms-public-uploads.test.js"
+  ],
+  "other_changes": [
+    "docs/evidence/feature-traceability.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+    ".github/workflows/editor-core-test.yml"
+  ],
+  "checks": [
+    {
+      "command": "node --experimental-loader ./tests/ts-extension-loader.mjs tests/forms-public-uploads.test.js",
+      "result": "PASS",
+      "passed": 6,
+      "failed": 0,
+      "detail": "Includes revoked page binding, Form unpublication, no accepted submission or extra R2 put, no implicit R2 deletion, stale upload rejection after explicit page republish, and valid current-revision upload submission."
+    },
+    {
+      "command": "npm run test:forms",
+      "result": "PASS",
+      "passed": 7,
+      "failed": 0,
+      "detail": "The existing Forms schema, migration, retention, and route suite remains unchanged; the new upload-route lifecycle is run as a separate dedicated step in Editor Core CI."
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS"
+    },
+    {
+      "command": "python3 scripts/check-canonical-plan.py",
+      "result": "PASS",
+      "detail": "13 complete master files, current cursor valid, acceptance NOT_CERTIFIED."
+    },
+    {
+      "command": "python3 tests/plan-contract.test.py",
+      "result": "PASS",
+      "passed": 17,
+      "failed": 0
+    },
+    {
+      "command": "python3 scripts/build-feature-traceability.py --check",
+      "result": "PASS",
+      "passed": 396,
+      "failed": 0
+    },
+    {
+      "command": "python3 scripts/audit-active-plan-point.py",
+      "result": "PASS",
+      "detail": "Next cursor is 77.44.7.D; feature count 396; functional acceptance NOT_CERTIFIED."
+    },
+    {
+      "command": "git diff --check && node --check tests/forms-public-uploads.test.js",
+      "result": "PASS"
+    },
+    {
+      "command": "python3 scripts/run-with-linux-subreaper.py node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 tests/forms-public-uploads.test.js",
+      "result": "PASS",
+      "passed": 1,
+      "failed": 0,
+      "detail": "Exact command wired into the Editor Core Forms route step; the file contains 6 passing route lifecycle tests."
+    }
+  ],
+  "hosting": {
+    "github_head_before_change": "24a6ed5433e91568469bc90c79a770760e9f0a23",
+    "branch_head_verified_via_github_api": "24a6ed5433e91568469bc90c79a770760e9f0a23",
+    "github_status_for_parent_commit": "empty; parent is a [skip ci] documentation/test commit, not a CI pass",
+    "existing_editor_core_run": {
+      "run_id": 46729318168,
+      "job_id": 142935988554,
+      "sha": "3e5933074d635a558ca017240da6fbb5d52dcd65",
+      "status_at_2026_12_01T20_10Z": "IN_PROGRESS",
+      "step": 16,
+      "name": "Run Editor browser layout regression",
+      "note": "Immutable workflow source predates the new route-test wiring and cannot validate this test.",
+      "status_at_2026_12_01T20_19Z": "IN_PROGRESS"
+    }
+  },
+  "production": {
+    "runtime_source_sha": "3e5933074d635a558ca017240da6fbb5d52dcd65",
+    "deployment_id": "352d8095-6465-4630-84e2-7e0ba37f52ab",
+    "worker_version_id": "0015a2e5-d0fe-4231-aaec-6bc4cb695a6c",
+    "traffic_percent": 100,
+    "this_change_deployed": false,
+    "health_smoke_rerun": false,
+    "d1_mutations": 0,
+    "r2_operations": 0
+  },
+  "cost": {
+    "new_cost_huf": 0,
+    "billing_api": "unavailable/unverified",
+    "paid_service_or_overage": false
+  },
+  "development_metrics": {
+    "run_id": "20261201201039-de3770de",
+    "measured_seconds": 378,
+    "status": "pass",
+    "kind": "mixed",
+    "archive": "docs/evidence/dev-metrics/runs/2026-12-01/20261201201039-de3770de.json",
+    "summary": "D-06 Form binding revocation route regression and exact Editor Core workflow wiring; canonical plan and evidence updated."
+  },
+  "development_metrics_followup": {
+    "run_id": "20261201201952-8cfdb9d3",
+    "measured_seconds": 27,
+    "status": "pass",
+    "kind": "test",
+    "archive": "docs/evidence/dev-metrics/runs/2026-12-01/20261201201952-8cfdb9d3.json"
+  }
+}

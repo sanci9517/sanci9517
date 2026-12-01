@@ -34,7 +34,9 @@ jobs:
         run: npm run test:editor
 
       - name: Run Forms schema and route regressions
-        run: npm run test:forms
+        run: |
+          npm run test:forms
+          python3 scripts/run-with-linux-subreaper.py node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 tests/forms-public-uploads.test.js
 
       - name: Run Forms Inspector, publication lifecycle and public-page Chromium regressions
         run: |

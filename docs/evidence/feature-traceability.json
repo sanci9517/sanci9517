@@ -1,6 +1,6 @@
 {
   "source_hashes": {
-    ".github/workflows/editor-core-test.yml": "947308c3647147a248731c759649b8daa9c2b736addf407cbee728408b586cce",
+    ".github/workflows/editor-core-test.yml": "6249f4938df1bfe403559db08417ea778e004b5703bf796f6988aefe4552df2e",
     ".github/workflows/f0-baseline.yml": "f2a1d78d5fd46ad208c8579bbd5e2d6de766321a93ddac888fc97e8714e502a5",
     "migrations/0002_editor_platform.sql": "f0f3f646001170c36df0e5f2a7ed225c310db5f236242d8318b2c101b4553969",
     "public/admin-forms.html": "55f3778a8bbd23e028b31527a75ddec38a207b235754baaf8e83885f23548f17",
@@ -150,7 +150,7 @@
     "tests/editor-public-asset-cache-bust.test.js": "5c26df19e74124e5f9fc7a910a10af242e519c95ab37fea8f919c9935efa6d45",
     "tests/f0-3-route-integration.test.js": "41630b79abad6e1195b0df793fe574571db668a9cf9760691c8dc1a4c48de55d",
     "tests/forms-contract.test.js": "c11bbf9d0efe9442cf1061b3c32926f8a894c5e12a1292524db4836c251650bb",
-    "tests/forms-public-uploads.test.js": "09b6eaea948e444b62d7eeaa65c244e4f61ef923f7c87b647cef759979ba45df",
+    "tests/forms-public-uploads.test.js": "88d90cf3d5719b31d6ea04e4ad9d5a4b96cf88e54057639364711bb8b1dbf452",
     "tests/forms-retention.test.js": "d138c5e5fa21bc3696f818b760aaedafee85ddc15e41d02b3fce4cd237cf2fc0",
     "tests/forms-routes.test.js": "7eb118c8b82ee8fb9fe8ca22f1d4fbc4579bfc49f89f060363fc1ce71538d141",
     "tests/forms-upload-admin.test.js": "22214756cf5bc06213d041ba1a16b20e5cc3b734c9f3879b0be44196161f8a89",
