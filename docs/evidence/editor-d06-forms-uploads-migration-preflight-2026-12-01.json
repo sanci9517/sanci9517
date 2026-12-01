@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "kind": "d06-forms-uploads-production-migration-preflight-blocked",
+  "evidence_id": "editor-d06-forms-uploads-migration-preflight-2026-12-01",
+  "date_utc": "2026-12-01",
+  "plan_item": "77.44.7.D / D-06 / WEB-020",
+  "scope": "Production readiness review of the already-shipped, fail-closed private Forms upload path and pinned additive D1 migration 0033",
+  "repository": {
+    "full_name": "sanci9517/sanci9517",
+    "branch": "v2/foundation",
+    "runtime_commit": "0547b01a88b4e1181d9248895bf8fac2df7b9b4c",
+    "current_branch_head_at_review": "ed3d3ad21b24805ca8547970be8e006bcbb29aa6",
+    "candidate_path": "scripts/pending/0033_forms_submission_uploads.sql",
+    "candidate_sha256": "405e28c18c9112724b9f82acad0d11cc8add423be1457d69dd1735771237b3f8"
+  },
+  "readiness": {
+    "local_release_builder": "node tests/review/prepare-0033-release.mjs --print",
+    "output": "six sequential idempotent statements: five additive CREATE TABLE/INDEX operations and one baseline/schema-guarded migration-marker insert",
+    "target_objects": [
+      "idx_form_submissions_upload_scope",
+      "idx_pages_upload_scope",
+      "form_submission_uploads",
+      "idx_form_submission_uploads_pending_expiry",
+      "idx_form_submission_uploads_submission"
+    ],
+    "focused_checks": {
+      "npm run test:forms": "PASS 7/7 files/tests (forms contract, migration candidate/release, retention, routes)",
+      "npm run test:web013:migration-gate": "PASS; 0033 still review-only; deploy:safe does not apply migrations",
+      "tests/forms-upload-migration-candidate.test.js and tests/forms-upload-migration-release.test.js": "PASS 2/2",
+      "exact-source GitHub Editor Core run 46586366239": "PASS; completed for 0547b01a88b4e1181d9248895bf8fac2df7b9b4c",
+      "production Worker": "version 3b1a2f9a-878b-4b3e-98a1-ff53a105a07a #4273, 100% traffic"
+    }
+  },
+  "production_read_only_preflight": {
+    "method": "Cloudflare D1 Query API, SELECT/PRAGMA only; run immediately before and again after the rejected migration call",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "queries": [
+      "SELECT COUNT(*) AS migration_count, MAX(name) AS latest_migration, SUM(CASE WHEN name='0033_forms_submission_uploads.sql' THEN 1 ELSE 0 END) AS upload_marker FROM d1_migrations",
+      "SELECT type,name,tbl_name FROM sqlite_master WHERE type IN ('table','index') AND (name IN ('form_submission_uploads','idx_form_submissions_upload_scope','idx_pages_upload_scope','idx_form_submission_uploads_pending_expiry','idx_form_submission_uploads_submission') OR tbl_name='form_submission_uploads') ORDER BY type,name",
+      "PRAGMA quick_check",
+      "PRAGMA foreign_key_check"
+    ],
+    "migration_count": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "0033_marker": 0,
+    "0033_objects": [],
+    "quick_check": "ok",
+    "foreign_key_check_rows": 0,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false
+  },
+  "mutation_gate": {
+    "attempted_action": "Apply the exact six-statement 0033 batch through the Cloudflare D1 Query API after local hash and release checks and read-only preflight.",
+    "outcome": "BLOCKED before execution by automatic approval review; no D1 query batch was run.",
+    "review_reason": "The production D1 schema migration writes an irreversible migration marker; the reviewer requires explicit approval for this exact batch and did not treat the prior broad standing authorization as sufficient.",
+    "post_rejection_read_only_check": "PASS; 38 markers, 0032 latest, no 0033 objects, quick_check ok, no FK violations, zero writes/changes.",
+    "production_mutation_performed": false
+  },
+  "production_release": {
+    "source_commit": "0547b01a88b4e1181d9248895bf8fac2df7b9b4c",
+    "build_uuid": "78c381da-323f-45f9-b810-7ca0b8f60a83",
+    "build_outcome": "success",
+    "deployment_id": "045cbc3e-7d80-46ed-b809-a8b8606cc82d",
+    "worker_version_id": "3b1a2f9a-878b-4b3e-98a1-ff53a105a07a",
+    "traffic_percent": 100,
+    "production_source_smoke_run": 46586366235,
+    "health_http_status": 200
+  },
+  "acceptance": {
+    "WEB-020 private form upload production schema activation": "BLOCKED / NOT APPLIED pending exact-batch approval",
+    "file_upload_runtime": "deployed but fail-closed while 0033 migration marker/table are absent",
+    "D06": "OPEN / NOT CERTIFIED",
+    "full_D_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "save_publish_separation": "preserved",
+    "physical_acceptance": "deferred until complete Visual Editor"
+  },
+  "cost": {
+    "new_cost_huf": 0,
+    "new_paid_service": false,
+    "billing": "UNVERIFIED",
+    "production_r2_operation": false
+  },
+  "development_run": "docs/evidence/dev-metrics/runs/2026-12-01/20261201070522-76824b81.json"
+}

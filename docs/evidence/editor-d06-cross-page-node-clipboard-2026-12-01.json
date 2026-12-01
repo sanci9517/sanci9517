@@ -47,7 +47,7 @@
     "python3 scripts/audit-active-plan-point.py": "PASS accounting only; current cursor remains 77.44.7.D",
     "git diff --check": "PASS",
     "./node_modules/.bin/wrangler deploy --dry-run": "PASS; Wrangler 4.130.0; 206 assets; 535.19 KiB / 130.47 KiB gzip; no deployment",
-    "exact-SHA GitHub Editor Core Test": "IN_PROGRESS (run 46586366239, source 0547b01a88b4e1181d9248895bf8fac2df7b9b4c); typecheck, Editor core, Forms route, Forms Inspector/public-page Chromium, offline D1 ledger, private R2 API, showcase unit/Chromium, and isolated real Worker media-upload steps completed successfully; Editor browser layout step 16 is running; following admin mobile, schedule, domain, Brand Kit and admin-home steps are pending. Not a complete CI pass.",
+    "exact-SHA GitHub Editor Core Test": "PASS; run 46586366239, source 0547b01a88b4e1181d9248895bf8fac2df7b9b4c; editor-core job completed success; all required steps succeeded, failure-only screenshot upload was skipped as expected",
     "exact-SHA GitHub F0 baseline checks": "PASS",
     "exact-SHA GitHub Twitch Integration Check": "PASS",
     "exact-SHA GitHub Production Worker source smoke": "PASS; HTTP 200 health and exact public SHA-256 match"
