@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "task": "77.44.7.D",
+  "plan_item": "D-06 / EDT-019 Forms public rendering interaction",
+  "status": "OPEN / NOT CERTIFIED",
+  "recorded_at": "2026-12-01T03:47:59Z",
+  "summary": "When a conditionally hidden public Forms field was cleared for privacy, showing it again left the control empty instead of restoring the creator-configured default. Restore defaults only on hidden-to-visible transitions, preserving the existing clear-on-hide behavior. This is a D-06 Forms slice, not full Editor acceptance.",
+  "changed_source_sha256": {
+    "public/assets/page-renderer.js": "6605c1568e501b672fe695d3dca7fad219bba75e3ecee4a15d2481f0b2e5cc07",
+    "tests/browser/editor-form-public-page.test.js": "543cf9dac36e115812736497fa695f095b0720e25b7dd2e3a5fe0822d3088f7e",
+    "public/visual-page.html": "c1d00644e42e458c4bbe7b5c9ee90e2b5fbf00513fb69cd5a707e960272cbfa6",
+    "tests/editor-public-asset-cache-bust.test.js": "e989b1620edbcb65d96bb144224368bd1d5bc72982df01f0c20518f00b2927be",
+    "docs/evidence/feature-traceability.json": "e0399b78f3b106c3c4ad138a403a50dc296b3dc87b1e8aac6050874b65c16b73"
+  },
+  "tests": [
+    {
+      "command": "python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 tests/browser/editor-form-public-page.test.js",
+      "result": "PASS 14/14; regression verifies text/select/radio/checkbox group/checkbox/number/slider defaults, hidden-value clearing and submitted payload."
+    },
+    {
+      "command": "npm run test:forms:browser",
+      "result": "PASS 3 files, 20/20 total (public page 14, inspector 5, inbox 1)."
+    },
+    {
+      "command": "npm run test:forms",
+      "result": "PASS 7/7."
+    },
+    {
+      "command": "npm run test:editor",
+      "result": "PASS 277/277 editor unit/contracts; preference 12/12; subreaper 4/4."
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS."
+    },
+    {
+      "command": "npm run test:web013:migration-gate",
+      "result": "PASS; no D1 migration applied."
+    },
+    {
+      "command": "node --test tests/editor-public-asset-cache-bust.test.js tests/sanci-showcase.test.js tests/worker-production-source-smoke.test.mjs",
+      "result": "PASS 3/3 files."
+    },
+    {
+      "command": "python3 scripts/audit-active-plan-point.py",
+      "result": "PASS; cursor 77.44.7.D; D-06 still not certified."
+    },
+    {
+      "command": "python3 scripts/check-canonical-plan.py",
+      "result": "PASS; 13-file master and source structure."
+    },
+    {
+      "command": "python3 scripts/build-feature-traceability.py --check",
+      "result": "PASS 396/396 source mappings; acceptance remains NOT certified."
+    },
+    {
+      "command": "git diff --check && node --check public/assets/page-renderer.js",
+      "result": "PASS."
+    },
+    {
+      "command": "npm exec wrangler -- deploy --dry-run",
+      "result": "PASS, Wrangler 4.130.0; 206 assets read, 533.28 KiB (130.15 KiB gzip), exit 0. Wrangler diagnostics log path was read-only (EROFS), not a dry-run failure."
+    }
+  ],
+  "d1_preflight": {
+    "method": "Cloudflare D1 Query API; SELECT/PRAGMA only",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "queries": [
+      "SELECT name FROM d1_migrations ORDER BY name",
+      "SELECT COUNT(*) AS count FROM d1_migrations",
+      "PRAGMA quick_check"
+    ],
+    "migration_count": 38,
+    "latest_migration": "0032_forms_service.sql",
+    "quick_check": "ok",
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "production_migration_or_data_write": false
+  },
+  "release": {
+    "branch": "v2/foundation",
+    "base_sha": "9db918cffa23250bc3179f2952c6bf25d4c2a7b6",
+    "base_sha_verified_remote": true,
+    "commit_sha": null,
+    "push": "NOT DONE",
+    "ci": "NOT STARTED",
+    "deployment": "NOT DONE",
+    "current_production_worker_version": "84e9da33-2b66-4b34-8679-60a7db831d6f",
+    "current_traffic_percent": 100,
+    "post_release_health": "NOT RUN",
+    "post_release_asset_hashes": "NOT RUN"
+  },
+  "cost": {
+    "new_spend_huf": 0,
+    "d1_mutations": 0,
+    "r2_operations": 0,
+    "new_dependencies": 0,
+    "cloudflare_build_minutes_limit_reached": false,
+    "github_repository_visibility": "public",
+    "provider_billing": "UNVERIFIED"
+  },
+  "limitations": [
+    "Default sandbox network namespace denied the loopback browser fixture; reran only the local 127.0.0.1 test fixture with approved narrow permissions, then the suite passed.",
+    "No complete D-06, D-block, Visual Editor, manual acceptance or physical-device acceptance is certified.",
+    "Save remains separate from Publish."
+  ]
+}

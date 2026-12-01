@@ -438,6 +438,33 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
      if(source.type==='checkbox_group')return [...(control?.querySelectorAll('input[type="checkbox"]:checked')||[])].map(input=>input.value);
      return control?.value||'';
     };
+    const resetConditionalField=(field,control,wrapper)=>{
+     const value=Object.hasOwn(field,'defaultValue')?field.defaultValue:undefined;
+     if(field.type==='checkbox'){
+      control.checked=value===true;
+      return;
+     }
+     if(field.type==='checkbox_group'){
+      const selected=new Set(Array.isArray(value)?value:[]);
+      for(const input of control.querySelectorAll('input[type="checkbox"]'))input.checked=selected.has(input.value);
+      return;
+     }
+     if(field.type==='radio'){
+      for(const input of control.querySelectorAll('input[type="radio"]'))input.checked=input.value===value;
+      return;
+     }
+     // Sliders already start at the configured midpoint when no explicit
+     // default exists. Hiding one clears the live value, so restore that same
+     // initial value after the condition becomes true again.
+     const nextValue=value===undefined&&field.type==='slider'
+      ?(Number(field.min)+Number(field.max))/2
+      :value;
+     if(nextValue!==undefined)control.value=String(nextValue);
+     if(field.type==='slider'){
+      const output=wrapper.querySelector('.creator-form-slider-value');
+      if(output)output.textContent=control.value;
+     }
+    };
     const clearFieldError=(wrapper,controls)=>{
      wrapper.querySelector('.creator-form-field-error')?.remove();
      for(const control of controls){control.removeAttribute('aria-invalid');const ids=(control.getAttribute('aria-describedby')||'').split(/\s+/).filter(id=>id&&id!==wrapper.id+'-error');if(ids.length)control.setAttribute('aria-describedby',ids.join(' '));else control.removeAttribute('aria-describedby')}
@@ -448,6 +475,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
       const wrapper=fieldWrappers.get(field.id),control=fieldControls.get(field.id);
       if(!wrapper||!control)continue;
       const current=conditionValue(field);const visible=field.condition&&definition.fields.find(candidate=>candidate.id===field.condition.fieldId)?.type==='checkbox_group'?Array.isArray(current)&&current.includes(field.condition.equals):current===field.condition.equals;
+      const wasVisible=!wrapper.hidden;
       wrapper.hidden=!visible;
       const controls=controlsForField(field.id);
       for(const item of controls){
@@ -466,6 +494,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
        if(uploadStatus&&!pending)uploadStatus.textContent='A feltétel miatt ez a mező rejtett.';
       }
       if(!visible)clearFieldError(wrapper,controls);
+      else if(!wasVisible)resetConditionalField(field,control,wrapper);
      }
     };
     updateConditionalFields();

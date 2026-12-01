@@ -455,6 +455,79 @@ test('conditional public fields clear hidden values, skip hidden requirements, a
   assert.equal(f.submissions.length, 1, 'a shown required field blocks submission until completed');
 });
 
+test('conditional public fields reapply configured defaults after hidden values are cleared', async t => {
+  const definition = structuredClone(formDefinition);
+  definition.schemaVersion = 9;
+  definition.fields.push(
+    { id: 'details', type: 'text', label: 'Részletek', required: true, maxLength: 120, condition: { fieldId: 'topic', equals: 'Egyéb' }, defaultValue: 'Alapértelmezett részlet' },
+    { id: 'channel', type: 'select', label: 'Választott csatorna', required: false, options: ['Discord', 'E-mail'], condition: { fieldId: 'topic', equals: 'Egyéb' }, defaultValue: 'E-mail' },
+    { id: 'contact-method', type: 'radio', label: 'Másik elérhetőség', required: false, options: ['Hang', 'Chat'], condition: { fieldId: 'topic', equals: 'Egyéb' }, defaultValue: 'Chat' },
+    { id: 'interests', type: 'checkbox_group', label: 'Érdeklődés', required: false, options: ['Közösség', 'Esemény'], condition: { fieldId: 'topic', equals: 'Egyéb' }, defaultValue: ['Esemény'] },
+    { id: 'notify', type: 'checkbox', label: 'Külön értesítést kérek', required: false, condition: { fieldId: 'topic', equals: 'Egyéb' }, defaultValue: true },
+    { id: 'size', type: 'number', label: 'Közösség mérete', required: false, min: 0, max: 100, condition: { fieldId: 'topic', equals: 'Egyéb' }, defaultValue: 12.5 },
+    { id: 'priority', type: 'slider', label: 'Prioritás', required: false, min: 0, max: 10, step: 0.5, condition: { fieldId: 'topic', equals: 'Egyéb' }, defaultValue: 7.5 }
+  );
+  const f = await fixture(t, { definitionOverride: definition });
+  await f.page.goto(f.base + '/p/forms-test');
+  const region = f.page.getByRole('region', { name: 'Írj a Sanci9517-nek' });
+  await region.waitFor();
+  const topic = region.getByLabel('Téma', { exact: true });
+  const details = region.getByLabel('Részletek', { exact: true });
+  assert.equal(await details.isVisible(), false, 'conditional fields start hidden when their source does not match');
+  assert.equal(await details.inputValue(), '', 'hidden field values are not kept in the DOM');
+
+  await topic.selectOption('Egyéb');
+  assert.equal(await details.inputValue(), 'Alapértelmezett részlet');
+  assert.equal(await region.getByLabel('Választott csatorna').inputValue(), 'E-mail');
+  assert.equal(await region.getByRole('group', { name: 'Másik elérhetőség' }).getByLabel('Chat').isChecked(), true);
+  assert.equal(await region.getByRole('group', { name: 'Érdeklődés' }).getByLabel('Érdeklődés: Esemény').isChecked(), true);
+  assert.equal(await region.getByLabel('Külön értesítést kérek').isChecked(), true);
+  assert.equal(await region.getByLabel('Közösség mérete').inputValue(), '12.5');
+  assert.equal(await region.getByRole('slider', { name: 'Prioritás' }).inputValue(), '7.5');
+  assert.equal(await region.getByLabel('Prioritás aktuális értéke').textContent(), '7.5');
+
+  await details.fill('Csak az első megjelenésre szóló szöveg');
+  await region.getByLabel('Választott csatorna').selectOption('Discord');
+  await region.getByRole('group', { name: 'Másik elérhetőség' }).getByLabel('Hang').check();
+  await region.getByRole('group', { name: 'Érdeklődés' }).getByLabel('Érdeklődés: Közösség').check();
+  await region.getByLabel('Külön értesítést kérek').uncheck();
+  await region.getByLabel('Közösség mérete').fill('50');
+  await region.getByRole('slider', { name: 'Prioritás' }).fill('3.5');
+  await topic.selectOption('Együttműködés');
+  assert.equal(await details.inputValue(), '', 'hiding the field still clears visitor-entered PII');
+
+  await topic.selectOption('Egyéb');
+  assert.equal(await details.inputValue(), 'Alapértelmezett részlet', 'the configured text default returns after a privacy-clearing hide');
+  assert.equal(await region.getByLabel('Választott csatorna').inputValue(), 'E-mail');
+  assert.equal(await region.getByRole('group', { name: 'Másik elérhetőség' }).getByLabel('Chat').isChecked(), true);
+  assert.equal(await region.getByRole('group', { name: 'Érdeklődés' }).getByLabel('Érdeklődés: Esemény').isChecked(), true);
+  assert.equal(await region.getByLabel('Külön értesítést kérek').isChecked(), true);
+  assert.equal(await region.getByLabel('Közösség mérete').inputValue(), '12.5');
+  assert.equal(await region.getByRole('slider', { name: 'Prioritás' }).inputValue(), '7.5');
+  assert.equal(await region.getByLabel('Prioritás aktuális értéke').textContent(), '7.5');
+
+  await region.getByRole('textbox', { name: 'E-mail', exact: true }).fill('creator@example.test');
+  await region.getByLabel('Üzenet', { exact: true }).fill('Szia');
+  await region.getByRole('group', { name: 'Kapcsolat módja' }).getByLabel('Telefon', { exact: true }).check();
+  await region.getByLabel('Időpont', { exact: true }).fill('2024-02-29');
+  await region.getByLabel('Elfogadom az adatkezelési <szabályokat>.').check();
+  await region.getByRole('button', { name: 'Küldés' }).click();
+  await region.getByRole('status').filter({ hasText: 'Köszönöm a megkeresést.' }).waitFor();
+  assert.equal(f.submissions.length, 1);
+  assert.deepEqual({
+    details: f.submissions[0].values.details,
+    channel: f.submissions[0].values.channel,
+    contactMethod: f.submissions[0].values['contact-method'],
+    interests: f.submissions[0].values.interests,
+    notify: f.submissions[0].values.notify,
+    size: f.submissions[0].values.size,
+    priority: f.submissions[0].values.priority
+  }, {
+    details: 'Alapértelmezett részlet', channel: 'E-mail', contactMethod: 'Chat', interests: ['Esemény'],
+    notify: true, size: '12.5', priority: '7.5'
+  }, 'the public submission uses the visible defaults, not empty values or the discarded hidden edits');
+});
+
 test('invalid public form exposes a focused accessible error summary and field associations without submitting', async t => {
   const f = await fixture(t);
   await f.page.goto(f.base + '/p/forms-test');
