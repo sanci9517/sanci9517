@@ -4285,6 +4285,8 @@ Az Inspectorból beállított, same-page, allowlisted `button` + `click` művele
 
 **Korlát:** EDT-039 csak **PARTIAL / OPEN / NOT CERTIFIED**: hover/focus/submit/load/timer/state események, teljes URL/form és negatív/security/performance mátrix, valamint motion controls nem készültek el. A `77.44.7.D` aktív kurzor **OPEN / NOT_CERTIFIED**; a D acceptance időzítése nem előzi meg a teljes Editort, a végső manuális/fizikai Editor acceptance csak annak befejezésénél történik. Save ≠ Publish. A jelen runtime-release, exact-SHA CI, production health/asset hash utókövetés és Cloudflare forgalmi ellenőrzés a kiadás előtt **PENDING**; új költség 0 Ft, produkciós D1/R2 write nincs. Gépi bizonyíték: [EDT-039 interakció és Editor Preview](evidence/editor-page-interactions-2026-11-17.json).
 
+**Állapotfrissítés (2026-12-01):** a jelenlegi forrás már tartalmaz `submit`, `load` és korlátozott `timer` triggereket; a bound Form submit művelete csak sikeresen elfogadott beküldés után fut. Ezek célzott unit és valós Chromium tesztjei PASS eredménnyel lefutottak. A generikus `state` trigger jelentése és állapotforrása nincs meghatározva, ezért nem implementált és nem találgatható ki. Az EDT-039, a teljes action/form/URL/security/accessibility/performance mátrix, D-06, a D-blokk és a teljes Visual Editor továbbra **OPEN / NOT CERTIFIED**. Részletes, aktuális forrásra futtatott [EDT-039 audit evidence](evidence/editor-edt039-trigger-status-audit-2026-12-01.json).
+
 
 ### EDT-039 — kiadás és az exact-SHA CI hibájának kezelése (2026-11-17)
 

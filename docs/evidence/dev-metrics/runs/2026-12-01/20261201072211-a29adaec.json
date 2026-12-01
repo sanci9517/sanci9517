@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261201072211-a29adaec",
+  "task": "77.44.7.D",
+  "trigger": "scheduled",
+  "started_at": "2026-12-01T07:22:11.509Z",
+  "finished_at": "2026-12-01T07:33:44.314Z",
+  "wall_seconds": 693,
+  "paused_seconds": 0,
+  "measured_seconds": 693,
+  "status": "partial",
+  "kind": "test",
+  "summary": "EDT-039 submit/load/timer source audit: targeted Chromium and unit checks pass; state semantics and full acceptance matrix remain open.",
+  "evidence": [
+    "docs/evidence/editor-edt039-trigger-status-audit-2026-12-01.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "68b851c58c1b3d2c004426063acc30cc2cc6f120",
+  "finished_revision": "68b851c58c1b3d2c004426063acc30cc2cc6f120",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
