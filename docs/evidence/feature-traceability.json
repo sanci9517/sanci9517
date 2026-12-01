@@ -129,7 +129,7 @@
     "tests/browser/admin-media-organization.test.js": "c8be2bd093487861c2fc8dbdeaaac4b22f2aae7a8104e2a4311ffeee167f0850",
     "tests/browser/editor-diagnostics-redaction.test.js": "c534abc0d1f89cf51b929b870017a14c4f039383226137c705f4dd2c1eed1842",
     "tests/browser/editor-element-insertion.test.js": "238ce1f64f459c1d0ab6423f4a660acd72efc63fb8f206e63d02fb149b8884ab",
-    "tests/browser/editor-form-public-page.test.js": "497de0937a341708d3429e6eebea9a12a99a0602c6e48065f73dc9b46b9a2920",
+    "tests/browser/editor-form-public-page.test.js": "3f71ecc19ab5832e4a74897e0ae229aab98b64e88cb4f69a4b9fff11d33e74f9",
     "tests/browser/editor-forms-inspector.test.js": "ceb71c1ea2948644cf7ee1459dc362524f72a31d3ce6f9adc4d561f202c8a423",
     "tests/browser/editor-forms-uploads.test.js": "bda54a2b3a624fe71daf81d76baaf75b9b61edd21b1358d513e8f61b13a2500d",
     "tests/browser/editor-inspector-breakpoint-lifecycle.test.js": "fb756c7f6fe6e807affa6aa1b8447ae5690a84ebc076bdaaa496abf9c24fa0b9",

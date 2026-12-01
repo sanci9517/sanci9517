@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "evidence_id": "editor-d06-checkbox-help-2026-12-01",
+  "recorded_at": "2026-12-01T14:20:52Z",
+  "plan_point": "77.44 / WEB-011 -> 77.44.7.D / D-06 / WEB-020",
+  "status": "RUNTIME_DEPLOYED_EXACT_SHA_SMOKE_PASS_EDITOR_CORE_CHECK_FAILED_TEST_FIXED_LOCALLY",
+  "branch": "v2/foundation",
+  "runtime_release": {
+    "source_sha": "9be4a1f2045c37eeabb6f99de1059c7523abfd61",
+    "parent_sha": "9b58a09c4460723e4f9748ee82dd48f39eb8ad6b",
+    "commit_message": "fix(forms): expose checkbox field help accessibly",
+    "push": "Normal fast-forward push; GitHub Branch API readback confirmed v2/foundation at the exact runtime SHA.",
+    "change": "The public renderer now preserves a normal checkbox field's existing helpText after building its checkbox label, writes the help safely with textContent, and connects it to the checkbox through aria-describedby. The visual-page renderer URL has a new cache token. This closes a renderer branch gap: other field types already displayed help and wired the accessible description, while the checkbox branch replaced the label contents and skipped the shared help branch.",
+    "changed_runtime_assets": [
+      "public/assets/page-renderer.js",
+      "public/visual-page.html"
+    ],
+    "sha256": {
+      "public/assets/page-renderer.js": "0bcdb534d0eeaf3cf86a3f553cffe6a4246995dbacd9ce363dc0ee0c7c4cff3d",
+      "public/visual-page.html": "72ee19b4e572e4b55e75fef76cd957b958c3daa7fdfec2b40c43579cc0257dc0"
+    },
+    "regression_test": "tests/browser/editor-form-public-page.test.js verifies visible help text, its exact text node, the aria-describedby association, no injected img element for HTML-like text, and no submit side effect. tests/editor-public-asset-cache-bust.test.js requires the new public renderer token."
+  },
+  "local_checks": {
+    "targeted_chromium": "PASS after the implementation and after the test was hardened to locate the help element through aria-describedby.",
+    "npm run test:forms:browser": "24/24 PASS (public page 18/18, Forms Inspector 5/5, Admin inbox 1/1).",
+    "npm run test:forms": "7/7 test files PASS.",
+    "npm run typecheck": "PASS.",
+    "node --test tests/editor-public-asset-cache-bust.test.js tests/editor-d-content-contract.test.js": "2/2 PASS.",
+    "node --test tests/worker-production-source-smoke.test.mjs": "1/1 PASS.",
+    "npm run test:web013:migration-gate": "PASS; safe deploy path does not apply D1 migrations.",
+    "python3 scripts/check-canonical-plan.py": "PASS: complete 13-file master, one current cursor, 396 mappings; functional acceptance remains uncertified.",
+    "python3 tests/plan-contract.test.py": "17/17 PASS.",
+    "python3 scripts/build-feature-traceability.py --check": "PASS: 396/396 source mappings after regeneration and review.",
+    "python3 scripts/audit-active-plan-point.py": "PASS: cursor 77.44.7.D; 149 PARTIAL_SOURCE and 247 UNVERIFIED are not acceptance results.",
+    "syntax_diff_and_dry_run": "JavaScript syntax and git diff --check PASS; Wrangler 4.130.0 deploy --dry-run read 206 assets (535.11 KiB / 130.47 KiB gzip) and exited in dry-run mode without deployment. A read-only /home/agent Wrangler log path produced EROFS only."
+  },
+  "production_d1_preflight": {
+    "interface": "Cloudflare D1 Query API",
+    "sql": "SELECT (SELECT COUNT(*) FROM d1_migrations) AS migration_count, (SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1) AS latest_migration, (SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%') AS application_table_count, (SELECT COUNT(*) FROM forms) AS forms_count, (SELECT COUNT(*) FROM form_submissions) AS submissions_count;",
+    "migration_count": 39,
+    "latest_migration": "0033_forms_submission_uploads.sql",
+    "application_table_count": 38,
+    "forms_count": 1,
+    "submissions_count": 0,
+    "rows_read": 214,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "size_after_bytes": 3923968,
+    "result_region": "EEUR / FRA / primary",
+    "note": "One SELECT only; no migration or D1 write was run."
+  },
+  "cloudflare_release": {
+    "build_id": "20fa79ff-3281-42d6-b51a-4b8e5ceb3712",
+    "build_result": "SUCCESS; exact-source Workers Builds check 142705758171.",
+    "deployment_id": "021c9088-851f-463b-9f73-5abda072ee4d",
+    "worker_version_id": "d6fddc56-8a04-46d6-9289-3459862f8aa5",
+    "worker_version_number": 4281,
+    "traffic_percent": 100,
+    "production_health": "Exact-SHA source-smoke run 46665169129 SUCCESS: live /api/health HTTP 200.",
+    "asset_hashes": {
+      "public/assets/page-renderer.js": {
+        "sha256": "0bcdb534d0eeaf3cf86a3f553cffe6a4246995dbacd9ce363dc0ee0c7c4cff3d",
+        "production_match": true
+      },
+      "public/visual-page.html": {
+        "sha256": "72ee19b4e572e4b55e75fef76cd957b958c3daa7fdfec2b40c43579cc0257dc0",
+        "production_match": true
+      }
+    },
+    "propagation": "The smoke saw the previous bytes on attempts 1-4 while the deployment propagated; bounded attempt 5 verified HTTP 200 and all exact public hashes."
+  },
+  "exact_sha_github_checks": {
+    "head_sha": "9be4a1f2045c37eeabb6f99de1059c7523abfd61",
+    "completed_at": "2026-12-01T14:16:17Z",
+    "overall": "PARTIAL: six of seven checks succeeded; the Editor Core job failed only in the newly added test's selector assertion.",
+    "checks": {
+      "workers_builds": "SUCCESS; build 20fa79ff-3281-42d6-b51a-4b8e5ceb3712; version d6fddc56-8a04-46d6-9289-3459862f8aa5.",
+      "production_source_smoke": "SUCCESS; exact source SHA, HTTP 200 health, and both changed asset hashes matched.",
+      "twitch_integration": "SUCCESS.",
+      "source_audit": "SUCCESS.",
+      "canonical_plan": "SUCCESS.",
+      "verify": "SUCCESS.",
+      "editor_core": {
+        "run_id": 46665169115,
+        "job_id": 142705029066,
+        "status": "FAILURE",
+        "failing_step": "Run Forms Inspector and public-page Chromium regressions",
+        "failing_test": "single checkbox help text is visible and included in its accessible description",
+        "cause": "The test used Playwright getByText with markup-like literal text and expected one match; the hosted browser returned zero matches. The runtime behavior and exact-source production smoke passed. The assertion was replaced with a stable lookup through the checkbox's aria-describedby ID; the complete corrected local Forms Chromium suite passed 24/24.",
+        "steps_before_failure": "TypeScript typecheck, Editor core tests, Forms schema/routes, and earlier public Forms Chromium tests succeeded; later workflow steps were skipped after failure."
+      }
+    },
+    "extra_ci_rerun_or_dispatch": false,
+    "test_only_followup": "The corrected test and its evidence/plan follow-up are committed using [skip ci] after complete local browser verification; no redundant Worker deployment is requested."
+  },
+  "cost_and_mutation": {
+    "new_paid_service_or_intentionally_incurred_huf": 0,
+    "cloudflare_build_minutes_limit_reached": false,
+    "provider_billing_status": "UNVERIFIED",
+    "production_d1_migration_or_data_write": false,
+    "production_r2_operation_or_deletion": false,
+    "manual_ci_dispatch_or_rerun": false
+  },
+  "acceptance": {
+    "d06": "OPEN / NOT CERTIFIED",
+    "full_d_block": "OPEN / NOT CERTIFIED",
+    "full_visual_editor": "OPEN / NOT CERTIFIED; manual/physical acceptance deferred until complete Editor scope is implemented.",
+    "save_publish_separation": "PRESERVED",
+    "scope_limit": "This fixes one public Forms checkbox accessibility/rendering slice. It does not certify WEB-020's complete form lifecycle, D-06, D-01–D-07, or the full Visual Editor. The exact-SHA Editor Core CI remains not certified because its first test version failed; the corrected complete local Forms browser suite passes, and no CI rerun was dispatched."
+  }
+}
