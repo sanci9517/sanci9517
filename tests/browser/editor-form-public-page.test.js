@@ -247,14 +247,15 @@ test('public Forms number bounds use numeric rather than date-specific validatio
 
 test('EDT-019 public Forms wraps long touch-only radio, checkbox-group and consent copy without overflow', async t => {
   const longOption = 'Érdekelnek a közösségi eseményekről, fejlesztési hírekről és új videókról szóló értesítések.';
-  const longRadioOption = 'Kérem a személyes értesítéseket az összes nyilvános élő adásról és visszanézhető tartalomról'.replaceAll(' ', '');
+  const longCheckboxOption = 'Kérem a személyes értesítéseket az összes nyilvános élő adásról és visszanézhető tartalomról'.replaceAll(' ', '');
+  const longRadioOption = longCheckboxOption;
   const definitionOverride = {
     ...structuredClone(formDefinition),
     schemaVersion: 6,
     fields: [
       ...formDefinition.fields,
       { id: 'update-channel', type: 'radio', label: 'Értesítési mód', required: false, options: [longRadioOption] },
-      { id: 'updates-topics', type: 'checkbox_group', label: 'Érdeklődési területek', required: false, options: [longOption] },
+      { id: 'updates-topics', type: 'checkbox_group', label: 'Érdeklődési területek', required: false, options: [longOption, longCheckboxOption] },
     ],
   };
   const f = await fixture(t, { touch: true, definitionOverride });
@@ -283,6 +284,9 @@ test('EDT-019 public Forms wraps long touch-only radio, checkbox-group and conse
   const longOptionInput = checkboxGroup.getByLabel(`Érdeklődési területek: ${longOption}`);
   await longOptionInput.tap();
   assert.equal(await longOptionInput.isChecked(), true, 'the checkbox-group option activates by touch');
+  const longCheckboxInput = checkboxGroup.getByLabel(`Érdeklődési területek: ${longCheckboxOption}`);
+  await longCheckboxInput.tap();
+  assert.equal(await longCheckboxInput.isChecked(), true, 'the unbroken checkbox-group option activates by touch');
   const consent = region.getByLabel('Elfogadom az adatkezelési <szabályokat>.');
   await consent.tap();
   assert.equal(await consent.isChecked(), true, 'the consent target activates by touch');
@@ -295,6 +299,10 @@ test('EDT-019 public Forms wraps long touch-only radio, checkbox-group and conse
     return { clientWidth: label?.clientWidth, scrollWidth: label?.scrollWidth, textWidth: text?.clientWidth, textScrollWidth: text?.scrollWidth };
   });
   const longOptionWidth = await longOptionInput.evaluate(input => {
+    const text = input.parentElement.querySelector('span');
+    return { clientWidth: input.parentElement.clientWidth, scrollWidth: input.parentElement.scrollWidth, textWidth: text.clientWidth, textScrollWidth: text.scrollWidth };
+  });
+  const longCheckboxOptionWidth = await longCheckboxInput.evaluate(input => {
     const text = input.parentElement.querySelector('span');
     return { clientWidth: input.parentElement.clientWidth, scrollWidth: input.parentElement.scrollWidth, textWidth: text.clientWidth, textScrollWidth: text.scrollWidth };
   });
@@ -311,12 +319,15 @@ test('EDT-019 public Forms wraps long touch-only radio, checkbox-group and conse
     `the consent copy fits its touch label without clipping: ${JSON.stringify(consentLabelWidth)}`);
   assert.ok(longOptionWidth.textWidth > 0 && longOptionWidth.textScrollWidth <= longOptionWidth.textWidth,
     `the long checkbox-group copy wraps inside its touch target: ${JSON.stringify(longOptionWidth)}`);
+  assert.ok(longCheckboxOptionWidth.textWidth > 0 && longCheckboxOptionWidth.textScrollWidth <= longCheckboxOptionWidth.textWidth,
+    `the unbroken checkbox-group copy wraps inside its touch target: ${JSON.stringify(longCheckboxOptionWidth)}`);
   assert.ok(longRadioOptionWidth.textWidth > 0 && longRadioOptionWidth.textScrollWidth <= longRadioOptionWidth.textWidth,
     `the long radio option copy wraps inside its touch target: ${JSON.stringify(longRadioOptionWidth)}`);
   assert.ok(layout.documentWidth <= layout.viewportWidth, `the touch form does not force horizontal page scrolling: ${JSON.stringify(layout)}`);
   assert.ok(layout.pointerTypes.includes('touch'), 'the flow exercised real emulated touch pointer events');
   assert.equal(f.submissions.length, 1, 'touch submission is sent once');
   assert.equal(f.submissions[0].values.consentAccepted, undefined, 'consent remains a separate top-level request contract');
+  assert.deepEqual(f.submissions[0].values['updates-topics'], [longOption, longCheckboxOption], 'both wrapped checkbox values reach the submission contract');
   assert.equal(f.submissions[0].consentAccepted, true, 'the server receives the explicit consent decision');
 });
 
