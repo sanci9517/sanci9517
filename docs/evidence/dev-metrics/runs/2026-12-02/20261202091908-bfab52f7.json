@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261202091908-bfab52f7",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-02T09:19:08.446Z",
+  "finished_at": "2026-12-02T09:21:02.756Z",
+  "wall_seconds": 114,
+  "paused_seconds": 0,
+  "measured_seconds": 114,
+  "status": "blocked",
+  "kind": "docs",
+  "summary": "Read-only GraphQL confirms current Worker requests are low, but no account plan/quota proof; Billing Read still 403 so runtime release blocked.",
+  "evidence": [
+    "docs/evidence/editor-release-free-quota-access-2026-12-02.json"
+  ],
+  "checks": "full AGENTS and complete plan; active point audit; GitHub exact branch ref; Workers deployment read; usage model standard/null; billable usage 403; token metadata 403; GraphQL 468 requests prior day and 161 current day",
+  "started_revision": "3e37cf504f9fd3bd4cedab7dd6ea19461d9a1783",
+  "finished_revision": "3e37cf504f9fd3bd4cedab7dd6ea19461d9a1783",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

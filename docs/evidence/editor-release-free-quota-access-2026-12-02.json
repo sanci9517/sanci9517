@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "evidence_type": "editor-release-free-quota-access-audit",
-  "observed_at_utc": "2026-12-02T08:58:40Z",
+  "observed_at_utc": "2026-12-02T09:20:41Z",
   "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
   "plan_item": "77.44.7.D / D-06 / release gate",
   "branch": "v2/foundation",
@@ -87,6 +87,29 @@
         "status": "active"
       },
       "interpretation": "active token does not have permission to read token policy or account billing usage"
+    },
+    {
+      "endpoint": "POST https://api.cloudflare.com/client/v4/graphql / workersInvocationsAdaptive (read-only Analytics GraphQL)",
+      "http_status": 200,
+      "results": [
+        {
+          "script": "sanci9517-streamer-brand",
+          "from": "2026-12-01T00:00:00Z",
+          "to": "2026-12-02T00:00:00Z",
+          "requests": 468,
+          "errors": 0,
+          "subrequests": 140
+        },
+        {
+          "script": "sanci9517-streamer-brand",
+          "from": "2026-12-02T00:00:00Z",
+          "to": "2026-12-02T09:20:27Z",
+          "requests": 161,
+          "errors": 0,
+          "subrequests": 38
+        }
+      ],
+      "interpretation": "current usage count is visible without Billing Read, but it does not identify the account Workers plan or included/paid request quota; no-cost eligibility remains unproven"
     }
   ],
   "official_plan_reference": {
@@ -96,7 +119,7 @@
   },
   "no_cost_gate": {
     "status": "BLOCKED_UNVERIFIED",
-    "reason": "Confirmed through both the Cloudflare connector and the active environment API token: Billing Read usage request returns HTTP 403 (code 10000). Token verify is active, but token policy introspection returns HTTP 403 (code 9109). No available permission path can establish account Workers plan/current usage without owner reconnecting a Billing Read-capable Cloudflare connection.",
+    "reason": "Read-only Analytics GraphQL now confirms low Worker invocations (468 requests on 2026-12-01; 161 requests so far on 2026-12-02), but the account Workers plan and included quota remain unknown. Billing usage endpoint is 403 and token policy introspection is 403; low current usage alone cannot prove the next runtime build/deployment will remain within a zero-cost entitlement.",
     "user_release_authorization": "GRANTED; does not replace the explicit 0 Ft usage/quota proof",
     "required_next_action": "Reconnect the Cloudflare app with Billing Read access, then read the current usage/plan and verify the included free quota before runtime push/build/deploy. Do not send API tokens or payment data in chat."
   },
@@ -116,7 +139,7 @@
     "manual_physical_acceptance": "DEFERRED until complete Editor scope"
   },
   "latest_remote_docs_commit": {
-    "sha": "5e48892a118cdf88aa9750eefff0484c928e68f0",
+    "sha": "eb0614233b4370d2e4b2442ac9a6cf0566d9833d",
     "branch": "v2/foundation",
     "verified_fast_forward": true,
     "worker_deploy_after_commit": false
@@ -125,7 +148,7 @@
     "deployment_id": "1d0c3ea9-12c0-4664-bae2-e9d364a4b417",
     "version_id": "05d79636-5986-4a1a-8596-2562c95aae80",
     "traffic_percent": 100,
-    "source": "Cloudflare Workers Deployments API GET at 2026-12-02T08:26 UTC",
+    "source": "Cloudflare Workers Deployments API GET",
     "changed_by_docs_commit": false
   },
   "local_candidate_validation": {
