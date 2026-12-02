@@ -15,6 +15,7 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
 
   let draftDocument = structuredClone(document);
   let publishedDocument = null;
+  let publishedPageRevisionId = null;
   let pageVersion = 1;
   const pageActions = [];
   let formDefinition = {
@@ -39,6 +40,8 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
   const submissions = [];
   const uploadId = '33333333-3333-4333-8333-333333333333';
   const uploadToken = 'opaque-upload-token-that-must-not-render';
+  const replacementUploadId = '44444444-4444-4444-8444-444444444444';
+  const replacementUploadToken = 'opaque-replacement-upload-token';
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
   const root = resolve(import.meta.dirname, '../../public');
 
@@ -63,7 +66,10 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
       pageActions.push({ publish: body.publish, document: body.document });
       draftDocument = body.document;
       pageVersion += 1;
-      if (body.publish === true) publishedDocument = structuredClone(body.document);
+      if (body.publish === true) {
+        publishedDocument = structuredClone(body.document);
+        publishedPageRevisionId = `revision-${pageVersion}`;
+      }
       return json({ ok: true, data: { pageId, version: pageVersion, revisionId: `revision-${pageVersion}` } });
     }
     if (url.pathname === '/api/admin/forms' && request.method === 'GET' && !url.searchParams.has('formId')) {
@@ -105,20 +111,39 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
       if (request.method === 'GET') return json({ ok: true, data: { id: formId, name: formDefinition.name, version: publishedFormVersion, definition: formDefinition, fileUploadsEnabled: true } });
       if (request.method === 'POST') {
         const body = await readJson(request);
-        submissions.push(body);
+        const uploadsMatchCurrentRevision = (body.uploads || []).every(reference => uploads.some(upload =>
+          upload.id === reference.uploadId && upload.token === reference.uploadToken &&
+          upload.formId === formId && upload.pageId === pageId && upload.revisionId === publishedPageRevisionId
+        ));
+        if (!uploadsMatchCurrentRevision) return json({ ok: false, error: { message: 'Upload does not belong to the current published revision' } }, 404);
         assert.equal(body.consentAccepted, true);
-        assert.deepEqual(body.values.attachment, [uploadId]);
-        assert.deepEqual(body.uploads, [{ fieldId: 'attachment', uploadId, uploadToken }]);
+        const reference = body.uploads?.[0];
+        const submittedUpload = uploads.find(upload => upload.id === reference?.uploadId && upload.token === reference?.uploadToken);
+        assert.ok(submittedUpload, 'a successful submission references a minted upload');
+        assert.deepEqual(body.values.attachment, [submittedUpload.id]);
+        assert.deepEqual(body.uploads, [{ fieldId: 'attachment', uploadId: submittedUpload.id, uploadToken: submittedUpload.token }]);
+        submissions.push(body);
         return json({ ok: true, data: { submitted: true, message: formDefinition.successMessage } });
       }
     }
     if (url.pathname === '/api/public/forms/uploads' && request.method === 'POST') {
       const body = await readMultipartFile(request);
+      const publishedFormNode = publishedDocument && Object.values(publishedDocument.pages?.[pageId]?.nodes || {}).find(node => node.type === 'form' && node.props?.formId === formId && node.props?.formBindingVersion === 1);
+      const isBoundAndPublic = Boolean(publishedDocument && publishedFormNode && formStatus === 'published' && publishedFormVersion === formVersion);
+      if (!isBoundAndPublic || url.searchParams.get('formId') !== formId || url.searchParams.get('pageId') !== pageId || url.searchParams.get('fieldId') !== 'attachment') {
+        return json({ ok: false, error: { message: 'Not found' } }, 404);
+      }
+      const nextUpload = uploads.length === 0
+        ? { id: uploadId, token: uploadToken }
+        : { id: replacementUploadId, token: replacementUploadToken };
       uploads.push({
+        id: nextUpload.id,
+        token: nextUpload.token,
+        revisionId: publishedPageRevisionId,
         formId: url.searchParams.get('formId'), pageId: url.searchParams.get('pageId'), fieldId: url.searchParams.get('fieldId'),
         contentType: request.headers['content-type'], origin: request.headers.origin, ...body
       });
-      return json({ ok: true, data: { uploadId, uploadToken, displayName: 'csatolmany.png', mimeType: 'image/png', sizeBytes: png.length } }, 201);
+      return json({ ok: true, data: { uploadId: nextUpload.id, uploadToken: nextUpload.token, displayName: 'csatolmany.png', mimeType: 'image/png', sizeBytes: png.length } }, 201);
     }
     if (url.pathname.startsWith('/api/')) return json({ ok: true, data: {} });
     const asset = url.pathname === '/p/form-flow' ? '/visual-page.html' : url.pathname;
@@ -224,7 +249,97 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
   assert.equal(submissions[0].consentAccepted, true);
   assert.equal(publicFormReads.at(-1)?.method, 'POST');
   assert.deepEqual(publicFormReads.map(read => read.pageId), Array(publicFormReads.length).fill(pageId), 'all public reads, upload and submission stay scoped to the published page binding');
+
+  // The Editor's page Save remains a draft-only removal; only page Publish revokes the live binding.
+  await insertedNode.click();
+  await editor.keyboard.press('Delete');
+  await editor.waitForFunction(() => document.querySelectorAll('.page-canvas .node[data-content-type="form"]').length === 0);
+  await editor.locator('#save').click();
+  await editor.waitForFunction(() => document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(pageActions.at(-1)?.publish, false, 'removing the Form and saving the page does not alter its public snapshot');
+  assert.ok(Object.values(publishedDocument.pages[pageId].nodes).some(node => node.type === 'form'));
+  assert.equal((await publicRequest(publicPage, { method: 'GET', formId, pageId })).status, 200,
+    'the existing public Form remains available until an explicit page Publish');
+
+  await publishPage(editor);
+  assert.equal(pageActions.at(-1)?.publish, true, 'Form removal reaches the public snapshot only through explicit page Publish');
+  assert.equal(Object.values(publishedDocument.pages[pageId].nodes).some(node => node.type === 'form'), false);
+  assert.equal((await publicRequest(publicPage, { method: 'GET', formId, pageId })).status, 404, 'public Form GET is denied after its page binding is unpublished');
+  assert.equal((await publicRequest(publicPage, { method: 'UPLOAD', formId, pageId, png })).status, 404, 'public upload is denied after its page binding is unpublished');
+  assert.equal((await publicRequest(publicPage, { method: 'SUBMIT', formId, pageId, uploadId, uploadToken })).status, 404,
+    'public submission is denied after its page binding is unpublished');
+  assert.equal(uploads.length, 1, 'a revoked page binding cannot create another pending upload');
+  assert.equal(submissions.length, 1, 'a revoked page binding cannot create another submission');
+
+  await editor.locator('#leftTabElements').click();
+  await editor.locator('#elementSearch').fill('Form');
+  await editor.locator('#elementList .element').filter({ hasText: 'Form' }).first().click();
+  const replacementNode = editor.locator('.page-canvas .node[data-content-type="form"]').first();
+  await replacementNode.waitFor();
+  await replacementNode.click();
+  if (await editor.locator('#rightDock').evaluate(element => element.classList.contains('closed'))) await editor.locator('#openInspector').click();
+  await editor.locator('#inspectorTabContent').click();
+  await editor.getByRole('combobox', { name: 'Hozzárendelt űrlap' }).selectOption(formId);
+  await editor.locator('#save').click();
+  await editor.waitForFunction(() => document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(pageActions.at(-1)?.publish, false, 're-adding a Form through the Editor is still a page-draft save');
+  assert.equal(Object.values(publishedDocument.pages[pageId].nodes).some(node => node.type === 'form'), false,
+    're-adding a Form does not silently change the published snapshot');
+  assert.equal((await publicRequest(publicPage, { method: 'GET', formId, pageId })).status, 404,
+    'the prior public snapshot remains unchanged until page Publish');
+
+  await publishPage(editor);
+  assert.equal(pageActions.at(-1)?.publish, true);
+  assert.ok(Object.values(publishedDocument.pages[pageId].nodes).some(node => node.type === 'form'));
+  await publicPage.reload();
+  assert.equal((await publicRequest(publicPage, { method: 'GET', formId, pageId })).status, 200, 'the re-published binding exposes the Form again');
+  assert.equal((await publicRequest(publicPage, { method: 'SUBMIT', formId, pageId, uploadId, uploadToken })).status, 404,
+    'an upload token minted for the old page revision stays invalid after re-publication');
+  assert.equal(submissions.length, 1, 'the old-revision token does not create a submission');
+  assert.equal(uploads.length, 1, 'the stale token is rejected without creating a replacement upload');
+
+  const freshUpload = await publicRequest(publicPage, { method: 'UPLOAD', formId, pageId, png });
+  assert.equal(freshUpload.status, 201, 'the re-published Form can create a fresh upload');
+  assert.equal(freshUpload.body.data.uploadId, replacementUploadId);
+  assert.equal(freshUpload.body.data.uploadToken, replacementUploadToken);
+  assert.equal((await publicRequest(publicPage, {
+    method: 'SUBMIT', formId, pageId, uploadId: replacementUploadId, uploadToken: replacementUploadToken
+  })).status, 200, 'a current-revision upload is accepted after explicit page re-publication');
+  assert.equal(uploads.length, 2);
+  assert.equal(submissions.length, 2);
+  assert.notEqual(uploads[0].revisionId, uploads[1].revisionId, 'the two uploads are bound to different explicit page revisions');
 });
+
+async function publishPage(editor) {
+  const response = editor.waitForResponse(candidate => new URL(candidate.url()).pathname === '/api/admin/editor' && candidate.request().method() === 'POST');
+  await editor.locator('#publish').click();
+  assert.equal((await response).status(), 200, 'explicit page Publish completes before changing the public snapshot');
+}
+
+async function publicRequest(page, { method, formId, pageId, png, uploadId, uploadToken }) {
+  return page.evaluate(async ({ method, formId, pageId, bytes, uploadId, uploadToken }) => {
+    const formUrl = `/api/public/forms?formId=${encodeURIComponent(formId)}&pageId=${encodeURIComponent(pageId)}`;
+    let response;
+    if (method === 'GET') {
+      response = await fetch(formUrl);
+    } else if (method === 'UPLOAD') {
+      const data = new FormData();
+      data.append('file', new Blob([new Uint8Array(bytes)], { type: 'image/png' }), 'revocation.png');
+      response = await fetch(`/api/public/forms/uploads?formId=${formId}&pageId=${pageId}&fieldId=attachment`, { method: 'POST', body: data });
+    } else {
+      response = await fetch(formUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          values: { email: 'viewer@example.test', message: 'Revision regression', attachment: [uploadId] },
+          consentAccepted: true,
+          uploads: [{ fieldId: 'attachment', uploadId, uploadToken }]
+        })
+      });
+    }
+    return { status: response.status, body: await response.json().catch(() => null) };
+  }, { method, formId, pageId, bytes: png ? [...png] : [], uploadId, uploadToken });
+}
 
 async function readJson(request) {
   let body = '';

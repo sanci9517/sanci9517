@@ -134,7 +134,7 @@
     "tests/browser/editor-element-insertion.test.js": "238ce1f64f459c1d0ab6423f4a660acd72efc63fb8f206e63d02fb149b8884ab",
     "tests/browser/editor-form-public-page.test.js": "c879c452d5e4f22df652abed6fba4912feea9c47a302d1f98d33b5cc29624bca",
     "tests/browser/editor-forms-inspector.test.js": "8fd704bc819184276c4280674f1d3ee97f6b9c0a7e45d4faf4f49f41043e4423",
-    "tests/browser/editor-forms-publication-flow.test.js": "84198558771687384ab8ac996d0c50d72e936ce7f5392da2787bc28001333cf7",
+    "tests/browser/editor-forms-publication-flow.test.js": "c6a89186b3b15de0889fbc2b232ab5129e54d08722ef1f64e2cba32049caee5c",
     "tests/browser/editor-forms-uploads.test.js": "5f0847011f21ecea6a29d715d1d55e534b1b9a19fd3bcb02aca52f11fd905eda",
     "tests/browser/editor-inspector-breakpoint-lifecycle.test.js": "fb756c7f6fe6e807affa6aa1b8447ae5690a84ebc076bdaaa496abf9c24fa0b9",
     "tests/browser/editor-layout.test.js": "fa97e369c855507c71d071f343e93a13109ec013021326f3045c7eba9ef3b2b0",

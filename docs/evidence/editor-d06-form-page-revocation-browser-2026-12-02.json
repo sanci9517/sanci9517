@@ -1,0 +1,59 @@
+{
+  "evidence_type": "editor-d06-browser-regression",
+  "scope": "WEB-020 Form page-binding revocation through the Editor Save/Publish lifecycle",
+  "date_utc": "2026-12-02",
+  "base_commit": "5f2b9ce63aacde4b3ff9b48c35e4a369f3d05a28",
+  "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+  "workflow": ".github/workflows/editor-core-test.yml",
+  "test_file": "tests/browser/editor-forms-publication-flow.test.js",
+  "implementation_kind": "test-and-evidence-only; no runtime source or production data changed",
+  "browser_regression": {
+    "command": "python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 tests/browser/editor-forms-publication-flow.test.js",
+    "result": "PASS",
+    "tests_passed": 1,
+    "tests_failed": 0,
+    "assertions": [
+      "Form Save and Form Publish stay separate from page Save and page Publish.",
+      "Removing a Form and saving the page leaves its previously published binding available.",
+      "Only explicit page Publish removes the public Form GET, upload and submission route availability.",
+      "A revoked binding cannot create another pending upload or submission.",
+      "Re-adding the Form and saving the page does not change the public snapshot.",
+      "After explicit re-publication, a bearer upload token minted for the old page revision is rejected.",
+      "A new upload bound to the current published revision is accepted for submission."
+    ]
+  },
+  "related_checks": {
+    "npm run test:forms:browser": "PASS — 24/24 across public page, Inspector and admin inbox suites",
+    "npm run test:forms": "PASS — 7/7 files",
+    "npm run typecheck": "PASS",
+    "python3 tests/plan-contract.test.py": "PASS — 17/17",
+    "python3 scripts/check-canonical-plan.py": "PASS — 13 master files and 396 feature mappings; acceptance remains NOT CERTIFIED",
+    "python3 scripts/build-feature-traceability.py --check": "PASS — 396 source mappings",
+    "python3 scripts/audit-active-plan-point.py": "PASS — cursor remains 77.44.7.D; functional acceptance NOT CERTIFIED"
+  },
+  "ci": {
+    "workflow_run": "46729318168",
+    "workflow_sha": "3e5933074d635a558ca017240da6fbb5d52dcd65",
+    "result": "SUCCESS",
+    "limitation": "This run used the earlier workflow/source and did not execute the later [skip ci] test-only commit 5f2b9ce6 or this new browser regression. No CI pass is claimed for those tests."
+  },
+  "production": {
+    "deployment_id": "352d8095-6465-4630-84e2-7e0ba37f52ab",
+    "worker_version_id": "0015a2e5-d0fe-4231-aaec-6bc4cb695a6c",
+    "traffic_percent": 100,
+    "last_verified_runtime_source_sha": "3e5933074d635a558ca017240da6fbb5d52dcd65",
+    "this_change_deployed": false,
+    "production_d1_or_r2_mutation": false
+  },
+  "cost": {
+    "new_cost_huf": 0,
+    "billing_summary": "UNVERIFIED"
+  },
+  "acceptance": {
+    "D06": "OPEN / NOT CERTIFIED",
+    "full_D_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_and_physical_acceptance": "DEFERRED until all planned Visual Editor scope is implemented",
+    "save_is_distinct_from_publish": true
+  }
+}
