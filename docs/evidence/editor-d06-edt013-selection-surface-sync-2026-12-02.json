@@ -5,7 +5,7 @@
   "feature": "EDT-013 canvas/layers/Inspector selection projection across responsive panel switches",
   "status": "TARGETED_CHROMIUM_ACCEPTANCE_PASS; FULL_EDT013_OPEN",
   "source_sha_for_existing_runtime": "0819c7f55ad9d74a194aa5177e1f8985cdb576a9",
-  "test_commit_candidate": "test-only; pending docs/test evidence fast-forward",
+  "test_commit_candidate": "964597164502a99d4965f46019219ed2e4416fc1",
   "test_file": "tests/browser/editor-inspector-lifecycle.test.js",
   "acceptance_slice": {
     "canvas_to_layers_to_inspector": "PASS: selected Canvas node class, layer tree aria-selected/active primary and Inspector heading identify the same authored node ID",
@@ -38,5 +38,23 @@
     "new_paid_cost_huf": 0,
     "invoice_level_billing": "UNVERIFIED"
   },
-  "observed_at_utc": "2026-12-02T15:15:12Z"
+  "observed_at_utc": "2026-12-02T15:17:02Z",
+  "git": {
+    "branch": "v2/foundation",
+    "verified_branch_head": "964597164502a99d4965f46019219ed2e4416fc1",
+    "test_commit": "964597164502a99d4965f46019219ed2e4416fc1",
+    "release_source_sha": "0819c7f55ad9d74a194aa5177e1f8985cdb576a9",
+    "test_only_commit": "true",
+    "ci": "[skip ci] convention; no hosted workflow claimed for this test-only follow-up"
+  },
+  "hosted_ci": {
+    "existing_exact_runtime_run": 46908831981,
+    "runtime_sha": "0819c7f55ad9d74a194aa5177e1f8985cdb576a9",
+    "observed_status": "in_progress",
+    "current_step": "Run Editor browser layout regression",
+    "includes_this_test_commit": false,
+    "all_ci_pass_claimed": false,
+    "observed_at_utc": "2026-12-02T15:17:02Z"
+  },
+  "development_session": "docs/evidence/dev-metrics/runs/2026-12-02/20261202150953-b7a51290.json"
 }
