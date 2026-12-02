@@ -619,6 +619,41 @@ test("a concurrent form edit makes publish conflict without switching the publis
   assert.deepEqual(db.prepare("SELECT action FROM audit_log ORDER BY rowid").all().map(row => row.action), ["form.create"]);
 });
 
+test("a concurrent form edit makes save conflict without replacing the winning revision or writing an audit row", async t => {
+  const { db, env } = makeDb();
+  t.after(() => db.close());
+  await addSession(db, editorToken, "editor");
+  const request = body => new Request("https://creator.test/api/admin/forms", {
+    method: "POST",
+    headers: { Cookie: `sanci9517_session=${editorToken}`, Origin: "https://creator.test", "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  const createdResponse = await adminFormsRoute(request({ action: "create", definition: definition() }), env, siteId);
+  assert.equal(createdResponse.status, 200);
+  const created = (await createdResponse.json()).data;
+  const winningDefinition = definition(7, "concurrent-winner");
+  env.DB.afterVersionRead = () => {
+    db.prepare("INSERT INTO form_revisions(site_id,form_id,version,definition_json) VALUES(?,?,2,?)")
+      .run(siteId, created.id, JSON.stringify(winningDefinition));
+    db.prepare("UPDATE forms SET name=?,current_version=2,retention_days=7 WHERE id=? AND site_id=?")
+      .run(winningDefinition.name, created.id, siteId);
+  };
+
+  const response = await adminFormsRoute(request({
+    action: "save", formId: created.id, expectedVersion: 1,
+    name: "stale-overwrite", definition: definition(2, "stale-overwrite")
+  }), env, siteId);
+
+  assert.equal(response.status, 409);
+  assert.equal((await response.json()).error.code, "FORM_REVISION_CONFLICT");
+  assert.deepEqual({ ...db.prepare("SELECT name,current_version,published_version,retention_days,status FROM forms WHERE id=?").get(created.id) }, {
+    name: "concurrent-winner", current_version: 2, published_version: null, retention_days: 7, status: "draft"
+  });
+  assert.deepEqual(db.prepare("SELECT version FROM form_revisions WHERE form_id=? ORDER BY version").all(created.id).map(row => row.version), [1, 2]);
+  assert.deepEqual(db.prepare("SELECT action FROM audit_log ORDER BY rowid").all().map(row => row.action), ["form.create"],
+    "a stale form save does not append an audit event");
+});
+
 test("an unpublished, archived, unbound, or foreign-site form is never public", async t => {
   const { db, env } = makeDb();
   t.after(() => db.close());

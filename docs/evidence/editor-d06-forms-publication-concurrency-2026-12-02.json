@@ -1,0 +1,183 @@
+{
+  "evidence_type": "editor-d06-forms-publication-and-concurrency",
+  "scope": "WEB-020 published form metadata isolation and stale-save compare-and-swap regression",
+  "date_utc": "2026-12-02",
+  "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+  "plan_item": "77.44.7.D / D-06 / WEB-020",
+  "runtime_commit": "0caf7f6bfe7c18d9f381c6c12742ed62faa1a7fd",
+  "branch": "v2/foundation",
+  "runtime_change": {
+    "files": [
+      "src/routes/public/forms.ts"
+    ],
+    "defect": "Public GET selected the mutable forms.name column, so an un-published draft rename could leak while the rendered schema remained pinned to the prior published revision.",
+    "fix": "Read the public form name from the immutable published definition and remove the unversioned draft name from the SQL projection/type.",
+    "public_assets_changed": []
+  },
+  "test_only_followup": {
+    "files": [
+      "tests/forms-routes.test.js"
+    ],
+    "new_regression": "Simulates a competing Save after the stale client reads version 1. The stale Save returns 409 and preserves the winning version/name/retention, leaves only revisions 1 and 2, and writes no stale audit event.",
+    "runtime_source_changed": false
+  },
+  "checks": {
+    "npm run test:forms": {
+      "result": "PASS",
+      "files_passed": 7,
+      "files_failed": 0,
+      "note": "Reran after adding the stale-save race regression."
+    },
+    "npm run test:forms:browser": {
+      "result": "PASS",
+      "files": 3,
+      "tests_passed": 25,
+      "tests_failed": 0
+    },
+    "npm run typecheck": {
+      "result": "PASS"
+    },
+    "npm run test:web013:migration-gate": {
+      "result": "PASS",
+      "note": "Also ran as the first step of deploy:safe."
+    },
+    "python3 scripts/check-canonical-plan.py": {
+      "result": "PASS",
+      "summary": "one complete 13-file master, one current cursor, 396 source mappings; functional acceptance NOT certified"
+    },
+    "python3 tests/plan-contract.test.py": {
+      "result": "PASS",
+      "passed": 17,
+      "failed": 0
+    },
+    "python3 scripts/build-feature-traceability.py --check": {
+      "result": "PASS",
+      "summary": "396 source mappings match catalog, contracts and current file paths; acceptance NOT certified"
+    },
+    "python3 scripts/audit-active-plan-point.py": {
+      "result": "PASS",
+      "cursor": "77.44 / WEB-011 → 77.44.7.D",
+      "functional_acceptance": "NOT_CERTIFIED",
+      "source_status_counts": {
+        "PARTIAL_SOURCE": 149,
+        "UNVERIFIED": 247
+      }
+    },
+    "git diff --check": {
+      "result": "PASS"
+    },
+    "evidence_validation": {
+      "result": "PASS",
+      "command": "python3 -m json.tool docs/evidence/editor-d06-forms-publication-concurrency-2026-12-02.json"
+    }
+  },
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 Query API; exact read-only SQL batch",
+    "queries": [
+      "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 8",
+      "PRAGMA quick_check",
+      "SELECT COUNT(*) AS form_submissions FROM form_submissions"
+    ],
+    "latest_migration": "0033_forms_submission_uploads.sql",
+    "quick_check": "ok",
+    "form_submissions": 0,
+    "rows_read": 1363,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "database_size_bytes": 3923968
+  },
+  "wrangler_dry_run": {
+    "result": "PASS, deployment not performed",
+    "wrangler_version": "4.130.0",
+    "assets_read": 208,
+    "total_upload": "535.33 KiB / gzip 130.57 KiB"
+  },
+  "cloudflare_auto_build": {
+    "build_uuid": "16e8ca83-8a44-4781-81ba-9a45bee34a79",
+    "source_sha": "0caf7f6bfe7c18d9f381c6c12742ed62faa1a7fd",
+    "result": "FAIL",
+    "cause": "Cached @cloudflare/workerd-linux-64 tarball was truncated/corrupted; subsequent deploy:safe could not resolve the package.",
+    "migration_gate": "PASS; deploy:safe did not apply D1 migrations",
+    "build_minutes_exhausted": false,
+    "build_minutes_refresh_on": "2026-12-31T23:59:59.999Z"
+  },
+  "fallback_deploy": {
+    "command": "npm run deploy:safe",
+    "exit_code": 0,
+    "deployment_id": "3ace7ee8-6718-44ae-b526-7394a695927a",
+    "worker_version": "21ab8da3-fd6d-4585-a69e-23140e1c529c",
+    "traffic_percent": 100,
+    "wrangler_log_warning": "Wrangler could not write its default log under /home/agent/.config because the filesystem is read-only; command exited 0 and deployment API confirmed rollout."
+  },
+  "post_deploy_verification": {
+    "health_url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health",
+    "http_status": 200,
+    "body": {
+      "ok": true,
+      "service": "sanci9517-streamer-brand",
+      "version": "2.0.0",
+      "server": "cloudflare-worker"
+    },
+    "changed_public_assets": 0,
+    "asset_hash_check": "NOT APPLICABLE; no public asset changed in runtime commit",
+    "github_source_smoke_run": {
+      "run_id": 46814861727,
+      "result": "SUCCESS"
+    }
+  },
+  "exact_sha_github_workflows": {
+    "active_plan_audit": {
+      "run_id": 46814861705,
+      "result": "SUCCESS"
+    },
+    "editor_core": {
+      "run_id": 46814861678,
+      "result": "IN_PROGRESS",
+      "current_step": "Run Editor browser layout regression; earlier typecheck, editor core, Forms route/consent lifecycle Chromium, D1 offline and R2 media steps are complete."
+    },
+    "canonical_plan": {
+      "run_id": 46814861913,
+      "result": "SUCCESS"
+    },
+    "production_source_smoke": {
+      "run_id": 46814861727,
+      "result": "SUCCESS"
+    },
+    "twitch_integration": {
+      "run_id": 46814861754,
+      "result": "SUCCESS"
+    },
+    "f0_baseline": {
+      "run_id": 46814861764,
+      "result": "SUCCESS"
+    }
+  },
+  "acceptance": {
+    "d06": "OPEN / NOT CERTIFIED",
+    "full_D_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_and_physical_acceptance": "DEFERRED until all planned Visual Editor scope is implemented",
+    "save_remains_distinct_from_publish": true,
+    "completion_percent": "NOT ESTIMATED: source-mapping states are not completion percentages; plan audit currently has 149 PARTIAL_SOURCE and 247 UNVERIFIED mappings, including 44/44 EDT mappings PARTIAL_SOURCE."
+  },
+  "cost": {
+    "new_cost_huf": 0,
+    "paid_service_or_overage": false,
+    "cf_build_minutes_limit_reached": false,
+    "github_actions_quota": "Not measured by available connected tools; no manual rerun/dispatch was started."
+  },
+  "work_session": {
+    "id": "20261202045146-fa0a45cb",
+    "status": "partial",
+    "note": "Production release and targeted regression passed; full exact-SHA Editor Core workflow is still running and D-06 acceptance remains open.",
+    "measured_seconds": 1739,
+    "archive": "docs/evidence/dev-metrics/runs/2026-12-02/20261202045146-fa0a45cb.json"
+  },
+  "git": {
+    "head_before_docs_followup": "0caf7f6bfe7c18d9f381c6c12742ed62faa1a7fd",
+    "working_tree_clean_before_followup": true,
+    "remote_branch_tip_verified_by_ls_remote": true,
+    "test_only_followup_commit": "PENDING"
+  }
+}
