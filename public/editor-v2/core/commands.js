@@ -6,8 +6,8 @@
  */
 
 import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261202-editor-advanced-v1';
-import { assertValidEditorDocument } from './validation.js?v=20261202-editor-advanced-v1';
-import { activePage, clearSelection, setSelection } from './state.js?v=20261202-editor-advanced-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261202-persistent-components-v1';
+import { activePage, clearSelection, setSelection } from './state.js?v=20261202-persistent-components-v1';
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js';
 import {isStructuredType,createElementContent,normalizeElementContent} from './element-content.js?v=20261125-forms-service-v1';
 import {defaultDividerStyle,normalizeDividerStyle} from './decorative-elements.js';
@@ -16,17 +16,18 @@ import {defaultCountdownContent} from './countdown-content.js';
 import {defaultSocialLinks} from './social-links.js';
 import {defaultEmbedContent} from './creator-embed.js?v=20261202-editor-widgets-v1';
 import {defaultCodeSnippet} from './code-snippet.js';
-import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261202-editor-advanced-v1';
+import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261202-persistent-components-v1';
 import {normalizeAccessibility,remapDuplicateAnchors} from './accessibility.js';
 import {normalizeStatePatch} from './state-styles.js?v=20261202-editor-advanced-v1';
 import { applyStyleSnapshot } from './style-snapshot.js?v=20261202-editor-advanced-v1';
-import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261202-editor-advanced-v1';
+import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261202-persistent-components-v1';
 import {VISIBILITY_DEVICES,normalizeVisibility} from './visibility.js';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261122-edt024-responsive-prototype-safety-v1';
 import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261202-editor-advanced-v1';
-import {getElementContentProfileMetadata} from './content-profiles.js?v=20261202-editor-advanced-v1';
+import {getElementContentProfileMetadata} from './content-profiles.js?v=20261202-persistent-components-v1';
 import {isNodeClipboardForPage} from './node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
-import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261202-editor-advanced-v1';
+import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261202-persistent-components-v1';
+import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState} from './component-instances.js?v=20261202-persistent-components-v1';
 
 function requirePage(state) {
   const page = activePage(state);
@@ -131,6 +132,7 @@ function insertDetachedBlock(draft, block, parentId, index) {
   insertChild(targetParent, root.id, index);
   setSelection(draft, [root.id], root.id);
   bumpRevision(draft.document);
+  return root;
 }
 function bumpRevision(document) {
   document.revision = (document.revision ?? 0) + 1;
@@ -160,6 +162,49 @@ export const commands = Object.freeze({
   'block.insert-custom': (state,{snapshot,siteId,parentId,index}={}) => commit(state,{type:'block.insert-custom',payload:{parentId,index}},draft=>{
     insertDetachedBlock(draft,instantiateCustomEditorBlock(snapshot,draft.document,{siteId}),parentId,index);
   }),
+  'block.insert-library': (state,{entry,mode='copy',parentId,index}={}) => commit(state,{type:'block.insert-library',payload:{mode,parentId,index}},draft=>{
+    if(!['copy','linked'].includes(mode))throw new Error('Ismeretlen komponensbeszúrási mód.');
+    const page=requirePage(draft),resolved=validateLibraryEntry(entry,draft.document.siteId);
+    if(mode==='linked'){
+      let ancestor=getNode(page,parentId??page.rootId);
+      while(ancestor){
+        if(isLinkedComponentInstance(ancestor))throw new Error('Kapcsolt példány nem helyezhető másik kapcsolt példány belsejébe.');
+        ancestor=ancestor.parentId?getNode(page,ancestor.parentId):null;
+      }
+    }
+    const root=insertDetachedBlock(draft,instantiateCustomEditorBlock(resolved.snapshot,draft.document),parentId,index);
+    if(mode==='linked')root.component=makeLinkedComponentReference(page,root.id,resolved,draft.document.siteId);
+  }),
+  'block.refresh-library': (state,{nodeId,entry,confirm=false}={}) => commit(state,{type:'block.refresh-library',payload:{nodeId}},draft=>{
+    if(confirm!==true)throw new Error('A példányfrissítéshez külön megerősítés szükséges.');
+    const {page,node}=requireNode(draft,nodeId);
+    const status=getLibraryInstanceState(draft.document,nodeId);
+    if(!status.linked||!status.canRefresh)throw new Error(status.reason||'Csak változatlan, kapcsolt példány frissíthető.');
+    const resolved=validateLibraryEntry(entry,draft.document.siteId);
+    if(resolved.id!==status.libraryId||resolved.revision<=status.revision)throw new Error('A példányhoz tartozó újabb komponensverzió szükséges.');
+    const fresh=instantiateCustomEditorBlock(resolved.snapshot,draft.document),freshRoot=fresh.nodes[fresh.rootId];
+    // Preserve the externally addressable wrapper ID and its placement.
+    // The guard has already rejected local edits, descendant anchors and
+    // external declarative references into the children to be replaced.
+    const oldIds=collectDescendants(page,nodeId);oldIds.delete(nodeId);
+    for(const id of oldIds)delete page.nodes[id];
+    delete fresh.nodes[fresh.rootId];
+    for(const copy of Object.values(fresh.nodes)){
+      if(Object.hasOwn(page.nodes,copy.id))throw new Error('A komponens elemazonosítója ütközik egy meglévő elemmel.');
+      if(copy.parentId===freshRoot.id)copy.parentId=nodeId;
+      page.nodes[copy.id]=copy;
+    }
+    freshRoot.id=nodeId;freshRoot.parentId=node.parentId;
+    page.nodes[nodeId]=freshRoot;
+    remapDuplicateAnchors([freshRoot,...Object.values(fresh.nodes)],page.nodes);
+    freshRoot.component=makeLinkedComponentReference(page,nodeId,resolved,draft.document.siteId);
+    setSelection(draft,[nodeId],nodeId);bumpRevision(draft.document);
+  }),
+  'block.detach-library': (state,{nodeId}={}) => commit(state,{type:'block.detach-library',payload:{nodeId}},draft=>{
+    const {node}=requireNode(draft,nodeId);
+    if(!isLinkedComponentInstance(node))throw new Error('A kijelölt elem nem kapcsolt példány.');
+    node.component=null;setSelection(draft,[nodeId],nodeId);bumpRevision(draft.document);
+  }),
   'element.add': (state, { type, parentId, index, props = {}, style = {}, name, authored = false } = {}) => commit(state,{type:'element.add',payload:{type,parentId,index}},(draft)=>{if(!type)throw new Error('Element type is required');if(['component','custom'].includes(type))throw new Error('Válassz egy kész blokkot vagy egy saját kijelölésből mentett blokkot.');const page=requirePage(draft);const selectedParent=draft.selection.primaryId?getNode(page,draft.selection.primaryId):null;const parent=getNode(page,parentId??selectedParent?.id??page.rootId);if(!parent||parent.locked||!canContain(parent,type))throw new Error(parent?.locked?'Cannot add a child to a locked node':'Invalid parent for element');requireUnlockedAncestors(page,parent);authored=authored||AUTHORED_ONLY_CONTENT_TYPES.includes(type);const nodeProps=structuredClone(props);if(type==='richtext'&&!nodeProps.richText)nodeProps.richText=createEmptyRichText();if(isStructuredType(type)&&!authored)nodeProps.contentModel=normalizeElementContent(type,nodeProps.contentModel??createElementContent(type));if(!authored&&type==='badge')nodeProps.text=nodeProps.text==='Badge/Tag'?'Címke':(nodeProps.text??'Címke');if(!authored&&type==='quote'){nodeProps.text=nodeProps.text==='Quote'?'Ide írd az idézetet':(nodeProps.text??'Ide írd az idézetet');nodeProps.attribution=nodeProps.attribution??''}if(!authored&&type==='icon'){nodeProps.icon=nodeProps.icon??'star';nodeProps.label=nodeProps.label??'Csillag'}
 if(type==='schedule')nodeProps.schedule=normalizeScheduleConfig(nodeProps.schedule??createDefaultScheduleConfig());
 if(!authored&&type==='divider')nodeProps.decoration=normalizeDividerStyle(nodeProps.decoration??defaultDividerStyle());
@@ -181,7 +226,7 @@ if(authored&&CONTENT_TYPES.includes(type))Object.assign(nodeProps,normalizeAutho
   'responsive.set': (state, { nodeId, device = 'desktop', patch = {} } = {}) => commit(state,{type:'responsive.set',payload:{nodeId,device,patch:structuredClone(patch)}},(draft)=>{const {page,node}=requireNode(draft,nodeId);if(!['desktop','tablet','mobile'].includes(device))throw new Error(`Invalid responsive device: ${device}`);const entries=Object.entries(patch);if(!entries.every(([key])=>isSafeResponsivePropertyKey(key)))throw new Error('Invalid responsive property key');trackInspectorStylePatch(node,device,patch);const next={...(node.responsive[device]??{})};for(const [key,value] of entries){if(value===undefined||value===null||value==='')delete next[key];else next[key]=structuredClone(value)}node.responsive[device]=next;markRootAppearance(page,node);bumpRevision(draft.document)}),
   'element.visibility.set': (state, { nodeId, device = 'desktop', visible = true } = {}) => commit(state,{type:'element.visibility.set',payload:{nodeId,device,visible}},(draft)=>{const {page,node}=requireNode(draft,nodeId);if(!VISIBILITY_DEVICES.includes(device))throw new Error(`Invalid responsive device: ${device}`);if(node.id===page.rootId)throw new Error('Root visibility is not editable');node.visibility={...normalizeVisibility(node.visibility),[device]:Boolean(visible)};bumpRevision(draft.document)}),
   'element.lock.set': (state, { nodeId, locked = true } = {}) => commit(state,{type:'element.lock.set',payload:{nodeId,locked}},(draft)=>{const {node}=requireNode(draft,nodeId,{allowLocked:true});node.locked=Boolean(locked);bumpRevision(draft.document)}),
-  'element.duplicate': (state, { nodeId, parentId, index } = {}) => commit(state,{type:'element.duplicate',payload:{nodeId,parentId,index}},(draft)=>{const page=requirePage(draft);const {node}=requireNode(draft,nodeId);const sourceIds=[...collectDescendants(page,nodeId)];const usedAnchors=new Set(Object.values(page.nodes).map(n=>n.accessibility?.anchorId).filter(Boolean));const idMap=new Map(sourceIds.map((id)=>[id,createNode('custom').id]));const newRootId=idMap.get(nodeId);const targetParent=getNode(page,parentId??node.parentId??page.rootId);if(!targetParent||!canContain(targetParent,node.type))throw new Error('Invalid duplicate target');if(targetParent.locked)throw new Error(`Cannot duplicate into locked node: ${targetParent.id}`);requireUnlockedAncestors(page,targetParent);for(const sourceId of sourceIds){const source=page.nodes[sourceId];const copy=structuredClone(source);copy.id=idMap.get(sourceId);copy.parentId=sourceId===nodeId?targetParent.id:idMap.get(source.parentId);copy.children=source.children.map((childId)=>idMap.get(childId));copy.name=`${source.name} másolat`;if(copy.accessibility?.anchorId){const base=String(copy.accessibility.anchorId).slice(0,48);let next=`${base}-copy`;let i=2;while(usedAnchors.has(next)){next=`${base}-copy-${i++}`};copy.accessibility={...copy.accessibility,anchorId:next};usedAnchors.add(next)}page.nodes[copy.id]=copy}const copies=[...idMap.values()].map(id=>page.nodes[id]);remapInternalPageActionTargets(copies,idMap);remapDuplicateAnchors(copies,page.nodes);insertChild(targetParent,newRootId,index);setSelection(draft,[newRootId],newRootId);bumpRevision(draft.document)}),
+  'element.duplicate': (state, { nodeId, parentId, index } = {}) => commit(state,{type:'element.duplicate',payload:{nodeId,parentId,index}},(draft)=>{const page=requirePage(draft);const {node}=requireNode(draft,nodeId);const sourceIds=[...collectDescendants(page,nodeId)];const usedAnchors=new Set(Object.values(page.nodes).map(n=>n.accessibility?.anchorId).filter(Boolean));const idMap=new Map(sourceIds.map((id)=>[id,createNode('custom').id]));const newRootId=idMap.get(nodeId);const targetParent=getNode(page,parentId??node.parentId??page.rootId);if(!targetParent||!canContain(targetParent,node.type))throw new Error('Invalid duplicate target');if(targetParent.locked)throw new Error(`Cannot duplicate into locked node: ${targetParent.id}`);requireUnlockedAncestors(page,targetParent);for(const sourceId of sourceIds){const source=page.nodes[sourceId];const copy=structuredClone(source);if(isLinkedComponentInstance(copy))copy.component=null;copy.id=idMap.get(sourceId);copy.parentId=sourceId===nodeId?targetParent.id:idMap.get(source.parentId);copy.children=source.children.map((childId)=>idMap.get(childId));copy.name=`${source.name} másolat`;if(copy.accessibility?.anchorId){const base=String(copy.accessibility.anchorId).slice(0,48);let next=`${base}-copy`;let i=2;while(usedAnchors.has(next)){next=`${base}-copy-${i++}`};copy.accessibility={...copy.accessibility,anchorId:next};usedAnchors.add(next)}page.nodes[copy.id]=copy}const copies=[...idMap.values()].map(id=>page.nodes[id]);remapInternalPageActionTargets(copies,idMap);remapDuplicateAnchors(copies,page.nodes);insertChild(targetParent,newRootId,index);setSelection(draft,[newRootId],newRootId);bumpRevision(draft.document)}),
   'element.paste': (state, { clipboard, parentId, index } = {}) => commit(state,{type:'element.paste',payload:{pageId:clipboard?.pageId,rootIds:[...(clipboard?.rootIds??[])]}},(draft)=>{
     const page=requirePage(draft);
     if(!isNodeClipboardForPage(clipboard,page.id,draft.document.siteId))throw new Error('Az elemvágólap csak ugyanazon webhely oldalain használható.');
@@ -207,6 +252,7 @@ if(authored&&CONTENT_TYPES.includes(type))Object.assign(nodeProps,normalizeAutho
     const copies=[];
     for(const sourceId of sourceIds){
       const original=source[sourceId],copy=structuredClone(original),root=roots.includes(sourceId);
+      if(isLinkedComponentInstance(copy))copy.component=null;
       copy.id=idMap.get(sourceId);copy.parentId=root?targetParent.id:idMap.get(original.parentId);
       copy.children=(original.children??[]).map(id=>idMap.get(id));
       if(root)copy.name=`${copy.name} másolat`;

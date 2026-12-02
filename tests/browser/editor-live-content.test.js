@@ -28,7 +28,10 @@ test('live widget palette, editable binding, draft isolation, real keyboard refr
    requests.push({node:url.searchParams.get('node'),device:url.searchParams.get('device'),slug:url.searchParams.get('slug'),header:req.headers['x-creator-live-refresh'],cookie:req.headers.cookie,query:[...url.searchParams.keys()]});
    if(mode==='error')return json({ok:true,data:{state:'unavailable',observedAt:null,streamStatus:null,viewerCount:null}});
    await new Promise(resolve=>setTimeout(resolve,200));const status=mode==='not_listed'?'not_listed':'live';
-   return json({ok:true,data:{state:mode==='stale'?'stale':'fresh',streamStatus:status,observedAt:new Date(Date.now()-(mode==='stale'?90_000:0)).toISOString(),viewerCount:status==='live'&&url.searchParams.get('node')===ids.streamcount?0:null}});
+   // Deliberately include all three fields even for an unconfigured widget.
+   // Server projection is tested separately; the actual client must still
+   // expose only its own opted-in fields and never interpret provider markup.
+   return json({ok:true,data:{state:mode==='stale'?'stale':'fresh',streamStatus:status,observedAt:new Date(Date.now()-(mode==='stale'?90_000:0)).toISOString(),viewerCount:status==='live'&&url.searchParams.get('node')===ids.streamcount?0:null,streamTitle:mode==='malformed'?'x'.repeat(281):'Kaland <img src="https://upstream.test/unsafe">',streamCategory:mode==='malformed'?'bad\u0000category':'Adventure',streamStartedAt:mode==='malformed'?'2999-12-02T00:00:00Z':new Date(Date.now()-3_600_000).toISOString()}});
   }
   if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
   if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
@@ -64,26 +67,45 @@ test('live widget palette, editable binding, draft isolation, real keyboard refr
   await input.fill('FixtureChannel');await input.press('Tab');
   assert.equal(await editor.locator('.editor-publication-warning').isVisible(),false);
   const widget=node(type).locator('.creator-live-widget');assert.match(await widget.textContent(),/Közzétéve, látogatói kattintásra lekérhető/);assert.equal(await widget.locator('button').isDisabled(),true);assert.equal(await widget.locator('a[href]').count(),0);
+  if(type==='live'){
+   const title=editor.getByRole('checkbox',{name:'Az aktuális adás címének megjelenítése',exact:true}),category=editor.getByRole('checkbox',{name:'A Twitch-kategória megjelenítése',exact:true}),start=editor.getByRole('checkbox',{name:'Az adás kezdési idejének megjelenítése',exact:true});
+   assert.equal(await title.isChecked(),false);assert.equal(await category.isChecked(),false);assert.equal(await start.isChecked(),false);
+   await title.check();await start.check();assert.equal(await widget.locator('[data-creator-live-detail]').count(),2);assert.match(await widget.textContent(),/Lekérdezés után/);assert.equal(await widget.locator('[data-creator-live-detail="streamCategory"]').count(),0);
+  }else assert.equal(await editor.getByRole('checkbox',{name:'Az aktuális adás címének megjelenítése',exact:true}).count(),0);
  }
  assert.equal(requests.length,0);assert.equal(posts.length,0);
  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
  assert.equal(posts.length,1);assert.equal(posts[0].publish,false);assert.equal(draft.pages[pageId].nodes[ids.live].props.channelLogin,'FixtureChannel');assert.equal(published.pages[pageId].nodes[ids.live],undefined);
+ assert.equal(draft.pages[pageId].nodes[ids.live].props.showStreamTitle,true);assert.equal(draft.pages[pageId].nodes[ids.live].props.showCategory,false);assert.equal(draft.pages[pageId].nodes[ids.live].props.showStartTime,true);
  await live.reload();assert.equal(await live.locator('.creator-live-widget').count(),0);
  const popup=editor.waitForEvent('popup');await editor.locator('#preview').click();const preview=await popup;preview.setDefaultTimeout(15000);
  const previewWidget=preview.frameLocator('.preview-viewport').locator('[data-page-node-id="'+ids.live+'"] .creator-live-widget');await previewWidget.waitFor({state:'visible'});
- assert.equal(await previewWidget.locator('button').isDisabled(),true);assert.equal(await previewWidget.locator('a[href]').count(),0);assert.equal(requests.length,0);await preview.close();
+ assert.equal(await previewWidget.locator('button').isDisabled(),true);assert.equal(await previewWidget.locator('a[href]').count(),0);assert.equal(requests.length,0);assert.match(await previewWidget.locator('[data-creator-live-detail="streamTitle"]').textContent(),/Lekérdezés után/);await preview.close();
  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent==='Publikálva');assert.equal(posts.length,2);
  await live.reload();const widget=type=>live.locator(`[data-page-node-id="${ids[type]}"] .creator-live-widget`);
  await widget('live').waitFor({state:'visible'});assert.match(await widget('live').textContent(),/még nem ellenőrizve/);assert.equal(requests.length,0);
+ assert.equal(await widget('live').locator('[data-creator-live-details]').isVisible(),false);
  assert.equal(await widget('live').locator('a').getAttribute('href'),'https://www.twitch.tv/fixturechannel');
  const button=widget('live').locator('button');await button.focus();await button.press('Enter');await button.press('Enter');
  await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='live');
  assert.equal(requests.length,1);assert.deepEqual(requests[0],{node:ids.live,slug:'test',device:'desktop',header:'1',cookie:undefined,query:['slug','node','device']});assert.match(await widget('live').textContent(),/Élő adás a lekérdezéskor/);assert.equal(await button.evaluate(el=>el===document.activeElement),true);
+ const titleRow=widget('live').locator('[data-creator-live-detail="streamTitle"]'),startRow=widget('live').locator('[data-creator-live-detail="streamStartedAt"]');
+ assert.equal(await titleRow.locator('dd').textContent(),'Kaland <img src="https://upstream.test/unsafe">');assert.equal(await titleRow.locator('img').count(),0);assert.equal(await widget('live').locator('[data-creator-live-detail="streamCategory"]').count(),0);assert.match(await startRow.locator('dd').textContent(),/\(budapesti idő\)/);
+ mode='stale';await button.click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='stale');assert.equal(await titleRow.isVisible(),true);assert.match(await widget('live').textContent(),/Korábbi adat/);
+ mode='not_listed';await button.click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='not_listed');assert.equal(await titleRow.isVisible(),false);assert.equal(await titleRow.locator('dd').textContent(),'');
+ mode='malformed';await button.click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='live');assert.equal(await widget('live').locator('[data-creator-live-details]').isVisible(),false);
+ // Turning on an additional field and saving a draft must leave the existing
+ // public widget unchanged until a second explicit Publish.
+ await select('live');await editor.getByRole('checkbox',{name:'A Twitch-kategória megjelenítése',exact:true}).check();
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
+ assert.equal(draft.pages[pageId].nodes[ids.live].props.showCategory,true);assert.equal(published.pages[pageId].nodes[ids.live].props.showCategory,false);await live.reload();await widget('live').waitFor({state:'visible'});assert.equal(await widget('live').locator('[data-creator-live-detail="streamCategory"]').count(),0);
+ await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent==='Publikálva');await live.reload();await widget('live').waitFor({state:'visible'});
+ mode='fresh';await widget('live').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='live');assert.equal(await widget('live').locator('[data-creator-live-detail="streamCategory"] dd').textContent(),'Adventure');
  await widget('streamcount').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="streamcount"]').dataset.creatorLiveState==='live');assert.match(await widget('streamcount').textContent(),/0 néző a lekérdezéskor/);
  mode='stale';await widget('streamcount').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="streamcount"]').dataset.creatorLiveState==='stale');assert.match(await widget('streamcount').textContent(),/Korábbi adat: 0 néző/);
  mode='not_listed';await widget('streamcount').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="streamcount"]').dataset.creatorLiveState==='not_listed');assert.match(await widget('streamcount').textContent(),/Nem látható nyilvános élő adás/);assert.doesNotMatch(await widget('streamcount').textContent(),/0 néző/);
  mode='error';await widget('streamcount').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="streamcount"]').dataset.creatorLiveState==='unavailable');assert.match(await widget('streamcount').textContent(),/jelenleg nem érhető el/);
  await live.setViewportSize({width:390,height:844});await live.reload();await widget('live').waitFor({state:'visible'});const count=requests.length;assert.equal(await widget('live').getAttribute('data-creator-live-device'),'mobile');assert.ok((await widget('live').boundingBox()).width<=390);assert.ok((await widget('live').locator('button').boundingBox()).height>=44);assert.equal(requests.length,count);
  mode='fresh';await widget('live').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='live');assert.equal(requests.at(-1).device,'mobile');
- assert.deepEqual(errors,[]);assert.ok(!external.some(url=>/twitch\.tv/.test(url)),'no browser provider API or iframe calls');
+ assert.deepEqual(errors,[]);assert.ok(!external.some(url=>/twitch\.tv|upstream\.test/.test(url)),'no browser provider API, iframe or provider markup calls');
 });

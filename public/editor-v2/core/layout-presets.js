@@ -1,4 +1,4 @@
-import { resolveNodeStyle } from './canvas-engine.js?v=20261202-editor-advanced-v1';
+import { resolveNodeStyle } from './canvas-engine.js?v=20261202-persistent-components-v1';
 import { LAYOUT_TYPES } from './layout-types.js?v=20261202-editor-advanced-v1';
 export { LAYOUT_TYPES } from './layout-types.js?v=20261202-editor-advanced-v1';
 

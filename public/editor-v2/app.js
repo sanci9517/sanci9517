@@ -1,9 +1,9 @@
-import {hasContentProfile} from './core/content-profiles.js?v=20261202-editor-advanced-v1';
+import {hasContentProfile} from './core/content-profiles.js?v=20261202-persistent-components-v1';
 import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261202-editor-advanced-v1';
-import {instantiateEditorTemplate,listEditorTemplates} from './core/editor-templates.js?v=20261202-editor-advanced-v1';
-import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261202-editor-advanced-v1';
-import {execute,executeCoalesced,executeBatch} from './core/commands.js?v=20261202-editor-advanced-v1';
-import {applyNodeStyle,getNodeGeometry,resolveNodeStyle} from './core/canvas-engine.js?v=20261202-editor-advanced-v1';
+import {instantiateEditorTemplate,listEditorTemplates} from './core/editor-templates.js?v=20261202-persistent-components-v1';
+import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261202-persistent-components-v1';
+import {execute,executeCoalesced,executeBatch} from './core/commands.js?v=20261202-persistent-components-v1';
+import {applyNodeStyle,getNodeGeometry,resolveNodeStyle} from './core/canvas-engine.js?v=20261202-persistent-components-v1';
 import {motionTriggerForStyle} from './core/motion-style.js?v=20261123-edt040-in-view-motion-v1';
 import {computeCanvasMinHeight} from './core/canvas-extent.js';
 import {measureCanvasWorkspace} from './core/canvas-workspace.js';
@@ -14,7 +14,7 @@ import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restor
 import {renderSchedulePreview} from './core/schedule-preview.js';
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js';
 import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261202-editor-advanced-v1';
-import {renderPropertyInput} from './ui/property-controls.js?v=20261202-editor-advanced-v1';
+import {renderPropertyInput} from './ui/property-controls.js?v=20261202-persistent-components-v1';
 import {renderSelectionBreadcrumb} from './ui/selection-breadcrumb.js?v=20261202-editor-advanced-v1';
 import {mountCommandPalette} from './ui/command-palette.js?v=20261201-edt039-command-palette-v1';
 import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261202-editor-advanced-v1';
@@ -23,17 +23,19 @@ import {responsiveGroupResetActions} from './ui/responsive-group-reset.js';
 import {normalizePaletteFavoriteTypes,readPaletteFavoriteTypes,togglePaletteFavoriteType,writePaletteFavoriteTypes} from './ui/palette-preferences.js?v=20261121-edt044-account-preferences-v1';
 import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261202-editor-advanced-v1';
 import {initialPageId,rememberPageId,requestedPageId} from './core/page-url.js';
-import {getElementCapability} from './core/capability-matrix.js?v=20261202-editor-advanced-v1';
-import {listEditorBlocks,captureEditorBlock} from './core/editor-blocks.js?v=20261202-editor-advanced-v1';
+import {getElementCapability} from './core/capability-matrix.js?v=20261202-persistent-components-v1';
+import {listEditorBlocks,captureEditorBlock} from './core/editor-blocks.js?v=20261202-persistent-components-v1';
+import {compareLibraryInstance,getLibraryInstanceState,validateLibrarySnapshot} from './core/component-instances.js?v=20261202-persistent-components-v1';
+import {createComponentLibrary} from './ui/component-library.js?v=20261202-persistent-components-v1';
 import {renderFormAppearanceInspector} from './ui/form-appearance-inspector.js?v=20261202-editor-advanced-v1';
 import {renderFormsInspector,FORM_PALETTE_TYPES,getFormPaletteActionState,getFormPaletteDefinitionActionState,invokeFormPaletteAction,disposeFormsInspector} from './ui/forms-inspector.js?v=20261202-editor-advanced-v1';
-import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261202-editor-advanced-v1';
+import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261202-persistent-components-v1';
 import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261202-editor-advanced-v1';
 import {importRichTextClipboard} from './core/richtext-import.js?v=20261202-editor-advanced-v1';
 import {pasteRichTextDocument} from './core/richtext-paste.js?v=20261202-editor-advanced-v1';
 import {createNodeClipboard,isNodeClipboardForPage} from './core/node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
 import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261202-editor-advanced-v1';
-import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount} from './core/layout-presets.js?v=20261202-editor-advanced-v1';
+import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount} from './core/layout-presets.js?v=20261202-persistent-components-v1';
 import {resolveElementInsertion} from './core/element-insertion.js?v=20261202-editor-advanced-v1';
 import {TYPOGRAPHY_PRESETS,typographyPresetPatch} from './core/typography-presets.js';
 import {isStructuredType,createElementContent,normalizeElementContent,renderElementContent,activateStructuredContent} from './core/element-content.js?v=20261125-d06-structured-accordion-behavior-v1';
@@ -48,20 +50,20 @@ import {defaultSocialLinks,renderSocialLinksHtml} from './core/social-links.js';
 import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js?v=20261202-editor-widgets-v1';
 import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1';
-import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261202-editor-advanced-v1';
-import {renderCardInspector} from './ui/card-content-inspector.js?v=20261202-editor-advanced-v1';
+import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261202-persistent-components-v1';
+import {renderCardInspector} from './ui/card-content-inspector.js?v=20261202-persistent-components-v1';
 import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261202-editor-widgets-v1';
 import {defaultCodeSnippet,renderCodeSnippet,activateCodeBlocks} from './core/code-snippet.js';
 import {renderCodeSnippetInspector} from './ui/code-snippet-inspector.js?v=20261026-profile-route-contract';
 import {readRichTextSelectionFormatting,readRichTextLinkTarget,readRichTextLinkHref,clearRichTextInlineFormatting} from './core/richtext-links.js?v=20261202-editor-advanced-v1';
-import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261202-editor-advanced-v1';
+import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261202-persistent-components-v1';
 import {createCompositionInputs} from './ui/composition-inputs.js?v=20261202-editor-feature-batch-v1';
 import {opaqueContrast} from './core/accessibility.js';
 import {STATE_PROPERTY_IDS,applyStateStyles} from './core/state-styles.js?v=20261202-editor-advanced-v1';
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
-import {CONTENT_TYPES,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261202-editor-advanced-v1';
+import {CONTENT_TYPES,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261202-persistent-components-v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js';
-import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261202-editor-advanced-v1';
+import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261202-persistent-components-v1';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261127-edt039-form-submit-controls-v1';
 import {CANVAS_ALIGNMENT_DEFAULTS,findCanvasAlignment,hasValidCanvasParent,normalizeCanvasAlignmentPreferences,readCanvasAlignmentPreferences,resolveCanvasDragPosition,resolveCanvasResizeSize,writeCanvasAlignmentPreferences} from './core/canvas-alignment.js?v=20261202-edt010-alignment-grid-v1';
 
@@ -247,6 +249,7 @@ function paletteEntries(){return groups.flatMap(([group,items])=>items.map(([nam
 // Canonical Form drafts are separate from Page Model history. Retain them only
 // in the current authenticated editing context, never in the published nodes.
 let editorFeatureScope=null,pendingFormPalette=null;
+let persistentComponentLibrary=null,persistentComponentLibraryExpanded=false;
 function featureScope(){
  const site=String(state?.document?.siteId||location.origin),owner=paletteFavoritesUserId;
  if(!editorFeatureScope||editorFeatureScope.site!==site||(editorFeatureScope.owner&&owner!==editorFeatureScope.owner)){
@@ -298,6 +301,7 @@ function syncContextualPalette(){
  const current=page(),node=current&&state.selection.ids.length===1?getNode(current,state.selection.primaryId):null;
  for(const button of document.querySelectorAll('[data-capture-editor-block]'))button.disabled=!node||node.id===current.rootId||!state.document.siteId||isNodeEffectivelyLocked(current,node);
  for(const button of document.querySelectorAll('[data-insert-custom-block]')){button.disabled=!current||!scope.snapshot||!state.document.siteId;button.title=scope.snapshot?'Saját blokk: '+scope.snapshot.name:'Előbb ments egy kijelölt réteget a munkamenet blokk-könyvtárába.'}
+ persistentComponentLibrary?.refreshContext();
 }
 function tryPendingFormPalette(){
  const pending=pendingFormPalette;if(!pending)return;
@@ -335,6 +339,60 @@ function insertCapturedBlock(){
  const scope=featureScope(),insertion=scope.snapshot&&page()&&resolveElementInsertion(page(),state.selection.primaryId,'custom');
  if(!insertion){announcePalette('Előbb ments egy kijelölt elemet saját blokként.');return false}
  const ok=command('block.insert-custom',{snapshot:scope.snapshot,siteId:state.document.siteId,...insertion});if(ok)announcePalette('Saját blokk független másolata hozzáadva.');return ok;
+}
+// Persistent library masters have a separate, authenticated save lifecycle. Inserting,
+// refreshing or detaching an instance remains a normal undoable Page Model command.
+function componentLibraryContext(){
+ const current=page(),siteId=state?.document?.siteId||null,ownerId=paletteFavoritesUserId;
+ const node=current&&state.selection.ids.length===1?getNode(current,state.selection.primaryId):null;
+ const instance=node&&node.id!==current.rootId?getLibraryInstanceState(state.document,node.id):null;
+ const canCapture=Boolean(current&&siteId&&ownerId&&node&&node.id!==current.rootId&&!isNodeEffectivelyLocked(current,node)&&!instance?.linked);
+ const canInsert=Boolean(current&&siteId&&ownerId&&resolveElementInsertion(current,state.selection.primaryId,'custom'));
+ return {siteId,ownerId,pageId:current?.id||null,selection:node?{id:node.id,name:node.name||node.type,locked:isNodeEffectivelyLocked(current,node),instance}:null,
+  canCapture,captureReason:instance?.linked?'Előbb válaszd le a kapcsolt példányt; a leválasztás visszavonható.':'Jelölj ki egy nem zárolt elemet vagy szekciót.',
+  canInsert,insertReason:'Nincs szerkeszthető befogadó elem vagy bejelentkezett fiók.'};
+}
+function captureLibrarySelection(name){
+ if(!prepareSelectionChange())throw new Error('Előbb fejezd be a folyamatban lévő szerkesztést.');
+ const context=componentLibraryContext();
+ if(!context.canCapture)throw new Error(context.captureReason);
+ const snapshot=captureEditorBlock(state.document,context.selection.id,{siteId:context.siteId});
+ snapshot.name=String(name||snapshot.name).trim();
+ return validateLibrarySnapshot(snapshot,context.siteId);
+}
+function insertLibraryComponent(entry,{linked=false}={}){
+ if(!prepareSelectionChange())return false;
+ const context=componentLibraryContext(),insertion=page()&&resolveElementInsertion(page(),state.selection.primaryId,'custom');
+ if(!context.canInsert||!insertion)return false;
+ const ok=command('block.insert-library',{entry,mode:linked?'linked':'copy',...insertion});
+ if(ok)announcePalette(linked?'Kapcsolt, verzióhoz rögzített példány beillesztve a piszkozatba.':'Független komponensmásolat beillesztve a piszkozatba.');
+ return ok;
+}
+function refreshLibraryComponent(entry){
+ if(!prepareSelectionChange())return false;
+ const context=componentLibraryContext(),instance=context.selection?.instance;
+ if(!instance?.linked||!instance.canRefresh||entry?.id!==instance.libraryId||entry.revision<=instance.revision)return false;
+ const ok=command('block.refresh-library',{nodeId:context.selection.id,entry,confirm:true});
+ if(ok)announcePalette('A kijelölt példány frissítve; az oldalmódosítás még piszkozat.');
+ return ok;
+}
+function detachLibraryComponent(){
+ if(!prepareSelectionChange())return false;
+ const context=componentLibraryContext();if(!context.selection?.instance?.linked)return false;
+ const ok=command('block.detach-library',{nodeId:context.selection.id});
+ if(ok)announcePalette('A példány leválasztva; a tartalom változatlan.');
+ return ok;
+}
+function renderPersistentComponentLibrary(root,query){
+ const relevant=!query||['saját komponenskönyvtár','saját blokk','újrahasználható komponens','component library','custom'].some(label=>normalizePaletteSearch(label).includes(query));
+ if(!relevant){persistentComponentLibrary?.hide();return;}
+ if(!persistentComponentLibrary)persistentComponentLibrary=createComponentLibrary({getContext:componentLibraryContext,onCapture:captureLibrarySelection,onInsert:insertLibraryComponent,onCompare:entry=>compareLibraryInstance(state.document,state.selection.primaryId,entry),onUpdate:refreshLibraryComponent,onDetach:detachLibraryComponent});
+ const expanded=persistentComponentLibraryExpanded||Boolean(query),section=document.createElement('section');
+ section.className='element-group persistent-component-library'+(expanded?'':' collapsed');section.id='editorPersistentComponentLibrary';
+ const title=document.createElement('button');title.type='button';title.className='element-group-title';title.textContent='Saját komponenskönyvtár';title.setAttribute('aria-expanded',String(expanded));title.setAttribute('aria-controls','componentLibrary');
+ title.onclick=()=>{persistentComponentLibraryExpanded=!section.classList.toggle('collapsed');title.setAttribute('aria-expanded',String(persistentComponentLibraryExpanded));if(persistentComponentLibraryExpanded)persistentComponentLibrary.show();else persistentComponentLibrary.hide();};
+ const body=document.createElement('div');body.className='component-library-body';body.append(persistentComponentLibrary.element);section.append(title,body);root.append(section);
+ if(expanded)persistentComponentLibrary.show();else persistentComponentLibrary.hide();
 }
 function renderBlockLibrary(root,query){
  const entries=listEditorBlocks().filter(block=>query.split(/\s+/u).every(term=>normalizePaletteSearch([block.id,block.label,block.description,'kész szekció komponens blokk'].join(' ')).includes(term)));
@@ -535,6 +593,7 @@ function renderPalette(filter=''){
    root.append(section);
   }
  }
+ renderPersistentComponentLibrary(root,q);
  renderBlockLibrary(root,q);
  for(const[group,items]of groups){
   const matches=items.filter(([name,type])=>{const resolvedType=type||typeForElement(name);return Boolean(resolvedType)&&matchesPaletteSearch(name,resolvedType,q)});if(!matches.length)continue;

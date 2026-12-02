@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {listEditorBlocks,instantiateEditorBlock,captureEditorBlock} from '../core/editor-blocks.js?v=20261202-editor-advanced-v1';
-import {isDetachedReusableBlock} from '../core/design-system/block-catalog.js?v=20261202-editor-advanced-v1';
+import {listEditorBlocks,instantiateEditorBlock,captureEditorBlock} from '../core/editor-blocks.js?v=20261202-persistent-components-v1';
+import {isDetachedReusableBlock} from '../core/design-system/block-catalog.js?v=20261202-persistent-components-v1';
 import {createNode,createDocument,createPage,canContain} from '../core/schema.js?v=20261202-editor-advanced-v1';
-import {createEditorState,activePage} from '../core/state.js?v=20261202-editor-advanced-v1';
-import {execute} from '../core/commands.js?v=20261202-editor-advanced-v1';
-import {hasPublicNodeCapability} from '../core/capability-matrix.js?v=20261202-editor-advanced-v1';
-import {assertValidEditorDocument} from '../core/validation.js?v=20261202-editor-advanced-v1';
-import {validatePageForPublication} from '../core/authored-content.js?v=20261202-editor-advanced-v1';
+import {createEditorState,activePage} from '../core/state.js?v=20261202-persistent-components-v1';
+import {execute} from '../core/commands.js?v=20261202-persistent-components-v1';
+import {hasPublicNodeCapability} from '../core/capability-matrix.js?v=20261202-persistent-components-v1';
+import {assertValidEditorDocument} from '../core/validation.js?v=20261202-persistent-components-v1';
+import {validatePageForPublication} from '../core/authored-content.js?v=20261202-persistent-components-v1';
 import {resolveResponsiveValue} from '../core/responsive.js?v=20261122-edt024-responsive-prototype-safety-v1';
 
 const action=(state,type,payload)=>execute(state,{type,payload});
@@ -30,10 +30,11 @@ const assertUnchanged=(state,callback,message)=>{
   assert.deepEqual({document:state.document,selection:state.selection,history:state.history,persistence:state.persistence},before);
 };
 
-test('detached block catalog lists eight immutable safe patterns with new IDs each time',()=>{
+test('detached block catalog lists thirteen immutable safe patterns with new IDs each time',()=>{
   const listed=listEditorBlocks();
   assert.deepEqual(listed.map(item=>item.id),[
-    'creator-hero','schedule-board','content-grid','creator-about','community-callout','partner-intro','creator-faq','creator-footer'
+    'creator-hero','schedule-board','content-grid','creator-about','community-callout','partner-intro','creator-faq','creator-footer',
+    'creator-media-kit','highlight-editorial','community-guide','stream-news','collaboration-cta'
   ]);
   assert.ok(listed.every(item=>item.version===1&&item.schemaVersion===1&&item.preview.every(line=>typeof line==='string')));
   listed[0].preview[0]='mutated';
@@ -63,7 +64,7 @@ test('detached block catalog lists eight immutable safe patterns with new IDs ea
   assert.throws(()=>instantiateEditorBlock('__proto__'),/Ismeretlen/);
 });
 
-test('each insertion is one canonical history operation: all eight compose into a publishable draft',()=>{
+test('each insertion is one canonical history operation: all thirteen compose into a publishable draft',()=>{
   const state=stateAtSite();
   const original=structuredClone(state.document);
   const hero=inserted(state,'creator-hero');
@@ -88,8 +89,8 @@ test('each insertion is one canonical history operation: all eight compose into 
   assert.equal(schedule.props.schedule.mode,'upcoming');
   assert.equal(schedule.props.schedule.limit,6);
   assert.deepEqual(schedule.dataBindings.schedule,{source:'schedule_items',version:1});
-  assert.equal(state.history.past.length,8);
-  assert.equal(state.document.revision,8);
+  assert.equal(state.history.past.length,listEditorBlocks().length);
+  assert.equal(state.document.revision,listEditorBlocks().length);
   assert.doesNotThrow(()=>assertValidEditorDocument(state.document));
   assert.doesNotThrow(()=>validatePageForPublication(activePage(state)));
   assert.equal(activePage(state).status,'draft','insertion does not change publication status');

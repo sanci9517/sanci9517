@@ -5,6 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { build0031ReleaseStatements } from "./review/prepare-0031-release.mjs";
 import { build0032ReleaseStatements } from "./review/prepare-0032-release.mjs";
 import { build0033ReleaseStatements } from "./review/prepare-0033-release.mjs";
+import { build0034ReleasePlan } from "./review/prepare-0034-release.mjs";
 
 const migrations = new URL("../migrations/", import.meta.url);
 const pendingNames = [
@@ -141,4 +142,22 @@ test("a failed legacy-chain replay can be rolled back without losing data after 
   db.exec("ROLLBACK");
   assert.deepEqual(rows(db, "pages"), original);
   assert.deepEqual(db.prepare("PRAGMA foreign_key_check").all(), []);
+});
+
+
+test("reviewed component registry upgrades the exact full 0033 chain without assigning or changing legacy records", t => {
+  const db=freshDatabase(t);applyFullManualChain(db);
+  db.prepare("INSERT INTO editor_components(id,name,component_json) VALUES(?,?,?)").run("unassigned","Legacy component",'{"legacy":"untouched"}');
+  const before=Object.fromEntries(["sites","pages","users","editor_revisions","media","forms","form_submission_uploads","site_memberships"].map(name=>[name,rows(db,name)]));
+  const original=db.prepare("SELECT id,name,component_json,created_by,updated_at FROM editor_components").get();
+  const plan=build0034ReleasePlan();const pre=db.prepare(plan.preflight).get();
+  assert.equal(pre.ledger_rows,39);assert.equal(pre.ledger_latest,"0033_forms_submission_uploads.sql");assert.equal(pre.component_rows,1);assert.equal(pre.foreign_key_violations,0);
+  for(const step of plan.steps){assert.equal(db.prepare(step.stateSql).get().state,"missing");db.exec("BEGIN;"+step.sql+"COMMIT;");assert.equal(db.prepare(step.stateSql).get().state,"ready");}
+  assert.equal(db.prepare(plan.activation).run().changes,1);
+  const post=db.prepare(plan.postflight).get();assert.equal(post.ledger_rows,40);assert.equal(post.ledger_latest,plan.migrationName);assert.equal(post.marker_rows,1);assert.equal(post.component_rows,1);assert.equal(post.assigned_or_modified_legacy_rows,0);assert.equal(post.foreign_key_violations,0);
+  for(const name of ["site_ready","revision_ready","archive_ready","index_ready"])assert.equal(post[name],1);
+  for(const [name,expected] of Object.entries(before))assert.deepEqual(rows(db,name),expected,name+" changed");
+  assert.deepEqual(db.prepare("SELECT id,name,component_json,created_by,updated_at FROM editor_components").get(),original);
+  assert.equal(db.prepare("SELECT site_id FROM editor_components WHERE id='unassigned'").get().site_id,null);
+  assert.deepEqual(db.prepare("PRAGMA quick_check").all().map(row=>row.quick_check),["ok"]);
 });

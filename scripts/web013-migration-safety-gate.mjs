@@ -35,15 +35,26 @@ const manualManifest = JSON.parse(readFileSync(resolve(root, "scripts/d1/manual-
 const candidateManifest = JSON.parse(readFileSync(resolve(root,"scripts/d1/review-only-candidates.json"),"utf8"));
 const expectedNames = ["0025_site_domains_and_site_slug.sql", "0026_site_memberships.sql", "0027_site_scoped_settings.sql", "0028_media_archive.sql", "0029_media_archive_unicode_additive.sql", "0030_media_library_organization.sql", "0031_media_archive_malformed_json_guard.sql", "0032_forms_service.sql", "0033_forms_submission_uploads.sql"];
 const expectedPaths = new Map(expectedNames.map((name,index)=>[name,index===4||index===6?"tests/fixtures/"+name:"scripts/pending/"+name]));
+const componentRegistryName="0034_editor_components_site_registry.sql";
+const componentRegistryPath=`scripts/pending/${componentRegistryName}`;
+const componentRegistrySha256="e773e8594bc8f7e7556d7623f3e89d8cffd909d93fc40b2b01ebc91549ca57ad";
+const componentRegistryEntry={name:componentRegistryName,path:componentRegistryPath,sha256:componentRegistrySha256};
+// Production D1 0034 was activated only after the independent, guarded
+// additive sequence and SELECT-only postflight on 2026-12-02.
+expectedNames.push(componentRegistryName);expectedPaths.set(componentRegistryName,componentRegistryPath);
+if(candidateManifest.length!==0||
+    createHash("sha256").update(readFileSync(resolve(root,componentRegistryPath))).digest("hex")!==componentRegistrySha256||
+    JSON.stringify(manualManifest.at(-1))!==JSON.stringify(componentRegistryEntry)){
+  throw new Error("0034 component registry must stay exactly hash-pinned in the verified applied manual ledger");
+}
 const formsUploadsName = "0033_forms_submission_uploads.sql";
 const formsUploadsPath = "scripts/pending/0033_forms_submission_uploads.sql";
 const formsUploadsSha256 = "405e28c18c9112724b9f82acad0d11cc8add423be1457d69dd1735771237b3f8";
 if (JSON.stringify(manualManifest.map(entry => entry.name)) !== JSON.stringify(expectedNames)) {
-  throw new Error("Applied/manual migration registry must preserve exactly the currently applied 0025-0033 chain");
+  throw new Error("Applied/manual migration registry must preserve exactly the verified 0025-0034 chain");
 }
 const appliedFormsUploads = manualManifest.find(entry => entry.name === formsUploadsName);
-if (candidateManifest.length !== 0 ||
-    appliedFormsUploads?.path !== formsUploadsPath ||
+if (appliedFormsUploads?.path !== formsUploadsPath ||
     appliedFormsUploads?.sha256 !== formsUploadsSha256 ||
     createHash("sha256").update(formsUploadsCandidate).digest("hex") !== formsUploadsSha256) {
   throw new Error("0033 Forms uploads must remain the exact hash-pinned applied manual migration after its verified D1 release");
@@ -56,8 +67,8 @@ for (const entry of manualManifest) {
 }
 const retention = readFileSync(resolve(root,"scripts/pending/media_retention_requests.sql"),"utf8");
 
-if (migrations.some((name) => /^(?:002[5-9]|003[0-3])[_-]/.test(name))) {
-  console.error("BLOCK: migrations 0025-0033 are reserved for manually reviewed rollout; never auto-replay them from deploy:safe.");
+if (migrations.some((name) => /^(?:002[5-9]|003[0-4])[_-]/.test(name))) {
+  console.error("BLOCK: migrations 0025-0034 are reserved for manually reviewed rollout; never auto-replay them from deploy:safe.");
   process.exit(1);
 }
 if (readdirSync(resolve(root,"migrations")).includes(formsUploadsName)) {
@@ -117,4 +128,4 @@ if (!formsUploadsBody.includes("CREATE TABLE form_submission_uploads") ||
     /\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX)|DELETE\s+FROM|INSERT\s+INTO|UPDATE\s+[a-z_]+\s+SET|ALTER\s+TABLE)\b/i.test(formsUploadsBody)) {
   throw new Error("0033 Forms uploads must remain a bounded, tenant/revision-scoped additive manual migration");
 }
-console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual 0025-0033 stay hash-pinned and outside automatic migrations. Retention stays manual-only.");
+console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual 0025-0033 and 0034 component registry stay hash-pinned and outside automatic migrations. Retention stays manual-only.");

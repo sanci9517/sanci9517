@@ -1,0 +1,210 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import test from "node:test";
+import { adminEditorComponentsRoute } from "../src/routes/admin/editor-components.ts";
+import { hashSessionToken } from "../src/core/auth/session.ts";
+import { createDocument, createNode, createPage } from "../public/editor-v2/core/schema.js";
+import { captureEditorBlock } from "../public/editor-v2/core/editor-blocks.js";
+import { validateLibrarySnapshot } from "../public/editor-v2/core/component-instances.js";
+import { MIGRATION_NAME } from "./review/prepare-0034-release.mjs";
+
+const migration = readFileSync(new URL(`../scripts/pending/${MIGRATION_NAME}`,import.meta.url),"utf8");
+const legacyDDL = readFileSync(new URL("../migrations/0002_editor_platform.sql",import.meta.url),"utf8").match(/CREATE TABLE IF NOT EXISTS editor_components \([\s\S]*?\n\);/)[0];
+const memberships = readFileSync(new URL("../scripts/pending/0026_site_memberships.sql",import.meta.url),"utf8");
+const legacyId = "99999999-9999-4999-8999-999999999999";
+const mediaA="11111111-1111-4111-8111-111111111111",mediaB="22222222-2222-4222-8222-222222222222",mediaArchived="33333333-3333-4333-8333-333333333333",mediaWrongMime="44444444-4444-4444-8444-444444444444";
+const formA="aaaaaaaa-1111-4111-8111-111111111111",formB="bbbbbbbb-2222-4222-8222-222222222222",formArchived="cccccccc-3333-4333-8333-333333333333";
+const base="https://creator.test/api/admin/editor-components";
+const snapshot = (siteId="site-a", {name="Reusable creator block",type="text",props={text:"Streamer details"}}={}) => {
+  const page=createPage({id:"library-source",name:"Source",slug:"source"});
+  const node=createNode(type,{name,parentId:page.rootId,props,metadata:{contentVersion:1}});
+  page.nodes[node.id]=node;page.nodes[page.rootId].children=[node.id];
+  const document=createDocument(page,{modern:true});document.siteId=siteId;
+  return captureEditorBlock(document,node.id,{siteId});
+};
+const rootNode = value=>value.clipboard.nodes[value.clipboard.rootIds[0]];
+
+async function fixture(t,{stage="ready"}={}) {
+  const db=new DatabaseSync(":memory:");t.after(()=>db.close());
+  db.exec(`PRAGMA foreign_keys=ON;
+    CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT NOT NULL,name TEXT NOT NULL);
+    CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
+    CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at TEXT);
+    CREATE TABLE audit_log(id TEXT PRIMARY KEY,user_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,metadata_json TEXT);
+    CREATE TABLE d1_migrations(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL UNIQUE);
+    CREATE TABLE media(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,mime_type TEXT NOT NULL,archived_at TEXT);
+    CREATE TABLE forms(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,status TEXT NOT NULL);
+    CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
+    CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT,slug TEXT);
+    INSERT INTO sites VALUES('site-a','active','A'),('site-b','active','B'),('site-archived','archived','Closed');
+    INSERT INTO users VALUES('alice','alice@example.test','Alice','admin',1),('bob','bob@example.test','Bob','viewer',1),('both','both@example.test','Both','editor',1),('no-grant','none@example.test','None','admin',1),('inactive','inactive@example.test','Inactive','admin',0);
+    ${legacyDDL}
+    INSERT INTO editor_components(id,name,component_json,created_by) VALUES('${legacyId}','legacy owner record','{"legacy":true}','alice');
+    INSERT INTO media VALUES('${mediaA}','site-a','image/png',NULL),('${mediaB}','site-b','image/png',NULL),('${mediaArchived}','site-a','image/png','2026-07-01'),('${mediaWrongMime}','site-a','audio/mpeg',NULL);
+    INSERT INTO forms VALUES('${formA}','site-a','draft'),('${formB}','site-b','published'),('${formArchived}','site-a','archived');
+    INSERT INTO site_domains VALUES('a.creator.test','site-a','verified','2026-01-01'),('b.creator.test','site-b','verified','2026-01-01');`);
+  db.exec(memberships);
+  db.exec(`INSERT INTO site_memberships(site_id,user_id,role) VALUES('site-a','alice','editor'),('site-b','alice','viewer'),('site-b','bob','editor'),('site-a','both','editor'),('site-b','both','editor'),('site-archived','both','admin'),('site-a','inactive','admin');`);
+  for(const id of ["alice","bob","both","no-grant","inactive"])db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(await hashSessionToken(id),id,"2999-01-01T00:00:00.000Z");
+  if(stage==="partial")db.exec("ALTER TABLE editor_components ADD COLUMN site_id TEXT REFERENCES sites(id) ON DELETE RESTRICT");
+  if(stage==="ready"||stage==="unmarked")db.exec(migration);
+  if(stage==="ready")db.prepare("INSERT INTO d1_migrations(name) VALUES(?)").run(MIGRATION_NAME);
+  const binding={
+    beforeBatch:null,
+    prepare(sql){
+      const statement=db.prepare(sql);let params=[];
+      const result={bind(...values){params=values;return result;},async first(){return statement.get(...params)??null;},async all(){return {results:statement.all(...params)};},async run(){return result._run();},_run(){return {meta:{changes:Number(statement.run(...params).changes)}};}};
+      return result;
+    },async batch(statements){
+      if(binding.beforeBatch){const hook=binding.beforeBatch;binding.beforeBatch=null;hook();}
+      db.exec("BEGIN");try{const results=statements.map(statement=>statement._run());db.exec("COMMIT");return results;}catch(error){db.exec("ROLLBACK");throw error;}
+    }
+  };
+  const env={DB:binding,SITE_MEMBERSHIP_ENFORCEMENT:"disabled"}; // this registry never falls back to global legacy roles
+  const request = async ({siteId="site-a",user="alice",body,query={},headers={},method=body===undefined?"GET":"POST",rawBody}={}) => {
+    const context={expectedOwnerId:user,expectedSiteId:siteId};
+    const url=new URL(base);if(method==="GET"||Object.keys(query).length)for(const[k,v]of Object.entries({...method==="GET"?context:{},...query}))if(v!==null)url.searchParams.append(k,String(v));
+    const reqHeaders={...(user?{Cookie:`sanci9517_session=${user}`}:{}),...(method==="POST"?{Origin:new URL(base).origin,"Content-Type":"application/json"}:{}),...headers};
+    const req=new Request(url,{method,headers:reqHeaders,...(method==="POST"?{body:rawBody??JSON.stringify({...context,...body})}:{})});
+    return adminEditorComponentsRoute(req,env,siteId);
+  };
+  return {db,env,binding,request};
+}
+async function data(response){assert.equal(response.headers.get("Cache-Control"),"no-store");assert.equal(response.status,200);const payload=await response.json();assert.equal(payload.ok,true);return payload.data;}
+async function rejects(response,status,code){assert.equal(response.status,status,`Expected ${code}`);const payload=await response.json();assert.equal(payload.ok,false);assert.equal(payload.error.code,code);return payload;}
+
+test("component library requires authenticated editor site grant and exact expected owner/site",async t=>{
+  const {request,db}=await fixture(t);
+  await rejects(await request({user:""}),401,"UNAUTHORIZED");
+  await rejects(await request({user:"inactive"}),401,"UNAUTHORIZED");
+  await rejects(await request({user:"no-grant"}),403,"SITE_ACCESS_DENIED");
+  await rejects(await request({user:"alice",siteId:"site-b"}),403,"SITE_ACCESS_DENIED");
+  await rejects(await request({user:"alice",siteId:"site-b",body:{action:"create",snapshot:snapshot("site-b")}}),403,"SITE_ACCESS_DENIED");
+  await rejects(await request({user:"both",siteId:"site-archived"}),403,"SITE_ACCESS_DENIED");
+  await rejects(await request({query:{expectedOwnerId:"old-account"}}),409,"COMPONENT_OWNER_CHANGED");
+  await rejects(await request({query:{expectedOwnerId:null}}),409,"COMPONENT_OWNER_CHANGED");
+  await rejects(await request({user:"both",query:{expectedSiteId:"site-b"}}),409,"COMPONENT_SITE_CHANGED");
+  await rejects(await request({body:{action:"create",expectedOwnerId:"bob",snapshot:snapshot()}}),409,"COMPONENT_OWNER_CHANGED");
+  await rejects(await request({user:"both",body:{action:"create",expectedSiteId:"site-b",snapshot:snapshot()}}),409,"COMPONENT_SITE_CHANGED");
+  await rejects(await request({body:{action:"create",snapshot:snapshot()},headers:{Origin:"https://attacker.test"}}),403,"INVALID_ORIGIN");
+  await rejects(await request({body:{action:"create",snapshot:snapshot()},headers:{"Content-Type":"text/plain"}}),415,"INVALID_CONTENT_TYPE");
+  await rejects(await request({query:{siteId:"site-b"}}),400,"INVALID_COMPONENT_QUERY");
+  await rejects(await request({method:"DELETE"}),405,"METHOD_NOT_ALLOWED");
+  assert.deepEqual(await data(await request({siteId:"site-b",user:"bob"})),{items:[]},"site editor grant—not the legacy global viewer role—authorizes this route");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_components").get().n,1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,0);
+});
+
+test("missing/partial/unmarked or malformed registry schema is unavailable with no accidental activation",async t=>{
+  for(const stage of ["legacy","partial","unmarked"]){
+    const {request,db}=await fixture(t,{stage});
+    await rejects(await request(),503,"COMPONENT_LIBRARY_UNAVAILABLE");
+    await rejects(await request({body:{action:"create",snapshot:snapshot()}}),503,"COMPONENT_LIBRARY_UNAVAILABLE");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_components").get().n,1);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM d1_migrations").get().n,0);
+  }
+  const {request,db}=await fixture(t);
+  db.exec("DROP INDEX idx_editor_components_site_archive_updated; CREATE INDEX idx_editor_components_site_archive_updated ON editor_components(id)");
+  await rejects(await request(),503,"COMPONENT_LIBRARY_UNAVAILABLE");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_components").get().n,1);
+});
+
+test("site-scoped create/detail/list/rename/update/archive uses CAS, metadata-only list and no legacy leakage",async t=>{
+  const {request,db,binding}=await fixture(t);
+  const source=snapshot(),created=await data(await request({body:{action:"create",snapshot:source}}));
+  assert.equal(created.revision,1);assert.equal(created.archivedAt,null);assert.equal(created.snapshot.clipboard.pageId,"library-snapshot");
+  assert.deepEqual(created.snapshot,validateLibrarySnapshot(source,"site-a"));
+  const other=await data(await request({siteId:"site-b",user:"bob",body:{action:"create",snapshot:snapshot("site-b",{name:"Other site"})}}));
+  const list=await data(await request());assert.equal(list.items.length,1);
+  assert.deepEqual(list.items,[{id:created.id,name:created.name,revision:1,updatedAt:created.updatedAt,archivedAt:null}]);
+  assert.equal((await data(await request({query:{id:created.id}}))).id,created.id);
+  await rejects(await request({query:{id:other.id}}),404,"COMPONENT_NOT_FOUND");
+  await rejects(await request({siteId:"site-b",user:"bob",query:{id:created.id}}),404,"COMPONENT_NOT_FOUND");
+  await rejects(await request({query:{id:legacyId}}),404,"COMPONENT_NOT_FOUND");
+  await rejects(await request({body:{action:"rename",id:other.id,expectedRevision:1,name:"cross-site"}}),404,"COMPONENT_NOT_FOUND");
+  await rejects(await request({body:{action:"archive",id:legacyId,expectedRevision:1}}),404,"COMPONENT_NOT_FOUND");
+  const renamed=await data(await request({body:{action:"rename",id:created.id,expectedRevision:1,name:"  New name  "}}));
+  assert.equal(renamed.revision,2);assert.equal(renamed.name,"New name");assert.equal(renamed.snapshot.name,"New name");
+  await rejects(await request({body:{action:"update",id:created.id,expectedRevision:1,snapshot:source}}),409,"COMPONENT_REVISION_CONFLICT");
+  await rejects(await request({body:{action:"update",id:created.id,snapshot:source}}),428,"COMPONENT_REVISION_REQUIRED");
+  const changed=structuredClone(renamed.snapshot);rootNode(changed).props.text="Changed";
+  const updated=await data(await request({body:{action:"update",id:created.id,expectedRevision:2,snapshot:changed}}));
+  assert.equal(updated.revision,3);assert.equal(rootNode(updated.snapshot).props.text,"Changed");
+  assert.equal((await data(await request({query:{id:created.id}}))).revision,3);
+  const auditsBefore=db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n;
+  binding.beforeBatch=()=>db.prepare("UPDATE editor_components SET revision=4 WHERE id=?").run(created.id);
+  await rejects(await request({body:{action:"rename",id:created.id,expectedRevision:3,name:"Race"}}),409,"COMPONENT_REVISION_CONFLICT");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,auditsBefore,"stale conditional mutation cannot log false success");
+  const archived=await data(await request({body:{action:"archive",id:created.id,expectedRevision:4}}));
+  assert.equal(archived.revision,5);assert.ok(Date.parse(archived.archivedAt));assert.equal(archived.snapshot,undefined);
+  await rejects(await request({query:{id:created.id}}),404,"COMPONENT_NOT_FOUND");
+  await rejects(await request({body:{action:"update",id:created.id,expectedRevision:5,snapshot:source}}),404,"COMPONENT_NOT_FOUND");
+  assert.deepEqual(await data(await request()),{items:[]});
+  const retained=db.prepare("SELECT site_id,revision,name,component_json,archived_at FROM editor_components WHERE id=?").get(created.id);
+  assert.equal(retained.site_id,"site-a");assert.equal(retained.revision,5);assert.equal(JSON.parse(retained.component_json).name,"New name");assert.ok(retained.archived_at);
+  assert.equal(db.prepare("SELECT site_id FROM editor_components WHERE id=?").get(legacyId).site_id,null);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_components").get().n,3);
+  assert.deepEqual(db.prepare("SELECT action FROM audit_log WHERE entity_id=? ORDER BY rowid").all(created.id).map(row=>row.action),["editor-component.create","editor-component.rename","editor-component.update","editor-component.archive"]);
+});
+
+test("snapshot shape, site scope, UTF-8 limits and malformed stored data fail closed",async t=>{
+  const {request,db}=await fixture(t);
+  const rejectsSnapshot=async value=>rejects(await request({body:{action:"create",snapshot:value}}),400,"INVALID_COMPONENT_SNAPSHOT");
+  await rejectsSnapshot(snapshot("site-b"));
+  for(const modify of [
+    value=>{value.version=2;}, value=>{value.clipboard.rootIds.push(value.clipboard.rootIds[0]);},
+    value=>{rootNode(value).children=[rootNode(value).id];}, value=>{rootNode(value).props.rawHtml="<script>alert(1)</script>";},
+    value=>{rootNode(value).dataBindings.private={token:"secret"};}, value=>{rootNode(value).metadata.customCode="alert(1)";},
+    value=>{rootNode(value).style.backgroundImage="url(https://attacker.test/x)";}, value=>{value.name="";}
+  ]){const value=snapshot();modify(value);await rejectsSnapshot(value);}
+  const giant=snapshot();giant.unexpected="á".repeat(80_100);
+  await rejects(await request({body:{action:"create",snapshot:giant}}),413,"COMPONENT_SNAPSHOT_TOO_LARGE");
+  await rejects(await request({rawBody:"x".repeat(164_001),method:"POST"}),413,"REQUEST_TOO_LARGE");
+  await rejects(await request({rawBody:"{",method:"POST"}),400,"INVALID_JSON");
+  await rejects(await request({body:{action:"create",siteId:"site-b",snapshot:snapshot()}}),400,"INVALID_COMPONENT_ACTION");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_components").get().n,1);
+  const created=await data(await request({body:{action:"create",snapshot:snapshot()}}));
+  db.prepare("UPDATE editor_components SET component_json=? WHERE id=?").run("malformed stored bytes",created.id);
+  await rejects(await request({query:{id:created.id}}),503,"COMPONENT_LIBRARY_UNAVAILABLE");
+  await rejects(await request({body:{action:"rename",id:created.id,expectedRevision:1,name:"Changed"}}),503,"COMPONENT_LIBRARY_UNAVAILABLE");
+  assert.equal(db.prepare("SELECT component_json FROM editor_components WHERE id=?").get(created.id).component_json,"malformed stored bytes");
+});
+
+test("site-owned active media and nonarchived form dependencies are verified by the actual component route",async t=>{
+  const {request,db}=await fixture(t);
+  const image = id=>snapshot("site-a",{type:"image",props:{assetId:id,src:`/media/${id}`,alt:"Image"},name:"Image"});
+  const form = id=>snapshot("site-a",{type:"form",props:{formId:id,formBindingVersion:1},name:"Form"});
+  const acceptedMedia=await data(await request({body:{action:"create",snapshot:image(mediaA)}}));
+  const acceptedForm=await data(await request({body:{action:"create",snapshot:form(formA)}}));
+  const foreignMedia = snapshot("site-a",{type:"image",props:{src:`https://b.creator.test/media/${mediaB}`,alt:"Other tenant media"},name:"Foreign media"});
+  for(const value of [image(mediaB),image(mediaArchived),image(mediaWrongMime),form(formB),form(formArchived),foreignMedia])await rejects(await request({body:{action:"create",snapshot:value}}),409,"COMPONENT_DEPENDENCY_UNAVAILABLE");
+  await rejects(await request({body:{action:"update",id:acceptedMedia.id,expectedRevision:1,snapshot:image(mediaB)}}),409,"COMPONENT_DEPENDENCY_UNAVAILABLE");
+  assert.equal((await data(await request({query:{id:acceptedMedia.id}}))).revision,1);
+  assert.equal((await data(await request({query:{id:acceptedForm.id}}))).revision,1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_components WHERE site_id='site-a'").get().n,2);
+});
+
+test("atomic active and total storage caps apply per site, retain archived data and leave other sites independent",async t=>{
+  const {request,db,binding}=await fixture(t);
+  const source=validateLibrarySnapshot(snapshot(),"site-a"),serialized=JSON.stringify(source);
+  const put=db.prepare("INSERT INTO editor_components(id,name,component_json,site_id,revision,updated_at,archived_at) VALUES(?,?,?,'site-a',1,?,?)");
+  const seed = archived=>{const id=crypto.randomUUID();put.run(id,source.name,serialized,"2026-12-02T00:00:00.000Z",archived?"2026-12-02T00:00:00.000Z":null);return id;};
+  let first;
+  for(let i=0;i<99;i++){const id=seed(false);if(i===0)first=id;}
+  binding.beforeBatch=()=>seed(false);
+  await rejects(await request({body:{action:"create",snapshot:source}}),409,"COMPONENT_LIBRARY_LIMIT");
+  assert.equal((await data(await request())).items.length,100);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,0,"capacity failure is not logged as creation");
+  await data(await request({body:{action:"archive",id:first,expectedRevision:1}}));
+  await data(await request({body:{action:"create",snapshot:source}}));
+  for(let i=0;i<99;i++)seed(true);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_components WHERE site_id='site-a'").get().n,200);
+  const active=(await data(await request())).items[0];
+  await data(await request({body:{action:"archive",id:active.id,expectedRevision:active.revision}}));
+  await rejects(await request({body:{action:"create",snapshot:source}}),409,"COMPONENT_LIBRARY_LIMIT");
+  await data(await request({siteId:"site-b",user:"bob",body:{action:"create",snapshot:snapshot("site-b")}}));
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_components WHERE site_id='site-a'").get().n,200);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_components WHERE site_id='site-b'").get().n,1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_components WHERE site_id IS NULL").get().n,1);
+});

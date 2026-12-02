@@ -54,6 +54,24 @@ test('route projects only the exact active published site-scoped authored node a
  assert.equal((await (await route(request())).json()).data.state,'unavailable');assert.equal(reads.length,before);
 });
 
+test('optional stream metadata projection follows only the exact published switches, not draft settings or cached extras',async t=>{
+ const {page,db,env}=dbFixture(t);page('page',{draft:doc('page','live',p=>Object.assign(p.nodes.widget.props,{showStreamTitle:true,showCategory:true,showStartTime:true}))});
+ let reading={state:'fresh',streamStatus:'live',observedAt:'2026-12-02T18:00:00Z',viewerCount:10,streamTitle:'<b>Stream title</b>',streamCategory:'Adventure',streamStartedAt:'2026-12-02T17:00:00.000Z',user_id:'private-id',thumbnail:'https://upstream.test/preview',arbitrary:'secret'};
+ const reader={async read(){return reading;}};
+ const route=async()=>(await (await creatorLiveRoute(request(),env,'site-default',reader)).json()).data;
+ const base={state:'fresh',streamStatus:'live',observedAt:'2026-12-02T18:00:00Z',viewerCount:null};
+ assert.deepEqual(await route(),base,'draft toggles do not opt public API into metadata');
+ const published=(type,props)=>db.prepare('UPDATE pages SET published_content_json=?').run(doc('page',type,p=>Object.assign(p.nodes.widget.props,props)));
+ published('live',{showStreamTitle:true});assert.deepEqual(await route(),{...base,streamTitle:'<b>Stream title</b>'});
+ published('live',{showCategory:true,showStartTime:true});assert.deepEqual(await route(),{...base,streamCategory:'Adventure',streamStartedAt:'2026-12-02T17:00:00.000Z'});
+ published('streamcount',{showStreamTitle:true,showCategory:true,showStartTime:true});assert.deepEqual(await route(),{...base,viewerCount:10},'streamcount cannot disclose metadata through injected live props');
+ published('live',{showStreamTitle:true,showCategory:true,showStartTime:true});
+ reading={...reading,state:'stale'};assert.deepEqual(await route(),{...base,state:'stale',streamTitle:'<b>Stream title</b>',streamCategory:'Adventure',streamStartedAt:'2026-12-02T17:00:00.000Z'});
+ reading={...reading,streamTitle:'x'.repeat(281),streamCategory:'\u0000unsafe',streamStartedAt:'2026-12-02T19:00:00Z'};assert.deepEqual(await route(),{...base,state:'stale'});
+ reading={...reading,state:'fresh',streamStatus:'not_listed',streamTitle:'Old data',streamCategory:'Old category',streamStartedAt:'2026-12-02T17:00:00Z'};assert.deepEqual(await route(),{...base,streamStatus:'not_listed'});
+ reading={...reading,state:'unavailable',streamStatus:null,observedAt:null,viewerCount:null};assert.deepEqual(await route(),{state:'unavailable',streamStatus:null,observedAt:null,viewerCount:null});
+});
+
 test('route rejects unbound, hidden, detached, improperly nested, draft-only, archived and forged requests before provider credentials/network',async t=>{
  const {page,db,reader,env,reads,queries}=dbFixture(t);page();
  const route=req=>creatorLiveRoute(req,env,'site-default',reader);
@@ -97,10 +115,21 @@ function providerFixture(){
   if(mode==='unlisted')return Response.json({data:[]});
   if(mode==='mismatch')return Response.json({data:[{user_id:'98765',type:'live',viewer_count:44}]});
   if(mode==='bad-count')return Response.json({data:[{user_id:u.searchParams.get('user_id'),type:'live',viewer_count:-1}]});
-  return Response.json({data:[{user_id:u.searchParams.get('user_id'),type:'live',viewer_count:0,title:'private unrelated response fields'}]});
+  if(mode==='details')return Response.json({data:[{user_id:u.searchParams.get('user_id'),type:'live',viewer_count:7,title:'Kaland 🎮',game_name:'Adventure',started_at:'2026-12-02T17:00:00Z',user_name:'private display name',thumbnail_url:'https://upstream.test/image',tags:['private tag']}]});
+  if(mode==='malformed-details')return Response.json({data:[{user_id:u.searchParams.get('user_id'),type:'live',viewer_count:3,title:'💥'.repeat(500),game_name:'\u0000bad category',started_at:'2028-12-02T17:00:00Z'}]});
+  return Response.json({data:[{user_id:u.searchParams.get('user_id'),type:'live',viewer_count:0,user_name:'private unrelated response fields'}]});
  }});
  return {reader,calls,advance:ms=>{time+=ms},mode:value=>{mode=value},time:()=>time};
 }
+
+test('Helix metadata comes from the same bounded call and cache, with malformed/empty fields omitted',async()=>{
+ const {reader,calls,mode,advance,time}=providerFixture();const read=()=>reader.read(credentials,'site-default','12345');
+ mode('details');const sample=await read();assert.deepEqual(sample,{state:'fresh',streamStatus:'live',observedAt:new Date(time()).toISOString(),viewerCount:7,streamTitle:'Kaland 🎮',streamCategory:'Adventure',streamStartedAt:'2026-12-02T17:00:00.000Z'});assert.equal(calls.length,2);
+ assert.deepEqual(await read(),sample);assert.equal(calls.length,2);
+ advance(LIVE_FRESH_MS);mode('error');assert.deepEqual(await read(),{...sample,state:'stale'});assert.equal(calls.length,3);
+ advance(LIVE_FRESH_MS);mode('malformed-details');const cleaned=await read();assert.deepEqual(cleaned,{state:'fresh',streamStatus:'live',observedAt:new Date(time()).toISOString(),viewerCount:3},'invalid optional values must not break genuine status/count');
+ advance(LIVE_FRESH_MS);mode('unlisted');const empty=await read();assert.deepEqual(empty,{state:'fresh',streamStatus:'not_listed',observedAt:new Date(time()).toISOString(),viewerCount:null});
+});
 
 test('official app-token fixture: truthful zero/unlisted/unknown, fresh/stale cache, cooldown and 401 without auto retry',async()=>{
  const {reader,calls,advance,mode,time}=providerFixture();const read=()=>reader.read(credentials,'site-default','12345');

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {CONTENT_FIELDS,contentProperties,normalizeElementContent,getPublicationContentGuidance,authoredNodeHtml,validateElementContent} from '../core/authored-content.js?v=20261202-editor-advanced-v1';
+import {CONTENT_FIELDS,contentProperties,normalizeElementContent,getPublicationContentGuidance,authoredNodeHtml,validateElementContent} from '../core/authored-content.js?v=20261202-persistent-components-v1';
 import {creatorWidgetDefaults,creatorWidgetRenderedImageReference} from '../core/authored-creator-widgets.js?v=20261202-editor-advanced-v1';
 
 const asset='11111111-2222-4333-8444-555555555555';

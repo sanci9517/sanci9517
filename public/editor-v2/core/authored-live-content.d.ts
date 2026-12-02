@@ -1,4 +1,6 @@
 export function liveChannelLogin(value:unknown):string;
+export function safeLiveDetailText(value:unknown,key:unknown):string;
+export function safeLiveStartedAt(value:unknown,observedAt:number):string;
 export function liveFields(field:(...args:any[])=>any):Record<string,any[]>;
 export function liveDefaults(type:unknown):Record<string,unknown>;
 export function liveIssue(type:unknown,props:any):{field:string;message:string}|null;

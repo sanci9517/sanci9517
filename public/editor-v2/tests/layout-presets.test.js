@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDocument} from '../core/schema.js?v=20261202-editor-advanced-v1';
-import {createEditorState,activePage} from '../core/state.js?v=20261202-editor-advanced-v1';
-import {execute} from '../core/commands.js?v=20261202-editor-advanced-v1';
-import {LAYOUT_TYPES,LAYOUT_PRESETS,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount} from '../core/layout-presets.js?v=20261202-editor-advanced-v1';
-import {resolveNodeStyle} from '../core/canvas-engine.js?v=20261202-editor-advanced-v1';
+import {createEditorState,activePage} from '../core/state.js?v=20261202-persistent-components-v1';
+import {execute} from '../core/commands.js?v=20261202-persistent-components-v1';
+import {LAYOUT_TYPES,LAYOUT_PRESETS,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount} from '../core/layout-presets.js?v=20261202-persistent-components-v1';
+import {resolveNodeStyle} from '../core/canvas-engine.js?v=20261202-persistent-components-v1';
 import {getProperty,listProperties} from '../core/property-registry.js?v=20261202-editor-advanced-v1';
 import {normalizeInspectorValue} from '../core/property-values.js?v=20261202-editor-advanced-v1';
 

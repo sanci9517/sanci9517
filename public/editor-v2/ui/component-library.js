@@ -1,0 +1,323 @@
+import {validateLibrarySnapshot} from '../core/component-instances.js?v=20261202-persistent-components-v1';
+
+/* Component-oriented, data-only Block Manager pattern (GrapesJS, BSD-3-Clause).
+ * Unlike arbitrary HTML blocks, every library item is a validated site-scoped
+ * Page Model snapshot. Library writes are distinct from page Save/Publish. */
+const API='/api/admin/editor-components';
+const MAX_ENTRIES=100,MAX_BYTES=160000;
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
+const nonempty=value=>typeof value==='string'&&value.length>0&&value.trim()===value;
+const fold=value=>String(value??'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('hu-HU').trim();
+const validName=value=>typeof value==='string'&&Boolean(value.trim())&&value.trim().length<=160;
+const scopeOf=ctx=>nonempty(ctx?.ownerId)&&nonempty(ctx?.siteId)?{ownerId:ctx.ownerId,siteId:ctx.siteId,key:JSON.stringify([ctx.ownerId,ctx.siteId])}:null;
+const targetOf=ctx=>JSON.stringify([ctx?.ownerId||'',ctx?.siteId||'',ctx?.pageId||'',ctx?.selection?.id||'']);
+const errors={
+ COMPONENT_REVISION_CONFLICT:'A komponens időközben változott. Ellenőrizd a frissített listát és az új verziót, majd próbáld újra.',
+ COMPONENT_OWNER_CHANGED:'A bejelentkezett fiók megváltozott. A könyvtár adatai nem használhatók; töltsd újra a szerkesztőt.',
+ COMPONENT_SITE_CHANGED:'Az aktív webhely megváltozott. A könyvtár adatai nem használhatók; nyisd meg a megfelelő webhelyet.',
+ COMPONENT_NOT_FOUND:'A komponens nem található vagy archiválták. Frissítsd a listát.',
+ COMPONENT_LIBRARY_UNAVAILABLE:'A komponenskönyvtár most nem érhető el. A folyamatban lévő oldal változatlan.',
+ COMPONENT_LIBRARY_LIMIT:'Elérted a könyvtár webhelyenkénti kapacitását (100 aktív vagy 200 összes, archiváltakkal együtt).',
+ COMPONENT_LIMIT_EXCEEDED:'Elérted a könyvtár webhelyenkénti kapacitását (100 aktív vagy 200 összes, archiváltakkal együtt).',
+ COMPONENT_INVALID_SNAPSHOT:'A komponens nem kompatibilis a támogatott, webhelyhez kötött blokkokkal.',
+ INVALID_COMPONENT_SNAPSHOT:'A komponens nem kompatibilis a támogatott, webhelyhez kötött blokkokkal.',
+ COMPONENT_SNAPSHOT_TOO_LARGE:'A komponens meghaladja a 160 KB-os méretkorlátot.',
+ REQUEST_TOO_LARGE:'A komponens meghaladja a megengedett kérésméretet.',
+ COMPONENT_DEPENDENCY_UNAVAILABLE:'A komponens egyik hivatkozott erőforrása ezen a webhelyen nem érhető el.',
+ COMPONENT_REVISION_REQUIRED:'A művelethez a komponens aktuális verziója szükséges; frissítsd a listát.'
+};
+class LibraryError extends Error{constructor(code,status){super(errors[code]||(status===401||status===403?'Nincs jogosultságod a komponenskönyvtárhoz.':'A komponenskönyvtár művelete nem sikerült. Próbáld újra.'));this.code=code;this.status=status;}}
+function metadata(value){
+ if(!object(value)||!UUID.test(String(value.id||''))||!validName(value.name)||!Number.isSafeInteger(value.revision)||value.revision<1||(value.archivedAt!==null&&typeof value.archivedAt!=='string'))throw new LibraryError('INVALID_RESPONSE',0);
+ return {id:value.id,name:value.name.trim(),revision:value.revision,updatedAt:typeof value.updatedAt==='string'?value.updatedAt:'',archivedAt:value.archivedAt};
+}
+function detailOf(value,siteId){
+ const entry=metadata(value);if(entry.archivedAt!==null)throw new LibraryError('COMPONENT_NOT_FOUND',404);
+ const snapshot=validateLibrarySnapshot(value.snapshot,siteId);
+ if(snapshot.name!==entry.name)throw new LibraryError('INVALID_RESPONSE',0);
+ return {...entry,snapshot};
+}
+const el=(tag,text,className)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(className)node.className=className;return node};
+const button=(caption,action)=>{const node=el('button',caption);node.type='button';if(action)node.dataset.libraryAction=action;return node};
+const field=(caption,input)=>{const label=el('label',undefined,'component-library-field');label.append(el('span',caption),input);return label};
+const input=(id,type,aria)=>{const node=document.createElement('input');node.id=id;node.type=type;if(aria)node.setAttribute('aria-label',aria);return node};
+const row=(...children)=>{const node=el('div',undefined,'component-library-actions');node.append(...children);return node};
+const note=(text)=>el('p',text,'component-library-note');
+
+export function filterComponentLibraryEntries(items,query){
+ const term=fold(query);return items.filter(item=>!term||fold(item.name).includes(term));
+}
+
+// Mount exactly once. `getContext` is always read fresh before a command or
+// request. owner/site comparisons also happen server-side for every request.
+export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,onCompare,onUpdate,onDetach,fetcher=(...args)=>fetch(...args)}={}){
+ const element=el('section',undefined,'component-library');element.id='componentLibrary';element.setAttribute('aria-label','Saját komponensek');
+ const heading=el('h3','Komponenskönyvtár');
+ const description=note('Webhelyhez kötött, tartós könyvtár (100 aktív, 200 összes komponens archiváltakkal együtt). A könyvtári módosítások nem publikálják az oldalt, és nem írják át automatikusan a már beszúrt példányokat.');
+ const status=el('p',undefined,'component-library-status');status.id='componentLibraryStatus';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+ const error=el('p',undefined,'component-library-error');error.setAttribute('role','alert');error.hidden=true;
+ const search=input('componentLibrarySearch','search','Komponensek keresése');search.placeholder='Komponens keresése…';search.maxLength=160;
+ const refresh=button('Lista frissítése','refresh');
+ const captureName=input('componentLibraryCaptureName','text','Új komponens neve');captureName.maxLength=160;captureName.autocomplete='off';captureName.placeholder='pl. Partner CTA';
+ const capture=button('Kijelölés mentése komponensként','create');
+ const captureHint=note('Válassz egy támogatott réteget a vásznon.');
+ const captureBox=el('section',undefined,'component-library-box');captureBox.append(el('h4','Új komponens'),field('Név',captureName),capture,captureHint);
+ const listLabel=el('p','Betöltésre vár…','component-library-note');
+ const list=el('ul',undefined,'component-library-list');list.setAttribute('aria-label','Mentett komponensek');
+ const listBox=el('section',undefined,'component-library-box');listBox.append(field('Keresés',search),refresh,listLabel,list);
+ const detailBox=el('section',undefined,'component-library-box component-library-detail');detailBox.id='componentLibraryDetail';detailBox.hidden=true;
+ const detailHeading=el('h4');const detailMeta=note('');const detailHelp=note('A külön példány független; a kapcsolt példány a beszúrt verzióhoz rögzített, és csak kézi frissítéssel változik.');
+ const copy=button('Külön példány beszúrása','insert-copy'),linked=button('Verzióhoz kötött példány beszúrása','insert-linked');
+ const insertHint=note('');
+ const renameInput=input('componentLibraryRename','text','Komponens átnevezése');renameInput.maxLength=160;renameInput.autocomplete='off';
+ const rename=button('Átnevezés','rename'),replace=button('Kijelöléssel új verzió','replace'),archive=button('Archiválás','archive');archive.classList.add('component-library-danger');
+ const exportButton=button('JSON exportálása','export');
+ detailBox.append(detailHeading,detailMeta,detailHelp,row(copy,linked),insertHint,field('Új név',renameInput),rename,replace,exportButton,archive);
+ const instanceBox=el('section',undefined,'component-library-box');instanceBox.id='componentLibraryInstance';instanceBox.hidden=true;
+ const instanceText=note(''),instanceReason=note(''),comparison=note('');comparison.hidden=true;
+ const openInstance=button('Forráskomponens megnyitása','open-instance'),compare=button('Verziók összehasonlítása','compare'),update=button('Frissítés erre a verzióra','update'),detach=button('Kapcsolat leválasztása','detach');
+ instanceBox.append(el('h4','Kapcsolt példány'),instanceText,instanceReason,openInstance,compare,comparison,update,detach);
+ const confirmBox=el('section',undefined,'component-library-confirm');confirmBox.id='componentLibraryConfirm';confirmBox.setAttribute('aria-label','Művelet megerősítése');confirmBox.hidden=true;
+ const confirmText=el('p'),confirmButton=button('Megerősítés','confirm'),cancelButton=button('Mégse','cancel');confirmBox.append(confirmText,row(confirmButton,cancelButton));
+ const file=input('componentLibraryImportFile','file','Komponens JSON-fájl');file.accept='.json,application/json';
+ const importHint=note('Az exportált, azonos webhelyhez tartozó JSON-fájl importálható (legfeljebb 160 KB). A fájl nem kód, és nem publikál automatikusan.');
+ const importButton=button('Importálás könyvtárba','import');importButton.disabled=true;
+ const transferBox=el('section',undefined,'component-library-box');transferBox.append(el('h4','Import / export'),field('JSON-fájl',file),importHint,importButton);
+ element.append(heading,description,status,error,captureBox,listBox,detailBox,instanceBox,confirmBox,transferBox);
+
+ let active=false,disposed=false,scope=null,scopeGeneration=0,loaded=false,listAvailable=false,blockedScopeKey=null,listLoading=false,detailLoading=false,busy=false;
+ let listSequence=0,detailSequence=0,listAbort=null,detailAbort=null,mutationAbort=null,fileSequence=0;
+ let items=[],detail=null,selectedId=null,contextTarget='',pendingConfirm=null,compared=null,imported=null;
+ const announce=message=>{status.textContent=message||''};
+ const clearError=()=>{error.textContent='';error.hidden=true};
+ const showError=message=>{error.textContent=String(message||'');error.hidden=!message};
+ const ctx=()=>{try{return getContext()||{}}catch{return {}}};
+ const scopeValid=(stamp,key)=>!disposed&&scopeGeneration===stamp&&scope?.key===key&&scopeOf(ctx())?.key===key;
+ const selectedInstance=(context=ctx())=>context.selection?.instance?.linked===true?context.selection.instance:null;
+ const clearConfirmation=({restoreFocus=false}={})=>{const trigger=pendingConfirm?.trigger;pendingConfirm=null;confirmBox.hidden=true;confirmText.textContent='';if(restoreFocus&&trigger?.isConnected&&!trigger.disabled)trigger.focus()};
+ const clearComparison=()=>{compared=null;comparison.hidden=true;comparison.textContent=''};
+ const clearImport=()=>{fileSequence++;imported=null;file.value='';importHint.textContent='Az exportált, azonos webhelyhez tartozó JSON-fájl importálható (legfeljebb 160 KB). A fájl nem kód, és nem publikál automatikusan.'};
+ function currentDetail(){return detail&&detail.id===selectedId&&!detailLoading?detail:null;}
+ function canOperate(context=ctx()){return !disposed&&active&&Boolean(scope)&&scopeOf(context)?.key===scope.key&&!busy&&!listLoading&&!detailLoading&&listAvailable;}
+ function renderList(){
+  const focused=document.activeElement?.dataset?.libraryEntryId;
+  list.replaceChildren();
+  const filtered=filterComponentLibraryEntries(items,search.value);
+  listLabel.textContent=!scope?'Bejelentkezett fiók és webhely szükséges.':listLoading?'Komponensek betöltése…':!loaded?'A lista nincs betöltve.':items.length===0?'Még nincs mentett komponens.':filtered.length===0?'Nincs találat.':`${filtered.length} / ${items.length} komponens`;
+  for(const item of filtered){
+   const entry=button(item.name);entry.dataset.libraryEntryId=item.id;entry.className='component-library-entry';entry.setAttribute('aria-pressed',String(item.id===selectedId));entry.setAttribute('aria-label',`${item.name}, ${item.revision}. verzió`);
+   entry.append(el('small',`${item.revision}. verzió`));entry.disabled=!scope||busy||listLoading;
+   const li=el('li');li.append(entry);list.append(li);entry.addEventListener('click',()=>void selectEntry(item.id));
+  }
+  if(focused)Array.from(list.querySelectorAll('button')).find(node=>node.dataset.libraryEntryId===focused)?.focus({preventScroll:true});
+ }
+ function renderDetail(){
+  const value=currentDetail();detailBox.hidden=!value;
+  if(value){detailHeading.textContent=value.name;const count=Object.keys(value.snapshot.clipboard.nodes).length;detailMeta.textContent=`${value.revision}. verzió · ${count} elem${value.updatedAt?' · frissítve: '+value.updatedAt.slice(0,10):''}`;renameInput.value=value.name;}
+  if(detailLoading)announce('Komponens betöltése…');
+ }
+ function refreshControls(){
+  const context=ctx(),authorized=Boolean(scope)&&scopeOf(context)?.key===scope.key,operable=canOperate(context),value=currentDetail(),instance=selectedInstance(context);
+  element.setAttribute('aria-busy',String(listLoading||detailLoading||busy));
+  search.disabled=!authorized;refresh.disabled=!authorized||busy||listLoading;
+  captureName.disabled=!authorized||busy;capture.disabled=!operable||typeof onCapture!=='function'||!context.canCapture||!validName(captureName.value)||items.length>=MAX_ENTRIES;
+  captureHint.textContent=context.canCapture?(context.selection?.name?`Kijelölve: ${context.selection.name}`:'Kijelölt réteg menthető.'):(context.captureReason||'Válassz egy támogatott, nem zárolt, független réteget a vásznon.');
+  for(const node of list.querySelectorAll('button'))node.disabled=!authorized||busy||listLoading;
+  const usable=operable&&Boolean(value);
+  copy.disabled=linked.disabled=!usable||!context.canInsert||typeof onInsert!=='function';
+  insertHint.textContent=context.canInsert?'A beszúrás az aktuális kijelölés céljához történik.':context.insertReason||'Válassz alkalmas beszúrási célt.';
+  renameInput.disabled=!usable;rename.disabled=!usable||!validName(renameInput.value)||renameInput.value.trim()===value?.name;
+  replace.disabled=!usable||!context.canCapture||typeof onCapture!=='function';archive.disabled=exportButton.disabled=!usable;
+  instanceBox.hidden=!instance;
+  const sameEntry=Boolean(instance&&value?.id===instance.libraryId),newer=sameEntry&&value.revision>instance.revision;
+  instanceText.textContent=instance?`Rögzített ${instance.revision}. verzió${instance.locallyModified?' · helyben módosítva':''}. A könyvtár nem írja felül automatikusan.`:'';
+  instanceReason.textContent=instance?(sameEntry?(newer?`A könyvtárban ${value.revision}. verzió érhető el.`:value.revision===instance.revision?'Ez a legújabb könyvtári verzió.':'A könyvtár régebbi verziót ad vissza.'):'Nyisd meg a forráskomponenst a verziók ellenőrzéséhez.')+(instance.reason?` ${instance.reason}`:''):'';
+  openInstance.disabled=!operable||!instance||detailLoading||!UUID.test(String(instance.libraryId||''));
+  compare.disabled=!usable||!sameEntry;
+  const comparedMatches=compared?.target===targetOf(context)&&compared.id===value?.id&&compared.revision===value?.revision&&compared.instanceRevision===instance?.revision&&compared.locallyModified===instance?.locallyModified;
+  if(!comparedMatches)clearComparison();
+  update.disabled=!usable||!newer||!comparedMatches||compared?.canRefresh!==true||!instance?.canRefresh||typeof onUpdate!=='function';
+  detach.disabled=!operable||!instance||typeof onDetach!=='function'||context.selection?.locked===true;
+  file.disabled=!authorized||busy;importButton.disabled=!operable||!imported||items.length>=MAX_ENTRIES;
+  confirmButton.disabled=!operable||!pendingConfirm;cancelButton.disabled=busy;
+ }
+ function resetScope(next){
+  scopeGeneration++;listSequence++;detailSequence++;listAbort?.abort();detailAbort?.abort();mutationAbort?.abort();listAbort=detailAbort=mutationAbort=null;
+  scope=next;items=[];selectedId=null;detail=null;loaded=false;listAvailable=false;listLoading=detailLoading=busy=false;
+  search.value='';captureName.value='';renameInput.value='';clearImport();clearConfirmation();clearComparison();clearError();announce(next?'':'Válassz bejelentkezett fiókot és webhelyet.');
+  renderList();renderDetail();
+ }
+ function refreshContext({load=true}={}){
+  if(disposed)return;
+  const context=ctx(),candidate=scopeOf(context),target=targetOf(context);
+  if(blockedScopeKey&&candidate?.key!==blockedScopeKey)blockedScopeKey=null;
+  const next=blockedScopeKey&&candidate?.key===blockedScopeKey?null:candidate;
+  if(scope?.key!==next?.key){resetScope(next);contextTarget='';}
+  if(contextTarget!==target){contextTarget=target;captureName.value=context.selection?.name?.slice?.(0,160)||'';clearConfirmation();clearComparison();}
+  refreshControls();
+  if(load&&active&&scope&&!loaded&&!listLoading&&!busy)void loadList();
+ }
+ async function request(scopeAtStart,{detailId,mutation,signal}={}){
+  const params=new URLSearchParams({expectedOwnerId:scopeAtStart.ownerId,expectedSiteId:scopeAtStart.siteId});
+  if(detailId)params.set('id',detailId);
+  const response=await fetcher(mutation?API:`${API}?${params}`,{credentials:'same-origin',cache:'no-store',signal,...(mutation?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...mutation,expectedOwnerId:scopeAtStart.ownerId,expectedSiteId:scopeAtStart.siteId})}:{})});
+  const payload=await response.json().catch(()=>null);
+  if(!response.ok||payload?.ok!==true)throw new LibraryError(payload?.error?.code,response.status);
+  return payload.data;
+ }
+ function invalidateScopeOnError(err){
+  if(err.code==='COMPONENT_OWNER_CHANGED'||err.code==='COMPONENT_SITE_CHANGED'||err.status===401||err.status===403){
+   // Do not display previously loaded sensitive data after auth or scope failure.
+   blockedScopeKey=scope?.key||null;resetScope(null);showError(err.message);return true;
+  }
+  return false;
+ }
+ async function loadList({keepError=false,loadSelected=true}={}){
+  if(disposed||!active||!scope||busy)return;
+  listAbort?.abort();const abort=new AbortController();listAbort=abort;const sequence=++listSequence,s=scope,stamp=scopeGeneration;
+  listLoading=true;renderList();refreshControls();if(!keepError)clearError();
+  try{
+   const payload=await request(s,{signal:abort.signal});
+   if(!scopeValid(stamp,s.key)||sequence!==listSequence)return;
+   if(!Array.isArray(payload?.items)||payload.items.length>MAX_ENTRIES)throw new LibraryError('INVALID_RESPONSE',0);
+   const next=payload.items.map(metadata).filter(item=>item.archivedAt===null);
+   if(new Set(next.map(item=>item.id)).size!==next.length)throw new LibraryError('INVALID_RESPONSE',0);
+   items=next;loaded=listAvailable=true;
+   if(selectedId&&!items.some(item=>item.id===selectedId)){detail=null;selectedId=null;clearConfirmation();clearComparison();renderDetail();}
+   else if(selectedId&&loadSelected&&(detail?.revision!==items.find(item=>item.id===selectedId)?.revision||!detail))void selectEntry(selectedId,{keepError,allowDuringList:true});
+   announce(`${items.length} aktív komponens.`);
+  }catch(err){
+   if(!scopeValid(stamp,s.key)||sequence!==listSequence||err.name==='AbortError')return;
+   if(invalidateScopeOnError(err))return;
+   loaded=true;listAvailable=false;items=[];detail=null;selectedId=null;clearConfirmation();clearComparison();renderDetail();showError(err instanceof LibraryError?err.message:errors.COMPONENT_LIBRARY_UNAVAILABLE);announce('A lista betöltése sikertelen.');
+  }finally{
+   if(scopeValid(stamp,s.key)&&sequence===listSequence){listLoading=false;renderList();refreshControls();}
+  }
+ }
+ async function selectEntry(id,{keepError=false,allowDuringList=false}={}){
+  if(disposed||!active||!scope||busy||(!allowDuringList&&listLoading)||!UUID.test(String(id||'')))return;
+  detailAbort?.abort();const abort=new AbortController();detailAbort=abort;const sequence=++detailSequence,s=scope,stamp=scopeGeneration;
+  selectedId=id;detail=null;detailLoading=true;clearConfirmation();clearComparison();if(!keepError)clearError();renderList();renderDetail();refreshControls();
+  try{
+   const payload=await request(s,{detailId:id,signal:abort.signal});
+   if(!scopeValid(stamp,s.key)||sequence!==detailSequence||selectedId!==id)return;
+   detail=detailOf(payload,s.siteId);if(detail.id!==id)throw new LibraryError('INVALID_RESPONSE',0);
+   const idx=items.findIndex(item=>item.id===id);if(idx>=0)items[idx]=metadata(detail);
+   announce(`${detail.name} · ${detail.revision}. verzió betöltve.`);
+  }catch(err){
+   if(!scopeValid(stamp,s.key)||sequence!==detailSequence||err.name==='AbortError')return;
+   detail=null;if(invalidateScopeOnError(err))return;
+   showError(err instanceof LibraryError?err.message:err.message||'A komponens nem tölthető be.');announce('A komponens betöltése sikertelen.');
+   if(err.code==='COMPONENT_NOT_FOUND'){items=items.filter(item=>item.id!==id);selectedId=null;}
+  }finally{
+   if(scopeValid(stamp,s.key)&&sequence===detailSequence){detailLoading=false;renderList();renderDetail();refreshControls();}
+  }
+ }
+ function captureSnapshot(name){
+  const context=ctx();if(!canOperate(context)||!context.canCapture||typeof onCapture!=='function'||!validName(name))throw new Error(context.captureReason||'A kijelölés most nem menthető komponensként.');
+  const target=targetOf(context),scopeKey=scope.key;
+  const snapshot=onCapture(name.trim());
+  if(scope?.key!==scopeKey||target!==targetOf(ctx()))throw new Error('A kijelölés megváltozott; indítsd újra a mentést.');
+  if(!object(snapshot))throw new Error('A kijelölés most nem menthető komponensként.');
+  return validateLibrarySnapshot({...snapshot,name:name.trim()},scope.siteId);
+ }
+ async function mutate(mutation,successMessage){
+  if(!canOperate())return;
+  const s=scope,stamp=scopeGeneration,abort=new AbortController();mutationAbort=abort;busy=true;clearConfirmation();clearComparison();clearError();announce('Könyvtári módosítás mentése…');refreshControls();
+  let conflict=false;
+  try{
+   const data=await request(s,{mutation,signal:abort.signal});
+   if(!scopeValid(stamp,s.key))return;
+   if(mutation.action==='archive'){
+    const archived=metadata(data);if(archived.id!==mutation.id||archived.archivedAt===null)throw new LibraryError('INVALID_RESPONSE',0);
+    items=items.filter(item=>item.id!==archived.id);if(selectedId===archived.id){selectedId=null;detail=null;}
+   }else{
+    const current=detailOf(data,s.siteId);const idx=items.findIndex(item=>item.id===current.id);if(idx<0)items.unshift(metadata(current));else items[idx]=metadata(current);
+    detail=current;selectedId=current.id;if(mutation.action==='create'){captureName.value='';clearImport();search.value='';}
+   }
+   announce(successMessage);renderList();renderDetail();
+  }catch(err){
+   if(!scopeValid(stamp,s.key)||err.name==='AbortError')return;
+   if(invalidateScopeOnError(err))return;
+   conflict=err.code==='COMPONENT_REVISION_CONFLICT'||err.code==='COMPONENT_NOT_FOUND';
+   showError(err instanceof LibraryError?err.message:err.message||'A könyvtári módosítás nem sikerült.');announce('A könyvtári módosítás nem sikerült.');
+  }finally{
+   if(scopeValid(stamp,s.key)){busy=false;refreshControls();if(conflict)void loadList({keepError:true});}
+  }
+ }
+ function ask(kind,text){
+  if(!canOperate())return;
+  const context=ctx(),value=currentDetail();pendingConfirm={kind,target:targetOf(context),detailId:value?.id,revision:value?.revision,instanceRevision:selectedInstance(context)?.revision,trigger:document.activeElement};
+  confirmText.textContent=text;confirmButton.textContent={replace:'Új verzió mentése',archive:'Archiválás megerősítése',update:'Példány frissítése',detach:'Leválasztás megerősítése'}[kind];confirmBox.hidden=false;refreshControls();confirmButton.focus();
+ }
+ function localCommand(callback,args,caption){
+  if(!canOperate()||typeof callback!=='function')return;
+  const before=ctx(),stamp=scopeGeneration,s=scope;
+  clearConfirmation();clearError();
+  try{
+   // Page Model commands are synchronous, and the parent revalidates the live
+   // selection/target and flushes pending Inspector edits before committing.
+   const result=callback(...args);
+   if(result&&typeof result.then==='function')throw new Error('A szerkesztőművelet nem végezhető el aszinkron kijelölésen.');
+   if(result===false)throw new Error('A szerkesztőművelet nem sikerült. Ellenőrizd az aktuális kijelölést.');
+   if(scopeValid(stamp,s.key))announce(typeof result==='string'?result:caption);
+  }catch(err){if(scopeValid(stamp,s.key))showError(err.message||'A szerkesztőművelet nem sikerült.');}
+  finally{if(scopeValid(stamp,s.key)){refreshContext({load:false});if(targetOf(before)!==targetOf(ctx()))clearComparison();}}
+ }
+ search.addEventListener('input',renderList);refresh.addEventListener('click',()=>void loadList());captureName.addEventListener('input',refreshControls);renameInput.addEventListener('input',refreshControls);
+ capture.addEventListener('click',()=>{try{void mutate({action:'create',snapshot:captureSnapshot(captureName.value)},'Komponens mentve a könyvtárba. Az oldal változatlan.')}catch(err){showError(err.message)}});
+ rename.addEventListener('click',()=>{const value=currentDetail();if(!value||rename.disabled)return;void mutate({action:'rename',id:value.id,expectedRevision:value.revision,name:renameInput.value.trim()},'A komponens új neve és verziója mentve. A meglévő példányok változatlanok.');});
+ replace.addEventListener('click',()=>{if(!replace.disabled)ask('replace','A jelenlegi kijelölésből új könyvtári verzió készül. A már beszúrt példányok változatlanok maradnak.')});
+ archive.addEventListener('click',()=>{if(!archive.disabled)ask('archive','Archiválod ezt a könyvtári komponenst? Nem lesz beszúrható a könyvtárból, de a már beszúrt példányok megmaradnak.')});
+ copy.addEventListener('click',()=>{const value=currentDetail();if(value&&!copy.disabled)localCommand(onInsert,[value,{linked:false}],'Külön példány beszúrva. Az oldal mentése és publikálása külön szükséges.');});
+ linked.addEventListener('click',()=>{const value=currentDetail();if(value&&!linked.disabled)localCommand(onInsert,[value,{linked:true}],'Verzióhoz kötött példány beszúrva. Automatikus frissítés nincs; az oldal külön mentendő.');});
+ openInstance.addEventListener('click',()=>{const instance=selectedInstance();if(instance&&!openInstance.disabled)void selectEntry(instance.libraryId)});
+ compare.addEventListener('click',()=>{
+  const value=currentDetail(),context=ctx(),instance=selectedInstance(context);if(!value||!instance||compare.disabled)return;
+  compared={target:targetOf(context),id:value.id,revision:value.revision,instanceRevision:instance.revision,locallyModified:instance.locallyModified,canRefresh:instance.canRefresh};
+  let additional='';try{const result=onCompare?.(value);if(typeof result==='string')additional=` ${result}`;else if(object(result)){
+   if(typeof result.canRefresh==='boolean')compared.canRefresh=result.canRefresh;
+   if(Number.isSafeInteger(result.currentNodeCount)&&Number.isSafeInteger(result.latestNodeCount))additional+=` Jelenlegi elemek: ${result.currentNodeCount}; új verzió: ${result.latestNodeCount}.`;
+   if(object(result.currentTypes)&&object(result.latestTypes)){const types=new Set([...Object.keys(result.currentTypes),...Object.keys(result.latestTypes)]);const changes=[...types].filter(type=>result.currentTypes[type]!==result.latestTypes[type]).map(type=>`${type}: ${result.currentTypes[type]||0} → ${result.latestTypes[type]||0}`);if(changes.length)additional+=` Elemtípusok: ${changes.join(', ')}.`;}
+   const categories=[['Szerkezet',result.structureChanged],['Tartalom',result.contentChanged],['Stílus',result.styleChanged]].filter(([,changed])=>typeof changed==='boolean');
+   if(categories.length)additional+=' Változások: '+categories.map(([label,changed])=>label+': '+(changed?'módosult':'azonos')).join(' · ')+'.';
+   if(typeof result.reason==='string'&&result.reason)additional+=` ${result.reason}`;
+  }}catch(err){clearComparison();showError(err.message);refreshControls();return;}
+  comparison.textContent=`Rögzített verzió: ${instance.revision} → könyvtári verzió: ${value.revision}. Könyvtári elemek: ${Object.keys(value.snapshot.clipboard.nodes).length}. ${instance.locallyModified?'A példány helyi módosításokat tartalmaz; automatikus felülírás nem engedélyezett.':'A példány nincs helyben módosítva.'}${additional}`;comparison.hidden=false;refreshControls();
+ });
+ update.addEventListener('click',()=>{if(!update.disabled)ask('update','Frissíted a kijelölt példányt a megnyitott könyvtári verzióra? A művelet a Page Modelben történik; külön Save / Publish szükséges.')});
+ detach.addEventListener('click',()=>{if(!detach.disabled)ask('detach','Leválasztod a kijelölt példányt a könyvtárról? Ez megtartja az összes réteget és vizuális beállítást, de megszünteti a verziókapcsolatot.')});
+ cancelButton.addEventListener('click',()=>{clearConfirmation({restoreFocus:true});refreshControls()});
+ confirmButton.addEventListener('click',()=>{
+  const confirmation=pendingConfirm,context=ctx(),value=currentDetail(),instance=selectedInstance(context);
+  if(!confirmation||!canOperate(context)||confirmation.target!==targetOf(context)||confirmation.detailId!==value?.id||confirmation.revision!==value?.revision||confirmation.instanceRevision!==instance?.revision){clearConfirmation();refreshControls();showError('A kijelölés vagy verzió megváltozott. Indítsd újra a műveletet.');return;}
+  clearConfirmation();
+  try{
+   if(confirmation.kind==='archive'&&value)void mutate({action:'archive',id:value.id,expectedRevision:value.revision},'A komponens archiválva. A beszúrt példányok megmaradtak.');
+   else if(confirmation.kind==='replace'&&value)void mutate({action:'update',id:value.id,expectedRevision:value.revision,snapshot:captureSnapshot(value.name)},'Új könyvtári verzió mentve. Az oldal példányai nem változtak.');
+   else if(confirmation.kind==='update'&&value&&instance?.canRefresh&&!update.disabled)localCommand(onUpdate,[value],'Példány frissítve. Az oldal mentése és publikálása külön szükséges.');
+   else if(confirmation.kind==='detach'&&instance&&!detach.disabled)localCommand(onDetach,[],'A kapcsolat leválasztva; a rétegek megmaradtak. Az oldal külön mentendő.');
+   else showError('A művelet már nem érhető el ezen a kijelölésen.');
+  }catch(err){showError(err.message)}finally{refreshControls()}
+ });
+ file.addEventListener('change',async()=>{
+  const chosen=file.files?.[0],s=scope,stamp=scopeGeneration,sequence=++fileSequence;imported=null;refreshControls();clearError();
+  if(!chosen||!s)return;
+  if(chosen.size<1||chosen.size>MAX_BYTES){showError('A JSON-fájl üres vagy meghaladja a 160 KB-os korlátot.');return;}
+  try{
+   const parsed=JSON.parse(await chosen.text());if(!scopeValid(stamp,s.key)||sequence!==fileSequence)return;
+   imported=validateLibrarySnapshot(parsed,s.siteId);importHint.textContent=`Importálásra kész: ${imported.name}. Új könyvtári komponensként menthető.`;
+  }catch(err){if(scopeValid(stamp,s.key)&&sequence===fileSequence){imported=null;importHint.textContent='Nincs importálható fájl.';showError(err.message||'Érvénytelen JSON-fájl.');}}
+  finally{if(scopeValid(stamp,s.key)&&sequence===fileSequence)refreshControls();}
+ });
+ importButton.addEventListener('click',()=>{if(imported&&!importButton.disabled)void mutate({action:'create',snapshot:imported},'A JSON-fájlból új könyvtári komponens készült. Az oldal változatlan.');});
+ exportButton.addEventListener('click',()=>{
+  const value=currentDetail();if(!value||exportButton.disabled||!canOperate())return;
+  const data=JSON.stringify(value.snapshot,null,0),blob=new Blob([data],{type:'application/json'}),url=URL.createObjectURL(blob),anchor=el('a');
+  anchor.href=url;anchor.download=`${value.name.replace(/[^\p{L}\p{N}_-]+/gu,'-').slice(0,80)||'komponens'}-v${value.revision}.json`;
+  document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);announce('Komponens JSON-export elkészült; kizárólag azonos webhelyen importálható.');
+ });
+ renderList();refreshContext({load:false});
+ return {element,refreshContext,show(){if(disposed)return;const wasActive=active;active=true;refreshContext({load:false});if(scope&&!busy&&!listLoading&&(!wasActive||!loaded))void loadList();},hide(){active=false;clearConfirmation();clearComparison();refreshControls();},destroy(){disposed=true;active=false;resetScope(null);element.remove();}};
+}

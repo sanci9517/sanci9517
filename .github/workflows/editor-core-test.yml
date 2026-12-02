@@ -40,6 +40,7 @@ jobs:
         run: |
           npm run test:forms
           npm run test:creator-live
+          npm run test:components
           python3 scripts/run-with-linux-subreaper.py node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-concurrency=1 tests/forms-public-uploads.test.js
 
       - name: Run Forms Inspector, publication lifecycle and public-page Chromium regressions

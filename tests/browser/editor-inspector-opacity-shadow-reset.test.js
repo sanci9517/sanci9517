@@ -7,9 +7,9 @@ import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {NODE_TYPES,createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-advanced-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-advanced-v1';
-import {getElementCapability} from '../../public/editor-v2/core/capability-matrix.js?v=20261202-editor-advanced-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-persistent-components-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-persistent-components-v1';
+import {getElementCapability} from '../../public/editor-v2/core/capability-matrix.js?v=20261202-persistent-components-v1';
 
 const publicDir=resolve(import.meta.dirname,'../../public');
 const editablePartialTypeCount=Object.values(NODE_TYPES).filter(type=>type!==NODE_TYPES.ROOT&&getElementCapability(type).status==='PARTIAL').length;

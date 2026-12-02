@@ -15,6 +15,7 @@ import { adminTwitchScheduleSyncRoute } from "./routes/admin/twitch-schedule-syn
 import { adminPagesRoute } from "./routes/admin/pages";
 import { adminEditorRoute } from "./routes/admin/editor";
 import { editorPreferencesRoute } from "./routes/admin/editor-preferences";
+import { adminEditorComponentsRoute } from "./routes/admin/editor-components";
 import { adminMediaRoute, publishedMediaRoute } from "./routes/admin/media";
 import { publicSiteSettingsRoute } from "./routes/public/site-settings";
 import { adminFormsRoute } from "./routes/admin/forms";
@@ -83,6 +84,7 @@ export default {
     if (pathname === "/api/admin/link-report") return adminLinkReportRoute(request, env);
     if (pathname === "/api/admin/pages") return adminPagesRoute(request, env, siteId);
     if (pathname === "/api/admin/navigation") return adminNavigationRoute(request, env, siteId);
+    if (pathname === "/api/admin/editor-components") return adminEditorComponentsRoute(request, env, siteId);
     if (pathname === "/api/admin/editor/preferences") return editorPreferencesRoute(request, env, siteId);
     if (pathname === "/api/admin/editor") return adminEditorRoute(request, env, siteId);
     if (pathname === "/api/admin/media") return adminMediaRoute(request, env, siteId);

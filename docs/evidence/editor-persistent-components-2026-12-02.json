@@ -1,0 +1,127 @@
+{
+  "date": "2026-12-02",
+  "canonical_plan": {
+    "path": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+    "blob": "31e5a1657a413b90600da7a60a23127caf8f8039",
+    "bytes": 2091436,
+    "cursor": "77.44.7.D",
+    "gate": "D-06 OPEN / NOT CERTIFIED",
+    "traceability": "396 paths/contracts; 156 PARTIAL_SOURCE, 240 UNVERIFIED"
+  },
+  "scope": {
+    "persistent_components": {
+      "server": "Site- and owner-scoped registry; list metadata only, get, create, rename, revision update, soft archive; same-origin and editor grant; bounded JSON, 160 KB, 200 nodes, max 100 active and 200 total; CAS revision; dependency validation for site-owned media/forms; legacy unassigned rows inaccessible.",
+      "editor": "Capture subtrees; independent and pinned insertion with fresh IDs; compare explicit update to newer revision (preserve root ID, one undo step); detach; JSON import/export; search; conflicts guarded; private metadata stripped from publication and duplicate/paste detach.",
+      "limitations": "Latest registry revision only; no signed manifest, master historical revision rollback, automatic propagation, variant/slot model, field-level merge or dependency index. Local locks, descendant named anchors and external references guarded."
+    },
+    "templates": {
+      "count": 13,
+      "new": [
+        "creator-media-kit",
+        "highlight-editorial",
+        "community-guide",
+        "stream-news",
+        "collaboration-cta"
+      ],
+      "notes": "Editable, no fabricated media, stats or contacts."
+    },
+    "twitch": {
+      "new_opt_in_fields": [
+        "title",
+        "game_name",
+        "started_at"
+      ],
+      "network": "Existing bounded cached Get Streams request only; no additional provider call, subscriptions or secrets.",
+      "limitations": "Followers/subscribers not supported by existing OAuth; offline/stale guarded."
+    }
+  },
+  "migration": {
+    "status": "APPLIED AND VERIFIED ON PRODUCTION D1",
+    "file": "scripts/pending/0034_editor_components_site_registry.sql",
+    "sha256": "e773e8594bc8f7e7556d7623f3e89d8cffd909d93fc40b2b01ebc91549ca57ad",
+    "evidence": "docs/evidence/editor-components-migration-2026-12-02.json",
+    "marker": 40,
+    "user_data_changes": 0,
+    "ddl_operations": 4,
+    "d1_rows_written": 7,
+    "integrity": "quick_check ok, foreign_key_check empty"
+  },
+  "checks": [
+    {
+      "command": "npm run test:editor (core)",
+      "pass": 333,
+      "fail": 0
+    },
+    {
+      "command": "npm run test:editor (preferences)",
+      "pass": 14,
+      "fail": 0
+    },
+    {
+      "command": "npm run test:forms",
+      "pass": 88,
+      "fail": 0
+    },
+    {
+      "command": "npm run test:media",
+      "pass": 123,
+      "fail": 0
+    },
+    {
+      "command": "npm run test:web013",
+      "pass": 86,
+      "fail": 0
+    },
+    {
+      "command": "npm run test:components",
+      "pass": 9,
+      "fail": 0
+    },
+    {
+      "command": "npm run test:editor:publish-guard",
+      "pass": 27,
+      "fail": 0
+    },
+    {
+      "command": "npm run test:creator-live",
+      "pass": 7,
+      "fail": 0
+    },
+    {
+      "command": "targeted Chromium regression (component library, creator templates, blocks, live content, selection draft guard, node clipboard, layer duplicate)",
+      "pass": 18,
+      "fail": 0
+    },
+    {
+      "command": "npm run typecheck",
+      "result": "PASS"
+    },
+    {
+      "command": "npm run test:web013:migration-gate",
+      "result": "PASS"
+    },
+    {
+      "command": "WRANGLER_SEND_METRICS=false npx --no-install wrangler deploy --dry-run --outdir /tmp/components-worker-dry-run",
+      "result": "PASS"
+    },
+    {
+      "command": "python3 scripts/build-feature-traceability.py --check",
+      "result": "PASS"
+    },
+    {
+      "command": "git diff --check",
+      "result": "PASS"
+    }
+  ],
+  "browser": "Chromium desktop/mobile component flow, update/detach/import-export, stale races, templates, 320px controls; visual template inspection 1366px and 390px. Physical device and full manual acceptance not certified. Full browser suite not rerun this slice.",
+  "oss": {
+    "reference": "docs/licenses/grapesjs-component-library-reference.txt",
+    "patterns": "GrapesJS BSD-3-Clause component/library patterns; fast-json-stable-stringify MIT deterministic canonical serialization concept; existing D1/form/media/editor patterns. No new dependencies."
+  },
+  "release": {
+    "status": "SOURCE VERIFIED; runtime production release pending separate release evidence",
+    "cache_token": "20261202-persistent-components-v1",
+    "no_new_paid_services": true,
+    "hosted_ci": "not yet verified"
+  }
+}

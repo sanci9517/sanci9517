@@ -1,0 +1,901 @@
+{
+  "schema_version": 1,
+  "kind": "verified-production-additive-migration",
+  "observed_at_utc": "2026-12-02T18:35:14.247Z",
+  "plan_item": "77.44.7.D / DSN-010–015",
+  "migration": {
+    "migrationName": "0034_editor_components_site_registry.sql",
+    "sha256": "e773e8594bc8f7e7556d7623f3e89d8cffd909d93fc40b2b01ebc91549ca57ad",
+    "mode": "sequential-select-guarded-additive",
+    "preflight": "SELECT (SELECT COUNT(*) FROM d1_migrations) AS ledger_rows,\n    (SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1) AS ledger_latest,\n    (SELECT COUNT(*) FROM editor_components) AS component_rows,\n    (SELECT COUNT(*) FROM sites) AS sites,\n    ((SELECT group_concat(name,',') FROM (SELECT name FROM pragma_table_info('editor_components') WHERE cid<5 ORDER BY cid))='id,name,component_json,created_by,updated_at') AS original_columns_ready,\n    (SELECT COUNT(*) FROM pragma_foreign_key_check) AS foreign_key_violations;",
+    "steps": [
+      {
+        "object": "site_id",
+        "stateSql": "SELECT CASE WHEN COALESCE(((SELECT group_concat(name,',') FROM (SELECT name FROM pragma_table_info('editor_components') WHERE cid<5 ORDER BY cid))='id,name,component_json,created_by,updated_at'),0)=0 THEN 'invalid' WHEN NOT (EXISTS(SELECT 1 FROM pragma_table_info('editor_components') WHERE name='site_id')) AND ((SELECT COUNT(*) FROM pragma_table_info('editor_components'))=5) THEN 'missing' WHEN (EXISTS(SELECT 1 FROM pragma_table_info('editor_components') WHERE cid=5 AND name='site_id' AND type='TEXT' AND \"notnull\"=0 AND dflt_value IS NULL) AND EXISTS(SELECT 1 FROM pragma_foreign_key_list('editor_components') WHERE \"table\"='sites' AND \"from\"='site_id' AND \"to\"='id' AND on_delete='RESTRICT')) THEN 'ready' ELSE 'invalid' END AS state;",
+        "sql": "ALTER TABLE editor_components ADD COLUMN site_id TEXT REFERENCES sites(id) ON DELETE RESTRICT;"
+      },
+      {
+        "object": "revision",
+        "stateSql": "SELECT CASE WHEN COALESCE(((SELECT group_concat(name,',') FROM (SELECT name FROM pragma_table_info('editor_components') WHERE cid<5 ORDER BY cid))='id,name,component_json,created_by,updated_at'),0)=0 THEN 'invalid' WHEN NOT (EXISTS(SELECT 1 FROM pragma_table_info('editor_components') WHERE name='revision')) AND ((SELECT COUNT(*) FROM pragma_table_info('editor_components'))=6 AND (EXISTS(SELECT 1 FROM pragma_table_info('editor_components') WHERE cid=5 AND name='site_id' AND type='TEXT' AND \"notnull\"=0 AND dflt_value IS NULL) AND EXISTS(SELECT 1 FROM pragma_foreign_key_list('editor_components') WHERE \"table\"='sites' AND \"from\"='site_id' AND \"to\"='id' AND on_delete='RESTRICT'))) THEN 'missing' WHEN (EXISTS(SELECT 1 FROM pragma_table_info('editor_components') WHERE cid=6 AND name='revision' AND type='INTEGER' AND \"notnull\"=1 AND dflt_value='1') AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='editor_components' AND instr(sql,'revision INTEGER NOT NULL DEFAULT 1 CHECK (typeof(revision)=''integer'' AND revision BETWEEN 1 AND 2147483647)')>0)) THEN 'ready' ELSE 'invalid' END AS state;",
+        "sql": "ALTER TABLE editor_components ADD COLUMN revision INTEGER NOT NULL DEFAULT 1 CHECK (typeof(revision)='integer' AND revision BETWEEN 1 AND 2147483647);"
+      },
+      {
+        "object": "archived_at",
+        "stateSql": "SELECT CASE WHEN COALESCE(((SELECT group_concat(name,',') FROM (SELECT name FROM pragma_table_info('editor_components') WHERE cid<5 ORDER BY cid))='id,name,component_json,created_by,updated_at'),0)=0 THEN 'invalid' WHEN NOT (EXISTS(SELECT 1 FROM pragma_table_info('editor_components') WHERE name='archived_at')) AND ((SELECT COUNT(*) FROM pragma_table_info('editor_components'))=7 AND (EXISTS(SELECT 1 FROM pragma_table_info('editor_components') WHERE cid=5 AND name='site_id' AND type='TEXT' AND \"notnull\"=0 AND dflt_value IS NULL) AND EXISTS(SELECT 1 FROM pragma_foreign_key_list('editor_components') WHERE \"table\"='sites' AND \"from\"='site_id' AND \"to\"='id' AND on_delete='RESTRICT')) AND (EXISTS(SELECT 1 FROM pragma_table_info('editor_components') WHERE cid=6 AND name='revision' AND type='INTEGER' AND \"notnull\"=1 AND dflt_value='1') AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='editor_components' AND instr(sql,'revision INTEGER NOT NULL DEFAULT 1 CHECK (typeof(revision)=''integer'' AND revision BETWEEN 1 AND 2147483647)')>0))) THEN 'missing' WHEN (EXISTS(SELECT 1 FROM pragma_table_info('editor_components') WHERE cid=7 AND name='archived_at' AND type='TEXT' AND \"notnull\"=0 AND dflt_value IS NULL)) THEN 'ready' ELSE 'invalid' END AS state;",
+        "sql": "ALTER TABLE editor_components ADD COLUMN archived_at TEXT;"
+      },
+      {
+        "object": "idx_editor_components_site_archive_updated",
+        "stateSql": "SELECT CASE WHEN COALESCE(((SELECT group_concat(name,',') FROM (SELECT name FROM pragma_table_info('editor_components') WHERE cid<5 ORDER BY cid))='id,name,component_json,created_by,updated_at'),0)=0 THEN 'invalid' WHEN NOT (EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_editor_components_site_archive_updated')) AND ((SELECT COUNT(*) FROM pragma_table_info('editor_components'))=8 AND (EXISTS(SELECT 1 FROM pragma_table_info('editor_components') WHERE cid=5 AND name='site_id' AND type='TEXT' AND \"notnull\"=0 AND dflt_value IS NULL) AND EXISTS(SELECT 1 FROM pragma_foreign_key_list('editor_components') WHERE \"table\"='sites' AND \"from\"='site_id' AND \"to\"='id' AND on_delete='RESTRICT')) AND (EXISTS(SELECT 1 FROM pragma_table_info('editor_components') WHERE cid=6 AND name='revision' AND type='INTEGER' AND \"notnull\"=1 AND dflt_value='1') AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='editor_components' AND instr(sql,'revision INTEGER NOT NULL DEFAULT 1 CHECK (typeof(revision)=''integer'' AND revision BETWEEN 1 AND 2147483647)')>0)) AND (EXISTS(SELECT 1 FROM pragma_table_info('editor_components') WHERE cid=7 AND name='archived_at' AND type='TEXT' AND \"notnull\"=0 AND dflt_value IS NULL))) THEN 'missing' WHEN (EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_editor_components_site_archive_updated' AND tbl_name='editor_components') AND (SELECT group_concat(name,',') FROM (SELECT name FROM pragma_index_info('idx_editor_components_site_archive_updated') ORDER BY seqno))='site_id,archived_at,updated_at,id' AND (SELECT COUNT(*) FROM pragma_index_xinfo('idx_editor_components_site_archive_updated') WHERE \"key\"=1 AND \"desc\"=1 AND name='updated_at')=1 AND (SELECT COUNT(*) FROM pragma_index_xinfo('idx_editor_components_site_archive_updated') WHERE \"key\"=1 AND \"desc\"=1)=1) THEN 'ready' ELSE 'invalid' END AS state;",
+        "sql": "CREATE INDEX idx_editor_components_site_archive_updated\n  ON editor_components(site_id,archived_at,updated_at DESC,id);"
+      }
+    ],
+    "activation": "INSERT INTO d1_migrations(name) SELECT '0034_editor_components_site_registry.sql'\n    WHERE (SELECT COUNT(*) FROM d1_migrations)=39\n      AND (SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1)='0033_forms_submission_uploads.sql'\n      AND NOT EXISTS(SELECT 1 FROM d1_migrations WHERE name='0034_editor_components_site_registry.sql')\n      AND ((SELECT group_concat(name,',') FROM (SELECT name FROM pragma_table_info('editor_components') WHERE cid<5 ORDER BY cid))='id,name,component_json,created_by,updated_at')\n      AND (SELECT COUNT(*) FROM pragma_table_info('editor_components'))=8\n      AND (EXISTS(SELECT 1 FROM pragma_table_info('editor_components') WHERE cid=5 AND name='site_id' AND type='TEXT' AND \"notnull\"=0 AND dflt_value IS NULL) AND EXISTS(SELECT 1 FROM pragma_foreign_key_list('editor_components') WHERE \"table\"='sites' AND \"from\"='site_id' AND \"to\"='id' AND on_delete='RESTRICT')) AND (EXISTS(SELECT 1 FROM pragma_table_info('editor_components') WHERE cid=6 AND name='revision' AND type='INTEGER' AND \"notnull\"=1 AND dflt_value='1') AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='editor_components' AND instr(sql,'revision INTEGER NOT NULL DEFAULT 1 CHECK (typeof(revision)=''integer'' AND revision BETWEEN 1 AND 2147483647)')>0)) AND (EXISTS(SELECT 1 FROM pragma_table_info('editor_components') WHERE cid=7 AND name='archived_at' AND type='TEXT' AND \"notnull\"=0 AND dflt_value IS NULL)) AND (EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_editor_components_site_archive_updated' AND tbl_name='editor_components') AND (SELECT group_concat(name,',') FROM (SELECT name FROM pragma_index_info('idx_editor_components_site_archive_updated') ORDER BY seqno))='site_id,archived_at,updated_at,id' AND (SELECT COUNT(*) FROM pragma_index_xinfo('idx_editor_components_site_archive_updated') WHERE \"key\"=1 AND \"desc\"=1 AND name='updated_at')=1 AND (SELECT COUNT(*) FROM pragma_index_xinfo('idx_editor_components_site_archive_updated') WHERE \"key\"=1 AND \"desc\"=1)=1)\n      AND NOT EXISTS(SELECT 1 FROM editor_components WHERE site_id IS NOT NULL OR revision<>1 OR archived_at IS NOT NULL)\n      AND NOT EXISTS(SELECT 1 FROM pragma_foreign_key_check);",
+    "postflight": "SELECT (SELECT COUNT(*) FROM d1_migrations) AS ledger_rows,\n    (SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1) AS ledger_latest,\n    (SELECT COUNT(*) FROM d1_migrations WHERE name='0034_editor_components_site_registry.sql') AS marker_rows,\n    (SELECT COUNT(*) FROM editor_components) AS component_rows,\n    (SELECT COUNT(*) FROM editor_components WHERE site_id IS NOT NULL OR revision<>1 OR archived_at IS NOT NULL) AS assigned_or_modified_legacy_rows,\n    (SELECT COUNT(*) FROM pragma_foreign_key_check) AS foreign_key_violations,\n    (EXISTS(SELECT 1 FROM pragma_table_info('editor_components') WHERE cid=5 AND name='site_id' AND type='TEXT' AND \"notnull\"=0 AND dflt_value IS NULL) AND EXISTS(SELECT 1 FROM pragma_foreign_key_list('editor_components') WHERE \"table\"='sites' AND \"from\"='site_id' AND \"to\"='id' AND on_delete='RESTRICT')) AS site_ready, (EXISTS(SELECT 1 FROM pragma_table_info('editor_components') WHERE cid=6 AND name='revision' AND type='INTEGER' AND \"notnull\"=1 AND dflt_value='1') AND EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='editor_components' AND instr(sql,'revision INTEGER NOT NULL DEFAULT 1 CHECK (typeof(revision)=''integer'' AND revision BETWEEN 1 AND 2147483647)')>0)) AS revision_ready, (EXISTS(SELECT 1 FROM pragma_table_info('editor_components') WHERE cid=7 AND name='archived_at' AND type='TEXT' AND \"notnull\"=0 AND dflt_value IS NULL)) AS archive_ready, (EXISTS(SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_editor_components_site_archive_updated' AND tbl_name='editor_components') AND (SELECT group_concat(name,',') FROM (SELECT name FROM pragma_index_info('idx_editor_components_site_archive_updated') ORDER BY seqno))='site_id,archived_at,updated_at,id' AND (SELECT COUNT(*) FROM pragma_index_xinfo('idx_editor_components_site_archive_updated') WHERE \"key\"=1 AND \"desc\"=1 AND name='updated_at')=1 AND (SELECT COUNT(*) FROM pragma_index_xinfo('idx_editor_components_site_archive_updated') WHERE \"key\"=1 AND \"desc\"=1)=1) AS index_ready;"
+  },
+  "initial_read_only_preflight": [
+    {
+      "rows": [
+        {
+          "ledger_rows": 39,
+          "ledger_latest": "0033_forms_submission_uploads.sql",
+          "component_rows": 0,
+          "sites": 1,
+          "original_columns_ready": 1,
+          "foreign_key_violations": 0
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 1.6917
+        },
+        "duration": 1.6917,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 3928064,
+        "rows_read": 51,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "rows": [
+        {
+          "state": "missing"
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.3618
+        },
+        "duration": 0.3618,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 3928064,
+        "rows_read": 20,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "rows": [
+        {
+          "quick_check_errors": 0
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 40.7012
+        },
+        "duration": 40.7012,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 3928064,
+        "rows_read": 1,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "rows": [
+        {
+          "pages": 11
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1453
+        },
+        "duration": 0.1453,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 3928064,
+        "rows_read": 11,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "rows": [
+        {
+          "users": 1
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1609
+        },
+        "duration": 0.1609,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 3928064,
+        "rows_read": 1,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "rows": [
+        {
+          "forms": 1
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.2357
+        },
+        "duration": 0.2357,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 3928064,
+        "rows_read": 1,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "rows": [
+        {
+          "media": 27
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1348
+        },
+        "duration": 0.1348,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 3928064,
+        "rows_read": 27,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "rows": [
+        {
+          "revisions": 325
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1152
+        },
+        "duration": 0.1152,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 3928064,
+        "rows_read": 325,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    }
+  ],
+  "exact_steps": [
+    {
+      "step": "site_id",
+      "candidateSha256": "e773e8594bc8f7e7556d7623f3e89d8cffd909d93fc40b2b01ebc91549ca57ad",
+      "preflight": [
+        {
+          "results": [
+            {
+              "state": "missing"
+            }
+          ],
+          "success": true,
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.941
+            },
+            "duration": 0.941,
+            "changes": 0,
+            "last_row_id": 0,
+            "changed_db": false,
+            "size_after": 3928064,
+            "rows_read": 20,
+            "rows_written": 0,
+            "total_attempts": 1
+          }
+        }
+      ],
+      "applied": [
+        {
+          "results": [],
+          "success": true,
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 2.5039
+            },
+            "duration": 2.5039,
+            "changes": 0,
+            "last_row_id": 0,
+            "changed_db": false,
+            "size_after": 3928064,
+            "rows_read": 175,
+            "rows_written": 1,
+            "total_attempts": 1
+          }
+        }
+      ],
+      "verified": [
+        {
+          "results": [
+            {
+              "state": "ready"
+            }
+          ],
+          "success": true,
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 1.0206
+            },
+            "duration": 1.0206,
+            "changes": 0,
+            "last_row_id": 0,
+            "changed_db": false,
+            "size_after": 3928064,
+            "rows_read": 22,
+            "rows_written": 0,
+            "total_attempts": 1
+          }
+        }
+      ]
+    },
+    {
+      "step": "revision",
+      "candidateSha256": "e773e8594bc8f7e7556d7623f3e89d8cffd909d93fc40b2b01ebc91549ca57ad",
+      "preflight": [
+        {
+          "results": [
+            {
+              "state": "missing"
+            }
+          ],
+          "success": true,
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.5257
+            },
+            "duration": 0.5257,
+            "changes": 0,
+            "last_row_id": 0,
+            "changed_db": false,
+            "size_after": 3928064,
+            "rows_read": 29,
+            "rows_written": 0,
+            "total_attempts": 1
+          }
+        }
+      ],
+      "applied": [
+        {
+          "results": [],
+          "success": true,
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 2.9589
+            },
+            "duration": 2.9589,
+            "changes": 0,
+            "last_row_id": 0,
+            "changed_db": false,
+            "size_after": 3928064,
+            "rows_read": 176,
+            "rows_written": 1,
+            "total_attempts": 1
+          }
+        }
+      ],
+      "verified": [
+        {
+          "results": [
+            {
+              "state": "ready"
+            }
+          ],
+          "success": true,
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.4028
+            },
+            "duration": 0.4028,
+            "changes": 0,
+            "last_row_id": 0,
+            "changed_db": false,
+            "size_after": 3928064,
+            "rows_read": 57,
+            "rows_written": 0,
+            "total_attempts": 1
+          }
+        }
+      ]
+    },
+    {
+      "step": "archived_at",
+      "candidateSha256": "e773e8594bc8f7e7556d7623f3e89d8cffd909d93fc40b2b01ebc91549ca57ad",
+      "preflight": [
+        {
+          "results": [
+            {
+              "state": "missing"
+            }
+          ],
+          "success": true,
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 1.1484
+            },
+            "duration": 1.1484,
+            "changes": 0,
+            "last_row_id": 0,
+            "changed_db": false,
+            "size_after": 3928064,
+            "rows_read": 71,
+            "rows_written": 0,
+            "total_attempts": 1
+          }
+        }
+      ],
+      "applied": [
+        {
+          "results": [],
+          "success": true,
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 2.7668
+            },
+            "duration": 2.7668,
+            "changes": 0,
+            "last_row_id": 0,
+            "changed_db": false,
+            "size_after": 3928064,
+            "rows_read": 175,
+            "rows_written": 1,
+            "total_attempts": 1
+          }
+        }
+      ],
+      "verified": [
+        {
+          "results": [
+            {
+              "state": "ready"
+            }
+          ],
+          "success": true,
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.4515
+            },
+            "duration": 0.4515,
+            "changes": 0,
+            "last_row_id": 0,
+            "changed_db": false,
+            "size_after": 3928064,
+            "rows_read": 27,
+            "rows_written": 0,
+            "total_attempts": 1
+          }
+        }
+      ]
+    },
+    {
+      "step": "idx_editor_components_site_archive_updated",
+      "candidateSha256": "e773e8594bc8f7e7556d7623f3e89d8cffd909d93fc40b2b01ebc91549ca57ad",
+      "preflight": [
+        {
+          "results": [
+            {
+              "state": "missing"
+            }
+          ],
+          "success": true,
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.5195
+            },
+            "duration": 0.5195,
+            "changes": 0,
+            "last_row_id": 0,
+            "changed_db": false,
+            "size_after": 3928064,
+            "rows_read": 246,
+            "rows_written": 0,
+            "total_attempts": 1
+          }
+        }
+      ],
+      "applied": [
+        {
+          "results": [],
+          "success": true,
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.2778
+            },
+            "duration": 0.2778,
+            "changes": 0,
+            "last_row_id": 0,
+            "changed_db": true,
+            "size_after": 3932160,
+            "rows_read": 2,
+            "rows_written": 1,
+            "total_attempts": 1
+          }
+        }
+      ],
+      "verified": [
+        {
+          "results": [
+            {
+              "state": "ready"
+            }
+          ],
+          "success": true,
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.9418
+            },
+            "duration": 0.9418,
+            "changes": 0,
+            "last_row_id": 0,
+            "changed_db": false,
+            "size_after": 3932160,
+            "rows_read": 379,
+            "rows_written": 0,
+            "total_attempts": 1
+          }
+        }
+      ]
+    }
+  ],
+  "pre_marker": [
+    {
+      "results": [
+        {
+          "ledger_rows": 39,
+          "ledger_latest": "0033_forms_submission_uploads.sql",
+          "marker_rows": 0,
+          "component_rows": 0,
+          "assigned_or_modified_legacy_rows": 0,
+          "foreign_key_violations": 0,
+          "site_ready": 1,
+          "revision_ready": 1,
+          "archive_ready": 1,
+          "index_ready": 1
+        }
+      ],
+      "success": true,
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 1.0664
+        },
+        "duration": 1.0664,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 3932160,
+        "rows_read": 285,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    }
+  ],
+  "activation": {
+    "migrationName": "0034_editor_components_site_registry.sql",
+    "candidateSha256": "e773e8594bc8f7e7556d7623f3e89d8cffd909d93fc40b2b01ebc91549ca57ad",
+    "before": [
+      {
+        "results": [
+          {
+            "ledger_rows": 39,
+            "ledger_latest": "0033_forms_submission_uploads.sql",
+            "marker_rows": 0,
+            "component_rows": 0,
+            "assigned_or_modified_legacy_rows": 0,
+            "foreign_key_violations": 0,
+            "site_ready": 1,
+            "revision_ready": 1,
+            "archive_ready": 1,
+            "index_ready": 1
+          }
+        ],
+        "success": true,
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 1.1415
+          },
+          "duration": 1.1415,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": false,
+          "size_after": 3932160,
+          "rows_read": 285,
+          "rows_written": 0,
+          "total_attempts": 1
+        }
+      }
+    ],
+    "applied": [
+      {
+        "results": [],
+        "success": true,
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 2.0707
+          },
+          "duration": 2.0707,
+          "changes": 1,
+          "last_row_id": 40,
+          "changed_db": true,
+          "size_after": 3932160,
+          "rows_read": 309,
+          "rows_written": 3,
+          "total_attempts": 1
+        }
+      }
+    ]
+  },
+  "postflight": [
+    {
+      "rows": [
+        {
+          "ledger_rows": 40,
+          "ledger_latest": "0034_editor_components_site_registry.sql",
+          "marker_rows": 1,
+          "component_rows": 0,
+          "assigned_or_modified_legacy_rows": 0,
+          "foreign_key_violations": 0,
+          "site_ready": 1,
+          "revision_ready": 1,
+          "archive_ready": 1,
+          "index_ready": 1
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 1.6658
+        },
+        "duration": 1.6658,
+        "changes": 0,
+        "last_row_id": 40,
+        "changed_db": false,
+        "size_after": 3932160,
+        "rows_read": 287,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "rows": [
+        {
+          "quick_check_errors": 0
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 5.56
+        },
+        "duration": 5.56,
+        "changes": 0,
+        "last_row_id": 40,
+        "changed_db": false,
+        "size_after": 3932160,
+        "rows_read": 1,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "rows": [
+        {
+          "pages": 11
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1391
+        },
+        "duration": 0.1391,
+        "changes": 0,
+        "last_row_id": 40,
+        "changed_db": false,
+        "size_after": 3932160,
+        "rows_read": 11,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "rows": [
+        {
+          "users": 1
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1373
+        },
+        "duration": 0.1373,
+        "changes": 0,
+        "last_row_id": 40,
+        "changed_db": false,
+        "size_after": 3932160,
+        "rows_read": 1,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "rows": [
+        {
+          "forms": 1
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1209
+        },
+        "duration": 0.1209,
+        "changes": 0,
+        "last_row_id": 40,
+        "changed_db": false,
+        "size_after": 3932160,
+        "rows_read": 1,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "rows": [
+        {
+          "media": 27
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1176
+        },
+        "duration": 0.1176,
+        "changes": 0,
+        "last_row_id": 40,
+        "changed_db": false,
+        "size_after": 3932160,
+        "rows_read": 27,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "rows": [
+        {
+          "revisions": 325
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1382
+        },
+        "duration": 0.1382,
+        "changes": 0,
+        "last_row_id": 40,
+        "changed_db": false,
+        "size_after": 3932160,
+        "rows_read": 325,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "rows": [
+        {
+          "sites": 1
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.137
+        },
+        "duration": 0.137,
+        "changes": 0,
+        "last_row_id": 40,
+        "changed_db": false,
+        "size_after": 3932160,
+        "rows_read": 1,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    }
+  ],
+  "quota": {
+    "account_today": {
+      "rowsRead": 14597,
+      "rowsWritten": 21
+    },
+    "free_D1_limits": {
+      "rowsReadPerDay": 5000000,
+      "rowsWrittenPerDay": 100000,
+      "accountStorageBytes": 5000000000
+    },
+    "database_count": 3,
+    "account_storage_before_bytes": 8900608,
+    "official_reference": "https://developers.cloudflare.com/d1/platform/pricing/",
+    "migration_rows_written": 7,
+    "new_paid_service": false,
+    "billing_invoice": "UNVERIFIED; billing API unavailable"
+  },
+  "integrity": {
+    "quick_check_errors": 0,
+    "foreign_key_violations": 0,
+    "unchanged_counts": {
+      "pages": 11,
+      "users": 1,
+      "forms": 1,
+      "media": 27,
+      "editor_revisions": 325,
+      "sites": 1,
+      "legacy_components": 0
+    },
+    "storage_growth_bytes": 4096,
+    "marker_id": 40
+  },
+  "checks": [
+    "node --test tests/editor-components-migration.test.js: PASS 3/3",
+    "node --test tests/web013-manual-migration-chain.test.js: PASS 3/3",
+    "npm run test:web013:migration-gate: PASS before migration"
+  ],
+  "acceptance": "SCHEMA_APPLIED_VERIFIED; component runtime release pending; D-06 and whole Editor OPEN / NOT CERTIFIED"
+}

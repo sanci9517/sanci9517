@@ -1,0 +1,450 @@
+/*
+ * Versioned site-owned component snapshots and pinned instance change guards.
+ * Canonical sorted-key comparison follows the deterministic JSON concept in
+ * fast-json-stable-stringify 2.1.0 (MIT, upstream index.js and LICENSE reviewed).
+ * This is a new bounded data-only implementation, no upstream runtime/code.
+ */
+import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261202-editor-advanced-v1';
+import {assertValidEditorDocument} from './validation.js?v=20261202-persistent-components-v1';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261202-persistent-components-v1';
+import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261202-persistent-components-v1';
+import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js';
+import {STYLE_MAP} from './canvas-engine.js?v=20261202-persistent-components-v1';
+import {listProperties} from './property-registry.js?v=20261202-editor-advanced-v1';
+import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261202-editor-advanced-v1';
+import {normalizeAccessibility} from './accessibility.js';
+import {normalizeFormAppearance} from './form-appearance.js?v=20261202-editor-advanced-v1';
+import {normalizeDividerStyle} from './decorative-elements.js';
+import {normalizeCardContent} from './card-content.js?v=20261118-d02-card-cta-recovery-v1';
+import {normalizeCountdownContent} from './countdown-content.js';
+import {normalizeSocialLinks} from './social-links.js';
+import {normalizeEmbedContent} from './creator-embed.js?v=20261202-editor-advanced-v1';
+import {validatedLinkHref} from './richtext-links.js?v=20261202-editor-advanced-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261202-editor-advanced-v1';
+
+export const LIBRARY_SNAPSHOT_MAX_BYTES=160_000;
+const SNAPSHOT_FORMAT='sanci-editor-detached-block', CLIPBOARD_FORMAT='sanci-editor-node-clipboard';
+const MAX_NODES=200,MAX_DEPTH=64,MAX_JSON_DEPTH=96;
+const ID=/^[A-Za-z0-9_-]{1,120}$/;
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const ANCHOR=/^[A-Za-z][\w-]{0,79}$/;
+const VERSION=1,INSTANCE_KIND='pinned-instance';
+const devices=['desktop','tablet','mobile'];
+const forbidden=new Set([...Object.getOwnPropertyNames(Object.prototype),'prototype']);
+const plain=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&(Object.getPrototypeOf(value)===Object.prototype||Object.getPrototypeOf(value)===null);
+const fail=message=>{throw new Error(message)};
+const validId=value=>typeof value==='string'&&ID.test(value)&&!forbidden.has(value);
+const validName=value=>typeof value==='string'&&value.trim().length>0&&value.trim().length<=160&&!/[\u0000-\u001f\u007f<>]/.test(value);
+const keys=(value,allowed,label,required=[])=>{
+  if(!plain(value)||Object.keys(value).some(key=>!allowed.includes(key))||required.some(key=>!Object.hasOwn(value,key)))fail('Érvénytelen komponensmező: '+label);
+};
+
+// Admission control before any model-specific lookup, object spread, property
+// coercion or structuredClone. Only ordinary JSON records and bounded arrays,
+// no accessors/symbols/prototype keys, executable/raw embed data or custom code.
+function assertPlainJson(value){
+  const pending=[{value,depth:0}],seen=new Set();let items=0,chars=0;
+  while(pending.length){
+    const {value:v,depth}=pending.pop();
+    if(++items>100_000||depth>MAX_JSON_DEPTH)fail('A komponens adatstruktúrája túl nagy vagy mély.');
+    if(v===null||typeof v==='boolean')continue;
+    if(typeof v==='number'){if(!Number.isFinite(v))fail('Érvénytelen szám a komponensben.');continue}
+    if(typeof v==='string'){
+      chars+=v.length;
+      if(chars>LIBRARY_SNAPSHOT_MAX_BYTES)fail('A komponens túl nagy (160 KB).');
+      // These strings are stored data, never an HTML import. Reject executable
+      // markup rather than preserving it in a reusable/importable record.
+      if(/<\s*\/?\s*(?:script|iframe|object|embed|style|link|meta)\b/i.test(v))
+        fail('Futtatható kód vagy HTML nem tárolható a komponenskönyvtárban.');
+      continue;
+    }
+    if(!Array.isArray(v)&&!plain(v))fail('A komponens csak JSON-adatot tartalmazhat.');
+    if(seen.has(v))fail('Ismétlődő vagy körkörös objektum a komponensben.');
+    seen.add(v);
+    if(Object.getOwnPropertySymbols(v).length)fail('Érvénytelen JSON-kulcs.');
+    const descriptors=Object.getOwnPropertyDescriptors(v);
+    for(const [key,descriptor] of Object.entries(descriptors)){
+      if(Array.isArray(v)&&key==='length')continue;
+      if(forbidden.has(key)||!descriptor.enumerable||!Object.hasOwn(descriptor,'value')||
+         (Array.isArray(v)&&(!/^\d+$/.test(key)||Number(key)>=v.length)))fail('Tiltott vagy érvénytelen JSON-kulcs.');
+      chars+=key.length;
+      if(chars>LIBRARY_SNAPSHOT_MAX_BYTES)fail('A komponens túl nagy (160 KB).');
+      pending.push({value:descriptor.value,depth:depth+1});
+    }
+    if(Array.isArray(v)&&(v.length>100_000||Object.keys(v).length!==v.length))fail('Érvénytelen JSON-lista.');
+  }
+  if(new TextEncoder().encode(JSON.stringify(value)).length>LIBRARY_SNAPSHOT_MAX_BYTES)fail('A komponens túl nagy (160 KB).');
+}
+
+function safeUrl(value,anchors,{allowAnchor=true,source=false}={}){
+  if(typeof value!=='string')fail('Érvénytelen komponens-hivatkozás.');
+  if(!value.trim())return;
+  // Provider fields can also be known direct video/channel IDs, checked by
+  // their own renderer contract. URLs always get the shared link validation.
+  if(source&&!/^(?:https?:|\/|#|mailto:)/i.test(value)){
+    if(!/^[A-Za-z0-9_@.-]{1,128}$/.test(value.trim()))fail('Érvénytelen szolgáltatói azonosító.');
+    return;
+  }
+  const href=validatedLinkHref(value);
+  if(href.startsWith('#')){
+    if(!allowAnchor||!anchors.has(href.slice(1)))fail('A komponens ugróhivatkozása a kijelölt blokkon belülre mutasson.');
+    return;
+  }
+  if(href.startsWith('mailto:'))return;
+  let url;
+  try{url=new URL(href,'https://library.invalid')}catch{fail('Érvénytelen komponens-hivatkozás.')}
+  // No authenticated admin route or embedded signed/auth token URL. Decode
+  // repeatedly to match existing editor-public media endpoint protections.
+  let path=url.pathname;
+  for(let i=0;i<10;i++){
+    const normalized=new URL('/'+path.replace(/\\/g,'/').replace(/^\/+/,''),'https://library.invalid').pathname.replace(/\/{2,}/g,'/');
+    if(/^\/(?:api(?:\/|$)|admin(?:[\/-]|$))/i.test(normalized))fail('Privát API vagy admin hivatkozás nem tárolható.');
+    const next=decodeURIComponent(normalized);
+    if(next===normalized)break;
+    if(i===9)fail('Túlzottan kódolt hivatkozás.');
+    path=next;
+  }
+  for(const key of url.searchParams.keys()){
+    const normalized=key.toLowerCase().replace(/[-_]/g,'');
+    if(/^(?:xamz|xgoog)/.test(normalized)||['token','accesstoken','refreshtoken','authtoken','idtoken','authorization','auth','secret','clientsecret','signature','sig','session','sessionid','sessiontoken','apikey','key','credential','credentials','password','passwd'].includes(normalized))
+      fail('Aláírt vagy hitelesítési adatot tartalmazó URL nem tárolható.');
+  }
+}
+
+const safeStyleKeys=new Set([...Object.keys(STYLE_MAP),...listProperties().filter(p=>p.responsive).map(p=>p.key),
+  'background','border','radius','x','y','gridColumnStart','gridRowStart','justifySelf','backgroundAssetId','outlineColor']);
+function validateStyle(style){
+  if(!plain(style))fail('Érvénytelen komponensstílus.');
+  for(const [key,value] of Object.entries(style)){
+    if(!safeStyleKeys.has(key))fail('Ismeretlen komponensstílus: '+key);
+    if(value===null||value==='')continue;
+    if(key==='backgroundAssetId'){
+      if(value!=='none'&&!(typeof value==='string'&&MEDIA_ASSET_ID.test(value)))fail('Érvénytelen Médiatár-azonosító.');
+      continue;
+    }
+    if(typeof value==='number')continue;
+    if(typeof value!=='string'||value.length>2048||/[\u0000-\u001f\u007f;{}<>\\]/.test(value)||
+      /(?:url|image-set|cross-fade|image|expression)\s*\(|@import|\/\*/i.test(value))fail('Tiltott vagy érvénytelen komponensstílus.');
+  }
+}
+
+const nodeKeys=['id','type','name','parentId','children','props','style','responsive','states','visibility','locked','component','dataBindings','interactions','accessibility','metadata'];
+const versionKeys=['contentVersion','detachedBlockVersion','a11yVersion','stateVersion','templateVersion','basicContentVersion','editorContentVersion','decorativeVersion','spacerVersion','cardContentVersion','countdownVersion','socialLinksVersion','embedContentVersion'];
+const allowedMetadata=[...versionKeys,'blockKind','blockTemplateId','inspectorStyleContract'];
+function validateMetadata(node){
+  keys(node.metadata,allowedMetadata,'metadata');
+  for(const name of versionKeys)if(Object.hasOwn(node.metadata,name)&&node.metadata[name]!==1)fail('Ismeretlen komponens- vagy tartalomverzió.');
+  if(Object.hasOwn(node.metadata,'blockKind')&&!['component','custom'].includes(node.type))fail('Érvénytelen blokktípus.');
+  if(Object.hasOwn(node.metadata,'blockTemplateId')&&node.type!=='component')fail('Érvénytelen sablonazonosító.');
+  if(node.metadata.inspectorStyleContract!==undefined){
+    keys(node.metadata.inspectorStyleContract,['version','fields'],'inspectorStyleContract',['version','fields']);
+    if(!validateInspectorStyleContract(node))fail('Érvénytelen Inspector-stílus szerződés.');
+  }
+}
+function normalizeAnchor(node,anchors){
+  keys(node.accessibility,['label','id','lang','decorative','ariaLabel','anchorId'],'accessibility');
+  const a=node.accessibility;
+  const id=a.id||a.anchorId;
+  if(id){
+    if(typeof id!=='string'||!ANCHOR.test(id)||anchors.has(id))fail('Hiányos vagy ismétlődő komponenshorgony.');
+    anchors.add(id);
+  }
+  // Existing content attributes accept legacy aliases. Normalize only the
+  // captured snapshot copy, so every inserted anchor is remapped consistently.
+  const patch={};
+  if(a.id!==undefined||a.anchorId!==undefined)patch.id=a.id??a.anchorId;
+  if(a.label!==undefined||a.ariaLabel!==undefined)patch.label=a.label??a.ariaLabel;
+  for(const key of ['lang','decorative'])if(a[key]!==undefined)patch[key]=a[key];
+  node.accessibility=normalizeAccessibility({...node,accessibility:{}},patch,{});
+  if(Object.keys(patch).length)node.metadata.a11yVersion=1;
+}
+function validateFields(fields,props,anchors){
+  for(const [key,value] of Object.entries(props)){
+    const field=fields.find(item=>item.key===key);
+    if(!field)fail('Ismeretlen komponens-tartalommező: '+key);
+    if(field.type==='repeater'){
+      if(!Array.isArray(value)||value.length>40)fail('Érvénytelen komponenslista.');
+      for(const row of value){
+        if(!plain(row))fail('Érvénytelen komponenslista-elem.');
+        validateFields(field.itemFields,row,anchors);
+      }
+    }else{
+      if(!['table','asset'].includes(field.type)&&value!==null&&typeof value==='object')fail('Érvénytelen komponens-tartalomtípus.');
+      props[key]=normalizeContentField(field,value);
+      if(field.type==='url'||field.type==='media-url')safeUrl(value,anchors);
+      else if(key==='source'&&typeof value==='string')safeUrl(value,anchors,{source:true});
+    }
+  }
+}
+function walkKnownUrls(value,anchors){
+  if(!value||typeof value!=='object')return;
+  for(const [key,item] of Object.entries(value)){
+    if(['href','url','src','poster','imageSrc','actionHref','source'].includes(key)&&typeof item==='string')
+      safeUrl(item,anchors,{source:key==='source'});
+    else if(item&&typeof item==='object')walkKnownUrls(item,anchors);
+  }
+}
+const plainTextFields=[{key:'text',type:'text',max:20000},{key:'content',type:'text',max:20000}];
+const legacyTypes=new Set(['heading','text','button','link','badge','quote','icon','divider','spacer']);
+const legacySpecialized={
+  card:['cardContent',normalizeCardContent,'cardContentVersion'],
+  countdown:['countdown',normalizeCountdownContent,'countdownVersion'],
+  social:['socialLinks',normalizeSocialLinks,'socialLinksVersion'],
+  embed:['embedContent',normalizeEmbedContent,'embedContentVersion'],
+  divider:['decoration',normalizeDividerStyle,'decorativeVersion']
+};
+function validateProps(node,anchors){
+  const p=node.props;
+  if(!plain(p))fail('Érvénytelen komponens-tartalom.');
+  if(node.type==='schedule'){
+    keys(p,['schedule', 'text'],'schedule',['schedule']);
+    if(p.text!==undefined)normalizeContentField(plainTextFields[0],p.text);
+    keys(p.schedule,Object.keys(createDefaultScheduleConfig()),'schedule config');
+    p.schedule=normalizeScheduleConfig(p.schedule);
+    keys(node.dataBindings,['schedule'],'schedule binding',['schedule']);
+    keys(node.dataBindings.schedule,['source','version'],'schedule binding',['source','version']);
+    if(node.dataBindings.schedule.source!=='schedule_items'||node.dataBindings.schedule.version!==1)fail('Érvénytelen adásrend-kötés.');
+    return;
+  }
+  keys(node.dataBindings,[],'dataBindings'); // no hidden query/API credentials
+  if(node.type==='richtext'){
+    keys(p,['richText'],'richText',['richText']);
+    walkKnownUrls(p.richText,anchors);
+    p.richText=normalizeRichText(p.richText);
+    return;
+  }
+  if(node.type==='form'){
+    if(!isAuthoredContent(node))fail('A régi űrlap nem használható komponenssablonként.');
+    keys(p,['formId','formBindingVersion','formAppearance','ariaLabel','text'],'form');
+    if(p.formId!==undefined&&p.formId!==''&&(typeof p.formId!=='string'||!UUID.test(p.formId)||p.formBindingVersion!==1))fail('Érvénytelen űrlapkötés.');
+    if(p.formBindingVersion!==undefined&&p.formBindingVersion!==1)fail('Ismeretlen űrlapverzió.');
+    if(p.ariaLabel!==undefined)normalizeContentField({type:'text',max:160},p.ariaLabel);
+    if(p.text!==undefined)normalizeContentField(plainTextFields[0],p.text);
+    if(p.formAppearance!==undefined)p.formAppearance=normalizeFormAppearance(p.formAppearance);
+    return;
+  }
+  // An authored provider/widget uses typed fields. The visual preview may
+  // keep default text as a harmless name; never allow unknown hidden props.
+  if(isAuthoredContent(node)&&CONTENT_FIELDS[node.type]){
+    if(['live','streamcount'].includes(node.type)&&p.channelLogin!==undefined&&p.channelLogin!==''&&
+       (typeof p.channelLogin!=='string'||!/^[a-z0-9_]{1,25}$/i.test(p.channelLogin.trim())))fail('Érvénytelen Twitch-csatornanév.');
+    const fields=[...CONTENT_FIELDS[node.type]];
+    for(const field of plainTextFields)if(!fields.some(item=>item.key===field.key))fields.push(field);
+    validateFields(fields,p,anchors);
+    return;
+  }
+  if(Object.hasOwn(legacySpecialized,node.type)&&node.metadata[legacySpecialized[node.type][2]]===1){
+    const [key,normalize]=legacySpecialized[node.type];
+    keys(p,[key,'text'],'legacy content',[key]);
+    if(p.text!==undefined)normalizeContentField(plainTextFields[0],p.text);
+    walkKnownUrls(p[key],anchors);
+    p[key]=normalize(p[key]);
+    return;
+  }
+  if(STRUCTURAL_TYPES.includes(node.type)){
+    validateFields(plainTextFields,p,anchors);
+    return;
+  }
+  if(legacyTypes.has(node.type)){
+    const fields=[...plainTextFields,...(CONTENT_FIELDS[node.type]||[]).filter(field=>!plainTextFields.some(item=>item.key===field.key))];
+    if(node.type==='quote')fields.push({key:'attribution',type:'text',max:160});
+    if(node.type==='icon')fields.push({key:'label',type:'text',max:160});
+    validateFields(fields,p,anchors);
+    return;
+  }
+  fail('Ez a régi elem még nem rendelkezik biztonságos komponenssémával: '+node.type);
+}
+
+/**
+ * Shared browser/Worker admission for the persistent library. Site equality
+ * is additionally derived from the server grant, never from payload alone.
+ * Media/form UUID ownership must be checked by the registry route.
+ * The returned snapshot is canonical: neutral source page ID, no old parent
+ * ID, normalized accessibility and structured typed payloads. No page JSON,
+ * master links, raw code or unknown fields can enter the stored registry.
+ */
+export function validateLibrarySnapshot(snapshot,siteId){
+  assertPlainJson(snapshot);
+  keys(snapshot,['format','version','name','clipboard'],'snapshot',['format','version','name','clipboard']);
+  if(snapshot.format!==SNAPSHOT_FORMAT||snapshot.version!==VERSION||!validName(snapshot.name))fail('Érvénytelen vagy ismeretlen komponenssablon.');
+  if(typeof siteId!=='string'||!siteId.trim()||siteId.length>160)fail('Hiányzó webhely-azonosító.');
+  const raw=snapshot.clipboard;
+  keys(raw,['format','version','siteId','pageId','rootIds','nodes'],'clipboard',['format','version','siteId','pageId','rootIds','nodes']);
+  if(raw.format!==CLIPBOARD_FORMAT||raw.version!==VERSION||raw.siteId!==siteId||
+     !validId(raw.pageId)||!Array.isArray(raw.rootIds)||raw.rootIds.length!==1||!validId(raw.rootIds[0])||!plain(raw.nodes))
+    fail('A komponens csak a létrehozó webhelyen használható.');
+  const ids=Object.keys(raw.nodes);
+  if(ids.length<1||ids.length>MAX_NODES||ids.some(id=>!validId(id)))fail('A komponens legfeljebb 200 érvényes elemből állhat.');
+  const output=structuredClone(snapshot),c=output.clipboard,source=c.nodes,rootId=c.rootIds[0];
+  const anchors=new Set(),visited=new Set();
+  function visit(id,parent,depth){
+    const node=validId(id)&&Object.hasOwn(source,id)?source[id]:null;
+    keys(node,nodeKeys,'node',nodeKeys);
+    if(!validId(id)||node.id!==id||typeof node.type!=='string'||!validName(node.name)||
+      node.type==='root'||node.type==='code'||(node.parentId!==null&&!validId(node.parentId))||
+      !hasPublicNodeCapability(node)||node.locked!==false||node.component!==null||
+      !Array.isArray(node.children)||node.children.length>MAX_NODES||visited.has(id)||depth>MAX_DEPTH||
+      (parent&&(node.parentId!==parent.id||!canContain(parent,node.type))))
+      fail('A komponens sérült, zárolt, csatolt vagy nem támogatott elemet tartalmaz.');
+    visited.add(id);
+    validateMetadata(node);
+    validateStyle(node.style);
+    keys(node.responsive,devices,'responsive',devices);
+    for(const d of devices)validateStyle(node.responsive[d]);
+    keys(node.visibility,devices,'visibility',devices);
+    for(const d of devices)if(typeof node.visibility[d]!=='boolean')fail('Érvénytelen láthatóság.');
+    keys(node.states,['hover','focus-visible','focus'],'states');
+    for(const [key,state] of Object.entries(node.states)){
+      if(!plain(state))fail('Érvénytelen állapotstílus.');
+      for(const [k,v] of Object.entries(state)){
+        if(devices.includes(k))validateStyle(v);
+        else validateStyle({[k]:v});
+      }
+    }
+    normalizeAnchor(node,anchors);
+    if(!Array.isArray(node.interactions)||node.interactions.some(item=>!plain(item)||!Object.hasOwn(source,item.targetId)))
+      fail('Az oldalinterakció célja a komponensen belül legyen.');
+    for(const childId of node.children)visit(childId,node,depth+1);
+  }
+  visit(rootId,null,0);
+  if(visited.size!==ids.length)fail('A komponens árva elemet tartalmaz.');
+  for(const node of Object.values(source))validateProps(node,anchors);
+  source[rootId].parentId=null;
+  c.pageId='library-snapshot';
+  output.name=output.name.trim();
+  // Run the same canonical structural/typed node validators as editor/Save.
+  const page=createPage({id:'library-validation',name:'Komponens',slug:'komponens'});
+  const root=page.nodes[page.rootId];
+  root.children=[rootId];source[rootId].parentId=root.id;
+  Object.assign(page.nodes,source);
+  try{assertValidEditorDocument(createDocument(page,{modern:true}));}
+  finally{source[rootId].parentId=null;}
+  assertPlainJson(output);
+  return output;
+}
+
+// Deterministic sorted-key serialization for a change detector, not an
+// authorization signature. Every actual stored subtree value participates,
+// except the wrapper's parent ID and its link metadata.
+function canonicalJson(value){
+  if(value===null||typeof value!=='object')return JSON.stringify(value);
+  if(Array.isArray(value))return '['+value.map(canonicalJson).join(',')+']';
+  return '{'+Object.keys(value).sort().filter(key=>value[key]!==undefined).map(key=>JSON.stringify(key)+':'+canonicalJson(value[key])).join(',')+'}';
+}
+function fingerprint(text){
+  let a=2166136261,b=3335557771;
+  for(let i=0;i<text.length;i++){const ch=text.charCodeAt(i);a=Math.imul(a^ch,16777619);b=Math.imul(b^ch,1597334677);}
+  return 'fp1:'+text.length+':'+(a>>>0).toString(16).padStart(8,'0')+(b>>>0).toString(16).padStart(8,'0');
+}
+function subtree(page,rootId){
+  const pending=[rootId],seen=new Set(),nodes=[];
+  while(pending.length){
+    const id=pending.pop(),node=getNode(page,id);
+    if(!node||seen.has(id)||nodes.length>=MAX_NODES+1||!Array.isArray(node.children))fail('A példány hierarchiája sérült vagy túl nagy.');
+    seen.add(id);nodes.push(node);
+    for(let i=node.children.length-1;i>=0;i--)pending.push(node.children[i]);
+  }
+  return nodes;
+}
+export function libraryInstanceFingerprint(page,rootId){
+  const nodes=subtree(page,rootId);
+  return fingerprint(canonicalJson(nodes.map(node=>node.id===rootId?{...node,parentId:null,component:null}:node)));
+}
+export function isLinkedComponentInstance(node){
+  const c=node?.component;
+  return node?.type==='custom'&&node.metadata?.contentVersion===1&&node.metadata?.detachedBlockVersion===1&&node.metadata?.blockKind==='selection'&&
+    Array.isArray(node.children)&&node.children.length>0&&plain(c)&&Object.keys(c).length===6&&
+    c.version===VERSION&&c.kind===INSTANCE_KIND&&typeof c.libraryId==='string'&&UUID.test(c.libraryId)&&Number.isSafeInteger(c.revision)&&c.revision>=1&&
+    typeof c.siteId==='string'&&c.siteId.trim().length>0&&c.siteId.length<=160&&typeof c.baseline==='string'&&/^fp1:\d+:[0-9a-f]{16}$/.test(c.baseline);
+}
+export function makeLinkedComponentReference(page,rootId,entry,siteId){
+  return {version:VERSION,kind:INSTANCE_KIND,libraryId:entry.id,revision:entry.revision,siteId,baseline:libraryInstanceFingerprint(page,rootId)};
+}
+export function validateLibraryEntry(entry,siteId){
+  if(!plain(entry)||typeof entry.id!=='string'||!UUID.test(entry.id)||!Number.isSafeInteger(entry.revision)||entry.revision<1||entry.archivedAt)
+    fail('Érvénytelen vagy archivált könyvtári komponens.');
+  const snapshot=validateLibrarySnapshot(entry.snapshot,siteId);
+  if(entry.name!==undefined&&entry.name!==snapshot.name)fail('A komponens verzióneve eltér a könyvtári adatoktól.');
+  return {...entry,snapshot};
+}
+
+export function getLibraryInstanceState(document,nodeId){
+  const page=getPage(document),node=getNode(page,nodeId);
+  if(!isLinkedComponentInstance(node))return {linked:false,libraryId:null,revision:null,locallyModified:false,canRefresh:false,reason:''};
+  const ref=node.component;
+  const status={linked:true,libraryId:ref.libraryId,revision:ref.revision,locallyModified:true,canRefresh:false,reason:''};
+  if(ref.siteId!==document?.siteId)return {...status,reason:'A példány másik webhely könyvtárára hivatkozik.'};
+  let nodes;
+  try{
+    nodes=subtree(page,nodeId);
+    status.locallyModified=libraryInstanceFingerprint(page,nodeId)!==ref.baseline;
+  }catch{return {...status,reason:'A példány szerkezete nem ellenőrizhető.'}}
+  if(status.locallyModified)return {...status,reason:'A példány helyileg módosult. A frissítés nem írhatja felül ezeket a változásokat.'};
+  let ancestor=node,depth=0;
+  while(ancestor){
+    if(ancestor.locked||++depth>128)return {...status,reason:'A példány vagy egyik befogadó eleme zárolt.'};
+    ancestor=ancestor.parentId?getNode(page,ancestor.parentId):null;
+  }
+  const childIds=new Set(nodes.slice(1).map(item=>item.id));
+  // Other pages can contain #anchor URLs, so conservatively do not replace
+  // descendants with named anchors until a cross-page dependency index exists.
+  if(nodes.slice(1).some(item=>item.accessibility?.id||item.accessibility?.anchorId))
+    return {...status,reason:'A példány horgonyazonosítót tartalmaz; a frissítés megszakíthatna hivatkozásokat.'};
+  for(const other of Object.values(page.nodes)){
+    if(other.id===nodeId||childIds.has(other.id))continue;
+    if(Array.isArray(other.interactions)&&other.interactions.some(action=>childIds.has(action?.targetId)))
+      return {...status,reason:'Másik elem oldalinterakciója a példány belsejére mutat.'};
+  }
+  return {...status,canRefresh:true};
+}
+
+/** Meaningful pre-confirmation comparison without exposing raw/private draft
+ * content. The latest master is compared to the pinned, locally editable copy;
+ * old immutable master revisions and field-level merging are not promised.
+ */
+export function compareLibraryInstance(document,nodeId,entry){
+  const status=getLibraryInstanceState(document,nodeId);
+  if(!status.linked)fail('A kijelölt elem nem kapcsolt példány.');
+  const latest=validateLibraryEntry(entry,document?.siteId);
+  if(latest.id!==status.libraryId)fail('Nem a példányhoz tartozó könyvtári komponens.');
+  const current=subtree(getPage(document),nodeId).slice(1);
+  const snap=latest.snapshot.clipboard,next=subtree({nodes:snap.nodes},snap.rootIds[0]);
+  const counts=nodes=>{
+    const result=Object.create(null);
+    for(const node of nodes)result[node.type]=(result[node.type]??0)+1;
+    return result;
+  };
+  // Compare ordinary content and visual properties independently of the fresh
+  // instance node/anchor IDs. This gives a useful summary even when the
+  // next revision has exactly the same shape and node-type counts.
+  const projection=nodes=>{
+    const ids=new Map(nodes.map((node,index)=>[node.id,index]));
+    const anchors=new Map(nodes.flatMap((node,index)=>{
+      const anchor=node.accessibility?.id||node.accessibility?.anchorId;
+      return anchor?[[anchor,index]]:[];
+    }));
+    const normalize=(value,key='')=>{
+      if(typeof value==='string'){
+        if(key==='targetId'&&ids.has(value))return '@node:'+ids.get(value);
+        if(['href','actionHref'].includes(key)&&value.startsWith('#')&&anchors.has(value.slice(1)))return '@anchor:'+anchors.get(value.slice(1));
+        return value;
+      }
+      if(Array.isArray(value))return value.map(item=>normalize(item,key));
+      if(value&&typeof value==='object')return Object.fromEntries(Object.entries(value).map(([field,item])=>[field,normalize(item,field)]));
+      return value;
+    };
+    return {
+      structure:nodes.map(node=>({type:node.type,children:node.children.map(id=>ids.get(id))})),
+      content:nodes.map(node=>({name:node.name,props:normalize(node.props),interactions:normalize(node.interactions),
+        accessibility:{...node.accessibility,...(node.accessibility?.id?{id:'@anchor:'+ids.get(node.id)}:{})}})),
+      style:nodes.map(node=>({style:node.style,responsive:node.responsive,states:node.states,visibility:node.visibility}))
+    };
+  };
+  const old=projection(current),fresh=projection(next),changed=key=>canonicalJson(old[key])!==canonicalJson(fresh[key]);
+  const updateAvailable=latest.revision>status.revision;
+  return {...status,latestRevision:latest.revision,updateAvailable,structureChanged:changed('structure'),
+    contentChanged:changed('content'),styleChanged:changed('style'),
+    canRefresh:status.canRefresh&&updateAvailable,
+    reason:status.reason||(!updateAvailable?'Nincs újabb könyvtári verzió.':''),
+    currentNodeCount:current.length,latestNodeCount:next.length,currentTypes:counts(current),latestTypes:counts(next)};
+}

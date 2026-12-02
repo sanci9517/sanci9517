@@ -1,0 +1,173 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
+import {resolve,extname} from 'node:path';
+import {chromium} from 'playwright';
+import {createDocument,createPage} from '../../public/editor-v2/core/schema.js?v=20261202-persistent-components-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-persistent-components-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-persistent-components-v1';
+import {validateLibrarySnapshot} from '../../public/editor-v2/core/component-instances.js?v=20261202-persistent-components-v1';
+
+const publicDir=resolve(import.meta.dirname,'../../public');
+const ownerId='component-library-owner',siteId='component-library-site',pageId='component-library-page';
+const json=(response,data,status=200)=>{response.writeHead(status,{'content-type':'application/json; charset=utf-8'});response.end(JSON.stringify(data));};
+async function readJson(req){let body='';for await(const chunk of req)body+=chunk;return JSON.parse(body)}
+async function staticFile(requestPath,res){const file=resolve(publicDir,'.'+requestPath);if(!file.startsWith(`${publicDir}/`))return res.writeHead(403).end();try{res.setHeader('content-type',({'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)])||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404).end()}}
+async function launch(t,handle){
+ const server=createServer(handle);await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+ t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+ return {base:`http://127.0.0.1:${server.address().port}`,browser};
+}
+
+test('persistent component library multi-entry management, search, import/export, pinned compare/update/detach, undo and page draft/public isolation in the real editor',async t=>{
+ const initial=createDocument(createPage({id:pageId,name:'Komponenskönyvtár',slug:'components'}),{modern:true});initial.siteId=siteId;
+ const model=createEditorState(initial),rootId=activePage(model).rootId;
+ const addSection=(name,text)=>{
+  execute(model,{type:'element.add',payload:{type:'section',parentId:rootId,name,authored:true}});const id=model.selection.primaryId;
+  execute(model,{type:'element.add',payload:{type:'heading',parentId:id,name:'Cím',authored:true,props:{text}}});return {id,heading:model.selection.primaryId};
+ };
+ const first=addSection('Eredeti blokk','Első tartalom'),second=addSection('Második blokk','Frissített tartalom');
+ let draft=structuredClone(model.document),published=structuredClone(draft),pageRevision=1;
+ const entries=new Map(),apiReads=[],libraryWrites=[],pageWrites=[];
+ let revisionConflict=false;
+ const fixture=await launch(t,async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');const ok=data=>json(res,{ok:true,data});const fail=(code,status)=>json(res,{ok:false,error:{code}},status);
+  if(url.pathname==='/api/auth/session')return ok({authenticated:true,user:{id:ownerId,role:'admin'}});
+  if(url.pathname==='/api/admin/editor/preferences')return ok({paletteFavoriteTypes:[],revisions:{paletteFavoriteTypes:0,workspace:0,layerTreeByPage:0}});
+  if(url.pathname==='/api/admin/pages')return ok(url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'components',title:'Komponenskönyvtár',content:draft,revision:pageRevision,isPublished:true,publishedRevisionId:'published'}]);
+  if(url.pathname==='/api/admin/editor'){
+   if(req.method==='GET')return ok({page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:`rev-${pageRevision}`,version:pageRevision}]});
+   const body=await readJson(req);pageWrites.push(body);draft=structuredClone(body.document);pageRevision++;if(body.publish)published=structuredClone(draft);return ok({pageId,version:pageRevision,revisionId:`rev-${pageRevision}`,published:body.publish});
+  }
+  if(url.pathname==='/api/admin/editor-components'){
+   if(req.method==='GET'){
+    const requestId=url.searchParams.get('id');apiReads.push({owner:url.searchParams.get('expectedOwnerId'),site:url.searchParams.get('expectedSiteId'),id:requestId});
+    if(url.searchParams.get('expectedOwnerId')!==ownerId||url.searchParams.get('expectedSiteId')!==siteId)return fail('COMPONENT_OWNER_CHANGED',409);
+    if(requestId){const entry=entries.get(requestId);return entry&&!entry.archivedAt?ok(entry):fail('COMPONENT_NOT_FOUND',404)}
+    return ok({items:[...entries.values()].filter(e=>!e.archivedAt).map(({snapshot,...meta})=>meta)});
+   }
+   const body=await readJson(req);libraryWrites.push(body);
+   if(body.expectedOwnerId!==ownerId||body.expectedSiteId!==siteId)return fail('COMPONENT_OWNER_CHANGED',409);
+   if(body.action==='create'){
+    const snapshot=validateLibrarySnapshot(body.snapshot,siteId),id=crypto.randomUUID(),entry={id,name:snapshot.name,revision:1,updatedAt:'2026-12-02T18:00:00Z',archivedAt:null,snapshot};entries.set(id,entry);return ok(entry);
+   }
+   const entry=entries.get(body.id);if(!entry||entry.archivedAt)return fail('COMPONENT_NOT_FOUND',404);
+   if(revisionConflict){revisionConflict=false;entry.revision++;entry.name='Másik munkamenet neve';entry.snapshot.name=entry.name;return fail('COMPONENT_REVISION_CONFLICT',409)}
+   if(entry.revision!==body.expectedRevision)return fail('COMPONENT_REVISION_CONFLICT',409);
+   entry.revision++;
+   if(body.action==='rename'){entry.name=body.name;entry.snapshot.name=body.name;return ok(entry)}
+   if(body.action==='update'){entry.snapshot=validateLibrarySnapshot(body.snapshot,siteId);entry.name=entry.snapshot.name;return ok(entry)}
+   if(body.action==='archive'){entry.archivedAt='2026-12-02T18:30:00Z';const {snapshot,...meta}=entry;return ok(meta)}
+   return fail('INVALID_COMPONENT_ACTION',400);
+  }
+  if(url.pathname==='/api/public/pages')return ok({id:pageId,slug:'components',title:'Komponenskönyvtár',description:'',content:published.pages[pageId]});
+  if(url.pathname==='/api/public/navigation')return ok({items:[]});
+  if(url.pathname==='/api/public/presentation')return ok({tokens:{}});
+  if(url.pathname==='/api/integrations/twitch/connection')return ok({connected:false});
+  if(url.pathname.startsWith('/api/'))return ok({});
+  return staticFile(url.pathname==='/p/components'?'/visual-page.html':url.pathname,res);
+ });
+ const editor=await fixture.browser.newPage({viewport:{width:1366,height:900}}),viewer=await fixture.browser.newPage({viewport:{width:1366,height:900}}),errors=[];
+ editor.setDefaultTimeout(15000);viewer.setDefaultTimeout(15000);editor.on('pageerror',err=>errors.push(err.message));viewer.on('pageerror',err=>errors.push(err.message));
+ const ui=editor.locator('#componentLibrary'),entryList=ui.locator('[data-library-entry-id]'),detail=ui.locator('#componentLibraryDetail'),instance=ui.locator('#componentLibraryInstance');
+ const action=name=>ui.locator(`[data-library-action="${name}"]`);
+ const selectedId=async()=>(await editor.locator('#selection').textContent()).replace('Kijelölés: ','').trim();
+ const node=id=>editor.locator(`#canvas .node[data-node-id="${id}"]`);
+ const layer=async id=>{await editor.locator('.rail-btn[data-tab="layers"]').click();await editor.locator(`#layersTree .layer-row[data-node-id="${id}"]`).click()};
+ const palette=async()=>{
+  await editor.locator('.rail-btn[data-tab="elements"]').click();await editor.locator('#elementSearch').fill('');
+  const toggle=editor.locator('#editorPersistentComponentLibrary .element-group-title');await toggle.waitFor();
+  if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+  await ui.waitFor({state:'visible'});
+  await editor.waitForFunction(()=>document.querySelector('#componentLibrary')?.getAttribute('aria-busy')==='false'&&!document.querySelector('[data-library-action="refresh"]')?.disabled);
+ };
+ const choose=async(id)=>{await ui.locator(`[data-library-entry-id="${id}"]`).click();await detail.waitFor()};
+ const capture=async(name)=>{await ui.getByLabel('Új komponens neve',{exact:true}).fill(name);await action('create').click();await detail.getByRole('heading',{name,exact:true}).waitFor();return [...entries.values()].find(e=>e.name===name).id};
+ const waitRevision=async n=>{await detail.getByText(new RegExp(`^${n}\\. verzió ·`)).waitFor()};
+ await editor.goto(`${fixture.base}/editor-v2/index.html?pageId=${pageId}`);
+ await layer(first.id);await palette();assert.equal(await entryList.count(),0);assert.match(await ui.innerText(),/Még nincs mentett komponens/);
+ const master=await capture('Közösségi CTA');assert.equal(libraryWrites.length,1);assert.equal(pageWrites.length,0);
+ await layer(second.id);await palette();const other=await capture('Támogató blokk');assert.equal(await entryList.count(),2);
+ await ui.getByLabel('Komponensek keresése',{exact:true}).fill('kozossegi');assert.equal(await entryList.count(),1);assert.match(await entryList.first().innerText(),/Közösségi CTA/);
+ await ui.getByLabel('Komponensek keresése',{exact:true}).fill('nincs ilyen');assert.equal(await entryList.count(),0);assert.match(await ui.innerText(),/Nincs találat/);
+ await ui.getByLabel('Komponensek keresése',{exact:true}).fill('');
+ await editor.reload();await layer(rootId);await palette();assert.equal(await entryList.count(),2,'persistent entries restore from server after reload');
+ await choose(master);await action('insert-copy').click();const copyId=await selectedId();assert.equal(await node(copyId).count(),1);assert.match(await node(copyId).innerText(),/Első tartalom/);
+ await layer(rootId);await palette();if(await detail.isHidden())await choose(master);
+ await action('insert-linked').click();const pinnedId=await selectedId();assert.notEqual(pinnedId,copyId);assert.match(await node(pinnedId).innerText(),/Első tartalom/);await instance.waitFor();assert.match(await instance.innerText(),/Rögzített 1\. verzió/);
+ await editor.locator('#undo').click();assert.equal(await node(pinnedId).count(),0);await editor.locator('#redo').click();assert.equal(await node(pinnedId).count(),1);
+ await layer(second.id);await palette();if(await detail.isHidden())await choose(master);await action('replace').click();await ui.locator('#componentLibraryConfirm').waitFor();await action('cancel').click();assert.equal(entries.get(master).revision,1);
+ await action('replace').click();await action('confirm').click();await waitRevision(2);assert.equal(entries.get(master).revision,2);assert.match(await node(pinnedId).innerText(),/Első tartalom/,'master changes never auto-update a pinned instance');assert.match(await node(copyId).innerText(),/Első tartalom/);
+ await layer(pinnedId);await palette();if(await detail.isHidden())await action('open-instance').click();await instance.waitFor();await action('compare').click();assert.match(await instance.innerText(),/1 → könyvtári verzió: 2/);assert.match(await instance.innerText(),/Változások: Szerkezet: .*Tartalom: .*Stílus:/);assert.equal(await action('update').isEnabled(),true);
+ await action('update').click();await action('confirm').click();await node(pinnedId).getByText('Frissített tartalom',{exact:true}).waitFor();assert.match(await instance.innerText(),/Rögzített 2\. verzió/);
+ assert.match(await node(copyId).innerText(),/Első tartalom/,'independent copy is not affected by another instance update');
+ await editor.locator('#undo').click();assert.match(await node(pinnedId).innerText(),/Első tartalom/);await editor.locator('#redo').click();assert.match(await node(pinnedId).innerText(),/Frissített tartalom/);
+ // Prepare another revision by changing the master, then make a local instance
+ // edit and verify refresh cannot overwrite the local modification.
+ await layer(first.id);await palette();if(await detail.isHidden())await choose(master);await action('replace').click();await action('confirm').click();await waitRevision(3);
+ const pinnedHeading=await node(pinnedId).locator('.node[data-content-type="heading"]').first().getAttribute('data-node-id');
+ await layer(pinnedHeading);if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('#inspectorTabContent').click();await editor.getByRole('textbox',{name:'Szöveg tartalma',exact:true}).fill('Helyben átírt szöveg');
+ await layer(pinnedId);await palette();if(await detail.isHidden())await action('open-instance').click();await action('compare').click();assert.match(await instance.innerText(),/helyben módosítva/i);assert.equal(await action('update').isDisabled(),true,'refresh cannot discard local edits');
+ await action('detach').click();await action('confirm').click();assert.equal(await instance.isHidden(),true);assert.match(await node(pinnedId).innerText(),/Helyben átírt szöveg/);await editor.locator('#undo').click();assert.match(await instance.innerText(),/Rögzített 2\. verzió/);await editor.locator('#redo').click();assert.equal(await instance.isHidden(),true);
+ // Name collision handling uses optimistic revision, refreshes the newer master
+ // without silently replaying the rejected change, and preserves local page.
+ await choose(master);revisionConflict=true;await ui.getByLabel('Komponens átnevezése',{exact:true}).fill('Átnevezett CTA');await action('rename').click();await ui.getByRole('alert').filter({hasText:/időközben változott/}).waitFor();await detail.getByRole('heading',{name:'Másik munkamenet neve'}).waitFor();
+ await ui.getByLabel('Komponens átnevezése',{exact:true}).fill('Átnevezett CTA');await action('rename').click();await detail.getByRole('heading',{name:'Átnevezett CTA'}).waitFor();assert.equal(entries.get(master).name,'Átnevezett CTA');assert.equal(pageWrites.length,0);
+ const [download]=await Promise.all([editor.waitForEvent('download'),action('export').click()]);const exported=JSON.parse(await readFile(await download.path(),'utf8'));assert.equal(exported.clipboard.siteId,siteId);assert.equal(exported.name,'Átnevezett CTA');
+ const crossSite=structuredClone(exported);crossSite.clipboard.siteId='foreign-site';
+ await ui.getByLabel('Komponens JSON-fájl',{exact:true}).setInputFiles({name:'foreign.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(crossSite))});await ui.getByRole('alert').waitFor();assert.equal(await action('import').isDisabled(),true,'foreign-site file rejected before POST');
+ exported.name='Importált példány';await ui.getByLabel('Komponens JSON-fájl',{exact:true}).setInputFiles({name:'same-site.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))});await action('import').click();await detail.getByRole('heading',{name:'Importált példány'}).waitFor();assert.equal(await entryList.count(),3);
+ await choose(other);await action('archive').click();await action('cancel').click();assert.equal(entries.get(other).archivedAt,null);await action('archive').click();await action('confirm').click();await ui.locator(`[data-library-entry-id="${other}"]`).waitFor({state:'detached'});assert.ok(entries.get(other).archivedAt);assert.equal(await entryList.count(),2);
+ assert.equal(pageWrites.length,0,'library mutations, insertions, updates, detach and Undo/Redo never Save or Publish implicitly');
+ assert.ok(apiReads.every(r=>r.owner===ownerId&&r.site===siteId));assert.ok(libraryWrites.every(r=>r.expectedOwnerId===ownerId&&r.expectedSiteId===siteId));
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+ assert.equal(pageWrites.length,1);assert.equal(pageWrites[0].publish,false);assert.equal(draft.pages[pageId].nodes[pinnedId].component,null);assert.equal(published.pages[pageId].nodes[pinnedId],undefined);
+ await viewer.goto(`${fixture.base}/p/components`);assert.equal(await viewer.locator(`.visual-editor-node[data-node-id="${pinnedId}"]`).count(),0);
+ await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');await viewer.reload();await viewer.locator(`.visual-editor-node[data-node-id="${pinnedId}"]`).waitFor();assert.match(await viewer.locator(`.visual-editor-node[data-node-id="${pinnedId}"]`).innerText(),/Helyben átírt szöveg/);
+ assert.deepEqual(errors,[]);
+});
+
+test('component library discards stale account/site/list/detail responses, blocks owner mismatch and disables mutations on unavailable list',async t=>{
+ const fixture=await launch(t,async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');if(url.pathname==='/fixture'){
+   res.setHeader('content-type','text/html');return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/editor-v2/component-library.css"><div id="host"></div><script type="module">
+    import {createComponentLibrary} from '/editor-v2/ui/component-library.js';
+    window.ctx={ownerId:'owner-A',siteId:'site-A',pageId:'page-A',selection:{id:'node',name:'A'},canCapture:true,canInsert:true};
+    window.requests=[];window.captureCalls=0;
+    window.controller=createComponentLibrary({getContext:()=>window.ctx,onCapture:()=>{window.captureCalls++;return {}},fetcher:(url,opts)=>new Promise(resolve=>window.requests.push({url,opts,resolve}))});
+    document.querySelector('#host').append(window.controller.element);window.controller.show();
+    window.respond=(index,data,status=200)=>window.requests[index].resolve(new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}}));
+   </script>`);
+  }
+  return staticFile(url.pathname,res);
+ });
+ const page=await fixture.browser.newPage({viewport:{width:320,height:900},isMobile:true,hasTouch:true});await page.goto(`${fixture.base}/fixture`);
+ await page.waitForFunction(()=>window.requests?.length===1);
+ const item=(id,name)=>({id,name,revision:1,updatedAt:'2026-12-02',archivedAt:null});
+ const firstId='11111111-1111-4111-8111-111111111111',secondId='22222222-2222-4222-8222-222222222222',thirdId='33333333-3333-4333-8333-333333333333';
+ await page.evaluate(()=>{window.ctx={...window.ctx,ownerId:'owner-B',siteId:'site-B',pageId:'page-B'};window.controller.refreshContext()});
+ await page.waitForFunction(()=>window.requests?.length===2);
+ await page.evaluate(data=>window.respond(1,{ok:true,data:{items:data}}),[item(secondId,'Biztonságos B'),item(thirdId,'Másik B')]);
+ await page.locator(`[data-library-entry-id="${secondId}"]`).waitFor();
+ await page.evaluate(data=>window.respond(0,{ok:true,data:{items:[data]}}),item(firstId,'Régi A'));
+ assert.equal(await page.locator(`[data-library-entry-id="${firstId}"]`).count(),0,'late old-scope data cannot reach current list');
+ const guarded=await page.evaluate(()=>window.requests.map(r=>new URL(r.url,location.origin).searchParams.toString()));assert.deepEqual(guarded,['expectedOwnerId=owner-A&expectedSiteId=site-A','expectedOwnerId=owner-B&expectedSiteId=site-B']);
+ await page.locator(`[data-library-entry-id="${secondId}"]`).click();await page.waitForFunction(()=>window.requests.length===3);
+ await page.locator(`[data-library-entry-id="${thirdId}"]`).click();await page.waitForFunction(()=>window.requests.length===4);
+ await page.evaluate(()=>window.respond(3,{ok:false,error:{code:'COMPONENT_NOT_FOUND'}},404));await page.getByRole('alert').filter({hasText:/nem található/}).waitFor();
+ await page.evaluate(()=>window.respond(2,{ok:false,error:{code:'COMPONENT_OWNER_CHANGED'}},409));
+ assert.equal(await page.locator(`[data-library-entry-id="${secondId}"]`).count(),1,'late response for previously selected detail cannot clear current list');
+ assert.equal(await page.locator('[data-library-action="refresh"]').isEnabled(),true);
+ await page.locator(`[data-library-entry-id="${secondId}"]`).click();await page.waitForFunction(()=>window.requests.length===5);
+ await page.evaluate(()=>window.respond(4,{ok:false,error:{code:'COMPONENT_OWNER_CHANGED'}},409));await page.getByRole('alert').filter({hasText:/fiók megváltozott/}).waitFor();
+ await page.evaluate(()=>{window.controller.refreshContext();window.controller.hide();window.controller.show();window.controller.refreshContext()});assert.equal(await page.evaluate(()=>window.requests.length),5,'stale owner cannot cause repeated refetch');assert.equal(await page.locator('[data-library-entry-id]').count(),0);assert.equal(await page.locator('[data-library-action="create"]').isDisabled(),true);
+ await page.evaluate(()=>{window.ctx={...window.ctx,ownerId:'owner-C',siteId:'site-C'};window.controller.refreshContext()});await page.waitForFunction(()=>window.requests.length===6);
+ await page.evaluate(()=>window.respond(5,{ok:false,error:{code:'COMPONENT_LIBRARY_UNAVAILABLE'}},503));await page.getByRole('alert').filter({hasText:/nem érhető el/}).waitFor();
+ assert.equal(await page.locator('[data-library-action="create"]').isDisabled(),true);assert.equal(await page.locator('[data-library-action="import"]').isDisabled(),true);assert.equal(await page.locator('[data-library-action="refresh"]').isEnabled(),true);
+ await page.locator('[data-library-action="refresh"]').click();await page.waitForFunction(()=>window.requests.length===7);await page.evaluate(()=>window.respond(6,{ok:true,data:{items:[]}}));await page.waitForFunction(()=>!document.querySelector('[data-library-action="create"]').disabled);assert.equal(await page.evaluate(()=>window.captureCalls),0);
+ const mobile=await page.locator('#componentLibrary').evaluate(el=>({width:el.getBoundingClientRect().width,client:el.clientWidth,scroll:el.scrollWidth,heights:[...el.querySelectorAll('button,input')].filter(e=>e.getBoundingClientRect().height>0).map(e=>e.getBoundingClientRect().height)}));
+ assert.ok(mobile.width<=320&&mobile.scroll<=mobile.client+1,'narrow library has no horizontal overflow');assert.ok(mobile.heights.every(height=>height>=44),'mobile controls have 44px touch targets');
+});

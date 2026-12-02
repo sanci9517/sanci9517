@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createDocument } from '../core/schema.js?v=20261202-editor-advanced-v1';
-import { activePage, createEditorState } from '../core/state.js?v=20261202-editor-advanced-v1';
-import { execute } from '../core/commands.js?v=20261202-editor-advanced-v1';
+import { activePage, createEditorState } from '../core/state.js?v=20261202-persistent-components-v1';
+import { execute } from '../core/commands.js?v=20261202-persistent-components-v1';
 import { applyStyleSnapshot, captureStyleSnapshot } from '../core/style-snapshot.js?v=20261202-editor-advanced-v1';
 import {backgroundImageValue} from '../core/background-asset.js?v=20261202-editor-advanced-v1';
 

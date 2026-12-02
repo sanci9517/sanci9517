@@ -90,14 +90,15 @@ EXACT_SOURCES['SEC-005'] += ['public/editor-v2/core/authored-provider-content.js
 # Advanced editor slices: versioned detached sections, canonical form styling,
 # and typed Twitch public reads are source-level partials, not master sync or
 # general dynamic-binding certification.
-PARTIAL['DSN'] += [10, 11]
+PARTIAL['DSN'] += [10, 11, 12, 14, 15]
 PARTIAL['DYN'] += [2]
 BLOCK_SOURCES = ['public/editor-v2/core/design-system/block-catalog.js','public/editor-v2/core/editor-blocks.js','public/editor-v2/core/commands.js','public/editor-v2/core/capability-matrix.js','public/editor-v2/app.js','public/assets/page-renderer.js']
 FORM_APPEARANCE_SOURCES = ['public/editor-v2/core/form-appearance.js','public/editor-v2/ui/form-appearance-inspector.js','public/editor-v2/form-appearance.css','public/editor-v2/ui/forms-inspector.js','src/core/forms-contract.ts','public/editor-v2/app.js','public/assets/page-renderer.js']
 LIVE_SOURCES = ['src/core/creator-live.ts','src/routes/public/creator-live.ts','src/index.ts','public/editor-v2/core/authored-live-content.js','public/editor-v2/live-content.css','public/assets/page-renderer.js','public/editor-v2/core/authored-content.js']
-for requirement in ['DSN-010','DSN-011']:
-    EXACT_SOURCES[requirement] = BLOCK_SOURCES
-EXACT_SOURCES['EDT-015'] += BLOCK_SOURCES + ['public/editor-v2/ui/forms-inspector.js']
+COMPONENT_REGISTRY_SOURCES = ['public/editor-v2/core/component-instances.js','public/editor-v2/ui/component-library.js','public/editor-v2/component-library.css','src/routes/admin/editor-components.ts','src/routes/public/pages.ts','scripts/pending/0034_editor_components_site_registry.sql','scripts/d1/manual-migrations.json','src/index.ts']
+for requirement in ['DSN-010','DSN-011','DSN-012','DSN-014','DSN-015']:
+    EXACT_SOURCES[requirement] = BLOCK_SOURCES + COMPONENT_REGISTRY_SOURCES
+EXACT_SOURCES['EDT-015'] += BLOCK_SOURCES + COMPONENT_REGISTRY_SOURCES + ['public/editor-v2/ui/forms-inspector.js']
 EXACT_SOURCES['EDT-019'] += FORM_APPEARANCE_SOURCES
 EXACT_SOURCES['WEB-020'] += FORM_APPEARANCE_SOURCES
 EXACT_SOURCES['EDT-020'] = SOURCES['EDT'] + LIVE_SOURCES
@@ -114,10 +115,10 @@ EXACT_TESTS = {
  'WEB-020':['tests/forms-contract.test.js','tests/forms-routes.test.js','tests/forms-retention.test.js','tests/forms-public-uploads.test.js','tests/forms-upload-admin.test.js','tests/forms-upload-policy.test.js','tests/forms-upload-migration-candidate.test.js','tests/browser/editor-form-public-page.test.js','tests/browser/editor-forms-inspector.test.js','tests/browser/editor-forms-uploads.test.js','tests/browser/editor-forms-publication-flow.test.js','tests/browser/admin-forms-inbox.test.js'],
  'EDT-042':['tests/browser/editor-diagnostics-redaction.test.js','tests/browser/editor-page-load-recovery.test.js'],
 }
-BLOCK_TESTS = ['public/editor-v2/tests/editor-blocks.test.js','tests/browser/editor-blocks.test.js']
+BLOCK_TESTS = ['public/editor-v2/tests/editor-blocks.test.js','tests/browser/editor-blocks.test.js','tests/browser/editor-streamer-templates.test.js','tests/browser/editor-component-library.test.js','public/editor-v2/tests/component-library-ui.test.js','public/editor-v2/tests/component-instances.test.js','tests/editor-components-migration.test.js','tests/editor-components-routes.test.js','tests/web013-tenant-preview.test.js','tests/web013-manual-migration-chain.test.js']
 FORM_TESTS = ['tests/forms-palette-contract.test.js','tests/forms-routes.test.js','public/editor-v2/tests/form-appearance.test.js','tests/browser/editor-form-field-palette.test.js','tests/browser/editor-form-appearance.test.js']
 LIVE_TESTS = ['tests/creator-live-route.test.js','public/editor-v2/tests/authored-live-content.test.js','tests/browser/editor-live-content.test.js']
-for requirement in ['DSN-010','DSN-011','EDT-015']:
+for requirement in ['DSN-010','DSN-011','DSN-012','DSN-014','DSN-015','EDT-015']:
     EXACT_TESTS[requirement] = BLOCK_TESTS + (['tests/browser/editor-element-insertion.test.js','tests/editor-palette-capability.test.js','public/editor-v2/tests/authored-widget-contract.test.js','tests/browser/editor-form-field-palette.test.js'] if requirement == 'EDT-015' else [])
 EXACT_TESTS['WEB-020'] += FORM_TESTS
 EXACT_TESTS['EDT-019'] = FORM_TESTS + ['tests/browser/editor-structured-content.test.js','tests/browser/editor-modal.test.js']

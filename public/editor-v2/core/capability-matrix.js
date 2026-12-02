@@ -1,5 +1,6 @@
-import {isDetachedReusableBlock} from './design-system/block-catalog.js?v=20261202-editor-advanced-v1';
-import {AUTHORED_ONLY_CONTENT_TYPES,CONTENT_TYPES,STRUCTURAL_TYPES,isAuthoredContent} from './authored-content.js?v=20261202-editor-advanced-v1';
+import {isLinkedComponentInstance} from './component-instances.js?v=20261202-persistent-components-v1';
+import {isDetachedReusableBlock} from './design-system/block-catalog.js?v=20261202-persistent-components-v1';
+import {AUTHORED_ONLY_CONTENT_TYPES,CONTENT_TYPES,STRUCTURAL_TYPES,isAuthoredContent} from './authored-content.js?v=20261202-persistent-components-v1';
 import { NODE_TYPES } from './schema.js?v=20261202-editor-advanced-v1';
 import { listProperties } from './property-registry.js?v=20261202-editor-advanced-v1';
 import {getInspectorValueContract} from './property-values.js?v=20261202-editor-advanced-v1';
@@ -35,7 +36,7 @@ function inspectorInitialValueSource(property){
 // Newly implemented types cannot reuse their old placeholder representation.
 export function hasPublicNodeCapability(node){
   return getElementCapability(node?.type).public==='PARTIAL'&&
-    (!['component','custom'].includes(node.type)||isDetachedReusableBlock(node))&&
+    (!['component','custom'].includes(node.type)||isDetachedReusableBlock(node)||isLinkedComponentInstance(node))&&
     (!AUTHORED_ONLY_CONTENT_TYPES.includes(node.type)||(isAuthoredContent(node)&&Array.isArray(node.children)&&node.children.length===0));
 }
 export function getElementCapability(type) {
@@ -76,4 +77,4 @@ export function getElementInspectorContract(type) {
 }
 
 // Content versions share the same gates as Inspector and server publication.
-export {getElementContentContract} from './content-profiles.js?v=20261202-editor-advanced-v1';
+export {getElementContentContract} from './content-profiles.js?v=20261202-persistent-components-v1';

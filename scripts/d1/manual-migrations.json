@@ -43,5 +43,10 @@
     "name": "0033_forms_submission_uploads.sql",
     "path": "scripts/pending/0033_forms_submission_uploads.sql",
     "sha256": "405e28c18c9112724b9f82acad0d11cc8add423be1457d69dd1735771237b3f8"
+  },
+  {
+    "name": "0034_editor_components_site_registry.sql",
+    "path": "scripts/pending/0034_editor_components_site_registry.sql",
+    "sha256": "e773e8594bc8f7e7556d7623f3e89d8cffd909d93fc40b2b01ebc91549ca57ad"
   }
 ]

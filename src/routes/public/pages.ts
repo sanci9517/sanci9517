@@ -12,7 +12,12 @@ const PUBLIC_PAGE_CATALOG_LIMIT=100;
 const pageSlugPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 function noStore(response:Response):Response{const headers=new Headers(response.headers);headers.set('Cache-Control','private, no-store, max-age=0');headers.set('Vary','Cookie');return new Response(response.body,{status:response.status,statusText:response.statusText,headers})}
 function parse(value:string|null|undefined):any{try{return JSON.parse(value||'{}')}catch{return null}}
-function mapPage(row:PageRow,useDraft=false){const raw=parse(useDraft?row.content_json:row.published_content_json);const document=normalizeEditorDocument(raw,row.id,useDraft?row.title:row.published_title??'',useDraft?row.slug:row.published_slug??'',useDraft?row.description:row.published_description??'');if(!document)return null;const content=document.pages[row.id];if(!content)return null;return{id:row.id,slug:useDraft?row.slug:(row.published_slug??''),title:useDraft?row.title:(row.published_title??''),description:useDraft?row.description:(row.published_description??''),content:{...content,type:'sanci-document'},updatedAt:useDraft?row.updated_at:row.published_at}}
+// A component master link is private authoring metadata. The self-contained
+// copied nodes render identically without exposing registry IDs, revisions or fingerprints.
+function stripAuthoringComponentLinks(nodes:Record<string,any>):Record<string,any>{
+ return Object.fromEntries(Object.entries(nodes).map(([id,node])=>[id,node?.component?.kind==='pinned-instance'?{...node,component:null}:node]));
+}
+function mapPage(row:PageRow,useDraft=false){const raw=parse(useDraft?row.content_json:row.published_content_json);const document=normalizeEditorDocument(raw,row.id,useDraft?row.title:row.published_title??'',useDraft?row.slug:row.published_slug??'',useDraft?row.description:row.published_description??'');if(!document)return null;const content=document.pages[row.id];if(!content)return null;return{id:row.id,slug:useDraft?row.slug:(row.published_slug??''),title:useDraft?row.title:(row.published_title??''),description:useDraft?row.description:(row.published_description??''),content:{...content,nodes:stripAuthoringComponentLinks(content.nodes),type:'sanci-document'},updatedAt:useDraft?row.updated_at:row.published_at}}
 export async function publicPagesRoute(request:Request,env:Env,siteId=getCanonicalSiteContext().siteId):Promise<Response>{
  const url=new URL(request.url),slug=url.searchParams.get('slug')?.trim().toLowerCase()||'',explicitPreview=url.searchParams.get('preview')==='1';const useDraft=explicitPreview;
  // A bounded metadata-only response for the authored public search control.

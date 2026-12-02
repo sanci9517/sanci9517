@@ -62,7 +62,7 @@ async function fixture(t, { enabled=true }={}) {
       headers:id?{Cookie:`sanci9517_session=${id}`}:{}
     }),env,siteId
   );
-  return {db,fetch};
+  return {db,fetch,env};
 }
 
 test('cross-site drafts require membership even for a global admin',async t=>{
@@ -104,4 +104,24 @@ test('missing memberships fail closed; legacy preview is limited to default site
   const legacy=await fixture(t,{enabled:false});
   assert.equal((await legacy.fetch('owner','site-default','draft-default')).status,200);
   assert.equal((await legacy.fetch('owner','other','draft-other')).status,403);
+});
+
+
+test('public and preview Page Models render pinned copies without private authoring links',async t=>{
+  const f=await fixture(t),id='draft-default';
+  const source=JSON.parse(doc(id)),p=source.pages[id];
+  p.nodes.root.children=['wrapper'];
+  p.nodes.wrapper={id:'wrapper',type:'custom',parentId:'root',children:['child'],props:{},metadata:{detachedBlockVersion:1},component:{kind:'pinned-instance',version:1,libraryId:'private-registry-id',revision:4,siteId:'private-site-id',baseline:'private-baseline'}};
+  p.nodes.child={id:'child',type:'text',parentId:'wrapper',children:[],props:{text:'Tényleges tartalom'}};
+  const json=JSON.stringify(source);
+  f.db.prepare('UPDATE pages SET content_json=?,published_content_json=?,published_slug=slug,published_title=title,published_description=description,published_at=?,is_published=1 WHERE id=?').run(json,json,'2026-12-02',id);
+  const direct=new Request('https://example.test/api/public/pages?slug='+id),list=new Request('https://example.test/api/public/pages');
+  const responses=[await f.fetch('editor','site-default',id),await publicPagesRoute(direct,f.env,'site-default'),await publicPagesRoute(list,f.env,'site-default')];
+  for(const response of responses){
+    assert.equal(response.status,200);const payload=await response.json(),data=Array.isArray(payload.data)?payload.data[0]:payload.data;
+    assert.equal(data.content.nodes.wrapper.component,null);assert.equal(data.content.nodes.wrapper.metadata.detachedBlockVersion,1);
+    assert.deepEqual(data.content.nodes.wrapper.children,['child']);assert.equal(data.content.nodes.child.props.text,'Tényleges tartalom');
+    assert.doesNotMatch(JSON.stringify(data),/private-registry-id|private-baseline|private-site-id/);
+  }
+  assert.equal(f.db.prepare('SELECT content_json FROM pages WHERE id=?').get(id).content_json,json);
 });

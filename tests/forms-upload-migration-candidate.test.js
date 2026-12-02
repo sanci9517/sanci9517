@@ -71,8 +71,8 @@ function insertUpload(db, value) {
 test("0033 is hash-pinned in the applied manual release ledger and stays out of automatic migrations", () => {
   const name = "0033_forms_submission_uploads.sql";
   const candidate = candidateManifest.find(entry => entry.name === name);
-  assert.equal(candidateManifest.length, 0);
-  assert.deepEqual(manualManifest.at(-1), {
+  assert.equal(candidateManifest.some(entry => entry.name === name), false);
+  assert.deepEqual(manualManifest.find(entry=>entry.name===name), {
     name,
     path: `scripts/pending/${name}`,
     sha256: createHash("sha256").update(migration).digest("hex")
@@ -80,7 +80,7 @@ test("0033 is hash-pinned in the applied manual release ledger and stays out of 
   assert.deepEqual(candidate, undefined);
   assert.equal(manualManifest.some(entry => entry.name === name), true);
   assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(name), false);
-  assert.equal(manualManifest.at(-1).path, "scripts/pending/0033_forms_submission_uploads.sql");
+  assert.equal(manualManifest.find(entry=>entry.name===name).path, "scripts/pending/0033_forms_submission_uploads.sql");
   assert.doesNotMatch(migration, /\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX)|DELETE\s+FROM|UPDATE\s+[a-z_]+\s+SET|ALTER\s+TABLE|INSERT\s+INTO)\b/i);
 });
 

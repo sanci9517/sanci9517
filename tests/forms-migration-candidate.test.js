@@ -26,8 +26,8 @@ test("0032 and approved 0033 remain hash-pinned in the applied manual ledger", (
   const entry = manualManifest.find(candidate => candidate.name === "0032_forms_service.sql");
   assert.ok(entry);
   assert.equal(entry.path, "scripts/pending/0032_forms_service.sql");
-  assert.deepEqual(candidateManifest, [], "approved 0033 no longer remains a review-only candidate");
-  const uploads = manualManifest.at(-1);
+  assert.equal(candidateManifest.some(entry => entry.name === "0033_forms_submission_uploads.sql"), false, "approved 0033 no longer remains a review-only candidate");
+  const uploads = manualManifest.find(entry=>entry.name==="0033_forms_submission_uploads.sql");
   assert.deepEqual(uploads, {
     name: "0033_forms_submission_uploads.sql",
     path: "scripts/pending/0033_forms_submission_uploads.sql",

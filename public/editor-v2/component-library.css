@@ -1,0 +1,31 @@
+/* Native, keyboard-operated component picker with the existing dark editor design. */
+.persistent-component-library.collapsed > .component-library { display: none; }
+.component-library { display:grid; gap:10px; min-width:0; max-width:100%; padding:8px; overflow-wrap:anywhere; }
+.component-library :where(h3,h4,p,ul) { margin:0; }
+.component-library h3 { font-size:15px; line-height:1.3; }
+.component-library h4 { font-size:13px; font-weight:700; color:#e2e8f0; line-height:1.35; }
+.component-library [hidden] { display:none !important; }
+.component-library .component-library-box,.component-library .component-library-confirm {
+ display:grid; min-width:0; gap:8px; padding:9px; border:1px solid #334155; border-radius:8px; background:#0f172a;
+}
+.component-library .component-library-field { display:grid; gap:4px; min-width:0; font-size:12px; color:#cbd5e1; }
+.component-library .component-library-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,100px),1fr)); gap:6px; min-width:0; }
+.component-library :is(input,button) { box-sizing:border-box; width:100%; max-width:100%; min-width:0; min-height:44px; margin:0; padding:8px; border-radius:6px; border:1px solid #64748b; color:#f1f5f9; background:#172033; font:inherit; font-size:12px; line-height:1.35; text-align:start; }
+.component-library input[type="file"] { max-width:100%; overflow:hidden; padding:6px; }
+.component-library input[type="file"]::file-selector-button { box-sizing:border-box; max-width:100%; min-height:32px; border:1px solid #64748b; border-radius:5px; background:#233149; color:#f1f5f9; padding:4px; font:inherit; white-space:normal; }
+.component-library button { cursor:pointer; font-weight:600; text-align:center; overflow-wrap:anywhere; white-space:normal; }
+.component-library button:not(:disabled):hover { background:#283955; border-color:#93c5fd; }
+.component-library :is(input,button):focus-visible { outline:2px solid #93c5fd; outline-offset:2px; }
+.component-library :is(input,button):disabled { opacity:.62; cursor:not-allowed; }
+.component-library .component-library-note { color:#b9c9df; font-size:11.5px; line-height:1.45; }
+.component-library .component-library-status { color:#a5f3fc; font-size:12px; line-height:1.4; }
+.component-library .component-library-status:empty { display:none; }
+.component-library .component-library-error { color:#fecdd3; background:#481d2b; border:1px solid #fb7185; border-radius:6px; padding:8px; font-size:12px; }
+.component-library .component-library-list { display:grid; gap:5px; padding:0; list-style:none; max-height:260px; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; }
+.component-library .component-library-list li { min-width:0; }
+.component-library .component-library-entry { display:grid; gap:4px; justify-items:start; text-align:start; padding:8px; color:#f8fafc; background:#142036; }
+.component-library .component-library-entry[aria-pressed="true"] { background:#203755; border:2px solid #93c5fd; }
+.component-library .component-library-entry small { font-size:11px; color:#cbd5e1; }
+.component-library .component-library-danger { color:#fecaca; border-color:#fca5a5; }
+.component-library .component-library-confirm { border-color:#facc15; background:#302817; color:#fef3c7; font-size:12px; line-height:1.4; }
+.component-library .component-library-confirm button { border-color:#facc15; }

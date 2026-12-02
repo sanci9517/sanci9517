@@ -3,7 +3,7 @@ import {normalizeEditorDocument} from '../../core/page-model';
 import {DEFAULT_SITE_ID} from '../../core/site-context';
 import {broadcasterIdPattern,creatorLiveReader,type CreatorLiveReader} from '../../core/creator-live';
 import {CONTENT_TYPES} from '../../../public/editor-v2/core/authored-content.js';
-import {liveChannelLogin,liveDefaults,liveIssue} from '../../../public/editor-v2/core/authored-live-content.js';
+import {liveChannelLogin,liveDefaults,liveIssue,safeLiveDetailText,safeLiveStartedAt} from '../../../public/editor-v2/core/authored-live-content.js';
 import {isLeafType} from '../../../public/editor-v2/core/schema.js';
 import {isStructuredType} from '../../../public/editor-v2/core/element-content.js';
 import {normalizeCardContent} from '../../../public/editor-v2/core/card-content.js';
@@ -11,7 +11,7 @@ import {MAX_PAGE_NODE_COUNT} from '../../../public/editor-v2/core/hierarchy-limi
 import type {Env} from '../../types/env';
 
 type PublishedPage={id:string;published_content_json:string|null};
-type Binding={type:'live'|'streamcount';login:string};
+type Binding={type:'live'|'streamcount';login:string;showStreamTitle:boolean;showCategory:boolean;showStartTime:boolean};
 const devices=['desktop','tablet','mobile'];
 const unavailable=()=>ok({state:'unavailable',observedAt:null,streamStatus:null,viewerCount:null});
 const pageSlugPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -51,7 +51,7 @@ function findBinding(row:PublishedPage,nodeId:string,device:string):Binding|null
   const props={...liveDefaults(target.type),...target.props};
   if(liveIssue(target.type,props))return null;
   const login=liveChannelLogin(props.channelLogin);
-  return login?{type:target.type,login}:null;
+  return login?{type:target.type,login,showStreamTitle:target.type==='live'&&props.showStreamTitle===true,showCategory:target.type==='live'&&props.showCategory===true,showStartTime:target.type==='live'&&props.showStartTime===true}:null;
  }catch{return null;}
 }
 
@@ -85,7 +85,12 @@ export async function creatorLiveRoute(request:Request,env:Env,siteId:string,rea
   // A stale or ambiguous connection does not authorize an arbitrary channel.
   if(results.length!==1||!broadcasterIdPattern.test(results[0].broadcaster_id))return unavailable();
   const result=await reader.read(env,siteId,results[0].broadcaster_id);
-  // Public status-only block doesn't expose the separate viewer-count field.
-  return ok({...result,viewerCount:binding.type==='streamcount'?result.viewerCount:null});
+  // Whitelist the projection per persisted node. Shared cache data must not
+  // escape a status-only binding, a count binding, or a switch toggled off
+  // after the cached data was observed. Unknown/offline never retain details.
+  const projection={state:result.state,streamStatus:result.streamStatus,observedAt:result.observedAt,viewerCount:binding.type==='streamcount'?result.viewerCount:null};
+  if(result.state==='unavailable'||result.streamStatus!=='live'||binding.type!=='live')return ok(projection);
+  const streamTitle=binding.showStreamTitle?safeLiveDetailText(result.streamTitle,'streamTitle'):'',streamCategory=binding.showCategory?safeLiveDetailText(result.streamCategory,'streamCategory'):'',streamStartedAt=binding.showStartTime?safeLiveStartedAt(result.streamStartedAt,Date.parse(result.observedAt)):'';
+  return ok({...projection,...(streamTitle?{streamTitle}:{}),...(streamCategory?{streamCategory}:{}),...(streamStartedAt?{streamStartedAt}:{})});
  }catch{return unavailable();}
 }

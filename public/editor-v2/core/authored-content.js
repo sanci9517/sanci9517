@@ -1,4 +1,4 @@
-import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261202-editor-advanced-v1';
+import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261202-persistent-components-v1';
 import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261202-editor-advanced-v1';
 import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,activateNavigationContent } from './authored-navigation.js?v=20261202-editor-widgets-v1';
 import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1';

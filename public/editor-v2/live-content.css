@@ -11,6 +11,11 @@
 .creator-live-widget[data-creator-live-state="live"] .creator-live-dot{background:#1eae73}
 .creator-live-widget[data-creator-live-state="stale"] .creator-live-dot{background:#e5a944}
 .creator-live-result{font-weight:600;min-height:1.5em}
+.creator-live-details{display:grid;gap:.45em;margin:.65em 0 0;padding:.6em 0 0;border-top:1px solid color-mix(in srgb,currentColor 32%,transparent);font-weight:400;min-width:0}
+.creator-live-detail{display:grid;gap:.15em;min-width:0;overflow-wrap:anywhere}
+.creator-live-detail dt{font-size:.875em;opacity:.85}
+.creator-live-detail dd{margin:0;font-weight:600;min-width:0;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.creator-live-details[hidden],.creator-live-detail[hidden]{display:none!important}
 .creator-live-refresh,.creator-live-link{font:inherit;color:inherit;min-height:44px;padding:.5em .9em;display:inline-flex;align-items:center;justify-content:center;max-width:100%;border:1px solid currentColor;border-radius:.5em;background:transparent;text-decoration:none;text-align:center;overflow-wrap:anywhere}
 .creator-live-link{text-decoration:underline;text-underline-offset:.2em}
 .creator-live-refresh{cursor:pointer;background:color-mix(in srgb,currentColor 8%,transparent)}

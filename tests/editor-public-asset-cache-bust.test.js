@@ -37,16 +37,16 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the palette dialog must request its responsive, reduced-motion-aware stylesheet');
   assert.match(css,/\.element-favorite-toggle\s*\{/,
     'the stylesheet referenced by the versioned link must include the palette-favorites UI');
-  const recoveryVersion='20261202-editor-advanced-v1';
+  const recoveryVersion='20261202-persistent-components-v1';
   const editorEntryVersion='20261202-editor-advanced-v1';
-  const editorScriptVersion='20261202-editor-advanced-v1';
+  const editorScriptVersion='20261202-persistent-components-v1';
   const formInspectorVersion='20261202-editor-advanced-v1';
-  const authoredContentVersion='20261202-editor-advanced-v1';
+  const authoredContentVersion='20261202-persistent-components-v1';
   const pageInteractionControlsVersion='20261127-edt039-form-submit-controls-v1';
   const editorTreeVersion='20261202-editor-advanced-v1';
-  const trustedFormSubmitVersion='20261202-editor-advanced-v1';
+  const trustedFormSubmitVersion='20261202-persistent-components-v1';
   const mediaPlaybackVersion='20261125-forms-service-v1';
-  const publicRendererVersion='20261202-editor-advanced-v1';
+  const publicRendererVersion='20261202-persistent-components-v1';
   assert.match(html,new RegExp(`src="/editor-v2/app\\.js\\?v=${editorScriptVersion}"`),
     'the deployed entry page must request the active canvas-alignment interaction module');
   assert.match(html,new RegExp(`href="/editor-v2/editor\\.css\\?v=${editorTreeVersion}"`),
@@ -68,7 +68,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the Editor Canvas must honor reduced motion for authored media');
   assert.match(app,new RegExp(`core/schema\\.js\\?v=${editorEntryVersion}`),'the Editor entry must request the cache-busted shared Page Model validator');
   assert.match(app,new RegExp(`core/state\\.js\\?v=${editorScriptVersion}`),'the Editor entry must request state validation using the node-count contract');
-  assert.match(app,/core\/commands\.js\?v=20261202-editor-advanced-v1/,'commands must request the site-scoped clipboard guard');
+  assert.match(app,/core\/commands\.js\?v=20261202-persistent-components-v1/,'commands must request the site-scoped clipboard guard');
   assert.match(app,/ui\/command-palette\.js\?v=20261201-edt039-command-palette-v1/,'the editor entry must request the accessible command palette module');
   assert.match(app,/core\/node-clipboard\.js\?v=20261201-edt038-site-clipboard-v2/,'the Editor entry must request the cross-page site-scope policy');
   assert.match(commands,/node-clipboard\.js\?v=20261201-edt038-site-clipboard-v2/,'the command engine must request the same clipboard policy');
@@ -124,7 +124,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   assert.match(html,/selection-breadcrumb\.css\?v=20261202-editor-feature-batch-v1/);
   assert.match(app,/selection-breadcrumb\.js\?v=20261202-editor-advanced-v1/);
   assert.match(app,/property-values\.js\?v=20261202-editor-advanced-v1/);
-  assert.match(publicRenderer,/canvas-engine\.js\?v=20261202-editor-advanced-v1/);
+  assert.match(publicRenderer,/canvas-engine\.js\?v=20261202-persistent-components-v1/);
   for(const entry of [html,publicHtml])assert.match(entry,/element-content\.css\?v=20261202-editor-feature-batch-v1/);
   assert.match(publicRenderer,/element-content\.js\?v=20261125-d06-structured-accordion-behavior-v1/,
     'the public renderer must request the shared collision-resistant content DOM ID helper');
@@ -155,12 +155,12 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const motionVersion='20261123-edt040-in-view-motion-v1';
   const domIdVersion='20261125-d06-authored-carousel-slide-semantics-v1';
   const editorEntryVersion='20261202-editor-advanced-v1';
-  const editorScriptVersion='20261202-editor-advanced-v1';
+  const editorScriptVersion='20261202-persistent-components-v1';
   const mediaPlaybackVersion='20261125-forms-service-v1';
-  const publicRendererVersion='20261202-editor-advanced-v1';
+  const publicRendererVersion='20261202-persistent-components-v1';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionVersion}`));
   assert.match(editorHtml,new RegExp(`app\\.js\\?v=${editorScriptVersion}`));
-  assert.match(editor,new RegExp(`core/property-registry\\.js\\?v=${editorScriptVersion}`));
+  assert.match(editor,new RegExp(`core/property-registry\\.js\\?v=20261202-editor-advanced-v1`));
   assert.match(editor,new RegExp(`core/motion-style\\.js\\?v=${motionVersion}`));
   assert.match(editor,/dataset\.motionTrigger=motionTrigger/);
   assert.match(canvasEngine,/motion-style\.js/);
@@ -177,7 +177,19 @@ test('new authored widgets refresh all public and editor renderers with shared c
  const files=await Promise.all([readFile(resolve(root,'index.html'),'utf8'),readFile(resolve(root,'../visual-page.html'),'utf8'),readFile(resolve(root,'core/authored-content.js'),'utf8'),readFile(resolve(root,'core/authored-provider-content.js'),'utf8')]);
  for(const html of files.slice(0,2))for(const css of ['navigation-content','modal-content'])assert.ok(html.includes(css+'.css?v=20261202-editor-widgets-v1'),css);
  for(const mod of ['authored-navigation','authored-modal','authored-provider-content'])assert.ok(files[2].includes(mod+'.js?v=20261202-editor-widgets-v1'),mod);
- for(const html of files.slice(0,2))for(const css of ['creator-widgets','form-appearance','live-content'])assert.ok(html.includes(css+'.css?v=20261202-editor-advanced-v1'),css);
- for(const mod of ['authored-creator-widgets','authored-live-content','form-appearance'])assert.ok(files[2].includes(mod+'.js?v=20261202-editor-advanced-v1'),mod);
+ for(const html of files.slice(0,2)){for(const css of ['creator-widgets','form-appearance'])assert.ok(html.includes(css+'.css?v=20261202-editor-advanced-v1'),css);assert.ok(html.includes('live-content.css?v=20261202-persistent-components-v1'));}
+ for(const mod of ['authored-creator-widgets','form-appearance'])assert.ok(files[2].includes(mod+'.js?v=20261202-editor-advanced-v1'),mod);assert.ok(files[2].includes('authored-live-content.js?v=20261202-persistent-components-v1'));
  assert.ok(files[3].includes('creator-embed.js?v=20261202-editor-widgets-v1'));
+});
+
+
+test('persistent component library entrypoints share exact new cache identity',async()=>{
+ const paths=['index.html','app.js','core/commands.js','core/capability-matrix.js','ui/component-library.js','core/component-instances.js'];
+ const [html,app,commands,capability,ui,core]=await Promise.all(paths.map(file=>readFile(resolve(root,file),'utf8')));
+ const token='20261202-persistent-components-v1';
+ assert.ok(html.includes(`component-library.css?v=${token}`));
+ assert.ok(app.includes(`ui/component-library.js?v=${token}`));
+ for(const source of [app,commands,capability,ui])assert.ok(source.includes(`component-instances.js?v=${token}`));
+ assert.ok(core.includes(`capability-matrix.js?v=${token}`));
+ assert.match(app,/block\.insert-library/);assert.match(app,/block\.refresh-library/);
 });

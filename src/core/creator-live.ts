@@ -2,10 +2,11 @@
 // Client credentials grant an *app* token; do not touch stored user OAuth
 // tokens (which are scoped to managing the schedule). Official contracts:
 // https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#client-credentials-grant-flow
-// https://dev.twitch.tv/docs/api/reference/#get-streams
+// https://dev.twitch.tv/docs/api/reference/streams/#get-streams
 // An empty app-token response is not proof the broadcaster is offline: streams
 // excluded from discovery may not be visible to this token.
 import type { Env } from '../types/env';
+import {safeLiveDetailText,safeLiveStartedAt} from '../../public/editor-v2/core/authored-live-content.js';
 
 export const LIVE_FRESH_MS=30_000;
 export const LIVE_STALE_MS=300_000;
@@ -19,15 +20,17 @@ const streamsUrl='https://api.twitch.tv/helix/streams';
 export const broadcasterIdPattern=/^\d{1,32}$/;
 
 type Credentials=Pick<Env,'TWITCH_CLIENT_ID'|'TWITCH_CLIENT_SECRET'>;
-type Sample={observedAt:number;streamStatus:'live'|'not_listed';viewerCount:number|null};
-export type LiveReading={state:'fresh'|'stale';observedAt:string;streamStatus:Sample['streamStatus'];viewerCount:number|null}|{state:'unavailable';observedAt:null;streamStatus:null;viewerCount:null};
+type StreamDetails={streamTitle?:string;streamCategory?:string;streamStartedAt?:string};
+type Sample={observedAt:number;streamStatus:'live'|'not_listed';viewerCount:number|null}&StreamDetails;
+export type LiveReading=({state:'fresh'|'stale';observedAt:string;streamStatus:Sample['streamStatus'];viewerCount:number|null}&StreamDetails)|{state:'unavailable';observedAt:null;streamStatus:null;viewerCount:null};
 type CacheEntry={sample:Sample|null;inFlight:boolean;retryAt:number};
 type Token={clientId:string;value:string;expiresAt:number};
 export type CreatorLiveReader={read(env:Credentials,siteId:string,broadcasterId:string):Promise<LiveReading>};
 const unavailable=():LiveReading=>({state:'unavailable',observedAt:null,streamStatus:null,viewerCount:null});
 function reading(sample:Sample|null,now:number,stale:boolean):LiveReading{
  if(!sample||now-sample.observedAt>LIVE_STALE_MS||now<sample.observedAt)return unavailable();
- return {state:stale||now-sample.observedAt>=LIVE_FRESH_MS?'stale':'fresh',observedAt:new Date(sample.observedAt).toISOString(),streamStatus:sample.streamStatus,viewerCount:sample.viewerCount};
+ return {state:stale||now-sample.observedAt>=LIVE_FRESH_MS?'stale':'fresh',observedAt:new Date(sample.observedAt).toISOString(),streamStatus:sample.streamStatus,viewerCount:sample.viewerCount,
+  ...(sample.streamStatus==='live'?{...(sample.streamTitle?{streamTitle:sample.streamTitle}:{}),...(sample.streamCategory?{streamCategory:sample.streamCategory}:{}),...(sample.streamStartedAt?{streamStartedAt:sample.streamStartedAt}:{})}:{})};
 }
 function credential(value:unknown):value is string{return typeof value==='string'&&value.length>0&&value.length<=512&&/^[a-zA-Z0-9_\-]+$/.test(value)}
 
@@ -80,9 +83,13 @@ export function createCreatorLiveReader({fetchImpl=globalThis.fetch,now=Date.now
    const body=await response.json() as {data?:unknown};
    if(!Array.isArray(body.data)||body.data.length>1)return null;
    if(body.data.length===0)return {observedAt:now(),streamStatus:'not_listed',viewerCount:null};
-   const stream=body.data[0] as {user_id?:unknown;type?:unknown;viewer_count?:unknown}|null;
+   const stream=body.data[0] as {user_id?:unknown;type?:unknown;viewer_count?:unknown;title?:unknown;game_name?:unknown;started_at?:unknown}|null;
    if(!stream||stream.user_id!==broadcasterId||stream.type!=='live'||typeof stream.viewer_count!=='number'||!Number.isSafeInteger(stream.viewer_count)||stream.viewer_count<0)return null;
-   return {observedAt:now(),streamStatus:'live',viewerCount:stream.viewer_count};
+   // Read only the three known public fields from this same canonical stream.
+   // Keep the isolate cache bounded; don't store IDs, thumbnail URLs, user
+   // information, language, tags or other unneeded provider response fields.
+   const observedAt=now(),streamTitle=safeLiveDetailText(stream.title,'streamTitle'),streamCategory=safeLiveDetailText(stream.game_name,'streamCategory'),streamStartedAt=safeLiveStartedAt(stream.started_at,observedAt);
+   return {observedAt,streamStatus:'live',viewerCount:stream.viewer_count,...(streamTitle?{streamTitle}:{}),...(streamCategory?{streamCategory}:{}),...(streamStartedAt?{streamStartedAt}:{})};
   }catch{return null;}
  }
  return {async read(env,siteId,broadcasterId){

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {getElementInspectorContract} from '../core/capability-matrix.js?v=20261202-editor-advanced-v1';
+import {getElementInspectorContract} from '../core/capability-matrix.js?v=20261202-persistent-components-v1';
 import {getProperty} from '../core/property-registry.js?v=20261202-editor-advanced-v1';
 import {normalizeInspectorValue} from '../core/property-values.js?v=20261202-editor-advanced-v1';
-import {STYLE_MAP} from '../core/canvas-engine.js?v=20261202-editor-advanced-v1';
+import {STYLE_MAP} from '../core/canvas-engine.js?v=20261202-persistent-components-v1';
 import {isAllowlistedMotionStyle,MOTION_TRIGGER_OPTIONS,motionTriggerForStyle} from '../core/motion-style.js';
 import {readFileSync} from 'node:fs';
 

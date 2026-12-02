@@ -74,8 +74,8 @@ test("0033 leaves upload activation unmarked when the 0032 ledger baseline is mi
 test("0033 leaves the review-only registry after the verified production D1 apply", () => {
   const manual = JSON.parse(readFileSync(new URL("../scripts/d1/manual-migrations.json", import.meta.url), "utf8"));
   const reviewOnly = JSON.parse(readFileSync(new URL("../scripts/d1/review-only-candidates.json", import.meta.url), "utf8"));
-  assert.equal(reviewOnly.length, 0);
-  assert.deepEqual(manual.at(-1), { name: MIGRATION_NAME, path: "scripts/pending/0033_forms_submission_uploads.sql", sha256: CANDIDATE_SHA256 });
+  assert.equal(reviewOnly.some(entry=>entry.name===MIGRATION_NAME), false);
+  assert.deepEqual(manual.find(entry=>entry.name===MIGRATION_NAME), { name: MIGRATION_NAME, path: "scripts/pending/0033_forms_submission_uploads.sql", sha256: CANDIDATE_SHA256 });
   assert.equal(manual.some(entry => entry.name === MIGRATION_NAME), true);
   assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(MIGRATION_NAME), false);
 });
