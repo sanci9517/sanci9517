@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261202182403-22cb488e",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-02T18:24:03.630Z",
+  "finished_at": "2026-12-02T18:47:02.917Z",
+  "wall_seconds": 1379,
+  "paused_seconds": 0,
+  "measured_seconds": 1379,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Persistent site component registry, five creator templates and opt-in Twitch stream details implemented, tested and released; broader D-06 gate remains OPEN.",
+  "evidence": [
+    "docs/evidence/editor-persistent-components-2026-12-02.json",
+    "docs/evidence/editor-persistent-components-release-2026-12-02.json",
+    "docs/evidence/editor-components-migration-2026-12-02.json"
+  ],
+  "checks": "333 core + 14 prefs, 88 forms, 123 media, 86 WEB013, 9 component routes/migration, 27 guard, 7 creator-live, 18 Chromium; typecheck, migration gate, dry run and traceability PASS; 45/45 asset hashes + protected route; build/deploy verified; hosted CI unverified",
+  "started_revision": "9582483a98a3cf800706ab28efade14b5e982594",
+  "finished_revision": "09a220beda3442a2c1880259662cf07e676cb6d4",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
