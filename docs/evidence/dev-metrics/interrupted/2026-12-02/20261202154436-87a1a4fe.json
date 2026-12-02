@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261202154436-87a1a4fe",
+  "task": "77.44.7.D.EDT-013",
+  "trigger": "scheduled",
+  "started_at": "2026-12-02T15:44:36.024Z",
+  "abandoned_at": "2026-12-02T19:02:34.033Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Execution environment restarted after the active editor fix; elapsed idle time is not measurable as engineering work.",
+  "started_revision": "c2ab847f37f9353a544fdfca29ce4c59ead9f297",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

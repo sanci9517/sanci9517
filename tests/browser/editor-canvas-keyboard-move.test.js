@@ -144,6 +144,8 @@ for(const width of [390,1366])test(`selected Canvas element can be moved and und
   assert.equal(writes.length,2,'Backspace deletion is local to the draft');
   await editor.keyboard.press('Control+z');await backspaceRow.waitFor({state:'visible'});
   assert.equal(await editor.locator(`.layer-row[data-node-id="${backspaceId}"]`).getAttribute('aria-selected'),'true','Undo restores the deleted node and its selection');
+  assert.equal(await editor.locator(`.node[data-node-id="${backspaceId}"]`).evaluate(node=>node.classList.contains('selected')),true,'Undo restores the same selection in Canvas');
+  assert.equal(await editor.locator('#inspectorBody .inspector-selection b').textContent(),'Backspace cél','Undo restores the same selection in Inspector');
 
   const rootRow=editor.locator(`.layer-row[data-node-id="${rootId}"]`);
   await backspaceRow.focus();await editor.keyboard.press('Home');
@@ -174,6 +176,9 @@ for(const width of [390,1366])test(`selected Canvas element can be moved and und
   await editor.locator(`.layer-row[data-node-id="${deleteId}"]`).waitFor({state:'visible'});
   await editor.locator(`.layer-row[data-node-id="${deleteChildId}"]`).waitFor({state:'visible'});
   assert.equal(await movableRow.getAttribute('aria-selected'),'true');assert.equal(await deleteRow.getAttribute('aria-selected'),'true','Undo restores the complete multi-selection');
+  assert.equal(await editor.locator(`.node[data-node-id="${movableId}"]`).evaluate(node=>node.classList.contains('selected')),true,'Undo restores the first selected node in Canvas');
+  assert.equal(await editor.locator(`.node[data-node-id="${deleteId}"]`).evaluate(node=>node.classList.contains('selected')),true,'Undo restores the complete selection in Canvas');
+  assert.equal(await editor.locator('.multi-inspector').count(),1,'Undo restores the matching multi-selection Inspector');
   await editor.keyboard.press('Control+Shift+z');
   await editor.locator(`.layer-row[data-node-id="${movableId}"]`).waitFor({state:'detached'});
   await editor.locator(`.layer-row[data-node-id="${deleteId}"]`).waitFor({state:'detached'});

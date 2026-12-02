@@ -40,6 +40,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const recoveryVersion='20261202-persistent-components-v1';
   const editorEntryVersion='20261202-editor-advanced-v1';
   const editorScriptVersion='20261202-persistent-components-v1';
+  const editorAppToken='20261202-edt013-mobile-page-switch-reset-v2';
   const formInspectorVersion='20261202-editor-advanced-v1';
   const authoredContentVersion='20261202-persistent-components-v1';
   const pageInteractionControlsVersion='20261127-edt039-form-submit-controls-v1';
@@ -47,7 +48,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const trustedFormSubmitVersion='20261202-persistent-components-v1';
   const mediaPlaybackVersion='20261125-forms-service-v1';
   const publicRendererVersion='20261202-persistent-components-v1';
-  assert.match(html,new RegExp(`src="/editor-v2/app\\.js\\?v=${editorScriptVersion}"`),
+  assert.match(html,new RegExp(`src="/editor-v2/app\\.js\\?v=${editorAppToken}"`),
     'the deployed entry page must request the active canvas-alignment interaction module');
   assert.match(html,new RegExp(`href="/editor-v2/editor\\.css\\?v=${editorTreeVersion}"`),
     'the deployed entry page must request full-width nested tree groups');
@@ -156,10 +157,11 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const domIdVersion='20261125-d06-authored-carousel-slide-semantics-v1';
   const editorEntryVersion='20261202-editor-advanced-v1';
   const editorScriptVersion='20261202-persistent-components-v1';
+  const editorAppToken='20261202-edt013-mobile-page-switch-reset-v2';
   const mediaPlaybackVersion='20261125-forms-service-v1';
   const publicRendererVersion='20261202-persistent-components-v1';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionVersion}`));
-  assert.match(editorHtml,new RegExp(`app\\.js\\?v=${editorScriptVersion}`));
+  assert.match(editorHtml,new RegExp(`app\\.js\\?v=${editorAppToken}`));
   assert.match(editor,new RegExp(`core/property-registry\\.js\\?v=20261202-editor-advanced-v1`));
   assert.match(editor,new RegExp(`core/motion-style\\.js\\?v=${motionVersion}`));
   assert.match(editor,/dataset\.motionTrigger=motionTrigger/);

@@ -13,10 +13,14 @@ test('failed page selection restores the active page and draft, then retries wit
   execute(stateA,{type:'element.add',payload:{type:NODE_TYPES.TEXT,props:{text:'Mentett A'}}});
   const nodeA=stateA.selection.primaryId;
   execute(stateA,{type:'element.content.set',payload:{nodeId:nodeA,content:'Mentett A'}});
-  const pageB=createPage({id:'page-b',name:'B oldal',slug:'b'}),documentB=createDocument(pageB);
+  execute(stateA,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:stateA.document.pages[pageA.id].rootId,props:{text:'Második A kijelölés'}}});
+  const pageAOtherId=stateA.selection.primaryId;
+  const pageB=createPage({id:'page-b',name:'B oldal',slug:'b'}),documentB=createDocument(pageB),pageBState=createEditorState(documentB);
+  execute(pageBState,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:pageBState.document.pages[pageB.id].rootId,name:'B mobil kijelölés',props:{text:'B mobil kijelölés'}}});
+  const pageBNodeId=pageBState.selection.primaryId,pageBDocument=pageBState.document;
   const pageC=createPage({id:'page-c',name:'C oldal',slug:'c'}),documentC=createDocument(pageC);
   const pageD=createPage({id:'page-d',name:'D oldal',slug:'d'}),documentD=createDocument(pageD);
-  const invalidDocument={...structuredClone(documentB),activePageId:'missing-page'};
+  const invalidDocument={...structuredClone(pageBDocument),activePageId:'missing-page'};
   let pageBAttempts=0;
   const delayedLoads=new Map(),delayedWaiters=new Map();
   const waitForDelayedLoad=id=>new Promise(resolve=>{
@@ -30,7 +34,7 @@ test('failed page selection restores the active page and draft, then retries wit
     const url=new URL(req.url,'http://localhost');
     if(url.pathname==='/api/admin/pages')return json(res,{ok:true,data:url.searchParams.get('archived')==='1'?[]:[
       {id:pageA.id,slug:pageA.slug,title:pageA.name,content:stateA.document,revision:1,isPublished:false},
-      {id:pageB.id,slug:pageB.slug,title:pageB.name,content:documentB,revision:1,isPublished:false},
+      {id:pageB.id,slug:pageB.slug,title:pageB.name,content:pageBDocument,revision:1,isPublished:false},
       {id:pageC.id,slug:pageC.slug,title:pageC.name,content:documentC,revision:1,isPublished:false},
       {id:pageD.id,slug:pageD.slug,title:pageD.name,content:documentD,revision:1,isPublished:false}
     ]});
@@ -47,7 +51,7 @@ test('failed page selection restores the active page and draft, then retries wit
       }
       pageBAttempts++;
       if(pageBAttempts===1)return json(res,{ok:false,error:{message:'A B oldal most nem érhető el.'}},503);
-      return json(res,{ok:true,data:{page:{id,document:pageBAttempts===2?invalidDocument:documentB,publishedRevisionId:null},revisions:[{id:'b-r1',version:1}]}});
+      return json(res,{ok:true,data:{page:{id,document:pageBAttempts===2?invalidDocument:pageBDocument,publishedRevisionId:null},revisions:[{id:'b-r1',version:1}]}});
     }
     if(url.pathname==='/api/admin/editor'&&req.method==='POST'){
       let body='';for await(const chunk of req)body+=chunk;requests.push({method:'POST',body:JSON.parse(body)});
@@ -128,4 +132,46 @@ test('failed page selection restores the active page and draft, then retries wit
   assert.equal(requests.filter(request=>request.method==='POST').length,0,'out-of-order page recovery never performs implicit Save or Publish');
   assert.deepEqual(dialogs,['confirm','alert','confirm','alert','confirm','confirm','confirm:dismiss','confirm']);
   assert.deepEqual(errors,[]);
+
+  // A mobile multi-selection is scoped to the page whose nodes it contains.
+  // A successful page switch must close that transient mode before rendering
+  // the next Page Model; an Escape on the new page must never resurrect stale
+  // IDs from the previously active page.
+  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  const mobileErrors=[];mobile.on('pageerror',error=>mobileErrors.push(error.message));
+  await mobile.goto(`http://127.0.0.1:${server.address().port}/editor-v2/index.html`);
+  await mobile.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Mentve'&&document.querySelector('#pageSelect')?.value==='page-a');
+  const touch={pointerId:17,pointerType:'touch',isPrimary:true,button:0,buttons:1,clientX:24,clientY:24};
+  const longPressNode=async id=>{
+    const node=mobile.locator(`#canvas .node[data-node-id="${id}"]`);
+    await node.dispatchEvent('pointerdown',touch);
+    await mobile.waitForTimeout(500);
+    await node.dispatchEvent('pointerup',{...touch,buttons:0});
+    await mobile.waitForTimeout(20);
+  };
+  const tapNode=async id=>{
+    const node=mobile.locator(`#canvas .node[data-node-id="${id}"]`);
+    await node.dispatchEvent('pointerdown',touch);
+    await node.dispatchEvent('pointerup',{...touch,buttons:0});
+    await mobile.waitForTimeout(20);
+  };
+  await longPressNode(nodeA);
+  await tapNode(pageAOtherId);
+  assert.equal(await mobile.locator('#mobileSelectionCount').textContent(),'2 elem kijelölve','the mobile fixture starts with a real two-node selection on page A');
+  await mobile.locator('#pageSelect').selectOption(pageB.id);
+  await mobile.waitForFunction(id=>document.querySelector('.page-canvas')?.getAttribute('data-page-id')===id&&document.querySelector('#saveStatus')?.textContent==='Mentve',pageB.id);
+  assert.equal(await mobile.locator('#mobileMultiSelectBar').isHidden(),true,'a successful page switch exits page-scoped mobile multi-select');
+  assert.equal(await mobile.locator(`#canvas .node[data-node-id="${nodeA}"],#canvas .node[data-node-id="${pageAOtherId}"]`).count(),0,'page A nodes are absent from page B Canvas');
+  assert.equal(await mobile.locator(`#layersTree .layer-row[aria-selected="true"][data-node-id="${nodeA}"],#layersTree .layer-row[aria-selected="true"][data-node-id="${pageAOtherId}"]`).count(),0,'page A selection IDs do not leak into page B Layers');
+  await longPressNode(pageBNodeId);
+  assert.equal(await mobile.locator('#mobileMultiSelectBar').isHidden(),false,'a new long press can start a fresh selection on page B');
+  if(await mobile.locator('#rightDock').evaluate(dock=>dock.classList.contains('closed')))await mobile.locator('#openInspector').click();
+  assert.equal(await mobile.locator(`#canvas .node[data-node-id="${pageBNodeId}"]`).evaluate(node=>node.classList.contains('selected')),true,'page B Canvas reflects the fresh page-local selection');
+  assert.equal(await mobile.locator(`#layersTree .layer-row[data-node-id="${pageBNodeId}"]`).getAttribute('aria-selected'),'true','page B Layers reflects the fresh page-local selection');
+  assert.equal(await mobile.locator('#inspectorBody .inspector-selection b').textContent(),'B mobil kijelölés','the Inspector follows page B rather than the previous page selection');
+  await mobile.keyboard.press('Escape');
+  assert.equal(await mobile.locator('#mobileMultiSelectBar').isHidden(),true,'Escape cancels only the current page B selection');
+  assert.equal(await mobile.locator(`#layersTree .layer-row[aria-selected="true"][data-node-id="${nodeA}"],#layersTree .layer-row[aria-selected="true"][data-node-id="${pageAOtherId}"]`).count(),0,'Escape cannot restore stale page A selection IDs');
+  assert.equal(requests.filter(request=>request.method==='POST').length,0,'page-scoped mobile selection and Escape do not Save or Publish');
+  assert.deepEqual(mobileErrors,[]);
 });
