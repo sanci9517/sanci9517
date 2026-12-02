@@ -1,0 +1,81 @@
+{
+  "schema_version": 1,
+  "kind": "scoped-editor-runtime-regression-and-release-evidence",
+  "plan_cursor": "77.44.7.D",
+  "feature": "EDT-014 fresh revision cursor for draft rollback after save/publish",
+  "status": "AUTOMATED_ACCEPTANCE_PASS; RELEASE_PENDING",
+  "observed_at_utc": "2026-12-02T19:33Z",
+  "defect": {
+    "description": "After one or more successful page saves or publishes, rollbackToRevision() used revisionHistory[0] from the page-load snapshot as expectedVersion. Because save() updated page metadata but not the in-memory revision list, the UI sent a stale expectedVersion and the route correctly returned REVISION_CONFLICT for a valid rollback.",
+    "fix": "On each successful Save/Publish response for the still-active page, prepend its committed revisionId/version/note and cap the in-memory list at 30. A response for a page that is no longer active does not alter the current page revision list.",
+    "cache_token": "20261202-edt014-rollback-current-revision-v1"
+  },
+  "changed_paths": [
+    "public/editor-v2/app.js",
+    "public/editor-v2/index.html",
+    "tests/browser/editor-layer-rename-draft.test.js",
+    "tests/editor-public-asset-cache-bust.test.js",
+    "docs/creator-master/part-04-of-12.md",
+    "docs/evidence/feature-traceability.json",
+    "docs/evidence/editor-d06-edt014-rollback-current-revision-2026-12-02.json"
+  ],
+  "regression": {
+    "test": "tests/browser/editor-layer-rename-draft.test.js",
+    "result": "PASS, 2/2 Chromium at 390px and 1366px",
+    "assertion": "After Save/Publish and intervening draft saves through v7, the rollback PUT body targets revision v1 with expectedVersion=7; older snapshots previously supplied v2.",
+    "save_publish": "Existing test also asserts save uses publish:false and does not replace the published document; Publish stays an explicit separate action."
+  },
+  "checks": {
+    "typecheck": "PASS: npm run typecheck",
+    "editor_unit_contract": "PASS: npm run test:editor, all 37 Editor unit/contract modules, 14 preference route tests, and 4 test-runner contract tests passed.",
+    "cache_token": "PASS: node tests/editor-public-asset-cache-bust.test.js, 6/6",
+    "canonical_plan": "PASS: scripts/check-canonical-plan.py, 13 master components and 396 feature mappings; acceptance remains NOT_CERTIFIED.",
+    "plan_contract": "PASS: tests/plan-contract.test.py, 17/17 after refreshing traceability for the source change.",
+    "traceability": "PASS: scripts/build-feature-traceability.py --check, 396/396; acceptance NOT_CERTIFIED.",
+    "migration_safety": "PASS: deploy:safe migration-safety gate; no D1 migration is applied.",
+    "wrangler_dry_run": "PASS: Wrangler 4.130.0 read 244 public assets (751.67 KiB / 183.17 KiB gzip); dry-run exited 0 and performed no deployment.",
+    "full_browser_suite": "NOT RUN; targeted changed regression only."
+  },
+  "production_preflight": {
+    "method": "Cloudflare D1 Query API, SELECT-only; no remote migration listing",
+    "database": "sanci9517-db",
+    "sql": "SELECT COUNT(*) AS applied_migrations, MAX(name) AS latest_migration FROM d1_migrations;",
+    "result": {
+      "applied_migrations": 40,
+      "latest_migration": "0034_editor_components_site_registry.sql",
+      "rows_read": 40,
+      "rows_written": 0,
+      "changes": 0,
+      "changed_db": false,
+      "size_after": 3932160
+    },
+    "d1_mutation": false,
+    "r2_operation": false,
+    "observed_at_utc": "2026-12-02T19:31Z"
+  },
+  "dependency_audit": {
+    "production_dependencies": "PASS: npm audit --omit=dev found 0 vulnerabilities.",
+    "all_dependencies": "5 high findings in the development/build-tool dependency tree (miniflare, sharp, undici, wrangler, ws); npm reports no automatic fix for direct wrangler/miniflare/sharp. No dependency change made in this scoped fix."
+  },
+  "release": {
+    "runtime_commit": "PENDING",
+    "fast_forward_push": "PENDING",
+    "hosted_ci": "PENDING",
+    "cloudflare_build": "PENDING",
+    "production_health_asset_smoke": "PENDING",
+    "production_traffic": "PENDING"
+  },
+  "scope": {
+    "edt_014": "IN PROGRESS / NOT CERTIFIED",
+    "hidden_visibility_publish_rollback_parity": "OPEN",
+    "manual_physical_acceptance": "DEFERRED until complete Visual Editor scope",
+    "d_06": "OPEN / NOT CERTIFIED",
+    "full_d_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "save_publish_separation": "preserved and exercised; Save remains draft-only, Publish explicit"
+  },
+  "cost": {
+    "new_paid_cost_huf": 0,
+    "new_paid_services": false
+  }
+}

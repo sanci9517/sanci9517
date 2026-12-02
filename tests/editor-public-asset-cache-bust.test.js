@@ -40,7 +40,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const recoveryVersion='20261202-persistent-components-v1';
   const editorEntryVersion='20261202-editor-advanced-v1';
   const editorScriptVersion='20261202-persistent-components-v1';
-  const editorAppToken='20261202-edt013-mobile-page-switch-reset-v2';
+  const editorAppToken='20261202-edt014-rollback-current-revision-v1';
   const formInspectorVersion='20261202-editor-advanced-v1';
   const authoredContentVersion='20261202-persistent-components-v1';
   const pageInteractionControlsVersion='20261127-edt039-form-submit-controls-v1';
@@ -157,7 +157,7 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const domIdVersion='20261125-d06-authored-carousel-slide-semantics-v1';
   const editorEntryVersion='20261202-editor-advanced-v1';
   const editorScriptVersion='20261202-persistent-components-v1';
-  const editorAppToken='20261202-edt013-mobile-page-switch-reset-v2';
+  const editorAppToken='20261202-edt014-rollback-current-revision-v1';
   const mediaPlaybackVersion='20261125-forms-service-v1';
   const publicRendererVersion='20261202-persistent-components-v1';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionVersion}`));

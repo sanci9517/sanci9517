@@ -33,7 +33,7 @@ for(const width of [390,1366])test(`layer rename pending draft survives save, pu
  execute(model,{type:'selection.set',payload:{ids:[id],primaryId:id}});
  const otherPage=createPage({name:'Másik',slug:'other'}),otherDocument=createDocument(otherPage);
  let draft=structuredClone(model.document),published=structuredClone(draft),version=2,hold=false,releaseResponse=null,onRequest=()=>{};
- let holdLoad=false,releaseLoad=null,onLoad=()=>{},holdRollback=false,releaseRollback=null,onRollback=()=>{},rollbackRequests=0;
+ let holdLoad=false,releaseLoad=null,onLoad=()=>{},holdRollback=false,releaseRollback=null,onRollback=()=>{},rollbackRequests=0,rollbackBodies=[];
  t.after(()=>{releaseResponse?.();releaseLoad?.();releaseRollback?.()});
  const posts=[],errors=[],publicDir=resolve(import.meta.dirname,'../../public');
  const server=createServer(async(req,res)=>{
@@ -44,7 +44,7 @@ for(const width of [390,1366])test(`layer rename pending draft survives save, pu
     if(url.searchParams.get('pageId')===otherPage.id){if(holdLoad){holdLoad=false;await new Promise(resolve=>{releaseLoad=resolve;onLoad()});releaseLoad=null}return json({ok:true,data:{page:{id:otherPage.id,document:otherDocument},revisions:[{id:'other-revision',version:1}]}})}
     return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version},{id:'revision-old',version:1}]}});
    }
-   if(req.method==='PUT'){rollbackRequests++;if(holdRollback){holdRollback=false;await new Promise(resolve=>{releaseRollback=resolve;onRollback()});releaseRollback=null}return json({ok:true,data:{}})}
+   if(req.method==='PUT'){let rollbackBody='';for await(const chunk of req)rollbackBody+=chunk;rollbackBodies.push(JSON.parse(rollbackBody));rollbackRequests++;if(holdRollback){holdRollback=false;await new Promise(resolve=>{releaseRollback=resolve;onRollback()});releaseRollback=null}return json({ok:true,data:{}})}
    let body='';for await(const chunk of req)body+=chunk;const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
    if(hold){hold=false;await new Promise(resolve=>{releaseResponse=resolve;onRequest()});releaseResponse=null}
    if(request.publish)published=structuredClone(draft);return json({ok:true,data:{pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
@@ -216,6 +216,7 @@ for(const width of [390,1366])test(`layer rename pending draft survives save, pu
  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#revision')?.textContent?.includes('7'));
  holdRollback=true;const rollbackStarted=new Promise(resolve=>{onRollback=resolve});
  editor.once('dialog',dialog=>dialog.accept());await editor.locator('.revision-restore').last().evaluate(button=>button.click());await rollbackStarted;
+ assert.equal(rollbackBodies.length,1);assert.equal(rollbackBodies[0].version,1);assert.equal(rollbackBodies[0].expectedVersion,7,'rollback sends the latest saved version, not the stale version list loaded at editor start');
  await open();await field.fill('Visszaállítás közbeni név');releaseRollback();
  await editor.waitForFunction(()=>!document.querySelector('#revisionConflict')?.hidden);
  assert.equal(await row.locator('strong').textContent(),'Visszaállítás közbeni név','rollback response preserves a later pending rename');
