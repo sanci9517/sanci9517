@@ -394,7 +394,15 @@ test('EDT-039 page actions and EDT-040 motion save as draft, preview safely, and
   await editorNode(tabsId).evaluate(el=>el.click());
   const deleteTarget=editor.locator(`[data-inspector-command="element.delete"][data-inspector-node-id="${tabsId}"]`);
   assert.equal(await deleteTarget.isEnabled(),true,'a normal target can be deleted from the Inspector');
-  await deleteTarget.click();
+  let deletionPrompt='';
+  const requestsBeforeDelete=posts.length;
+  const dismissDeletion=editor.waitForEvent('dialog').then(async dialog=>{deletionPrompt=dialog.message();await dialog.dismiss()});
+  await deleteTarget.click();await dismissDeletion;
+  assert.match(deletionPrompt,/1 elem.*piszkozat.*külön Publish/s,'Inspector deletion explains the draft-only effect before changing the page');
+  await editorNode(tabsId).waitFor({state:'attached'});
+  assert.equal(posts.length,requestsBeforeDelete,'canceling Inspector deletion performs no draft or publish request');
+  const acceptDeletion=editor.waitForEvent('dialog').then(dialog=>dialog.accept());
+  await deleteTarget.click();await acceptDeletion;
   await editorNode(tabsId).waitFor({state:'detached'});
   assert.equal(await editor.locator('.page-interaction-inspector').count(),0,'deletion removes the dangling Page Action instead of leaving a broken Inspector');
   await editor.locator('#undo').click();

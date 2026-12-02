@@ -341,7 +341,8 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
 
   // The Editor's page Save remains a draft-only removal; only page Publish revokes the live binding.
   await insertedNode.click();
-  await editor.keyboard.press('Delete');
+  const deleteConfirmation=editor.waitForEvent('dialog').then(dialog=>dialog.accept());
+  await editor.keyboard.press('Delete');await deleteConfirmation;
   await editor.waitForFunction(() => document.querySelectorAll('.page-canvas .node[data-content-type="form"]').length === 0);
   await editor.locator('#save').click();
   await editor.waitForFunction(() => document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));

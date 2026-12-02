@@ -284,7 +284,7 @@ A 63.23 összesített ID-csoportjait ez a mátrix az EDT minden egyes stabil ID-
 | EDT-008 | EDITOR / canvas pointer handlers | Részleges UI-alap | Drag/drop, pointer cancel, touch, locked node, nested target és save round-trip E2E. |
 | EDT-009 | EDITOR / geometry/resize | Részleges UI-alap | Min/max constraints, aspect ratio, keyboard resize és responsive overrides. |
 | EDT-010 | EDITOR / canvas geometry | Nincs teljes snap/grid acceptance bizonyíték | Alignment guides, snap thresholds, grid toggle és keyboard alternative. |
-| EDT-011 | EDITOR / commands reorder/reparent/duplicate/delete | Core command/test alap létezik | UI-műveletek, törlés megerősítése/undo, cross-parent rules és subtree edge case. |
+| EDT-011 | EDITOR / commands reorder/reparent/duplicate/delete | Core command/test alap létezik; subtree delete confirmation + cancel/undo/redo/Save≠Publish böngészős elfogadás részlegesen igazolt | Duplicate/reorder/reparent UI, teljes cross-parent/cycle/locked/asset-reference mátrix és mély subtree edge case. |
 | EDT-012 | EDITOR / layer tree | Részleges UI-alap | Expand/collapse persistence, empty container és deep hierarchy. |
 | EDT-013 | EDITOR / selection state + canvas/layers | Részleges UI-alap | Canvas↔layer↔Inspector sync, stale selection és deleted node recovery. |
 | EDT-014 | EDITOR / lock command + Inspector | Lock UI, eszközönkénti visibility Inspector/Rétegek kapcsoló és Rétegek keyboard move/indent/outdent elérhető; visibility lifecycle és keyboard/desktop/touch hierarchy lifecycle Chromiumon igazolt; keyboard runtime Worker 3730-on 100%-on, health és asset hash ellenőrizve | Layer rename, további lock/ancestor edge case és fizikai eszköz acceptance nyitott; visibility parity és keyboard mozgás forrás + Chromium tesztek + éles asset hash alapján igazolt. |
@@ -1067,15 +1067,15 @@ Az alábbi rövidített kártyák mindegyike név szerint lefedi a 26.1 kötelez
 - **Kanonikus owner / adatforrás:** EDITOR / commands.js Page Model node tree.
 - **Séma / invariánsok:** duplicate minden subtree ID-t újraoszt; root nem törölhető/reparentelhető; cycle és invalid container tiltott.
 - **Jogosultság:** UI command nem jogosít backend adatokra; page/site scope mentéskor kötelező.
-- **API/command:** element.duplicate/delete, hierarchy.reorder/reparent; UI action coverage és destructive confirmation nyitott.
+- **API/command:** element.duplicate/delete, hierarchy.reorder/reparent; subtree delete UI confirmation is implemented for Canvas/keyboard/multi-select and Inspector paths.
 - **Függőségek:** EDT-001–006/008/012–014/028–031.
-- **UI-állapotok:** valid/invalid target, locked/root, delete confirm, undo/redo, save conflict.
-- **Biztonság/adatvédelem:** subtree törlés, hivatkozott assetek és invalid nested model; usage map és safe delete külön nyitott.
-- **Tesztcsomag:** core.test.js reparent/reorder/duplicate teszteket tartalmaz; UI confirmation és full subtree edge matrix nincs bizonyítva.
-- **Elfogadás:** subtree duplicate új ID-kkel → reorder/reparent → delete → undo/redo → save/reload és invariáns ellenőrzés.
-- **Bizonyíték:** commands.js és core.test.js; browser/E2E evidence nincs rögzítve.
-- **Visszaállítás:** undo/redo snapshot; törlés utáni external asset cleanup nem történhet ellenőrizetlenül.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; UI coverage, confirm, lock/cycle/asset-reference edge cases.
+- **UI-állapotok:** deletion confirm/cancel, locked/root refusal, undo/redo, save conflict; valid/invalid reorder and reparent UI targets remain open.
+- **Biztonság/adatvédelem:** delete confirmation counts the complete descendant subtree, cancel causes no write, and public state remains unchanged until Publish. Asset-usage validation/cleanup and full invalid nested-model matrix remain open; deletion never triggers external asset cleanup.
+- **Tesztcsomag:** `editor-canvas-keyboard-move.test.js` now verifies single/multi selection confirmation, subtree deletion, cancel, undo/redo and Save≠Publish; `editor-page-interactions.test.js` verifies Inspector cancellation/acceptance without a request on cancel. Responsive alignment-menu reachability shares the same release slice and has a dedicated five-case Chromium layout matrix.
+- **Elfogadás:** subtree delete confirm/cancel → undo/redo → save/reload → explicit Publish is locally browser-tested. Duplicate/reorder/reparent UI and the full cross-parent/cycle/locked/asset-reference matrix still require separate acceptance.
+- **Bizonyíték:** `docs/evidence/editor-d06-edt011-delete-confirmation-responsive-toolbar-2026-12-02.json`; local Chromium and unit evidence is recorded, exact-source hosted CI and production release are separate gates.
+- **Visszaállítás:** undo/redo snapshot; subtree cancel causes no mutation; external asset cleanup remains outside this command.
+- **Státusz / ismert probléma / következő lépés:** PARTIALLY IMPLEMENTED / TARGETED LOCAL ACCEPTANCE PASS; exact-source CI and release are pending. Continue the remaining hierarchy UI/matrix work; keep EDT-011, D-06 and the full Editor OPEN / NOT CERTIFIED.
 
 #### EDT-012 — Layer tree és hierarchianavigáció
 - **Felhasználói eredmény:** a felhasználó áttekintheti a nested elemeket és kiválaszthatja a megfelelő réteget.

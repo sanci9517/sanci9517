@@ -24,13 +24,14 @@ function server(){return createServer(async(req,res)=>{
 async function audit(page,label){
   const issues=await page.evaluate(selector=>{
     const errors=[];
-    const visible=el=>{if(el.matches('.dock-resizer'))return false;/* Resize handles intentionally overlay dock edges. */const s=getComputedStyle(el);const r=el.getBoundingClientRect();if(s.visibility==='hidden'||s.display==='none'||r.width<=0||r.height<=0||!el.getClientRects().length)return false;const menu=el.closest('.more-actions-menu');const scroller=el.closest('.dock-content,.tool-rail,.more-actions-menu');if(scroller){const c=scroller.getBoundingClientRect();if(r.bottom<=c.top||r.top>=c.bottom||r.right<=c.left||r.left>=c.right)return false;if(menu&&(r.top<c.top||r.bottom>c.bottom||r.left<c.left||r.right>c.right))return false}return true};
+    const visible=el=>{if(el.matches('.dock-resizer'))return false;/* Resize handles intentionally overlay dock edges. */const s=getComputedStyle(el);const r=el.getBoundingClientRect();if(s.visibility==='hidden'||s.display==='none'||r.width<=0||r.height<=0||!el.getClientRects().length)return false;const menu=el.closest('.more-actions-menu,.canvas-alignment-popover');const scroller=el.closest('.dock-content,.tool-rail,.more-actions-menu,.canvas-alignment-popover');if(scroller){const c=scroller.getBoundingClientRect();if(r.bottom<=c.top||r.top>=c.bottom||r.right<=c.left||r.left>=c.right)return false;if(menu&&(r.top<c.top||r.bottom>c.bottom||r.left<c.left||r.right>c.right))return false}return true};
     const sheetOpen=innerWidth<=1024 && document.querySelector('.workspace')?.matches('.left-open,.right-open');
     const menuOpen=innerWidth<=1024 && document.querySelector('.more-actions')?.open;
+    const alignmentOpen=document.querySelector('.canvas-alignment-menu')?.open;
     // An open mobile drawer intentionally covers the canvas and its toolbar.
-    const nodes=[...document.querySelectorAll(selector)].filter(el=>visible(el)&&!((sheetOpen||menuOpen)&&el.closest('.canvas-toolbar')));
+    const nodes=[...document.querySelectorAll(selector)].filter(el=>visible(el)&&!((sheetOpen||menuOpen||alignmentOpen)&&el.closest('.canvas-toolbar')));
     for(const id of ['save','publish'])if(!visible(document.getElementById(id)))errors.push(`${id} not visible`);
-    const boxes=nodes.map(el=>{const box=el.getBoundingClientRect(),clip=el.closest('.dock-content,.tool-rail,.more-actions-menu')?.getBoundingClientRect();const r=clip?{left:Math.max(box.left,clip.left),right:Math.min(box.right,clip.right),top:Math.max(box.top,clip.top),bottom:Math.min(box.bottom,clip.bottom),width:Math.max(0,Math.min(box.right,clip.right)-Math.max(box.left,clip.left)),height:Math.max(0,Math.min(box.bottom,clip.bottom)-Math.max(box.top,clip.top))}:box;if(clip){r.x=r.left;r.y=r.top}return {id:el.id||el.textContent.trim().slice(0,25),el,r}});
+    const boxes=nodes.map(el=>{const box=el.getBoundingClientRect(),clip=el.closest('.dock-content,.tool-rail,.more-actions-menu,.canvas-alignment-popover')?.getBoundingClientRect();const r=clip?{left:Math.max(box.left,clip.left),right:Math.min(box.right,clip.right),top:Math.max(box.top,clip.top),bottom:Math.min(box.bottom,clip.bottom),width:Math.max(0,Math.min(box.right,clip.right)-Math.max(box.left,clip.left)),height:Math.max(0,Math.min(box.bottom,clip.bottom)-Math.max(box.top,clip.top))}:box;if(clip){r.x=r.left;r.y=r.top}return {id:el.id||el.textContent.trim().slice(0,25),el,r}});
     const width=document.documentElement.clientWidth;
     if(document.documentElement.scrollWidth>width+1)errors.push(`document horizontal overflow ${document.documentElement.scrollWidth}>${width}`);
     for(const {id,el,r} of boxes){
@@ -38,10 +39,10 @@ async function audit(page,label){
       if(innerWidth<=1024 && el.closest('.topbar,.mobile-bottom-bar') && (r.width<43||r.height<43))errors.push(`${id||el.tagName} touch target <44px (${r.width.toFixed(1)}×${r.height.toFixed(1)} at ${r.x.toFixed(1)},${r.y.toFixed(1)})`);
       const parent=el.closest('.topbar,.canvas-toolbar,.mobile-bottom-bar');
       const p=parent?.getBoundingClientRect();
-      if(p&&!el.closest('.more-actions-menu')&&(r.left<p.left-1||r.right>p.right+1||r.top<p.top-1||r.bottom>p.bottom+1))errors.push(`${id} clipped by ${parent.className}`);
-      const scroller=el.closest('.dock-content');
+      if(p&&!el.closest('.more-actions-menu,.canvas-alignment-popover')&&(r.left<p.left-1||r.right>p.right+1||r.top<p.top-1||r.bottom>p.bottom+1))errors.push(`${id} clipped by ${parent.className}`);
+      const scroller=el.closest('.dock-content,.canvas-alignment-popover');
       const s=scroller?.getBoundingClientRect();
-      if(s&&(r.left<s.left-1||r.right>s.right+1||r.top<s.top-1||r.bottom>s.bottom+1))errors.push(`${id} clipped by dock scroll viewport`);
+      if(s&&(r.left<s.left-1||r.right>s.right+1||r.top<s.top-1||r.bottom>s.bottom+1))errors.push(`${id} clipped by ${scroller.className} scroll viewport`);
       const center=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);
       if(!el.contains(center)&&!center?.contains(el)){const blocker=center?.getBoundingClientRect();errors.push(`${id} blocked at center by ${center?.id||center?.className||center?.tagName} (target ${JSON.stringify({x:r.x,y:r.y,width:r.width,height:r.height})}; blocker ${blocker&&JSON.stringify({x:blocker.x,y:blocker.y,width:blocker.width,height:blocker.height})})`)}
     }
@@ -62,11 +63,35 @@ async function audit(page,label){
   assert.deepEqual(issues,[],label+': '+issues.join('; ')+(diagnostics.length?` | geometry ${JSON.stringify(diagnostics)}`:''));
 }
 
+async function auditAlignmentMenu(page,label){
+  for(const id of ['canvasGridToggle','canvasSnapToggle','canvasGuidesToggle','resetCanvasAlignment']){
+    const control=page.locator('#'+id);await control.scrollIntoViewIfNeeded();
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    const geometry=await control.evaluate(el=>{const r=el.getBoundingClientRect(),menu=el.closest('.canvas-alignment-popover').getBoundingClientRect(),bar=document.querySelector('.mobile-bottom-bar'),barRect=bar&&getComputedStyle(bar).display!=='none'?bar.getBoundingClientRect():null,hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {viewport:{width:innerWidth,height:innerHeight},control:{left:r.left,right:r.right,top:r.top,bottom:r.bottom},menu:{left:menu.left,right:menu.right,top:menu.top,bottom:menu.bottom},bar:barRect&&{top:barRect.top},reachable:!!hit&&(hit===el||el.contains(hit))}});
+    assert.ok(geometry.control.left>=geometry.menu.left-1&&geometry.control.right<=geometry.menu.right+1&&geometry.control.top>=geometry.menu.top-1&&geometry.control.bottom<=geometry.menu.bottom+1,`${id} remains inside the scrollable alignment menu at ${label}: ${JSON.stringify(geometry)}`);
+    assert.ok(geometry.control.left>=-1&&geometry.control.right<=geometry.viewport.width+1&&geometry.control.top>=-1&&geometry.control.bottom<=geometry.viewport.height+1,`${id} stays inside the viewport at ${label}: ${JSON.stringify(geometry)}`);
+    assert.equal(geometry.reachable,true,`${id} remains pointer reachable at ${label}: ${JSON.stringify(geometry)}`);
+    if(geometry.bar)assert.ok(geometry.menu.bottom<=geometry.bar.top-1,`alignment menu stays above the fixed mobile bar at ${label}: ${JSON.stringify(geometry)}`);
+    if(id!=='resetCanvasAlignment'){
+      const before=await control.getAttribute('aria-pressed');
+      await control.click();
+      assert.notEqual(await control.getAttribute('aria-pressed'),before,`${id} changes its setting through a real pointer interaction at ${label}`);
+    }else{
+      await control.click();
+      assert.equal(await page.locator('#canvasGridToggle').getAttribute('aria-pressed'),'false','reset restores the disabled grid default');
+      assert.equal(await page.locator('#canvasSnapToggle').getAttribute('aria-pressed'),'true','reset restores the enabled snap default');
+      assert.equal(await page.locator('#canvasGuidesToggle').getAttribute('aria-pressed'),'true','reset restores the enabled guide default');
+    }
+  }
+}
+
 test('D-035 mobile toolbar and drawer CSS keeps bottom spacing coupled to the safe-area inset',async()=>{
   // Chromium cannot synthesize a non-zero iOS safe-area inset. Keep the
   // production CSS contract here and leave physical-device confirmation to
   // the consolidated full-Editor acceptance pass.
   const css=await readFile(resolve(root,'editor-v2/editor-refresh.css'),'utf8');
+  assert.match(css,/\.canvas-alignment-menu:not\(\[open\]\)\s+\.canvas-alignment-popover\s*\{[^}]*display:\s*none/s,
+    'closed alignment settings do not reserve or expose their interactive controls');
   assert.match(css,/\.mobile-bottom-bar\s*\{[^}]*bottom:\s*calc\(8px\s*\+\s*env\(safe-area-inset-bottom,\s*0px\)\)/s,
     'the fixed action bar reserves the OS bottom safe area');
   assert.match(css,/\.left-dock:not\(\.closed\),\s*\.right-dock:not\(\.closed\)\s*\{[^}]*bottom:\s*calc\(124px\s*\+\s*env\(safe-area-inset-bottom,\s*0px\)\)/s,
@@ -90,6 +115,10 @@ test('D-035 mobile touch viewports keep toolbar, Inspector, and scrim controls r
       assert.equal(await page.evaluate(()=>matchMedia('(pointer: coarse)').matches),true,
         `${viewport.width}×${viewport.height} runs as a touch device`);
       await audit(page,`${viewport.width}×${viewport.height} touch / closed`);
+      await page.locator('#canvasAlignmentMenu').tap();
+      await page.waitForFunction(()=>document.querySelector('.canvas-alignment-menu')?.open&&document.querySelector('.canvas-alignment-popover')?.style.position==='fixed');
+      await auditAlignmentMenu(page,`${viewport.width}×${viewport.height} touch`);
+      await page.locator('#canvasAlignmentMenu').tap();
       await page.locator('#openInspector').tap();
       const geometry=await page.evaluate(()=>{
         const rect=selector=>{const r=document.querySelector(selector).getBoundingClientRect();return {top:r.top,bottom:r.bottom}};
@@ -127,6 +156,12 @@ test('Editor shell has no inaccessible or overlapping controls across widths and
     await page.locator('#pageSelect').evaluate(el=>{el.innerHTML='<option>Rendkívül hosszú magyar oldalcím és állapotjelzés</option>'});
     await page.locator('#saveStatus').evaluate(el=>{el.textContent='A mentés folyamatban, kérjük várj a visszajelzésre'});
     await audit(page,`${width}px/${zoom*100}% closed`);
+    if(zoom===1&&[1920,390,320].includes(width)){
+      await page.locator('#canvasAlignmentMenu').click();
+      await page.waitForFunction(()=>document.querySelector('.canvas-alignment-menu')?.open&&document.querySelector('.canvas-alignment-popover')?.style.position==='fixed');
+      await auditAlignmentMenu(page,`${width}px desktop/tablet alignment`);
+      await page.locator('#canvasAlignmentMenu').click();
+    }
     if(zoom===1&&[1440,768,390].includes(width))await page.screenshot({path:`/tmp/editor-issue42-${width}-closed.png`,fullPage:true});
     if(zoom===1){
       await page.locator('#editorMenu').click();
@@ -240,6 +275,10 @@ test('Editor shell remains usable at an effective 200% zoom and short viewport',
   await page.waitForSelector('#editorMenu');
   assert.equal(await page.evaluate(()=>[innerWidth,innerHeight].join('×')),'720×450','effective viewport represents 200% zoom of the desktop baseline');
   await audit(page,'200% effective zoom / closed shell');
+  await page.locator('#canvasAlignmentMenu').click();
+  await page.waitForFunction(()=>document.querySelector('.canvas-alignment-menu')?.open&&document.querySelector('.canvas-alignment-popover')?.style.position==='fixed');
+  await auditAlignmentMenu(page,'720×450 / 200% effective zoom');
+  await page.locator('#canvasAlignmentMenu').click();
   await page.locator('#editorMenu').click();
   await audit(page,'200% effective zoom / navigation drawer');
   const rail=page.locator('.tool-rail');

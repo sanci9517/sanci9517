@@ -184,6 +184,20 @@ function isCanvasDeleteShortcut(event){
  if(active?.closest('a,button,summary,video,audio,[role="button"]')&&!active.closest('.layer-row,.canvas-keyboard-move,.canvas-resize-handle'))return false;
  return Boolean(state?.selection?.ids?.length&&(document.activeElement===document.body||active?.closest('#canvas,#layersTree')));
 }
+function nodeDeletionCount(current,rootIds){
+ const pending=[...rootIds],visited=new Set();
+ while(pending.length){
+  const id=pending.pop();if(visited.has(id))continue;
+  const node=current?.nodes?.[id];if(!node)continue;
+  visited.add(id);pending.push(...(Array.isArray(node.children)?node.children:[]));
+ }
+ return visited.size;
+}
+function confirmNodeDeletion(current,rootIds){
+ const count=nodeDeletionCount(current,rootIds);if(!count)return false;
+ const target=rootIds.length===1?'kijelölt elemet':'kijelölt elemeket';
+ return window.confirm(`Biztosan törlöd a ${target} és a teljes al-fájukat? (${count} elem)\n\nA törlés a piszkozatot módosítja. A nyilvános oldal csak külön Publish után változik.`);
+}
 function deleteSelectedNodes(){
  if(!state||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return false;
  const current=page(),ids=state.selection.ids||[],roots=selectedClipboardRoots(current,ids);
@@ -192,6 +206,7 @@ function deleteSelectedNodes(){
  })){
    setStatus('A gyökér-, zárolt vagy nem törölhető kijelölés változatlan maradt.');return false;
  }
+ if(!confirmNodeDeletion(current,roots)){setStatus('A törlés megszakítva.');return false}
  const focusId=current.nodes[roots[0]]?.parentId||current.rootId;
  try{
    executeBatch(state,roots.map(nodeId=>({type:'element.delete',payload:{nodeId}})),{label:'Kijelölt elemek törlése',atomic:true});
@@ -357,6 +372,24 @@ function syncCanvasAlignmentControls(){
  }
  const canvasPage=canvas.querySelector('.page-canvas');if(canvasPage)syncCanvasAlignmentView(canvasPage);
 }
+function positionCanvasAlignmentPopover(){
+ const menu=$('.canvas-alignment-menu'),popover=menu?.querySelector('.canvas-alignment-popover'),summary=menu?.querySelector('summary');
+ if(!menu?.open||!popover||!summary)return;
+ const anchor=summary.getBoundingClientRect(),toolbar=menu.closest('.canvas-toolbar')?.getBoundingClientRect();
+ if(!toolbar)return;
+ const compact=matchMedia('(max-width: 1024px)').matches;
+ const availableWidth=Math.max(1,innerWidth-16),width=compact?Math.min(toolbar.width,availableWidth):Math.min(460,availableWidth);
+ Object.assign(popover.style,{position:'fixed',left:'8px',top:'0px',right:'auto',bottom:'auto',width:`${width}px`,maxHeight:'none',overflowY:'visible'});
+ const desiredHeight=popover.scrollHeight,headerBottom=$('.topbar')?.getBoundingClientRect().bottom??0;
+ const actionBar=$('.mobile-bottom-bar'),actionBarTop=compact&&actionBar&&getComputedStyle(actionBar).display!=='none'?actionBar.getBoundingClientRect().top:innerHeight;
+ const belowSpace=Math.max(0,actionBarTop-anchor.bottom-12),aboveSpace=Math.max(0,anchor.top-headerBottom-12);
+ const placement=desiredHeight<=belowSpace?'below':desiredHeight<=aboveSpace?'above':belowSpace>=aboveSpace?'below':'above';
+ const room=placement==='below'?belowSpace:aboveSpace,maxHeight=Math.max(44,Math.min(desiredHeight,room));
+ const top=placement==='below'?Math.min(anchor.bottom+6,actionBarTop-maxHeight-8):Math.max(headerBottom+6,anchor.top-maxHeight-6);
+ const left=Math.max(8,Math.min(anchor.right-width,innerWidth-width-8));
+ popover.style.left=`${left}px`;popover.style.top=`${top}px`;popover.style.maxHeight=`${maxHeight}px`;popover.style.overflowY=desiredHeight>maxHeight?'auto':'visible';
+}
+function resetCanvasAlignmentPopoverPosition(){const popover=$('.canvas-alignment-menu .canvas-alignment-popover');if(popover)popover.removeAttribute('style')}
 function setCanvasAlignmentPreferenceOwner(userId){
  canvasAlignmentPreferences=readCanvasAlignmentPreferences(userId);
  syncCanvasAlignmentControls();
@@ -1916,7 +1949,7 @@ function renderInspector(){
     inspector.append(renderAccessibilityInspector(node),renderStatesInspector(node));
     inspector.append(field('Node ID',node.id,()=>{},true),field('Típus',node.type,()=>{},true),field('Szülő ID',node.parentId||'',()=>{},true));
   }
-  const actions=document.createElement('div');actions.className='inspector-actions';const del=document.createElement('button');del.type='button';del.className='danger-action';del.dataset.inspectorCommand='element.delete';del.dataset.inspectorNodeId=node.id;const deleteIds=[node.id],pageNodes=page()?.nodes??{};for(let index=0;index<deleteIds.length;index++)deleteIds.push(...(pageNodes[deleteIds[index]]?.children??[]));del.dataset.inspectorKeys=JSON.stringify([...deleteIds.map(id=>`nodes.${id}`),...(node.parentId?[`nodes.${node.parentId}.children`]:[])]);del.textContent='Törlés';const lockedParent=isLockedParent(page(),node);del.disabled=node.id===page()?.rootId||isNodeEffectivelyLocked(page(),node)||lockedParent;del.title=lockedParent?'A zárolt szülő gyerekei nem törölhetők':del.disabled?'A gyökér- vagy zárolt elem nem törölhető':'Kijelölt elem törlése';del.onclick=()=>{if(!del.disabled)command('element.delete',{nodeId:node.id})};actions.append(del);inspector.append(actions);
+  const actions=document.createElement('div');actions.className='inspector-actions';const del=document.createElement('button');del.type='button';del.className='danger-action';del.dataset.inspectorCommand='element.delete';del.dataset.inspectorNodeId=node.id;const deleteIds=[node.id],pageNodes=page()?.nodes??{};for(let index=0;index<deleteIds.length;index++)deleteIds.push(...(pageNodes[deleteIds[index]]?.children??[]));del.dataset.inspectorKeys=JSON.stringify([...deleteIds.map(id=>`nodes.${id}`),...(node.parentId?[`nodes.${node.parentId}.children`]:[])]);del.textContent='Törlés';const lockedParent=isLockedParent(page(),node);del.disabled=node.id===page()?.rootId||isNodeEffectivelyLocked(page(),node)||lockedParent;del.title=lockedParent?'A zárolt szülő gyerekei nem törölhetők':del.disabled?'A gyökér- vagy zárolt elem nem törölhető':'Kijelölt elem és teljes al-fája törlése';del.onclick=()=>{if(del.disabled)return;const current=page();if(!current||!confirmNodeDeletion(current,[node.id])){if(current)setStatus('A törlés megszakítva.');return}command('element.delete',{nodeId:node.id})};actions.append(del);inspector.append(actions);
   if(effectivelyLocked){
     // Content and legacy inspectors share this boundary with typed Style fields.
     // Disable every mutation at the DOM boundary, but preserve search, category
@@ -2399,6 +2432,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  $('#copyNodes').onclick=copySelectedNodes;$('#pasteNodes').onclick=pasteSelectedNodes;$('#mobileCopyNodes').onclick=copySelectedNodes;$('#mobilePasteNodes').onclick=pasteSelectedNodes;
  $('#zoomIn').onclick=()=>changeCanvasZoom(Math.min(1.5,zoom+.1));$('#zoomOut').onclick=()=>changeCanvasZoom(Math.max(.35,zoom-.1));$('#fitCanvas').onclick=fitCanvasToViewport;
  $('#canvasGridToggle').onclick=()=>updateCanvasAlignmentPreferences({gridVisible:!canvasAlignmentPreferences.gridVisible});$('#canvasSnapToggle').onclick=()=>updateCanvasAlignmentPreferences({snapEnabled:!canvasAlignmentPreferences.snapEnabled});$('#canvasGuidesToggle').onclick=()=>updateCanvasAlignmentPreferences({guidesVisible:!canvasAlignmentPreferences.guidesVisible});$('#resetCanvasAlignment').onclick=()=>updateCanvasAlignmentPreferences({}, {reset:true});syncCanvasAlignmentControls();
+ const alignmentMenu=$('.canvas-alignment-menu');alignmentMenu?.addEventListener('toggle',()=>{if(alignmentMenu.open)requestAnimationFrame(positionCanvasAlignmentPopover);else resetCanvasAlignmentPopoverPosition()});window.addEventListener('resize',()=>{if(alignmentMenu?.open)positionCanvasAlignmentPopover()},{passive:true});window.addEventListener('scroll',()=>{if(alignmentMenu?.open)positionCanvasAlignmentPopover()},{capture:true,passive:true});
  $('#selectTool').onclick=()=>syncCanvasToolButtons('select');$('#groupSelection').onclick=()=>{if(!$('#groupSelection').disabled)command('hierarchy.group')};$('#ungroupSelection').onclick=()=>{if(!$('#ungroupSelection').disabled)command('hierarchy.ungroup')};$('#moveLayerUp').onclick=()=>{if(!$('#moveLayerUp').disabled)moveSelectedLayer('up')};$('#moveLayerDown').onclick=()=>{if(!$('#moveLayerDown').disabled)moveSelectedLayer('down')};$('#indentLayer').onclick=()=>{if(!$('#indentLayer').disabled)moveSelectedLayer('indent')};$('#outdentLayer').onclick=()=>{if(!$('#outdentLayer').disabled)moveSelectedLayer('outdent')};$('#mobileGroup').onclick=()=>{if(!$('#mobileGroup').disabled)command('hierarchy.group')};$('#mobileUngroup').onclick=()=>{if(!$('#mobileUngroup').disabled)command('hierarchy.ungroup')};$('#mobileMultiDone').onclick=()=>finishMobileMultiSelect();$('#mobileMultiCancel').onclick=()=>cancelMobileMultiSelect();$('#panTool').onclick=()=>syncCanvasToolButtons('pan');
  document.querySelectorAll('[data-device]').forEach(b=>b.onclick=()=>setDevice(b.dataset.device));
  canvas.addEventListener('click',event=>{

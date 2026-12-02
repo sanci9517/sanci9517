@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "evidence_type": "editor-d06-edt011-subtree-delete-confirmation-responsive-alignment-menu",
+  "date_utc": "2026-12-02",
+  "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+  "plan_item": "77.44.7.D / D-06 / EDT-011",
+  "branch": "v2/foundation",
+  "base_commit": "153b44a904ca66eaa5cd8a97a6bb36c2bf062bbb",
+  "implementation": {
+    "status": "PARTIALLY_IMPLEMENTED; targeted local browser acceptance passed; not yet pushed, hosted-CI-tested, or deployed",
+    "changes": [
+      "Canvas, keyboard/multi-selection, and Inspector deletion now confirm the full descendant subtree before mutation.",
+      "Cancel does not mutate or submit a draft request; accepted deletion uses the existing command/history path.",
+      "Browser coverage verifies Undo/Redo, draft Save/reload, and that only explicit Publish changes the public snapshot.",
+      "The alignment disclosure hides its panel while closed and positions the open scrollable panel within short/mobile/desktop viewports above the fixed mobile action bar."
+    ],
+    "source_sha256": {
+      "public/editor-v2/app.js": "0fb43916eee1d5107a5841b88b0b0e3308831eab2420a9adf774b66486433d3a",
+      "public/editor-v2/editor-refresh.css": "d5092b8037daeed1b8726de300c1797d032915c6da254a16c390d0025dc810e1",
+      "tests/browser/editor-layout.test.js": "c9fad448028567db6cf2a1bb8691674491048f600fae37dfdb8324cf1c464af3",
+      "tests/browser/editor-canvas-keyboard-move.test.js": "e4a5110c3f94c4a829f587317dab4d08f671c3ba6866c42e30c4ee8fc4bd67b6",
+      "tests/browser/editor-page-interactions.test.js": "6e082897feb7c75c59ecc7f86cd27ca87dca1db0f05ba8c9f8549516eeb3b1d8",
+      "tests/browser/editor-forms-publication-flow.test.js": "80894a8ad8e07ec22316c6b95857abe2ae640d753543b12ca0dc6f11e611a77f"
+    },
+    "new_dependencies": false,
+    "save_publish_separation_preserved": true,
+    "production_data_or_r2_mutation": false
+  },
+  "checks": {
+    "CHROMIUM_PATH=/usr/bin/chromium node --test tests/browser/editor-layout.test.js": {
+      "result": "PASS",
+      "tests": 5,
+      "coverage": [
+        "390x844 and 320x568 touch toolbar, alignment controls, Inspector sheet and overflow menu",
+        "closed alignment menu is not rendered as an interactive overlay",
+        "alignment panel pointer hit-testing and control bounds at 1920, 390 and 320 CSS px",
+        "alignment controls remain reachable at 720x450 effective 200% zoom",
+        "responsive layout across 16 widths and 3 effective zoom scales",
+        "mobile bottom action bar and safe-area spacing"
+      ]
+    },
+    "CHROMIUM_PATH=/usr/bin/chromium node --test tests/browser/editor-canvas-keyboard-move.test.js": {
+      "result": "PASS",
+      "tests": 4,
+      "coverage": "delete confirmation/cancel, locked selection refusal, complete selected subtree deletion, Undo/Redo, draft Save/reload, Publish separation"
+    },
+    "CHROMIUM_PATH=/usr/bin/chromium node --test tests/browser/editor-page-interactions.test.js": {
+      "result": "PASS",
+      "tests": 1,
+      "coverage": "Inspector deletion cancellation leaves request count unchanged; acceptance removes element and Undo restores it"
+    },
+    "CHROMIUM_PATH=/usr/bin/chromium node --test tests/browser/editor-forms-publication-flow.test.js": {
+      "result": "PASS",
+      "tests": 1,
+      "coverage": "existing form lifecycle deletion now explicitly accepts the native confirmation"
+    },
+    "npm run test:editor": {
+      "result": "PASS",
+      "files": 26,
+      "preferences": 12,
+      "runner_tests": 4
+    },
+    "npm run typecheck": "PASS",
+    "npm run test:web013:migration-gate": "PASS",
+    "python3 scripts/build-feature-traceability.py --check": "PASS; 396 mappings",
+    "python3 scripts/check-canonical-plan.py": "PASS; one complete 13-file master and 396 mappings",
+    "python3 tests/plan-contract.test.py": "PASS; 17 tests",
+    "python3 scripts/audit-active-plan-point.py": "PASS; cursor 77.44.7.D; functional acceptance NOT CERTIFIED",
+    "node --check public/editor-v2/app.js and changed browser test files": "PASS",
+    "git diff --check": "PASS",
+    "npm run test:editor:layout": {
+      "result": "PARTIAL; files 1–5 completed successfully, interrupted during file 6; the relevant editor-layout.test.js file independently passed 5/5",
+      "files_completed": 5,
+      "files_total": 64,
+      "not_claimed_as": "full suite pass"
+    },
+    "wrangler deploy --dry-run": {
+      "result": "PASS; exit 0; dry-run only",
+      "wrangler_version": "4.130.0",
+      "assets_read": 210,
+      "upload_bytes": "536.95 KiB / gzip 130.85 KiB",
+      "production_deploy_started": false,
+      "environment_note": "Wrangler logged an EROFS warning for its read-only default log path; packaging completed and command returned exit 0."
+    }
+  },
+  "limitations": {
+    "broad_editor_layout_run": "An earlier full npm run test:editor:layout attempt was interrupted before completion; it is not claimed as passed. This source has only the five-case editor-layout.test.js suite recorded above.",
+    "exact_sha_hosted_ci": "NOT RUN for this source yet",
+    "production_release": "NOT STARTED for this source yet",
+    "remaining_edt011": "duplicate/reorder/reparent UI, full cross-parent/cycle/locked/asset-reference matrix and other hierarchy edge cases remain open",
+    "remaining_editor_scope": "EDT-011, D-06, D-01–D-07, full D and the complete Visual Editor remain OPEN / NOT CERTIFIED"
+  },
+  "cost_and_production": {
+    "new_cost_so_far": "0 Ft; local tests only",
+    "cloudflare_build_allowance_checked_at_utc": "2026-12-02T13:35:40Z",
+    "has_reached_build_minutes_limit": false,
+    "billing_invoice_api": "unavailable (403); no invoice-level claim",
+    "production_d1_preflight": "The prior release preflight was SELECT-only. A new preflight is required before any production release.",
+    "r2": "no operation",
+    "latest_select_only_d1_preflight": {
+      "observed_at_utc": "2026-12-02T13:40:00Z",
+      "queries": 4,
+      "rows_read": 393,
+      "rows_written": 0,
+      "changes": 0,
+      "changed_db": false,
+      "latest_migration": "0033_forms_submission_uploads.sql",
+      "production_mutation": false
+    }
+  },
+  "remote_state_at_checkpoint": {
+    "v2_foundation_sha": "153b44a904ca66eaa5cd8a97a6bb36c2bf062bbb",
+    "prior_editor_core_run": {
+      "id": 46877511939,
+      "head_sha": "99873c6e3a473ea1537c56791a791ac0c894fb10",
+      "conclusion": "failure",
+      "note": "An older source; failure was in the prior layout job and is not the CI result for this change."
+    }
+  },
+  "observed_at_utc": "2026-12-02T13:52:00Z"
+}
