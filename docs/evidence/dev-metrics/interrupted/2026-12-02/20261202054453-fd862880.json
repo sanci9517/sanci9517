@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261202054453-fd862880",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-02T05:44:53.951Z",
+  "abandoned_at": "2026-12-02T06:15:51.596Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "A korábbi munkablokk megszakadt; az új folytatás külön mérést igényel.",
+  "started_revision": "d1225e5b508855d4ce9ba23b75a8ee93ebd7882b",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

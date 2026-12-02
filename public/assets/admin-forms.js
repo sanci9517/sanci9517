@@ -1,6 +1,7 @@
 const $ = id => document.getElementById(id);
 const inbox = $("inbox");
 const formSelect = $("formSelect");
+const statusFilter = $("statusFilter");
 const searchInput = $("searchInput");
 const list = $("submissions");
 const status = $("status");
@@ -54,6 +55,7 @@ function setBusy(value) {
   inbox.setAttribute("aria-busy", String(value));
   list.setAttribute("aria-busy", String(value));
   formSelect.disabled = value || forms.length === 0;
+  statusFilter.disabled = value || !formSelect.value;
   searchInput.disabled = value || !formSelect.value;
   exportButton.disabled = value || !formSelect.value;
   refreshButton.disabled = value || !formSelect.value;
@@ -168,7 +170,7 @@ function renderItems(items) {
   if (!items.length) {
     const empty = document.createElement("p");
     empty.className = "empty";
-    empty.textContent = searchInput.value.trim() ? "Nincs a keresésnek megfelelő beküldés." : "Ehhez az űrlaphoz még nem érkezett beküldés.";
+    empty.textContent = searchInput.value.trim() || statusFilter.value ? "Nincs a keresésnek vagy szűrésnek megfelelő beküldés." : "Ehhez az űrlaphoz még nem érkezett beküldés.";
     list.append(empty);
     return;
   }
@@ -239,6 +241,8 @@ async function loadSubmissions(cursor) {
   try {
     const params = new URLSearchParams({ submissions: formSelect.value, limit: "50" });
     const query = searchInput.value.trim();
+    const submissionStatus = statusFilter.value;
+    if (submissionStatus) params.set("status", submissionStatus);
     if (query) params.set("q", query);
     if (cursor) params.set("before", cursor);
     const data = await request(`/api/admin/forms?${params}`);
@@ -303,12 +307,13 @@ async function exportSubmissions() {
   message("Beküldések biztonságos CSV-exportja…");
   try {
     const query = searchInput.value.trim();
+    const submissionStatus = statusFilter.value;
     const response = await fetch("/api/admin/forms", {
       method: "POST",
       cache: "no-store",
       credentials: "same-origin",
       headers: { Accept: "text/csv", "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "export", formId: formSelect.value, ...(query ? { query } : {}) })
+      body: JSON.stringify({ action: "export", formId: formSelect.value, ...(query ? { query } : {}), ...(submissionStatus ? { status: submissionStatus } : {}) })
     });
     if (!response.ok) {
       let body = {};
@@ -359,6 +364,12 @@ formSelect.addEventListener("change", async () => {
 searchInput.addEventListener("input", () => {
   clearTimeout(searchTimer);
   searchTimer = setTimeout(() => { cursors = [null]; nextCursor = null; loadSubmissions(null); }, 250);
+});
+statusFilter.addEventListener("change", () => {
+  cursors = [null];
+  nextCursor = null;
+  pageStatus.textContent = "";
+  loadSubmissions(null);
 });
 refreshButton.addEventListener("click", () => Promise.all([loadSubmissions(cursors.at(-1)), loadNewSubmissionCount()]));
 exportButton.addEventListener("click", exportSubmissions);

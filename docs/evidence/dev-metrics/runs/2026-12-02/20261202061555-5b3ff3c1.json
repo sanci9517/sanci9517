@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261202061555-5b3ff3c1",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-02T06:15:55.443Z",
+  "finished_at": "2026-12-02T06:22:08.878Z",
+  "wall_seconds": 373,
+  "paused_seconds": 0,
+  "measured_seconds": 373,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Forms inbox státuszszűrő implementálva és célzott tesztelve; kiadás még nincs igazolva.",
+  "evidence": [
+    "docs/evidence/editor-d06-web020-admin-inbox-status-filter-2026-12-02.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "7d213c19d16901cede5c415daf2cead518bc21fc",
+  "finished_revision": "7d213c19d16901cede5c415daf2cead518bc21fc",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -797,7 +797,7 @@ test("form inbox returns only unexpired site-scoped rows, records status changes
   assert.doesNotMatch(csv, /2000-01-01|expired@example\.test/, "expired private submissions are excluded from export");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.export'").get().n, 1);
   const exportAudit = JSON.parse(db.prepare("SELECT metadata_json FROM audit_log WHERE action='form.submission.export'").get().metadata_json);
-  assert.deepEqual(exportAudit, { rows: 3, filtered: false, format: "csv" }, "audit metadata never stores the search text or submitted values");
+  assert.deepEqual(exportAudit, { rows: 3, filtered: false, status: null, format: "csv" }, "audit metadata never stores the search text or submitted values");
   const foreignFormExport = await adminFormsRoute(request(adminToken, "POST", "/api/admin/forms", { action: "export", formId: "33333333-3333-4333-8333-333333333333", query: "" }), env, siteId);
   assert.equal(foreignFormExport.status, 404, "export remains scoped to an existing form owned by the active site");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.export'").get().n, 1,
@@ -961,7 +961,7 @@ test("checkbox-group submissions export as one validated, formula-safe CSV cell"
     "multi-select values stay in one cell and formula-like leading text is neutralized");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.export'").get().n, 1);
   const exportAudit = JSON.parse(db.prepare("SELECT metadata_json FROM audit_log WHERE action='form.submission.export'").get().metadata_json);
-  assert.deepEqual(exportAudit, { rows: 1, filtered: false, format: "csv" }, "the export audit records no submission content");
+  assert.deepEqual(exportAudit, { rows: 1, filtered: false, status: null, format: "csv" }, "the export audit records no submission content");
 
   db.prepare("UPDATE form_submissions SET values_json=?").run(JSON.stringify({ ...stored, topics: ["Unknown"] }));
   const malformed = await adminFormsRoute(new Request("https://creator.test/api/admin/forms", {
@@ -997,6 +997,95 @@ test("form CSV export rejects historic values that no longer satisfy their publi
   assert.equal((await response.json()).error.code, "FORM_EXPORT_DATA_UNAVAILABLE");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.export'").get().n, 0,
     "invalid historic data must not produce a success export audit event");
+});
+
+test("submission status filter is validated and scoped identically in inbox and Admin CSV export", async t => {
+  const { db, env } = makeDb();
+  t.after(() => db.close());
+  bindPublishedForm(db);
+  await addSession(db, editorToken, "editor");
+  await addSession(db, adminToken, "admin");
+  const insert = db.prepare(`INSERT INTO form_submissions
+    (id,site_id,form_id,form_version,page_id,page_revision_id,values_json,consent_text,consent_version,consent_accepted_at,status,received_at,expires_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const rows = [
+    { id: "11111111-1111-4111-8111-111111111101", state: "new", receivedAt: "2026-11-29 12:00:00", email: "new@example.test", message: "new message", expiresAt: "2999-01-01 00:00:00" },
+    { id: "11111111-1111-4111-8111-111111111102", state: "reviewed", receivedAt: "2026-11-29 11:00:00", email: "reviewed@example.test", message: "needle reviewed", expiresAt: "2999-01-01 00:00:00" },
+    { id: "11111111-1111-4111-8111-111111111103", state: "reviewed", receivedAt: "2026-11-29 10:00:00", email: "reviewed-two@example.test", message: "other reviewed", expiresAt: "2999-01-01 00:00:00" },
+    { id: "11111111-1111-4111-8111-111111111104", state: "archived", receivedAt: "2026-11-29 09:00:00", email: "archived@example.test", message: "archived message", expiresAt: "2999-01-01 00:00:00" },
+    { id: "11111111-1111-4111-8111-111111111105", state: "archived", receivedAt: "2026-11-29 08:00:00", email: "expired@example.test", message: "expired message", expiresAt: "2000-01-01 00:00:00" }
+  ];
+  for (const row of rows) {
+    insert.run(row.id, siteId, formId, 1, pageId, "page-revision-v1", JSON.stringify({ email: row.email, message: row.message }),
+      "Hozzájárulási szöveg", "privacy-v1", "2026-11-29T12:00:00.000Z", row.state, row.receivedAt, row.expiresAt);
+  }
+  const foreignSiteId = "site-foreign";
+  const foreignFormId = "99999999-9999-4999-8999-999999999999";
+  const foreignSubmissionId = "11111111-1111-4111-8111-111111111199";
+  db.prepare("INSERT INTO sites(id,name) VALUES(?,?)").run(foreignSiteId, "Másik alkotó");
+  db.prepare(`INSERT INTO forms(id,site_id,name,status,current_version,published_version,retention_days)
+    VALUES(?,?,?,'published',1,NULL,30)`).run(foreignFormId, foreignSiteId, "Idegen űrlap");
+  db.prepare("INSERT INTO form_revisions(site_id,form_id,version,definition_json) VALUES(?,?,1,?)")
+    .run(foreignSiteId, foreignFormId, JSON.stringify(definition(30, "foreign-v1")));
+  db.prepare("UPDATE forms SET published_version=1 WHERE site_id=? AND id=?").run(foreignSiteId, foreignFormId);
+  insert.run(foreignSubmissionId, foreignSiteId, foreignFormId, 1, pageId, "foreign-page-revision",
+    JSON.stringify({ email: "foreign@example.test", message: "needle foreign site" }),
+    "Idegen hozzájárulás", "foreign-v1", "2026-11-29T12:00:00.000Z", "reviewed", "2026-11-29 10:30:00", "2999-01-01 00:00:00");
+  const request = (token, method, url, body) => new Request(`https://creator.test${url}`, {
+    method,
+    headers: {
+      Cookie: `sanci9517_session=${token}`,
+      ...(method === "POST" ? { Origin: "https://creator.test", "Content-Type": "application/json" } : {})
+    },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  });
+
+  const reviewed = await adminFormsRoute(request(editorToken, "GET", `/api/admin/forms?submissions=${formId}&status=reviewed&q=needle`), env, siteId);
+  assert.equal(reviewed.status, 200);
+  assert.deepEqual((await reviewed.json()).data.items.map(item => item.id), [rows[1].id],
+    "status and literal text filters compose while preserving form, site and expiry scopes");
+  const foreignSiteForm = await adminFormsRoute(request(editorToken, "GET", `/api/admin/forms?submissions=${foreignFormId}&status=reviewed`), env, siteId);
+  assert.equal(foreignSiteForm.status, 404, "a form owned by another site cannot be used to read that site's submissions");
+  const oneReviewPage = await adminFormsRoute(request(editorToken, "GET", `/api/admin/forms?submissions=${formId}&status=reviewed&limit=1`), env, siteId);
+  const firstPage = (await oneReviewPage.json()).data;
+  assert.equal(firstPage.items.length, 1);
+  assert.ok(firstPage.nextCursor, "the status-scoped page advertises only its own continuation cursor");
+  const secondReviewPage = await adminFormsRoute(request(editorToken, "GET",
+    `/api/admin/forms?submissions=${formId}&status=reviewed&limit=1&before=${encodeURIComponent(firstPage.nextCursor)}`), env, siteId);
+  assert.deepEqual((await secondReviewPage.json()).data.items.map(item => item.id), [rows[2].id],
+    "cursor pagination remains within the selected status instead of leaking other rows");
+  const archived = await adminFormsRoute(request(editorToken, "GET", `/api/admin/forms?submissions=${formId}&status=archived`), env, siteId);
+  assert.deepEqual((await archived.json()).data.items.map(item => item.id), [rows[3].id], "expired rows remain excluded under a status filter");
+
+  for (const status of ["deleted", "new' OR 1=1 --"]) {
+    const invalid = await adminFormsRoute(request(editorToken, "GET", `/api/admin/forms?submissions=${formId}&status=${encodeURIComponent(status)}`), env, siteId);
+    assert.equal(invalid.status, 400);
+    assert.equal((await invalid.json()).error.code, "INVALID_SUBMISSION_STATUS_FILTER");
+  }
+  const invalidExport = await adminFormsRoute(request(adminToken, "POST", "/api/admin/forms", {
+    action: "export", formId, status: "deleted"
+  }), env, siteId);
+  assert.equal(invalidExport.status, 400);
+  assert.equal((await invalidExport.json()).error.code, "INVALID_SUBMISSION_STATUS_FILTER");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.export'").get().n, 0,
+    "invalid filters cannot produce an export or a success audit record");
+
+  const editorExport = await adminFormsRoute(request(editorToken, "POST", "/api/admin/forms", {
+    action: "export", formId, status: "reviewed", query: "needle"
+  }), env, siteId);
+  assert.equal(editorExport.status, 403, "the filter never bypasses the Admin-only PII export grant");
+  const exported = await adminFormsRoute(request(adminToken, "POST", "/api/admin/forms", {
+    action: "export", formId, status: "reviewed", query: "needle"
+  }), env, siteId);
+  assert.equal(exported.status, 200);
+  assert.equal(exported.headers.get("x-export-rows"), "1");
+  const csv = await exported.text();
+  assert.ok(csv.includes(rows[1].id));
+  assert.ok(!csv.includes(rows[2].id) && !csv.includes(rows[0].id) && !csv.includes(rows[3].id) && !csv.includes(rows[4].id) && !csv.includes(foreignSubmissionId),
+    "CSV uses the same search/status/site/form/expiry predicates as the inbox");
+  const audit = JSON.parse(db.prepare("SELECT metadata_json FROM audit_log WHERE action='form.submission.export'").get().metadata_json);
+  assert.deepEqual(audit, { rows: 1, filtered: true, status: "reviewed", format: "csv" },
+    "the audit records the selected filter without persisting search text or submissions");
 });
 
 test("submission inbox and CSV search treat LIKE wildcards as literal text", async t => {

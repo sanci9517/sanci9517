@@ -1,0 +1,107 @@
+{
+  "evidence_type": "editor-d06-web020-admin-inbox-status-filter",
+  "date_utc": "2026-12-02",
+  "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+  "plan_item": "77.44.7.D / D-06 / WEB-020 / 49.2.Forms",
+  "status": "IMPLEMENTED_LOCALLY_RELEASE_PENDING",
+  "branch": "v2/foundation",
+  "verified_remote_base_sha": "7d213c19d16901cede5c415daf2cead518bc21fc",
+  "scope": {
+    "runtime_changed": true,
+    "d1_schema_changed": false,
+    "production_d1_or_r2_mutation": false,
+    "save_publish_separation_preserved": true,
+    "changed_files": [
+      "src/routes/admin/forms.ts",
+      "public/admin-forms.html",
+      "public/assets/admin-forms.js",
+      "tests/forms-routes.test.js",
+      "tests/browser/admin-forms-inbox.test.js",
+      "docs/creator-master/part-02-of-12.md",
+      "docs/evidence/feature-traceability.json"
+    ],
+    "public_asset_sha256": {
+      "public/admin-forms.html": "345d81e0ec70fcf46ab351aadf76fba657e219dd37fc9c0b12eb636503e86944",
+      "public/assets/admin-forms.js": "61ef1bda0e71aa70d0475fb8610a1a3eddbcc38987ae4063fc9c95e154faa598"
+    },
+    "regression_coverage": [
+      "Admin inbox supports New, Reviewed and Archived status filters composed with literal search, form scope, expiry filtering and cursor pagination",
+      "changing the status filter resets pagination to the first page; the selected filter remains explicit when switching forms",
+      "CSV export uses the same search/status/form/site/expiry constraints and records status without storing PII or search text in the audit metadata",
+      "unknown or injection-shaped status returns HTTP 400; expired and foreign-site/form submissions do not leak into inbox or CSV results",
+      "CSV export remains Admin-only; status filtering never invokes Form or Page Save/Publish"
+    ]
+  },
+  "checks": {
+    "npm run test:forms": { "result": "PASS", "files": 7 },
+    "CHROMIUM_PATH=/usr/bin/chromium node tests/browser/admin-forms-inbox.test.js": {
+      "result": "PASS",
+      "tests": 1,
+      "note": "Local loopback fixture; includes keyboard order, desktop/tablet/mobile layout, filter/search, pagination, CSV parity, empty/error state, mutation and foreign-form switching."
+    },
+    "npm run typecheck": { "result": "PASS" },
+    "python3 scripts/check-canonical-plan.py": { "result": "PASS", "master_files": 13, "source_mappings": 396, "acceptance": "NOT_CERTIFIED" },
+    "python3 tests/plan-contract.test.py": { "result": "PASS", "tests": 17 },
+    "python3 scripts/build-feature-traceability.py --check": { "result": "PASS", "source_mappings": 396, "acceptance": "NOT_CERTIFIED" },
+    "python3 scripts/audit-active-plan-point.py": { "result": "PASS", "next": "77.44.7.D", "functional_acceptance": "NOT_CERTIFIED" },
+    "node scripts/web013-migration-safety-gate.mjs": { "result": "PASS", "note": "No migrations applied." },
+    "WRANGLER_LOG_PATH=/tmp/sanci-wrangler-dry-run.log npx wrangler deploy --dry-run": {
+      "result": "PASS",
+      "wrangler": "4.130.0",
+      "assets_read": 208,
+      "upload_total": "536.14 KiB",
+      "gzip_total": "130.70 KiB",
+      "deployment": false
+    },
+    "git diff --check and node --check public/assets/admin-forms.js": { "result": "PASS" }
+  },
+  "production_d1_preflight": {
+    "performed_via": "Authenticated Cloudflare D1 query API, bounded SELECT-only query batch",
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "expected_forms_tables_found": ["audit_log", "form_revisions", "form_submissions", "forms", "site_memberships"],
+    "latest_migration": "0033_forms_submission_uploads.sql",
+    "migration_count": 39,
+    "active_submissions": 0,
+    "default_site_forms": 1,
+    "all_queries_rows_written": 0,
+    "all_queries_changes": 0,
+    "schema_mutation": false
+  },
+  "production_state_before_release": {
+    "latest_deployment_id": "3ace7ee8-6718-44ae-b526-7394a695927a",
+    "worker_version_id": "21ab8da3-fd6d-4585-a69e-23140e1c529c",
+    "traffic_percent": 100,
+    "source_health_http": "200 in the exact-source smoke for the previously deployed runtime",
+    "this_change_deployed": false
+  },
+  "quota_and_cost": {
+    "github_repository_visibility": "public",
+    "cloudflare_workers_usage_model": "standard",
+    "cloudflare_build_minutes_limit_reached": false,
+    "billing_aggregate": "not exposed by the connected account API",
+    "cost_incurred_this_work": "0 HUF",
+    "new_paid_service": false
+  },
+  "release": {
+    "runtime_commit": "NOT CREATED",
+    "github_push": "NOT DONE",
+    "exact_sha_ci": "NOT RUN",
+    "worker_deployment": "NOT DONE",
+    "production_health_for_this_change": "NOT VERIFIED",
+    "asset_hashes_verified_against_production": false
+  },
+  "work_session": {
+    "id": "20261202061555-5b3ff3c1",
+    "status": "partial",
+    "measured_seconds": 373,
+    "archive": "docs/evidence/dev-metrics/runs/2026-12-02/20261202061555-5b3ff3c1.json",
+    "previous_interrupted_session": "docs/evidence/dev-metrics/interrupted/2026-12-02/20261202054453-fd862880.json"
+  },
+  "acceptance": {
+    "this_filter_slice": "LOCAL TESTS PASS; RELEASE AND PRODUCTION SMOKE PENDING",
+    "D06": "OPEN / NOT CERTIFIED",
+    "full_D_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "full_manual_and_physical_acceptance": "DEFERRED until all planned Visual Editor scope is implemented"
+  }
+}

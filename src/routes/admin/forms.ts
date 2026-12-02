@@ -177,12 +177,16 @@ function csvCell(value: unknown): string {
   return `"${safe.replaceAll('"', '""')}"`;
 }
 
-async function exportSubmissions(env: Env, siteId: string, formId: string, query: string, userId: string): Promise<Response> {
+const SUBMISSION_STATUSES = new Set(["new", "reviewed", "archived"]);
+
+async function exportSubmissions(env: Env, siteId: string, formId: string, query: string, status: string, userId: string): Promise<Response> {
   if (!/^[0-9a-f-]{36}$/i.test(formId)) return error("INVALID_FORM_ID", 400);
   if (query.length > 100) return error("INVALID_SEARCH", 400);
+  if (status && !SUBMISSION_STATUSES.has(status)) return error("INVALID_SUBMISSION_STATUS_FILTER", 400);
   const form = await env.DB.prepare("SELECT id,name FROM forms WHERE id=? AND site_id=? LIMIT 1")
     .bind(formId, siteId).first<{ id: string; name: string }>();
   if (!form) return error("FORM_NOT_FOUND", 404);
+  const statusClause = status ? "AND s.status=?" : "";
   const rows = await env.DB.prepare(`SELECT s.id,s.form_version AS formVersion,s.values_json AS valuesJson,
       s.consent_text AS consentText,s.consent_version AS consentVersion,
       s.consent_accepted_at AS consentAcceptedAt,s.status,s.received_at AS receivedAt,
@@ -191,9 +195,10 @@ async function exportSubmissions(env: Env, siteId: string, formId: string, query
     FROM form_submissions s
     LEFT JOIN form_revisions r ON r.site_id=s.site_id AND r.form_id=s.form_id AND r.version=s.form_version
     WHERE s.site_id=? AND s.form_id=? AND s.expires_at>CURRENT_TIMESTAMP
+      ${statusClause}
       AND (?='' OR lower(s.values_json) LIKE lower(?) ESCAPE '\\')
     ORDER BY s.received_at DESC,s.id DESC LIMIT ?`)
-    .bind(siteId, formId, query, submissionSearchPattern(query), MAX_FORM_EXPORT_ROWS + 1)
+    .bind(siteId, formId, ...(status ? [status] : []), query, submissionSearchPattern(query), MAX_FORM_EXPORT_ROWS + 1)
     .all<Record<string, unknown>>();
   if (rows.results.length > MAX_FORM_EXPORT_ROWS) return error("FORM_EXPORT_TOO_LARGE", 413,
     `Az export legfeljebb ${MAX_FORM_EXPORT_ROWS} aktív beküldést tartalmazhat. Szűkítsd a keresést, és próbáld újra.`);
@@ -260,7 +265,7 @@ async function exportSubmissions(env: Env, siteId: string, formId: string, query
     .replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "urlap";
   await env.DB.prepare(`INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json)
     VALUES(?,?,'form.submission.export','form',?,?)`)
-    .bind(crypto.randomUUID(), userId, formId, JSON.stringify({ rows: entries.length, filtered: Boolean(query), format: "csv" })).run();
+    .bind(crypto.randomUUID(), userId, formId, JSON.stringify({ rows: entries.length, filtered: Boolean(query || status), status: status || null, format: "csv" })).run();
   return new Response(csv, { status: 200, headers: {
     "Content-Type": "text/csv; charset=utf-8",
     "Content-Disposition": `attachment; filename="${filenameBase}-${formId.slice(-8)}.csv"`,
@@ -279,12 +284,15 @@ async function listSubmissions(request: Request, env: Env, siteId: string): Prom
   if (!form) return error("FORM_NOT_FOUND", 404);
   const query = url.searchParams.get("q")?.trim() || "";
   if (query.length > 100) return error("INVALID_SEARCH", 400);
+  const status = url.searchParams.get("status")?.trim() || "";
+  if (status && !SUBMISSION_STATUSES.has(status)) return error("INVALID_SUBMISSION_STATUS_FILTER", 400);
   const cursor = url.searchParams.get("before") || "";
   if (cursor && !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\|[0-9a-f-]{36}$/i.test(cursor)) return error("INVALID_CURSOR", 400);
   const [beforeTime, beforeId] = cursor ? cursor.split("|") : ["", ""];
   const requestedLimit = Number(url.searchParams.get("limit") || 50);
   if (!Number.isInteger(requestedLimit)) return error("INVALID_LIMIT", 400);
   const limit = Math.min(100, Math.max(1, requestedLimit));
+  const statusClause = status ? "AND s.status=?" : "";
   const rows = await env.DB.prepare(`SELECT s.id,s.form_id AS formId,s.form_version AS formVersion,s.page_id AS pageId,
       s.page_revision_id AS pageRevisionId,s.values_json AS valuesJson,s.consent_text AS consentText,
       s.consent_version AS consentVersion,s.consent_accepted_at AS consentAcceptedAt,s.status,
@@ -293,10 +301,11 @@ async function listSubmissions(request: Request, env: Env, siteId: string): Prom
     FROM form_submissions s
     LEFT JOIN form_revisions r ON r.site_id=s.site_id AND r.form_id=s.form_id AND r.version=s.form_version
     WHERE s.site_id=? AND s.form_id=? AND s.expires_at>CURRENT_TIMESTAMP
+      ${statusClause}
       AND (?='' OR lower(s.values_json) LIKE lower(?) ESCAPE '\\')
       AND (?='' OR s.received_at<? OR (s.received_at=? AND s.id<?))
     ORDER BY s.received_at DESC,s.id DESC LIMIT ?`)
-    .bind(siteId, formId, query, submissionSearchPattern(query), beforeTime, beforeTime, beforeTime, beforeId, limit)
+    .bind(siteId, formId, ...(status ? [status] : []), query, submissionSearchPattern(query), beforeTime, beforeTime, beforeTime, beforeId, limit)
     .all<Record<string, unknown>>();
   const items: Array<Record<string, unknown> & { id: string; receivedAt: string; values: unknown }> = [];
   const definitionsBySubmission = new Map<string, FormDefinition>();
@@ -394,13 +403,15 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
     if (request.method === "POST") {
       const action = body.action;
       if (action === "export") {
-        if (!hasOnlyKeys(body, ["action", "formId", "query"])) return error("INVALID_FORM_ACTION", 400);
+        if (!hasOnlyKeys(body, ["action", "formId", "query", "status"])) return error("INVALID_FORM_ACTION", 400);
         const admin = await authorizeAdmin(request, env, siteId);
         if (admin instanceof Response) return admin;
         const formId = typeof body.formId === "string" ? body.formId : "";
         const query = typeof body.query === "string" ? body.query.trim() : "";
         if (body.query !== undefined && typeof body.query !== "string") return error("INVALID_SEARCH", 400);
-        return await exportSubmissions(env, siteId, formId, query, admin.id);
+        const status = typeof body.status === "string" ? body.status.trim() : "";
+        if (body.status !== undefined && typeof body.status !== "string") return error("INVALID_SUBMISSION_STATUS_FILTER", 400);
+        return await exportSubmissions(env, siteId, formId, query, status, admin.id);
       }
       if (action === "create") {
         if (!hasOnlyKeys(body, ["action", "name", "definition"])) return error("INVALID_FORM_ACTION", 400);

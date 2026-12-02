@@ -62,8 +62,9 @@ test("Admin Forms inbox is scoped to the selected form, searchable, cursor-pagin
       return json({ id: selectedId, name: selectedId === formId ? "Kapcsolat" : "Feliratkozás", definition: { fields: selectedId === formId ? [{ id: "email", label: "E-mail cím" }, { id: "message", label: "Üzenet" }] : [{ id: "email", label: "E-mail cím" }] } });
     }
     if (url.pathname === "/api/admin/forms" && request.method === "GET" && url.searchParams.has("submissions")) {
-      calls.push({ method: "GET", formId: url.searchParams.get("submissions"), q: url.searchParams.get("q"), before: url.searchParams.get("before"), limit: url.searchParams.get("limit") });
+      calls.push({ method: "GET", formId: url.searchParams.get("submissions"), q: url.searchParams.get("q"), status: url.searchParams.get("status"), before: url.searchParams.get("before"), limit: url.searchParams.get("limit") });
       const selectedId = url.searchParams.get("submissions");
+      const selectedStatus = url.searchParams.get("status");
       assert.ok([formId, otherFormId].includes(selectedId), "every inbox read must carry an available selected form ID");
       if (selectedId === otherFormId) return json({ items: [], nextCursor: null });
       if (deleted) return json({ items: [], nextCursor: null });
@@ -72,13 +73,24 @@ test("Admin Forms inbox is scoped to the selected form, searchable, cursor-pagin
         return response.end(JSON.stringify({ ok: false, error: { code: "FORMS_UNAVAILABLE" } }));
       }
       if (url.searchParams.get("q")) {
-        return json({ items: [submission(7, {
+        const queryItems = [submission(7, {
+          status: currentStatus,
           values: { email: "<img src=x onerror=alert(1)>", message: "needle result" },
           ...(currentStatus === "reviewed" ? { status: currentStatus, reviewedAt: "2026-11-26 12:30:00" } : {})
-        })], nextCursor: null });
+        })].filter(item => !selectedStatus || item.status === selectedStatus);
+        return json({ items: queryItems, nextCursor: null });
       }
-      if (url.searchParams.has("before")) return json({ items: [submission(51), submission(52)], nextCursor: null });
-      return json({ items: items.map(item => item.id === submission(1).id ? { ...item, status: currentStatus } : item), nextCursor: `${items.at(-1).receivedAt}|${items.at(-1).id}` });
+      const allRows = items.map((item, index) => ({
+        ...item,
+        status: index === 0 ? currentStatus : index === 1 ? "reviewed" : index === 2 ? "archived" : "new"
+      }));
+      const filteredRows = allRows.filter(item => !selectedStatus || item.status === selectedStatus);
+      if (url.searchParams.has("before")) {
+        const nextRows = [submission(51), submission(52, { status: "reviewed" })]
+          .filter(item => !selectedStatus || item.status === selectedStatus);
+        return json({ items: nextRows, nextCursor: null });
+      }
+      return json({ items: filteredRows, nextCursor: !selectedStatus ? `${items.at(-1).receivedAt}|${items.at(-1).id}` : null });
     }
     if (url.pathname === "/api/admin/forms" && request.method === "POST") {
       const chunks = [];
@@ -161,19 +173,27 @@ test("Admin Forms inbox is scoped to the selected form, searchable, cursor-pagin
   assert.equal(await page.getByRole("navigation", { name: "Admin navigáció" }).count(), 1);
   await page.getByLabel("Űrlap").focus();
   await page.keyboard.press("Tab");
-  assert.equal(await page.evaluate(() => document.activeElement.id), "searchInput", "the toolbar is keyboard reachable in DOM order");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "statusFilter", "status filtering follows the selected form in keyboard order");
+  await page.keyboard.press("Tab");
+  assert.equal(await page.evaluate(() => document.activeElement.id), "searchInput", "search follows the status filter in keyboard order");
   await page.keyboard.press("Tab");
   assert.equal(await page.evaluate(() => document.activeElement.id), "exportButton", "CSV export follows the selected-form search control");
   await page.keyboard.press("Tab");
   assert.equal(await page.evaluate(() => document.activeElement.id), "refreshButton");
   const desktopFormY = await page.locator("#formSelect").evaluate(node => node.getBoundingClientRect().top);
+  const desktopStatusY = await page.locator("#statusFilter").evaluate(node => node.getBoundingClientRect().top);
   const desktopSearchY = await page.locator("#searchInput").evaluate(node => node.getBoundingClientRect().top);
+  assert.equal(desktopFormY, desktopStatusY, "desktop form and status controls should share the same toolbar row");
   assert.equal(desktopFormY, desktopSearchY, "desktop controls should share the same toolbar row");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "inbox should fit a desktop viewport");
+  await page.setViewportSize({ width: 1024, height: 768 });
+  assert.equal(await page.locator(".toolbar").evaluate(node => node.scrollWidth <= node.clientWidth), true,
+    "the five-control toolbar must fit without horizontal overflow at tablet widths");
   await page.setViewportSize({ width: 390, height: 844 });
   const mobileFormY = await page.locator("#formSelect").evaluate(node => node.getBoundingClientRect().top);
+  const mobileStatusY = await page.locator("#statusFilter").evaluate(node => node.getBoundingClientRect().top);
   const mobileSearchY = await page.locator("#searchInput").evaluate(node => node.getBoundingClientRect().top);
-  assert.ok(mobileSearchY > mobileFormY, "mobile toolbar controls should stack vertically");
+  assert.ok(mobileStatusY > mobileFormY && mobileSearchY > mobileStatusY, "mobile toolbar controls should stack vertically in logical order");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "inbox should fit a 390px mobile viewport");
   assert.equal(await page.locator(".submission").count(), 50);
   assert.equal(await page.locator(".submission").first().getAttribute("data-submission-id"), items[0].id, "the server's newest-first order must be retained");
@@ -193,6 +213,19 @@ test("Admin Forms inbox is scoped to the selected form, searchable, cursor-pagin
   await page.getByRole("button", { name: "Előző oldal" }).click();
   await page.getByText("50 beküldés betöltve.").waitFor();
   assert.equal(await page.locator(".submission").count(), 50);
+
+  await page.getByRole("button", { name: "További beküldések" }).click();
+  await page.getByText("2 beküldés betöltve.").waitFor();
+  const statusFilter = page.locator("#statusFilter");
+  await statusFilter.selectOption("archived");
+  await page.getByText("1 beküldés betöltve.").waitFor();
+  const archivedRequest = calls.filter(call => call.method === "GET" && call.status === "archived").at(-1);
+  assert.equal(archivedRequest?.before, null, "changing status resets a cursor from the previous page");
+  assert.equal(await page.locator("#pageStatus").textContent(), "1. oldal · időrendben, legújabb elöl");
+  assert.equal(await page.locator(".submission").count(), 1);
+  assert.equal(await page.locator(".submission .meta span:last-child").textContent(), "Állapot: Archivált");
+  await statusFilter.selectOption("");
+  await page.getByText("50 beküldés betöltve.").waitFor();
 
   await page.getByRole("searchbox", { name: "Keresés a beküldött adatokban" }).fill("needle");
   await page.getByText("1 beküldés betöltve.").waitFor();
@@ -215,13 +248,31 @@ test("Admin Forms inbox is scoped to the selected form, searchable, cursor-pagin
     { action: "export", formId, query: "needle" }
   ], "export downloads only the selected form/search result and never calls Save or Publish");
 
+  await statusFilter.selectOption("new");
+  await page.getByText("1 beküldés betöltve.").waitFor();
+  assert.ok(calls.some(call => call.method === "GET" && call.q === "needle" && call.status === "new" && call.before === null),
+    "the same status and text query compose in a fresh first-page request");
+  const filteredDownloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "CSV export (Admin)" }).click();
+  const filteredDownload = await filteredDownloadPromise;
+  assert.ok(await filteredDownload.path());
+  assert.deepEqual(calls.filter(call => call.method === "POST").map(call => call.body), [
+    { action: "export", formId, query: "needle" },
+    { action: "export", formId, query: "needle", status: "new" }
+  ], "CSV export carries the exact selected search and status filters");
+  await statusFilter.selectOption("archived");
+  await page.getByText("Nincs a keresésnek vagy szűrésnek megfelelő beküldés.").waitFor();
+  assert.equal(await page.locator(".submission").count(), 0, "an empty combined filter shows a truthful empty state");
+  await statusFilter.selectOption("");
+  await page.getByText("1 beküldés betöltve.").waitFor();
+
   await page.getByRole("searchbox", { name: "Keresés a beküldött adatokban" }).fill("failure");
   await page.getByText(/A beküldések nem tölthetők be/).waitFor();
   assert.equal(await page.locator(".submission").count(), 0, "a failed request must not leave stale rows visible");
   await page.getByRole("searchbox", { name: "Keresés a beküldött adatokban" }).fill("needle");
   await page.getByText("1 beküldés betöltve.").waitFor();
 
-  const statusSelect = page.getByRole("combobox", { name: /Beküldés állapota/ });
+  const statusSelect = page.locator(".submission").getByRole("combobox", { name: /Beküldés állapota/ });
   await statusSelect.selectOption("reviewed");
   await page.getByText("A beküldés állapota frissült.").waitFor();
   await page.waitForFunction(() => document.querySelector("#newSubmissionNotice")?.textContent === "2 új beküldés vár átnézésre.");
@@ -231,6 +282,11 @@ test("Admin Forms inbox is scoped to the selected form, searchable, cursor-pagin
   assert.match(await page.locator(".review-meta").textContent(), /Felülvizsgálva/);
   assert.equal(await page.locator(".submission script").count(), 0);
   assert.ok(calls.some(call => call.method === "PATCH" && call.body.status === "reviewed"));
+  await statusFilter.selectOption("reviewed");
+  await page.locator(".submission").waitFor();
+  assert.equal(await page.getByText("Állapot: Átnézve", { exact: true }).count(), 1,
+    "the inbox returns a newly reviewed row when its matching status is selected");
+  assert.ok(calls.some(call => call.method === "GET" && call.q === "needle" && call.status === "reviewed" && call.before === null));
 
   const noticeRequestCount = () => page.evaluate(() => window.__formsInboxTest.noticeRequests.length);
   const beforeHidden = await noticeRequestCount();
@@ -259,8 +315,8 @@ test("Admin Forms inbox is scoped to the selected form, searchable, cursor-pagin
   assert.equal(dialogMessages.length, 2);
   for (const message of dialogMessages) assert.match(message, /végleg törlöd/);
   assert.ok(calls.some(call => call.method === "DELETE" && call.body.submissionId === submission(7).id));
-  assert.equal(await page.getByText("Nincs a keresésnek megfelelő beküldés.").count(), 1);
-  assert.deepEqual(calls.filter(call => call.method === "POST").map(call => call.body.action), ["export"], "the inbox only invokes its explicit export action, never form/page Save or Publish");
+  assert.equal(await page.getByText("Nincs a keresésnek vagy szűrésnek megfelelő beküldés.").count(), 1);
+  assert.deepEqual(calls.filter(call => call.method === "POST").map(call => call.body.action), ["export", "export"], "both filtered exports are explicit inbox actions; neither invokes form/page Save or Publish");
   await page.getByRole("searchbox", { name: "Keresés a beküldött adatokban" }).fill("");
   let releaseStaleCount;
   let startStaleCount;
@@ -271,7 +327,8 @@ test("Admin Forms inbox is scoped to the selected form, searchable, cursor-pagin
   await staleCountStarted;
   assert.equal(await noticeRequestCount(), beforeStale + 1, "the prior form's refresh is now in flight");
   await page.getByLabel("Űrlap").selectOption(otherFormId);
-  await page.getByText("Ehhez az űrlaphoz még nem érkezett beküldés.").waitFor();
+  await page.getByText("Nincs a keresésnek vagy szűrésnek megfelelő beküldés.").waitFor();
+  assert.equal(await statusFilter.inputValue(), "reviewed", "the explicit inbox status filter remains selected when switching forms");
   await page.waitForFunction(() => document.querySelector("#newSubmissionNotice")?.textContent === "Nincs új beküldés.");
   await page.waitForFunction(expected => window.__formsInboxTest.noticeRequests.length === expected + 1, beforeStale + 1);
   releaseStaleCount();
