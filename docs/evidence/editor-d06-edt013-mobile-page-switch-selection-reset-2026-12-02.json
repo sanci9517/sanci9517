@@ -3,8 +3,8 @@
   "kind": "scoped-editor-runtime-regression-and-release-evidence",
   "plan_cursor": "77.44.7.D",
   "feature": "EDT-013 page-scoped selection projection and mobile multi-select reset",
-  "status": "AUTOMATED_ACCEPTANCE_PASS; RELEASE_PENDING",
-  "observed_at_utc": "2026-12-02T19:14Z (reported with minute precision)",
+  "status": "EXACT_SHA_RELEASED; AUTOMATED_ACCEPTANCE_PASS; HOSTED_CI_NOT_OBSERVED",
+  "observed_at_utc": "2026-12-02T19:23Z",
   "baseline": {
     "local_head": "c2ab847f37f9353a544fdfca29ce4c59ead9f297",
     "remote_branch": "v2/foundation",
@@ -52,7 +52,10 @@
     "active_point_audit": "PASS, current cursor 77.44 / WEB-011; next package 77.44.7.D; scope reports global functional acceptance NOT_CERTIFIED",
     "migration_safety_gate": "PASS, npm run test:web013:migration-gate; deploy:safe remains safe and does not apply D1 migrations",
     "wrangler_dry_run": "PASS, Wrangler 4.130.0 `npx wrangler deploy --dry-run`; 244 public assets (751.67 KiB / 183.17 KiB gzip), no deployment.",
-    "git_diff_check": "PASS after conflict resolution and generated traceability refresh."
+    "git_diff_check": "PASS after conflict resolution and generated traceability refresh.",
+    "exact_sha_github_actions": "UNOBSERVED: GitHub Actions workflow-runs API GET filtered by exact SHA/event=push returned zero runs; commit status API returned state=pending and total_count=0 at 2026-12-02T19:20Z. No hosted CI PASS is claimed.",
+    "exact_sha_cloudflare_build": "PASS: build b23b7b51-8bfd-4665-b7bc-8ab3f4c14880 succeeded from exact pushed SHA ec8f4b5f903b467fed0b5d8b11a6ab1e27d218d1.",
+    "production_health_asset_smoke": "PASS: HTTP 200 health; production app.js and index.html SHA-256 match local exact-commit assets."
   },
   "production_preflight": {
     "method": "Cloudflare D1 Query API POST with a single SELECT-only SQL statement; no Wrangler remote migration listing",
@@ -94,10 +97,20 @@
     "workers_build_minutes_limit_observed_at_utc": "2026-12-02 19:12 UTC"
   },
   "release": {
-    "runtime_commit": "PENDING (exact SHA will be recorded in the docs-only evidence follow-up)",
-    "fast_forward_push": "PENDING",
-    "exact_sha_hosted_ci": "PENDING",
-    "cloudflare_build": "PENDING automatic push build",
+    "runtime_commit": "ec8f4b5f903b467fed0b5d8b11a6ab1e27d218d1",
+    "fast_forward_push": "PASS: GitHub branch API GET v2/foundation returned exact head ec8f4b5f903b467fed0b5d8b11a6ab1e27d218d1; parent 8e9e8e4dd7c2933d048c29adea9244f2407839f5.",
+    "exact_sha_hosted_ci": "UNOBSERVED: GitHub Actions workflow-runs API GET filtered by exact SHA/event=push returned zero runs; commit status API returned state=pending and total_count=0 at 2026-12-02T19:20Z. No hosted CI PASS is claimed.",
+    "cloudflare_build": {
+      "uuid": "b23b7b51-8bfd-4665-b7bc-8ab3f4c14880",
+      "outcome": "success",
+      "source_commit": "ec8f4b5f903b467fed0b5d8b11a6ab1e27d218d1",
+      "branch": "v2/foundation",
+      "started_at_utc": "2026-12-02T19:15:17.963Z",
+      "stopped_at_utc": "2026-12-02T19:16:49.004Z",
+      "build_command": "npm run typecheck",
+      "deploy_command": "npm run deploy:safe",
+      "log_result": "Build and deploy completed successfully; migration-safety gate passed without applying migrations; Wrangler uploaded 2 changed assets (/editor-v2/index.html and /editor-v2/app.js), then deployed worker version 93af8007-c1ef-4ec9-a8f5-67de9f3c05e0."
+    },
     "deployment_before_release": {
       "id": "1b890df6-6210-45f6-ba73-39ee54efa435",
       "worker_version_id": "9010635b-d5ce-47fb-b56f-40f5581346fb",
@@ -105,7 +118,34 @@
       "source_commit": "09a220beda3442a2c1880259662cf07e676cb6d4",
       "observed_at_utc": "2026-12-02T18:44:47Z"
     },
-    "health_and_asset_smoke": "PENDING",
+    "health_and_asset_smoke": {
+      "release_query": "ec8f4b5f903b467fed0b5d8b11a6ab1e27d218d1",
+      "health": {
+        "http_status": 200,
+        "body": {
+          "ok": true,
+          "service": "sanci9517-streamer-brand",
+          "version": "2.0.0",
+          "server": "cloudflare-worker"
+        },
+        "observed_at_utc": "2026-12-02T19:22:08Z"
+      },
+      "public_assets": {
+        "public/editor-v2/app.js": {
+          "http_status": 200,
+          "local_sha256": "34383cb6e8f6f2d1a8dbd6281f1eb1d700dac8ae58e171a690880ee1c19c4152",
+          "production_sha256": "34383cb6e8f6f2d1a8dbd6281f1eb1d700dac8ae58e171a690880ee1c19c4152",
+          "match": true
+        },
+        "public/editor-v2/index.html": {
+          "http_status": 200,
+          "local_sha256": "07a9fe90aba2cc5094b02aedd1957c3fffcd8d8316e29832a13c2ff95a7359bd",
+          "production_sha256": "07a9fe90aba2cc5094b02aedd1957c3fffcd8d8316e29832a13c2ff95a7359bd",
+          "match": true
+        }
+      },
+      "direct_public_http": "PASS: health and both public assets fetched directly through the approved network path with Cache-Control: no-cache."
+    },
     "build_configuration": {
       "auto_build_enabled": true,
       "branch": "v2/foundation",
@@ -113,10 +153,17 @@
       "deploy_command": "npm run deploy:safe",
       "source": "Cloudflare Builds API GET"
     },
-    "upstream_fast_forward": "8e9e8e4dd7c2933d048c29adea9244f2407839f5; verified ancestor fast-forward completed before integration"
+    "upstream_fast_forward": "8e9e8e4dd7c2933d048c29adea9244f2407839f5; verified ancestor fast-forward completed before integration",
+    "deployment_after_release": {
+      "id": "05b81ce4-abd0-4965-af8a-8f0d68a8168b",
+      "worker_version_id": "93af8007-c1ef-4ec9-a8f5-67de9f3c05e0",
+      "traffic_percent": 100,
+      "observed_at_utc": "2026-12-02T19:16:41.311Z",
+      "source_commit": "ec8f4b5f903b467fed0b5d8b11a6ab1e27d218d1 (Cloudflare Builds API build metadata/logs)"
+    }
   },
   "scope": {
-    "edt_013_automated_acceptance": "PASS after final exact-source checks",
+    "edt_013_automated_acceptance": "PASS; exact-SHA build/deploy, 100% traffic, production health, and modified asset hash smoke verified.",
     "manual_physical_editor_acceptance": "DEFERRED until the complete Visual Editor scope is implemented",
     "d_06": "OPEN / NOT CERTIFIED",
     "full_d_block": "OPEN / NOT CERTIFIED",

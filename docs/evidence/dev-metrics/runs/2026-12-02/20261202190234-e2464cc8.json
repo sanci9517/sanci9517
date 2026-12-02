@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261202190234-e2464cc8",
+  "task": "77.44.7.D.EDT-013",
+  "trigger": "scheduled",
+  "started_at": "2026-12-02T19:02:34.091Z",
+  "finished_at": "2026-12-02T19:23:55.873Z",
+  "wall_seconds": 1282,
+  "paused_seconds": 24,
+  "measured_seconds": 1258,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "EDT-013 fix released from exact foundation SHA; Cloudflare build, 100% Worker traffic, production health, and modified asset hashes verified; GitHub Actions had no exact-SHA run.",
+  "evidence": [
+    "docs/evidence/editor-d06-edt013-mobile-page-switch-selection-reset-2026-12-02.json",
+    "docs/creator-master/part-04-of-12.md"
+  ],
+  "checks": "local regression/typecheck/plan/traceability/migration-gate PASS; Cloudflare Build exact SHA SUCCESS; production smoke PASS; hosted GitHub CI not observed",
+  "started_revision": "c2ab847f37f9353a544fdfca29ce4c59ead9f297",
+  "finished_revision": "ec8f4b5f903b467fed0b5d8b11a6ab1e27d218d1",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
