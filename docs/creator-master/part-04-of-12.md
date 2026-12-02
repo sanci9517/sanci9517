@@ -1059,7 +1059,7 @@ Az alábbi rövidített kártyák mindegyike név szerint lefedi a 26.1 kötelez
 - **Elfogadás:** snap/grid kapcsolás → drag/resize több zoomnál → guide helyesség → billentyűzetes alternatíva → save/reload.
 - **Bizonyíték:** jelenleg csak a canvas geometry alap; teljes implementációs bizonyíték hiányzik.
 - **Visszaállítás:** geometry undo/redo; grid preference reset.
-- **Státusz / ismert probléma / következő lépés:** OPEN / UNVERIFIED; pontos UX/spec és implementációs döntés szükséges.
+- **Státusz / ismert probléma / következő lépés:** IMPLEMENTED / TARGETED FUNCTIONAL ACCEPTANCE PASS; exact-source Cloudflare release, production health and five changed public asset hashes verified. Broad Editor Core hosted CI remains IN_PROGRESS; full D-06 and Editor acceptance remain OPEN / NOT CERTIFIED.
 
 #### EDT-011 — Hierarchy operations: duplicate, delete, reorder, reparent
 - **Felhasználói eredmény:** az elemek és teljes al-fáik biztonságosan átrendezhetők, másolhatók és törölhetők.

@@ -1,20 +1,22 @@
 {
   "schema_version": 1,
   "evidence_type": "editor-release-free-quota-access-audit",
-  "observed_at_utc": "2026-12-02T11:49:57Z",
+  "observed_at_utc": "2026-12-02T12:15:00Z",
   "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
   "plan_item": "77.44.7.D / D-06 / release gate",
   "branch": "v2/foundation",
-  "remote_head_verified": "35147f9a2639f514ec6ddf9262ed558046f4850b",
-  "local_candidate_runtime_work": "all candidate implementation and tests validated locally; pending normal fast-forward commit",
+  "remote_head_verified": "99873c6e3a473ea1537c56791a791ac0c894fb10",
+  "local_candidate_runtime_work": "released via verified fast-forward and successful Cloudflare auto Build/deploy; exact production health and changed asset hashes verified",
   "production_worker_read_only_state": {
     "account_id": "64bbd6a12ac732ed2cac4ca25d8bfa7e",
     "worker": "sanci9517-streamer-brand",
-    "deployment_id": "1d0c3ea9-12c0-4664-bae2-e9d364a4b417",
-    "version_id": "05d79636-5986-4a1a-8596-2562c95aae80",
+    "deployment_id": "71475beb-ee12-4770-9e56-3a3d18b5af2e",
+    "version_id": "951525ed-f1d8-4a2a-b6e1-c20899feee37",
     "traffic_percent": 100,
-    "source": "Cloudflare Workers Deployments API GET",
-    "health_or_asset_smoke_this_audit": "PENDING candidate release"
+    "health": "HTTP 200 exact-SHA health query",
+    "changed_public_asset_hashes": "5/5 exact source hashes match",
+    "source_sha": "99873c6e3a473ea1537c56791a791ac0c894fb10",
+    "source": "Cloudflare deployments and version API GET plus direct production HTTP GET/hash check"
   },
   "read_only_usage_checks": [
     {
@@ -326,11 +328,12 @@
   },
   "remote_evidence_commit_pending": "Documentation/evidence only; runtime deployment still blocked. This file will be fast-forwarded with [skip ci] after validation.",
   "release": {
-    "runtime_commit": "PENDING normal fast-forward commit",
-    "normal_fast_forward_push": "PENDING",
-    "worker_build_or_deployment": "PENDING Cloudflare automatic build after push",
-    "changed_asset_production_hashes": "PENDING exact-source production smoke",
-    "billing_usage_read": "403; quota proof uses current Builds and Analytics usage plus official included quotas",
-    "blocker": "NONE for this bounded runtime release: live non-paid build allowance is not exhausted; Workers and D1 usage are within documented free quotas. The actual billing invoice endpoint remains unavailable, so no invoice claim is made."
+    "runtime_commit": "99873c6e3a473ea1537c56791a791ac0c894fb10",
+    "normal_fast_forward_push": "VERIFIED exact branch ref",
+    "worker_build_or_deployment": "SUCCESS; build 15d4ac9e-4983-4cdf-bc60-25b32d37e5a8; deployment 71475beb-ee12-4770-9e56-3a3d18b5af2e; Worker version 951525ed-f1d8-4a2a-b6e1-c20899feee37; traffic 100%",
+    "changed_asset_production_hashes": "PASS 5/5",
+    "exact_sha_hosted_ci": "IN_PROGRESS; Editor Core workflow 46877511939",
+    "billing_usage_read": "403; no invoice data. No-cost release eligibility verified from live non-paid Builds limit not reached, observed recent builds 11.63 min, Workers account-wide requests 172 vs documented 100000/day and D1 SELECT preflight 188 vs documented 5000000/day.",
+    "blocker": "None for already-completed bounded release; do not claim full Editor completion while CI and Editor scope remain open."
   }
 }

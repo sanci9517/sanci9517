@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "evidence_type": "verified-editor-runtime-release",
+  "observed_at_utc": "2026-12-02T12:15:00Z",
+  "branch": "v2/foundation",
+  "commit": "99873c6e3a473ea1537c56791a791ac0c894fb10",
+  "commit_url": "https://github.com/sanci9517/sanci9517/commit/99873c6e3a473ea1537c56791a791ac0c894fb10",
+  "previous_head": "e689e5071cd01150def39aad8f3f13bf2283eeb2",
+  "fast_forward_verified": true,
+  "cloudflare_build": {
+    "id": "15d4ac9e-4983-4cdf-bc60-25b32d37e5a8",
+    "outcome": "success",
+    "source_commit": "99873c6e3a473ea1537c56791a791ac0c894fb10",
+    "build_command": "npm run typecheck",
+    "deploy_command": "npm run deploy:safe"
+  },
+  "worker": {
+    "name": "sanci9517-streamer-brand",
+    "deployment_id": "71475beb-ee12-4770-9e56-3a3d18b5af2e",
+    "version_id": "951525ed-f1d8-4a2a-b6e1-c20899feee37",
+    "traffic_percent": 100,
+    "health_http": 200,
+    "health_release_sha": "99873c6e3a473ea1537c56791a791ac0c894fb10"
+  },
+  "changed_public_asset_hashes": {
+    "public/editor-v2/app.js": {
+      "sha256": "ea77e1526ab00f91b07d9fda4a5bd2c405b252af349bbbe665f2c60af277d535",
+      "production_match": true
+    },
+    "public/editor-v2/editor-refresh.css": {
+      "sha256": "531613b537dd0a0eb4d21cee210e4b88eae2c412cc7807324489ade1dee9f3ec",
+      "production_match": true
+    },
+    "public/editor-v2/index.html (served as /editor-v2/)": {
+      "sha256": "e2d954b90dda901adfcdd044ec81d95c6034dbad0644d932ebfae40113233a93",
+      "production_match": true
+    },
+    "public/editor-v2/core/canvas-alignment.js": {
+      "sha256": "884553c05cdef486c3132a8a44bbeb788a4a45f5e5cc236a9af2d3cb6d9bc1a3",
+      "production_match": true
+    },
+    "public/editor-v2/tests/canvas-alignment.test.js": {
+      "sha256": "db099add21ae1daf10c6e13bee3d5cf7773f2f029b8964cc7eb336d1d319bdeb",
+      "production_match": true
+    }
+  },
+  "checks": {
+    "local": "typecheck, Editor unit 26/26 files, Forms 7/7, EDT-010 core 7/7, Chromium 1/1, migration safety, plan-contract 17/17, canonical 13 files/396 mappings, traceability 396/396, Wrangler dry-run all passed",
+    "hosted_editor_core": "IN_PROGRESS, run 46877511939; tests through upload integration pass; Editor layout running and later steps pending",
+    "hosted_other_exact_sha_runs": "F0 baseline, production source smoke, canonical plan, active point audit, Twitch integration SUCCESS"
+  },
+  "d1_preflight": {
+    "queries": "SELECT-only",
+    "rows_read": 188,
+    "rows_written": 0,
+    "changes": 0,
+    "latest_migration_marker": "0033_forms_submission_uploads.sql"
+  },
+  "cost": {
+    "new_cost_huf": 0,
+    "free_allowance": "live non-paid Builds allowance not reached; 11.63 recent build minutes; 172 account-wide Workers requests; documented Workers 100000/day and D1 5000000 rows read/day",
+    "billing_invoice_api": "403 unavailable; invoice not claimed"
+  },
+  "production_mutations": {
+    "d1_migration_or_data_write": false,
+    "r2_mutation": false
+  },
+  "scope_status": {
+    "EDT_010": "implemented and released; functional acceptance scoped to feature passed",
+    "D06": "OPEN / NOT CERTIFIED",
+    "full_D": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED"
+  },
+  "third_party_review": "No external code imported: the existing typed Page Model, native interactions and project-owned history model are a closer fit than an additional canvas/editor framework; adding one would duplicate state and increase bundle and maintenance cost without satisfying a missing capability better."
+}

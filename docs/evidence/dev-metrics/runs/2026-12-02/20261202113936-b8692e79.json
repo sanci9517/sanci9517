@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261202113936-b8692e79",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-02T11:39:36.294Z",
+  "finished_at": "2026-12-02T12:16:14.653Z",
+  "wall_seconds": 2198,
+  "paused_seconds": 0,
+  "measured_seconds": 2198,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-010 és WEB-020 kiadva; exact Worker build/deploy, 100% rollout, health és 5/5 asset hash igazolva; Editor Core hosted CI még fut",
+  "evidence": [
+    "https://github.com/sanci9517/sanci9517/commit/99873c6e3a473ea1537c56791a791ac0c894fb10"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "3e37cf504f9fd3bd4cedab7dd6ea19461d9a1783",
+  "finished_revision": "3e37cf504f9fd3bd4cedab7dd6ea19461d9a1783",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

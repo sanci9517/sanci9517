@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "evidence_type": "editor-d06-web020-edt010-canvas-alignment-local-release-gated",
+  "evidence_type": "editor-d06-web020-edt010-canvas-alignment-release-verified",
   "date_utc": "2026-12-02",
   "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
   "plan_item": "77.44.7.D / D-06 / EDT-010 + WEB-020",
@@ -8,7 +8,7 @@
   "candidate_base_commit": "3e37cf504f9fd3bd4cedab7dd6ea19461d9a1783",
   "canonical_plan_base_sha256": "aa333b8ae53059db076dc3f98e8995a364c35280abeb90608b418f84d3f8d265",
   "implementation": {
-    "status": "IMPLEMENTED_AND_TARGETED_LOCAL_AUTOMATED_ACCEPTANCE_PASS; release exact-SHA hosted CI and production verification pending",
+    "status": "IMPLEMENTED; exact-SHA hosted Cloudflare Build/deploy and production health/public-asset hashes verified; Editor Core GitHub CI still running",
     "source_sha256": {
       "public/editor-v2/core/canvas-alignment.js": "884553c05cdef486c3132a8a44bbeb788a4a45f5e5cc236a9af2d3cb6d9bc1a3",
       "public/editor-v2/app.js": "ea77e1526ab00f91b07d9fda4a5bd2c405b252af349bbbe665f2c60af277d535",
@@ -129,17 +129,37 @@
   },
   "release": {
     "user_authorization": "GRANTED",
-    "no_cost_gate": "verified against live non-paid build allowance and documented Workers/D1 free quotas; Billing Read invoice remains unavailable",
-    "runtime_commit": "PENDING",
-    "exact_sha_hosted_ci": "PENDING",
-    "worker_deploy": "PENDING",
-    "production_health_and_changed_asset_hashes": "PENDING"
+    "no_cost_gate": "verified for this bounded release from live non-paid Workers Builds allowance and current usage below documented included Workers/D1 limits; invoice endpoint remains unavailable, no invoice claim",
+    "runtime_commit": "99873c6e3a473ea1537c56791a791ac0c894fb10",
+    "normal_fast_forward_push": "PASS; v2/foundation ref GET equals exact release commit",
+    "cloudflare_build_uuid": "15d4ac9e-4983-4cdf-bc60-25b32d37e5a8",
+    "cloudflare_build_outcome": "SUCCESS; exact commit 99873c6e3a473ea1537c56791a791ac0c894fb10; deploy command npm run deploy:safe",
+    "worker_deployment_id": "71475beb-ee12-4770-9e56-3a3d18b5af2e",
+    "worker_version_id": "951525ed-f1d8-4a2a-b6e1-c20899feee37",
+    "worker_traffic_percent": 100,
+    "production_health": "PASS; HTTP 200 at /api/health?release=99873c6e3a473ea1537c56791a791ac0c894fb10",
+    "production_asset_hashes": "PASS; 5/5 changed public Editor assets byte-for-byte match local release source",
+    "exact_sha_hosted_ci": "IN_PROGRESS; Editor Core run 46877511939; lock guard, typecheck, Editor unit, Forms schema/route and Chromium lifecycle tests, D1 offline check, private R2 tests, showcase unit/browser and upload integration passed; Editor browser layout step still running; later steps pending",
+    "parallel_exact_sha_workflows": {
+      "F0 baseline": "SUCCESS",
+      "Worker source smoke": "SUCCESS",
+      "canonical plan": "SUCCESS",
+      "active point audit": "SUCCESS",
+      "Twitch integration": "SUCCESS"
+    },
+    "production_d1_preflight": "PASS; two fresh SELECT-only queries, 188 rows read, 0 rows written, 0 changes; latest marker 0033_forms_submission_uploads.sql",
+    "production_data_or_r2_mutation": false,
+    "billing_read_invoice": "UNAVAILABLE (HTTP 403); no invoice-level claim"
   },
   "acceptance": {
-    "EDT_010": "TARGETED_LOCAL_AUTOMATED_ACCEPTANCE_PASS; release and hosted CI pending",
+    "EDT_010": "IMPLEMENTED; local focused automated acceptance PASS; deployed exact source and production health/asset hashes PASS; broad Editor CI IN PROGRESS",
     "D06": "OPEN / NOT CERTIFIED",
     "full_D_block": "OPEN / NOT CERTIFIED",
     "visual_editor": "OPEN / NOT CERTIFIED",
     "manual_physical_acceptance": "DEFERRED_UNTIL_COMPLETE_EDITOR"
+  },
+  "observed_at_utc": "2026-12-02T12:15:00Z",
+  "open_source_reuse_review": {
+    "result": "No new external library/code imported. Existing Page Model, command/history, native pointer/keyboard interactions and browser platform APIs fit the scoped alignment feature; no third-party editor provides compatible integration without duplicating core state and adding dependency/bundle/security surface. New dependency count: 0."
   }
 }
