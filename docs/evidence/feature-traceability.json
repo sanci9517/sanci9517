@@ -152,7 +152,7 @@
     "tests/forms-contract.test.js": "c11bbf9d0efe9442cf1061b3c32926f8a894c5e12a1292524db4836c251650bb",
     "tests/forms-public-uploads.test.js": "88d90cf3d5719b31d6ea04e4ad9d5a4b96cf88e54057639364711bb8b1dbf452",
     "tests/forms-retention.test.js": "d138c5e5fa21bc3696f818b760aaedafee85ddc15e41d02b3fce4cd237cf2fc0",
-    "tests/forms-routes.test.js": "ef7aff7c1013e58f042f86b936e9be7afb0efef6c9655b82d39f7a015e47eeeb",
+    "tests/forms-routes.test.js": "03c17c76c2ec0c1946fbc5928fbfe1eb8a63c80ba7880f098a311c9770dcb1af",
     "tests/forms-upload-admin.test.js": "22214756cf5bc06213d041ba1a16b20e5cc3b734c9f3879b0be44196161f8a89",
     "tests/forms-upload-migration-candidate.test.js": "39bfa369f1b0fe57601329ab4aa89f7ec390d46042702f1482f97b70e4864af4",
     "tests/forms-upload-migration-release.test.js": "32fdb78c4cbeac7ccfa7b504aa1df965dfbf523a9a3c6b22f35fb3b888275374",
@@ -1247,9 +1247,9 @@
         "line": 1283
       },
       "surface": "Kapcsolat és űrlap",
-      "owner": "WEB forms; beküldés domain szerződés tisztázandó",
-      "positive_acceptance": "validált beküldés és visszajelzés",
-      "negative_acceptance": "spam/CSRF/PII-kiszivárgás blokkolt",
+      "owner": "WEB publikus route/page-binding; FORMS egyetlen submission- és consent-domain gazdája",
+      "positive_acceptance": "publikált sémához kötött validált beküldés, scope-azonos idempotens siker és külön Admin inbox-visszajelzés",
+      "negative_acceptance": "spam/CSRF/PII-szivárgás, cross-site hozzáférés és más scope-ba kulcs-újrafelhasználás blokkolt, általános 409 és változatlan adat/rate-limit",
       "dependencies": "SEC-009, WEB-032",
       "contract_source": {
         "path": "docs/creator-master/part-03-of-12.md",

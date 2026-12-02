@@ -1,0 +1,84 @@
+{
+  "evidence_type": "editor-d06-web020-idempotency-scope-race",
+  "date_utc": "2026-12-02",
+  "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+  "plan_item": "77.44.7.D / D-06 / WEB-020 / 49.2.Forms",
+  "status": "LOCAL_REGRESSION_PASS / ACCEPTANCE_OPEN",
+  "branch": "v2/foundation",
+  "verified_remote_base_sha": "ca64347c98337ba89377d25d008660eae80c21f0",
+  "runtime_source_commit": "ca64347c98337ba89377d25d008660eae80c21f0",
+  "scope": {
+    "runtime_changed": false,
+    "d1_schema_changed": false,
+    "production_d1_or_r2_mutation": false,
+    "save_publish_separation_preserved": true,
+    "changed_files": [
+      "tests/forms-routes.test.js",
+      "docs/creator-master/part-02-of-12.md",
+      "docs/creator-master/part-03-of-12.md",
+      "docs/evidence/feature-traceability.json",
+      "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+      "docs/evidence/editor-d06-web020-idempotency-scope-race-2026-12-02.json"
+    ],
+    "regression_coverage": [
+      "A UUIDv4 Idempotency-Key remains globally unique when reused against a different form in the same site or a form in another site; each conflicting request returns a generic 409 with no source-row details, no extra submission and no rate-limit write.",
+      "A cross-site submission inserted after the initial idempotency lookup but before the D1 batch simulates the concurrent race; the response remains IDEMPOTENCY_KEY_REUSED (409), the competing row remains unchanged, and no submission or rate-limit bucket is created for the losing request.",
+      "Exact retries remain successful, while reuse for different content remains a 409 and a different UUID remains an intentional new submission."
+    ]
+  },
+  "checks": {
+    "targeted_cross_scope_race_regression": {
+      "command": "node --experimental-loader ./tests/ts-extension-loader.mjs --test --test-name-pattern='cross-scope idempotency conflict racing' tests/forms-routes.test.js",
+      "result": "PASS",
+      "tests": 1
+    },
+    "npm run test:forms": { "result": "PASS", "files": 7 },
+    "npm run typecheck": { "result": "PASS" },
+    "python3 tests/plan-contract.test.py": { "result": "PASS", "tests": 17 },
+    "python3 scripts/check-canonical-plan.py": { "result": "PASS", "master_files": 13, "source_mappings": 396, "acceptance": "NOT_CERTIFIED" },
+    "python3 scripts/build-feature-traceability.py --check": { "result": "PASS", "source_mappings": 396, "acceptance": "NOT_CERTIFIED" },
+    "python3 scripts/audit-active-plan-point.py": { "result": "PASS", "main": "77.44 / WEB-011", "next": "77.44.7.D", "functional_acceptance": "NOT_CERTIFIED" },
+    "npm run test:web013:migration-gate": { "result": "PASS", "note": "Safety contract only; no migration was applied." },
+    "git diff --check": { "result": "PASS" }
+  },
+  "production_state_observed": {
+    "observed_via": "Authenticated Cloudflare Workers Deployments API GET",
+    "deployment_id": "1d0c3ea9-12c0-4664-bae2-e9d364a4b417",
+    "worker_version_id": "05d79636-5986-4a1a-8596-2562c95aae80",
+    "traffic_percent": 100,
+    "this_change_deployed": false,
+    "health_for_this_test_only_change": "not applicable; no runtime source or public assets changed",
+    "database_api_query_this_work": false,
+    "production_d1_or_r2_mutation": false
+  },
+  "github_actions": {
+    "editor_core": {
+      "run_id": 46824365867,
+      "url": "https://github.com/sanci9517/sanci9517/actions/runs/46824365867",
+      "status_at_last_check": "COMPLETED / SUCCESS",
+      "completed_steps": 45,
+      "active_step": null,
+      "note": "The workflow is for the verified parent runtime commit and does not include this test-only follow-up. No dispatch or rerun was triggered."
+    }
+  },
+  "quota_and_cost": {
+    "new_paid_service": false,
+    "cost_incurred_this_work": "0 HUF",
+    "billing_aggregate": "not exposed by the connected account API"
+  },
+  "work_session": {
+    "id": "20261202064417-a58a8ef1",
+    "status": "partial",
+    "started_at": "2026-12-02T06:44:17.012Z",
+    "measured_seconds": 922,
+    "archive": "docs/evidence/dev-metrics/runs/2026-12-02/20261202064417-a58a8ef1.json",
+    "note": "Elapsed wall time excluding explicit pauses; not Codex active compute time."
+  },
+  "acceptance": {
+    "web020_idempotency_scope_race": "LOCAL REGRESSION PASS; HOSTED CI NOT CLAIMED",
+    "D06": "OPEN / NOT CERTIFIED",
+    "full_D_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "full_manual_and_physical_acceptance": "DEFERRED until all planned Visual Editor scope is implemented"
+  }
+}

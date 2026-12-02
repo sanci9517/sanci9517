@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261202063942-663d81d5",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-02T06:39:42.175Z",
+  "abandoned_at": "2026-12-02T06:44:16.944Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Previous development block ended without recorded completion before this session; excluding idle time.",
+  "started_revision": "ca64347c98337ba89377d25d008660eae80c21f0",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

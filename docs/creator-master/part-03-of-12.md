@@ -49,7 +49,7 @@ A 24.2, 49.2 és a kapcsolódó domainhatárok összevetése alapján a **32 web
 | WEB-017 | Nyilvános VOD hub | WEB route; CNT adatgazda | CNT-020 publikált tartalmak megjelennek | draft/privát VOD nem listázódik | CNT-020, WEB-031 |
 | WEB-018 | Creator bemutatkozás | WEB renderer; creator profile | publikált profil megjelenik | privát fiók-/profiladat nem szivárog | WEB-031 |
 | WEB-019 | Közösségi oldal és CTA | WEB route; COM adatgazda | közösségi belépési pont a megfelelő modulhoz vezet | jogosultság nélküli közösségi tartalom nem látszik | COM-001, WEB-031 |
-| WEB-020 | Kapcsolat és űrlap | WEB forms; beküldés domain szerződés tisztázandó | validált beküldés és visszajelzés | spam/CSRF/PII-kiszivárgás blokkolt | SEC-009, WEB-032 |
+| WEB-020 | Kapcsolat és űrlap | WEB publikus route/page-binding; FORMS egyetlen submission- és consent-domain gazdája | publikált sémához kötött validált beküldés, scope-azonos idempotens siker és külön Admin inbox-visszajelzés | spam/CSRF/PII-szivárgás, cross-site hozzáférés és más scope-ba kulcs-újrafelhasználás blokkolt, általános 409 és változatlan adat/rate-limit | SEC-009, WEB-032 |
 | WEB-021 | Creator Resources oldal | WEB route; RES asset owner | publikált erőforrások megjelennek | privát/lejárt asset nem tölthető le | RES-014, WEB-031 |
 | WEB-022 | Link Hub | WEB route; link registry | érvényes publikus linkek elérhetők | veszélyes javascript URL és open redirect tiltott | WEB-032 |
 | WEB-023 | Támogatási oldal | WEB route; SUP adatgazda | támogatási CTA a szolgáltatóhoz vezet | sikertelen fizetés nem jelölhető támogatásnak | SUP-001, INT-018 |
@@ -64,7 +64,7 @@ A 24.2, 49.2 és a kapcsolódó domainhatárok összevetése alapján a **32 web
 | WEB-032 | Biztonságos renderer/embed | WEB renderer security | engedélyezett embed működik | XSS, script URL és nem engedélyezett iframe tiltott | SEC-009, EDT-034 |
 
 **Keresztmodulú ütközések és nyitott döntések:**
-- A `WEB-020` űrlapbeküldések szerveroldali gazdája és adatmegőrzési szabálya külön pontosítandó; a 49.2 a webes űrlap-összeállítást, nem automatikusan a CRM-et vagy értesítési kézbesítést birtokolja.
+- A `WEB-020` szerveroldali beküldési gazdája rögzített: a WEB birtokolja a publikus route/page-binding felületet, a FORMS az egyetlen submission-, consent-, inbox- és retention-domain; nincs második Editor/WEB tároló. A megőrzési idő a publikált Form-revízióhoz kötött. NTF csak külön konfigurált downstream fogyasztó lehet; CRM-be vagy értesítési kézbesítésbe nincs implicit továbbítás. A séma nélküli idempotencia-szerződés a globálisan egyedi submission ID-t adó UUIDv4 kulcsot, a teljes site/form/page/revision/payload/consent egyezéshez kötött retryt és a scope-ütközésre adott adatmentes 409-et írja elő; a kulcs önmagában nem hozzáférési jogosultság.
 - A `WEB-029` publikus keresőindex és a `SEARCH` család Admin-keresője eltérő jogosultsági határt követel; közös infrastruktúra megengedett, de a privát rekordok publikus indexbe kerülése tiltott.
 - A `WEB-025` és `WEB-026` oldalak csak a `STO` és `SUP` domain kanonikus termék-/entitlement-rekordját használhatják; nincs párhuzamos checkout vagy tagsági státusz.
 - A `WEB-016` és `WEB-017` a `SCH-010`, illetve `CNT-020` publikált projekcióját fogyasztják; a Visual Editor csak elhelyezést és megjelenítést konfigurálhat.

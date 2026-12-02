@@ -3,9 +3,10 @@
   "date_utc": "2026-12-02",
   "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
   "plan_item": "77.44.7.D / D-06 / WEB-020 / 49.2.Forms",
-  "status": "IMPLEMENTED_LOCALLY_RELEASE_PENDING",
+  "status": "DEPLOYED_EXACT_SHA_CI_SUCCESS",
   "branch": "v2/foundation",
   "verified_remote_base_sha": "7d213c19d16901cede5c415daf2cead518bc21fc",
+  "runtime_source_commit": "ca64347c98337ba89377d25d008660eae80c21f0",
   "scope": {
     "runtime_changed": true,
     "d1_schema_changed": false,
@@ -38,6 +39,12 @@
       "result": "PASS",
       "tests": 1,
       "note": "Local loopback fixture; includes keyboard order, desktop/tablet/mobile layout, filter/search, pagination, CSV parity, empty/error state, mutation and foreign-form switching."
+    },
+    "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser": {
+      "result": "PASS",
+      "files": 3,
+      "tests": 25,
+      "note": "Ran the final Forms public-page, Forms Inspector and Admin inbox Chromium suites after the inbox filter changes."
     },
     "npm run typecheck": { "result": "PASS" },
     "python3 scripts/check-canonical-plan.py": { "result": "PASS", "master_files": 13, "source_mappings": 396, "acceptance": "NOT_CERTIFIED" },
@@ -74,6 +81,22 @@
     "source_health_http": "200 in the exact-source smoke for the previously deployed runtime",
     "this_change_deployed": false
   },
+  "production_state_after_release": {
+    "deployment_id": "1d0c3ea9-12c0-4664-bae2-e9d364a4b417",
+    "worker_version_id": "05d79636-5986-4a1a-8596-2562c95aae80",
+    "traffic_percent": 100,
+    "observed_via": "Cloudflare Workers Deployments API GET",
+    "exact_sha_source_smoke": {
+      "workflow_run_id": 46824365901,
+      "status": "COMPLETED / SUCCESS",
+      "url": "https://github.com/sanci9517/sanci9517/actions/runs/46824365901",
+      "health_http": 200,
+      "changed_public_assets": ["public/assets/admin-forms.js"],
+      "admin_forms_js_expected_sha256": "61ef1bda0e71aa70d0475fb8610a1a3eddbcc38987ae4063fc9c95e154faa598",
+      "admin_forms_js_hash_match": true,
+      "note": "Production smoke excludes public/admin-forms.html because its backing path is deliberately 410 outside the authenticated /admin/forms route; the protected page was verified by local Chromium route tests."
+    }
+  },
   "quota_and_cost": {
     "github_repository_visibility": "public",
     "cloudflare_workers_usage_model": "standard",
@@ -83,22 +106,46 @@
     "new_paid_service": false
   },
   "release": {
-    "runtime_commit": "NOT CREATED",
-    "github_push": "NOT DONE",
-    "exact_sha_ci": "NOT RUN",
-    "worker_deployment": "NOT DONE",
-    "production_health_for_this_change": "NOT VERIFIED",
-    "asset_hashes_verified_against_production": false
+    "runtime_commit": "ca64347c98337ba89377d25d008660eae80c21f0",
+    "github_push": "NORMAL FAST-FORWARD; v2/foundation EXACT-SHA VERIFIED",
+    "cloudflare_auto_build": "FAILED: cached @cloudflare/workerd-linux-64 tarball was truncated, so the binary package was missing",
+    "fallback": "npm run deploy:safe PASS; safety gate did not apply D1 migrations",
+    "exact_sha_ci": "SUCCESS: the previously in-progress Editor Core workflow completed successfully; all six required workflow records are successful",
+    "worker_deployment": "1d0c3ea9-12c0-4664-bae2-e9d364a4b417 / 05d79636-5986-4a1a-8596-2562c95aae80 / 100% traffic",
+    "production_health_for_this_change": "PASS: exact-SHA smoke returned HTTP 200",
+    "asset_hashes_verified_against_production": true
+  },
+  "github_actions": {
+    "editor_core": {
+      "run_id": 46824365867,
+      "url": "https://github.com/sanci9517/sanci9517/actions/runs/46824365867",
+      "status_at_last_check": "COMPLETED / SUCCESS",
+      "completed_steps": 45,
+      "active_step": null,
+      "note": "All executable job steps completed successfully; the conditional screenshot upload was skipped."
+    },
+    "canonical_plan": { "run_id": 46824365858, "status": "SUCCESS" },
+    "active_point_audit": { "run_id": 46824365925, "status": "SUCCESS" },
+    "f0_baseline": { "run_id": 46824365838, "status": "SUCCESS" },
+    "twitch": { "run_id": 46824366125, "status": "SUCCESS" },
+    "production_source_smoke": { "run_id": 46824365901, "status": "SUCCESS" },
+    "additional_reruns_or_dispatches": 0
   },
   "work_session": {
     "id": "20261202061555-5b3ff3c1",
     "status": "partial",
     "measured_seconds": 373,
     "archive": "docs/evidence/dev-metrics/runs/2026-12-02/20261202061555-5b3ff3c1.json",
-    "previous_interrupted_session": "docs/evidence/dev-metrics/interrupted/2026-12-02/20261202054453-fd862880.json"
+    "previous_interrupted_session": "docs/evidence/dev-metrics/interrupted/2026-12-02/20261202054453-fd862880.json",
+    "release_verification": {
+      "id": "20261202063017-63e2c286",
+      "status": "partial",
+      "measured_seconds": 49,
+      "archive": "docs/evidence/dev-metrics/runs/2026-12-02/20261202063017-63e2c286.json"
+    }
   },
   "acceptance": {
-    "this_filter_slice": "LOCAL TESTS PASS; RELEASE AND PRODUCTION SMOKE PENDING",
+    "this_filter_slice": "RUNTIME DEPLOYED; LOCAL TESTS AND EXACT-SHA PRODUCTION SMOKE PASS; EDITOR CORE CI PENDING",
     "D06": "OPEN / NOT CERTIFIED",
     "full_D_block": "OPEN / NOT CERTIFIED",
     "visual_editor": "OPEN / NOT CERTIFIED",

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261202063017-63e2c286",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-02T06:30:17.482Z",
+  "finished_at": "2026-12-02T06:31:06.364Z",
+  "wall_seconds": 49,
+  "paused_seconds": 0,
+  "measured_seconds": 49,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "D1 előellenőrzés, Wrangler dry-run, deploy:safe és exact-SHA production smoke ellenőrizve; Editor Core hosted CI még fut.",
+  "evidence": [
+    "docs/evidence/editor-d06-web020-admin-inbox-status-filter-2026-12-02.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "ca64347c98337ba89377d25d008660eae80c21f0",
+  "finished_revision": "ca64347c98337ba89377d25d008660eae80c21f0",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -50,6 +50,7 @@ function makeDb({ applyUploadsMigration = true } = {}) {
   }
   const binding = {
     afterVersionRead: null,
+    afterSubmissionRead: null,
     prepare(query) {
       const statement = db.prepare(query);
       let args = [];
@@ -57,6 +58,11 @@ function makeDb({ applyUploadsMigration = true } = {}) {
         bind(...values) { args = values; return bound; },
         async first() {
           const result = statement.get(...args) ?? null;
+          if (!result && query.includes("FROM form_submissions WHERE id=? LIMIT 1") && binding.afterSubmissionRead) {
+            const race = binding.afterSubmissionRead;
+            binding.afterSubmissionRead = null;
+            race(args[0]);
+          }
           if ((query.includes("SELECT current_version AS version,status FROM forms") ||
               query.includes("SELECT f.current_version AS version,f.status,r.definition_json AS definitionJson")) && binding.afterVersionRead) {
             const race = binding.afterVersionRead;
@@ -90,24 +96,31 @@ async function addSession(db, token, userId) {
     .run(crypto.randomUUID(), userId, await hashSessionToken(token), "2999-01-01T00:00:00.000Z");
 }
 
-function bindPublishedForm(db, { currentRetentionDays = 1, publishedDefinition, draftDefinition } = {}) {
+function bindPublishedForm(db, {
+  currentRetentionDays = 1, publishedDefinition, draftDefinition,
+  boundSiteId = siteId, boundFormId = formId, boundPageId = pageId
+} = {}) {
   const published = publishedDefinition ?? definition(30, "published-v1");
   const newerDraft = draftDefinition ?? definition(currentRetentionDays, "draft-v2");
-  const document = { pages: { [pageId]: { nodes: { contact: {
-    type: "form", props: { formId, formBindingVersion: 1 }
+  const pageRevisionId = boundPageId === pageId ? "page-revision-v1" : `page-revision-v1-${boundPageId}`;
+  const document = { pages: { [boundPageId]: { nodes: { contact: {
+    type: "form", props: { formId: boundFormId, formBindingVersion: 1 }
   } } } } };
-  db.prepare("INSERT INTO pages(id,site_id,is_published,published_revision_id,published_content_json) VALUES(?,?,1,'page-revision-v1',?)")
-    .run(pageId, siteId, JSON.stringify(document));
+  db.prepare("INSERT INTO pages(id,site_id,is_published,published_revision_id,published_content_json) VALUES(?,?,1,?,?)")
+    .run(boundPageId, boundSiteId, pageRevisionId, JSON.stringify(document));
   db.prepare(`INSERT INTO forms(id,site_id,name,status,current_version,retention_days)
-    VALUES(?,?,?,'published',2,?)`).run(formId, siteId, "Kapcsolat", currentRetentionDays);
+    VALUES(?,?,?,'published',2,?)`).run(boundFormId, boundSiteId, "Kapcsolat", currentRetentionDays);
   db.prepare("INSERT INTO form_revisions(site_id,form_id,version,definition_json) VALUES(?,?,1,?),(?,?,2,?)")
-    .run(siteId, formId, JSON.stringify(published), siteId, formId, JSON.stringify(newerDraft));
-  db.prepare("UPDATE forms SET published_version=1 WHERE id=? AND site_id=?").run(formId, siteId);
+    .run(boundSiteId, boundFormId, JSON.stringify(published), boundSiteId, boundFormId, JSON.stringify(newerDraft));
+  db.prepare("UPDATE forms SET published_version=1 WHERE id=? AND site_id=?").run(boundFormId, boundSiteId);
   return { published, newerDraft };
 }
 
-function publicRequest(method, body, { origin = "https://creator.test", headers = {} } = {}) {
-  return new Request(`https://creator.test/api/public/forms?formId=${formId}&pageId=${pageId}`, {
+function publicRequest(method, body, {
+  origin = "https://creator.test", headers = {}, requestFormId = formId, requestPageId = pageId
+} = {}) {
+  const query = new URLSearchParams({ formId: requestFormId, pageId: requestPageId });
+  return new Request(`https://creator.test/api/public/forms?${query}`, {
     method,
     headers: { ...(body === undefined ? {} : { "Content-Type": "application/json", Origin: origin }), ...headers },
     ...(body === undefined ? {} : { body: JSON.stringify(body) })
@@ -197,6 +210,96 @@ test("idempotency keys cannot be reused for different content, while separate ke
   assert.equal((await publicFormRoute(publicRequest("POST", validSubmission(), { headers: headers(crypto.randomUUID()) }), env, siteId)).status, 200);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n, 2,
     "identical content with a new key remains an intentional new submission");
+});
+
+test("idempotency keys are globally unique across forms and sites without disclosing or writing the original submission", async t => {
+  const { db, env } = makeDb();
+  t.after(() => db.close());
+  bindPublishedForm(db);
+
+  const otherSiteId = "site-other";
+  const otherFormId = "33333333-3333-4333-8333-333333333333";
+  const otherPageId = "44444444-4444-4444-8444-444444444444";
+  const foreignFormId = "55555555-5555-4555-8555-555555555555";
+  const foreignPageId = "66666666-6666-4666-8666-666666666666";
+  db.prepare("INSERT INTO sites(id,name) VALUES(?,?)").run(otherSiteId, "Másik site");
+  bindPublishedForm(db, { boundFormId: otherFormId, boundPageId: otherPageId });
+  bindPublishedForm(db, { boundSiteId: otherSiteId, boundFormId: foreignFormId, boundPageId: foreignPageId });
+
+  const key = crypto.randomUUID();
+  const headers = { "CF-Connecting-IP": "203.0.113.45", "Idempotency-Key": key };
+  const original = await publicFormRoute(publicRequest("POST", validSubmission(), { headers }), env, siteId);
+  assert.equal(original.status, 200);
+  const originalRow = db.prepare("SELECT * FROM form_submissions WHERE id=?").get(key);
+  const originalRateLimitRows = db.prepare("SELECT COUNT(*) AS n FROM form_submission_rate_limits").get().n;
+  assert.equal(originalRateLimitRows, 1);
+
+  for (const target of [
+    { siteId, formId: otherFormId, pageId: otherPageId, description: "another form in the same site" },
+    { siteId: otherSiteId, formId: foreignFormId, pageId: foreignPageId, description: "a form in another site" }
+  ]) {
+    const response = await publicFormRoute(publicRequest("POST", validSubmission(), {
+      headers, requestFormId: target.formId, requestPageId: target.pageId
+    }), env, target.siteId);
+    assert.equal(response.status, 409, target.description);
+    const payload = await response.json();
+    assert.deepEqual(Object.keys(payload).sort(), ["error", "ok"]);
+    assert.equal(payload.ok, false);
+    assert.equal(payload.error.code, "IDEMPOTENCY_KEY_REUSED");
+    assert.doesNotMatch(JSON.stringify(payload), /creator@example\.test|Szia|site-other|33333333|55555555/);
+  }
+
+  assert.deepEqual(db.prepare("SELECT * FROM form_submissions WHERE id=?").get(key), originalRow,
+    "cross-form and cross-site conflicts must preserve the original accepted row");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submission_rate_limits").get().n, originalRateLimitRows,
+    "reused keys are rejected before creating or incrementing a rate-limit bucket");
+});
+
+test("cross-scope idempotency conflict racing the initial lookup returns a non-disclosing 409 without a rate-limit write", async t => {
+  const { db, env } = makeDb();
+  t.after(() => db.close());
+  bindPublishedForm(db);
+
+  const otherSiteId = "site-racing";
+  const otherFormId = "77777777-7777-4777-8777-777777777777";
+  const otherPageId = "88888888-8888-4888-8888-888888888888";
+  db.prepare("INSERT INTO sites(id,name) VALUES(?,?)").run(otherSiteId, "Versenyző site");
+  bindPublishedForm(db, { boundSiteId: otherSiteId, boundFormId: otherFormId, boundPageId: otherPageId });
+
+  const key = crypto.randomUUID();
+  const row = {
+    id: key, site_id: otherSiteId, form_id: otherFormId, form_version: 1,
+    page_id: otherPageId, page_revision_id: `page-revision-v1-${otherPageId}`,
+    values_json: JSON.stringify({ email: "creator@example.test", message: "Szia" }),
+    consent_text: "Az üzenet kezeléséhez hozzájárulok.", consent_version: "published-v1",
+    consent_accepted_at: new Date().toISOString()
+  };
+  let competingRow;
+  env.DB.afterSubmissionRead = readKey => {
+    assert.equal(readKey, key);
+    db.prepare(`INSERT INTO form_submissions
+      (id,site_id,form_id,form_version,page_id,page_revision_id,values_json,consent_text,consent_version,consent_accepted_at,expires_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,datetime('now','+30 days'))`)
+      .run(row.id, row.site_id, row.form_id, row.form_version, row.page_id, row.page_revision_id,
+        row.values_json, row.consent_text, row.consent_version, row.consent_accepted_at);
+    competingRow = db.prepare("SELECT * FROM form_submissions WHERE id=?").get(key);
+  };
+
+  const response = await publicFormRoute(publicRequest("POST", validSubmission(), {
+    headers: { "CF-Connecting-IP": "203.0.113.46", "Idempotency-Key": key }
+  }), env, siteId);
+  assert.equal(response.status, 409);
+  const payload = await response.json();
+  assert.deepEqual(Object.keys(payload).sort(), ["error", "ok"]);
+  assert.equal(payload.ok, false);
+  assert.equal(payload.error.code, "IDEMPOTENCY_KEY_REUSED");
+  assert.doesNotMatch(JSON.stringify(payload), /creator@example\.test|Szia|site-racing|77777777/);
+  assert.deepEqual(db.prepare("SELECT * FROM form_submissions WHERE id=?").get(key), competingRow,
+    "the conflicting writer's row must remain unchanged");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submission_rate_limits").get().n, 0,
+    "a concurrent conflicting key must not create or consume a rate-limit bucket");
 });
 
 test("malformed idempotency keys are rejected before rate-limit or submission writes", async t => {
