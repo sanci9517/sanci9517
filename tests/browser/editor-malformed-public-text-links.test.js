@@ -5,9 +5,9 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument,createNode,NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
-import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-editor-widgets-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-widgets-v1';
+import {createDocument,createNode,NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
+import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-editor-advanced-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-advanced-v1';
 
 const publicDir=resolve(import.meta.dirname,'../../public');
 
@@ -83,7 +83,7 @@ test('published page and Canvas handle malformed text, links and CSS without Sav
   assert.equal((await root(authoredButtonId).textContent()).trim(),'Sérült authored CTA',
     'malformed CTA preserves its safe visible label');
   const canvas=await tab.evaluate(async()=>{
-    const {applyNodeStyle}=await import('/editor-v2/core/canvas-engine.js?v=20261202-editor-widgets-v1');
+    const {applyNodeStyle}=await import('/editor-v2/core/canvas-engine.js?v=20261202-editor-advanced-v1');
     const invalid={toString:null};
     const element=document.createElement('div');
     applyNodeStyle(element,{type:'heading',style:{color:invalid,border:invalid,backgroundAssetId:invalid,x:invalid,padding:'14px',height:'42px'},responsive:{mobile:{width:invalid}}},'mobile');

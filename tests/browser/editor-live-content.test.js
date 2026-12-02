@@ -1,0 +1,89 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
+import {resolve,extname} from 'node:path';
+import {chromium} from 'playwright';
+import {createDocument} from '../../public/editor-v2/core/schema.js';
+import {validatePageForPublication,validateElementContent} from '../../public/editor-v2/core/authored-content.js';
+
+test('live widget palette, editable binding, draft isolation, real keyboard refresh and truthful mobile/stale/unknown states',async t=>{
+ const initial=createDocument(),pageId=initial.activePageId,rootId=initial.pages[pageId].rootId;
+ let draft=structuredClone(initial),published=structuredClone(initial),version=1,mode='fresh';const posts=[],requests=[],errors=[],external=[];
+ const ids={};const publicDir=resolve(import.meta.dirname,'../../public');
+ const server=createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://localhost'),json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data));};
+  if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Test',content:draft,revision:version,isPublished:true}]});
+  if(url.pathname==='/api/admin/editor'){
+   if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+   let body='';for await(const chunk of req)body+=chunk;
+   const request=JSON.parse(body);posts.push(request);
+   if(request.publish){const page=request.document.pages[pageId];validatePageForPublication(page);Object.values(page.nodes).forEach(validateElementContent);}
+   draft=structuredClone(request.document);version++;if(request.publish)published=structuredClone(draft);
+   return json({ok:true,data:{pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
+  }
+  if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Test',content:(url.searchParams.get('preview')==='1'?draft:published).pages[pageId]}});
+  if(url.pathname==='/api/public/creator-live'){
+   requests.push({node:url.searchParams.get('node'),device:url.searchParams.get('device'),slug:url.searchParams.get('slug'),header:req.headers['x-creator-live-refresh'],cookie:req.headers.cookie,query:[...url.searchParams.keys()]});
+   if(mode==='error')return json({ok:true,data:{state:'unavailable',observedAt:null,streamStatus:null,viewerCount:null}});
+   await new Promise(resolve=>setTimeout(resolve,200));const status=mode==='not_listed'?'not_listed':'live';
+   return json({ok:true,data:{state:mode==='stale'?'stale':'fresh',streamStatus:status,observedAt:new Date(Date.now()-(mode==='stale'?90_000:0)).toISOString(),viewerCount:status==='live'&&url.searchParams.get('node')===ids.streamcount?0:null}});
+  }
+  if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+  if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+  if(url.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:false,user:null}});
+  if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Test'}});
+  const file=resolve(publicDir,'.'+(url.pathname.startsWith('/p/')?'/visual-page.html':url.pathname));
+  if(!file.startsWith(publicDir+'/'))return res.writeHead(403).end();
+  try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file));}catch{res.writeHead(404).end();}
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+ t.after(async()=>{await browser.close();await new Promise(done=>server.close(done));});
+ const base=`http://127.0.0.1:${server.address().port}`,context=await browser.newContext({viewport:{width:1366,height:900}});
+ await context.addCookies([{name:'fixture-private-cookie',value:'secret',url:base}]);
+ await context.route('**/*',route=>{const url=new URL(route.request().url());if(url.origin===base)return route.continue();external.push(url.href);return route.fulfill({status:200,body:''});});
+ const editor=await context.newPage(),live=await context.newPage();
+ editor.setDefaultTimeout(15000);live.setDefaultTimeout(15000);editor.on('pageerror',error=>errors.push('editor: '+error.message));live.on('pageerror',error=>errors.push('public: '+error.message));
+ await editor.goto(base+'/editor-v2/index.html');await live.goto(base+'/p/test');
+ const root=editor.locator(`.node[data-node-id="${rootId}"]`);await root.waitFor({state:'attached'});
+ const node=type=>editor.locator(`.node[data-content-type="${type}"]`);
+ const select=async type=>{await node(type).evaluate(el=>el.click());if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('.inspector-tabs button').filter({hasText:'Tartalom'}).click();};
+ for(const [type,search,exact] of [['live','Élő','^Élő állapot$'],['streamcount','nézőszám','^(Élő nézőszám|Stream számláló)$']]){
+  await root.evaluate(el=>el.click());await editor.locator('.rail-btn[data-tab="elements"]').click();
+  await editor.locator('#elementSearch').fill(search);
+  const palette=editor.locator('#elementList .element').filter({has:editor.locator('span').filter({hasText:new RegExp(exact)})});
+  if(!await palette.count()&&type==='streamcount')await editor.locator('#elementSearch').fill('Stream számláló');
+  assert.equal(await palette.count(),1);assert.ok(await palette.isEnabled());await palette.click();
+  await node(type).waitFor({state:'attached'});ids[type]=await node(type).getAttribute('data-node-id');await select(type);
+  const input=editor.getByRole('textbox',{name:'Csatlakoztatott Twitch-csatorna neve',exact:true});
+  if(type==='live'){
+   await input.fill('https://evil.test');await input.press('Tab');assert.equal(await editor.locator('.editor-publication-warning').isVisible(),true);await editor.locator('#publish').click();assert.equal(posts.length,0);
+  }
+  await input.fill('FixtureChannel');await input.press('Tab');
+  assert.equal(await editor.locator('.editor-publication-warning').isVisible(),false);
+  const widget=node(type).locator('.creator-live-widget');assert.match(await widget.textContent(),/Közzétéve, látogatói kattintásra lekérhető/);assert.equal(await widget.locator('button').isDisabled(),true);assert.equal(await widget.locator('a[href]').count(),0);
+ }
+ assert.equal(requests.length,0);assert.equal(posts.length,0);
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
+ assert.equal(posts.length,1);assert.equal(posts[0].publish,false);assert.equal(draft.pages[pageId].nodes[ids.live].props.channelLogin,'FixtureChannel');assert.equal(published.pages[pageId].nodes[ids.live],undefined);
+ await live.reload();assert.equal(await live.locator('.creator-live-widget').count(),0);
+ const popup=editor.waitForEvent('popup');await editor.locator('#preview').click();const preview=await popup;preview.setDefaultTimeout(15000);
+ const previewWidget=preview.frameLocator('.preview-viewport').locator('[data-page-node-id="'+ids.live+'"] .creator-live-widget');await previewWidget.waitFor({state:'visible'});
+ assert.equal(await previewWidget.locator('button').isDisabled(),true);assert.equal(await previewWidget.locator('a[href]').count(),0);assert.equal(requests.length,0);await preview.close();
+ await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent==='Publikálva');assert.equal(posts.length,2);
+ await live.reload();const widget=type=>live.locator(`[data-page-node-id="${ids[type]}"] .creator-live-widget`);
+ await widget('live').waitFor({state:'visible'});assert.match(await widget('live').textContent(),/még nem ellenőrizve/);assert.equal(requests.length,0);
+ assert.equal(await widget('live').locator('a').getAttribute('href'),'https://www.twitch.tv/fixturechannel');
+ const button=widget('live').locator('button');await button.focus();await button.press('Enter');await button.press('Enter');
+ await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='live');
+ assert.equal(requests.length,1);assert.deepEqual(requests[0],{node:ids.live,slug:'test',device:'desktop',header:'1',cookie:undefined,query:['slug','node','device']});assert.match(await widget('live').textContent(),/Élő adás a lekérdezéskor/);assert.equal(await button.evaluate(el=>el===document.activeElement),true);
+ await widget('streamcount').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="streamcount"]').dataset.creatorLiveState==='live');assert.match(await widget('streamcount').textContent(),/0 néző a lekérdezéskor/);
+ mode='stale';await widget('streamcount').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="streamcount"]').dataset.creatorLiveState==='stale');assert.match(await widget('streamcount').textContent(),/Korábbi adat: 0 néző/);
+ mode='not_listed';await widget('streamcount').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="streamcount"]').dataset.creatorLiveState==='not_listed');assert.match(await widget('streamcount').textContent(),/Nem látható nyilvános élő adás/);assert.doesNotMatch(await widget('streamcount').textContent(),/0 néző/);
+ mode='error';await widget('streamcount').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="streamcount"]').dataset.creatorLiveState==='unavailable');assert.match(await widget('streamcount').textContent(),/jelenleg nem érhető el/);
+ await live.setViewportSize({width:390,height:844});await live.reload();await widget('live').waitFor({state:'visible'});const count=requests.length;assert.equal(await widget('live').getAttribute('data-creator-live-device'),'mobile');assert.ok((await widget('live').boundingBox()).width<=390);assert.ok((await widget('live').locator('button').boundingBox()).height>=44);assert.equal(requests.length,count);
+ mode='fresh';await widget('live').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='live');assert.equal(requests.at(-1).device,'mobile');
+ assert.deepEqual(errors,[]);assert.ok(!external.some(url=>/twitch\.tv/.test(url)),'no browser provider API or iframe calls');
+});

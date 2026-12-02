@@ -5,10 +5,10 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument,NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
+import {createDocument,NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
 import {DEFAULT_SCHEDULE_CONFIG} from '../../public/editor-v2/core/schedule-schema.js';
-import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-editor-widgets-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-widgets-v1';
+import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-editor-advanced-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-advanced-v1';
 
 async function clickWithTargetDiagnostics(page,locator,{selector,text}){
   try{
@@ -72,8 +72,8 @@ test('palette items are inserted beside the selected item in canvas flow and sav
     if(url.pathname==='/api/admin/editor/preferences'){
       if(req.method==='GET')return json({ok:true,data:{version:1,paletteFavoriteTypes:preferences.get('palette-test-user')||[]}});
       let body='';for await(const chunk of req)body+=chunk;
-      const request=JSON.parse(body);preferences.set('palette-test-user',request.paletteFavoriteTypes);
-      return json({ok:true,data:{version:1,paletteFavoriteTypes:request.paletteFavoriteTypes}});
+      const request=JSON.parse(body);if(Array.isArray(request.paletteFavoriteTypes))preferences.set('palette-test-user',request.paletteFavoriteTypes);
+      return json({ok:true,data:{version:1,paletteFavoriteTypes:preferences.get('palette-test-user')||[]}});
     }
     if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Test',content:draft,revision:version,isPublished:Boolean(published)}]});
     if(url.pathname==='/api/admin/editor'){
@@ -144,7 +144,7 @@ test('palette items are inserted beside the selected item in canvas flow and sav
   const dividerRow=tab.locator('.element-row').filter({has:tab.locator('.element').filter({hasText:'Divider'})});
   const dividerFavorite=dividerRow.locator('.element-favorite-toggle');
   assert.equal(await dividerFavorite.getAttribute('aria-pressed'),'false');
-  const accountPreferenceSave=tab.waitForResponse(response=>response.url().includes('/api/admin/editor/preferences')&&response.request().method()==='PUT');
+  const accountPreferenceSave=tab.waitForResponse(response=>response.url().includes('/api/admin/editor/preferences')&&response.request().method()==='PUT'&&Array.isArray(response.request().postDataJSON()?.paletteFavoriteTypes));
   await dividerFavorite.click();
   const accountPreferenceResponse=await accountPreferenceSave;
   assert.equal(accountPreferenceResponse.status(),200,'favorite changes are persisted through the authenticated account endpoint');

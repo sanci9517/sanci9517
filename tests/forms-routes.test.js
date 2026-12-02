@@ -1235,3 +1235,52 @@ test("submission inbox and CSV search treat LIKE wildcards as literal text", asy
     assert.ok(!csv.includes(expectedId === percentId ? underscoreId : percentId));
   }
 });
+
+test("contextual palette fields and one v12 submit label round-trip the real Forms service without page/schema duplication", async t => {
+  const { db, env } = makeDb();
+  t.after(() => db.close());
+  await addSession(db, editorToken, "editor");
+  const { appendFormPaletteField, FORM_PALETTE_TYPES } = await import("../public/editor-v2/ui/forms-inspector.js");
+  const { normalizeFormDefinition } = await import("../src/core/forms-contract.ts");
+  const original = definition(30, "original");
+  const post = async body => adminFormsRoute(new Request("https://creator.test/api/admin/forms", {
+    method: "POST", headers: {Cookie: `sanci9517_session=${editorToken}`, Origin: "https://creator.test", "Content-Type": "application/json"}, body: JSON.stringify(body)
+  }), env, siteId);
+  const created = await post({action: "create", definition: original});
+  assert.equal(created.status, 200);
+  const id = (await created.json()).data.id;
+  const get = () => adminFormsRoute(new Request(`https://creator.test/api/admin/forms?formId=${id}`, {headers: {Cookie: `sanci9517_session=${editorToken}`}}), env, siteId);
+  const loaded = (await (await get()).json()).data;
+  assert.equal(loaded.fileUploadsEnabled, true);
+  assert.equal(loaded.currentVersion, 1);
+  assert.equal((await post({action: "publish", formId: id, expectedVersion: 1})).status, 200);
+  const pageContent = JSON.stringify({pages: {[pageId]: {nodes: {contact: {type: "form", props: {formId: id, formBindingVersion: 1}}}}}});
+  db.prepare("INSERT INTO pages(id,site_id,is_published,published_revision_id,published_content_json) VALUES(?,?,1,'page-palette-revision',?)").run(pageId, siteId, pageContent);
+  const draft = structuredClone(loaded.definition);
+  for (const type of FORM_PALETTE_TYPES.filter(type => type !== "submit")) assert.ok(appendFormPaletteField(draft, type, {fileUploadsEnabled: loaded.fileUploadsEnabled}));
+  draft.schemaVersion = 12;
+  draft.submitLabel = "Ajánlatot kérek";
+  const invalid = structuredClone(draft);
+  invalid.fields[0].id = invalid.fields[1].id;
+  const rejected = await post({action: "save", formId: id, expectedVersion: 1, definition: invalid});
+  assert.equal(rejected.status, 400);
+  assert.equal((await rejected.json()).error.code, "INVALID_FORM_FIELD_ID");
+  assert.equal((await post({action: "save", formId: id, expectedVersion: 1, definition: draft})).status, 200);
+  const reloaded = (await (await get()).json()).data;
+  assert.deepEqual(reloaded.definition, normalizeFormDefinition(draft).value);
+  assert.equal(reloaded.currentVersion, 2);
+  assert.equal(reloaded.publishedVersion, 1);
+  assert.equal(db.prepare("SELECT published_content_json AS content FROM pages WHERE id=?").get(pageId).content, pageContent);
+  const publicGet = () => publicFormRoute(publicRequest("GET", undefined, {requestFormId: id}), env, siteId);
+  const before = (await (await publicGet()).json()).data;
+  assert.deepEqual(before.definition, original, "only the explicitly published revision is visible publicly");
+  assert.equal((await post({action: "publish", formId: id, expectedVersion: 2})).status, 200);
+  const after = (await (await publicGet()).json()).data;
+  assert.equal(after.version, 2);
+  assert.deepEqual(after.definition, reloaded.definition);
+  assert.equal(after.definition.fields.length, original.fields.length + 7);
+  assert.equal(after.definition.submitLabel, "Ajánlatot kérek");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_revisions WHERE form_id=?").get(id).n, 2);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions WHERE form_id=?").get(id).n, 0, "authoring controls never submits or persists PII");
+  assert.equal(db.prepare("SELECT published_content_json AS content FROM pages WHERE id=?").get(pageId).content, pageContent, "page binding stays identifier-only");
+});

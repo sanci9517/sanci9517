@@ -5,9 +5,9 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument,createNode} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-widgets-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-widgets-v1';
+import {createDocument,createNode} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-advanced-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-advanced-v1';
 import {tokenReference} from '../../public/editor-v2/core/design-tokens.js';
 
 test('partial palette types and Divider/Spacer Inspector edits become public only after Publish',async t=>{
@@ -244,7 +244,7 @@ test('partial palette types and Divider/Spacer Inspector edits become public onl
   const source=document.querySelector(`.visual-editor-node[data-node-id="${id}"] .creator-tooltip`);
   const stage=document.createElement('div');stage.id='d03-tooltip-viewport-stage';stage.style.cssText='position:fixed;top:4px;right:4px;width:calc(100vw - 8px);text-align:right;z-index:2147483647';
   const wrapper=source.cloneNode(true);stage.append(wrapper);document.body.append(stage);
-  const {initContentInteractions}=await import('/editor-v2/core/authored-content.js?v=20261202-editor-widgets-v1');initContentInteractions(stage);
+  const {initContentInteractions}=await import('/editor-v2/core/authored-content.js?v=20261202-editor-advanced-v1');initContentInteractions(stage);
   const button=wrapper.querySelector('button');button.focus();
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   const tooltip=wrapper.querySelector('[role="tooltip"]'),r=tooltip.getBoundingClientRect();

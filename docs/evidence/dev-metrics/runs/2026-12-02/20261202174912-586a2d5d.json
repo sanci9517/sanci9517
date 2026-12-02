@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261202174912-586a2d5d",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-02T17:49:12.948Z",
+  "finished_at": "2026-12-02T18:15:13.858Z",
+  "wall_seconds": 1561,
+  "paused_seconds": 0,
+  "measured_seconds": 1561,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Advanced Editor: real contextual Forms actions and responsive styling, detached creator section library, two Twitch widgets, sponsor marquee and selection/IME recovery; local targeted gates PASS, whole Editor remains open.",
+  "evidence": [
+    "docs/evidence/editor-advanced-controls-blocks-2026-12-02.json"
+  ],
+  "checks": "pass",
+  "started_revision": "d802adf5947c874d466b6ad9b9abdc197101b8b7",
+  "finished_revision": "d802adf5947c874d466b6ad9b9abdc197101b8b7",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

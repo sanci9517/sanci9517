@@ -1,4 +1,4 @@
-import {capabilityFixtureProps} from './helpers/editor-capability-fixture.js';
+import {addCapabilityFixture} from './helpers/editor-capability-fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createServer} from 'node:http';
@@ -6,13 +6,13 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {NODE_TYPES,createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-widgets-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-widgets-v1';
-import {getElementCapability,getElementInspectorContract} from '../../public/editor-v2/core/capability-matrix.js?v=20261202-editor-widgets-v1';
-import {listProperties} from '../../public/editor-v2/core/property-registry.js?v=20261202-editor-widgets-v1';
-import {isLayoutPropertyRelevant} from '../../public/editor-v2/core/layout-presets.js?v=20261202-editor-widgets-v1';
-import {plainTextToRichText} from '../../public/editor-v2/core/richtext-engine.js?v=20261202-editor-widgets-v1';
+import {NODE_TYPES,createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-advanced-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-advanced-v1';
+import {getElementCapability,getElementInspectorContract} from '../../public/editor-v2/core/capability-matrix.js?v=20261202-editor-advanced-v1';
+import {listProperties} from '../../public/editor-v2/core/property-registry.js?v=20261202-editor-advanced-v1';
+import {isLayoutPropertyRelevant} from '../../public/editor-v2/core/layout-presets.js?v=20261202-editor-advanced-v1';
+import {plainTextToRichText} from '../../public/editor-v2/core/richtext-engine.js?v=20261202-editor-advanced-v1';
 
 const publicDir=resolve(import.meta.dirname,'../../public');
 const editablePartialTypeCount=Object.values(NODE_TYPES).filter(type=>type!==NODE_TYPES.ROOT&&getElementCapability(type).status==='PARTIAL').length;
@@ -26,7 +26,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
   const authoredTypes=new Set(['heading','text','richtext','link','button']);
   for(const type of Object.values(NODE_TYPES)){
     if(type===NODE_TYPES.ROOT||getElementCapability(type).status!=='PARTIAL')continue;
-    execute(model,{type:'element.add',payload:{type,parentId:rootId,props:capabilityFixtureProps(type),authored:authoredTypes.has(type)}});
+    addCapabilityFixture(model,type,rootId,{authored:authoredTypes.has(type)});
     const id=model.selection.primaryId;
     if(type==='richtext')execute(model,{type:'richtext.content.set',payload:{nodeId:id,document:plainTextToRichText('Inspector-típus próba')}});
     else if(authoredTypes.has(type))execute(model,{type:'element.content.set',payload:{nodeId:id,content:'Inspector-típus próba'}});
@@ -141,7 +141,7 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
   assert.equal(await nodeNameInput.getAttribute('aria-invalid'),'true','blocked Save keeps the invalid field visible');
   await nodeNameInput.fill(updatedName);
   await nodeNameInput.press('Tab');
-  const textLayerName=editor.locator(`#layersTree .layer-entry[data-node-id="${nameTarget.id}"] .layer-row strong`);
+  const textLayerName=editor.locator(`#layersTree .layer-entry[data-node-id="${nameTarget.id}"] > .layer-row strong`);
   assert.equal(await textLayerName.textContent(),updatedName,'text node can recover the invalid name before changing selection');
   for(const {type,id} of nameEditableNodes.filter(node=>node.id!==nameTarget.id)){
     const canvasNode=editor.locator(`.node[data-node-id="${id}"]`);
@@ -151,12 +151,12 @@ test('every PARTIAL type renders Inspector routes and preserves Save versus Publ
     const input=field.locator('input');
     await input.fill(updatedName);
     await input.press('Tab');
-    const layerName=editor.locator(`#layersTree .layer-entry[data-node-id="${id}"] .layer-row strong`);
+    const layerName=editor.locator(`#layersTree .layer-entry[data-node-id="${id}"] > .layer-row strong`);
     assert.equal(await layerName.textContent(),updatedName,`${type}: Inspector edit updates the Layers tree`);
     assert.equal(await inspector.locator('.inspector-selection > b').textContent(),updatedName,`${type}: Inspector header displays the literal node name`);
   }
   const lastNameNode=nameEditableNodes.at(-1);
-  const lastLayerName=()=>editor.locator(`#layersTree .layer-entry[data-node-id="${lastNameNode.id}"] .layer-row strong`).textContent();
+  const lastLayerName=()=>editor.locator(`#layersTree .layer-entry[data-node-id="${lastNameNode.id}"] > .layer-row strong`).textContent();
   await editor.locator('#undo').click();
   assert.equal(await lastLayerName(),initialNodeNames[lastNameNode.id],`${lastNameNode.type}: Undo restores the previous node name`);
   await editor.locator('#redo').click();

@@ -5,9 +5,9 @@
  * of changing the Page Model directly. Validation and history stay centralized.
  */
 
-import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261202-editor-widgets-v1';
-import { assertValidEditorDocument } from './validation.js?v=20261202-editor-widgets-v1';
-import { activePage, clearSelection, setSelection } from './state.js?v=20261202-editor-widgets-v1';
+import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261202-editor-advanced-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261202-editor-advanced-v1';
+import { activePage, clearSelection, setSelection } from './state.js?v=20261202-editor-advanced-v1';
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js';
 import {isStructuredType,createElementContent,normalizeElementContent} from './element-content.js?v=20261125-forms-service-v1';
 import {defaultDividerStyle,normalizeDividerStyle} from './decorative-elements.js';
@@ -16,16 +16,17 @@ import {defaultCountdownContent} from './countdown-content.js';
 import {defaultSocialLinks} from './social-links.js';
 import {defaultEmbedContent} from './creator-embed.js?v=20261202-editor-widgets-v1';
 import {defaultCodeSnippet} from './code-snippet.js';
-import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261202-editor-widgets-v1';
+import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261202-editor-advanced-v1';
 import {normalizeAccessibility,remapDuplicateAnchors} from './accessibility.js';
-import {normalizeStatePatch} from './state-styles.js?v=20261202-editor-widgets-v1';
-import { applyStyleSnapshot } from './style-snapshot.js?v=20261202-editor-widgets-v1';
-import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261202-editor-widgets-v1';
+import {normalizeStatePatch} from './state-styles.js?v=20261202-editor-advanced-v1';
+import { applyStyleSnapshot } from './style-snapshot.js?v=20261202-editor-advanced-v1';
+import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261202-editor-advanced-v1';
 import {VISIBILITY_DEVICES,normalizeVisibility} from './visibility.js';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261122-edt024-responsive-prototype-safety-v1';
-import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261202-editor-widgets-v1';
-import {getElementContentProfileMetadata} from './content-profiles.js?v=20261202-editor-widgets-v1';
+import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261202-editor-advanced-v1';
+import {getElementContentProfileMetadata} from './content-profiles.js?v=20261202-editor-advanced-v1';
 import {isNodeClipboardForPage} from './node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
+import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261202-editor-advanced-v1';
 
 function requirePage(state) {
   const page = activePage(state);
@@ -112,6 +113,25 @@ function remapInternalPageActionTargets(copies,idMap){
     });
   }
 }
+// Detached block insertion is one canonical mutation. A curated pattern or
+// selection snapshot supplies only a new validated subtree; parent validation,
+// anchor remapping, dirty revision, selection and undo remain centralized.
+function insertDetachedBlock(draft, block, parentId, index) {
+  const page = requirePage(draft);
+  const targetParent = requireUnlockedParent(page, parentId ?? page.rootId, 'insert a block into');
+  const root = block.nodes[block.rootId];
+  if (!root || !canContain(targetParent, root.type)) throw new Error('A kijelölt hely nem fogadja be a blokkot.');
+  const copies = Object.values(block.nodes);
+  for (const copy of copies) {
+    if (Object.hasOwn(page.nodes, copy.id)) throw new Error('A blokk elemazonosítója ütközik egy meglévő elemmel.');
+    page.nodes[copy.id] = copy;
+  }
+  remapDuplicateAnchors(copies, page.nodes);
+  root.parentId = targetParent.id;
+  insertChild(targetParent, root.id, index);
+  setSelection(draft, [root.id], root.id);
+  bumpRevision(draft.document);
+}
 function bumpRevision(document) {
   document.revision = (document.revision ?? 0) + 1;
   const page = document.pages?.[document.activePageId];
@@ -134,7 +154,13 @@ export const commands = Object.freeze({
   }),
   'selection.set': (state, { ids = [], primaryId } = {}) => { setSelection(state, ids, primaryId ?? ids.at(-1) ?? null); return state; },
   'selection.clear': (state) => { clearSelection(state); return state; },
-  'element.add': (state, { type, parentId, index, props = {}, style = {}, name, authored = false } = {}) => commit(state,{type:'element.add',payload:{type,parentId,index}},(draft)=>{if(!type)throw new Error('Element type is required');const page=requirePage(draft);const selectedParent=draft.selection.primaryId?getNode(page,draft.selection.primaryId):null;const parent=getNode(page,parentId??selectedParent?.id??page.rootId);if(!parent||parent.locked||!canContain(parent,type))throw new Error(parent?.locked?'Cannot add a child to a locked node':'Invalid parent for element');requireUnlockedAncestors(page,parent);authored=authored||AUTHORED_ONLY_CONTENT_TYPES.includes(type);const nodeProps=structuredClone(props);if(type==='richtext'&&!nodeProps.richText)nodeProps.richText=createEmptyRichText();if(isStructuredType(type)&&!authored)nodeProps.contentModel=normalizeElementContent(type,nodeProps.contentModel??createElementContent(type));if(!authored&&type==='badge')nodeProps.text=nodeProps.text==='Badge/Tag'?'Címke':(nodeProps.text??'Címke');if(!authored&&type==='quote'){nodeProps.text=nodeProps.text==='Quote'?'Ide írd az idézetet':(nodeProps.text??'Ide írd az idézetet');nodeProps.attribution=nodeProps.attribution??''}if(!authored&&type==='icon'){nodeProps.icon=nodeProps.icon??'star';nodeProps.label=nodeProps.label??'Csillag'}
+  'block.insert': (state,{templateId,parentId,index}={}) => commit(state,{type:'block.insert',payload:{templateId,parentId,index}},draft=>{
+    insertDetachedBlock(draft,instantiateEditorBlock(templateId),parentId,index);
+  }),
+  'block.insert-custom': (state,{snapshot,siteId,parentId,index}={}) => commit(state,{type:'block.insert-custom',payload:{parentId,index}},draft=>{
+    insertDetachedBlock(draft,instantiateCustomEditorBlock(snapshot,draft.document,{siteId}),parentId,index);
+  }),
+  'element.add': (state, { type, parentId, index, props = {}, style = {}, name, authored = false } = {}) => commit(state,{type:'element.add',payload:{type,parentId,index}},(draft)=>{if(!type)throw new Error('Element type is required');if(['component','custom'].includes(type))throw new Error('Válassz egy kész blokkot vagy egy saját kijelölésből mentett blokkot.');const page=requirePage(draft);const selectedParent=draft.selection.primaryId?getNode(page,draft.selection.primaryId):null;const parent=getNode(page,parentId??selectedParent?.id??page.rootId);if(!parent||parent.locked||!canContain(parent,type))throw new Error(parent?.locked?'Cannot add a child to a locked node':'Invalid parent for element');requireUnlockedAncestors(page,parent);authored=authored||AUTHORED_ONLY_CONTENT_TYPES.includes(type);const nodeProps=structuredClone(props);if(type==='richtext'&&!nodeProps.richText)nodeProps.richText=createEmptyRichText();if(isStructuredType(type)&&!authored)nodeProps.contentModel=normalizeElementContent(type,nodeProps.contentModel??createElementContent(type));if(!authored&&type==='badge')nodeProps.text=nodeProps.text==='Badge/Tag'?'Címke':(nodeProps.text??'Címke');if(!authored&&type==='quote'){nodeProps.text=nodeProps.text==='Quote'?'Ide írd az idézetet':(nodeProps.text??'Ide írd az idézetet');nodeProps.attribution=nodeProps.attribution??''}if(!authored&&type==='icon'){nodeProps.icon=nodeProps.icon??'star';nodeProps.label=nodeProps.label??'Csillag'}
 if(type==='schedule')nodeProps.schedule=normalizeScheduleConfig(nodeProps.schedule??createDefaultScheduleConfig());
 if(!authored&&type==='divider')nodeProps.decoration=normalizeDividerStyle(nodeProps.decoration??defaultDividerStyle());
 if(!authored&&type==='card')nodeProps.cardContent=normalizeCardContent(nodeProps.cardContent??defaultCardContent());

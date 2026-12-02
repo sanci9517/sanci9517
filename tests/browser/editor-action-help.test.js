@@ -5,7 +5,7 @@ import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import test from 'node:test';
 import {chromium} from 'playwright';
-import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
+import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
 import {EDITOR_ACTIONS} from '../../public/editor-v2/ui/action-catalog.js';
 
 const root=resolve(import.meta.dirname,'../../public');

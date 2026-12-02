@@ -16,6 +16,8 @@ export const FORM_ERROR_MESSAGE_SCHEMA_VERSION = 8 as const;
 export const FORM_DEFAULT_VALUE_SCHEMA_VERSION = 9 as const;
 export const FORM_FILE_UPLOAD_SCHEMA_VERSION = 10 as const;
 export const FORM_DATE_BOUNDS_SCHEMA_VERSION = 11 as const;
+export const FORM_SUBMIT_LABEL_SCHEMA_VERSION = 12 as const;
+export const DEFAULT_FORM_SUBMIT_LABEL = "Küldés";
 export const DEFAULT_FORM_ERROR_MESSAGE = "A beküldést most nem tudtuk fogadni. Ellenőrizd az adatokat, majd próbáld újra.";
 export const MAX_FORM_FIELDS = 24;
 export const MAX_FORM_OPTIONS = 20;
@@ -47,7 +49,7 @@ export type FormFieldDefinition = {
 };
 
 export type FormDefinition = {
-  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION | typeof MINIMUM_LENGTH_FORM_SCHEMA_VERSION | typeof CHECKBOX_GROUP_FORM_SCHEMA_VERSION | typeof DATETIME_FORM_SCHEMA_VERSION | typeof FORM_ERROR_MESSAGE_SCHEMA_VERSION | typeof FORM_DEFAULT_VALUE_SCHEMA_VERSION | typeof FORM_FILE_UPLOAD_SCHEMA_VERSION | typeof FORM_DATE_BOUNDS_SCHEMA_VERSION;
+  schemaVersion: typeof FORM_SCHEMA_VERSION | typeof CONDITIONAL_FORM_SCHEMA_VERSION | typeof RANGE_FORM_SCHEMA_VERSION | typeof BOUNDED_NUMBER_FORM_SCHEMA_VERSION | typeof MINIMUM_LENGTH_FORM_SCHEMA_VERSION | typeof CHECKBOX_GROUP_FORM_SCHEMA_VERSION | typeof DATETIME_FORM_SCHEMA_VERSION | typeof FORM_ERROR_MESSAGE_SCHEMA_VERSION | typeof FORM_DEFAULT_VALUE_SCHEMA_VERSION | typeof FORM_FILE_UPLOAD_SCHEMA_VERSION | typeof FORM_DATE_BOUNDS_SCHEMA_VERSION | typeof FORM_SUBMIT_LABEL_SCHEMA_VERSION;
   name: string;
   fields: FormFieldDefinition[];
   consent: {
@@ -57,6 +59,7 @@ export type FormDefinition = {
   };
   successMessage: string;
   errorMessage?: string;
+  submitLabel?: string;
   retentionDays: number;
 };
 
@@ -147,8 +150,8 @@ const validEmailFieldValue = (value: string): boolean => {
 };
 
 export function normalizeFormDefinition(input: unknown): FormValidationResult<FormDefinition> {
-  if (!isRecord(input) || !hasOnlyKeys(input, ["schemaVersion", "name", "fields", "consent", "successMessage", "errorMessage", "retentionDays"]) ||
-      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION && input.schemaVersion !== MINIMUM_LENGTH_FORM_SCHEMA_VERSION && input.schemaVersion !== CHECKBOX_GROUP_FORM_SCHEMA_VERSION && input.schemaVersion !== DATETIME_FORM_SCHEMA_VERSION && input.schemaVersion !== FORM_ERROR_MESSAGE_SCHEMA_VERSION && input.schemaVersion !== FORM_DEFAULT_VALUE_SCHEMA_VERSION && input.schemaVersion !== FORM_FILE_UPLOAD_SCHEMA_VERSION && input.schemaVersion !== FORM_DATE_BOUNDS_SCHEMA_VERSION)) {
+  if (!isRecord(input) || !hasOnlyKeys(input, ["schemaVersion", "name", "fields", "consent", "successMessage", "errorMessage", "submitLabel", "retentionDays"]) ||
+      (input.schemaVersion !== FORM_SCHEMA_VERSION && input.schemaVersion !== CONDITIONAL_FORM_SCHEMA_VERSION && input.schemaVersion !== RANGE_FORM_SCHEMA_VERSION && input.schemaVersion !== BOUNDED_NUMBER_FORM_SCHEMA_VERSION && input.schemaVersion !== MINIMUM_LENGTH_FORM_SCHEMA_VERSION && input.schemaVersion !== CHECKBOX_GROUP_FORM_SCHEMA_VERSION && input.schemaVersion !== DATETIME_FORM_SCHEMA_VERSION && input.schemaVersion !== FORM_ERROR_MESSAGE_SCHEMA_VERSION && input.schemaVersion !== FORM_DEFAULT_VALUE_SCHEMA_VERSION && input.schemaVersion !== FORM_FILE_UPLOAD_SCHEMA_VERSION && input.schemaVersion !== FORM_DATE_BOUNDS_SCHEMA_VERSION && input.schemaVersion !== FORM_SUBMIT_LABEL_SCHEMA_VERSION)) {
     return { ok: false, code: "UNSUPPORTED_FORM_SCHEMA_VERSION" };
   }
   const schemaVersion = input.schemaVersion;
@@ -334,6 +337,12 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
   if (input.errorMessage !== undefined && !boundedText(input.errorMessage, 240)) {
     return { ok: false, code: "INVALID_FORM_ERROR_MESSAGE" };
   }
+  if (input.submitLabel !== undefined && schemaVersion < FORM_SUBMIT_LABEL_SCHEMA_VERSION) {
+    return { ok: false, code: "FORM_SUBMIT_LABEL_SCHEMA_VERSION_REQUIRED" };
+  }
+  if (input.submitLabel !== undefined && !boundedText(input.submitLabel, 120)) {
+    return { ok: false, code: "INVALID_FORM_SUBMIT_LABEL" };
+  }
   if (!Number.isInteger(input.retentionDays) || (input.retentionDays as number) < 1 || (input.retentionDays as number) > 365) {
     return { ok: false, code: "INVALID_FORM_RETENTION" };
   }
@@ -350,6 +359,7 @@ export function normalizeFormDefinition(input: unknown): FormValidationResult<Fo
     ...(schemaVersion >= FORM_ERROR_MESSAGE_SCHEMA_VERSION
       ? { errorMessage: typeof input.errorMessage === "string" ? input.errorMessage.trim() : DEFAULT_FORM_ERROR_MESSAGE }
       : {}),
+    ...(typeof input.submitLabel === "string" ? { submitLabel: input.submitLabel.trim() } : {}),
     retentionDays: input.retentionDays as number
   };
   if (new TextEncoder().encode(JSON.stringify(definition)).byteLength > MAX_FORM_DEFINITION_BYTES) {

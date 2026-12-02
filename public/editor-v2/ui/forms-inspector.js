@@ -2,6 +2,49 @@ const FIELD_TYPES = Object.freeze([
   ["text", "Rövid szöveg"], ["email", "E-mail"], ["tel", "Telefonszám"], ["url", "Webcím"], ["number", "Szám"], ["textarea", "Hosszú szöveg"],
   ["select", "Legördülő választás"], ["radio", "Választógombok"], ["checkbox_group", "Több válasz (jelölőnégyzetek)"], ["date", "Dátum"], ["datetime", "Dátum és idő"], ["checkbox", "Jelölőnégyzet"], ["slider", "Csúszka"], ["file", "Fájl csatolása"]
 ]);
+// Real palette actions are scoped to a canonical Form draft. They never create Page Model field nodes.
+export const FORM_PALETTE_TYPES = Object.freeze(["input", "textarea", "checkbox", "radio", "select", "slider", "file", "submit"]);
+const FORM_PALETTE_LABELS = Object.freeze({input: "Rövid szöveg", textarea: "Hosszú szöveg", checkbox: "Jelölőnégyzet", radio: "Választógombok", select: "Legördülő választás", slider: "Csúszka", file: "Fájl csatolása", submit: "Küldés gomb"});
+const DEFAULT_SUBMIT_LABEL = "Küldés";
+const inspectorControllers = new WeakMap();
+const pendingFormOperations = new WeakMap();
+const unavailable = reason => ({enabled: false, reason});
+export function getFormPaletteActionState(panel, type) {
+  return inspectorControllers.get(panel)?.actionState(type) ?? unavailable("Válassz ki egy hozzárendelt, szerkeszthető űrlapblokkot, majd nyisd meg a Tartalom fület.");
+}
+export function invokeFormPaletteAction(panel, type) {
+  return inspectorControllers.get(panel)?.invoke(type) ?? false;
+}
+export function disposeFormsInspector(panel) {
+  inspectorControllers.get(panel)?.dispose();
+  inspectorControllers.delete(panel);
+}
+export function getFormPaletteDefinitionActionState(definition, type, {fileUploadsEnabled = false} = {}) {
+  if (!FORM_PALETTE_TYPES.includes(type)) return unavailable("Ismeretlen űrlapművelet.");
+  if (!definition || !Array.isArray(definition.fields)) return unavailable("Válassz ki egy hozzárendelt űrlapot.");
+  if (type !== "submit" && definition.fields.length >= 24) return unavailable("Egy űrlapon legfeljebb 24 mező lehet.");
+  if (type === "file" && !fileUploadsEnabled) return unavailable("A fájlmező-kiszolgálás nincs aktiválva.");
+  if (type === "file" && definition.fields.filter(field => field.type === "file").length >= 3) return unavailable("Egy űrlapon legfeljebb három fájlmező használható.");
+  return {enabled: true, reason: type === "submit" ? "A meglévő beküldőgomb feliratának szerkesztése (űrlaponként egy)." : `${FORM_PALETTE_LABELS[type]} mező hozzáadása az űrlap piszkozatához.`};
+}
+// All starter metadata uses the server contract's existing types and limits.
+export function appendFormPaletteField(definition, type, {fileUploadsEnabled = false, label} = {}) {
+  if (type === "submit" || !getFormPaletteDefinitionActionState(definition, type, {fileUploadsEnabled}).enabled) return null;
+  const existingIds = new Set(definition.fields.map(field => field.id));
+  let suffix = definition.fields.length + 1;
+  while (existingIds.has(`field-${suffix}`)) suffix += 1;
+  const field = {id: `field-${suffix}`, type: type === "input" ? "text" : type, label: label || FORM_PALETTE_LABELS[type], required: false};
+  if (type === "input") field.maxLength = 500;
+  if (type === "textarea") field.maxLength = 2_000;
+  if (type === "radio" || type === "select") field.options = ["Első választás", "Második választás"];
+  if (type === "slider") {
+    Object.assign(field, {min: 0, max: 100, step: 1});
+    definition.schemaVersion = Math.max(definition.schemaVersion || 1, 3);
+  }
+  if (type === "file") definition.schemaVersion = Math.max(definition.schemaVersion || 1, 10);
+  definition.fields.push(field);
+  return field;
+}
 const clone = value => structuredClone(value);
 const DEFAULT_ERROR_MESSAGE = "A beküldést most nem tudtuk fogadni. Ellenőrizd az adatokat, majd próbáld újra.";
 const validDateValue = value => typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
@@ -46,7 +89,7 @@ function control(tag, label, value, { type = "text", maxLength = 240 } = {}) {
   return { wrapper, input };
 }
 
-export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange = () => {}, fileUploadsEnabled = false } = {}) {
+export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange = () => {}, fileUploadsEnabled = false, locked = false, draftSessions = new Map(), onPaletteStateChange = () => {}, onPreviewDefinition = () => {}, onDraftStateChange = () => {} } = {}) {
   const root = document.createElement("section"); root.className = "forms-inspector";
   const heading = document.createElement("h3"); heading.textContent = "Űrlap és beküldések";
   const explanation = document.createElement("p");
@@ -55,10 +98,12 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
   const accessibleName = control("input", "Űrlapblokk elérhető neve", node.props?.ariaLabel || "", { maxLength: 160 });
   accessibleName.input.dataset.inspectorCommand = "element.update";
   accessibleName.input.dataset.inspectorKey = "props.ariaLabel";
-  accessibleName.input.addEventListener("input", () => onPropsChange({ ariaLabel: accessibleName.input.value }, {
-    render: false,
-    typingGroup: `form-accessible-name:${node.id || "selected"}`
-  }));
+  accessibleName.input.addEventListener("input", () => {
+    if (!locked) onPropsChange({ ariaLabel: accessibleName.input.value }, {
+      render: false,
+      typingGroup: `form-accessible-name:${node.id || "selected"}`
+    });
+  });
   const accessibleNameHelp = document.createElement("small");
   accessibleNameHelp.className = "content-field-help";
   accessibleNameHelp.textContent = "A nyilvános űrlaprégió képernyőolvasó-neve. Üresen hagyva a réteg neve jelenik meg.";
@@ -82,17 +127,125 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
   let hasConstraintNotice = false;
   let canUploadFiles = fileUploadsEnabled === true;
   let selectionGeneration = 0;
+  let loading = true;
+  let disposed = false;
+  let paletteNotificationPending = false;
+  let draftEntry = null;
+  let serverDefinition = null;
+  let restoredConflict = false;
+  // One pending mutation per canonical form for every panel sharing this session store.
+  // Keep the lock outside the dirty map so publishing an already-saved definition
+  // never masquerades as a dirty local draft.
+  let pendingOperations = pendingFormOperations.get(draftSessions);
+  if (!pendingOperations) { pendingOperations = new Map(); pendingFormOperations.set(draftSessions, pendingOperations); }
+  const beginFormOperation = id => {
+    if (pendingOperations.has(id)) return null;
+    let finish;
+    const pending = new Promise(resolve => { finish = resolve; });
+    pendingOperations.set(id, pending);
+    return () => { if (pendingOperations.get(id) === pending) pendingOperations.delete(id); finish(); };
+  };
+  const notifyPaletteState = () => {
+    // Coalesce typing/status changes; the caller can redraw the independent palette after mount.
+    if (disposed || paletteNotificationPending) return;
+    paletteNotificationPending = true;
+    queueMicrotask(() => {
+      paletteNotificationPending = false;
+      if (disposed || !root.isConnected) return;
+      refreshQuickActions();
+      onPaletteStateChange();
+    });
+  };
+  const notifyDefinition = ({committed = false} = {}) => {
+    // A committed service mutation is still relevant to the caller's session even
+    // if this panel was removed while the request was in flight.
+    if (disposed && !committed || !selected) return;
+    const metadata = {formId: selected.id, dirty, currentVersion: expectedVersion, publishedVersion: selected.publishedVersion, status: selected.status, fileUploadsEnabled: canUploadFiles};
+    onPreviewDefinition(clone(selected.definition), metadata);
+    onDraftStateChange(metadata);
+    notifyPaletteState();
+  };
+  const clearOwnDraft = formId => {
+    if (draftEntry && draftSessions.get(formId) === draftEntry) draftSessions.delete(formId);
+    draftEntry = null;
+  };
+  const discardOwnDraft = formId => {
+    clearOwnDraft(formId);
+    if (disposed || !formId) return;
+    if (serverDefinition && selected?.id === formId) {
+      onPreviewDefinition(clone(serverDefinition), {formId, dirty: false, currentVersion: selected.currentVersion, publishedVersion: selected.publishedVersion, status: selected.status, fileUploadsEnabled: canUploadFiles});
+    }
+    onDraftStateChange({formId, dirty: false});
+  };
+  const captureDraft = () => {
+    if (disposed || !selected) return;
+    draftEntry = {definition: clone(selected.definition), expectedVersion};
+    draftSessions.set(selected.id, draftEntry);
+  };
+  const applyLockedState = () => {
+    if (!locked) return;
+    for (const control of root.querySelectorAll("input,select,textarea,button")) control.disabled = true;
+  };
+  const actionState = type => {
+    if (locked) return unavailable("A kijelölt űrlapblokk zárolt, ezért csak olvasható.");
+    if (disposed || !root.isConnected) return unavailable("Az űrlapszerkesztő nincs megnyitva.");
+    if (loading) return {...unavailable("Az űrlap betöltése folyamatban van."), loading: true};
+    if (saving) return {...unavailable("Az űrlap mentése folyamatban van."), busy: true};
+    if (restoredConflict) return unavailable("Az űrlap szerververziója megváltozott; frissítsd a helyi piszkozatot.");
+    if (!selected || selected.status === "archived") return unavailable("Válassz ki egy hozzárendelt, szerkeszthető űrlapot.");
+    if (pendingOperations.has(selected.id)) return {...unavailable("Az űrlap mentése folyamatban van."), busy: true};
+    return getFormPaletteDefinitionActionState(selected.definition, type, {fileUploadsEnabled: canUploadFiles});
+  };
+  const focusFieldControl = (fieldId, controlName) => {
+    const card = Array.from(editor.querySelectorAll("fieldset[data-form-field-id]")).find(candidate => candidate.dataset.formFieldId === fieldId);
+    const target = Array.from(card?.querySelectorAll("[aria-label]") || []).find(control => control.getAttribute("aria-label") === controlName);
+    target?.focus();
+  };
+  const refreshQuickActions = () => {
+    for (const button of editor.querySelectorAll("button[data-form-palette-action]")) {
+      const state = actionState(button.dataset.formPaletteAction);
+      button.disabled = !state.enabled;
+      button.title = state.reason;
+    }
+  };
+  const invoke = (type, options = {}) => {
+    const state = actionState(type);
+    if (!state.enabled) { announce(state.reason); return false; }
+    if (type === "submit") {
+      editor.querySelector('[data-form-submit-label]')?.focus();
+      announce("Módosítsd a meglévő beküldőgomb feliratát. Ez nem új mező és nem küld adatot.");
+      return true;
+    }
+    const field = appendFormPaletteField(selected.definition, type, {fileUploadsEnabled: canUploadFiles, ...options});
+    if (!field) return false;
+    markDirty(); renderEditor(); focusFieldControl(field.id, "Mezőcímke");
+    if (fieldConstraintsValid()) announce(`${field.label} mező hozzáadva a helyi űrlappiszkozathoz. Az űrlapot külön kell menteni és publikálni.`);
+    return true;
+  };
+  inspectorControllers.set(root, {actionState, invoke, dispose: () => { disposed = true; ++selectionGeneration; }});
 
   const announce = text => { status.textContent = text; };
+  const setLoading = active => {
+    loading = active;
+    create.disabled = active || saving || locked;
+    editor.inert = active || saving;
+    if (active || saving) editor.setAttribute("aria-busy", "true");
+    else editor.removeAttribute("aria-busy");
+    refreshQuickActions();
+    notifyPaletteState();
+  };
   const setSaving = (active, message = "Az űrlap piszkozatának mentése folyamatban…") => {
     saving = active;
-    selector.disabled = active;
-    create.disabled = active;
-    editor.inert = active;
+    selector.disabled = active || locked;
+    create.disabled = active || loading || locked;
+    editor.inert = active || loading;
     if (active) {
       editor.setAttribute("aria-busy", "true");
       announce(message);
-    } else editor.removeAttribute("aria-busy");
+    } else if (!loading) editor.removeAttribute("aria-busy");
+    refreshQuickActions();
+    applyLockedState();
+    notifyPaletteState();
   };
   const defaultValueValid = field => {
     if (!Object.hasOwn(field, "defaultValue")) return true;
@@ -131,7 +284,8 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
         !hasBoundedText(definition.successMessage, 240) || !Number.isInteger(definition.retentionDays) ||
         definition.retentionDays < 1 || definition.retentionDays > 365 ||
         definition.consent?.privacyUrl !== undefined && definition.consent.privacyUrl !== "" && !validPrivacyNoticeUrl(definition.consent.privacyUrl)) return false;
-    if (!Array.isArray(definition.fields) || definition.fields.length < 1 || definition.fields.length > 24) return false;
+    if (!Array.isArray(definition.fields) || definition.fields.length < 1 || definition.fields.length > 24 || definition.fields.filter(field => field.type === "file").length > 3) return false;
+    if (definition.submitLabel !== undefined && (definition.schemaVersion < 12 || !hasBoundedText(definition.submitLabel, 120))) return false;
     const errorMessage = selected?.definition.errorMessage;
     if (errorMessage !== undefined && (typeof errorMessage !== "string" || !errorMessage.trim() || errorMessage.length > 240)) return false;
     const ids = new Set();
@@ -139,7 +293,11 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       if (!hasBoundedText(field.label, 120) || typeof field.required !== "boolean" ||
           typeof field.id !== "string" || !/^[a-z][a-z0-9_-]{0,39}$/.test(field.id) || ids.has(field.id)) return false;
       ids.add(field.id);
-      if (field.type === "file" && !canUploadFiles) return false;
+      if (!FIELD_TYPES.some(([type]) => type === field.type) || field.type === "file" && !canUploadFiles) return false;
+      if (field.type === "slider") {
+        const steps = (field.max - field.min) / field.step;
+        if (![field.min, field.max, field.step].every(Number.isFinite) || Math.abs(field.min) > 1e12 || Math.abs(field.max) > 1e12 || field.max <= field.min || field.step <= 0 || !Number.isFinite(steps) || steps > 1e6 || Math.abs(steps - Math.round(steps)) > 1e-8) return false;
+      }
       if (!defaultValueValid(field)) return false;
       if (["select", "radio", "checkbox_group"].includes(field.type) &&
           (!Array.isArray(field.options) || field.options.length < 1 || field.options.length > 20 ||
@@ -166,15 +324,18 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
     body: JSON.stringify({ action, formId: selected.id, expectedVersion, definition })
   });
   const markDirty = () => {
+    if (locked || disposed) return;
     dirty = true;
     const constraintsValid = fieldConstraintsValid();
-    saveButton.disabled = !selected || selected.status === "archived" || !constraintsValid;
+    saveButton.disabled = !selected || selected.status === "archived" || restoredConflict || !constraintsValid;
     if (!constraintsValid) {
-      announce("Ellenőrizd az űrlap nevét, az adatkezelési szöveg/verziót és HTTPS-hivatkozást, az üzeneteket, a megőrzési időt és a mezőkorlátokat; a minimális karakterszám nem lehet nagyobb a maximumnál, az üzenetek nem lehetnek üresek, és a megőrzés 1–365 nap.");
+      announce("Ellenőrizd az űrlap nevét, az adatkezelési szöveg/verziót és HTTPS-hivatkozást, a gombfeliratot, az üzeneteket, a megőrzési időt és a mezőkorlátokat; a minimális karakterszám nem lehet nagyobb a maximumnál, az üzenetek nem lehetnek üresek, és a megőrzés 1–365 nap.");
       hasConstraintNotice = true;
     } else if (hasConstraintNotice) { announce(""); hasConstraintNotice = false; }
     publishButton.disabled = true;
+    captureDraft();
     renderPreview();
+    notifyDefinition();
   };
   const saveButton = document.createElement("button"); saveButton.type = "button"; saveButton.textContent = "Űrlap piszkozat mentése"; saveButton.disabled = true;
   const publishButton = document.createElement("button"); publishButton.type = "button"; publishButton.textContent = "Űrlap publikálása"; publishButton.disabled = true;
@@ -183,13 +344,13 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
   function renderEditor() {
     editor.replaceChildren();
     renderPreview();
-    saveButton.disabled = !selected || selected.status === "archived" || !dirty;
-    publishButton.disabled = !selected || selected.status === "archived" || dirty || selected.publishedVersion === expectedVersion ||
+    saveButton.disabled = !selected || selected.status === "archived" || !dirty || restoredConflict || !fieldConstraintsValid();
+    publishButton.disabled = !selected || selected.status === "archived" || dirty || !fieldConstraintsValid() || selected.publishedVersion === expectedVersion ||
       !validPrivacyNoticeUrl(selected.definition.consent.privacyUrl);
     archiveButton.disabled = !selected || selected.status === "archived";
     if (!selected) {
       const hint = document.createElement("p"); hint.textContent = "Hozz létre új űrlapot, vagy válassz a listából. A Page Modelbe csak az űrlapazonosító kerül.";
-      editor.append(hint); return;
+      editor.append(hint); applyLockedState(); return;
     }
     const definition = selected.definition;
     const name = control("input", "Űrlap neve", definition.name, { maxLength: 100 });
@@ -199,13 +360,28 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       (selected.publishedVersion ? ` · élő v${selected.publishedVersion}` : " · még nincs publikálva");
     editor.append(stateLine);
     const fieldHeading = document.createElement("h4"); fieldHeading.textContent = "Mezők"; editor.append(fieldHeading);
-    const focusFieldControl = (fieldId, controlName) => {
-      const card = Array.from(editor.querySelectorAll("fieldset[data-form-field-id]"))
-        .find(candidate => candidate.dataset.formFieldId === fieldId);
-      const target = Array.from(card?.querySelectorAll("[aria-label]") || [])
-        .find(control => control.getAttribute("aria-label") === controlName);
-      target?.focus();
-    };
+    if (restoredConflict) {
+      const warning = document.createElement("p"); warning.setAttribute("role", "alert");
+      warning.textContent = "A szerveren újabb űrlapverzió található. A helyi piszkozat megmaradt, de mentés előtt az ütközést fel kell oldani.";
+      const reload = document.createElement("button"); reload.type = "button"; reload.textContent = "Helyi piszkozat elvetése és frissítés";
+      reload.onclick = async () => {
+        if (locked || disposed) return;
+        if (!confirm("Elveted a helyi űrlappiszkozatot és betöltöd a szerveren mentett verziót?")) return;
+        discardOwnDraft(selected.id); dirty = false; restoredConflict = false;
+        selected.definition = clone(serverDefinition); expectedVersion = Number(selected.currentVersion);
+        renderEditor(); notifyDefinition();
+        try { await selectForm(selected.id); } catch (error) { announce(error.message); }
+      };
+      editor.append(warning, reload);
+    }
+    const quickActions = document.createElement("div"); quickActions.className = "form-inspector-quick-actions";
+    quickActions.setAttribute("role", "group"); quickActions.setAttribute("aria-label", "Űrlapmező gyors hozzáadása");
+    for (const type of FORM_PALETTE_TYPES) {
+      const button = document.createElement("button"); button.type = "button"; button.dataset.formPaletteAction = type;
+      button.textContent = type === "submit" ? "Küldés gomb feliratának szerkesztése" : `${FORM_PALETTE_LABELS[type]} hozzáadása`;
+      button.onclick = () => invoke(type); quickActions.append(button);
+    }
+    editor.append(quickActions);
     const conditionValueInputs = new Map();
     const refreshConditionValueOptions = sourceId => {
       const source = definition.fields.find(candidate => candidate.id === sourceId);
@@ -436,9 +612,9 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
         const maxInput = control("input", "Csúszka maximumértéke", field.max ?? 100, { type: "number", maxLength: 16 });
         const stepInput = control("input", "Csúszka lépésköze", field.step ?? 1, { type: "number", maxLength: 16 });
         for (const input of [minInput.input, maxInput.input, stepInput.input]) input.step = "any";
-        minInput.input.onchange = () => { field.min = Number(minInput.input.value); markDirty(); };
-        maxInput.input.onchange = () => { field.max = Number(maxInput.input.value); markDirty(); };
-        stepInput.input.onchange = () => { field.step = Number(stepInput.input.value); markDirty(); };
+        minInput.input.onchange = () => { field.min = minInput.input.value === "" ? NaN : Number(minInput.input.value); markDirty(); };
+        maxInput.input.onchange = () => { field.max = maxInput.input.value === "" ? NaN : Number(maxInput.input.value); markDirty(); };
+        stepInput.input.onchange = () => { field.step = stepInput.input.value === "" ? NaN : Number(stepInput.input.value); markDirty(); };
         card.append(minInput.wrapper, maxInput.wrapper, stepInput.wrapper);
       } else if (field.type === "number") {
         const minInput = control("input", "Szám minimumértéke", field.min ?? "", { type: "number", maxLength: 16 });
@@ -566,14 +742,8 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       card.append(orderActions, remove); editor.append(card);
     });
     const addField = document.createElement("button"); addField.type = "button"; addField.textContent = "Mező hozzáadása";
-    addField.disabled = definition.fields.length >= 24;
-    addField.onclick = () => {
-      const existingIds = new Set(definition.fields.map(field => field.id));
-      let suffix = definition.fields.length + 1;
-      while (existingIds.has(`field-${suffix}`)) suffix += 1;
-      const field = { id: `field-${suffix}`, type: "text", label: "Új mező", required: false, maxLength: 500 };
-      definition.fields.push(field); markDirty(); renderEditor(); focusFieldControl(field.id, "Mezőcímke");
-    };
+    addField.dataset.formPaletteAction = "input";
+    addField.onclick = () => invoke("input", {label: "Új mező"});
     editor.append(addField);
     renderPreview();
     const consent = control("textarea", "Adatkezelési hozzájárulás szövege", definition.consent.text, { maxLength: 2_000 });
@@ -593,6 +763,14 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
     refreshPrivacyHint();
     privacyUrl.input.oninput = () => { definition.consent.privacyUrl = privacyUrl.input.value; markDirty(); refreshPrivacyHint(); };
     editor.append(privacyHint);
+    const submitLabel = control("input", "Küldés gomb felirata", definition.submitLabel ?? DEFAULT_SUBMIT_LABEL, {maxLength: 120});
+    submitLabel.input.dataset.formSubmitLabel = "true";
+    submitLabel.input.oninput = () => {
+      definition.schemaVersion = Math.max(definition.schemaVersion || 1, 12);
+      definition.submitLabel = submitLabel.input.value;
+      markDirty();
+    };
+    editor.append(submitLabel.wrapper);
     const success = control("input", "Sikeres beküldés üzenete", definition.successMessage, { maxLength: 240 });
     success.input.oninput = () => { definition.successMessage = success.input.value; markDirty(); };
     const failure = control("input", "Sikertelen beküldés üzenete", definition.errorMessage || DEFAULT_ERROR_MESSAGE, { maxLength: 240 });
@@ -618,7 +796,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
     let inboxCursor = null;
     let inboxBusy = false;
     const loadInbox = async (reset = true) => {
-      if (!selected || !selected.publishedVersion || inboxBusy) return;
+      if (locked || disposed || !selected || !selected.publishedVersion || inboxBusy) return;
       inboxBusy = true; inboxSearchButton.disabled = true; inboxMore.disabled = true;
       inboxStatus.textContent = "Beküldések betöltése…";
       if (reset) { inboxCursor = null; inboxItems.replaceChildren(); }
@@ -668,6 +846,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
           const statusSave = document.createElement("button"); statusSave.type = "button"; statusSave.textContent = "Állapot mentése";
           statusSave.disabled = submission.status === "archived";
           statusSave.onclick = async () => {
+            if (locked || disposed) return;
             statusSave.disabled = true;
             try {
               await requestJson("/api/admin/forms", { method: "PATCH", headers: { "Content-Type": "application/json" },
@@ -690,6 +869,9 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
     inboxMore.onclick = () => loadInbox(false);
     inbox.append(inboxSummary, inboxHelp, inboxSearch, inboxSearchButton, inboxStatus, inboxItems, inboxMore);
     editor.append(consent.wrapper, consentVersion.wrapper, privacyUrl.wrapper, success.wrapper, failure.wrapper, retention.wrapper, saveButton, publishButton, archiveButton, inbox);
+    refreshQuickActions();
+    applyLockedState();
+    notifyPaletteState();
     if (saving) {
       editor.inert = true;
       editor.setAttribute("aria-busy", "true");
@@ -819,7 +1001,7 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       privacyLink.rel = "noopener noreferrer";
       privacyLink.textContent = "Adatkezelési tájékoztató (új lapon nyílik meg)";
     }
-    const submit = document.createElement("button"); submit.type = "button"; submit.disabled = true; submit.textContent = "Beküldés (inaktív előnézet)";
+    const submit = document.createElement("button"); submit.type = "button"; submit.disabled = true; submit.textContent = `${selected.definition?.submitLabel || DEFAULT_SUBMIT_LABEL} (inaktív előnézet)`;
     preview.append(title, notice, name, fields);
     if (consentText) preview.append(consent);
     if (privacyLink) preview.append(privacyLink);
@@ -827,85 +1009,131 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
   }
 
   async function loadList(selectId = node.props?.formId || "") {
-    const result = await requestJson("/api/admin/forms");
-    items = Array.isArray(result) ? result : [];
-    selector.replaceChildren();
-    const empty = document.createElement("option"); empty.value = ""; empty.textContent = "Válassz űrlapot…"; selector.append(empty);
-    for (const item of items) {
-      const option = document.createElement("option"); option.value = item.id;
-      option.textContent = `${item.name} · ${item.status}`;
-      option.disabled = item.status === "archived";
-      selector.append(option);
+    if (disposed) return;
+    setLoading(true);
+    const requestGeneration = ++selectionGeneration;
+    try {
+      const result = await requestJson("/api/admin/forms");
+      if (disposed || requestGeneration !== selectionGeneration) return;
+      items = Array.isArray(result) ? result : [];
+      selector.replaceChildren();
+      const empty = document.createElement("option"); empty.value = ""; empty.textContent = "Válassz űrlapot…"; selector.append(empty);
+      for (const item of items) {
+        const option = document.createElement("option"); option.value = item.id;
+        option.textContent = `${item.name} · ${item.status}`;
+        option.disabled = item.status === "archived";
+        selector.append(option);
+      }
+      selector.value = items.some(item => item.id === selectId && item.status !== "archived") ? selectId : "";
+      if (selector.value) await selectForm(selector.value);
+      else { selected = null; dirty = false; expectedVersion = 0; canUploadFiles = false; renderEditor(); }
+    } finally {
+      if (!disposed && requestGeneration === selectionGeneration) setLoading(false);
     }
-    selector.value = items.some(item => item.id === selectId && item.status !== "archived") ? selectId : "";
-    if (selector.value) await selectForm(selector.value);
-    else { selected = null; renderEditor(); }
   }
 
   async function selectForm(id) {
-    if (dirty && !confirm("Elveted a nem mentett űrlapmódosításokat?")) {
-      selector.value = selected?.id || "";
+    if (disposed) return;
+    const previousId = selected?.id;
+    if (dirty && previousId !== id && !confirm("Elveted a nem mentett űrlapmódosításokat?")) {
+      selector.value = previousId || "";
       return;
     }
     const requestGeneration = ++selectionGeneration;
-    if (!id) { selected = null; expectedVersion = 0; dirty = false; canUploadFiles = false; onSelect(""); renderEditor(); return; }
-    let value;
-    try { value = await requestJson(`/api/admin/forms?formId=${encodeURIComponent(id)}`); }
-    catch (error) {
-      if (requestGeneration !== selectionGeneration) return;
-      selector.value = selected?.id || "";
-      throw error;
+    setLoading(true);
+    try {
+      if (!id) {
+        if (previousId) discardOwnDraft(previousId);
+        selected = null; expectedVersion = 0; dirty = false; canUploadFiles = false; restoredConflict = false;
+        serverDefinition = null;
+        renderEditor(); if (!locked) onSelect(""); return;
+      }
+      // A detached inspector may finish Save, Publish or Archive. Wait for the
+      // in-flight canonical operation before loading its new revision/status.
+      while (pendingOperations.has(id)) await pendingOperations.get(id);
+      if (disposed || requestGeneration !== selectionGeneration) return;
+      let value;
+      try { value = await requestJson(`/api/admin/forms?formId=${encodeURIComponent(id)}`); }
+      catch (error) {
+        if (disposed || requestGeneration !== selectionGeneration) return;
+        selector.value = previousId || "";
+        throw error;
+      }
+      if (disposed || requestGeneration !== selectionGeneration) return;
+      if (previousId && previousId !== id) {
+        discardOwnDraft(previousId);
+      }
+      selected = { ...value, definition: clone(value.definition) };
+      serverDefinition = clone(value.definition);
+      canUploadFiles = value.fileUploadsEnabled === true;
+      expectedVersion = Number(value.currentVersion);
+      dirty = false; restoredConflict = false;
+      draftEntry = draftSessions.get(id) || null;
+      if (draftEntry) {
+        selected.definition = clone(draftEntry.definition);
+        dirty = true;
+        restoredConflict = Number(draftEntry.expectedVersion) !== expectedVersion || value.status === "archived";
+        expectedVersion = Number(draftEntry.expectedVersion);
+        announce(restoredConflict ? "A helyi űrlappiszkozat mentési ütközés miatt nem menthető." : "Nem mentett helyi űrlappiszkozat visszaállítva.");
+      }
+      renderEditor(); notifyDefinition();
+      if (!locked) onSelect(id);
+    } finally {
+      if (!disposed && requestGeneration === selectionGeneration) setLoading(false);
     }
-    if (requestGeneration !== selectionGeneration) return;
-    selected = { ...value, definition: clone(value.definition) };
-    canUploadFiles = value.fileUploadsEnabled === true;
-    expectedVersion = Number(value.currentVersion);
-    dirty = false;
-    onSelect(id);
-    renderEditor();
   }
 
-  selector.onchange = () => selectForm(selector.value).catch(error => announce(error.message));
+  selector.onchange = () => { if (!locked && !disposed) selectForm(selector.value).catch(error => announce(error.message)); };
   create.onclick = async () => {
-    if (saving) return;
+    if (saving || loading || locked || disposed) return;
     if (dirty && !confirm("Elveted a nem mentett űrlapmódosításokat az új űrlap létrehozása előtt?")) return;
     setSaving(true, "Az új űrlap létrehozása folyamatban…");
     try {
       const created = await requestJson("/api/admin/forms", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "create", definition: defaultDefinition() }) });
+      if (selected && dirty) { discardOwnDraft(selected.id); dirty = false; }
       announce("Az űrlap piszkozatként létrejött. Az oldal külön mentése szükséges a hozzárendeléshez.");
       await loadList(created.id);
     } catch (error) { announce(error.message); }
     finally { setSaving(false); }
   };
   saveButton.onclick = async () => {
-    if (!selected || !dirty || saving) return;
+    if (locked || disposed || !selected || !dirty || saving || loading || restoredConflict || !fieldConstraintsValid()) return;
     const previousFocus = editor.contains(document.activeElement) ? document.activeElement : null;
     let saveCommitted = false;
+    const finishOperation = beginFormOperation(selected.id);
+    if (!finishOperation) return;
     setSaving(true);
     try {
       const saved = await jsonCall("save", selected.definition);
       saveCommitted = true;
+      clearOwnDraft(selected.id);
       expectedVersion = Number(saved.currentVersion); selected.currentVersion = expectedVersion; selected.status = saved.status; dirty = false;
+      serverDefinition = clone(selected.definition);
+      notifyDefinition({committed: true});
+      finishOperation();
       saveButton.disabled = true;
-      publishButton.disabled = selected.status === "archived" || selected.publishedVersion === expectedVersion ||
+      publishButton.disabled = selected.status === "archived" || !fieldConstraintsValid() || selected.publishedVersion === expectedVersion ||
         !validPrivacyNoticeUrl(selected.definition.consent.privacyUrl);
       await loadList(selected.id);
       announce(`Űrlap piszkozat mentve: v${expectedVersion}. Az oldal Save és Publish továbbra külön művelet.`);
-    } catch (error) { announce(error.message); saveButton.disabled = false; }
+    } catch (error) { announce(error.message); saveButton.disabled = !fieldConstraintsValid() || restoredConflict; }
     finally {
       setSaving(false);
       if (previousFocus?.isConnected) previousFocus.focus();
+      finishOperation();
       if (saveCommitted) saveButton.disabled = true;
     }
   };
   publishButton.onclick = async () => {
-    if (!selected || dirty || saving) return;
+    if (locked || disposed || !selected || dirty || saving || loading || selected.status === "archived" || !fieldConstraintsValid()) return;
     if (!validPrivacyNoticeUrl(selected.definition.consent.privacyUrl)) {
       announce("Publikálás előtt adj meg érvényes HTTPS adatkezelési tájékoztató hivatkozást felhasználónév, jelszó és URL-töredék nélkül."); return;
     }
     const targetFormId = selected.id;
     const publishVersion = expectedVersion;
+    const finishOperation = beginFormOperation(targetFormId);
+    if (!finishOperation) return;
     publishButton.disabled = true;
     setSaving(true, "Az űrlap publikálása folyamatban…");
     try {
@@ -913,24 +1141,31 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
         body: JSON.stringify({ action: "publish", formId: targetFormId, expectedVersion: publishVersion }) });
       if (selected?.id !== targetFormId) return;
       selected.status = "published"; selected.publishedVersion = published.publishedVersion;
+      notifyDefinition({committed: true});
+      finishOperation();
       await loadList(targetFormId);
       announce(`Űrlap v${published.publishedVersion} publikálva. Az oldal saját Publish művelete még szükséges.`);
     } catch (error) { announce(error.message); publishButton.disabled = false; }
-    finally { setSaving(false); }
+    finally { finishOperation(); setSaving(false); }
   };
   archiveButton.onclick = async () => {
-    if (!selected || dirty || saving || !confirm("Archiválod ezt az űrlapot? A publikált oldalak beküldése leáll.")) return;
+    if (locked || disposed || !selected || dirty || saving || loading || !confirm("Archiválod ezt az űrlapot? A publikált oldalak beküldése leáll.")) return;
     const targetFormId = selected.id;
     const archiveVersion = expectedVersion;
+    const finishOperation = beginFormOperation(targetFormId);
+    if (!finishOperation) return;
     archiveButton.disabled = true;
     setSaving(true, "Az űrlap archiválása folyamatban…");
     try {
       await requestJson("/api/admin/forms", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "archive", formId: targetFormId, expectedVersion: archiveVersion }) });
       if (selected?.id !== targetFormId) return;
-      announce("Az űrlap archiválva; új beküldés nem fogadható."); selected = null; await loadList("");
+      announce("Az űrlap archiválva; új beküldés nem fogadható.");
+      onPreviewDefinition(null, {formId: targetFormId, dirty: false, status: "archived"});
+      finishOperation();
+      selected = null; serverDefinition = null; await loadList("");
     } catch (error) { announce(error.message); archiveButton.disabled = false; }
-    finally { setSaving(false); }
+    finally { finishOperation(); setSaving(false); }
   };
 
   renderEditor();

@@ -4,7 +4,7 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
+import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
 
 for(const width of [390,1366])test(`draft and live page paths remain readable at ${width}px`,async t=>{
  const document=createDocument(),id=document.activePageId,slug='new-'+ 'long-path-'.repeat(7)+'end',publishedSlug='old-'+ 'long-path-'.repeat(7)+'end';

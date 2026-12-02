@@ -1,0 +1,198 @@
+/*
+ * Reusable blocks are detached snapshots of ordinary Page Model nodes. No DOM
+ * import, code execution, server component registry or hidden master linkage.
+ */
+import { SCHEMA_VERSION, canContain, createDocument, createNode, createPage, getNode, getPage } from './schema.js?v=20261202-editor-advanced-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261202-editor-advanced-v1';
+import { CONTENT_TYPES, normalizeElementContent } from './authored-content.js?v=20261202-editor-advanced-v1';
+import { normalizeScheduleConfig } from './schedule-schema.js';
+import { createNodeClipboard, isNodeClipboardForPage } from './node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
+import { hasPublicNodeCapability } from './capability-matrix.js?v=20261202-editor-advanced-v1';
+import { EDITOR_BLOCK_CATALOG as BLOCKS, DETACHED_BLOCK_VERSION, getEditorBlockTemplate } from './design-system/block-catalog.js?v=20261202-editor-advanced-v1';
+
+const FORMAT = 'sanci-editor-detached-block';
+const MAX_CUSTOM_BLOCK_NODES = 200;
+const MAX_CUSTOM_BLOCK_CHARS = 600_000;
+const MAX_CUSTOM_BLOCK_DEPTH = 64;
+const record = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
+const BLOCK_NODE_TYPES = new Set(['component','section','container','grid','footer','text','heading','button','link','schedule','list','accordion']);
+
+export function listEditorBlocks() {
+  return BLOCKS.map(({id,version,schemaVersion,label,description,preview}) => ({
+    id,version,schemaVersion,label,description,preview:[...preview]
+  }));
+}
+
+function assertSubtree(block) {
+  // Validate exactly the same document structure that a command will insert.
+  // A temporary canonical root also detects missing references, cycles and
+  // invalid page interactions before the caller can attach any nodes.
+  const page = createPage({name:'Blokk ellenőrzés',slug:'blokk-ellenorzes'});
+  const root = block.nodes[block.rootId];
+  const parent = page.nodes[page.rootId];
+  parent.children.push(root.id);
+  root.parentId = parent.id;
+  Object.assign(page.nodes, block.nodes);
+  try { assertValidEditorDocument(createDocument(page,{modern:true})); }
+  finally { root.parentId = null; }
+  return block;
+}
+
+/** Instantiate an inert versioned template into newly allocated ordinary nodes.
+ * Returned root.parentId is null; insertion must run through the command engine.
+ */
+export function instantiateEditorBlock(templateId) {
+  const template = getEditorBlockTemplate(templateId);
+  if (!template || template.version !== DETACHED_BLOCK_VERSION || template.schemaVersion !== SCHEMA_VERSION) {
+    throw new Error('Ismeretlen vagy nem kompatibilis blokksablon.');
+  }
+  const byKey = new Map(), nodes = {};
+  const build = (spec,parent) => {
+    if (!spec || typeof spec.key !== 'string' || byKey.has(spec.key) ||
+      !BLOCK_NODE_TYPES.has(spec.type) || (parent && !canContain(parent,spec.type))) {
+      throw new Error('Érvénytelen blokksablon-hierarchia.');
+    }
+    const node = createNode(spec.type,{
+      name:spec.name,
+      parentId:parent?.id ?? null,
+      style:structuredClone(spec.style ?? {}),
+      responsive:{desktop:{},tablet:{},mobile:{},...structuredClone(spec.responsive ?? {})},
+      props:structuredClone(spec.props ?? {}),
+      metadata:spec.type==='schedule'?{}:{contentVersion:1}
+    });
+    if (spec.type==='schedule') node.props.schedule=normalizeScheduleConfig(node.props.schedule);
+    else if (CONTENT_TYPES.includes(spec.type)) node.props=normalizeElementContent(node,node.props);
+    if (!parent) Object.assign(node.metadata,{
+      detachedBlockVersion:DETACHED_BLOCK_VERSION,blockKind:'template',blockTemplateId:template.id
+    });
+    byKey.set(spec.key,{spec,node});
+    nodes[node.id]=node;
+    if (parent) parent.children.push(node.id);
+    for (const child of spec.children ?? []) build(child,node);
+    return node;
+  };
+  const root=build(template.root,null);
+  for (const {spec,node} of byKey.values()) {
+    if (!spec.interaction) continue;
+    const {targetKey,...interaction}=spec.interaction;
+    const target=byKey.get(targetKey)?.node;
+    if (!target) throw new Error('A blokksablon műveletének célja hiányzik.');
+    node.interactions=[{...interaction,targetId:target.id}];
+  }
+  return assertSubtree({rootId:root.id,nodes});
+}
+
+function requireScope(document,siteId) {
+  const scope=typeof siteId==='string'&&siteId.trim()?siteId:null;
+  if (!scope || scope !== document?.siteId) throw new Error('A saját blokkhoz az aktuális webhely-azonosító szükséges.');
+  return scope;
+}
+
+function validateSnapshot(snapshot, document, siteId) {
+  const scope=requireScope(document,siteId),page=getPage(document);
+  const c=snapshot?.clipboard;
+  if (snapshot?.format!==FORMAT || snapshot.version!==DETACHED_BLOCK_VERSION ||
+      !page || c?.siteId!==scope || !isNodeClipboardForPage(c,page.id,scope) ||
+      c.rootIds.length!==1 || typeof snapshot.name!=='string' || !snapshot.name.trim() ||
+      snapshot.name.length>160) {
+    throw new Error('A saját blokk csak a létrehozó webhelyen használható.');
+  }
+
+  let nodeCount=0;
+  for (const id in c.nodes) if (Object.hasOwn(c.nodes,id) && ++nodeCount>MAX_CUSTOM_BLOCK_NODES) {
+    throw new Error('A saját blokk legfeljebb '+MAX_CUSTOM_BLOCK_NODES+' elemet tartalmazhat.');
+  }
+  const rootId=c.rootIds[0],source=c.nodes;
+  const visit=(id,parent,depth,seen) => {
+    const node=typeof id==='string'&&Object.hasOwn(source,id)?source[id]:null;
+    if (!record(node) || node.id!==id || node.type==='root' || node.locked ||
+        !Array.isArray(node.children) || node.children.length>MAX_CUSTOM_BLOCK_NODES ||
+        !hasPublicNodeCapability(node) || node.component!=null ||
+        seen.has(id) || depth>MAX_CUSTOM_BLOCK_DEPTH ||
+        (parent && (node.parentId!==parent.id || !canContain(parent,node.type)))) {
+      throw new Error('A saját blokk sérült, zárolt, túl mély vagy nem támogatott elemet tartalmaz.');
+    }
+    seen.add(id);
+    for (const interaction of Array.isArray(node.interactions)?node.interactions:[]) {
+      if (!Object.hasOwn(source,interaction?.targetId)) {
+        throw new Error('A saját blokk oldalinterakcióinak céljai a kijelölt blokkon belül legyenek.');
+      }
+    }
+    for (const childId of node.children) visit(childId,node,depth+1,seen);
+  };
+  const seen=new Set();
+  visit(rootId,null,0,seen);
+  if (seen.size!==nodeCount) throw new Error('A saját blokk árva elemet tartalmaz.');
+  let chars;
+  try { chars=JSON.stringify(snapshot).length; }
+  catch { throw new Error('A saját blokk nem menthető adatformátumot tartalmaz.'); }
+  if (chars>MAX_CUSTOM_BLOCK_CHARS) throw new Error('A saját blokk túl nagy.');
+  return c;
+}
+
+// Admission check before cloning so an oversized selection is not copied into
+// a second large in-memory tree before the snapshot bounds are enforced.
+function assertCaptureBounds(page, rootId) {
+  const pending=[{id:rootId,depth:0}];
+  let count=0,chars=0;
+  while(pending.length){
+    const {id,depth}=pending.pop(),node=getNode(page,id);
+    if(!node || depth>MAX_CUSTOM_BLOCK_DEPTH) throw new Error('A kijelölt blokk túl mély vagy sérült.');
+    if(++count>MAX_CUSTOM_BLOCK_NODES) throw new Error('A saját blokk legfeljebb '+MAX_CUSTOM_BLOCK_NODES+' elemet tartalmazhat.');
+    try { chars+=JSON.stringify(node).length; }
+    catch { throw new Error('A kijelölt blokk nem menthető adatformátumot tartalmaz.'); }
+    if(chars>MAX_CUSTOM_BLOCK_CHARS) throw new Error('A saját blokk túl nagy.');
+    for(const childId of node.children) pending.push({id:childId,depth:depth+1});
+  }
+}
+
+/** Capture one selected subtree, without writing or mutating the document.
+ * The caller may retain this snapshot in the current editor session only.
+ * An explicit server-issued site scope is required even on the same page.
+ */
+export function captureEditorBlock(document,rootId,{siteId=document?.siteId}={}) {
+  const scope=requireScope(document,siteId), page=getPage(document);
+  const selected=getNode(page,rootId);
+  if (!selected || rootId===page.rootId) throw new Error('Jelölj ki egy újrahasználható elemet vagy szekciót.');
+  assertValidEditorDocument(document);
+  assertCaptureBounds(page,rootId);
+  const clipboard=createNodeClipboard(page,[rootId],{siteId:scope});
+  const name=(typeof selected.name==='string'&&selected.name.trim()?selected.name.trim():selected.type).slice(0,160);
+  const snapshot={format:FORMAT,version:DETACHED_BLOCK_VERSION,name,clipboard};
+  validateSnapshot(snapshot,document,scope);
+  return snapshot;
+}
+
+/** Copy one captured block into fresh IDs. Internal declarative action targets
+ * are remapped; the command later remaps canonical anchors against the target
+ * page, attaches the wrapper and records one history operation.
+ */
+export function instantiateCustomEditorBlock(snapshot,document,{siteId=document?.siteId}={}) {
+  const source=validateSnapshot(snapshot,document,siteId);
+  const wrapper=createNode('custom',{
+    name:snapshot.name.slice(0,146)+' – saját blokk',
+    style:{display:'block',minWidth:'0'},
+    metadata:{contentVersion:1,detachedBlockVersion:DETACHED_BLOCK_VERSION,blockKind:'selection'}
+  });
+  const idMap=new Map(Object.keys(source.nodes).map(id=>[id,createNode(source.nodes[id].type).id]));
+  const nodes={[wrapper.id]:wrapper},oldRootId=source.rootIds[0];
+  for (const [id,original] of Object.entries(source.nodes)) {
+    const copy=structuredClone(original);
+    copy.id=idMap.get(id);
+    copy.parentId=id===oldRootId?wrapper.id:idMap.get(original.parentId);
+    copy.children=original.children.map(childId=>idMap.get(childId));
+    if (Array.isArray(copy.interactions)) copy.interactions=copy.interactions.map(interaction=>({
+      ...interaction,targetId:idMap.get(interaction.targetId)
+    }));
+    // Legacy aliases describe the same public anchor; normalize only the copy,
+    // allowing the command's canonical anchor remapper to handle both versions.
+    if (!copy.accessibility?.id && typeof copy.accessibility?.anchorId==='string' &&
+        /^[A-Za-z][\w-]{0,79}$/.test(copy.accessibility.anchorId)) {
+      copy.accessibility={...copy.accessibility,id:copy.accessibility.anchorId};
+      delete copy.accessibility.anchorId;
+    }
+    nodes[copy.id]=copy;
+  }
+  wrapper.children=[idMap.get(oldRootId)];
+  return assertSubtree({rootId:wrapper.id,nodes});
+}

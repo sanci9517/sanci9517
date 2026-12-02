@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { DEFAULT_FORM_ERROR_MESSAGE, FORM_DATE_BOUNDS_SCHEMA_VERSION, FORM_DEFAULT_VALUE_SCHEMA_VERSION, FORM_ERROR_MESSAGE_SCHEMA_VERSION, FORM_FILE_UPLOAD_SCHEMA_VERSION, MAX_FORM_UPLOADS_PER_SUBMISSION, normalizeFormDefinition, normalizeFormSubmission } from "../src/core/forms-contract.ts";
+import { DEFAULT_FORM_ERROR_MESSAGE, FORM_DATE_BOUNDS_SCHEMA_VERSION, FORM_DEFAULT_VALUE_SCHEMA_VERSION, FORM_ERROR_MESSAGE_SCHEMA_VERSION, FORM_FILE_UPLOAD_SCHEMA_VERSION, FORM_SUBMIT_LABEL_SCHEMA_VERSION, MAX_FORM_UPLOADS_PER_SUBMISSION, normalizeFormDefinition, normalizeFormSubmission } from "../src/core/forms-contract.ts";
 
 const validDefinition = () => ({
   schemaVersion: 1,
@@ -174,7 +174,7 @@ test("submission defaults apply only to omitted fields, including conditional va
 
 test("unsupported versions, field types, duplicate IDs, and external actions fail closed", () => {
   const cases = [
-    value => { value.schemaVersion = 12; },
+    value => { value.schemaVersion = FORM_SUBMIT_LABEL_SCHEMA_VERSION + 1; },
     value => { value.fields[0].type = "file"; },
     value => { value.fields[1].id = "email"; },
     value => { value.action = "https://attacker.test/collect"; },

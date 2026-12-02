@@ -5,9 +5,9 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve, extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument, NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
-import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-editor-widgets-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-widgets-v1';
+import {createDocument, NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
+import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-editor-advanced-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-advanced-v1';
 
 const root=resolve(import.meta.dirname,'../../public');
 
@@ -87,7 +87,7 @@ test('Rich Text native cross-paragraph and list selection survives marks, Save a
     const selectionText=await page.evaluate(()=>window.getSelection()?.toString()??'');
     assert.match(selectionText,/Beta[\s\S]*Gamma/,'native drag must select the intended text across paragraphs');
     const segments=await surface.evaluate(async editor=>{
-      const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-widgets-v1');
+      const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
       return getRichTextFormattingSelection(editor)?.segments;
     });
     assert.deepEqual(segments,[{blockIndex:0,from:6,to:10},{blockIndex:1,from:0,to:5}]);
@@ -135,7 +135,7 @@ test('Rich Text native cross-paragraph and list selection survives marks, Save a
     assert.match(await page.evaluate(()=>window.getSelection()?.toString()??''),/ist One[\s\S]*List Tw/,
       'native drag must select through both list items');
     const listSegments=await surface.evaluate(async editor=>{
-      const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-widgets-v1');
+      const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
       return getRichTextFormattingSelection(editor)?.segments;
     });
     assert.deepEqual(listSegments,[{blockIndex:2,from:1,to:15}],
@@ -167,8 +167,8 @@ test('Rich Text native cross-paragraph and list selection survives marks, Save a
     await page.mouse.move(reverseEndpoints.end.left+1,reverseEndpoints.end.y,{steps:8});
     await page.mouse.up();
     const backwardSelection=await surface.evaluate(async editor=>{
-      const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-widgets-v1');
-      const {getSelectionOffsets}=await import('/editor-v2/core/richtext-engine.js?v=20261202-editor-widgets-v1');
+      const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
+      const {getSelectionOffsets}=await import('/editor-v2/core/richtext-engine.js?v=20261202-editor-advanced-v1');
       const native=window.getSelection();
       return {format:getRichTextFormattingSelection(editor),offsets:getSelectionOffsets(editor),text:native?.toString(),
         anchor:[native?.anchorNode?.nodeValue,native?.anchorOffset],focus:[native?.focusNode?.nodeValue,native?.focusOffset]};
@@ -181,7 +181,7 @@ test('Rich Text native cross-paragraph and list selection survives marks, Save a
     assert.deepEqual(await listItems.locator('s').allTextContents(),['ist One','List Tw'],
       'reverse selection formatting must update both list items');
     const restoredBackward=await surface.evaluate(async editor=>{
-      const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-widgets-v1');
+      const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
       const native=window.getSelection();
       const item=node=>(node?.nodeType===Node.ELEMENT_NODE?node:node?.parentElement)?.closest('li')?.textContent;
       return {range:getRichTextFormattingSelection(editor),anchorItem:item(native?.anchorNode),focusItem:item(native?.focusNode)};
@@ -236,7 +236,7 @@ test('Rich Text native cross-paragraph and list selection survives marks, Save a
       /mma Delta[\s\S]*List One[\s\S]*List/,
       `native selection must cross paragraph into list content: ${JSON.stringify(mixedEndpoints)}`);
     const mixedSegments=await surface.evaluate(async editor=>{
-      const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-widgets-v1');
+      const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
       return getRichTextFormattingSelection(editor)?.segments;
     });
     assert.deepEqual(mixedSegments,[{blockIndex:1,from:2,to:11},{blockIndex:2,from:0,to:12}],
@@ -289,7 +289,7 @@ test('Rich Text native cross-paragraph and list selection survives marks, Save a
     await page.mouse.move(backwardEndpoints.end.left+1,backwardEndpoints.end.y,{steps:12});
     await page.mouse.up();
     const backwardMixed=await surface.evaluate(async editor=>{
-      const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-widgets-v1');
+      const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
       const native=window.getSelection();
       return {selection:getRichTextFormattingSelection(editor),text:native?.toString()};
     });
@@ -311,7 +311,7 @@ test('Rich Text native cross-paragraph and list selection survives marks, Save a
     assert.match(await page.evaluate(()=>window.getSelection()?.toString()??''),
       /mma Delta[\s\S]*List One[\s\S]*List/,'mixed-structure link insertion preserves the native selection');
     assert.equal(await surface.evaluate(async editor=>{
-      const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-widgets-v1');
+      const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
       return getRichTextFormattingSelection(editor)?.backward;
     }),true,'link insertion preserves the backward cross-structure selection direction');
     if(width===1366){
@@ -332,7 +332,7 @@ test('Rich Text native cross-paragraph and list selection survives marks, Save a
       assert.match(await page.evaluate(()=>window.getSelection()?.toString()??''),
         /mma Delta[\s\S]*List One[\s\S]*List/,'Redo restores the native cross-structure selection');
       assert.equal(await surface.evaluate(async editor=>{
-        const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-widgets-v1');
+        const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
         return getRichTextFormattingSelection(editor)?.backward;
       }),true,'Redo restores the backward mixed-structure selection direction');
     }
@@ -342,7 +342,7 @@ test('Rich Text native cross-paragraph and list selection survives marks, Save a
     assert.equal((await listItems.locator('strong').allTextContents()).join(''),'List OneList',
       'backward formatting spans the selected ranges in both list items');
     assert.equal(await surface.evaluate(async editor=>{
-      const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-widgets-v1');
+      const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
       return getRichTextFormattingSelection(editor)?.backward;
     }),true,'backward formatting preserves cross-structure selection direction');
     assert.equal((await canvasMixed.locator('p').nth(1).locator('strong').allTextContents()).join(''),'Gamma Delta',

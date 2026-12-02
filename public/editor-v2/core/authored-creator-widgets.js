@@ -13,6 +13,13 @@ const headingOptions={2:'H2 – szakaszcím',3:'H3 – alcím',4:'H4',5:'H5',6:'
 const targetOptions={_self:'Ebben az ablakban',_blank:'Új ablakban'};
 const columnsOptions={1:'1 oszlop',2:'2 oszlop',3:'3 oszlop',4:'4 oszlop'};
 const variantOptions={primary:'Kiemelt',outline:'Körvonalas'};
+const sponsorLayoutOptions={grid:'Rács',strip:'Vízszintes lapozható sáv',marquee:'Automatikusan mozgó szalagsáv'};
+const sponsorSpeedOptions={slow:'Lassú',normal:'Normál',fast:'Gyors'};
+const sponsorDirectionOptions={left:'Balra indul',right:'Jobbra indul'};
+const sponsorWidthOptions={compact:'Kompakt',standard:'Normál',wide:'Széles'};
+const sponsorWidths={compact:'10rem',standard:'14rem',wide:'18rem'};
+const sponsorSpeeds={slow:24,normal:48,fast:80};
+const enumValue=(value,options,fallback)=>typeof value==='string'&&Object.hasOwn(options,value)?value:fallback;
 
 export function creatorWidgetFields(field){
   const heading=(label='Szakasz címe')=>[field('title',label,'text',{max:160}),field('headingLevel','Címsor szemantikai szintje','select',{options:headingOptions})];
@@ -31,7 +38,11 @@ export function creatorWidgetFields(field){
     community:[...heading(),description,grid,entryList('Közösségi hivatkozások',[entryTitle('Közösség neve'),description,...link])],
     gamecard:[...heading('Játék neve'),description,...gameInfo,...picture('Játék képe a Médiatárból'),...cta],
     gamelist:[...heading(),description,grid,entryList('Játékok',[entryTitle('Játék neve'),description,...gameInfo,...picture('Játék képe a Médiatárból'),...link])],
-    sponsor:[...heading(),description,grid,entryList('Szponzorok',[entryTitle('Szponzor neve'),description,...picture('Logó a Médiatárból'),...link])],
+    sponsor:[...heading(),description,
+      field('sponsorLayout','Szponzorsáv elrendezése','select',{options:sponsorLayoutOptions,help:'A szalagsáv csak a látogatói oldalon mozog, ha van túlcsorduló tartalom és nincs csökkentett mozgás beállítva. Kézzel mindig lapozható.'}),grid,
+      field('sponsorCardWidth','Sáv kártyaszélessége','select',{options:sponsorWidthOptions,help:'A vízszintes sáv és a mozgó szalagsáv kártyáinak szélessége.'}),
+      field('sponsorMotionSpeed','Sáv mozgásának sebessége','select',{options:sponsorSpeedOptions,help:'Csak az automatikusan mozgó szalagsávra vonatkozik.'}),
+      field('sponsorMotionDirection','Sáv kezdeti mozgásiránya','select',{options:sponsorDirectionOptions,help:'A sáv a lista végén visszafordul; nincs megsokszorozott szponzorhivatkozás.'}),entryList('Szponzorok',[entryTitle('Szponzor neve'),description,...picture('Logó a Médiatárból'),...link])],
     business:[...heading(),description,...cta],
     about:[...heading(),description,...picture('Bemutatkozó kép a Médiatárból'),...cta],
     'sanci-button':[field('text','Gomb felirata','text',{max:120}),...link,field('variant','Gomb megjelenése','select',{options:variantOptions})]
@@ -44,7 +55,7 @@ export function creatorWidgetDefaults(type){
     case 'community':return {title:'Közösség',headingLevel:'2',description:'',columns:'2',items:[]};
     case 'gamecard':return {title:'',headingLevel:'3',description:'',genre:'',platform:'',imageAssetId:'',alt:'',ctaLabel:'',href:'',target:'_self'};
     case 'gamelist':return {title:'Játékok',headingLevel:'2',description:'',columns:'3',items:[]};
-    case 'sponsor':return {title:'Szponzoraink',headingLevel:'2',description:'',columns:'4',items:[]};
+    case 'sponsor':return {title:'Szponzoraink',headingLevel:'2',description:'',columns:'4',sponsorLayout:'grid',sponsorCardWidth:'standard',sponsorMotionSpeed:'normal',sponsorMotionDirection:'left',items:[]};
     case 'business':return {title:'Üzleti kapcsolat',headingLevel:'2',description:'',ctaLabel:'Kapcsolatfelvétel',href:'',target:'_self'};
     case 'about':return {title:'Rólam',headingLevel:'2',description:'',imageAssetId:'',alt:'',ctaLabel:'',href:'',target:'_self'};
     case 'sanci-button':return {text:'Tovább',href:'',target:'_self',variant:'primary'};
@@ -72,6 +83,11 @@ export function creatorWidgetIssue(type,p,{safeHref,hasText=txt,hasAssetId=value
   if(type==='about'&&!hasText(p.description))return issue('description','Adj meg bemutatkozó szöveget.');
   if(type==='gamecard'||type==='about')return imageIssue(p)||actionIssue(p);
   if(type==='business')return actionIssue(p,true);
+  if(type==='sponsor'){
+    for(const [key,options] of [['sponsorLayout',sponsorLayoutOptions],['sponsorCardWidth',sponsorWidthOptions],['sponsorMotionSpeed',sponsorSpeedOptions],['sponsorMotionDirection',sponsorDirectionOptions]]){
+      if(p[key]!==undefined&&(typeof p[key]!=='string'||!Object.hasOwn(options,p[key])))return issue(key,'Válassz érvényes szponzorsáv-beállítást.');
+    }
+  }
   const items=Array.isArray(p.items)?p.items:[];
   if(items.length<1||items.length>40)return issue('items','Adj hozzá legalább egy, legfeljebb 40 elemet.');
   for(const raw of items){
@@ -148,5 +164,126 @@ export function creatorWidgetHtml(node,p,{esc,safeHref,id,editor=false,device='d
   // Disclosure is a fixed visible label, not a removable cosmetic option.
   // The actual sponsor links also carry rel=sponsored.
   const disclosure=type==='sponsor'?'<p class="creator-widget-disclosure">Szponzorált tartalom</p>':'';
-  return `<section class="creator-widget creator-widget-${type}"${labeled}>${disclosure}${title}${textBlock(p.description)}<ul class="creator-widget-grid" role="list" style="--creator-widget-columns:${columns}">${rows}</ul>${!rows?missing('Adj hozzá elemeket a Tartalom panelen.'):''}</section>`;
+  let content=`<ul class="creator-widget-grid" role="list" style="--creator-widget-columns:${columns}">${rows}</ul>`;
+  const sponsorLayout=enumValue(p.sponsorLayout,sponsorLayoutOptions,'grid');
+  if(type==='sponsor'&&sponsorLayout!=='grid'&&rows){
+    const width=sponsorWidths[enumValue(p.sponsorCardWidth,sponsorWidthOptions,'standard')];
+    const speed=enumValue(p.sponsorMotionSpeed,sponsorSpeedOptions,'normal'),direction=enumValue(p.sponsorMotionDirection,sponsorDirectionOptions,'left');
+    const trackId=`${id}-sponsor-track`,controls=`aria-controls="${esc(trackId)}"`;
+    // One source of truth: the single native list can be scrolled with standard
+    // touch, keyboard and assistive-technology controls even without script.
+    content=`<div class="creator-sponsor-strip" data-sponsor-layout="${sponsorLayout}" data-sponsor-speed="${speed}" data-sponsor-direction="${direction}"${editor?' data-sponsor-editor="1"':''} style="--creator-sponsor-card-width:${width}">
+      ${editor?'':`<div class="creator-sponsor-controls" hidden><button type="button" class="creator-sponsor-control" data-sponsor-prev ${controls} aria-label="Előző szponzorok">← Előző</button><button type="button" class="creator-sponsor-control" data-sponsor-next ${controls} aria-label="Következő szponzorok">Következő →</button>${sponsorLayout==='marquee'?`<button type="button" class="creator-sponsor-control" data-sponsor-toggle ${controls}>Automatikus görgetés szüneteltetése</button><span class="creator-sponsor-status" hidden>Csökkentett mozgás: kézi lapozás</span>`:''}</div>`}
+      <div id="${esc(trackId)}" class="creator-sponsor-viewport" role="region" aria-label="${esc((label||'Szponzorok')+' – vízszintes lista')}" tabindex="0"><ul class="creator-sponsor-track" role="list">${rows}</ul></div>
+      ${editor&&sponsorLayout==='marquee'?'<p class="creator-sponsor-preview-note">A szalag automatikus mozgása a látogatói nézetben indul.</p>':''}</div>`;
+  }
+  return `<section class="creator-widget creator-widget-${type}"${labeled}>${disclosure}${title}${textBlock(p.description)}${content}${!rows?missing('Adj hozzá elemeket a Tartalom panelen.'):''}</section>`;
+}
+
+// Native scroll controller. The interaction lifecycle follows the independently
+// inspected MIT Embla Carousel Auto Scroll 8.6.0 pattern (start/stop, focus,
+// pointer and hover), adapted here to browser scrolling instead of copying its
+// engine, looping clones or dependencies. The single list reverses at the ends.
+const sponsorRoots=new WeakMap();
+function activateSponsorStrip(strip,previous){
+  const viewport=strip.querySelector('.creator-sponsor-viewport'),track=strip.querySelector('.creator-sponsor-track');
+  const controls=strip.querySelector('.creator-sponsor-controls'),prev=strip.querySelector('[data-sponsor-prev]'),next=strip.querySelector('[data-sponsor-next]');
+  const toggle=strip.querySelector('[data-sponsor-toggle]'),status=strip.querySelector('.creator-sponsor-status');
+  const doc=strip.ownerDocument,view=doc.defaultView;
+  if(!viewport||!track||!controls||!prev||!next||!view||(toggle&&!status))return null;
+  const moving=strip.dataset.sponsorLayout==='marquee'&&Boolean(toggle),right=strip.dataset.sponsorDirection==='right';
+  const speed=sponsorSpeeds[enumValue(strip.dataset.sponsorSpeed,sponsorSpeedOptions,'normal')];
+  const media=view.matchMedia?.('(prefers-reduced-motion: reduce)'),abort=new view.AbortController();
+  const on=(target,event,handler,options={})=>target.addEventListener(event,handler,{...options,signal:abort.signal});
+  const maximum=()=>Math.max(0,viewport.scrollWidth-viewport.clientWidth);
+  let frame=0,lastTime=0,position=0,lastAssigned=0,direction=previous?.direction??(right?-1:1);
+  let paused=Boolean(previous?.paused),hovered=false,inView=!view.IntersectionObserver,initialized=Boolean(previous),disposed=false;
+  let savedPosition=previous?.position??0,maxScroll=0;
+  const canRun=()=>!disposed&&strip.isConnected&&moving&&!paused&&!hovered&&inView&&!media?.matches&&!doc.hidden&&maxScroll>1;
+  const stop=()=>{if(frame)view.cancelAnimationFrame(frame);frame=0;lastTime=0};
+  const updateControls=()=>{
+    const offset=viewport.scrollLeft,overflow=maxScroll>1;
+    if(controls.hidden===overflow)controls.hidden=!overflow;
+    if(strip.isConnected)savedPosition=offset;
+    const previousDisabled=String(!overflow||offset<1),nextDisabled=String(!overflow||offset>maxScroll-1);
+    if(prev.getAttribute('aria-disabled')!==previousDisabled)prev.setAttribute('aria-disabled',previousDisabled);
+    if(next.getAttribute('aria-disabled')!==nextDisabled)next.setAttribute('aria-disabled',nextDisabled);
+    if(toggle){
+      const reduced=Boolean(media?.matches);
+      if(toggle.hidden!==reduced)toggle.hidden=reduced;
+      if(status.hidden===reduced)status.hidden=!reduced;
+      const message=paused?'Automatikus görgetés indítása':'Automatikus görgetés szüneteltetése';
+      if(toggle.textContent!==message)toggle.textContent=message;
+    }
+  };
+  const tick=time=>{
+    frame=0;
+    if(!canRun()){lastTime=0;return}
+    const max=maxScroll,actual=viewport.scrollLeft;
+    if(!lastTime||Math.abs(actual-lastAssigned)>1.5)position=actual;
+    if(lastTime){
+      position+=direction*speed*Math.min(50,time-lastTime)/1000;
+      if(position>=max){position=max;direction=-1}else if(position<=0){position=0;direction=1}
+      viewport.scrollLeft=position;lastAssigned=viewport.scrollLeft;
+    }
+    lastTime=time;
+    frame=view.requestAnimationFrame(tick);
+  };
+  const sync=()=>{
+    if(disposed)return;
+    if(!strip.isConnected){dispose();return}
+    maxScroll=maximum();
+    if(!initialized&&maxScroll>1){
+      initialized=true;
+      if(moving&&right&&!media?.matches&&!paused)viewport.scrollLeft=maxScroll;
+    }
+    updateControls();
+    if(canRun()){if(!frame)frame=view.requestAnimationFrame(tick)}else stop();
+  };
+  const pause=()=>{if(moving)paused=true;sync()};
+  const step=dir=>{
+    pause();
+    const card=track.firstElementChild,cardWidth=card?.getBoundingClientRect().width??viewport.clientWidth;
+    const gap=parseFloat(view.getComputedStyle(track).columnGap)||0;
+    viewport.scrollBy({left:dir*(cardWidth+gap),behavior:media?.matches?'auto':'smooth'});
+  };
+  const preferenceChanged=()=>{if(media?.matches)paused=true;sync()};
+  const resize=view.ResizeObserver?new view.ResizeObserver(sync):null;
+  const intersection=view.IntersectionObserver?new view.IntersectionObserver(entries=>{inView=entries.some(entry=>entry.isIntersecting);sync()}):null;
+  function dispose(){
+    if(disposed)return;
+    disposed=true;stop();abort.abort();resize?.disconnect();intersection?.disconnect();media?.removeListener?.(preferenceChanged);
+  }
+  on(prev,'click',()=>{if(prev.getAttribute('aria-disabled')!=='true')step(-1)});on(next,'click',()=>{if(next.getAttribute('aria-disabled')!=='true')step(1)});
+  if(toggle)on(toggle,'click',()=>{paused=!paused;sync()});
+  on(viewport,'pointerenter',event=>{if(event.pointerType==='mouse'){hovered=true;sync()}});
+  on(viewport,'pointerleave',()=>{hovered=false;sync()});
+  // Manual pointer/wheel interaction or keyboard focus stops automatic motion
+  // until the visitor explicitly asks to resume. Never cancel native scrolling.
+  on(viewport,'pointerdown',pause,{passive:true});on(viewport,'wheel',pause,{passive:true});
+  on(viewport,'focusin',pause);on(viewport,'scroll',updateControls,{passive:true});
+  on(doc,'visibilitychange',sync);on(view,'resize',sync,{passive:true});
+  if(media?.addEventListener)on(media,'change',preferenceChanged);else media?.addListener?.(preferenceChanged);
+  resize?.observe(viewport);resize?.observe(track);intersection?.observe(strip);
+  if(previous)viewport.scrollLeft=Math.min(savedPosition,maximum());
+  sync();
+  return {strip,dispose,state:()=>({paused,direction,position:savedPosition})};
+}
+
+/** Called after each visitor render (including breakpoint transitions). Existing
+ * controllers are retained, detached controllers cleaned up, and explicit
+ * visitor pause state persists when a widget's DOM is replaced. Editor canvases
+ * are deliberate static previews, not automatic motion surfaces. */
+export function activateCreatorWidgets(root){
+  if(!root?.querySelectorAll)return;
+  const previous=sponsorRoots.get(root)||new Map(),current=new Map();
+  for(const strip of root.querySelectorAll('.creator-sponsor-strip:not([data-sponsor-editor])')){
+    const id=strip.querySelector('.creator-sponsor-viewport')?.id;if(!id)continue;
+    const before=previous.get(id);
+    if(before?.strip===strip){current.set(id,before);continue}
+    const state=before?.state();before?.dispose();
+    const controller=activateSponsorStrip(strip,state);if(controller)current.set(id,controller);
+  }
+  for(const [id,controller] of previous)if(current.get(id)!==controller)controller.dispose();
+  sponsorRoots.set(root,current);
 }

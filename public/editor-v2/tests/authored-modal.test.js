@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {modalFields,modalDefaults,modalIssue,modalHtml} from '../core/authored-modal.js?v=20261202-editor-widgets-v1';
-import {validatedLinkHref} from '../core/richtext-links.js?v=20261202-editor-widgets-v1';
+import {validatedLinkHref} from '../core/richtext-links.js?v=20261202-editor-advanced-v1';
 
 const field=(key,label,type='text',extra={})=>({key,label,type,...extra});
 const hasText=value=>typeof value==='string'?Boolean(value.trim()):typeof value==='number'&&Number.isFinite(value);

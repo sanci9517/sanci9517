@@ -1,38 +1,40 @@
-import {hasContentProfile} from './core/content-profiles.js?v=20261202-editor-widgets-v1';
-import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261202-editor-widgets-v1';
-import {instantiateEditorTemplate,listEditorTemplates} from './core/editor-templates.js?v=20261202-editor-widgets-v1';
-import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261202-editor-widgets-v1';
-import {execute,executeCoalesced,executeBatch} from './core/commands.js?v=20261202-editor-widgets-v1';
-import {applyNodeStyle,getNodeGeometry,resolveNodeStyle} from './core/canvas-engine.js?v=20261202-editor-widgets-v1';
+import {hasContentProfile} from './core/content-profiles.js?v=20261202-editor-advanced-v1';
+import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261202-editor-advanced-v1';
+import {instantiateEditorTemplate,listEditorTemplates} from './core/editor-templates.js?v=20261202-editor-advanced-v1';
+import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261202-editor-advanced-v1';
+import {execute,executeCoalesced,executeBatch} from './core/commands.js?v=20261202-editor-advanced-v1';
+import {applyNodeStyle,getNodeGeometry,resolveNodeStyle} from './core/canvas-engine.js?v=20261202-editor-advanced-v1';
 import {motionTriggerForStyle} from './core/motion-style.js?v=20261123-edt040-in-view-motion-v1';
 import {computeCanvasMinHeight} from './core/canvas-extent.js';
 import {measureCanvasWorkspace} from './core/canvas-workspace.js';
 import {hasResponsiveOverride,resolveResponsiveValue} from './core/responsive.js?v=20261122-edt024-responsive-prototype-safety-v1';
 import {getNodeVisibilityState,isVisibleOnDevice} from './core/visibility.js';
 import {diagnostics} from './diagnostics.js?v=20261119-edt042-safe-export-v2';
-import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restoreSelectionOffsets,getSelectionOffsets,transformRichTextBlockTypes} from './core/richtext-engine.js?v=20261202-editor-widgets-v1';
+import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restoreSelectionOffsets,getSelectionOffsets,transformRichTextBlockTypes} from './core/richtext-engine.js?v=20261202-editor-advanced-v1';
 import {renderSchedulePreview} from './core/schedule-preview.js';
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js';
-import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261202-editor-widgets-v1';
-import {renderPropertyInput} from './ui/property-controls.js?v=20261202-editor-widgets-v1';
-import {renderSelectionBreadcrumb} from './ui/selection-breadcrumb.js?v=20261202-editor-widgets-v1';
+import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261202-editor-advanced-v1';
+import {renderPropertyInput} from './ui/property-controls.js?v=20261202-editor-advanced-v1';
+import {renderSelectionBreadcrumb} from './ui/selection-breadcrumb.js?v=20261202-editor-advanced-v1';
 import {mountCommandPalette} from './ui/command-palette.js?v=20261201-edt039-command-palette-v1';
-import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261202-editor-widgets-v1';
+import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261202-editor-advanced-v1';
 import {describeResponsiveOrigin} from './ui/responsive-origin.js';
 import {responsiveGroupResetActions} from './ui/responsive-group-reset.js';
 import {normalizePaletteFavoriteTypes,readPaletteFavoriteTypes,togglePaletteFavoriteType,writePaletteFavoriteTypes} from './ui/palette-preferences.js?v=20261121-edt044-account-preferences-v1';
-import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261202-editor-widgets-v1';
+import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261202-editor-advanced-v1';
 import {initialPageId,rememberPageId,requestedPageId} from './core/page-url.js';
-import {getElementCapability} from './core/capability-matrix.js?v=20261202-editor-widgets-v1';
-import {renderFormsInspector} from './ui/forms-inspector.js?v=20261202-d06-consent-preview-link-v1';
-import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261202-editor-widgets-v1';
-import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261202-editor-widgets-v1';
-import {importRichTextClipboard} from './core/richtext-import.js?v=20261202-editor-widgets-v1';
-import {pasteRichTextDocument} from './core/richtext-paste.js?v=20261202-editor-widgets-v1';
+import {getElementCapability} from './core/capability-matrix.js?v=20261202-editor-advanced-v1';
+import {listEditorBlocks,captureEditorBlock} from './core/editor-blocks.js?v=20261202-editor-advanced-v1';
+import {renderFormAppearanceInspector} from './ui/form-appearance-inspector.js?v=20261202-editor-advanced-v1';
+import {renderFormsInspector,FORM_PALETTE_TYPES,getFormPaletteActionState,getFormPaletteDefinitionActionState,invokeFormPaletteAction,disposeFormsInspector} from './ui/forms-inspector.js?v=20261202-editor-advanced-v1';
+import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261202-editor-advanced-v1';
+import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261202-editor-advanced-v1';
+import {importRichTextClipboard} from './core/richtext-import.js?v=20261202-editor-advanced-v1';
+import {pasteRichTextDocument} from './core/richtext-paste.js?v=20261202-editor-advanced-v1';
 import {createNodeClipboard,isNodeClipboardForPage} from './core/node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
-import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261202-editor-widgets-v1';
-import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount} from './core/layout-presets.js?v=20261202-editor-widgets-v1';
-import {resolveElementInsertion} from './core/element-insertion.js?v=20261202-editor-widgets-v1';
+import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261202-editor-advanced-v1';
+import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount} from './core/layout-presets.js?v=20261202-editor-advanced-v1';
+import {resolveElementInsertion} from './core/element-insertion.js?v=20261202-editor-advanced-v1';
 import {TYPOGRAPHY_PRESETS,typographyPresetPatch} from './core/typography-presets.js';
 import {isStructuredType,createElementContent,normalizeElementContent,renderElementContent,activateStructuredContent} from './core/element-content.js?v=20261125-d06-structured-accordion-behavior-v1';
 import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from './core/legacy-media-source.js?v=20261125-forms-service-v1';
@@ -46,20 +48,20 @@ import {defaultSocialLinks,renderSocialLinksHtml} from './core/social-links.js';
 import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js?v=20261202-editor-widgets-v1';
 import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1';
-import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261202-editor-widgets-v1';
-import {renderCardInspector} from './ui/card-content-inspector.js?v=20261202-editor-widgets-v1';
+import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261202-editor-advanced-v1';
+import {renderCardInspector} from './ui/card-content-inspector.js?v=20261202-editor-advanced-v1';
 import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261202-editor-widgets-v1';
 import {defaultCodeSnippet,renderCodeSnippet,activateCodeBlocks} from './core/code-snippet.js';
 import {renderCodeSnippetInspector} from './ui/code-snippet-inspector.js?v=20261026-profile-route-contract';
-import {readRichTextSelectionFormatting,readRichTextLinkTarget,readRichTextLinkHref,clearRichTextInlineFormatting} from './core/richtext-links.js?v=20261202-editor-widgets-v1';
-import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261202-editor-widgets-v1';
+import {readRichTextSelectionFormatting,readRichTextLinkTarget,readRichTextLinkHref,clearRichTextInlineFormatting} from './core/richtext-links.js?v=20261202-editor-advanced-v1';
+import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261202-editor-advanced-v1';
 import {createCompositionInputs} from './ui/composition-inputs.js?v=20261202-editor-feature-batch-v1';
 import {opaqueContrast} from './core/accessibility.js';
-import {STATE_PROPERTY_IDS,applyStateStyles} from './core/state-styles.js?v=20261202-editor-widgets-v1';
+import {STATE_PROPERTY_IDS,applyStateStyles} from './core/state-styles.js?v=20261202-editor-advanced-v1';
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
-import {CONTENT_TYPES,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261202-editor-widgets-v1';
+import {CONTENT_TYPES,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261202-editor-advanced-v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js';
-import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261202-editor-widgets-v1';
+import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261202-editor-advanced-v1';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261127-edt039-form-submit-controls-v1';
 import {CANVAS_ALIGNMENT_DEFAULTS,findCanvasAlignment,hasValidCanvasParent,normalizeCanvasAlignmentPreferences,readCanvasAlignmentPreferences,resolveCanvasDragPosition,resolveCanvasResizeSize,writeCanvasAlignmentPreferences} from './core/canvas-alignment.js?v=20261202-edt010-alignment-grid-v1';
 
@@ -241,9 +243,134 @@ function matchesPaletteSearch(name,type,query){
  return query.split(/\s+/u).every(term=>haystack.includes(term));
 }
 function paletteEntries(){return groups.flatMap(([group,items])=>items.map(([name,type])=>({group,name,type:type||typeForElement(name)})).filter(entry=>entry.type))}
+
+// Canonical Form drafts are separate from Page Model history. Retain them only
+// in the current authenticated editing context, never in the published nodes.
+let editorFeatureScope=null,pendingFormPalette=null;
+function featureScope(){
+ const site=String(state?.document?.siteId||location.origin),owner=paletteFavoritesUserId;
+ if(!editorFeatureScope||editorFeatureScope.site!==site||(editorFeatureScope.owner&&owner!==editorFeatureScope.owner)){
+  editorFeatureScope={site,owner,drafts:new Map(),previews:new Map(),snapshot:null,inFlight:0};pendingFormPalette=null;
+ }else if(owner)editorFeatureScope.owner=owner;
+ return editorFeatureScope;
+}
+function boundForm(node){return node?.type==='form'&&isAuthoredContent(node)&&node.props?.formBindingVersion===1&&/^[0-9a-f-]{36}$/i.test(node.props?.formId||'')?node.props.formId:null}
+function currentFormSelection(){
+ const current=page(),node=current&&state.selection.ids.length===1?getNode(current,state.selection.primaryId):null;
+ return boundForm(node)&&!isNodeEffectivelyLocked(current,node)?node:null;
+}
+function refreshFormCanvasPreviews(){
+ const current=page();if(!current)return;
+ const scope=featureScope(),ids=[...new Set(Object.values(current.nodes).map(boundForm).filter(Boolean))].slice(0,12);
+ for(const id of ids){
+  if(scope.inFlight>=2)break;
+  if(scope.previews.has(id))continue;
+  const entry={status:'A hozzárendelt űrlap előnézetének betöltése…'};scope.previews.set(id,entry);scope.inFlight++;
+  fetch('/api/admin/forms?formId='+encodeURIComponent(id),{credentials:'same-origin',cache:'no-store'}).then(async response=>{
+   const payload=await response.json();if(!response.ok||payload?.ok!==true||!Array.isArray(payload.data?.definition?.fields))throw new Error('form-preview-unavailable');
+   if(scope.previews.get(id)!==entry)return;
+   scope.previews.set(id,{definition:payload.data.status==='archived'?null:payload.data.definition,formStatus:payload.data.status,fileUploadsEnabled:payload.data.fileUploadsEnabled===true,status:payload.data.status==='archived'?'Archivált űrlap · nem publikálható.':payload.data.currentVersion===payload.data.publishedVersion?'Mentett űrlap · csak vizuális előnézet.':'Mentett űrlappiszkozat · külön publikálandó.'});
+  }).catch(()=>{if(scope.previews.get(id)===entry)scope.previews.set(id,{status:'A hozzárendelt űrlap előnézete nem érhető el. Ellenőrizd a Tartalom panelen.'})}).finally(()=>{
+   scope.inFlight--;if(featureScope()!==scope||!page())return;
+   if(!inlineEditingId&&!canvasDrag&&!canvasResize&&Object.values(page().nodes).some(node=>boundForm(node)===id))renderCanvas();
+   syncContextualPalette();refreshFormCanvasPreviews();
+  });
+ }
+}
+function formPaletteState(type){
+ const node=currentFormSelection();
+ if(!node)return {enabled:false,reason:'Jelölj ki egy hozzárendelt, nem zárolt űrlapblokkot.'};
+ const panel=inspector.querySelector('.forms-inspector');
+ if(panel)return getFormPaletteActionState(panel,type);
+ const entry=featureScope().previews.get(boundForm(node));
+ if(entry?.formStatus==='archived')return {enabled:false,reason:'Az archivált űrlap nem módosítható.'};
+ if(type==='file'&&entry?.fileUploadsEnabled!==true)return {enabled:false,reason:'A fájlmező-kiszolgálás elérhetőségét a Tartalom panel ellenőrzi.'};
+ if(entry?.definition)return getFormPaletteDefinitionActionState(entry.definition,type,{fileUploadsEnabled:entry.fileUploadsEnabled});
+ return {enabled:true,reason:'A Tartalom panel megnyitása és az űrlap betöltése.'};
+}
+function syncContextualPalette(){
+ const scope=featureScope();
+ if(pendingFormPalette){const node=currentFormSelection();if(!node||node.id!==pendingFormPalette.nodeId||boundForm(node)!==pendingFormPalette.formId||page()?.id!==pendingFormPalette.pageId||Date.now()>pendingFormPalette.expires)pendingFormPalette=null}
+ for(const button of document.querySelectorAll('[data-contextual-form-type]')){
+  const availability=formPaletteState(button.dataset.contextualFormType);
+  button.disabled=!availability.enabled;button.title=availability.reason;
+ }
+ const current=page(),node=current&&state.selection.ids.length===1?getNode(current,state.selection.primaryId):null;
+ for(const button of document.querySelectorAll('[data-capture-editor-block]'))button.disabled=!node||node.id===current.rootId||!state.document.siteId||isNodeEffectivelyLocked(current,node);
+ for(const button of document.querySelectorAll('[data-insert-custom-block]')){button.disabled=!current||!scope.snapshot||!state.document.siteId;button.title=scope.snapshot?'Saját blokk: '+scope.snapshot.name:'Előbb ments egy kijelölt réteget a munkamenet blokk-könyvtárába.'}
+}
+function tryPendingFormPalette(){
+ const pending=pendingFormPalette;if(!pending)return;
+ const node=currentFormSelection(),panel=inspector.querySelector('.forms-inspector');
+ if(!node||node.id!==pending.nodeId||boundForm(node)!==pending.formId||featureScope()!==pending.scope||page()?.id!==pending.pageId||Date.now()>pending.expires){pendingFormPalette=null;return}
+ if(!panel)return;
+ const availability=getFormPaletteActionState(panel,pending.type);if(availability.loading)return;
+ pendingFormPalette=null;
+ if(availability.enabled&&invokeFormPaletteAction(panel,pending.type))announcePalette('Űrlappiszkozat frissítve; külön űrlapmentés szükséges.');
+ else announcePalette(availability.reason);
+ syncContextualPalette();
+}
+function announcePalette(message){const status=$('#elementPaletteStatus');if(status)status.textContent=message}
+function insertFormPalette(type){
+ const node=currentFormSelection();if(!node){announcePalette('Jelölj ki egy hozzárendelt űrlapot.');return false}
+ const panel=inspector.querySelector('.forms-inspector');
+ if(panel){const result=invokeFormPaletteAction(panel,type);announcePalette(result?'Űrlappiszkozat frissítve; külön űrlapmentés szükséges.':getFormPaletteActionState(panel,type).reason);return result}
+ pendingFormPalette={nodeId:node.id,formId:boundForm(node),pageId:page().id,scope:featureScope(),type,expires:Date.now()+10000};
+ if(!activateInspectorTab('content')){pendingFormPalette=null;return false}
+ window.sanciEditor?.openPanel?.('right');tryPendingFormPalette();return true;
+}
+function insertEditorBlock(templateId){
+ const insertion=page()&&resolveElementInsertion(page(),state.selection.primaryId,'component');
+ if(!insertion){announcePalette('Nem található szerkeszthető befogadó elem.');return false}
+ const ok=command('block.insert',{templateId,...insertion});if(ok)announcePalette('Szerkeszthető szekció hozzáadva a piszkozathoz.');return ok;
+}
+function captureSelectedBlock(){
+ if(!flushLayerRename()||flushRichTextDraft?.()===false)return false;
+ const current=page(),id=state?.selection?.primaryId;
+ if(!current||state.selection.ids.length!==1||isNodeEffectivelyLocked(current,getNode(current,id)))return false;
+ try{const scope=featureScope();scope.snapshot=captureEditorBlock(state.document,id,{siteId:state.document.siteId});announcePalette('Saját blokk elmentve ebben a munkamenetben: '+scope.snapshot.name);syncContextualPalette();return true}
+ catch(error){announcePalette(error instanceof Error?error.message:String(error));return false}
+}
+function insertCapturedBlock(){
+ const scope=featureScope(),insertion=scope.snapshot&&page()&&resolveElementInsertion(page(),state.selection.primaryId,'custom');
+ if(!insertion){announcePalette('Előbb ments egy kijelölt elemet saját blokként.');return false}
+ const ok=command('block.insert-custom',{snapshot:scope.snapshot,siteId:state.document.siteId,...insertion});if(ok)announcePalette('Saját blokk független másolata hozzáadva.');return ok;
+}
+function renderBlockLibrary(root,query){
+ const entries=listEditorBlocks().filter(block=>query.split(/\s+/u).every(term=>normalizePaletteSearch([block.id,block.label,block.description,'kész szekció komponens blokk'].join(' ')).includes(term)));
+ const showCustom=!query||['saját blokk','custom','komponens','component'].some(label=>normalizePaletteSearch(label).includes(query));
+ if(!entries.length&&!showCustom)return;
+ const section=document.createElement('section');section.className='element-group block-library'+(query?'':' collapsed');section.id='editorBlockLibrary';
+ const title=document.createElement('button');title.type='button';title.className='element-group-title';title.textContent='Kész szekciók és saját blokkok';title.setAttribute('aria-expanded',String(Boolean(query)));title.setAttribute('aria-controls','editorBlockLibraryBody');
+ const body=document.createElement('div');body.id='editorBlockLibraryBody';body.className='block-library-body';
+ for(const block of entries){
+  const button=document.createElement('button');button.type='button';button.className='block-template';button.dataset.editorBlockTemplate=block.id;button.title=block.description;
+  const label=document.createElement('strong');label.textContent=block.label;
+  const desc=document.createElement('small');desc.textContent=block.description;
+  const preview=document.createElement('span');preview.className='block-template-preview';preview.textContent=block.preview.join(' · ');
+  button.append(label,preview,desc);button.onclick=()=>insertEditorBlock(block.id);body.append(button);
+ }
+ if(showCustom){
+  const capture=document.createElement('button');capture.type='button';capture.className='block-template';capture.dataset.captureEditorBlock='1';capture.textContent='Kijelölés mentése saját blokként';capture.onclick=captureSelectedBlock;
+  const insert=document.createElement('button');insert.type='button';insert.className='block-template';insert.dataset.insertCustomBlock='1';insert.textContent='Saját blokk beillesztése';insert.onclick=insertCapturedBlock;
+  const note=document.createElement('small');note.textContent='Független, szerkeszthető másolatok; a saját blokk csak ebben a munkamenetben marad meg.';
+  body.append(capture,insert,note);
+ }
+ title.onclick=()=>{title.setAttribute('aria-expanded',String(!section.classList.toggle('collapsed')))};
+ section.append(title,body);root.append(section);
+}
+window.addEventListener('beforeunload',event=>{
+ if(editorFeatureScope?.drafts.size){event.preventDefault();event.returnValue=''}
+});
 function insertPaletteEntry(name,type){
  const status=$('#elementPaletteStatus'),announce=message=>{if(status)status.textContent=message};
  const current=page();if(!current){announce('Előbb nyiss meg egy szerkeszthető oldalt.');return false}
+ if(FORM_PALETTE_TYPES.includes(type))return insertFormPalette(type);
+ if(type==='custom')return insertCapturedBlock();
+ if(type==='component'){
+  let library=$('#editorBlockLibrary');if(!library){renderPalette('');library=$('#editorBlockLibrary')}
+  if(library){library.classList.remove('collapsed');library.querySelector('.element-group-title')?.setAttribute('aria-expanded','true');library.querySelector('button')?.focus();library.scrollIntoView({block:'nearest'});announce('Válassz egy kész, szerkeszthető szekciót.');return true}
+ }
  if(!getElementCapability(type).canvas){announce('Ez az elem még nem támogatott.');return false}
  const insertion=resolveElementInsertion(current,state.selection.primaryId,type);
  if(!insertion){announce('Nem található szerkeszthető befogadó elem. Oldd fel a zárolást, majd próbáld újra.');return false}
@@ -299,6 +426,9 @@ function createPaletteElementButton(name,type,{shortcut=false,filter=''}={}){
  else{const icon=document.createElement('i');icon.textContent='◇';const label=document.createElement('span');label.textContent=name;button.append(icon,label)}
  const capability=getElementCapability(type);const badge=document.createElement('small');badge.className='element-capability';badge.textContent=capability.status==='PARTIAL'?'Részleges':'Tervezett';button.append(badge);
  button.disabled=!capability.canvas;if(button.disabled)button.title='Később: ez az elem még nem használható.';else button.onclick=()=>insertPaletteEntry(name,type);
+ if(FORM_PALETTE_TYPES.includes(type)){button.dataset.contextualFormType=type;badge.textContent='Űrlapmező';button.onclick=()=>insertPaletteEntry(name,type);button.disabled=!formPaletteState(type).enabled}
+ if(type==='custom'){button.dataset.insertCustomBlock='1';button.onclick=()=>insertPaletteEntry(name,type)}
+
  return button;
 }
 function accountWorkspaceSnapshot(){
@@ -405,6 +535,7 @@ function renderPalette(filter=''){
    root.append(section);
   }
  }
+ renderBlockLibrary(root,q);
  for(const[group,items]of groups){
   const matches=items.filter(([name,type])=>{const resolvedType=type||typeForElement(name);return Boolean(resolvedType)&&matchesPaletteSearch(name,resolvedType,q)});if(!matches.length)continue;
   const section=document.createElement('section');section.className='element-group'+(searching?'':' collapsed');const title=document.createElement('button');title.type='button';title.className='element-group-title';const groupLabel=document.createElement('span');groupLabel.textContent=group;const groupCount=document.createElement('b');groupCount.textContent=String(matches.length);title.append(groupLabel,groupCount);title.setAttribute('aria-expanded',String(searching));
@@ -415,6 +546,7 @@ function renderPalette(filter=''){
   }
   title.onclick=()=>{const collapsed=section.classList.toggle('collapsed');title.setAttribute('aria-expanded',String(!collapsed))};section.append(title,body);root.append(section);
  }
+ syncContextualPalette();
  if(!root.children.length&&searching){const empty=document.createElement('p');empty.className='element-search-empty';empty.setAttribute('role','status');empty.textContent='Nincs találat a megadott keresésre.';root.append(empty)}else if(!root.children.length)diagnostics.add({source:'ui',code:'SANCI-UI-E003',message:'Az Elemek lista üres: egyetlen érvényes elem típus sem került a palettába.'});
 }
 function syncCanvasAlignmentView(target){
@@ -510,16 +642,26 @@ async function loadPaletteFavorites(){
 }
 function syncHierarchyActions(){const current=page();const ids=state?.selection?.ids||[];const nodes=current?ids.map(id=>getNode(current,id)).filter(Boolean):[];const sameParent=nodes.length>=2&&nodes.every(node=>node.parentId===nodes[0].parentId);const groupLocked=nodes.some(node=>node.locked||isLockedParent(current,node));const groupButton=$('#groupSelection');if(groupButton){groupButton.disabled=!sameParent||groupLocked||nodes.some(node=>node.id===current?.rootId)}const primary=current&&state?.selection?.primaryId?getNode(current,state.selection.primaryId):null;const ungroupButton=$('#ungroupSelection');if(ungroupButton)ungroupButton.disabled=!(primary?.type===NODE_TYPES.GROUP&&!primary.locked&&!isLockedParent(current,primary));const mobileGroup=$('#mobileGroup');if(mobileGroup)mobileGroup.disabled=!sameParent||groupLocked||nodes.some(node=>node.id===current?.rootId);const mobileUngroup=$('#mobileUngroup');if(mobileUngroup)mobileUngroup.disabled=!(primary?.type===NODE_TYPES.GROUP&&!primary.locked&&!isLockedParent(current,primary));for(const [id,kind] of [['moveLayerUp','up'],['moveLayerDown','down'],['indentLayer','indent'],['outdentLayer','outdent']]){const button=$('#'+id);if(button)button.disabled=ids.length!==1||!primary||!getLayerMoveAction(current,primary.id,kind)}}
 function syncMobileMultiSelectUI(){const bar=$('#mobileMultiSelectBar');if(!bar)return;bar.hidden=!mobileTouch.active;const count=$('#mobileSelectionCount');if(count)count.textContent=`${state?.selection?.ids?.length||0} elem kijelölve`;syncHierarchyActions()}
-function enterMobileMultiSelect(id){layerKeyboardRangeAnchorId=null;if(!state||!flushLayerRename())return;const current=page();const target=current?getNode(current,id):null;if(!target||target.id===current?.rootId)return;mobileTouch.active=true;mobileTouch.snapshot=[...(state.selection.ids||[])];mobileTouch.snapshotPrimary=state.selection.primaryId;setSelection(state,[id],id);render()}
-function toggleMobileSelection(id){layerKeyboardRangeAnchorId=null;if(!mobileTouch.active||!flushLayerRename())return;const current=page();const target=current?getNode(current,id):null;if(!target||target.id===current?.rootId)return;const ids=state.selection.ids.includes(id)?state.selection.ids.filter(x=>x!==id):[...state.selection.ids,id];setSelection(state,ids,id);render()}
-function finishMobileMultiSelect(){layerKeyboardRangeAnchorId=null;if(!flushLayerRename())return;mobileTouch.active=false;mobileTouch.snapshot=[];mobileTouch.snapshotPrimary=null;mobileTouch.suppressClick=true;render();setTimeout(()=>{mobileTouch.suppressClick=false},300)}
-function cancelMobileMultiSelect(){layerKeyboardRangeAnchorId=null;if(!flushLayerRename())return;const snapshot=[...mobileTouch.snapshot];const primary=mobileTouch.snapshotPrimary;mobileTouch.active=false;mobileTouch.snapshot=[];mobileTouch.snapshotPrimary=null;clearTimeout(mobileTouch.timer);mobileTouch.timer=null;setSelection(state,snapshot,primary);mobileTouch.suppressClick=true;render();setTimeout(()=>{mobileTouch.suppressClick=false},300)}
-function handleMobilePointerDown(id,event){if(event.pointerType!=='touch')return;clearTimeout(mobileTouch.timer);mobileTouch.downId=id;mobileTouch.startX=event.clientX;mobileTouch.startY=event.clientY;mobileTouch.longPressTriggered=false;mobileTouch.timer=setTimeout(()=>{mobileTouch.timer=null;mobileTouch.longPressTriggered=true;enterMobileMultiSelect(id);mobileTouch.suppressClick=true},450)}
+// Guard the live draft before changing the model selection, selection range,
+// inline edit target or gesture state. A blocked render alone is too late.
+function prepareSelectionChange(){
+  if(!state||!flushLayerRename()||flushRichTextDraft?.()===false)return false;
+  if(!commitActiveInspectorControl()||inspectorValidationError({visibleOnly:true,selectionOnly:true})){
+    setStatus('Javítsd a jelzett mezőt a kijelölés megváltoztatása előtt.');
+    return false;
+  }
+  return true;
+}
+function enterMobileMultiSelect(id){if(!prepareSelectionChange())return false;layerKeyboardRangeAnchorId=null;const current=page();const target=current?getNode(current,id):null;if(!target||target.id===current?.rootId)return;mobileTouch.active=true;mobileTouch.snapshot=[...(state.selection.ids||[])];mobileTouch.snapshotPrimary=state.selection.primaryId;setSelection(state,[id],id);render();return true}
+function toggleMobileSelection(id){if(!mobileTouch.active||!prepareSelectionChange())return false;layerKeyboardRangeAnchorId=null;const current=page();const target=current?getNode(current,id):null;if(!target||target.id===current?.rootId)return;const ids=state.selection.ids.includes(id)?state.selection.ids.filter(x=>x!==id):[...state.selection.ids,id];setSelection(state,ids,id);render()}
+function finishMobileMultiSelect(){if(!prepareSelectionChange())return false;layerKeyboardRangeAnchorId=null;mobileTouch.active=false;mobileTouch.snapshot=[];mobileTouch.snapshotPrimary=null;mobileTouch.suppressClick=true;render();setTimeout(()=>{mobileTouch.suppressClick=false},300)}
+function cancelMobileMultiSelect(){if(!prepareSelectionChange())return false;layerKeyboardRangeAnchorId=null;const snapshot=[...mobileTouch.snapshot];const primary=mobileTouch.snapshotPrimary;mobileTouch.active=false;mobileTouch.snapshot=[];mobileTouch.snapshotPrimary=null;clearTimeout(mobileTouch.timer);mobileTouch.timer=null;setSelection(state,snapshot,primary);mobileTouch.suppressClick=true;render();setTimeout(()=>{mobileTouch.suppressClick=false},300)}
+function handleMobilePointerDown(id,event){if(event.pointerType!=='touch')return;clearTimeout(mobileTouch.timer);mobileTouch.downId=id;mobileTouch.startX=event.clientX;mobileTouch.startY=event.clientY;mobileTouch.longPressTriggered=false;mobileTouch.timer=setTimeout(()=>{mobileTouch.timer=null;mobileTouch.longPressTriggered=enterMobileMultiSelect(id)===true;mobileTouch.suppressClick=mobileTouch.longPressTriggered},450)}
 function handleMobilePointerMove(event){if(event.pointerType!=='touch'||!mobileTouch.timer)return;const dx=Math.abs(event.clientX-mobileTouch.startX);const dy=Math.abs(event.clientY-mobileTouch.startY);if(dx>10||dy>10){clearTimeout(mobileTouch.timer);mobileTouch.timer=null}}
 function handleMobilePointerUp(id,event){if(event.pointerType!=='touch')return;clearTimeout(mobileTouch.timer);mobileTouch.timer=null;if(mobileTouch.active&&mobileTouch.downId===id){event.preventDefault();if(!mobileTouch.longPressTriggered)toggleMobileSelection(id);mobileTouch.longPressTriggered=false;mobileTouch.suppressClick=true;setTimeout(()=>{mobileTouch.suppressClick=false},300)}}
 function handleMobilePointerCancel(){clearTimeout(mobileTouch.timer);mobileTouch.timer=null}
-function renderLayerSelection(id,focusLayerRow=false){render();if(!focusLayerRow)return;const row=$('#layersTree')?.querySelector(`.layer-row[data-node-id="${CSS.escape(id)}"]`);if(row){row.focus({preventScroll:true});row.scrollIntoView({block:'nearest'})}}
-function selectNodeInteraction(id,event,options={}){if(!flushLayerRename())return;if(mobileTouch.suppressClick&&event?.pointerType!=='touch'){mobileTouch.suppressClick=false;return}const current=page();const target=current?getNode(current,id):null;if(!current||!target)return;const rootId=current.rootId;if(id===rootId){layerKeyboardRangeAnchorId=null;setSelection(state,[id]);renderLayerSelection(id,options.focusLayerRow);return}const modifier=Boolean(event?.ctrlKey||event?.metaKey);const shift=Boolean(event?.shiftKey);if(shift){const primaryId=options.anchorId||layerKeyboardRangeAnchorId||state.selection.primaryId;const anchor=primaryId?getNode(current,primaryId):null;if(anchor&&anchor.id!==rootId&&anchor.parentId===target.parentId){const siblings=getChildren(current,target.parentId).map(node=>node.id);const from=siblings.indexOf(anchor.id);const to=siblings.indexOf(target.id);if(from>=0&&to>=0){const start=Math.min(from,to);const end=Math.max(from,to);layerKeyboardRangeAnchorId=anchor.id;setSelection(state,siblings.slice(start,end+1),target.id);renderLayerSelection(id,options.focusLayerRow);return}}layerKeyboardRangeAnchorId=primaryId||null;setSelection(state,[id]);renderLayerSelection(id,options.focusLayerRow);return}if(modifier){const ids=state.selection.ids.includes(id)?state.selection.ids.filter(x=>x!==id):[...state.selection.ids,id];layerKeyboardRangeAnchorId=options.keyboardAnchorId||id;setSelection(state,ids,id);renderLayerSelection(id,options.focusLayerRow);return}layerKeyboardRangeAnchorId=id;setSelection(state,[id]);renderLayerSelection(id,options.focusLayerRow)}
+function renderLayerSelection(id,focusLayerRow=false){if(render()===false)return false;if(focusLayerRow){const row=$('#layersTree')?.querySelector(`.layer-row[data-node-id="${CSS.escape(id)}"]`);if(row){row.focus({preventScroll:true});row.scrollIntoView({block:'nearest'})}}return true}
+function selectNodeInteraction(id,event,options={}){if(mobileTouch.suppressClick&&event?.pointerType!=='touch'){mobileTouch.suppressClick=false;return false}if(!prepareSelectionChange())return false;const current=page();const target=current?getNode(current,id):null;if(!current||!target)return;const rootId=current.rootId;if(id===rootId){layerKeyboardRangeAnchorId=null;setSelection(state,[id]);return renderLayerSelection(id,options.focusLayerRow);}const modifier=Boolean(event?.ctrlKey||event?.metaKey);const shift=Boolean(event?.shiftKey);if(shift){const primaryId=options.anchorId||layerKeyboardRangeAnchorId||state.selection.primaryId;const anchor=primaryId?getNode(current,primaryId):null;if(anchor&&anchor.id!==rootId&&anchor.parentId===target.parentId){const siblings=getChildren(current,target.parentId).map(node=>node.id);const from=siblings.indexOf(anchor.id);const to=siblings.indexOf(target.id);if(from>=0&&to>=0){const start=Math.min(from,to);const end=Math.max(from,to);layerKeyboardRangeAnchorId=anchor.id;setSelection(state,siblings.slice(start,end+1),target.id);return renderLayerSelection(id,options.focusLayerRow);}}layerKeyboardRangeAnchorId=primaryId||null;setSelection(state,[id]);return renderLayerSelection(id,options.focusLayerRow);}if(modifier){const ids=state.selection.ids.includes(id)?state.selection.ids.filter(x=>x!==id):[...state.selection.ids,id];layerKeyboardRangeAnchorId=options.keyboardAnchorId||id;setSelection(state,ids,id);return renderLayerSelection(id,options.focusLayerRow);}layerKeyboardRangeAnchorId=id;setSelection(state,[id]);return renderLayerSelection(id,options.focusLayerRow)}
 function canvasAlignmentCandidates(nodeId){
  const current=page(),node=current?getNode(current,nodeId):null;
  if(!current||!node||!hasValidCanvasParent(current,node))return [];
@@ -556,7 +698,8 @@ function beginCanvasDrag(id,event,element){
   const node=current?getNode(current,id):null;
   if(!current||!node||id===current.rootId||!hasValidCanvasParent(current,node)||isNodeEffectivelyLocked(current,node)||event.button!==0||!$('#selectTool')?.classList.contains('active'))return;
   if(event.target.closest('input,textarea,select,button,[contenteditable="true"],[role="textbox"]')){event.stopPropagation();return}
-  if(event.ctrlKey||event.metaKey||event.shiftKey||!flushLayerRename())return;
+  if(event.ctrlKey||event.metaKey||event.shiftKey)return;
+  if(!prepareSelectionChange()||!element.isConnected){event.preventDefault();event.stopPropagation();return}
   setSelection(state,[id],id);
   syncSelectionBreadcrumb();
   element.classList.add('selected');
@@ -605,7 +748,7 @@ function finishCanvasDrag(id,event,cancelled=false){
   clearCanvasAlignmentGuides();
   render();
 }
-function beginCanvasResize(id,event,element){const current=page();const node=current?getNode(current,id):null;if(!current||!node||id===current.rootId||!hasValidCanvasParent(current,node)||isNodeEffectivelyLocked(current,node)||event.button!==0)return;const box=element.getBoundingClientRect();canvasResize={nodeId:id,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,startWidth:box.width/(zoom||1),startHeight:box.height/(zoom||1),width:box.width/(zoom||1),height:box.height/(zoom||1),element,device:state.viewport.device,moved:false,handle:event.currentTarget,original:{width:element.style.width,height:element.style.height}};try{event.currentTarget.setPointerCapture(event.pointerId)}catch{}event.preventDefault();event.stopPropagation()}
+function beginCanvasResize(id,event,element){const current=page();const node=current?getNode(current,id):null;if(!current||!node||id===current.rootId||!hasValidCanvasParent(current,node)||isNodeEffectivelyLocked(current,node)||event.button!==0)return;if(!prepareSelectionChange()||!element.isConnected){event.preventDefault();event.stopPropagation();return}const box=element.getBoundingClientRect();canvasResize={nodeId:id,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,startWidth:box.width/(zoom||1),startHeight:box.height/(zoom||1),width:box.width/(zoom||1),height:box.height/(zoom||1),element,device:state.viewport.device,moved:false,handle:event.currentTarget,original:{width:element.style.width,height:element.style.height}};try{event.currentTarget.setPointerCapture(event.pointerId)}catch{}event.preventDefault();event.stopPropagation()}
 function moveCanvasResize(id,event){const r=canvasResize;if(!r||r.nodeId!==id||r.pointerId!==event.pointerId)return;const dx=(event.clientX-r.startX)/(zoom||1),dy=(event.clientY-r.startY)/(zoom||1);if(Math.abs(dx)>2||Math.abs(dy)>2)r.moved=true;if(!r.moved)return;r.width=Math.max(24,Math.round(r.startWidth+dx));r.height=Math.max(24,Math.round(r.startHeight+dy));r.element.style.width=r.width+'px';r.element.style.height=r.height+'px';updateCanvasExtent();const rawRect=r.element.getBoundingClientRect(),resolved=resolveCanvasResizeSize({width:r.width,height:r.height,targetRect:{left:rawRect.left,top:rawRect.top,right:rawRect.right,bottom:rawRect.bottom},candidates:canvasAlignmentCandidates(id),zoom,preferences:canvasAlignmentPreferences});r.width=resolved.width;r.height=resolved.height;r.element.style.width=r.width+'px';r.element.style.height=r.height+'px';updateCanvasExtent();const finalRect=r.element.getBoundingClientRect(),finalGuides=findCanvasAlignment({left:finalRect.left,top:finalRect.top,right:finalRect.right,bottom:finalRect.bottom},canvasAlignmentCandidates(id),{zoom}),visibleGuides={x:resolved.guides.x?finalGuides.x:null,y:resolved.guides.y?finalGuides.y:null};renderCanvasAlignmentGuides(visibleGuides);event.preventDefault();event.stopPropagation()}
 function finishCanvasResize(id,event,cancelled=false){const r=canvasResize;if(!r||r.nodeId!==id||r.pointerId!==event.pointerId)return;canvasResize=null;try{r.handle.releasePointerCapture(event.pointerId)}catch{}if(cancelled){r.element.style.width=r.original.width;r.element.style.height=r.original.height}if(!cancelled&&r.moved){try{command('responsive.set',{nodeId:id,device:r.device,patch:{width:r.width+'px',height:r.height+'px'}},{render:false})}catch(error){showError(error);return}}clearCanvasAlignmentGuides();render()}
 function moveCanvasNodeByKeyboard(id,event){
@@ -692,8 +835,8 @@ function renderPlainTextEditor(node){
     // compositionend, or the only final signal on some mobile keyboards.
     composing=false;flush();
   };
-  editor.oncompositionstart=()=>{compositionRevision++;composing=true};
-  editor.oncompositionend=()=>{
+  editor.addEventListener('compositionstart',()=>{compositionRevision++;composing=true});
+  editor.addEventListener('compositionend',()=>{
     dirty=true;const revision=compositionRevision;
     // A mobile IME may deliver the final input *after* compositionend.
     // Do not mirror or commit an intermediate character before that event.
@@ -702,24 +845,24 @@ function renderPlainTextEditor(node){
       composing=false;
       if(editor.isConnected)flush();
     });
-  };
+  });
   editor.onblur=flush;
   const help=document.createElement('small');help.className='text-sync-hint';help.textContent='Élő kapcsolat a vászonnal. Gépeléskor a piszkozat frissül; a látogatók csak a külön Publikálás után látják.';
   section.append(label,editor,help);return section;
 }
 function beginRichTextEditing(id){
   const node=page()&&getNode(page(),id);
-  if(!['richtext','heading','text','button','link'].includes(node?.type)||isNodeEffectivelyLocked(page(),node))return;
+  if(!prepareSelectionChange()||!['richtext','heading','text','button','link'].includes(node?.type)||isNodeEffectivelyLocked(page(),node))return false;
+  setSelection(state,[id],id);
   if(window.innerWidth<=850){
     inlineEditingId=null;
     inspectorTab='content';window.sanciEditor?.setInspectorTab?.(inspectorTab,{notify:false});
     document.querySelectorAll('.inspector-tabs button').forEach((button,index)=>button.classList.toggle('active',index===1));
-    syncSelectionBreadcrumb();renderInspector();
+    if(render()===false)return false;
     window.sanciEditor?.openPanel?.('right');
     requestAnimationFrame(()=>inspector.querySelector('.richtext-editor-surface,.plain-text-editor')?.focus());
-    return;
+    return true;
   }
-  if(!flushLayerRename()||flushRichTextDraft?.()===false)return;
   inlineEditingId=id;
   inspectorTab='design';window.sanciEditor?.setInspectorTab?.(inspectorTab,{notify:false});
   document.querySelectorAll('.inspector-tabs button').forEach((button,index)=>button.classList.toggle('active',index===0));
@@ -829,9 +972,9 @@ function renderNode(currentPage,id,managed=false){const node=getNode(currentPage
       };
       flushRichTextDraft=save;
       c.onfocus=()=>{flushRichTextDraft=save};
-      c.oninput=()=>{dirty=true;flushRichTextDraft=save;richTextBookmark=null;if(!composing)save();el.classList.toggle('richtext-empty',!c.textContent.trim())};
-      c.oncompositionstart=()=>{compositionRevision++;composing=true};
-      c.oncompositionend=()=>{
+      c.oninput=event=>{dirty=true;flushRichTextDraft=save;richTextBookmark=null;if(event.isComposing)composing=true;if(!composing)save();el.classList.toggle('richtext-empty',!c.textContent.trim())};
+      c.addEventListener('compositionstart',()=>{compositionRevision++;composing=true});
+      c.addEventListener('compositionend',()=>{
         dirty=true;const revision=compositionRevision;
         // Some mobile IMEs dispatch their final input AFTER compositionend.
         // Keep the composition guard until the next paint so that neither
@@ -841,7 +984,7 @@ function renderNode(currentPage,id,managed=false){const node=getNode(currentPage
           composing=false;
           if(c.isConnected&&inlineEditingId===id)save();
         });
-      };
+      });
       c.onkeydown=event=>{
         if(!(event.ctrlKey||event.metaKey)||event.altKey)return;
         const key=event.key.toLowerCase();
@@ -879,7 +1022,7 @@ function renderNode(currentPage,id,managed=false){const node=getNode(currentPage
       const edit=document.createElement('button');edit.type='button';edit.className='canvas-edit-richtext';
       edit.textContent=empty?'Írj ide… · Tartalom szerkesztése':'Tartalom szerkesztése';
       edit.setAttribute('aria-label','Tartalom szerkesztése');
-      edit.onpointerdown=e=>e.stopPropagation();edit.onclick=e=>{e.stopPropagation();if(!flushLayerRename())return;setSelection(state,[id],id);beginRichTextEditing(id)};
+      edit.onpointerdown=e=>e.stopPropagation();edit.onclick=e=>{e.stopPropagation();beginRichTextEditing(id)};
       el.append(edit);
     }else if(!isNodeEffectivelyLocked(currentPage,node)){
       const format=document.createElement('button');format.type='button';format.className='canvas-edit-richtext canvas-format-richtext';
@@ -887,7 +1030,7 @@ function renderNode(currentPage,id,managed=false){const node=getNode(currentPage
       format.onpointerdown=e=>{e.preventDefault();e.stopPropagation()};format.onclick=e=>{e.stopPropagation();openRichTextFormatting(id)};
       el.append(format);
     }
-    el.ondblclick=e=>{e.stopPropagation();if(!flushLayerRename())return;setSelection(state,[id],id);beginRichTextEditing(id)};
+    el.ondblclick=e=>{e.stopPropagation();beginRichTextEditing(id)};
   }else if([NODE_TYPES.BADGE,NODE_TYPES.QUOTE,NODE_TYPES.ICON].includes(node.type)&&!isAuthoredContent(node)){
    const c=document.createElement('div');c.className='node-content basic-element-preview';
    if(node.type===NODE_TYPES.ICON){const icon=iconById(node.props?.icon);c.textContent=icon.glyph;c.setAttribute('role','img');c.setAttribute('aria-label',node.props?.label||icon.label);c.classList.add('visual-icon');}
@@ -938,27 +1081,28 @@ function renderNode(currentPage,id,managed=false){const node=getNode(currentPage
         if(event.isComposing){composing=true;return}
         composing=false;flush();
       };c.onblur=flush;
-      c.oncompositionstart=()=>{compositionRevision++;composing=true};
-      c.oncompositionend=()=>{
+      c.addEventListener('compositionstart',()=>{compositionRevision++;composing=true});
+      c.addEventListener('compositionend',()=>{
         dirty=true;const revision=compositionRevision;
         requestAnimationFrame(()=>{
           if(revision!==compositionRevision)return;
           composing=false;
           if(c.isConnected&&inlineEditingId===id)flush();
         });
-      };
+      });
       for(const type of ['pointerdown','click','dblclick'])c.addEventListener(type,event=>event.stopPropagation());
     }else if(!isNodeEffectivelyLocked(currentPage,node)){
-      const edit=document.createElement('button');edit.type='button';edit.className='canvas-edit-text';edit.textContent='Szöveg szerkesztése';edit.setAttribute('aria-label','Szöveg szerkesztése');edit.onpointerdown=event=>event.stopPropagation();edit.onclick=event=>{event.stopPropagation();if(!flushLayerRename())return;setSelection(state,[id],id);beginRichTextEditing(id)};el.append(edit);
+      const edit=document.createElement('button');edit.type='button';edit.className='canvas-edit-text';edit.textContent='Szöveg szerkesztése';edit.setAttribute('aria-label','Szöveg szerkesztése');edit.onpointerdown=event=>event.stopPropagation();edit.onclick=event=>{event.stopPropagation();beginRichTextEditing(id)};el.append(edit);
     }
-    el.ondblclick=event=>{event.stopPropagation();if(!flushLayerRename())return;setSelection(state,[id],id);beginRichTextEditing(id)};el.append(c);
+    el.ondblclick=event=>{event.stopPropagation();beginRichTextEditing(id)};el.append(c);
   }
   if(isAuthoredContent(node)&&!['code','embed','social','countdown','card','divider','spacer','richtext','heading','text','button','link'].includes(node.type)){
     // Structural authored containers (stack, grid, section, …) render their
     // children directly below. Their authored markup is empty in Canvas, so
     // adding a blank host would become an extra Flex/Grid item and create a
     // phantom gap that does not exist on the published page.
-    const markup=authoredNodeHtml(node,{device:state.viewport.device,editor:true,reducedMotion:prefersReducedMotion()});
+    const formPreview=boundForm(node)?featureScope().previews.get(boundForm(node)):null;
+    const markup=authoredNodeHtml(node,{device:state.viewport.device,editor:true,reducedMotion:prefersReducedMotion(),formPreviewDefinition:formPreview?.definition,formPreviewStatus:formPreview?.status});
     if(markup){
       const host=document.createElement('div');host.className='node-content creator-content-host';host.innerHTML=markup;initContentInteractions(host);
       host.addEventListener('click',event=>{if(event.target.closest('a'))event.preventDefault()});
@@ -969,7 +1113,7 @@ function renderNode(currentPage,id,managed=false){const node=getNode(currentPage
 function updateCanvasExtent(target=canvas.querySelector('.page-canvas')){if(!target)return;let pageRect=target.getBoundingClientRect();const bottoms=[...target.querySelectorAll('.node')].map(node=>node.getBoundingClientRect().bottom-pageRect.top);target.style.minHeight=`${computeCanvasMinHeight(bottoms,zoom,844,80)}px`;pageRect=target.getBoundingClientRect();const nodes=[...target.querySelectorAll('.node')];const extents=measureCanvasWorkspace(nodes.map(node=>{const rect=node.getBoundingClientRect();return {left:rect.left-pageRect.left,right:rect.right-pageRect.left,top:rect.top-pageRect.top,bottom:rect.bottom-pageRect.top}}),target.offsetWidth,target.offsetHeight,zoom);target.style.left=`${extents.left}px`;target.style.top=`${extents.top}px`;pageRect=target.getBoundingClientRect();for(const node of nodes){const rect=node.getBoundingClientRect();node.classList.toggle('outside-artboard',rect.left<pageRect.left-1||rect.right>pageRect.right+1||rect.top<pageRect.top-1||rect.bottom>pageRect.bottom+1)}const frame=target.parentElement;if(frame?.classList.contains('page-canvas-frame')){frame.style.width=`${(target.offsetWidth+extents.left+extents.right)*zoom}px`;frame.style.height=`${(target.offsetHeight+extents.top+extents.bottom)*zoom}px`}}
 function syncSelectionBreadcrumb(){
  renderSelectionBreadcrumb($('#selectionBreadcrumb'),page(),state?.selection,{onSelect:id=>{
-  if(!state||!commitActiveInspectorControl()||inspectorValidationError({visibleOnly:true}))return false;
+  if(!prepareSelectionChange())return false;
   return command('selection.set',{ids:[id],primaryId:id});
  }});
 }
@@ -1484,16 +1628,23 @@ function renderMultiInspector(nodes){
 }
 function renderExistingContentInspector(node){
   const updateProps=(props,{render:fullRender=true,typingGroup}={})=>{
-    const saved=command('element.update',{nodeId:node.id,patch:{props:{...(node.props||{}),...props}}},{render:fullRender,typingGroup});
+    const fresh=getNode(page(),node.id);if(!fresh||isNodeEffectivelyLocked(page(),fresh))return false;
+    const saved=command('element.update',{nodeId:node.id,patch:{props:{...(fresh.props||{}),...props}}},{render:fullRender,typingGroup});
     if(saved&&!fullRender){renderCanvas();setStatus('Nem mentett módosítás');syncPublishControls();}
     return saved;
   };
   const updateModel=(key,value,options)=>updateProps({[key]:value},options);
   if(node.type===NODE_TYPES.FORM&&isAuthoredContent(node)){
-    inspector.append(renderFormsInspector(node,{onPropsChange:updateProps,onSelect:id=>{
-      if(node.props?.formId===id&&node.props?.formBindingVersion===1)return;
+    const scope=featureScope();
+    const panel=renderFormsInspector(node,{locked:isNodeEffectivelyLocked(page(),node),draftSessions:scope.drafts,onPropsChange:updateProps,onSelect:id=>{
+      const fresh=getNode(page(),node.id);if(!fresh||fresh.props?.formId===id&&fresh.props?.formBindingVersion===1)return;
       updateProps({formId:id,formBindingVersion:1});
-    }}));return true;
+    },onPaletteStateChange:()=>{syncContextualPalette();tryPendingFormPalette()},onPreviewDefinition:(definition,meta)=>{
+      if(featureScope()!==scope)return;
+      scope.previews.set(meta.formId,{definition,formStatus:meta.status,fileUploadsEnabled:meta.fileUploadsEnabled,status:meta.status==='archived'?'Archivált űrlap · nem publikálható.':meta.dirty?'Nem mentett űrlappiszkozat · külön mentendő.':meta.currentVersion===meta.publishedVersion?'Mentett űrlap · csak vizuális előnézet.':'Mentett űrlappiszkozat · külön publikálandó.'});
+      if(!inlineEditingId&&page()&&Object.values(page().nodes).some(candidate=>boundForm(candidate)===meta.formId))renderCanvas();
+    }});
+    inspector.append(panel,renderFormAppearanceInspector(node,{locked:isNodeEffectivelyLocked(page(),node),onChange:appearance=>updateProps({formAppearance:appearance},{render:false})}));return true;
   }
   if(!isAuthoredContent(node)&&['image','video','audio'].includes(node.type)){
     inspector.append(renderLegacyMediaInspector(node,updateProps,{pending:flush=>{flushRichTextDraft=flush}}));return true;
@@ -1552,7 +1703,7 @@ function activateInspectorTab(name,{focus=false,persist=true}={}){
   inspectorTab=name;
   if(persist)window.sanciEditor?.setInspectorTab?.(name,{notify:false});
   syncInspectorTabSemantics();
-  renderInspector();
+  renderInspector();syncContextualPalette();
   if(focus)document.querySelector(`#inspectorTab${name[0].toUpperCase()}${name.slice(1)}`)?.focus();
   return true;
 }
@@ -1610,6 +1761,7 @@ function renderInspector(){
   // Flush before removing the live contenteditable element from the DOM.
   if(!inlineEditingId){if(!flushLayerRename()||flushRichTextDraft?.()===false)return false;flushRichTextDraft=null;}
   richTextSelectionCleanup?.();richTextSelectionCleanup=null;
+  const oldFormPanel=inspector.querySelector('.forms-inspector');if(oldFormPanel)disposeFormsInspector(oldFormPanel);
   inspector.replaceChildren();
   renderInspectorSearch();
   const nodes=state?selectedNodes(state):[];
@@ -2236,7 +2388,7 @@ function renderLayers({focusId=null}={}){
       if(modifier&&!event.altKey&&event.shiftKey===false&&(event.key===' '||event.code==='Space')){
         event.preventDefault();event.stopPropagation();
         if(node.id===current.rootId)return;
-        selectNodeInteraction(id,event,{keyboardAnchorId:layerKeyboardRangeAnchorId||state.selection.primaryId||id});
+        if(!selectNodeInteraction(id,event,{keyboardAnchorId:layerKeyboardRangeAnchorId||state.selection.primaryId||id}))return;
         const target=root.querySelector(`.layer-row[data-node-id="${CSS.escape(id)}"]`);
         if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'})}
         return;
@@ -2249,8 +2401,7 @@ function renderLayers({focusId=null}={}){
       const targetId=rows[Math.max(0,Math.min(rows.length-1,nextIndex))]?.dataset.nodeId;
       if(!targetId||targetId===id)return;
       const anchorId=event.shiftKey?(layerKeyboardRangeAnchorId||state.selection.primaryId||id):null;
-      if(!event.shiftKey)layerKeyboardRangeAnchorId=null;
-      selectNodeInteraction(targetId,event,{anchorId});
+      if(!selectNodeInteraction(targetId,event,{anchorId}))return;
       if(state.selection.primaryId!==targetId)return;
       const target=root.querySelector(`.layer-row[data-node-id="${CSS.escape(targetId)}"]`);
       if(target){target.focus({preventScroll:true});target.scrollIntoView({block:'nearest'})}
@@ -2268,7 +2419,7 @@ function renderLayers({focusId=null}={}){
     row.onpointermove=event=>{if(event.pointerType==='touch')handleMobilePointerMove(event)};
     row.onpointerup=event=>{if(event.pointerType==='touch'){event.stopPropagation();handleMobilePointerUp(id,event)}};
     row.onpointercancel=event=>{if(event.pointerType==='touch')handleMobilePointerCancel(event)};
-    row.onclick=event=>{event.stopPropagation();if(mobileTouch.active&&mobileTouch.suppressClick){mobileTouch.suppressClick=false;return}if(!searching&&event.target?.closest('.layer-caret')&&children.length){selectNodeInteraction(id,event);toggleLayerCollapsed(id);return}selectNodeInteraction(id,event,{focusLayerRow:true})};
+    row.onclick=event=>{event.stopPropagation();if(mobileTouch.active&&mobileTouch.suppressClick){mobileTouch.suppressClick=false;return}if(!searching&&event.target?.closest('.layer-caret')&&children.length){if(selectNodeInteraction(id,event))toggleLayerCollapsed(id);return}selectNodeInteraction(id,event,{focusLayerRow:true})};
     entry.append(row);
     if(node.id!==current.rootId){
       const rename=document.createElement('button');
@@ -2400,7 +2551,7 @@ function focusScheduleNode(){
 function render(){
   if(!flushLayerRename()||flushRichTextDraft?.()===false)return false;
   if(inlineEditingId&&state?.selection?.primaryId!==inlineEditingId)inlineEditingId=null;
-  syncMobileMultiSelectUI();syncNodeClipboardActions();syncPublishControls();renderCanvas();renderInspector();renderLayers();renderRevisionPanel();
+  syncMobileMultiSelectUI();syncNodeClipboardActions();syncPublishControls();renderCanvas();renderInspector();renderLayers();renderRevisionPanel();syncContextualPalette();refreshFormCanvasPreviews();
   if(state){$('#selection').textContent=`Kijelölés: ${state.selection.primaryId||'—'}`;$('#revision').textContent=`Mentés verziója: ${page()?.revision??0}`;setStatus(state.persistence.dirty?'Nem mentett módosítás':'Mentve')}
   const schedule=state?Object.values(page()?.nodes||{}).find(node=>node.type===NODE_TYPES.SCHEDULE):null;
   const scheduleStatus=$('#schedulePanelStatus');
@@ -2490,11 +2641,14 @@ function commitActiveInspectorControl(){
   }
   return !input.closest('.field')?.querySelector('.property-validation')?.textContent&&!input.matches('[aria-invalid="true"]');
 }
-function inspectorValidationError({visibleOnly=false}={}){
+function inspectorValidationError({visibleOnly=false,selectionOnly=false}={}){
   // Publication-only requirements do not invalidate a draft save. They are
   // independently checked again by validatePageForPublication on Publish.
   return [...inspector.querySelectorAll('.property-validation')]
     .find(element=>element.dataset.validationKind!=='publication'&&
+      // Imported legacy recovery warnings are not transient edits. Keep their
+      // persisted data untouched and allow selection of another layer.
+      (!selectionOnly||!element.matches('.structured-inspector-error,.card-content-inspector-error'))&&
       element.textContent.trim()&&(!visibleOnly||element.getClientRects().length>0));
 }
 function revealInspectorValidationError(error){

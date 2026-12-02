@@ -1,4 +1,4 @@
-import {capabilityFixtureProps} from './helpers/editor-capability-fixture.js';
+import {addCapabilityFixture} from './helpers/editor-capability-fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createServer} from 'node:http';
@@ -6,12 +6,12 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {NODE_TYPES,createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-widgets-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-widgets-v1';
-import {getElementCapability} from '../../public/editor-v2/core/capability-matrix.js?v=20261202-editor-widgets-v1';
+import {NODE_TYPES,createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-advanced-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-advanced-v1';
+import {getElementCapability} from '../../public/editor-v2/core/capability-matrix.js?v=20261202-editor-advanced-v1';
 import {LAYOUT_TYPES} from '../../public/editor-v2/core/layout-types.js';
-import {plainTextToRichText} from '../../public/editor-v2/core/richtext-engine.js?v=20261202-editor-widgets-v1';
+import {plainTextToRichText} from '../../public/editor-v2/core/richtext-engine.js?v=20261202-editor-advanced-v1';
 
 const publicDir=resolve(import.meta.dirname,'../../public');
 const flexContainer={
@@ -34,7 +34,7 @@ test('contextual Flex/Grid Inspector fields preserve responsive container and it
   for(let index=0;index<LAYOUT_TYPES.length;index++){
     const type=LAYOUT_TYPES[index];
     if(getElementCapability(type).status!=='PARTIAL')continue;
-    execute(model,{type:'element.add',payload:{type,parentId:rootId,props:capabilityFixtureProps(type),authored:authoredTypes.has(type)}});
+    addCapabilityFixture(model,type,rootId,{authored:authoredTypes.has(type)});
     const containerId=model.selection.primaryId;
     execute(model,{type:'element.add',payload:{type:'text',parentId:containerId,authored:true}});
     const childId=model.selection.primaryId;

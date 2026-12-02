@@ -5,9 +5,9 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
-import {validatePageForPublication,validateElementContent} from '../../public/editor-v2/core/authored-content.js?v=20261202-editor-widgets-v1';
-import {getElementCapability} from '../../public/editor-v2/core/capability-matrix.js?v=20261202-editor-widgets-v1';
+import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
+import {validatePageForPublication,validateElementContent} from '../../public/editor-v2/core/authored-content.js?v=20261202-editor-advanced-v1';
+import {getElementCapability} from '../../public/editor-v2/core/capability-matrix.js?v=20261202-editor-advanced-v1';
 
 test('Breadcrumb palette, Inspector, Undo/Redo, Safe Preview and explicit Save/Publish use the canonical navigation pattern',async t=>{
  const initial=createDocument(),pageId=initial.activePageId;let draft=structuredClone(initial),published=structuredClone(initial),version=1;const posts=[];

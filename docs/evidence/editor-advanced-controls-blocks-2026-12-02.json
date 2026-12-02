@@ -1,0 +1,219 @@
+{
+  "schema": 1,
+  "date": "2026-12-02",
+  "task": "77.44.7.D",
+  "status": "PARTIAL_SOURCE / NOT_CERTIFIED",
+  "base_commit": "d802adf5947c874d466b6ad9b9abdc197101b8b7",
+  "canonical_master": {
+    "blob": "31e5a1657a413b90600da7a60a23127caf8f8039",
+    "bytes": 2091436,
+    "files": 13,
+    "requirements": 396,
+    "current_cursor": "77.44.7.D",
+    "partial_source": 153,
+    "unverified": 243
+  },
+  "element_capabilities": {
+    "previous": {
+      "PARTIAL": 65,
+      "PLANNED": 14
+    },
+    "now": {
+      "PARTIAL": 69,
+      "PLANNED": 10
+    },
+    "new_types": [
+      "component",
+      "custom",
+      "live",
+      "streamcount"
+    ],
+    "contextual_form_actions": [
+      "input",
+      "textarea",
+      "checkbox",
+      "radio",
+      "select",
+      "slider",
+      "file",
+      "submit"
+    ],
+    "remaining_provider_types": [
+      "followers",
+      "subs"
+    ],
+    "note": "8 contextual Form actions remain PLANNED as independent Page Model node types; they are not independent nodes. Seven insert canonical fields, Submit configures one canonical submit button."
+  },
+  "slices": [
+    {
+      "requirements": [
+        "EDT-015",
+        "DSN-010",
+        "DSN-011"
+      ],
+      "implementation": "Eight searchable versioned curated responsive creator section templates and one same-site, bounded, detached captured selection per session. Canonical atomic block.insert/block.insert-custom, normal editable child nodes and typed wrapper, unique IDs, action-target remapping, Undo/Redo/Save/Publish, legacy marker rejection. Real schedule and FAQ/CTA in templates.",
+      "limitations": "No synchronized component masters, persistent shared custom library, marketplace, variant override semantics or template migration certification."
+    },
+    {
+      "requirements": [
+        "EDT-019",
+        "WEB-020",
+        "EDT-015"
+      ],
+      "implementation": "Real contextual form palette actions, v12 backward-compatible optional submitLabel, canonical draft/session restoration, lock/capability/cap/unique-id guards, separate Form Save and Publish, inert schema-derived Canvas preview with honest fallback; responsive visual appearance with field columns, labels, size/gaps/padding/radius/color/outline/button and reset, typed allowlist.",
+      "limitations": "File only when backend authorizes. Form definitions and appearance have separate owners; no duplicate Page Model form fields. Canvas has no submission. Unsaved draft memory scoped to editor session."
+    },
+    {
+      "requirements": [
+        "EDT-020",
+        "DYN-002",
+        "DYN-005",
+        "DYN-006",
+        "DYN-007"
+      ],
+      "implementation": "Twitch status and viewer count via published exact node/site/channel binding + active connection owner membership, explicit visitor refresh, app credentials only, validated result, stale/unknown/not-listed states, bounded in-memory TTL and provider budget.",
+      "limitations": "No real Twitch provider call made in tests or smoke, availability of actual production provider credentials not verified. App token cannot establish complete offline status; no followers/subs without appropriate authorization; cache/budget are per isolate, not distributed."
+    },
+    {
+      "requirements": [
+        "EDT-018",
+        "EDT-020"
+      ],
+      "implementation": "Sponsor grid, manual strip, automatic marquee, direction/speed/card size, no duplicated links, pause hover/focus/user controls, reduced motion and responsive touch targets, lifecycle cleanup.",
+      "limitations": "Authored partner data, no sponsorship/commerce backend."
+    },
+    {
+      "requirements": [
+        "EDT-013",
+        "EDT-006",
+        "EDT-027"
+      ],
+      "implementation": "Flush/validation preflight before selection and direct editing across canvas, Layers, desktop/mobile drag/long touch; composition event listeners and final commit; publication-only and persisted legacy recovery warnings do not trap selection.",
+      "limitations": "Full EDT-013 and physical acceptance not certified."
+    }
+  ],
+  "reuse": {
+    "runtime_dependencies_added": 0,
+    "source_patterns": [
+      {
+        "source": "https://github.com/twbs/bootstrap",
+        "license": "MIT",
+        "adaptation": "Native form layout/control and curated responsive content pattern; license record docs/licenses/bootstrap-form-appearance.txt."
+      },
+      {
+        "source": "https://github.com/davidjerleke/embla-carousel",
+        "license": "MIT",
+        "adaptation": "Embla auto-scroll 8.6.0 pattern; independently implemented native single-list scrolling and lifecycle."
+      },
+      {
+        "source": "https://github.com/rjsf-team/react-jsonschema-form",
+        "license": "Apache-2.0",
+        "adaptation": "Guarded ordered field insertion and submit label configuration, adapted to canonical forms service."
+      }
+    ],
+    "provider_contract": "https://dev.twitch.tv/docs/api/reference/#get-streams"
+  },
+  "local_checks": {
+    "typecheck": "PASS",
+    "canonical_plan": "PASS (13 files, 396 references, unchanged exact master)",
+    "editor_core": {
+      "passed": 324,
+      "failed": 0,
+      "account_preferences_passed": 14
+    },
+    "forms": {
+      "passed": 88,
+      "failed": 0
+    },
+    "twitch_route": {
+      "passed": 5,
+      "failed": 0
+    },
+    "media": {
+      "passed": 122,
+      "failed": 0
+    },
+    "web013": {
+      "passed": 84,
+      "failed": 0
+    },
+    "publish_route_guard": {
+      "passed": 27,
+      "failed": 0
+    },
+    "visual_effects_all_69": {
+      "passed": 1,
+      "failed": 0,
+      "duration_ms": 273512,
+      "note": "Desktop/tablet/mobile, Save/Publish/reset/Undo/Redo."
+    },
+    "opacity_shadow_all_69": {
+      "passed": 1,
+      "failed": 0
+    },
+    "compatibility_after_fixes": {
+      "passed": 25,
+      "failed": 0,
+      "note": "Selection/IME and persisted legacy warning, structured content, palette preference partial PUT ordering."
+    },
+    "previous_forms_browser_suite": "PASS five files; isolated final inspector and palette 8/8",
+    "wrangler_dry_run": "PASS 630.84 KiB / gzip 155.97 KiB; no deployment from dry run",
+    "full_inspector": {
+      "status": "RUNNING / NOT PASS",
+      "note": "Full 69-type suite started; root selection recovery exemption after its browser boot is independently verified by the final 25-case compatibility suite. Record completion in release evidence, never infer PASS."
+    },
+    "final_new_browser_slice": {
+      "passed": 6,
+      "failed": 0,
+      "duration_ms": 30065
+    },
+    "hosted_ci": "UNVERIFIED",
+    "migration_gate": "PASS; no automatic D1 migrations"
+  },
+  "production_preflight": {
+    "sql": "SELECT name FROM d1_migrations ORDER BY name",
+    "rows": 39,
+    "latest": {
+      "name": "0033_forms_submission_uploads.sql"
+    },
+    "meta": {
+      "served_by": "v3-prod",
+      "served_by_region": "EEUR",
+      "served_by_colo": "FRA",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 0.165
+      },
+      "duration": 0.165,
+      "changes": 0,
+      "last_row_id": 0,
+      "changed_db": false,
+      "size_after": 3928064,
+      "rows_read": 39,
+      "rows_written": 0,
+      "total_attempts": 1
+    },
+    "limits": {
+      "build_minutes_refresh_on": "2026-12-31T23:59:59.999Z",
+      "has_reached_build_minutes_limit": false
+    },
+    "builds_since_month_start": 28,
+    "rounded_running_minutes": 27,
+    "read_at": "2026-12-02T18:11:56.499Z"
+  },
+  "cost": {
+    "new_paid_resources": false,
+    "d1_migrations": 0,
+    "runtime_dependencies": 0,
+    "builds_monthly": 28,
+    "free_build_minutes_reference": 3000,
+    "reference": "https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/",
+    "billing_total": "UNVERIFIED / billing API lacks permission",
+    "note": "Single script; 28 builds including failed, 27 rounded measured minutes, build limit not reached. Even 28 * 20-minute free max = 560 minutes; one additional build within allowance. D1 SELECT only, no production data writes."
+  },
+  "release": {
+    "status": "LOCAL TARGETED AND ALL-TYPE VISUAL GATES PASS; full Inspector still running; production pending",
+    "staged_runtime_and_tests_tree": "6759af3ca676e9dcbe7b39b415c813b9b2d00c4b"
+  },
+  "remaining": "D-06 / 77.44.7.D / whole Visual Editor OPEN, NOT_CERTIFIED. Physical/manual acceptance deferred by owner policy until complete scope."
+}

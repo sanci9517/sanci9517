@@ -1,6 +1,6 @@
-import { NODE_TYPES } from './schema.js?v=20261202-editor-widgets-v1';
-import { normalizeInspectorValue } from './property-values.js?v=20261202-editor-widgets-v1';
-import { LAYOUT_TYPES } from './layout-types.js';
+import { NODE_TYPES } from './schema.js?v=20261202-editor-advanced-v1';
+import { normalizeInspectorValue } from './property-values.js?v=20261202-editor-advanced-v1';
+import { LAYOUT_TYPES } from './layout-types.js?v=20261202-editor-advanced-v1';
 
 // The authored root is rendered inside a normal-flow `.content-page` wrapper,
 // so it can never be a flex/grid item in the published page structure.

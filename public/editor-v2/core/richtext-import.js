@@ -1,5 +1,5 @@
-import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261202-editor-widgets-v1';
-import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261202-editor-widgets-v1';
+import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261202-editor-advanced-v1';
+import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261202-editor-advanced-v1';
 import { parseTableTsv } from './table-tsv.js';
 
 const MAX_CLIPBOARD_CHARS = 250_000;

@@ -1,8 +1,10 @@
+import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261202-editor-advanced-v1';
+import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261202-editor-advanced-v1';
 import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,activateNavigationContent } from './authored-navigation.js?v=20261202-editor-widgets-v1';
 import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1';
 import { providerFields,providerDefaults,providerIssue,providerHtml } from './authored-provider-content.js?v=20261202-editor-widgets-v1';
-import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml } from './authored-creator-widgets.js?v=20261202-editor-widgets-v1';
-import { validatedLinkHref } from './richtext-links.js?v=20261202-editor-widgets-v1';
+import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261202-editor-advanced-v1';
+import { validatedLinkHref } from './richtext-links.js?v=20261202-editor-advanced-v1';
 import { PAGE_ACTION_TIMER_DELAYS_MS, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261127-edt039-form-submit-registry-v1';
 import { safeContentDomId } from './element-content.js?v=20261125-forms-service-v1';
 
@@ -42,7 +44,8 @@ const authoredExtensions=Object.freeze([
   {fields:navigationFields(field),defaults:navigationDefaults,issue:navigationIssue,html:navigationHtml},
   {fields:modalFields(field),defaults:modalDefaults,issue:modalIssue,html:modalHtml},
   {fields:providerFields(field),defaults:providerDefaults,issue:providerIssue,html:providerHtml},
-  {fields:creatorWidgetFields(field),defaults:creatorWidgetDefaults,issue:creatorWidgetIssue,html:creatorWidgetHtml}
+  {fields:creatorWidgetFields(field),defaults:creatorWidgetDefaults,issue:creatorWidgetIssue,html:creatorWidgetHtml},
+  {fields:liveFields(field),defaults:liveDefaults,issue:liveIssue,html:liveHtml}
 ]);
 const extensionFields=Object.assign({},...authoredExtensions.map(extension=>extension.fields));
 export const AUTHORED_ONLY_CONTENT_TYPES=Object.freeze(Object.keys(extensionFields));
@@ -79,7 +82,7 @@ export function contentProperties(node){
   }
   return props;
 }
-export const STRUCTURAL_TYPES=Object.freeze(['section','container','row','columns','flex','grid','stack','group','slot','card','panel','navbar','menu','footer','sidebar','absolute','sticky','overlay']);
+export const STRUCTURAL_TYPES=Object.freeze(['section','container','row','columns','flex','grid','stack','group','slot','card','panel','navbar','menu','footer','sidebar','absolute','sticky','overlay','component','custom']);
 export function isAuthoredContent(node){return node?.metadata?.contentVersion===CONTENT_VERSION}
 export function safeMediaUrl(value){
   const raw=String(value??'').trim();if(!raw)return '';
@@ -153,6 +156,7 @@ export function normalizeElementContent(node,patch){
 }
 export function validateElementContent(node){
   if(!isAuthoredContent(node)||!CONTENT_FIELDS[node.type])return;
+  if(node.type==='form')normalizeFormAppearance(node.props?.formAppearance);
   const patch=Object.fromEntries(CONTENT_FIELDS[node.type].filter(field=>node.props?.[field.key]!==undefined).map(field=>[field.key,node.props[field.key]]));
   normalizeElementContent(node,patch);
   const props=contentProperties(node),hasAsset=id=>typeof id==='string'&&MEDIA_ASSET_ID.test(id);
@@ -282,7 +286,7 @@ export function contentAttributes(node,{pageNodes=null}={}){
   if(pageNodes)Object.assign(attributes,pageInteractionAttributes(node,pageNodes));
   return attributes;
 }
-export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=false,reducedMotion=false,pageId=''}={}){
+export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=false,reducedMotion=false,pageId='',formPreviewDefinition=null,formPreviewStatus=''}={}){
   const p=contentProperties(node),text=esc(p.text??p.content??node.name??''),id='creator-'+safeContentDomId(node.id);
   const imageSource=item=>typeof item.assetId==='string'&&MEDIA_ASSET_ID.test(item.assetId)?`/${editor?'api/admin/media?id=':'media/'}${encodeURIComponent(item.assetId)}`:editor?safeSrc(item.src):safePublishedMediaUrl(item.src);
   const extension=authoredExtensionFor(node.type);
@@ -299,9 +303,11 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
   if(['heading','text','button','link','badge'].includes(node.type))return text;
   if(node.type==='form'){
     const label=displayText(p.ariaLabel)||displayText(node.name)||'Kapcsolatfelvételi űrlap';
+    const appearance=formAppearanceAttributes(p.formAppearance,{device});
+    const attributes=appearance?' '+appearance:'';
     if(editor||!/^([0-9a-f-]{36})$/i.test(String(p.formId||''))||!/^([0-9a-f-]{36})$/i.test(String(pageId||'')))
-      return `<div class="creator-form-preview" role="group" aria-label="${esc(label)}"><strong>${esc(label)}</strong><p>${p.formId?'A beküldési űrlap a publikált verziót használja.':'Válassz vagy hozz létre űrlapot a Tartalom panelen.'}</p></div>`;
-    return `<div class="creator-public-form" data-public-form-id="${esc(p.formId)}" data-public-page-id="${esc(pageId)}" role="region" aria-label="${esc(label)}"><p role="status" aria-live="polite">Űrlap betöltése…</p></div>`;
+      return `<div class="creator-form-preview"${attributes} role="group" aria-label="${esc(label)}"><strong>${esc(label)}</strong>${editor?`<p>${esc(formPreviewStatus||(p.formId?'A hozzárendelt űrlap előnézetének betöltése…':'Válassz vagy hozz létre űrlapot a Tartalom panelen.'))}</p>${formAppearancePreviewMarkup(formPreviewDefinition)}`:'<p>A beküldési űrlap a publikált verziót használja.</p>'}</div>`;
+    return `<div class="creator-public-form"${attributes} data-public-form-id="${esc(p.formId)}" data-public-page-id="${esc(pageId)}" role="region" aria-label="${esc(label)}"><p role="status" aria-live="polite">Űrlap betöltése…</p></div>`;
   }
   if(node.type==='quote'){const citation=displayText(p.citation);return `<div>${text}</div>${citation?`<cite>${esc(citation)}</cite>`:''}`}
   if(node.type==='icon'){const icon=typeof p.icon==='string'?p.icon:'';return `<span aria-hidden="true">${({star:'★',heart:'♥',play:'▶',check:'✓',arrow:'➜',bolt:'ϟ',camera:'📷',music:'♫',globe:'◎',mail:'✉'})[icon]||'★'}</span>`}
@@ -347,6 +353,7 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
 }
 
 export function initContentInteractions(root){
+  activateCreatorWidgets(root);
   if(root.dataset.contentInteractions==='1')return;root.dataset.contentInteractions='1';
   activateNavigationContent(root);
   activateModalContent(root);

@@ -6,23 +6,23 @@ import { fileURLToPath } from 'node:url';
 import { SourceTextModule } from 'node:vm';
 import test from 'node:test';
 
-import { createDocument, createPage, createNode, NODE_TYPES, normalizeRichText } from '../core/schema.js?v=20261202-editor-widgets-v1';
-import { assertValidEditorDocument,findReachableNodeIds,validateEditorDocument,validateHierarchy } from '../core/validation.js?v=20261202-editor-widgets-v1';
-import { createEditorState, activePage } from '../core/state.js?v=20261202-editor-widgets-v1';
-import { beginTransaction, commitTransaction, execute, executeBatch, rollbackTransaction } from '../core/commands.js?v=20261202-editor-widgets-v1';
+import { createDocument, createPage, createNode, NODE_TYPES, normalizeRichText } from '../core/schema.js?v=20261202-editor-advanced-v1';
+import { assertValidEditorDocument,findReachableNodeIds,validateEditorDocument,validateHierarchy } from '../core/validation.js?v=20261202-editor-advanced-v1';
+import { createEditorState, activePage } from '../core/state.js?v=20261202-editor-advanced-v1';
+import { beginTransaction, commitTransaction, execute, executeBatch, rollbackTransaction } from '../core/commands.js?v=20261202-editor-advanced-v1';
 import { createNodeClipboard, isNodeClipboardForPage } from '../core/node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
-import { getProperty, listProperties, listPropertyGroups, registerProperty } from '../core/property-registry.js?v=20261202-editor-widgets-v1';
+import { getProperty, listProperties, listPropertyGroups, registerProperty } from '../core/property-registry.js?v=20261202-editor-advanced-v1';
 import { hasResponsiveOverride, resolveResponsiveValue, setResponsiveValue } from '../core/responsive.js';
 import {collectVisibleDescendants} from '../core/visibility.js';
 import {normalizeVisibility,isVisibleOnDevice,getNodeVisibilityState} from '../core/visibility.js';
-import { plainTextToRichText } from '../core/richtext-engine.js?v=20261202-editor-widgets-v1';
-import { importRichTextClipboard } from '../core/richtext-import.js?v=20261202-editor-widgets-v1';
+import { plainTextToRichText } from '../core/richtext-engine.js?v=20261202-editor-advanced-v1';
+import { importRichTextClipboard } from '../core/richtext-import.js?v=20261202-editor-advanced-v1';
 import { createDefaultScheduleConfig, normalizeScheduleConfig, validateScheduleConfig } from '../core/schedule-schema.js';
 import { getSchedulePreviewItems } from '../core/schedule-preview.js';
 import { computeCanvasMinHeight } from '../core/canvas-extent.js';
 import { measureCanvasWorkspace } from '../core/canvas-workspace.js';
-import { needsRelativeOffsetPosition,legacyBackgroundColor,applyNodeStyle } from '../core/canvas-engine.js?v=20261202-editor-widgets-v1';
-import {legacyBackgroundGradient,legacyBackgroundCompound} from '../core/background-asset.js?v=20261202-editor-widgets-v1';
+import { needsRelativeOffsetPosition,legacyBackgroundColor,applyNodeStyle } from '../core/canvas-engine.js?v=20261202-editor-advanced-v1';
+import {legacyBackgroundGradient,legacyBackgroundCompound} from '../core/background-asset.js?v=20261202-editor-advanced-v1';
 import {tokenReference} from '../core/design-tokens.js';
 import { validatePublishDocument } from '../../../src/core/editor-validation.ts';
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_CHILD_REFERENCE_COUNT, hasExcessPageChildReferences } from '../core/hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
@@ -178,7 +178,7 @@ test('Rich Text schema normalizes Office-friendly tables, safe inline styles and
 });
 
 test('Editor browser module parses before it is shipped', () => {
-  const appPath = fileURLToPath(new URL('../app.js?v=20261202-editor-widgets-v1', import.meta.url));
+  const appPath = fileURLToPath(new URL('../app.js?v=20261202-editor-advanced-v1', import.meta.url));
   new SourceTextModule(readFileSync(appPath, 'utf8'), { identifier: appPath });
 });
 
@@ -1181,7 +1181,7 @@ test('malformed authored CTA URLs fail publication and render as non-clickable b
   page.nodes[cta.id]=cta;page.nodes[page.rootId].children.push(cta.id);
   assert.equal(validatePublishDocument(document,pageId),null,'a valid authored CTA is publishable');
 
-  const {contentTag,contentAttributes}=await import('../core/authored-content.js?v=20261202-editor-widgets-v1');
+  const {contentTag,contentAttributes}=await import('../core/authored-content.js?v=20261202-editor-advanced-v1');
   cta.props.href={toString:null};
   assert.equal(validatePublishDocument(document,pageId),'INCOMPLETE_EDITOR_CONTENT',
     'a malformed persisted URL cannot satisfy required authored CTA content');
@@ -1342,7 +1342,7 @@ test('non-atomic batch records its successful prefix as one undoable history ent
 
 
 test('Editor save conflict exposes recoverable local-draft export and explicit reload', () => {
-  const app = readFileSync(new URL('../app.js?v=20261202-editor-widgets-v1', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../app.js?v=20261202-editor-advanced-v1', import.meta.url), 'utf8');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(app, /error\.status=response\.status;error\.code=data\?\.error\?\.code/);
   assert.match(app, /e\?\.status===409&&e\?\.code==='REVISION_CONFLICT'/);
@@ -1365,7 +1365,7 @@ test('boot diagnostics defer to the initialized diagnostics owner and safely nor
 
 
 test('Editor save/reload uses server revision and fails closed on incomplete save responses', () => {
-  const app = readFileSync(new URL('../app.js?v=20261202-editor-widgets-v1', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../app.js?v=20261202-editor-advanced-v1', import.meta.url), 'utf8');
   const loadPage = app.slice(app.indexOf('async function loadPage('), app.indexOf('async function rollbackToRevision('));
   const save = app.slice(app.indexOf('async function save('), app.indexOf('async function unpublishPage('));
 
@@ -1394,7 +1394,7 @@ test('Editor save and rollback require revision preconditions on the server', ()
 });
 
 test('Editor UI submits revision preconditions and prevents overlapping local saves', () => {
-  const app = readFileSync(new URL('../app.js?v=20261202-editor-widgets-v1', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../app.js?v=20261202-editor-advanced-v1', import.meta.url), 'utf8');
   const save = app.slice(app.indexOf('async function save('), app.indexOf('async function unpublishPage('));
   const rollback = app.slice(app.indexOf('async function rollbackToRevision('), app.indexOf('async function createNew('));
   assert.match(save, /state\?\.persistence\?\.saving/);
@@ -1432,7 +1432,7 @@ test('Editor audit entries are conditional on a successfully inserted revision',
 });
 
 test('Editor failed save retains dirty state and does not mark changes saved', () => {
-  const app = readFileSync(new URL('../app.js?v=20261202-editor-widgets-v1', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../app.js?v=20261202-editor-advanced-v1', import.meta.url), 'utf8');
   const save = app.slice(app.indexOf('async function save('), app.indexOf('async function unpublishPage('));
   const failure = save.slice(save.indexOf('}catch(e){'));
   assert.match(failure, /stateAtStart\.persistence\.saving=false;stateAtStart\.persistence\.error=/);
@@ -1446,7 +1446,7 @@ test('Editor failed save retains dirty state and does not mark changes saved', (
 });
 
 test('Editor preserves edits made while a save request is in flight', () => {
-  const app = readFileSync(new URL('../app.js?v=20261202-editor-widgets-v1', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('../app.js?v=20261202-editor-advanced-v1', import.meta.url), 'utf8');
   const save = app.slice(app.indexOf('async function save('), app.indexOf('async function unpublishPage('));
   assert.match(save, /const submittedDocument=structuredClone\(stateAtStart\.document\)/);
   assert.match(save, /const submittedJson=JSON\.stringify\(submittedDocument\)/);
@@ -1458,7 +1458,7 @@ test('Editor preserves edits made while a save request is in flight', () => {
 });
 
 test('Authored video uses site-scoped poster assets without exposing video upload or changing legacy poster', async () => {
- const {authoredNodeHtml,normalizeContentField,CONTENT_FIELDS}=await import('../core/authored-content.js?v=20261202-editor-widgets-v1');
+ const {authoredNodeHtml,normalizeContentField,CONTENT_FIELDS}=await import('../core/authored-content.js?v=20261202-editor-advanced-v1');
  const state=createEditorState(),root=activePage(state).rootId,id='6b1c2e65-e46e-4764-b234-123456789abc';
  execute(state,{type:'element.add',payload:{type:NODE_TYPES.VIDEO,parentId:root}});
  const videoId=state.selection.primaryId,pageId=state.document.activePageId;
@@ -1513,7 +1513,7 @@ test('new media remains editable as draft and publish requires a safe source and
   delete img.metadata.editorContentVersion;
   img.props={};
   assert.equal(validatePublishDocument(legacy,legacy.activePageId),null);
-  const publicRenderer=readFileSync(new URL('../../assets/page-renderer.js?v=20261202-editor-widgets-v1',import.meta.url),'utf8');
+  const publicRenderer=readFileSync(new URL('../../assets/page-renderer.js?v=20261202-editor-advanced-v1',import.meta.url),'utf8');
   assert.match(publicRenderer,/visual-video/);
   assert.match(publicRenderer,/visual-audio/);
 });
@@ -1638,7 +1638,7 @@ test('structured models sanitize content and strictly validate dimensions',()=>{
 });
 
 test('heading levels and safe external link targets reach the public renderer without script injection',()=>{
- const source=readFileSync(new URL('../../assets/page-renderer.js?v=20261202-editor-widgets-v1',import.meta.url),'utf8');
+ const source=readFileSync(new URL('../../assets/page-renderer.js?v=20261202-editor-advanced-v1',import.meta.url),'utf8');
  assert.match(source,/const level=Number.isInteger\(p.level\)/);
  assert.match(source,/target="\_blank" rel="noopener noreferrer"/);
  assert.match(source,/safeRichUrl\(p.url\|\|p.href\)/);
@@ -1663,7 +1663,7 @@ test('copying an anchor regenerates a distinct element URL fragment',()=>{
  const broken=structuredClone(state.document);
  broken.pages[broken.activePageId].nodes[clone.id].accessibility.anchorId='profile';
  assert.equal(validatePublishDocument(broken,broken.activePageId),'DUPLICATE_ELEMENT_ANCHOR');
- const renderer=readFileSync(new URL('../../assets/page-renderer.js?v=20261202-editor-widgets-v1',import.meta.url),'utf8');
+ const renderer=readFileSync(new URL('../../assets/page-renderer.js?v=20261202-editor-advanced-v1',import.meta.url),'utf8');
  assert.match(renderer,/aria-label/);
  // Legacy fragment attributes now resolve through the same canonical helper
  // as the Canvas and authored public nodes, rather than duplicate injections.
@@ -1693,7 +1693,7 @@ test('hover/focus appearance writes into canonical node states and is undoable',
  assert.equal(validatePublishDocument(state.document,state.document.activePageId),null);
  execute(state,{type:'history.undo'});
  assert.equal(activePage(state).nodes[id].states.hover,undefined);
- const pub=readFileSync(new URL('../../assets/page-renderer.js?v=20261202-editor-widgets-v1',import.meta.url),'utf8');
+ const pub=readFileSync(new URL('../../assets/page-renderer.js?v=20261202-editor-advanced-v1',import.meta.url),'utf8');
  assert.match(pub,/visual-hover-bg/);
  assert.match(pub,/visual-focus-outline/);
 });
@@ -1732,7 +1732,7 @@ test('badge, quote and icon use real defaults, safe publish validation and undo'
  assert.equal(isSupportedIcon(activePage(state).nodes[icon.id].props.icon),true);
  execute(state,{type:'element.update',payload:{nodeId:quote.id,patch:{props:{text:''}}}});
  assert.equal(validatePublishDocument(state.document,state.document.activePageId),'EMPTY_BASIC_CONTENT');
- const source=readFileSync(new URL('../../assets/page-renderer.js?v=20261202-editor-widgets-v1',import.meta.url),'utf8');
+ const source=readFileSync(new URL('../../assets/page-renderer.js?v=20261202-editor-advanced-v1',import.meta.url),'utf8');
  assert.match(source,/visual-badge/);
  assert.match(source,/visual-quote/);
  assert.match(source,/iconById/);

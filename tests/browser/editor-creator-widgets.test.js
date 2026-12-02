@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
+import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
 
 // A real Editor/visitor page against an in-memory revision endpoint. Publication
 // ownership, actual media bytes and malformed snapshots are covered separately
@@ -106,6 +106,21 @@ test('all eight creator widgets are insertable and editable, with media picker, 
       const row=await add('Szponzorok');await text('Szponzor neve','Teszt partner',row);await text('Hivatkozás','https://partner.example.test/',row);
       await chooseImage(row);await text('Kép szöveges leírása','Partner logó',row);
       await row.getByRole('combobox',{name:'Megnyitás',exact:true}).selectOption('_blank');
+      assert.equal(await canvas(type).locator('.creator-widget-grid').count(),1,'legacy/default sponsor layout remains grid');
+      for(let index=2;index<=8;index++){
+        const partner=await add('Szponzorok');await text('Szponzor neve','Teszt partner '+index,partner);
+        await text('Hivatkozás','/p/partner-'+index,partner);
+      }
+      await controls.getByRole('combobox',{name:'Szponzorsáv elrendezése'}).selectOption('strip');
+      assert.equal(await canvas(type).locator('[data-sponsor-layout="strip"]').count(),1);
+      await controls.getByRole('combobox',{name:'Sáv kártyaszélessége'}).selectOption('wide');
+      await controls.getByRole('combobox',{name:'Sáv mozgásának sebessége'}).selectOption('fast');
+      await controls.getByRole('combobox',{name:'Sáv kezdeti mozgásiránya'}).selectOption('right');
+      await controls.getByRole('combobox',{name:'Szponzorsáv elrendezése'}).selectOption('marquee');
+      const editorTrack=canvas(type).locator('.creator-sponsor-viewport');
+      assert.equal(await editorTrack.locator('a').count(),8,'editor uses one real list');
+      assert.equal(await canvas(type).locator('[data-sponsor-toggle]').count(),0,'editor canvas never autoplays');
+      await editor.waitForTimeout(300);assert.equal(await editorTrack.evaluate(el=>el.scrollLeft),0);
     }else if(type==='business'){
       await text('Leírás','Üzleti együttműködés.');await text('Hivatkozás','mailto:creator@example.test');
     }else if(type==='about'){
@@ -128,11 +143,20 @@ test('all eight creator widgets are insertable and editable, with media picker, 
   await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
   assert.equal(posts.length,1);assert.equal(posts[0].publish,false);
   assert.equal(draft.pages[pageId].nodes[ids.sponsor].props.items[0].imageAssetId,id);
+  assert.equal(draft.pages[pageId].nodes[ids.sponsor].props.sponsorLayout,'marquee');
+  assert.equal(draft.pages[pageId].nodes[ids.sponsor].props.sponsorMotionSpeed,'fast');
+  assert.equal(draft.pages[pageId].nodes[ids.sponsor].props.sponsorMotionDirection,'right');
+  assert.equal(draft.pages[pageId].nodes[ids.sponsor].props.sponsorCardWidth,'wide');
   assert.equal(draft.pages[pageId].nodes[ids.gamelist].props.items[1].imageAssetId,id);
   assert.equal(draft.pages[pageId].nodes[ids.about].props.imageAssetId,id);
   await viewer.goto(base+'/p/test');await viewer.waitForFunction(()=>document.querySelector('#page-title').textContent!=='Betöltés...');
   assert.equal(await viewer.locator('.creator-widget').count(),0,'Save does not publish any widget');
-  await editor.reload();await canvas('gamecard').waitFor();await select('gamecard');
+  await editor.reload();await canvas('sponsor').waitFor();await select('sponsor');
+  assert.equal(await controls.getByRole('combobox',{name:'Szponzorsáv elrendezése'}).inputValue(),'marquee');
+  assert.equal(await controls.getByRole('combobox',{name:'Sáv kártyaszélessége'}).inputValue(),'wide');
+  assert.equal(await controls.getByRole('combobox',{name:'Sáv mozgásának sebessége'}).inputValue(),'fast');
+  assert.equal(await controls.getByRole('combobox',{name:'Sáv kezdeti mozgásiránya'}).inputValue(),'right');
+  await select('gamecard');
   assert.equal(await controls.getByRole('textbox',{name:'Kép szöveges leírása'}).inputValue(),'A játék borítója');
   assert.equal(await canvas('gamecard').locator('.creator-widget-picture img').getAttribute('src'),'/api/admin/media?id='+id);
   const readTracks=loc=>loc.evaluate(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length);
@@ -152,7 +176,64 @@ test('all eight creator widgets are insertable and editable, with media picker, 
   assert.equal(await publicWidget('gamecard').locator('a').getAttribute('href'),'/p/play');
   assert.equal(await publicWidget('gamecard').locator('a').getAttribute('rel'),'noopener noreferrer');
   assert.equal(await publicWidget('sponsor').locator('.creator-widget-disclosure').textContent(),'Szponzorált tartalom');
-  assert.equal(await publicWidget('sponsor').locator('a').getAttribute('rel'),'noopener noreferrer sponsored');
+  const sponsor=publicWidget('sponsor'),track=sponsor.locator('.creator-sponsor-viewport'),toggle=sponsor.locator('[data-sponsor-toggle]');
+  assert.equal(await sponsor.locator('a').first().getAttribute('rel'),'noopener noreferrer sponsored');
+  assert.equal(await sponsor.locator('a').count(),8,'a moving strip cannot clone focusable links');
+  assert.equal(await sponsor.locator('img').count(),1);
+  assert.equal(await sponsor.locator('img').getAttribute('src'),'/media/'+id);
+  assert.equal(await sponsor.locator('img').getAttribute('alt'),'Partner logó');
+  await sponsor.evaluate(el=>el.scrollIntoView({block:'center'}));await viewer.mouse.move(0,0);
+  await toggle.waitFor({state:'visible'});
+  const scrollLeft=()=>track.evaluate(el=>el.scrollLeft);
+  const maxScroll=await track.evaluate(el=>el.scrollWidth-el.clientWidth);
+  assert.ok(maxScroll>100,'the responsive single list really overflows horizontally');
+  assert.equal(await track.locator('ul').evaluate(el=>getComputedStyle(el).display),'flex');
+  assert.equal(await track.evaluate(el=>getComputedStyle(el).overflowX),'auto');
+  const start=await scrollLeft();assert.ok(start>100,'right initial direction starts near the list end');
+  await viewer.waitForFunction(({start})=>document.querySelector('.creator-sponsor-viewport').scrollLeft<start-8,{start});
+  await track.hover();const hovered=await scrollLeft();await viewer.waitForTimeout(300);assert.equal(await scrollLeft(),hovered,'mouse hover stops automatic motion');
+  await viewer.mouse.move(0,0);
+  await viewer.waitForFunction(({hovered})=>document.querySelector('.creator-sponsor-viewport').scrollLeft<hovered-6,{hovered});
+  // Operate the real keyboard-accessible pause button; stopping must freeze
+  // the scrolling position, while focus on the list stops it persistently.
+  await toggle.focus();await toggle.press('Enter');
+  assert.match(await toggle.textContent(),/indítása/);
+  let stopped=await scrollLeft();await viewer.waitForTimeout(350);assert.equal(await scrollLeft(),stopped);
+  await toggle.press('Enter');await viewer.waitForFunction(({stopped})=>document.querySelector('.creator-sponsor-viewport').scrollLeft<stopped-6,{stopped});
+  await track.focus();assert.match(await toggle.textContent(),/indítása/);
+  stopped=await scrollLeft();await viewer.waitForTimeout(350);assert.equal(await scrollLeft(),stopped);
+  await sponsor.locator('[data-sponsor-prev]').focus();await sponsor.locator('[data-sponsor-prev]').press('Enter');
+  await viewer.waitForFunction(({stopped})=>document.querySelector('.creator-sponsor-viewport').scrollLeft<stopped-20,{stopped});
+  // Refresh-free responsive replacement must activate the new DOM as well.
+  const oldTrack=await track.elementHandle();
+  await viewer.setViewportSize({width:390,height:900});await viewer.waitForFunction(old=>!old.isConnected,oldTrack);await oldTrack.dispose();
+  await viewer.waitForFunction(()=>document.querySelector('.creator-sponsor-track')?.getBoundingClientRect().width>document.querySelector('.creator-sponsor-viewport')?.clientWidth);
+  await toggle.waitFor({state:'visible'});assert.match(await toggle.textContent(),/indítása/);
+  assert.equal(await sponsor.locator('a').count(),8);
+  assert.ok(await sponsor.locator('[data-sponsor-prev]').evaluate(el=>el.getBoundingClientRect().height>=44),'mobile controls are touch friendly');
+  await viewer.emulateMedia({reducedMotion:'reduce'});
+  await sponsor.locator('.creator-sponsor-status').waitFor({state:'visible'});
+  assert.equal(await toggle.isVisible(),false,'reduced motion preference suppresses the autoplay control');
+  const nextButton=sponsor.locator('[data-sponsor-next]');
+  const previousButton=sponsor.locator('[data-sponsor-prev]');
+  const manualButton=await nextButton.isEnabled()?nextButton:previousButton;
+  stopped=await scrollLeft();await viewer.waitForTimeout(350);assert.equal(await scrollLeft(),stopped);
+  await manualButton.focus();await manualButton.press('Enter');
+  await viewer.waitForFunction(({stopped})=>Math.abs(document.querySelector('.creator-sponsor-viewport').scrollLeft-stopped)>20,{stopped});
+  await viewer.emulateMedia({reducedMotion:'no-preference'});
+  // Reduced-motion at first load does not jump to the end or autoplay, even
+  // though the authored initial direction points right.
+  const reduced=await browser.newPage({viewport:{width:390,height:900},reducedMotion:'reduce'});
+  reduced.setDefaultTimeout(12000);reduced.on('pageerror',error=>errors.push(error.message));
+  await reduced.goto(base+'/p/test');
+  const reducedSponsor=reduced.locator('.creator-widget-sponsor'),reducedTrack=reducedSponsor.locator('.creator-sponsor-viewport');
+  await reducedSponsor.evaluate(el=>el.scrollIntoView({block:'center'}));
+  await reducedSponsor.locator('.creator-sponsor-status').waitFor({state:'visible'});
+  await reduced.waitForTimeout(350);assert.equal(await reducedTrack.evaluate(el=>el.scrollLeft),0);
+  await reducedSponsor.locator('[data-sponsor-next]').focus();await reducedSponsor.locator('[data-sponsor-next]').press('Enter');
+  await reduced.waitForFunction(()=>document.querySelector('.creator-sponsor-viewport').scrollLeft>20);
+  assert.equal(await reducedSponsor.locator('.creator-widget-entry-link').count(),8);
+  await reduced.close();
   assert.equal(await publicWidget('support').locator('a').getAttribute('href'),'/p/support');
   assert.equal(await publicWidget('community').locator('a').getAttribute('href'),'#join');
   assert.equal(await publicWidget('business').locator('a').getAttribute('href'),'mailto:creator@example.test');

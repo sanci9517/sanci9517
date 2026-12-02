@@ -5,9 +5,9 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve, extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument, NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
-import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-editor-widgets-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-widgets-v1';
+import {createDocument, NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
+import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-editor-advanced-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-advanced-v1';
 
 const root=resolve(import.meta.dirname,'../../public');
 
@@ -62,7 +62,7 @@ test('Rich Text keyboard selection across paragraphs retains direction through I
   for(let i=0;i<10;i++)await page.keyboard.press('Shift+ArrowRight');
   const forward=await surface.evaluate(async editor=>{
     const [{getRichTextFormattingSelection},{getSelectionOffsets}]=await Promise.all([
-      import('/editor-v2/core/richtext-links.js?v=20261202-editor-widgets-v1'),import('/editor-v2/core/richtext-engine.js?v=20261202-editor-widgets-v1')]);
+      import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1'),import('/editor-v2/core/richtext-engine.js?v=20261202-editor-advanced-v1')]);
     return {text:window.getSelection()?.toString(),format:getRichTextFormattingSelection(editor),offsets:getSelectionOffsets(editor)};
   });
   assert.equal(forward.text,'Beta\n\nGamma','native keyboard selection must cross the paragraph separator');
@@ -81,7 +81,7 @@ test('Rich Text keyboard selection across paragraphs retains direction through I
   });
   for(let i=0;i<10;i++)await page.keyboard.press('Shift+ArrowLeft');
   const backward=await surface.evaluate(async editor=>{
-    const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-widgets-v1');
+    const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
     const selection=window.getSelection();
     const block=node=>(node?.nodeType===Node.ELEMENT_NODE?node:node?.parentElement)?.closest('[data-rich-block]')?.textContent;
     return {text:selection?.toString(),format:getRichTextFormattingSelection(editor),anchor:block(selection?.anchorNode),
@@ -94,7 +94,7 @@ test('Rich Text keyboard selection across paragraphs retains direction through I
   await page.getByRole('button',{name:'Dőlt',exact:true}).click();
   assert.deepEqual(await surface.locator('em').allTextContents(),['Beta','Gamma']);
   const restored=await surface.evaluate(async editor=>{
-    const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-widgets-v1');
+    const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
     const native=window.getSelection(),block=node=>(node?.nodeType===Node.ELEMENT_NODE?node:node?.parentElement)?.closest('[data-rich-block]')?.textContent;
     return {selection:getRichTextFormattingSelection(editor),anchor:block(native?.anchorNode),focus:block(native?.focusNode)};
   });
@@ -107,7 +107,7 @@ test('Rich Text keyboard selection across paragraphs retains direction through I
   assert.deepEqual(await undoSurface.locator('strong').allTextContents(),['Beta','Gamma'],'Undo removes only the latest inline mark');
   assert.equal(await undoSurface.locator('em').count(),0,'Undo must restore the prior Page Model formatting');
   const afterUndo=await undoSurface.evaluate(async editor=>{
-    const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-widgets-v1');
+    const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
     const selection=window.getSelection();
     return {text:selection?.toString(),range:getRichTextFormattingSelection(editor)};
   });
@@ -119,7 +119,7 @@ test('Rich Text keyboard selection across paragraphs retains direction through I
   await redoSurface.locator('em').first().waitFor();
   assert.deepEqual(await redoSurface.locator('em').allTextContents(),['Beta','Gamma'],'Redo reapplies the inline mark');
   const afterRedo=await redoSurface.evaluate(async editor=>{
-    const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-widgets-v1');
+    const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
     const selection=window.getSelection();
     return {text:selection?.toString(),range:getRichTextFormattingSelection(editor)};
   });

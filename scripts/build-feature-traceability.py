@@ -87,6 +87,23 @@ EXACT_SOURCES['WEB-032'] = SOURCES['WEB'] + [
  'public/editor-v2/core/authored-modal.js','public/assets/page-renderer.js'
 ]
 EXACT_SOURCES['SEC-005'] += ['public/editor-v2/core/authored-provider-content.js','public/editor-v2/core/authored-creator-widgets.js','src/routes/admin/media.ts']
+# Advanced editor slices: versioned detached sections, canonical form styling,
+# and typed Twitch public reads are source-level partials, not master sync or
+# general dynamic-binding certification.
+PARTIAL['DSN'] += [10, 11]
+PARTIAL['DYN'] += [2]
+BLOCK_SOURCES = ['public/editor-v2/core/design-system/block-catalog.js','public/editor-v2/core/editor-blocks.js','public/editor-v2/core/commands.js','public/editor-v2/core/capability-matrix.js','public/editor-v2/app.js','public/assets/page-renderer.js']
+FORM_APPEARANCE_SOURCES = ['public/editor-v2/core/form-appearance.js','public/editor-v2/ui/form-appearance-inspector.js','public/editor-v2/form-appearance.css','public/editor-v2/ui/forms-inspector.js','src/core/forms-contract.ts','public/editor-v2/app.js','public/assets/page-renderer.js']
+LIVE_SOURCES = ['src/core/creator-live.ts','src/routes/public/creator-live.ts','src/index.ts','public/editor-v2/core/authored-live-content.js','public/editor-v2/live-content.css','public/assets/page-renderer.js','public/editor-v2/core/authored-content.js']
+for requirement in ['DSN-010','DSN-011']:
+    EXACT_SOURCES[requirement] = BLOCK_SOURCES
+EXACT_SOURCES['EDT-015'] += BLOCK_SOURCES + ['public/editor-v2/ui/forms-inspector.js']
+EXACT_SOURCES['EDT-019'] += FORM_APPEARANCE_SOURCES
+EXACT_SOURCES['WEB-020'] += FORM_APPEARANCE_SOURCES
+EXACT_SOURCES['EDT-020'] = SOURCES['EDT'] + LIVE_SOURCES
+EXACT_SOURCES['EDT-013'] = SOURCES['EDT'] + ['tests/browser/editor-selection-draft-guard.test.js']
+for requirement in ['DYN-002','DYN-005','DYN-006','DYN-007']:
+    EXACT_SOURCES[requirement] = list(dict.fromkeys(SOURCES['DYN'] + LIVE_SOURCES))
 EXACT_TESTS = {
  'WEB-029':['tests/public-page-catalog.test.js','public/editor-v2/tests/authored-navigation.test.js','tests/browser/editor-authored-navigation.test.js'],
 
@@ -97,6 +114,20 @@ EXACT_TESTS = {
  'WEB-020':['tests/forms-contract.test.js','tests/forms-routes.test.js','tests/forms-retention.test.js','tests/forms-public-uploads.test.js','tests/forms-upload-admin.test.js','tests/forms-upload-policy.test.js','tests/forms-upload-migration-candidate.test.js','tests/browser/editor-form-public-page.test.js','tests/browser/editor-forms-inspector.test.js','tests/browser/editor-forms-uploads.test.js','tests/browser/editor-forms-publication-flow.test.js','tests/browser/admin-forms-inbox.test.js'],
  'EDT-042':['tests/browser/editor-diagnostics-redaction.test.js','tests/browser/editor-page-load-recovery.test.js'],
 }
+BLOCK_TESTS = ['public/editor-v2/tests/editor-blocks.test.js','tests/browser/editor-blocks.test.js']
+FORM_TESTS = ['tests/forms-palette-contract.test.js','tests/forms-routes.test.js','public/editor-v2/tests/form-appearance.test.js','tests/browser/editor-form-field-palette.test.js','tests/browser/editor-form-appearance.test.js']
+LIVE_TESTS = ['tests/creator-live-route.test.js','public/editor-v2/tests/authored-live-content.test.js','tests/browser/editor-live-content.test.js']
+for requirement in ['DSN-010','DSN-011','EDT-015']:
+    EXACT_TESTS[requirement] = BLOCK_TESTS + (['tests/browser/editor-element-insertion.test.js','tests/editor-palette-capability.test.js','public/editor-v2/tests/authored-widget-contract.test.js','tests/browser/editor-form-field-palette.test.js'] if requirement == 'EDT-015' else [])
+EXACT_TESTS['WEB-020'] += FORM_TESTS
+EXACT_TESTS['EDT-019'] = FORM_TESTS + ['tests/browser/editor-structured-content.test.js','tests/browser/editor-modal.test.js']
+EXACT_TESTS['EDT-013'] = ['tests/browser/editor-selection-draft-guard.test.js','tests/browser/editor-selection-breadcrumb.test.js','tests/browser/editor-inspector-richtext-controls.test.js']
+for requirement in ['EDT-020','DYN-002','DYN-005','DYN-006','DYN-007']:
+    EXACT_TESTS[requirement] = LIVE_TESTS + ['public/editor-v2/tests/schedule-source.test.js']
+# Preserve every referenced existing check and avoid repeated source paths.
+for entries in (EXACT_SOURCES, EXACT_TESTS):
+    for key, paths in entries.items():
+        entries[key] = list(dict.fromkeys(paths))
 TEST_GLOBS = {
  'ADM':['tests/admin-home*'], 'WEB':['tests/f1-1-*','tests/f0-3-route*','tests/web013-runtime*'],
  'EDT':['public/editor-v2/tests/*.test.js','tests/browser/editor-*.test.js','tests/editor-*.test.js','tests/f0-3-route*'],
@@ -129,7 +160,10 @@ def build(root=ROOT):
         prefix,number = row['id'].split('-'); partial = int(number) in PARTIAL.get(prefix,[])
         cells,source = contracts[row['id']]
         implementation = EXACT_SOURCES.get(row['id'], SOURCES.get(prefix,[])) if partial else []
-        tests = EXACT_TESTS.get(row['id'], sorted({str(p.relative_to(root)) for g in TEST_GLOBS.get(prefix,[]) for p in root.glob(g) if p.is_file()})) if partial else []
+        default_tests = sorted({str(p.relative_to(root)) for g in TEST_GLOBS.get(prefix,[]) for p in root.glob(g) if p.is_file()})
+        tests = EXACT_TESTS.get(row['id'], default_tests) if partial else []
+        if partial and row['id'] in ['EDT-013','EDT-015','EDT-019','EDT-020','DYN-002','DYN-005','DYN-006','DYN-007']:
+            tests = list(dict.fromkeys(default_tests + tests))
         features.append({**row,'surface':cells[1],'owner':cells[2],'positive_acceptance':cells[3],
           'negative_acceptance':cells[4],'dependencies':cells[5],'contract_source':source,
           'source_status':'PARTIAL_SOURCE' if partial else 'UNVERIFIED',

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {CONTENT_FIELDS,contentProperties,normalizeElementContent,getPublicationContentGuidance,authoredNodeHtml,validateElementContent} from '../core/authored-content.js?v=20261202-editor-widgets-v1';
-import {creatorWidgetDefaults,creatorWidgetRenderedImageReference} from '../core/authored-creator-widgets.js?v=20261202-editor-widgets-v1';
+import {CONTENT_FIELDS,contentProperties,normalizeElementContent,getPublicationContentGuidance,authoredNodeHtml,validateElementContent} from '../core/authored-content.js?v=20261202-editor-advanced-v1';
+import {creatorWidgetDefaults,creatorWidgetRenderedImageReference} from '../core/authored-creator-widgets.js?v=20261202-editor-advanced-v1';
 
 const asset='11111111-2222-4333-8444-555555555555';
 const node=(type,props={})=>({id:'widget/'+type,type,metadata:{contentVersion:1},props});
@@ -85,4 +85,38 @@ test('public media path helper mirrors only renderer-used bounded creator widget
     assert.equal(creatorWidgetRenderedImageReference(type,{items:[{...row,alt:' '}]},'props.items[0].imageAssetId',asset),false);
   }
   for(const type of ['text','community','support','business','sanci-button'])assert.equal(creatorWidgetRenderedImageReference(type,row,'props.imageAssetId',asset),false);
+});
+
+test('sponsor layout options retain the legacy grid and add only typed, bounded single-list strip controls',()=>{
+  const items=Array.from({length:5},(_,i)=>({title:'Valódi partner '+i,href:'/p/partner-'+i,target:'_blank',...(i===0?{imageAssetId:asset,alt:'Partnerlogó'}:{})}));
+  const legacy=h('sponsor',{items});
+  assert.match(legacy,/class="creator-widget-grid"/);
+  assert.doesNotMatch(legacy,/creator-sponsor-strip/);
+  for(const [layout,moving] of [['strip',false],['marquee',true]]){
+    const props={items,sponsorLayout:layout,sponsorCardWidth:'wide',sponsorMotionSpeed:'fast',sponsorMotionDirection:'right'};
+    assert.equal(getPublicationContentGuidance(node('sponsor',props)),null);
+    assert.doesNotThrow(()=>validateElementContent(node('sponsor',props)));
+    const html=h('sponsor',props);
+    assert.match(html,new RegExp(`data-sponsor-layout="${layout}" data-sponsor-speed="fast" data-sponsor-direction="right"`));
+    assert.match(html,/--creator-sponsor-card-width:18rem/);
+    assert.match(html,/role="region"[^>]+tabindex="0"/);
+    const trackId=html.match(/<div id="([^"]+)" class="creator-sponsor-viewport"/)?.[1];
+    assert.ok(trackId);assert.ok(html.includes('aria-controls="'+trackId+'"'));
+    assert.equal(html.includes('data-sponsor-toggle'),moving);
+    assert.equal((html.match(/<li class="creator-widget-card">/g)||[]).length,5);
+    for(let i=0;i<5;i++)assert.equal(html.split(`href="/p/partner-${i}"`).length,2,'each real link is rendered exactly once');
+    assert.equal((html.match(/rel="noopener noreferrer sponsored"/g)||[]).length,5);
+    assert.equal((html.match(/<img /g)||[]).length,1);assert.match(html,new RegExp('/media/'+asset));
+    assert.equal(creatorWidgetRenderedImageReference('sponsor',props,'props.items[0].imageAssetId',asset),true);
+    const editor=h('sponsor',props,{editor:true});assert.match(editor,/data-sponsor-editor="1"/);
+    assert.doesNotMatch(editor,/data-sponsor-toggle|data-sponsor-prev|data-sponsor-next/);
+    assert.match(editor,new RegExp('/api/admin/media\\?id='+asset));
+  }
+  for(const key of ['sponsorLayout','sponsorCardWidth','sponsorMotionSpeed','sponsorMotionDirection']){
+    const invalid={items,sponsorLayout:'marquee',[key]:'x" onerror="1'};
+    assert.throws(()=>normalizeElementContent(node('sponsor'),{[key]:invalid[key]}));
+    assert.equal(getPublicationContentGuidance(node('sponsor',invalid))?.fieldKey,key);
+    assert.doesNotMatch(h('sponsor',invalid),/onerror=|x"/);
+  }
+  assert.doesNotMatch(h('sponsor',{sponsorLayout:'marquee'}),/creator-sponsor-strip|data-sponsor-toggle|<a /);
 });

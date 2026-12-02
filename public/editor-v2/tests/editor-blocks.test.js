@@ -1,0 +1,215 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {listEditorBlocks,instantiateEditorBlock,captureEditorBlock} from '../core/editor-blocks.js?v=20261202-editor-advanced-v1';
+import {isDetachedReusableBlock} from '../core/design-system/block-catalog.js?v=20261202-editor-advanced-v1';
+import {createNode,createDocument,createPage,canContain} from '../core/schema.js?v=20261202-editor-advanced-v1';
+import {createEditorState,activePage} from '../core/state.js?v=20261202-editor-advanced-v1';
+import {execute} from '../core/commands.js?v=20261202-editor-advanced-v1';
+import {hasPublicNodeCapability} from '../core/capability-matrix.js?v=20261202-editor-advanced-v1';
+import {assertValidEditorDocument} from '../core/validation.js?v=20261202-editor-advanced-v1';
+import {validatePageForPublication} from '../core/authored-content.js?v=20261202-editor-advanced-v1';
+import {resolveResponsiveValue} from '../core/responsive.js?v=20261122-edt024-responsive-prototype-safety-v1';
+
+const action=(state,type,payload)=>execute(state,{type,payload});
+const stateAtSite=(siteId='site-blocks')=>{
+  const document=createDocument(createPage(),{modern:true});
+  document.siteId=siteId;
+  return createEditorState(document);
+};
+const inserted=(state,templateId,parentId,index)=>{
+  action(state,'block.insert',{templateId,parentId,index});
+  return activePage(state).nodes[state.selection.primaryId];
+};
+const nodesBelow=(page,rootId)=>{
+  const visit=id=>[page.nodes[id],...page.nodes[id].children.flatMap(visit)];
+  return visit(rootId);
+};
+const assertUnchanged=(state,callback,message)=>{
+  const before=structuredClone({document:state.document,selection:state.selection,history:state.history,persistence:state.persistence});
+  assert.throws(callback,message);
+  assert.deepEqual({document:state.document,selection:state.selection,history:state.history,persistence:state.persistence},before);
+};
+
+test('detached block catalog lists eight immutable safe patterns with new IDs each time',()=>{
+  const listed=listEditorBlocks();
+  assert.deepEqual(listed.map(item=>item.id),[
+    'creator-hero','schedule-board','content-grid','creator-about','community-callout','partner-intro','creator-faq','creator-footer'
+  ]);
+  assert.ok(listed.every(item=>item.version===1&&item.schemaVersion===1&&item.preview.every(line=>typeof line==='string')));
+  listed[0].preview[0]='mutated';
+  assert.equal(listEditorBlocks()[0].preview[0],'Játék. Élmény. Közösség.');
+  for(const entry of listEditorBlocks()){
+    const first=instantiateEditorBlock(entry.id),second=instantiateEditorBlock(entry.id);
+    const root=first.nodes[first.rootId];
+    assert.equal(root.parentId,null);
+    assert.ok(isDetachedReusableBlock(root),entry.id);
+    assert.equal(root.metadata.blockTemplateId,entry.id);
+    assert.ok(Object.keys(first.nodes).every(id=>!Object.hasOwn(second.nodes,id)),entry.id);
+    for(const node of Object.values(first.nodes)){
+      assert.ok(hasPublicNodeCapability(node),node.type);
+      assert.equal(node.component,null,'the copy is never linked to a master record');
+      assert.ok(!node.props?.href||node.props.href==='/',node.props?.href);
+      assert.equal(node.props?.assetId,undefined,'template invents no media asset');
+      assert.equal(node.props?.src,undefined,'template invents no remote media');
+      assert.equal(node.type==='schedule'||node.metadata.contentVersion===1,true);
+      for(const childId of node.children){
+        const child=first.nodes[childId];
+        assert.equal(child.parentId,node.id);
+        assert.equal(canContain(node,child.type),true);
+      }
+    }
+  }
+  assert.throws(()=>instantiateEditorBlock('unknown'),/Ismeretlen/);
+  assert.throws(()=>instantiateEditorBlock('__proto__'),/Ismeretlen/);
+});
+
+test('each insertion is one canonical history operation: all eight compose into a publishable draft',()=>{
+  const state=stateAtSite();
+  const original=structuredClone(state.document);
+  const hero=inserted(state,'creator-hero');
+  const grid=nodesBelow(activePage(state),hero.id).find(node=>node.name==='Nyitóblokk elrendezése');
+  assert.equal(resolveResponsiveValue(grid.responsive,'gridTemplateColumns','mobile').value,'minmax(0, 1fr)');
+  const cta=nodesBelow(activePage(state),hero.id).find(node=>node.type==='button');
+  assert.equal(cta.interactions[0].action,'scroll-to');
+  assert.equal(activePage(state).nodes[cta.interactions[0].targetId].name,'Közösségi tér');
+  assert.equal(state.history.past.length,1);
+  assert.equal(state.history.past[0].action.type,'block.insert');
+  assert.equal(state.document.revision,1);
+  assert.equal(state.persistence.dirty,true);
+  assert.equal(activePage(state).status,'draft');
+  assert.deepEqual(state.selection.ids,[hero.id]);
+  action(state,'history.undo');
+  assert.deepEqual(state.document,original);
+  assert.equal(state.selection.primaryId,null);
+  action(state,'history.redo');
+  assert.equal(state.selection.primaryId,hero.id);
+  for(const template of listEditorBlocks().slice(1))inserted(state,template.id);
+  const schedule=Object.values(activePage(state).nodes).find(node=>node.type==='schedule');
+  assert.equal(schedule.props.schedule.mode,'upcoming');
+  assert.equal(schedule.props.schedule.limit,6);
+  assert.deepEqual(schedule.dataBindings.schedule,{source:'schedule_items',version:1});
+  assert.equal(state.history.past.length,8);
+  assert.equal(state.document.revision,8);
+  assert.doesNotThrow(()=>assertValidEditorDocument(state.document));
+  assert.doesNotThrow(()=>validatePageForPublication(activePage(state)));
+  assert.equal(activePage(state).status,'draft','insertion does not change publication status');
+});
+
+test('section snapshots are detached, same-site, independent copies with all internal targets remapped',()=>{
+  const state=stateAtSite();
+  const source=inserted(state,'creator-hero');
+  const sourceNodes=nodesBelow(activePage(state),source.id);
+  const caption=sourceNodes.find(node=>node.name==='Játék. Élmény. Közösség.');
+  const panel=sourceNodes.find(node=>node.name==='Közösségi tér');
+  action(state,'accessibility.set',{nodeId:panel.id,patch:{id:'community-panel'}});
+  action(state,'element.add',{type:'link',parentId:source.id,authored:true,props:{text:'Panel',href:'#community-panel'}});
+  const oldLink=activePage(state).nodes[state.selection.primaryId];
+  const snapshot=captureEditorBlock(state.document,source.id,{siteId:state.document.siteId});
+  assert.equal(snapshot.name,source.name);
+  const snapshotBytes=JSON.stringify(snapshot);
+  const oldRevision=state.document.revision;
+  action(state,'content.properties.set',{nodeId:caption.id,patch:{text:'Módosított forrás'}});
+  const samePage=activePage(state);
+  action(state,'block.insert-custom',{snapshot,siteId:state.document.siteId,parentId:samePage.rootId,index:0});
+  const copy=activePage(state).nodes[state.selection.primaryId],copyNodes=nodesBelow(activePage(state),copy.id);
+  assert.equal(copy.type,'custom');
+  assert.ok(isDetachedReusableBlock(copy));
+  assert.equal(activePage(state).nodes[samePage.rootId].children[0],copy.id);
+  assert.equal(copyNodes.length,sourceNodes.length+2,'every captured element plus wrapper is present');
+  assert.ok(copyNodes.every(node=>!Object.hasOwn(snapshot.clipboard.nodes,node.id)));
+  const copiedCaption=copyNodes.find(node=>node.name===caption.name);
+  assert.equal(copiedCaption.props.text,'Játék. Élmény. Közösség.');
+  assert.equal(activePage(state).nodes[caption.id].props.text,'Módosított forrás');
+  const copiedPanel=copyNodes.find(node=>node.name===panel.name),copiedLink=copyNodes.find(node=>node.type==='link');
+  assert.notEqual(copiedPanel.accessibility.id,'community-panel');
+  assert.equal(copiedLink.props.href,'#'+copiedPanel.accessibility.id);
+  assert.equal(activePage(state).nodes[oldLink.id].props.href,'#community-panel');
+  const copiedButton=copyNodes.find(node=>node.type==='button');
+  assert.equal(copiedButton.interactions[0].targetId,copiedPanel.id);
+  assert.equal(state.document.revision,oldRevision+2,'capture did not modify the source');
+  assert.equal(JSON.stringify(snapshot),snapshotBytes,'insertion never consumes or mutates a snapshot');
+  const copiedId=copy.id;
+  action(state,'history.undo');
+  assert.equal(activePage(state).nodes[copiedId],undefined);
+  action(state,'history.redo');
+  assert.equal(state.selection.primaryId,copiedId);
+  assert.doesNotThrow(()=>validatePageForPublication(activePage(state)));
+
+  const destination=stateAtSite(state.document.siteId);
+  action(destination,'block.insert-custom',{snapshot,siteId:destination.document.siteId});
+  const destinationRoot=activePage(destination).nodes[destination.selection.primaryId];
+  const destinationNodes=nodesBelow(activePage(destination),destinationRoot.id);
+  assert.equal(destinationRoot.type,'custom');
+  assert.ok(destinationNodes.every(node=>!samePage.nodes[node.id]));
+  assert.equal(destinationNodes.find(node=>node.type==='button').interactions[0].targetId,
+    destinationNodes.find(node=>node.name===panel.name).id);
+  assert.equal(destinationNodes.find(node=>node.type==='link').props.href,
+    '#'+destinationNodes.find(node=>node.name===panel.name).accessibility.id);
+  assert.doesNotThrow(()=>assertValidEditorDocument(destination.document));
+  assert.doesNotThrow(()=>validatePageForPublication(activePage(destination)));
+});
+
+test('invalid targets, unscoped or foreign sites, forged legacy markers, and corrupt snapshots fail atomically',()=>{
+  const state=stateAtSite(),root=activePage(state).rootId;
+  assertUnchanged(state,()=>action(state,'element.add',{type:'component',parentId:root,authored:true}),/kész blokk/);
+  assertUnchanged(state,()=>action(state,'element.add',{type:'custom',parentId:root,authored:true}),/kész blokk/);
+  assert.equal(hasPublicNodeCapability(createNode('component')),false);
+  assert.equal(hasPublicNodeCapability(createNode('custom',{metadata:{contentVersion:1},children:['child']})),false);
+  assert.equal(hasPublicNodeCapability(createNode('component',{metadata:{contentVersion:1,detachedBlockVersion:1,blockKind:'template',blockTemplateId:'unknown'},children:['child']})),false);
+  const source=inserted(state,'creator-hero');
+  const snapshot=captureEditorBlock(state.document,source.id);
+  const text=nodesBelow(activePage(state),source.id).find(node=>node.type==='text');
+  assertUnchanged(state,()=>inserted(state,'creator-faq',text.id),/nem fogadja/);
+  assertUnchanged(state,()=>action(state,'block.insert-custom',{snapshot,parentId:text.id}),/nem fogadja/);
+  action(state,'element.lock.set',{nodeId:source.id,locked:true});
+  assertUnchanged(state,()=>inserted(state,'creator-faq',source.id),/locked/);
+  assertUnchanged(state,()=>action(state,'block.insert-custom',{snapshot,parentId:source.id}),/locked/);
+  assert.throws(()=>captureEditorBlock(state.document,source.id),/zárolt/);
+  assert.throws(()=>captureEditorBlock(state.document,text.id),/zárolt/);
+  action(state,'element.lock.set',{nodeId:source.id,locked:false});
+  assert.throws(()=>captureEditorBlock(state.document,root),/Jelölj ki/);
+  assert.throws(()=>captureEditorBlock(state.document,source.id,{siteId:'another-site'}),/webhely-azonosító/);
+
+  const other=stateAtSite('another-site');
+  assertUnchanged(other,()=>action(other,'block.insert-custom',{snapshot}),/webhelyen/);
+  assertUnchanged(other,()=>action(other,'block.insert-custom',{snapshot,siteId:state.document.siteId}),/webhely-azonosító/);
+  const noSite=stateAtSite(null);
+  assertUnchanged(noSite,()=>action(noSite,'block.insert-custom',{snapshot}),/webhely-azonosító/);
+
+  const corrupt=structuredClone(snapshot),oldRoot=corrupt.clipboard.rootIds[0];
+  corrupt.clipboard.nodes[oldRoot].children.push(oldRoot);
+  assertUnchanged(state,()=>action(state,'block.insert-custom',{snapshot:corrupt}),/sérült/);
+  const orphaned=structuredClone(snapshot),orphan=createNode('text');
+  orphaned.clipboard.nodes[orphan.id]=orphan;
+  assertUnchanged(state,()=>action(state,'block.insert-custom',{snapshot:orphaned}),/árva/);
+  const tooBig=structuredClone(snapshot);
+  for(let i=0;i<200;i++){const node=createNode('text');tooBig.clipboard.nodes[node.id]=node;}
+  assertUnchanged(state,()=>action(state,'block.insert-custom',{snapshot:tooBig}),/200/);
+  const external=structuredClone(snapshot),button=Object.values(external.clipboard.nodes).find(node=>node.type==='button');
+  button.interactions[0].targetId='other-page-node';
+  assertUnchanged(state,()=>action(state,'block.insert-custom',{snapshot:external}),/blokkon belül/);
+  // A standalone CTA whose target sits outside the selection is not a reusable block.
+  assert.throws(()=>captureEditorBlock(state.document,button.id),/blokkon belül/);
+});
+
+test('capture admission bounds the selection before making a reusable clone',()=>{
+  function fixture({count,textLength=1,locked=false}){
+    const document=createDocument(createPage());
+    document.siteId='bounded-site';
+    const page=document.pages[document.activePageId],root=page.nodes[page.rootId];
+    const section=createNode('section',{name:'Kijelölés',parentId:root.id});
+    page.nodes[section.id]=section;root.children.push(section.id);
+    for(let i=0;i<count;i++){
+      const child=createNode('text',{parentId:section.id,props:{text:'s'.repeat(textLength)},locked:locked&&i===0});
+      page.nodes[child.id]=child;section.children.push(child.id);
+    }
+    assert.doesNotThrow(()=>assertValidEditorDocument(document));
+    return {document,section};
+  }
+  const many=fixture({count:200}); // wrapper itself is the 201st element
+  assert.throws(()=>captureEditorBlock(many.document,many.section.id),/200/);
+  const bytes=fixture({count:35,textLength:19_000});
+  assert.throws(()=>captureEditorBlock(bytes.document,bytes.section.id),/túl nagy/);
+  const locked=fixture({count:1,locked:true});
+  assert.throws(()=>captureEditorBlock(locked.document,locked.section.id),/zárolt/);
+});

@@ -96,6 +96,8 @@ export const NODE_TYPES = Object.freeze({
 });
 
 const LEAF_TYPES = new Set([
+  NODE_TYPES.LIVE,
+  NODE_TYPES.STREAM_COUNT,
   NODE_TYPES.HEADING,
   NODE_TYPES.TEXT,
   NODE_TYPES.RICHTEXT,

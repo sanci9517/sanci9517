@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {navigationFields,navigationDefaults,navigationIssue,navigationHtml,normalizePageCatalog,matchPublishedPages} from '../core/authored-navigation.js?v=20261202-editor-widgets-v1';
-import {validatedLinkHref} from '../core/richtext-links.js?v=20261202-editor-widgets-v1';
+import {validatedLinkHref} from '../core/richtext-links.js?v=20261202-editor-advanced-v1';
 const esc=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const safeHref=value=>{try{return validatedLinkHref(value)}catch{return ''}};
 const hasText=value=>typeof value==='string'?Boolean(value.trim()):typeof value==='number'&&Number.isFinite(value);

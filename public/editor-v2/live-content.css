@@ -1,0 +1,18 @@
+/* An ordinary accessible authored block; typography/colour can be inherited
+   from the surrounding Page Model. No provider assets or network fonts. */
+.creator-live-widget{display:grid;gap:.65em;color:inherit;min-width:0;max-width:100%;overflow-wrap:anywhere;line-height:1.5}
+.creator-live-heading,.creator-live-actions{display:flex;align-items:center;gap:.6em;flex-wrap:wrap;min-width:0}
+.creator-live-heading strong{font-size:1.125em;min-width:0}
+.creator-live-provider,.creator-live-notice{font-size:.875em;opacity:.85}
+.creator-live-provider{margin-inline-start:auto;border:1px solid currentColor;border-radius:20px;padding:0 .6em}
+.creator-live-channel,.creator-live-result{margin:0}
+.creator-live-channel{font-size:.9em}
+.creator-live-dot{height:.75em;width:.75em;flex:0 0 .75em;background:#8b99a7;border-radius:50%;outline:1px solid currentColor;outline-offset:2px}
+.creator-live-widget[data-creator-live-state="live"] .creator-live-dot{background:#1eae73}
+.creator-live-widget[data-creator-live-state="stale"] .creator-live-dot{background:#e5a944}
+.creator-live-result{font-weight:600;min-height:1.5em}
+.creator-live-refresh,.creator-live-link{font:inherit;color:inherit;min-height:44px;padding:.5em .9em;display:inline-flex;align-items:center;justify-content:center;max-width:100%;border:1px solid currentColor;border-radius:.5em;background:transparent;text-decoration:none;text-align:center;overflow-wrap:anywhere}
+.creator-live-link{text-decoration:underline;text-underline-offset:.2em}
+.creator-live-refresh{cursor:pointer;background:color-mix(in srgb,currentColor 8%,transparent)}
+.creator-live-refresh:focus-visible,.creator-live-link:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.creator-live-refresh[aria-disabled="true"],.creator-live-refresh:disabled{opacity:.7;cursor:default}

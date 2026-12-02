@@ -4,9 +4,9 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
 import { chromium } from 'playwright';
-import { createDocument } from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
-import { createEditorState, activePage } from '../../public/editor-v2/core/state.js?v=20261202-editor-widgets-v1';
-import { execute } from '../../public/editor-v2/core/commands.js?v=20261202-editor-widgets-v1';
+import { createDocument } from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
+import { createEditorState, activePage } from '../../public/editor-v2/core/state.js?v=20261202-editor-advanced-v1';
+import { execute } from '../../public/editor-v2/core/commands.js?v=20261202-editor-advanced-v1';
 
 test('EDT-040 motion controls are visible, typed, allowlisted and reduced-motion safe', async t => {
   const state = createEditorState(createDocument());
