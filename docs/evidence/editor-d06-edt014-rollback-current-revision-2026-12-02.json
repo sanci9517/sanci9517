@@ -3,8 +3,8 @@
   "kind": "scoped-editor-runtime-regression-and-release-evidence",
   "plan_cursor": "77.44.7.D",
   "feature": "EDT-014 fresh revision cursor for draft rollback after save/publish",
-  "status": "AUTOMATED_ACCEPTANCE_PASS; RELEASE_PENDING",
-  "observed_at_utc": "2026-12-02T19:33Z",
+  "status": "AUTOMATED_ACCEPTANCE_PASS; EXACT_SHA_BUILD_DEPLOY_PRODUCTION_SMOKE_PASS; GITHUB_RELEASE_WORKFLOWS_PASS; NOT_CERTIFIED",
+  "observed_at_utc": "2026-12-02T19:38Z",
   "defect": {
     "description": "After one or more successful page saves or publishes, rollbackToRevision() used revisionHistory[0] from the page-load snapshot as expectedVersion. Because save() updated page metadata but not the in-memory revision list, the UI sent a stale expectedVersion and the route correctly returned REVISION_CONFLICT for a valid rollback.",
     "fix": "On each successful Save/Publish response for the still-active page, prepend its committed revisionId/version/note and cap the in-memory list at 30. A response for a page that is no longer active does not alter the current page revision list.",
@@ -34,7 +34,9 @@
     "traceability": "PASS: scripts/build-feature-traceability.py --check, 396/396; acceptance NOT_CERTIFIED.",
     "migration_safety": "PASS: deploy:safe migration-safety gate; no D1 migration is applied.",
     "wrangler_dry_run": "PASS: Wrangler 4.130.0 read 244 public assets (751.67 KiB / 183.17 KiB gzip); dry-run exited 0 and performed no deployment.",
-    "full_browser_suite": "NOT RUN; targeted changed regression only."
+    "full_browser_suite": "NOT RUN; targeted changed regression only.",
+    "production_smoke": "PASS: exact-SHA health and Editor asset requests returned HTTP 200; downloaded app.js and index.html SHA-256 matched the committed local assets.",
+    "github_release_workflows": "PASS: exact-SHA GitHub Actions runs Canonical Creator Platform Plan #1256 (46953555058), Twitch Integration Check #2942 (46953555141), and Production Worker source smoke #348 (46953555360) completed successfully. Combined commit status API returned zero status contexts; full editor layout suite remains NOT RUN."
   },
   "production_preflight": {
     "method": "Cloudflare D1 Query API, SELECT-only; no remote migration listing",
@@ -58,12 +60,40 @@
     "all_dependencies": "5 high findings in the development/build-tool dependency tree (miniflare, sharp, undici, wrangler, ws); npm reports no automatic fix for direct wrangler/miniflare/sharp. No dependency change made in this scoped fix."
   },
   "release": {
-    "runtime_commit": "PENDING",
-    "fast_forward_push": "PENDING",
-    "hosted_ci": "PENDING",
-    "cloudflare_build": "PENDING",
-    "production_health_asset_smoke": "PENDING",
-    "production_traffic": "PENDING"
+    "runtime_commit": "485183c443ecf7dd88bba11f7eab9e8890f237c9",
+    "fast_forward_push": "PASS: normal fast-forward to origin/v2/foundation; observed remote ref at runtime commit before follow-up documentation commit.",
+    "hosted_ci": "Relevant exact-SHA GitHub workflows passed: Canonical Creator Platform Plan, Twitch Integration Check, Production Worker source smoke. No full Editor layout GitHub CI run observed; full browser suite NOT RUN.",
+    "cloudflare_build": {
+      "id": "08ddb5f0-e909-43d7-baf0-23d3fa4812fe",
+      "status": "success",
+      "source_sha": "485183c443ecf7dd88bba11f7eab9e8890f237c9",
+      "branch": "v2/foundation",
+      "started_at_utc": "2026-12-02T19:34:55Z",
+      "finished_at_utc": "2026-12-02T19:35:48Z"
+    },
+    "production_health_asset_smoke": {
+      "status": "PASS",
+      "health_http_status": 200,
+      "health_body": {
+        "ok": true,
+        "service": "sanci9517-streamer-brand",
+        "version": "2.0.0",
+        "server": "cloudflare-worker"
+      },
+      "app_js_http_status": 200,
+      "app_js_sha256_local": "57adfdbd1591669d98d4d4ba0aa2876d23caa3385a69f88a3a23daa601791005",
+      "app_js_sha256_production": "57adfdbd1591669d98d4d4ba0aa2876d23caa3385a69f88a3a23daa601791005",
+      "editor_index_http_status": 200,
+      "editor_index_sha256_local": "44ffa62915b47a204e6130afed363123f58e08d6a7cb1c885ccc59f8ffcbd1d4",
+      "editor_index_sha256_production": "44ffa62915b47a204e6130afed363123f58e08d6a7cb1c885ccc59f8ffcbd1d4",
+      "release_query_sha": "485183c443ecf7dd88bba11f7eab9e8890f237c9"
+    },
+    "production_traffic": {
+      "status": "PASS",
+      "deployment_id": "3cbd7d4f-bf16-4428-b9ad-18333799d9cb",
+      "worker_version_id": "8b4a8f61-da0e-4c8b-87db-1b17db081afb",
+      "traffic_percent": 100
+    }
   },
   "scope": {
     "edt_014": "IN PROGRESS / NOT CERTIFIED",

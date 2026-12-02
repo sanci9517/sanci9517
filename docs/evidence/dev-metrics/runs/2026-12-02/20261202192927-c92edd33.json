@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261202192927-c92edd33",
+  "task": "77.44.7.D.EDT-014",
+  "trigger": "manual",
+  "started_at": "2026-12-02T19:29:27.081Z",
+  "finished_at": "2026-12-02T19:38:25.290Z",
+  "wall_seconds": 538,
+  "paused_seconds": 0,
+  "measured_seconds": 538,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "EDT-014 rollback stale expectedVersion regression fixed, tested at mobile and desktop, released to 100% Worker traffic, and exact-SHA production smoke verified.",
+  "evidence": [
+    "docs/evidence/editor-d06-edt014-rollback-current-revision-2026-12-02.json"
+  ],
+  "checks": "Chromium regression 2/2; editor unit/contracts; typecheck; public asset cache-bust 6/6; feature traceability 396/396; plan contract 17/17; canonical plan; D1 migration safety; Wrangler dry-run; exact-SHA Cloudflare build/deploy; 100% traffic; health and asset hashes; relevant GitHub workflows 3/3; full Editor layout suite not run",
+  "started_revision": "3ff9387f0041dac58535296cbfa6adc1f487375d",
+  "finished_revision": "485183c443ecf7dd88bba11f7eab9e8890f237c9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
