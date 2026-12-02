@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261202171233-f689564c",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-02T17:12:33.627Z",
+  "finished_at": "2026-12-02T17:24:39.253Z",
+  "wall_seconds": 726,
+  "paused_seconds": 0,
+  "measured_seconds": 726,
+  "status": "partial",
+  "kind": "code",
+  "summary": "18 formerly planned authored widgets; typed content commands, fresh published metadata search, native dialog, consent-based players and safe links, Creator cards and media, atomic insertion/publish boundary.",
+  "evidence": [
+    "docs/evidence/editor-authored-widgets-2026-12-02.json"
+  ],
+  "checks": "312 editor, 84 forms, 122 media, 27 publish guard, 84 web013, 15 targeted Chromium PASS; typecheck, canonical plan, dry-run, D1 SELECT preflight PASS; full acceptance not certified.",
+  "started_revision": "78b88e63f4aaea967e3e3d3ebc5a35ebeeb7795a",
+  "finished_revision": "78b88e63f4aaea967e3e3d3ebc5a35ebeeb7795a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

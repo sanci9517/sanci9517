@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {selectionBreadcrumbModel} from '../ui/selection-breadcrumb.js?v=20261202-editor-feature-batch-v1';
+import {selectionBreadcrumbModel} from '../ui/selection-breadcrumb.js?v=20261202-editor-widgets-v1';
 import {MAX_PAGE_HIERARCHY_DEPTH,MAX_PAGE_NODE_COUNT} from '../core/hierarchy-limits.js';
 
 const fixture=()=>({id:'page',rootId:'root',nodes:{

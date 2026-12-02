@@ -6,9 +6,9 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument} from '../../public/editor-v2/core/schema.js';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-feature-batch-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-feature-batch-v1';
+import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-widgets-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-widgets-v1';
 
 for(const width of [390,1366])test(`accessibility Inspector IME validation and public attributes at ${width}px`,async t=>{
  const state=createEditorState(createDocument()),pageId=state.document.activePageId,rootId=activePage(state).rootId,ids={};
@@ -110,7 +110,7 @@ for(const width of [390,1366])test(`accessibility Inspector IME validation and p
  assert.equal(await viewer.locator('#content-canvas').getAttribute('aria-label'),null);assert.equal(await viewer.locator('#content-canvas').getAttribute('lang'),null);assert.equal(await viewer.locator('#content-canvas').getAttribute('id'),'content-canvas');
  if(width===390){
   const recovery=await editor.evaluate(async()=>{
-   const {renderAccessibilityFields}=await import('/editor-v2/ui/accessibility-fields.js?v=20261202-editor-feature-batch-v1');
+   const {renderAccessibilityFields}=await import('/editor-v2/ui/accessibility-fields.js?v=20261202-editor-widgets-v1');
    const {normalizeAccessibility}=await import('/editor-v2/core/accessibility.js');const results=[];
    for(const mode of ['false','throw']){
     const original={label:'Mentett cím',id:'old-id',lang:'hu'},node={id:'recovery-a11y',type:'text',props:{},accessibility:structuredClone(original)};

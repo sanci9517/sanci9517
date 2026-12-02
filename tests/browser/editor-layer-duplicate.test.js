@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument,createNode,NODE_TYPES} from '../../public/editor-v2/core/schema.js';
+import {createDocument,createNode,NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
 
 const publicRoot=resolve(import.meta.dirname,'../../public');
 

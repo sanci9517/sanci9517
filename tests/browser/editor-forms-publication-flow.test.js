@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve } from 'node:path';
 import { chromium } from 'playwright';
-import { createDocument, createPage } from '../../public/editor-v2/core/schema.js';
+import { createDocument, createPage } from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
 
 const pageId = 'aaaaaaaa-1111-4111-8111-111111111111';
 const formId = '22222222-2222-4222-8222-222222222222';

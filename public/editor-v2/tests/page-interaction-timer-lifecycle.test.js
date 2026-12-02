@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { initContentInteractions } from '../core/authored-content.js?v=20261202-editor-feature-batch-v1';
+import { initContentInteractions } from '../core/authored-content.js?v=20261202-editor-widgets-v1';
 
 function timerFixture() {
   const callbacks = [];

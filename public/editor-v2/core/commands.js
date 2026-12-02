@@ -5,26 +5,26 @@
  * of changing the Page Model directly. Validation and history stay centralized.
  */
 
-import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js';
-import { assertValidEditorDocument } from './validation.js?v=20261202-editor-feature-batch-v1';
-import { activePage, clearSelection, setSelection } from './state.js?v=20261202-editor-feature-batch-v1';
+import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261202-editor-widgets-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261202-editor-widgets-v1';
+import { activePage, clearSelection, setSelection } from './state.js?v=20261202-editor-widgets-v1';
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js';
 import {isStructuredType,createElementContent,normalizeElementContent} from './element-content.js?v=20261125-forms-service-v1';
 import {defaultDividerStyle,normalizeDividerStyle} from './decorative-elements.js';
 import {defaultCardContent,normalizeCardContent} from './card-content.js?v=20261118-d02-card-cta-recovery-v1';
 import {defaultCountdownContent} from './countdown-content.js';
 import {defaultSocialLinks} from './social-links.js';
-import {defaultEmbedContent} from './creator-embed.js';
+import {defaultEmbedContent} from './creator-embed.js?v=20261202-editor-widgets-v1';
 import {defaultCodeSnippet} from './code-snippet.js';
-import { normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261202-editor-feature-batch-v1';
+import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261202-editor-widgets-v1';
 import {normalizeAccessibility,remapDuplicateAnchors} from './accessibility.js';
-import {normalizeStatePatch} from './state-styles.js?v=20261202-editor-feature-batch-v1';
-import { applyStyleSnapshot } from './style-snapshot.js?v=20261202-editor-feature-batch-v1';
-import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261202-editor-feature-batch-v1';
+import {normalizeStatePatch} from './state-styles.js?v=20261202-editor-widgets-v1';
+import { applyStyleSnapshot } from './style-snapshot.js?v=20261202-editor-widgets-v1';
+import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261202-editor-widgets-v1';
 import {VISIBILITY_DEVICES,normalizeVisibility} from './visibility.js';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261122-edt024-responsive-prototype-safety-v1';
-import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261202-editor-feature-batch-v1';
-import {getElementContentProfileMetadata} from './content-profiles.js?v=20261202-editor-feature-batch-v1';
+import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261202-editor-widgets-v1';
+import {getElementContentProfileMetadata} from './content-profiles.js?v=20261202-editor-widgets-v1';
 import {isNodeClipboardForPage} from './node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
 
 function requirePage(state) {
@@ -134,7 +134,7 @@ export const commands = Object.freeze({
   }),
   'selection.set': (state, { ids = [], primaryId } = {}) => { setSelection(state, ids, primaryId ?? ids.at(-1) ?? null); return state; },
   'selection.clear': (state) => { clearSelection(state); return state; },
-  'element.add': (state, { type, parentId, index, props = {}, style = {}, name, authored = false } = {}) => commit(state,{type:'element.add',payload:{type,parentId,index}},(draft)=>{if(!type)throw new Error('Element type is required');const page=requirePage(draft);const selectedParent=draft.selection.primaryId?getNode(page,draft.selection.primaryId):null;const parent=getNode(page,parentId??selectedParent?.id??page.rootId);if(!parent||parent.locked||!canContain(parent,type))throw new Error(parent?.locked?'Cannot add a child to a locked node':'Invalid parent for element');requireUnlockedAncestors(page,parent);const nodeProps=structuredClone(props);if(type==='richtext'&&!nodeProps.richText)nodeProps.richText=createEmptyRichText();if(isStructuredType(type)&&!authored)nodeProps.contentModel=normalizeElementContent(type,nodeProps.contentModel??createElementContent(type));if(!authored&&type==='badge')nodeProps.text=nodeProps.text==='Badge/Tag'?'Címke':(nodeProps.text??'Címke');if(!authored&&type==='quote'){nodeProps.text=nodeProps.text==='Quote'?'Ide írd az idézetet':(nodeProps.text??'Ide írd az idézetet');nodeProps.attribution=nodeProps.attribution??''}if(!authored&&type==='icon'){nodeProps.icon=nodeProps.icon??'star';nodeProps.label=nodeProps.label??'Csillag'}
+  'element.add': (state, { type, parentId, index, props = {}, style = {}, name, authored = false } = {}) => commit(state,{type:'element.add',payload:{type,parentId,index}},(draft)=>{if(!type)throw new Error('Element type is required');const page=requirePage(draft);const selectedParent=draft.selection.primaryId?getNode(page,draft.selection.primaryId):null;const parent=getNode(page,parentId??selectedParent?.id??page.rootId);if(!parent||parent.locked||!canContain(parent,type))throw new Error(parent?.locked?'Cannot add a child to a locked node':'Invalid parent for element');requireUnlockedAncestors(page,parent);authored=authored||AUTHORED_ONLY_CONTENT_TYPES.includes(type);const nodeProps=structuredClone(props);if(type==='richtext'&&!nodeProps.richText)nodeProps.richText=createEmptyRichText();if(isStructuredType(type)&&!authored)nodeProps.contentModel=normalizeElementContent(type,nodeProps.contentModel??createElementContent(type));if(!authored&&type==='badge')nodeProps.text=nodeProps.text==='Badge/Tag'?'Címke':(nodeProps.text??'Címke');if(!authored&&type==='quote'){nodeProps.text=nodeProps.text==='Quote'?'Ide írd az idézetet':(nodeProps.text??'Ide írd az idézetet');nodeProps.attribution=nodeProps.attribution??''}if(!authored&&type==='icon'){nodeProps.icon=nodeProps.icon??'star';nodeProps.label=nodeProps.label??'Csillag'}
 if(type==='schedule')nodeProps.schedule=normalizeScheduleConfig(nodeProps.schedule??createDefaultScheduleConfig());
 if(!authored&&type==='divider')nodeProps.decoration=normalizeDividerStyle(nodeProps.decoration??defaultDividerStyle());
 if(!authored&&type==='card')nodeProps.cardContent=normalizeCardContent(nodeProps.cardContent??defaultCardContent());

@@ -1,5 +1,6 @@
-import {getChildren} from './schema.js';
-import {getElementCapability} from './capability-matrix.js?v=20261202-editor-feature-batch-v1';
+import {getChildren} from './schema.js?v=20261202-editor-widgets-v1';
+import {AUTHORED_ONLY_CONTENT_TYPES,isAuthoredContent} from './authored-content.js?v=20261202-editor-widgets-v1';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261202-editor-widgets-v1';
 
 /** Find the first node the server will reject, following visible layer order. */
 export function firstUnsupportedPublicationNode(page){
@@ -10,7 +11,10 @@ export function firstUnsupportedPublicationNode(page){
     const node=pending.pop();
     if(!node||visited.has(node.id))continue;
     visited.add(node.id);
-    if(getElementCapability(node.type).public!=='PARTIAL')return {id:node.id,type:node.type,name:typeof node.name==='string'?node.name:''};
+    if(!hasPublicNodeCapability(node)){
+      const reason=AUTHORED_ONLY_CONTENT_TYPES.includes(node.type)?(Array.isArray(node.children)&&node.children.length?'children':!isAuthoredContent(node)?'requires-authored':null):null;
+      return {id:node.id,type:node.type,name:typeof node.name==='string'?node.name:'',...(reason?{reason}:{})};
+    }
     const children=getChildren(page,node.id);
     for(let index=children.length-1;index>=0;index--)pending.push(children[index]);
   }
@@ -26,5 +30,7 @@ function safeLabel(value){
 
 export function unsupportedPublicationMessage(node){
   const label=safeLabel(node?.name)||safeLabel(node?.type)||'ismeretlen elem';
+  if(node?.reason==='children')return `A „${label}” elemnek mentett gyermekrétegei vannak, de ez a tartalomelem nem fogad gyermekeket. A Rétegek panelen helyezd át a gyermekeket egy elrendezési tárolóba; utána külön ments és publikálj.`;
+  if(node?.reason==='requires-authored')return `A „${label}” elem régi helyőrző. A Tartalom panelen add meg az új elem adatait, majd ments és külön publikálj. Az élő oldal nem változott.`;
   return `A „${label}” elem típusa még nem publikálható. A mentett piszkozat, az élő oldal és a verzió változatlan maradt. A Rétegek panelen jelöld ki, majd töröld vagy cseréld le az elemet; utána külön publikálj.`;
 }

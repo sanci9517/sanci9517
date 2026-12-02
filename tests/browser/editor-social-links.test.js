@@ -6,9 +6,9 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument} from '../../public/editor-v2/core/schema.js';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-feature-batch-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-feature-batch-v1';
+import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-widgets-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-widgets-v1';
 
 for(const width of [390,1366])test(`Social Links Inspector keeps keyboard focus, IME drafts and publishes safe responsive navigation at ${width}px`,async t=>{
  const model=createEditorState(createDocument()),pageId=model.document.activePageId,root=activePage(model).rootId;
@@ -202,7 +202,7 @@ for(const width of [390,1366])test(`Social Links Inspector keeps keyboard focus,
  if(width===390){
   const recovery=await editor.evaluate(async()=>{
    const {renderSocialLinksInspector}=await import('/editor-v2/ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1');
-   const {renderEmbedInspector}=await import('/editor-v2/ui/creator-embed-inspector.js?v=20261202-editor-feature-batch-v1');
+   const {renderEmbedInspector}=await import('/editor-v2/ui/creator-embed-inspector.js?v=20261202-editor-widgets-v1');
    const cases=[
     {kind:'social',render:renderSocialLinksInspector,key:'socialLinks',first:'Felirat',second:'Hivatkozás URL',value:{version:1,variant:'pills',layout:'wrap',showIcons:true,items:[{id:'one',platform:'twitch',label:'Mentett cím',href:'https://twitch.tv/one',newWindow:true},{id:'two',platform:'website',label:'Másik sor',href:'https://example.com',newWindow:false}]}},
     {kind:'embed',render:renderEmbedInspector,key:'embedContent',first:'Lejátszó címe',second:'Videó URL vagy azonosító',value:{version:1,provider:'youtube',source:'M7lc1UVf-VE',title:'Mentett cím',ratio:'classic',clickToLoad:true}}

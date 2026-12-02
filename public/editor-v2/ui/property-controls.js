@@ -1,8 +1,8 @@
 import {
   normalizeInspectorValue, getInspectorValueContract, INSPECTOR_FONTS, INSPECTOR_SHADOWS
-} from '../core/property-values.js?v=20261202-editor-feature-batch-v1';
+} from '../core/property-values.js?v=20261202-editor-widgets-v1';
 import {TOKEN_SPECS,compatibleTokens,parseTokenReference,tokenReference,tokenValue,defaultTokens} from '../core/design-tokens.js';
-import {IMAGE_MIMES,mediaAssetPicker} from './element-content-controls.js?v=20261202-editor-feature-batch-v1';
+import {IMAGE_MIMES,mediaAssetPicker} from './element-content-controls.js?v=20261202-editor-widgets-v1';
 
 /** One property input. All changes go through the central command callback. */
 export function renderPropertyInput(property, label, current, onChange, {

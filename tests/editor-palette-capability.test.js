@@ -18,13 +18,13 @@ test('palette entries are unique declared node types with an available add capab
 });
 
 test('implemented partial types are discoverable and unfinished schema placeholders stay hidden',()=>{
- for(const type of ['divider','badge','quote','panel','overlay','absolute','sticky','tooltip']){
+ for(const type of ['divider','badge','quote','panel','overlay','absolute','sticky','tooltip','pagination','search','modal','youtube','twitch','vod','iframe','tiktok','discord','support','community','gamecard','gamelist','shorts','sponsor','business','about','sanci-button']){
   assert.ok(paletteTypes.includes(type),`${type} is implemented but must be discoverable`);
   assert.equal(getElementCapability(type).status,'PARTIAL');
  }
  assert.ok(!paletteTypes.includes('root'),'the page root cannot be inserted as a child');
- for(const type of ['shorts','sponsor','business','about','sanci-button']){
-  assert.ok(!paletteTypes.includes(type),`${type} has no verified creation flow`);
+ for(const type of ['input','slider','live','followers','component','custom']){
+  assert.ok(paletteTypes.includes(type),`${type} remains an explicit planned entry, not a silently inserted placeholder`);
   assert.equal(getElementCapability(type).status,'PLANNED');
  }
  for(const label of ['Divider:','"Badge/Tag":','Quote:','Panel:','Overlay:','Absolute:','Sticky:','Tooltip:'])

@@ -1,5 +1,5 @@
-import {normalizeRichText} from './schema.js';
-import {renderRichTextEditor,richTextToPlainText} from './richtext-engine.js?v=20261117-d03-invalid-media-id-guidance-v1';
+import {normalizeRichText} from './schema.js?v=20261202-editor-widgets-v1';
+import {renderRichTextEditor,richTextToPlainText} from './richtext-engine.js?v=20261202-editor-widgets-v1';
 
 /**
  * Insert a sanitized Rich Text document at the active native selection.

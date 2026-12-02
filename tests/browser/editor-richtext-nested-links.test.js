@@ -5,9 +5,9 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument,NODE_TYPES} from '../../public/editor-v2/core/schema.js';
-import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-editor-feature-batch-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-feature-batch-v1';
+import {createDocument,NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
+import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-editor-widgets-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-widgets-v1';
 
 const root=resolve(import.meta.dirname,'../../public');
 
@@ -72,7 +72,7 @@ test('Inspector links in list items and table cells match canvas and published p
 
     const selectText=async(selector,expected)=>{
       const blockRange=await editor.evaluate(async(el,{selector})=>{
-        const {getRichTextBlockSelection}=await import('/editor-v2/core/richtext-links.js');
+        const {getRichTextBlockSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-widgets-v1');
         const node=el.querySelector(selector);
         const text=document.createTreeWalker(node,NodeFilter.SHOW_TEXT).nextNode();
         el.focus();

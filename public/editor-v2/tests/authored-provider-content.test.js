@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {providerFields,providerDefaults,providerIssue,providerHtml,providerLinkUrl} from '../core/authored-provider-content.js?v=20261202-editor-widgets-v1';
+import {buildEmbedUrl,renderEmbedHtml} from '../core/creator-embed.js?v=20261202-editor-widgets-v1';
+
+const field=(key,label,type,extra)=>({key,label,type,...extra});
+const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const withProps=(type,patch={})=>({...providerDefaults(type),...patch});
+const html=(type,patch={},editor=false)=>providerHtml({type},withProps(type,patch),{esc,editor});
+
+test('all seven creator providers expose typed fields and incomplete drafts with actionable source guidance',()=>{
+  const fields=providerFields(field);
+  assert.deepEqual(Object.keys(fields),['youtube','twitch','vod','shorts','iframe','tiktok','discord']);
+  for(const [type,definitions] of Object.entries(fields)){
+    const defaults=providerDefaults(type);
+    assert.deepEqual(definitions.map(d=>d.key).sort(),Object.keys(defaults).sort());
+    assert.equal(providerIssue(type,defaults)?.field,'source');
+    assert.equal(definitions.find(d=>d.key==='source').max,2048);
+    assert.match(html(type,{},true),/visual-embed-empty/);
+    assert.doesNotMatch(html(type),/<iframe|<a[\s>]|data-embed-provider/);
+  }
+  assert.equal(providerDefaults('shorts').playerRatio,'portrait');
+  assert.deepEqual(Object.keys(fields.iframe[0].options),['youtube','twitch-live','twitch-vod','vimeo']);
+  assert.deepEqual(providerDefaults('unknown'),{});
+  assert.equal(providerIssue('unknown',{}),null);
+  assert.equal(providerHtml({type:'unknown'},{},{esc}),null);
+});
+
+test('YouTube, Twitch, VOD, Shorts and iframe use the canonical player and force click-to-load, not arbitrary embeds',()=>{
+  const cases=[
+    ['youtube',{source:'https://www.youtube.com/watch?v=dQw4w9WgXcQ&si=tracking-secret'},'youtube','dQw4w9WgXcQ','landscape'],
+    ['twitch',{source:'https://www.twitch.tv/sanci9517'},'twitch-live','sanci9517','landscape'],
+    ['vod',{source:'https://www.twitch.tv/videos/123456789?tracking=1'},'twitch-vod','123456789','landscape'],
+    ['shorts',{source:'https://youtube.com/shorts/M7lc1UVf-VE'},'youtube','M7lc1UVf-VE','portrait'],
+    ['iframe',{embedProvider:'vimeo',source:'https://player.vimeo.com/video/76979871?h=abc123&track=1'},'vimeo','https://player.vimeo.com/video/76979871?h=abc123','landscape']
+  ];
+  for(const [type,patch,provider,source,ratio] of cases){
+    const props=withProps(type,{...patch,clickToLoad:false,provider:'not-supported',title:'Videó <script>alert(1)</script>'});
+    assert.equal(providerIssue(type,props),null);
+    const publicHtml=providerHtml({type},props,{esc});
+    assert.match(publicHtml,new RegExp('visual-embed-'+ratio));
+    assert.ok(publicHtml.includes('data-embed-provider="'+provider+'"'));
+    assert.ok(publicHtml.includes('data-embed-source="'+esc(source)+'"'));
+    assert.match(publicHtml,/data-embed-click="true"/);
+    assert.match(publicHtml,/data-embed-sandbox="true"/);
+    assert.match(publicHtml,/<button type="button" class="visual-embed-load"/);
+    assert.match(publicHtml,/&lt;script&gt;/);
+    assert.doesNotMatch(publicHtml,/<script>|<iframe|(?:tracking|track)=/);
+    const canvas=providerHtml({type},props,{esc,editor:true});
+    assert.match(canvas,/data-embed-editor="true"/);
+    assert.doesNotMatch(canvas,/<button|<iframe|<a[\s>]/);
+  }
+  assert.equal(buildEmbedUrl({provider:'twitch-vod',source:'123456789'},'creator.example.com'),'https://player.twitch.tv/?video=v123456789&parent=creator.example.com&autoplay=false');
+  // Existing generic Embed nodes retain their saved activation policy.
+  const legacy=renderEmbedHtml({version:1,provider:'youtube',source:'dQw4w9WgXcQ',title:'Régi',ratio:'landscape',clickToLoad:false});
+  assert.match(legacy,/data-embed-click="false"/);
+  assert.doesNotMatch(legacy,/data-embed-sandbox|data-embed-editor/);
+});
+
+test('unsafe/missing provider values fail publication guidance and malformed public nodes stay inert',()=>{
+  const malformed={
+    youtube:['javascript:alert(1)','http://www.youtube.com/watch?v=dQw4w9WgXcQ','https://www.youtube.com.evil.example/watch?v=dQw4w9WgXcQ','https://someone:password@www.youtube.com/watch?v=dQw4w9WgXcQ','https://www.youtube.com:4443/watch?v=dQw4w9WgXcQ','<iframe src="https://youtube.com">','https://www.twitch.tv/sanci9517','https://youtu.be/dQw4w9WgXcQ\\evil'],
+    twitch:['https://www.twitch.tv/videos/123456789','https://player.twitch.tv/?channel=sanci9517','https://twitch.tv.evil.example/sanci9517'],
+    vod:['https://www.twitch.tv/sanci9517','https://example.com/videos/1'],
+    iframe:['https://example.com/iframe','data:text/html;base64,abc']
+  };
+  for(const [type,sources] of Object.entries(malformed))for(const source of sources){
+    assert.equal(providerIssue(type,withProps(type,{source}))?.field,'source',type+': '+source);
+    assert.doesNotMatch(html(type,{source}),/<iframe|<a[\s>]|data-embed-provider/);
+    assert.doesNotMatch(html(type,{source}),/password|evil.example|javascript:/);
+  }
+  assert.equal(providerIssue('iframe',withProps('iframe',{embedProvider:'__proto__',source:'dQw4w9WgXcQ'})).field,'embedProvider');
+  assert.equal(providerIssue('youtube',withProps('youtube',{source:'dQw4w9WgXcQ',title:' '})).field,'title');
+  assert.equal(providerIssue('youtube',withProps('youtube',{source:'dQw4w9WgXcQ',playerRatio:'evil'})).field,'playerRatio');
+});
+
+test('TikTok and Discord are real restricted external links, with no widget or implicit network access',()=>{
+  const valid=[
+    ['tiktok','https://tiktok.com/@sanci9517/video/123456789?tracking=yes','https://www.tiktok.com/@sanci9517/video/123456789'],
+    ['tiktok','https://www.tiktok.com/@creator','https://www.tiktok.com/@creator'],
+    ['tiktok','https://vm.tiktok.com/TestCode/','https://vm.tiktok.com/TestCode/'],
+    ['discord','https://discord.com/invite/FooBar?tracking=yes','https://discord.gg/FooBar'],
+    ['discord','https://discord.gg/Foo-Bar_2','https://discord.gg/Foo-Bar_2']
+  ];
+  for(const [type,source,canonical] of valid){
+    assert.equal(providerLinkUrl(type,source),canonical);
+    assert.equal(providerIssue(type,withProps(type,{source})),null);
+    const result=html(type,{source,title:'Kattints <b>ide</b>'});
+    assert.ok(result.includes('href="'+canonical+'"'));
+    assert.match(result,/target="_blank" rel="noopener noreferrer"/);
+    assert.match(result,/Kattints &lt;b&gt;ide&lt;\/b&gt;/);
+    assert.doesNotMatch(result,/<iframe|<script|<img|tracking=yes/);
+    assert.doesNotMatch(html(type,{source,newWindow:false}),/target="_blank"/);
+    assert.doesNotMatch(html(type,{source},true),/<a[\s>]|href=|<iframe|<script/);
+  }
+  for(const [type,source] of [
+    ['tiktok','https://tiktok.com.evil.example/@creator'],['tiktok','https://www.tiktok.com/redirect?url=https://evil.example/'],
+    ['tiktok','https://www.tiktok.com/@creator/%2f..'],['discord','https://discord.gg.evil.example/abc'],
+    ['discord','https://discord.com/channels/12345/6789'],['discord','https://discord.com/invite/%2fabc'],
+    ['discord','https://discord.gg:4443/abc'],['discord','javascript:alert(1)'],
+    ['discord','https://user@discord.gg/abc'],['tiktok','http://tiktok.com/@creator']
+  ]){
+    assert.equal(providerLinkUrl(type,source),'');
+    assert.equal(providerIssue(type,withProps(type,{source})).field,'source');
+    assert.doesNotMatch(html(type,{source}),/<a[\s>]|href=|<iframe/);
+  }
+});

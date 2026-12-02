@@ -1,0 +1,28 @@
+/* Independent authored creator widgets. Native section/article/list/link DOM
+   is shared by the Editor and visitor renderer; styling inherits Page Model
+   font/color and never requires a new component library. */
+.creator-widget{display:flex;flex-direction:column;gap:.8em;min-width:0;max-width:100%;overflow-wrap:anywhere;box-sizing:border-box}
+.creator-widget-title,.creator-widget-entry-title{margin:0;color:inherit;line-height:1.3;overflow-wrap:anywhere}
+.creator-widget-title{font-size:1.5em;font-weight:700}
+.creator-widget-entry-title{font-size:1.15em;font-weight:650}
+.creator-widget-copy{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.creator-widget-grid{display:grid;grid-template-columns:repeat(var(--creator-widget-columns,1),minmax(0,1fr));gap:12px;list-style:none;margin:0;padding:0;min-width:0}
+.creator-widget-card,.creator-widget-gamecard{min-width:0;border:1px solid currentColor;border-radius:.75em;padding:.9em;box-sizing:border-box}
+.creator-widget-card{display:flex;flex-direction:column;gap:.7em}
+.creator-widget-picture{min-width:0;aspect-ratio:16/9;overflow:hidden;border-radius:.5em;max-width:100%}
+.creator-widget-picture>img{width:100%;height:100%;display:block;object-fit:cover}
+.creator-widget-picture.creator-widget-logo{aspect-ratio:3/2;max-height:160px}
+.creator-widget-logo>img{object-fit:contain}
+.creator-widget-facts{display:flex;flex-wrap:wrap;gap:.6em 1em;margin:0}
+.creator-widget-facts>div{min-width:0;max-width:100%}
+.creator-widget-facts dt{font-size:.875em;font-weight:700}
+.creator-widget-facts dd{margin:0;overflow-wrap:anywhere}
+.creator-widget-action,.creator-widget-entry-link{box-sizing:border-box;min-height:44px;max-width:100%;overflow-wrap:anywhere}
+.creator-widget-entry-link{display:inline-flex;align-items:center;color:inherit;text-decoration:underline;text-underline-offset:.18em}
+.creator-widget-action{display:inline-flex;align-items:center;justify-content:center;align-self:flex-start;border-radius:.5em;padding:.65em 1em;background:#5737c7;color:#fff;text-decoration:none;font-weight:650;border:1px solid transparent;text-align:center;line-height:1.3}
+.creator-widget-action-outline{background:transparent;color:inherit;border-color:currentColor}
+.creator-widget-action:hover,.creator-widget-entry-link:hover{text-decoration:underline}
+.creator-widget-action:focus-visible,.creator-widget-entry-link:focus-visible{outline:2px solid currentColor;outline-offset:3px;box-shadow:0 0 0 6px #9475fa}
+.creator-widget-button{display:flex;min-width:0;max-width:100%;align-items:center}
+.creator-widget-disclosure{font-size:.85em;font-weight:700;letter-spacing:.025em;margin:0;border:1px solid currentColor;align-self:flex-start;padding:.25em .6em;border-radius:.3em}
+.creator-widget-empty{font-size:.9em;border:1px dashed currentColor;border-radius:.5em;padding:.6em;margin:0;overflow-wrap:anywhere}

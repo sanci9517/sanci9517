@@ -5,7 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument,createNode} from '../../public/editor-v2/core/schema.js';
+import {createDocument,createNode} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
 
 test('server-rejected unsupported Publish selects the node, gives recovery guidance, and keeps the saved draft clean',async t=>{
   const document=createDocument(),pageId=document.activePageId,page=document.pages[pageId];

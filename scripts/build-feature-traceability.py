@@ -28,7 +28,7 @@ SOURCES = {
  'TEAM': ['src/core/auth/site-access.ts','src/core/site-domain.ts'],
 }
 PARTIAL = {
- 'ADM': [1,3,7,8,9,10,11], 'WEB': list(range(1,15))+[16,20,28,30,31,32],
+ 'ADM': [1,3,7,8,9,10,11], 'WEB': list(range(1,15))+[16,20,28,29,30,31,32],
  'EDT': list(range(1,40))+[40,41,42,43,44], 'DSN':[1,2,4,5,6,7],
  'RES':[1,2,3,4,5,6,7,8,9,10,11,15], 'INT':list(range(1,12))+[19,20],
  'SCH':[1,2,3,5,7,8,9,10,11], 'SEC':[1,2,3,4,5,6,8,10],
@@ -64,7 +64,32 @@ EXACT_SOURCES = {
  'SEC-005':['src/core/editor-validation.ts','public/editor-v2/core/richtext-links.js','public/editor-v2/core/creator-embed.js'],
  'SEC-006':['src/core/page-redirects.ts','public/editor-v2/core/richtext-links.js'],
 }
+# 2026-12-02 authored-widget slices: partial source only; neither a dynamic
+# integration nor complete element/visitor-search acceptance is certified.
+EXACT_SOURCES['EDT-015'] += [
+ 'public/editor-v2/core/authored-content.js','public/editor-v2/core/authored-navigation.js',
+ 'public/editor-v2/core/authored-modal.js','public/editor-v2/core/authored-provider-content.js',
+ 'public/editor-v2/core/authored-creator-widgets.js','public/editor-v2/core/publication-recovery.js',
+ 'public/editor-v2/core/commands.js','src/core/editor-validation.ts',
+ 'public/editor-v2/navigation-content.css','public/editor-v2/modal-content.css','public/editor-v2/creator-widgets.css'
+]
+EXACT_SOURCES['EDT-018'] = SOURCES['EDT'] + [
+ 'public/editor-v2/core/authored-content.js','public/editor-v2/core/creator-embed.js',
+ 'public/editor-v2/core/authored-provider-content.js','public/editor-v2/core/authored-creator-widgets.js',
+ 'src/routes/admin/media.ts'
+]
+EXACT_SOURCES['EDT-019'] += ['public/editor-v2/core/authored-modal.js','public/editor-v2/modal-content.css']
+EXACT_SOURCES['WEB-029'] = ['src/routes/public/pages.ts','public/editor-v2/core/authored-navigation.js',
+ 'public/editor-v2/core/authored-content.js','public/assets/page-renderer.js','public/editor-v2/navigation-content.css']
+EXACT_SOURCES['WEB-032'] = SOURCES['WEB'] + [
+ 'src/core/editor-validation.ts','public/editor-v2/core/creator-embed.js',
+ 'public/editor-v2/core/authored-provider-content.js','public/editor-v2/core/authored-creator-widgets.js',
+ 'public/editor-v2/core/authored-modal.js','public/assets/page-renderer.js'
+]
+EXACT_SOURCES['SEC-005'] += ['public/editor-v2/core/authored-provider-content.js','public/editor-v2/core/authored-creator-widgets.js','src/routes/admin/media.ts']
 EXACT_TESTS = {
+ 'WEB-029':['tests/public-page-catalog.test.js','public/editor-v2/tests/authored-navigation.test.js','tests/browser/editor-authored-navigation.test.js'],
+
  'EDT-010':['public/editor-v2/tests/canvas-alignment.test.js','tests/browser/editor-canvas-alignment.test.js','tests/browser/editor-canvas-keyboard-move.test.js'],
  'EDT-035':['tests/browser/editor-layout.test.js'],
  'EDT-036':['tests/browser/editor-workspace-appearance.test.js'],

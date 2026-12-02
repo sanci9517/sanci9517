@@ -1,4 +1,8 @@
-import { validatedLinkHref } from './richtext-links.js?v=20261117-d03-invalid-media-id-guidance-v1';
+import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,activateNavigationContent } from './authored-navigation.js?v=20261202-editor-widgets-v1';
+import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1';
+import { providerFields,providerDefaults,providerIssue,providerHtml } from './authored-provider-content.js?v=20261202-editor-widgets-v1';
+import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml } from './authored-creator-widgets.js?v=20261202-editor-widgets-v1';
+import { validatedLinkHref } from './richtext-links.js?v=20261202-editor-widgets-v1';
 import { PAGE_ACTION_TIMER_DELAYS_MS, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261127-edt039-form-submit-registry-v1';
 import { safeContentDomId } from './element-content.js?v=20261125-forms-service-v1';
 
@@ -32,7 +36,19 @@ const externalMedia=[field('src','Külső média címe','media-url',{help:'HTTPS
 const playableAsset=(kind,label)=>field('assetId',label,'asset',{mimes:PLAYABLE_MEDIA_MIMES[kind],selectedKind:kind,help:`A kiválasztott ${kind==='video'?'videó':'hang'} a webhely hozzáférés-ellenőrzött Médiatárából töltődik be. A piszkozat mentése önmagában nem teszi nyilvánossá.`});
 const focalFields=[field('focalX','Kivágás vízszintesen','range',{min:0,max:100,step:1,help:'A kép látható részét balról jobbra igazítja.'}),field('focalY','Kivágás függőlegesen','range',{min:0,max:100,step:1,help:'A kép látható részét felülről lefelé igazítja.'})];
 const imageFields=[...media,field('alt','Kép szöveges leírása','text',{max:500}),field('decorative','Csak díszítő kép','boolean'),field('caption','Képaláírás','textarea',{max:1000}),field('fit','Kép illesztése','select',{options:{cover:'Kitöltés, vágással',contain:'Teljes kép',fill:'Nyújtás',none:'Eredeti méret', 'scale-down':'Csak kicsinyítés'}}),field('ratio','Képarány','select',{options:{auto:'Eredeti','16 / 9':'16:9','4 / 3':'4:3','1 / 1':'Négyzet','3 / 4':'Álló 3:4'}}),...focalFields,field('loading','Betöltés','select',{options:{lazy:'Késleltetett',eager:'Azonnali'}})];
+// New authored element families share the same Page Model, editable field
+// registry and publication gate. No separate editor state or renderer.
+const authoredExtensions=Object.freeze([
+  {fields:navigationFields(field),defaults:navigationDefaults,issue:navigationIssue,html:navigationHtml},
+  {fields:modalFields(field),defaults:modalDefaults,issue:modalIssue,html:modalHtml},
+  {fields:providerFields(field),defaults:providerDefaults,issue:providerIssue,html:providerHtml},
+  {fields:creatorWidgetFields(field),defaults:creatorWidgetDefaults,issue:creatorWidgetIssue,html:creatorWidgetHtml}
+]);
+const extensionFields=Object.assign({},...authoredExtensions.map(extension=>extension.fields));
+export const AUTHORED_ONLY_CONTENT_TYPES=Object.freeze(Object.keys(extensionFields));
+const authoredExtensionFor=type=>authoredExtensions.find(extension=>Object.hasOwn(extension.fields,type));
 export const CONTENT_FIELDS=Object.freeze({
+  ...extensionFields,
   heading:[text,field('level','Címsor szemantikai szintje','select',{options:{1:'H1 – főcím',2:'H2 – szakaszcím',3:'H3',4:'H4',5:'H5',6:'H6'}})],
   text:[text],button:[text,...linkFields],link:[text,...linkFields],quote:[text,field('citation','Forrás / szerző')],badge:[text],icon:[field('icon','Ikon','select',{options:{star:'Csillag',heart:'Szív',play:'Lejátszás',check:'Pipa',arrow:'Nyíl',bolt:'Villám',camera:'Kamera',music:'Zene',globe:'Web',mail:'Levél'}}),field('ariaLabel','Ikon leírása','text',{max:160})],
   image:imageFields,video:[...externalMedia,playableAsset('video','Videó a Médiatárból'),field('poster','Külső borítókép címe','media-url',{help:'Meglévő HTTPS vagy belső kép-URL. A Médiatárból választott borítókép elsőbbséget kap.'}),field('posterAssetId','Borítókép a Médiatárból','asset',{help:'A videó továbbra is URL-ből játszódik le; csak a borítókép kerül a privát kép-Médiatárból az oldalra.'}),field('controls','Lejátszó vezérlők','boolean'),field('muted','Némítás','boolean'),field('loop','Ismétlés','boolean'),field('autoplay','Automatikus indítás némítva','boolean')],audio:[...externalMedia,playableAsset('audio','Hang a Médiatárból'),field('controls','Lejátszó vezérlők','boolean'),field('loop','Ismétlés','boolean')],
@@ -55,7 +71,7 @@ export function imageFocalPosition(item={}){
 }
 export function contentProperties(node){
   const defaults={level:'2',columns:'3',controls:true,target:'_self',fit:'cover',ratio:'auto',focalPoint:'center',loading:'lazy',icon:'star'};
-  const props={...Object.fromEntries((CONTENT_FIELDS[node.type]||[]).filter(field=>Object.hasOwn(defaults,field.key)).map(field=>[field.key,defaults[field.key]])),...node.props};
+  const props={...Object.fromEntries((CONTENT_FIELDS[node.type]||[]).filter(field=>Object.hasOwn(defaults,field.key)).map(field=>[field.key,defaults[field.key]])),...authoredExtensionFor(node.type)?.defaults(node.type),...node.props};
   if(node.type==='breadcrumb'&&!Object.hasOwn(node.props||{},'items'))props.items=[{text:'Jelenlegi oldal'}];
   if(['image','gallery','carousel'].includes(node.type)){
     const legacy=imageFocalPosition({focalPoint:props.focalPoint});
@@ -187,6 +203,11 @@ export function getPublicationContentGuidance(node,{pageNodes=null}={}){
   if(node.type==='tooltip'&&(!hasText(p.text)||!hasText(p.description)))requireField(!hasText(p.text)?'text':'description','Felirat és magyarázat is szükséges.');
   if(node.type==='audio'&&p.controls===false)requireField('controls','A hanglejátszó vezérlőit nem rejtheted el.');
   if(node.type==='video'&&p.controls===false&&!(p.autoplay&&p.muted))requireField('controls','Vezérlők nélküli háttérvideó csak némítva, automatikusan indulhat.');
+  if(!missing){
+    const extension=authoredExtensionFor(node.type);
+    const issue=extension?.issue(node.type,p,{safeHref,hasText,hasAssetId,hasMediaSource});
+    if(issue)requireField(issue.field,issue.message);
+  }
   return missing?Object.freeze(missing):null;
 }
 export function getPublicationContentIssue(node,options){
@@ -264,6 +285,11 @@ export function contentAttributes(node,{pageNodes=null}={}){
 export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=false,reducedMotion=false,pageId=''}={}){
   const p=contentProperties(node),text=esc(p.text??p.content??node.name??''),id='creator-'+safeContentDomId(node.id);
   const imageSource=item=>typeof item.assetId==='string'&&MEDIA_ASSET_ID.test(item.assetId)?`/${editor?'api/admin/media?id=':'media/'}${encodeURIComponent(item.assetId)}`:editor?safeSrc(item.src):safePublishedMediaUrl(item.src);
+  const extension=authoredExtensionFor(node.type);
+  if(extension){
+    const markup=extension.html(node,p,{esc,safeHref,id,editor,device,mediaSrc:imageSource});
+    if(typeof markup==='string')return markup;
+  }
   const image=item=>{const src=imageSource(item),{focalX:x,focalY:y}=imageFocalPosition(item);return src?`<img src="${esc(src)}" alt="${esc(imageAlt(item))}" loading="${item.loading==='eager'?'eager':'lazy'}" decoding="async" style="object-fit:${['cover','contain','fill','none','scale-down'].includes(item.fit)?item.fit:'cover'};object-position:${x}% ${y}%">`:`<span class="creator-media-empty">${editor?'Válassz képet a Médiatárból vagy adj meg képcímet.':'A kép nem érhető el.'}</span>`};
   const items=Array.isArray(p.items)?p.items.slice(0,40).map(item=>item&&typeof item==='object'&&!Array.isArray(item)?item:{}):[];
   const authoredLabel=trimmedText(p.ariaLabel).slice(0,160);
@@ -322,6 +348,8 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
 
 export function initContentInteractions(root){
   if(root.dataset.contentInteractions==='1')return;root.dataset.contentInteractions='1';
+  activateNavigationContent(root);
+  activateModalContent(root);
   const view=root.ownerDocument?.defaultView,tabQueryKey='creator-tab',maxTabQueryEntries=40;
   const editorCanvas=Boolean(root.closest?.('.node-content'));
   const pendingTimers=new Map();

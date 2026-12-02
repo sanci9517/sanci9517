@@ -1,0 +1,39 @@
+/* Authored native dialogs share Canvas, Safe Preview and public presentation.
+   Native top layer supplies modal backdrop and focus/inertness semantics. */
+.creator-modal { min-width:0; max-width:100%; }
+.creator-modal :is(.creator-modal-trigger,.creator-modal-close,.creator-modal-link) {
+  display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box;
+  min-width:44px; min-height:44px; max-width:100%; padding:10px 16px;
+  border:1px solid currentColor; border-radius:8px; background:transparent; color:inherit;
+  font:inherit; font-weight:600; text-align:center; overflow-wrap:anywhere; white-space:normal;
+}
+.creator-modal :is(button.creator-modal-trigger,.creator-modal-close,.creator-modal-link) { cursor:pointer; }
+.creator-modal :is(button,a):focus-visible { outline:3px solid currentColor; outline-offset:3px; }
+.creator-modal-preview .creator-modal-trigger { cursor:inherit; }
+.creator-modal-preview-issue { display:block; margin-top:.4rem; overflow-wrap:anywhere; }
+.creator-modal-unavailable { overflow-wrap:anywhere; }
+.creator-modal-dialog:not([open]) { display:none; }
+.creator-modal-dialog[open] {
+  box-sizing:border-box; width:min(36rem,calc(100% - 32px)); max-width:100%;
+  max-height:calc(100% - 32px); max-height:calc(100dvh - 32px); overflow:auto;
+  margin:auto; padding:0; border:1px solid #6b7280; border-radius:14px;
+  background:#fff; color:#172033; box-shadow:0 12px 48px #10182850;
+  overscroll-behavior:contain;
+}
+.creator-modal-dialog::backdrop { background:#0b1220b0; }
+.creator-modal-inner { box-sizing:border-box; padding:clamp(16px,4vw,28px); min-width:0; }
+.creator-modal-title { margin:0 0 .75rem; font-size:clamp(1.25rem,3vw,1.65rem); line-height:1.3; overflow-wrap:anywhere; }
+.creator-modal-description { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.55; }
+.creator-modal-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; align-items:center; gap:10px; margin-top:1.5rem; min-width:0; }
+.creator-modal-actions>* { min-width:44px; }
+.creator-modal .creator-modal-close { background:#172033; color:#fff; border-color:#172033; }
+.creator-modal .creator-modal-close:focus-visible { outline-color:#172033; }
+.creator-modal .creator-modal-link { color:#172033; text-decoration:underline; text-underline-offset:.15em; }
+.creator-modal-dialog[data-creator-modal-inline='1'][open] { position:static; width:100%; max-height:none; margin:12px 0 0; box-shadow:none; }
+@media (max-width:480px) {
+  .creator-modal-actions { align-items:stretch; flex-direction:column; }
+  .creator-modal-actions>* { width:100%; }
+}
+/* Keep the explicit exit available when a long informational body scrolls. */
+.creator-modal-actions { position:sticky; bottom:0; background:#fff; padding-block:8px; }
+.creator-modal-title:focus { outline:2px solid #6b7280; outline-offset:3px; }

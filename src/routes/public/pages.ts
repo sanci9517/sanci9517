@@ -7,11 +7,30 @@ import { DEFAULT_SITE_ID } from "../../core/site-context";
 import { requireSiteGrant } from "../../core/auth/site-access";
 
 type PageRow={id:string;slug:string;title:string;description:string;published_content_json:string|null;content_json:string;published_slug:string|null;published_title:string|null;published_description:string|null;sort_order:number;updated_at:string;published_at:string|null};
+type PublishedPageMetadata={published_slug:string|null;published_title:string|null;published_description:string|null};
+const PUBLIC_PAGE_CATALOG_LIMIT=100;
+const pageSlugPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 function noStore(response:Response):Response{const headers=new Headers(response.headers);headers.set('Cache-Control','private, no-store, max-age=0');headers.set('Vary','Cookie');return new Response(response.body,{status:response.status,statusText:response.statusText,headers})}
 function parse(value:string|null|undefined):any{try{return JSON.parse(value||'{}')}catch{return null}}
 function mapPage(row:PageRow,useDraft=false){const raw=parse(useDraft?row.content_json:row.published_content_json);const document=normalizeEditorDocument(raw,row.id,useDraft?row.title:row.published_title??'',useDraft?row.slug:row.published_slug??'',useDraft?row.description:row.published_description??'');if(!document)return null;const content=document.pages[row.id];if(!content)return null;return{id:row.id,slug:useDraft?row.slug:(row.published_slug??''),title:useDraft?row.title:(row.published_title??''),description:useDraft?row.description:(row.published_description??''),content:{...content,type:'sanci-document'},updatedAt:useDraft?row.updated_at:row.published_at}}
 export async function publicPagesRoute(request:Request,env:Env,siteId=getCanonicalSiteContext().siteId):Promise<Response>{
  const url=new URL(request.url),slug=url.searchParams.get('slug')?.trim().toLowerCase()||'',explicitPreview=url.searchParams.get('preview')==='1';const useDraft=explicitPreview;
+ // A bounded metadata-only response for the authored public search control.
+ // Never deserialize or return Page Models, internal page IDs, or a draft
+ // fallback; the canonical site is resolved by the existing Worker ingress.
+ if(url.searchParams.get('catalog')==='1'){
+  if(request.method!=='GET')return noStore(error('METHOD_NOT_ALLOWED',405));
+  if(explicitPreview||slug)return noStore(error('INVALID_PAGE_CATALOG_REQUEST',400));
+  const {results}=await env.DB.prepare('SELECT published_slug,published_title,published_description FROM pages WHERE site_id=? AND archived_at IS NULL AND is_published=1 AND published_content_json IS NOT NULL AND published_content_json<>\'\' AND published_slug IS NOT NULL ORDER BY published_slug ASC LIMIT 101').bind(siteId).all<PublishedPageMetadata>();
+  const pages=results.slice(0,PUBLIC_PAGE_CATALOG_LIMIT).flatMap(row=>{
+   const slug=row.published_slug;
+   if(typeof slug!=='string'||slug.length>80||!pageSlugPattern.test(slug))return [];
+   const title=typeof row.published_title==='string'?row.published_title.trim().slice(0,160):'';
+   const description=typeof row.published_description==='string'?row.published_description.trim().slice(0,500):'';
+   return [{slug,title:title||slug,description}];
+  });
+  return noStore(ok({pages,truncated:results.length>PUBLIC_PAGE_CATALOG_LIMIT}));
+ }
  if(explicitPreview){
   if(env.SITE_MEMBERSHIP_ENFORCEMENT==='enabled'){
    const grant=await requireSiteGrant(request,env,siteId,'editor');

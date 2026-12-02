@@ -68,19 +68,22 @@ export function buildEmbedUrl(config,parentHost=''){
  if(!/^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/.test(host)||host.includes('..'))return '';
  return 'https://player.twitch.tv/?'+(parsed.provider==='twitch-live'?'channel='+encodeURIComponent(id):'video='+encodeURIComponent('v'+id))+'&parent='+encodeURIComponent(host)+'&autoplay=false';
 }
-export function renderEmbedHtml(value){
+export function renderEmbedHtml(value,{editor=false,sandbox=false}={}){
  const cfg=value&&typeof value==='object'&&!Array.isArray(value)?{...defaultEmbedContent(),...value}:defaultEmbedContent();
  const ratio=EMBED_RATIOS.includes(cfg.ratio)?cfg.ratio:'landscape';
  let valid=false;
  try{parseEmbedSource(cfg.provider,cfg.source);valid=true}catch{}
  if(!valid)return '<div class="visual-embed-empty">Adj meg érvényes videólinket a Tartalom panelen. A lejátszó nincs betöltve.</div>';
- const button='<button type="button" class="visual-embed-load" aria-label="'+esc(String(cfg.title)+' – külső videólejátszó betöltése')+'"><span aria-hidden="true">▶</span><span>'+esc(cfg.title)+'<small>A lejátszó csak aktiváláskor kapcsolódik a külső szolgáltatóhoz.</small></span></button>';
- return '<div class="visual-embed-player visual-embed-'+ratio+'" data-embed-provider="'+esc(cfg.provider)+'" data-embed-source="'+esc(cfg.source)+'" data-embed-title="'+esc(cfg.title)+'" data-embed-click="'+(cfg.clickToLoad?'true':'false')+'">'+button+'</div>';
+ const button=editor
+  ?'<div class="visual-embed-load"><span aria-hidden="true">▶</span><span>'+esc(cfg.title)+'<small>A lejátszó a biztonságos előnézetben vagy a publikált oldalon, kattintásra tölthető be.</small></span></div>'
+  :'<button type="button" class="visual-embed-load" aria-label="'+esc(String(cfg.title)+' – külső videólejátszó betöltése')+'"><span aria-hidden="true">▶</span><span>'+esc(cfg.title)+'<small>A lejátszó csak aktiváláskor kapcsolódik a külső szolgáltatóhoz.</small></span></button>';
+ return '<div class="visual-embed-player visual-embed-'+ratio+'" data-embed-provider="'+esc(cfg.provider)+'" data-embed-source="'+esc(cfg.source)+'" data-embed-title="'+esc(cfg.title)+'" data-embed-click="'+(editor||cfg.clickToLoad?'true':'false')+'"'+(editor?' data-embed-editor="true"':'')+(sandbox?' data-embed-sandbox="true"':'')+'>'+button+'</div>';
 }
 const activated=new WeakSet();
 export function activateEmbeds(root){
  if(!root||typeof root.querySelectorAll!=='function')return;
  for(const host of root.querySelectorAll('.visual-embed-player[data-embed-provider]')){
+  if(host.dataset.embedEditor==='true')continue;
   if(activated.has(host))continue;
   activated.add(host);
   const button=host.querySelector('button.visual-embed-load');
@@ -112,6 +115,10 @@ export function activateEmbeds(root){
    iframe.src=url;iframe.title=host.dataset.embedTitle||'Beágyazott videó';
    iframe.loading='lazy';iframe.referrerPolicy='strict-origin-when-cross-origin';
    iframe.allow='encrypted-media; picture-in-picture; fullscreen';
+   // New authored provider nodes opt in to an explicit cross-origin player
+   // sandbox. Keep the approved video runtime, but deny top navigation,
+   // popups, form submission and additional permissions.
+   if(host.dataset.embedSandbox==='true')iframe.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
    iframe.allowFullscreen=true;
    replacePlayer(iframe);
   };

@@ -1,4 +1,4 @@
-import {canContain,getNode} from './schema.js';
+import {canContain,getNode} from './schema.js?v=20261202-editor-widgets-v1';
 
 function hasLockedAncestor(page,node){
   let ancestorId=node?.parentId;

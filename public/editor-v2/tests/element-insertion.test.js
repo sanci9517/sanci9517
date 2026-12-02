@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {createDocument,NODE_TYPES} from '../core/schema.js';
-import {createEditorState,activePage} from '../core/state.js?v=20261202-editor-feature-batch-v1';
-import {execute} from '../core/commands.js?v=20261202-editor-feature-batch-v1';
-import {resolveElementInsertion} from '../core/element-insertion.js';
+import {createDocument,NODE_TYPES} from '../core/schema.js?v=20261202-editor-widgets-v1';
+import {createEditorState,activePage} from '../core/state.js?v=20261202-editor-widgets-v1';
+import {execute} from '../core/commands.js?v=20261202-editor-widgets-v1';
+import {resolveElementInsertion} from '../core/element-insertion.js?v=20261202-editor-widgets-v1';
 
 test('new palette items go into a selected container and beside a selected leaf',()=>{
   const state=createEditorState(createDocument());

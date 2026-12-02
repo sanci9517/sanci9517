@@ -5,10 +5,10 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument} from '../../public/editor-v2/core/schema.js';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-feature-batch-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-feature-batch-v1';
-import {LAYOUT_PRESETS} from '../../public/editor-v2/core/layout-presets.js?v=20261202-editor-feature-batch-v1';
+import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-widgets-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-widgets-v1';
+import {LAYOUT_PRESETS} from '../../public/editor-v2/core/layout-presets.js?v=20261202-editor-widgets-v1';
 
 test('responsive layout recipes preserve draft/public isolation and match real Flex/Grid geometry at all breakpoints',async t=>{
   const model=createEditorState(createDocument()),pageId=model.document.activePageId;

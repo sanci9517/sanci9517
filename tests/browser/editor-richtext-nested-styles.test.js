@@ -24,8 +24,8 @@ test('Rich Text nested CSS uses closest visible style after DOM-to-model and edi
     const page=await browser.newPage({viewport:{width,height:850}});
     await page.goto('http://127.0.0.1:'+server.address().port+'/');
     const result=await page.evaluate(async()=>{
-      const {richTextEditorToDocument,renderRichTextEditor}=await import('/editor-v2/core/richtext-engine.js');
-      const {normalizeRichText}=await import('/editor-v2/core/schema.js');
+      const {richTextEditorToDocument,renderRichTextEditor}=await import('/editor-v2/core/richtext-engine.js?v=20261202-editor-widgets-v1');
+      const {normalizeRichText}=await import('/editor-v2/core/schema.js?v=20261202-editor-widgets-v1');
       const surface=document.getElementById('fixture');
       surface.contentEditable='true';
       surface.innerHTML=`

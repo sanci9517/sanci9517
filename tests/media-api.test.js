@@ -2155,3 +2155,55 @@ test("retention endpoint rejects malformed Schedule artwork inserted after prefl
   assert.deepEqual([...f.files].map(([fileKey,bytes])=>[fileKey,[...bytes]]),
     [...filesBefore].map(([fileKey,bytes])=>[fileKey,[...bytes]]),"all stored R2 bytes remain unchanged");
 });
+
+test("creator widgets expose only rendered, reachable published site-owned image paths",async t=>{
+  const f=await fixture(t);
+  const image={id:mediaId(890001),key:"widget.png",mime:"image/png",bytes:png};
+  const video={id:mediaId(890002),key:"widget.webm",mime:"video/webm",bytes:webm};
+  const other={id:mediaId(890003),key:"other.png",mime:"image/png",bytes:png};
+  for(const [asset,site] of [[image,"site-default"],[video,"site-default"],[other,"other"]]){
+    f.db.prepare("INSERT INTO media(id,object_key,original_name,mime_type,size_bytes,alt_text,site_id) VALUES(?,?,?,?,?,?,?)").run(asset.id,asset.key,asset.key,asset.mime,asset.bytes.length,"",site);
+    f.files.set(asset.key,asset.bytes);
+  }
+  const docFor=(node,{reachable=true}={})=>({type:"sanci-page-document",schemaVersion:1,activePageId:"widget-page",pages:{"widget-page":{rootId:"root",nodes:{root:{id:"root",type:"root",children:reachable?[node.id]:[]},[node.id]:node}}}});
+  const persist=(document,published=true)=>f.db.prepare("INSERT OR REPLACE INTO pages(id,site_id,archived_at,is_published,published_content_json,content_json,title,slug) VALUES(?,?,?,?,?,?,?,?)").run("widget-page","site-default",null,+published,published?JSON.stringify(document):"{}",JSON.stringify(document),"Widget page","widget-page");
+  const item=(id=image.id)=>({title:"Kép a kártyán",imageAssetId:id,alt:"Saját kép",description:"Leírás",href:"/p/test"});
+  const widget=(type,id=image.id)=>({id:"widget",type,metadata:{contentVersion:1},props:["gamelist","sponsor"].includes(type)?{items:[item(id)]}:item(id),children:[]});
+  const media=(asset,site="site-default")=>publishedMediaRoute(new Request("https://example.test/media/"+asset.id),f.env,site,asset.id);
+  const deny=async(asset,label,site)=>{
+    const before={...f.mediaReads};
+    assert.equal((await media(asset,site)).status,404,label);
+    assert.deepEqual(f.mediaReads,before,label+" is denied before any R2 reads");
+  };
+  for(const type of ["gamecard","about","gamelist","sponsor"]){
+    const node=widget(type),document=docFor(node);
+    assert.equal(await validatePublicationAssets(f.env.DB,"site-default",document),null,type+" publication accepts site-owned images");
+    persist(document,false);await deny(image,type+" draft alone");
+    persist(document);const response=await media(image);
+    assert.equal(response.status,200,type+" authorized image");
+    assert.deepEqual(new Uint8Array(await response.arrayBuffer()),png);
+    await deny(image,type+" cross-site request","other");
+    persist(docFor({...node,visibility:false}));await deny(image,type+" hidden image");
+    persist(docFor(node,{reachable:false}));await deny(image,type+" detached image");
+    persist(docFor({...node,metadata:{}}));await deny(image,type+" unmarked legacy node");
+    persist(docFor({...node,type:"text"}));await deny(image,type+" unsupported renderer");
+    persist(docFor({...node,props:{unused:{imageAssetId:image.id}}}));await deny(image,type+" unrelated props path");
+    const row=item();
+    for(const field of ["title","alt"]){
+      const bad={...row,[field]:" "};
+      persist(docFor({...node,props:["gamelist","sponsor"].includes(type)?{items:[bad]}:bad}));await deny(image,type+" absent "+field);
+    }
+    if(["gamelist","sponsor"].includes(type)){
+      persist(docFor({...node,props:{items:[...Array.from({length:39},()=>({title:"Másik"})),row]}}));assert.equal((await media(image)).status,200,type+" rendered item at index 39");
+      persist(docFor({...node,props:{items:[...Array.from({length:40},()=>({title:"Másik"})),row]}}));await deny(image,type+" unrendered item at index 40");
+      persist(docFor({...node,props:{imageAssetId:image.id,title:"Kép",alt:"Kép"}}));await deny(image,type+" top-level unused image");
+      persist(docFor({...node,props:{items:{0:row}}}));await deny(image,type+" malformed repeater object");
+    }
+    const wrongMime=docFor(widget(type,video.id));
+    assert.equal(await validatePublicationAssets(f.env.DB,"site-default",wrongMime),"MEDIA_NOT_FOUND",type+" image role rejects video");
+    persist(wrongMime);await deny(video,type+" incompatible stored MIME");
+    const crossSite=docFor(widget(type,other.id));
+    assert.equal(await validatePublicationAssets(f.env.DB,"site-default",crossSite),"MEDIA_NOT_FOUND",type+" rejects foreign tenant image");
+    persist(crossSite);await deny(other,type+" incompatible tenant");
+  }
+});

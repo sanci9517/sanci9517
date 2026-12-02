@@ -24,8 +24,8 @@ test('Rich Text list/table/cross-block DOM range offsets match Page Model at mob
     const page=await browser.newPage({viewport:{width,height:850}});
     await page.goto('http://127.0.0.1:'+server.address().port+'/');
     const result=await page.evaluate(async()=>{
-      const {renderRichTextEditor,richTextEditorToDocument,getSelectionOffsets,restoreSelectionOffsets}=await import('/editor-v2/core/richtext-engine.js');
-      const {getRichTextBlockSelection,restoreRichTextBlockSelection,getRichTextFormattingSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,clearRichTextInlineFormatting}=await import('/editor-v2/core/richtext-links.js');
+      const {renderRichTextEditor,richTextEditorToDocument,getSelectionOffsets,restoreSelectionOffsets}=await import('/editor-v2/core/richtext-engine.js?v=20261202-editor-widgets-v1');
+      const {getRichTextBlockSelection,restoreRichTextBlockSelection,getRichTextFormattingSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,clearRichTextInlineFormatting}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-widgets-v1');
       const fixture={
         schemaVersion:1,type:'richtext-document',blocks:[
           {type:'bulleted-list',items:[

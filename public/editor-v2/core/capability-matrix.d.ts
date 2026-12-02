@@ -17,3 +17,5 @@ export function getElementInspectorContract(type: unknown): Readonly<{
   fields: readonly Readonly<Record<string, unknown>>[];
   groups: readonly string[];
 }>;
+
+export function hasPublicNodeCapability(node: unknown): boolean;

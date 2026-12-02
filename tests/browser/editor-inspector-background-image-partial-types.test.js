@@ -1,3 +1,4 @@
+import {capabilityFixtureProps} from './helpers/editor-capability-fixture.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createServer} from 'node:http';
@@ -5,12 +6,12 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument,NODE_TYPES} from '../../public/editor-v2/core/schema.js';
-import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-editor-feature-batch-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-feature-batch-v1';
-import {getElementCapability} from '../../public/editor-v2/core/capability-matrix.js?v=20261202-editor-feature-batch-v1';
-import {listProperties} from '../../public/editor-v2/core/property-registry.js?v=20261202-editor-feature-batch-v1';
-import {plainTextToRichText} from '../../public/editor-v2/core/richtext-engine.js';
+import {createDocument,NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
+import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-editor-widgets-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-widgets-v1';
+import {getElementCapability} from '../../public/editor-v2/core/capability-matrix.js?v=20261202-editor-widgets-v1';
+import {listProperties} from '../../public/editor-v2/core/property-registry.js?v=20261202-editor-widgets-v1';
+import {plainTextToRichText} from '../../public/editor-v2/core/richtext-engine.js?v=20261202-editor-widgets-v1';
 
 const publicDir=resolve(import.meta.dirname,'../../public');
 const editablePartialTypeCount=Object.values(NODE_TYPES).filter(type=>type!==NODE_TYPES.ROOT&&getElementCapability(type).status==='PARTIAL').length;
@@ -27,7 +28,7 @@ test('background image media picker reaches Canvas, draft and public renderer fo
   const authoredTypes=new Set(['heading','text','richtext','link','button']);
   for(const type of Object.values(NODE_TYPES)){
     if(type===NODE_TYPES.ROOT||getElementCapability(type).status!=='PARTIAL')continue;
-    execute(model,{type:'element.add',payload:{type,parentId:rootId,authored:authoredTypes.has(type)}});
+    execute(model,{type:'element.add',payload:{type,parentId:rootId,props:capabilityFixtureProps(type),authored:authoredTypes.has(type)}});
     const id=model.selection.primaryId;
     if(type==='richtext')execute(model,{type:'richtext.content.set',payload:{nodeId:id,document:plainTextToRichText('Inspector háttér teszt')}});
     else if(authoredTypes.has(type))execute(model,{type:'element.content.set',payload:{nodeId:id,content:'Inspector háttér teszt'}});

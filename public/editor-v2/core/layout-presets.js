@@ -1,4 +1,4 @@
-import { resolveNodeStyle } from './canvas-engine.js?v=20261202-editor-feature-batch-v1';
+import { resolveNodeStyle } from './canvas-engine.js?v=20261202-editor-widgets-v1';
 import { LAYOUT_TYPES } from './layout-types.js';
 export { LAYOUT_TYPES } from './layout-types.js';
 

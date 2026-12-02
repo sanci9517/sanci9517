@@ -5,9 +5,9 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument,NODE_TYPES} from '../../public/editor-v2/core/schema.js';
-import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-editor-feature-batch-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-feature-batch-v1';
+import {createDocument,NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
+import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-editor-widgets-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-widgets-v1';
 
 const root=resolve(import.meta.dirname,'../../public');
 
@@ -178,7 +178,7 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
     }
     // Inserting at the editor root boundary must not replace the first UL.
     const rootInsert=await editor.evaluate(async el=>{
-      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js');
+      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261202-editor-widgets-v1');
       const native=window.getSelection(),range=document.createRange();
       range.setStart(el,0);range.collapse(true);
       native.removeAllRanges();native.addRange(range);
@@ -198,8 +198,8 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
     // Two imported blocks intentionally remain separate, unlike one inline
     // fragment. Check the pure shared paste engine without touching the draft.
     const multi=await page.evaluate(async()=>{
-      const {renderRichTextEditor}=await import('/editor-v2/core/richtext-engine.js');
-      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js');
+      const {renderRichTextEditor}=await import('/editor-v2/core/richtext-engine.js?v=20261202-editor-widgets-v1');
+      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261202-editor-widgets-v1');
       const host=document.createElement('div');host.contentEditable='true';
       document.body.append(host);
       renderRichTextEditor(host,{schemaVersion:1,type:'richtext-document',blocks:[
@@ -223,8 +223,8 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
     // or list in the middle. Both Inspector mobile/desktop browser paths share
     // this production paste engine; use isolated DOM to avoid modifying draft.
     const crossStructure=await page.evaluate(async()=>{
-      const {renderRichTextEditor}=await import('/editor-v2/core/richtext-engine.js');
-      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js');
+      const {renderRichTextEditor}=await import('/editor-v2/core/richtext-engine.js?v=20261202-editor-widgets-v1');
+      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261202-editor-widgets-v1');
       const text=value=>[{type:'text',text:value,marks:[]}];
       const host=document.createElement('div');host.contentEditable='true';
       document.body.append(host);

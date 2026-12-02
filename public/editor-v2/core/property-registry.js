@@ -1,5 +1,5 @@
-import { NODE_TYPES } from './schema.js';
-import { normalizeInspectorValue } from './property-values.js?v=20261202-editor-feature-batch-v1';
+import { NODE_TYPES } from './schema.js?v=20261202-editor-widgets-v1';
+import { normalizeInspectorValue } from './property-values.js?v=20261202-editor-widgets-v1';
 import { LAYOUT_TYPES } from './layout-types.js';
 
 // The authored root is rendered inside a normal-flow `.content-page` wrapper,

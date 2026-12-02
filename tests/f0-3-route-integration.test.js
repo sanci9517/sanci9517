@@ -648,3 +648,34 @@ test('legacy border and background colors with Inspector overrides survive separ
  assert.deepEqual(node.style,{border:'7px solid red',background:'#f00'});
  assert.deepEqual(node.responsive.desktop,{borderStyle:'dashed',borderWidth:'3px',borderColor:'#0000ff',backgroundColor:'#0000ff'});
 });
+
+test('new authored widgets publish only typed atomic nodes; legacy placeholders and children do not change the live revision',async t=>{
+  const f=await fixture(t);
+  const {AUTHORED_ONLY_CONTENT_TYPES}=await import('../public/editor-v2/core/authored-content.js');
+  const {capabilityFixtureProps}=await import('./browser/helpers/editor-capability-fixture.js');
+  const document=f.document('widgets'),page=document.pages.p;
+  for(const type of AUTHORED_ONLY_CONTENT_TYPES){
+    page.nodes.root.children.push(type);
+    page.nodes[type]={id:type,type,name:type,parentId:'root',children:[],metadata:{contentVersion:1},props:capabilityFixtureProps(type),style:{},responsive:{desktop:{},tablet:{},mobile:{}},states:{},accessibility:{}};
+  }
+  for(const type of AUTHORED_ONLY_CONTENT_TYPES){
+    const legacy=structuredClone(document);
+    delete legacy.pages.p.nodes[type].metadata.contentVersion;
+    const before=f.state();
+    const response=await f.edit({pageId:'p',expectedVersion:1,document:legacy,publish:true});
+    assert.equal(response.status,409,type);
+    assert.deepEqual(f.state(),before,type);
+  }
+  const childBearing=structuredClone(document);
+  childBearing.pages.p.nodes.pagination.children=['orphaned-by-renderer'];
+  childBearing.pages.p.nodes['orphaned-by-renderer']={id:'orphaned-by-renderer',type:'text',name:'text',parentId:'pagination',children:[],props:{text:'Preserve me'},style:{},responsive:{desktop:{},tablet:{},mobile:{}},states:{},accessibility:{},metadata:{}};
+  const before=f.state();
+  assert.equal((await f.edit({pageId:'p',expectedVersion:1,document:childBearing,publish:true})).status,409);
+  assert.deepEqual(f.state(),before);
+  // A recoverable malformed draft may be saved without touching public content.
+  assert.equal((await f.edit({pageId:'p',expectedVersion:1,document:childBearing,publish:false})).status,200);
+  assert.equal((await (await f.read()).json()).data.content.nodes.pagination,undefined);
+  assert.equal((await f.edit({pageId:'p',expectedVersion:2,document,publish:true})).status,200);
+  const published=(await (await f.read()).json()).data.content;
+  for(const type of AUTHORED_ONLY_CONTENT_TYPES)assert.equal(published.nodes[type].metadata.contentVersion,1,type);
+});

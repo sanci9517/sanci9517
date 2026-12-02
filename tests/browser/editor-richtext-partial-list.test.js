@@ -5,9 +5,9 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument,NODE_TYPES} from '../../public/editor-v2/core/schema.js';
-import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-editor-feature-batch-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-feature-batch-v1';
+import {createDocument,NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
+import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-editor-widgets-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-widgets-v1';
 
 const root=resolve(import.meta.dirname,'../../public');
 
@@ -69,7 +69,7 @@ test('Inspector transforms selected LI only, caret-selected LI, and maintains ca
     const blockType=page.getByRole('combobox',{name:'Szövegblokkok típusa'});
 
     const targets=await editor.evaluate(async el=>{
-      const {getRichTextBlockTransformSelection}=await import('/editor-v2/core/richtext-links.js');
+      const {getRichTextBlockTransformSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-widgets-v1');
       const li=el.querySelector('ul li:nth-child(2)');
       const text=document.createTreeWalker(li,NodeFilter.SHOW_TEXT).nextNode();
       el.focus();const range=document.createRange();range.setStart(text,0);range.setEnd(text,text.length);
@@ -87,7 +87,7 @@ test('Inspector transforms selected LI only, caret-selected LI, and maintains ca
     assert.equal(await canvas.locator('h3 a').getAttribute('href'),'/p/beta');
 
     const caret=await editor.evaluate(async el=>{
-      const {getRichTextBlockTransformSelection}=await import('/editor-v2/core/richtext-links.js');
+      const {getRichTextBlockTransformSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-widgets-v1');
       const li=el.querySelector('ul:last-of-type li');
       const text=document.createTreeWalker(li,NodeFilter.SHOW_TEXT).nextNode();
       el.focus();const range=document.createRange();range.setStart(text,2);range.collapse(true);

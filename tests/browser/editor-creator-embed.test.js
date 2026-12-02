@@ -6,9 +6,9 @@ import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createDocument} from '../../public/editor-v2/core/schema.js';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-feature-batch-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-feature-batch-v1';
+import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-widgets-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-widgets-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-widgets-v1';
 
 for(const width of [390,1366])test(`Creator Embed keeps IME drafts, activation focus and consent/Publish isolation at ${width}px`,async t=>{
  const model=createEditorState(createDocument()),pageId=model.document.activePageId,root=activePage(model).rootId;
@@ -129,7 +129,7 @@ for(const width of [390,1366])test(`Creator Embed keeps IME drafts, activation f
  assert.ok(rect.width<=390 && rect.width>180,'player fits mobile page');
  assert.ok(rect.height>=200,'player provides sufficient height');
  await viewer.evaluate(async()=>{
-  const {renderEmbedHtml,activateEmbeds}=await import('/editor-v2/core/creator-embed.js');
+  const {renderEmbedHtml,activateEmbeds}=await import('/editor-v2/core/creator-embed.js?v=20261202-editor-widgets-v1');
   for(const [provider,source] of [['twitch-live','sanci9517'],['twitch-vod','123456789']]){
    const host=document.createElement('div');host.style.width='320px';host.dataset.testProvider=provider;
    host.innerHTML=renderEmbedHtml({version:1,provider,source,title:'Twitch próba',ratio:'landscape',clickToLoad:true});
@@ -147,7 +147,7 @@ for(const width of [390,1366])test(`Creator Embed keeps IME drafts, activation f
  }
  for(const [provider,source] of [['vimeo','https://vimeo.com/76979871/abc123'],['twitch-live','sanci9517'],['twitch-vod','123456789']]){
   await viewer.evaluate(async({provider,source})=>{
-   const {renderEmbedHtml,activateEmbeds}=await import('/editor-v2/core/creator-embed.js');
+   const {renderEmbedHtml,activateEmbeds}=await import('/editor-v2/core/creator-embed.js?v=20261202-editor-widgets-v1');
    const host=document.createElement('div');host.style.width='480px';host.dataset.testPlayer=provider;
    host.innerHTML=renderEmbedHtml({version:1,provider,source,title:'Billentyűzetes '+provider,ratio:'landscape',clickToLoad:true});
    document.body.append(host);activateEmbeds(host);
@@ -166,7 +166,7 @@ for(const width of [390,1366])test(`Creator Embed keeps IME drafts, activation f
   await host.evaluate(el=>el.remove());
  }
  const focusGuards=await viewer.evaluate(async()=>{
-  const {renderEmbedHtml,activateEmbeds}=await import('/editor-v2/core/creator-embed.js');
+  const {renderEmbedHtml,activateEmbeds}=await import('/editor-v2/core/creator-embed.js?v=20261202-editor-widgets-v1');
   const outside=document.createElement('button');outside.textContent='Másik vezérlő';document.body.append(outside);outside.focus();
   const create=clickToLoad=>{
    const host=document.createElement('div');host.style.width='320px';

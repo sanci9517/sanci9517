@@ -5,6 +5,7 @@ import { DEFAULT_SITE_ID } from "../../core/site-context";
 import type { Env } from "../../types/env";
 import { normalizeCardContent } from "../../../public/editor-v2/core/card-content.js";
 import { CONTENT_TYPES, IMAGE_MIMES, safeMediaUrl } from "../../../public/editor-v2/core/authored-content.js";
+import { creatorWidgetRenderedImageReference } from "../../../public/editor-v2/core/authored-creator-widgets.js";
 import { isLeafType } from "../../../public/editor-v2/core/schema.js";
 import { isStructuredType, normalizeElementContent } from "../../../public/editor-v2/core/element-content.js";
 import { prepareRetentionRequest, prepareRetentionCancellation } from "../../core/media-retention-request.js";
@@ -463,6 +464,7 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
         path === "props.cardContent.imageSrc" && node.type === "card" && node.metadata?.cardContentVersion === 1 && validCardImageUrl() && compatible("image") ||
         path === "props.posterAssetId" && node.type === "video" && validVideoSource() && compatible("image") ||
         /^props\.items\[\d+\]\.assetId$/.test(path) && Number(path.match(/\[(\d+)\]/)?.[1]) < 40 && ["gallery", "carousel"].includes(node.type || "") && node.metadata?.contentVersion === 1 && compatible("image") ||
+        node.metadata?.contentVersion === 1 && creatorWidgetRenderedImageReference(node.type, props, path, assetId) && compatible("image") ||
         authoredGallerySource(path) && compatible("image") ||
         structuredGallerySource(path) && compatible("image") ||
         renderedBackground(path) && compatible("image");

@@ -1,0 +1,193 @@
+{
+  "schema": 1,
+  "date": "2026-12-02",
+  "task": "77.44.7.D",
+  "status": "PARTIAL_SOURCE / NOT_CERTIFIED",
+  "base_commit": "78b88e63f4aaea967e3e3d3ebc5a35ebeeb7795a",
+  "canonical_master_blob": "31e5a1657a413b90600da7a60a23127caf8f8039",
+  "element_capabilities": {
+    "previous": {
+      "PARTIAL": 47,
+      "PLANNED": 32
+    },
+    "now": {
+      "PARTIAL": 65,
+      "PLANNED": 14
+    },
+    "new_authored_types": [
+      "pagination",
+      "search",
+      "modal",
+      "youtube",
+      "twitch",
+      "vod",
+      "shorts",
+      "iframe",
+      "tiktok",
+      "discord",
+      "support",
+      "community",
+      "sponsor",
+      "gamecard",
+      "gamelist",
+      "business",
+      "about",
+      "sanci-button"
+    ],
+    "still_planned": [
+      "input",
+      "textarea",
+      "checkbox",
+      "radio",
+      "select",
+      "slider",
+      "file",
+      "submit",
+      "live",
+      "streamcount",
+      "followers",
+      "subs",
+      "component",
+      "custom"
+    ],
+    "acceptance": "NOT_CERTIFIED"
+  },
+  "scope": [
+    {
+      "requirements": [
+        "EDT-015",
+        "WEB-029",
+        "WEB-031"
+      ],
+      "changes": "Authored Pagination: real safe destination URLs, one current page, disabled boundaries, wrapping. Authored Search: explicit visitor submission, fresh published-only site-scoped metadata catalog (first 100 by published slug, return up to 20 results), Hungarian accent-insensitive matching, failure recovery, no draft, HTML, page ID or query-text disclosure; no persistent cache.",
+      "limitations": "Manual pagination; metadata-only search, not full-text or dynamic domain index. SQL LIMIT 101 bounds result set; DB may scan ineligible rows."
+    },
+    {
+      "requirements": [
+        "EDT-015",
+        "EDT-019"
+      ],
+      "changes": "Native accessible Modal; explicit trigger/close, Escape, native focus trap/restore, long-content initial title focus, optional safe link, inert Canvas, normal preview/public rendering, no arbitrary HTML."
+    },
+    {
+      "requirements": [
+        "EDT-015",
+        "EDT-018",
+        "WEB-032",
+        "SEC-005"
+      ],
+      "changes": "Typed YouTube, Twitch, VOD, Shorts, curated Iframe (YouTube/Twitch/Vimeo), validated TikTok and Discord outbound links. Click-to-load sandboxed embeds, no provider connection before explicit click.",
+      "limitations": "Only canonical links/players; no live metadata, provider account/analytics integration, arbitrary iframe, or external provider availability certification."
+    },
+    {
+      "requirements": [
+        "EDT-015",
+        "EDT-018",
+        "RES-006"
+      ],
+      "changes": "Support, Community, Sponsor, Game Card/List, Business Contact, About and Sanci Button use typed authored fields, real links and native responsive markup. Image-bearing elements use site media library, required alt, exact visible published reference checks, image MIME and tenant guard.",
+      "limitations": "Static authored outbound content, no financial processing, CRM, live member/game or commerce backend."
+    },
+    {
+      "requirements": [
+        "EDT-014",
+        "EDT-015",
+        "WEB-006"
+      ],
+      "changes": "All 18 new types are atomic leaves, canonical commands force typed marker, consecutive palette insertion makes siblings. Legacy placeholders and child-bearing widgets stay repairable in drafts but cannot overwrite public snapshot. Recovery points to correct Layer/Content workflow. No automatic document rewrite."
+    }
+  ],
+  "reuse": {
+    "existing_project": "Canonical Page Model, command/history, typed authored content registry/Inspector controls, shared preview/public renderers, site-aware navigation, media authorization, social and existing embed renderer.",
+    "reviewed_open_source": [
+      {
+        "project": "Bootstrap 5.3.9",
+        "license": "MIT",
+        "pattern": "Actual pagination and card SCSS inspected; native semantic/class adaptation, no copied dependency."
+      },
+      {
+        "project": "@react-aria/dialog 3.5.31",
+        "license": "Apache-2.0",
+        "pattern": "Actual dialog source and license inspected; native dialog and existing command palette focus pattern instead of wrapper."
+      },
+      {
+        "project": "lite-youtube-embed 0.4.0",
+        "license": "Apache-2.0",
+        "pattern": "Actual source and license inspected; reject preload behavior, reuse existing consent-based renderer."
+      }
+    ],
+    "runtime_dependencies_added": 0
+  },
+  "checks": {
+    "editor_core": {
+      "pass": 312,
+      "fail": 0
+    },
+    "editor_preferences": {
+      "pass": 14,
+      "fail": 0
+    },
+    "subreaper": {
+      "pass": 4,
+      "fail": 0
+    },
+    "forms": {
+      "pass": 84,
+      "fail": 0
+    },
+    "media": {
+      "pass": 122,
+      "fail": 0
+    },
+    "publish_guard": {
+      "pass": 27,
+      "fail": 0
+    },
+    "web013": {
+      "pass": 84,
+      "fail": 0
+    },
+    "typecheck": "PASS (initial declaration issues corrected; final tsc clean)",
+    "plan_contract": {
+      "pass": 17,
+      "fail": 0
+    },
+    "traceability": "PASS 396 source references, 150 partial source / 246 unverified, not acceptance",
+    "canonical_plan": "PASS exact master blob, 13 master files; cursor unchanged",
+    "migration_gate": "PASS",
+    "wrangler_dry_run": "PASS existing bindings, no migration",
+    "affected_browser": {
+      "pass": 15,
+      "fail": 0,
+      "note": "Actual Chromium; four new lifecycle files and three prior regression files. Browser route fixtures intercept provider playback and local API, separate production route SQLite tests exercise server boundaries. Search rerun after fresh metadata change passed."
+    },
+    "visual_effects_all_partial_types": "RUNNING at initial evidence preparation; not asserted PASS",
+    "hosted_ci": "NOT RUN VERIFIED at preparation"
+  },
+  "production_preflight": {
+    "sql": "SELECT name FROM d1_migrations ORDER BY name",
+    "rows_read": 39,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "latest_migration": "0033_forms_submission_uploads.sql",
+    "d1_size_bytes": 3923968,
+    "build_limit_reached": false,
+    "builds_since_month_start": 27,
+    "rounded_running_minutes": 26,
+    "documented_free_build_minutes": 3000,
+    "billing_api": "previously 403 / not connected",
+    "production_data_mutation": false,
+    "note": "One Worker script; 27 builds since month start; even all 20-minute free-plan max builds would be 540 minutes; quota not reached. No new services or dependencies. Existing standard public GitHub runner. Search performs bounded metadata-only response on explicit submission.",
+    "build_pricing_reference": "https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/",
+    "github_compute_reference": "https://docs.github.com/en/actions/concepts/billing-and-usage"
+  },
+  "release": {
+    "status": "PENDING_REF_UPDATE",
+    "branch": "v2/foundation",
+    "production_smoke": "NOT_RUN_FOR_NEW_REVISION",
+    "github_ci": "NOT_RUN_FOR_NEW_REVISION"
+  },
+  "manual_acceptance": "DEFERRED until all Visual Editor scope implemented; not a pass/fail",
+  "plan": "77.44.7.D remains OPEN; complete Visual Editor NOT_CERTIFIED; no new parallel roadmap."
+}

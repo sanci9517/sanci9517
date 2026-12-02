@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {CONTENT_FIELDS,contentProperties,normalizeElementContent,getPublicationContentGuidance,authoredNodeHtml,validateElementContent} from '../core/authored-content.js?v=20261202-editor-widgets-v1';
+import {creatorWidgetDefaults,creatorWidgetRenderedImageReference} from '../core/authored-creator-widgets.js?v=20261202-editor-widgets-v1';
+
+const asset='11111111-2222-4333-8444-555555555555';
+const node=(type,props={})=>({id:'widget/'+type,type,metadata:{contentVersion:1},props});
+const fixtures={support:{items:[{title:'Támogass',href:'https://example.test/tip'}]},community:{items:[{title:'Közösség',href:'#join'}]},gamecard:{title:'Játék'},gamelist:{items:[{title:'Tesztjáték'}]},sponsor:{items:[{title:'Szponzor',href:'/p/test'}]},business:{href:'mailto:hello@example.test'},about:{description:'Valódi bemutatkozás'},'sanci-button':{href:'/p/test'}};
+const h=(type,props,options)=>authoredNodeHtml(node(type,props),options);
+
+test('all eight creator widgets have typed contracts, editable defaults and actual publication guidance',()=>{
+  for(const [type,valid] of Object.entries(fixtures)){
+    const defaults=creatorWidgetDefaults(type);
+    assert.deepEqual(CONTENT_FIELDS[type].map(d=>d.key).sort(),Object.keys(defaults).sort());
+    assert.ok(getPublicationContentGuidance(node(type)),type+' requires an authored value');
+    assert.doesNotThrow(()=>validateElementContent(node(type)),'incomplete drafts are allowed');
+    assert.equal(getPublicationContentGuidance(node(type,valid)),null,type+' has valid authored content');
+    assert.doesNotThrow(()=>validateElementContent(node(type,valid)));
+    assert.match(h(type,valid),/creator-widget-/);
+    assert.match(h(type,{}, {editor:true}),/creator-widget-/);
+    assert.deepEqual(normalizeElementContent(node(type),valid),{...contentProperties(node(type)),...valid});
+  }
+});
+
+test('creator cards and buttons publish escaped authored content and only safe links, with visible sponsor disclosure',()=>{
+  const game=h('gamecard',{title:'Játék <script>1</script>',genre:'RPG & quest',platform:'PC',description:'Sor 1\nSor 2',ctaLabel:'Játssz',href:'https://example.test/play?a=1&b=2',target:'_blank',imageAssetId:asset,alt:'Kép <x>'});
+  assert.match(game,/<article class="creator-widget creator-widget-gamecard"/);
+  assert.match(game,/<h3 [^>]+>Játék &lt;script&gt;1&lt;\/script&gt;<\/h3>/);
+  assert.match(game,/RPG &amp; quest/);
+  assert.match(game,/Platform<\/dt><dd>PC/);
+  assert.match(game,/href="https:\/\/example.test\/play\?a=1&amp;b=2" target="_blank" rel="noopener noreferrer"/);
+  assert.match(game,new RegExp('src="/media/'+asset+'" alt="Kép &lt;x&gt;"'));
+  assert.doesNotMatch(game,/<script>|\/api\/admin\/media|<iframe/);
+  assert.match(h('gamecard',{title:'Játék',imageAssetId:asset,alt:'Kép'},{editor:true}),new RegExp('/api/admin/media\\?id='+asset));
+  const sponsor=h('sponsor',{items:[{title:'Acme <b>partner</b>',href:'https://example.test',target:'_blank',imageAssetId:asset,alt:'Acme logó'}]});
+  assert.match(sponsor,/Szponzorált tartalom/);
+  assert.match(sponsor,/rel="noopener noreferrer sponsored"/);
+  assert.match(sponsor,/Acme &lt;b&gt;partner&lt;\/b&gt;/);
+  assert.match(sponsor,/creator-widget-logo/);
+  assert.match(h('sponsor',{items:[{title:'Acme',href:'/p/test'}]}),/rel="sponsored"/);
+  assert.match(h('business',{href:'mailto:hello@example.test'}),/href="mailto:hello@example.test"/);
+  assert.match(h('about',{description:'Rólam',ctaLabel:'Tovább',href:'#bio'}),/href="#bio"/);
+  assert.match(h('sanci-button',{text:'Nézd meg',href:'/p/test',variant:'outline'}),/creator-widget-action-outline/);
+  for(const type of Object.keys(fixtures)){
+    const props=['support','community','sponsor','gamelist'].includes(type)?{items:[{title:'Elem',href:'javascript:alert(1)'}]}:{...fixtures[type],ctaLabel:'Nyisd meg',href:'javascript:alert(1)'};
+    assert.ok(getPublicationContentGuidance(node(type,props)),type+' rejects unsafe URLs');
+    assert.throws(()=>normalizeElementContent(node(type),props));
+    assert.doesNotMatch(h(type,props),/href="javascript:|<iframe|onerror=/);
+  }
+});
+
+test('invalid optional images, malformed title/heading values, incomplete actions and bounded responsive lists fail safely',()=>{
+  assert.equal(getPublicationContentGuidance(node('gamecard',{title:'Játék',imageAssetId:'bad'}))?.fieldKey,'imageAssetId');
+  assert.equal(getPublicationContentGuidance(node('gamecard',{title:'Játék',imageAssetId:asset}))?.fieldKey,'alt');
+  assert.equal(getPublicationContentGuidance(node('about',{description:'Rólam',href:'/p/test'}))?.fieldKey,'ctaLabel');
+  assert.equal(getPublicationContentGuidance(node('about',{description:'Rólam',ctaLabel:'Kattints'}))?.fieldKey,'href');
+  assert.equal(getPublicationContentGuidance(node('gamelist',{items:[{title:'Játék',imageAssetId:asset}]}))?.fieldKey,'items');
+  assert.doesNotMatch(h('gamecard',{title:'Játék',imageAssetId:asset}),/<img/);
+  assert.doesNotMatch(h('gamecard',{title:'Játék',imageAssetId:'x" onerror="1',alt:'Kép'}),/<img/);
+  const items=Array.from({length:41},(_,i)=>({title:'Játék '+i}));
+  assert.equal(getPublicationContentGuidance(node('gamelist',{items}))?.fieldKey,'items');
+  for(const [device,columns] of [['desktop',4],['tablet',2],['mobile',1]]){
+    const html=h('gamelist',{items,columns:'4',headingLevel:'6'},{device});
+    assert.match(html,new RegExp('--creator-widget-columns:'+columns+'"'));
+    assert.equal((html.match(/<li class="creator-widget-card">/g)||[]).length,40);
+    assert.match(html,/<h6 class="creator-widget-entry-title">Játék 0<\/h6>/);
+    assert.doesNotMatch(html,/Játék 40<|<h7/);
+  }
+  assert.doesNotThrow(()=>h('gamelist',{items:[null,'bad',{title:{toString:null}}],headingLevel:{toString:null},columns:{valueOf:null}}));
+});
+
+test('public media path helper mirrors only renderer-used bounded creator widget image paths',()=>{
+  const row={title:'Teszt',imageAssetId:asset,alt:'Kép',href:'/p/test'};
+  for(const type of ['gamecard','about']){
+    assert.equal(creatorWidgetRenderedImageReference(type,row,'props.imageAssetId',asset),true);
+    for(const path of ['props.assetId','props.unused.imageAssetId','props.items[0].imageAssetId','style.imageAssetId'])assert.equal(creatorWidgetRenderedImageReference(type,row,path,asset),false);
+    assert.equal(creatorWidgetRenderedImageReference(type,{...row,alt:''},'props.imageAssetId',asset),false);
+    assert.equal(creatorWidgetRenderedImageReference(type,{...row,title:''},'props.imageAssetId',asset),false);
+  }
+  for(const type of ['gamelist','sponsor']){
+    const props={items:Array.from({length:41},()=>row)};
+    for(const index of [0,39])assert.equal(creatorWidgetRenderedImageReference(type,props,`props.items[${index}].imageAssetId`,asset),true);
+    for(const path of ['props.items[40].imageAssetId','props.items[01].imageAssetId','props.items[0].unused.imageAssetId','props.imageAssetId'])assert.equal(creatorWidgetRenderedImageReference(type,props,path,asset),false);
+    assert.equal(creatorWidgetRenderedImageReference(type,{items:[{...row,title:' '}]},'props.items[0].imageAssetId',asset),false);
+    assert.equal(creatorWidgetRenderedImageReference(type,{items:[{...row,alt:' '}]},'props.items[0].imageAssetId',asset),false);
+  }
+  for(const type of ['text','community','support','business','sanci-button'])assert.equal(creatorWidgetRenderedImageReference(type,row,'props.imageAssetId',asset),false);
+});
