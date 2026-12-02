@@ -27,8 +27,8 @@ test('the Editor and public renderer release tokens bust the structured accessib
     readFile(resolve(root,'core/commands.js'),'utf8'),
     readFile(resolve(root,'core/node-clipboard.js'),'utf8')
   ]);
-  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261201-edt035-narrow-overflow-v1"/,
-    'the deployed HTML must request the refreshed mobile overflow-menu geometry');
+  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261202-d06-consent-preview-link-v1"/,
+    'the deployed HTML must request the refreshed consent link preview style');
   assert.match(css,/\.top-actions:has\(\.more-actions\[open\]\) \.more-actions-menu\s*\{[^}]*inset:\s*144px 8px calc\(132px \+ env\(safe-area-inset-bottom,0px\)\)/s,
     'the zoomed overflow menu starts below the responsive header and above the mobile action bar');
   assert.match(html,/href="\/editor-v2\/command-palette\.css\?v=20261201-edt039-command-palette-v1"/,
@@ -38,7 +38,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const recoveryVersion='20261124-edt042-publish-recovery-safe-label-v1';
   const editorEntryVersion='20261125-edt016-child-reference-limit-v1';
   const editorScriptVersion='20261201-edt038-site-clipboard-v2';
-  const formInspectorVersion='20261201-d06-form-preview-describedby-v1';
+  const formInspectorVersion='20261202-d06-consent-preview-link-v1';
   const authoredContentVersion='20261130-d06-cta-label-publication-v1';
   const pageInteractionControlsVersion='20261127-edt039-form-submit-controls-v1';
   const editorTreeVersion='20261126-edt007-canvas-pan-v1';

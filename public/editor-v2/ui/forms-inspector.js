@@ -802,11 +802,27 @@ export function renderFormsInspector(node, { onSelect = () => {}, onPropsChange 
       fields.append(wrapper);
     }
 
-    const consent = document.createElement("p"); consent.className = "form-inspector-preview-consent";
-    consent.textContent = String(selected.definition?.consent?.text || "");
+    const consentText = String(selected.definition?.consent?.text || "");
+    const consent = document.createElement("label"); consent.className = "form-inspector-preview-consent";
+    const consentCheckbox = document.createElement("input");
+    consentCheckbox.type = "checkbox";
+    consentCheckbox.required = true;
+    consentCheckbox.disabled = true;
+    const consentCopy = document.createElement("span"); consentCopy.textContent = consentText;
+    consent.append(consentCheckbox, consentCopy);
+    const privacyUrl = selected.definition?.consent?.privacyUrl;
+    const privacyLink = validPrivacyNoticeUrl(privacyUrl) ? document.createElement("a") : null;
+    if (privacyLink) {
+      privacyLink.className = "form-inspector-preview-privacy-link";
+      privacyLink.href = privacyUrl;
+      privacyLink.target = "_blank";
+      privacyLink.rel = "noopener noreferrer";
+      privacyLink.textContent = "Adatkezelési tájékoztató (új lapon nyílik meg)";
+    }
     const submit = document.createElement("button"); submit.type = "button"; submit.disabled = true; submit.textContent = "Beküldés (inaktív előnézet)";
     preview.append(title, notice, name, fields);
-    if (consent.textContent) preview.append(consent);
+    if (consentText) preview.append(consent);
+    if (privacyLink) preview.append(privacyLink);
     preview.append(submit);
   }
 

@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261202041654-e1dffe0e",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-02T04:16:54.625Z",
+  "finished_at": "2026-12-02T04:36:47.012Z",
+  "wall_seconds": 1192,
+  "paused_seconds": 0,
+  "measured_seconds": 1192,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "D-06 Forms Inspector consent checkbox and validated privacy link preview implemented; focused and full related tests pass; runtime release verification pending.",
+  "evidence": [
+    "docs/evidence/editor-d06-form-consent-preview-2026-12-02.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "forms browser 24/24; forms contracts 7/7; editor unit 25/25 plus preferences 12/12 and runner 4/4; typecheck; cache bust; canonical plan; plan contract 17/17; traceability 396/396; active cursor; migration safety; Wrangler dry run; read-only D1 preflight",
+  "started_revision": "633415329606c8315be12e1f72b4e22d39cf3245",
+  "finished_revision": "633415329606c8315be12e1f72b4e22d39cf3245",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

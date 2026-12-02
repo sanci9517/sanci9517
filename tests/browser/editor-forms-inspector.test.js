@@ -144,10 +144,15 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   assert.match(await page.getByRole("status").filter({ hasText: "Publikáláshoz érvényes HTTPS-címet" }).textContent(), /érvényes HTTPS/,
     "the Inspector explains why the legacy HTTP notice must be corrected");
   assert.deepEqual(await preview.locator("input, select, textarea, button").evaluateAll(elements => elements.map(element => element.matches(":disabled"))),
-    [true, true, true, true], "every preview control is inert");
+    [true, true, true, true, true], "every preview control, including required consent, is inert");
   assert.equal(await preview.getByLabel('E-mail "creator"').getAttribute("type"), "email");
   assert.equal(await preview.getByLabel("Üzenet").evaluate(element => element.tagName), "TEXTAREA");
   assert.match(await preview.locator(".form-inspector-preview-consent").textContent(), /Elfogadom/);
+  const consentPreview = preview.getByRole("checkbox", { name: "Elfogadom." });
+  assert.equal(await consentPreview.isDisabled(), true, "the required consent control is visible but inert in the Inspector");
+  assert.equal(await consentPreview.getAttribute("required"), "", "the preview shows consent as a required public-form field");
+  assert.equal(await preview.getByRole("link", { name: /Adatkezelési tájékoztató/ }).count(), 0,
+    "an invalid legacy HTTP privacy notice is not offered as a preview link");
 
   const cards = page.locator(".form-inspector-field-card");
   const fieldIds = () => cards.evaluateAll(elements => elements.map(element => element.dataset.formFieldId));
@@ -319,6 +324,22 @@ test("Forms Inspector preserves field focus and keeps form Save/Publish independ
   await successMessage.fill(definition.successMessage);
   assert.equal(await lifecycleSave.isDisabled(), true, "an invalid legacy privacy link still blocks Save until it is corrected");
   await page.getByLabel("Adatkezelési tájékoztató HTTPS hivatkozása").fill("https://creator.test/privacy");
+  const privacyPreviewLink = preview.getByRole("link", { name: "Adatkezelési tájékoztató (új lapon nyílik meg)" });
+  assert.equal(await privacyPreviewLink.getAttribute("href"), "https://creator.test/privacy",
+    "the inactive Editor preview reflects the draft's valid published notice destination");
+  assert.equal(await privacyPreviewLink.getAttribute("target"), "_blank");
+  assert.deepEqual((await privacyPreviewLink.getAttribute("rel")).split(/\s+/).sort(), ["noopener", "noreferrer"],
+    "opening the notice in a new tab cannot expose the Editor window through window.opener");
+  await page.context().route("https://creator.test/**", route => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Privacy fixture</title>" }));
+  const privacyPagePromise = page.context().waitForEvent("page");
+  await privacyPreviewLink.click();
+  const privacyPage = await privacyPagePromise;
+  await privacyPage.waitForLoadState();
+  assert.equal(new URL(privacyPage.url()).pathname, "/privacy", "the preview link opens only the authored privacy notice");
+  await privacyPage.close();
+  assert.deepEqual(formActions, [], "viewing the privacy notice never saves or publishes a form");
+  assert.equal(publishedVersion, null, "viewing the privacy notice cannot publish a draft");
+  assert.deepEqual(publishedPageSnapshot.props, {}, "Form preview interactions cannot publish the page");
   assert.equal(await lifecycleSave.isDisabled(), false, "restoring valid schema data re-enables explicit Save");
   assert.equal(await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).isDisabled(), false);
   assert.equal(await publish.isDisabled(), true, "editing the definition must be saved before it can be published");

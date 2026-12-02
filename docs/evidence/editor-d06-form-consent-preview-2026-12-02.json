@@ -1,0 +1,132 @@
+{
+  "evidence_type": "editor-d06-forms-preview-runtime-feature",
+  "scope": "WEB-020 Forms Inspector preview parity for required consent and authored privacy notice",
+  "date_utc": "2026-12-02",
+  "base_commit": "633415329606c8315be12e1f72b4e22d39cf3245",
+  "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+  "plan_item": "77.44.7.D / D-06 / WEB-020",
+  "implementation": {
+    "runtime_changed": true,
+    "files": [
+      "public/editor-v2/ui/forms-inspector.js",
+      "public/editor-v2/app.js",
+      "public/editor-v2/editor-refresh.css",
+      "public/editor-v2/index.html"
+    ],
+    "tests": [
+      "tests/browser/editor-forms-inspector.test.js",
+      "tests/editor-public-asset-cache-bust.test.js"
+    ],
+    "traceability": "docs/evidence/feature-traceability.json",
+    "behaviors": [
+      "The Editor preview renders the configured consent copy with a native required checkbox, visibly inert and disabled so preview cannot accept consent or submit data.",
+      "A privacy notice link is rendered only when the existing HTTPS/credential/hash validator accepts the authored URL; invalid legacy HTTP URLs remain absent.",
+      "The notice link has a visible Hungarian accessible name, opens in a new tab with rel=noopener noreferrer, and is verified against the authored destination.",
+      "There is still no preview form or active submit lifecycle; viewing the preview does not invoke Form Save, Form Publish, page Save, or page Publish."
+    ],
+    "release_cache_token": "20261202-d06-consent-preview-link-v1"
+  },
+  "checks": {
+    "focused_browser": {
+      "command": "python3 scripts/run-with-linux-subreaper.py --test-files node --test --test-concurrency=1 tests/browser/editor-forms-inspector.test.js",
+      "result": "PASS",
+      "passed": 5,
+      "failed": 0,
+      "note": "Chromium loopback fixture required a narrowly scoped sandbox loopback exception; without it the environment returns listen EPERM 127.0.0.1."
+    },
+    "forms_browser_suite": {
+      "command": "npm run test:forms:browser",
+      "result": "PASS",
+      "files": 3,
+      "passed": 24,
+      "failed": 0
+    },
+    "forms_contract_suite": {
+      "command": "npm run test:forms",
+      "result": "PASS",
+      "files": 7,
+      "passed": 7,
+      "failed": 0
+    },
+    "editor_unit_suite": {
+      "command": "npm run test:editor",
+      "result": "PASS",
+      "files": 25,
+      "passed": 25,
+      "additional_checks": "preference routes 12/12; Linux browser-runner contract 4/4"
+    },
+    "other": {
+      "cache_bust": "PASS — node --test tests/editor-public-asset-cache-bust.test.js, 1/1",
+      "typecheck": "PASS — npm run typecheck",
+      "javascript_syntax": "PASS — node --check public/editor-v2/ui/forms-inspector.js",
+      "plan_contract": "PASS — python3 tests/plan-contract.test.py, 17/17",
+      "canonical_plan": "PASS — one complete 13-file master and 396 feature mappings",
+      "active_plan_cursor": "PASS — 77.44.7.D; functional acceptance remains NOT_CERTIFIED",
+      "feature_traceability": "PASS — 396/396 source mappings after rebuilding app.js fingerprint",
+      "migration_safety_gate": "PASS — npm run test:web013:migration-gate",
+      "diff_hygiene": "PASS — git diff --check"
+    }
+  },
+  "release_preflight": {
+    "github_branch": "v2/foundation",
+    "base_ref_sha": "633415329606c8315be12e1f72b4e22d39cf3245",
+    "remote_tip_verified_via_github_api": true,
+    "wrangler_dry_run": {
+      "result": "PASS — clean rerun",
+      "command": "WRANGLER_LOG_PATH=/tmp/sanci-wrangler-logs npx wrangler deploy --dry-run",
+      "wrangler_version": "4.130.0",
+      "assets_read": 208,
+      "uploaded_size": "535.11 KiB / gzip 130.47 KiB",
+      "deployment_performed": false,
+      "first_attempt_note": "The initial dry-run exited 0 but emitted a non-fatal EROFS warning while attempting the default /home/agent/.config log path; the clean /tmp log-path rerun completed without that write error."
+    },
+    "production_d1_preflight": {
+      "method": "Cloudflare D1 Query API; SELECT/PRAGMA only",
+      "queries": [
+        "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 4;",
+        "PRAGMA quick_check;"
+      ],
+      "latest_migrations": [
+        "0033_forms_submission_uploads.sql",
+        "0032_forms_service.sql",
+        "0031_media_archive_malformed_json_guard.sql",
+        "0030_media_library_organization.sql"
+      ],
+      "quick_check": "ok",
+      "rows_read": 1359,
+      "rows_written": 0,
+      "changes": 0,
+      "changed_db": false,
+      "database_size_bytes": 3923968
+    },
+    "cloudflare_build_minutes": {
+      "has_reached_limit": false,
+      "refresh_on": "2026-12-31T23:59:59.999Z"
+    },
+    "live_worker_before_release": {
+      "deployment_id": "352d8095-6465-4630-84e2-7e0ba37f52ab",
+      "version_id": "0015a2e5-d0fe-4231-aaec-6bc4cb695a6c",
+      "traffic_percent": 100,
+      "runtime_source_sha_last_recorded": "3e5933074d635a558ca017240da6fbb5d52dcd65"
+    },
+    "release_status": "PENDING — runtime source is not yet asserted live; exact commit, automatic build, 100% rollout, health and changed-asset hashes must be verified after normal fast-forward push."
+  },
+  "acceptance": {
+    "d06": "OPEN / NOT CERTIFIED",
+    "full_D_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_and_physical_acceptance": "DEFERRED until all planned Visual Editor scope is implemented",
+    "save_is_distinct_from_publish": true
+  },
+  "cost": {
+    "new_cost_huf": 0,
+    "paid_service_or_overage": false,
+    "billing_summary": "UNVERIFIED"
+  },
+  "work_session": {
+    "id": "20261202041654-e1dffe0e",
+    "measured_seconds": 1192,
+    "status": "partial",
+    "reason": "Implementation/tests complete; runtime release verification must still be confirmed after push."
+  }
+}
