@@ -149,9 +149,55 @@ test('layer-tree account persistence enforces its bounded collapsed-node prefere
   const parent=chain[1],next=chain[0];
   await page.locator(`.layer-row[data-node-id="${parent.id}"] .layer-caret`).click();
   await page.locator(`.layer-row[data-node-id="${next.id}"] .layer-caret`).click();
-  assert.equal(await page.locator(`.layer-row[data-node-id="${next.id}"]`).getAttribute('aria-expanded'),'true','the 97th collapse stays expanded instead of creating a preference payload rejected by the server');
+  assert.equal(await page.locator(`.layer-row[data-node-id="${next.id}"]`).getAttribute('aria-expanded'),'true','the 97th pointer collapse is rejected');
+  await page.locator(`.layer-row[data-node-id="${next.id}"]`).focus();
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await page.locator(`.layer-row[data-node-id="${next.id}"]`).getAttribute('aria-expanded'),'true','the 97th keyboard collapse stays expanded instead of creating a preference payload rejected by the server');
   await page.waitForFunction(()=>document.querySelector('#elementPaletteStatus')?.textContent?.includes('Legfeljebb 96'));
   await until(()=>Object.values(fixture.getPreferences('user-a').layerTreeByPage).reduce((total,ids)=>total+ids.length,0)===96,'the bounded account preference should store all allowed collapsed nodes');
   assert.deepEqual(fixture.saveWrites,[],'the preference limit never routes through Page Model save or publish');
   assert.deepEqual(errors,[]);
+});
+
+test('keyboard expand and collapse share the bounded account preference path',async t=>{
+  const fixture=startServer({deep:2});
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  const {page,errors}=await openPage(t,fixture,fixture.first.page.id);
+  const row=page.locator(`.layer-row[data-node-id="${fixture.first.section.id}"]`);
+  await row.click();
+  await page.keyboard.press('ArrowLeft');
+  assert.equal(await row.getAttribute('aria-expanded'),'false');
+  await until(()=>fixture.getPreferences('user-a').layerTreeByPage.page_first?.includes(fixture.first.section.id),'keyboard collapse should persist just like a pointer collapse');
+  await page.reload({waitUntil:'load'});await page.locator('.rail-btn[data-tab="layers"]').click();
+  assert.equal(await row.getAttribute('aria-expanded'),'false');
+  await row.focus();await page.keyboard.press('ArrowRight');
+  assert.equal(await row.getAttribute('aria-expanded'),'true');
+  await until(()=>!fixture.getPreferences('user-a').layerTreeByPage.page_first?.includes(fixture.first.section.id),'keyboard expansion should persist');
+  assert.equal(await row.evaluate(node=>document.activeElement===node),true,'keyboard focus survives the tree rerender');
+  assert.equal(fixture.saveWrites.length,0,'keyboard tree navigation must not save or publish');
+  assert.deepEqual(errors,[]);
+});
+
+test('layer search finds unaccented names and types through collapsed ancestors without changing preferences or selection',async t=>{
+  const fixture=startServer({deep:2});
+  const prefs=fixture.getPreferences('user-a');prefs.layerTreeByPage.page_first=[fixture.first.section.id];prefs.revisions.layerTreeByPage=1;
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  const {page,errors}=await openPage(t,fixture,fixture.first.page.id);
+  const section=page.locator(`.layer-row[data-node-id="${fixture.first.section.id}"]`),leaf=page.locator(`.layer-row[data-node-id="${fixture.first.leaf.id}"]`),search=page.getByRole('searchbox',{name:'Réteg keresése név vagy típus alapján'});
+  const before=structuredClone(fixture.getPreferences('user-a'));
+  assert.equal(await section.getAttribute('aria-expanded'),'false');assert.equal(await leaf.isVisible(),false);
+  await search.fill('elso oldal szoveg');
+  assert.equal(await page.locator('#layerSearchStatus').textContent(),'1 találat — a szülőrétegekkel együtt.');
+  assert.deepEqual(await page.locator('#layersTree .layer-row').evaluateAll(rows=>rows.map(row=>row.dataset.nodeId)),[fixture.first.page.rootId,fixture.first.section.id,fixture.first.leaf.id],'only the matching node and its ancestors are displayed');
+  assert.equal(await section.getAttribute('aria-expanded'),'true');assert.equal(await leaf.isVisible(),true);
+  assert.equal(await leaf.getAttribute('aria-selected'),'false','search does not implicitly change the Page Model selection');
+  await search.fill('text');assert.equal(await leaf.isVisible(),true,'canonical node type is searchable');
+  await leaf.click();assert.equal(await leaf.getAttribute('aria-selected'),'true','a found layer remains directly selectable');
+  await search.fill('nincs ilyen reteg');
+  assert.equal(await page.locator('#layersTree .layer-row').count(),0);assert.equal(await page.locator('#layerSearchStatus').textContent(),'Nincs egyező réteg.');
+  await search.press('Escape');
+  assert.equal(await search.inputValue(),'');assert.equal(await section.getAttribute('aria-expanded'),'false','clearing search restores the saved collapse state');assert.equal(await leaf.isVisible(),false);
+  assert.deepEqual(fixture.getPreferences('user-a').layerTreeByPage,before.layerTreeByPage,'search expansion does not write preferences');
+  assert.equal(fixture.getPreferences('user-a').revisions.layerTreeByPage,before.revisions.layerTreeByPage);
+  assert.deepEqual(fixture.saveWrites,[],'search and selection do not save or publish');assert.deepEqual(errors,[]);
 });

@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
 import { chromium } from 'playwright';
 import { createDocument, createNode, NODE_TYPES } from '../../public/editor-v2/core/schema.js';
-import { assertValidEditorDocument } from '../../public/editor-v2/core/validation.js';
+import { assertValidEditorDocument } from '../../public/editor-v2/core/validation.js?v=20261202-editor-feature-batch-v1';
 
 test('EDT-041 previews and cancels safely, then creates a remapped draft without publishing', async t => {
   const original = createDocument();

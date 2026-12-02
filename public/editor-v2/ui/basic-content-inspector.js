@@ -1,4 +1,4 @@
-import {createCompositionInputs} from './composition-inputs.js';
+import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
 import {ICON_CHOICES,isSupportedIcon} from '../core/icon-options.js';
 
 export function renderBasicContentInspector(node,apply,{pending=()=>{}}={}){

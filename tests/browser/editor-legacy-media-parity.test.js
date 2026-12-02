@@ -7,8 +7,8 @@ import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument} from '../../public/editor-v2/core/schema.js';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js';
-import {execute} from '../../public/editor-v2/core/commands.js';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-feature-batch-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-feature-batch-v1';
 import {safeMediaUrl} from '../../public/editor-v2/core/element-content.js';
 import './d06-media-archive-save-publish.test.js';
 
@@ -38,11 +38,11 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
   ids.libraryImage=model.selection.primaryId;
   const mediaId='00000000-0000-4000-8000-000000000123',videoMediaId='00000000-0000-4000-8000-000000000124';
   const audioMediaId='00000000-0000-4000-8000-000000000125',unavailablePosterId='00000000-0000-4000-8000-000000000126';
-  execute(model,{type:'element.add',payload:{type:'video',parentId:rootId,props:{src:'',assetId:videoMediaId}}});
+  execute(model,{type:'element.add',payload:{type:'video',parentId:rootId,props:{src:'/fixture.webm',assetId:videoMediaId}}});
   ids.libraryVideo=model.selection.primaryId;
   execute(model,{type:'element.add',payload:{type:'video',parentId:rootId,props:{src:'/fixture.webm',poster:'/fixture.svg',posterAssetId:unavailablePosterId,controls:true,muted:false,autoplay:false,loop:false}}});
   ids.unavailablePoster=model.selection.primaryId;
-  execute(model,{type:'element.add',payload:{type:'audio',parentId:rootId,props:{src:'',assetId:audioMediaId}}});
+  execute(model,{type:'element.add',payload:{type:'audio',parentId:rootId,props:{src:'/fixture.webm',assetId:audioMediaId}}});
   ids.libraryAudio=model.selection.primaryId;
   assert.equal(safeMediaUrl('//untrusted.invalid/track.png'),'');
   assert.equal(safeMediaUrl('https://user:pass@untrusted.invalid/private.mp4'),'');
@@ -115,6 +115,16 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
     assert.equal(await selected.evaluate(el=>el.tagName),'SPAN',`${label}: an existing media ID must not be previewed as a broken image`);
     assert.equal(await selected.getAttribute('aria-label'),`Kiválasztott ${label.toLowerCase()}`,`${label}: existing selection must retain its media kind`);
     assert.equal(await picker.locator('.editor-media-selection button').textContent(),`${label} eltávolítása`,`${label}: removal action must name its actual media kind`);
+    const source=editor.locator('.legacy-media-inspector').getByRole('textbox',{name:`${label} URL`,exact:true});
+    const tag=key==='libraryVideo'?'video':'audio',asset=key==='libraryVideo'?videoMediaId:audioMediaId;
+    assert.equal(await source.inputValue(),'/fixture.webm','persisted dual-source value is shown without a write');
+    await picker.locator('.editor-media-selection button').click();
+    assert.equal(await source.inputValue(),'','explicit clear removes stored URL as well as asset ID');
+    assert.equal(await canvasNode(ids[key]).locator(`.media-preview ${tag}`).count(),0,'stale external source cannot revive on Canvas');
+    await editor.keyboard.press('Control+z');
+    assert.equal(await source.inputValue(),'/fixture.webm','one Undo restores both legacy source fields');
+    assert.equal(await canvasNode(ids[key]).locator(`.media-preview ${tag}`).getAttribute('src'),'/api/admin/media?id='+asset);
+    assert.equal(posts.length,0,'legacy source commands do not call Save or Publish');
   }
   for(const [key,mediaType] of [['badImage','img'],['badVideo','video'],['badAudio','audio']]){
     assert.equal(await canvasNode(ids[key]).locator('.media-preview '+mediaType).count(),0,key+' rejected on Editor Canvas');
@@ -203,6 +213,11 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
   await canvasNode(ids.badPoster).locator('.media-preview video').waitFor();
   assert.equal(await inspector.locator('.property-validation[role="status"]:not(:empty)').count(),0,'poster warning clears after a valid repair');
   assert.ok(!(await posterField.getAttribute('aria-describedby')||'').split(/\s+/).includes(posterWarningId),'repaired poster field no longer references stale warning');
+  await posterPicker.click();await inspector.getByRole('button',{name:'saját-kép.png kiválasztása'}).click();
+  assert.equal(await posterField.inputValue(),'','asset poster selection clears the external poster URL');
+  assert.equal(await canvasNode(ids.badPoster).locator('.media-preview video').getAttribute('poster'),'/api/admin/media?id='+mediaId);
+  await editor.keyboard.press('Control+z');assert.equal(await posterField.inputValue(),'/fixture.svg','one Undo restores the previous poster URL');
+  assert.equal(await canvasNode(ids.badPoster).locator('.media-preview video').getAttribute('poster'),'/fixture.svg');
   await canvasNode(ids.goodVideo).evaluate(el=>el.click());
   await editor.getByRole('tab',{name:'Tartalom és szöveg'}).click();
   const controlsField=inspector.getByRole('checkbox',{name:'Lejátszóvezérlők megjelenítése'});
@@ -588,7 +603,7 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
 
   assert.deepEqual(externalRequests,[],'invalid media are blocked at all viewport sizes');
   const recovery=await editor.evaluate(async()=>{
-    const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js');const results=[];
+    const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261202-editor-feature-batch-v1');const results=[];
     const playbackNodes=[
       {id:'historic-playback',type:'audio',props:{src:'/historic.mp3',controls:false}},
       {id:'versioned-playback',type:'audio',metadata:{editorContentVersion:1},props:{src:'/new.mp3',controls:false}}
@@ -626,5 +641,66 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
   });
   assert.deepEqual(recovery.playbackWarnings,[0,1],'new playback rules match the server profile gate without mislabeling historical unversioned media');
   for(const result of recovery.results)for(const key of ['rejected','escaped','sourcePickerClear','fresh','unchanged','lockedSafe'])assert.equal(result[key],true,JSON.stringify(result));
+  assert.deepEqual(errors,[]);
+});
+
+test('legacy media source edits atomically switch URL and asset ID without stale companion fields',async t=>{
+  const imageId='00000000-0000-4000-8000-000000000323',videoId='00000000-0000-4000-8000-000000000324',audioId='00000000-0000-4000-8000-000000000325';
+  const publicDir=resolve(import.meta.dirname,'../../public');
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost');
+    if(url.pathname==='/'){res.setHeader('content-type','text/html');return res.end('<!doctype html><html><body></body></html>');}
+    if(url.pathname==='/api/admin/media'&&!url.searchParams.has('id')){
+      const mime=url.searchParams.get('mime');
+      const asset=mime==='video'?{id:videoId,name:'sample.webm',mimeType:'video/webm'}:mime==='audio'?{id:audioId,name:'sample.wav',mimeType:'audio/wav'}:{id:imageId,name:'sample.png',mimeType:'image/png',altText:'Médiatár leírása'};
+      res.setHeader('content-type','application/json');return res.end(JSON.stringify({ok:true,data:{assets:[{...asset,previewUrl:'/api/admin/media?id='+asset.id}],nextCursor:null}}));
+    }
+    if(url.pathname==='/api/admin/media'){res.setHeader('content-type','image/svg+xml');return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');}
+    const file=resolve(publicDir,'.'+url.pathname);if(!file.startsWith(publicDir+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',extname(file)==='.js'?'text/javascript':'application/octet-stream');res.end(await readFile(file));}catch{res.writeHead(404).end();}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done));});
+  const page=await browser.newPage();const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  for(const [type,srcKey,idKey,id,assetName] of [
+    ['image','src','assetId',imageId,'sample.png'],['video','src','assetId',videoId,'sample.webm'],['audio','src','assetId',audioId,'sample.wav'],['video','poster','posterAssetId',imageId,'sample.png']
+  ]){
+    await page.evaluate(async({type,srcKey,idKey,id})=>{
+      const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261202-editor-feature-batch-v1');
+      const old='/fixture-old.svg';
+      const props={src:'/independent-source.webm',poster:'/independent-poster.svg',alt:'',caption:'Megőrzött képaláírás',controls:true,[srcKey]:old,[idKey]:id};
+      window.__currentMediaProps=structuredClone(props);window.__mediaCommits=[];window.__rejectMedia=false;
+      const node={type,props};
+      const root=renderLegacyMediaInspector(node,next=>{
+        if(window.__rejectMedia)return false;
+        window.__mediaCommits.push(structuredClone(next));window.__currentMediaProps=structuredClone(next);return true;
+      });
+      document.body.replaceChildren(root);
+    },{type,srcKey,idKey,id});
+    const field=page.locator(`[data-inspector-key="props.${srcKey}"] input`);
+    const picker=page.locator(`[data-inspector-key="props.${idKey}"]`);
+    const choose=async()=>{await picker.getByRole('button',{name:'Médiatár megnyitása'}).click();await picker.getByRole('button',{name:assetName+' kiválasztása'}).click();};
+    const clear=async()=>picker.locator('.editor-media-selection button').click();
+    const model=()=>page.evaluate(()=>window.__currentMediaProps);
+    assert.equal(await field.inputValue(),'/fixture-old.svg');
+    await page.evaluate(()=>window.__rejectMedia=true);
+    await clear();assert.equal((await model())[idKey],id,'a rejected clear keeps the selected asset');assert.equal(await field.inputValue(),'/fixture-old.svg');
+    await page.evaluate(()=>window.__rejectMedia=false);
+    await clear();assert.equal((await model())[idKey],'');assert.equal((await model())[srcKey],'','clearing an asset cannot revive the older URL');assert.equal(await field.inputValue(),'','the mounted companion field reflects the accepted pair');
+    await field.fill('/next-source.svg');assert.equal((await model())[srcKey],'/next-source.svg');
+    await choose();assert.equal((await model())[idKey],id);assert.equal((await model())[srcKey],'','choosing an asset clears the paired URL');assert.equal(await field.inputValue(),'');
+    if(type==='image'){
+      const alt=page.getByRole('textbox',{name:'Kép leírása (alt)'});assert.equal(await alt.inputValue(),'Médiatár leírása');
+      await alt.press('Escape');assert.equal(await alt.inputValue(),'Médiatár leírása','Escape restores imported alt, not the pre-selection value');
+    }
+    await field.fill('javascript:alert(1)');assert.equal(await field.getAttribute('aria-invalid'),'true');assert.equal((await model())[idKey],id);
+    await field.press('Escape');assert.equal(await field.inputValue(),'','Escape restores the synchronized committed URL');
+    await field.fill('/repaired.svg');assert.equal((await model())[idKey],'');assert.equal((await model())[srcKey],'/repaired.svg');assert.equal(await picker.locator('.editor-media-selected').count(),0);
+    const props=await model();if(srcKey==='poster')assert.equal(props.src,'/independent-source.webm');else assert.equal(props.poster,'/independent-poster.svg');
+    assert.equal(props.caption,'Megőrzött képaláírás');assert.equal(props.controls,true);
+    assert.equal(await page.evaluate(()=>window.__mediaCommits.length),4,'every accepted source edit remains a single model command');
+  }
   assert.deepEqual(errors,[]);
 });

@@ -1,6 +1,6 @@
 import { validatedLinkHref } from './richtext-links.js?v=20261117-d03-invalid-media-id-guidance-v1';
 import {parseTokenReference,compatibleTokens} from './design-tokens.js';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261030-legacy-gradient';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261202-editor-feature-batch-v1';
 /*
  * Typed Inspector value validation. This module deliberately covers only the
  * controls the current Canvas/Renderer property map can actually consume.
@@ -15,7 +15,7 @@ export const INSPECTOR_FONTS = Object.freeze(['inherit','system-ui','Arial','Geo
 export const INSPECTOR_SHADOWS = Object.freeze(['none','0 2px 8px #0003','0 8px 24px #0005','0 16px 48px #0007']);
 
 function numberBounds(property) {
-  return property?.key === 'scale' ? [.1,4] : property?.key === 'opacity' ? [0, 1] :
+  return property?.key === 'order' ? [-100,100] : property?.key === 'scale' ? [.1,4] : property?.key === 'opacity' ? [0, 1] :
     property?.key === 'lineHeight' ? [0.5, 5] :
     ['flexGrow','flexShrink'].includes(property?.key) ? [0, 100] : [-9999, 9999];
 }
@@ -31,7 +31,7 @@ export function getInspectorValueContract(property) {
   else if(type==='shadow') contract={kind:'enum',values:INSPECTOR_SHADOWS};
   else if(type==='number') {
     const [min,max]=numberBounds(property);
-    const integer=property.key==='zIndex';
+    const integer=['zIndex','order'].includes(property.key);
     const step=integer?1:['opacity','lineHeight','scale'].includes(property.key)?0.1:'any';
     contract={kind:'number',min,max,step,...(integer?{integer:true}:{})};
   }
@@ -71,7 +71,7 @@ export function normalizeInspectorValue(property, input) {
   if (type === 'number') {
     const number = Number(value);
     const bounds = numberBounds(property);
-    if (!Number.isFinite(number) || number < bounds[0] || number > bounds[1] || (property.key==='zIndex'&&!Number.isInteger(number))) {
+    if (!Number.isFinite(number) || number < bounds[0] || number > bounds[1] || (['zIndex','order'].includes(property.key)&&!Number.isInteger(number))) {
       throw new Error('A szám a megengedett tartományon kívül van.');
     }
     return String(number);

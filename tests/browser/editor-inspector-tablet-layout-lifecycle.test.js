@@ -6,8 +6,8 @@ import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument} from '../../public/editor-v2/core/schema.js';
-import {createEditorState} from '../../public/editor-v2/core/state.js';
-import {execute} from '../../public/editor-v2/core/commands.js';
+import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-editor-feature-batch-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-feature-batch-v1';
 
 test('tablet Inspector layout, sizing, spacing, and position fields save and publish independently',async t=>{
   const model=createEditorState(createDocument()),pageId=model.document.activePageId;

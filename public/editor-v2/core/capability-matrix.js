@@ -1,7 +1,7 @@
-import {CONTENT_TYPES,STRUCTURAL_TYPES} from './authored-content.js?v=20261125-forms-service-v1';
+import {CONTENT_TYPES,STRUCTURAL_TYPES} from './authored-content.js?v=20261202-editor-feature-batch-v1';
 import { NODE_TYPES } from './schema.js';
-import { listProperties } from './property-registry.js?v=20261123-edt040-in-view-motion-v1';
-import {getInspectorValueContract} from './property-values.js';
+import { listProperties } from './property-registry.js?v=20261202-editor-feature-batch-v1';
+import {getInspectorValueContract} from './property-values.js?v=20261202-editor-feature-batch-v1';
 
 // A palette entry is only complete when Inspector, canvas and public behavior
 // are all verified. The current Editor has no such blanket acceptance yet.
@@ -69,4 +69,4 @@ export function getElementInspectorContract(type) {
 }
 
 // Content versions share the same gates as Inspector and server publication.
-export {getElementContentContract} from './content-profiles.js?v=20261025-inspector-lifecycle-contract';
+export {getElementContentContract} from './content-profiles.js?v=20261202-editor-feature-batch-v1';

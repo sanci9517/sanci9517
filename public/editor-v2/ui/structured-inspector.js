@@ -1,4 +1,4 @@
-import {createCompositionInputs} from './composition-inputs.js';
+import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
 /* Inspector-only controls for canonical static content. All edits call the command API. */
 import {createElementContent,normalizeElementContent,isStructuredType,malformedElementContentRowIndexes} from '../core/element-content.js?v=20261125-d06-structured-accordion-behavior-v1';
 const focusRequests=new WeakMap();
@@ -37,7 +37,7 @@ export function renderStructuredInspector(node,update,{pending=()=>{},updateProp
    const repair=document.createElement('button');repair.type='button';repair.className='structured-action';repair.dataset.structuredAction='repair-invalid-rows';repair.dataset.inspectorCommand='element.update';repair.dataset.inspectorKey=`props.contentModel.${collectionKey}`;repair.textContent='Hibás sorok cseréje alapértékre';repair.disabled=Boolean(node.locked);
    repair.onclick=()=>{
     if(repair.disabled)return;
-    const defaults={list:()=>'',table:()=>['Oszlop 1','Oszlop 2'],tabs:()=>({label:'Új fül',content:'Írd ide a tartalmat'}),accordion:()=>({label:'Új kérdés',content:'Írd ide a választ'}),gallery:()=>({src:'',alt:'',caption:''}),carousel:()=>({label:'Új dia',content:'Írd ide a tartalmat',src:'',alt:''})};
+    const defaults={list:()=>'',table:()=>Array.from({length:normalized.rows[0].length},(_,index)=>`Oszlop ${index+1}`),tabs:()=>({label:'Új fül',content:'Írd ide a tartalmat'}),accordion:()=>({label:'Új kérdés',content:'Írd ide a választ'}),gallery:()=>({src:'',alt:'',caption:''}),carousel:()=>({label:'Új dia',content:'Írd ide a tartalmat',src:'',alt:''})};
     const bad=new Set(malformedRows),rows=normalized[collectionKey].map((item,index)=>bad.has(index)?defaults[node.type]():item);
     recoverAndRestoreFocus(section,node.id,repair,()=>update(normalizeElementContent(node.type,{...normalized,[collectionKey]:rows})));
    };
@@ -136,6 +136,10 @@ export function renderStructuredInspector(node,update,{pending=()=>{},updateProp
     return structural({...model,rows},{row:ri+1});
    },model.rows.length>=40,'insert-row'));
    if(ri>0)item.append(
+    action('rows','＋ Sor másolata alá',()=>{
+     const rows=model.rows.map(r=>[...r]);rows.splice(ri+1,0,[...rows[ri]]);
+     return structural({...model,rows},{row:ri+1});
+    },model.rows.length>=40,'duplicate-row'),
     action('rows','↑ Sor fel',()=>{
      const rows=model.rows.map(r=>[...r]);[rows[ri-1],rows[ri]]=[rows[ri],rows[ri-1]];
      return structural({...model,rows},{row:ri-1,action:'up'});
@@ -175,6 +179,8 @@ export function renderStructuredInspector(node,update,{pending=()=>{},updateProp
    controls.append(
     action('items','↑ Fel',()=>{const copy=[...model.items];[copy[i-1],copy[i]]=[copy[i],copy[i-1]];return structural({...model,items:copy},{row:i-1,action:'up'})},i===0,'up'),
     action('items','↓ Le',()=>{const copy=[...model.items];[copy[i+1],copy[i]]=[copy[i],copy[i+1]];return structural({...model,items:copy},{row:i+1,action:'down'})},i===items.length-1,'down'),
+    action('items','＋ Beszúrás alá',()=>{const copy=[...model.items];copy.splice(i+1,0,defaults[node.type]());return structural({...model,items:copy},{row:i+1})},items.length>=40,'insert'),
+    action('items','＋ Másolat alá',()=>{const copy=[...model.items];copy.splice(i+1,0,structuredClone(copy[i]));return structural({...model,items:copy},{row:i+1})},items.length>=40,'duplicate'),
     action('items','× Törlés',()=>structural({...model,items:model.items.filter((_,index)=>index!==i)},{row:Math.min(i,model.items.length-2)}),items.length<=1,'remove')
    );item.append(controls);section.append(item);
   });

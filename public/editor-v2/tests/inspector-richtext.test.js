@@ -3,16 +3,17 @@ import test from 'node:test';
 import { createDocument, NODE_TYPES } from '../core/schema.js';
 import { describeResponsiveOrigin } from '../ui/responsive-origin.js';
 import {responsiveGroupResetActions} from '../ui/responsive-group-reset.js';
-import { createEditorState, activePage } from '../core/state.js';
-import { execute, executeCoalesced, executeBatch } from '../core/commands.js';
-import { resolveNodeStyle } from '../core/canvas-engine.js';
-import { getProperty, listProperties } from '../core/property-registry.js?v=20261123-edt040-in-view-motion-v1';
-import { STYLE_MAP } from '../core/canvas-engine.js';
-import { normalizeInspectorValue, getInspectorValueContract, INSPECTOR_FONTS, INSPECTOR_SHADOWS } from '../core/property-values.js';
+import { createEditorState, activePage } from '../core/state.js?v=20261202-editor-feature-batch-v1';
+import { execute, executeCoalesced, executeBatch } from '../core/commands.js?v=20261202-editor-feature-batch-v1';
+import { resolveNodeStyle } from '../core/canvas-engine.js?v=20261202-editor-feature-batch-v1';
+import { getProperty, listProperties } from '../core/property-registry.js?v=20261202-editor-feature-batch-v1';
+import { STYLE_MAP } from '../core/canvas-engine.js?v=20261202-editor-feature-batch-v1';
+import { validateInspectorStyleContract } from '../core/inspector-style-contract.js?v=20261202-editor-feature-batch-v1';
+import { normalizeInspectorValue, getInspectorValueContract, INSPECTOR_FONTS, INSPECTOR_SHADOWS } from '../core/property-values.js?v=20261202-editor-feature-batch-v1';
 import { updateRichTextInlineLink, updateRichTextInlineMark, readRichTextLinkTarget, readRichTextLinkHref, validatedLinkHref } from '../core/richtext-links.js';
 import { normalizeRichText } from '../core/schema.js';
 import { setBlockType,transformRichTextBlockTypes } from '../core/richtext-engine.js';
-import { ELEMENT_CAPABILITIES, getElementCapability } from '../core/capability-matrix.js';
+import { ELEMENT_CAPABILITIES, getElementCapability } from '../core/capability-matrix.js?v=20261202-editor-feature-batch-v1';
 import { TYPOGRAPHY_PRESETS, typographyPresetPatch } from '../core/typography-presets.js';
 import { readRichTextSelectionFormatting, clearRichTextInlineFormatting } from '../core/richtext-links.js';
 
@@ -97,6 +98,23 @@ test('typed Inspector controls validate display values before the command path',
   assert.equal(normalizeInspectorValue(getProperty('flex.basis'),'auto'),'auto');
   assert.equal(normalizeInspectorValue(getProperty('grid.column'),'1 / -1'),'1 / -1');
   assert.throws(()=>normalizeInspectorValue(getProperty('grid.column'),'999 / -1'));
+});
+
+test('responsive item order has a bounded integer contract and shared render route',()=>{
+  const property=getProperty('flex.order');
+  assert.equal(property.defaultValue,'0');
+  assert.deepEqual(property.layoutContext,{kind:'item',parentModes:['flex','grid']});
+  assert.equal(STYLE_MAP.order,'order');
+  for(const value of ['-100','-1','0','1','100']) assert.equal(normalizeInspectorValue(property,value),value);
+  for(const value of ['-101','101','0.5','NaN','1;display:none','url(javascript:x)']) assert.throws(()=>normalizeInspectorValue(property,value));
+  const state=createEditorState(createDocument());
+  execute(state,{type:'element.add',payload:{type:'text'}});
+  const nodeId=state.selection.primaryId;
+  execute(state,{type:'responsive.set',payload:{nodeId,device:'tablet',patch:{order:'-1'}}});
+  const node=activePage(state).nodes[nodeId];
+  assert.equal(validateInspectorStyleContract(node),true,'server publication uses the same typed order contract');
+  const invalid=structuredClone(node);invalid.responsive.tablet.order='1.5';
+  assert.equal(validateInspectorStyleContract(invalid),false,'a forged fractional order cannot pass the publication contract');
 });
 
 test('font and shadow controls, contracts, and value validation share one allowed-value source',()=>{

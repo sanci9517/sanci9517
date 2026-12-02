@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261202160254-678a830c",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-02T16:02:54.619Z",
+  "finished_at": "2026-12-02T16:22:13.908Z",
+  "wall_seconds": 1159,
+  "paused_seconds": 0,
+  "measured_seconds": 1159,
+  "status": "partial",
+  "kind": "code",
+  "summary": "Ten additional editor workflows implemented with existing code; targeted real Chromium and unit checks passed; whole editor remains NOT_CERTIFIED",
+  "evidence": [
+    "docs/evidence/editor-feature-batch-2026-12-02.json"
+  ],
+  "checks": "editor 293/293; preferences 14/14; forms 84/84; media 121/121; publish guard 26/26; targeted Chromium 59/59; typecheck; migration gate; dry-run; plan checks; broad Inspector and hosted CI pending",
+  "started_revision": "c2ab847f37f9353a544fdfca29ce4c59ead9f297",
+  "finished_revision": "c2ab847f37f9353a544fdfca29ce4c59ead9f297",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

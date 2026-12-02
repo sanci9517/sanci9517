@@ -1,5 +1,5 @@
-import {getProperty,listProperties} from './property-registry.js?v=20261123-edt040-in-view-motion-v1';
-import {normalizeInspectorValue} from './property-values.js';
+import {getProperty,listProperties} from './property-registry.js?v=20261202-editor-feature-batch-v1';
+import {normalizeInspectorValue} from './property-values.js?v=20261202-editor-feature-batch-v1';
 import {resolveResponsiveValue,normalizeResponsive} from './responsive.js?v=20261122-edt024-responsive-prototype-safety-v1';
 
 export const STATE_PROPERTY_IDS=Object.freeze(['typography.color','background.color','background.gradient','border.color','shadow.box','opacity.value','typography.textDecoration','typography.fontWeight','transform.rotate','transform.scale']);

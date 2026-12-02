@@ -7,8 +7,8 @@ import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument} from '../../public/editor-v2/core/schema.js';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js';
-import {execute} from '../../public/editor-v2/core/commands.js';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-feature-batch-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-feature-batch-v1';
 import {normalizeCountdownContent} from '../../public/editor-v2/core/countdown-content.js';
 
 for(const [width,timezoneId,gap,overlapISO,overlapLocal] of [[390,'Europe/Budapest','2030-03-31T02:30','2030-10-27T01:30:42.123Z','2030-10-27T02:30:42.123'],[1366,'America/New_York','2030-03-10T02:30','2030-11-03T06:30:42.123Z','2030-11-03T01:30:42.123']])test(`Countdown local-time validation and publication at ${width}px in ${timezoneId}`,async t=>{
@@ -152,7 +152,7 @@ for(const [width,timezoneId,gap,overlapISO,overlapLocal] of [[390,'Europe/Budape
  await viewer.reload();assert.equal(await clock.getAttribute('datetime'),eventISO);
  if(width===390){
   const recovery=await editor.evaluate(async()=>{
-   const {renderCountdownInspector}=await import('/editor-v2/ui/countdown-inspector.js');
+   const {renderCountdownInspector}=await import('/editor-v2/ui/countdown-inspector.js?v=20261202-editor-feature-batch-v1');
    const {defaultCountdownContent}=await import('/editor-v2/core/countdown-content.js');
    const results=[];
    for(const mode of ['false','throw']){

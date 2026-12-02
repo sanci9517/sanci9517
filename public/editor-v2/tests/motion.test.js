@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {getElementInspectorContract} from '../core/capability-matrix.js';
-import {getProperty} from '../core/property-registry.js?v=20261123-edt040-in-view-motion-v1';
-import {normalizeInspectorValue} from '../core/property-values.js';
-import {STYLE_MAP} from '../core/canvas-engine.js';
+import {getElementInspectorContract} from '../core/capability-matrix.js?v=20261202-editor-feature-batch-v1';
+import {getProperty} from '../core/property-registry.js?v=20261202-editor-feature-batch-v1';
+import {normalizeInspectorValue} from '../core/property-values.js?v=20261202-editor-feature-batch-v1';
+import {STYLE_MAP} from '../core/canvas-engine.js?v=20261202-editor-feature-batch-v1';
 import {isAllowlistedMotionStyle,MOTION_TRIGGER_OPTIONS,motionTriggerForStyle} from '../core/motion-style.js';
 import {readFileSync} from 'node:fs';
 

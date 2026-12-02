@@ -7,11 +7,11 @@ import { SourceTextModule } from 'node:vm';
 import test from 'node:test';
 
 import { createDocument, createPage, createNode, NODE_TYPES, normalizeRichText } from '../core/schema.js';
-import { assertValidEditorDocument,findReachableNodeIds,validateEditorDocument,validateHierarchy } from '../core/validation.js';
-import { createEditorState, activePage } from '../core/state.js';
-import { beginTransaction, commitTransaction, execute, executeBatch, rollbackTransaction } from '../core/commands.js';
+import { assertValidEditorDocument,findReachableNodeIds,validateEditorDocument,validateHierarchy } from '../core/validation.js?v=20261202-editor-feature-batch-v1';
+import { createEditorState, activePage } from '../core/state.js?v=20261202-editor-feature-batch-v1';
+import { beginTransaction, commitTransaction, execute, executeBatch, rollbackTransaction } from '../core/commands.js?v=20261202-editor-feature-batch-v1';
 import { createNodeClipboard, isNodeClipboardForPage } from '../core/node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
-import { getProperty, listProperties, listPropertyGroups, registerProperty } from '../core/property-registry.js?v=20261123-edt040-in-view-motion-v1';
+import { getProperty, listProperties, listPropertyGroups, registerProperty } from '../core/property-registry.js?v=20261202-editor-feature-batch-v1';
 import { hasResponsiveOverride, resolveResponsiveValue, setResponsiveValue } from '../core/responsive.js';
 import {collectVisibleDescendants} from '../core/visibility.js';
 import {normalizeVisibility,isVisibleOnDevice,getNodeVisibilityState} from '../core/visibility.js';
@@ -21,8 +21,8 @@ import { createDefaultScheduleConfig, normalizeScheduleConfig, validateScheduleC
 import { getSchedulePreviewItems } from '../core/schedule-preview.js';
 import { computeCanvasMinHeight } from '../core/canvas-extent.js';
 import { measureCanvasWorkspace } from '../core/canvas-workspace.js';
-import { needsRelativeOffsetPosition,legacyBackgroundColor,applyNodeStyle } from '../core/canvas-engine.js';
-import {legacyBackgroundGradient,legacyBackgroundCompound} from '../core/background-asset.js';
+import { needsRelativeOffsetPosition,legacyBackgroundColor,applyNodeStyle } from '../core/canvas-engine.js?v=20261202-editor-feature-batch-v1';
+import {legacyBackgroundGradient,legacyBackgroundCompound} from '../core/background-asset.js?v=20261202-editor-feature-batch-v1';
 import {tokenReference} from '../core/design-tokens.js';
 import { validatePublishDocument } from '../../../src/core/editor-validation.ts';
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_CHILD_REFERENCE_COUNT, hasExcessPageChildReferences } from '../core/hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
@@ -1181,7 +1181,7 @@ test('malformed authored CTA URLs fail publication and render as non-clickable b
   page.nodes[cta.id]=cta;page.nodes[page.rootId].children.push(cta.id);
   assert.equal(validatePublishDocument(document,pageId),null,'a valid authored CTA is publishable');
 
-  const {contentTag,contentAttributes}=await import('../core/authored-content.js');
+  const {contentTag,contentAttributes}=await import('../core/authored-content.js?v=20261202-editor-feature-batch-v1');
   cta.props.href={toString:null};
   assert.equal(validatePublishDocument(document,pageId),'INCOMPLETE_EDITOR_CONTENT',
     'a malformed persisted URL cannot satisfy required authored CTA content');
@@ -1458,7 +1458,7 @@ test('Editor preserves edits made while a save request is in flight', () => {
 });
 
 test('Authored video uses site-scoped poster assets without exposing video upload or changing legacy poster', async () => {
- const {authoredNodeHtml,normalizeContentField,CONTENT_FIELDS}=await import('../core/authored-content.js');
+ const {authoredNodeHtml,normalizeContentField,CONTENT_FIELDS}=await import('../core/authored-content.js?v=20261202-editor-feature-batch-v1');
  const state=createEditorState(),root=activePage(state).rootId,id='6b1c2e65-e46e-4764-b234-123456789abc';
  execute(state,{type:'element.add',payload:{type:NODE_TYPES.VIDEO,parentId:root}});
  const videoId=state.selection.primaryId,pageId=state.document.activePageId;

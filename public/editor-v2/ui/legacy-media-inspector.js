@@ -1,21 +1,27 @@
 import {legacyMediaInspectorValues,legacyImagePresentation,legacyImageCaption} from '../core/legacy-media-source.js?v=20261125-forms-service-v1';
 import {safeMediaUrl} from '../core/element-content.js?v=20261125-forms-service-v1';
-import {createCompositionInputs} from './composition-inputs.js';
-import {IMAGE_MIMES,mediaAssetPicker,setMediaAssetPickerSelection} from './element-content-controls.js?v=20261120-d06-authored-playable-asset-picker-v1';
+import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
+import {IMAGE_MIMES,mediaAssetPicker,setMediaAssetPickerSelection} from './element-content-controls.js?v=20261202-editor-feature-batch-v1';
 
 export function renderLegacyMediaInspector(node,apply,{pending=()=>{}}={}){
  const model={...(node.props||{})},composition=createCompositionInputs(pending);
  const enforcePlaybackSafety=node.metadata?.editorContentVersion===1;
  const route=(control,key)=>{control.dataset.inspectorCommand='element.update';control.dataset.inspectorKey='props.'+key;return control;};
  let sourcePicker,posterPicker;
- const save=(patch,options)=>{
+ const textInputs=new Map();
+ const save=(patch,options,origin)=>{
+  const before=legacyMediaInspectorValues(model);
   const next={...model,...patch},oldSource=model.assetId,oldPoster=model.posterAssetId;
   const result=apply(next,options);
   if(result!==false){
    Object.assign(model,next);
    const current=legacyMediaInspectorValues(model);
-   if(oldSource!==model.assetId&&sourcePicker?.isConnected)setMediaAssetPickerSelection(sourcePicker,current.assetId);
-   if(oldPoster!==model.posterAssetId&&posterPicker?.isConnected)setMediaAssetPickerSelection(posterPicker,current.posterAssetId);
+   if(origin!=='assetId'&&oldSource!==model.assetId&&sourcePicker?.isConnected)setMediaAssetPickerSelection(sourcePicker,current.assetId);
+   if(origin!=='posterAssetId'&&oldPoster!==model.posterAssetId&&posterPicker?.isConnected)setMediaAssetPickerSelection(posterPicker,current.posterAssetId);
+   for(const key of ['src','poster','alt']){
+    const input=textInputs.get(key);
+    if(key!==origin&&input?.isConnected&&before[key]!==current[key])composition.setCommitted(input,current[key]);
+   }
    refreshWarnings();
   }
   return result;
@@ -24,12 +30,12 @@ export function renderLegacyMediaInspector(node,apply,{pending=()=>{}}={}){
  const updateMediaUrl=(key,assetKey,value,options)=>{
   const normalized=value.trim();
   if(normalized&&!safeMediaUrl(normalized))throw new Error('Adj meg HTTP(S)-címet vagy / jellel kezdődő webhelyútvonalat.');
-  return save({[key]:normalized,[assetKey]:''},options);
+  return save({[key]:normalized,[assetKey]:''},options,key);
  };
  const text=(label,key,value,onChange)=>{
   const wrap=route(document.createElement('label'),key);wrap.className='field';wrap.append(document.createTextNode(label));
   const input=document.createElement('input');input.value=value??'';input.disabled=Boolean(node.locked);input.setAttribute('aria-label',label);
-  wrap.append(input,composition.attach(input,onChange));return wrap;
+  textInputs.set(key,input);wrap.append(input,composition.attach(input,onChange));return wrap;
  };
  const section=document.createElement('section');section.className='legacy-media-inspector';
  const mediaLabel={image:'Kép',video:'Videó',audio:'Hang'}[node.type];
@@ -43,10 +49,11 @@ export function renderLegacyMediaInspector(node,apply,{pending=()=>{}}={}){
    const sourceLabelId=mediaPickerLabel('Kép a Médiatárból');
    section.append(sourcePicker=mediaAssetPicker(values.assetId,(id,asset)=>{
      const alt=typeof asset?.altText==='string'?asset.altText.trim().slice(0,250):'';
-     const next={...(model||{}),assetId:id,...(!id?{src:''}:alt&&!legacyMediaInspectorValues(model).alt.trim()?{alt}:{})};
-     return save(next);
+     // Only one source is active after a user edit. A persisted dual-source
+     // document is not rewritten merely by opening the Inspector.
+     return save({assetId:id,src:'',...(id&&alt&&model.decorative!==true&&!legacyMediaInspectorValues(model).alt.trim()?{alt}:{})},undefined,'assetId');
    },{disabled:Boolean(node.locked),mimes:IMAGE_MIMES,ariaLabelledBy:sourceLabelId}));route(sourcePicker,'assetId');
-   section.append(text('Kép leírása (alt)','alt',values.alt,(value,options)=>save({alt:value},options)));
+   section.append(text('Kép leírása (alt)','alt',values.alt,(value,options)=>save({alt:value},options,'alt')));
    section.append(text('Képaláírás (opcionális)','caption',legacyImageCaption(model),(value,options)=>save({caption:value},options)));
    const objectFit=route(document.createElement('select'),'objectFit');objectFit.setAttribute('aria-label','Kép illesztése');
    for(const [value,label] of [['cover','Kitöltés (vágással)'],['contain','Teljes kép (vágás nélkül)'],['fill','Nyújtás'],['none','Eredeti méret'],['scale-down','Csak kicsinyítés']]){
@@ -84,7 +91,7 @@ export function renderLegacyMediaInspector(node,apply,{pending=()=>{}}={}){
    const isVideo=node.type==='video';
    const playableMimes=isVideo?['video/webm']:['audio/mpeg','audio/ogg','audio/wav'];
    const sourceLabelId=mediaPickerLabel((isVideo?'Videó':'Hang')+' a Médiatárból');
-   section.append(sourcePicker=mediaAssetPicker(values.assetId,id=>save({assetId:id,...(id?{src:''}:{})}),{disabled:Boolean(node.locked),mimes:playableMimes,selectedKind:isVideo?'video':'audio',ariaLabelledBy:sourceLabelId}));route(sourcePicker,'assetId');
+   section.append(sourcePicker=mediaAssetPicker(values.assetId,id=>save({assetId:id,src:''},undefined,'assetId'),{disabled:Boolean(node.locked),mimes:playableMimes,selectedKind:isVideo?'video':'audio',ariaLabelledBy:sourceLabelId}));route(sourcePicker,'assetId');
    const toggles=[
      ['controls','Lejátszóvezérlők megjelenítése',model?.controls!==false],
      ['loop','Folyamatos ismétlés',model?.loop===true],
@@ -104,7 +111,7 @@ export function renderLegacyMediaInspector(node,apply,{pending=()=>{}}={}){
    if(isVideo){
      section.append(text('Videó borítókép URL','poster',values.poster,(value,options)=>updateMediaUrl('poster','posterAssetId',value,options)));
      const posterLabelId=mediaPickerLabel('Videó borítóképe a Médiatárból');
-     section.append(posterPicker=mediaAssetPicker(values.posterAssetId,id=>save({posterAssetId:id,...(!id?{poster:''}:{})}),{disabled:Boolean(node.locked),mimes:IMAGE_MIMES,ariaLabelledBy:posterLabelId}));route(posterPicker,'posterAssetId');
+     section.append(posterPicker=mediaAssetPicker(values.posterAssetId,id=>save({posterAssetId:id,poster:''},undefined,'posterAssetId'),{disabled:Boolean(node.locked),mimes:IMAGE_MIMES,ariaLabelledBy:posterLabelId}));route(posterPicker,'posterAssetId');
      const notice=document.createElement('small');notice.className='content-field-help';
      notice.textContent='A videó a szerkesztőben nem indul automatikusan. Publikálva az automatikus indítás csak némított videónál aktív.';
      section.append(notice);

@@ -1,6 +1,7 @@
-import {CONTENT_FIELDS,IMAGE_MIMES,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261130-d06-cta-label-publication-v1';
+import {CONTENT_FIELDS,IMAGE_MIMES,normalizeContentField,contentProperties,imageFocalPosition,getPublicationContentGuidance} from '../core/authored-content.js?v=20261202-editor-feature-batch-v1';
 import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js?v=20261115-d03-table-tsv-v2';
-import {getProperty} from '../core/property-registry.js?v=20261123-edt040-in-view-motion-v1';
+import {getProperty} from '../core/property-registry.js?v=20261202-editor-feature-batch-v1';
+import {MEDIA_ASSET_ID} from '../core/background-asset.js?v=20261202-editor-feature-batch-v1';
 export {IMAGE_MIMES};
 
 export function pageLinkPicker(pages,input){
@@ -11,11 +12,24 @@ export function pageLinkPicker(pages,input){
   input.addEventListener('input',()=>{select.value=[...select.options].some(option=>option.value===input.value)?input.value:''});
   select.onchange=()=>{if(select.value){input.value=select.value;input.dispatchEvent(new Event('input',{bubbles:true}))}};return select;
 }
-async function loadAssets(query='',before=null,mimes=[]){
+// Filters belong to the existing site-scoped resource API, not the Page Model.
+const MEDIA_FILTERS=[
+  {key:'folderId',group:'folders',label:'Mappa szűrő',empty:'Minden mappa'},
+  {key:'tagId',group:'tags',label:'Címke szűrő',empty:'Minden címke'},
+  {key:'collectionId',group:'collections',label:'Gyűjtemény szűrő',empty:'Minden gyűjtemény'}
+];
+async function loadMediaOrganization(){
+  const response=await fetch('/api/admin/media?organization=1',{credentials:'same-origin',headers:{Accept:'application/json'}});
+  const payload=await response.json().catch(()=>null);
+  if(!response.ok||payload?.ok!==true||!MEDIA_FILTERS.every(({group})=>Array.isArray(payload.data?.[group])))throw new Error('A médiatár rendezési adatai nem tölthetők be.');
+  return payload.data;
+}
+async function loadAssets(query='',before=null,mimes=[],filters={}){
   const url=new URL('/api/admin/media',location.origin);
   url.searchParams.set('limit','50');
   if(query)url.searchParams.set('q',query);
   if(before)url.searchParams.set('before',before);
+  for(const {key} of MEDIA_FILTERS){if(filters[key])url.searchParams.set(key,filters[key]);}
   const families=[...new Set(mimes.map(mime=>mime.split('/')[0]))];
   if(families.length===1&&['image','audio','video'].includes(families[0]))url.searchParams.set('mime',families[0]);
   else if(mimes.length===1)url.searchParams.set('mime',mimes[0]);
@@ -80,20 +94,85 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
   const search=associateDescription(document.createElement('input'));search.type='search';search.placeholder='Keresés név vagy leírás alapján';search.setAttribute('aria-label','Keresés a Médiatárban');search.disabled=disabled;
   const open=associateDescription(document.createElement('button'));open.type='button';open.disabled=disabled;open.setAttribute('aria-controls',current.id);
   const more=associateDescription(document.createElement('button'));more.type='button';more.className='editor-media-more';more.textContent='További médiafájl betöltése';more.disabled=disabled;
+  // Reuse the Admin Media Library's taxonomy GET/filter contract. Lazy loading
+  // keeps ordinary asset opening just as cheap and avoids unnecessary reads for
+  // every picker in large authored galleries and legacy documents.
+  const filterDetails=document.createElement('details');filterDetails.className='editor-media-filters';
+  const filterSummary=document.createElement('summary');filterSummary.textContent='Mappák, címkék és gyűjtemények szűrése';filterDetails.append(filterSummary);
+  const filterControls=new Map();
+  const filterStatus=document.createElement('p');filterStatus.className='content-field-help';filterStatus.setAttribute('aria-live','polite');
+  const resetFilters=associateDescription(document.createElement('button'));resetFilters.type='button';resetFilters.textContent='Média szűrők törlése';resetFilters.disabled=true;
+  const retryOrganization=associateDescription(document.createElement('button'));retryOrganization.type='button';retryOrganization.textContent='Rendezési adatok újrapróbálása';retryOrganization.hidden=true;retryOrganization.disabled=disabled;
+  const option=(value,text)=>Object.assign(document.createElement('option'),{value,textContent:text});
+  for(const {key,label,empty} of MEDIA_FILTERS){
+    const field=document.createElement('label');field.className='field';field.append(document.createTextNode(label));
+    const select=associateDescription(document.createElement('select'));select.setAttribute('aria-label',label);select.disabled=true;
+    select.append(option('',empty));field.append(select);filterDetails.append(field);filterControls.set(key,select);
+  }
+  filterDetails.append(resetFilters,retryOrganization,filterStatus);
+  const filterValues=()=>Object.fromEntries([...filterControls].map(([key,select])=>[key,select.value]));
+  const updateFilterSummary=()=>{
+    const active=Object.values(filterValues()).filter(Boolean).length;
+    filterSummary.textContent='Mappák, címkék és gyűjtemények szűrése'+(active?` (${active} aktív)`: '');
+    resetFilters.disabled=disabled||!active;
+  };
+  let organizationRequest=0,organizationLoaded=false;
+  const refreshOrganization=async()=>{
+    if(disabled||current.hidden||!filterDetails.open)return;
+    const request=++organizationRequest;
+    for(const select of filterControls.values())select.disabled=true;
+    filterStatus.textContent='Mappák, címkék és gyűjtemények betöltése…';
+    if(document.activeElement===retryOrganization)filterSummary.focus({preventScroll:true});
+    retryOrganization.hidden=true;
+    try{
+      const taxonomy=await loadMediaOrganization();
+      if(request!==organizationRequest||current.hidden||!root.isConnected)return;
+      let missing=false;
+      for(const {key,group,empty} of MEDIA_FILTERS){
+        const select=filterControls.get(key),previous=select.value;
+        const options=new Map();
+        if(key==='folderId')options.set('root','Gyökér · mappa nélkül');
+        for(const entry of taxonomy[group]){
+          if(typeof entry?.id==='string'&&MEDIA_ASSET_ID.test(entry.id)&&typeof entry.name==='string'&&entry.name.trim())options.set(entry.id,entry.name);
+        }
+        select.replaceChildren(option('',empty),...[...options].map(([id,name])=>option(id,name)));
+        // If a group disappeared since last opening, don't silently broaden a
+        // filtered query. Keep the missing value until an explicit reset/reselect.
+        if(previous&&!options.has(previous)){
+          const unavailable=option(previous,'A korábbi szűrő már nem érhető el');unavailable.disabled=true;select.append(unavailable);missing=true;
+        }
+        select.value=previous;select.disabled=false;
+      }
+      organizationLoaded=true;updateFilterSummary();
+      filterStatus.textContent=missing?'Egy korábbi szűrő már nem érhető el. Válassz másikat vagy töröld a szűrőket.':'A rendezési adatok betöltve.';
+      if(missing)restartSearch();
+    }catch(error){
+      if(request!==organizationRequest||current.hidden||!root.isConnected)return;
+      for(const select of filterControls.values())select.disabled=!organizationLoaded;
+      filterStatus.textContent=error.message||'A médiatár rendezési adatai nem tölthetők be.';retryOrganization.hidden=false;
+    }
+  };
   let latestRequest=0,nextCursor=null,shown=0,timer;
   const setOpen=value=>{
-    current.hidden=!value;search.hidden=!value;more.hidden=!value||!nextCursor;
+    current.hidden=!value;search.hidden=!value;filterDetails.hidden=!value;more.hidden=!value||!nextCursor;
     open.setAttribute('aria-expanded',String(value));
     open.textContent=value?'Médiatár bezárása':'Médiatár megnyitása';
-    if(!value){latestRequest++;clearTimeout(timer);current.setAttribute('aria-busy','false')}
+    if(!value){latestRequest++;organizationRequest++;clearTimeout(timer);current.setAttribute('aria-busy','false')}
+    else if(filterDetails.open)void refreshOrganization();
   };
   const refresh=async(append=false)=>{
     const request=++latestRequest,query=search.value.trim(),before=append?nextCursor:null;
     if(append){if(!before)return;more.disabled=true}
     else{current.replaceChildren();shown=0;nextCursor=null;more.hidden=true}
     current.setAttribute('aria-busy','true');status.textContent=append?'További médiafájlok betöltése…':'Médiatár betöltése…';
+    if([...filterControls.values()].some(select=>select.selectedOptions[0]?.disabled)){
+      current.setAttribute('aria-busy','false');
+      status.textContent='Egy kiválasztott szűrő már nem érhető el. Válassz másikat vagy töröld a szűrőket.';
+      return;
+    }
     try{
-      const {assets,nextCursor:cursor}=await loadAssets(query,before,mimes);
+      const filters=filterValues(),filtered=Object.values(filters).some(Boolean);
+      const {assets,nextCursor:cursor}=await loadAssets(query,before,mimes,filters);
       if(request!==latestRequest||current.hidden)return;
       let firstNewChoice=null,visibleCount=0;
       for(const asset of assets){
@@ -109,8 +188,10 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
       }
       shown+=visibleCount;nextCursor=cursor;more.hidden=!nextCursor;more.disabled=disabled;
       current.setAttribute('aria-busy','false');
-      status.textContent=shown?`${shown} médiafájl betöltve${query?' a kereséshez':''}`:
-        mimes.length
+      status.textContent=shown?`${shown} médiafájl betöltve${query?' a kereséshez':''}${filtered?' (szűrve)':''}`:
+        filtered
+          ?nextCursor?'Ezen az oldalon nincs a szűrőknek megfelelő médiafájl. Tölts be további fájlokat.':'Nincs a szűrőknek megfelelő médiafájl. Módosítsd vagy töröld a szűrőket.'
+        :mimes.length
           ?nextCursor?'Ezen az oldalon nincs támogatott médiafájl. Tölts be további fájlokat.':'Nincs támogatott médiafájl. Tölts fel ilyen fájlt az Admin → Médiatár oldalon.'
           :nextCursor?'Ezen az oldalon nincs találat. Tölts be további fájlokat.':'Nincs találat. Tölts fel médiafájlt az Admin → Médiatár oldalon.';
       // Newly appended tiles precede the "Load more" button in DOM order.
@@ -125,10 +206,19 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
       if(append&&!more.hidden)more.focus({preventScroll:true});
     }
   };
-  search.oninput=()=>{
-    latestRequest++;clearTimeout(timer);more.hidden=true;
-    if(!current.hidden){status.textContent='Keresés…';timer=setTimeout(()=>refresh(),220)}
+  const restartSearch=(delay=0)=>{
+    latestRequest++;clearTimeout(timer);nextCursor=null;more.hidden=true;
+    if(current.hidden)return;
+    current.replaceChildren();shown=0;current.setAttribute('aria-busy','true');status.textContent='Keresés…';
+    // Old tiles and pagination are no longer selectable as soon as a query or
+    // taxonomy filter changes, including during the text-search debounce.
+    if(delay)timer=setTimeout(()=>refresh(),delay);else void refresh();
   };
+  search.oninput=()=>restartSearch(220);
+  for(const select of filterControls.values())select.onchange=()=>{updateFilterSummary();restartSearch();};
+  filterDetails.addEventListener('toggle',()=>{if(filterDetails.open&&!filterDetails.hidden)void refreshOrganization();});
+  resetFilters.onclick=()=>{for(const select of filterControls.values())select.value='';updateFilterSummary();filterSummary.focus({preventScroll:true});restartSearch();};
+  retryOrganization.onclick=()=>refreshOrganization();
   open.onclick=()=>{const next=current.hidden;setOpen(next);if(next)refresh()};
   // Escape closes only this picker, preventing the global Editor shell from
   // closing the entire Inspector sheet or discarding a draft selection.
@@ -137,13 +227,13 @@ export function mediaAssetPicker(selectedId,onSelect,{disabled=false,mimes=[],se
     event.preventDefault();event.stopPropagation();setOpen(false);open.focus({preventScroll:true});
   });
   more.onclick=()=>refresh(true);
-  renderSelected(selectedId);setOpen(false);root.append(selection,open,search,current,more,status);
+  renderSelected(selectedId);setOpen(false);root.append(selection,open,search,filterDetails,current,more,status);
   selectionViews.set(root,id=>{renderSelected(id);setOpen(false);status.textContent=id?'Médiatár-kép kiválasztva.':'A Médiatár-kapcsolat eltávolítva.'});
   return root;
 }
 const selectedAlt=asset=>typeof asset?.altText==='string'?asset.altText.trim().slice(0,500):'';
 export function renderElementContentControls(node,{apply,pending,exclude=[],pages=[],pageNodes=null,resolveExternalField=null}){
-  const root=document.createElement('section');root.className='element-content-controls';
+  const root=document.createElement('section');root.className='element-content-controls';root.dataset.nodeId=node.id;
   const fail=document.createElement('p');fail.className='property-validation';fail.setAttribute('role','status');fail.id='content-validation-'+crypto.randomUUID();
   // A successful command mutates the Editor model, but validation failure may
   // replace it on rollback. Keep this mounted view's working values current
@@ -303,21 +393,39 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
       route(section,definition.key);
       // Structural edits replace the Inspector DOM. Continue from the edited
       // row after the render, unless focus has moved to another live control.
-      const restoreRowFocus=({rowIndex,preferredAction='',editField=false}={})=>requestAnimationFrame(()=>{
-        if(document.activeElement!==document.body)return;
+      const currentRepeater=()=>{
         const inspector=document.getElementById('inspectorBody');
-        const current=[...(inspector?.querySelectorAll('.content-repeater')||[])]
+        const view=[...(inspector?.querySelectorAll('.element-content-controls')||[])]
+          .find(el=>el.dataset.nodeId===node.id);
+        return [...(view?.querySelectorAll('.content-repeater')||[])]
           .find(el=>el.dataset.contentKey===definition.key);
-        if(!current||!current.open)return;
-        const rows=[...current.querySelectorAll(':scope > fieldset')];
-        const row=rows[Math.min(Math.max(0,rowIndex??0),rows.length-1)];
-        const input=row?.querySelector('.content-schema-field input:not([disabled]),.content-schema-field textarea:not([disabled]),.content-schema-field select:not([disabled])');
-        const buttons=[...(row?.querySelectorAll('.content-repeater-actions button:not([disabled])')||[])];
-        const action=buttons.find(el=>el.textContent===preferredAction);
-        const add=current.querySelector(':scope > button:last-child:not([disabled])');
-        const target=editField?(input||action||buttons[0]||add):(action||buttons[0]||input||add);
-        if(target&&target.getClientRects().length)target.focus({preventScroll:true});
-      });
+      };
+      const restoreRowFocus=({rowIndex,preferredAction='',editField=false}={})=>{
+        const current=currentRepeater();
+        if(!current||current===section)return;
+        requestAnimationFrame(()=>{
+          if(document.activeElement!==document.body||!current.isConnected||currentRepeater()!==current||!current.open)return;
+          const rows=[...current.querySelectorAll(':scope > fieldset')];
+          const row=rows[Math.min(Math.max(0,rowIndex??0),rows.length-1)];
+          const input=row?.querySelector('.content-schema-field input:not([disabled]),.content-schema-field textarea:not([disabled]),.content-schema-field select:not([disabled])');
+          const buttons=[...(row?.querySelectorAll('.content-repeater-actions button:not([disabled])')||[])];
+          const action=buttons.find(el=>el.textContent===preferredAction);
+          const add=current.querySelector(':scope > button:last-child:not([disabled])');
+          const target=editField?(input||action||buttons[0]||add):(action||buttons[0]||input||add);
+          if(target&&target.getClientRects().length)target.focus({preventScroll:true});
+        });
+      };
+      const structuralEdit=(button,change)=>{
+        if(button.disabled||!section.isConnected)return;
+        const keepFocus=document.activeElement===button;
+        const next=structuredClone(Array.isArray(working[definition.key])?working[definition.key]:[]);
+        try{
+          const target=change(next);
+          if(!target)return;
+          save(next,null,true);
+          if(keepFocus)restoreRowFocus(target);
+        }catch(error){fail.textContent=error.message||'A módosítás nem alkalmazható.';}
+      };
       const summary=document.createElement('summary');summary.textContent=definition.label;section.append(summary);
       const items=Array.isArray(working[definition.key])?working[definition.key]:[];
       items.forEach((item,index)=>{
@@ -329,31 +437,37 @@ export function renderElementContentControls(node,{apply,pending,exclude=[],page
         });
         for(const child of definition.itemFields)card.append(control(child,Object.hasOwn(crop,child.key)?crop[child.key]:rowValue[child.key],(value,typingGroup,asset)=>row.save(child.key,value,typingGroup,asset),update=>row.register(child.key,update),`${definition.key}[].${child.key}`));
         const actions=document.createElement('div');actions.className='content-repeater-actions';
-        for(const [label,offset] of [['Fel',-1],['Le',1],['Eltávolítás',0]]){
-          const button=document.createElement('button');button.type='button';button.textContent=label;button.setAttribute('aria-label',`${index+1}. elem: ${label}`);button.disabled=Boolean(node.locked)||(offset<0&&index===0)||(offset>0&&index===items.length-1);
+        const rowAction=(label,disabled,change)=>{
+          const button=document.createElement('button');button.type='button';button.textContent=label;button.setAttribute('aria-label',`${index+1}. elem: ${label}`);button.disabled=Boolean(node.locked)||disabled;
           route(button,definition.key);
-          button.onclick=()=>{
-            const keepFocus=document.activeElement===button;
-            const next=structuredClone(Array.isArray(working[definition.key])?working[definition.key]:items);
+          button.onclick=()=>structuralEdit(button,next=>index<next.length?change(next):null);
+          actions.append(button);
+        };
+        for(const [label,offset] of [['Fel',-1],['Le',1],['Eltávolítás',0]]){
+          rowAction(label,(offset<0&&index===0)||(offset>0&&index===items.length-1),next=>{
+            if(offset&&(index+offset<0||index+offset>=next.length))return null;
             if(!offset)next.splice(index,1);else [next[index],next[index+offset]]=[next[index+offset],next[index]];
-            save(next,null,true);
-            if(keepFocus)restoreRowFocus({
-              rowIndex:offset?index+offset:Math.min(index,next.length-1),
-              preferredAction:offset<0?'Le':offset>0?'Fel':'',
-              editField:offset===0
-            });
-          };actions.append(button);
+            return {rowIndex:offset?index+offset:Math.min(index,next.length-1),preferredAction:offset<0?'Le':offset>0?'Fel':'',editField:offset===0};
+          });
+        }
+        // Insert beside the selected record instead of appending and moving it
+        // repeatedly. Duplicate uses the existing record (including optional
+        // asset IDs and unknown metadata), never writing or copying media bytes.
+        for(const [label,duplicate] of [['Beszúrás alá',false],['Másolat alá',true]]){
+          rowAction(label,items.length>=40,next=>{
+            if(next.length>=40)return null;
+            next.splice(index+1,0,duplicate?structuredClone(next[index]):{});
+            return {rowIndex:index+1,editField:true};
+          });
         }
         card.append(actions);section.append(card);
       });
       const add=document.createElement('button');add.type='button';add.textContent=definition.label+' hozzáadása';add.disabled=Boolean(node.locked)||items.length>=40;
       route(add,definition.key);
-      add.onclick=()=>{
-        const keepFocus=document.activeElement===add;
-        const next=[...(Array.isArray(working[definition.key])?working[definition.key]:items),{}];
-        save(next,null,true);
-        if(keepFocus)restoreRowFocus({rowIndex:next.length-1,editField:true});
-      };
+      add.onclick=()=>structuralEdit(add,next=>{
+        if(next.length>=40)return null;
+        next.push({});return {rowIndex:next.length-1,editField:true};
+      });
       section.append(add);root.append(section);
     }else if(definition.type==='table'){
       const note=document.createElement('p');note.className='content-field-help';note.textContent='Soronként egy sor, tabulátorral elválasztott cellák. Excelből másolt egyszerű táblázat is beilleszthető; az idézőjeles cellák tabulátort és sortörést is megőrizhetnek. A cellák szöveget tárolnak, képletek nem futnak.';root.append(note);

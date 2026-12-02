@@ -36,6 +36,7 @@ export const CONTENT_FIELDS=Object.freeze({
   heading:[text,field('level','Címsor szemantikai szintje','select',{options:{1:'H1 – főcím',2:'H2 – szakaszcím',3:'H3',4:'H4',5:'H5',6:'H6'}})],
   text:[text],button:[text,...linkFields],link:[text,...linkFields],quote:[text,field('citation','Forrás / szerző')],badge:[text],icon:[field('icon','Ikon','select',{options:{star:'Csillag',heart:'Szív',play:'Lejátszás',check:'Pipa',arrow:'Nyíl',bolt:'Villám',camera:'Kamera',music:'Zene',globe:'Web',mail:'Levél'}}),field('ariaLabel','Ikon leírása','text',{max:160})],
   image:imageFields,video:[...externalMedia,playableAsset('video','Videó a Médiatárból'),field('poster','Külső borítókép címe','media-url',{help:'Meglévő HTTPS vagy belső kép-URL. A Médiatárból választott borítókép elsőbbséget kap.'}),field('posterAssetId','Borítókép a Médiatárból','asset',{help:'A videó továbbra is URL-ből játszódik le; csak a borítókép kerül a privát kép-Médiatárból az oldalra.'}),field('controls','Lejátszó vezérlők','boolean'),field('muted','Némítás','boolean'),field('loop','Ismétlés','boolean'),field('autoplay','Automatikus indítás némítva','boolean')],audio:[...externalMedia,playableAsset('audio','Hang a Médiatárból'),field('controls','Lejátszó vezérlők','boolean'),field('loop','Ismétlés','boolean')],
+  breadcrumb:[field('ariaLabel','Morzsamenü elnevezése','text',{max:160}),field('items','Útvonal elemei','repeater',{itemFields:[field('text','Oldal neve','text',{max:160}),field('href','Hivatkozás','url',{help:'A korábbi oldalakhoz adj meg hivatkozást. Az utolsó elem a jelenlegi oldal, ezért a felületen nem kattintható.'})]})],
   form:[],list:[field('ordered','Számozott lista','boolean'),field('items','Listaelemek','repeater',{itemFields:[text,href]})],
   table:[field('caption','Táblázat címe'),field('header','Az első sor fejléc','boolean'),field('rows','Táblázat sorai','table',{max:MAX_AUTHORED_TABLE_TSV_CHARS,help:'A menthető táblázattartalom legfeljebb 120 000 karakteres; ennél nagyobb adatnál csökkentsd a cellák vagy sorok tartalmát.'})],
   tabs:[field('ariaLabel','Fülcsoport elnevezése','text',{max:160}),field('items','Fülek','repeater',{itemFields:[field('title','Fül címe'),text]})],accordion:[field('ariaLabel','Harmonikacsoport elnevezése','text',{max:160}),field('singleOpen','Egyszerre csak egy nyitott rész','boolean'),field('openFirst','Első rész kezdetben nyitva','boolean'),field('items','Lenyitható részek','repeater',{itemFields:[field('title','Rész címe'),text]})],dropdown:[field('ariaLabel','Lenyitható csoport elnevezése','text',{max:160}),field('singleOpen','Egyszerre csak egy nyitott rész','boolean'),field('openFirst','Első rész kezdetben nyitva','boolean'),field('items','Lenyitható részek','repeater',{itemFields:[field('title','Rész címe'),text]})],
@@ -55,6 +56,7 @@ export function imageFocalPosition(item={}){
 export function contentProperties(node){
   const defaults={level:'2',columns:'3',controls:true,target:'_self',fit:'cover',ratio:'auto',focalPoint:'center',loading:'lazy',icon:'star'};
   const props={...Object.fromEntries((CONTENT_FIELDS[node.type]||[]).filter(field=>Object.hasOwn(defaults,field.key)).map(field=>[field.key,defaults[field.key]])),...node.props};
+  if(node.type==='breadcrumb'&&!Object.hasOwn(node.props||{},'items'))props.items=[{text:'Jelenlegi oldal'}];
   if(['image','gallery','carousel'].includes(node.type)){
     const legacy=imageFocalPosition({focalPoint:props.focalPoint});
     props.focalX??=legacy.focalX;props.focalY??=legacy.focalY;
@@ -178,6 +180,10 @@ export function getPublicationContentGuidance(node,{pageNodes=null}={}){
   if(node.type==='table'&&(!rows.length||!rows.some(row=>Array.isArray(row)&&row.some(hasText))))requireField('rows','A táblázatnak legyen tartalma.');
   if(node.type==='form'&&(!/^[0-9a-f-]{36}$/i.test(String(p.formId||''))||p.formBindingVersion!==1))requireField('formId','Válassz egy mentett és publikált űrlapot.');
   if(node.type==='list'&&(!items.length||items.some(item=>!item||typeof item!=='object'||Array.isArray(item)||!hasText(item.text))))requireField('items','Adj meg legalább egy nem üres listaelemet.');
+  if(node.type==='breadcrumb'){
+    if(!items.length||items.some(item=>!item||typeof item!=='object'||Array.isArray(item)||!hasText(item.text)))requireField('items','Adj meg minden útvonalelemhez oldalnevet.');
+    else if(items.slice(0,-1).some(item=>typeof item.href!=='string'||!safeHref(item.href)))requireField('items','Az aktuális oldal előtti minden útvonalelemhez adj meg érvényes hivatkozást.');
+  }
   if(node.type==='tooltip'&&(!hasText(p.text)||!hasText(p.description)))requireField(!hasText(p.text)?'text':'description','Felirat és magyarázat is szükséges.');
   if(node.type==='audio'&&p.controls===false)requireField('controls','A hanglejátszó vezérlőit nem rejtheted el.');
   if(node.type==='video'&&p.controls===false&&!(p.autoplay&&p.muted))requireField('controls','Vezérlők nélküli háttérvideó csak némítva, automatikusan indulhat.');
@@ -277,6 +283,16 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
   if(['video','audio'].includes(node.type)){
     const asset=typeof p.assetId==='string'&&MEDIA_ASSET_ID.test(p.assetId)?`/${editor?'api/admin/media?id=':'media/'}${encodeURIComponent(p.assetId)}`:'';const src=asset||(editor?safeSrc(p.src):safePublishedMediaUrl(p.src));if(!src)return `<span class="creator-media-empty">${editor?'Válassz fájlt a Médiatárból vagy adj meg médiaforrást.':'A média nem érhető el.'}</span>`;
     const tag=node.type,poster=tag==='video'?imageSource({assetId:p.posterAssetId,src:p.poster}):'',backgroundAutoplay=tag==='video'&&p.autoplay===true&&p.muted===true,autoplay=backgroundAutoplay&&!editor&&reducedMotion!==true,suppressAutoplay=editor||reducedMotion===true,controls=p.controls!==false||(backgroundAutoplay&&suppressAutoplay),motionAttrs=backgroundAutoplay?` data-reduced-motion-autoplay="true" data-reduced-motion-controls="${p.controls!==false?'true':'false'}"`:'';return `<${tag} src="${esc(src)}" preload="metadata"${motionAttrs}${controls?' controls':''}${p.loop?' loop':''}${p.muted?' muted':''}${autoplay?' autoplay':''}${tag==='video'?' playsinline':''}${poster?` poster="${esc(poster)}"`:''}></${tag}>`;
+  }
+  if(node.type==='breadcrumb'){
+    const name=contentAttributes(node)['aria-label']||'Morzsamenü';
+    const crumbs=items.map((item,index)=>{
+      const current=index===items.length-1,label=displayText(item.text),href=typeof item.href==='string'?safeHref(item.href):'';
+      const separator=index?'<span class="creator-breadcrumb-separator" aria-hidden="true">/</span>':'';
+      const value=esc(label||(editor?'Oldal neve':''));
+      return `<li>${separator}${current?`<span aria-current="page">${value}</span>`:href&&label?`<a href="${esc(href)}">${value}</a>`:`<span>${value}</span>`}</li>`;
+    }).join('');
+    return `<nav class="creator-breadcrumb" aria-label="${esc(name)}"><ol role="list">${crumbs}</ol>${editor&&!items.length?'<p class="creator-breadcrumb-empty">Adj hozzá útvonalelemet a Tartalom panelen.</p>':''}</nav>`;
   }
   if(node.type==='list')return `<${p.ordered?'ol':'ul'}>${items.map(item=>{const href=safeHref(item.href),label=displayText(item.text);return `<li>${href?`<a href="${esc(href)}">${esc(label||'Hivatkozás')}</a>`:esc(item.text)}</li>`}).join('')}</${p.ordered?'ol':'ul'}>`;
   if(node.type==='table'){const caption=trimmedText(p.caption),tableName=caption||'Táblázat';return `<div class="creator-table-scroll" role="region" aria-label="${esc(tableName)}" tabindex="0"><table aria-label="${esc(tableName)}">${caption?`<caption>${esc(caption)}</caption>`:''}<tbody>${(Array.isArray(p.rows)?p.rows:[]).slice(0,100).map((row,index)=>`<tr>${(Array.isArray(row)?row:[]).slice(0,16).map(cell=>`<${p.header&&index===0?'th scope="col"':'td'}>${esc(cell)}</${p.header&&index===0?'th':'td'}>`).join('')}</tr>`).join('')}</tbody></table></div>`}

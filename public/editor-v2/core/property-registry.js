@@ -1,5 +1,5 @@
 import { NODE_TYPES } from './schema.js';
-import { normalizeInspectorValue } from './property-values.js';
+import { normalizeInspectorValue } from './property-values.js?v=20261202-editor-feature-batch-v1';
 import { LAYOUT_TYPES } from './layout-types.js';
 
 // The authored root is rendered inside a normal-flow `.content-page` wrapper,
@@ -98,6 +98,7 @@ const properties = [
   { id: 'flex.shrink', key: 'flexShrink', group: 'flex', label: 'Zsugorodás', type: 'number', responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['flex']} },
   { id: 'flex.basis', key: 'flexBasis', group: 'flex', label: 'Alapméret', type: 'dimension', units: ['auto', 'px', '%', 'rem'], responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['flex']} },
   { id: 'flex.alignSelf', key: 'alignSelf', group: 'flex', label: 'Saját igazítás', type: 'select', options: ['auto', 'stretch', 'flex-start', 'center', 'flex-end', 'baseline'], responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['flex','grid']} },
+  { id: 'flex.order', key: 'order', group: 'flex', label: 'Vizuális sorrend', type: 'number', defaultValue: '0', responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['flex','grid']}, help:'A kisebb számú elem jelenik meg előbb a Flex/Grid elrendezésben. A 0 az alapérték; -1 előre, 1 hátra helyezi az azonos alapértékű testvérek között. Minden nézethez külön beállíthatod. A rétegfa, olvasási és billentyűzetes fókuszsorrend változatlan; valódi tartalmi átrendezéshez a Rétegek panelt használd.' },
   { id: 'grid.columns', key: 'gridTemplateColumns', group: 'grid', label: 'Oszlopok', type: 'select', options: ['1fr', 'minmax(0, 2fr) minmax(0, 1fr)', 'repeat(2, minmax(0, 1fr))', 'repeat(3, minmax(0, 1fr))', 'repeat(4, minmax(0, 1fr))'], appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['grid']}, responsive: true, command: 'responsive.set' },
   { id: 'grid.rows', key: 'gridTemplateRows', group: 'grid', label: 'Sorok', type: 'select', options: ['auto', '1fr', 'repeat(2, minmax(0, 1fr))', 'repeat(3, minmax(0, 1fr))'], appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['grid']}, responsive: true, command: 'responsive.set' },
   { id: 'grid.column', key: 'gridColumn', group: 'grid', label: 'Oszlophely', type: 'select', options: ['auto', '1', '2', '3', '4', '1 / -1'], responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['grid']} },
@@ -161,6 +162,7 @@ const presets = Object.freeze({
   'flex.gap': [['Nincs','0'],['Szoros · 8','8px'],['Normál · 16','16px'],['Laza · 24','24px'],['Tág · 32','32px']],
   'flex.basis': [['Automatikus','auto'],['25%','25%'],['50%','50%'],['75%','75%'],['Teljes','100%']],
   'flex.alignSelf': [['Szülőtől','auto'],['Nyújtás','stretch'],['Közép','center'],['Fent','flex-start'],['Lent','flex-end']],
+  'flex.order': [['Előre','-1'],['Alap','0'],['Hátra','1']],
   'grid.columns': [['1 oszlop','1fr'],['Tartalom és oldalsáv','minmax(0, 2fr) minmax(0, 1fr)'],['2 oszlop','repeat(2, minmax(0, 1fr))'],['3 oszlop','repeat(3, minmax(0, 1fr))'],['4 oszlop','repeat(4, minmax(0, 1fr))']],
   'grid.rows': [['Automatikus','auto'],['Egy sor','1fr'],['2 sor','repeat(2, minmax(0, 1fr))'],['3 sor','repeat(3, minmax(0, 1fr))']],
   'grid.column': [['Automatikus','auto'],['1. oszlop','1'],['2. oszlop','2'],['3. oszlop','3'],['4. oszlop','4'],['Teljes sor','1 / -1']],

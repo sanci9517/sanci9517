@@ -35,10 +35,10 @@ test('typed Inspector controls and link selection work with real browser DOM at 
     page.setDefaultNavigationTimeout(60000);
     await page.goto('http://127.0.0.1:'+server.address().port+'/editor-v2/index.html');
     const data=await page.evaluate(async()=>{
-      const {renderPropertyInput}=await import('/editor-v2/ui/property-controls.js?v=20261030-number-step-increment');
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js');
-      const {getProperty,listProperties}=await import('/editor-v2/core/property-registry.js');
-      const {getInspectorValueContract}=await import('/editor-v2/core/property-values.js');
+      const {renderPropertyInput}=await import('/editor-v2/ui/property-controls.js?v=20261202-editor-feature-batch-v1');
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261202-editor-feature-batch-v1');
+      const {getProperty,listProperties}=await import('/editor-v2/core/property-registry.js?v=20261202-editor-feature-batch-v1');
+      const {getInspectorValueContract}=await import('/editor-v2/core/property-values.js?v=20261202-editor-feature-batch-v1');
       const {getRichTextBlockSelection,getRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment}=await import('/editor-v2/core/richtext-links.js');
       const {renderRichTextEditor,richTextEditorToDocument,setBlockType,getSelectionOffsets,restoreSelectionOffsets}=await import('/editor-v2/core/richtext-engine.js');
       const {importRichTextClipboard}=await import('/editor-v2/core/richtext-import.js');
@@ -422,8 +422,8 @@ test('shared Inspector color controls synchronize RGB, short HEX, alpha, transpa
     const page=await browser.newPage({viewport:{width,height:850}});
     await page.goto('http://127.0.0.1:'+http.address().port+'/editor-v2/index.html');
     const values=await page.evaluate(async()=>{
-      const {renderPropertyInput}=await import('/editor-v2/ui/property-controls.js');
-      const {getProperty}=await import('/editor-v2/core/property-registry.js');
+      const {renderPropertyInput}=await import('/editor-v2/ui/property-controls.js?v=20261202-editor-feature-batch-v1');
+      const {getProperty}=await import('/editor-v2/core/property-registry.js?v=20261202-editor-feature-batch-v1');
       const committed=[];
       const root=renderPropertyInput(getProperty('background.color'),'Háttérszín','#abc',value=>{committed.push(value);return true});
       document.body.append(root);

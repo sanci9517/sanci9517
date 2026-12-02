@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createDocument } from '../core/schema.js';
-import { activePage, createEditorState } from '../core/state.js';
-import { execute } from '../core/commands.js';
-import { applyStyleSnapshot, captureStyleSnapshot } from '../core/style-snapshot.js';
-import {backgroundImageValue} from '../core/background-asset.js';
+import { activePage, createEditorState } from '../core/state.js?v=20261202-editor-feature-batch-v1';
+import { execute } from '../core/commands.js?v=20261202-editor-feature-batch-v1';
+import { applyStyleSnapshot, captureStyleSnapshot } from '../core/style-snapshot.js?v=20261202-editor-feature-batch-v1';
+import {backgroundImageValue} from '../core/background-asset.js?v=20261202-editor-feature-batch-v1';
 
 test('appearance snapshots copy responsive visual styles without copying content or geometry', () => {
   const source = {

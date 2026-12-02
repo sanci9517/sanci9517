@@ -1,9 +1,9 @@
-import {hasContentProfile} from './core/content-profiles.js?v=20261025-inspector-lifecycle-contract';
+import {hasContentProfile} from './core/content-profiles.js?v=20261202-editor-feature-batch-v1';
 import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261125-edt016-child-reference-limit-v1';
-import {instantiateEditorTemplate,listEditorTemplates} from './core/editor-templates.js?v=20261125-edt016-child-reference-limit-v1';
-import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261125-edt016-child-reference-limit-v1';
-import {execute,executeCoalesced,executeBatch} from './core/commands.js?v=20261201-edt038-site-clipboard-v2';
-import {applyNodeStyle,getNodeGeometry,resolveNodeStyle} from './core/canvas-engine.js?v=20261123-edt040-in-view-motion-v1';
+import {instantiateEditorTemplate,listEditorTemplates} from './core/editor-templates.js?v=20261202-editor-feature-batch-v1';
+import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261202-editor-feature-batch-v1';
+import {execute,executeCoalesced,executeBatch} from './core/commands.js?v=20261202-editor-feature-batch-v1';
+import {applyNodeStyle,getNodeGeometry,resolveNodeStyle} from './core/canvas-engine.js?v=20261202-editor-feature-batch-v1';
 import {motionTriggerForStyle} from './core/motion-style.js?v=20261123-edt040-in-view-motion-v1';
 import {computeCanvasMinHeight} from './core/canvas-extent.js';
 import {measureCanvasWorkspace} from './core/canvas-workspace.js';
@@ -13,52 +13,53 @@ import {diagnostics} from './diagnostics.js?v=20261119-edt042-safe-export-v2';
 import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restoreSelectionOffsets,getSelectionOffsets,transformRichTextBlockTypes} from './core/richtext-engine.js?v=20261117-d03-invalid-media-id-guidance-v1';
 import {renderSchedulePreview} from './core/schedule-preview.js';
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js';
-import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261123-edt040-in-view-motion-v1';
-import {renderPropertyInput} from './ui/property-controls.js?v=20261101-richtext-multiblock-links';
+import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261202-editor-feature-batch-v1';
+import {renderPropertyInput} from './ui/property-controls.js?v=20261202-editor-feature-batch-v1';
+import {renderSelectionBreadcrumb} from './ui/selection-breadcrumb.js?v=20261202-editor-feature-batch-v1';
 import {mountCommandPalette} from './ui/command-palette.js?v=20261201-edt039-command-palette-v1';
-import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js';
+import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261202-editor-feature-batch-v1';
 import {describeResponsiveOrigin} from './ui/responsive-origin.js';
 import {responsiveGroupResetActions} from './ui/responsive-group-reset.js';
 import {normalizePaletteFavoriteTypes,readPaletteFavoriteTypes,togglePaletteFavoriteType,writePaletteFavoriteTypes} from './ui/palette-preferences.js?v=20261121-edt044-account-preferences-v1';
 import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261117-d03-invalid-media-id-guidance-v1';
 import {initialPageId,rememberPageId,requestedPageId} from './core/page-url.js';
-import {getElementCapability} from './core/capability-matrix.js?v=20261123-edt040-in-view-motion-v1';
+import {getElementCapability} from './core/capability-matrix.js?v=20261202-editor-feature-batch-v1';
 import {renderFormsInspector} from './ui/forms-inspector.js?v=20261202-d06-consent-preview-link-v1';
-import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261124-edt042-publish-recovery-safe-label-v1';
-import {renderGeometryPresets} from './ui/geometry-presets.js';
+import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261202-editor-feature-batch-v1';
+import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261202-editor-feature-batch-v1';
 import {importRichTextClipboard} from './core/richtext-import.js?v=20261125-edt016-child-reference-limit-v1';
 import {pasteRichTextDocument} from './core/richtext-paste.js?v=20261129-edt-richtext-hardbreak-paste-v1';
 import {createNodeClipboard,isNodeClipboardForPage} from './core/node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
-import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js';
-import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount} from './core/layout-presets.js';
+import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261202-editor-feature-batch-v1';
+import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount} from './core/layout-presets.js?v=20261202-editor-feature-batch-v1';
 import {resolveElementInsertion} from './core/element-insertion.js';
 import {TYPOGRAPHY_PRESETS,typographyPresetPatch} from './core/typography-presets.js';
 import {isStructuredType,createElementContent,normalizeElementContent,renderElementContent,activateStructuredContent} from './core/element-content.js?v=20261125-d06-structured-accordion-behavior-v1';
 import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from './core/legacy-media-source.js?v=20261125-forms-service-v1';
-import {renderStructuredInspector} from './ui/structured-inspector.js?v=20261125-d06-structured-accordion-behavior-v1';
+import {renderStructuredInspector} from './ui/structured-inspector.js?v=20261202-editor-feature-batch-v1';
 import {ICON_CHOICES,iconById} from './core/icon-options.js';
 import {DIVIDER_LINE_STYLES,normalizeDividerStyle} from './core/decorative-elements.js';
 import {defaultCardContent,cardImageSrc} from './core/card-content.js?v=20261118-d02-card-cta-recovery-v1';
 import {defaultCountdownContent,renderCountdownContent,activateCountdowns} from './core/countdown-content.js?v=20261114-next-stream-clock-v1';
-import {renderCountdownInspector} from './ui/countdown-inspector.js?v=20261026-route-contract';
+import {renderCountdownInspector} from './ui/countdown-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultSocialLinks,renderSocialLinksHtml} from './core/social-links.js';
-import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261026-profile-route-contract';
+import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js';
-import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261121-d06-canonical-icon-registry-v1';
-import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261125-media-playback-guard-version-scope-v1';
-import {renderCardInspector} from './ui/card-content-inspector.js?v=20261118-d02-card-cta-recovery-v1';
-import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261026-profile-route-contract';
+import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1';
+import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261202-editor-feature-batch-v1';
+import {renderCardInspector} from './ui/card-content-inspector.js?v=20261202-editor-feature-batch-v1';
+import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultCodeSnippet,renderCodeSnippet,activateCodeBlocks} from './core/code-snippet.js';
 import {renderCodeSnippetInspector} from './ui/code-snippet-inspector.js?v=20261026-profile-route-contract';
 import {readRichTextSelectionFormatting,readRichTextLinkTarget,readRichTextLinkHref,clearRichTextInlineFormatting} from './core/richtext-links.js?v=20261117-d03-invalid-media-id-guidance-v1';
-import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261026-accessibility-route-contract';
-import {createCompositionInputs} from './ui/composition-inputs.js';
+import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261202-editor-feature-batch-v1';
+import {createCompositionInputs} from './ui/composition-inputs.js?v=20261202-editor-feature-batch-v1';
 import {opaqueContrast} from './core/accessibility.js';
-import {STATE_PROPERTY_IDS,applyStateStyles} from './core/state-styles.js';
+import {STATE_PROPERTY_IDS,applyStateStyles} from './core/state-styles.js?v=20261202-editor-feature-batch-v1';
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
-import {CONTENT_TYPES,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261130-d06-cta-label-publication-v1';
+import {CONTENT_TYPES,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261202-editor-feature-batch-v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js';
-import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261130-d06-cta-label-publication-v1';
+import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261202-editor-feature-batch-v1';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261127-edt039-form-submit-controls-v1';
 import {CANVAS_ALIGNMENT_DEFAULTS,findCanvasAlignment,hasValidCanvasParent,normalizeCanvasAlignmentPreferences,readCanvasAlignmentPreferences,resolveCanvasDragPosition,resolveCanvasResizeSize,writeCanvasAlignmentPreferences} from './core/canvas-alignment.js?v=20261202-edt010-alignment-grid-v1';
 
@@ -232,10 +233,23 @@ function isCanvasClipboardShortcut(event){
  return Boolean(document.activeElement===document.body&&state?.selection?.ids?.length)||Boolean(document.activeElement?.closest?.('#canvas,#layersTree'));
 }
 function typeForElement(name){const map={'Badge/Tag':'badge','Quote':'quote','Panel':'panel','Overlay':'overlay','Absolute':'absolute','Sticky':'sticky','Tooltip':'tooltip','Shorts':'shorts','Sponsor':'sponsor','Business Contact':'business','About Me':'about','Sanci Button':'sanci-button'};if(map[name])return map[name];for(const items of groups)for(const [label,type] of items)if(label===name&&type)return type;return null}
-function addAuthoredElement(type,name,insertion){const authored=CONTENT_TYPES.includes(type)&&!['code','divider','spacer','heading','text','richtext','button','link'].includes(type);command('element.add',{type,name,...insertion,authored,props:[NODE_TYPES.RICHTEXT,NODE_TYPES.FORM].includes(type)?{}:{text:name}})}
+function addAuthoredElement(type,name,insertion){const authored=CONTENT_TYPES.includes(type)&&!['code','divider','spacer','heading','text','richtext','button','link'].includes(type);return command('element.add',{type,name,...insertion,authored,props:[NODE_TYPES.RICHTEXT,NODE_TYPES.FORM].includes(type)?{}:{text:name}})}
 function normalizePaletteSearch(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()}
+// Search the existing catalogue labels, canonical type keys and help text. No second catalogue.
+function matchesPaletteSearch(name,type,query){
+ const haystack=normalizePaletteSearch([name,type,ELEMENT_DESCRIPTIONS[name]||''].join(' '));
+ return query.split(/\s+/u).every(term=>haystack.includes(term));
+}
 function paletteEntries(){return groups.flatMap(([group,items])=>items.map(([name,type])=>({group,name,type:type||typeForElement(name)})).filter(entry=>entry.type))}
-function insertPaletteEntry(name,type){const current=page();if(!current)return;const insertion=resolveElementInsertion(current,state.selection.primaryId,type);if(insertion)addAuthoredElement(type,name,insertion)}
+function insertPaletteEntry(name,type){
+ const status=$('#elementPaletteStatus'),announce=message=>{if(status)status.textContent=message};
+ const current=page();if(!current){announce('Előbb nyiss meg egy szerkeszthető oldalt.');return false}
+ if(!getElementCapability(type).canvas){announce('Ez az elem még nem támogatott.');return false}
+ const insertion=resolveElementInsertion(current,state.selection.primaryId,type);
+ if(!insertion){announce('Nem található szerkeszthető befogadó elem. Oldd fel a zárolást, majd próbáld újra.');return false}
+ const added=addAuthoredElement(type,name,insertion);if(added)announce(`${name}: hozzáadva a piszkozathoz.`);
+ else announce(`${name}: a hozzáadás nem sikerült.`);return added;
+}
 function updatePaletteFavorite(type,name,filter){
  const userId=paletteFavoritesUserId;
  const result=togglePaletteFavoriteType(paletteFavoritesUserId,type,paletteFavoriteTypes);
@@ -276,7 +290,7 @@ function updatePaletteFavorite(type,name,filter){
 function createPaletteFavoriteToggle(type,name,filter){
  const button=document.createElement('button');button.type='button';button.className='element-favorite-toggle';button.dataset.elementType=type;
  const selected=paletteFavoriteTypes.includes(type);button.setAttribute('aria-pressed',String(selected));button.setAttribute('aria-label',`${selected?'Eltávolítás a kedvencekből':'Hozzáadás a kedvencekhez'}: ${name}`);button.title=selected?'Eltávolítás a kedvencekből':'Hozzáadás a kedvencekhez';button.textContent=selected?'★':'☆';
- const capability=getElementCapability(type);button.disabled=!paletteFavoritesReady||!paletteFavoritesUserId||capability.status==='PLANNED';if(capability.status==='PLANNED')button.title='A még nem elérhető elem nem vehető fel a kedvencek közé.';button.onclick=()=>updatePaletteFavorite(type,name,filter);
+ const capability=getElementCapability(type);button.disabled=!paletteFavoritesReady||!paletteFavoritesUserId||!capability.canvas;if(!capability.canvas)button.title='A még nem elérhető elem nem vehető fel a kedvencek közé.';button.onclick=()=>updatePaletteFavorite(type,name,filter);
  return button;
 }
 function createPaletteElementButton(name,type,{shortcut=false,filter=''}={}){
@@ -284,7 +298,7 @@ function createPaletteElementButton(name,type,{shortcut=false,filter=''}={}){
  if(shortcut){button.textContent=name;button.setAttribute('aria-label',`Vászonra helyezés: ${name}`)}
  else{const icon=document.createElement('i');icon.textContent='◇';const label=document.createElement('span');label.textContent=name;button.append(icon,label)}
  const capability=getElementCapability(type);const badge=document.createElement('small');badge.className='element-capability';badge.textContent=capability.status==='PARTIAL'?'Részleges':'Tervezett';button.append(badge);
- button.disabled=capability.status==='PLANNED';if(button.disabled)button.title='Később: ez az elem még nem használható.';else button.onclick=()=>insertPaletteEntry(name,type);
+ button.disabled=!capability.canvas;if(button.disabled)button.title='Később: ez az elem még nem használható.';else button.onclick=()=>insertPaletteEntry(name,type);
  return button;
 }
 function accountWorkspaceSnapshot(){
@@ -383,7 +397,7 @@ function renderPalette(filter=''){
  root.replaceChildren();const q=normalizePaletteSearch(filter),searching=Boolean(q);let groupIndex=0,descriptionIndex=0;
  const entries=paletteEntries(),entryByType=new Map(entries.map(entry=>[entry.type,entry]));
  if(!searching&&paletteFavoriteTypes.length){
-  const favorites=paletteFavoriteTypes.map(type=>entryByType.get(type)).filter(entry=>entry&&getElementCapability(entry.type).status!=='PLANNED');
+  const favorites=paletteFavoriteTypes.map(type=>entryByType.get(type)).filter(entry=>entry&&getElementCapability(entry.type).canvas);
   if(favorites.length){
    const section=document.createElement('section');section.className='element-group element-favorites';section.setAttribute('aria-label','Személyes kedvencek');
    const heading=document.createElement('div');heading.className='element-favorites-heading';const label=document.createElement('strong');label.textContent='Kedvencek';const count=document.createElement('span');count.textContent=String(favorites.length);heading.append(label,count);section.append(heading);
@@ -392,7 +406,7 @@ function renderPalette(filter=''){
   }
  }
  for(const[group,items]of groups){
-  const matches=items.filter(([name,type])=>{const resolvedType=type||typeForElement(name);return normalizePaletteSearch(name).includes(q)&&Boolean(resolvedType)});if(!matches.length)continue;
+  const matches=items.filter(([name,type])=>{const resolvedType=type||typeForElement(name);return Boolean(resolvedType)&&matchesPaletteSearch(name,resolvedType,q)});if(!matches.length)continue;
   const section=document.createElement('section');section.className='element-group'+(searching?'':' collapsed');const title=document.createElement('button');title.type='button';title.className='element-group-title';const groupLabel=document.createElement('span');groupLabel.textContent=group;const groupCount=document.createElement('b');groupCount.textContent=String(matches.length);title.append(groupLabel,groupCount);title.setAttribute('aria-expanded',String(searching));
   const body=document.createElement('div');body.id='element-group-'+groupIndex++;title.setAttribute('aria-controls',body.id);
   for(const[name,type]of matches){
@@ -544,6 +558,7 @@ function beginCanvasDrag(id,event,element){
   if(event.target.closest('input,textarea,select,button,[contenteditable="true"],[role="textbox"]')){event.stopPropagation();return}
   if(event.ctrlKey||event.metaKey||event.shiftKey||!flushLayerRename())return;
   setSelection(state,[id],id);
+  syncSelectionBreadcrumb();
   element.classList.add('selected');
   const computed=getComputedStyle(element);
   const left=Number.parseFloat(computed.left);
@@ -699,7 +714,7 @@ function beginRichTextEditing(id){
     inlineEditingId=null;
     inspectorTab='content';window.sanciEditor?.setInspectorTab?.(inspectorTab,{notify:false});
     document.querySelectorAll('.inspector-tabs button').forEach((button,index)=>button.classList.toggle('active',index===1));
-    renderInspector();
+    syncSelectionBreadcrumb();renderInspector();
     window.sanciEditor?.openPanel?.('right');
     requestAnimationFrame(()=>inspector.querySelector('.richtext-editor-surface,.plain-text-editor')?.focus());
     return;
@@ -952,7 +967,13 @@ function renderNode(currentPage,id,managed=false){const node=getNode(currentPage
   }
   for(const child of getChildren(currentPage,id)){const x=renderNode(currentPage,child.id,managed);if(x)el.append(x)}if(state.selection.primaryId===id&&id!==currentPage.rootId&&!isNodeEffectivelyLocked(currentPage,node)){const handle=document.createElement('button');handle.type='button';handle.className='canvas-resize-handle';handle.dataset.nodeId=id;const inverseZoom=1/(zoom||1);for(const property of ['width','height','minWidth','minHeight'])handle.style[property]=`${26*inverseZoom}px`;handle.style.right=`${-13*inverseZoom}px`;handle.style.bottom=`${-13*inverseZoom}px`;handle.setAttribute('aria-label',`${node.name||node.type} elem átméretezése`);handle.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown');handle.setAttribute('aria-description','Balra és jobbra a szélesség, fel és le a magasság módosul; Shift+nyíl 10 képpont. A minimum 24 képpont. Ctrl+Z visszavon, Ctrl+Shift+Z újra végrehajt.');handle.title='Nyilak: méret 1 képpont · Shift + nyíl: 10 képpont · minimum: 24 px';handle.onkeydown=e=>resizeCanvasNodeByKeyboard(id,e);handle.onpointerdown=e=>beginCanvasResize(id,e,el);handle.onpointermove=e=>moveCanvasResize(id,e);handle.onpointerup=e=>finishCanvasResize(id,e);handle.onpointercancel=e=>finishCanvasResize(id,e,true);el.append(handle)}el.onpointerdown=e=>{if(inlineEditingId===id)return;if(e.pointerType==='touch'){e.stopPropagation();handleMobilePointerDown(id,e);return}beginCanvasDrag(id,e,el)};el.onpointermove=e=>{if(canvasResize?.nodeId===id){moveCanvasResize(id,e);return}if(e.pointerType==='touch')handleMobilePointerMove(e);else moveCanvasDrag(id,e)};el.onpointerup=e=>{if(canvasResize?.nodeId===id){finishCanvasResize(id,e);return}if(e.pointerType==='touch'){e.stopPropagation();handleMobilePointerUp(id,e);return}finishCanvasDrag(id,e)};el.onpointercancel=e=>{if(canvasResize?.nodeId===id){finishCanvasResize(id,e,true);return}if(e.pointerType==='touch')handleMobilePointerCancel(e);else finishCanvasDrag(id,e,true)};el.onclick=e=>{e.stopPropagation();if(isAuthoredContent(node)&&e.target.closest('.creator-content-host')&&e.target.closest('button,summary,video,audio'))return;if(inlineEditingId===id)return;if(mobileTouch.active&&mobileTouch.suppressClick){mobileTouch.suppressClick=false;return}selectNodeInteraction(id,e)};return el}
 function updateCanvasExtent(target=canvas.querySelector('.page-canvas')){if(!target)return;let pageRect=target.getBoundingClientRect();const bottoms=[...target.querySelectorAll('.node')].map(node=>node.getBoundingClientRect().bottom-pageRect.top);target.style.minHeight=`${computeCanvasMinHeight(bottoms,zoom,844,80)}px`;pageRect=target.getBoundingClientRect();const nodes=[...target.querySelectorAll('.node')];const extents=measureCanvasWorkspace(nodes.map(node=>{const rect=node.getBoundingClientRect();return {left:rect.left-pageRect.left,right:rect.right-pageRect.left,top:rect.top-pageRect.top,bottom:rect.bottom-pageRect.top}}),target.offsetWidth,target.offsetHeight,zoom);target.style.left=`${extents.left}px`;target.style.top=`${extents.top}px`;pageRect=target.getBoundingClientRect();for(const node of nodes){const rect=node.getBoundingClientRect();node.classList.toggle('outside-artboard',rect.left<pageRect.left-1||rect.right>pageRect.right+1||rect.top<pageRect.top-1||rect.bottom>pageRect.bottom+1)}const frame=target.parentElement;if(frame?.classList.contains('page-canvas-frame')){frame.style.width=`${(target.offsetWidth+extents.left+extents.right)*zoom}px`;frame.style.height=`${(target.offsetHeight+extents.top+extents.bottom)*zoom}px`}}
-function renderCanvas(){cancelCanvasGeometryInteraction();const current=page();const previous=canvas.querySelector('.page-canvas');const preserved=previous?.dataset.pageId===current?.id?captureCanvasInteractionState(previous):null;canvas.querySelectorAll('.page-canvas-frame').forEach(x=>x.remove());const device=state?.viewport?.device||'desktop';const deviceLabel={desktop:'Asztali',tablet:'Tablet',mobile:'Telefon'}[device]||'Asztali';const width=sizes[device];const frame=document.createElement('div');frame.className='page-canvas-frame';const pc=document.createElement('div');pc.className='page-canvas';pc.dataset.device=device;pc.dataset.pageId=current?.id||'';pc.style.width=`${width}px`;applyTokenVariables(pc,editorTokens);pc.style.transform=`scale(${zoom})`;syncCanvasAlignmentView(pc);if(current){pc.append(renderNode(current,current.rootId));applyStateStyles(pc,current,device);activateCodeBlocks(pc)}frame.append(pc);canvas.append(frame);updateCanvasExtent(pc);restoreCanvasInteractionState(pc,preserved);$('#canvasEmpty').hidden=Boolean(current);$('#canvasMode').textContent=`${deviceLabel} · ${width}px`;$('#zoom').textContent=`${Math.round(zoom*100)}%`;syncDeviceButtons(device)}
+function syncSelectionBreadcrumb(){
+ renderSelectionBreadcrumb($('#selectionBreadcrumb'),page(),state?.selection,{onSelect:id=>{
+  if(!state||!commitActiveInspectorControl()||inspectorValidationError({visibleOnly:true}))return false;
+  return command('selection.set',{ids:[id],primaryId:id});
+ }});
+}
+function renderCanvas(){syncSelectionBreadcrumb();cancelCanvasGeometryInteraction();const current=page();const previous=canvas.querySelector('.page-canvas');const preserved=previous?.dataset.pageId===current?.id?captureCanvasInteractionState(previous):null;canvas.querySelectorAll('.page-canvas-frame').forEach(x=>x.remove());const device=state?.viewport?.device||'desktop';const deviceLabel={desktop:'Asztali',tablet:'Tablet',mobile:'Telefon'}[device]||'Asztali';const width=sizes[device];const frame=document.createElement('div');frame.className='page-canvas-frame';const pc=document.createElement('div');pc.className='page-canvas';pc.dataset.device=device;pc.dataset.pageId=current?.id||'';pc.style.width=`${width}px`;applyTokenVariables(pc,editorTokens);pc.style.transform=`scale(${zoom})`;syncCanvasAlignmentView(pc);if(current){pc.append(renderNode(current,current.rootId));applyStateStyles(pc,current,device);activateCodeBlocks(pc)}frame.append(pc);canvas.append(frame);updateCanvasExtent(pc);restoreCanvasInteractionState(pc,preserved);$('#canvasEmpty').hidden=Boolean(current);$('#canvasMode').textContent=`${deviceLabel} · ${width}px`;$('#zoom').textContent=`${Math.round(zoom*100)}%`;syncDeviceButtons(device)}
 function fitCanvasToViewport(){const device=state?.viewport?.device||'desktop';zoom=Math.max(.35,Math.min(1.2,(canvas.clientWidth-48)/sizes[device]));render();window.sanciEditor?.setViewportPreference?.({device,zoom});canvas.scrollTo({left:0,top:0,behavior:'instant'})}
 function changeCanvasZoom(next){const frame=canvas.querySelector('.page-canvas-frame');const centerX=canvas.scrollLeft+canvas.clientWidth/2,centerY=canvas.scrollTop+canvas.clientHeight/2;const pointX=frame?(centerX-frame.offsetLeft)/zoom:0,pointY=frame?(centerY-frame.offsetTop)/zoom:0;zoom=next;render();window.sanciEditor?.setViewportPreference?.({device:state?.viewport?.device||'desktop',zoom});requestAnimationFrame(()=>{const updated=canvas.querySelector('.page-canvas-frame');if(!updated)return;canvas.scrollTo({left:Math.max(0,updated.offsetLeft+pointX*zoom-canvas.clientWidth/2),top:Math.max(0,updated.offsetTop+pointY*zoom-canvas.clientHeight/2),behavior:'instant'})})}
 function syncDeviceButtons(device){document.querySelectorAll('[data-device]').forEach(b=>{const selected=b.dataset.device===device;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected))})}
@@ -1310,7 +1331,7 @@ function renderLayoutInspector(node){
   }
   const children=getChildren(page(),node.id);
   if(['grid','flex'].includes(layoutMode(node,device))&&children.length){
-    const auto=document.createElement('button');auto.type='button';auto.className='layout-auto';auto.dataset.inspectorCommand='layout.children.auto';auto.dataset.inspectorKeys=JSON.stringify(['children.responsive.flexGrow','children.responsive.flexShrink','children.responsive.flexBasis','children.responsive.alignSelf','children.responsive.gridColumn','children.responsive.gridRow']);auto.textContent='Gyermekek automatikus elhelyezése';auto.disabled=isNodeEffectivelyLocked(page(),node)||children.some(child=>isNodeEffectivelyLocked(page(),child));
+    const auto=document.createElement('button');auto.type='button';auto.className='layout-auto';auto.dataset.inspectorCommand='layout.children.auto';auto.dataset.inspectorKeys=JSON.stringify(['children.responsive.flexGrow','children.responsive.flexShrink','children.responsive.flexBasis','children.responsive.alignSelf','children.responsive.gridColumn','children.responsive.gridRow','children.responsive.order']);auto.textContent='Gyermekek automatikus elhelyezése';auto.disabled=isNodeEffectivelyLocked(page(),node)||children.some(child=>isNodeEffectivelyLocked(page(),child));
     auto.title=auto.disabled?'Zárolt gyermek miatt az egész művelet nem végezhető el.':'Csak az aktuális nézetben állítja automatikusra a közvetlen gyermekek Flex/Grid elhelyezését. A méret, pozíció, tartalom és más nézetek megmaradnak.';
     auto.onclick=()=>command('layout.children.auto',{nodeId:node.id,device});section.append(auto);
   }
@@ -2115,6 +2136,38 @@ function renderLayers({focusId=null}={}){
   const root=$('#layersTree');
   const current=page();
   if(!root||!current)return;
+  const searchInput=$('#leftPanelLayers .layers-tools > input');
+  if(searchInput&&!searchInput.dataset.layerSearchReady){
+    searchInput.dataset.layerSearchReady='true';
+    searchInput.type='search';
+    searchInput.setAttribute('aria-label','Réteg keresése név vagy típus alapján');
+    searchInput.setAttribute('aria-controls',root.id);
+    const searchStatus=document.createElement('p');
+    searchStatus.id='layerSearchStatus';searchStatus.className='element-palette-status';
+    searchStatus.setAttribute('role','status');searchStatus.setAttribute('aria-live','polite');
+    searchStatus.hidden=true;searchInput.after(searchStatus);
+    searchInput.addEventListener('input',()=>renderLayers());
+    searchInput.addEventListener('keydown',event=>{if(event.key==='Escape'&&searchInput.value){event.preventDefault();event.stopPropagation();searchInput.value='';renderLayers()}});
+  }
+  const query=normalizePaletteSearch(searchInput?.value),searching=Boolean(query);
+  const matchingIds=new Set(),visibleIds=new Set();
+  if(searching){
+    const terms=query.split(/\s+/u);
+    for(const node of Object.values(current.nodes)){
+      const label=normalizePaletteSearch(`${node.name||''} ${node.type||''}`);
+      if(!terms.every(term=>label.includes(term)))continue;
+      matchingIds.add(node.id);
+      let cursor=node;
+      while(cursor&&!visibleIds.has(cursor.id)){
+        visibleIds.add(cursor.id);
+        cursor=cursor.parentId?getNode(current,cursor.parentId):null;
+      }
+    }
+  }
+  const searchStatus=$('#layerSearchStatus');
+  if(searchStatus){searchStatus.hidden=!searching;searchStatus.textContent=searching?(matchingIds.size?`${matchingIds.size} találat — a szülőrétegekkel együtt.`:'Nincs egyező réteg.'):''}
+  const childrenFor=id=>getChildren(current,id).filter(child=>!searching||visibleIds.has(child.id));
+  const focusableId=(!searching||visibleIds.has(state.selection.primaryId))?state.selection.primaryId:(matchingIds.values().next().value||current.rootId);
   root.replaceChildren();
   const collapsedLayerNodes=collapsedLayerNodesByPage.get(current.id)||new Set();
   collapsedLayerNodesByPage.set(current.id,collapsedLayerNodes);
@@ -2136,7 +2189,7 @@ function renderLayers({focusId=null}={}){
     row.dataset.nodeId=id;
     row.draggable=node.id!==current.rootId&&!locked;
     row.className=`layer-row ${state.selection.primaryId===id?'active':''} ${locked?'locked':''} ${inheritedLock?'locked-ancestor':''}`;
-    row.tabIndex=state.selection.primaryId===id?0:-1;
+    row.tabIndex=(focusableId||current.rootId)===id?0:-1;
     row.setAttribute('role','treeitem');
     row.setAttribute('aria-level',String(depth+1));
     row.setAttribute('aria-posinset',String(siblingIndex+1));
@@ -2145,8 +2198,8 @@ function renderLayers({focusId=null}={}){
     row.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight Home End Shift+ArrowUp Shift+ArrowDown Control+Space Meta+Space Alt+ArrowUp Alt+ArrowDown Delete Backspace');
     row.setAttribute('aria-description','Fel/le: rétegnavigáció; Home/End: első/utolsó látható réteg; balra: összecsukás vagy szülő; jobbra: kinyitás vagy első gyermek; Shift+fel/le: tartomány kijelölése; Ctrl vagy Command+Space: többes kijelölés; Alt+fel/le: egy kijelölt réteg átrendezése; Delete vagy Backspace: kijelölt elemek törlése; F2: átnevezés. A gyökér és a zárolt elemek nem mozgathatók vagy törölhetők.');
     row.style.paddingLeft=`${8+depth*14}px`;
-    const children=getChildren(current,id);
-    const collapsed=children.length>0&&collapsedLayerNodes.has(id);
+    const children=childrenFor(id);
+    const collapsed=children.length>0&&!searching&&collapsedLayerNodes.has(id);
     if(children.length)row.setAttribute('aria-expanded',String(!collapsed));
     row.innerHTML=`<span class="layer-caret" aria-hidden="true">${children.length?(collapsed?'▸':'▾'):'·'}</span><strong>${escapeHtml(node.name||node.type)}</strong><small>${escapeHtml(node.type)}</small><span class="layer-drag-handle" aria-hidden="true">⠿</span>${locked?`<span class="layer-lock" title="${node.locked?'Zárolt elem':'Zárolt tároló része'}" aria-label="${node.locked?'Zárolt elem':'Zárolt tároló része'}">🔐</span>`:''}`;
     let childGroup=null;
@@ -2169,13 +2222,13 @@ function renderLayers({focusId=null}={}){
       }
       if(!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&['ArrowLeft','ArrowRight'].includes(event.key)){
         event.preventDefault();event.stopPropagation();
-        const collapsedNow=collapsedLayerNodes.has(id);
+        const collapsedNow=!searching&&collapsedLayerNodes.has(id);
         if(event.key==='ArrowLeft'){
-          if(children.length&&!collapsedNow){collapsedLayerNodes.add(id);renderLayers({focusId:id});return}
+          if(!searching&&children.length&&!collapsedNow){toggleLayerCollapsed(id);return}
           if(node.parentId)selectNodeInteraction(node.parentId,event,{focusLayerRow:true});
           return;
         }
-        if(children.length&&collapsedNow){collapsedLayerNodes.delete(id);renderLayers({focusId:id});return}
+        if(!searching&&children.length&&collapsedNow){toggleLayerCollapsed(id);return}
         const firstChild=children[0];if(firstChild)selectNodeInteraction(firstChild.id,event,{focusLayerRow:true});
         return;
       }
@@ -2215,7 +2268,7 @@ function renderLayers({focusId=null}={}){
     row.onpointermove=event=>{if(event.pointerType==='touch')handleMobilePointerMove(event)};
     row.onpointerup=event=>{if(event.pointerType==='touch'){event.stopPropagation();handleMobilePointerUp(id,event)}};
     row.onpointercancel=event=>{if(event.pointerType==='touch')handleMobilePointerCancel(event)};
-    row.onclick=event=>{event.stopPropagation();if(mobileTouch.active&&mobileTouch.suppressClick){mobileTouch.suppressClick=false;return}if(event.target?.closest('.layer-caret')&&children.length){selectNodeInteraction(id,event);toggleLayerCollapsed(id);return}selectNodeInteraction(id,event,{focusLayerRow:true})};
+    row.onclick=event=>{event.stopPropagation();if(mobileTouch.active&&mobileTouch.suppressClick){mobileTouch.suppressClick=false;return}if(!searching&&event.target?.closest('.layer-caret')&&children.length){selectNodeInteraction(id,event);toggleLayerCollapsed(id);return}selectNodeInteraction(id,event,{focusLayerRow:true})};
     entry.append(row);
     if(node.id!==current.rootId){
       const rename=document.createElement('button');
@@ -2244,6 +2297,28 @@ function renderLayers({focusId=null}={}){
         if(command('element.visibility.set',{nodeId:id,device:state.viewport.device,visible:!visible})){renderCanvas();renderLayers();setStatus('Nem mentett módosítás');syncPublishControls()}
       };
       entry.append(toggle);
+      const lockToggle=document.createElement('button');
+      lockToggle.type='button';
+      lockToggle.className='layer-lock-toggle';
+      lockToggle.dataset.nodeId=id;
+      lockToggle.setAttribute('aria-label',`Réteg zárolása: ${node.name||node.type}`);
+      lockToggle.setAttribute('aria-pressed',String(Boolean(node.locked)));
+      lockToggle.textContent=node.locked?'🔒':'🔓';
+      lockToggle.disabled=inheritedLock;
+      lockToggle.title=inheritedLock?'A zárolt tároló része; először a szülő zárolását oldd fel':node.locked?'Réteg zárolásának feloldása':'Réteg zárolása';
+      if(inheritedLock)lockToggle.setAttribute('aria-description',lockToggle.title);
+      lockToggle.onclick=event=>{
+        event.preventDefault();event.stopPropagation();
+        if(lockToggle.disabled||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return;
+        const activePage=page(),target=activePage&&getNode(activePage,id);
+        if(!target||target.id===activePage.rootId||isLockedParent(activePage,target))return;
+        const nextLocked=!target.locked;
+        if(command('element.lock.set',{nodeId:id,locked:nextLocked})){
+          setStatus(nextLocked?'Réteg zárolva — mentés szükséges.':'Réteg feloldva — mentés szükséges.');
+          root.querySelector(`.layer-lock-toggle[data-node-id="${CSS.escape(id)}"]`)?.focus({preventScroll:true});
+        }
+      };
+      entry.append(lockToggle);
       const duplicate=document.createElement('button');
       duplicate.type='button';
       duplicate.className='layer-duplicate';
@@ -2262,7 +2337,7 @@ function renderLayers({focusId=null}={}){
     root.append(entry);
     return entry;
   };
-  walk(current.rootId,0,0,1);
+  if(!searching||visibleIds.has(current.rootId))walk(current.rootId,0,0,1);
   if(focusId){const focused=root.querySelector(`.layer-row[data-node-id="${CSS.escape(focusId)}"]`);focused?.focus({preventScroll:true});focused?.scrollIntoView({block:'nearest'})}
 }
 function toggleLayerCollapsed(nodeId){

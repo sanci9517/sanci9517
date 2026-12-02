@@ -7,11 +7,11 @@ import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument} from '../../public/editor-v2/core/schema.js';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js';
-import {execute} from '../../public/editor-v2/core/commands.js';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-feature-batch-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-feature-batch-v1';
 import {ICON_CHOICES,iconById} from '../../public/editor-v2/core/icon-options.js';
 import {renderElementContent} from '../../public/editor-v2/core/element-content.js';
-import {authoredNodeHtml} from '../../public/editor-v2/core/authored-content.js';
+import {authoredNodeHtml} from '../../public/editor-v2/core/authored-content.js?v=20261202-editor-feature-batch-v1';
 
 test('a one-slide authored carousel exposes no-op-free controls and leaves arrow keys to the page',async t=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
@@ -33,7 +33,7 @@ test('a one-slide authored carousel exposes no-op-free controls and leaves arrow
   }
   if(url.pathname==='/harness.js'){
    res.setHeader('content-type','text/javascript');
-   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js';initContentInteractions(document.querySelector('#page-content'));");
+   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261202-editor-feature-batch-v1';initContentInteractions(document.querySelector('#page-content'));");
   }
   const file=resolve(publicRoot,'.'+url.pathname);
   if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
@@ -84,7 +84,7 @@ test('a multi-slide authored carousel keeps button and keyboard navigation activ
   }
   if(url.pathname==='/harness.js'){
    res.setHeader('content-type','text/javascript');
-   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js';initContentInteractions(document.querySelector('#page-content'));");
+   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261202-editor-feature-batch-v1';initContentInteractions(document.querySelector('#page-content'));");
   }
   const file=resolve(publicRoot,'.'+url.pathname);
   if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
@@ -261,7 +261,7 @@ test('public structured tabs and Accordion work through mobile-emulated touch',a
   }
   if(url.pathname==='/harness.js'){
    res.setHeader('content-type','text/javascript');
-   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js';initContentInteractions(document.querySelector('#page-content'));");
+   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261202-editor-feature-batch-v1';initContentInteractions(document.querySelector('#page-content'));");
   }
   const file=resolve(publicRoot,'.'+url.pathname);
   if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
@@ -882,7 +882,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.ok(await mobile.evaluate(el=>getComputedStyle(el).minHeight==='44px'));
  await editor.screenshot({path:'/tmp/creator-ux-p0-structured-mobile.png'});
  const recovery=await editor.evaluate(async()=>{
-  const {renderBasicContentInspector}=await import('/editor-v2/ui/basic-content-inspector.js');const results=[];
+  const {renderBasicContentInspector}=await import('/editor-v2/ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1');const results=[];
   for(const type of ['badge','quote','icon'])for(const mode of ['false','throw']){
    const original={text:'Mentett szöveg',attribution:'Mentett szerző',icon:'heart',label:'Mentett leírás',unknown:{keep:'same'}};
    const node={id:'basic-recovery',type,props:structuredClone(original)};let allow=false,accepted,guard;
@@ -907,7 +907,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  });
  for(const result of recovery)for(const key of ['rejected','escaped','fresh','unchanged','lockedSafe'])assert.equal(result[key],true,JSON.stringify(result));
  const legacyIconRecovery=await editor.evaluate(async()=>{
-  const {renderBasicContentInspector}=await import('/editor-v2/ui/basic-content-inspector.js');
+  const {renderBasicContentInspector}=await import('/editor-v2/ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1');
   const original={icon:'camera',label:'Megőrzendő képleírás'},node={id:'legacy-icon',type:'icon',props:{...original}};
   let calls=0,accepted;
   const panel=renderBasicContentInspector(node,next=>{calls++;accepted=structuredClone(next);return true;});
@@ -923,7 +923,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.equal(legacyIconRecovery.noticeHidden,true,'the recovery warning clears only after a valid choice');
  assert.deepEqual(legacyIconRecovery.original,{icon:'camera',label:'Megőrzendő képleírás'},'opening the Inspector never mutates the legacy Page Model');
  const structuredRecovery=await editor.evaluate(async()=>{
-  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js');
+  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js?v=20261202-editor-feature-batch-v1');
   const {createElementContent}=await import('/editor-v2/core/element-content.js');const results=[];
   for(const type of ['list','table','tabs','accordion','gallery','carousel'])for(const mode of ['false','throw']){
    const node={id:'structured-recovery',type,props:{contentModel:createElementContent(type),unknown:{keep:'same'}}};
@@ -949,7 +949,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  });
  for(const result of structuredRecovery)for(const key of ['rejected','escaped','fresh','unchanged','lockedSafe'])assert.equal(result[key],true,JSON.stringify(result));
  const invalidStructuredRecovery=await editor.evaluate(async()=>{
-  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js');
+  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js?v=20261202-editor-feature-batch-v1');
   const node={id:'invalid-structured-table',type:'table',props:{contentModel:{version:1,rows:[['Fejléc','Megmaradó adat'],['Rövid sor']]}}};
   const original=structuredClone(node.props);let recovered=null;
   const panel=renderStructuredInspector(node,next=>{recovered=structuredClone(next);return true;});
@@ -968,7 +968,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.equal(invalidStructuredRecovery.recoveredOnlyAfterExplicitAction,true);
  assert.deepEqual(invalidStructuredRecovery.recovered,{version:1,rows:[['Oszlop 1','Oszlop 2'],['Adat 1','Adat 2']]});
  const focusGuards=await editor.evaluate(async()=>{
-  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js');
+  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js?v=20261202-editor-feature-batch-v1');
   const {createElementContent}=await import('/editor-v2/core/element-content.js');
   const host=document.createElement('div');document.querySelector('#inspectorBody').append(host);
   const outside=document.createElement('button');outside.textContent='Másik vezérlő';document.body.append(outside);

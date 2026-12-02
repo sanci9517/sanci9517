@@ -6,9 +6,9 @@ import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument} from '../../public/editor-v2/core/schema.js';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js';
-import {execute} from '../../public/editor-v2/core/commands.js';
-import {CONTENT_FIELDS,MAX_AUTHORED_TABLE_TSV_CHARS} from '../../public/editor-v2/core/authored-content.js';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-feature-batch-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-feature-batch-v1';
+import {CONTENT_FIELDS,MAX_AUTHORED_TABLE_TSV_CHARS} from '../../public/editor-v2/core/authored-content.js?v=20261202-editor-feature-batch-v1';
 import {serializeTableTsv} from '../../public/editor-v2/core/table-tsv.js';
 
 // editor-sample.webm is a 619-byte, procedurally generated purple VP9 frame (ffmpeg lavfi color).
@@ -1768,5 +1768,122 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
       `Publish retains the recovered ${item.type} media description`);
   }
   await touchSelect('image');await touchEditor.screenshot({path:'/tmp/creator-ux-p0-content-mobile.png'});
+  assert.deepEqual(errors,[]);
+});
+
+test('adjacent repeater insertion and duplication preserve draft order, history, media references and separate publication',async t=>{
+  const state=createEditorState(createDocument()),pageId=state.document.activePageId,rootId=activePage(state).rootId;
+  const mediaId='6b1c2e65-e46e-4764-b234-123456789abc',ids={};
+  const definitions={
+    list:[{text:'Első',href:'/p/test',legacy:{keep:true}},{text:'Második'}],
+    tabs:[{title:'Első fül',text:'Szöveg 1'},{title:'Második fül',text:'Szöveg 2'}],
+    gallery:[{assetId:mediaId,alt:'Első kép',caption:'Megőrzendő képaláírás'},{src:'/fixture.svg',alt:'Második kép'}]
+  };
+  for(const [type,items] of Object.entries(definitions)){
+    execute(state,{type:'element.add',payload:{type,parentId:rootId,name:type,authored:true,style:{width:'300px'}}});ids[type]=state.selection.primaryId;
+    execute(state,{type:'content.properties.set',payload:{nodeId:ids[type],patch:{items}}});
+  }
+  execute(state,{type:'element.add',payload:{type:'table',parentId:rootId,name:'legacy-table',props:{contentModel:{version:1,rows:[['Fejléc A','Fejléc B'],['Első','1'],['Második','2']]}}}});
+  ids.table=state.selection.primaryId;
+  const cappedItems=Array.from({length:40},(_,i)=>({text:`Elem ${i+1}`}));
+  for(const [name,items] of [['capped',cappedItems],['locked',[{text:'Zárolt elem'}]]]){
+    execute(state,{type:'element.add',payload:{type:'list',parentId:rootId,name,authored:true,style:{width:'300px'}}});ids[name]=state.selection.primaryId;
+    execute(state,{type:'content.properties.set',payload:{nodeId:ids[name],patch:{items}}});
+    if(name==='locked')execute(state,{type:'element.lock.set',payload:{nodeId:ids[name],locked:true}});
+  }
+  let draft=structuredClone(state.document),published=structuredClone(state.document),version=1;const posts=[];
+  const root=resolve(import.meta.dirname,'../../public');
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost'),json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data));};
+    if(['/fixture.svg','/media/'+mediaId].includes(url.pathname)||url.pathname==='/api/admin/media'&&url.searchParams.get('id')===mediaId){
+      res.setHeader('content-type','image/svg+xml');return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10" fill="blue"/></svg>');
+    }
+    if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Test',content:draft,revision:version,isPublished:true}]});
+    if(url.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+      let body='';for await(const chunk of req)body+=chunk;
+      const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
+      if(request.publish)published=structuredClone(draft);
+      return json({ok:true,data:{pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
+    }
+    if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Test',content:published.pages[pageId]}});
+    if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+    if(url.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:false,user:null}});
+    if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Test'}});
+    const file=resolve(root,'.'+(url.pathname==='/p/test'?'/visual-page.html':url.pathname));
+    if(!file.startsWith(root+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file));}catch{res.writeHead(404).end();}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  t.after(()=>new Promise(done=>server.close(done)));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  const base=`http://127.0.0.1:${server.address().port}`,editor=await browser.newPage({viewport:{width:1366,height:900}}),live=await browser.newPage(),errors=[];
+  editor.setDefaultTimeout(15000);live.setDefaultTimeout(15000);editor.on('pageerror',error=>errors.push(error.message));live.on('pageerror',error=>errors.push(error.message));
+  const node=(tab,type)=>tab.locator(`.creator-node[data-node-id="${ids[type]}"]`);
+  const select=async type=>{
+    await editor.locator(`.node[data-node-id="${ids[type]}"]`).evaluate(el=>el.click());
+    if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
+    await editor.locator('.inspector-tabs button').filter({hasText:'Tartalom'}).click();
+  };
+  await editor.goto(base+'/editor-v2/index.html');
+  for(const type of ['capped','locked']){
+    await select(type);
+    const buttons=editor.locator('.content-repeater .content-repeater-actions button').filter({hasText:/Beszúrás alá|Másolat alá/});
+    assert.equal(await buttons.count(),type==='capped'?80:2);
+    assert.ok(await buttons.evaluateAll(items=>items.every(button=>button.disabled)),`${type} cannot insert or duplicate rows`);
+  }
+  await select('list');
+  const rows=editor.locator('.content-repeater > fieldset');
+  const listValues=()=>rows.getByRole('textbox',{name:'Szöveg',exact:true}).evaluateAll(fields=>fields.map(el=>el.value));
+  const focusRow=async index=>editor.waitForFunction(row=>document.activeElement?.closest('fieldset')?.querySelector('legend')?.textContent===`${row}. elem`,index);
+  const list=editor.locator('.content-repeater');
+  const duplicate=list.getByRole('button',{name:'1. elem: Másolat alá',exact:true});
+  assert.equal(await duplicate.getAttribute('data-inspector-command'),'content.properties.set');assert.equal(await duplicate.getAttribute('data-inspector-key'),'props.items');
+  await duplicate.press('Enter');await focusRow(2);assert.deepEqual(await listValues(),['Első','Első','Második']);
+  assert.equal(await rows.nth(1).getByRole('textbox',{name:'Hivatkozás',exact:true}).inputValue(),'/p/test');
+  await editor.keyboard.press('Control+z');assert.deepEqual(await listValues(),['Első','Második'],'duplicate is one undo operation');
+  await editor.keyboard.press('Control+Shift+z');assert.deepEqual(await listValues(),['Első','Első','Második'],'redo restores the duplicate');
+  await list.getByRole('button',{name:'1. elem: Beszúrás alá',exact:true}).press('Enter');await focusRow(2);
+  assert.deepEqual(await listValues(),['Első','','Első','Második']);
+  await rows.nth(1).getByRole('textbox',{name:'Szöveg',exact:true}).fill('Beszúrt');
+  const invalidHref=rows.first().getByRole('textbox',{name:'Hivatkozás',exact:true});
+  await invalidHref.fill('javascript:alert(1)');assert.equal(await invalidHref.getAttribute('aria-invalid'),'true');
+  await duplicate.click();assert.deepEqual(await listValues(),['Első','Beszúrt','Első','Második'],'a rejected pending edit cannot duplicate an earlier value');
+  await invalidHref.press('Escape');assert.equal(await invalidHref.inputValue(),'/p/test');
+  await editor.setViewportSize({width:390,height:844});
+  await select('tabs');
+  await editor.locator('.content-repeater').getByRole('button',{name:'1. elem: Beszúrás alá',exact:true}).click();await focusRow(2);
+  await rows.nth(1).getByRole('textbox',{name:'Fül címe',exact:true}).fill('Középső fül');
+  await rows.nth(1).getByRole('textbox',{name:'Szöveg',exact:true}).fill('Középső tartalom');
+  await editor.locator('.content-repeater').getByRole('button',{name:'2. elem: Másolat alá',exact:true}).click();await focusRow(3);
+  assert.deepEqual(await rows.getByRole('textbox',{name:'Fül címe',exact:true}).evaluateAll(fields=>fields.map(el=>el.value)),['Első fül','Középső fül','Középső fül','Második fül']);
+  await select('gallery');
+  await editor.locator('.content-repeater').getByRole('button',{name:'1. elem: Másolat alá',exact:true}).click();await focusRow(2);
+  assert.equal(await rows.nth(1).locator('.editor-media-selected').getAttribute('src'),'/api/admin/media?id='+mediaId,'duplicate retains the existing asset reference');
+  await rows.nth(1).getByRole('textbox',{name:'Képaláírás',exact:true}).fill('Másolat felirata');
+  assert.equal(await rows.nth(0).getByRole('textbox',{name:'Képaláírás',exact:true}).inputValue(),'Megőrzendő képaláírás','editing the copy does not modify the source row');
+  await select('table');
+  const legacyRows=editor.locator('.structured-item');
+  await legacyRows.nth(1).getByRole('button',{name:'＋ Sor másolata alá',exact:true}).press('Enter');
+  assert.equal(await legacyRows.count(),4);assert.equal(await legacyRows.nth(2).getByRole('textbox',{name:'Oszlop 1',exact:true}).inputValue(),'Első');
+  assert.equal(posts.length,0,'all new operations remain draft-only until explicit Save');
+  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
+  assert.equal(posts.length,1);assert.equal(posts[0].publish,false);
+  const saved=draft.pages[pageId].nodes;
+  assert.deepEqual(saved[ids.capped].props.items,cappedItems);assert.deepEqual(saved[ids.locked].props.items,[{text:'Zárolt elem'}]);
+  assert.deepEqual(saved[ids.list].props.items,[definitions.list[0],{text:'Beszúrt'},definitions.list[0],definitions.list[1]]);
+  assert.deepEqual(saved[ids.gallery].props.items,[definitions.gallery[0],{...definitions.gallery[0],caption:'Másolat felirata'},definitions.gallery[1]]);
+  assert.deepEqual(saved[ids.tabs].props.items,[definitions.tabs[0],{title:'Középső fül',text:'Középső tartalom'},{title:'Középső fül',text:'Középső tartalom'},definitions.tabs[1]]);
+  assert.deepEqual(saved[ids.table].props.contentModel.rows,[['Fejléc A','Fejléc B'],['Első','1'],['Első','1'],['Második','2']]);
+  await live.goto(base+'/p/test');await node(live,'list').waitFor({state:'attached'});
+  assert.equal(await node(live,'list').locator('li').count(),2,'Save leaves the published list untouched');
+  await editor.reload();await select('list');assert.deepEqual(await listValues(),['Első','Beszúrt','Első','Második']);
+  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent==='Publikálva');
+  assert.equal(posts.length,2);assert.equal(posts[1].publish,true);
+  await live.reload();await node(live,'list').waitFor({state:'attached'});
+  assert.deepEqual(await node(live,'list').locator('li').allTextContents(),['Első','Beszúrt','Első','Második']);
+  assert.equal(await node(live,'tabs').getByRole('tab').count(),4);assert.equal(await node(live,'gallery').locator('img[src="/media/'+mediaId+'"]').count(),2);
   assert.deepEqual(errors,[]);
 });

@@ -1,4 +1,4 @@
-import {createCompositionInputs} from './composition-inputs.js';
+import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
 /* Contextual Social Links Inspector. All edits use the Page Model command callback. */
 import {SOCIAL_PLATFORMS,SOCIAL_VARIANTS,SOCIAL_LAYOUTS,socialLinkUrl,defaultSocialLinks,defaultSocialEntry} from '../core/social-links.js';
 

@@ -1,5 +1,5 @@
 import {getChildren} from './schema.js';
-import {getElementCapability} from './capability-matrix.js';
+import {getElementCapability} from './capability-matrix.js?v=20261202-editor-feature-batch-v1';
 
 /** Find the first node the server will reject, following visible layer order. */
 export function firstUnsupportedPublicationNode(page){

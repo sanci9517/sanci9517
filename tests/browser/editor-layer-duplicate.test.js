@@ -108,3 +108,85 @@ test('Layers exposes one-step subtree duplication as an undoable draft action',a
   assert.equal(await publicTab.locator('.visual-editor-node').evaluateAll(nodes=>nodes.filter(node=>node.textContent.trim()==='A klónozott szöveg').length),2,'publishing reveals both the original and its new copy');
   assert.deepEqual(errors,[]);
 });
+
+test('layer lock control uses canonical draft lock, ancestor guard, history and accessible focus',async t=>{
+  const document=createDocument(),pageId=document.activePageId,page=document.pages[pageId],rootId=page.rootId;
+  const section=createNode(NODE_TYPES.SECTION,{name:'Zárolható csoport',parentId:rootId});
+  const child=createNode(NODE_TYPES.TEXT,{name:'Gyermek szövege',parentId:section.id,props:{text:'Publikus tartalom'}});
+  section.children.push(child.id);page.nodes[rootId].children.push(section.id);page.nodes[section.id]=section;page.nodes[child.id]=child;
+  let draft=structuredClone(document),published=structuredClone(document),version=1;
+  const posts=[],errors=[];
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost');
+    const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+    if(url.pathname==='/api/admin/pages')return json({ok:true,data:[{id:pageId,slug:'hierarchy-lock',title:'Lock',content:draft,revision:version,isPublished:true}]});
+    if(url.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+      let body='';for await(const chunk of req)body+=chunk;
+      const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
+      if(request.publish)published=structuredClone(request.document);
+      return json({ok:true,data:{pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
+    }
+    if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'hierarchy-lock',title:'Lock',content:published.pages[pageId]}});
+    if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+    if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Hierarchy lock test'}});
+    const asset=url.pathname==='/p/hierarchy-lock'?'/visual-page.html':url.pathname;
+    const file=resolve(publicRoot,'.'+asset);
+    if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
+    catch{return res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+  const tab=await browser.newPage({viewport:{width:1366,height:900}});tab.setDefaultTimeout(10000);tab.on('pageerror',error=>errors.push(error.message));
+  await tab.goto(`http://127.0.0.1:${server.address().port}/editor-v2/index.html?pageId=${pageId}`);
+  await tab.locator('.rail-btn[data-tab="layers"]').click();
+  const row=id=>tab.locator(`.layer-row[data-node-id="${id}"]`);
+  const lock=id=>tab.locator(`.layer-lock-toggle[data-node-id="${id}"]`);
+  const inspectorLock=tab.locator('.inspector-lock-toggle');
+  await row(section.id).click();
+  assert.equal(await lock(rootId).count(),0,'root cannot be locked through layer actions');
+  assert.equal(await lock(section.id).getAttribute('aria-pressed'),'false');
+  await lock(section.id).focus();await tab.keyboard.press('Enter');
+  assert.equal(await lock(section.id).getAttribute('aria-pressed'),'true');
+  assert.equal(await lock(section.id).evaluate(el=>document.activeElement===el),true,'keyboard focus is restored to the toggled control');
+  assert.equal(await row(section.id).getAttribute('draggable'),'false');
+  assert.equal(await row(child.id).getAttribute('draggable'),'false');
+  assert.equal(await lock(child.id).isDisabled(),true,'an ancestor lock cannot be overridden by a child action');
+  assert.equal(await inspectorLock.isChecked(),true,'Inspector reflects the same canonical lock');
+  assert.equal(await lock(section.id).isEnabled(),true,'an explicitly locked layer can be unlocked directly');
+  assert.equal(await inspectorLock.isEnabled(),true);
+  await tab.locator('#undo').click();
+  assert.equal(await lock(section.id).getAttribute('aria-pressed'),'false');
+  assert.equal(await row(child.id).getAttribute('draggable'),'true');
+  await tab.locator('#redo').click();
+  assert.equal(await lock(section.id).getAttribute('aria-pressed'),'true');
+  if(await tab.locator('#rightDock').evaluate(panel=>panel.classList.contains('closed')))await tab.locator('#openInspector').click();
+  await inspectorLock.uncheck();
+  assert.equal(await lock(section.id).getAttribute('aria-pressed'),'false','Inspector unlock also updates the direct Layers control');
+  await lock(child.id).click();
+  await lock(section.id).click();
+  assert.equal(await lock(child.id).getAttribute('aria-pressed'),'true');
+  assert.equal(await lock(child.id).isDisabled(),true,'explicit child lock remains set under a locked ancestor');
+  assert.equal(posts.length,0,'lock/undo/redo only edit the local draft');
+  if(!await tab.locator('#rightDock').evaluate(panel=>panel.classList.contains('closed')))await tab.locator('#openInspector').click();
+  await tab.setViewportSize({width:320,height:720});
+  await tab.waitForFunction(id=>{const el=document.querySelector(`.layer-lock-toggle[data-node-id="${CSS.escape(id)}"]`),bounds=el?.getBoundingClientRect();return bounds?.width>=44&&bounds?.height>=44},section.id);
+  const nameBounds=await row(section.id).locator('strong').boundingBox();
+  assert.ok(nameBounds.width>40,'the narrow mobile action layout preserves visible layer names');
+  const widths=await lock(section.id).evaluate(el=>[el,...el.parentElement.querySelectorAll('button:not(.layer-row)')].map(button=>({w:button.getBoundingClientRect().width,h:button.getBoundingClientRect().height})));
+  assert.ok(widths.every(({w,h})=>w>=44&&h>=44),'all direct actions retain touch-sized targets');
+  await tab.locator('#save').click();await tab.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(posts.length,1);assert.equal(posts[0].publish,false);assert.equal(draft.pages[pageId].nodes[section.id].locked,true);assert.equal(draft.pages[pageId].nodes[child.id].locked,true);assert.equal(published.pages[pageId].nodes[section.id].locked,false,'Save does not publish an authoring lock');
+  await tab.reload();if(await tab.locator('#leftDock').evaluate(panel=>panel.classList.contains('closed')))await tab.locator('#editorMenu').click();await tab.locator('.rail-btn[data-tab="layers"]').click();
+  assert.equal(await lock(section.id).getAttribute('aria-pressed'),'true');
+  await lock(section.id).click();
+  assert.equal(await lock(child.id).getAttribute('aria-pressed'),'true','unlocking the parent preserves the explicit child lock');
+  assert.equal(await lock(child.id).isEnabled(),true);
+  await lock(child.id).click();
+  assert.equal(await lock(child.id).getAttribute('aria-pressed'),'false');
+  assert.equal(posts.length,1,'unlocking after reload requires a new explicit Save');
+  assert.deepEqual(errors,[]);
+});

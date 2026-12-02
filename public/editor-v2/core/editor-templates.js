@@ -1,5 +1,5 @@
 import { SCHEMA_VERSION, createDocument, createNode, createPage, NODE_TYPES } from './schema.js';
-import { assertValidEditorDocument } from './validation.js?v=20261125-edt016-child-reference-limit-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261202-editor-feature-batch-v1';
 import { EDITOR_TEMPLATE_CATALOG as TEMPLATES } from './design-system/template-catalog.js?v=20261125-edt016-child-reference-limit-v1';
 
 const TEMPLATE_BY_ID = new Map(TEMPLATES.map(template => [template.id, template]));

@@ -6,8 +6,8 @@
  */
 
 import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js';
-import { assertValidEditorDocument } from './validation.js?v=20261125-edt016-child-reference-limit-v1';
-import { activePage, clearSelection, setSelection } from './state.js';
+import { assertValidEditorDocument } from './validation.js?v=20261202-editor-feature-batch-v1';
+import { activePage, clearSelection, setSelection } from './state.js?v=20261202-editor-feature-batch-v1';
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js';
 import {isStructuredType,createElementContent,normalizeElementContent} from './element-content.js?v=20261125-forms-service-v1';
 import {defaultDividerStyle,normalizeDividerStyle} from './decorative-elements.js';
@@ -16,15 +16,15 @@ import {defaultCountdownContent} from './countdown-content.js';
 import {defaultSocialLinks} from './social-links.js';
 import {defaultEmbedContent} from './creator-embed.js';
 import {defaultCodeSnippet} from './code-snippet.js';
-import { normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261125-forms-service-v1';
+import { normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261202-editor-feature-batch-v1';
 import {normalizeAccessibility,remapDuplicateAnchors} from './accessibility.js';
-import {normalizeStatePatch} from './state-styles.js';
-import { applyStyleSnapshot } from './style-snapshot.js';
-import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js';
+import {normalizeStatePatch} from './state-styles.js?v=20261202-editor-feature-batch-v1';
+import { applyStyleSnapshot } from './style-snapshot.js?v=20261202-editor-feature-batch-v1';
+import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261202-editor-feature-batch-v1';
 import {VISIBILITY_DEVICES,normalizeVisibility} from './visibility.js';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261122-edt024-responsive-prototype-safety-v1';
-import {trackInspectorStylePatch} from './inspector-style-contract.js';
-import {getElementContentProfileMetadata} from './content-profiles.js?v=20261025-inspector-lifecycle-contract';
+import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261202-editor-feature-batch-v1';
+import {getElementContentProfileMetadata} from './content-profiles.js?v=20261202-editor-feature-batch-v1';
 import {isNodeClipboardForPage} from './node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
 
 function requirePage(state) {

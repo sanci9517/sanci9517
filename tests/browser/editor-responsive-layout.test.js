@@ -6,9 +6,9 @@ import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument} from '../../public/editor-v2/core/schema.js';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js';
-import {execute} from '../../public/editor-v2/core/commands.js';
-import {LAYOUT_PRESETS} from '../../public/editor-v2/core/layout-presets.js';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-editor-feature-batch-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-feature-batch-v1';
+import {LAYOUT_PRESETS} from '../../public/editor-v2/core/layout-presets.js?v=20261202-editor-feature-batch-v1';
 
 test('responsive layout recipes preserve draft/public isolation and match real Flex/Grid geometry at all breakpoints',async t=>{
   const model=createEditorState(createDocument()),pageId=model.document.activePageId;
@@ -253,5 +253,94 @@ test('responsive layout recipes preserve draft/public isolation and match real F
   assert.equal(await canvasBasis(),desktopBasis,'mobile reset preserves the desktop Canvas Flex basis');
   assert.equal(await publicBasis(),desktopBasis,'mobile reset preserves the desktop published Flex basis');
   await editor.screenshot({path:'/tmp/creator-ux-p0-layout-mobile.png'});
+  assert.deepEqual(errors,[]);
+});
+
+test('visual item order is independently authored for Flex/Grid breakpoints without changing semantic hierarchy',async t=>{
+  const model=createEditorState(createDocument()),pageId=model.document.activePageId;
+  execute(model,{type:'element.add',payload:{type:'container',parentId:activePage(model).rootId,name:'Sorrend',style:{width:'300px'}}});
+  const parentId=model.selection.primaryId,children=[];
+  execute(model,{type:'layout.preset.apply',payload:{nodeId:parentId,presetId:'stack'}});
+  execute(model,{type:'responsive.set',payload:{nodeId:parentId,device:'tablet',patch:{display:'grid',gridTemplateColumns:'1fr'}}});
+  for(const name of ['Első','Második']){
+    execute(model,{type:'element.add',payload:{type:'text',parentId,name,props:{text:name},style:{minHeight:'32px'}}});children.push(model.selection.primaryId);
+  }
+  let draft=structuredClone(model.document),published=structuredClone(model.document),version=1;
+  const posts=[],errors=[],root=resolve(import.meta.dirname,'../../public');
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost');
+    const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+    if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Test',content:draft,revision:version,isPublished:true}]});
+    if(url.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+      let body='';for await(const chunk of req)body+=chunk;
+      const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
+      if(request.publish)published=structuredClone(draft);
+      return json({ok:true,data:{pageId,version,revisionId:'revision-'+version}});
+    }
+    if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Test',content:published.pages[pageId]}});
+    if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+    if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Test'}});
+    const path=url.pathname==='/p/test'?'/visual-page.html':url.pathname,file=resolve(root,'.'+path);
+    if(!file.startsWith(root+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  t.after(async()=>{server.closeAllConnections();await new Promise(done=>server.close(done))});
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close()});
+  const base=`http://127.0.0.1:${server.address().port}`;
+  const editor=await browser.newPage({viewport:{width:1366,height:900}}),viewer=await browser.newPage({viewport:{width:1366,height:900}});
+  for(const page of [editor,viewer]){page.setDefaultTimeout(15000);page.on('pageerror',error=>errors.push(error.message));}
+  const canvas=id=>editor.locator(`.node[data-node-id="${id}"]`),live=id=>viewer.locator(`.visual-editor-node[data-node-id="${id}"]`);
+  const field=()=>editor.locator('[data-property-id="flex.order"]'),input=()=>field().locator('input[type="number"]');
+  const selectChild=async()=>{
+    await canvas(children[1]).evaluate(element=>element.click());
+    if(await editor.locator('#rightDock').evaluate(element=>element.classList.contains('closed')))await editor.locator('#openInspector').click();
+    await editor.locator('.inspector-tabs button').first().click();
+    const heading=field().locator('xpath=ancestor::section[1]').locator('.inspector-group-title');
+    if(await heading.getAttribute('aria-expanded')==='false')await heading.click();
+  };
+  const setOrder=async value=>{await input().fill(value);await input().press('Tab')};
+  const order=locator=>locator.evaluate(element=>getComputedStyle(element).order);
+  const firstAbove=async nodes=>(await nodes(children[0]).boundingBox()).y<(await nodes(children[1]).boundingBox()).y;
+  const semanticChildIds=parent=>parent.evaluate((element,ids)=>[...element.children].filter(child=>ids.includes(child.dataset.nodeId)).map(child=>child.dataset.nodeId),children);
+  const save=async publish=>{await editor.locator(publish?'#publish':'#save').click();await editor.waitForFunction(p=>document.querySelector('#saveStatus')?.textContent?.startsWith(p?'Publikálva':'Mentve'),publish)};
+  const activate=async(device,width)=>{
+    await editor.locator(`.canvas-device-btn[data-device="${device}"]`).evaluate(element=>element.click());
+    assert.equal(await canvas(children[1]).getAttribute('data-device'),device,'viewport switch succeeded');
+    await viewer.setViewportSize({width,height:900});await viewer.goto(base+'/p/test');await live(children[1]).waitFor();await selectChild();
+  };
+  await editor.goto(base+'/editor-v2/index.html');await viewer.goto(base+'/p/test');await live(children[1]).waitFor();await selectChild();
+  assert.equal(await field().getAttribute('data-property-command'),'responsive.set');assert.equal(await field().getAttribute('data-property-key'),'order');
+  assert.equal(await input().inputValue(),'0');assert.equal(await firstAbove(canvas),true);assert.equal(await firstAbove(live),true);
+  await setOrder('-1');assert.equal(await order(canvas(children[1])),'-1');assert.equal(await firstAbove(canvas),false,'Flex moves the second item visually before the first');
+  assert.equal(await firstAbove(live),true,'draft visual order does not change published view');
+  await activate('tablet',768);assert.equal(await field().locator('.responsive-origin').getAttribute('data-kind'),'inherited');
+  assert.equal(await canvas(parentId).evaluate(el=>getComputedStyle(el).display),'grid');
+  await setOrder('1');assert.equal(await firstAbove(canvas),true,'tablet Grid independently orders the second item after the first');
+  await setOrder('1.5');assert.equal(await input().getAttribute('aria-invalid'),'true');assert.equal(await order(canvas(children[1])),'1','fractional order does not mutate Page Model or Canvas');
+  await editor.locator('.canvas-device-btn[data-device="mobile"]').evaluate(element=>element.click());
+  assert.equal(await canvas(children[1]).getAttribute('data-device'),'tablet','invalid order blocks switching view until corrected');
+  await editor.locator('#save').evaluate(element=>element.click());assert.equal(posts.length,0,'invalid order blocks draft Save');
+  await setOrder('1');assert.equal(await input().getAttribute('aria-invalid'),'false');
+  await activate('mobile',390);assert.equal(await field().locator('.responsive-origin').getAttribute('data-kind'),'inherited');assert.equal(await field().locator('.responsive-origin').getAttribute('data-source'),'tablet');assert.equal(await input().inputValue(),'1');
+  await setOrder('-2');assert.equal(await firstAbove(canvas),false);assert.equal(posts.length,0);
+  assert.deepEqual(await semanticChildIds(canvas(parentId)),children,'responsive order is purely visual; the semantic Canvas hierarchy is unchanged');
+  await save(false);assert.equal(posts.at(-1).publish,false);
+  assert.deepEqual(draft.pages[pageId].nodes[parentId].children,children);
+  assert.deepEqual(Object.fromEntries(['desktop','tablet','mobile'].map(device=>[device,draft.pages[pageId].nodes[children[1]].responsive[device].order])),{desktop:'-1',tablet:'1',mobile:'-2'});
+  assert.equal(await firstAbove(live),true,'Save keeps the previous published geometry');
+  await editor.reload({waitUntil:'domcontentloaded'});await selectChild();await activate('mobile',390);assert.equal(await input().inputValue(),'-2');
+  await save(true);assert.equal(posts.at(-1).publish,true);
+  for(const [device,width,expected,first] of [['desktop',1366,'-1',false],['tablet',768,'1',true],['mobile',390,'-2',false]]){
+    await activate(device,width);assert.equal(await order(canvas(children[1])),expected);assert.equal(await order(live(children[1])),expected);assert.equal(await firstAbove(canvas),first);assert.equal(await firstAbove(live),first);assert.deepEqual(await semanticChildIds(live(parentId)),children,'public reading and focus order remain semantic');
+  }
+  const reset=editor.locator('.property-reset[data-property-key="order"]');await reset.click();assert.equal(await input().inputValue(),'1');assert.equal(await firstAbove(canvas),true);assert.equal(await firstAbove(live),false);
+  await editor.locator('#undo').click();assert.equal(await order(canvas(children[1])),'-2');
+  await editor.locator('#redo').click();assert.equal(await order(canvas(children[1])),'1');
+  await save(false);assert.equal(posts.at(-1).document.pages[pageId].nodes[children[1]].responsive.mobile.order,undefined);assert.equal(await order(live(children[1])),'-2');
+  await save(true);await activate('mobile',390);assert.equal(await order(live(children[1])),'1');assert.equal(await firstAbove(live),true);
   assert.deepEqual(errors,[]);
 });

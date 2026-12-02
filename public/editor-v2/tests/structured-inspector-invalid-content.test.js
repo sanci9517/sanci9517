@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {renderStructuredInspector} from '../ui/structured-inspector.js';
+import {renderStructuredInspector} from '../ui/structured-inspector.js?v=20261202-editor-feature-batch-v1';
 import {malformedElementContentRowIndexes} from '../core/element-content.js';
 
 class ElementStub {
- constructor(tagName){this.tagName=tagName.toUpperCase();this.dataset={};this.children=[];this.attributes={};this.disabled=false;}
+ constructor(tagName){this.tagName=tagName.toUpperCase();this.ownerDocument=globalThis.document;this.dataset={};this.children=[];this.attributes={};this.disabled=false;}
  append(...children){this.children.push(...children);}
  setAttribute(name,value){this.attributes[name]=String(value);}
  getAttribute(name){return this.attributes[name]??null;}
@@ -164,4 +164,51 @@ test('malformed saved repeater rows remain read-only until an explicit default r
  }finally{
   if(previous===undefined)delete globalThis.document;else globalThis.document=previous;
  }
+});
+
+test('structured repeaters insert and duplicate beside the active row and retain the collection limit',()=>{
+ const previous=globalThis.document;
+ globalThis.document={createElement:tag=>new ElementStub(tag),createTextNode:text=>({textContent:String(text)})};
+ const actions=(view,kind)=>{const find=el=>[...(el.dataset?.structuredAction===kind?[el]:[]),...(el.children||[]).flatMap(find)];return find(view);};
+ try{
+  const items={list:['Első','Második'],tabs:[{label:'Fül 1',content:'Első'},{label:'Fül 2',content:'Második'}],accordion:[{label:'Kérdés',content:'Válasz'},{label:'Kérdés 2',content:'Válasz 2'}],gallery:[{src:'/first.jpg',alt:'Első',caption:'Képaláírás'},{src:'/second.jpg',alt:'Második',caption:''}],carousel:[{label:'Első',content:'Tartalom',src:'/first.jpg',alt:'Kép'},{label:'Második',content:'Második tartalom',src:'',alt:''}]};
+  for(const [type,entries] of Object.entries(items)){
+   let saved;const model={version:1,items:entries,...(type==='list'?{ordered:true}:{})};
+   const node={id:type,type,props:{contentModel:model}};
+   const view=renderStructuredInspector(node,next=>{saved=next;return true;});
+   for(const action of ['insert','duplicate'])assert.equal(actions(view,action).length,2,`${type} offers a row-local ${action} on each item`);
+   actions(view,'duplicate')[0].click();
+   assert.deepEqual(saved.items,[entries[0],entries[0],entries[1]],`${type} preserves the surrounding record order`);
+   assert.deepEqual(model.items,entries,'the persisted input object is never mutated');
+   if(type!=='list')assert.notEqual(saved.items[0],saved.items[1],'the copy is an independent object');
+   actions(view,'insert')[0].click();
+   assert.deepEqual(saved.items[0],entries[0]);
+   assert.deepEqual(saved.items.slice(2),[entries[0],entries[1]],'an inserted new item does not overwrite existing records');
+   const capped=renderStructuredInspector({...node,props:{contentModel:{...model,items:Array.from({length:40},()=>entries[0])}}},()=>{throw Error('over limit')});
+   const locked=renderStructuredInspector({...node,locked:true},()=>{throw Error('locked write')});
+   for(const blocked of [capped,locked])for(const kind of ['insert','duplicate']){
+    const buttons=actions(blocked,kind);assert.ok(buttons.length&&buttons.every(button=>button.disabled));buttons[0].click();
+   }
+  }
+  const table={id:'table',type:'table',props:{contentModel:{version:1,rows:[['Header A','Header B'],['A','B'],['C','D']]}}};
+  let saved;const view=renderStructuredInspector(table,model=>{saved=model;return true;});
+  assert.equal(actions(view,'duplicate-row').length,2,'only data rows can be duplicated');
+  actions(view,'duplicate-row')[0].click();
+  assert.deepEqual(saved.rows,[['Header A','Header B'],['A','B'],['A','B'],['C','D']]);
+  assert.notEqual(saved.rows[1],saved.rows[2]);
+ }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous;}
+});
+
+test('malformed structured table row replacement respects its actual column count',()=>{
+ const previous=globalThis.document;
+ globalThis.document={createElement:tag=>new ElementStub(tag)};
+ try{
+  for(const width of [1,3,12]){
+   const header=Array.from({length:width},(_,i)=>'Header '+i),valid=Array.from({length:width},(_,i)=>'Value '+i),invalid=[...valid];invalid[0]={legacy:true};
+   const node={id:'recovery-'+width,type:'table',props:{contentModel:{version:1,rows:[header,invalid,valid]}}};
+   let saved;const view=renderStructuredInspector(node,model=>{saved=model;return true;});
+   const repair=view.children.find(child=>child.dataset?.structuredAction==='repair-invalid-rows');
+   assert.ok(repair);repair.click();assert.deepEqual(saved.rows,[header,Array.from({length:width},(_,i)=>'Oszlop '+(i+1)),valid]);
+  }
+ }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous;}
 });

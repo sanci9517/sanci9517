@@ -1,5 +1,5 @@
-import { listProperties } from './property-registry.js?v=20261123-edt040-in-view-motion-v1';
-import { normalizeInspectorValue } from './property-values.js';
+import { listProperties } from './property-registry.js?v=20261202-editor-feature-batch-v1';
+import { normalizeInspectorValue } from './property-values.js?v=20261202-editor-feature-batch-v1';
 
 const SCOPES = new Set(['style', 'desktop', 'tablet', 'mobile']);
 const CONTRACT_KEY = 'inspectorStyleContract';

@@ -1,6 +1,6 @@
-import {createCompositionInputs} from './composition-inputs.js';
+import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
 import {normalizeAccessibility} from '../core/accessibility.js';
-import {contentAttributes} from '../core/authored-content.js?v=20261125-forms-service-v1';
+import {contentAttributes} from '../core/authored-content.js?v=20261202-editor-feature-batch-v1';
 
 export function renderAccessibilityFields(node,apply,{nodes=()=>({}),pending=()=>{}}={}){
  const root=document.createElement('div');root.className='accessibility-fields';

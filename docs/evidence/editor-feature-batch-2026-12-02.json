@@ -1,0 +1,176 @@
+{
+  "schema": 1,
+  "date": "2026-12-02",
+  "task": "77.44.7.D",
+  "status": "PARTIAL_SOURCE / NOT_CERTIFIED",
+  "base_commit": "c2ab847f37f9353a544fdfca29ce4c59ead9f297",
+  "canonical_master_blob": "31e5a1657a413b90600da7a60a23127caf8f8039",
+  "scope": [
+    {
+      "requirements": [
+        "EDT-012",
+        "EDT-014",
+        "EDT-044"
+      ],
+      "changes": "Layer name/type filtering with ancestor paths; keyboard collapse/expand persists as account preference; direct guarded lock/unlock with command history and mobile targets.",
+      "tests": [
+        "tests/browser/editor-layer-tree-persistence.test.js",
+        "tests/browser/editor-layer-duplicate.test.js"
+      ]
+    },
+    {
+      "requirements": [
+        "EDT-015"
+      ],
+      "changes": "Palette searches canonical type keys, descriptions and names; unsupported entries and their favorite actions are disabled; accessible insertion success/failure feedback.",
+      "tests": [
+        "tests/browser/editor-element-insertion.test.js"
+      ]
+    },
+    {
+      "requirements": [
+        "EDT-037"
+      ],
+      "changes": "Canvas selection breadcrumb provides keyboard/touch ancestor selection and multi-selection status using the current Selection command; no Page Model update.",
+      "tests": [
+        "public/editor-v2/tests/selection-breadcrumb.test.js",
+        "tests/browser/editor-selection-breadcrumb.test.js"
+      ]
+    },
+    {
+      "requirements": [
+        "EDT-019"
+      ],
+      "changes": "Manual authored breadcrumb element with accessible navigation, safe href validation and last item as current page; adjacent repeater insertion and duplication preserve references and separate edits; legacy table row duplication with width-safe repair.",
+      "tests": [
+        "public/editor-v2/tests/element-content.test.js",
+        "public/editor-v2/tests/structured-inspector-invalid-content.test.js",
+        "tests/browser/editor-breadcrumb.test.js",
+        "tests/browser/editor-content-system.test.js",
+        "tests/browser/editor-structured-content.test.js"
+      ]
+    },
+    {
+      "requirements": [
+        "EDT-024"
+      ],
+      "changes": "Responsive integer visual order -100..100 for managed Flex/Grid items, shared Canvas/Public CSS resolution, bounded typed control and reset/undo; DOM/keyboard reading order remains unchanged.",
+      "tests": [
+        "public/editor-v2/tests/layout-presets.test.js",
+        "tests/browser/editor-responsive-layout.test.js"
+      ]
+    },
+    {
+      "requirements": [
+        "EDT-022",
+        "RES-006"
+      ],
+      "changes": "Legacy image/video/audio/poster source pairs switch atomically; IME/Escape rebases companion inputs. Shared picker filters by site-scoped folder/root/tag/collection with search/MIME/pagination, stale response rejection and retry; browsing does not modify Page Model.",
+      "tests": [
+        "tests/browser/editor-legacy-media-parity.test.js",
+        "tests/browser/editor-media-picker-pagination.test.js",
+        "tests/browser/editor-media-source-switch.test.js"
+      ]
+    }
+  ],
+  "reuse": {
+    "existing_project": "Command/history, state, responsive property registry, authored content, structured repeater, existing taxonomy service and media source helpers reused.",
+    "reviewed_open_source": [
+      {
+        "project": "Bootstrap 5.3.9",
+        "license": "MIT",
+        "pattern": "Breadcrumb nav/ordered-list wrapping; adapted with project-native code, no source copied."
+      },
+      {
+        "project": "React Aria breadcrumbs 3.6.1 / React Aria 3.48.0",
+        "license": "Apache-2.0",
+        "pattern": "Selection path semantic navigation and interactive ancestors; native project code, no source copied."
+      }
+    ],
+    "runtime_dependencies_added": 0,
+    "browser_harness": "Existing Playwright with temporary external MIT Chromium distribution, not committed."
+  },
+  "capability_matrix": {
+    "total": 79,
+    "partial": 47,
+    "planned": 32,
+    "acceptance": "NOT_CERTIFIED",
+    "remaining_note": "Breadcrumb is manually authored; automatic hierarchy-based generation remains a separate gap. 32 planned node types and other lifecycle contracts are not accepted."
+  },
+  "checks": {
+    "editor_core": {
+      "pass": 293,
+      "fail": 0
+    },
+    "editor_preferences": {
+      "pass": 14,
+      "fail": 0
+    },
+    "subreaper": {
+      "pass": 4,
+      "fail": 0
+    },
+    "forms": {
+      "pass": 84,
+      "fail": 0
+    },
+    "media": {
+      "pass": 121,
+      "fail": 0
+    },
+    "publish_guard": {
+      "pass": 26,
+      "fail": 0
+    },
+    "typecheck": "PASS",
+    "cache_contract": "PASS (included in core)",
+    "plan_contract": {
+      "pass": 17,
+      "fail": 0
+    },
+    "traceability": "PASS, 396 source mappings; not functional certification",
+    "canonical_plan": "PASS, 13 master files, cursor unchanged",
+    "migration_safety_gate": "PASS",
+    "wrangler_dry_run": "PASS, existing D1/R2 and static assets bindings, no migration",
+    "affected_browser": {
+      "pass": 59,
+      "fail": 0,
+      "note": "13 distinct real Chromium browser files; includes all new features, legacy structured path, forms and media. Broad cross-type Inspector tests running locally and required hosted suite not yet run at this source revision."
+    },
+    "broad_cross_type_inspector": "Long responsive/visibility/hover/focus/size Inspector test still RUNNING; no PASS asserted.",
+    "visual_effects_all_partial_types": {
+      "status": "PASS",
+      "pass": 1,
+      "fail": 0,
+      "note": "Complete 47-type visual-effect three-breakpoint Save/Publish/reset/Undo lifecycle."
+    }
+  },
+  "production_preflight": {
+    "sql": "SELECT name FROM d1_migrations ORDER BY name",
+    "rows_read": 39,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "latest_migration": "0033_forms_submission_uploads.sql",
+    "d1_size_bytes": 3923968,
+    "build_limit_reached": false,
+    "builds_since_month_start": 26,
+    "rounded_running_minutes": 25,
+    "documented_free_build_minutes": 3000,
+    "billing_api": "403 / not connected",
+    "production_data_mutation": false,
+    "conservative_month_build_allowance_note": "Only one Worker script; 26 builds since month start; even all 20-minute maximum-duration builds would be 520 minutes, below documented 3000 monthly free minutes; API limit flag false.",
+    "build_pricing_reference": "https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/",
+    "github_compute_reference": "https://docs.github.com/en/actions/concepts/billing-and-usage",
+    "recheck_at_ref_update": "PASS 39 rows read, 0 written, 0 changed, builds quota not reached."
+  },
+  "release": {
+    "status": "PENDING_REF_UPDATE",
+    "branch": "v2/foundation",
+    "pre_evidence_tree": "2dfc22bb3ce1d53fe2d38b6b859e7a8d6cd2343b",
+    "production_smoke": "NOT_RUN_FOR_NEW_REVISION",
+    "github_ci": "NOT_RUN_FOR_NEW_REVISION"
+  },
+  "manual_acceptance": "DEFERRED until all Visual Editor scope implemented; not a pass/fail",
+  "plan": "77.44.7.D remains OPEN; complete Visual Editor NOT_CERTIFIED; no new parallel roadmap."
+}

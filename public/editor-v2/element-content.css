@@ -4,6 +4,15 @@
 .creator-node :is(img,video,audio) { display:block; max-width:100%; width:100%; }
 .creator-node :is(ul,ol) { margin:0; padding-inline-start:1.5em; }
 .creator-node li+li { margin-top:.4em; }
+/* Native breadcrumb list wraps without a horizontal scrollbar. Separators
+   are explicitly decorative DOM nodes rather than screen-reader text. */
+.creator-node .creator-breadcrumb ol { display:flex; flex-wrap:wrap; align-items:center; gap:.3em .6em; padding:0; margin:0; list-style:none; }
+.creator-node .creator-breadcrumb li { display:flex; align-items:center; gap:.6em; min-width:0; max-width:100%; margin:0; }
+.creator-breadcrumb li :is(a,span) { min-width:0; overflow-wrap:anywhere; }
+.creator-breadcrumb a { display:inline-flex; align-items:center; min-height:44px; color:inherit; text-decoration:underline; text-underline-offset:.15em; }
+.creator-breadcrumb [aria-current=page] { font-weight:650; }
+.creator-breadcrumb-separator { flex:none; opacity:.65; }
+.creator-breadcrumb-empty { margin:0; font-size:.9em; }
 .creator-node :is(figure,blockquote,pre) { margin:0; }
 .creator-node :is(figcaption,cite) { display:block; font-size:.85em; opacity:.8; padding-top:.5em; }
 .legacy-image-figure{margin:0;max-width:100%}.legacy-image-figure>img{display:block;max-width:100%}.legacy-image-figure>figcaption{display:block;padding-top:.5em;font-size:.85em;opacity:.8;white-space:pre-wrap;overflow-wrap:anywhere}

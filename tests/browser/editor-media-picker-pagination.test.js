@@ -76,7 +76,7 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.goto(base+'/');
     await page.evaluate(async()=>{
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js');
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261202-editor-feature-batch-v1');
       window.__choices=[];window.__outerEscapeCount=0;
       document.addEventListener('keydown',event=>{if(event.key==='Escape')window.__outerEscapeCount++});
       const picker=mediaAssetPicker('',(assetId,asset)=>{window.__choices.push({id:assetId,alt:asset?.altText||''});return true});
@@ -143,7 +143,7 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     assert.equal(await picker.locator('[role="status"]').textContent(),'1 médiafájl betöltve a kereséshez',
       'a failed search can be retried without reopening the picker');
     await page.evaluate(async()=>{
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js');
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261202-editor-feature-batch-v1');
       window.__videoChoices=[];
       document.getElementById('fixture').append(mediaAssetPicker('',assetId=>{window.__videoChoices.push(assetId);return true},{mimes:['video/webm']}));
     });
@@ -160,7 +160,7 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     await videoPicker.getByRole('button',{name:'supported.webm kiválasztása'}).click();
     assert.deepEqual(await page.evaluate(()=>window.__videoChoices),['supported-video']);
     await page.evaluate(async()=>{
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js');
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261202-editor-feature-batch-v1');
       window.__audioChoices=[];
       document.getElementById('fixture').append(mediaAssetPicker('',assetId=>{window.__audioChoices.push(assetId);return true},{mimes:['audio/mpeg']}));
     });
@@ -181,7 +181,7 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     await audioPicker.getByRole('button',{name:'older.mp3 kiválasztása'}).click();
     assert.deepEqual(await page.evaluate(()=>window.__audioChoices),['older-audio']);
     await page.evaluate(async()=>{
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js');
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261202-editor-feature-batch-v1');
       window.__recoveredSelection=[];
       document.getElementById('fixture').append(mediaAssetPicker('missing-selected',assetId=>{window.__recoveredSelection.push(assetId);return true}));
     });
@@ -201,7 +201,7 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     assert.equal(await stalePicker.locator('.editor-media-selection.is-unavailable').count(),0,
       'choosing a replacement asset clears stale preview state');
     await page.evaluate(async()=>{
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js');
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261202-editor-feature-batch-v1');
       window.__recoveredVideo=[];window.__recoveredAudio=[];
       document.getElementById('fixture').append(
         mediaAssetPicker('missing-video',assetId=>{window.__recoveredVideo.push(assetId);return true},{selectedKind:'video',mimes:['video/webm']}),
@@ -238,7 +238,7 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
     assert.equal(await audioStale.getByText(unavailableMessage,{exact:true}).count(),0,
       'the stale unavailable message is cleared after audio recovery');
     await page.evaluate(async({firstId,secondId})=>{
-      const {mediaAssetPicker,setMediaAssetPickerSelection}=await import('/editor-v2/ui/element-content-controls.js');
+      const {mediaAssetPicker,setMediaAssetPickerSelection}=await import('/editor-v2/ui/element-content-controls.js?v=20261202-editor-feature-batch-v1');
       window.__externalSelectionCalls=[];
       const picker=mediaAssetPicker(firstId,id=>{window.__externalSelectionCalls.push(id);return true});
       document.getElementById('fixture').append(picker);
@@ -268,4 +268,110 @@ test('Inspector Media picker reaches older images and keeps filtered pages disti
   assert.deepEqual(metadataRequests.filter(id=>['missing-video','missing-audio'].includes(id)),
     ['missing-video','missing-audio','missing-video','missing-audio'],
     'restored playable IDs are checked once per picker at each responsive viewport');
+});
+
+test('shared Media Picker combines site taxonomy filters with search MIME and fresh pagination',async t=>{
+  const id=index=>`00000000-0000-4000-8000-${String(index).padStart(12,'0')}`;
+  const folder=id(701),otherFolder=id(702),tag=id(703),collection=id(704),selected=id(799);
+  const assets=[
+    {id:id(719),name:'match-first.png',mimeType:'image/png',folderId:folder,tagIds:[tag],collectionIds:[collection]},
+    {id:id(718),name:'match-second.png',mimeType:'image/png',folderId:folder,tagIds:[tag],collectionIds:[collection]},
+    {id:id(717),name:'match-third.png',mimeType:'image/png',folderId:folder,tagIds:[tag],collectionIds:[collection]},
+    {id:id(716),name:'match-other.png',mimeType:'image/png',folderId:otherFolder,tagIds:[],collectionIds:[]},
+    {id:id(715),name:'match-root.png',mimeType:'image/png',folderId:null,tagIds:[],collectionIds:[]},
+    {id:id(714),name:'match-song.wav',mimeType:'audio/wav',folderId:folder,tagIds:[tag],collectionIds:[collection]},
+    {id:id(713),name:'slow-obsolete.png',mimeType:'image/png',folderId:folder,tagIds:[],collectionIds:[]},
+    {id:id(712),name:'slow-current.png',mimeType:'image/png',folderId:otherFolder,tagIds:[],collectionIds:[]}
+  ];
+  const listRequests=[],methods=[];let organizationCalls=0,failOrganization=true,removedFolder=false;
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost');methods.push(req.method);
+    const json=(value,status=200)=>{res.writeHead(status,{'content-type':'application/json'});res.end(JSON.stringify(value));};
+    if(url.pathname==='/'){res.writeHead(200,{'content-type':'text/html'});return res.end('<!doctype html><html><head><link rel="stylesheet" href="/editor-v2/editor-refresh.css"></head><body><main id="fixture" style="width:min(360px,100%)"></main></body></html>');}
+    if(url.pathname==='/api/admin/media'&&url.searchParams.get('organization')==='1'){
+      organizationCalls++;
+      if(failOrganization){failOrganization=false;return json({ok:false,error:{message:'Offline taxonomy'}},503);}
+      return json({ok:true,data:{folders:[...(!removedFolder?[{id:folder,name:'Stream képek'}]:[]),{id:otherFolder,name:'Egyéb képek'},{id:'invalid',name:'Invalid group'}],tags:[{id:tag,name:'Fortnite'}],collections:[{id:collection,name:'Kedvencek'}]}});
+    }
+    if(url.pathname==='/api/admin/media'&&!url.searchParams.has('id')){
+      const filters=Object.fromEntries(url.searchParams);listRequests.push(filters);
+      if(removedFolder&&filters.folderId===folder)return json({ok:false,error:{message:'A szűrő már nem elérhető.'}},400);
+      let items=assets.filter(asset=>(!filters.mime||asset.mimeType.startsWith(filters.mime+'/'))&&(!filters.folderId||(filters.folderId==='root'?asset.folderId===null:asset.folderId===filters.folderId))&&(!filters.tagId||asset.tagIds.includes(filters.tagId))&&(!filters.collectionId||asset.collectionIds.includes(filters.collectionId))&&(!filters.q||asset.name.includes(filters.q)));
+      if(filters.q==='slow'&&!filters.folderId)await new Promise(done=>setTimeout(done,450));
+      if(filters.before)items=items.slice(items.findIndex(item=>item.id===filters.before)+1);
+      const page=items.slice(0,2);return json({ok:true,data:{assets:page.map(asset=>({...asset,previewUrl:'/api/admin/media?id='+asset.id})),nextCursor:items.length>2?page.at(-1).id:null}});
+    }
+    if(url.pathname==='/api/admin/media'){res.writeHead(200,{'content-type':'image/svg+xml'});return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"/>');}
+    const target=resolve(root,'.'+url.pathname);if(!target.startsWith(root+'/'))return res.writeHead(403).end();
+    try{res.writeHead(200,{'content-type':{'.js':'text/javascript','.css':'text/css'}[extname(target)]||'application/octet-stream'});res.end(await readFile(target));}catch{res.writeHead(404).end();}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done));});
+  for(const width of [390,1366]){
+    failOrganization=true;removedFolder=false;
+    const page=await browser.newPage({viewport:{width,height:900}}),errors=[];page.on('pageerror',error=>errors.push(error.message));
+    await page.goto('http://127.0.0.1:'+server.address().port);
+    await page.evaluate(async selected=>{
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261202-editor-feature-batch-v1');window.__taxonomyChoices=[];
+      document.getElementById('fixture').append(mediaAssetPicker(selected,id=>{window.__taxonomyChoices.push(id);return true},{mimes:['image/png']}));
+    },selected);
+    const picker=page.locator('.editor-media-picker'),choices=picker.locator('.editor-media-choice'),summary=picker.locator('summary');
+    const folderFilter=picker.getByRole('combobox',{name:'Mappa szűrő'}),tagFilter=picker.getByRole('combobox',{name:'Címke szűrő'}),collectionFilter=picker.getByRole('combobox',{name:'Gyűjtemény szűrő'});
+    const opener=()=>picker.getByRole('button',{name:'Médiatár megnyitása',exact:true});
+    const beforeOrganization=organizationCalls;
+    await opener().click();await choices.first().waitFor();
+    assert.equal(organizationCalls,beforeOrganization,'ordinary picker opening does not fetch unused taxonomy');
+    await summary.click();await picker.getByText('A médiatár rendezési adatai nem tölthetők be.').waitFor();
+    assert.equal(await folderFilter.isDisabled(),true);
+    assert.ok(await choices.count()>0,'a taxonomy error does not disable ordinary media browsing');
+    await picker.getByRole('button',{name:'Rendezési adatok újrapróbálása'}).click();await picker.getByText('A rendezési adatok betöltve.',{exact:true}).waitFor();
+    assert.deepEqual(await folderFilter.locator('option').allTextContents(),['Minden mappa','Gyökér · mappa nélkül','Stream képek','Egyéb képek'],'invalid group data never appears as a selectable taxonomy ID');
+    await folderFilter.selectOption(folder);await picker.getByRole('button',{name:'match-first.png kiválasztása'}).waitFor();
+    await tagFilter.selectOption(tag);await picker.getByRole('button',{name:'match-first.png kiválasztása'}).waitFor();
+    await collectionFilter.selectOption(collection);await picker.getByRole('button',{name:'match-first.png kiválasztása'}).waitFor();
+    assert.match(await summary.textContent(),/3 aktív/);
+    const search=picker.getByRole('searchbox',{name:'Keresés a Médiatárban'});
+    await search.fill('match');assert.equal(await choices.count(),0,'changing search immediately removes stale selectable tiles');
+    await picker.getByRole('button',{name:'match-second.png kiválasztása'}).waitFor();
+    await picker.getByRole('button',{name:'További médiafájl betöltése'}).click();await picker.getByRole('button',{name:'match-third.png kiválasztása'}).waitFor();
+    assert.deepEqual(await choices.allTextContents(),['match-first.png','match-second.png','match-third.png']);
+    assert.deepEqual(listRequests.at(-1),{limit:'50',q:'match',before:id(718),folderId:folder,tagId:tag,collectionId:collection,mime:'image'},'pagination uses exact query, taxonomy and MIME for the current result set');
+    await folderFilter.selectOption('root');await picker.getByText('Nincs a szűrőknek megfelelő médiafájl. Módosítsd vagy töröld a szűrőket.').waitFor();
+    assert.equal(listRequests.at(-1).before,undefined,'new filter never carries a previous result-set cursor');
+    assert.equal(listRequests.at(-1).folderId,'root');
+    const reset=picker.getByRole('button',{name:'Média szűrők törlése'});await reset.click();
+    assert.equal(await summary.evaluate(el=>document.activeElement===el),true,'reset restores keyboard focus to the taxonomy summary');
+    assert.equal(await search.inputValue(),'match','taxonomy reset leaves the ordinary query intact');
+    assert.deepEqual(await Promise.all([folderFilter.inputValue(),tagFilter.inputValue(),collectionFilter.inputValue()]),['','','']);
+    await picker.getByRole('button',{name:'match-first.png kiválasztása'}).waitFor();
+    assert.equal(listRequests.at(-1).folderId,undefined);assert.equal(listRequests.at(-1).tagId,undefined);assert.equal(listRequests.at(-1).collectionId,undefined);
+    const requestStart=listRequests.length;await search.fill('slow');
+    const slowRequest=()=>listRequests.slice(requestStart).some(request=>request.q==='slow'&&!request.folderId);
+    for(let i=0;i<100&&!slowRequest();i++)await new Promise(done=>setTimeout(done,10));
+    assert.ok(slowRequest(),'the race fixture receives a stale unfiltered request before the filter changes');
+    await folderFilter.selectOption(otherFolder);await picker.getByRole('button',{name:'slow-current.png kiválasztása'}).waitFor();
+    await page.waitForTimeout(500);
+    assert.equal(await choices.count(),1,'late unfiltered search cannot replace newer filtered results');
+    assert.equal(await choices.first().textContent(),'slow-current.png');
+    assert.deepEqual(await page.evaluate(()=>window.__taxonomyChoices),[],'browsing never updates the Page Model');
+    assert.equal(await picker.locator('.editor-media-selected').getAttribute('src'),'/api/admin/media?id='+selected);
+    await picker.getByRole('button',{name:'slow-current.png kiválasztása'}).click();
+    assert.deepEqual(await page.evaluate(()=>window.__taxonomyChoices),[id(712)]);
+    assert.equal(await opener().evaluate(el=>document.activeElement===el),true);
+    await opener().click();await picker.getByText('A rendezési adatok betöltve.',{exact:true}).waitFor();
+    assert.equal(await folderFilter.inputValue(),otherFolder,'reopened picker preserves its mounted filter');
+    await folderFilter.selectOption(folder);await picker.getByRole('button',{name:'slow-obsolete.png kiválasztása'}).waitFor();
+    await summary.click();removedFolder=true;const deletedFilterRequests=listRequests.length;await summary.click();
+    await picker.getByText('Egy korábbi szűrő már nem érhető el. Válassz másikat vagy töröld a szűrőket.',{exact:true}).waitFor();
+    assert.equal(await choices.count(),0,'removed taxonomy invalidates old results');
+    assert.equal(listRequests.length,deletedFilterRequests,'confirmed unavailable taxonomy does not request a known-invalid group');
+    assert.equal(await folderFilter.inputValue(),folder,'removed taxonomy is not silently cleared and broadened');
+    await reset.click();await picker.getByRole('button',{name:'slow-current.png kiválasztása'}).waitFor();
+    assert.equal(await folderFilter.inputValue(),'');
+    assert.deepEqual(await page.evaluate(()=>window.__taxonomyChoices),[id(712)],'filter maintenance remains display-only');
+    await search.press('Escape');assert.equal(await opener().evaluate(el=>document.activeElement===el),true);
+    assert.deepEqual(errors,[]);await page.close();
+  }
+  assert.ok(methods.every(method=>method==='GET'),'taxonomy discovery and filtering use only authenticated read requests');
 });

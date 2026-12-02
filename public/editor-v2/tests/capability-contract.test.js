@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {NODE_TYPES} from '../core/schema.js';
-import {getElementCapability,getElementInspectorContract} from '../core/capability-matrix.js';
-import {getProperty,listProperties,registerProperty} from '../core/property-registry.js?v=20261123-edt040-in-view-motion-v1';
-import {getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js';
-import {STYLE_MAP} from '../core/canvas-engine.js';
-import {CONTENT_FIELDS} from '../core/authored-content.js';
+import {getElementCapability,getElementInspectorContract} from '../core/capability-matrix.js?v=20261202-editor-feature-batch-v1';
+import {getProperty,listProperties,registerProperty} from '../core/property-registry.js?v=20261202-editor-feature-batch-v1';
+import {getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js?v=20261202-editor-feature-batch-v1';
+import {STYLE_MAP} from '../core/canvas-engine.js?v=20261202-editor-feature-batch-v1';
+import {CONTENT_FIELDS} from '../core/authored-content.js?v=20261202-editor-feature-batch-v1';
 
 test('every declared type exposes its actual registry fields without certifying readiness',()=>{
  const covered=new Set();
@@ -40,7 +40,7 @@ test('root Inspector does not advertise overflow that the public page must keep 
  assert.equal(getElementInspectorContract(NODE_TYPES.CONTAINER).fields.some(field=>field.id==='layout.overflow'),true,'ordinary layout nodes retain the responsive overflow control');
 });
 test('root Inspector hides flex/grid item fields because its published wrapper is normal flow',()=>{
- const itemFields=['flex.grow','flex.shrink','flex.basis','flex.alignSelf','grid.column','grid.row'];
+ const itemFields=['flex.grow','flex.shrink','flex.basis','flex.alignSelf','flex.order','grid.column','grid.row'];
  const rootFields=getElementInspectorContract(NODE_TYPES.ROOT).fields.map(field=>field.id);
  const containerFields=getElementInspectorContract(NODE_TYPES.CONTAINER).fields.map(field=>field.id);
  for(const id of itemFields){
@@ -58,6 +58,7 @@ test('Inspector value contracts expose the validator bounds and enumerations wit
  assert.deepEqual(byId('position.zIndex').valueContract,{kind:'number',min:-9999,max:9999,step:1,integer:true,tokens:[],required:true,trimmed:true});
  assert.deepEqual(byId('transform.scale').valueContract,{kind:'number',min:0.1,max:4,step:0.1,tokens:[],required:true,trimmed:true});
  assert.deepEqual(byId('flex.grow').valueContract,{kind:'number',min:0,max:100,step:'any',tokens:[],required:true,trimmed:true});
+ assert.deepEqual(byId('flex.order').valueContract,{kind:'number',min:-100,max:100,step:1,integer:true,tokens:[],required:true,trimmed:true});
  assert.equal(byId('size.width').valueContract.negative,false,'ordinary dimensions are non-negative');
  assert.equal(byId('size.width').valueContract.allowsZero,true);
  assert.deepEqual({min:byId('transform.rotate').valueContract.min,max:byId('transform.rotate').valueContract.max},{min:-360,max:360});
@@ -111,7 +112,7 @@ test('every responsive registry field has an explicit Inspector control and Canv
   motionTrigger:'allowlisted motion metadata → editor-motion.css'
  };
  const properties=listProperties().filter(property=>property.responsive);
- assert.equal(properties.length,69);
+ assert.equal(properties.length,70);
  for(const property of properties){
   assert.ok(controlTypes.has(property.type),`${property.id} has a renderer control`);
   assert.ok(property.command,`${property.id} dispatches through an Editor command`);

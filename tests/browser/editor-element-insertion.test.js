@@ -7,8 +7,8 @@ import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument,NODE_TYPES} from '../../public/editor-v2/core/schema.js';
 import {DEFAULT_SCHEDULE_CONFIG} from '../../public/editor-v2/core/schedule-schema.js';
-import {createEditorState} from '../../public/editor-v2/core/state.js';
-import {execute} from '../../public/editor-v2/core/commands.js';
+import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-editor-feature-batch-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-editor-feature-batch-v1';
 
 async function clickWithTargetDiagnostics(page,locator,{selector,text}){
   try{
@@ -130,6 +130,11 @@ test('palette items are inserted beside the selected item in canvas flow and sav
   assert.equal(await matchingTextGroup.getAttribute('aria-expanded'),'true','search should expand the group containing matches');
   assert.equal(await tab.locator('#elementList .element').filter({hasText:'Szöveg'}).count(),1,'unaccented Hungarian query should find Szöveg');
   assert.equal(await tab.locator('#elementList .element').filter({hasText:'Heading'}).count(),0,'search should hide non-matching elements');
+  await paletteSearch.fill('image');
+  assert.equal(await tab.locator('#elementList .element').filter({has:tab.locator('span').getByText('Kép',{exact:true})}).count(),1,'canonical English type locates the Hungarian image entry');
+  await paletteSearch.fill('nyithato blokkok');
+  assert.equal(await tab.locator('#elementList .element').filter({hasText:'Accordion'}).count(),1,'unaccented multi-word help-text search finds Accordion');
+  assert.equal(await tab.locator('#elementList .element').count(),1,'all query words must match the same entry');
   await paletteSearch.fill('nincs-ilyen-oldalelem');
   assert.equal(await tab.locator('#elementList .element').count(),0,'a non-matching search shows no palette entries');
   assert.equal(await tab.locator('#elementList [role="status"]').textContent(),'Nincs találat a megadott keresésre.','an empty search result has a clear accessible status');
@@ -631,6 +636,11 @@ test('Layers hierarchy reparent works with desktop drag and touch long-press, wi
   await tab.locator('.rail-btn[data-tab="layers"]').click();
   assert.equal(await source.isVisible(),true,JSON.stringify(await tab.evaluate(()=>({left:document.querySelector('#leftDock')?.className,layerTab:[...document.querySelectorAll('.rail-btn')].find(b=>b.dataset.tab==='layers')?.className,content:document.querySelector('[data-content="layers"]')?.className,workspace:document.querySelector('.workspace')?.className,hidden:document.querySelector('.layer-row')?.getAttribute('hidden')}))));
   assert.equal(await target.isVisible(),true,JSON.stringify(await target.evaluate(row=>({cls:row.className,style:row.getAttribute('style'),rect:row.getBoundingClientRect().toJSON(),parent:row.parentElement?.outerHTML.slice(0,1000)}))));
+  // The responsive action layout can require scrolling before touching a layer.
+  // Both source and destination must be physically reachable in the drawer.
+  await target.scrollIntoViewIfNeeded();
+  await source.scrollIntoViewIfNeeded();
+  assert.equal(await target.evaluate(row=>{const box=row.getBoundingClientRect();return document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)?.closest('.layer-row')===row}),true,'destination must be physically touchable inside the scrolled drawer');
   const mobileDrop=await source.evaluate(async(row,{targetId})=>{
     const handle=row.querySelector('.layer-drag-handle'),target=document.querySelector(`.layer-row[data-node-id="${targetId}"]`),box=target.getBoundingClientRect();
     const down=new PointerEvent('pointerdown',{pointerType:'touch',pointerId:41,clientX:row.getBoundingClientRect().x+10,clientY:row.getBoundingClientRect().y+10,bubbles:true,cancelable:true});handle.dispatchEvent(down);

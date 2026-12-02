@@ -1,4 +1,4 @@
-import { resolveNodeStyle } from './canvas-engine.js';
+import { resolveNodeStyle } from './canvas-engine.js?v=20261202-editor-feature-batch-v1';
 import { LAYOUT_TYPES } from './layout-types.js';
 export { LAYOUT_TYPES } from './layout-types.js';
 
@@ -66,4 +66,4 @@ export function isLayoutPropertyRelevant(property,node,parent,device='desktop') 
     :context.parentModes.includes(layoutMode(parent,device));
 }
 
-export const CHILD_LAYOUT_DEFAULTS=Object.freeze({gridColumn:'auto',gridRow:'auto',flexGrow:'0',flexShrink:'1',flexBasis:'auto',alignSelf:'auto'});
+export const CHILD_LAYOUT_DEFAULTS=Object.freeze({gridColumn:'auto',gridRow:'auto',flexGrow:'0',flexShrink:'1',flexBasis:'auto',alignSelf:'auto',order:'0'});

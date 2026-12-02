@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDocument} from '../core/schema.js';
-import {createEditorState,activePage} from '../core/state.js';
-import {execute} from '../core/commands.js';
-import {LAYOUT_TYPES,LAYOUT_PRESETS,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount} from '../core/layout-presets.js';
-import {resolveNodeStyle} from '../core/canvas-engine.js';
-import {getProperty,listProperties} from '../core/property-registry.js?v=20261123-edt040-in-view-motion-v1';
-import {normalizeInspectorValue} from '../core/property-values.js';
+import {createEditorState,activePage} from '../core/state.js?v=20261202-editor-feature-batch-v1';
+import {execute} from '../core/commands.js?v=20261202-editor-feature-batch-v1';
+import {LAYOUT_TYPES,LAYOUT_PRESETS,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount} from '../core/layout-presets.js?v=20261202-editor-feature-batch-v1';
+import {resolveNodeStyle} from '../core/canvas-engine.js?v=20261202-editor-feature-batch-v1';
+import {getProperty,listProperties} from '../core/property-registry.js?v=20261202-editor-feature-batch-v1';
+import {normalizeInspectorValue} from '../core/property-values.js?v=20261202-editor-feature-batch-v1';
 
 function fixture(){
   const state=createEditorState(createDocument());
@@ -44,11 +44,11 @@ test('responsive layout recipes preserve content, geometry, descendants and hist
 test('automatic child placement is scoped to one device, atomic with locks and undoable',()=>{
   const {state,id,childId}=fixture();
   execute(state,{type:'layout.preset.apply',payload:{nodeId:id,presetId:'split'}});
-  execute(state,{type:'responsive.set',payload:{nodeId:childId,device:'desktop',patch:{gridColumn:'2',width:'120px'}}});
-  execute(state,{type:'responsive.set',payload:{nodeId:childId,device:'mobile',patch:{gridColumn:'2',width:'80px',x:'8px'}}});
+  execute(state,{type:'responsive.set',payload:{nodeId:childId,device:'desktop',patch:{gridColumn:'2',width:'120px',order:'1'}}});
+  execute(state,{type:'responsive.set',payload:{nodeId:childId,device:'mobile',patch:{gridColumn:'2',width:'80px',x:'8px',order:'-1'}}});
   const before=structuredClone(activePage(state).nodes[childId]);
   execute(state,{type:'layout.children.auto',payload:{nodeId:id,device:'mobile'}});
-  const node=activePage(state).nodes[childId];assert.equal(node.responsive.mobile.gridColumn,'auto');
+  const node=activePage(state).nodes[childId];assert.equal(node.responsive.mobile.gridColumn,'auto');assert.equal(node.responsive.mobile.order,'0','automatic placement restores the natural visual order for this breakpoint');
   assert.equal(node.responsive.mobile.width,'80px');assert.equal(node.responsive.mobile.x,'8px');assert.deepEqual(node.responsive.desktop,before.responsive.desktop);assert.deepEqual(node.props,before.props);
   execute(state,{type:'history.undo'});assert.deepEqual(activePage(state).nodes[childId],before);
   execute(state,{type:'element.add',payload:{type:'text',parentId:id}});const lockedId=state.selection.primaryId;
@@ -74,6 +74,9 @@ test('Inspector layout fields follow declared container types, actual parent dis
   for(const property of listProperties().filter(item=>['flex','grid'].includes(item.group)))assert.ok(property.layoutContext,`${property.id} declares its visibility context`);
   assert.deepEqual(getProperty('flex.grow').layoutContext,{kind:'item',parentModes:['flex']});
   assert.deepEqual(getProperty('flex.alignSelf').layoutContext,{kind:'item',parentModes:['flex','grid']});
+  assert.equal(isLayoutPropertyRelevant(getProperty('flex.order'),node,parent,'desktop'),true);
+  assert.equal(isLayoutPropertyRelevant(getProperty('flex.order'),node,parent,'mobile'),true);
+  assert.equal(isLayoutPropertyRelevant(getProperty('flex.order'),node,{type:'container',style:{display:'block'}},'mobile'),false);
   assert.deepEqual(getProperty('grid.columns').layoutContext,{kind:'container',modes:['grid']});
   assert.deepEqual(getProperty('flex.gap').layoutContext,{kind:'container',modes:['flex','grid']});
   for(const id of ['flex.direction','flex.justify','flex.align','flex.wrap','flex.gap','grid.columns','grid.rows','grid.rowGap','grid.columnGap'])

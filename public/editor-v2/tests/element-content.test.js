@@ -2,9 +2,9 @@ import {countdownISOToLocal,countdownLocalToISO} from '../core/countdown-local-t
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDocument} from '../core/schema.js';
-import {createEditorState,activePage} from '../core/state.js';
-import {execute} from '../core/commands.js';
-import {AUTHORED_TABLE_LIMITS,MAX_AUTHORED_TABLE_JSON_CHARS,MAX_AUTHORED_TABLE_TSV_CHARS,authoredNodeHtml,contentAttributes,contentTag,normalizeElementContent,normalizeContentField,CONTENT_FIELDS,validateElementContent,validatePageForPublication,contentProperties,imageFocalPosition} from '../core/authored-content.js';
+import {createEditorState,activePage} from '../core/state.js?v=20261202-editor-feature-batch-v1';
+import {execute} from '../core/commands.js?v=20261202-editor-feature-batch-v1';
+import {AUTHORED_TABLE_LIMITS,MAX_AUTHORED_TABLE_JSON_CHARS,MAX_AUTHORED_TABLE_TSV_CHARS,authoredNodeHtml,contentAttributes,contentTag,normalizeElementContent,normalizeContentField,CONTENT_FIELDS,validateElementContent,validatePageForPublication,contentProperties,imageFocalPosition} from '../core/authored-content.js?v=20261202-editor-feature-batch-v1';
 import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js';
 import {normalizeAccessibility,opaqueContrast} from '../core/accessibility.js';
 import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,legacyMediaInspectorValues,applyReducedMotionVideoPlayback} from '../core/legacy-media-source.js';
@@ -625,4 +625,43 @@ test('a single-slide carousel does not render active no-op navigation controls',
   'the live counter remains visible for a one-slide carousel');
  assert.match(html,/<button type="button" class="visual-carousel-next" aria-controls="carousel-safe-one-slide" aria-label="Következő dia" disabled>/,
   'next navigation is natively disabled when there is no other slide');
+});
+
+test('authored Breadcrumbs use the canonical content and publication commands',()=>{
+ const state=createEditorState(createDocument()),page=activePage(state);
+ execute(state,{type:'element.add',payload:{type:'breadcrumb',parentId:page.rootId,authored:true,props:{legacy:{keep:true}}}});
+ const id=state.selection.primaryId,node=()=>activePage(state).nodes[id];
+ assert.equal(node().metadata.contentVersion,1);assert.deepEqual(node().props.items,[{text:'Jelenlegi oldal'}]);
+ assert.deepEqual(CONTENT_FIELDS.breadcrumb.map(field=>field.key),['ariaLabel','items']);
+ const before=structuredClone(node());
+ const patch={ariaLabel:'Oldalútvonal',items:[{text:'Kezdőlap',href:'/'},{text:'Tartalmak',href:'/p/tartalmak'},{text:'Videók',href:'/p/videok'}]};
+ execute(state,{type:'content.properties.set',payload:{nodeId:id,patch}});
+ assert.deepEqual(node().props.items,patch.items);assert.deepEqual(node().props.legacy,{keep:true});
+ const edited=structuredClone(node());validateElementContent(edited);assert.doesNotThrow(()=>validatePageForPublication(activePage(state)));
+ assert.equal(authoredNodeHtml(edited,{editor:true}),authoredNodeHtml(edited),'valid editor and published breadcrumb markup is identical');
+ const markup=authoredNodeHtml(node());
+ assert.match(markup,/<nav class="creator-breadcrumb" aria-label="Oldalútvonal"><ol role="list">/);
+ assert.match(markup,/<li><a href="\/">Kezdőlap<\/a><\/li>/);
+ assert.match(markup,/<a href="\/p\/tartalmak">Tartalmak<\/a>/);
+ assert.match(markup,/<span aria-current="page">Videók<\/span>/);assert.doesNotMatch(markup,/href="\/p\/videok"/,'the final crumb is the single current-page label, never a link');
+ assert.equal((markup.match(/aria-hidden="true">\//g)||[]).length,2,'separators are explicitly decorative');
+ assert.equal((markup.match(/aria-current="page"/g)||[]).length,1);
+ execute(state,{type:'history.undo'});assert.deepEqual(node(),before);
+ execute(state,{type:'history.redo'});assert.deepEqual(node(),edited);
+ for(const items of [[],[{text:' '}],[{text:'Kezdőlap'},{text:'Jelenlegi'}],[{text:'Kezdőlap',href:'/'},{text:''}]]){
+  const broken=structuredClone(activePage(state));broken.nodes[id].props.items=items;
+  assert.throws(()=>validatePageForPublication(broken),/oldalnev|hivatkoz/i,'an incomplete visible trail is draft-only');
+ }
+ for(const href of ['javascript:alert(1)','//example.com','/api/admin/media?id=private','/%2561pi/admin/media?id=private']){
+  const items=[{text:'Korábbi oldal',href},{text:'Jelenlegi'}];
+  assert.throws(()=>execute(state,{type:'content.properties.set',payload:{nodeId:id,patch:{items}}}));
+  assert.deepEqual(node(),edited,'unsafe edits are atomic and leave the prior breadcrumb untouched');
+  const imported={...edited,props:{...edited.props,items}};assert.throws(()=>validateElementContent(imported));
+  assert.doesNotMatch(authoredNodeHtml(imported),/<a href=/,'an old malformed snapshot cannot generate an executable or private link');
+ }
+ const unsafe={...edited,props:{...edited.props,ariaLabel:'Útvonal "<script>',items:[{text:'<img onerror=alert(1)>',href:'/p/tartalom?x=1&y=2'},{text:'<script>Jelenlegi</script>'}]}};
+ const safe=authoredNodeHtml(unsafe);assert.match(safe,/aria-label="Útvonal &quot;&lt;script&gt;"/);assert.match(safe,/href="\/p\/tartalom\?x=1&amp;y=2"/);assert.doesNotMatch(safe,/<img|<script>/);
+ assert.throws(()=>normalizeElementContent(edited,{items:Array.from({length:41},()=>({text:'Oldal',href:'/'}))}),/40/);
+ execute(state,{type:'element.lock.set',payload:{nodeId:id,locked:true}});
+ assert.throws(()=>execute(state,{type:'content.properties.set',payload:{nodeId:id,patch:{items:[]}}}),/locked/);
 });

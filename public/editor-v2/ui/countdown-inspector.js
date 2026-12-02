@@ -1,5 +1,5 @@
 import {defaultCountdownContent} from '../core/countdown-content.js';
-import {createCompositionInputs} from './composition-inputs.js';
+import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
 import {renderCountdownDateControl} from './countdown-date-control.js';
 
 export function renderCountdownInspector(node,update,{pending=()=>{}}={}){
