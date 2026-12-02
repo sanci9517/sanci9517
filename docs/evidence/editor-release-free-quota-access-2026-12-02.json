@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "evidence_type": "editor-release-free-quota-access-audit",
-  "observed_at_utc": "2026-12-02T09:26:27Z",
+  "observed_at_utc": "2026-12-02T11:04:03Z",
   "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
   "plan_item": "77.44.7.D / D-06 / release gate",
   "branch": "v2/foundation",
-  "remote_head_verified": "c7edfd3ce75668efa5da796634e8f46be4ae4716",
+  "remote_head_verified": "00246d74adeb7bbb000bfcf7b807d5ff500fe6f1",
   "local_candidate_runtime_work": "preserved in worktree; not committed, pushed, built or deployed",
   "production_worker_read_only_state": {
     "account_id": "64bbd6a12ac732ed2cac4ca25d8bfa7e",
@@ -128,6 +128,24 @@
         "user_limits": null
       },
       "interpretation": "confirms Worker usage model but not the account plan, included invocation quota, or zero-cost release entitlement"
+    },
+    {
+      "endpoint": "GET /accounts/{account_id}/billing/usage?metrics=workersRequests&since=2026-12-02T00:00:00Z&until=2026-12-02T11:04:03Z&time_delta=day&limit=2",
+      "http_status": 403,
+      "error_code": 10000,
+      "error": "Authentication error",
+      "ray_id": "a639d93d3f225a22-ZRH",
+      "scope": "Billing Read",
+      "result": "no billing usage payload; repeated after owner authorized releases, connection still lacks billing:read"
+    },
+    {
+      "endpoint": "GET /accounts/{account_id}/workers/scripts/{script_name}/usage-model (Cloudflare connector; application/json)",
+      "http_status": 200,
+      "result": {
+        "usage_model": "standard",
+        "user_limits": null
+      },
+      "interpretation": "usage model is not proof of account plan or included free request/build quota"
     }
   ],
   "official_plan_reference": {
@@ -157,7 +175,7 @@
     "manual_physical_acceptance": "DEFERRED until complete Editor scope"
   },
   "latest_remote_docs_commit": {
-    "sha": "c7edfd3ce75668efa5da796634e8f46be4ae4716",
+    "sha": "00246d74adeb7bbb000bfcf7b807d5ff500fe6f1",
     "branch": "v2/foundation",
     "verified_fast_forward": true,
     "worker_deploy_after_commit": false
@@ -193,9 +211,9 @@
   },
   "remote_evidence_commit_pending": false,
   "evidence_refresh": {
-    "observed_at_utc": "2026-12-02T09:26:27Z",
-    "branch_head_checked_before_update": "c7edfd3ce75668efa5da796634e8f46be4ae4716",
-    "current_usage_check_ray": "a6394a42fb7eff00-ZRH",
+    "observed_at_utc": "2026-12-02T11:04:03Z",
+    "branch_head_checked_before_update": "00246d74adeb7bbb000bfcf7b807d5ff500fe6f1",
+    "usage_permission_result": "403 Billing Read missing",
     "worker_state_rechecked": true,
     "documentation_only": true,
     "ci_skip": true
