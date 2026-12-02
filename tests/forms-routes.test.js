@@ -352,6 +352,103 @@ test("admin form save and publish are versioned separately and audit only commit
   assert.ok(audit.every(row => row.entity_id === created.id));
 });
 
+test("a consent policy revision remains private until Form Publish and each submission records its exact published policy", async t => {
+  const { db, env } = makeDb();
+  t.after(() => db.close());
+  await addSession(db, editorToken, "editor");
+  const publishedV1 = definition(30, "contact-v1");
+  publishedV1.consent = {
+    text: "Az üzenet kezeléséhez hozzájárulok.",
+    version: "privacy-v1",
+    privacyUrl: "https://creator.test/privacy-v1"
+  };
+  const draftV2 = definition(30, "contact-v2");
+  draftV2.consent = {
+    text: "Elfogadom a frissített adatkezelési feltételeket.",
+    version: "privacy-v2",
+    privacyUrl: "https://creator.test/privacy-v2"
+  };
+  bindPublishedForm(db, { publishedDefinition: publishedV1, draftDefinition: draftV2 });
+  const adminRequest = (body) => new Request("https://creator.test/api/admin/forms", {
+    method: "POST",
+    headers: { Cookie: `sanci9517_session=${editorToken}`, Origin: "https://creator.test", "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+
+  const publicGet = async () => publicFormRoute(publicRequest("GET"), env, siteId);
+  const oldPublic = await publicGet();
+  assert.equal(oldPublic.status, 200);
+  assert.deepEqual((await oldPublic.json()).data, {
+    id: formId, name: publishedV1.name, version: 1, definition: publishedV1
+  });
+
+  const draftV3 = structuredClone(draftV2);
+  draftV3.name = "contact-v3";
+  draftV3.consent = {
+    text: "Az új, 2026-os adatkezelési tájékoztatót elfogadom.",
+    version: "privacy-v3-2026",
+    privacyUrl: "https://creator.test/privacy-v3"
+  };
+  const saved = await adminFormsRoute(adminRequest({ action: "save", formId, expectedVersion: 2, definition: draftV3 }), env, siteId);
+  assert.equal(saved.status, 200);
+  assert.deepEqual({ ...db.prepare("SELECT current_version,published_version,status FROM forms WHERE id=?").get(formId) }, {
+    current_version: 3, published_version: 1, status: "published"
+  });
+
+  const rejected = await publicFormRoute(publicRequest("POST", validSubmission({ consentAccepted: false }), {
+    headers: { "CF-Connecting-IP": "203.0.113.70" }
+  }), env, siteId);
+  assert.equal(rejected.status, 400);
+  assert.equal((await rejected.json()).error.code, "FORM_CONSENT_REQUIRED");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n, 0,
+    "an unchecked consent cannot create a success or a stored submission");
+
+  const stillPublishedV1 = await publicGet();
+  assert.equal(stillPublishedV1.status, 200);
+  assert.deepEqual((await stillPublishedV1.json()).data, {
+    id: formId, name: publishedV1.name, version: 1, definition: publishedV1
+  }, "saving a new consent policy keeps the prior public policy immutable");
+  const oldConsentSubmission = await publicFormRoute(publicRequest("POST", validSubmission({ values: {
+    email: "old-policy@example.test", message: "A régi, még publikált tájékoztató szerint"
+  } }), { headers: { "CF-Connecting-IP": "203.0.113.71" } }), env, siteId);
+  assert.equal(oldConsentSubmission.status, 200);
+  const oldRow = db.prepare("SELECT form_version,consent_text,consent_version,consent_accepted_at,page_revision_id FROM form_submissions").get();
+  assert.deepEqual({
+    form_version: oldRow.form_version, consent_text: oldRow.consent_text,
+    consent_version: oldRow.consent_version, page_revision_id: oldRow.page_revision_id
+  }, { form_version: 1, consent_text: publishedV1.consent.text, consent_version: "privacy-v1", page_revision_id: "page-revision-v1" });
+  assert.ok(Number.isFinite(Date.parse(oldRow.consent_accepted_at)));
+
+  const published = await adminFormsRoute(adminRequest({ action: "publish", formId, expectedVersion: 3 }), env, siteId);
+  assert.equal(published.status, 200);
+  assert.equal(db.prepare("SELECT current_version FROM forms WHERE id=?").get(formId).current_version, 3,
+    "Form Publish changes the published pointer without an implicit extra Save");
+  assert.equal(db.prepare("SELECT published_revision_id FROM pages WHERE id=?").get(pageId).published_revision_id, "page-revision-v1",
+    "Form Publish does not create or publish a different page revision");
+
+  const newPublic = await publicGet();
+  assert.equal(newPublic.status, 200);
+  assert.deepEqual((await newPublic.json()).data, { id: formId, name: draftV3.name, version: 3, definition: draftV3 });
+  const uncheckedNewPolicy = await publicFormRoute(publicRequest("POST", validSubmission({ consentAccepted: false }), {
+    headers: { "CF-Connecting-IP": "203.0.113.72" }
+  }), env, siteId);
+  assert.equal(uncheckedNewPolicy.status, 400);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n, 1);
+  const newConsentSubmission = await publicFormRoute(publicRequest("POST", validSubmission({ values: {
+    email: "new-policy@example.test", message: "Az új verzió szerint"
+  } }), { headers: { "CF-Connecting-IP": "203.0.113.73" } }), env, siteId);
+  assert.equal(newConsentSubmission.status, 200);
+  const rows = db.prepare("SELECT form_version,consent_text,consent_version,consent_accepted_at,page_revision_id FROM form_submissions ORDER BY rowid").all();
+  assert.deepEqual(rows.map(row => ({
+    form_version: row.form_version, consent_text: row.consent_text,
+    consent_version: row.consent_version, page_revision_id: row.page_revision_id
+  })), [
+    { form_version: 1, consent_text: publishedV1.consent.text, consent_version: "privacy-v1", page_revision_id: "page-revision-v1" },
+    { form_version: 3, consent_text: draftV3.consent.text, consent_version: "privacy-v3-2026", page_revision_id: "page-revision-v1" }
+  ], "submission evidence is tied to the exact consent policy and form version visible at acceptance time");
+  assert.ok(rows.every(row => Number.isFinite(Date.parse(row.consent_accepted_at))));
+});
+
 test("file-field capability is server gated until migration and stored attachments resolve to scoped names in inbox/CSV", async t => {
   const { db, env } = makeDb({ applyUploadsMigration: false });
   t.after(() => db.close());

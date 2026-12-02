@@ -4,7 +4,7 @@ import { publicFormUploadRoute } from "./form-uploads";
 import type { Env } from "../../types/env";
 
 export type PublishedForm = {
-  id: string; name: string; retention_days: number; version: number; definition_json: string;
+  id: string; retention_days: number; version: number; definition_json: string;
 };
 type PublishedPage = { id: string; published_revision_id: string | null; published_content_json: string | null };
 type ExistingSubmission = {
@@ -57,7 +57,7 @@ export async function loadPublishedForm(env: Env, siteId: string, pageId: string
     WHERE id=? AND site_id=? AND is_published=1 AND archived_at IS NULL LIMIT 1`)
     .bind(pageId, siteId).first<PublishedPage>();
   if (!page || !safeFormBinding(page, formId)) return null;
-  const form = await env.DB.prepare(`SELECT f.id,f.name,f.retention_days,
+  const form = await env.DB.prepare(`SELECT f.id,f.retention_days,
       r.version,r.definition_json
     FROM forms f JOIN form_revisions r
       ON r.site_id=f.site_id AND r.form_id=f.id AND r.version=f.published_version
@@ -139,7 +139,10 @@ export async function publicFormRoute(request: Request, env: Env, siteId: string
     if (!published) return error("FORM_NOT_FOUND", 404);
     if (request.method === "GET") return ok({
       id: published.form.id,
-      name: published.form.name,
+      // Form metadata must come from the same immutable revision as the
+      // public schema. `forms.name` tracks the latest draft and can change
+      // before Form Publish, which would otherwise leak draft metadata.
+      name: published.definition.name,
       version: published.form.version,
       definition: published.definition
     });

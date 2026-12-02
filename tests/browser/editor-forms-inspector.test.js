@@ -751,6 +751,121 @@ test("Forms Inspector locks the selected draft while Save is pending and restore
   assert.equal(saveRequests, 2);
 });
 
+test("consent-policy preview follows the draft while public Forms changes only after explicit Form Publish", async t => {
+  const consentV1 = { text: "A régi adatkezelési tájékoztatót elfogadom.", version: "privacy-v1", privacyUrl: "https://creator.test/privacy-v1" };
+  const consentV2 = { text: "Az új adatkezelési tájékoztatót elfogadom.", version: "privacy-v2", privacyUrl: "https://creator.test/privacy-v2" };
+  let currentVersion = 1;
+  let publishedVersion = 1;
+  let formStatus = "published";
+  let draftDefinition = { ...structuredClone(definition), consent: structuredClone(consentV1) };
+  let publishedDefinition = structuredClone(draftDefinition);
+  const formActions = [];
+  const pageDraft = { props: { formId, formBindingVersion: 1 } };
+  const publishedPage = { props: { formId, formBindingVersion: 1 } };
+  const publicRoot = resolve(import.meta.dirname, "../../public");
+  const server = createServer(async (request, response) => {
+    const url = new URL(request.url, "http://localhost");
+    const json = payload => { response.setHeader("Content-Type", "application/json; charset=utf-8"); response.end(JSON.stringify(payload)); };
+    if (url.pathname === "/") { response.setHeader("Content-Type", "text/html; charset=utf-8"); return response.end("<!doctype html><html><body></body></html>"); }
+    if (url.pathname === "/editor-v2/ui/forms-inspector.js") {
+      response.setHeader("Content-Type", "text/javascript; charset=utf-8");
+      return response.end(await readFile(resolve(publicRoot, "editor-v2/ui/forms-inspector.js")));
+    }
+    if (url.pathname === "/api/admin/forms" && request.method === "GET" && !url.searchParams.has("formId")) {
+      return json({ ok: true, data: [{ id: formId, name: draftDefinition.name, status: formStatus, currentVersion, publishedVersion }] });
+    }
+    if (url.pathname === "/api/admin/forms" && request.method === "GET" && url.searchParams.get("formId") === formId) {
+      return json({ ok: true, data: { id: formId, name: draftDefinition.name, status: formStatus, currentVersion, publishedVersion,
+        definition: draftDefinition, fileUploadsEnabled: false } });
+    }
+    if (url.pathname === "/api/admin/forms" && request.method === "POST") {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      formActions.push(body.action);
+      assert.equal(body.expectedVersion, currentVersion);
+      if (body.action === "save") {
+        draftDefinition = body.definition;
+        currentVersion += 1;
+        return json({ ok: true, data: { id: formId, status: formStatus, currentVersion } });
+      }
+      if (body.action === "publish") {
+        assert.equal(body.definition, undefined, "Form Publish must not implicitly resubmit a draft definition");
+        publishedVersion = currentVersion;
+        publishedDefinition = structuredClone(draftDefinition);
+        formStatus = "published";
+        return json({ ok: true, data: { id: formId, status: formStatus, publishedVersion } });
+      }
+      return json({ ok: false, error: { message: "Unexpected Forms action" } });
+    }
+    if (url.pathname === "/api/public/forms" && request.method === "GET") {
+      return json({ ok: true, data: { id: formId, name: publishedDefinition.name, version: publishedVersion, definition: publishedDefinition } });
+    }
+    response.writeHead(404).end();
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", args: ["--no-sandbox"] });
+  t.after(async () => { await browser.close(); await new Promise(resolve => server.close(resolve)); });
+  const page = await browser.newPage();
+  page.setDefaultTimeout(10_000);
+  await page.goto(`http://127.0.0.1:${server.address().port}/`);
+  const base = `http://127.0.0.1:${server.address().port}`;
+  await page.evaluate(async ({ base, formId, pageDraft, publishedPage }) => {
+    const { renderFormsInspector } = await import(`${base}/editor-v2/ui/forms-inspector.js`);
+    const root = renderFormsInspector({ props: { formId, formBindingVersion: 1 } }, {
+      onPropsChange(props) { pageDraft.props = { ...pageDraft.props, ...props }; }
+    });
+    document.body.append(root);
+    window.__formPageSnapshots = { pageDraft, publishedPage };
+  }, { base, formId, pageDraft, publishedPage });
+
+  const consentText = page.getByLabel("Adatkezelési hozzájárulás szövege");
+  await consentText.waitFor();
+  await consentText.fill(consentV2.text);
+  await page.getByLabel("Adatkezelési tájékoztató verziója").fill(consentV2.version);
+  await page.getByLabel("Adatkezelési tájékoztató HTTPS hivatkozása").fill(consentV2.privacyUrl);
+
+  const preview = page.locator(".form-inspector-preview");
+  const draftConsent = preview.getByRole("checkbox", { name: consentV2.text, exact: true });
+  assert.equal(await draftConsent.isDisabled(), true, "draft consent is visible but cannot be accepted in the Inspector");
+  assert.equal(await draftConsent.getAttribute("required"), "", "the preview preserves the public required-consent contract");
+  const draftPrivacy = preview.getByRole("link", { name: /Adatkezelési tájékoztató/ });
+  assert.equal(await draftPrivacy.getAttribute("href"), consentV2.privacyUrl, "the draft preview follows the edited privacy destination");
+  assert.equal(await draftPrivacy.getAttribute("rel"), "noopener noreferrer");
+  assert.equal(await preview.locator("form").count(), 0, "the live draft preview has no submission lifecycle");
+
+  const readPublicPolicy = () => page.evaluate(async formId => {
+    const response = await fetch(`/api/public/forms?formId=${encodeURIComponent(formId)}`);
+    return { status: response.status, payload: await response.json() };
+  }, formId);
+  const beforeSave = await readPublicPolicy();
+  assert.equal(beforeSave.status, 200);
+  assert.equal(beforeSave.payload.data.version, 1);
+  assert.deepEqual(beforeSave.payload.data.definition.consent, consentV1, "typing in the Inspector does not publish privacy policy");
+  assert.deepEqual(formActions, []);
+
+  await page.getByRole("button", { name: "Űrlap piszkozat mentése" }).click();
+  await page.getByRole("status").filter({ hasText: "Űrlap piszkozat mentve: v2" }).waitFor();
+  assert.deepEqual(formActions, ["save"]);
+  assert.equal(currentVersion, 2);
+  assert.equal(publishedVersion, 1, "Form Save advances only the draft version");
+  const afterSave = await readPublicPolicy();
+  assert.equal(afterSave.payload.data.version, 1);
+  assert.deepEqual(afterSave.payload.data.definition.consent, consentV1, "public readers retain the prior published consent after Save");
+
+  await page.getByRole("button", { name: "Űrlap publikálása" }).click();
+  await page.getByRole("status").filter({ hasText: /Űrlap publikálva|publikálva/ }).waitFor();
+  assert.deepEqual(formActions, ["save", "publish"], "Form Publish is explicit and does not send an implicit second Save");
+  assert.equal(publishedVersion, 2);
+  const afterPublish = await readPublicPolicy();
+  assert.equal(afterPublish.payload.data.version, 2);
+  assert.deepEqual(afterPublish.payload.data.definition.consent, consentV2, "public readers receive the new policy only after Form Publish");
+  assert.deepEqual(await page.evaluate(() => window.__formPageSnapshots), {
+    pageDraft: { props: { formId, formBindingVersion: 1 } },
+    publishedPage: { props: { formId, formBindingVersion: 1 } }
+  }, "editing consent leaves both the page draft and published page snapshot untouched");
+});
+
 test("Forms Inspector locks selection while creating a form and restores it when creation fails", async t => {
   const secondFormId = "22222222-2222-4222-8222-222222222222";
   const createdFormId = "33333333-3333-4333-8333-333333333333";
