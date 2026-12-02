@@ -15,6 +15,7 @@ async function fixture(t, { barrierConcurrentPreferenceReads = false } = {}) {
     CREATE TABLE site_memberships(site_id TEXT,user_id TEXT,role TEXT,status TEXT,PRIMARY KEY(site_id,user_id));
     CREATE TABLE editor_preferences(user_id TEXT PRIMARY KEY,preferences_json TEXT NOT NULL DEFAULT '{}',
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE);
+    CREATE TABLE editor_revisions(id TEXT PRIMARY KEY,page_id TEXT,version INTEGER,document_json TEXT);
   `);
   const tokens = new Map();
   let preferenceReadCount = 0;
@@ -72,7 +73,7 @@ test('editor favorites persist only under the authenticated user account and rou
   assert.equal(first.status, 200);
   assert.match(first.headers.get('Cache-Control'), /no-store/u);
   assert.deepEqual((await first.json()).data.paletteFavoriteTypes, []);
-  assert.deepEqual((await (await f.call('GET')).json()).data.revisions, { paletteFavoriteTypes: 0, workspace: 0 });
+  assert.deepEqual((await (await f.call('GET')).json()).data.revisions, { paletteFavoriteTypes: 0, workspace: 0, layerTreeByPage: 0 });
 
   const saved = await f.call('PUT', 'user-a', { paletteFavoriteTypes: ['heading', 'text', 'heading'], baseRevisions: { paletteFavoriteTypes: 0 } });
   assert.equal(saved.status, 200);
@@ -125,6 +126,44 @@ test('account workspace settings round-trip independently from page content and 
   assert.equal(other.workspace, null, 'workspace preferences are scoped to the authenticated account');
   assert.deepEqual(other.paletteFavoriteTypes, []);
   assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM editor_preferences').get().n, 1);
+});
+
+test('collapsed layer state persists per account and page without entering the Page Model', async t => {
+  const f = await fixture(t);
+  const tree = { 'page-one': ['section-a', 'group-b'], 'page-two': ['section-c'] };
+  const saved = await f.call('PUT', 'user-a', { layerTreeByPage: tree, baseRevisions: { layerTreeByPage: 0 } });
+  assert.equal(saved.status, 200);
+  assert.deepEqual((await saved.json()).data.layerTreeByPage, tree);
+  assert.equal((await (await f.call('GET', 'user-a')).json()).data.revisions.layerTreeByPage, 1);
+  assert.deepEqual((await (await f.call('GET', 'user-a')).json()).data.layerTreeByPage, tree,
+    'a reload from the authenticated preference endpoint restores the page-keyed tree state');
+  assert.deepEqual((await (await f.call('GET', 'user-b')).json()).data.layerTreeByPage, {},
+    'a second authenticated user cannot read another account’s collapsed layers');
+  const cleared = await f.call('PUT', 'user-a', { layerTreeByPage: { 'page-one': [], 'page-two': ['section-c'] }, baseRevisions: { layerTreeByPage: 1 } });
+  assert.equal(cleared.status, 200, JSON.stringify(await cleared.clone().json()));
+  assert.deepEqual((await (await f.call('GET', 'user-a')).json()).data.layerTreeByPage, { 'page-one': [], 'page-two': ['section-c'] },
+    'an empty page array clears that page while preserving other page states');
+  assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM editor_revisions').get().n, 0,
+    'tree navigation state is stored in account preferences, never in editor page revisions');
+});
+
+test('layer-tree preference inputs reject unsafe IDs, excess pages and stale revisions without mutation', async t => {
+  const f = await fixture(t);
+  for (const layerTreeByPage of [
+    { '../page': ['section'] },
+    { 'page-one': ['<script>'] },
+    Object.fromEntries(Array.from({ length: 25 }, (_, index) => [`page-${index}`, []])),
+    { 'page-one': Array.from({ length: 97 }, (_, index) => `node-${index}`) }
+  ]) {
+    const invalid = await f.call('PUT', 'user-a', { layerTreeByPage, baseRevisions: { layerTreeByPage: 0 } });
+    assert.equal(invalid.status, 400);
+  }
+  const first = await f.call('PUT', 'user-a', { layerTreeByPage: { 'page-one': ['section-a'] }, baseRevisions: { layerTreeByPage: 0 } });
+  const stale = await f.call('PUT', 'user-a', { layerTreeByPage: { 'page-one': ['section-b'] }, baseRevisions: { layerTreeByPage: 0 } });
+  assert.equal(first.status, 200);
+  assert.equal(stale.status, 409);
+  assert.equal((await stale.json()).error.code, 'PREFERENCES_CONFLICT');
+  assert.deepEqual((await (await f.call('GET', 'user-a')).json()).data.layerTreeByPage, { 'page-one': ['section-a'] });
 });
 
 test('preference writes reject a stale editor owner after the authenticated account changes', async t => {
@@ -181,7 +220,7 @@ test('concurrent account preference writes preserve independent workspace and pa
     panelMode: 'separate', panelSide: 'right', floatingPosition: { left: { x: 0, y: 0 }, right: { x: 0, y: 0 } }
   });
   assert.deepEqual(stored.paletteFavoriteTypes, ['heading', 'text']);
-  assert.deepEqual(stored.revisions, { paletteFavoriteTypes: 1, workspace: 1 });
+  assert.deepEqual(stored.revisions, { paletteFavoriteTypes: 1, workspace: 1, layerTreeByPage: 0 });
 });
 
 test('same-field stale workspace writes return a conflict and preserve the first committed value', async t => {
@@ -264,7 +303,8 @@ test('preference route denies anonymous and viewer access and returns safe defau
     version: 1,
     paletteFavoriteTypes: ['heading'],
     workspace: null,
-    revisions: { paletteFavoriteTypes: 1, workspace: 0 },
+    layerTreeByPage: {},
+    revisions: { paletteFavoriteTypes: 1, workspace: 0, layerTreeByPage: 0 },
     updatedAt: f.db.prepare('SELECT updated_at FROM editor_preferences WHERE user_id = ?').get('user-a').updated_at
   });
   assert.doesNotThrow(() => JSON.parse(f.db.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id = ?').get('user-a').preferences_json));

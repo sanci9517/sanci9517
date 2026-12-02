@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "kind": "scoped-runtime-feature-and-release-evidence",
+  "plan_cursor": "77.44.7.D",
+  "feature": "EDT-012 per-account, per-page layer-tree collapse persistence",
+  "status": "IMPLEMENTED_LOCALLY; EXACT_SHA_RELEASE_PENDING",
+  "implementation": {
+    "summary": "Persists bounded layer-tree collapse state in the existing authenticated editor preferences API, keyed by page and guarded by its independent field revision. Empty containers are non-expandable, stale/leaf IDs are pruned, the preference remains outside the Page Model, and sync failure leaves the current view intact.",
+    "invariants": [
+      "preference reads and writes remain scoped to the authenticated user and do not accept caller-selected user identity",
+      "page/node IDs are validated server-side; persisted values are normalized on read",
+      "stale and leaf node IDs are removed when the active tree is rendered",
+      "page preference and page document revisions are separate",
+      "bounded payload is limited to 24 pages and 96 collapsed node IDs within the existing 8 KiB request limit",
+      "stale preference revisions fail with a conflict and never replace another session's newer value",
+      "failed optional preference synchronization preserves the current in-memory tree view",
+      "tree navigation does not call Page Model Save or Publish; Save and Publish remain separate"
+    ],
+    "verified_bug_fixed": "Existing preference upsert gated all inserts on zero revisions; for an already-existing preference row whose revision was greater than zero, a later valid update selected no input row. The insert now runs when the authenticated user's preference row exists, while revision guards still protect concurrent updates.",
+    "third_party_code": "None added; the existing account preference route, authenticated identity, D1 JSON functions, and Page Model renderer are reused."
+  },
+  "checks": {
+    "node --test --test-concurrency=1 tests/browser/editor-layer-tree-persistence.test.js": "PASS; 3/3 Chromium regressions (account/page isolation, stale/leaf pruning, empty and 36-deep hierarchy, reload, Save/Publish isolation, failed sync recovery, 96-node bound)",
+    "npm run test:editor:preferences": "PASS; 14/14 D1-fixture route tests",
+    "npm run test:editor": "PASS; 26/26 Editor unit files, preference route 14/14, Linux subreaper 4/4",
+    "npm run typecheck": "PASS",
+    "node --test tests/editor-public-asset-cache-bust.test.js": "PASS; 1/1",
+    "python3 tests/plan-contract.test.py": "PASS; 17/17 after refreshing the source fingerprint crosswalk",
+    "python3 scripts/check-canonical-plan.py": "PASS; one complete 13-file master, one cursor, 396 mappings; functional acceptance remains uncertified",
+    "python3 scripts/build-feature-traceability.py --check": "PASS; 396 source mappings; EDT-012 includes the new browser test candidate",
+    "python3 scripts/audit-active-plan-point.py": "PASS; cursor remains 77.44 / WEB-011, next block 77.44.7.D; not a functional completion signal",
+    "node --check public/editor-v2/app.js and tests/browser/editor-layer-tree-persistence.test.js": "PASS",
+    "git diff --check": "PASS",
+    "npx wrangler deploy --dry-run": "PASS; Wrangler 4.130.0, 210 public assets, 539.10 KiB / gzip 131.29 KiB; exit 0. Wrangler also emitted a non-blocking EROFS warning when writing its debug log below /home/agent.",
+    "npm run test:editor:layout full suite": "NOT RUN locally; the new focused browser file passes, and full exact-SHA hosted Editor Core CI is required after the runtime commit is pushed"
+  },
+  "preflight": {
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "queries": [
+      "SELECT type, name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+      "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 1",
+      "SELECT COUNT(*) AS editor_preference_rows FROM editor_preferences"
+    ],
+    "latest_migration": "0033_forms_submission_uploads.sql",
+    "editor_preference_rows": 1,
+    "rows_read": 214,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "migration_or_r2_mutation": false,
+    "cloudflare_build_minutes_limit_reached": false
+  },
+  "git": {
+    "base_sha": "a6ff523dad0ac150d46972fb071e9d2e72a2f498",
+    "verified_remote_branch": "v2/foundation",
+    "working_checkout": "detached at verified branch SHA; runtime, tests, and evidence are local and not yet committed",
+    "release_commit": "PENDING",
+    "push": "PENDING",
+    "exact_sha_hosted_ci": "PENDING"
+  },
+  "production": {
+    "current_source_sha": "a6ff523dad0ac150d46972fb071e9d2e72a2f498",
+    "current_deployment_id": "db7332cd-abec-485b-a6a7-7d5e1cc6eb38",
+    "current_worker_version_id": "e04eb488-130c-45f0-80cd-4c0286e23da3",
+    "current_worker_traffic_percent": 100,
+    "current_health_smoke": "HTTP 200 verified for the currently deployed source before EDT-012 changes; not evidence for the new source",
+    "edt012_runtime_deployed": false,
+    "changed_public_asset_hashes_for_edt012": "PENDING_AFTER_RELEASE"
+  },
+  "cost": {
+    "new_paid_cost_huf": 0,
+    "billing_invoice_level": "UNVERIFIED",
+    "cloudflare_build_minutes_limit_reached": false
+  },
+  "scope": {
+    "EDT_012": "PARTIAL; targeted collapse-state slice locally accepted; full selection sync, hierarchy reorder/reparent, undo/redo consistency, keyboard/touch, and mobile panel matrix remain open",
+    "D_06": "OPEN / NOT CERTIFIED",
+    "full_D": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_physical_acceptance": "DEFERRED until full Editor scope is implemented",
+    "save_publish_separation": "preserved"
+  },
+  "development_session": "docs/evidence/dev-metrics/runs/2026-12-02/20261202144406-217a69f0.json",
+  "observed_at_utc": "2026-12-02T14:53:25Z"
+}

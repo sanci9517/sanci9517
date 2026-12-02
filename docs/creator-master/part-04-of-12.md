@@ -1083,15 +1083,15 @@ Az alábbi rövidített kártyák mindegyike név szerint lefedi a 26.1 kötelez
 - **Kanonikus owner / adatforrás:** EDITOR / Page Model tree + canonical selection state.
 - **Séma / invariánsok:** a layer tree a nodes/children szerkezet vetülete; nem tarthat saját, eltérő hierarchiát.
 - **Jogosultság:** az aktív page/site scope-on belüli node-ok.
-- **API/command:** selection.set és hierarchy commands; expand/collapse preference per-user persistence nyitott.
+- **API/command:** selection.set és hierarchy commands; az expand/collapse állapot a meglévő, hitelesített, per-account editor-preferences mezőben, page ID-k szerint, saját mező-revízióval szinkronizálódik; nincs Page Model-módosítás.
 - **Függőségek:** EDT-001–006/011/013/014/035–036/044.
-- **UI-állapotok:** empty/deep tree, expanded/collapsed, selected/locked, mobile panel switch.
-- **Biztonság/adatvédelem:** mély/nagy hierarchia teljesítmény- és keyboard-accessibility korlátai nyitottak.
-- **Tesztcsomag:** külön layer-tree browser acceptance nem bizonyított; core hierarchia teszt nem igazolja a panel UX-et.
-- **Elfogadás:** nested tree → canvas selection sync → reorder/reparent → collapse/reopen → undo/reload és tree consistency.
-- **Bizonyíték:** app.js layer rendering/commands; külön E2E run nincs rögzítve.
-- **Visszaállítás:** document history; tree expand state reset/persistence policy nyitott.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; deep hierarchy, keyboard/touch és expand-state acceptance.
+- **UI-állapotok:** empty/deep tree, expanded/collapsed, selected/locked, mobile panel switch; érvénytelen/stale ID-k kiejtése; sync-hiba esetén a jelenlegi helyi nézet megmarad.
+- **Biztonság/adatvédelem:** account scope a hitelesített felhasználóhoz kötött; revision conflict nem írja felül másik kliens újabb állapotát; szerveroldali ID-, lap-, csomó- és 8 KiB payload-korlát; maximálisan 24 oldal/96 összecsukott node. A navigáció nem authorization és nem publikál adatot.
+- **Tesztcsomag:** `tests/browser/editor-layer-tree-persistence.test.js` három Chromium-regresszióval fedi le az account/page izolációt, stale/leaf ID-tisztítást, empty branch és 36 mélységű fát, reloadot, preferenciakorlátot és sync-hibát; `tests/editor-preferences-route.test.js` D1-fixture teszteli a round-tripet, törlést, validációt, stale revisiont és a Page Revision változatlanságát. A browser teszt a `test:editor:layout` CI-manifesztben szerepel.
+- **Elfogadás:** a per-user/per-page collapse/reopen, stale-state tisztítás, empty/deep render, reload és Save≠Publish szelet helyben Chromiumban tesztelt; a teljes item acceptance nyitott a selection-sync, reorder/reparent, undo/redo-tree consistency, keyboard/touch és mobil panel matrix lezárásáig.
+- **Bizonyíték:** `docs/evidence/editor-d06-edt012-layer-tree-persistence-2026-12-02.json`; pontos forrás-/tesztjavaslatokat a 396 ID crosswalk frissített EDT-012 sorai tartalmazzák.
+- **Visszaállítás:** a rétegfa preference a settings route-on törölhető; ha a fiók-sync meghiúsodik, az aktuális UI-nézet érintetlen, Save/Publish pedig nem fut.
+- **Státusz / ismert probléma / következő lépés:** PARTIALLY IMPLEMENTED / TARGETED LOCAL ACCEPTANCE PASS a collapse per-page/per-account tárolásra, bounds/validation/empty/deep tree/reload eseteire. Az EDT-012 teljes elfogadása, hosted exact-SHA CI és production kiadása még nyitott; folytatni selection-sync, hierarchy reorder/reparent, undo/redo, keyboard/touch és mobile acceptance irányában. A D-06, a teljes D-blokk és a Visual Editor OPEN / NOT CERTIFIED.
 
 #### EDT-013 — Canvas, layers és Inspector selection sync
 - **Felhasználói eredmény:** minden szerkesztői felület ugyanazt a kiválasztott elemet vagy csoportot kezeli.

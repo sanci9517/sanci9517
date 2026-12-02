@@ -6,7 +6,10 @@ import type { Env } from "../../types/env";
 
 const MAX_BODY_BYTES = 8 * 1024;
 const MAX_FAVORITES = 32;
+const MAX_LAYER_TREE_PAGES = 24;
+const MAX_COLLAPSED_LAYER_NODES = 96;
 const VALID_ELEMENT_TYPE = /^[a-z][a-z0-9_-]{0,47}$/u;
+const VALID_LAYER_TREE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/u;
 const LEFT_TABS = ["pages", "elements", "layers", "schedule", "navigation"] as const;
 const INSPECTOR_TABS = ["design", "content", "advanced"] as const;
 const DOCK_ORDERS = ["left-canvas-right", "canvas-left-right", "left-right-canvas", "right-left-canvas", "right-canvas-left", "canvas-right-left"] as const;
@@ -17,17 +20,18 @@ const HEX_COLOR = /^#[0-9a-f]{6}$/iu;
 const DOCK_TREE_ID = /^[a-z][a-z\d-]{0,63}$/iu;
 
 type WorkspacePreferences = { version: 1; appearance: Record<string, unknown>; dock: Record<string, unknown>; viewport: Record<string, unknown> };
-type PreferenceField = "paletteFavoriteTypes" | "workspace";
+type PreferenceField = "paletteFavoriteTypes" | "workspace" | "layerTreeByPage";
 type StoredPreferences = {
   version: 1;
   paletteFavoriteTypes: string[];
   workspace: WorkspacePreferences | null;
+  layerTreeByPage: Record<string, string[]>;
   revisions: Record<PreferenceField, number>;
 };
 type PreferenceRow = { preferences_json: string; updated_at: string };
 
 function defaults(): StoredPreferences {
-  return { version: 1, paletteFavoriteTypes: [], workspace: null, revisions: { paletteFavoriteTypes: 0, workspace: 0 } };
+  return { version: 1, paletteFavoriteTypes: [], workspace: null, layerTreeByPage: {}, revisions: { paletteFavoriteTypes: 0, workspace: 0, layerTreeByPage: 0 } };
 }
 
 function normalizeStored(value: unknown): StoredPreferences {
@@ -41,7 +45,8 @@ function normalizeStored(value: unknown): StoredPreferences {
     version: 1,
     paletteFavoriteTypes: Array.isArray(record.paletteFavoriteTypes) ? normalizeFavoriteTypes(record.paletteFavoriteTypes) : [],
     workspace: normalizeWorkspace(record.workspace),
-    revisions: { paletteFavoriteTypes: revision("paletteFavoriteTypes"), workspace: revision("workspace") }
+    layerTreeByPage: normalizeLayerTreeByPage(record.layerTreeByPage),
+    revisions: { paletteFavoriteTypes: revision("paletteFavoriteTypes"), workspace: revision("workspace"), layerTreeByPage: revision("layerTreeByPage") }
   };
 }
 
@@ -180,6 +185,36 @@ function normalizeFavoriteTypes(value: unknown[]): string[] {
   return result;
 }
 
+function normalizeLayerTreeByPage(value: unknown): Record<string, string[]> {
+  if (!isRecord(value)) return {};
+  const result: Record<string, string[]> = {};
+  let total = 0;
+  for (const [pageId, rawIds] of Object.entries(value)) {
+    if (Object.keys(result).length >= MAX_LAYER_TREE_PAGES || !VALID_LAYER_TREE_ID.test(pageId) || !Array.isArray(rawIds)) continue;
+    const ids: string[] = [];
+    for (const id of rawIds) {
+      if (typeof id !== "string" || !VALID_LAYER_TREE_ID.test(id) || ids.includes(id)) continue;
+      if (total >= MAX_COLLAPSED_LAYER_NODES) break;
+      ids.push(id);
+      total++;
+    }
+    result[pageId] = ids;
+  }
+  return result;
+}
+
+function validLayerTreeInput(value: unknown): boolean {
+  if (!isRecord(value) || Object.keys(value).length > MAX_LAYER_TREE_PAGES) return false;
+  let total = 0;
+  for (const [pageId, ids] of Object.entries(value)) {
+    if (!VALID_LAYER_TREE_ID.test(pageId) || !Array.isArray(ids)) return false;
+    if (ids.length > MAX_COLLAPSED_LAYER_NODES || ids.some(id => typeof id !== "string" || !VALID_LAYER_TREE_ID.test(id))) return false;
+    total += ids.length;
+    if (total > MAX_COLLAPSED_LAYER_NODES) return false;
+  }
+  return true;
+}
+
 async function readBoundedJson(request: Request): Promise<unknown | Response> {
   const declaredLength = Number(request.headers.get("Content-Length"));
   if (Number.isFinite(declaredLength) && declaredLength > MAX_BODY_BYTES) {
@@ -253,7 +288,7 @@ export async function editorPreferencesRoute(request: Request, env: Env, siteId 
   if (!body || typeof body !== "object" || Array.isArray(body)) return error("INVALID_PREFERENCES", 400);
   const record = body as Record<string, unknown>;
   const keys = Object.keys(record);
-  if (!keys.length || keys.some(key => key !== "paletteFavoriteTypes" && key !== "workspace" && key !== "baseRevisions" && key !== "ownerUserId") ||
+  if (!keys.length || keys.some(key => key !== "paletteFavoriteTypes" && key !== "workspace" && key !== "layerTreeByPage" && key !== "baseRevisions" && key !== "ownerUserId") ||
       ("paletteFavoriteTypes" in record && !Array.isArray(record.paletteFavoriteTypes))) {
     return error("INVALID_PREFERENCES", 400, "Csak a támogatott szerkesztői beállításokat lehet menteni.");
   }
@@ -268,8 +303,9 @@ export async function editorPreferencesRoute(request: Request, env: Env, siteId 
     return error("INVALID_PREFERENCES", 400, "A kedvencek listája érvénytelen vagy túl hosszú.");
   }
   if ("workspace" in record && !validWorkspaceInput(record.workspace)) return error("INVALID_PREFERENCES", 400, "A munkaterület beállítása érvénytelen.");
+  if ("layerTreeByPage" in record && !validLayerTreeInput(record.layerTreeByPage)) return error("INVALID_PREFERENCES", 400, "A rétegfa állapota érvénytelen vagy túl hosszú.");
 
-  const changedFields = (["paletteFavoriteTypes", "workspace"] as const).filter(field => field in record);
+  const changedFields = (["paletteFavoriteTypes", "workspace", "layerTreeByPage"] as const).filter(field => field in record);
   if (!changedFields.length || !isRecord(record.baseRevisions) ||
       Object.keys(record.baseRevisions).some(field => !changedFields.includes(field as PreferenceField)) ||
       changedFields.some(field => !Object.hasOwn(record.baseRevisions as object, field) ||
@@ -286,6 +322,7 @@ export async function editorPreferencesRoute(request: Request, env: Env, siteId 
     const patch: Partial<StoredPreferences> = { version: 1 };
     if (Array.isArray(record.paletteFavoriteTypes)) patch.paletteFavoriteTypes = normalizeFavoriteTypes(record.paletteFavoriteTypes);
     if ("workspace" in record) patch.workspace = normalizeWorkspace(record.workspace);
+    if ("layerTreeByPage" in record) patch.layerTreeByPage = normalizeLayerTreeByPage(record.layerTreeByPage);
     const serializedPatch = JSON.stringify(patch);
     const serializedDefaults = JSON.stringify(defaults());
     if (new TextEncoder().encode(serializedPatch).byteLength > MAX_BODY_BYTES) return error("PREFERENCES_TOO_LARGE", 413);
@@ -300,12 +337,7 @@ export async function editorPreferencesRoute(request: Request, env: Env, siteId 
     const setRevisionSql = changedFields.map(field => `'$.revisions.${field}', ${revisionExpression(field)} + 1`).join(", ");
     const whereRevisionSql = changedFields.map(field => `${revisionExpression(field)} = ?`).join(" AND ");
     const insertRevisionSql = changedFields.map(() => "? = 0").join(" AND ");
-    const result = await env.DB.prepare(`
-      INSERT INTO editor_preferences (user_id, preferences_json, updated_at)
-      SELECT ?, ?, CURRENT_TIMESTAMP
-      WHERE ${insertRevisionSql}
-      ON CONFLICT(user_id) DO UPDATE SET
-        preferences_json = json_set(json_patch(
+    const mergeSql = `json_patch(
           CASE
             WHEN json_valid(editor_preferences.preferences_json)
               AND json_extract(editor_preferences.preferences_json, '$.version') = 1
@@ -313,11 +345,23 @@ export async function editorPreferencesRoute(request: Request, env: Env, siteId 
             ELSE ?
           END,
           ?
-        ), ${setRevisionSql}),
+        )`;
+    const replacesLayerTree = changedFields.includes("layerTreeByPage");
+    const mergedPreferencesSql = replacesLayerTree
+      ? `json_set(${mergeSql}, '$.layerTreeByPage', json(?))`
+      : mergeSql;
+    const result = await env.DB.prepare(`
+      INSERT INTO editor_preferences (user_id, preferences_json, updated_at)
+      SELECT ?, ?, CURRENT_TIMESTAMP
+      WHERE EXISTS (SELECT 1 FROM editor_preferences WHERE user_id = ?)
+        OR (${insertRevisionSql})
+      ON CONFLICT(user_id) DO UPDATE SET
+        preferences_json = json_set(${mergedPreferencesSql}, ${setRevisionSql}),
         updated_at = CURRENT_TIMESTAMP
       WHERE ${whereRevisionSql}
-    `).bind(user.id, JSON.stringify({ ...initial, ...patch, revisions: initial.revisions }),
+    `).bind(user.id, JSON.stringify({ ...initial, ...patch, revisions: initial.revisions }), user.id,
       ...changedFields.map(field => baseRevisions[field]), serializedDefaults, serializedPatch,
+      ...(replacesLayerTree ? [JSON.stringify(patch.layerTreeByPage)] : []),
       ...changedFields.map(field => baseRevisions[field])).run();
     const row = await env.DB.prepare("SELECT preferences_json, updated_at FROM editor_preferences WHERE user_id = ? LIMIT 1")
       .bind(user.id).first<PreferenceRow>();

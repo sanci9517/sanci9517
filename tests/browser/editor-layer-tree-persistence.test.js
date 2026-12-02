@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
+import {resolve,extname} from 'node:path';
+import {chromium} from 'playwright';
+import {createDocument,createNode,createPage,NODE_TYPES} from '../../public/editor-v2/core/schema.js';
+
+const publicRoot=resolve(import.meta.dirname,'../../public');
+const mime={'.html':'text/html','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml'};
+const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function until(predicate,message){for(let i=0;i<80;i++){if(await predicate())return;await delay(50)}assert.fail(message)}
+
+function treePage(id,name,{deep=0}={}){
+  const page=createPage({id,name,slug:id});
+  const root=page.nodes[page.rootId];
+  const section=createNode(NODE_TYPES.CONTAINER,{name:`${name} sekció`,parentId:root.id});
+  const leaf=createNode(NODE_TYPES.TEXT,{name:`${name} szöveg`,parentId:section.id,props:{text:'Tartalom'}});
+  root.children.push(section.id);section.children.push(leaf.id);page.nodes[section.id]=section;page.nodes[leaf.id]=leaf;
+  const empty=createNode(NODE_TYPES.CONTAINER,{name:`${name} üres`,parentId:root.id});root.children.push(empty.id);page.nodes[empty.id]=empty;
+  let parent=section;
+  for(let index=0;index<deep;index++){
+    const child=createNode(NODE_TYPES.CONTAINER,{name:`Mély ${index+1}`,parentId:parent.id});
+    parent.children.push(child.id);page.nodes[child.id]=child;parent=child;
+  }
+  return {page,section,leaf,empty,deepest:parent,deep};
+}
+
+function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0}={}){
+  const first=treePage('page_first','Első oldal',{deep});
+  const second=treePage('page_second','Második oldal',{deep:secondDeep});
+  const document=createDocument(first.page);document.pages[second.page.id]=second.page;
+  const draft=structuredClone(document),published=structuredClone(document),saveWrites=[];
+  const preferences=new Map(Object.entries(seedPreferences).map(([userId,value])=>[userId,structuredClone(value)]));
+  const getUser=req=>{const match=String(req.headers.cookie||'').match(/(?:^|;\s*)test_user=([^;]+)/);return decodeURIComponent(match?.[1]||'user-a')};
+  const defaults=()=>({version:1,paletteFavoriteTypes:[],workspace:null,layerTreeByPage:{},revisions:{paletteFavoriteTypes:0,workspace:0,layerTreeByPage:0}});
+  const getPreferences=user=>{if(!preferences.has(user))preferences.set(user,defaults());return preferences.get(user)};
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost'),user=getUser(req);
+    const json=(value,status=200)=>{res.statusCode=status;res.setHeader('content-type','application/json; charset=utf-8');res.end(JSON.stringify(value))};
+    if(url.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:user}}});
+    if(url.pathname==='/api/admin/editor/preferences'){
+      const current=getPreferences(user);
+      if(req.method==='GET')return json({ok:true,data:structuredClone(current)});
+      if(req.method==='PUT'){
+        let body='';for await(const chunk of req)body+=chunk;const patch=JSON.parse(body);
+        if(patch.ownerUserId!==user)return json({ok:false,error:{code:'PREFERENCES_OWNER_CHANGED'}},409);
+        if(Object.hasOwn(patch,'layerTreeByPage')){
+          if(failLayerWrites)return json({ok:false,error:{code:'PREFERENCES_UNAVAILABLE'}},503);
+          if(patch.baseRevisions?.layerTreeByPage!==current.revisions.layerTreeByPage)return json({ok:false,error:{code:'PREFERENCES_CONFLICT'},data:structuredClone(current)},409);
+          current.layerTreeByPage=structuredClone(patch.layerTreeByPage);current.revisions.layerTreeByPage++;
+        }
+        return json({ok:true,data:structuredClone(current)});
+      }
+    }
+    if(url.pathname==='/api/admin/pages'){
+      if(url.searchParams.get('archived')==='1')return json({ok:true,data:[]});
+      return json({ok:true,data:[first,second].map(({page})=>({id:page.id,slug:page.slug,title:page.name,revision:1,isPublished:false,content:draft}))});
+    }
+    if(url.pathname==='/api/admin/editor'){
+      const pageId=url.searchParams.get('pageId')||first.page.id;
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:{...draft,activePageId:pageId},publishedRevisionId:null},revisions:[{id:`revision-${pageId}`,version:1}]}});
+      let body='';for await(const chunk of req)body+=chunk;const saved=JSON.parse(body);saveWrites.push(saved);return json({ok:true,data:{pageId,version:2,revisionId:'revision-saved',published:Boolean(saved.publish)}});
+    }
+    if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+    if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(url.pathname.startsWith('/api/'))return json({ok:true,data:{}});
+    const file=resolve(publicRoot,'.'+url.pathname);
+    if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',mime[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
+    catch{return res.writeHead(404).end()}
+  });
+  return {server,first,second,preferences,getPreferences,saveWrites};
+}
+
+async function openPage(t,fixture,pageId,userId='user-a'){
+  const context=await (await getBrowser()).newContext({viewport:{width:1366,height:900}});t.after(()=>context.close());
+  const address=`http://127.0.0.1:${fixture.server.address().port}`;
+  await context.addCookies([{name:'test_user',value:userId,url:address}]);
+  const page=await context.newPage();page.setDefaultTimeout(8000);const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.goto(`${address}/editor-v2/index.html?pageId=${encodeURIComponent(pageId)}`,{waitUntil:'load'});
+  await page.locator('.page-canvas .node').first().waitFor();
+  await page.locator('.rail-btn[data-tab="layers"]').click();
+  return {page,errors};
+}
+
+let browserPromise;
+function getBrowser(){browserPromise??=chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});return browserPromise}
+test.after(async()=>{if(browserPromise)await(await browserPromise).close()});
+
+test('layer expansion persists per page and account, filters stale IDs and stays outside Save/Publish',async t=>{
+  const fixture=startServer();
+  const seeded=fixture.getPreferences('user-a');seeded.layerTreeByPage={page_first:['stale-node',fixture.first.leaf.id]};seeded.revisions.layerTreeByPage=2;
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  const firstTab=await openPage(t,fixture,fixture.first.page.id);
+  const row=firstTab.page.locator(`.layer-row[data-node-id="${fixture.first.section.id}"]`);
+  await row.waitFor();
+  assert.equal(await firstTab.page.locator(`.layer-row[data-node-id="${fixture.first.empty.id}"]`).getAttribute('aria-expanded'),null,'an empty container is not rendered as an expandable branch');
+  assert.equal(await row.getAttribute('aria-expanded'),'true','stale IDs and leaf IDs are ignored, leaving valid containers expanded by default');
+  await firstTab.page.locator(`.layer-row[data-node-id="${fixture.first.section.id}"] .layer-caret`).click();
+  assert.equal(await row.getAttribute('aria-expanded'),'false');
+  await until(()=>fixture.getPreferences('user-a').layerTreeByPage.page_first?.includes(fixture.first.section.id),'collapsed state did not reach the per-user preference route');
+  assert.equal(fixture.saveWrites.length,0,'tree navigation never triggers Page Model Save or Publish');
+
+  const secondTab=await openPage(t,fixture,fixture.second.page.id);
+  const secondRow=secondTab.page.locator(`.layer-row[data-node-id="${fixture.second.section.id}"]`);
+  assert.equal(await secondRow.getAttribute('aria-expanded'),'true','each page starts from its own expansion preference');
+  await secondTab.page.locator(`.layer-row[data-node-id="${fixture.second.section.id}"] .layer-caret`).click();
+  await until(()=>fixture.getPreferences('user-a').layerTreeByPage.page_second?.includes(fixture.second.section.id),'second page state was not stored separately');
+  assert.deepEqual(fixture.getPreferences('user-a').layerTreeByPage.page_first,[fixture.first.section.id]);
+  assert.deepEqual(fixture.getPreferences('user-a').layerTreeByPage.page_second,[fixture.second.section.id]);
+
+  const otherUser=await openPage(t,fixture,fixture.first.page.id,'user-b');
+  const otherRow=otherUser.page.locator(`.layer-row[data-node-id="${fixture.first.section.id}"]`);
+  assert.equal(await otherRow.getAttribute('aria-expanded'),'true','a different account cannot inherit the first user tree state');
+  await otherUser.page.reload({waitUntil:'load'});await otherUser.page.locator('.rail-btn[data-tab="layers"]').click();
+  assert.equal(await otherRow.getAttribute('aria-expanded'),'true','the per-account default survives reload without sharing another user’s state');
+
+  await firstTab.page.reload({waitUntil:'load'});await firstTab.page.locator('.rail-btn[data-tab="layers"]').click();
+  const restored=firstTab.page.locator(`.layer-row[data-node-id="${fixture.first.section.id}"]`);
+  assert.equal(await restored.getAttribute('aria-expanded'),'false','the same account and page restore its collapsed branch after reload');
+  assert.equal(await firstTab.page.locator('.layer-row').count(),fixture.first.deep+4,'bounded deep hierarchy remains navigable after restore');
+  assert.deepEqual(fixture.saveWrites,[],'only the preference endpoint changes; Save and Publish are untouched');
+  assert.deepEqual(firstTab.errors,[]);assert.deepEqual(secondTab.errors,[]);assert.deepEqual(otherUser.errors,[]);
+});
+
+test('failed account preference writes keep collapse local without changing page content',async t=>{
+  const fixture=startServer({failLayerWrites:true});await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  const {page,errors}=await openPage(t,fixture,fixture.first.page.id);
+  const row=page.locator(`.layer-row[data-node-id="${fixture.first.section.id}"]`);
+  await page.locator(`.layer-row[data-node-id="${fixture.first.section.id}"] .layer-caret`).click();
+  assert.equal(await row.getAttribute('aria-expanded'),'false','a failed optional preference write does not undo the current local interaction');
+  await page.waitForFunction(()=>document.querySelector('#elementPaletteStatus')?.textContent?.includes('helyben megmaradt'));
+  assert.deepEqual(fixture.getPreferences('user-a').layerTreeByPage,{},'failed writes never mutate server preferences');
+  assert.deepEqual(fixture.saveWrites,[],'the failed preference write does not create or publish a Page Model revision');
+  assert.deepEqual(errors,[]);
+});
+
+test('layer-tree account persistence enforces its bounded collapsed-node preference budget',async t=>{
+  const fixture=startServer({deep:2,secondDeep:100});
+  const secondChain=[fixture.second.section];
+  while(secondChain.length<=fixture.second.deep){const current=secondChain.at(-1),child=current.children.map(id=>fixture.second.page.nodes[id]).find(node=>node?.type===NODE_TYPES.CONTAINER);assert.ok(child);secondChain.push(child)}
+  const preferences=fixture.getPreferences('user-a');preferences.layerTreeByPage.page_second=secondChain.slice(-95).map(node=>node.id);preferences.revisions.layerTreeByPage=1;
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  const {page,errors}=await openPage(t,fixture,fixture.first.page.id);
+  const chain=[fixture.first.section];
+  while(chain.length<=fixture.first.deep){const current=chain.at(-1),child=current.children.map(id=>fixture.first.page.nodes[id]).find(node=>node?.type===NODE_TYPES.CONTAINER);assert.ok(child);chain.push(child)}
+  const parent=chain[1],next=chain[0];
+  await page.locator(`.layer-row[data-node-id="${parent.id}"] .layer-caret`).click();
+  await page.locator(`.layer-row[data-node-id="${next.id}"] .layer-caret`).click();
+  assert.equal(await page.locator(`.layer-row[data-node-id="${next.id}"]`).getAttribute('aria-expanded'),'true','the 97th collapse stays expanded instead of creating a preference payload rejected by the server');
+  await page.waitForFunction(()=>document.querySelector('#elementPaletteStatus')?.textContent?.includes('Legfeljebb 96'));
+  await until(()=>Object.values(fixture.getPreferences('user-a').layerTreeByPage).reduce((total,ids)=>total+ids.length,0)===96,'the bounded account preference should store all allowed collapsed nodes');
+  assert.deepEqual(fixture.saveWrites,[],'the preference limit never routes through Page Model save or publish');
+  assert.deepEqual(errors,[]);
+});

@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261202144406-217a69f0",
+  "task": "77.44.7.D.EDT-012",
+  "trigger": "manual",
+  "started_at": "2026-12-02T14:44:06.665Z",
+  "finished_at": "2026-12-02T14:57:37.867Z",
+  "wall_seconds": 811,
+  "paused_seconds": 0,
+  "measured_seconds": 811,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-012 per-account/page collapse persistence, bounded backend storage, route UPSERT repair and focused regressions complete locally; hosted exact-SHA CI and production release remain pending.",
+  "evidence": [
+    "docs/evidence/editor-d06-edt012-layer-tree-persistence-2026-12-02.json",
+    "tests/browser/editor-layer-tree-persistence.test.js:3/3",
+    "tests/editor-preferences-route.test.js:14/14"
+  ],
+  "checks": "npm run test:editor 26/26; typecheck; plan-contract 17/17; wrangler dry-run; production D1 SELECT preflight",
+  "started_revision": "a6ff523dad0ac150d46972fb071e9d2e72a2f498",
+  "finished_revision": "a6ff523dad0ac150d46972fb071e9d2e72a2f498",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
