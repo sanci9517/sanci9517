@@ -1,11 +1,11 @@
 {
   "schema_version": 1,
   "evidence_type": "editor-release-free-quota-access-audit",
-  "observed_at_utc": "2026-12-02T09:20:41Z",
+  "observed_at_utc": "2026-12-02T09:26:27Z",
   "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
   "plan_item": "77.44.7.D / D-06 / release gate",
   "branch": "v2/foundation",
-  "remote_head_verified": "3e37cf504f9fd3bd4cedab7dd6ea19461d9a1783",
+  "remote_head_verified": "c7edfd3ce75668efa5da796634e8f46be4ae4716",
   "local_candidate_runtime_work": "preserved in worktree; not committed, pushed, built or deployed",
   "production_worker_read_only_state": {
     "account_id": "64bbd6a12ac732ed2cac4ca25d8bfa7e",
@@ -110,6 +110,24 @@
         }
       ],
       "interpretation": "current usage count is visible without Billing Read, but it does not identify the account Workers plan or included/paid request quota; no-cost eligibility remains unproven"
+    },
+    {
+      "endpoint": "GET /accounts/{account_id}/billing/usage?metrics=workersRequests&since=2026-12-02T00:00:00Z&until=2026-12-02T09:26:27Z&time_delta=day&limit=2",
+      "http_status": 403,
+      "error_code": 10000,
+      "error": "Authentication error",
+      "ray_id": "a6394a42fb7eff00-ZRH",
+      "scope": "Billing Read",
+      "result": "no billing usage payload; Cloudflare connector explicitly reported the missing billing:read permission"
+    },
+    {
+      "endpoint": "GET /accounts/{account_id}/workers/scripts/{script_name}/usage-model (Cloudflare connector; application/json)",
+      "http_status": 200,
+      "result": {
+        "usage_model": "standard",
+        "user_limits": null
+      },
+      "interpretation": "confirms Worker usage model but not the account plan, included invocation quota, or zero-cost release entitlement"
     }
   ],
   "official_plan_reference": {
@@ -139,7 +157,7 @@
     "manual_physical_acceptance": "DEFERRED until complete Editor scope"
   },
   "latest_remote_docs_commit": {
-    "sha": "eb0614233b4370d2e4b2442ac9a6cf0566d9833d",
+    "sha": "c7edfd3ce75668efa5da796634e8f46be4ae4716",
     "branch": "v2/foundation",
     "verified_fast_forward": true,
     "worker_deploy_after_commit": false
@@ -173,5 +191,13 @@
     "forms_browser_acceptance": "PASS 25/25, documented in docs/evidence/editor-d06-web020-upload-idempotency-race-2026-12-02.json",
     "qualification": "All results are for the unpushed local candidate, not an exact-SHA hosted CI run or production acceptance."
   },
-  "remote_evidence_commit_pending": "Documentation/evidence only; runtime deployment still blocked. This file will be fast-forwarded with [skip ci] after validation."
+  "remote_evidence_commit_pending": false,
+  "evidence_refresh": {
+    "observed_at_utc": "2026-12-02T09:26:27Z",
+    "branch_head_checked_before_update": "c7edfd3ce75668efa5da796634e8f46be4ae4716",
+    "current_usage_check_ray": "a6394a42fb7eff00-ZRH",
+    "worker_state_rechecked": true,
+    "documentation_only": true,
+    "ci_skip": true
+  }
 }
