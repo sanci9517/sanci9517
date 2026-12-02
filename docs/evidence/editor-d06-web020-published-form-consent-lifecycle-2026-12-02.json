@@ -60,10 +60,11 @@
   "github_actions": {
     "previous_exact_runtime_sha_editor_core_run": {
       "run_id": 46814861678,
-      "status_at_check": "IN_PROGRESS",
-      "current_step": "Run Editor browser layout regression"
+      "status_at_first_check": "IN_PROGRESS",
+      "final_status": "SUCCESS",
+      "final_checked_at": "2026-12-02T05:42:24Z"
     },
-    "this_test_only_commit": "SKIP_CI; no rerun or manual dispatch",
+    "this_test_only_commit": "d1225e5b508855d4ce9ba23b75a8ee93ebd7882b; SKIP_CI, no workflow run was created; no rerun or manual dispatch",
     "free_quota": "Not measured by available connected tools"
   },
   "acceptance": {
@@ -78,6 +79,12 @@
     "status": "partial",
     "measured_seconds": 852,
     "archive": "docs/evidence/dev-metrics/runs/2026-12-02/20261202052705-f7b20f0c.json"
+  },
+  "github_push": {
+    "commit": "d1225e5b508855d4ce9ba23b75a8ee93ebd7882b",
+    "branch": "v2/foundation",
+    "result": "normal fast-forward verified through GitHub branch API",
+    "worker_runtime_changed": false
   },
   "cost": { "new_cost_huf": 0, "paid_service_or_overage": false }
 }
