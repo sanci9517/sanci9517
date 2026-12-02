@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "evidence_type": "editor-release-free-quota-access-audit",
-  "observed_at_utc": "2026-12-02T08:17:17Z",
+  "observed_at_utc": "2026-12-02T08:28:45Z",
   "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
   "plan_item": "77.44.7.D / D-06 / release gate",
   "branch": "v2/foundation",
@@ -74,7 +74,7 @@
   },
   "no_cost_gate": {
     "status": "BLOCKED_UNVERIFIED",
-    "reason": "Connected Cloudflare API permissions cannot read billable usage or account billing plan. The Workers Free entitlement is not verified for this account, and the alternative Observability free limit is a different product.",
+    "reason": "Billing Read remains unavailable, so account plan and billable request usage cannot be read. Local candidate tests passing do not change this release gate.",
     "user_release_authorization": "GRANTED; does not replace the explicit 0 Ft usage/quota proof",
     "required_next_action": "Reconnect the Cloudflare app with Billing Read access, then read the current usage/plan and verify the included free quota before runtime push/build/deploy. Do not send API tokens or payment data in chat."
   },
@@ -87,10 +87,43 @@
     "new_cost": "0 Ft"
   },
   "acceptance": {
-    "EDT_010": "local targeted automated acceptance PASS; release pending",
+    "EDT_010": "local targeted automated acceptance PASS; release pending billing/quota proof",
     "D06": "OPEN / NOT CERTIFIED",
     "full_D_block": "OPEN / NOT CERTIFIED",
     "visual_editor": "OPEN / NOT CERTIFIED",
     "manual_physical_acceptance": "DEFERRED until complete Editor scope"
+  },
+  "latest_remote_docs_commit": {
+    "sha": "15abb4d87abc340718339cd78e8bbefe10739634",
+    "parent_sha": "3e37cf504f9fd3bd4cedab7dd6ea19461d9a1783",
+    "message": "[skip ci] docs: record release quota access blocker",
+    "diff_files": [
+      "docs/evidence/editor-release-free-quota-access-2026-12-02.json",
+      "docs/evidence/dev-metrics/runs/2026-12-02/20261202081426-91b62952.json"
+    ],
+    "verified_fast_forward": true,
+    "worker_deploy_after_commit": false
+  },
+  "production_worker_read_only_state_after_docs_commit": {
+    "deployment_id": "1d0c3ea9-12c0-4664-bae2-e9d364a4b417",
+    "version_id": "05d79636-5986-4a1a-8596-2562c95aae80",
+    "traffic_percent": 100,
+    "source": "Cloudflare Workers Deployments API GET at 2026-12-02T08:26 UTC",
+    "changed_by_docs_commit": false
+  },
+  "local_candidate_validation": {
+    "tested_at_utc": "2026-12-02T08:25Z",
+    "canvas_alignment_unit": "PASS 7/7",
+    "forms_public_uploads_unit": "PASS 1/1 via tests/ts-extension-loader.mjs",
+    "forms_public_uploads_invocation_note": "An initial direct node --test invocation omitted the repository TypeScript extension loader and failed module resolution; corrected repository invocation passed.",
+    "editor_public_asset_cache_bust": "PASS 4/4",
+    "typecheck": "PASS npm run typecheck",
+    "canonical_plan": "PASS 13 master files / 396 mappings; functional acceptance NOT certified",
+    "plan_contract": "PASS 17/17",
+    "traceability": "PASS 396/396",
+    "active_point_audit": "PASS; 77.44.7.D open, 149 partial source / 247 unverified",
+    "diff_checks": "PASS git diff --check and cached diff check",
+    "hosted_ci_for_local_candidate": "NOT RUN; candidate source is not on remote branch",
+    "release_smoke": "NOT RUN; no release attempted"
   }
 }
