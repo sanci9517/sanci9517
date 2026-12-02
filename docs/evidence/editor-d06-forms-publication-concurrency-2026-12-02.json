@@ -178,6 +178,8 @@
     "head_before_docs_followup": "0caf7f6bfe7c18d9f381c6c12742ed62faa1a7fd",
     "working_tree_clean_before_followup": true,
     "remote_branch_tip_verified_by_ls_remote": true,
-    "test_only_followup_commit": "PENDING"
+    "test_only_followup_commit": "ce69af193e9ab675e1a6af6e12c029c130ec5ff2",
+    "test_only_followup_branch_tip_verified": true,
+    "worker_deployment_unchanged_after_test_only_push": "3ace7ee8-6718-44ae-b526-7394a695927a / 21ab8da3-fd6d-4585-a69e-23140e1c529c / 100%"
   }
 }
