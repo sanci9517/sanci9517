@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261202044251-271cf13a",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-02T04:42:51.803Z",
+  "finished_at": "2026-12-02T04:49:47.644Z",
+  "wall_seconds": 416,
+  "paused_seconds": 0,
+  "measured_seconds": 416,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Rögzítve a runtime commit pontos Cloudflare build/deployment, 100% rollout, közvetlen health 200 és négy publikus asset-hash egyezés; exact-SHA Editor Core CI még fut.",
+  "evidence": [
+    "docs/evidence/editor-d06-form-consent-preview-2026-12-02.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "99fe64c559433a29c742d0644a7d0911b19a1493",
+  "finished_revision": "99fe64c559433a29c742d0644a7d0911b19a1493",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

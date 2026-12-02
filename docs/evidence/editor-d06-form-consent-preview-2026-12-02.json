@@ -128,5 +128,71 @@
     "measured_seconds": 1192,
     "status": "partial",
     "reason": "Implementation/tests complete; runtime release verification must still be confirmed after push."
+  },
+  "release_verification": {
+    "runtime_commit": "99fe64c559433a29c742d0644a7d0911b19a1493",
+    "branch": "v2/foundation",
+    "normal_fast_forward": true,
+    "cloudflare_build": {
+      "build_uuid": "854708ea-4635-41b5-b146-846ba5e949f6",
+      "outcome": "success",
+      "source_sha": "99fe64c559433a29c742d0644a7d0911b19a1493",
+      "deploy_command": "npm run deploy:safe"
+    },
+    "deployment": {
+      "id": "c797733e-4f92-43ab-97fc-125ecb0c62a6",
+      "worker_version": "9a1ec727-d5fd-4307-8b0f-00d259b447e3",
+      "version_number": 4287,
+      "traffic_percent": 100
+    },
+    "production_health": {
+      "url": "/api/health?release=99fe64c559433a29c742d0644a7d0911b19a1493",
+      "http_status": 200,
+      "body": {
+        "ok": true,
+        "service": "sanci9517-streamer-brand",
+        "version": "2.0.0",
+        "server": "cloudflare-worker"
+      }
+    },
+    "changed_public_asset_sha256": {
+      "public/editor-v2/app.js": "341ccc40828c084d211b0596afd7389f02d50fb2c5209e02cbbc12107f3be54f",
+      "public/editor-v2/editor-refresh.css": "5db630b7acdff8f2eb8d93056700a0f7bbb18b8571a10680ba2399c7cef956ed",
+      "public/editor-v2/index.html (served at /editor-v2/)": "2a3c4e0267b39cb629729f0a9927247d02ae11449b567b304daa780ad563748a",
+      "public/editor-v2/ui/forms-inspector.js": "2299592ed46a743f0b7be24c944d26637d0dce0ccc7f3dcf5f82d0974192328a"
+    },
+    "exact_sha_github_workflows": {
+      "active_plan_audit": {
+        "run_id": 46811209544,
+        "result": "success"
+      },
+      "twitch_integration": {
+        "run_id": 46811209538,
+        "result": "success"
+      },
+      "f0_baseline": {
+        "run_id": 46811209553,
+        "result": "success"
+      },
+      "canonical_plan": {
+        "run_id": 46811209530,
+        "result": "success"
+      },
+      "production_worker_source_smoke": {
+        "run_id": 46811209498,
+        "result": "success",
+        "health_and_exact_changed_asset_hashes": "pass"
+      },
+      "editor_core": {
+        "run_id": 46811209540,
+        "result": "in_progress",
+        "current_step": "Run Editor browser layout regression"
+      }
+    },
+    "d1_r2_mutations_during_release_followup": 0,
+    "new_cost_huf": 0,
+    "billing_summary": "UNVERIFIED",
+    "observed_at_utc": "2026-12-02T04:46:13Z",
+    "worker_deployment_exact_source_verified": true
   }
 }
