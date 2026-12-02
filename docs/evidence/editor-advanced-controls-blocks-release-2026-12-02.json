@@ -1,0 +1,782 @@
+{
+  "schema": 1,
+  "task": "77.44.7.D",
+  "date": "2026-12-02",
+  "source_commit": "8a002be0c4f8b27e2f9a4ec7221561f46d36f964",
+  "source_tree": "e47c553dc668a3a62b61ee464747c82a62be7868",
+  "branch": "v2/foundation",
+  "status": "RELEASED / WHOLE_EDITOR_NOT_CERTIFIED",
+  "build": {
+    "id": "c0f63934-87c6-4416-9ef8-a36ced8fd956",
+    "status": "stopped",
+    "outcome": "success",
+    "commit": "8a002be0c4f8b27e2f9a4ec7221561f46d36f964",
+    "running_on": "2026-12-02T18:17:53.415Z",
+    "stopped_on": "2026-12-02T18:18:16.615Z",
+    "created_on": "2026-12-02T18:17:29.726Z"
+  },
+  "deployment": {
+    "id": "66548cfe-508f-483a-b9ee-c28d06e63d28",
+    "version_id": "ce19d1d4-13c3-4708-bd48-3a37e231a323",
+    "percentage": 100,
+    "created_on": "2026-12-02T18:18:11.825927Z"
+  },
+  "production_smoke": {
+    "read_at": "2026-12-02T18:20:18.694588+00:00",
+    "health": {
+      "http_status": "200",
+      "curl_exit": 0,
+      "body": {
+        "ok": true,
+        "service": "sanci9517-streamer-brand",
+        "version": "2.0.0",
+        "server": "cloudflare-worker"
+      }
+    },
+    "catalog": {
+      "http_status": "200",
+      "curl_exit": 0,
+      "ok": true,
+      "count": 8,
+      "truncated": false,
+      "only_metadata": true,
+      "bounded": true
+    },
+    "live_guard": {
+      "http_status": "403",
+      "curl_exit": 0,
+      "body": {
+        "ok": false,
+        "error": {
+          "code": "INVALID_LIVE_REFRESH",
+          "message": "INVALID_LIVE_REFRESH"
+        }
+      }
+    },
+    "count": 68,
+    "matches": 67,
+    "protected": 1,
+    "mismatches": [],
+    "assets": [
+      {
+        "path": "public/assets/page-renderer.js",
+        "expected_sha256": "ac9add6e576da567024cc0b6e76c98c2a1e00d92a5b06e42585631f2c1b144cb",
+        "live_sha256": "ac9add6e576da567024cc0b6e76c98c2a1e00d92a5b06e42585631f2c1b144cb",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/app.js",
+        "expected_sha256": "06d2a2101f86a6f33574aabb22a8f381742d4ae9966e71c81d56b8a2dd3d0ff4",
+        "live_sha256": "06d2a2101f86a6f33574aabb22a8f381742d4ae9966e71c81d56b8a2dd3d0ff4",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/authored-content.js",
+        "expected_sha256": "db5bffa808570ea6c05a28833e4991a0d55451e8b0795432efc3f01e152979b8",
+        "live_sha256": "db5bffa808570ea6c05a28833e4991a0d55451e8b0795432efc3f01e152979b8",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/authored-creator-widgets.js",
+        "expected_sha256": "d4ffa97bd32cfcbf828c01a69330568341e5324a7937ef8453da507e669a2ca7",
+        "live_sha256": "d4ffa97bd32cfcbf828c01a69330568341e5324a7937ef8453da507e669a2ca7",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/authored-live-content.d.ts",
+        "expected_sha256": "d5fb83aebb79ac1d03df89b7fcc6ee24c6a8cba8460427a9435241b244e2362c",
+        "live_sha256": "d5fb83aebb79ac1d03df89b7fcc6ee24c6a8cba8460427a9435241b244e2362c",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/authored-live-content.js",
+        "expected_sha256": "322e81494d9ca735abdbfb5c8316dc5a9c2e59a1f9233b2c70895a1942cf54cc",
+        "live_sha256": "322e81494d9ca735abdbfb5c8316dc5a9c2e59a1f9233b2c70895a1942cf54cc",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/background-asset.js",
+        "expected_sha256": "a13fe6b4e1a09052cc79095ef30f717b376362d6247d6bed7cec1979a0eab673",
+        "live_sha256": "a13fe6b4e1a09052cc79095ef30f717b376362d6247d6bed7cec1979a0eab673",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/canvas-engine.js",
+        "expected_sha256": "85d3671af9115cc67f783d3569c8a208b3f89f7bf48e6c4cb2e7f9993d433944",
+        "live_sha256": "85d3671af9115cc67f783d3569c8a208b3f89f7bf48e6c4cb2e7f9993d433944",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/capability-matrix.js",
+        "expected_sha256": "89fa79c693b6181ffc19e3078695105c020b42c8811969dfdb6219effdb9fc0e",
+        "live_sha256": "89fa79c693b6181ffc19e3078695105c020b42c8811969dfdb6219effdb9fc0e",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/commands.js",
+        "expected_sha256": "dec24c25dbbede4c6da6912fc5cb76934c01f797752599a2528d2b0f52e3a5c9",
+        "live_sha256": "dec24c25dbbede4c6da6912fc5cb76934c01f797752599a2528d2b0f52e3a5c9",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/content-profiles.js",
+        "expected_sha256": "7025c4134e49d56f4fed52755d5ea57623c92963b5f8523cf7b99d2c3f4a2f19",
+        "live_sha256": "7025c4134e49d56f4fed52755d5ea57623c92963b5f8523cf7b99d2c3f4a2f19",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/design-system/block-catalog.js",
+        "expected_sha256": "d3bc796a5cfcb59228fcb59c65a65dab5d4cfc4bce6bf3bac663cd3b8de8a396",
+        "live_sha256": "d3bc796a5cfcb59228fcb59c65a65dab5d4cfc4bce6bf3bac663cd3b8de8a396",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/design-system/template-catalog.js",
+        "expected_sha256": "8d5adc91a7675077ad7a4f485b5a04f891b67bc5f4aeaae1654bc57c479a35c3",
+        "live_sha256": "8d5adc91a7675077ad7a4f485b5a04f891b67bc5f4aeaae1654bc57c479a35c3",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/editor-blocks.js",
+        "expected_sha256": "3acc4a71feafaab9e14ce259e18b152b04f2436107bd5732452f77614cd90029",
+        "live_sha256": "3acc4a71feafaab9e14ce259e18b152b04f2436107bd5732452f77614cd90029",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/editor-templates.js",
+        "expected_sha256": "62cdffe962abf00cc0fc067966399dcf9ddd31791b0846cabe1490d24e343013",
+        "live_sha256": "62cdffe962abf00cc0fc067966399dcf9ddd31791b0846cabe1490d24e343013",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/element-insertion.js",
+        "expected_sha256": "e918ed7f0bf37405c9d5437109b3048d56013868301512f5beecbdb4f0f440c2",
+        "live_sha256": "e918ed7f0bf37405c9d5437109b3048d56013868301512f5beecbdb4f0f440c2",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/form-appearance.d.ts",
+        "expected_sha256": "8ad0544760a017d7ae140e1134651cfde38f4afe1876891a24dd7012a2902f38",
+        "live_sha256": "8ad0544760a017d7ae140e1134651cfde38f4afe1876891a24dd7012a2902f38",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/form-appearance.js",
+        "expected_sha256": "6f76f2ced777d8a250aac456b76ef6d204d06d357362a29ecda469980a1e0f15",
+        "live_sha256": "6f76f2ced777d8a250aac456b76ef6d204d06d357362a29ecda469980a1e0f15",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/inspector-style-contract.js",
+        "expected_sha256": "cb999b1d108bb7e4b19f2baeb2cfdbdeea4f853aacc286d7aa290a86119b513a",
+        "live_sha256": "cb999b1d108bb7e4b19f2baeb2cfdbdeea4f853aacc286d7aa290a86119b513a",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/layout-presets.js",
+        "expected_sha256": "456319c4d38e8650203fd81eecfe7b5a68fe211ba83b304e6d54e8e74ea9539f",
+        "live_sha256": "456319c4d38e8650203fd81eecfe7b5a68fe211ba83b304e6d54e8e74ea9539f",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/layout-types.js",
+        "expected_sha256": "9b126684329d12c7d44341fc9b9e1046bfc7cdd9470837e7e8778b2fa2d3b249",
+        "live_sha256": "9b126684329d12c7d44341fc9b9e1046bfc7cdd9470837e7e8778b2fa2d3b249",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/property-registry.js",
+        "expected_sha256": "ef697bfdbb791596b69d9f732fb199408ed3920011ff753bcdf535c721bd54d0",
+        "live_sha256": "ef697bfdbb791596b69d9f732fb199408ed3920011ff753bcdf535c721bd54d0",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/property-values.js",
+        "expected_sha256": "488e8f31fd1bcfd47c90111a9c2b29d0cf5c31866c0c98da399078369508ac6b",
+        "live_sha256": "488e8f31fd1bcfd47c90111a9c2b29d0cf5c31866c0c98da399078369508ac6b",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/publication-recovery.js",
+        "expected_sha256": "8d9cbfd27cc2f0b73d3ea450390add1207812f28ff205c2534d04349ad3db6f5",
+        "live_sha256": "8d9cbfd27cc2f0b73d3ea450390add1207812f28ff205c2534d04349ad3db6f5",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/richtext-engine.js",
+        "expected_sha256": "f56fbe5932c962aa8c0badba90bbbcc672683261dcea346d9a356fa454a5da1c",
+        "live_sha256": "f56fbe5932c962aa8c0badba90bbbcc672683261dcea346d9a356fa454a5da1c",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/richtext-import.js",
+        "expected_sha256": "76ea7150063a8a09f63b6ee14cc4b7a79d391fb1ae1f5d1503675aa28aa3aaa0",
+        "live_sha256": "76ea7150063a8a09f63b6ee14cc4b7a79d391fb1ae1f5d1503675aa28aa3aaa0",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/richtext-links.js",
+        "expected_sha256": "499040047ab96855ca27816010737c9305536f26f9ff5e8d85649505e15a9edf",
+        "live_sha256": "499040047ab96855ca27816010737c9305536f26f9ff5e8d85649505e15a9edf",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/richtext-paste.js",
+        "expected_sha256": "b311259c9fc55a43f2b5cb842bbc33beb13f4c6cf51296d9580c6553e5082ab8",
+        "live_sha256": "b311259c9fc55a43f2b5cb842bbc33beb13f4c6cf51296d9580c6553e5082ab8",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/schema.js",
+        "expected_sha256": "73b3c7259928f335d071e14d556513a3fe1a9418d5f8dcf1cce6b25bbff56adf",
+        "live_sha256": "73b3c7259928f335d071e14d556513a3fe1a9418d5f8dcf1cce6b25bbff56adf",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/state-styles.js",
+        "expected_sha256": "84d1e5801a69acff95e70d1e2805fda0842550f855b193b8eef0140c30ad6926",
+        "live_sha256": "84d1e5801a69acff95e70d1e2805fda0842550f855b193b8eef0140c30ad6926",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/state.js",
+        "expected_sha256": "84c0d3e92415cb9f27af3c2441e6cc4aca68da62145f645604b02341e27e5d37",
+        "live_sha256": "84c0d3e92415cb9f27af3c2441e6cc4aca68da62145f645604b02341e27e5d37",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/style-snapshot.js",
+        "expected_sha256": "9f3424b924215b8e7a711356dbedc4a9519629556727d9cff72ced7ea6358e64",
+        "live_sha256": "9f3424b924215b8e7a711356dbedc4a9519629556727d9cff72ced7ea6358e64",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/core/validation.js",
+        "expected_sha256": "703eaa6641d939aa21fbbd806297ad7039f1322b5fae7f5e19841a50b05e45c5",
+        "live_sha256": "703eaa6641d939aa21fbbd806297ad7039f1322b5fae7f5e19841a50b05e45c5",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/creator-widgets.css",
+        "expected_sha256": "efc86e0b686e5012600d416fe82ab68739f0d4bea79d0459e88d6fa4090abef9",
+        "live_sha256": "efc86e0b686e5012600d416fe82ab68739f0d4bea79d0459e88d6fa4090abef9",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/editor.css",
+        "expected_sha256": "556d3af88a88d53f864d3198f482e08d57ea48c9b4e27cb006efe95546758e82",
+        "live_sha256": "556d3af88a88d53f864d3198f482e08d57ea48c9b4e27cb006efe95546758e82",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/form-appearance.css",
+        "expected_sha256": "69bbe1c9fd647db280ef7ab5ac806314f44b80fa7beabfb8d8c84de4ac039bc5",
+        "live_sha256": "69bbe1c9fd647db280ef7ab5ac806314f44b80fa7beabfb8d8c84de4ac039bc5",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/index.html",
+        "expected_sha256": "9aad15478b1dca06134658e9c5034ac0507f56048ea8010d5a7a25e45d419a1d",
+        "live_sha256": "55f6a88dc02579e8f6f191ee9ec91f66067b5d362434877cfbc325e4bf23aef1",
+        "match": false,
+        "http_status": "410",
+        "curl_exit": 0,
+        "protected_route": true
+      },
+      {
+        "path": "public/editor-v2/live-content.css",
+        "expected_sha256": "ff54066750b64bfc14ae06a1e581a90f31604f03c00ae237ebddfc3f66fcc5d1",
+        "live_sha256": "ff54066750b64bfc14ae06a1e581a90f31604f03c00ae237ebddfc3f66fcc5d1",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/authored-live-content.test.js",
+        "expected_sha256": "439cdbbe3b886979e50867ad968935b8393513d9fa50586f62b1fc50440b2131",
+        "live_sha256": "439cdbbe3b886979e50867ad968935b8393513d9fa50586f62b1fc50440b2131",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/authored-modal.test.js",
+        "expected_sha256": "a3b89973ddcf5946ce347a9e7c57147883f48be9971d6d70dea1023f5c491ce3",
+        "live_sha256": "a3b89973ddcf5946ce347a9e7c57147883f48be9971d6d70dea1023f5c491ce3",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/authored-navigation.test.js",
+        "expected_sha256": "820b4aa3b5c7d1b042ec1064a7b1d05082e6c61befe3bbde982fa0f6231b5b2a",
+        "live_sha256": "820b4aa3b5c7d1b042ec1064a7b1d05082e6c61befe3bbde982fa0f6231b5b2a",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/authored-widget-contract.test.js",
+        "expected_sha256": "9eea5426310fe8d5212bfe129a89fac492012f0661fa05040cd08a9532ad70d2",
+        "live_sha256": "9eea5426310fe8d5212bfe129a89fac492012f0661fa05040cd08a9532ad70d2",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/capability-contract.test.js",
+        "expected_sha256": "1fb743973b54bdcd4f7bd9812c6f2edaeeac4d4a36cca7d748da7446a36153db",
+        "live_sha256": "1fb743973b54bdcd4f7bd9812c6f2edaeeac4d4a36cca7d748da7446a36153db",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/core.test.js",
+        "expected_sha256": "6d80fcce99d740564d450ee30be851e3467ff9ef5fae282b83d9f12690e3a81d",
+        "live_sha256": "6d80fcce99d740564d450ee30be851e3467ff9ef5fae282b83d9f12690e3a81d",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/creator-widgets.test.js",
+        "expected_sha256": "9298313b2d6e3862ec192ee09a9f24998390110ab4d169709b9e39fabc3df167",
+        "live_sha256": "9298313b2d6e3862ec192ee09a9f24998390110ab4d169709b9e39fabc3df167",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/editor-blocks.test.js",
+        "expected_sha256": "cdd124c0818890ac906387deb49c1570960227183baa2f33f360676a355bdcee",
+        "live_sha256": "cdd124c0818890ac906387deb49c1570960227183baa2f33f360676a355bdcee",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/editor-templates.test.js",
+        "expected_sha256": "bca3605fcec3c43298fda7848ed623a1d991d0cd3de85278b55068e56b40f94a",
+        "live_sha256": "bca3605fcec3c43298fda7848ed623a1d991d0cd3de85278b55068e56b40f94a",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/element-content.test.js",
+        "expected_sha256": "765a9496f80df9698740667b758431c5ca1e43f3baa9fd3bfc06f82652f75e20",
+        "live_sha256": "765a9496f80df9698740667b758431c5ca1e43f3baa9fd3bfc06f82652f75e20",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/element-insertion.test.js",
+        "expected_sha256": "05cbc3361cdcc447f5f39c00b3af2dc6a32112cb214a60426824b7f1b7c93d73",
+        "live_sha256": "05cbc3361cdcc447f5f39c00b3af2dc6a32112cb214a60426824b7f1b7c93d73",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/form-appearance.test.js",
+        "expected_sha256": "904aac1e724ea0a067520aaf718973f3079c3a546b5f0fff2b1652d73224b8f8",
+        "live_sha256": "904aac1e724ea0a067520aaf718973f3079c3a546b5f0fff2b1652d73224b8f8",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/inspector-richtext.test.js",
+        "expected_sha256": "6f6b7f7737bd6aae9f300ef8f10ebb34432566f6e27958354f47c1e60d8e3f2d",
+        "live_sha256": "6f6b7f7737bd6aae9f300ef8f10ebb34432566f6e27958354f47c1e60d8e3f2d",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/layout-presets.test.js",
+        "expected_sha256": "8dd6d80d23d4201334f1055197902d733723a99b2a4dd88db1876b4062387045",
+        "live_sha256": "8dd6d80d23d4201334f1055197902d733723a99b2a4dd88db1876b4062387045",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/motion.test.js",
+        "expected_sha256": "063334d9a8f4ae8bfaa9a659ae1bc9491d58f385a641f813341817accee032d0",
+        "live_sha256": "063334d9a8f4ae8bfaa9a659ae1bc9491d58f385a641f813341817accee032d0",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/page-interaction-timer-lifecycle.test.js",
+        "expected_sha256": "e976e65cf7262bad667a6f8f3453abd250891b23f5dcb4fce7ef9524a1f140dd",
+        "live_sha256": "e976e65cf7262bad667a6f8f3453abd250891b23f5dcb4fce7ef9524a1f140dd",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/page-interactions.test.js",
+        "expected_sha256": "5d7fcca3311bc7eecc617f7587c96cbdf9c5edca8efb5a3411065c65f2d78e07",
+        "live_sha256": "5d7fcca3311bc7eecc617f7587c96cbdf9c5edca8efb5a3411065c65f2d78e07",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/selection-breadcrumb.test.js",
+        "expected_sha256": "3f4e7db1a2fd91e1b70737d9c3234d2a4a32d5d629b0b22c5c00fb115af127a9",
+        "live_sha256": "3f4e7db1a2fd91e1b70737d9c3234d2a4a32d5d629b0b22c5c00fb115af127a9",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/state-tokens.test.js",
+        "expected_sha256": "4428003c8594305b4ac31458e0e18da6fd11a38f10955172cd3214117d9726a2",
+        "live_sha256": "4428003c8594305b4ac31458e0e18da6fd11a38f10955172cd3214117d9726a2",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/tests/style-snapshot.test.js",
+        "expected_sha256": "a8cd9ec339bdc5ef4cae1fcebea357d861057a05c81582de0d1bfb74bcea5cdf",
+        "live_sha256": "a8cd9ec339bdc5ef4cae1fcebea357d861057a05c81582de0d1bfb74bcea5cdf",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/ui/accessibility-fields.js",
+        "expected_sha256": "40eca336ed018f523b64e264a1b106b1e4422791b4c13b37d9d9dbeb918b5a84",
+        "live_sha256": "40eca336ed018f523b64e264a1b106b1e4422791b4c13b37d9d9dbeb918b5a84",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/ui/card-content-inspector.js",
+        "expected_sha256": "700da4fb529e59451e6400a034542c515d9c49573060a3950afe7719d50f44bc",
+        "live_sha256": "700da4fb529e59451e6400a034542c515d9c49573060a3950afe7719d50f44bc",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/ui/element-content-controls.js",
+        "expected_sha256": "c557283c4442e2cae16e6a82e2983da5e82b7e36bd26a2c6a22e824a3ef9402d",
+        "live_sha256": "c557283c4442e2cae16e6a82e2983da5e82b7e36bd26a2c6a22e824a3ef9402d",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/ui/form-appearance-inspector.js",
+        "expected_sha256": "ce4edcaf36855e11e06a779d5edd8b5357a7f2c9d7922f87a15a9eeb04518a84",
+        "live_sha256": "ce4edcaf36855e11e06a779d5edd8b5357a7f2c9d7922f87a15a9eeb04518a84",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/ui/forms-inspector.js",
+        "expected_sha256": "272101e3acb65a5816e0215e4b4e29589d3e8dfae9ef207fbfc1fb59b1a69acd",
+        "live_sha256": "272101e3acb65a5816e0215e4b4e29589d3e8dfae9ef207fbfc1fb59b1a69acd",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/ui/geometry-presets.js",
+        "expected_sha256": "4173957d0fb68cb0c0123dca2dfc472b1cf124684355387ce15164bfcf8b7e46",
+        "live_sha256": "4173957d0fb68cb0c0123dca2dfc472b1cf124684355387ce15164bfcf8b7e46",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/ui/legacy-media-inspector.js",
+        "expected_sha256": "1af056690a0f1a5fbc8b25e189375d78f93ee42f51bdca61793dd82295a59c69",
+        "live_sha256": "1af056690a0f1a5fbc8b25e189375d78f93ee42f51bdca61793dd82295a59c69",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/ui/property-controls.js",
+        "expected_sha256": "55a2b58eca3118189cb0c655e9e3859d7257800cdf981d717a91a9a1ab594bbc",
+        "live_sha256": "55a2b58eca3118189cb0c655e9e3859d7257800cdf981d717a91a9a1ab594bbc",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/editor-v2/ui/selection-breadcrumb.js",
+        "expected_sha256": "8e11bd15be60aa1e375f5f0515d5b1d4e4ed0a138cf1c43b9c6111ab5665dccf",
+        "live_sha256": "8e11bd15be60aa1e375f5f0515d5b1d4e4ed0a138cf1c43b9c6111ab5665dccf",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      },
+      {
+        "path": "public/visual-page.html",
+        "expected_sha256": "4262779a688a77325613ad7fef7233aea66e9a9c6924d73f917284d72798e9e7",
+        "live_sha256": "4262779a688a77325613ad7fef7233aea66e9a9c6924d73f917284d72798e9e7",
+        "match": true,
+        "http_status": "200",
+        "curl_exit": 0,
+        "protected_route": false
+      }
+    ],
+    "note": "67 of 67 anonymously accessible changed public files match the exact deployed source SHA-256. Direct raw legacy /editor-v2/index.html intentionally returns 410; no attempt to bypass access policy. Exact source build and local Chromium check the entry HTML."
+  },
+  "d1_postflight": {
+    "sql": "SELECT name FROM d1_migrations ORDER BY name",
+    "rows": 39,
+    "latest": {
+      "name": "0033_forms_submission_uploads.sql"
+    },
+    "meta": {
+      "served_by": "v3-prod",
+      "served_by_region": "EEUR",
+      "served_by_colo": "FRA",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 0.2086
+      },
+      "duration": 0.2086,
+      "changes": 0,
+      "last_row_id": 0,
+      "changed_db": false,
+      "size_after": 3928064,
+      "rows_read": 39,
+      "rows_written": 0,
+      "total_attempts": 1
+    },
+    "verified_at": "2026-12-02T18:18:40.505Z",
+    "migration_ledger_unchanged": true,
+    "production_data_written": false
+  },
+  "additional_final_checks": {
+    "all_type_inspector": {
+      "status": "PASS",
+      "passed": 1,
+      "failed": 0,
+      "duration_ms": 760805,
+      "note": "69 PARTIAL types including root; declared Inspector routes, responsive state, visibility, hover and keyboard-focus; Save/Publish/reset. Browser started before final selection-only legacy-recovery warning exemption; final compatibility suite independently validates exemption."
+    },
+    "all_type_visual_effects": {
+      "status": "PASS",
+      "passed": 1,
+      "failed": 0,
+      "duration_ms": 273512,
+      "note": "69 types; three devices, Save/Publish/reset/Undo/Redo."
+    },
+    "all_type_opacity_shadow": {
+      "status": "PASS",
+      "passed": 1,
+      "failed": 0
+    },
+    "final_new_browser_slice": {
+      "status": "PASS",
+      "passed": 6,
+      "failed": 0,
+      "duration_ms": 30065
+    },
+    "final_compatible_browser": {
+      "status": "PASS",
+      "passed": 25,
+      "failed": 0,
+      "duration_ms": 72121
+    },
+    "core": {
+      "passed": 324,
+      "failed": 0
+    },
+    "preferences": {
+      "passed": 14,
+      "failed": 0
+    },
+    "forms": {
+      "passed": 88,
+      "failed": 0
+    },
+    "media": {
+      "passed": 122,
+      "failed": 0
+    },
+    "web013": {
+      "passed": 84,
+      "failed": 0
+    },
+    "creator_live": {
+      "passed": 5,
+      "failed": 0
+    },
+    "publish_route_guard": {
+      "passed": 27,
+      "failed": 0
+    },
+    "typecheck": "PASS",
+    "canonical_plan": "PASS",
+    "dry_run": "PASS"
+  },
+  "github_ci": {
+    "status": "UNVERIFIED",
+    "exact_source_push_runs": 0,
+    "public_rest": "HTTP 200 / total_count 0 on repeated exact head SHA and push query",
+    "connector": "Argument binding error; public REST fallback used. No rerun or dispatch; absence is not PASS."
+  },
+  "cost": {
+    "new_paid_resources": false,
+    "d1_migrations_applied": 0,
+    "new_runtime_dependencies": 0,
+    "build_limit_reached": false,
+    "billing_total": "UNVERIFIED; billing API not connected",
+    "provider_live_calls_in_production_verification": 0
+  },
+  "plan": "Master exact byte/blob preserved. 396 source crosswalk rows, 153 PARTIAL_SOURCE, 243 UNVERIFIED. 69 PARTIAL node types, 10 PLANNED node types (8 actual contextual Form actions, 2 blocked OAuth/provider types). 77.44.7.D / D-06 and whole Editor OPEN / NOT_CERTIFIED. Manual and physical acceptance deferred."
+}
