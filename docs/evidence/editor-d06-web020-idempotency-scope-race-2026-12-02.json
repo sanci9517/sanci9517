@@ -7,6 +7,13 @@
   "branch": "v2/foundation",
   "verified_remote_base_sha": "ca64347c98337ba89377d25d008660eae80c21f0",
   "runtime_source_commit": "ca64347c98337ba89377d25d008660eae80c21f0",
+  "test_docs_followup_commit": "b9552203760249db0fe791215e5394b6355b1295",
+  "github_push": "NORMAL FAST-FORWARD; v2/foundation exact head verified after push",
+  "ci_behavior": {
+    "commit_message": "test(forms): cover global idempotency scope races [skip ci]",
+    "workflow_runs_for_followup_sha": 0,
+    "verified_via": "GitHub Actions runs API filtered by exact head_sha"
+  },
   "scope": {
     "runtime_changed": false,
     "d1_schema_changed": false,
