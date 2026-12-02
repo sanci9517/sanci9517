@@ -24,6 +24,9 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
 
+      - name: Verify the Workerd Linux package lock integrity
+        run: node tests/workerd-linux-optional-lock.test.js
+
       - name: Run TypeScript typecheck
         run: npm run typecheck
 

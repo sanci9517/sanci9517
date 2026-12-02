@@ -4,6 +4,7 @@ import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { publicFormRoute } from "../src/routes/public/forms.ts";
 import { publicFormUploadRoute } from "../src/routes/public/form-uploads.ts";
+import { normalizeFormDefinition, normalizeFormSubmission } from "../src/core/forms-contract.ts";
 import { DEFAULT_SITE_ID } from "../src/core/site-context.ts";
 
 const formsMigration = readFileSync(new URL("../scripts/pending/0032_forms_service.sql", import.meta.url), "utf8");
@@ -58,19 +59,36 @@ function makeDb({ published = true } = {}) {
   db.prepare("INSERT INTO d1_migrations(name) VALUES('0033_forms_submission_uploads.sql')").run();
 
   const binding = {
+    afterSubmissionRead: null,
+    beforeBatch: null,
     prepare(query) {
       const statement = db.prepare(query);
       let values = [];
       const prepared = {
         bind(...args) { values = args; return prepared; },
-        async first() { return statement.get(...values) ?? null; },
+        async first() {
+          const result = statement.get(...values) ?? null;
+          if (!result && query.includes("FROM form_submissions WHERE id=? LIMIT 1") && binding.afterSubmissionRead) {
+            const race = binding.afterSubmissionRead;
+            binding.afterSubmissionRead = null;
+            race(values[0]);
+          }
+          return result;
+        },
         async all() { return { results: statement.all(...values) }; },
         async run() { const result = statement.run(...values); return { meta: { changes: Number(result.changes) } }; },
         _runForTest() { const result = statement.run(...values); return { meta: { changes: Number(result.changes) } }; }
       };
       return prepared;
     },
-    async batch(statements) { return statements.map(statement => statement._runForTest()); }
+    async batch(statements) {
+      if (binding.beforeBatch) {
+        const race = binding.beforeBatch;
+        binding.beforeBatch = null;
+        race();
+      }
+      return statements.map(statement => statement._runForTest());
+    }
   };
   return { db, binding };
 }
@@ -118,6 +136,25 @@ function jsonRequest({ uploads, values, key = crypto.randomUUID() }) {
     body: JSON.stringify({ values: values || { email: "creator@example.com", message: "Szia", attachment: [uploads[0].uploadId] },
       uploads, consentAccepted: true })
   });
+}
+
+function commitWinningUploadSubmission(db, key, uploadId) {
+  const rawBody = {
+    values: { email: "creator@example.com", message: "Szia", attachment: [uploadId] },
+    uploads: [{ fieldId: "attachment", uploadId, uploadToken: "not-needed-after-the-winning-commit" }],
+    consentAccepted: true
+  };
+  const normalized = normalizeFormSubmission(normalizeFormDefinition(definition).value, rawBody);
+  assert.equal(normalized.ok, true);
+  db.prepare(`INSERT INTO form_submissions
+    (id,site_id,form_id,form_version,page_id,page_revision_id,values_json,consent_text,consent_version,consent_accepted_at,expires_at)
+    VALUES(?,?,?,?,?,?,?,?,?,?,datetime('now','+30 days'))`)
+    .run(key, siteId, formId, 1, pageId, pageRevisionId, JSON.stringify(normalized.value.values),
+      definition.consent.text, definition.consent.version, new Date().toISOString());
+  db.prepare(`UPDATE form_submission_uploads SET submission_id=?,
+    expires_at=(SELECT expires_at FROM form_submissions WHERE id=?) WHERE id=?`)
+    .run(key, key, uploadId);
+  return db.prepare("SELECT * FROM form_submissions WHERE id=?").get(key);
 }
 
 test("public upload accepts only the exact published file field and stores a private object with a hashed token", async t => {
@@ -232,6 +269,59 @@ test("submission binds the pending upload token and immutable published page/for
   const forged = await publicFormRoute(jsonRequest({ uploads: [{ ...reference, uploadToken: "A".repeat(43) }], key: crypto.randomUUID() }), env, siteId);
   assert.equal(forged.status, 400);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n, 1);
+});
+
+test("same-key upload retry replays success when the winning submission consumes the upload after the first key lookup", async t => {
+  const { db, binding } = makeDb();
+  t.after(() => db.close());
+  const { env } = uploadEnv(binding, new Map());
+  const uploaded = await publicFormUploadRoute(
+    uploadRequest({ bytes: pngBytes(), name: "x.png", type: "image/png" }), env, siteId);
+  assert.equal(uploaded.status, 200);
+  const data = (await uploaded.json()).data;
+  const reference = { fieldId: "attachment", uploadId: data.uploadId, uploadToken: data.uploadToken };
+  const key = crypto.randomUUID();
+  const rateLimitRowsBeforeRetry = db.prepare("SELECT COUNT(*) AS n FROM form_submission_rate_limits").get().n;
+  let committedWinner;
+  binding.afterSubmissionRead = readKey => {
+    assert.equal(readKey, key);
+    committedWinner = commitWinningUploadSubmission(db, key, data.uploadId);
+  };
+
+  const retry = await publicFormRoute(jsonRequest({ uploads: [reference], values: {
+    email: "creator@example.com", message: "Szia", attachment: [data.uploadId]
+  }, key }), env, siteId);
+  assert.equal(retry.status, 200, "an identical retry must win over the upload's newly consumed state");
+  assert.deepEqual(await retry.json(), { ok: true, data: { submitted: true, message: definition.successMessage } });
+  assert.deepEqual(db.prepare("SELECT * FROM form_submissions WHERE id=?").get(key), committedWinner,
+    "the competing accepted row is returned idempotently and stays unchanged");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submission_rate_limits").get().n, rateLimitRowsBeforeRetry,
+    "the concurrent replay must not consume another rate-limit attempt");
+  assert.equal(db.prepare("SELECT submission_id FROM form_submission_uploads WHERE id=?").get(data.uploadId).submission_id, key);
+});
+
+test("same-key upload retry replays success when the winning submission consumes the upload before its atomic batch", async t => {
+  const { db, binding } = makeDb();
+  t.after(() => db.close());
+  const { env } = uploadEnv(binding, new Map());
+  const uploaded = await publicFormUploadRoute(
+    uploadRequest({ bytes: pngBytes(), name: "x.png", type: "image/png" }), env, siteId);
+  assert.equal(uploaded.status, 200);
+  const data = (await uploaded.json()).data;
+  const reference = { fieldId: "attachment", uploadId: data.uploadId, uploadToken: data.uploadToken };
+  const key = crypto.randomUUID();
+  const rateLimitRowsBeforeRetry = db.prepare("SELECT COUNT(*) AS n FROM form_submission_rate_limits").get().n;
+  let committedWinner;
+  binding.afterSubmissionRead = readKey => { assert.equal(readKey, key); };
+  binding.beforeBatch = () => { committedWinner = commitWinningUploadSubmission(db, key, data.uploadId); };
+
+  const retry = await publicFormRoute(jsonRequest({ uploads: [reference], key }), env, siteId);
+  assert.equal(retry.status, 200, "the idempotency row must be rechecked after a pending upload is claimed");
+  assert.deepEqual(await retry.json(), { ok: true, data: { submitted: true, message: definition.successMessage } });
+  assert.deepEqual(db.prepare("SELECT * FROM form_submissions WHERE id=?").get(key), committedWinner);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions").get().n, 1);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submission_rate_limits").get().n, rateLimitRowsBeforeRetry);
 });
 
 test("revoked page binding closes public Form and upload routes until explicit republish, and stale uploads cannot cross revisions", async t => {

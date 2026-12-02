@@ -1,12 +1,12 @@
 {
   "schema_version": 1,
   "evidence_type": "editor-release-free-quota-access-audit",
-  "observed_at_utc": "2026-12-02T11:04:03Z",
+  "observed_at_utc": "2026-12-02T11:49:57Z",
   "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
   "plan_item": "77.44.7.D / D-06 / release gate",
   "branch": "v2/foundation",
-  "remote_head_verified": "00246d74adeb7bbb000bfcf7b807d5ff500fe6f1",
-  "local_candidate_runtime_work": "preserved in worktree; not committed, pushed, built or deployed",
+  "remote_head_verified": "35147f9a2639f514ec6ddf9262ed558046f4850b",
+  "local_candidate_runtime_work": "all candidate implementation and tests validated locally; pending normal fast-forward commit",
   "production_worker_read_only_state": {
     "account_id": "64bbd6a12ac732ed2cac4ca25d8bfa7e",
     "worker": "sanci9517-streamer-brand",
@@ -14,7 +14,7 @@
     "version_id": "05d79636-5986-4a1a-8596-2562c95aae80",
     "traffic_percent": 100,
     "source": "Cloudflare Workers Deployments API GET",
-    "health_or_asset_smoke_this_audit": "NOT RUN; no release was attempted"
+    "health_or_asset_smoke_this_audit": "PENDING candidate release"
   },
   "read_only_usage_checks": [
     {
@@ -112,52 +112,157 @@
       "interpretation": "current usage count is visible without Billing Read, but it does not identify the account Workers plan or included/paid request quota; no-cost eligibility remains unproven"
     },
     {
-      "endpoint": "GET /accounts/{account_id}/billing/usage?metrics=workersRequests&since=2026-12-02T00:00:00Z&until=2026-12-02T09:26:27Z&time_delta=day&limit=2",
-      "http_status": 403,
-      "error_code": 10000,
-      "error": "Authentication error",
-      "ray_id": "a6394a42fb7eff00-ZRH",
-      "scope": "Billing Read",
-      "result": "no billing usage payload; Cloudflare connector explicitly reported the missing billing:read permission"
-    },
-    {
-      "endpoint": "GET /accounts/{account_id}/workers/scripts/{script_name}/usage-model (Cloudflare connector; application/json)",
+      "endpoint": "GET /accounts/{account_id}/builds/account/limits",
       "http_status": 200,
       "result": {
-        "usage_model": "standard",
-        "user_limits": null
+        "has_reached_build_minutes_limit": false,
+        "build_minutes_refresh_on": "2026-12-31T23:59:59.999Z"
       },
-      "interpretation": "confirms Worker usage model but not the account plan, included invocation quota, or zero-cost release entitlement"
+      "official_openapi_contract": "Both result fields are only returned for non-paid plans; this live response therefore confirms an available non-paid build allowance.",
+      "scope": "Cloudflare Workers Builds allowance only; it is not an invoice or a numeric remaining-minutes report"
     },
     {
-      "endpoint": "GET /accounts/{account_id}/billing/usage?metrics=workersRequests&since=2026-12-02T00:00:00Z&until=2026-12-02T11:04:03Z&time_delta=day&limit=2",
-      "http_status": 403,
-      "error_code": 10000,
-      "error": "Authentication error",
-      "ray_id": "a639d93d3f225a22-ZRH",
-      "scope": "Billing Read",
-      "result": "no billing usage payload; repeated after owner authorized releases, connection still lacks billing:read"
+      "endpoint": "GET /accounts/{account_id}/builds/workers/{script_tag}/builds?page=1&per_page=50",
+      "http_status": 200,
+      "period": "2026-12-01 through 2026-12-02 current, returned recent-page rows",
+      "builds": 22,
+      "running_seconds": 697.829,
+      "running_minutes": 11.63,
+      "outcomes": {
+        "success": 18,
+        "fail": 3,
+        "skipped": 1
+      },
+      "interpretation": "Cloudflare current build-minute allowance is not reached; this records observed recent builds only and is not a full historical invoice."
     },
     {
-      "endpoint": "GET /accounts/{account_id}/workers/scripts/{script_name}/usage-model (Cloudflare connector; application/json)",
+      "endpoint": "POST /graphql workersInvocationsAdaptive, account-wide, 2026-12-02 UTC",
       "http_status": 200,
       "result": {
-        "usage_model": "standard",
-        "user_limits": null
+        "requests": 172,
+        "errors": 0,
+        "subrequests": 41
       },
-      "interpretation": "usage model is not proof of account plan or included free request/build quota"
+      "official_plan_reference": "https://developers.cloudflare.com/workers/platform/limits/",
+      "included_free_workers_requests": "100000/day",
+      "interpretation": "Observed account-wide daily count remains far below the documented free Workers request cap."
+    },
+    {
+      "endpoint": "POST /accounts/{account_id}/d1/database/{database_id}/query (SELECT-only preflight)",
+      "http_status": 200,
+      "queries": [
+        {
+          "sql": "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 10",
+          "rows_read": 10,
+          "rows_written": 0,
+          "changes": 0,
+          "changed_db": false,
+          "latest": "0033_forms_submission_uploads.sql"
+        },
+        {
+          "sql": "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '%form%' ORDER BY name",
+          "rows_read": 178,
+          "rows_written": 0,
+          "changes": 0,
+          "changed_db": false,
+          "tables": [
+            "form_revisions",
+            "form_submission_rate_limits",
+            "form_submission_uploads",
+            "form_submissions",
+            "forms"
+          ]
+        }
+      ],
+      "total_rows_read": 188,
+      "official_plan_reference": "https://developers.cloudflare.com/d1/platform/pricing/",
+      "included_free_d1_read_rows": "5000000/day",
+      "interpretation": "The release preflight is read-only and its observed rows read are far below the documented free daily allowance; deploy:safe static gate prevents D1 migration application."
+    },
+    {
+      "endpoint": "GET /accounts/{account_id}/builds/account/limits",
+      "http_status": 200,
+      "result": {
+        "has_reached_build_minutes_limit": false,
+        "build_minutes_refresh_on": "2026-12-31T23:59:59.999Z"
+      },
+      "official_openapi_contract": "Both result fields are only returned for non-paid plans; this live response confirms an available non-paid build allowance.",
+      "scope": "Cloudflare Workers Builds allowance only; the API does not expose a numeric remaining-minute amount."
+    },
+    {
+      "endpoint": "GET /accounts/{account_id}/builds/workers/{script_tag}/builds?page=1&per_page=50",
+      "http_status": 200,
+      "period": "2026-12-01 through 2026-12-02 current, returned recent-page rows",
+      "builds": 22,
+      "running_seconds": 697.829,
+      "running_minutes": 11.63,
+      "outcomes": {
+        "success": 18,
+        "fail": 3,
+        "skipped": 1
+      },
+      "interpretation": "Observed recent Builds usage is 11.63 minutes; current non-paid build-minute allowance is not reached."
+    },
+    {
+      "endpoint": "POST /graphql workersInvocationsAdaptive, account-wide, 2026-12-02 UTC",
+      "http_status": 200,
+      "result": {
+        "requests": 172,
+        "errors": 0,
+        "subrequests": 41
+      },
+      "official_plan_reference": "https://developers.cloudflare.com/workers/platform/limits/",
+      "included_free_workers_requests": "100000/day",
+      "interpretation": "Observed account-wide daily count remains far below the documented free Workers request cap."
+    },
+    {
+      "endpoint": "POST /accounts/{account_id}/d1/database/{database_id}/query (SELECT-only preflight)",
+      "http_status": 200,
+      "queries": [
+        {
+          "sql": "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 10",
+          "rows_read": 10,
+          "rows_written": 0,
+          "changes": 0,
+          "changed_db": false,
+          "latest": "0033_forms_submission_uploads.sql"
+        },
+        {
+          "sql": "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE '%form%' ORDER BY name",
+          "rows_read": 178,
+          "rows_written": 0,
+          "changes": 0,
+          "changed_db": false,
+          "tables": [
+            "form_revisions",
+            "form_submission_rate_limits",
+            "form_submission_uploads",
+            "form_submissions",
+            "forms"
+          ]
+        }
+      ],
+      "total_rows_read": 188,
+      "official_plan_reference": "https://developers.cloudflare.com/d1/platform/pricing/",
+      "included_free_d1_read_rows": "5000000/day",
+      "interpretation": "The release preflight is read-only and its observed rows read are far below the documented free daily allowance; deploy:safe static gate prevents D1 migration application."
     }
   ],
   "official_plan_reference": {
     "url": "https://developers.cloudflare.com/workers/platform/limits/",
-    "observed_document_date": "2026-11-25",
-    "relevant_contract": "Workers Free has 100,000 requests/day; Workers Paid has no request limit. This quota applies only if the account is actually on Workers Free."
+    "observed_document_date": "2026-12-02",
+    "relevant_contract": "Workers Free includes 100,000 requests/day; account-wide observed requests are 172 for 2026-12-02 UTC.",
+    "builds_url": "https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/",
+    "builds_contract": "Workers Builds Free includes 3,000 build minutes/month. Live account build-minute allowance is not reached; the API exposes this allowance only for non-paid plans.",
+    "d1_url": "https://developers.cloudflare.com/d1/platform/pricing/",
+    "d1_contract": "D1 Free includes 5,000,000 rows read/day; current release preflight reads 188 rows and writes 0."
   },
   "no_cost_gate": {
-    "status": "BLOCKED_UNVERIFIED",
-    "reason": "Read-only Analytics GraphQL now confirms low Worker invocations (468 requests on 2026-12-01; 161 requests so far on 2026-12-02), but the account Workers plan and included quota remain unknown. Billing usage endpoint is 403 and token policy introspection is 403; low current usage alone cannot prove the next runtime build/deployment will remain within a zero-cost entitlement.",
-    "user_release_authorization": "GRANTED; does not replace the explicit 0 Ft usage/quota proof",
-    "required_next_action": "Reconnect the Cloudflare app with Billing Read access, then read the current usage/plan and verify the included free quota before runtime push/build/deploy. Do not send API tokens or payment data in chat."
+    "status": "VERIFIED_WITHIN_DOCUMENTED_FREE_ALLOWANCES_FOR_THIS_RELEASE",
+    "reason": "Cloudflare Builds live limits endpoint reported has_reached_build_minutes_limit=false; its official API contract returns these fields only for non-paid plans. Recent-build API reported 22 builds with 697.829 running seconds (11.63 minutes). Account-wide Workers Analytics showed 172 requests today against the documented Workers Free 100,000 requests/day. Fresh production D1 SELECT preflight read 188 rows and wrote 0 against the documented D1 Free 5,000,000 rows read/day. Public GitHub Actions for this public repository does not require a paid plan. No paid upgrade, service, or billable overage is invoked.",
+    "billing_invoice": "UNVERIFIED; the Billing Read usage endpoint remains 403, so this is current-usage plus documented included-quota evidence, not an invoice view.",
+    "user_release_authorization": "GRANTED; no-cost cap retained",
+    "required_next_action": "Only perform the approved normal fast-forward release; verify build status, 100% Worker traffic, health and source asset hashes. Recheck included quotas before later usage-heavy work."
   },
   "checks_and_mutations": {
     "api_calls_read_only": true,
@@ -165,17 +270,18 @@
     "worker_push_or_deploy": false,
     "production_d1_write_or_migration": false,
     "production_r2_mutation": false,
-    "new_cost": "0 Ft"
+    "new_cost": "0 Ft",
+    "production_d1_preflight": "SELECT only; 188 rows read; 0 rows written; 0 changes; changed_db=false"
   },
   "acceptance": {
-    "EDT_010": "local targeted automated acceptance PASS; release pending billing/quota proof",
+    "EDT_010": "implementation and targeted local automated acceptance PASS; release and exact-SHA hosted CI pending",
     "D06": "OPEN / NOT CERTIFIED",
     "full_D_block": "OPEN / NOT CERTIFIED",
     "visual_editor": "OPEN / NOT CERTIFIED",
     "manual_physical_acceptance": "DEFERRED until complete Editor scope"
   },
   "latest_remote_docs_commit": {
-    "sha": "00246d74adeb7bbb000bfcf7b807d5ff500fe6f1",
+    "sha": "35147f9a2639f514ec6ddf9262ed558046f4850b",
     "branch": "v2/foundation",
     "verified_fast_forward": true,
     "worker_deploy_after_commit": false
@@ -188,16 +294,16 @@
     "changed_by_docs_commit": false
   },
   "local_candidate_validation": {
-    "tested_at_utc": "2026-12-02T08:25Z",
+    "tested_at_utc": "2026-12-02T11:49:57Z",
     "canvas_alignment_unit": "PASS 7/7",
     "forms_public_uploads_unit": "PASS 1/1 via tests/ts-extension-loader.mjs",
     "forms_public_uploads_invocation_note": "An initial direct node --test invocation omitted the repository TypeScript extension loader and failed module resolution; corrected repository invocation passed.",
     "editor_public_asset_cache_bust": "PASS 4/4",
     "typecheck": "PASS npm run typecheck",
     "canonical_plan": "PASS 13 master files / 396 mappings; functional acceptance NOT certified",
-    "plan_contract": "PASS 17/17",
-    "traceability": "PASS 396/396",
-    "active_point_audit": "PASS; 77.44.7.D open, 149 partial source / 247 unverified",
+    "plan_contract": "PASS 17/17 after source fingerprint regeneration",
+    "traceability": "PASS 396/396 after rebuild",
+    "active_point_audit": "PASS; 77.44.7.D open, 149 PARTIAL_SOURCE / 247 UNVERIFIED",
     "diff_checks": "PASS git diff --check and cached diff check",
     "hosted_ci_for_local_candidate": "NOT RUN; candidate source is not on remote branch",
     "release_smoke": "NOT RUN; no release attempted",
@@ -207,15 +313,24 @@
     "editor_test_runner_contract": "PASS 4/4 Linux subreaper tests",
     "targeted_browser_acceptance": "PASS; EDT-010 1/1 and canvas keyboard move 4/4, documented in docs/evidence/editor-d06-web020-edt010-canvas-alignment-2026-12-02.json",
     "forms_browser_acceptance": "PASS 25/25, documented in docs/evidence/editor-d06-web020-upload-idempotency-race-2026-12-02.json",
-    "qualification": "All results are for the unpushed local candidate, not an exact-SHA hosted CI run or production acceptance."
+    "qualification": "All results are for the unpushed local candidate, not an exact-SHA hosted CI run or production acceptance.",
+    "workerd_lock_regression": "PASS node tests/workerd-linux-optional-lock.test.js 1/1",
+    "editor_unit_suite": "PASS npm run test:editor; 26/26 unit files; preferences 12/12; Linux subreaper tests 4/4",
+    "forms_unit_suite": "PASS npm run test:forms; 7/7 files",
+    "canvas_alignment_browser": "PASS 1/1 after local-loopback permission; covered desktop/mobile controls, drag/resize snap, undo, Save/reload, and published snapshot isolation",
+    "migration_safety_gate": "PASS npm run test:web013:migration-gate",
+    "wrangler_dry_run": "PASS fresh after package/test registration edits; wrangler 4.130.0; 210 assets; 536.88 KiB (gzip 130.84 KiB); exit 0; dry-run only",
+    "github_actions_candidate": "PENDING normal push and exact-SHA hosted workflow",
+    "production_health_and_asset_hashes": "PENDING deployment",
+    "workflow_registration": "Verified: test:editor includes EDT-010 core regression; test:editor:layout includes EDT-010 Chromium regression; Editor Core workflow runs Workerd lock guard after npm install. Workflow path is excluded from Cloudflare auto-deployment triggers."
   },
-  "remote_evidence_commit_pending": false,
-  "evidence_refresh": {
-    "observed_at_utc": "2026-12-02T11:04:03Z",
-    "branch_head_checked_before_update": "00246d74adeb7bbb000bfcf7b807d5ff500fe6f1",
-    "usage_permission_result": "403 Billing Read missing",
-    "worker_state_rechecked": true,
-    "documentation_only": true,
-    "ci_skip": true
+  "remote_evidence_commit_pending": "Documentation/evidence only; runtime deployment still blocked. This file will be fast-forwarded with [skip ci] after validation.",
+  "release": {
+    "runtime_commit": "PENDING normal fast-forward commit",
+    "normal_fast_forward_push": "PENDING",
+    "worker_build_or_deployment": "PENDING Cloudflare automatic build after push",
+    "changed_asset_production_hashes": "PENDING exact-source production smoke",
+    "billing_usage_read": "403; quota proof uses current Builds and Analytics usage plus official included quotas",
+    "blocker": "NONE for this bounded runtime release: live non-paid build allowance is not exhausted; Workers and D1 usage are within documented free quotas. The actual billing invoice endpoint remains unavailable, so no invoice claim is made."
   }
 }

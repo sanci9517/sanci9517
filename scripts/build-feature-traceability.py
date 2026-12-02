@@ -37,6 +37,7 @@ PARTIAL = {
 }
 # Narrow references for requirements whose evidence is outside their module shell.
 EXACT_SOURCES = {
+ 'EDT-010':['public/editor-v2/core/canvas-alignment.js','public/editor-v2/app.js','public/editor-v2/index.html','public/editor-v2/editor-refresh.css','public/editor-v2/tests/canvas-alignment.test.js','tests/browser/editor-canvas-alignment.test.js','tests/browser/editor-canvas-keyboard-move.test.js'],
  'EDT-035':['public/editor-v2/index.html','public/editor-v2/editor-refresh.css','public/editor-v2/command-palette.css','public/editor-v2/app.js','tests/browser/editor-layout.test.js'],
  'EDT-036':['public/editor-v2/ui/shell.js','public/editor-v2/index.html','tests/browser/editor-workspace-appearance.test.js'],
  'EDT-037':['public/editor-v2/index.html','public/editor-v2/editor-refresh.css','public/editor-v2/command-palette.css','public/editor-v2/app.js','public/editor-v2/ui/action-catalog.js','public/editor-v2/ui/action-icons.js','public/editor-v2/ui/command-palette.js','public/editor-v2/ui/action-help.js','tests/browser/editor-action-help.test.js','tests/browser/editor-layout.test.js','tests/editor-action-catalog.test.js','tests/editor-public-asset-cache-bust.test.js'],
@@ -64,6 +65,7 @@ EXACT_SOURCES = {
  'SEC-006':['src/core/page-redirects.ts','public/editor-v2/core/richtext-links.js'],
 }
 EXACT_TESTS = {
+ 'EDT-010':['public/editor-v2/tests/canvas-alignment.test.js','tests/browser/editor-canvas-alignment.test.js','tests/browser/editor-canvas-keyboard-move.test.js'],
  'EDT-035':['tests/browser/editor-layout.test.js'],
  'EDT-036':['tests/browser/editor-workspace-appearance.test.js'],
  'EDT-037':['tests/browser/editor-action-help.test.js','tests/browser/editor-layout.test.js','tests/editor-action-catalog.test.js','tests/editor-public-asset-cache-bust.test.js'],

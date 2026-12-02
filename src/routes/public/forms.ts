@@ -38,6 +38,17 @@ async function resolveIdempotencyReplay(
     : error("IDEMPOTENCY_KEY_REUSED", 409, "A beküldési kulcs már más adatokhoz tartozik. Frissítsd az oldalt, majd próbáld újra.");
 }
 
+async function replayAfterConcurrentSubmissionOrError(
+  env: Env, key: string | null, expected: Omit<ExistingSubmission, "id">,
+  successMessage: string, failureCode: string, failureStatus: number
+): Promise<Response> {
+  if (key) {
+    const replay = await resolveIdempotencyReplay(env, key, expected, successMessage);
+    if (replay) return replay;
+  }
+  return error(failureCode, failureStatus);
+}
+
 function safeFormBinding(page: PublishedPage, formId: string): boolean {
   try {
     const document = JSON.parse(page.published_content_json || "null");
@@ -188,7 +199,13 @@ export async function publicFormRoute(request: Request, env: Env, siteId: string
           AND submission_id IS NULL AND expires_at>CURRENT_TIMESTAMP LIMIT 1`)
         .bind(reference.uploadId, tokenHash, siteId, formId, published.form.version, pageId,
           published.page.published_revision_id, reference.fieldId).first<{ id: string }>();
-      if (!upload) return error("FORM_UPLOAD_NOT_FOUND", 400);
+      if (!upload) {
+        // A concurrent identical submission may already have consumed this
+        // upload after the first idempotency lookup. Resolve its immutable
+        // submission before reporting an invalid/consumed upload.
+        return replayAfterConcurrentSubmissionOrError(env, suppliedKey, expectedSubmission,
+          published.definition.successMessage, "FORM_UPLOAD_NOT_FOUND", 400);
+      }
       uploadRows.push({ reference, tokenHash });
     }
     const submittedUploadGuards = uploadRows.map(() => ` AND EXISTS(SELECT 1 FROM form_submission_uploads
@@ -225,7 +242,8 @@ export async function publicFormRoute(request: Request, env: Env, siteId: string
           published.form.version, valuesJson))
     ]);
     if (uploadRows.length && uploadRows.some((_, index) => Number(result[2 + index]?.meta?.changes || 0) !== 1)) {
-      return error("FORM_UPLOAD_NOT_FOUND", 409);
+      return replayAfterConcurrentSubmissionOrError(env, suppliedKey, expectedSubmission,
+        published.definition.successMessage, "FORM_UPLOAD_NOT_FOUND", 409);
     }
     if (Number(result[1]?.meta?.changes || 0) !== 1) {
       if (suppliedKey) {
