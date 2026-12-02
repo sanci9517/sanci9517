@@ -32,6 +32,7 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
   };
   let formVersion = 1;
   let publishedFormVersion = null;
+  let publishedFormDefinition = null;
   let formStatus = 'draft';
   const formActions = [];
   const publicPageReads = [];
@@ -91,6 +92,7 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
       if (body.action === 'publish') {
         assert.equal(body.definition, undefined, 'publishing does not create a second implicit Save');
         publishedFormVersion = formVersion;
+        publishedFormDefinition = structuredClone(formDefinition);
         formStatus = 'published';
         return json({ ok: true, data: { id: formId, status: formStatus, publishedVersion: publishedFormVersion } });
       }
@@ -106,39 +108,51 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
     if (url.pathname === '/api/public/forms') {
       publicFormReads.push({ method: request.method, pageId: url.searchParams.get('pageId') });
       const publishedFormNode = publishedDocument && Object.values(publishedDocument.pages?.[pageId]?.nodes || {}).find(node => node.type === 'form' && node.props?.formId === formId && node.props?.formBindingVersion === 1);
-      const isBoundAndPublic = Boolean(publishedDocument && publishedFormNode && formStatus === 'published' && publishedFormVersion === formVersion);
+      const isBoundAndPublic = Boolean(publishedDocument && publishedFormNode && formStatus === 'published' && publishedFormDefinition && publishedFormVersion);
       if (!isBoundAndPublic) return json({ ok: false, error: { message: 'Not found' } }, 404);
-      if (request.method === 'GET') return json({ ok: true, data: { id: formId, name: formDefinition.name, version: publishedFormVersion, definition: formDefinition, fileUploadsEnabled: true } });
+      if (request.method === 'GET') return json({ ok: true, data: { id: formId, name: publishedFormDefinition.name, version: publishedFormVersion, definition: publishedFormDefinition, fileUploadsEnabled: true } });
       if (request.method === 'POST') {
         const body = await readJson(request);
+        if (body.consentAccepted !== true) return json({ ok: false, error: { message: 'Consent is required' } }, 400);
         const uploadsMatchCurrentRevision = (body.uploads || []).every(reference => uploads.some(upload =>
           upload.id === reference.uploadId && upload.token === reference.uploadToken &&
-          upload.formId === formId && upload.pageId === pageId && upload.revisionId === publishedPageRevisionId
+          upload.formId === formId && upload.formVersion === publishedFormVersion && upload.pageId === pageId && upload.revisionId === publishedPageRevisionId
         ));
         if (!uploadsMatchCurrentRevision) return json({ ok: false, error: { message: 'Upload does not belong to the current published revision' } }, 404);
-        assert.equal(body.consentAccepted, true);
         const reference = body.uploads?.[0];
         const submittedUpload = uploads.find(upload => upload.id === reference?.uploadId && upload.token === reference?.uploadToken);
         assert.ok(submittedUpload, 'a successful submission references a minted upload');
         assert.deepEqual(body.values.attachment, [submittedUpload.id]);
         assert.deepEqual(body.uploads, [{ fieldId: 'attachment', uploadId: submittedUpload.id, uploadToken: submittedUpload.token }]);
-        submissions.push(body);
-        return json({ ok: true, data: { submitted: true, message: formDefinition.successMessage } });
+        submittedUpload.submissionId = `submission-${submissions.length + 1}`;
+        submissions.push({
+          ...body,
+          acceptedConsentText: publishedFormDefinition.consent.text,
+          acceptedConsentVersion: publishedFormDefinition.consent.version,
+          acceptedConsentAt: new Date().toISOString(),
+          formVersion: publishedFormVersion,
+          pageId,
+          pageRevisionId: publishedPageRevisionId
+        });
+        return json({ ok: true, data: { submitted: true, message: publishedFormDefinition.successMessage } });
       }
     }
     if (url.pathname === '/api/public/forms/uploads' && request.method === 'POST') {
       const body = await readMultipartFile(request);
       const publishedFormNode = publishedDocument && Object.values(publishedDocument.pages?.[pageId]?.nodes || {}).find(node => node.type === 'form' && node.props?.formId === formId && node.props?.formBindingVersion === 1);
-      const isBoundAndPublic = Boolean(publishedDocument && publishedFormNode && formStatus === 'published' && publishedFormVersion === formVersion);
+      const isBoundAndPublic = Boolean(publishedDocument && publishedFormNode && formStatus === 'published' && publishedFormDefinition && publishedFormVersion);
       if (!isBoundAndPublic || url.searchParams.get('formId') !== formId || url.searchParams.get('pageId') !== pageId || url.searchParams.get('fieldId') !== 'attachment') {
         return json({ ok: false, error: { message: 'Not found' } }, 404);
       }
       const nextUpload = uploads.length === 0
         ? { id: uploadId, token: uploadToken }
-        : { id: replacementUploadId, token: replacementUploadToken };
+        : uploads.length === 1
+          ? { id: replacementUploadId, token: replacementUploadToken }
+          : { id: '55555555-5555-4555-8555-555555555555', token: 'opaque-v2-upload-token' };
       uploads.push({
         id: nextUpload.id,
         token: nextUpload.token,
+        formVersion: publishedFormVersion,
         revisionId: publishedPageRevisionId,
         formId: url.searchParams.get('formId'), pageId: url.searchParams.get('pageId'), fieldId: url.searchParams.get('fieldId'),
         contentType: request.headers['content-type'], origin: request.headers.origin, ...body
@@ -250,6 +264,81 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
   assert.equal(publicFormReads.at(-1)?.method, 'POST');
   assert.deepEqual(publicFormReads.map(read => read.pageId), Array(publicFormReads.length).fill(pageId), 'all public reads, upload and submission stay scoped to the published page binding');
 
+  // An already-published Form remains on its immutable v1 definition while a
+  // creator authors consent and metadata for v2. Neither Form Save nor page
+  // Save may change what visitors currently see; only Form Publish advances
+  // the public contract and the submission's consent snapshot.
+  await insertedNode.click();
+  await editor.locator('#inspectorTabContent').click();
+  await editor.getByRole('textbox', { name: 'Űrlap neve' }).fill('Kapcsolat v2');
+  await editor.getByRole('textbox', { name: 'Adatkezelési hozzájárulás szövege' }).fill('Hozzájárulok az új adatkezelési feltételekhez.');
+  await editor.getByRole('textbox', { name: 'Adatkezelési tájékoztató verziója' }).fill('privacy-v2');
+  await editor.getByRole('textbox', { name: 'Adatkezelési tájékoztató HTTPS hivatkozása' }).fill('https://creator.test/privacy-v2');
+  const pageActionsBeforeFormEdit = pageActions.length;
+  await editor.getByRole('button', { name: 'Űrlap piszkozat mentése' }).click();
+  await editor.getByRole('status').filter({ hasText: /Űrlap piszkozat mentve/ }).waitFor();
+  assert.deepEqual(formActions, ['save', 'publish', 'save'], 'editing a published Form creates a separate draft Save');
+  assert.equal(publishedFormVersion, 2, 'saving the new definition does not advance the published version');
+  assert.equal(publishedFormDefinition.name, 'Új kapcsolat', 'the published metadata remains on the v1 snapshot');
+  assert.equal(publishedFormDefinition.consent.version, 'privacy-v1');
+  assert.equal(pageActions.length, pageActionsBeforeFormEdit, 'Form Save does not implicitly save or publish the page');
+  let publishedV1 = await publicRequest(publicPage, { method: 'GET', formId, pageId });
+  assert.equal(publishedV1.status, 200);
+  assert.equal(publishedV1.body.data.name, 'Új kapcsolat');
+  assert.equal(publishedV1.body.data.definition.consent.text, 'Elfogadom az adatkezelési tájékoztatót.');
+  assert.equal(publishedV1.body.data.definition.consent.version, 'privacy-v1');
+  assert.equal(publishedV1.body.data.definition.consent.privacyUrl, 'https://creator.test/privacy');
+
+  await editor.getByRole('button', { name: 'Űrlap publikálása' }).click();
+  await editor.getByRole('status').filter({ hasText: /Űrlap publikálva|publikálva/ }).waitFor();
+  assert.deepEqual(formActions, ['save', 'publish', 'save', 'publish']);
+  assert.equal(publishedFormVersion, formVersion, 'only explicit Form Publish advances to v2');
+  assert.equal(pageActions.length, pageActionsBeforeFormEdit, 'Form Publish does not publish the page');
+  publishedV1 = await publicRequest(publicPage, { method: 'GET', formId, pageId });
+  assert.equal(publishedV1.status, 200);
+  assert.equal(publishedV1.body.data.name, 'Kapcsolat v2');
+  assert.equal(publishedV1.body.data.version, 3);
+  assert.equal(publishedV1.body.data.definition.consent.text, 'Hozzájárulok az új adatkezelési feltételekhez.');
+  assert.equal(publishedV1.body.data.definition.consent.version, 'privacy-v2');
+  assert.equal(publishedV1.body.data.definition.consent.privacyUrl, 'https://creator.test/privacy-v2');
+
+  await publicPage.reload();
+  const v2Region = publicPage.getByRole('region', { name: 'Kapcsolatfelvétel' });
+  await v2Region.waitFor();
+  assert.equal(await v2Region.getByRole('checkbox', { name: /Hozzájárulok az új adatkezelési feltételekhez/ }).count(), 1,
+    'the public form renders the explicitly published v2 consent text');
+  assert.equal(await v2Region.getByRole('link', { name: 'Adatkezelési tájékoztató' }).getAttribute('href'),
+    'https://creator.test/privacy-v2');
+  await v2Region.getByRole('textbox', { name: 'E-mail', exact: true }).fill('v2-viewer@example.test');
+  await v2Region.getByRole('textbox', { name: 'Üzenet', exact: true }).fill('Új adatkezelési verzió elfogadása');
+  await v2Region.getByLabel('Csatolmány', { exact: true }).setInputFiles({ name: 'csatolmany.png', mimeType: 'image/png', buffer: png });
+  const requestsBeforeUncheckedSubmit = publicFormReads.length;
+  await v2Region.getByRole('button', { name: 'Küldés' }).click();
+  assert.equal(publicFormReads.length, requestsBeforeUncheckedSubmit, 'unchecked required consent blocks submission in the browser');
+  assert.equal(submissions.length, 1, 'missing v2 consent creates no submission');
+  const missingConsent = await publicRequest(publicPage, {
+    method: 'SUBMIT', formId, pageId, uploadId: replacementUploadId, uploadToken: replacementUploadToken, consentAccepted: false
+  });
+  assert.equal(missingConsent.status, 400, 'the server rejects a crafted submission without required consent');
+  assert.equal(submissions.length, 1, 'server-side consent rejection does not persist a submission');
+  assert.equal(uploads.length, 1, 'server-side consent rejection does not create another upload');
+  await v2Region.getByRole('checkbox', { name: /Hozzájárulok az új adatkezelési feltételekhez/ }).check();
+  await v2Region.getByRole('button', { name: 'Küldés' }).click();
+  await v2Region.getByRole('status').filter({ hasText: 'Köszönjük a megkeresést.' }).waitFor();
+  assert.equal(submissions.length, 2, 'the accepted v2 form creates one new submission');
+  assert.deepEqual(submissions[1].values, { email: 'v2-viewer@example.test', message: 'Új adatkezelési verzió elfogadása', attachment: [replacementUploadId] });
+  assert.equal(submissions[1].consentAccepted, true);
+  assert.equal(submissions[1].acceptedConsentText, 'Hozzájárulok az új adatkezelési feltételekhez.');
+  assert.equal(submissions[1].acceptedConsentVersion, 'privacy-v2', 'the server-side snapshot records the published version, not client input');
+  assert.ok(Number.isFinite(Date.parse(submissions[1].acceptedConsentAt)), 'the accepted consent snapshot records a server timestamp');
+  assert.equal(submissions[1].formVersion, 3);
+  assert.equal(submissions[1].pageId, pageId);
+  assert.equal(submissions[1].pageRevisionId, publishedPageRevisionId);
+  const v2Upload = uploads.at(-1);
+  assert.equal(v2Upload.formVersion, 3);
+  assert.equal(v2Upload.submissionId, 'submission-2', 'accepted consent consumes only the current v2 upload');
+  assert.deepEqual(publicFormReads.map(read => read.pageId), Array(publicFormReads.length).fill(pageId), 'v2 reads and submission remain scoped to the published page binding');
+
   // The Editor's page Save remains a draft-only removal; only page Publish revokes the live binding.
   await insertedNode.click();
   await editor.keyboard.press('Delete');
@@ -268,8 +357,8 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
   assert.equal((await publicRequest(publicPage, { method: 'UPLOAD', formId, pageId, png })).status, 404, 'public upload is denied after its page binding is unpublished');
   assert.equal((await publicRequest(publicPage, { method: 'SUBMIT', formId, pageId, uploadId, uploadToken })).status, 404,
     'public submission is denied after its page binding is unpublished');
-  assert.equal(uploads.length, 1, 'a revoked page binding cannot create another pending upload');
-  assert.equal(submissions.length, 1, 'a revoked page binding cannot create another submission');
+  assert.equal(uploads.length, 2, 'a revoked page binding cannot create another pending upload');
+  assert.equal(submissions.length, 2, 'a revoked page binding cannot create another submission');
 
   await editor.locator('#leftTabElements').click();
   await editor.locator('#elementSearch').fill('Form');
@@ -295,19 +384,19 @@ test('Editor Form selection and edit → explicit Form Save → Form Publish →
   assert.equal((await publicRequest(publicPage, { method: 'GET', formId, pageId })).status, 200, 'the re-published binding exposes the Form again');
   assert.equal((await publicRequest(publicPage, { method: 'SUBMIT', formId, pageId, uploadId, uploadToken })).status, 404,
     'an upload token minted for the old page revision stays invalid after re-publication');
-  assert.equal(submissions.length, 1, 'the old-revision token does not create a submission');
-  assert.equal(uploads.length, 1, 'the stale token is rejected without creating a replacement upload');
+  assert.equal(submissions.length, 2, 'the old-revision token does not create a submission');
+  assert.equal(uploads.length, 2, 'the stale token is rejected without creating a replacement upload');
 
   const freshUpload = await publicRequest(publicPage, { method: 'UPLOAD', formId, pageId, png });
   assert.equal(freshUpload.status, 201, 'the re-published Form can create a fresh upload');
-  assert.equal(freshUpload.body.data.uploadId, replacementUploadId);
-  assert.equal(freshUpload.body.data.uploadToken, replacementUploadToken);
+  assert.equal(freshUpload.body.data.uploadId, '55555555-5555-4555-8555-555555555555');
+  assert.equal(freshUpload.body.data.uploadToken, 'opaque-v2-upload-token');
   assert.equal((await publicRequest(publicPage, {
-    method: 'SUBMIT', formId, pageId, uploadId: replacementUploadId, uploadToken: replacementUploadToken
+    method: 'SUBMIT', formId, pageId, uploadId: freshUpload.body.data.uploadId, uploadToken: freshUpload.body.data.uploadToken
   })).status, 200, 'a current-revision upload is accepted after explicit page re-publication');
-  assert.equal(uploads.length, 2);
-  assert.equal(submissions.length, 2);
-  assert.notEqual(uploads[0].revisionId, uploads[1].revisionId, 'the two uploads are bound to different explicit page revisions');
+  assert.equal(uploads.length, 3);
+  assert.equal(submissions.length, 3);
+  assert.notEqual(uploads[0].revisionId, uploads[2].revisionId, 'the first and re-published uploads are bound to different explicit page revisions');
 });
 
 async function publishPage(editor) {
@@ -316,8 +405,8 @@ async function publishPage(editor) {
   assert.equal((await response).status(), 200, 'explicit page Publish completes before changing the public snapshot');
 }
 
-async function publicRequest(page, { method, formId, pageId, png, uploadId, uploadToken }) {
-  return page.evaluate(async ({ method, formId, pageId, bytes, uploadId, uploadToken }) => {
+async function publicRequest(page, { method, formId, pageId, png, uploadId, uploadToken, consentAccepted = true }) {
+  return page.evaluate(async ({ method, formId, pageId, bytes, uploadId, uploadToken, consentAccepted }) => {
     const formUrl = `/api/public/forms?formId=${encodeURIComponent(formId)}&pageId=${encodeURIComponent(pageId)}`;
     let response;
     if (method === 'GET') {
@@ -332,13 +421,13 @@ async function publicRequest(page, { method, formId, pageId, png, uploadId, uplo
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           values: { email: 'viewer@example.test', message: 'Revision regression', attachment: [uploadId] },
-          consentAccepted: true,
+          consentAccepted,
           uploads: [{ fieldId: 'attachment', uploadId, uploadToken }]
         })
       });
     }
     return { status: response.status, body: await response.json().catch(() => null) };
-  }, { method, formId, pageId, bytes: png ? [...png] : [], uploadId, uploadToken });
+  }, { method, formId, pageId, bytes: png ? [...png] : [], uploadId, uploadToken, consentAccepted });
 }
 
 async function readJson(request) {

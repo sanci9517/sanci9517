@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261202052705-f7b20f0c",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-02T05:27:05.406Z",
+  "finished_at": "2026-12-02T05:41:17.044Z",
+  "wall_seconds": 852,
+  "paused_seconds": 0,
+  "measured_seconds": 852,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Publikált Forms v1→v2 consent lifecycle E2E lefedve; Forms suite és tervellenőrzések pass; runtime változatlan, D-06 nyitott.",
+  "evidence": [
+    "docs/evidence/editor-d06-web020-published-form-consent-lifecycle-2026-12-02.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "final targeted Chromium 1/1; Forms browser 25/25 before final narrow assertion; Forms unit 7/7; typecheck; canonical 13/396; plan-contract 17/17; traceability 396/396; active cursor NOT_CERTIFIED",
+  "started_revision": "6a3075386e1e6db4e81356133e60a5642ca7a4b8",
+  "finished_revision": "6a3075386e1e6db4e81356133e60a5642ca7a4b8",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
