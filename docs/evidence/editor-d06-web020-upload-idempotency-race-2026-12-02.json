@@ -1,0 +1,131 @@
+{
+  "evidence_type": "editor-d06-web020-upload-idempotency-race",
+  "date_utc": "2026-12-02",
+  "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+  "plan_item": "77.44.7.D / D-06 / WEB-020",
+  "branch": "v2/foundation",
+  "candidate_base_commit": "3e37cf504f9fd3bd4cedab7dd6ea19461d9a1783",
+  "scope": {
+    "runtime_candidate_changed": true,
+    "runtime_candidate_pushed": false,
+    "production_deployed": false,
+    "production_d1_or_r2_mutated": false,
+    "changed_files": [
+      "src/routes/public/forms.ts",
+      "tests/forms-public-uploads.test.js",
+      "docs/evidence/feature-traceability.json",
+      "docs/evidence/editor-d06-web020-upload-idempotency-race-2026-12-02.json",
+      "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+    ],
+    "root_cause": "When an identical keyed retry carried an upload, the winning concurrent request could consume the pending upload after the retry's first idempotency SELECT. The retry returned FORM_UPLOAD_NOT_FOUND before rechecking the immutable submission, incorrectly rejecting a successful idempotent retry.",
+    "fix": "On upload-row lookup failure and atomic upload-claim failure, re-read by the supplied Idempotency-Key. Return the existing success only for an exact immutable submission match; otherwise preserve the previous generic conflict or upload error behavior.",
+    "regression_coverage": [
+      "pre-fix regression reproduced HTTP 400 where identical retry must return HTTP 200",
+      "winning submission consumes upload after initial idempotency lookup; retry replays success without a second submission or additional rate-limit attempt",
+      "winning submission consumes upload before atomic batch; retry replays success without changing row or upload ownership"
+    ]
+  },
+  "checks": {
+    "focused_same_key_upload_retry_tests": {
+      "result": "PASS",
+      "tests": 2,
+      "note": "Pre-fix regression reproduced; final implementation passes both deterministic concurrency windows."
+    },
+    "npm run test:forms": {
+      "result": "PASS",
+      "files": 7
+    },
+    "node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/forms-public-uploads.test.js": {
+      "result": "PASS",
+      "note": "Complete affected upload route test file."
+    },
+    "CHROMIUM_PATH=/usr/bin/chromium npm run test:forms:browser": {
+      "result": "PASS",
+      "tests": 25,
+      "files": 3,
+      "note": "Initial sandbox execution was blocked by loopback EPERM; rerun with local loopback access passed."
+    },
+    "npm run typecheck": {
+      "result": "PASS"
+    },
+    "npm run test:web013:migration-gate": {
+      "result": "PASS",
+      "note": "No manual migration was applied."
+    },
+    "python3 tests/plan-contract.test.py": {
+      "result": "PASS",
+      "tests": 17
+    },
+    "python3 scripts/check-canonical-plan.py": {
+      "result": "PASS",
+      "master_files": 13,
+      "source_mappings": 396,
+      "functional_acceptance": "NOT_CERTIFIED"
+    },
+    "python3 scripts/build-feature-traceability.py --check": {
+      "result": "PASS",
+      "source_mappings": 396
+    },
+    "python3 scripts/audit-active-plan-point.py": {
+      "result": "PASS",
+      "cursor": "77.44.7.D",
+      "functional_acceptance": "NOT_CERTIFIED"
+    },
+    "npx wrangler deploy --dry-run": {
+      "result": "PASS",
+      "wrangler": "4.130.0",
+      "assets": 208,
+      "upload_bytes": "536.88 KiB / gzip 130.84 KiB",
+      "note": "Dry-run exited without deploying."
+    }
+  },
+  "production_d1_preflight_select_only": {
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "queries": 5,
+    "migration_rows": 39,
+    "latest_migration": "0033_forms_submission_uploads.sql",
+    "required_forms_tables_present": [
+      "form_submission_rate_limits",
+      "form_submission_uploads",
+      "form_submissions"
+    ],
+    "active_submissions": 0,
+    "pending_uploads": 0,
+    "unexpired_rate_limit_buckets": 0,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "r2_mutation": false
+  },
+  "production_state_read_only": {
+    "deployment_id": "1d0c3ea9-12c0-4664-bae2-e9d364a4b417",
+    "worker_version_id": "05d79636-5986-4a1a-8596-2562c95aae80",
+    "traffic_percent": 100,
+    "health_for_this_run": "NOT_CHECKED",
+    "changed_public_assets": 0
+  },
+  "github_and_release": {
+    "branch_head_verified": "3e37cf504f9fd3bd4cedab7dd6ea19461d9a1783",
+    "exact_parent_workflow_runs": 0,
+    "repository_visibility": "public",
+    "release_authorization": "explicitly granted by owner",
+    "runtime_commit": "NOT_CREATED",
+    "fast_forward_push": "NOT_DONE",
+    "cloudflare_billing_usage_read": "BLOCKED_UNVERIFIED",
+    "blocker": "Cloudflare Workers script usage-model GET returned standard/null limits. The account billing usage endpoint requires Billing Read according to the Cloudflare OpenAPI. Its first call returned HTTP 415; after explicitly setting application/json, connector attempts requested authentication but did not return usage data. Included quota and current Workers request usage therefore cannot be proven from available permissions. Per the canonical plan, stop before a potentially billable production mutation until no-cost usage is verified.",
+    "worker_build_or_deployment": "NOT_STARTED"
+  },
+  "acceptance": {
+    "D06": "OPEN / NOT CERTIFIED",
+    "full_D_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_and_physical_acceptance": "DEFERRED until all planned Visual Editor scope is implemented",
+    "save_is_distinct_from_publish": true
+  },
+  "work_session_id": "20261202070836-89cc0983",
+  "cost": {
+    "new_cost_huf": 0,
+    "new_paid_service": false,
+    "future_usage_cost": "UNVERIFIED; release blocked"
+  }
+}

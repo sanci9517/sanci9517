@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "evidence_type": "editor-d06-web020-edt010-canvas-alignment-local-release-gated",
+  "date_utc": "2026-12-02",
+  "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+  "plan_item": "77.44.7.D / D-06 / EDT-010 + WEB-020",
+  "branch": "v2/foundation",
+  "candidate_base_commit": "3e37cf504f9fd3bd4cedab7dd6ea19461d9a1783",
+  "canonical_plan_base_sha256": "aa333b8ae53059db076dc3f98e8995a364c35280abeb90608b418f84d3f8d265",
+  "implementation": {
+    "status": "LOCAL_IMPLEMENTATION_AND_TARGETED_AUTOMATED_ACCEPTANCE_PASS; NOT PUSHED OR DEPLOYED",
+    "source_sha256": {
+      "public/editor-v2/core/canvas-alignment.js": "884553c05cdef486c3132a8a44bbeb788a4a45f5e5cc236a9af2d3cb6d9bc1a3",
+      "public/editor-v2/app.js": "ea77e1526ab00f91b07d9fda4a5bd2c405b252af349bbbe665f2c60af277d535",
+      "public/editor-v2/index.html": "e2d954b90dda901adfcdd044ec81d95c6034dbad0644d932ebfae40113233a93",
+      "public/editor-v2/editor-refresh.css": "531613b537dd0a0eb4d21cee210e4b88eae2c412cc7807324489ade1dee9f3ec",
+      "public/editor-v2/tests/canvas-alignment.test.js": "db099add21ae1daf10c6e13bee3d5cf7773f2f029b8964cc7eb336d1d319bdeb",
+      "tests/browser/editor-canvas-alignment.test.js": "c427b852b149aced740dd0dc3fea276b36d3a43fd1ea89d2abc9fee84920892f",
+      "tests/browser/editor-canvas-keyboard-move.test.js": "c2fb959760c935f4231dc575ab3d3837e7353e2345a1607c7ffe2f2846a6e957",
+      "tests/editor-public-asset-cache-bust.test.js": "8570ccc8bdf635f28ab6d4c2e7b7087b4b59591eebcca54dd1ac50c710d8babb",
+      "src/routes/public/forms.ts": "0ab7f6c48fbfad06b724e8acdf298bac01a3cffa68bc83f4d1fbc26203c0b2a2",
+      "tests/forms-public-uploads.test.js": "a2ae6d53d9048aead151d1f2ef97f392162748ccc436476911515ceebcdbfae5",
+      "scripts/build-feature-traceability.py": "8b0accbb3a96bb1f4efb6750d876ebb1112af5cb138f483ff8db97d6d2383868",
+      "docs/evidence/feature-traceability.json": "0fe5f38f13c95f4bea7997a65b50c48b6a49b8d027207123a47cb2be0cf4bf45"
+    },
+    "new_cost": "0 Ft",
+    "new_dependencies": false,
+    "save_publish_separation_preserved": true
+  },
+  "checks": {
+    "node public/editor-v2/tests/canvas-alignment.test.js": {
+      "result": "PASS",
+      "tests": 7
+    },
+    "CHROMIUM_PATH=/usr/bin/chromium node --test --test-concurrency=1 tests/browser/editor-canvas-alignment.test.js": {
+      "result": "PASS",
+      "tests": 1,
+      "viewports": [
+        "1366x900",
+        "390x844"
+      ],
+      "covers": [
+        "grid/snap/guides controls + reset",
+        "keyboard Space activation",
+        "drag snap + guide",
+        "80% zoom resize snap + guide",
+        "owner preference reload",
+        "layer selection remains stable",
+        "locked element unchanged",
+        "viewport change cancels transient geometry",
+        "explicit Save/reload restores draft only",
+        "published snapshot remains unchanged",
+        "mobile toolbar availability"
+      ]
+    },
+    "CHROMIUM_PATH=/usr/bin/chromium node --test --test-concurrency=1 tests/browser/editor-canvas-keyboard-move.test.js": {
+      "result": "PASS",
+      "tests": 4,
+      "viewports": [
+        "390px",
+        "1366px"
+      ],
+      "note": "Existing Canvas keyboard move and resize regression file."
+    },
+    "node tests/editor-public-asset-cache-bust.test.js": {
+      "result": "PASS",
+      "tests": 4,
+      "note": "Updated stale CSS/JS expected cache tokens to the EDT-010 release token."
+    },
+    "npm run test:forms": {
+      "result": "PASS",
+      "test_files": 7
+    },
+    "node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/forms-public-uploads.test.js": {
+      "result": "PASS",
+      "test_files": 1
+    },
+    "npm run typecheck": {
+      "result": "PASS"
+    },
+    "python3 tests/plan-contract.test.py": {
+      "result": "PASS",
+      "tests": 17
+    },
+    "python3 scripts/build-feature-traceability.py --check": {
+      "result": "PASS",
+      "mappings": 396
+    },
+    "python3 scripts/check-canonical-plan.py": {
+      "result": "PASS",
+      "master_files": 13,
+      "mappings": 396
+    },
+    "python3 scripts/audit-active-plan-point.py": {
+      "result": "PASS",
+      "cursor": "77.44.7.D",
+      "functional_acceptance": "NOT_CERTIFIED"
+    },
+    "git diff --check": {
+      "result": "PASS"
+    },
+    "wrangler_dry_run": {
+      "result": "PASS; exit 0, dry-run only",
+      "version": "4.130.0",
+      "assets": 210,
+      "upload_bytes": "536.88 KiB / gzip 130.84 KiB",
+      "deploy_started": false,
+      "warning": "Read-only /home/agent Wrangler log path produced EROFS warning; packaging completed and command exited 0."
+    }
+  },
+  "cloudflare_read_only_state": {
+    "deployment_id": "1d0c3ea9-12c0-4664-bae2-e9d364a4b417",
+    "worker_version_id": "05d79636-5986-4a1a-8596-2562c95aae80",
+    "traffic_percent": 100,
+    "verification": "Cloudflare Workers Deployments API GET"
+  },
+  "production_d1_preflight_previous_read_only": {
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "queries": 5,
+    "migration_rows": 39,
+    "latest_migration": "0033_forms_submission_uploads.sql",
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "production_data_or_r2_mutation_this_run": false
+  },
+  "release": {
+    "explicit_user_authorization": "GRANTED",
+    "runtime_commit": "NOT_CREATED",
+    "normal_fast_forward_push": "NOT_DONE",
+    "worker_build_or_deployment": "NOT_STARTED",
+    "changed_asset_production_hashes": "NOT_CHECKED",
+    "billing_usage_read": "BLOCKED_HTTP_403",
+    "blocker": "GET /accounts/{account_id}/billable-usage/info returned 403 Authentication error; Billing usage/included quota cannot be confirmed with the connected Cloudflare permissions. Workers standard/null limits is not proof of zero cost. Canonical 0 Ft gate blocks a potentially billable runtime push/build/deploy until a verified free-quota/current-usage proof is available."
+  },
+  "acceptance": {
+    "EDT_010": "TARGETED_LOCAL_AUTOMATED_ACCEPTANCE_PASS; production release pending",
+    "D06": "OPEN / NOT CERTIFIED",
+    "full_D_block": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_physical_acceptance": "DEFERRED_UNTIL_COMPLETE_EDITOR"
+  }
+}

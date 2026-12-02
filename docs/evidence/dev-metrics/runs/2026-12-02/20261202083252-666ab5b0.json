@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261202083252-666ab5b0",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-02T08:32:52.709Z",
+  "finished_at": "2026-12-02T08:33:14.797Z",
+  "wall_seconds": 22,
+  "paused_seconds": 0,
+  "measured_seconds": 22,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Full Forms and Editor unit suites passed on the local candidate; refreshed the release-gate evidence. Runtime release remains blocked on Billing Read/free-quota proof.",
+  "evidence": [
+    "docs/evidence/editor-release-free-quota-access-2026-12-02.json",
+    "docs/evidence/editor-d06-web020-edt010-canvas-alignment-2026-12-02.json",
+    "docs/evidence/editor-d06-web020-upload-idempotency-race-2026-12-02.json"
+  ],
+  "checks": "npm run test:forms 7/7; npm run test:editor 25/25, preferences 12/12, runner 4/4; JSON parse; canonical plan; plan contract 17/17; traceability 396/396; active cursor; diff check",
+  "started_revision": "3e37cf504f9fd3bd4cedab7dd6ea19461d9a1783",
+  "finished_revision": "3e37cf504f9fd3bd4cedab7dd6ea19461d9a1783",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

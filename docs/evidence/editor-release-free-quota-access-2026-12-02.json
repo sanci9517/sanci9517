@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "evidence_type": "editor-release-free-quota-access-audit",
-  "observed_at_utc": "2026-12-02T08:28:45Z",
+  "observed_at_utc": "2026-12-02T08:32:52Z",
   "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
   "plan_item": "77.44.7.D / D-06 / release gate",
   "branch": "v2/foundation",
@@ -124,6 +124,14 @@
     "active_point_audit": "PASS; 77.44.7.D open, 149 partial source / 247 unverified",
     "diff_checks": "PASS git diff --check and cached diff check",
     "hosted_ci_for_local_candidate": "NOT RUN; candidate source is not on remote branch",
-    "release_smoke": "NOT RUN; no release attempted"
-  }
+    "release_smoke": "NOT RUN; no release attempted",
+    "full_forms_unit_route_suite": "PASS 7/7 test files via npm run test:forms",
+    "full_editor_unit_suite": "PASS 25/25 test files via npm run test:editor",
+    "editor_preferences": "PASS 12/12",
+    "editor_test_runner_contract": "PASS 4/4 Linux subreaper tests",
+    "targeted_browser_acceptance": "PASS; EDT-010 1/1 and canvas keyboard move 4/4, documented in docs/evidence/editor-d06-web020-edt010-canvas-alignment-2026-12-02.json",
+    "forms_browser_acceptance": "PASS 25/25, documented in docs/evidence/editor-d06-web020-upload-idempotency-race-2026-12-02.json",
+    "qualification": "All results are for the unpushed local candidate, not an exact-SHA hosted CI run or production acceptance."
+  },
+  "remote_evidence_commit_pending": "Documentation/evidence only; runtime deployment still blocked. This file will be fast-forwarded with [skip ci] after validation."
 }
