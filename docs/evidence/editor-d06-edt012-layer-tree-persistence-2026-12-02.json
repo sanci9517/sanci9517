@@ -3,7 +3,7 @@
   "kind": "scoped-runtime-feature-and-release-evidence",
   "plan_cursor": "77.44.7.D",
   "feature": "EDT-012 per-account, per-page layer-tree collapse persistence",
-  "status": "IMPLEMENTED_LOCALLY; EXACT_SHA_RELEASE_PENDING",
+  "status": "RUNTIME_RELEASED; EXACT_SHA_EDITOR_CORE_CI_PENDING",
   "implementation": {
     "summary": "Persists bounded layer-tree collapse state in the existing authenticated editor preferences API, keyed by page and guarded by its independent field revision. Empty containers are non-expandable, stale/leaf IDs are pruned, the preference remains outside the Page Model, and sync failure leaves the current view intact.",
     "invariants": [
@@ -52,20 +52,42 @@
   },
   "git": {
     "base_sha": "a6ff523dad0ac150d46972fb071e9d2e72a2f498",
+    "release_commit": "0819c7f55ad9d74a194aa5177e1f8985cdb576a9",
     "verified_remote_branch": "v2/foundation",
-    "working_checkout": "detached at verified branch SHA; runtime, tests, and evidence are local and not yet committed",
-    "release_commit": "PENDING",
-    "push": "PENDING",
-    "exact_sha_hosted_ci": "PENDING"
+    "push": "verified by GitHub branch API; branch head exactly matches release_commit",
+    "working_checkout": "detached at release commit while read-only; plan/evidence follow-up tracked separately",
+    "exact_sha_hosted_ci": "Editor Core in_progress; 5/6 required workflows succeeded at 2026-12-02T15:07:21Z"
   },
   "production": {
-    "current_source_sha": "a6ff523dad0ac150d46972fb071e9d2e72a2f498",
-    "current_deployment_id": "db7332cd-abec-485b-a6a7-7d5e1cc6eb38",
-    "current_worker_version_id": "e04eb488-130c-45f0-80cd-4c0286e23da3",
-    "current_worker_traffic_percent": 100,
-    "current_health_smoke": "HTTP 200 verified for the currently deployed source before EDT-012 changes; not evidence for the new source",
-    "edt012_runtime_deployed": false,
-    "changed_public_asset_hashes_for_edt012": "PENDING_AFTER_RELEASE"
+    "origin": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev",
+    "source_sha": "0819c7f55ad9d74a194aa5177e1f8985cdb576a9",
+    "deployment_id": "62a22928-18a7-4567-8e9e-8c26f6c4ba00",
+    "worker_version_id": "1417daf3-cd6b-4a15-b3f8-83b0a4de690f",
+    "worker_version_number": 4293,
+    "worker_traffic_percent": 100,
+    "health": {
+      "url": "/api/health?release=0819c7f55ad9d74a194aa5177e1f8985cdb576a9",
+      "http_status": 200,
+      "body": {
+        "ok": true,
+        "service": "sanci9517-streamer-brand",
+        "version": "2.0.0",
+        "server": "cloudflare-worker"
+      }
+    },
+    "changed_public_asset_hashes": {
+      "/editor-v2/index.html": {
+        "http_status": 200,
+        "sha256": "3e92c23b28358e6e30b47ffca2ada8b89c962f895937b9695394e98481feb15b"
+      },
+      "/editor-v2/app.js?v=20261202-edt012-layer-tree-persistence-v1": {
+        "http_status": 200,
+        "sha256": "f443b0b54e80226fe41f58b41afb8e80677e501c0007848d29c6e4fcf5762c7f"
+      }
+    },
+    "source_smoke_run": 46908832019,
+    "changed_public_asset_hashes_match_source": true,
+    "current_deployment_verified_by_read_only_cloudflare_api_get": true
   },
   "cost": {
     "new_paid_cost_huf": 0,
@@ -81,5 +103,37 @@
     "save_publish_separation": "preserved"
   },
   "development_session": "docs/evidence/dev-metrics/runs/2026-12-02/20261202144406-217a69f0.json",
-  "observed_at_utc": "2026-12-02T14:53:25Z"
+  "observed_at_utc": "2026-12-02T15:07:21Z",
+  "ci": {
+    "required_exact_sha_workflows": {
+      "F0 baseline checks": {
+        "run_id": 46908832031,
+        "conclusion": "success"
+      },
+      "Editor Core Test": {
+        "run_id": 46908831981,
+        "status": "in_progress",
+        "current_step": "Run Editor browser layout regression",
+        "conclusion": null
+      },
+      "Production Worker source smoke": {
+        "run_id": 46908832019,
+        "conclusion": "success"
+      },
+      "Canonical Creator Platform Plan": {
+        "run_id": 46908831997,
+        "conclusion": "success"
+      },
+      "Canonical Plan Active Point Audit": {
+        "run_id": 46908831940,
+        "conclusion": "success"
+      },
+      "Twitch Integration Check": {
+        "run_id": 46908831952,
+        "conclusion": "success"
+      }
+    },
+    "complete_workflow_set": "5 of 6 workflows SUCCESS; Editor Core remains IN_PROGRESS and no all-CI pass is claimed",
+    "observed_at_utc": "2026-12-02T15:07:21Z"
+  }
 }
