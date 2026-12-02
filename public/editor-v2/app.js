@@ -1976,6 +1976,14 @@ function handleLayerDrop(id,event,row){event.preventDefault();const current=page
 function handleMobileLayerDragStart(id,event,handle){if(event.pointerType!=='touch')return;event.preventDefault();event.stopPropagation();const current=page();const node=current?getNode(current,id):null;if(!node||node.id===current?.rootId||isNodeEffectivelyLocked(current,node))return;clearMobileHierarchyDrag();mobileHierarchyDrag.nodeId=id;mobileHierarchyDrag.startX=event.clientX;mobileHierarchyDrag.startY=event.clientY;mobileHierarchyDrag.suppressClick=true;handle.classList.add('armed');mobileHierarchyDrag.timer=setTimeout(()=>{mobileHierarchyDrag.timer=null;mobileHierarchyDrag.active=true;const row=handle.closest('.layer-row');row?.classList.add('mobile-dragging')},450)}
 function handleMobileLayerDragMove(event){if(event.pointerType!=='touch'||!mobileHierarchyDrag.nodeId)return;event.preventDefault();event.stopPropagation();const dx=Math.abs(event.clientX-mobileHierarchyDrag.startX);const dy=Math.abs(event.clientY-mobileHierarchyDrag.startY);if(!mobileHierarchyDrag.active){if(dx>10||dy>10){clearMobileHierarchyDrag();return}return}const row=document.elementFromPoint(event.clientX,event.clientY)?.closest('.layer-row');const targetId=row?.dataset.nodeId;const current=page();const action=current&&targetId?resolveLayerDrop(current,mobileHierarchyDrag.nodeId,targetId):null;document.querySelectorAll('.layer-row.mobile-drag-over').forEach(el=>el.classList.remove('mobile-drag-over'));if(action){mobileHierarchyDrag.overId=targetId;row.classList.add('mobile-drag-over')}else mobileHierarchyDrag.overId=null}
 function handleMobileLayerDragEnd(event){if(event.pointerType!=='touch')return;event.preventDefault();event.stopPropagation();const current=page();const sourceId=mobileHierarchyDrag.nodeId;const targetId=mobileHierarchyDrag.overId;const action=current&&sourceId&&targetId?resolveLayerDrop(current,sourceId,targetId):null;const wasActive=mobileHierarchyDrag.active;clearMobileHierarchyDrag();if(wasActive&&action){event.preventDefault();command(action.type,action.payload)}}
+function duplicateLayer(id){
+  if(!state||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return false;
+  const current=page(),node=current&&getNode(current,id);
+  if(!node||node.id===current.rootId||isNodeEffectivelyLocked(current,node)){setStatus('A gyökér vagy zárolt réteg nem másolható.');return false}
+  const duplicated=command('element.duplicate',{nodeId:id});
+  if(duplicated)setStatus('A réteg és al-fája bekerült a piszkozatba — mentés szükséges.');
+  return duplicated;
+}
 function beginLayerRename(id){
   if(!flushLayerRename())return false;
   const current=page();
@@ -2184,6 +2192,16 @@ function renderLayers({focusId=null}={}){
         if(command('element.visibility.set',{nodeId:id,device:state.viewport.device,visible:!visible})){renderCanvas();renderLayers();setStatus('Nem mentett módosítás');syncPublishControls()}
       };
       entry.append(toggle);
+      const duplicate=document.createElement('button');
+      duplicate.type='button';
+      duplicate.className='layer-duplicate';
+      duplicate.dataset.nodeId=id;
+      duplicate.textContent='⧉';
+      duplicate.setAttribute('aria-label',`Réteg másolása: ${node.name||node.type}`);
+      duplicate.title=locked?(inheritedLock?'A zárolt tároló része; a szülő feloldása után másolható':'A zárolt elem nem másolható'):'Réteg és teljes al-fája másolása a piszkozatba';
+      duplicate.disabled=locked;
+      duplicate.onclick=event=>{event.preventDefault();event.stopPropagation();if(!duplicate.disabled)duplicateLayer(id)};
+      entry.append(duplicate);
     }
     if(childGroup){
       entry.append(childGroup);

@@ -41,9 +41,9 @@ test('server-rejected unsupported Publish selects the node, gives recovery guida
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
   t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
-  const editor=await browser.newPage({viewport:{width:1366,height:900}}),errors=[],dialogs=[];
+  const editor=await browser.newPage({viewport:{width:1366,height:900}}),errors=[],dialogs=[];let acceptDeletionConfirmation=false;
   editor.on('pageerror',error=>errors.push(error.message));
-  editor.on('dialog',async dialog=>{dialogs.push(dialog.type);await dialog.dismiss()});
+  editor.on('dialog',async dialog=>{dialogs.push(dialog.type());if(acceptDeletionConfirmation){acceptDeletionConfirmation=false;await dialog.accept()}else await dialog.dismiss()});
   await editor.goto(`http://127.0.0.1:${server.address().port}/editor-v2/index.html`);
   await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Mentve');
   assert.equal(await editor.locator('#publish').isEnabled(),true,'a persisted but unpublished draft remains eligible for a server-side Publish attempt');
@@ -97,6 +97,7 @@ test('server-rejected unsupported Publish selects the node, gives recovery guida
   await editor.evaluate(()=>window.sanciEditor.openPanel('right'));
   const deleteAction=editor.locator('#inspectorBody .danger-action');
   await deleteAction.waitFor();
+  acceptDeletionConfirmation=true;
   await deleteAction.click();
   await editor.waitForFunction(id=>!document.querySelector(`#layersTree .layer-row[data-node-id="${CSS.escape(id)}"]`),input.id);
   releaseStalePublish();
@@ -105,5 +106,5 @@ test('server-rejected unsupported Publish selects the node, gives recovery guida
     'a stale server rejection must not point to an unsupported node removed after the request was submitted');
   assert.match(await editor.locator('#saveStatus').textContent(),/ellenőrizd a mostani piszkozatot, majd külön próbáld újra/);
   assert.equal(await editor.locator('#publish').isEnabled(),true,'the edited draft remains explicitly publishable after stale rejection feedback');
-  assert.deepEqual(dialogs,[],'stale Publish feedback is non-blocking');
+  assert.deepEqual(dialogs,['confirm'],'only the deliberate subtree-delete confirmation opens a blocking dialog');
 });

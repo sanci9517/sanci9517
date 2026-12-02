@@ -1,0 +1,92 @@
+{
+  "schema_version": 1,
+  "kind": "scoped-runtime-feature-and-release-evidence",
+  "plan_cursor": "77.44.7.D",
+  "feature": "EDT-011 direct layer duplication",
+  "status": "IMPLEMENTED_LOCALLY; RELEASE_PENDING",
+  "implementation": {
+    "summary": "Adds a discoverable one-step Layers action that duplicates a non-root, unlocked node and its full subtree through the existing element.duplicate Page Model command/history path.",
+    "invariants": [
+      "page root is not duplicable through this action",
+      "locked and inherited-locked nodes disable the action",
+      "fresh IDs are assigned to cloned descendants",
+      "internal interaction references are remapped to cloned nodes",
+      "same-site media asset references are preserved without copying the object",
+      "Undo and Redo operate on the draft only",
+      "Save persists the draft without changing the public snapshot",
+      "Publish remains a distinct explicit operation",
+      "mobile target is at least 44 by 44 CSS pixels"
+    ],
+    "third_party_code": "None imported; reused the repository's existing typed Page Model, duplicate command, history and renderer."
+  },
+  "checks": {
+    "node --test tests/browser/editor-layer-duplicate.test.js": "PASS; 1/1 Chromium test",
+    "node --test tests/browser/editor-element-insertion.test.js": "PASS; 8/8 Chromium tests",
+    "npm run test:editor": "PASS; 26/26 files, preferences 12/12, runner 4/4",
+    "npm run typecheck": "PASS",
+    "npm run test:web013:migration-gate": "PASS",
+    "python3 tests/plan-contract.test.py": "PASS; 17 tests",
+    "python3 scripts/check-canonical-plan.py": "PASS; 13 plan parts and 396 feature mappings; acceptance remains NOT CERTIFIED",
+    "python3 scripts/build-feature-traceability.py --check": "PASS; 396 source mappings",
+    "python3 scripts/audit-active-plan-point.py": "PASS; cursor remains 77.44.7.D; functional acceptance NOT CERTIFIED",
+    "git diff --check": "PASS",
+    "npm run test:editor:layout": "PARTIAL/INTERRUPTED; first 5/65 browser files completed successfully and 2/5 tests in the 6th file completed before local interruption; remaining files are assigned to exact-SHA GitHub CI; not a suite PASS",
+    "npm run typecheck_after_full_layout": "PASS; run before local layout suite",
+    "npx wrangler deploy --dry-run": "PASS; Wrangler 4.130.0, 210 assets, 536.95 KiB / gzip 130.85 KiB; dry-run only; default read-only log path returned EROFS warning",
+    "node --check public/editor-v2/app.js and test": "PASS",
+    "tests/browser/editor-publish-unsupported-recovery.test.js": "PASS; 1/1 after accepting only the deliberate delete confirmation; repairs old parent CI timeout"
+  },
+  "preflight": {
+    "cloudflare_build_minutes_checked_at_utc": "2026-12-02T14:20:00Z",
+    "has_reached_build_minutes_limit": false,
+    "production_d1_read_only_query_at_utc": "2026-12-02T14:20:00Z",
+    "production_d1_database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "latest_migration": "0033_forms_submission_uploads.sql",
+    "page_rows": 11,
+    "editor_revision_rows": 325,
+    "media_rows": 27,
+    "schedule_rows": 5,
+    "rows_read": 546,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "integrity": "quick_check=ok; foreign_key_check returned zero rows",
+    "statements": "3 SQL SELECT-only queries: sqlite_master table names, latest d1_migrations marker and scoped table COUNT union; no PRAGMA or D1 mutation",
+    "r2_operation": false
+  },
+  "git": {
+    "worktree_base_sha": "021ccadc631371458c2488f7dbc1915eb7ad1a13",
+    "expected_parent": "021ccadc631371458c2488f7dbc1915eb7ad1a13",
+    "current_branch": "detached checkout of the verified v2/foundation base",
+    "push": "PENDING; standard fast-forward push of verified runtime commit remains required; direct shell GitHub network is unavailable through this proxy, retrying authorized release path"
+  },
+  "production": {
+    "current_deployment_id": "59ba12de-278b-4cc4-80a8-7e4725f28411",
+    "current_worker_version_id": "7eab34c6-2b75-42ee-991c-1498923adc31",
+    "current_worker_traffic_percent": 100,
+    "current_deployed_source_sha": "021ccadc631371458c2488f7dbc1915eb7ad1a13",
+    "new_feature_deployed": false,
+    "health_and_changed_asset_verification": "PENDING_AFTER_RELEASE"
+  },
+  "ci": {
+    "prior_editor_core_run_id": 46895456781,
+    "prior_editor_core_head_sha": "021ccadc631371458c2488f7dbc1915eb7ad1a13",
+    "prior_editor_core_status": "COMPLETED / FAILURE; at tests/browser/editor-publish-unsupported-recovery.test.js line 101 the deletion confirmation was dismissed, making the test await a deleted row for 30 seconds; that test now explicitly accepts the intentional confirmation and passes locally 1/1",
+    "new_exact_sha_ci": "PENDING; must run after fast-forward push"
+  },
+  "cost": {
+    "authorized_new_paid_cost_huf": 0,
+    "invoice_level_billing": "UNVERIFIED; billing API access returned 403 previously",
+    "known_free_build_limit_reached": false
+  },
+  "scope": {
+    "EDT_011": "OPEN; this evidence covers direct duplication only; invalid-drop matrix remains open",
+    "D_06": "OPEN / NOT CERTIFIED",
+    "full_D": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "manual_physical_acceptance": "DEFERRED until full Editor scope is implemented",
+    "save_publish_separation": "preserved"
+  },
+  "observed_at_utc": "2026-12-02T14:20:00Z",
+  "development_session": "docs/evidence/dev-metrics/runs/2026-12-02/20261202135730-f4581a07.json"
+}

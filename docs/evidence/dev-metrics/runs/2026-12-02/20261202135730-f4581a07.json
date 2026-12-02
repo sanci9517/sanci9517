@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261202135730-f4581a07",
+  "task": "77.44.7.D-EDT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-02T13:57:30.995Z",
+  "finished_at": "2026-12-02T14:25:25.026Z",
+  "wall_seconds": 1674,
+  "paused_seconds": 0,
+  "measured_seconds": 1674,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Implemented and locally verified one-step accessible layer subtree duplication; discovered and fixed the stale browser deletion-confirmation test from the prior exact-parent CI failure. Runtime release and new exact-SHA CI remain pending.",
+  "evidence": [
+    "docs/evidence/editor-d06-edt011-layer-duplicate-2026-12-02.json"
+  ],
+  "checks": "targeted Chromium 2/2; layer insertion Chromium 8/8; Editor unit 26/26, preferences 12/12, runner 4/4; typecheck PASS; migration gate PASS; canonical/plan/crosswalk PASS; dry-run PASS; wide layout suite interrupted and prior exact-parent CI failed then test fix verified locally",
+  "started_revision": "021ccadc631371458c2488f7dbc1915eb7ad1a13",
+  "finished_revision": "021ccadc631371458c2488f7dbc1915eb7ad1a13",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -7,7 +7,7 @@
   "branch": "v2/foundation",
   "base_commit": "153b44a904ca66eaa5cd8a97a6bb36c2bf062bbb",
   "implementation": {
-    "status": "PARTIALLY_IMPLEMENTED; targeted local browser acceptance passed; not yet pushed, hosted-CI-tested, or deployed",
+    "status": "PARTIALLY IMPLEMENTED; exact-source Cloudflare Build/deployment and production health/asset verification passed; exact-SHA GitHub Editor Core CI is still in progress",
     "changes": [
       "Canvas, keyboard/multi-selection, and Inspector deletion now confirm the full descendant subtree before mutation.",
       "Cancel does not mutate or submit a draft request; accepted deletion uses the existing command/history path.",
@@ -85,14 +85,14 @@
   },
   "limitations": {
     "broad_editor_layout_run": "An earlier full npm run test:editor:layout attempt was interrupted before completion; it is not claimed as passed. This source has only the five-case editor-layout.test.js suite recorded above.",
-    "exact_sha_hosted_ci": "NOT RUN for this source yet",
-    "production_release": "NOT STARTED for this source yet",
+    "exact_sha_hosted_ci": "COMPLETED / FAILURE; Editor Core run 46895456781 failed in editor-publish-unsupported-recovery.test.js at line 101 because the test dismissed the new explicit subtree-deletion confirm dialog; the test was updated to accept that intentional confirm and passed 1/1 locally in the follow-up source. New exact-SHA CI is pending for the combined source.",
+    "production_release": "Exact source was fast-forwarded and is live at 100% Worker traffic; health and changed asset hashes verified. Full D-06 and Editor remain incomplete.",
     "remaining_edt011": "duplicate/reorder/reparent UI, full cross-parent/cycle/locked/asset-reference matrix and other hierarchy edge cases remain open",
     "remaining_editor_scope": "EDT-011, D-06, D-01–D-07, full D and the complete Visual Editor remain OPEN / NOT CERTIFIED"
   },
   "cost_and_production": {
-    "new_cost_so_far": "0 Ft; local tests only",
-    "cloudflare_build_allowance_checked_at_utc": "2026-12-02T13:35:40Z",
+    "new_cost_so_far": "0 Ft; user-authorized Cloudflare Build/deploy used existing non-paid allowance; live build-minute limit was not reached. GitHub CI runs on public repo. Invoice API remains unavailable.",
+    "cloudflare_build_allowance_checked_at_utc": "2026-12-02T13:48:00Z",
     "has_reached_build_minutes_limit": false,
     "billing_invoice_api": "unavailable (403); no invoice-level claim",
     "production_d1_preflight": "The prior release preflight was SELECT-only. A new preflight is required before any production release.",
@@ -117,5 +117,44 @@
       "note": "An older source; failure was in the prior layout job and is not the CI result for this change."
     }
   },
-  "observed_at_utc": "2026-12-02T13:52:00Z"
+  "observed_at_utc": "2026-12-02T13:50:00Z",
+  "release": {
+    "user_authorization": "GRANTED",
+    "runtime_commit": "021ccadc631371458c2488f7dbc1915eb7ad1a13",
+    "normal_fast_forward_push": "PASS; v2/foundation now points to exact runtime commit with parent 153b44a904ca66eaa5cd8a97a6bb36c2bf062bbb",
+    "cloudflare_build_uuid": "6ea61c97-ec8b-4ec2-a228-603cbacc7d8a",
+    "cloudflare_build_outcome": "SUCCESS; exact commit 021ccadc631371458c2488f7dbc1915eb7ad1a13; build command npm run typecheck; deploy command npm run deploy:safe",
+    "worker_deployment_id": "59ba12de-278b-4cc4-80a8-7e4725f28411",
+    "worker_version_id": "7eab34c6-2b75-42ee-991c-1498923adc31",
+    "worker_traffic_percent": 100,
+    "production_health": "PASS; direct HTTPS GET /api/health?release=021ccadc631371458c2488f7dbc1915eb7ad1a13 returned HTTP 200 on sanci9517-streamer-brand.sandor-bogadi95.workers.dev",
+    "production_asset_hashes": {
+      "/editor-v2/app.js": {
+        "sha256": "0fb43916eee1d5107a5841b88b0b0e3308831eab2420a9adf774b66486433d3a",
+        "matches_local": true
+      },
+      "/editor-v2/editor-refresh.css": {
+        "sha256": "d5092b8037daeed1b8726de300c1797d032915c6da254a16c390d0025dc810e1",
+        "matches_local": true
+      }
+    },
+    "exact_sha_hosted_ci": "COMPLETED / FAILURE for parent source 021ccadc631371458c2488f7dbc1915eb7ad1a13; browser layout test stale after the explicit deletion-confirm prompt change; fixed in current source, exact-SHA rerun pending push",
+    "cloudflare_free_build_minutes_limit": "not reached on fresh GET at 2026-12-02 13:48 UTC",
+    "production_d1_preflight": "PASS; SELECT-only, 4 queries, 393 rows read, 0 rows written, 0 changes; latest marker 0033_forms_submission_uploads.sql",
+    "production_data_or_r2_mutation": false,
+    "billing_read_invoice": "UNAVAILABLE (HTTP 403); no invoice-level claim"
+  },
+  "cloudflare_build_allowance_checked_at_utc": "2026-12-02T14:20:00Z",
+  "has_reached_build_minutes_limit": false,
+  "latest_select_only_d1_preflight": {
+    "observed_at_utc": "2026-12-02T14:20:00Z",
+    "queries": 3,
+    "rows_read": 546,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "latest_migration": "0033_forms_submission_uploads.sql",
+    "query_scope": "sqlite_master names, latest d1_migrations row, scoped table counts; SELECT-only"
+  },
+  "production_d1_preflight": "Fresh at 2026-12-02T14:20:00Z; 3 SELECT-only queries, 546 rows read, 0 writes/changes; latest marker 0033_forms_submission_uploads.sql"
 }
