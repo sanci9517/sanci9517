@@ -30,7 +30,7 @@ test('real Inspector layout survives selection, undo, save/reload and separate p
   const flexItemId=model.selection.primaryId;
   execute(model,{type:'element.add',payload:{type:NODE_TYPES.TEXT,parentId:model.document.pages[pageId].rootId,props:{text:'Offset item'}}});
   const offsetId=model.selection.primaryId;
-  execute(model,{type:'element.add',payload:{type:NODE_TYPES.BUTTON,parentId:rootId,authored:true,props:{text:'Default CTA',href:'#default-cta'}}});
+  execute(model,{type:'element.add',payload:{type:NODE_TYPES.BUTTON,parentId:rootId,name:'Default CTA',authored:true,props:{text:'Default CTA',href:'#default-cta'}}});
   const buttonId=model.selection.primaryId;
   execute(model,{type:'element.add',payload:{type:NODE_TYPES.LINK,parentId:rootId,authored:true,props:{text:'Default link',href:'/default-link'}}});
   const linkId=model.selection.primaryId;
@@ -100,6 +100,29 @@ test('real Inspector layout survives selection, undo, save/reload and separate p
   // Authored defaults are visible in the style Inspector even before users
   // persist an explicit style override. Merely selecting a node stays pure.
   await select(buttonId);
+  // Canvas, Layers and Inspector are projections of the same canonical
+  // selection. Switching the Layers panel (including its narrow/mobile tab
+  // presentation) must not reset or cross-contaminate the selected Page Model
+  // node.
+  const selectionNode=editor.locator(`.node[data-node-id="${buttonId}"]`);
+  const selectionLayer=editor.locator(`.layer-row[data-node-id="${buttonId}"]`);
+  const assertEditorSurfacesShareSelection=async context=>{
+    assert.equal(await selectionNode.evaluate(node=>node.classList.contains('selected')),true,`${context}: Canvas selection remains active`);
+    assert.equal(await selectionLayer.getAttribute('aria-selected'),'true',`${context}: Layers exposes the same selected ID`);
+    assert.equal(await selectionLayer.evaluate(layer=>layer.classList.contains('active')),true,`${context}: Layers primary selection remains active`);
+    assert.equal(await editor.locator('#inspectorBody .inspector-selection b').textContent(),'Default CTA',`${context}: Inspector resolves the selected Canvas node`);
+  };
+  await assertEditorSurfacesShareSelection('Canvas → Layers → Inspector');
+  await editor.locator('#leftTabLayers').click();
+  await selectionLayer.click();
+  await assertEditorSurfacesShareSelection('Layers → Canvas → Inspector');
+  await editor.setViewportSize({width:390,height:844});
+  await editor.locator('#leftTabElements').click();
+  await editor.locator('#leftTabLayers').click();
+  await assertEditorSurfacesShareSelection('mobile panel switch → Layers → Inspector');
+  await editor.setViewportSize({width:1366,height:900});
+  if(await editor.locator('#rightDock').evaluate(dock=>dock.classList.contains('closed')))await editor.locator('#openInspector').click();
+  await editor.locator('.inspector-tabs [role="tab"]').first().waitFor({state:'visible'});
   const inspectorTablist=editor.locator('.inspector-tabs');
   const inspectorTabs=inspectorTablist.locator('[role="tab"]');
   const inspectorTabPanel=editor.locator('#inspectorBody');

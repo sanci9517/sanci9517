@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "kind": "scoped-editor-acceptance-evidence",
+  "plan_cursor": "77.44.7.D",
+  "feature": "EDT-013 canvas/layers/Inspector selection projection across responsive panel switches",
+  "status": "TARGETED_CHROMIUM_ACCEPTANCE_PASS; FULL_EDT013_OPEN",
+  "source_sha_for_existing_runtime": "0819c7f55ad9d74a194aa5177e1f8985cdb576a9",
+  "test_commit_candidate": "test-only; pending docs/test evidence fast-forward",
+  "test_file": "tests/browser/editor-inspector-lifecycle.test.js",
+  "acceptance_slice": {
+    "canvas_to_layers_to_inspector": "PASS: selected Canvas node class, layer tree aria-selected/active primary and Inspector heading identify the same authored node ID",
+    "layers_to_canvas_to_inspector": "PASS: selecting the existing layer row keeps all three surfaces on the same Page Model node",
+    "mobile_panel_switch": "PASS: switching to Elements and back to Layers at 390x844 retains the same selected node and Inspector projection",
+    "save_publish": "existing lifecycle test continues to pass; selection actions do not invoke Save or Publish; separate Save and Publish assertions remain in the same real browser test"
+  },
+  "checks": {
+    "command": "CHROMIUM_PATH=/usr/bin/chromium node --test --test-concurrency=1 tests/browser/editor-inspector-lifecycle.test.js",
+    "result": "PASS; 1/1 complete Chromium lifecycle test; 165128.645 ms",
+    "syntax": "PASS through successful Node test module execution",
+    "git_diff_check": "PASS"
+  },
+  "test_diagnostics": [
+    "First sandbox attempt was blocked before browser assertions because loopback listener access was denied; rerun with authorized loopback/network access.",
+    "First authorized run corrected the fixture: the selected authored Button needed an explicit display name for a meaningful Inspector identity assertion.",
+    "The next run showed that the mobile breakpoint can close the Inspector dock; the test now explicitly restores the dock before continuing its existing desktop tab-keyboard checks. The final complete lifecycle run passed."
+  ],
+  "scope": {
+    "runtime_changed": false,
+    "worker_redeploy_required": false,
+    "production_mutation": false,
+    "EDT_013": "PARTIAL; cross-surface and 390px panel-switch slice proven; full acceptance still requires stale/page-switch, keyboard/multi-select, delete/undo and Escape consistency evidence",
+    "D_06": "OPEN / NOT CERTIFIED",
+    "full_D": "OPEN / NOT CERTIFIED",
+    "visual_editor": "OPEN / NOT CERTIFIED",
+    "save_publish_separation": "preserved"
+  },
+  "cost": {
+    "new_paid_cost_huf": 0,
+    "invoice_level_billing": "UNVERIFIED"
+  },
+  "observed_at_utc": "2026-12-02T15:15:12Z"
+}

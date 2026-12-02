@@ -1103,11 +1103,11 @@ Az alábbi rövidített kártyák mindegyike név szerint lefedi a 26.1 kötelez
 - **Függőségek:** EDT-001/006/008/012/014/035–038.
 - **UI-állapotok:** none/single/multiple, stale selection, keyboard focus, mobile multi-select, panel switch.
 - **Biztonság/adatvédelem:** csak az aktív Page Model node-jai; cross-page selection tiltása.
-- **Tesztcsomag:** core.test.js state/history selection alap; panel/canvas/touch/keyboard E2E nincs bizonyítva.
+- **Tesztcsomag:** `public/editor-v2/core.test.js` state/history selection alap; `tests/browser/editor-inspector-lifecycle.test.js` célzott Chromium lifecycle most közvetlenül ellenőrzi a Canvas → Layers → Inspector kijelölésazonosságát és a 390×844 px mobil oldalsávváltás utáni állapotot. A delete/undo/page-switch/Escape és a teljes multi-select/focus mátrix még nem teljesen bizonyított.
 - **Elfogadás:** canvas → layer → Inspector ugyanazt jelzi; delete/undo, page switch és Escape után state konzisztens.
-- **Bizonyíték:** state.js, app.js, commands.js, core.test.js; device/browser run nincs rögzítve.
+- **Bizonyíték:** `docs/evidence/editor-d06-edt013-selection-surface-sync-2026-12-02.json`; `state.js`, `app.js`, `commands.js`, `core.test.js`; célzott valós Chromium-futtatás rögzítve.
 - **Visszaállítás:** selection snapshot az undo/redo historyban; stale ID-k tisztítása tesztelendő.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; teljes selection/focus E2E.
+- **Státusz / ismert probléma / következő lépés:** PARTIALLY IMPLEMENTED / TARGETED CHROMIUM ACCEPTANCE PASS: Canvas → Layers → Inspector ugyanazt a kijelölt node-ot mutatja, és 390×844 px-en az Elemek ↔ Rétegek panelváltás után is megmarad a kijelölés; a teljes érintett Inspector lifecycle teszt 1/1 PASS. A teljes EDT-013 nyitott: page switch, Escape, törlés/Undo, többes kijelölés és billentyűzetes fókusz teljes mátrixa továbbra is bizonyítandó; a test-only commit és hosted CI még pending. A D-06, teljes D és Visual Editor OPEN / NOT CERTIFIED.
 
 #### EDT-014 — Lock/unlock és layer visibility
 - **Felhasználói eredmény:** egy réteg szerkesztése letiltható, illetve szükség esetén elrejthető.
