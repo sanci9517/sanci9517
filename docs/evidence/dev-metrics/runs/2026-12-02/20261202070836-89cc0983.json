@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261202070836-89cc0983",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-02T07:08:36.034Z",
+  "finished_at": "2026-12-02T07:29:13.807Z",
+  "wall_seconds": 1238,
+  "paused_seconds": 0,
+  "measured_seconds": 1238,
+  "status": "blocked",
+  "kind": "mixed",
+  "summary": "WEB-020 concurrent upload idempotency fix and regression passed; release held before mutation because Workers billing usage requires unavailable Billing Read permission, so zero-cost quota could not be verified.",
+  "evidence": [
+    "docs/evidence/editor-d06-web020-upload-idempotency-race-2026-12-02.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "Forms 7/7; Forms Chromium 25/25; focused concurrency 2/2; typecheck; migration gate; plan contract 17/17; canonical 13 files/396 mappings; traceability 396/396; active cursor; Wrangler dry-run 208 assets; no production deployment",
+  "started_revision": "3e37cf504f9fd3bd4cedab7dd6ea19461d9a1783",
+  "finished_revision": "3e37cf504f9fd3bd4cedab7dd6ea19461d9a1783",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

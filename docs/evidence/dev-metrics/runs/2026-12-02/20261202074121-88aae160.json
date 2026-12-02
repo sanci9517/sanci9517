@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261202074121-88aae160",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-02T07:41:21.087Z",
+  "finished_at": "2026-12-02T08:01:45.334Z",
+  "wall_seconds": 1224,
+  "paused_seconds": 0,
+  "measured_seconds": 1224,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-010 canvas alignment implemented and targeted unit/browser accepted locally; WEB-020 upload replay race fix and exact evidence persisted. Production release remains blocked because Cloudflare billing usage endpoint denied Billing Read.",
+  "evidence": [
+    "docs/evidence/editor-d06-web020-edt010-canvas-alignment-2026-12-02.json",
+    "docs/evidence/editor-d06-web020-upload-idempotency-race-2026-12-02.json",
+    "docs/evidence/feature-traceability.json"
+  ],
+  "checks": "EDT unit 7/7; EDT Chromium 1/1 + keyboard move 4/4; Forms 7/7 + upload route 1/1; typecheck; cache-bust 4/4; plan/canonical/traceability 17/17 and 396/396; Wrangler dry-run previously PASS; deployment not started (billing usage 403).",
+  "started_revision": "3e37cf504f9fd3bd4cedab7dd6ea19461d9a1783",
+  "finished_revision": "3e37cf504f9fd3bd4cedab7dd6ea19461d9a1783",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
