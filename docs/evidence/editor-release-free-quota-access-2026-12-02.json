@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "evidence_type": "editor-release-free-quota-access-audit",
-  "observed_at_utc": "2026-12-02T08:32:52Z",
+  "observed_at_utc": "2026-12-02T08:58:40Z",
   "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
   "plan_item": "77.44.7.D / D-06 / release gate",
   "branch": "v2/foundation",
@@ -65,6 +65,28 @@
         }
       },
       "interpretation": "Workers Observability product limit only; not a Worker invocation/quota or account plan proof"
+    },
+    {
+      "endpoint": "GET https://api.cloudflare.com/client/v4/accounts/{account_id}/billing/usage (environment API token)",
+      "http_status": 403,
+      "error_code": 10000,
+      "error": "Authentication error",
+      "result": "no billable usage payload; repeated through the environment-provided token without revealing it"
+    },
+    {
+      "endpoint": "GET https://api.cloudflare.com/client/v4/user/tokens/{current_token_id}",
+      "http_status": 403,
+      "error_code": 9109,
+      "error": "Unauthorized to access requested resource",
+      "result": "token policy metadata is not readable; no permission self-escalation attempted"
+    },
+    {
+      "endpoint": "GET https://api.cloudflare.com/client/v4/user/tokens/verify (environment API token)",
+      "http_status": 200,
+      "result": {
+        "status": "active"
+      },
+      "interpretation": "active token does not have permission to read token policy or account billing usage"
     }
   ],
   "official_plan_reference": {
@@ -74,7 +96,7 @@
   },
   "no_cost_gate": {
     "status": "BLOCKED_UNVERIFIED",
-    "reason": "Billing Read remains unavailable, so account plan and billable request usage cannot be read. Local candidate tests passing do not change this release gate.",
+    "reason": "Confirmed through both the Cloudflare connector and the active environment API token: Billing Read usage request returns HTTP 403 (code 10000). Token verify is active, but token policy introspection returns HTTP 403 (code 9109). No available permission path can establish account Workers plan/current usage without owner reconnecting a Billing Read-capable Cloudflare connection.",
     "user_release_authorization": "GRANTED; does not replace the explicit 0 Ft usage/quota proof",
     "required_next_action": "Reconnect the Cloudflare app with Billing Read access, then read the current usage/plan and verify the included free quota before runtime push/build/deploy. Do not send API tokens or payment data in chat."
   },
@@ -94,13 +116,8 @@
     "manual_physical_acceptance": "DEFERRED until complete Editor scope"
   },
   "latest_remote_docs_commit": {
-    "sha": "15abb4d87abc340718339cd78e8bbefe10739634",
-    "parent_sha": "3e37cf504f9fd3bd4cedab7dd6ea19461d9a1783",
-    "message": "[skip ci] docs: record release quota access blocker",
-    "diff_files": [
-      "docs/evidence/editor-release-free-quota-access-2026-12-02.json",
-      "docs/evidence/dev-metrics/runs/2026-12-02/20261202081426-91b62952.json"
-    ],
+    "sha": "5e48892a118cdf88aa9750eefff0484c928e68f0",
+    "branch": "v2/foundation",
     "verified_fast_forward": true,
     "worker_deploy_after_commit": false
   },
