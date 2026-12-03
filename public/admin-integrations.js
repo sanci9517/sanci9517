@@ -249,13 +249,23 @@
         unavailable: "A Twitch OAuth-végpont jelenleg nem érhető el.",
         ready: ""
       };
+      const appAuthFailureMessages = {
+        network_timeout: "A Worker 4 másodpercen belül nem kapott választ a Twitch OAuth-végponttól.",
+        network_error: "A Worker hálózati hibával nem érte el a Twitch OAuth-végpontot.",
+        invalid_json: "A Twitch OAuth-végpont nem JSON-választ adott.",
+        invalid_token_response: "A Twitch OAuth-válaszból hiányzik az érvényes app-token adat."
+      };
+      const authFailure = diagnostics?.appAuthFailureDetail;
+      const safeHttpFailure = typeof authFailure === "string" && /^http_[1-5]\d\d$/u.test(authFailure)
+        ? `A Twitch OAuth HTTP ${authFailure.slice(5)} választ adott.` : "";
       const failedMetrics = Object.entries(diagnostics?.metrics || {})
         .filter(([, value]) => !["available", "empty", "live", "not_listed", "permission_required"].includes(value))
         .map(([name, value]) => `${({ live: "Élő adat", videos: "VOD-ok", clips: "Klipek", followers: "Követők", subscriptions: "Feliratkozók" })[name] || "Twitch-adat"}: ${aggregateFailure(value)}`);
       reconnect.hidden = ![data?.followers?.status, data?.subscriptions?.status].some(value => ["user_token_unavailable", "authorization_failed", "access_denied"].includes(value));
       if (diagnostics && diagnostics.status !== "ok") {
         const cause = appAuthMessages[diagnostics.appAuth] || "";
-        const issues = [...(cause ? [cause] : []), ...failedMetrics];
+        const authDetail = appAuthFailureMessages[authFailure] || safeHttpFailure;
+        const issues = [...(cause ? [cause] : []), ...(authDetail ? [authDetail] : []), ...failedMetrics];
         const detail = issues.length ? ` ${issues.join(" ")}` : "";
         statusText.textContent = data?.freshness === "stale"
           ? `Az adatfrissítés nem volt teljes (${attemptedWhen}). A korábbi adatok jelennek meg (${when}).${detail}`

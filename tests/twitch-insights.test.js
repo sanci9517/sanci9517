@@ -148,13 +148,16 @@ test('a failed manual Twitch refresh preserves the last good data but reports it
 
 test('Twitch app-auth diagnostics identify missing or rejected Worker secrets without returning provider details', async () => {
   const cases = [
-    { overrides: { clientId: '' }, expected: 'missing_client_id', fetchStatus: null },
-    { overrides: { clientSecret: '' }, expected: 'missing_client_secret', fetchStatus: null },
-    { overrides: { clientSecret: 'bad secret with spaces' }, expected: 'invalid_configuration', fetchStatus: null },
-    { overrides: {}, expected: 'credentials_rejected', fetchStatus: 401 },
-    { overrides: {}, expected: 'rate_limited', fetchStatus: 429 },
-    { overrides: {}, expected: 'invalid_response', fetchStatus: 200, body: { access_token: 'unsafe token', expires_in: 3600, token_type: 'bearer' } },
-    { overrides: {}, expected: 'unavailable', throws: true }
+    { overrides: { clientId: '' }, expected: 'missing_client_id', expectedDetail: null, fetchStatus: null },
+    { overrides: { clientSecret: '' }, expected: 'missing_client_secret', expectedDetail: null, fetchStatus: null },
+    { overrides: { clientSecret: 'bad secret with spaces' }, expected: 'invalid_configuration', expectedDetail: null, fetchStatus: null },
+    { overrides: {}, expected: 'credentials_rejected', expectedDetail: 'http_401', fetchStatus: 401 },
+    { overrides: {}, expected: 'rate_limited', expectedDetail: 'http_429', fetchStatus: 429 },
+    { overrides: {}, expected: 'unavailable', expectedDetail: 'http_503', fetchStatus: 503 },
+    { overrides: {}, expected: 'invalid_response', expectedDetail: 'invalid_json', fetchStatus: 200, invalidJson: true },
+    { overrides: {}, expected: 'invalid_response', expectedDetail: 'invalid_token_response', fetchStatus: 200, body: { access_token: 'unsafe token', expires_in: 3600, token_type: 'bearer' } },
+    { overrides: {}, expected: 'unavailable', expectedDetail: 'network_timeout', timeout: true },
+    { overrides: {}, expected: 'unavailable', expectedDetail: 'network_error', throws: true }
   ];
   for (const [index, scenario] of cases.entries()) {
     let tokenCalls = 0;
@@ -162,7 +165,9 @@ test('Twitch app-auth diagnostics identify missing or rejected Worker secrets wi
       const url = new URL(String(target));
       if (url.hostname !== 'id.twitch.tv') throw new Error('Public API should not be called without a valid app token');
       tokenCalls++;
+      if (scenario.timeout) throw Object.assign(new Error('private timeout detail'), { name: 'TimeoutError' });
       if (scenario.throws) throw new Error('mock-provider-error');
+      if (scenario.invalidJson) return new Response('private-provider-body');
       if (scenario.fetchStatus === 200) return Response.json(scenario.body);
       return new Response(JSON.stringify({ message: 'mock-provider-error' }), { status: scenario.fetchStatus });
     } });
@@ -170,8 +175,9 @@ test('Twitch app-auth diagnostics identify missing or rejected Worker secrets wi
       followerAccess: { status: 'permission_required' }, subscriptionAccess: { status: 'permission_required' } }));
   assert.equal(result.diagnostics.status, 'failed');
     assert.equal(result.diagnostics.appAuth, scenario.expected);
+    assert.equal(result.diagnostics.appAuthFailureDetail, scenario.expectedDetail);
     assert.equal(result.diagnostics.metrics.live, 'unavailable');
-    assert.doesNotMatch(JSON.stringify(result), /mock-provider-error|unsafe token|"(?:s|a|u)"/u);
+    assert.doesNotMatch(JSON.stringify(result), /mock-provider-error|private-provider-body|unsafe token|"(?:s|a|u)"/u);
     assert.equal(tokenCalls, scenario.fetchStatus === null ? 0 : 1);
   }
 });

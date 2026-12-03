@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "kind": "twitch-oauth-safe-failure-diagnostics",
+  "date": "2026-12-03",
+  "reportedBy": "user-provided screenshot",
+  "observation": {
+    "time": "2026-12-03 20:43 local screenshot time; timezone not asserted",
+    "message": "Twitch OAuth endpoint currently unavailable; live data, VODs, clips, followers and subscriptions unavailable",
+    "interpretation": "The prior manual retry fix has not restored Twitch app-token issuance. The exact upstream failure was not available from the old generic status."
+  },
+  "change": {
+    "files": [
+      "src/core/twitch-insights.ts",
+      "public/admin-integrations.js"
+    ],
+    "behavior": "Admin-only diagnostics now distinguish HTTP status, timeout, network failure, malformed JSON and malformed app-token payload.",
+    "privacy": "No provider response body, app secret, app token, user token or user identity is included in diagnostic detail.",
+    "diagnosticCategories": [
+      "http_<status>",
+      "network_timeout",
+      "network_error",
+      "invalid_json",
+      "invalid_token_response"
+    ]
+  },
+  "regressions": {
+    "tests": [
+      "tests/twitch-insights.test.js",
+      "tests/twitch-insights-route.test.js",
+      "tests/browser/admin-integrations.test.js"
+    ],
+    "unitRoute": "4/4 targeted test files PASS; full integration unit/route stage 13/13 files PASS",
+    "typecheck": "PASS",
+    "adminJsSyntax": "PASS",
+    "planContract": "17/17 PASS",
+    "featureTraceability": "396/396 PASS",
+    "browser": "BLOCKED locally before assertions: Chromium setsockopt: Operation not permitted, SIGTRAP; hosted exact-SHA result pending",
+    "deploySafeDryRun": "PASS; Wrangler 4.130.0, 293 assets, 860.69 KiB / gzip 209.83 KiB; read-only log filesystem warning, command exited 0 after dry-run",
+    "migrationSafetyGate": "PASS",
+    "adminBrowserRegression": "BLOCKED locally before assertions: Chromium setsockopt: Operation not permitted, SIGTRAP"
+  },
+  "productionPreflight": {
+    "d1Queries": [
+      "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 1",
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='site_twitch_connections'",
+      "SELECT site_id,status,scopes_json,access_token_expires_at,last_validated_at FROM site_twitch_connections WHERE site_id='site-default' LIMIT 1"
+    ],
+    "results": {
+      "lastMigrationMarker": "0034_editor_components_site_registry.sql",
+      "connectionTable": "present",
+      "siteDefaultConnectionStatus": "connected",
+      "scopes": [
+        "channel:manage:schedule",
+        "channel:read:subscriptions",
+        "moderator:read:followers"
+      ],
+      "tokenExpiresAt": "2026-12-03T22:25:04.758Z",
+      "lastValidatedAt": "2026-12-03 19:43:09"
+    },
+    "allQueriesSelectOnly": true,
+    "rowsWritten": 0,
+    "changes": 0,
+    "changedDb": false,
+    "secretValuesRead": false,
+    "migrationsApplied": false,
+    "applicationDataWritten": false,
+    "r2Operation": false
+  },
+  "release": {
+    "status": "PENDING",
+    "sourceBranch": "v2/foundation",
+    "sourceBase": "a78e47282dcb4d472af3c63f1799b1c3b7382603",
+    "wranglerDryRun": "PENDING",
+    "automaticWorkerBuild": "PENDING",
+    "deploymentAndTraffic": "PENDING",
+    "productionHealthAndAssetSmoke": "PENDING",
+    "newPaidDependency": false,
+    "newCost": "No new paid service was introduced; current billing/invoice amount is not available from this environment."
+  },
+  "remaining": [
+    "Confirm exact-SHA GitHub workflow, Worker deployment at 100% traffic, health/source smoke, and new admin asset SHA after release.",
+    "Have the signed-in owner press Statisztika frissítése after deploy and report the safe status category; this session cannot impersonate the owner's authenticated Admin browser."
+  ],
+  "costAndData": {
+    "cloudflareBuildMinutesLimitReached": false,
+    "readAt": "2026-12-03T19:54Z",
+    "billingInvoiceApi": "unavailable; no invoice-level assertion",
+    "newPaidServiceOrDependency": false,
+    "d1Mutation": false,
+    "r2Operation": false
+  }
+}

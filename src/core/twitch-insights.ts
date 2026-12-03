@@ -36,12 +36,15 @@ export type TwitchAppAuthStatus =
   | "rate_limited"
   | "invalid_response"
   | "unavailable";
+export type TwitchAppAuthFailureDetail = "network_timeout" | "network_error" | "invalid_json" | "invalid_token_response" | `http_${number}`;
 type TwitchLiveStatus = "live" | "not_listed" | TwitchProviderFailure;
 type TwitchListStatus = "available" | "empty" | TwitchProviderFailure;
 export type TwitchInsightDiagnostics = {
   status: "ok" | "partial" | "failed";
   attemptedAt: string | null;
   appAuth: TwitchAppAuthStatus;
+  /** Safe failure category only; never includes provider response bodies or credentials. */
+  appAuthFailureDetail: TwitchAppAuthFailureDetail | null;
   metrics: {
     live: TwitchLiveStatus;
     videos: TwitchListStatus;
@@ -89,7 +92,7 @@ export type TwitchInsights = {
 type Snapshot = Omit<TwitchInsights, "freshness" | "observedAt"> & { sampledAt: number };
 type CacheEntry = { snapshot: Snapshot | null; lastDiagnostics: TwitchInsightDiagnostics | null; inFlight: boolean; retryAt: number };
 type Token = { clientId: string; value: string; expiresAt: number };
-type AppTokenResult = { token: string | null; status: TwitchAppAuthStatus };
+type AppTokenResult = { token: string | null; status: TwitchAppAuthStatus; failureDetail?: TwitchAppAuthFailureDetail | null };
 type HelixResult = { ok: true; body: Record<string, unknown> } | { ok: false; status: TwitchProviderFailure };
 export type TwitchInsightsReader = {
   read(input: { clientId: string; clientSecret: string; siteId: string; connectionId?: string; broadcasterId: string; followerAccess: TwitchFollowerAccess; subscriptionAccess: TwitchSubscriptionAccess; forceRefresh?: boolean }): Promise<TwitchInsights>;
@@ -100,7 +103,7 @@ const emptyMetricStatuses: TwitchInsightDiagnostics["metrics"] = {
 };
 const unavailable: TwitchInsights = {
   freshness: "unavailable", observedAt: null,
-  diagnostics: { status: "failed", attemptedAt: null, appAuth: "unavailable", metrics: emptyMetricStatuses },
+  diagnostics: { status: "failed", attemptedAt: null, appAuth: "unavailable", appAuthFailureDetail: null, metrics: emptyMetricStatuses },
   live: { status: "unavailable", viewerCount: null, title: null, category: null, startedAt: null },
   videos: { status: "unavailable", items: [], viewsTotal: null },
   clips: { status: "unavailable", items: [], viewsTotal: null },
@@ -127,7 +130,7 @@ function appFailureForHttpStatus(httpStatus: number): TwitchAppAuthStatus {
   if (httpStatus === 429) return "rate_limited";
   return "unavailable";
 }
-function diagnosticsFor(appAuth: TwitchAppAuthStatus, metrics: TwitchInsightDiagnostics["metrics"], attemptedAt: number): TwitchInsightDiagnostics {
+function diagnosticsFor(appAuth: TwitchAppAuthStatus, metrics: TwitchInsightDiagnostics["metrics"], attemptedAt: number, appAuthFailureDetail: TwitchAppAuthFailureDetail | null = null): TwitchInsightDiagnostics {
   const publicOkay = (status: TwitchLiveStatus | TwitchListStatus) => status === "live" || status === "not_listed" || status === "available" || status === "empty";
   const checks = [publicOkay(metrics.live), publicOkay(metrics.videos), publicOkay(metrics.clips)];
   if (metrics.followers !== "permission_required") checks.push(metrics.followers === "available");
@@ -135,7 +138,7 @@ function diagnosticsFor(appAuth: TwitchAppAuthStatus, metrics: TwitchInsightDiag
   const failed = checks.filter(value => !value).length;
   return {
     status: failed === 0 ? "ok" : failed === checks.length ? "failed" : "partial",
-    attemptedAt: new Date(attemptedAt).toISOString(), appAuth, metrics
+    attemptedAt: new Date(attemptedAt).toISOString(), appAuth, appAuthFailureDetail, metrics
   };
 }
 function safeDate(value: unknown): string | null {
@@ -182,6 +185,7 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
   let tokenInFlight: { clientId: string; promise: Promise<AppTokenResult> } | null = null;
   let tokenRetryAt = 0;
   let tokenFailure: TwitchAppAuthStatus | null = null;
+  let tokenFailureDetail: TwitchAppAuthFailureDetail | null = null;
   let inFlight = 0;
   const takeCall = () => {
     const time = now();
@@ -200,26 +204,29 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
       // recovered from a transient OAuth/network failure. Keep the negative
       // cache for bad credentials and 429s so retries cannot hammer Twitch.
       const transientFailure = tokenFailure === "unavailable" || tokenFailure === "invalid_response";
-      if (!retryTransientFailure || !transientFailure) return { token: null, status: tokenFailure ?? "unavailable" };
+      if (!retryTransientFailure || !transientFailure) return { token: null, status: tokenFailure ?? "unavailable", failureDetail: tokenFailureDetail };
       tokenRetryAt = 0;
       tokenFailure = null;
+      tokenFailureDetail = null;
     }
     if (!takeCall()) return { token: null, status: "rate_limited" };
     const flight: { clientId: string; promise: Promise<AppTokenResult> } = { clientId, promise: Promise.resolve({ token: null, status: "unavailable" }) };
     tokenInFlight = flight;
     flight.promise = (async () => {
       let failure: TwitchAppAuthStatus = "unavailable";
+      let failureDetail: TwitchAppAuthFailureDetail | null = null;
       try {
         const response = await fetchImpl(TOKEN_URL, {
           method: "POST", redirect: "error", headers: { "Content-Type": "application/x-www-form-urlencoded" },
           body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, grant_type: "client_credentials" }),
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
         });
-        if (!response.ok) failure = appFailureForHttpStatus(response.status);
+        if (!response.ok) { failure = appFailureForHttpStatus(response.status); failureDetail = `http_${response.status}`; }
         else {
           let body: unknown;
-          try { body = await response.json() as unknown; } catch { failure = "invalid_response"; body = null; }
-          if (body && typeof body === "object" && !Array.isArray(body)) {
+          let invalidJson = false;
+          try { body = await response.json() as unknown; } catch { failure = "invalid_response"; failureDetail = "invalid_json"; invalidJson = true; }
+          if (!invalidJson && body && typeof body === "object" && !Array.isArray(body)) {
             const result = body as { access_token?: unknown; expires_in?: unknown; token_type?: unknown };
             if (typeof result.access_token === "string" && /^[A-Za-z0-9_.-]{1,2048}$/.test(result.access_token) &&
                 typeof result.expires_in === "number" && Number.isFinite(result.expires_in) && result.expires_in > 0 &&
@@ -227,16 +234,22 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
               token = { clientId, value: result.access_token, expiresAt: now() + Math.max(0, Math.min(3_600_000, result.expires_in * 1000 - 60_000)) };
               tokenRetryAt = 0;
               tokenFailure = null;
-              return { token: result.access_token, status: "ready" };
+              tokenFailureDetail = null;
+              return { token: result.access_token, status: "ready", failureDetail: null };
             }
             failure = "invalid_response";
-          } else failure = "invalid_response";
+            failureDetail = "invalid_token_response";
+          } else if (!invalidJson) { failure = "invalid_response"; failureDetail = "invalid_token_response"; }
         }
-      } catch { failure = "unavailable"; }
+      } catch (cause) {
+        failure = "unavailable";
+        failureDetail = cause instanceof Error && cause.name === "TimeoutError" ? "network_timeout" : "network_error";
+      }
       token = null;
       tokenFailure = failure;
+      tokenFailureDetail = failureDetail;
       tokenRetryAt = now() + TWITCH_INSIGHTS_FRESH_MS;
-      return { token: null, status: failure };
+      return { token: null, status: failure, failureDetail };
     })();
     try { return await flight.promise; }
     finally { if (tokenInFlight === flight) tokenInFlight = null; }
@@ -402,7 +415,7 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
         readSubscriptions(input.clientId, input.broadcasterId, input.subscriptionAccess)
       ]);
       const currentAppAuth = tokenFailure ?? appToken.status;
-      const diagnostics = diagnosticsFor(currentAppAuth, { live: live.status, videos: videos.status, clips: clips.status, followers: followers.status, subscriptions: subscriptions.status }, now());
+      const diagnostics = diagnosticsFor(currentAppAuth, { live: live.status, videos: videos.status, clips: clips.status, followers: followers.status, subscriptions: subscriptions.status }, now(), appToken.failureDetail ?? tokenFailureDetail);
       entry.lastDiagnostics = diagnostics;
       const receivedAnyData = diagnostics.status !== "failed";
       if (receivedAnyData) entry.snapshot = { sampledAt: now(), diagnostics, live, videos, clips, followers, subscriptions };

@@ -18,7 +18,7 @@ test("the integrations admin center scopes actions, status and provider errors w
     window.__integrationCalls = [];
     window.__insightsPayload = {
       freshness: 'fresh', observedAt: '2026-12-03T03:00:00.000Z',
-      diagnostics: { status: 'ok', attemptedAt: '2026-12-03T03:00:00.000Z', appAuth: 'ready', metrics: { live: 'live', videos: 'available', clips: 'available', followers: 'permission_required', subscriptions: 'permission_required' } },
+      diagnostics: { status: 'ok', attemptedAt: '2026-12-03T03:00:00.000Z', appAuth: 'ready', appAuthFailureDetail: null, metrics: { live: 'live', videos: 'available', clips: 'available', followers: 'permission_required', subscriptions: 'permission_required' } },
       live: { status: 'live', viewerCount: 1234, title: '<svg onload=alert(1)> élő cím', category: 'Just Chatting', startedAt: null },
       videos: { status: 'available', viewsTotal: 42, items: [{ id: '123456789', title: '<img src=x onerror=alert(1)> VOD', url: 'https://www.twitch.tv/videos/123456789', thumbnailUrl: 'https://static-cdn.jtvnw.net/thumb-320x180.jpg', views: 42, duration: '1h2m', createdAt: '2026-12-02T03:00:00.000Z' }] },
       clips: { status: 'available', viewsTotal: 51, items: [{ id: 'PopularClip-123', title: '<img src=x onerror=alert(1)> klip', url: 'https://clips.twitch.tv/PopularClip-123', thumbnailUrl: 'https://clips-media-assets2.twitch.tv/clip-thumb-480x272.jpg', views: 51, durationSeconds: 18.4, createdAt: '2026-12-02T04:00:00.000Z', creator_name: 'Private Clip Maker' }] },
@@ -86,7 +86,7 @@ test("the integrations admin center scopes actions, status and provider errors w
 
   await page.evaluate(() => {
     window.__insightsPayload.subscriptions = { status: "access_denied", total: null };
-    window.__insightsPayload.diagnostics = { status: "partial", attemptedAt: "2026-12-03T04:00:00.000Z", appAuth: "ready", metrics: { live: "not_listed", videos: "empty", clips: "empty", followers: "available", subscriptions: "access_denied" } };
+    window.__insightsPayload.diagnostics = { status: "partial", attemptedAt: "2026-12-03T04:00:00.000Z", appAuth: "ready", appAuthFailureDetail: null, metrics: { live: "not_listed", videos: "empty", clips: "empty", followers: "available", subscriptions: "access_denied" } };
   });
   await page.getByRole("button", { name: "Statisztika frissítése" }).click();
   assert.equal(await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/insights").at(-1)?.query), "?refresh=1",
@@ -98,12 +98,12 @@ test("the integrations admin center scopes actions, status and provider errors w
 
   await page.evaluate(() => { window.__insightsPayload = {
     freshness: "unavailable", observedAt: null,
-    diagnostics: { status: "failed", attemptedAt: "2026-12-03T05:00:00.000Z", appAuth: "credentials_rejected", metrics: { live: "unavailable", videos: "unavailable", clips: "unavailable", followers: "user_token_unavailable", subscriptions: "user_token_unavailable" } },
+    diagnostics: { status: "failed", attemptedAt: "2026-12-03T05:00:00.000Z", appAuth: "unavailable", appAuthFailureDetail: "http_503", metrics: { live: "unavailable", videos: "unavailable", clips: "unavailable", followers: "user_token_unavailable", subscriptions: "user_token_unavailable" } },
     live: { status: "unavailable" }, videos: { status: "unavailable", items: [] }, clips: { status: "unavailable", items: [] },
     followers: { status: "user_token_unavailable", total: null }, subscriptions: { status: "user_token_unavailable", total: null }
   }; });
   await page.getByRole("button", { name: "Statisztika frissítése" }).click();
-  await page.getByText(/A Twitch elutasította a szerveralkalmazás hitelesítőit/u).waitFor();
+  await page.getByText(/A Twitch OAuth HTTP 503 választ adott/u).waitFor();
   assert.match(await page.locator(".twitch-insights .insights-status").innerText(), /A Twitch-adatok lekérése nem sikerült \(2026/u);
   assert.doesNotMatch(await page.locator(".twitch-insights").innerText(), /route-secret|fixture-secret|app-token|user-token-secret|provider-private-detail/u,
     "only safe status categories are shown; no OAuth secret or upstream body is exposed");
