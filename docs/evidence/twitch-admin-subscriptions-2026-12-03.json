@@ -184,7 +184,9 @@
       "javascriptParse": "PASS (node --check public/admin-integrations.js)",
       "wranglerDryRun": "PASS (Wrangler 4.130.0 exit 0; 285 public assets; 845.07 KiB / 206.34 KiB gzip; no publish)",
       "diffCheck": "PASS",
-      "release": "NOT DONE; waiting for normal fast-forward push, exact-SHA checks, automatic deploy:safe, production health and changed-asset SHA verification."
+      "release": "PASS: runtime commit 3e2cb6af3de28431423df4dd5dc04237bfd8b26d is the current v2/foundation HEAD; exact-SHA Production Worker source smoke run 47118840970 succeeded; Cloudflare deployment b378749e-117e-4ef5-97aa-735fc460c5a4 serves version 2dc4424e-07b2-4378-8381-4f113de1ca5d at 100% traffic. No second deploy was performed.",
+      "editorIntegrationsBrowser": "PASS on exact-SHA Editor Core run 47118841186, step 10 (Forms Inspector/public-page Chromium regressions); full Editor Core remains IN_PROGRESS at real Worker media upload step 16/23.",
+      "editorCoreExactSha": "IN_PROGRESS (run 47118841186; steps 1-15 completed successfully, step 16 real Worker media upload with isolated D1/R2 still running; later layout/mobile/schedule/domain/Brand Kit/Admin-home checks and screenshot steps pending)."
     },
     "currentProduction": {
       "deploymentId": "4165e289-44c6-42db-bf03-e225cb649937",
@@ -205,6 +207,35 @@
       "src/core/twitch-oauth.ts": "ccbe02a1233831c83670582fcaef7e322d9b7faf9f4fcedcdf4daf6fa0ca76d0",
       "src/routes/integrations/social.ts": "0948a3747ee2defb0361e39bfb3ccbbbc35837d77a3f67439aa32c0e2f62f117",
       "public/admin-integrations.js": "0645464a1a37fce42f9641531276e099585e04ba5969af075751754abe33e57e"
+    },
+    "afterRelease": {
+      "verifiedAt": "2026-12-03T13:49:50Z",
+      "githubBranchHead": "3e2cb6af3de28431423df4dd5dc04237bfd8b26d",
+      "productionSmoke": {
+        "runId": 47118840970,
+        "jobId": 144297107544,
+        "conclusion": "success",
+        "verified": "Production /api/health HTTP 200 and exact changed-public-source SHA-256 checks matched (workflow step 3 PASS).",
+        "sourceCommit": "3e2cb6af3de28431423df4dd5dc04237bfd8b26d",
+        "publicAdminIntegrationsJsSha256": "0645464a1a37fce42f9641531276e099585e04ba5969af075751754abe33e57e"
+      },
+      "cloudflareDeployment": {
+        "deploymentId": "b378749e-117e-4ef5-97aa-735fc460c5a4",
+        "workerVersionId": "2dc4424e-07b2-4378-8381-4f113de1ca5d",
+        "trafficPercent": 100,
+        "createdOn": "2026-12-03T13:45:41.873342Z",
+        "verifiedBy": "read-only Cloudflare Workers Deployments API GET"
+      },
+      "twitchIntegrationCheck": {
+        "runId": 47118840958,
+        "conclusion": "success"
+      },
+      "editorCore": {
+        "runId": 47118841186,
+        "status": "in_progress",
+        "lastObserved": "steps 1-15 success; real Worker media upload step 16 running"
+      },
+      "runtimeDeploymentCountForThisFix": 1
     }
   }
 }

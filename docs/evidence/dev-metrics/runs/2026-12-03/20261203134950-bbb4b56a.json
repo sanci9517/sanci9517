@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203134950-bbb4b56a",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-03T13:49:50.601Z",
+  "finished_at": "2026-12-03T13:50:37.802Z",
+  "wall_seconds": 47,
+  "paused_seconds": 0,
+  "measured_seconds": 47,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Recorded exact-SHA Twitch production release and current Editor Core CI state in existing Twitch evidence",
+  "evidence": [
+    "docs/evidence/twitch-admin-subscriptions-2026-12-03.json"
+  ],
+  "checks": "canonical plan PASS; plan contract PASS; traceability PASS; JSON parse PASS; diff check PASS",
+  "started_revision": "3e2cb6af3de28431423df4dd5dc04237bfd8b26d",
+  "finished_revision": "3e2cb6af3de28431423df4dd5dc04237bfd8b26d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
