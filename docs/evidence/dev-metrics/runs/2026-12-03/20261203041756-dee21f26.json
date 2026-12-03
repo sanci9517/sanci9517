@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203041756-dee21f26",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-03T04:17:56.699Z",
+  "finished_at": "2026-12-03T04:40:59.802Z",
+  "wall_seconds": 1383,
+  "paused_seconds": 0,
+  "measured_seconds": 1383,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT scoped professional authoring and recovery implementation; exact production deployment verified; full Editor acceptance OPEN",
+  "evidence": [
+    "docs/evidence/editor-pro-authoring-recovery-2026-12-03.json"
+  ],
+  "checks": "398 Editor, 91 WEB013, 39 publish, 28 scoped browser, 59 live asset hashes, HTTP 200; hosted Editor Core running",
+  "started_revision": "e5dff735b780385602b9045b4a580981d39ff47c",
+  "finished_revision": "5c5fd597af96ef9f815349fa8de522d69f76907b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
