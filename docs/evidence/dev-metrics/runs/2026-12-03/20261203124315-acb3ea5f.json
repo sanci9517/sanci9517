@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203124315-acb3ea5f",
+  "task": "SANCI-public-twitch-clips",
+  "trigger": "manual",
+  "started_at": "2026-12-03T12:43:15.268Z",
+  "finished_at": "2026-12-03T12:49:37.013Z",
+  "wall_seconds": 382,
+  "paused_seconds": 0,
+  "measured_seconds": 382,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "A főoldali és Twitch klipindítás ellenőrizve, mindkét eredeti klip élesben lejátszik",
+  "evidence": [
+    "https://github.com/sanci9517/sanci9517/blob/v2/foundation/docs/evidence/sanci-clip-player-release-2026-12-03.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "f101de2a31d14bf583cef7e2855d202534fadb1a",
+  "finished_revision": "f101de2a31d14bf583cef7e2855d202534fadb1a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
