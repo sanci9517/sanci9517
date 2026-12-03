@@ -1,0 +1,9 @@
+# SANCI DARK DEPTH P02/P03 — Published-page visual refinement
+
+The four explicitly marked, editor-backed public blocks use the shared SANCI public shell. The new presentation adds characterful Hungarian-safe headings, consistent CTA contrast, focus visibility, compact home platform rows on small screens, and an active-only YouTube CTA. Existing native URLs, tab semantics, and editor page content remain intact. Two locally served thumbnails correspond only to the independently verified SANCI Twitch clips. No platform data or credentials are fetched. Decorative images do not change the accessible content.
+
+- Candidate: `10f761fead4ce08b4a7bd6332c1d391059b7b376` on `v2/foundation`.
+- PASS: `node --test tests/sanci-native-polish.test.js` (3), `npm run test:brand` (11), `npm run test:showcase` (11), `npm run typecheck`, migration safety gate, Wrangler dry run, and `git diff --check`.
+- PASS: managed-browser QA using the exact published Page Models and the checked-out public renderer. At embedded viewport widths 320/390/1000px, the four routes had no document overflow. YouTube link changed to Videos, Shorts and VOD using click and arrow-key navigation. Both real Twitch thumbnail nodes were present. Main headline uses locally hosted OFL Bricolage Grotesque with retained license.
+- D1 preflight: SELECT-only, active canonical site, latest ledger entry 0034, zero rows written. No data migration or interaction with private drafts. No paid service enabled.
+- Production: exact-SHA build dcbaa7ed-fbe2-4e26-8196-eac97450ae52 succeeded; deployment 4ea68ebc-b218-401c-a398-254f926316c0, version ca737d45-60bf-46a7-9448-6a557873f7cc, 100% traffic. PASS: six changed assets byte-for-byte, Worker and D1 health, all four pages in the live browser, including the correct Shorts CTA, both Twitch art cards, TikTok profile link and the original homepage logo and signature.
