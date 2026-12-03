@@ -1,0 +1,67 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-03",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "branchHeadAtInspection": "2643098ffad6c47318a54767820153828f43db54",
+  "issue": "Owner reported that the Twitch account connected successfully but Twitch data was not returned in the admin Integrations view.",
+  "scope": "Read-only production diagnosis; no user credentials, access tokens, raw response bodies, or raw request logs were retrieved.",
+  "production": {
+    "worker": {
+      "script": "sanci9517-streamer-brand",
+      "latestDeploymentId": "3f1443ab-601f-463d-91f2-6f6718b15c8a",
+      "latestDeploymentAt": "2026-12-03T14:54:25.233826Z",
+      "activeVersionId": "6c510e96-c82d-4d4a-b0a6-ccc79b797241",
+      "trafficPercent": 100
+    },
+    "twitchConnection": {
+      "siteId": "site-default",
+      "status": "connected",
+      "grantedScopes": [
+        "channel:manage:schedule",
+        "channel:read:subscriptions",
+        "moderator:read:followers"
+      ],
+      "lastValidatedAt": "2026-12-03 15:52:14",
+      "updatedAt": "2026-12-03 15:52:14"
+    },
+    "database": {
+      "database": "sanci9517-db",
+      "latestListedMigrationMarker": "0034_editor_components_site_registry.sql",
+      "readOnlyQueries": 2,
+      "rowsWritten": 0,
+      "changes": 0,
+      "changedDatabase": false
+    },
+    "workerObservability": {
+      "queryWindowUtc": "2026-12-03 14:57–15:57 UTC",
+      "endpoint": "/api/integrations/twitch/insights",
+      "matchingRequests": 7,
+      "responseStatuses": {
+        "200": 7
+      },
+      "queryMode": "aggregate-only; dry=true; grouped by Worker HTTP response status",
+      "rawEventsOrResponseBodiesRead": false,
+      "queryStatistics": {
+        "rowsRead": 6419599,
+        "bytesRead": 154220963
+      },
+      "last24HourEventCount": 7181
+    }
+  },
+  "conclusion": {
+    "confirmed": "The production Twitch connection and requested read scopes are present and recently validated. Seven recent calls reached the current Worker endpoint and returned HTTP 200.",
+    "unresolved": "HTTP 200 confirms the route returned an API success response, but not whether Twitch returned empty datasets or metric statuses such as unavailable. The user-facing response body was not read, so the exact missing metric and cause remain unknown.",
+    "nextDiagnostic": "Check the Integrations page's per-metric status/message (live, followers, subscriptions, VODs, clips) and use only that status to distinguish empty data, missing permission, provider denial, rate limiting, or unavailable response."
+  },
+  "release": {
+    "runtimeCommit": "UNCHANGED",
+    "workerDeploymentCreated": false,
+    "ciTriggered": false,
+    "evidenceOnly": true,
+    "productionDataMutation": false,
+    "r2Operation": false,
+    "paidServiceOrUpgrade": false,
+    "cloudflareBillingInvoiceVerified": false
+  }
+}
