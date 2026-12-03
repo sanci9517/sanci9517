@@ -3,7 +3,7 @@
   "date": "2026-12-03",
   "repository": "sanci9517/sanci9517",
   "requestedBranch": "v2/foundation",
-  "status": "IMPLEMENTED_LOCALLY_RELEASE_GATES_PENDING",
+  "status": "Twitch insights deployed and verified; remaining providers pending credentials/approval and full integration acceptance remains open",
   "activePlanItem": "77.44.7.D / D-06 remains OPEN; this is a Twitch Admin insights implementation slice.",
   "features": [
     "Site-admin-only Twitch insights endpoint bound to the current site-owned broadcaster connection.",
@@ -34,12 +34,14 @@
       "accessTokenExpiresAt": "2026-12-03T13:48:54.932Z"
     },
     "worker": {
-      "deploymentId": "23486553-6fcf-42b0-abd4-edec84fe2074",
-      "versionId": "06245a83-2ac5-4e5a-93bb-7d3f49fa2b5d",
+      "deploymentId": "5b3a8810-0dd4-4154-89a6-3804a36681bc",
+      "versionId": "4143dacb-74df-4dac-9f51-deab69fd0e75",
       "trafficPercent": 100,
-      "observedAt": "2026-12-03T11:24:36.772188Z (Cloudflare Deployments API GET)",
-      "baselineCommit": "a3bb6c585e513c325da9bf36c374b6060b7d4318",
-      "candidateDeployed": false
+      "observedAt": "2026-12-03T11:45:24.709987Z Cloudflare Deployments API GET; exact source smoke passed at 11:45:36Z",
+      "baselineCommit": "68b610a4d7181aca5d4db10dccfc446c26525054",
+      "candidateDeployed": true,
+      "candidateCommit": "dbbb11019a9acdfe9d1849de20bfd8d7b437c20f",
+      "twitchFeatureCommit": "67a7716f66ac8db8969bd27c7364c40e4a2c9ce7 (ancestor of current branch and live version)"
     }
   },
   "checks": {
@@ -52,11 +54,27 @@
     "featureTraceability": "PASS (396/396 after regenerating a pre-existing malformed tracked JSON crosswalk from canonical sources)",
     "activePlanPoint": "PASS (77.44.7.D remains the next cursor)",
     "migrationSafetyGate": "PASS (0035/0036 remain manual and deploy:safe does not apply D1 migrations)",
-    "gitDiffCheck": "PASS"
+    "gitDiffCheck": "PASS",
+    "exactShaHostedWorkflows": {
+      "twitchIntegration": "SUCCESS (47096842817)",
+      "productionWorkerSourceSmoke": "SUCCESS (47096842820)",
+      "editorCore": "FAILED (47096842747) on stale 0034 latest-migration assertion; corrected migration test passes locally after deployment",
+      "f0Baseline": "FAILED (47096842891) on public-navigation VM test stubs; corrected test passes locally after deployment",
+      "canonicalPlan": "FAILED (47096842831) while source crosswalk had stale page-renderer.js hash; regenerated crosswalk and local contract suite passes after deployment",
+      "activePointAudit": "FAILED (47096842758) on same stale page-renderer.js crosswalk hash; local audit passes after regeneration"
+    },
+    "exactShaHostedWorkflowsLatestDescendant": {
+      "sourceHead": "dbbb11019a9acdfe9d1849de20bfd8d7b437c20f",
+      "twitchIntegration": "SUCCESS (47098773392)",
+      "productionWorkerSourceSmoke": "SUCCESS (47098773277)",
+      "editorCore": "FAILED (47098773342) on stale 0034 latest-migration assertion; repaired test passes locally after run",
+      "f0Baseline": "FAILED (47098773290) on incomplete public-navigation VM test doubles; repaired test passes locally after run",
+      "canonicalPlanAndActivePoint": "Earlier exact runtime SHA failed on stale feature source hash; regeneration after current branch rebase passes locally; no post-repair hosted run claimed."
+    }
   },
   "traceabilityRepair": {
-    "finding": "The pre-existing HEAD copy of docs/evidence/feature-traceability.json was invalid UTF-8/JSON, failing all plan contract checks before reading test assertions.",
-    "action": "Regenerated the derived crosswalk using scripts/build-feature-traceability.py from the canonical catalog and validated the complete 396-entry output.",
+    "finding": "The tracked source crosswalk was valid JSON, but its SHA-256 entry for public/assets/page-renderer.js was stale.",
+    "action": "Regenerated the derived crosswalk using scripts/build-feature-traceability.py from canonical sources; plan contract, audit and --check pass.",
     "canonicalPlanModified": false
   },
   "publicAssets": {
@@ -65,12 +83,20 @@
     "public/admin-integrations.js": "0b23305136a0dc37f13a481e3260e397e5bcbf3755076e12592e5dd8bef80a9e"
   },
   "release": {
-    "runtimeCommit": null,
-    "push": false,
-    "deployment": false,
-    "exactShaHostedCi": "PENDING",
-    "workerHealthAndAssetHashSmoke": "PENDING",
-    "wranglerDryRun": "PASS (Wrangler 4.130.0; 280 public assets; 842.46 KiB / 205.99 KiB gzip; DB/R2/Assets bindings resolved; dry-run only)"
+    "runtimeCommit": "67a7716f66ac8db8969bd27c7364c40e4a2c9ce7",
+    "push": true,
+    "deployment": true,
+    "exactShaHostedCi": "PARTIAL: Current branch descendant dbbb1101 has successful Cloudflare Worker Build, Production Worker source smoke (47098773277), and Twitch Integration Check (47098773392). Editor Core (47098773342) and F0 baseline (47098773290) failed on stale migration-order and incomplete public-navigation VM test expectations. Both have been corrected and their targeted local tests pass; no hosted rerun after these docs/test fixes is claimed.",
+    "workerHealthAndAssetHashSmoke": "PASS: exact-current-head Production Worker source smoke run 47098773277 ended SUCCESS; /api/health HTTP 200; SHA-256 for all exact changed public source bytes matched. Twitch admin HTML/CSS/JS were unchanged by descendant homepage commits and had already matched exact source in run 47096842820.",
+    "wranglerDryRun": "PASS (Wrangler 4.130.0; 280 public assets; 842.46 KiB / 205.99 KiB gzip; DB/R2/Assets bindings resolved; dry-run only)",
+    "pushVerification": "Normal fast-forward: 68b610a4..67a7716f HEAD -> v2/foundation",
+    "cloudflareDeploymentId": "93f5a9ab-7b7d-4c5a-ab28-8f851655e97e",
+    "cloudflareWorkerVersion": "8bbe97f1-40e9-4a63-aa05-30d1f75e5e23",
+    "cloudflareTrafficPercent": 100,
+    "currentDeploymentId": "5b3a8810-0dd4-4154-89a6-3804a36681bc",
+    "currentWorkerVersion": "4143dacb-74df-4dac-9f51-deab69fd0e75",
+    "cloudflareBuild": "SUCCESS for current branch runtime descendant; Cloudflare check id 30aee92f-771c-4fa9-bbec-9a3fe32f6521; deployment 5b3a8810-0dd4-4154-89a6-3804a36681bc; Worker version 4143dacb-74df-4dac-9f51-deab69fd0e75 at 100%",
+    "runtimeBranchHeadAtLastVerifiedDeploy": "dbbb11019a9acdfe9d1849de20bfd8d7b437c20f"
   },
   "limits": [
     "Live viewer count is a point-in-time snapshot, not historical analytics.",
@@ -87,8 +113,7 @@
     "billingInvoiceRead": "UNVERIFIED"
   },
   "parentReconciliation": {
-    "candidateParent": "0e544f2ca191077f7000bf234fd91dda4b324e79",
-    "freshRemoteHead": "a3bb6c585e513c325da9bf36c374b6060b7d4318",
-    "relationship": "fresh remote is a direct descendant of candidate parent; candidate will be replayed as a normal fast-forward atop it"
+    "candidateParent": "dbbb11019a9acdfe9d1849de20bfd8d7b437c20f",
+    "relationship": "local docs/test follow-up is based directly on the freshly fetched v2/foundation runtime head; feature commit 67a7716f and latest verified runtime descendant dbbb1101 remain ancestors."
   }
 }

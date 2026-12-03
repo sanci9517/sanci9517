@@ -51,7 +51,9 @@ test("0034 is an exact hash-pinned additive candidate, never in automatic migrat
   const manual=JSON.parse(readFileSync(new URL("../scripts/d1/manual-migrations.json",import.meta.url),"utf8"));
   const entries=[...candidate,...manual].filter(entry=>entry.name===MIGRATION_NAME);
   assert.deepEqual(entries,[{name:MIGRATION_NAME,path,sha256:CANDIDATE_SHA256}],"exact candidate or verified manual entry must exist in one registry only");
-  if(manual.some(entry=>entry.name===MIGRATION_NAME))assert.equal(manual.at(-1).name,MIGRATION_NAME);
+  // Later migrations may be appended after this reviewed 0034 candidate. The
+  // candidate's safety is proved by its exact hash and single registry entry,
+  // not by requiring it to remain the latest migration forever.
 });
 
 test("0034 guarded ALTER statements resume an interrupted install, preserving every legacy byte and ownership",()=>{

@@ -20,6 +20,7 @@ function bootNavigation() {
   const menuLinks = Array.from({ length: 3 }, (_, index) => ({
     insideMenu: true,
     href: `/page-${index + 1}`,
+    getClientRects() { return [{}]; },
     focus() { document.activeElement = this; }
   }));
   const menuPanel = {
@@ -54,6 +55,7 @@ function bootNavigation() {
     location,
     URL,
     fetch: () => Promise.reject(new Error('No network in unit test')),
+    requestAnimationFrame: callback => callback(),
     Date,
     Set,
     Map,
