@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203122730-760651b7",
+  "task": "DSN-008-018_PUBLIC_TWITCH_VISUAL",
+  "trigger": "manual",
+  "started_at": "2026-12-03T12:27:30.537Z",
+  "finished_at": "2026-12-03T12:32:11.624Z",
+  "wall_seconds": 281,
+  "paused_seconds": 0,
+  "measured_seconds": 281,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Released and verified the Twitch stage and real clip cards",
+  "evidence": [
+    "docs/evidence/sanci-twitch-studio-2026-12-03.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "09367b05b76ecc4d458e3e5cd5fbd16ddb1fc508",
+  "finished_revision": "09367b05b76ecc4d458e3e5cd5fbd16ddb1fc508",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
