@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203114004-f4bd84cc",
+  "task": "DSN-008-018_PUBLIC_CINEMATIC_HOME",
+  "trigger": "manual",
+  "started_at": "2026-12-03T11:40:04.986Z",
+  "finished_at": "2026-12-03T11:47:32.158Z",
+  "wall_seconds": 447,
+  "paused_seconds": 0,
+  "measured_seconds": 447,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Released and visually verified a full-width SANCI home and unique cards",
+  "evidence": [
+    "docs/evidence/sanci-cinematic-home-2026-12-03.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "6ef001b3d143ce9bd73fd1b92261156ffbfd425e",
+  "finished_revision": "6ef001b3d143ce9bd73fd1b92261156ffbfd425e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
