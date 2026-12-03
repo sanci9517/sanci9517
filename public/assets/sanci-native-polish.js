@@ -11,6 +11,8 @@ import {mountRecentTwitchClips} from "./sanci-recent-clips.js?v=1";
 
 import {enhanceSanciCommunity,enhanceSanciPartnerBrief} from "./sanci-community.js?v=2";
 
+import {mountScheduleSpotlight} from "./sanci-schedule-spotlight.js?v=1";
+
 const scopes={
  home:'SANCI DARK DEPTH · Főoldal',
  twitch:'SANCI DARK DEPTH · Twitch',
@@ -159,7 +161,11 @@ export function decorateSanciNative(canvas,page,{slug,enabled=false}={}){
  if(slug==='community')enhanceSanciCommunity(root);
  if(slug==='partnerek')enhanceSanciPartnerBrief(root);
  const clips=[];
- if(slug==='schedule')for(const host of root.querySelectorAll('[data-schedule-week-node]'))appendSanciSchedulePick(host);
+ if(slug==='schedule'){
+  for(const host of root.querySelectorAll('[data-schedule-week-node]'))appendSanciSchedulePick(host);
+  const release=mountScheduleSpotlight(root);
+  if(release)active.set(canvas,release);
+ }
  if(slug==='home'){
   const release=enhanceSanciHomeNext(root.querySelector('[data-dd-role="hero-actions"]'));
   if(release)active.set(canvas,release);
