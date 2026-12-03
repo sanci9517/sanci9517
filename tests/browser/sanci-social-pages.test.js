@@ -9,7 +9,7 @@ const fixture=(variant)=>`<!doctype html><meta charset="utf-8"><meta name="viewp
 <style>body{margin:0;color:white;background:#18131b}main{width:calc(100% - 24px);max-width:1100px;margin:auto}[data-dd-role=lobby-grid]{display:grid}[data-dd-role=edition-intro]{display:grid;align-content:center;justify-items:start;gap:12px}[data-dd-role=lobby-faq]{padding:16px}</style>
 <main data-dd-root="${variant==='partners'?'partnerek':'community'}">
 ${variant==='partners'?`<section data-dd-role="partner-brief"><div data-content-type="text">AZ ELSŐ ÜZENETHEZ</div><h2>Három dolog elég.</h2><div data-content-type="text">Mi az ötlet, kiknek szól, és mikorra tervezitek? Első üzenetnek ennyi elég.</div><a href="/p/contact">Kapcsolat</a></section>`:
-`<section data-dd-role="lobby-grid"><section data-dd-role="edition-intro"><h1>Jössz a körre?</h1><a href="${variant==='wrong'?'https://example.test/other':invite}" data-dd-button="primary">Csatlakozom a Discordhoz</a></section><div data-dd-role="lobby-image"></div></section>
+`<section data-dd-role="lobby-grid"><section data-dd-role="edition-intro"><h1>Jössz a körre?</h1><a href="${variant==='wrong'?'https://discord.gg.evil.test/other':variant==='new-invite'?'https://discord.com/invite/replacement-2026':invite}" data-dd-button="primary">Csatlakozom a Discordhoz</a></section><div data-dd-role="lobby-image"></div></section>
 <section data-dd-role="lobby-faq"><h2>Így indulj.</h2><details><summary>Kell játszanom, hogy csatlakozzak?</summary><p>Nem, beszélgetni is lehet.</p></details></section>`}
 </main><script type="module">import {enhanceSanciCommunity,enhanceSanciPartnerBrief} from "/assets/sanci-community.js";
  const root=document.querySelector('main');
@@ -20,7 +20,7 @@ ${variant==='partners'?`<section data-dd-role="partner-brief"><div data-content-
 test('Community keeps the original join button, useful first steps, and accessible copy/jump actions',async t=>{
  const b=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
  t.after(()=>b.close());
- for(const [width,variant] of [[320,'community'],[768,'community'],[1366,'community'],[390,'wrong'],[390,'partners']]){
+ for(const [width,variant] of [[320,'community'],[768,'community'],[1366,'community'],[390,'wrong'],[390,'new-invite'],[390,'partners']]){
   const page=await b.newPage({viewport:{width,height:820},reducedMotion:'reduce'});
   await page.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async()=>{throw new Error('test denied')}}}));
   await page.route(url+'/**',async route=>{
@@ -43,14 +43,15 @@ test('Community keeps the original join button, useful first steps, and accessib
    assert.equal(await page.getByRole('link',{name:'Kapcsolat'}).getAttribute('href'),'/p/contact');
   }else{
    await page.getByRole('heading',{name:'Az első köröd itt.'}).waitFor();
-   assert.equal(await page.getByRole('link',{name:'Csatlakozom a Discordhoz'}).getAttribute('href'),invite);
+   const source=variant==='new-invite'?'https://discord.com/invite/replacement-2026':invite;
+   assert.equal(await page.getByRole('link',{name:'Csatlakozom a Discordhoz'}).getAttribute('href'),source);
    assert.equal(await page.locator('.dd-lobby-steps li').count(),3);
    assert.equal(await page.locator('[data-dd-role="lobby-image"]').evaluate(el=>getComputedStyle(el).animationName),'none');
    await page.getByRole('link',{name:'Kezdő lépések ↓'}).press('Enter');
    assert.equal(new URL(page.url()).hash,'#elso-kor');
    await page.getByRole('button',{name:'Meghívó másolása'}).press('Enter');
    const field=page.getByRole('textbox',{name:'Discord-meghívó'});
-   assert.equal(await field.inputValue(),invite);
+   assert.equal(await field.inputValue(),source);
    assert.equal(await field.evaluate(e=>document.activeElement===e),true);
    await page.getByText('Kell játszanom, hogy csatlakozzak?',{exact:true}).press('Enter');
    assert.equal(await page.locator('details[open]').count(),1);

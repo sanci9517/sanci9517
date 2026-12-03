@@ -9,7 +9,7 @@ import {enhanceSanciWatch,dressSanciWatchCards} from "./sanci-watch.js?v=2";
 
 import {mountRecentTwitchClips} from "./sanci-recent-clips.js?v=1";
 
-import {enhanceSanciCommunity,enhanceSanciPartnerBrief} from "./sanci-community.js?v=1";
+import {enhanceSanciCommunity,enhanceSanciPartnerBrief} from "./sanci-community.js?v=2";
 
 const scopes={
  home:'SANCI DARK DEPTH · Főoldal',

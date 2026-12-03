@@ -1,6 +1,6 @@
 /* Enhancements for existing published SANCI community/partnership layouts.
  * The authored calls to action and accordion remain the source of truth. */
-const joinUrl='https://discord.gg/RWBCYNMqy';
+const invitePattern=/^https:\/\/(?:discord\.gg\/|discord\.com\/invite\/)[A-Za-z0-9_-]{2,64}\/?$/;
 const starter=[
  ['Nézz körül','A szerver szabályaival kezdd. Nem kell rögtön megszólalnod.'],
  ['Köszönj, ha van kedved','Egy „sziasztok” és a játék, amivel most játszol, bőven elég.'],
@@ -56,7 +56,8 @@ export function enhanceSanciCommunity(root){
  const intro=hero?.querySelector('[data-dd-role="edition-intro"]');
  const links=intro?.querySelectorAll('a[href]');
  const faq=root.querySelector('[data-dd-role="lobby-faq"]');
- if(!hero||!intro||links?.length!==1||links[0].getAttribute('href')!==joinUrl||!faq||!faq.querySelector('h2')||root.querySelector('.dd-lobby-start'))return;
+ const joinUrl=links?.length===1?links[0].getAttribute('href'):'';
+ if(!hero||!intro||!invitePattern.test(joinUrl)||!faq||!faq.querySelector('h2')||root.querySelector('.dd-lobby-start'))return;
  const heroActions=make(doc,'div','dd-lobby-actions');
  heroActions.append(copyAction(doc,{label:'Meghívó másolása',value:joinUrl,announce:'Meghívó másolva.',fallbackLabel:'Discord-meghívó'}));
  const jump=make(doc,'a','dd-lobby-turn','Kezdő lépések ↓');
