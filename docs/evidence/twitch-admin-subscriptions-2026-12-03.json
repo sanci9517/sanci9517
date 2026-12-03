@@ -4,7 +4,7 @@
   "repository": "sanci9517/sanci9517",
   "branch": "v2/foundation",
   "planItem": "INT-007 / 77.44.7.D",
-  "status": "Implemented locally; release gates pending",
+  "status": "Runtime deployed and production-smoked; exact-SHA Editor Core CI still running",
   "summary": "Added privacy-filtered Twitch subscription totals to the site-admin Integrations insights panel. The endpoint is not called unless Twitch validates channel:read:subscriptions on the site-owned broadcaster OAuth connection.",
   "changes": [
     "Request the existing schedule and follower scopes plus channel:read:subscriptions in Twitch OAuth; the callback continues to persist Twitch-validated actual grants.",
@@ -54,10 +54,10 @@
     }
   },
   "currentProductionAtPreflight": {
-    "deploymentId": "1ec4862d-0fc7-42c4-998e-8d6dc23a2de3",
-    "workerVersionId": "e573699a-d35b-47a3-be8f-16223e699d8a",
+    "deploymentId": "4165e289-44c6-42db-bf03-e225cb649937",
+    "workerVersionId": "010698d5-b87a-464a-98ed-0f5871617672",
     "trafficPercent": 100,
-    "sourceCommit": "7ab529e4285ec7c1152811b698d94f2cbc228515 (exact-SHA production source smoke run 47108970635 SUCCESS; current branch contains only docs/evidence descendants)"
+    "sourceCommit": "0fcb1a320c0b08f1231d48ed48fb47c6aa8b87ef (Cloudflare Workers Build API + exact-SHA production source smoke 47110202316)"
   },
   "checks": {
     "twitchInsightsUnit": "PASS (6/6)",
@@ -65,17 +65,20 @@
     "twitchOAuthAndSiteOwnership": "PASS (8/8)",
     "integrationAdminContract": "PASS (3/3)",
     "integrationUnitRouteSuite": "PASS (13/13 unit/route files)",
-    "adminIntegrationsChromium": "BLOCKED locally: Chromium exited SIGTRAP with setsockopt Operation not permitted in managed sandbox; exact-SHA hosted CI pending",
+    "adminIntegrationsChromium": "Local managed Chromium had a sandbox SIGTRAP/setsockopt blocker on an earlier attempt; hosted exact-SHA Editor Core step 9 ran npm run test:integrations, including admin-integrations Chromium, and completed SUCCESS. Overall Editor Core remains IN_PROGRESS in its later media-storage step.",
     "typecheck": "PASS (npm run typecheck)",
     "migrationSafetyGate": "PASS (npm run test:web013:migration-gate)",
     "canonicalPlanContract": "PASS (17/17)",
     "canonicalPlanAndTraceability": "PASS (13 canonical files; 396/396 source mappings; regenerated after upstream page-renderer.js update)",
     "activePlanPoint": "PASS (77.44.7.D remains canonical next cursor)",
     "javascriptParse": "PASS (node --check public/admin-integrations.js)",
-    "wranglerDryRun": "PASS (Wrangler 4.130.0; 283 assets, 844.55 KiB / 206.21 KiB gzip; no publish)",
+    "wranglerDryRun": "PASS (Wrangler 4.130.0 exit 0; 285 assets, 844.55 KiB / 206.21 KiB gzip; no publish)",
     "diffCheck": "PASS",
     "adminIntegrationsBrowserAssertionSourceSha256": "1dc4e87f7bc25b3bd60e8b14a9344993de637381f1e04c0ddb1bc8e46ae83991",
-    "currentBranchHostedCI": "7ab529e4285ec7c1152811b698d94f2cbc228515: Production Worker source smoke SUCCESS (47108970635), F0 SUCCESS (47108970556), Twitch Integration SUCCESS (47108970749), Canonical Plan FAIL due stale crosswalk before local regeneration, Editor Core was in progress at read time; new source commit checks pending"
+    "currentBranchHostedCI": "0fcb1a320c0b08f1231d48ed48fb47c6aa8b87ef: Twitch Integration Check 47110202311 SUCCESS; Production Worker source smoke 47110202316 SUCCESS; F0 47110202217 SUCCESS; Canonical Plan 47110202367 SUCCESS; Active Point Audit 47110202365 SUCCESS; Editor Core 47110202359 still IN_PROGRESS at later isolated media upload step.",
+    "editorIntegrationsBrowser": "Hosted Editor Core run 47110202359 reached and passed Run Forms schema and route regressions (step 9; includes npm run test:integrations and admin-integrations Chromium). Overall Editor Core remains IN_PROGRESS.",
+    "workerBuildMinutesLimit": "PASS (Cloudflare read-only GET: has_reached_build_minutes_limit=false; refresh 2026-12-31)",
+    "editorCoreExactSha": "IN_PROGRESS at last read (run 47110202359, test real Worker media upload with isolated D1 and R2, step 16); prior steps 1-15 succeeded, including TypeScript, Editor core, integrations, Forms browser regressions, D1 ledger, media API and showcase Chromium."
   },
   "publicSourceSha256": {
     "public/admin-integrations.html": "56c261328385ad9a39adab3ad85cd0bac5ee31f10916a4d190685c5d65dc92c6",
@@ -85,13 +88,22 @@
     "src/routes/integrations/social.ts": "3f3ee54ee17e847d52f1c143ddb34e47843e81694426d8f82694ed6f87db36bd"
   },
   "release": {
-    "runtimeCommit": "PENDING",
-    "push": "PENDING",
-    "hostedCI": "PENDING",
-    "cloudflareBuild": "PENDING",
-    "deployment": "PENDING",
-    "healthAndExactAssetHashSmoke": "PENDING",
-    "preflightCommit": "59735e9a59a6e0a671805927ed6e1a42e484bdf9"
+    "runtimeCommit": "0fcb1a320c0b08f1231d48ed48fb47c6aa8b87ef",
+    "push": "PASS normal fast-forward from 59735e9a59a6e0a671805927ed6e1a42e484bdf9 to v2/foundation",
+    "hostedCI": "Twitch Integration, production source smoke, F0, Canonical Plan and Active Point Audit PASS on exact SHA; Editor Core still IN_PROGRESS at step 16/23 when recorded. Its step 9 passed npm run test:integrations, including the admin integrations browser test.",
+    "cloudflareBuild": {
+      "id": "49517e8c-4168-4502-b022-2d4aa89567b6",
+      "outcome": "success",
+      "commit": "0fcb1a320c0b08f1231d48ed48fb47c6aa8b87ef",
+      "buildCommand": "npm run typecheck",
+      "deployCommand": "npm run deploy:safe"
+    },
+    "deployment": {
+      "id": "4165e289-44c6-42db-bf03-e225cb649937",
+      "workerVersionId": "010698d5-b87a-464a-98ed-0f5871617672",
+      "trafficPercent": 100
+    },
+    "healthAndExactAssetHashSmoke": "PASS exact-SHA run 47110202316; production /api/health HTTP 200; independently fetched /admin-integrations.js matched source SHA-256 56534abc2cb9603b6b3e2d5c904ec196333155d1b5640bec67cc211022a35647. The Admin HTML is auth-gated and excluded from unauthenticated hash fetch; its routed/browser path was covered by hosted npm run test:integrations."
   },
   "limits": [
     "The connected owner must approve channel:read:subscriptions in Twitch OAuth before the subscription count is returned.",
@@ -104,6 +116,7 @@
     "productionD1Writes": 0,
     "productionMigrations": 0,
     "productionR2Mutations": 0,
-    "billingInvoiceRead": "UNVERIFIED"
+    "billingInvoiceRead": "UNVERIFIED",
+    "cloudflareBuildMinutesLimit": "has_reached_build_minutes_limit=false (read-only GET); billing invoice total remains UNVERIFIED"
   }
 }

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203124705-1af68290",
+  "task": "INT-007-TWITCH-SUBSCRIPTION-INSIGHTS",
+  "trigger": "manual",
+  "started_at": "2026-12-03T12:47:05.318Z",
+  "finished_at": "2026-12-03T12:59:33.611Z",
+  "wall_seconds": 748,
+  "paused_seconds": 0,
+  "measured_seconds": 748,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Implemented and released Twitch subscription aggregate insight with verified exact-SHA production rollout; all Twitch-specific/local gates passed while unrelated Editor Core workflow continued.",
+  "evidence": [
+    "docs/evidence/twitch-admin-subscriptions-2026-12-03.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "09367b05b76ecc4d458e3e5cd5fbd16ddb1fc508",
+  "finished_revision": "0fcb1a320c0b08f1231d48ed48fb47c6aa8b87ef",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
