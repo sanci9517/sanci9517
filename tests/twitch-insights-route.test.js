@@ -69,6 +69,9 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     const withoutScope = await socialProviderRoute(makeRequest('admin'), env, 'twitch', 'insights');
     assert.equal(withoutScope.status, 200);
     let payload = await withoutScope.json();
+    assert.ok(payload.data.diagnostics, 'the admin-only response carries safe per-endpoint diagnostics');
+    assert.equal(payload.data.diagnostics.appAuth, 'ready');
+    assert.equal(payload.data.diagnostics.metrics.videos, 'empty');
     assert.deepEqual(payload.data.followers, { status: 'permission_required', total: null });
     assert.deepEqual(payload.data.subscriptions, { status: 'permission_required', total: null });
     assert.equal(requests.some(call => call.url.pathname.endsWith('/followers')), false);
@@ -91,6 +94,7 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     payload = await withScope.json();
     assert.deepEqual(payload.data.followers, { status: 'available', total: 14 });
     assert.deepEqual(payload.data.subscriptions, { status: 'access_denied', total: null });
+    assert.equal(payload.data.diagnostics.metrics.subscriptions, 'access_denied');
     assert.doesNotMatch(JSON.stringify(payload), /private-id|private-login|Private Person|private-subscriber-id|private-subscriber|Private Subscriber|stored-user-token|server-app-token|route-secret/);
     const followerRequest = requests.find(call => call.url.pathname.endsWith('/followers'));
     assert.equal(followerRequest.init.headers.Authorization, `Bearer ${ACCESS}`);

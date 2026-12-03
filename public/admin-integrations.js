@@ -128,7 +128,10 @@
     const statusText = element("p", "insights-status", "Twitch-adatok betöltése…");
     statusText.setAttribute("role", "status");
     statusText.setAttribute("aria-live", "polite");
-    section.append(statusText);
+    const reconnect = element("a", "action primary", "Twitch-kapcsolat újraengedélyezése");
+    reconnect.href = "/api/integrations/twitch/connect";
+    reconnect.hidden = true;
+    section.append(statusText, reconnect);
     const summary = element("dl", "insights-summary");
     const videoHeading = element("h4", "", "Legutóbbi archív adások");
     const videos = element("div", "insights-videos");
@@ -150,6 +153,7 @@
       };
       const aggregateFailure = (status) => {
         if (status === "permission_required") return "Külön Twitch-engedély szükséges.";
+        if (status === "user_token_unavailable") return "A kapcsolt Twitch-fiók hozzáférési tokenje nem használható. Engedélyezd újra a kapcsolatot.";
         if (status === "authorization_failed") return "A Twitch elutasította az API-hitelesítést (401). Ellenőrizd a Twitch-kulcsokat és a kapcsolt fiókot; ha kell, engedélyezd újra a statisztikákat.";
         if (status === "access_denied") return "A Twitch megtagadta az adat-hozzáférést (403). Ellenőrizd a fiók jogosultságát és a kért Twitch-engedélyt.";
         if (status === "rate_limited") return "A Twitch átmenetileg korlátozta a lekérést (429). Próbáld meg később.";
@@ -228,8 +232,39 @@
         }
       }
       const observed = data?.observedAt ? new Date(data.observedAt) : null;
-      const when = observed && !Number.isNaN(observed.valueOf()) ? new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short" }).format(observed) : "ismeretlen időpont";
-      statusText.textContent = data?.freshness === "stale" ? `Az adatok gyorsítótárazottak; utolsó frissítés: ${when}.` : `Forrás: Twitch API · lekérdezve: ${when}.`;
+      const diagnostics = data?.diagnostics;
+      const attempted = diagnostics?.attemptedAt ? new Date(diagnostics.attemptedAt) : null;
+      const formatTime = (date) => date && !Number.isNaN(date.valueOf())
+        ? new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short" }).format(date)
+        : "az időpont nem érhető el";
+      const when = formatTime(observed);
+      const attemptedWhen = formatTime(attempted);
+      const appAuthMessages = {
+        missing_client_id: "A Worker TWITCH_CLIENT_ID secretje hiányzik.",
+        missing_client_secret: "A Worker TWITCH_CLIENT_SECRET secretje hiányzik.",
+        invalid_configuration: "A Twitch alkalmazás beállítása hibás. Ellenőrizd a Worker titkos konfigurációját.",
+        credentials_rejected: "A Twitch elutasította a szerveralkalmazás hitelesítőit. Ellenőrizd a Cloudflare Worker TWITCH_CLIENT_ID és TWITCH_CLIENT_SECRET secretjeit.",
+        rate_limited: "A Twitch átmenetileg korlátozta az API-t (429). Próbáld meg később.",
+        invalid_response: "A Twitch OAuth-végpont hibás választ adott.",
+        unavailable: "A Twitch OAuth-végpont jelenleg nem érhető el.",
+        ready: ""
+      };
+      const failedMetrics = Object.entries(diagnostics?.metrics || {})
+        .filter(([, value]) => !["available", "empty", "live", "not_listed", "permission_required"].includes(value))
+        .map(([name, value]) => `${({ live: "Élő adat", videos: "VOD-ok", clips: "Klipek", followers: "Követők", subscriptions: "Feliratkozók" })[name] || "Twitch-adat"}: ${aggregateFailure(value)}`);
+      reconnect.hidden = ![data?.followers?.status, data?.subscriptions?.status].some(value => ["user_token_unavailable", "authorization_failed", "access_denied"].includes(value));
+      if (diagnostics && diagnostics.status !== "ok") {
+        const cause = appAuthMessages[diagnostics.appAuth] || "";
+        const issues = [...(cause ? [cause] : []), ...failedMetrics];
+        const detail = issues.length ? ` ${issues.join(" ")}` : "";
+        statusText.textContent = data?.freshness === "stale"
+          ? `Az adatfrissítés nem volt teljes (${attemptedWhen}). A korábbi adatok jelennek meg (${when}).${detail}`
+          : `A Twitch-adatok lekérése ${diagnostics.status === "failed" ? "nem sikerült" : "részben sikerült"} (${attemptedWhen}).${detail}`;
+      } else if (data?.freshness === "stale") {
+        statusText.textContent = `Az adatok gyorsítótárazottak; utolsó frissítés: ${when}.`;
+      } else {
+        statusText.textContent = `Forrás: Twitch API · lekérdezve: ${when}.`;
+      }
     };
     const refreshData = async (force = false) => {
       refresh.disabled = true;

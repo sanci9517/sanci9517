@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-03",
+  "task": "Twitch insights admin diagnostics and token recovery",
+  "canonical_plan_cursor": "77.44 / WEB-011 -> 77.44.7.D",
+  "branch": "v2/foundation",
+  "base_commit": "f6d156c0371a3ea401705a1b046f23c3424c54e1",
+  "status": "LOCAL_VERIFIED_NOT_RELEASED",
+  "reported_issue": "The site admin integration panel showed unavailable live, follower, subscriber, VOD and clip data and an unknown read time after Twitch connection.",
+  "production_observation": {
+    "current_worker_deployment": "3f1443ab-601f-463d-91f2-6f6718b15c8a",
+    "current_worker_version": "6c510e96-c82d-4d4a-b0a6-ccc79b797241",
+    "current_traffic_percent": 100,
+    "root_cause_confirmed": false,
+    "reason": "Earlier production evidence recorded HTTP 200 from the insights route but did not preserve response bodies or safe metric diagnostics. This run does not read OAuth secret values or infer a Twitch provider failure from HTTP 200 alone."
+  },
+  "changes": [
+    "The Twitch insight reader now returns a safe, allowlisted diagnosis for app OAuth and each metric endpoint, including missing or rejected Worker secrets, invalid responses, provider authorization failures, rate limits and unavailable upstreams.",
+    "A revoked client-credentials token is refreshed and the Helix call retried at most once; every retry consumes the same bounded request budget.",
+    "Stale data retains its last successful sample timestamp while the latest refresh diagnosis is shown separately.",
+    "The site-admin panel uses text-only localized diagnostics, removes the unknown-time fallback when a safe attempt timestamp exists, and offers a Twitch re-consent link when the user token is rejected or unavailable.",
+    "No Twitch access token, app secret, follower identity, subscriber identity, raw provider error body or arbitrary upstream detail is included in diagnostics."
+  ],
+  "checks": {
+    "npm_run_test_integrations": "PASS: 13/13 Node unit/contract suites before fixture cleanup; 2/2 targeted Twitch suites after synthetic fixture cleanup; the unaffected Chromium admin-integrations browser regression passed separately (1/1) with the local browser IPC permission required by this environment.",
+    "npm_run_typecheck": "PASS: tsc --noEmit",
+    "npm_run_test_web013_migration_gate": "PASS",
+    "python3 tests/plan-contract.test.py": "PASS: 17 tests",
+    "python3 scripts/check-canonical-plan.py": "PASS: complete canonical master/cursor validation",
+    "python3 scripts/build-feature-traceability.py --check": "PASS: 396 source mappings",
+    "python3 scripts/audit-active-plan-point.py": "PASS: cursor 77.44.7.D; functional acceptance remains NOT_CERTIFIED",
+    "git_diff_check_and_js_syntax": "PASS",
+    "wrangler_deploy_dry_run": "PASS: Wrangler 4.130.0; 293 public assets read; dry-run exited without deploying; total upload 859.43 KiB (gzip 209.57 KiB)."
+  },
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 Query API; SELECT statements only",
+    "queries": [
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='d1_migrations'"
+    ],
+    "result": "d1_migrations present",
+    "file_size_bytes_before_and_after": 8507392,
+    "rows_read": 187,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "production_migration_or_data_write": false
+  },
+  "release": {
+    "runtime_commit": null,
+    "github_actions_exact_sha": "NOT_RUN",
+    "deployment": "NOT_DONE",
+    "production_health_and_asset_hashes": "NOT_RUN"
+  },
+  "cost": {
+    "new_paid_service": false,
+    "production_d1_write": false,
+    "r2_operation": false,
+    "new_cost_observed": false
+  },
+  "limitations": [
+    "The production screenshot confirms the admin panel currently reports unavailable values, but the prior Worker response body was not captured; the exact provider root cause is not yet confirmed. This fix exposes a safe failure category on the next admin refresh.",
+    "The Visual Editor D-06, full D block, and functional acceptance remain open.",
+    "The account-level Billing API denied billing:read scope; Workers Build allowance endpoint explicitly reports the non-paid build quota is currently not exhausted."
+  ],
+  "cloudflare_free_build_allowance": {
+    "endpoint": "GET /accounts/{account_id}/builds/account/limits",
+    "has_reached_build_minutes_limit": false,
+    "allowance_refresh_on": "2026-12-31T23:59:59.999Z",
+    "free_plan_documentation": "https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/",
+    "billing_subscription_api": "403: the connected read-only API connection lacks billing:read; the build limits response reports the non-paid-plan allowance is not exhausted."
+  },
+  "publication_safety": {
+    "repository_visibility": "GitHub GET /repos/sanci9517/sanci9517 verified private=false, visibility=public; current account has push/admin permission.",
+    "twitch_test_fixture_safety": "Replaced token-like fixture values with one-character mock-only values and viewer/subscriber/broadcaster identifiers with reserved synthetic values; no production OAuth secret or account data is read from the environment or included in test files."
+  }
+}

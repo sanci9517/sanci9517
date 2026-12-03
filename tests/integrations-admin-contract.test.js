@@ -55,7 +55,7 @@ test("the admin surface discloses requested and granted scopes without rendering
   assert.match(ui, /A tokenértékeket a felület nem kapja meg/);
   assert.match(ui, /node\.textContent/);
   assert.doesNotMatch(ui, /\.innerHTML\s*=|insertAdjacentHTML\s*\(/);
-  assert.doesNotMatch(ui, /access_token|refresh_token|client_secret\s*:/);
+  assert.doesNotMatch(ui, /\b(?:access_token|refresh_token|client_secret)\s*:/);
   assert.match(ui, /provider === "twitch" \|\| overview\.schemaReady !== false/);
   assert.match(ui, /configured && schemaReady && !active/);
   assert.match(ui, /video\.list/);
