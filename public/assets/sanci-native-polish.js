@@ -5,7 +5,7 @@ import {enhanceSanciHomeNext} from "./sanci-home-next.js?v=1";
 
 import {enhanceSanciClipPlayer} from "./sanci-clip-player.js?v=2";
 
-import {enhanceSanciWatch,dressSanciWatchCards} from "./sanci-watch.js?v=1";
+import {enhanceSanciWatch,dressSanciWatchCards} from "./sanci-watch.js?v=2";
 
 const scopes={
  home:'SANCI DARK DEPTH · Főoldal',
@@ -58,6 +58,10 @@ const watchMedia=new Map([
  ['clip-victory.webp',{name:'Twitch klipfájl · Victory',url:'/media/7541c4a3-5824-4bc7-9dde-01c7c3b9f2fc'}],
  ['clip-slow.webp',{name:'Twitch klipfájl · Slow',url:'/media/7a22dfd9-53e4-4f52-ae67-d53049dffe7e'}],
 ]);
+export function isSanciClipSource(node){
+ return node?.type==='video'&&[...watchMedia.values()].some(entry=>
+  entry.name===node.name&&entry.url==='/media/'+node.props?.assetId);
+}
 const primary=new Set(['Twitch-adások','Megnézem a Twitch-csatornát','Megnézem a TikTok-profilt','Csatlakozom a Discordhoz','Ilyen egy adás','Kapcsolat']);
 const youtubeNames=['Videók','Shorts','Teljes adások'];
 const youtubePaths=['/videos','/shorts','/streams'].map(path=>'https://www.youtube.com/@sanci9517vod'+path);

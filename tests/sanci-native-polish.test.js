@@ -24,7 +24,7 @@ test('polish is published-only, has static fallbacks, and respects motion prefer
  assert.match(renderer,/decorateSanciNative\(canvas,page,\{slug,enabled:!preview&&document.body.dataset.sanciShell==='1'\}\)/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
  assert.match(css,/a\[data-dd-inactive\]/);
- assert.match(get('public/visual-page.html'),/page-renderer\.js\?v=20261203-integrations-tiktok-player-v1&amp;brand=10/);
+ assert.match(get('public/visual-page.html'),/page-renderer\.js\?v=20261203-integrations-tiktok-player-v1&amp;brand=11/);
 });
 
 test('supporting pages opt in individually and article roles do not spill onto other routes',()=>{
@@ -112,4 +112,17 @@ test('a passive Twitch badge uses only a fresh observation, without turning a fa
  assert.equal(watchStatus({state:'stale',streamStatus:'live',observedAt},now).state,'unknown');
  assert.equal(watchStatus({state:'fresh',streamStatus:'live',observedAt},now+31_000).state,'unknown');
  assert.equal(watchStatus(null,now).state,'unknown');
+});
+
+
+test('only the two exact published media references can become inert player sources',async()=>{
+ const {isSanciClipSource}=await import('../public/assets/sanci-native-polish.js');
+ const n={type:'video',name:'Twitch klipfájl · Victory',props:{assetId:'7541c4a3-5824-4bc7-9dde-01c7c3b9f2fc'}};
+ assert.equal(isSanciClipSource(n),true);
+ assert.equal(isSanciClipSource({...n,name:'Another clip'}),false);
+ assert.equal(isSanciClipSource({...n,props:{assetId:'7a22dfd9-53e4-4f52-ae67-d53049dffe7e'}}),false);
+ assert.equal(isSanciClipSource({...n,type:'image'}),false);
+ const renderer=get('public/assets/page-renderer.js');
+ assert.match(renderer,/dataset\.sanciShell==='1'&&location\.pathname/);
+ assert.match(renderer,/get\('preview'\)!=='1'&&isSanciClipSource\(n\)/);
 });

@@ -26,7 +26,7 @@ import {normalizeScheduleConfig} from "../editor-v2/core/schedule-schema.js";
 import {scheduleSourceKey as scheduleKey,fetchPublicSchedule,renderScheduleList} from "../editor-v2/core/domain-source.js?v=20261203-editor-components-responsive-v2";
 import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261203-editor-pro-authoring-v1";
 import {decorateSanciShowcase} from "./sanci-showcase.js?v=20261116-home-live-artwork-v1";
-import {decorateSanciNative,appendSanciSchedulePick} from "./sanci-native-polish.js?v=10";
+import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./sanci-native-polish.js?v=11";
 (()=>{
  const reducedMotionQuery=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
  const prefersReducedMotion=()=>reducedMotionQuery?.matches===true;
@@ -136,7 +136,13 @@ import {decorateSanciNative,appendSanciSchedulePick} from "./sanci-native-polish
    return `<${tag}${align}>${inlines(block?.children)}</${tag}>`;
   }).join('');
  }
- function renderNodeHtml(page,id,managed,seen){const n=page.nodes?.[id];if(!n||!isVisibleOnDevice(n,currentDevice))return'';const t=esc(n.props?.text??n.name??'');const p=n.props||{};// Leaf nodes must not consume descendants from other valid branches.
+ function renderNodeHtml(page,id,managed,seen){const n=page.nodes?.[id];if(!n||!isVisibleOnDevice(n,currentDevice))return'';const t=esc(n.props?.text??n.name??'');const p=n.props||{};
+  // These two published library references grant media visibility, but the
+  // public SANCI player owns activation. Editor and previews still show native videos.
+  if(document.body.dataset.sanciShell==='1'&&location.pathname.replace(/\/$/,'')==='/p/twitch'&&
+     new URLSearchParams(location.search).get('preview')!=='1'&&isSanciClipSource(n))
+   return '<div class="visual-editor-node" hidden aria-hidden="true"></div>';
+  // Leaf nodes must not consume descendants from other valid branches.
   // Resolve children only for templates that actually output them.
   let childCache;const children=()=>childCache??=(safeNodeChildIds(n).map(child=>nodeHtml(page,child,managed,seen)).join(''));const st=style(n);if(n.metadata?.contentVersion===1&&isAuthoredContent(n)){const tag=contentTag(n),attrs=Object.entries({...contentAttributes(n,{pageNodes:page.nodes}),'data-page-node-id':n.id}).map(([key,value])=>' '+key+'="'+esc(value)+'"').join('');return '<'+tag+' class="visual-editor-node creator-node" data-content-type="'+esc(n.type)+'"'+attrs+' style="'+st+'">'+authoredNodeHtml(n,{childrenHtml:CONTENT_TYPES.includes(n.type)?'':children(),device:currentDevice,reducedMotion:prefersReducedMotion(),pageId:page.id})+'</'+tag+'>'}if(n.type==='schedule')return scheduleHtml(n);if(sanci[n.type])return `<section class="visual-editor-node visual-sanci-block" style="${st}">${sanciBlock(n)}${children()}</section>`;if(isStructuredType(n.type)&&p.contentModel)return `<section class="visual-editor-node visual-structured" style="${st}">${renderElementContent(n.type,p.contentModel,n.id,{ariaLabel:p.ariaLabel,singleOpen:p.singleOpen,openFirst:p.openFirst})}</section>`;if(n.type==='code'&&n.metadata?.codeSnippetVersion===1)
  return `<section class="visual-editor-node visual-code-container" style="${st}">${renderCodeSnippet(p.codeSnippet)}${children()}</section>`;
@@ -168,7 +174,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
 }if(n.type==='video'){
   const u=safeUrl(legacyPlayableSource(p)),cfg=legacyPlaybackSettings(p,{video:true,reducedMotion:prefersReducedMotion()}),poster=safeUrl(cfg.poster);
   const motionAttrs=p.autoplay===true&&p.muted===true?` data-reduced-motion-autoplay="true" data-reduced-motion-controls="${p.controls!==false?'true':'false'}"`:'';
-  return u?`<video class="visual-editor-node visual-video" style="${st}" src="${esc(u)}"${motionAttrs}${cfg.controls?' controls':''}${cfg.loop?' loop':''}${cfg.muted?' muted':''}${cfg.autoplay?' autoplay':''}${poster?` poster="${esc(poster)}"`:''} playsinline preload="${t.startsWith('Twitch klipfájl · ')?'none':'metadata'}"></video>`:`<div class="visual-editor-node visual-card" style="${st}">Videó még nincs beállítva</div>`;
+  return u?`<video class="visual-editor-node visual-video" style="${st}" src="${esc(u)}"${motionAttrs}${cfg.controls?' controls':''}${cfg.loop?' loop':''}${cfg.muted?' muted':''}${cfg.autoplay?' autoplay':''}${poster?` poster="${esc(poster)}"`:''} playsinline preload="metadata"></video>`:`<div class="visual-editor-node visual-card" style="${st}">Videó még nincs beállítva</div>`;
 }if(n.type==='audio'){
   const u=safeUrl(legacyPlayableSource(p)),cfg=legacyPlaybackSettings(p);
   return u?`<audio class="visual-editor-node visual-audio" style="${st}" src="${esc(u)}"${cfg.controls?' controls':''}${cfg.loop?' loop':''} preload="none"></audio>`:`<div class="visual-editor-node visual-card" style="${st}">Hang még nincs beállítva</div>`;

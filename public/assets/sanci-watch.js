@@ -69,7 +69,7 @@ export function dressSanciWatchCards(root){
  if(!cards?.length)return;
  section.dataset.ddWatch='1';
  for(const [index,card] of [...cards].entries()){
-  const copy=card.querySelector('.visual-text');
+  const copy=card.querySelector(':scope > [data-content-type="text"],:scope > .visual-text');
   const match=copy?.textContent.trim().match(/^(\d{1,2}:\d{2})\s*·\s*(.+)$/);
   if(!match)continue;
   const top=doc.createElement('span');top.className='dd-watch-tag';

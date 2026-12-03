@@ -115,3 +115,22 @@ test('320px mobile uses one same-site video after Play and never opens a Twitch 
  await page.getByRole('button',{name:'Bezárás',exact:true}).click();
  assert.equal(await page.locator('video').count(),0);
 });
+
+test('the watch shelf decorates the public authored text nodes and keeps their real durations',async t=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:320,height:680}});
+ page.on('pageerror',error=>t.diagnostic(error.message));
+ page.on('requestfailed',request=>t.diagnostic(request.url()+' '+request.failure()?.errorText));
+ await page.route(origin+'/**',async route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path==='/')return route.fulfill({contentType:'text/html',body:`<!doctype html><meta charset="utf-8"><main><section data-dd-role="clips"><article data-dd-role="clip" data-dd-open-card="1"><h2>Victory</h2><div class="visual-layout-managed visual-editor-node creator-node" data-content-type="text">0:06 · A kör vége.</div></article></section></main>
+  <script type="module">import {dressSanciWatchCards} from '/assets/sanci-watch.js';dressSanciWatchCards(document.querySelector('main'));</script>`});
+  if(!/^\/(?:assets|editor-v2)\/(?:[a-z\d-]+\/)*[a-z\d.-]+\.js$/i.test(path))return route.abort();
+  return route.fulfill({contentType:'text/javascript',body:await readFile(new URL('../../public'+path,import.meta.url))});
+ });
+ await page.goto(origin);
+ await page.locator('.dd-watch-play').waitFor({state:'attached',timeout:6000});
+ assert.equal(await page.locator('.dd-watch-tag > span').last().textContent(),'0:06');
+ assert.equal(await page.locator('[data-content-type="text"]').textContent(),'A kör vége.');
+});
