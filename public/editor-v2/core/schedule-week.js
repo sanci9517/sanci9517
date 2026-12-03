@@ -83,21 +83,23 @@ function scheduleCard(item, config) {
     `${href?`<a class="sanci-week-event-link" href="${escapeHTML(href)}" target="_blank" rel="noopener noreferrer">Csatorna megnyitása</a>`:''}`+
     `</article>`;
 }
-export function renderScheduleWeek(items, weekStart, config = {}, today = currentBudapestDate()) {
+export function renderScheduleWeek(items, weekStart, config = {}, today = currentBudapestDate(), { unavailable = false } = {}) {
   const start = mondayOf(weekStart), days = weekScheduleDays(items,start);
   const last = days[6].date;
   const month = huMonth.format(new Date(`${start}T12:00:00Z`));
   const heading = `${huDate.format(new Date(`${start}T12:00:00Z`))} – ${huDate.format(new Date(`${last}T12:00:00Z`))}`;
   const empty = String(config.emptyText || 'Erre a hétre nincs meghirdetett adás.');
-  return `<div class="sanci-week-calendar" data-schedule-week-start="${start}" aria-label="Heti adásrend">`+
+  const isEmpty = !unavailable && days.every(day=>!day.items.length);
+  const state = unavailable ? 'unavailable' : isEmpty ? 'empty' : 'populated';
+  return `<div class="sanci-week-calendar" data-schedule-week-start="${start}" data-schedule-week-state="${state}" aria-label="Heti adásrend">`+
     `<div class="sanci-week-toolbar"><div class="sanci-week-heading"><strong>${escapeHTML(heading)}</strong><span>${escapeHTML(month)} · Europe/Budapest</span></div>`+
     `<div class="sanci-week-navigation" role="group" aria-label="Hétválasztás">`+
     `<button type="button" data-schedule-week-action="previous" aria-label="Előző hét">‹</button>`+
     `<button type="button" data-schedule-week-action="today">Aktuális hét</button>`+
     `<button type="button" data-schedule-week-action="next" aria-label="Következő hét">›</button>`+
-    `</div></div><div class="sanci-week-grid">`+
+    `</div></div>`+(unavailable ? '' : `<div class="sanci-week-grid">`+
     days.map((day,index)=>`<section class="sanci-week-day${day.date===today?' is-today':''}" aria-label="${escapeHTML(WEEKDAYS[index])}, ${escapeHTML(day.date)}"${day.date===today?' aria-current="date"':''}>`+
       `<header class="sanci-week-day-header"><span>${WEEKDAYS[index]}</span><strong>${day.date.slice(-2)}.</strong></header>`+
       `<div class="sanci-week-day-events">${day.items.length?day.items.map(item=>scheduleCard(item,config)).join(''):'<span class="sanci-week-day-empty">Nincs adás</span>'}</div></section>`).join('')+
-    `</div>${days.every(day=>!day.items.length)?`<p class="sanci-week-global-empty" role="status">${escapeHTML(empty)}</p>`:''}</div>`;
+    `</div>`)+(isEmpty?`<p class="sanci-week-global-empty" role="status">${escapeHTML(empty)}</p>`:'')+'</div>';
 }

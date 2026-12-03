@@ -97,6 +97,25 @@ function syncYouTube(root){
  apply();
  return ()=>{observer.disconnect();byIndex.forEach(a=>a.removeAttribute('data-dd-inactive'))};
 }
+// A confirmed empty week has a known, site-curated Twitch clip as a next step.
+export function appendSanciSchedulePick(host){
+ if(!host?.closest('[data-dd-root="schedule"] [data-dd-role="schedule-board"]'))return false;
+ const week=host.querySelector('.sanci-week-calendar[data-schedule-week-state="empty"]');
+ if(!week||week.querySelector('.dd-schedule-pick'))return false;
+ const doc=host.ownerDocument;
+ const link=doc.createElement('a');
+ link.className='dd-schedule-pick';
+ link.href='https://www.twitch.tv/sanci9517/clip/PuzzledHappyBeanCeilingCat-HB0y02o5Tcs2fMWa';
+ const image=doc.createElement('img');
+ image.alt='';image.src='/assets/sanci-depth/'+clipArt.get(link.getAttribute('href'));
+ image.width=480;image.height=270;image.loading='lazy';image.decoding='async';
+ const text=doc.createElement('span');text.className='dd-schedule-pick-copy';
+ const eyebrow=doc.createElement('small');eyebrow.textContent='ADDIG IS · TWITCH-KLIP · 0:06';
+ const title=doc.createElement('strong');title.textContent='A győztes pillanat';
+ const action=doc.createElement('span');action.className='dd-schedule-pick-action';action.textContent='Klip megnyitása a Twitchen';
+ text.append(eyebrow,title,action);link.append(image,text);week.append(link);
+ return true;
+}
 export function decorateSanciNative(canvas,page,{slug,enabled=false}={}){
  active.get(canvas)?.();
  active.delete(canvas);
@@ -120,6 +139,7 @@ export function decorateSanciNative(canvas,page,{slug,enabled=false}={}){
   for(const id of n.children||[])mark(page.nodes[id]);
  };
  mark(model);
+ if(slug==='schedule')for(const host of root.querySelectorAll('[data-schedule-week-node]'))appendSanciSchedulePick(host);
  if(slug==='home'){
   const starter=root.querySelector('[data-dd-role="starter"] [data-dd-role="starter-clip"]');
   const starterLinks=starter?.querySelectorAll('a[href]');

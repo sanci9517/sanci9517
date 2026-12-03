@@ -64,3 +64,10 @@ test('calendar: renders only valid media library IDs and supports hiding covers'
   const injection=renderScheduleWeek([{...item,imageAssetId:'javascript:alert(1)'}],'2026-11-09',{showArtwork:true});
   assert.doesNotMatch(injection,/javascript:|sanci-week-event-image/);
 });
+
+test('calendar: a failed read never claims the week is empty and keeps week controls',()=>{
+  const html=renderScheduleWeek([], '2026-11-09', {emptyText:'Nincs meghirdetett adás'},undefined,{unavailable:true});
+  assert.match(html,/data-schedule-week-state="unavailable"/);
+  assert.match(html,/data-schedule-week-action="next"/);
+  assert.doesNotMatch(html,/sanci-week-(day-empty|global-empty|grid)|Nincs meghirdetett adás/);
+});

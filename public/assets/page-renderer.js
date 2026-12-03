@@ -21,12 +21,12 @@ import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNod
 import {defaultTokens,applyTokenVariables} from "../editor-v2/core/design-tokens.js";
 import {isVisibleOnDevice,collectVisibleDescendants,safeNodeChildIds} from "../editor-v2/core/visibility.js?v=20261112-safe-node-children";
 import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261203-editor-pro-authoring-v1";
-import {currentBudapestMonday,shiftScheduleWeek,renderScheduleWeek} from "../editor-v2/core/schedule-week.js";
+import {currentBudapestMonday,shiftScheduleWeek,renderScheduleWeek} from "../editor-v2/core/schedule-week.js?v=20261203-empty-state";
 import {normalizeScheduleConfig} from "../editor-v2/core/schedule-schema.js";
 import {scheduleSourceKey as scheduleKey,fetchPublicSchedule,renderScheduleList} from "../editor-v2/core/domain-source.js?v=20261203-editor-components-responsive-v2";
 import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261203-editor-pro-authoring-v1";
 import {decorateSanciShowcase} from "./sanci-showcase.js?v=20261116-home-live-artwork-v1";
-import {decorateSanciNative} from "./sanci-native-polish.js?v=6";
+import {decorateSanciNative,appendSanciSchedulePick} from "./sanci-native-polish.js?v=7";
 (()=>{
  const reducedMotionQuery=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
  const prefersReducedMotion=()=>reducedMotionQuery?.matches===true;
@@ -243,7 +243,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
  let pageLoadToken=0;
  const scheduleConfig=value=>normalizeScheduleConfig(value??{});
  function unavailableScheduleHtml(n){return '<section class="visual-editor-node visual-schedule" style="'+style(n)+'"><div class="visual-schedule-header"><strong>Adásrend</strong></div><p class="visual-schedule-error" role="status">Az adásrend átmenetileg nem tölthető be. Kérjük, próbáld meg később.</p></section>'}
- function scheduleHtml(n){let cfg;try{cfg=scheduleConfig(n.props?.schedule)}catch{return unavailableScheduleHtml(n)}const weekStart=cfg.mode==='week'?(scheduleWeekByNode.get(n.id)||currentBudapestMonday()):null;const key=scheduleKey(cfg,weekStart);if(cfg.mode==='week'){const failed=scheduleFailures.has(key);const items=failed?[]:(scheduleCache.get(key)||[]);const notice=failed?'<p class="visual-schedule-error" role="status">Az adásrend most nem tölthető be. A hetet újra kiválasztva ismét próbálkozhatsz.</p>':'';return '<section class="visual-editor-node visual-schedule" data-schedule-week-node="'+esc(n.id)+'" style="'+style(n)+'">'+notice+renderScheduleWeek(items,weekStart,cfg)+'</section>'}if(scheduleFailures.has(key))return unavailableScheduleHtml(n);const items=scheduleCache.get(key)||[];return '<section class="visual-editor-node visual-schedule" style="'+style(n)+'"><div class="visual-schedule-header"><strong>Adásrend</strong></div>'+renderScheduleList(items,cfg)+'</section>'}
+ function scheduleHtml(n){let cfg;try{cfg=scheduleConfig(n.props?.schedule)}catch{return unavailableScheduleHtml(n)}const weekStart=cfg.mode==='week'?(scheduleWeekByNode.get(n.id)||currentBudapestMonday()):null;const key=scheduleKey(cfg,weekStart);if(cfg.mode==='week'){const failed=scheduleFailures.has(key);const items=failed?[]:(scheduleCache.get(key)||[]);const notice=failed?'<p class="visual-schedule-error" role="status">Az adásrend most nem tölthető be. A hetet újra kiválasztva ismét próbálkozhatsz.</p>':'';return '<section class="visual-editor-node visual-schedule" data-schedule-week-node="'+esc(n.id)+'" style="'+style(n)+'">'+notice+renderScheduleWeek(items,weekStart,cfg,undefined,{unavailable:failed})+'</section>'}if(scheduleFailures.has(key))return unavailableScheduleHtml(n);const items=scheduleCache.get(key)||[];return '<section class="visual-editor-node visual-schedule" style="'+style(n)+'"><div class="visual-schedule-header"><strong>Adásrend</strong></div>'+renderScheduleList(items,cfg)+'</section>'}
 
 
  // Week navigation updates only the Schedule node, not the Page Model or the whole document.
@@ -278,7 +278,8 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
    if(token===pageLoadToken&&host.isConnected){
     scheduleWeekByNode.set(nodeId,selected);
     const failed=scheduleFailures.has(key);
-    host.innerHTML=(failed?'<p class="visual-schedule-error" role="status">A heti adások nem tölthetők be. Próbáld újra.</p>':'')+renderScheduleWeek(failed?[]:(scheduleCache.get(key)||[]),selected,cfg);
+    host.innerHTML=(failed?'<p class="visual-schedule-error" role="status">A heti adások nem tölthetők be. Próbáld újra.</p>':'')+renderScheduleWeek(failed?[]:(scheduleCache.get(key)||[]),selected,cfg,undefined,{unavailable:failed});
+    appendSanciSchedulePick(host);
     host.removeAttribute('aria-busy');
     host.querySelector('button[data-schedule-week-action="'+action+'"]')?.focus();
    }

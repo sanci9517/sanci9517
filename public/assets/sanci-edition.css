@@ -130,3 +130,15 @@ body[data-sanci-native-page] #content-canvas{background-color:#111015!important}
 }
 @keyframes dd-starter-arrive{from{transform:translateY(7px);opacity:.94}to{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){[data-dd-root="home"] :is([data-dd-role="starter-clip"],[data-dd-role="starter-story"],[data-dd-role="starter"] a){transition:none!important;animation:none!important}}
+
+/* Only a confirmed empty week on the authored SANCI Adásrend offers this next step. */
+[data-dd-root="schedule"] .dd-schedule-pick{display:grid;grid-template-columns:clamp(92px,16vw,172px) minmax(0,1fr);align-items:center;gap:clamp(10px,2.4vw,25px);min-height:84px;min-width:0;margin-top:12px;padding:clamp(8px,2vw,14px);border:1px solid #614653;border-radius:12px;background:linear-gradient(115deg,#2c2029,#19171d 72%);text-decoration:none;color:#fff4f7;transition:border-color .18s ease,background-color .18s ease}
+[data-dd-root="schedule"] .dd-schedule-pick:is(:hover,:focus-visible){border-color:#ff8293;color:#fff4f7}
+[data-dd-root="schedule"] .dd-schedule-pick:focus-visible{outline:2px solid #fff4f7;outline-offset:3px}
+[data-dd-root="schedule"] .dd-schedule-pick img{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:7px}
+[data-dd-root="schedule"] .dd-schedule-pick-copy{display:grid;min-width:0;gap:3px;text-wrap:pretty;overflow-wrap:anywhere}
+[data-dd-root="schedule"] .dd-schedule-pick-copy small{color:#ffabb8;font-size:.73rem;font-weight:700;letter-spacing:.045em}
+[data-dd-root="schedule"] .dd-schedule-pick-copy strong{font-size:clamp(1.05rem,3vw,1.7rem);line-height:1.13}
+[data-dd-root="schedule"] .dd-schedule-pick-action{width:fit-content;color:#f5d6df;font-size:.85rem;text-decoration:underline;text-underline-offset:.2em}
+@media(max-width:760px){[data-dd-root="schedule"] [data-schedule-week-state="empty"] .sanci-week-grid{display:none!important}}
+@media(prefers-reduced-motion:reduce){[data-dd-root="schedule"] .dd-schedule-pick{transition:none}}
