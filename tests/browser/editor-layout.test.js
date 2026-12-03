@@ -275,6 +275,14 @@ test('Editor shell remains usable at an effective 200% zoom and short viewport',
   await page.waitForSelector('#editorMenu');
   assert.equal(await page.evaluate(()=>[innerWidth,innerHeight].join('×')),'720×450','effective viewport represents 200% zoom of the desktop baseline');
   await audit(page,'200% effective zoom / closed shell');
+  await page.locator('#canvasMode').click();
+  await page.waitForFunction(()=>document.querySelector('#canvasViewportMenu').open&&document.querySelector('.canvas-viewport-controls').style.position==='fixed');
+  for(const id of ['canvasWidth','applyCanvasWidth','resetCanvasWidth']){
+    const control=page.locator('#'+id);await control.scrollIntoViewIfNeeded();
+    const geometry=await control.evaluate(el=>{const r=el.getBoundingClientRect(),p=el.closest('.canvas-viewport-controls').getBoundingClientRect(),bar=document.querySelector('.mobile-bottom-bar').getBoundingClientRect();return {inside:r.left>=p.left&&r.right<=p.right+1&&r.top>=p.top-1&&r.bottom<=p.bottom+1,noActionBar:r.bottom<=bar.top+1,visible:document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===el}});
+    assert.deepEqual(geometry,{inside:true,noActionBar:true,visible:true},id+' remains reachable at 200% zoom');
+  }
+  await page.locator('#canvasWidth').focus();await page.keyboard.press('Escape');assert.equal(await page.locator('#canvasViewportMenu').getAttribute('open'),null);assert.equal(await page.evaluate(()=>document.activeElement?.id),'canvasMode');
   await page.locator('#canvasAlignmentMenu').click();
   await page.waitForFunction(()=>document.querySelector('.canvas-alignment-menu')?.open&&document.querySelector('.canvas-alignment-popover')?.style.position==='fixed');
   await auditAlignmentMenu(page,'720×450 / 200% effective zoom');

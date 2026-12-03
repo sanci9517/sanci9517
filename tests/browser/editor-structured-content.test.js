@@ -33,7 +33,7 @@ test('a one-slide authored carousel exposes no-op-free controls and leaves arrow
   }
   if(url.pathname==='/harness.js'){
    res.setHeader('content-type','text/javascript');
-   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261203-editor-functional-batch-v1';initContentInteractions(document.querySelector('#page-content'));");
+   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261203-editor-components-responsive-v2';initContentInteractions(document.querySelector('#page-content'));");
   }
   const file=resolve(publicRoot,'.'+url.pathname);
   if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
@@ -84,7 +84,7 @@ test('a multi-slide authored carousel keeps button and keyboard navigation activ
   }
   if(url.pathname==='/harness.js'){
    res.setHeader('content-type','text/javascript');
-   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261203-editor-functional-batch-v1';initContentInteractions(document.querySelector('#page-content'));");
+   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261203-editor-components-responsive-v2';initContentInteractions(document.querySelector('#page-content'));");
   }
   const file=resolve(publicRoot,'.'+url.pathname);
   if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
@@ -109,13 +109,14 @@ test('a multi-slide authored carousel keeps button and keyboard navigation activ
  assert.equal(await region.getByRole('group',{name:'2. / 2. dia'}).count(),1,'the next slide has its own position and accessible identity');
  const status=page.getByRole('status');
  assert.equal(await status.textContent(),'1 / 2','the live position begins on the first slide');
- assert.equal(await previous.isDisabled(),false,'a multi-slide Carousel keeps previous available');
+ assert.equal(await previous.getAttribute('aria-disabled'),'true','a bounded multi-slide Carousel announces that the first slide has no predecessor');
  assert.equal(await next.isDisabled(),false,'a multi-slide Carousel keeps next available');
  const readLeft=()=>region.evaluate(track=>track.scrollLeft);
  await region.focus();await region.press('ArrowRight');
  assert.ok(await readLeft()>0,'ArrowRight advances the authored carousel');
  await page.waitForFunction(()=>document.querySelector('[data-carousel-status]')?.textContent==='2 / 2');
  assert.equal(await status.textContent(),'2 / 2','keyboard navigation announces the newly visible slide');
+ assert.equal(await previous.getAttribute('aria-disabled'),'false');assert.equal(await next.getAttribute('aria-disabled'),'true','the last slide has no next destination');
  await region.press('Home');
  assert.equal(await readLeft(),0,'Home returns to the first authored slide');
  await page.waitForFunction(()=>document.querySelector('[data-carousel-status]')?.textContent==='1 / 2');
@@ -129,6 +130,11 @@ test('a multi-slide authored carousel keeps button and keyboard navigation activ
  assert.ok(await readLeft()>0,'the next button advances to the second authored slide');
  await page.waitForFunction(()=>document.querySelector('[data-carousel-status]')?.textContent==='2 / 2');
  assert.equal(await status.textContent(),'2 / 2','button navigation announces the newly visible slide');
+ await region.evaluate(track=>{track.parentElement.style.transform='scale(.5)';track.parentElement.style.transformOrigin='top left'});
+ await region.focus();await region.press('Home');assert.equal(await readLeft(),0,'a zoomed Canvas returns to the real, unscaled first slide position');
+ await region.press('ArrowRight');
+ const offset=await region.evaluate(track=>({left:track.scrollLeft,end:track.scrollWidth-track.clientWidth}));
+ assert.ok(offset.end>0);assert.equal(offset.left,offset.end,'a 50% transformed Canvas still scrolls one whole slide in CSS pixels');
 });
 
 test('single-open authored accordion DOM groups stay isolated for sanitization-colliding node IDs',async t=>{
@@ -261,7 +267,7 @@ test('public structured tabs and Accordion work through mobile-emulated touch',a
   }
   if(url.pathname==='/harness.js'){
    res.setHeader('content-type','text/javascript');
-   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261203-editor-functional-batch-v1';initContentInteractions(document.querySelector('#page-content'));");
+   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261203-editor-components-responsive-v2';initContentInteractions(document.querySelector('#page-content'));");
   }
   const file=resolve(publicRoot,'.'+url.pathname);
   if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
@@ -381,7 +387,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  editor.setDefaultTimeout(15000);viewer.setDefaultTimeout(15000);
  const errors=[];editor.on('pageerror',e=>errors.push('editor:'+e.message));viewer.on('pageerror',e=>errors.push('public:'+e.message));
  await editor.goto(base+'/editor-v2/index.html');
- const appScriptUrl=new URL(await editor.locator('script[type="module"][src*="/editor-v2/app.js?v=20261203-editor-functional-batch-v1"]').getAttribute('src'),base);
+ const appScriptUrl=new URL(await editor.locator('script[type="module"][src*="/editor-v2/app.js?v=20261203-editor-components-responsive-v2"]').getAttribute('src'),base);
  assert.ok(appScriptUrl.searchParams.get('v'),'the Editor entry module is cache-busted so browsers load updated runtime imports');
  const select=async id=>{
   await editor.locator('.node[data-node-id="'+id+'"]').evaluate(el=>el.click());
@@ -653,7 +659,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.equal(await viewer.getByRole('table',{name:finalAccessibleNames.table,exact:true}).count(),1,
   'assistive technology can identify the table by its authored name');
  const publishedSources=await viewer.evaluate(async()=>{
-  const {safeMediaUrl,safePublishedMediaUrl,validateElementContent,renderElementContent}=await import('/editor-v2/core/element-content.js?v=20261203-editor-functional-batch-v1');
+  const {safeMediaUrl,safePublishedMediaUrl,validateElementContent,renderElementContent}=await import('/editor-v2/core/element-content.js?v=20261203-editor-components-responsive-v2');
   const sources=[
    '/api/%61dmin/media?id=00000000-0000-4000-8000-000000000123',
    '/%2fapi%2fadmin%2fmedia?id=00000000-0000-4000-8000-000000000123',
@@ -784,7 +790,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  const singleGalleryMarkup=renderElementContent('gallery',{version:1,items:[{src:'/media/only.jpg',alt:'Egyetlen kép',caption:'Egyetlen képaláírás'}]},'single-gallery-public-probe');
  await viewer.evaluate(markup=>{const wrapper=document.createElement('div');wrapper.id='single-gallery-public-probe';wrapper.innerHTML=markup;document.body.append(wrapper)},singleGalleryMarkup);
  await viewer.evaluate(async()=>{
-  const {activateStructuredContent}=await import('/editor-v2/core/element-content.js?v=20261203-editor-functional-batch-v1');
+  const {activateStructuredContent}=await import('/editor-v2/core/element-content.js?v=20261203-editor-components-responsive-v2');
   activateStructuredContent(document.querySelector('#single-gallery-public-probe'));
  });
  const singleGallery=viewer.locator('#single-gallery-public-probe'),singleThumb=singleGallery.locator('.visual-gallery-thumb');
@@ -819,7 +825,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  const singleSlideMarkup=renderElementContent('carousel',{version:1,items:[{label:'Egy dia',content:'Egyetlen tartalom',src:'',alt:''}]},'one-slide-public-probe');
  await viewer.evaluate(markup=>{const wrapper=document.createElement('div');wrapper.id='one-slide-public-probe';wrapper.innerHTML=markup;document.body.append(wrapper)},singleSlideMarkup);
  await viewer.evaluate(async()=>{
-  const {activateStructuredContent}=await import('/editor-v2/core/element-content.js?v=20261203-editor-functional-batch-v1');
+  const {activateStructuredContent}=await import('/editor-v2/core/element-content.js?v=20261203-editor-components-responsive-v2');
   activateStructuredContent(document.querySelector('#one-slide-public-probe'));
  });
  const singleSlide=viewer.locator('#one-slide-public-probe [data-structured-carousel]');
@@ -923,8 +929,8 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.equal(legacyIconRecovery.noticeHidden,true,'the recovery warning clears only after a valid choice');
  assert.deepEqual(legacyIconRecovery.original,{icon:'camera',label:'Megőrzendő képleírás'},'opening the Inspector never mutates the legacy Page Model');
  const structuredRecovery=await editor.evaluate(async()=>{
-  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js?v=20261203-editor-functional-batch-v1');
-  const {createElementContent}=await import('/editor-v2/core/element-content.js?v=20261203-editor-functional-batch-v1');const results=[];
+  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js?v=20261203-editor-components-responsive-v2');
+  const {createElementContent}=await import('/editor-v2/core/element-content.js?v=20261203-editor-components-responsive-v2');const results=[];
   for(const type of ['list','table','tabs','accordion','gallery','carousel'])for(const mode of ['false','throw']){
    const node={id:'structured-recovery',type,props:{contentModel:createElementContent(type),unknown:{keep:'same'}}};
    const before=JSON.stringify(node.props);let allow=false,accepted,guard;
@@ -949,7 +955,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  });
  for(const result of structuredRecovery)for(const key of ['rejected','escaped','fresh','unchanged','lockedSafe'])assert.equal(result[key],true,JSON.stringify(result));
  const invalidStructuredRecovery=await editor.evaluate(async()=>{
-  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js?v=20261203-editor-functional-batch-v1');
+  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js?v=20261203-editor-components-responsive-v2');
   const node={id:'invalid-structured-table',type:'table',props:{contentModel:{version:1,rows:[['Fejléc','Megmaradó adat'],['Rövid sor']]}}};
   const original=structuredClone(node.props);let recovered=null;
   const panel=renderStructuredInspector(node,next=>{recovered=structuredClone(next);return true;});
@@ -968,8 +974,8 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.equal(invalidStructuredRecovery.recoveredOnlyAfterExplicitAction,true);
  assert.deepEqual(invalidStructuredRecovery.recovered,{version:1,rows:[['Oszlop 1','Oszlop 2'],['Adat 1','Adat 2']]});
  const focusGuards=await editor.evaluate(async()=>{
-  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js?v=20261203-editor-functional-batch-v1');
-  const {createElementContent}=await import('/editor-v2/core/element-content.js?v=20261203-editor-functional-batch-v1');
+  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js?v=20261203-editor-components-responsive-v2');
+  const {createElementContent}=await import('/editor-v2/core/element-content.js?v=20261203-editor-components-responsive-v2');
   const host=document.createElement('div');document.querySelector('#inspectorBody').append(host);
   const outside=document.createElement('button');outside.textContent='Másik vezérlő';document.body.append(outside);
   const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
@@ -1144,5 +1150,115 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.equal(posts.length,postsBeforeMalformedReset,'malformed-content reset remains a local draft edit');
  assert.deepEqual(published.pages[pageId].nodes[ids.gallery].props.contentModel,publishedGallery,
   'local reset never changes the separately published gallery');
+ assert.deepEqual(errors,[]);
+});
+
+test('EDT-019 modern and legacy component options survive draft Save and Publish and use isolated accessible interactions',async t=>{
+ const state=createEditorState(createDocument()),pageId=state.document.activePageId,root=activePage(state).rootId;
+ const ids={};
+ const tableRows=[['Név','Pont'],['A','10'],['B','2'],['C','2']];
+ const add=(name,type,authored,props,parentId=root)=>{
+  execute(state,{type:'element.add',payload:{type,parentId,name,authored,props}});ids[name]=state.selection.primaryId;return ids[name];
+ };
+ // A container's Page Model ID must not take ownership of its descendant tabs.
+ const section=add('section','section',true,{});
+ for(const legacy of [false,true]){
+  const prefix=legacy?'legacy':'modern';
+  add(prefix+'Table','table',!legacy,legacy?{contentModel:{version:1,rows:tableRows}}:{header:true,rows:tableRows});
+  add(prefix+'Tabs','tabs',!legacy,legacy?{contentModel:{version:1,items:[{label:'Első',content:'Első tartalom'},{label:'Második',content:'Második tartalom'}]}}:{items:[{title:'Első',text:'Első tartalom'},{title:'Második',text:'Második tartalom'}]},legacy?root:section);
+  add(prefix+'Carousel','carousel',!legacy,legacy?{contentModel:{version:1,items:[{label:'Első',content:'Első tartalom',src:'',alt:''},{label:'Második',content:'Második tartalom',src:'',alt:''},{label:'Harmadik',content:'Harmadik tartalom',src:'',alt:''}]}}:{items:[{src:'/first.jpg',alt:'Első'},{src:'/second.jpg',alt:'Második'},{src:'/third.jpg',alt:'Harmadik'}]});
+ }
+ let draft=structuredClone(state.document),published=structuredClone(state.document),version=1;
+ const posts=[],rootDir=resolve(import.meta.dirname,'../../public');
+ const server=createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');const json=data=>{res.setHeader('content-type','application/json');return res.end(JSON.stringify(data));};
+  if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Test',content:draft,revision:version,isPublished:true}]});
+  if(url.pathname==='/api/admin/editor'){
+   if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+   let body='';for await(const chunk of req)body+=chunk;
+   const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
+   if(request.publish)published=structuredClone(draft);
+   return json({ok:true,data:{pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
+  }
+  if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Test',description:'',content:published.pages[pageId]}});
+  if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+  if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+  if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Test'}});
+  const path=url.pathname==='/p/test'?'/visual-page.html':url.pathname,file=resolve(rootDir,'.'+path);
+  if(!file.startsWith(rootDir+'/'))return res.writeHead(403).end();
+  try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');return res.end(await readFile(file))}catch{return res.writeHead(404).end()}
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+ t.after(async()=>{server.closeAllConnections();await browser.close();await new Promise(done=>server.close(done));});
+ const base='http://127.0.0.1:'+server.address().port,editor=await browser.newPage({viewport:{width:1366,height:900}}),live=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+ await live.emulateMedia({reducedMotion:'reduce'});
+ const errors=[];editor.on('pageerror',error=>errors.push('editor: '+error.message));live.on('pageerror',error=>errors.push('live: '+error.message));
+ await editor.goto(base+'/editor-v2/index.html');
+ const select=async name=>{
+  await editor.locator(`.node[data-node-id="${ids[name]}"]`).evaluate(el=>el.click());
+  if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
+  await editor.locator('.inspector-tabs button').filter({hasText:'Tartalom'}).click();
+ };
+ const modernField=key=>editor.locator(`.content-schema-field[data-content-key="${key}"]`);
+ const legacyField=key=>editor.locator(`.structured-inspector [data-inspector-key="props.contentModel.${key}"]`);
+ for(const profile of ['modern','legacy']){
+  const field=profile==='modern'?modernField:legacyField;
+  await select(profile+'Table');
+  await field('rowHeader').locator('input').check();await field('sortable').locator('input').check();await field('caption').locator('input').fill(profile+' adat');
+  await select(profile+'Tabs');await field('tabActivation').locator('select').selectOption('manual');
+  await select(profile+'Carousel');await field('slidePicker').locator('input').check();
+  const wrap=field('wrapNavigation').locator('input');if(profile==='modern')await wrap.check();else await wrap.uncheck();
+ }
+ assert.equal(posts.length,0,'component configuration edits never save or publish automatically');
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+ assert.equal(posts.at(-1).publish,false);
+ const saved=(profile,name)=>{const props=draft.pages[pageId].nodes[ids[profile+name]].props;return profile==='legacy'?props.contentModel:props};
+ for(const profile of ['modern','legacy']){
+  assert.equal(saved(profile,'Table').rowHeader,true);assert.equal(saved(profile,'Table').sortable,true);assert.equal(saved(profile,'Table').caption,profile+' adat');
+  assert.equal(saved(profile,'Tabs').tabActivation,'manual');assert.equal(saved(profile,'Carousel').slidePicker,true);assert.equal(saved(profile,'Carousel').wrapNavigation,profile==='modern');
+ }
+ await live.goto(base+'/p/test');await live.locator('[data-node-id="'+ids.modernTable+'"]').waitFor();
+ assert.equal(await live.locator('[data-content-sort-column]').count(),0,'draft Save leaves public table interactivity unchanged');
+ assert.equal(await live.locator('[data-tab-activation="manual"]').count(),0,'draft Save leaves public tab mode unchanged');
+ await editor.reload();await select('modernTabs');assert.equal(await modernField('tabActivation').locator('select').inputValue(),'manual','reopening the draft shows the persisted options');
+ await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Publikálva'));
+ assert.equal(posts.at(-1).publish,true);
+ await live.reload();
+ const liveNode=name=>live.locator(`[data-node-id="${ids[name]}"]`);
+ for(const profile of ['modern','legacy']){
+  const table=liveNode(profile+'Table').locator('table');await table.waitFor();
+  assert.equal(await table.locator('caption').textContent(),profile+' adat');
+  const sort=table.getByRole('button',{name:'Rendezés: Pont'}),heading=sort.locator('..');
+  const rowNames=()=>table.locator('tbody th[scope="row"]').allTextContents();
+  assert.deepEqual(await rowNames(),['A','B','C']);
+  await sort.focus();await sort.press('Enter');assert.equal(await heading.getAttribute('aria-sort'),'ascending');assert.deepEqual(await rowNames(),['B','C','A'],'numeric values sort naturally and equal values retain authorial order');
+  await sort.press('Space');assert.equal(await heading.getAttribute('aria-sort'),'descending');assert.deepEqual(await rowNames(),['A','B','C']);
+  await sort.tap();assert.equal(await heading.getAttribute('aria-sort'),null);assert.deepEqual(await rowNames(),['A','B','C'],'the third activation restores the original authored order');
+  const tabs=liveNode(profile+'Tabs').getByRole('tab');const first=tabs.first(),second=tabs.nth(1);
+  await first.focus();await first.press('ArrowRight');assert.equal(await second.evaluate(el=>document.activeElement===el),true);
+  assert.equal(await first.getAttribute('aria-selected'),'true','manual tabs move focus without changing the selected content');
+  assert.equal(await second.getAttribute('tabindex'),'0');
+  await second.press('Enter');assert.equal(await second.getAttribute('aria-selected'),'true');
+  await second.press('Home');assert.equal(await first.evaluate(el=>document.activeElement===el),true);assert.equal(await second.getAttribute('aria-selected'),'true');
+  await first.press('Space');assert.equal(await first.getAttribute('aria-selected'),'true');
+  // Native combobox keys stay local; all other navigation updates the same selection.
+  const carousel=liveNode(profile+'Carousel'),picker=carousel.getByRole('combobox');await picker.selectOption('2');
+  const counter=carousel.locator(profile==='modern'?'[data-carousel-status]':'.visual-carousel-count');
+  await live.waitForFunction(({id,selector})=>document.querySelector(`[data-node-id="${id}"] ${selector}`)?.textContent==='3 / 3',{id:ids[profile+'Carousel'],selector:profile==='modern'?'[data-carousel-status]':'.visual-carousel-count'});
+  const next=carousel.getByRole('button',{name:profile==='modern'?'Következő kép':'Következő dia'});
+  if(profile==='modern'){
+   await next.tap();await live.waitForFunction(id=>document.querySelector(`[data-node-id="${id}"] [data-carousel-status]`)?.textContent==='1 / 3',ids.modernCarousel);
+   assert.equal(await picker.inputValue(),'0','wrapped pointer navigation synchronizes the direct slide picker');
+  }else{
+   assert.equal(await next.getAttribute('aria-disabled'),'true','a bounded legacy carousel advertises its end');
+   assert.equal(await picker.inputValue(),'2');
+   await carousel.locator('[data-structured-carousel]').press('Home');assert.equal(await counter.textContent(),'1 / 3');assert.equal(await picker.inputValue(),'0');
+  }
+ }
+ // Deep link for the containing section must not override its descendant tab.
+ await live.goto(base+'/p/test?creator-tab='+encodeURIComponent(ids.modernTabs+':1')+'&creator-tab='+encodeURIComponent(ids.section+':0'));
+ assert.equal(await liveNode('modernTabs').getByRole('tab').nth(1).getAttribute('aria-selected'),'true');
+ assert.equal(await liveNode('legacyTabs').getByRole('tab').first().getAttribute('aria-selected'),'true');
  assert.deepEqual(errors,[]);
 });

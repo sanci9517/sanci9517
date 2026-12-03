@@ -11,7 +11,7 @@ import { assertValidEditorDocument,findReachableNodeIds,validateEditorDocument,v
 import { createEditorState, activePage } from '../core/state.js?v=20261202-persistent-components-v1';
 import { beginTransaction, commitTransaction, execute, executeBatch, rollbackTransaction } from '../core/commands.js?v=20261202-persistent-components-v1';
 import { createNodeClipboard, isNodeClipboardForPage } from '../core/node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
-import { getProperty, listProperties, listPropertyGroups, registerProperty } from '../core/property-registry.js?v=20261202-editor-advanced-v1';
+import { getProperty, listProperties, listPropertyGroups, registerProperty } from '../core/property-registry.js?v=20261203-editor-components-responsive-v2';
 import { hasResponsiveOverride, resolveResponsiveValue, setResponsiveValue } from '../core/responsive.js';
 import {collectVisibleDescendants} from '../core/visibility.js';
 import {normalizeVisibility,isVisibleOnDevice,getNodeVisibilityState} from '../core/visibility.js';

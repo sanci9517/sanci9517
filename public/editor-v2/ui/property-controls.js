@@ -1,8 +1,9 @@
 import {
-  normalizeInspectorValue, getInspectorValueContract, INSPECTOR_FONTS, INSPECTOR_SHADOWS
-} from '../core/property-values.js?v=20261203-editor-functional-batch-v1';
+  normalizeInspectorValue, getInspectorValueContract, INSPECTOR_FONTS, INSPECTOR_SHADOWS, INSPECTOR_SHADOW_BOUNDS,
+  parseInspectorShadow, formatInspectorShadow, inspectorColorChannels, inspectorColorWithAlpha
+} from '../core/property-values.js?v=20261203-editor-components-responsive-v2';
 import {TOKEN_SPECS,compatibleTokens,parseTokenReference,tokenReference,tokenValue,defaultTokens} from '../core/design-tokens.js';
-import {IMAGE_MIMES,mediaAssetPicker} from './element-content-controls.js?v=20261203-editor-functional-batch-v1';
+import {IMAGE_MIMES,mediaAssetPicker} from './element-content-controls.js?v=20261203-editor-components-responsive-v2';
 
 /** One property input. All changes go through the central command callback. */
 export function renderPropertyInput(property, label, current, onChange, {
@@ -10,6 +11,8 @@ export function renderPropertyInput(property, label, current, onChange, {
 }={}) {
   const binding=parseTokenReference(current),availableTokens=compatibleTokens(property);
   if(binding)current=tokenValue(tokens,binding);
+  const malformedCurrent=current!==undefined&&current!==null&&typeof current!=='string'&&!(typeof current==='number'&&Number.isFinite(current));
+  if(malformedCurrent)current='';
   const wrap = document.createElement('div');
   wrap.className = 'field typed-inspector-field';
   wrap.dataset.propertyId = property.id;
@@ -67,8 +70,21 @@ export function renderPropertyInput(property, label, current, onChange, {
   };
   heading.append(title, info);
   wrap.append(heading, help);
+  if(malformedCurrent){const note=document.createElement('small');note.className='content-field-help property-value-warning';note.setAttribute('role','status');note.textContent='A tárolt mező nem szöveges vagy véges numerikus érték. Új érték megadása helyettesíti.';wrap.append(note);}
   let tokenPicker=null;
   let commitColorPreset=null;
+  let commitBoxPreset=null;
+  // Imported unsupported values remain readable; a deliberate replacement is
+  // required. A warning is not an in-progress invalid edit and must not block
+  // navigation or saving an otherwise valid draft.
+  const storedWarning=()=>{
+    const note=document.createElement('small');note.className='content-field-help property-value-warning';
+    note.setAttribute('role','status');note.hidden=true;return note;
+  };
+  const reportFailure=message=>{
+    error.textContent=message;
+    for(const control of validationControls)control.setAttribute('aria-invalid','true');
+  };
   if(availableTokens.length){
     const picker=associateValidation(document.createElement('select'));picker.className='property-token-picker';picker.setAttribute('aria-label',label+' közös stílusa');
     for(const [value,text] of [['','Egyedi érték'],...availableTokens.map(id=>[id,TOKEN_SPECS[id].label])]){const option=document.createElement('option');option.value=value;option.textContent=text;picker.append(option)}
@@ -104,8 +120,56 @@ export function renderPropertyInput(property, label, current, onChange, {
       select.append(custom);
     }
     select.value = current || '';
-    select.onchange = () => save(select.value);
+    let syncShadow=null;
+    select.onchange = () => {if(save(select.value))syncShadow?.(select.value);};
     wrap.append(select);
+    if(type==='shadow'&&contract.singleLayer){
+      const details=document.createElement('details');details.className='typed-shadow-controls';
+      const summary=document.createElement('summary');summary.textContent='Egyedi árnyék';details.append(summary);
+      const note=storedWarning();details.append(note);
+      const grid=document.createElement('div');grid.className='typed-box-controls';
+      const inputs={};
+      for(const [name,text] of [['x','X eltolás (px)'],['y','Y eltolás (px)'],['blur','Elmosás (px)'],['spread','Terjedés (px)']]){
+        const field=document.createElement('label');field.className='typed-box-side';field.textContent=text;
+        const input=associateValidation(document.createElement('input'));input.type='number';input.inputMode='decimal';input.step='any';
+        const [min,max]=INSPECTOR_SHADOW_BOUNDS[name];input.min=String(min);input.max=String(max);
+        input.setAttribute('aria-label',label+' – '+text);input.dataset.shadowPart=name;inputs[name]=input;
+        field.append(input);grid.append(field);
+      }
+      const colorLabel=document.createElement('label');colorLabel.className='typed-box-side';colorLabel.textContent='Szín (HEX)';
+      const color=associateValidation(document.createElement('input'));color.type='text';color.maxLength=9;color.setAttribute('aria-label',label+' – szín (HEX)');
+      color.dataset.shadowPart='color';colorLabel.append(color);grid.append(colorLabel);
+      const insetLabel=document.createElement('label');insetLabel.className='typed-box-side';insetLabel.textContent='Belső árnyék';
+      const inset=associateValidation(document.createElement('input'));inset.type='checkbox';inset.setAttribute('aria-required','false');inset.setAttribute('aria-label',label+' – belső árnyék');inset.dataset.shadowPart='inset';insetLabel.prepend(inset);grid.append(insetLabel);
+      details.append(grid);wrap.append(details);
+      const read=()=>({...Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value])),color:color.value,inset:inset.checked});
+      syncShadow=value=>{
+        const parsed=parseInspectorShadow(value);
+        const shadow=parsed||{x:0,y:8,blur:24,spread:0,color:'#0005',inset:false};
+        note.hidden=Boolean(parsed)||!value||value==='none';
+        note.textContent=note.hidden?'':'A régi árnyék nem szerkeszthető részleteiben. Egy módosítás egy új, egyetlen rétegű árnyékkal helyettesíti.';
+        for(const [name,input] of Object.entries(inputs))input.value=String(shadow[name]);
+        color.value=shadow.color;inset.checked=shadow.inset;
+        const custom=Boolean(parsed)&&!INSPECTOR_SHADOWS.includes(value);
+        if(custom)details.open=true;
+      };
+      const commit=()=>{
+        try{
+          const value=formatInspectorShadow(read());
+          if(save(value)){
+            let option=[...select.options].find(option=>option.value===value);
+            if(!option){option=document.createElement('option');option.value=value;option.textContent='Egyedi árnyék';option.dataset.customShadow='true';select.append(option);}
+            select.querySelectorAll('option[data-custom-shadow]').forEach(other=>{if(other!==option)other.remove()});
+            select.value=value;syncShadow(value);
+          }
+        }catch(e){reportFailure(e instanceof Error?e.message:'Érvénytelen árnyék');}
+      };
+      for(const input of [...Object.values(inputs),color,inset]){
+        input.onchange=commit;
+        input.onkeydown=event=>{if(input.type!=='checkbox'&&event.key==='Enter'){event.preventDefault();input.blur()}};
+      }
+      syncShadow(current);
+    }
   } else if (type === 'color') {
     const controls = document.createElement('div');
     controls.className = 'typed-color-controls';
@@ -121,28 +185,28 @@ export function renderPropertyInput(property, label, current, onChange, {
     const indicator=document.createElement('small');
     indicator.className='typed-color-status';
     indicator.setAttribute('role','status');
-    // Native input[type=color] only supports opaque RGB. Never claim a
-    // transparent/alpha color matches the fallback swatch.
-    const pickerRgb=value=>{
-      const text=String(value??'');
-      if(/^#[0-9a-f]{3}$/i.test(text))
-        return '#'+[...text.slice(1)].map(char=>char+char).join('');
-      if(/^#[0-9a-f]{4}$/i.test(text))
-        return '#'+[...text.slice(1,4)].map(char=>char+char).join('');
-      if(/^#[0-9a-f]{6}$/i.test(text))return text;
-      if(/^#[0-9a-f]{8}$/i.test(text))return text.slice(0,7);
-      return null;
-    };
+    const alphaLabel=document.createElement('label');alphaLabel.className='typed-box-side';alphaLabel.textContent='Szín fedettsége (%)';
+    const alpha=associateValidation(document.createElement('input'));alpha.type='range';alpha.min='0';alpha.max='100';alpha.step='1';
+    alpha.className='typed-color-alpha';alpha.setAttribute('aria-required','false');alpha.setAttribute('aria-label',label+' fedettsége');
+    const alphaValue=document.createElement('output');alphaValue.setAttribute('aria-hidden','true');
+    alphaLabel.append(alpha,alphaValue);
+    let lastValidColor=null;
     const sync=value=>{
-      const rgb=pickerRgb(value);
-      if(rgb)picker.value=rgb;
-      else picker.value='#808080';
+      const channels=inspectorColorChannels(value);
+      lastValidColor=channels;
+      picker.value=channels?.rgb||'#808080';
       hex.value=value;
-      const transparent=String(value).toLowerCase()==='transparent';
-      const alpha=/^#[0-9a-f]{4}(?:[0-9a-f]{4})?$/i.test(String(value));
-      picker.classList.toggle('color-preview-limited',transparent||alpha);
+      const percentage=channels?Math.round(channels.alpha*100/255):100;
+      alpha.value=String(percentage);alphaValue.textContent=percentage+'%';
+      alpha.setAttribute('aria-valuetext',percentage+'% fedettség');
+      // An unknown legacy value cannot be altered through a made-up RGB.
+      // Choose a valid HEX/színválasztó first, then its alpha is editable.
+      alpha.disabled=!channels;
+      const transparent=Boolean(channels?.transparent);
+      const hasAlpha=channels&&!transparent&&/^#[0-9a-f]{4}(?:[0-9a-f]{4})?$/i.test(String(value));
+      picker.classList.toggle('color-preview-limited',transparent||Boolean(hasAlpha));
       indicator.textContent=transparent?'Átlátszó szín – a színválasztó RGB-előnézete nem mérvadó.':
-        alpha?'Az átlátszóságot a HEX-mező őrzi; a színválasztó csak RGB-t mutat.':'';
+        hasAlpha?'Az átlátszóságot a HEX-mező őrzi; a színválasztó csak RGB-t mutat.':value&&!channels?'A régi érték nem HEX szín. Új szín kiválasztása helyettesíti.':!channels?'Fedettséghez előbb válassz színt.':'';
       for(const button of wrap.querySelectorAll('.property-preset-color')){
         button.setAttribute('aria-pressed',String(button.dataset.value===value));
       }
@@ -152,21 +216,30 @@ export function renderPropertyInput(property, label, current, onChange, {
       // swatch and Page Model value must not change until validation succeeds.
       if(save(value))sync(value);
     };
-    picker.onchange=()=>commitColor(picker.value);
+    picker.onchange=()=>commitColor(inspectorColorWithAlpha(picker.value,lastValidColor?.transparent?255:lastValidColor?.alpha??255));
     hex.onchange=()=>commitColor(hex.value);
+    alpha.oninput=()=>{alphaValue.textContent=alpha.value+'%';alpha.setAttribute('aria-valuetext',alpha.value+'% fedettség')};
+    alpha.onchange=()=>commitColor(inspectorColorWithAlpha(lastValidColor?.rgb||picker.value,Math.round(Number(alpha.value)*255/100)));
     sync(current||'');
     controls.append(picker,hex);
-    wrap.append(controls,indicator);
+    wrap.append(controls,alphaLabel,indicator);
     // Presets use the same sync pathway as the picker and HEX entry.
     wrap.dataset.colorField='true';
     commitColorPreset=commitColor;
   } else if (type === 'box') {
     // A typed number + unit per side: no CSS syntax needed on mobile.
     // The stored value remains the same four-part CSS shorthand.
-    const parts = String(current || '0').trim().split(/\s+/);
-    const values = parts.length === 1 ? [parts[0],parts[0],parts[0],parts[0]] :
-      parts.length === 2 ? [parts[0],parts[1],parts[0],parts[1]] :
-      parts.length === 3 ? [parts[0],parts[1],parts[2],parts[1]] : parts.slice(0,4);
+    const sidesOf=value=>{
+      const parts=normalizeInspectorValue(property,value).split(' ');
+      return parts.length===1?[parts[0],parts[0],parts[0],parts[0]]:
+        parts.length===2?[parts[0],parts[1],parts[0],parts[1]]:
+        parts.length===3?[parts[0],parts[1],parts[2],parts[1]]:parts.slice(0,4);
+    };
+    let values,unsupported=false;
+    try{values=sidesOf(current||'0');}catch{values=['0','0','0','0'];unsupported=true;}
+    const warning=storedWarning();warning.hidden=!unsupported;
+    if(unsupported){warning.textContent='A korábbi térköz nem bontható biztonságosan négy oldalra. Válassz egy gyorsbeállítást vagy kezdj új, nullás térközzel.';wrap.append(warning);}
+    const sideControls=[];
     const grid = document.createElement('div');
     grid.className = 'typed-box-controls';
     const boxUnits = ['px','%','rem','em','vw','vh'];
@@ -194,17 +267,18 @@ export function renderPropertyInput(property, label, current, onChange, {
       const isAuto=existing==='auto'&&isMargin;
       number.value=isAuto?'':parsed?.[1]??'0';
       unit.value=isAuto?'auto':boxUnits.includes(parsed?.[2])?parsed[2]:'px';
-      number.disabled=isAuto;
+      number.disabled=isAuto||unsupported;unit.disabled=unsupported;
+      sideControls.push({number,unit});
       const commit=()=>{
         if(unit.value==='auto'&&isMargin){values[i]='auto';number.disabled=true;number.value='';}
         else {
           number.disabled=false;
-          if(number.value==='')return;
+          if(number.value===''){reportFailure('A térköz számértéke nem lehet üres.');return;}
           const numberValue=Number(number.value);
           // Canonical zero is valid with any selected unit.
           values[i]=numberValue===0?'0':number.value+unit.value;
         }
-        save(values.join(' '));
+        if(save(values.join(' ')))syncSides(values);
       };
       number.onchange=commit;
       number.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();number.blur()}};
@@ -217,6 +291,24 @@ export function renderPropertyInput(property, label, current, onChange, {
       grid.append(field);
     });
     wrap.append(grid);
+    const syncSides=next=>{
+      values=[...next];unsupported=false;warning.hidden=true;
+      all.disabled=symmetric.disabled=Boolean(property.disabled)||Boolean(binding);
+      for(const [{number,unit},value] of sideControls.map((controls,i)=>[controls,values[i]])){
+        const parsed=value.match(/^(-?(?:\d+(?:\.\d+)?|\.\d+))([a-z%]*)$/i);
+        const isAuto=value==='auto'&&isMargin;
+        number.value=isAuto?'':parsed?.[1]??'0';unit.value=isAuto?'auto':boxUnits.includes(parsed?.[2])?parsed[2]:'px';
+        unit.disabled=Boolean(property.disabled)||Boolean(binding);number.disabled=isAuto||unit.disabled;
+      }
+    };
+    commitBoxPreset=value=>{if(save(value)){syncSides(sidesOf(value));for(const button of wrap.querySelectorAll('.property-preset[data-value]'))button.setAttribute('aria-pressed',String(button.dataset.value===value));}};
+    const shortcuts=document.createElement('div');shortcuts.className='property-presets box-side-shortcuts';shortcuts.setAttribute('role','group');shortcuts.setAttribute('aria-label',label+' oldalak összehangolása');
+    const shortcut=(text,handler)=>{const button=document.createElement('button');button.type='button';button.className='box-side-shortcut';button.textContent=text;button.onclick=handler;shortcuts.append(button);return button;};
+    const all=shortcut('Felül → mind a négy',()=>{if(!unsupported)commitBoxPreset(values[0])});
+    const symmetric=shortcut('Szemközti oldalak egyezzenek',()=>{if(!unsupported)commitBoxPreset(values[0]+' '+values[1])});
+    all.disabled=symmetric.disabled=unsupported;
+    if(unsupported)shortcut('Új, nullás térköz',()=>commitBoxPreset('0'));
+    wrap.append(shortcuts);
   } else if (type === 'dimension') {
     const controls=document.createElement('div');controls.className='dimension-controls';
     const contract=getInspectorValueContract(property);
@@ -234,8 +326,23 @@ export function renderPropertyInput(property, label, current, onChange, {
     if(special)unit.value='auto';
     else if(match){const selected=match[2]||'px';if([...unit.options].some(option=>option.value===selected))unit.value=selected;else unit.value=''}
     else unit.value=(property.units||[]).find(choice=>choice!=='auto'&&choice!=='0')||'';
-    number.disabled=special;unit.onchange=()=>{number.disabled=unit.value==='auto';if(unit.value==='auto'){number.value='';save('auto')}else if(number.value)save(number.value+(unit.value||''))};
-    number.onchange=()=>{if(number.value&&unit.value&&unit.value!=='auto')save(number.value+unit.value)};
+    const currentText=typeof current==='string'||typeof current==='number'?String(current):'';
+    if(currentText){try{normalizeInspectorValue(property,currentText)}catch{
+      const note=storedWarning();note.hidden=false;note.textContent='A régi érték nem állítható be ezzel a számos vezérlővel: '+currentText.slice(0,80)+'. Új érték megadása helyettesíti.';wrap.append(note);
+    }}
+    number.disabled=special;
+    unit.onchange=()=>{
+      number.disabled=unit.value==='auto';
+      if(unit.value==='auto'){number.value='';save('auto');}
+      else if(number.value){if(unit.value)save(number.value+unit.value);else reportFailure('Válassz mértékegységet.');}
+      // Unit-only edits on an unfilled field are preparatory; no model write.
+    };
+    number.onchange=()=>{
+      if(unit.value==='auto')return;
+      if(!number.value){reportFailure('A méret nem lehet üres; az örökléshez használd a visszaállítást.');return;}
+      if(!unit.value){reportFailure('Válassz mértékegységet.');return;}
+      save(number.value+unit.value);
+    };
     number.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();number.blur()}};
     controls.append(number,unit);wrap.append(controls);
     const note=document.createElement('small');note.className='property-unit-hint';
@@ -291,13 +398,13 @@ export function renderPropertyInput(property, label, current, onChange, {
       button.textContent=preset.label;button.dataset.value=preset.value;
       button.setAttribute('aria-pressed',String(String(current??'')===preset.value));
       if(type==='color'){button.classList.add('property-preset-color');button.style.setProperty('--preset-color',preset.value==='transparent'?'transparent':preset.value);button.title=preset.label+' · '+preset.value}
-      button.onclick=()=>type==='color'?commitColorPreset(preset.value):save(preset.value);group.append(button);
+      button.onclick=()=>type==='color'?commitColorPreset(preset.value):type==='box'?commitBoxPreset(preset.value):save(preset.value);group.append(button);
     }
     wrap.append(group);
   }
   if(tokenPicker)wrap.append(tokenPicker);
   wrap.append(error);
-  if(binding)for(const input of wrap.querySelectorAll('input,select:not(.property-token-picker),.property-presets button'))input.disabled=true;
+  if(binding)for(const input of wrap.querySelectorAll('input,select:not(.property-token-picker),textarea,.property-presets button,.typed-shadow-controls button'))input.disabled=true;
   // A locked node is read-only, including presets and token bindings. Keep the
   // explanation toggle available so its settings remain understandable.
   if(property.disabled)for(const control of wrap.querySelectorAll('input,select,textarea,button:not(.property-info-toggle)'))control.disabled=true;

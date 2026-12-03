@@ -665,3 +665,53 @@ test('authored Breadcrumbs use the canonical content and publication commands',(
  execute(state,{type:'element.lock.set',payload:{nodeId:id,locked:true}});
  assert.throws(()=>execute(state,{type:'content.properties.set',payload:{nodeId:id,patch:{items:[]}}}),/locked/);
 });
+
+test('EDT-019 table row-header and sortable options use typed commands and backward-compatible semantics',()=>{
+ const state=createEditorState(createDocument());
+ execute(state,{type:'element.add',payload:{type:'table',authored:true,props:{header:true,rows:[['Név','Pont'],['A','10'],['B','2']]}}});
+ const id=state.selection.primaryId,before=structuredClone(activePage(state).nodes[id]);
+ execute(state,{type:'content.properties.set',payload:{nodeId:id,patch:{rowHeader:true,sortable:true,caption:'<Teszt>'}}});
+ const node=activePage(state).nodes[id];assert.equal(node.props.rowHeader,true);assert.equal(node.props.sortable,true);
+ const html=authoredNodeHtml(node);
+ assert.match(html,/<caption>&lt;Teszt&gt;<\/caption><thead><tr>/);
+ assert.match(html,/<th scope="row">A<\/th>/);
+ assert.match(html,/data-content-sort-column="1" aria-label="Rendezés: Pont"/);
+ assert.match(html,/aria-hidden="true" data-content-sort-icon>↕/);
+ assert.doesNotMatch(authoredNodeHtml({...node,props:{...node.props,header:false}}),/<thead>|data-content-sort-column/);
+ const malformed={toString(){throw Error('must not coerce object cells')}};
+ assert.doesNotThrow(()=>authoredNodeHtml({...node,props:{...node.props,rows:[[malformed,'Pont'],['A',malformed]]}}));
+ assert.doesNotMatch(authoredNodeHtml({...node,props:{...node.props,rows:[[{},'Pont'],['A',{}]]}}),/\[object Object\]/);
+ assert.throws(()=>normalizeElementContent(node,{sortable:'yes'}),/Logikai/);
+ assert.throws(()=>normalizeElementContent(node,{rowHeader:1}),/Logikai/);
+ execute(state,{type:'history.undo'});assert.deepEqual(activePage(state).nodes[id],before);
+ execute(state,{type:'history.redo'});assert.equal(activePage(state).nodes[id].props.sortable,true);
+ const legacy={version:1,rows:[['Név','Pont'],['A','10']],caption:'Régi <tábla>',rowHeader:true,sortable:true};
+ const legacyHtml=renderStructuredContent('table',legacy,'legacy-table');
+ assert.match(legacyHtml,/<caption>Régi &lt;tábla&gt;<\/caption><thead>/);
+ assert.match(legacyHtml,/<th scope="row">A<\/th>/);
+ assert.match(legacyHtml,/data-content-sort-column="1"/);
+ assert.doesNotMatch(renderStructuredContent('table',{version:1,rows:legacy.rows},'old'),/data-content-sort-column|scope="row"/);
+ assert.equal(validateStructuredContent('table',{...legacy,sortable:'true'}),'INVALID_STRUCTURED_CONTENT');
+});
+
+test('EDT-019 carousel and tab interaction options are allowlisted and preserve old defaults',()=>{
+ const tabs={id:'manual-tabs',type:'tabs',metadata:{contentVersion:1},props:{items:[{title:'Első',text:'Szöveg'},{title:'Második',text:'Tartalom'}]}};
+ assert.equal(contentProperties(tabs).tabActivation,'automatic');
+ assert.doesNotMatch(authoredNodeHtml(tabs),/data-tab-activation/);
+ const manual=normalizeElementContent(tabs,{tabActivation:'manual'});
+ assert.match(authoredNodeHtml({...tabs,props:manual}),/data-tab-activation="manual"/);
+ assert.throws(()=>normalizeElementContent(tabs,{tabActivation:'custom'}),/választás/);
+ const legacy={version:1,items:[{label:'Fül',content:'Tartalom'}],tabActivation:'manual'};
+ assert.match(renderStructuredContent('tabs',legacy,'legacy-tabs'),/data-tab-activation="manual"/);
+ assert.equal(validateStructuredContent('tabs',{...legacy,tabActivation:'custom'}),'INVALID_STRUCTURED_CONTENT');
+ const carousel={id:'jump-gallery',type:'carousel',metadata:{contentVersion:1},props:{items:[{src:'/first.jpg',alt:'Első'},{src:'/last.jpg',alt:'Utolsó'}]}};
+ const options=normalizeElementContent(carousel,{slidePicker:true,wrapNavigation:true});
+ const markup=authoredNodeHtml({...carousel,props:options});
+ assert.match(markup,/data-carousel-wrap="1"/);assert.match(markup,/data-carousel-index aria-controls="creator-safe-jump-gallery-carousel"/);assert.match(markup,/<option value="1">2\. Utolsó<\/option>/);
+ assert.doesNotMatch(authoredNodeHtml(carousel),/data-carousel-wrap|data-carousel-index/);
+ assert.doesNotMatch(authoredNodeHtml({...carousel,props:{...options,items:options.items.slice(0,1)}}),/data-carousel-index/);
+ assert.throws(()=>normalizeElementContent(carousel,{slidePicker:null}),/Logikai/);
+ const legacyCarousel={version:1,items:[{label:'1',content:'A',src:'',alt:''},{label:'2',content:'B',src:'',alt:''}],slidePicker:true,wrapNavigation:false};
+ assert.match(renderStructuredContent('carousel',legacyCarousel,'old-carousel'),/data-carousel-no-wrap/);assert.match(renderStructuredContent('carousel',legacyCarousel,'old-carousel'),/data-structured-carousel-index/);
+ assert.equal(validateStructuredContent('carousel',{...legacyCarousel,wrapNavigation:0}),'INVALID_STRUCTURED_CONTENT');
+});

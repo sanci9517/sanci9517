@@ -310,3 +310,48 @@ test('public next stream selects the actual future event, not a stale Budapest-t
  assert.match(sql,/LIMIT 100/);
  assert.deepEqual(binds.slice(0,2),['site-default','scheduled']);
 });
+
+// Editor-owned placement/config versus owner-owned public projections (EDT-020).
+const {domainBlockSource,DOMAIN_BLOCK_SOURCES,scheduleSourceQuery,scheduleSourceKey,projectScheduleItems,fetchPublicSchedule,renderScheduleList,formatScheduleSourceDate}=await import('../core/domain-source.js');
+const ownerFixture={id:'owner-item',title:'Valódi <img onerror="x"> adás',platform:'Twitch',startsAt:'2026-12-03T08:30:00Z',endsAt:'2026-12-03T10:00:00Z',status:'scheduled',notes:'Saját jegyzet',url:'https://www.twitch.tv/sanci9517',imageAssetId:'6B1C2E65-E46E-4764-B234-123456789ABC'};
+test('domain source registry exposes only actual fixed public projections; schedule keys only depend on read filters',()=>{
+ assert.deepEqual(Object.keys(DOMAIN_BLOCK_SOURCES),['schedule','live','streamcount']);
+ assert.equal(domainBlockSource('schedule').owner,'SCHEDULE');assert.equal(domainBlockSource('live').endpoint,'/api/public/creator-live');
+ for(const type of ['followers','subs','tiktok','constructor',null])assert.equal(domainBlockSource(type),null);
+ const a={mode:'week',statuses:['scheduled','live'],platforms:['Twitch','YouTube'],showArtwork:true};
+ const b={...a,statuses:['live','scheduled'],platforms:['YouTube','Twitch'],showArtwork:false,showTitle:false,emptyText:'Más üres szöveg'};
+ const query=scheduleSourceQuery(a,'2026-12-07');assert.equal(query,scheduleSourceKey(b,'2026-12-07'));
+ assert.notEqual(query,scheduleSourceKey(a,'2026-12-14'));assert.notEqual(query,scheduleSourceKey({...a,order:'desc'},'2026-12-07'));
+ const params=new URLSearchParams(query);assert.deepEqual([...params.keys()],['mode','limit','statuses','order','platforms','weekStart']);assert.equal(params.get('weekStart'),'2026-12-07');
+ assert.throws(()=>scheduleSourceQuery(a,'2026-12-08'),/INVALID_SCHEDULE_WEEK/);assert.throws(()=>scheduleSourceQuery({limit:51}),/Schedule limit/);
+});
+test('schedule owner projection validates rows, keeps only public DTO fields and safely degrades optional fields',()=>{
+ const raw={...ownerFixture,sourceAccountId:'secret',access_token:'SECRET-token',providerHtml:'<script>unsafe</script>'};
+ const [item]=projectScheduleItems([raw]);assert.deepEqual(Object.keys(item).sort(),['endsAt','id','imageAssetId','notes','platform','startsAt','status','title','url']);
+ assert.equal(item.imageAssetId,ownerFixture.imageAssetId.toLowerCase());assert.equal(item.title,ownerFixture.title);assert.equal(item.providerHtml,undefined);
+ for(const url of ['javascript:alert(1)','https://example.test/api/admin/media?id=secret','/%252fapi%252fadmin%252fmedia','//example.test/a','https://user:pw@example.test/a']){
+  const [clean]=projectScheduleItems([{...raw,url,endsAt:'2026-02-31T12:00:00Z',notes:{private:'secret'},imageAssetId:'../secret'}]);
+  assert.deepEqual([clean.url,clean.endsAt,clean.notes,clean.imageAssetId],[null,null,'',null]);
+ }
+ assert.deepEqual(projectScheduleItems([]),[]);
+ for(const invalid of [null,{},[{...raw,id:null}],[{...raw,startsAt:'2026-02-31T12:00:00Z'}],[{...raw,startsAt:'2026-03-29T02:30:00'}],[{...raw,status:'completed'}],[raw,raw]])assert.throws(()=>projectScheduleItems(invalid),/INVALID_SCHEDULE_PROJECTION/);
+ assert.throws(()=>projectScheduleItems([raw],{platforms:['YouTube']}),/INVALID_SCHEDULE_PROJECTION/);
+ assert.throws(()=>projectScheduleItems([raw,{...raw,id:'second'}],{mode:'next'}),/INVALID_SCHEDULE_PROJECTION/);
+});
+test('schedule source read is an explicit fixed-origin bounded projection, with truthful failures',async()=>{
+ let request;
+ const items=await fetchPublicSchedule({mode:'all'},undefined,{fetchImpl:async(url,options)=>{request={url,options};return new Response(JSON.stringify({ok:true,data:[ownerFixture]}),{status:200})}});
+ assert.match(request.url,/^\/api\/public\/schedule\?mode=all/);assert.equal(request.options.credentials,'omit');assert.equal(request.options.cache,'no-store');assert.equal(request.options.signal.aborted,false);assert.equal(items.length,1);
+ for(const payload of [{ok:false,error:{message:'do not surface'}},{ok:true,data:{malformed:true}}])await assert.rejects(()=>fetchPublicSchedule({},undefined,{fetchImpl:async()=>new Response(JSON.stringify(payload),{status:200})}));
+ await assert.rejects(()=>fetchPublicSchedule({},undefined,{fetchImpl:async()=>new Response('private failure',{status:403})}),/UNAVAILABLE_SCHEDULE_SOURCE/);
+});
+test('list projection uses Budapest wall time, artwork toggles, escaped owner text and inert Canvas links',()=>{
+ assert.equal(formatScheduleSourceDate('2026-12-03T08:30:00Z'),formatScheduleSourceDate('2026-12-03T09:30:00'));
+ assert.match(formatScheduleSourceDate('2026-12-03T08:30:00Z'),/09:30/);assert.match(formatScheduleSourceDate('2026-07-03T08:30:00Z'),/10:30/);
+ assert.equal(formatScheduleSourceDate('2026-03-29T02:30:00'),'');
+ const items=projectScheduleItems([ownerFixture]),cfg={showEndTime:true,showStatus:true,showNotes:true};
+ const markup=renderScheduleList(items,cfg);assert.match(markup,/09:30/);assert.match(markup,/11:00/);assert.match(markup,/Tervezett/);assert.match(markup,/&lt;img onerror=&quot;x&quot;&gt;/);assert.match(markup,/src="\/media\/6b1c2e65-e46e-4764-b234-123456789abc"/);assert.match(markup,/href="https:\/\/www.twitch.tv\/sanci9517"/);
+ assert.doesNotMatch(renderScheduleList(items,{...cfg,showArtwork:false,showLink:false}),/<img |<a /);
+ const canvas=renderScheduleList(items,cfg,{editor:true});assert.match(canvas,/schedule-preview-card/);assert.doesNotMatch(canvas,/<a |href=/);
+ assert.match(renderScheduleList([],cfg),/visual-schedule-empty.*Nincs tervezett stream/);
+});

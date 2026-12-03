@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {liveFields,liveDefaults,liveIssue,liveHtml,liveChannelLogin,safeLiveDetailText,safeLiveStartedAt} from '../core/authored-live-content.js';
+import {liveFields,liveDefaults,liveIssue,liveHtml,liveChannelLogin,safeLiveDetailText,safeLiveStartedAt,classifyLiveObservation} from '../core/authored-live-content.js';
 const field=(key,label,type,extra)=>({key,label,type,...extra});
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 const props=(type,patch={})=>({...liveDefaults(type),...patch});
@@ -50,4 +50,21 @@ test('markup is inert until explicit activation, escapes authored titles and iso
   const canvas=html(type,patch,{editor:true});assert.match(canvas,/disabled/);assert.match(canvas,/A szerkesztő nem kér le élő adatot/);assert.doesNotMatch(canvas,/<a[\s>]|href=|<iframe|999999/);
   assert.doesNotMatch(html(type,{...patch,showLink:false}),/<a[\s>]/);
  }
+});
+
+
+test('live observation age and strict UTC DTO classification never invent status or count',()=>{
+ const now=Date.parse('2026-12-03T08:30:01Z'),at=offset=>new Date(now+offset).toISOString();
+ const fresh={state:'fresh',streamStatus:'live',observedAt:at(0),viewerCount:0};
+ assert.deepEqual(classifyLiveObservation('streamcount',fresh,now),{state:'live',streamStatus:'live',observedAt:now,stale:false,viewerCount:0});
+ assert.equal(classifyLiveObservation('live',fresh,now).viewerCount,null);
+ assert.equal(classifyLiveObservation('live',{...fresh,observedAt:at(-29_999)},now).state,'live');
+ assert.equal(classifyLiveObservation('live',{...fresh,observedAt:at(-30_000)},now).state,'stale');
+ assert.equal(classifyLiveObservation('live',{...fresh,state:'stale'},now).state,'stale');
+ assert.equal(classifyLiveObservation('live',{...fresh,observedAt:at(-300_000)},now).state,'stale');
+ for(const observedAt of [at(-300_001),at(60_001),'2026-12-03','2026-12-03T08:30:00+01:00','2026-11-31T08:30:00Z',42,null])assert.equal(classifyLiveObservation('live',{...fresh,observedAt},now),null);
+ for(const viewerCount of [-1,1.5,NaN,'999',null])assert.equal(classifyLiveObservation('streamcount',{...fresh,viewerCount},now),null);
+ assert.deepEqual(classifyLiveObservation('streamcount',{...fresh,streamStatus:'not_listed',viewerCount:999},now),{state:'not_listed',streamStatus:'not_listed',observedAt:now,stale:false,viewerCount:null});
+ assert.equal(classifyLiveObservation('followers',fresh,now),null);
+ assert.equal(classifyLiveObservation('live',{...fresh,state:'unavailable'},now),null);
 });

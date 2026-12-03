@@ -125,6 +125,17 @@ EXACT_TESTS['EDT-019'] = FORM_TESTS + ['tests/browser/editor-structured-content.
 EXACT_TESTS['EDT-013'] = ['tests/browser/editor-selection-draft-guard.test.js','tests/browser/editor-selection-breadcrumb.test.js','tests/browser/editor-inspector-richtext-controls.test.js']
 for requirement in ['EDT-020','DYN-002','DYN-005','DYN-006','DYN-007']:
     EXACT_TESTS[requirement] = LIVE_TESTS + ['public/editor-v2/tests/schedule-source.test.js']
+# 2026-12-03 scoped component/viewport/owner-source improvements; source only, not a PASS claim.
+EXACT_SOURCES['EDT-019'] += ['public/editor-v2/core/element-content.js','public/editor-v2/ui/structured-inspector.js','public/editor-v2/core/form-field-validation.js','public/editor-v2/core/canvas-interaction-state.js']
+EXACT_SOURCES['WEB-020'] += ['public/editor-v2/core/form-field-validation.js']
+EXACT_SOURCES['EDT-020'] += ['public/editor-v2/core/domain-source.js','public/editor-v2/core/schedule-preview.js','public/editor-v2/schedule-preview.css']
+EXACT_SOURCES['EDT-021'] += ['public/editor-v2/core/commands.js','public/editor-v2/core/inspector-style-contract.js','public/editor-v2/core/property-values.js']
+EXACT_SOURCES['EDT-025'] = SOURCES['EDT'] + ['public/editor-v2/core/viewport-width.js','public/editor-v2/core/canvas-interaction-state.js','public/assets/page-renderer.js']
+EXACT_SOURCES['EDT-026'] = SOURCES['EDT'] + ['public/editor-v2/core/viewport-width.js','public/editor-v2/core/canvas-interaction-state.js','public/assets/page-renderer.js']
+EXACT_TESTS['EDT-020'] += ['tests/browser/editor-domain-sources.test.js']
+EXACT_TESTS['EDT-021'] = ['public/editor-v2/tests/viewport-size.test.js','public/editor-v2/tests/capability-contract.test.js','public/editor-v2/tests/style-snapshot.test.js']
+EXACT_TESTS['EDT-025'] = ['public/editor-v2/tests/viewport-size.test.js','tests/browser/editor-responsive-layout.test.js','tests/browser/editor-layout.test.js']
+EXACT_TESTS['EDT-026'] = ['tests/browser/editor-responsive-layout.test.js','tests/browser/editor-form-public-page.test.js','tests/browser/editor-structured-content.test.js']
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():

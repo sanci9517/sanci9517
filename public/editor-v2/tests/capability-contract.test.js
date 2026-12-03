@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {NODE_TYPES} from '../core/schema.js?v=20261202-editor-advanced-v1';
 import {getElementCapability,getElementInspectorContract} from '../core/capability-matrix.js?v=20261203-editor-functional-batch-v1';
-import {getProperty,listProperties,registerProperty} from '../core/property-registry.js?v=20261203-editor-functional-batch-v1';
-import {getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js?v=20261203-editor-functional-batch-v1';
+import {getProperty,listProperties,registerProperty} from '../core/property-registry.js?v=20261203-editor-components-responsive-v2';
+import {getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js?v=20261203-editor-components-responsive-v2';
 import {STYLE_MAP} from '../core/canvas-engine.js?v=20261203-editor-functional-batch-v1';
 import {CONTENT_FIELDS} from '../core/authored-content.js?v=20261203-editor-functional-batch-v1';
 

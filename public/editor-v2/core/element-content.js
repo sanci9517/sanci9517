@@ -51,6 +51,7 @@ export function createElementContent(type){
  default:throw Error('Unsupported structured element');
  }
 }
+const optionalBoolean=(value,key)=>{if(!Object.hasOwn(value,key))return {};if(typeof value[key]!=='boolean')throw Error('Invalid structured option: '+key);return {[key]:value[key]}};
 export function normalizeElementContent(type,value){
  if(!isStructuredType(type))throw Error('Unsupported structured element');
  if(!value||typeof value!=='object'||value.version!==1||!Array.isArray(value.items??value.rows))throw Error('Invalid structured content');
@@ -58,7 +59,7 @@ export function normalizeElementContent(type,value){
   if(!value.rows.length||value.rows.length>40)throw Error('Table must have 1–40 rows');
   const width=value.rows[0]?.length;
   if(!Number.isInteger(width)||width<1||width>12)throw Error('Table must have 1–12 columns');
-  return {version:1,rows:value.rows.map(row=>{if(!Array.isArray(row)||row.length!==width)throw Error('Table width mismatch');return row.map(cell=>text(cell,500))})};
+  return {version:1,rows:value.rows.map(row=>{if(!Array.isArray(row)||row.length!==width)throw Error('Table width mismatch');return row.map(cell=>text(cell,500))}),...optionalBoolean(value,'rowHeader'),...optionalBoolean(value,'sortable'),...(Object.hasOwn(value,'caption')?{caption:text(value.caption,500)}:{})};
  }
  if(!value.items.length||value.items.length>40)throw Error('Element must have 1–40 items');
  if(type==='list'){
@@ -67,8 +68,10 @@ export function normalizeElementContent(type,value){
  if(type==='gallery'){
   return {version:1,items:value.items.map(item=>({src:text(item?.src,2048).trim(),alt:text(item?.alt,250),caption:text(item?.caption,500)}))};
  }
- if(type==='carousel')return {version:1,items:value.items.map(item=>({label:text(item?.label,120),content:text(item?.content,3000),src:text(item?.src,2048).trim(),alt:text(item?.alt,250)}))};
- return {version:1,items:value.items.map(item=>({label:text(item?.label,120),content:text(item?.content,3000)}))};
+ if(type==='carousel')return {version:1,items:value.items.map(item=>({label:text(item?.label,120),content:text(item?.content,3000),src:text(item?.src,2048).trim(),alt:text(item?.alt,250)})),...optionalBoolean(value,'slidePicker'),...optionalBoolean(value,'wrapNavigation')};
+ const result={version:1,items:value.items.map(item=>({label:text(item?.label,120),content:text(item?.content,3000)}))};
+ if(type==='tabs'&&Object.hasOwn(value,'tabActivation')){if(!['automatic','manual'].includes(value.tabActivation))throw Error('Invalid tab activation');result.tabActivation=value.tabActivation;}
+ return result;
 }
 /** Return repeater indexes whose persisted row cannot be represented without
  * coercing an object/array into empty strings. Keep this separate from the
@@ -131,14 +134,85 @@ export const safeContentDomId=v=>{
  const suffix=`${(left>>>0).toString(36)}-${(right>>>0).toString(36)}`;
  return `encoded-${prefix}-${suffix}`;
 };
+/** Shared semantic table markup for both existing content profiles.
+ * Sorting is opt-in, transient and uses native buttons; it never mutates the Page Model. */
+export function renderTableRows(rows,{header=false,rowHeader=false,sortable=false,buttonClass='visual-table-sort'}={}){
+ const body=Array.isArray(rows)?rows:[];
+ const safeClass=buttonClass==='creator-table-sort'?'creator-table-sort':'visual-table-sort';
+ // Malformed imported cells may be objects: do not stringify or invoke custom conversion.
+ const cellText=value=>typeof value==='string'?value:typeof value==='number'&&Number.isFinite(value)?String(value):'';
+ const headRow=header&&body.length?body[0]:null;
+ const head=headRow?`<thead><tr>${(Array.isArray(headRow)?headRow:[]).map((cell,index)=>`<th scope="col">${sortable?`<button type="button" class="${safeClass}" data-content-sort-column="${index}" aria-label="Rendezés: ${esc(cellText(cell).slice(0,2000).trim()||'Oszlop '+(index+1))}">${esc(cellText(cell))} <span aria-hidden="true" data-content-sort-icon>↕</span></button>`:esc(cellText(cell))}</th>`).join('')}</tr></thead>`:'';
+ return head+`<tbody>${(headRow?body.slice(1):body).map(row=>`<tr>${(Array.isArray(row)?row:[]).map((cell,index)=>rowHeader&&index===0?`<th scope="row">${esc(cellText(cell))}</th>`:`<td>${esc(cellText(cell))}</td>`).join('')}</tr>`).join('')}</tbody>`;
+}
+const tableInteractionRoots=new WeakSet();
+const tableSortState=new WeakMap();
+export function activateTableSorting(root){
+ if(tableInteractionRoots.has(root))return;
+ tableInteractionRoots.add(root);
+ root.addEventListener('click',event=>{
+  const button=event.target?.closest?.('button[data-content-sort-column]');
+  if(!button||!root.contains(button))return;
+  const th=button.closest('th'),table=th?.closest('table'),body=table?.tBodies?.[0];
+  const column=Number(button.dataset.contentSortColumn);
+  if(!body||!table.tHead?.contains(th)||!Number.isInteger(column)||column<0||column>=th.parentElement.cells.length)return;
+  const state=tableSortState.get(body)||{original:[...body.rows],column:-1,direction:''};
+  if(state.column!==column)state.direction='ascending';
+  else state.direction=state.direction==='ascending'?'descending':state.direction==='descending'?'':'ascending';
+  state.column=column;tableSortState.set(body,state);
+  const collator=new Intl.Collator('hu',{numeric:true,sensitivity:'base'});
+  const liveRows=new Set(body.rows);
+  // Preserve the authorial order for equal values and allow the third press to restore it.
+  const ordered=state.original.filter(row=>liveRows.has(row));
+  for(const row of liveRows)if(!ordered.includes(row))ordered.push(row);
+  const sorted=state.direction?ordered.map((row,index)=>({row,index,value:row.cells[column]?.textContent?.trim()||''})).sort((a,b)=>{
+   const delta=collator.compare(a.value,b.value)*(state.direction==='descending'?-1:1);
+   return delta||a.index-b.index;
+  }).map(item=>item.row):ordered;
+  body.append(...sorted);
+  for(const control of table.tHead.querySelectorAll('[data-content-sort-column]')){
+   const active=control===button&&state.direction;const heading=control.closest('th');
+   if(active)heading.setAttribute('aria-sort',state.direction);else heading.removeAttribute('aria-sort');
+   const icon=control.querySelector('[data-content-sort-icon]');if(icon)icon.textContent=active?(state.direction==='ascending'?'↑':'↓'):'↕';
+  }
+ });
+}
+/** Native button activation handles Enter/Space; arrows implement the ARIA
+ * tablist roving-focus pattern, without taking page keys in a one-tab group. */
+export function handleTabNavigation(event,tab,select){
+ const list=tab?.closest?.('[role="tablist"]');
+ if(!list||event.altKey||event.ctrlKey||event.metaKey)return false;
+ const vertical=list.getAttribute('aria-orientation')==='vertical';
+ const forward=vertical?'ArrowDown':'ArrowRight',backward=vertical?'ArrowUp':'ArrowLeft';
+ if(![forward,backward,'Home','End'].includes(event.key))return false;
+ const tabs=[...list.querySelectorAll('[role="tab"]')].filter(item=>item.closest('[role="tablist"]')===list&&!item.disabled);
+ if(tabs.length<2)return false;
+ const index=tabs.indexOf(tab);if(index<0)return false;
+ const next=tabs[event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key===forward?1:-1)+tabs.length)%tabs.length];
+ event.preventDefault();event.stopPropagation();
+ if(list.dataset.tabActivation==='manual')tabs.forEach(item=>{item.tabIndex=item===next?0:-1});else select(next);
+ next.focus();return true;
+}
+export function resetManualTabFocus(event){
+ const list=event.target?.closest?.('[role="tablist"][data-tab-activation="manual"]');
+ if(!list||(event.relatedTarget?.nodeType&&list.contains(event.relatedTarget)))return;
+ for(const tab of list.querySelectorAll('[role="tab"]'))tab.tabIndex=tab.getAttribute('aria-selected')==='true'?0:-1;
+}
 export function renderElementContent(type,value,nodeId,{ariaLabel:rawAriaLabel,singleOpen:rawSingleOpen,openFirst:rawOpenFirst}={}){
  let m;try{m=normalizeElementContent(type,value)}catch{return '<div class="visual-structured-error">A tartalom hiányos</div>'}
  const regionLabel=text(rawAriaLabel,160).trim();
  if(type==='list'){
   const tag=m.ordered?'ol':'ul';return `<${tag} class="visual-structured-list">${m.items.map(i=>`<li>${esc(i)}</li>`).join('')}</${tag}>`;
  }
- if(type==='table')return `<div class="visual-structured-table-scroll" tabindex="0" role="region" aria-label="${esc(regionLabel||'Táblázat')}"><table class="visual-structured-table" aria-label="${esc(regionLabel||'Táblázat')}"><thead><tr>${m.rows[0].map(v=>`<th scope="col">${esc(v)}</th>`).join('')}</tr></thead><tbody>${m.rows.slice(1).map(row=>`<tr>${row.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
- if(type==='carousel'){const carouselId=`carousel-${safeContentDomId(nodeId)}`;return `<section class="visual-structured-carousel" id="${carouselId}" data-structured-carousel role="region" aria-roledescription="carousel" aria-label="${esc(regionLabel||'Képkörhinta')}"><div class="visual-carousel-track">${m.items.map((item,i)=>{const src=safePublishedMediaUrl(item.src);return `<article class="visual-carousel-slide" role="group" aria-roledescription="dia" aria-label="${i+1}. / ${m.items.length}. dia"${i===0?'':' hidden'}>${src?`<img src="${esc(src)}" alt="${esc(item.alt)}" loading="lazy">`:''}<h3>${esc(item.label)}</h3><p>${esc(item.content)}</p></article>`}).join('')}</div><div class="visual-carousel-controls"><button type="button" class="visual-carousel-prev" aria-controls="${carouselId}" aria-label="Előző dia"${m.items.length===1?' disabled':''}>‹</button><span class="visual-carousel-count" aria-live="polite">1 / ${m.items.length}</span><button type="button" class="visual-carousel-next" aria-controls="${carouselId}" aria-label="Következő dia"${m.items.length===1?' disabled':''}>›</button></div></section>`}
+ if(type==='table'){
+  const name=regionLabel||m.caption?.trim()||'Táblázat';
+  return `<div class="visual-structured-table-scroll" tabindex="0" role="region" aria-label="${esc(name)}"><table class="visual-structured-table" aria-label="${esc(name)}">${m.caption?`<caption>${esc(m.caption)}</caption>`:''}${renderTableRows(m.rows,{header:true,rowHeader:m.rowHeader===true,sortable:m.sortable===true})}</table></div>`;
+ }
+ if(type==='carousel'){
+  const carouselId=`carousel-${safeContentDomId(nodeId)}`,wrap=m.wrapNavigation!==false,count=m.items.length;
+  const selector=m.slidePicker===true&&count>1?`<select data-structured-carousel-index aria-controls="${carouselId}" aria-label="Dia kiválasztása">${m.items.map((item,i)=>`<option value="${i}">${esc(`${i+1}. ${item.label}`)}</option>`).join('')}</select>`:'';
+  return `<section class="visual-structured-carousel" id="${carouselId}" data-structured-carousel${wrap?'':' data-carousel-no-wrap'}${count>1?' tabindex="0"':''} role="region" aria-roledescription="carousel" aria-label="${esc(regionLabel||'Képkörhinta')}"><div class="visual-carousel-track">${m.items.map((item,i)=>{const src=safePublishedMediaUrl(item.src);return `<article class="visual-carousel-slide" role="group" aria-roledescription="dia" aria-label="${i+1}. / ${count}. dia"${i===0?'':' hidden'}>${src?`<img src="${esc(src)}" alt="${esc(item.alt)}" loading="lazy">`:''}<h3>${esc(item.label)}</h3><p>${esc(item.content)}</p></article>`}).join('')}</div><div class="visual-carousel-controls"><button type="button" class="visual-carousel-prev" aria-controls="${carouselId}" aria-label="Előző dia"${count===1?' disabled':wrap?'':' aria-disabled="true"'}>‹</button><span class="visual-carousel-count" aria-live="polite">1 / ${count}</span><button type="button" class="visual-carousel-next" aria-controls="${carouselId}" aria-label="Következő dia"${count===1?' disabled':''}>›</button>${selector}</div></section>`;
+ }
  if(type==='accordion'){
   const singleOpen=rawSingleOpen===true;
   const openFirst=rawOpenFirst===undefined||rawOpenFirst===true;
@@ -147,31 +221,41 @@ export function renderElementContent(type,value,nodeId,{ariaLabel:rawAriaLabel,s
  }
  if(type==='tabs'){
   const prefix='tab-'+safeContentDomId(nodeId);
-  return `<div class="visual-structured-tabs" data-structured-tabs><div role="tablist" aria-label="${esc(regionLabel||'Tartalomfülek')}">${m.items.map((item,i)=>`<button type="button" role="tab" id="${prefix}-t${i}" aria-controls="${prefix}-p${i}" aria-selected="${i===0}" tabindex="${i===0?0:-1}">${esc(item.label)}</button>`).join('')}</div>${m.items.map((item,i)=>`<div role="tabpanel" id="${prefix}-p${i}" aria-labelledby="${prefix}-t${i}" tabindex="0"${i===0?'':' hidden'} class="visual-structured-panel">${esc(item.content)}</div>`).join('')}</div>`;
+  return `<div class="visual-structured-tabs" data-structured-tabs><div role="tablist" aria-label="${esc(regionLabel||'Tartalomfülek')}"${m.tabActivation==='manual'?' data-tab-activation="manual"':''}>${m.items.map((item,i)=>`<button type="button" role="tab" id="${prefix}-t${i}" aria-controls="${prefix}-p${i}" aria-selected="${i===0}" tabindex="${i===0?0:-1}">${esc(item.label)}</button>`).join('')}</div>${m.items.map((item,i)=>`<div role="tabpanel" id="${prefix}-p${i}" aria-labelledby="${prefix}-t${i}" tabindex="0"${i===0?'':' hidden'} class="visual-structured-panel">${esc(item.content)}</div>`).join('')}</div>`;
  }
  return `<div class="visual-structured-gallery" data-structured-gallery role="region" aria-label="${esc(regionLabel||'Képgaléria')}">${m.items.map((item,i)=>{const url=safePublishedMediaUrl(item.src);return url?`<button type="button" class="visual-gallery-thumb" data-gallery-index="${i}" aria-label="Kép megnyitása: ${esc(item.alt)}"><img src="${esc(url)}" alt="${esc(item.alt)}" loading="lazy">${item.caption?`<span>${esc(item.caption)}</span>`:''}</button>`:`<div class="visual-gallery-empty">Kép URL megadása szükséges</div>`}).join('')}<dialog class="visual-gallery-dialog" aria-label="Galéria nagyított képe"><button type="button" class="visual-gallery-close" aria-label="Bezárás">×</button><button type="button" class="visual-gallery-prev" aria-label="Előző kép">‹</button><img alt=""><button type="button" class="visual-gallery-next" aria-label="Következő kép">›</button><p></p></dialog></div>`;
 }
 export function activateStructuredContent(root){
+ activateTableSorting(root);
  for(const host of root.querySelectorAll('[data-structured-tabs]')){
   if(host.dataset.activated)continue;host.dataset.activated='1';
   const tabs=[...host.querySelectorAll('[role="tab"]')],panels=[...host.querySelectorAll('[role="tabpanel"]')];
-  const select=index=>{tabs.forEach((tab,i)=>{tab.setAttribute('aria-selected',String(i===index));tab.tabIndex=i===index?0:-1;panels[i].hidden=i!==index});tabs[index]?.focus()};
-  tabs.forEach((tab,i)=>{
-   tab.addEventListener('click',()=>select(i));
-   tab.addEventListener('keydown',e=>{
-    const next=e.key==='ArrowRight'?(i+1)%tabs.length:e.key==='ArrowLeft'?(i+tabs.length-1)%tabs.length:e.key==='Home'?0:e.key==='End'?tabs.length-1:null;
-    if(next!==null){e.preventDefault();select(next)}
-   });
+  const select=tab=>{const index=tabs.indexOf(tab);if(index<0)return;tabs.forEach((item,i)=>{item.setAttribute('aria-selected',String(i===index));item.tabIndex=i===index?0:-1;panels[i].hidden=i!==index})};
+  tabs.forEach(tab=>{
+   tab.addEventListener('click',()=>select(tab));
+   tab.addEventListener('keydown',event=>handleTabNavigation(event,tab,select));
   });
+  host.addEventListener('focusout',resetManualTabFocus);
  }
  for(const host of root.querySelectorAll('[data-structured-carousel]')){
   if(host.dataset.activated)continue;host.dataset.activated='1';
-  const slides=[...host.querySelectorAll('.visual-carousel-slide')],prev=host.querySelector('.visual-carousel-prev'),next=host.querySelector('.visual-carousel-next'),counter=host.querySelector('.visual-carousel-count');
+  const slides=[...host.querySelectorAll('.visual-carousel-slide')],prev=host.querySelector('.visual-carousel-prev'),next=host.querySelector('.visual-carousel-next'),counter=host.querySelector('.visual-carousel-count'),picker=host.querySelector('[data-structured-carousel-index]');
   if(slides.length<=1)continue;
+  const wrap=!host.hasAttribute('data-carousel-no-wrap');
   let selected=0;
-  const show=index=>{selected=(index+slides.length)%slides.length;slides.forEach((el,i)=>el.hidden=i!==selected);counter.textContent=`${selected+1} / ${slides.length}`};
+  const show=index=>{
+   selected=wrap?(index+slides.length)%slides.length:Math.max(0,Math.min(slides.length-1,index));
+   slides.forEach((el,i)=>el.hidden=i!==selected);counter.textContent=`${selected+1} / ${slides.length}`;
+   if(picker)picker.value=String(selected);
+   if(!wrap){prev.setAttribute('aria-disabled',String(selected===0));next.setAttribute('aria-disabled',String(selected===slides.length-1))}
+  };
   prev.addEventListener('click',()=>show(selected-1));next.addEventListener('click',()=>show(selected+1));
-  host.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();show(selected+(e.key==='ArrowRight'?1:-1))}});
+  picker?.addEventListener('change',()=>{const index=Number(picker.value);if(Number.isInteger(index)&&index>=0&&index<slides.length)show(index)});
+  host.addEventListener('keydown',e=>{
+   // Native selects use the same keys for their own options; never steal those.
+   if(e.target!==host&&e.target!==prev&&e.target!==next||e.altKey||e.ctrlKey||e.metaKey||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+   e.preventDefault();show(e.key==='Home'?0:e.key==='End'?slides.length-1:selected+(e.key==='ArrowRight'?1:-1));
+  });
  }
   for(const host of root.querySelectorAll('[data-structured-gallery]')){
   if(host.dataset.activated)continue;host.dataset.activated='1';
@@ -194,8 +278,8 @@ export function activateStructuredContent(root){
    prev.addEventListener('click',()=>show(selected-1));
    next.addEventListener('click',()=>show(selected+1));
    dialog.addEventListener('keydown',e=>{
-    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
-     e.preventDefault();show(selected+(e.key==='ArrowRight'?1:-1));
+    if(!e.altKey&&!e.ctrlKey&&!e.metaKey&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
+     e.preventDefault();show(e.key==='Home'?0:e.key==='End'?images.length-1:selected+(e.key==='ArrowRight'?1:-1));
     }
    });
   }

@@ -110,7 +110,7 @@ for(const width of [390,1366])test(`accessibility Inspector IME validation and p
  assert.equal(await viewer.locator('#content-canvas').getAttribute('aria-label'),null);assert.equal(await viewer.locator('#content-canvas').getAttribute('lang'),null);assert.equal(await viewer.locator('#content-canvas').getAttribute('id'),'content-canvas');
  if(width===390){
   const recovery=await editor.evaluate(async()=>{
-   const {renderAccessibilityFields}=await import('/editor-v2/ui/accessibility-fields.js?v=20261203-editor-functional-batch-v1');
+   const {renderAccessibilityFields}=await import('/editor-v2/ui/accessibility-fields.js?v=20261203-editor-components-responsive-v2');
    const {normalizeAccessibility}=await import('/editor-v2/core/accessibility.js?v=20261203-editor-functional-batch-v1');const results=[];
    for(const mode of ['false','throw']){
     const original={label:'Mentett cím',id:'old-id',lang:'hu'},node={id:'recovery-a11y',type:'text',props:{},accessibility:structuredClone(original)};

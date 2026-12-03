@@ -1,4 +1,4 @@
-import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261202-persistent-components-v1';
+import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261203-editor-components-responsive-v2';
 import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261202-editor-advanced-v1';
 import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,activateNavigationContent } from './authored-navigation.js?v=20261202-editor-widgets-v1';
 import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1';
@@ -6,7 +6,7 @@ import { providerFields,providerDefaults,providerIssue,providerHtml } from './au
 import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261202-editor-advanced-v1';
 import { validatedLinkHref } from './richtext-links.js?v=20261202-editor-advanced-v1';
 import { PAGE_ACTION_TIMER_DELAYS_MS, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261127-edt039-form-submit-registry-v1';
-import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl } from './element-content.js?v=20261203-editor-functional-batch-v1';
+import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, renderTableRows, activateTableSorting, handleTabNavigation, resetManualTabFocus } from './element-content.js?v=20261203-editor-components-responsive-v2';
 import { effectiveAnchorId } from './accessibility.js?v=20261203-editor-functional-batch-v1';
 
 export const CONTENT_VERSION=1;
@@ -58,10 +58,10 @@ export const CONTENT_FIELDS=Object.freeze({
   image:imageFields,video:[...externalMedia,playableAsset('video','Videó a Médiatárból'),field('poster','Külső borítókép címe','media-url',{help:'Meglévő HTTPS vagy belső kép-URL. A Médiatárból választott borítókép elsőbbséget kap.'}),field('posterAssetId','Borítókép a Médiatárból','asset',{help:'A videó továbbra is URL-ből játszódik le; csak a borítókép kerül a privát kép-Médiatárból az oldalra.'}),field('controls','Lejátszó vezérlők','boolean'),field('muted','Némítás','boolean'),field('loop','Ismétlés','boolean'),field('autoplay','Automatikus indítás némítva','boolean')],audio:[...externalMedia,playableAsset('audio','Hang a Médiatárból'),field('controls','Lejátszó vezérlők','boolean'),field('loop','Ismétlés','boolean')],
   breadcrumb:[field('ariaLabel','Morzsamenü elnevezése','text',{max:160}),field('items','Útvonal elemei','repeater',{itemFields:[field('text','Oldal neve','text',{max:160}),field('href','Hivatkozás','url',{help:'A korábbi oldalakhoz adj meg hivatkozást. Az utolsó elem a jelenlegi oldal, ezért a felületen nem kattintható.'})]})],
   form:[],list:[field('ordered','Számozott lista','boolean'),field('items','Listaelemek','repeater',{itemFields:[text,href]})],
-  table:[field('caption','Táblázat címe'),field('header','Az első sor fejléc','boolean'),field('rows','Táblázat sorai','table',{max:MAX_AUTHORED_TABLE_TSV_CHARS,help:'A menthető táblázattartalom legfeljebb 120 000 karakteres; ennél nagyobb adatnál csökkentsd a cellák vagy sorok tartalmát.'})],
-  tabs:[field('ariaLabel','Fülcsoport elnevezése','text',{max:160}),field('items','Fülek','repeater',{itemFields:[field('title','Fül címe'),text]})],accordion:[field('ariaLabel','Harmonikacsoport elnevezése','text',{max:160}),field('singleOpen','Egyszerre csak egy nyitott rész','boolean'),field('openFirst','Első rész kezdetben nyitva','boolean'),field('items','Lenyitható részek','repeater',{itemFields:[field('title','Rész címe'),text]})],dropdown:[field('ariaLabel','Lenyitható csoport elnevezése','text',{max:160}),field('singleOpen','Egyszerre csak egy nyitott rész','boolean'),field('openFirst','Első rész kezdetben nyitva','boolean'),field('items','Lenyitható részek','repeater',{itemFields:[field('title','Rész címe'),text]})],
+  table:[field('caption','Táblázat címe'),field('header','Az első sor fejléc','boolean'),field('rowHeader','Az első oszlop sorfejléc','boolean'),field('sortable','Rendezhető oszlopok','boolean',{help:'Az első sor fejlécének bekapcsolásával a látogató az oszlop címére kattintva rendezhet. A harmadik kattintás visszaállítja az eredeti sorrendet.'}),field('rows','Táblázat sorai','table',{max:MAX_AUTHORED_TABLE_TSV_CHARS,help:'A menthető táblázattartalom legfeljebb 120 000 karakteres; ennél nagyobb adatnál csökkentsd a cellák vagy sorok tartalmát.'})],
+  tabs:[field('ariaLabel','Fülcsoport elnevezése','text',{max:160}),field('tabActivation','Billentyűzetes fülváltás','select',{options:{automatic:'Automatikus – nyilakkal vált',manual:'Kézi – nyilak, majd Enter vagy Szóköz'}}),field('items','Fülek','repeater',{itemFields:[field('title','Fül címe'),text]})],accordion:[field('ariaLabel','Harmonikacsoport elnevezése','text',{max:160}),field('singleOpen','Egyszerre csak egy nyitott rész','boolean'),field('openFirst','Első rész kezdetben nyitva','boolean'),field('items','Lenyitható részek','repeater',{itemFields:[field('title','Rész címe'),text]})],dropdown:[field('ariaLabel','Lenyitható csoport elnevezése','text',{max:160}),field('singleOpen','Egyszerre csak egy nyitott rész','boolean'),field('openFirst','Első rész kezdetben nyitva','boolean'),field('items','Lenyitható részek','repeater',{itemFields:[field('title','Rész címe'),text]})],
   gallery:[field('ariaLabel','Képgaléria elnevezése','text',{max:160}),field('columns','Oszlopok asztalon','select',{options:{2:'2 oszlop',3:'3 oszlop',4:'4 oszlop'}}),field('items','Képek','repeater',{itemFields:[...media,field('alt','Képleírás'),field('caption','Képaláírás'),field('fit','Kép illesztése','select',{options:{cover:'Kitöltés, vágással',contain:'Teljes kép'}}),...focalFields]})],
-  carousel:[field('ariaLabel','Galéria elnevezése'),field('items','Lapozható képek','repeater',{itemFields:[...media,field('alt','Képleírás'),field('caption','Képaláírás'),field('fit','Kép illesztése','select',{options:{cover:'Kitöltés, vágással',contain:'Teljes kép'}}),...focalFields]})],
+  carousel:[field('ariaLabel','Galéria elnevezése'),field('slidePicker','Közvetlen diaválasztó','boolean'),field('wrapNavigation','Körkörös lapozás','boolean'),field('items','Lapozható képek','repeater',{itemFields:[...media,field('alt','Képleírás'),field('caption','Képaláírás'),field('fit','Kép illesztése','select',{options:{cover:'Kitöltés, vágással',contain:'Teljes kép'}}),...focalFields]})],
   code:[field('code','Megjelenített kód','textarea',{max:20000}),field('wrap','Hosszú sorok tördelése','boolean')],tooltip:[field('text','Gomb felirata'),field('description','Magyarázat','textarea',{max:2000})],divider:[],spacer:[]
 });
 export const CONTENT_TYPES=Object.freeze(Object.keys(CONTENT_FIELDS));
@@ -74,7 +74,7 @@ export function imageFocalPosition(item={}){
   return {focalX:axis(item.focalX,preset[0]),focalY:axis(item.focalY,preset[1])};
 }
 export function contentProperties(node){
-  const defaults={level:'2',columns:'3',controls:true,target:'_self',fit:'cover',ratio:'auto',focalPoint:'center',loading:'lazy',icon:'star'};
+  const defaults={level:'2',columns:'3',controls:true,target:'_self',fit:'cover',ratio:'auto',focalPoint:'center',loading:'lazy',icon:'star',tabActivation:'automatic'};
   const props={...Object.fromEntries((CONTENT_FIELDS[node.type]||[]).filter(field=>Object.hasOwn(defaults,field.key)).map(field=>[field.key,defaults[field.key]])),...authoredExtensionFor(node.type)?.defaults(node.type),...node.props};
   if(node.type==='breadcrumb'&&!Object.hasOwn(node.props||{},'items'))props.items=[{text:'Jelenlegi oldal'}];
   if(['image','gallery','carousel'].includes(node.type)){
@@ -312,8 +312,13 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
     return `<nav class="creator-breadcrumb" aria-label="${esc(name)}"><ol role="list">${crumbs}</ol>${editor&&!items.length?'<p class="creator-breadcrumb-empty">Adj hozzá útvonalelemet a Tartalom panelen.</p>':''}</nav>`;
   }
   if(node.type==='list')return `<${p.ordered?'ol':'ul'}>${items.map(item=>{const href=safeHref(item.href),label=displayText(item.text);return `<li>${href?`<a href="${esc(href)}">${esc(label||'Hivatkozás')}</a>`:esc(item.text)}</li>`}).join('')}</${p.ordered?'ol':'ul'}>`;
-  if(node.type==='table'){const caption=trimmedText(p.caption),tableName=caption||'Táblázat';return `<div class="creator-table-scroll" role="region" aria-label="${esc(tableName)}" tabindex="0"><table aria-label="${esc(tableName)}">${caption?`<caption>${esc(caption)}</caption>`:''}<tbody>${(Array.isArray(p.rows)?p.rows:[]).slice(0,100).map((row,index)=>`<tr>${(Array.isArray(row)?row:[]).slice(0,16).map(cell=>`<${p.header&&index===0?'th scope="col"':'td'}>${esc(cell)}</${p.header&&index===0?'th':'td'}>`).join('')}</tr>`).join('')}</tbody></table></div>`}
-  if(node.type==='tabs')return `<div class="creator-tabs"><div role="tablist" aria-label="${esc(tablistName)}">${items.map((item,index)=>{const title=displayText(item?.title)||'Fül '+(index+1);return `<button type="button" role="tab" id="${id}-tab-${index}" aria-controls="${id}-panel-${index}" aria-selected="${index===0}" tabindex="${index===0?'0':'-1'}">${esc(title)}</button>`}).join('')}</div>${items.map((item,index)=>`<div role="tabpanel" id="${id}-panel-${index}" aria-labelledby="${id}-tab-${index}" tabindex="0"${index?' hidden':''}>${esc(item.text)}</div>`).join('')}</div>`;
+  if(node.type==='table'){
+    const caption=trimmedText(p.caption),tableName=caption||'Táblázat';
+    const rows=(Array.isArray(p.rows)?p.rows:[]).slice(0,100).map(row=>(Array.isArray(row)?row:[]).slice(0,16));
+    return `<div class="creator-table-scroll" role="region" aria-label="${esc(tableName)}" tabindex="0"><table aria-label="${esc(tableName)}">${caption?`<caption>${esc(caption)}</caption>`:''}${renderTableRows(rows,{header:p.header===true,rowHeader:p.rowHeader===true,sortable:p.sortable===true,buttonClass:'creator-table-sort'})}</table></div>`;
+  }
+  if(node.type==='tabs')return `<div class="creator-tabs"><div role="tablist" aria-label="${esc(tablistName)}"${p.tabActivation==='manual'?' data-tab-activation="manual"':''}>${items.map((item,index)=>{const title=displayText(item?.title)||'Fül '+(index+1);return `<button type="button" role="tab" id="${id}-tab-${index}" aria-controls="${id}-panel-${index}" aria-selected="${index===0}" tabindex="${index===0?'0':'-1'}">${esc(title)}</button>`}).join('')}</div>${items.map((item,index)=>`<div role="tabpanel" id="${id}-panel-${index}" aria-labelledby="${id}-tab-${index}" tabindex="0"${index?' hidden':''}>${esc(item.text)}</div>`).join('')}</div>`;
+
   if(['accordion','dropdown'].includes(node.type)){
     const groupName=authoredLabel||(node.type==='accordion'?'Harmonika':'Lenyitható részek');
     // Native details name enforces single-open without event races and keeps
@@ -325,10 +330,11 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
     const columns=typeof p.columns==='string'||typeof p.columns==='number'?Number(p.columns):NaN;
     const layout=node.type==='gallery'
       ?` role="region" aria-label="${esc(galleryName)}" style="grid-template-columns:repeat(${device==='mobile'?1:device==='tablet'?2:[2,3,4].includes(columns)?columns:3},minmax(0,1fr))"`
-      :` id="${id}-carousel" tabindex="0" role="region" aria-roledescription="képgaléria" aria-label="${esc(carouselName)}"`;
-    const figures=items.map((item,index)=>{const alt=imageAlt(item),caption=imageCaption(item),accessibleName=caption||alt||'kép';return `<figure role="group" aria-roledescription="dia" aria-label="${index+1}. / ${items.length}. dia"><button type="button" class="creator-image-zoom" data-lightbox-src="${esc(imageSource(item))}" data-lightbox-alt="${esc(alt||caption)}" data-lightbox-caption="${esc(caption)}" aria-haspopup="dialog" aria-label="${esc('Kép nagyítása: '+accessibleName)}">${image(item)}</button>${caption?`<figcaption>${esc(caption)}</figcaption>`:''}</figure>`}).join('');
+      :` id="${id}-carousel" tabindex="0"${p.wrapNavigation===true?' data-carousel-wrap="1"':''} role="region" aria-roledescription="képgaléria" aria-label="${esc(carouselName)}"`;
+    const figures=items.map((item,index)=>{const alt=imageAlt(item),caption=imageCaption(item),accessibleName=caption||alt||'kép';return `<figure role="group" aria-roledescription="dia" aria-label="${index+1}. / ${items.length}. dia"><button type="button" class="creator-image-zoom" data-lightbox-src="${esc(imageSource(item))}" data-lightbox-alt="${esc(alt||caption)}" data-lightbox-caption="${esc(caption)}"${editor||imageSource(item)?'':' disabled'} aria-haspopup="dialog" aria-label="${esc('Kép nagyítása: '+accessibleName)}">${image(item)}</button>${caption?`<figcaption>${esc(caption)}</figcaption>`:''}</figure>`}).join('');
     const singleSlide=items.length<=1;
-    const controls=node.type==='carousel'?`<div class="creator-carousel-controls"><button type="button" data-carousel-step="-1" aria-controls="${id}-carousel" aria-label="Előző kép"${singleSlide?' disabled':''}>←</button><span class="creator-carousel-status" data-carousel-status role="status" aria-live="polite" aria-atomic="true">1 / ${items.length}</span><button type="button" data-carousel-step="1" aria-controls="${id}-carousel" aria-label="Következő kép"${singleSlide?' disabled':''}>→</button></div>`:'';
+    const picker=p.slidePicker===true&&!singleSlide?`<select data-carousel-index aria-controls="${id}-carousel" aria-label="Kép kiválasztása">${items.map((item,index)=>`<option value="${index}">${esc(`${index+1}. ${imageCaption(item)||imageAlt(item)||'Kép'}`)}</option>`).join('')}</select>`:'';
+    const controls=node.type==='carousel'?`<div class="creator-carousel-controls"><button type="button" data-carousel-step="-1" aria-controls="${id}-carousel" aria-label="Előző kép"${singleSlide?' disabled':p.wrapNavigation===true?'':' aria-disabled="true"'}>←</button><span class="creator-carousel-status" data-carousel-status role="status" aria-live="polite" aria-atomic="true">1 / ${items.length}</span><button type="button" data-carousel-step="1" aria-controls="${id}-carousel" aria-label="Következő kép"${singleSlide?' disabled':''}>→</button>${picker}</div>`:'';
     return `<div class="creator-${node.type}"${layout}>${figures}</div>${controls}`;
   }
   if(node.type==='code')return `<pre${p.wrap?' class="creator-code-wrap"':''}><code>${esc(p.code)}</code></pre>`;
@@ -339,6 +345,7 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
 
 export function initContentInteractions(root){
   activateCreatorWidgets(root);
+  activateTableSorting(root);
   if(root.dataset.contentInteractions==='1')return;root.dataset.contentInteractions='1';
   activateNavigationContent(root);
   activateModalContent(root);
@@ -395,6 +402,9 @@ export function initContentInteractions(root){
     const index=Number(indexText);return Number.isSafeInteger(index)&&index<40?{targetId,index}:null;
   };
   const tabNode=tab=>tab?.closest?.('[data-page-node-id]');
+  // Only the owning Page Model node may initialize a tab group. A containing
+  // section/row must not overwrite a descendant's URL selection or history state.
+  const tabsFor=target=>[...target.querySelectorAll('.creator-tabs [role="tab"]')].filter(tab=>!tabNode(tab)||tabNode(tab)===target);
   const writeTabUrlState=tab=>{
     if(editorCanvas||!view?.history?.pushState||!view.location)return;
     const node=tabNode(tab),tabs=tab.closest('.creator-tabs')?.querySelectorAll('[role="tab"]');
@@ -419,7 +429,7 @@ export function initContentInteractions(root){
   const applyTabUrlState=(entries=readTabUrlState())=>{
     if(!view?.location)return;
     for(const target of root.querySelectorAll('[data-page-node-id]')){
-      const tabs=target.querySelectorAll('.creator-tabs [role="tab"]');if(!tabs.length)continue;
+      const tabs=tabsFor(target);if(!tabs.length)continue;
       const requested=entries.get(target.dataset.pageNodeId),index=Number.isInteger(requested)&&requested>=0&&requested<tabs.length?requested:0;
       activate(tabs[index],{writeUrl:false});
     }
@@ -439,7 +449,7 @@ export function initContentInteractions(root){
     const index=Number(source.dataset.pageActionIndex);
     if(!Number.isInteger(index)||index<0)return false;
     if(action==='select-tab'){
-      const tab=target.querySelectorAll('.creator-tabs [role="tab"]')[index];
+      const tab=tabsFor(target)[index];
       if(!tab)return false;
       activate(tab,{writeUrl});
       return true;
@@ -454,32 +464,54 @@ export function initContentInteractions(root){
     details.open=willOpen;
     return true;
   };
+  const carouselFigures=track=>[...track.querySelectorAll(':scope > figure')];
+  const carouselPosition=(track,figures)=>{
+    const trackRect=track.getBoundingClientRect();
+    const rtl=view?.getComputedStyle?.(track)?.direction==='rtl';
+    const edge=rect=>rtl?rect.right:rect.left;
+    let index=0,closest=Infinity;
+    figures.forEach((figure,i)=>{const difference=Math.abs(edge(figure.getBoundingClientRect())-edge(trackRect));if(difference<closest){index=i;closest=difference}});
+    return index;
+  };
   const scrollCarousel=(track,key)=>{
     if(!track)return;
-    const behavior=matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
-    if(key==='Home'||key==='End'){
-      track.scrollTo({left:key==='Home'?0:track.scrollWidth,behavior});
-    }else{
-      track.scrollBy({left:(key==='ArrowRight'?1:-1)*track.clientWidth,behavior});
-    }
+    const figures=carouselFigures(track);if(figures.length<2)return;
+    const current=carouselPosition(track,figures),wrap=track.dataset.carouselWrap==='1';
+    let desired=Number.isInteger(key)?key:key==='Home'?0:key==='End'?figures.length-1:current+(key==='ArrowRight'?1:-1);
+    desired=wrap?(desired+figures.length)%figures.length:Math.max(0,Math.min(figures.length-1,desired));
+    const behavior=view?.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
+    const trackRect=track.getBoundingClientRect(),slideRect=figures[desired].getBoundingClientRect();
+    const rtl=view?.getComputedStyle?.(track)?.direction==='rtl';
+    // Bounding rectangles are screen pixels, while scrollLeft is unscaled CSS
+    // pixels. Undo the Editor canvas zoom before requesting a slide position.
+    const scale=track.offsetWidth>0&&trackRect.width>0?trackRect.width/track.offsetWidth:1;
+    const delta=(rtl?slideRect.right-trackRect.right:slideRect.left-trackRect.left)/scale;
+    if(Math.abs(delta)<1)return false;
+    track.scrollTo({left:track.scrollLeft+delta,behavior});return true;
   };
   const updateCarouselStatus=track=>{
     if(!track?.matches?.('.creator-carousel[role="region"]'))return;
-    const figures=[...track.querySelectorAll('figure')];
-    if(!figures.length)return;
-    const trackLeft=track.getBoundingClientRect().left;
-    let activeIndex=0,closestDistance=Infinity;
-    figures.forEach((figure,index)=>{
-      const distance=Math.abs(figure.getBoundingClientRect().left-trackLeft);
-      if(distance<closestDistance){closestDistance=distance;activeIndex=index}
-    });
-    const status=track.nextElementSibling?.querySelector?.('[data-carousel-status]');
-    if(status)status.textContent=`${activeIndex+1} / ${figures.length}`;
+    const figures=carouselFigures(track);if(!figures.length)return;
+    const activeIndex=carouselPosition(track,figures);
+    const controls=track.nextElementSibling,status=controls?.querySelector?.('[data-carousel-status]'),picker=controls?.querySelector?.('[data-carousel-index]');
+    const message=`${activeIndex+1} / ${figures.length}`;
+    if(status&&status.textContent!==message)status.textContent=message;
+    if(picker)picker.value=String(activeIndex);
+    if(figures.length>1&&track.dataset.carouselWrap!=='1'){
+      controls?.querySelector('[data-carousel-step="-1"]')?.setAttribute('aria-disabled',String(activeIndex===0));
+      controls?.querySelector('[data-carousel-step="1"]')?.setAttribute('aria-disabled',String(activeIndex===figures.length-1));
+    }
   };
   root.addEventListener('scroll',event=>{
     const track=event.target?.matches?.('.creator-carousel[role="region"]')?event.target:event.target?.closest?.('.creator-carousel[role="region"]');
     if(track&&root.contains(track))updateCarouselStatus(track);
   },true);
+  root.addEventListener('change',event=>{
+    const picker=event.target?.closest?.('select[data-carousel-index]');
+    if(!picker||!root.contains(picker))return;
+    const track=picker.closest('.creator-carousel-controls')?.previousElementSibling,index=Number(picker.value);
+    if(track?.matches('.creator-carousel')&&Number.isInteger(index)&&index>=0&&index<carouselFigures(track).length)scrollCarousel(track,index);
+  });
   root.addEventListener('focusin',event=>{
     scheduleTooltipPosition(event.target?.closest?.('.creator-tooltip'));
     cancelTimerForEvent(event);const actionSource=event.target?.closest?.('[data-page-action]');
@@ -492,7 +524,7 @@ export function initContentInteractions(root){
     const actionSource=form.closest('[data-page-node-id][data-page-action]');
     if(actionSource&&root.contains(actionSource)&&actionSource.dataset.pageActionEvent==='submit')runPageAction(actionSource);
   });
-  root.addEventListener('focusout',event=>scheduleTooltipPosition(event.target?.closest?.('.creator-tooltip')));
+  root.addEventListener('focusout',event=>{scheduleTooltipPosition(event.target?.closest?.('.creator-tooltip'));if(event.target?.closest?.('.creator-tabs'))resetManualTabFocus(event)});
   root.addEventListener('pointerdown',cancelTimerForEvent);
   root.addEventListener('pointerover',event=>{
     const tooltip=event.target?.closest?.('.creator-tooltip');
@@ -509,7 +541,7 @@ export function initContentInteractions(root){
     const tooltip=event.target?.closest?.('.creator-tooltip');
     if(tooltip&&root.contains(tooltip)&&(!event.relatedTarget||!tooltip.contains(event.relatedTarget)))scheduleTooltipPosition(tooltip);
   });
-  root.addEventListener('click',event=>{const selectedTab=event.target.closest('[role="tab"]');if(selectedTab&&root.contains(selectedTab)){const target=selectedTab.closest('[data-page-node-id]');if(target)cancelTimer(target.dataset.pageNodeId)}const actionSource=event.target.closest('[data-page-action]'),actionEvent=actionSource?.dataset?.pageActionEvent;if(actionSource&&root.contains(actionSource)&&(actionEvent==='click'||actionEvent==='hover')&&runPageAction(actionSource))event.preventDefault();const zoom=event.target.closest('[data-lightbox-src]');if(zoom&&root.contains(zoom)&&safeSrc(zoom.dataset.lightboxSrc)){
+  root.addEventListener('click',event=>{const selectedTab=event.target.closest('.creator-tabs [role="tab"]');if(selectedTab&&root.contains(selectedTab)){const target=selectedTab.closest('[data-page-node-id]');if(target)cancelTimer(target.dataset.pageNodeId)}const actionSource=event.target.closest('[data-page-action]'),actionEvent=actionSource?.dataset?.pageActionEvent;if(actionSource&&root.contains(actionSource)&&(actionEvent==='click'||actionEvent==='hover')&&runPageAction(actionSource))event.preventDefault();const zoom=event.target.closest('[data-lightbox-src]');if(zoom&&root.contains(zoom)&&safeSrc(zoom.dataset.lightboxSrc)){
     // The preview is scoped to its own gallery/carousel; nested galleries
     // elsewhere on the page never leak into this lightbox's navigation.
     const container=zoom.closest('.creator-gallery,.creator-carousel');
@@ -551,17 +583,19 @@ export function initContentInteractions(root){
       if(restore&&zoom.isConnected)zoom.focus();
     };
     dialog.showModal();close.focus();
-  }const tab=event.target.closest('[role="tab"]');if(tab&&root.contains(tab))activate(tab);const step=event.target.closest('[data-carousel-step]');if(step&&root.contains(step)){const track=step.parentElement.previousElementSibling;if(track?.querySelectorAll('figure').length>1)scrollCarousel(track,Number(step.dataset.carouselStep)>0?'ArrowRight':'ArrowLeft')}});
+  }const tab=event.target.closest('.creator-tabs [role="tab"]');if(tab&&root.contains(tab))activate(tab);const step=event.target.closest('[data-carousel-step]');if(step&&root.contains(step)&&step.getAttribute('aria-disabled')!=='true'){const track=step.parentElement.previousElementSibling;if(track?.matches('.creator-carousel'))scrollCarousel(track,Number(step.dataset.carouselStep)>0?'ArrowRight':'ArrowLeft')}});
   // The carousel region is intentionally keyboard-focusable. Arrow keys and
   // Home/End must operate the same viewport used by its visible buttons;
   // do not hijack keys while a nested image/lightbox button is focused.
   root.addEventListener('keydown',event=>{
     const track=event.target.closest('.creator-carousel[role="region"]');
-    if(!track||!root.contains(track)||event.target!==track||track.querySelectorAll('figure').length<2||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
-    event.preventDefault();
-    scrollCarousel(track,event.key);
+    if(!track||!root.contains(track)||event.target!==track||carouselFigures(track).length<2||event.altKey||event.ctrlKey||event.metaKey||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+    if(scrollCarousel(track,event.key))event.preventDefault();
   });
-  root.addEventListener('keydown',event=>{const tab=event.target.closest('[role="tab"]');if(!tab||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;const tabs=[...tab.closest('[role="tablist"]').querySelectorAll('[role="tab"]')],index=tabs.indexOf(tab);const next=tabs[event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:-1)+tabs.length)%tabs.length];event.preventDefault();activate(next);next.focus()});
+  root.addEventListener('keydown',event=>{
+    const tab=event.target.closest('.creator-tabs [role="tab"]');
+    if(tab&&root.contains(tab))handleTabNavigation(event,tab,activate);
+  });
   if(view&&!editorCanvas){
     view.addEventListener('resize',refreshVisibleTooltips);
     view.addEventListener('scroll',refreshVisibleTooltips,true);

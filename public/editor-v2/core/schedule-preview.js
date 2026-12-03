@@ -1,5 +1,6 @@
 import { normalizeScheduleConfig } from './schedule-schema.js';
 import {renderScheduleWeek,currentBudapestMonday} from './schedule-week.js';
+import {fetchPublicSchedule,scheduleSourceQuery,renderScheduleList} from './domain-source.js?v=20261203-editor-components-responsive-v2';
 
 const PREVIEW_ITEMS = Object.freeze([
   {
@@ -35,117 +36,70 @@ export function getSchedulePreviewItems(config = {}) {
   return items.slice(0, normalized.limit);
 }
 
-function formatScheduleDate(value) {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat('hu-HU', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit'
-  }).format(date);
+// Session-local display state only. The site/page/node caller key prevents a
+// previous Canvas view from donating data to a different tenant or binding.
+// A redraw reuses the already requested projection; only explicit clicks read.
+const canvasSources=new Map();
+const MAX_PREVIEW_SOURCES=32;
+const previewStamp=new Intl.DateTimeFormat('hu-HU',{hour:'2-digit',minute:'2-digit',second:'2-digit',timeZone:'Europe/Budapest'});
+function sourceState(scopeKey,query){
+  const key=typeof scopeKey==='string'&&scopeKey?JSON.stringify([scopeKey,query]):null;
+  if(key&&canvasSources.has(key)){
+    const state=canvasSources.get(key);canvasSources.delete(key);canvasSources.set(key,state);return state;
+  }
+  const state={status:'sample',items:[],lastRead:null,pending:null};
+  if(key){canvasSources.set(key,state);while(canvasSources.size>MAX_PREVIEW_SOURCES)canvasSources.delete(canvasSources.keys().next().value);}
+  return state;
 }
 
-export function renderSchedulePreview(container, config = {}) {
-  const normalized = normalizeScheduleConfig(config);
-  const items = getSchedulePreviewItems(normalized);
-  container.replaceChildren();
-  container.classList.add('schedule-preview');
-
-  const header = document.createElement('div');
-  header.className = 'schedule-preview-header';
-  const title = document.createElement('strong');
-  title.textContent = 'Adásrend';
-  const badge = document.createElement('span');
-  badge.textContent = 'PREVIEW';
-  header.append(title, badge);
-  container.append(header);
-
-  if (normalized.mode === 'week') {
-    // The Editor preview does not invent real broadcasts; live data belongs to
-    // the public API and the separate schedule domain, never the Page Model.
-    const note = document.createElement('p');
-    note.className = 'schedule-preview-notes';
-    note.textContent = 'Heti naptár — szerkezeti előnézet. A valós adásokat a menetrend-adatforrás tölti be.';
-    const week = document.createElement('div');
-    week.innerHTML = renderScheduleWeek([], currentBudapestMonday(), normalized);
-    week.querySelectorAll('[data-schedule-week-action]').forEach(button => { button.disabled = true; });
-    container.append(note, week);
-    return;
+export function renderSchedulePreview(container, config = {}, {scopeKey=null,allowSource=true,fetchImpl=globalThis.fetch}={}) {
+  container.replaceChildren();container.classList.add('schedule-preview');
+  let normalized,query,weekStart;
+  try{
+    normalized=normalizeScheduleConfig(config);
+    weekStart=normalized.mode==='week'?currentBudapestMonday():null;
+    query=scheduleSourceQuery(normalized,weekStart);
+  }catch{
+    const invalid=document.createElement('p');invalid.className='schedule-preview-empty';invalid.setAttribute('role','status');invalid.textContent='Érvénytelen adásrend-beállítás. Javítsd az Inspectorban.';container.append(invalid);return;
   }
-
-  if (!items.length) {
-    const empty = document.createElement('div');
-    empty.className = 'schedule-preview-empty';
-    empty.textContent = normalized.emptyText;
-    container.append(empty);
-    return;
-  }
-
-  const list = document.createElement('div');
-  list.className = 'schedule-preview-list';
-
-  for (const item of items) {
-    const card = document.createElement('article');
-    card.className = 'schedule-preview-card';
-
-    if (normalized.showTitle) {
-      const itemTitle = document.createElement('strong');
-      itemTitle.className = 'schedule-preview-title';
-      itemTitle.textContent = item.title;
-      card.append(itemTitle);
-    }
-
-    const meta = document.createElement('div');
-    meta.className = 'schedule-preview-meta';
-
-    if (normalized.showPlatform) {
-      const platform = document.createElement('span');
-      platform.textContent = item.platform;
-      meta.append(platform);
-    }
-
-    if (normalized.showTime) {
-      const time = document.createElement('span');
-      time.textContent = formatScheduleDate(item.startsAt);
-      meta.append(time);
-    }
-
-    if (normalized.showEndTime && item.endsAt) {
-      const end = document.createElement('span');
-      end.textContent = formatScheduleDate(item.endsAt);
-      meta.append(end);
-    }
-
-    if (meta.childElementCount) card.append(meta);
-
-    if (normalized.showStatus) {
-      const status = document.createElement('span');
-      status.className = 'schedule-preview-status';
-      status.textContent = item.status;
-      card.append(status);
-    }
-
-    if (normalized.showNotes && item.notes) {
-      const notes = document.createElement('p');
-      notes.className = 'schedule-preview-notes';
-      notes.textContent = item.notes;
-      card.append(notes);
-    }
-
-    if (normalized.showLink && item.url) {
-      const link = document.createElement('a');
-      link.href = item.url;
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-      link.textContent = 'Megnyitás';
-      link.addEventListener('click', (event) => event.stopPropagation());
-      card.append(link);
-    }
-
-    list.append(card);
-  }
-
-  container.append(list);
+  const state=allowSource?sourceState(scopeKey,query):sourceState(null,query);
+  const header=document.createElement('div');header.className='schedule-preview-header';
+  const title=document.createElement('strong');title.textContent='Adásrend';
+  const badge=document.createElement('span');badge.textContent='ELŐNÉZET';header.append(title,badge);container.append(header);
+  const status=document.createElement('p');status.className='schedule-preview-notes';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  const refresh=document.createElement('button');refresh.type='button';refresh.className='schedule-preview-source-refresh';refresh.style.minHeight='44px';refresh.style.cursor='pointer';refresh.style.marginBottom='8px';refresh.onpointerdown=event=>event.stopPropagation();
+  const content=document.createElement('div');content.className='schedule-preview-source-content';
+  container.append(status);if(allowSource)container.append(refresh);container.append(content);
+  const paint=()=>{
+    const stale=state.lastRead instanceof Date&&Date.now()-state.lastRead.getTime()>=60_000;
+    container.dataset.schedulePreviewState=stale?'stale':state.status;
+    const sample=state.status==='sample';
+    const loading=state.status==='loading';
+    container.setAttribute('aria-busy',String(loading));
+    refresh.disabled=loading;
+    refresh.textContent=sample?'Valós adásrend betöltése':loading?'Betöltés…':state.status==='error'?'Újrapróbálás':'Valós adásrend frissítése';
+    status.textContent=sample?'Szerkezeti minta — nem valós adások.':loading?'A nyilvános menetrend betöltése…':state.status==='error'?'Az adásrend forrása most nem érhető el. Nem jelenítünk meg helyette mintaadatot.':`${stale?'Korábban lekért adat':'Nyilvános adatforrás'} · lekérve: ${previewStamp.format(state.lastRead)} (Budapest)`;
+    if(!allowSource&&sample)status.textContent='Szerkezeti minta — ebben a nézetben rejtett elem, nem kérünk le adatot.';
+    content.replaceChildren();
+    if(loading||state.status==='error')return;
+    const items=sample?getSchedulePreviewItems(normalized):state.items;
+    if(normalized.mode==='week'){
+      content.innerHTML=renderScheduleWeek(sample?[]:items,weekStart,normalized);
+      content.querySelectorAll('[data-schedule-week-action]').forEach(button=>{button.disabled=true});
+      // Canvas links are inert even after explicit real-source preview.
+      content.querySelectorAll('a[href]').forEach(anchor=>{anchor.removeAttribute('href');anchor.removeAttribute('target');anchor.removeAttribute('rel')});
+    }else content.innerHTML=renderScheduleList(items,normalized,{editor:true});
+  };
+  refresh.onclick=event=>{
+    event.stopPropagation();if(state.pending)return;
+    state.status='loading';state.items=[];state.lastRead=null;paint();
+    const pending=fetchPublicSchedule(normalized,weekStart,{fetchImpl}).then(items=>{
+      state.items=items;state.status=items.length?'ready':'empty';state.lastRead=new Date();
+    }).catch(()=>{state.status='error';state.items=[];state.lastRead=null;}).finally(()=>{
+      state.pending=null;if(container.isConnected){paint();refresh.focus({preventScroll:true})}
+    });
+    state.pending=pending;
+  };
+  if(state.pending)state.pending.then(()=>{if(container.isConnected)paint()});
+  paint();
 }

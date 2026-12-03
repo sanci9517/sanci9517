@@ -23,13 +23,27 @@ const tabItems=host=>[...host.querySelectorAll('.creator-tabs [role="tab"]')].ma
   identity(tab,host.querySelector('[role="tabpanel"][id="'+tab.getAttribute('aria-controls')+'"]')));
 const detailsItems=host=>[...host.querySelectorAll('.creator-accordion > details')].map(el=>
   identity(el.querySelector('summary'),el.querySelector(':scope > div')));
+const carouselTrack=host=>host.querySelector('.creator-carousel');
+const carouselItems=track=>[...track?.querySelectorAll(':scope > figure')||[]].map(figure=>identity(figure.querySelector('figcaption'),{textContent:figure.querySelector('img')?.getAttribute('alt')||figure.querySelector('[data-lightbox-alt]')?.dataset.lightboxAlt||''}));
+function carouselIndex(track){
+  const rect=track?.getBoundingClientRect();if(!rect)return -1;
+  const rtl=getComputedStyle(track).direction==='rtl',edge=value=>rtl?value.right:value.left;
+  let nearest=-1,distance=Infinity;[...track.querySelectorAll(':scope > figure')].forEach((figure,index)=>{const d=Math.abs(edge(figure.getBoundingClientRect())-edge(rect));if(d<distance){nearest=index;distance=d}});return nearest;
+}
+function restoreCarousel(track,index){
+  const slides=[...track.querySelectorAll(':scope > figure')];if(!slides.length)return;
+  const target=slides[Math.max(0,Math.min(slides.length-1,index))],rect=track.getBoundingClientRect(),slide=target.getBoundingClientRect(),rtl=getComputedStyle(track).direction==='rtl',scale=rect.width/track.offsetWidth||1;
+  track.scrollTo({left:track.scrollLeft+(rtl?slide.right-rect.right:slide.left-rect.left)/scale,behavior:'instant'});
+  const active=Math.max(0,carouselIndex(track)),controls=track.nextElementSibling,picker=controls?.querySelector('[data-carousel-index]'),status=controls?.querySelector('[data-carousel-status]');
+  if(picker)picker.value=String(active);if(status)status.textContent=`${active+1} / ${slides.length}`;
+}
 const findFocus=(host,active)=>{
   if(!active||!host.contains(active))return null;
   for(const [type,selector] of [
     ['tab','.creator-tabs [role="tab"]'],
     ['summary','.creator-accordion summary'],
     ['carousel','.creator-carousel[role="region"]'],
-    ['image','.creator-image-zoom']
+    ['image','.creator-image-zoom'],['carouselPicker','[data-carousel-index]']
   ]){
     const elements=[...host.querySelectorAll(selector)];
     const index=elements.indexOf(active);
@@ -55,7 +69,7 @@ export function captureCanvasInteractionState(root){
       entry.detailsOpen=[...host.querySelectorAll('.creator-accordion > details')].map(el=>el.open);
       entry.detailsItems=detailsItems(host);
     }else if(type==='carousel'){
-      entry.scrollLeft=host.querySelector('.creator-carousel')?.scrollLeft??0;
+      const track=carouselTrack(host);entry.carouselIndex=carouselIndex(track);entry.carouselItems=carouselItems(track);entry.carouselIdentity=entry.carouselItems[entry.carouselIndex]||null;
     }
     entries.push(entry);
   }
@@ -102,11 +116,11 @@ export function restoreCanvasInteractionState(root,entries){
         }else details.forEach((el,i)=>{el.open=open[i]});
       }
     }else if(entry.type==='carousel'){
-      const track=host.querySelector('.creator-carousel');
-      if(track&&Number.isFinite(entry.scrollLeft))track.scrollLeft=Math.max(0,entry.scrollLeft);
+      const track=carouselTrack(host);
+      if(track&&Number.isInteger(entry.carouselIndex)&&entry.carouselIndex>=0){const matched=uniqueIndex(entry.carouselIdentity,carouselItems(track));restoreCarousel(track,matched>=0?matched:entry.carouselIndex);}
     }
     if(entry.focus){
-      const selectors={tab:'.creator-tabs [role="tab"]',summary:'.creator-accordion summary',carousel:'.creator-carousel[role="region"]',image:'.creator-image-zoom'};
+      const selectors={tab:'.creator-tabs [role="tab"]',summary:'.creator-accordion summary',carousel:'.creator-carousel[role="region"]',image:'.creator-image-zoom',carouselPicker:'[data-carousel-index]'};
       const targets=[...host.querySelectorAll(selectors[entry.focus.type]||'[data-unmatched]')];
       let focusIndex=entry.focus.index;
       if(entry.focus.type==='tab'&&entry.tabItems){
@@ -117,7 +131,9 @@ export function restoreCanvasInteractionState(root,entries){
         const matched=uniqueIndex(entry.detailsItems[focusIndex],detailsItems(host));
         if(matched>=0)focusIndex=matched;
       }
-      focusTarget=targets[focusIndex]||focusTarget;
+      const nextFocus=targets[focusIndex];
+      if(entry.focus.type==='tab'&&nextFocus?.closest('[data-tab-activation="manual"]'))for(const tab of nextFocus.closest('[role="tablist"]').querySelectorAll('[role="tab"]'))tab.tabIndex=tab===nextFocus?0:-1;
+      focusTarget=nextFocus||focusTarget;
     }
   }
   // Focus only when the old canvas itself held it. Inspector inputs must

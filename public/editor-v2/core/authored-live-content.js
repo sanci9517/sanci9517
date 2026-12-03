@@ -1,6 +1,7 @@
 // A public Twitch widget is an authored *binding*, never an embedded script,
 // arbitrary provider URL or manually entered viewer count. It makes no
 // requests in Canvas / safe preview, or until a public visitor asks to refresh.
+import {domainBlockSource} from './domain-source.js?v=20261203-editor-components-responsive-v2';
 const kinds=Object.freeze({live:'Élő állapot',streamcount:'Élő nézőszám'});
 const supported=type=>typeof type==='string'&&Object.hasOwn(kinds,type);
 export function liveChannelLogin(value){
@@ -86,27 +87,33 @@ function showDetails(widget,data=null,observedAt=NaN,preview=false){
   }
   container.hidden=!visible;
 }
+const LIVE_FRESH_MS=30_000;
+const LIVE_MAX_AGE_MS=5*60_000; // same maximum cache age as owner read projection
+const LIVE_CLOCK_SKEW_MS=60_000;
+/** Classify a canonical public DTO without guessing an online status, count
+ * or timestamp. This is also used when an already visible observation ages. */
+export function classifyLiveObservation(type,data,now=Date.now()){
+  if(!supported(type)||!data||typeof data!=='object'||Array.isArray(data)||!['fresh','stale'].includes(data.state)||!['live','not_listed'].includes(data.streamStatus)||!Number.isFinite(now))return null;
+  const timestamp=safeLiveStartedAt(data.observedAt,now+LIVE_CLOCK_SKEW_MS);
+  if(!timestamp)return null;
+  const observedAt=Date.parse(timestamp),age=now-observedAt;
+  if(age>LIVE_MAX_AGE_MS)return null;
+  if(data.streamStatus==='live'&&type==='streamcount'&&(!Number.isSafeInteger(data.viewerCount)||data.viewerCount<0))return null;
+  const stale=data.state==='stale'||age>=LIVE_FRESH_MS;
+  return {state:stale?'stale':data.streamStatus,streamStatus:data.streamStatus,observedAt,stale,viewerCount:type==='streamcount'&&data.streamStatus==='live'?data.viewerCount:null};
+}
 function showResult(widget,result,type,data){
   showDetails(widget);
   const set=(state,message)=>{widget.dataset.creatorLiveState=state;result.textContent=message};
-  if(!data||!['fresh','stale'].includes(data.state)||!['live','not_listed'].includes(data.streamStatus)||typeof data.observedAt!=='string'){
-    set('unavailable','Az élő adat jelenleg nem érhető el. Próbáld később újra.');return;
-  }
-  const date=new Date(data.observedAt);
-  if(!Number.isFinite(date.getTime())||date.getTime()>Date.now()+60_000||Date.now()-date.getTime()>6*60_000){set('unavailable','Az élő adat jelenleg nem érhető el.');return;}
-  const stale=data.state==='stale'||Date.now()-date.getTime()>30_000;
+  const observation=classifyLiveObservation(type,data);
+  if(!observation){set('unavailable','Az élő adat jelenleg nem érhető el. Próbáld később újra.');return null;}
+  const {state,streamStatus,observedAt,stale,viewerCount}=observation;
   const prefix=stale?'Korábbi adat: ':'';
-  const suffix=` · ${stamp.format(date)} (budapesti idő)`;
-  if(data.streamStatus==='not_listed'){
-    set(stale?'stale':'not_listed',prefix+'Nem látható nyilvános élő adás a lekérdezéskor.'+suffix);return;
-  }
-  if(type==='streamcount'){
-    if(!Number.isSafeInteger(data.viewerCount)||data.viewerCount<0){set('unavailable','A nézőszám jelenleg nem érhető el.');return;}
-    set(stale?'stale':'live',prefix+numberFormat.format(data.viewerCount)+' néző a lekérdezéskor'+suffix);
-  }else {
-    set(stale?'stale':'live',prefix+'Élő adás a lekérdezéskor'+suffix);
-    showDetails(widget,data,date.getTime());
-  }
+  const suffix=` · ${stamp.format(new Date(observedAt))} (budapesti idő)`;
+  if(streamStatus==='not_listed')set(state,prefix+'Nem látható nyilvános élő adás a lekérdezéskor.'+suffix);
+  else if(type==='streamcount')set(state,prefix+numberFormat.format(viewerCount)+' néző a lekérdezéskor'+suffix);
+  else {set(state,prefix+'Élő adás a lekérdezéskor'+suffix);showDetails(widget,data,observedAt);}
+  return observation;
 }
 
 export function activateLiveContent(host,{slug='',preview=false,fetchImpl=globalThis.fetch}={}){
@@ -117,16 +124,27 @@ export function activateLiveContent(host,{slug='',preview=false,fetchImpl=global
     const type=widget.dataset.creatorLiveType,node=widget.dataset.creatorLiveNode,device=widget.dataset.creatorLiveDevice;
     if(!supported(type)||!validNodeId(node)||!validSlug(slug)||!deviceNames.includes(device)){button.disabled=true;continue;}
     initialised.add(widget);
-    let pending=false;
+    let pending=false,expiryTimer=null;
+    const clearExpiry=()=>{if(expiryTimer!==null){clearTimeout(expiryTimer);expiryTimer=null}};
+    const paintObservation=data=>{
+      clearExpiry();if(!widget.isConnected)return;
+      const observation=showResult(widget,result,type,data);
+      if(!observation)return;
+      // Age an existing display locally; never poll or call Twitch/the Worker
+      // on a timer. Detached widgets are not mutated. A later manual refresh
+      // replaces this observation and cancels its scheduled state change.
+      const transitionAt=observation.observedAt+(observation.stale?LIVE_MAX_AGE_MS:LIVE_FRESH_MS)+1;
+      expiryTimer=setTimeout(()=>paintObservation(data),Math.max(1,transitionAt-Date.now()));
+    };
     button.addEventListener('click',async()=>{
       if(pending||!widget.isConnected)return;
-      pending=true;button.setAttribute('aria-disabled','true');widget.setAttribute('aria-busy','true');widget.dataset.creatorLiveState='loading';result.textContent='Élő adat ellenőrzése…';showDetails(widget);
+      pending=true;clearExpiry();button.setAttribute('aria-disabled','true');widget.setAttribute('aria-busy','true');widget.dataset.creatorLiveState='loading';result.textContent='Élő adat ellenőrzése…';showDetails(widget);
       try{
         const query=new URLSearchParams({slug,node,device});
-        const response=await fetchImpl('/api/public/creator-live?'+query,{cache:'no-store',credentials:'omit',headers:{'X-Creator-Live-Refresh':'1'},signal:AbortSignal.timeout(12_000)});
+        const response=await fetchImpl(domainBlockSource(type).endpoint+'?'+query,{cache:'no-store',credentials:'omit',headers:{'X-Creator-Live-Refresh':'1'},signal:AbortSignal.timeout(12_000)});
         const payload=response.ok?await response.json():null;
-        if(widget.isConnected)showResult(widget,result,type,payload?.ok?payload.data:null);
-      }catch{if(widget.isConnected)showResult(widget,result,type,null)}
+        paintObservation(payload?.ok===true?payload.data:null);
+      }catch{paintObservation(null)}
       finally{pending=false;button.removeAttribute('aria-disabled');widget.removeAttribute('aria-busy');button.textContent=type==='live'?'Élő állapot frissítése':'Nézőszám frissítése';}
     });
   }

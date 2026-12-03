@@ -1,0 +1,36 @@
+{
+  "date": "2026-12-03",
+  "cursor": "77.44.7.D",
+  "acceptance": "OPEN / NOT CERTIFIED (scoped automated evidence only; full Editor, owner and physical-device acceptance deferred)",
+  "source_parent": "29226f9ee4193f12f9ec3851884404b9925f0b33",
+  "canonical_master_git_blob": "31e5a1657a413b90600da7a60a23127caf8f8039",
+  "scope": [
+    {"item": "EDT-019", "change": "Modern and legacy semantic tables with caption, row headings, native sortable controls; keyboard tab activation and direct carousel selection, optional wrapping and legacy gallery navigation. Shared client/server contact validation, required whitespace and consent validation, safe retries, unique form IDs, preserved visible identical form DOM and pending request across responsive rerender. No persisted form PII or preview submission."},
+    {"item": "EDT-020", "change": "Explicit schedule/live/streamcount owner registry, validated shared projection and request deduplication; real user-triggered schedule canvas read with timezone, artwork, labeled sample, empty/error/retry/stale states; live expiry and hidden-node fetch suppression without provider polling."},
+    {"item": "EDT-021", "change": "Known Property Registry style and responsive command values normalize and validate atomically; unsafe malformed patches rejected, legacy scalar values remain compatible."},
+    {"item": "EDT-022", "change": "Custom single-layer shadow with offsets, blur, spread and inset, RGB/alpha controls, coupled spacing sides, type and range validation."},
+    {"item": "EDT-023", "change": "Invalid responsive dictionary safe fallback, visible invalid own value warning and canonical decimal normalization."},
+    {"item": "EDT-024", "change": "Reset and inheritance controls with lock guards, scoped responsive and persisted round-trip tests."},
+    {"item": "EDT-025", "change": "Custom session-local 240–2560 px viewport, shared width/breakpoint contract, real-size public iframe, compact mobile and zoomed toolbar, automatic breakpoint selection; no Page Model mutation."},
+    {"item": "EDT-026", "change": "Responsive public form DOM and in-flight submission preservation only for visible matching form with unchanged model; canvas tab focus and selection and carousel identity survive rerender. No full responsive property/action parity certification."}
+  ],
+  "open_source": {
+    "review": "Bootstrap 5.3.8 MIT tab.js, carousel.js, button.js and native control patterns; GrapesJS 0.22.6 BSD source-map composite, color and number property control patterns. Adapted patterns to existing project architecture rather than importing a new editor model, copying upstream source or adding dependencies."
+  },
+  "checks": {
+    "editor_core": "356/356 PASS, preferences 14/14, subreaper 4/4; final run after viewport popover race repair.",
+    "browser": "40/40 unique targeted cases across six files: public forms 21, editor shell 5, responsive layout 3, structured content 9, domain sources 1, live content 1. Initial integrated run 39/40, last responsive layout case failed because async details toggle reset the custom width; initialize synchronously before input, focused rerun PASS. Additional scoped content-system 2, page interaction 1, rich text controls 2, layout-context 2, breakpoint lifecycle 1 and schedule/browser scopes passed before final cache update. Full browser suite not run.",
+    "backend": "Forms 88/88, web013 86/86, publish guard 27/27, schedule 38/38 and site gates 11/11.",
+    "typecheck": "PASS",
+    "migration_gate": "PASS; no automatic D1 migrations.",
+    "canonical": "PASS: immutable canonical master blob, 396 traceability mappings and 17 plan contract tests.",
+    "dry_run": "PASS; Wrangler pinned 4.130.0, local bundle only.",
+    "preflight": "Production read-only D1 SELECT: 40 applied migrations, latest 0034_editor_components_site_registry.sql. 40 rows read, 0 rows written, changed_db=false. Build-minutes limit false. No paid dependency, database mutation, or provider polling added; invoice not verified."
+  },
+  "release": {"status": "Pending exact branch commit, automated worker build, deployment and static source hash verification"},
+  "limits": [
+    "Full Editor 77.44.7.D remains OPEN / NOT CERTIFIED; EDT-019–026 are scoped implementations rather than all planned acceptance.",
+    "Full hosted CI and owner/physical device review are not implied by scoped local evidence.",
+    "No new dependency, schema migration, provider credential, form PII storage or paid service requested."
+  ]
+}

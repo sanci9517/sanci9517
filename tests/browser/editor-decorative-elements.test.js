@@ -244,7 +244,7 @@ test('partial palette types and Divider/Spacer Inspector edits become public onl
   const source=document.querySelector(`.visual-editor-node[data-node-id="${id}"] .creator-tooltip`);
   const stage=document.createElement('div');stage.id='d03-tooltip-viewport-stage';stage.style.cssText='position:fixed;top:4px;right:4px;width:calc(100vw - 8px);text-align:right;z-index:2147483647';
   const wrapper=source.cloneNode(true);stage.append(wrapper);document.body.append(stage);
-  const {initContentInteractions}=await import('/editor-v2/core/authored-content.js?v=20261203-editor-functional-batch-v1');initContentInteractions(stage);
+  const {initContentInteractions}=await import('/editor-v2/core/authored-content.js?v=20261203-editor-components-responsive-v2');initContentInteractions(stage);
   const button=wrapper.querySelector('button');button.focus();
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   const tooltip=wrapper.querySelector('[role="tooltip"]'),r=tooltip.getBoundingClientRect();

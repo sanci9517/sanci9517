@@ -5,6 +5,8 @@
  * file upload, script, or provider callback is accepted here. Public rendering,
  * editor binding, and submission handling must all consume this same schema.
  */
+import {MAX_FORM_EMAIL_LENGTH,validHttpUrlFieldValue,validPhoneFieldValue,validEmailFieldValue} from "../../public/editor-v2/core/form-field-validation.js";
+export {MAX_FORM_EMAIL_LENGTH};
 export const FORM_SCHEMA_VERSION = 1 as const;
 export const CONDITIONAL_FORM_SCHEMA_VERSION = 2 as const;
 export const RANGE_FORM_SCHEMA_VERSION = 3 as const;
@@ -22,7 +24,6 @@ export const DEFAULT_FORM_ERROR_MESSAGE = "A beküldést most nem tudtuk fogadni
 export const MAX_FORM_FIELDS = 24;
 export const MAX_FORM_OPTIONS = 20;
 export const MAX_FORM_UPLOADS_PER_SUBMISSION = 3;
-export const MAX_FORM_EMAIL_LENGTH = 254;
 export const MAX_FORM_DEFINITION_BYTES = 16_384;
 export const MAX_FORM_SUBMISSION_BYTES = 12_288;
 
@@ -99,15 +100,6 @@ const validPrivacyUrl = (value: unknown): value is string => {
   }
 };
 
-const validHttpUrlFieldValue = (value: string): boolean => {
-  try {
-    const url = new URL(value);
-    return (url.protocol === "http:" || url.protocol === "https:") && Boolean(url.hostname) && !url.username && !url.password;
-  } catch {
-    return false;
-  }
-};
-
 const normalizeNumberFieldValue = (value: unknown): number | null => {
   if (typeof value === "number") return Number.isFinite(value) && Math.abs(value) <= 1_000_000_000_000 ? value : null;
   if (typeof value !== "string" || value.length > 64) return null;
@@ -115,38 +107,6 @@ const normalizeNumberFieldValue = (value: unknown): number | null => {
   if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(normalized)) return null;
   const parsed = Number(normalized);
   return Number.isFinite(parsed) && Math.abs(parsed) <= 1_000_000_000_000 ? parsed : null;
-};
-
-const validPhoneFieldValue = (value: string): boolean => {
-  // Phone formatting varies by country; accept common display punctuation
-  // without imposing a country-specific numbering plan.
-  if (!/^[+0-9(). -]+$/.test(value) || !/[0-9]/.test(value)) return false;
-  if (value.includes("+") && (value[0] !== "+" || value.indexOf("+") !== value.lastIndexOf("+"))) return false;
-  let depth = 0;
-  for (const character of value) {
-    if (character === "(") {
-      if (depth !== 0) return false;
-      depth = 1;
-    } else if (character === ")") {
-      if (depth !== 1) return false;
-      depth = 0;
-    }
-  }
-  return depth === 0;
-};
-
-const validEmailFieldValue = (value: string): boolean => {
-  if (value.length > MAX_FORM_EMAIL_LENGTH) return false;
-  const separator = value.indexOf("@");
-  if (separator <= 0 || separator !== value.lastIndexOf("@")) return false;
-  const local = value.slice(0, separator);
-  const domain = value.slice(separator + 1);
-  if (local.length > 64 || !/^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+$/.test(local) || /(^\.|\.\.|\.$)/.test(local)) return false;
-  if (domain.length > 253) return false;
-  const labels = domain.split(".");
-  if (labels.length < 2 || labels.some(label => label.length > 63 || !/^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/.test(label))) return false;
-  const topLevel = labels.at(-1)!;
-  return /^[A-Za-z]{2,63}$/.test(topLevel) || /^xn--[A-Za-z0-9](?:[A-Za-z0-9-]{0,57}[A-Za-z0-9])?$/.test(topLevel);
 };
 
 export function normalizeFormDefinition(input: unknown): FormValidationResult<FormDefinition> {

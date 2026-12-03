@@ -977,3 +977,38 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 .element-recent-shortcut {display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:4px;min-width:0;min-height:44px;border:1px solid var(--editor-line);border-radius:7px;background:var(--editor-raised);color:var(--editor-text);text-align:left;padding:7px 8px;font-size:12px;overflow-wrap:anywhere}
 .element-recent-shortcut:disabled {opacity:.55;cursor:not-allowed}
 @media (max-width:420px) {.element-filters {grid-template-columns:minmax(0,1fr)}.element-filters #clearElementFilters {width:100%}}
+/* Custom viewport width is separate from zoom and Page Model properties. */
+.canvas-viewport-menu{align-self:center;min-width:0;max-width:100%;}
+.canvas-viewport-menu>summary{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 12px;border:1px solid var(--editor-line);border-radius:7px;background:#151c27;color:var(--text);cursor:pointer;white-space:nowrap;list-style:none;}
+.canvas-viewport-menu>summary::-webkit-details-marker{display:none}
+.canvas-viewport-menu>summary:after{content:'▾';margin-left:8px}
+.canvas-viewport-menu[open]{flex:1 1 100%;}
+.canvas-viewport-menu[open]>summary:after{content:'▴'}
+.canvas-viewport-controls{display:grid;gap:6px;padding:8px;border:1px solid var(--editor-line);border-radius:8px;background:#151c27;}
+.canvas-viewport-controls>div{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
+.canvas-viewport-controls input{min-width:88px;width:104px;min-height:44px;background:#0f172a;color:#e8eff9;border:1px solid #43566f;border-radius:6px;padding:6px 8px;}
+.canvas-viewport-controls button{min-height:44px;padding:6px 10px;border:1px solid #43566f;border-radius:7px;background:#182638;color:#e8eff9;}
+.canvas-viewport-controls button:disabled{opacity:.5;cursor:not-allowed}
+.canvas-viewport-controls small{font-size:11px;color:#aebbd0;line-height:1.45;overflow-wrap:anywhere;}
+.canvas-viewport-controls [aria-invalid=true]{border-color:#f87171;outline-color:#f87171}
+#canvasSizeError:not(:empty){color:#fca5a5}
+@container (max-width:780px){.canvas-viewport-menu{grid-column:1/-1;justify-self:center;}.canvas-viewport-menu[open]{justify-self:stretch;}}
+.creator-table-sort,.visual-table-sort{display:inline-flex;align-items:center;gap:7px;min-height:44px;max-width:100%;border:0;background:transparent;color:inherit;text-align:inherit;font:inherit;cursor:pointer;overflow-wrap:anywhere;}
+.creator-carousel-controls,.visual-carousel-controls{flex-wrap:wrap;}
+[data-carousel-index],[data-structured-carousel-index]{min-height:44px;max-width:100%;border:1px solid #64748b;border-radius:7px;background:#334155;color:#fff;padding:6px;}
+.typed-shadow-controls{margin-top:8px}.typed-shadow-controls>summary{cursor:pointer;min-height:36px}.typed-shadow-controls .typed-box-side,.typed-color-alpha{min-width:0}.typed-color-alpha{width:100%}.box-side-shortcuts>button{min-height:36px}.responsive-origin[data-kind=invalid]{color:var(--danger,#b91c1c)}
+.schedule-preview-source-refresh{width:100%;max-width:100%;padding:8px 12px;border:1px solid #637797;border-radius:6px;color:inherit;background:#253550;white-space:normal;overflow-wrap:anywhere;}
+.schedule-preview-source-refresh:focus-visible{outline:2px solid #60a5fa;outline-offset:2px;}
+.schedule-preview-source-refresh:disabled{opacity:.6;cursor:progress;}
+.canvas-viewport-menu{position:relative;z-index:25;}
+.canvas-viewport-menu:not([open]) .canvas-viewport-controls{display:none;}
+.canvas-viewport-menu[open]{z-index:1101;flex:0 1 auto;}
+.canvas-viewport-menu[open] .canvas-viewport-controls{position:fixed;z-index:1102;box-sizing:border-box;min-width:0;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain;box-shadow:0 12px 32px #0008;}
+.canvas-viewport-menu>summary{font-size:12px;}
+@container (max-width:780px){
+ .canvas-toolbar{grid-template-columns:repeat(2,minmax(0,1fr));}
+ .canvas-toolbar>.toolbar-group,.canvas-toolbar>.mobile-action-help{grid-column:1/-1;}
+ .canvas-toolbar>.canvas-alignment-menu{grid-column:1;justify-self:stretch;}
+ .canvas-toolbar>.canvas-viewport-menu{grid-column:2;justify-self:stretch;}
+ .canvas-viewport-menu>summary{padding-inline:6px;white-space:normal;text-align:center;}
+}

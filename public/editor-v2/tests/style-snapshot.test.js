@@ -95,3 +95,64 @@ test('legacy backgrounds reuse only fixed gradients and explicit Inspector value
   assert.equal(backgroundImageValue({background:'linear-gradient(red,blue)'}),'none');
   assert.equal(backgroundImageValue({background:'url(https://example.invalid/x)'}),'none');
 });
+
+// EDT-021–024: the typed controls' parsing contract is shared with the
+// command/validation path; snapshots retain the same canonical appearance.
+import {getProperty,listPropertyGroups,registerProperty} from '../core/property-registry.js?v=20261203-editor-functional-batch-v1';
+import {getInspectorValueContract,normalizeInspectorValue,parseInspectorShadow,formatInspectorShadow,inspectorColorChannels,inspectorColorWithAlpha} from '../core/property-values.js?v=20261203-editor-functional-batch-v1';
+import {validateInspectorStyleContract} from '../core/inspector-style-contract.js?v=20261203-editor-functional-batch-v1';
+import {normalizeResponsive,resolveResponsiveValue,hasResponsiveOverride,setResponsiveValue,resetResponsiveValue} from '../core/responsive.js?v=20261122-edt024-responsive-prototype-safety-v1';
+import {describeResponsiveOrigin} from '../ui/responsive-origin.js';
+
+test('custom single-layer shadows use bounded component fields and survive style snapshots',()=>{
+  const property=getProperty('shadow.box');
+  assert.equal(getInspectorValueContract(property).singleLayer,true);
+  assert.deepEqual(parseInspectorShadow('0 8px 24px #0005'),{x:0,y:8,blur:24,spread:0,color:'#0005',inset:false});
+  const custom=formatInspectorShadow({x:'-7.5',y:'2',blur:'18',spread:'-3',color:'#12345678',inset:true});
+  assert.equal(custom,'inset -7.5px 2px 18px -3px #12345678');
+  assert.equal(normalizeInspectorValue(property,custom),custom);
+  for(const unsafe of ['0 0 -1px #000','0 0 257px #000','513px 0 0 #000','0 0 1px 257px #000','0 0 1px red','0 0 1px #000, 0 0 3px #000','0 0 1px url(/private)','0 0 1px #000; color: red'])assert.throws(()=>normalizeInspectorValue(property,unsafe));
+  assert.throws(()=>formatInspectorShadow({x:'',y:0,blur:0,spread:0,color:'#000',inset:false}));
+  const state=createEditorState(createDocument());
+  execute(state,{type:'element.add',payload:{type:'text',parentId:activePage(state).rootId}});
+  const nodeId=state.selection.primaryId;
+  execute(state,{type:'responsive.set',payload:{nodeId,device:'tablet',patch:{boxShadow:custom}}});
+  const node=activePage(state).nodes[nodeId];
+  assert.equal(validateInspectorStyleContract(node),true);
+  assert.equal(captureStyleSnapshot(node).responsive.tablet.boxShadow,custom);
+  assert.equal(resolveResponsiveValue(node.responsive,'boxShadow','mobile').value,custom);
+  execute(state,{type:'history.undo'});assert.equal(activePage(state).nodes[nodeId].responsive.tablet.boxShadow,undefined);
+  execute(state,{type:'history.redo'});assert.equal(activePage(state).nodes[nodeId].responsive.tablet.boxShadow,custom);
+});
+
+test('color channel parsing preserves short/long alpha and rejects JS coercions',()=>{
+  assert.deepEqual(inspectorColorChannels('#abcd'),{rgb:'#aabbcc',alpha:221,transparent:false});
+  assert.deepEqual(inspectorColorChannels('#11223344'),{rgb:'#112233',alpha:68,transparent:false});
+  assert.deepEqual(inspectorColorChannels('transparent'),{rgb:'#000000',alpha:0,transparent:true});
+  assert.equal(inspectorColorWithAlpha('#AABBCC',128),'#aabbcc80');
+  assert.equal(inspectorColorWithAlpha('#AABBCC',255),'#aabbcc');
+  assert.equal(inspectorColorChannels('rgb(1,2,3)'),null);
+  assert.throws(()=>inspectorColorWithAlpha('#abcdef',-1));
+  const opacity=getProperty('opacity.value');
+  for(const invalid of ['0x0','0b1','0o1','Infinity',false,[],[1],{toString(){throw Error('must not coerce')}}])assert.throws(()=>normalizeInspectorValue(opacity,invalid));
+  assert.equal(normalizeInspectorValue(opacity,'5e-1'),'0.5');
+  for(const dimension of ['9'.repeat(400)+'px'])assert.throws(()=>normalizeInspectorValue(getProperty('size.width'),dimension));
+  assert.throws(()=>normalizeInspectorValue(getProperty('spacing.padding'),'9'.repeat(400)+'px'));
+  assert.ok(listPropertyGroups().every(Object.isFrozen));
+  assert.throws(()=>registerProperty({id:'test.badKey',group:'size',label:'Bad',type:'number',key:'__proto__',command:'responsive.set',responsive:true}));
+});
+
+test('responsive malformed legacy values retain a reset path without masking usable parent values',()=>{
+  const value={desktop:{width:'80%',opacity:0},tablet:{width:[]},mobile:{width:null,opacity:' '}};
+  assert.deepEqual(resolveResponsiveValue(value,'width','mobile'),{value:'80%',source:'desktop',inherited:true});
+  assert.deepEqual(resolveResponsiveValue(value,'opacity','mobile'),{value:0,source:'desktop',inherited:true});
+  assert.equal(hasResponsiveOverride(value,'width','mobile'),true);
+  assert.deepEqual(describeResponsiveOrigin(value,'width','mobile'),{kind:'invalid',source:'desktop',label:'Hibás saját érték · Örökölt: Asztali · Visszaállítható'});
+  const reset=resetResponsiveValue(value,'width','mobile');
+  assert.equal(hasResponsiveOverride(reset,'width','mobile'),false);
+  assert.equal(value.mobile.width,null,'reset never changes input');
+  assert.deepEqual(normalizeResponsive({desktop:['not a map'],tablet:'abc',mobile:JSON.parse('{"width":"30px","constructor":"bad","__proto__":{}}')}),{desktop:{},tablet:{},mobile:{width:'30px'}});
+  assert.deepEqual(resolveResponsiveValue(Object.create({desktop:{width:'80%'}}),'width','desktop'),{value:undefined,source:null,inherited:false});
+  assert.throws(()=>setResponsiveValue({},'width','mobile',{}));
+  assert.throws(()=>setResponsiveValue({},'bad:key','mobile','12px'));
+});

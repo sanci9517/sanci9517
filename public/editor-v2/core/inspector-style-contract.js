@@ -1,5 +1,5 @@
-import { listProperties } from './property-registry.js?v=20261203-editor-functional-batch-v1';
-import { normalizeInspectorValue } from './property-values.js?v=20261203-editor-functional-batch-v1';
+import { listProperties } from './property-registry.js?v=20261203-editor-components-responsive-v2';
+import { normalizeInspectorValue } from './property-values.js?v=20261203-editor-components-responsive-v2';
 
 const SCOPES = new Set(['style', 'desktop', 'tablet', 'mobile']);
 const CONTRACT_KEY = 'inspectorStyleContract';
@@ -41,7 +41,8 @@ export function validateInspectorStyleContract(node) {
     const property=propertyFor(node,key);
     if (!property) return false;
     const values=scope==='style'?node.style:node.responsive?.[scope];
-    const value=values?.[key];
+    if(!values||typeof values!=='object'||Array.isArray(values)||!Object.hasOwn(values,key))return false;
+    const value=values[key];
     if (value===undefined || value===null || value==='') return false;
     try {
       if (normalizeInspectorValue(property,value)!==String(value).trim()) return false;

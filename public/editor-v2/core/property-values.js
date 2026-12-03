@@ -1,6 +1,6 @@
 import { validatedLinkHref } from './richtext-links.js?v=20261202-editor-advanced-v1';
 import {parseTokenReference,compatibleTokens} from './design-tokens.js';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261203-editor-functional-batch-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261203-editor-components-responsive-v2';
 /*
  * Typed Inspector value validation. This module deliberately covers only the
  * controls the current Canvas/Renderer property map can actually consume.
@@ -11,6 +11,64 @@ const boxLengthToken = /^-?(?:\d+(?:\.\d+)?|\.\d+)(?:px|%|vh|vw|rem|em)$/i;
 // CSS hex colors allow exactly 3/4/6/8 digits (with 4/8 including alpha).
 const hexColor = /^#(?:[\da-f]{3}|[\da-f]{4}|[\da-f]{6}|[\da-f]{8})$/i;
 const unitToken = /^(?:auto|0|px|%|vw|vh|rem|em)$/i;
+// CSS numbers may use decimal exponents; JS-only forms such as 0x2 and 0b10
+// are not authored CSS numbers and must never be silently converted.
+const decimalNumber = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?$/i;
+const shadowLength = /^-?(?:\d+(?:\.\d+)?|\.\d+)px$/;
+export const INSPECTOR_SHADOW_BOUNDS = Object.freeze({x:Object.freeze([-512,512]), y:Object.freeze([-512,512]), blur:Object.freeze([0,256]), spread:Object.freeze([-256,256])});
+
+/** A bounded single-layer shadow grammar; no raw CSS functions or URLs.
+ * Existing presets keep their exact values (optional spread is zero). */
+export function parseInspectorShadow(raw) {
+  if(typeof raw!=='string'||raw.length>256)return null;
+  const parts=raw.trim().split(/\s+/);
+  const inset=parts[0]==='inset';if(inset)parts.shift();
+  if(parts.length!==4&&parts.length!==5)return null;
+  const color=parts.pop();if(!hexColor.test(color))return null;
+  if(parts.length===3)parts.push('0');
+  const values={};
+  for(const [index,key] of ['x','y','blur','spread'].entries()){
+    const part=parts[index];
+    if(part!=='0'&&!shadowLength.test(part))return null;
+    const value=parseFloat(part),[min,max]=INSPECTOR_SHADOW_BOUNDS[key];
+    if(!Number.isFinite(value)||value<min||value>max)return null;
+    values[key]=value;
+  }
+  return {...values,color,inset};
+}
+
+/** Structured input -> canonical CSS shadow. Reject an empty number, never coerce it to zero. */
+export function formatInspectorShadow(shadow) {
+  if(!shadow||typeof shadow!=='object'||typeof shadow.inset!=='boolean'||typeof shadow.color!=='string'||!hexColor.test(shadow.color))throw new Error('Érvénytelen árnyékszín (HEX) vagy árnyéktípus.');
+  const lengths=[];
+  for(const key of ['x','y','blur','spread']){
+    const raw=shadow[key];
+    if(!(typeof raw==='number'&&Number.isFinite(raw))&&!(typeof raw==='string'&&decimalNumber.test(raw)))throw new Error('Az árnyék minden méretéhez számot adj meg.');
+    const value=Number(raw),[min,max]=INSPECTOR_SHADOW_BOUNDS[key];
+    if(!Number.isFinite(value)||value<min||value>max)throw new Error(`Az árnyék ${key} értékének ${min}–${max} px között kell lennie.`);
+    // CSS lengths in this Inspector use decimal notation. Round only to 3
+    // decimal places (sub-pixel precision) to avoid scientific formatting.
+    const rounded=Math.round(value*1000)/1000;
+    lengths.push(rounded===0?'0':`${rounded}px`);
+  }
+  return `${shadow.inset?'inset ':''}${lengths.join(' ')} ${shadow.color}`;
+}
+
+/** Native color picker uses RGB; expose the original alpha independently. */
+export function inspectorColorChannels(value) {
+  if(typeof value!=='string')return null;
+  if(value.toLowerCase()==='transparent')return {rgb:'#000000',alpha:0,transparent:true};
+  if(!hexColor.test(value))return null;
+  const digits=value.slice(1).toLowerCase();
+  const rgba=digits.length<=4?[...digits].map(digit=>digit+digit).join(''):digits;
+  return {rgb:'#'+rgba.slice(0,6),alpha:rgba.length===8?parseInt(rgba.slice(6),16):255,transparent:false};
+}
+
+export function inspectorColorWithAlpha(rgb,alpha) {
+  if(typeof rgb!=='string'||!/^#[0-9a-f]{6}$/i.test(rgb)||!Number.isInteger(alpha)||alpha<0||alpha>255)throw new Error('Érvénytelen szín vagy átlátszóság.');
+  return rgb.toLowerCase()+(alpha===255?'':alpha.toString(16).padStart(2,'0'));
+}
+
 export const INSPECTOR_FONTS = Object.freeze(['inherit','system-ui','Arial','Georgia','Verdana','monospace','sans-serif','serif']);
 export const INSPECTOR_SHADOWS = Object.freeze(['none','0 2px 8px #0003','0 8px 24px #0005','0 16px 48px #0007']);
 
@@ -28,7 +86,7 @@ export function getInspectorValueContract(property) {
   let contract;
   if(type==='select') contract={kind:'enum',values:Object.freeze([...(property.options||[])])};
   else if(type==='font') contract={kind:'enum',values:INSPECTOR_FONTS};
-  else if(type==='shadow') contract={kind:'enum',values:INSPECTOR_SHADOWS};
+  else if(type==='shadow') contract=property.key==='boxShadow'?{kind:'shadow',values:INSPECTOR_SHADOWS,singleLayer:true,bounds:INSPECTOR_SHADOW_BOUNDS,formats:Object.freeze(['hex','px','inset'])}:{kind:'enum',values:INSPECTOR_SHADOWS};
   else if(type==='number') {
     const [min,max]=numberBounds(property);
     const integer=['zIndex','order'].includes(property.key);
@@ -54,6 +112,7 @@ export function getInspectorValueContract(property) {
 
 export function normalizeInspectorValue(property, input) {
   const type = property?.type;
+  if(input!==undefined&&input!==null&&typeof input!=='string'&&!(typeof input==='number'&&Number.isFinite(input)))throw new Error('Csak szöveges vagy véges numerikus érték adható meg.');
   const value = property?.id==='content.text' ? String(input ?? '') : String(input ?? '').trim();
   const token=type==='text'?null:parseTokenReference(value);
   if(token){if(!compatibleTokens(property).includes(token))throw new Error('Ez a közös stílus nem használható ebben a mezőben.');return value}
@@ -71,14 +130,14 @@ export function normalizeInspectorValue(property, input) {
   if (type === 'number') {
     const number = Number(value);
     const bounds = numberBounds(property);
-    if (!Number.isFinite(number) || number < bounds[0] || number > bounds[1] || (['zIndex','order'].includes(property.key)&&!Number.isInteger(number))) {
+    if (!decimalNumber.test(value)||!Number.isFinite(number) || number < bounds[0] || number > bounds[1] || (['zIndex','order'].includes(property.key)&&!Number.isInteger(number))) {
       throw new Error('A szám a megengedett tartományon kívül van.');
     }
     return String(number);
   }
   if (type === 'dimension') {
     if(property.key==='rotate'){if(!/^-?\d+(?:\.\d+)?deg$/.test(value)||Math.abs(parseFloat(value))>360)throw new Error('A forgatás -360 és 360 fok között lehet.');return value}
-    if (!lengthToken.test(value)) throw new Error('Használj érvényes méretet: pl. 24px, 50%, 2rem vagy auto.');
+    if (!lengthToken.test(value)||(value!=='auto'&&!Number.isFinite(parseFloat(value)))) throw new Error('Használj érvényes méretet: pl. 24px, 50%, 2rem vagy auto.');
     if (value.startsWith('-') && !['x','y','letterSpacing','wordSpacing','textIndent'].includes(property.key)) throw new Error('Itt nem használható negatív méret.');
     if (value === 'auto' && !property.units?.includes('auto')) throw new Error('Az auto itt nem használható.');
     if (value === '0') return '0';
@@ -89,7 +148,7 @@ export function normalizeInspectorValue(property, input) {
   if (type === 'box') {
     const parts = value.split(/\s+/);
     if (!['margin','padding'].includes(property.key) || parts.length > 4 || parts.some(part =>
-      part !== '0' && !(property.key === 'margin' && part === 'auto') && !boxLengthToken.test(part))) {
+      part !== '0' && !(property.key === 'margin' && part === 'auto') && (!boxLengthToken.test(part)||!Number.isFinite(parseFloat(part))))) {
       throw new Error('A térköz 1–4 méretből állhat, pl. 8px 16px.');
     }
     if(property.key==='padding'&&parts.some(part=>part.startsWith('-')))throw new Error('A belső térköz nem lehet negatív.');
@@ -106,8 +165,9 @@ export function normalizeInspectorValue(property, input) {
     return value;
   }
   if (type === 'shadow') {
-    if (!INSPECTOR_SHADOWS.includes(value)) throw new Error('Ismeretlen árnyék preset.');
-    return value;
+    if(INSPECTOR_SHADOWS.includes(value))return value;
+    if(property.key==='boxShadow'&&parseInspectorShadow(value))return value.split(/\s+/).join(' ');
+    throw new Error('Érvénytelen árnyék: egyetlen rétegben px méreteket és HEX színt használj.');
   }
   if (type === 'url') return validatedLinkHref(value);
   if (type === 'text') return value;

@@ -1,4 +1,4 @@
-import {validateLibrarySnapshot} from '../core/component-instances.js?v=20261203-editor-functional-batch-v1';
+import {validateLibrarySnapshot} from '../core/component-instances.js?v=20261203-editor-components-responsive-v2';
 
 /* Component-oriented, data-only Block Manager pattern (GrapesJS, BSD-3-Clause).
  * Unlike arbitrary HTML blocks, every library item is a validated site-scoped

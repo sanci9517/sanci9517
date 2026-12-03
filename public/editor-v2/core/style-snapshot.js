@@ -1,5 +1,5 @@
-import {GRADIENTS} from './state-styles.js?v=20261203-editor-functional-batch-v1';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261203-editor-functional-batch-v1';
+import {GRADIENTS} from './state-styles.js?v=20261203-editor-components-responsive-v2';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261203-editor-components-responsive-v2';
 /*
  * A deliberately narrow, versioned appearance snapshot. Content, element
  * size, position and container layout are not part of this clipboard: applying

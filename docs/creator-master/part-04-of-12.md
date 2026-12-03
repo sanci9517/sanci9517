@@ -292,14 +292,14 @@ A 63.23 összesített ID-csoportjait ez a mátrix az EDT minden egyes stabil ID-
 | EDT-016 | EDITOR / container/section/row/grid node types | Schema/render alap részleges | Layout semantics, nested constraints, gap/columns, breakpoint change és public parity. |
 | EDT-017 | EDITOR / text/heading/button/icon/divider/spacer | Részleges node/render alap | Minden node saját Inspector control, link safety, icon registry és accessible semantics. |
 | EDT-018 | EDITOR + RESOURCE / image/video/embed/list/card/badge | Részleges/vegyes | Media picker, authorized asset reference, safe embed, video fallback, alt text és renderer parity. |
-| EDT-019 | EDITOR / table/accordion/tabs/form | Teljes implementáció nem bizonyított | Minden komponens interakciós schema, keyboard/ARIA, validation, safe form submission és acceptance. |
-| EDT-020 | EDITOR → owning domain blocks | Schedule block alap létezik; több SANCI provider blokk placeholder | Blockonként canonical source, owner/API, loading/empty/error/stale, permission és preview/public parity. |
-| EDT-021 | EDITOR / Property Registry | Registry és property csoportok léteznek | Minden tervezett property tényleges definíciója, owner node, type, responsive flag és command. |
-| EDT-022 | EDITOR / Inspector controls + validation | Általános input és select alap | Type-specific controls (box/font/color/asset/shadow), min/max, schema validation és invalid input UX. |
-| EDT-023 | EDITOR / responsive resolver | Core inheritance/resolve tesztek léteznek | Az Inspector ténylegesen resolved értéket mutat-e minden property-nél; source/inherited jelzés. |
-| EDT-024 | EDITOR / responsive helpers | Override/inherit/reset helper tesztelt | Minden property és viewport UI-ja reset/inherit állapotot mentés után is megőriz. |
-| EDT-025 | EDITOR / responsive preview | Desktop/tablet/mobile UI-alap létezik | Breakpoint switch, viewport dimensions, zoom és visual regression. |
-| EDT-026 | EDITOR / responsive visibility/layout | Visibility state részleges | Order/columns/visibility override minden breakpointon, publikus rendererrel egyezően. |
+| EDT-019 | EDITOR / table/accordion/tabs/form | Rendezhető táblázat, kézi tab, diaválasztó, FORM közös kontaktvalidátor és állapotvédelem (scoped automata PASS) | Minden komponens interakciós schema, keyboard/ARIA, validation, safe form submission és acceptance. |
+| EDT-020 | EDITOR → owning domain blocks | Schedule shared owner projection/valós Canvas read, Budapest/artwork, live stale/expiry (scoped PASS) | Blockonként canonical source, owner/API, loading/empty/error/stale, permission és preview/public parity. |
+| EDT-021 | EDITOR / Property Registry | Registry typed explicit command guard; legacy read kompatibilis | Minden tervezett property tényleges definíciója, owner node, type, responsive flag és command. |
+| EDT-022 | EDITOR / Inspector controls + validation | Egyedi shadow, alpha, kapcsolt box oldalak, validáció | Type-specific controls (box/font/color/asset/shadow), min/max, schema validation és invalid input UX. |
+| EDT-023 | EDITOR / responsive resolver | Biztonságos responsive resolver, hibás saját érték jelzés és fallback | Az Inspector ténylegesen resolved értéket mutat-e minden property-nél; source/inherited jelzés. |
+| EDT-024 | EDITOR / responsive helpers | Override/reset UI és lock guard, scoped round-trip | Minden property és viewport UI-ja reset/inherit állapotot mentés után is megőriz. |
+| EDT-025 | EDITOR / responsive preview | 240–2560px custom viewport/iframe, automatikus breakpoint, mobil toolbar | Breakpoint switch, viewport dimensions, zoom és visual regression. |
+| EDT-026 | EDITOR / responsive visibility/layout | Azonos publikus modellnél látható Forms input és in-flight megőrzése; canvas active slide/focus | Order/columns/visibility override minden breakpointon, publikus rendererrel egyezően. |
 | EDT-027 | EDITOR / save dirty state | Save/dirty state kód és tesztlétezés | Explicit draft save, beforeunload guard és mentés közbeni további edit. |
 | EDT-028 | EDITOR + PAGE API / save/reload | Revision alap és round-trip ellenőrzések részlegesek | Teljes node/property/data binding round-trip D1 → reload → render. |
 | EDT-029 | EDITOR + REVISION / expectedVersion | 409 conflict handling és draft export/reload teszt van | expectedVersion szerveroldali kötelezővé tétele minden mutation/save útvonalon. |

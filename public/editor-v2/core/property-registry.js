@@ -1,5 +1,6 @@
 import { NODE_TYPES } from './schema.js?v=20261202-editor-advanced-v1';
-import { normalizeInspectorValue } from './property-values.js?v=20261203-editor-functional-batch-v1';
+import { normalizeInspectorValue } from './property-values.js?v=20261203-editor-components-responsive-v2';
+import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
 import { LAYOUT_TYPES, GRID_TRACK_LIMIT, gridTrackList, GRID_FLOW_TRACKS, GRID_SIDEBAR_TRACKS } from './layout-types.js?v=20261203-editor-functional-batch-v1';
 
 // The authored root is rendered inside a normal-flow `.content-page` wrapper,
@@ -94,7 +95,7 @@ const properties = [
   { id: 'radius.topRight', key: 'borderTopRightRadius', group: 'radius', label: 'Jobb felső sarok', type: 'dimension', units: ['0', 'px', 'rem', '%'], responsive: true, command: 'responsive.set' },
   { id: 'radius.bottomRight', key: 'borderBottomRightRadius', group: 'radius', label: 'Jobb alsó sarok', type: 'dimension', units: ['0', 'px', 'rem', '%'], responsive: true, command: 'responsive.set' },
   { id: 'radius.bottomLeft', key: 'borderBottomLeftRadius', group: 'radius', label: 'Bal alsó sarok', type: 'dimension', units: ['0', 'px', 'rem', '%'], responsive: true, command: 'responsive.set' },
-  { id: 'shadow.box', key: 'boxShadow', group: 'shadow', label: 'Árnyék', type: 'shadow', responsive: true, command: 'responsive.set' },
+  { id: 'shadow.box', key: 'boxShadow', group: 'shadow', label: 'Árnyék', type: 'shadow', responsive: true, command: 'responsive.set', help:'Válassz kész árnyékot, vagy állíts be egyedi külső/belső árnyékot X/Y eltolással, elmosással, terjedéssel, HEX színnel és alfa-csatornával. Egy árnyékréteg használható, nézetenként külön.' },
   { id: 'opacity.value', key: 'opacity', group: 'opacity', label: 'Átlátszóság', type: 'number', responsive: true, command: 'responsive.set' },
   { id: 'flex.direction', key: 'flexDirection', group: 'flex', label: 'Irány', type: 'select', options: ['row', 'column', 'row-reverse', 'column-reverse'], appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['flex']}, responsive: true, command: 'responsive.set' },
   { id: 'flex.justify', key: 'justifyContent', group: 'flex', label: 'Elosztás a főirány mentén', type: 'select', options: ['flex-start', 'center', 'flex-end', 'space-between', 'space-around', 'space-evenly'], appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['flex']}, responsive: true, command: 'responsive.set' },
@@ -109,7 +110,7 @@ const properties = [
   { id: 'grid.columns', key: 'gridTemplateColumns', group: 'grid', label: 'Oszlopok', type: 'select', options: valuesOf(gridColumnChoices), appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['grid']}, responsive: true, command: 'responsive.set' },
   { id: 'grid.rows', key: 'gridTemplateRows', group: 'grid', label: 'Sorok', type: 'select', options: valuesOf(gridRowChoices), appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['grid']}, responsive: true, command: 'responsive.set' },
   { id: 'grid.column', key: 'gridColumn', group: 'grid', label: 'Oszlophely / szélesség', type: 'select', options: valuesOf(gridColumnPlacementChoices), help:'Válassz rácsoszlopot, teljes sort, vagy egymás melletti oszlopok számát (átívelő szélességet). Nézetenként külön állítható.', responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['grid']} },
-  { id: 'grid.row', key: 'gridRow', group: 'grid', label: 'Sorhely / magasság', type: 'select', options: valuesOf(gridRowPlacementChoices), help:'Válassz kezdő sort, teljes oszlopot, vagy egymás alatti sorok számát (átívelő magasságot).', responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['grid']} },
+  { id: 'grid.row', key: 'gridRow', group: 'grid', label: 'Sorhely / magasság', type: 'select', options: valuesOf(gridRowPlacementChoices), help:'Válassz kezdő sort, teljes oszlopot, vagy egymás alatti sorok számát (átívelő magasságot). Nézetenként külön állítható; az átfedések ellenőrzéséhez nézd meg a vásznat.', responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['grid']} },
   { id: 'grid.rowGap', key: 'rowGap', group: 'grid', label: 'Sorköz', type: 'dimension', units: ['px', 'rem', 'em', '%'], appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['grid']}, responsive: true, command: 'responsive.set' },
   { id: 'grid.columnGap', key: 'columnGap', group: 'grid', label: 'Oszlopköz', type: 'dimension', units: ['px', 'rem', 'em', '%'], appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['grid']}, responsive: true, command: 'responsive.set' },
   {id:'size.aspectRatio',key:'aspectRatio',group:'size',label:'Oldalarány',type:'select',options:['auto','1 / 1','16 / 9','4 / 3','3 / 4'],responsive:true,command:'responsive.set',help:'A szélesség és magasság arányát szabályozza. Rögzített szélesség és magasság mellett azok az értékek az irányadók. Telefonon külön felülírható.'},
@@ -213,7 +214,7 @@ function freezeProperty(property, extra = {}) {
 }
 
 export function listPropertyGroups() {
-  return [...groups].sort((a, b) => a.order - b.order);
+  return [...groupMap.values()].sort((a, b) => a.order - b.order);
 }
 
 export function getProperty(id) {
@@ -245,7 +246,7 @@ export function registerProperty(property) {
   if (!groupMap.has(property.group)) throw new Error(`Ismeretlen property group: ${property.group}`);
   if(!propertyControlTypes.has(property.type))throw new Error(`Ismeretlen Inspector control: ${property.type}`);
   if(!propertyCommands.has(property.command))throw new Error(`Ismeretlen Inspector command: ${property.command}`);
-  if(typeof property.key!=='string'||!property.key.trim())throw new Error('Minden property key mezőkulcsot igényel.');
+  if(!isSafeResponsivePropertyKey(property.key))throw new Error('Minden property key biztonságos Page Model mezőkulcsot igényel.');
   if(typeof property.responsive!=='boolean'||property.responsive!==(property.command==='responsive.set'))throw new Error('A responsive flagnek és commandnak egyeznie kell.');
   if(property.type==='select'){
     if(!Array.isArray(property.options)||property.options.length===0||property.options.some(option=>typeof option!=='string'||!option.trim())||new Set(property.options).size!==property.options.length)throw new Error('A select property egyedi, nem üres szöveges options listát igényel.');

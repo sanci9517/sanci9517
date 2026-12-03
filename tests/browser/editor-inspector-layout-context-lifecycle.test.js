@@ -235,11 +235,15 @@ test('contextual Flex/Grid Inspector fields preserve responsive container and it
       assert.equal(await reset.count(),1,`${layout.type}: mobile child ${id} exposes inheritance reset`);await reset.click();
     }
     if(layout===layouts.at(-1)){
-      assert.equal(await canvas(layout.childId).evaluate(el=>getComputedStyle(el).alignSelf),'flex-end','mobile reset inherits the desktop item alignment');
+      // CSSOM may canonicalize flex-end as flow-end in newer Chromium.
+      // Verify the exact authored CSS value and effective value captured earlier.
+      assert.equal(await canvas(layout.childId).evaluate(el=>el.style.alignSelf),'flex-end','mobile reset inherits the exact desktop item declaration');
+      assert.equal(await canvas(layout.childId).evaluate(el=>getComputedStyle(el).alignSelf),canvasDesktop[layout.childId].alignSelf,'mobile reset inherits the desktop item alignment');
       await editor.locator('#undo').click();
       assert.equal(await canvas(layout.childId).evaluate(el=>getComputedStyle(el).alignSelf),'center','Undo restores the final responsive item alignment');
       await editor.locator('#redo').click();
-      assert.equal(await canvas(layout.childId).evaluate(el=>getComputedStyle(el).alignSelf),'flex-end','Redo restores inherited item alignment');
+      assert.equal(await canvas(layout.childId).evaluate(el=>el.style.alignSelf),'flex-end','Redo restores inherited item declaration');
+      assert.equal(await canvas(layout.childId).evaluate(el=>getComputedStyle(el).alignSelf),canvasDesktop[layout.childId].alignSelf,'Redo restores inherited item alignment');
     }
     await canvas(layout.containerId).evaluate(el=>el.click());await editor.locator('.inspector-tabs button').first().click();
     const display=await openField('layout.display'),displayReset=inspector.locator('.property-reset[data-property-key="display"]');
@@ -262,4 +266,90 @@ test('contextual Flex/Grid Inspector fields preserve responsive container and it
   await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Publikálva'));
   await viewer.reload();await assertPublicMatches(canvasDesktop,'reset Publish restores inherited desktop layout');
   assert.deepEqual(editorErrors,[],'all layout-context Inspector transitions remain error-free');
+});
+
+test('typed shadow, alpha, and side-spacing controls use responsive commands and separate Save/Publish',async t=>{
+  const model=createEditorState(createDocument()),page=activePage(model),pageId=page.id;
+  execute(model,{type:'element.add',payload:{type:'text',parentId:page.rootId,authored:true}});
+  const id=model.selection.primaryId;
+  execute(model,{type:'element.content.set',payload:{nodeId:id,content:'Typed responsive controls'}});
+  execute(model,{type:'responsive.set',payload:{nodeId:id,device:'desktop',patch:{boxShadow:'0 2px 8px #0003',backgroundColor:'#225588',padding:'8px 12px 16px 20px'}}});
+  let draft=structuredClone(model.document),published=structuredClone(draft),version=1;
+  const posts=[],errors=[];
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost');const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+    if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Typed control fixture',content:draft,revision:version,isPublished:true}]});
+    if(url.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+      let body='';for await(const chunk of req)body+=chunk;
+      const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
+      if(request.publish)published=structuredClone(draft);
+      return json({ok:true,data:{pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
+    }
+    if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Typed control fixture',description:'',content:published.pages[pageId]}});
+    if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+    if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Typed control fixture'}});
+    const file=resolve(publicDir,'.'+(url.pathname==='/p/test'?'/visual-page.html':url.pathname));
+    if(!file.startsWith(publicDir+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
+    catch{res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+  const editor=await browser.newPage({viewport:{width:1366,height:900}}),viewer=await browser.newPage({viewport:{width:390,height:900}});
+  editor.setDefaultTimeout(15000);editor.on('pageerror',error=>errors.push(error.message));
+  const base=`http://127.0.0.1:${server.address().port}`;await editor.goto(base+'/editor-v2/index.html');await viewer.goto(base+'/p/test');
+  const canvas=editor.locator(`.node[data-node-id="${id}"]`),publicNode=viewer.locator(`.visual-editor-node[data-node-id="${id}"]`);
+  const visual=locator=>locator.evaluate(el=>{const style=getComputedStyle(el);return {boxShadow:style.boxShadow,backgroundColor:style.backgroundColor,padding:style.padding}});
+  const baseline=await visual(publicNode);
+  const select=async()=>{
+    await editor.locator('.canvas-device-btn[data-device="mobile"]').click();
+    await canvas.evaluate(el=>el.click());
+    if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
+    await editor.locator('.inspector-tabs button').first().click();
+  };
+  const inspector=editor.locator('#inspectorBody'),field=propertyId=>inspector.locator(`[data-property-id="${propertyId}"]`);
+  const open=async propertyId=>{const control=field(propertyId),title=control.locator('xpath=ancestor::section[1]').locator(':scope > .inspector-group-title');if(await title.getAttribute('aria-expanded')==='false')await title.click();return control;};
+  await select();
+  const shadow=await open('shadow.box');
+  assert.equal(await shadow.locator('.responsive-origin').getAttribute('data-source'),'desktop');
+  await shadow.locator('.typed-shadow-controls summary').click();
+  const shadowInput=part=>shadow.locator(`[data-shadow-part="${part}"]`);
+  const setPart=async(part,value)=>{const input=shadowInput(part);await input.fill(value);await input.press('Tab');};
+  await setPart('x','-7');await setPart('blur','18');await setPart('spread','3');await setPart('color','#12345678');await shadowInput('inset').check();
+  const custom='inset -7px 2px 18px 3px #12345678';
+  assert.equal(await shadow.locator('select:not(.property-token-picker)').inputValue(),custom);
+  const shadowAfter=await visual(canvas);assert.match(shadowAfter.boxShadow,/inset/);assert.notEqual(shadowAfter.boxShadow,baseline.boxShadow);
+  await setPart('blur','-1');assert.equal(await shadowInput('blur').getAttribute('aria-invalid'),'true');
+  assert.equal((await visual(canvas)).boxShadow,shadowAfter.boxShadow,'invalid geometry must not mutate Canvas');
+  await setPart('blur','18');assert.equal(await shadowInput('blur').getAttribute('aria-invalid'),'false');
+  const color=await open('background.color');const alpha=color.locator('.typed-color-alpha');
+  await alpha.evaluate(el=>{el.value='50';el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});
+  assert.equal(await color.locator('input[type="text"]').inputValue(),'#22558880');
+  await color.locator('input[type="color"]').evaluate(el=>{el.value='#336699';el.dispatchEvent(new Event('change',{bubbles:true}));});
+  assert.equal(await color.locator('input[type="text"]').inputValue(),'#33669980','RGB picker preserves stored alpha');
+  const padding=await open('spacing.padding');
+  await padding.getByRole('button',{name:'Szemközti oldalak egyezzenek'}).click();
+  assert.equal((await visual(canvas)).padding,'8px 12px');
+  // The symmetry edit is one command, hence one Undo restores all four sides.
+  await editor.locator('#undo').click();assert.equal((await visual(canvas)).padding,'8px 12px 16px 20px');
+  await editor.locator('#redo').click();assert.equal((await visual(canvas)).padding,'8px 12px');
+  const edited=await visual(canvas);
+  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
+  const mobile=draft.pages[pageId].nodes[id].responsive.mobile;
+  assert.equal(mobile.boxShadow,custom);assert.equal(mobile.backgroundColor,'#33669980');assert.equal(mobile.padding,'8px 12px');
+  assert.equal(published.pages[pageId].nodes[id].responsive.mobile.boxShadow,undefined);
+  await viewer.reload();assert.deepEqual(await visual(publicNode),baseline,'draft Save leaves public untouched');
+  await editor.reload({waitUntil:'domcontentloaded'});await select();await open('shadow.box');
+  assert.equal(await shadowInput('x').inputValue(),'-7');assert.equal(await shadowInput('inset').isChecked(),true);
+  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Publikálva'));
+  await viewer.reload();assert.deepEqual(await visual(publicNode),edited,'public and Canvas custom styles agree');
+  await open('shadow.box');await inspector.locator('.property-reset[data-property-key="boxShadow"]').click();
+  assert.equal((await visual(canvas)).boxShadow,baseline.boxShadow);assert.equal(await shadow.locator('.responsive-origin').getAttribute('data-kind'),'inherited');
+  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
+  assert.equal(draft.pages[pageId].nodes[id].responsive.mobile.boxShadow,undefined);
+  assert.equal(published.pages[pageId].nodes[id].responsive.mobile.boxShadow,custom,'inherit reset remains a draft');
+  assert.deepEqual(posts.map(post=>Boolean(post.publish)),[false,true,false]);assert.deepEqual(errors,[]);
 });

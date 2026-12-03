@@ -106,6 +106,11 @@ test('live widget palette, editable binding, draft isolation, real keyboard refr
  mode='not_listed';await widget('streamcount').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="streamcount"]').dataset.creatorLiveState==='not_listed');assert.match(await widget('streamcount').textContent(),/Nem látható nyilvános élő adás/);assert.doesNotMatch(await widget('streamcount').textContent(),/0 néző/);
  mode='error';await widget('streamcount').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="streamcount"]').dataset.creatorLiveState==='unavailable');assert.match(await widget('streamcount').textContent(),/jelenleg nem érhető el/);
  await live.setViewportSize({width:390,height:844});await live.reload();await widget('live').waitFor({state:'visible'});const count=requests.length;assert.equal(await widget('live').getAttribute('data-creator-live-device'),'mobile');assert.ok((await widget('live').boundingBox()).width<=390);assert.ok((await widget('live').locator('button').boundingBox()).height>=44);assert.equal(requests.length,count);
+ await live.clock.install();
  mode='fresh';await widget('live').locator('button').click();await live.waitForFunction(()=>document.querySelector('[data-creator-live-type="live"]').dataset.creatorLiveState==='live');assert.equal(requests.at(-1).device,'mobile');
+ const refreshCount=requests.length;
+ await live.clock.fastForward(31_000);assert.equal(await widget('live').getAttribute('data-creator-live-state'),'stale');assert.match(await widget('live').textContent(),/Korábbi adat/);
+ await live.clock.fastForward(5*60_000);assert.equal(await widget('live').getAttribute('data-creator-live-state'),'unavailable');assert.equal(await widget('live').locator('[data-creator-live-details]').isVisible(),false);
+ assert.equal(requests.length,refreshCount,'aging an observed DTO never triggers another provider or Worker query');
  assert.deepEqual(errors,[]);assert.ok(!external.some(url=>/twitch\.tv|upstream\.test/.test(url)),'no browser provider API, iframe or provider markup calls');
 });

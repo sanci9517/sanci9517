@@ -6,28 +6,49 @@
  */
 
 import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261202-editor-advanced-v1';
-import { assertValidEditorDocument } from './validation.js?v=20261203-editor-functional-batch-v1';
-import { activePage, clearSelection, setSelection } from './state.js?v=20261203-editor-functional-batch-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261203-editor-components-responsive-v2';
+import { activePage, clearSelection, setSelection } from './state.js?v=20261203-editor-components-responsive-v2';
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js';
-import {isStructuredType,createElementContent,normalizeElementContent} from './element-content.js?v=20261203-editor-functional-batch-v1';
+import {isStructuredType,createElementContent,normalizeElementContent} from './element-content.js?v=20261203-editor-components-responsive-v2';
 import {defaultDividerStyle,normalizeDividerStyle} from './decorative-elements.js';
-import {defaultCardContent,normalizeCardContent} from './card-content.js?v=20261203-editor-functional-batch-v1';
+import {defaultCardContent,normalizeCardContent} from './card-content.js?v=20261203-editor-components-responsive-v2';
 import {defaultCountdownContent} from './countdown-content.js';
 import {defaultSocialLinks} from './social-links.js';
 import {defaultEmbedContent} from './creator-embed.js?v=20261202-editor-widgets-v1';
 import {defaultCodeSnippet} from './code-snippet.js';
-import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261203-editor-functional-batch-v1';
+import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261203-editor-components-responsive-v2';
 import {normalizeAccessibility,remapDuplicateAnchors} from './accessibility.js?v=20261203-editor-functional-batch-v1';
-import {normalizeStatePatch} from './state-styles.js?v=20261203-editor-functional-batch-v1';
-import { applyStyleSnapshot } from './style-snapshot.js?v=20261203-editor-functional-batch-v1';
-import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261203-editor-functional-batch-v1';
+import {normalizeStatePatch} from './state-styles.js?v=20261203-editor-components-responsive-v2';
+import { applyStyleSnapshot } from './style-snapshot.js?v=20261203-editor-components-responsive-v2';
+import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261203-editor-components-responsive-v2';
 import {VISIBILITY_DEVICES,normalizeVisibility} from './visibility.js';
-import {isSafeResponsivePropertyKey} from './responsive.js?v=20261122-edt024-responsive-prototype-safety-v1';
-import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261203-editor-functional-batch-v1';
-import {getElementContentProfileMetadata} from './content-profiles.js?v=20261203-editor-functional-batch-v1';
+import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
+import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261203-editor-components-responsive-v2';
+import {listProperties} from './property-registry.js?v=20261203-editor-components-responsive-v2';
+import {normalizeInspectorValue} from './property-values.js?v=20261203-editor-components-responsive-v2';
+import {getElementContentProfileMetadata} from './content-profiles.js?v=20261203-editor-components-responsive-v2';
 import {isNodeClipboardForPage} from './node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
-import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261203-editor-functional-batch-v1';
-import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState} from './component-instances.js?v=20261203-editor-functional-batch-v1';
+import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261203-editor-components-responsive-v2';
+import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState} from './component-instances.js?v=20261203-editor-components-responsive-v2';
+
+// Programmatic callers (including future AI commands) must cross the same
+// typed style contract as the Inspector. Untouched legacy properties remain
+// readable; known fields are validated on explicit mutation, not on import.
+function validatedStylePatch(node,patch){
+  if(!patch||typeof patch!=='object'||Array.isArray(patch))throw Error('Invalid style patch');
+  const properties=new Map(listProperties({nodeType:node.type}).filter(p=>p.responsive).map(p=>[p.key,p]));
+  const entries=Object.entries(patch);
+  if(entries.length>280||!entries.every(([key])=>isSafeResponsivePropertyKey(key)))throw Error('Invalid responsive property key');
+  return Object.fromEntries(entries.map(([key,value])=>{
+    if(value===undefined||value===null||value==='')return [key,value];
+    const property=properties.get(key);
+    if(property){const normalized=normalizeInspectorValue(property,value);return [key,normalized===String(value).trim()?value:normalized]}
+    // Existing dedicated geometry/background/layout routes still own their
+    // fields. Do not silently coerce arbitrary objects into authored CSS.
+    if(typeof value!=='string'&&!(typeof value==='number'&&Number.isFinite(value)))throw Error(`Invalid style property value: ${key}`);
+    return [key,value];
+  }));
+}
 
 function requirePage(state) {
   const page = activePage(state);
@@ -252,10 +273,10 @@ if(authored&&CONTENT_TYPES.includes(type))Object.assign(nodeProps,normalizeAutho
   'element.update': (state, { nodeId, patch = {} } = {}) => commit(state,{type:'element.update',payload:{nodeId,patch:structuredClone(patch)}},(draft)=>{const {page,node}=requireNode(draft,nodeId);const safePatch={...patch};delete safePatch.id;delete safePatch.parentId;delete safePatch.children;Object.assign(node,structuredClone(safePatch));if('style' in safePatch || 'responsive' in safePatch)markRootAppearance(page,node);bumpRevision(draft.document)}),
   'element.content.set': (state, { nodeId, content = '' } = {}) => commit(state,{type:'element.content.set',payload:{nodeId,content:String(content)}},(draft)=>{const {node}=requireNode(draft,nodeId);if(node.type==='richtext')throw new Error('Use richtext.content.set for Rich Text');const value=String(content);const textTypes=new Set(['heading','text','button','link']);node.props={...node.props,...(textTypes.has(node.type)?{text:value,content:value}:{content:value})};bumpRevision(draft.document)}),
   'richtext.content.set': (state, { nodeId, document } = {}) => commit(state,{type:'richtext.content.set',payload:{nodeId,document:structuredClone(document)}},(draft)=>{const {node}=requireNode(draft,nodeId);if(node.type!=='richtext')throw new Error('richtext.content.set requires a Rich Text node');node.props={...node.props,richText:normalizeRichText(document)};bumpRevision(draft.document)}),
-  'style.set': (state, { nodeId, patch = {} } = {}) => commit(state,{type:'style.set',payload:{nodeId,patch:structuredClone(patch)}},(draft)=>{const {page,node}=requireNode(draft,nodeId);trackInspectorStylePatch(node,'style',patch);node.style={...node.style,...structuredClone(patch)};markRootAppearance(page,node);bumpRevision(draft.document)}),
+  'style.set': (state, { nodeId, patch = {} } = {}) => commit(state,{type:'style.set',payload:{nodeId,patch:structuredClone(patch)}},(draft)=>{const {page,node}=requireNode(draft,nodeId);const validated=validatedStylePatch(node,patch);trackInspectorStylePatch(node,'style',validated);node.style={...node.style,...structuredClone(validated)};markRootAppearance(page,node);bumpRevision(draft.document)}),
   'style.snapshot.apply': (state, { nodeId, snapshot } = {}) => commit(state,{type:'style.snapshot.apply',payload:{nodeId,snapshot:structuredClone(snapshot)}},(draft)=>{const {page,node}=requireNode(draft,nodeId);const next=applyStyleSnapshot(node,snapshot);node.style=next.style;node.responsive=next.responsive;markRootAppearance(page,node);bumpRevision(draft.document)}),
   'schedule.config.set': (state, { nodeId, patch = {} } = {}) => commit(state,{type:'schedule.config.set',payload:{nodeId,patch:structuredClone(patch)}},(draft)=>{const {node}=requireNode(draft,nodeId);if(node.type!=='schedule')throw new Error('schedule.config.set requires a Schedule node');const current=normalizeScheduleConfig(node.props?.schedule);node.props={...node.props,schedule:normalizeScheduleConfig({...current,...structuredClone(patch)})};bumpRevision(draft.document)}),
-  'responsive.set': (state, { nodeId, device = 'desktop', patch = {} } = {}) => commit(state,{type:'responsive.set',payload:{nodeId,device,patch:structuredClone(patch)}},(draft)=>{const {page,node}=requireNode(draft,nodeId);if(!['desktop','tablet','mobile'].includes(device))throw new Error(`Invalid responsive device: ${device}`);const entries=Object.entries(patch);if(!entries.every(([key])=>isSafeResponsivePropertyKey(key)))throw new Error('Invalid responsive property key');trackInspectorStylePatch(node,device,patch);const next={...(node.responsive[device]??{})};for(const [key,value] of entries){if(value===undefined||value===null||value==='')delete next[key];else next[key]=structuredClone(value)}node.responsive[device]=next;markRootAppearance(page,node);bumpRevision(draft.document)}),
+  'responsive.set': (state, { nodeId, device = 'desktop', patch = {} } = {}) => commit(state,{type:'responsive.set',payload:{nodeId,device,patch:structuredClone(patch)}},(draft)=>{const {page,node}=requireNode(draft,nodeId);if(!['desktop','tablet','mobile'].includes(device))throw new Error(`Invalid responsive device: ${device}`);const validated=validatedStylePatch(node,patch),entries=Object.entries(validated);trackInspectorStylePatch(node,device,validated);const next={...(node.responsive[device]??{})};for(const [key,value] of entries){if(value===undefined||value===null||value==='')delete next[key];else next[key]=structuredClone(value)}node.responsive[device]=next;markRootAppearance(page,node);bumpRevision(draft.document)}),
   'element.visibility.set': (state, { nodeId, device = 'desktop', visible = true } = {}) => commit(state,{type:'element.visibility.set',payload:{nodeId,device,visible}},(draft)=>{const {page,node}=requireNode(draft,nodeId);if(!VISIBILITY_DEVICES.includes(device))throw new Error(`Invalid responsive device: ${device}`);if(node.id===page.rootId)throw new Error('Root visibility is not editable');node.visibility={...normalizeVisibility(node.visibility),[device]:Boolean(visible)};bumpRevision(draft.document)}),
   'element.lock.set': (state, { nodeId, locked = true } = {}) => commit(state,{type:'element.lock.set',payload:{nodeId,locked}},(draft)=>{const {node}=requireNode(draft,nodeId,{allowLocked:true});node.locked=Boolean(locked);bumpRevision(draft.document)}),
   'element.duplicate': (state, { nodeId, parentId, index } = {}) => commit(state,{type:'element.duplicate',payload:{nodeId,parentId,index}},(draft)=>{const page=requirePage(draft);const {node}=requireNode(draft,nodeId);if(node.id===page.rootId)throw new Error('Root cannot be duplicated');requireUnlockedSubtree(page,nodeId);const sourceIds=[...collectDescendants(page,nodeId)];const idMap=new Map(sourceIds.map((id)=>[id,createNode('custom').id]));const newRootId=idMap.get(nodeId);const targetParent=getNode(page,parentId??node.parentId??page.rootId);if(!targetParent||!canContain(targetParent,node.type))throw new Error('Invalid duplicate target');if(targetParent.locked)throw new Error(`Cannot duplicate into locked node: ${targetParent.id}`);requireUnlockedAncestors(page,targetParent);for(const sourceId of sourceIds){const source=page.nodes[sourceId];const copy=structuredClone(source);if(isLinkedComponentInstance(copy))copy.component=null;copy.id=idMap.get(sourceId);copy.parentId=sourceId===nodeId?targetParent.id:idMap.get(source.parentId);copy.children=source.children.map((childId)=>idMap.get(childId));copy.name=`${source.name} másolat`;page.nodes[copy.id]=copy}const copies=[...idMap.values()].map(id=>page.nodes[id]);remapInternalPageActionTargets(copies,idMap);remapDuplicateAnchors(copies,page.nodes);insertChild(targetParent,newRootId,index);setSelection(draft,[newRootId],newRootId);bumpRevision(draft.document)}),

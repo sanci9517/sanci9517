@@ -53,6 +53,7 @@ async function fixture(t, { withSubmitInteraction = false, definitionOverride = 
   const publishedPage = structuredClone(activePage(model));
   const draftPage = structuredClone(publishedPage);
   let formGetCount = 0;
+  let formReadOutcome = 'success';
   const submissions = [];
   const submissionKeys = [];
   const acceptedSubmissions = new Map();
@@ -70,7 +71,7 @@ async function fixture(t, { withSubmitInteraction = false, definitionOverride = 
     if (url.pathname === '/api/public/navigation') return json({ ok: true, data: { items: [] } });
     if (url.pathname === '/api/public/presentation') return json({ ok: true, data: { tokens: {} } });
     if (url.pathname === '/api/public/forms') {
-      if (request.method === 'GET') { formGetCount++; return json({ ok: true, data: { id: formId, name: activeDefinition.name, version: 1, definition: activeDefinition } }); }
+      if (request.method === 'GET') { formGetCount++; if(formReadOutcome==='failure')return json({ok:false,error:{message:'private failure detail'}},503); return json({ ok: true, data: { id: formId, name: activeDefinition.name, version: 1, definition: activeDefinition } }); }
       if (request.method === 'POST') {
         let body = ''; for await (const chunk of request) body += chunk;
         const values = JSON.parse(body), key = request.headers['idempotency-key'];
@@ -119,6 +120,7 @@ async function fixture(t, { withSubmitInteraction = false, definitionOverride = 
   return { page, base: `http://127.0.0.1:${server.address().port}`, submissions, submissionKeys,
     acceptedSubmissionCount: () => acceptedSubmissions.size, getFormReads: () => formGetCount, tabsId,
     setSubmissionOutcome: outcome => { submissionOutcome = outcome; },
+    setFormReadOutcome: outcome => { formReadOutcome = outcome; },
     waitForSubmissionStart: () => new Promise(resolve => { resolveSubmissionStarted = resolve; }),
     releaseSubmission: () => releasePendingSubmission?.() };
 }
@@ -571,7 +573,8 @@ test('public Forms v5 minimum length blocks short text accessibly until the valu
   await message.fill('Együttműködés');
   await summary.getByRole('link', { name: /^Üzenet:/ }).waitFor({ state: 'detached' });
   await region.getByRole('button', { name: 'Küldés' }).click();
-  assert.equal(f.submissions.length, 1, `corrected v5 should submit: ${summary.hidden ? "hidden" : await summary.innerText()}`);
+  assert.equal(await summary.count(),0,'all corrected fields clear the visible summary');
+  assert.equal(f.submissions.length, 1, 'corrected v5 should submit');
   await region.getByRole('status').filter({ hasText: 'Köszönöm a megkeresést.' }).waitFor();
   assert.equal(f.submissions.length, 1);
   assert.equal(f.submissions[0].values.message, 'Együttműködés');
@@ -743,6 +746,10 @@ test('invalid public form exposes a focused accessible error summary and field a
   await email.fill('creator@example.test');
   await summary.getByRole('link', { name: /^E-mail:/ }).waitFor({ state: 'detached' });
   assert.equal(await email.getAttribute('aria-invalid'), null, 'corrected fields clear their inline and ARIA error state');
+  const consent=region.getByLabel('Elfogadom az adatkezelési <szabályokat>.');
+  await consent.check();
+  assert.equal(await summary.getByRole('link',{name:/^Adatkezelési hozzájárulás:/}).count(),0,'accepted consent removes the false validation error');
+  assert.equal(await consent.getAttribute('aria-invalid'),null);
   assert.equal(f.submissions.length, 0, 'validation announcements do not submit the form');
 });
 
@@ -891,4 +898,54 @@ test('draft preview displays an inert form notice and never reads or submits the
   assert.equal(f.getFormReads(), 0);
   assert.equal(await f.page.locator('.creator-public-form form').count(), 0);
   assert.equal(await f.submissions.length, 0);
+});
+
+
+test('EDT-019 public form loading can retry with no leaked provider detail',async t=>{
+  const f=await fixture(t);f.setFormReadOutcome('failure');
+  await f.page.goto(f.base+'/p/forms-test');
+  const region=f.page.getByRole('region',{name:'Írj a Sanci9517-nek'}),retry=region.getByRole('button',{name:'Űrlap újrapróbálása'});
+  await retry.waitFor();assert.doesNotMatch(await region.innerText(),/private failure detail/);
+  assert.equal(f.submissions.length,0);assert.equal(f.getFormReads(),1);
+  f.setFormReadOutcome('success');await retry.click();await region.getByRole('textbox',{name:'E-mail',exact:true}).waitFor();
+  assert.equal(f.getFormReads(),2);assert.equal(await region.getAttribute('aria-busy'),null);
+});
+
+test('EDT-026 breakpoint changes retain the same public form input and in-flight submission',async t=>{
+  const f=await fixture(t,{multipleForms:true});await f.page.goto(f.base+'/p/forms-test');
+  const first=f.page.getByRole('region',{name:'Írj a Sanci9517-nek'}),second=f.page.getByRole('region',{name:'Második kapcsolatfelvétel'});
+  await second.getByRole('textbox',{name:'E-mail',exact:true}).fill('second@example.test');
+  const email=first.getByRole('textbox',{name:'E-mail',exact:true});await email.fill('creator@example.test');
+  await first.getByLabel('Üzenet',{exact:true}).fill('Megmaradó üzenet');await first.getByLabel('Téma',{exact:true}).selectOption('Együttműködés');
+  await first.getByLabel('Telefon',{exact:true}).check();await first.getByLabel('Időpont',{exact:true}).fill('2026-12-03');
+  await first.getByLabel('Elfogadom az adatkezelési <szabályokat>.').check();await email.focus();
+  await first.evaluate(mount=>{window.__priorFormMount=mount});
+  await f.page.setViewportSize({width:980,height:850});await f.page.waitForFunction(()=>!window.__priorFormMount.isConnected&&document.querySelector('.creator-public-form input[type=email]')===document.activeElement);
+  assert.equal(await email.inputValue(),'creator@example.test');assert.equal(await second.getByRole('textbox',{name:'E-mail',exact:true}).inputValue(),'second@example.test');
+  assert.equal(f.getFormReads(),2);assert.equal(await first.getByLabel('Üzenet',{exact:true}).inputValue(),'Megmaradó üzenet');
+  f.setSubmissionOutcome('delayed-success');const started=f.waitForSubmissionStart();await first.getByRole('button',{name:'Küldés'}).click();await started;
+  assert.equal(await first.locator('form').getAttribute('aria-busy'),'true');
+  await first.evaluate(mount=>{window.__priorFormMount=mount});
+  await f.page.setViewportSize({width:768,height:850});await f.page.waitForFunction(()=>!window.__priorFormMount.isConnected&&document.querySelector('.creator-public-form form')?.getAttribute('aria-busy')==='true');
+  assert.equal(await first.getByRole('button',{name:'Küldés'}).isDisabled(),true);assert.equal(f.getFormReads(),2);
+  await first.locator('form').evaluate(form=>form.requestSubmit());assert.equal(f.submissions.length,1);
+  f.releaseSubmission();await first.getByRole('status').filter({hasText:'Köszönöm a megkeresést.'}).waitFor();
+  assert.equal(await first.locator('form').getAttribute('aria-busy'),null);assert.equal(await first.getByRole('alert').count(),0);
+  assert.equal(await second.getByRole('textbox',{name:'E-mail',exact:true}).inputValue(),'second@example.test');assert.equal(f.submissions.length,1);
+});
+
+test('EDT-019 shared FORM input rules block whitespace, non-web URLs and malformed contact values before POST',async t=>{
+  const f=await fixture(t);await f.page.goto(f.base+'/p/forms-test');
+  const region=f.page.getByRole('region',{name:'Írj a Sanci9517-nek'}),email=region.getByRole('textbox',{name:'E-mail',exact:true});
+  await email.fill('local@example');await region.getByLabel('Üzenet',{exact:true}).fill('   ');
+  await region.getByLabel('Téma',{exact:true}).selectOption('Együttműködés');await region.getByLabel('Telefon',{exact:true}).check();
+  await region.getByLabel('Időpont',{exact:true}).fill('2026-12-03');await region.getByLabel('Telefonszám',{exact:true}).fill('++36');
+  const website=region.getByLabel('Weboldal',{exact:true});await website.fill('ftp://example.test/file');
+  await region.getByLabel('Elfogadom az adatkezelési <szabályokat>.').check();await region.getByRole('button',{name:'Küldés'}).click();
+  const summary=region.getByRole('alert');await summary.waitFor();const copy=await summary.innerText();
+  assert.match(copy,/E-mail:.*érvényes e-mail/);assert.match(copy,/Üzenet:.*kitöltése kötelező/);assert.match(copy,/Telefonszám:.*érvényes telefonszám/);assert.match(copy,/Weboldal:.*HTTP vagy HTTPS/);assert.equal(f.submissions.length,0);
+  await email.fill('local@example.test');await region.getByLabel('Üzenet',{exact:true}).fill('Érvényes szöveg');await region.getByLabel('Telefonszám',{exact:true}).fill('+36 (30) 1234567');
+  await website.fill('https://user:pass@example.test/');assert.equal(await website.getAttribute('aria-invalid'),'true');
+  await website.fill('https://example.test/');await summary.waitFor({state:'hidden'});
+  await region.getByRole('button',{name:'Küldés'}).click();await region.getByRole('status').filter({hasText:'Köszönöm a megkeresést.'}).waitFor();assert.equal(f.submissions.length,1);
 });

@@ -135,9 +135,9 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
       await rowsField.fill('Fejléc\tMásodik\r\nZárósor\tÉrték\r\n');
       assert.equal(await rowsField.getAttribute('aria-invalid'),null,
         'a trailing Excel CRLF is accepted as the final record delimiter, not a malformed extra row');
-      assert.equal(await node(editor,'table').locator('tbody tr').count(),2,
+      assert.equal(await node(editor,'table').locator('table tr').count(),2,
         'a final clipboard line ending does not add a one-cell row to the authored table');
-      assert.equal(await node(editor,'table').locator('tbody tr').last().locator('td').last().textContent(),'Érték');
+      assert.equal(await node(editor,'table').locator('table tr').last().locator('td').last().textContent(),'Érték');
       assert.equal(posts.length,0,'pasting a complete TSV remains draft-only before Save');
       await rowsField.fill(serializeTableTsv(tableRows));
       await rowsField.evaluate(el=>{el.focus();el.setSelectionRange(el.value.length,el.value.length)});
@@ -151,7 +151,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
         'the fixture remains inside the Inspector textarea limit');
       assert.ok(JSON.stringify(oversizedRows).length>120_000,
         'the fixture exceeds the Page Model table payload limit');
-      const tableRowsBeforeInvalidEdit=await node(editor,'table').locator('tbody tr').count();
+      const tableRowsBeforeInvalidEdit=await node(editor,'table').locator('table tr').count();
       await rowsField.fill(oversizedTsv);
       assert.equal(await rowsField.getAttribute('aria-invalid'),'true',
         'a TSV-valid but unsaveable table is marked invalid');
@@ -160,7 +160,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
         'the rejected edit is announced through the associated status region');
       assert.match(await table.locator('.content-field-help').textContent(),/120\s?000/,
         'persistent table guidance explains the Page Model size limit');
-      assert.equal(await node(editor,'table').locator('tbody tr').count(),tableRowsBeforeInvalidEdit,
+      assert.equal(await node(editor,'table').locator('table tr').count(),tableRowsBeforeInvalidEdit,
         'an oversized table does not replace the last valid Canvas content');
       await editor.locator('.canvas-device-btn[data-device="mobile"]').click();
       assert.equal(await editor.locator('.canvas-device-btn[data-device="desktop"]').getAttribute('aria-pressed'),'true',
@@ -169,7 +169,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
       await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.includes('Javítsd a hibás mezőt a nézetváltás előtt.'));
       assert.equal(await rowsField.getAttribute('aria-invalid'),'true','a blocked responsive switch retains the invalid table feedback');
       assert.equal(await rowsField.inputValue(),oversizedTsv,'a blocked responsive switch retains the exact table draft for correction');
-      assert.equal(await node(editor,'table').locator('tbody tr').count(),tableRowsBeforeInvalidEdit,
+      assert.equal(await node(editor,'table').locator('table tr').count(),tableRowsBeforeInvalidEdit,
         'a blocked responsive switch preserves the last valid table Canvas content');
       assert.equal(posts.length,0,'a blocked responsive switch never Saves or Publishes');
       await editor.locator('#save').click();
@@ -185,7 +185,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
         await editor.setViewportSize({width,height:900});
         assert.equal(await editor.locator(`.canvas-device-btn[data-device="${device}"]`).getAttribute('aria-pressed'),'true',
           `the corrected table can switch to the ${device} breakpoint`);
-        assert.equal(await node(editor,'table').locator('tbody tr').count(),tableRowsBeforeInvalidEdit,
+        assert.equal(await node(editor,'table').locator('table tr').count(),tableRowsBeforeInvalidEdit,
           `the corrected table Canvas content remains intact at the ${device} breakpoint`);
         assert.equal(posts.length,0,`valid responsive table checks remain draft-only at the ${device} breakpoint`);
       }
@@ -197,7 +197,8 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
         'the authored table caption changes immediately in the Canvas');
       assert.equal(await node(editor,'table').locator('th[scope=col]').count(),0,
         'turning off the authored header converts the first row to ordinary data cells');
-      assert.equal(await node(editor,'table').locator('tbody tr').first().locator('td').count(),2,
+      assert.equal(await node(editor,'table').locator('table thead').count(),0,'disabling the heading removes the dedicated table header group');
+      assert.equal(await node(editor,'table').locator('table tr').first().locator('td').count(),2,
         'the header toggle preserves every first-row table cell');
       assert.equal(posts.length,0,'authored table caption and header edits remain local until explicit Save');
     }
@@ -1314,21 +1315,24 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   assert.equal(await node(live,'table').locator('.creator-table-scroll').getAttribute('aria-label'),'Frissített eredmények');
   assert.equal(await node(live,'table').locator('th[scope=col]').count(),0,
     'separate Publish renders the first row as data cells when the authored header is disabled');
-  assert.equal(await node(live,'table').locator('tbody tr').first().locator('td').count(),2);
-  assert.equal(await node(live,'table').locator('tbody tr').count(),expectedTableRows.length,'Publish preserves all supported rows');
-  assert.equal(await node(live,'table').locator('tbody tr').last().locator('td').last().textContent(),expectedTableRows.at(-1)[1],
+  assert.equal(await node(live,'table').locator('table tr').first().locator('td').count(),2);
+  assert.equal(await node(live,'table').locator('table tr').count(),expectedTableRows.length,'Publish preserves all supported rows');
+  assert.equal(await node(live,'table').locator('table tr').last().locator('td').last().textContent(),expectedTableRows.at(-1)[1],
     'separate Publish exposes the final long cell without truncation');
+  assert.equal(await node(live,'table').locator('table thead').count(),0,'the header-off published table uses body rows only');
   // Prove the reverse header transition is a separate draft/public lifecycle too.
   await select('table');
   const tableHeader=editor.getByLabel('Az első sor fejléc',{exact:true});
   await tableHeader.check();
   assert.equal(await node(editor,'table').locator('th[scope=col]').count(),2,
     'turning the authored header back on converts both first-row cells to column headings');
-  assert.equal(await node(editor,'table').locator('tbody tr').first().locator('th[scope=col]').first().textContent(),tableRows[0][0],
+  assert.equal(await node(editor,'table').locator('table tr').first().locator('th[scope=col]').first().textContent(),tableRows[0][0],
     're-enabling the header preserves the original first cell text and order');
-  assert.equal(await node(editor,'table').locator('tbody tr').count(),expectedTableRows.length,
+  assert.equal(await node(editor,'table').locator('thead tr').count(),1,'the authored column headings use a native table header group');
+  assert.equal(await node(editor,'table').locator('tbody tr').count(),expectedTableRows.length-1,'the header group is distinct from its body rows');
+  assert.equal(await node(editor,'table').locator('table tr').count(),expectedTableRows.length,
     're-enabling the header changes only the first row semantics');
-  assert.equal(await node(editor,'table').locator('tbody tr').last().locator('td').last().textContent(),expectedTableRows.at(-1)[1],
+  assert.equal(await node(editor,'table').locator('table tr').last().locator('td').last().textContent(),expectedTableRows.at(-1)[1],
     're-enabling the header preserves the final edited long data cell');
   const beforeHeaderSave=posts.length;
   assert.equal(beforeHeaderSave>0,true,'the initial header-off Publish has already completed');
@@ -1341,9 +1345,9 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   await live.reload();
   assert.equal(await node(live,'table').locator('th[scope=col]').count(),0,
     'draft Save keeps the previously published header-off table unchanged');
-  assert.equal(await node(live,'table').locator('tbody tr').count(),expectedTableRows.length,
+  assert.equal(await node(live,'table').locator('table tr').count(),expectedTableRows.length,
     'draft Save keeps every previously published first-row data cell');
-  assert.equal(await node(live,'table').locator('tbody tr').first().locator('td').first().textContent(),tableRows[0][0],
+  assert.equal(await node(live,'table').locator('table tr').first().locator('td').first().textContent(),tableRows[0][0],
     'draft Save keeps the first cell text in the previously published data row');
   await editor.reload();await select('table');
   assert.equal(await editor.getByLabel('Az első sor fejléc',{exact:true}).isChecked(),true,
@@ -1360,17 +1364,19 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
     'the published authored-content table has a direct accessible name as well as its scroll-region label');
   assert.equal(await node(live,'table').locator('th[scope=col]').count(),2,
     'separate Publish restores both accessible column headers on the public page');
-  assert.equal(await node(live,'table').locator('tbody tr').first().locator('th[scope=col]').count(),2,
+  assert.equal(await node(live,'table').locator('thead tr').count(),1,'public column headings have a native header group');
+  assert.equal(await node(live,'table').locator('tbody tr').count(),expectedTableRows.length-1,'published header and body are separate');
+  assert.equal(await node(live,'table').locator('table tr').first().locator('th[scope=col]').count(),2,
     'the restored public heading applies only to the first row');
-  assert.equal(await node(live,'table').locator('tbody tr').first().locator('td').count(),0,
+  assert.equal(await node(live,'table').locator('table tr').first().locator('td').count(),0,
     'the first row is no longer duplicated as ordinary public data');
-  assert.equal(await node(live,'table').locator('tbody tr').nth(1).locator('td').count(),2,
+  assert.equal(await node(live,'table').locator('table tr').nth(1).locator('td').count(),2,
     'rows after the heading keep their data-cell semantics');
-  assert.equal(await node(live,'table').locator('tbody tr').first().locator('th[scope=col]').first().textContent(),tableRows[0][0],
+  assert.equal(await node(live,'table').locator('table tr').first().locator('th[scope=col]').first().textContent(),tableRows[0][0],
     'published column headings preserve first-row text and order');
-  assert.equal(await node(live,'table').locator('tbody tr').count(),expectedTableRows.length,
+  assert.equal(await node(live,'table').locator('table tr').count(),expectedTableRows.length,
     'published header semantics do not duplicate the first row as data');
-  assert.equal(await node(live,'table').locator('tbody tr').last().locator('td').last().textContent(),expectedTableRows.at(-1)[1],
+  assert.equal(await node(live,'table').locator('table tr').last().locator('td').last().textContent(),expectedTableRows.at(-1)[1],
     'separate Publish retains the last authored long table value');
   assert.equal(await node(live,'video').locator('video[controls]').count(),0);assert.equal(await node(live,'audio').locator('audio[controls]').count(),1);
   for(const type of ['video','audio']){const playback=await node(live,type).locator(type).evaluate(async media=>{if(media.readyState<1)await new Promise((resolve,reject)=>{media.addEventListener('loadedmetadata',resolve,{once:true});media.addEventListener('error',reject,{once:true})});media.muted=true;await media.play();const result={playing:!media.paused,duration:media.duration,readyState:media.readyState};media.pause();return result});assert.equal(playback.playing,true);assert.ok(playback.duration>0);assert.ok(playback.readyState>=2)}
@@ -1630,13 +1636,13 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   await structuralRowsField.fill(serializeTableTsv(expandedTableRows));
   assert.equal(await structuralRowsField.getAttribute('aria-invalid'),null,
     'adding a table row and column through valid TSV remains within the Page Model contract');
-  assert.equal(await node(editor,'table').locator('tbody tr').count(),expandedTableRows.length,
+  assert.equal(await node(editor,'table').locator('table tr').count(),expandedTableRows.length,
     'the Canvas renders the added TSV row immediately');
-  assert.equal(await node(editor,'table').locator('tbody tr').last().locator('td').count(),3,
+  assert.equal(await node(editor,'table').locator('table tr').last().locator('td').count(),3,
     'the Canvas renders the added TSV column on the new row');
-  assert.equal(await node(editor,'table').locator('tbody tr').first().locator('th[scope=col]').count(),3,
+  assert.equal(await node(editor,'table').locator('table tr').first().locator('th[scope=col]').count(),3,
     'the new column is included in the accessible table header');
-  assert.deepEqual(await node(editor,'table').locator('tbody tr').last().locator('td').evaluateAll(cells=>cells.map(cell=>cell.textContent)),
+  assert.deepEqual(await node(editor,'table').locator('table tr').last().locator('td').evaluateAll(cells=>cells.map(cell=>cell.textContent)),
     expandedTableRows.at(-1),'TSV structural edits preserve row and cell order in the Canvas');
   assert.equal(posts.length,postsBeforeTableStructure,'adding a table row and column does not implicitly Save or Publish');
   await editor.locator('#save').click();
@@ -1646,16 +1652,16 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   assert.deepEqual(posts.at(-1).document.pages[pageId].nodes[ids.table].props.rows,expandedTableRows,
     'Save persists the exact expanded TSV row and column structure');
   await live.goto(base+'/p/test');
-  assert.equal(await node(live,'table').locator('tbody tr').count(),expectedTableRows.length,
+  assert.equal(await node(live,'table').locator('table tr').count(),expectedTableRows.length,
     'draft Save leaves the previously published table row count unchanged');
-  assert.equal(await node(live,'table').locator('tbody tr').first().locator('th[scope=col]').count(),2,
+  assert.equal(await node(live,'table').locator('table tr').first().locator('th[scope=col]').count(),2,
     'draft Save leaves the previously published table column count unchanged');
   await editor.reload();
   await select('table');
   assert.equal(await structuralRowsField.inputValue(),serializeTableTsv(expandedTableRows),
     'Editor reload restores the complete expanded TSV draft without truncation');
-  assert.equal(await node(editor,'table').locator('tbody tr').count(),expandedTableRows.length);
-  assert.equal(await node(editor,'table').locator('tbody tr').first().locator('th[scope=col]').count(),3);
+  assert.equal(await node(editor,'table').locator('table tr').count(),expandedTableRows.length);
+  assert.equal(await node(editor,'table').locator('table tr').first().locator('th[scope=col]').count(),3);
   const postsBeforeStructuralPublish=posts.length;
   await editor.locator('#publish').click();
   await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent==='Publikálva');
@@ -1664,11 +1670,11 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   assert.deepEqual(posts.at(-1).document.pages[pageId].nodes[ids.table].props.rows,expandedTableRows,
     'Publish sends the same row and column structure that Save persisted');
   await live.reload();
-  assert.equal(await node(live,'table').locator('tbody tr').count(),expandedTableRows.length,
+  assert.equal(await node(live,'table').locator('table tr').count(),expandedTableRows.length,
     'separate Publish exposes the added table row');
-  assert.equal(await node(live,'table').locator('tbody tr').first().locator('th[scope=col]').count(),3,
+  assert.equal(await node(live,'table').locator('table tr').first().locator('th[scope=col]').count(),3,
     'separate Publish exposes the added table column in the accessible header');
-  assert.deepEqual(await node(live,'table').locator('tbody tr').last().locator('td').evaluateAll(cells=>cells.map(cell=>cell.textContent)),
+  assert.deepEqual(await node(live,'table').locator('table tr').last().locator('td').evaluateAll(cells=>cells.map(cell=>cell.textContent)),
     expandedTableRows.at(-1),'the public table preserves every newly added TSV cell in order');
   const emptyRepeaterCases=[
     {type:'list',add:'Listaelemek hozzáadása',field:'Szöveg',value:'Visszaállított listaelem',canvas:'ol li'},

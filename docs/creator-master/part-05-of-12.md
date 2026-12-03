@@ -80,7 +80,7 @@
 - **Elfogadás:** keyboard-only és touch interakció → invalid/valid form submit → server-side result → safe error/success → retention/delete policy ellenőrzése.
 - **Bizonyíték:** node schema/palette részleges; teljes component runtime/API/test evidence nincs rögzítve.
 - **Visszaállítás:** Editor config undo/revision restore; beküldött formot nem szabad hamisan „undo”-zhatónak mutatni.
-- **Státusz / ismert probléma / következő lépés:** OPEN / UNVERIFIED; component-specific schema, accessibility és canonical FORM API szükséges.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / NOT CERTIFIED; 2026-12-03: régi és authored táblák sor-/oszlopfejléce, opcionális háromállapotú rendezés, kézi/automatikus roving tab, közvetlen diaválasztó és körbeforgás; skálázott vászon scroll javítva. FORM: szerver/böngésző közös kontaktvalidátor, őrzött input és folyamatban lévő beküldés látható breakpoint-váltáskor azonos publikált Page Modelen, pontos consent hiba, retry és aria-busy. A teljes komponens/form/device acceptance nyitott. [Scope evidence](../evidence/editor-components-responsive-2026-12-03.json).
 
 #### EDT-020 — Domain-owned blocks: schedule és SANCI/provider blokkok
 - **Felhasználói eredmény:** a publikus oldalon élő domainadat jeleníthető meg a saját modulokból, duplikált üzleti adat nélkül.
@@ -96,7 +96,7 @@
 - **Elfogadás:** owning domain adatának módosítása → Editor preview frissül → publish/public output egyezik; provider failure esetén nincs mock siker vagy secret leakage.
 - **Bizonyíték:** schedule schema/preview/source tests és page-renderer; minden provider block runtime evidence nincs.
 - **Visszaállítás:** Page Model revision rollback; provider state-ot nem másoljuk Page Modelbe eikä nem rollbackoljuk a külső szolgáltatást.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; blockonkénti owner/API/state/permission/parity acceptance.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / NOT CERTIFIED; 2026-12-03: kézi valós Schedule-forrás lekérés a Canvasban (mintajelölés, loading/empty/error/retry/stale), közös szűrő/query/DTO, artwork és Budapest időzóna, azonos query dedup; Twitch observedAt ellenőrzés és helyi stale/expiry provider polling nélkül. A teljes domain-owned provider matrix nyitott. [Scope evidence](../evidence/editor-components-responsive-2026-12-03.json).
 
 **Szeletzárás:** EDT-015–020 kártyái a mezőket kitöltik, de az összetett komponensek, media API és provider blocks implementációja nem tekinthető késznek. Következő lépés: a 63.43 kártyáinak mező- és dependency-ellenőrzése, majd EDT-021–026.
 
@@ -118,7 +118,7 @@
 - **Elfogadás:** minden registry entryhez control + schema validation + command + public renderer mapping vagy explicit unsupported státusz; invalid érték elutasítva.
 - **Bizonyíték:** property-registry.js, app.js, commands.js, core.test.js; teljes coverage report nincs rögzítve.
 - **Visszaállítás:** property change undo/redo; registry/schema verzióváltás migrációs szabálya nyitott.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; üres csoportok és hiányzó property definíciók tételes feltárása.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / NOT CERTIFIED; 2026-12-03: közvetlen style.set/responsive.set ismert registry mezők azonos typed ellenőrzése és atomi elutasítása, legacy érintetlen értékek megőrzése; registry és Inspector shadow metadata bővítve. Ismeretlen legacy skalár mezők és teljes registry/renderer matrix továbbra is nyitott. [Scope evidence](../evidence/editor-components-responsive-2026-12-03.json).
 
 #### EDT-022 — Type-specific Inspector controls és validation
 - **Felhasználói eredmény:** a felhasználó a property típusának megfelelő, érthető vezérlővel szerkeszt.
@@ -134,7 +134,7 @@
 - **Elfogadás:** minden deklarált típus a megfelelő controlt mutatja; valid érték save/reload/render round-tripet teljesít; invalid érték nem módosítja a modellt.
 - **Bizonyíték:** property-registry.js és app.js; a hiányzó specialized controlok kódban ellenőrizendők, külön browser evidence nincs.
 - **Visszaállítás:** canonical command undo/redo; invalid inputnál előző érték marad.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; specialized controlok és field-level validation szükséges.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / NOT CERTIFIED; 2026-12-03: egy rétegű egyedi px box-shadow (X/Y/blur/spread, inset és HEX), szín alfa-csatorna slider, dobozoldalak összekapcsolt szerkesztése, hibás és üres érték UX; multi-layer CSS nem támogatott. A teljes typed property/device matrix nyitott. [Scope evidence](../evidence/editor-components-responsive-2026-12-03.json).
 
 #### EDT-023 — Responsive value resolver és inheritance
 - **Felhasználói eredmény:** az elem tulajdonsága a kiválasztott breakpointon a megfelelő örökölt vagy felülírt értéket használja.
@@ -150,7 +150,7 @@
 - **Elfogadás:** base value → tablet override → mobile inheritance/override → reset → save/reload; Inspector jelzi, honnan jön az érték.
 - **Bizonyíték:** responsive.js és core.test.js; UI field-by-field evidence nincs.
 - **Visszaállítás:** override/reset command undo/redo; explicit base érték nem veszhet el.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; resolved/inherited indication és minden property parity.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / NOT CERTIFIED; 2026-12-03: malformed responsive dictionary saját mezőit biztonságosan olvasó resolver, hibás override jelölés, öröklési fallback; teljes property parity változatlanul nyitott. [Scope evidence](../evidence/editor-components-responsive-2026-12-03.json).
 
 #### EDT-024 — Responsive override, inherit és reset
 - **Felhasználói eredmény:** breakpoint-specifikus változtatás biztonságosan beállítható, örökölhető vagy törölhető.
@@ -166,7 +166,7 @@
 - **Elfogadás:** override → reset/inherit → viewport switch → save/reload → ugyanaz a fallback és public output.
 - **Bizonyíték:** responsive.js és core.test.js; minden node/property UI evidence nincs.
 - **Visszaállítás:** override/reset undo/redo.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; property-level reset/inherit UI és persistence teszt.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / NOT CERTIFIED; 2026-12-03: saját érték visszaállítása zárolt elemnél UI-ban tiltott, legacy invalid override resetelhető; scoped Undo/Redo és Save/Publish parity. Teljes property matrix nyitott. [Scope evidence](../evidence/editor-components-responsive-2026-12-03.json).
 
 #### EDT-025 — Responsive preview és breakpoint switch
 - **Felhasználói eredmény:** desktop/tablet/mobile elrendezés külön-külön előnézhető, valósághű méretekkel.
@@ -182,7 +182,7 @@
 - **Elfogadás:** ugyanaz a Page Model három breakpointon → viewport váltás → csak explicit override változik → public output összevetés.
 - **Bizonyíték:** responsive.js, app.js, mobile CSS; browser/device screenshot/visual regression evidence nincs rögzítve.
 - **Visszaállítás:** viewport reset; Page Model csak explicit property editkor változhat.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; viewport/preview parity és device E2E.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / NOT CERTIFIED; 2026-12-03: egyedi 240–2560 CSS px vászon és iframe szélesség, 700/900 breakpoint automatikusan, per-device session szélesség, alapméret, validáció, mobil/200%-os toolbar popover, nem Page Model edit. Fizikai eszköz manual acceptance később. [Scope evidence](../evidence/editor-components-responsive-2026-12-03.json).
 
 #### EDT-026 — Responsive visibility/order/layout parity
 - **Felhasználói eredmény:** elem láthatósága és layoutja breakpointonként kiszámíthatóan működik.
@@ -198,7 +198,7 @@
 - **Elfogadás:** breakpointonként layout/visibility beállítása → save/reload → Editor preview és publikus output azonos; hidden private data nem kerül a HTML-be.
 - **Bizonyíték:** responsive.js, app.js, page-renderer.js; teljes parity suite nincs rögzítve.
 - **Visszaállítás:** responsive property undo/redo és revision restore.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; responsive visibility/order resolver, public renderer parity és mobile E2E.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / NOT CERTIFIED; 2026-12-03: publikus form DOM állapot és aktív beküldés megőrzése azonos publikált modell és látható kötés breakpoint-váltásakor; canvas tab focus/slide index megőrzése skálázott nézeten. Teljes visibility/order/layout property parity és fizikai eszköz acceptance nyitott. [Scope evidence](../evidence/editor-components-responsive-2026-12-03.json).
 
 **Szeletzárás:** EDT-021–026 kártyái rögzítik a registry/Inspector/responsive hiányokat; nem jelentenek működő teljes property-rendszert. Következő lépés: a 63.44 mező- és dependency-ellenőrzése, majd EDT-027–033 mentés/publikálás/revision.
 

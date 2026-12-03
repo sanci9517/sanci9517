@@ -1,6 +1,6 @@
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
 /* Inspector-only controls for canonical static content. All edits call the command API. */
-import {createElementContent,normalizeElementContent,isStructuredType,malformedElementContentRowIndexes} from '../core/element-content.js?v=20261203-editor-functional-batch-v1';
+import {createElementContent,normalizeElementContent,isStructuredType,malformedElementContentRowIndexes} from '../core/element-content.js?v=20261203-editor-components-responsive-v2';
 const focusRequests=new WeakMap();
 const typeLabels={list:'Lista',table:'Táblázat',tabs:'Fülek',accordion:'Lenyitható blokkok',gallery:'Galéria',carousel:'Tartalom-carousel'};
 function recoverAndRestoreFocus(section,nodeId,button,update){
@@ -112,6 +112,32 @@ export function renderStructuredInspector(node,update,{pending=()=>{},updateProp
    checkbox.onchange=()=>{if(checkbox.disabled||updateProperties({[key]:checkbox.checked})===false)checkbox.checked=checked;};
    field.append(checkbox,document.createTextNode(name));section.append(field);
   }
+ }
+ // Options are ordinary draft commands; keep the controls mounted during
+ // a change so keyboard and touch users do not lose their Inspector focus.
+ const toggleModel=(key,name,defaultValue=false)=>{
+  const field=route(document.createElement('label'),key);field.className='inspector-toggle';
+  const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.disabled=Boolean(node.locked);
+  checkbox.setAttribute('aria-label',name);checkbox.checked=model[key]===undefined?defaultValue:model[key]===true;
+  checkbox.onchange=()=>{if(checkbox.disabled||save({...model,[key]:checkbox.checked},{render:false})===false)checkbox.checked=model[key]===undefined?defaultValue:model[key]===true;};
+  field.append(checkbox,document.createTextNode(name));section.append(field);
+ };
+ if(node.type==='table'){
+  section.append(input('caption','Táblázat címe',model.caption??'',(value,options)=>save({...model,caption:value},{...options,render:false}),false,500));
+  toggleModel('rowHeader','Az első oszlop sorfejléc');
+  toggleModel('sortable','Rendezhető oszlopok');
+ }
+ if(node.type==='tabs'){
+  const field=route(document.createElement('label'),'tabActivation');field.className='field structured-input';
+  const caption=document.createElement('span');caption.textContent='Billentyűzetes fülváltás';
+  const select=document.createElement('select');select.disabled=Boolean(node.locked);select.setAttribute('aria-label',caption.textContent);
+  for(const [value,title] of [['automatic','Automatikus – nyilakkal vált'],['manual','Kézi – nyilak, majd Enter vagy Szóköz']]){const option=document.createElement('option');option.value=value;option.textContent=title;select.append(option);}
+  select.value=model.tabActivation??'automatic';select.onchange=()=>{if(select.disabled||save({...model,tabActivation:select.value},{render:false})===false)select.value=model.tabActivation??'automatic';};
+  field.append(caption,select);section.append(field);
+ }
+ if(node.type==='carousel'){
+  toggleModel('slidePicker','Közvetlen diaválasztó');
+  toggleModel('wrapNavigation','Körkörös lapozás',true);
  }
  const tools=document.createElement('div');tools.className='structured-actions';
  if(node.type==='list'){
