@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203105255-8017db1c",
+  "task": "WEB-015_TWITCH_PUBLIC_LIVE_STATUS",
+  "trigger": "manual",
+  "started_at": "2026-12-03T10:52:55.691Z",
+  "finished_at": "2026-12-03T10:56:30.803Z",
+  "wall_seconds": 215,
+  "paused_seconds": 0,
+  "measured_seconds": 215,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Fixed and verified the public Twitch live-status lookup",
+  "evidence": [
+    "docs/evidence/sanci-twitch-public-live-status-2026-12-03.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "0e544f2ca191077f7000bf234fd91dda4b324e79",
+  "finished_revision": "0e544f2ca191077f7000bf234fd91dda4b324e79",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
