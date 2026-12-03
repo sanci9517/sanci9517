@@ -107,3 +107,26 @@ body[data-sanci-native-page] #content-canvas{background-color:#111015!important}
 
 [data-dd-root="article"] [data-dd-role="story-related"]{margin-top:14px;padding:clamp(15px,3vw,26px)!important;background:#211921!important;border:1px solid #55434f!important;border-left:2px solid #ff6277!important}
 [data-dd-root="article"] [data-dd-role="story-related"] a[data-dd-button]{min-height:44px!important;text-align:left;overflow-wrap:anywhere}
+
+/* Film still and editorial recommendation are native cards on the SANCI home only. */
+[data-dd-root="home"] [data-dd-role="starter"]{padding:clamp(12px,3vw,30px)!important;background:linear-gradient(138deg,#251b24,#16151a 62%)!important;border:1px solid #55434f!important;border-radius:20px!important}
+[data-dd-root="home"] [data-dd-role="starter-intro"]{gap:7px!important}
+[data-dd-root="home"] [data-dd-role="starter-intro"] h2{font-size:clamp(34px,6.6vw,65px)!important;text-wrap:balance}
+[data-dd-root="home"] [data-dd-role="starter-grid"]{gap:clamp(10px,2vw,20px)!important}
+[data-dd-root="home"] :is([data-dd-role="starter-clip"],[data-dd-role="starter-story"]){min-width:0;border:1px solid #57434e!important;border-radius:14px!important;padding:clamp(12px,2.1vw,22px)!important;background:#211b23!important;gap:12px!important;transition:border-color .18s ease,background-color .18s ease}
+[data-dd-root="home"] [data-dd-role="starter-story"]{background:radial-gradient(ellipse at 100% 0%,#482936 0%,transparent 68%),#211b23!important;justify-content:center}
+[data-dd-root="home"] :is([data-dd-role="starter-clip"],[data-dd-role="starter-story"]):is(:hover,:focus-within){border-color:#ff8293!important}
+[data-dd-root="home"] [data-dd-role="starter"] h3{font-size:clamp(23px,3.8vw,39px)!important;text-wrap:pretty;overflow-wrap:anywhere}
+[data-dd-root="home"] [data-dd-role="starter"] a[data-dd-button]{min-height:44px!important;overflow-wrap:anywhere}
+[data-dd-root="home"] [data-dd-role="starter"] a[data-dd-button]:focus-visible{outline:2px solid #fff6f8;outline-offset:3px}
+[data-dd-root="home"] [data-dd-role="starter"] .dd-starter-thumb{width:100%;height:auto;max-height:230px;display:block;aspect-ratio:16/9;object-fit:cover;object-position:50% 56%;border-radius:8px;filter:saturate(.91)}
+@media(max-width:730px){[data-dd-root="home"] [data-dd-role="starter-grid"]{grid-template-columns:minmax(0,1fr)!important}}
+@media(prefers-reduced-motion:no-preference){
+ [data-dd-root="home"] [data-dd-role="starter"] .dd-starter-thumb{transition:filter .18s ease}
+ [data-dd-root="home"] [data-dd-role="starter-clip"]:is(:hover,:focus-within) .dd-starter-thumb{filter:saturate(1)}
+ @supports(animation-timeline:view()){
+  [data-dd-root="home"] [data-dd-role="starter-grid"]{animation:dd-starter-arrive linear both;animation-timeline:view();animation-range:entry 0% entry 55%}
+ }
+}
+@keyframes dd-starter-arrive{from{transform:translateY(7px);opacity:.94}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){[data-dd-root="home"] :is([data-dd-role="starter-clip"],[data-dd-role="starter-story"],[data-dd-role="starter"] a){transition:none!important;animation:none!important}}

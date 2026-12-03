@@ -24,7 +24,7 @@ test('polish is published-only, has static fallbacks, and respects motion prefer
  assert.match(renderer,/decorateSanciNative\(canvas,page,\{slug,enabled:!preview&&document.body.dataset.sanciShell==='1'\}\)/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
  assert.match(css,/a\[data-dd-inactive\]/);
- assert.match(get('public/visual-page.html'),/page-renderer\.js\?v=20261203-integrations-tiktok-player-v1&amp;brand=5/);
+ assert.match(get('public/visual-page.html'),/page-renderer\.js\?v=20261203-integrations-tiktok-player-v1&amp;brand=6/);
 });
 
 test('supporting pages opt in individually and article roles do not spill onto other routes',()=>{
@@ -59,4 +59,14 @@ test('new native journal articles reuse the dark reading layout and scoped relat
  const panel={type:'section',name:'Kapcsolódó olvasnivaló'};
  assert.equal(roleForSanciNode(panel,'naplo-adasbol-klip'),'story-related');
  assert.equal(roleForSanciNode(panel,'youtube'),'');
+});
+
+test('the starting recommendations only style the opt-in home sections, with static reduced-motion content',()=>{
+ const node={type:'section',name:'Kezdd itt · valódi Twitch-klip'};
+ assert.equal(roleForSanciNode(node,'home'),'starter-clip');
+ assert.equal(roleForSanciNode(node,'twitch'),'');
+ assert.equal(roleForSanciNode({...node,type:'text'},'home'),'');
+ const css=get('public/assets/sanci-edition.css');
+ assert.match(css,/@media\(prefers-reduced-motion:no-preference\)\{[\s\S]*?animation-timeline:view\(\)/);
+ assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\[data-dd-root="home"\][^\n]*animation:none!important/);
 });

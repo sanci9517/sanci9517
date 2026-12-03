@@ -59,8 +59,16 @@ export function editionPageForSanciSlug(slug){
  if(articleRoutes.has(slug))return 'article';
  return Object.hasOwn(scopes,slug)?slug:'';
 }
+const homeStarterRoles=new Map([
+ ['Kezdd itt · válogatás','starter'],
+ ['Kezdd itt · cím','starter-intro'],
+ ['Kezdd itt · két ajánló','starter-grid'],
+ ['Kezdd itt · valódi Twitch-klip','starter-clip'],
+ ['Kezdd itt · Napló-írás','starter-story']
+]);
 export function roleForSanciNode(node,slug=''){
  if(node?.type!=='section'||typeof node.name!=='string')return '';
+ if(slug==='home'&&homeStarterRoles.has(node.name))return homeStarterRoles.get(node.name);
  if((supporting.has(slug)||articleRoutes.has(slug))&&
     (node.name.endsWith(' · fejléc')||(slug==='contact'&&node.name.startsWith('Oldalfej · '))))return 'edition-intro';
  if(articleRoutes.has(slug)&&node.name==='Kapcsolódó olvasnivaló')return 'story-related';
@@ -113,6 +121,15 @@ export function decorateSanciNative(canvas,page,{slug,enabled=false}={}){
  };
  mark(model);
  if(slug==='home'){
+  const starter=root.querySelector('[data-dd-role="starter"] [data-dd-role="starter-clip"]');
+  const starterLinks=starter?.querySelectorAll('a[href]');
+  const starterArt=starterLinks?.length===1&&clipArt.get(starterLinks[0].getAttribute('href'));
+  if(starterArt){
+   const image=canvas.ownerDocument.createElement('img');
+   image.className='dd-starter-thumb';image.alt='';image.src='/assets/sanci-depth/'+starterArt;
+   image.width=480;image.height=270;image.loading='lazy';image.decoding='async';
+   starter.prepend(image);
+  }
   const hero=root.querySelector('[data-dd-role="hero"]');
   const signature=canvas.ownerDocument.querySelector('.site-header .sanci-public-signature svg');
   if(hero&&signature){
