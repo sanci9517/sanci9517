@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203132205-e4b78a84",
+  "task": "SANCI-public-twitch-watch",
+  "trigger": "manual",
+  "started_at": "2026-12-03T13:22:05.060Z",
+  "finished_at": "2026-12-03T13:58:20.656Z",
+  "wall_seconds": 2176,
+  "paused_seconds": 0,
+  "measured_seconds": 2176,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "A két eredeti klip mobilon helyben lejátszik, az állapot kis jelzés",
+  "evidence": [
+    "https://github.com/sanci9517/sanci9517/blob/v2/foundation/docs/evidence/sanci-mobile-watch-2026-12-03.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "a075fbf9fa8c4685b1268f7989c3ede5556be544",
+  "finished_revision": "3e2cb6af3de28431423df4dd5dc04237bfd8b26d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
