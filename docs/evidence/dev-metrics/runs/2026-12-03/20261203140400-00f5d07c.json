@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203140400-00f5d07c",
+  "task": "SANCI-public-twitch-recent-clips",
+  "trigger": "manual",
+  "started_at": "2026-12-03T14:04:00.987Z",
+  "finished_at": "2026-12-03T14:10:36.329Z",
+  "wall_seconds": 395,
+  "paused_seconds": 0,
+  "measured_seconds": 395,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Az automatikus Twitch-kliplista élő, valódi forrás és két nézet ellenőrizve",
+  "evidence": [
+    "https://github.com/sanci9517/sanci9517/blob/v2/foundation/docs/evidence/sanci-recent-twitch-clips-2026-12-03.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "c42c64cf45f24540828d388e5ab50a6c009839d3",
+  "finished_revision": "c42c64cf45f24540828d388e5ab50a6c009839d3",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
