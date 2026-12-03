@@ -9,6 +9,8 @@ import {enhanceSanciWatch,dressSanciWatchCards} from "./sanci-watch.js?v=2";
 
 import {mountRecentTwitchClips} from "./sanci-recent-clips.js?v=1";
 
+import {enhanceSanciCommunity,enhanceSanciPartnerBrief} from "./sanci-community.js?v=1";
+
 const scopes={
  home:'SANCI DARK DEPTH · Főoldal',
  twitch:'SANCI DARK DEPTH · Twitch',
@@ -154,6 +156,8 @@ export function decorateSanciNative(canvas,page,{slug,enabled=false}={}){
   for(const id of n.children||[])mark(page.nodes[id]);
  };
  mark(model);
+ if(slug==='community')enhanceSanciCommunity(root);
+ if(slug==='partnerek')enhanceSanciPartnerBrief(root);
  const clips=[];
  if(slug==='schedule')for(const host of root.querySelectorAll('[data-schedule-week-node]'))appendSanciSchedulePick(host);
  if(slug==='home'){
