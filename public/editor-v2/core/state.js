@@ -1,7 +1,7 @@
 /* Sanci9517 Visual Editor v2 — isolated editor state. */
 
-import { cloneDocument, createDocument, getPage } from './schema.js?v=20261203-editor-save-workspace-v1';
-import { assertValidEditorDocument } from './validation.js?v=20261203-editor-save-workspace-v1';
+import { cloneDocument, createDocument, getPage, getNode } from './schema.js?v=20261203-editor-pro-authoring-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261203-editor-pro-authoring-v1';
 
 export const HISTORY_LIMIT = 100;
 
@@ -19,7 +19,13 @@ export function createEditorState(document = createDocument(),{allowInvalidAutho
       past: [],
       future: [],
       limit: HISTORY_LIMIT,
-      transaction: null
+      transaction: null,
+      // Local history identities are independent of the server CAS revision.
+      position: 0,
+      nextPosition: 1,
+      savedPosition: 0,
+      savedRevision: document.revision ?? 0,
+      coalesceEpoch: 0
     },
     persistence: {
       dirty: false,
@@ -48,12 +54,12 @@ export function activePage(state) {
 export function selectedNodes(state) {
   const page = activePage(state);
   if (!page) return [];
-  return state.selection.ids.map((id) => page.nodes[id]).filter(Boolean);
+  return state.selection.ids.map((id) => getNode(page,id)).filter(Boolean);
 }
 
-export function setSelection(state, ids, primaryId = ids.at(-1) ?? null) {
+export function setSelection(state, ids, primaryId = null) {
   const page = activePage(state);
-  const valid = [...new Set(Array.isArray(ids) ? ids : [])].filter((id) => Boolean(page?.nodes?.[id]));
+  const valid = [...new Set(Array.isArray(ids) ? ids : [])].filter((id) => Boolean(getNode(page,id)));
   state.selection = {
     ids: valid,
     primaryId: valid.includes(primaryId) ? primaryId : (valid.at(-1) ?? null)
@@ -64,9 +70,22 @@ export function clearSelection(state) {
   state.selection = { ids: [], primaryId: null };
 }
 
-export function markSaved(state, revision = state.document.revision ?? 0) {
-  state.persistence.dirty = false;
+// Only an acknowledged Save/Publish updates this baseline. A server revision
+// alone is not a local history position (Undo restores older model revisions).
+export function refreshHistoryDirty(state) {
+  state.persistence.dirty = state.history.position !== state.history.savedPosition ||
+    state.history.savedRevision !== state.persistence.lastSavedRevision;
+}
+
+export function markSaved(state, revision = state.document.revision ?? 0, {historyPosition=state.history.position}={}) {
+  if(state.history.transaction)throw new Error('Cannot save an active history transaction');
+  if(!Number.isSafeInteger(revision)||revision<0)throw new Error('Invalid saved revision');
+  if(!Number.isSafeInteger(historyPosition)||historyPosition<0||historyPosition>=state.history.nextPosition)throw new Error('Invalid saved history position');
+  state.history.savedPosition = historyPosition;
+  state.history.savedRevision = revision;
+  state.history.coalesceEpoch++;
   state.persistence.saving = false;
   state.persistence.error = null;
   state.persistence.lastSavedRevision = revision;
+  refreshHistoryDirty(state);
 }

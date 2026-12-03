@@ -158,6 +158,39 @@ EXACT_TESTS['EDT-042'] += SAVE_TESTS
 EXACT_TESTS['EDT-043'] = ['public/editor-v2/tests/inspector-richtext.test.js','tests/browser/editor-inspector-richtext-controls.test.js','tests/browser/editor-richtext-nested-paste.test.js']
 EXACT_SOURCES['EDT-044'] += ['public/editor-v2/core/viewport-width.js','public/editor-v2/core/viewport-width.d.ts']
 EXACT_TESTS['EDT-044'] = ['tests/editor-preferences-route.test.js','tests/browser/editor-workspace-appearance.test.js','public/editor-v2/tests/viewport-size.test.js']
+# 2026-12-03 follow-up: transactional history, geometry, recovery, effects,
+# reusable component archive/restore, anchor interaction and native Rich Text tables.
+ADDITIVE_EDITOR_TESTS = set()
+def add_editor_scope(requirements, sources, tests):
+    for requirement in requirements:
+        EXACT_SOURCES.setdefault(requirement, list(SOURCES['EDT'])).extend(sources)
+        if requirement not in EXACT_TESTS:
+            ADDITIVE_EDITOR_TESTS.add(requirement)
+        EXACT_TESTS.setdefault(requirement, ['public/editor-v2/tests/core.test.js']).extend(tests)
+add_editor_scope(['EDT-001','EDT-002','EDT-003','EDT-004','EDT-005','EDT-006'],
+    ['public/editor-v2/core/commands.js','public/editor-v2/core/state.js'],
+    ['public/editor-v2/tests/command-history-regression.test.js'])
+add_editor_scope(['EDT-007','EDT-008','EDT-009','EDT-010','EDT-037'],
+    ['public/editor-v2/core/canvas-resize-geometry.js','public/editor-v2/core/canvas-alignment.js','public/editor-v2/app.js','public/editor-v2/index.html'],
+    ['public/editor-v2/tests/canvas-alignment.test.js','tests/browser/editor-canvas-resize-geometry.test.js','tests/browser/editor-canvas-keyboard-move.test.js'])
+add_editor_scope(['EDT-015'],
+    ['src/routes/admin/editor-components.ts','public/editor-v2/ui/component-library.js','public/editor-v2/component-library.css'],
+    ['tests/editor-components-routes.test.js','tests/browser/editor-component-library.test.js'])
+add_editor_scope(['EDT-021','EDT-022','EDT-023','EDT-024','EDT-034'],
+    ['public/editor-v2/core/background-gradient.js','public/editor-v2/core/property-values.js','public/editor-v2/core/background-asset.js','public/editor-v2/core/style-snapshot.js','public/editor-v2/ui/property-controls.js'],
+    ['public/editor-v2/tests/visual-effects.test.js','tests/browser/editor-custom-visual-effects.test.js'])
+add_editor_scope(['EDT-027','EDT-029','EDT-030','EDT-031','EDT-042'],
+    ['public/editor-v2/core/local-draft-recovery.js','public/editor-v2/app.js','src/routes/admin/editor.ts'],
+    ['public/editor-v2/tests/local-draft-recovery.test.js','tests/browser/editor-local-draft-recovery.test.js','tests/f0-3-route-integration.test.js'])
+add_editor_scope(['EDT-019','EDT-033'],
+    ['src/core/editor-publication.ts','src/routes/admin/editor.ts','src/routes/admin/pages.ts'],
+    ['tests/f0-3-route-integration.test.js'])
+add_editor_scope(['EDT-039','EDT-040'],
+    ['public/editor-v2/core/page-interactions.js','public/editor-v2/core/authored-content.js','public/editor-v2/ui/page-interaction-controls.js','public/editor-v2/editor-motion.css'],
+    ['tests/browser/editor-page-anchor.test.js'])
+add_editor_scope(['EDT-043'],
+    ['public/editor-v2/core/richtext-table-grid.js','public/editor-v2/core/richtext-table-operations.js','src/core/editor-validation.ts','public/assets/page-renderer.js'],
+    ['public/editor-v2/tests/richtext-tables.test.js','tests/editor-richtext-table-validation.test.js','tests/browser/editor-richtext-table-operations.test.js'])
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():
@@ -196,7 +229,7 @@ def build(root=ROOT):
         implementation = EXACT_SOURCES.get(row['id'], SOURCES.get(prefix,[])) if partial else []
         default_tests = sorted({str(p.relative_to(root)) for g in TEST_GLOBS.get(prefix,[]) for p in root.glob(g) if p.is_file()})
         tests = EXACT_TESTS.get(row['id'], default_tests) if partial else []
-        if partial and row['id'] in ['EDT-013','EDT-015','EDT-019','EDT-020','DYN-002','DYN-005','DYN-006','DYN-007']:
+        if partial and (row['id'] in ADDITIVE_EDITOR_TESTS or row['id'] in ['EDT-013','EDT-015','EDT-019','EDT-020','DYN-002','DYN-005','DYN-006','DYN-007']):
             tests = list(dict.fromkeys(default_tests + tests))
         features.append({**row,'surface':cells[1],'owner':cells[2],'positive_acceptance':cells[3],
           'negative_acceptance':cells[4],'dependencies':cells[5],'contract_source':source,

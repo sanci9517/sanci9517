@@ -32,3 +32,9 @@
     animation: none !important;
   }
 }
+
+/* The public shell uses a sticky header. Keep both native #links and typed
+   anchor jumps readable rather than scrolling the destination behind it. */
+:where(.content-canvas [data-page-node-id][id]) {
+  scroll-margin-block-start: 6rem;
+}

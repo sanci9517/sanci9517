@@ -104,14 +104,15 @@ import {validateInspectorStyleContract} from '../core/inspector-style-contract.j
 import {normalizeResponsive,resolveResponsiveValue,hasResponsiveOverride,setResponsiveValue,resetResponsiveValue} from '../core/responsive.js?v=20261122-edt024-responsive-prototype-safety-v1';
 import {describeResponsiveOrigin} from '../ui/responsive-origin.js';
 
-test('custom single-layer shadows use bounded component fields and survive style snapshots',()=>{
+test('custom shadow stacks use bounded component fields and survive style snapshots',()=>{
   const property=getProperty('shadow.box');
-  assert.equal(getInspectorValueContract(property).singleLayer,true);
+  assert.equal(getInspectorValueContract(property).singleLayer,false);
+  assert.equal(getInspectorValueContract(property).maxLayers,4);
   assert.deepEqual(parseInspectorShadow('0 8px 24px #0005'),{x:0,y:8,blur:24,spread:0,color:'#0005',inset:false});
   const custom=formatInspectorShadow({x:'-7.5',y:'2',blur:'18',spread:'-3',color:'#12345678',inset:true});
   assert.equal(custom,'inset -7.5px 2px 18px -3px #12345678');
   assert.equal(normalizeInspectorValue(property,custom),custom);
-  for(const unsafe of ['0 0 -1px #000','0 0 257px #000','513px 0 0 #000','0 0 1px 257px #000','0 0 1px red','0 0 1px #000, 0 0 3px #000','0 0 1px url(/private)','0 0 1px #000; color: red'])assert.throws(()=>normalizeInspectorValue(property,unsafe));
+  for(const unsafe of ['0 0 -1px #000','0 0 257px #000','513px 0 0 #000','0 0 1px 257px #000','0 0 1px red','0 0 1px #000, 0 0 3px #invalid','0 0 1px url(/private)','0 0 1px #000; color: red'])assert.throws(()=>normalizeInspectorValue(property,unsafe));
   assert.throws(()=>formatInspectorShadow({x:'',y:0,blur:0,spread:0,color:'#000',inset:false}));
   const state=createEditorState(createDocument());
   execute(state,{type:'element.add',payload:{type:'text',parentId:activePage(state).rootId}});

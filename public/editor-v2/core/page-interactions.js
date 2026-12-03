@@ -1,11 +1,27 @@
+import {effectiveAnchorId} from './accessibility.js?v=20261203-editor-functional-batch-v1';
+
 // A deliberately small, declarative page-action registry. Page actions are
 // saved with the Page Model; they are not JavaScript and cannot invoke the
 // separate server-side automation/workflow engine.
+export const PAGE_ANCHOR_TARGET_TYPES = Object.freeze(['heading','text','richtext','quote','image','section','container','row','columns','flex','grid','stack','group','slot','card','panel','footer','navbar','menu','sidebar','absolute','sticky','overlay','component','custom','tabs','accordion','dropdown','table','list','gallery','carousel']);
+const RESERVED_ANCHOR_IDS = new Set(['content-canvas','page-title','page-description','public-menu']);
+export function isPageActionAnchorId(id) {
+  return typeof id==='string' && /^[A-Za-z][A-Za-z0-9_-]{0,79}$/.test(id) && !RESERVED_ANCHOR_IDS.has(id);
+}
+// Reference a node, not an arbitrary selector or URL. Renaming a target ID
+// keeps its Page Action connected; legacy duplicate IDs remain ineligible.
+export function pageActionAnchorForTarget(target, nodes) {
+  if(target?.metadata?.contentVersion!==1||!PAGE_ANCHOR_TARGET_TYPES.includes(target.type)||target.accessibility?.decorative===true)return '';
+  const anchor=effectiveAnchorId(target);
+  if(!isPageActionAnchorId(anchor)||Object.values(nodes??{}).some(other=>other?.id!==target.id&&effectiveAnchorId(other)===anchor))return '';
+  return anchor;
+}
 export const PAGE_ACTIONS = Object.freeze({
   // A successful Form submission may continue with a safe same-page result
   // action. These are editor/schema capabilities; execution still belongs to
   // the public form lifecycle and must not run for invalid or failed posts.
   'scroll-to': Object.freeze({ label: 'Ugrás egy elemhez', events: Object.freeze(['click', 'focus']), formEvents: Object.freeze(['submit']), targetTypes: null, indexKey: null }),
+  'jump-to-anchor': Object.freeze({ label: 'Ugrás azonosítós horgonyhoz', events: Object.freeze(['click']), formEvents: Object.freeze(['submit']), targetTypes: PAGE_ANCHOR_TARGET_TYPES, indexKey: null }),
   'select-tab': Object.freeze({ label: 'Fül kiválasztása', events: Object.freeze(['click', 'focus', 'hover', 'load', 'timer']), formEvents: Object.freeze(['submit']), targetTypes: Object.freeze(['tabs']), indexKey: 'itemIndex' }),
   'select-carousel-slide': Object.freeze({ label: 'Dia kiválasztása', events: Object.freeze(['click', 'focus']), targetTypes: Object.freeze(['carousel']), indexKey: 'itemIndex' }),
   'open-disclosure': Object.freeze({ label: 'Lenyitható rész megnyitása', events: Object.freeze(['click', 'focus']), targetTypes: Object.freeze(['accordion', 'dropdown']), indexKey: 'itemIndex' }),
@@ -56,6 +72,9 @@ export function normalizePageInteractions(value, sourceNode, nodes) {
   }
   if (definition.targetTypes && (!definition.targetTypes.includes(target.type) || record.action === 'select-carousel-slide' && target.metadata?.contentVersion !== 1)) {
     invalid('A kiválasztott művelet nem használható ezen az elemen.');
+  }
+  if (record.action === 'jump-to-anchor' && !pageActionAnchorForTarget(target, nodes)) {
+    invalid('A horgony céljának egyedi, látható oldalbeli azonosítóra van szüksége.');
   }
   const normalized = { schemaVersion: 1, event: record.event, action: record.action, targetId };
   if (definition.indexKey) {

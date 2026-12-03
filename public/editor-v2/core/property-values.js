@@ -1,6 +1,7 @@
-import { validatedLinkHref } from './richtext-links.js?v=20261203-editor-save-workspace-v1';
+import {parseInspectorGradient,formatInspectorGradient,MAX_GRADIENT_STOPS} from './background-gradient.js?v=20261203-editor-pro-authoring-v1';
+import { validatedLinkHref } from './richtext-links.js?v=20261203-editor-pro-authoring-v1';
 import {parseTokenReference,compatibleTokens} from './design-tokens.js';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261203-editor-save-workspace-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261203-editor-pro-authoring-v1';
 /*
  * Typed Inspector value validation. This module deliberately covers only the
  * controls the current Canvas/Renderer property map can actually consume.
@@ -54,6 +55,23 @@ export function formatInspectorShadow(shadow) {
   return `${shadow.inset?'inset ':''}${lengths.join(' ')} ${shadow.color}`;
 }
 
+// A stack remains one canonical style property and one undoable command.
+// GrapesJS PropertyStack (BSD-3-Clause) informed the independent layer
+// add/remove/reorder interface; this bounded parser stores only safe CSS.
+export const MAX_INSPECTOR_SHADOW_LAYERS=4;
+export function parseInspectorShadows(raw) {
+  if(raw==='none')return [];
+  if(typeof raw!=='string'||raw.length>1024)return null;
+  const parts=raw.split(',').map(part=>part.trim());
+  if(!parts.length||parts.length>MAX_INSPECTOR_SHADOW_LAYERS)return null;
+  const layers=parts.map(parseInspectorShadow);
+  return layers.every(Boolean)?layers:null;
+}
+export function formatInspectorShadows(layers) {
+  if(!Array.isArray(layers)||layers.length>MAX_INSPECTOR_SHADOW_LAYERS)throw new Error('Legfeljebb 4 árnyékréteg használható.');
+  return layers.length?layers.map(formatInspectorShadow).join(', '):'none';
+}
+
 /** Native color picker uses RGB; expose the original alpha independently. */
 export function inspectorColorChannels(value) {
   if(typeof value!=='string')return null;
@@ -84,9 +102,9 @@ export function getInspectorValueContract(property) {
   const type=property.type;
   const tokens=Object.freeze(compatibleTokens(property));
   let contract;
-  if(type==='select') contract={kind:'enum',values:Object.freeze([...(property.options||[])])};
+  if(type==='select') contract=property.customGradient?{kind:'gradient',values:Object.freeze([...(property.options||[])]),maxStops:MAX_GRADIENT_STOPS,angleMin:0,angleMax:360}: {kind:'enum',values:Object.freeze([...(property.options||[])])};
   else if(type==='font') contract={kind:'enum',values:INSPECTOR_FONTS};
-  else if(type==='shadow') contract=property.key==='boxShadow'?{kind:'shadow',values:INSPECTOR_SHADOWS,singleLayer:true,bounds:INSPECTOR_SHADOW_BOUNDS,formats:Object.freeze(['hex','px','inset'])}:{kind:'enum',values:INSPECTOR_SHADOWS};
+  else if(type==='shadow') contract=property.key==='boxShadow'?{kind:'shadow',values:INSPECTOR_SHADOWS,singleLayer:false,maxLayers:MAX_INSPECTOR_SHADOW_LAYERS,bounds:INSPECTOR_SHADOW_BOUNDS,formats:Object.freeze(['hex','px','inset'])}:{kind:'enum',values:INSPECTOR_SHADOWS};
   else if(type==='number') {
     const [min,max]=numberBounds(property);
     const integer=['zIndex','order'].includes(property.key);
@@ -124,8 +142,9 @@ export function normalizeInspectorValue(property, input) {
   if(property?.id==='content.text'&&!value)return value;
   if (!value) throw new Error('Az üres érték helyett használd az Öröklés visszaállítása gombot.');
   if (type === 'select') {
-    if (!property.options?.includes(value)) throw new Error('Érvénytelen választási lehetőség.');
-    return value;
+    if (property.options?.includes(value)) return value;
+    if(property.customGradient){const gradient=parseInspectorGradient(value);if(gradient)return formatInspectorGradient(gradient);}
+    throw new Error('Érvénytelen választási lehetőség.');
   }
   if (type === 'number') {
     const number = Number(value);
@@ -166,8 +185,8 @@ export function normalizeInspectorValue(property, input) {
   }
   if (type === 'shadow') {
     if(INSPECTOR_SHADOWS.includes(value))return value;
-    if(property.key==='boxShadow'&&parseInspectorShadow(value))return value.split(/\s+/).join(' ');
-    throw new Error('Érvénytelen árnyék: egyetlen rétegben px méreteket és HEX színt használj.');
+    if(property.key==='boxShadow'&&parseInspectorShadows(value))return value.split(',').map(part=>part.trim().split(/\s+/).join(' ')).join(', ');
+    throw new Error('Érvénytelen árnyék: legfeljebb 4 rétegben px méreteket és HEX színt használj.');
   }
   if (type === 'url') return validatedLinkHref(value);
   if (type === 'text') return value;

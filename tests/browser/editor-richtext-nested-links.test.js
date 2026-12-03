@@ -72,7 +72,7 @@ test('Inspector links in list items and table cells match canvas and published p
 
     const selectText=async(selector,expected)=>{
       const blockRange=await editor.evaluate(async(el,{selector})=>{
-        const {getRichTextBlockSelection}=await import('/editor-v2/core/richtext-links.js?v=20261203-editor-save-workspace-v1');
+        const {getRichTextBlockSelection}=await import('/editor-v2/core/richtext-links.js?v=20261203-editor-pro-authoring-v1');
         const node=el.querySelector(selector);
         const text=document.createTreeWalker(node,NodeFilter.SHOW_TEXT).nextNode();
         el.focus();

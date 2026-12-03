@@ -7,10 +7,10 @@
  */
 
 import { resolveResponsiveValue } from './responsive.js?v=20261203-editor-components-responsive-v2';
-import { contentDefaults } from './authored-content.js?v=20261203-editor-save-workspace-v1';
-import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261203-editor-save-workspace-v1';
+import { contentDefaults } from './authored-content.js?v=20261203-editor-pro-authoring-v1';
+import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261203-editor-pro-authoring-v1';
 import { isAllowlistedMotionStyle } from './motion-style.js?v=20261203-editor-save-workspace-v1';
-export {legacyBackgroundColor} from './background-asset.js?v=20261203-editor-save-workspace-v1';
+export {legacyBackgroundColor} from './background-asset.js?v=20261203-editor-pro-authoring-v1';
 
 export const STYLE_MAP = Object.freeze({
   width: 'width',

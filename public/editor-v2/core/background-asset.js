@@ -1,4 +1,5 @@
-import {GRADIENTS} from './state-styles.js?v=20261203-editor-save-workspace-v1';
+import {parseInspectorGradient,formatInspectorGradient} from './background-gradient.js?v=20261203-editor-pro-authoring-v1';
+import {GRADIENTS} from './state-styles.js?v=20261203-editor-pro-authoring-v1';
 import {parseTokenReference} from './design-tokens.js';
 
 export const MEDIA_ASSET_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -64,7 +65,8 @@ export function backgroundImageValue(values, {editor=false,legacyBackground=true
     layers.push(`url("${path}")`);
   }
   const hasCanonicalImage=values?.backgroundImage!==undefined&&values.backgroundImage!==null&&values.backgroundImage!=='';
-  if(GRADIENTS.includes(values?.backgroundImage)&&values.backgroundImage!=='none')layers.push(values.backgroundImage);
+  const canonicalGradient=parseInspectorGradient(values?.backgroundImage);
+  if(canonicalGradient)layers.push(formatInspectorGradient(canonicalGradient));
   else if(!hasCanonicalImage&&legacyBackground) {
     const compound=legacyBackgroundCompound(values?.background);
     if(compound)layers.push(compound.image);

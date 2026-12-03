@@ -1,7 +1,8 @@
 /* Sanci9517 Visual Editor v2 — structured Rich Text DOM bridge. */
-import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261203-editor-save-workspace-v1';
+import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261203-editor-pro-authoring-v1';
 import { textOffsetWithin, isRichTextHardBreak } from './richtext-selection-offset.js';
-import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261203-editor-save-workspace-v1';
+import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261203-editor-pro-authoring-v1';
+import { richTextTableGrid, readRichTextTableRows, MAX_RICH_TEXT_TABLE_CELLS } from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
 export function plainTextToRichText(text=''){
   const value=String(text??'');
@@ -10,7 +11,7 @@ export function plainTextToRichText(text=''){
 
 export function richTextToPlainText(document){
   return (document?.blocks??[]).map(block=>{
-    if(block.type==='table')return (block.rows??[]).map(row=>(row.cells??[]).map(cell=>(cell.children??[]).map(x=>x.text??'').join('')).join('\t')).join('\n');
+    if(block.type==='table'){const {grid}=richTextTableGrid(block.rows);return grid.map((row,y)=>row.map((origin,x)=>origin.row===y&&origin.column===x?(origin.cell.children??[]).map(run=>run.text??'').join(''):'').join('\t')).join('\n')}
     if(block.type==='bulleted-list'||block.type==='numbered-list')return (block.items??[]).map(item=>(Array.isArray(item)?item:item.children??[]).map(x=>x.text??'').join('')).join('\n');
     return (block.children??[]).map(x=>x.text??'').join('');
   }).join('\n');
@@ -103,13 +104,22 @@ function inlineElement(inline){
   return node;
 }
 
+// Legacy malformed stored tables stay recoverable: the original model is
+// retained on a non-editable placeholder, not round-tripped as ordinary text.
+const invalidTables=new WeakMap();
 export function renderRichTextEditor(editor,documentModel){
-  editor.replaceChildren();
+  editor.replaceChildren();let tableSlots=0;
   (documentModel?.blocks??[]).forEach((block,index)=>{
     if(block.type==='table'){
       const table=document.createElement('table');table.dataset.richBlock=String(index);
+      try{const {width,height}=richTextTableGrid(block.rows);tableSlots+=width*height;if(tableSlots>MAX_RICH_TEXT_TABLE_CELLS)throw new Error('Túl sok táblázatcella.');}
+      catch{
+        const invalid=document.createElement('div');invalid.dataset.richBlock=String(index);invalid.contentEditable='false';
+        invalid.className='richtext-invalid-table';invalid.textContent='Érvénytelen táblázat – a mentett adat megmaradt. Töröld ezt a blokkot, vagy állíts vissza egy érvényes verziót.';
+        invalidTables.set(invalid,block);editor.append(invalid);return;
+      }
       const body=document.createElement('tbody');
-      for(const row of block.rows??[]){const tr=document.createElement('tr');for(const cell of row.cells??[]){const td=document.createElement(cell.header?'th':'td');if(['left','center','right','justify'].includes(cell.align))td.style.textAlign=cell.align;for(const inline of cell.children??[])td.append(inlineElement(inline));tr.append(td)}body.append(tr)}
+      for(const row of block.rows??[]){const tr=document.createElement('tr');for(const cell of row.cells??[]){const td=document.createElement(cell.header?'th':'td');if(cell.rowSpan>1)td.rowSpan=cell.rowSpan;if(cell.colSpan>1)td.colSpan=cell.colSpan;if(['left','center','right','justify'].includes(cell.align))td.style.textAlign=cell.align;for(const inline of cell.children??[])td.append(inlineElement(inline));tr.append(td)}body.append(tr)}
       table.append(body);editor.append(table);return;
     }
     if(block.type==='bulleted-list'||block.type==='numbered-list'){
@@ -201,10 +211,11 @@ export function richTextEditorToDocument(editor){
       continue;
     }
     if(el.nodeType!==1)continue;
+    if(invalidTables.has(el)){blocks.push(clone(invalidTables.get(el)));continue}
     const tag=el.tagName;
     if(tag==='TABLE'){
-      const rows=[...el.querySelectorAll('tr')].filter(row=>row.closest('table')===el).map(row=>({cells:[...row.children].filter(cell=>['TD','TH'].includes(cell.tagName)).map(cell=>({header:cell.tagName==='TH',...(['left','center','right','justify'].includes(cell.style?.textAlign)?{align:cell.style.textAlign}:{}),children:readInlines(cell)}))})).filter(row=>row.cells.length);
-      if(rows.length)blocks.push({type:'table',rows});
+      const {rows}=readRichTextTableRows(el,cell=>({header:cell.tagName==='TH',...(['left','center','right','justify'].includes(cell.style?.textAlign)?{align:cell.style.textAlign}:{}),children:readInlines(cell)}));
+      blocks.push({type:'table',rows});
       continue;
     }
     if(tag==='UL'||tag==='OL'){

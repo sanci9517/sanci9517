@@ -12,6 +12,7 @@ import {
   snapCanvasValueToGrid,
   writeCanvasAlignmentPreferences
 } from '../core/canvas-alignment.js';
+import {canvasResizeAxis,canvasResizeBounds,constrainCanvasResize} from '../core/canvas-resize-geometry.js';
 
 test('canvas alignment preferences are safe, owner-scoped, bounded, and resettable',()=>{
   assert.deepEqual(normalizeCanvasAlignmentPreferences(null),CANVAS_ALIGNMENT_DEFAULTS);
@@ -108,4 +109,31 @@ test('canvas movement rejects orphaned, cyclic, or stale hierarchy references',(
   assert.equal(hasValidCanvasParent({...valid,nodes:{...valid.nodes,parent:{...parent,children:[]}}},child),false);
   const cyclic={id:'parent',parentId:'child',children:['child']};
   assert.equal(hasValidCanvasParent({...valid,nodes:{root,parent:cyclic,child:{...child,parentId:'parent'}}},child),false);
+});
+
+
+test('canvas resize bounds prioritize author CSS min/max over the gesture floor',()=>{
+  assert.deepEqual(canvasResizeBounds({minWidth:80,maxWidth:120,minHeight:60,maxHeight:12}),{width:{min:80,max:120},height:{min:60,max:60}},'CSS min wins conflicting authored max');
+  assert.deepEqual(canvasResizeBounds({maxWidth:12,maxHeight:10}),{width:{min:12,max:12},height:{min:10,max:10}},'small authored max is not silently overridden');
+  const bounds={minWidth:96,maxWidth:156,minHeight:64,maxHeight:104};
+  assert.deepEqual(constrainCanvasResize({width:200,height:1,constraints:bounds}),{width:156,height:64,ratioPreserved:false});
+  assert.deepEqual(constrainCanvasResize({width:-8,height:-9}),{width:24,height:24,ratioPreserved:false});
+});
+
+test('proportional corner resize intersects both dimensions and supports either driving axis',()=>{
+  const constraints={minWidth:96,maxWidth:156,minHeight:64,maxHeight:104};
+  assert.equal(canvasResizeAxis({startWidth:120,startHeight:80,width:150,height:81}),'width');
+  assert.equal(canvasResizeAxis({startWidth:120,startHeight:80,width:121,height:100}),'height');
+  assert.deepEqual(constrainCanvasResize({width:250,height:80,ratio:1.5,axis:'width',constraints}),{width:156,height:104,ratioPreserved:true});
+  assert.deepEqual(constrainCanvasResize({width:120,height:50,ratio:1.5,axis:'height',constraints}),{width:96,height:64,ratioPreserved:true});
+  assert.deepEqual(constrainCanvasResize({width:100,height:100,ratio:2,axis:'height',constraints:{maxWidth:100,minHeight:100}}),{width:100,height:100,ratioPreserved:false},'incompatible constraints win over a ratio that cannot be preserved');
+});
+
+test('proportional snapping uses only the driving axis and bounded guide matches stay truthful',()=>{
+  const candidates=[{nodeId:'a',rect:{left:152,top:101,right:200,bottom:151}}];
+  const locked=resolveCanvasResizeSize({width:149,height:99.333,targetRect:{left:0,top:0,right:149,bottom:99.333},candidates,ratio:1.5,axis:'width'});
+  assert.equal(locked.width,152);assert.ok(Math.abs(locked.width/locked.height-1.5)<.0001);
+  assert.equal(locked.snapSource.x,'guide');assert.equal(locked.snapSource.y,null);assert.equal(locked.guides.y,null);
+  const bounded=resolveCanvasResizeSize({width:149,height:99,targetRect:{left:0,top:0,right:149,bottom:99},candidates,constraints:{maxWidth:150},ratio:1.5,axis:'width'});
+  assert.deepEqual([bounded.width,bounded.height],[150,100]);assert.equal(bounded.guides.x,null);assert.equal(bounded.snapSource.x,null,'a guide beyond author max cannot be reached');
 });

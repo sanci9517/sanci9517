@@ -33,7 +33,7 @@ test('a one-slide authored carousel exposes no-op-free controls and leaves arrow
   }
   if(url.pathname==='/harness.js'){
    res.setHeader('content-type','text/javascript');
-   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261203-editor-save-workspace-v1';initContentInteractions(document.querySelector('#page-content'));");
+   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261203-editor-pro-authoring-v1';initContentInteractions(document.querySelector('#page-content'));");
   }
   const file=resolve(publicRoot,'.'+url.pathname);
   if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
@@ -84,7 +84,7 @@ test('a multi-slide authored carousel keeps button and keyboard navigation activ
   }
   if(url.pathname==='/harness.js'){
    res.setHeader('content-type','text/javascript');
-   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261203-editor-save-workspace-v1';initContentInteractions(document.querySelector('#page-content'));");
+   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261203-editor-pro-authoring-v1';initContentInteractions(document.querySelector('#page-content'));");
   }
   const file=resolve(publicRoot,'.'+url.pathname);
   if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
@@ -267,7 +267,7 @@ test('public structured tabs and Accordion work through mobile-emulated touch',a
   }
   if(url.pathname==='/harness.js'){
    res.setHeader('content-type','text/javascript');
-   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261203-editor-save-workspace-v1';initContentInteractions(document.querySelector('#page-content'));");
+   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261203-editor-pro-authoring-v1';initContentInteractions(document.querySelector('#page-content'));");
   }
   const file=resolve(publicRoot,'.'+url.pathname);
   if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
@@ -387,7 +387,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  editor.setDefaultTimeout(15000);viewer.setDefaultTimeout(15000);
  const errors=[];editor.on('pageerror',e=>errors.push('editor:'+e.message));viewer.on('pageerror',e=>errors.push('public:'+e.message));
  await editor.goto(base+'/editor-v2/index.html');
- const appScriptUrl=new URL(await editor.locator('script[type="module"][src*="/editor-v2/app.js?v=20261203-editor-save-workspace-v1"]').getAttribute('src'),base);
+ const appScriptUrl=new URL(await editor.locator('script[type="module"][src*="/editor-v2/app.js?v=20261203-editor-pro-authoring-v1"]').getAttribute('src'),base);
  assert.ok(appScriptUrl.searchParams.get('v'),'the Editor entry module is cache-busted so browsers load updated runtime imports');
  const select=async id=>{
   await editor.locator('.node[data-node-id="'+id+'"]').evaluate(el=>el.click());

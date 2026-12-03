@@ -1,6 +1,7 @@
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js';
-import { normalizePageInteractions } from './page-interactions.js?v=20261203-editor-save-workspace-v1';
+import { normalizePageInteractions } from './page-interactions.js?v=20261203-editor-pro-authoring-v1';
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_CHILD_REFERENCE_COUNT, hasExcessPageNodes, hasExcessPageChildReferences } from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
+import { validateRichTextTables } from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
 /*
  * Sanci9517 Visual Editor v2 — Page Model schema
@@ -184,6 +185,7 @@ export function normalizeRichText(value) {
   if (value.type !== RICH_TEXT_TYPE) throw new Error('Invalid Rich Text document type');
   if (!Array.isArray(value.blocks) || value.blocks.length === 0) throw new Error('Rich Text blocks are required');
 
+  validateRichTextTables(value);
   const blocks = value.blocks.map((block) => {
     if (!block || typeof block !== 'object' || !RICH_TEXT_BLOCK_TYPES.has(block.type)) {
       throw new Error('Invalid Rich Text block type');
@@ -199,19 +201,13 @@ export function normalizeRichText(value) {
       };
     }
     if (block.type === 'table') {
-      if (!Array.isArray(block.rows) || block.rows.length === 0 || block.rows.length > 100) {
-        throw new Error('Table rows must contain between 1 and 100 rows');
-      }
-      const rows = block.rows.map((row) => {
-        if (!row || !Array.isArray(row.cells) || row.cells.length === 0 || row.cells.length > 24) {
-          throw new Error('Table rows must contain between 1 and 24 cells');
-        }
-        return { cells: row.cells.map((cell) => ({
-          header: Boolean(cell?.header),
-          ...(['left', 'center', 'right', 'justify'].includes(cell?.align) ? { align: cell.align } : {}),
-          children: normalizeRichTextInlineChildren(cell?.children)
-        })) };
-      });
+      const rows = block.rows.map(row => ({cells:row.cells.map(cell => ({
+        header: Boolean(cell.header),
+        ...(['left', 'center', 'right', 'justify'].includes(cell.align) ? { align: cell.align } : {}),
+        ...(cell.rowSpan>1?{rowSpan:cell.rowSpan}:{}),
+        ...(cell.colSpan>1?{colSpan:cell.colSpan}:{}),
+        children: normalizeRichTextInlineChildren(cell.children)
+      }))}));
       return { type: 'table', rows };
     }
     return {

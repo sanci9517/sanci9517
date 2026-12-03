@@ -1,5 +1,6 @@
-import {normalizeRichText} from './schema.js?v=20261203-editor-save-workspace-v1';
-import {renderRichTextEditor,richTextToPlainText} from './richtext-engine.js?v=20261203-editor-save-workspace-v1';
+import {normalizeRichText} from './schema.js?v=20261203-editor-pro-authoring-v1';
+import {renderRichTextEditor,richTextToPlainText,richTextEditorToDocument} from './richtext-engine.js?v=20261203-editor-pro-authoring-v1';
+import {validateRichTextTables} from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
 /**
  * Insert a sanitized Rich Text document at the active native selection.
@@ -80,16 +81,21 @@ export function pasteRichTextDocument(editor,documentModel){
   // an editable LI/TD/TH and must never receive arbitrary paragraph markup.
   const structuralAncestor=container=>{
     const element=container?.nodeType===Node.ELEMENT_NODE?container:container?.parentElement;
-    const structure=element?.closest('ul,ol,table');
+    const structure=element?.closest('ul,ol,table,.richtext-invalid-table');
     return structure&&editor.contains(structure)?structure:null;
   };
   if(structuralAncestor(range.startContainer)||structuralAncestor(range.endContainer)){
     throw new Error('A lista vagy táblázat szerkezetén kívülre eső kurzorhely nem szerkeszthető. Válassz egy szövegrészt vagy cellát.');
   }
   if(!range.collapsed&&[...editor.children].some(block=>
-    ['UL','OL','TABLE'].includes(block.tagName)&&range.intersectsNode(block))){
+    (['UL','OL','TABLE'].includes(block.tagName)||block.classList.contains('richtext-invalid-table'))&&range.intersectsNode(block))){
     throw new Error('A kijelölés listát vagy táblázatot is érint. A beillesztéshez jelölj ki csak szövegbekezdéseket; a strukturált elem változatlan maradt.');
   }
+
+  // A new top-level table's logical cells add to the existing document.
+  // Existing table blocks cannot be removed by this paste path, so preflight
+  // the combined grid budget before deleting or inserting any DOM nodes.
+  validateRichTextTables({blocks:[...richTextEditorToDocument(editor).blocks,...model.blocks]});
 
   const topLevel=node=>{
     let current=node?.nodeType===Node.ELEMENT_NODE?node:node?.parentElement;

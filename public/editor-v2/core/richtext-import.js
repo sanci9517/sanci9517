@@ -1,6 +1,7 @@
-import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261203-editor-save-workspace-v1';
-import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261203-editor-save-workspace-v1';
+import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261203-editor-pro-authoring-v1';
+import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261203-editor-pro-authoring-v1';
 import { parseTableTsv } from './table-tsv.js';
+import { readRichTextTableRows } from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
 const MAX_CLIPBOARD_CHARS = 250_000;
 const MAX_IMPORT_DOM_NODES = 20_000;
@@ -175,10 +176,6 @@ function blockAlign(element) {
   return ['left', 'center', 'right', 'justify'].includes(align.toLowerCase()) ? align.toLowerCase() : undefined;
 }
 
-function directRows(table) {
-  return [...table.querySelectorAll('tr')].filter(row => row.closest('table') === table);
-}
-
 function assertClipboardTreeBudget(root) {
   const pending = [{node: root, depth: 0}];
   let visited = 0;
@@ -198,50 +195,19 @@ function assertClipboardTreeBudget(root) {
 }
 
 function htmlTable(table, budget, inherited, inheritedLink, inheritedAlign) {
-  const sourceRows = directRows(table);
-  if (sourceRows.length > MAX_TABLE_ROWS) {
-    throw new Error(`A beillesztett táblázat legfeljebb ${MAX_TABLE_ROWS} sort tartalmazhat.`);
-  }
-  // Row/column occupancy (as in ProseMirror Tables' MIT-licensed TableMap
-  // approach) prevents merged Office cells from shifting later data. v1's
-  // Page Model has no merge attributes: preserve each source cell once in its
-  // top-left position and use empty, unmerged placeholders for covered slots.
-  // This bounded rectangular expansion happens before editor DOM mutation;
-  // overlapping or out-of-range source grids are rejected rather than lossy.
-  const covered = Symbol('merged cell placeholder');
-  const grid=sourceRows.map(()=>Array(MAX_TABLE_COLUMNS).fill(null));
   const tableContext=styleFor(table,inherited);
   const tableAlign=blockAlign(table)||inheritedAlign;
-  let width=0;
-  for(let rowIndex=0;rowIndex<sourceRows.length;rowIndex++){
-    const row=sourceRows[rowIndex],group=row.parentElement;
-    let groupEnd=rowIndex+1;
-    while(groupEnd<sourceRows.length&&sourceRows[groupEnd].parentElement===group)groupEnd++;
+  const {rows,grid}=readRichTextTableRows(table,(cell,row)=>{
+    const group=row.parentElement;
     const groupContext=group&&group!==table?styleFor(group,tableContext):tableContext;
     const rowContext=styleFor(row,groupContext);
-    const rowAlign=blockAlign(row)||(group&&group!==table?blockAlign(group):null)||tableAlign;
-    let column=0;
-    for(const cell of [...row.children].filter(cell=>['TD','TH'].includes(cell.tagName))){
-      while(column<MAX_TABLE_COLUMNS&&grid[rowIndex][column]!==null)column++;
-      const columnSpan=cell.colSpan;
-      const rowSpan=cell.rowSpan===0?groupEnd-rowIndex:Math.min(cell.rowSpan,groupEnd-rowIndex);
-      if(column+columnSpan>MAX_TABLE_COLUMNS)throw new Error(`A beillesztett táblázat legfeljebb ${MAX_TABLE_COLUMNS} oszlopot tartalmazhat.`);
-      if(cell.rowSpan>MAX_TABLE_ROWS)throw new Error(`A beillesztett táblázat legfeljebb ${MAX_TABLE_ROWS} sort tartalmazhat.`);
-      for(let y=rowIndex;y<rowIndex+rowSpan;y++)for(let x=column;x<column+columnSpan;x++){
-        if(grid[y][x]!==null)throw new Error('A beillesztett táblázat összevont cellái átfedik egymást. Javítsd a forrás táblázatot az adatok eltolódásának elkerüléséhez.');
-        grid[y][x]=covered;
-      }
-      const align=blockAlign(cell)||rowAlign;
-      grid[rowIndex][column]={header:cell.tagName==='TH',...(align?{align}:{}),children:readInlineNodes(cell,rowContext,inheritedLink,budget)};
-      column+=columnSpan;width=Math.max(width,column);
-    }
-  }
-  if(!width)return null;
-  // A tiny colspan/rowspan source can otherwise amplify into thousands of
-  // synthetic cells per table and bypass the aggregate inline-run budget.
-  if(budget.tableCells+sourceRows.length*width>MAX_TABLE_CELLS)throw new Error(`A beillesztett tartalom legfeljebb ${MAX_TABLE_CELLS} táblázatcellát tartalmazhat.`);
-  budget.tableCells+=sourceRows.length*width;
-  const rows=grid.map(row=>({cells:row.slice(0,width).map(cell=>cell===null||cell===covered?{header:false,children:[{type:'text',text:'',marks:[]}]}:cell)}));
+    const align=blockAlign(cell)||blockAlign(row)||(group&&group!==table?blockAlign(group):null)||tableAlign;
+    return {header:cell.tagName==='TH',...(align?{align}:{}),children:readInlineNodes(cell,rowContext,inheritedLink,budget)};
+  });
+  // Count every covered slot, not just physical cells. A tiny merged source
+  // must not bypass the clipboard's bounded aggregate grid limit.
+  budget.tableCells+=grid.width*grid.height;
+  if(budget.tableCells>MAX_TABLE_CELLS)throw new Error(`A beillesztett tartalom legfeljebb ${MAX_TABLE_CELLS} táblázatcellát tartalmazhat.`);
   return {type:'table',rows};
 }
 

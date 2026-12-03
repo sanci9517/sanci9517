@@ -1,5 +1,6 @@
-import {GRADIENTS} from './state-styles.js?v=20261203-editor-save-workspace-v1';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261203-editor-save-workspace-v1';
+import {parseInspectorGradient} from './background-gradient.js?v=20261203-editor-pro-authoring-v1';
+import {parseInspectorShadows} from './property-values.js?v=20261203-editor-pro-authoring-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261203-editor-pro-authoring-v1';
 /*
  * A deliberately narrow, versioned appearance snapshot. Content, element
  * size, position and container layout are not part of this clipboard: applying
@@ -50,9 +51,9 @@ function pickProperties(source) {
   const picked = {};
   for (const key of STYLE_SNAPSHOT_PROPERTIES) {
     const value = source?.[key];
-    if(key==='backgroundImage'&&!GRADIENTS.includes(value))continue;
+    if(key==='backgroundImage'&&value!=='none'&&!parseInspectorGradient(value))continue;
     if(key==='backgroundAssetId'&&!(value==='none'||typeof value==='string'&&MEDIA_ASSET_ID.test(value)))continue;
-    if (typeof value === 'string' && value.length <= 256) picked[key] = value;
+    if (typeof value === 'string' && (value.length <= 256||(key==='boxShadow'&&parseInspectorShadows(value)))) picked[key] = value;
     else if (typeof value === 'number' && Number.isFinite(value)) picked[key] = String(value);
   }
   return picked;

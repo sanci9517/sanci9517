@@ -29,3 +29,11 @@
 .component-library .component-library-danger { color:#fecaca; border-color:#fca5a5; }
 .component-library .component-library-confirm { border-color:#facc15; background:#302817; color:#fef3c7; font-size:12px; line-height:1.4; }
 .component-library .component-library-confirm button { border-color:#facc15; }
+.component-library .component-library-actions button[aria-pressed="true"] { background:#203755; border:2px solid #93c5fd; }
+.component-library .component-library-active-actions { display:grid; gap:8px; min-width:0; }
+.component-library .component-library-structure { min-width:0; border:1px solid #475569; border-radius:6px; padding:6px; color:#cbd5e1; font-size:12px; }
+.component-library .component-library-structure summary { cursor:pointer; box-sizing:border-box; padding:8px 4px; min-height:44px; }
+.component-library .component-library-structure summary:focus-visible { outline:2px solid #93c5fd; outline-offset:2px; }
+.component-library .component-library-structure-list { display:grid; gap:4px; max-height:240px; overflow:auto; list-style:none; margin:4px 0 0; padding:0; }
+.component-library .component-library-structure-list li { display:grid; gap:2px; margin-inline-start:calc(var(--component-depth,0) * 5px); border-inline-start:2px solid #64748b; padding:5px 6px; overflow-wrap:anywhere; }
+.component-library .component-library-structure-list small { font-size:11px; color:#b9c9df; }

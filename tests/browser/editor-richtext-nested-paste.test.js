@@ -201,18 +201,26 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
       el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));
     },mergedHtml);
     const tableRows=async locator=>locator.evaluate(el=>[...el.querySelectorAll('tr')].map(tr=>[...tr.children].map(cell=>cell.textContent)));
-    const expectedMerged=[['Bevételek','','Év'],['Csoport','Első\nMásodik','2026'],['','B','2027']];
+    const expectedMerged=[['Bevételek','Év'],['Csoport','Első\nMásodik','2026'],['B','2027']];
     assert.deepEqual(await tableRows(editor.locator('table').last()),expectedMerged);
     assert.deepEqual(await tableRows(canvas.locator('table').last()),expectedMerged);
+    const assertNativeSpans=async table=>{
+      assert.equal(await table.locator('tr').nth(0).locator('th').first().getAttribute('colspan'),'2');
+      assert.equal(await table.locator('tr').nth(1).locator('td').first().getAttribute('rowspan'),'2');
+      assert.equal(await table.locator('td,th').count(),7,'native merged cells do not create placeholder DOM cells');
+    };
+    await assertNativeSpans(editor.locator('table').last());await assertNativeSpans(canvas.locator('table').last());
     assert.equal(await editor.locator('table').last().locator('th').first().evaluate(el=>el.style.textAlign),'center');
     assert.equal(await editor.locator('table').last().locator('strong').textContent(),'Második');
     assert.equal(posts.length,priorPostCount,'both clipboard operations remain local until Save');
     await page.locator('#save').evaluate(button=>button.click());
     await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
     assert.equal(posts.length,priorPostCount+1);assert.equal(posts.at(-1).publish,false);
-    assert.equal(JSON.stringify(published),priorPublished,'Save must not publish the expanded table or inline fragment');
+    assert.equal(JSON.stringify(published),priorPublished,'Save must not publish the merged table or inline fragment');
     const saved=draft.pages[pageId].nodes[nodeId].props.richText;
     assert.deepEqual(saved.blocks.at(-1).rows.map(row=>row.cells.map(cell=>cell.children.map(run=>run.text).join(''))),expectedMerged);
+    assert.equal(saved.blocks.at(-1).rows[0].cells[0].colSpan,2);
+    assert.equal(saved.blocks.at(-1).rows[1].cells[0].rowSpan,2);
     const savedParagraph=saved.blocks.find(block=>block.type==='paragraph');
     assert.equal(savedParagraph.children.map(run=>run.text).join(''),mixedText);
     assert.equal(savedParagraph.children.find(run=>run.link)?.link.href,'/p/schedule');
@@ -221,6 +229,7 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
     await page.evaluate(()=>window.sanciEditor?.openPanel?.('right'));
     await page.locator('.inspector-tabs button').nth(1).evaluate(button=>button.click());await editor.waitFor();
     assert.deepEqual(await tableRows(editor.locator('table').last()),expectedMerged);
+    await assertNativeSpans(editor.locator('table').last());
     assert.equal(await editor.locator('p').textContent(),mixedText);
     await page.locator('#publish').evaluate(button=>button.click());
     await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');
@@ -232,13 +241,14 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
     assert.equal(await latestOutput.locator('p a').getAttribute('href'),'/p/schedule');
     assert.equal(await latestOutput.locator('p a').count(),1);
     assert.deepEqual(await tableRows(latestOutput.locator('table').last()),expectedMerged);
+    await assertNativeSpans(latestOutput.locator('table').last());
     assert.equal(await latestOutput.locator('table').last().locator('strong').textContent(),'Második');
     assert.equal(await latestOutput.locator('table').last().locator('a').getAttribute('href'),'/p/report');
     await latestPublic.close();
 
     // Inserting at the editor root boundary must not replace the first UL.
     const rootInsert=await editor.evaluate(async el=>{
-      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261203-editor-save-workspace-v1');
+      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261203-editor-pro-authoring-v1');
       const native=window.getSelection(),range=document.createRange();
       range.setStart(el,0);range.collapse(true);
       native.removeAllRanges();native.addRange(range);
@@ -258,8 +268,8 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
     // Two imported blocks intentionally remain separate, unlike one inline
     // fragment. Check the pure shared paste engine without touching the draft.
     const multi=await page.evaluate(async()=>{
-      const {renderRichTextEditor}=await import('/editor-v2/core/richtext-engine.js?v=20261203-editor-save-workspace-v1');
-      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261203-editor-save-workspace-v1');
+      const {renderRichTextEditor}=await import('/editor-v2/core/richtext-engine.js?v=20261203-editor-pro-authoring-v1');
+      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261203-editor-pro-authoring-v1');
       const host=document.createElement('div');host.contentEditable='true';
       document.body.append(host);
       renderRichTextEditor(host,{schemaVersion:1,type:'richtext-document',blocks:[
@@ -283,8 +293,8 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
     // or list in the middle. Both Inspector mobile/desktop browser paths share
     // this production paste engine; use isolated DOM to avoid modifying draft.
     const crossStructure=await page.evaluate(async()=>{
-      const {renderRichTextEditor}=await import('/editor-v2/core/richtext-engine.js?v=20261203-editor-save-workspace-v1');
-      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261203-editor-save-workspace-v1');
+      const {renderRichTextEditor}=await import('/editor-v2/core/richtext-engine.js?v=20261203-editor-pro-authoring-v1');
+      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261203-editor-pro-authoring-v1');
       const text=value=>[{type:'text',text:value,marks:[]}];
       const host=document.createElement('div');host.contentEditable='true';
       document.body.append(host);

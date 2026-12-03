@@ -1,0 +1,67 @@
+{
+  "date": "2026-12-03",
+  "cursor": "77.44.7.D",
+  "acceptance": "OPEN / NOT CERTIFIED (scoped implementation and automated verification only)",
+  "source_parent": "e5dff735b780385602b9045b4a580981d39ff47c",
+  "canonical_master_git_blob": "31e5a1657a413b90600da7a60a23127caf8f8039",
+  "scope": [
+    {
+      "items": "EDT-001–006/027/030",
+      "change": "Own-property command admission, per-command savepoint and transactional rollback, bounded history (100 entries, 1000 actions per batch), redo and selection integrity, coalescing before eviction and acknowledged server history checkpoint independent of server revision. Failed single mutations, atomic/non-atomic failure and large/deep pages tested. New explicit document.recover-local command."
+    },
+    {
+      "items": "EDT-007–010/037",
+      "change": "Author CSS min/max and actual border-box constraints, constrained snap and truthful guides, proportional resize session toggle, Shift pointer inversion, existing keyboard 1/10px steps, actual computed browser size commit, undo/cancel/no-op protection; Touch/CDP and fit zoom checks."
+    },
+    {
+      "items": "EDT-015/DSN/WEB-031",
+      "change": "Separate scoped archived component list, read-only snapshot structure and JSON export, restore original component ID and exact bytes with new revision, active capacity, dependency revalidation, CAS and conditional audit. Pinned component instances unchanged. No historical master snapshots in existing table."
+    },
+    {
+      "items": "EDT-021–024/034",
+      "change": "Bounded 2–4-stop HEX linear gradient with 0–360 degree (up to 3 decimal places) angle, monotonically ordered positions, existing preset compatibility; up to four independent ordered shadow layers with structured numeric/color/inset controls and add/remove/reorder. Snapshot, responsive state, undo, Save-only, public CSS parity. No arbitrary CSS or resource requests from custom gradient grammar."
+    },
+    {
+      "items": "EDT-019/029/033/WEB-020",
+      "change": "The first conditional D1 INSERT in both existing-page and initial-page publication checks all visible bound forms remain published and site-owned in the atomic batch; no partial page/revision/public/audit write when a form is archived between SELECT preflight and write. Exact loaded-account optional CAS in Editor POST/PUT; same-snapshot GET and write ACK identify authenticated user, not page-supplied values. Legacy clients without new account binding remain compatible."
+    },
+    {
+      "items": "EDT-031/042",
+      "change": "Optional consented device-local crash journal only, authenticated account/site/page bound, exact server revision and parent required for explicit Undo-able restore, separate immutable per-tab keys, 24-hour lazy expiry, 220KB and 8-slot capacity; wrong account/site not read, fresh GET before viewing/restoring/export/delete, save ACK removes only matching owner/version content, stale copy export/discard, no auto merge/save/publish. Logout/account switch quarantines current draft. Quota and storage failures remain visible."
+    },
+    {
+      "items": "EDT-039/040",
+      "change": "Allowlisted jump-to-anchor for click or trusted accepted form submit, unique visible same-page authored target, URL hash preserving query, scroll/focus and sticky-header offset, history Back/Forward, asynchronous deep link restoration and responsive visibility; reduced motion uses instant scroll. Legacy scroll-to retained."
+    },
+    {
+      "items": "EDT-043",
+      "change": "Native compatible Rich Text rowSpan/colSpan model, bounded 100 rows/24 columns and aggregate 5000 logical cells, safe HTML import preserving spans, strict overlap/hole/range rejection, native Canvas and public attributes. Explicit 2x2 insertion, row/column insert/delete, merge right/down, split, whole table removal, undoable command and cell caret. Invalid saved tables fail closed rather than silently flattening. Existing valid unmerged documents unchanged. Bounded malformed historical unmerged public table fallback preserves safe surviving content; malformed native span grids remain fail-closed, server/model/import strict."
+    }
+  ],
+  "open_source": {
+    "review": [
+      "GrapesJS 0.22.6 BSD-3-Clause actual cached source-map UndoManager config/index, StorageManager LocalStorage adapter, Resizer, PropertyStack/Layer and BlockManager sources; respective licence reviewed. Native model/transaction, bounded styles and UI controls retained; no dependency or upstream implementation copied.",
+      "ProseMirror Tables MIT TableMap/cell occupancy reference and license reviewed; native bounded table geometry and DOM attributes, no added editor runtime.",
+      "Bootstrap 5.3.8 MIT actual ScrollSpy source/licence reviewed for same-page scroll target lifecycle; native safe target/focus/history semantics."
+    ],
+    "dependency_change": "None."
+  },
+  "checks": {
+    "core": "398/398 combined Editor core/contract/smoke tests, 15/15 preferences, 4/4 Linux subreaper tests PASS on final source.",
+    "backend": "39/39 focused publish/CAS/roundtrip/atomic-form race, 11/11 component registry, 91/91 WEB013, 88/88 forms, 38+11 schedule, typecheck PASS. Exact final core, typecheck, WEB013 and publish guard repeated after renderer fix: PASS.",
+    "browser": "9/9 exact cache-closed scoped Chromium checks: effects, crash journal, canvas geometry, anchor, component library (2), save recovery, responsive runtime, clipboard. 19/19 unique Rich Text/UX P0 checks, with final renderer compatibility patch 5/5 affected cases rerun PASS and additional historical-table bounds assertions PASS; scoped preceding alignment 1, keyboard 4, layout 5 and accepted Form/runtime/interaction also PASS. CDP touch is emulation, not physical hardware.",
+    "dry_run": "Wrangler 4.130.0 PASS: 265 public assets, total upload 792.52 KiB / gzip 195.82 KiB; existing bindings only, no deployment in dry-run.",
+    "preflight": "SELECT-only production D1 read 40 rows, write 0, changed_db=false; latest migration 0034_editor_components_site_registry.sql. Build limit false; previous production version 0abba863-e555-46a4-8eaf-bf0c95f5bf95 at 100%. No new paid service; invoice not verified.",
+    "canonical": "396 source mappings, canonical validation and 17/17 plan-contract tests PASS; 156 PARTIAL_SOURCE, 240 UNVERIFIED, cursor 77.44.7.D, NOT_CERTIFIED. Master blob unchanged."
+  },
+  "release": {
+    "status": "Pending verified branch commit, build and exact production source smoke."
+  },
+  "limits": [
+    "Full EDT001–044 and overall D acceptance, complete browser/security/property matrices, physical devices and consolidated owner acceptance are still OPEN. No blanket certification.",
+    "Local recovery is explicit opt-in and device-only: plaintext browser storage can be read by a person with browser profile access; TTL cleanup is lazy on Editor access, no durable OS-level deletion guarantee. No incomplete DOM/IME/form draft capture, best effort 250ms debounce; invalid/oversized model is not silently persisted. No auto restore/merge/publish; stale recovery only export/discard.",
+    "Component registry retains current/archived latest snapshot, not historical master revisions. Pinned existing instances are independently versioned.",
+    "History count-bound, not byte/heap budget; async transactions across network unsupported. Canvas ratio/constraint parity beyond tested CSS layout cases is not universally established.",
+    "Atomic form guard proves validity at publication commit, not a ban on a later deliberate FORM archive. No D1 migrations or production data mutations by this release."
+  ]
+}

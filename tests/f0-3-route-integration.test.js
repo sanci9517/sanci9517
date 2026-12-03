@@ -100,7 +100,10 @@ test('Editor route owns the persisted site scope and rejects forged cross-site d
  const f=await fixture(t);
  const response=await adminEditorRoute(new Request('https://example.test/api/admin/editor?pageId=p',{method:'GET',headers:{Cookie:'sanci9517_session=editor'}}),f.env);
  assert.equal(response.status,200);
- const loaded=(await response.json()).data.page.document;
+ const payload=(await response.json()).data;
+ assert.equal(payload.ownerUserId,'editor','recovery identity is the authenticated user, not page-supplied data');
+ assert.equal(response.headers.get('Cache-Control'),'no-store');
+ const loaded=payload.page.document;
  assert.equal(loaded.siteId,'site-default','GET supplies the authenticated route scope for clipboard policy');
  const before=f.state(),forged=f.document('forged');forged.siteId='other-site';
  const denied=await f.edit({pageId:'p',expectedVersion:1,document:forged,publish:false});
@@ -796,6 +799,40 @@ test('initial publication and Editor publication share form binding, site scope,
  f.db.prepare('INSERT OR REPLACE INTO forms VALUES (?,?,?,?)').run(formId,'site-default','published',1);
  assert.equal((await create(doc('published-page'))).status,200);
  assert.equal((await f.edit({pageId:'p',expectedVersion:1,document:doc('p'),publish:true})).status,200);
+});
+
+test('concurrent form archival at the publication transaction boundary blocks initial and existing page publication', async t=>{
+ const f=await fixture(t);f.db.exec('CREATE TABLE forms (id TEXT PRIMARY KEY,site_id TEXT,status TEXT,published_version INTEGER)');
+ const id='33333333-3333-4333-8333-333333333333';
+ const model=pageId=>{const d=f.document('race fixture',pageId),nodes=d.pages[pageId].nodes;nodes.root.children=['form'];nodes.form={id:'form',type:'form',parentId:'root',children:[],metadata:{contentVersion:1},props:{formId:id,formBindingVersion:1,ariaLabel:'Kapcsolat'}};return d};
+ const create=()=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'new-form-page',title:'New form page',slug:'new-form-page',document:model('new-form-page'),isPublished:true})}),f.env);
+ const publish=()=>f.edit({pageId:'p',expectedVersion:1,document:model('p'),publish:true});
+ const baseline=f.state();
+ for(const request of [create,publish]){
+  f.db.prepare('INSERT OR REPLACE INTO forms VALUES (?,?,?,?)').run(id,'site-default','published',1);
+  // Archive AFTER route-level preflight, immediately before the D1 write batch.
+  f.env.DB.beforeBatch=()=>{f.db.prepare("UPDATE forms SET status='archived' WHERE id=?").run(id);};
+  const response=await request(); assert.equal(response.status,409);
+  assert.equal((await response.json()).error.code,'FORM_NOT_PUBLISHED');
+  assert.deepEqual(f.state(),baseline,'no page, draft revision, public snapshot or audit write survives a failed form guard');
+ }
+ // A deliberate later request with the associated form published succeeds.
+ f.db.prepare("UPDATE forms SET status='published' WHERE id=?").run(id);
+ assert.equal((await create()).status,200);
+ assert.equal((await publish()).status,200);
+});
+
+test('loaded account binding rejects an authenticated account switch without saving or publishing another account draft',async t=>{
+ const f=await fixture(t);
+ f.db.prepare('INSERT INTO users VALUES (?,?,?,?,1)').run('other-editor','other@example.test','Other editor','editor');
+ f.db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(await hashSessionToken('other-editor'),'other-editor','2999-01-01');
+ const baseline=f.state(),document=f.document('local owner draft');
+ for(const [method,body] of [['POST',{pageId:'p',expectedVersion:1,expectedOwnerUserId:'editor',document,publish:false}],['POST',{pageId:'p',expectedVersion:1,expectedOwnerUserId:'editor',document,publish:true}],['POST',{pageId:'p',expectedVersion:1,expectedOwnerUserId:'editor',action:'unpublish'}],['PUT',{pageId:'p',version:1,expectedVersion:1,expectedOwnerUserId:'editor'}]]){
+  const response=await f.edit(body,method,'other-editor');assert.equal(response.status,409);
+  assert.equal((await response.json()).error.code,'EDITOR_ACCOUNT_CHANGED');assert.deepEqual(f.state(),baseline);
+ }
+ const save=await f.edit({pageId:'p',expectedVersion:1,expectedOwnerUserId:'editor',document,publish:false});
+ assert.equal(save.status,200);assert.equal((await save.json()).data.ownerUserId,'editor');
 });
 
 

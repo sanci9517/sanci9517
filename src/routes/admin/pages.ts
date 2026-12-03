@@ -8,7 +8,7 @@ import { auditStatement } from "../../core/audit";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
 import { hasExcessPageNodes, MAX_PAGE_NODE_COUNT, hasExcessPageChildReferences, MAX_PAGE_CHILD_REFERENCE_COUNT } from "../../../public/editor-v2/core/hierarchy-limits.js";
 import { validateDraftStructure, validatePublishDocument } from "../../core/editor-validation";
-import { canonicalizePublicationMediaReferences, hasAbsoluteMediaLibraryUrl, validatePublicationAssets, validatePublicationForms } from "../../core/editor-publication";
+import { canonicalizePublicationMediaReferences, hasAbsoluteMediaLibraryUrl, validatePublicationAssets, validatePublicationForms, publicationFormCommitGuard } from "../../core/editor-publication";
 import { mediaUrlOrigins } from "./media";
 import { isLinkedComponentInstance } from "../../../public/editor-v2/core/component-instances.js";
 
@@ -178,7 +178,7 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string):Promis
  if(rawDocument.siteId!==undefined&&rawDocument.siteId!==null&&rawDocument.siteId!==siteId)return error('SITE_SCOPE_MISMATCH',403,'A szerkesztési dokumentum másik webhelyhez tartozik.');
  if(body.isPublished!==undefined&&typeof body.isPublished!=='boolean')return error('INVALID_PUBLISH_MODE',400);
  const isPublished=body.isPublished===true;
- const structureError=validateDraftStructure(rawDocument,id);if(structureError)return error(structureError,isPublished?409:400,'A dokumentum oldalhierarchiája hibás.');
+ const structureError=validateDraftStructure(rawDocument,id);if(structureError)return error(structureError,isPublished?409:400,structureError==='INVALID_RICH_TEXT_TABLE'?'A Rich Text táblázat cellaelrendezése hibás.':'A dokumentum oldalhierarchiája hibás.');
  const initialDocument={...rawDocument,siteId,revision:1,pages:{[id]:{...rawDocument.pages[id],revision:1}}};
  const initialJson=JSON.stringify(initialDocument);
  if(new TextEncoder().encode(initialJson).length>180000)return error('PAGE_TOO_LARGE',400);
@@ -188,9 +188,13 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string):Promis
  const nextOrderRow=await env.DB.prepare('SELECT COALESCE(MAX(sort_order),-1)+1 AS next FROM pages WHERE site_id=? AND archived_at IS NULL').bind(siteId).first<{next:number}>();
  const nextOrder=Number(nextOrderRow?.next??0);
  try{
-  const pageInsert=env.DB.prepare('INSERT INTO pages (id,site_id,slug,title,description,content_json,published_content_json,published_revision_id,is_published,sort_order,published_slug,published_title,published_description,published_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE NULL END,CURRENT_TIMESTAMP)').bind(id,siteId,slug,title,description,initialJson,isPublished?publishedInitialJson:null,isPublished?revisionId:null,isPublished?1:0,nextOrder,isPublished?slug:null,isPublished?title:null,isPublished?description:null,isPublished?1:0);
-  const revisionInsert=env.DB.prepare('INSERT INTO editor_revisions (id,page_id,version,document_json,created_by,note) VALUES (?,?,?,?,?,?)').bind(revisionId,id,1,initialJson,user.id,'Oldal létrehozva az Editor v2-ben');
-  await env.DB.batch([pageInsert,revisionInsert,auditStatement(env,user.id,'page.create','page',id,{slug,title,revisionId})]);
+  const guard=isPublished?publicationFormCommitGuard(initialDocument,id,siteId):{sql:'',params:[]};
+  const pageValues='?,?,?,?,?,?,?,?,?,?,?,?,?,CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE NULL END,CURRENT_TIMESTAMP';
+  const pageInsert=env.DB.prepare(`INSERT INTO pages (id,site_id,slug,title,description,content_json,published_content_json,published_revision_id,is_published,sort_order,published_slug,published_title,published_description,published_at,updated_at) ${guard.sql?`SELECT ${pageValues} WHERE 1=1${guard.sql}`:`VALUES (${pageValues})`}`).bind(id,siteId,slug,title,description,initialJson,isPublished?publishedInitialJson:null,isPublished?revisionId:null,isPublished?1:0,nextOrder,isPublished?slug:null,isPublished?title:null,isPublished?description:null,isPublished?1:0,...guard.params);
+  const revisionInsert=env.DB.prepare(guard.sql?'INSERT INTO editor_revisions (id,page_id,version,document_json,created_by,note) SELECT ?,?,?,?,?,? WHERE changes()=1':'INSERT INTO editor_revisions (id,page_id,version,document_json,created_by,note) VALUES (?,?,?,?,?,?)').bind(revisionId,id,1,initialJson,user.id,'Oldal létrehozva az Editor v2-ben');
+  const audit=guard.sql?env.DB.prepare('INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1').bind(crypto.randomUUID(),user.id,'page.create','page',id,JSON.stringify({slug,title,revisionId})):auditStatement(env,user.id,'page.create','page',id,{slug,title,revisionId});
+  const result=await env.DB.batch([pageInsert,revisionInsert,audit]);
+  if(guard.sql&&Number(result[0]?.meta?.changes||0)!==1)return error('FORM_NOT_PUBLISHED',409,'A kiválasztott űrlap időközben már nem publikált vagy nem érhető el ezen a webhelyen.');
  }catch(e){
   if(String(e).toLowerCase().includes('unique'))return error('SLUG_EXISTS',409,'Slug already exists');
   throw e;

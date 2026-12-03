@@ -32,7 +32,7 @@ test('persistent component library multi-entry management, search, import/export
  const first=addSection('Eredeti blokk','Első tartalom'),second=addSection('Második blokk','Frissített tartalom');
  let draft=structuredClone(model.document),published=structuredClone(draft),pageRevision=1;
  const entries=new Map(),apiReads=[],libraryWrites=[],pageWrites=[];
- let revisionConflict=false;
+ let revisionConflict=false,restoreConflict=false;
  const fixture=await launch(t,async(req,res)=>{
   const url=new URL(req.url,'http://localhost');const ok=data=>json(res,{ok:true,data});const fail=(code,status)=>json(res,{ok:false,error:{code}},status);
   if(url.pathname==='/api/auth/session')return ok({authenticated:true,user:{id:ownerId,role:'admin'}});
@@ -44,23 +44,25 @@ test('persistent component library multi-entry management, search, import/export
   }
   if(url.pathname==='/api/admin/editor-components'){
    if(req.method==='GET'){
-    const requestId=url.searchParams.get('id');apiReads.push({owner:url.searchParams.get('expectedOwnerId'),site:url.searchParams.get('expectedSiteId'),id:requestId});
+    const requestId=url.searchParams.get('id'),archived=url.searchParams.get('archived')==='1';apiReads.push({owner:url.searchParams.get('expectedOwnerId'),site:url.searchParams.get('expectedSiteId'),id:requestId,archived});
     if(url.searchParams.get('expectedOwnerId')!==ownerId||url.searchParams.get('expectedSiteId')!==siteId)return fail('COMPONENT_OWNER_CHANGED',409);
-    if(requestId){const entry=entries.get(requestId);return entry&&!entry.archivedAt?ok(entry):fail('COMPONENT_NOT_FOUND',404)}
-    return ok({items:[...entries.values()].filter(e=>!e.archivedAt).map(({snapshot,...meta})=>meta)});
+    if(requestId){const entry=entries.get(requestId);return entry&&Boolean(entry.archivedAt)===archived?ok(entry):fail('COMPONENT_NOT_FOUND',404)}
+    return ok({items:[...entries.values()].filter(e=>Boolean(e.archivedAt)===archived).map(({snapshot,...meta})=>meta)});
    }
    const body=await readJson(req);libraryWrites.push(body);
    if(body.expectedOwnerId!==ownerId||body.expectedSiteId!==siteId)return fail('COMPONENT_OWNER_CHANGED',409);
    if(body.action==='create'){
     const snapshot=validateLibrarySnapshot(body.snapshot,siteId),id=crypto.randomUUID(),entry={id,name:snapshot.name,revision:1,updatedAt:'2026-12-02T18:00:00Z',archivedAt:null,snapshot};entries.set(id,entry);return ok(entry);
    }
-   const entry=entries.get(body.id);if(!entry||entry.archivedAt)return fail('COMPONENT_NOT_FOUND',404);
+   const entry=entries.get(body.id);if(!entry||Boolean(entry.archivedAt)!==(body.action==='restore'))return fail('COMPONENT_NOT_FOUND',404);
+   if(restoreConflict&&body.action==='restore'){restoreConflict=false;entry.revision+=2;entry.archivedAt='2026-12-02T18:45:00Z';return fail('COMPONENT_REVISION_CONFLICT',409)}
    if(revisionConflict){revisionConflict=false;entry.revision++;entry.name='Másik munkamenet neve';entry.snapshot.name=entry.name;return fail('COMPONENT_REVISION_CONFLICT',409)}
    if(entry.revision!==body.expectedRevision)return fail('COMPONENT_REVISION_CONFLICT',409);
    entry.revision++;
    if(body.action==='rename'){entry.name=body.name;entry.snapshot.name=body.name;return ok(entry)}
    if(body.action==='update'){entry.snapshot=validateLibrarySnapshot(body.snapshot,siteId);entry.name=entry.snapshot.name;return ok(entry)}
    if(body.action==='archive'){entry.archivedAt='2026-12-02T18:30:00Z';const {snapshot,...meta}=entry;return ok(meta)}
+   if(body.action==='restore'){entry.archivedAt=null;return ok(entry)}
    return fail('INVALID_COMPONENT_ACTION',400);
   }
   if(url.pathname==='/api/public/pages')return ok({id:pageId,slug:'components',title:'Komponenskönyvtár',description:'',content:published.pages[pageId]});
@@ -105,9 +107,29 @@ test('persistent component library multi-entry management, search, import/export
  await action('update').click();await action('confirm').click();await node(pinnedId).getByText('Frissített tartalom',{exact:true}).waitFor();assert.match(await instance.innerText(),/Rögzített 2\. verzió/);
  assert.match(await node(copyId).innerText(),/Első tartalom/,'independent copy is not affected by another instance update');
  await editor.locator('#undo').click();assert.match(await node(pinnedId).innerText(),/Első tartalom/);await editor.locator('#redo').click();assert.match(await node(pinnedId).innerText(),/Frissített tartalom/);
+ // Archived master is not insertable; inspect the retained tree and restore
+ // it as a new master revision without modifying the already pinned page.
+ await action('archive').click();await action('confirm').click();
+ await ui.locator(`[data-library-entry-id="${master}"]`).waitFor({state:'detached'});
+ assert.equal(entries.get(master).revision,3);assert.match(await instance.innerText(),/Rögzített 2\. verzió/);assert.match(await node(pinnedId).innerText(),/Frissített tartalom/);
+ await action('view-archived').click();await choose(master);await waitRevision(3);
+ assert.equal(await action('view-archived').getAttribute('aria-pressed'),'true');assert.equal(await action('insert-linked').isHidden(),true);assert.equal(await action('update').isDisabled(),true);
+ assert.match(await instance.innerText(),/forráskomponens archivált/);
+ await detail.getByText('Mentett szerkezet (csak olvasás)',{exact:true}).click();
+ assert.equal(await detail.getByRole('list',{name:'Mentett komponens rétegei'}).locator('li').count(),2);
+ assert.match(await detail.getByRole('list',{name:'Mentett komponens rétegei'}).innerText(),/section.*1\. szint[\s\S]*heading.*2\. szint/);
+ await action('restore').click();await action('cancel').click();assert.equal(entries.get(master).revision,3);
+ restoreConflict=true;await action('restore').click();await action('confirm').click();
+ await ui.getByRole('alert').filter({hasText:/időközben változott/}).waitFor();await waitRevision(5);
+ assert.equal(entries.get(master).archivedAt,'2026-12-02T18:45:00Z','a stale restore is not silently replayed');
+ await action('restore').click();await action('confirm').click();await ui.locator(`[data-library-entry-id="${master}"]`).waitFor({state:'detached'});
+ assert.equal(entries.get(master).revision,6);assert.equal(entries.get(master).archivedAt,null);
+ assert.equal(pageWrites.length,0);assert.match(await instance.innerText(),/Rögzített 2\. verzió/);
+ await action('view-active').click();await choose(master);await waitRevision(6);
+ assert.match(await node(pinnedId).innerText(),/Frissített tartalom/);assert.match(await node(copyId).innerText(),/Első tartalom/);
  // Prepare another revision by changing the master, then make a local instance
  // edit and verify refresh cannot overwrite the local modification.
- await layer(first.id);await palette();if(await detail.isHidden())await choose(master);await action('replace').click();await action('confirm').click();await waitRevision(3);
+ await layer(first.id);await palette();if(await detail.isHidden())await choose(master);await action('replace').click();await action('confirm').click();await waitRevision(7);
  const pinnedHeading=await node(pinnedId).locator('.node[data-content-type="heading"]').first().getAttribute('data-node-id');
  await layer(pinnedHeading);if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('#inspectorTabContent').click();await editor.getByRole('textbox',{name:'Szöveg tartalma',exact:true}).fill('Helyben átírt szöveg');
  await layer(pinnedId);await palette();if(await detail.isHidden())await action('open-instance').click();await action('compare').click();assert.match(await instance.innerText(),/helyben módosítva/i);assert.equal(await action('update').isDisabled(),true,'refresh cannot discard local edits');
@@ -133,8 +155,8 @@ test('persistent component library multi-entry management, search, import/export
 test('component library discards stale account/site/list/detail responses, blocks owner mismatch and disables mutations on unavailable list',async t=>{
  const fixture=await launch(t,async(req,res)=>{
   const url=new URL(req.url,'http://localhost');if(url.pathname==='/fixture'){
-   res.setHeader('content-type','text/html');return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/editor-v2/component-library.css"><div id="host"></div><script type="module">
-    import {createComponentLibrary} from '/editor-v2/ui/component-library.js?v=20261203-editor-save-workspace-v1';
+   res.setHeader('content-type','text/html');return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/editor-v2/component-library.css?v=20261203-editor-pro-authoring-v1"><div id="host"></div><script type="module">
+    import {createComponentLibrary} from '/editor-v2/ui/component-library.js?v=20261203-editor-pro-authoring-v1';
     window.ctx={ownerId:'owner-A',siteId:'site-A',pageId:'page-A',selection:{id:'node',name:'A'},canCapture:true,canInsert:true};
     window.requests=[];window.captureCalls=0;
     window.controller=createComponentLibrary({getContext:()=>window.ctx,onCapture:()=>{window.captureCalls++;return {}},fetcher:(url,opts)=>new Promise(resolve=>window.requests.push({url,opts,resolve}))});
@@ -168,6 +190,15 @@ test('component library discards stale account/site/list/detail responses, block
  await page.evaluate(()=>window.respond(5,{ok:false,error:{code:'COMPONENT_LIBRARY_UNAVAILABLE'}},503));await page.getByRole('alert').filter({hasText:/nem érhető el/}).waitFor();
  assert.equal(await page.locator('[data-library-action="create"]').isDisabled(),true);assert.equal(await page.locator('[data-library-action="import"]').isDisabled(),true);assert.equal(await page.locator('[data-library-action="refresh"]').isEnabled(),true);
  await page.locator('[data-library-action="refresh"]').click();await page.waitForFunction(()=>window.requests.length===7);await page.evaluate(()=>window.respond(6,{ok:true,data:{items:[]}}));await page.waitForFunction(()=>!document.querySelector('[data-library-action="create"]').disabled);assert.equal(await page.evaluate(()=>window.captureCalls),0);
+ // The archive view has its own request generation; a late archived
+ // response must never replace a newly selected active list.
+ await page.locator('[data-library-action="view-archived"]').click();await page.waitForFunction(()=>window.requests.length===8);
+ await page.locator('[data-library-action="view-active"]').click();await page.waitForFunction(()=>window.requests.length===9);
+ await page.evaluate(data=>window.respond(8,{ok:true,data:{items:[data]}}),item(secondId,'Aktív C'));
+ await page.locator(`[data-library-entry-id="${secondId}"]`).waitFor();
+ await page.evaluate(data=>window.respond(7,{ok:true,data:{items:[data]}}),{...item(firstId,'Régi archivált'),archivedAt:'2026-12-01'});
+ assert.equal(await page.locator(`[data-library-entry-id="${firstId}"]`).count(),0);
+ assert.equal(await page.locator('[data-library-action="view-active"]').getAttribute('aria-pressed'),'true');
  const mobile=await page.locator('#componentLibrary').evaluate(el=>({width:el.getBoundingClientRect().width,client:el.clientWidth,scroll:el.scrollWidth,heights:[...el.querySelectorAll('button,input')].filter(e=>e.getBoundingClientRect().height>0).map(e=>e.getBoundingClientRect().height)}));
  assert.ok(mobile.width<=320&&mobile.scroll<=mobile.client+1,'narrow library has no horizontal overflow');assert.ok(mobile.heights.every(height=>height>=44),'mobile controls have 44px touch targets');
 });

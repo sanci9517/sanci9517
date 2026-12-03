@@ -82,9 +82,9 @@ const auditAfterChange = (env: Env, userId: string, action: string, id: string, 
 function metadata(row: ComponentMetadata): ComponentMetadata {
   return { id: row.id, name: row.name, revision: row.revision, updatedAt: row.updatedAt, archivedAt: row.archivedAt };
 }
-function validMetadata(row: ComponentMetadata): boolean {
+function validMetadata(row: ComponentMetadata, archived = false): boolean {
   return typeof row.id === "string" && COMPONENT_ID.test(row.id) && isName(row.name) && Number.isInteger(row.revision) && row.revision >= 1 && row.revision <= MAX_COMPONENT_REVISION &&
-    typeof row.updatedAt === "string" && Number.isFinite(Date.parse(row.updatedAt)) && row.archivedAt === null;
+    typeof row.updatedAt === "string" && Number.isFinite(Date.parse(row.updatedAt)) && (archived ? typeof row.archivedAt === "string" && Number.isFinite(Date.parse(row.archivedAt)) : row.archivedAt === null);
 }
 function snapshotBytes(value: unknown): number {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength;
@@ -98,8 +98,8 @@ function normalizedSnapshot(value: unknown, siteId: string): LibrarySnapshot | R
     return snapshot;
   } catch { return invalidSnapshot(); }
 }
-function storedSnapshot(row: ComponentRow, siteId: string): LibrarySnapshot | Response {
-  if (!validMetadata(row)) return unavailable();
+function storedSnapshot(row: ComponentRow, siteId: string, archived = false): LibrarySnapshot | Response {
+  if (!validMetadata(row, archived)) return unavailable();
   try {
     if (new TextEncoder().encode(row.componentJson).byteLength > MAX_COMPONENT_SNAPSHOT_BYTES) return unavailable();
     const snapshot = normalizedSnapshot(JSON.parse(row.componentJson), siteId);
@@ -148,8 +148,8 @@ async function verifyDependencies(request: Request, env: Env, siteId: string, sn
   }
   return null;
 }
-const activeRow = (env: Env, siteId: string, id: string) => env.DB.prepare(`SELECT id,name,revision,updated_at AS updatedAt,archived_at AS archivedAt,component_json AS componentJson
-  FROM editor_components WHERE site_id=? AND id=? AND archived_at IS NULL LIMIT 1`).bind(siteId, id).first<ComponentRow>();
+const componentRow = (env: Env, siteId: string, id: string, archived = false) => env.DB.prepare(`SELECT id,name,revision,updated_at AS updatedAt,archived_at AS archivedAt,component_json AS componentJson
+  FROM editor_components WHERE site_id=? AND id=? AND archived_at IS ${archived ? "NOT NULL" : "NULL"} LIMIT 1`).bind(siteId, id).first<ComponentRow>();
 
 /** Site grant and expected context are independent: client IDs only constrain a trusted server grant. */
 export async function adminEditorComponentsRoute(request: Request, env: Env, siteId: string): Promise<Response> {
@@ -161,21 +161,24 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
     if (request.method === "GET") {
       if (request.headers.get("Sec-Fetch-Site") === "cross-site" || request.headers.get("Origin") && request.headers.get("Origin") !== url.origin) return error("INVALID_ORIGIN", 403);
       const queryKeys = [...url.searchParams.keys()];
-      if (queryKeys.some(key => !["id", "expectedOwnerId", "expectedSiteId"].includes(key)) || new Set(queryKeys).size !== queryKeys.length) return error("INVALID_COMPONENT_QUERY", 400);
+      if (queryKeys.some(key => !["id", "expectedOwnerId", "expectedSiteId", "archived"].includes(key)) || new Set(queryKeys).size !== queryKeys.length) return error("INVALID_COMPONENT_QUERY", 400);
       const contextError = expectedContext(url.searchParams.get("expectedOwnerId"), url.searchParams.get("expectedSiteId"), grant.user.id, siteId);
       if (contextError) return contextError;
       if (!await componentSchemaReady(env)) return unavailable();
+      const archiveQuery = url.searchParams.get("archived");
+      if (archiveQuery !== null && archiveQuery !== "1") return error("INVALID_COMPONENT_QUERY", 400);
+      const archived = archiveQuery === "1";
       const id = url.searchParams.get("id");
       if (id !== null) {
         if (!COMPONENT_ID.test(id)) return error("INVALID_COMPONENT_ID", 400);
-        const row = await activeRow(env, siteId, id);
+        const row = await componentRow(env, siteId, id, archived);
         if (!row) return notFound();
-        const snapshot = storedSnapshot(row, siteId);
+        const snapshot = storedSnapshot(row, siteId, archived);
         return snapshot instanceof Response ? snapshot : ok({ ...metadata(row), snapshot });
       }
       const rows = await env.DB.prepare(`SELECT id,name,revision,updated_at AS updatedAt,archived_at AS archivedAt
-        FROM editor_components WHERE site_id=? AND archived_at IS NULL ORDER BY updated_at DESC,id LIMIT ?`).bind(siteId, MAX_COMPONENT_ACTIVE_PER_SITE).all<ComponentMetadata>();
-      if (rows.results.some(row => !validMetadata(row))) return unavailable();
+        FROM editor_components WHERE site_id=? AND archived_at IS ${archived ? "NOT NULL" : "NULL"} ORDER BY updated_at DESC,id LIMIT ?`).bind(siteId, archived ? MAX_COMPONENT_TOTAL_PER_SITE : MAX_COMPONENT_ACTIVE_PER_SITE).all<ComponentMetadata>();
+      if (rows.results.some(row => !validMetadata(row, archived))) return unavailable();
       return ok({ items: rows.results.map(metadata) });
     }
 
@@ -207,19 +210,43 @@ export async function adminEditorComponentsRoute(request: Request, env: Env, sit
       if (Number(result[0]?.meta?.changes || 0) !== 1) return error("COMPONENT_LIBRARY_LIMIT", 409, "A webhely komponenskönyvtára elérte a méretkorlátot (100 aktív, 200 összesen).");
       return ok({ id, name, revision: 1, updatedAt, archivedAt: null, snapshot });
     }
-    if (action !== "update" && action !== "rename" && action !== "archive") return error("INVALID_COMPONENT_ACTION", 400);
+    if (action !== "update" && action !== "rename" && action !== "archive" && action !== "restore") return error("INVALID_COMPONENT_ACTION", 400);
     const fields = action === "update" ? ["snapshot"] : action === "rename" ? ["name"] : [];
     if (!hasOnlyKeys(body, [...context, "id", "expectedRevision", ...fields])) return error("INVALID_COMPONENT_ACTION", 400);
     const id = body.id;
     if (typeof id !== "string" || !COMPONENT_ID.test(id)) return error("INVALID_COMPONENT_ID", 400);
     const expectedRevision = body.expectedRevision;
     if (typeof expectedRevision !== "number" || !Number.isInteger(expectedRevision) || expectedRevision < 1 || expectedRevision >= MAX_COMPONENT_REVISION) return error("COMPONENT_REVISION_REQUIRED", 428);
-    const current = await activeRow(env, siteId, id);
+    const restoring = action === "restore";
+    const current = await componentRow(env, siteId, id, restoring);
     if (!current) return notFound();
-    if (!validMetadata(current)) return unavailable();
+    if (!validMetadata(current, restoring)) return unavailable();
     if (current.revision !== expectedRevision) return conflict();
     const revision = expectedRevision + 1;
     const updatedAt = new Date().toISOString();
+    if (restoring) {
+      // Restore only the snapshot retained by the archive. Recheck current
+      // site dependencies and atomically reserve an active slot; old pins and
+      // pages are never rewritten. The row identity/JSON is kept intact.
+      const snapshot = storedSnapshot(current, siteId, true);
+      if (snapshot instanceof Response) return snapshot;
+      const dependencyError = await verifyDependencies(request, env, siteId, snapshot);
+      if (dependencyError) return dependencyError;
+      const result = await env.DB.batch([
+        env.DB.prepare(`UPDATE editor_components SET archived_at=NULL,updated_at=?,revision=? WHERE id=? AND site_id=? AND archived_at IS NOT NULL AND revision=?
+          AND (SELECT COUNT(*) FROM editor_components WHERE site_id=? AND archived_at IS NULL)<?`)
+          .bind(updatedAt, revision, id, siteId, expectedRevision, siteId, MAX_COMPONENT_ACTIVE_PER_SITE),
+        auditAfterChange(env, grant.user.id, "restore", id, siteId, revision)
+      ]);
+      if (Number(result[0]?.meta?.changes || 0) !== 1) {
+        const latest = await componentRow(env, siteId, id, true);
+        if (!latest || latest.revision !== expectedRevision) return conflict();
+        const capacity = await env.DB.prepare("SELECT COUNT(*) AS count FROM editor_components WHERE site_id=? AND archived_at IS NULL").bind(siteId).first<{count:number}>();
+        if (Number(capacity?.count) >= MAX_COMPONENT_ACTIVE_PER_SITE) return error("COMPONENT_LIBRARY_LIMIT", 409, "A visszaállításhoz először szabadíts fel egy aktív komponenshelyet (100 aktív komponens).");
+        return conflict();
+      }
+      return ok({ id, name: current.name, revision, updatedAt, archivedAt: null, snapshot });
+    }
     if (action === "archive") {
       const result = await env.DB.batch([
         env.DB.prepare(`UPDATE editor_components SET archived_at=?,updated_at=?,revision=? WHERE id=? AND site_id=? AND archived_at IS NULL AND revision=?`)

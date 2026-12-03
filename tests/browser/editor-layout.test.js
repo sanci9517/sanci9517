@@ -64,7 +64,7 @@ async function audit(page,label){
 }
 
 async function auditAlignmentMenu(page,label){
-  for(const id of ['canvasGridToggle','canvasSnapToggle','canvasGuidesToggle','resetCanvasAlignment']){
+  for(const id of ['canvasGridToggle','canvasSnapToggle','canvasGuidesToggle','canvasAspectLockToggle','resetCanvasAlignment']){
     const control=page.locator('#'+id);await control.scrollIntoViewIfNeeded();
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
     const geometry=await control.evaluate(el=>{const r=el.getBoundingClientRect(),menu=el.closest('.canvas-alignment-popover').getBoundingClientRect(),bar=document.querySelector('.mobile-bottom-bar'),barRect=bar&&getComputedStyle(bar).display!=='none'?bar.getBoundingClientRect():null,hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {viewport:{width:innerWidth,height:innerHeight},control:{left:r.left,right:r.right,top:r.top,bottom:r.bottom},menu:{left:menu.left,right:menu.right,top:menu.top,bottom:menu.bottom},bar:barRect&&{top:barRect.top},reachable:!!hit&&(hit===el||el.contains(hit))}});
@@ -81,6 +81,7 @@ async function auditAlignmentMenu(page,label){
       assert.equal(await page.locator('#canvasGridToggle').getAttribute('aria-pressed'),'false','reset restores the disabled grid default');
       assert.equal(await page.locator('#canvasSnapToggle').getAttribute('aria-pressed'),'true','reset restores the enabled snap default');
       assert.equal(await page.locator('#canvasGuidesToggle').getAttribute('aria-pressed'),'true','reset restores the enabled guide default');
+      assert.equal(await page.locator('#canvasAspectLockToggle').getAttribute('aria-pressed'),'false','reset releases the session-only ratio lock');
     }
   }
 }

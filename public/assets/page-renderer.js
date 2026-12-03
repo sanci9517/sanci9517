@@ -2,11 +2,12 @@ import {activateLiveContent} from '../editor-v2/core/authored-live-content.js?v=
 /* Sanci9517 canonical public Page Model renderer — Editor v2 compatible. */
 import {MAX_FORM_EMAIL_LENGTH,validHttpUrlFieldValue,validPhoneFieldValue,validEmailFieldValue} from "../editor-v2/core/form-field-validation.js?v=20261203-editor-components-responsive-v2";
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth} from "../editor-v2/core/viewport-width.js?v=20261203-editor-save-workspace-v1";
-import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText } from "../editor-v2/core/canvas-engine.js?v=20261203-editor-save-workspace-v1";
+import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText } from "../editor-v2/core/canvas-engine.js?v=20261203-editor-pro-authoring-v1";
 import { isAllowlistedMotionStyle, motionTriggerForStyle } from "../editor-v2/core/motion-style.js?v=20261203-editor-save-workspace-v1";
-import { RICH_TEXT_FONT_FAMILIES } from "../editor-v2/core/schema.js?v=20261203-editor-save-workspace-v1";
-import { resolveRichTextLinkTarget } from "../editor-v2/core/richtext-links.js?v=20261203-editor-save-workspace-v1";
-import { LAYOUT_TYPES, isManagedLayout } from "../editor-v2/core/layout-presets.js?v=20261203-editor-save-workspace-v1";
+import {richTextTableGrid,MAX_RICH_TEXT_TABLE_CELLS,MAX_RICH_TEXT_TABLE_ROWS,MAX_RICH_TEXT_TABLE_COLUMNS} from '../editor-v2/core/richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
+import { RICH_TEXT_FONT_FAMILIES } from "../editor-v2/core/schema.js?v=20261203-editor-pro-authoring-v1";
+import { resolveRichTextLinkTarget } from "../editor-v2/core/richtext-links.js?v=20261203-editor-pro-authoring-v1";
+import { LAYOUT_TYPES, isManagedLayout } from "../editor-v2/core/layout-presets.js?v=20261203-editor-pro-authoring-v1";
 import {isStructuredType,renderElementContent,activateStructuredContent,safeMediaUrl,safePublishedMediaUrl} from "../editor-v2/core/element-content.js?v=20261203-editor-components-responsive-v2";
 import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from "../editor-v2/core/legacy-media-source.js?v=20261203-editor-components-responsive-v2";
 import {iconById} from "../editor-v2/core/icon-options.js";
@@ -16,14 +17,14 @@ import {renderCountdownContent,activateCountdowns} from "../editor-v2/core/count
 import {renderSocialLinksHtml} from "../editor-v2/core/social-links.js";
 import {renderEmbedHtml,activateEmbeds} from "../editor-v2/core/creator-embed.js?v=20261202-editor-widgets-v1";
 import {renderCodeSnippet,activateCodeBlocks} from "../editor-v2/core/code-snippet.js";
-import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261203-editor-save-workspace-v1";
+import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261203-editor-pro-authoring-v1";
 import {defaultTokens,applyTokenVariables} from "../editor-v2/core/design-tokens.js";
 import {isVisibleOnDevice,collectVisibleDescendants,safeNodeChildIds} from "../editor-v2/core/visibility.js?v=20261112-safe-node-children";
-import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261203-editor-save-workspace-v1";
+import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261203-editor-pro-authoring-v1";
 import {currentBudapestMonday,shiftScheduleWeek,renderScheduleWeek} from "../editor-v2/core/schedule-week.js";
 import {normalizeScheduleConfig} from "../editor-v2/core/schedule-schema.js";
 import {scheduleSourceKey as scheduleKey,fetchPublicSchedule,renderScheduleList} from "../editor-v2/core/domain-source.js?v=20261203-editor-components-responsive-v2";
-import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261203-editor-save-workspace-v1";
+import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261203-editor-pro-authoring-v1";
 import {decorateSanciShowcase} from "./sanci-showcase.js?v=20261116-home-live-artwork-v1";
 (()=>{
  const reducedMotionQuery=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
@@ -99,9 +100,31 @@ import {decorateSanciShowcase} from "./sanci-showcase.js?v=20261116-home-live-ar
    const title=typeof item.link.title==='string'?` title="${esc(item.link.title)}"`:'';
    return `<a href="${esc(href)}"${targetAttributes}${title}>${label}</a>`;
   }).join('');
+  let tableSlots=0;
   return value.blocks.map(block=>{
    if(!block||typeof block!=='object'||Array.isArray(block))return '';
-   if(block?.type==='table'&&Array.isArray(block.rows))return `<div class="visual-richtext-table-wrap"><table class="visual-richtext-table"><tbody>${block.rows.map(row=>`<tr>${(Array.isArray(row?.cells)?row.cells:[]).map(cell=>{const safeCell=cell&&typeof cell==='object'&&!Array.isArray(cell)?cell:{};const tag=safeCell.header?'th':'td',align=['left','center','right','justify'].includes(safeCell.align)?` style="text-align:${safeCell.align}"`:'';return `<${tag}${align}>${inlines(safeCell.children)}</${tag}>`}).join('')}</tr>`).join('')}</tbody></table></div>`;
+   if(block?.type==='table'){
+    const sourceRows=block.rows;let slots,rows=sourceRows;
+    try{const {width,height}=richTextTableGrid(sourceRows);slots=width*height}
+    catch{
+     // Published legacy unmerged tables predate rectangular validation. A
+     // malformed row must not hide surviving safe cells or break the page.
+     // This is read-only recovery, never a model repair. Native span fields
+     // require the strict geometry check above and must fail closed.
+     if(!Array.isArray(sourceRows)||!sourceRows.length||sourceRows.length>MAX_RICH_TEXT_TABLE_ROWS)return '';
+     let width=0;
+     for(const row of sourceRows){
+      const cells=Array.isArray(row?.cells)?row.cells:[];
+      if(cells.length>MAX_RICH_TEXT_TABLE_COLUMNS||cells.some(cell=>cell&&typeof cell==='object'&&(Object.hasOwn(cell,'rowSpan')||Object.hasOwn(cell,'colSpan'))))return '';
+      width=Math.max(width,cells.length);
+     }
+     if(!width)return '';
+     slots=width*sourceRows.length;
+     rows=sourceRows.map(row=>({cells:(Array.isArray(row?.cells)?row.cells:[]).map(cell=>cell&&typeof cell==='object'&&!Array.isArray(cell)?cell:{})}));
+    }
+    tableSlots+=slots;if(tableSlots>MAX_RICH_TEXT_TABLE_CELLS)return '';
+    return `<div class="visual-richtext-table-wrap"><table class="visual-richtext-table"><tbody>${rows.map(row=>`<tr>${row.cells.map(cell=>{const tag=cell.header?'th':'td',align=['left','center','right','justify'].includes(cell.align)?` style="text-align:${cell.align}"`:'';const spanAttrs=(cell.rowSpan>1?` rowspan="${cell.rowSpan}"`:'')+(cell.colSpan>1?` colspan="${cell.colSpan}"`:'');return `<${tag}${align}${spanAttrs}>${inlines(cell.children)}</${tag}>`}).join('')}</tr>`).join('')}</tbody></table></div>`;
+   }
    if(block?.type==='bulleted-list'||block?.type==='numbered-list'){
     const tag=block.type==='bulleted-list'?'ul':'ol';
     const items=Array.isArray(block.items)?block.items:[];

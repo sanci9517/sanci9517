@@ -1,4 +1,4 @@
-import {isAuthoredContent,CONTENT_FIELDS,CONTENT_TYPES,STRUCTURAL_TYPES} from './authored-content.js?v=20261203-editor-save-workspace-v1';
+import {isAuthoredContent,CONTENT_FIELDS,CONTENT_TYPES,STRUCTURAL_TYPES} from './authored-content.js?v=20261203-editor-pro-authoring-v1';
 import {isStructuredType} from './element-content.js?v=20261203-editor-components-responsive-v2';
 
 // These describe existing version gates, not a new content schema or validator.

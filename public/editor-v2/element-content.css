@@ -107,3 +107,12 @@ main.page:has(.visual-root-authored){padding:0}.wrap.content-page:has(>.visual-r
   font-size:10px;margin-top:5px;
  }
 }
+
+/* Bounded gradient and shadow-stack controls; wrap on narrow Inspector panels. */
+.typed-effect-actions{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:6px 0}
+.typed-effect-actions button{min-width:28px;min-height:28px;padding:4px 7px;border:1px solid var(--border,#475569);border-radius:6px}
+.typed-effect-actions button[aria-pressed="true"]{outline:2px solid currentColor;outline-offset:1px;font-weight:700}
+.typed-gradient-stops{display:grid;gap:6px;margin-top:8px}
+.typed-gradient-stop{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:6px;align-items:end}
+.typed-gradient-stop button{min-width:28px;min-height:30px}
+.typed-gradient-controls input{min-width:0;width:100%;box-sizing:border-box}

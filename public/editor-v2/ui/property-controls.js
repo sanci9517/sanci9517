@@ -1,10 +1,14 @@
+import {parseInspectorGradient,formatInspectorGradient,MAX_GRADIENT_STOPS} from '../core/background-gradient.js?v=20261203-editor-pro-authoring-v1';
 import {
   normalizeInspectorValue, getInspectorValueContract, INSPECTOR_FONTS, INSPECTOR_SHADOWS, INSPECTOR_SHADOW_BOUNDS,
-  parseInspectorShadow, formatInspectorShadow, inspectorColorChannels, inspectorColorWithAlpha
-} from '../core/property-values.js?v=20261203-editor-save-workspace-v1';
+  parseInspectorShadows, formatInspectorShadows, MAX_INSPECTOR_SHADOW_LAYERS, inspectorColorChannels, inspectorColorWithAlpha
+} from '../core/property-values.js?v=20261203-editor-pro-authoring-v1';
 import {TOKEN_SPECS,compatibleTokens,parseTokenReference,tokenReference,tokenValue,defaultTokens} from '../core/design-tokens.js';
-import {IMAGE_MIMES,mediaAssetPicker} from './element-content-controls.js?v=20261203-editor-save-workspace-v1';
+import {IMAGE_MIMES,mediaAssetPicker} from './element-content-controls.js?v=20261203-editor-pro-authoring-v1';
 
+// Scoped to a synchronous property callback/render only; never persists a
+// selected layer between pages, sessions, users, or unrelated Inspector views.
+let pendingShadowRender=null,pendingGradientRender=null;
 /** One property input. All changes go through the central command callback. */
 export function renderPropertyInput(property, label, current, onChange, {
   tokens=defaultTokens(), command=property.command, key=property.key
@@ -39,10 +43,10 @@ export function renderPropertyInput(property, label, current, onChange, {
     validationControls.push(control);
     return control;
   };
-  const save = raw => {
+  const save = (raw, options) => {
     try {
       const value = normalizeInspectorValue(property, raw);
-      if(onChange(value)===false)throw new Error('A módosítás nem alkalmazható.');
+      if(onChange(value,options)===false)throw new Error('A módosítás nem alkalmazható.');
       error.textContent = '';
       for(const control of validationControls)control.setAttribute('aria-invalid','false');
       return true;
@@ -120,13 +124,24 @@ export function renderPropertyInput(property, label, current, onChange, {
       select.append(custom);
     }
     select.value = current || '';
-    let syncShadow=null;
-    select.onchange = () => {if(save(select.value))syncShadow?.(select.value);};
+    let syncShadow=null,syncGradient=null;
+    select.onchange = () => {if(save(select.value)){syncShadow?.(select.value,true);syncGradient?.(select.value);}};
+    const showCustomOption=(value,label)=>{
+      let option=[...select.options].find(option=>option.value===value);
+      if(!option){option=document.createElement('option');option.value=value;option.textContent=label;option.dataset.customEffect='true';select.append(option);}
+      select.querySelectorAll('option[data-custom-effect]').forEach(other=>{if(other!==option)other.remove()});
+      select.value=value;
+    };
     wrap.append(select);
-    if(type==='shadow'&&contract.singleLayer){
+    if(type==='shadow'&&contract.kind==='shadow'){
       const details=document.createElement('details');details.className='typed-shadow-controls';
       const summary=document.createElement('summary');summary.textContent='Egyedi árnyék';details.append(summary);
       const note=storedWarning();details.append(note);
+      const layerBar=document.createElement('div');layerBar.className='typed-effect-actions';
+      const layerList=document.createElement('div');layerList.className='typed-effect-actions';layerList.setAttribute('role','group');layerList.setAttribute('aria-label','Árnyékrétegek');
+      const action=(caption,title)=>{const b=document.createElement('button');b.type='button';b.textContent=caption;b.title=title;b.setAttribute('aria-label',title);return b;};
+      const add=action('+ Réteg','Árnyékréteg hozzáadása'),remove=action('Törlés','Kijelölt árnyékréteg törlése'),up=action('↑','Árnyékréteg előre'),down=action('↓','Árnyékréteg hátra');
+      layerBar.append(add,remove,up,down);details.append(layerBar,layerList);
       const grid=document.createElement('div');grid.className='typed-box-controls';
       const inputs={};
       for(const [name,text] of [['x','X eltolás (px)'],['y','Y eltolás (px)'],['blur','Elmosás (px)'],['spread','Terjedés (px)']]){
@@ -142,33 +157,138 @@ export function renderPropertyInput(property, label, current, onChange, {
       const insetLabel=document.createElement('label');insetLabel.className='typed-box-side';insetLabel.textContent='Belső árnyék';
       const inset=associateValidation(document.createElement('input'));inset.type='checkbox';inset.setAttribute('aria-required','false');inset.setAttribute('aria-label',label+' – belső árnyék');inset.dataset.shadowPart='inset';insetLabel.prepend(inset);grid.append(insetLabel);
       details.append(grid);wrap.append(details);
+      const defaultShadow=()=>({x:0,y:8,blur:24,spread:0,color:'#0005',inset:false});
+      let layers=[],selectedIndex=pendingShadowRender?.value===current?pendingShadowRender.index:0;
       const read=()=>({...Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value])),color:color.value,inset:inset.checked});
-      syncShadow=value=>{
-        const parsed=parseInspectorShadow(value);
-        const shadow=parsed||{x:0,y:8,blur:24,spread:0,color:'#0005',inset:false};
-        note.hidden=Boolean(parsed)||!value||value==='none';
-        note.textContent=note.hidden?'':'A régi árnyék nem szerkeszthető részleteiben. Egy módosítás egy új, egyetlen rétegű árnyékkal helyettesíti.';
+      const invalid=()=>validationControls.some(control=>control.isConnected&&control.getAttribute('aria-invalid')==='true');
+      function updateLayerControls(){
+        const shadow=layers[selectedIndex]||defaultShadow();
         for(const [name,input] of Object.entries(inputs))input.value=String(shadow[name]);
         color.value=shadow.color;inset.checked=shadow.inset;
-        const custom=Boolean(parsed)&&!INSPECTOR_SHADOWS.includes(value);
-        if(custom)details.open=true;
+        // Keep the keyboard focus on the pressed layer/action button when
+        // controls are regenerated, not on a newly-created field.
+        const focused=document.activeElement?.dataset?.shadowLayer;
+        layerList.replaceChildren();
+        layers.forEach((entry,index)=>{
+          const b=action(String(index+1),`Árnyékréteg ${index+1}`);b.dataset.shadowLayer=String(index);b.setAttribute('aria-pressed',String(selectedIndex===index));
+          b.onclick=()=>{if(invalid())return;selectedIndex=index;updateLayerControls();};
+          layerList.append(b);
+        });
+        if(focused!==undefined)layerList.querySelector(`[data-shadow-layer="${focused}"]`)?.focus({preventScroll:true});
+        add.disabled=layers.length>=MAX_INSPECTOR_SHADOW_LAYERS;
+        remove.disabled=!layers.length;up.disabled=selectedIndex<=0;down.disabled=selectedIndex>=layers.length-1;
+      }
+      syncShadow=(value,reset=false)=>{
+        const parsed=parseInspectorShadows(value);
+        layers=parsed||[];
+        if(reset)selectedIndex=0;
+        selectedIndex=Math.min(selectedIndex,Math.max(0,layers.length-1));
+        note.hidden=Boolean(parsed)||!value;
+        note.textContent=note.hidden?'':'A régi árnyék nem szerkeszthető részleteiben. Egy módosítás új, biztonságos árnyékot hoz létre.';
+        updateLayerControls();
+        if(layers.length&&!INSPECTOR_SHADOWS.includes(value))details.open=true;
       };
-      const commit=()=>{
+      function applyLayers(next,index=selectedIndex,focusLabel=null){
         try{
-          const value=formatInspectorShadow(read());
-          if(save(value)){
-            let option=[...select.options].find(option=>option.value===value);
-            if(!option){option=document.createElement('option');option.value=value;option.textContent='Egyedi árnyék';option.dataset.customShadow='true';select.append(option);}
-            select.querySelectorAll('option[data-custom-shadow]').forEach(other=>{if(other!==option)other.remove()});
-            select.value=value;syncShadow(value);
-          }
-        }catch(e){reportFailure(e instanceof Error?e.message:'Érvénytelen árnyék');}
+          const value=formatInspectorShadows(next);
+          const previous=pendingShadowRender;pendingShadowRender={value,index,focusLabel};
+          let saved;try{saved=save(value,{separateHistory:Boolean(focusLabel)});}finally{pendingShadowRender=previous;}
+          if(!saved)return false;
+          selectedIndex=index;showCustomOption(value,'Egyedi árnyék');syncShadow(value);return true;
+        }catch(e){reportFailure(e instanceof Error?e.message:'Érvénytelen árnyék');return false;}
+      }
+      const commit=()=>{const next=layers.slice();next[selectedIndex]=read();applyLayers(next);};
+      add.onclick=()=>{if(!invalid()&&layers.length<MAX_INSPECTOR_SHADOW_LAYERS)applyLayers([...layers,defaultShadow()],layers.length,add.getAttribute('aria-label'))};
+      remove.onclick=()=>{if(!invalid()&&layers.length)applyLayers(layers.filter((_,index)=>index!==selectedIndex),Math.max(0,selectedIndex-1),remove.getAttribute('aria-label'))};
+      const move=direction=>{
+        if(invalid())return;
+        const to=selectedIndex+direction;if(to<0||to>=layers.length)return;
+        const next=layers.slice();[next[selectedIndex],next[to]]=[next[to],next[selectedIndex]];applyLayers(next,to,(direction<0?up:down).getAttribute('aria-label'));
       };
+      up.onclick=()=>move(-1);down.onclick=()=>move(1);
       for(const input of [...Object.values(inputs),color,inset]){
         input.onchange=commit;
         input.onkeydown=event=>{if(input.type!=='checkbox'&&event.key==='Enter'){event.preventDefault();input.blur()}};
       }
       syncShadow(current);
+      if(pendingShadowRender?.value===current&&pendingShadowRender.focusLabel){
+        const label=pendingShadowRender.focusLabel;
+        requestAnimationFrame(()=>{
+          if(!wrap.isConnected||document.activeElement!==document.body)return;
+          const target=[...layerBar.querySelectorAll('button')].find(button=>button.getAttribute('aria-label')===label&&!button.disabled)||layerList.querySelector('[aria-pressed="true"]')||add;
+          if(!target.disabled)target.focus({preventScroll:true});
+        });
+      }
+    }
+    if(property.customGradient){
+      const details=document.createElement('details');details.className='typed-gradient-controls';
+      const summary=document.createElement('summary');summary.textContent='Egyedi színátmenet';details.append(summary);
+      const note=storedWarning();details.append(note);
+      const angleLabel=document.createElement('label');angleLabel.className='typed-box-side';angleLabel.textContent='Irány (°)';
+      const angle=associateValidation(document.createElement('input'));angle.type='number';angle.min='0';angle.max='360';angle.step='.001';angle.inputMode='decimal';angle.dataset.gradientAngle='true';angle.setAttribute('aria-label',label+' – irány (°)');angleLabel.append(angle);details.append(angleLabel);
+      const stops=document.createElement('div');stops.className='typed-gradient-stops';details.append(stops);
+      const actions=document.createElement('div');actions.className='typed-effect-actions';
+      const add=document.createElement('button');add.type='button';add.textContent='+ Színpont';add.setAttribute('aria-label','Színpont hozzáadása');actions.append(add);details.append(actions);
+      wrap.append(details);
+      const initial=()=>({angle:135,stops:[{color:'#7047eb',position:0},{color:'#17b8a6',position:100}]});
+      let gradient=initial();
+      const invalid=()=>validationControls.some(control=>control.isConnected&&control.getAttribute('aria-invalid')==='true');
+      const read=()=>({angle:angle.value,stops:[...stops.children].map(row=>({color:row.querySelector('[data-gradient-color]').value,position:row.querySelector('[data-gradient-position]').value}))});
+      function updateGradientControls(){
+        angle.value=String(gradient.angle);stops.replaceChildren();
+        gradient.stops.forEach((stop,index)=>{
+          const row=document.createElement('div');row.className='typed-gradient-stop';
+          const field=(caption,type,key,value)=>{
+            const fieldLabel=document.createElement('label');fieldLabel.className='typed-box-side';fieldLabel.textContent=caption;
+            const input=associateValidation(document.createElement('input'));input.type=type;input.dataset[key]=String(index);input.value=String(value);input.setAttribute('aria-label',label+' – '+caption+' '+(index+1));
+            if(type==='number'){input.min='0';input.max='100';input.step='.001';input.inputMode='decimal';}else input.maxLength=9;
+            input.onchange=commit;input.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();input.blur();}};
+            fieldLabel.append(input);row.append(fieldLabel);return input;
+          };
+          field('Szín (HEX)','text','gradientColor',stop.color);field('Hely (%)','number','gradientPosition',stop.position);
+          const remove=document.createElement('button');remove.type='button';remove.textContent='−';remove.setAttribute('aria-label','Színpont '+(index+1)+' törlése');remove.disabled=gradient.stops.length<=2;
+          remove.onclick=()=>{if(!invalid())applyGradient({...read(),stops:read().stops.filter((_,i)=>i!==index)},true,remove.getAttribute('aria-label'));};row.append(remove);stops.append(row);
+        });
+        add.disabled=gradient.stops.length>=MAX_GRADIENT_STOPS;
+      }
+      syncGradient=value=>{
+        const parsed=parseInspectorGradient(value);
+        gradient=parsed||initial();note.hidden=Boolean(parsed)||!value||value==='none';
+        note.textContent=note.hidden?'':'A régi színátmenet csak új érvényes színátmenettel helyettesíthető.';
+        updateGradientControls();
+        if(parsed&&!property.options.includes(value))details.open=true;
+      };
+      function applyGradient(model,rebuild=false,focusLabel=null){
+        try{
+          const value=formatInspectorGradient(model);
+          const previous=pendingGradientRender;pendingGradientRender={value,focusLabel};
+          let saved;try{saved=save(value,{separateHistory:Boolean(focusLabel)});}finally{pendingGradientRender=previous;}
+          if(!saved)return false;
+          gradient=parseInspectorGradient(value);showCustomOption(value,'Egyedi színátmenet');
+          note.hidden=true;details.open=true;
+          if(rebuild)updateGradientControls();
+          return true;
+        }catch(e){reportFailure(e instanceof Error?e.message:'Érvénytelen színátmenet');return false;}
+      }
+      function commit(){applyGradient(read());}
+      angle.onchange=commit;angle.onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();angle.blur();}};
+      add.onclick=()=>{
+        if(invalid()||gradient.stops.length>=MAX_GRADIENT_STOPS)return;
+        const model=read();let at=0,biggest=-1;
+        model.stops.slice(0,-1).forEach((stop,index)=>{const gap=Number(model.stops[index+1].position)-Number(stop.position);if(gap>biggest){biggest=gap;at=index;}});
+        const start=model.stops[at],end=model.stops[at+1];
+        model.stops.splice(at+1,0,{color:start.color,position:Math.round((Number(start.position)+Number(end.position))*500)/1000});
+        applyGradient(model,true,add.getAttribute('aria-label'));
+      };
+      syncGradient(current);
+      if(pendingGradientRender?.value===current&&pendingGradientRender.focusLabel){
+        const label=pendingGradientRender.focusLabel;
+        requestAnimationFrame(()=>{
+          if(!wrap.isConnected||document.activeElement!==document.body)return;
+          const target=[...details.querySelectorAll('button')].find(button=>button.getAttribute('aria-label')===label&&!button.disabled)||(!add.disabled?add:summary);
+          target.focus({preventScroll:true});
+        });
+      }
     }
   } else if (type === 'color') {
     const controls = document.createElement('div');
@@ -404,7 +524,7 @@ export function renderPropertyInput(property, label, current, onChange, {
   }
   if(tokenPicker)wrap.append(tokenPicker);
   wrap.append(error);
-  if(binding)for(const input of wrap.querySelectorAll('input,select:not(.property-token-picker),textarea,.property-presets button,.typed-shadow-controls button'))input.disabled=true;
+  if(binding)for(const input of wrap.querySelectorAll('input,select:not(.property-token-picker),textarea,.property-presets button,.typed-shadow-controls button,.typed-gradient-controls button'))input.disabled=true;
   // A locked node is read-only, including presets and token bindings. Keep the
   // explanation toggle available so its settings remain understandable.
   if(property.disabled)for(const control of wrap.querySelectorAll('input,select,textarea,button:not(.property-info-toggle)'))control.disabled=true;

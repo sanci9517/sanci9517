@@ -43,7 +43,7 @@ test('empty Rich Text has direct desktop and mobile editing, typed presets, Save
   tab.setDefaultTimeout(7000);
   const errors=[];tab.on('pageerror',e=>errors.push(e.message));
   await tab.goto(base+'/editor-v2/index.html');
-  assert.equal(await tab.evaluate(async()=>{const {richTextEditorToDocument}=await import('/editor-v2/core/richtext-engine.js?v=20261203-editor-save-workspace-v1');const host=document.createElement('div');host.append(document.createTextNode('Beillesztett szöveg'),document.createElement('p'));return richTextEditorToDocument(host).blocks[0].children[0].text}),'Beillesztett szöveg');
+  assert.equal(await tab.evaluate(async()=>{const {richTextEditorToDocument}=await import('/editor-v2/core/richtext-engine.js?v=20261203-editor-pro-authoring-v1');const host=document.createElement('div');host.append(document.createTextNode('Beillesztett szöveg'),document.createElement('p'));return richTextEditorToDocument(host).blocks[0].children[0].text}),'Beillesztett szöveg');
   await tab.locator('.page-canvas .node').first().waitFor();
   await tab.locator('#zoomOut').click();
   const scaledArtboard=await tab.locator('#canvas').evaluate(el=>{const frame=el.querySelector('.page-canvas-frame'),page=el.querySelector('.page-canvas');return {frameWidth:frame.getBoundingClientRect().width,pageWidth:page.getBoundingClientRect().width,layoutWidth:el.scrollWidth,viewportWidth:el.clientWidth}});

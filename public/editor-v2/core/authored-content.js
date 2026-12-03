@@ -4,8 +4,8 @@ import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,acti
 import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1';
 import { providerFields,providerDefaults,providerIssue,providerHtml } from './authored-provider-content.js?v=20261202-editor-widgets-v1';
 import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261202-editor-advanced-v1';
-import { validatedLinkHref } from './richtext-links.js?v=20261203-editor-save-workspace-v1';
-import { PAGE_ACTION_TIMER_DELAYS_MS, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261203-editor-save-workspace-v1';
+import { validatedLinkHref } from './richtext-links.js?v=20261203-editor-pro-authoring-v1';
+import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261203-editor-pro-authoring-v1';
 import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, renderTableRows, activateTableSorting, handleTabNavigation, resetManualTabFocus } from './element-content.js?v=20261203-editor-components-responsive-v2';
 import { effectiveAnchorId } from './accessibility.js?v=20261203-editor-functional-batch-v1';
 
@@ -439,13 +439,63 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
       activate(tabs[index],{writeUrl:false});
     }
   };
+  let lastAnchorHash='',anchorApplied=false;
+  const resolvePageAnchor=anchor=>{
+    if(!view||editorCanvas||!isPageActionAnchorId(anchor))return null;
+    const doc=root.ownerDocument,target=doc.getElementById(anchor);
+    // Verify the exact visible authored node in this root. Reject even legacy
+    // DOM collisions (including shell IDs), and never treat a hash as a selector.
+    if(!target||!root.contains(target)||!target.hasAttribute('data-page-node-id')||
+      !PAGE_ANCHOR_TARGET_TYPES.includes(target.dataset.contentType)||doc.querySelectorAll(`[id="${anchor}"]`).length!==1||
+      target.closest('[hidden],[inert],[aria-hidden="true"]')||!target.getClientRects().length||
+      view.getComputedStyle(target).visibility!=='visible')return null;
+    return target;
+  };
+  const focusPageAnchor=target=>{
+    // Focus a heading/region without adding another permanent Tab stop.
+    const temporary=!target.hasAttribute('tabindex')&&target.tabIndex<0;
+    if(temporary)target.setAttribute('tabindex','-1');
+    const cleanup=()=>{if(temporary&&target.getAttribute('tabindex')==='-1')target.removeAttribute('tabindex')};
+    try{target.focus({preventScroll:true})}catch{target.focus?.()}
+    if(temporary){if(root.ownerDocument.activeElement===target)target.addEventListener('blur',cleanup,{once:true});else cleanup()}
+  };
+  const jumpToPageAnchor=(target,{writeUrl=false,smooth=false}={})=>{
+    if(resolvePageAnchor(target?.id)!==target)return false;
+    if(writeUrl&&view.history?.pushState){
+      try{
+        const url=new URL(view.location.href);url.hash=target.id;
+        if(url.href!==view.location.href)view.history.pushState(view.history.state,'',url);
+      }catch{/* Focus and scroll remain useful when history is unavailable. */}
+    }
+    lastAnchorHash=view.location.hash;anchorApplied=true;
+    focusPageAnchor(target);
+    const behavior=smooth&&!view.matchMedia?.('(prefers-reduced-motion: reduce)').matches?'smooth':'instant';
+    try{target.scrollIntoView({behavior,block:'start',inline:'nearest'})}catch{target.scrollIntoView()}
+    return true;
+  };
+  const applyAnchorFromUrl=(force=false)=>{
+    if(!view||editorCanvas)return;
+    const hash=view.location.hash;
+    if(!force&&hash===lastAnchorHash&&anchorApplied)return;
+    lastAnchorHash=hash;anchorApplied=false;
+    let anchor;try{anchor=decodeURIComponent(hash.slice(1))}catch{return}
+    const target=resolvePageAnchor(anchor);
+    if(target)jumpToPageAnchor(target);
+  };
   const runPageAction=(source,{writeUrl=true}={})=>{
     const action=source?.dataset?.pageAction,targetId=source?.dataset?.pageActionTarget;
-    if(!['scroll-to','select-tab','select-carousel-slide','open-disclosure','close-disclosure','toggle-disclosure'].includes(action)||typeof targetId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(targetId))return false;
+    if(!['scroll-to','jump-to-anchor','select-tab','select-carousel-slide','open-disclosure','close-disclosure','toggle-disclosure'].includes(action)||typeof targetId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(targetId))return false;
     // Page Model IDs use this strict allowlist, so an exact same-page selector
     // is safe and avoids allocating/scanning every page node per activation.
     const target=root.querySelector(`[data-page-node-id="${targetId}"]`);
     if(!target)return false;
+    if(action==='jump-to-anchor'){
+      // Focus/hover/load/timer cannot unexpectedly navigate or steal focus.
+      const event=source.dataset.pageActionEvent;
+      if(!(event==='click'&&source.matches('button[type="button"]')||
+           event==='submit'&&source.dataset.contentType==='form'))return false;
+      return jumpToPageAnchor(target,{writeUrl,smooth:true});
+    }
     if(action==='scroll-to'){
       const behavior=matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth';
       try{target.scrollIntoView({behavior,block:'start'})}catch{target.scrollIntoView()}
@@ -637,11 +687,13 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
         }
         applyTabUrlState(urlState,reconcileState.preservedNodeIds);
         applyLoadBaseline(urlState,reconcileState.preservedNodeIds);
+        applyAnchorFromUrl();
         return;
       }
       cancelTimers();
       applyTabUrlState(urlState);
       const loadTargets=applyLoadBaseline(urlState);
+      applyAnchorFromUrl(true);
       if(!view.document?.hidden){
         for(const source of root.querySelectorAll('[data-page-action-event="timer"]')){
           const targetId=source.dataset.pageActionTarget,delayMs=Number(source.dataset.pageActionDelayMs);
@@ -658,7 +710,8 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
       }
     };
     refreshPageActions.set(root,initializePageActions);initializePageActions();
-    view.addEventListener('popstate',()=>{cancelTimers();const nextState=readTabUrlState();applyTabUrlState(nextState);applyLoadBaseline(nextState)});
+    view.addEventListener('popstate',()=>{cancelTimers();const nextState=readTabUrlState();applyTabUrlState(nextState);applyLoadBaseline(nextState);applyAnchorFromUrl()});
+    view.addEventListener('hashchange',()=>applyAnchorFromUrl());
     view.document?.addEventListener('visibilitychange',()=>{if(view.document.hidden)cancelTimers()});
     view.addEventListener('pagehide',cancelTimers);
   }

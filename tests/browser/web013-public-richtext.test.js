@@ -24,7 +24,11 @@ const richText = { schemaVersion: 1, type: 'richtext-document', blocks: [
   { type: 'table', rows: [
     { cells: [{header:true,children:[{type:'text',text:'Metric',marks:[]}]},{header:true,children:[{type:'text',text:'Value',marks:[]}]}] },
     { cells: [{header:false,children:[{type:'text',text:'Revenue',marks:[]}]},{header:false,children:[{type:'text',text:'100',marks:[]}]}] }
-  ] }
+  ] },
+  { type:'table', rows:[{cells:[{header:false,rowSpan:2,colSpan:'2" onmouseover="window.__xss=1',children:[{type:'text',text:'MALFORMED GRID',marks:[]}]}]}] },
+  { type:'table',rows:Array.from({length:101},()=>({cells:[{children:[{type:'text',text:'OVERSIZE ROWS',marks:[]}]}]})) },
+  { type:'table',rows:[{cells:Array.from({length:25},()=>({children:[{type:'text',text:'OVERSIZE COLUMNS',marks:[]}]}))}] },
+  { type:'paragraph',children:[{type:'text',text:'After malformed table',marks:[]}] }
 ] };
 const page = { ok: true, data: { id: 'sample', slug: 'sample', title: 'Sample', description: 'Published',
   content: { rootId: 'root', nodes: {
@@ -74,6 +78,10 @@ test('published structured Rich Text renders safe clickable links in the real pu
   assert.match(await pageTab.locator('.visual-text span[style*="font-family"]').evaluate(el=>getComputedStyle(el).fontFamily), /Georgia/);
   assert.equal(await pageTab.locator('.visual-richtext-table th').count(), 2);
   assert.equal(await pageTab.locator('.visual-richtext-table td').nth(1).textContent(), '100');
+  assert.equal(await pageTab.locator('.visual-richtext-table').count(),1,'unsafe stored span is not coerced or rendered');
+  assert.equal(await pageTab.locator('.visual-richtext [onmouseover]').count(),0);
+  assert.match(await pageTab.locator('.visual-richtext').textContent(),/After malformed table/);
+  assert.doesNotMatch(await pageTab.locator('.visual-richtext').textContent(),/MALFORMED GRID|OVERSIZE ROWS|OVERSIZE COLUMNS/,'historical fallback must retain both row and column limits');
   assert.equal(await pageTab.getByRole('link', { name: 'External' }).getAttribute('rel'), 'noopener noreferrer');
   assert.equal(await pageTab.getByRole('link', { name: 'Untrusted target' }).getAttribute('target'), '_blank',
     'unknown target tokens are ignored and external URLs keep the protected automatic target');

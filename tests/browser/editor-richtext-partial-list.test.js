@@ -69,7 +69,7 @@ test('Inspector transforms selected LI only, caret-selected LI, and maintains ca
     const blockType=page.getByRole('combobox',{name:'Szövegblokkok típusa'});
 
     const targets=await editor.evaluate(async el=>{
-      const {getRichTextBlockTransformSelection}=await import('/editor-v2/core/richtext-links.js?v=20261203-editor-save-workspace-v1');
+      const {getRichTextBlockTransformSelection}=await import('/editor-v2/core/richtext-links.js?v=20261203-editor-pro-authoring-v1');
       const li=el.querySelector('ul li:nth-child(2)');
       const text=document.createTreeWalker(li,NodeFilter.SHOW_TEXT).nextNode();
       el.focus();const range=document.createRange();range.setStart(text,0);range.setEnd(text,text.length);
@@ -87,7 +87,7 @@ test('Inspector transforms selected LI only, caret-selected LI, and maintains ca
     assert.equal(await canvas.locator('h3 a').getAttribute('href'),'/p/beta');
 
     const caret=await editor.evaluate(async el=>{
-      const {getRichTextBlockTransformSelection}=await import('/editor-v2/core/richtext-links.js?v=20261203-editor-save-workspace-v1');
+      const {getRichTextBlockTransformSelection}=await import('/editor-v2/core/richtext-links.js?v=20261203-editor-pro-authoring-v1');
       const li=el.querySelector('ul:last-of-type li');
       const text=document.createTreeWalker(li,NodeFilter.SHOW_TEXT).nextNode();
       el.focus();const range=document.createRange();range.setStart(text,2);range.collapse(true);

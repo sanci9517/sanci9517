@@ -1,7 +1,8 @@
-import { PAGE_ACTIONS, PAGE_ACTION_EVENTS, PAGE_ACTION_TIMER_DELAYS_MS, normalizePageInteractions, pageActionEventsForSource } from '../core/page-interactions.js?v=20261203-editor-save-workspace-v1';
+import { PAGE_ACTIONS, PAGE_ACTION_EVENTS, PAGE_ACTION_TIMER_DELAYS_MS, normalizePageInteractions, pageActionEventsForSource, pageActionAnchorForTarget } from '../core/page-interactions.js?v=20261203-editor-pro-authoring-v1';
 
 const ACTION_OPTIONS = Object.freeze([
   ['scroll-to', 'Ugrás egy elemhez'],
+  ['jump-to-anchor', 'Ugrás azonosítós horgonyhoz'],
   ['select-tab', 'Fül kiválasztása'],
   ['select-carousel-slide', 'Dia kiválasztása'],
   ['open-disclosure', 'Lenyitható rész megnyitása'],
@@ -56,7 +57,7 @@ export function renderPageInteractionControls(node, page, apply, disabled = fals
   heading.textContent = 'Oldalinterakció';
   const help = document.createElement('p');
   help.className = 'content-field-help';
-  help.textContent = 'Biztonságos, beállított eseményre működő művelet. Űrlapnál csak a beküldéshez illeszkedő, azonos oldalon maradó művelet választható. A fül oldalbetöltéskor váltható; a megosztott URL-ben kért fül ezt felülírja. Az időzített fülváltás csak 3, 5 vagy 10 másodperc lehet, és a célfül használata megszakítja. A lenyitható rész külön megnyitható, bezárható vagy váltható. A hover egér/toll fölé lépésre vált, és billentyűzettel vagy érintéssel is aktiválható. Nem futtat JavaScriptet, és nem navigál másik webhelyre.';
+  help.textContent = 'Biztonságos, beállított eseményre működő művelet. Űrlapnál csak a beküldéshez illeszkedő, azonos oldalon maradó művelet választható. A fül oldalbetöltéskor váltható; a megosztott URL-ben kért fül ezt felülírja. Az időzített fülváltás csak 3, 5 vagy 10 másodperc lehet, és a célfül használata megszakítja. Az azonosítós horgonyra ugrás megosztható címet ad és a célra helyezi a fókuszt. A cél elemhez egy egyedi, nem dekoratív oldalbeli azonosító kell az Akadálymentesség mezőben. A lenyitható rész külön megnyitható, bezárható vagy váltható. A hover egér/toll fölé lépésre vált, és billentyűzettel vagy érintéssel is aktiválható. Nem futtat JavaScriptet, és nem navigál másik webhelyre.';
   section.append(heading, help);
   if (node.type === 'button' && typeof node.props?.href === 'string' && node.props.href.trim()) {
     const note = document.createElement('p');
@@ -105,6 +106,7 @@ export function renderPageInteractionControls(node, page, apply, disabled = fals
     const note = document.createElement('p');
     note.className = 'content-field-help';
     note.setAttribute('role', 'status');
+    note.dataset.pageInteractionDynamic = '1';
     note.textContent = text;
     section.append(note);
   };
@@ -145,13 +147,15 @@ export function renderPageInteractionControls(node, page, apply, disabled = fals
     }
     const definition = PAGE_ACTIONS[action];
     if (!definition) return;
-    const targets = candidates.filter(target => !definition.targetTypes || definition.targetTypes.includes(target.type));
+    const targets = candidates.filter(target => (!definition.targetTypes || definition.targetTypes.includes(target.type)) &&
+      (action==='jump-to-anchor'?Boolean(pageActionAnchorForTarget(target,nodes)):
+        !definition.indexKey||Array.isArray(target.props?.items)&&target.props.items.length>0));
     if (!targets.length) {
-      addNote('Ehhez a művelethez még nincs megfelelő cél elem ezen az oldalon.');
+      addNote(action==='jump-to-anchor'?'Ehhez a művelethez adj egy megfelelő elemnek egyedi oldalbeli azonosítót az Akadálymentesség beállításoknál.':'Ehhez a művelethez még nincs megfelelő cél elem ezen az oldalon.');
       return;
     }
     const targetId = targets.some(target => target.id === preferredTargetId) ? preferredTargetId : targets[0].id;
-    const targetField = select('Cél elem', targets.map(target => [target.id, labelFor(target)]), targetId);
+    const targetField = select('Cél elem', targets.map(target => [target.id, labelFor(target)+(action==='jump-to-anchor'?' · #'+pageActionAnchorForTarget(target,nodes):'')]), targetId);
     targetField.wrap.dataset.pageInteractionDynamic = '1';
     targetField.input.disabled = disabled;
     section.append(targetField.wrap);

@@ -5,9 +5,9 @@
  * of changing the Page Model directly. Validation and history stay centralized.
  */
 
-import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261203-editor-save-workspace-v1';
-import { assertValidEditorDocument } from './validation.js?v=20261203-editor-save-workspace-v1';
-import { activePage, clearSelection, setSelection } from './state.js?v=20261203-editor-save-workspace-v1';
+import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261203-editor-pro-authoring-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261203-editor-pro-authoring-v1';
+import { activePage, clearSelection, setSelection, refreshHistoryDirty, HISTORY_LIMIT } from './state.js?v=20261203-editor-pro-authoring-v1';
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js';
 import {isStructuredType,createElementContent,normalizeElementContent} from './element-content.js?v=20261203-editor-components-responsive-v2';
 import {defaultDividerStyle,normalizeDividerStyle} from './decorative-elements.js';
@@ -16,20 +16,20 @@ import {defaultCountdownContent} from './countdown-content.js';
 import {defaultSocialLinks} from './social-links.js';
 import {defaultEmbedContent} from './creator-embed.js?v=20261202-editor-widgets-v1';
 import {defaultCodeSnippet} from './code-snippet.js';
-import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261203-editor-save-workspace-v1';
+import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261203-editor-pro-authoring-v1';
 import {normalizeAccessibility,remapDuplicateAnchors} from './accessibility.js?v=20261203-editor-functional-batch-v1';
-import {normalizeStatePatch} from './state-styles.js?v=20261203-editor-save-workspace-v1';
-import { applyStyleSnapshot } from './style-snapshot.js?v=20261203-editor-save-workspace-v1';
-import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261203-editor-save-workspace-v1';
+import {normalizeStatePatch} from './state-styles.js?v=20261203-editor-pro-authoring-v1';
+import { applyStyleSnapshot } from './style-snapshot.js?v=20261203-editor-pro-authoring-v1';
+import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261203-editor-pro-authoring-v1';
 import {VISIBILITY_DEVICES,normalizeVisibility} from './visibility.js';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
-import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261203-editor-save-workspace-v1';
-import {listProperties} from './property-registry.js?v=20261203-editor-save-workspace-v1';
-import {normalizeInspectorValue} from './property-values.js?v=20261203-editor-save-workspace-v1';
-import {getElementContentProfileMetadata} from './content-profiles.js?v=20261203-editor-save-workspace-v1';
+import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261203-editor-pro-authoring-v1';
+import {listProperties} from './property-registry.js?v=20261203-editor-pro-authoring-v1';
+import {normalizeInspectorValue} from './property-values.js?v=20261203-editor-pro-authoring-v1';
+import {getElementContentProfileMetadata} from './content-profiles.js?v=20261203-editor-pro-authoring-v1';
 import {createNodeClipboard,isNodeClipboardForPage} from './node-clipboard.js?v=20261203-editor-save-workspace-v1';
-import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261203-editor-save-workspace-v1';
-import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState} from './component-instances.js?v=20261203-editor-save-workspace-v1';
+import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261203-editor-pro-authoring-v1';
+import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState} from './component-instances.js?v=20261203-editor-pro-authoring-v1';
 
 // Programmatic callers (including future AI commands) must cross the same
 // typed style contract as the Inspector. Untouched legacy properties remain
@@ -75,21 +75,84 @@ function requireUnlockedAncestors(page,node){
   }
 }
 
+// A bounded synchronous batch can contain at most one action per permitted
+// page node. Oversized requests fail before starting a transaction.
+export const MAX_BATCH_ACTIONS = 1000;
+
 function snapshot(state) { return cloneDocument(state.document); }
-function record(state, before, action, selectionBefore) {
-  if (state.history.transaction) { state.history.transaction.actions.push(action); return; }
-  state.history.past.push({ action, before, after: cloneDocument(state.document), selectionBefore: structuredClone(selectionBefore), selectionAfter: structuredClone(state.selection), timestamp: Date.now() });
-  if (state.history.past.length > state.history.limit) state.history.past.shift();
-  state.history.future = [];
-  state.persistence.dirty = true;
-  state.persistence.error = null;
+function historyLimit(state) {
+  return Number.isSafeInteger(state.history.limit) && state.history.limit >= 0 ? Math.min(state.history.limit,HISTORY_LIMIT) : HISTORY_LIMIT;
+}
+function trimHistory(state) {
+  const {past,future}=state.history;
+  // Retain the nearest edits on each side if a caller lowers the limit.
+  const excess=past.length+future.length-historyLimit(state);
+  if(excess>0){const fromPast=Math.min(past.length,excess);past.splice(0,fromPast);future.splice(0,excess-fromPast)}
+}
+function makeHistoryEntry(state,before,action,selectionBefore) {
+  return { action: structuredClone(action), before, after: snapshot(state),
+    selectionBefore: structuredClone(selectionBefore), selectionAfter: structuredClone(state.selection),
+    positionBefore: state.history.position, positionAfter: state.history.nextPosition, timestamp: Date.now() };
+}
+function pushHistory(state, entry, coalescing) {
+  const history=state.history, previous=history.past.at(-1);
+  // Coalesce before eviction: a typing burst at the history limit must not
+  // evict an unrelated older edit or lose the original Undo snapshot. Never
+  // fold across Save, Undo, Redo, a redo branch, or a pending server Save.
+  const canMerge=Boolean(coalescing?.group && previous && state.persistence.dirty &&
+    !state.persistence.saving && !history.future.length && previous.typingGroup===coalescing.group &&
+    previous.coalesceEpoch===history.coalesceEpoch && previous.positionAfter===entry.positionBefore &&
+    previous.action.type===entry.action.type && previous.action.payload?.nodeId===entry.action.payload?.nodeId &&
+    entry.timestamp>=previous.timestamp && entry.timestamp-previous.timestamp<=coalescing.interval);
+  if(coalescing?.group){entry.typingGroup=coalescing.group;entry.coalesceEpoch=history.coalesceEpoch}
+  if(canMerge){
+    history.past[history.past.length-1]={...entry,before:previous.before,selectionBefore:previous.selectionBefore,positionBefore:previous.positionBefore};
+  }else history.past.push(entry);
+  history.position=entry.positionAfter;history.nextPosition++;
+  history.future=[];trimHistory(state);
+  refreshHistoryDirty(state);state.persistence.error=null;
+}
+function record(state, before, action, selectionBefore, coalescing) {
+  const transaction=state.history.transaction;
+  if(transaction){
+    if(transaction.actions.length>=MAX_BATCH_ACTIONS)throw new Error('Maximum history transaction action count exceeded');
+    transaction.actions.push(structuredClone(action));
+    state.persistence.dirty=true;state.persistence.error=null;
+    return;
+  }
+  pushHistory(state,makeHistoryEntry(state,before,action,selectionBefore),coalescing);
 }
 function commit(state, action, mutate) {
   const before = snapshot(state);
   const selectionBefore = structuredClone(state.selection);
   const persistenceBefore = structuredClone(state.persistence);
-  try { mutate(state); assertValidEditorDocument(state.document); record(state, before, action, selectionBefore); return state; }
-  catch (error) { state.document = before; state.selection = selectionBefore; Object.assign(state.persistence,persistenceBefore); throw error; }
+  try {
+    mutate(state);
+    assertValidEditorDocument(state.document);
+    record(state, before, action, selectionBefore, state.runtime.coalescing);
+    return state;
+  }catch(error){
+    state.document=before;state.selection=selectionBefore;state.persistence=persistenceBefore;throw error;
+  }
+}
+function moveHistory(state,undo) {
+  if(state.history.transaction)throw new Error('Cannot change history during an active transaction');
+  const {past,future}=state.history;
+  const source=undo?past:future, target=undo?future:past;
+  const entry=source.at(-1);if(!entry)return state;
+  const document=cloneDocument(undo?entry.before:entry.after);
+  if(document.siteId!==state.document.siteId||document.activePageId!==state.document.activePageId)throw new Error('History snapshot belongs to a different site or page');
+  // Historical snapshots may be pre-existing repairable drafts; allow the
+  // same recovery exceptions as loadPage, but never invalid tree structure.
+  assertValidEditorDocument(document,{allowInvalidAuthoredContent:true,allowInvalidPageInteractions:true});
+  const selection=undo?entry.selectionBefore:entry.selectionAfter;
+  state.document=document;
+  setSelection(state,selection?.ids??state.selection.ids,selection?.primaryId??state.selection.primaryId);
+  source.pop();target.push(entry);
+  trimHistory(state);
+  state.history.position=undo?entry.positionBefore:entry.positionAfter;
+  state.history.coalesceEpoch++;refreshHistoryDirty(state);
+  return state;
 }
 function collectDescendants(page, nodeId, result = new Set()) {
   if (result.has(nodeId)) return result;
@@ -193,7 +256,7 @@ function bumpRevision(document) {
   if (page) page.revision = (page.revision ?? 0) + 1;
 }
 
-export const commands = Object.freeze({
+export const commands = Object.freeze(Object.assign(Object.create(null),{
   'states.set':(state,{nodeId,state:mode,device,patch}={})=>commit(state,{type:'states.set',payload:{nodeId,state:mode,device,patch:structuredClone(patch)}},draft=>{const {node}=requireNode(draft,nodeId);node.states=normalizeStatePatch(node,mode,device,patch);node.metadata={...node.metadata,stateVersion:1};bumpRevision(draft.document)}),
   'content.properties.set':(state,{nodeId,patch}={})=>commit(state,{type:'content.properties.set',payload:{nodeId,patch:structuredClone(patch)}},draft=>{const {node}=requireNode(draft,nodeId);node.props=normalizeAuthoredElementContent(node,patch);node.metadata={...node.metadata,contentVersion:1};bumpRevision(draft.document)}),
   'accessibility.set':(state,{nodeId,patch}={})=>commit(state,{type:'accessibility.set',payload:{nodeId,patch:structuredClone(patch)}},draft=>{const {page,node}=requireNode(draft,nodeId);node.accessibility=normalizeAccessibility(node,patch,page.nodes);node.metadata={...node.metadata,a11yVersion:1};bumpRevision(draft.document)}),
@@ -207,8 +270,22 @@ export const commands = Object.freeze({
     for(const id of node.children){const {node:child}=requireNode(draft,id);child.responsive={...child.responsive,[device]:{...child.responsive?.[device],...CHILD_LAYOUT_DEFAULTS}}}
     bumpRevision(draft.document);
   }),
-  'selection.set': (state, { ids = [], primaryId } = {}) => { setSelection(state, ids, primaryId ?? ids.at(-1) ?? null); return state; },
+  'selection.set': (state, { ids = [], primaryId } = {}) => { if(!Array.isArray(ids))throw new Error('Invalid selection IDs');setSelection(state, ids, primaryId);return state; },
   'selection.clear': (state) => { clearSelection(state); return state; },
+  // Explicit local-draft recovery is a whole-document history mutation, not
+  // an implicit Save, Publish, or revision restore. A caller must confirm it.
+  'document.recover-local': (state,{document}={}) => commit(state,{type:'document.recover-local'},draft=>{
+    const current=draft.document, pageId=current.activePageId;
+    if(Object.keys(current.pages).length!==1 || !document || document.siteId!==current.siteId || document.activePageId!==pageId ||
+      !document.pages || Object.keys(document.pages).length!==1 || !Object.hasOwn(document.pages,pageId) || document.pages[pageId]?.id!==pageId){
+      throw new Error('Local recovery document does not belong to this site and page');
+    }
+    const recovered=cloneDocument(document);
+    recovered.revision=current.revision??0;
+    recovered.pages[pageId].revision=current.pages[pageId].revision??0;
+    draft.document=recovered;bumpRevision(draft.document);
+    setSelection(draft,draft.selection.ids,draft.selection.primaryId);
+  }),
   'block.insert': (state,{templateId,parentId,index}={}) => commit(state,{type:'block.insert',payload:{templateId,parentId,index}},draft=>{
     insertDetachedBlock(draft,instantiateEditorBlock(templateId),parentId,index);
   }),
@@ -270,7 +347,7 @@ const nodeStyle=structuredClone(style);
 if(!authored&&type==='spacer'&&!Object.hasOwn(nodeStyle,'height'))nodeStyle.height='64px';
 const metadata=getElementContentProfileMetadata(type,{authored});
 if(authored&&CONTENT_TYPES.includes(type))Object.assign(nodeProps,normalizeAuthoredElementContent({type,props:nodeProps},{}));const node=createNode(type,{props:nodeProps,style:nodeStyle,name:name??type,parentId:parent.id,metadata});page.nodes[node.id]=node;insertChild(parent,node.id,index);setSelection(draft,[node.id],node.id);bumpRevision(draft.document)}),
-  'element.update': (state, { nodeId, patch = {} } = {}) => commit(state,{type:'element.update',payload:{nodeId,patch:structuredClone(patch)}},(draft)=>{const {page,node}=requireNode(draft,nodeId);const safePatch={...patch};delete safePatch.id;delete safePatch.parentId;delete safePatch.children;Object.assign(node,structuredClone(safePatch));if('style' in safePatch || 'responsive' in safePatch)markRootAppearance(page,node);bumpRevision(draft.document)}),
+  'element.update': (state, { nodeId, patch = {} } = {}) => commit(state,{type:'element.update',payload:{nodeId,patch:structuredClone(patch)}},(draft)=>{const {page,node}=requireNode(draft,nodeId);if(!patch||typeof patch!=='object'||Array.isArray(patch)||['__proto__','prototype','constructor'].some(key=>Object.hasOwn(patch,key)))throw new Error('Invalid element patch');const safePatch={...patch};delete safePatch.id;delete safePatch.parentId;delete safePatch.children;Object.assign(node,structuredClone(safePatch));if('style' in safePatch || 'responsive' in safePatch)markRootAppearance(page,node);bumpRevision(draft.document)}),
   'element.content.set': (state, { nodeId, content = '' } = {}) => commit(state,{type:'element.content.set',payload:{nodeId,content:String(content)}},(draft)=>{const {node}=requireNode(draft,nodeId);if(node.type==='richtext')throw new Error('Use richtext.content.set for Rich Text');const value=String(content);const textTypes=new Set(['heading','text','button','link']);node.props={...node.props,...(textTypes.has(node.type)?{text:value,content:value}:{content:value})};bumpRevision(draft.document)}),
   'richtext.content.set': (state, { nodeId, document } = {}) => commit(state,{type:'richtext.content.set',payload:{nodeId,document:structuredClone(document)}},(draft)=>{const {node}=requireNode(draft,nodeId);if(node.type!=='richtext')throw new Error('richtext.content.set requires a Rich Text node');node.props={...node.props,richText:normalizeRichText(document)};bumpRevision(draft.document)}),
   'style.set': (state, { nodeId, patch = {} } = {}) => commit(state,{type:'style.set',payload:{nodeId,patch:structuredClone(patch)}},(draft)=>{const {page,node}=requireNode(draft,nodeId);const validated=validatedStylePatch(node,patch);trackInspectorStylePatch(node,'style',validated);node.style={...node.style,...structuredClone(validated)};markRootAppearance(page,node);bumpRevision(draft.document)}),
@@ -358,31 +435,67 @@ if(authored&&CONTENT_TYPES.includes(type))Object.assign(nodeProps,normalizeAutho
   'hierarchy.ungroup': (state, { nodeId } = {}) => commit(state,{type:'hierarchy.ungroup',payload:{nodeId:nodeId??state.selection.primaryId}},(draft)=>{const page=requirePage(draft);const targetId=nodeId??draft.selection.primaryId;if(!targetId)throw new Error('Ungroup requires a selected group');const group=getNode(page,targetId);if(!group)throw new Error(`Node not found: ${targetId}`);if(group.type!=='group')throw new Error('Ungroup requires a GROUP node');if(group.locked)throw new Error(`Node is locked: ${targetId}`);if(!group.parentId)throw new Error('Group has no parent');const parent=requireUnlockedParent(page,group.parentId,'ungroup');const childIds=[...group.children];const children=childIds.map((childId)=>{const child=getNode(page,childId);if(!child)throw new Error(`Node not found: ${childId}`);if(child.locked)throw new Error(`Node is locked: ${childId}`);return child});const groupIndex=parent.children.indexOf(group.id);if(groupIndex<0)throw new Error('Group is not present in its parent');detachPageActionsTargeting(page,new Set([group.id]));parent.children=parent.children.filter((id)=>id!==group.id);for(const child of children)child.parentId=parent.id;parent.children.splice(groupIndex,0,...childIds);delete page.nodes[group.id];setSelection(draft,childIds,childIds.at(-1)??null);bumpRevision(draft.document)}),
   'hierarchy.reparent': (state, { nodeId, parentId, index } = {}) => commit(state,{type:'hierarchy.reparent',payload:{nodeId,parentId,index}},(draft)=>{const page=requirePage(draft);const {node}=requireNode(draft,nodeId);const newParent=getNode(page,parentId);if(!newParent||!canContain(newParent,node.type))throw new Error('Invalid reparent target');if(newParent.locked)throw new Error(`Cannot reparent into locked node: ${newParent.id}`);requireUnlockedAncestors(page,newParent);if(node.id===page.rootId)throw new Error('Root cannot be reparented');if(node.parentId)requireUnlockedParent(page,node.parentId,'reparent from');let cursor=newParent;while(cursor){if(cursor.id===node.id)throw new Error('Cannot reparent a node into its own descendant');cursor=cursor.parentId?page.nodes[cursor.parentId]:null}removeFromParent(page,nodeId);node.parentId=newParent.id;insertChild(newParent,nodeId,index);bumpRevision(draft.document)}),
   'hierarchy.reorder': (state, { nodeId, index } = {}) => commit(state,{type:'hierarchy.reorder',payload:{nodeId,index}},(draft)=>{const page=requirePage(draft);const {node}=requireNode(draft,nodeId);if(!node.parentId)throw new Error('Node has no reorderable parent');const parent=requireUnlockedParent(page,node.parentId,'reorder');removeFromParent(page,nodeId);insertChild(parent,nodeId,index);bumpRevision(draft.document)}),
-  'history.undo': (state) => { const entry=state.history.past.pop(); if(!entry)return state; state.history.future.push(entry); state.document=cloneDocument(entry.before); if(entry.selectionBefore)setSelection(state,entry.selectionBefore.ids,entry.selectionBefore.primaryId);else setSelection(state,state.selection.ids,state.selection.primaryId); state.persistence.dirty=true; return state; },
-  'history.redo': (state) => { const entry=state.history.future.pop(); if(!entry)return state; state.history.past.push(entry); state.document=cloneDocument(entry.after); if(entry.selectionAfter)setSelection(state,entry.selectionAfter.ids,entry.selectionAfter.primaryId);else setSelection(state,state.selection.ids,state.selection.primaryId); state.persistence.dirty=true; return state; }
-});
+  'history.undo': (state) => moveHistory(state,true),
+  'history.redo': (state) => moveHistory(state,false)
+}));
 
-export function beginTransaction(state,label='Transaction'){if(state.history.transaction)throw new Error('A history transaction is already active');state.history.transaction={label,before:snapshot(state),selectionBefore:structuredClone(state.selection),actions:[],startedAt:Date.now()};return state}
-export function commitTransaction(state){const transaction=state.history.transaction;if(!transaction)throw new Error('No active history transaction');state.history.transaction=null;if(!transaction.actions.length)return state;state.history.past.push({action:{type:'transaction',label:transaction.label,actions:transaction.actions},before:transaction.before,after:cloneDocument(state.document),selectionBefore:transaction.selectionBefore,selectionAfter:structuredClone(state.selection),timestamp:Date.now()});if(state.history.past.length>state.history.limit)state.history.past.shift();state.history.future=[];state.persistence.dirty=true;state.persistence.error=null;return state}
-export function rollbackTransaction(state){const transaction=state.history.transaction;if(!transaction)throw new Error('No active history transaction');state.history.transaction=null;state.document=cloneDocument(transaction.before);setSelection(state,transaction.selectionBefore.ids,transaction.selectionBefore.primaryId);return state}
-export function execute(state,action){if(!action||typeof action.type!=='string')throw new Error('Invalid command');const handler=commands[action.type];if(!handler)throw new Error(`Unknown command: ${action.type}`);state.runtime.activeCommand=action.type;try{const result=handler(state,action.payload??{});assertValidEditorDocument(state.document);state.runtime.activeCommand=null;return result}catch(error){state.runtime.activeCommand=null;state.runtime.lastError=error instanceof Error?error.message:String(error);throw error}}
+export function beginTransaction(state,label='Transaction'){
+  if(state.history.transaction)throw new Error('A history transaction is already active');
+  state.history.transaction={label:String(label),before:snapshot(state),selectionBefore:structuredClone(state.selection),
+    persistenceBefore:structuredClone(state.persistence),actions:[],startedAt:Date.now()};
+  return state;
+}
+export function commitTransaction(state){
+  const transaction=state.history.transaction;if(!transaction)throw new Error('No active history transaction');
+  if(transaction.actions.length){
+    // Build the complete history entry before changing either stack.
+    assertValidEditorDocument(state.document);
+    const entry=makeHistoryEntry(state,transaction.before,{type:'transaction',label:transaction.label,actions:transaction.actions},transaction.selectionBefore);
+    pushHistory(state,entry);
+  }
+  state.history.transaction=null;
+  return state;
+}
+export function rollbackTransaction(state){
+  const transaction=state.history.transaction;if(!transaction)throw new Error('No active history transaction');
+  state.document=transaction.before;state.selection=transaction.selectionBefore;state.persistence=transaction.persistenceBefore;
+  state.history.transaction=null;return state;
+}
+function dispatch(state,action,coalescing){
+  try{
+    if(!action||typeof action!=='object'||![Object.prototype,null].includes(Object.getPrototypeOf(action))||!Object.hasOwn(action,'type')||typeof action.type!=='string')throw new Error('Invalid command');
+    if(!Object.hasOwn(commands,action.type))throw new Error(`Unknown command: ${action.type}`);
+    const payload=(Object.hasOwn(action,'payload')?action.payload:null)??{};
+    if(typeof payload!=='object'||Array.isArray(payload)||![Object.prototype,null].includes(Object.getPrototypeOf(payload)))throw new Error('Invalid command payload');
+    if(state.runtime.activeCommand)throw new Error('A command is already active');
+    state.runtime.activeCommand=action.type;state.runtime.coalescing=coalescing;
+    try{
+      const result=commands[action.type](state,payload);
+      state.runtime.lastError=null;return result;
+    }finally{state.runtime.activeCommand=null;delete state.runtime.coalescing}
+  }catch(error){state.runtime.lastError=error instanceof Error?error.message:String(error);throw error}
+}
+export function execute(state,action){return dispatch(state,action)}
 
 /** Live typing reaches the model immediately; one short typing burst is one Undo. */
-export function executeCoalesced(state, action, group, { interval = 1200 } = {}) {
-  const previous = state.history.past.at(-1);
-  const wasDirty = state.persistence.dirty;
-  const result = execute(state, action);
-  const latest = state.history.past.at(-1);
-  if (!group || !latest || latest === previous || state.history.transaction) return result;
-  if (wasDirty && state.history.past.at(-2) === previous && previous?.typingGroup === group && previous.action.type === latest.action.type &&
-      previous.action.payload?.nodeId === latest.action.payload?.nodeId &&
-      latest.timestamp - previous.timestamp <= interval) {
-    previous.after = latest.after;
-    previous.action = latest.action;
-    previous.selectionAfter = latest.selectionAfter;
-    previous.timestamp = latest.timestamp;
-    state.history.past.pop();
-  } else latest.typingGroup = group;
-  return result;
+export function executeCoalesced(state,action,group,{interval=1200}={}){
+  return dispatch(state,action,{group,interval});
 }
-export function executeBatch(state,actions,{label='Batch',atomic=true}={}){if(!Array.isArray(actions))throw new Error('actions must be an array');if(state.history.transaction)throw new Error('A history transaction is already active');const before=snapshot(state);const selectionBefore=structuredClone(state.selection);const futureBefore=structuredClone(state.history.future);const persistenceBefore=structuredClone(state.persistence);const historyStart=state.history.past.length;const transaction={label,before,selectionBefore,actions:[],startedAt:Date.now()};state.history.transaction=transaction;try{for(const action of actions){execute(state,action);if(state.history.past.length>historyStart)state.history.past.splice(historyStart)}state.history.transaction=null;state.history.past.splice(historyStart);if(transaction.actions.length){state.history.past.push({action:{type:'transaction',label:transaction.label,actions:transaction.actions},before:transaction.before,after:cloneDocument(state.document),selectionBefore:transaction.selectionBefore,selectionAfter:structuredClone(state.selection),timestamp:Date.now()});if(state.history.past.length>state.history.limit)state.history.past.shift();state.history.future=[];state.persistence.dirty=true;state.persistence.error=null}return state}catch(error){state.history.transaction=null;if(atomic){state.document=cloneDocument(before);setSelection(state,selectionBefore.ids,selectionBefore.primaryId);state.history.past.splice(historyStart);state.history.future=futureBefore;Object.assign(state.persistence,persistenceBefore)}else if(transaction.actions.length){state.history.past.splice(historyStart);state.history.past.push({action:{type:'transaction',label:transaction.label,actions:transaction.actions},before:transaction.before,after:cloneDocument(state.document),selectionBefore:transaction.selectionBefore,selectionAfter:structuredClone(state.selection),timestamp:Date.now()});if(state.history.past.length>state.history.limit)state.history.past.shift();state.history.future=[];state.persistence.dirty=true;state.persistence.error=null}throw error}}
+export function executeBatch(state,actions,{label='Batch',atomic=true}={}){
+  if(!Array.isArray(actions))throw new Error('actions must be an array');
+  if(actions.length>MAX_BATCH_ACTIONS)throw new Error(`Maximum batch action count exceeded (${MAX_BATCH_ACTIONS})`);
+  if(typeof atomic!=='boolean')throw new Error('Invalid atomic batch policy');
+  beginTransaction(state,label);
+  try{
+    for(const action of actions)execute(state,action);
+    return commitTransaction(state);
+  }catch(error){
+    if(atomic)rollbackTransaction(state);
+    else{
+      // Only successful model mutations are recorded; validation failure of
+      // the last action has already restored its own document and selection.
+      try{commitTransaction(state)}catch(commitError){rollbackTransaction(state);throw commitError}
+    }
+    throw error;
+  }
+}

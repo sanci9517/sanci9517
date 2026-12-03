@@ -135,7 +135,7 @@ test('EDT-039 Form interaction controls expose only submit-compatible allowliste
     const eventField = panel.children.find(child => child.dataset?.pageInteractionField === 'event');
     const actionSelect = actionField.children.find(child => child.tagName === 'SELECT');
     const eventSelect = eventField.children.find(child => child.tagName === 'SELECT');
-    assert.deepEqual(actionSelect.children.map(option => option.value), ['', 'scroll-to', 'select-tab'],
+    assert.deepEqual(actionSelect.children.map(option => option.value), ['', 'scroll-to', 'jump-to-anchor', 'select-tab'],
       'Form controls offer only existing actions that can present a same-page result');
     assert.deepEqual(eventSelect.children.map(option => option.value), ['submit']);
     assert.equal(eventSelect.value, 'submit');
@@ -279,5 +279,68 @@ test('carousel selection is a typed indexed click/focus action restricted to aut
     assert.deepEqual(selector.children.map(option=>option.textContent),['Első kép','Második kép']);
     selector.value='0';selector.onchange();
     assert.deepEqual(applied,[{...action,itemIndex:0}]);
+  }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous}
+});
+
+test('typed anchor jump validates an exact same-page authored accessible target, not user-provided hash or selector',()=>{
+  const {page,source,form,target}=fixture();
+  const heading={id:'heading_one',type:'heading',metadata:{contentVersion:1},accessibility:{id:'details-heading'},props:{text:'További információ'},children:[]};
+  const duplicate={id:'duplicate',type:'text',metadata:{contentVersion:1},accessibility:{anchorId:'details-heading'},props:{text:'Duplicate'},children:[]};
+  page.nodes[heading.id]=heading;
+  const action={schemaVersion:1,event:'click',action:'jump-to-anchor',targetId:heading.id};
+  assert.deepEqual(normalizePageInteractions([action],source,page.nodes),[action]);
+  assert.deepEqual(pageActionEventsForSource(source,'jump-to-anchor'),['click']);
+  assert.deepEqual(pageActionEventsForSource(form,'jump-to-anchor'),['submit']);
+  assert.deepEqual(normalizePageInteractions([{...action,event:'submit'}],form,page.nodes),[{...action,event:'submit'}]);
+  assert.deepEqual(pageInteractionAttributes({...source,interactions:[action]},page.nodes),{
+    'data-page-action':'jump-to-anchor','data-page-action-event':'click','data-page-action-target':heading.id
+  },'the persisted action references the stable node ID, not a mutable hash');
+  for(const patch of [{event:'focus'},{event:'hover'},{event:'load'},{event:'timer',delayMs:3000},{event:'submit'},{anchor:'details-heading'},{href:'https://example.com'},{targetId:target.id},{targetId:'foreign'}])
+    assert.throws(()=>normalizePageInteractions([{...action,...patch}],source,page.nodes));
+  for(const accessibility of [{},{id:'invalid hash'},{id:'content-canvas'},{id:'details-heading',decorative:true}]){
+    heading.accessibility=accessibility;
+    assert.throws(()=>normalizePageInteractions([action],source,page.nodes));
+  }
+  heading.accessibility={id:'details-heading'};page.nodes[duplicate.id]=duplicate;
+  assert.throws(()=>normalizePageInteractions([action],source,page.nodes),'ambiguous legacy anchor rejected');
+  delete page.nodes[duplicate.id];
+  heading.type='button';
+  assert.throws(()=>normalizePageInteractions([action],source,page.nodes),'target must not be a focus-triggering button');
+  heading.type='heading';heading.metadata={};
+  assert.throws(()=>normalizePageInteractions([action],source,page.nodes),'versionless target is not guaranteed to have the authored runtime identity');
+  heading.metadata={contentVersion:1};
+  heading.accessibility={id:'renamed-heading'};
+  assert.deepEqual(normalizePageInteractions([action],source,page.nodes),[action],'renaming the anchor preserves the action reference');
+  heading.accessibility={anchorId:'legacy-effective-id',id:'dormant-id'};
+  assert.deepEqual(normalizePageInteractions([action],source,page.nodes),[action],'safe effective legacy alias is accepted on an authored target');
+  const previous=globalThis.document;globalThis.document={createElement:tagName=>new ElementStub(tagName)};
+  try{
+    let applied;
+    const panel=renderPageInteractionControls({...source,interactions:[action]},page,value=>{applied=value});
+    const selector=panel.querySelectorAll('[data-page-interaction-field]').find(el=>el.dataset.pageInteractionField==='Cél elem')?.children.find(el=>el.tagName==='SELECT');
+    assert.ok(selector);
+    assert.deepEqual(selector.children.map(option=>option.value),[heading.id],'only eligible anchored target is offered');
+    assert.match(selector.children[0].textContent,/#legacy-effective-id/);
+    const actionSelect=panel.children.find(child=>child.dataset.pageInteractionField==='action').children.find(child=>child.tagName==='SELECT');
+    actionSelect.value='scroll-to';actionSelect.onchange();
+    assert.equal(applied[0].action,'scroll-to','legacy non-hash scrolling still works');
+  }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous}
+});
+
+test('Inspector dynamically clears missing-target guidance and skips empty indexed targets',()=>{
+  const {page,source,target}=fixture();
+  const emptyTabs={...target,id:'empty_tabs',name:'Üres',props:{items:[]}};
+  page.nodes={empty_tabs:emptyTabs,...page.nodes};
+  const previous=globalThis.document;globalThis.document={createElement:tagName=>new ElementStub(tagName)};
+  try{
+    let applied;
+    const panel=renderPageInteractionControls(source,page,value=>{applied=value});
+    const actionSelect=panel.children.find(child=>child.dataset.pageInteractionField==='action').children.find(child=>child.tagName==='SELECT');
+    actionSelect.value='jump-to-anchor';actionSelect.onchange();
+    assert.ok(panel.children.some(child=>child.textContent?.includes('egyedi oldalbeli azonosítót')));
+    assert.equal(applied,undefined,'no unavailable target can be persisted by selecting an action');
+    actionSelect.value='select-tab';actionSelect.onchange();
+    assert.equal(panel.children.some(child=>child.textContent?.includes('egyedi oldalbeli azonosítót')),false,'switching actions removes obsolete guidance');
+    assert.equal(applied[0].targetId,target.id,'empty indexed target cannot be auto-selected');
   }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous}
 });

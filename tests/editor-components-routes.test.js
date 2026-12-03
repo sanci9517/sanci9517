@@ -208,3 +208,61 @@ test("atomic active and total storage caps apply per site, retain archived data 
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_components WHERE site_id='site-b'").get().n,1);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_components WHERE site_id IS NULL").get().n,1);
 });
+
+test('archived registry is explicit, site-scoped, metadata-only list; restoration preserves identity and bytes as a new revision',async t=>{
+  const {request,db,binding}=await fixture(t);
+  const a=await data(await request({body:{action:'create',snapshot:snapshot()}}));
+  const b=await data(await request({siteId:'site-b',user:'bob',body:{action:'create',snapshot:snapshot('site-b')}}));
+  const archived=await data(await request({body:{action:'archive',id:a.id,expectedRevision:1}}));
+  await data(await request({siteId:'site-b',user:'bob',body:{action:'archive',id:b.id,expectedRevision:1}}));
+  const retained=db.prepare('SELECT component_json,created_by FROM editor_components WHERE id=?').get(a.id);
+  assert.deepEqual(await data(await request()),{items:[]});
+  assert.deepEqual(await data(await request({query:{archived:'1'}})),{items:[archived]});
+  assert.equal((await data(await request({query:{archived:'1',id:a.id}}))).snapshot.name,a.name);
+  await rejects(await request({query:{id:a.id}}),404,'COMPONENT_NOT_FOUND');
+  await rejects(await request({query:{archived:'1',id:b.id}}),404,'COMPONENT_NOT_FOUND');
+  await rejects(await request({query:{archived:'1',id:legacyId}}),404,'COMPONENT_NOT_FOUND');
+  await rejects(await request({query:{archived:'0'}}),400,'INVALID_COMPONENT_QUERY');
+  await rejects(await request({user:'no-grant',query:{archived:'1'}}),403,'SITE_ACCESS_DENIED');
+  await rejects(await request({body:{action:'restore',id:b.id,expectedRevision:2}}),404,'COMPONENT_NOT_FOUND');
+  await rejects(await request({body:{action:'restore',id:a.id,expectedRevision:1}}),409,'COMPONENT_REVISION_CONFLICT');
+  await rejects(await request({body:{action:'restore',id:a.id,expectedRevision:2,snapshot:snapshot()}}),400,'INVALID_COMPONENT_ACTION');
+  // Simulate another session changing the archive after the route has read it.
+  binding.beforeBatch=()=>db.prepare('UPDATE editor_components SET revision=3 WHERE id=?').run(a.id);
+  await rejects(await request({body:{action:'restore',id:a.id,expectedRevision:2}}),409,'COMPONENT_REVISION_CONFLICT');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE entity_id=? AND action='editor-component.restore'").get(a.id).n,0);
+  const restored=await data(await request({body:{action:'restore',id:a.id,expectedRevision:3}}));
+  assert.equal(restored.id,a.id);assert.equal(restored.revision,4);assert.equal(restored.archivedAt,null);assert.deepEqual(restored.snapshot,a.snapshot);
+  assert.deepEqual(db.prepare('SELECT component_json,created_by FROM editor_components WHERE id=?').get(a.id),retained);
+  assert.deepEqual(await data(await request({query:{archived:'1'}})),{items:[]});
+  await rejects(await request({query:{archived:'1',id:a.id}}),404,'COMPONENT_NOT_FOUND');
+  await rejects(await request({body:{action:'restore',id:a.id,expectedRevision:4}}),404,'COMPONENT_NOT_FOUND');
+  assert.deepEqual(db.prepare('SELECT action FROM audit_log WHERE entity_id=? ORDER BY rowid').all(a.id).map(r=>r.action),['editor-component.create','editor-component.archive','editor-component.restore']);
+});
+
+test('restore revalidates archived media/form dependencies, rejects malformed rows and reserves an active slot atomically',async t=>{
+  const {request,db,binding}=await fixture(t);
+  const image=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{type:'image',name:'Image',props:{assetId:mediaA,src:'/media/'+mediaA,alt:'Image'}})}}));
+  const form=await data(await request({body:{action:'create',snapshot:snapshot('site-a',{type:'form',name:'Form',props:{formId:formA,formBindingVersion:1}})}}));
+  for(const entry of [image,form])await data(await request({body:{action:'archive',id:entry.id,expectedRevision:1}}));
+  db.prepare("UPDATE media SET archived_at='2026-12-01' WHERE id=?").run(mediaA);
+  db.prepare("UPDATE forms SET status='archived' WHERE id=?").run(formA);
+  for(const entry of [image,form])await rejects(await request({body:{action:'restore',id:entry.id,expectedRevision:2}}),409,'COMPONENT_DEPENDENCY_UNAVAILABLE');
+  db.prepare('UPDATE editor_components SET component_json=? WHERE id=?').run('corrupt',form.id);
+  await rejects(await request({query:{archived:'1',id:form.id}}),503,'COMPONENT_LIBRARY_UNAVAILABLE');
+  await rejects(await request({body:{action:'restore',id:form.id,expectedRevision:2}}),503,'COMPONENT_LIBRARY_UNAVAILABLE');
+  db.prepare('UPDATE media SET archived_at=NULL WHERE id=?').run(mediaA);
+  const source=validateLibrarySnapshot(snapshot(),'site-a'),stamp='2026-12-02T00:00:00.000Z';
+  const insert=db.prepare("INSERT INTO editor_components(id,name,component_json,site_id,revision,updated_at,archived_at) VALUES(?,?,?,'site-a',1,?,NULL)");
+  const seed=()=>{const id=crypto.randomUUID();insert.run(id,source.name,JSON.stringify(source),stamp);return id;};
+  for(let i=0;i<99;i++)seed();
+  let extra;binding.beforeBatch=()=>{extra=seed()};
+  await rejects(await request({body:{action:'restore',id:image.id,expectedRevision:2}}),409,'COMPONENT_LIBRARY_LIMIT');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_components WHERE site_id='site-a' AND archived_at IS NULL").get().n,100);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='editor-component.restore'").get().n,0);
+  await data(await request({body:{action:'archive',id:extra,expectedRevision:1}}));
+  const restored=await data(await request({body:{action:'restore',id:image.id,expectedRevision:2}}));
+  assert.equal(restored.revision,3);assert.equal(restored.archivedAt,null);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM editor_components WHERE site_id='site-a' AND archived_at IS NULL").get().n,100);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='editor-component.restore'").get().n,1);
+});

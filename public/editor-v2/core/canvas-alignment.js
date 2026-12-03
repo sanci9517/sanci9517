@@ -1,3 +1,5 @@
+import {constrainCanvasResize} from './canvas-resize-geometry.js?v=20261203-editor-pro-authoring-v1';
+
 export const CANVAS_ALIGNMENT_DEFAULTS=Object.freeze({
   version:1,
   gridVisible:false,
@@ -140,21 +142,26 @@ export function resolveCanvasDragPosition({x,y,targetRect,candidates,zoom=1,pref
   };
 }
 
-export function resolveCanvasResizeSize({width,height,targetRect,candidates,zoom=1,preferences=CANVAS_ALIGNMENT_DEFAULTS,minSize=24}){
+export function resolveCanvasResizeSize({width,height,targetRect,candidates,zoom=1,preferences=CANVAS_ALIGNMENT_DEFAULTS,minSize=24,constraints,ratio=null,axis='width'}){
   const settings=normalizeCanvasAlignmentPreferences(preferences);
   const alignment=findCanvasAlignment(targetRect,candidates,{zoom});
-  const apply=(size,match,feature)=>{
-    if(!settings.snapEnabled)return size;
-    if(match&&match.targetFeature===feature)return Math.max(minSize,Math.round(size+match.delta*(feature==='center'?2:1)));
-    if(match&&match.targetFeature==='center')return Math.max(minSize,Math.round(size+match.delta*2));
-    return Math.max(minSize,snapCanvasValueToGrid(size,settings.gridSpacing));
-  };
   const xMatch=alignment.matches.x.find(match=>match.targetFeature==='end'||match.targetFeature==='center')||null;
   const yMatch=alignment.matches.y.find(match=>match.targetFeature==='end'||match.targetFeature==='center')||null;
-  return {
-    width:apply(width,xMatch,xMatch?.targetFeature||'end'),
-    height:apply(height,yMatch,yMatch?.targetFeature||'end'),
-    guides:{x:settings.guidesVisible?xMatch:null,y:settings.guidesVisible?yMatch:null},
-    snapSource:{x:settings.snapEnabled&&xMatch?'guide':settings.snapEnabled?'grid':null,y:settings.snapEnabled&&yMatch?'guide':settings.snapEnabled?'grid':null}
+  const initial=constrainCanvasResize({width,height,constraints,minSize,ratio,axis});
+  const proportional=initial.ratioPreserved;
+  const useX=!proportional||axis==='width',useY=!proportional||axis==='height';
+  const apply=(size,match,enabled)=>{
+    if(!settings.snapEnabled||!enabled)return size;
+    if(match)return Math.round(size+match.delta*(match.targetFeature==='center'?2:1));
+    return snapCanvasValueToGrid(size,settings.gridSpacing);
   };
+  const wantedWidth=apply(initial.width,xMatch,useX),wantedHeight=apply(initial.height,yMatch,useY);
+  const final=constrainCanvasResize({width:wantedWidth,height:wantedHeight,constraints,minSize,ratio,axis});
+  // If a bound prevents snapping, never report a guide/grid match that the
+  // element could not reach. A ratio-locked gesture snaps on one axis only.
+  const alignedX=useX&&(!settings.snapEnabled||Math.abs(final.width-wantedWidth)<.01);
+  const alignedY=useY&&(!settings.snapEnabled||Math.abs(final.height-wantedHeight)<.01);
+  return {width:final.width,height:final.height,
+    guides:{x:settings.guidesVisible&&alignedX?xMatch:null,y:settings.guidesVisible&&alignedY?yMatch:null},
+    snapSource:{x:settings.snapEnabled&&alignedX?(xMatch?'guide':'grid'):null,y:settings.snapEnabled&&alignedY?(yMatch?'guide':'grid'):null}};
 }

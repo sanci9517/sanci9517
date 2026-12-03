@@ -274,49 +274,49 @@ A 63.23 összesített ID-csoportjait ez a mátrix az EDT minden egyes stabil ID-
 
 | ID | Kanonikus owner / forrás | Bizonyíték alapján látható állapot | Nyitott acceptance / függőség |
 |---|---|---|---|
-| EDT-001 | EDITOR / `core/schema.js`, Page Model | Részleges alap | Verziómigráció, backward compatibility és invalid schema reject E2E. |
-| EDT-002 | EDITOR / schema + validation | Részleges alap; core tesztek parent/child invariants-t fednek | Duplicate ID, orphan node, cycle, root és nested container negatív mátrix. |
-| EDT-003 | EDITOR / `commands.js` | Részleges alap; mutációs parancsok központosítottak | Minden UI mutation csak commandon át; nincs direct state mutation. |
-| EDT-004 | EDITOR / `executeBatch`, transaction API | Részleges alap; atomic/non-atomic tesztek léteznek | Minden összetett UI műveletnél explicit atomic policy és failure recovery. |
-| EDT-005 | EDITOR / history undo/redo | Részleges alap; snapshot round-trip teszt van | History limit, nagy dokumentum, selection és failed transaction edge case. |
-| EDT-006 | EDITOR / state selection | Részleges alap; history selection restore teszt van | Canvas/layer/Inspector/multi-select fókuszszinkron minden inputmóddal. |
-| EDT-007 | EDITOR / canvas engine, pan/extent | Részleges alap | Zoom/pan/fit/resize és viewport state browser/mobile acceptance. |
-| EDT-008 | EDITOR / canvas pointer handlers | Részleges UI-alap | Drag/drop, pointer cancel, touch, locked node, nested target és save round-trip E2E. |
-| EDT-009 | EDITOR / geometry/resize | Részleges UI-alap | Min/max constraints, aspect ratio, keyboard resize és responsive overrides. |
-| EDT-010 | EDITOR / canvas geometry | Nincs teljes snap/grid acceptance bizonyíték | Alignment guides, snap thresholds, grid toggle és keyboard alternative. |
+| EDT-001 | EDITOR / `core/schema.js`, Page Model | Native Rich Text rowSpan/colSpan, szerveroldali geometria-admission; régi 1×1 cellák változatlanok. (scoped automata, OPEN / NOT CERTIFIED). | Verziómigráció, backward compatibility és invalid schema reject E2E. |
+| EDT-002 | EDITOR / schema + validation | Hibás/örökölt node és command ID védelem; sikertelen mutáció állapotot nem változtat. (scoped automata, OPEN / NOT CERTIFIED). | Duplicate ID, orphan node, cycle, root és nested container negatív mátrix. |
+| EDT-003 | EDITOR / `commands.js` | Saját parancsregiszter, ismeretlen és örökölt kulcsok elutasítása, sikertelen command savepoint. (scoped automata, OPEN / NOT CERTIFIED). | Minden UI mutation csak commandon át; nincs direct state mutation. |
+| EDT-004 | EDITOR / `executeBatch`, transaction API | Atomi rollback a kijelöléssel, history és persistence állapottal együtt; explicit non-atomic policy. (scoped automata, OPEN / NOT CERTIFIED). | Minden összetett UI műveletnél explicit atomic policy és failure recovery. |
+| EDT-005 | EDITOR / history undo/redo | 100 history entry, 1000 action batch, coalesce-before-trim, mentési history checkpoint és in-flight edit, atomi restore; 1000 node/depth 128 teszt. (scoped automata, OPEN / NOT CERTIFIED). | History limit, nagy dokumentum, selection és failed transaction edge case. |
+| EDT-006 | EDITOR / state selection | Sikertelen parancs után kijelölés helyreáll; örökölt ID kizárva, Undo/Redo history selection. (scoped automata, OPEN / NOT CERTIFIED). | Canvas/layer/Inspector/multi-select fókuszszinkron minden inputmóddal. |
+| EDT-007 | EDITOR / canvas engine, pan/extent | Fit/zoom melletti pontos resize és explicit oldalarány kapcsoló. (scoped automata, OPEN / NOT CERTIFIED). | Zoom/pan/fit/resize és viewport state browser/mobile acceptance. |
+| EDT-008 | EDITOR / canvas pointer handlers | Pointer/Touch cancel és tranzakciómentes megszakítás; tényleges használt CSS méret commit. (scoped automata, OPEN / NOT CERTIFIED). | Drag/drop, pointer cancel, touch, locked node, nested target és save round-trip E2E. |
+| EDT-009 | EDITOR / geometry/resize | Szerzői min/max, border-box és oldalarány-zárolás, Shift ideiglenes pointer felülbírálás, keyboard/touch/Undo/Redo. (scoped automata, OPEN / NOT CERTIFIED). | Min/max constraints, aspect ratio, keyboard resize és responsive overrides. |
+| EDT-010 | EDITOR / canvas geometry | Rács/snap/tényleges constraint egyeztetése, tiltott snap guide elnyomása és no-op history nélkül. (scoped automata, OPEN / NOT CERTIFIED). | Alignment guides, snap thresholds, grid toggle és keyboard alternative. |
 | EDT-011 | EDITOR / commands reorder/reparent/duplicate/delete | Core command/test alap létezik; subtree delete confirmation + cancel/undo/redo/Save≠Publish böngészős elfogadás részlegesen igazolt | Duplicate/reorder/reparent UI, teljes cross-parent/cycle/locked/asset-reference mátrix és mély subtree edge case. |
 | EDT-012 | EDITOR / layer tree | Részleges UI-alap | Expand/collapse persistence, empty container és deep hierarchy. |
 | EDT-013 | EDITOR / selection state + canvas/layers | Részleges UI-alap | Canvas↔layer↔Inspector sync, stale selection és deleted node recovery. |
 | EDT-014 | EDITOR / lock command + Inspector | Lock UI, eszközönkénti visibility Inspector/Rétegek kapcsoló és Rétegek keyboard move/indent/outdent elérhető; visibility lifecycle és keyboard/desktop/touch hierarchy lifecycle Chromiumon igazolt; keyboard runtime Worker 3730-on 100%-on, health és asset hash ellenőrizve | Layer rename, további lock/ancestor edge case és fizikai eszköz acceptance nyitott; visibility parity és keyboard mozgás forrás + Chromium tesztek + éles asset hash alapján igazolt. |
-| EDT-015 | EDITOR / node palette | Részleges elemkatalógus | Keresés találat/üres állapottal, kategória/favorite, unsupported capability label; forrásaudit 78/79 node-típus palettabeli leképezést talált (a root szándékosan kimarad), teljes coverage-elfogadás nyitott. |
+| EDT-015 | EDITOR / node palette | Archivált site-scoped komponenskönyvtár, snapshot szerkezeti nézet és JSON export, atomikus CAS restore új verzióként; pinned instance változatlan. Teljes történeti verziótár nincs. (scoped automata, OPEN / NOT CERTIFIED). | Keresés találat/üres állapottal, kategória/favorite, unsupported capability label; forrásaudit 78/79 node-típus palettabeli leképezést talált (a root szándékosan kimarad), teljes coverage-elfogadás nyitott. |
 | EDT-016 | EDITOR / container/section/row/grid node types | Schema/render alap részleges | Layout semantics, nested constraints, gap/columns, breakpoint change és public parity. |
 | EDT-017 | EDITOR / text/heading/button/icon/divider/spacer | Részleges node/render alap | Minden node saját Inspector control, link safety, icon registry és accessible semantics. |
 | EDT-018 | EDITOR + RESOURCE / image/video/embed/list/card/badge | Részleges/vegyes | Media picker, authorized asset reference, safe embed, video fallback, alt text és renderer parity. |
-| EDT-019 | EDITOR / table/accordion/tabs/form | Rendezhető táblázat, kézi tab, diaválasztó, FORM közös kontaktvalidátor és állapotvédelem (scoped automata PASS) | Minden komponens interakciós schema, keyboard/ARIA, validation, safe form submission és acceptance. |
+| EDT-019 | EDITOR / table/accordion/tabs/form | A publikálási tranzakció első írása atomi form status/site guardot tartalmaz; időközi archiváláskor nincs új oldal/revision/audit. (scoped automata, OPEN / NOT CERTIFIED). | Minden komponens interakciós schema, keyboard/ARIA, validation, safe form submission és acceptance. |
 | EDT-020 | EDITOR → owning domain blocks | Schedule shared owner projection/valós Canvas read, Budapest/artwork, live stale/expiry (scoped PASS) | Blockonként canonical source, owner/API, loading/empty/error/stale, permission és preview/public parity. |
-| EDT-021 | EDITOR / Property Registry | Registry typed explicit command guard; legacy read kompatibilis | Minden tervezett property tényleges definíciója, owner node, type, responsive flag és command. |
-| EDT-022 | EDITOR / Inspector controls + validation | Egyedi shadow, alpha, kapcsolt box oldalak, validáció | Type-specific controls (box/font/color/asset/shadow), min/max, schema validation és invalid input UX. |
-| EDT-023 | EDITOR / responsive resolver | Biztonságos responsive resolver, hibás saját érték jelzés és fallback | Az Inspector ténylegesen resolved értéket mutat-e minden property-nél; source/inherited jelzés. |
-| EDT-024 | EDITOR / responsive helpers | Override/reset UI és lock guard, scoped round-trip | Minden property és viewport UI-ja reset/inherit állapotot mentés után is megőriz. |
+| EDT-021 | EDITOR / Property Registry | Egyedi lineáris 2–4 HEX színpont, 0–360°; 1–4 árnyékréteg biztonságos typed grammar, eredeti presetekkel. (scoped automata, OPEN / NOT CERTIFIED). | Minden tervezett property tényleges definíciója, owner node, type, responsive flag és command. |
+| EDT-022 | EDITOR / Inspector controls + validation | Réteg hozzáadás, törlés, sorrend, egyedi gradient angle/stops, hibás live input megőrzés és validáció, Canvas/public egyezés. (scoped automata, OPEN / NOT CERTIFIED). | Type-specific controls (box/font/color/asset/shadow), min/max, schema validation és invalid input UX. |
+| EDT-023 | EDITOR / responsive resolver | Új vizuális effektek reszponzív értékfeloldással, state CSS allowlist és style snapshot támogatás. (scoped automata, OPEN / NOT CERTIFIED). | Az Inspector ténylegesen resolved értéket mutat-e minden property-nél; source/inherited jelzés. |
+| EDT-024 | EDITOR / responsive helpers | Új effektek külön breakpoint override, Undo/Redo, reset és Save≠Publish. (scoped automata, OPEN / NOT CERTIFIED). | Minden property és viewport UI-ja reset/inherit állapotot mentés után is megőriz. |
 | EDT-025 | EDITOR / responsive preview | 240–2560px custom viewport/iframe, automatikus breakpoint, mobil toolbar | Breakpoint switch, viewport dimensions, zoom és visual regression. |
 | EDT-026 | EDITOR / responsive visibility/layout | Azonos publikus modellnél látható Forms input és in-flight megőrzése; canvas active slide/focus | Order/columns/visibility override minden breakpointon, publikus rendererrel egyezően. |
-| EDT-027 | EDITOR / save dirty state | Mentés pontos betöltött verzióval, mentés alatti edit/fókusz megőrzése és dirty guard. (scoped) | Explicit draft save, beforeunload guard és mentés közbeni további edit. |
+| EDT-027 | EDITOR / save dirty state | Optional helyi crash journal csak explicit opt-in, hitelesített user/site/page scope; Save után csak egyező owner ACK törli az aktuális bejegyzést. (scoped automata, OPEN / NOT CERTIFIED). | Explicit draft save, beforeunload guard és mentés közbeni további edit. |
 | EDT-028 | EDITOR + PAGE API / save/reload | 12 sablon SQLite-backed round-trip, Rich Text/responsive/lock/visibility és rollback regresszió. (scoped) | Teljes node/property/data binding round-trip D1 → reload → render. |
-| EDT-029 | EDITOR + REVISION / expectedVersion | Kötelező numerikus expectedVersion, azonos snapshot GET és metadata CAS, konkurens publikálás/rollback. (scoped) | expectedVersion szerveroldali kötelezővé tétele minden mutation/save útvonalon. |
-| EDT-030 | EDITOR / in-flight save snapshot | Request snapshot és pontos ACK ellenőrzés; mentés utáni új helyi edit megmarad. (scoped) | Race test: módosítás save közben, válasz sorrendcsere és dirty-state helyesség. |
-| EDT-031 | EDITOR / network recovery | Offline/timeout, bizonytalan ACK utáni read-only ellenőrzés, explicit retry/export/reload; crash persistence nyitott. (scoped) | Timeout/offline/retry és local draft retention; nincs silent data loss. |
+| EDT-029 | EDITOR + REVISION / expectedVersion | Hitelesített account ID kötés Save/Publish esetén, forgó account elutasítása; stale helyi journal csak exportálható/törölhető. (scoped automata, OPEN / NOT CERTIFIED). | expectedVersion szerveroldali kötelezővé tétele minden mutation/save útvonalon. |
+| EDT-030 | EDITOR / in-flight save snapshot | History checkpoint megkülönbözteti szerver verziót/mentett pozíciót és közben végzett szerkesztést. (scoped automata, OPEN / NOT CERTIFIED). | Race test: módosítás save közben, válasz sorrendcsere és dirty-state helyesség. |
+| EDT-031 | EDITOR / network recovery | Explicit lokális helyreállítás; 24h lazy expiry, 220KB/8 slot, külön tab kulcsok, hitelesített GET, base-version/parent matching, Undo és export. (scoped automata, OPEN / NOT CERTIFIED). | Opt-in journal storage hozzáférési kockázat, quota/lejárat és teljes recovery mátrix; fizikai és konszolidált elfogadás nyitott. |
 | EDT-032 | EDITOR/PREVIEW / preview authorization | Hitelesített egyoldalas, site/page/current row SHA-256 kötött előnézet, no-store/noindex, stale 409, valódi iframe. (scoped) | Draft preview link expiry, unauthorized, noindex, current revision és public shell parity. |
-| EDT-033 | EDITOR/PUBLISH / publish flow | Közös publish/form/site validáció; save/unpublish/rollback és metadata CAS; lifecycle race védelem. (scoped) | Minden publish entrypoint ugyanazt a server-side validationt futtassa; save ≠ publish. |
-| EDT-034 | PUBLIC_RENDERER / `page-renderer.js` | Pontos snapshot esetén a tab/harmonika/table/carousel állapot és időzítés megmarad viewport váltáskor; új snapshot új lifecycle. (scoped) | Node-by-node Editor preview/public render parity, SEO/asset/safe embed/accessibility. |
+| EDT-033 | EDITOR/PUBLISH / publish flow | Form státusz és site atomikus guard a publish batchben, mindkét belépési ponton; account binding és CAS megmarad. (scoped automata, OPEN / NOT CERTIFIED). | Full publication, revocation és cross-resource lifecycle acceptance nyitott; publikálás utáni form archive külön FORM életciklus. |
+| EDT-034 | PUBLIC_RENDERER / `page-renderer.js` | Native Rich Text spans, egyedi gradient/árnyék Canvas→public paritás és új horgony interakciók. (scoped automata, OPEN / NOT CERTIFIED). | Node-by-node Editor preview/public render parity, SEO/asset/safe embed/accessibility. |
 | EDT-035 | EDITOR mobile shell | VisualViewport billentyűzet méret, scroll és alsó toolbar ütközésvédelem. (scoped) | Safe-area, viewport keyboard, scroll/zoom és small-screen interaction E2E. |
 | EDT-036 | EDITOR mobile panels | Mobil drawer programozott váltás, azonos mező/caret és eredeti fókusz visszaállítása. (scoped) | Layers/Inspector váltás, back/escape, focus restore és viewport state. |
-| EDT-037 | EDITOR accessibility | Inert rejtett panel, látható nyitóvezérlő és Escape ownership; teljes képernyőolvasó/keyboard matrix nyitott. (scoped) | Minden canvas művelet keyboard elérhető, focus order és screen-reader announcements. |
+| EDT-037 | EDITOR accessibility | Billentyűzetes ratio toggle és pontos resize, native horgony fokusz/helyreállítás, Rich Text táblaművelet controls. (scoped automata, OPEN / NOT CERTIFIED). | Minden canvas művelet keyboard elérhető, focus order és screen-reader announcements. |
 | EDT-038 | EDITOR / multi-select + duplicate | Atomi többes duplikálás eredeti szülőkben, belső action target remap, explicit konténerbe paste; scope szigorítás. (scoped) | Copy/paste, ID remap, multi-selection batch, cross-page rules és undo/redo. |
-| EDT-039 | EDITOR / page interaction schema | Új allowlistelt közvetlen carousel dia action, click/focus, visszafelé kompatibilis korábbi célok. (scoped) | Whitelistelt action schema, URL/form safety, runtime policy; nem AUT action registry. |
-| EDT-040 | EDITOR / motion | Véges belépési késleltetés, authored opacity és transform megőrzése reduced-motion esetén is. (scoped) | `prefers-reduced-motion`, motion disable policy, keyboard/vestibular-safe defaults. |
+| EDT-039 | EDITOR / page interaction schema | Typed jump-to-anchor gomb click/elfogadott form submit, egyedi látható anchor, history/hash, deep link és focus; legacy scroll-to kompatibilis. (scoped automata, OPEN / NOT CERTIFIED). | Whitelistelt action schema, URL/form safety, runtime policy; nem AUT action registry. |
+| EDT-040 | EDITOR / motion | Horgony scroll normal/smooth és prefers-reduced-motion instant, sticky header offset. (scoped automata, OPEN / NOT CERTIFIED). | `prefers-reduced-motion`, motion disable policy, keyboard/vestibular-safe defaults. |
 | EDT-041 | EDITOR / onboarding/templates | 12 sablon, 3 új teljes oldal: hírek, kapcsolat/GYIK, esemény; meglévő biztonságos blokkokból. (scoped) | Empty state, template apply, no destructive overwrite, undo/rollback és sample content cleanup. |
-| EDT-042 | EDITOR / error recovery | Mentési hibák és bizonytalan válasz külön helyreállítás; nincs automatikus write retry vagy export külső szolgáltatásba. (scoped) | Minden failure state, retry/reload/export, malformed Page Model és recovery telemetry. |
-| EDT-043 | EDITOR / Rich Text | Vegyes inline HTML és örökölt formázás, összevont cellák biztonságos koordinátaőrző flatten, 5000-cell limit. (scoped) | A funkciótervben plain-text baseline utáni gate; full editor toolbar, paste sanitization, accessibility és renderer parity. |
+| EDT-042 | EDITOR / error recovery | Explicit helyi crash recovery, exact account/user/site/page + stale revision kezelés; 24h/220KB/8 slot, export és egy Undo, nincs automatikus overwrite. (scoped automata, OPEN / NOT CERTIFIED). | Minden failure state, retry/reload/export, malformed Page Model és recovery telemetry. |
+| EDT-043 | EDITOR / Rich Text | Native rowSpan/colSpan, strict 100×24 és 5000-cell budget, merge/split/row/column/2×2 insert, safe paste, Save/reload/Publish/renderer parity. (scoped automata, OPEN / NOT CERTIFIED). | Teljes Rich Text browser/security/a11y/migration matrix és konszolidált elfogadás továbbra is nyitott. |
 | EDT-044 | EDITOR / `editor_preferences` table | Validált per-device egyedi viewport widths fiókszinkron, user scope és revision CAS; nem Page Model. (scoped) | Per-user preferences API, permission, defaults, migration és Page Modeltől való elkülönítés. |
 
 **EDT-függőségi gerinc (tervezett gate, nem kész státusz):** EDT-001/002 → EDT-003/004/005/006 → EDT-007–020 → EDT-021/022 → EDT-023–026 → EDT-027–033 → EDT-034; az EDT-035–044 hozzáférhetőség, mobil, rich text, interakció és személyes beállítás acceptance-e a kapcsolódó alapok után zárható. Ez a függőségi sorrend nem engedélyez implementációt a teljes terv lezárása előtt.
@@ -909,7 +909,7 @@ Az alábbi rövidített kártyák mindegyike név szerint lefedi a 26.1 kötelez
 - **Elfogadás:** valid dokumentum módosítása → save → reload → azonos modell; unsupported schema/invalid root elutasítása adatvesztés nélkül.
 - **Bizonyíték:** schema.js, page-model.ts, core.test.js; CI/run link nincs rögzítve.
 - **Visszaállítás:** revision restore/snapshot alap létezik; schema migration rollback nyitott.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; persistence round-trip és schema compatibility bizonyítása szükséges.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; persistence round-trip és schema compatibility bizonyítása szükséges. **2026-12-03 follow-up scoped:** Native Rich Text rowSpan/colSpan, szerveroldali geometria-admission; régi 1×1 cellák változatlanok. Teljes acceptance OPEN / NOT CERTIFIED. [Evidence](../evidence/editor-pro-authoring-recovery-2026-12-03.json).
 
 #### EDT-002 — Page Model hierarchia és szerkezeti invariánsok
 - **Felhasználói eredmény:** a canvas/layer tree csak érvényes node-hierarchiát hoz létre.
@@ -925,7 +925,7 @@ Az alábbi rövidített kártyák mindegyike név szerint lefedi a 26.1 kötelez
 - **Elfogadás:** nested műveletek → save/reload → invariánsok megmaradnak; cycle/orphan/invalid parent esetén rollback és olvasható hiba.
 - **Bizonyíték:** schema.js, validation.js, commands.js, core.test.js; külön CI/runtime evidence nincs rögzítve.
 - **Visszaállítás:** command snapshot/undo/atomic transaction alap; minden UI failure rollback nyitott.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; negatív invariáns- és API-boundary tesztek szükségesek.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; negatív invariáns- és API-boundary tesztek szükségesek. **2026-12-03 follow-up scoped:** Hibás/örökölt node és command ID védelem; sikertelen mutáció állapotot nem változtat. Teljes acceptance OPEN / NOT CERTIFIED. [Evidence](../evidence/editor-pro-authoring-recovery-2026-12-03.json).
 
 #### EDT-003 — Canonical command-only mutation
 - **Felhasználói eredmény:** minden módosítás validált, követhető és visszavonható úton történik.
@@ -941,7 +941,7 @@ Az alábbi rövidített kártyák mindegyike név szerint lefedi a 26.1 kötelez
 - **Elfogadás:** UI-módosítás → command → valid modell → undo → redo → save/reload egyezés.
 - **Bizonyíték:** commands.js commit/execute és assertValidEditorDocument; minden handler runtime lefedettsége nincs rögzítve.
 - **Visszaállítás:** undo/redo és snapshot; command failure state-egyezés tesztelendő.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; direct mutation keresés és teljes UI coverage.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; direct mutation keresés és teljes UI coverage. **2026-12-03 follow-up scoped:** Saját parancsregiszter, ismeretlen és örökölt kulcsok elutasítása, sikertelen command savepoint. Teljes acceptance OPEN / NOT CERTIFIED. [Evidence](../evidence/editor-pro-authoring-recovery-2026-12-03.json).
 
 #### EDT-004 — Atomic batch és history transaction
 - **Felhasználói eredmény:** összetett szerkesztés egy visszavonható egység, hibánál meghatározott rollbackkel.
@@ -957,7 +957,7 @@ Az alábbi rövidített kártyák mindegyike név szerint lefedi a 26.1 kötelez
 - **Elfogadás:** több parancs egy history entry; középső hiba atomic módban teljes rollbacket ad.
 - **Bizonyíték:** commands.js executeBatch/transaction implementáció; CI/UI evidence nincs rögzítve.
 - **Visszaállítás:** rollbackTransaction és atomic snapshot; interruption/nested edge case nyitott.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; minden composite UI művelet policy-ja tesztelendő.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; minden composite UI művelet policy-ja tesztelendő. **2026-12-03 follow-up scoped:** Atomi rollback a kijelöléssel, history és persistence állapottal együtt; explicit non-atomic policy. Teljes acceptance OPEN / NOT CERTIFIED. [Evidence](../evidence/editor-pro-authoring-recovery-2026-12-03.json).
 
 #### EDT-005 — Undo/redo history
 - **Felhasználói eredmény:** szerkesztési művelet visszavonható és újraalkalmazható.
@@ -973,7 +973,7 @@ Az alábbi rövidített kártyák mindegyike név szerint lefedi a 26.1 kötelez
 - **Elfogadás:** edit→undo→eredeti modell+selection→redo→módosított modell; új mutation törli a redo ágat.
 - **Bizonyíték:** state.js, commands.js, core.test.js; CI/run link nincs rögzítve.
 - **Visszaállítás:** local undo/redo; szerveroldali rollback külön revision restore.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; UI/keyboard parity, memory limit és save/reload policy.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; UI/keyboard parity, memory limit és save/reload policy. **2026-12-03 follow-up scoped:** 100 history entry, 1000 action batch, coalesce-before-trim, mentési history checkpoint és in-flight edit, atomi restore; 1000 node/depth 128 teszt. Teljes acceptance OPEN / NOT CERTIFIED. [Evidence](../evidence/editor-pro-authoring-recovery-2026-12-03.json).
 
 #### EDT-006 — Selection state és fókuszszinkron
 - **Felhasználói eredmény:** canvas, layer tree és Inspector ugyanazt a node-ot vagy node-halmazt mutatja.
@@ -989,7 +989,7 @@ Az alábbi rövidített kártyák mindegyike név szerint lefedi a 26.1 kötelez
 - **Elfogadás:** canvas selection → layer/Inspector egyezés → delete/undo helyes recovery → Escape/blank canvas clear.
 - **Bizonyíték:** state.js, commands.js, app.js, core.test.js; browser/device E2E evidence nincs rögzítve.
 - **Visszaállítás:** history selection snapshot; törölt node-ra mutató selection és panel state recovery tesztelendő.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; teljes canvas↔layer↔Inspector, keyboard/touch E2E.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; teljes canvas↔layer↔Inspector, keyboard/touch E2E. **2026-12-03 follow-up scoped:** Sikertelen parancs után kijelölés helyreáll; örökölt ID kizárva, Undo/Redo history selection. Teljes acceptance OPEN / NOT CERTIFIED. [Evidence](../evidence/editor-pro-authoring-recovery-2026-12-03.json).
 
 **Pilot-kapu:** a hat kártya mezőlefedettségét statikusan ellenőriztem; a 63.42 az EDT-007–014 következő szeletét rögzíti. Ez nem jelenti az EDT modul vagy a teljes terv PASS állapotát.
 
@@ -1011,7 +1011,7 @@ Az alábbi rövidített kártyák mindegyike név szerint lefedi a 26.1 kötelez
 - **Elfogadás:** rövid és hosszú oldalon zoom/pan/fit → viewport resize → tartalom nem válik elérhetetlenné, a canvas és selection helyes marad.
 - **Bizonyíték:** app.js, canvas-extent.js, canvas-engine.js, core.test.js; CI/browser run nincs ehhez a kártyához rögzítve.
 - **Visszaállítás:** viewport reset/fit; viewport state mentésének policy-ja nyitott.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; keyboard, touch és valódi mobil viewport teszt.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; keyboard, touch és valódi mobil viewport teszt. **2026-12-03 follow-up scoped:** Fit/zoom melletti pontos resize és explicit oldalarány kapcsoló. Teljes acceptance OPEN / NOT CERTIFIED. [Evidence](../evidence/editor-pro-authoring-recovery-2026-12-03.json).
 
 #### EDT-008 — Canvas drag/drop mozgatás
 - **Felhasználói eredmény:** az elem közvetlenül a canvasról pozicionálható.
@@ -1027,7 +1027,7 @@ Az alábbi rövidített kártyák mindegyike név szerint lefedi a 26.1 kötelez
 - **Elfogadás:** elem mozgatása különböző zoomnál → pointer cancel és locked elem ellenőrzése → save/reload → ugyanaz a helyzet és modell.
 - **Bizonyíték:** app.js canvas drag handlers, canvas-engine.js, commands.js; browser/device run nincs rögzítve.
 - **Visszaállítás:** history undo/redo; félbeszakadt drag nem hagyhat részleges mutationt.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; drag/pointer/touch és keyboard alternatíva acceptance.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; drag/pointer/touch és keyboard alternatíva acceptance. **2026-12-03 follow-up scoped:** Pointer/Touch cancel és tranzakciómentes megszakítás; tényleges használt CSS méret commit. Teljes acceptance OPEN / NOT CERTIFIED. [Evidence](../evidence/editor-pro-authoring-recovery-2026-12-03.json).
 
 #### EDT-009 — Geometry és resize
 - **Felhasználói eredmény:** az elem mérete és pozíciója kiszámíthatóan módosítható.
@@ -1043,7 +1043,7 @@ Az alábbi rövidített kártyák mindegyike név szerint lefedi a 26.1 kötelez
 - **Elfogadás:** resize több viewporton → min/max és aspect ratio szabály → undo/redo → save/reload → public renderer parity.
 - **Bizonyíték:** app.js, canvas-engine.js, responsive.js, commands.js; külön E2E evidence nincs rögzítve.
 - **Visszaállítás:** history snapshot és undo; invalid resize atomic rejection tesztelendő.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; min/max schema, keyboard resize és renderer parity.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; min/max schema, keyboard resize és renderer parity. **2026-12-03 follow-up scoped:** Szerzői min/max, border-box és oldalarány-zárolás, Shift ideiglenes pointer felülbírálás, keyboard/touch/Undo/Redo. Teljes acceptance OPEN / NOT CERTIFIED. [Evidence](../evidence/editor-pro-authoring-recovery-2026-12-03.json).
 
 #### EDT-010 — Alignment guides, snap és grid
 - **Felhasználói eredmény:** az elemek egymáshoz és a layout-rácshoz pontosan igazíthatók.
@@ -1059,7 +1059,7 @@ Az alábbi rövidített kártyák mindegyike név szerint lefedi a 26.1 kötelez
 - **Elfogadás:** snap/grid kapcsolás → drag/resize több zoomnál → guide helyesség → billentyűzetes alternatíva → save/reload.
 - **Bizonyíték:** jelenleg csak a canvas geometry alap; teljes implementációs bizonyíték hiányzik.
 - **Visszaállítás:** geometry undo/redo; grid preference reset.
-- **Státusz / ismert probléma / következő lépés:** IMPLEMENTED / TARGETED FUNCTIONAL ACCEPTANCE PASS; exact-source Cloudflare release, production health and five changed public asset hashes verified. Broad Editor Core hosted CI remains IN_PROGRESS; full D-06 and Editor acceptance remain OPEN / NOT CERTIFIED.
+- **Státusz / ismert probléma / következő lépés:** IMPLEMENTED / TARGETED FUNCTIONAL ACCEPTANCE PASS; exact-source Cloudflare release, production health and five changed public asset hashes verified. Broad Editor Core hosted CI remains IN_PROGRESS; full D-06 and Editor acceptance remain OPEN / NOT CERTIFIED. **2026-12-03 follow-up scoped:** Rács/snap/tényleges constraint egyeztetése, tiltott snap guide elnyomása és no-op history nélkül. Teljes acceptance OPEN / NOT CERTIFIED. [Evidence](../evidence/editor-pro-authoring-recovery-2026-12-03.json).
 
 #### EDT-011 — Hierarchy operations: duplicate, delete, reorder, reparent
 - **Felhasználói eredmény:** az elemek és teljes al-fáik biztonságosan átrendezhetők, másolhatók és törölhetők.
