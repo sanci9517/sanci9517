@@ -1,0 +1,8 @@
+# SANCI Adásrend – empty-week replay, 2026-12-03
+
+Scope: SCH-010 and the public schedule UX. The authored schedule keeps its dates, events, navigation and configuration. On the exact published SANCI Adásrend, a confirmed empty week offers one existing, genuine six-second Twitch clip using the local thumbnail. Mobile collapses the redundant empty daily cards, not the week toolbar or dates shown as a range. Desktop keeps the seven date cells. On a populated week no replay card displaces the schedule. A source-read failure retains week navigation and an error notice; it no longer claims there was no stream.
+
+- Runtime `v2/foundation` commit `a3bb6c585e513c325da9bf36c374b6060b7d4318`; exact Cloudflare build `ba077abe-825e-4590-bc17-2d788db6977d` succeeded. Deployment `23486553-6fcf-42b0-abd4-edec84fe2074`; version `06245a83-2ac5-4e5a-93bb-7d3f49fa2b5d` 100%.
+- PASS: TypeScript, brand (11), showcase (11), schedule/native/artwork (25), migration gate, Git whitespace and Wrangler dry run. Browser regression: confirmed empty, populated and failed reads; keyboard and navigation focus; compact 320 px mode, desktop and reduced motion; no cross-route decoration.
+- Exact live public asset bytes and both health endpoints verified. On live Chrome both actual displayed empty weeks had exactly one replay card, navigation and return to current week worked, and focus returned to the used week controls. The clip points to its known Twitch original. The populated and failure cases used local test fixtures, not invented production events.
+- SELECT-only remote D1 preflight: site-default active, zero rows written. No new spend, migration, stream event or provider setting in this release.
