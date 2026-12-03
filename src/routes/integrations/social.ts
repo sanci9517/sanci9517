@@ -133,7 +133,8 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       }
       return ok(await twitchInsightsReader.read({
         clientId: env.TWITCH_CLIENT_ID ?? "", clientSecret: env.TWITCH_CLIENT_SECRET ?? "", siteId, connectionId: connection.id,
-        broadcasterId: connection.broadcasterId, followerAccess, subscriptionAccess
+        broadcasterId: connection.broadcasterId, followerAccess, subscriptionAccess,
+        forceRefresh: new URL(request.url).searchParams.get("refresh") === "1"
       }));
     } catch { return error("TWITCH_INSIGHTS_UNAVAILABLE", 503); }
   }

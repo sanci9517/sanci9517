@@ -28,6 +28,7 @@
     if (value !== undefined) node.textContent = value;
     return node;
   };
+  const isTwitchThumbnail = (url) => url.protocol === "https:" && ["static-cdn.jtvnw.net", "clips-media-assets2.twitch.tv"].includes(url.hostname);
   const api = async (url, options) => {
     const response = await fetch(url, { credentials: "same-origin", cache: "no-store", ...options });
     let payload = {};
@@ -121,7 +122,7 @@
   function renderTwitchInsights(card) {
     const section = element("section", "twitch-insights");
     section.setAttribute("aria-labelledby", "twitch-insights-title");
-    const title = element("h3", "", "Csatornastatisztika és legutóbbi VOD-ok");
+    const title = element("h3", "", "Twitch-csatorna statisztikái, VOD-ok és klipek");
     title.id = "twitch-insights-title";
     section.append(title);
     const statusText = element("p", "insights-status", "Twitch-adatok betöltése…");
@@ -131,6 +132,8 @@
     const summary = element("dl", "insights-summary");
     const videoHeading = element("h4", "", "Legutóbbi archív adások");
     const videos = element("div", "insights-videos");
+    const clipsHeading = element("h4", "", "Legnézettebb Twitch-klippek");
+    const clips = element("div", "insights-videos");
     const refresh = element("button", "action", "Statisztika frissítése");
     refresh.type = "button";
     const renderData = (data) => {
@@ -147,7 +150,7 @@
       };
       const aggregateFailure = (status) => {
         if (status === "permission_required") return "Külön Twitch-engedély szükséges.";
-        if (status === "authorization_failed") return "A Twitch elutasította a felhasználói tokent (401). Ellenőrizd a kapcsolt fiókot, és ha kell, engedélyezd újra a Twitch-statisztikákat.";
+        if (status === "authorization_failed") return "A Twitch elutasította az API-hitelesítést (401). Ellenőrizd a Twitch-kulcsokat és a kapcsolt fiókot; ha kell, engedélyezd újra a statisztikákat.";
         if (status === "access_denied") return "A Twitch megtagadta az adat-hozzáférést (403). Ellenőrizd a fiók jogosultságát és a kért Twitch-engedélyt.";
         if (status === "rate_limited") return "A Twitch átmenetileg korlátozta a lekérést (429). Próbáld meg később.";
         if (status === "invalid_response") return "A Twitch hibás adatválaszt adott; próbáld meg később.";
@@ -179,7 +182,7 @@
           if (typeof item.thumbnailUrl === "string") {
             try {
               const imageUrl = new URL(item.thumbnailUrl);
-              if (imageUrl.protocol === "https:" && imageUrl.hostname === "static-cdn.jtvnw.net") {
+              if (isTwitchThumbnail(imageUrl)) {
                 const image = element("img", "insight-video-thumb");
                 image.src = imageUrl.href; image.alt = ""; image.loading = "lazy"; image.decoding = "async";
                 link.append(image);
@@ -193,19 +196,55 @@
           link.append(body); article.append(link); videos.append(article);
         }
       }
+      const clipItems = Array.isArray(data?.clips?.items) ? data.clips.items : [];
+      if (!clipItems.length) {
+        clips.append(element("p", "card-help", data?.clips?.status === "empty"
+          ? "Még nincs elérhető nyilvános Twitch-klip."
+          : `A Twitch-kliplista most nem érhető el. ${aggregateFailure(data?.clips?.status)}`));
+      } else {
+        const total = Number.isSafeInteger(data.clips.viewsTotal) ? Number(data.clips.viewsTotal).toLocaleString("hu-HU") : "—";
+        pair(`A kiemelt ${clipItems.length} klip megtekintése`, total);
+        for (const item of clipItems) {
+          if (!/^[A-Za-z0-9_-]{1,120}$/.test(String(item?.id || ""))) continue;
+          const article = element("article", "insight-video");
+          const link = element("a", "insight-video-link");
+          link.href = `https://clips.twitch.tv/${encodeURIComponent(item.id)}`;
+          link.target = "_blank"; link.rel = "noopener noreferrer"; link.referrerPolicy = "no-referrer";
+          if (typeof item.thumbnailUrl === "string") {
+            try {
+              const imageUrl = new URL(item.thumbnailUrl);
+              if (isTwitchThumbnail(imageUrl)) {
+                const image = element("img", "insight-video-thumb");
+                image.src = imageUrl.href; image.alt = ""; image.loading = "lazy"; image.decoding = "async";
+                link.append(image);
+              }
+            } catch {}
+          }
+          const body = element("span", "insight-video-body");
+          body.append(element("strong", "", String(item.title || "Cím nélküli klip")));
+          body.append(element("span", "", `${Number(item.views || 0).toLocaleString("hu-HU")} megtekintés · ${Math.round(Number(item.durationSeconds) || 0)} mp`));
+          body.append(element("time", "", escapeDate(item.createdAt).replace(/^Utoljára ellenőrizve: /, "")));
+          link.append(body); article.append(link); clips.append(article);
+        }
+      }
       const observed = data?.observedAt ? new Date(data.observedAt) : null;
       const when = observed && !Number.isNaN(observed.valueOf()) ? new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short" }).format(observed) : "ismeretlen időpont";
       statusText.textContent = data?.freshness === "stale" ? `Az adatok gyorsítótárazottak; utolsó frissítés: ${when}.` : `Forrás: Twitch API · lekérdezve: ${when}.`;
     };
-    const refreshData = async () => {
+    const refreshData = async (force = false) => {
       refresh.disabled = true;
       statusText.textContent = "Twitch-adatok betöltése…";
-      try { renderData(await api("/api/integrations/twitch/insights")); }
-      catch { summary.replaceChildren(); videos.replaceChildren(element("p", "card-help", "A csatorna adatai most nem érhetők el. Próbáld meg később.")); statusText.textContent = "A Twitch-adatkérés nem sikerült."; }
+      try { renderData(await api(`/api/integrations/twitch/insights${force ? "?refresh=1" : ""}`)); }
+      catch {
+        summary.replaceChildren();
+        videos.replaceChildren(element("p", "card-help", "A csatorna adatai most nem érhetők el. Próbáld meg később."));
+        clips.replaceChildren(element("p", "card-help", "A Twitch-kliplista most nem érhető el. Próbáld meg később."));
+        statusText.textContent = "A Twitch-adatkérés nem sikerült.";
+      }
       finally { refresh.disabled = false; }
     };
-    refresh.addEventListener("click", refreshData);
-    section.append(summary, videoHeading, videos, refresh);
+    refresh.addEventListener("click", () => refreshData(true));
+    section.append(summary, videoHeading, videos, clipsHeading, clips, refresh);
     card.append(section);
     void refreshData();
   }

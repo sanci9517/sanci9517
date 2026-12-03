@@ -20,12 +20,13 @@ test("the integrations admin center scopes actions, status and provider errors w
       freshness: 'fresh', observedAt: '2026-12-03T03:00:00.000Z',
       live: { status: 'live', viewerCount: 1234, title: '<svg onload=alert(1)> élő cím', category: 'Just Chatting', startedAt: null },
       videos: { status: 'available', viewsTotal: 42, items: [{ id: '123456789', title: '<img src=x onerror=alert(1)> VOD', url: 'https://www.twitch.tv/videos/123456789', thumbnailUrl: 'https://static-cdn.jtvnw.net/thumb-320x180.jpg', views: 42, duration: '1h2m', createdAt: '2026-12-02T03:00:00.000Z' }] },
+      clips: { status: 'available', viewsTotal: 51, items: [{ id: 'PopularClip-123', title: '<img src=x onerror=alert(1)> klip', url: 'https://clips.twitch.tv/PopularClip-123', thumbnailUrl: 'https://clips-media-assets2.twitch.tv/clip-thumb-480x272.jpg', views: 51, durationSeconds: 18.4, createdAt: '2026-12-02T04:00:00.000Z', creator_name: 'Private Clip Maker' }] },
       followers: { status: 'permission_required', total: null },
       subscriptions: { status: 'permission_required', total: null }
     };
     window.fetch = async (input, init = {}) => {
       const url = new URL(typeof input === 'string' ? input : input.url, 'https://creator.example.test');
-      window.__integrationCalls.push({ method: init.method || 'GET', path: url.pathname, origin: init.headers?.Origin || null });
+      window.__integrationCalls.push({ method: init.method || 'GET', path: url.pathname, query: url.search, origin: init.headers?.Origin || null });
       const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
       if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
         { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "moderator:read:followers", "channel:read:subscriptions"], connection: {
@@ -34,7 +35,10 @@ test("the integrations admin center scopes actions, status and provider errors w
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
-      if (url.pathname === '/api/integrations/twitch/insights' && (init.method || 'GET') === 'GET') return json({ ok: true, data: window.__insightsPayload });
+      if (url.pathname === '/api/integrations/twitch/insights' && (init.method || 'GET') === 'GET') {
+        if (window.__failInsights) return json({ ok: false, error: { code: 'TWITCH_INSIGHTS_UNAVAILABLE' } }, 503);
+        return json({ ok: true, data: window.__insightsPayload });
+      }
       if (url.pathname.startsWith('/api/integrations/') && init.method === 'POST') return json({ ok: false, error: { code: 'PROVIDER_OFFLINE' } }, 502);
       if (url.pathname === '/api/auth/logout') return new Response(null, { status: 204 });
       return json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
@@ -56,12 +60,19 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.locator(".twitch-insights .insight-video strong").waitFor();
   assert.match(await page.locator(".twitch-insights .insights-summary dd").first().textContent(), /<svg onload=alert\(1\)> élő cím/);
   assert.equal(await page.locator(".twitch-insights .insight-video strong").textContent(), "<img src=x onerror=alert(1)> VOD");
+  await page.getByRole("heading", { level: 4, name: "Legnézettebb Twitch-klippek" }).waitFor();
+  assert.equal(await page.locator(".twitch-insights .insight-video strong").nth(1).textContent(), "<img src=x onerror=alert(1)> klip");
+  assert.equal(await page.locator('a[href="https://clips.twitch.tv/PopularClip-123"]').getAttribute("rel"), "noopener noreferrer");
+  assert.doesNotMatch(await page.locator(".twitch-insights").innerText(), /Private Clip Maker/u);
   assert.match(await page.locator("#providers").innerText(), /1234 néző a lekérdezéskor/);
   assert.match(await page.locator("#providers").innerText(), /Külön Twitch-engedély szükséges/);
   assert.equal(await page.locator(".twitch-insights .insight-metric dt").allTextContents().then(labels => labels.includes("Feliratkozók")), true,
     "the admin insight panel exposes an explicit subscription total row even while the provider scope is pending");
-  assert.equal(await page.locator("#providers img").count(), 1, "only the fixed Twitch CDN thumbnail is rendered as an image");
+  assert.equal(await page.locator("#providers img").count(), 2, "only fixed Twitch CDN thumbnails are rendered as images");
   assert.equal(await page.locator("#providers img").getAttribute("src"), "https://static-cdn.jtvnw.net/thumb-320x180.jpg");
+  assert.equal(await page.locator("#providers img").nth(1).getAttribute("src"), "https://clips-media-assets2.twitch.tv/clip-thumb-480x272.jpg");
+  assert.equal(await page.evaluate(() => window.__integrationCalls.find(call => call.path === "/api/integrations/twitch/insights")?.query), "",
+    "initial insight rendering uses the normal cache-friendly read");
   assert.equal(await page.locator("#providers svg").count(), 0, "provider text is never interpreted as markup");
   assert.equal(await page.locator('a[href="https://www.twitch.tv/videos/123456789"]').getAttribute("rel"), "noopener noreferrer");
   assert.match(await page.locator("#providers").innerText(), /Tárolásra vár/);
@@ -70,14 +81,21 @@ test("the integrations admin center scopes actions, status and provider errors w
 
   await page.evaluate(() => { window.__insightsPayload.subscriptions = { status: "access_denied", total: null }; });
   await page.getByRole("button", { name: "Statisztika frissítése" }).click();
+  assert.equal(await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/insights").at(-1)?.query), "?refresh=1",
+    "the explicit refresh button requests a fresh Twitch snapshot");
   await page.getByText(/A Twitch megtagadta az adat-hozzáférést \(403\)/u).waitFor();
   assert.doesNotMatch(await page.locator(".twitch-insights").innerText(), /provider-private-detail|user-token-secret|app-token/u);
+
+  await page.evaluate(() => { window.__failInsights = true; });
+  await page.getByRole("button", { name: "Statisztika frissítése" }).click();
+  await page.getByText("A Twitch-adatkérés nem sikerült.").waitFor();
+  assert.equal(await page.locator(".twitch-insights .insight-video").count(), 0, "a failed refresh clears old VOD and clip rows instead of presenting stale rows as new data");
 
   await page.getByRole("button", { name: "Kapcsolat ellenőrzése" }).click();
   await page.getByText("Twitch: az ellenőrzés nem sikerült. A kapcsolat ettől nem lett automatikusan leválasztva.").waitFor();
   assert.equal((await page.evaluate(() => window.__integrationCalls.find(call => call.method === "POST")?.origin)), await page.evaluate(() => location.origin));
   assert.equal(await page.getByText("<img src=x onerror=alert(1)>", { exact: true }).count(), 1);
-  assert.equal(await page.locator("#providers img").count(), 1, "the only image is the approved fixed-host Twitch thumbnail");
+  assert.equal(await page.locator("#providers img").count(), 2, "only the approved fixed-host Twitch thumbnails render");
   assert.equal(dialogs.length, 0, "failed validation never silently disconnects the account");
 
   await page.setViewportSize({ width: 390, height: 844 });

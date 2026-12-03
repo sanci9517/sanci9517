@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261203141903-5300a1e3",
+  "task": "INT-007",
+  "trigger": "manual",
+  "started_at": "2026-12-03T14:19:03.692Z",
+  "abandoned_at": "2026-12-03T14:47:54.629Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "The earlier linked worktree was detached and the end time across the resumed session is not safely reconstructable; duration excluded.",
+  "started_revision": "c187cd1174cef7f8634fd98e5b84d1d0b19549c8",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

@@ -43,24 +43,28 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
   };
   const requests = [];
   let subscriptionDenied = true;
+  let subscriptionTotal = 3;
   const oldFetch = globalThis.fetch;
   globalThis.fetch = async (target, init) => {
     const url = new URL(String(target)); requests.push({ url, init });
     if (url.hostname === 'id.twitch.tv') return Response.json({ access_token: 'server-app-token', expires_in: 3600, token_type: 'bearer' });
     if (url.pathname.endsWith('/streams')) return Response.json({ data: [] });
     if (url.pathname.endsWith('/videos')) return Response.json({ data: [] });
+    if (url.pathname.endsWith('/clips')) return Response.json({ data: [{ id: 'RouteClip', broadcaster_id: '12345', creator_name: 'Private Clip Maker', title: 'Route clip', view_count: 7, created_at: '2026-12-03T00:00:00Z', duration: 10, thumbnail_url: 'https://clips-media-assets2.twitch.tv/clip-480x272.jpg' }] });
     if (url.pathname.endsWith('/followers')) return Response.json({ total: 14, data: [{ user_id: 'private-id', user_login: 'private-login', user_name: 'Private Person' }] });
     if (url.pathname.endsWith('/subscriptions')) return subscriptionDenied
       ? Response.json({ message: 'provider-private-detail' }, { status: 403 })
-      : Response.json({ total: 3, data: [{ user_id: 'private-subscriber-id', user_login: 'private-subscriber', user_name: 'Private Subscriber' }] });
+      : Response.json({ total: subscriptionTotal, data: [{ user_id: 'private-subscriber-id', user_login: 'private-subscriber', user_name: 'Private Subscriber' }] });
     throw new Error('Unexpected Twitch API URL');
   };
   try {
     const { socialProviderRoute } = await import('../src/routes/integrations/social.ts');
-    const makeRequest = user => new Request('https://creator.test/api/integrations/twitch/insights', { headers: { Cookie: `sanci9517_session=${user}-cookie` } });
+    const makeRequest = (user, refresh = false) => new Request(`https://creator.test/api/integrations/twitch/insights${refresh ? '?refresh=1' : ''}`, { headers: { Cookie: `sanci9517_session=${user}-cookie` } });
     const denied = await socialProviderRoute(makeRequest('viewer'), env, 'twitch', 'insights');
     assert.equal(denied.status, 403);
     assert.equal(requests.length, 0, 'non-admin users cannot trigger provider API work');
+    assert.equal((await socialProviderRoute(makeRequest('viewer', true), env, 'twitch', 'insights')).status, 403);
+    assert.equal(requests.length, 0, 'non-admin users cannot bypass the snapshot cache or trigger a forced provider refresh');
 
     const withoutScope = await socialProviderRoute(makeRequest('admin'), env, 'twitch', 'insights');
     assert.equal(withoutScope.status, 200);
@@ -98,6 +102,13 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     assert.equal(subscriptionRequest.url.searchParams.get('first'), '1');
     assert.equal(payload.data.live.status, 'not_listed');
     assert.equal(payload.data.videos.status, 'empty');
+    assert.deepEqual(payload.data.clips, {
+      status: 'available',
+      items: [{ id: 'RouteClip', title: 'Route clip', url: 'https://clips.twitch.tv/RouteClip', thumbnailUrl: 'https://clips-media-assets2.twitch.tv/clip-480x272.jpg', views: 7, createdAt: '2026-12-03T00:00:00.000Z', durationSeconds: 10 }],
+      viewsTotal: 7
+    });
+    assert.equal(requests.find(call => call.url.pathname.endsWith('/clips')).init.headers.Authorization, 'Bearer server-app-token');
+    assert.doesNotMatch(JSON.stringify(payload), /Private Clip Maker|creator_name|creator_id/);
 
     subscriptionDenied = false;
     db.prepare('UPDATE site_twitch_connections SET id=? WHERE id=?').run('twitch-relinked', 'twitch-1');
@@ -106,6 +117,15 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     assert.deepEqual(payload.data.subscriptions, { status: 'available', total: 3 },
       'reauthorizing the same broadcaster with the same scopes must invalidate cached provider denial');
     assert.equal(requests.filter(call => call.url.pathname.endsWith('/subscriptions')).length, 2);
+    const providerCallsAfterRelink = requests.length;
+    subscriptionTotal = 4;
+    const cachedRead = await socialProviderRoute(makeRequest('admin'), env, 'twitch', 'insights');
+    assert.equal((await cachedRead.json()).data.subscriptions.total, 3);
+    assert.equal(requests.length, providerCallsAfterRelink, 'normal reads retain the site-scoped fresh cache');
+    const forcedRead = await socialProviderRoute(makeRequest('admin', true), env, 'twitch', 'insights');
+    payload = await forcedRead.json();
+    assert.equal(payload.data.subscriptions.total, 4, 'site admins can explicitly bypass the cache and see updated Twitch data');
+    assert.equal(requests.length, providerCallsAfterRelink + 5, 'forced refresh repeats the three public and two scope-authorized Helix reads using cached credentials');
     assert.doesNotMatch(JSON.stringify(payload), /provider-private-detail|stored-user-token|server-app-token|route-secret/);
   } finally { globalThis.fetch = oldFetch; }
 });

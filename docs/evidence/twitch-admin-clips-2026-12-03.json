@@ -1,0 +1,110 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-03",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "planItem": "INT-007 / UX-REF-AVID.2 / 77.44.7.D",
+  "status": "Implementation and local automated checks verified; exact-SHA hosted CI and production release are pending.",
+  "summary": "Added a site-admin Twitch insight section listing five highest-view-count public clips from the Twitch Helix Clips API.",
+  "changes": [
+    "Uses the existing app access token; no additional OAuth scope or credential is needed.",
+    "Queries only the validated broadcaster ID and requests at most five clips.",
+    "Projects only validated clip ID/title/view count/date/duration/canonical URL and allowlisted HTTPS thumbnail hosts (static-cdn.jtvnw.net, clips-media-assets2.twitch.tv); creator identities and arbitrary provider fields are discarded.",
+    "Shows view totals, safe links, status/error states and fixed-host thumbnails in the Admin Integrations panel."
+  ],
+  "productionReadOnlyPreflight": {
+    "database": "sanci9517-db",
+    "databaseId": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "observedAt": "2026-12-03T14:49:44.355Z",
+    "queries": [
+      {
+        "sql": "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 10",
+        "rowsRead": 10,
+        "latestListedMarker": "0034_editor_components_site_registry.sql",
+        "rowsWritten": 0,
+        "changes": 0,
+        "changedDatabase": false,
+        "sizeAfter": 8507392
+      },
+      {
+        "sql": "SELECT site_id,broadcaster_id,broadcaster_login,status,scopes_json,last_validated_at,updated_at FROM site_twitch_connections WHERE site_id = ? ORDER BY updated_at DESC LIMIT 1",
+        "params": [
+          "site-default"
+        ],
+        "rowsRead": 1,
+        "rowsWritten": 0,
+        "changes": 0,
+        "changedDatabase": false,
+        "sizeAfter": 8507392,
+        "connectionStatus": "connected",
+        "broadcasterLogin": "sanci9517",
+        "grantedScopes": [
+          "channel:manage:schedule",
+          "channel:read:subscriptions",
+          "moderator:read:followers"
+        ],
+        "lastValidatedAt": "2026-12-03 14:14:44"
+      }
+    ]
+  },
+  "checks": {
+    "twitchFocusedTests": "PASS (4/4 test files: insights reader including successful and failed force-refresh behavior, site-admin route, OAuth, site ownership)",
+    "integrationUnitRouteSuite": "PASS (12/12 integration unit/route test files)",
+    "adminIntegrationsChromium": "BLOCKED before assertions: Chromium crashpad setsockopt Operation not permitted; SIGTRAP in managed sandbox",
+    "typecheck": "PASS (npm run typecheck)",
+    "javascriptParse": "PASS (node --check public/admin-integrations.js)",
+    "migrationSafetyGate": "PASS (node scripts/web013-migration-safety-gate.mjs; deploy:safe does not apply migrations)",
+    "canonicalPlanAndTraceability": "PASS (13 canonical plan files; 17/17 plan contract; 396/396 traceability after regenerating current fingerprints for page-renderer.js and the changed admin-integrations.js; current cursor unchanged)",
+    "planContract": "PASS (17/17)",
+    "activePlanPoint": "PASS (77.44.7.D remains the canonical cursor)",
+    "workerSourceSmokeContract": "PASS (5/5 tests)",
+    "wranglerDryRun": "PASS (Wrangler 4.130.0; 292 public assets; 855.91 KiB / 208.84 KiB gzip; dry-run only)",
+    "gitDiffCheck": "PASS",
+    "hostedExactShaCI": "PENDING (runtime commit not yet pushed)",
+    "exactShaProductionSmoke": "PENDING (runtime commit not yet pushed)"
+  },
+  "publicSourceSha256": {
+    "public/admin-integrations.html": "706d8749d1de442a51990016f7ebdcaf2be85020cd5ed6a709a1b4fa571e59a6",
+    "public/admin-integrations.js": "7674905068424b331c9186fa5132ef789324ad75c3e06004fd2309276f0438e6",
+    "public/admin-integrations.css": "a8720e7b9abc8f469827519df385ef1001e108963d18964a0e8e17b6b76b7049"
+  },
+  "release": {
+    "runtimeCommit": "PENDING",
+    "push": "PENDING",
+    "cloudflareDeployment": "PENDING",
+    "workerVersionTraffic": "PENDING",
+    "exactShaHealthAndAssetSmoke": "PENDING"
+  },
+  "limits": [
+    "This admin panel is distinct from the public Twitch clips widget/player already present on the branch.",
+    "Only the top five clips are summarized; this is not historical or lifetime analytics.",
+    "D-06, all of D, full Visual Editor, public multi-provider feed integration and YouTube/TikTok OAuth activation remain OPEN / NOT CERTIFIED."
+  ],
+  "cost": {
+    "newPaidServices": 0,
+    "newDependencies": 0,
+    "productionD1Writes": 0,
+    "productionMigrations": 0,
+    "productionR2Mutations": 0,
+    "billingInvoiceRead": "UNVERIFIED; no new paid service or overage authorized"
+  },
+  "productionWorkerSettingsReadOnly": {
+    "observedAt": "2026-12-03T14:49:44.355Z",
+    "secretBindingNamesPresent": [
+      "TWITCH_CLIENT_ID",
+      "TWITCH_CLIENT_SECRET",
+      "TWITCH_TOKEN_ENCRYPTION_KEY"
+    ],
+    "secretValuesRead": false,
+    "note": "Cloudflare Worker Settings GET returned secret_text bindings without plaintext; existence is verified, validity is not."
+  },
+  "productionBaseline": {
+    "deploymentId": "76e273da-f7dd-4712-b621-6823151d849e",
+    "workerVersionId": "68caf843-97a1-4524-bc1f-842670e4031f",
+    "trafficPercent": 100,
+    "sourceCommit": "4c79658ef4f79524c58d7c4b061f6cdc85a8da65 (Cloudflare Workers Builds API; exact source verified)",
+    "cloudflareBuildId": "3de5fc36-d247-452e-aa03-a72129f222a9",
+    "cloudflareBuildStatus": "success",
+    "freeBuildMinutesLimit": "has_reached_build_minutes_limit=false; refresh 2026-12-31"
+  }
+}

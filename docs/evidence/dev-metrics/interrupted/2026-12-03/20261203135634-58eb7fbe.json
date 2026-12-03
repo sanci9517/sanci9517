@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261203135634-58eb7fbe",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-03T13:56:34.602Z",
+  "abandoned_at": "2026-12-03T14:19:03.645Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Earlier interrupted Twitch clips implementation; end time cannot be reconstructed",
+  "started_revision": "c187cd1174cef7f8634fd98e5b84d1d0b19549c8",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}
