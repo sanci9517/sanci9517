@@ -34,3 +34,21 @@
  [data-dd-root="twitch"] [data-dd-role="clip"]:is(:hover,:focus-within) .dd-clip-thumb{transform:scale(1.035);filter:saturate(1)}
 }
 @media(prefers-reduced-motion:reduce){[data-dd-root="twitch"] [data-dd-role="clip"][data-dd-open-card="1"]{transition:none!important}}
+
+/* Shared Twitch player for the curated cards on Home and Twitch only. */
+[data-sanci-native-page]:has(.dd-clip-dialog[open]){overflow:hidden}
+.dd-clip-dialog{box-sizing:border-box;width:min(900px,100%);max-width:100%;max-height:calc(100% - 12px);padding:0;border:0;border-radius:14px;outline:1px solid #735460;overflow-y:auto;overscroll-behavior:contain;color:#fff4f7;background:#1a141b;color-scheme:dark;box-shadow:0 24px 80px #080507ee;font-family:inherit}
+.dd-clip-dialog::backdrop{background:#0d0911da}
+.dd-clip-dialog-head,.dd-clip-dialog-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px clamp(14px,3vw,25px)}
+.dd-clip-dialog-title{font-size:clamp(18px,3vw,28px);line-height:1.13;color:#fff4f7;margin:5px 0 0;overflow-wrap:anywhere}
+.dd-clip-dialog-kicker{display:block;color:#ffa5b4;font-size:11px;font-weight:800;letter-spacing:.13em}
+.dd-clip-dialog-close,.dd-clip-dialog-link{box-sizing:border-box;min-height:44px;display:inline-flex;align-items:center;justify-content:center;padding:8px 13px;border:1px solid #846370;border-radius:8px;background:#30212c;color:#fff4f7;font:inherit;font-size:14px;font-weight:700;cursor:pointer;text-decoration:none}
+.dd-clip-dialog-close:focus-visible,.dd-clip-dialog-link:focus-visible{outline:2px solid #ff9aaf;outline-offset:3px}
+.dd-clip-dialog-stage{position:relative;width:100%;min-height:300px;aspect-ratio:16/9;background:#08070a}
+.dd-clip-frame{position:absolute;inset:0;display:block;width:100%;height:100%;border:0}
+.dd-clip-dialog-foot{justify-content:flex-end}
+.dd-clip-original-label[hidden],.dd-clip-player-label[hidden]{display:none!important}
+@media (prefers-reduced-motion:no-preference){
+ .dd-clip-dialog[open]{animation:dd-clip-dialog-in .18s ease-out both}
+ @keyframes dd-clip-dialog-in{from{opacity:0;transform:translateY(7px)}}
+}

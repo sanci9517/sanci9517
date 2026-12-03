@@ -3,6 +3,8 @@
 import {enhanceSanciJournal} from "./sanci-journal.js?v=2";
 import {enhanceSanciHomeNext} from "./sanci-home-next.js?v=1";
 
+import {enhanceSanciClipPlayer} from "./sanci-clip-player.js?v=1";
+
 const scopes={
  home:'SANCI DARK DEPTH · Főoldal',
  twitch:'SANCI DARK DEPTH · Twitch',
@@ -140,6 +142,7 @@ export function decorateSanciNative(canvas,page,{slug,enabled=false}={}){
   for(const id of n.children||[])mark(page.nodes[id]);
  };
  mark(model);
+ const clips=[];
  if(slug==='schedule')for(const host of root.querySelectorAll('[data-schedule-week-node]'))appendSanciSchedulePick(host);
  if(slug==='home'){
   const release=enhanceSanciHomeNext(root.querySelector('[data-dd-role="hero-actions"]'));
@@ -152,6 +155,7 @@ export function decorateSanciNative(canvas,page,{slug,enabled=false}={}){
    image.className='dd-starter-thumb';image.alt='';image.src='/assets/sanci-depth/'+starterArt;
    image.width=480;image.height=270;image.loading='lazy';image.decoding='async';
    starter.prepend(image);
+   clips.push({link:starterLinks[0],title:starter.querySelector("h3")?.textContent.trim()});
   }
   const hero=root.querySelector('[data-dd-role="hero"]');
   const signature=canvas.ownerDocument.querySelector('.site-header .sanci-public-signature svg');
@@ -183,11 +187,19 @@ export function decorateSanciNative(canvas,page,{slug,enabled=false}={}){
   const link=card.querySelector('a[href]');
   const file=link&&clipArt.get(link.getAttribute('href'));
   if(!file)continue;
-  if(card.querySelectorAll('a[href]').length===1)card.dataset.ddOpenCard='1';
+  if(card.querySelectorAll('a[href]').length===1){
+   card.dataset.ddOpenCard='1';
+   clips.push({link,title:card.querySelector("h2,h3")?.textContent.trim()});
+  }
   const img=canvas.ownerDocument.createElement('img');
   img.className='dd-clip-thumb'; img.src='/assets/sanci-depth/'+file; img.alt='';
   img.width=480; img.height=270; img.loading='lazy'; img.decoding='async';
   card.prepend(img);
+ }
+ const clipRelease=enhanceSanciClipPlayer(root,clips);
+ if(clipRelease){
+  const previous=active.get(canvas);
+  active.set(canvas,()=>{clipRelease();previous?.()});
  }
  if(slug==='youtube'){
   const release=syncYouTube(root);

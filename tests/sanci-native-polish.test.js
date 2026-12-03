@@ -24,7 +24,7 @@ test('polish is published-only, has static fallbacks, and respects motion prefer
  assert.match(renderer,/decorateSanciNative\(canvas,page,\{slug,enabled:!preview&&document.body.dataset.sanciShell==='1'\}\)/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
  assert.match(css,/a\[data-dd-inactive\]/);
- assert.match(get('public/visual-page.html'),/page-renderer\.js\?v=20261203-integrations-tiktok-player-v1&amp;brand=8/);
+ assert.match(get('public/visual-page.html'),/page-renderer\.js\?v=20261203-integrations-tiktok-player-v1&amp;brand=9/);
 });
 
 test('supporting pages opt in individually and article roles do not spill onto other routes',()=>{
@@ -96,9 +96,9 @@ test('cinematic treatment is scoped to the authored public home and uses a local
  assert.doesNotMatch(get('public/assets/sanci-depth/duo-route.svg'),/<script|<image|href=|onload=/i);
 });
 
-test('Twitch studio is public-page scoped and does not provide playback or a status source',()=>{
+test('Twitch studio styling is public-page scoped and does not invent a status source',()=>{
  const css=get('public/assets/sanci-twitch-studio.css');
- assert.match(get('public/visual-page.html'),/\/assets\/sanci-twitch-studio\.css\?v=1/);
+ assert.match(get('public/visual-page.html'),/\/assets\/sanci-twitch-studio\.css\?v=2/);
  assert.match(css,/\[data-dd-root="twitch"\].*\[data-dd-role="clip"\].*:has\(\.dd-clip-thumb\)/);
  assert.match(css,/@media\(prefers-reduced-motion:no-preference\)\{[\s\S]+\.dd-clip-thumb\{transition:/);
  assert.doesNotMatch(css,/data-creator-live-state|<iframe|url\(/);
