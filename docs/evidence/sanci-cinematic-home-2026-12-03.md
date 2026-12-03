@@ -1,0 +1,10 @@
+# SANCI DARK DEPTH – cinematic homepage, 2026-12-03
+
+Scope DSN-008–018 / public home. The new presentation removes the inset hero frame, gives the original SANCI scene full viewport width, retains the actual signature and chosen artwork, and uses a separate mobile crop and type scale. A real Twitch still now fills the feature card; its peer editorial card uses a project-original vector route map rather than a second identical panel. Focus and motion kept separate; no embeds, autoplay, new media uploads, social changes, or page model edits.
+
+Reference choices: [TheVR](https://thevr.hu/) reinforced having a recognizable identity and visible upcoming-stream path. The [100 Thieves creators page](https://100thieves.com/pages/creators) informed the use of imagery as the primary editorial surface. No external branding or media were copied. The next-stream note still read December 5, Saturday 13:00 in the live test.
+
+- Runtime commit `dbbb11019a9acdfe9d1849de20bfd8d7b437c20f` on `v2/foundation`. Cloudflare build `1dd5d062-1f5c-4abf-b260-7aaaf0ee9ceb` succeeded. Deployment `5b3a8810-0dd4-4154-89a6-3804a36681bc`; version `4143dacb-74df-4dac-9f51-deab69fd0e75` 100%.
+- PASS: TypeScript, brand (11), showcase (11), native polish (9), migration gate, Git diff --check and final Wrangler dry run. Browser tested the real acquired Page Models with the new CSS at 320/390/730/768/1024/1366/1600 px, 390 px with 200% root text size, keyboard focus, normal and reduced motion, link mapping, and isolation from other platforms. Visually compared the desktop and phone layouts in the fixture.
+- Live Chrome confirmed 0 left inset and full document width, the original visible logo and signature, readable scheduled event, local vector art and positioned real clip artwork, and no embeds or autoplay. An independent terminal asset byte/health readback timed out, so no PASS is claimed for that verification route.
+- SELECT-only deployment preflight, active canonical site and zero rows written. No migration or new spend.
