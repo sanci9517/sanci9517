@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203141817-6bc64d0c",
+  "task": "SANCI-public-community",
+  "trigger": "manual",
+  "started_at": "2026-12-03T14:18:17.656Z",
+  "finished_at": "2026-12-03T14:26:10.133Z",
+  "wall_seconds": 472,
+  "paused_seconds": 0,
+  "measured_seconds": 472,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "A négy közösségi és kapcsolati oldal éles, mobil és asztali ellenőrzés",
+  "evidence": [
+    "https://github.com/sanci9517/sanci9517/blob/v2/foundation/docs/evidence/sanci-social-pages-2026-12-03.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "14bf91cbc75c3327232098825d11a7647b9f3357",
+  "finished_revision": "14bf91cbc75c3327232098825d11a7647b9f3357",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
