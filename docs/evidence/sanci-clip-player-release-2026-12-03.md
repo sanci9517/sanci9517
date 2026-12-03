@@ -1,0 +1,9 @@
+# SANCI natív klipindítás – éles ellenőrzés, 2026-12-03
+
+- Kapcsolódó terv: 77.44.UX-P0.6.K, nyilvános, kattintásra betöltött hivatalos videó. Csak a SANCI főoldal és Twitch válogatott kártyái; a natív Editor Embed séma, más oldalak és integrációk változatlanok.
+- Kiadott runtime: `7ab529e4285ec7c1152811b698d94f2cbc228515`, `v2/foundation`; Cloudflare build `ff1f8d86-88f7-419f-a106-4301c8ec7b65` SUCCESS. Deployment `1ec4862d-0fc7-42c4-998e-8d6dc23a2de3`, Worker `e573699a-d35b-47a3-be8f-16223e699d8a` 100%.
+- PASS: `npm run typecheck`, `npm run test:brand`, `npm run test:showcase`, `npm run test:web013:migration-gate`, `wrangler deploy --dry-run`, `git diff --check`; `CHROMIUM_PATH=/tmp/chromium node --test tests/browser/sanci-public-mobile-grid.test.js tests/browser/sanci-clip-player.test.js tests/sanci-native-polish.test.js` 13/13. GitHub Actions külön nem futtatva.
+- Csak SELECT előellenőrzés: site-default active; automatikus ledger utolsó bejegyzése 0034, 0 írott sor mindkét lekérdezésnél. Health és D1 health 200; mind a négy módosított vagy új publikus JS/CSS pontosan egyezett az éles válasz bájtjaival, a shell az új verziókat hivatkozta.
+- Éles Chrome: a Victory klip hátralévő ideje 6-ról 1-re, a Slow klipé 25-ről 21-re csökkent Play után saját oldalon, a Twitch eredeti lejátszójában. Az eredeti Twitch link, pause és teljes képernyő vezérlő látható. A főoldali kártya ugyanezt az embedet megnyitotta. 390 CSS-pixelen közvetlen Twitch link, nincs iframe. A helyi proxys próba önmagában nem igazolta a médiasávot; a külön éles Chrome próba igen.
+- Költség: nincs új szolgáltatás, új költés, média-újratárolás vagy D1-módosítás. Platformfiókok és szombati bejegyzés változatlanok. Keskeny mobilon a Twitch dokumentált minimuma miatt az eredeti oldal nyílik meg.
+- Kapcsolódó [creator mintaelemzés](sanci-creator-experience-2026-12-03.md). A teljes márkaoldal és a többi szolgáltató tartalmi integrációja nem része ennek a PASS-nak.
