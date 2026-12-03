@@ -4,9 +4,32 @@ const scopes={
  home:'SANCI DARK DEPTH · Főoldal',
  twitch:'SANCI DARK DEPTH · Twitch',
  tiktok:'SANCI DARK DEPTH · TikTok',
- youtube:'SANCI DARK DEPTH · YouTube'
+ youtube:'SANCI DARK DEPTH · YouTube',
+ about:'SANCI DARK DEPTH · Rólam',
+ community:'SANCI DARK DEPTH · Közösség',
+ schedule:'SANCI DARK DEPTH · Adásrend',
+ partnerek:'SANCI DARK DEPTH · Partnerek',
+ hirek:'SANCI DARK DEPTH · Napló',
+ 'naplo-harom-fortnite-kor':'SANCI DARK DEPTH · Jegyzet · Fortnite',
+ 'naplo-hearthstone-elso-korok':'SANCI DARK DEPTH · Jegyzet · Hearthstone',
+ 'naplo-egyetlen-jelenet':'SANCI DARK DEPTH · Jegyzet · Klipvágás',
+ contact:'SANCI V4 | Kapcsolat',
+ merch:'SANCI V4 | Merch'
 };
+const supporting=new Set(['about','community','schedule','partnerek','hirek','contact','merch']);
+const articleRoutes=new Set(['naplo-harom-fortnite-kor','naplo-hearthstone-elso-korok','naplo-egyetlen-jelenet']);
 const names={
+ 'Három önálló bejegyzés':'journal-grid',
+ 'Három kör, egyetlen cél · kártya':'journal-card',
+ 'Hearthstone: ne a paklit cseréld le először · kártya':'journal-card',
+ 'Mitől működik egy rövid klip? · kártya':'journal-card',
+ 'Vidd magaddal':'story-note',
+ 'Rólam · két rövid fejezet':'profile-grid','Rólam · következő lépések':'profile-actions',
+ 'Discord · közösségi nyitókép':'lobby-grid','Közösségi hangulatkép':'lobby-image','Közösség · gyakori kérdések':'lobby-faq',
+ 'Szerkeszthető heti adásnaptár':'schedule-board','Korábbi adások és csatornamenetrend':'schedule-replay',
+ 'Együttműködési formák':'partner-grid','Mit küldj az első üzenetben?':'partner-brief',
+ 'Kapcsolati útvonalak':'contact-grid','A márka a képernyőn túl':'merch-hero',
+
  'Dark Depth · filmes nyitókép':'hero','Nyitócím és gombok':'hero-copy','Kiemelt belépők':'hero-actions',
  'Hol találsz meg?':'channel-section','Külön platformok':'channels','Közösségi belépő':'community',
  'Twitch · élő adások':'platform-head','Twitch-klipválogatás':'clips',
@@ -18,13 +41,20 @@ const clipArt=new Map([
  ['https://www.twitch.tv/sanci9517/clip/PuzzledHappyBeanCeilingCat-HB0y02o5Tcs2fMWa','clip-victory.webp'],
  ['https://www.twitch.tv/sanci9517/clip/TenaciousCooperativeLatteOptimizePrime-PjGofm09MWKCo9t7','clip-slow.webp']
 ]);
-const primary=new Set(['Twitch-adások','Megnézem a Twitch-csatornát','Megnézem a TikTok-profilt']);
+const primary=new Set(['Twitch-adások','Megnézem a Twitch-csatornát','Megnézem a TikTok-profilt','Csatlakozom a Discordhoz','Ilyen egy adás','Kapcsolat']);
 const youtubeNames=['Videók','Shorts','Teljes adások'];
 const youtubePaths=['/videos','/shorts','/streams'].map(path=>'https://www.youtube.com/@sanci9517vod'+path);
 const active=new WeakMap();
 
-export function roleForSanciNode(node){
- if(node?.type!=='section')return '';
+export function editionPageForSanciSlug(slug){
+ if(articleRoutes.has(slug))return 'article';
+ return Object.hasOwn(scopes,slug)?slug:'';
+}
+export function roleForSanciNode(node,slug=''){
+ if(node?.type!=='section'||typeof node.name!=='string')return '';
+ if((supporting.has(slug)||articleRoutes.has(slug))&&
+    (node.name.endsWith(' · fejléc')||(slug==='contact'&&node.name.startsWith('Oldalfej · '))))return 'edition-intro';
+ if(articleRoutes.has(slug)&&/^Cikkszakasz [1-9]$/.test(node.name))return 'story-section';
  if(['Twitch · külön oldal','TikTok · külön oldal','YouTube · külön oldal'].includes(node.name))return 'channel';
  if(['Fortnite: Victory','Fortnite: Slow'].includes(node.name))return 'clip';
  return Object.hasOwn(names,node.name)?names[node.name]:'';
@@ -59,19 +89,27 @@ export function decorateSanciNative(canvas,page,{slug,enabled=false}={}){
  const model=Object.values(page.nodes).find(n=>n.type==='section'&&n.name===scopes[slug]&&elements.has(n.id));
  const root=model&&elements.get(model.id);
  if(!root)return false;
- root.dataset.ddRoot=slug;
- body.dataset.sanciNativePage=slug;
+ const kind=editionPageForSanciSlug(slug);
+ root.dataset.ddRoot=kind;
+ body.dataset.sanciNativePage=kind;
  const mark=n=>{
   if(!n)return;
   const el=elements.get(n.id);
   if(!el)return;
-  const role=roleForSanciNode(n);
+  const role=roleForSanciNode(n,slug);
   if(role)el.dataset.ddRole=role;
   if(n.type==='button'&&el.tagName==='A')el.dataset.ddButton=primary.has(n.name)?'primary':'secondary';
   for(const id of n.children||[])mark(page.nodes[id]);
  };
  mark(model);
  if(slug==='home'){
+  const hero=root.querySelector('[data-dd-role="hero"]');
+  const signature=canvas.ownerDocument.querySelector('.site-header .sanci-public-signature svg');
+  if(hero&&signature){
+   const mark=canvas.ownerDocument.createElement('span');
+   mark.className='dd-hero-signature';mark.setAttribute('aria-hidden','true');
+   mark.append(signature.cloneNode(true));hero.append(mark);
+  }
   const title=root.querySelector('[data-dd-role="hero-copy"] h1');
   if(title?.textContent.trim()==='Egy kör még.'&&title.childElementCount===0){
    const last=canvas.ownerDocument.createElement('span');
@@ -80,10 +118,16 @@ export function decorateSanciNative(canvas,page,{slug,enabled=false}={}){
    title.replaceChildren('Egy kör ',last);
   }
  }
+ if(slug==='hirek')for(const card of root.querySelectorAll('[data-dd-role="journal-card"]')){
+  const links=card.querySelectorAll('a[href]');
+  const target=links.length===1?links[0].getAttribute('href'):'';
+  if(target?.startsWith('/p/')&&articleRoutes.has(target.slice(3)))card.dataset.ddOpenCard='1';
+ }
  if(slug==='twitch')for(const card of root.querySelectorAll('[data-dd-role="clip"]')){
   const link=card.querySelector('a[href]');
   const file=link&&clipArt.get(link.getAttribute('href'));
   if(!file)continue;
+  if(card.querySelectorAll('a[href]').length===1)card.dataset.ddOpenCard='1';
   const img=canvas.ownerDocument.createElement('img');
   img.className='dd-clip-thumb'; img.src='/assets/sanci-depth/'+file; img.alt='';
   img.width=480; img.height=270; img.loading='lazy'; img.decoding='async';

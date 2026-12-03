@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {roleForSanciNode,matchSanciYouTubeTabs} from '../public/assets/sanci-native-polish.js';
+import {roleForSanciNode,matchSanciYouTubeTabs,editionPageForSanciSlug} from '../public/assets/sanci-native-polish.js';
 const get=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 
 test('only recognised editorial sections receive roles',()=>{
@@ -21,8 +21,17 @@ test('YouTube tabs enhance only the verified three links and exact authored tabs
 });
 test('polish is published-only, has static fallbacks, and respects motion preference',()=>{
  const renderer=get('public/assets/page-renderer.js'),css=get('public/assets/sanci-native-polish.css');
- assert.match(renderer,/decorateSanciNative\(canvas,page,\{slug,enabled:isSanciShowcase&&!preview\}\)/);
+ assert.match(renderer,/decorateSanciNative\(canvas,page,\{slug,enabled:!preview&&document.body.dataset.sanciShell==='1'\}\)/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
  assert.match(css,/a\[data-dd-inactive\]/);
- assert.match(get('public/visual-page.html'),/page-renderer\.js\?v=20261203-editor-pro-authoring-v1&amp;brand=1/);
+ assert.match(get('public/visual-page.html'),/page-renderer\.js\?v=20261203-editor-pro-authoring-v1&amp;brand=2/);
+});
+
+test('supporting pages opt in individually and article roles do not spill onto other routes',()=>{
+ assert.equal(editionPageForSanciSlug('hirek'),'hirek');
+ assert.equal(editionPageForSanciSlug('naplo-harom-fortnite-kor'),'article');
+ assert.equal(editionPageForSanciSlug('naplo-made-up'),'');
+ assert.equal(roleForSanciNode({type:'section',name:'Cikkszakasz 1'},'naplo-harom-fortnite-kor'),'story-section');
+ assert.equal(roleForSanciNode({type:'section',name:'Cikkszakasz 1'},'tiktok'),'');
+ assert.equal(roleForSanciNode({type:'section',name:'Adásrend. · fejléc'},'schedule'),'edition-intro');
 });
