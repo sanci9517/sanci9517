@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261203144801-a7455ad6",
+  "task": "INT-007",
+  "trigger": "manual",
+  "started_at": "2026-12-03T14:48:01.366Z",
+  "finished_at": "2026-12-03T15:04:05.246Z",
+  "wall_seconds": 964,
+  "paused_seconds": 0,
+  "measured_seconds": 964,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Deployed Twitch refresh/clips verified; exact-SHA smoke passed. Hosted Editor Core caught stale browser selectors, fixed and npm run test:integrations passed locally; canonical evidence updated. Full hosted green remains unverified.",
+  "evidence": [
+    "docs/evidence/twitch-admin-refresh-2026-12-03.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+    "tests/browser/admin-integrations.test.js"
+  ],
+  "checks": "PASS npm run test:integrations (79 unit/route + Chromium 1/1); PASS canonical plan, 17/17 plan contracts, 396/396 traceability, active-point audit, diff-check; exact-SHA production smoke PASS; prior hosted Editor Core FAIL due outdated test locators",
+  "started_revision": "4c79658ef4f79524c58d7c4b061f6cdc85a8da65",
+  "finished_revision": "b236405030b907b925b965f0658670f3b3e80a12",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

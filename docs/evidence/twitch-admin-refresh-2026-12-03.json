@@ -4,7 +4,7 @@
   "repository": "sanci9517/sanci9517",
   "branch": "v2/foundation",
   "planItem": "INT-007 / 77.44.7.D",
-  "status": "Implementation and local automated checks verified; exact-SHA hosted CI and production release are pending.",
+  "status": "Runtime commit b236405 is live and exact public JavaScript/health smoke passed; hosted CI had one Admin browser-test harness failure that is fixed and locally verified in the test-only follow-up.",
   "summary": "Added a site-admin-only explicit Twitch stats refresh that bypasses the isolate snapshot/retry cache while preserving provider request limits and connection/scope controls.",
   "changes": [
     "Add optional forceRefresh to TwitchInsightsReader and only bypass fresh snapshot/retry timing for an explicit refresh request.",
@@ -70,8 +70,10 @@
     "workerSourceSmokeContract": "PASS (5/5 tests)",
     "wranglerDryRun": "PASS (Wrangler 4.130.0; 292 public assets; 855.91 KiB / 208.84 KiB gzip; dry-run only)",
     "gitDiffCheck": "PASS",
-    "hostedExactShaCI": "PENDING (runtime commit not yet pushed)",
-    "exactShaProductionSmoke": "PENDING (runtime commit not yet pushed)"
+    "hostedExactShaCI": "PARTIAL / overall run 47131328417: 5 of 6 workflows passed; Editor Core run 47131328036 failed only at tests/browser/admin-integrations.test.js because old strict locators assumed one VOD image/title after the clips list was added. The Twitch Integration Check and canonical-plan workflows passed.",
+    "exactShaProductionSmoke": "PASS GitHub run 47131328193/job 144341519971 for source b236405030b907b925b965f0658670f3b3e80a12; final health HTTP 200 and all exact changed public source hashes matched.",
+    "browserHarnessFollowup": "PASS locally: corrected VOD-vs-clips locators, first-thumbnail lookup, and expected empty thumbnails after failed refresh; npm run test:integrations PASS (79 unit/route tests + Admin Chromium 1/1). Test-only change is not yet pushed at the time of this evidence update.",
+    "directProductionReadback": "PASS read-only GET /api/health HTTP 200; GET /admin-integrations.js HTTP 200; exact SHA-256 7674905068424b331c9186fa5132ef789324ad75c3e06004fd2309276f0438e6 matches local/pushed source. Admin HTML backing file remains auth-gated and was not hash-fetched anonymously."
   },
   "publicSourceSha256": {
     "public/admin-integrations.html": "706d8749d1de442a51990016f7ebdcaf2be85020cd5ed6a709a1b4fa571e59a6",
@@ -79,17 +81,18 @@
     "public/admin-integrations.css": "a8720e7b9abc8f469827519df385ef1001e108963d18964a0e8e17b6b76b7049"
   },
   "release": {
-    "runtimeCommit": "PENDING",
-    "push": "PENDING",
-    "cloudflareDeployment": "PENDING",
-    "workerTraffic": "PENDING",
-    "healthAndExactAssetHashSmoke": "PENDING"
+    "runtimeCommit": "b236405030b907b925b965f0658670f3b3e80a12",
+    "push": "PASS normal fast-forward; exact v2/foundation HEAD verified",
+    "cloudflareDeployment": "PASS read-only API verified latest deployment 3f1443ab-601f-463d-91f2-6f6718b15c8a and Worker version 6c510e96-c82d-4d4a-b0a6-ccc79b797241",
+    "workerTraffic": "PASS 100% to Worker version 6c510e96-c82d-4d4a-b0a6-ccc79b797241 (version 4330)",
+    "healthAndExactAssetHashSmoke": "PASS GitHub exact-SHA smoke and independent direct GET; HTTP 200 health, exact admin-integrations.js hash match; auth-gated Admin HTML was not anonymously hash-fetched"
   },
   "limits": [
     "A manual refresh does not guarantee every Twitch endpoint returns data; an empty provider result or provider authorization/rate-limit failure is surfaced as empty/stale/error state.",
     "This enables an explicit refresh, but an empty Twitch response or missing provider permissions still produces the corresponding empty/status response.",
     "This is not historical Twitch analytics and does not implement a public feed widget.",
-    "Admin Chromium acceptance is not locally verified because the managed Chromium process cannot launch; hosted CI must cover the exact runtime SHA."
+    "Admin Chromium acceptance is not locally verified because the managed Chromium process cannot launch; hosted CI must cover the exact runtime SHA.",
+    "The exact-SHA GitHub Editor Core run remains failed because the browser test used ambiguous strict locators after clips were added. The test harness fix passes locally in npm run test:integrations; no hosted rerun is claimed for the test-only follow-up. The runtime source and production health/asset smoke passed."
   ],
   "cost": {
     "newPaidServices": 0,
@@ -108,5 +111,15 @@
     ],
     "secretValuesRead": false,
     "note": "Cloudflare Worker Settings GET returned secret_text bindings without plaintext; existence is verified, validity is not."
+  },
+  "productionRelease": {
+    "sourceCommit": "b236405030b907b925b965f0658670f3b3e80a12",
+    "branch": "v2/foundation",
+    "latestCloudflareDeployment": "3f1443ab-601f-463d-91f2-6f6718b15c8a",
+    "workerVersionId": "6c510e96-c82d-4d4a-b0a6-ccc79b797241",
+    "workerVersionNumber": 4330,
+    "trafficPercent": 100,
+    "deploymentObservedAt": "2026-12-03T14:54:25.233826Z",
+    "sourceAttribution": "Exact changed public source bytes and health verified by GitHub Worker source smoke; Cloudflare deployment API confirms the current 100% Worker version but does not expose a source commit field in deployment metadata."
   }
 }

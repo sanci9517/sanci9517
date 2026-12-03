@@ -57,11 +57,13 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.locator('a[href="/api/integrations/youtube/connect"]').count(), 0, "missing credentials disable OAuth");
   assert.equal(await page.locator('a[href="/api/integrations/tiktok/connect"]').count(), 0, "uninstalled schema disables OAuth without a false connected state");
   assert.equal(await page.locator('a[href="/api/integrations/twitch/connect"]').innerText(), "Twitch-statisztikák engedélyezése", "re-consent grants missing read scopes without disconnecting the account");
-  await page.locator(".twitch-insights .insight-video strong").waitFor();
+  const vodTitles = page.locator(".twitch-insights .insights-videos").nth(0).locator(".insight-video strong");
+  const clipTitles = page.locator(".twitch-insights .insights-videos").nth(1).locator(".insight-video strong");
+  await vodTitles.waitFor();
   assert.match(await page.locator(".twitch-insights .insights-summary dd").first().textContent(), /<svg onload=alert\(1\)> élő cím/);
-  assert.equal(await page.locator(".twitch-insights .insight-video strong").textContent(), "<img src=x onerror=alert(1)> VOD");
+  assert.equal(await vodTitles.textContent(), "<img src=x onerror=alert(1)> VOD");
   await page.getByRole("heading", { level: 4, name: "Legnézettebb Twitch-klippek" }).waitFor();
-  assert.equal(await page.locator(".twitch-insights .insight-video strong").nth(1).textContent(), "<img src=x onerror=alert(1)> klip");
+  assert.equal(await clipTitles.textContent(), "<img src=x onerror=alert(1)> klip");
   assert.equal(await page.locator('a[href="https://clips.twitch.tv/PopularClip-123"]').getAttribute("rel"), "noopener noreferrer");
   assert.doesNotMatch(await page.locator(".twitch-insights").innerText(), /Private Clip Maker/u);
   assert.match(await page.locator("#providers").innerText(), /1234 néző a lekérdezéskor/);
@@ -69,7 +71,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.locator(".twitch-insights .insight-metric dt").allTextContents().then(labels => labels.includes("Feliratkozók")), true,
     "the admin insight panel exposes an explicit subscription total row even while the provider scope is pending");
   assert.equal(await page.locator("#providers img").count(), 2, "only fixed Twitch CDN thumbnails are rendered as images");
-  assert.equal(await page.locator("#providers img").getAttribute("src"), "https://static-cdn.jtvnw.net/thumb-320x180.jpg");
+  assert.equal(await page.locator("#providers img").first().getAttribute("src"), "https://static-cdn.jtvnw.net/thumb-320x180.jpg");
   assert.equal(await page.locator("#providers img").nth(1).getAttribute("src"), "https://clips-media-assets2.twitch.tv/clip-thumb-480x272.jpg");
   assert.equal(await page.evaluate(() => window.__integrationCalls.find(call => call.path === "/api/integrations/twitch/insights")?.query), "",
     "initial insight rendering uses the normal cache-friendly read");
@@ -95,7 +97,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByText("Twitch: az ellenőrzés nem sikerült. A kapcsolat ettől nem lett automatikusan leválasztva.").waitFor();
   assert.equal((await page.evaluate(() => window.__integrationCalls.find(call => call.method === "POST")?.origin)), await page.evaluate(() => location.origin));
   assert.equal(await page.getByText("<img src=x onerror=alert(1)>", { exact: true }).count(), 1);
-  assert.equal(await page.locator("#providers img").count(), 2, "only the approved fixed-host Twitch thumbnails render");
+  assert.equal(await page.locator("#providers img").count(), 0, "a failed refresh removes prior Twitch thumbnails with the stale VOD and clip rows");
   assert.equal(dialogs.length, 0, "failed validation never silently disconnects the account");
 
   await page.setViewportSize({ width: 390, height: 844 });
