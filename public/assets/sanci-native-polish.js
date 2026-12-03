@@ -1,6 +1,6 @@
 /* Presentation for the opted-in, editable SANCI blocks. No new source of
  * content: names and destinations stay in the published Page Model. */
-import {enhanceSanciJournal} from "./sanci-journal.js?v=1";
+import {enhanceSanciJournal} from "./sanci-journal.js?v=2";
 
 const scopes={
  home:'SANCI DARK DEPTH · Főoldal',
@@ -17,17 +17,20 @@ const scopes={
  'naplo-egyetlen-jelenet':'SANCI DARK DEPTH · Jegyzet · Klipvágás',
  'naplo-fortnite-duo-kommunikacio':'SANCI DARK DEPTH · Fortnite duó',
  'naplo-stream-inditas-elott':'SANCI DARK DEPTH · Streamindítás',
+ 'naplo-fortnite-rotacio':'SANCI DARK DEPTH · Fortnite rotáció',
+ 'naplo-adasbol-klip':'SANCI DARK DEPTH · Adásjegyzet',
  contact:'SANCI V4 | Kapcsolat',
  merch:'SANCI V4 | Merch'
 };
 const supporting=new Set(['about','community','schedule','partnerek','hirek','contact','merch']);
-const articleRoutes=new Set(['naplo-harom-fortnite-kor','naplo-hearthstone-elso-korok','naplo-egyetlen-jelenet','naplo-fortnite-duo-kommunikacio','naplo-stream-inditas-elott']);
+const articleRoutes=new Set(['naplo-harom-fortnite-kor','naplo-hearthstone-elso-korok','naplo-egyetlen-jelenet','naplo-fortnite-duo-kommunikacio','naplo-stream-inditas-elott','naplo-fortnite-rotacio','naplo-adasbol-klip']);
 const names={
  'Három önálló bejegyzés':'journal-grid','Új a Naplóban':'journal-fresh-grid',
  'Fortnite duó · friss írás':'journal-card','Streamindítás · friss írás':'journal-card',
  'Három kör, egyetlen cél · kártya':'journal-card',
  'Hearthstone: ne a paklit cseréld le először · kártya':'journal-card',
  'Mitől működik egy rövid klip? · kártya':'journal-card',
+ 'Fortnite rotáció · friss írás':'journal-card','Adásjegyzet · friss írás':'journal-card',
  'Vidd magaddal':'story-note',
  'Rólam · két rövid fejezet':'profile-grid','Rólam · következő lépések':'profile-actions',
  'Discord · közösségi nyitókép':'lobby-grid','Közösségi hangulatkép':'lobby-image','Közösség · gyakori kérdések':'lobby-faq',
@@ -60,6 +63,7 @@ export function roleForSanciNode(node,slug=''){
  if(node?.type!=='section'||typeof node.name!=='string')return '';
  if((supporting.has(slug)||articleRoutes.has(slug))&&
     (node.name.endsWith(' · fejléc')||(slug==='contact'&&node.name.startsWith('Oldalfej · '))))return 'edition-intro';
+ if(articleRoutes.has(slug)&&node.name==='Kapcsolódó olvasnivaló')return 'story-related';
  if(articleRoutes.has(slug)&&/^Cikkszakasz [1-9]$/.test(node.name))return 'story-section';
  if(['Twitch · külön oldal','TikTok · külön oldal','YouTube · külön oldal'].includes(node.name))return 'channel';
  if(['Fortnite: Victory','Fortnite: Slow'].includes(node.name))return 'clip';

@@ -104,3 +104,6 @@ body[data-sanci-native-page] #content-canvas{background-color:#111015!important}
  [data-dd-root="hirek"][data-dd-journal-filtered] [data-dd-role="journal-grid"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}
 }
 @media(prefers-reduced-motion:reduce){[data-dd-root="hirek"] .dd-journal-controls button{transition:none}}
+
+[data-dd-root="article"] [data-dd-role="story-related"]{margin-top:14px;padding:clamp(15px,3vw,26px)!important;background:#211921!important;border:1px solid #55434f!important;border-left:2px solid #ff6277!important}
+[data-dd-root="article"] [data-dd-role="story-related"] a[data-dd-button]{min-height:44px!important;text-align:left;overflow-wrap:anywhere}

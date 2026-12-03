@@ -24,7 +24,7 @@ test('polish is published-only, has static fallbacks, and respects motion prefer
  assert.match(renderer,/decorateSanciNative\(canvas,page,\{slug,enabled:!preview&&document.body.dataset.sanciShell==='1'\}\)/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
  assert.match(css,/a\[data-dd-inactive\]/);
- assert.match(get('public/visual-page.html'),/page-renderer\.js\?v=20261203-integrations-tiktok-player-v1&amp;brand=4/);
+ assert.match(get('public/visual-page.html'),/page-renderer\.js\?v=20261203-integrations-tiktok-player-v1&amp;brand=5/);
 });
 
 test('supporting pages opt in individually and article roles do not spill onto other routes',()=>{
@@ -48,4 +48,15 @@ test('Napló filter metadata is an exact allowlist of public article destination
   assert.equal(journalTopicForPath(path),'');
  }
  assert.match(get('public/assets/sanci-edition.css'),/\[data-dd-role\^="journal-"\]\[hidden\]\{display:none!important\}/);
+});
+
+test('new native journal articles reuse the dark reading layout and scoped related links',async()=>{
+ const {journalTopicForPath}=await import('../public/assets/sanci-journal.js');
+ assert.equal(editionPageForSanciSlug('naplo-fortnite-rotacio'),'article');
+ assert.equal(editionPageForSanciSlug('naplo-adasbol-klip'),'article');
+ assert.equal(journalTopicForPath('/p/naplo-fortnite-rotacio'),'games');
+ assert.equal(journalTopicForPath('/p/naplo-adasbol-klip'),'studio');
+ const panel={type:'section',name:'Kapcsolódó olvasnivaló'};
+ assert.equal(roleForSanciNode(panel,'naplo-adasbol-klip'),'story-related');
+ assert.equal(roleForSanciNode(panel,'youtube'),'');
 });

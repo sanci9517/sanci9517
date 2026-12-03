@@ -5,6 +5,8 @@ const topics = new Map([
  ['studio', 'Stream és vágás']
 ]);
 const articleTopics = new Map([
+ ['/p/naplo-fortnite-rotacio', 'games'],
+ ['/p/naplo-adasbol-klip', 'studio'],
  ['/p/naplo-fortnite-duo-kommunikacio', 'games'],
  ['/p/naplo-harom-fortnite-kor', 'games'],
  ['/p/naplo-hearthstone-elso-korok', 'games'],
