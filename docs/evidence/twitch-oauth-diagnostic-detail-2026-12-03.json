@@ -67,19 +67,61 @@
     "r2Operation": false
   },
   "release": {
-    "status": "PENDING",
-    "sourceBranch": "v2/foundation",
-    "sourceBase": "a78e47282dcb4d472af3c63f1799b1c3b7382603",
-    "wranglerDryRun": "PENDING",
-    "automaticWorkerBuild": "PENDING",
-    "deploymentAndTraffic": "PENDING",
-    "productionHealthAndAssetSmoke": "PENDING",
+    "status": "RUNTIME_DEPLOYED; EXACT_SHA_PRODUCTION_SMOKE_PASS; EDITOR_CORE_CI_IN_PROGRESS",
+    "runtimeCommit": "2c583ecdf75bf174f32dedb5531b5d012453caab",
+    "branch": "v2/foundation",
+    "branchReadback": "GitHub branch readback equals runtime commit SHA",
+    "cloudflareBuild": {
+      "id": "2dd69dbd-f6a5-4619-8f95-51cd6d65b8b8",
+      "outcome": "success",
+      "sourceCommit": "2c583ecdf75bf174f32dedb5531b5d012453caab"
+    },
+    "deployment": {
+      "id": "401dfdb4-c07e-412d-9d65-48dd9f684a29",
+      "workerVersion": "18c863a7-aacf-47eb-811b-1a334a215d6c",
+      "trafficPercent": 100
+    },
+    "exactShaHealthAndPublicSourceSmoke": {
+      "workflowRun": 47190335401,
+      "status": "success",
+      "healthHttpStatus": 200,
+      "changedPublicAsset": "public/admin-integrations.js",
+      "sha256": "0d2646a18c7cf26d3edbe6ee3f32fc9c7994496cdde9d534a446ec4ae1d006d2"
+    },
+    "githubExactShaWorkflows": {
+      "editorCore": {
+        "run": 47190335471,
+        "status": "in_progress",
+        "currentStep": "Test real Worker media upload with isolated D1 and R2"
+      },
+      "productionSourceSmoke": {
+        "run": 47190335401,
+        "status": "success"
+      },
+      "canonicalPlanActivePointAudit": {
+        "run": 47190335412,
+        "status": "success"
+      },
+      "twitchIntegration": {
+        "run": 47190335374,
+        "status": "success"
+      },
+      "canonicalPlan": {
+        "run": 47190335515,
+        "status": "success"
+      },
+      "f0Baseline": {
+        "run": 47190335770,
+        "status": "success"
+      }
+    },
+  "docsOnlyFollowUp": "final canonical-plan/evidence/metric follow-up is [skip ci]; Cloudflare build configuration excludes docs/** so it does not create a redundant Worker release",
     "newPaidDependency": false,
-    "newCost": "No new paid service was introduced; current billing/invoice amount is not available from this environment."
+    "billingInvoiceApi": "unavailable in this environment; no invoice-level assertion"
   },
   "remaining": [
-    "Confirm exact-SHA GitHub workflow, Worker deployment at 100% traffic, health/source smoke, and new admin asset SHA after release.",
-    "Have the signed-in owner press Statisztika frissítése after deploy and report the safe status category; this session cannot impersonate the owner's authenticated Admin browser."
+    "The signed-in owner must press Statisztika frissítése after this deploy; the current developer session cannot operate the owner-authenticated browser. The new response will show a safe HTTP/network/timeout diagnostic while withholding secrets and provider response bodies.",
+    "Do not mark 77.44.7.D, D-06 or the Visual Editor complete; exact-SHA Editor Core CI is still in progress."
   ],
   "costAndData": {
     "cloudflareBuildMinutesLimitReached": false,

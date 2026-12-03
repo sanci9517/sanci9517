@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "20261203194651-25011b2c",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-03T19:46:51.142Z",
+  "finished_at": "2026-12-03T19:59:22.897Z",
+  "wall_seconds": 752,
+  "paused_seconds": 0,
+  "measured_seconds": 752,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Added admin-only safe Twitch OAuth failure categories after the deployed manual retry still returned unavailable; exact-source Worker build, 100% rollout, health and asset smoke passed. Editor Core CI still running.",
+  "evidence": [
+    "commit:2c583ecdf75bf174f32dedb5531b5d012453caab",
+    "workflow:47190335401",
+    "workflow:47190335471",
+    "docs/evidence/twitch-oauth-diagnostic-detail-2026-12-03.json"
+  ],
+  "checks": "Twitch tests 4/4 files PASS; integrations unit/route 13/13 PASS; typecheck, migration gate, dry run, canonical plan, 17/17 plan contract, 396/396 traceability PASS; local Chromium blocked; 5/6 hosted workflows success and Editor Core in progress",
+  "started_revision": "a78e47282dcb4d472af3c63f1799b1c3b7382603",
+  "finished_revision": "2c583ecdf75bf174f32dedb5531b5d012453caab",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
