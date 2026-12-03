@@ -5,20 +5,25 @@ function icon(name,label=''){const paths=ICONS[name]||ICONS.about;const brandCla
 const ICON_MAP=[['🎮','twitch'],['📅','schedule'],['▶','youtube'],['♪','tiktok'],['🎥','vod'],['👥','community'],['◉','about'],['✉️','contact'],['✉','contact'],['🤝','handshake']];
 const EMOJI_MAP=new Map([['schedule','📅'],['vod','🎥'],['community','👥'],['about','ℹ️'],['contact','✉️'],['handshake','🤝']]);
 const menuButton=document.querySelector('[data-menu-button]');const menuPanel=document.querySelector('[data-menu-panel]');
-function setMenuIcon(open){if(!menuButton)return;menuButton.innerHTML=icon(open?'close':'menu');menuButton.setAttribute('aria-label',open?'Menü bezárása':'Menü')}
+const isSanciNav=document.body?.dataset.sanciShell==='1';
+const visibleMenuLinks=(panel)=>[...panel.querySelectorAll('a[href]')].filter(a=>a.getClientRects().length);
+function focusFirstLink(panel){visibleMenuLinks(panel)[0]?.focus()}
+function setMenuIcon(open){
+  if(!menuButton)return;
+  menuButton.innerHTML=icon(open?'close':'menu')+(isSanciNav?'<span class="menu-label">Menü</span>':'');
+  menuButton.setAttribute('aria-label',open?'Menü bezárása':'Menü');
+}
 if(menuButton&&menuPanel){
-  const links=()=>[...menuPanel.querySelectorAll('a[href]')];
-  const focusFirstLink=()=>links()[0]?.focus();
-  const setOpen=(open,restoreFocus=false)=>{const wasOpen=menuPanel.classList.contains('open');menuPanel.classList.toggle('open',open);menuButton.setAttribute('aria-expanded',String(open));setMenuIcon(open);if(open)focusFirstLink();else if(restoreFocus&&wasOpen)menuButton.focus()};
+  const setOpen=(open,restoreFocus=false)=>{const wasOpen=menuPanel.classList.contains('open');menuPanel.classList.toggle('open',open);menuButton.setAttribute('aria-expanded',String(open));setMenuIcon(open);if(open){focusFirstLink(menuPanel);requestAnimationFrame(()=>{if(menuPanel.classList.contains('open')&&document.activeElement===menuButton)focusFirstLink(menuPanel)})}else if(restoreFocus&&wasOpen)menuButton.focus()};
   setMenuIcon(false);
   menuButton.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();setOpen(!menuPanel.classList.contains('open'))});
-  menuPanel.addEventListener('click',e=>e.stopPropagation());
-  menuPanel.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>setOpen(false)));
+  menuPanel.addEventListener('click',e=>{e.stopPropagation();if(e.target instanceof Element&&e.target.closest('a[href]'))setOpen(false)});
   document.addEventListener('click',()=>setOpen(false,menuPanel.contains(document.activeElement)));
   document.addEventListener('keydown',e=>{
     if(e.key==='Escape'){setOpen(false,true);return}
     if(!menuPanel.classList.contains('open'))return;
-    const active=document.activeElement;const items=links();const index=items.indexOf(active);
+    const active=document.activeElement;const items=visibleMenuLinks(menuPanel);const index=items.indexOf(active);
+    if(!items.length)return;
     const onMenuControl=active===menuButton||active===menuPanel||menuPanel.contains(active);
     let next=-1;
     if(index<0&&onMenuControl){if(e.key==='ArrowDown'||e.key==='Home')next=0;else if(e.key==='ArrowUp'||e.key==='End')next=items.length-1;else return;e.preventDefault();if(next>=0)items[next].focus();return}
@@ -33,11 +38,11 @@ if(menuButton&&menuPanel){
 function upgradeIcons(){document.querySelectorAll('.menu-link,.btn,.card-icon,.status').forEach(el=>{for(const [token,name] of ICON_MAP){for(const node of [...el.childNodes]){if(node.nodeType===Node.TEXT_NODE&&node.textContent?.trim().startsWith(token)){const rest=node.textContent.replace(token,'').replace(/^\s+/,'');if(EMOJI_MAP.has(name)){const emoji=EMOJI_MAP.get(name);node.replaceWith(document.createTextNode(emoji+' '+rest))}else{node.replaceWith(document.createRange().createContextualFragment(icon(name,rest)))}break}}}});document.querySelectorAll('[data-icon]').forEach(el=>{const name=el.getAttribute('data-icon');if(name&&ICONS[name])el.innerHTML=EMOJI_MAP.has(name)?`${EMOJI_MAP.get(name)} ${el.getAttribute('data-icon-label')||''}`:icon(name,el.getAttribute('data-icon-label')||'')})}
 // Canonical SANCI navigation is backed by published D1 page IDs. Icons come
 // from our existing local SVG paths (never Unicode placeholders or remote fonts).
-const PAGE_ICON=Object.freeze({home:'home',twitch:'twitch',youtube:'youtube',tiktok:'tiktok',schedule:'schedule',community:'discord',about:'about',contact:'contact'});
-const PAGE_CONTEXT=Object.freeze({home:'A SANCI világa',twitch:'Élő közvetítés',youtube:'Teljes adások és VOD',tiktok:'Rövid klipek',schedule:'Heti adásnaptár',community:'Discord közösség',about:'A márka mögött',contact:'Üzenet és együttműködés'});
+const PAGE_ICON=Object.freeze({home:'home',twitch:'twitch',youtube:'youtube',tiktok:'tiktok',schedule:'schedule',community:'discord',hirek:'vod',about:'about',partnerek:'handshake',contact:'contact'});
+const PAGE_CONTEXT=Object.freeze({home:'A SANCI világa',twitch:'Élő közvetítés',youtube:'Videók, Shorts és teljes adások',tiktok:'Rövid klipek',schedule:'Heti adásnaptár',community:'Discord közösség',hirek:'Játék és klipvágás',about:'A márka mögött',partnerek:'Közös adás és videó',contact:'Üzenet és együttműködés'});
 function menuIdentity(item){
   const slug=typeof item.slug==='string'?item.slug:(item.href==='/'?'home':typeof item.href==='string'&&/^\/p\/[a-z0-9-]+$/.test(item.href)?item.href.slice(3):'');
-  if(PAGE_ICON[slug])return {name:PAGE_ICON[slug],description:PAGE_CONTEXT[slug]};
+  if(Object.hasOwn(PAGE_ICON,slug))return {name:PAGE_ICON[slug],description:PAGE_CONTEXT[slug]};
   // External links may be displayed in user-configured navigation.
   try{const u=new URL(item.href,location.href);if(u.protocol==='https:'){
     const host=u.hostname.toLowerCase();
@@ -53,6 +58,21 @@ function safeMenuHref(value){
   if(value==='/'||/^\/p\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value))return value;
   try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?url.href:''}catch{return''}
 }
+const SANCI_NAV_GROUPS = Object.freeze([
+  ['Csatornák', new Set(['/p/twitch','/p/tiktok','/p/youtube'])],
+  ['Az oldalon', new Set(['/p/schedule','/p/hirek','/p/community'])],
+  ['További oldalak', null]
+]);
+function dedupeSanciItems(items){
+  const seen=new Set();
+  return items.filter(item=>{
+    const href=item&&safeMenuHref(item.href);
+    if(!href||typeof item.label!=='string'||!item.label.trim()||seen.has(href))return false;
+    seen.add(href);
+    return true;
+  });
+}
+function navGroup(href){const group=SANCI_NAV_GROUPS.findIndex(([,values])=>values?.has(href));return group<0?2:group}
 async function loadPublicContentNavigation(){
   try{
     const response=await fetch('/api/public/navigation',{headers:{Accept:'application/json'},cache:'no-store'});
@@ -82,11 +102,6 @@ async function loadPublicContentNavigation(){
         const small=document.createElement('small');small.className='menu-nav-detail';
         small.textContent=identity.description;link.append(small);
       }
-      link.addEventListener('click',()=>{
-        panel.classList.remove('open');
-        menuButton?.setAttribute('aria-expanded','false');
-        setMenuIcon(false);
-      });
       wrapper.append(link);
       if(Array.isArray(item.children)&&item.children.length&&depth<3){
         const children=document.createElement('div');children.className='menu-nav-children';
@@ -96,12 +111,53 @@ async function loadPublicContentNavigation(){
       return wrapper;
     };
     const fragment=document.createDocumentFragment();
-    for(const item of payload.data.items){const element=build(item);if(element)fragment.append(element)}
+    const desktop=document.querySelector('.desktop-primary-nav');
+    let mainFragment=null;
+    if(isSanciNav){
+      const buckets=SANCI_NAV_GROUPS.map(()=>[]);
+      for(const item of dedupeSanciItems(payload.data.items))buckets[navGroup(safeMenuHref(item.href))].push(item);
+      buckets.forEach((items,i)=>{
+        if(!items.length)return;
+        const group=document.createElement('section');
+        group.className='sanci-menu-group sanci-menu-group-'+i;
+        const heading=document.createElement('h2');
+        heading.textContent=SANCI_NAV_GROUPS[i][0];
+        const rows=document.createElement('div');
+        rows.className='sanci-menu-rows';
+        for(const item of items){const element=build(item);if(element)rows.append(element)}
+        group.append(heading,rows);fragment.append(group);
+      });
+      if(desktop){
+        mainFragment=document.createDocumentFragment();
+        for(const item of [...buckets[0],...buckets[1]]){
+          const a=document.createElement('a');
+          a.href=safeMenuHref(item.href);a.textContent=item.label.trim();
+          mainFragment.append(a);
+        }
+      }
+    }else{
+      for(const item of payload.data.items){const element=build(item);if(element)fragment.append(element)}
+    }
     // An empty/invalid response must not destroy the static fallback menu.
     if(!fragment.childNodes.length)return;
+    const active=document.activeElement;
+    const hadPanelFocus=panel.classList.contains('open')&&(panel.contains(active)||active===menuButton);
+    const hadDesktopFocus=desktop?.contains(active);
+    const oldHref=active?.getAttribute('href');
     grid.replaceChildren(fragment);
+    if(desktop&&mainFragment){
+      desktop.hidden=!mainFragment.childNodes.length;
+      desktop.replaceChildren(mainFragment);
+      enhanceStaticNavigationIcons();
+    }
     markActiveNavigation();
-    if(panel.classList.contains('open')&&document.activeElement===menuButton)focusFirstLink();
+    if(hadPanelFocus){
+      const previous=visibleMenuLinks(panel).find(a=>a.getAttribute('href')===oldHref);
+      previous?previous.focus():focusFirstLink(panel);
+    }else if(hadDesktopFocus){
+      const current=[...desktop.querySelectorAll('a[href]')].find(a=>a.getAttribute('href')===oldHref);
+      (current||menuButton)?.focus();
+    }
   }catch{} // Keep the accessible static fallback during transient API errors.
 }
 function enhanceStaticNavigationIcons(){
@@ -119,9 +175,10 @@ function enhanceStaticNavigationIcons(){
 }
 const year=document.querySelector('[data-year]');if(year)year.textContent=new Date().getFullYear();async function loadSiteSettings(){try{const r=await fetch('/api/public/site-settings',{headers:{Accept:'application/json'},cache:'no-store'});if(!r.ok)return;const s=await r.json();document.querySelectorAll('[data-site-name]').forEach(el=>{if(typeof s.siteName==='string'&&s.siteName.trim())el.textContent=s.siteName.trim()});document.querySelectorAll('[data-site-tagline]').forEach(el=>{if(typeof s.tagline==='string')el.textContent=s.tagline})}catch{}}
 function markActiveNavigation(){
-  const current=location.pathname==='/index.html'||location.pathname==='/p/home'?'/':location.pathname;
+  const normalPath=value=>['/index.html','/p/home'].includes(value)?'/':value.replace(/\/+$/,'')||'/';
+  const current=normalPath(location.pathname);
   document.querySelectorAll('.desktop-primary-nav a[href],.menu-panel a[href]').forEach(link=>{
-    try{const target=new URL(link.getAttribute('href'),location.href);const normalized=target.pathname==='/p/home'?'/':target.pathname;if(target.origin===location.origin&&normalized===current)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current')}catch{}
+    try{const target=new URL(link.getAttribute('href'),location.href);const normalized=normalPath(target.pathname);if(target.origin===location.origin&&normalized===current)link.setAttribute('aria-current','page');else if(isSanciNav&&target.origin===location.origin&&normalized==='/p/hirek'&&current.startsWith('/p/naplo-'))link.setAttribute('aria-current','location');else link.removeAttribute('aria-current')}catch{}
   });
 }
 async function revealSignedInAdmin(){

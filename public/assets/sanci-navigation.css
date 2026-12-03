@@ -1,0 +1,41 @@
+/* Canonical public navigation, separate from authoring and other tenants. */
+body[data-sanci-shell="1"] .site-header .nav{gap:12px}
+body[data-sanci-shell="1"] .site-header .nav .header-cta,
+body[data-sanci-shell="1"] .site-header .nav .public-header-status{display:none}
+body[data-sanci-shell="1"] .site-header .menu-button{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:auto;min-width:44px;min-height:44px;padding-inline:9px;border-radius:6px;background:#1a171f;border-color:#51434d;font-weight:720;color:#fff4f8}
+body[data-sanci-shell="1"] .site-header .menu-button .icon{width:18px;height:18px}
+body[data-sanci-shell="1"] .site-header .menu-label{font-size:.875rem;white-space:nowrap}
+body[data-sanci-shell="1"] .site-header .menu-button:hover,
+body[data-sanci-shell="1"] .site-header .menu-button[aria-expanded="true"]{border-color:#ff687b;background:#2e202a}
+body[data-sanci-shell="1"] .site-header .desktop-primary-nav{display:none}
+body[data-sanci-shell="1"] .site-header .desktop-primary-nav[hidden]{display:none}
+body[data-sanci-shell="1"] .site-header .desktop-primary-nav a[aria-current="location"]{color:#fff;border-color:#ff687b}
+body[data-sanci-shell="1"] .site-header .menu-panel{width:min(455px,calc(100vw - 20px));right:10px;max-height:calc(100dvh - 85px);border:1px solid #55434f;border-radius:10px;background:#17141b;padding:12px;scrollbar-color:#694b5c #18161e}
+body[data-sanci-shell="1"] .site-header .menu-panel-heading{padding:4px 3px 9px;font-size:.86rem;letter-spacing:.085em}
+body[data-sanci-shell="1"] .site-header .menu-panel-foot{display:none}
+body[data-sanci-shell="1"] .site-header .sanci-menu-group h2{color:#d8b8c5;font:750 .73rem/1.35 system-ui,sans-serif;letter-spacing:.105em;text-transform:uppercase;margin:2px 0 7px}
+body[data-sanci-shell="1"] .site-header .sanci-menu-group+.sanci-menu-group{margin-top:5px;border-top:1px solid #3d303b;padding-top:10px}
+body[data-sanci-shell="1"] .site-header .sanci-menu-rows{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+body[data-sanci-shell="1"] .site-header .sanci-menu-rows .menu-nav-item{min-width:0}
+body[data-sanci-shell="1"] .site-header .sanci-menu-rows .menu-link{display:flex;align-items:center;gap:8px;min-height:48px;padding:7px 8px;border:1px solid #473a46;border-radius:5px;background:#211b24;color:#fff4f8;transform:none;line-height:1.15;text-decoration:none}
+body[data-sanci-shell="1"] .site-header .sanci-menu-rows .menu-link:is(:hover,[aria-current="page"],[aria-current="location"]){border-color:#ff6e81;background:#32202b}
+body[data-sanci-shell="1"] .site-header .sanci-menu-rows .menu-link:focus-visible{outline:2px solid #fff4f8;outline-offset:-3px}
+body[data-sanci-shell="1"] .site-header .sanci-menu-rows .menu-nav-icon{flex:0 0 23px;width:23px;height:23px;border:0;background:transparent}
+body[data-sanci-shell="1"] .site-header .sanci-menu-rows .menu-nav-icon .icon{width:17px;height:17px}
+body[data-sanci-shell="1"] .site-header .sanci-menu-rows .menu-nav-title{min-width:0;white-space:normal;overflow-wrap:anywhere;font-size:.86rem;font-weight:720}
+body[data-sanci-shell="1"] .site-header .sanci-menu-rows .menu-nav-detail{display:none}
+body[data-sanci-shell="1"] .site-header .sanci-menu-rows .menu-nav-children{grid-column:1/-1}
+@media(min-width:1000px){
+ body[data-sanci-shell="1"] .site-header .desktop-primary-nav:not([hidden]){display:flex;flex-wrap:nowrap;gap:clamp(10px,1.3vw,20px)}
+ body[data-sanci-shell="1"] .site-header .desktop-primary-nav a{gap:6px;font-size:.86rem}
+ body[data-sanci-shell="1"] .site-header .desktop-primary-nav .menu-nav-icon{width:17px;height:17px}
+ body[data-sanci-shell="1"] .site-header .desktop-primary-nav .menu-nav-icon .icon{width:16px;height:16px}
+}
+@media(prefers-reduced-motion:reduce){
+ body[data-sanci-shell="1"] .site-header .menu-panel,
+ body[data-sanci-shell="1"] .site-header .menu-button{transition:none}
+}
+/* Visibility changes at once so the first menu link can receive focus on open. */
+@media(prefers-reduced-motion:no-preference){
+ body[data-sanci-shell="1"] .site-header .menu-panel{transition:opacity .18s ease,transform .18s ease}
+}
