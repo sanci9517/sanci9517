@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "kind": "twitch-admin-diagnostics-cache-bust",
+  "date": "2026-12-03",
+  "reportedBy": "user-provided production screenshot",
+  "finding": {
+    "symptom": "Admin Twitch insights still showed only the generic OAuth endpoint unavailable message after the safe diagnostic runtime release.",
+    "cause": "The authenticated integrations HTML still referenced /admin-integrations.js?v=20261203-twitch-insights-4 while the updated diagnostic JavaScript had shipped under the same URL. A browser retaining the older response could therefore omit the new diagnostic detail.",
+    "evidence": "The v2/foundation HTML at parent 44279938 had the -4 script URL; the current source JavaScript contained the new safe diagnostics, but the HTML had not advanced its cache key."
+  },
+  "change": {
+    "commit": "8cd12609a5e4cf6424eb1fff1df09dc90e5c02f4",
+    "files": [
+      "public/admin-integrations.html",
+      "tests/integrations-admin-contract.test.js"
+    ],
+    "behavior": "The authenticated Admin page now requests /admin-integrations.js?v=20261203-twitch-insights-5. A contract regression requires the new URL so future diagnostic UI changes cannot silently reuse the old script cache key.",
+    "htmlSourceSha256": "8aeab54172df3fdcd91c176969e6fbbf5677d08fc2973f1672569a8a24fadd15",
+    "adminJavaScriptSha256": "0d2646a18c7cf26d3edbe6ee3f32fc9c7994496cdde9d534a446ec4ae1d006d2",
+    "javascriptHashNote": "The JavaScript source did not change in commit 8cd1260; this is the same diagnostic JS hash proven by the exact-SHA 2c583ecd smoke. The 8cd1260 smoke excludes authenticated Admin HTML and does not assert its hash."
+  },
+  "checks": {
+    "targetedContract": "PASS: node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/integrations-admin-contract.test.js",
+    "integrationUnitRoute": "PASS: npm run test:integrations unit/route stage, 13/13 files",
+    "integrationBrowser": "BLOCKED before assertions: Playwright Chromium launch emitted setsockopt: Operation not permitted and exited SIGTRAP in this managed environment.",
+    "adminJavaScriptSyntax": "PASS: node --check public/admin-integrations.js",
+    "diffCheck": "PASS: git diff --check",
+    "deploySafeDryRun": "PASS: npm run deploy:safe -- --dry-run; migration safety gate passed; Wrangler 4.130.0 read 293 assets (860.69 KiB; gzip 209.83 KiB); command exited 0. Wrangler could not write its log under the environment's read-only /home/agent path, but dry-run completed successfully.",
+    "exactShaHostedChecks": {
+      "twitchIntegration": "SUCCESS (47192388178)",
+      "productionSourceSmoke": "SUCCESS (47192388060, job 144561121510): production /api/health HTTP 200 and exact hashes for the workflow's public asset set. Authenticated Admin HTML was intentionally excluded; browser/auth route checks cover that page.",
+      "f0Baseline": "SUCCESS (47192387882)",
+      "editorCore": "IN_PROGRESS at the final check; not counted as PASS."
+    }
+  },
+  "release": {
+    "branch": "v2/foundation",
+    "branchReadback": "8cd12609a5e4cf6424eb1fff1df09dc90e5c02f4",
+    "cloudflareBuild": {
+      "id": "e16edb91-a362-4ef4-80c7-0dfd7c71e67d",
+      "sourceCommit": "8cd12609a5e4cf6424eb1fff1df09dc90e5c02f4",
+      "outcome": "success"
+    },
+    "deployment": {
+      "id": "51a47eeb-095a-4926-93f4-9f4567faf8ca",
+      "workerVersion": "4d436238-3848-4586-91f2-d1c6e744b6cb",
+      "trafficPercent": 100
+    }
+  },
+  "productionPreflight": {
+    "method": "Cloudflare D1 Query API, read-only SELECT batch only",
+    "queries": [
+      "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 1",
+      "SELECT name FROM sqlite_master WHERE type='table' AND name='site_twitch_connections'",
+      "SELECT site_id,status,scopes_json,access_token_expires_at,last_validated_at FROM site_twitch_connections WHERE site_id='site-default' LIMIT 1"
+    ],
+    "result": "Latest migration marker 0034_editor_components_site_registry.sql; Twitch connection table present; site-default connection reports connected with channel:manage:schedule, channel:read:subscriptions, moderator:read:followers. No secret values were read.",
+    "allSelectOnly": true,
+    "rowsWritten": 0,
+    "changes": 0,
+    "changedDb": false,
+    "migrationsApplied": false,
+    "r2Operation": false
+  },
+  "cost": {
+    "cloudflareBuildMinutesLimitReached": false,
+    "paidServiceOrDependencyAdded": false,
+    "billingInvoiceApi": "Unavailable; no invoice-level cost claim."
+  },
+  "remaining": [
+    "The owner must reload /admin/integrations and press Statisztika frissítése. The new script URL should show a safe HTTP/network/timeout failure category instead of the stale generic message.",
+    "The underlying Twitch OAuth/provider failure is not confirmed fixed; if the refreshed page still fails, the displayed safe diagnostic category is needed to identify the provider-side cause.",
+    "77.44.7.D, D-06, the full D block, and the Visual Editor remain OPEN / NOT CERTIFIED; Editor Core hosted CI is still running."
+  ]
+}

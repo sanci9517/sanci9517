@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203200045-3c98db0e",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-03T20:00:45.773Z",
+  "finished_at": "2026-12-03T20:13:37.359Z",
+  "wall_seconds": 772,
+  "paused_seconds": 0,
+  "measured_seconds": 772,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Twitch admin cache-bust shipped; browser launch blocked, live provider still needs owner confirmation",
+  "evidence": [
+    "docs/evidence/twitch-admin-cache-bust-2026-12-03.json:release-verified"
+  ],
+  "checks": "targeted-contract PASS; integration-unit-route 13/13 PASS; deploy:safe dry-run PASS; exact-SHA health/source smoke PASS; local Chromium BLOCKED; Editor Core CI IN_PROGRESS",
+  "started_revision": "44279938f5e6f4ce770aaed0e80ccd32d089811a",
+  "finished_revision": "8cd12609a5e4cf6424eb1fff1df09dc90e5c02f4",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
