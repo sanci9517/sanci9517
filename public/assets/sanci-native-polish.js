@@ -3,7 +3,9 @@
 import {enhanceSanciJournal} from "./sanci-journal.js?v=2";
 import {enhanceSanciHomeNext} from "./sanci-home-next.js?v=1";
 
-import {enhanceSanciClipPlayer} from "./sanci-clip-player.js?v=1";
+import {enhanceSanciClipPlayer} from "./sanci-clip-player.js?v=2";
+
+import {enhanceSanciWatch,dressSanciWatchCards} from "./sanci-watch.js?v=1";
 
 const scopes={
  home:'SANCI DARK DEPTH · Főoldal',
@@ -44,13 +46,17 @@ const names={
  'Dark Depth · filmes nyitókép':'hero','Nyitócím és gombok':'hero-copy','Kiemelt belépők':'hero-actions',
  'Hol találsz meg?':'channel-section','Külön platformok':'channels','Közösségi belépő':'community',
  'Twitch · élő adások':'platform-head','Twitch-klipválogatás':'clips',
- 'Két külön Fortnite-klip':'clip-grid','Twitch-archívum':'archive',
+ 'Két külön Fortnite-klip':'clip-grid','Twitch-archívum':'archive','Twitch · saját klipfájlok':'clip-sources',
  'TikTok · szerkeszthető fejléc':'tiktok-grid','TikTok · profil':'platform-head','Álló formátum · látvány':'tiktok-art','Álló formátum címke':'tiktok-caption',
  'YouTube · fejléc':'platform-head','Válassz videótípust':'youtube-deck','Megnyitás a YouTube-on':'youtube-actions'
 };
 const clipArt=new Map([
  ['https://www.twitch.tv/sanci9517/clip/PuzzledHappyBeanCeilingCat-HB0y02o5Tcs2fMWa','clip-victory.webp'],
  ['https://www.twitch.tv/sanci9517/clip/TenaciousCooperativeLatteOptimizePrime-PjGofm09MWKCo9t7','clip-slow.webp']
+]);
+const watchMedia=new Map([
+ ['clip-victory.webp',{name:'Twitch klipfájl · Victory',url:'/media/7541c4a3-5824-4bc7-9dde-01c7c3b9f2fc'}],
+ ['clip-slow.webp',{name:'Twitch klipfájl · Slow',url:'/media/7a22dfd9-53e4-4f52-ae67-d53049dffe7e'}],
 ]);
 const primary=new Set(['Twitch-adások','Megnézem a Twitch-csatornát','Megnézem a TikTok-profilt','Csatlakozom a Discordhoz','Ilyen egy adás','Kapcsolat']);
 const youtubeNames=['Videók','Shorts','Teljes adások'];
@@ -155,7 +161,7 @@ export function decorateSanciNative(canvas,page,{slug,enabled=false}={}){
    image.className='dd-starter-thumb';image.alt='';image.src='/assets/sanci-depth/'+starterArt;
    image.width=480;image.height=270;image.loading='lazy';image.decoding='async';
    starter.prepend(image);
-   clips.push({link:starterLinks[0],title:starter.querySelector("h3")?.textContent.trim()});
+   clips.push({link:starterLinks[0],title:starter.querySelector("h3")?.textContent.trim(),media:watchMedia.get(starterArt)?.url});
   }
   const hero=root.querySelector('[data-dd-role="hero"]');
   const signature=canvas.ownerDocument.querySelector('.site-header .sanci-public-signature svg');
@@ -189,12 +195,30 @@ export function decorateSanciNative(canvas,page,{slug,enabled=false}={}){
   if(!file)continue;
   if(card.querySelectorAll('a[href]').length===1){
    card.dataset.ddOpenCard='1';
-   clips.push({link,title:card.querySelector("h2,h3")?.textContent.trim()});
+   const expected=watchMedia.get(file);
+   const source=expected&&Object.values(page.nodes).find(n=>n.name===expected.name&&n.type==='video'&&
+    '/media/'+n.props?.assetId===expected.url&&elements.get(n.id)?.closest('[data-dd-role="clip-sources"]'));
+   clips.push({link,title:card.querySelector("h2,h3")?.textContent.trim(),media:source&&expected.url});
   }
   const img=canvas.ownerDocument.createElement('img');
   img.className='dd-clip-thumb'; img.src='/assets/sanci-depth/'+file; img.alt='';
   img.width=480; img.height=270; img.loading='lazy'; img.decoding='async';
   card.prepend(img);
+ }
+ if(slug==='twitch'){
+  const statusRelease=enhanceSanciWatch(root);
+  if(statusRelease)active.set(canvas,statusRelease);
+  dressSanciWatchCards(root);
+  if(clips.length===watchMedia.size&&clips.every(c=>c.media)){
+   const sources=root.querySelectorAll('[data-dd-role="clip-sources"]');
+   if(sources.length===1){
+    const source=sources[0];
+    source.hidden=true;
+    const wrapper=Object.values(page.nodes).find(n=>n.name==='SANCI · Saját Fortnite-klipfájlok – saját blokk'&&
+     n.children?.length===1&&elements.get(n.children[0])===source);
+    if(wrapper){const el=elements.get(wrapper.id);if(el){el.dataset.ddRole='clip-sources';el.hidden=true}}
+   }
+  }
  }
  const clipRelease=enhanceSanciClipPlayer(root,clips);
  if(clipRelease){

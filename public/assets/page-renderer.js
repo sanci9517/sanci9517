@@ -26,7 +26,7 @@ import {normalizeScheduleConfig} from "../editor-v2/core/schedule-schema.js";
 import {scheduleSourceKey as scheduleKey,fetchPublicSchedule,renderScheduleList} from "../editor-v2/core/domain-source.js?v=20261203-editor-components-responsive-v2";
 import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261203-editor-pro-authoring-v1";
 import {decorateSanciShowcase} from "./sanci-showcase.js?v=20261116-home-live-artwork-v1";
-import {decorateSanciNative,appendSanciSchedulePick} from "./sanci-native-polish.js?v=9";
+import {decorateSanciNative,appendSanciSchedulePick} from "./sanci-native-polish.js?v=10";
 (()=>{
  const reducedMotionQuery=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
  const prefersReducedMotion=()=>reducedMotionQuery?.matches===true;
@@ -168,7 +168,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
 }if(n.type==='video'){
   const u=safeUrl(legacyPlayableSource(p)),cfg=legacyPlaybackSettings(p,{video:true,reducedMotion:prefersReducedMotion()}),poster=safeUrl(cfg.poster);
   const motionAttrs=p.autoplay===true&&p.muted===true?` data-reduced-motion-autoplay="true" data-reduced-motion-controls="${p.controls!==false?'true':'false'}"`:'';
-  return u?`<video class="visual-editor-node visual-video" style="${st}" src="${esc(u)}"${motionAttrs}${cfg.controls?' controls':''}${cfg.loop?' loop':''}${cfg.muted?' muted':''}${cfg.autoplay?' autoplay':''}${poster?` poster="${esc(poster)}"`:''} playsinline preload="metadata"></video>`:`<div class="visual-editor-node visual-card" style="${st}">Videó még nincs beállítva</div>`;
+  return u?`<video class="visual-editor-node visual-video" style="${st}" src="${esc(u)}"${motionAttrs}${cfg.controls?' controls':''}${cfg.loop?' loop':''}${cfg.muted?' muted':''}${cfg.autoplay?' autoplay':''}${poster?` poster="${esc(poster)}"`:''} playsinline preload="${t.startsWith('Twitch klipfájl · ')?'none':'metadata'}"></video>`:`<div class="visual-editor-node visual-card" style="${st}">Videó még nincs beállítva</div>`;
 }if(n.type==='audio'){
   const u=safeUrl(legacyPlayableSource(p)),cfg=legacyPlaybackSettings(p);
   return u?`<audio class="visual-editor-node visual-audio" style="${st}" src="${esc(u)}"${cfg.controls?' controls':''}${cfg.loop?' loop':''} preload="none"></audio>`:`<div class="visual-editor-node visual-card" style="${st}">Hang még nincs beállítva</div>`;

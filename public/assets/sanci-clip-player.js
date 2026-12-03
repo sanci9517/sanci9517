@@ -1,4 +1,4 @@
-/* A lazy, official Twitch player for SANCI's two curated public clips. */
+/* Same-site clip playback, with the original Twitch player or link as fallback. */
 const CLIP_PATH=/^\/sanci9517\/clip\/([A-Za-z0-9_-]{1,120})$/;
 
 export function sanciClipEmbed(href,hostname){
@@ -15,6 +15,8 @@ export function sanciClipEmbed(href,hostname){
  embed.search=new URLSearchParams({clip,parent:hostname,autoplay:'false'}).toString();
  return embed.href;
 }
+
+const MEDIA=/^\/media\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
 export function enhanceSanciClipPlayer(root,entries){
  const doc=root.ownerDocument;
@@ -41,12 +43,16 @@ export function enhanceSanciClipPlayer(root,entries){
  const footer=create('div','dd-clip-dialog-foot');
  const external=create('a','dd-clip-dialog-link','Megnyitás a Twitchen ↗');
  external.target='_blank';external.rel='noopener noreferrer';
- footer.append(external);
+ const note=create('span','dd-clip-dialog-note');
+ note.setAttribute('role','status');note.hidden=true;
+ footer.append(note,external);
  dialog.append(header,stage,footer);
- let opener=null;
+ let opener=null,playingLocal=false;
  const dismiss=()=>{
   if(dialog.open)dialog.close();
+  stage.querySelector('video')?.pause();
   stage.replaceChildren();
+  stage.classList.remove('dd-clip-native');playingLocal=false;
   if(opener?.isConnected)opener.focus({preventScroll:true});
   opener=null;
  };
@@ -54,11 +60,14 @@ export function enhanceSanciClipPlayer(root,entries){
  dialog.addEventListener('cancel',event=>{event.preventDefault();dismiss()});
  dialog.addEventListener('click',event=>{if(event.target===dialog)dismiss()});
  const hooks=[];
- for(const {link,title:name} of entries){
+ for(const {link,title:name,media} of entries){
   const href=link.getAttribute('href');
   const embed=sanciClipEmbed(href,win.location.hostname);
   if(!embed||!name)continue;
-  const label=create('span','dd-clip-player-label','Lejátszó megnyitása');
+  const local=typeof media==='string'&&MEDIA.test(media)&&
+   Boolean(doc.createElement('video').canPlayType('video/webm; codecs="vp9, opus"'));
+  const canEmbed=()=>view.matches&&doc.documentElement.clientWidth>=400;
+  const label=create('span','dd-clip-player-label',local?'Klip lejátszása':'Lejátszó megnyitása');
   label.hidden=true;
   const original=create('span','dd-clip-original-label');
   original.append(...link.childNodes);
@@ -67,11 +76,11 @@ export function enhanceSanciClipPlayer(root,entries){
   const priorPopup=link.getAttribute('aria-haspopup');
   const restoreAttr=(key,value)=>value===null?link.removeAttribute(key):link.setAttribute(key,value);
   const refresh=()=>{
-   const canEmbed=view.matches&&doc.documentElement.clientWidth>=400;
-   original.hidden=canEmbed;label.hidden=!canEmbed;
-   if(canEmbed){
+   const available=local||canEmbed();
+   original.hidden=available;label.hidden=!available;
+   if(available){
     link.setAttribute('aria-haspopup','dialog');
-    link.setAttribute('aria-label',name+' – lejátszó megnyitása');
+    link.setAttribute('aria-label',name+' – '+(local?'klip lejátszása':'lejátszó megnyitása'));
    }else{
     restoreAttr('aria-haspopup',priorPopup);
     restoreAttr('aria-label',priorAria);
@@ -79,24 +88,43 @@ export function enhanceSanciClipPlayer(root,entries){
   };
   const open=event=>{
    if(event.defaultPrevented||event.button!==0||event.ctrlKey||event.metaKey||
-      event.shiftKey||event.altKey||!view.matches||doc.documentElement.clientWidth<400||
+      event.shiftKey||event.altKey||!(local||canEmbed())||
       link.getAttribute('href')!==href||dialog.open)return;
    title.textContent=name;external.href=href;
+   note.hidden=true;note.textContent='';stage.classList.toggle('dd-clip-native',local);
    if(!dialog.isConnected)root.append(dialog);
    try{dialog.showModal()}catch{dialog.remove();return}
-   if(stage.getBoundingClientRect().width<400||stage.getBoundingClientRect().height<300){
+   if(!local&&(stage.getBoundingClientRect().width<400||stage.getBoundingClientRect().height<300)){
     dialog.close();return;
    }
    event.preventDefault();
-   opener=link;
-   const player=create('iframe','dd-clip-frame');
-   player.title=name+' – Twitch-lejátszó';
-   player.referrerPolicy='strict-origin-when-cross-origin';
-   player.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
-   player.setAttribute('allow','encrypted-media; fullscreen');
-   player.allowFullscreen=true;
-   player.src=embed;
-   stage.replaceChildren(player);
+   opener=link;playingLocal=local;
+   const iframe=()=>{
+    if(!canEmbed()||!dialog.open)return;
+    stage.classList.remove('dd-clip-native');playingLocal=false;
+    const player=create('iframe','dd-clip-frame');
+    player.title=name+' – Twitch-lejátszó';
+    player.referrerPolicy='strict-origin-when-cross-origin';
+    player.setAttribute('sandbox','allow-scripts allow-same-origin allow-presentation');
+    player.setAttribute('allow','encrypted-media; fullscreen');
+    player.allowFullscreen=true;
+    player.src=embed;
+    stage.replaceChildren(player);
+   };
+   if(local){
+    const player=create('video','dd-clip-frame dd-clip-video');
+    player.setAttribute('aria-label',name);player.controls=true;player.playsInline=true;
+    player.preload='none';
+    player.addEventListener('error',()=>{
+     if(!dialog.open||!player.isConnected)return;
+     note.textContent=canEmbed()?'A saját videó nem tölthető be. A Twitch-lejátszó nyílt meg.':'A lejátszó nem tudta megnyitni ezt a videót. Az eredeti klip a Twitchen érhető el.';
+     note.hidden=false;iframe();
+    },{once:true});
+    player.src=media;
+    stage.replaceChildren(player);
+    // This is the visitor's explicit Play action, not page-load autoplay.
+    player.play()?.catch(()=>{}); // Native controls stay available if a second gesture is required.
+   }else iframe();
    close.focus({preventScroll:true});
   };
   link.addEventListener('click',open);
@@ -111,7 +139,7 @@ export function enhanceSanciClipPlayer(root,entries){
  if(!hooks.length)return;
  const resize=()=>{
   hooks.forEach(item=>item.refresh());
-  if(!view.matches||doc.documentElement.clientWidth<400)dismiss();
+  if(!playingLocal&&(!view.matches||doc.documentElement.clientWidth<400))dismiss();
  };
  win.addEventListener('resize',resize);
  return ()=>{

@@ -80,3 +80,38 @@ test('native clip actions create one player lazily, preserve original links and 
  await page.setViewportSize({width:320,height:780});
  await Promise.all([page.waitForURL(twitch(slow)),page.locator('#slow').click()]);
 });
+
+test('320px mobile uses one same-site video after Play and never opens a Twitch frame',async t=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox']});
+ t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:320,height:680},isMobile:true,hasTouch:true});
+ const media='/media/7541c4a3-5824-4bc7-9dde-01c7c3b9f2fc';
+ let mediaRequests=0,providerRequests=0;
+ await page.route('https://clips.twitch.tv/**',route=>{providerRequests++;return route.abort()});
+ await page.route(origin+'/**',async route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path==='/stage.js')return route.fulfill({contentType:'text/javascript',body:await readFile(new URL('../../public/assets/sanci-clip-player.js',import.meta.url))});
+  if(path===media){
+   mediaRequests++;
+   if(process.env.SANCI_TEST_CLIP)return route.fulfill({path:process.env.SANCI_TEST_CLIP,contentType:'video/webm'});
+   return route.fulfill({status:404});
+  }
+  return route.fulfill({contentType:'text/html',body:`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><main><a href="${twitch(victory)}">Klip a Twitchen</a></main>
+  <script type="module">import {enhanceSanciClipPlayer} from '/stage.js';enhanceSanciClipPlayer(document.querySelector('main'),[{link:document.querySelector('a'),title:'Victory',media:'${media}'}]);</script>`});
+ });
+ await page.goto(origin);
+ const play=page.getByRole('link',{name:/Victory.*klip lejátszása/});
+ await play.waitFor();
+ assert.equal(mediaRequests,0);
+ await play.tap();
+ const video=page.locator('dialog video');
+ await video.waitFor();
+ assert.equal(await video.getAttribute('src'),media);
+ assert.deepEqual(await video.evaluate(v=>[v.controls,v.playsInline]),[true,true]);
+ if(process.env.SANCI_TEST_CLIP)await page.waitForFunction(()=>document.querySelector('video').currentTime>.25);
+ else await page.getByText('A lejátszó nem tudta megnyitni ezt a videót.',{exact:false}).waitFor();
+ assert.equal(mediaRequests,1);
+ assert.equal(providerRequests,0);
+ await page.getByRole('button',{name:'Bezárás',exact:true}).click();
+ assert.equal(await page.locator('video').count(),0);
+});
