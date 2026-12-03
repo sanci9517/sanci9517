@@ -39,7 +39,7 @@
     "public/editor-v2/core/element-content.js": "4f493452ab9c11211cbb3569d69ebd1668cf61380cd2dbcf4075ebfc3e0abbcd",
     "public/editor-v2/core/element-insertion.js": "e918ed7f0bf37405c9d5437109b3048d56013868301512f5beecbdb4f0f440c2",
     "public/editor-v2/core/form-appearance.js": "6f76f2ced777d8a250aac456b76ef6d204d06d357362a29ecda469980a1e0f15",
-    "public/editor-v2/core/form-field-validation.js": "8669344233868e80255cf458abc1b60ce52d5ae7b0cbbafad6a3e8347a593e2f",
+    "public/editor-v2/core/form-field-validation.js": "58eeb94031635f32e271c876ee0e673b1dfee657cb57dc48cba6fe0784e2b105",
     "public/editor-v2/core/hierarchy-limits.d.ts": "6369d7154dcbbdbe58937a001afd2d23fc7f2af69005d36444e5a1bf463678a4",
     "public/editor-v2/core/hierarchy-limits.js": "7b361e19c65d335d4c7a560b123f633ba5ce33eb3cfa7eb116a7de6ba5f7b43f",
     "public/editor-v2/core/icon-options.js": "457e7721748b81e0c1b224375b4118c637113e941f3e53bd646b75be7699cd8e",

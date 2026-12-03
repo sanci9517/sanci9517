@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203032446-d3c3a3a1",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-03T03:24:46.216Z",
+  "finished_at": "2026-12-03T03:45:51.816Z",
+  "wall_seconds": 1266,
+  "paused_seconds": 0,
+  "measured_seconds": 1266,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-019–026 scoped implementation: interactive components/forms, canonical live sources, typed style controls, custom responsive viewport and runtime state. Exact Worker deployed; full Editor acceptance remains OPEN.",
+  "evidence": [
+    "docs/evidence/editor-components-responsive-2026-12-03.json"
+  ],
+  "checks": "356 core, 40 targeted browser, 88 forms, 86 WEB013, 27 publish, 49 schedule and gates, typecheck, migration gate, 54/54 production hashes, health 200; plan metadata corrected locally; full hosted and owner acceptance not certified.",
+  "started_revision": "29226f9ee4193f12f9ec3851884404b9925f0b33",
+  "finished_revision": "5178520d419c6c294eeab70aa83f27226756f751",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

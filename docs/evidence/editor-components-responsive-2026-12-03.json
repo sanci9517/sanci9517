@@ -5,14 +5,38 @@
   "source_parent": "29226f9ee4193f12f9ec3851884404b9925f0b33",
   "canonical_master_git_blob": "31e5a1657a413b90600da7a60a23127caf8f8039",
   "scope": [
-    {"item": "EDT-019", "change": "Modern and legacy semantic tables with caption, row headings, native sortable controls; keyboard tab activation and direct carousel selection, optional wrapping and legacy gallery navigation. Shared client/server contact validation, required whitespace and consent validation, safe retries, unique form IDs, preserved visible identical form DOM and pending request across responsive rerender. No persisted form PII or preview submission."},
-    {"item": "EDT-020", "change": "Explicit schedule/live/streamcount owner registry, validated shared projection and request deduplication; real user-triggered schedule canvas read with timezone, artwork, labeled sample, empty/error/retry/stale states; live expiry and hidden-node fetch suppression without provider polling."},
-    {"item": "EDT-021", "change": "Known Property Registry style and responsive command values normalize and validate atomically; unsafe malformed patches rejected, legacy scalar values remain compatible."},
-    {"item": "EDT-022", "change": "Custom single-layer shadow with offsets, blur, spread and inset, RGB/alpha controls, coupled spacing sides, type and range validation."},
-    {"item": "EDT-023", "change": "Invalid responsive dictionary safe fallback, visible invalid own value warning and canonical decimal normalization."},
-    {"item": "EDT-024", "change": "Reset and inheritance controls with lock guards, scoped responsive and persisted round-trip tests."},
-    {"item": "EDT-025", "change": "Custom session-local 240–2560 px viewport, shared width/breakpoint contract, real-size public iframe, compact mobile and zoomed toolbar, automatic breakpoint selection; no Page Model mutation."},
-    {"item": "EDT-026", "change": "Responsive public form DOM and in-flight submission preservation only for visible matching form with unchanged model; canvas tab focus and selection and carousel identity survive rerender. No full responsive property/action parity certification."}
+    {
+      "item": "EDT-019",
+      "change": "Modern and legacy semantic tables with caption, row headings, native sortable controls; keyboard tab activation and direct carousel selection, optional wrapping and legacy gallery navigation. Shared client/server contact validation, required whitespace and consent validation, safe retries, unique form IDs, preserved visible identical form DOM and pending request across responsive rerender. No persisted form PII or preview submission."
+    },
+    {
+      "item": "EDT-020",
+      "change": "Explicit schedule/live/streamcount owner registry, validated shared projection and request deduplication; real user-triggered schedule canvas read with timezone, artwork, labeled sample, empty/error/retry/stale states; live expiry and hidden-node fetch suppression without provider polling."
+    },
+    {
+      "item": "EDT-021",
+      "change": "Known Property Registry style and responsive command values normalize and validate atomically; unsafe malformed patches rejected, legacy scalar values remain compatible."
+    },
+    {
+      "item": "EDT-022",
+      "change": "Custom single-layer shadow with offsets, blur, spread and inset, RGB/alpha controls, coupled spacing sides, type and range validation."
+    },
+    {
+      "item": "EDT-023",
+      "change": "Invalid responsive dictionary safe fallback, visible invalid own value warning and canonical decimal normalization."
+    },
+    {
+      "item": "EDT-024",
+      "change": "Reset and inheritance controls with lock guards, scoped responsive and persisted round-trip tests."
+    },
+    {
+      "item": "EDT-025",
+      "change": "Custom session-local 240–2560 px viewport, shared width/breakpoint contract, real-size public iframe, compact mobile and zoomed toolbar, automatic breakpoint selection; no Page Model mutation."
+    },
+    {
+      "item": "EDT-026",
+      "change": "Responsive public form DOM and in-flight submission preservation only for visible matching form with unchanged model; canvas tab focus and selection and carousel identity survive rerender. No full responsive property/action parity certification."
+    }
   ],
   "open_source": {
     "review": "Bootstrap 5.3.8 MIT tab.js, carousel.js, button.js and native control patterns; GrapesJS 0.22.6 BSD source-map composite, color and number property control patterns. Adapted patterns to existing project architecture rather than importing a new editor model, copying upstream source or adding dependencies."
@@ -23,11 +47,459 @@
     "backend": "Forms 88/88, web013 86/86, publish guard 27/27, schedule 38/38 and site gates 11/11.",
     "typecheck": "PASS",
     "migration_gate": "PASS; no automatic D1 migrations.",
-    "canonical": "PASS: immutable canonical master blob, 396 traceability mappings and 17 plan contract tests.",
+    "canonical": "PASS after final crosswalk fingerprint regeneration; 396 source mappings and 17 plan contract tests; canonical master unchanged. Hosted failure on prior exact runtime commit documented under release.",
     "dry_run": "PASS; Wrangler pinned 4.130.0, local bundle only.",
     "preflight": "Production read-only D1 SELECT: 40 applied migrations, latest 0034_editor_components_site_registry.sql. 40 rows read, 0 rows written, changed_db=false. Build-minutes limit false. No paid dependency, database mutation, or provider polling added; invoice not verified."
   },
-  "release": {"status": "Pending exact branch commit, automated worker build, deployment and static source hash verification"},
+  "release": {
+    "status": "DEPLOYED / production public source smoke PASS",
+    "source_commit": "5178520d419c6c294eeab70aa83f27226756f751",
+    "source_tree": "664f428bbac4c46fb7c94539649d5efd3c14202b",
+    "build": {
+      "id": "adcce6e0-56a6-4442-a84e-87ab6111a9e2",
+      "status": "stopped",
+      "outcome": "success",
+      "sha": "5178520d419c6c294eeab70aa83f27226756f751",
+      "stopped": "2026-12-03T03:44:14.574Z"
+    },
+    "deployment": {
+      "id": "be063cce-e7d3-49d5-b1e3-b2f634fba92c",
+      "versions": [
+        {
+          "version_id": "f8ffe74a-e97a-43e9-94a9-7e55e87fc6b4",
+          "percentage": 100
+        }
+      ],
+      "created_on": "2026-12-03T03:44:10.422244Z"
+    },
+    "hosted_ci": [
+      {
+        "id": 47029795592,
+        "name": "Editor Core Test",
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "id": 47029795699,
+        "name": "F0 baseline checks",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 47029795520,
+        "name": "Canonical Plan Active Point Audit",
+        "status": "completed",
+        "conclusion": "failure"
+      },
+      {
+        "id": 47029795686,
+        "name": "Canonical Creator Platform Plan",
+        "status": "completed",
+        "conclusion": "failure"
+      },
+      {
+        "id": 47029795745,
+        "name": "Twitch Integration Check",
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "id": 47029795703,
+        "name": "Production Worker source smoke",
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "hosted_plan_failure": "Both hosted plan workflows failed on the exact runtime commit because a last whitespace-only cleanup changed the source fingerprint after crosswalk generation. Logs confirm this exact reason. Regenerated the crosswalk; current local audit, canonical check, 396 mappings and 17 tests PASS. Documentation-only follow-up uses [skip ci] to avoid duplicated full hosted test consumption; hosted plan PASS is not claimed.",
+    "hosted_scope": "Hosted Editor Core status is the observed status at recording time; no full hosted PASS claimed.",
+    "smoke": {
+      "origin": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev",
+      "source_commit": "5178520d419c6c294eeab70aa83f27226756f751",
+      "health_status": "200",
+      "matches": 54,
+      "count": 54,
+      "files": [
+        {
+          "path": "public/assets/page-renderer.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "57a4b07eee327841e3f901b076d95d30d37b0a4b9cd0ce2a5a3dc146a70d4dc7",
+          "expected": "57a4b07eee327841e3f901b076d95d30d37b0a4b9cd0ce2a5a3dc146a70d4dc7"
+        },
+        {
+          "path": "public/editor-v2/app.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "d8d56568ec5d0a65282a5987e75a8161e9f37f26fde378c042d9572bd82a3910",
+          "expected": "d8d56568ec5d0a65282a5987e75a8161e9f37f26fde378c042d9572bd82a3910"
+        },
+        {
+          "path": "public/editor-v2/core/authored-content.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "9faf1134a097e03179d0bf1d6a32366ee5ad186b33b9690412c2e5e689e2c852",
+          "expected": "9faf1134a097e03179d0bf1d6a32366ee5ad186b33b9690412c2e5e689e2c852"
+        },
+        {
+          "path": "public/editor-v2/core/authored-live-content.d.ts",
+          "status": "200",
+          "matches": true,
+          "sha256": "2a4080a3d1d4ad9e86e3a50f0a78fa1eb4f633a5b6465b8acd08b5182577cab8",
+          "expected": "2a4080a3d1d4ad9e86e3a50f0a78fa1eb4f633a5b6465b8acd08b5182577cab8"
+        },
+        {
+          "path": "public/editor-v2/core/authored-live-content.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "924f6dd1d4685482c7129581bd6cfdee7cf3e3f0b0efc8f1e75f47f47eff49b3",
+          "expected": "924f6dd1d4685482c7129581bd6cfdee7cf3e3f0b0efc8f1e75f47f47eff49b3"
+        },
+        {
+          "path": "public/editor-v2/core/background-asset.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "a0457c99452b5a863224acd0a6d2d2c6a39a6842b4f021bed912340e68e0cda1",
+          "expected": "a0457c99452b5a863224acd0a6d2d2c6a39a6842b4f021bed912340e68e0cda1"
+        },
+        {
+          "path": "public/editor-v2/core/canvas-engine.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "af47368d35f0d21715287f5a9652087ffb5a2fc1c0e23d386e822a763a806301",
+          "expected": "af47368d35f0d21715287f5a9652087ffb5a2fc1c0e23d386e822a763a806301"
+        },
+        {
+          "path": "public/editor-v2/core/canvas-interaction-state.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "acb9fdf9ae89e7873633396d275672a179aea0ad6f083af28db6e3cf3b18f54b",
+          "expected": "acb9fdf9ae89e7873633396d275672a179aea0ad6f083af28db6e3cf3b18f54b"
+        },
+        {
+          "path": "public/editor-v2/core/capability-matrix.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "fb22f3620caf9132d3dff98a6af715b815b910fffe477cba02fc8fdeedfb1f2a",
+          "expected": "fb22f3620caf9132d3dff98a6af715b815b910fffe477cba02fc8fdeedfb1f2a"
+        },
+        {
+          "path": "public/editor-v2/core/card-content.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "a14bc0ee2bbc457017a86eff3e43f49286e1db3ba79d0f505a9eae1b6d36bea6",
+          "expected": "a14bc0ee2bbc457017a86eff3e43f49286e1db3ba79d0f505a9eae1b6d36bea6"
+        },
+        {
+          "path": "public/editor-v2/core/commands.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "0a8c4d6fd1fe4a78e0080e0331460c8f0de2fa9d95980f6e1716f9469aac3adb",
+          "expected": "0a8c4d6fd1fe4a78e0080e0331460c8f0de2fa9d95980f6e1716f9469aac3adb"
+        },
+        {
+          "path": "public/editor-v2/core/component-instances.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "4cb60f3534e25468fb9bbbf2364ca088922dd9c78cd80717b60c83048de4780f",
+          "expected": "4cb60f3534e25468fb9bbbf2364ca088922dd9c78cd80717b60c83048de4780f"
+        },
+        {
+          "path": "public/editor-v2/core/content-profiles.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "ad971e66c08139bff4799c76cf6d22295c18372baf4e53c2873363150fbf4796",
+          "expected": "ad971e66c08139bff4799c76cf6d22295c18372baf4e53c2873363150fbf4796"
+        },
+        {
+          "path": "public/editor-v2/core/domain-source.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "a052e83fe67ec36b2f0b56eb6bf1b619203790e970c99e85627bf01352ad6094",
+          "expected": "a052e83fe67ec36b2f0b56eb6bf1b619203790e970c99e85627bf01352ad6094"
+        },
+        {
+          "path": "public/editor-v2/core/editor-blocks.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "4bc2736becec4b3ddd77b6c14b2ffea5423fdc7e4c4388ae6927db26ef317758",
+          "expected": "4bc2736becec4b3ddd77b6c14b2ffea5423fdc7e4c4388ae6927db26ef317758"
+        },
+        {
+          "path": "public/editor-v2/core/editor-templates.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "3c4a94d2e05f5e94deee5e871705dfac2bd11746b057bb56da16038aba22f5d8",
+          "expected": "3c4a94d2e05f5e94deee5e871705dfac2bd11746b057bb56da16038aba22f5d8"
+        },
+        {
+          "path": "public/editor-v2/core/element-content.d.ts",
+          "status": "200",
+          "matches": true,
+          "sha256": "420308208d608b7044b03c8cba82a107f7b5b95fb977466c94a27da51bf55ecb",
+          "expected": "420308208d608b7044b03c8cba82a107f7b5b95fb977466c94a27da51bf55ecb"
+        },
+        {
+          "path": "public/editor-v2/core/element-content.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "4f493452ab9c11211cbb3569d69ebd1668cf61380cd2dbcf4075ebfc3e0abbcd",
+          "expected": "4f493452ab9c11211cbb3569d69ebd1668cf61380cd2dbcf4075ebfc3e0abbcd"
+        },
+        {
+          "path": "public/editor-v2/core/form-field-validation.d.ts",
+          "status": "200",
+          "matches": true,
+          "sha256": "97f1c6824c918fc58d6bb77c9122e810ccb9bf51f478ac09f96b511af88e4a4e",
+          "expected": "97f1c6824c918fc58d6bb77c9122e810ccb9bf51f478ac09f96b511af88e4a4e"
+        },
+        {
+          "path": "public/editor-v2/core/form-field-validation.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "58eeb94031635f32e271c876ee0e673b1dfee657cb57dc48cba6fe0784e2b105",
+          "expected": "58eeb94031635f32e271c876ee0e673b1dfee657cb57dc48cba6fe0784e2b105"
+        },
+        {
+          "path": "public/editor-v2/core/inspector-style-contract.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "1d3b98176b29287afdd5995451b168b42bc59eaa86ac41a85135b0e1a251152f",
+          "expected": "1d3b98176b29287afdd5995451b168b42bc59eaa86ac41a85135b0e1a251152f"
+        },
+        {
+          "path": "public/editor-v2/core/layout-presets.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "5d56f2d1c9ecc9f8cabcbd53fa996f5ce45d9b2204bd525c91f9b50c2747ffaa",
+          "expected": "5d56f2d1c9ecc9f8cabcbd53fa996f5ce45d9b2204bd525c91f9b50c2747ffaa"
+        },
+        {
+          "path": "public/editor-v2/core/legacy-media-source.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "e997d8793905c000ed425a712d1b0cc1b9bf705a7fae6f88280fe54dff7e87da",
+          "expected": "e997d8793905c000ed425a712d1b0cc1b9bf705a7fae6f88280fe54dff7e87da"
+        },
+        {
+          "path": "public/editor-v2/core/property-registry.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "7dea13bb2f5c9734838510d113d842615ed22a67726814c602ef9a030bf0f7bd",
+          "expected": "7dea13bb2f5c9734838510d113d842615ed22a67726814c602ef9a030bf0f7bd"
+        },
+        {
+          "path": "public/editor-v2/core/property-values.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "2af53c42c79dcd4fe3dd1d00fae49a2f65845c4d429cb6d63ed18cc70d0521b8",
+          "expected": "2af53c42c79dcd4fe3dd1d00fae49a2f65845c4d429cb6d63ed18cc70d0521b8"
+        },
+        {
+          "path": "public/editor-v2/core/publication-recovery.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "3df84193b5cc453fa9e2a52d4ff16f19cf1a607e2770ffcb7ac1dd4fc08d7a63",
+          "expected": "3df84193b5cc453fa9e2a52d4ff16f19cf1a607e2770ffcb7ac1dd4fc08d7a63"
+        },
+        {
+          "path": "public/editor-v2/core/responsive.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "3127d8f978abf75f078bd4601b2cf3dde46bcc3ca906cee7cbe98c2efe5e10ff",
+          "expected": "3127d8f978abf75f078bd4601b2cf3dde46bcc3ca906cee7cbe98c2efe5e10ff"
+        },
+        {
+          "path": "public/editor-v2/core/schedule-preview.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "b989705d23cb6be71053f8bb2c882d0ed172f687a99ce91667f44ec2883706d3",
+          "expected": "b989705d23cb6be71053f8bb2c882d0ed172f687a99ce91667f44ec2883706d3"
+        },
+        {
+          "path": "public/editor-v2/core/state-styles.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "17673f589a95646f68b0ec7eabf5191febdaaf8e3d878770d1c37abd385088cf",
+          "expected": "17673f589a95646f68b0ec7eabf5191febdaaf8e3d878770d1c37abd385088cf"
+        },
+        {
+          "path": "public/editor-v2/core/state.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "cc113e7371142edb99c142130b347ff1efb200b4ff51bdf4aa48f5aded53a8f0",
+          "expected": "cc113e7371142edb99c142130b347ff1efb200b4ff51bdf4aa48f5aded53a8f0"
+        },
+        {
+          "path": "public/editor-v2/core/style-snapshot.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "d95a0b2d49b72da501fd7ade8b598a066fb0f1c96f3e316817084c6171fe619b",
+          "expected": "d95a0b2d49b72da501fd7ade8b598a066fb0f1c96f3e316817084c6171fe619b"
+        },
+        {
+          "path": "public/editor-v2/core/validation.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "bc99152491b4db0d464a705ef44c1337bebc69018f39f8a3dbf9746f5fbdf72f",
+          "expected": "bc99152491b4db0d464a705ef44c1337bebc69018f39f8a3dbf9746f5fbdf72f"
+        },
+        {
+          "path": "public/editor-v2/core/viewport-width.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "add315713207e74fe30ca71ba840d1f379b54e9ea37fcd9f3284606992e9097f",
+          "expected": "add315713207e74fe30ca71ba840d1f379b54e9ea37fcd9f3284606992e9097f"
+        },
+        {
+          "path": "public/editor-v2/editor-refresh.css",
+          "status": "200",
+          "matches": true,
+          "sha256": "3df8afd80cf4757ca361b56256cb9a42f667b25c0bb9dacbcd6cd3fb8638925c",
+          "expected": "3df8afd80cf4757ca361b56256cb9a42f667b25c0bb9dacbcd6cd3fb8638925c"
+        },
+        {
+          "path": "public/editor-v2/index.html",
+          "status": "200",
+          "matches": true,
+          "sha256": "9726544dc06213a6f414486b6a6df9cdc050403a34306ad6d4f9e975cf013e57",
+          "expected": "9726544dc06213a6f414486b6a6df9cdc050403a34306ad6d4f9e975cf013e57"
+        },
+        {
+          "path": "public/editor-v2/schedule-preview.css",
+          "status": "200",
+          "matches": true,
+          "sha256": "7aebd5d060bd5de34ea00375ea2f957b6606d881eb80c1e1715b11fe48275cfb",
+          "expected": "7aebd5d060bd5de34ea00375ea2f957b6606d881eb80c1e1715b11fe48275cfb"
+        },
+        {
+          "path": "public/editor-v2/tests/authored-live-content.test.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "7f371f4fecc4e30e41ff2e963cceecd35959ca3f3fd8dd03d6fd608b4c9d9d2d",
+          "expected": "7f371f4fecc4e30e41ff2e963cceecd35959ca3f3fd8dd03d6fd608b4c9d9d2d"
+        },
+        {
+          "path": "public/editor-v2/tests/capability-contract.test.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "974a292eea575c56d159624213deb954a4ea9b4863769e7cabe667dca225ddbb",
+          "expected": "974a292eea575c56d159624213deb954a4ea9b4863769e7cabe667dca225ddbb"
+        },
+        {
+          "path": "public/editor-v2/tests/core.test.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "fc765e9eca9c4dd08d946db0c845b510443f52b629c2ec3e4221bdb9108dbab0",
+          "expected": "fc765e9eca9c4dd08d946db0c845b510443f52b629c2ec3e4221bdb9108dbab0"
+        },
+        {
+          "path": "public/editor-v2/tests/element-content.test.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "ea12d335cc0d00b69bc918fac4cf7618338c1b00fb7c139e13a7ba47feb08538",
+          "expected": "ea12d335cc0d00b69bc918fac4cf7618338c1b00fb7c139e13a7ba47feb08538"
+        },
+        {
+          "path": "public/editor-v2/tests/schedule-source.test.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "72239959af811a78ef83f39b3e47c2a5fd3ffa95b816582e3e034b76221d697b",
+          "expected": "72239959af811a78ef83f39b3e47c2a5fd3ffa95b816582e3e034b76221d697b"
+        },
+        {
+          "path": "public/editor-v2/tests/style-snapshot.test.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "a2f5fd1f399671c9bc7bfc25cff1d6f05fa245843e126d4c1af7fa8e65fc6801",
+          "expected": "a2f5fd1f399671c9bc7bfc25cff1d6f05fa245843e126d4c1af7fa8e65fc6801"
+        },
+        {
+          "path": "public/editor-v2/tests/viewport-size.test.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "40e2c912a4df94977af8aa467c9533fe01d1ffe5a3c2628280daa52a54bccfb9",
+          "expected": "40e2c912a4df94977af8aa467c9533fe01d1ffe5a3c2628280daa52a54bccfb9"
+        },
+        {
+          "path": "public/editor-v2/ui/accessibility-fields.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "1ada686f9288534bad3ab0a4bd1fa69d69836ae33e970069e3d6b18a6015c562",
+          "expected": "1ada686f9288534bad3ab0a4bd1fa69d69836ae33e970069e3d6b18a6015c562"
+        },
+        {
+          "path": "public/editor-v2/ui/card-content-inspector.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "a07cae42839aa17c05a428416ad475e4e0a288c4195db96f91524b1140339cc4",
+          "expected": "a07cae42839aa17c05a428416ad475e4e0a288c4195db96f91524b1140339cc4"
+        },
+        {
+          "path": "public/editor-v2/ui/component-library.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "bb76a8d9d7daa0939a52ebfe960fcbfb28a401c164d0b21fdf98887446ec51e5",
+          "expected": "bb76a8d9d7daa0939a52ebfe960fcbfb28a401c164d0b21fdf98887446ec51e5"
+        },
+        {
+          "path": "public/editor-v2/ui/element-content-controls.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "8f5683a521658525841e9f942ecee2d68b502d3b4d959b000db2e624ea42f31e",
+          "expected": "8f5683a521658525841e9f942ecee2d68b502d3b4d959b000db2e624ea42f31e"
+        },
+        {
+          "path": "public/editor-v2/ui/geometry-presets.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "508bd4b458bbdfd26442737bfca748212296900f2721b80239a166a7b036df66",
+          "expected": "508bd4b458bbdfd26442737bfca748212296900f2721b80239a166a7b036df66"
+        },
+        {
+          "path": "public/editor-v2/ui/legacy-media-inspector.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "d095859accb95ecfac31fb52571a3becbe9b970c8aae982988064b257f734309",
+          "expected": "d095859accb95ecfac31fb52571a3becbe9b970c8aae982988064b257f734309"
+        },
+        {
+          "path": "public/editor-v2/ui/property-controls.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "10a7f348bba140712c3dbce79323a0e7340e9a65a76c720ea165c1cc599068c8",
+          "expected": "10a7f348bba140712c3dbce79323a0e7340e9a65a76c720ea165c1cc599068c8"
+        },
+        {
+          "path": "public/editor-v2/ui/responsive-group-reset.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "7b33345489b2319d6943ae0b35853d4e4dd0a4a1032378fc553b82946a2a11b6",
+          "expected": "7b33345489b2319d6943ae0b35853d4e4dd0a4a1032378fc553b82946a2a11b6"
+        },
+        {
+          "path": "public/editor-v2/ui/responsive-origin.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "709a5bf8955f6e628581bdf02860c3f4fd37160ce671b2911fd2d4ed7f7f9f76",
+          "expected": "709a5bf8955f6e628581bdf02860c3f4fd37160ce671b2911fd2d4ed7f7f9f76"
+        },
+        {
+          "path": "public/editor-v2/ui/structured-inspector.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "100d757cd3050f48dcd2e299ce373a9158d1b09becd6feba7044f0bfb80e6249",
+          "expected": "100d757cd3050f48dcd2e299ce373a9158d1b09becd6feba7044f0bfb80e6249"
+        },
+        {
+          "path": "public/visual-page.html",
+          "status": "200",
+          "matches": true,
+          "sha256": "d6fd328308536d664f74b4c6006b41a989a157195133180e0a7a70756ff1984b",
+          "expected": "d6fd328308536d664f74b4c6006b41a989a157195133180e0a7a70756ff1984b"
+        }
+      ]
+    }
+  },
   "limits": [
     "Full Editor 77.44.7.D remains OPEN / NOT CERTIFIED; EDT-019–026 are scoped implementations rather than all planned acceptance.",
     "Full hosted CI and owner/physical device review are not implied by scoped local evidence.",
