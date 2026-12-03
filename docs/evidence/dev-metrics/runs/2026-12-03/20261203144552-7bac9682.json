@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203144552-7bac9682",
+  "task": "SANCI-public-home-entry",
+  "trigger": "manual",
+  "started_at": "2026-12-03T14:45:52.868Z",
+  "finished_at": "2026-12-03T14:56:21.122Z",
+  "wall_seconds": 628,
+  "paused_seconds": 0,
+  "measured_seconds": 628,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "AvidIsOdd és creator elemzés; SANCI főoldali adáskártya és klipugrás élesen igazolva",
+  "evidence": [
+    "https://github.com/sanci9517/sanci9517/blob/v2/foundation/docs/evidence/sanci-home-entry-release-2026-12-03.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "5cc86c815c51fd1d23f290cef6e04b604e264c9c",
+  "finished_revision": "b236405030b907b925b965f0658670f3b3e80a12",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
