@@ -87,3 +87,6 @@ body[data-sanci-native-page] #content-canvas{background-color:#111015!important}
 @media(max-width:380px){
  body[data-sanci-shell="1"] .site-header .sanci-menu-group-2 .menu-nav-icon{display:none}
 }
+[data-dd-role="journal-fresh-grid"]{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:14px!important}
+[data-dd-role="journal-fresh-grid"] [data-dd-role="journal-card"]{border-top-color:#ff6277!important;background:radial-gradient(ellipse at top right,#57304280,transparent 71%),#1c1720!important}
+@media(max-width:730px){[data-dd-role="journal-fresh-grid"]{grid-template-columns:1fr!important}}

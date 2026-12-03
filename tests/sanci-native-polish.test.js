@@ -24,13 +24,16 @@ test('polish is published-only, has static fallbacks, and respects motion prefer
  assert.match(renderer,/decorateSanciNative\(canvas,page,\{slug,enabled:!preview&&document.body.dataset.sanciShell==='1'\}\)/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
  assert.match(css,/a\[data-dd-inactive\]/);
- assert.match(get('public/visual-page.html'),/page-renderer\.js\?v=20261203-integrations-tiktok-player-v1&amp;brand=2/);
+ assert.match(get('public/visual-page.html'),/page-renderer\.js\?v=20261203-integrations-tiktok-player-v1&amp;brand=3/);
 });
 
 test('supporting pages opt in individually and article roles do not spill onto other routes',()=>{
  assert.equal(editionPageForSanciSlug('hirek'),'hirek');
  assert.equal(editionPageForSanciSlug('naplo-harom-fortnite-kor'),'article');
  assert.equal(editionPageForSanciSlug('naplo-made-up'),'');
+ assert.equal(editionPageForSanciSlug('naplo-fortnite-duo-kommunikacio'),'article');
+ assert.equal(editionPageForSanciSlug('naplo-stream-inditas-elott'),'article');
+ assert.equal(roleForSanciNode({type:'section',name:'Fortnite duó · friss írás'},'hirek'),'journal-card');
  assert.equal(roleForSanciNode({type:'section',name:'Cikkszakasz 1'},'naplo-harom-fortnite-kor'),'story-section');
  assert.equal(roleForSanciNode({type:'section',name:'Cikkszakasz 1'},'tiktok'),'');
  assert.equal(roleForSanciNode({type:'section',name:'Adásrend. · fejléc'},'schedule'),'edition-intro');

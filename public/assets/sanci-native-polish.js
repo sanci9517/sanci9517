@@ -13,13 +13,16 @@ const scopes={
  'naplo-harom-fortnite-kor':'SANCI DARK DEPTH · Jegyzet · Fortnite',
  'naplo-hearthstone-elso-korok':'SANCI DARK DEPTH · Jegyzet · Hearthstone',
  'naplo-egyetlen-jelenet':'SANCI DARK DEPTH · Jegyzet · Klipvágás',
+ 'naplo-fortnite-duo-kommunikacio':'SANCI DARK DEPTH · Fortnite duó',
+ 'naplo-stream-inditas-elott':'SANCI DARK DEPTH · Streamindítás',
  contact:'SANCI V4 | Kapcsolat',
  merch:'SANCI V4 | Merch'
 };
 const supporting=new Set(['about','community','schedule','partnerek','hirek','contact','merch']);
-const articleRoutes=new Set(['naplo-harom-fortnite-kor','naplo-hearthstone-elso-korok','naplo-egyetlen-jelenet']);
+const articleRoutes=new Set(['naplo-harom-fortnite-kor','naplo-hearthstone-elso-korok','naplo-egyetlen-jelenet','naplo-fortnite-duo-kommunikacio','naplo-stream-inditas-elott']);
 const names={
- 'Három önálló bejegyzés':'journal-grid',
+ 'Három önálló bejegyzés':'journal-grid','Új a Naplóban':'journal-fresh-grid',
+ 'Fortnite duó · friss írás':'journal-card','Streamindítás · friss írás':'journal-card',
  'Három kör, egyetlen cél · kártya':'journal-card',
  'Hearthstone: ne a paklit cseréld le először · kártya':'journal-card',
  'Mitől működik egy rövid klip? · kártya':'journal-card',
