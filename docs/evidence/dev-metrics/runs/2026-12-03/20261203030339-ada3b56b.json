@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203030339-ada3b56b",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-03T03:03:39.809Z",
+  "finished_at": "2026-12-03T03:22:26.523Z",
+  "wall_seconds": 1127,
+  "paused_seconds": 0,
+  "measured_seconds": 1127,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-014-018 scoped changes implemented and deployed. Editor Core 347/347, Chromium 30/30, WEB013 86/86, live 42/42 hash match. Hosted F0 fixture corrected locally, Editor Core CI in flight. Full D remains OPEN; no paid services or data mutations.",
+  "evidence": [
+    "docs/evidence/editor-functional-batch-2026-12-03.json"
+  ],
+  "checks": "Editor Core, Chromium, WEB013, backend, source smoke, typecheck, canonical plan, migration gate, dry run",
+  "started_revision": "c833bc1b1130e7eed771f9b43971dde1f5dedfb6",
+  "finished_revision": "17668d0e047188357ac95430f2c7173f15e0bad5",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

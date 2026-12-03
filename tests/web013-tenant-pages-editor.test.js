@@ -405,7 +405,21 @@ test('archive racing with Publish rejects the whole batch and preserves the live
 test('reserved media paths with invalid asset IDs cannot become public',async t=>{
   const f=await fixture(t);
   const before=f.db.prepare('SELECT published_content_json FROM pages WHERE id=?').get('b').published_content_json;
-  for(const [index,src] of ['/media/not-a-uuid','https://trusted.example.test/media/not-a-uuid','HTTPS://trusted.example.test/media/not-a-uuid','https://trusted.example.test/media/6b1c2e65-e46e-4764-b234-123456789abc/extra','/%6dedia/6b1c2e65-e46e-4764-b234-123456789abc','https://trusted.example.test/%6dedia/6b1c2e65-e46e-4764-b234-123456789abc','/api/admin/media?id=6b1c2e65-e46e-4764-b234-123456789abc','https://trusted.example.test/api/admin/media?id=6b1c2e65-e46e-4764-b234-123456789abc','/api/%61dmin/media?id=6b1c2e65-e46e-4764-b234-123456789abc','https://trusted.example.test/api/%61dmin/media?id=6b1c2e65-e46e-4764-b234-123456789abc'].entries()){
+  const cases=[
+    ['/media/not-a-uuid','MEDIA_NOT_FOUND'],
+    ['https://trusted.example.test/media/not-a-uuid','MEDIA_NOT_FOUND'],
+    // The existing safeMediaUrl contract accepts lowercase http(s) only.
+    ['HTTPS://trusted.example.test/media/not-a-uuid','INCOMPLETE_EDITOR_CONTENT'],
+    ['https://trusted.example.test/media/6b1c2e65-e46e-4764-b234-123456789abc/extra','MEDIA_NOT_FOUND'],
+    ['/%6dedia/6b1c2e65-e46e-4764-b234-123456789abc','MEDIA_NOT_FOUND'],
+    ['https://trusted.example.test/%6dedia/6b1c2e65-e46e-4764-b234-123456789abc','MEDIA_NOT_FOUND'],
+    ['/api/admin/media?id=6b1c2e65-e46e-4764-b234-123456789abc','INCOMPLETE_EDITOR_CONTENT'],
+    ['https://trusted.example.test/api/admin/media?id=6b1c2e65-e46e-4764-b234-123456789abc','INCOMPLETE_EDITOR_CONTENT'],
+    ['/api/%61dmin/media?id=6b1c2e65-e46e-4764-b234-123456789abc','INCOMPLETE_EDITOR_CONTENT'],
+    ['https://trusted.example.test/api/%61dmin/media?id=6b1c2e65-e46e-4764-b234-123456789abc','INCOMPLETE_EDITOR_CONTENT'],
+    ['https://trusted.example.test/%252fapi%252fadmin%252fmedia?id=6b1c2e65-e46e-4764-b234-123456789abc','INCOMPLETE_EDITOR_CONTENT']
+  ];
+  for(const [index,[src,expectedCode]] of cases.entries()){
     const document=f.document('b');
     document.pages.b.nodes.root.children=['image'];
     document.pages.b.nodes.image={id:'image',type:'image',parentId:'root',children:[],metadata:{contentVersion:1},props:{src,alt:'Hibás médiaútvonal'}};
@@ -415,9 +429,8 @@ test('reserved media paths with invalid asset IDs cannot become public',async t=
     const rejected=await f.editor('editor','other','POST',{pageId:'b',expectedVersion:version+1,document,publish:true});
     assert.equal(rejected.status,409,`Publish rejects ${src}`);
     const rejectedCode=(await rejected.json()).error.code;
-    const privateEditorPreview=/\/(?:api|%61pi)(?:\/|%2f)/i.test(src);
-    assert.equal(rejectedCode,privateEditorPreview?'INCOMPLETE_EDITOR_CONTENT':'MEDIA_NOT_FOUND',
-      `Publish gives field-level content guidance before the media lookup for a private Editor URL: ${src}`);
+    assert.equal(rejectedCode,expectedCode,
+      `Publish applies field-level content validation before the media lookup: ${src}`);
     assert.equal(f.db.prepare('SELECT published_content_json FROM pages WHERE id=?').get('b').published_content_json,before);
     const pageId=`new-invalid-media-${index}`;
     const initial=f.document(pageId);
@@ -425,7 +438,7 @@ test('reserved media paths with invalid asset IDs cannot become public',async t=
     initial.pages[pageId].nodes.image={id:'image',type:'image',parentId:'root',children:[],metadata:{contentVersion:1},props:{src,alt:'Hibás médiaútvonal'}};
     const created=await f.pages('editor','other','POST',{id:pageId,slug:pageId,title:'Invalid media',document:initial,isPublished:true});
     assert.equal(created.status,409,`initial publication rejects ${src}`);
-    assert.equal((await created.json()).error.code,privateEditorPreview?'INCOMPLETE_EDITOR_CONTENT':'MEDIA_NOT_FOUND',
+    assert.equal((await created.json()).error.code,expectedCode,
       `initial Publish keeps the same content/media validation precedence: ${src}`);
     assert.equal(f.db.prepare('SELECT COUNT(*) AS n FROM pages WHERE id=?').get(pageId).n,0);
   }

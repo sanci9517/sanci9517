@@ -1,18 +1,425 @@
 {
-  "date":"2026-12-03",
-  "cursor":"77.44.7.D",
-  "acceptance":"OPEN / NOT CERTIFIED (scoped automated regressions PASS; full Editor and physical-device acceptance deferred)",
-  "source_parent":"c833bc1b1130e7eed771f9b43971dde1f5dedfb6",
-  "scope":[
-    {"item":"EDT-014","change":"Atomic delete/duplicate guard for locked descendants and locked surviving action targets; group dissolution removes only unlocked action references. Inspector/layer copy/delete/ungroup controls match command guard; preserves legal movement of unlocked ancestor and legal lock toggle."},
-    {"item":"EDT-015","change":"Native category select, planned-only suppression keeping contextual form fields, combined search and category, match count, reset, up to 6 session-local recent insertion shortcuts, focus restoration, current insertion target and unavailable state. Account favorites preserved, no preference or Page Model schema change."},
-    {"item":"EDT-016","change":"Six additional responsive layout recipes (14 total), 1-12 tracks and 2-12 spans, adaptive grids, modular 12/8/4 and asymmetric sidebar, grid overflow warning including numeric legacy placement. Preset replaces stale layout tracking fields without removing non-layout metadata; Save remains valid."},
-    {"item":"EDT-017","change":"Effective legacy/canonical anchor collision prevention and copy/paste remapping of internal links, with original and clipboard untouched; legacy public icon honors explicit canonical name/decorative state."},
-    {"item":"EDT-018","change":"One public media guard for absolute/encoded private admin URL variants across legacy, structured, authored and card media plus server Publish validation; valid encoded public filenames unchanged. Stored invalid media warning now permits navigation to another node, while invalid transient input still blocks selection and existing Save/Publish rules remain."}
+  "date": "2026-12-03",
+  "cursor": "77.44.7.D",
+  "acceptance": "OPEN / NOT CERTIFIED (scoped automated regressions PASS; full Editor and physical-device acceptance deferred)",
+  "source_parent": "c833bc1b1130e7eed771f9b43971dde1f5dedfb6",
+  "scope": [
+    {
+      "item": "EDT-014",
+      "change": "Atomic delete/duplicate guard for locked descendants and locked surviving action targets; group dissolution removes only unlocked action references. Inspector/layer copy/delete/ungroup controls match command guard; preserves legal movement of unlocked ancestor and legal lock toggle."
+    },
+    {
+      "item": "EDT-015",
+      "change": "Native category select, planned-only suppression keeping contextual form fields, combined search and category, match count, reset, up to 6 session-local recent insertion shortcuts, focus restoration, current insertion target and unavailable state. Account favorites preserved, no preference or Page Model schema change."
+    },
+    {
+      "item": "EDT-016",
+      "change": "Six additional responsive layout recipes (14 total), 1-12 tracks and 2-12 spans, adaptive grids, modular 12/8/4 and asymmetric sidebar, grid overflow warning including numeric legacy placement. Preset replaces stale layout tracking fields without removing non-layout metadata; Save remains valid."
+    },
+    {
+      "item": "EDT-017",
+      "change": "Effective legacy/canonical anchor collision prevention and copy/paste remapping of internal links, with original and clipboard untouched; legacy public icon honors explicit canonical name/decorative state."
+    },
+    {
+      "item": "EDT-018",
+      "change": "One public media guard for absolute/encoded private admin URL variants across legacy, structured, authored and card media plus server Publish validation; valid encoded public filenames unchanged. Stored invalid media warning now permits navigation to another node, while invalid transient input still blocks selection and existing Save/Publish rules remain."
+    }
   ],
-  "open_source":{"review":"Bootstrap 5.3.8 MIT package/LICENSE, scss/_grid.scss and scss/mixins/_grid.scss; GrapesJS 0.22.6 BSD-licensed package source map block_manager/view/BlocksView.ts and category architecture inspected. Adopted native CSS and the existing shared catalogue pattern instead of importing an external editor model, new dependencies or copying upstream code. Existing project-owned validators and tests retained."},
-  "checks":{"editor_core":"347/347 PASS; preferences 14/14; subreaper tests 4/4. Both shared registry tests initially failed due to stale test module identities; updated to exact runtime cache identity, verified 12/12 focused and full 347/347. Final rerun after media navigation fix PASS.","browser":"30/30 across focused files (palette/hierarchy 8, layer duplicate/lock 2, contextual form palette 2, blocks 1, responsive layout 3 including all 14 presets, legacy media 3, card 2, private media/a11y 1, structured content 8). Legacy warning timeout reproduced at exact parent tree then repaired; rerun whole legacy file 3/3 PASS. Full browser suite NOT RUN.","backend":"51/51 route integration, content profiles and initial-publication contract PASS; forms 88/88, components 9/9, creator-live 7/7 PASS.","typecheck":"PASS","canonical_plan":"13-file master, 396 mappings; plan contract 17/17 and traceability 396/396 PASS","migration_gate":"PASS","wrangler_dry_run":"Wrangler 4.130.0 PASS; 245 assets, 755.27 KiB/184.19 KiB gzip, no deployment","diff_check":"PASS","cache_identity":"20261203-editor-functional-batch-v1 for changed runtime closure; browser tests use the shared versions"},
-  "preflight":{"query":"SELECT COUNT(*) AS applied_migrations, MAX(name) AS latest_migration FROM d1_migrations;","applied_migrations":40,"latest_migration":"0034_editor_components_site_registry.sql","rows_read":40,"rows_written":0,"changes":0,"changed_db":false,"verified_build_minutes_limit_reached":false,"previous_deployment":"1bc3ddb3-6db8-4a71-a2f0-69e23dc95b43","previous_worker_version":"a5c2b342-747e-44a6-ad22-cc7efaeb7c62","d1_mutation":false,"r2_mutation":false},
-  "release":"PENDING exact commit Worker build, asset hashes and hosted CI status",
-  "cost":"No new paid services, project dependencies, migrations, data writes or authorized spending; billing invoice UNVERIFIED. Existing pages are not separately published by Editor source deployment."
+  "open_source": {
+    "review": "Bootstrap 5.3.8 MIT package/LICENSE, scss/_grid.scss and scss/mixins/_grid.scss; GrapesJS 0.22.6 BSD-licensed package source map block_manager/view/BlocksView.ts and category architecture inspected. Adopted native CSS and the existing shared catalogue pattern instead of importing an external editor model, new dependencies or copying upstream code. Existing project-owned validators and tests retained."
+  },
+  "checks": {
+    "editor_core": "347/347 PASS; preferences 14/14; subreaper tests 4/4. Both shared registry tests initially failed due to stale test module identities; updated to exact runtime cache identity, verified 12/12 focused and full 347/347. Final rerun after media navigation fix PASS.",
+    "browser": "30/30 across focused files (palette/hierarchy 8, layer duplicate/lock 2, contextual form palette 2, blocks 1, responsive layout 3 including all 14 presets, legacy media 3, card 2, private media/a11y 1, structured content 8). Legacy warning timeout reproduced at exact parent tree then repaired; rerun whole legacy file 3/3 PASS. Full browser suite NOT RUN.",
+    "backend": "51/51 route integration, content profiles and initial-publication contract PASS; forms 88/88, components 9/9, creator-live 7/7 PASS.",
+    "typecheck": "PASS",
+    "canonical_plan": "13-file master, 396 mappings; plan contract 17/17 and traceability 396/396 PASS",
+    "migration_gate": "PASS",
+    "wrangler_dry_run": "Wrangler 4.130.0 PASS; 245 assets, 755.27 KiB/184.19 KiB gzip, no deployment",
+    "diff_check": "PASS",
+    "cache_identity": "20261203-editor-functional-batch-v1 for changed runtime closure; browser tests use the shared versions",
+    "web013": "86/86 local PASS after correcting preexisting incorrect uppercase scheme fixture, plus multiply encoded private path coverage. Existing production runtime unchanged."
+  },
+  "preflight": {
+    "query": "SELECT COUNT(*) AS applied_migrations, MAX(name) AS latest_migration FROM d1_migrations;",
+    "applied_migrations": 40,
+    "latest_migration": "0034_editor_components_site_registry.sql",
+    "rows_read": 40,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "verified_build_minutes_limit_reached": false,
+    "previous_deployment": "1bc3ddb3-6db8-4a71-a2f0-69e23dc95b43",
+    "previous_worker_version": "a5c2b342-747e-44a6-ad22-cc7efaeb7c62",
+    "d1_mutation": false,
+    "r2_mutation": false
+  },
+  "release": {
+    "source_commit": "3d2751a2bd9b22d2c6d936459ef5ee8f9976c8bd",
+    "build": {
+      "id": "af0ba6ec-e460-46b7-826d-dc4c6ab7f622",
+      "status": "stopped",
+      "outcome": "success",
+      "sha": "3d2751a2bd9b22d2c6d936459ef5ee8f9976c8bd",
+      "stopped": "2026-12-03T03:19:12.303Z"
+    },
+    "deployment": {
+      "id": "8d054e3f-fa42-4059-90be-23afc0bc9b1e",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "annotations": {
+        "workers/triggered_by": "deployment"
+      },
+      "versions": [
+        {
+          "version_id": "88ddf128-7688-4d8f-91b9-ef924c5f5936",
+          "percentage": 100
+        }
+      ],
+      "created_on": "2026-12-03T03:19:08.475252Z"
+    },
+    "hosted_ci": [
+      {
+        "name": "Canonical Creator Platform Plan",
+        "id": 47026614993,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "Canonical Plan Active Point Audit",
+        "id": 47026614983,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "Editor Core Test",
+        "id": 47026614981,
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "name": "F0 baseline checks",
+        "id": 47026614999,
+        "status": "completed",
+        "conclusion": "failure"
+      },
+      {
+        "name": "Twitch Integration Check",
+        "id": 47026615033,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "Production Worker source smoke",
+        "id": 47026614982,
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "f0_baseline_followup": "Hosted F0 stopped at 85/86 in test:web013: uppercase HTTPS URL already failed safeMediaUrl; fixture wrongly expected MEDIA_NOT_FOUND instead of INCOMPLETE_EDITOR_CONTENT. Updated explicit expectations and added multiply encoded private path case. Local full test:web013 86/86 PASS, production source unchanged. No redundant hosted retry.",
+    "source_smoke": {
+      "origin": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev",
+      "source_commit": "3d2751a2bd9b22d2c6d936459ef5ee8f9976c8bd",
+      "health_status": "200",
+      "matches": 42,
+      "count": 42,
+      "files": [
+        {
+          "path": "public/assets/page-renderer.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "887f90c8cbb04edd818979b13fe6729b019514340fcdbcd2ef48903f89c9fc9e",
+          "expected": "887f90c8cbb04edd818979b13fe6729b019514340fcdbcd2ef48903f89c9fc9e"
+        },
+        {
+          "path": "public/editor-v2/app.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "e363d00925780139df33a39b0106d0704bc71e0fae54314f154dac01b23d49eb",
+          "expected": "e363d00925780139df33a39b0106d0704bc71e0fae54314f154dac01b23d49eb"
+        },
+        {
+          "path": "public/editor-v2/core/accessibility.d.ts",
+          "status": "200",
+          "matches": true,
+          "sha256": "b488dd5c39cb462dddd95400daed15c0428a8ed169ecc705d92f5c4b3f76d9a7",
+          "expected": "b488dd5c39cb462dddd95400daed15c0428a8ed169ecc705d92f5c4b3f76d9a7"
+        },
+        {
+          "path": "public/editor-v2/core/accessibility.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "3a7de11f12e77ca6988e5fcf16f3ea75002ca3088d59a73c31e5402d3faed59b",
+          "expected": "3a7de11f12e77ca6988e5fcf16f3ea75002ca3088d59a73c31e5402d3faed59b"
+        },
+        {
+          "path": "public/editor-v2/core/authored-content.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "9f82bae88a8a1f9210272ba4ee57c3181d6a6574f22f31cacceaa7082b25716d",
+          "expected": "9f82bae88a8a1f9210272ba4ee57c3181d6a6574f22f31cacceaa7082b25716d"
+        },
+        {
+          "path": "public/editor-v2/core/background-asset.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "4c0da1f7cefcb26c22d784d22dcd595fceb6019b58880a92f6280e92b97981a7",
+          "expected": "4c0da1f7cefcb26c22d784d22dcd595fceb6019b58880a92f6280e92b97981a7"
+        },
+        {
+          "path": "public/editor-v2/core/canvas-engine.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "5486f6dceb83bdaaa1fa9229fc427d07c028924840ca3a14ecb39c7d3b2251d3",
+          "expected": "5486f6dceb83bdaaa1fa9229fc427d07c028924840ca3a14ecb39c7d3b2251d3"
+        },
+        {
+          "path": "public/editor-v2/core/capability-matrix.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "b80b6092f90dbd53e0736b9e79220528278fcfd04c707f4e60022c6f9864fbfd",
+          "expected": "b80b6092f90dbd53e0736b9e79220528278fcfd04c707f4e60022c6f9864fbfd"
+        },
+        {
+          "path": "public/editor-v2/core/card-content.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "4d1200bd2696230e8a2e5853c1b17dd04ef5a81c2cd32fb9f8a7f5a45862b784",
+          "expected": "4d1200bd2696230e8a2e5853c1b17dd04ef5a81c2cd32fb9f8a7f5a45862b784"
+        },
+        {
+          "path": "public/editor-v2/core/commands.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "52f37e4138753fded51ea00f7319e91fdf134c94d4eb26b1d480f7e1db2f0a4c",
+          "expected": "52f37e4138753fded51ea00f7319e91fdf134c94d4eb26b1d480f7e1db2f0a4c"
+        },
+        {
+          "path": "public/editor-v2/core/component-instances.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "c2817ffc42a0bef181a72178b617794d062971d9ab2555c83a6bad47351864a9",
+          "expected": "c2817ffc42a0bef181a72178b617794d062971d9ab2555c83a6bad47351864a9"
+        },
+        {
+          "path": "public/editor-v2/core/content-profiles.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "6c405a19de3778278f2b19dd8180a1cc52d0666b8e4806982d2c3cd2a7ab5703",
+          "expected": "6c405a19de3778278f2b19dd8180a1cc52d0666b8e4806982d2c3cd2a7ab5703"
+        },
+        {
+          "path": "public/editor-v2/core/editor-blocks.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "d6bcca6248206a1cb1c78a825dc29051a0c8e6c361b8e98069af83b2bc6779e9",
+          "expected": "d6bcca6248206a1cb1c78a825dc29051a0c8e6c361b8e98069af83b2bc6779e9"
+        },
+        {
+          "path": "public/editor-v2/core/editor-templates.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "41d6aacab9a734d92a95edec6b580b95d70ad825be78feaa452fdaf2ac15119f",
+          "expected": "41d6aacab9a734d92a95edec6b580b95d70ad825be78feaa452fdaf2ac15119f"
+        },
+        {
+          "path": "public/editor-v2/core/element-content.d.ts",
+          "status": "200",
+          "matches": true,
+          "sha256": "c4062e3286105fb3e0cb1c5f991ec56c6234e920f95d625fd2323ff3fcc86558",
+          "expected": "c4062e3286105fb3e0cb1c5f991ec56c6234e920f95d625fd2323ff3fcc86558"
+        },
+        {
+          "path": "public/editor-v2/core/element-content.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "6c8bf8464bc652f1fd208f31e884e4e90ec0ee5dd50ffb993ac1078c77f804a2",
+          "expected": "6c8bf8464bc652f1fd208f31e884e4e90ec0ee5dd50ffb993ac1078c77f804a2"
+        },
+        {
+          "path": "public/editor-v2/core/inspector-style-contract.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "072194ab5d97f86eeac61fd544480e1cc83a976fffa3fce91803cc21c214b28c",
+          "expected": "072194ab5d97f86eeac61fd544480e1cc83a976fffa3fce91803cc21c214b28c"
+        },
+        {
+          "path": "public/editor-v2/core/layout-presets.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "f4c3e5a19ad50b1c88d93f1f5bab2c07124fa3b78eda5c43d312b1c14943bfb0",
+          "expected": "f4c3e5a19ad50b1c88d93f1f5bab2c07124fa3b78eda5c43d312b1c14943bfb0"
+        },
+        {
+          "path": "public/editor-v2/core/layout-types.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "df5b08acc914887d564f35bd6975a1fb85f5299beab326111b2c4beb7c831655",
+          "expected": "df5b08acc914887d564f35bd6975a1fb85f5299beab326111b2c4beb7c831655"
+        },
+        {
+          "path": "public/editor-v2/core/legacy-media-source.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "e056d1cb3b63d94dbb954631d78d6ef940d865d5eecf847ffb93a2c1dcd3761b",
+          "expected": "e056d1cb3b63d94dbb954631d78d6ef940d865d5eecf847ffb93a2c1dcd3761b"
+        },
+        {
+          "path": "public/editor-v2/core/property-registry.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "e96cfd05c30ecaf888cd912aba98525c3ce28afc2e5ccc340a22b5263e407408",
+          "expected": "e96cfd05c30ecaf888cd912aba98525c3ce28afc2e5ccc340a22b5263e407408"
+        },
+        {
+          "path": "public/editor-v2/core/property-values.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "962f69dcdd2f110c62cd80a6d4b11524639fe9005ad8ecd724e90b5e26a9a18e",
+          "expected": "962f69dcdd2f110c62cd80a6d4b11524639fe9005ad8ecd724e90b5e26a9a18e"
+        },
+        {
+          "path": "public/editor-v2/core/publication-recovery.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "bc690a804c90ed8bc641d885801d9e1af9aec257e11416ce82dea23f5f75575a",
+          "expected": "bc690a804c90ed8bc641d885801d9e1af9aec257e11416ce82dea23f5f75575a"
+        },
+        {
+          "path": "public/editor-v2/core/state-styles.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "6785a8ffa57962374de94a3a055b723459a0ec5ef38a3f37e3742bc4cc818825",
+          "expected": "6785a8ffa57962374de94a3a055b723459a0ec5ef38a3f37e3742bc4cc818825"
+        },
+        {
+          "path": "public/editor-v2/core/state.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "6f2a790a09a914eb95874f2f1cc94a092330cec192ec9a44e55de77f15ffe5b5",
+          "expected": "6f2a790a09a914eb95874f2f1cc94a092330cec192ec9a44e55de77f15ffe5b5"
+        },
+        {
+          "path": "public/editor-v2/core/style-snapshot.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "9dcb0be071da617dadfbedbc1b9d1118f9f5aa1d45a5eca7c617ca9344ee7984",
+          "expected": "9dcb0be071da617dadfbedbc1b9d1118f9f5aa1d45a5eca7c617ca9344ee7984"
+        },
+        {
+          "path": "public/editor-v2/core/validation.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "8d339b8bbc428dedecc94fa9fed302645dc4c6133658e1bad72768b423a1d6ab",
+          "expected": "8d339b8bbc428dedecc94fa9fed302645dc4c6133658e1bad72768b423a1d6ab"
+        },
+        {
+          "path": "public/editor-v2/editor-refresh.css",
+          "status": "200",
+          "matches": true,
+          "sha256": "2937f2b0f14d0c0bfd9a1462631ae236d6929e5895c238e0221244f6b5eb8a06",
+          "expected": "2937f2b0f14d0c0bfd9a1462631ae236d6929e5895c238e0221244f6b5eb8a06"
+        },
+        {
+          "path": "public/editor-v2/index.html",
+          "status": "200",
+          "matches": true,
+          "sha256": "29e831745af54ad9ae208638c24220ddc797706750d77ca32ac8898201fc282a",
+          "expected": "29e831745af54ad9ae208638c24220ddc797706750d77ca32ac8898201fc282a"
+        },
+        {
+          "path": "public/editor-v2/tests/capability-contract.test.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "360d4033022509f6e6aa305c6f131348479c1111bf956ee50e9523efd5c37027",
+          "expected": "360d4033022509f6e6aa305c6f131348479c1111bf956ee50e9523efd5c37027"
+        },
+        {
+          "path": "public/editor-v2/tests/edt-media-accessibility-safety.test.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "403ceaed36795db1c7dbb6c27b491c7d5691afdf78df94bb2701aecf77b7197a",
+          "expected": "403ceaed36795db1c7dbb6c27b491c7d5691afdf78df94bb2701aecf77b7197a"
+        },
+        {
+          "path": "public/editor-v2/tests/element-insertion.test.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "9121a175ba923abef522df49e34b60ed840fea0562a73a09d42bd92a66efb178",
+          "expected": "9121a175ba923abef522df49e34b60ed840fea0562a73a09d42bd92a66efb178"
+        },
+        {
+          "path": "public/editor-v2/tests/layout-presets.test.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "b02fee17c05e495b19492925a669ee33d4157a39f2bb57e4f6ce1d675589131c",
+          "expected": "b02fee17c05e495b19492925a669ee33d4157a39f2bb57e4f6ce1d675589131c"
+        },
+        {
+          "path": "public/editor-v2/ui/accessibility-fields.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "b327bd8fa810bba0d921c30ce521567d33397f1326c06ebf60416fbe289b398e",
+          "expected": "b327bd8fa810bba0d921c30ce521567d33397f1326c06ebf60416fbe289b398e"
+        },
+        {
+          "path": "public/editor-v2/ui/card-content-inspector.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "cee2440432dad166f419cce17f30e4c1f1f79bc7d1cfac3bf3be73a6585ae4fb",
+          "expected": "cee2440432dad166f419cce17f30e4c1f1f79bc7d1cfac3bf3be73a6585ae4fb"
+        },
+        {
+          "path": "public/editor-v2/ui/component-library.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "eeda780cbff3c3d936ff7ca8fe816d61eb538a3a7b04c263f3c01541afa8407a",
+          "expected": "eeda780cbff3c3d936ff7ca8fe816d61eb538a3a7b04c263f3c01541afa8407a"
+        },
+        {
+          "path": "public/editor-v2/ui/element-content-controls.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "06b5cbf6d2af1e2a54a05d84954a9fde84f0f9f605b4f24e59b956b06875b52c",
+          "expected": "06b5cbf6d2af1e2a54a05d84954a9fde84f0f9f605b4f24e59b956b06875b52c"
+        },
+        {
+          "path": "public/editor-v2/ui/geometry-presets.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "396cd6681b76c82dfdf7c8b5dd2c456fbeda566da32d85d42e39634778292e05",
+          "expected": "396cd6681b76c82dfdf7c8b5dd2c456fbeda566da32d85d42e39634778292e05"
+        },
+        {
+          "path": "public/editor-v2/ui/legacy-media-inspector.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "1020fa068139376050a94dcab0385e4c62e321c62e1e9731cbf6d8dd9fb03334",
+          "expected": "1020fa068139376050a94dcab0385e4c62e321c62e1e9731cbf6d8dd9fb03334"
+        },
+        {
+          "path": "public/editor-v2/ui/property-controls.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "98dbbd32711d00079e3f7528be9d2d6893661a4ed512a67f13b5aeb5e67de145",
+          "expected": "98dbbd32711d00079e3f7528be9d2d6893661a4ed512a67f13b5aeb5e67de145"
+        },
+        {
+          "path": "public/editor-v2/ui/structured-inspector.js",
+          "status": "200",
+          "matches": true,
+          "sha256": "0f2615708f6a80f20b1ed6d642c0b64107ab2c6e62d69ba98954a1ff8bca5a08",
+          "expected": "0f2615708f6a80f20b1ed6d642c0b64107ab2c6e62d69ba98954a1ff8bca5a08"
+        },
+        {
+          "path": "public/visual-page.html",
+          "status": "200",
+          "matches": true,
+          "sha256": "8478705e6435cfd4e4f6548f1cc055238b8e2da6f3cbb1889123e3138328a367",
+          "expected": "8478705e6435cfd4e4f6548f1cc055238b8e2da6f3cbb1889123e3138328a367"
+        }
+      ]
+    }
+  },
+  "cost": "No new paid services, project dependencies, migrations, data writes or authorized spending; billing invoice UNVERIFIED. Existing pages are not separately published by Editor source deployment."
 }
