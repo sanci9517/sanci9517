@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203101900-6d3c1594",
+  "task": "DSN-008-018_PUBLIC_NAPLO",
+  "trigger": "manual",
+  "started_at": "2026-12-03T10:19:00.553Z",
+  "finished_at": "2026-12-03T10:24:02.095Z",
+  "wall_seconds": 302,
+  "paused_seconds": 0,
+  "measured_seconds": 302,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Published and verified scoped SANCI journal filters",
+  "evidence": [
+    "docs/evidence/sanci-journal-topic-filters-2026-12-03.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "69b452c1d7be1bceb5bee68a1fbf193f20b7e008",
+  "finished_revision": "69b452c1d7be1bceb5bee68a1fbf193f20b7e008",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
