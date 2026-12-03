@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203110527-d1d25de6",
+  "task": "DSN-008-018_PUBLIC_HOMEPAGE_ONBOARDING",
+  "trigger": "manual",
+  "started_at": "2026-12-03T11:05:27.232Z",
+  "finished_at": "2026-12-03T11:19:53.572Z",
+  "wall_seconds": 866,
+  "paused_seconds": 0,
+  "measured_seconds": 866,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Stream-site benchmark and verified editable home entry recommendations",
+  "evidence": [
+    "docs/evidence/sanci-streamer-benchmark-2026-12-03.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "4703bac09cd0eb21052d9384a5df488d326ae24c",
+  "finished_revision": "4703bac09cd0eb21052d9384a5df488d326ae24c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
