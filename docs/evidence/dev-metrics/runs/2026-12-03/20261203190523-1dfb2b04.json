@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "20261203190523-1dfb2b04",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-03T19:05:23.672Z",
+  "finished_at": "2026-12-03T19:08:48.927Z",
+  "wall_seconds": 205,
+  "paused_seconds": 0,
+  "measured_seconds": 205,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Corrected stale browser-save status assertions and a test fixture double-write in four Editor browser files; exact tests and checks are on v2/foundation 17cc076. Local typecheck and Editor unit suite passed. Exact-SHA Editor Core workflow remains in the browser regression step; the sandbox cannot start Chromium locally. No runtime source was changed or deployed.",
+  "evidence": [
+    "https://github.com/sanci9517/sanci9517/commit/17cc0766b6c4ff9e0864cf415ce875930cdf6e5b",
+    "https://github.com/sanci9517/sanci9517/actions/runs/47179045009",
+    "https://github.com/sanci9517/sanci9517/actions/runs/47179044769",
+    "https://github.com/sanci9517/sanci9517/actions/runs/47179044729"
+  ],
+  "checks": "typecheck PASS; test:editor 45/45 PASS; four modified browser tests node syntax/diff check PASS; local Chromium BLOCKED by sandbox launch failure; GitHub Editor Core 47179045009 PENDING; baseline and Twitch CI PASS; Worker deployment unchanged 100% current version; no D1/R2 writes",
+  "started_revision": "e789bc03bbaa25f0c704c3093649890e5e96d69e",
+  "finished_revision": "e789bc03bbaa25f0c704c3093649890e5e96d69e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
