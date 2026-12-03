@@ -27,7 +27,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     readFile(resolve(root,'core/commands.js'),'utf8'),
     readFile(resolve(root,'core/node-clipboard.js'),'utf8')
   ]);
-  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261202-editor-feature-batch-v1"/,
+  assert.match(html,/href="\/editor-v2\/editor-refresh\.css\?v=20261203-editor-functional-batch-v1"/,
     'the deployed HTML must request the refreshed hierarchy duplicate controls');
   assert.match(css,/\.layer-duplicate:disabled\{opacity:/,
     'the refreshed stylesheet must preserve a visible disabled state for locked hierarchy targets');
@@ -37,17 +37,17 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the palette dialog must request its responsive, reduced-motion-aware stylesheet');
   assert.match(css,/\.element-favorite-toggle\s*\{/,
     'the stylesheet referenced by the versioned link must include the palette-favorites UI');
-  const recoveryVersion='20261202-persistent-components-v1';
+  const recoveryVersion='20261203-editor-functional-batch-v1';
   const editorEntryVersion='20261202-editor-advanced-v1';
-  const editorScriptVersion='20261202-persistent-components-v1';
-  const editorAppToken='20261203-template-discovery-v1';
+  const editorScriptVersion='20261203-editor-functional-batch-v1';
+  const editorAppToken='20261203-editor-functional-batch-v1';
   const formInspectorVersion='20261202-editor-advanced-v1';
-  const authoredContentVersion='20261202-persistent-components-v1';
+  const authoredContentVersion='20261203-editor-functional-batch-v1';
   const pageInteractionControlsVersion='20261127-edt039-form-submit-controls-v1';
   const editorTreeVersion='20261202-editor-advanced-v1';
-  const trustedFormSubmitVersion='20261202-persistent-components-v1';
-  const mediaPlaybackVersion='20261125-forms-service-v1';
-  const publicRendererVersion='20261202-persistent-components-v1';
+  const trustedFormSubmitVersion='20261203-editor-functional-batch-v1';
+  const mediaPlaybackVersion='20261203-editor-functional-batch-v1';
+  const publicRendererVersion='20261203-editor-functional-batch-v1';
   assert.match(html,new RegExp(`src="/editor-v2/app\\.js\\?v=${editorAppToken}"`),
     'the deployed entry page must request the active canvas-alignment interaction module');
   assert.match(html,new RegExp(`href="/editor-v2/editor\\.css\\?v=${editorTreeVersion}"`),
@@ -69,7 +69,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the Editor Canvas must honor reduced motion for authored media');
   assert.match(app,new RegExp(`core/schema\\.js\\?v=${editorEntryVersion}`),'the Editor entry must request the cache-busted shared Page Model validator');
   assert.match(app,new RegExp(`core/state\\.js\\?v=${editorScriptVersion}`),'the Editor entry must request state validation using the node-count contract');
-  assert.match(app,/core\/commands\.js\?v=20261202-persistent-components-v1/,'commands must request the site-scoped clipboard guard');
+  assert.match(app,/core\/commands\.js\?v=20261203-editor-functional-batch-v1/,'commands must request the site-scoped clipboard guard');
   assert.match(app,/ui\/command-palette\.js\?v=20261201-edt039-command-palette-v1/,'the editor entry must request the accessible command palette module');
   assert.match(app,/core\/node-clipboard\.js\?v=20261201-edt038-site-clipboard-v2/,'the Editor entry must request the cross-page site-scope policy');
   assert.match(commands,/node-clipboard\.js\?v=20261201-edt038-site-clipboard-v2/,'the command engine must request the same clipboard policy');
@@ -78,7 +78,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   for(const path of ['core/state.js','core/commands.js','core/editor-templates.js']){const source=await readFile(resolve(root,path),'utf8');assert.match(source,new RegExp(`validation\\.js\\?v=${editorScriptVersion}`),`${path} must load the refreshed validator`)}
   assert.match(app,/core\/responsive\.js\?v=20261122-edt024-responsive-prototype-safety-v1/,
     'the versioned entry script must request the responsive resolver cache key');
-  assert.match(app,/ui\/structured-inspector\.js\?v=20261202-editor-feature-batch-v1/,
+  assert.match(app,/ui\/structured-inspector\.js\?v=20261203-editor-functional-batch-v1/,
     'the versioned entry script must request the structured Inspector accessible-name controls, including Accordion');
   assert.match(app,new RegExp(`ui\/forms-inspector\\.js\\?v=${formInspectorVersion}`),
     'the versioned entry script must request the save-locked Forms Inspector');
@@ -124,10 +124,10 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'a changed operating-system preference updates only Editor Canvas video controls without rerendering the active workspace');
   assert.match(html,/selection-breadcrumb\.css\?v=20261202-editor-feature-batch-v1/);
   assert.match(app,/selection-breadcrumb\.js\?v=20261202-editor-advanced-v1/);
-  assert.match(app,/property-values\.js\?v=20261202-editor-advanced-v1/);
-  assert.match(publicRenderer,/canvas-engine\.js\?v=20261202-persistent-components-v1/);
+  assert.match(app,/property-values\.js\?v=20261203-editor-functional-batch-v1/);
+  assert.match(publicRenderer,/canvas-engine\.js\?v=20261203-editor-functional-batch-v1/);
   for(const entry of [html,publicHtml])assert.match(entry,/element-content\.css\?v=20261202-editor-feature-batch-v1/);
-  assert.match(publicRenderer,/element-content\.js\?v=20261125-d06-structured-accordion-behavior-v1/,
+  assert.match(publicRenderer,/element-content\.js\?v=20261203-editor-functional-batch-v1/,
     'the public renderer must request the shared collision-resistant content DOM ID helper');
 });
 
@@ -156,13 +156,13 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const motionVersion='20261123-edt040-in-view-motion-v1';
   const domIdVersion='20261125-d06-authored-carousel-slide-semantics-v1';
   const editorEntryVersion='20261202-editor-advanced-v1';
-  const editorScriptVersion='20261202-persistent-components-v1';
-  const editorAppToken='20261203-template-discovery-v1';
-  const mediaPlaybackVersion='20261125-forms-service-v1';
-  const publicRendererVersion='20261202-persistent-components-v1';
+  const editorScriptVersion='20261203-editor-functional-batch-v1';
+  const editorAppToken='20261203-editor-functional-batch-v1';
+  const mediaPlaybackVersion='20261203-editor-functional-batch-v1';
+  const publicRendererVersion='20261203-editor-functional-batch-v1';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionVersion}`));
   assert.match(editorHtml,new RegExp(`app\\.js\\?v=${editorAppToken}`));
-  assert.match(editor,new RegExp(`core/property-registry\\.js\\?v=20261202-editor-advanced-v1`));
+  assert.match(editor,new RegExp(`core/property-registry\\.js\\?v=20261203-editor-functional-batch-v1`));
   assert.match(editor,new RegExp(`core/motion-style\\.js\\?v=${motionVersion}`));
   assert.match(editor,/dataset\.motionTrigger=motionTrigger/);
   assert.match(canvasEngine,/motion-style\.js/);
@@ -188,8 +188,8 @@ test('new authored widgets refresh all public and editor renderers with shared c
 test('persistent component library entrypoints share exact new cache identity',async()=>{
  const paths=['index.html','app.js','core/commands.js','core/capability-matrix.js','ui/component-library.js','core/component-instances.js'];
  const [html,app,commands,capability,ui,core]=await Promise.all(paths.map(file=>readFile(resolve(root,file),'utf8')));
- const token='20261202-persistent-components-v1';
- assert.ok(html.includes(`component-library.css?v=${token}`));
+ const token='20261203-editor-functional-batch-v1';
+ assert.ok(html.includes('component-library.css?v=20261202-persistent-components-v1'));
  assert.ok(app.includes(`ui/component-library.js?v=${token}`));
  for(const source of [app,commands,capability,ui])assert.ok(source.includes(`component-instances.js?v=${token}`));
  assert.ok(core.includes(`capability-matrix.js?v=${token}`));

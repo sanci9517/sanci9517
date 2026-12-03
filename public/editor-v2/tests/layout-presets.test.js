@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import {createDocument} from '../core/schema.js?v=20261202-editor-advanced-v1';
 import {createEditorState,activePage} from '../core/state.js?v=20261202-persistent-components-v1';
 import {execute} from '../core/commands.js?v=20261202-persistent-components-v1';
-import {LAYOUT_TYPES,LAYOUT_PRESETS,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount} from '../core/layout-presets.js?v=20261202-persistent-components-v1';
+import {LAYOUT_TYPES,LAYOUT_PRESETS,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount,gridPlacementExceedsColumns} from '../core/layout-presets.js?v=20261202-persistent-components-v1';
 import {resolveNodeStyle} from '../core/canvas-engine.js?v=20261202-persistent-components-v1';
 import {getProperty,listProperties} from '../core/property-registry.js?v=20261202-editor-advanced-v1';
 import {normalizeInspectorValue} from '../core/property-values.js?v=20261202-editor-advanced-v1';
+import {validateInspectorStyleContract} from '../core/inspector-style-contract.js';
 
 function fixture(){
   const state=createEditorState(createDocument());
@@ -88,4 +89,84 @@ test('Inspector layout fields follow declared container types, actual parent dis
   assert.equal(explicitGridColumnCount('minmax(0, 2fr) minmax(0, 1fr)'),2);
   assert.equal(explicitGridColumnCount('1fr'),1);
   assert.equal(explicitGridColumnCount('repeat(auto-fit, minmax(100px, 1fr))'),null);
+});
+
+
+test('expanded grid options and recipes use bounded validated track counts, responsive spans, and adaptive widths',()=>{
+  const {state,id,childId}=fixture();
+  const expected={
+    'split-compact':[2,1,1], 'sidebar-left':[2,1,1], 'four-cards':[4,2,1],
+    'sponsors-grid':[6,3,2], 'fluid-cards':[null,null,1], 'modular-grid':[12,8,4]
+  };
+  for(const [preset,counts] of Object.entries(expected)){
+    execute(state,{type:'layout.preset.apply',payload:{nodeId:id,presetId:preset}});
+    const node=activePage(state).nodes[id];
+    assert.deepEqual(['desktop','tablet','mobile'].map(device=>explicitGridColumnCount(resolveNodeStyle(node,device).gridTemplateColumns)),counts);
+  }
+  for(const field of ['grid.columns','grid.rows','grid.column','grid.row']){
+    const property=getProperty(field);
+    for(const choice of property.options)assert.equal(normalizeInspectorValue(property,choice),choice);
+    for(const preset of property.presets)assert.ok(property.options.includes(preset.value));
+  }
+  const column=getProperty('grid.column'),row=getProperty('grid.row');
+  for(const field of [column,row]){
+    assert.equal(normalizeInspectorValue(field,'auto / span 12'),'auto / span 12');
+    assert.equal(normalizeInspectorValue(field,'12'),'12');
+    assert.throws(()=>normalizeInspectorValue(field,'auto / span 13'),/Érvénytelen/);
+    assert.throws(()=>normalizeInspectorValue(field,'1; position:fixed'),/Érvénytelen/);
+  }
+  assert.throws(()=>normalizeInspectorValue(getProperty('grid.columns'),'repeat(5000, 1fr)'),/Érvénytelen/);
+  for(const [device,span] of [['desktop',6],['tablet',4],['mobile',4]]){
+    const gridColumn=normalizeInspectorValue(column,`auto / span ${span}`);
+    execute(state,{type:'responsive.set',payload:{nodeId:childId,device,patch:{gridColumn}}});
+  }
+  execute(state,{type:'responsive.set',payload:{nodeId:childId,device:'desktop',patch:{gridRow:'auto / span 2'}}});
+  const child=activePage(state).nodes[childId];
+  assert.equal(validateInspectorStyleContract(child),true);
+  assert.equal(resolveNodeStyle(child,'desktop').gridColumn,'auto / span 6');
+  assert.equal(resolveNodeStyle(child,'mobile').gridColumn,'auto / span 4');
+  assert.equal(resolveNodeStyle(child,'tablet').gridRow,'auto / span 2');
+  const before=structuredClone(state.document);
+  execute(state,{type:'layout.children.auto',payload:{nodeId:id,device:'mobile'}});
+  assert.equal(resolveNodeStyle(activePage(state).nodes[childId],'mobile').gridColumn,'auto');
+  assert.equal(resolveNodeStyle(activePage(state).nodes[childId],'desktop').gridColumn,'auto / span 6');
+  execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
+});
+
+test('grid track count handles mixed repeats and named lines; inherited spans trigger overflow guidance',()=>{
+  assert.equal(explicitGridColumnCount('[left] repeat(2, 1fr minmax(0, 1fr)) [middle] repeat(3, 10px) [end]'),7);
+  assert.equal(explicitGridColumnCount('minmax(0, 1fr) repeat(3, 1fr)'),4);
+  assert.equal(explicitGridColumnCount('[one] 1fr [two] auto [three]'),2);
+  for(const value of ['repeat(auto-fit, minmax(160px, 1fr))','repeat(auto-fill, 1fr)','subgrid','var(--tracks)','none','repeat(0, 1fr)','repeat(200000, 1fr)','minmax(0, 1fr','1fr; color: red'])assert.equal(explicitGridColumnCount(value),null,value);
+  assert.equal(explicitGridColumnCount({toString(){throw Error('must not coerce stored content')}}),null);
+  for(const placement of ['3','auto / span 3','span 3','2 / span 2','1 / 4','span 2 / 2','-4'])assert.equal(gridPlacementExceedsColumns(placement,2),true,placement);
+  for(const placement of ['auto','2','auto / span 2','1 / -1','1 / 3','1 / span 2','span 2 / 3'])assert.equal(gridPlacementExceedsColumns(placement,2),false,placement);
+  assert.equal(gridPlacementExceedsColumns(3,2),true,'legacy numeric placement still warns');
+  assert.equal(gridPlacementExceedsColumns(2,2),false);
+  assert.equal(gridPlacementExceedsColumns({toString(){throw Error('must not coerce stored content')}},2),false);
+  assert.equal(gridPlacementExceedsColumns('auto / span 12',null),false,'unknown adaptive column count does not produce false warnings');
+});
+
+test('layout recipe replacement reconciles stale authored style markers and preserves unrelated fields',()=>{
+  const {state,id,childId}=fixture();
+  execute(state,{type:'style.set',payload:{nodeId:id,patch:{columnGap:'8px',borderRadius:'4px'}}});
+  execute(state,{type:'responsive.set',payload:{nodeId:id,device:'tablet',patch:{rowGap:'20px',columnGap:'10px',width:'300px'}}});
+  execute(state,{type:'responsive.set',payload:{nodeId:id,device:'mobile',patch:{gridTemplateColumns:'repeat(2, minmax(0, 1fr))',color:'#114488'}}});
+  const before=structuredClone(state.document),previous=activePage(state).nodes[id];
+  assert.equal(validateInspectorStyleContract(previous),true);
+  assert.ok(previous.metadata.inspectorStyleContract.fields.includes('tablet:rowGap'));
+  execute(state,{type:'layout.preset.apply',payload:{nodeId:id,presetId:'modular-grid'}});
+  let node=activePage(state).nodes[id];
+  assert.equal(validateInspectorStyleContract(node),true,'server style contract must not reject preset application after gap edits');
+  assert.equal(node.responsive.tablet.rowGap,undefined);
+  assert.equal(node.responsive.tablet.columnGap,undefined);
+  assert.equal(node.responsive.tablet.width,'300px');
+  assert.equal(node.responsive.mobile.color,'#114488');
+  assert.equal(node.style.borderRadius,'4px');
+  assert.deepEqual(node.metadata.inspectorStyleContract.fields,['mobile:color','mobile:gridTemplateColumns','style:borderRadius','tablet:width']);
+  assert.deepEqual(activePage(state).nodes[childId],before.pages[before.activePageId].nodes[childId]);
+  const after=structuredClone(state.document);
+  execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
+  execute(state,{type:'history.redo'});assert.deepEqual(state.document,after);
+  assert.equal(validateInspectorStyleContract(activePage(state).nodes[id]),true);
 });

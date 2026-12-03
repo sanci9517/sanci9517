@@ -9,6 +9,7 @@ export type ElementContent=ListContent|TableContent|TextContent|GalleryContent;
 export declare const STRUCTURED_TYPES:readonly StructuredType[];
 export declare function isStructuredType(type:unknown):type is StructuredType;
 export declare function safeMediaUrl(value:unknown):string;
+export declare function safePublishedMediaUrl(value:unknown):string;
 export declare function createElementContent(type:StructuredType):ElementContent;
 export declare function normalizeElementContent(type:StructuredType,value:unknown):ElementContent;
 export declare function validateElementContent(type:StructuredType,value:unknown):string|null;

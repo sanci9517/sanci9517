@@ -1,7 +1,7 @@
-import {legacyMediaInspectorValues,legacyImagePresentation,legacyImageCaption} from '../core/legacy-media-source.js?v=20261125-forms-service-v1';
-import {safeMediaUrl} from '../core/element-content.js?v=20261125-forms-service-v1';
+import {legacyMediaInspectorValues,legacyImagePresentation,legacyImageCaption} from '../core/legacy-media-source.js?v=20261203-editor-functional-batch-v1';
+import {safeMediaUrl} from '../core/element-content.js?v=20261203-editor-functional-batch-v1';
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
-import {IMAGE_MIMES,mediaAssetPicker,setMediaAssetPickerSelection} from './element-content-controls.js?v=20261202-persistent-components-v1';
+import {IMAGE_MIMES,mediaAssetPicker,setMediaAssetPickerSelection} from './element-content-controls.js?v=20261203-editor-functional-batch-v1';
 
 export function renderLegacyMediaInspector(node,apply,{pending=()=>{}}={}){
  const model={...(node.props||{})},composition=createCompositionInputs(pending);
@@ -125,7 +125,11 @@ export function renderLegacyMediaInspector(node,apply,{pending=()=>{}}={}){
  const warning=(text,keys,{publicationOnly=false}={})=>{
   const message=document.createElement('p');
   if(!warningIds.has(text))warningIds.set(text,'legacy-media-validation-'+crypto.randomUUID());
-  message.id=warningIds.get(text);message.className='property-validation';message.setAttribute('role','status');if(publicationOnly)message.dataset.validationKind='publication';message.textContent=text;
+  message.id=warningIds.get(text);message.className='property-validation';message.setAttribute('role','status');
+  // These messages describe already persisted model values, not a pending
+  // composition/input candidate. Keep them visible and linked to fields, but
+  // do not trap the user on a legacy element when they select another layer.
+  message.dataset.validationKind=publicationOnly?'publication':'stored';message.textContent=text;
   for(const key of keys){
    const routeControl=section.querySelector(`[data-inspector-key="props.${key}"]`);
    if(!routeControl)continue;

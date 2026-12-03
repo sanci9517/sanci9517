@@ -6,7 +6,8 @@ import { providerFields,providerDefaults,providerIssue,providerHtml } from './au
 import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261202-editor-advanced-v1';
 import { validatedLinkHref } from './richtext-links.js?v=20261202-editor-advanced-v1';
 import { PAGE_ACTION_TIMER_DELAYS_MS, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261127-edt039-form-submit-registry-v1';
-import { safeContentDomId } from './element-content.js?v=20261125-forms-service-v1';
+import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl } from './element-content.js?v=20261203-editor-functional-batch-v1';
+import { effectiveAnchorId } from './accessibility.js?v=20261203-editor-functional-batch-v1';
 
 export const CONTENT_VERSION=1;
 const acceptedPublicFormSubmissions=new WeakSet();
@@ -90,29 +91,14 @@ export function safeMediaUrl(value){
   if(valid.startsWith('/')&&!valid.startsWith('//')&&!valid.startsWith('/\\'))return valid;
   const url=new URL(valid);if(url.protocol!=='https:')throw new Error('A médiaforrás csak HTTPS vagy belső útvonal lehet.');return valid;
 }
-// The authenticated Editor may preview /api/admin/media, but a public page
-// must never publish that private route. Decode repeatedly because old drafts
-// can contain nested percent-encoding and the request path may be normalized
-// by more than one layer before route matching.
+// Keep the authored HTTPS-only source rules, but share the same pathname
+// authorization guard with legacy/structured media and the backend.
 function isEditorOnlyMediaUrl(value){
-  if(typeof value!=='string'||!value.trim())return false;
-  try{
-    let path=new URL(value,'https://sanci.invalid').pathname;
-    for(let pass=0;pass<10;pass++){
-      // A decoded leading slash can turn /%2Fapi/... into //api/...; browsers
-      // normalize that form as a network-path reference, so treat any run of
-      // leading slashes as the private route boundary.
-      if(/^\/+api\/admin(?:\/|$)/i.test(path))return true;
-      const decoded=decodeURIComponent(path);
-      if(decoded===path)return false;
-      path=decoded;
-    }
-    return true;
-  }catch{return true}
+  const source=safeSrc(value);
+  return Boolean(source&&!sharedPublishedMediaUrl(source));
 }
 function safePublishedMediaUrl(value){
-  const source=safeSrc(value);
-  return source&&isEditorOnlyMediaUrl(source)?'':source;
+  return sharedPublishedMediaUrl(safeSrc(value));
 }
 export function normalizeContentField(definition,value){
   if(definition.type==='boolean'){if(typeof value!=='boolean')throw new Error('Logikai érték szükséges.');return value}
@@ -278,9 +264,8 @@ export function contentAttributes(node,{pageNodes=null}={}){
   const label=legacyLabel||trimmedText(p.ariaLabel)||trimmedText(a.label);
   if(label)attributes['aria-label']=String(label).slice(0,legacyLabel?250:160);
   if(node.type==='icon'){if(attributes['aria-label'])attributes.role='img';else attributes['aria-hidden']='true'}
-  const legacyAnchor=typeof a.anchorId==='string'&&/^[A-Za-z][A-Za-z0-9_-]{0,63}$/.test(a.anchorId)?a.anchorId:'';
-  if(legacyAnchor)attributes.id=legacyAnchor;
-  else if(typeof a.id==='string'&&/^[A-Za-z][\w-]{0,79}$/.test(a.id))attributes.id=a.id;
+  const anchor=effectiveAnchorId(node);
+  if(anchor)attributes.id=anchor;
   if(['en','hu','de','fr','es','it','pt','pl','ja','ko','zh'].includes(a.lang))attributes.lang=a.lang;
   if(a.decorative===true)attributes['aria-hidden']='true';
   if(pageNodes)Object.assign(attributes,pageInteractionAttributes(node,pageNodes));

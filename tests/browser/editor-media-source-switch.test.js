@@ -128,7 +128,7 @@ for(const width of [390,1366])test(`authored image/gallery/carousel/poster sourc
 test('failed source commits preserve companion controls and the next edit starts from the last successful row',async t=>{
  const f=await fixture(t,1366);
  const results=await f.editor.evaluate(async({document:original,pageId,ids})=>{
-  const {renderElementContentControls}=await import('/editor-v2/ui/element-content-controls.js?v=20261202-persistent-components-v1');const results=[];
+  const {renderElementContentControls}=await import('/editor-v2/ui/element-content-controls.js?v=20261203-editor-functional-batch-v1');const results=[];
   for(const type of ['image','gallery','carousel','video'])for(const mode of ['false','throw']){
    const node=structuredClone(original.pages[pageId].nodes[ids[type]]),before=structuredClone(node.props);let reject=true,lastPatch;
    const root=renderElementContentControls(node,{pending:()=>{},apply:patch=>{

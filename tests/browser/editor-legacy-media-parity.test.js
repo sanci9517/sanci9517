@@ -157,7 +157,9 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
       await canvasNode(ids[key]).evaluate(el=>el.click());
       if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
       await editor.getByRole('tab',{name:'Tartalom és szöveg'}).click();
+      assert.equal(await canvasNode(ids[key]).evaluate(el=>el.classList.contains('selected')),true,`${width}px: persisted warning does not prevent selecting ${key}`);
       const storedWarning=inspector.locator('.legacy-media-type-warning');await storedWarning.waitFor();
+      assert.equal(await storedWarning.getAttribute('data-validation-kind'),'stored');
       const mediaPickerAccessibility=await inspector.locator('.editor-media-picker').evaluateAll(pickers=>pickers.map(picker=>({role:picker.getAttribute('role'),labelledBy:picker.getAttribute('aria-labelledby'),labelText:document.getElementById(picker.getAttribute('aria-labelledby'))?.textContent.trim()})));
       const expectedPickerLabels=type==='image'?['Kép a Médiatárból']:type==='video'?['Videó a Médiatárból','Videó borítóképe a Médiatárból']:['Hang a Médiatárból'];
       assert.deepEqual(mediaPickerAccessibility.map(item=>item.labelText),expectedPickerLabels,`${type}: each media picker is named by a visible field label`);
@@ -192,9 +194,25 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
   const invalidSource=inspector.getByRole('textbox',{name:'Kép URL'});
   const invalidSourceWarning=inspector.locator('.property-validation[role="status"]:not(:empty)');
   assert.equal(await invalidSourceWarning.count(),1,'invalid URL is explained to the editor user');
-  const invalidSourceWarningId=await invalidSourceWarning.getAttribute('id');
+  let invalidSourceWarningId=await invalidSourceWarning.getAttribute('id');
   await assertDescribes(invalidSource,invalidSourceWarning,'invalid image URL');
   assert.equal(posts.length,0,'selecting and inspecting the node cannot persist or publish');
+  // A genuinely uncommitted invalid candidate must still prevent selection;
+  // unlike the pre-existing warning, dismissing it needs an explicit Escape.
+  await invalidSource.fill('//untrusted.invalid/transient.png');
+  assert.equal(await invalidSource.getAttribute('aria-invalid'),'true');
+  await canvasNode(ids.goodImage).evaluate(el=>el.click());
+  assert.equal(await canvasNode(ids.badImage).evaluate(el=>el.classList.contains('selected')),true,'invalid transient media input blocks a selection change');
+  assert.equal(await invalidSource.inputValue(),'//untrusted.invalid/transient.png','failed selection retains the pending candidate');
+  await invalidSource.press('Escape');
+  assert.equal(await invalidSource.inputValue(),'//untrusted.invalid/track.png','Escape restores the stored value without changing the model');
+  assert.equal(await invalidSource.getAttribute('aria-invalid'),null);
+  await canvasNode(ids.goodImage).evaluate(el=>el.click());
+  assert.equal(await canvasNode(ids.goodImage).evaluate(el=>el.classList.contains('selected')),true,'the stored warning alone no longer blocks selection');
+  await canvasNode(ids.badImage).evaluate(el=>el.click());
+  await invalidSourceWarning.waitFor();
+  assert.equal(await invalidSourceWarning.getAttribute('data-validation-kind'),'stored');
+  invalidSourceWarningId=await invalidSourceWarning.getAttribute('id');
   await inspector.getByRole('textbox',{name:'Kép URL'}).fill('/fixture.svg');
   await inspector.getByRole('textbox',{name:'Kép URL'}).press('Tab');
   await canvasNode(ids.badImage).locator('.media-preview img').waitFor();
@@ -603,7 +621,7 @@ test('legacy image video audio share guarded media URLs in Inspector Canvas and 
 
   assert.deepEqual(externalRequests,[],'invalid media are blocked at all viewport sizes');
   const recovery=await editor.evaluate(async()=>{
-    const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261202-persistent-components-v1');const results=[];
+    const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261203-editor-functional-batch-v1');const results=[];
     const playbackNodes=[
       {id:'historic-playback',type:'audio',props:{src:'/historic.mp3',controls:false}},
       {id:'versioned-playback',type:'audio',metadata:{editorContentVersion:1},props:{src:'/new.mp3',controls:false}}
@@ -668,7 +686,7 @@ test('legacy media source edits atomically switch URL and asset ID without stale
     ['image','src','assetId',imageId,'sample.png'],['video','src','assetId',videoId,'sample.webm'],['audio','src','assetId',audioId,'sample.wav'],['video','poster','posterAssetId',imageId,'sample.png']
   ]){
     await page.evaluate(async({type,srcKey,idKey,id})=>{
-      const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261202-persistent-components-v1');
+      const {renderLegacyMediaInspector}=await import('/editor-v2/ui/legacy-media-inspector.js?v=20261203-editor-functional-batch-v1');
       const old='/fixture-old.svg';
       const props={src:'/independent-source.webm',poster:'/independent-poster.svg',alt:'',caption:'Megőrzött képaláírás',controls:true,[srcKey]:old,[idKey]:id};
       window.__currentMediaProps=structuredClone(props);window.__mediaCommits=[];window.__rejectMedia=false;

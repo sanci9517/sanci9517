@@ -5,22 +5,22 @@
  * This is a new bounded data-only implementation, no upstream runtime/code.
  */
 import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261202-editor-advanced-v1';
-import {assertValidEditorDocument} from './validation.js?v=20261202-persistent-components-v1';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261202-persistent-components-v1';
-import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261202-persistent-components-v1';
+import {assertValidEditorDocument} from './validation.js?v=20261203-editor-functional-batch-v1';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261203-editor-functional-batch-v1';
+import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261203-editor-functional-batch-v1';
 import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js';
-import {STYLE_MAP} from './canvas-engine.js?v=20261202-persistent-components-v1';
-import {listProperties} from './property-registry.js?v=20261202-editor-advanced-v1';
-import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261202-editor-advanced-v1';
-import {normalizeAccessibility} from './accessibility.js';
+import {STYLE_MAP} from './canvas-engine.js?v=20261203-editor-functional-batch-v1';
+import {listProperties} from './property-registry.js?v=20261203-editor-functional-batch-v1';
+import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261203-editor-functional-batch-v1';
+import {normalizeAccessibility} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {normalizeFormAppearance} from './form-appearance.js?v=20261202-editor-advanced-v1';
 import {normalizeDividerStyle} from './decorative-elements.js';
-import {normalizeCardContent} from './card-content.js?v=20261118-d02-card-cta-recovery-v1';
+import {normalizeCardContent} from './card-content.js?v=20261203-editor-functional-batch-v1';
 import {normalizeCountdownContent} from './countdown-content.js';
 import {normalizeSocialLinks} from './social-links.js';
 import {normalizeEmbedContent} from './creator-embed.js?v=20261202-editor-advanced-v1';
 import {validatedLinkHref} from './richtext-links.js?v=20261202-editor-advanced-v1';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261202-editor-advanced-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261203-editor-functional-batch-v1';
 
 export const LIBRARY_SNAPSHOT_MAX_BYTES=160_000;
 const SNAPSHOT_FORMAT='sanci-editor-detached-block', CLIPBOARD_FORMAT='sanci-editor-node-clipboard';

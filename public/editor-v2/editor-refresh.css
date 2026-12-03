@@ -962,3 +962,18 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 .content-repeater-actions{display:flex;flex-wrap:wrap;gap:6px;margin-block:6px}
 .content-repeater-actions>button{min-width:44px;min-height:36px;padding:6px 8px;max-width:100%;white-space:normal}
 @media(max-width:850px){.content-repeater-actions>button,.structured-actions>button{min-height:44px;touch-action:manipulation}}
+
+/* EDT-015: native keyboard/touch filters and bounded recent insertion shortcuts. */
+.element-filters {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 8px;align-items:center;margin:0 9px 8px;color:var(--editor-text);font-size:13px}
+.element-filters > label:first-child {grid-column:1/-1;color:var(--editor-muted)}
+.element-filters > select {grid-column:1/-1;min-width:0;width:100%;min-height:44px;background:var(--editor-surface);color:var(--editor-text);border:1px solid var(--editor-line);border-radius:8px;padding:8px}
+.element-hide-planned {display:flex;align-items:center;gap:6px;min-height:44px;min-width:0;line-height:1.35;overflow-wrap:anywhere;cursor:pointer}
+.element-hide-planned input {width:18px;height:18px;flex-shrink:0;accent-color:var(--accent)}
+#clearElementFilters,.element-recent-heading button {min-height:44px;padding:6px 9px;font-size:12px;border:1px solid var(--editor-line);border-radius:8px;color:var(--editor-text);background:var(--editor-surface);white-space:normal}
+.element-recent {margin:0 8px 8px;padding:6px;border:1px solid var(--editor-line);border-radius:9px;background:var(--editor-surface)}
+.element-recent[hidden] {display:none}
+.element-recent-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 4px;color:var(--editor-text);font-size:13px}
+.element-recent-list {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr));gap:4px;padding-top:4px}
+.element-recent-shortcut {display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:4px;min-width:0;min-height:44px;border:1px solid var(--editor-line);border-radius:7px;background:var(--editor-raised);color:var(--editor-text);text-align:left;padding:7px 8px;font-size:12px;overflow-wrap:anywhere}
+.element-recent-shortcut:disabled {opacity:.55;cursor:not-allowed}
+@media (max-width:420px) {.element-filters {grid-template-columns:minmax(0,1fr)}.element-filters #clearElementFilters {width:100%}}

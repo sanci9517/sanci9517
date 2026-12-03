@@ -6,28 +6,28 @@
  */
 
 import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261202-editor-advanced-v1';
-import { assertValidEditorDocument } from './validation.js?v=20261202-persistent-components-v1';
-import { activePage, clearSelection, setSelection } from './state.js?v=20261202-persistent-components-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261203-editor-functional-batch-v1';
+import { activePage, clearSelection, setSelection } from './state.js?v=20261203-editor-functional-batch-v1';
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js';
-import {isStructuredType,createElementContent,normalizeElementContent} from './element-content.js?v=20261125-forms-service-v1';
+import {isStructuredType,createElementContent,normalizeElementContent} from './element-content.js?v=20261203-editor-functional-batch-v1';
 import {defaultDividerStyle,normalizeDividerStyle} from './decorative-elements.js';
-import {defaultCardContent,normalizeCardContent} from './card-content.js?v=20261118-d02-card-cta-recovery-v1';
+import {defaultCardContent,normalizeCardContent} from './card-content.js?v=20261203-editor-functional-batch-v1';
 import {defaultCountdownContent} from './countdown-content.js';
 import {defaultSocialLinks} from './social-links.js';
 import {defaultEmbedContent} from './creator-embed.js?v=20261202-editor-widgets-v1';
 import {defaultCodeSnippet} from './code-snippet.js';
-import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261202-persistent-components-v1';
-import {normalizeAccessibility,remapDuplicateAnchors} from './accessibility.js';
-import {normalizeStatePatch} from './state-styles.js?v=20261202-editor-advanced-v1';
-import { applyStyleSnapshot } from './style-snapshot.js?v=20261202-editor-advanced-v1';
-import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261202-persistent-components-v1';
+import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261203-editor-functional-batch-v1';
+import {normalizeAccessibility,remapDuplicateAnchors} from './accessibility.js?v=20261203-editor-functional-batch-v1';
+import {normalizeStatePatch} from './state-styles.js?v=20261203-editor-functional-batch-v1';
+import { applyStyleSnapshot } from './style-snapshot.js?v=20261203-editor-functional-batch-v1';
+import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261203-editor-functional-batch-v1';
 import {VISIBILITY_DEVICES,normalizeVisibility} from './visibility.js';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261122-edt024-responsive-prototype-safety-v1';
-import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261202-editor-advanced-v1';
-import {getElementContentProfileMetadata} from './content-profiles.js?v=20261202-persistent-components-v1';
+import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261203-editor-functional-batch-v1';
+import {getElementContentProfileMetadata} from './content-profiles.js?v=20261203-editor-functional-batch-v1';
 import {isNodeClipboardForPage} from './node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
-import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261202-persistent-components-v1';
-import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState} from './component-instances.js?v=20261202-persistent-components-v1';
+import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261203-editor-functional-batch-v1';
+import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState} from './component-instances.js?v=20261203-editor-functional-batch-v1';
 
 function requirePage(state) {
   const page = activePage(state);
@@ -77,11 +77,43 @@ function collectDescendants(page, nodeId, result = new Set()) {
   return result;
 }
 
+// Deletion and duplication affect the complete subtree, not just its root.
+// A locked descendant must not be deleted indirectly or copied through the
+// duplicate command while the equivalent clipboard operation rejects it.
+function findLockedNode(page, nodeId) {
+  const pending = [nodeId], visited = new Set();
+  while (pending.length) {
+    const id = pending.pop();
+    if (visited.has(id)) continue;
+    visited.add(id);
+    const node = getNode(page, id);
+    if (!node) continue;
+    if (node.locked) return node;
+    pending.push(...node.children);
+  }
+  return null;
+}
+export function containsLockedNode(page, nodeId) {
+  return Boolean(findLockedNode(page, nodeId));
+}
+function requireUnlockedSubtree(page, nodeId) {
+  const locked = findLockedNode(page, nodeId);
+  if (locked) throw new Error(`Cannot modify a subtree containing a locked node: ${locked.id}`);
+}
+
 function detachPageActionsTargeting(page, targetIds) {
+  const updates = [];
   for (const node of Object.values(page.nodes)) {
     if (targetIds.has(node.id) || !Array.isArray(node.interactions)) continue;
-    node.interactions = node.interactions.filter((action) => !targetIds.has(action?.targetId));
+    const filtered = node.interactions.filter((action) => !targetIds.has(action?.targetId));
+    if (filtered.length === node.interactions.length) continue;
+    // Referential-integrity cleanup is itself a model mutation. Reject the
+    // operation rather than silently editing a locked surviving action source.
+    if (node.locked) throw new Error(`Cannot remove a page action from locked node: ${node.id}`);
+    requireUnlockedAncestors(page,node);
+    updates.push([node,filtered]);
   }
+  for (const [node,filtered] of updates) node.interactions=filtered;
 }
 function removeFromParent(page, nodeId) {
   const node = page.nodes[nodeId];
@@ -226,7 +258,7 @@ if(authored&&CONTENT_TYPES.includes(type))Object.assign(nodeProps,normalizeAutho
   'responsive.set': (state, { nodeId, device = 'desktop', patch = {} } = {}) => commit(state,{type:'responsive.set',payload:{nodeId,device,patch:structuredClone(patch)}},(draft)=>{const {page,node}=requireNode(draft,nodeId);if(!['desktop','tablet','mobile'].includes(device))throw new Error(`Invalid responsive device: ${device}`);const entries=Object.entries(patch);if(!entries.every(([key])=>isSafeResponsivePropertyKey(key)))throw new Error('Invalid responsive property key');trackInspectorStylePatch(node,device,patch);const next={...(node.responsive[device]??{})};for(const [key,value] of entries){if(value===undefined||value===null||value==='')delete next[key];else next[key]=structuredClone(value)}node.responsive[device]=next;markRootAppearance(page,node);bumpRevision(draft.document)}),
   'element.visibility.set': (state, { nodeId, device = 'desktop', visible = true } = {}) => commit(state,{type:'element.visibility.set',payload:{nodeId,device,visible}},(draft)=>{const {page,node}=requireNode(draft,nodeId);if(!VISIBILITY_DEVICES.includes(device))throw new Error(`Invalid responsive device: ${device}`);if(node.id===page.rootId)throw new Error('Root visibility is not editable');node.visibility={...normalizeVisibility(node.visibility),[device]:Boolean(visible)};bumpRevision(draft.document)}),
   'element.lock.set': (state, { nodeId, locked = true } = {}) => commit(state,{type:'element.lock.set',payload:{nodeId,locked}},(draft)=>{const {node}=requireNode(draft,nodeId,{allowLocked:true});node.locked=Boolean(locked);bumpRevision(draft.document)}),
-  'element.duplicate': (state, { nodeId, parentId, index } = {}) => commit(state,{type:'element.duplicate',payload:{nodeId,parentId,index}},(draft)=>{const page=requirePage(draft);const {node}=requireNode(draft,nodeId);const sourceIds=[...collectDescendants(page,nodeId)];const usedAnchors=new Set(Object.values(page.nodes).map(n=>n.accessibility?.anchorId).filter(Boolean));const idMap=new Map(sourceIds.map((id)=>[id,createNode('custom').id]));const newRootId=idMap.get(nodeId);const targetParent=getNode(page,parentId??node.parentId??page.rootId);if(!targetParent||!canContain(targetParent,node.type))throw new Error('Invalid duplicate target');if(targetParent.locked)throw new Error(`Cannot duplicate into locked node: ${targetParent.id}`);requireUnlockedAncestors(page,targetParent);for(const sourceId of sourceIds){const source=page.nodes[sourceId];const copy=structuredClone(source);if(isLinkedComponentInstance(copy))copy.component=null;copy.id=idMap.get(sourceId);copy.parentId=sourceId===nodeId?targetParent.id:idMap.get(source.parentId);copy.children=source.children.map((childId)=>idMap.get(childId));copy.name=`${source.name} másolat`;if(copy.accessibility?.anchorId){const base=String(copy.accessibility.anchorId).slice(0,48);let next=`${base}-copy`;let i=2;while(usedAnchors.has(next)){next=`${base}-copy-${i++}`};copy.accessibility={...copy.accessibility,anchorId:next};usedAnchors.add(next)}page.nodes[copy.id]=copy}const copies=[...idMap.values()].map(id=>page.nodes[id]);remapInternalPageActionTargets(copies,idMap);remapDuplicateAnchors(copies,page.nodes);insertChild(targetParent,newRootId,index);setSelection(draft,[newRootId],newRootId);bumpRevision(draft.document)}),
+  'element.duplicate': (state, { nodeId, parentId, index } = {}) => commit(state,{type:'element.duplicate',payload:{nodeId,parentId,index}},(draft)=>{const page=requirePage(draft);const {node}=requireNode(draft,nodeId);if(node.id===page.rootId)throw new Error('Root cannot be duplicated');requireUnlockedSubtree(page,nodeId);const sourceIds=[...collectDescendants(page,nodeId)];const idMap=new Map(sourceIds.map((id)=>[id,createNode('custom').id]));const newRootId=idMap.get(nodeId);const targetParent=getNode(page,parentId??node.parentId??page.rootId);if(!targetParent||!canContain(targetParent,node.type))throw new Error('Invalid duplicate target');if(targetParent.locked)throw new Error(`Cannot duplicate into locked node: ${targetParent.id}`);requireUnlockedAncestors(page,targetParent);for(const sourceId of sourceIds){const source=page.nodes[sourceId];const copy=structuredClone(source);if(isLinkedComponentInstance(copy))copy.component=null;copy.id=idMap.get(sourceId);copy.parentId=sourceId===nodeId?targetParent.id:idMap.get(source.parentId);copy.children=source.children.map((childId)=>idMap.get(childId));copy.name=`${source.name} másolat`;page.nodes[copy.id]=copy}const copies=[...idMap.values()].map(id=>page.nodes[id]);remapInternalPageActionTargets(copies,idMap);remapDuplicateAnchors(copies,page.nodes);insertChild(targetParent,newRootId,index);setSelection(draft,[newRootId],newRootId);bumpRevision(draft.document)}),
   'element.paste': (state, { clipboard, parentId, index } = {}) => commit(state,{type:'element.paste',payload:{pageId:clipboard?.pageId,rootIds:[...(clipboard?.rootIds??[])]}},(draft)=>{
     const page=requirePage(draft);
     if(!isNodeClipboardForPage(clipboard,page.id,draft.document.siteId))throw new Error('Az elemvágólap csak ugyanazon webhely oldalain használható.');
@@ -263,9 +295,9 @@ if(authored&&CONTENT_TYPES.includes(type))Object.assign(nodeProps,normalizeAutho
     remapDuplicateAnchors(copies,page.nodes);
     const pastedRoots=roots.map(id=>idMap.get(id));setSelection(draft,pastedRoots,pastedRoots.at(-1));bumpRevision(draft.document);
   }),
-  'element.delete': (state, { nodeId } = {}) => commit(state,{type:'element.delete',payload:{nodeId}},(draft)=>{const page=requirePage(draft);const {node}=requireNode(draft,nodeId);if(node.id===page.rootId)throw new Error('Root cannot be deleted');if(node.parentId)requireUnlockedParent(page,node.parentId,'remove');const descendants=collectDescendants(page,nodeId);detachPageActionsTargeting(page,descendants);removeFromParent(page,nodeId);for(const id of descendants)delete page.nodes[id];draft.selection.ids=draft.selection.ids.filter((id)=>!descendants.has(id));if(descendants.has(draft.selection.primaryId))draft.selection.primaryId=draft.selection.ids.at(-1)??null;bumpRevision(draft.document)}),
+  'element.delete': (state, { nodeId } = {}) => commit(state,{type:'element.delete',payload:{nodeId}},(draft)=>{const page=requirePage(draft);const {node}=requireNode(draft,nodeId);if(node.id===page.rootId)throw new Error('Root cannot be deleted');if(node.parentId)requireUnlockedParent(page,node.parentId,'remove');requireUnlockedSubtree(page,nodeId);const descendants=collectDescendants(page,nodeId);detachPageActionsTargeting(page,descendants);removeFromParent(page,nodeId);for(const id of descendants)delete page.nodes[id];draft.selection.ids=draft.selection.ids.filter((id)=>!descendants.has(id));if(descendants.has(draft.selection.primaryId))draft.selection.primaryId=draft.selection.ids.at(-1)??null;bumpRevision(draft.document)}),
   'hierarchy.group': (state, { nodeIds } = {}) => commit(state,{type:'hierarchy.group',payload:{nodeIds:[...(nodeIds??state.selection.ids)]}},(draft)=>{const page=requirePage(draft);const ids=[...new Set(Array.isArray(nodeIds)?nodeIds:draft.selection.ids)];if(ids.length<2)throw new Error('Group requires at least two nodes');const nodes=ids.map((id)=>{const node=getNode(page,id);if(!node)throw new Error(`Node not found: ${id}`);if(node.id===page.rootId)throw new Error('Root cannot be grouped');if(node.locked)throw new Error(`Node is locked: ${id}`);requireUnlockedAncestors(page,node);return node});const parentId=nodes[0].parentId;if(!parentId)throw new Error('Selected nodes must share a parent');const parent=getNode(page,parentId);if(!parent||!canContain(parent,'group'))throw new Error('Invalid group parent');if(parent.locked)throw new Error(`Cannot group children of locked node: ${parent.id}`);requireUnlockedAncestors(page,parent);if(nodes.some((node)=>node.parentId!==parentId))throw new Error('Selected nodes must share the same parent');const selected=new Set(ids);const orderedIds=parent.children.filter((id)=>selected.has(id));if(orderedIds.length!==ids.length)throw new Error('Invalid group selection');const firstIndex=parent.children.indexOf(orderedIds[0]);const group=createNode('group',{name:'Csoport',parentId:parent.id,children:[...orderedIds]});page.nodes[group.id]=group;parent.children=parent.children.filter((id)=>!selected.has(id));insertChild(parent,group.id,firstIndex);for(const nodeId of orderedIds)page.nodes[nodeId].parentId=group.id;setSelection(draft,[group.id],group.id);bumpRevision(draft.document)}),
-  'hierarchy.ungroup': (state, { nodeId } = {}) => commit(state,{type:'hierarchy.ungroup',payload:{nodeId:nodeId??state.selection.primaryId}},(draft)=>{const page=requirePage(draft);const targetId=nodeId??draft.selection.primaryId;if(!targetId)throw new Error('Ungroup requires a selected group');const group=getNode(page,targetId);if(!group)throw new Error(`Node not found: ${targetId}`);if(group.type!=='group')throw new Error('Ungroup requires a GROUP node');if(group.locked)throw new Error(`Node is locked: ${targetId}`);if(!group.parentId)throw new Error('Group has no parent');const parent=requireUnlockedParent(page,group.parentId,'ungroup');const childIds=[...group.children];const children=childIds.map((childId)=>{const child=getNode(page,childId);if(!child)throw new Error(`Node not found: ${childId}`);if(child.locked)throw new Error(`Node is locked: ${childId}`);return child});const groupIndex=parent.children.indexOf(group.id);if(groupIndex<0)throw new Error('Group is not present in its parent');parent.children=parent.children.filter((id)=>id!==group.id);for(const child of children)child.parentId=parent.id;parent.children.splice(groupIndex,0,...childIds);delete page.nodes[group.id];setSelection(draft,childIds,childIds.at(-1)??null);bumpRevision(draft.document)}),
+  'hierarchy.ungroup': (state, { nodeId } = {}) => commit(state,{type:'hierarchy.ungroup',payload:{nodeId:nodeId??state.selection.primaryId}},(draft)=>{const page=requirePage(draft);const targetId=nodeId??draft.selection.primaryId;if(!targetId)throw new Error('Ungroup requires a selected group');const group=getNode(page,targetId);if(!group)throw new Error(`Node not found: ${targetId}`);if(group.type!=='group')throw new Error('Ungroup requires a GROUP node');if(group.locked)throw new Error(`Node is locked: ${targetId}`);if(!group.parentId)throw new Error('Group has no parent');const parent=requireUnlockedParent(page,group.parentId,'ungroup');const childIds=[...group.children];const children=childIds.map((childId)=>{const child=getNode(page,childId);if(!child)throw new Error(`Node not found: ${childId}`);if(child.locked)throw new Error(`Node is locked: ${childId}`);return child});const groupIndex=parent.children.indexOf(group.id);if(groupIndex<0)throw new Error('Group is not present in its parent');detachPageActionsTargeting(page,new Set([group.id]));parent.children=parent.children.filter((id)=>id!==group.id);for(const child of children)child.parentId=parent.id;parent.children.splice(groupIndex,0,...childIds);delete page.nodes[group.id];setSelection(draft,childIds,childIds.at(-1)??null);bumpRevision(draft.document)}),
   'hierarchy.reparent': (state, { nodeId, parentId, index } = {}) => commit(state,{type:'hierarchy.reparent',payload:{nodeId,parentId,index}},(draft)=>{const page=requirePage(draft);const {node}=requireNode(draft,nodeId);const newParent=getNode(page,parentId);if(!newParent||!canContain(newParent,node.type))throw new Error('Invalid reparent target');if(newParent.locked)throw new Error(`Cannot reparent into locked node: ${newParent.id}`);requireUnlockedAncestors(page,newParent);if(node.id===page.rootId)throw new Error('Root cannot be reparented');if(node.parentId)requireUnlockedParent(page,node.parentId,'reparent from');let cursor=newParent;while(cursor){if(cursor.id===node.id)throw new Error('Cannot reparent a node into its own descendant');cursor=cursor.parentId?page.nodes[cursor.parentId]:null}removeFromParent(page,nodeId);node.parentId=newParent.id;insertChild(newParent,nodeId,index);bumpRevision(draft.document)}),
   'hierarchy.reorder': (state, { nodeId, index } = {}) => commit(state,{type:'hierarchy.reorder',payload:{nodeId,index}},(draft)=>{const page=requirePage(draft);const {node}=requireNode(draft,nodeId);if(!node.parentId)throw new Error('Node has no reorderable parent');const parent=requireUnlockedParent(page,node.parentId,'reorder');removeFromParent(page,nodeId);insertChild(parent,nodeId,index);bumpRevision(draft.document)}),
   'history.undo': (state) => { const entry=state.history.past.pop(); if(!entry)return state; state.history.future.push(entry); state.document=cloneDocument(entry.before); if(entry.selectionBefore)setSelection(state,entry.selectionBefore.ids,entry.selectionBefore.primaryId);else setSelection(state,state.selection.ids,state.selection.primaryId); state.persistence.dirty=true; return state; },

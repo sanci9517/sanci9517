@@ -1,5 +1,6 @@
 // Canonical static Card content. This does not introduce a second CMS or shop.
 // Explicitly authored cards opt in; legacy layout cards retain their behavior.
+import {safePublishedMediaUrl} from './element-content.js?v=20261203-editor-functional-batch-v1';
 export const CARD_VARIANTS=Object.freeze(['solid','outline','glass']);
 const ASSET_ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 export function cardImageSrc(content,{editor=false}={}){
@@ -13,15 +14,8 @@ const safeUrl=(raw,{image=false}={})=>{
  const value=raw.trim();
  if([...value].some(ch=>{const n=ch.charCodeAt(0);return n<32||n===127||n===92})||value.startsWith('//'))return false;
  if(!image&&value.startsWith('#')&&value.length>1)return true;
- if(value.startsWith('/')&&!value.startsWith('//')){
-  if(image){
-   try{
-    const path=decodeURIComponent(new URL(value,'https://card-image.invalid').pathname);
-    if(/^\/api\/admin(?:\/|$)/i.test(path))return false;
-   }catch{return false}
-  }
-  return true;
- }
+ if(image&&!safePublishedMediaUrl(value))return false;
+ if(value.startsWith('/')&&!value.startsWith('//'))return true;
  try{const url=new URL(value);return (image?url.protocol==='https:':['http:','https:'].includes(url.protocol))&&!url.username&&!url.password;}
  catch{return false}
 };

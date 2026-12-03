@@ -1,25 +1,25 @@
 import {activateLiveContent} from '../editor-v2/core/authored-live-content.js?v=20261202-persistent-components-v1';
 /* Sanci9517 canonical public Page Model renderer — Editor v2 compatible. */
-import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText } from "../editor-v2/core/canvas-engine.js?v=20261202-persistent-components-v1";
+import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText } from "../editor-v2/core/canvas-engine.js?v=20261203-editor-functional-batch-v1";
 import { isAllowlistedMotionStyle, motionTriggerForStyle } from "../editor-v2/core/motion-style.js?v=20261123-edt040-in-view-motion-v1";
 import { RICH_TEXT_FONT_FAMILIES } from "../editor-v2/core/schema.js?v=20261202-editor-advanced-v1";
 import { resolveRichTextLinkTarget } from "../editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1";
-import { LAYOUT_TYPES, isManagedLayout } from "../editor-v2/core/layout-presets.js?v=20261202-persistent-components-v1";
-import {isStructuredType,renderElementContent,activateStructuredContent,safeMediaUrl} from "../editor-v2/core/element-content.js?v=20261125-d06-structured-accordion-behavior-v1";
-import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from "../editor-v2/core/legacy-media-source.js?v=20261125-forms-service-v1";
+import { LAYOUT_TYPES, isManagedLayout } from "../editor-v2/core/layout-presets.js?v=20261203-editor-functional-batch-v1";
+import {isStructuredType,renderElementContent,activateStructuredContent,safeMediaUrl,safePublishedMediaUrl} from "../editor-v2/core/element-content.js?v=20261203-editor-functional-batch-v1";
+import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from "../editor-v2/core/legacy-media-source.js?v=20261203-editor-functional-batch-v1";
 import {iconById} from "../editor-v2/core/icon-options.js";
 import {normalizeDividerStyle} from "../editor-v2/core/decorative-elements.js";
-import {normalizeCardContent,cardImageSrc} from "../editor-v2/core/card-content.js?v=20261118-d02-card-cta-recovery-v1";
+import {normalizeCardContent,cardImageSrc} from "../editor-v2/core/card-content.js?v=20261203-editor-functional-batch-v1";
 import {renderCountdownContent,activateCountdowns} from "../editor-v2/core/countdown-content.js?v=20261116-countdown-malformed-text-fallback-v1";
 import {renderSocialLinksHtml} from "../editor-v2/core/social-links.js";
 import {renderEmbedHtml,activateEmbeds} from "../editor-v2/core/creator-embed.js?v=20261202-editor-widgets-v1";
 import {renderCodeSnippet,activateCodeBlocks} from "../editor-v2/core/code-snippet.js";
-import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261202-persistent-components-v1";
+import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261203-editor-functional-batch-v1";
 import {defaultTokens,applyTokenVariables} from "../editor-v2/core/design-tokens.js";
 import {isVisibleOnDevice,collectVisibleDescendants,safeNodeChildIds} from "../editor-v2/core/visibility.js?v=20261112-safe-node-children";
-import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261202-editor-advanced-v1";
+import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261203-editor-functional-batch-v1";
 import {currentBudapestMonday,shiftScheduleWeek,renderScheduleWeek} from "../editor-v2/core/schedule-week.js";
-import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261202-editor-advanced-v1";
+import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261203-editor-functional-batch-v1";
 import {decorateSanciShowcase} from "./sanci-showcase.js?v=20261116-home-live-artwork-v1";
 (()=>{
  const reducedMotionQuery=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
@@ -28,7 +28,7 @@ import {decorateSanciShowcase} from "./sanci-showcase.js?v=20261116-home-live-ar
  // to media that has not yet passed the separate Publish gate.
  const previewMedia = new URL(location.href).searchParams.get('preview') === '1';
  const esc=v=>{const text=v===null||v===undefined||typeof v==='object'?'':String(v);return text.replace(/[&<>\"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))};
- const safeUrl=v=>{const raw=safeMediaUrl(v);if(!raw)return '';try{return new URL(raw,location.origin).href}catch{return''}};
+ const safeUrl=v=>{const raw=previewMedia?safeMediaUrl(v):safePublishedMediaUrl(v);if(!raw)return '';try{return new URL(raw,location.origin).href}catch{return''}};
  const safeRichUrl=v=>{const raw=typeof v==='string'?v.trim():'';if(!raw||/[\u0000-\u001f\u007f\\]/.test(raw)||raw.startsWith('//'))return'';if(raw.startsWith('#')&&raw.length>1)return raw;if(raw.startsWith('/')&&!raw.startsWith('//'))return raw;try{const u=new URL(raw);return !u.username&&!u.password&&['http:','https:','mailto:'].includes(u.protocol)?raw:''}catch{return''}};
  const sanci={live:['🔴','Twitch Live','Élő adás állapota'],twitch:['🎮','Twitch Player','Twitch élő közvetítés'],youtube:['▶️','YouTube','Videók és feltöltések'],tiktok:['♪','TikTok','Rövid klipek és tartalmak'],discord:['👥','Discord','Közösség és beszélgetés'],schedule:['📅','Menetrend','Következő adások és időpontok'],streamcount:['📊','Stream statisztika','Aktuális adásstatisztikák'],followers:['👤','Követők','Követőszám'],subs:['⭐','Feliratkozók','Feliratkozói információk'],vod:['🎥','VOD','Korábbi adások'],support:['🤝','Támogatás','A csatorna támogatási lehetőségei'],community:['👥','Közösség','Csatlakozz a Sanci9517 közösséghez'],gamecard:['🎮','Játékkártya','Kiemelt játék'],gamelist:['🕹️','Játéklista','Játszott és tervezett játékok']};
  function sanciBlock(n){const d=sanci[n.type]||['✦',n.name||n.type,'Sanci9517 tartalom'];const text=n.props?.text&&n.props.text!==n.name?n.props.text:'';return `<div class="visual-sanci-icon">${d[0]}</div><div class="visual-sanci-copy"><strong>${esc(text||d[1])}</strong><span>${esc(d[2])}</span></div>`}
@@ -127,7 +127,11 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
  return `<article class="visual-editor-node visual-card visual-card-${cfg.variant}" style="${st}">${media}<h3 class="visual-card-title">${esc(cfg.title)}</h3>${description}${children()}${action}</article>`;
 }if(n.type==='badge')return `<span class="visual-editor-node visual-badge" style="${st}">${esc(p.text??'')}</span>`;
  if(n.type==='quote')return `<blockquote class="visual-editor-node visual-quote" style="${st}"><p>${esc(p.text??'')}</p>${p.attribution?`<footer><cite>${esc(p.attribution)}</cite></footer>`:''}</blockquote>`;
- if(n.type==='icon'){const icon=iconById(p.icon);return `<span class="visual-editor-node visual-icon" role="img" aria-label="${esc(p.label||icon.label)}" style="${st}">${icon.glyph}</span>`;}
+ if(n.type==='icon'){
+  const icon=iconById(p.icon),name=contentAttributes(n)['aria-label']||(typeof p.label==='string'&&p.label.trim())||icon.label;
+  const semantics=n.accessibility?.decorative===true?' aria-hidden="true"':` role="img" aria-label="${esc(name)}"`;
+  return `<span class="visual-editor-node visual-icon"${semantics} style="${st}">${icon.glyph}</span>`;
+ }
  if(n.type==='heading'){const level=Number.isInteger(p.level)&&p.level>=1&&p.level<=6?p.level:2;return `<h${level} class="visual-editor-node visual-heading" style="${st}">${t}</h${level}>`}if(n.type==='richtext')return `<div class="visual-editor-node visual-text visual-richtext" style="${st}">${p.richText?richTextHtml(p.richText):t}</div>`;if(n.type==='text')return `<div class="visual-editor-node visual-text" style="${st}">${t}</div>`;if(['button','submit'].includes(n.type)){const u=safeRichUrl(p.url||p.href);const blank=Boolean(p.newWindow);return u?`<a class="visual-editor-node visual-button" style="${st}" href="${esc(u)}"${blank?' target="_blank" rel="noopener noreferrer"':''}>${t}</a>`:`<div class="visual-editor-node visual-button" style="${st}">${t}</div>`}if(n.type==='link'){const u=safeRichUrl(p.url||p.href);const blank=Boolean(p.newWindow);return u?`<a class="visual-editor-node visual-button" style="${st}" href="${esc(u)}"${blank?' target="_blank" rel="noopener noreferrer"':''}>${t}</a>`:`<div class="visual-editor-node visual-text" style="${st}">${t}</div>`}if(n.type==='image'){
   const u=safeUrl(legacyImageSource(p,{editor:previewMedia})),cfg=legacyImagePresentation(p),caption=legacyImageCaption(p);
   if(!u)return `<div class="visual-editor-node visual-card" style="${st}">Kép</div>`;
@@ -182,6 +186,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   if(!isAuthoredContent(node)){
    const attrs=contentAttributes(node);
    for(const key of ['id','aria-label','lang']){
+    if(key==='aria-label'&&node.type==='icon'&&node.accessibility?.decorative===true)continue;
     const value=attrs[key];if(value===undefined)continue;
     const opening=html.match(/^<[a-z0-9]+\b[^>]*>/i)?.[0]||'';
     if([...opening.matchAll(/\s([^\s=/>]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?/g)].some(match=>match[1].toLowerCase()===key))continue;

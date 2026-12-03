@@ -1,9 +1,9 @@
-import {hasContentProfile} from './core/content-profiles.js?v=20261202-persistent-components-v1';
+import {hasContentProfile} from './core/content-profiles.js?v=20261203-editor-functional-batch-v1';
 import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261202-editor-advanced-v1';
-import {instantiateEditorTemplate,listEditorTemplates,filterEditorTemplates} from './core/editor-templates.js?v=20261203-template-discovery-v1';
-import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261202-persistent-components-v1';
-import {execute,executeCoalesced,executeBatch} from './core/commands.js?v=20261202-persistent-components-v1';
-import {applyNodeStyle,getNodeGeometry,resolveNodeStyle} from './core/canvas-engine.js?v=20261202-persistent-components-v1';
+import {instantiateEditorTemplate,listEditorTemplates,filterEditorTemplates} from './core/editor-templates.js?v=20261203-editor-functional-batch-v1';
+import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261203-editor-functional-batch-v1';
+import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261203-editor-functional-batch-v1';
+import {applyNodeStyle,getNodeGeometry,resolveNodeStyle} from './core/canvas-engine.js?v=20261203-editor-functional-batch-v1';
 import {motionTriggerForStyle} from './core/motion-style.js?v=20261123-edt040-in-view-motion-v1';
 import {computeCanvasMinHeight} from './core/canvas-extent.js';
 import {measureCanvasWorkspace} from './core/canvas-workspace.js';
@@ -13,57 +13,57 @@ import {diagnostics} from './diagnostics.js?v=20261119-edt042-safe-export-v2';
 import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restoreSelectionOffsets,getSelectionOffsets,transformRichTextBlockTypes} from './core/richtext-engine.js?v=20261202-editor-advanced-v1';
 import {renderSchedulePreview} from './core/schedule-preview.js';
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js';
-import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261202-editor-advanced-v1';
-import {renderPropertyInput} from './ui/property-controls.js?v=20261202-persistent-components-v1';
+import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261203-editor-functional-batch-v1';
+import {renderPropertyInput} from './ui/property-controls.js?v=20261203-editor-functional-batch-v1';
 import {renderSelectionBreadcrumb} from './ui/selection-breadcrumb.js?v=20261202-editor-advanced-v1';
 import {mountCommandPalette} from './ui/command-palette.js?v=20261201-edt039-command-palette-v1';
-import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261202-editor-advanced-v1';
+import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261203-editor-functional-batch-v1';
 import {describeResponsiveOrigin} from './ui/responsive-origin.js';
 import {responsiveGroupResetActions} from './ui/responsive-group-reset.js';
 import {normalizePaletteFavoriteTypes,readPaletteFavoriteTypes,togglePaletteFavoriteType,writePaletteFavoriteTypes} from './ui/palette-preferences.js?v=20261121-edt044-account-preferences-v1';
 import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261202-editor-advanced-v1';
 import {initialPageId,rememberPageId,requestedPageId} from './core/page-url.js';
-import {getElementCapability} from './core/capability-matrix.js?v=20261202-persistent-components-v1';
-import {listEditorBlocks,captureEditorBlock} from './core/editor-blocks.js?v=20261202-persistent-components-v1';
-import {compareLibraryInstance,getLibraryInstanceState,validateLibrarySnapshot} from './core/component-instances.js?v=20261202-persistent-components-v1';
-import {createComponentLibrary} from './ui/component-library.js?v=20261202-persistent-components-v1';
+import {getElementCapability} from './core/capability-matrix.js?v=20261203-editor-functional-batch-v1';
+import {listEditorBlocks,captureEditorBlock} from './core/editor-blocks.js?v=20261203-editor-functional-batch-v1';
+import {compareLibraryInstance,getLibraryInstanceState,validateLibrarySnapshot} from './core/component-instances.js?v=20261203-editor-functional-batch-v1';
+import {createComponentLibrary} from './ui/component-library.js?v=20261203-editor-functional-batch-v1';
 import {renderFormAppearanceInspector} from './ui/form-appearance-inspector.js?v=20261202-editor-advanced-v1';
 import {renderFormsInspector,FORM_PALETTE_TYPES,getFormPaletteActionState,getFormPaletteDefinitionActionState,invokeFormPaletteAction,disposeFormsInspector} from './ui/forms-inspector.js?v=20261202-editor-advanced-v1';
-import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261202-persistent-components-v1';
-import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261202-editor-advanced-v1';
+import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261203-editor-functional-batch-v1';
+import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261203-editor-functional-batch-v1';
 import {importRichTextClipboard} from './core/richtext-import.js?v=20261202-editor-advanced-v1';
 import {pasteRichTextDocument} from './core/richtext-paste.js?v=20261202-editor-advanced-v1';
 import {createNodeClipboard,isNodeClipboardForPage} from './core/node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
-import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261202-editor-advanced-v1';
-import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount} from './core/layout-presets.js?v=20261202-persistent-components-v1';
+import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261203-editor-functional-batch-v1';
+import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount,gridPlacementExceedsColumns} from './core/layout-presets.js?v=20261203-editor-functional-batch-v1';
 import {resolveElementInsertion} from './core/element-insertion.js?v=20261202-editor-advanced-v1';
 import {TYPOGRAPHY_PRESETS,typographyPresetPatch} from './core/typography-presets.js';
-import {isStructuredType,createElementContent,normalizeElementContent,renderElementContent,activateStructuredContent} from './core/element-content.js?v=20261125-d06-structured-accordion-behavior-v1';
-import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from './core/legacy-media-source.js?v=20261125-forms-service-v1';
-import {renderStructuredInspector} from './ui/structured-inspector.js?v=20261202-editor-feature-batch-v1';
+import {isStructuredType,createElementContent,normalizeElementContent,renderElementContent,activateStructuredContent} from './core/element-content.js?v=20261203-editor-functional-batch-v1';
+import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from './core/legacy-media-source.js?v=20261203-editor-functional-batch-v1';
+import {renderStructuredInspector} from './ui/structured-inspector.js?v=20261203-editor-functional-batch-v1';
 import {ICON_CHOICES,iconById} from './core/icon-options.js';
 import {DIVIDER_LINE_STYLES,normalizeDividerStyle} from './core/decorative-elements.js';
-import {defaultCardContent,cardImageSrc} from './core/card-content.js?v=20261118-d02-card-cta-recovery-v1';
+import {defaultCardContent,cardImageSrc} from './core/card-content.js?v=20261203-editor-functional-batch-v1';
 import {defaultCountdownContent,renderCountdownContent,activateCountdowns} from './core/countdown-content.js?v=20261114-next-stream-clock-v1';
 import {renderCountdownInspector} from './ui/countdown-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultSocialLinks,renderSocialLinksHtml} from './core/social-links.js';
 import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js?v=20261202-editor-widgets-v1';
 import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1';
-import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261202-persistent-components-v1';
-import {renderCardInspector} from './ui/card-content-inspector.js?v=20261202-persistent-components-v1';
+import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261203-editor-functional-batch-v1';
+import {renderCardInspector} from './ui/card-content-inspector.js?v=20261203-editor-functional-batch-v1';
 import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261202-editor-widgets-v1';
 import {defaultCodeSnippet,renderCodeSnippet,activateCodeBlocks} from './core/code-snippet.js';
 import {renderCodeSnippetInspector} from './ui/code-snippet-inspector.js?v=20261026-profile-route-contract';
 import {readRichTextSelectionFormatting,readRichTextLinkTarget,readRichTextLinkHref,clearRichTextInlineFormatting} from './core/richtext-links.js?v=20261202-editor-advanced-v1';
-import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261202-persistent-components-v1';
+import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261203-editor-functional-batch-v1';
 import {createCompositionInputs} from './ui/composition-inputs.js?v=20261202-editor-feature-batch-v1';
-import {opaqueContrast} from './core/accessibility.js';
-import {STATE_PROPERTY_IDS,applyStateStyles} from './core/state-styles.js?v=20261202-editor-advanced-v1';
+import {opaqueContrast} from './core/accessibility.js?v=20261203-editor-functional-batch-v1';
+import {STATE_PROPERTY_IDS,applyStateStyles} from './core/state-styles.js?v=20261203-editor-functional-batch-v1';
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
-import {CONTENT_TYPES,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261202-persistent-components-v1';
+import {CONTENT_TYPES,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261203-editor-functional-batch-v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js';
-import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261202-persistent-components-v1';
+import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261203-editor-functional-batch-v1';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261127-edt039-form-submit-controls-v1';
 import {CANVAS_ALIGNMENT_DEFAULTS,findCanvasAlignment,hasValidCanvasParent,normalizeCanvasAlignmentPreferences,readCanvasAlignmentPreferences,resolveCanvasDragPosition,resolveCanvasResizeSize,writeCanvasAlignmentPreferences} from './core/canvas-alignment.js?v=20261202-edt010-alignment-grid-v1';
 
@@ -85,6 +85,7 @@ let inspectorCategory='all';let richTextSelectionCleanup=null;let richTextToolTa
 
 let state=null;let pages=[];let archivedPages=[];let revisionHistory=[];let pageLoadRequestSequence=0;let zoom=1;let inspectorTab='design';let inspectorQuery='';let flushRichTextDraft=null;let inlineEditingId=null;let richTextBookmark=null;let copiedStyleSnapshot=null;let nodeClipboard=null;let canvasDrag=null;let canvasResize=null;let canvasTool='select';let canvasPan=null;let canvasPanClickTimer=null;let suppressCanvasPanClick=false;let pageStartTemplate='blank-page';let pageCreateBusy=false;let mobileTouch={active:false,timer:null,downId:null,startX:0,startY:0,snapshot:[],snapshotPrimary:null,suppressClick:false,longPressTriggered:false};let hierarchyDrag={nodeId:null,overId:null};let mobileHierarchyDrag={active:false,timer:null,nodeId:null,overId:null,startX:0,startY:0,suppressClick:false};let layerKeyboardRangeAnchorId=null;
 let canvasAlignmentPreferences={...CANVAS_ALIGNMENT_DEFAULTS};
+const PALETTE_RECENT_LIMIT=6;let paletteRecentTypes=[];
 let paletteFavoritesUserId=null;let paletteFavoriteTypes=[];let paletteFavoritesReady=false;let accountWorkspaceReady=false;let accountWorkspaceCachePresent=false;let accountWorkspaceTimer=null;let accountLayerTreeTimer=null;let accountPreferenceWrite=Promise.resolve();let pendingAccountViewport=null;let accountPreferenceRevisions={paletteFavoriteTypes:0,workspace:0,layerTreeByPage:0};let accountPreferenceConflicts=new Set();
 const $=s=>document.querySelector(s);const canvas=$('#canvas');const inspector=$('#inspectorBody');
 const sizes={desktop:1440,tablet:768,mobile:390};
@@ -166,7 +167,7 @@ function clipboardPasteTarget(){
 }
 function syncNodeClipboardActions(){
  const current=page(),ids=state?.selection?.ids||[];
- const canCopy=Boolean(current&&ids.length&&ids.every(id=>id!==current.rootId&&current.nodes[id]&&!isNodeEffectivelyLocked(current,current.nodes[id])));
+ const canCopy=Boolean(current&&ids.length&&ids.every(id=>id!==current.rootId&&current.nodes[id]&&!isNodeEffectivelyLocked(current,current.nodes[id])&&!containsLockedNode(current,id)));
  const canPaste=Boolean(clipboardPasteTarget());
  for(const id of ['copyNodes','mobileCopyNodes']){const button=$('#'+id);if(button)button.disabled=!canCopy}
  for(const id of ['pasteNodes','mobilePasteNodes']){const button=$('#'+id);if(button)button.disabled=!canPaste}
@@ -210,7 +211,7 @@ function deleteSelectedNodes(){
  if(!state||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return false;
  const current=page(),ids=state.selection.ids||[],roots=selectedClipboardRoots(current,ids);
  if(!current||!ids.length||roots.length===0||ids.some(id=>{
-   const node=current.nodes[id];return !node||id===current.rootId||isNodeEffectivelyLocked(current,node)
+   const node=current.nodes[id];return !node||id===current.rootId||isNodeEffectivelyLocked(current,node)||containsLockedNode(current,id)
  })){
    setStatus('A gyökér-, zárolt vagy nem törölhető kijelölés változatlan maradt.');return false;
  }
@@ -245,6 +246,20 @@ function matchesPaletteSearch(name,type,query){
  return query.split(/\s+/u).every(term=>haystack.includes(term));
 }
 function paletteEntries(){return groups.flatMap(([group,items])=>items.map(([name,type])=>({group,name,type:type||typeForElement(name)})).filter(entry=>entry.type))}
+function paletteCategory(){return $('#elementCategory')?.value||'all'}
+function isPalettePlanned(type){return !getElementCapability(type).canvas&&!FORM_PALETTE_TYPES.includes(type)}
+function paletteFiltersActive(query){return Boolean(query)||paletteCategory()!=='all'||Boolean($('#elementHidePlanned')?.checked)}
+function renderRecentPalette(query=normalizePaletteSearch($('#elementSearch')?.value)){
+ const panel=$('#elementRecent');if(!panel)return;
+ const activeType=document.activeElement?.dataset?.recentType,entries=new Map(paletteEntries().map(entry=>[entry.type,entry]));
+ const recent=paletteRecentTypes.map(type=>entries.get(type)).filter(entry=>entry&&getElementCapability(entry.type).canvas);
+ panel.hidden=paletteFiltersActive(query)||!recent.length;panel.replaceChildren();if(panel.hidden)return;
+ const heading=document.createElement('div');heading.className='element-recent-heading';const label=document.createElement('strong');label.textContent='Legutóbb hozzáadott';const clear=document.createElement('button');clear.type='button';clear.textContent='Törlés';clear.setAttribute('aria-label','A legutóbbi elemek listájának törlése');clear.onclick=()=>{paletteRecentTypes=[];renderRecentPalette();$('#elementSearch')?.focus({preventScroll:true})};heading.append(label,clear);panel.append(heading);
+ const list=document.createElement('div');list.className='element-recent-list';for(const entry of recent){const button=createPaletteElementButton(entry.name,entry.type,{shortcut:true});button.className='element-recent-shortcut';button.dataset.recentType=entry.type;list.append(button)}panel.append(list);
+ if(activeType)Array.from(list.children).find(button=>button.dataset.recentType===activeType)?.focus({preventScroll:true});
+}
+function recordRecentPaletteType(type){paletteRecentTypes=[type,...paletteRecentTypes.filter(previous=>previous!==type)].slice(0,PALETTE_RECENT_LIMIT);renderRecentPalette();syncContextualPalette()}
+
 
 // Canonical Form drafts are separate from Page Model history. Retain them only
 // in the current authenticated editing context, never in the published nodes.
@@ -299,6 +314,10 @@ function syncContextualPalette(){
   button.disabled=!availability.enabled;button.title=availability.reason;
  }
  const current=page(),node=current&&state.selection.ids.length===1?getNode(current,state.selection.primaryId):null;
+ for(const button of document.querySelectorAll('[data-palette-add-type]')){
+  const insertion=current&&resolveElementInsertion(current,state.selection.primaryId,button.dataset.paletteAddType);
+  button.disabled=!insertion;button.title=!current?'Előbb nyiss meg egy szerkeszthető oldalt.':!insertion?'Nincs szerkeszthető befogadó elem. Oldd fel a zárolást.':`Beszúrás: ${getNode(current,insertion.parentId)?.name||'tároló'} · ${insertion.index+1}. hely`;
+ }
  for(const button of document.querySelectorAll('[data-capture-editor-block]'))button.disabled=!node||node.id===current.rootId||!state.document.siteId||isNodeEffectivelyLocked(current,node);
  for(const button of document.querySelectorAll('[data-insert-custom-block]')){button.disabled=!current||!scope.snapshot||!state.document.siteId;button.title=scope.snapshot?'Saját blokk: '+scope.snapshot.name:'Előbb ments egy kijelölt réteget a munkamenet blokk-könyvtárába.'}
  persistentComponentLibrary?.refreshContext();
@@ -426,13 +445,13 @@ function insertPaletteEntry(name,type){
  if(FORM_PALETTE_TYPES.includes(type))return insertFormPalette(type);
  if(type==='custom')return insertCapturedBlock();
  if(type==='component'){
-  let library=$('#editorBlockLibrary');if(!library){renderPalette('');library=$('#editorBlockLibrary')}
+  let library=$('#editorBlockLibrary');if(!library){$('#elementCategory').value='library';$('#elementSearch').value='';renderPalette('');library=$('#editorBlockLibrary')}
   if(library){library.classList.remove('collapsed');library.querySelector('.element-group-title')?.setAttribute('aria-expanded','true');library.querySelector('button')?.focus();library.scrollIntoView({block:'nearest'});announce('Válassz egy kész, szerkeszthető szekciót.');return true}
  }
  if(!getElementCapability(type).canvas){announce('Ez az elem még nem támogatott.');return false}
  const insertion=resolveElementInsertion(current,state.selection.primaryId,type);
  if(!insertion){announce('Nem található szerkeszthető befogadó elem. Oldd fel a zárolást, majd próbáld újra.');return false}
- const added=addAuthoredElement(type,name,insertion);if(added)announce(`${name}: hozzáadva a piszkozathoz.`);
+ const added=addAuthoredElement(type,name,insertion);if(added){recordRecentPaletteType(type);announce(`${name}: hozzáadva a piszkozathoz.`)}
  else announce(`${name}: a hozzáadás nem sikerült.`);return added;
 }
 function updatePaletteFavorite(type,name,filter){
@@ -486,6 +505,7 @@ function createPaletteElementButton(name,type,{shortcut=false,filter=''}={}){
  button.disabled=!capability.canvas;if(button.disabled)button.title='Később: ez az elem még nem használható.';else button.onclick=()=>insertPaletteEntry(name,type);
  if(FORM_PALETTE_TYPES.includes(type)){button.dataset.contextualFormType=type;badge.textContent='Űrlapmező';button.onclick=()=>insertPaletteEntry(name,type);button.disabled=!formPaletteState(type).enabled}
  if(type==='custom'){button.dataset.insertCustomBlock='1';button.onclick=()=>insertPaletteEntry(name,type)}
+ if(capability.canvas&&!FORM_PALETTE_TYPES.includes(type)&&!['custom','component'].includes(type))button.dataset.paletteAddType=type;
 
  return button;
 }
@@ -582,9 +602,9 @@ function queueAccountLayerTreeWrite(preferredPageId=null){
 }
 function renderPalette(filter=''){
  const root=$('#elementList');if(!root){diagnostics.add({source:'ui',code:'SANCI-UI-E002',message:'Az Elemek lista konténere nem található.'});return}
- root.replaceChildren();const q=normalizePaletteSearch(filter),searching=Boolean(q);let groupIndex=0,descriptionIndex=0;
+ root.replaceChildren();const q=normalizePaletteSearch(filter),category=paletteCategory(),hidePlanned=Boolean($('#elementHidePlanned')?.checked),searching=Boolean(q),filtering=paletteFiltersActive(q);let groupIndex=0,descriptionIndex=0,matchCount=0;renderRecentPalette(q);
  const entries=paletteEntries(),entryByType=new Map(entries.map(entry=>[entry.type,entry]));
- if(!searching&&paletteFavoriteTypes.length){
+ if(!filtering&&paletteFavoriteTypes.length){
   const favorites=paletteFavoriteTypes.map(type=>entryByType.get(type)).filter(entry=>entry&&getElementCapability(entry.type).canvas);
   if(favorites.length){
    const section=document.createElement('section');section.className='element-group element-favorites';section.setAttribute('aria-label','Személyes kedvencek');
@@ -593,11 +613,11 @@ function renderPalette(filter=''){
    root.append(section);
   }
  }
- renderPersistentComponentLibrary(root,q);
- renderBlockLibrary(root,q);
- for(const[group,items]of groups){
-  const matches=items.filter(([name,type])=>{const resolvedType=type||typeForElement(name);return Boolean(resolvedType)&&matchesPaletteSearch(name,resolvedType,q)});if(!matches.length)continue;
-  const section=document.createElement('section');section.className='element-group'+(searching?'':' collapsed');const title=document.createElement('button');title.type='button';title.className='element-group-title';const groupLabel=document.createElement('span');groupLabel.textContent=group;const groupCount=document.createElement('b');groupCount.textContent=String(matches.length);title.append(groupLabel,groupCount);title.setAttribute('aria-expanded',String(searching));
+ if(category==='all'||category==='library'){renderPersistentComponentLibrary(root,q);renderBlockLibrary(root,q)}else persistentComponentLibrary?.hide();
+ if(category!=='library')for(const[group,items]of groups){
+  if(category!=='all'&&category!==group)continue;
+  const matches=items.filter(([name,type])=>{const resolvedType=type||typeForElement(name);return Boolean(resolvedType)&&(!hidePlanned||!isPalettePlanned(resolvedType))&&matchesPaletteSearch(name,resolvedType,q)});if(!matches.length)continue;matchCount+=matches.length;
+  const expanded=searching||category!=='all';const section=document.createElement('section');section.className='element-group'+(expanded?'':' collapsed');const title=document.createElement('button');title.type='button';title.className='element-group-title';const groupLabel=document.createElement('span');groupLabel.textContent=group;const groupCount=document.createElement('b');groupCount.textContent=String(matches.length);title.append(groupLabel,groupCount);title.setAttribute('aria-expanded',String(expanded));
   const body=document.createElement('div');body.id='element-group-'+groupIndex++;title.setAttribute('aria-controls',body.id);
   for(const[name,type]of matches){
    const resolvedType=type||typeForElement(name),row=document.createElement('div');row.className='element-row';const element=createPaletteElementButton(name,resolvedType,{filter});const capability=getElementCapability(resolvedType);const favorite=createPaletteFavoriteToggle(resolvedType,name,filter);const info=document.createElement('button');info.type='button';info.className='element-info';info.textContent='i';info.title='Mi ez? '+name;info.setAttribute('aria-label','Mi ez? '+name);info.setAttribute('aria-expanded','false');
@@ -606,7 +626,8 @@ function renderPalette(filter=''){
   title.onclick=()=>{const collapsed=section.classList.toggle('collapsed');title.setAttribute('aria-expanded',String(!collapsed))};section.append(title,body);root.append(section);
  }
  syncContextualPalette();
- if(!root.children.length&&searching){const empty=document.createElement('p');empty.className='element-search-empty';empty.setAttribute('role','status');empty.textContent='Nincs találat a megadott keresésre.';root.append(empty)}else if(!root.children.length)diagnostics.add({source:'ui',code:'SANCI-UI-E003',message:'Az Elemek lista üres: egyetlen érvényes elem típus sem került a palettába.'});
+ const summary=$('#elementFilterSummary');if(summary)summary.textContent=filtering?(category==='library'?'Komponens- és szekciókönyvtár':`${matchCount} elem a katalógusban`):'';
+ if(!root.children.length&&filtering){const empty=document.createElement('p');empty.className='element-search-empty';empty.setAttribute('role','status');empty.textContent=searching?'Nincs találat a megadott keresésre.':'Nincs elem az aktuális szűrőknek megfelelően.';root.append(empty)}else if(!root.children.length)diagnostics.add({source:'ui',code:'SANCI-UI-E003',message:'Az Elemek lista üres: egyetlen érvényes elem típus sem került a palettába.'});
 }
 function syncCanvasAlignmentView(target){
  target.classList.toggle('canvas-grid-visible',canvasAlignmentPreferences.gridVisible);
@@ -699,7 +720,7 @@ async function loadPaletteFavorites(){
  }catch{paletteFavoritesUserId=null;paletteFavoriteTypes=[];setCanvasAlignmentPreferenceOwner(null);if(status)status.textContent='A kedvencek betöltése most nem érhető el.'}
  paletteFavoritesReady=true;renderPalette($('#elementSearch')?.value||'');
 }
-function syncHierarchyActions(){const current=page();const ids=state?.selection?.ids||[];const nodes=current?ids.map(id=>getNode(current,id)).filter(Boolean):[];const sameParent=nodes.length>=2&&nodes.every(node=>node.parentId===nodes[0].parentId);const groupLocked=nodes.some(node=>node.locked||isLockedParent(current,node));const groupButton=$('#groupSelection');if(groupButton){groupButton.disabled=!sameParent||groupLocked||nodes.some(node=>node.id===current?.rootId)}const primary=current&&state?.selection?.primaryId?getNode(current,state.selection.primaryId):null;const ungroupButton=$('#ungroupSelection');if(ungroupButton)ungroupButton.disabled=!(primary?.type===NODE_TYPES.GROUP&&!primary.locked&&!isLockedParent(current,primary));const mobileGroup=$('#mobileGroup');if(mobileGroup)mobileGroup.disabled=!sameParent||groupLocked||nodes.some(node=>node.id===current?.rootId);const mobileUngroup=$('#mobileUngroup');if(mobileUngroup)mobileUngroup.disabled=!(primary?.type===NODE_TYPES.GROUP&&!primary.locked&&!isLockedParent(current,primary));for(const [id,kind] of [['moveLayerUp','up'],['moveLayerDown','down'],['indentLayer','indent'],['outdentLayer','outdent']]){const button=$('#'+id);if(button)button.disabled=ids.length!==1||!primary||!getLayerMoveAction(current,primary.id,kind)}}
+function syncHierarchyActions(){const current=page();const ids=state?.selection?.ids||[];const nodes=current?ids.map(id=>getNode(current,id)).filter(Boolean):[];const sameParent=nodes.length>=2&&nodes.every(node=>node.parentId===nodes[0].parentId);const groupLocked=nodes.some(node=>node.locked||isLockedParent(current,node));const groupButton=$('#groupSelection');if(groupButton){groupButton.disabled=!sameParent||groupLocked||nodes.some(node=>node.id===current?.rootId)}const primary=current&&state?.selection?.primaryId?getNode(current,state.selection.primaryId):null;const ungroupButton=$('#ungroupSelection');if(ungroupButton)ungroupButton.disabled=!(primary?.type===NODE_TYPES.GROUP&&!primary.locked&&!isLockedParent(current,primary)&&!getChildren(current,primary.id).some(child=>child.locked));const mobileGroup=$('#mobileGroup');if(mobileGroup)mobileGroup.disabled=!sameParent||groupLocked||nodes.some(node=>node.id===current?.rootId);const mobileUngroup=$('#mobileUngroup');if(mobileUngroup)mobileUngroup.disabled=!(primary?.type===NODE_TYPES.GROUP&&!primary.locked&&!isLockedParent(current,primary)&&!getChildren(current,primary.id).some(child=>child.locked));for(const [id,kind] of [['moveLayerUp','up'],['moveLayerDown','down'],['indentLayer','indent'],['outdentLayer','outdent']]){const button=$('#'+id);if(button)button.disabled=ids.length!==1||!primary||!getLayerMoveAction(current,primary.id,kind)}}
 function syncMobileMultiSelectUI(){const bar=$('#mobileMultiSelectBar');if(!bar)return;bar.hidden=!mobileTouch.active;const count=$('#mobileSelectionCount');if(count)count.textContent=`${state?.selection?.ids?.length||0} elem kijelölve`;syncHierarchyActions()}
 // Guard the live draft before changing the model selection, selection range,
 // inline edit target or gesture state. A blocked render alone is too late.
@@ -1542,8 +1563,7 @@ function renderLayoutInspector(node){
   if(parent&&layoutMode(parent,device)==='grid'){
     const values=resolveNodeStyle(node,device);
     const columns=explicitGridColumnCount(resolveNodeStyle(parent,device).gridTemplateColumns);
-    const start=parseInt(values.gridColumn,10);
-    if(columns&&start>columns){const warning=document.createElement('p');warning.className='layout-warning';warning.setAttribute('role','status');warning.textContent='A saját oszlophely új, nem tervezett oszlopot nyithat ebben a nézetben. Jelöld ki a szülőt, és válaszd a Gyermekek automatikus elhelyezése műveletet, vagy módosítsd az Oszlophely mezőt.';section.append(warning)}
+    if(gridPlacementExceedsColumns(values.gridColumn,columns)){const warning=document.createElement('p');warning.className='layout-warning';warning.setAttribute('role','status');warning.textContent='A saját oszlophely új, nem tervezett oszlopot nyithat ebben a nézetben. Jelöld ki a szülőt, és válaszd a Gyermekek automatikus elhelyezése műveletet, vagy módosítsd az Oszlophely mezőt.';section.append(warning)}
   }
   return section;
 }
@@ -2231,7 +2251,7 @@ function renderInspector(){
     inspector.append(renderAccessibilityInspector(node),renderStatesInspector(node));
     inspector.append(field('Node ID',node.id,()=>{},true),field('Típus',node.type,()=>{},true),field('Szülő ID',node.parentId||'',()=>{},true));
   }
-  const actions=document.createElement('div');actions.className='inspector-actions';const del=document.createElement('button');del.type='button';del.className='danger-action';del.dataset.inspectorCommand='element.delete';del.dataset.inspectorNodeId=node.id;const deleteIds=[node.id],pageNodes=page()?.nodes??{};for(let index=0;index<deleteIds.length;index++)deleteIds.push(...(pageNodes[deleteIds[index]]?.children??[]));del.dataset.inspectorKeys=JSON.stringify([...deleteIds.map(id=>`nodes.${id}`),...(node.parentId?[`nodes.${node.parentId}.children`]:[])]);del.textContent='Törlés';const lockedParent=isLockedParent(page(),node);del.disabled=node.id===page()?.rootId||isNodeEffectivelyLocked(page(),node)||lockedParent;del.title=lockedParent?'A zárolt szülő gyerekei nem törölhetők':del.disabled?'A gyökér- vagy zárolt elem nem törölhető':'Kijelölt elem és teljes al-fája törlése';del.onclick=()=>{if(del.disabled)return;const current=page();if(!current||!confirmNodeDeletion(current,[node.id])){if(current)setStatus('A törlés megszakítva.');return}command('element.delete',{nodeId:node.id})};actions.append(del);inspector.append(actions);
+  const actions=document.createElement('div');actions.className='inspector-actions';const del=document.createElement('button');del.type='button';del.className='danger-action';del.dataset.inspectorCommand='element.delete';del.dataset.inspectorNodeId=node.id;const deleteIds=[node.id],pageNodes=page()?.nodes??{};for(let index=0;index<deleteIds.length;index++)deleteIds.push(...(pageNodes[deleteIds[index]]?.children??[]));del.dataset.inspectorKeys=JSON.stringify([...deleteIds.map(id=>`nodes.${id}`),...(node.parentId?[`nodes.${node.parentId}.children`]:[])]);del.textContent='Törlés';const lockedParent=isLockedParent(page(),node);const lockedSubtree=containsLockedNode(page(),node.id);del.disabled=node.id===page()?.rootId||isNodeEffectivelyLocked(page(),node)||lockedParent||lockedSubtree;del.title=lockedParent?'A zárolt szülő gyerekei nem törölhetők':del.disabled?'A gyökér vagy zárolt elemet tartalmazó réteg nem törölhető':'Kijelölt elem és teljes al-fája törlése';del.onclick=()=>{if(del.disabled)return;const current=page();if(!current||!confirmNodeDeletion(current,[node.id])){if(current)setStatus('A törlés megszakítva.');return}command('element.delete',{nodeId:node.id})};actions.append(del);inspector.append(actions);
   if(effectivelyLocked){
     // Content and legacy inspectors share this boundary with typed Style fields.
     // Disable every mutation at the DOM boundary, but preserve search, category
@@ -2261,7 +2281,7 @@ function handleMobileLayerDragEnd(event){if(event.pointerType!=='touch')return;e
 function duplicateLayer(id){
   if(!state||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return false;
   const current=page(),node=current&&getNode(current,id);
-  if(!node||node.id===current.rootId||isNodeEffectivelyLocked(current,node)){setStatus('A gyökér vagy zárolt réteg nem másolható.');return false}
+  if(!node||node.id===current.rootId||isNodeEffectivelyLocked(current,node)||containsLockedNode(current,id)){setStatus('A gyökér vagy zárolt elemet tartalmazó réteg nem másolható.');return false}
   const duplicated=command('element.duplicate',{nodeId:id});
   if(duplicated)setStatus('A réteg és al-fája bekerült a piszkozatba — mentés szükséges.');
   return duplicated;
@@ -2537,7 +2557,8 @@ function renderLayers({focusId=null}={}){
       duplicate.textContent='⧉';
       duplicate.setAttribute('aria-label',`Réteg másolása: ${node.name||node.type}`);
       duplicate.title=locked?(inheritedLock?'A zárolt tároló része; a szülő feloldása után másolható':'A zárolt elem nem másolható'):'Réteg és teljes al-fája másolása a piszkozatba';
-      duplicate.disabled=locked;
+      if(!locked&&containsLockedNode(current,id))duplicate.title='A réteg zárolt leszármazottat tartalmaz; előbb oldd fel.';
+      duplicate.disabled=locked||containsLockedNode(current,id);
       duplicate.onclick=event=>{event.preventDefault();event.stopPropagation();if(!duplicate.disabled)duplicateLayer(id)};
       entry.append(duplicate);
     }
@@ -2730,7 +2751,7 @@ function inspectorValidationError({visibleOnly=false,selectionOnly=false}={}){
     .find(element=>element.dataset.validationKind!=='publication'&&
       // Imported legacy recovery warnings are not transient edits. Keep their
       // persisted data untouched and allow selection of another layer.
-      (!selectionOnly||!element.matches('.structured-inspector-error,.card-content-inspector-error'))&&
+      (!selectionOnly||(element.dataset.validationKind!=='stored'&&!element.matches('.structured-inspector-error,.card-content-inspector-error')))&&
       element.textContent.trim()&&(!visibleOnly||element.getClientRects().length>0));
 }
 function revealInspectorValidationError(error){
@@ -2809,6 +2830,9 @@ document.addEventListener('DOMContentLoaded',()=>{
  window.__sanciEditorDiagnostics=diagnostics;
  window.__sanciEditorBoot?.started();
  $('#elementSearch').oninput=e=>renderPalette(e.target.value);
+ const categoryControl=$('#elementCategory');for(const [group]of groups){const option=document.createElement('option');option.value=group;option.textContent=group;categoryControl.append(option)}
+ categoryControl.onchange=()=>renderPalette($('#elementSearch').value);$('#elementHidePlanned').onchange=()=>renderPalette($('#elementSearch').value);
+ $('#clearElementFilters').onclick=()=>{$('#elementSearch').value='';categoryControl.value='all';$('#elementHidePlanned').checked=false;renderPalette('');$('#elementSearch').focus()};
  $('#scheduleSelectNode').onclick=()=>focusScheduleNode();
  initializePageStartDialog();$('#newPage').onclick=()=>createNew().catch(showError);$('#newPagePanel').onclick=()=>createNew().catch(showError);
  $('#pageSelect').onchange=e=>loadPage(e.target.value).catch(error=>{renderPageList();render();showError(error)});

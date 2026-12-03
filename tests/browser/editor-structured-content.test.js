@@ -33,7 +33,7 @@ test('a one-slide authored carousel exposes no-op-free controls and leaves arrow
   }
   if(url.pathname==='/harness.js'){
    res.setHeader('content-type','text/javascript');
-   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261202-persistent-components-v1';initContentInteractions(document.querySelector('#page-content'));");
+   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261203-editor-functional-batch-v1';initContentInteractions(document.querySelector('#page-content'));");
   }
   const file=resolve(publicRoot,'.'+url.pathname);
   if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
@@ -84,7 +84,7 @@ test('a multi-slide authored carousel keeps button and keyboard navigation activ
   }
   if(url.pathname==='/harness.js'){
    res.setHeader('content-type','text/javascript');
-   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261202-persistent-components-v1';initContentInteractions(document.querySelector('#page-content'));");
+   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261203-editor-functional-batch-v1';initContentInteractions(document.querySelector('#page-content'));");
   }
   const file=resolve(publicRoot,'.'+url.pathname);
   if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
@@ -261,7 +261,7 @@ test('public structured tabs and Accordion work through mobile-emulated touch',a
   }
   if(url.pathname==='/harness.js'){
    res.setHeader('content-type','text/javascript');
-   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261202-persistent-components-v1';initContentInteractions(document.querySelector('#page-content'));");
+   return res.end("import {initContentInteractions} from '/editor-v2/core/authored-content.js?v=20261203-editor-functional-batch-v1';initContentInteractions(document.querySelector('#page-content'));");
   }
   const file=resolve(publicRoot,'.'+url.pathname);
   if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
@@ -381,7 +381,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  editor.setDefaultTimeout(15000);viewer.setDefaultTimeout(15000);
  const errors=[];editor.on('pageerror',e=>errors.push('editor:'+e.message));viewer.on('pageerror',e=>errors.push('public:'+e.message));
  await editor.goto(base+'/editor-v2/index.html');
- const appScriptUrl=new URL(await editor.locator('script[type="module"][src*="/editor-v2/app.js?v=20261202-persistent-components-v1"]').getAttribute('src'),base);
+ const appScriptUrl=new URL(await editor.locator('script[type="module"][src*="/editor-v2/app.js?v=20261203-editor-functional-batch-v1"]').getAttribute('src'),base);
  assert.ok(appScriptUrl.searchParams.get('v'),'the Editor entry module is cache-busted so browsers load updated runtime imports');
  const select=async id=>{
   await editor.locator('.node[data-node-id="'+id+'"]').evaluate(el=>el.click());
@@ -653,7 +653,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.equal(await viewer.getByRole('table',{name:finalAccessibleNames.table,exact:true}).count(),1,
   'assistive technology can identify the table by its authored name');
  const publishedSources=await viewer.evaluate(async()=>{
-  const {safeMediaUrl,safePublishedMediaUrl,validateElementContent,renderElementContent}=await import('/editor-v2/core/element-content.js');
+  const {safeMediaUrl,safePublishedMediaUrl,validateElementContent,renderElementContent}=await import('/editor-v2/core/element-content.js?v=20261203-editor-functional-batch-v1');
   const sources=[
    '/api/%61dmin/media?id=00000000-0000-4000-8000-000000000123',
    '/%2fapi%2fadmin%2fmedia?id=00000000-0000-4000-8000-000000000123',
@@ -784,7 +784,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  const singleGalleryMarkup=renderElementContent('gallery',{version:1,items:[{src:'/media/only.jpg',alt:'Egyetlen kép',caption:'Egyetlen képaláírás'}]},'single-gallery-public-probe');
  await viewer.evaluate(markup=>{const wrapper=document.createElement('div');wrapper.id='single-gallery-public-probe';wrapper.innerHTML=markup;document.body.append(wrapper)},singleGalleryMarkup);
  await viewer.evaluate(async()=>{
-  const {activateStructuredContent}=await import('/editor-v2/core/element-content.js?v=20261125-d06-structured-accordion-behavior-v1');
+  const {activateStructuredContent}=await import('/editor-v2/core/element-content.js?v=20261203-editor-functional-batch-v1');
   activateStructuredContent(document.querySelector('#single-gallery-public-probe'));
  });
  const singleGallery=viewer.locator('#single-gallery-public-probe'),singleThumb=singleGallery.locator('.visual-gallery-thumb');
@@ -819,7 +819,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  const singleSlideMarkup=renderElementContent('carousel',{version:1,items:[{label:'Egy dia',content:'Egyetlen tartalom',src:'',alt:''}]},'one-slide-public-probe');
  await viewer.evaluate(markup=>{const wrapper=document.createElement('div');wrapper.id='one-slide-public-probe';wrapper.innerHTML=markup;document.body.append(wrapper)},singleSlideMarkup);
  await viewer.evaluate(async()=>{
-  const {activateStructuredContent}=await import('/editor-v2/core/element-content.js?v=20261125-d06-structured-accordion-behavior-v1');
+  const {activateStructuredContent}=await import('/editor-v2/core/element-content.js?v=20261203-editor-functional-batch-v1');
   activateStructuredContent(document.querySelector('#one-slide-public-probe'));
  });
  const singleSlide=viewer.locator('#one-slide-public-probe [data-structured-carousel]');
@@ -923,8 +923,8 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.equal(legacyIconRecovery.noticeHidden,true,'the recovery warning clears only after a valid choice');
  assert.deepEqual(legacyIconRecovery.original,{icon:'camera',label:'Megőrzendő képleírás'},'opening the Inspector never mutates the legacy Page Model');
  const structuredRecovery=await editor.evaluate(async()=>{
-  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js?v=20261202-editor-feature-batch-v1');
-  const {createElementContent}=await import('/editor-v2/core/element-content.js');const results=[];
+  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js?v=20261203-editor-functional-batch-v1');
+  const {createElementContent}=await import('/editor-v2/core/element-content.js?v=20261203-editor-functional-batch-v1');const results=[];
   for(const type of ['list','table','tabs','accordion','gallery','carousel'])for(const mode of ['false','throw']){
    const node={id:'structured-recovery',type,props:{contentModel:createElementContent(type),unknown:{keep:'same'}}};
    const before=JSON.stringify(node.props);let allow=false,accepted,guard;
@@ -949,7 +949,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  });
  for(const result of structuredRecovery)for(const key of ['rejected','escaped','fresh','unchanged','lockedSafe'])assert.equal(result[key],true,JSON.stringify(result));
  const invalidStructuredRecovery=await editor.evaluate(async()=>{
-  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js?v=20261202-editor-feature-batch-v1');
+  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js?v=20261203-editor-functional-batch-v1');
   const node={id:'invalid-structured-table',type:'table',props:{contentModel:{version:1,rows:[['Fejléc','Megmaradó adat'],['Rövid sor']]}}};
   const original=structuredClone(node.props);let recovered=null;
   const panel=renderStructuredInspector(node,next=>{recovered=structuredClone(next);return true;});
@@ -968,8 +968,8 @@ test('structured Inspector editing survives Save, Publish and public interaction
  assert.equal(invalidStructuredRecovery.recoveredOnlyAfterExplicitAction,true);
  assert.deepEqual(invalidStructuredRecovery.recovered,{version:1,rows:[['Oszlop 1','Oszlop 2'],['Adat 1','Adat 2']]});
  const focusGuards=await editor.evaluate(async()=>{
-  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js?v=20261202-editor-feature-batch-v1');
-  const {createElementContent}=await import('/editor-v2/core/element-content.js');
+  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js?v=20261203-editor-functional-batch-v1');
+  const {createElementContent}=await import('/editor-v2/core/element-content.js?v=20261203-editor-functional-batch-v1');
   const host=document.createElement('div');document.querySelector('#inspectorBody').append(host);
   const outside=document.createElement('button');outside.textContent='Másik vezérlő';document.body.append(outside);
   const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));

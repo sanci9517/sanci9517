@@ -4,11 +4,11 @@
  * the separate component-instances admission contract.
  */
 import { SCHEMA_VERSION, canContain, createDocument, createNode, createPage, getNode, getPage } from './schema.js?v=20261202-editor-advanced-v1';
-import { assertValidEditorDocument } from './validation.js?v=20261202-persistent-components-v1';
-import { CONTENT_TYPES, normalizeElementContent } from './authored-content.js?v=20261202-persistent-components-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261203-editor-functional-batch-v1';
+import { CONTENT_TYPES, normalizeElementContent } from './authored-content.js?v=20261203-editor-functional-batch-v1';
 import { normalizeScheduleConfig } from './schedule-schema.js';
 import { createNodeClipboard, isNodeClipboardForPage } from './node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
-import { hasPublicNodeCapability } from './capability-matrix.js?v=20261202-persistent-components-v1';
+import { hasPublicNodeCapability } from './capability-matrix.js?v=20261203-editor-functional-batch-v1';
 import { EDITOR_BLOCK_CATALOG as BLOCKS, DETACHED_BLOCK_VERSION, getEditorBlockTemplate } from './design-system/block-catalog.js?v=20261202-persistent-components-v1';
 
 const FORMAT = 'sanci-editor-detached-block';

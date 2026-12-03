@@ -1,10 +1,17 @@
 import { NODE_TYPES } from './schema.js?v=20261202-editor-advanced-v1';
-import { normalizeInspectorValue } from './property-values.js?v=20261202-editor-advanced-v1';
-import { LAYOUT_TYPES } from './layout-types.js?v=20261202-editor-advanced-v1';
+import { normalizeInspectorValue } from './property-values.js?v=20261203-editor-functional-batch-v1';
+import { LAYOUT_TYPES, GRID_TRACK_LIMIT, gridTrackList, GRID_FLOW_TRACKS, GRID_SIDEBAR_TRACKS } from './layout-types.js?v=20261203-editor-functional-batch-v1';
 
 // The authored root is rendered inside a normal-flow `.content-page` wrapper,
 // so it can never be a flex/grid item in the published page structure.
 const nonRootNodeTypes = Object.freeze(Object.values(NODE_TYPES).filter(type=>type!==NODE_TYPES.ROOT));
+
+const range = (start,end) => Array.from({length:end-start+1},(_,index)=>start+index);
+const gridColumnChoices=[['1 oszlop','1fr'],['Tartalom és oldalsáv',GRID_SIDEBAR_TRACKS.right],['Oldalsáv és tartalom',GRID_SIDEBAR_TRACKS.left],...range(2,GRID_TRACK_LIMIT).map(n=>[`${n} oszlop`,gridTrackList(n)]),['Automatikus · minimum 160 px',GRID_FLOW_TRACKS.compact],['Automatikus · minimum 240 px',GRID_FLOW_TRACKS.spacious]];
+const gridRowChoices=[['Automatikus','auto'],['Egy sor','1fr'],...range(2,GRID_TRACK_LIMIT).map(n=>[`${n} sor`,gridTrackList(n)])];
+const placementChoices=(kind)=>[['Automatikus','auto'],...range(1,GRID_TRACK_LIMIT).map(n=>[`${n}. ${kind}`,String(n)]),...range(2,GRID_TRACK_LIMIT).map(n=>[`${n} ${kind} ${kind==='oszlop'?'széles':'magas'}`,`auto / span ${n}`]),[kind==='oszlop'?'Teljes sor':'Teljes oszlop','1 / -1']];
+const gridColumnPlacementChoices=placementChoices('oszlop'),gridRowPlacementChoices=placementChoices('sor');
+const valuesOf=choices=>choices.map(([,value])=>value);
 
 /*
  * Sanci9517 Visual Editor v2 — Property Registry
@@ -99,10 +106,10 @@ const properties = [
   { id: 'flex.basis', key: 'flexBasis', group: 'flex', label: 'Alapméret', type: 'dimension', units: ['auto', 'px', '%', 'rem'], responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['flex']} },
   { id: 'flex.alignSelf', key: 'alignSelf', group: 'flex', label: 'Saját igazítás', type: 'select', options: ['auto', 'stretch', 'flex-start', 'center', 'flex-end', 'baseline'], responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['flex','grid']} },
   { id: 'flex.order', key: 'order', group: 'flex', label: 'Vizuális sorrend', type: 'number', defaultValue: '0', responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['flex','grid']}, help:'A kisebb számú elem jelenik meg előbb a Flex/Grid elrendezésben. A 0 az alapérték; -1 előre, 1 hátra helyezi az azonos alapértékű testvérek között. Minden nézethez külön beállíthatod. A rétegfa, olvasási és billentyűzetes fókuszsorrend változatlan; valódi tartalmi átrendezéshez a Rétegek panelt használd.' },
-  { id: 'grid.columns', key: 'gridTemplateColumns', group: 'grid', label: 'Oszlopok', type: 'select', options: ['1fr', 'minmax(0, 2fr) minmax(0, 1fr)', 'repeat(2, minmax(0, 1fr))', 'repeat(3, minmax(0, 1fr))', 'repeat(4, minmax(0, 1fr))'], appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['grid']}, responsive: true, command: 'responsive.set' },
-  { id: 'grid.rows', key: 'gridTemplateRows', group: 'grid', label: 'Sorok', type: 'select', options: ['auto', '1fr', 'repeat(2, minmax(0, 1fr))', 'repeat(3, minmax(0, 1fr))'], appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['grid']}, responsive: true, command: 'responsive.set' },
-  { id: 'grid.column', key: 'gridColumn', group: 'grid', label: 'Oszlophely', type: 'select', options: ['auto', '1', '2', '3', '4', '1 / -1'], responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['grid']} },
-  { id: 'grid.row', key: 'gridRow', group: 'grid', label: 'Sorhely', type: 'select', options: ['auto', '1', '2', '3', '4', '1 / -1'], responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['grid']} },
+  { id: 'grid.columns', key: 'gridTemplateColumns', group: 'grid', label: 'Oszlopok', type: 'select', options: valuesOf(gridColumnChoices), appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['grid']}, responsive: true, command: 'responsive.set' },
+  { id: 'grid.rows', key: 'gridTemplateRows', group: 'grid', label: 'Sorok', type: 'select', options: valuesOf(gridRowChoices), appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['grid']}, responsive: true, command: 'responsive.set' },
+  { id: 'grid.column', key: 'gridColumn', group: 'grid', label: 'Oszlophely / szélesség', type: 'select', options: valuesOf(gridColumnPlacementChoices), help:'Válassz rácsoszlopot, teljes sort, vagy egymás melletti oszlopok számát (átívelő szélességet). Nézetenként külön állítható.', responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['grid']} },
+  { id: 'grid.row', key: 'gridRow', group: 'grid', label: 'Sorhely / magasság', type: 'select', options: valuesOf(gridRowPlacementChoices), help:'Válassz kezdő sort, teljes oszlopot, vagy egymás alatti sorok számát (átívelő magasságot).', responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['grid']} },
   { id: 'grid.rowGap', key: 'rowGap', group: 'grid', label: 'Sorköz', type: 'dimension', units: ['px', 'rem', 'em', '%'], appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['grid']}, responsive: true, command: 'responsive.set' },
   { id: 'grid.columnGap', key: 'columnGap', group: 'grid', label: 'Oszlopköz', type: 'dimension', units: ['px', 'rem', 'em', '%'], appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['grid']}, responsive: true, command: 'responsive.set' },
   {id:'size.aspectRatio',key:'aspectRatio',group:'size',label:'Oldalarány',type:'select',options:['auto','1 / 1','16 / 9','4 / 3','3 / 4'],responsive:true,command:'responsive.set',help:'A szélesség és magasság arányát szabályozza. Rögzített szélesség és magasság mellett azok az értékek az irányadók. Telefonon külön felülírható.'},
@@ -163,10 +170,10 @@ const presets = Object.freeze({
   'flex.basis': [['Automatikus','auto'],['25%','25%'],['50%','50%'],['75%','75%'],['Teljes','100%']],
   'flex.alignSelf': [['Szülőtől','auto'],['Nyújtás','stretch'],['Közép','center'],['Fent','flex-start'],['Lent','flex-end']],
   'flex.order': [['Előre','-1'],['Alap','0'],['Hátra','1']],
-  'grid.columns': [['1 oszlop','1fr'],['Tartalom és oldalsáv','minmax(0, 2fr) minmax(0, 1fr)'],['2 oszlop','repeat(2, minmax(0, 1fr))'],['3 oszlop','repeat(3, minmax(0, 1fr))'],['4 oszlop','repeat(4, minmax(0, 1fr))']],
-  'grid.rows': [['Automatikus','auto'],['Egy sor','1fr'],['2 sor','repeat(2, minmax(0, 1fr))'],['3 sor','repeat(3, minmax(0, 1fr))']],
-  'grid.column': [['Automatikus','auto'],['1. oszlop','1'],['2. oszlop','2'],['3. oszlop','3'],['4. oszlop','4'],['Teljes sor','1 / -1']],
-  'grid.row': [['Automatikus','auto'],['1. sor','1'],['2. sor','2'],['3. sor','3'],['4. sor','4'],['Teljes oszlop','1 / -1']],
+  'grid.columns': gridColumnChoices,
+  'grid.rows': gridRowChoices,
+  'grid.column': gridColumnPlacementChoices,
+  'grid.row': gridRowPlacementChoices,
   'grid.rowGap': [['Nincs','0'],['Szoros · 8','8px'],['Normál · 16','16px'],['Laza · 24','24px'],['Tág · 32','32px']],
   'grid.columnGap': [['Nincs','0'],['Szoros · 8','8px'],['Normál · 16','16px'],['Laza · 24','24px'],['Tág · 32','32px']]
 });

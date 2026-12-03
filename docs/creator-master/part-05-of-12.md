@@ -16,7 +16,7 @@
 - **Elfogadás:** minden palettaelem hozzáadása → valid Page Model node → save/reload → preview/public renderer támogatás vagy egyértelmű unsupported jelzés.
 - **Bizonyíték:** app.js renderPalette/typeForElement, editor-refresh.css paletta üresállapot, schema.js NODE_TYPES, `tests/browser/editor-element-insertion.test.js`; teljes coverage riport nincs rögzítve.
 - **Visszaállítás:** element.add undo; hozzáadási hiba nem hagyhat részleges node-ot.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; a keresés találat/nincs találat állapota és kategória-kibontása Chromiumban igazolt; teljes type↔palette↔Inspector↔renderer acceptance, a favorites döntés és a teljes paletta acceptance nyitott; aktuális release és CI-eredmény az [EDT-015 production evidence](../evidence/editor-edt015-empty-results-production-2026-11-21.json) fájlban.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; a keresés találat/nincs találat állapota és kategória-kibontása Chromiumban igazolt; 2026-12-03 kategóriaszűrő, tervezett elemek elrejtése (a kontextusfüggő űrlapmezőket megtartva), találatszám, szűrők törlése, munkamenetben az utolsó hat beillesztett típus és kontextusfüggő beszúrási cél/tiltás. A kedvencek fiókhoz kötöttek; a legutóbbiak nem írják a Page Modelt. Célzott valós Chromium teszt PASS; teljes type↔palette↔Inspector↔renderer acceptance nyitott. [Kiadási evidence](../evidence/editor-functional-batch-2026-12-03.json); aktuális release és CI-eredmény az [EDT-015 production evidence](../evidence/editor-edt015-empty-results-production-2026-11-21.json) fájlban.
 
 #### EDT-016 — Layout/container nodes
 - **Felhasználói eredmény:** szekciók, konténerek, sorok, oszlopok, grid és csoportok segítségével rendezett oldal építhető.
@@ -32,7 +32,7 @@
 - **Elfogadás:** section/row/grid nested layout → breakpoint override → save/reload → Editor preview és public renderer azonos hierarchiát és elrendezést ad.
 - **Bizonyíték:** schema.js, commands.js, responsive.js és public renderer; teljes node-level parity report nincs.
 - **Visszaállítás:** hierarchy/layout command undo/redo; invalid batch atomic rollback.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; layout semantics, nested constraints és public parity.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / NOT CERTIFIED; 2026-12-03 hat új reszponzív minta (14 összesen), 12/8/4 oszlopos modulrács, dinamikus oszlopszám, bal oldalsáv, mobilra törő kártyák és 1–12 közötti rácspozíciók; a túlnyúló span figyelmeztetése és az elavult Inspector tracking eltávolítása helyreállítja a mentést. Az összes recept, undo/redo és a beágyazott desktop/tablet/mobile Editor→Save→Reload→Publish geometry parity célzottan tesztelt. További teljes nested/layout acceptance nyitott. [Kiadási evidence](../evidence/editor-functional-batch-2026-12-03.json).
 
 #### EDT-017 — Alap tartalmi node-ok
 - **Felhasználói eredmény:** szöveg, címsor, gomb/link, ikon, divider és spacer szerkeszthető.
@@ -48,7 +48,7 @@
 - **Elfogadás:** minden node saját mezői → valid/invalid érték → save/reload → keyboard/accessibility és public output ellenőrzés.
 - **Bizonyíték:** schema.js, app.js, commands.js és page-renderer.js; node-by-node acceptance nincs rögzítve.
 - **Visszaállítás:** command undo/redo és revision restore; icon rename/deletion referenciakezelése nyitott.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; type-specific Inspector és accessibility/public parity.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / NOT CERTIFIED; 2026-12-03 a canonical és legacy horgonyazonosítók kollízióvédelme, másoláskori belső hivatkozások és a legacy ikon mentett akadálymentes neve/dekoratív állapota egységesítve. Teljes node-onkénti és fizikai accessibility acceptance nyitott. [Kiadási evidence](../evidence/editor-functional-batch-2026-12-03.json).
 
 #### EDT-018 — Resource-backed nodes: image, video, embed, gallery, card, badge
 - **Felhasználói eredmény:** média és újrafelhasználható tartalmi blokkok biztonságosan elhelyezhetők az oldalon.
@@ -64,7 +64,7 @@
 - **Elfogadás:** asset kiválasztás → render → delete/reference warning → public/private access check → save/reload és broken-reference recovery.
 - **Bizonyíték:** Page Model/media metadata/R2 alap és renderer safeUrl; teljes registry/picker evidence nincs.
 - **Visszaállítás:** Page Model revision restore; asset törlés csak usage-map és safe-delete kapu után.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; canonical Media API, picker, safe embed és node renderer parity.
+- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / NOT CERTIFIED; 2026-12-03 közös public media URL guard az abszolút és többször kódolt privát admin útvonalak ellen; legacy/strukturált/authored média, card, publikus renderer és media-v1 szerveroldali Publish validáció összhangja. Nyilvános kódolt fájlnevek megmaradnak, régi snapshot olvasása nem mutál; teljes site-scoped Media API, picker, safe embed és renderer acceptance továbbra nyitott. [Kiadási evidence](../evidence/editor-functional-batch-2026-12-03.json).
 
 #### EDT-019 — Interaktív/összetett komponensek: table, accordion, tabs, form és társai
 - **Felhasználói eredmény:** összetett komponensek használhatók, billentyűzettel és mobilon is.

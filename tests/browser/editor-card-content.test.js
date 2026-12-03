@@ -249,8 +249,8 @@ for(const width of [390,1366])test(`Card Inspector IME, sources and Save/Publish
   await viewer.reload();
   assert.equal(await publicCard.locator('.visual-card-action').count(),0,'the separately published repair removes the malformed Card CTA');
   const recovery=await editor.evaluate(async()=>{
-   const {renderCardInspector}=await import('/editor-v2/ui/card-content-inspector.js?v=20261202-persistent-components-v1');
-   const {defaultCardContent}=await import('/editor-v2/core/card-content.js');
+   const {renderCardInspector}=await import('/editor-v2/ui/card-content-inspector.js?v=20261203-editor-functional-batch-v1');
+   const {defaultCardContent}=await import('/editor-v2/core/card-content.js?v=20261203-editor-functional-batch-v1');
    const results=[];
    for(const mode of ['false','throw']){
     const original={...defaultCardContent(),title:'Mentett cím',description:'Mentett leírás',imageSrc:'/media/original.jpg',imageAlt:'Saját alt'};

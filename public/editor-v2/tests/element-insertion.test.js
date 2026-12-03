@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {createDocument,NODE_TYPES} from '../core/schema.js?v=20261202-editor-advanced-v1';
 import {createEditorState,activePage} from '../core/state.js?v=20261202-persistent-components-v1';
-import {execute} from '../core/commands.js?v=20261202-persistent-components-v1';
+import {containsLockedNode,execute,executeBatch} from '../core/commands.js?v=20261202-persistent-components-v1';
 import {resolveElementInsertion} from '../core/element-insertion.js?v=20261202-editor-advanced-v1';
 
 test('new palette items go into a selected container and beside a selected leaf',()=>{
@@ -157,4 +157,114 @@ test('a locked ancestor protects nested descendants from mutation and hierarchy 
   const insertedId=state.selection.primaryId;
   assert.deepEqual(activePage(state).nodes[lockedAncestorId].children,[innerId],'safe palette insertion leaves the locked ancestor subtree unchanged');
   assert.deepEqual(activePage(state).nodes[rootId].children,[lockedAncestorId,insertedId,externalId],'safe palette insertion stays adjacent to the locked subtree');
+});
+
+
+// A lock protects the stored layer from indirect destructive mutations, not
+// just direct field controls. Every rejected action must preserve future as
+// well as past history, because otherwise an attempted edit could lose Redo.
+function assertUnchangedByLock(state, run){
+  const before=structuredClone({document:state.document,selection:state.selection,history:state.history,persistence:state.persistence});
+  assert.throws(run,/locked/i);
+  assert.deepEqual({document:state.document,selection:state.selection,history:state.history,persistence:state.persistence},before);
+}
+function add(state,type,parentId){
+  execute(state,{type:'element.add',payload:{type,parentId,authored:true}});
+  return state.selection.primaryId;
+}
+function lock(state,nodeId,locked=true){execute(state,{type:'element.lock.set',payload:{nodeId,locked}})}
+
+test('locked descendants cannot be indirectly deleted or duplicated; batch and redo remain atomic',()=>{
+  const state=createEditorState(createDocument()),root=activePage(state).rootId;
+  const sibling=add(state,'text',root),container=add(state,'section',root),nested=add(state,'container',container);
+  const locked=add(state,'text',nested);
+  lock(state,locked);
+  const temporary=add(state,'text',root);
+  execute(state,{type:'history.undo'});
+  assert.equal(containsLockedNode(activePage(state),container),true);
+  assert.equal(containsLockedNode(activePage(state),nested),true);
+  assert.equal(containsLockedNode(activePage(state),locked),true);
+  assert.equal(containsLockedNode(activePage(state),sibling),false);
+  assert.equal(containsLockedNode(activePage(state),temporary),false);
+  assert.equal(state.history.future.length,1);
+  for(const type of ['element.delete','element.duplicate']){
+    assertUnchangedByLock(state,()=>execute(state,{type,payload:{nodeId:container}}));
+    assertUnchangedByLock(state,()=>execute(state,{type,payload:{nodeId:nested}}));
+  }
+  assertUnchangedByLock(state,()=>executeBatch(state,[{type:'element.delete',payload:{nodeId:sibling}},{type:'element.delete',payload:{nodeId:container}}],{atomic:true}));
+  execute(state,{type:'history.redo'});
+  assert.ok(activePage(state).nodes[temporary]);
+  // The explicitly unlocked subtree follows ordinary duplicate/delete history.
+  lock(state,locked,false);
+  assert.equal(containsLockedNode(activePage(state),container),false);
+  const unlocked=structuredClone(state.document);
+  execute(state,{type:'element.duplicate',payload:{nodeId:container}});
+  const copy=state.selection.primaryId;
+  assert.notEqual(copy,container);
+  execute(state,{type:'history.undo'});
+  assert.deepEqual(state.document,unlocked);
+  execute(state,{type:'history.redo'});
+  assert.ok(activePage(state).nodes[copy]);
+  execute(state,{type:'element.delete',payload:{nodeId:container}});
+  assert.equal(activePage(state).nodes[locked],undefined);
+  execute(state,{type:'history.undo'});
+  assert.equal(activePage(state).nodes[locked].locked,false);
+});
+
+test('removing an action target cannot silently rewrite a locked source or its locked ancestor subtree',()=>{
+  for(const lockAncestor of [false,true]){
+    const state=createEditorState(createDocument()),root=activePage(state).rootId;
+    const sourceParent=add(state,'section',root),source=add(state,'button',sourceParent);
+    const targetParent=add(state,'section',root),target=add(state,'text',targetParent);
+    const action={schemaVersion:1,event:'click',action:'scroll-to',targetId:target};
+    execute(state,{type:'element.update',payload:{nodeId:source,patch:{interactions:[action]}}});
+    lock(state,lockAncestor?sourceParent:source);
+    assertUnchangedByLock(state,()=>execute(state,{type:'element.delete',payload:{nodeId:targetParent}}));
+    assert.deepEqual(activePage(state).nodes[source].interactions,[action]);
+    lock(state,lockAncestor?sourceParent:source,false);
+    const before=structuredClone(state.document);
+    execute(state,{type:'element.delete',payload:{nodeId:targetParent}});
+    assert.deepEqual(activePage(state).nodes[source].interactions,[]);
+    execute(state,{type:'history.undo'});
+    assert.deepEqual(state.document,before);
+    execute(state,{type:'history.redo'});
+    assert.equal(activePage(state).nodes[target],undefined);
+  }
+});
+
+test('ungroup preserves locked action sources and cleans unlocked references to the removed group wrapper',()=>{
+  const state=createEditorState(createDocument()),root=activePage(state).rootId;
+  const first=add(state,'section',root),second=add(state,'text',root);
+  execute(state,{type:'hierarchy.group',payload:{nodeIds:[first,second]}});
+  const group=state.selection.primaryId,source=add(state,'button',root);
+  const action={schemaVersion:1,event:'focus',action:'scroll-to',targetId:group};
+  execute(state,{type:'element.update',payload:{nodeId:source,patch:{interactions:[action]}}});
+  lock(state,source);
+  assertUnchangedByLock(state,()=>execute(state,{type:'hierarchy.ungroup',payload:{nodeId:group}}));
+  lock(state,source,false);
+  const before=structuredClone(state.document);
+  execute(state,{type:'hierarchy.ungroup',payload:{nodeId:group}});
+  assert.equal(activePage(state).nodes[group],undefined);
+  assert.deepEqual(activePage(state).nodes[root].children,[first,second,source]);
+  assert.deepEqual(activePage(state).nodes[source].interactions,[]);
+  execute(state,{type:'history.undo'});
+  assert.deepEqual(state.document,before);
+  execute(state,{type:'history.redo'});
+  assert.equal(activePage(state).nodes[group],undefined);
+});
+
+test('moving an unlocked ancestor preserves the locked descendant record; direct lock toggles still work',()=>{
+  const state=createEditorState(createDocument()),root=activePage(state).rootId;
+  const moving=add(state,'section',root),leaf=add(state,'text',moving),target=add(state,'section',root);
+  lock(state,leaf);
+  const before=structuredClone(activePage(state).nodes[leaf]);
+  execute(state,{type:'hierarchy.reparent',payload:{nodeId:moving,parentId:target}});
+  assert.deepEqual(activePage(state).nodes[leaf],before);
+  lock(state,leaf,false);
+  assert.equal(activePage(state).nodes[leaf].locked,false);
+  lock(state,root);
+  assertUnchangedByLock(state,()=>execute(state,{type:'element.lock.set',payload:{nodeId:leaf,locked:true}}));
+  assert.equal(resolveElementInsertion(activePage(state),leaf,'text'),null);
+  lock(state,root,false);
+  assert.equal(activePage(state).nodes[root].locked,false);
 });

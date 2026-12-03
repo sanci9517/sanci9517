@@ -167,6 +167,10 @@ test('layer lock control uses canonical draft lock, ancestor guard, history and 
   await inspectorLock.uncheck();
   assert.equal(await lock(section.id).getAttribute('aria-pressed'),'false','Inspector unlock also updates the direct Layers control');
   await lock(child.id).click();
+  await row(section.id).click();
+  assert.equal(await tab.locator(`.layer-duplicate[data-node-id="${section.id}"]`).isDisabled(),true,'an unlocked parent with a locked descendant cannot duplicate');
+  assert.equal(await tab.locator('.inspector-actions .danger-action').isDisabled(),true,'an unlocked parent with a locked descendant cannot delete');
+  assert.equal(await tab.locator('#copyNodes').isDisabled(),true,'clipboard affordance follows the same subtree lock');
   await lock(section.id).click();
   assert.equal(await lock(child.id).getAttribute('aria-pressed'),'true');
   assert.equal(await lock(child.id).isDisabled(),true,'explicit child lock remains set under a locked ancestor');

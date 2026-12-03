@@ -344,3 +344,83 @@ test('visual item order is independently authored for Flex/Grid breakpoints with
   await save(true);await activate('mobile',390);assert.equal(await order(live(children[1])),'1');assert.equal(await firstAbove(live),true);
   assert.deepEqual(errors,[]);
 });
+
+test('expanded nested Grid recipes and spans preserve validated Save, Publish and responsive geometry',async t=>{
+  const {validateInspectorStyleContract}=await import('../../public/editor-v2/core/inspector-style-contract.js');
+  const model=createEditorState(createDocument()),pageId=model.document.activePageId;
+  const add=payload=>{execute(model,{type:'element.add',payload});return model.selection.primaryId};
+  const outer=add({type:'grid',parentId:activePage(model).rootId,name:'Modulrács',style:{width:'320px',padding:'8px'}});
+  const nested=add({type:'container',parentId:outer,name:'Belső rács',style:{width:'100%',minWidth:'0',padding:'4px'}});
+  const children=['Kép','Videó','Tartalom'].map(text=>add({type:'text',parentId:nested,props:{text},style:{minWidth:'0',fontSize:'12px'}}));
+  const sibling=add({type:'text',parentId:outer,props:{text:'Másik elem'},style:{minWidth:'0',fontSize:'12px'}});
+  execute(model,{type:'responsive.set',payload:{nodeId:outer,device:'tablet',patch:{rowGap:'20px',columnGap:'12px',padding:'8px'}}});
+  let draft=structuredClone(model.document),published=structuredClone(model.document),version=1;
+  const requests=[],invalid=[];
+  const root=resolve(import.meta.dirname,'../../public');
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost'),json=(data,status=200)=>{res.statusCode=status;res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+    if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Test',content:draft,revision:version,isPublished:true}]});
+    if(url.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+      let body='';for await(const chunk of req)body+=chunk;
+      const request=JSON.parse(body),nodes=request.document.pages[pageId].nodes;
+      for(const node of Object.values(nodes))if(!validateInspectorStyleContract(node)){invalid.push(node.id);return json({ok:false,error:'Invalid authored style'},422)}
+      requests.push(request);draft=structuredClone(request.document);version++;
+      if(request.publish)published=structuredClone(draft);
+      return json({ok:true,data:{pageId,version,revisionId:'revision-'+version}});
+    }
+    if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Test',content:published.pages[pageId]}});
+    if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+    if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Test'}});
+    const path=url.pathname==='/p/test'?'/visual-page.html':url.pathname,file=resolve(root,'.'+path);
+    if(!file.startsWith(root+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+  const base=`http://127.0.0.1:${server.address().port}`,editor=await browser.newPage({viewport:{width:1366,height:900}}),live=await browser.newPage();
+  const errors=[];editor.on('pageerror',error=>errors.push(error.message));live.on('pageerror',error=>errors.push(error.message));
+  const node=(page,id)=>page.locator(`${page===editor?'.node':'.visual-editor-node'}[data-node-id="${id}"]`);
+  const select=async id=>{await node(editor,id).evaluate(el=>el.click());if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click()};
+  const device=async value=>editor.locator(`.canvas-device-btn[data-device="${value}"]`).click();
+  const open=async title=>{const el=editor.locator('.inspector-group-title').filter({has:editor.getByText(title,{exact:true})});if(await el.getAttribute('aria-expanded')==='false')await el.click()};
+  const field=id=>editor.locator(`[data-property-id="${id}"]`).locator('select:not(.property-token-picker)');
+  const save=async publish=>{await editor.locator(publish?'#publish':'#save').click();await editor.waitForFunction(value=>document.querySelector('#saveStatus').textContent.startsWith(value?'Publikálva':'Mentve'),publish)};
+  const recipe=async label=>{await open('Elrendezési minták');await editor.getByRole('button',{name:label+' elrendezésminta',exact:true}).click()};
+  const css=el=>{const cs=getComputedStyle(el);return [cs.display,cs.gridTemplateColumns,cs.gridColumnStart,cs.gridColumnEnd,cs.gridRowStart,cs.gridRowEnd,cs.columnGap]};
+  const geometry=el=>{const rect=el.getBoundingClientRect(),parent=el.parentElement.getBoundingClientRect();return [rect.width,rect.x-parent.x,rect.y-parent.y]};
+  await editor.goto(base+'/editor-v2/index.html');await select(outer);await recipe('12-es modulrács');
+  await select(nested);await recipe('Önmagát méretező kártyarács');await open('Grid');
+  await field('grid.column').selectOption('auto / span 6');await field('grid.row').selectOption('auto / span 2');
+  await device('mobile');await open('Elrendezési minták');
+  await editor.locator('.layout-warning').waitFor({state:'visible'});
+  assert.match(await editor.locator('.layout-warning').textContent(),/oszlop/);
+  await open('Grid');await field('grid.column').selectOption('auto / span 4');
+  assert.equal(await editor.locator('.layout-warning').count(),0,'known 4-track layout no longer warns at span 4');
+  await device('tablet');await field('grid.column').selectOption('auto / span 4');
+  await editor.locator('#undo').click();assert.equal(await field('grid.column').inputValue(),'auto / span 6','undo restores inherited desktop span');
+  await editor.locator('#redo').click();assert.equal(await field('grid.column').inputValue(),'auto / span 4');
+  const original=JSON.stringify(published);await save(false);
+  assert.equal(requests.length,1);assert.equal(requests[0].publish,false);assert.equal(JSON.stringify(published),original);
+  assert.deepEqual(invalid,[],'Save validated the authored style contract after recipe replaced prior gap edits');
+  const outerDraft=draft.pages[pageId].nodes[outer],nestedDraft=draft.pages[pageId].nodes[nested];
+  assert.equal(outerDraft.responsive.tablet.rowGap,undefined);assert.equal(outerDraft.responsive.tablet.columnGap,undefined);
+  assert.deepEqual(outerDraft.metadata.inspectorStyleContract.fields,['tablet:padding']);
+  assert.deepEqual(['desktop','tablet','mobile'].map(view=>nestedDraft.responsive[view].gridColumn),['auto / span 6','auto / span 4','auto / span 4']);
+  assert.deepEqual(nestedDraft.children,children);
+  await editor.reload();await device('mobile');await select(nested);await open('Grid');assert.equal(await field('grid.column').inputValue(),'auto / span 4');
+  await save(true);assert.equal(requests.at(-1).publish,true);
+  for(const [view,width,count] of [['desktop',1366,12],['tablet',768,8],['mobile',390,4]]){
+    await device(view);await live.setViewportSize({width,height:900});await live.goto(base+'/p/test');await node(live,nested).waitFor();
+    assert.equal((await node(editor,outer).evaluate(css))[1].split(' ').length,count,`${view}: explicit modular tracks`);
+    for(const id of [outer,nested,sibling,...children]){
+      assert.deepEqual(await node(live,id).evaluate(css),await node(editor,id).evaluate(css),`${view}/${id}: CSS`);
+      const expected=await node(editor,id).evaluate(geometry),actual=await node(live,id).evaluate(geometry);
+      // Outer margins differ in the editor shell; nested geometry is relative to the same parent.
+      if(id!==outer)for(let i=0;i<actual.length;i++)assert.ok(Math.abs(expected[i]-actual[i])<1,`${view}/${id}/${i}: ${expected[i]} != ${actual[i]}`);
+    }
+  }
+  assert.deepEqual(errors,[]);
+});

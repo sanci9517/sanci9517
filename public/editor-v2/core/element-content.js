@@ -8,24 +8,35 @@ export function safeMediaUrl(value){
  if(!raw||raw.startsWith('//')||/[\u0000-\u001f\u007f\\]/.test(raw)||!(/^(https?:\/\/|\/(?!\/))/.test(raw)))return '';
  try{const url=new URL(raw,'https://sanci.invalid');return ['http:','https:'].includes(url.protocol)&&!url.username&&!url.password?raw:''}catch{return ''}
 }
-/** Public-only media contract. Keep safeMediaUrl for authenticated Editor previews. */
+/** Public-only media contract. Keep safeMediaUrl for authenticated Editor previews.
+ * Inspect the pathname of absolute and relative sources, without reserializing
+ * decoded paths (which re-encodes spaces/Unicode and can make valid URLs loop).
+ * Private route names are ASCII, so decode percent octets only for the guard;
+ * the original, safe URL is returned unchanged. */
 export function safePublishedMediaUrl(value){
  const url=safeMediaUrl(value);
- if(!url||!url.startsWith('/'))return url;
+ if(!url)return '';
  try{
   let path=new URL(url,'https://sanci.invalid').pathname;
-  const isEditorMediaPath=value=>/^\/api\/admin(?:\/|$)/i.test(value.replace(/\\/g,'/').replace(/\/+/g,'/'));
+  const isEditorMediaPath=value=>{
+   // Match every layer conservatively: if a proxy reparses a decoded URL,
+   // the WHATWG parser strips tab/CR/LF and treats ?/# as delimiters.
+   const forward=value.replace(/[\t\r\n]/g,'').replace(/\\/g,'/').replace(/\/+/g,'/').split(/[?#]/,1)[0];
+   if(/^\/api\/admin(?:\/|$)/i.test(forward))return true;
+   const segments=[];
+   for(const part of forward.split('/')){
+    if(!part||part==='.')continue;
+    if(part==='..')segments.pop();else segments.push(part);
+   }
+   return /^\/api\/admin(?:\/|$)/i.test('/'+segments.join('/'));
+  };
   for(let pass=0;pass<10;pass++){
    if(isEditorMediaPath(path))return '';
-   const decoded=decodeURIComponent(path);
+   const decoded=path.replace(/%([0-9a-f]{2})/gi,(_,hex)=>String.fromCharCode(parseInt(hex,16)));
    if(decoded===path)return url;
-   // Inspect each decoded layer before URL treats a leading // as a new host.
-   // Collapse slash/backslash runs like the upstream URL normalizers do.
-   if(isEditorMediaPath(decoded))return '';
-   path=new URL(decoded,'https://sanci.invalid').pathname;
+   path=decoded;
   }
-  // Fail closed if an unusually nested encoding exceeds the normalization
-  // bound; a valid public URL must not hide a private route behind more layers.
+  // Fail closed on unusually nested encodings, irrespective of origin.
   return '';
  }catch{return ''}
 }
