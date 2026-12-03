@@ -190,12 +190,20 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
     callStarts.push(time);
     return true;
   };
-  async function getAppToken(clientId: string, clientSecret: string): Promise<AppTokenResult> {
+  async function getAppToken(clientId: string, clientSecret: string, retryTransientFailure = false): Promise<AppTokenResult> {
     const time = now();
     if (token?.clientId === clientId && token.expiresAt > time) return { token: token.value, status: "ready" };
     if (tokenInFlight?.clientId === clientId) return tokenInFlight.promise;
     if (tokenInFlight) return { token: null, status: "unavailable" };
-    if (time < tokenRetryAt) return { token: null, status: tokenFailure ?? "unavailable" };
+    if (time < tokenRetryAt) {
+      // The admin's explicit refresh is useful precisely when Twitch has just
+      // recovered from a transient OAuth/network failure. Keep the negative
+      // cache for bad credentials and 429s so retries cannot hammer Twitch.
+      const transientFailure = tokenFailure === "unavailable" || tokenFailure === "invalid_response";
+      if (!retryTransientFailure || !transientFailure) return { token: null, status: tokenFailure ?? "unavailable" };
+      tokenRetryAt = 0;
+      tokenFailure = null;
+    }
     if (!takeCall()) return { token: null, status: "rate_limited" };
     const flight: { clientId: string; promise: Promise<AppTokenResult> } = { clientId, promise: Promise.resolve({ token: null, status: "unavailable" }) };
     tokenInFlight = flight;
@@ -385,7 +393,7 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
     }
     entry.inFlight = true; inFlight++;
     try {
-      const appToken = secretStatus === "ready" ? await getAppToken(input.clientId, input.clientSecret) : { token: null, status: secretStatus } as AppTokenResult;
+      const appToken = secretStatus === "ready" ? await getAppToken(input.clientId, input.clientSecret, input.forceRefresh === true) : { token: null, status: secretStatus } as AppTokenResult;
       const [live, videos, clips, followers, subscriptions] = await Promise.all([
         appToken.token ? readLive(input.clientId, appToken.token, input.broadcasterId, input.clientSecret) : Promise.resolve({ status: "unavailable", viewerCount: null, title: null, category: null, startedAt: null } as TwitchInsights["live"]),
         appToken.token ? readVideos(input.clientId, appToken.token, input.broadcasterId, input.clientSecret) : Promise.resolve({ status: "unavailable", items: [], viewsTotal: null } as TwitchInsights["videos"]),

@@ -176,6 +176,56 @@ test('Twitch app-auth diagnostics identify missing or rejected Worker secrets wi
   }
 });
 
+test('manual Twitch refresh retries a transient app-token failure but preserves credential and 429 backoff', async () => {
+  let time = Date.parse('2026-12-03T12:00:00.000Z');
+  let mode = 'transient';
+  let tokenCalls = 0;
+  const reader = createTwitchInsightsReader({ now: () => time, fetchImpl: async target => {
+    const url = new URL(String(target));
+    if (url.hostname === 'id.twitch.tv') {
+      tokenCalls++;
+      if (mode === 'transient') throw new Error('network detail must not escape');
+      if (mode === 'rate_limited') return new Response('', { status: 429 });
+      return response({ access_token: 'a', expires_in: 3600, token_type: 'bearer' });
+    }
+    if (url.pathname.endsWith('/streams')) return response({ data: [] });
+    if (url.pathname.endsWith('/videos') || url.pathname.endsWith('/clips')) return response({ data: [] });
+    throw new Error('Unexpected request');
+  } });
+  const noUserScopes = { followerAccess: { status: 'permission_required' }, subscriptionAccess: { status: 'permission_required' } };
+
+  const first = await reader.read(input({ siteId: 'transient-recovery', ...noUserScopes }));
+  assert.equal(first.diagnostics.appAuth, 'unavailable');
+  assert.equal(tokenCalls, 1);
+
+  mode = 'ready';
+  const recovered = await reader.read(input({ siteId: 'transient-recovery', ...noUserScopes, forceRefresh: true }));
+  assert.equal(recovered.diagnostics.appAuth, 'ready', 'explicit refresh rechecks a transiently failed OAuth endpoint immediately');
+  assert.equal(recovered.diagnostics.status, 'ok');
+  assert.equal(tokenCalls, 2);
+
+  const limitedReader = createTwitchInsightsReader({ now: () => time, fetchImpl: async target => {
+    if (new URL(String(target)).hostname === 'id.twitch.tv') { tokenCalls++; return new Response('', { status: 429 }); }
+    throw new Error('Helix must not be queried without an app token');
+  } });
+  const limitedFirst = await limitedReader.read(input({ siteId: 'rate-limit-recovery', ...noUserScopes }));
+  assert.equal(limitedFirst.diagnostics.appAuth, 'rate_limited');
+  const limitedForced = await limitedReader.read(input({ siteId: 'rate-limit-recovery', ...noUserScopes, forceRefresh: true }));
+  assert.equal(limitedForced.diagnostics.appAuth, 'rate_limited');
+  assert.equal(tokenCalls, 3, 'manual refresh does not retry the provider while the 429 backoff is active');
+
+  let rejectedCalls = 0;
+  const rejectedReader = createTwitchInsightsReader({ fetchImpl: async () => {
+    rejectedCalls++;
+    return new Response('', { status: 401 });
+  } });
+  const rejected = await rejectedReader.read(input({ siteId: 'credential-rejection', ...noUserScopes }));
+  assert.equal(rejected.diagnostics.appAuth, 'credentials_rejected');
+  const rejectedForced = await rejectedReader.read(input({ siteId: 'credential-rejection', ...noUserScopes, forceRefresh: true }));
+  assert.equal(rejectedForced.diagnostics.appAuth, 'credentials_rejected');
+  assert.equal(rejectedCalls, 1, 'manual refresh does not retry rejected app credentials before the backoff expires');
+});
+
 test('a revoked Twitch app token is reissued once during the same insight request', async () => {
   let issue = 0;
   const reader = createTwitchInsightsReader({ fetchImpl: async (target, init) => {

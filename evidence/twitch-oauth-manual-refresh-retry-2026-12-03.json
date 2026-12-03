@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "kind": "twitch-oauth-manual-refresh-transient-retry",
+  "date": "2026-12-03",
+  "baseCommit": "78dac663427fcc02145e11d92086e411728c1762",
+  "status": "implemented-locally; hosted-ci-and-release-pending",
+  "symptom": "The Twitch admin insights reported OAuth endpoint unavailable and all app-token-backed metrics were unavailable.",
+  "rootCause": "The explicit refresh query bypassed the per-site snapshot retry delay but not the reader isolate's app-token negative cache, so a transient token endpoint failure could not be retried immediately.",
+  "change": {
+    "file": "src/core/twitch-insights.ts",
+    "behavior": "An explicit refresh retries only transient unavailable or invalid_response app-token failures; credentials_rejected and rate_limited retain their backoff.",
+    "preserved": [
+      "single-flight app-token acquisition",
+      "72 provider requests per minute",
+      "four concurrent readers",
+      "user OAuth scope checks",
+      "no token persistence or logging",
+      "Save and Publish separation"
+    ]
+  },
+  "productionD1SelectPreflight": {
+    "queries": [
+      {
+        "sql": "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 1",
+        "result": "0034_editor_components_site_registry.sql"
+      },
+      {
+        "sql": "SELECT name FROM sqlite_master WHERE type='table' AND name='site_twitch_connections'",
+        "result": "table exists"
+      },
+      {
+        "sql": "SELECT status, scopes_json, access_token_expires_at, last_validated_at FROM site_twitch_connections WHERE site_id=? LIMIT 1",
+        "params": ["site-default"],
+        "result": {
+          "status": "connected",
+          "scopes": [
+            "channel:manage:schedule",
+            "channel:read:subscriptions",
+            "moderator:read:followers"
+          ],
+          "accessTokenExpiresAt": "2026-12-03T22:25:04.112Z",
+          "lastValidatedAt": "2026-12-03 18:27:03"
+        }
+      }
+    ],
+    "perQuery": {
+      "rowsWritten": 0,
+      "changes": 0,
+      "changedDb": false
+    },
+    "secretValuesRead": false,
+    "migrationsApplied": false
+  },
+  "workerObservability": {
+    "scope": "sanci9517-streamer-brand; recent three-hour window",
+    "unhandledErrorEvents": 0,
+    "interpretation": "No unhandled Worker errors were returned. This does not prove the Twitch OAuth endpoint was reachable because its fetch failure is handled by application code."
+  },
+  "tests": {
+    "twitchInsightsReader": "PASS",
+    "integrationUnitAndRoute": "PASS; 13/13 test files",
+    "typecheck": "PASS",
+    "adminIntegrationsJavaScriptSyntax": "PASS",
+    "gitDiffCheck": "PASS",
+    "localAdminIntegrationsChromium": {
+      "status": "BLOCKED",
+      "error": "setsockopt: Operation not permitted; Chromium exited with SIGTRAP before assertions"
+    }
+  },
+  "hostedCi": {
+    "workflowRunOnPriorSource": 47179045009,
+    "statusAtCapture": "IN_PROGRESS",
+    "currentFixExactShaWorkflow": "PENDING"
+  },
+  "release": {
+    "runtimeDeployed": false,
+    "workerVersion": "unchanged; no new deployment",
+    "productionHealthAndAssetSmoke": "PENDING",
+    "newPaidServiceOrDependency": false,
+    "d1Mutation": false,
+    "r2Operation": false
+  }
+}
