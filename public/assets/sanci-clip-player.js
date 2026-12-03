@@ -18,7 +18,7 @@ export function sanciClipEmbed(href,hostname){
 
 const MEDIA=/^\/media\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 
-export function enhanceSanciClipPlayer(root,entries){
+export function enhanceSanciClipPlayer(root,entries,{dialogTitleId='sanci-clip-dialog-title'}={}){
  const doc=root.ownerDocument;
  const win=doc.defaultView;
  if(!entries.length||win?.location.protocol!=='https:'||!win.matchMedia||
@@ -31,7 +31,7 @@ export function enhanceSanciClipPlayer(root,entries){
  };
  const dialog=create('dialog','dd-clip-dialog');
  const title=create('h2','dd-clip-dialog-title');
- title.id='sanci-clip-dialog-title';
+ title.id=dialogTitleId;
  dialog.setAttribute('aria-labelledby',title.id);
  const header=create('div','dd-clip-dialog-head');
  const heading=create('div','dd-clip-dialog-label');

@@ -108,3 +108,26 @@
 .dd-clip-video{object-fit:contain;background:#0b080c}
 .dd-clip-dialog-note{color:#e6ced9;line-height:1.45;font-size:13px}
 .dd-clip-dialog-foot:has(.dd-clip-dialog-note:not([hidden])){justify-content:space-between;flex-wrap:wrap}
+
+/* Live editorial list: visually quieter than the two hand-picked clips. */
+.dd-recent-clips{padding:clamp(15px,3vw,34px);border:1px solid #6c4e5e;border-radius:16px;background:linear-gradient(135deg,#251923,#18141b 70%);min-width:0}
+.dd-recent-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px}
+.dd-recent-kicker{font-size:11px;font-weight:800;letter-spacing:.13em;color:#ff9daf;margin:0 0 6px}
+.dd-recent-title{font:800 clamp(26px,4.7vw,52px)/1 "Bricolage Grotesque",system-ui,sans-serif;letter-spacing:-.055em;color:#fff4f7;margin:0}
+.dd-recent-action{display:inline-flex;align-items:center;min-height:44px;font-weight:750;font-size:.88rem;color:#ffe1e7;overflow-wrap:anywhere}
+.dd-recent-action:focus-visible{outline:2px solid #ff9aaf;outline-offset:3px}
+.dd-recent-state{margin:12px 0 0;font-size:.9rem;line-height:1.55;color:#e2cbd8}
+.dd-recent-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,2vw,18px);margin-top:16px}
+.dd-recent-grid[hidden]{display:none}
+.dd-recent-card{position:relative;display:flex;flex-direction:column;min-width:0;overflow:hidden;border:1px solid #6e5261;border-radius:10px;background:#1a141c}
+.dd-recent-card-image{position:relative;aspect-ratio:16/9;background:repeating-linear-gradient(128deg,#371c2a 0 14px,#291923 14px 26px);overflow:hidden}
+.dd-recent-poster{width:100%;height:100%;object-fit:cover}
+.dd-recent-duration{position:absolute;bottom:7px;right:8px;padding:3px 6px;border-radius:5px;font:700 12px system-ui;color:#fff4f6;background:#170f18e8}
+.dd-recent-card-copy{display:grid;gap:5px;padding:12px 13px 0}
+.dd-recent-date{font-size:11px;color:#edafc4}
+.dd-recent-card-title{color:#fff3f6;line-height:1.28;overflow-wrap:anywhere}
+.dd-recent-action{margin:auto 13px 0;align-self:start}
+.dd-recent-action::after{content:"";position:absolute;inset:0}
+.dd-recent-card:focus-within{outline:2px solid #ff9aaf;outline-offset:2px}
+@media(max-width:720px){.dd-recent-grid{grid-template-columns:minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){.dd-recent-card{transition:border-color .2s ease-out}.dd-recent-card:is(:hover,:focus-within){border-color:#ff9aaf}}

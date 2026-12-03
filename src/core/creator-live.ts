@@ -5,6 +5,7 @@
 // https://dev.twitch.tv/docs/api/reference/streams/#get-streams
 // An empty app-token response is not proof the broadcaster is offline: streams
 // excluded from discovery may not be visible to this token.
+import {createRecentClipsReader,type RecentClipsReader} from './twitch-recent-clips';
 import type { Env } from '../types/env';
 import {safeLiveDetailText,safeLiveStartedAt} from '../../public/editor-v2/core/authored-live-content.js';
 
@@ -46,20 +47,22 @@ function credential(value:unknown):value is string{return typeof value==='string
  * global quota. No pending fetch promise is shared across request contexts;
  * concurrent requests receive a clearly labelled stale/unknown result.
  */
-export function createCreatorLiveReader({fetchImpl=globalThis.fetch,now=Date.now}:{fetchImpl?:typeof fetch;now?:()=>number}={}):CreatorLiveReader{
+export function createCreatorLiveReader({fetchImpl=globalThis.fetch,now=Date.now}:{fetchImpl?:typeof fetch;now?:()=>number}={}):CreatorLiveReader&RecentClipsReader{
  const entries=new Map<string,CacheEntry>();
  let starts:number[]=[];
- let token:Token|null=null,tokenInFlight=false,tokenRetryAt=0,inFlight=0;
+ let token:Token|null=null,inFlight=0;
+ const tokenLanes={live:{inFlight:false,retryAt:0},clips:{inFlight:false,retryAt:0}};
  const takeProviderCall=()=>{
   const time=now();starts=starts.filter(start=>time-start<BUDGET_WINDOW_MS&&time>=start);
   if(starts.length>=LIVE_REQUEST_BUDGET)return false;
   starts.push(time);return true;
  };
- async function appToken(clientId:string,clientSecret:string):Promise<string|null>{
+ async function appToken(clientId:string,clientSecret:string,lane: keyof typeof tokenLanes = "live"):Promise<string|null>{
   const time=now();
   if(token?.clientId===clientId&&token.expiresAt>time)return token.value;
-  if(tokenInFlight||time<tokenRetryAt||!takeProviderCall())return null;
-  tokenInFlight=true;
+  const laneState=tokenLanes[lane];
+  if(laneState.inFlight||time<laneState.retryAt||!takeProviderCall())return null;
+  laneState.inFlight=true;
   try{
    const response=await fetchImpl(tokenUrl,{method:'POST',redirect:twitchRedirectMode,headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,grant_type:'client_credentials'}),signal:AbortSignal.timeout(REQUEST_TIMEOUT_MS)});
    if(!response.ok)throw new Error('token request failed');
@@ -68,9 +71,9 @@ export function createCreatorLiveReader({fetchImpl=globalThis.fetch,now=Date.now
    // A conservative maximum one-hour memory lifetime, early expiry to account
    // for network time. No secret is retained in the cache.
    token={clientId,value:body.access_token,expiresAt:now()+Math.max(0,Math.min(3_600_000,body.expires_in*1000-60_000))};
-   tokenRetryAt=0;return body.access_token;
-  }catch{token=null;tokenRetryAt=now()+LIVE_FRESH_MS;return null;}
-  finally{tokenInFlight=false;}
+   laneState.retryAt=0;return body.access_token;
+  }catch{laneState.retryAt=now()+LIVE_FRESH_MS;return null;}
+  finally{laneState.inFlight=false;}
  }
  async function getStream(clientId:string,accessToken:string,broadcasterId:string):Promise<Sample|null>{
   if(!takeProviderCall())return null;
@@ -95,7 +98,7 @@ export function createCreatorLiveReader({fetchImpl=globalThis.fetch,now=Date.now
    return {observedAt,streamStatus:'live',viewerCount:stream.viewer_count,...(streamTitle?{streamTitle}:{}),...(streamCategory?{streamCategory}:{}),...(streamStartedAt?{streamStartedAt}:{})};
   }catch{return null;}
  }
- return {async read(env,siteId,broadcasterId){
+ return {...createRecentClipsReader({fetchImpl,now,appToken:(client,secret)=>appToken(client,secret,"clips"),permit:takeProviderCall}),async read(env,siteId,broadcasterId){
   const clientId=env.TWITCH_CLIENT_ID,clientSecret=env.TWITCH_CLIENT_SECRET;
   if(!credential(clientId)||!credential(clientSecret)||!siteId||siteId.length>180||!broadcasterIdPattern.test(broadcasterId))return unavailable();
   const timestamp=now(),key=JSON.stringify([clientId,siteId,broadcasterId]);

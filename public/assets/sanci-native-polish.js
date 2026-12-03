@@ -3,9 +3,11 @@
 import {enhanceSanciJournal} from "./sanci-journal.js?v=2";
 import {enhanceSanciHomeNext} from "./sanci-home-next.js?v=1";
 
-import {enhanceSanciClipPlayer} from "./sanci-clip-player.js?v=2";
+import {enhanceSanciClipPlayer} from "./sanci-clip-player.js?v=3";
 
 import {enhanceSanciWatch,dressSanciWatchCards} from "./sanci-watch.js?v=2";
+
+import {mountRecentTwitchClips} from "./sanci-recent-clips.js?v=1";
 
 const scopes={
  home:'SANCI DARK DEPTH · Főoldal',
@@ -211,7 +213,8 @@ export function decorateSanciNative(canvas,page,{slug,enabled=false}={}){
  }
  if(slug==='twitch'){
   const statusRelease=enhanceSanciWatch(root);
-  if(statusRelease)active.set(canvas,statusRelease);
+  const feedRelease=mountRecentTwitchClips(root);
+  if(statusRelease||feedRelease)active.set(canvas,()=>{statusRelease?.();feedRelease?.()});
   dressSanciWatchCards(root);
   if(clips.length===watchMedia.size&&clips.every(c=>c.media)){
    const sources=root.querySelectorAll('[data-dd-role="clip-sources"]');
