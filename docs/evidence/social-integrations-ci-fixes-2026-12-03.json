@@ -1,0 +1,113 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-03",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "sourceHead": "e56b9ab251da6c0dd910d6b71bed75d755705c4e",
+  "activePlanItem": "77.44.7.D / D-06 — Social Integrations Admin center test and source-smoke follow-up",
+  "status": "LOCAL_VALIDATION_PASS; FAST_FORWARD_PUSH_READY",
+  "scope": "Test harness, production source-smoke workflow, and generated traceability only; no Worker runtime or database change.",
+  "changes": [
+    {
+      "path": ".github/workflows/worker-production-source-smoke.yml",
+      "change": "Exclude auth-gated admin-forms.html, admin-home.html, and admin-integrations.html backing assets from unauthenticated public hash requests; retain route/auth/browser coverage and hash all other changed public files."
+    },
+    {
+      "path": "tests/worker-production-source-smoke.test.mjs",
+      "change": "Assert the full auth-gated Admin HTML exclusion and its smoke coverage contract."
+    },
+    {
+      "path": "tests/browser/admin-integrations.test.js",
+      "change": "Remove unsupported single-process/zygote/crashpad Chromium flags; use the standard --no-sandbox argument."
+    },
+    {
+      "path": "tests/web013-live-activation-contract.test.js",
+      "change": "Derive the latest applied-manual-migration ledger number instead of pinning the test to stale 0033 text."
+    },
+    {
+      "path": "docs/evidence/feature-traceability.json",
+      "change": "Regenerated source fingerprints after updating the test contracts."
+    }
+  ],
+  "checks": {
+    "npm run test:integrations": "PASS; 67 server/API tests in 11 files plus authenticated Admin integrations Chromium 1/1. Chromium run required the unrestricted local process permission; its separate restricted attempt could not create the browser socket.",
+    "npm run test:web013": "PASS; migration safety gate plus 92/92 tests. An initial restricted sandbox attempt stalled after three test files and was stopped; the complete suite passed when rerun with the supported process permissions.",
+    "node --test tests/worker-production-source-smoke.test.mjs tests/web013-live-activation-contract.test.js": "PASS; 2/2 test files.",
+    "npm run typecheck": "PASS.",
+    "python3 scripts/check-canonical-plan.py": "PASS; one canonical master, 13 master files, 396 mappings; functional acceptance remains uncertified.",
+    "python3 tests/plan-contract.test.py": "PASS; 17/17.",
+    "python3 scripts/build-feature-traceability.py --check": "PASS; 396/396 mappings.",
+    "python3 scripts/audit-active-plan-point.py": "PASS; active cursor 77.44 / WEB-011 -> 77.44.7.D; D acceptance NOT_CERTIFIED.",
+    "git diff --check": "PASS."
+  },
+  "hostedChecks": {
+    "exactRuntimeSource": "fb7ade4ba11f4a469b73a3540d5194da6a3552ba",
+    "twitchIntegrationRun": {
+      "id": 47071520433,
+      "conclusion": "success"
+    },
+    "productionSourceSmokeRun": {
+      "id": 47071520484,
+      "conclusion": "success"
+    },
+    "f0BaselineRun": {
+      "id": 47071520561,
+      "conclusion": "failure",
+      "rootCause": "The test expected a stale manual-migration range ending at 0033; the applied manual ledger has advanced through 0036. The test now derives the latest numbered migration from the hash-pinned ledger."
+    },
+    "editorCoreRun": {
+      "id": 47071520659,
+      "conclusion": "failure",
+      "rootCause": "The Chromium integration test used unusual --no-zygote/--single-process/crashpad flags and failed to launch in the hosted sandbox. It now uses the standard --no-sandbox option and passed locally with the supported Chromium process permissions."
+    },
+    "followupCommit": "No hosted workflow was rerun for this test/workflow/docs-only follow-up; this commit is intended to use [skip ci]. The two prior failures are not relabeled as passes."
+  },
+  "production": {
+    "runtimeSourceCommit": "77351a6a2122f5988f9814224b79f74c1122bddb",
+    "deploymentId": "fd12f18a-eed0-4c09-ba30-8ef8a375d43d",
+    "workerVersion": "934c117d-cfa7-47f7-9a3a-16726b6f134c",
+    "trafficPercent": 100,
+    "deploymentObservedAt": "2026-12-03T08:59:57.544004Z",
+    "sourceSmokeRun": "47071520484 SUCCESS on fb7ade4ba11f4a469b73a3540d5194da6a3552ba; health and changed public source bytes verified by that run.",
+    "changedRuntimeThisFollowup": false,
+    "redeployedThisFollowup": false,
+    "databaseOrR2MutationThisFollowup": false
+  },
+  "providerSetup": {
+    "requiredYouTubeSecrets": [
+      "YOUTUBE_CLIENT_ID",
+      "YOUTUBE_CLIENT_SECRET"
+    ],
+    "requiredTikTokSecrets": [
+      "TIKTOK_CLIENT_KEY",
+      "TIKTOK_CLIENT_SECRET"
+    ],
+    "requiredSharedSecret": "INTEGRATIONS_TOKEN_ENCRYPTION_KEY (minimum 32 characters)",
+    "TikTokVideoListAppApproval": "Still required before video.list is available; not assumed or bypassed.",
+    "secretsConfiguredInProduction": false,
+    "currentSecretNameCheck": {
+      "observedBy": "Cloudflare Workers script settings API GET, returning only secret binding names (never values)",
+      "observedAt": "2026-12-03",
+      "configuredSecretNames": [
+        "ADMIN_BOOTSTRAP_TOKEN",
+        "TWITCH_CLIENT_ID",
+        "TWITCH_CLIENT_SECRET",
+        "TWITCH_TOKEN_ENCRYPTION_KEY"
+      ],
+      "requiredYouTubeAndTikTokSecretsPresent": false
+    }
+  },
+  "cost": {
+    "newPaidServicesOrPackages": 0,
+    "newAuthorizedCostsFt": 0,
+    "invoiceLevelBilling": "UNVERIFIED; not required for this local test-only change"
+  },
+  "openAcceptance": [
+    "The validated test/workflow/evidence follow-up must still be committed and fast-forwarded to v2/foundation with [skip ci].",
+    "YouTube/TikTok live OAuth remains setup-required until owner-managed provider credentials and the shared encryption secret are configured; no credentials were supplied or requested in chat.",
+    "Public reusable YouTube/TikTok feed widgets and complete Editor lifecycle are still open plan scope.",
+    "77.44.7.D, D-06, full D and the Visual Editor remain OPEN / NOT CERTIFIED; manual/physical Editor acceptance remains deferred to the complete planned scope.",
+    "No CI pass is claimed for the follow-up SHA; no new CI usage or Worker deployment occurred in this work block."
+  ],
+  "workSession": "20261203092012-23a92a28"
+}

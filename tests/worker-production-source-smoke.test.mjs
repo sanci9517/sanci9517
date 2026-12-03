@@ -45,10 +45,15 @@ test('production source smoke hashes changed public Editor runtime modules befor
   }
 });
 
-test('production source smoke does not fetch authentication-gated Admin HTML through its denied backing path', () => {
-  assert.ok(!sources.includes('public/admin-forms.html'), 'the backing HTML returns 410 outside the authenticated /admin/forms route');
+test('production source smoke does not fetch authentication-gated Admin HTML through its denied backing paths', () => {
+  for (const path of ['public/admin-forms.html', 'public/admin-home.html', 'public/admin-integrations.html']) {
+    assert.ok(!sources.includes(path), `${path} is available only through its authenticated Admin route`);
+  }
   assert.ok(sources.includes('public/assets/admin-forms.js'), 'the browser-loadable Admin Forms behavior is verified byte-for-byte');
-  assert.match(workflow, /Admin HTML is deliberately gated at \/admin\/forms and its backing \/admin-forms\.html path returns 410/);
+  assert.match(workflow, /Admin HTML entry points are deliberately served only by authenticated \/admin\/\* routes/u);
+  assert.match(workflow, /public\/admin-\(forms\|home\|integrations\)\\\.html/u);
+  assert.match(workflow, /Skipping unauthenticated hash fetch for auth-gated Admin HTML/u);
+  assert.match(workflow, /covered by browser\/auth route tests/u);
 });
 
 test('production source smoke checks Editor index through its routed public URL', () => {
@@ -77,6 +82,6 @@ test('production source smoke automatically hashes every added or changed public
     'added and modified public assets are collected from the actual push range'
   );
   assert.match(workflow, /source_files\+=\("\$file"\)/u, 'changed public assets join the source hash set');
-  assert.match(workflow, /public\/admin-forms\.html/u, 'the authenticated Admin Forms HTML remains intentionally excluded');
+  assert.match(workflow, /public\/admin-\(forms\|home\|integrations\)\\\.html/u, 'authenticated Admin HTML pages remain intentionally excluded');
   assert.match(workflow, /mapfile -t source_files/u, 'the merged source list is deduplicated before the smoke');
 });

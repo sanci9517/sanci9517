@@ -10,7 +10,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   const html = await readFile(resolve(publicRoot, "admin-integrations.html"), "utf8");
   const css = await readFile(resolve(publicRoot, "admin-integrations.css"), "utf8");
   const jsPath = resolve(publicRoot, "admin-integrations.js");
-  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", args: ["--no-sandbox", "--no-zygote", "--single-process", "--disable-crashpad", "--disable-breakpad", "--disable-crash-reporter"] });
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", args: ["--no-sandbox"] });
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const dialogs = [];
