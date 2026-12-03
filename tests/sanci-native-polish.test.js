@@ -24,7 +24,7 @@ test('polish is published-only, has static fallbacks, and respects motion prefer
  assert.match(renderer,/decorateSanciNative\(canvas,page,\{slug,enabled:!preview&&document.body.dataset.sanciShell==='1'\}\)/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
  assert.match(css,/a\[data-dd-inactive\]/);
- assert.match(get('public/visual-page.html'),/page-renderer\.js\?v=20261203-integrations-tiktok-player-v1&amp;brand=7/);
+ assert.match(get('public/visual-page.html'),/page-renderer\.js\?v=20261203-integrations-tiktok-player-v1&amp;brand=8/);
 });
 
 test('supporting pages opt in individually and article roles do not spill onto other routes',()=>{
@@ -69,4 +69,19 @@ test('the starting recommendations only style the opt-in home sections, with sta
  const css=get('public/assets/sanci-edition.css');
  assert.match(css,/@media\(prefers-reduced-motion:no-preference\)\{[\s\S]*?animation-timeline:view\(\)/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\[data-dd-root="home"\][^\n]*animation:none!important/);
+});
+
+test('home stream caption uses Budapest local time and never shows stale or cancelled events',async()=>{
+ const {sanciNextStreamCaption}=await import('../public/assets/sanci-home-next.js');
+ const event={startsAt:'2026-12-05T13:00',title:'Szombati Fortnite-adás',status:'scheduled'};
+ const now=Date.parse('2026-12-03T11:29:00Z');
+ const caption=sanciNextStreamCaption(event,now);
+ assert.equal(new Date(caption.start).toISOString(),'2026-12-05T12:00:00.000Z');
+ assert.match(caption.date,/szombat.*13:00/);
+ assert.equal(caption.title,event.title);
+ assert.equal(sanciNextStreamCaption(event,caption.start),null);
+ assert.equal(sanciNextStreamCaption({...event,status:'cancelled'},now),null);
+ assert.equal(sanciNextStreamCaption({...event,status:'live'},now),null);
+ assert.equal(sanciNextStreamCaption({...event,startsAt:'invalid'},now),null);
+ assert.equal(sanciNextStreamCaption({...event,title:' '},now),null);
 });

@@ -1,6 +1,7 @@
 /* Presentation for the opted-in, editable SANCI blocks. No new source of
  * content: names and destinations stay in the published Page Model. */
 import {enhanceSanciJournal} from "./sanci-journal.js?v=2";
+import {enhanceSanciHomeNext} from "./sanci-home-next.js?v=1";
 
 const scopes={
  home:'SANCI DARK DEPTH · Főoldal',
@@ -141,6 +142,8 @@ export function decorateSanciNative(canvas,page,{slug,enabled=false}={}){
  mark(model);
  if(slug==='schedule')for(const host of root.querySelectorAll('[data-schedule-week-node]'))appendSanciSchedulePick(host);
  if(slug==='home'){
+  const release=enhanceSanciHomeNext(root.querySelector('[data-dd-role="hero-actions"]'));
+  if(release)active.set(canvas,release);
   const starter=root.querySelector('[data-dd-role="starter"] [data-dd-role="starter-clip"]');
   const starterLinks=starter?.querySelectorAll('a[href]');
   const starterArt=starterLinks?.length===1&&clipArt.get(starterLinks[0].getAttribute('href'));

@@ -142,3 +142,7 @@ body[data-sanci-native-page] #content-canvas{background-color:#111015!important}
 [data-dd-root="schedule"] .dd-schedule-pick-action{width:fit-content;color:#f5d6df;font-size:.85rem;text-decoration:underline;text-underline-offset:.2em}
 @media(max-width:760px){[data-dd-root="schedule"] [data-schedule-week-state="empty"] .sanci-week-grid{display:none!important}}
 @media(prefers-reduced-motion:reduce){[data-dd-root="schedule"] .dd-schedule-pick{transition:none}}
+
+/* A compact, real date beside the existing homepage schedule action. */
+[data-dd-root="home"] .dd-home-next{display:flex;flex:1 0 100%;min-width:0;align-items:baseline;flex-wrap:wrap;column-gap:9px;row-gap:2px;margin-top:3px;padding:4px 0 3px 11px;border-left:2px solid #ff6277;color:#e8d9e1;font:650 clamp(.84rem,1.8vw,.94rem)/1.4 system-ui,sans-serif;overflow-wrap:anywhere}
+[data-dd-root="home"] .dd-home-next time{color:#ffabb8;font-weight:800;font-variant-numeric:tabular-nums}
