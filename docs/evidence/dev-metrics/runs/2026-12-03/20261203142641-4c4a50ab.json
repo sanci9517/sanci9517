@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203142641-4c4a50ab",
+  "task": "SANCI-public-schedule-next-card",
+  "trigger": "manual",
+  "started_at": "2026-12-03T14:26:41.202Z",
+  "finished_at": "2026-12-03T14:32:29.225Z",
+  "wall_seconds": 348,
+  "paused_seconds": 0,
+  "measured_seconds": 348,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Az Adásrend kiemelése és naptárfájlja mobilon és asztali nézetben ellenőrizve",
+  "evidence": [
+    "https://github.com/sanci9517/sanci9517/blob/v2/foundation/docs/evidence/sanci-schedule-spotlight-2026-12-03.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "67b6133cbafb5085bcca96f979b4c15b3c864210",
+  "finished_revision": "67b6133cbafb5085bcca96f979b4c15b3c864210",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
