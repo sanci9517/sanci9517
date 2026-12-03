@@ -8,6 +8,11 @@ const frozen = value => {
   return value;
 };
 
+// Compose existing, reviewed open-layout patterns instead of duplicating their
+// responsive styles and content. IDs are local catalog references, not HTML.
+const composed = (id, label, description, preview, blocks) =>
+  ({id, version:1, schemaVersion:SCHEMA_VERSION, label, description, preview, blocks});
+
 export const EDITOR_TEMPLATE_CATALOG = frozen([
   {
     id: 'blank-page', version: 1, schemaVersion: SCHEMA_VERSION,
@@ -50,4 +55,23 @@ export const EDITOR_TEMPLATE_CATALOG = frozen([
       { key: 'slot-3-copy', type: NODE_TYPES.TEXT, name: 'Harmadik időpont szövege', props: { text: 'Írd ide a közösségi eseményed időpontját.' }, style: { color: '#c2ccda', lineHeight: '1.5' } }
     ]
   }
+,
+  composed('creator-portal', 'Teljes streamer főoldal', 'Öt szerkeszthető szekció, dinamikus adásrenddel és közösségi résszel.',
+    ['Nyitóblokk', 'Élő menetrend', 'Tartalomkártyák', 'Közösség és lábléc'],
+    ['creator-hero','schedule-board','content-grid','community-callout','creator-footer']),
+  composed('creator-live-hub', 'Élő adások központja', 'Adásrend, tartalom és közösségi felhívás egy oldalon.',
+    ['Aktuális adásrend', 'Tartalmak', 'Közösség'],
+    ['schedule-board','content-grid','community-callout','creator-footer']),
+  composed('creator-video-hub', 'Videók és klipek', 'Szerkeszthető tartalmi áttekintő, kiemelt pillanatokkal.',
+    ['Tartalomkártyák', 'Kiemelt pillanatok', 'Újdonságok'],
+    ['content-grid','highlight-editorial','stream-news','creator-footer']),
+  composed('creator-community', 'Közösségi központ', 'Közösségi útmutató, gyakori kérdések és események.',
+    ['Közösségi útmutató', 'Gyakori kérdések', 'Adásrend'],
+    ['community-guide','creator-faq','schedule-board','creator-footer']),
+  composed('creator-partners', 'Szponzorok és együttműködés', 'Médiacsomag, partnerbemutatkozás és kapcsolatfelvételi szekció.',
+    ['Médiacsomag', 'Partnerek', 'Együttműködés'],
+    ['creator-media-kit','partner-intro','collaboration-cta','creator-footer']),
+  composed('creator-profile', 'Rólam és márkám', 'Alkotói profil, értékek, hírek és közösségi szekció.',
+    ['Bemutatkozás', 'Újdonságok', 'Közösség'],
+    ['creator-about','stream-news','community-callout','creator-footer'])
 ]);

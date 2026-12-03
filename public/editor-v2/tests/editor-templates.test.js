@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listEditorTemplates, instantiateEditorTemplate } from '../core/editor-templates.js?v=20261202-persistent-components-v1';
+import { listEditorTemplates, instantiateEditorTemplate, filterEditorTemplates } from '../core/editor-templates.js?v=20261203-template-discovery-v1';
 import { assertValidEditorDocument } from '../core/validation.js?v=20261202-persistent-components-v1';
 
 test('EDT-041 catalog returns versioned, non-executable preview metadata', () => {
   const first = listEditorTemplates();
-  assert.deepEqual(first.map(item => item.id), ['blank-page', 'creator-home', 'creator-schedule']);
+  assert.deepEqual(first.map(item => item.id), ['blank-page', 'creator-home', 'creator-schedule','creator-portal','creator-live-hub','creator-video-hub','creator-community','creator-partners','creator-profile']);
   assert.ok(first.every(item => item.version === 1 && item.schemaVersion === 1));
   assert.ok(first.every(item => item.preview.every(line => typeof line === 'string')));
   first[1].preview[0] = '<img src=x onerror=alert(1)>';
@@ -77,4 +77,38 @@ test('EDT-041 rejects unknown templates and invalid page metadata before creatin
   ]) assert.throws(() => instantiateEditorTemplate(...input));
   const normalized = instantiateEditorTemplate('creator-home', { title: 'Oldal', slug: 'Uppercase' });
   assert.equal(normalized.pages[normalized.activePageId].slug, 'uppercase');
+});
+
+import { validatePageForPublication } from '../core/authored-content.js?v=20261202-persistent-components-v1';
+test('composed page templates reuse responsive validated blocks and create independent drafts',()=>{
+  for(const entry of listEditorTemplates().slice(3)){
+    const a=instantiateEditorTemplate(entry.id,{title:'Teszt oldal',slug:'teszt-oldal'});
+    const b=instantiateEditorTemplate(entry.id,{title:'Második oldal',slug:'masodik-oldal'});
+    const page=a.pages[a.activePageId],other=b.pages[b.activePageId];
+    assertValidEditorDocument(a);
+    validatePageForPublication(page);
+    assert.equal(page.status,'draft');
+    assert.equal(page.settings.templateId,entry.id);
+    assert.ok(page.nodes[page.rootId].children.length>=4);
+    assert.equal(Object.values(page.nodes).filter(n=>n.type==='heading'&&n.props.level===1).length,1);
+    assert.ok(Object.keys(page.nodes).every(id=>!Object.hasOwn(other.nodes,id)));
+    for(const node of Object.values(page.nodes)){
+      assert.equal(node.component,null);
+      for(const child of node.children)assert.equal(page.nodes[child].parentId,node.id);
+      for(const interaction of node.interactions||[])assert.ok(Object.hasOwn(page.nodes,interaction.targetId));
+    }
+    if(['creator-portal','creator-live-hub','creator-community'].includes(entry.id)){
+      assert.ok(Object.values(page.nodes).some(n=>n.type==='schedule'&&n.dataBindings?.schedule?.source==='schedule_items'));
+    }
+  }
+});
+
+test('template discovery is accent-insensitive, tokenized, category-scoped and does not change catalog',()=>{
+  assert.equal(filterEditorTemplates('', 'starter').length,3);
+  assert.equal(filterEditorTemplates('', 'full').length,6);
+  assert.ok(filterEditorTemplates('elo menetrend','full').some(t=>t.id==='creator-portal'));
+  assert.deepEqual(filterEditorTemplates('szponzor egyuttmukodes','full').map(t=>t.id),['creator-partners']);
+  assert.deepEqual(filterEditorTemplates('unknown-word'),[]);
+  assert.deepEqual(filterEditorTemplates('','invalid'),[]);
+  assert.equal(filterEditorTemplates().length,9);
 });

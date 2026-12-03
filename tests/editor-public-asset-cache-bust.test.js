@@ -40,7 +40,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const recoveryVersion='20261202-persistent-components-v1';
   const editorEntryVersion='20261202-editor-advanced-v1';
   const editorScriptVersion='20261202-persistent-components-v1';
-  const editorAppToken='20261202-edt014-rollback-current-revision-v1';
+  const editorAppToken='20261203-template-discovery-v1';
   const formInspectorVersion='20261202-editor-advanced-v1';
   const authoredContentVersion='20261202-persistent-components-v1';
   const pageInteractionControlsVersion='20261127-edt039-form-submit-controls-v1';
@@ -74,7 +74,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   assert.match(app,/core\/node-clipboard\.js\?v=20261201-edt038-site-clipboard-v2/,'the Editor entry must request the cross-page site-scope policy');
   assert.match(commands,/node-clipboard\.js\?v=20261201-edt038-site-clipboard-v2/,'the command engine must request the same clipboard policy');
   assert.match(nodeClipboard,/same site scope|same-site|site-scoped/u,'the clipboard source documents the tenant boundary');
-  assert.match(app,new RegExp(`core/editor-templates\\.js\\?v=${editorScriptVersion}`),'templates must use the node-count validation contract');
+  assert.match(app,new RegExp(`core/editor-templates\\.js\\?v=${editorAppToken}`),'templates must use the node-count validation contract');
   for(const path of ['core/state.js','core/commands.js','core/editor-templates.js']){const source=await readFile(resolve(root,path),'utf8');assert.match(source,new RegExp(`validation\\.js\\?v=${editorScriptVersion}`),`${path} must load the refreshed validator`)}
   assert.match(app,/core\/responsive\.js\?v=20261122-edt024-responsive-prototype-safety-v1/,
     'the versioned entry script must request the responsive resolver cache key');
@@ -157,7 +157,7 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const domIdVersion='20261125-d06-authored-carousel-slide-semantics-v1';
   const editorEntryVersion='20261202-editor-advanced-v1';
   const editorScriptVersion='20261202-persistent-components-v1';
-  const editorAppToken='20261202-edt014-rollback-current-revision-v1';
+  const editorAppToken='20261203-template-discovery-v1';
   const mediaPlaybackVersion='20261125-forms-service-v1';
   const publicRendererVersion='20261202-persistent-components-v1';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionVersion}`));

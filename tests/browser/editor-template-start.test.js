@@ -23,6 +23,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   const pages = new Map([[originalId, { id: originalId, slug: 'existing-home', title: 'Meglévő oldal', revision: 1, isPublished: true, publishedRevisionVersion: 1 }]]);
   const pageCreates = [], pageDeletes = [], editorWrites = [];
   let blockNextEditorWrite = false, releaseEditorWrite = null, onEditorWriteCaptured = null;
+  let blockNextPageCreate = false, releasePageCreate = null, onPageCreateCaptured = null;
   const root = resolve(import.meta.dirname, '../../public');
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
@@ -34,6 +35,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
       let raw = ''; for await (const chunk of req) raw += chunk;
       const body = JSON.parse(raw); pageCreates.push(body);
       if ([...pages.values()].some(page => page.slug === body.slug)) return json({ ok: false, error: { code: 'SLUG_EXISTS', message: 'Slug already exists' } }, 409);
+      if(blockNextPageCreate){blockNextPageCreate=false;await new Promise(resolve=>{releasePageCreate=resolve;onPageCreateCaptured?.()});}
       assert.doesNotThrow(() => assertValidEditorDocument(body.document));
       const page = body.document.pages[body.id];
       documents.set(body.id, structuredClone(body.document));
@@ -129,6 +131,25 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.equal(JSON.stringify(documents.get(originalId)), originalPublishedBytes, 'cancel leaves the current page and published bytes untouched');
 
   await editor.locator('#newPage').click();
+  assert.equal(await editor.locator('#newPageTemplates [role="radio"]').count(), 9);
+  await editor.locator('#newPageTemplateCategory').selectOption('full');
+  assert.equal(await editor.locator('#newPageTemplates [role="radio"]:visible').count(),6);
+  assert.equal(await editor.locator('#createNewPage').isDisabled(),true,'hidden selection cannot create a draft');
+  await editor.locator('#newPageTemplateSearch').fill('szponzor egyuttmukodes');
+  assert.equal(await editor.locator('#newPageTemplates [role="radio"]:visible').count(),1);
+  await editor.locator('[data-template-id="creator-partners"]').click();
+  assert.equal(await editor.locator('#createNewPage').isEnabled(),true);
+  assert.match(await editor.locator('#newPagePreviewContent').innerText(),/Médiacsomag/);
+  await editor.locator('#newPageTemplateSearch').fill('nincs-ilyen');
+  assert.equal(await editor.locator('#createNewPage').isDisabled(),true);
+  assert.match(await editor.locator('#newPageTemplateResults').innerText(),/Nincs találat/);
+  await editor.locator('#newPageTemplateSearch').fill('');
+  await editor.locator('#newPageTemplateCategory').selectOption('all');
+
+  await editor.locator('[data-template-id="creator-portal"]').click();
+  assert.equal(await editor.locator('#newPagePreviewTitle').textContent(), 'Teljes streamer főoldal');
+  assert.match(await editor.locator('#newPagePreviewContent').innerText(), /Élő menetrend/);
+  assert.equal(pageCreates.length, 0, 'preview does not create a draft');
   await editor.locator('[data-template-id="creator-home"]').click();
   assert.equal(await editor.locator('#newPagePreviewTitle').textContent(), 'Creator bemutatkozás');
   assert.match(await editor.locator('#newPagePreviewContent').innerText(), /Játék\. Kikapcsolódás\. Közösség\./);
@@ -173,5 +194,41 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.equal(pages.has(body.id), false);
   assert.equal(JSON.stringify(documents.get(originalId)), originalPublishedBytes, 'rollback preserves the pre-existing published page byte-for-byte');
   assert.equal(editorWrites.length, 0, 'rollback and new-page creation do not merge Save or Publish');
+  // A complete page follows the same isolated creation path. Test the chooser
+  // at mobile width as well as the actual composed Page Model accepted by POST.
+  const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});
+  mobile.on('pageerror',error=>errors.push(error.message));
+  await mobile.goto(`${base}/editor-v2/index.html`);
+  await mobile.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Mentve');
+  await mobile.locator('#editorMenu').click();
+  await mobile.locator('#newPagePanel').click();
+  assert.equal(await mobile.locator('#newPageTemplateSearch').inputValue(),'');
+  await mobile.locator('#newPageTemplateCategory').selectOption('full');
+  await mobile.locator('[data-template-id="creator-portal"]').click();
+  await mobile.locator('#newPageName').fill('Teljes streamer oldal');
+  blockNextPageCreate=true;
+  const captured=new Promise(resolve=>{onPageCreateCaptured=resolve});
+  await mobile.locator('#createNewPage').click();
+  await captured;
+  try {
+    assert.equal(await mobile.locator('#newPageTemplateSearch').isDisabled(),true);
+    assert.equal(await mobile.locator('#newPageTemplateCategory').isDisabled(),true);
+    assert.equal(await mobile.locator('#cancelNewPage').isDisabled(),true);
+    assert.equal(await mobile.locator('[data-template-id="creator-portal"]').isDisabled(),true);
+    await mobile.keyboard.press('Escape');
+    assert.equal(await mobile.locator('#newPageDialog').evaluate(element=>element.open),true);
+    assert.equal(pageCreates.length,3,'a pending creation cannot be submitted twice');
+  } finally {releasePageCreate?.()}
+  await mobile.waitForFunction(() => document.querySelector('#saveStatus')?.textContent.includes('Új piszkozat megnyitva'));
+  assert.equal(pageCreates.length,3);
+  const portal=pageCreates[2],portalPage=portal.document.pages[portal.id];
+  assert.equal(portalPage.settings.templateId,'creator-portal');
+  assert.equal(portalPage.nodes[portalPage.rootId].children.length,5);
+  assert.equal(Object.values(portalPage.nodes).filter(node=>node.type==='heading'&&node.props.level===1).length,1);
+  assert.ok(Object.values(portalPage.nodes).some(node=>node.type==='schedule'&&node.dataBindings.schedule.source==='schedule_items'));
+  assert.equal(portalPage.status,'draft');
+  assert.equal(pages.get(portal.id).isPublished,false);
+  assert.equal(editorWrites.length,0);
+  assert.equal(JSON.stringify(documents.get(originalId)),originalPublishedBytes);
   assert.deepEqual(errors, [], `no browser errors: ${errors.join('; ')}`);
 });

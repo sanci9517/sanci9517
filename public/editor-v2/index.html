@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="/editor-v2/text-presentation.css?v=20261018-layout">
 <link rel="stylesheet" href="/editor-v2/element-content.css?v=20261202-editor-feature-batch-v1">
 <link rel="stylesheet" href="/editor-v2/navigation-content.css?v=20261202-editor-widgets-v1"><link rel="stylesheet" href="/editor-v2/modal-content.css?v=20261202-editor-widgets-v1"><link rel="stylesheet" href="/editor-v2/creator-widgets.css?v=20261202-editor-advanced-v1"><link rel="stylesheet" href="/editor-v2/form-appearance.css?v=20261202-editor-advanced-v1"><link rel="stylesheet" href="/editor-v2/live-content.css?v=20261202-persistent-components-v1">
-<link rel="stylesheet" href="/editor-v2/editor-templates.css?v=20261117-edt041-template-v1"><link rel="stylesheet" href="/editor-v2/selection-breadcrumb.css?v=20261202-editor-feature-batch-v1">
+<link rel="stylesheet" href="/editor-v2/editor-templates.css?v=20261203-template-discovery-v1"><link rel="stylesheet" href="/editor-v2/selection-breadcrumb.css?v=20261202-editor-feature-batch-v1">
 <link rel="stylesheet" href="/editor-v2/component-library.css?v=20261202-persistent-components-v1">
 </head>
 <body>
@@ -37,8 +37,13 @@
   <dialog id="newPageDialog" class="new-page-dialog" aria-labelledby="newPageTitle" aria-describedby="newPageHelp">
     <form id="newPageForm" novalidate>
       <header class="new-page-heading"><div><p class="new-page-eyebrow">ÚJ OLDAL · PISZKOLAT</p><h2 id="newPageTitle">Miből induljon az oldal?</h2></div><button id="cancelNewPageClose" class="new-page-close" type="button" aria-label="Új oldal létrehozásának bezárása">×</button></header>
-      <p id="newPageHelp" class="new-page-help">Válassz egy segített üres oldalt vagy a creator bemutatkozó mintát. Előnézet után bármikor visszaléphetsz.</p>
+      <p id="newPageHelp" class="new-page-help">Válassz üres oldalt, rövid mintát vagy teljes, több szekciós streamer-oldalt. Előnézet után bármikor visszaléphetsz.</p>
       <p class="new-page-safety">Ez kizárólag új piszkozatot hoz létre. A meglévő oldalaid, mentéseid és az élő weboldal változatlanok maradnak. A Mentés és a Publikálás továbbra is külön művelet.</p>
+      <div class="new-page-template-filters">
+        <label for="newPageTemplateSearch">Sablon keresése<input id="newPageTemplateSearch" type="search" placeholder="pl. élő menetrend, közösség" maxlength="160" autocomplete="off"></label>
+        <label for="newPageTemplateCategory">Típus<select id="newPageTemplateCategory"><option value="all">Minden sablon</option><option value="starter">Egyszerű indítás</option><option value="full">Teljes oldalak</option></select></label>
+      </div>
+      <p id="newPageTemplateResults" class="new-page-template-status" role="status" aria-live="polite"></p>
       <div id="newPageTemplates" class="new-page-templates" role="radiogroup" aria-label="Kezdősablon"></div>
       <p id="newPageTemplateStatus" class="new-page-template-status" role="status" aria-live="polite"></p>
       <section class="new-page-preview" aria-labelledby="newPagePreviewTitle"><div><p class="new-page-eyebrow">ELŐNÉZET</p><h3 id="newPagePreviewTitle">Üres oldal</h3></div><ul id="newPagePreviewContent"></ul></section>
@@ -84,7 +89,7 @@
   <footer class="statusbar"><span id="selection">Kijelölés: —</span><span id="revision">Mentés verziója: 0</span><span id="engine">Oldal szerkesztése</span><span class="status-hint">Ctrl+S Mentés · Ctrl+Z Visszavonás</span></footer>
 </div>
 <script src="/editor-v2/boot.js?v=20261119-edt042-preboot-redaction-v3"></script>
-<script type="module" src="/editor-v2/app.js?v=20261202-edt014-rollback-current-revision-v1"></script>
+<script type="module" src="/editor-v2/app.js?v=20261203-template-discovery-v1"></script>
 <script type="module" src="/editor-v2/ui/shell.js?v=20261127-edt036-mobile-focus-bookmark-v1"></script>
 <script type="module" src="/editor-v2/ui/canvas-pan.js?v=20261127-edt007-interactive-pan-target-v1"></script>
 <script type="module" src="/editor-v2/ui/inspector-groups.js?v=20261030-search-group-state"></script>

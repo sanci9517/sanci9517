@@ -1,13 +1,26 @@
 import { SCHEMA_VERSION, createDocument, createNode, createPage, NODE_TYPES } from './schema.js?v=20261202-editor-advanced-v1';
 import { assertValidEditorDocument } from './validation.js?v=20261202-persistent-components-v1';
-import { EDITOR_TEMPLATE_CATALOG as TEMPLATES } from './design-system/template-catalog.js?v=20261202-editor-advanced-v1';
+import { EDITOR_TEMPLATE_CATALOG as TEMPLATES } from './design-system/template-catalog.js?v=20261203-template-discovery-v1';
+
+import { instantiateEditorBlock } from './editor-blocks.js?v=20261202-persistent-components-v1';
 
 const TEMPLATE_BY_ID = new Map(TEMPLATES.map(template => [template.id, template]));
 const TEMPLATE_NODE_TYPES = new Set([NODE_TYPES.SECTION, NODE_TYPES.CONTAINER, NODE_TYPES.HEADING, NODE_TYPES.TEXT, NODE_TYPES.BUTTON]);
 
+// Accent-insensitive multiword search, matching the existing palette convention.
+const fold = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('hu-HU').trim();
+export function filterEditorTemplates(query = '', category = 'all') {
+  const tokens = fold(query).split(/\s+/).filter(Boolean);
+  return listEditorTemplates().filter(template => {
+    if (category !== 'all' && template.category !== category) return false;
+    const haystack = fold([template.label, template.description, ...template.preview].join(' '));
+    return tokens.every(token => haystack.includes(token));
+  });
+}
+
 export function listEditorTemplates() {
-  return TEMPLATES.map(({ id, version, schemaVersion, label, description, preview }) => ({
-    id, version, schemaVersion, label, description, preview: [...preview]
+  return TEMPLATES.map(({ id, version, schemaVersion, label, description, preview, blocks }) => ({
+    id, version, schemaVersion, label, description, preview: [...preview], category: Array.isArray(blocks) ? "full" : "starter", sectionCount: Array.isArray(blocks) ? blocks.length : null
   }));
 }
 
@@ -24,6 +37,26 @@ export function instantiateEditorTemplate(templateId, { id, title, slug } = {}) 
   page.settings.templateId = template.id;
   const document = createDocument(page, { modern: true });
   const targetPage = document.pages[page.id];
+  if (Array.isArray(template.blocks)) {
+    const root = targetPage.nodes[targetPage.rootId];
+    Object.assign(root.style, {display:'flex',flexDirection:'column',gap:'24px',backgroundColor:'#0b1220',padding:'24px 12px'});
+    let primaryHeading = false;
+    for (const blockId of template.blocks) {
+      const block = instantiateEditorBlock(blockId);
+      const blockRoot = block.nodes[block.rootId];
+      blockRoot.parentId = root.id;
+      root.children.push(block.rootId);
+      for (const node of Object.values(block.nodes)) {
+        if (!primaryHeading && node.type === NODE_TYPES.HEADING) {
+          node.props.level = 1;
+          primaryHeading = true;
+        }
+        targetPage.nodes[node.id] = node;
+      }
+    }
+    assertValidEditorDocument(document);
+    return document;
+  }
   const nodesByKey = new Map();
   for (const spec of template.nodes) {
     if (!spec || typeof spec.key !== 'string' || !spec.key || nodesByKey.has(spec.key) || !TEMPLATE_NODE_TYPES.has(spec.type)) throw new Error('A sablon node listája érvénytelen.');
