@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203103324-aded60db",
+  "task": "DSN-008-018_PUBLIC_NAPLO_CONTENT",
+  "trigger": "manual",
+  "started_at": "2026-12-03T10:33:24.186Z",
+  "finished_at": "2026-12-03T10:47:25.575Z",
+  "wall_seconds": 841,
+  "paused_seconds": 0,
+  "measured_seconds": 841,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Published and checked two editable journal articles and related reading",
+  "evidence": [
+    "docs/evidence/sanci-naplo-volume-three-2026-12-03.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "40f7cad1b5ed52151f909195b29514ba27ae7fd1",
+  "finished_revision": "40f7cad1b5ed52151f909195b29514ba27ae7fd1",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
