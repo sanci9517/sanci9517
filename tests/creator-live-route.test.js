@@ -21,11 +21,13 @@ function dbFixture(t){
  db.exec(`CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT);
  CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT,published_slug TEXT,slug TEXT,content_json TEXT,published_content_json TEXT,is_published INTEGER,archived_at TEXT);
  CREATE TABLE users(id TEXT PRIMARY KEY,role TEXT,is_active INTEGER);
- CREATE TABLE twitch_connections(id TEXT PRIMARY KEY,site_id TEXT,user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,status TEXT,access_token_ciphertext TEXT,refresh_token_ciphertext TEXT);
+ CREATE TABLE twitch_connections(id TEXT PRIMARY KEY,site_id TEXT,user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,status TEXT);
+ CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,status TEXT,access_token_ciphertext TEXT,refresh_token_ciphertext TEXT);
  CREATE TABLE site_memberships(site_id TEXT,user_id TEXT,status TEXT,role TEXT);
  INSERT INTO sites VALUES ('site-default','active'),('other','active'),('archive','archived');
  INSERT INTO users VALUES ('owner','admin',1),('inactive','admin',0),('viewer','viewer',1);
- INSERT INTO twitch_connections VALUES ('canonical','site-default','owner','12345','fixturechannel','connected','encrypted-private-user-token','private-refresh-token');
+ INSERT INTO twitch_connections VALUES ('legacy','site-default','owner','99999','fixturechannel','connected');
+ INSERT INTO site_twitch_connections VALUES ('canonical','site-default','owner','12345','fixturechannel','connected','encrypted-private-user-token','private-refresh-token');
  INSERT INTO site_memberships VALUES ('site-default','owner','active','editor');`);
  const DB={prepare(sql){assert.match(sql.trim(),/^SELECT/);assert.doesNotMatch(sql,/ciphertext|refresh_token|content_json\s*,\s*content_json/);const stmt=db.prepare(sql);return {bind(...values){return {async first(){queries.push({sql,values});return stmt.get(...values)||null;},async all(){queries.push({sql,values});return {results:stmt.all(...values)};}}}}}};
  const page=(id='page',{site='site-default',slug='published',published=doc(id),draft=doc(id,'streamcount',p=>p.nodes.widget.props.channelLogin='DraftSecret'),isPublished=1,archived=null}={})=>db.prepare('INSERT INTO pages VALUES (?,?,?,?,?,?,?,?)').run(id,site,slug,'draft-slug',draft,published,isPublished,archived);
@@ -48,9 +50,9 @@ test('route projects only the exact active published site-scoped authored node a
  assert.equal((await route(request('unknown'))).status,404);
  assert.equal((await creatorLiveRoute(request(),env,'other',reader)).status,404);
  assert.equal(reads.length,before);
- db.exec(`UPDATE twitch_connections SET status='revoked'`);
+ db.exec(`UPDATE site_twitch_connections SET status='revoked'`);
  res=await route(request());assert.equal((await res.json()).data.state,'unavailable');assert.equal(reads.length,before,'revocation checked before even cached provider read');
- db.exec(`UPDATE twitch_connections SET status='connected',site_id='other'`);
+ db.exec(`UPDATE site_twitch_connections SET status='connected',site_id='other'`);
  assert.equal((await (await route(request())).json()).data.state,'unavailable');assert.equal(reads.length,before);
 });
 
@@ -85,26 +87,43 @@ test('route rejects unbound, hidden, detached, improperly nested, draft-only, ar
  assert.equal(reads.length,0);
 });
 
-test('route follows legacy default-site roles, and flag-gated membership, never a global role on a foreign site',async t=>{
+test('route uses the site-owned Twitch connection, never a legacy per-user row or a foreign site connection',async t=>{
  const {page,db,reader,env,reads}=dbFixture(t);page();
  const check=async (site='site-default',settings=env)=>(await (await creatorLiveRoute(request(),settings,site,reader)).json()).data?.state;
- for(const user of ['inactive','viewer']){
-  db.prepare('UPDATE twitch_connections SET user_id=?').run(user);assert.equal(await check(),'unavailable');
+ assert.equal(await check(),'fresh');
+ // The connection belongs to the site, even when its original admin is gone.
+ db.exec(`UPDATE site_twitch_connections SET connected_by_user_id=NULL`);
+ assert.equal(await check('site-default',{...env,SITE_MEMBERSHIP_ENFORCEMENT:'enabled'}),'fresh');
+ db.exec(`UPDATE site_twitch_connections SET status='reauthorization_required'`);
+ assert.equal(await check(),'unavailable','an active legacy row is not a fallback');
+ page('foreign',{site:'other',published:doc('foreign')});
+ db.exec(`UPDATE site_twitch_connections SET site_id='other',status='connected'`);
+ assert.equal(await check(),'unavailable');
+ assert.equal(await check('other'),'unavailable','non-default site gated when the existing flag is off');
+ assert.equal(await check('other',{...env,SITE_MEMBERSHIP_ENFORCEMENT:'enabled'}),'fresh');
+ assert.deepEqual(reads,[{site:'site-default',broadcaster:'12345'},{site:'site-default',broadcaster:'12345'},{site:'other',broadcaster:'12345'}]);
+});
+
+test('app token and Helix requests reject redirect responses without following them on older Workers',async()=>{
+ for(const phase of ['token','streams']){
+  const calls=[];
+  const reader=createCreatorLiveReader({fetchImpl:async(url,init)=>{
+   const u=new URL(url); calls.push(u.hostname);
+   assert.equal(init.redirect,'manual');
+   if(u.hostname==='id.twitch.tv'&&phase==='streams'){
+    return Response.json({access_token:'app-token',token_type:'bearer',expires_in:3600});
+   }
+   return new Response(null,{status:302,headers:{Location:'https://redirect-target.invalid/'}});
+  }});
+  assert.equal((await reader.read(credentials,'site-default','12345')).state,'unavailable');
+  assert.deepEqual(calls,phase==='token'?['id.twitch.tv']:['id.twitch.tv','api.twitch.tv']);
  }
- db.exec(`UPDATE twitch_connections SET user_id='owner'`);
- assert.equal(await check('site-default',{...env,SITE_MEMBERSHIP_ENFORCEMENT:'enabled'}),'fresh');assert.equal(reads.length,1);
- db.exec(`UPDATE site_memberships SET status='revoked'`);assert.equal(await check('site-default',{...env,SITE_MEMBERSHIP_ENFORCEMENT:'enabled'}),'unavailable');
- page('foreign',{site:'other',published:doc('foreign')});db.exec(`UPDATE twitch_connections SET site_id='other'`);
- assert.equal(await check('other'),'unavailable');
- assert.equal(await check('other',{...env,SITE_MEMBERSHIP_ENFORCEMENT:'enabled'}),'unavailable');
- db.exec(`INSERT INTO site_memberships VALUES('other','owner','active','editor')`);assert.equal(await check('other',{...env,SITE_MEMBERSHIP_ENFORCEMENT:'enabled'}),'fresh');
- assert.deepEqual(reads.map(r=>r.site),['site-default','other']);
 });
 
 function providerFixture(){
  let time=Date.parse('2026-12-02T18:00:00Z'),mode='live';const calls=[];
  const reader=createCreatorLiveReader({now:()=>time,fetchImpl:async(url,init)=>{
-  const u=new URL(url);calls.push({url:u,init});assert.equal(init.redirect,'error');assert.ok(init.signal);
+  const u=new URL(url);calls.push({url:u,init});assert.equal(init.redirect,'manual');assert.ok(init.signal);
   if(u.hostname==='id.twitch.tv'){
    assert.equal(u.pathname,'/oauth2/token');assert.equal(init.method,'POST');assert.equal(String(init.body),new URLSearchParams({client_id:credentials.TWITCH_CLIENT_ID,client_secret:credentials.TWITCH_CLIENT_SECRET,grant_type:'client_credentials'}).toString());
    assert.equal(u.search,'');return Response.json({access_token:'app-token',token_type:'bearer',expires_in:3600});

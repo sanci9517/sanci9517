@@ -17,6 +17,9 @@ const MAX_IN_FLIGHT=4;
 const REQUEST_TIMEOUT_MS=4000;
 const tokenUrl='https://id.twitch.tv/oauth2/token';
 const streamsUrl='https://api.twitch.tv/helix/streams';
+// This Worker predates fetch_redirect_error. Use the supported manual mode
+// and reject non-2xx at each call site so credentials never follow a redirect.
+const twitchRedirectMode='manual' as const;
 export const broadcasterIdPattern=/^\d{1,32}$/;
 
 type Credentials=Pick<Env,'TWITCH_CLIENT_ID'|'TWITCH_CLIENT_SECRET'>;
@@ -58,7 +61,7 @@ export function createCreatorLiveReader({fetchImpl=globalThis.fetch,now=Date.now
   if(tokenInFlight||time<tokenRetryAt||!takeProviderCall())return null;
   tokenInFlight=true;
   try{
-   const response=await fetchImpl(tokenUrl,{method:'POST',redirect:'error',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,grant_type:'client_credentials'}),signal:AbortSignal.timeout(REQUEST_TIMEOUT_MS)});
+   const response=await fetchImpl(tokenUrl,{method:'POST',redirect:twitchRedirectMode,headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,grant_type:'client_credentials'}),signal:AbortSignal.timeout(REQUEST_TIMEOUT_MS)});
    if(!response.ok)throw new Error('token request failed');
    const body=await response.json() as {access_token?:unknown;expires_in?:unknown;token_type?:unknown};
    if(typeof body.access_token!=='string'||!/^[A-Za-z0-9_.\-]{1,2048}$/.test(body.access_token)||typeof body.expires_in!=='number'||!Number.isFinite(body.expires_in)||body.expires_in<=0||typeof body.token_type!=='string'||body.token_type.toLowerCase()!=='bearer')throw new Error('bad token response');
@@ -73,7 +76,7 @@ export function createCreatorLiveReader({fetchImpl=globalThis.fetch,now=Date.now
   if(!takeProviderCall())return null;
   try{
    const endpoint=new URL(streamsUrl);endpoint.searchParams.set('user_id',broadcasterId);endpoint.searchParams.set('first','1');
-   const response=await fetchImpl(endpoint.toString(),{method:'GET',redirect:'error',headers:{'Client-Id':clientId,Authorization:`Bearer ${accessToken}`},signal:AbortSignal.timeout(REQUEST_TIMEOUT_MS)});
+   const response=await fetchImpl(endpoint.toString(),{method:'GET',redirect:twitchRedirectMode,headers:{'Client-Id':clientId,Authorization:`Bearer ${accessToken}`},signal:AbortSignal.timeout(REQUEST_TIMEOUT_MS)});
    if(response.status===401){
     // Never auto-retry a rejected token. A subsequent visitor refresh after
     // cooldown can obtain an app token; no user refresh/decryption happens.
