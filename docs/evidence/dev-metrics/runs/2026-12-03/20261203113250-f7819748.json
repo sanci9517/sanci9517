@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203113250-f7819748",
+  "task": "SCH-010_HOME_NEXT_CONFIRMED_STREAM",
+  "trigger": "manual",
+  "started_at": "2026-12-03T11:32:50.972Z",
+  "finished_at": "2026-12-03T11:37:20.458Z",
+  "wall_seconds": 269,
+  "paused_seconds": 0,
+  "measured_seconds": 269,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Published Saturday Fortnite event and verified public homepage schedule caption",
+  "evidence": [
+    "docs/evidence/sanci-home-next-stream-2026-12-03.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "67a7716f66ac8db8969bd27c7364c40e4a2c9ce7",
+  "finished_revision": "67a7716f66ac8db8969bd27c7364c40e4a2c9ce7",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
