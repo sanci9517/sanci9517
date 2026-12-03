@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "kind": "twitch-oauth-manual-refresh-transient-retry-release",
+  "date": "2026-12-03",
+  "commit": "83748b484e634b780e454c4f20afecbb32d9a385",
+  "branch": "v2/foundation",
+  "symptom": "The Twitch admin insights reported OAuth endpoint unavailable; app-token-backed live, VOD and clip metrics were unavailable together.",
+  "codeFinding": "The explicit refresh query bypassed the per-site snapshot retry delay but not the reader isolate's app-token negative cache, so a transient token endpoint failure could not be retried immediately.",
+  "fix": {
+    "file": "src/core/twitch-insights.ts",
+    "behavior": "An explicit refresh retries transient unavailable or invalid_response app-token failures immediately.",
+    "preserved": [
+      "single-flight app-token acquisition",
+      "72 provider requests per minute",
+      "four concurrent readers",
+      "credential rejection and 429 backoff",
+      "OAuth scope checks",
+      "no provider token persistence or logging",
+      "Save/Publish separation"
+    ]
+  },
+  "productionPreflight": {
+    "d1": {
+      "queriesAreSelectOnly": true,
+      "results": [
+        {
+          "query": "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 1",
+          "result": "0034_editor_components_site_registry.sql"
+        },
+        {
+          "query": "SELECT name FROM sqlite_master WHERE type='table' AND name='site_twitch_connections'",
+          "result": "table exists"
+        },
+        {
+          "query": "SELECT status, scopes_json, access_token_expires_at, last_validated_at FROM site_twitch_connections WHERE site_id=? LIMIT 1",
+          "params": ["site-default"],
+          "result": {
+            "status": "connected",
+            "scopes": [
+              "channel:manage:schedule",
+              "channel:read:subscriptions",
+              "moderator:read:followers"
+            ],
+            "accessTokenExpiresAt": "2026-12-03T22:25:04.112Z",
+            "lastValidatedAt": "2026-12-03 18:27:03"
+          }
+        }
+      ],
+      "eachQuery": {
+        "rowsWritten": 0,
+        "changes": 0,
+        "changedDb": false
+      },
+      "migrationsApplied": false,
+      "applicationDataWritten": false,
+      "secretValuesRead": false
+    },
+    "workerSecrets": "binding names were previously confirmed; secret values were not read",
+    "unhandledWorkerErrorTelemetry": {
+      "window": "three hours before the check",
+      "events": 0,
+      "limitation": "No unhandled Worker errors were returned; caught application-level fetch failures are not visible through this query."
+    }
+  },
+  "localChecks": {
+    "twitchReaderRouteOAuthOwnership": "PASS; 4/4 test files",
+    "integrationUnitAndRoute": "PASS; 13/13 test files",
+    "typecheck": "PASS",
+    "adminJsSyntax": "PASS",
+    "migrationSafetyGate": "PASS",
+    "wranglerDeployDryRun": "PASS; 293 assets, 859.89 KiB, 209.66 KiB gzip; Wrangler warned that its log path is read-only, but exited 0 after dry-run",
+    "canonicalPlanAndCrosswalk": "PASS; 13 master files, 396 mappings, 17 plan contract tests",
+    "activePlanPointAudit": "PASS; 77.44.7.D remains OPEN / NOT CERTIFIED",
+    "gitDiffCheck": "PASS",
+    "localAdminChromium": {
+      "status": "BLOCKED",
+      "error": "setsockopt: Operation not permitted; Chromium exited with SIGTRAP before assertions"
+    }
+  },
+  "githubExactSha": {
+    "editorCore": {
+      "run": 47185472428,
+      "statusAtEvidenceCapture": "IN_PROGRESS",
+      "activeStep": "Run Editor browser layout regression"
+    },
+    "f0Baseline": "SUCCESS; run 47185472406",
+    "twitchIntegration": "SUCCESS; run 47185472284",
+    "canonicalPlan": "SUCCESS; run 47185472451",
+    "activePointAudit": "SUCCESS; run 47185472687",
+    "productionSourceSmoke": "SUCCESS; run 47185472449, job 144536100571"
+  },
+  "productionRollout": {
+    "cloudflareBuild": {
+      "id": "65f741c5-6ee9-41b6-bc37-cab862d359bb",
+      "sourceCommit": "83748b484e634b780e454c4f20afecbb32d9a385",
+      "branch": "v2/foundation",
+      "outcome": "success"
+    },
+    "deployment": "20096daf-86ac-4713-b616-c1a9a71287c4",
+    "workerVersion": "a1356124-8683-49ef-8d83-4fcf605a91ab",
+    "trafficPercent": 100,
+    "exactShaHealthAndPublicSourceSmoke": "SUCCESS; HTTP 200, run 47185472449",
+    "changedPublicAssets": [],
+    "directLocalHealthProbe": "Blocked by environment proxy CONNECT 403; GitHub exact-SHA smoke independently passed."
+  },
+  "costAndData": {
+    "buildMinutesLimitReached": false,
+    "billingInvoiceApi": "unavailable in this environment; no invoice-level assertion",
+    "newPaidServiceOrDependency": false,
+    "d1Mutation": false,
+    "r2Operation": false
+  },
+  "manualUserSessionCheck": "Not performed; this environment cannot use the user's authenticated Admin session. The user should press 'Statisztika frissítése' on the deployed Admin page to confirm Twitch has recovered and returned data."
+}

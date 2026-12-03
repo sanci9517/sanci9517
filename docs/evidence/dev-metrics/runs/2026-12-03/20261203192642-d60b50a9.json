@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "20261203192642-d60b50a9",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-03T19:26:42.614Z",
+  "finished_at": "2026-12-03T19:38:25.154Z",
+  "wall_seconds": 703,
+  "paused_seconds": 215,
+  "measured_seconds": 488,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Live Twitch OAuth retry fix deployed; targeted checks and production source smoke passed. Editor Core browser workflow still in progress at capture.",
+  "evidence": [
+    "commit:83748b484e634b780e454c4f20afecbb32d9a385",
+    "workflow:47185472428",
+    "workflow:47185472449",
+    "docs/evidence/twitch-oauth-manual-refresh-retry-2026-12-03-release.json"
+  ],
+  "checks": "Twitch tests 4/4 files PASS; integration unit/routes 13/13 PASS; typecheck, migration gate, Wrangler dry-run, canonical checks PASS; local Chromium blocked; 5/6 exact-SHA workflows SUCCESS, Editor Core pending",
+  "started_revision": "78dac663427fcc02145e11d92086e411728c1762",
+  "finished_revision": "83748b484e634b780e454c4f20afecbb32d9a385",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
