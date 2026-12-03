@@ -218,6 +218,16 @@ type DraftPreviewMeta={pageId:string;revision:number|null;binding:string};
 type PublicPageSeo = { title?: string; description?: string;preview?:DraftPreviewMeta };
 const escapeHtml = (value: string): string => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
+// The hand-drawn SANCI mark is decorative; it adds no second link or accessible name.
+const SANCI_HEADER_SIGNATURE = `<span class="sanci-public-signature" aria-hidden="true">
+<svg viewBox="0 0 307 113" width="307" height="113" fill="none" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <path class="ink-letter ink-s" pathLength="1" d="M75 26C72 12 50 10 34 15C17 20 9 31 16 41C24 53 60 51 59 65C58 78 35 89 18 86C5 84 1 77 9 70C13 66 22 64 28 64"/>
+  <path class="ink-letter ink-anci" pathLength="1" d="M52 76C63 73 70 66 76 60C84 50 93 47 101 51C106 53 108 57 104 63C98 73 85 81 79 74C73 67 83 55 94 52C101 50 107 52 108 55M112 48C108 57 103 64 104 72C106 84 119 75 128 65C133 59 140 49 144 47C147 45 148 47 146 52L134 75C144 61 158 50 167 49C174 48 174 53 169 62C165 70 164 76 171 76C180 77 187 68 194 59C200 51 210 45 218 48C223 50 222 54 218 57M218 48C211 46 199 52 194 62C189 72 196 80 206 76C218 72 226 64 234 53C229 63 225 72 231 75C241 80 257 66 273 54"/>
+  <path class="ink-letter ink-dot" pathLength="1" d="M238 40l2-3"/>
+  <path class="ink-swash" pathLength="1" d="M29 103C77 89 130 90 181 94C218 97 257 94 295 81"/>
+ </svg>
+</span>`;
+
 async function publicPageHtml(request: Request, env: Env, canonicalPath: string | null, noIndex = false, seo?: PublicPageSeo, siteId = getCanonicalSiteContext().siteId): Promise<Response> {
   const draft=isDraftPreviewRequested(new URL(request.url));
   const staticRequest=assetRequest("/visual-page.html",request),staticHeaders=new Headers(staticRequest.headers);
@@ -244,7 +254,9 @@ async function publicPageHtml(request: Request, env: Env, canonicalPath: string 
   const brandImage = canonicalBrand
     ? '<img class="brand-logo" src="/media/67045b51-9df7-45b0-a426-6b015ab985f1" alt="SANCI" width="196" height="65" decoding="async">'
     : '<span class="brand-generic-mark" aria-hidden="true">✦</span>';
+  const showSignature = canonicalBrand && !noIndex && !draft;
   html = html.replaceAll('<span data-sanci-brand-slot></span>', brandImage)
+    .replace('<span data-sanci-header-signature-slot></span>', showSignature ? SANCI_HEADER_SIGNATURE : '')
     .replace('data-sanci-shell="__SANCI_SHELL__"', 'data-sanci-shell="' + (canonicalBrand ? '1' : '0') + '"');
   if (!canonicalBrand) {
     // The shared public template must not display SANCI channels or legal
@@ -259,7 +271,7 @@ async function publicPageHtml(request: Request, env: Env, canonicalPath: string 
       .replace(/<footer class="footer public-footer">[\s\S]*?<\/footer>/,
         '<footer class="footer"><div class="wrap footer-row"><span>© <span data-year></span> <span data-site-name></span></span></div></footer>');
   }
-  html = html.replace("</head>", `${headTags}</head>`);
+  html = html.replace("</head>", `${headTags}${showSignature ? '<link rel="stylesheet" href="/assets/sanci-signature.css?v=1">' : ""}</head>`);
   const headers = new Headers(asset.headers);
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("Cache-Control", "no-store");

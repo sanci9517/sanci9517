@@ -94,3 +94,16 @@ test('navigation icons use real platform vector silhouettes rather than emoji pl
   assert.match(css,/menu-nav-icon-tiktok \.icon/);
   assert.match(css,/menu-nav-icon-discord \.icon/);
 });
+
+test('the handwritten SANCI signature is decorative and restricted to the canonical published header',()=>{
+  const svgCss=file('../public/assets/sanci-signature.css');
+  assert.equal((shell.match(/data-sanci-header-signature-slot/g)||[]).length,1);
+  assert.match(shell,/<a class="brand" href="\/" aria-label="Főoldal"><span data-sanci-brand-slot><\/span><span data-sanci-header-signature-slot>/);
+  assert.match(worker,/const showSignature = canonicalBrand && !noIndex && !draft/);
+  assert.match(worker,/showSignature \? SANCI_HEADER_SIGNATURE : ''/);
+  assert.match(worker,/class="sanci-public-signature" aria-hidden="true"/);
+  assert.match(worker,/focusable="false"/);
+  assert.equal((worker.match(/class="ink-(?:letter|swash)[^"]*" pathLength="1"/g)||[]).length,4);
+  assert.match(svgCss,/prefers-reduced-motion:reduce/);
+  assert.match(svgCss,/animation:none;stroke-dashoffset:0/);
+});

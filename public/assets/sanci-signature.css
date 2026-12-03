@@ -1,0 +1,18 @@
+/* Canonical public shell only. The existing SANCI emblem remains the home link. */
+body[data-sanci-shell="1"] .site-header .brand:has(.sanci-public-signature){gap:clamp(7px,1vw,12px);min-height:44px}
+body[data-sanci-shell="1"] .site-header .brand:has(.sanci-public-signature) .brand-logo{width:clamp(98px,11vw,156px);max-height:54px}
+.sanci-public-signature{display:block;width:clamp(76px,8.5vw,117px);padding-inline-start:9px;border-inline-start:1px solid #55454e;pointer-events:none}
+.sanci-public-signature svg{display:block;width:100%;height:auto;overflow:visible}
+.sanci-public-signature path{stroke-dasharray:1;stroke-linecap:round;stroke-linejoin:round;animation:sanci-header-ink var(--ink-time) cubic-bezier(.42,.06,.42,1) var(--ink-delay) both}
+.sanci-public-signature .ink-letter{stroke:#fff8f8;stroke-width:6.5}
+.sanci-public-signature .ink-s{--ink-time:.24s;--ink-delay:.03s}
+.sanci-public-signature .ink-anci{--ink-time:.47s;--ink-delay:.22s}
+.sanci-public-signature .ink-dot{--ink-time:.07s;--ink-delay:.66s}
+.sanci-public-signature .ink-swash{stroke:#ff5a6c;stroke-width:3.5;--ink-time:.23s;--ink-delay:.72s}
+@keyframes sanci-header-ink{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}
+@media(max-width:420px){
+  body[data-sanci-shell="1"] .site-header .public-header-status{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .sanci-public-signature path{animation:none;stroke-dashoffset:0}
+}
