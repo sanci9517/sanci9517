@@ -8,6 +8,9 @@ import { publicPagesRoute } from '../src/routes/public/pages.ts';
 import worker from '../src/index.ts';
 import { hashSessionToken } from '../src/core/auth/session.ts';
 import { defaultCardContent } from '../public/editor-v2/core/card-content.js';
+import { instantiateEditorTemplate,listEditorTemplates } from '../public/editor-v2/core/editor-templates.js';
+import { createEditorState,activePage } from '../public/editor-v2/core/state.js';
+import { execute } from '../public/editor-v2/core/commands.js';
 
 // Executes production route SQL against SQLite. The adapter models D1's atomic
 // batch contract; it does not claim to exercise the deployed Worker or D1.
@@ -48,12 +51,14 @@ async function fixture(t) {
   }
   const env = { SITE_HOST_BINDINGS: '{"example.test":"site-default"}', DB: {
     beforeBatch: null,
+    afterFirst: null,
     prepare(sql) {
+      const adapter=this;
       // D1 supports indexed placeholders; these queries bind each index once.
       const statement = db.prepare(sql.replace(/\?\d+/g, '?'));
       let values = [];
       return { bind(...args) { values = args; return this; },
-        async first() { return statement.get(...values) ?? null; },
+        async first() { const result=statement.get(...values) ?? null;await adapter.afterFirst?.(sql,result);return result; },
         async all() { return { results: statement.all(...values) }; },
         run() { return { meta: { changes: Number(statement.run(...values).changes) } }; } };
     },
@@ -449,12 +454,12 @@ test('audit SQL failure rolls back revision, draft and published pointer togethe
 test('unpublish racing a new publish conflicts without recording a false audit', async t => {
   const f = await fixture(t);
   f.env.DB.beforeBatch = async () => assert.equal((await f.edit(f.publish('new-public'))).status, 200);
-  assert.equal((await f.edit({pageId:'p', action:'unpublish'})).status, 409);
+  assert.equal((await f.edit({pageId:'p', action:'unpublish',expectedVersion:1})).status, 409);
   assert.match(JSON.stringify(await (await f.read()).json()), /new-public/);
   assert.deepEqual(f.state().audit.map(a => a.action), ['page.publish']);
-  assert.equal((await f.edit({pageId:'p', action:'unpublish'})).status, 200);
+  assert.equal((await f.edit({pageId:'p', action:'unpublish',expectedVersion:2})).status, 200);
   assert.equal((await f.read()).status, 404);
-  assert.equal((await f.edit({pageId:'p', action:'unpublish'})).status, 200);
+  assert.equal((await f.edit({pageId:'p', action:'unpublish',expectedVersion:2})).status, 200);
   assert.deepEqual(f.state().audit.map(a => a.action).sort(), ['page.publish', 'page.unpublish']);
 });
 
@@ -535,7 +540,7 @@ test('page list distinguishes saved drafts from LIVE snapshots through save, met
  assert.equal((await f.edit({pageId:'p',expectedVersion:3,document:metadata.content,publish:true})).status,200);
  rows=await list();assert.equal(rows[0].hasUnpublishedChanges,false);assert.equal((await f.read('?slug=new-slug')).status,200);
  assert.equal((await f.edit({pageId:'p',version:1,expectedVersion:4},'PUT')).status,200);assert.equal((await list())[0].hasUnpublishedChanges,true);
- assert.equal((await f.edit({pageId:'p',action:'unpublish'})).status,200);rows=await list();assert.equal(rows[0].isPublished,false);assert.equal(rows[0].hasUnpublishedChanges,false);
+ assert.equal((await f.edit({pageId:'p',action:'unpublish',expectedVersion:5})).status,200);rows=await list();assert.equal(rows[0].isPublished,false);assert.equal(rows[0].hasUnpublishedChanges,false);
 });
 
 function urlFixture(f){
@@ -609,7 +614,7 @@ test('WEB-013 aliases go dark on unpublish and revive only after explicit republ
  const f=await fixture(t),u=urlFixture(f);
  assert.equal((await u.patch({slug:'renamed',expectedVersion:1})).status,200);
  assert.equal((await u.publish(2,'renamed')).status,200);
- assert.equal((await f.edit({pageId:'p',action:'unpublish'})).status,200);
+ assert.equal((await f.edit({pageId:'p',action:'unpublish',expectedVersion:3})).status,200);
  assert.equal((await u.visit('p')).status,404);
  assert.equal((await u.visit('renamed')).status,404);
  assert.equal((await u.publish(3,'republished')).status,200);
@@ -678,4 +683,186 @@ test('new authored widgets publish only typed atomic nodes; legacy placeholders 
   assert.equal((await f.edit({pageId:'p',expectedVersion:2,document,publish:true})).status,200);
   const published=(await (await f.read()).json()).data.content;
   for(const type of AUTHORED_ONLY_CONTENT_TYPES)assert.equal(published.nodes[type].metadata.contentVersion,1,type);
+});
+
+
+// A reader's version is part of the same snapshot as its document bytes.
+// Force the other writer to finish in the exact gap between the two SELECTs.
+test('GET draft revision token and history never advance beyond the returned document snapshot',async t=>{
+ const f=await fixture(t);
+ f.env.DB.afterFirst=async(sql)=>{
+  if(!sql.includes('content_json,is_published,published_revision_id,updated_at'))return;
+  f.env.DB.afterFirst=null;
+  assert.equal((await f.edit({...f.publish('concurrent winner'),publish:false})).status,200);
+ };
+ const get=()=>adminEditorRoute(new Request('https://example.test/api/admin/editor?pageId=p',{headers:{Cookie:'sanci9517_session=editor'}}),f.env);
+ const response=await get();assert.equal(response.status,200);const payload=(await response.json()).data;
+ assert.equal(payload.page.version,1);assert.equal(payload.page.document.revision,1);
+ assert.equal(payload.page.document.pages.p.revision,1);
+ assert.equal(payload.page.document.pages.p.nodes.root.props.text,'original');
+ assert.deepEqual(payload.revisions.map(r=>r.version),[1]);
+ const stale=await f.edit({pageId:'p',expectedVersion:payload.page.version,document:payload.page.document});
+ assert.equal(stale.status,409,'old bytes cannot be submitted with the new revision token');
+ const newest=(await (await get()).json()).data;
+ assert.equal(newest.page.version,2);assert.equal(newest.page.document.pages.p.nodes.root.props.text,'concurrent winner');
+ assert.deepEqual(newest.revisions.map(r=>r.version),[2,1]);
+});
+
+test('metadata PATCH compares the content and revision read together before applying a write',async t=>{
+ const f=await fixture(t);
+ f.env.DB.afterFirst=async(sql)=>{
+  if(!sql.includes('content_json,published_content_json,parent_page_id')||!sql.includes('FROM pages WHERE id='))return;
+  f.env.DB.afterFirst=null;
+  assert.equal((await f.edit({...f.publish('winner content'),publish:false})).status,200);
+ };
+ const result=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'p',title:'Cannot overwrite',expectedVersion:2})}),f.env);
+ assert.equal(result.status,409,'an ahead token is not accepted against an earlier content snapshot');
+ const row=f.db.prepare("SELECT title,content_json FROM pages WHERE id='p'").get();
+ assert.equal(row.title,'Original');assert.match(row.content_json,/winner content/);
+ assert.equal(f.db.prepare("SELECT MAX(version) AS version FROM editor_revisions WHERE page_id='p'").get().version,2);
+});
+
+test('revision preconditions reject missing, coercible, fractional and stale tokens before every content/publication mutation',async t=>{
+ const f=await fixture(t),before=f.state();
+ const patch=body=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'p',...body})}),f.env);
+ for(const value of [undefined,null,true,false,'1',1.5,-1,Number.MAX_SAFE_INTEGER+1,0]){
+  const expectedVersion=value,expectedStatus=value===undefined?428:value===0?409:400;
+  for(const [method,body] of [['POST',{pageId:'p',document:f.document('candidate'),expectedVersion}],['POST',{pageId:'p',document:f.document('candidate'),publish:true,expectedVersion}],['PUT',{pageId:'p',version:1,expectedVersion}],['POST',{pageId:'p',action:'unpublish',expectedVersion}]]){
+   assert.equal((await f.edit(body,method)).status,expectedStatus,`${method} ${String(value)}`);
+  }
+  assert.equal((await patch({title:'Original',expectedVersion})).status,expectedStatus,'even no-op metadata writes require current token');
+  assert.deepEqual(f.state(),before);
+ }
+ assert.equal((await f.edit({pageId:'p',version:'1',expectedVersion:1},'PUT')).status,400);
+ assert.equal((await f.edit(null)).status,400);
+ assert.equal((await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:'null'}),f.env)).status,400);
+ assert.deepEqual(f.state(),before);
+});
+
+test('draft Save and Create reject structurally invalid hierarchy and additional page records without mutating state',async t=>{
+ const f=await fixture(t),before=f.state();
+ const mutations=[
+  d=>d.pages[d.activePageId].nodes.root.children.push('missing'),
+  d=>{const nodes=d.pages[d.activePageId].nodes;nodes.root.children=['child','child'];nodes.child={id:'child',type:'text',parentId:'root',children:[]}},
+  d=>{d.pages[d.activePageId].nodes.child={id:'child',type:'text',parentId:'root',children:[]}},
+  d=>{const nodes=d.pages[d.activePageId].nodes;nodes.root.children=['child'];nodes.child={id:'child',type:'text',parentId:'root',children:['root']}},
+  d=>{d.pages[d.activePageId].nodes.root.type='text'},
+  d=>{d.pages[d.activePageId].nodes.root.children={length:0}},
+  d=>{d.pages.foreign={...d.pages[d.activePageId],id:'foreign'}}
+ ];
+ for(const mutate of mutations){
+  const saved=f.document('bad');mutate(saved);
+  assert.equal((await f.edit({pageId:'p',document:saved,expectedVersion:1})).status,400);
+  assert.equal((await f.edit({pageId:'p',document:saved,expectedVersion:1,publish:true})).status,409);
+  const document=f.document('bad','new-page');mutate(document);
+  const create=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'new-page',slug:'new-page',title:'New page',document})}),f.env);
+  assert.equal(create.status,400);
+  assert.deepEqual(f.state(),before);
+ }
+ const invalid=f.document('bad');invalid.pages.p.nodes.root.children=['missing'];
+ f.db.prepare('INSERT INTO editor_revisions(id,page_id,version,document_json) VALUES(?,?,?,?)').run('bad-revision','p',2,JSON.stringify(invalid));
+ const beforeRollback=f.state();assert.equal((await f.edit({pageId:'p',version:2,expectedVersion:2},'PUT')).status,400);
+ assert.deepEqual(f.state(),beforeRollback);
+});
+
+test('Save, Create and Rollback enforce the actual UTF-8 byte limit while preserving public data',async t=>{
+ const f=await fixture(t),before=f.state();
+ const large='é'.repeat(91000),document=f.document(large);
+ assert.ok(JSON.stringify(document).length<180000);assert.ok(Buffer.byteLength(JSON.stringify(document))>180000);
+ assert.equal((await f.edit({pageId:'p',expectedVersion:1,document,publish:false})).status,400);
+ const newDoc=f.document(large,'new-page');
+ assert.equal((await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'new-page',slug:'new-page',title:'New page',document:newDoc})}),f.env)).status,400);
+ assert.deepEqual(f.state(),before);
+ f.db.prepare('INSERT INTO editor_revisions(id,page_id,version,document_json) VALUES(?,?,?,?)').run('large-revision','p',2,JSON.stringify(document));
+ const beforeRollback=f.state();assert.equal((await f.edit({pageId:'p',version:2,expectedVersion:2},'PUT')).status,400);
+ assert.deepEqual(f.state(),beforeRollback);
+});
+
+test('initial publication and Editor publication share form binding, site scope, and draft-only semantics',async t=>{
+ const f=await fixture(t);f.db.exec('CREATE TABLE forms (id TEXT PRIMARY KEY,site_id TEXT,status TEXT,published_version INTEGER)');
+ const formId='33333333-3333-4333-8333-333333333333';
+ const doc=(id)=>{const d=f.document('with form',id),nodes=d.pages[id].nodes;nodes.root.children=['form'];nodes.form={id:'form',type:'form',parentId:'root',children:[],metadata:{contentVersion:1},props:{formId,formBindingVersion:1,ariaLabel:'Kapcsolat'}};return d};
+ const create=(document,isPublished=true)=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:document.activePageId,title:'New page',slug:document.activePageId,document,isPublished})}),f.env);
+ const before=f.state(),forged=doc('new-page');forged.siteId='other-site';
+ assert.equal((await create(forged,false)).status,403);assert.deepEqual(f.state(),before);
+ for(const [site,status,version] of [['site-default','draft',null],['other-site','published',1],['site-default','archived',1]]){
+  f.db.prepare('INSERT OR REPLACE INTO forms VALUES (?,?,?,?)').run(formId,site,status,version);
+  for(const response of [await create(doc('new-page')),await f.edit({pageId:'p',expectedVersion:1,document:doc('p'),publish:true})]){
+   assert.equal(response.status,409);assert.equal((await response.json()).error.code,'FORM_NOT_PUBLISHED');
+  }
+  assert.deepEqual(f.state(),before);
+ }
+ const draft=await create(doc('new-page'),false);assert.equal(draft.status,200);const saved=(await draft.json()).data;assert.equal(saved.content.siteId,'site-default');assert.equal(saved.isPublished,false);
+ f.db.prepare('INSERT OR REPLACE INTO forms VALUES (?,?,?,?)').run(formId,'site-default','published',1);
+ assert.equal((await create(doc('published-page'))).status,200);
+ assert.equal((await f.edit({pageId:'p',expectedVersion:1,document:doc('p'),publish:true})).status,200);
+});
+
+
+test('all current creator templates and styled, responsive, visible, rich-text fields survive a DB-backed create/save/reload/rollback round-trip', async t => {
+ const f=await fixture(t);
+ const create=(document,title,slug)=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:document.activePageId,title,slug,document})}),f.env);
+ const get=async id=>{const response=await adminEditorRoute(new Request(`https://example.test/api/admin/editor?pageId=${encodeURIComponent(id)}`,{headers:{Cookie:'sanci9517_session=editor'}}),f.env);assert.equal(response.status,200);return (await response.json()).data;};
+ const persisted=(document,version)=>{const copy=structuredClone(document);copy.siteId='site-default';copy.revision=version;copy.pages[copy.activePageId].revision=version;return copy};
+ const templates=listEditorTemplates();assert.ok(templates.length>=9);
+ for(const template of templates){
+  const slug='db-round-trip-'+template.id,title='Teszt '+template.label,id=slug;
+  const document=instantiateEditorTemplate(template.id,{id,title,slug});
+  const initial=await create(document,title,slug);assert.equal(initial.status,200);
+  const expected=persisted(document,1),loaded=await get(id);assert.equal(loaded.page.version,1);assert.deepEqual(loaded.page.document,expected);
+  assert.deepEqual(JSON.parse(f.db.prepare('SELECT document_json FROM editor_revisions WHERE page_id=? AND version=1').get(id).document_json),expected);
+  assert.equal(loaded.page.isPublished,false);
+  const state=createEditorState(loaded.page.document);
+  const rootId=activePage(state).rootId;
+  execute(state,{type:'element.add',payload:{type:'richtext',parentId:rootId,authored:true}});const nodeId=state.selection.primaryId;
+  execute(state,{type:'richtext.content.set',payload:{nodeId,document:{schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children:[{type:'text',text:'Árvíztűrő tükörfúrógép',marks:['bold']}]}]}}});
+  execute(state,{type:'style.set',payload:{nodeId,patch:{padding:'12px',color:'#abcdef'}}});
+  execute(state,{type:'responsive.set',payload:{nodeId,device:'mobile',patch:{fontSize:'18px',width:'100%'}}});
+  execute(state,{type:'element.visibility.set',payload:{nodeId,device:'tablet',visible:false}});
+  execute(state,{type:'element.lock.set',payload:{nodeId,locked:true}});
+  const savedDocument=persisted(state.document,2);
+  const saved=await f.edit({pageId:id,expectedVersion:1,document:state.document,publish:false});assert.equal(saved.status,200);
+  assert.deepEqual((await get(id)).page.document,savedDocument);
+  const rollback=await f.edit({pageId:id,version:1,expectedVersion:2},'PUT');assert.equal(rollback.status,200);
+  assert.deepEqual((await get(id)).page.document,persisted(expected,3));
+  const row=f.db.prepare('SELECT is_published,published_content_json FROM pages WHERE id=?').get(id);assert.equal(row.is_published,0);assert.equal(row.published_content_json,null);
+ }
+});
+
+test('page duplication remaps internal page-action targets and permits repairable draft content without publishing', async t => {
+ const f=await fixture(t),candidate=f.document('source'),nodes=candidate.pages.p.nodes;
+ nodes.root.children=['source','target','incomplete'];
+ nodes.source={id:'source',type:'button',parentId:'root',children:[],metadata:{contentVersion:1},props:{text:'Ugrás',href:''},interactions:[{schemaVersion:1,event:'click',action:'scroll-to',targetId:'target'}]};
+ nodes.target={id:'target',type:'section',parentId:'root',children:[]};
+ nodes.incomplete={id:'incomplete',type:'heading',parentId:'root',children:[],metadata:{contentVersion:1},props:{text:''}};
+ const save=await f.edit({pageId:'p',expectedVersion:1,document:candidate,publish:false});assert.equal(save.status,200);
+ const before=f.db.prepare("SELECT content_json,published_content_json FROM pages WHERE id='p'").get();
+ const duplicate=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({sourcePageId:'p',title:'Copy',slug:'copy'})}),f.env);
+ assert.equal(duplicate.status,200);const payload=(await duplicate.json()).data;
+ const page=payload.content.pages[payload.id],copied=Object.values(page.nodes),button=copied.find(n=>n.type==='button'),section=copied.find(n=>n.type==='section');
+ assert.notEqual(button.id,'source');assert.notEqual(section.id,'target');assert.equal(button.interactions[0].targetId,section.id);assert.equal(copied.find(n=>n.type==='heading').props.text,'');
+ assert.equal(payload.isPublished,false);assert.equal(payload.content.siteId,'site-default');
+ const rejected=await f.edit({pageId:payload.id,expectedVersion:1,document:payload.content,publish:true});assert.equal(rejected.status,409,'incomplete duplicate still needs explicit repairs before publication');
+ assert.deepEqual(f.db.prepare("SELECT content_json,published_content_json FROM pages WHERE id='p'").get(),before);
+});
+
+test('archive cannot clear a page when a concurrent draft save wins the observed revision race', async t => {
+ const f=await fixture(t);
+ const q=JSON.stringify(f.document('second','q'));f.db.prepare('INSERT INTO pages(id,site_id,slug,title,description,content_json,is_published,sort_order) VALUES(?,?,?,?,?,?,0,1)').run('q','site-default','q','Second','',q);
+ f.env.DB.beforeBatch=async()=>assert.equal((await f.edit({...f.publish('concurrent draft'),publish:false})).status,200);
+ const archive=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'p',action:'archive',expectedVersion:1})}),f.env);
+ assert.equal(archive.status,409);
+ const row=f.db.prepare("SELECT archived_at,is_published,content_json FROM pages WHERE id='p'").get();
+ assert.equal(row.archived_at,null);assert.equal(row.is_published,1);assert.match(row.content_json,/concurrent draft/);
+ assert.deepEqual(f.state().audit,[]);
+});
+
+test('concurrent permanent deletes cannot remove the last active page or create false audit and sort changes', async t => {
+ const f=await fixture(t);
+ const q=JSON.stringify(f.document('second','q'));f.db.prepare('INSERT INTO pages(id,site_id,slug,title,description,content_json,is_published,sort_order) VALUES(?,?,?,?,?,?,0,1)').run('q','site-default','q','Second','',q);
+ const del=(id)=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'DELETE',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id})}),f.env);
+ f.env.DB.beforeBatch=async()=>assert.equal((await del('q')).status,200);
+ const stale=await del('p');assert.equal(stale.status,409);assert.equal((await stale.json()).error.code,'LAST_PAGE');
+ const active=f.db.prepare("SELECT id,sort_order FROM pages WHERE site_id='site-default' AND archived_at IS NULL").all();assert.deepEqual(active.map(row=>({...row})),[{id:'p',sort_order:0}]);
+ assert.deepEqual(f.state().audit.map(a=>[a.action,a.entity_id]),[['page.delete','q']]);
 });

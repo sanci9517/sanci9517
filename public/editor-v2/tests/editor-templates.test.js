@@ -5,7 +5,7 @@ import { assertValidEditorDocument } from '../core/validation.js?v=20261202-pers
 
 test('EDT-041 catalog returns versioned, non-executable preview metadata', () => {
   const first = listEditorTemplates();
-  assert.deepEqual(first.map(item => item.id), ['blank-page', 'creator-home', 'creator-schedule','creator-portal','creator-live-hub','creator-video-hub','creator-community','creator-partners','creator-profile']);
+  assert.deepEqual(first.map(item => item.id), ['blank-page', 'creator-home', 'creator-schedule','creator-portal','creator-live-hub','creator-video-hub','creator-community','creator-partners','creator-profile','creator-news','creator-contact','creator-event']);
   assert.ok(first.every(item => item.version === 1 && item.schemaVersion === 1));
   assert.ok(first.every(item => item.preview.every(line => typeof line === 'string')));
   first[1].preview[0] = '<img src=x onerror=alert(1)>';
@@ -97,7 +97,7 @@ test('composed page templates reuse responsive validated blocks and create indep
       for(const child of node.children)assert.equal(page.nodes[child].parentId,node.id);
       for(const interaction of node.interactions||[])assert.ok(Object.hasOwn(page.nodes,interaction.targetId));
     }
-    if(['creator-portal','creator-live-hub','creator-community'].includes(entry.id)){
+    if(['creator-portal','creator-live-hub','creator-community','creator-event'].includes(entry.id)){
       assert.ok(Object.values(page.nodes).some(n=>n.type==='schedule'&&n.dataBindings?.schedule?.source==='schedule_items'));
     }
   }
@@ -105,10 +105,12 @@ test('composed page templates reuse responsive validated blocks and create indep
 
 test('template discovery is accent-insensitive, tokenized, category-scoped and does not change catalog',()=>{
   assert.equal(filterEditorTemplates('', 'starter').length,3);
-  assert.equal(filterEditorTemplates('', 'full').length,6);
+  assert.equal(filterEditorTemplates('', 'full').length,9);
   assert.ok(filterEditorTemplates('elo menetrend','full').some(t=>t.id==='creator-portal'));
   assert.deepEqual(filterEditorTemplates('szponzor egyuttmukodes','full').map(t=>t.id),['creator-partners']);
+  assert.deepEqual(filterEditorTemplates('kapcsolat gyakori','full').map(t=>t.id),['creator-contact']);
+  assert.deepEqual(filterEditorTemplates('kozvetitesi esemenyoldal','full').map(t=>t.id),['creator-event']);
   assert.deepEqual(filterEditorTemplates('unknown-word'),[]);
   assert.deepEqual(filterEditorTemplates('','invalid'),[]);
-  assert.equal(filterEditorTemplates().length,9);
+  assert.equal(filterEditorTemplates().length,12);
 });

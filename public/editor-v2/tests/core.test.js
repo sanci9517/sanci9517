@@ -1345,10 +1345,10 @@ test('Editor save conflict exposes recoverable local-draft export and explicit r
   const app = readFileSync(new URL('../app.js?v=20261202-persistent-components-v1', import.meta.url), 'utf8');
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.match(app, /error\.status=response\.status;error\.code=data\?\.error\?\.code/);
-  assert.match(app, /e\?\.status===409&&e\?\.code==='REVISION_CONFLICT'/);
+  assert.match(app, /const kind=failedWriteKind\(error\);\s*if\(kind==='conflict'\)/);
   assert.match(app, /function exportConflictDraft\(\)[\s\S]*?URL\.createObjectURL/);
-  assert.match(app, /function reloadLatestAfterConflict\(\)[\s\S]*?await loadPage\(conflict\.pageId,\{discardConfirmed:true\}\)/);
-  assert.match(app, /async function loadPage\(id,\{discardConfirmed=false\}=\{\}\)[\s\S]*?state\?\.persistence\?\.dirty&&!discardConfirmed/);
+  assert.match(app, /function reloadLatestAfterConflict\(\)[\s\S]*?await loadPage\(recovery\.pageId,\{discardConfirmed:true\}\)/);
+  assert.match(app, /async function loadPage\(id,\{discardConfirmed=false\}=\{\}\)[\s\S]*?state\?\.persistence\?\.dirty\|\|persistenceBlocked\(\)\)&&!discardConfirmed/);
   assert.match(html, /id="revisionConflict"[^>]*role="alert"[^>]*hidden/);
   assert.match(html, /id="exportConflictDraft"/);
   assert.match(html, /id="reloadConflictPage"/);
@@ -1369,13 +1369,13 @@ test('Editor save/reload uses server revision and fails closed on incomplete sav
   const loadPage = app.slice(app.indexOf('async function loadPage('), app.indexOf('async function rollbackToRevision('));
   const save = app.slice(app.indexOf('async function save('), app.indexOf('async function unpublishPage('));
 
-  assert.match(loadPage, /const rawRevision=revisions\.length\?Number\(revisions\[0\]\?\.version\):0/);
-  assert.match(loadPage, /state=createEditorState\(document,\{allowInvalidAuthoredContent:true,allowInvalidPageInteractions:true\}\);state\.document\.revision=latestRevision;state\.document\.pages\[id\]\.revision=latestRevision/);
+  assert.match(loadPage, /const latestRevision=editorSnapshotVersion\(snapshot\)/);
+  assert.match(loadPage, /const nextState=createEditorState\(document,\{allowInvalidAuthoredContent:true,allowInvalidPageInteractions:true\}\);\s*nextState\.document\.revision=latestRevision;nextState\.document\.pages\[id\]\.revision=latestRevision/);
   assert.doesNotMatch(loadPage, /document\.revision=latestRevision;document\.pages\[id\]\.revision=latestRevision/);
   assert.doesNotMatch(loadPage, /revisions\[0\]\?\.version\|\|meta\.revision/);
   assert.match(save, /const submittedDocument=structuredClone\(stateAtStart\.document\)/);
   assert.match(save, /JSON\.stringify\(stateAtStart\.document\)===submittedJson/);
-  assert.match(save, /!Number\.isInteger\(version\)\|\|version<1/);
+  assert.match(save, /verifySaveResponse\(result,pageId,expectedVersion,publish\)/);
   assert.match(save, /stateAtStart\.persistence\.dirty=true/);
   assert.match(save, /további helyi módosítások még nincsenek mentve/);
 });
@@ -1397,7 +1397,7 @@ test('Editor UI submits revision preconditions and prevents overlapping local sa
   const app = readFileSync(new URL('../app.js?v=20261202-persistent-components-v1', import.meta.url), 'utf8');
   const save = app.slice(app.indexOf('async function save('), app.indexOf('async function unpublishPage('));
   const rollback = app.slice(app.indexOf('async function rollbackToRevision('), app.indexOf('async function createNew('));
-  assert.match(save, /state\?\.persistence\?\.saving/);
+  assert.match(save, /state\.persistence\.saving/);
   assert.match(save, /expectedVersion/);
   assert.match(rollback, /expectedVersion:latest/);
 });
@@ -1434,7 +1434,7 @@ test('Editor audit entries are conditional on a successfully inserted revision',
 test('Editor failed save retains dirty state and does not mark changes saved', () => {
   const app = readFileSync(new URL('../app.js?v=20261202-persistent-components-v1', import.meta.url), 'utf8');
   const save = app.slice(app.indexOf('async function save('), app.indexOf('async function unpublishPage('));
-  const failure = save.slice(save.indexOf('}catch(e){'));
+  const failure = save.slice(save.lastIndexOf('}catch(e){'));
   assert.match(failure, /stateAtStart\.persistence\.saving=false;stateAtStart\.persistence\.error=/);
   const recovery = failure.indexOf("e?.code==='UNSUPPORTED_EDITOR_NODE_TYPE'");
   const dirtyWrite = failure.indexOf('stateAtStart.persistence.dirty=true;');
@@ -1450,8 +1450,8 @@ test('Editor preserves edits made while a save request is in flight', () => {
   const save = app.slice(app.indexOf('async function save('), app.indexOf('async function unpublishPage('));
   assert.match(save, /const submittedDocument=structuredClone\(stateAtStart\.document\)/);
   assert.match(save, /const submittedJson=JSON\.stringify\(submittedDocument\)/);
-  assert.match(save, /const renameReady=state!==stateAtStart\|\|flushLayerRename\(\)/);
-  assert.match(save, /const unchanged=state===stateAtStart&&renameReady&&JSON\.stringify\(stateAtStart\.document\)===submittedJson/);
+  assert.match(save, /const expectedVersion=stateAtStart\.persistence\.lastSavedRevision/);
+  assert.match(save, /const unchanged=state===stateAtStart&&renameReady&&!pendingEditorInput\(\)&&JSON\.stringify\(stateAtStart\.document\)===submittedJson/);
   assert.match(save, /if\(unchanged\)\{markSaved\(stateAtStart,version\)\}else\{stateAtStart\.persistence\.saving=false;stateAtStart\.persistence\.dirty=true/);
   assert.match(save, /meta\.revision=version/);
   assert.match(save, /további helyi módosítások még nincsenek mentve/);

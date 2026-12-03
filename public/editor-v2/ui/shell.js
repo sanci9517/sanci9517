@@ -126,14 +126,75 @@ function allDockSides(node){
   if(!Array.isArray(node?.children))return [];
   return [...new Set(node.children.flatMap(allDockSides))];
 }
+// Drawer focus is deliberately non-modal: the canvas is inert while the visible
+// top/bottom workspace controls remain available for switching drawers. As in
+// Bootstrap's MIT-licensed offcanvas, return focus only to a visible trigger.
+function canFocus(element){
+  return element instanceof HTMLElement&&element!==document.body&&element.isConnected&&
+    !element.matches(':disabled')&&!element.closest('[hidden],[inert],[aria-hidden="true"],.hidden')&&
+    element.getClientRects().length>0&&getComputedStyle(element).visibility==='visible';
+}
+function insideDrawer(element){return Object.values(panels).some(panel=>panel?.contains(element))}
+function mobilePanelContext(){
+  return JSON.stringify([document.querySelector('#pageSelect')?.value,
+    Array.from(document.querySelectorAll('#canvas .node.selected[data-node-id]'),node=>node.dataset.nodeId).sort()]);
+}
+function rememberMobilePanelFocus(side,element){
+  const bookmark={element};
+  // The app may replace the entire Inspector DOM after a command or tab switch.
+  // Resolve only the same unambiguous keyed field and same page/node selection;
+  // never guess by translated label or by the field's old value.
+  if(side==='right'&&element.matches('input,select,textarea')){
+    const group=element.closest('[data-property-id],[data-inspector-key]');
+    const keyAttribute=group?.hasAttribute('data-property-id')?'data-property-id':'data-inspector-key';
+    const key=group?.getAttribute(keyAttribute);
+    if(key){
+      const selector=`[${keyAttribute}="${CSS.escape(key)}"]`;
+      const groups=panels.right.querySelectorAll(selector);
+      if(groups.length===1){
+        const controls=group.matches('input,select,textarea')?[group]:Array.from(group.querySelectorAll('input,select,textarea'));
+        bookmark.field={selector,index:controls.indexOf(element),tag:element.tagName,type:element.type,
+          label:element.getAttribute('aria-label'),context:mobilePanelContext(),tab:persisted.inspectorTab,
+          start:element.selectionStart,end:element.selectionEnd};
+      }
+    }
+  }
+  mobilePanelFocus.set(side,bookmark);
+}
+function resumeMobilePanelFocus(side){
+  const panel=panels[side],bookmark=mobilePanelFocus.get(side),field=bookmark?.field;
+  let target=bookmark?.element;
+  if(field&&(field.context!==mobilePanelContext()||field.tab!==persisted.inspectorTab))target=null;
+  else if(!canFocus(target)&&field){
+    const groups=panel.querySelectorAll(field.selector);
+    if(groups.length===1){
+      const group=groups[0],controls=group.matches('input,select,textarea')?[group]:Array.from(group.querySelectorAll('input,select,textarea'));
+      const candidate=controls[field.index];
+      if(candidate?.tagName===field.tag&&candidate.type===field.type&&candidate.getAttribute('aria-label')===field.label)target=candidate;
+    }
+  }
+  if(!canFocus(target)||!panel.contains(target))target=Array.from(panel.querySelectorAll('[data-collapse]')).find(canFocus);
+  if(!canFocus(target))return;
+  target.focus({preventScroll:true});
+  if(field&&field.start!==null&&field.end!==null&&target.matches('input,textarea')){
+    try{target.setSelectionRange(field.start,field.end)}catch{}
+  }
+}
+function restoreMobilePanelOpener(side){
+  const opener=focusBeforeMobilePanel;
+  focusBeforeMobilePanel=null;
+  const fallback=document.querySelector(side==='right'?'#openInspector':'#editorMenu');
+  const target=canFocus(opener)&&!insideDrawer(opener)?opener:fallback;
+  if(canFocus(target))target.focus({preventScroll:true});
+}
 function syncPanelGroup(){
   if(workspace)workspace.dataset.workspaceActivePanel=persisted.panelActive;
   const groupTabs=document.querySelector('.workspace-panel-group-tabs');
   const grouped=isGroupedPanelMode()&&!mobileQuery.matches;
   if(groupTabs)groupTabs.hidden=!grouped||(!persisted.leftOpen&&!persisted.rightOpen);
   for(const [side,panel] of Object.entries(panels)){
-    if(grouped){panel?.setAttribute('role','tabpanel');panel?.setAttribute('aria-labelledby',side==='left'?'workspacePanelTabLeft':'workspacePanelTabRight')}
-    else{panel?.removeAttribute('role');panel?.removeAttribute('aria-labelledby')}
+    if(grouped){panel?.setAttribute('role','tabpanel');panel?.setAttribute('aria-labelledby',side==='left'?'workspacePanelTabLeft':'workspacePanelTabRight');panel?.removeAttribute('aria-label')}
+    else{panel?.removeAttribute('role');panel?.removeAttribute('aria-labelledby');panel?.setAttribute('aria-label',side==='left'?'Oldalak és szerkesztő eszközök':'Elembeállítások')}
   }
   document.querySelectorAll('[data-workspace-panel-tab]').forEach(button=>{
     const selected=button.dataset.workspacePanelTab===persisted.panelActive;
@@ -184,10 +245,12 @@ function syncMobileBackdrop(){
 function setCanvasFocus(open){
   const next=Boolean(open);
   if(!workspace||next===canvasFocus)return false;
+  const focusedSide=next&&mobileQuery.matches&&Object.entries(panels).find(([,panel])=>panel?.contains(document.activeElement))?.[0];
   canvasFocus=next;
   workspace.classList.toggle('canvas-focus',canvasFocus);
   workspaceDockRenderer?.setCanvasFocus(canvasFocus);
   syncMobileBackdrop();
+  if(focusedSide)restoreMobilePanelOpener(focusedSide);
   document.querySelectorAll('[data-editor-action="focusCanvas"],[data-editor-action="restoreCanvasFocus"]').forEach(button=>{
     button.setAttribute('aria-pressed',String(canvasFocus));
     actionControls.setAction(button,canvasFocus?'restoreCanvasFocus':'focusCanvas');
@@ -204,13 +267,15 @@ function setPanel(side,open,{save=true,restoreFocus=true,customize=false}={}){
   if(open && mobileQuery.matches){
     // Capture the actual opener before closing the other drawer; otherwise
     // focus can still point into the drawer that is about to become inert.
-    if(mobileOpener&&!panel.contains(mobileOpener))focusBeforeMobilePanel=mobileOpener;
     const other=side==='left'?'right':'left';
+    if(canFocus(mobileOpener)&&!insideDrawer(mobileOpener))focusBeforeMobilePanel=mobileOpener;
+    else if(!wasOpen&&panels[other]?.classList.contains('closed'))focusBeforeMobilePanel=null;
     if(!panels[other]?.classList.contains('closed'))setPanel(other,false,{save,restoreFocus:false});
     else if(save)persisted[other==='left'?'leftOpen':'rightOpen']=false;
   }
   if(open&&save)persisted.panelActive=side;
   const wasFocused=panel.contains(document.activeElement);
+  if(mobileQuery.matches&&!open&&wasOpen&&wasFocused&&document.activeElement instanceof HTMLElement)rememberMobilePanelFocus(side,document.activeElement);
   panel.classList.toggle('closed',!open);
   workspace?.classList.toggle(`${side}-closed`,!open);
   workspace?.classList.toggle(`${side}-open`,open);
@@ -222,23 +287,25 @@ function setPanel(side,open,{save=true,restoreFocus=true,customize=false}={}){
   syncMobileBackdrop();
   if(mobileQuery.matches && open && !wasOpen){
     requestAnimationFrame(()=>{
-      if(!panel.classList.contains('closed')){
-        const remembered=mobilePanelFocus.get(side);
-        const canRestore=remembered instanceof HTMLElement&&remembered.isConnected&&panel.contains(remembered)&&
-          !remembered.matches(':disabled')&&!remembered.closest('[hidden],[inert],.hidden')&&remembered.getClientRects().length>0;
-        (canRestore?remembered:panel.querySelector('[data-collapse]'))?.focus({preventScroll:true});
-      }
+      if(mobileQuery.matches&&!panel.inert&&!panel.classList.contains('closed')&&
+        !document.querySelector('dialog[open]')&&!panel.contains(document.activeElement))resumeMobilePanelFocus(side);
     });
   }
-  if(mobileQuery.matches && !open && wasOpen && restoreFocus && wasFocused &&
-     focusBeforeMobilePanel?.isConnected){
-    focusBeforeMobilePanel.focus({preventScroll:true});
+  if(mobileQuery.matches&&!open&&wasOpen&&restoreFocus){
+    if(wasFocused)restoreMobilePanelOpener(side);
+    else focusBeforeMobilePanel=null;
   }
   emit('panel:change',{side,open});
 }
 document.addEventListener('focusin',event=>{
   if(!mobileQuery.matches||!(event.target instanceof HTMLElement))return;
-  for(const [side,panel] of Object.entries(panels))if(panel?.contains(event.target))mobilePanelFocus.set(side,event.target);
+  for(const [side,panel] of Object.entries(panels))if(panel?.contains(event.target))rememberMobilePanelFocus(side,event.target);
+});
+document.addEventListener('focusout',event=>{
+  if(!mobileQuery.matches)return;
+  for(const bookmark of mobilePanelFocus.values())if(bookmark.element===event.target&&bookmark.field){
+    bookmark.field.start=event.target.selectionStart;bookmark.field.end=event.target.selectionEnd;
+  }
 });
 function showLeftTab(tab,{save=true,open=true,customize=false}={}){
   if(!LEFT_TABS.includes(tab))return;
@@ -557,7 +624,7 @@ function setupDockReordering(){
     }else{
       const restore=desktopDockSnapshot||{left:Boolean(persisted.leftOpen),right:Boolean(persisted.rightOpen)};
       const activePanel=desktopDockSnapshot?.active||persisted.panelActive;
-      desktopDockSnapshot=null;
+      desktopDockSnapshot=null;focusBeforeMobilePanel=null;
       setPanel('left',restore.left,{save:false,restoreFocus:false});
       setPanel('right',restore.right,{save:false,restoreFocus:false});
       // setPanel synchronizes accessibility state after each individual dock.
@@ -851,21 +918,62 @@ document.querySelector('.more-actions')?.addEventListener('toggle',event=>{
 });
 document.querySelector('#mobileBackdrop')?.addEventListener('click',()=>{
   const openSide=panels.right&&!panels.right.classList.contains('closed')?'right':'left';
-  const restore=focusBeforeMobilePanel?.isConnected
-    ?focusBeforeMobilePanel
-    :document.querySelector(openSide==='right'?'#openInspector':'#editorMenu');
   setPanel('left',false,{customize:true,restoreFocus:false});
   setPanel('right',false,{customize:true,restoreFocus:false});
-  if(restore?.isConnected)restore.focus({preventScroll:true});
-  focusBeforeMobilePanel=null;
+  restoreMobilePanelOpener(openSide);
 });
+// Chrome's visual-viewport-only resize and iOS viewport panning leave the
+// layout viewport (and fixed bottom toolbar) behind the on-screen keyboard.
+// Track only temporary UI geometry, never persist it as canvas/device state.
+let mobileViewportFrame=0;
+function syncMobileVisualViewport(){
+  mobileViewportFrame=0;
+  const viewport=window.visualViewport;
+  const focused=document.activeElement;
+  const editable=focused instanceof HTMLElement&&editorRoot?.contains(focused)&&
+    (focused.isContentEditable||focused.matches('textarea:not(:read-only),input:not(:read-only):is([type="text"],[type="search"],[type="email"],[type="url"],[type="tel"],[type="password"],[type="number"],:not([type]))'));
+  const visualBottom=viewport?Math.min(window.innerHeight,viewport.offsetTop+viewport.height):window.innerHeight;
+  const occlusion=window.innerHeight-visualBottom;
+  const keyboardOpen=Boolean(mobileQuery.matches&&viewport&&Math.abs(viewport.scale-1)<.01&&occlusion>=100&&
+    (editable||editorRoot?.dataset.editorKeyboardOpen==='true'));
+  if(!editorRoot)return;
+  if(keyboardOpen){
+    editorRoot.dataset.editorKeyboardOpen='true';
+    editorRoot.style.setProperty('--editor-visual-bottom',`${Math.max(0,visualBottom)}px`);
+    if(editable)requestAnimationFrame(()=>{
+      if(document.activeElement!==focused||editorRoot.dataset.editorKeyboardOpen!=='true')return;
+      // Scroll only the existing editor scrollers, not the document or canvas
+      // pan/zoom state. Keep the active field above the keyboard after resize.
+      for(let container=focused.parentElement;container&&container!==editorRoot;container=container.parentElement){
+        if(!/^(auto|scroll)$/.test(getComputedStyle(container).overflowY)||container.scrollHeight<=container.clientHeight)continue;
+        const fieldRect=focused.getBoundingClientRect(),scrollRect=container.getBoundingClientRect();
+        const top=Math.max(scrollRect.top,viewport.offsetTop)+8,bottom=Math.min(scrollRect.bottom,visualBottom)-8;
+        if(fieldRect.bottom>bottom)container.scrollTop+=fieldRect.bottom-bottom;
+        else if(fieldRect.top<top)container.scrollTop+=fieldRect.top-top;
+      }
+    });
+  }else{
+    delete editorRoot.dataset.editorKeyboardOpen;
+    editorRoot.style.removeProperty('--editor-visual-bottom');
+  }
+}
+function scheduleMobileVisualViewport(){
+  if(!mobileViewportFrame)mobileViewportFrame=requestAnimationFrame(syncMobileVisualViewport);
+}
+window.visualViewport?.addEventListener('resize',scheduleMobileVisualViewport,{passive:true});
+window.visualViewport?.addEventListener('scroll',scheduleMobileVisualViewport,{passive:true});
+window.addEventListener('resize',scheduleMobileVisualViewport,{passive:true});
+mobileQuery.addEventListener('change',scheduleMobileVisualViewport);
+document.addEventListener('focusin',scheduleMobileVisualViewport);
+document.addEventListener('focusout',scheduleMobileVisualViewport);
 window.addEventListener('resize',syncMobileBackdrop);
 window.addEventListener('keydown',event=>{
-  if(event.key!=='Escape')return;
-  if(document.querySelector('#workspaceAppearanceDialog')?.open)return;
+  if(event.key!=='Escape'||event.defaultPrevented||event.isComposing)return;
+  if(document.querySelector('dialog[open]'))return;
   const menu=document.querySelector('.more-actions');
   if(menu?.open){menu.removeAttribute('open');menu.querySelector('summary')?.focus({preventScroll:true});return}
   if(canvasFocus){setCanvasFocus(false);return}
+  if(mobileQuery.matches&&Object.values(panels).some(panel=>!panel?.classList.contains('closed')))event.preventDefault();
   setPanel('left',false,{customize:true});setPanel('right',false,{customize:true});
 });
 
@@ -908,6 +1016,7 @@ function setWorkspacePreferenceOwner(userId){
   const hasOwner=userId!==null&&userId!==undefined;
   const nextKey=hasOwner?workspacePreferenceStorageKey(STORAGE_KEY,userId):STORAGE_KEY;
   if(!nextKey)return false;
+  if(activeStorageKey!==nextKey){mobilePanelFocus.clear();focusBeforeMobilePanel=null}
   activeStorageKey=nextKey;
   if(!workspaceAppearance?.setPreferenceOwner?.(hasOwner?userId:null))return false;
   dockStorageDurable=true;

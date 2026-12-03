@@ -34,9 +34,9 @@ test('Inspector multi-block conversion retains list items and matches canvas/pub
     const json=value=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(value))};
     if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,title:'Block conversion',slug:'block-change',content:draft,revision:version,isPublished:Boolean(published)}]});
     if(url.pathname==='/api/admin/editor'){
-      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:published?'published':null},revisions:[]}});
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,version,parentPageId:null,publishedRevisionId:published?'published':null},revisions:[{id:'test-'+version,version}]}});
       let body='';for await(const chunk of req)body+=chunk;
-      const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
+      const request=JSON.parse(body);assert.equal(request.expectedVersion,version,'Save must use the latest loaded server revision');posts.push(request);draft=structuredClone(request.document);version++;draft.revision=version;draft.pages[pageId].revision=version;
       if(request.publish)published=structuredClone(draft);
       return json({ok:true,data:{pageId,version,revisionId:'test-'+version,published:Boolean(request.publish)}});
     }

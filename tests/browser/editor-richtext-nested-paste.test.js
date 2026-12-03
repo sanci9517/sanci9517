@@ -36,9 +36,9 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
     const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
     if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,title:'Nested paste',slug:'nested-paste',content:draft,revision:version,isPublished:Boolean(published)}]});
     if(url.pathname==='/api/admin/editor'){
-      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:published?'published':null},revisions:[]}});
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,version,publishedRevisionId:published?'published':null},revisions:[{id:'revision-'+version,version}]}});
       let body='';for await(const chunk of req)body+=chunk;
-      const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
+      const request=JSON.parse(body);assert.equal(request.expectedVersion,version,'Save must use the latest loaded server revision');posts.push(request);draft=structuredClone(request.document);version++;draft.revision=version;draft.pages[pageId].revision=version;
       if(request.publish)published=structuredClone(draft);
       return json({ok:true,data:{pageId,version,revisionId:'test-revision-'+version,published:Boolean(request.publish)}});
     }
@@ -176,9 +176,69 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
       assert.match(await output.locator('p strong').textContent(),/INSERT/,'published paste retains its bold text');
       await publicTab.close();
     }
+    // Browser-copy fragments are commonly adjacent root inlines, with no
+    // surrounding P element. Keep them inside the destination paragraph and
+    // retain only the safe link; do not turn spaces into paragraph breaks.
+    const priorPublished=JSON.stringify(published),priorPostCount=posts.length;
+    await dispatchPaste('p:last-child',0,'p:last-child',2,
+      '<strong>Élő</strong> <a href="/p/schedule"><em>menetrend</em></a> <a href="javascript:alert(1)">szöveg</a>',
+      'Élő menetrend szöveg');
+    const mixedText='Élő menetrend szövegINSERT!tro';
+    assert.deepEqual(await editor.locator('p').allTextContents(),[mixedText]);
+    assert.equal(await editor.locator('p a').count(),1);
+    assert.equal(await editor.locator('p a em').textContent(),'menetrend');
+    assert.equal(await editor.locator('p a').getAttribute('href'),'/p/schedule');
+    assert.equal(await canvas.locator('p').textContent(),mixedText);
+    for(const html of ['<table><tr><td colspan="25">X</td></tr></table>','<div><img src=x onerror=alert(1)></div><p><button>DROP</button></p>']){
+      const rejectedInput=await dispatchPaste('p:last-child strong',0,'p:last-child strong',2,html,'');
+      assert.equal(rejectedInput.after,rejectedInput.before,'invalid or unsupported merged clipboard cannot erase a noncollapsed selection');
+    }
+    const mergedHtml='<table><thead><tr><th colspan="2" style="text-align:center">Bevételek</th><th>Év</th></tr></thead><tbody><tr><td rowspan="2">Csoport</td><td><p>Első</p><p><strong>Második</strong></p></td><td>2026</td></tr><tr><td>B</td><td><a href="/p/report">2027</a></td></tr></tbody></table>';
+    await editor.evaluate((el,html)=>{
+      el.focus();const range=document.createRange();range.setStart(el,el.childNodes.length);range.collapse(true);
+      const native=window.getSelection();native.removeAllRanges();native.addRange(range);
+      const data=new DataTransfer();data.setData('text/html',html);
+      el.dispatchEvent(new ClipboardEvent('paste',{bubbles:true,cancelable:true,clipboardData:data}));
+    },mergedHtml);
+    const tableRows=async locator=>locator.evaluate(el=>[...el.querySelectorAll('tr')].map(tr=>[...tr.children].map(cell=>cell.textContent)));
+    const expectedMerged=[['Bevételek','','Év'],['Csoport','Első\nMásodik','2026'],['','B','2027']];
+    assert.deepEqual(await tableRows(editor.locator('table').last()),expectedMerged);
+    assert.deepEqual(await tableRows(canvas.locator('table').last()),expectedMerged);
+    assert.equal(await editor.locator('table').last().locator('th').first().evaluate(el=>el.style.textAlign),'center');
+    assert.equal(await editor.locator('table').last().locator('strong').textContent(),'Második');
+    assert.equal(posts.length,priorPostCount,'both clipboard operations remain local until Save');
+    await page.locator('#save').evaluate(button=>button.click());
+    await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+    assert.equal(posts.length,priorPostCount+1);assert.equal(posts.at(-1).publish,false);
+    assert.equal(JSON.stringify(published),priorPublished,'Save must not publish the expanded table or inline fragment');
+    const saved=draft.pages[pageId].nodes[nodeId].props.richText;
+    assert.deepEqual(saved.blocks.at(-1).rows.map(row=>row.cells.map(cell=>cell.children.map(run=>run.text).join(''))),expectedMerged);
+    const savedParagraph=saved.blocks.find(block=>block.type==='paragraph');
+    assert.equal(savedParagraph.children.map(run=>run.text).join(''),mixedText);
+    assert.equal(savedParagraph.children.find(run=>run.link)?.link.href,'/p/schedule');
+    await page.reload();await page.locator(`.node[data-node-id="${nodeId}"]`).waitFor();
+    await page.locator(`.node[data-node-id="${nodeId}"]`).evaluate(node=>node.click());
+    await page.evaluate(()=>window.sanciEditor?.openPanel?.('right'));
+    await page.locator('.inspector-tabs button').nth(1).evaluate(button=>button.click());await editor.waitFor();
+    assert.deepEqual(await tableRows(editor.locator('table').last()),expectedMerged);
+    assert.equal(await editor.locator('p').textContent(),mixedText);
+    await page.locator('#publish').evaluate(button=>button.click());
+    await page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');
+    assert.equal(posts.at(-1).publish,true);
+    const latestPublic=await browser.newPage({viewport:{width,height:870}});
+    await latestPublic.goto(base+'/p/nested-paste');
+    const latestOutput=latestPublic.locator('.visual-richtext');await latestOutput.waitFor();
+    assert.equal(await latestOutput.locator('p').textContent(),mixedText);
+    assert.equal(await latestOutput.locator('p a').getAttribute('href'),'/p/schedule');
+    assert.equal(await latestOutput.locator('p a').count(),1);
+    assert.deepEqual(await tableRows(latestOutput.locator('table').last()),expectedMerged);
+    assert.equal(await latestOutput.locator('table').last().locator('strong').textContent(),'Második');
+    assert.equal(await latestOutput.locator('table').last().locator('a').getAttribute('href'),'/p/report');
+    await latestPublic.close();
+
     // Inserting at the editor root boundary must not replace the first UL.
     const rootInsert=await editor.evaluate(async el=>{
-      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261202-editor-advanced-v1');
+      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261203-editor-save-workspace-v1');
       const native=window.getSelection(),range=document.createRange();
       range.setStart(el,0);range.collapse(true);
       native.removeAllRanges();native.addRange(range);
@@ -198,8 +258,8 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
     // Two imported blocks intentionally remain separate, unlike one inline
     // fragment. Check the pure shared paste engine without touching the draft.
     const multi=await page.evaluate(async()=>{
-      const {renderRichTextEditor}=await import('/editor-v2/core/richtext-engine.js?v=20261202-editor-advanced-v1');
-      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261202-editor-advanced-v1');
+      const {renderRichTextEditor}=await import('/editor-v2/core/richtext-engine.js?v=20261203-editor-save-workspace-v1');
+      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261203-editor-save-workspace-v1');
       const host=document.createElement('div');host.contentEditable='true';
       document.body.append(host);
       renderRichTextEditor(host,{schemaVersion:1,type:'richtext-document',blocks:[
@@ -223,8 +283,8 @@ test('Rich Text paste stays inside LI/TD, rejects cross-cell replacement and pre
     // or list in the middle. Both Inspector mobile/desktop browser paths share
     // this production paste engine; use isolated DOM to avoid modifying draft.
     const crossStructure=await page.evaluate(async()=>{
-      const {renderRichTextEditor}=await import('/editor-v2/core/richtext-engine.js?v=20261202-editor-advanced-v1');
-      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261202-editor-advanced-v1');
+      const {renderRichTextEditor}=await import('/editor-v2/core/richtext-engine.js?v=20261203-editor-save-workspace-v1');
+      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261203-editor-save-workspace-v1');
       const text=value=>[{type:'text',text:value,marks:[]}];
       const host=document.createElement('div');host.contentEditable='true';
       document.body.append(host);

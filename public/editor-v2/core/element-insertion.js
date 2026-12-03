@@ -1,4 +1,4 @@
-import {canContain,getNode} from './schema.js?v=20261202-editor-advanced-v1';
+import {canContain,getNode} from './schema.js?v=20261203-editor-save-workspace-v1';
 
 function hasLockedAncestor(page,node){
   let ancestorId=node?.parentId;

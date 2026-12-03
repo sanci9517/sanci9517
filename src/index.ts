@@ -34,6 +34,7 @@ import {
   twitchDisconnectRoute
 } from "./routes/integrations/twitch";
 import { publicPagesRoute } from "./routes/public/pages";
+import {draftPreviewErrorHtml,isDraftPreviewRequested,withDraftPreviewHeaders,DRAFT_BINDING_PATTERN,DRAFT_PAGE_ID_PATTERN} from "./core/draft-preview";
 import { adminNavigationRoute } from "./routes/admin/navigation";
 import { publicNavigationRoute } from "./routes/public/navigation";
 import { getAuthenticatedUser, hasRole } from "./core/auth/require-auth";
@@ -55,16 +56,20 @@ export default {
     const url = new URL(request.url);
     const pathname = url.pathname.replace(/\/+$/, "") || "/";
     if (pathname === "/api/health") return healthRoute();
-    const site = await resolveRequestSite(request, env);
-    if (!site) return new Response("Unknown site", { status: 421, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" } });
+    const preview=isDraftPreviewRequested(url),previewHtml=preview&&(pathname==="/"||pathname==="/index.html"||pathname.startsWith("/p/")||pathname==="/visual-page.html"),previewApi=preview&&(pathname==="/api/public/pages"||pathname==="/api/public/presentation");
+    const previewSurface=previewHtml||previewApi;
+    const previewFailure=(response:Response)=>previewHtml?draftPreviewErrorHtml(response.status):previewApi?withDraftPreviewHeaders(response):response;
+    let site:Awaited<ReturnType<typeof resolveRequestSite>>;
+    try{site=await resolveRequestSite(request,env);}catch(cause){if(previewSurface)return previewFailure(new Response("Preview unavailable",{status:503,headers:{"Cache-Control":"no-store"}}));throw cause;}
+    if (!site) return previewFailure(new Response("Unknown site", { status: 421, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" } }));
     const { siteId } = site;
     if (siteId !== getCanonicalSiteContext().siteId &&
-      (pathname.startsWith("/api/admin/") || pathname.startsWith("/api/auth/") || pathname.startsWith("/api/integrations/") || pathname.startsWith("/admin") ||
-        ((pathname.startsWith("/p/") || (pathname === "/api/public/pages" || pathname === "/api/public/presentation")) && url.searchParams.get("preview") === "1"))) {
-      return new Response("Site administration unavailable", { status: 403, headers: { "Cache-Control": "no-store" } });
+      (pathname.startsWith("/api/admin/") || pathname.startsWith("/api/auth/") || pathname.startsWith("/api/integrations/") || pathname.startsWith("/admin") ||previewSurface)) {
+      return previewFailure(new Response("Site administration unavailable", { status: 403, headers: { "Cache-Control": "no-store" } }));
     }
-    const tenantDenial = await enforceAdminTenantGate(request, env, siteId, pathname);
-    if (tenantDenial) return tenantDenial;
+    let tenantDenial:Response|null;
+    try{tenantDenial=await enforceAdminTenantGate(request, env, siteId, pathname);}catch(cause){if(previewSurface)return previewFailure(new Response("Preview unavailable",{status:503}));throw cause;}
+    if (tenantDenial) return previewFailure(tenantDenial);
     if (pathname === "/sitemap.xml") return sitemapRoute(request, env, siteId);
     if (pathname === "/robots.txt") return robotsRoute(request);
     if (pathname === "/api/db-health") return dbHealthRoute(env);
@@ -146,7 +151,7 @@ export default {
     }
     // Legacy SANCI-only sections were consolidated into single-purpose pages.
     // Keep historical external links alive after reversible Editor archiving.
-    if (siteId === getCanonicalSiteContext().siteId && url.searchParams.get("preview") !== "1") {
+    if (siteId === getCanonicalSiteContext().siteId && !preview) {
       const archivedAliases: Record<string,string> = {
         "/p/videok": "/p/youtube",
         "/p/alkotasok": "/p/about"
@@ -157,21 +162,25 @@ export default {
         headers: { "Location": destination, "Cache-Control": "private, no-store, max-age=0" }
       });
     }
-    if (pathname === "/" || pathname === "/index.html") return publicPageHtml(request, env, "/", false, { title: site.siteName }, siteId);
-    if (pathname.startsWith("/p/") && pathname.length > 3) {
+    const home=pathname==="/"||pathname==="/index.html";
+    if(home&&!preview)return publicPageHtml(request,env,"/",false,{title:site.siteName},siteId);
+    if (pathname.startsWith("/p/") && pathname.length > 3 || home&&preview) {
       let slug: string;
       try {
-        slug = decodeURIComponent(pathname.slice(3));
+        slug = home?'home':decodeURIComponent(pathname.slice(3));
       } catch {
-        return publicPageWithStatus(request, env, 404, siteId);
+        return preview?draftPreviewErrorHtml(404):publicPageWithStatus(request, env, 404, siteId);
       }
-      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return publicPageWithStatus(request, env, 404, siteId);
-
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return preview?draftPreviewErrorHtml(404):publicPageWithStatus(request, env, 404, siteId);
+      if(preview&&request.method!=="GET"&&request.method!=="HEAD")return draftPreviewErrorHtml(405);
       const pageUrl = new URL("/api/public/pages", request.url);
       pageUrl.searchParams.set("slug", slug);
-      const preview = url.searchParams.get("preview") === "1";
-      if (preview) pageUrl.searchParams.set("preview", "1");
+      if (preview) {
+        // Forward all binding values, including duplicates, to the strict API.
+        for(const key of ["preview","binding","pageId","revision"])for(const value of url.searchParams.getAll(key))pageUrl.searchParams.append(key,value);
+      }
       const pageResponse = await publicPagesRoute(new Request(pageUrl, { method: "GET", headers: request.headers }), env, siteId);
+      if(preview&&!pageResponse.ok)return draftPreviewErrorHtml(pageResponse.status);
       if (pageResponse.status === 404) {
         if (!preview) {
           const targetSlug = await resolvePublishedPageRedirect(env, slug, siteId);
@@ -194,20 +203,29 @@ export default {
           headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" }
         });
       }
-      const payload = await pageResponse.json() as { data?: { title?: string; description?: string } };
-      return publicPageHtml(request, env, preview ? null : `/p/${encodeURIComponent(slug)}`, preview, payload.data, siteId);
+      const payload = await pageResponse.json() as { data?: PublicPageSeo & {preview?:DraftPreviewMeta} };
+      if(preview&&(!payload.data?.preview||!DRAFT_BINDING_PATTERN.test(payload.data.preview.binding)||!DRAFT_PAGE_ID_PATTERN.test(payload.data.preview.pageId)))return draftPreviewErrorHtml(503);
+      try{return await publicPageHtml(request, env, preview ? null : `/p/${encodeURIComponent(slug)}`, preview, payload.data, siteId);}catch(cause){if(preview)return draftPreviewErrorHtml(503);throw cause;}
     }
+    // The raw backing asset is not an authenticated preview entry point.
+    if(previewHtml)return draftPreviewErrorHtml(404);
     return env.ASSETS.fetch(request);
   }
 };
 function assetRequest(pathname: string, request: Request): Request { const url = new URL(pathname, request.url); url.search = new URL(request.url).search; return new Request(url.toString(), { method: "GET", headers: request.headers }); }
 
-type PublicPageSeo = { title?: string; description?: string };
+type DraftPreviewMeta={pageId:string;revision:number|null;binding:string};
+type PublicPageSeo = { title?: string; description?: string;preview?:DraftPreviewMeta };
 const escapeHtml = (value: string): string => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 async function publicPageHtml(request: Request, env: Env, canonicalPath: string | null, noIndex = false, seo?: PublicPageSeo, siteId = getCanonicalSiteContext().siteId): Promise<Response> {
-  const asset = await env.ASSETS.fetch(assetRequest("/visual-page.html", request));
-  if (!asset.ok) return asset;
+  const draft=isDraftPreviewRequested(new URL(request.url));
+  const staticRequest=assetRequest("/visual-page.html",request),staticHeaders=new Headers(staticRequest.headers);
+  // The dynamic shell cannot be conditionally validated against the byte hash
+  // of the backing asset, or served as a partial/static response.
+  for(const field of ['If-None-Match','If-Modified-Since','If-Match','If-Unmodified-Since','If-Range','Range','Cookie','Authorization'])staticHeaders.delete(field);
+  const asset = await env.ASSETS.fetch(new Request(staticRequest,{headers:staticHeaders}));
+  if (!asset.ok) return draft?draftPreviewErrorHtml(503):asset;
   const canonicalUrl = canonicalPath && !noIndex ? new URL(canonicalPath, request.url).toString() : null;
   const title = seo?.title?.trim() || "Sanci9517";
   const description = seo?.description?.trim() || "";
@@ -217,7 +235,8 @@ async function publicPageHtml(request: Request, env: Env, canonicalPath: string 
     description ? `<meta name="description" content="${escapeHtml(description)}">` : "",
     canonicalUrl ? `<link rel="canonical" href="${escapeHtml(canonicalUrl)}">` : "",
     canonicalUrl && seo ? `<meta property="og:title" content="${escapeHtml(title)}"><meta property="og:url" content="${escapeHtml(canonicalUrl)}">` : "",
-    canonicalUrl && description ? `<meta property="og:description" content="${escapeHtml(description)}">` : ""
+    canonicalUrl && description ? `<meta property="og:description" content="${escapeHtml(description)}">` : "",
+    draft&&seo?.preview ? `<meta name="sanci-draft-binding" content="${escapeHtml(seo.preview.binding)}"><meta name="sanci-draft-page-id" content="${escapeHtml(seo.preview.pageId)}">${seo.preview.revision===null?'':`<meta name="sanci-draft-revision" content="${seo.preview.revision}">`}` : ""
   ].join("");
   // Brand imagery is explicitly canonical-site scoped. Future creator tenants receive
   // their own site-name fallback, never the SANCI logo or contact details by accident.
@@ -245,8 +264,9 @@ async function publicPageHtml(request: Request, env: Env, canonicalPath: string 
   headers.set("Content-Type", "text/html; charset=utf-8");
   headers.set("Cache-Control", "no-store");
   if (noIndex) headers.set("X-Robots-Tag", "noindex, nofollow");
-  headers.delete("Content-Length");
-  return new Response(html, { status: asset.status, headers });
+  for(const field of ['Content-Length','Content-Encoding','ETag','Last-Modified','Age','Expires','Content-Range','Accept-Ranges'])headers.delete(field);
+  const response=new Response(html,{status:asset.status,headers});
+  return draft?withDraftPreviewHeaders(response):response;
 }
 
 async function publicPageWithStatus(request: Request, env: Env, status: number, siteId = getCanonicalSiteContext().siteId): Promise<Response> {

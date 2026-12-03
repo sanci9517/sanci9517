@@ -3,6 +3,7 @@ import { getAuthenticatedUser, hasRole, type AuthUser } from "../../core/auth/re
 import { requireSiteGrant } from "../../core/auth/site-access";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
 import type { Env } from "../../types/env";
+import { isValidViewportWidths, normalizeViewportWidths } from "../../../public/editor-v2/core/viewport-width.js";
 
 const MAX_BODY_BYTES = 8 * 1024;
 const MAX_FAVORITES = 32;
@@ -138,7 +139,7 @@ function normalizeWorkspace(value: unknown): WorkspacePreferences | null {
       leftWidth: Math.round(clampNumber(dock.leftWidth, 250, 460, 310)),
       rightWidth: Math.round(clampNumber(dock.rightWidth, 260, 440, 352))
     },
-    viewport: { device, zoom }
+    viewport: { device, zoom, ...(isValidViewportWidths(viewport.widths) ? { widths: normalizeViewportWidths(viewport.widths) } : {}) }
   };
 }
 
@@ -147,7 +148,7 @@ function validWorkspaceInput(value: unknown): boolean {
   if (Object.keys(value).some(key => !["version", "appearance", "dock", "viewport"].includes(key))) return false;
   if (Object.keys(value.appearance).some(key => !["version", "layout", "theme", "density", "accent", "dockOrder", "panelMode", "panelSide", "floatingPosition", "dockTree", "profiles"].includes(key))) return false;
   if (Object.keys(value.dock).some(key => !["leftOpen", "rightOpen", "leftTab", "leftTabOrder", "inspectorTab", "panelActive", "leftWidth", "rightWidth"].includes(key))) return false;
-  if (Object.keys(value.viewport).some(key => !["device", "zoom"].includes(key))) return false;
+  if (Object.keys(value.viewport).some(key => !["device", "zoom", "widths"].includes(key))) return false;
   if (value.appearance.layout != null && !LAYOUTS.includes(value.appearance.layout as typeof LAYOUTS[number])) return false;
   if (value.appearance.theme != null && !THEMES.includes(value.appearance.theme as typeof THEMES[number])) return false;
   if (value.appearance.density != null && !["comfortable", "compact"].includes(String(value.appearance.density))) return false;
@@ -169,6 +170,7 @@ function validWorkspaceInput(value: unknown): boolean {
   if (value.dock.leftTabOrder != null && (!Array.isArray(value.dock.leftTabOrder) || value.dock.leftTabOrder.length > LEFT_TABS.length || value.dock.leftTabOrder.some(item => !LEFT_TABS.includes(item as typeof LEFT_TABS[number])))) return false;
   for (const key of ["leftWidth", "rightWidth"] as const) if (value.dock[key] != null && !Number.isFinite(Number(value.dock[key]))) return false;
   if (value.viewport.device != null && !["desktop", "tablet", "mobile"].includes(String(value.viewport.device))) return false;
+  if (Object.hasOwn(value.viewport, "widths") && !isValidViewportWidths(value.viewport.widths)) return false;
   if (value.viewport.zoom != null && (!Number.isFinite(Number(value.viewport.zoom)) || Number(value.viewport.zoom) < 0.35 || Number(value.viewport.zoom) > 1.5)) return false;
   return true;
 }

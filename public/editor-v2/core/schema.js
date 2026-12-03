@@ -1,5 +1,5 @@
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js';
-import { normalizePageInteractions } from './page-interactions.js?v=20261121-edt039-single-auto-action-v1';
+import { normalizePageInteractions } from './page-interactions.js?v=20261203-editor-save-workspace-v1';
 import { MAX_PAGE_NODE_COUNT, MAX_PAGE_CHILD_REFERENCE_COUNT, hasExcessPageNodes, hasExcessPageChildReferences } from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 /*

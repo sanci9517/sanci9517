@@ -25,11 +25,11 @@ test('Rich Text keyboard selection across paragraphs retains direction through I
     const url=new URL(req.url,'http://localhost'),json=value=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(value))};
     if(url.pathname==='/api/admin/pages')return json({ok:true,data:[{id:pageId,title:'Keyboard selection',slug:'keyboard-selection',content:draft,revision,isPublished:Boolean(published)}]});
     if(url.pathname==='/api/admin/editor'){
-      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft},revisions:[]}});
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,version:revision,parentPageId:null},revisions:[{id:'keyboard-'+revision,version:revision}]}});
       let body='';for await(const chunk of req)body+=chunk;
-      const payload=JSON.parse(body);writes.push(payload);draft=structuredClone(payload.document);revision++;
-      if(payload.publish)published=structuredClone(payload.document);
-      return json({ok:true,data:{pageId,version:revision,revisionId:`keyboard-${revision}`}});
+      const payload=JSON.parse(body);assert.equal(payload.expectedVersion,revision,'Save must use the latest loaded server revision');writes.push(payload);draft=structuredClone(payload.document);revision++;draft.revision=revision;draft.pages[pageId].revision=revision;
+      if(payload.publish)published=structuredClone(draft);
+      return json({ok:true,data:{pageId,version:revision,revisionId:`keyboard-${revision}`,published:Boolean(payload.publish)}});
     }
     if(url.pathname==='/api/public/pages')return json(published?{ok:true,data:{id:pageId,slug:'keyboard-selection',title:'Keyboard selection',content:published.pages[pageId]}}:{ok:false});
     if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
@@ -62,7 +62,7 @@ test('Rich Text keyboard selection across paragraphs retains direction through I
   for(let i=0;i<10;i++)await page.keyboard.press('Shift+ArrowRight');
   const forward=await surface.evaluate(async editor=>{
     const [{getRichTextFormattingSelection},{getSelectionOffsets}]=await Promise.all([
-      import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1'),import('/editor-v2/core/richtext-engine.js?v=20261202-editor-advanced-v1')]);
+      import('/editor-v2/core/richtext-links.js?v=20261203-editor-save-workspace-v1'),import('/editor-v2/core/richtext-engine.js?v=20261203-editor-save-workspace-v1')]);
     return {text:window.getSelection()?.toString(),format:getRichTextFormattingSelection(editor),offsets:getSelectionOffsets(editor)};
   });
   assert.equal(forward.text,'Beta\n\nGamma','native keyboard selection must cross the paragraph separator');
@@ -81,7 +81,7 @@ test('Rich Text keyboard selection across paragraphs retains direction through I
   });
   for(let i=0;i<10;i++)await page.keyboard.press('Shift+ArrowLeft');
   const backward=await surface.evaluate(async editor=>{
-    const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
+    const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261203-editor-save-workspace-v1');
     const selection=window.getSelection();
     const block=node=>(node?.nodeType===Node.ELEMENT_NODE?node:node?.parentElement)?.closest('[data-rich-block]')?.textContent;
     return {text:selection?.toString(),format:getRichTextFormattingSelection(editor),anchor:block(selection?.anchorNode),
@@ -94,7 +94,7 @@ test('Rich Text keyboard selection across paragraphs retains direction through I
   await page.getByRole('button',{name:'Dőlt',exact:true}).click();
   assert.deepEqual(await surface.locator('em').allTextContents(),['Beta','Gamma']);
   const restored=await surface.evaluate(async editor=>{
-    const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
+    const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261203-editor-save-workspace-v1');
     const native=window.getSelection(),block=node=>(node?.nodeType===Node.ELEMENT_NODE?node:node?.parentElement)?.closest('[data-rich-block]')?.textContent;
     return {selection:getRichTextFormattingSelection(editor),anchor:block(native?.anchorNode),focus:block(native?.focusNode)};
   });
@@ -107,7 +107,7 @@ test('Rich Text keyboard selection across paragraphs retains direction through I
   assert.deepEqual(await undoSurface.locator('strong').allTextContents(),['Beta','Gamma'],'Undo removes only the latest inline mark');
   assert.equal(await undoSurface.locator('em').count(),0,'Undo must restore the prior Page Model formatting');
   const afterUndo=await undoSurface.evaluate(async editor=>{
-    const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
+    const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261203-editor-save-workspace-v1');
     const selection=window.getSelection();
     return {text:selection?.toString(),range:getRichTextFormattingSelection(editor)};
   });
@@ -119,7 +119,7 @@ test('Rich Text keyboard selection across paragraphs retains direction through I
   await redoSurface.locator('em').first().waitFor();
   assert.deepEqual(await redoSurface.locator('em').allTextContents(),['Beta','Gamma'],'Redo reapplies the inline mark');
   const afterRedo=await redoSurface.evaluate(async editor=>{
-    const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
+    const {getRichTextFormattingSelection}=await import('/editor-v2/core/richtext-links.js?v=20261203-editor-save-workspace-v1');
     const selection=window.getSelection();
     return {text:selection?.toString(),range:getRichTextFormattingSelection(editor)};
   });

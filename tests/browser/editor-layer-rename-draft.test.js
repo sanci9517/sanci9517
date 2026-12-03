@@ -44,7 +44,7 @@ for(const width of [390,1366])test(`layer rename pending draft survives save, pu
     if(url.searchParams.get('pageId')===otherPage.id){if(holdLoad){holdLoad=false;await new Promise(resolve=>{releaseLoad=resolve;onLoad()});releaseLoad=null}return json({ok:true,data:{page:{id:otherPage.id,document:otherDocument},revisions:[{id:'other-revision',version:1}]}})}
     return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version},{id:'revision-old',version:1}]}});
    }
-   if(req.method==='PUT'){let rollbackBody='';for await(const chunk of req)rollbackBody+=chunk;rollbackBodies.push(JSON.parse(rollbackBody));rollbackRequests++;if(holdRollback){holdRollback=false;await new Promise(resolve=>{releaseRollback=resolve;onRollback()});releaseRollback=null}return json({ok:true,data:{}})}
+   if(req.method==='PUT'){let rollbackBody='';for await(const chunk of req)rollbackBody+=chunk;rollbackBodies.push(JSON.parse(rollbackBody));rollbackRequests++;if(holdRollback){holdRollback=false;await new Promise(resolve=>{releaseRollback=resolve;onRollback()});releaseRollback=null}version++;return json({ok:true,data:{pageId,version,revisionId:'rollback-'+version,restoredFrom:1}})}
    let body='';for await(const chunk of req)body+=chunk;const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
    if(hold){hold=false;await new Promise(resolve=>{releaseResponse=resolve;onRequest()});releaseResponse=null}
    if(request.publish)published=structuredClone(draft);return json({ok:true,data:{pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});

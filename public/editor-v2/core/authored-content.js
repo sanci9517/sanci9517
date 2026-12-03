@@ -4,8 +4,8 @@ import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,acti
 import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1';
 import { providerFields,providerDefaults,providerIssue,providerHtml } from './authored-provider-content.js?v=20261202-editor-widgets-v1';
 import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261202-editor-advanced-v1';
-import { validatedLinkHref } from './richtext-links.js?v=20261202-editor-advanced-v1';
-import { PAGE_ACTION_TIMER_DELAYS_MS, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261127-edt039-form-submit-registry-v1';
+import { validatedLinkHref } from './richtext-links.js?v=20261203-editor-save-workspace-v1';
+import { PAGE_ACTION_TIMER_DELAYS_MS, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261203-editor-save-workspace-v1';
 import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, renderTableRows, activateTableSorting, handleTabNavigation, resetManualTabFocus } from './element-content.js?v=20261203-editor-components-responsive-v2';
 import { effectiveAnchorId } from './accessibility.js?v=20261203-editor-functional-batch-v1';
 
@@ -343,16 +343,20 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
   return childrenHtml;
 }
 
-export function initContentInteractions(root){
+const refreshPageActions=new WeakMap();
+export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
   activateCreatorWidgets(root);
   activateTableSorting(root);
-  if(root.dataset.contentInteractions==='1')return;root.dataset.contentInteractions='1';
+  // These controllers guard each actual host, not the root: responsive redraws
+  // can insert new search, menu or modal widgets into an already wired canvas.
   activateNavigationContent(root);
   activateModalContent(root);
+  if(root.dataset.contentInteractions==='1'){if(refresh||reconcile)refreshPageActions.get(root)?.(reconcile);return}
+  root.dataset.contentInteractions='1';
   const view=root.ownerDocument?.defaultView,tabQueryKey='creator-tab',maxTabQueryEntries=40;
   const editorCanvas=Boolean(root.closest?.('.node-content'));
   const pendingTimers=new Map();
-  const cancelTimer=targetId=>{const timer=pendingTimers.get(targetId);if(timer===undefined)return;view?.clearTimeout?.(timer);pendingTimers.delete(targetId)};
+  const cancelTimer=targetId=>{const entry=pendingTimers.get(targetId);if(!entry)return;view?.clearTimeout?.(entry.timer);pendingTimers.delete(targetId)};
   const cancelTimers=()=>{for(const targetId of pendingTimers.keys())cancelTimer(targetId)};
   const cancelTimerForEvent=event=>{const target=event.target?.closest?.('[data-page-node-id]');if(target&&root.contains(target))cancelTimer(target.dataset.pageNodeId)};
   const scheduleTooltipPosition=wrapper=>{
@@ -426,9 +430,10 @@ export function initContentInteractions(root){
     }
     return entries;
   };
-  const applyTabUrlState=(entries=readTabUrlState())=>{
+  const applyTabUrlState=(entries=readTabUrlState(),skipIds=null)=>{
     if(!view?.location)return;
     for(const target of root.querySelectorAll('[data-page-node-id]')){
+      if(skipIds?.has(target.dataset.pageNodeId))continue;
       const tabs=tabsFor(target);if(!tabs.length)continue;
       const requested=entries.get(target.dataset.pageNodeId),index=Number.isInteger(requested)&&requested>=0&&requested<tabs.length?requested:0;
       activate(tabs[index],{writeUrl:false});
@@ -436,7 +441,7 @@ export function initContentInteractions(root){
   };
   const runPageAction=(source,{writeUrl=true}={})=>{
     const action=source?.dataset?.pageAction,targetId=source?.dataset?.pageActionTarget;
-    if(!['scroll-to','select-tab','open-disclosure','close-disclosure','toggle-disclosure'].includes(action)||typeof targetId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(targetId))return false;
+    if(!['scroll-to','select-tab','select-carousel-slide','open-disclosure','close-disclosure','toggle-disclosure'].includes(action)||typeof targetId!=='string'||!/^[A-Za-z0-9_-]{1,120}$/.test(targetId))return false;
     // Page Model IDs use this strict allowlist, so an exact same-page selector
     // is safe and avoids allocating/scanning every page node per activation.
     const target=root.querySelector(`[data-page-node-id="${targetId}"]`);
@@ -452,6 +457,12 @@ export function initContentInteractions(root){
       const tab=tabsFor(target)[index];
       if(!tab)return false;
       activate(tab,{writeUrl});
+      return true;
+    }
+    if(action==='select-carousel-slide'){
+      const track=target.querySelector('.creator-carousel[role="region"]');
+      if(!track||track.closest('[data-page-node-id]')!==target||index>=carouselFigures(track).length)return false;
+      scrollCarousel(track,index);
       return true;
     }
     const group=target.querySelector('.creator-accordion');
@@ -601,36 +612,54 @@ export function initContentInteractions(root){
     view.addEventListener('scroll',refreshVisibleTooltips,true);
     view.visualViewport?.addEventListener('resize',refreshVisibleTooltips);
     view.visualViewport?.addEventListener('scroll',refreshVisibleTooltips);
-    const applyLoadBaseline=urlState=>{
+    const applyLoadBaseline=(urlState,skipIds=null)=>{
       const claimedTargets=new Set(urlState.keys());
       const loadTargets=new Set();
       for(const source of root.querySelectorAll('[data-page-action-event="load"]')){
         const targetId=source.dataset.pageActionTarget;
-        if(typeof targetId!=='string'||claimedTargets.has(targetId)||loadTargets.has(targetId))continue;
+        if(typeof targetId!=='string'||claimedTargets.has(targetId)||loadTargets.has(targetId)||skipIds?.has(targetId))continue;
         if(runPageAction(source,{writeUrl:false})){loadTargets.add(targetId);claimedTargets.add(targetId)}
       }
       return loadTargets;
     };
-    const urlState=readTabUrlState();
-    applyTabUrlState(urlState);
-    const loadTargets=applyLoadBaseline(urlState);
-    if(!view.document?.hidden){
-      for(const source of root.querySelectorAll('[data-page-action-event="timer"]')){
-        const targetId=source.dataset.pageActionTarget,delayMs=Number(source.dataset.pageActionDelayMs);
-        if(typeof targetId!=='string'||urlState.has(targetId)||loadTargets.has(targetId)||pendingTimers.has(targetId)||!PAGE_ACTION_TIMER_DELAYS_MS.includes(delayMs))continue;
-        const timer=view.setTimeout(()=>{
-          pendingTimers.delete(targetId);
-          // A page may keep its interaction root while replacing a dynamic
-          // subtree. A timer is owned by its authored trigger, so detaching
-          // that trigger must revoke the pending action even if the target
-          // still exists elsewhere in the page.
-          if(root.isConnected&&root.contains(source)&&!view.document?.hidden)runPageAction(source,{writeUrl:false});
-        },delayMs);
-        pendingTimers.set(targetId,timer);
+    const initializePageActions=reconcileState=>{
+      const urlState=readTabUrlState();
+      if(reconcileState){
+        // Only the renderer may reconcile an unchanged Page Model. Keep an
+        // outstanding deadline without restarting timers on every breakpoint.
+        // A removed/hidden/mismatched trigger revokes its pending action.
+        for(const [targetId,entry] of pendingTimers){
+          const id=entry.source.dataset.pageNodeId;
+          const source=reconcileState.timerSourceIds.has(id)&&/^[A-Za-z0-9_-]{1,120}$/.test(id)
+            ?root.querySelector(`[data-page-node-id="${id}"][data-page-action-event="timer"]`):null;
+          const sameAction=source&&['pageAction','pageActionTarget','pageActionIndex','pageActionDelayMs'].every(key=>source.dataset[key]===entry.source.dataset[key]);
+          if(sameAction)entry.source=source;else cancelTimer(targetId);
+        }
+        applyTabUrlState(urlState,reconcileState.preservedNodeIds);
+        applyLoadBaseline(urlState,reconcileState.preservedNodeIds);
+        return;
       }
-    }
+      cancelTimers();
+      applyTabUrlState(urlState);
+      const loadTargets=applyLoadBaseline(urlState);
+      if(!view.document?.hidden){
+        for(const source of root.querySelectorAll('[data-page-action-event="timer"]')){
+          const targetId=source.dataset.pageActionTarget,delayMs=Number(source.dataset.pageActionDelayMs);
+          if(typeof targetId!=='string'||urlState.has(targetId)||loadTargets.has(targetId)||pendingTimers.has(targetId)||!PAGE_ACTION_TIMER_DELAYS_MS.includes(delayMs))continue;
+          const entry={source,timer:null};
+          entry.timer=view.setTimeout(()=>{
+            pendingTimers.delete(targetId);
+            // Without explicit same-snapshot reconciliation, detaching the
+            // authored trigger revokes the action even if its target remains.
+            if(root.isConnected&&root.contains(entry.source)&&!view.document?.hidden)runPageAction(entry.source,{writeUrl:false});
+          },delayMs);
+          pendingTimers.set(targetId,entry);
+        }
+      }
+    };
+    refreshPageActions.set(root,initializePageActions);initializePageActions();
     view.addEventListener('popstate',()=>{cancelTimers();const nextState=readTabUrlState();applyTabUrlState(nextState);applyLoadBaseline(nextState)});
     view.document?.addEventListener('visibilitychange',()=>{if(view.document.hidden)cancelTimers()});
-    if(pendingTimers.size)view.addEventListener('pagehide',cancelTimers,{once:true});
+    view.addEventListener('pagehide',cancelTimers);
   }
 }

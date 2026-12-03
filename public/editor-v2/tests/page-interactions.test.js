@@ -247,3 +247,37 @@ test('deleting a page-action target subtree detaches dependent actions and Undo 
   assert.equal(redone[tabsId], undefined);
   assert.deepEqual(redone[sourceId].interactions, [], 'Redo repeats the valid deletion and dependent-action cleanup');
 });
+
+test('carousel selection is a typed indexed click/focus action restricted to authored carousel targets', () => {
+  const { page, source, target, form } = fixture();
+  const carousel = {id:'carousel_one',type:'carousel',props:{items:[{alt:'Első kép'},{caption:'Második kép'}]},metadata:{contentVersion:1},children:[]};
+  page.nodes[carousel.id]=carousel;
+  const action={schemaVersion:1,event:'click',action:'select-carousel-slide',targetId:carousel.id,itemIndex:1};
+  assert.deepEqual(normalizePageInteractions([action],source,page.nodes),[action]);
+  assert.deepEqual(normalizePageInteractions([{...action,event:'focus'}],source,page.nodes),[{...action,event:'focus'}]);
+  assert.deepEqual(pageInteractionAttributes({...source,interactions:[action]},page.nodes),{
+    'data-page-action':'select-carousel-slide','data-page-action-event':'click','data-page-action-target':carousel.id,'data-page-action-index':'1'
+  });
+  for (const patch of [{itemIndex:-1},{itemIndex:2},{itemIndex:1.5},{targetId:target.id},{event:'hover'},{event:'load'},{event:'timer',delayMs:3000},{action:'constructor'},{code:'alert(1)'}])
+    assert.throws(()=>normalizePageInteractions([{...action,...patch}],source,page.nodes));
+  assert.throws(()=>normalizePageInteractions([{...action,event:'submit'}],form,page.nodes));
+  carousel.metadata={};
+  assert.throws(()=>normalizePageInteractions([action],source,page.nodes));
+  const persistedLegacyTabs={...target,metadata:{}};
+  const legacyNodes={...page.nodes,[target.id]:persistedLegacyTabs};
+  const legacyTabAction={...action,action:'select-tab',targetId:target.id};
+  assert.deepEqual(normalizePageInteractions([legacyTabAction],source,legacyNodes),[legacyTabAction],
+    'existing versionless tab targets retain their previous persisted validation contract');
+  carousel.metadata={contentVersion:1};
+  const previous=globalThis.document;globalThis.document={createElement:tagName=>new ElementStub(tagName)};
+  try{
+    let applied;
+    const panel=renderPageInteractionControls({...source,interactions:[action]},page,value=>{applied=value});
+    const selector=panel.querySelectorAll('[data-page-interaction-field]').find(el=>el.dataset.pageInteractionField==='Kiválasztott dia')?.children.find(el=>el.tagName==='SELECT');
+    assert.ok(selector,'the Inspector exposes the typed slide picker');
+    assert.equal(selector.value,'1');
+    assert.deepEqual(selector.children.map(option=>option.textContent),['Első kép','Második kép']);
+    selector.value='0';selector.onchange();
+    assert.deepEqual(applied,[{...action,itemIndex:0}]);
+  }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous}
+});

@@ -25,7 +25,7 @@ test('plain text mobile IME final input is the only committed value in Inspector
     if(url.pathname==='/api/admin/pages')
       return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,title:'IME text test',slug:'ime-text-test',content:draft,revision:version,isPublished:Boolean(published)}]});
     if(url.pathname==='/api/admin/editor'){
-      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:published?'published':null},revisions:[]}});
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,version,document:draft,publishedRevisionId:published?'published':null},revisions:[{id:'text-ime-'+version,version}]}});
       let body='';for await(const chunk of req)body+=chunk;
       const payload=JSON.parse(body);posts.push(payload);
       draft=structuredClone(payload.document);version++;

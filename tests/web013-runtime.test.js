@@ -365,3 +365,38 @@ test('authenticated link report checks published rich text, redirects and site-s
   assert.equal(body.data.unparseablePublishedPages, 0);
   assert.equal(body.data.unsupportedPublishedDocuments, 0);
 });
+
+test('preview HTML binds current saved draft, strips static cache validators, and stale iframe cannot boot public renderer',async t=>{
+ const {db,env,fetch}=await fixture(t),requests=[];
+ env.ASSETS.fetch=async request=>{requests.push(request);return new Response(shell,{headers:{'Content-Type':'text/html','ETag':'"static-sentinel"','Last-Modified':'Wed, 01 Jan 2025 00:00:00 GMT','Vary':'Accept-Encoding','Cache-Control':'public, max-age=3600','Content-Security-Policy':"default-src 'self'; frame-ancestors 'self' https://foreign.test"}});};
+ const url='/p/youtube-draft?preview=1&pageId=home';
+ const response=await worker.fetch(new Request(origin+url,{headers:{Cookie:'sanci9517_session=editor','If-None-Match':'"static-sentinel"','If-Modified-Since':'Wed, 01 Jan 2025 00:00:00 GMT',Range:'bytes=0-9'} }),env,{});
+ assert.equal(response.status,200);const html=await response.text();
+ const binding=html.match(/<meta name="sanci-draft-binding" content="([a-f0-9]{64})">/)?.[1];assert.match(binding,/^[a-f0-9]{64}$/);assert.match(html,/<meta name="sanci-draft-page-id" content="home">/);
+ assert.equal(response.headers.get('X-Robots-Tag'),'noindex, nofollow');assert.equal(response.headers.get('Referrer-Policy'),'no-referrer');assert.equal(response.headers.get('X-Frame-Options'),'SAMEORIGIN');assert.match(response.headers.get('Content-Security-Policy'),/frame-ancestors 'self' https:\/\/foreign\.test, frame-ancestors 'self'/);assert.match(response.headers.get('Vary'),/Accept-Encoding.*Cookie/);assert.match(response.headers.get('Cache-Control'),/private, no-store/);
+ for(const header of ['ETag','Last-Modified'])assert.equal(response.headers.get(header),null);
+ for(const header of ['If-None-Match','If-Modified-Since','Range','Cookie'])assert.equal(requests[0].headers.get(header),null,header);
+ assert.doesNotMatch(html,/rel="canonical"|property="og:url"/);
+ const bound=url+'&binding='+binding+'&embed=1&device=mobile&width=390';assert.equal((await fetch(bound,'editor')).status,200);
+ db.prepare('UPDATE pages SET content_json=? WHERE id=?').run(document('home',{changed:{id:'changed',props:{text:'New secret draft'}}}),'home');
+ const stale=await fetch(bound,'editor'),staleHtml=await stale.text();assert.equal(stale.status,409);assert.match(staleHtml,/piszkozat megváltozott/);assert.doesNotMatch(staleHtml,/<script|sanci-draft-binding|New secret draft/);assert.equal(stale.headers.get('X-Robots-Tag'),'noindex, nofollow');assert.match(stale.headers.get('Cache-Control'),/private, no-store/);
+ const unbound=await fetch(bound);assert.equal(unbound.status,401);assert.doesNotMatch(await unbound.text(),/Draft secret|sanci-draft-binding|<script/);
+ const publicPage=await fetch('/p/youtube');assert.equal(publicPage.status,200);assert.doesNotMatch(await publicPage.text(),/sanci-draft-binding|New secret draft/);
+ const publicApi=await fetch('/api/public/pages?slug=youtube');assert.equal(publicApi.status,200);assert.doesNotMatch(await publicApi.text(),/preview.*binding|New secret draft/);
+ db.prepare('UPDATE pages SET slug=? WHERE id=?').run('home','home');
+ const root=await fetch('/?preview=1','editor');assert.equal(root.status,200);assert.match(await root.text(),/sanci-draft-binding/);assert.equal(root.headers.get('X-Robots-Tag'),'noindex, nofollow');
+ const rootAnonymous=await fetch('/?preview=1');assert.equal(rootAnonymous.status,401);assert.doesNotMatch(await rootAnonymous.text(),/<script|Draft secret/);
+ const foreign=await worker.fetch(new Request('https://other.example.test/p/youtube?preview=1',{headers:{Cookie:'sanci9517_session=editor'}}),env,{});assert.equal(foreign.status,403);assert.equal(foreign.headers.get('X-Robots-Tag'),'noindex, nofollow');assert.equal(foreign.headers.get('Referrer-Policy'),'no-referrer');
+});
+
+test('draft preview service failures return inert private errors, not a public shell',async t=>{
+ const {env,fetch}=await fixture(t);
+ env.ASSETS.fetch=async()=>{throw new Error('test asset failure');};
+ const missingAsset=await fetch('/p/youtube-draft?preview=1','editor');
+ assert.equal(missingAsset.status,503);assert.match(missingAsset.headers.get('Cache-Control'),/private, no-store/);assert.doesNotMatch(await missingAsset.text(),/<script|Draft secret/);
+ env.DB.prepare=()=>{throw new Error('test host resolution failure');};
+ for(const path of ['/p/youtube-draft?preview=1','/api/public/pages?slug=youtube-draft&preview=1','/api/public/presentation?preview=1']){
+  const failed=await fetch(path,'editor');
+  assert.equal(failed.status,503);assert.equal(failed.headers.get('X-Robots-Tag'),'noindex, nofollow');assert.match(failed.headers.get('Cache-Control'),/private, no-store/);assert.doesNotMatch(await failed.text(),/<script|Draft secret/);
+ }
+});

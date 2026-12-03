@@ -15,6 +15,36 @@ import {validateInspectorStyleContract} from '../../public/editor-v2/core/inspec
 import {MEDIA_ASSET_ID} from '../../public/editor-v2/core/background-asset.js';
 import {MAX_PAGE_HIERARCHY_DEPTH,MAX_PAGE_CHILD_REFERENCE_COUNT,hasExcessPageNodes,hasExcessPageChildReferences} from '../../public/editor-v2/core/hierarchy-limits.js';
 
+
+// A saved draft may intentionally contain incomplete content, unsupported
+// legacy node types, or recoverable field values. It must still be one
+// structurally traversable page: never persist cycles, orphan/duplicate links,
+// a forged root or unrelated page records under the requested row ID.
+export function validateDraftStructure(document:any,pageId:string):string|null{
+ const record=(value:unknown):value is Record<string,any>=>Boolean(value&&typeof value==='object'&&!Array.isArray(value));
+ if(!record(document)||document.type!=='sanci-page-document'||document.schemaVersion!==1||document.activePageId!==pageId||
+    !record(document.pages)||Object.keys(document.pages).length!==1||!Object.hasOwn(document.pages,pageId))return 'INVALID_EDITOR_DOCUMENT';
+ const page=document.pages[pageId];
+ if(!record(page)||page.id!==pageId||typeof page.rootId!=='string'||!page.rootId||!record(page.nodes))return 'INVALID_EDITOR_DOCUMENT';
+ const nodes=page.nodes;
+ if(hasExcessPageNodes(nodes))return 'EDITOR_NODE_LIMIT_EXCEEDED';
+ if(hasExcessPageChildReferences(nodes))return 'EDITOR_CHILD_REFERENCE_LIMIT_EXCEEDED';
+ if(!Object.hasOwn(nodes,page.rootId)||!record(nodes[page.rootId])||nodes[page.rootId].type!=='root'||nodes[page.rootId].parentId!==null)return 'INVALID_EDITOR_HIERARCHY';
+ const visited=new Set<string>(),pending=[{id:page.rootId,depth:0}];
+ while(pending.length){
+  const {id,depth}=pending.pop()!;
+  if(visited.has(id)||depth>MAX_PAGE_HIERARCHY_DEPTH||!Object.hasOwn(nodes,id))return 'INVALID_EDITOR_HIERARCHY';
+  const node=nodes[id];
+  if(!record(node)||node.id!==id||typeof node.type!=='string'||!node.type||!Array.isArray(node.children)||(id!==page.rootId&&node.type==='root'))return 'INVALID_EDITOR_HIERARCHY';
+  visited.add(id);
+  for(const childId of node.children){
+   if(typeof childId!=='string'||!childId||!Object.hasOwn(nodes,childId)||!record(nodes[childId])||nodes[childId].parentId!==id)return 'INVALID_EDITOR_HIERARCHY';
+   pending.push({id:childId,depth:depth+1});
+  }
+ }
+ return visited.size===Object.keys(nodes).length?null:'INVALID_EDITOR_HIERARCHY';
+}
+
 function validateScheduleConfig(config:any):boolean{
  if(!config||typeof config!=='object'||config.version!==1)return false;
  if(!['upcoming','all','next','week'].includes(config.mode))return false;

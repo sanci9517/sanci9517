@@ -25,7 +25,7 @@ test('Inspector publication warning navigates to required field and updates with
   await page.goto('http://127.0.0.1:'+server.address().port+'/');
   const errors=[];page.on('pageerror',error=>errors.push(error.message));
   await page.evaluate(async()=>{
-   const {renderElementContentControls}=await import('/editor-v2/ui/element-content-controls.js?v=20261203-editor-components-responsive-v2');
+   const {renderElementContentControls}=await import('/editor-v2/ui/element-content-controls.js?v=20261203-editor-save-workspace-v1');
    const node={type:'heading',name:'Főcím',props:{text:''},metadata:{contentVersion:1},locked:false};
    const panel=renderElementContentControls(node,{apply:patch=>{Object.assign(node.props,patch);return true},pending:()=>{}});
    document.querySelector('#host').append(panel);
@@ -46,7 +46,7 @@ test('Inspector publication warning navigates to required field and updates with
 
   // The same warning must redirect to the *next* required field after an edit.
   await page.evaluate(async()=>{
-   const {renderElementContentControls}=await import('/editor-v2/ui/element-content-controls.js?v=20261203-editor-components-responsive-v2');
+   const {renderElementContentControls}=await import('/editor-v2/ui/element-content-controls.js?v=20261203-editor-save-workspace-v1');
    const node={type:'tooltip',name:'Magyarázat',props:{text:'',description:''},metadata:{contentVersion:1},locked:false};
    document.querySelector('#host').replaceChildren(renderElementContentControls(node,{
     apply:patch=>{Object.assign(node.props,patch);return true},pending:()=>{}
@@ -73,7 +73,7 @@ test('Inspector publication warning navigates to required field and updates with
   // In the actual Editor, Heading/Text/Button/Link use a sibling plain-text
   // surface; the authored Inspector deliberately excludes the duplicate field.
   await page.evaluate(async()=>{
-   const {renderElementContentControls}=await import('/editor-v2/ui/element-content-controls.js?v=20261203-editor-components-responsive-v2');
+   const {renderElementContentControls}=await import('/editor-v2/ui/element-content-controls.js?v=20261203-editor-save-workspace-v1');
    const node={id:'excluded-heading',type:'heading',props:{text:''},metadata:{contentVersion:1},locked:false};
    const external=document.createElement('section');external.className='field plain-text-content';
    const textarea=document.createElement('textarea');textarea.className='plain-text-editor';textarea.setAttribute('aria-label','Külön szövegmező');
@@ -126,7 +126,7 @@ test('Inspector publication warning navigates to required field and updates with
    ['table',{rows:[null]},'A táblázatnak legyen tartalma']
   ]){
    await page.evaluate(async({type,props})=>{
-    const {renderElementContentControls}=await import('/editor-v2/ui/element-content-controls.js?v=20261203-editor-components-responsive-v2');
+    const {renderElementContentControls}=await import('/editor-v2/ui/element-content-controls.js?v=20261203-editor-save-workspace-v1');
     const node={id:'malformed-'+type,type,props,metadata:{contentVersion:1},locked:false};
     const panel=renderElementContentControls(node,{apply:patch=>{Object.assign(node.props,patch);return true},pending:()=>{}});
     document.querySelector('#host').replaceChildren(panel);

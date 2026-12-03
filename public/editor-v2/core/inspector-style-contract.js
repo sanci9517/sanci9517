@@ -1,5 +1,5 @@
-import { listProperties } from './property-registry.js?v=20261203-editor-components-responsive-v2';
-import { normalizeInspectorValue } from './property-values.js?v=20261203-editor-components-responsive-v2';
+import { listProperties } from './property-registry.js?v=20261203-editor-save-workspace-v1';
+import { normalizeInspectorValue } from './property-values.js?v=20261203-editor-save-workspace-v1';
 
 const SCOPES = new Set(['style', 'desktop', 'tablet', 'mobile']);
 const CONTRACT_KEY = 'inspectorStyleContract';

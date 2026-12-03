@@ -242,7 +242,7 @@ test('WEB-002 explicit publish snapshots hierarchy; parent lifecycle guards prot
  assert.equal((await adminEditorRoute(f.req('/api/admin/editor?pageId='+child.id,'POST',{pageId:child.id,document:JSON.parse(child.content_json),expectedVersion:1,expectedParentPageId:'source-page',publish:true}),{DB:f.DB})).status,200);
  assert.equal(f.db.prepare('SELECT published_parent_page_id FROM pages WHERE id=?').get(child.id).published_parent_page_id,'source-page');
  assert.equal((await publicPagesRoute(f.req('/api/public/pages?slug=second'),{DB:f.DB})).status,200);
- assert.equal((await adminEditorRoute(f.req('/api/admin/editor?pageId=source-page','POST',{pageId:'source-page',action:'unpublish'}),{DB:f.DB})).status,409);
+ assert.equal((await adminEditorRoute(f.req('/api/admin/editor?pageId=source-page','POST',{pageId:'source-page',action:'unpublish',expectedVersion:0}),{DB:f.DB})).status,409);
  assert.equal((await adminPagesRoute(f.req('/api/admin/pages','DELETE',{id:'source-page'}),{DB:f.DB})).status,409);
  assert.equal((await setParent(child.id,null,'source-page')).status,200);
  assert.equal(f.db.prepare('SELECT published_parent_page_id FROM pages WHERE id=?').get(child.id).published_parent_page_id,'source-page','draft reparent must not change LIVE snapshot');
@@ -253,7 +253,7 @@ test('WEB-002 explicit publish snapshots hierarchy; parent lifecycle guards prot
  assert.equal((await f.action('archive')).status,409,'published child still blocks archive');
  assert.equal((await adminEditorRoute(f.req('/api/admin/editor?pageId='+child.id,'POST',{pageId:child.id,document:JSON.parse(child.content_json),expectedVersion:2,expectedParentPageId:null,publish:true}),{DB:f.DB})).status,200);
  assert.equal(f.db.prepare('SELECT published_parent_page_id FROM pages WHERE id=?').get(child.id).published_parent_page_id,null);
- assert.equal((await adminEditorRoute(f.req('/api/admin/editor?pageId=source-page','POST',{pageId:'source-page',action:'unpublish'}),{DB:f.DB})).status,200);
+ assert.equal((await adminEditorRoute(f.req('/api/admin/editor?pageId=source-page','POST',{pageId:'source-page',action:'unpublish',expectedVersion:0}),{DB:f.DB})).status,200);
  assert.equal((await publicPagesRoute(f.req('/api/public/pages?slug=second'),{DB:f.DB})).status,200);
 });
 
@@ -261,7 +261,7 @@ test('WEB-002 publishing a child requires an active published parent and leaves 
  const f=await fixture(t);f.clearNav();
  const child=f.db.prepare("SELECT id,content_json FROM pages WHERE slug='second'").get();
  const setParent=(id,parentPageId)=>adminPagesRoute(f.req('/api/admin/pages','PATCH',{action:'setParent',id,parentPageId,expectedParentPageId:null}),{DB:f.DB});
- assert.equal((await adminEditorRoute(f.req('/api/admin/editor?pageId=source-page','POST',{pageId:'source-page',action:'unpublish'}),{DB:f.DB})).status,200);
+ assert.equal((await adminEditorRoute(f.req('/api/admin/editor?pageId=source-page','POST',{pageId:'source-page',action:'unpublish',expectedVersion:0}),{DB:f.DB})).status,200);
  assert.equal((await setParent(child.id,'source-page')).status,200);
  const before=f.db.prepare('SELECT COUNT(*) AS n FROM editor_revisions WHERE page_id=?').get(child.id).n;
  const response=await adminEditorRoute(f.req('/api/admin/editor?pageId='+child.id,'POST',{pageId:child.id,document:JSON.parse(child.content_json),expectedVersion:1,expectedParentPageId:'source-page',publish:true}),{DB:f.DB});

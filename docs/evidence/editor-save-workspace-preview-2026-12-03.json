@@ -1,0 +1,72 @@
+{
+  "date": "2026-12-03",
+  "cursor": "77.44.7.D",
+  "acceptance": "OPEN / NOT CERTIFIED (scoped local automated evidence; full Editor, owner and physical-device acceptance deferred)",
+  "source_parent": "03c205b77dad9fcb951aebdc4079f64ddd97c459",
+  "canonical_master_git_blob": "31e5a1657a413b90600da7a60a23127caf8f8039",
+  "scope": [
+    {
+      "item": "EDT-027/030/031/042",
+      "change": "Save uses exact loaded revision, snapshots the sent model, validates the exact next revision acknowledgement, preserves edits/focus/IME during the request, separates Save and Publish and blocks concurrent persistence. Browser beforeunload protects dirty and pending input. Offline never writes; bounded timeout/unknown acknowledgement retains local draft, with explicit version preflight/retry, confidential JSON export and confirmed reload. Existing unsupported-publish guidance preserved. Archive/delete lifecycle guards retain later local edits. No persistent crash backup or automatic ambiguous write retries."
+    },
+    {
+      "item": "EDT-028/029/033",
+      "change": "Server-side numeric expectedVersion guards, same-snapshot GET draft/version and parent, race-safe metadata and publication transitions. Structural draft validation rejects malformed topology but permits repairable authored content. Initial create publication uses common site/form validation. Archive/restore/delete use observed state/revision/last-active-page SQL guards; 12 templates round-trip local SQLite with responsive/locked/visibility/Rich Text and rollback."
+    },
+    {
+      "item": "EDT-032",
+      "change": "Single-page authenticated site/page/current saved row SHA-256 binding across shell, viewport iframe and JSON. Explicit stale 409, noindex/private no-store/Vary Cookie/no-referrer/SAMEORIGIN, safe unprivileged 401/403/404/409 and dependency-outage 503. Not a bearer/share token or archive snapshot; auth on every read."
+    },
+    {
+      "item": "EDT-034/039/040",
+      "change": "Validated direct authored carousel selection for click/focus with previous action target compatibility. Exact public snapshot responsive redraw preserves tabs/accordion/table sorting/carousel, hidden-breakpoint state and scoped timer lifecycle; changed snapshots reset. Finite entrance delay and animation/reduced-motion preserve authored opacity and transform."
+    },
+    {
+      "item": "EDT-035/036/037",
+      "change": "Mobile drawer visible opener and keyed field/caret restore only with matching page/node/tab; inert hidden panels, Escape/IME ownership, first visible close control and VisualViewport keyboard geometry. Pinch zoom ignored; normal toolbars stay usable. Physical mobile and full screen-reader checks not run."
+    },
+    {
+      "item": "EDT-038",
+      "change": "Atomic multiple-selection duplication into each original parent, deterministic canvas order and internal cross-root references remapped in one history entry, Ctrl/Cmd+D and explicit paste into selected compatible container. Site scope and missing/locked selection fail closed."
+    },
+    {
+      "item": "EDT-041",
+      "change": "Three additional composed page templates (news, contact/FAQ, streaming event); 12 total, no invented timing, links or private assets. All 12 pass independent model creation/validation and DB round-trip."
+    },
+    {
+      "item": "EDT-043",
+      "change": "HTML mixed root-level inline grouping and safe links, inherited typography/paragraph spacing, bounded merged-cell flattening with coordinate-preserving empty placeholders and no duplicated contents. Reject malformed/unsafe or >5000 generated cells. Native merged-cell model is not implemented."
+    },
+    {
+      "item": "EDT-044",
+      "change": "Optional custom width map in existing account workspace preference with validated numeric device ranges, optimistic field revision and user isolation; reload across clean Browser contexts retains width. No page content or provider secrets in preference."
+    }
+  ],
+  "open_source": {
+    "review": [
+      "GrapesJS 0.22.6 BSD-3-Clause storage manager/RemoteStorage, CopyComponent/PasteComponent and Component clone patterns from cached actual source map. Native Page Model command snapshots and D1 transactions retained, no third-party editor model.",
+      "Bootstrap 5.3.8 MIT actual offcanvas and carousel sources inspected for visible trigger focus return and indexed navigation.",
+      "ProseMirror Tables MIT TableMap source blob 99cad0e92bbfe57a9308821214fb3df698074b42 and license blob c34a4f121f66f8b1837845d0b86f3f71a4f3e318: occupancy approach, no copied implementation or dependency.",
+      "Helmet 8.1.0 MIT index.mjs header middleware inspected; native Worker preview response/header policy."
+    ],
+    "dependency_change": "None."
+  },
+  "checks": {
+    "core": "npm run test:editor: 366/366 PASS, preferences 15/15, subreaper tests 4/4. Registry count updated for new explicit motion field. Two initial cache-identity test failures repaired by aligning exact source imports.",
+    "backend": "97/97 combined SQLite/routes/contracts gate; final npm run test:editor:publish-guard 37/37, test:web013 90/90, test:forms 88/88, test:schedule 38/38 and 11/11 site gates, typecheck PASS. Preview 33/33 focused server checks (some overlap).",
+    "browser": "Final cache-closed integrated Chromium: 43/43 (8 workflow/motion/clipboard/template, 1 authenticated preview binding, 1 cross-context preference, 21 public forms, 9 structured components, 3 responsive layout). Broader UX 23/23 across 11 files including inspector lifecycle, IME, unsupported recovery and actual hit testing; additional focused Rich Text 11 files and mobile workspace 5/5, full interaction workflow 1/1. Counts overlap; not a full browser matrix. Stale mock revision and two demonstrably incorrect harness assumptions repaired while retaining original acceptance assertions.",
+    "dry_run": "PASS pinned Wrangler 4.130.0 after integrated source closure: 255 assets, 776.84 KiB / gzip 191.68 KiB. No writes or migration.",
+    "preflight": "Production SELECT-only D1 count 40, latest 0034_editor_components_site_registry.sql, read 40/write 0, changed_db=false. Build-minutes limit false; previous production version f8ffe74a-e97a-43e9-94a9-7e55e87fc6b4 at 100%. No new paid service requested; invoice not verified.",
+    "canonical": "PASS: 396 source mappings regenerated and checked, complete 13-file canonical master unchanged (blob 31e5a1657a413b90600da7a60a23127caf8f8039), active cursor audit and 17/17 plan-contract tests. 156 PARTIAL_SOURCE, 240 UNVERIFIED; no functional acceptance certification."
+  },
+  "release": {
+    "status": "Pending verified branch commit, automatic build, deployment and static source smoke"
+  },
+  "limits": [
+    "Full EDT-001–044 feature/negative testing matrix, owner and physical-device acceptance remain OPEN. No pass claimed for all 396 source mappings.",
+    "Preview binds saved row, not unsaved editor state or historical bearer-sharing token; domain live data/theme separate lifecycle.",
+    "Publication form checks are site-scoped preflight, not a cross-resource transaction against concurrent form archival. Legacy archive/restore/delete may omit client version; server has observed-version/state CAS.",
+    "No durable local crash recovery written to browser storage. Rich Text table merge coordinates flattened to v1 schema, not native merge editing.",
+    "Full browser suite and full hosted CI are not implied by scoped local evidence."
+  ]
+}

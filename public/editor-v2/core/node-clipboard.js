@@ -23,7 +23,10 @@ export function createNodeClipboard(page, nodeIds, { siteId = null } = {}) {
   if (!page?.id || !page?.rootId || !page?.nodes || !Array.isArray(nodeIds)) {
     throw new Error('Érvénytelen oldal vagy kijelölés a másoláshoz.');
   }
-  const selected = new Set(nodeIds.filter((id) => typeof id === 'string' && page.nodes[id]));
+  if (nodeIds.some((id) => typeof id !== 'string' || !Object.hasOwn(page.nodes,id))) {
+    throw new Error('A kijelölés érvénytelen vagy hiányzó elemet tartalmaz.');
+  }
+  const selected = new Set(nodeIds);
   if (!selected.size || selected.has(page.rootId)) throw new Error('Jelölj ki legalább egy másolható elemet.');
   if ([...selected].some((id) => hasLockedAncestor(page, page.nodes[id]))) {
     throw new Error('A zárolt vagy zárolt őselem alatti elemek nem másolhatók.');
@@ -62,7 +65,7 @@ export function isNodeClipboardForPage(clipboard, pageId, siteId = null) {
       !clipboard.nodes || typeof clipboard.nodes !== 'object' || Array.isArray(clipboard.nodes)) return false;
   const sourceSiteId = typeof clipboard.siteId === 'string' && clipboard.siteId.trim() ? clipboard.siteId : null;
   const targetSiteId = typeof siteId === 'string' && siteId.trim() ? siteId : null;
-  if (clipboard.pageId === pageId) return !sourceSiteId || sourceSiteId === targetSiteId;
+  if (clipboard.pageId === pageId) return sourceSiteId === targetSiteId;
   // A page ID alone is not an authorization boundary. Cross-page paste must
   // carry the server-provided tenant scope and match the active document.
   return Boolean(sourceSiteId && targetSiteId && sourceSiteId === targetSiteId);

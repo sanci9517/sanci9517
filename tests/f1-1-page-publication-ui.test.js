@@ -2,11 +2,12 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
+import {verifySaveResponse,failedWriteKind} from '../public/editor-v2/core/persistence-recovery.js';
 const app=readFileSync(new URL('../public/editor-v2/app.js',import.meta.url),'utf8');
 function action(start,end,context){runInNewContext(app.slice(app.indexOf(start),app.indexOf(end))+';this.act='+start.match(/function (\w+)/)[1],context);return context.act}
 function editor(){
- const statuses=[],alerts=[];const meta={id:'p',slug:'p',isPublished:false,revision:1};const state={document:{revision:1,pages:{p:{id:'p'}}},persistence:{dirty:true,saving:false}};
- const context={state,pages:[meta],revisionHistory:[],page:()=>({id:'p'}),flushLayerRename:()=>true,pendingLayerRename:null,flushRichTextDraft:null,commitActiveInspectorControl:()=>true,inspectorValidationError:()=>null,revealInspectorValidationError:()=>{},validatePageForPublication:()=>{},setStatus:m=>statuses.push(m),alert:m=>alerts.push(m),structuredClone,markSaved:(s,v)=>{s.persistence.dirty=false;s.persistence.saving=false;s.persistence.lastSavedRevision=v},render:()=>{},renderPageList:()=>{},$:()=>null,showRevisionConflict:()=>{},api:async()=>({data:{pageId:'p',version:2,revisionId:'r2'}})};
+ const statuses=[],alerts=[];const meta={id:'p',slug:'p',isPublished:false,revision:1};const state={document:{revision:1,pages:{p:{id:'p'}}},persistence:{dirty:true,saving:false,lastSavedRevision:1,expectedParentPageId:null}};
+ const context={state,verifySaveResponse,failedWriteKind,persistenceBlocked:()=>Boolean(state.persistence.conflict||state.persistence.recovery),persistenceStatus:()=>state.persistence.dirty?'Nem mentett módosítás':'Mentve',pendingEditorInput:()=>false,beginPersistence:(s,op)=>{s.persistence.saving=true;s.persistence.operation=op},finishPersistence:s=>{s.persistence.saving=false;s.persistence.operation=null},clearPersistenceRecovery:()=>{state.persistence.recovery=null;state.persistence.conflict=null},showWriteRecovery:(e)=>{state.persistence.recovery={kind:failedWriteKind(e)}},renderRevisionPanel:()=>{},syncPublishControls:()=>{},pages:[meta],revisionHistory:[],page:()=>({id:'p'}),flushLayerRename:()=>true,pendingLayerRename:null,flushRichTextDraft:null,commitActiveInspectorControl:()=>true,inspectorValidationError:()=>null,revealInspectorValidationError:()=>{},validatePageForPublication:()=>{},setStatus:m=>statuses.push(m),alert:m=>alerts.push(m),structuredClone,markSaved:(s,v)=>{s.persistence.dirty=false;s.persistence.saving=false;s.persistence.lastSavedRevision=v},render:()=>{},renderPageList:()=>{},$:()=>null,showRevisionConflict:()=>{},api:async(_url,options)=>({data:{pageId:'p',version:JSON.parse(options.body).expectedVersion+1,revisionId:'r'+(JSON.parse(options.body).expectedVersion+1)}})};
  return {context,statuses,alerts};
 }
 test('successful publish immediately marks a previously draft page LIVE; subsequent save keeps LIVE with pending draft',async()=>{
@@ -89,7 +90,7 @@ test('parent action excludes descendants and submits a draft-only parent change'
  const f=editor();const calls=[];let promptText='';
  f.context.pages=[{id:'p',title:'Page',parentPageId:null},{id:'child',title:'Child',parentPageId:'p'},{id:'other',title:'Other',parentPageId:null}];
  f.context.prompt=text=>{promptText=text;return '1'};
- f.context.api=async(path,options)=>{calls.push([path,JSON.parse(options.body)]);return {data:{parentPageId:'other'}}};
+ f.context.api=async(path,options)=>{calls.push([path,JSON.parse(options.body)]);return {data:{id:'p',parentPageId:'other'}}};
  f.context.loadPages=async()=>{};
  await action('async function editPageParent(id)','async function changePageArchive(id,archive)',f.context)('p');
  assert.doesNotMatch(promptText,/Child/);assert.match(promptText,/Other/);

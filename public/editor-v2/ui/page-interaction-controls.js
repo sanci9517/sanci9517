@@ -1,8 +1,9 @@
-import { PAGE_ACTIONS, PAGE_ACTION_EVENTS, PAGE_ACTION_TIMER_DELAYS_MS, normalizePageInteractions, pageActionEventsForSource } from '../core/page-interactions.js?v=20261127-edt039-form-submit-registry-v1';
+import { PAGE_ACTIONS, PAGE_ACTION_EVENTS, PAGE_ACTION_TIMER_DELAYS_MS, normalizePageInteractions, pageActionEventsForSource } from '../core/page-interactions.js?v=20261203-editor-save-workspace-v1';
 
 const ACTION_OPTIONS = Object.freeze([
   ['scroll-to', 'Ugrás egy elemhez'],
   ['select-tab', 'Fül kiválasztása'],
+  ['select-carousel-slide', 'Dia kiválasztása'],
   ['open-disclosure', 'Lenyitható rész megnyitása'],
   ['close-disclosure', 'Lenyitható rész bezárása'],
   ['toggle-disclosure', 'Lenyitható rész váltása']
@@ -23,6 +24,7 @@ const labelFor = node => {
 };
 const itemLabel = (node, index) => {
   const item = node?.props?.items?.[index];
+  if (node?.type === 'carousel') return (plainLabel(item?.caption) || plainLabel(item?.alt) || `Dia ${index + 1}`).slice(0, 100);
   return (plainLabel(item?.title) || `${node?.type === 'tabs' ? 'Fül' : 'Rész'} ${index + 1}`).slice(0, 100);
 };
 
@@ -161,7 +163,7 @@ export function renderPageInteractionControls(node, page, apply, disabled = fals
       const max = Math.max(0, count - 1);
       index = Number.isInteger(currentValid?.[definition.indexKey]) && currentValid.targetId === targetId
         ? Math.min(currentValid[definition.indexKey], max) : 0;
-      const itemField = select(action === 'select-tab' ? 'Kiválasztott fül' : 'Kiválasztott rész',
+      const itemField = select(action === 'select-tab' ? 'Kiválasztott fül' : action === 'select-carousel-slide' ? 'Kiválasztott dia' : 'Kiválasztott rész',
         Array.from({ length: count }, (_, itemIndex) => [String(itemIndex), itemLabel(target, itemIndex)]), String(index));
       readSelectedIndex = () => Number(itemField.input.value);
       itemField.wrap.dataset.pageInteractionDynamic = '1';

@@ -33,9 +33,9 @@ test('Inspector transforms selected LI only, caret-selected LI, and maintains ca
     const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
     if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,title:'Partial LI',slug:'partial-li',content:draft,revision:version,isPublished:Boolean(published)}]});
     if(url.pathname==='/api/admin/editor'){
-      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:published?'published':null},revisions:[]}});
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,version,parentPageId:null,publishedRevisionId:published?'published':null},revisions:[{id:'test-'+version,version}]}});
       let body='';for await(const part of req)body+=part;
-      const data=JSON.parse(body);posts.push(data);draft=structuredClone(data.document);version++;
+      const data=JSON.parse(body);assert.equal(data.expectedVersion,version,'Save must use the latest loaded server revision');posts.push(data);draft=structuredClone(data.document);version++;draft.revision=version;draft.pages[pageId].revision=version;
       if(data.publish)published=structuredClone(draft);
       return json({ok:true,data:{pageId,version,revisionId:'test-'+version,published:Boolean(data.publish)}});
     }
@@ -69,7 +69,7 @@ test('Inspector transforms selected LI only, caret-selected LI, and maintains ca
     const blockType=page.getByRole('combobox',{name:'Szövegblokkok típusa'});
 
     const targets=await editor.evaluate(async el=>{
-      const {getRichTextBlockTransformSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
+      const {getRichTextBlockTransformSelection}=await import('/editor-v2/core/richtext-links.js?v=20261203-editor-save-workspace-v1');
       const li=el.querySelector('ul li:nth-child(2)');
       const text=document.createTreeWalker(li,NodeFilter.SHOW_TEXT).nextNode();
       el.focus();const range=document.createRange();range.setStart(text,0);range.setEnd(text,text.length);
@@ -87,7 +87,7 @@ test('Inspector transforms selected LI only, caret-selected LI, and maintains ca
     assert.equal(await canvas.locator('h3 a').getAttribute('href'),'/p/beta');
 
     const caret=await editor.evaluate(async el=>{
-      const {getRichTextBlockTransformSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
+      const {getRichTextBlockTransformSelection}=await import('/editor-v2/core/richtext-links.js?v=20261203-editor-save-workspace-v1');
       const li=el.querySelector('ul:last-of-type li');
       const text=document.createTreeWalker(li,NodeFilter.SHOW_TEXT).nextNode();
       el.focus();const range=document.createRange();range.setStart(text,2);range.collapse(true);

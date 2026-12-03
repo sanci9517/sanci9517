@@ -4284,9 +4284,17 @@ test('account workspace preferences hydrate across clean devices and keep viewpo
   await secondPage.waitForFunction(()=>document.querySelector('.page-canvas')?.dataset.device==='mobile');
   await secondPage.waitForFunction(()=>document.querySelector('#elementPaletteStatus')?.textContent.includes('szinkronizálva'));
   assert.equal(first.accountPreferences.workspace.viewport.device,'mobile','the new device selection is debounced to the account preference record');
+  await secondPage.locator('#canvasMode').click();
+  await secondPage.locator('#canvasWidth').fill('430');
+  await secondPage.locator('#applyCanvasWidth').click();
+  await secondPage.waitForFunction(()=>document.querySelector('.page-canvas')?.offsetWidth===430);
+  // A width-only change must be synced even if device and fitted zoom did not change.
+  for(let tries=0;tries<50&&first.accountPreferences.workspace.viewport.widths?.mobile!==430;tries++)await new Promise(resolve=>setTimeout(resolve,100));
+  assert.equal(first.accountPreferences.workspace.viewport.widths?.mobile,430);
+  assert.equal(first.accountPreferences.workspace.viewport.widths?.desktop,1440);
   await first.page.reload({waitUntil:'load'});
   await first.page.locator('.page-canvas .node').first().waitFor();
-  await first.page.waitForFunction(()=>document.querySelector('.page-canvas')?.dataset.device==='mobile');
+  await first.page.waitForFunction(()=>document.querySelector('.page-canvas')?.dataset.device==='mobile'&&document.querySelector('.page-canvas')?.offsetWidth===430);
   assert.deepEqual(first.writes,[],'cross-device preference hydration changes neither explicit Save nor the separate Publish lifecycle');
   assert.deepEqual(first.errors,[]);
 });

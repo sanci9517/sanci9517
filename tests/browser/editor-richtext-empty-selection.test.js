@@ -25,7 +25,7 @@ test('Rich Text selection restores an empty editable block without inventing tex
     const page=await browser.newPage({viewport:{width,height:800}});
     await page.goto(base+'/');
     const result=await page.evaluate(async()=>{
-      const {restoreSelectionOffsets,getSelectionOffsets}=await import('/editor-v2/core/richtext-engine.js?v=20261202-editor-advanced-v1');
+      const {restoreSelectionOffsets,getSelectionOffsets}=await import('/editor-v2/core/richtext-engine.js?v=20261203-editor-save-workspace-v1');
       const root=document.createElement('div');root.contentEditable='true';
       root.innerHTML='<p><br></p>';
       document.body.append(root);

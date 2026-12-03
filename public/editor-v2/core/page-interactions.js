@@ -7,6 +7,7 @@ export const PAGE_ACTIONS = Object.freeze({
   // the public form lifecycle and must not run for invalid or failed posts.
   'scroll-to': Object.freeze({ label: 'Ugrás egy elemhez', events: Object.freeze(['click', 'focus']), formEvents: Object.freeze(['submit']), targetTypes: null, indexKey: null }),
   'select-tab': Object.freeze({ label: 'Fül kiválasztása', events: Object.freeze(['click', 'focus', 'hover', 'load', 'timer']), formEvents: Object.freeze(['submit']), targetTypes: Object.freeze(['tabs']), indexKey: 'itemIndex' }),
+  'select-carousel-slide': Object.freeze({ label: 'Dia kiválasztása', events: Object.freeze(['click', 'focus']), targetTypes: Object.freeze(['carousel']), indexKey: 'itemIndex' }),
   'open-disclosure': Object.freeze({ label: 'Lenyitható rész megnyitása', events: Object.freeze(['click', 'focus']), targetTypes: Object.freeze(['accordion', 'dropdown']), indexKey: 'itemIndex' }),
   'close-disclosure': Object.freeze({ label: 'Lenyitható rész bezárása', events: Object.freeze(['click', 'focus']), targetTypes: Object.freeze(['accordion', 'dropdown']), indexKey: 'itemIndex' }),
   'toggle-disclosure': Object.freeze({ label: 'Lenyitható rész váltása', events: Object.freeze(['click', 'focus']), targetTypes: Object.freeze(['accordion', 'dropdown']), indexKey: 'itemIndex' })
@@ -15,13 +16,14 @@ export const PAGE_ACTION_EVENTS = Object.freeze(['click', 'focus', 'hover', 'loa
 export const PAGE_ACTION_MAX_PER_NODE = 1;
 export const PAGE_ACTION_TIMER_DELAYS_MS = Object.freeze([3000, 5000, 10000]);
 const ID = /^[A-Za-z0-9_-]{1,120}$/;
+const actionDefinition = action => typeof action === 'string' && Object.hasOwn(PAGE_ACTIONS, action) ? PAGE_ACTIONS[action] : null;
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
 const itemCount = node => Array.isArray(node?.props?.items) ? Math.min(node.props.items.length, 40) : 0;
 const isBoundForm = node => node?.type === 'form' && node.metadata?.contentVersion === 1 &&
   /^[0-9a-f-]{36}$/i.test(String(node.props?.formId || '')) && node.props?.formBindingVersion === 1;
 
 export function pageActionEventsForSource(sourceNode, action) {
-  const definition = PAGE_ACTIONS[action];
+  const definition = actionDefinition(action);
   if (!definition || sourceNode?.metadata?.contentVersion !== 1) return [];
   if (sourceNode.type === 'form') return isBoundForm(sourceNode) ? definition.formEvents ?? [] : [];
   if (sourceNode.type === 'button') return definition.events;
@@ -37,7 +39,7 @@ export function normalizePageInteractions(value, sourceNode, nodes) {
   if (interactions.length === 0) return [];
   const record = interactions[0];
   if (!isRecord(record)) invalid('Az oldalinterakció formátuma érvénytelen.');
-  const definition = PAGE_ACTIONS[record.action];
+  const definition = actionDefinition(record.action);
   if (record.schemaVersion !== 1 || !definition || !PAGE_ACTION_EVENTS.includes(record.event) || !pageActionEventsForSource(sourceNode, record.action).includes(record.event)) {
     invalid('Az oldalinterakció nem támogatott.');
   }
@@ -52,7 +54,7 @@ export function normalizePageInteractions(value, sourceNode, nodes) {
   if (!isRecord(target) || target.id !== targetId || target.type === 'root') {
     invalid('Az oldalinterakció célja nem található ezen az oldalon.');
   }
-  if (definition.targetTypes && !definition.targetTypes.includes(target.type)) {
+  if (definition.targetTypes && (!definition.targetTypes.includes(target.type) || record.action === 'select-carousel-slide' && target.metadata?.contentVersion !== 1)) {
     invalid('A kiválasztott művelet nem használható ezen az elemen.');
   }
   const normalized = { schemaVersion: 1, event: record.event, action: record.action, targetId };
@@ -76,7 +78,7 @@ export function normalizePageInteractions(value, sourceNode, nodes) {
       if (!isRecord(other) || other.id === sourceNode.id || !Array.isArray(other.interactions) || other.interactions.length !== 1) return false;
       if (other.type !== 'button' || other.metadata?.contentVersion !== 1 || (typeof other.props?.href === 'string' && other.props.href.trim())) return false;
       const peer = other.interactions[0];
-      const peerDefinition = isRecord(peer) ? PAGE_ACTIONS[peer.action] : null;
+      const peerDefinition = isRecord(peer) ? actionDefinition(peer.action) : null;
       if (!isRecord(peer) || peer.schemaVersion !== 1 || peer.targetId !== targetId ||
           (peer.event !== 'load' && peer.event !== 'timer') || !peerDefinition?.events.includes(peer.event) ||
           (peerDefinition.targetTypes && !peerDefinition.targetTypes.includes(target.type))) return false;

@@ -4,6 +4,7 @@ import test from 'node:test';
 
 const admin = readFileSync(new URL('../src/routes/admin/pages.ts', import.meta.url), 'utf8');
 const publicRoute = readFileSync(new URL('../src/routes/public/pages.ts', import.meta.url), 'utf8');
+const previewPolicy = readFileSync(new URL('../src/core/draft-preview.ts', import.meta.url), 'utf8');
 
 test('page metadata PATCH must not automatically publish draft content', () => {
   assert.doesNotMatch(admin, /if\s*\(contentChanged\s*&&\s*existing\.is_published\)\s*statements\.push\(env\.DB\.prepare\('UPDATE pages SET published_content_json=/);
@@ -18,10 +19,13 @@ test('public page API reads published snapshot and gates draft preview', () => {
 
 test('preview requires authenticated editor and responses cannot be cached', () => {
   assert.match(publicRoute, /if\s*\(explicitPreview\)/);
-  assert.match(publicRoute, /if\s*\(!user\)return noStore\(error\('UNAUTHORIZED',401/);
-  assert.match(publicRoute, /if\s*\(!hasRole\(user,'editor'\)\)return noStore\(error\('FORBIDDEN',403/);
+  assert.match(publicRoute, /if\s*\(!user\)return finish\(error\('UNAUTHORIZED',401/);
+  assert.match(publicRoute, /if\s*\(!hasRole\(user,'editor'\)\)return finish\(error\('FORBIDDEN',403/);
   assert.match(publicRoute, /headers\.set\('Cache-Control','private, no-store, max-age=0'\)/);
   assert.match(publicRoute, /headers\.set\('Vary','Cookie'\)/);
+  assert.match(publicRoute,/const finish=explicitPreview\?withDraftPreviewHeaders:noStore/);
+  assert.match(previewPolicy,/headers\.set\('Cache-Control','private, no-store, max-age=0'\)/);
+  assert.match(previewPolicy,/headers\.set\('X-Robots-Tag','noindex, nofollow'\)/);
 });
 
 

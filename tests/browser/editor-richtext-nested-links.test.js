@@ -36,10 +36,10 @@ test('Inspector links in list items and table cells match canvas and published p
     const json=value=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(value))};
     if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,title:'Nested Rich Text',slug:'nested-links',content:draft,revision:version,isPublished:Boolean(published)}]});
     if(url.pathname==='/api/admin/editor'){
-      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:published?'published':null},revisions:[]}});
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,version,parentPageId:null,publishedRevisionId:published?'published':null},revisions:[{id:'test-revision-'+version,version}]}});
       let body='';for await(const chunk of req)body+=chunk;
-      const payload=JSON.parse(body);posts.push(payload);
-      draft=structuredClone(payload.document);version++;
+      const payload=JSON.parse(body);assert.equal(payload.expectedVersion,version,'Save must use the latest loaded server revision');posts.push(payload);
+      draft=structuredClone(payload.document);version++;draft.revision=version;draft.pages[pageId].revision=version;
       if(payload.publish)published=structuredClone(draft);
       return json({ok:true,data:{pageId,version,revisionId:'test-revision-'+version,published:Boolean(payload.publish)}});
     }
@@ -72,7 +72,7 @@ test('Inspector links in list items and table cells match canvas and published p
 
     const selectText=async(selector,expected)=>{
       const blockRange=await editor.evaluate(async(el,{selector})=>{
-        const {getRichTextBlockSelection}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
+        const {getRichTextBlockSelection}=await import('/editor-v2/core/richtext-links.js?v=20261203-editor-save-workspace-v1');
         const node=el.querySelector(selector);
         const text=document.createTreeWalker(node,NodeFilter.SHOW_TEXT).nextNode();
         el.focus();

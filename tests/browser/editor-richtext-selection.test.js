@@ -29,12 +29,12 @@ test('Rich Text selection survives consecutive formatting, link edits and draft 
     if(url.pathname==='/api/public/pages')return json(published?{ok:true,data:{id:pageId,slug:'selection-test',title:'Rich Text test',content:published.pages[pageId]}}:{ok:false});
     if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
     if(url.pathname==='/api/admin/editor'){
-      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft},revisions:[]}});
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,version,parentPageId:null},revisions:[{id:'test-revision-'+version,version}]}});
       let body='';for await(const chunk of req)body+=chunk;
-      const payload=JSON.parse(body);writes.push(payload);
-      draft=structuredClone(payload.document);version++;
-      if(payload.publish)published=structuredClone(payload.document);
-      return json({ok:true,data:{pageId,version,revisionId:'test-revision-'+version}});
+      const payload=JSON.parse(body);assert.equal(payload.expectedVersion,version,'Save must use the latest loaded server revision');writes.push(payload);
+      draft=structuredClone(payload.document);version++;draft.revision=version;draft.pages[pageId].revision=version;
+      if(payload.publish)published=structuredClone(draft);
+      return json({ok:true,data:{pageId,version,revisionId:'test-revision-'+version,published:Boolean(payload.publish)}});
     }
     if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
     if(url.pathname.startsWith('/api/'))return json({ok:true,data:{}});

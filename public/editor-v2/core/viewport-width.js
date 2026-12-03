@@ -10,3 +10,16 @@ export function normalizePreviewWidth(value){
  const width=Number(value);
  return Number.isInteger(width)&&width>=MIN_PREVIEW_WIDTH&&width<=MAX_PREVIEW_WIDTH?width:null;
 }
+
+// Account UI preferences accept only integer widths within the device's real
+// CSS breakpoint. Unknown keys never enter the stored preference payload.
+export function isValidViewportWidths(value){
+ if(!value||typeof value!=='object'||Array.isArray(value))return false;
+ return Object.entries(value).every(([device,width])=>Object.hasOwn(VIEWPORT_WIDTHS,device)&&
+  typeof width==='number'&&normalizePreviewWidth(width)===width&&deviceForViewportWidth(width)===device);
+}
+export function normalizeViewportWidths(value){
+ const normalized={...VIEWPORT_WIDTHS};
+ if(isValidViewportWidths(value))Object.assign(normalized,value);
+ return normalized;
+}

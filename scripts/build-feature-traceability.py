@@ -136,6 +136,28 @@ EXACT_TESTS['EDT-020'] += ['tests/browser/editor-domain-sources.test.js']
 EXACT_TESTS['EDT-021'] = ['public/editor-v2/tests/viewport-size.test.js','public/editor-v2/tests/capability-contract.test.js','public/editor-v2/tests/style-snapshot.test.js']
 EXACT_TESTS['EDT-025'] = ['public/editor-v2/tests/viewport-size.test.js','tests/browser/editor-responsive-layout.test.js','tests/browser/editor-layout.test.js']
 EXACT_TESTS['EDT-026'] = ['tests/browser/editor-responsive-layout.test.js','tests/browser/editor-form-public-page.test.js','tests/browser/editor-structured-content.test.js']
+# 2026-12-03 save/recovery, revision-bound preview and workspace controls.
+SAVE_SOURCES = ['public/editor-v2/app.js','public/editor-v2/core/state.js','public/editor-v2/core/persistence-recovery.js','public/editor-v2/index.html','src/routes/admin/editor.ts','src/routes/admin/pages.ts','src/core/editor-validation.ts','src/core/editor-publication.ts']
+SAVE_TESTS = ['public/editor-v2/tests/persistence-recovery.test.js','tests/browser/editor-save-recovery.test.js','tests/f0-3-route-integration.test.js','tests/editor-sqlite-concurrency.test.js','tests/f0-3-sqlite-parallel-publish.test.js']
+for requirement in ['EDT-027','EDT-028','EDT-029','EDT-030','EDT-031','EDT-033']:
+    EXACT_SOURCES[requirement] = SOURCES['EDT'] + SAVE_SOURCES
+    EXACT_TESTS[requirement] = SAVE_TESTS
+EXACT_SOURCES['EDT-032'] = SOURCES['EDT'] + ['src/core/draft-preview.ts','src/index.ts','src/routes/public/pages.ts','src/routes/public/presentation.ts','public/assets/page-renderer.js']
+EXACT_TESTS['EDT-032'] = ['tests/web013-tenant-preview.test.js','tests/web013-runtime.test.js','tests/site-presentation.test.js','tests/browser/editor-draft-preview-binding.test.js']
+EXACT_SOURCES['EDT-034'] += ['public/editor-v2/core/authored-content.js','public/editor-v2/core/page-interactions.js','public/editor-v2/core/viewport-width.js']
+EXACT_TESTS['EDT-034'] = ['tests/browser/editor-responsive-runtime.test.js','tests/browser/editor-draft-preview-binding.test.js','tests/browser/editor-responsive-layout.test.js']
+for requirement in ['EDT-035','EDT-036','EDT-037']:
+    EXACT_SOURCES[requirement] += ['public/editor-v2/ui/shell.js','public/editor-v2/mobile-workspace.css']
+    EXACT_TESTS[requirement] += ['tests/browser/editor-mobile-workspace-focus.test.js']
+EXACT_TESTS['EDT-038'] = ['public/editor-v2/tests/clipboard-selection.test.js','tests/browser/editor-node-clipboard.test.js']
+EXACT_TESTS['EDT-039'] = ['public/editor-v2/tests/page-interactions.test.js','tests/browser/editor-page-interactions.test.js','tests/browser/editor-responsive-runtime.test.js']
+EXACT_TESTS['EDT-040'] = ['public/editor-v2/tests/motion.test.js','tests/browser/editor-motion.test.js','tests/browser/editor-responsive-runtime.test.js']
+EXACT_TESTS['EDT-041'] = ['public/editor-v2/tests/editor-templates.test.js','tests/browser/editor-template-start.test.js','tests/f0-3-route-integration.test.js']
+EXACT_SOURCES['EDT-042'] += SAVE_SOURCES
+EXACT_TESTS['EDT-042'] += SAVE_TESTS
+EXACT_TESTS['EDT-043'] = ['public/editor-v2/tests/inspector-richtext.test.js','tests/browser/editor-inspector-richtext-controls.test.js','tests/browser/editor-richtext-nested-paste.test.js']
+EXACT_SOURCES['EDT-044'] += ['public/editor-v2/core/viewport-width.js','public/editor-v2/core/viewport-width.d.ts']
+EXACT_TESTS['EDT-044'] = ['tests/editor-preferences-route.test.js','tests/browser/editor-workspace-appearance.test.js','public/editor-v2/tests/viewport-size.test.js']
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():

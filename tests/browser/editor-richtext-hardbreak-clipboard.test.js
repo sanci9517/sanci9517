@@ -34,9 +34,9 @@ test('Rich Text preserves HTML and native hard breaks, rejects empty clipboard a
     const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
     if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,title:'Hard breaks',slug:'hard-breaks',content:draft,revision:version,isPublished:Boolean(published)}]});
     if(url.pathname==='/api/admin/editor'){
-      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:published?'published':null},revisions:[]}});
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,version,parentPageId:null,publishedRevisionId:published?'published':null},revisions:[{id:'hard-break-'+version,version}]}});
       let body='';for await(const chunk of req)body+=chunk;
-      const data=JSON.parse(body);posts.push(data);draft=structuredClone(data.document);version++;
+      const data=JSON.parse(body);assert.equal(data.expectedVersion,version,'Save must use the latest loaded server revision');posts.push(data);draft=structuredClone(data.document);version++;draft.revision=version;draft.pages[pageId].revision=version;
       if(data.publish)published=structuredClone(draft);
       return json({ok:true,data:{pageId,version,revisionId:'hard-break-'+version,published:Boolean(data.publish)}});
     }
@@ -129,7 +129,7 @@ test('Rich Text preserves HTML and native hard breaks, rejects empty clipboard a
       assert.match(await page.locator('.richtext-format-feedback').textContent(),/nincs beilleszthető szöveg/);
     }
     const direct=await inspector.evaluate(async el=>{
-      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261202-editor-advanced-v1');
+      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261203-editor-save-workspace-v1');
       const text=document.createTreeWalker(el.querySelector('p'),NodeFilter.SHOW_TEXT).nextNode();
       const sel=window.getSelection(),range=document.createRange();range.setStart(text,0);range.setEnd(text,4);
       sel.removeAllRanges();sel.addRange(range);const before=el.innerHTML;
@@ -137,7 +137,7 @@ test('Rich Text preserves HTML and native hard breaks, rejects empty clipboard a
       try{pasteRichTextDocument(el,{schemaVersion:1,type:'richtext-document',blocks:[
         {type:'paragraph',children:[{type:'text',text:'',marks:[]}]}
       ]})}catch(e){error=e.message}
-      const {richTextEditorToDocument}=await import('/editor-v2/core/richtext-engine.js?v=20261202-editor-advanced-v1');
+      const {richTextEditorToDocument}=await import('/editor-v2/core/richtext-engine.js?v=20261203-editor-save-workspace-v1');
       const empty=document.createElement('div');empty.innerHTML='<p><br></p>';
       return {unchanged:before===el.innerHTML,error,
         emptyParagraph:richTextEditorToDocument(empty).blocks[0].children[0].text};
@@ -147,8 +147,8 @@ test('Rich Text preserves HTML and native hard breaks, rejects empty clipboard a
     assert.equal(direct.emptyParagraph,'','placeholder BR in an empty paragraph is not a hard break');
 
     const boundaryPaste=await inspector.evaluate(async()=>{
-      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261202-editor-advanced-v1');
-      const {richTextEditorToDocument}=await import('/editor-v2/core/richtext-engine.js?v=20261202-editor-advanced-v1');
+      const {pasteRichTextDocument}=await import('/editor-v2/core/richtext-paste.js?v=20261203-editor-save-workspace-v1');
+      const {richTextEditorToDocument}=await import('/editor-v2/core/richtext-engine.js?v=20261203-editor-save-workspace-v1');
       const payload={schemaVersion:1,type:'richtext-document',blocks:[
         {type:'paragraph',children:[{type:'text',text:'Inserted one',marks:[]}]},
         {type:'paragraph',children:[{type:'text',text:'Inserted two',marks:[]}]}

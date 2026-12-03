@@ -1,12 +1,12 @@
 import {activateLiveContent} from '../editor-v2/core/authored-live-content.js?v=20261203-editor-components-responsive-v2';
 /* Sanci9517 canonical public Page Model renderer — Editor v2 compatible. */
 import {MAX_FORM_EMAIL_LENGTH,validHttpUrlFieldValue,validPhoneFieldValue,validEmailFieldValue} from "../editor-v2/core/form-field-validation.js?v=20261203-editor-components-responsive-v2";
-import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth} from "../editor-v2/core/viewport-width.js?v=20261203-editor-components-responsive-v2";
-import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText } from "../editor-v2/core/canvas-engine.js?v=20261203-editor-components-responsive-v2";
-import { isAllowlistedMotionStyle, motionTriggerForStyle } from "../editor-v2/core/motion-style.js?v=20261123-edt040-in-view-motion-v1";
-import { RICH_TEXT_FONT_FAMILIES } from "../editor-v2/core/schema.js?v=20261202-editor-advanced-v1";
-import { resolveRichTextLinkTarget } from "../editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1";
-import { LAYOUT_TYPES, isManagedLayout } from "../editor-v2/core/layout-presets.js?v=20261203-editor-components-responsive-v2";
+import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth} from "../editor-v2/core/viewport-width.js?v=20261203-editor-save-workspace-v1";
+import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText } from "../editor-v2/core/canvas-engine.js?v=20261203-editor-save-workspace-v1";
+import { isAllowlistedMotionStyle, motionTriggerForStyle } from "../editor-v2/core/motion-style.js?v=20261203-editor-save-workspace-v1";
+import { RICH_TEXT_FONT_FAMILIES } from "../editor-v2/core/schema.js?v=20261203-editor-save-workspace-v1";
+import { resolveRichTextLinkTarget } from "../editor-v2/core/richtext-links.js?v=20261203-editor-save-workspace-v1";
+import { LAYOUT_TYPES, isManagedLayout } from "../editor-v2/core/layout-presets.js?v=20261203-editor-save-workspace-v1";
 import {isStructuredType,renderElementContent,activateStructuredContent,safeMediaUrl,safePublishedMediaUrl} from "../editor-v2/core/element-content.js?v=20261203-editor-components-responsive-v2";
 import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from "../editor-v2/core/legacy-media-source.js?v=20261203-editor-components-responsive-v2";
 import {iconById} from "../editor-v2/core/icon-options.js";
@@ -16,14 +16,14 @@ import {renderCountdownContent,activateCountdowns} from "../editor-v2/core/count
 import {renderSocialLinksHtml} from "../editor-v2/core/social-links.js";
 import {renderEmbedHtml,activateEmbeds} from "../editor-v2/core/creator-embed.js?v=20261202-editor-widgets-v1";
 import {renderCodeSnippet,activateCodeBlocks} from "../editor-v2/core/code-snippet.js";
-import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261203-editor-components-responsive-v2";
+import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261203-editor-save-workspace-v1";
 import {defaultTokens,applyTokenVariables} from "../editor-v2/core/design-tokens.js";
 import {isVisibleOnDevice,collectVisibleDescendants,safeNodeChildIds} from "../editor-v2/core/visibility.js?v=20261112-safe-node-children";
-import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261203-editor-components-responsive-v2";
+import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261203-editor-save-workspace-v1";
 import {currentBudapestMonday,shiftScheduleWeek,renderScheduleWeek} from "../editor-v2/core/schedule-week.js";
 import {normalizeScheduleConfig} from "../editor-v2/core/schedule-schema.js";
 import {scheduleSourceKey as scheduleKey,fetchPublicSchedule,renderScheduleList} from "../editor-v2/core/domain-source.js?v=20261203-editor-components-responsive-v2";
-import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261203-editor-components-responsive-v2";
+import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261203-editor-save-workspace-v1";
 import {decorateSanciShowcase} from "./sanci-showcase.js?v=20261116-home-live-artwork-v1";
 (()=>{
  const reducedMotionQuery=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
@@ -261,6 +261,14 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   }
  });
 
+ // The authenticated shell pins the exact draft shown by this toolbar. Every
+ // iframe/JSON request carries the same binding, even after changing viewport.
+ function applyPreviewBinding(query,fallback=query){
+  const binding=document.querySelector('meta[name="sanci-draft-binding"]')?.content||fallback.get('binding');
+  const pageId=document.querySelector('meta[name="sanci-draft-page-id"]')?.content||fallback.get('pageId');
+  if(binding)query.set('binding',binding);
+  if(pageId)query.set('pageId',pageId);
+ }
  function setupPreview(){
   const params=new URL(location.href).searchParams;
   // An embedded preview is an ordinary page at the iframe's real CSS viewport.
@@ -299,6 +307,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
    const url=new URL(location.href);
    url.searchParams.set('preview','1');url.searchParams.set('device',device);url.searchParams.set('width',String(width));
    url.searchParams.delete('embed');
+   applyPreviewBinding(url.searchParams);
    history.replaceState(null,'',url.toString());
    // The iframe width, JS device resolution and CSS @media rules now agree.
    const embedded=new URL(url);
@@ -352,6 +361,69 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   }
   lastRenderedFormPage=preview?null:pageSignature;
   return saved;
+ }
+ // Preserve leaf component DOM state across an exact-snapshot responsive
+ // redraw. Geometry remains newly rendered; identity, selection, sorting and
+ // directly bound legacy controls stay intact only for unchanged content.
+ const preservedComponentSelector=['.creator-tabs','.creator-accordion','.creator-carousel','.creator-table-scroll','.visual-structured-tabs','.visual-structured-accordion','.visual-structured-carousel','.visual-structured-table-scroll'].map(selector=>':scope > '+selector).join(',');
+ let lastRenderedComponentPage=null,componentStateByNode=new Map();
+ function captureCarouselPositions(host){
+  const positions=new Map();
+  for(const track of host?.querySelectorAll('.creator-carousel[role="region"]')||[]){
+   const node=track.closest('[data-node-id]'),position=track.nextElementSibling?.querySelector('[data-carousel-status]')?.textContent?.split('/')[0]?.trim(),index=Number(position)-1;
+   if(node&&Number.isInteger(index)&&index>=0&&index<track.children.length)positions.set(node.dataset.nodeId,index);
+  }
+  return positions;
+ }
+ function capturePublicComponents(host,pageSignature,preview,carouselPositions){
+  const samePage=!preview&&lastRenderedComponentPage===pageSignature;
+  if(!samePage)componentStateByNode=new Map();
+  const saved=componentStateByNode,timerSourceIds=new Set();
+  // Retain hidden-breakpoint components, but never restore stale hidden focus.
+  for(const entry of saved.values())entry.focused=null;
+  if(samePage)for(const source of host.querySelectorAll('[data-page-action-event="timer"][data-page-node-id]'))timerSourceIds.add(source.dataset.pageNodeId);
+  if(samePage)for(const node of host.querySelectorAll('[data-node-id]')){
+   const component=node.querySelector(preservedComponentSelector);
+   if(!component)continue;
+   const track=component.matches('.creator-carousel')?component:null;
+   let slide=null;
+   if(track){
+    const controls=track.nextElementSibling;
+    const position=controls?.querySelector('[data-carousel-status]')?.textContent?.split('/')[0]?.trim();
+    const selected=Number(position)-1;
+    if(Number.isInteger(selected)&&selected>=0&&selected<track.children.length)slide=selected;
+    if(carouselPositions?.has(node.dataset.nodeId))slide=carouselPositions.get(node.dataset.nodeId);
+   }
+   const tabs=[...component.querySelectorAll('[role="tab"]')].map(tab=>[tab,tab.tabIndex]);
+   saved.set(node.dataset.nodeId,{children:[...node.childNodes],track,slide,tabs,focused:node.contains(document.activeElement)?document.activeElement:null});
+  }
+  lastRenderedComponentPage=preview?null:pageSignature;
+  return {saved,samePage,timerSourceIds};
+ }
+ function restorePublicComponents(host,saved){
+  for(const node of host.querySelectorAll('[data-node-id]')){
+   const entry=saved.get(node.dataset.nodeId);if(!entry)continue;
+   node.replaceChildren(...entry.children);
+   for(const [tab,tabIndex] of entry.tabs)tab.tabIndex=tabIndex;
+   if(entry.track&&entry.slide!==null){
+    const track=entry.track,figure=track.querySelectorAll(':scope > figure')[entry.slide];
+    if(figure&&track.offsetWidth>0){
+     const trackRect=track.getBoundingClientRect(),slideRect=figure.getBoundingClientRect(),rtl=getComputedStyle(track).direction==='rtl';
+     const scale=trackRect.width>0?trackRect.width/track.offsetWidth:1;
+     const delta=(rtl?slideRect.right-trackRect.right:slideRect.left-trackRect.left)/scale;
+     track.scrollTo({left:track.scrollLeft+delta,behavior:'instant'});
+     const controls=track.nextElementSibling,status=controls?.querySelector('[data-carousel-status]'),picker=controls?.querySelector('[data-carousel-index]');
+     const count=track.children.length;
+     if(status)status.textContent=`${entry.slide+1} / ${count}`;
+     if(picker)picker.value=String(entry.slide);
+     if(count>1&&track.dataset.carouselWrap!=='1'){
+      controls?.querySelector('[data-carousel-step="-1"]')?.setAttribute('aria-disabled',String(entry.slide===0));
+      controls?.querySelector('[data-carousel-step="1"]')?.setAttribute('aria-disabled',String(entry.slide===count-1));
+     }
+    }
+   }
+   if(entry.focused&&!entry.focused.disabled&&document.activeElement===document.body)entry.focused.focus({preventScroll:true});
+  }
  }
  function restorePublicForms(host,saved){
   for(const mount of host.querySelectorAll(publicFormMountSelector)){
@@ -634,14 +706,14 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   }catch{showError()}
  }
 }
- async function loadPage(){const loadToken=++pageLoadToken,failures=new Set(),nextScheduleCache=new Map();const raw=location.pathname.startsWith('/p/')?location.pathname.slice(3).split('/')[0]:'';const slug=decodeURIComponent(raw||'home').trim();const title=document.getElementById('page-title'),desc=document.getElementById('page-description'),canvas=document.getElementById('content-canvas');if(!slug){title.textContent='Hiányzó oldal';canvas.innerHTML='<div class="content-error"><h1>Hiányzó oldal</h1></div>';return}try{const preview=new URL(location.href).searchParams.get('preview')==='1';const r=await fetch('/api/public/pages?slug='+encodeURIComponent(slug)+(preview?'&preview=1':''),{cache:'no-store',credentials:'same-origin'});const payload=await r.json().catch(()=>({}));if(!r.ok||!payload.ok)throw new Error(payload?.error?.message||'not-found');if(loadToken!==pageLoadToken)return;const p=payload.data||{},c=p.content||{};document.body.classList.toggle('sanci-editorial-page',document.body.dataset.sanciShell==='1'&&c.metadata?.sanciEditorialVersion===1);const isSanciShowcase=document.body.dataset.sanciShell==='1'&&c.metadata?.sanciEditorialVersion===1&&c.metadata?.heroOverlayVersion===1;document.body.toggleAttribute('data-sanci-showcase-ready',isSanciShowcase);if(isSanciShowcase){document.body.dataset.sanciShowcase='depth-v2';document.body.dataset.sanciPage=slug;}else{delete document.body.dataset.sanciShowcase;delete document.body.dataset.sanciPage;}document.title=(p.title||'Sanci9517')+' — Sanci9517';title.textContent=p.title||'Sanci9517';desc.textContent=p.description||'';ensureStyle();const rootId=c.rootId;const page=c;if(!rootId||!page.nodes?.[rootId])throw new Error('invalid-document');const root=page.nodes[rootId];const scheduleNodes=collectVisibleDescendants(page,currentDevice).filter(n=>n.type==='schedule');for(const node of scheduleNodes){let key;try{const cfg=scheduleConfig(node.props?.schedule);const weekStart=cfg.mode==='week'?(scheduleWeekByNode.get(node.id)||currentBudapestMonday()):null;key=scheduleKey(cfg,weekStart);if(!nextScheduleCache.has(key)&&!failures.has(key)){nextScheduleCache.set(key,await fetchPublicSchedule(cfg,weekStart))}}catch{if(key)failures.add(key)}if(loadToken!==pageLoadToken)return}scheduleCache=nextScheduleCache;scheduleFailures=failures;scheduleActiveNodes=new Map(scheduleNodes.map(node=>[node.id,node]));canvas.className='content-canvas visual-editor-canvas';canvas.style.cssText='';canvas.removeAttribute('data-node-id');
+ async function loadPage(carouselPositions=null){const loadToken=++pageLoadToken,failures=new Set(),nextScheduleCache=new Map();const raw=location.pathname.startsWith('/p/')?location.pathname.slice(3).split('/')[0]:'';const slug=decodeURIComponent(raw||'home').trim();const title=document.getElementById('page-title'),desc=document.getElementById('page-description'),canvas=document.getElementById('content-canvas');if(!slug){title.textContent='Hiányzó oldal';canvas.innerHTML='<div class="content-error"><h1>Hiányzó oldal</h1></div>';return}const params=new URL(location.href).searchParams,preview=params.get('preview')==='1';let previewStatus=0;try{const query=new URLSearchParams({slug});if(preview){query.set('preview','1');applyPreviewBinding(query,params)}const r=await fetch('/api/public/pages?'+query,{cache:'no-store',credentials:'same-origin'});previewStatus=r.status;const payload=await r.json().catch(()=>({}));if(!r.ok||!payload.ok)throw new Error(payload?.error?.message||'not-found');if(loadToken!==pageLoadToken)return;const p=payload.data||{},c=p.content||{};document.body.classList.toggle('sanci-editorial-page',document.body.dataset.sanciShell==='1'&&c.metadata?.sanciEditorialVersion===1);const isSanciShowcase=document.body.dataset.sanciShell==='1'&&c.metadata?.sanciEditorialVersion===1&&c.metadata?.heroOverlayVersion===1;document.body.toggleAttribute('data-sanci-showcase-ready',isSanciShowcase);if(isSanciShowcase){document.body.dataset.sanciShowcase='depth-v2';document.body.dataset.sanciPage=slug;}else{delete document.body.dataset.sanciShowcase;delete document.body.dataset.sanciPage;}document.title=(p.title||'Sanci9517')+' — Sanci9517';title.textContent=p.title||'Sanci9517';desc.textContent=p.description||'';ensureStyle();const rootId=c.rootId;const page=c;if(!rootId||!page.nodes?.[rootId])throw new Error('invalid-document');const root=page.nodes[rootId];const scheduleNodes=collectVisibleDescendants(page,currentDevice).filter(n=>n.type==='schedule');for(const node of scheduleNodes){let key;try{const cfg=scheduleConfig(node.props?.schedule);const weekStart=cfg.mode==='week'?(scheduleWeekByNode.get(node.id)||currentBudapestMonday()):null;key=scheduleKey(cfg,weekStart);if(!nextScheduleCache.has(key)&&!failures.has(key)){nextScheduleCache.set(key,await fetchPublicSchedule(cfg,weekStart))}}catch{if(key)failures.add(key)}if(loadToken!==pageLoadToken)return}scheduleCache=nextScheduleCache;scheduleFailures=failures;scheduleActiveNodes=new Map(scheduleNodes.map(node=>[node.id,node]));canvas.className='content-canvas visual-editor-canvas';canvas.style.cssText='';canvas.removeAttribute('data-node-id');
 
 // Explicit root editing opts into the same responsive style as the canvas.
 // The canvas keeps its technical ID; explicit root accessibility owns only these attributes.
 for(const key of ['aria-label','lang']){const value=root.metadata?.a11yVersion===1?contentAttributes(root)[key]:undefined;if(value===undefined)canvas.removeAttribute(key);else canvas.setAttribute(key,value)}
 if(root.metadata?.rootStyleVersion===1||root.metadata?.editorRootVersion===1){canvas.classList.add('visual-root-authored');if(root.metadata?.stateVersion===1)canvas.classList.add('creator-state-enabled');canvas.style.cssText=style(root);canvas.dataset.nodeId=root.id;const frame=canvas.closest('.preview-frame');if(frame){frame.style.maxWidth='none';frame.style.flex='0 0 auto';frame.style.margin='0 auto';frame.parentElement.style.overflowX='auto';frame.parentElement.style.justifyContent='flex-start'}}
-const preservedForms=capturePublicForms(canvas,JSON.stringify([p.id,page]),preview);const rendered=new Set([page.rootId]);canvas.innerHTML=safeNodeChildIds(root).map(id=>nodeHtml(page,id,false,rendered)).join('')||'<div class="builder-text">Az oldalnak még nincs tartalma.</div>';restorePublicForms(canvas,preservedForms);applyStateStyles(canvas,page,currentDevice);let tokens=defaultTokens();try{const tokenUrl='/api/public/presentation'+(preview?'?preview=1':'');const tokenResponse=await fetch(tokenUrl,{cache:'no-store',credentials:'same-origin'});const tokenPayload=await tokenResponse.json();if(loadToken!==pageLoadToken)return;if(tokenResponse.ok&&tokenPayload?.data?.tokens)tokens=tokenPayload.data.tokens}catch{}applyTokenVariables(canvas,tokens);initContentInteractions(canvas);activateStructuredContent(canvas);activateCountdowns(canvas);activateEmbeds(canvas);activateCodeBlocks(canvas);activatePublicForms(canvas,{preview});activateLiveContent(canvas,{slug:p.slug||slug,preview});decorateSanciShowcase(canvas,page,{slug,enabled:isSanciShowcase});}catch(e){if(loadToken!==pageLoadToken)return;title.textContent='Az oldal nem található';desc.textContent='';lastRenderedFormPage=null;canvas.innerHTML='<div class="content-error"><h1>404</h1><p>Ez az oldal nem létezik, vagy nincs publikálva.</p></div>'}}
- if(new URL(location.href).searchParams.get('preview')!=='1')window.addEventListener('resize',()=>{const next=deviceForViewportWidth(window.innerWidth);if(next!==currentDevice){currentDevice=next;loadPage()}});
+const pageSignature=JSON.stringify([p.id,page]);const preservedForms=capturePublicForms(canvas,pageSignature,preview),preservedComponents=capturePublicComponents(canvas,pageSignature,preview,carouselPositions);const rendered=new Set([page.rootId]);canvas.innerHTML=safeNodeChildIds(root).map(id=>nodeHtml(page,id,false,rendered)).join('')||'<div class="builder-text">Az oldalnak még nincs tartalma.</div>';restorePublicForms(canvas,preservedForms);restorePublicComponents(canvas,preservedComponents.saved);applyStateStyles(canvas,page,currentDevice);const reconcile=preservedComponents.samePage&&canvas.dataset.contentInteractions==='1';if(reconcile)initContentInteractions(canvas,{reconcile:{preservedNodeIds:new Set(preservedComponents.saved.keys()),timerSourceIds:preservedComponents.timerSourceIds}});let tokens=defaultTokens();try{const tokenUrl='/api/public/presentation'+(preview?'?preview=1':'');const tokenResponse=await fetch(tokenUrl,{cache:'no-store',credentials:'same-origin'});const tokenPayload=await tokenResponse.json();if(loadToken!==pageLoadToken)return;if(tokenResponse.ok&&tokenPayload?.data?.tokens)tokens=tokenPayload.data.tokens}catch{}applyTokenVariables(canvas,tokens);if(!reconcile)initContentInteractions(canvas,{refresh:true});activateStructuredContent(canvas);activateCountdowns(canvas);activateEmbeds(canvas);activateCodeBlocks(canvas);activatePublicForms(canvas,{preview});activateLiveContent(canvas,{slug:p.slug||slug,preview});decorateSanciShowcase(canvas,page,{slug,enabled:isSanciShowcase});}catch(e){if(loadToken!==pageLoadToken)return;desc.textContent='';lastRenderedFormPage=null;lastRenderedComponentPage=null;componentStateByNode.clear();if(preview){title.textContent='Az előnézet nem érhető el';const messages={409:'A piszkozat időközben megváltozott. Nyisd meg újra az előnézetet a szerkesztőből.',401:'A munkamenet lejárt. Jelentkezz be újra.',403:'Nincs jogosultságod az előnézethez.',404:'Az oldal hiányzik vagy át lett nevezve. Nyisd meg újra az előnézetet a szerkesztőből.'};canvas.innerHTML='<div class="content-error"><h1>Az előnézet nem érhető el</h1><p></p></div>';canvas.querySelector('.content-error p').textContent=messages[previewStatus]||'Az előnézet nem tölthető be. Próbáld újra a szerkesztőből.'}else{title.textContent='Az oldal nem található';canvas.innerHTML='<div class="content-error"><h1>404</h1><p>Ez az oldal nem létezik, vagy nincs publikálva.</p></div>'}}}
+ if(new URL(location.href).searchParams.get('preview')!=='1')window.addEventListener('resize',()=>{const next=deviceForViewportWidth(window.innerWidth);if(next!==currentDevice){const carouselPositions=captureCarouselPositions(document.getElementById('content-canvas'));currentDevice=next;loadPage(carouselPositions)}});
 if(reducedMotionQuery){const updateVideoPlayback=()=>applyReducedMotionVideoPlayback(document.getElementById('content-canvas'),{reducedMotion:prefersReducedMotion()});if(typeof reducedMotionQuery.addEventListener==='function')reducedMotionQuery.addEventListener('change',updateVideoPlayback);else reducedMotionQuery.addListener?.(updateVideoPlayback)}
  ensureStyle();if(!setupPreview())loadPage();
 })();

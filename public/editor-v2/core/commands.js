@@ -5,9 +5,9 @@
  * of changing the Page Model directly. Validation and history stay centralized.
  */
 
-import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261202-editor-advanced-v1';
-import { assertValidEditorDocument } from './validation.js?v=20261203-editor-components-responsive-v2';
-import { activePage, clearSelection, setSelection } from './state.js?v=20261203-editor-components-responsive-v2';
+import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261203-editor-save-workspace-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261203-editor-save-workspace-v1';
+import { activePage, clearSelection, setSelection } from './state.js?v=20261203-editor-save-workspace-v1';
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js';
 import {isStructuredType,createElementContent,normalizeElementContent} from './element-content.js?v=20261203-editor-components-responsive-v2';
 import {defaultDividerStyle,normalizeDividerStyle} from './decorative-elements.js';
@@ -16,20 +16,20 @@ import {defaultCountdownContent} from './countdown-content.js';
 import {defaultSocialLinks} from './social-links.js';
 import {defaultEmbedContent} from './creator-embed.js?v=20261202-editor-widgets-v1';
 import {defaultCodeSnippet} from './code-snippet.js';
-import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261203-editor-components-responsive-v2';
+import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261203-editor-save-workspace-v1';
 import {normalizeAccessibility,remapDuplicateAnchors} from './accessibility.js?v=20261203-editor-functional-batch-v1';
-import {normalizeStatePatch} from './state-styles.js?v=20261203-editor-components-responsive-v2';
-import { applyStyleSnapshot } from './style-snapshot.js?v=20261203-editor-components-responsive-v2';
-import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261203-editor-components-responsive-v2';
+import {normalizeStatePatch} from './state-styles.js?v=20261203-editor-save-workspace-v1';
+import { applyStyleSnapshot } from './style-snapshot.js?v=20261203-editor-save-workspace-v1';
+import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261203-editor-save-workspace-v1';
 import {VISIBILITY_DEVICES,normalizeVisibility} from './visibility.js';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
-import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261203-editor-components-responsive-v2';
-import {listProperties} from './property-registry.js?v=20261203-editor-components-responsive-v2';
-import {normalizeInspectorValue} from './property-values.js?v=20261203-editor-components-responsive-v2';
-import {getElementContentProfileMetadata} from './content-profiles.js?v=20261203-editor-components-responsive-v2';
-import {isNodeClipboardForPage} from './node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
-import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261203-editor-components-responsive-v2';
-import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState} from './component-instances.js?v=20261203-editor-components-responsive-v2';
+import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261203-editor-save-workspace-v1';
+import {listProperties} from './property-registry.js?v=20261203-editor-save-workspace-v1';
+import {normalizeInspectorValue} from './property-values.js?v=20261203-editor-save-workspace-v1';
+import {getElementContentProfileMetadata} from './content-profiles.js?v=20261203-editor-save-workspace-v1';
+import {createNodeClipboard,isNodeClipboardForPage} from './node-clipboard.js?v=20261203-editor-save-workspace-v1';
+import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261203-editor-save-workspace-v1';
+import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState} from './component-instances.js?v=20261203-editor-save-workspace-v1';
 
 // Programmatic callers (including future AI commands) must cross the same
 // typed style contract as the Inspector. Untouched legacy properties remain
@@ -280,6 +280,43 @@ if(authored&&CONTENT_TYPES.includes(type))Object.assign(nodeProps,normalizeAutho
   'element.visibility.set': (state, { nodeId, device = 'desktop', visible = true } = {}) => commit(state,{type:'element.visibility.set',payload:{nodeId,device,visible}},(draft)=>{const {page,node}=requireNode(draft,nodeId);if(!VISIBILITY_DEVICES.includes(device))throw new Error(`Invalid responsive device: ${device}`);if(node.id===page.rootId)throw new Error('Root visibility is not editable');node.visibility={...normalizeVisibility(node.visibility),[device]:Boolean(visible)};bumpRevision(draft.document)}),
   'element.lock.set': (state, { nodeId, locked = true } = {}) => commit(state,{type:'element.lock.set',payload:{nodeId,locked}},(draft)=>{const {node}=requireNode(draft,nodeId,{allowLocked:true});node.locked=Boolean(locked);bumpRevision(draft.document)}),
   'element.duplicate': (state, { nodeId, parentId, index } = {}) => commit(state,{type:'element.duplicate',payload:{nodeId,parentId,index}},(draft)=>{const page=requirePage(draft);const {node}=requireNode(draft,nodeId);if(node.id===page.rootId)throw new Error('Root cannot be duplicated');requireUnlockedSubtree(page,nodeId);const sourceIds=[...collectDescendants(page,nodeId)];const idMap=new Map(sourceIds.map((id)=>[id,createNode('custom').id]));const newRootId=idMap.get(nodeId);const targetParent=getNode(page,parentId??node.parentId??page.rootId);if(!targetParent||!canContain(targetParent,node.type))throw new Error('Invalid duplicate target');if(targetParent.locked)throw new Error(`Cannot duplicate into locked node: ${targetParent.id}`);requireUnlockedAncestors(page,targetParent);for(const sourceId of sourceIds){const source=page.nodes[sourceId];const copy=structuredClone(source);if(isLinkedComponentInstance(copy))copy.component=null;copy.id=idMap.get(sourceId);copy.parentId=sourceId===nodeId?targetParent.id:idMap.get(source.parentId);copy.children=source.children.map((childId)=>idMap.get(childId));copy.name=`${source.name} másolat`;page.nodes[copy.id]=copy}const copies=[...idMap.values()].map(id=>page.nodes[id]);remapInternalPageActionTargets(copies,idMap);remapDuplicateAnchors(copies,page.nodes);insertChild(targetParent,newRootId,index);setSelection(draft,[newRootId],newRootId);bumpRevision(draft.document)}),
+  // Duplicate every independent selected subtree in its own parent, preserving
+  // canvas order and remapping references across the entire selection at once.
+  // Unlike repeated element.duplicate calls this is a single history entry.
+  'element.duplicate-selection': (state, { nodeIds = state.selection.ids } = {}) => commit(state,{type:'element.duplicate-selection',payload:{nodeIds:[...nodeIds]}},(draft)=>{
+    const page=requirePage(draft);
+    const clipboard=createNodeClipboard(page,nodeIds,{siteId:draft.document.siteId});
+    const {rootIds,nodes}=clipboard,sourceIds=Object.keys(nodes),rootSet=new Set(rootIds);
+    for(const id of rootIds){
+      const original=nodes[id],parent=requireUnlockedParent(page,original.parentId,'duplicate');
+      if(!canContain(parent,original.type)||!parent.children.includes(id))throw Error('Érvénytelen duplikálási hely.');
+    }
+    const reserved=new Set(Object.keys(page.nodes));
+    const idMap=new Map(sourceIds.map(id=>{
+      let next;do{next=createNode(nodes[id].type).id}while(reserved.has(next));
+      reserved.add(next);return [id,next];
+    }));
+    const copies=sourceIds.map(id=>{
+      const copy=structuredClone(nodes[id]);
+      copy.id=idMap.get(id);
+      copy.parentId=rootSet.has(id)?copy.parentId:idMap.get(copy.parentId);
+      copy.children=copy.children.map(child=>idMap.get(child));
+      if(rootSet.has(id))copy.name=`${copy.name} másolat`;
+      if(isLinkedComponentInstance(copy))copy.component=null;
+      page.nodes[copy.id]=copy;
+      return copy;
+    });
+    remapInternalPageActionTargets(copies,idMap);
+    remapDuplicateAnchors(copies,page.nodes);
+    for(const id of rootIds){
+      const parent=page.nodes[nodes[id].parentId];
+      insertChild(parent,idMap.get(id),parent.children.indexOf(id)+1);
+    }
+    const copiedRoots=rootIds.map(id=>idMap.get(id));
+    const primary=draft.selection.primaryId;
+    setSelection(draft,copiedRoots,rootSet.has(primary)?idMap.get(primary):copiedRoots.at(-1));
+    bumpRevision(draft.document);
+  }),
   'element.paste': (state, { clipboard, parentId, index } = {}) => commit(state,{type:'element.paste',payload:{pageId:clipboard?.pageId,rootIds:[...(clipboard?.rootIds??[])]}},(draft)=>{
     const page=requirePage(draft);
     if(!isNodeClipboardForPage(clipboard,page.id,draft.document.siteId))throw new Error('Az elemvágólap csak ugyanazon webhely oldalain használható.');

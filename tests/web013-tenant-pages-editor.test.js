@@ -354,6 +354,8 @@ test('Save keeps an archived media URL private and Publish checks a verified ali
   assert.equal(f.db.prepare('SELECT is_published FROM pages WHERE id=?').get('b').is_published,1);
   assert.equal(f.db.prepare("SELECT json_extract(published_content_json,'$.pages.b.nodes.image.props.src') AS src FROM pages WHERE id=?").get('b').src,
     `https://trusted.example.test/media/${asset}`,'the live snapshot uses the D1 archive trigger’s canonical ID casing');
+  const pageList=(await (await f.pages('editor','other')).json()).data;const listed=pageList.find(row=>row.id==='b');
+  assert.equal(listed.revision,3);assert.equal(listed.publishedRevisionVersion,3);assert.equal(listed.hasUnpublishedChanges,false,'canonicalized live media URL bytes do not create a false pending-draft status');
 });
 
 test('initial page publication checks a verified media alias before inserting a public page',async t=>{

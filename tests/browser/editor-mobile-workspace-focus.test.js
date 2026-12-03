@@ -1,0 +1,121 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
+import {resolve,extname} from 'node:path';
+import {chromium} from 'playwright';
+import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-persistent-components-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-persistent-components-v1';
+
+// Real Chromium shell, with a deterministic visualViewport event double for
+// the mobile OS keyboard (headless Chromium cannot invoke the physical IME).
+test('mobile workspace preserves drawer focus, selection and keyboard-safe geometry',async t=>{
+  const model=createEditorState(createDocument()),pageId=model.document.activePageId,rootId=activePage(model).rootId;
+  const add=name=>{execute(model,{type:'element.add',payload:{type:'text',name,parentId:rootId,props:{text:name}}});return model.selection.primaryId};
+  const firstId=add('First text'),secondId=add('Second text');
+  const fixture=structuredClone(model.document),posts=[];
+  const publicDir=resolve(import.meta.dirname,'../../public');
+  const server=createServer(async(req,res)=>{
+    const url=new URL(req.url,'http://localhost');
+    const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify({ok:true,data}))};
+    if(url.pathname==='/api/admin/pages')return json(url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'mobile',title:'Mobile test',content:fixture,revision:1,isPublished:false}]);
+    if(url.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({page:{id:pageId,document:fixture,publishedRevisionId:null},revisions:[]});
+      let body='';for await(const chunk of req)body+=chunk;posts.push(JSON.parse(body));return json({pageId,version:2,revisionId:'r2'});
+    }
+    if(url.pathname.startsWith('/api/'))return json({});
+    const file=resolve(publicDir,'.'+url.pathname);
+    if(!file.startsWith(publicDir+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
+  const editor=await browser.newPage({viewport:{width:390,height:850},hasTouch:true,isMobile:true});
+  editor.setDefaultTimeout(10000);const errors=[];editor.on('pageerror',error=>errors.push(error.message));
+  await editor.addInitScript(()=>{
+    const fake=new EventTarget();let height=null,offsetTop=0,scale=1;
+    Object.defineProperties(fake,{height:{get:()=>height??innerHeight},offsetTop:{get:()=>offsetTop},scale:{get:()=>scale},width:{get:()=>innerWidth},offsetLeft:{get:()=>0}});
+    Object.defineProperty(window,'visualViewport',{value:fake});
+    window.setTestVisualViewport=({height:newHeight=null,offsetTop:newTop=0,scale:newScale=1}={})=>{height=newHeight;offsetTop=newTop;scale=newScale;fake.dispatchEvent(new Event('resize'));fake.dispatchEvent(new Event('scroll'))};
+  });
+  await editor.goto(`http://127.0.0.1:${server.address().port}/editor-v2/index.html`);
+  const node=id=>editor.locator(`.node[data-node-id="${id}"]`);
+  const row=id=>editor.locator(`#layersTree .layer-row[data-node-id="${id}"]`);
+  const activeMatches=selector=>editor.waitForFunction(selector=>document.activeElement?.matches(selector),selector);
+  const selectedIds=()=>editor.locator('#canvas .node.selected').evaluateAll(nodes=>nodes.map(node=>node.dataset.nodeId));
+  const nameSelector='#inspectorBody [data-property-id="advanced.nodeName"] input';
+  const field=editor.locator(nameSelector);
+  await node(firstId).waitFor({state:'attached'});
+  await node(firstId).dispatchEvent('click',{bubbles:true});
+  assert.deepEqual(await selectedIds(),[firstId]);
+  await editor.locator('#openInspector').tap();
+  await field.waitFor({state:'visible'});
+  for(let i=0;i<18;i++) {
+    await editor.keyboard.press(i%2===0?'Tab':'Shift+Tab');
+    assert.equal(await editor.evaluate(()=>Boolean(document.activeElement?.closest('#leftDock,.canvas-area,[inert],[hidden]'))),false,'Tab cannot enter hidden/inactive editor surfaces');
+  }
+  await field.focus();
+  const oldField=await field.elementHandle();
+  await field.evaluate(el=>el.setSelectionRange(1,4));
+  // Programmatic switch is also used by Editor actions. It must not bookmark
+  // the input inside the becoming-inert Inspector as the left drawer's opener.
+  await editor.evaluate(()=>window.sanciEditor.showLeftTab('layers'));
+  await activeMatches('#leftDock [data-collapse="left"]');
+  assert.equal(await editor.locator('#rightDock').evaluate(el=>el.inert),true);
+  assert.equal(await editor.locator('.canvas-area').evaluate(el=>el.inert),true);
+  // Re-selecting the same node is a real app rerender of Inspector controls.
+  await row(firstId).click();
+  assert.equal(await oldField.evaluate(el=>el.isConnected),false,'real Inspector rerender replaced the old input');
+  assert.deepEqual(await selectedIds(),[firstId]);
+  await editor.evaluate(()=>window.sanciEditor.openPanel('right'));
+  await activeMatches(nameSelector);
+  assert.deepEqual(await field.evaluate(el=>[el.selectionStart,el.selectionEnd]),[1,4]);
+  assert.equal(await editor.locator('#leftDock').evaluate(el=>el.inert),true);
+  assert.deepEqual(await selectedIds(),[firstId]);
+  // Keyboard opening temporarily hides the fixed bottom action bar and makes
+  // the panel fill only the remaining visible workspace. No saved state moves.
+  const before=await editor.locator('#rightDock').boundingBox();
+  await editor.evaluate(()=>window.setTestVisualViewport({height:480}));
+  await editor.waitForFunction(()=>document.querySelector('#app').dataset.editorKeyboardOpen==='true');
+  await editor.waitForFunction(()=>document.activeElement.getBoundingClientRect().bottom<=480);
+  assert.equal(await editor.locator('.mobile-bottom-bar').isVisible(),false);
+  const sheet=await editor.locator('#rightDock').boundingBox();
+  assert.ok(sheet.y+sheet.height<=481,`sheet bottom ${sheet.y+sheet.height} overlays virtual keyboard`);
+  assert.equal(await editor.locator('#save').isVisible(),true);
+  assert.equal(await editor.locator('#openInspector').isVisible(),true);
+  assert.deepEqual(await selectedIds(),[firstId]);
+  await editor.evaluate(()=>window.setTestVisualViewport());
+  await editor.waitForFunction(()=>!document.querySelector('#app').dataset.editorKeyboardOpen);
+  assert.equal(await editor.locator('.mobile-bottom-bar').isVisible(),true);
+  assert.deepEqual(await editor.locator('#rightDock').boundingBox(),before);
+  // Pinch zoom is not the keyboard. Leave the normal responsive shell alone.
+  await editor.evaluate(()=>window.setTestVisualViewport({height:425,scale:2}));
+  await editor.waitForTimeout(70);
+  assert.equal(await editor.locator('#app').getAttribute('data-editor-keyboard-open'),null);
+  await editor.evaluate(()=>window.setTestVisualViewport());
+  // Composition input owns Escape to cancel its draft; a drawer-level
+  // Escape on the panel control closes the sheet and restores the opener.
+  await editor.keyboard.press('Escape');
+  assert.equal(await editor.locator('#rightDock').evaluate(el=>el.inert),false);
+  await editor.locator('#rightDock [data-collapse="right"]').focus();
+  await editor.keyboard.press('Escape');
+  await activeMatches('#openInspector');
+  assert.equal(await editor.locator('.canvas-area').evaluate(el=>el.inert),false);
+  // A different selected node must not recover a stale keyed input bookmark.
+  await editor.locator('#openInspector').tap();
+  await field.focus();
+  await editor.locator('#editorMenu').tap();
+  await row(secondId).click();
+  await editor.evaluate(()=>window.sanciEditor.openPanel('right'));
+  await activeMatches('#rightDock [data-collapse="right"]');
+  assert.deepEqual(await selectedIds(),[secondId]);
+  await editor.locator('#mobileBackdrop').click({position:{x:10,y:15}});
+  await activeMatches('#editorMenu');
+  assert.equal(await editor.locator('#rightDock').evaluate(el=>el.inert),true);
+  assert.equal(await editor.locator('#saveStatus').textContent(),'Mentve');
+  assert.deepEqual(posts,[],'panel/keyboard operations must never save or mutate the model');
+  assert.deepEqual(errors,[]);
+});

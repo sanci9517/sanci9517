@@ -70,3 +70,14 @@ test('corrupt or mismatched stored presentation fails closed and history stays b
   db.prepare('UPDATE site_scoped_settings SET value_json=? WHERE site_id=? AND key=?').run(JSON.stringify({...document,draft:{...document.draft,siteId:'other'}}),'site-default','design-system');
   assert.equal((await live()).status,503);assert.equal((await admin()).status,503);
 });
+
+test('Editor draft token projection remains slug-free and every preview result is private and noindex',async t=>{
+ const {admin,live}=await fixture(t),tokens=defaultTokens();tokens.colors.primary='#aabbcc';
+ assert.equal((await admin({expectedRevision:0,tokens})).status,200);
+ for(const [user,status] of [['editor',200],['viewer',403],['',401]]){
+  const response=await live(true,user);assert.equal(response.status,status);
+  assert.match(response.headers.get('Cache-Control'),/private.*no-store/);assert.match(response.headers.get('Vary'),/Cookie/);assert.equal(response.headers.get('X-Robots-Tag'),'noindex, nofollow');assert.equal(response.headers.get('Referrer-Policy'),'no-referrer');
+  const payload=await response.json();if(status===200)assert.equal(payload.data.tokens.colors.primary,'#aabbcc');else assert.doesNotMatch(JSON.stringify(payload),/#aabbcc/);
+ }
+ const publicResponse=await live();assert.equal(publicResponse.headers.get('X-Robots-Tag'),null);assert.equal((await publicResponse.json()).data.tokens.colors.primary,'#7047eb');
+});

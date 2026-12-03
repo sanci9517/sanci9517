@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION, NODE_TYPES } from '../schema.js?v=20261202-editor-advanced-v1';
+import { SCHEMA_VERSION, NODE_TYPES } from '../schema.js?v=20261203-editor-save-workspace-v1';
 
 const frozen = value => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {
@@ -73,5 +73,14 @@ export const EDITOR_TEMPLATE_CATALOG = frozen([
     ['creator-media-kit','partner-intro','collaboration-cta','creator-footer']),
   composed('creator-profile', 'Rólam és márkám', 'Alkotói profil, értékek, hírek és közösségi szekció.',
     ['Bemutatkozás', 'Újdonságok', 'Közösség'],
-    ['creator-about','stream-news','community-callout','creator-footer'])
+    ['creator-about','stream-news','community-callout','creator-footer']),
+  composed('creator-news', 'Hírek és újdonságok', 'Magazinszerű híroldal szerkeszthető kiemelésekkel, témákkal és valós következő adással.',
+    ['Legfrissebb hírek', 'Kiemelt pillanatok', 'Témakártyák'],
+    ['stream-news','highlight-editorial','content-grid','creator-footer']),
+  composed('creator-contact', 'Kapcsolat és gyakori kérdések', 'Üzleti megkeresés, szerkeszthető kapcsolati útmutató és válaszok; nem használ kitalált e-mail címet.',
+    ['Megkeresési útmutató', 'Gyakori kérdések', 'Közösségi elérhetőség'],
+    ['collaboration-cta','creator-faq','community-callout','creator-footer']),
+  composed('creator-event', 'Közvetítési eseményoldal', 'Élő menetrend, eseményhez alakítható közösségi útmutató és frissítések. Nem talál ki időpontot vagy eseményt.',
+    ['Aktuális menetrend', 'Csatlakozási útmutató', 'Frissítések'],
+    ['schedule-board','community-guide','stream-news','creator-footer'])
 ]);

@@ -11,6 +11,7 @@ test('EDT-040 motion Inspector is allowlisted, responsive, and mapped to real CS
   const expected={
     'motion.entry':['animationName',['none','sanci-entry-fade','sanci-entry-rise','sanci-entry-scale']],
     'motion.duration':['animationDuration',['180ms','280ms','420ms']],
+    'motion.delay':['animationDelay',['0ms','120ms','240ms','400ms']],
     'motion.easing':['animationTimingFunction',['ease-out','cubic-bezier(0.22,1,0.36,1)']]
   };
   for(const [id,[key,options]] of Object.entries(expected)){
@@ -22,6 +23,7 @@ test('EDT-040 motion Inspector is allowlisted, responsive, and mapped to real CS
     assert.equal(property.command,'responsive.set');
     if(id==='motion.entry')assert.equal(property.defaultValue,'none');
     if(id==='motion.duration')assert.equal(property.defaultValue,'280ms');
+    if(id==='motion.delay')assert.equal(property.defaultValue,'0ms');
     if(id==='motion.easing')assert.equal(property.defaultValue,'ease-out');
     assert.deepEqual(property.options,options,id);
     assert.ok(Object.hasOwn(STYLE_MAP,key),`${id} reaches Canvas/public CSS`);
@@ -60,10 +62,13 @@ test('EDT-040 public and Editor motion CSS is finite and reduced-motion safe',()
   assert.match(css,/data-motion-trigger="in-view"[^\{]*\{\s*animation-timeline:\s*view\(\);\s*animation-range:\s*entry 0% entry 100%;/);
   assert.match(css,/@media\s*\(prefers-reduced-motion:\s*reduce\)/);
   assert.match(css,/animation:\s*none\s*!important/);
-  assert.match(css,/opacity:\s*1\s*!important/);
+  assert.doesNotMatch(css,/opacity:\s*1\s*!important|transform:\s*none\s*!important|to\s*\{[^}]*opacity:/,'entrance and reduced motion preserve underlying authored styles');
+  assert.match(css,/animation-delay:\s*0ms\s*!important/);
   assert.doesNotMatch(css,/animation-iteration-count:\s*infinite|animation-duration:\s*[^;]+s\s*!important/i);
   assert.equal(isAllowlistedMotionStyle('animationName','sanci-entry-rise'),true);
   assert.equal(isAllowlistedMotionStyle('animationName','sanci-entry-custom'),false);
   assert.equal(isAllowlistedMotionStyle('animationDuration','900ms'),false);
+  assert.equal(isAllowlistedMotionStyle('animationDelay','240ms'),true);
+  assert.equal(isAllowlistedMotionStyle('animationDelay','12s'),false);
   assert.equal(isAllowlistedMotionStyle('animationTimingFunction','steps(9,end)'),false);
 });

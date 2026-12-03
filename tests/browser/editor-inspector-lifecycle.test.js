@@ -202,7 +202,19 @@ test('real Inspector layout survives selection, undo, save/reload and separate p
   for(const id of [flexId,offsetId]){
     assert.notEqual(await editor.locator(`.node[data-node-id="${id}"]`).evaluate(el=>getComputedStyle(el).width),'2001px','invalid shared width rejected');
   }
+  // The live invalid draft must block selection rather than disappear. Correct
+  // it explicitly, then undo the temporary valid width to preserve the model.
   await select(gridId);
+  assert.equal(await sharedWidth.getAttribute('aria-invalid'),'true');
+  assert.equal(await sharedWidth.inputValue(),'2001');
+  assert.deepEqual(await editor.locator('#canvas .node.selected').evaluateAll(nodes=>nodes.map(node=>node.dataset.nodeId).sort()),[flexId,offsetId].sort(),
+    'invalid shared input keeps the prior selection until it is corrected');
+  await sharedWidth.fill('240');
+  await sharedWidth.dispatchEvent('change');
+  for(const id of [flexId,offsetId])assert.equal(await editor.locator(`.node[data-node-id="${id}"]`).evaluate(el=>getComputedStyle(el).width),'240px');
+  await editor.locator('#undo').click();
+  await select(gridId);
+  assert.equal(await editor.locator(`.node[data-node-id="${gridId}"]`).evaluate(el=>el.classList.contains('selected')),true,'valid corrected draft permits the next selection');
   // Searching a section heading reveals its controls rather than an empty section.
   const search=editor.locator('.inspector-search input[type=search]');
   const group=editor.locator('.inspector-group').filter({has:editor.locator('.typed-inspector-field')}).first();

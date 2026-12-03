@@ -43,7 +43,7 @@ test('empty Rich Text has direct desktop and mobile editing, typed presets, Save
   tab.setDefaultTimeout(7000);
   const errors=[];tab.on('pageerror',e=>errors.push(e.message));
   await tab.goto(base+'/editor-v2/index.html');
-  assert.equal(await tab.evaluate(async()=>{const {richTextEditorToDocument}=await import('/editor-v2/core/richtext-engine.js?v=20261202-editor-advanced-v1');const host=document.createElement('div');host.append(document.createTextNode('Beillesztett szöveg'),document.createElement('p'));return richTextEditorToDocument(host).blocks[0].children[0].text}),'Beillesztett szöveg');
+  assert.equal(await tab.evaluate(async()=>{const {richTextEditorToDocument}=await import('/editor-v2/core/richtext-engine.js?v=20261203-editor-save-workspace-v1');const host=document.createElement('div');host.append(document.createTextNode('Beillesztett szöveg'),document.createElement('p'));return richTextEditorToDocument(host).blocks[0].children[0].text}),'Beillesztett szöveg');
   await tab.locator('.page-canvas .node').first().waitFor();
   await tab.locator('#zoomOut').click();
   const scaledArtboard=await tab.locator('#canvas').evaluate(el=>{const frame=el.querySelector('.page-canvas-frame'),page=el.querySelector('.page-canvas');return {frameWidth:frame.getBoundingClientRect().width,pageWidth:page.getBoundingClientRect().width,layoutWidth:el.scrollWidth,viewportWidth:el.clientWidth}});
@@ -321,12 +321,20 @@ test('empty Rich Text has direct desktop and mobile editing, typed presets, Save
   assert.equal(await tab.locator('.canvas-device-btn[data-device="desktop"]').evaluate(el=>el.classList.contains('active')),true,'a valid saved draft and collapsed Inspector must allow desktop breakpoint switching');
   const canvasBounds=await tab.locator('.page-canvas').evaluate((pageEl,id)=>{const page=pageEl.getBoundingClientRect(),node=pageEl.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.getBoundingClientRect();return {left:page.left,right:page.right,nodeLeft:node?.left,nodeTop:node?.top,height:node?.height}},richId);
   const content=tab.locator(`.node[data-node-id="${richId}"]`).first();
-  const dragStartX=Math.max(canvasBounds.left+8,canvasBounds.nodeLeft+5);
-  // The draggable target is the entire Rich Text element box, not its
-  // inner text content, which may sit entirely above the visible viewport.
-  const dragStartY=Math.max(110,Math.min(740,canvasBounds.nodeTop+canvasBounds.height/2));
-  assert.ok(dragStartY>canvasBounds.nodeTop&&dragStartY<canvasBounds.nodeTop+canvasBounds.height,
-    'drag must start inside the visible portion of the Rich Text node');
+  // Artboard bounds may extend behind the toolbar or the scroll viewport.
+  // Use only the node's visible intersection and prove the real hit target
+  // before beginning either drag (including after a mobile-to-desktop resize).
+  const visibleDragPoint=async()=>{
+    const node=await content.boundingBox(),viewport=await tab.locator('#canvas').boundingBox();
+    const left=Math.max(node.x,viewport.x),right=Math.min(node.x+node.width,viewport.x+viewport.width);
+    const top=Math.max(node.y,viewport.y),bottom=Math.min(node.y+node.height,viewport.y+viewport.height);
+    assert.ok(right-left>16&&bottom-top>16,'drag must start inside the visible portion of the Rich Text node');
+    const point={x:left+8,y:(top+bottom)/2};
+    assert.equal(await tab.evaluate(({x,y})=>document.elementFromPoint(x,y)?.closest('.node[data-node-id]')?.dataset.nodeId,point),richId,
+      'pointer hit test must identify the actual Rich Text node, not an overlapping toolbar');
+    return point;
+  };
+  const {x:dragStartX,y:dragStartY}=await visibleDragPoint();
   const dragOutsideX=Math.max(8,canvasBounds.left-24);
   await tab.mouse.move(dragStartX,dragStartY);await tab.mouse.down();await tab.mouse.move(dragOutsideX,dragStartY,{steps:8});await tab.mouse.up();
   const outsideDebug=await tab.locator(`.node[data-node-id="${richId}"]`).evaluate(el=>{
@@ -339,11 +347,8 @@ test('empty Rich Text has direct desktop and mobile editing, typed presets, Save
   assert.equal(outsideDebug.outside,true,'drag outside artboard diagnostics: '+JSON.stringify(outsideDebug));
   assert.equal(await tab.locator(`.node[data-node-id="${richId}"]`).evaluate(el=>el.classList.contains('outside-artboard')),true,'an intentionally out-of-artboard element should be identified');
   assert.ok(await tab.locator('.page-canvas-frame').evaluate(frame=>frame.getBoundingClientRect().width)>await tab.locator('.page-canvas').evaluate(el=>el.getBoundingClientRect().width),'workspace should expand to keep the out-of-artboard element reachable');
-  const outsideRect=await content.boundingBox();
-  const returnY=Math.max(110,Math.min(740,outsideRect.y+outsideRect.height/2));
-  assert.ok(returnY>outsideRect.y&&returnY<outsideRect.y+outsideRect.height,
-    'return drag must also begin within the visible portion of the node');
-  await tab.mouse.move(Math.max(8,outsideRect.x+8),returnY);
+  const {x:returnX,y:returnY}=await visibleDragPoint();
+  await tab.mouse.move(returnX,returnY);
   await tab.mouse.down();
   await tab.mouse.move(canvasBounds.left+90,returnY,{steps:8});
   await tab.mouse.up();

@@ -1,4 +1,4 @@
-import { resolveNodeStyle } from './canvas-engine.js?v=20261203-editor-components-responsive-v2';
+import { resolveNodeStyle } from './canvas-engine.js?v=20261203-editor-save-workspace-v1';
 import { LAYOUT_TYPES, gridTrackList, GRID_FLOW_TRACKS, GRID_SIDEBAR_TRACKS } from './layout-types.js?v=20261203-editor-functional-batch-v1';
 export { LAYOUT_TYPES } from './layout-types.js?v=20261203-editor-functional-batch-v1';
 

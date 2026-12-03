@@ -131,9 +131,9 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.equal(JSON.stringify(documents.get(originalId)), originalPublishedBytes, 'cancel leaves the current page and published bytes untouched');
 
   await editor.locator('#newPage').click();
-  assert.equal(await editor.locator('#newPageTemplates [role="radio"]').count(), 9);
+  assert.equal(await editor.locator('#newPageTemplates [role="radio"]').count(), 12);
   await editor.locator('#newPageTemplateCategory').selectOption('full');
-  assert.equal(await editor.locator('#newPageTemplates [role="radio"]:visible').count(),6);
+  assert.equal(await editor.locator('#newPageTemplates [role="radio"]:visible').count(),9);
   assert.equal(await editor.locator('#createNewPage').isDisabled(),true,'hidden selection cannot create a draft');
   await editor.locator('#newPageTemplateSearch').fill('szponzor egyuttmukodes');
   assert.equal(await editor.locator('#newPageTemplates [role="radio"]:visible').count(),1);

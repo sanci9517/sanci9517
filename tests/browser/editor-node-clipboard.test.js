@@ -57,7 +57,7 @@ test('node clipboard keyboard flow duplicates nested nodes into the draft; Save 
   t.after(async()=>{await browser.close();await new Promise(done=>server.close(done))});
 
   const tab=await browser.newPage({viewport:{width:1366,height:900}});tab.setDefaultTimeout(10000);
-  const errors=[];tab.on('pageerror',error=>errors.push(error.message));
+  const errors=[],dialogs=[];tab.on('pageerror',error=>errors.push(error.message));tab.on('dialog',async dialog=>{dialogs.push(dialog.message());await dialog.dismiss()});
   await tab.goto(`http://127.0.0.1:${server.address().port}/editor-v2/index.html`);
   await tab.locator('.rail-btn[data-tab="layers"]').click();
 
@@ -68,6 +68,36 @@ test('node clipboard keyboard flow duplicates nested nodes into the draft; Save 
   assert.equal(await tab.locator('#copyNodes').isEnabled(),true,'the pointer copy action is available for a valid selection');
   assert.equal(await tab.locator('#pasteNodes').isEnabled(),false,'paste remains disabled until a same-page clipboard snapshot exists');
   await tab.locator('.more-actions > summary').click();
+
+  // Explicit duplicate preserves the original parent and works independently
+  // from the clipboard. It must not issue Save or Publish requests.
+  await tab.locator(`#layersTree .layer-row[data-node-id="${section.id}"]`).click();
+  await tab.keyboard.press('Control+d');
+  const duplicateFeedback=await tab.evaluate(()=>({status:document.querySelector('#saveStatus')?.textContent,selection:document.querySelector('#selection')?.textContent,disabled:document.querySelector('#duplicateSelection')?.disabled,focus:document.activeElement?.outerHTML.slice(0,200)}));
+  assert.match(duplicateFeedback.status,/duplikálva/,JSON.stringify({...duplicateFeedback,dialogs}));
+  const duplicatedSection=tab.locator('#layersTree .layer-row strong').filter({hasText:'Másolási próba másolat'});
+  assert.equal(await duplicatedSection.count(),1);
+  assert.equal(await tab.locator('#canvas .page-canvas > .node > .node').count(),4,'duplicate remains beside its source');
+  await tab.keyboard.press('Control+z');
+  await duplicatedSection.waitFor({state:'detached'});
+  assert.equal(posts.length,0);
+
+  // The selected container, not its parent, is the explicit paste destination.
+  await tab.locator(`#layersTree .layer-row[data-node-id="${first.id}"]`).click();
+  await tab.keyboard.press('Control+c');
+  await tab.locator(`#layersTree .layer-row[data-node-id="${section.id}"]`).click();
+  await tab.locator('.more-actions > summary').click();
+  if(!await tab.locator('#nodeClipboardMenu').evaluate(el=>el.open))await tab.locator('#nodeClipboardMenu > summary').click();
+  await tab.locator('#pasteInsideNodes').click();
+  await tab.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.includes('beillesztve'));
+  const insideClone=tab.locator(`#canvas .node[data-node-id="${section.id}"] .node`).filter({hasText:'Első kijelölhető'});
+  assert.equal(await insideClone.count(),1);
+  const targetAfterPaste=await insideClone.getAttribute('data-node-id');
+  assert.notEqual(targetAfterPaste,first.id);
+  await tab.locator('#undo').click();
+  await insideClone.waitFor({state:'detached'});
+  if(await tab.locator('.more-actions').evaluate(el=>el.open))await tab.locator('.more-actions > summary').click();
+  assert.equal(posts.length,0);
 
   // The new keyboard range selection must feed the exact same clipboard path
   // as pointer/modifier selection, including a nested subtree and one undoable

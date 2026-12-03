@@ -147,3 +147,22 @@ export async function validatePublicationAssets(db:Env['DB'],siteId:string,docum
  }
  return null;
 }
+
+
+// All explicit publication entry points have the same form binding policy.
+// Hidden form nodes remain editable in drafts without a live binding; a
+// visible form must point at a published form belonging to the route site.
+export async function validatePublicationForms(db:Env['DB'],siteId:string,document:any,pageId:string):Promise<string|null>{
+ const formIds=new Set<string>();
+ for(const node of Object.values(document.pages[pageId].nodes) as any[]){
+  if(node?.type!=='form'||node.visibility===false||['desktop','tablet','mobile'].every(device=>node.visibility?.[device]===false))continue;
+  const formId=typeof node.props?.formId==='string'?node.props.formId:'';
+  if(!/^[0-9a-f-]{36}$/i.test(formId)||node.props?.formBindingVersion!==1)return 'FORM_BINDING_REQUIRED';
+  formIds.add(formId);
+ }
+ for(const formId of formIds){
+  const form=await db.prepare("SELECT id FROM forms WHERE id=? AND site_id=? AND status='published' AND published_version IS NOT NULL LIMIT 1").bind(formId,siteId).first<{id:string}>();
+  if(!form)return 'FORM_NOT_PUBLISHED';
+ }
+ return null;
+}

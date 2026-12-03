@@ -35,14 +35,14 @@ test('typed Inspector controls and link selection work with real browser DOM at 
     page.setDefaultNavigationTimeout(60000);
     await page.goto('http://127.0.0.1:'+server.address().port+'/editor-v2/index.html');
     const data=await page.evaluate(async()=>{
-      const {renderPropertyInput}=await import('/editor-v2/ui/property-controls.js?v=20261203-editor-components-responsive-v2');
-      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261203-editor-components-responsive-v2');
-      const {getProperty,listProperties}=await import('/editor-v2/core/property-registry.js?v=20261203-editor-components-responsive-v2');
-      const {getInspectorValueContract}=await import('/editor-v2/core/property-values.js?v=20261203-editor-components-responsive-v2');
-      const {getRichTextBlockSelection,getRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment}=await import('/editor-v2/core/richtext-links.js?v=20261202-editor-advanced-v1');
-      const {renderRichTextEditor,richTextEditorToDocument,setBlockType,getSelectionOffsets,restoreSelectionOffsets}=await import('/editor-v2/core/richtext-engine.js?v=20261202-editor-advanced-v1');
-      const {importRichTextClipboard}=await import('/editor-v2/core/richtext-import.js?v=20261202-editor-advanced-v1');
-      const {normalizeRichText}=await import('/editor-v2/core/schema.js?v=20261202-editor-advanced-v1');
+      const {renderPropertyInput}=await import('/editor-v2/ui/property-controls.js?v=20261203-editor-save-workspace-v1');
+      const {mediaAssetPicker}=await import('/editor-v2/ui/element-content-controls.js?v=20261203-editor-save-workspace-v1');
+      const {getProperty,listProperties}=await import('/editor-v2/core/property-registry.js?v=20261203-editor-save-workspace-v1');
+      const {getInspectorValueContract}=await import('/editor-v2/core/property-values.js?v=20261203-editor-save-workspace-v1');
+      const {getRichTextBlockSelection,getRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment}=await import('/editor-v2/core/richtext-links.js?v=20261203-editor-save-workspace-v1');
+      const {renderRichTextEditor,richTextEditorToDocument,setBlockType,getSelectionOffsets,restoreSelectionOffsets}=await import('/editor-v2/core/richtext-engine.js?v=20261203-editor-save-workspace-v1');
+      const {importRichTextClipboard}=await import('/editor-v2/core/richtext-import.js?v=20261203-editor-save-workspace-v1');
+      const {normalizeRichText}=await import('/editor-v2/core/schema.js?v=20261203-editor-save-workspace-v1');
       const host=document.createElement('div');document.body.append(host);
       const responsiveReset=document.createElement('button');responsiveReset.type='button';responsiveReset.className='property-reset';responsiveReset.textContent='Öröklés visszaállítása';host.append(responsiveReset);
       const responsiveResetHeight=responsiveReset.getBoundingClientRect().height;
@@ -253,6 +253,20 @@ test('typed Inspector controls and link selection work with real browser DOM at 
       const tooManyHtmlColumns=rejectionFor('<table><tbody><tr>'+ '<td>x</td>'.repeat(25) +'</tr></tbody></table>');
       const maximumHtmlTable=importRichTextClipboard({html:'<table><tbody>'+Array.from({length:100},(_,row)=>'<tr>'+Array.from({length:24},(_,column)=>`<td>${row}:${column}</td>`).join('')+'</tr>').join('')+'</tbody></table>'});
       const ordinaryFormattedPaste=importRichTextClipboard({html:'<p><strong>Jól formázott</strong> szöveg</p>'});
+      const mixedInline=normalizeRichText(importRichTextClipboard({html:'<strong>Élő</strong> <a href="/p/schedule" title="Menetrend"><em>menetrend</em></a> <a href="javascript:alert(1)">szöveg</a> <button onclick="alert(1)">DOBD</button>'}));
+      const styledWrapper=normalizeRichText(importRichTextClipboard({html:'<section style="color:#123456;font-family:Georgia;font-weight:bold;text-align:center"><h2>Cím</h2><div><p><span style="font-weight:normal">Normál</span> <em>formázott</em></p><p><a href="https://example.com"><strong>Hivatkozás</strong></a></p></div></section>'}));
+      const mergedTable=normalizeRichText(importRichTextClipboard({html:'<table style="font-family:Calibri"><thead><tr><th colspan="2" style="text-align:center">Bevételek</th><th>Év</th></tr></thead><tbody><tr><td rowspan="2">Csoport</td><td><p>Első</p>\n <p><strong>Második</strong></p></td><td>2026</td></tr><tr><td>B</td><td><a href="/p/report">2027</a></td></tr></tbody></table>'}));
+      const mergedEditor=document.createElement('div');renderRichTextEditor(mergedEditor,mergedTable);
+      const mergedRoundTrip=normalizeRichText(richTextEditorToDocument(mergedEditor));
+      const rowspanGroups=normalizeRichText(importRichTextClipboard({html:'<table><thead><tr><th rowspan="0">H</th><th>A</th></tr><tr><th>B</th></tr></thead><tbody><tr><td>C</td><td>D</td></tr></tbody></table>'}));
+      const mergedTooWide=rejectionFor('<table><tr><td colspan="25">X</td></tr></table>');
+      const mergedTooTall=rejectionFor('<table><tr><td rowspan="101">X</td></tr></table>');
+      const overlapRejected=rejectionFor('<table><tr><td>A</td><td rowspan="2">B</td><td>C</td></tr><tr><td colspan="2">X</td></tr></table>');
+      const largeMerged=columns=>'<table><tbody><tr><td colspan="'+columns+'" rowspan="100">X</td></tr>'+ '<tr></tr>'.repeat(99)+'</tbody></table>';
+      const aggregateMerged=normalizeRichText(importRichTextClipboard({html:largeMerged(24)+largeMerged(24)+largeMerged(2)}));
+      const aggregateRejected=rejectionFor(largeMerged(24)+largeMerged(24)+largeMerged(3));
+      let unsafeWrappersRejected=false;try{importRichTextClipboard({html:'<div><img src=x onerror=alert(1)></div><p><button>DROP</button></p>',text:''})}catch(e){unsafeWrappersRejected=/nincs beilleszthető szöveg/.test(e.message)}
+
       const model={
         schemaVersion:1,type:'richtext-document',
         blocks:[{type:'paragraph',children:[{type:'text',text:'Hello world',marks:[]}]}]
@@ -298,6 +312,7 @@ test('typed Inspector controls and link selection work with real browser DOM at 
         tooManyBlocks,tooManyListItems,tooManyDocumentListItems,excessiveInlineRuns,tooManyPlainTextBlocksRejected,
         tooDeepImport,excessiveDomNodes,safeDepthImport,
         atBudgetBlocks,atBudgetListItems,atBudgetInlineRuns,atBudgetPlainTextBlocks,ordinaryFormattedPaste,
+        mixedInline,styledWrapper,mergedTable,mergedRoundTrip,rowspanGroups,mergedTooWide,mergedTooTall,overlapRejected,aggregateRejected,unsafeWrappersRejected,aggregateCells:aggregateMerged.blocks.reduce((sum,block)=>sum+block.rows.length*block.rows[0].cells.length,0),
         tooManyHtmlRows,tooManyHtmlColumns,maximumHtmlTable:[maximumHtmlTable.blocks[0].rows.length,maximumHtmlTable.blocks[0].rows[0].cells.length,maximumHtmlTable.blocks[0].rows[99].cells[23].children[0].text],
         breakSelectorQueries,repeatedBreakText:repeatedBreakImport.blocks[0].children.map(run=>run.text).join(''),
         pasteAttack:window.__pasteAttack,
@@ -391,6 +406,36 @@ test('typed Inspector controls and link selection work with real browser DOM at 
     assert.equal(data.breakSelectorQueries,1,'large hard-break pastes scan the inline root once instead of querying the whole subtree for every break');
     assert.equal(data.repeatedBreakText,'\n'.repeat(256),'hard-break count and order are preserved by the bounded import path');
     assert.deepEqual(data.ordinaryFormattedPaste.blocks[0].children.map(run=>run.text),['Jól formázott',' szöveg'],'ordinary formatted clipboard imports remain supported');
+    assert.equal(data.mixedInline.blocks.length,1,'root-level adjacent inline fragments form a single paragraph');
+    const mixedRuns=data.mixedInline.blocks[0].children;
+    assert.equal(mixedRuns.map(run=>run.text).join(''),'Élő menetrend szöveg ');
+    assert.deepEqual(mixedRuns[0].marks,['bold']);
+    assert.equal(mixedRuns.find(run=>run.text==='menetrend').link.href,'/p/schedule');
+    assert.equal(mixedRuns.find(run=>run.text==='menetrend').link.title,'Menetrend');
+    assert.deepEqual(mixedRuns.find(run=>run.text==='menetrend').marks,['italic']);
+    assert.equal(mixedRuns.filter(run=>run.link).length,1,'executable href and button markup are excluded without losing ordinary text');
+    const wrapped=data.styledWrapper.blocks;
+    assert.deepEqual(wrapped.map(block=>block.type),['heading','paragraph','paragraph']);
+    assert.ok(wrapped.every(block=>block.align==='center'));
+    assert.deepEqual(wrapped[0].children[0].styles,{color:'#123456',fontFamily:'Georgia'});
+    assert.deepEqual(wrapped[0].children[0].marks,['bold']);
+    assert.deepEqual(wrapped[1].children.find(run=>run.text==='Normál').marks,[],'explicit normal weight cancels inherited bold');
+    assert.deepEqual(wrapped[1].children.find(run=>run.text==='formázott').marks,['bold','italic']);
+    assert.equal(wrapped[2].children[0].link.rel,'noopener noreferrer');
+    const matrix=model=>model.blocks[0].rows.map(row=>row.cells.map(cell=>cell.children.map(run=>run.text).join('')));
+    assert.deepEqual(matrix(data.mergedTable),[['Bevételek','','Év'],['Csoport','Első\nMásodik','2026'],['','B','2027']],'merged cells preserve original data coordinates and nested paragraph separation');
+    assert.deepEqual(data.mergedRoundTrip,data.mergedTable,'canonical table remains stable through the Inspector DOM bridge');
+    assert.equal(data.mergedTable.blocks[0].rows[0].cells[0].header,true);
+    assert.equal(data.mergedTable.blocks[0].rows[0].cells[0].align,'center');
+    assert.deepEqual(data.mergedTable.blocks[0].rows[1].cells[1].children.find(run=>run.text==='Második').marks,['bold']);
+    assert.deepEqual(matrix(data.rowspanGroups),[['H','A'],['','B'],['C','D']],'rowspan zero stays within its source row group');
+    assert.match(data.mergedTooWide,/legfeljebb 24 oszlopot/);
+    assert.match(data.mergedTooTall,/legfeljebb 100 sort/);
+    assert.match(data.overlapRejected,/átfedik egymást/);
+    assert.equal(data.aggregateCells,5000,'aggregate synthetic table-cell cap includes the exact boundary');
+    assert.match(data.aggregateRejected,/legfeljebb 5000 táblázatcellát/,'tiny merged source cannot amplify unbounded placeholders');
+    assert.equal(data.unsafeWrappersRejected,true,'multiple wrappers containing only discarded markup cannot masquerade as empty paragraphs');
+
     assert.equal(data.pasteAttack,undefined,'Office markup must be parsed as inert content');
     await page.close();
   }
@@ -422,8 +467,8 @@ test('shared Inspector color controls synchronize RGB, short HEX, alpha, transpa
     const page=await browser.newPage({viewport:{width,height:850}});
     await page.goto('http://127.0.0.1:'+http.address().port+'/editor-v2/index.html');
     const values=await page.evaluate(async()=>{
-      const {renderPropertyInput}=await import('/editor-v2/ui/property-controls.js?v=20261203-editor-components-responsive-v2');
-      const {getProperty}=await import('/editor-v2/core/property-registry.js?v=20261203-editor-components-responsive-v2');
+      const {renderPropertyInput}=await import('/editor-v2/ui/property-controls.js?v=20261203-editor-save-workspace-v1');
+      const {getProperty}=await import('/editor-v2/core/property-registry.js?v=20261203-editor-save-workspace-v1');
       const committed=[];
       const root=renderPropertyInput(getProperty('background.color'),'Háttérszín','#abc',value=>{committed.push(value);return true});
       document.body.append(root);

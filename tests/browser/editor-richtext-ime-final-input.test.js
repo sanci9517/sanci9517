@@ -32,9 +32,9 @@ test('mobile IME final input commits once after compositionend in Inspector and 
     const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
     if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,title:'IME test',slug:'ime-test',content:draft,revision:version,isPublished:Boolean(published)}]});
     if(url.pathname==='/api/admin/editor'){
-      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:published?'published':null},revisions:[]}});
+      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,version,parentPageId:null,publishedRevisionId:published?'published':null},revisions:[{id:'ime-'+version,version}]}});
       let body='';for await(const chunk of req)body+=chunk;
-      const data=JSON.parse(body);posts.push(data);draft=structuredClone(data.document);version++;
+      const data=JSON.parse(body);assert.equal(data.expectedVersion,version,'Save must use the latest loaded server revision');posts.push(data);draft=structuredClone(data.document);version++;draft.revision=version;draft.pages[pageId].revision=version;
       if(data.publish)published=structuredClone(draft);
       return json({ok:true,data:{pageId,version,revisionId:'ime-'+version,published:Boolean(data.publish)}});
     }

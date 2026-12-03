@@ -1,7 +1,7 @@
 /* Sanci9517 Visual Editor v2 — isolated editor state. */
 
-import { cloneDocument, createDocument, getPage } from './schema.js?v=20261202-editor-advanced-v1';
-import { assertValidEditorDocument } from './validation.js?v=20261203-editor-components-responsive-v2';
+import { cloneDocument, createDocument, getPage } from './schema.js?v=20261203-editor-save-workspace-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261203-editor-save-workspace-v1';
 
 export const HISTORY_LIMIT = 100;
 
@@ -26,7 +26,10 @@ export function createEditorState(document = createDocument(),{allowInvalidAutho
       saving: false,
       lastSavedRevision: document.revision ?? 0,
       error: null,
-      conflict: null
+      conflict: null,
+      recovery: null,
+      operation: null,
+      expectedParentPageId: null
     },
     recovery: { available: false, key: null },
     ui: { panel: 'inspector', commandPalette: false },

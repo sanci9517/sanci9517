@@ -59,16 +59,21 @@ test('EDT-040 motion controls are visible, typed, allowlisted and reduced-motion
 
   const entry = page.locator('[data-property-id="motion.entry"] select');
   const duration = page.locator('[data-property-id="motion.duration"] select');
+  const delay = page.locator('[data-property-id="motion.delay"] select');
   const easing = page.locator('[data-property-id="motion.easing"] select');
   const trigger = page.locator('[data-property-id="motion.trigger"] select');
   assert.equal(await entry.inputValue(), 'none', 'motion defaults to disabled');
   assert.equal(await duration.inputValue(), '280ms', 'duration is bounded to the safe default');
+  assert.equal(await delay.inputValue(), '0ms', 'entrance delay defaults to immediate');
   assert.equal(await easing.inputValue(), 'ease-out', 'easing defaults to a supported timing function');
   assert.equal(await trigger.inputValue(), 'on-load', 'the default keeps the existing load behavior');
   assert.equal(await entry.isVisible(), true, 'the control remains reachable in the Inspector');
 
   await entry.selectOption('sanci-entry-rise');
+  await delay.selectOption('240ms');
+  assert.equal(await heading.evaluate(el=>getComputedStyle(el).animationDelay),'0.24s');
   await trigger.selectOption('in-view');
+  assert.equal(await heading.evaluate(el=>getComputedStyle(el).animationDelay),'0s','view progress ignores load delay');
   await duration.selectOption('420ms');
   await easing.selectOption('cubic-bezier(0.22,1,0.36,1)');
   assert.deepEqual(await heading.evaluate(el => ({
@@ -98,9 +103,10 @@ test('EDT-040 motion controls are visible, typed, allowlisted and reduced-motion
   await reloadedHeading.waitFor({ state: 'attached' });
   await reloadedHeading.evaluate(el => el.click());
   await page.waitForFunction(() => document.querySelector('[data-property-id="motion.entry"] select'));
-  assert.deepEqual(await page.evaluate(() => Object.fromEntries(['motion.entry', 'motion.duration', 'motion.easing', 'motion.trigger'].map(id => [id, document.querySelector(`[data-property-id="${id}"] select`)?.value]))), {
+  assert.deepEqual(await page.evaluate(() => Object.fromEntries(['motion.entry', 'motion.duration', 'motion.delay', 'motion.easing', 'motion.trigger'].map(id => [id, document.querySelector(`[data-property-id="${id}"] select`)?.value]))), {
     'motion.entry': 'sanci-entry-rise',
     'motion.duration': '420ms',
+    'motion.delay': '240ms',
     'motion.easing': 'cubic-bezier(0.22,1,0.36,1)',
     'motion.trigger': 'in-view',
   }, 'Save/reload preserves the authored motion choices in the Inspector');
@@ -125,6 +131,7 @@ test('EDT-040 public renderer ignores malformed persisted motion without hiding 
   Object.assign(published.nodes[headingId].responsive.desktop, {
     animationName: 'sanci-entry-rise;display:none',
     animationDuration: '12s !important',
+    animationDelay: '12s !important',
     animationTimingFunction: 'steps(9,end)',
   });
 
@@ -161,7 +168,7 @@ test('EDT-040 public renderer ignores malformed persisted motion without hiding 
     display: getComputedStyle(el).display,
   }));
   assert.match(output.text, /Readable legacy heading/, 'malformed motion never removes the authored content');
-  assert.doesNotMatch(output.inlineStyle, /animation-name|animation-duration|animation-timing-function|display\s*:\s*none/i, 'untrusted motion values and injected declarations are omitted');
+  assert.doesNotMatch(output.inlineStyle, /animation-name|animation-duration|animation-delay|animation-timing-function|display\s*:\s*none/i, 'untrusted motion values and injected declarations are omitted');
   assert.equal(output.animationName, 'none', 'an unsupported saved animation does not execute');
   assert.notEqual(output.display, 'none', 'an unsupported saved animation cannot hide the element');
   assert.deepEqual(errors, [], 'malformed persisted motion does not throw during public rendering');

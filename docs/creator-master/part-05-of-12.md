@@ -220,7 +220,7 @@
 - **Elfogadás:** edit → save → reload → adat egyezik; save közben új edit → csak beküldött snapshot jelölt mentettnek.
 - **Bizonyíték:** app.js save() és admin/editor.ts revision persistence; külön CI/runtime run nincs a kártyához csatolva.
 - **Visszaállítás:** editor_revisions és draft export; mentési hiba esetén local draft megmarad.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; expectedVersion kötelező server-side contract és concurrency teszt.
+- **Státusz / ismert probléma / következő lépés:** PARTIAL / OPEN / NOT CERTIFIED. Mentés pontos betöltött verzióval, mentés alatti edit/fókusz megőrzése és dirty guard. Teljes automata mátrix és lezáró tulajdonosi/fizikai acceptance nyitott. [2026-12-03 scoped evidence](../evidence/editor-save-workspace-preview-2026-12-03.json).
 
 #### EDT-028 — Save/reload teljes Page Model round-trip
 - **Felhasználói eredmény:** a teljes szerkesztett dokumentum mentés után változatlanul visszatölthető.
@@ -236,7 +236,7 @@
 - **Elfogadás:** minden támogatott node/property mentése → unload/reload → mély strukturális egyezés → preview/public render egyezés.
 - **Bizonyíték:** app.js loadPage/save, admin/editor.ts, admin/pages.ts; teljes DB-backed round-trip CI evidence nincs.
 - **Visszaállítás:** revision restore új revisionként; sérült dokumentum esetén export és korábbi revision.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; teljes D1 round-trip és renderer paritás.
+- **Státusz / ismert probléma / következő lépés:** PARTIAL / OPEN / NOT CERTIFIED. 12 sablon SQLite-backed round-trip, Rich Text/responsive/lock/visibility és rollback regresszió. Teljes automata mátrix és lezáró tulajdonosi/fizikai acceptance nyitott. [2026-12-03 scoped evidence](../evidence/editor-save-workspace-preview-2026-12-03.json).
 
 #### EDT-029 — expectedVersion és concurrency conflict
 - **Felhasználói eredmény:** két szerkesztő vagy több tab nem írja felül csendben egymás módosítását.
@@ -252,7 +252,7 @@
 - **Elfogadás:** kliens A és B ugyanarról a verzióról indul → A ment → B mentése 409, nincs overwrite; missing expectedVersion elutasítva.
 - **Bizonyíték:** admin/editor.ts és pages.ts opcionális checkjei, core.test.js conflict test; endpoint matrix nincs lezárva.
 - **Visszaállítás:** conflict draft export, reload latest, revision restore.
-- **Státusz / ismert probléma / következő lépés:** BLOCKED / NOT PASS; server-side required expectedVersion és race tests szükségesek.
+- **Státusz / ismert probléma / következő lépés:** PARTIAL / OPEN / NOT CERTIFIED. Kötelező numerikus expectedVersion, azonos snapshot GET és metadata CAS, konkurens publikálás/rollback. Teljes automata mátrix és lezáró tulajdonosi/fizikai acceptance nyitott. [2026-12-03 scoped evidence](../evidence/editor-save-workspace-preview-2026-12-03.json).
 
 #### EDT-030 — In-flight save snapshot és race safety
 - **Felhasználói eredmény:** mentés közben végzett új módosítás nem vész el és nem kap hamis saved állapotot.
@@ -268,7 +268,7 @@
 - **Elfogadás:** save A indul → user edit B → A válasza megérkezik → B dirty marad → második save után B reloadolható.
 - **Bizonyíték:** app.js save() snapshot comparison; browser/network race evidence nincs.
 - **Visszaállítás:** local state és conflict export; hibás response nem jelölheti cleannek.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; race/in-flight save E2E és duplicate-submit policy.
+- **Státusz / ismert probléma / következő lépés:** PARTIAL / OPEN / NOT CERTIFIED. Request snapshot és pontos ACK ellenőrzés; mentés utáni új helyi edit megmarad. Teljes automata mátrix és lezáró tulajdonosi/fizikai acceptance nyitott. [2026-12-03 scoped evidence](../evidence/editor-save-workspace-preview-2026-12-03.json).
 
 #### EDT-031 — Network recovery és local draft retention
 - **Felhasználói eredmény:** hálózati hiba vagy verzióütközés esetén a helyi munka visszanyerhető.
@@ -284,7 +284,7 @@
 - **Elfogadás:** offline/409 → local draft megmarad → export → latest betöltése csak megerősítés után → nincs silent overwrite.
 - **Bizonyíték:** app.js exportConflictDraft/reloadLatestAfterConflict, core.test.js source checks.
 - **Visszaállítás:** JSON draft export + korábbi revision; automatikus crash recovery nyitott.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; offline/retry/browser download és crash recovery policy.
+- **Státusz / ismert probléma / következő lépés:** PARTIAL / OPEN / NOT CERTIFIED. Offline/timeout, bizonytalan ACK utáni read-only ellenőrzés, explicit retry/export/reload; crash persistence nyitott. Teljes automata mátrix és lezáró tulajdonosi/fizikai acceptance nyitott. [2026-12-03 scoped evidence](../evidence/editor-save-workspace-preview-2026-12-03.json).
 
 #### EDT-032 — Draft preview authorization és revision binding
 - **Felhasználói eredmény:** a szerkesztő ellenőrizheti a draftot publikálás előtt, de illetéktelen nem láthatja.
@@ -300,7 +300,7 @@
 - **Elfogadás:** draft preview → unauthorized session/cross-site/expired token elutasítva → public visitor csak published snapshotot lát.
 - **Bizonyíték:** admin/editor.ts és public pages route; preview-token E2E nincs rögzítve.
 - **Visszaállítás:** preview access visszavonása/lejárata; published snapshot változatlan.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; token/revision/noindex/browser acceptance.
+- **Státusz / ismert probléma / következő lépés:** PARTIAL / OPEN / NOT CERTIFIED. Hitelesített egyoldalas, site/page/current row SHA-256 kötött előnézet, no-store/noindex, stale 409, valódi iframe. Teljes automata mátrix és lezáró tulajdonosi/fizikai acceptance nyitott. [2026-12-03 scoped evidence](../evidence/editor-save-workspace-preview-2026-12-03.json).
 
 #### EDT-033 — Publish/unpublish/rollback workflow
 - **Felhasználói eredmény:** validált draft publikálható, visszavonható és korábbi revisionból biztonságosan helyreállítható.
@@ -316,7 +316,7 @@
 - **Elfogadás:** invalid draft minden publish entrypointon elutasítva → valid draft publish → public snapshot ellenőrzés → unpublish → rollback új revision → public state egyezés.
 - **Bizonyíték:** admin/editor.ts, admin/pages.ts, editor-validation.ts, core.test.js; teljes endpoint E2E evidence nincs.
 - **Visszaállítás:** published revision snapshot, unpublish és rollback-as-new-revision; minden művelet audit eventtel.
-- **Státusz / ismert probléma / következő lépés:** BLOCKED / NOT PASS. Az initial create publish megkerülés lezárva tesztelt kódban; az EDT-033 teljes elfogadása nyitott a Pages PATCH és valamennyi mutation kötelező expectedVersion/CAS egységesítése, publikus endpoint matrix, race tesztek, jogosultsági és publikus snapshot E2E miatt.
+- **Státusz / ismert probléma / következő lépés:** BLOCKED / NOT PASS. Az initial create publish megkerülés lezárva tesztelt kódban; az EDT-033 teljes elfogadása nyitott a Pages PATCH és valamennyi mutation kötelező expectedVersion/CAS egységesítése, publikus endpoint matrix, race tesztek, jogosultsági és publikus snapshot E2E miatt. **2026-12-03 scoped implementation:** Közös publish/form/site validáció; save/unpublish/rollback és metadata CAS; lifecycle race védelem. A teljes acceptance továbbra is OPEN / NOT CERTIFIED. [Evidence](../evidence/editor-save-workspace-preview-2026-12-03.json).
 
 **Szeletzárás:** EDT-027–033 kártyák dokumentálják a meglévő save/revision alapot és a konkrét szerveroldali blokkolókat. Ezeket a dokumentációs audit nem javította ki. Következő lépés: 63.45 mező-/dependency-ellenőrzés, majd EDT-034–044 renderer, mobil, accessibility és recovery.
 
@@ -338,7 +338,7 @@
 - **Elfogadás:** minden támogatott node és property preview → publish → real HTTP public route; strukturális és vizuális egyezés desktop/tablet/mobile.
 - **Bizonyíték:** page-renderer.js, visual-page shell, Editor app.js; teljes parity report nincs rögzítve.
 - **Visszaállítás:** published revision rollback; renderer hiba esetén safe fallback, nem mock success.
-- **Státusz / ismert probléma / következő lépés:** BLOCKED / NOT PASS; node-by-node parity és real HTTP/browser acceptance.
+- **Státusz / ismert probléma / következő lépés:** PARTIAL / OPEN / NOT CERTIFIED. Pontos snapshot esetén a tab/harmonika/table/carousel állapot és időzítés megmarad viewport váltáskor; új snapshot új lifecycle. Teljes automata mátrix és lezáró tulajdonosi/fizikai acceptance nyitott. [2026-12-03 scoped evidence](../evidence/editor-save-workspace-preview-2026-12-03.json).
 
 #### EDT-035 — Mobil Editor shell
 - **Felhasználói eredmény:** a szerkesztő telefonon is használható, a vezérlők nem lógnak ki és nem takarják a canvas lényegét.
@@ -354,7 +354,7 @@
 - **Elfogadás:** kis viewporton minden fő action elérhető → keyboard fel/le → canvas/panel használható → save/conflict/recovery.
 - **Bizonyíték:** mobile-editor.css, editor.css, app.js; device matrix evidence nincs.
 - **Visszaállítás:** viewport/panel reset; dokumentum csak canonical commandokon változik.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; safe-area, virtual keyboard és device E2E.
+- **Státusz / ismert probléma / következő lépés:** PARTIAL / OPEN / NOT CERTIFIED. VisualViewport billentyűzet méret, scroll és alsó toolbar ütközésvédelem. Teljes automata mátrix és lezáró tulajdonosi/fizikai acceptance nyitott. [2026-12-03 scoped evidence](../evidence/editor-save-workspace-preview-2026-12-03.json).
 
 #### EDT-036 — Mobil Layers/Inspector panelek
 - **Felhasználói eredmény:** layers és Inspector kis képernyőn váltható, a fókusz és kijelölés elvesztése nélkül.
@@ -370,7 +370,7 @@
 - **Elfogadás:** node kiválasztása → Layers↔Inspector váltás → ugyanaz a selection és input focus helyreáll → save.
 - **Bizonyíték:** app.js, mobile-editor.css és editor.css; browser/device evidence nincs.
 - **Visszaállítás:** panel state reset; document history változatlan marad.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; panel/focus/touch acceptance.
+- **Státusz / ismert probléma / következő lépés:** PARTIAL / OPEN / NOT CERTIFIED. Mobil drawer programozott váltás, azonos mező/caret és eredeti fókusz visszaállítása. Teljes automata mátrix és lezáró tulajdonosi/fizikai acceptance nyitott. [2026-12-03 scoped evidence](../evidence/editor-save-workspace-preview-2026-12-03.json).
 
 #### EDT-037 — Editor accessibility és keyboard operation
 - **Felhasználói eredmény:** a canvas fő műveletei egér nélkül, billentyűzettel és képernyőolvasóval is használhatók.
@@ -386,7 +386,7 @@
 - **Elfogadás:** teljes Editor workflow keyboard-only → focus order/announce ellenőrzés → screen-reader teszt → reduced-motion.
 - **Bizonyíték:** semantic buttons/labels részben jelen vannak az app.js-ben; teljes WCAG audit nincs.
 - **Visszaállítás:** keyboard undo/redo; accessibility regresszió kiadásblokkoló.
-- **Státusz / ismert probléma / következő lépés:** BLOCKED / NOT PASS; keyboard canvas alternative, focus management és screen-reader E2E.
+- **Státusz / ismert probléma / következő lépés:** PARTIAL / OPEN / NOT CERTIFIED. Inert rejtett panel, látható nyitóvezérlő és Escape ownership; teljes képernyőolvasó/keyboard matrix nyitott. Teljes automata mátrix és lezáró tulajdonosi/fizikai acceptance nyitott. [2026-12-03 scoped evidence](../evidence/editor-save-workspace-preview-2026-12-03.json).
 
 #### EDT-038 — Multi-select, duplicate és clipboard
 - **Felhasználói eredmény:** több elem együtt kijelölhető, csoportosan kezelhető és biztonságosan másolható.
@@ -402,7 +402,7 @@
 - **Elfogadás:** az automatizált kapu nested subtree copy/paste → új ID-k → azonos site asset refs → undo/redo → Save/reload → source published snapshot unchanged; külön desktop billentyűzetes és emulált touch multi-root útvonallal. Fizikai eszköz acceptance: deferred until full Editor.
 - **Bizonyíték:** `public/editor-v2/core/node-clipboard.js`, `core/commands.js`, `app.js`, az Admin Editor route scope, 98/98 core teszt, útvonal-regresszió, valós Chromium clipboard E2E és [gépi evidence](../evidence/editor-d06-cross-page-node-clipboard-2026-12-01.json). A production release/CI ellenőrzés az evidence-ben utólag kerül rögzítésre.
 - **Visszaállítás:** egy batch undo; sikertelen paste atomic rollback.
-- **Státusz / ismert probléma / következő lépés:** az EDT-038 rögzített core/route/Chromium automatikus acceptance-e PASS; a runtime éles. Az exact-SHA GitHub Editor Core futás 46586366239 a `0547b01a88b4e1181d9248895bf8fac2df7b9b4c` forrásra SUCCESS. A teljes feature recertification és fizikai eszköz acceptance a teljes Editor végéig NOT CERTIFIED / DEFERRED. Az ezt követő D-06 Forms upload aktiválás előellenőrzése kész; a production 0033 séma/migráció a külön, konkrét approval kapunál blokkolt, ezért az upload út fail-closed marad. EDT-038 nem zárja le a D-06-ot, a D blokkot vagy a teljes Editort.
+- **Státusz / ismert probléma / következő lépés:** az EDT-038 rögzített core/route/Chromium automatikus acceptance-e PASS; a runtime éles. Az exact-SHA GitHub Editor Core futás 46586366239 a `0547b01a88b4e1181d9248895bf8fac2df7b9b4c` forrásra SUCCESS. A teljes feature recertification és fizikai eszköz acceptance a teljes Editor végéig NOT CERTIFIED / DEFERRED. Az ezt követő D-06 Forms upload aktiválás előellenőrzése kész; a production 0033 séma/migráció a külön, konkrét approval kapunál blokkolt, ezért az upload út fail-closed marad. EDT-038 nem zárja le a D-06-ot, a D blokkot vagy a teljes Editort. **2026-12-03 scoped implementation:** Atomi többes duplikálás eredeti szülőkben, belső action target remap, explicit konténerbe paste; scope szigorítás. A teljes acceptance továbbra is OPEN / NOT CERTIFIED. [Evidence](../evidence/editor-save-workspace-preview-2026-12-03.json).
 
 #### EDT-039 — Page-local interaction schema
 - **Felhasználói eredmény:** a page komponensek biztonságos, korlátozott interakciót konfigurálhatnak.
@@ -418,7 +418,7 @@
 - **Elfogadás:** valid allowlisted action preview/publish/runtime; arbitrary script, invalid target és unsafe URL elutasítva. A `click` és `focus` trigger konfigurálható és draftként menthető; a fókusz-trigger ugyanazt a same-page műveletet futtatja a publikus runtime-ban. Az explicit `open-disclosure` és `close-disclosure` művelet csak a kiválasztott, azonos oldali natív `details` elemet nyitja/zárja; ismételt azonos művelet nem vált át az ellenkező állapotra; Save önmagában nem módosítja az élő oldalt, Preview a piszkozatot, Publish külön teszi közzé. A `hover` csak fülválasztást végez, `pointerover` alatt a belépési határt ellenőrzi, kizárólag mouse/pen pointert fogad, touchra nincs művelet; az Inspector akcióváltáskor visszaáll érvényes triggerre. A `select-tab` a `creator-tab=<nodeId>:<index>` namespaced URL-állapotot a többi query megőrzésével frissíti, inicializálás és `popstate` visszaállítja a kért/első fület, hibás vagy túl nagy indexet figyelmen kívül hagy; az Editor Canvas nem írja át a felső Editor URL-jét. A hibás/unsupported persisted action kizárólag az Editor opt-in recovery loaderén keresztül nyitható meg; a figyelmeztetés mellett a publikus render kihagyja, az adat renderkor nem változik, és a felhasználó explicit törlése/javítása menthető piszkozatként, a publikált oldal változatlanul hagyásával. A publikus fókuszállapot CSS-e a node-ok beillesztésekor azonnal elérhető, nem függ az ettől független design-token kérés késleltetésétől. A submit/load/timer/state események, a teljes action/security/accessibility/performance mátrix és további acceptance továbbra is nyitott.
 - **Bizonyíték:** `docs/evidence/editor-page-interactions-2026-11-17.json`, `docs/evidence/editor-page-interactions-tab-url-history-2026-11-17.json`, `docs/evidence/editor-page-hover-trigger-2026-11-18.json` és `docs/evidence/editor-page-interactions-invalid-recovery-2026-11-18.json`; a teljes esemény/action, form/URL, security, accessibility és performance acceptance még nincs igazolva.
 - **Visszaállítás:** config undo/revision restore; runtime side effect csak idempotens/safe policy szerint.
-- **Státusz / ismert probléma / következő lépés:** PARTIAL IMPLEMENTATION / OPEN / NOT CERTIFIED; a jelenlegi forrásban a `click`/`focus`/`hover`/`load`/`timer`/`submit` eventek és a korlátozott same-page actionök szerepelnek, a bound Form submit művelet csak elfogadott szerverválasz után fut. A targeted unit és Chromium regressziók igazolják ezt a szeletet. A `state` trigger jelentése és adatforrása nincs specifikálva, ezért OPEN marad. A teljes esemény/action/URL/form/security/accessibility/performance acceptance még nyitott. Részletes [aktuális EDT-039 audit evidence](../evidence/editor-edt039-trigger-status-audit-2026-12-01.json).
+- **Státusz / ismert probléma / következő lépés:** PARTIAL IMPLEMENTATION / OPEN / NOT CERTIFIED; a jelenlegi forrásban a `click`/`focus`/`hover`/`load`/`timer`/`submit` eventek és a korlátozott same-page actionök szerepelnek, a bound Form submit művelet csak elfogadott szerverválasz után fut. A targeted unit és Chromium regressziók igazolják ezt a szeletet. A `state` trigger jelentése és adatforrása nincs specifikálva, ezért OPEN marad. A teljes esemény/action/URL/form/security/accessibility/performance acceptance még nyitott. Részletes [aktuális EDT-039 audit evidence](../evidence/editor-edt039-trigger-status-audit-2026-12-01.json). **2026-12-03 scoped implementation:** Új allowlistelt közvetlen carousel dia action, click/focus, visszafelé kompatibilis korábbi célok. A teljes acceptance továbbra is OPEN / NOT CERTIFIED. [Evidence](../evidence/editor-save-workspace-preview-2026-12-03.json).
 
 #### EDT-040 — Motion és reduced-motion
 - **Felhasználói eredmény:** az animációk kontrollálhatók, és a csökkentett mozgást kérő felhasználók megfelelő élményt kapnak.
@@ -434,7 +434,7 @@
 - **Elfogadás:** motion beállítása → normal/reduced preference mellett public render → reduced módban nincs aktív animáció, opacity=1, transform=none, a tartalom olvasható; Save önmagában nem módosítja az élő oldalt.
 - **Bizonyíték:** [EDT-040 reduced-motion és Editor lifecycle](../evidence/editor-motion-2026-11-17.json); a teljes Editor és a későbbi egyesített kézi/fizikai acceptance még nincs kész.
 - **Visszaállítás:** motion config undo/revision restore.
-- **Státusz / ismert probléma / következő lépés:** PARTIAL IMPLEMENTATION / OPEN / NOT CERTIFIED; az alapértelmezett nincs-mozgás, a három allowlistelt belépő, véges duration/easing, public/Canvas CSS parity és reduced-motion browser acceptance elkészült. A teljes Editor cross-browser/performance/accessibility acceptance és az EDT-039 teljes event/security mátrixa nyitott.
+- **Státusz / ismert probléma / következő lépés:** PARTIAL IMPLEMENTATION / OPEN / NOT CERTIFIED; az alapértelmezett nincs-mozgás, a három allowlistelt belépő, véges duration/easing, public/Canvas CSS parity és reduced-motion browser acceptance elkészült. A teljes Editor cross-browser/performance/accessibility acceptance és az EDT-039 teljes event/security mátrixa nyitott. **2026-12-03 scoped implementation:** Véges belépési késleltetés, authored opacity és transform megőrzése reduced-motion esetén is. A teljes acceptance továbbra is OPEN / NOT CERTIFIED. [Evidence](../evidence/editor-save-workspace-preview-2026-12-03.json).
 
 #### EDT-041 — Editor onboarding és template start
 - **Felhasználói eredmény:** új oldal kész sablonból vagy segített üres állapotból indulhat, meglévő munka elvesztése nélkül.
@@ -450,7 +450,7 @@
 - **Elfogadás:** a három verziózott sablon előnézete/megtekintése → új piszkozat létrehozása → minden node új azonosítót kap → ütköző slugnál az űrlap és a választott minta megmarad → új oldal törlése megerősítéssel → a korábbi publikált dokumentum byte-ra változatlan; a menetrend-sablon helyőrzőket és nem kitalált időpontot, feltételezett csatorna-URL-t, assetet vagy kódot tartalmaz. A hat teljes oldal Page Model- és publication-validator tesztje PASS; a teljes főoldal mobilos létrehozása, keresés és szűrés, valamint a függő POST vezérlővédelme Chromiumban PASS. Kézi/fizikai teljes Editor acceptance még nincs.
 - **Bizonyíték:** [EDT-041 sablonos új oldal indulás](../evidence/editor-template-start-2026-11-17.json); [EDT-041 stream-menetrend kezdősablon](../evidence/editor-041-stream-schedule-template-2026-11-19.json); [teljes oldalak és katalóguskeresés](../evidence/editor-composed-pages-discovery-2026-12-03.json).
 - **Visszaállítás:** megszakítás a létrehozás előtt nem ír; a létrehozott oldal új piszkozat, visszaállítása a meglévő, explicit megerősítést kérő és webhelyhatárolt oldaltörlési művelettel történik. Szerkesztési Save/Publish továbbra is külön; meglévő oldal felülírás nincs.
-- **Státusz / ismert probléma / következő lépés:** PARTIAL / IN PROGRESS / NOT CERTIFIED; kilenc biztonságos, verziózott oldalsablon, ékezetfüggetlen keresés, típus szerinti szűrés, teljes oldal létrehozása 390×844 px-en és az új piszkozat-létrehozás valós Chromium életciklusa céltesztelt; a folyamatban lévő POST alatt a vezérlők és a megszakítás tiltottak. Kód/automatizált elfogadás PASS, teljes D és EDT-041 OPEN / NOT CERTIFIED. A teljes template catalog, további valódi kezdősablonok, asset-hozzárendelések, Site/Design System teljes regiszter-integráció és az Editor végi egyesített kézi/fizikai acceptance nyitott.
+- **Státusz / ismert probléma / következő lépés:** PARTIAL / IN PROGRESS / NOT CERTIFIED; kilenc biztonságos, verziózott oldalsablon, ékezetfüggetlen keresés, típus szerinti szűrés, teljes oldal létrehozása 390×844 px-en és az új piszkozat-létrehozás valós Chromium életciklusa céltesztelt; a folyamatban lévő POST alatt a vezérlők és a megszakítás tiltottak. Kód/automatizált elfogadás PASS, teljes D és EDT-041 OPEN / NOT CERTIFIED. A teljes template catalog, további valódi kezdősablonok, asset-hozzárendelések, Site/Design System teljes regiszter-integráció és az Editor végi egyesített kézi/fizikai acceptance nyitott. **2026-12-03 scoped implementation:** 12 sablon, 3 új teljes oldal: hírek, kapcsolat/GYIK, esemény; meglévő biztonságos blokkokból. A teljes acceptance továbbra is OPEN / NOT CERTIFIED. [Evidence](../evidence/editor-save-workspace-preview-2026-12-03.json).
 
 #### EDT-042 — Editor error recovery és diagnostics
 - **Felhasználói eredmény:** hiba esetén a felhasználó érthető magyarázatot és adatvesztés nélküli következő lépést kap.
@@ -466,7 +466,7 @@
 - **Elfogadás:** szándékosan kiváltott hiba → diagnosztikai ID és biztonságos üzenet → retry/export/restore → nincs silent data loss.
 - **Bizonyíték:** app.js conflict functions, redaktáló diagnostics module, diagnostics.test.js, core.test.js source test; rész-bizonyítékok: `docs/evidence/editor-error-recovery-2026-11-17.json`, `docs/evidence/editor-042-diagnostic-copy-recovery-2026-11-19.json` és `docs/evidence/editor-042-hostile-rejection-recovery-2026-11-19.json`.
 - **Visszaállítás:** export, reload latest, revision restore; recovery action auditálandó.
-- **Státusz / ismert probléma / következő lépés:** PARTIAL / IN PROGRESS / NOT CERTIFIED; a biztonságos diagnosztika másolása és helyi JSON-exportja kifejezetten jelzi a sikeres vagy blokkolt böngészőműveletet, a blokkolt engedély nem hagy kezeletlen Promise hibát, az export megőrzi az egyedi korrelációs azonosítót, de csak a redaktált mezőallowlistát tartalmazza. Az Editor mentési hibáinak piszkozat-retenciója és Save-only újrapróbálása külön tesztelt. A buffer nem tart raw Error objektumot, URL queryt vagy stack trace-t; malformed-document helyreállítás, teljes permission/renderer hibaállapot-mátrix, export/reload Editor-integráció, szerveroldali telemetriai korreláció és teljes recovery E2E továbbra nyitott.
+- **Státusz / ismert probléma / következő lépés:** PARTIAL / IN PROGRESS / NOT CERTIFIED; a biztonságos diagnosztika másolása és helyi JSON-exportja kifejezetten jelzi a sikeres vagy blokkolt böngészőműveletet, a blokkolt engedély nem hagy kezeletlen Promise hibát, az export megőrzi az egyedi korrelációs azonosítót, de csak a redaktált mezőallowlistát tartalmazza. Az Editor mentési hibáinak piszkozat-retenciója és Save-only újrapróbálása külön tesztelt. A buffer nem tart raw Error objektumot, URL queryt vagy stack trace-t; malformed-document helyreállítás, teljes permission/renderer hibaállapot-mátrix, export/reload Editor-integráció, szerveroldali telemetriai korreláció és teljes recovery E2E továbbra nyitott. **2026-12-03 scoped implementation:** Mentési hibák és bizonytalan válasz külön helyreállítás; nincs automatikus write retry vagy export külső szolgáltatásba. A teljes acceptance továbbra is OPEN / NOT CERTIFIED. [Evidence](../evidence/editor-save-workspace-preview-2026-12-03.json).
 
 #### EDT-043 — Rich Text editing
 - **Felhasználói eredmény:** formázott szöveg, listák, idézetek és linkek strukturált, biztonságos tartalomként szerkeszthetők.
@@ -482,7 +482,7 @@
 - **Elfogadás:** format/list/link/paste → sanitize → save/reload → public render/accessibility parity; unsupported schema elutasítva.
 - **Bizonyíték:** schema.js, commands.js, richtext engine és core.test.js.
 - **Visszaállítás:** undo/redo és revision restore.
-- **Státusz / ismert probléma / következő lépés:** IN PROGRESS / UNVERIFIED; toolbar, paste sanitizer, a11y és renderer parity.
+- **Státusz / ismert probléma / következő lépés:** PARTIAL / OPEN / NOT CERTIFIED. Vegyes inline HTML és örökölt formázás, összevont cellák biztonságos koordinátaőrző flatten, 5000-cell limit. Teljes automata mátrix és lezáró tulajdonosi/fizikai acceptance nyitott. [2026-12-03 scoped evidence](../evidence/editor-save-workspace-preview-2026-12-03.json).
 
 #### EDT-044 — Per-user Editor preferences
 - **Felhasználói eredmény:** a szerkesztő személyes UI-beállításai visszatérnek, de nem módosítják az oldal tartalmát.
@@ -498,7 +498,7 @@
 - **Elfogadás:** preference módosítása → reload/login → visszaáll; más user nem olvashatja; Page Model JSON változatlan.
 - **Bizonyíték:** editor_preferences migration/schema; route/UI runtime evidence nincs rögzítve.
 - **Visszaállítás:** reset defaults és preference schema migration rollback.
-- **Státusz / ismert probléma / következő lépés:** OPEN / UNVERIFIED; owner/scope/API és preference lifecycle döntés.
+- **Státusz / ismert probléma / következő lépés:** PARTIAL / OPEN / NOT CERTIFIED. Validált per-device egyedi viewport widths fiókszinkron, user scope és revision CAS; nem Page Model. Teljes automata mátrix és lezáró tulajdonosi/fizikai acceptance nyitott. [2026-12-03 scoped evidence](../evidence/editor-save-workspace-preview-2026-12-03.json).
 
 **Szeletzárás:** EDT-034–044 mezőszintű szerződései elkészültek, de több acceptance blokkoló maradt, különösen public renderer parity, keyboard/accessibility, page-local interaction, reduced motion, templates és preferences. Következő lépés: a 63.46 mező-/dependency-ellenőrzése, majd az EDT modul teljes kártyáinak konszolidált állapotellenőrzése; ezután térünk át a WEB modulra.
 

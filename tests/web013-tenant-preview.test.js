@@ -125,3 +125,56 @@ test('public and preview Page Models render pinned copies without private author
   }
   assert.equal(f.db.prepare('SELECT content_json FROM pages WHERE id=?').get(id).content_json,json);
 });
+
+function assertPrivatePreviewHeaders(response){
+ assert.match(response.headers.get('Cache-Control'),/private.*no-store/);
+ assert.match(response.headers.get('Vary'),/(?:^|,\s*)Cookie(?:,|$)/i);
+ assert.equal(response.headers.get('X-Robots-Tag'),'noindex, nofollow');
+ assert.equal(response.headers.get('Referrer-Policy'),'no-referrer');
+ assert.equal(response.headers.get('X-Frame-Options'),'SAMEORIGIN');
+ assert.match(response.headers.get('Content-Security-Policy'),/frame-ancestors 'self'/);
+ assert.equal(response.headers.get('Cross-Origin-Resource-Policy'),'same-origin');
+}
+
+test('preview reads exactly one saved current page; binding detects changed content, metadata and slug reuse',async t=>{
+ const f=await fixture(t),id='draft-default';
+ const request=(query,auth='editor',site='site-default',method='GET')=>publicPagesRoute(new Request('https://example.test/api/public/pages?'+query,{method,headers:auth?{Cookie:`sanci9517_session=${auth}`}:{}}),f.env,site);
+ const source=JSON.parse(doc(id));source.revision=7;source.pages[id].revision=7;
+ f.db.prepare('UPDATE pages SET content_json=? WHERE id=?').run(JSON.stringify(source),id);
+ const initial=await request('preview=1&slug='+id+'&pageId='+id+'&revision=7');
+ assert.equal(initial.status,200);assertPrivatePreviewHeaders(initial);
+ const {preview}= (await initial.json()).data;assert.equal(preview.pageId,id);assert.equal(preview.revision,7);assert.match(preview.binding,/^[a-f0-9]{64}$/);
+ const bound='preview=1&slug='+id+'&pageId='+id+'&binding='+preview.binding;
+ assert.equal((await request(bound)).status,200);
+ for(const query of ['preview=1','preview=1&slug=','preview=1&slug='+id+'&slug=draft-other','preview=0&preview=1&slug='+id,'preview=1&slug='+id+'&binding=unsafe','preview=1&slug='+id+'&revision=-1','preview=1&slug='+id+'&revision=01','preview=1&slug='+id+'&token=not-a-share-link','preview=1&slug='+id+'&siteId=other']){
+  const denied=await request(query);assert.equal(denied.status,400,query);assertPrivatePreviewHeaders(denied);assert.equal((await denied.json()).error.code,'INVALID_PREVIEW_REQUEST');
+ }
+ assert.equal((await request(bound,'editor','site-default','POST')).status,405);
+ for(const [role,status] of [['',401],['viewer',403]]){const denied=await request(bound,role);assert.equal(denied.status,status);assertPrivatePreviewHeaders(denied);assert.doesNotMatch(await denied.text(),new RegExp(preview.binding));}
+ const cross=await request('preview=1&slug=draft-other&binding='+preview.binding,'viewer','other');assert.equal(cross.status,409,'same hash cannot identify a different site/page');assertPrivatePreviewHeaders(cross);
+ const staleVersion=await request('preview=1&slug='+id+'&revision=6');assert.equal(staleVersion.status,409);
+ f.db.prepare('UPDATE pages SET title=? WHERE id=?').run('Changed draft title',id);
+ const stale=await request(bound);assert.equal(stale.status,409);assertPrivatePreviewHeaders(stale);assert.equal((await stale.json()).error.code,'PREVIEW_REVISION_CHANGED');
+ const reopened=await request('preview=1&slug='+id+'&pageId='+id);const next=(await reopened.json()).data.preview;assert.notEqual(next.binding,preview.binding);assert.equal(next.revision,7,'metadata even without revision increment still changes binding');
+ source.pages[id].nodes.root.props.text='new content';source.revision=8;source.pages[id].revision=8;f.db.prepare('UPDATE pages SET content_json=? WHERE id=?').run(JSON.stringify(source),id);
+ const staleContent=await request('preview=1&slug='+id+'&binding='+next.binding);assert.equal(staleContent.status,409);
+ const wrongId=await request('preview=1&slug='+id+'&pageId=another-page');assert.equal(wrongId.status,409);
+ f.db.prepare('UPDATE pages SET slug=? WHERE id=?').run('renamed-draft',id);assert.equal((await request(bound)).status,404);
+ f.db.prepare('UPDATE pages SET slug=?,archived_at=? WHERE id=?').run(id,'2026-12-03',id);assert.equal((await request(bound)).status,404);
+});
+
+test('a previously valid binding never grants expired, deactivated or revoked session access',async t=>{
+ const f=await fixture(t),id='draft-default';
+ const binding=(await (await f.fetch('editor')).json()).data.preview.binding;
+ const query='preview=1&slug='+id+'&pageId='+id+'&binding='+binding;
+ const request=(cookie='editor')=>publicPagesRoute(new Request('https://example.test/api/public/pages?'+query,{headers:cookie?{Cookie:`sanci9517_session=${cookie}`}:{}}),f.env,'site-default');
+ const session=f.db.prepare('SELECT * FROM sessions WHERE user_id=?').get('editor');
+ f.db.prepare('UPDATE sessions SET expires_at=? WHERE user_id=?').run('2000-01-01','editor');
+ let denied=await request();assert.equal(denied.status,401);assertPrivatePreviewHeaders(denied);
+ f.db.prepare('UPDATE sessions SET expires_at=? WHERE user_id=?').run(session.expires_at,'editor');
+ f.db.prepare('UPDATE users SET is_active=0 WHERE id=?').run('editor');
+ denied=await request();assert.equal(denied.status,401);assertPrivatePreviewHeaders(denied);
+ f.db.prepare('UPDATE users SET is_active=1 WHERE id=?').run('editor');
+ f.db.prepare('UPDATE site_memberships SET status=? WHERE user_id=?').run('revoked','editor');
+ denied=await request();assert.equal(denied.status,403);assertPrivatePreviewHeaders(denied);
+});

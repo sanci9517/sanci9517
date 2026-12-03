@@ -317,3 +317,25 @@ test('preference storage errors fail closed with a no-store unavailable response
   assert.equal((await f.call('GET')).status, 503);
   assert.equal((await f.call('PUT', 'user-a', { paletteFavoriteTypes: ['heading'], baseRevisions: { paletteFavoriteTypes: 0 } })).status, 503);
 });
+
+test('custom breakpoint widths round-trip as account-only preferences; invalid sizes are atomic and isolated', async t => {
+  const f=await fixture(t);
+  const workspace={version:1,appearance:{},dock:{},viewport:{device:'tablet',zoom:0.8,widths:{desktop:1920,tablet:820,mobile:430}}};
+  const a=await f.call('PUT','user-a',{workspace,baseRevisions:{workspace:0}});
+  assert.equal(a.status,200);
+  const saved=(await a.json()).data;
+  assert.deepEqual(saved.workspace.viewport,workspace.viewport);
+  assert.deepEqual((await (await f.call('GET','user-a')).json()).data.workspace.viewport,workspace.viewport);
+  const before=f.db.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').get('user-a').preferences_json;
+  for(const widths of [{desktop:700},{tablet:901},{mobile:701},{mobile:239},{desktop:2561},{mobile:'430'},{tablet:800.5},{wide:1200},null,[]]){
+    const rejected=await f.call('PUT','user-a',{workspace:{...workspace,viewport:{...workspace.viewport,widths}},baseRevisions:{workspace:1}});
+    assert.equal(rejected.status,400,JSON.stringify(widths));
+    assert.equal(f.db.prepare('SELECT preferences_json FROM editor_preferences WHERE user_id=?').get('user-a').preferences_json,before);
+  }
+  assert.equal((await (await f.call('GET','user-b')).json()).data.workspace,null);
+  const b=await f.call('PUT','user-b',{workspace:{...workspace,viewport:{device:'mobile',zoom:1,widths:{mobile:390}}},baseRevisions:{workspace:0}});
+  assert.equal(b.status,200);
+  assert.deepEqual((await b.json()).data.workspace.viewport.widths,{desktop:1440,tablet:768,mobile:390});
+  const stored=(await (await f.call('GET','user-a')).json()).data;
+  assert.deepEqual(stored.workspace.viewport.widths,workspace.viewport.widths);
+});
