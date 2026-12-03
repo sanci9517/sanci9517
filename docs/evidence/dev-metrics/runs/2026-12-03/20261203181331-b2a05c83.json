@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203181331-b2a05c83",
+  "task": "77.44.7.D-D06-TWITCH-INSIGHTS-REFRESH-RESILIENCE",
+  "trigger": "manual",
+  "started_at": "2026-12-03T18:13:31.259Z",
+  "finished_at": "2026-12-03T18:22:23.948Z",
+  "wall_seconds": 533,
+  "paused_seconds": 0,
+  "measured_seconds": 533,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Verified the Twitch diagnostic UI runtime is deployed at 100% and production smoke passed; Editor Core remains in progress; exact live Twitch metric cause awaits a fresh authenticated refresh.",
+  "evidence": [
+    "docs/evidence/twitch-insights-diagnostics-2026-12-03.json"
+  ],
+  "checks": "source smoke HTTP 200 + admin asset hashes PASS; Worker deployment GET 100%; Twitch integration, F0, canonical plan and active point checks PASS; Editor Core step 17 IN_PROGRESS",
+  "started_revision": "f6d156c0371a3ea401705a1b046f23c3424c54e1",
+  "finished_revision": "f6d156c0371a3ea401705a1b046f23c3424c54e1",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

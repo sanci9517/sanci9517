@@ -5,14 +5,16 @@
   "canonical_plan_cursor": "77.44 / WEB-011 -> 77.44.7.D",
   "branch": "v2/foundation",
   "base_commit": "f6d156c0371a3ea401705a1b046f23c3424c54e1",
-  "status": "LOCAL_VERIFIED_NOT_RELEASED",
+  "status": "RELEASED_DIAGNOSTICS_WAITING_FOR_CURRENT_USER_REFRESH",
   "reported_issue": "The site admin integration panel showed unavailable live, follower, subscriber, VOD and clip data and an unknown read time after Twitch connection.",
   "production_observation": {
-    "current_worker_deployment": "3f1443ab-601f-463d-91f2-6f6718b15c8a",
-    "current_worker_version": "6c510e96-c82d-4d4a-b0a6-ccc79b797241",
+    "current_worker_deployment": "69629d2a-500f-4563-a481-bf540cf2cd4c",
+    "current_worker_version": "b9a49db6-d0cd-4b0d-a605-c9cda17c4162",
     "current_traffic_percent": 100,
+    "deployment_created_on": "2026-12-03T17:36:20.351084Z",
+    "runtime_source_commit": "de8630a23e2b5127c3b5b06e8a859d0413b5782d",
     "root_cause_confirmed": false,
-    "reason": "Earlier production evidence recorded HTTP 200 from the insights route but did not preserve response bodies or safe metric diagnostics. This run does not read OAuth secret values or infer a Twitch provider failure from HTTP 200 alone."
+    "reason": "The latest diagnostics runtime is deployed, but the prior user screenshot displays the old generic unknown-time text and does not show a fresh per-metric response. Authenticated post-deploy response data is unavailable to this run; no root cause is inferred."
   },
   "changes": [
     "The Twitch insight reader now returns a safe, allowlisted diagnosis for app OAuth and each metric endpoint, including missing or rejected Worker secrets, invalid responses, provider authorization failures, rate limits and unavailable upstreams.",
@@ -46,10 +48,70 @@
     "production_migration_or_data_write": false
   },
   "release": {
-    "runtime_commit": null,
-    "github_actions_exact_sha": "NOT_RUN",
-    "deployment": "NOT_DONE",
-    "production_health_and_asset_hashes": "NOT_RUN"
+    "runtime_commit": "de8630a23e2b5127c3b5b06e8a859d0413b5782d",
+    "latest_branch_head_at_verification": "1e6c50c7e26886cb3f7336a8a6bca7acc54591f3",
+    "branch_head_delta": "docs/evidence-only follow-up on top of runtime; no runtime source change after deployment",
+    "github_actions": {
+      "runtime_exact_sha": {
+        "twitch_integration_check": {
+          "run_id": 47164022103,
+          "conclusion": "success"
+        },
+        "f0_baseline": {
+          "run_id": 47164022232,
+          "conclusion": "success"
+        },
+        "production_worker_source_smoke": {
+          "run_id": 47164022078,
+          "conclusion": "success",
+          "job_id": 144458998258,
+          "step": "Verify read-only production health and public source SHA-256",
+          "step_conclusion": "success"
+        },
+        "initial_plan_and_active_point_checks": "failed on an incomplete feature traceability mapping; the mapping was restored in a subsequent docs-only commit"
+      },
+      "latest_branch_head": {
+        "canonical_creator_platform_plan": {
+          "run_id": 47169004836,
+          "conclusion": "success"
+        },
+        "canonical_plan_active_point_audit": {
+          "run_id": 47169004833,
+          "conclusion": "success"
+        },
+        "twitch_integration_check": {
+          "run_id": 47169004979,
+          "conclusion": "success"
+        },
+        "f0_baseline": {
+          "run_id": 47169004844,
+          "conclusion": "success"
+        },
+        "editor_core_test": {
+          "run_id": 47169004933,
+          "status": "in_progress",
+          "job_id": 144476879819,
+          "last_observed_step": "Run Editor browser layout regression",
+          "completed_steps_through": 16,
+          "later_steps": "pending"
+        }
+      }
+    },
+    "deployment": {
+      "id": "69629d2a-500f-4563-a481-bf540cf2cd4c",
+      "workerVersionId": "b9a49db6-d0cd-4b0d-a605-c9cda17c4162",
+      "trafficPercent": 100,
+      "verified_by": "Cloudflare Workers Deployments API GET"
+    },
+    "healthAndExactAssetHashes": {
+      "status": "PASS",
+      "runId": 47164022078,
+      "health": "HTTP 200",
+      "adminIntegrationsCssSha256": "ab6e2460b6110c7048dfc234f7a2795191d3147cd53d76f01cbd750137f540dc",
+      "adminIntegrationsJsSha256": "14c43a6082cd1398dd4850e8c1b0e8975e3ac718b5be4a02eeb25af164f92ade"
+    },
+    "production_runtime_deploys_for_this_change": 1,
+    "docs_followup_worker_deploy": "not performed; documentation-only [skip ci]"
   },
   "cost": {
     "new_paid_service": false,
@@ -58,9 +120,10 @@
     "new_cost_observed": false
   },
   "limitations": [
-    "The production screenshot confirms the admin panel currently reports unavailable values, but the prior Worker response body was not captured; the exact provider root cause is not yet confirmed. This fix exposes a safe failure category on the next admin refresh.",
-    "The Visual Editor D-06, full D block, and functional acceptance remain open.",
-    "The account-level Billing API denied billing:read scope; Workers Build allowance endpoint explicitly reports the non-paid build quota is currently not exhausted."
+    "The exact Twitch provider failure remains unconfirmed. Prior authorized observations confirmed a connected Twitch account and valid read scopes, but only aggregate HTTP 200 counts were read; they do not prove successful metric payloads.",
+    "The deployed Admin Integrations UI now has safe per-metric diagnostic text and attempt timestamps. A fresh authenticated refresh from the owner is needed to reveal the exact safe status currently returned for live, followers, subscriptions, VODs, or clips.",
+    "The screenshot shows the prior generic unknown-time wording; it does not evidence the current post-deployment diagnostics response.",
+    "The Visual Editor D-06, full D block, and full website-wide admin management scope remain open and are not certified by this Twitch diagnostics release."
   ],
   "cloudflare_free_build_allowance": {
     "endpoint": "GET /accounts/{account_id}/builds/account/limits",
@@ -72,5 +135,6 @@
   "publication_safety": {
     "repository_visibility": "GitHub GET /repos/sanci9517/sanci9517 verified private=false, visibility=public; current account has push/admin permission.",
     "twitch_test_fixture_safety": "Replaced token-like fixture values with one-character mock-only values and viewer/subscriber/broadcaster identifiers with reserved synthetic values; no production OAuth secret or account data is read from the environment or included in test files."
-  }
+  },
+  "current_branch_head": "1e6c50c7e26886cb3f7336a8a6bca7acc54591f3"
 }
