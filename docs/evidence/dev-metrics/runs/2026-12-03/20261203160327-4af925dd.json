@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203160327-4af925dd",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-03T16:03:27.668Z",
+  "finished_at": "2026-12-03T16:03:44.597Z",
+  "wall_seconds": 17,
+  "paused_seconds": 0,
+  "measured_seconds": 17,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Read-only production Twitch diagnostics recorded; connection and insight route pass, data payload cause remains unresolved.",
+  "evidence": [
+    "docs/evidence/twitch-no-data-diagnostic-2026-12-03.json"
+  ],
+  "checks": "D1 SELECT-only; Worker aggregate query 7/7 HTTP 200; GitHub evidence readback PASS; no source test/deploy",
+  "started_revision": "c187cd1174cef7f8634fd98e5b84d1d0b19549c8",
+  "finished_revision": "c187cd1174cef7f8634fd98e5b84d1d0b19549c8",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
