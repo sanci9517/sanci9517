@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261203184155-3193faa8",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-03T18:41:55.130Z",
+  "finished_at": "2026-12-03T18:45:24.760Z",
+  "wall_seconds": 210,
+  "paused_seconds": 0,
+  "measured_seconds": 210,
+  "status": "partial",
+  "kind": "test",
+  "summary": "At exact GitHub head 22416bf, canonical plan/master, active-point audit, plan contract and traceability checks passed locally. The deployed runtime is the current release, but hosted exact-SHA Editor Core CI still has browser regressions; no new runtime release was made.",
+  "evidence": [
+    "https://github.com/sanci9517/sanci9517/commit/22416bf2638bc1865db6fa803a8cfdf32d1f6d1d",
+    "https://github.com/sanci9517/sanci9517/actions/runs/47164022169",
+    "docs/evidence/feature-traceability.json"
+  ],
+  "checks": "canonical-plan 13/13 PASS; plan-contract 17/17 PASS; traceability 396/396 PASS, JSON UTF-8 valid; active point 77.44.7.D NOT_CERTIFIED; hosted exact-SHA editor-core failed 5 browser checks; no deploy",
+  "started_revision": "22416bf2638bc1865db6fa803a8cfdf32d1f6d1d",
+  "finished_revision": "22416bf2638bc1865db6fa803a8cfdf32d1f6d1d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
