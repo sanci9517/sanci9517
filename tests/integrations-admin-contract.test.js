@@ -44,6 +44,8 @@ test("the integrations center is a protected admin entry with all provider actio
 });
 
 test("the admin surface discloses requested and granted scopes without rendering or requesting token values", () => {
+  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261203-twitch-insights-5" defer><\/script>/,
+    "diagnostic UI must bypass the stale JS URL cached by the previous admin release");
   for (const id of ["twitch", "youtube", "tiktok"]) assert.match(page, new RegExp(`id="${id}Redirect"`));
   assert.match(page, /TWITCH_CLIENT_SECRET/);
   assert.match(page, /YOUTUBE_CLIENT_SECRET/);
