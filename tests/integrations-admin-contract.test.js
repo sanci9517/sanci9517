@@ -19,7 +19,7 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(worker, /"\/admin-integrations\.html"/);
   assert.match(worker, /pathname === "\/api\/integrations"/);
   assert.match(worker, /twitch\|youtube\|tiktok/);
-  assert.match(worker, /connect\|callback\|connection\|validation\|disconnect/);
+  assert.match(worker, /connect\|callback\|connection\|validation\|disconnect\|insights/);
   assert.match(gate, /pathname === "\/admin\/integrations"\) return "admin"/);
   assert.match(gate, /pathname === "\/api\/integrations" \|\| pathname\.startsWith\("\/api\/integrations\/"\)\) return "admin"/);
   assert.match(route, /const sameOrigin = \(request: Request\): boolean => request\.headers\.get\("origin"\) === new URL\(request\.url\)\.origin/u);
@@ -27,6 +27,13 @@ test("the integrations center is a protected admin entry with all provider actio
     "validation and disconnect writes require exact-origin protection");
   assert.match(route, /callbackRedirect\(request, provider, "invalid"\)/);
   assert.match(route, /INTEGRATION_SCOPES_INSUFFICIENT[^\n]*"scope"/);
+  assert.match(route, /TWITCH_FOLLOWER_READ_SCOPE/);
+  assert.match(route, /requireSiteAdminAccess/);
+  assert.match(route, /getValidTwitchAccessToken/);
+  assert.match(route, /assertTwitchConnectionOwnership/);
+  assert.match(ui, /\/api\/integrations\/twitch\/insights/);
+  assert.match(ui, /moderator:read:followers/);
+  assert.match(ui, /Követőstatisztika engedélyezése/);
   assert.match(ui, /scope: "A platform nem adott meg minden szükséges/);
   assert.doesNotMatch(route, /searchParams\.set\("error"/);
 });

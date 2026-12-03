@@ -130,7 +130,10 @@ export async function createTwitchAuthorizationUrl(
   url.searchParams.set("response_type", "code");
   url.searchParams.set("client_id", clientId);
   url.searchParams.set("redirect_uri", getTwitchRedirectUri(request));
-  url.searchParams.set("scope", "channel:manage:schedule");
+  // Keep the existing scheduler permission and add only the read permission
+  // required for the admin's aggregate follower count. Streams and videos are
+  // read with the server-side app token and need no user OAuth scope.
+  url.searchParams.set("scope", "channel:manage:schedule moderator:read:followers");
   url.searchParams.set("state", state);
   return url.toString();
 }
@@ -210,7 +213,9 @@ export async function exchangeTwitchCode(
 
   const access = await encryptTwitchToken(encryptionKey, token.access_token);
   const refresh = await encryptTwitchToken(encryptionKey, token.refresh_token);
-  const scopes = Array.isArray(token.scope) ? token.scope : [];
+  // Persist the validated token grants, not an unverified exchange payload.
+  // Twitch's validate endpoint is the authoritative view of effective scopes.
+  const scopes = Array.isArray(identity.scopes) ? identity.scopes : (Array.isArray(token.scope) ? token.scope : []);
   const existing = await env.DB.prepare(
     "SELECT id FROM site_twitch_connections WHERE site_id=? LIMIT 1"
   ).bind(siteId).first<{ id: string }>();

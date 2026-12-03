@@ -1,0 +1,94 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-03",
+  "repository": "sanci9517/sanci9517",
+  "requestedBranch": "v2/foundation",
+  "status": "IMPLEMENTED_LOCALLY_RELEASE_GATES_PENDING",
+  "activePlanItem": "77.44.7.D / D-06 remains OPEN; this is a Twitch Admin insights implementation slice.",
+  "features": [
+    "Site-admin-only Twitch insights endpoint bound to the current site-owned broadcaster connection.",
+    "Current public live status/viewer count and title/category; latest five archive VODs with safe metadata, optional approved Twitch thumbnails and canonical links.",
+    "Follower total is requested only when the stored, Twitch-validated OAuth scope includes moderator:read:followers; the response discards follower identities.",
+    "The existing Twitch link remains connected; a clear Admin re-consent action requests the additional read scope without requiring disconnect.",
+    "Twitch app-token requests are single-flight across concurrent site insight requests; per-site data cache, bounded request budget, concurrency and timeout limits remain in place.",
+    "VOD aggregate view counts fail closed if the total would exceed Number.MAX_SAFE_INTEGER.",
+    "OAuth callback persists scopes from Twitch token validation, falling back to the exchange response only when validation omits scopes."
+  ],
+  "productionReadOnlyPreflight": {
+    "database": "sanci9517-db",
+    "databaseId": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "query": "SELECT site_id,broadcaster_id,broadcaster_login,status,scopes_json,access_token_expires_at,last_validated_at,updated_at FROM site_twitch_connections WHERE status='connected' LIMIT 5",
+    "rowsRead": 1,
+    "rowsWritten": 0,
+    "changes": 0,
+    "changedDatabase": false,
+    "connection": {
+      "siteId": "site-default",
+      "broadcasterId": "1144260301",
+      "login": "sanci9517",
+      "status": "connected",
+      "scopes": [
+        "channel:manage:schedule"
+      ],
+      "followerReadScopeGranted": false,
+      "accessTokenExpiresAt": "2026-12-03T13:48:54.932Z"
+    },
+    "worker": {
+      "deploymentId": "23486553-6fcf-42b0-abd4-edec84fe2074",
+      "versionId": "06245a83-2ac5-4e5a-93bb-7d3f49fa2b5d",
+      "trafficPercent": 100,
+      "observedAt": "2026-12-03T11:24:36.772188Z (Cloudflare Deployments API GET)",
+      "baselineCommit": "a3bb6c585e513c325da9bf36c374b6060b7d4318",
+      "candidateDeployed": false
+    }
+  },
+  "checks": {
+    "typecheck": "PASS (npm run typecheck)",
+    "integrationSuite": "PASS (75/75 unit/contract assertions; includes OAuth, tenant boundaries, admin route and insights behavior)",
+    "adminIntegrationsChromium": "PASS (1/1; provider APIs stubbed; no production request)",
+    "editorUnit": "PASS (45/45 test files; npm run test:editor)",
+    "planContract": "PASS (17/17)",
+    "canonicalPlan": "PASS (13 master files; functional acceptance remains uncertified)",
+    "featureTraceability": "PASS (396/396 after regenerating a pre-existing malformed tracked JSON crosswalk from canonical sources)",
+    "activePlanPoint": "PASS (77.44.7.D remains the next cursor)",
+    "migrationSafetyGate": "PASS (0035/0036 remain manual and deploy:safe does not apply D1 migrations)",
+    "gitDiffCheck": "PASS"
+  },
+  "traceabilityRepair": {
+    "finding": "The pre-existing HEAD copy of docs/evidence/feature-traceability.json was invalid UTF-8/JSON, failing all plan contract checks before reading test assertions.",
+    "action": "Regenerated the derived crosswalk using scripts/build-feature-traceability.py from the canonical catalog and validated the complete 396-entry output.",
+    "canonicalPlanModified": false
+  },
+  "publicAssets": {
+    "public/admin-integrations.html": "aeafa1abdc926f4a971e644f5680a1b79510f5540a18ba43e7547a46b44840aa",
+    "public/admin-integrations.css": "a8720e7b9abc8f469827519df385ef1001e108963d18964a0e8e17b6b76b7049",
+    "public/admin-integrations.js": "0b23305136a0dc37f13a481e3260e397e5bcbf3755076e12592e5dd8bef80a9e"
+  },
+  "release": {
+    "runtimeCommit": null,
+    "push": false,
+    "deployment": false,
+    "exactShaHostedCi": "PENDING",
+    "workerHealthAndAssetHashSmoke": "PENDING",
+    "wranglerDryRun": "PASS (Wrangler 4.130.0; 280 public assets; 842.46 KiB / 205.99 KiB gzip; DB/R2/Assets bindings resolved; dry-run only)"
+  },
+  "limits": [
+    "Live viewer count is a point-in-time snapshot, not historical analytics.",
+    "Views total is the sum of the latest five public archive VOD counts, not channel lifetime views.",
+    "The production Twitch connection does not currently have moderator:read:followers; owner must approve the dedicated Twitch OAuth re-consent before a follower total can be shown.",
+    "YouTube/TikTok OAuth activation still depends on their application credentials/secrets and provider approvals; this evidence does not claim their feed/statistics are implemented or connected."
+  ],
+  "cost": {
+    "newPaidServices": 0,
+    "newDependencies": 0,
+    "productionApplicationDataWrites": 0,
+    "productionMigrations": 0,
+    "productionR2Mutations": 0,
+    "billingInvoiceRead": "UNVERIFIED"
+  },
+  "parentReconciliation": {
+    "candidateParent": "0e544f2ca191077f7000bf234fd91dda4b324e79",
+    "freshRemoteHead": "a3bb6c585e513c325da9bf36c374b6060b7d4318",
+    "relationship": "fresh remote is a direct descendant of candidate parent; candidate will be replayed as a normal fast-forward atop it"
+  }
+}

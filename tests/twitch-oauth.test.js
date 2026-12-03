@@ -399,7 +399,7 @@ test('Twitch OAuth stores one site-owned connection while retaining initiator-bo
             return { meta: { changes: 1 } };
           }
           if (sql.startsWith('INSERT INTO site_twitch_connections')) {
-            connection = { id: binds[0], siteId: binds[1], connectedByUserId: binds[2], broadcasterId: binds[3], broadcasterLogin: binds[4], accessCiphertext: binds[5] };
+            connection = { id: binds[0], siteId: binds[1], connectedByUserId: binds[2], broadcasterId: binds[3], broadcasterLogin: binds[4], accessCiphertext: binds[5], scopesJson: binds[9] };
             return { meta: { changes: 1 } };
           }
           throw new Error('Unexpected run() query: ' + sql);
@@ -412,8 +412,8 @@ test('Twitch OAuth stores one site-owned connection while retaining initiator-bo
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (input) => {
     const url = String(input);
-    if (url === 'https://id.twitch.tv/oauth2/token') return jsonResponse({ access_token: INITIAL_ACCESS_TOKEN, refresh_token: INITIAL_REFRESH_TOKEN, expires_in: 3600, scope: ['channel:manage:schedule'] });
-    if (url === 'https://id.twitch.tv/oauth2/validate') return jsonResponse({ client_id: CLIENT_ID, scopes: ['channel:manage:schedule'], expires_in: 3600, login: 'sanci9517', user_id: '1144260301' });
+    if (url === 'https://id.twitch.tv/oauth2/token') return jsonResponse({ access_token: INITIAL_ACCESS_TOKEN, refresh_token: INITIAL_REFRESH_TOKEN, expires_in: 3600, scope: ['unverified:scope'] });
+    if (url === 'https://id.twitch.tv/oauth2/validate') return jsonResponse({ client_id: CLIENT_ID, scopes: ['channel:manage:schedule', 'moderator:read:followers'], expires_in: 3600, login: 'sanci9517', user_id: '1144260301' });
     throw new Error('Unexpected fetch URL: ' + url);
   };
   try {
@@ -422,6 +422,7 @@ test('Twitch OAuth stores one site-owned connection while retaining initiator-bo
     assert.equal(connection?.siteId, SITE_ID);
     assert.equal(connection?.connectedByUserId, USER_ID, 'the actor remains audit-only metadata');
     assert.equal(connection?.broadcasterId, '1144260301');
+    assert.deepEqual(JSON.parse(connection?.scopesJson || '[]').sort(), ['channel:manage:schedule', 'moderator:read:followers']);
     assert.ok(connection?.accessCiphertext && !connection.accessCiphertext.includes(INITIAL_ACCESS_TOKEN));
     await assert.rejects(() => exchangeTwitchCode(new Request('https://example.test/api/integrations/twitch/callback'), env, 'again', state, USER_ID, SITE_ID), /TWITCH_OAUTH_STATE_INVALID/);
     assert.equal(calls.filter(call => call.type === 'run' && call.sql.startsWith('INSERT INTO site_twitch_connections')).length, 1);

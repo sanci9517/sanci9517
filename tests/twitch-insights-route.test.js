@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
+import { encryptTwitchToken } from '../src/core/twitch-crypto.ts';
+import { hashSessionToken } from '../src/core/auth/session.ts';
+
+const SITE = 'site-default';
+const CLIENT = 'route-client';
+const SECRET = 'route-secret';
+const ENCRYPTION = 'route-encryption-key';
+const ACCESS = 'stored-user-token';
+
+test('Twitch insights route is site-admin-only and uses follower OAuth only when its specific read scope is granted', async t => {
+  const db = new DatabaseSync(':memory:');
+  t.after(() => db.close());
+  db.exec(`
+    CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
+    CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at TEXT);
+    CREATE TABLE site_twitch_connections(
+      id TEXT PRIMARY KEY,site_id TEXT,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,
+      access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,
+      scopes_json TEXT,access_token_expires_at TEXT,status TEXT,last_validated_at TEXT,updated_at TEXT,
+      refresh_lock_token TEXT,refresh_lock_until TEXT
+    );
+    INSERT INTO users VALUES ('admin','admin@example.test','Admin','admin',1),('viewer','viewer@example.test','Viewer','viewer',1);
+  `);
+  const adminHash = await hashSessionToken('admin-cookie');
+  const viewerHash = await hashSessionToken('viewer-cookie');
+  db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(adminHash, 'admin', '2999-01-01T00:00:00Z');
+  db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(viewerHash, 'viewer', '2999-01-01T00:00:00Z');
+  const access = await encryptTwitchToken(ENCRYPTION, ACCESS);
+  const refresh = await encryptTwitchToken(ENCRYPTION, 'stored-refresh-token');
+  const row = { scopes: ['channel:manage:schedule'] };
+  const insertConnection = () => db.prepare(`INSERT OR REPLACE INTO site_twitch_connections
+    (id,site_id,connected_by_user_id,broadcaster_id,broadcaster_login,access_token_ciphertext,access_token_iv,
+     refresh_token_ciphertext,refresh_token_iv,scopes_json,access_token_expires_at,status,last_validated_at,updated_at,refresh_lock_token,refresh_lock_until)
+    VALUES ('twitch-1',?,'admin','12345','fixture',?,?,?,?,?,?,'connected',?,CURRENT_TIMESTAMP,NULL,NULL)`)
+    .run(SITE, access.ciphertext, access.iv, refresh.ciphertext, refresh.iv, JSON.stringify(row.scopes), new Date(Date.now() + 3_600_000).toISOString(), new Date().toISOString());
+  insertConnection();
+  const env = {
+    DB: { prepare(sql) { const statement = db.prepare(sql); let binds = []; return { bind(...values) { binds = values; return this; }, async first() { return statement.get(...binds) ?? null; } }; } },
+    SITE_MEMBERSHIP_ENFORCEMENT: 'disabled', TWITCH_CLIENT_ID: CLIENT, TWITCH_CLIENT_SECRET: SECRET, TWITCH_TOKEN_ENCRYPTION_KEY: ENCRYPTION
+  };
+  const requests = [];
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async (target, init) => {
+    const url = new URL(String(target)); requests.push({ url, init });
+    if (url.hostname === 'id.twitch.tv') return Response.json({ access_token: 'server-app-token', expires_in: 3600, token_type: 'bearer' });
+    if (url.pathname.endsWith('/streams')) return Response.json({ data: [] });
+    if (url.pathname.endsWith('/videos')) return Response.json({ data: [] });
+    if (url.pathname.endsWith('/followers')) return Response.json({ total: 14, data: [{ user_id: 'private-id', user_login: 'private-login', user_name: 'Private Person' }] });
+    throw new Error('Unexpected Twitch API URL');
+  };
+  try {
+    const { socialProviderRoute } = await import('../src/routes/integrations/social.ts');
+    const makeRequest = user => new Request('https://creator.test/api/integrations/twitch/insights', { headers: { Cookie: `sanci9517_session=${user}-cookie` } });
+    const denied = await socialProviderRoute(makeRequest('viewer'), env, 'twitch', 'insights');
+    assert.equal(denied.status, 403);
+    assert.equal(requests.length, 0, 'non-admin users cannot trigger provider API work');
+
+    const withoutScope = await socialProviderRoute(makeRequest('admin'), env, 'twitch', 'insights');
+    assert.equal(withoutScope.status, 200);
+    let payload = await withoutScope.json();
+    assert.deepEqual(payload.data.followers, { status: 'permission_required', total: null });
+    assert.equal(requests.some(call => call.url.pathname.endsWith('/followers')), false);
+
+    row.scopes = ['channel:manage:schedule', 'moderator:read:followers'];
+    db.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE id=?').run(JSON.stringify(row.scopes), 'twitch-1');
+    const withScope = await socialProviderRoute(makeRequest('admin'), env, 'twitch', 'insights');
+    assert.equal(withScope.status, 200);
+    payload = await withScope.json();
+    assert.deepEqual(payload.data.followers, { status: 'available', total: 14 });
+    assert.doesNotMatch(JSON.stringify(payload), /private-id|private-login|Private Person|stored-user-token|server-app-token|route-secret/);
+    const followerRequest = requests.find(call => call.url.pathname.endsWith('/followers'));
+    assert.equal(followerRequest.init.headers.Authorization, `Bearer ${ACCESS}`);
+    assert.equal(followerRequest.url.searchParams.get('broadcaster_id'), '12345');
+    assert.equal(followerRequest.url.searchParams.get('moderator_id'), '12345');
+    assert.equal(payload.data.live.status, 'not_listed');
+    assert.equal(payload.data.videos.status, 'empty');
+  } finally { globalThis.fetch = oldFetch; }
+});
+
+test('Twitch insights denies unsupported provider actions and non-GET access', async () => {
+  const { socialProviderRoute } = await import('../src/routes/integrations/social.ts');
+  const env = { DB: { prepare() { throw new Error('Authentication must not reach Twitch without valid input'); } } };
+  const anonymous = new Request('https://creator.test/api/integrations/youtube/insights');
+  assert.equal((await socialProviderRoute(anonymous, env, 'youtube', 'insights')).status, 401);
+});

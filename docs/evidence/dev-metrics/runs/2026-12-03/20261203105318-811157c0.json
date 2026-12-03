@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261203105318-811157c0",
+  "task": "77.44.7.D-D06-Twitch-creator-insights",
+  "trigger": "manual",
+  "started_at": "2026-12-03T10:53:18.249Z",
+  "finished_at": "2026-12-03T11:28:48.221Z",
+  "wall_seconds": 2130,
+  "paused_seconds": 0,
+  "measured_seconds": 2130,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Twitch Admin insight/VOD feature, scope-safe OAuth, concurrent token fix, traceability repair and exact local gates complete; hosted exact-SHA CI/deploy pending.",
+  "evidence": [
+    "docs/evidence/twitch-admin-insights-2026-12-03.json",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md"
+  ],
+  "checks": "75/75 integration assertions; Admin Chromium 1/1; Editor 45/45; typecheck; migration gate; canonical plan; 17/17 plan contract; 396/396 traceability; Wrangler 4.130.0 dry-run; production D1 SELECT rows_written=0",
+  "started_revision": "0e544f2ca191077f7000bf234fd91dda4b324e79",
+  "finished_revision": "0e544f2ca191077f7000bf234fd91dda4b324e79",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
