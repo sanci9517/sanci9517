@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203035233-1ec4c20e",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-03T03:52:33.076Z",
+  "finished_at": "2026-12-03T04:15:00.082Z",
+  "wall_seconds": 1347,
+  "paused_seconds": 0,
+  "measured_seconds": 1347,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-027–044 scoped implementation and exact production deploy; full Editor acceptance remains OPEN.",
+  "evidence": [
+    "docs/evidence/editor-save-workspace-preview-2026-12-03.json"
+  ],
+  "checks": "366 core; 97 targeted backend; 43 final integrated Chromium; 23 broader UX; 17 plan contract; dry-run and exact deployed 55/55 assets; health 200; hosted Editor Core running.",
+  "started_revision": "03c205b77dad9fcb951aebdc4079f64ddd97c459",
+  "finished_revision": "5b62b6f4320e555c2895ebbc6304c9e9f8a1db2d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
