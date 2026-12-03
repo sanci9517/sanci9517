@@ -21,7 +21,7 @@ test("the integrations admin center scopes actions, status and provider errors w
       window.__integrationCalls.push({ method: init.method || 'GET', path: url.pathname, origin: init.headers?.Origin || null });
       const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
       if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
-        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "moderator:read:followers"], connection: {
+        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "moderator:read:followers", "channel:read:subscriptions"], connection: {
           connected: true, status: "connected", account: { id: "channel", name: "<img src=x onerror=alert(1)>" },
           scopes: ["channel:manage:schedule"], lastValidatedAt: "2026-12-03T03:00:00.000Z" } },
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
@@ -31,7 +31,8 @@ test("the integrations admin center scopes actions, status and provider errors w
         freshness: 'fresh', observedAt: '2026-12-03T03:00:00.000Z',
         live: { status: 'live', viewerCount: 1234, title: '<svg onload=alert(1)> élő cím', category: 'Just Chatting', startedAt: null },
         videos: { status: 'available', viewsTotal: 42, items: [{ id: '123456789', title: '<img src=x onerror=alert(1)> VOD', url: 'https://www.twitch.tv/videos/123456789', thumbnailUrl: 'https://static-cdn.jtvnw.net/thumb-320x180.jpg', views: 42, duration: '1h2m', createdAt: '2026-12-02T03:00:00.000Z' }] },
-        followers: { status: 'permission_required', total: null }
+        followers: { status: 'permission_required', total: null },
+        subscriptions: { status: 'permission_required', total: null }
       } });
       if (url.pathname.startsWith('/api/integrations/') && init.method === 'POST') return json({ ok: false, error: { code: 'PROVIDER_OFFLINE' } }, 502);
       if (url.pathname === '/api/auth/logout') return new Response(null, { status: 204 });
@@ -50,12 +51,14 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.getByText("Kért OAuth-jogosultságok", { exact: true }).count(), 2);
   assert.equal(await page.locator('a[href="/api/integrations/youtube/connect"]').count(), 0, "missing credentials disable OAuth");
   assert.equal(await page.locator('a[href="/api/integrations/tiktok/connect"]').count(), 0, "uninstalled schema disables OAuth without a false connected state");
-  assert.equal(await page.locator('a[href="/api/integrations/twitch/connect"]').innerText(), "Követőstatisztika engedélyezése", "re-consent grants the missing follower scope without disconnecting the account");
+  assert.equal(await page.locator('a[href="/api/integrations/twitch/connect"]').innerText(), "Twitch-statisztikák engedélyezése", "re-consent grants missing read scopes without disconnecting the account");
   await page.locator(".twitch-insights .insight-video strong").waitFor();
   assert.match(await page.locator(".twitch-insights .insights-summary dd").first().textContent(), /<svg onload=alert\(1\)> élő cím/);
   assert.equal(await page.locator(".twitch-insights .insight-video strong").textContent(), "<img src=x onerror=alert(1)> VOD");
   assert.match(await page.locator("#providers").innerText(), /1234 néző a lekérdezéskor/);
   assert.match(await page.locator("#providers").innerText(), /Külön Twitch-engedély szükséges/);
+  assert.equal(await page.locator(".twitch-insights .insight-metric dt").allTextContents().then(labels => labels.includes("Feliratkozók")), true,
+    "the admin insight panel exposes an explicit subscription total row even while the provider scope is pending");
   assert.equal(await page.locator("#providers img").count(), 1, "only the fixed Twitch CDN thumbnail is rendered as an image");
   assert.equal(await page.locator("#providers img").getAttribute("src"), "https://static-cdn.jtvnw.net/thumb-320x180.jpg");
   assert.equal(await page.locator("#providers svg").count(), 0, "provider text is never interpreted as markup");

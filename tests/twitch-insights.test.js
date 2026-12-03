@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createTwitchInsightsReader, TWITCH_FOLLOWER_READ_SCOPE, TWITCH_INSIGHTS_REQUEST_BUDGET } from '../src/core/twitch-insights.ts';
+import { createTwitchInsightsReader, TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, TWITCH_INSIGHTS_REQUEST_BUDGET } from '../src/core/twitch-insights.ts';
 
 const input = (overrides = {}) => ({
   clientId: 'fixture-client', clientSecret: 'fixture-secret', siteId: 'site-a', broadcasterId: '12345',
-  followerAccess: { status: 'available', accessToken: 'user-token-secret' }, ...overrides
+  followerAccess: { status: 'available', accessToken: 'user-token-secret' },
+  subscriptionAccess: { status: 'available', accessToken: 'user-token-secret' }, ...overrides
 });
 const response = body => Response.json(body);
 
@@ -22,6 +23,7 @@ test('Twitch insights project canonical live data, five recent VODs and follower
       { id: '123456789', user_id: '12345', title: 'Második', view_count: 79, created_at: '2026-12-01T09:00:00Z', duration: '1h', thumbnail_url: 'https://evil.example/track.jpg' }
     ] });
     if (url.pathname.endsWith('/followers')) return response({ total: 25, data: [{ user_id: 'private-user-id', user_login: 'private-login', user_name: 'Private Person' }] });
+    if (url.pathname.endsWith('/subscriptions')) return response({ total: 8, data: [{ user_id: 'private-subscriber-id', user_login: 'private-subscriber', user_name: 'Private Subscriber' }] });
     throw new Error(`Unexpected provider request ${url}`);
   } });
 
@@ -38,15 +40,20 @@ test('Twitch insights project canonical live data, five recent VODs and follower
   assert.equal(result.videos.items[1].thumbnailUrl, null);
   assert.deepEqual(Object.keys(result.videos.items[0]).sort(), ['createdAt', 'duration', 'id', 'thumbnailUrl', 'title', 'url', 'views']);
   assert.deepEqual(result.followers, { status: 'available', total: 25 });
-  assert.doesNotMatch(JSON.stringify(result), /private-user-id|private-login|Private Person|user-token-secret|app-token|do not project/);
+  assert.deepEqual(result.subscriptions, { status: 'available', total: 8 });
+  assert.doesNotMatch(JSON.stringify(result), /private-user-id|private-login|Private Person|private-subscriber-id|private-subscriber|Private Subscriber|user-token-secret|app-token|do not project/);
   const followerCall = calls.find(call => call.url.pathname.endsWith('/followers'));
   assert.equal(followerCall.url.searchParams.get('broadcaster_id'), '12345');
   assert.equal(followerCall.url.searchParams.get('moderator_id'), '12345');
   assert.equal(followerCall.url.searchParams.get('first'), '1');
   assert.equal(followerCall.init.headers.Authorization, 'Bearer user-token-secret');
+  const subscriptionCall = calls.find(call => call.url.pathname.endsWith('/subscriptions'));
+  assert.equal(subscriptionCall.url.searchParams.get('broadcaster_id'), '12345');
+  assert.equal(subscriptionCall.url.searchParams.get('first'), '1');
+  assert.equal(subscriptionCall.init.headers.Authorization, 'Bearer user-token-secret');
 
   assert.deepEqual(await reader.read(input()), result, 'fresh cache avoids extra API calls');
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
   failing = true;
   time += 60_001;
   const stale = await reader.read(input());
@@ -55,6 +62,7 @@ test('Twitch insights project canonical live data, five recent VODs and follower
   time += 240_001;
   assert.equal((await reader.read(input())).freshness, 'unavailable', 'expired stale data is never served indefinitely');
   assert.equal(TWITCH_FOLLOWER_READ_SCOPE, 'moderator:read:followers');
+  assert.equal(TWITCH_SUBSCRIPTION_READ_SCOPE, 'channel:read:subscriptions');
 });
 
 test('public live/VOD statistics work without follower authorization and do not call the follower endpoint', async () => {
@@ -66,11 +74,13 @@ test('public live/VOD statistics work without follower authorization and do not 
     if (url.pathname.endsWith('/videos')) return response({ data: [] });
     throw new Error('Follower API must not be called without scope');
   } });
-  const result = await reader.read(input({ followerAccess: { status: 'permission_required' } }));
+  const result = await reader.read(input({ followerAccess: { status: 'permission_required' }, subscriptionAccess: { status: 'permission_required' } }));
   assert.equal(result.live.status, 'not_listed');
   assert.deepEqual(result.videos, { status: 'empty', items: [], viewsTotal: 0 });
   assert.deepEqual(result.followers, { status: 'permission_required', total: null });
+  assert.deepEqual(result.subscriptions, { status: 'permission_required', total: null });
   assert.equal(paths.some(path => path.endsWith('/followers')), false);
+  assert.equal(paths.some(path => path.endsWith('/subscriptions')), false);
 });
 
 test('malformed or foreign VOD rows fail closed and arbitrary broadcaster ids are rejected before fetch', async () => {
@@ -83,7 +93,7 @@ test('malformed or foreign VOD rows fail closed and arbitrary broadcaster ids ar
     if (url.pathname.endsWith('/videos')) return response({ data: [{ id: '123', user_id: 'foreign-broadcaster', title: 'leak', view_count: 2, created_at: '2026-12-01T00:00:00Z', duration: '1m' }] });
     throw new Error('Unexpected request');
   } });
-  const result = await reader.read(input({ followerAccess: { status: 'permission_required' } }));
+  const result = await reader.read(input({ followerAccess: { status: 'permission_required' }, subscriptionAccess: { status: 'permission_required' } }));
   assert.equal(result.videos.status, 'unavailable');
   assert.deepEqual(result.videos.items, []);
   const invalid = await reader.read(input({ siteId: 'site-b', broadcasterId: '12&user_id=999' }));
@@ -102,7 +112,7 @@ test('VOD views aggregate fails closed when the total exceeds safe integer preci
     ] });
     throw new Error('Unexpected request');
   } });
-  const result = await reader.read(input({ followerAccess: { status: 'permission_required' } }));
+  const result = await reader.read(input({ followerAccess: { status: 'permission_required' }, subscriptionAccess: { status: 'permission_required' } }));
   assert.equal(result.videos.status, 'unavailable');
   assert.deepEqual(result.videos.items, []);
   assert.equal(result.videos.viewsTotal, null);
@@ -118,7 +128,7 @@ test('provider call budget and isolate cache remain bounded across requested sit
     if (url.pathname.endsWith('/videos')) return response({ data: [] });
     throw new Error('No follower request expected');
   } });
-  for (let index = 0; index < 70; index++) await reader.read(input({ siteId: `site-${index}`, followerAccess: { status: 'permission_required' } }));
+  for (let index = 0; index < 70; index++) await reader.read(input({ siteId: `site-${index}`, followerAccess: { status: 'permission_required' }, subscriptionAccess: { status: 'permission_required' } }));
   assert.ok(calls <= TWITCH_INSIGHTS_REQUEST_BUDGET);
   assert.equal(TWITCH_INSIGHTS_REQUEST_BUDGET, 72);
 });
@@ -139,8 +149,8 @@ test('concurrent sites share one Twitch app-token request without sharing their 
     throw new Error('No follower request expected');
   } });
   const [siteA, siteB] = await Promise.all([
-    reader.read(input({ siteId: 'site-a', broadcasterId: '12345', followerAccess: { status: 'permission_required' } })),
-    reader.read(input({ siteId: 'site-b', broadcasterId: '67890', followerAccess: { status: 'permission_required' } }))
+    reader.read(input({ siteId: 'site-a', broadcasterId: '12345', followerAccess: { status: 'permission_required' }, subscriptionAccess: { status: 'permission_required' } })),
+    reader.read(input({ siteId: 'site-b', broadcasterId: '67890', followerAccess: { status: 'permission_required' }, subscriptionAccess: { status: 'permission_required' } }))
   ]);
   assert.equal(calls.filter(path => path === '/oauth2/token').length, 1);
   assert.equal(calls.filter(path => path.endsWith('/streams')).length, 2);

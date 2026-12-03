@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261203123201-973c1160",
+  "task": "INT-007-TWITCH-SUBSCRIPTION-INSIGHTS",
+  "trigger": "manual",
+  "started_at": "2026-12-03T12:32:01.234Z",
+  "abandoned_at": "2026-12-03T12:47:05.278Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Session interrupted during remote HEAD reconciliation; no final verification or release.",
+  "started_revision": "09367b05b76ecc4d458e3e5cd5fbd16ddb1fc508",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

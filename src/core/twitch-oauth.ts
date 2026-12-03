@@ -130,10 +130,10 @@ export async function createTwitchAuthorizationUrl(
   url.searchParams.set("response_type", "code");
   url.searchParams.set("client_id", clientId);
   url.searchParams.set("redirect_uri", getTwitchRedirectUri(request));
-  // Keep the existing scheduler permission and add only the read permission
-  // required for the admin's aggregate follower count. Streams and videos are
-  // read with the server-side app token and need no user OAuth scope.
-  url.searchParams.set("scope", "channel:manage:schedule moderator:read:followers");
+  // Keep the existing scheduler permission and request only the aggregate
+  // follower/subscriber scopes used by the Admin insight panel. Streams and
+  // videos are read with the server-side app token and need no user scope.
+  url.searchParams.set("scope", "channel:manage:schedule moderator:read:followers channel:read:subscriptions");
   url.searchParams.set("state", state);
   return url.toString();
 }

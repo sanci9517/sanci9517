@@ -49,6 +49,7 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     if (url.pathname.endsWith('/streams')) return Response.json({ data: [] });
     if (url.pathname.endsWith('/videos')) return Response.json({ data: [] });
     if (url.pathname.endsWith('/followers')) return Response.json({ total: 14, data: [{ user_id: 'private-id', user_login: 'private-login', user_name: 'Private Person' }] });
+    if (url.pathname.endsWith('/subscriptions')) return Response.json({ total: 3, data: [{ user_id: 'private-subscriber-id', user_login: 'private-subscriber', user_name: 'Private Subscriber' }] });
     throw new Error('Unexpected Twitch API URL');
   };
   try {
@@ -62,19 +63,36 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     assert.equal(withoutScope.status, 200);
     let payload = await withoutScope.json();
     assert.deepEqual(payload.data.followers, { status: 'permission_required', total: null });
+    assert.deepEqual(payload.data.subscriptions, { status: 'permission_required', total: null });
     assert.equal(requests.some(call => call.url.pathname.endsWith('/followers')), false);
+    assert.equal(requests.some(call => call.url.pathname.endsWith('/subscriptions')), false);
 
     row.scopes = ['channel:manage:schedule', 'moderator:read:followers'];
+    db.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE id=?').run(JSON.stringify(row.scopes), 'twitch-1');
+    const followerOnly = await socialProviderRoute(makeRequest('admin'), env, 'twitch', 'insights');
+    assert.equal(followerOnly.status, 200);
+    payload = await followerOnly.json();
+    assert.deepEqual(payload.data.followers, { status: 'available', total: 14 });
+    assert.deepEqual(payload.data.subscriptions, { status: 'permission_required', total: null });
+    assert.equal(requests.some(call => call.url.pathname.endsWith('/subscriptions')), false,
+      'the subscription endpoint is not called until its own scope is granted');
+
+    row.scopes = ['channel:manage:schedule', 'moderator:read:followers', 'channel:read:subscriptions'];
     db.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE id=?').run(JSON.stringify(row.scopes), 'twitch-1');
     const withScope = await socialProviderRoute(makeRequest('admin'), env, 'twitch', 'insights');
     assert.equal(withScope.status, 200);
     payload = await withScope.json();
     assert.deepEqual(payload.data.followers, { status: 'available', total: 14 });
-    assert.doesNotMatch(JSON.stringify(payload), /private-id|private-login|Private Person|stored-user-token|server-app-token|route-secret/);
+    assert.deepEqual(payload.data.subscriptions, { status: 'available', total: 3 });
+    assert.doesNotMatch(JSON.stringify(payload), /private-id|private-login|Private Person|private-subscriber-id|private-subscriber|Private Subscriber|stored-user-token|server-app-token|route-secret/);
     const followerRequest = requests.find(call => call.url.pathname.endsWith('/followers'));
     assert.equal(followerRequest.init.headers.Authorization, `Bearer ${ACCESS}`);
     assert.equal(followerRequest.url.searchParams.get('broadcaster_id'), '12345');
     assert.equal(followerRequest.url.searchParams.get('moderator_id'), '12345');
+    const subscriptionRequest = requests.find(call => call.url.pathname.endsWith('/subscriptions'));
+    assert.equal(subscriptionRequest.init.headers.Authorization, `Bearer ${ACCESS}`);
+    assert.equal(subscriptionRequest.url.searchParams.get('broadcaster_id'), '12345');
+    assert.equal(subscriptionRequest.url.searchParams.get('first'), '1');
     assert.equal(payload.data.live.status, 'not_listed');
     assert.equal(payload.data.videos.status, 'empty');
   } finally { globalThis.fetch = oldFetch; }
