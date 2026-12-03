@@ -5,7 +5,7 @@
   "branch": "v2/foundation",
   "sourceHead": "e56b9ab251da6c0dd910d6b71bed75d755705c4e",
   "activePlanItem": "77.44.7.D / D-06 — Social Integrations Admin center test and source-smoke follow-up",
-  "status": "LOCAL_VALIDATION_PASS; FAST_FORWARD_PUSH_READY",
+  "status": "PUSHED; LOCAL_VALIDATION_PASS; NO_FOLLOWUP_CI_OR_DEPLOY",
   "scope": "Test harness, production source-smoke workflow, and generated traceability only; no Worker runtime or database change.",
   "changes": [
     {
@@ -103,11 +103,17 @@
     "invoiceLevelBilling": "UNVERIFIED; not required for this local test-only change"
   },
   "openAcceptance": [
-    "The validated test/workflow/evidence follow-up must still be committed and fast-forwarded to v2/foundation with [skip ci].",
     "YouTube/TikTok live OAuth remains setup-required until owner-managed provider credentials and the shared encryption secret are configured; no credentials were supplied or requested in chat.",
     "Public reusable YouTube/TikTok feed widgets and complete Editor lifecycle are still open plan scope.",
     "77.44.7.D, D-06, full D and the Visual Editor remain OPEN / NOT CERTIFIED; manual/physical Editor acceptance remains deferred to the complete planned scope.",
     "No CI pass is claimed for the follow-up SHA; no new CI usage or Worker deployment occurred in this work block."
   ],
-  "workSession": "20261203092012-23a92a28"
+  "workSession": "20261203092012-23a92a28",
+  "gitDelivery": {
+    "validationCommit": "ceaa84be7bca73befff0851a9a9cae11da302c16",
+    "branch": "v2/foundation",
+    "fastForward": "verified by GitHub ref GET after expected-head update; parent was e56b9ab251da6c0dd910d6b71bed75d755705c4e",
+    "followupWorkflowRuns": [],
+    "workerDeploymentTriggered": false
+  }
 }
