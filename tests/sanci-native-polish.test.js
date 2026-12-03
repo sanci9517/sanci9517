@@ -85,3 +85,13 @@ test('home stream caption uses Budapest local time and never shows stale or canc
  assert.equal(sanciNextStreamCaption({...event,startsAt:'invalid'},now),null);
  assert.equal(sanciNextStreamCaption({...event,title:' '},now),null);
 });
+
+test('cinematic treatment is scoped to the authored public home and uses a local illustration',()=>{
+ const css=get('public/assets/sanci-cinematic.css');
+ assert.match(get('public/visual-page.html'),/\/assets\/sanci-cinematic\.css\?v=1/);
+ assert.match(css,/body\[data-sanci-native-page="home"\]/);
+ assert.match(css,/\[data-dd-root="home"\].*\[data-dd-role="starter-story"\]::before/);
+ assert.match(css,/url\("\/assets\/sanci-depth\/duo-route\.svg\?v=1"\)/);
+ assert.match(css,/@media\(prefers-reduced-motion:no-preference\)\{[\s\S]+animation:sanci-cinematic-line/);
+ assert.doesNotMatch(get('public/assets/sanci-depth/duo-route.svg'),/<script|<image|href=|onload=/i);
+});
