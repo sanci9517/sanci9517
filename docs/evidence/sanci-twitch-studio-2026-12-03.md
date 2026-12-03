@@ -1,0 +1,7 @@
+# SANCI Twitch editorial studio – 2026-12-03
+
+Scope DSN-008–018 / public Twitch. The existing editor-owned stage now separates the channel and live-status control in a two-column desktop layout, stacked on mobile. Two actual native clips use their own WebP stills, full-card link affordances, readable gradients, and subtle pointer/focus motion where allowed. Archive links remain distinct. No Page Model, schedule, credentials, platform integrations, playback behavior or analytics changed.
+
+- Runtime `v2/foundation` commit `5385ff3b49ea7b41a6aa7ea06a5776855c884d77`; Cloudflare build `f3b982d7-f60b-4e7a-abcf-5a8a6f743fe7` succeeded. Deployment `c5298639-86ac-4e2c-81dd-bf9f6d6322b6`; version `ecfd06c6-3a7e-4e27-8b17-eb292221d604` 100%.
+- PASS: TypeScript, brand (11), showcase (11), creator-live (8), native polish (10), migration gate, Git diff --check and Wrangler dry run. Browser tested the real acquired Page Models with new CSS at 320/390/730/768/1024/1366/1600 px, keyboard focus, reduced motion, expected link mapping, click-only live status and isolation from Home/YouTube/Adásrend.
+- Live Chrome confirmed two distinct original Fortnite destinations, full-cover images, two-column stage, no iframe/autoplay, actual status reading: no public live broadcast listed at the check. Deployed stylesheet matched byte-for-byte, Worker and D1 health good. SELECT-only preflight, no migration, cost or provider change.
