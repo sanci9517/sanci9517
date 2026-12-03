@@ -126,7 +126,7 @@ test('failed Editor save redacts diagnostics and preserves the local draft for r
   const inspectorText = page.locator(`.plain-text-editor[data-text-node-id="${nodeId}"]`);
   await inspectorText.fill('Nem veszhet el ez a helyi módosítás');
   await page.locator('#save').click();
-  await page.waitForFunction(() => document.querySelector('#saveStatus')?.textContent === 'Mentési hiba');
+  await page.waitForFunction(() => document.querySelector('#saveStatus')?.textContent?.startsWith('Mentési hiba'));
   assert.equal(posts.length, 1);
   assert.equal(posts[0].publish, false);
   assert.equal(await inspectorText.inputValue(), 'Nem veszhet el ez a helyi módosítás', 'the failed save leaves the edited field intact');

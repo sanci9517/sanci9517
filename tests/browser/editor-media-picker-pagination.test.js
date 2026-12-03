@@ -303,7 +303,7 @@ test('shared Media Picker combines site taxonomy filters with search MIME and fr
     }
     if(url.pathname==='/api/admin/media'){res.writeHead(200,{'content-type':'image/svg+xml'});return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="2" height="2"/>');}
     const target=resolve(root,'.'+url.pathname);if(!target.startsWith(root+'/'))return res.writeHead(403).end();
-    try{res.writeHead(200,{'content-type':{'.js':'text/javascript','.css':'text/css'}[extname(target)]||'application/octet-stream'});res.end(await readFile(target));}catch{res.writeHead(404).end();}
+    try{const body=await readFile(target);res.writeHead(200,{'content-type':{'.js':'text/javascript','.css':'text/css'}[extname(target)]||'application/octet-stream'});res.end(body);}catch{if(!res.headersSent)res.writeHead(404);res.end();}
   });
   await new Promise(done=>server.listen(0,'127.0.0.1',done));
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});

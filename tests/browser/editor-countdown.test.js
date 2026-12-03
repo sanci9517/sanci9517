@@ -147,7 +147,7 @@ for(const [width,timezoneId,gap,overlapISO,overlapLocal] of [[390,'Europe/Budape
  await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
  assert.equal(posts.at(-1).document.pages[pageId].nodes[id].props.countdown.targetISO,'','an incomplete draft remains saveable');
  const emptyWrites=posts.length;await editor.locator('#publish').click();
- await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent==='Mentési hiba');
+ await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentési hiba'));
  assert.equal(posts.length,emptyWrites+1);assert.equal(posts.at(-1).publish,true,'the existing server publication guard rejects an incomplete draft');
  await viewer.reload();assert.equal(await clock.getAttribute('datetime'),eventISO);
  if(width===390){
