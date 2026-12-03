@@ -216,11 +216,10 @@ export async function exchangeTwitchCode(
   // Persist the validated token grants, not an unverified exchange payload.
   // Twitch's validate endpoint is the authoritative view of effective scopes.
   const scopes = Array.isArray(identity.scopes) ? identity.scopes : (Array.isArray(token.scope) ? token.scope : []);
-  const existing = await env.DB.prepare(
-    "SELECT id FROM site_twitch_connections WHERE site_id=? LIMIT 1"
-  ).bind(siteId).first<{ id: string }>();
-
-  const id = existing?.id ?? crypto.randomUUID();
+  // OAuth relink rotates the row identity. In-flight refresh/revoke operations
+  // are conditional on the old ID and cannot overwrite the newly granted token.
+  // The new ID also gives the isolate-local insights cache a new generation key.
+  const id = crypto.randomUUID();
 
   await env.DB.prepare(
     "INSERT INTO site_twitch_connections " +
@@ -229,6 +228,7 @@ export async function exchangeTwitchCode(
     "last_validated_at,updated_at,refresh_lock_token,refresh_lock_until) " +
     "VALUES (?,?,?,?,?,?,?,?,?,?,?,'connected',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,NULL,NULL) " +
     "ON CONFLICT(site_id) DO UPDATE SET " +
+    "id=excluded.id," +
     "connected_by_user_id=excluded.connected_by_user_id,broadcaster_id=excluded.broadcaster_id,broadcaster_login=excluded.broadcaster_login," +
     "access_token_ciphertext=excluded.access_token_ciphertext,access_token_iv=excluded.access_token_iv," +
     "refresh_token_ciphertext=excluded.refresh_token_ciphertext,refresh_token_iv=excluded.refresh_token_iv," +

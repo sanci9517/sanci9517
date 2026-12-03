@@ -118,5 +118,93 @@
     "productionR2Mutations": 0,
     "billingInvoiceRead": "UNVERIFIED",
     "cloudflareBuildMinutesLimit": "has_reached_build_minutes_limit=false (read-only GET); billing invoice total remains UNVERIFIED"
+  },
+  "diagnosticFollowUp": {
+    "observedAt": "2026-12-03T13:42:07Z",
+    "productionReadOnlyRecheck": {
+      "database": "sanci9517-db",
+      "queries": [
+        {
+          "sql": "SELECT site_id,broadcaster_id,broadcaster_login,status,scopes_json,last_validated_at,updated_at FROM site_twitch_connections WHERE site_id = ? ORDER BY updated_at DESC LIMIT 1",
+          "rowsRead": 1,
+          "rowsWritten": 0,
+          "changes": 0,
+          "changedDatabase": false
+        },
+        {
+          "sql": "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 5",
+          "rowsRead": 5,
+          "rowsWritten": 0,
+          "changes": 0,
+          "changedDatabase": false
+        },
+        {
+          "sql": "PRAGMA quick_check",
+          "result": "ok",
+          "rowsRead": 1680,
+          "rowsWritten": 0,
+          "changes": 0,
+          "changedDatabase": false
+        }
+      ],
+      "connection": {
+        "siteId": "site-default",
+        "broadcasterId": "1144260301",
+        "login": "sanci9517",
+        "status": "connected",
+        "scopes": [
+          "channel:manage:schedule",
+          "channel:read:subscriptions",
+          "moderator:read:followers"
+        ],
+        "lastValidatedAt": "2026-12-03 13:17:45"
+      },
+      "databaseSizeBytes": 8450048
+    },
+    "diagnosis": {
+      "productionEndpointAggregate": "Previous privacy-safe Observability aggregate showed 15/15 GET /api/integrations/twitch/insights responses as HTTP 200; request body/provider response status is not logged, so this does not prove a successful Helix metric.",
+      "confirmedIssue": "The endpoint response contract hid Helix 401/403/429 and invalid JSON/schema behind the same unavailable status. The isolate-local insights cache was keyed by site/broadcaster/scope booleans, so a same-scope OAuth relink could reuse an old provider-denial snapshot.",
+      "actualHelixFailureStatus": "UNVERIFIED; the safe production route did not log or expose provider response bodies/statuses."
+    },
+    "runtimeChanges": [
+      "Map Helix aggregate 401, 403, and 429 to safe authorization_failed, access_denied, and rate_limited statuses; malformed aggregate JSON/schema maps to invalid_response; no provider body, user identities, or token is returned.",
+      "Rotate the site Twitch connection ID on OAuth relink and use that opaque generation only in the isolate-local insights cache key, preventing a prior same-scope denial from masking freshly authorized data.",
+      "Render safe Hungarian troubleshooting text for those statuses in the Admin Integrations panel."
+    ],
+    "checks": {
+      "focusedTwitchAfterFinalChanges": "PASS (4/4 files: insights core, route, OAuth lifecycle, site ownership)",
+      "integrationsUnitRouteBeforeFinalSharedStatusHelper": "PASS (13/13 test files); final helper/OAuth cache changes separately passed focused 4/4 files",
+      "integrationBrowserLocal": "BLOCKED; /usr/bin/chromium SIGTRAP with crashpad setsockopt: Operation not permitted; browser test cannot be certified locally in this environment",
+      "typecheck": "PASS (npm run typecheck)",
+      "migrationSafetyGate": "PASS (npm run test:web013:migration-gate)",
+      "canonicalPlan": "PASS (13 files; complete master file; active cursor intact)",
+      "planContract": "PASS (17/17)",
+      "featureTraceability": "PASS (396/396 after canonical generator rebuild)",
+      "activePlanPoint": "PASS (77.44.7.D remains the canonical next item; D-06 remains open)",
+      "javascriptParse": "PASS (node --check public/admin-integrations.js)",
+      "wranglerDryRun": "PASS (Wrangler 4.130.0 exit 0; 285 public assets; 845.07 KiB / 206.34 KiB gzip; no publish)",
+      "diffCheck": "PASS",
+      "release": "NOT DONE; waiting for normal fast-forward push, exact-SHA checks, automatic deploy:safe, production health and changed-asset SHA verification."
+    },
+    "currentProduction": {
+      "deploymentId": "4165e289-44c6-42db-bf03-e225cb649937",
+      "workerVersionId": "010698d5-b87a-464a-98ed-0f5871617672",
+      "trafficPercent": 100,
+      "note": "Read-only Cloudflare deployment API GET during this work session; the deployed version predates the diagnostic/cache fix."
+    },
+    "cost": {
+      "newPaidServices": 0,
+      "newDependencies": 0,
+      "productionD1Writes": 0,
+      "productionMigrations": 0,
+      "productionR2Mutations": 0,
+      "billingInvoiceRead": "UNVERIFIED"
+    },
+    "candidateSourceSha256": {
+      "src/core/twitch-insights.ts": "d6209dddc4a678408e666199eecdf0af152d11a4d02fcb4cb3f57e5442d4f526",
+      "src/core/twitch-oauth.ts": "ccbe02a1233831c83670582fcaef7e322d9b7faf9f4fcedcdf4daf6fa0ca76d0",
+      "src/routes/integrations/social.ts": "0948a3747ee2defb0361e39bfb3ccbbbc35837d77a3f67439aa32c0e2f62f117",
+      "public/admin-integrations.js": "0645464a1a37fce42f9641531276e099585e04ba5969af075751754abe33e57e"
+    }
   }
 }

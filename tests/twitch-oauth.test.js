@@ -375,7 +375,7 @@ test('Twitch OAuth stores one site-owned connection while retaining initiator-bo
   const state = 'site-owned-twitch-state';
   const stateHash = await hashTwitchOAuthState(state);
   const calls = [];
-  let connection = null;
+  let connection = { id: 'existing-site-connection' };
   let consumed = false;
   const DB = {
     prepare(sql) {
@@ -418,6 +418,8 @@ test('Twitch OAuth stores one site-owned connection while retaining initiator-bo
   };
   try {
     const id = await exchangeTwitchCode(new Request('https://example.test/api/integrations/twitch/callback'), env, 'authorization-code', state, USER_ID, SITE_ID);
+    assert.notEqual(id, 'existing-site-connection', 'a reauthorized credential set gets a new connection generation');
+    assert.match(calls.find(call => call.type === 'run' && call.sql.startsWith('INSERT INTO site_twitch_connections')).sql, /id=excluded\.id/);
     assert.equal(connection?.id, id);
     assert.equal(connection?.siteId, SITE_ID);
     assert.equal(connection?.connectedByUserId, USER_ID, 'the actor remains audit-only metadata');

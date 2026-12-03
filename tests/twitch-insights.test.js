@@ -3,7 +3,7 @@ import test from 'node:test';
 import { createTwitchInsightsReader, TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, TWITCH_INSIGHTS_REQUEST_BUDGET } from '../src/core/twitch-insights.ts';
 
 const input = (overrides = {}) => ({
-  clientId: 'fixture-client', clientSecret: 'fixture-secret', siteId: 'site-a', broadcasterId: '12345',
+  clientId: 'fixture-client', clientSecret: 'fixture-secret', siteId: 'site-a', connectionId: 'connection-generation-1', broadcasterId: '12345',
   followerAccess: { status: 'available', accessToken: 'user-token-secret' },
   subscriptionAccess: { status: 'available', accessToken: 'user-token-secret' }, ...overrides
 });
@@ -13,6 +13,7 @@ test('Twitch insights project canonical live data, five recent VODs and follower
   const calls = [];
   let time = Date.parse('2026-12-03T10:00:00.000Z');
   let failing = false;
+  let subscriptionTotal = 8;
   const reader = createTwitchInsightsReader({ now: () => time, fetchImpl: async (target, init) => {
     const url = new URL(String(target)); calls.push({ url, init });
     if (failing && url.hostname === 'api.twitch.tv') return new Response('', { status: 503 });
@@ -23,7 +24,7 @@ test('Twitch insights project canonical live data, five recent VODs and follower
       { id: '123456789', user_id: '12345', title: 'Második', view_count: 79, created_at: '2026-12-01T09:00:00Z', duration: '1h', thumbnail_url: 'https://evil.example/track.jpg' }
     ] });
     if (url.pathname.endsWith('/followers')) return response({ total: 25, data: [{ user_id: 'private-user-id', user_login: 'private-login', user_name: 'Private Person' }] });
-    if (url.pathname.endsWith('/subscriptions')) return response({ total: 8, data: [{ user_id: 'private-subscriber-id', user_login: 'private-subscriber', user_name: 'Private Subscriber' }] });
+    if (url.pathname.endsWith('/subscriptions')) return response({ total: subscriptionTotal, data: [{ user_id: 'private-subscriber-id', user_login: 'private-subscriber', user_name: 'Private Subscriber' }] });
     throw new Error(`Unexpected provider request ${url}`);
   } });
 
@@ -54,6 +55,10 @@ test('Twitch insights project canonical live data, five recent VODs and follower
 
   assert.deepEqual(await reader.read(input()), result, 'fresh cache avoids extra API calls');
   assert.equal(calls.length, 5);
+  subscriptionTotal = 9;
+  const relinked = await reader.read(input({ connectionId: 'connection-generation-2' }));
+  assert.equal(relinked.subscriptions.total, 9, 'same site/broadcaster/scopes after OAuth relink must not reuse the previous connection cache');
+  assert.equal(calls.length, 9, 'new OAuth connection generation fetches a fresh insight snapshot while reusing the app token');
   failing = true;
   time += 60_001;
   const stale = await reader.read(input());
@@ -81,6 +86,39 @@ test('public live/VOD statistics work without follower authorization and do not 
   assert.deepEqual(result.subscriptions, { status: 'permission_required', total: null });
   assert.equal(paths.some(path => path.endsWith('/followers')), false);
   assert.equal(paths.some(path => path.endsWith('/subscriptions')), false);
+});
+
+test('Twitch aggregate failures retain only a safe diagnostic category', async () => {
+  const cases = [
+    { status: 401, expected: 'authorization_failed' },
+    { status: 403, expected: 'access_denied' },
+    { status: 429, expected: 'rate_limited' },
+    { status: 503, expected: 'unavailable' },
+    { status: 200, body: { total: '8', message: 'provider-private-detail' }, expected: 'invalid_response' }
+  ];
+  for (const [index, scenario] of cases.entries()) {
+    const reader = createTwitchInsightsReader({ fetchImpl: async target => {
+      const url = new URL(String(target));
+      if (url.hostname === 'id.twitch.tv') return response({ access_token: 'app-token', expires_in: 3600, token_type: 'bearer' });
+      if (url.pathname.endsWith('/streams')) return response({ data: [] });
+      if (url.pathname.endsWith('/videos')) return response({ data: [] });
+      if (url.pathname.endsWith('/followers')) {
+        return scenario.body
+          ? Response.json(scenario.body, { status: scenario.status })
+          : new Response(JSON.stringify({ message: 'provider-private-detail' }), { status: scenario.status });
+      }
+      if (url.pathname.endsWith('/subscriptions')) {
+        return scenario.body
+          ? Response.json(scenario.body, { status: scenario.status })
+          : new Response(JSON.stringify({ message: 'provider-private-detail' }), { status: scenario.status });
+      }
+      throw new Error(`Unexpected aggregate diagnostic request: ${url}`);
+    } });
+    const result = await reader.read(input({ siteId: `diagnostic-${index}` }));
+    assert.deepEqual(result.followers, { status: scenario.expected, total: null });
+    assert.deepEqual(result.subscriptions, { status: scenario.expected, total: null });
+    assert.doesNotMatch(JSON.stringify(result), /provider-private-detail|user-token-secret|app-token/);
+  }
 });
 
 test('malformed or foreign VOD rows fail closed and arbitrary broadcaster ids are rejected before fetch', async () => {

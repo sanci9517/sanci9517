@@ -145,17 +145,25 @@
         wrapper.append(element("dt", "", label), element("dd", "", value));
         summary.append(wrapper);
       };
+      const aggregateFailure = (status) => {
+        if (status === "permission_required") return "Külön Twitch-engedély szükséges.";
+        if (status === "authorization_failed") return "A Twitch elutasította a felhasználói tokent (401). Ellenőrizd a kapcsolt fiókot, és ha kell, engedélyezd újra a Twitch-statisztikákat.";
+        if (status === "access_denied") return "A Twitch megtagadta az adat-hozzáférést (403). Ellenőrizd a fiók jogosultságát és a kért Twitch-engedélyt.";
+        if (status === "rate_limited") return "A Twitch átmenetileg korlátozta a lekérést (429). Próbáld meg később.";
+        if (status === "invalid_response") return "A Twitch hibás adatválaszt adott; próbáld meg később.";
+        return "A Twitch-adat most nem érhető el. Próbáld meg később.";
+      };
       pair("Élő állapot", liveValue);
       if (data?.followers?.status === "available" && Number.isSafeInteger(data.followers.total)) {
         pair("Követők", Number(data.followers.total).toLocaleString("hu-HU"));
       } else if (data?.followers?.status === "permission_required") {
         pair("Követők", "Külön Twitch-engedély szükséges.");
-      } else pair("Követők", "A Twitch nem adta vissza az adatot.");
+      } else pair("Követők", aggregateFailure(data?.followers?.status));
       if (data?.subscriptions?.status === "available" && Number.isSafeInteger(data.subscriptions.total)) {
         pair("Feliratkozók", Number(data.subscriptions.total).toLocaleString("hu-HU"));
       } else if (data?.subscriptions?.status === "permission_required") {
         pair("Feliratkozók", "Külön Twitch-engedély szükséges.");
-      } else pair("Feliratkozók", "A Twitch nem adta vissza az adatot.");
+      } else pair("Feliratkozók", aggregateFailure(data?.subscriptions?.status));
       const items = Array.isArray(data?.videos?.items) ? data.videos.items : [];
       if (!items.length) {
         videos.append(element("p", "card-help", data?.videos?.status === "empty" ? "Még nincs nyilvánosan listázott archív adás." : "A VOD-lista most nem érhető el."));

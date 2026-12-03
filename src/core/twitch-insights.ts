@@ -14,6 +14,14 @@ const FOLLOWERS_URL = "https://api.twitch.tv/helix/channels/followers";
 const SUBSCRIPTIONS_URL = "https://api.twitch.tv/helix/subscriptions";
 export const TWITCH_FOLLOWER_READ_SCOPE = "moderator:read:followers";
 export const TWITCH_SUBSCRIPTION_READ_SCOPE = "channel:read:subscriptions";
+export type TwitchAggregateStatus =
+  | "available"
+  | "permission_required"
+  | "authorization_failed"
+  | "access_denied"
+  | "rate_limited"
+  | "invalid_response"
+  | "unavailable";
 
 type Credentials = Pick<Env, "TWITCH_CLIENT_ID" | "TWITCH_CLIENT_SECRET">;
 export type TwitchFollowerAccess =
@@ -35,14 +43,14 @@ export type TwitchInsights = {
   observedAt: string | null;
   live: { status: "live" | "not_listed" | "unavailable"; viewerCount: number | null; title: string | null; category: string | null; startedAt: string | null };
   videos: { status: "available" | "empty" | "unavailable"; items: TwitchInsightVideo[]; viewsTotal: number | null };
-  followers: { status: "available" | "permission_required" | "unavailable"; total: number | null };
-  subscriptions: { status: "available" | "permission_required" | "unavailable"; total: number | null };
+  followers: { status: TwitchAggregateStatus; total: number | null };
+  subscriptions: { status: TwitchAggregateStatus; total: number | null };
 };
 type Snapshot = Omit<TwitchInsights, "freshness" | "observedAt"> & { sampledAt: number };
 type CacheEntry = { snapshot: Snapshot | null; inFlight: boolean; retryAt: number };
 type Token = { clientId: string; value: string; expiresAt: number };
 export type TwitchInsightsReader = {
-  read(input: { clientId: string; clientSecret: string; siteId: string; broadcasterId: string; followerAccess: TwitchFollowerAccess; subscriptionAccess: TwitchSubscriptionAccess }): Promise<TwitchInsights>;
+  read(input: { clientId: string; clientSecret: string; siteId: string; connectionId?: string; broadcasterId: string; followerAccess: TwitchFollowerAccess; subscriptionAccess: TwitchSubscriptionAccess }): Promise<TwitchInsights>;
 };
 
 const unavailable: TwitchInsights = {
@@ -60,6 +68,12 @@ function safeText(value: unknown, max: number): string | null {
 }
 function safeCount(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+function aggregateFailureStatus(httpStatus: number): TwitchAggregateStatus {
+  if (httpStatus === 401) return "authorization_failed";
+  if (httpStatus === 403) return "access_denied";
+  if (httpStatus === 429) return "rate_limited";
+  return "unavailable";
 }
 function safeDate(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 40) return null;
@@ -185,27 +199,31 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
     if (access.status === "permission_required") return { status: "permission_required", total: null };
     if (access.status !== "available" || !/^[A-Za-z0-9_.-]{1,2048}$/.test(access.accessToken) || !takeCall()) return unavailable.followers;
     const url = new URL(FOLLOWERS_URL); url.searchParams.set("broadcaster_id", broadcasterId); url.searchParams.set("moderator_id", broadcasterId); url.searchParams.set("first", "1");
+    let response: Response;
     try {
-      const response = await fetchImpl(url.toString(), { method: "GET", redirect: "error", headers: { "Client-Id": clientId, Authorization: `Bearer ${access.accessToken}` }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-      if (!response.ok) return unavailable.followers;
-      const body = await response.json() as unknown;
-      if (!body || typeof body !== "object" || Array.isArray(body) || !safeCount((body as Record<string, unknown>).total)) return unavailable.followers;
-      // Do not read, retain, or return the endpoint's follower identity array.
-      return { status: "available", total: (body as { total: number }).total };
+      response = await fetchImpl(url.toString(), { method: "GET", redirect: "error", headers: { "Client-Id": clientId, Authorization: `Bearer ${access.accessToken}` }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     } catch { return unavailable.followers; }
+    if (!response.ok) return { status: aggregateFailureStatus(response.status), total: null };
+    let body: unknown;
+    try { body = await response.json() as unknown; } catch { return { status: "invalid_response", total: null }; }
+    if (!body || typeof body !== "object" || Array.isArray(body) || !safeCount((body as Record<string, unknown>).total)) return { status: "invalid_response", total: null };
+    // Do not read, retain, or return the endpoint's follower identity array.
+    return { status: "available", total: (body as { total: number }).total };
   }
   async function readSubscriptions(clientId: string, broadcasterId: string, access: TwitchSubscriptionAccess): Promise<TwitchInsights["subscriptions"]> {
     if (access.status === "permission_required") return { status: "permission_required", total: null };
     if (access.status !== "available" || !/^[A-Za-z0-9_.-]{1,2048}$/.test(access.accessToken) || !takeCall()) return unavailable.subscriptions;
     const url = new URL(SUBSCRIPTIONS_URL); url.searchParams.set("broadcaster_id", broadcasterId); url.searchParams.set("first", "1");
+    let response: Response;
     try {
-      const response = await fetchImpl(url.toString(), { method: "GET", redirect: "error", headers: { "Client-Id": clientId, Authorization: `Bearer ${access.accessToken}` }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-      if (!response.ok) return unavailable.subscriptions;
-      const body = await response.json() as unknown;
-      if (!body || typeof body !== "object" || Array.isArray(body) || !safeCount((body as Record<string, unknown>).total)) return unavailable.subscriptions;
-      // The response contains subscriber identities; expose only its aggregate total.
-      return { status: "available", total: (body as { total: number }).total };
+      response = await fetchImpl(url.toString(), { method: "GET", redirect: "error", headers: { "Client-Id": clientId, Authorization: `Bearer ${access.accessToken}` }, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
     } catch { return unavailable.subscriptions; }
+    if (!response.ok) return { status: aggregateFailureStatus(response.status), total: null };
+    let body: unknown;
+    try { body = await response.json() as unknown; } catch { return { status: "invalid_response", total: null }; }
+    if (!body || typeof body !== "object" || Array.isArray(body) || !safeCount((body as Record<string, unknown>).total)) return { status: "invalid_response", total: null };
+    // The response contains subscriber identities; expose only the aggregate total.
+    return { status: "available", total: (body as { total: number }).total };
   }
   return { async read(input) {
     if (!credential(input.clientId) || !input.siteId || input.siteId.length > 180 || !/^\d{1,32}$/.test(input.broadcasterId)) return unavailable;
@@ -213,7 +231,11 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
     for (const [key, entry] of cache) if (!entry.inFlight && entry.retryAt <= time && (!entry.snapshot || time - entry.snapshot.sampledAt > TWITCH_INSIGHTS_STALE_MS)) cache.delete(key);
     const followerKey = input.followerAccess.status === "available" ? "enabled" : input.followerAccess.status;
     const subscriptionKey = input.subscriptionAccess.status === "available" ? "enabled" : input.subscriptionAccess.status;
-    const key = JSON.stringify([input.clientId, input.siteId, input.broadcasterId, followerKey, subscriptionKey]);
+    // A site may reauthorize the same broadcaster with the same scopes. Keep
+    // that new credential generation from inheriting a cached 401/403 snapshot.
+    // The opaque connection ID is safe to use as an isolate-local cache key; no
+    // access token or provider response body is retained here.
+    const key = JSON.stringify([input.clientId, input.siteId, input.connectionId ?? "", input.broadcasterId, followerKey, subscriptionKey]);
     let entry = cache.get(key);
     if (entry?.snapshot && time >= entry.snapshot.sampledAt && time - entry.snapshot.sampledAt < TWITCH_INSIGHTS_FRESH_MS) return asResult(entry.snapshot, time, false);
     if (entry?.inFlight || entry && time < entry.retryAt || inFlight >= MAX_IN_FLIGHT) return asResult(entry?.snapshot ?? null, time, true);

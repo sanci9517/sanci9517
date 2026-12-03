@@ -42,6 +42,7 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     SITE_MEMBERSHIP_ENFORCEMENT: 'disabled', TWITCH_CLIENT_ID: CLIENT, TWITCH_CLIENT_SECRET: SECRET, TWITCH_TOKEN_ENCRYPTION_KEY: ENCRYPTION
   };
   const requests = [];
+  let subscriptionDenied = true;
   const oldFetch = globalThis.fetch;
   globalThis.fetch = async (target, init) => {
     const url = new URL(String(target)); requests.push({ url, init });
@@ -49,7 +50,9 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     if (url.pathname.endsWith('/streams')) return Response.json({ data: [] });
     if (url.pathname.endsWith('/videos')) return Response.json({ data: [] });
     if (url.pathname.endsWith('/followers')) return Response.json({ total: 14, data: [{ user_id: 'private-id', user_login: 'private-login', user_name: 'Private Person' }] });
-    if (url.pathname.endsWith('/subscriptions')) return Response.json({ total: 3, data: [{ user_id: 'private-subscriber-id', user_login: 'private-subscriber', user_name: 'Private Subscriber' }] });
+    if (url.pathname.endsWith('/subscriptions')) return subscriptionDenied
+      ? Response.json({ message: 'provider-private-detail' }, { status: 403 })
+      : Response.json({ total: 3, data: [{ user_id: 'private-subscriber-id', user_login: 'private-subscriber', user_name: 'Private Subscriber' }] });
     throw new Error('Unexpected Twitch API URL');
   };
   try {
@@ -83,7 +86,7 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     assert.equal(withScope.status, 200);
     payload = await withScope.json();
     assert.deepEqual(payload.data.followers, { status: 'available', total: 14 });
-    assert.deepEqual(payload.data.subscriptions, { status: 'available', total: 3 });
+    assert.deepEqual(payload.data.subscriptions, { status: 'access_denied', total: null });
     assert.doesNotMatch(JSON.stringify(payload), /private-id|private-login|Private Person|private-subscriber-id|private-subscriber|Private Subscriber|stored-user-token|server-app-token|route-secret/);
     const followerRequest = requests.find(call => call.url.pathname.endsWith('/followers'));
     assert.equal(followerRequest.init.headers.Authorization, `Bearer ${ACCESS}`);
@@ -95,6 +98,15 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     assert.equal(subscriptionRequest.url.searchParams.get('first'), '1');
     assert.equal(payload.data.live.status, 'not_listed');
     assert.equal(payload.data.videos.status, 'empty');
+
+    subscriptionDenied = false;
+    db.prepare('UPDATE site_twitch_connections SET id=? WHERE id=?').run('twitch-relinked', 'twitch-1');
+    const afterRelink = await socialProviderRoute(makeRequest('admin'), env, 'twitch', 'insights');
+    payload = await afterRelink.json();
+    assert.deepEqual(payload.data.subscriptions, { status: 'available', total: 3 },
+      'reauthorizing the same broadcaster with the same scopes must invalidate cached provider denial');
+    assert.equal(requests.filter(call => call.url.pathname.endsWith('/subscriptions')).length, 2);
+    assert.doesNotMatch(JSON.stringify(payload), /provider-private-detail|stored-user-token|server-app-token|route-secret/);
   } finally { globalThis.fetch = oldFetch; }
 });
 

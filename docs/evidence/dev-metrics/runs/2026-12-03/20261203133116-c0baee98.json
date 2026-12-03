@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261203133116-c0baee98",
+  "task": "INT-007-Twitch-subscription-insights",
+  "trigger": "manual",
+  "started_at": "2026-12-03T13:31:16.162Z",
+  "finished_at": "2026-12-03T13:43:42.276Z",
+  "wall_seconds": 746,
+  "paused_seconds": 0,
+  "measured_seconds": 746,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Fixed Twitch OAuth reauthorization cache invalidation and surfaced privacy-safe Helix error categories; focused tests, typecheck, canonical checks and Wrangler dry-run pass; local Chromium is blocked.",
+  "evidence": [
+    "docs/evidence/twitch-admin-subscriptions-2026-12-03.json",
+    "docs/evidence/dev-metrics/interrupted/2026-12-03/20261203132335-6651a53d.json"
+  ],
+  "checks": "focused Twitch 4/4 test files PASS; typecheck PASS; migration safety PASS; plan 17/17 PASS; canonical/traceability/cursor PASS; local Chromium BLOCKED; Wrangler dry-run PASS; release pending",
+  "started_revision": "a075fbf9fa8c4685b1268f7989c3ede5556be544",
+  "finished_revision": "a075fbf9fa8c4685b1268f7989c3ede5556be544",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

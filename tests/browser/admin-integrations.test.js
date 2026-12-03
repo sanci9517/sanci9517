@@ -16,6 +16,13 @@ test("the integrations admin center scopes actions, status and provider errors w
   const dialogs = [];
   const networkStub = `
     window.__integrationCalls = [];
+    window.__insightsPayload = {
+      freshness: 'fresh', observedAt: '2026-12-03T03:00:00.000Z',
+      live: { status: 'live', viewerCount: 1234, title: '<svg onload=alert(1)> élő cím', category: 'Just Chatting', startedAt: null },
+      videos: { status: 'available', viewsTotal: 42, items: [{ id: '123456789', title: '<img src=x onerror=alert(1)> VOD', url: 'https://www.twitch.tv/videos/123456789', thumbnailUrl: 'https://static-cdn.jtvnw.net/thumb-320x180.jpg', views: 42, duration: '1h2m', createdAt: '2026-12-02T03:00:00.000Z' }] },
+      followers: { status: 'permission_required', total: null },
+      subscriptions: { status: 'permission_required', total: null }
+    };
     window.fetch = async (input, init = {}) => {
       const url = new URL(typeof input === 'string' ? input : input.url, 'https://creator.example.test');
       window.__integrationCalls.push({ method: init.method || 'GET', path: url.pathname, origin: init.headers?.Origin || null });
@@ -27,13 +34,7 @@ test("the integrations admin center scopes actions, status and provider errors w
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
-      if (url.pathname === '/api/integrations/twitch/insights' && (init.method || 'GET') === 'GET') return json({ ok: true, data: {
-        freshness: 'fresh', observedAt: '2026-12-03T03:00:00.000Z',
-        live: { status: 'live', viewerCount: 1234, title: '<svg onload=alert(1)> élő cím', category: 'Just Chatting', startedAt: null },
-        videos: { status: 'available', viewsTotal: 42, items: [{ id: '123456789', title: '<img src=x onerror=alert(1)> VOD', url: 'https://www.twitch.tv/videos/123456789', thumbnailUrl: 'https://static-cdn.jtvnw.net/thumb-320x180.jpg', views: 42, duration: '1h2m', createdAt: '2026-12-02T03:00:00.000Z' }] },
-        followers: { status: 'permission_required', total: null },
-        subscriptions: { status: 'permission_required', total: null }
-      } });
+      if (url.pathname === '/api/integrations/twitch/insights' && (init.method || 'GET') === 'GET') return json({ ok: true, data: window.__insightsPayload });
       if (url.pathname.startsWith('/api/integrations/') && init.method === 'POST') return json({ ok: false, error: { code: 'PROVIDER_OFFLINE' } }, 502);
       if (url.pathname === '/api/auth/logout') return new Response(null, { status: 204 });
       return json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
@@ -66,6 +67,11 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.match(await page.locator("#providers").innerText(), /Tárolásra vár/);
   assert.match(await page.locator("#providers").innerText(), /INTEGRATIONS_TOKEN_ENCRYPTION_KEY/);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+  await page.evaluate(() => { window.__insightsPayload.subscriptions = { status: "access_denied", total: null }; });
+  await page.getByRole("button", { name: "Statisztika frissítése" }).click();
+  await page.getByText(/A Twitch megtagadta az adat-hozzáférést \(403\)/u).waitFor();
+  assert.doesNotMatch(await page.locator(".twitch-insights").innerText(), /provider-private-detail|user-token-secret|app-token/u);
 
   await page.getByRole("button", { name: "Kapcsolat ellenőrzése" }).click();
   await page.getByText("Twitch: az ellenőrzés nem sikerült. A kapcsolat ettől nem lett automatikusan leválasztva.").waitFor();

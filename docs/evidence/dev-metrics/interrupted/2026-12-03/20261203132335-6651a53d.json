@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261203132335-6651a53d",
+  "task": "INT-007-Twitch-subscription-insights",
+  "trigger": "manual",
+  "started_at": "2026-12-03T13:23:35.988Z",
+  "abandoned_at": "2026-12-03T13:31:16.103Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Prior resumed Twitch diagnostic block was interrupted; preserve null duration and continue verification in the current block.",
+  "started_revision": "a075fbf9fa8c4685b1268f7989c3ede5556be544",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

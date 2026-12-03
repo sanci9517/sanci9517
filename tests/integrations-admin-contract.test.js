@@ -35,6 +35,10 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(ui, /moderator:read:followers/);
   assert.match(ui, /Twitch-statisztikák engedélyezése/);
   assert.match(ui, /channel:read:subscriptions/);
+  assert.match(ui, /authorization_failed/);
+  assert.match(ui, /access_denied/);
+  assert.match(ui, /rate_limited/);
+  assert.match(ui, /invalid_response/);
   assert.match(ui, /scope: "A platform nem adott meg minden szükséges/);
   assert.doesNotMatch(route, /searchParams\.set\("error"/);
 });
