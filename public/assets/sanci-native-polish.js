@@ -1,5 +1,7 @@
 /* Presentation for the opted-in, editable SANCI blocks. No new source of
  * content: names and destinations stay in the published Page Model. */
+import {enhanceSanciJournal} from "./sanci-journal.js?v=1";
+
 const scopes={
  home:'SANCI DARK DEPTH · Főoldal',
  twitch:'SANCI DARK DEPTH · Twitch',
@@ -48,6 +50,7 @@ const primary=new Set(['Twitch-adások','Megnézem a Twitch-csatornát','Megnéz
 const youtubeNames=['Videók','Shorts','Teljes adások'];
 const youtubePaths=['/videos','/shorts','/streams'].map(path=>'https://www.youtube.com/@sanci9517vod'+path);
 const active=new WeakMap();
+const journalSelections=new WeakMap();
 
 export function editionPageForSanciSlug(slug){
  if(articleRoutes.has(slug))return 'article';
@@ -121,10 +124,16 @@ export function decorateSanciNative(canvas,page,{slug,enabled=false}={}){
    title.replaceChildren('Egy kör ',last);
   }
  }
- if(slug==='hirek')for(const card of root.querySelectorAll('[data-dd-role="journal-card"]')){
-  const links=card.querySelectorAll('a[href]');
-  const target=links.length===1?links[0].getAttribute('href'):'';
-  if(target?.startsWith('/p/')&&articleRoutes.has(target.slice(3)))card.dataset.ddOpenCard='1';
+ if(slug==='hirek'){
+  for(const card of root.querySelectorAll('[data-dd-role="journal-card"]')){
+   const links=card.querySelectorAll('a[href]');
+   const target=links.length===1?links[0].getAttribute('href'):'';
+   if(target?.startsWith('/p/')&&articleRoutes.has(target.slice(3)))card.dataset.ddOpenCard='1';
+  }
+  const selection=journalSelections.get(canvas)||{topic:'all'};
+  journalSelections.set(canvas,selection);
+  const release=enhanceSanciJournal(root,selection);
+  if(release)active.set(canvas,release);
  }
  if(slug==='twitch')for(const card of root.querySelectorAll('[data-dd-role="clip"]')){
   const link=card.querySelector('a[href]');

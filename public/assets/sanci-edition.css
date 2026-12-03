@@ -90,3 +90,17 @@ body[data-sanci-native-page] #content-canvas{background-color:#111015!important}
 [data-dd-role="journal-fresh-grid"]{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:14px!important}
 [data-dd-role="journal-fresh-grid"] [data-dd-role="journal-card"]{border-top-color:#ff6277!important;background:radial-gradient(ellipse at top right,#57304280,transparent 71%),#1c1720!important}
 @media(max-width:730px){[data-dd-role="journal-fresh-grid"]{grid-template-columns:1fr!important}}
+
+/* These controls only exist when the published Napló supports filtering. */
+[data-dd-root="hirek"] .dd-journal-filters{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:12px clamp(10px,2vw,18px);background:#19171e;border:1px solid #55434f;border-radius:12px}
+[data-dd-root="hirek"] .dd-journal-controls{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+[data-dd-root="hirek"] .dd-journal-controls button{appearance:none;min-height:44px;padding:6px clamp(9px,1.3vw,16px);border:1px solid #665663;border-radius:8px;background:#201b24;color:var(--edition-text);font:inherit;font-size:.875rem;font-weight:650;line-height:1.2;cursor:pointer;transition:background .16s ease,border-color .16s ease}
+[data-dd-root="hirek"] .dd-journal-controls button:hover{border-color:var(--edition-red)}
+[data-dd-root="hirek"] .dd-journal-controls button[aria-pressed="true"]{border-color:var(--edition-red);background:#492331;color:#fff6f8}
+[data-dd-root="hirek"] .dd-journal-controls button:focus-visible{outline:2px solid #fff6f8;outline-offset:2px}
+[data-dd-root="hirek"] .dd-journal-count{color:var(--edition-soft);font-size:.875rem;font-variant-numeric:tabular-nums}
+[data-dd-root="hirek"] [data-dd-role^="journal-"][hidden]{display:none!important}
+@media(min-width:731px){
+ [data-dd-root="hirek"][data-dd-journal-filtered] [data-dd-role="journal-grid"]{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(prefers-reduced-motion:reduce){[data-dd-root="hirek"] .dd-journal-controls button{transition:none}}

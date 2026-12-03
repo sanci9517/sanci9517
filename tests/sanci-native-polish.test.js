@@ -24,7 +24,7 @@ test('polish is published-only, has static fallbacks, and respects motion prefer
  assert.match(renderer,/decorateSanciNative\(canvas,page,\{slug,enabled:!preview&&document.body.dataset.sanciShell==='1'\}\)/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
  assert.match(css,/a\[data-dd-inactive\]/);
- assert.match(get('public/visual-page.html'),/page-renderer\.js\?v=20261203-integrations-tiktok-player-v1&amp;brand=3/);
+ assert.match(get('public/visual-page.html'),/page-renderer\.js\?v=20261203-integrations-tiktok-player-v1&amp;brand=4/);
 });
 
 test('supporting pages opt in individually and article roles do not spill onto other routes',()=>{
@@ -37,4 +37,15 @@ test('supporting pages opt in individually and article roles do not spill onto o
  assert.equal(roleForSanciNode({type:'section',name:'Cikkszakasz 1'},'naplo-harom-fortnite-kor'),'story-section');
  assert.equal(roleForSanciNode({type:'section',name:'Cikkszakasz 1'},'tiktok'),'');
  assert.equal(roleForSanciNode({type:'section',name:'Adásrend. · fejléc'},'schedule'),'edition-intro');
+});
+
+test('Napló filter metadata is an exact allowlist of public article destinations',async()=>{
+ const {journalTopicForPath}=await import('../public/assets/sanci-journal.js');
+ assert.equal(journalTopicForPath('/p/naplo-fortnite-duo-kommunikacio'),'games');
+ assert.equal(journalTopicForPath('/p/naplo-hearthstone-elso-korok/'),'games');
+ assert.equal(journalTopicForPath('/p/naplo-stream-inditas-elott'),'studio');
+ for(const path of [undefined,'https://other.example/p/naplo-stream-inditas-elott','/p/naplo-ismeretlen','/p/hirek','/p/naplo-egyetlen-jelenet?preview=1']){
+  assert.equal(journalTopicForPath(path),'');
+ }
+ assert.match(get('public/assets/sanci-edition.css'),/\[data-dd-role\^="journal-"\]\[hidden\]\{display:none!important\}/);
 });
