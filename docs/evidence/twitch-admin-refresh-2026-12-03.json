@@ -64,7 +64,7 @@
     "typecheck": "PASS (npm run typecheck)",
     "javascriptParse": "PASS (node --check public/admin-integrations.js)",
     "migrationSafetyGate": "PASS (node scripts/web013-migration-safety-gate.mjs; deploy:safe does not apply migrations)",
-    "canonicalPlanAndTraceability": "PASS (13 canonical plan files; 17/17 plan contract; 396/396 traceability after regenerating current fingerprints for page-renderer.js and the changed admin-integrations.js; current cursor unchanged)",
+    "canonicalPlanAndTraceability": "PASS after merging the already verified SANCI homepage release: one complete 13-file master, 17/17 plan contract, regenerated 396/396 crosswalk (including the new page-renderer.js source fingerprint), active cursor 77.44.7.D; functional acceptance remains NOT CERTIFIED.",
     "planContract": "PASS (17/17)",
     "activePlanPoint": "PASS (77.44.7.D remains the canonical cursor)",
     "workerSourceSmokeContract": "PASS (5/5 tests)",
@@ -72,8 +72,9 @@
     "gitDiffCheck": "PASS",
     "hostedExactShaCI": "PARTIAL / overall run 47131328417: 5 of 6 workflows passed; Editor Core run 47131328036 failed only at tests/browser/admin-integrations.test.js because old strict locators assumed one VOD image/title after the clips list was added. The Twitch Integration Check and canonical-plan workflows passed.",
     "exactShaProductionSmoke": "PASS GitHub run 47131328193/job 144341519971 for source b236405030b907b925b965f0658670f3b3e80a12; final health HTTP 200 and all exact changed public source hashes matched.",
-    "browserHarnessFollowup": "PASS locally: corrected VOD-vs-clips locators, first-thumbnail lookup, and expected empty thumbnails after failed refresh; npm run test:integrations PASS (79 unit/route tests + Admin Chromium 1/1). Test-only change is not yet pushed at the time of this evidence update.",
-    "directProductionReadback": "PASS read-only GET /api/health HTTP 200; GET /admin-integrations.js HTTP 200; exact SHA-256 7674905068424b331c9186fa5132ef789324ad75c3e06004fd2309276f0438e6 matches local/pushed source. Admin HTML backing file remains auth-gated and was not hash-fetched anonymously."
+    "browserHarnessFollowup": "PASS locally and pushed test-only: corrected VOD-vs-clips locators, first-thumbnail lookup, and expected empty thumbnails after failed refresh; npm run test:integrations PASS (79 unit/route tests + Admin Chromium 1/1). Follow-up commit e92ad2970a3369d5b4c802a3caf665b6e9e97ee3 is on v2/foundation with [skip ci]; no hosted workflow was triggered for it.",
+    "directProductionReadback": "PASS read-only GET /api/health HTTP 200; GET /admin-integrations.js HTTP 200; exact SHA-256 7674905068424b331c9186fa5132ef789324ad75c3e06004fd2309276f0438e6 matches local/pushed source. Admin HTML backing file remains auth-gated and was not hash-fetched anonymously.",
+    "testOnlyFollowupCommit": "e92ad2970a3369d5b4c802a3caf665b6e9e97ee3 is verified as v2/foundation HEAD at push time; its message contains [skip ci], GitHub returned no push workflows and no status checks; runtime files are unchanged in the push range."
   },
   "publicSourceSha256": {
     "public/admin-integrations.html": "706d8749d1de442a51990016f7ebdcaf2be85020cd5ed6a709a1b4fa571e59a6",
@@ -113,13 +114,15 @@
     "note": "Cloudflare Worker Settings GET returned secret_text bindings without plaintext; existence is verified, validity is not."
   },
   "productionRelease": {
-    "sourceCommit": "b236405030b907b925b965f0658670f3b3e80a12",
+    "sourceCommit": "b2550dda5d0e3cefbb7cd446b4a72c943574aad6 (current Cloudflare build source; descendant includes Twitch runtime b236405030b907b925b965f0658670f3b3e80a12)",
     "branch": "v2/foundation",
     "latestCloudflareDeployment": "3f1443ab-601f-463d-91f2-6f6718b15c8a",
     "workerVersionId": "6c510e96-c82d-4d4a-b0a6-ccc79b797241",
     "workerVersionNumber": 4330,
     "trafficPercent": 100,
     "deploymentObservedAt": "2026-12-03T14:54:25.233826Z",
-    "sourceAttribution": "Exact changed public source bytes and health verified by GitHub Worker source smoke; Cloudflare deployment API confirms the current 100% Worker version but does not expose a source commit field in deployment metadata."
+    "sourceAttribution": "Current Worker build evidence identifies b2550dda5d0e3cefbb7cd446b4a72c943574aad6, a descendant of the Twitch runtime commit b236405030b907b925b965f0658670f3b3e80a12. The GitHub exact-SHA source smoke for b236 and independent direct admin-integrations.js hash comparison verify the Twitch bytes live.",
+    "cloudflareBuildId": "9edbbb13-e33b-481f-a62f-ae74638ee0ee",
+    "cloudflareBuildStatus": "success (Workers Builds release evidence for exact b2550dda5d0e3cefbb7cd446b4a72c943574aad6)"
   }
 }
