@@ -1,7 +1,7 @@
 /* Presentation for the opted-in, editable SANCI blocks. No new source of
  * content: names and destinations stay in the published Page Model. */
 import {enhanceSanciJournal} from "./sanci-journal.js?v=2";
-import {enhanceSanciHomeNext} from "./sanci-home-next.js?v=1";
+import {enhanceSanciHomeNext,linkHomeStarter} from "./sanci-home-next.js?v=2";
 
 import {enhanceSanciClipPlayer} from "./sanci-clip-player.js?v=3";
 
@@ -167,7 +167,8 @@ export function decorateSanciNative(canvas,page,{slug,enabled=false}={}){
   if(release)active.set(canvas,release);
  }
  if(slug==='home'){
-  const release=enhanceSanciHomeNext(root.querySelector('[data-dd-role="hero-actions"]'));
+  const actions=root.querySelector('[data-dd-role="hero-actions"]');
+  const release=enhanceSanciHomeNext(actions);
   if(release)active.set(canvas,release);
   const starter=root.querySelector('[data-dd-role="starter"] [data-dd-role="starter-clip"]');
   const starterLinks=starter?.querySelectorAll('a[href]');
@@ -177,6 +178,7 @@ export function decorateSanciNative(canvas,page,{slug,enabled=false}={}){
    image.className='dd-starter-thumb';image.alt='';image.src='/assets/sanci-depth/'+starterArt;
    image.width=480;image.height=270;image.loading='lazy';image.decoding='async';
    starter.prepend(image);
+   linkHomeStarter(actions,starter);
    clips.push({link:starterLinks[0],title:starter.querySelector("h3")?.textContent.trim(),media:watchMedia.get(starterArt)?.url});
   }
   const hero=root.querySelector('[data-dd-role="hero"]');

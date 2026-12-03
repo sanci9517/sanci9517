@@ -9,7 +9,8 @@ import {chromium} from 'playwright';
 const root=resolve(import.meta.dirname,'../../public');
 const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css'};
 const future=new Date(Date.now()+43_200_000).toISOString();
-const event={id:'fixture-next',title:'Szombati Fortnite-adás',startsAt:future,status:'scheduled',platform:'Twitch'};
+const art='75afc3a8-25c7-4354-ba2d-c6bf353440b2';
+const event={id:'fixture-next',title:'Szombati Fortnite-adás',startsAt:future,status:'scheduled',platform:'Twitch',imageAssetId:art};
 
 function model(slug){
  const nodes={};
@@ -25,6 +26,10 @@ function model(slug){
  add('actions','section','Kiemelt belépők','copy',{}, {display:'flex',flexWrap:'wrap'});
  add('watch','button','Twitch-adások','actions',{text:'Twitch-adások',href:'/p/twitch'});
  add('next','button','Következő adás','actions',{text:'Következő adás',href:slug==='changed'?'/p/contact':'/p/schedule'});
+ add('starter','section','Kezdd itt · válogatás','main');
+ add('clip','section','Kezdd itt · valódi Twitch-klip','starter');
+ add('clip-title','heading','A győztes pillanat','clip',{text:'A győztes pillanat',level:3});
+ add('clip-link','button','Klip','clip',{text:'Klip a Twitchen',href:'https://www.twitch.tv/sanci9517/clip/PuzzledHappyBeanCeilingCat-HB0y02o5Tcs2fMWa'});
  return {ok:true,data:{id:slug,slug,title:'SANCI',content:{rootId:'root',nodes}}};
 }
 
@@ -46,6 +51,7 @@ test('published SANCI home announces one real next event near the editable sched
     const data=url.pathname==='/api/public/pages'?model(url.searchParams.get('slug')):next?{ok:true,data:items}:{ok:true,data:{items:[]}};
     return res.writeHead(status,{'Content-Type':'application/json'}).end(JSON.stringify(data));
    }
+   if(url.pathname==='/media/'+art)return res.writeHead(200,{'Content-Type':'image/svg+xml'}).end('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900"/>');
    const name=url.pathname.startsWith('/p/')?'/visual-page.html':url.pathname;
    const file=resolve(root,'.'+name);
    if(!file.startsWith(root+'/'))return res.writeHead(403).end();
@@ -63,20 +69,27 @@ test('published SANCI home announces one real next event near the editable sched
  const page=await browser.newPage({viewport:{width:320,height:780}});
  const errors=[];page.on('pageerror',err=>errors.push(err.message));
  const url='http://127.0.0.1:'+server.address().port+'/p/home';
- const caption=page.locator('.dd-home-next');
+ const caption=page.locator('a[data-dd-home-brief="1"]');
  const link=page.getByRole('link',{name:'Következő adás',exact:true});
+ const jump=page.getByRole('link',{name:'Gyors klip ↓',exact:true});
  await page.goto(url);
  await caption.waitFor();
  assert.equal(calls,1);
  assert.equal(await caption.count(),1);
  assert.match(await caption.innerText(),/Szombati Fortnite-adás/);
  assert.equal(await caption.locator('time').getAttribute('datetime'),future);
- assert.equal(await link.getAttribute('aria-describedby'),'dd-home-next-caption');
- assert.equal(await link.getAttribute('href'),'/p/schedule');
+ assert.match(await caption.getAttribute('aria-label'),/Szombati Fortnite-adás/);
+ assert.equal(await caption.getAttribute('href'),'/p/schedule');
+ assert.equal(await caption.locator('img').getAttribute('src'),'/media/'+art);
+ assert.equal(await jump.getAttribute('href'),'#kiemelt-klip');
+ assert.equal(await page.locator('#kiemelt-klip h3').textContent(),'A győztes pillanat');
+ await jump.press('Enter');
+ assert.equal(new URL(page.url()).hash,'#kiemelt-klip');
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'no mobile overflow');
  await Promise.all([page.waitForResponse(r=>r.url().includes('/api/public/schedule?')),page.setViewportSize({width:1280,height:850})]);
  await caption.waitFor();
  assert.equal(await caption.count(),1);
+ assert.ok((await caption.boundingBox()).x>(await page.locator('[data-dd-role="hero-copy"] h1').boundingBox()).x);
  for(const testCase of ['empty','past','fault']){
   variant=testCase;
   await Promise.all([page.waitForResponse(r=>r.url().includes('/api/public/schedule?')),page.reload()]);
