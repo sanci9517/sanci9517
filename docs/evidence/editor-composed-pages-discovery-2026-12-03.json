@@ -1,14 +1,79 @@
 {
-  "date":"2026-12-03",
-  "cursor":"77.44.7.D",
-  "related":"EDT-041",
-  "parent":"d109ee6d5002369f364abdd49ae9a6a6a3650cc7",
-  "prior_local_candidate":"2e7fefd6a353567d3b248367b830373d4d813504 (preserved; scoped changes integrated onto fresh upstream)",
-  "implementation":"Six full page templates composed from existing validated responsive block catalog, preserving unique IDs, internal interactions, one H1, live schedule bindings, independent drafts and explicit publish. Nine templates total; accent-insensitive multiword search, starter/full category, section counts, no-result feedback, keyboard-visible radio navigation, bounded scrolling, submit/cancel guard while POST is pending.",
-  "open_source":"Reuses the existing Bootstrap 5.3 MIT example-inspired Page Model blocks with original project code; no new project dependencies. Test-only temporary @sparticuz/chromium 158.0.0 (MIT) from npm enabled actual Chromium after Playwright CDN 403.",
-  "checks":{"editor_core":"335/335 PASS","preferences":"14/14 PASS","runner":"4/4 PASS","typecheck":"PASS","plan_contract":"17/17 PASS","master":"13 files / 396 mappings PASS","traceability":"396/396 PASS","migration_gate":"PASS","diff_check":"PASS","dry_run":"244 assets; deploy dry-run PASS","browser":"template-start 1/1 (desktop + 390x844 mobile, compose POST and pending guard), blocks 1/1, creator sections 2/2 PASS; full suite NOT RUN"},
-  "preflight":{"sql":"SELECT COUNT(*) AS applied_migrations, MAX(name) AS latest_migration FROM d1_migrations;","applied_migrations":40,"latest":"0034_editor_components_site_registry.sql","rows_read":40,"rows_written":0,"changes":0,"changed_db":false,"build_minutes_limit_reached":false},
-  "release":"Pending exact-SHA automated production build and verification at source commit",
-  "cost":"No new paid services or authorized spending; build availability verified, billing invoice unverified",
-  "acceptance":"OPEN / NOT CERTIFIED"
+  "date": "2026-12-03",
+  "cursor": "77.44.7.D",
+  "related": "EDT-041",
+  "parent": "d109ee6d5002369f364abdd49ae9a6a6a3650cc7",
+  "prior_local_candidate": "2e7fefd6a353567d3b248367b830373d4d813504 (preserved; scoped changes integrated onto fresh upstream)",
+  "implementation": "Six full page templates composed from existing validated responsive block catalog, preserving unique IDs, internal interactions, one H1, live schedule bindings, independent drafts and explicit publish. Nine templates total; accent-insensitive multiword search, starter/full category, section counts, no-result feedback, keyboard-visible radio navigation, bounded scrolling, submit/cancel guard while POST is pending.",
+  "open_source": "Reuses the existing Bootstrap 5.3 MIT example-inspired Page Model blocks with original project code; no new project dependencies. Test-only temporary @sparticuz/chromium 158.0.0 (MIT) from npm enabled actual Chromium after Playwright CDN 403.",
+  "checks": {
+    "editor_core": "335/335 PASS",
+    "preferences": "14/14 PASS",
+    "runner": "4/4 PASS",
+    "typecheck": "PASS",
+    "plan_contract": "17/17 PASS",
+    "master": "13 files / 396 mappings PASS",
+    "traceability": "396/396 PASS",
+    "migration_gate": "PASS",
+    "diff_check": "PASS",
+    "dry_run": "244 assets; deploy dry-run PASS",
+    "browser": "template-start 1/1 (desktop + 390x844 mobile, compose POST and pending guard), blocks 1/1, creator sections 2/2 PASS; full suite NOT RUN"
+  },
+  "preflight": {
+    "sql": "SELECT COUNT(*) AS applied_migrations, MAX(name) AS latest_migration FROM d1_migrations;",
+    "applied_migrations": 40,
+    "latest": "0034_editor_components_site_registry.sql",
+    "rows_read": 40,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "build_minutes_limit_reached": false
+  },
+  "release": {
+    "runtime_commit": "170470917eb506da3461571723d0ee2bb3f65dcc",
+    "branch": "v2/foundation",
+    "verified_tree": "6d91c69dd30045337dbf9524faf8d4bc8f79f3cf",
+    "cloudflare_build": {
+      "id": "138fc958-9e9f-4d9c-8fd8-35697e28b7e2",
+      "outcome": "success",
+      "source_sha": "170470917eb506da3461571723d0ee2bb3f65dcc",
+      "finished_at": "2026-12-03T02:54:34.878Z"
+    },
+    "deployment": "1bc3ddb3-6db8-4a71-a2f0-69e23dc95b43",
+    "worker_version": "a5c2b342-747e-44a6-ad22-cc7efaeb7c62",
+    "traffic_percent": 100,
+    "http_health": 200,
+    "health_body": {
+      "ok": true,
+      "service": "sanci9517-streamer-brand",
+      "version": "2.0.0",
+      "server": "cloudflare-worker"
+    },
+    "production_assets": "HTTP 200 and local/remote SHA-256 equal for all six changed public files",
+    "asset_sha256": {
+      "editor-v2/index.html": "e14b77c2580a8d5a82eca9ed4141f1c2b2d6df47fe6424045acf9aeeef221f05",
+      "editor-v2/app.js": "f8e9d41fa552b2d06e27335becffbea0cd7730a901877d083dae1be46d6dd261",
+      "editor-v2/core/design-system/template-catalog.js": "9ba56e54e35905cdf5984fd9fd637a6445bc14c3965a80421f9f473874c48e44",
+      "editor-v2/core/editor-templates.js": "089ee8451723c9beb2dd308cf8fe3a2ebccfd4fb276682a52693e94e8e50d65c",
+      "editor-v2/editor-templates.css": "2659cbfe1571600c9d862271d45cb008b30dba13187f9274e55e64a2f28cc957",
+      "editor-v2/tests/editor-templates.test.js": "5af4b0ef5750b184fe9733930dda4085e3e5870728f16807548be5829753ed59"
+    },
+    "git_transport": "Git CLI credentials unavailable; authenticated GitHub connector published byte-identical verified tree with normal expected-head fast-forward."
+  },
+  "cost": "No new paid services or authorized spending; build availability verified, billing invoice unverified",
+  "acceptance": "OPEN / NOT CERTIFIED",
+  "followup": {
+    "feature": "EDT-014",
+    "structural_browser": "PASS 1/1 actual Chromium, 30.3 seconds; all structural types, focused Save, Undo/Redo, per-device hidden draft (ghost) and published subtree, version guarded rollback restores draft only, explicit republish restores desktop/tablet/mobile. Supported built-in and custom block insertion used for component/custom fixtures; full type matrix preserved.",
+    "baseline_ci": "Original runtime SHA F0 baseline run 47023414868 failed publication UI mock lacking revisionHistory; save implementation identical to parent. Fixture updated to supply revisionHistory and assert recorded revision id/version. Local scoped archive/publication tests 24/24 PASS, test-only correction; hosted rerun NOT RUN.",
+    "runtime_ci": {
+      "canonical_plan": "PASS 47023414560",
+      "active_point_audit": "PASS 47023414585",
+      "twitch": "PASS 47023414593",
+      "production_source_smoke": "PASS 47023414569",
+      "editor_core": "IN PROGRESS 47023414609",
+      "baseline": "FAIL 47023414868 (test fixture repaired locally; 24/24 PASS)"
+    },
+    "scope": "No new runtime changes; full Browser acceptance and physical device checks not run. EDT-014 overall OPEN; no new deployment for test/evidence changes."
+  }
 }

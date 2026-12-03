@@ -8,6 +8,7 @@ import {chromium} from 'playwright';
 import {createDocument,createPage} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
 import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-persistent-components-v1';
 import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-persistent-components-v1';
+import {captureEditorBlock} from '../../public/editor-v2/core/editor-blocks.js?v=20261202-persistent-components-v1';
 import {STRUCTURAL_TYPES,contentTag} from '../../public/editor-v2/core/authored-content.js?v=20261202-persistent-components-v1';
 
 test('each authored structural type preserves its semantics and responsive layout through focused Ctrl+S, Undo/Redo and Publish',async t=>{
@@ -15,7 +16,26 @@ test('each authored structural type preserves its semantics and responsive layou
   for(const type of STRUCTURAL_TYPES){
     const state=createEditorState(createDocument(createPage({id:type,name:type,slug:type}),{modern:true}));
     execute(state,{type:'style.set',payload:{nodeId:activePage(state).rootId,patch:{width:'320px',height:'360px',minHeight:'360px',padding:'12px'}}});
-    execute(state,{type:'element.add',payload:{type,parentId:activePage(state).rootId,authored:true}});const id=state.selection.primaryId;
+    // Raw component/custom nodes are deliberately no longer insertable. Use the
+    // supported detached block paths and normalize only their fixture design;
+    // preserve the full structural-type matrix and publication capability.
+    if(type==='component'){
+      execute(state,{type:'block.insert',payload:{templateId:'creator-footer',parentId:activePage(state).rootId}});
+    }else if(type==='custom'){
+      const source=createEditorState(createDocument(createPage(),{modern:true}));
+      source.document.siteId=state.document.siteId='structural-parity-site';
+      execute(source,{type:'element.add',payload:{type:'text',authored:true,parentId:activePage(source).rootId}});
+      const snapshot=captureEditorBlock(source.document,source.selection.primaryId,{siteId:source.document.siteId});
+      execute(state,{type:'block.insert-custom',payload:{snapshot,siteId:state.document.siteId,parentId:activePage(state).rootId}});
+    }else execute(state,{type:'element.add',payload:{type,parentId:activePage(state).rootId,authored:true}});
+    const id=state.selection.primaryId;
+    if(type==='component'||type==='custom'){
+      execute(state,{type:'element.update',payload:{nodeId:id,patch:{style:{},responsive:{desktop:{},tablet:{},mobile:{}}}}});
+      // Leave one small authored child, just as in every other fixture.
+      execute(state,{type:'element.add',payload:{type:'text',parentId:id,authored:true,props:{text:'Teszt'}}});
+      const keep=state.selection.primaryId;
+      for(const child of [...activePage(state).nodes[id].children])if(child!==keep)execute(state,{type:'element.delete',payload:{nodeId:child}});
+    }
     for(const [device,limits] of Object.entries({
       desktop:{minWidth:'80px',maxWidth:'600px',minHeight:'36px',maxHeight:'900px'},
       tablet:{minWidth:'90px',maxWidth:'480px',minHeight:'42px',maxHeight:'700px'},
@@ -26,15 +46,23 @@ test('each authored structural type preserves its semantics and responsive layou
     execute(state,{type:'element.update',payload:{nodeId:id,patch:{accessibility:{
       id:'modern-'+type,anchorId:'legacy-'+type,label:'Inspector '+type,ariaLabel:'Régi címke '+type
     }}}});
-    models[type]={id,childId,tag:contentTag(activePage(state).nodes[id]),draft:structuredClone(state.document),published:structuredClone(state.document),version:1};
+    models[type]={id,childId,tag:contentTag(activePage(state).nodes[id]),draft:structuredClone(state.document),published:structuredClone(state.document),version:1,revisions:new Map([[1,structuredClone(state.document)]])};
   }
-  const root=resolve(import.meta.dirname,'../../public');let posts=0;
+  const root=resolve(import.meta.dirname,'../../public');let posts=0;const rollbackRequests=[];
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost'),json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
     if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:Object.entries(models).map(([id,value])=>({id,slug:id,title:id,content:value.draft,revision:value.version,isPublished:true}))});
     if(url.pathname==='/api/admin/editor'){
-      if(req.method==='GET'){const id=url.searchParams.get('pageId'),value=models[id];return json({ok:true,data:{page:{id,document:value.draft,publishedRevisionId:'published'},revisions:[{id:'rev-'+value.version,version:value.version}]}})}
-      let body='';for await(const chunk of req)body+=chunk;const request=JSON.parse(body),value=models[request.pageId];value.draft=structuredClone(request.document);value.version++;posts++;if(request.publish)value.published=structuredClone(value.draft);return json({ok:true,data:{pageId:request.pageId,version:value.version,revisionId:'rev-'+value.version}});
+      if(req.method==='GET'){const id=url.searchParams.get('pageId'),value=models[id];return json({ok:true,data:{page:{id,document:value.draft,publishedRevisionId:'published'},revisions:[...value.revisions.keys()].sort((a,b)=>b-a).map(version=>({id:'rev-'+version,version}))}})}
+      let body='';for await(const chunk of req)body+=chunk;const request=JSON.parse(body),value=models[request.pageId];
+      if(req.method==='PUT'){
+        rollbackRequests.push(request);
+        if(request.expectedVersion!==value.version||!value.revisions.has(request.version)){res.statusCode=409;return json({ok:false,error:{code:'REVISION_CONFLICT',message:'Revision conflict'}})}
+        value.draft=structuredClone(value.revisions.get(request.version));value.version++;
+        value.revisions.set(value.version,structuredClone(value.draft));
+        return json({ok:true,data:{pageId:request.pageId,version:value.version,revisionId:'rev-'+value.version}});
+      }
+      value.draft=structuredClone(request.document);value.version++;posts++;value.revisions.set(value.version,structuredClone(value.draft));if(request.publish)value.published=structuredClone(value.draft);return json({ok:true,data:{pageId:request.pageId,version:value.version,revisionId:'rev-'+value.version}});
     }
     if(url.pathname==='/api/public/pages'){const id=url.searchParams.get('slug');return json({ok:true,data:{id,title:id,slug:id,content:models[id].published.pages[id]}})}
     if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
@@ -147,6 +175,7 @@ test('each authored structural type preserves its semantics and responsive layou
   // Inspector visibility is a per-device decision. The public subtree is not
   // removed until Publish, while the Canvas must keep it editable as a ghost.
   const hiddenType=STRUCTURAL_TYPES[0],{id:hiddenId,childId}=models[hiddenType];
+  const visibleVersion=models[hiddenType].version;
   await editor.goto(base+'/editor-v2/index.html?pageId='+hiddenType);
   await editor.locator('.canvas-device-btn[data-device="mobile"]').click();
   const parent=editor.locator(`.node[data-node-id="${hiddenId}"]`),child=editor.locator(`.node[data-node-id="${childId}"]`);
@@ -188,5 +217,31 @@ test('each authored structural type preserves its semantics and responsive layou
   await editor.reload();
   await editor.locator('.canvas-device-btn[data-device="mobile"]').click();
   assert.equal(await parent.getAttribute('data-visibility'),'hidden','reload preserves hidden Canvas marker');
-  assert.equal(posts,STRUCTURAL_TYPES.length*2+2);assert.deepEqual(errors,[]);
+  assert.equal(posts,STRUCTURAL_TYPES.length*2+2);
+  // Restoring the last visible revision must affect only the draft; the
+  // already-published mobile subtree stays hidden until explicit Publish.
+  const hiddenPublished=JSON.stringify(models[hiddenType].published);
+  const hiddenVersion=models[hiddenType].version;
+  await editor.evaluate(()=>window.sanciEditor.showLeftTab('pages',{save:false}));
+  const restore=editor.locator('.revision-row').filter({hasText:new RegExp('v'+visibleVersion+'(?![0-9])')}).locator('.revision-restore');
+  editor.once('dialog',dialog=>dialog.accept());
+  await restore.evaluate(button=>button.click());
+  await editor.waitForFunction(version=>document.querySelector('#saveStatus')?.textContent.includes('v'+version+' visszaállítva'),visibleVersion);
+  assert.deepEqual(rollbackRequests,[{pageId:hiddenType,version:visibleVersion,expectedVersion:hiddenVersion}]);
+  assert.equal(models[hiddenType].version,hiddenVersion+1);
+  assert.equal(models[hiddenType].draft.pages[hiddenType].nodes[hiddenId].visibility.mobile,true);
+  assert.equal(await parent.getAttribute('data-visibility'),null,'rollback restores mobile visibility on Canvas');
+  assert.equal(JSON.stringify(models[hiddenType].published),hiddenPublished,'rollback does not change published bytes');
+  assert.equal(posts,STRUCTURAL_TYPES.length*2+2,'rollback neither saves nor publishes through POST');
+  await live.setViewportSize({width:390,height:900});await live.reload();
+  await live.locator('#content-canvas').waitFor();
+  assert.equal(await live.locator(`[data-node-id="${hiddenId}"]`).count(),0,'mobile public subtree remains hidden after rollback');
+  await editor.locator('#publish').click();
+  await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent==='Publikálva');
+  for(const width of [390,768,1440]){
+    await live.setViewportSize({width,height:900});await live.reload();
+    await live.locator(`[data-node-id="${childId}"]`).waitFor();
+    assert.equal(await live.locator(`[data-node-id="${hiddenId}"]`).count(),1,width+' restored visibility after explicit publish');
+  }
+  assert.equal(posts,STRUCTURAL_TYPES.length*2+3);assert.deepEqual(errors,[]);
 });

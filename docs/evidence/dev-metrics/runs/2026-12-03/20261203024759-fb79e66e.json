@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203024759-fb79e66e",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-03T02:47:59.214Z",
+  "finished_at": "2026-12-03T02:59:12.964Z",
+  "wall_seconds": 674,
+  "paused_seconds": 0,
+  "measured_seconds": 674,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Nine full page templates and discovery shipped exact SHA. Structural visibility rollback parity PASS; baseline VM fixture corrected, 24/24 scoped tests PASS. Full acceptance OPEN.",
+  "evidence": [
+    "docs/evidence/editor-composed-pages-discovery-2026-12-03.json"
+  ],
+  "checks": "Editor Core 335/335 local; targeted Chromium 5/5; archive/publication 24/24; typecheck, canonical, traceability, migration safety, dry-run, production health/6 asset SHA256 PASS; hosted F0 original FAIL; Editor Core hosted pending",
+  "started_revision": "d109ee6d5002369f364abdd49ae9a6a6a3650cc7",
+  "finished_revision": "98508c0c5771429af832d594987747068ce54d3e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
