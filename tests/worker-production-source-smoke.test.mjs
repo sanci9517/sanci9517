@@ -38,8 +38,7 @@ test('production source smoke hashes changed public Editor runtime modules befor
     'public/editor-v2/ui/canvas-pan.js',
     'public/editor-v2/index.html',
     'public/editor-v2/app.js',
-    'public/assets/page-renderer.js',
-    'public/visual-page.html'
+    'public/assets/page-renderer.js'
   ]) {
     assert.ok(sources.includes(path), `${path} is checked against the live Worker bytes`);
     assert.doesNotThrow(() => readFileSync(new URL(`../${path}`, import.meta.url)));
@@ -58,6 +57,15 @@ test('production source smoke checks Editor index through its routed public URL'
     /if \[\[ "\$file" == "public\/editor-v2\/index\.html" \]\]; then\s+relative_path="editor-v2\/"\s+fi/,
     'the Worker serves the Editor index at /editor-v2/; the literal /editor-v2/index.html path returns 410'
   );
+});
+
+test('production smoke verifies the personalized public shell by release assets, not an impossible static HTML hash', () => {
+  assert.ok(!sources.includes('public/visual-page.html'), 'database-rendered page navigation and settings are not expected to byte-match the static template');
+  assert.match(workflow, /if \[\[ "\$file" == "public\/visual-page\.html" \]\]; then[\s\S]*?verify_public_shell=1/u);
+  assert.match(workflow, /expected_renderer="\$\(grep -oE 'src="\/assets\/page-renderer\\\.js\[\^"\]\+"' public\/visual-page\.html \| tail -1\)"/u);
+  assert.match(workflow, /expected_native_style="\$\(grep -oE 'href="\/assets\/sanci-native-polish\\\.css\[\^"\]\+"' public\/visual-page\.html \| tail -1\)"/u);
+  assert.match(workflow, /visual-page\.html\?release=\$GITHUB_SHA/u);
+  assert.match(workflow, /personalized public shell is missing the exact source renderer\/style cache keys/u);
 });
 
 test('production source smoke automatically hashes every added or changed public asset in the push range', () => {

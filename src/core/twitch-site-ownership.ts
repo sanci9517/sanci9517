@@ -10,23 +10,23 @@ export type OwnedTwitchConnection = {
 export async function getOwnedTwitchConnection(
   env: Env,
   siteId: string,
-  userId: string
+  _userId: string
 ): Promise<OwnedTwitchConnection | null> {
   return env.DB.prepare(
     "SELECT id,broadcaster_id AS broadcasterId,broadcaster_login AS broadcasterLogin,status " +
-    "FROM twitch_connections WHERE id IS NOT NULL AND user_id=? AND site_id=? " +
+    "FROM site_twitch_connections WHERE id IS NOT NULL AND site_id=? " +
     "ORDER BY updated_at DESC LIMIT 1"
-  ).bind(userId, siteId).first<OwnedTwitchConnection>();
+  ).bind(siteId).first<OwnedTwitchConnection>();
 }
 
 export async function assertTwitchConnectionOwnership(
   env: Env,
   siteId: string,
-  userId: string,
+  _userId: string,
   connectionId: string
 ): Promise<boolean> {
   const row = await env.DB.prepare(
-    "SELECT id FROM twitch_connections WHERE id=? AND user_id=? AND site_id=? LIMIT 1"
-  ).bind(connectionId, userId, siteId).first<{ id: string }>();
+    "SELECT id FROM site_twitch_connections WHERE id=? AND site_id=? LIMIT 1"
+  ).bind(connectionId, siteId).first<{ id: string }>();
   return Boolean(row);
 }

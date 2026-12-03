@@ -6,7 +6,7 @@ import {resolve,extname} from 'node:path';
 import {after,test} from 'node:test';
 import {chromium} from 'playwright';
 import {createDocument,NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
-import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-persistent-components-v1';
+import {activePage,createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-persistent-components-v1';
 import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-persistent-components-v1';
 import {LEGACY_WORKSPACE_PREFERENCES_KEY,WORKSPACE_PREFERENCES_KEY} from '../../public/editor-v2/ui/workspace-appearance.js';
 import {workspacePreferenceStorageKey} from '../../public/editor-v2/ui/workspace-preference-storage.js';
@@ -21,8 +21,8 @@ function getBrowser(){
 after(async()=>{
   if(browserPromise)await (await browserPromise).close();
 });
-function fixtureServer({accountUser=null,sessionDelayMs=0,initialDocument=null}={}){
-  const document=initialDocument?structuredClone(initialDocument):createDocument();const pageId=document.activePageId;const draft=structuredClone(document);const writes=[];let activeAccountUser=accountUser;const accountPreferencesByUser=new Map();const emptyPreferences=()=>({version:1,paletteFavoriteTypes:[],workspace:null,revisions:{paletteFavoriteTypes:0,workspace:0}});const preferencesForUser=()=>{if(!activeAccountUser)return emptyPreferences();if(!accountPreferencesByUser.has(activeAccountUser))accountPreferencesByUser.set(activeAccountUser,emptyPreferences());return accountPreferencesByUser.get(activeAccountUser)};
+function fixtureServer({accountUser=null,sessionDelayMs=0,initialDocument=null,revisionLifecycle=false}={}){
+  const document=initialDocument?structuredClone(initialDocument):createDocument();const pageId=document.activePageId;let draft=structuredClone(document);const writes=[];let revision=1,publishedRevisionId=null,isPublished=false;let activeAccountUser=accountUser;const accountPreferencesByUser=new Map();const emptyPreferences=()=>({version:1,paletteFavoriteTypes:[],workspace:null,revisions:{paletteFavoriteTypes:0,workspace:0}});const preferencesForUser=()=>{if(!activeAccountUser)return emptyPreferences();if(!accountPreferencesByUser.has(activeAccountUser))accountPreferencesByUser.set(activeAccountUser,emptyPreferences());return accountPreferencesByUser.get(activeAccountUser)};
   const server=createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost');
     const json=value=>{res.setHeader('content-type','application/json; charset=utf-8');res.end(JSON.stringify(value))};
@@ -44,8 +44,9 @@ function fixtureServer({accountUser=null,sessionDelayMs=0,initialDocument=null}=
     }
     if(url.pathname==='/api/admin/pages')return json({ok:true,data:[{id:pageId,slug:'proba',title:'Próba',content:draft,revision:1,isPublished:false}]});
     if(url.pathname==='/api/admin/editor'){
-      if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:null},revisions:[]}});
-      let body='';for await(const chunk of req)body+=chunk;writes.push(JSON.parse(body));
+      if(req.method==='GET')return json({ok:true,data:revisionLifecycle?{page:{id:pageId,document:draft,publishedRevisionId,version:revision},revisions:[{id:`fixture-revision-${revision}`,version:revision}]}:{page:{id:pageId,document:draft,publishedRevisionId:null},revisions:[]}});
+      let body='';for await(const chunk of req)body+=chunk;const write=JSON.parse(body);writes.push(write);
+      if(revisionLifecycle){if(write.expectedVersion!==revision){res.statusCode=409;return json({ok:false,error:{code:'REVISION_CONFLICT'}})}draft=structuredClone(write.document);revision+=1;if(write.publish){isPublished=true;publishedRevisionId=`fixture-revision-${revision}`}return json({ok:true,data:{pageId,version:revision,revisionId:`fixture-revision-${revision}`,published:isPublished}})}
       return json({ok:true,data:{pageId,version:2,revisionId:'fixture-revision',published:false}});
     }
     if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
@@ -58,8 +59,8 @@ function fixtureServer({accountUser=null,sessionDelayMs=0,initialDocument=null}=
   });
   return {server,writes,accountPreferencesByUser,get accountPreferences(){return preferencesForUser()},switchAccountUser(userId){activeAccountUser=userId}};
 }
-async function openEditor(t,{width=1366,height=900,isMobile=false,hasTouch=false,blockWorkspaceStorageReads=false,blockShellStorageReads=false,ignoreWorkspacePreferenceWrites=false,initialDockState=null,initialAppearance=null,initialLegacyAppearance=null,unownedDockState=null,unownedAppearance=null,accountUser=null,sessionDelayMs=0,initialDocument=null}={}){
-  const fixture=fixtureServer({accountUser,sessionDelayMs,initialDocument});await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));
+async function openEditor(t,{width=1366,height=900,isMobile=false,hasTouch=false,blockWorkspaceStorageReads=false,blockShellStorageReads=false,ignoreWorkspacePreferenceWrites=false,initialDockState=null,initialAppearance=null,initialLegacyAppearance=null,unownedDockState=null,unownedAppearance=null,accountUser=null,sessionDelayMs=0,initialDocument=null,revisionLifecycle=false}={}){
+  const fixture=fixtureServer({accountUser,sessionDelayMs,initialDocument,revisionLifecycle});await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));
   t.after(()=>new Promise(done=>fixture.server.close(done)));
   const browser=await getBrowser();
   const context=await browser.newContext({viewport:{width,height},isMobile,hasTouch});t.after(()=>context.close());
@@ -87,6 +88,12 @@ async function openEditor(t,{width=1366,height=900,isMobile=false,hasTouch=false
   await page.goto(`http://127.0.0.1:${fixture.server.address().port}/editor-v2/index.html`,{waitUntil:'load'});
   await page.locator('.page-canvas .node').first().waitFor();
   return {...fixture,page,context,errors};
+}
+
+function publishableDocument(){
+  const state=createEditorState(createDocument()),rootId=activePage(state).rootId;
+  execute(state,{type:'element.add',payload:{type:NODE_TYPES.HEADING,parentId:rootId,props:{text:'Munkaterület teszt'}}});
+  return state.document;
 }
 
 async function openPreferences(page){
@@ -255,7 +262,7 @@ test('recursive workspace completes activation, nested profile transfer, reload 
   const exported=JSON.parse(transfer);
   assert.deepEqual(exported.profile.appearance.dockTree,savedTree,'the profile carries the complete validated nested tree');
 
-  const second=await openEditor(t,{width:1280,height:900});
+  const second=await openEditor(t,{width:1280,height:900,initialDocument:publishableDocument(),revisionLifecycle:true});
   await openPreferences(second.page);
   await second.page.locator('#workspaceProfileFile').setInputFiles({name:download.suggestedFilename(),mimeType:'application/json',buffer:Buffer.from(transfer)});
   await second.page.waitForFunction(()=>[...(document.querySelector('#workspaceProfile')?.options||[])].some(option=>option.textContent.includes('C lifecycle workspace')));
@@ -280,10 +287,12 @@ test('recursive workspace completes activation, nested profile transfer, reload 
   await second.page.locator('#save').click();
   const savedResponse=await saveResponse;
   assert.equal(savedResponse.request().postDataJSON().publish,false,'Save creates a draft and remains non-publication');
+  await second.page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'),'Save must finish the draft CAS before Publish is enabled');
   const publishResponse=second.page.waitForResponse(response=>response.url().includes('/api/admin/editor?')&&response.request().method()==='POST');
   await second.page.locator('#publish').click();
   const publishedResponse=await publishResponse;
   assert.equal(publishedResponse.request().postDataJSON().publish,true,'Publish remains its own explicit publication request');
+  await second.page.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Publikálva'),'Publish must complete as a separate newer revision');
   assert.deepEqual(second.writes.map(write=>write.publish),[false,true],'the mock Page Model API observes two deliberate, separate operations');
   assert.deepEqual(first.writes,[],'workspace rearrangement and profile export never save or publish page content');
   assert.deepEqual(first.errors,[]);

@@ -52,11 +52,11 @@ import {defaultCountdownContent,renderCountdownContent,activateCountdowns} from 
 import {renderCountdownInspector} from './ui/countdown-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultSocialLinks,renderSocialLinksHtml} from './core/social-links.js';
 import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1';
-import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js?v=20261202-editor-widgets-v1';
+import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js?v=20261203-integrations-tiktok-player-v1';
 import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1';
 import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261203-editor-pro-authoring-v1';
 import {renderCardInspector} from './ui/card-content-inspector.js?v=20261203-editor-pro-authoring-v1';
-import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261202-editor-widgets-v1';
+import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261203-integrations-tiktok-player-v1';
 import {defaultCodeSnippet,renderCodeSnippet,activateCodeBlocks} from './core/code-snippet.js';
 import {renderCodeSnippetInspector} from './ui/code-snippet-inspector.js?v=20261026-profile-route-contract';
 import {readRichTextSelectionFormatting,readRichTextLinkTarget,readRichTextLinkHref,clearRichTextInlineFormatting} from './core/richtext-links.js?v=20261203-editor-pro-authoring-v1';
@@ -65,7 +65,7 @@ import {createCompositionInputs} from './ui/composition-inputs.js?v=20261202-edi
 import {opaqueContrast} from './core/accessibility.js?v=20261203-editor-functional-batch-v1';
 import {STATE_PROPERTY_IDS,applyStateStyles} from './core/state-styles.js?v=20261203-editor-pro-authoring-v1';
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
-import {CONTENT_TYPES,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261203-editor-pro-authoring-v1';
+import {CONTENT_TYPES,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261203-editor-components-responsive-v2';
 import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261203-editor-pro-authoring-v1';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261203-editor-pro-authoring-v1';
@@ -123,39 +123,6 @@ const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<
  }catch(e){if(!e?.isApiError)diagnostics.add({source:'api',code:'SANCI-API-E002',message:e instanceof Error?e.message:String(e),context:url,error:e});throw e}
 };
 const page=()=>state&&activePage(state);
-async function loadTwitchConnection(){
-  const button=$('#twitchConnection');
-  if(!button)return;
-  button.disabled=true;
-  try{
-    const result=await api('/api/integrations/twitch/connection');
-    const connection=result?.data||result||{};
-    if(connection.connected){
-      const login=connection.broadcaster?.login||'csatorna';
-      button.textContent=`Twitch: ${login} ✓`;
-      button.title='Twitch csatlakoztatva — kattints a leválasztáshoz';
-      button.dataset.connected='true';
-      button.onclick=async()=>{
-        if(!confirm(`Leválasztod a Twitch csatornát: ${login}?`))return;
-        button.disabled=true;
-        try{
-          await api('/api/integrations/twitch/disconnect',{method:'POST',body:'{}'});
-          await loadTwitchConnection();
-        }catch(e){showError(e)}
-      };
-    }else{
-      button.textContent='Twitch: csatlakoztatás';
-      button.title='Twitch csatorna csatlakoztatása';
-      button.dataset.connected='false';
-      button.onclick=()=>{window.location.href='/api/integrations/twitch/connect'};
-    }
-  }catch(e){
-    button.textContent='Twitch: hiba';
-    button.title='A Twitch kapcsolat állapota nem ellenőrizhető';
-    button.dataset.connected='error';
-    button.onclick=()=>loadTwitchConnection();
-  }finally{button.disabled=false}
-}
 const setStatus=t=>$('#saveStatus').textContent=t;
 let localCrash=null,localCrashDialogBusy=false;
 const loadedEditorScopes=new WeakMap();
@@ -3487,8 +3454,19 @@ document.addEventListener('DOMContentLoaded',()=>{
    event.preventDefault();
    activateInspectorTab(INSPECTOR_TABS[nextIndex],{focus:true});
  });
- document.addEventListener('keydown',e=>{if($('#localRecoveryDialog')?.open)return;if(e.key==='Escape'&&mobileTouch.active){e.preventDefault();cancelMobileMultiSelect();return}if(isCanvasDeleteShortcut(e)){e.preventDefault();deleteSelectedNodes();return}if((e.ctrlKey||e.metaKey)&&['c','v','d'].includes(e.key.toLowerCase())&&!e.shiftKey&&!e.altKey&&isCanvasClipboardShortcut(e)){e.preventDefault();if(e.key.toLowerCase()==='c')copySelectedNodes();else if(e.key.toLowerCase()==='d')duplicateSelectedNodes();else pasteSelectedNodes();return}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save(false)}if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();if(state&&flushLayerRename()&&commitActiveInspectorControl()&&flushRichTextDraft?.()!==false){execute(state,{type:e.shiftKey?'history.redo':'history.undo'});render()}}});
- renderPalette();loadTwitchConnection();Promise.all([loadPages(),loadPaletteFavorites()]).then(()=>{if(pendingAccountViewport)applyAccountViewport(pendingAccountViewport);return accountPreferenceWrite}).then(()=>window.__sanciEditorBoot?.ready()).catch(showError);
+ document.addEventListener('keydown',e=>{
+   if($('#localRecoveryDialog')?.open)return;
+   if(e.key==='Escape'&&mobileTouch.active){e.preventDefault();cancelMobileMultiSelect();return}
+   if(isCanvasDeleteShortcut(e)){e.preventDefault();deleteSelectedNodes();return}
+   if((e.ctrlKey||e.metaKey)&&['c','v','d'].includes(e.key.toLowerCase())&&!e.shiftKey&&!e.altKey&&isCanvasClipboardShortcut(e)){
+     e.preventDefault();if(e.key.toLowerCase()==='c')copySelectedNodes();else if(e.key.toLowerCase()==='d')duplicateSelectedNodes();else pasteSelectedNodes();return;
+   }
+   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();save(false)}
+   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){
+     e.preventDefault();if(state&&flushLayerRename()&&commitActiveInspectorControl()&&flushRichTextDraft?.()!==false){execute(state,{type:e.shiftKey?'history.redo':'history.undo'});render()}
+   }
+ });
+ renderPalette();Promise.all([loadPages(),loadPaletteFavorites()]).then(()=>{if(pendingAccountViewport)applyAccountViewport(pendingAccountViewport);return accountPreferenceWrite}).then(()=>window.__sanciEditorBoot?.ready()).catch(showError);
 });
 
 loadEditorTokens();window.addEventListener('focus',()=>loadEditorTokens());

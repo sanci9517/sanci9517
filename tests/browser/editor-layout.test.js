@@ -305,8 +305,8 @@ test('Editor shell remains usable at an effective 200% zoom and short viewport',
   await audit(page,'200% effective zoom / overflow actions');
   const menu=page.locator('.more-actions-menu');
   assert.ok(await menu.evaluate(el=>el.scrollHeight>el.clientHeight),'the bounded overflow menu remains scrollable at 200% zoom');
-  await page.locator('#twitchConnection').scrollIntoViewIfNeeded();
-  assert.equal(await page.locator('#twitchConnection').evaluate(el=>{const r=el.getBoundingClientRect(),c=el.closest('.more-actions-menu').getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.top>=c.top&&r.bottom<=c.bottom&&el.contains(hit)}),true,'the last overflow action scrolls fully into the menu viewport and remains hit-testable');
+  await page.locator('#openWorkspaceAppearance').scrollIntoViewIfNeeded();
+  assert.equal(await page.locator('#openWorkspaceAppearance').evaluate(el=>{const r=el.getBoundingClientRect(),c=el.closest('.more-actions-menu').getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.top>=c.top&&r.bottom<=c.bottom&&el.contains(hit)}),true,'the last visible overflow action scrolls fully into the menu viewport and remains hit-testable');
   await audit(page,'200% effective zoom / overflow action scrolled to end');
   assert.equal(await page.locator('#save').count(),1,'the explicit Save action remains in the shell');
   assert.equal(await page.locator('#publish').count(),1,'the separate Publish action remains in the shell');

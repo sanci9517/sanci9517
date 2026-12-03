@@ -35,6 +35,24 @@ PARTIAL = {
  'OPS':[1,2,4,5,6,7,9], 'QA':list(range(1,10)), 'SET':[1,2,3,4],
  'SEO':[1,2,4,5], 'DYN':[5,6,7], 'HELP':[1], 'TEAM':[3,5],
 }
+# Reviewed YouTube/TikTok OAuth and central-admin source slices. This is source
+# traceability only; end-to-end API activation still requires provider
+# credentials, hosted/live release acceptance and public data-widget lifecycle.
+PARTIAL['INT'] += [13, 14]
+SOCIAL_INTEGRATION_SOURCES = [
+ 'public/admin-integrations.html','public/admin-integrations.css','public/admin-integrations.js',
+ 'public/admin-home.html','public/editor-v2/index.html','public/editor-v2/app.js',
+ 'public/editor-v2/ui/action-catalog.js','public/editor-v2/ui/action-help.js','public/editor-v2/ui/shell.js',
+ 'src/core/integration-crypto.ts','src/core/social-integrations.ts',
+ 'src/routes/integrations/social.ts','src/core/auth/admin-tenant-gate.ts','src/index.ts',
+ 'src/types/env.ts','scripts/pending/0035_social_provider_integrations.sql','scripts/pending/0036_site_twitch_connections.sql',
+ 'scripts/d1/review-only-candidates.json','scripts/web013-migration-safety-gate.mjs'
+]
+SOCIAL_INTEGRATION_TESTS = [
+ 'tests/integration-crypto.test.js','tests/social-provider-integrations.test.js',
+ 'tests/social-provider-migration-release.test.js','tests/twitch-site-migration-release.test.js','tests/integrations-admin-contract.test.js',
+ 'tests/browser/admin-integrations.test.js','tests/admin-home-contract.test.js'
+]
 # Narrow references for requirements whose evidence is outside their module shell.
 EXACT_SOURCES = {
  'EDT-010':['public/editor-v2/core/canvas-alignment.js','public/editor-v2/app.js','public/editor-v2/index.html','public/editor-v2/editor-refresh.css','public/editor-v2/tests/canvas-alignment.test.js','tests/browser/editor-canvas-alignment.test.js','tests/browser/editor-canvas-keyboard-move.test.js'],
@@ -77,6 +95,13 @@ EXACT_SOURCES['EDT-018'] = SOURCES['EDT'] + [
  'public/editor-v2/core/authored-content.js','public/editor-v2/core/creator-embed.js',
  'public/editor-v2/core/authored-provider-content.js','public/editor-v2/core/authored-creator-widgets.js',
  'src/routes/admin/media.ts'
+]
+EXACT_SOURCES['EDT-018'] += [
+ 'public/editor-v2/ui/creator-embed-inspector.js',
+ 'public/editor-v2/tests/authored-provider-content.test.js',
+ 'public/editor-v2/tests/core.test.js',
+ 'tests/browser/editor-provider-content.test.js',
+ 'tests/editor-public-asset-cache-bust.test.js'
 ]
 EXACT_SOURCES['EDT-019'] += ['public/editor-v2/core/authored-modal.js','public/editor-v2/modal-content.css']
 EXACT_SOURCES['WEB-029'] = ['src/routes/public/pages.ts','public/editor-v2/core/authored-navigation.js',
@@ -191,6 +216,11 @@ add_editor_scope(['EDT-039','EDT-040'],
 add_editor_scope(['EDT-043'],
     ['public/editor-v2/core/richtext-table-grid.js','public/editor-v2/core/richtext-table-operations.js','src/core/editor-validation.ts','public/assets/page-renderer.js'],
     ['public/editor-v2/tests/richtext-tables.test.js','tests/editor-richtext-table-validation.test.js','tests/browser/editor-richtext-table-operations.test.js'])
+# Keep the new social-provider implementation visible in the existing
+# integration requirements without upgrading their status to acceptance PASS.
+for requirement in ['INT-003','INT-004','INT-005','INT-006','INT-007','INT-013','INT-014','INT-019','INT-020']:
+    EXACT_SOURCES[requirement] = list(dict.fromkeys(SOURCES['INT'] + SOCIAL_INTEGRATION_SOURCES))
+    EXACT_TESTS[requirement] = SOCIAL_INTEGRATION_TESTS
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():

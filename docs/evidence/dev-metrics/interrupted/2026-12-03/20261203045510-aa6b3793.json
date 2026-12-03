@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261203045510-aa6b3793",
+  "task": "P7.1-integrations-center",
+  "trigger": "manual",
+  "started_at": "2026-12-03T04:55:10.041Z",
+  "abandoned_at": "2026-12-03T05:21:54.226Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Session continued in refreshed workspace; previous block duration could not be verified",
+  "started_revision": "e5dff735b780385602b9045b4a580981d39ff47c",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

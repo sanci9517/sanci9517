@@ -36,7 +36,6 @@ type ValidateResponse = {
 
 type TwitchConnectionRow = {
   id: string;
-  userId: string;
   broadcasterId: string;
   broadcasterLogin: string;
   accessCiphertext: string;
@@ -78,35 +77,35 @@ async function sleep(ms: number): Promise<void> {
 async function readConnection(
   env: Env,
   siteId: string,
-  userId: string,
+  _userId: string,
   connectionId: string
 ): Promise<TwitchConnectionRow | null> {
   return env.DB.prepare(
-    "SELECT id,user_id AS userId,broadcaster_id AS broadcasterId,broadcaster_login AS broadcasterLogin," +
+    "SELECT id,broadcaster_id AS broadcasterId,broadcaster_login AS broadcasterLogin," +
     "access_token_ciphertext AS accessCiphertext,access_token_iv AS accessIv," +
     "refresh_token_ciphertext AS refreshCiphertext,refresh_token_iv AS refreshIv," +
     "scopes_json AS scopesJson,access_token_expires_at AS accessTokenExpiresAt,status," +
-    "last_validated_at AS lastValidatedAt FROM twitch_connections " +
-    "WHERE id=? AND user_id=? AND site_id=? LIMIT 1"
-  ).bind(connectionId, userId, siteId).first<TwitchConnectionRow>();
+    "last_validated_at AS lastValidatedAt FROM site_twitch_connections " +
+    "WHERE id=? AND site_id=? LIMIT 1"
+  ).bind(connectionId, siteId).first<TwitchConnectionRow>();
 }
 
 async function updateValidation(
   env: Env,
   siteId: string,
-  userId: string,
+  _userId: string,
   connectionId: string,
   validation: ValidateResponse
 ): Promise<void> {
   await env.DB.prepare(
-    "UPDATE twitch_connections SET broadcaster_login=?,scopes_json=?,access_token_expires_at=?," +
+    "UPDATE site_twitch_connections SET broadcaster_login=?,scopes_json=?,access_token_expires_at=?," +
     "last_validated_at=CURRENT_TIMESTAMP,status='connected',updated_at=CURRENT_TIMESTAMP " +
-    "WHERE id=? AND user_id=? AND site_id=?"
+    "WHERE id=? AND site_id=?"
   ).bind(
     validation.login,
     JSON.stringify(Array.isArray(validation.scopes) ? validation.scopes : []),
     new Date(Date.now() + validation.expires_in * 1000).toISOString(),
-    connectionId, userId, siteId
+    connectionId, siteId
   ).run();
 }
 
@@ -213,30 +212,26 @@ export async function exchangeTwitchCode(
   const refresh = await encryptTwitchToken(encryptionKey, token.refresh_token);
   const scopes = Array.isArray(token.scope) ? token.scope : [];
   const existing = await env.DB.prepare(
-    "SELECT id,user_id AS userId,site_id AS siteId FROM twitch_connections WHERE broadcaster_id=? LIMIT 1"
-  ).bind(identity.user_id).first<{ id: string; userId: string; siteId: string | null }>();
-
-  if (existing && (existing.userId !== userId || existing.siteId !== siteId)) {
-    throw new Error("TWITCH_CONNECTION_OWNERSHIP_CONFLICT");
-  }
+    "SELECT id FROM site_twitch_connections WHERE site_id=? LIMIT 1"
+  ).bind(siteId).first<{ id: string }>();
 
   const id = existing?.id ?? crypto.randomUUID();
 
   await env.DB.prepare(
-    "INSERT INTO twitch_connections " +
-    "(id,user_id,site_id,broadcaster_id,broadcaster_login,access_token_ciphertext,access_token_iv," +
+    "INSERT INTO site_twitch_connections " +
+    "(id,site_id,connected_by_user_id,broadcaster_id,broadcaster_login,access_token_ciphertext,access_token_iv," +
     "refresh_token_ciphertext,refresh_token_iv,scopes_json,access_token_expires_at,status," +
     "last_validated_at,updated_at,refresh_lock_token,refresh_lock_until) " +
     "VALUES (?,?,?,?,?,?,?,?,?,?,?,'connected',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,NULL,NULL) " +
-    "ON CONFLICT(broadcaster_id) DO UPDATE SET " +
-    "user_id=excluded.user_id,site_id=excluded.site_id,broadcaster_login=excluded.broadcaster_login," +
+    "ON CONFLICT(site_id) DO UPDATE SET " +
+    "connected_by_user_id=excluded.connected_by_user_id,broadcaster_id=excluded.broadcaster_id,broadcaster_login=excluded.broadcaster_login," +
     "access_token_ciphertext=excluded.access_token_ciphertext,access_token_iv=excluded.access_token_iv," +
     "refresh_token_ciphertext=excluded.refresh_token_ciphertext,refresh_token_iv=excluded.refresh_token_iv," +
     "scopes_json=excluded.scopes_json,access_token_expires_at=excluded.access_token_expires_at," +
     "status='connected',last_validated_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP," +
     "refresh_lock_token=NULL,refresh_lock_until=NULL"
   ).bind(
-    id, userId, siteId, identity.user_id, identity.login,
+    id, siteId, userId, identity.user_id, identity.login,
     access.ciphertext, access.iv, refresh.ciphertext, refresh.iv,
     JSON.stringify(scopes),
     new Date(Date.now() + expiresIn * 1000).toISOString()
@@ -244,13 +239,13 @@ export async function exchangeTwitchCode(
   return id;
 }
 
-export async function getTwitchConnection(env: Env, userId: string, siteId: string) {
+export async function getTwitchConnection(env: Env, _userId: string, siteId: string) {
   return env.DB.prepare(
     "SELECT id,broadcaster_id AS broadcasterId,broadcaster_login AS broadcasterLogin," +
     "scopes_json AS scopesJson,access_token_expires_at AS accessTokenExpiresAt,status," +
-    "last_validated_at AS lastValidatedAt FROM twitch_connections " +
-    "WHERE user_id=? AND site_id=? ORDER BY updated_at DESC LIMIT 1"
-  ).bind(userId, siteId).first<{
+    "last_validated_at AS lastValidatedAt FROM site_twitch_connections " +
+    "WHERE site_id=? ORDER BY updated_at DESC LIMIT 1"
+  ).bind(siteId).first<{
     id: string; broadcasterId: string; broadcasterLogin: string; scopesJson: string;
     accessTokenExpiresAt: string; status: string; lastValidatedAt: string | null;
   }>();
@@ -259,30 +254,30 @@ export async function getTwitchConnection(env: Env, userId: string, siteId: stri
 async function acquireRefreshLock(
   env: Env,
   siteId: string,
-  userId: string,
+  _userId: string,
   connectionId: string,
   lockToken: string
 ): Promise<boolean> {
   const lockUntil = new Date(Date.now() + TWITCH_REFRESH_LOCK_SECONDS * 1000).toISOString();
   const result = await env.DB.prepare(
-    "UPDATE twitch_connections SET refresh_lock_token=?,refresh_lock_until=? " +
-    "WHERE id=? AND user_id=? AND site_id=? AND status='connected' AND " +
+    "UPDATE site_twitch_connections SET refresh_lock_token=?,refresh_lock_until=? " +
+    "WHERE id=? AND site_id=? AND status='connected' AND " +
     "(refresh_lock_until IS NULL OR julianday(refresh_lock_until)<=julianday('now'))"
-  ).bind(lockToken, lockUntil, connectionId, userId, siteId).run();
+  ).bind(lockToken, lockUntil, connectionId, siteId).run();
   return result.meta.changes === 1;
 }
 
 async function releaseRefreshLock(
   env: Env,
   siteId: string,
-  userId: string,
+  _userId: string,
   connectionId: string,
   lockToken: string
 ): Promise<void> {
   await env.DB.prepare(
-    "UPDATE twitch_connections SET refresh_lock_token=NULL,refresh_lock_until=NULL " +
-    "WHERE id=? AND user_id=? AND site_id=? AND refresh_lock_token=?"
-  ).bind(connectionId, userId, siteId, lockToken).run();
+    "UPDATE site_twitch_connections SET refresh_lock_token=NULL,refresh_lock_until=NULL " +
+    "WHERE id=? AND site_id=? AND refresh_lock_token=?"
+  ).bind(connectionId, siteId, lockToken).run();
 }
 
 export async function refreshTwitchConnection(
@@ -319,9 +314,9 @@ export async function refreshTwitchConnection(
 
         if (!response.ok) {
           await env.DB.prepare(
-            "UPDATE twitch_connections SET status='reauthorization_required',updated_at=CURRENT_TIMESTAMP " +
-            "WHERE id=? AND user_id=? AND site_id=? AND refresh_lock_token=?"
-          ).bind(connectionId, userId, siteId, lockToken).run();
+            "UPDATE site_twitch_connections SET status='reauthorization_required',updated_at=CURRENT_TIMESTAMP " +
+            "WHERE id=? AND site_id=? AND refresh_lock_token=?"
+          ).bind(connectionId, siteId, lockToken).run();
           throw new Error("TWITCH_REFRESH_FAILED");
         }
 
@@ -334,15 +329,15 @@ export async function refreshTwitchConnection(
         const refresh = await encryptTwitchToken(encryptionKey, token.refresh_token);
 
         await env.DB.prepare(
-          "UPDATE twitch_connections SET access_token_ciphertext=?,access_token_iv=?," +
+          "UPDATE site_twitch_connections SET access_token_ciphertext=?,access_token_iv=?," +
           "refresh_token_ciphertext=?,refresh_token_iv=?,scopes_json=?,access_token_expires_at=?," +
           "status='connected',updated_at=CURRENT_TIMESTAMP,refresh_lock_token=NULL,refresh_lock_until=NULL " +
-          "WHERE id=? AND user_id=? AND site_id=? AND refresh_lock_token=?"
+          "WHERE id=? AND site_id=? AND refresh_lock_token=?"
         ).bind(
           access.ciphertext, access.iv, refresh.ciphertext, refresh.iv,
           JSON.stringify(Array.isArray(token.scope) ? token.scope : []),
           new Date(Date.now() + expiresIn * 1000).toISOString(),
-          connectionId, userId, siteId, lockToken
+          connectionId, siteId, lockToken
         ).run();
 
         return token.access_token;
@@ -405,20 +400,20 @@ export async function getValidTwitchAccessToken(
 export async function revokeTwitchConnection(
   env: Env,
   siteId: string,
-  userId: string,
+  _userId: string,
   connectionId: string
 ): Promise<void> {
   const { clientId, encryptionKey } = requireConfig(env);
   const row = await env.DB.prepare(
-    "SELECT access_token_ciphertext AS ciphertext,access_token_iv AS iv FROM twitch_connections " +
-    "WHERE id=? AND user_id=? AND site_id=? LIMIT 1"
-  ).bind(connectionId, userId, siteId).first<{ ciphertext: string; iv: string }>();
+    "SELECT access_token_ciphertext AS ciphertext,access_token_iv AS iv FROM site_twitch_connections " +
+    "WHERE id=? AND site_id=? LIMIT 1"
+  ).bind(connectionId, siteId).first<{ ciphertext: string; iv: string }>();
   if (!row) throw new Error("TWITCH_CONNECTION_NOT_FOUND");
 
   const pending = await env.DB.prepare(
-    "UPDATE twitch_connections SET status='revocation_pending',updated_at=CURRENT_TIMESTAMP " +
-    "WHERE id=? AND user_id=? AND site_id=? AND status='connected'"
-  ).bind(connectionId, userId, siteId).run();
+    "UPDATE site_twitch_connections SET status='revocation_pending',updated_at=CURRENT_TIMESTAMP " +
+    "WHERE id=? AND site_id=? AND status='connected'"
+  ).bind(connectionId, siteId).run();
 
   if (pending.meta.changes !== 1) {
     throw new Error("TWITCH_REVOKE_STATE_TRANSITION_FAILED");
@@ -435,9 +430,9 @@ export async function revokeTwitchConnection(
   }
 
   const finalized = await env.DB.prepare(
-    "UPDATE twitch_connections SET status='revoked',refresh_lock_token=NULL,refresh_lock_until=NULL,updated_at=CURRENT_TIMESTAMP " +
-    "WHERE id=? AND user_id=? AND site_id=? AND status='revocation_pending'"
-  ).bind(connectionId, userId, siteId).run();
+    "UPDATE site_twitch_connections SET status='revoked',refresh_lock_token=NULL,refresh_lock_until=NULL,updated_at=CURRENT_TIMESTAMP " +
+    "WHERE id=? AND site_id=? AND status='revocation_pending'"
+  ).bind(connectionId, siteId).run();
 
   if (finalized.meta.changes !== 1) {
     throw new Error("TWITCH_REVOKE_STATE_UPDATE_FAILED");

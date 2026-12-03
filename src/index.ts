@@ -33,6 +33,8 @@ import {
   twitchValidationRoute,
   twitchDisconnectRoute
 } from "./routes/integrations/twitch";
+import { integrationsOverviewRoute, socialProviderRoute } from "./routes/integrations/social";
+import { requireScheduleEditorAccess, requireSiteAdminAccess } from "./core/auth/schedule-editor-access";
 import { publicPagesRoute } from "./routes/public/pages";
 import {draftPreviewErrorHtml,isDraftPreviewRequested,withDraftPreviewHeaders,DRAFT_BINDING_PATTERN,DRAFT_PAGE_ID_PATTERN} from "./core/draft-preview";
 import { adminNavigationRoute } from "./routes/admin/navigation";
@@ -100,11 +102,9 @@ export default {
     if (pathname === "/api/public/creator-live") return creatorLiveRoute(request, env, siteId);
     if (pathname === "/api/public/schedule") return publicScheduleRoute(request, env, siteId);
     if (pathname === "/api/integrations/twitch/diagnostic") return twitchConfigDiagnosticRoute(request, env);
-    if (pathname === "/api/integrations/twitch/connect") return twitchConnectRoute(request, env);
-    if (pathname === "/api/integrations/twitch/callback") return twitchCallbackRoute(request, env);
-    if (pathname === "/api/integrations/twitch/connection") return twitchConnectionRoute(request, env);
-    if (pathname === "/api/integrations/twitch/validation") return twitchValidationRoute(request, env);
-    if (pathname === "/api/integrations/twitch/disconnect") return twitchDisconnectRoute(request, env);
+    if (pathname === "/api/integrations") return integrationsOverviewRoute(request, env);
+    const integrationRoute = pathname.match(/^\/api\/integrations\/(twitch|youtube|tiktok)\/(connect|callback|connection|validation|disconnect)$/);
+    if (integrationRoute) return socialProviderRoute(request, env, integrationRoute[1], integrationRoute[2]);
     if (pathname === "/api/public/pages") return publicPagesRoute(request, env, siteId);
     if (pathname === "/api/public/navigation") return publicNavigationRoute(env, siteId);
     if (pathname === "/admin/login") return env.ASSETS.fetch(assetRequest("/admin-login.html", request));
@@ -132,6 +132,11 @@ export default {
       }
       return env.ASSETS.fetch(assetRequest("/admin-media.html", request));
     }
+    if (pathname === "/admin/integrations") {
+      const access = await requireSiteAdminAccess(request, env, siteId);
+      if (access instanceof Response) return access.status === 401 ? Response.redirect(new URL("/admin/login", request.url).toString(), 302) : access;
+      return env.ASSETS.fetch(assetRequest("/admin-integrations.html", request));
+    }
     if (pathname === "/admin/forms") {
       const user = await getAuthenticatedUser(request, env);
       if (!user) return Response.redirect(new URL("/admin/login", request.url).toString(), 302);
@@ -146,7 +151,7 @@ export default {
       return env.ASSETS.fetch(assetRequest("/editor-v2/index.html", request));
     }
     // Retired entry points must not expose the backing HTML assets directly.
-    if (["/admin-media", "/admin-schedule", "/admin-design", "/admin-login", "/admin-home", "/admin-media.html", "/admin-schedule.html", "/admin-forms.html", "/admin-design.html", "/admin-login.html", "/admin-home.html", "/admin.html", "/admin/home", "/editor-v2", "/editor-v2/index.html", "/about.html", "/community.html", "/contact.html", "/schedule.html", "/tiktok.html", "/twitch.html", "/vod.html", "/youtube.html"].includes(pathname)) {
+    if (["/admin-media", "/admin-schedule", "/admin-design", "/admin-login", "/admin-home", "/admin-integrations", "/admin-media.html", "/admin-schedule.html", "/admin-forms.html", "/admin-design.html", "/admin-login.html", "/admin-home.html", "/admin-integrations.html", "/admin.html", "/admin/home", "/editor-v2", "/editor-v2/index.html", "/about.html", "/community.html", "/contact.html", "/schedule.html", "/tiktok.html", "/twitch.html", "/vod.html", "/youtube.html"].includes(pathname)) {
       return new Response("Gone", { status: 410 });
     }
     // Legacy SANCI-only sections were consolidated into single-purpose pages.

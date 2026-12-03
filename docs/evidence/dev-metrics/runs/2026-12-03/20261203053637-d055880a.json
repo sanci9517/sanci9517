@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261203053637-d055880a",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-03T05:36:37.365Z",
+  "finished_at": "2026-12-03T05:52:13.812Z",
+  "wall_seconds": 936,
+  "paused_seconds": 0,
+  "measured_seconds": 936,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "TikTok single-video Embed added; targeted unit/Chromium and Editor regression, integrations, typecheck, plan and dry-run checks passed; provider feeds, live credentials, free quota and release remain open.",
+  "evidence": [
+    "docs/evidence/social-integrations-admin-center-2026-12-03.json"
+  ],
+  "checks": "Editor unit 45/45; TikTok Chromium 1/1; integrations 4 unit + admin Chromium 1/1; typecheck; migration gate; canonical 396/396; Wrangler dry-run 268 assets.",
+  "started_revision": "27b4ef7d491b21badd9f3f5e3c251caf4c423be1",
+  "finished_revision": "27b4ef7d491b21badd9f3f5e3c251caf4c423be1",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

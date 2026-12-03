@@ -1,7 +1,7 @@
 /**
  * WEB-013 migration safety gate.
  *
- * Production received manual migrations 0025-0033 through reviewed, hash-pinned releases.
+ * Production received manual migrations 0025-0036 through reviewed, hash-pinned releases.
  * Applied manual migrations stay outside automatic migrations. The 0033 Forms upload
  * migration is recorded in the manual ledger after its verified production D1 apply.
  * The 0025 SQL is a one-shot table rebuild. No part of this manual chain
@@ -31,6 +31,8 @@ const mediaOrganization = readFileSync(resolve(root,"scripts/pending/0030_media_
 const mediaArchiveMalformed = readFileSync(resolve(root,"tests/fixtures/0031_media_archive_malformed_json_guard.sql"),"utf8");
 const formsCandidate = readFileSync(resolve(root,"scripts/pending/0032_forms_service.sql"),"utf8");
 const formsUploadsCandidate = readFileSync(resolve(root,"scripts/pending/0033_forms_submission_uploads.sql"),"utf8");
+const socialProviderCandidate = readFileSync(resolve(root,"scripts/pending/0035_social_provider_integrations.sql"),"utf8");
+const twitchSiteCandidate = readFileSync(resolve(root,"scripts/pending/0036_site_twitch_connections.sql"),"utf8");
 const manualManifest = JSON.parse(readFileSync(resolve(root, "scripts/d1/manual-migrations.json"), "utf8"));
 const candidateManifest = JSON.parse(readFileSync(resolve(root,"scripts/d1/review-only-candidates.json"),"utf8"));
 const expectedNames = ["0025_site_domains_and_site_slug.sql", "0026_site_memberships.sql", "0027_site_scoped_settings.sql", "0028_media_archive.sql", "0029_media_archive_unicode_additive.sql", "0030_media_library_organization.sql", "0031_media_archive_malformed_json_guard.sql", "0032_forms_service.sql", "0033_forms_submission_uploads.sql"];
@@ -39,19 +41,31 @@ const componentRegistryName="0034_editor_components_site_registry.sql";
 const componentRegistryPath=`scripts/pending/${componentRegistryName}`;
 const componentRegistrySha256="e773e8594bc8f7e7556d7623f3e89d8cffd909d93fc40b2b01ebc91549ca57ad";
 const componentRegistryEntry={name:componentRegistryName,path:componentRegistryPath,sha256:componentRegistrySha256};
-// Production D1 0034 was activated only after the independent, guarded
-// additive sequence and SELECT-only postflight on 2026-12-02.
+const socialProviderName="0035_social_provider_integrations.sql";
+const socialProviderPath=`scripts/pending/${socialProviderName}`;
+const socialProviderSha256="cfb85ac59a9250835772958ab4c6092290340202200a230e49f36c0d32f4f9bb";
+const socialProviderEntry={name:socialProviderName,path:socialProviderPath,sha256:socialProviderSha256};
+const twitchSiteName="0036_site_twitch_connections.sql";
+const twitchSitePath=`scripts/pending/${twitchSiteName}`;
+const twitchSiteSha256="27da07eaa7850575b466d928ca1ab90328e2cb33d441128f71a1f366981be011";
+const twitchSiteEntry={name:twitchSiteName,path:twitchSitePath,sha256:twitchSiteSha256};
+// Production D1 0034-0036 were activated only after their independent,
+// guarded additive sequences and SELECT-only postflights.
 expectedNames.push(componentRegistryName);expectedPaths.set(componentRegistryName,componentRegistryPath);
+expectedNames.push(socialProviderName);expectedPaths.set(socialProviderName,socialProviderPath);
+expectedNames.push(twitchSiteName);expectedPaths.set(twitchSiteName,twitchSitePath);
 if(candidateManifest.length!==0||
     createHash("sha256").update(readFileSync(resolve(root,componentRegistryPath))).digest("hex")!==componentRegistrySha256||
-    JSON.stringify(manualManifest.at(-1))!==JSON.stringify(componentRegistryEntry)){
-  throw new Error("0034 component registry must stay exactly hash-pinned in the verified applied manual ledger");
+    JSON.stringify(manualManifest.at(-3))!==JSON.stringify(componentRegistryEntry)||
+    JSON.stringify(manualManifest.at(-2))!==JSON.stringify(socialProviderEntry)||
+    JSON.stringify(manualManifest.at(-1))!==JSON.stringify(twitchSiteEntry)){
+  throw new Error("0034-0036 applied manual migrations must stay exact and no reviewed production migration may remain in the candidate ledger");
 }
 const formsUploadsName = "0033_forms_submission_uploads.sql";
 const formsUploadsPath = "scripts/pending/0033_forms_submission_uploads.sql";
 const formsUploadsSha256 = "405e28c18c9112724b9f82acad0d11cc8add423be1457d69dd1735771237b3f8";
 if (JSON.stringify(manualManifest.map(entry => entry.name)) !== JSON.stringify(expectedNames)) {
-  throw new Error("Applied/manual migration registry must preserve exactly the verified 0025-0034 chain");
+  throw new Error("Applied/manual migration registry must preserve exactly the verified 0025-0036 chain");
 }
 const appliedFormsUploads = manualManifest.find(entry => entry.name === formsUploadsName);
 if (appliedFormsUploads?.path !== formsUploadsPath ||
@@ -67,12 +81,16 @@ for (const entry of manualManifest) {
 }
 const retention = readFileSync(resolve(root,"scripts/pending/media_retention_requests.sql"),"utf8");
 
-if (migrations.some((name) => /^(?:002[5-9]|003[0-4])[_-]/.test(name))) {
-  console.error("BLOCK: migrations 0025-0034 are reserved for manually reviewed rollout; never auto-replay them from deploy:safe.");
+if (migrations.some((name) => /^(?:002[5-9]|003[0-6])[_-]/.test(name))) {
+  console.error("BLOCK: migrations 0025-0036 are reserved for manually reviewed rollout; never auto-replay them from deploy:safe.");
   process.exit(1);
 }
 if (readdirSync(resolve(root,"migrations")).includes(formsUploadsName)) {
   throw new Error("0033 Forms uploads must remain excluded from automatic migrations");
+}
+if (readdirSync(resolve(root,"migrations")).includes(socialProviderName) ||
+    candidateManifest.some(entry => entry.name === socialProviderName)) {
+  throw new Error("0035 social provider storage is applied manually and must remain excluded from automatic migrations");
 }
 if (!retention.includes("CREATE TABLE IF NOT EXISTS media_retention_requests") ||
     !retention.includes("UNIQUE(site_id,asset_id)") ||
@@ -128,4 +146,30 @@ if (!formsUploadsBody.includes("CREATE TABLE form_submission_uploads") ||
     /\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX)|DELETE\s+FROM|INSERT\s+INTO|UPDATE\s+[a-z_]+\s+SET|ALTER\s+TABLE)\b/i.test(formsUploadsBody)) {
   throw new Error("0033 Forms uploads must remain a bounded, tenant/revision-scoped additive manual migration");
 }
-console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual 0025-0033 and 0034 component registry stay hash-pinned and outside automatic migrations. Retention stays manual-only.");
+const socialProviderBody=socialProviderCandidate.split("\n").filter(line=>!line.trimStart().startsWith("--")).join("\n");
+const twitchSiteBody=twitchSiteCandidate.split("\n").filter(line=>!line.trimStart().startsWith("--")).join("\n");
+if (createHash("sha256").update(socialProviderCandidate).digest("hex")!==socialProviderSha256 ||
+    !socialProviderBody.includes("CREATE TABLE IF NOT EXISTS social_provider_connections") ||
+    !socialProviderBody.includes("CREATE TABLE IF NOT EXISTS social_provider_oauth_states") ||
+    !socialProviderBody.includes("UNIQUE(site_id,provider)") ||
+    !socialProviderBody.includes("connected_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL") ||
+    !socialProviderBody.includes("access_token_ciphertext TEXT NOT NULL") ||
+    !socialProviderBody.includes("refresh_token_ciphertext TEXT NOT NULL") ||
+    !socialProviderBody.includes("state_hash TEXT NOT NULL UNIQUE") ||
+    !socialProviderBody.includes("CHECK (provider IN ('youtube','tiktok'))") ||
+    /\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX)|DELETE\s+FROM|INSERT\s+INTO|UPDATE\s+[a-z_]+\s+SET|ALTER\s+TABLE)\b/i.test(socialProviderBody)) {
+  throw new Error("0035 must remain an exact-hash-pinned, additive-only, site-scoped social OAuth migration outside automatic migrations");
+}
+if (createHash("sha256").update(twitchSiteCandidate).digest("hex")!==twitchSiteSha256 ||
+    JSON.stringify(manualManifest.at(-1))!==JSON.stringify(twitchSiteEntry) ||
+    !twitchSiteBody.includes("CREATE TABLE IF NOT EXISTS site_twitch_connections") ||
+    !twitchSiteBody.includes("connected_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL") ||
+    !twitchSiteBody.includes("UNIQUE(site_id)") ||
+    !twitchSiteBody.includes("ROW_NUMBER() OVER (") ||
+    !twitchSiteBody.includes("PARTITION BY site_id ORDER BY (status='connected') DESC,updated_at DESC,id ASC") ||
+    !twitchSiteBody.includes("WHERE site_id IS NOT NULL") ||
+    /\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX)|DELETE\s+FROM|UPDATE\s+[a-z_]+\s+SET)\b/i.test(twitchSiteBody) ||
+    readdirSync(resolve(root,"migrations")).includes(twitchSiteName)) {
+  throw new Error("0036 must remain exact-hash-pinned, additive-only in the applied manual ledger and excluded from automatic migrations");
+}
+console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual 0025-0036 stay hash-pinned and outside automatic migrations. Retention stays manual-only.");

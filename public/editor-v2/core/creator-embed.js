@@ -3,7 +3,8 @@ export const EMBED_PROVIDERS=Object.freeze([
  {id:'youtube',label:'YouTube-videó'},
  {id:'twitch-live',label:'Twitch élő csatorna'},
  {id:'twitch-vod',label:'Twitch VOD'},
- {id:'vimeo',label:'Vimeo-videó'}
+ {id:'vimeo',label:'Vimeo-videó'},
+ {id:'tiktok',label:'TikTok-videó'}
 ]);
 export const EMBED_RATIOS=Object.freeze(['landscape','classic','square','portrait']);
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -16,14 +17,15 @@ const youtubeId=value=>/^[A-Za-z0-9_-]{11}$/.test(value)?value:'';
 const twitchName=value=>/^[A-Za-z0-9_]{3,25}$/.test(value)?value:'';
 const twitchVideo=value=>/^(?:v)?([0-9]{1,16})$/.exec(value)?.[1]||'';
 const vimeoId=value=>/^[0-9]{1,16}$/.test(value)?value:'';
+const tiktokVideo=value=>/^[0-9]{1,24}$/.test(value)?value:'';
 export function parseEmbedSource(provider,source){
  const raw=cleanInput(source);
  if(!EMBED_PROVIDERS.some(x=>x.id===provider))throw Error('Nem támogatott videós platform');
- const direct=provider==='youtube'?youtubeId(raw):provider==='twitch-live'?twitchName(raw):provider==='twitch-vod'?twitchVideo(raw):vimeoId(raw);
+ const direct=provider==='youtube'?youtubeId(raw):provider==='twitch-live'?twitchName(raw):provider==='twitch-vod'?twitchVideo(raw):provider==='tiktok'?tiktokVideo(raw):vimeoId(raw);
  if(direct)return {provider,id:direct,hash:''};
  let url;
  try{url=new URL(raw)}catch{throw Error('Adj meg egy támogatott platformon található videólinket vagy azonosítót')}
- if(url.protocol!=='https:'||url.username||url.password)throw Error('Csak biztonságos HTTPS videólink fogadható el');
+ if(url.protocol!=='https:'||url.port||url.username||url.password)throw Error('Csak biztonságos HTTPS videólink fogadható el');
  const host=url.hostname.toLowerCase(),parts=url.pathname.split('/').filter(Boolean);
  let id='',hash='';
  if(provider==='youtube'){
@@ -43,6 +45,11 @@ export function parseEmbedSource(provider,source){
    id=vimeoId(parts[1]);hash=url.searchParams.get('h')||'';
   }
   if(hash&&!/^[A-Za-z0-9]{6,128}$/.test(hash))id='';
+ }else if(provider==='tiktok'){
+  if(['tiktok.com','www.tiktok.com','m.tiktok.com'].includes(host)&&parts.length===3&&parts[0].startsWith('@')&&parts[1]==='video'){
+   const handle=parts[0].slice(1);
+   if(/^[A-Za-z0-9._]{1,24}$/.test(handle)&&!handle.endsWith('.'))id=tiktokVideo(parts[2]);
+  }
  }
  if(!id)throw Error('A videó URL-je nem felel meg a kiválasztott platformnak');
  return {provider,id,hash};
@@ -64,6 +71,7 @@ export function buildEmbedUrl(config,parentHost=''){
  const id=parsed.id;
  if(parsed.provider==='youtube')return 'https://www.youtube-nocookie.com/embed/'+id+'?rel=0';
  if(parsed.provider==='vimeo')return 'https://player.vimeo.com/video/'+id+(parsed.hash?'?h='+parsed.hash+'&dnt=1':'?dnt=1');
+ if(parsed.provider==='tiktok')return 'https://www.tiktok.com/player/v1/'+id+'?autoplay=0';
  const host=String(parentHost??'').trim().toLowerCase();
  if(!/^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/.test(host)||host.includes('..'))return '';
  return 'https://player.twitch.tv/?'+(parsed.provider==='twitch-live'?'channel='+encodeURIComponent(id):'video='+encodeURIComponent('v'+id))+'&parent='+encodeURIComponent(host)+'&autoplay=false';

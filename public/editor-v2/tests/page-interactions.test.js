@@ -4,7 +4,7 @@ import { createDocument, validateDocument } from '../core/schema.js?v=20261202-e
 import { createEditorState } from '../core/state.js?v=20261202-persistent-components-v1';
 import { execute } from '../core/commands.js?v=20261202-persistent-components-v1';
 import { normalizePageInteractions, pageActionEventsForSource, pageInteractionAttributes, safePageInteraction } from '../core/page-interactions.js';
-import { contentAttributes, getPublicationContentGuidance, validatePageForPublication } from '../core/authored-content.js?v=20261202-persistent-components-v1';
+import { contentAttributes, getPublicationContentGuidance, validatePageForPublication } from '../core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
 import { renderPageInteractionControls } from '../ui/page-interaction-controls.js';
 
 class ElementStub {

@@ -31,8 +31,8 @@ function createD1Fake(initialRow) {
         },
 
         async first() {
-          if (sql.startsWith('SELECT id,user_id AS userId,broadcaster_id AS broadcasterId')) {
-            if (binds[0] !== CONNECTION_ID || binds[1] !== USER_ID || binds[2] !== SITE_ID) return null;
+          if (sql.startsWith('SELECT id,broadcaster_id AS broadcasterId,broadcaster_login AS broadcasterLogin')) {
+            if (binds[0] !== CONNECTION_ID || binds[1] !== SITE_ID) return null;
             return structuredClone(row);
           }
 
@@ -40,11 +40,11 @@ function createD1Fake(initialRow) {
         },
 
         async run() {
-          if (sql.startsWith('UPDATE twitch_connections SET refresh_lock_token=?,refresh_lock_until=?')) {
-            const [lockToken, lockUntil, connectionId, userId, siteId] = binds;
+          if (sql.startsWith('UPDATE site_twitch_connections SET refresh_lock_token=?,refresh_lock_until=?')) {
+            const [lockToken, lockUntil, connectionId, siteId] = binds;
             const lockExpired = row.refreshLockUntil === null || Date.parse(row.refreshLockUntil) <= Date.now();
 
-            if (connectionId !== CONNECTION_ID || userId !== USER_ID || siteId !== SITE_ID || row.status !== 'connected' || !lockExpired) {
+            if (connectionId !== CONNECTION_ID || siteId !== SITE_ID || row.status !== 'connected' || !lockExpired) {
               return { meta: { changes: 0 } };
             }
 
@@ -53,9 +53,9 @@ function createD1Fake(initialRow) {
             return { meta: { changes: 1 } };
           }
 
-          if (sql.startsWith('UPDATE twitch_connections SET refresh_lock_token=NULL,refresh_lock_until=NULL')) {
-            const [connectionId, userId, siteId, lockToken] = binds;
-            if (connectionId === CONNECTION_ID && userId === USER_ID && siteId === SITE_ID && row.refreshLockToken === lockToken) {
+          if (sql.startsWith('UPDATE site_twitch_connections SET refresh_lock_token=NULL,refresh_lock_until=NULL')) {
+            const [connectionId, siteId, lockToken] = binds;
+            if (connectionId === CONNECTION_ID && siteId === SITE_ID && row.refreshLockToken === lockToken) {
               row.refreshLockToken = null;
               row.refreshLockUntil = null;
               return { meta: { changes: 1 } };
@@ -63,7 +63,7 @@ function createD1Fake(initialRow) {
             return { meta: { changes: 0 } };
           }
 
-          if (sql.startsWith('UPDATE twitch_connections SET access_token_ciphertext=?')) {
+          if (sql.startsWith('UPDATE site_twitch_connections SET access_token_ciphertext=?')) {
             const [
               accessCiphertext,
               accessIv,
@@ -72,12 +72,11 @@ function createD1Fake(initialRow) {
               scopesJson,
               accessTokenExpiresAt,
               connectionId,
-              userId,
               siteId,
               lockToken
             ] = binds;
 
-            if (connectionId !== CONNECTION_ID || userId !== USER_ID || siteId !== SITE_ID || row.refreshLockToken !== lockToken) {
+            if (connectionId !== CONNECTION_ID || siteId !== SITE_ID || row.refreshLockToken !== lockToken) {
               return { meta: { changes: 0 } };
             }
 
@@ -93,9 +92,9 @@ function createD1Fake(initialRow) {
             return { meta: { changes: 1 } };
           }
 
-          if (sql.startsWith('UPDATE twitch_connections SET status=\'reauthorization_required\'')) {
-            const [connectionId, userId, siteId, lockToken] = binds;
-            if (connectionId === CONNECTION_ID && userId === USER_ID && siteId === SITE_ID && row.refreshLockToken === lockToken) {
+          if (sql.startsWith('UPDATE site_twitch_connections SET status=\'reauthorization_required\'')) {
+            const [connectionId, siteId, lockToken] = binds;
+            if (connectionId === CONNECTION_ID && siteId === SITE_ID && row.refreshLockToken === lockToken) {
               row.status = 'reauthorization_required';
               return { meta: { changes: 1 } };
             }
@@ -318,9 +317,9 @@ test('B.13 exposes disconnect atomicity gap when Twitch revoke succeeds but D1 s
         },
         async run() {
           assert.equal(binds[0], CONNECTION_ID);
-          if (/SET status='revocation_pending'/.test(sql) && /WHERE id=\? AND user_id=\? AND site_id=\? AND status='connected'/.test(sql)) {
-            const [connectionId, userId, siteId] = binds;
-            if (connectionId !== CONNECTION_ID || userId !== USER_ID || siteId !== SITE_ID) {
+          if (/SET status='revocation_pending'/.test(sql) && /WHERE id=\? AND site_id=\? AND status='connected'/.test(sql)) {
+            const [connectionId, siteId] = binds;
+            if (connectionId !== CONNECTION_ID || siteId !== SITE_ID) {
               return { meta: { changes: 0 } };
             }
             status = 'revocation_pending';
@@ -372,35 +371,35 @@ test('B.13 exposes disconnect atomicity gap when Twitch revoke succeeds but D1 s
 await import('./twitch-site-ownership.test.js');
 
 
-test('Twitch OAuth fails closed when an existing broadcaster connection has NULL site ownership', async () => {
-  const state = 'legacy-null-site-state';
+test('Twitch OAuth stores one site-owned connection while retaining initiator-bound one-time state', async () => {
+  const state = 'site-owned-twitch-state';
   const stateHash = await hashTwitchOAuthState(state);
-  const existingConnectionId = 'legacy-null-site-connection';
   const calls = [];
+  let connection = null;
+  let consumed = false;
   const DB = {
     prepare(sql) {
       let binds = [];
       const statement = {
-        bind(...values) {
-          binds = values;
-          return statement;
-        },
+        bind(...values) { binds = values; return statement; },
         async first() {
           calls.push({ type: 'first', sql, binds });
           if (sql.includes('FROM twitch_oauth_states')) {
-            assert.deepEqual(binds, [stateHash, USER_ID, SITE_ID]);
+            if (consumed || binds[0] !== stateHash || binds[1] !== USER_ID || binds[2] !== SITE_ID) return null;
             return { id: 'oauth-state-1', userId: USER_ID, siteId: SITE_ID };
           }
-          if (sql.includes('FROM twitch_connections WHERE broadcaster_id=? LIMIT 1')) {
-            assert.deepEqual(binds, ['1144260301']);
-            return { id: existingConnectionId, userId: USER_ID, siteId: null };
-          }
+          if (sql.includes('FROM site_twitch_connections WHERE site_id=?')) return connection ? { id: connection.id } : null;
           throw new Error('Unexpected first() query: ' + sql);
         },
         async run() {
           calls.push({ type: 'run', sql, binds });
           if (sql.startsWith('UPDATE twitch_oauth_states SET used_at=')) {
-            assert.deepEqual(binds, ['oauth-state-1', USER_ID, SITE_ID]);
+            if (consumed || binds[0] !== 'oauth-state-1' || binds[1] !== USER_ID || binds[2] !== SITE_ID) return { meta: { changes: 0 } };
+            consumed = true;
+            return { meta: { changes: 1 } };
+          }
+          if (sql.startsWith('INSERT INTO site_twitch_connections')) {
+            connection = { id: binds[0], siteId: binds[1], connectedByUserId: binds[2], broadcasterId: binds[3], broadcasterLogin: binds[4], accessCiphertext: binds[5] };
             return { meta: { changes: 1 } };
           }
           throw new Error('Unexpected run() query: ' + sql);
@@ -409,65 +408,22 @@ test('Twitch OAuth fails closed when an existing broadcaster connection has NULL
       return statement;
     }
   };
-
-  const env = {
-    DB,
-    TWITCH_CLIENT_ID: CLIENT_ID,
-    TWITCH_CLIENT_SECRET: CLIENT_SECRET,
-    TWITCH_TOKEN_ENCRYPTION_KEY: ENCRYPTION_KEY
-  };
-
+  const env = { DB, TWITCH_CLIENT_ID: CLIENT_ID, TWITCH_CLIENT_SECRET: CLIENT_SECRET, TWITCH_TOKEN_ENCRYPTION_KEY: ENCRYPTION_KEY };
   const originalFetch = globalThis.fetch;
-  const requests = [];
   globalThis.fetch = async (input) => {
     const url = String(input);
-    requests.push(url);
-    if (url === 'https://id.twitch.tv/oauth2/token') {
-      return jsonResponse({
-        access_token: INITIAL_ACCESS_TOKEN,
-        refresh_token: INITIAL_REFRESH_TOKEN,
-        expires_in: 3600,
-        scope: ['channel:manage:schedule']
-      });
-    }
-    if (url === 'https://id.twitch.tv/oauth2/validate') {
-      return jsonResponse({
-        client_id: CLIENT_ID,
-        scopes: ['channel:manage:schedule'],
-        expires_in: 3600,
-        login: 'sanci9517',
-        user_id: '1144260301'
-      });
-    }
+    if (url === 'https://id.twitch.tv/oauth2/token') return jsonResponse({ access_token: INITIAL_ACCESS_TOKEN, refresh_token: INITIAL_REFRESH_TOKEN, expires_in: 3600, scope: ['channel:manage:schedule'] });
+    if (url === 'https://id.twitch.tv/oauth2/validate') return jsonResponse({ client_id: CLIENT_ID, scopes: ['channel:manage:schedule'], expires_in: 3600, login: 'sanci9517', user_id: '1144260301' });
     throw new Error('Unexpected fetch URL: ' + url);
   };
-
   try {
-    await assert.rejects(
-      () => exchangeTwitchCode(
-        new Request('https://example.test/api/integrations/twitch/callback'),
-        env,
-        'authorization-code',
-        state,
-        USER_ID,
-        SITE_ID
-      ),
-      (err) => {
-        assert.ok(err instanceof Error);
-        assert.equal(err.message, 'TWITCH_CONNECTION_OWNERSHIP_CONFLICT');
-        return true;
-      }
-    );
-
-    assert.deepEqual(requests, [
-      'https://id.twitch.tv/oauth2/token',
-      'https://id.twitch.tv/oauth2/validate'
-    ]);
-    assert.equal(
-      calls.some((call) => call.type === 'run' && call.sql.startsWith('INSERT INTO twitch_connections')),
-      false
-    );
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+    const id = await exchangeTwitchCode(new Request('https://example.test/api/integrations/twitch/callback'), env, 'authorization-code', state, USER_ID, SITE_ID);
+    assert.equal(connection?.id, id);
+    assert.equal(connection?.siteId, SITE_ID);
+    assert.equal(connection?.connectedByUserId, USER_ID, 'the actor remains audit-only metadata');
+    assert.equal(connection?.broadcasterId, '1144260301');
+    assert.ok(connection?.accessCiphertext && !connection.accessCiphertext.includes(INITIAL_ACCESS_TOKEN));
+    await assert.rejects(() => exchangeTwitchCode(new Request('https://example.test/api/integrations/twitch/callback'), env, 'again', state, USER_ID, SITE_ID), /TWITCH_OAUTH_STATE_INVALID/);
+    assert.equal(calls.filter(call => call.type === 'run' && call.sql.startsWith('INSERT INTO site_twitch_connections')).length, 1);
+  } finally { globalThis.fetch = originalFetch; }
 });

@@ -7,7 +7,7 @@ import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument,createPage} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
 import {listEditorBlocks,instantiateEditorBlock,captureEditorBlock} from '../../public/editor-v2/core/editor-blocks.js?v=20261202-persistent-components-v1';
-import {validatePageForPublication} from '../../public/editor-v2/core/authored-content.js?v=20261202-persistent-components-v1';
+import {validatePageForPublication} from '../../public/editor-v2/core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
 import {assertValidEditorDocument} from '../../public/editor-v2/core/validation.js?v=20261202-persistent-components-v1';
 import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-persistent-components-v1';
 import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-persistent-components-v1';

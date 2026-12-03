@@ -7,7 +7,7 @@ import {createEditorState,activePage} from '../core/state.js?v=20261202-persiste
 import {execute} from '../core/commands.js?v=20261202-persistent-components-v1';
 import {hasPublicNodeCapability} from '../core/capability-matrix.js?v=20261202-persistent-components-v1';
 import {assertValidEditorDocument} from '../core/validation.js?v=20261202-persistent-components-v1';
-import {validatePageForPublication} from '../core/authored-content.js?v=20261202-persistent-components-v1';
+import {validatePageForPublication} from '../core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
 import {resolveResponsiveValue} from '../core/responsive.js?v=20261122-edt024-responsive-prototype-safety-v1';
 
 const action=(state,type,payload)=>execute(state,{type,payload});

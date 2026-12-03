@@ -14,9 +14,9 @@ import {defaultDividerStyle,normalizeDividerStyle} from './decorative-elements.j
 import {defaultCardContent,normalizeCardContent} from './card-content.js?v=20261203-editor-components-responsive-v2';
 import {defaultCountdownContent} from './countdown-content.js';
 import {defaultSocialLinks} from './social-links.js';
-import {defaultEmbedContent} from './creator-embed.js?v=20261202-editor-widgets-v1';
+import {defaultEmbedContent} from './creator-embed.js?v=20261203-integrations-tiktok-player-v1';
 import {defaultCodeSnippet} from './code-snippet.js';
-import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261203-editor-pro-authoring-v1';
+import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261203-integrations-tiktok-player-v1';
 import {normalizeAccessibility,remapDuplicateAnchors} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {normalizeStatePatch} from './state-styles.js?v=20261203-editor-pro-authoring-v1';
 import { applyStyleSnapshot } from './style-snapshot.js?v=20261203-editor-pro-authoring-v1';

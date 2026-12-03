@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {AUTHORED_ONLY_CONTENT_TYPES,getPublicationContentIssue} from '../core/authored-content.js?v=20261202-persistent-components-v1';
+import {AUTHORED_ONLY_CONTENT_TYPES,getPublicationContentIssue} from '../core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
 import {getElementCapability,hasPublicNodeCapability} from '../core/capability-matrix.js?v=20261202-persistent-components-v1';
 import {createDocument,canContain} from '../core/schema.js?v=20261202-editor-advanced-v1';
 import {activePage,createEditorState} from '../core/state.js?v=20261202-persistent-components-v1';

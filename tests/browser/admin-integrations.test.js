@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
+import { chromium } from "playwright";
+
+const publicRoot = resolve(import.meta.dirname, "../../public");
+
+test("the integrations admin center scopes actions, status and provider errors without exposing secrets", async t => {
+  const html = await readFile(resolve(publicRoot, "admin-integrations.html"), "utf8");
+  const css = await readFile(resolve(publicRoot, "admin-integrations.css"), "utf8");
+  const jsPath = resolve(publicRoot, "admin-integrations.js");
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", args: ["--no-sandbox", "--no-zygote", "--single-process", "--disable-crashpad", "--disable-breakpad", "--disable-crash-reporter"] });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  const dialogs = [];
+  const networkStub = `
+    window.__integrationCalls = [];
+    window.fetch = async (input, init = {}) => {
+      const url = new URL(typeof input === 'string' ? input : input.url, 'https://creator.example.test');
+      window.__integrationCalls.push({ method: init.method || 'GET', path: url.pathname, origin: init.headers?.Origin || null });
+      const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+      if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
+        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule"], connection: {
+          connected: true, status: "connected", account: { id: "channel", name: "<img src=x onerror=alert(1)>" },
+          scopes: ["channel:manage:schedule"], lastValidatedAt: "2026-12-03T03:00:00.000Z" } },
+        { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
+        { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
+      ] } });
+      if (url.pathname.startsWith('/api/integrations/') && init.method === 'POST') return json({ ok: false, error: { code: 'PROVIDER_OFFLINE' } }, 502);
+      if (url.pathname === '/api/auth/logout') return new Response(null, { status: 204 });
+      return json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
+    };
+  `;
+  page.on("dialog", async dialog => { dialogs.push(dialog.message()); await dialog.accept(); });
+  const testPage = html.replace(/<link rel="stylesheet"[^>]*>/u, `<style>${css}</style>`)
+    .replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u, "");
+  await page.setContent(testPage);
+  await page.evaluate(networkStub);
+  await page.addScriptTag({ path: jsPath });
+  await page.getByRole("heading", { level: 1, name: "Integrációk" }).waitFor();
+  await page.getByText("A tokenértékeket a felület nem kapja meg.").waitFor();
+  assert.equal(await page.locator("#providers img").count(), 0, "provider profile names render as text, never HTML");
+  assert.equal(await page.getByRole("heading", { level: 2, name: "YouTube" }).count(), 1);
+  assert.equal(await page.getByText("Kért OAuth-jogosultságok", { exact: true }).count(), 2);
+  assert.equal(await page.locator('a[href="/api/integrations/youtube/connect"]').count(), 0, "missing credentials disable OAuth");
+  assert.equal(await page.locator('a[href="/api/integrations/tiktok/connect"]').count(), 0, "uninstalled schema disables OAuth without a false connected state");
+  assert.match(await page.locator("#providers").innerText(), /Tárolásra vár/);
+  assert.match(await page.locator("#providers").innerText(), /INTEGRATIONS_TOKEN_ENCRYPTION_KEY/);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+
+  await page.getByRole("button", { name: "Kapcsolat ellenőrzése" }).click();
+  await page.getByText("Twitch: az ellenőrzés nem sikerült. A kapcsolat ettől nem lett automatikusan leválasztva.").waitFor();
+  assert.equal((await page.evaluate(() => window.__integrationCalls.find(call => call.method === "POST")?.origin)), await page.evaluate(() => location.origin));
+  assert.equal(await page.getByText("<img src=x onerror=alert(1)>", { exact: true }).count(), 1);
+  assert.equal(await page.locator("#providers img").count(), 0);
+  assert.equal(dialogs.length, 0, "failed validation never silently disconnects the account");
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "the provider center is usable on a phone-width viewport");
+});

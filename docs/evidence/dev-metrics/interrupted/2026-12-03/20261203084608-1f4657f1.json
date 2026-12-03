@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261203084608-1f4657f1",
+  "task": "77.44.7.D-social-integrations-release",
+  "trigger": "manual",
+  "started_at": "2026-12-03T08:46:08.530Z",
+  "abandoned_at": "2026-12-03T08:47:45.975Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "This session ended before implementation; measured duration is not claimed.",
+  "started_revision": "b95355e5f01e4c9a790b2974d7e80e43dcd7d28e",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

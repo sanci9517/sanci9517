@@ -1,0 +1,201 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-03",
+  "repository": "sanci9517/sanci9517",
+  "requestedBranch": "v2/foundation",
+  "observedRemoteHead": "ec400ab0c5ac94e634b7f31509c332bde7e37287",
+  "activePlanItem": "77.44.7.D / D-06 remains OPEN; provider Admin center is the scoped INT-007 implementation slice",
+  "status": "READY_FOR_EXACT_SHA_DRY_RUN_AND_RELEASE",
+  "implemented": [
+    "Protected /admin/integrations surface for Twitch, YouTube and TikTok with one Admin destination from the dashboard.",
+    "Provider-specific status, OAuth start/callback, validation and disconnect routes; mutating requests enforce exact Origin and admin/site access.",
+    "OAuth state is stored as a one-time SHA-256 digest, expires after ten minutes, and binds site, provider and initiating admin.",
+    "YouTube and TikTok tokens are AES-GCM encrypted; API output exposes only safe account, scope and validation metadata.",
+    "YouTube readonly scope is required before profile lookup or persistence; TikTok video.list is opt-in only after app approval.",
+    "Twitch ownership is site-level, with legacy row copied additively to site_twitch_connections; old row retained byte-for-byte.",
+    "Admin dashboard no longer calls the site-admin-only Twitch endpoint from viewer/editor sessions; connection changes live in the protected Integrations center.",
+    "No third-party dependency added; provider SDKs were not needed for OAuth/token endpoints and would increase supply-chain surface."
+  ],
+  "productionReadOnlyChecks": {
+    "d1": {
+      "query": "SELECT type,name FROM sqlite_master WHERE type='table' AND name IN ('d1_migrations','social_provider_connections','social_provider_oauth_states') ORDER BY name",
+      "observedTables": [
+        "d1_migrations"
+      ],
+      "rowsRead": 175,
+      "rowsWritten": 0,
+      "changes": 0,
+      "changedDatabase": false,
+      "migrationApplied": true,
+      "observedTablesAfterMigration": [
+        "d1_migrations",
+        "social_provider_connections",
+        "social_provider_oauth_states"
+      ],
+      "observedIndexesAfterMigration": [
+        "idx_social_provider_connections_site_status",
+        "idx_social_provider_oauth_states_expiry"
+      ],
+      "migration": {
+        "name": "0036_site_twitch_connections.sql",
+        "sha256": "27da07eaa7850575b466d928ca1ab90328e2cb33d441128f71a1f366981be011",
+        "execution": "four sequential additive DDL/backfill statements; single winning legacy row copied; legacy rows left unchanged",
+        "applicationRowsCopied": 1,
+        "dbBytesBefore": 7036928,
+        "dbBytesAfter": 7057408,
+        "schemasAndIndexesVerified": [
+          "site_twitch_connections",
+          "idx_site_twitch_connections_status",
+          "idx_site_twitch_connections_refresh_lock"
+        ],
+        "siteOwnedRowsAfter": 1,
+        "distinctSitesAfter": 1,
+        "copiedRowsWithLegacyCiphertextByteEquality": 1,
+        "copiedRefreshLocks": 0,
+        "applicationRowCountsAfter": {
+          "sites": 1,
+          "users": 1,
+          "pages": 19,
+          "editor_revisions": 440
+        },
+        "foreignKeyCheckViolations": 0,
+        "quickCheck": "ok",
+        "automaticD1LedgerRemainsAt": "0034_editor_components_site_registry.sql",
+        "manualLedgerEntryAdded": true
+      },
+      "preflightBeforeRelease": {
+        "database": "sanci9517-db",
+        "databaseId": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+        "sizeAfterBytes": 7700480,
+        "queries": "Five SELECT-only statements: sqlite_master schema/index presence; d1_migrations manual marker lookup; COUNT(*) on social_provider_connections, social_provider_oauth_states, and site_twitch_connections.",
+        "schemaObjectsPresent": [
+          "d1_migrations",
+          "social_provider_connections",
+          "social_provider_oauth_states",
+          "site_twitch_connections",
+          "idx_social_provider_connections_site_status",
+          "idx_social_provider_oauth_states_expiry",
+          "idx_site_twitch_connections_status",
+          "idx_site_twitch_connections_refresh_lock"
+        ],
+        "manualMigrationMarkersInAutomaticLedger": [],
+        "applicationRowCounts": {
+          "social_provider_connections": 0,
+          "social_provider_oauth_states": 0,
+          "site_twitch_connections": 1
+        },
+        "rowsReadTotal": 200,
+        "rowsWritten": 0,
+        "changes": 0,
+        "changedDatabase": false,
+        "observedThisRunBeforeCandidateRelease": true
+      }
+    },
+    "worker": {
+      "deploymentId": "39bcf975-e40d-4e80-90a4-cefb8d56afb1",
+      "versionId": "ee44b1eb-c35e-4870-9a77-08355f3813a2",
+      "trafficPercent": 100,
+      "observedAt": "2026-12-03T08:38:13Z (Cloudflare Deployments API GET; verified before this candidate push)",
+      "deployedThisRun": false
+    },
+    "requiredSecretNamesPresent": [
+      "ADMIN_BOOTSTRAP_TOKEN",
+      "TWITCH_CLIENT_ID",
+      "TWITCH_CLIENT_SECRET",
+      "TWITCH_TOKEN_ENCRYPTION_KEY"
+    ],
+    "requiredSecretNamesMissing": [
+      "YOUTUBE_CLIENT_ID",
+      "YOUTUBE_CLIENT_SECRET",
+      "TIKTOK_CLIENT_KEY",
+      "TIKTOK_CLIENT_SECRET",
+      "INTEGRATIONS_TOKEN_ENCRYPTION_KEY"
+    ],
+    "tiktokVideoListApproved": false,
+    "billingPlanVerified": false,
+    "zeroCostQuota": {
+      "ownerAttestation": "confirmed in this session",
+      "additionalPaidServices": 0,
+      "cloudflareBillingApi": "UNVERIFIED / unavailable through current connection",
+      "d1FreePlanHeadroom": "Cloudflare D1 usage read (UTC 2026-12-03) before final smoke: 55,573 rows read / 1,765 rows written / 12,233 queries; usage is well inside the documented free D1 quotas; database is ~7.1 MB against the 5 GB storage allowance. Billing API remains unavailable, so invoice-level billing is not independently verified."
+    }
+  },
+  "checks": {
+    "providerCryptoAndOAuthUnitSuites": "PASS (11/11 integration/admin/access/migration test files; includes refresh-vs-relink and revoke-vs-relink race regressions)",
+    "integrationsAdminChromium": "PASS (1/1 with local Chromium process permission; stubs only)",
+    "adminHomeContract": "PASS (included in 65/65; no admin-only Twitch request from general dashboard)",
+    "adminAccessContract": "PASS (1/1)",
+    "typecheck": "PASS (npm run typecheck)",
+    "migrationSafetyGate": "PASS (npm run test:web013:migration-gate; manual 0035/0036 exact hashes remain outside automatic migrations)",
+    "javascriptSyntax": "PASS (admin-integrations.js and editor-v2/app.js)",
+    "gitDiffCheck": "PASS",
+    "fullEditorRegression": "PASS (current run: npm run test:editor; 45/45 Node test files. Chromium layout acceptance is a separate suite and remains unverified.)",
+    "wranglerDryRun": "PENDING (must run from an isolated snapshot of exact release commit)",
+    "hostedCI": "PENDING exact candidate SHA; current branch contains only verified public visual refinement and documentation commits after candidate base.",
+    "productionHealthAndChangedAssetHashSmoke": "PENDING for this candidate; latest production deployment was read-only verified separately and is not this candidate.",
+    "integrationsCommandSandbox": "Initial aggregate command: 11/11 server-side files PASS; Chromium child process was denied in default sandbox, then separate authorized local Chromium run PASS 1/1.",
+    "editorCacheBustRegression": "PASS (9/9, included in current npm run test:editor regression)",
+    "editorStructuredContentChromium": "PASS (9/9; current entry cache key and Save/Publish lifecycle)",
+    "canonicalPlanAndTraceability": "PASS (canonical plan 13 files; plan contract 17/17; active cursor 77.44.7.D; feature traceability 396/396)",
+    "tiktokEmbedUnit": "PASS (4/4 authored-provider-content unit tests; core regression 1/1; strict host/path/ID rejection cases included)",
+    "tiktokEmbedChromiumLifecycle": "PASS (1/1 current-source Chromium provider-content flow; official player URL, click-to-load, sandbox/referrer policy, Editor-inert preview and separate Save/Publish verified)",
+    "integrationsAdminChromiumCurrentRerun": "PASS (1/1; local Chromium with stubbed provider API; no production request/mutation)",
+    "migrationReleaseTest": "PASS (0035 and 0036 applied-manual ledger, idempotency, tenant preservation and encrypted byte preservation)",
+    "adminIntegrationsBrowserCurrentRerun": "PASS (1/1 local Chromium test with stubbed API responses; no production request/mutation)",
+    "migrationChain": "PASS (npm run test:web013:migration-chain, 1/1)",
+    "traceabilityAfterConcurrencyFix": "PASS (generator refreshed source fingerprint; 396/396 mapping check passes)",
+    "targetedChromiumCurrent": {
+      "adminIntegrations": "PASS (1/1, local stubbed API; no production request)",
+      "editorLayout": "PASS (current responsive shell tests after replacing obsolete removed Twitch control expectation)",
+      "providerContent": "PASS (1/1 local provider-content lifecycle with TikTok embed; source unchanged during this run)",
+      "workspaceSavePublishRegression": "PASS (1/1 targeted after fixing missing activePage import; explicit Save then distinct Publish)"
+    },
+    "wideEditorBrowserRegression": "NOT PASS / INCOMPLETE: started 87-file browser layout regression and stopped at 72/87 after multiple failures. Observed: stale editor-layout selector (fixed and current focused test passes), workspace fixture missing versioned CAS lifecycle and then missing activePage import (both fixed; named test passes), plus diagnostics-redaction, revoked-save, countdown, and media-picker fixture failures/timeouts under the long serialized browser run. Other cases were not reached. No complete browser-suite PASS is claimed; rerun the complete suite at the next acceptance milestone.",
+    "readOnlyD1PreflightBeforeCandidate": "PASS (5 SELECT-only queries; rows_written=0, changes=0, changed_db=false; D1 size unchanged at 7,700,480 bytes)",
+    "nativePolishCacheKeyFollowup": "PASS (the upstream public-brand release changed renderer cache key from brand=1 to brand=2; integration cache bust is preserved and its contract test updated)",
+    "exactBaseReconciliation": "PASS (remote v2/foundation fast-forwarded from ab14568 to 20575db while work was prepared; candidate replayed on the exact new HEAD; new upstream page-renderer/native-polish changes retained)"
+  },
+  "release": {
+    "commit": null,
+    "push": false,
+    "deploy": false,
+    "reason": "Candidate replayed onto current v2/foundation ec400ab0c5ac94e634b7f31509c332bde7e37287; intervening upstream commit was documentation-only. Revalidating exact source before fast-forward push."
+  },
+  "cost": {
+    "newPaidServices": 0,
+    "productionApplicationDataWrites": 1,
+    "productionSchemaMigrations": 1,
+    "productionMigrationStatements": 4,
+    "productionR2Mutations": 0,
+    "newAuthorizedCostsFt": 0
+  },
+  "openAcceptance": [
+    "D-06, all D items and Visual Editor remain OPEN / NOT CERTIFIED; manual/physical Editor acceptance remains deferred.",
+    "Admin provider connection center is implementation-complete locally, but this candidate still requires safe reconciliation to current branch, exact-SHA CI, deployment, health and changed-asset hash verification.",
+    "YouTube/TikTok OAuth activation requires owner-created provider applications and Worker secrets; the current live Worker only has Twitch OAuth secrets. Credentials are not requested in chat.",
+    "Public YouTube/TikTok feeds and reusable connected-data widgets, plus full Editor lifecycle, are not implemented or released.",
+    "Complete 87-file browser regression was interrupted after several failures/timeouts; target tests for Admin integrations, Editor layout, provider content and workspace Save/Publish passed after the stated test fix, but a full suite rerun remains required before full Editor acceptance.",
+    "No invoice-level account billing read is available; current D1 usage has previously been verified within documented free quotas. No new paid service or cost was introduced."
+  ],
+  "tiktokEmbedEvidence": {
+    "planItem": "77.44.UX-P0.6.K",
+    "implementation": "Official TikTok single-video player URL /player/v1/{id}, exact allowlisted hosts and video path/numeric ID, autoplay=0; shared click-to-load, sandboxed iframe, Editor/public renderer parity.",
+    "tests": {
+      "unit": "PASS (authored provider content file 4/4; Creator Embed core regression 1/1; current npm run test:editor includes both)",
+      "browser": "PASS (tests/browser/editor-provider-content.test.js 1/1; current-source Chromium verified TikTok URL and iframe attributes within Save/Preview/Publish isolation)",
+      "independentReview": "No concrete security defect found; profile feeds/API/OAuth not part of this single-video player."
+    },
+    "released": false
+  },
+  "workSession": "20261203074742-f6eded88",
+  "review": {
+    "scope": "OAuth state/tenant binding, token exposure, scopes, routes, callback errors and concurrent relink lifecycle",
+    "result": "No cross-tenant/state/token exposure issue found. Identified and fixed stale refresh/revoke racing with OAuth relink.",
+    "raceFix": "OAuth UPSERT rotates social_provider_connections.id on relink; in-flight work is conditional on the old id and therefore cannot mutate the new connection row.",
+    "tests": [
+      "in-flight refresh versus relink: PASS; old refresh receives zero-row CAS and leaves new encrypted credentials intact",
+      "in-flight provider revoke versus relink: PASS; stale revoke update affects zero rows and keeps new connection connected"
+    ],
+    "remainingOperationalNote": "When provider credentials are absent, provider OAuth/revoke cannot be performed; YouTube/TikTok remain setup-required until owner-managed Worker secrets are configured."
+  }
+}

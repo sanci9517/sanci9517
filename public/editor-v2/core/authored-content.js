@@ -2,7 +2,7 @@ import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-conten
 import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261202-editor-advanced-v1';
 import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,activateNavigationContent } from './authored-navigation.js?v=20261202-editor-widgets-v1';
 import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1';
-import { providerFields,providerDefaults,providerIssue,providerHtml } from './authored-provider-content.js?v=20261202-editor-widgets-v1';
+import { providerFields,providerDefaults,providerIssue,providerHtml } from './authored-provider-content.js?v=20261203-integrations-tiktok-player-v1';
 import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261202-editor-advanced-v1';
 import { validatedLinkHref } from './richtext-links.js?v=20261203-editor-pro-authoring-v1';
 import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261203-editor-pro-authoring-v1';

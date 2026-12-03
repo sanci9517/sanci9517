@@ -48,5 +48,15 @@
     "name": "0034_editor_components_site_registry.sql",
     "path": "scripts/pending/0034_editor_components_site_registry.sql",
     "sha256": "e773e8594bc8f7e7556d7623f3e89d8cffd909d93fc40b2b01ebc91549ca57ad"
+  },
+  {
+    "name": "0035_social_provider_integrations.sql",
+    "path": "scripts/pending/0035_social_provider_integrations.sql",
+    "sha256": "cfb85ac59a9250835772958ab4c6092290340202200a230e49f36c0d32f4f9bb"
+  },
+  {
+    "name": "0036_site_twitch_connections.sql",
+    "path": "scripts/pending/0036_site_twitch_connections.sql",
+    "sha256": "27da07eaa7850575b466d928ca1ab90328e2cb33d441128f71a1f366981be011"
   }
 ]

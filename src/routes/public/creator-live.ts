@@ -78,10 +78,8 @@ export async function creatorLiveRoute(request:Request,env:Env,siteId:string,rea
   // stored ciphertext or token expiry: only the current active connection.
   const enabled=env.SITE_MEMBERSHIP_ENFORCEMENT==='enabled';
   if(!enabled&&siteId!==DEFAULT_SITE_ID)return unavailable();
-  const ownerJoin=enabled?`JOIN site_memberships m ON m.site_id=c.site_id AND m.user_id=c.user_id AND m.status='active' AND m.role IN ('editor','admin')`:'';
-  const legacyRole=enabled?'':`AND u.role IN ('editor','admin')`;
-  const {results}=await env.DB.prepare(`SELECT c.broadcaster_id FROM twitch_connections c JOIN users u ON u.id=c.user_id ${ownerJoin}
-    WHERE c.site_id=? AND lower(c.broadcaster_login)=? AND c.status='connected' AND u.is_active=1 ${legacyRole} LIMIT 2`).bind(siteId,binding.login).all<{broadcaster_id:string}>();
+  const {results}=await env.DB.prepare(`SELECT c.broadcaster_id FROM site_twitch_connections c
+    WHERE c.site_id=? AND lower(c.broadcaster_login)=? AND c.status='connected' LIMIT 2`).bind(siteId,binding.login).all<{broadcaster_id:string}>();
   // A stale or ambiguous connection does not authorize an arbitrary channel.
   if(results.length!==1||!broadcasterIdPattern.test(results[0].broadcaster_id))return unavailable();
   const result=await reader.read(env,siteId,results[0].broadcaster_id);

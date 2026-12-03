@@ -64,6 +64,9 @@ test('role policy is limited to actual privileged paths, not login or public pag
   assert.equal(requiredSiteRole('/admin', url), 'viewer');
   assert.equal(requiredSiteRole('/admin/editor', url), 'editor');
   assert.equal(requiredSiteRole('/admin/schedule', url), 'editor');
+  assert.equal(requiredSiteRole('/admin/integrations', url), 'admin');
+  assert.equal(requiredSiteRole('/api/integrations', url), 'admin');
+  assert.equal(requiredSiteRole('/api/integrations/youtube/connect', url), 'admin');
   assert.equal(requiredSiteRole('/api/admin/settings', url), 'admin');
   assert.equal(requiredSiteRole('/api/admin/pages', url), 'editor');
   assert.equal(requiredSiteRole('/api/public/pages', url), null);
@@ -107,6 +110,18 @@ test('Schedule HTML route obeys the active site grant and preserves browser logi
   f.db.prepare("UPDATE site_memberships SET status='revoked' WHERE user_id='viewer' AND site_id='site-default'").run();
   assert.equal((await f.fetch('/admin/schedule','viewer')).status,403,
     'a revoked site editor cannot fetch Schedule HTML');
+});
+
+test('Integrations center and every provider API are restricted to active site admins', async t => {
+  const f = await fixture(t);
+  assert.equal((await f.fetch('/admin/integrations')).status, 302);
+  assert.equal((await f.fetch('/admin/integrations', 'editor')).status, 403);
+  assert.equal((await f.fetch('/admin/integrations', 'viewer')).status, 403);
+  assert.equal((await f.fetch('/admin/integrations', 'owner')).status, 200);
+  assert.equal((await f.fetch('/api/integrations/youtube/connect', 'editor')).status, 403);
+  assert.equal((await f.fetch('/api/integrations/tiktok/disconnect', 'viewer', bootstrapOrigin, { Origin: bootstrapOrigin })).status, 403);
+  assert.equal((await f.fetch('/api/integrations', 'owner')).status, 503,
+    'authorized admin reaches the feature and receives the expected pending-schema response');
 });
 
 test('Schedule HTML site enforcement fails closed without schema and preserves legacy compatibility',async t=>{

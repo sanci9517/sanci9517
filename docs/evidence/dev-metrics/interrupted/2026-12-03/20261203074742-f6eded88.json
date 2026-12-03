@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261203074742-f6eded88",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-03T07:47:42.837Z",
+  "abandoned_at": "2026-12-03T08:46:08.471Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "A previous scheduled workspace was interrupted; its measured duration is unverified and is not carried forward.",
+  "started_revision": "b95355e5f01e4c9a790b2974d7e80e43dcd7d28e",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

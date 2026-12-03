@@ -1,4 +1,4 @@
-import {EDITOR_ACTIONS} from './action-catalog.js?v=20261201-edt039-command-palette-v1';
+import {EDITOR_ACTIONS} from './action-catalog.js?v=20261203-integrations-center-v1';
 
 const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toLocaleLowerCase('hu').trim();
 const isHidden = element => Boolean(element.closest('[hidden],[aria-hidden="true"],.hidden,[inert]'));

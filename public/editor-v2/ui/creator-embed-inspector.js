@@ -1,6 +1,6 @@
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
 /* Safe single-video embedding controls; drafts can remain incomplete. */
-import {defaultEmbedContent,EMBED_PROVIDERS,EMBED_RATIOS,parseEmbedSource} from '../core/creator-embed.js?v=20261202-editor-widgets-v1';
+import {defaultEmbedContent,EMBED_PROVIDERS,EMBED_RATIOS,parseEmbedSource} from '../core/creator-embed.js?v=20261203-integrations-tiktok-player-v1';
 
 export function renderEmbedInspector(node,update,{pending=()=>{}}={}){
  const composition=createCompositionInputs(pending);
@@ -9,7 +9,7 @@ export function renderEmbedInspector(node,update,{pending=()=>{}}={}){
  const section=document.createElement('section');section.className='creator-embed-inspector';
  const heading=document.createElement('h3');heading.textContent='Videó vagy élőadás beágyazása';section.append(heading);
  const notice=document.createElement('p');notice.className='structured-inspector-help';
- notice.textContent='YouTube, Twitch élő/VOD és Vimeo. Ide videólink vagy azonosító kell, nem másolt HTML/iframe kód.';section.append(notice);
+ notice.textContent='YouTube, Twitch élő/VOD, Vimeo és TikTok videó. Ide videólink vagy azonosító kell, nem másolt HTML/iframe kód. A TikTok-profil külön hivatkozásként használható.';section.append(notice);
  const status=document.createElement('small');status.className='embed-inspector-status';status.id='embed-validation-'+crypto.randomUUID();status.setAttribute('role','status');
  const route=(control,key)=>{control.dataset.inspectorCommand='element.update';control.dataset.inspectorKey='props.embedContent.'+key;return control;};
  const refreshStatus=()=>{
@@ -51,6 +51,6 @@ export function renderEmbedInspector(node,update,{pending=()=>{}}={}){
  refreshStatus();
  section.append(status);
  const details=document.createElement('small');details.className='structured-inspector-help';
- details.textContent='A Twitch-hez a publikus domain automatikusan bekerül a lejátszó címébe. Külső tartalom csak a kiválasztott szolgáltatótól tölthető be. A privát/tiltott videók lejátszását a szolgáltató továbbra is megtagadhatja. Mentés ≠ Publikálás.';section.append(details);
+ details.textContent='A Twitch-hez a publikus domain automatikusan bekerül a lejátszó címébe. A TikTok-lejátszó egyetlen nyilvános videóazonosítót használ, nem csatornafeedet. Külső tartalom csak a kiválasztott szolgáltatótól és a látogató kattintása után töltődik be. A privát/tiltott videók lejátszását a szolgáltató továbbra is megtagadhatja. Mentés ≠ Publikálás.';section.append(details);
  return section;
 }

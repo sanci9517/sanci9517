@@ -41,14 +41,16 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const editorEntryVersion='20261203-editor-pro-authoring-v1';
   const editorScriptVersion='20261203-editor-pro-authoring-v1';
   const editorAppToken='20261203-editor-pro-authoring-v1';
+  const editorDocumentAppToken='20261203-integrations-admin-center-v1';
   const formInspectorVersion='20261202-editor-advanced-v1';
   const authoredContentVersion='20261203-editor-pro-authoring-v1';
+  const authoredContentSourceVersion='20261203-integrations-tiktok-player-v1';
   const pageInteractionControlsVersion='20261203-editor-pro-authoring-v1';
   const editorTreeVersion='20261202-editor-advanced-v1';
-  const trustedFormSubmitVersion='20261203-editor-pro-authoring-v1';
+  const trustedFormSubmitVersion='20261203-integrations-tiktok-player-v1';
   const mediaPlaybackVersion='20261203-editor-components-responsive-v2';
-  const publicRendererVersion='20261203-editor-pro-authoring-v1';
-  assert.match(html,new RegExp(`src="/editor-v2/app\\.js\\?v=${editorAppToken}"`),
+  const publicRendererVersion='20261203-integrations-tiktok-player-v1';
+  assert.match(html,new RegExp(`src="/editor-v2/app\\.js\\?v=${editorDocumentAppToken}"`),
     'the deployed entry page must request the active canvas-alignment interaction module');
   assert.match(html,new RegExp(`href="/editor-v2/editor\\.css\\?v=${editorTreeVersion}"`),
     'the deployed entry page must request full-width nested tree groups');
@@ -56,8 +58,8 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the deployed entry page must request the mobile panel focus bookmark fix');
   const [shell,actionHelp,actionCatalog]=await Promise.all(['ui/shell.js','ui/action-help.js','ui/action-catalog.js'].map(path=>readFile(resolve(root,path),'utf8')));
   assert.match(shell,/action-help\.js\?v=20261126-edt007-keyboard-pan-v1/);
-  assert.match(shell,/action-catalog\.js\?v=20261126-edt007-keyboard-pan-v1/);
-  assert.match(actionHelp,/action-catalog\.js\?v=20261126-edt007-keyboard-pan-v1/);
+  assert.match(shell,/action-catalog\.js\?v=20261203-integrations-center-v1/);
+  assert.match(actionHelp,/action-catalog\.js\?v=20261203-integrations-center-v1/);
   assert.match(actionCatalog,/Billentyűzettel fókuszáld a vásznat/u);
   assert.match(app,/core\/richtext-import\.js\?v=20261203-editor-pro-authoring-v1/,
     'the cache-keyed Editor entry must request the HTML-table no-silent-truncation guard');
@@ -106,7 +108,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   assert.match(publicRenderer,/field\.type==='date'\?'date'/);
   assert.match(publicRenderer,/field\.type==='url'\?'url'/);
   assert.match(publicRenderer,/field\.type==='radio'/);
-  assert.match(app,new RegExp(`core/authored-content\\.js\\?v=${authoredContentVersion}`),
+  assert.match(app,new RegExp(`core/authored-content\\.js\\?v=${authoredContentSourceVersion}`),
     'the Editor must load the safe visible-label publication gate');
   assert.match(publicHtml,new RegExp(`page-renderer\\.js\\?v=${publicRendererVersion}`),
     'published pages must request the renderer version containing reduced-motion playback behavior');
@@ -158,9 +160,9 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const domIdVersion='20261125-d06-authored-carousel-slide-semantics-v1';
   const editorEntryVersion='20261203-editor-pro-authoring-v1';
   const editorScriptVersion='20261203-editor-pro-authoring-v1';
-  const editorAppToken='20261203-editor-pro-authoring-v1';
+  const editorAppToken='20261203-integrations-admin-center-v1';
   const mediaPlaybackVersion='20261203-editor-components-responsive-v2';
-  const publicRendererVersion='20261203-editor-pro-authoring-v1';
+  const publicRendererVersion='20261203-integrations-tiktok-player-v1';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionCssVersion}`));
   assert.match(editorHtml,new RegExp(`app\\.js\\?v=${editorAppToken}`));
   assert.match(editor,new RegExp(`core/property-registry\\.js\\?v=20261203-editor-pro-authoring-v1`));
@@ -179,10 +181,11 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
 test('new authored widgets refresh all public and editor renderers with shared cache identities',async()=>{
  const files=await Promise.all([readFile(resolve(root,'index.html'),'utf8'),readFile(resolve(root,'../visual-page.html'),'utf8'),readFile(resolve(root,'core/authored-content.js'),'utf8'),readFile(resolve(root,'core/authored-provider-content.js'),'utf8')]);
  for(const html of files.slice(0,2))for(const css of ['navigation-content','modal-content'])assert.ok(html.includes(css+'.css?v=20261202-editor-widgets-v1'),css);
- for(const mod of ['authored-navigation','authored-modal','authored-provider-content'])assert.ok(files[2].includes(mod+'.js?v=20261202-editor-widgets-v1'),mod);
+ for(const mod of ['authored-navigation','authored-modal'])assert.ok(files[2].includes(mod+'.js?v=20261202-editor-widgets-v1'),mod);
  for(const html of files.slice(0,2)){for(const css of ['creator-widgets','form-appearance'])assert.ok(html.includes(css+'.css?v=20261202-editor-advanced-v1'),css);assert.ok(html.includes('live-content.css?v=20261202-persistent-components-v1'));}
  for(const mod of ['authored-creator-widgets','form-appearance'])assert.ok(files[2].includes(mod+'.js?v=20261202-editor-advanced-v1'),mod);assert.ok(files[2].includes('authored-live-content.js?v=20261203-editor-components-responsive-v2'));
- assert.ok(files[3].includes('creator-embed.js?v=20261202-editor-widgets-v1'));
+ assert.ok(files[2].includes('authored-provider-content.js?v=20261203-integrations-tiktok-player-v1'));
+ assert.ok(files[3].includes('creator-embed.js?v=20261203-integrations-tiktok-player-v1'));
 });
 
 
@@ -211,19 +214,21 @@ test('expanded component, source and viewport controls retain exact runtime iden
 
 test('save recovery, account viewport, mobile workspace and motion share the exact release closure',async()=>{
  const token='20261203-editor-pro-authoring-v1';
+ const authoredContentSourceVersion='20261203-integrations-tiktok-player-v1';
  const [html,app,shell,templates,renderer,commands]=await Promise.all([
   readFile(resolve(root,'index.html'),'utf8'),readFile(resolve(root,'app.js'),'utf8'),
   readFile(resolve(root,'ui/shell.js'),'utf8'),readFile(resolve(root,'core/editor-templates.js'),'utf8'),
   readFile(resolve(root,'../assets/page-renderer.js'),'utf8'),readFile(resolve(root,'core/commands.js'),'utf8')
  ]);
  const unchangedToken='20261203-editor-save-workspace-v1';
- for(const asset of ['app.js','editor-motion.css','element-content.css','component-library.css'])assert.ok(html.includes(asset+'?v='+token),asset);
+ assert.ok(html.includes('app.js?v=20261203-integrations-admin-center-v1'),'Editor app cache key changes with the integrations/admin route update');
+ for(const asset of ['editor-motion.css','element-content.css','component-library.css'])assert.ok(html.includes(asset+'?v='+token),asset);
  for(const asset of ['ui/shell.js','mobile-workspace.css'])assert.ok(html.includes(asset+'?v='+unchangedToken),asset);
  for(const asset of ['persistence-recovery.js','viewport-width.js','node-clipboard.js'])assert.ok(app.includes(asset+'?v='+unchangedToken),asset);
  for(const asset of ['editor-templates.js','local-draft-recovery.js','richtext-table-operations.js','canvas-resize-geometry.js','property-controls.js'])assert.ok(app.includes(asset+'?v='+token),asset);
  assert.ok(templates.includes('template-catalog.js?v='+token));
  assert.ok(commands.includes('node-clipboard.js?v='+unchangedToken));
- assert.ok(renderer.includes('authored-content.js?v='+token));
+ assert.ok(renderer.includes('authored-content.js?v='+authoredContentSourceVersion));
  assert.ok(renderer.includes('viewport-width.js?v='+unchangedToken));
  assert.ok(renderer.includes('richtext-table-grid.js?v='+token));
  assert.match(shell,/visualViewport/);

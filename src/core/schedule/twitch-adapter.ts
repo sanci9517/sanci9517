@@ -31,13 +31,13 @@ export class TwitchScheduleAdapterError extends Error {
 async function readIdentity(
   env: Env,
   siteId: string,
-  userId: string,
+  _userId: string,
   connectionId: string
 ): Promise<{ broadcasterId: string; broadcasterLogin: string }> {
   const row = await env.DB.prepare(
     "SELECT broadcaster_id AS broadcasterId,broadcaster_login AS broadcasterLogin " +
-    "FROM twitch_connections WHERE id=? AND user_id=? AND site_id=? LIMIT 1"
-  ).bind(connectionId, userId, siteId).first<{ broadcasterId: string; broadcasterLogin: string }>();
+    "FROM site_twitch_connections WHERE id=? AND site_id=? LIMIT 1"
+  ).bind(connectionId, siteId).first<{ broadcasterId: string; broadcasterLogin: string }>();
   if (!row?.broadcasterId) throw new Error("TWITCH_CONNECTION_NOT_FOUND");
   return row;
 }

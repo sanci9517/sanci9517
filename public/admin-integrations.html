@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="hu" data-theme="dark">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark light">
+  <title>Integrációk · SANCI9517 Creator Control Center</title>
+  <link rel="stylesheet" href="/admin-integrations.css?v=20261203-integrations-1">
+  <script src="/admin-integrations.js?v=20261203-integrations-1" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Ugrás a fő tartalomra</a>
+  <header class="topbar">
+    <a class="brand" href="/admin" aria-label="Vissza a vezérlőpultra"><span class="brand-mark" aria-hidden="true">S</span><span><strong>SANCI9517</strong><small>Creator Control Center</small></span></a>
+    <nav aria-label="Vezérlőpult"><a href="/admin">Vezérlőpult</a><a href="/admin/editor">Visual Editor</a><span aria-current="page">Integrációk</span><button id="logout" type="button">Kilépés</button></nav>
+  </header>
+  <main id="main">
+    <section class="intro" aria-labelledby="pageTitle"><div><p class="eyebrow">WEBHELY-KAPCSOLATOK</p><h1 id="pageTitle">Integrációk</h1><p class="lede">A csatornafiókokat itt kapcsolod össze. A csatlakozás állapota a webhely moduljaiban olvasható; a piszkozat mentése és az oldal publikálása ettől független.</p></div><a class="back-link" href="/admin">← Vezérlőpult</a></section>
+    <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
+    <p id="overviewStatus" class="subtle" role="status" aria-live="polite">Kapcsolatok ellenőrzése…</p>
+    <section id="providers" class="provider-grid" aria-label="Platformkapcsolatok"></section>
+    <section class="setup" aria-labelledby="setupTitle"><div><p class="eyebrow">ADMIN BEÁLLÍTÁS</p><h2 id="setupTitle">OAuth-alkalmazások</h2><p>A kliensazonosítók és titkok kizárólag a Worker titkos konfigurációjában tárolhatók. Ezen a felületen token vagy secret soha nem jelenik meg.</p></div><ul>
+      <li><strong>Twitch</strong><code>TWITCH_CLIENT_ID</code><code>TWITCH_CLIENT_SECRET</code><code>TWITCH_TOKEN_ENCRYPTION_KEY</code></li>
+      <li><strong>YouTube</strong><code>YOUTUBE_CLIENT_ID</code><code>YOUTUBE_CLIENT_SECRET</code></li>
+      <li><strong>TikTok</strong><code>TIKTOK_CLIENT_KEY</code><code>TIKTOK_CLIENT_SECRET</code></li>
+      <li><strong>YouTube/TikTok tokenkulcs</strong><code>INTEGRATIONS_TOKEN_ENCRYPTION_KEY</code><span>legalább 32 karakter, titokként beállítva</span></li>
+    </ul><p class="note">A redirect URI-kat pontosan egyeztesd a provider portáljában: <code id="twitchRedirect"></code><code id="youtubeRedirect"></code><code id="tiktokRedirect"></code>. A TikTok <code>video.list</code> scope-ja csak app-jóváhagyás után kapcsolható be.</p></section>
+    <p class="footnote">A kért jogosultságokat és az utolsó ellenőrzés idejét minden platformnál külön látod. A leválasztás a provider visszavonási API-ját hívja; sikertelen visszavonás esetén a kapcsolatot nem jelöljük sikeresen eltávolítottnak.</p>
+  </main>
+</body>
+</html>

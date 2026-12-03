@@ -115,7 +115,7 @@ test('site context rejects missing or invalid site IDs', () => {
   assert.equal(validateSiteId(' site-default '), 'site-default');
 });
 
-test('Twitch Schedule connection identity is site-and-user scoped', async () => {
+test('Twitch Schedule connection identity is site-scoped and survives initiator changes', async () => {
   const calls = [];
   const DB = {
     prepare(sql) {
@@ -127,8 +127,8 @@ test('Twitch Schedule connection identity is site-and-user scoped', async () => 
         },
         async first() {
           calls.push({ sql, binds });
-          assert.match(sql, /FROM twitch_connections WHERE id=\? AND user_id=\? AND site_id=\? LIMIT 1/);
-          if (binds[0] !== 'connection-a' || binds[1] !== USER_ID || binds[2] !== SITE_ID) return null;
+          assert.match(sql, /FROM site_twitch_connections WHERE id=\? AND site_id=\? LIMIT 1/);
+          if (binds[0] !== 'connection-a' || binds[1] !== SITE_ID) return null;
           return { broadcasterId: 'broadcaster-a' };
         }
       };
@@ -144,11 +144,10 @@ test('Twitch Schedule connection identity is site-and-user scoped', async () => 
   );
   assert.deepEqual(identity, { broadcasterId: 'broadcaster-a' });
 
-  await assert.rejects(
-    () => getTwitchScheduleConnectionIdentity({ DB }, SITE_ID, 'other-user', 'connection-a'),
-    /TWITCH_CONNECTION_NOT_FOUND/
-  );
-  assert.equal(calls.length, 2);
+  const afterInitiatorDeletion = await getTwitchScheduleConnectionIdentity({ DB }, SITE_ID, 'different-admin', 'connection-a');
+  assert.deepEqual(afterInitiatorDeletion, { broadcasterId: 'broadcaster-a' });
+  await assert.rejects(() => getTwitchScheduleConnectionIdentity({ DB }, 'other-site', USER_ID, 'connection-a'), /TWITCH_CONNECTION_NOT_FOUND/);
+  assert.equal(calls.length, 3);
 });
 
 

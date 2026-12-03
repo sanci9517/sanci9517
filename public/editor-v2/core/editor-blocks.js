@@ -5,7 +5,7 @@
  */
 import { SCHEMA_VERSION, canContain, createDocument, createNode, createPage, getNode, getPage } from './schema.js?v=20261203-editor-pro-authoring-v1';
 import { assertValidEditorDocument } from './validation.js?v=20261203-editor-pro-authoring-v1';
-import { CONTENT_TYPES, normalizeElementContent } from './authored-content.js?v=20261203-editor-pro-authoring-v1';
+import { CONTENT_TYPES, normalizeElementContent } from './authored-content.js?v=20261203-integrations-tiktok-player-v1';
 import { normalizeScheduleConfig } from './schedule-schema.js';
 import { createNodeClipboard, isNodeClipboardForPage } from './node-clipboard.js?v=20261203-editor-save-workspace-v1';
 import { hasPublicNodeCapability } from './capability-matrix.js?v=20261203-editor-pro-authoring-v1';

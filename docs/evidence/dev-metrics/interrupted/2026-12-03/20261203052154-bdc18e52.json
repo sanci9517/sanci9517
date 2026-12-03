@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261203052154-bdc18e52",
+  "task": "77.44.7.D-D06-Integrations",
+  "trigger": "manual",
+  "started_at": "2026-12-03T05:21:54.281Z",
+  "abandoned_at": "2026-12-03T05:36:37.324Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Session új futási körbe lép; az előző megszakadt blokk végideje nem igazolható, ezért mérésből kizárva.",
+  "started_revision": "27b4ef7d491b21badd9f3f5e3c251caf4c423be1",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

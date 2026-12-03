@@ -1,5 +1,5 @@
 import {getChildren} from './schema.js?v=20261203-editor-pro-authoring-v1';
-import {AUTHORED_ONLY_CONTENT_TYPES,isAuthoredContent} from './authored-content.js?v=20261203-editor-pro-authoring-v1';
+import {AUTHORED_ONLY_CONTENT_TYPES,isAuthoredContent} from './authored-content.js?v=20261203-integrations-tiktok-player-v1';
 import {hasPublicNodeCapability} from './capability-matrix.js?v=20261203-editor-pro-authoring-v1';
 
 /** Find the first node the server will reject, following visible layer order. */

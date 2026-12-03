@@ -603,7 +603,7 @@
         <button class="nav-item" type="button" disabled data-nav-label="Közönség CRM email"><span class="nav-icon" aria-hidden="true">♧</span><span class="nav-text">Közönség és e-mail</span><span class="nav-tag">Tervezett</span></button>
         <button class="nav-item" type="button" disabled data-nav-label="Automatizálás workflow"><span class="nav-icon" aria-hidden="true">⤳</span><span class="nav-text">Automatizálás</span><span class="nav-tag">Tervezett</span></button>
         <div class="nav-label">Rendszer</div>
-        <button class="nav-item" type="button" disabled data-nav-label="Integrációk Twitch YouTube TikTok Discord"><span class="nav-icon" aria-hidden="true">⛓</span><span class="nav-text">Integrációk</span><span class="nav-tag">Tervezett</span></button>
+        <a class="nav-item" href="/admin/integrations" data-nav-label="Integrációk Twitch YouTube TikTok Discord"><span class="nav-icon" aria-hidden="true">⛓</span><span class="nav-text">Integrációk</span><span class="nav-tag">Admin</span></a>
         <button class="nav-item" type="button" disabled data-nav-label="VOD videótár klipek shorts"><span class="nav-icon" aria-hidden="true">▷</span><span class="nav-text">VOD és rövid videók</span><span class="nav-tag">Tervezett</span></button>
         <button class="nav-item" type="button" disabled data-nav-label="AI asszisztens tartalomsegéd"><span class="nav-icon" aria-hidden="true">✧</span><span class="nav-text">AI-asszisztens</span><span class="nav-tag">Későbbi</span></button>
         <button class="nav-item" type="button" disabled data-nav-label="Beállítások domain biztonság jogosultság"><span class="nav-icon" aria-hidden="true">⚙</span><span class="nav-text">Beállítások és biztonság</span><span class="nav-tag">Tervezett</span></button>
@@ -675,8 +675,8 @@
           </article>
           <article class="metric-card metric-twitch">
             <div class="metric-top"><span class="metric-label">Twitch kapcsolat</span><span class="metric-icon" aria-hidden="true">◎</span></div>
-            <div class="metric-value" id="twitchMetric">Ellenőrzés…</div>
-            <div class="metric-note" id="twitchNote">Kapcsolati állapot lekérdezése.</div>
+            <div class="metric-value" id="twitchMetric">Integrációk</div>
+            <div class="metric-note" id="twitchNote">A Twitch, YouTube és TikTok kapcsolatokat az Integrációk oldalon kezelheted.</div>
             <div class="metric-foot"><span class="metric-foot-dot"></span> Provider visszaigazolás</div>
           </article>
         </section>
@@ -733,10 +733,11 @@
         <section class="lower-grid" aria-label="Integráció és gyors műveletek">
           <article class="panel integration-panel">
             <div class="panel-header"><div><span class="panel-kicker">KAPCSOLATOK</span><h2>Integrációk</h2><p>Csak ellenőrzött provider állapot jelenik meg.</p></div><span class="integration-orb" aria-hidden="true">◎</span></div>
-            <div class="integration-row"><span class="integration-logo twitch-logo">T</span><span class="integration-copy"><strong>Twitch</strong><small id="twitchDetail">Kapcsolat ellenőrzése…</small></span><span class="status-pill" id="twitchPill"><span class="status-dot"></span>Ellenőrzés</span></div>
-            <div class="integration-row"><span class="integration-logo youtube-logo">▶</span><span class="integration-copy"><strong>YouTube</strong><small>Az integráció későbbi fejlesztési pont.</small></span><span class="nav-tag">Tervezett</span></div>
-            <div class="integration-row"><span class="integration-logo tiktok-logo">♪</span><span class="integration-copy"><strong>TikTok</strong><small>Hivatalos API és engedélyezett képességek szerint.</small></span><span class="nav-tag">Tervezett</span></div>
-            <p class="status-message" id="integrationStatus" role="status" aria-live="polite">Az integrációs állapotok ellenőrzése folyamatban.</p>
+            <div class="integration-row"><span class="integration-logo twitch-logo">T</span><span class="integration-copy"><strong>Twitch</strong><small>Kapcsolat és érvényesítés az admin Integrációk oldalon.</small></span><a class="nav-tag" href="/admin/integrations">Kezelés</a></div>
+            <div class="integration-row"><span class="integration-logo youtube-logo">▶</span><span class="integration-copy"><strong>YouTube</strong><small>OAuth és csak olvasási csatorna-hozzáférés.</small></span><a class="nav-tag" href="/admin/integrations">Kezelés</a></div>
+            <div class="integration-row"><span class="integration-logo tiktok-logo">♪</span><span class="integration-copy"><strong>TikTok</strong><small>Profil; videólista az app jóváhagyott scope-jával.</small></span><a class="nav-tag" href="/admin/integrations">Kezelés</a></div>
+            <a class="capability-cta" href="/admin/integrations">Kapcsolatok kezelése <span aria-hidden="true">↗</span></a>
+            <p class="status-message" id="integrationStatus" role="status" aria-live="polite">A valós kapcsolatállapotok és műveletek az admin Integrációk oldalon érhetők el.</p>
           </article>
           <article class="panel quick-panel" aria-label="Gyors műveletek">
             <div class="panel-header"><div><span class="panel-kicker">GYORS ELÉRÉS</span><h2>Gyors műveletek</h2><p>Ugorj egyből a fontos feladatokhoz.</p></div></div>
@@ -756,7 +757,7 @@
 <article class="capability-card" data-capability-search="VOD, klipek és Shorts Videótár, gyűjtemények, highlightok, rövid formátumok, borítóképek, metaadatok és későbbi exportfolyamatok. VOD klipek Shorts highlights videótár"><div class="capability-card-top"><span class="capability-icon" aria-hidden="true">▷</span><span class="capability-state planned"><i></i>1.x fázis</span></div><h3>VOD, klipek és Shorts</h3><ul><li>Videótár</li><li>gyűjtemények</li><li>highlightok</li><li>rövid formátumok</li><li>borítóképek</li><li>metaadatok és későbbi exportfolyamatok</li></ul><button class="capability-cta" type="button" disabled>Tervezett munkaterület</button></article>
 <article class="capability-card" data-capability-search="Publikálási központ Tartalomnaptár, publikálási sor, platformonkénti szövegek, kampányok és újrafelhasználható tartalmi sablonok. publikálás social content calendar campaign"><div class="capability-card-top"><span class="capability-icon" aria-hidden="true">↗</span><span class="capability-state planned"><i></i>1.x–2.x fázis</span></div><h3>Publikálási központ</h3><ul><li>Tartalomnaptár</li><li>publikálási sor</li><li>platformonkénti szövegek</li><li>kampányok és újrafelhasználható tartalmi sablonok</li></ul><button class="capability-cta" type="button" disabled>Tervezett munkaterület</button></article>
 <article class="capability-card" data-capability-search="Twitch-integráció Hitelesített fiók, kapcsolatállapot, élő/offline jelzés, adásrend-szinkron és engedélyezett csatornaadatok. Twitch integration live state OAuth sync"><div class="capability-card-top"><span class="capability-icon" aria-hidden="true">◎</span><span class="capability-state current"><i></i>Meglévő kapcsolat</span></div><h3>Twitch-integráció</h3><ul><li>Hitelesített fiók</li><li>kapcsolatállapot</li><li>élő/offline jelzés</li><li>adásrend-szinkron és engedélyezett csatornaadatok</li></ul><span class="capability-footnote">A kapcsolat pontos állapotát a valós provider-válasz határozza meg.</span></article>
-<article class="capability-card" data-capability-search="YouTube, TikTok és Discord Platformadapterek, csatorna- és tartalomkapcsolatok, jogosultságok, Discord-közösség és hivatalos API-scope-ok. YouTube TikTok Discord platform adapter integrations"><div class="capability-card-top"><span class="capability-icon" aria-hidden="true">⛓</span><span class="capability-state planned"><i></i>Tervezett</span></div><h3>YouTube, TikTok és Discord</h3><ul><li>Platformadapterek</li><li>csatorna- és tartalomkapcsolatok</li><li>jogosultságok</li><li>Discord-közösség és hivatalos API-scope-ok</li></ul><button class="capability-cta" type="button" disabled>Tervezett munkaterület</button></article>
+<article class="capability-card" data-capability-search="Twitch YouTube TikTok OAuth provider connection status scope channel content official API"><div class="capability-card-top"><span class="capability-icon" aria-hidden="true">⛓</span><span class="capability-state current"><i></i>Adminisztrátori kapcsolatközpont</span></div><h3>Twitch, YouTube és TikTok</h3><ul><li>Webhelyszintű OAuth-fiókkapcsolatok</li><li>Szerveroldali titkosított tokenek és frissítés</li><li>Adminisztrátoroknak fenntartott csatlakoztatás és leválasztás</li><li>Videólista csak jóváhagyott API-scope mellett</li></ul><a class="capability-cta" href="/admin/integrations">Integrációk kezelése <span aria-hidden="true">↗</span></a></article>
 <article class="capability-card" data-capability-search="Közösségi központ Közösségi linkek, bejelentések, moderáció, szerepkörök, események, szavazások és közösségi widgetek. community Discord moderation roles events"><div class="capability-card-top"><span class="capability-icon" aria-hidden="true">♧</span><span class="capability-state planned"><i></i>1.x–2.x fázis</span></div><h3>Közösségi központ</h3><ul><li>Közösségi linkek</li><li>bejelentések</li><li>moderáció</li><li>szerepkörök</li><li>események</li><li>szavazások és közösségi widgetek</li></ul><button class="capability-cta" type="button" disabled>Tervezett munkaterület</button></article>
 <article class="capability-card" data-capability-search="Közönség és e-mail Feliratkozások, címkék, szegmensek, hírlevelek, kampányok, CRM és rajongói kapcsolatkezelés. audience email CRM newsletter segments"><div class="capability-card-top"><span class="capability-icon" aria-hidden="true">♙</span><span class="capability-state later"><i></i>5.x üzleti fázis</span></div><h3>Közönség és e-mail</h3><ul><li>Feliratkozások</li><li>címkék</li><li>szegmensek</li><li>hírlevelek</li><li>kampányok</li><li>CRM és rajongói kapcsolatkezelés</li></ul><button class="capability-cta" type="button" disabled>Későbbi munkaterület</button></article>
 <article class="capability-card" data-capability-search="Analitika és riportok Webhely- és tartalmi teljesítmény, platformmetrikák, riportok, trendek, összehasonlítások és kísérletek. analytics dashboard metrics reports insights"><div class="capability-card-top"><span class="capability-icon" aria-hidden="true">▥</span><span class="capability-state planned"><i></i>2.x–4.x fázis</span></div><h3>Analitika és riportok</h3><ul><li>Webhely- és tartalmi teljesítmény</li><li>platformmetrikák</li><li>riportok</li><li>trendek</li><li>összehasonlítások és kísérletek</li></ul><button class="capability-cta" type="button" disabled>Tervezett munkaterület</button></article>
@@ -825,14 +826,6 @@
       }
       return payload?.data ?? payload;
     }
-    function setStatusPill(node, kind, label) {
-      node.className = "status-pill" + (kind ? " " + kind : "");
-      node.replaceChildren();
-      const dot = document.createElement("span");
-      dot.className = "status-dot";
-      dot.setAttribute("aria-hidden", "true");
-      node.append(dot, document.createTextNode(label));
-    }
     function safeDate(value, options = {}) {
       const date = new Date(value);
       if (!Number.isFinite(date.getTime())) return "Ismeretlen időpont";
@@ -892,10 +885,9 @@
         api("/api/auth/session"),
         api("/api/admin/settings"),
         api("/api/admin/pages?meta=1"),
-        api("/api/admin/schedule"),
-        api("/api/integrations/twitch/connection")
+        api("/api/admin/schedule")
       ]);
-      const [sessionResult, settingsResult, pagesResult, scheduleResult, twitchResult] = results;
+      const [sessionResult, settingsResult, pagesResult, scheduleResult] = results;
       if (sessionResult.status === "rejected") {
         $("refresh").disabled = false;
         $("lastUpdated").textContent = "Nem frissült";
@@ -951,28 +943,6 @@
         $("scheduleMetric").textContent = "—";
         $("scheduleNote").textContent = "Az adásrend nem tölthető be.";
         $("nextSchedule").textContent = "Az adásrend lekérése sikertelen. Nyisd meg az Editort, vagy próbáld újra a frissítést.";
-      }
-      if (twitchResult.status === "fulfilled") {
-        const twitch = twitchResult.value || {};
-        if (twitch.connected) {
-          $("twitchMetric").textContent = "Kapcsolva";
-          $("twitchNote").textContent = twitch.broadcaster?.login ? "@" + twitch.broadcaster.login : "Kapcsolat igazolva";
-          $("twitchDetail").textContent = twitch.lastValidatedAt ? "Utoljára ellenőrizve: " + safeDate(twitch.lastValidatedAt, { dateStyle: "medium", timeStyle: "short" }) : "A kapcsolat aktívként van nyilvántartva.";
-          setStatusPill($("twitchPill"), "ok", "Kapcsolva");
-          $("integrationStatus").textContent = "A Twitch kapcsolat állapotát a szerver visszaigazolta.";
-        } else {
-          $("twitchMetric").textContent = "Nincs kapcsolat";
-          $("twitchNote").textContent = "Nincs aktív Twitch kapcsolat";
-          $("twitchDetail").textContent = "Nincs aktív kapcsolat ehhez a webhelyhez.";
-          setStatusPill($("twitchPill"), "warn", "Nincs kapcsolat");
-          $("integrationStatus").textContent = "A Twitch csatlakoztatása az Editor integrációs felületén kezelhető.";
-        }
-      } else {
-        $("twitchMetric").textContent = "Nem ellenőrizhető";
-        $("twitchNote").textContent = "A provider állapota nem érhető el.";
-        $("twitchDetail").textContent = "Az állapotlekérés sikertelen; ez nem bizonyítja, hogy a kapcsolat megszűnt.";
-        setStatusPill($("twitchPill"), "error", "Hiba");
-        $("integrationStatus").textContent = "A kapcsolat állapotát most nem sikerült ellenőrizni. Próbáld újra.";
       }
       const updated = safeDate(new Date(), { hour: "2-digit", minute: "2-digit" });
       $("lastUpdated").textContent = "Frissítve " + updated;

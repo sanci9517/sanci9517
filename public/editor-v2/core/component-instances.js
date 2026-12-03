@@ -7,7 +7,7 @@
 import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261203-editor-pro-authoring-v1';
 import {assertValidEditorDocument} from './validation.js?v=20261203-editor-pro-authoring-v1';
 import {hasPublicNodeCapability} from './capability-matrix.js?v=20261203-editor-pro-authoring-v1';
-import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261203-editor-pro-authoring-v1';
+import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261203-integrations-tiktok-player-v1';
 import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js';
 import {STYLE_MAP} from './canvas-engine.js?v=20261203-editor-pro-authoring-v1';
 import {listProperties} from './property-registry.js?v=20261203-editor-pro-authoring-v1';
@@ -18,7 +18,7 @@ import {normalizeDividerStyle} from './decorative-elements.js';
 import {normalizeCardContent} from './card-content.js?v=20261203-editor-components-responsive-v2';
 import {normalizeCountdownContent} from './countdown-content.js';
 import {normalizeSocialLinks} from './social-links.js';
-import {normalizeEmbedContent} from './creator-embed.js?v=20261202-editor-advanced-v1';
+import {normalizeEmbedContent} from './creator-embed.js?v=20261203-integrations-tiktok-player-v1';
 import {validatedLinkHref} from './richtext-links.js?v=20261203-editor-pro-authoring-v1';
 import {MEDIA_ASSET_ID} from './background-asset.js?v=20261203-editor-pro-authoring-v1';
 

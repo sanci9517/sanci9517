@@ -34,16 +34,16 @@ function createD1Fake() {
           return statement;
         },
         async first() {
-          if (sql.includes('SELECT id FROM twitch_connections WHERE id=? AND user_id=? AND site_id=?')) {
-            const [connectionId, userId, siteId] = binds;
-            const row = rows.find((item) => item.id === connectionId && item.userId === userId && item.siteId === siteId);
+          if (sql.includes('SELECT id FROM site_twitch_connections WHERE id=? AND site_id=?')) {
+            const [connectionId, siteId] = binds;
+            const row = rows.find((item) => item.id === connectionId && item.siteId === siteId);
             return row ? { id: row.id } : null;
           }
 
           if (sql.includes('SELECT id,broadcaster_id AS broadcasterId,broadcaster_login AS broadcasterLogin')) {
-            const [userId, siteId] = binds;
+            const [siteId] = binds;
             const row = rows
-              .filter((item) => item.userId === userId && item.siteId === siteId)
+              .filter((item) => item.siteId === siteId)
               .sort(() => 0)
               .at(0);
             return row ? structuredClone(row) : null;
@@ -57,7 +57,7 @@ function createD1Fake() {
   };
 }
 
-test('Twitch connection ownership rejects a different site or user', async () => {
+test('Twitch connection ownership is site-scoped and independent of the OAuth initiator', async () => {
   const env = { DB: createD1Fake() };
 
   assert.equal(
@@ -70,7 +70,8 @@ test('Twitch connection ownership rejects a different site or user', async () =>
   );
   assert.equal(
     await assertTwitchConnectionOwnership(env, SITE_A, OTHER_USER_ID, CONNECTION_ID),
-    false
+    true,
+    'the site connection remains usable after the initiating admin changes or is deleted'
   );
 });
 
@@ -84,7 +85,7 @@ test('Twitch owned connection lookup is site-scoped', async () => {
   assert.equal(otherSite, null);
 });
 
-test('legacy NULL Twitch connection ownership is fail-closed and never returned as owned', async () => {
+test('legacy NULL site ownership is excluded from all site connection lookups', async () => {
   const db = createD1Fake();
   db.rows.push({
     id: 'legacy-connection',

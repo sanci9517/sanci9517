@@ -21,3 +21,19 @@ export async function requireScheduleEditorAccess(
   if(!user)return error("UNAUTHORIZED",401,"Authentication required");
   return hasRole(user,"editor")?user:error("FORBIDDEN",403,"Editor role required");
 }
+
+/** OAuth credentials are site-wide secrets; only a site administrator may
+ * connect, validate, or revoke a provider account. */
+export async function requireSiteAdminAccess(
+  request:Request,env:Env,siteId:string
+):Promise<AuthUser|Response>{
+  if(!siteId||!siteId.trim())return error("SITE_CONTEXT_INVALID",403);
+  if(env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"){
+    const grant=await requireSiteGrant(request,env,siteId,"admin");
+    return grant instanceof Response?grant:grant.user;
+  }
+  if(siteId!==DEFAULT_SITE_ID)return error("SITE_ACCESS_DENIED",403);
+  const user=await getAuthenticatedUser(request,env);
+  if(!user)return error("UNAUTHORIZED",401,"Authentication required");
+  return hasRole(user,"admin")?user:error("FORBIDDEN",403,"Admin role required");
+}

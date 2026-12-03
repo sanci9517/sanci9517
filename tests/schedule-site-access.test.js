@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DatabaseSync } from 'node:sqlite';
 import { hashSessionToken } from '../src/core/auth/session.ts';
-import { requireScheduleEditorAccess } from '../src/core/auth/schedule-editor-access.ts';
+import { requireScheduleEditorAccess, requireSiteAdminAccess } from '../src/core/auth/schedule-editor-access.ts';
 import { adminScheduleRoute } from '../src/routes/admin/schedule.ts';
 import { adminScheduleMediaRoute } from '../src/routes/admin/schedule-media.ts';
 
@@ -116,6 +116,26 @@ test('legacy role works only on original site; cross-site access is never implic
   f.env.SITE_MEMBERSHIP_ENFORCEMENT='enabled';
   const noGrant=await requireScheduleEditorAccess(f.request('owner'),f.env,'other');
   assert.equal(noGrant.status,403,'site grants cannot fall through to the legacy role');
+});
+
+test('provider account connections require an active site admin, not a global role or site editor', async t => {
+  const f = await fixture(t);
+  assert.equal((await requireSiteAdminAccess(f.request(''), f.env, 'site-default')).status, 401);
+  assert.equal((await requireSiteAdminAccess(f.request('owner'), f.env, 'site-default')).status, 403,
+    'a legacy global admin without a default-site grant cannot manage provider OAuth');
+  assert.equal((await requireSiteAdminAccess(f.request('scoped'), f.env, 'site-default')).status, 403,
+    'an active site editor cannot connect site-wide provider accounts');
+  f.db.prepare("UPDATE site_memberships SET role='admin' WHERE user_id='scoped' AND site_id='site-default'").run();
+  const siteAdmin = await requireSiteAdminAccess(f.request('scoped'), f.env, 'site-default');
+  assert.equal(siteAdmin.id, 'scoped', 'an explicit site admin grant works regardless of legacy global role');
+  assert.equal((await requireSiteAdminAccess(f.request('scoped'), f.env, 'other')).status, 403,
+    'a site admin grant never crosses tenant boundaries');
+  f.db.prepare("UPDATE site_memberships SET status='revoked' WHERE user_id='scoped' AND site_id='site-default'").run();
+  assert.equal((await requireSiteAdminAccess(f.request('scoped'), f.env, 'site-default')).status, 403);
+  f.env.SITE_MEMBERSHIP_ENFORCEMENT = 'disabled';
+  assert.equal((await requireSiteAdminAccess(f.request('owner'), f.env, 'other')).status, 403,
+    'legacy global admin role is limited to the original site');
+  assert.equal((await requireSiteAdminAccess(f.request('owner'), f.env, 'site-default')).id, 'owner');
 });
 
 test('real artwork API batches only successful site-member updates into its audit trail',async t=>{

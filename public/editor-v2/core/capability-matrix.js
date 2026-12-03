@@ -1,6 +1,6 @@
 import {isLinkedComponentInstance} from './component-instances.js?v=20261203-editor-pro-authoring-v1';
 import {isDetachedReusableBlock} from './design-system/block-catalog.js?v=20261203-editor-pro-authoring-v1';
-import {AUTHORED_ONLY_CONTENT_TYPES,CONTENT_TYPES,STRUCTURAL_TYPES,isAuthoredContent} from './authored-content.js?v=20261203-editor-pro-authoring-v1';
+import {AUTHORED_ONLY_CONTENT_TYPES,CONTENT_TYPES,STRUCTURAL_TYPES,isAuthoredContent} from './authored-content.js?v=20261203-integrations-tiktok-player-v1';
 import { NODE_TYPES } from './schema.js?v=20261203-editor-pro-authoring-v1';
 import { listProperties } from './property-registry.js?v=20261203-editor-pro-authoring-v1';
 import {getInspectorValueContract} from './property-values.js?v=20261203-editor-pro-authoring-v1';

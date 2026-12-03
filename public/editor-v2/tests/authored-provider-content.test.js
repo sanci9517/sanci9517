@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {providerFields,providerDefaults,providerIssue,providerHtml,providerLinkUrl} from '../core/authored-provider-content.js?v=20261202-editor-widgets-v1';
-import {buildEmbedUrl,renderEmbedHtml} from '../core/creator-embed.js?v=20261202-editor-widgets-v1';
+import {providerFields,providerDefaults,providerIssue,providerHtml,providerLinkUrl} from '../core/authored-provider-content.js?v=20261203-integrations-tiktok-player-v1';
+import {buildEmbedUrl,renderEmbedHtml} from '../core/creator-embed.js?v=20261203-integrations-tiktok-player-v1';
 
 const field=(key,label,type,extra)=>({key,label,type,...extra});
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
@@ -20,19 +20,20 @@ test('all seven creator providers expose typed fields and incomplete drafts with
     assert.doesNotMatch(html(type),/<iframe|<a[\s>]|data-embed-provider/);
   }
   assert.equal(providerDefaults('shorts').playerRatio,'portrait');
-  assert.deepEqual(Object.keys(fields.iframe[0].options),['youtube','twitch-live','twitch-vod','vimeo']);
+  assert.deepEqual(Object.keys(fields.iframe[0].options),['youtube','twitch-live','twitch-vod','vimeo','tiktok']);
   assert.deepEqual(providerDefaults('unknown'),{});
   assert.equal(providerIssue('unknown',{}),null);
   assert.equal(providerHtml({type:'unknown'},{},{esc}),null);
 });
 
-test('YouTube, Twitch, VOD, Shorts and iframe use the canonical player and force click-to-load, not arbitrary embeds',()=>{
+test('YouTube, Twitch, VOD, Shorts, Vimeo and TikTok use canonical players and force click-to-load',()=>{
   const cases=[
     ['youtube',{source:'https://www.youtube.com/watch?v=dQw4w9WgXcQ&si=tracking-secret'},'youtube','dQw4w9WgXcQ','landscape'],
     ['twitch',{source:'https://www.twitch.tv/sanci9517'},'twitch-live','sanci9517','landscape'],
     ['vod',{source:'https://www.twitch.tv/videos/123456789?tracking=1'},'twitch-vod','123456789','landscape'],
     ['shorts',{source:'https://youtube.com/shorts/M7lc1UVf-VE'},'youtube','M7lc1UVf-VE','portrait'],
-    ['iframe',{embedProvider:'vimeo',source:'https://player.vimeo.com/video/76979871?h=abc123&track=1'},'vimeo','https://player.vimeo.com/video/76979871?h=abc123','landscape']
+    ['iframe',{embedProvider:'vimeo',source:'https://player.vimeo.com/video/76979871?h=abc123&track=1'},'vimeo','https://player.vimeo.com/video/76979871?h=abc123','landscape'],
+    ['iframe',{embedProvider:'tiktok',source:'https://www.tiktok.com/@sanci9517/video/123456789?tracking=remove',playerRatio:'portrait'},'tiktok','123456789','portrait']
   ];
   for(const [type,patch,provider,source,ratio] of cases){
     const props=withProps(type,{...patch,clickToLoad:false,provider:'not-supported',title:'Videó <script>alert(1)</script>'});
@@ -51,6 +52,7 @@ test('YouTube, Twitch, VOD, Shorts and iframe use the canonical player and force
     assert.doesNotMatch(canvas,/<button|<iframe|<a[\s>]/);
   }
   assert.equal(buildEmbedUrl({provider:'twitch-vod',source:'123456789'},'creator.example.com'),'https://player.twitch.tv/?video=v123456789&parent=creator.example.com&autoplay=false');
+  assert.equal(buildEmbedUrl({provider:'tiktok',source:'123456789'}),'https://www.tiktok.com/player/v1/123456789?autoplay=0');
   // Existing generic Embed nodes retain their saved activation policy.
   const legacy=renderEmbedHtml({version:1,provider:'youtube',source:'dQw4w9WgXcQ',title:'Régi',ratio:'landscape',clickToLoad:false});
   assert.match(legacy,/data-embed-click="false"/);
@@ -62,7 +64,7 @@ test('unsafe/missing provider values fail publication guidance and malformed pub
     youtube:['javascript:alert(1)','http://www.youtube.com/watch?v=dQw4w9WgXcQ','https://www.youtube.com.evil.example/watch?v=dQw4w9WgXcQ','https://someone:password@www.youtube.com/watch?v=dQw4w9WgXcQ','https://www.youtube.com:4443/watch?v=dQw4w9WgXcQ','<iframe src="https://youtube.com">','https://www.twitch.tv/sanci9517','https://youtu.be/dQw4w9WgXcQ\\evil'],
     twitch:['https://www.twitch.tv/videos/123456789','https://player.twitch.tv/?channel=sanci9517','https://twitch.tv.evil.example/sanci9517'],
     vod:['https://www.twitch.tv/sanci9517','https://example.com/videos/1'],
-    iframe:['https://example.com/iframe','data:text/html;base64,abc']
+    iframe:['https://example.com/iframe','data:text/html;base64,abc','https://www.tiktok.com/@sanci9517','https://www.tiktok.com/@sanci9517/video/not-a-number','https://www.tiktok.com/@sanci9517/video/123456789/extra','https://www.tiktok.com.evil.example/@sanci9517/video/123456789','https://user@www.tiktok.com/@sanci9517/video/123456789','https://www.tiktok.com:4443/@sanci9517/video/123456789']
   };
   for(const [type,sources] of Object.entries(malformed))for(const source of sources){
     assert.equal(providerIssue(type,withProps(type,{source}))?.field,'source',type+': '+source);

@@ -202,7 +202,7 @@ for(const width of [390,1366])test(`Social Links Inspector keeps keyboard focus,
  if(width===390){
   const recovery=await editor.evaluate(async()=>{
    const {renderSocialLinksInspector}=await import('/editor-v2/ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1');
-   const {renderEmbedInspector}=await import('/editor-v2/ui/creator-embed-inspector.js?v=20261202-editor-widgets-v1');
+   const {renderEmbedInspector}=await import('/editor-v2/ui/creator-embed-inspector.js?v=20261203-integrations-tiktok-player-v1');
    const cases=[
     {kind:'social',render:renderSocialLinksInspector,key:'socialLinks',first:'Felirat',second:'Hivatkozás URL',value:{version:1,variant:'pills',layout:'wrap',showIcons:true,items:[{id:'one',platform:'twitch',label:'Mentett cím',href:'https://twitch.tv/one',newWindow:true},{id:'two',platform:'website',label:'Másik sor',href:'https://example.com',newWindow:false}]}},
     {kind:'embed',render:renderEmbedInspector,key:'embedContent',first:'Lejátszó címe',second:'Videó URL vagy azonosító',value:{version:1,provider:'youtube',source:'M7lc1UVf-VE',title:'Mentett cím',ratio:'classic',clickToLoad:true}}

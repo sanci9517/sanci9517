@@ -1,6 +1,6 @@
 import {createCompositionInputs} from './composition-inputs.js?v=20261202-editor-feature-batch-v1';
 import {normalizeAccessibility} from '../core/accessibility.js?v=20261203-editor-functional-batch-v1';
-import {contentAttributes} from '../core/authored-content.js?v=20261203-editor-pro-authoring-v1';
+import {contentAttributes} from '../core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
 
 export function renderAccessibilityFields(node,apply,{nodes=()=>({}),pending=()=>{}}={}){
  const root=document.createElement('div');root.className='accessibility-fields';

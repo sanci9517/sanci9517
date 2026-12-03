@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261203063400-3a11bafa",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-03T06:34:00.501Z",
+  "abandoned_at": "2026-12-03T06:54:02.046Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "New user-directed API integration task began in a refreshed session; previous end time could not be verified.",
+  "started_revision": "27b4ef7d491b21badd9f3f5e3c251caf4c423be1",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

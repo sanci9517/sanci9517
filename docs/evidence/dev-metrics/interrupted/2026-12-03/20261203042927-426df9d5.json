@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261203042927-426df9d5",
+  "task": "P7.1-integrations-center",
+  "trigger": "manual",
+  "started_at": "2026-12-03T04:29:27.119Z",
+  "abandoned_at": "2026-12-03T04:55:09.999Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "A korábbi megszakított feladat valós lezárási állapota nem állapítható meg; a hiányzó idő mérésből kizárva.",
+  "started_revision": "e5dff735b780385602b9045b4a580981d39ff47c",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

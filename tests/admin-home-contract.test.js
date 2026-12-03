@@ -47,6 +47,8 @@ test("Admin and Editor pages authenticate before serving assets and their APIs e
   assert.ok(worker.includes('adminEditorRoute(request, env, siteId)'));
   assert.ok(adminEditorRoute.includes("requireSiteGrant(request,env,siteId,'editor')"));
   assert.ok(adminEditorRoute.includes("hasRole(legacyUser,'editor')"));
+  assert.match(worker, /if \(pathname === "\/admin\/integrations"\) \{[\s\S]*?requireSiteAdminAccess\(request, env, siteId\)[\s\S]*?assetRequest\("\/admin-integrations\.html", request\)/,
+    "integrations center must be served only through its authenticated Admin route");
 });
 
 test("login confirms the new session before navigating to Admin and avoids a redirect loop", () => {
@@ -70,14 +72,16 @@ test("dashboard reads real canonical APIs instead of hard-coded creator metrics"
     "/api/auth/session",
     "/api/admin/settings",
     "/api/admin/pages?meta=1",
-    "/api/admin/schedule",
-    "/api/integrations/twitch/connection"
+    "/api/admin/schedule"
   ]) {
     assert.ok(dashboard.includes(endpoint), `missing dashboard data source: ${endpoint}`);
   }
   assert.match(dashboard, /Promise\.allSettled/);
   assert.match(dashboard, /nem talál ki időpontot/i);
-  assert.match(dashboard, /A provider állapota nem érhető el/);
+  assert.match(dashboard, /Integrációk kezelése/);
+  assert.doesNotMatch(dashboard, /\/api\/integrations\/twitch\/connection|twitchResult/,
+    "the general dashboard must not call the admin-only integration API or show a false provider failure to editors/viewers");
+  assert.match(dashboard, /Twitch, YouTube és TikTok kapcsolatokat az Integrációk oldalon/);
 });
 
 test("dashboard routes its Forms capability to the authenticated submission inbox", () => {
@@ -126,7 +130,7 @@ test("dashboard is an operational workspace with the complete Creator Platform c
   assert.match(dashboard, /href="#platformCapabilities">Teljes funkciótérkép <span/);
   assert.match(dashboard, /Egy alkotói platform\. Minden munkafolyamat/);
   assert.equal((dashboard.match(/class="capability-card"/g) || []).length, 24);
-  for (const capability of ["Weboldal és CMS", "Visual Editor v2", "Design Studio", "Média- és erőforráskönyvtár", "Adásrend és játékprofilok", "Stream Studio és OBS", "VOD, klipek és Shorts", "Publikálási központ", "Twitch-integráció", "YouTube, TikTok és Discord", "Közösségi központ", "Közönség és e-mail", "Analitika és riportok", "AI Creator Copilot", "Webshop, merch és tagság", "Automatizálás és workflow", "Csapatok és több webhely", "Biztonság és helyreállítás", "Nyelvek, SEO és hozzáférhetőség", "Fejlesztői eszközök és piactér", "Dinamikus adatok és adatbinding", "Űrlapok és interakciók", "Publikálás és verziókezelés", "Tartalommodellek és bővíthető blokkok"]) {
+  for (const capability of ["Weboldal és CMS", "Visual Editor v2", "Design Studio", "Média- és erőforráskönyvtár", "Adásrend és játékprofilok", "Stream Studio és OBS", "VOD, klipek és Shorts", "Publikálási központ", "Twitch-integráció", "YouTube és TikTok", "Közösségi központ", "Közönség és e-mail", "Analitika és riportok", "AI Creator Copilot", "Webshop, merch és tagság", "Automatizálás és workflow", "Csapatok és több webhely", "Biztonság és helyreállítás", "Nyelvek, SEO és hozzáférhetőség", "Fejlesztői eszközök és piactér", "Dinamikus adatok és adatbinding", "Űrlapok és interakciók", "Publikálás és verziókezelés", "Tartalommodellek és bővíthető blokkok"]) {
     assert.ok(dashboard.includes(capability), "missing capability: " + capability);
   }
   assert.doesNotMatch(dashboard, /class="catalog-card"/);
@@ -164,13 +168,14 @@ test("future modules are visibly disabled rather than presented as implemented",
 
 test("every dashboard link targets the canonical Admin, Editor, public site, or an existing section", () => {
   const destinations = [...dashboard.matchAll(/\bhref="([^"]+)"/g)].map((match) => match[1]);
-  const allowed = new Set(["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/", "#platformCapabilities"]);
+  const allowed = new Set(["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/", "#platformCapabilities"]);
   assert.ok(destinations.length > 0, "dashboard must contain navigable destinations");
   for (const destination of destinations) {
     assert.ok(allowed.has(destination), `unexpected dashboard destination: ${destination}`);
   }
   assert.ok(destinations.includes("/admin"), "canonical Admin home link must exist");
   assert.ok(destinations.includes("/admin/editor"), "canonical Editor link must exist");
+  assert.ok(destinations.includes("/admin/integrations"), "Admin integration center must be discoverable");
   assert.ok(destinations.includes("/"), "public site link must exist");
   assert.ok(destinations.includes("#platformCapabilities"), "capability map anchor must exist");
   assert.doesNotMatch(dashboard, /href="\/admin\/home"/, "legacy Admin alias must not be linked from the dashboard");
@@ -184,7 +189,7 @@ test("every enabled sidebar destination is a canonical, authenticated Admin rout
   assert.ok(destinations.length > 0, "sidebar must expose at least one active destination");
   for (const destination of destinations) {
     assert.ok(
-      ["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule"].includes(destination),
+      ["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/integrations"].includes(destination),
       `unexpected active sidebar destination: ${destination}`
     );
   }
@@ -193,6 +198,8 @@ test("every enabled sidebar destination is a canonical, authenticated Admin rout
   assert.ok(activeControls.every((attrs) => /class="nav-item"/.test(attrs)));
   assert.ok(nav.includes('href="/admin" aria-current="page"'));
   assert.match(nav, /href="\/admin\/editor"/);
+  assert.match(nav, /href="\/admin\/integrations" data-nav-label="Integrációk/);
+  assert.match(nav, /href="\/admin\/integrations" data-nav-label="Integrációk/);
   assert.match(nav, /href="\/admin\/media" data-nav-label="Média erőforrások/);
   assert.doesNotMatch(nav, /<button\b(?![^>]*\bdisabled\b)[^>]*data-nav-label=/);
 });

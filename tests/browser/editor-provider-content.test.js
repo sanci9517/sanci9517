@@ -6,14 +6,14 @@ import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
-import {validatePageForPublication,validateElementContent} from '../../public/editor-v2/core/authored-content.js?v=20261202-persistent-components-v1';
+import {validatePageForPublication,validateElementContent} from '../../public/editor-v2/core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
 
 const blocks=[
  {name:'YouTube',type:'youtube',source:'https://www.youtube.com/watch?v=M7lc1UVf-VE&tracking=remove',label:'YouTube-videó URL vagy azonosító',player:'https://www.youtube-nocookie.com/embed/M7lc1UVf-VE?rel=0'},
  {name:'Twitch',type:'twitch',source:'sanci9517',label:'Twitch-csatorna URL vagy név'},
  {name:'VOD',type:'vod',source:'https://www.twitch.tv/videos/123456789',label:'Twitch VOD URL vagy azonosító'},
  {name:'Shorts',type:'shorts',source:'https://www.youtube.com/shorts/dQw4w9WgXcQ',label:'YouTube Shorts URL vagy videóazonosító',player:'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ?rel=0'},
- {name:'Iframe',type:'iframe',source:'https://vimeo.com/76979871/abc123',label:'Videó URL vagy azonosító',player:'https://player.vimeo.com/video/76979871?h=abc123&dnt=1'},
+ {name:'Iframe',type:'iframe',source:'https://www.tiktok.com/@sanci9517/video/1234567890?is_copy_url=1',label:'Videó URL vagy azonosító',player:'https://www.tiktok.com/player/v1/1234567890?autoplay=0'},
  {name:'TikTok',type:'tiktok',source:'https://www.tiktok.com/@sanci9517/video/1234567890?is_copy_url=1',label:'TikTok-profil vagy videó URL',href:'https://www.tiktok.com/@sanci9517/video/1234567890'},
  {name:'Discord',type:'discord',source:'https://discord.com/invite/exampleInvite?utm_source=tracking',label:'Discord-meghívó URL',href:'https://discord.gg/exampleInvite'}
 ];
@@ -65,7 +65,7 @@ test('Authored provider palette, Inspector, restricted links, consent and Save /
   const palette=editor.locator('#elementList .element').filter({has:editor.locator('span').filter({hasText:new RegExp('^'+block.name+'$')})});
   assert.equal(await palette.count(),1,block.name+' is a real palette element');assert.ok(await palette.isEnabled());await palette.click();
   await node(block.type).waitFor({state:'attached'});ids[block.type]=await node(block.type).getAttribute('data-node-id');await select(block.type);
-  if(block.type==='iframe')await editor.getByRole('combobox',{name:'Videóplatform',exact:true}).selectOption('vimeo');
+  if(block.type==='iframe')await editor.getByRole('combobox',{name:'Videóplatform',exact:true}).selectOption('tiktok');
   const source=editor.getByRole('textbox',{name:block.label,exact:true});
   if(block.type==='youtube'){
    await source.fill('https://www.youtube.com.evil.example/watch?v=M7lc1UVf-VE');
@@ -121,6 +121,12 @@ test('Authored provider palette, Inspector, restricted links, consent and Save /
   const frame=player.locator('iframe');await frame.waitFor();assert.equal((await response).status(),200);
   assert.equal(await frame.getAttribute('sandbox'),'allow-scripts allow-same-origin allow-presentation');
   assert.equal(await frame.getAttribute('referrerpolicy'),'strict-origin-when-cross-origin');assert.equal(await frame.evaluate(el=>el===document.activeElement),true);
+  if(block.type==='iframe'){
+   const url=new URL(await frame.getAttribute('src'));
+   assert.equal(url.origin,'https://www.tiktok.com');assert.equal(url.pathname,'/player/v1/1234567890');
+   assert.equal(url.searchParams.get('autoplay'),'0');
+   assert.equal(await frame.getAttribute('title'),'Iframe próba');
+  }
  }
  // Public Twitch frames use the real host as provider parent at adequate
  // width, and a keyboard-accessible safe external link under 400px.

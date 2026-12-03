@@ -6,7 +6,7 @@ import {execute} from '../core/commands.js?v=20261202-persistent-components-v1';
 import {captureEditorBlock,listEditorBlocks} from '../core/editor-blocks.js?v=20261202-persistent-components-v1';
 import {validateLibrarySnapshot,validateLibraryEntry,getLibraryInstanceState,compareLibraryInstance,isLinkedComponentInstance,LIBRARY_SNAPSHOT_MAX_BYTES} from '../core/component-instances.js';
 import {hasPublicNodeCapability} from '../core/capability-matrix.js?v=20261202-persistent-components-v1';
-import {validatePageForPublication} from '../core/authored-content.js?v=20261202-persistent-components-v1';
+import {validatePageForPublication} from '../core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
 import {createNodeClipboard} from '../core/node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
 
 const site='site-library-test';

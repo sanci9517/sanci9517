@@ -1181,7 +1181,7 @@ test('malformed authored CTA URLs fail publication and render as non-clickable b
   page.nodes[cta.id]=cta;page.nodes[page.rootId].children.push(cta.id);
   assert.equal(validatePublishDocument(document,pageId),null,'a valid authored CTA is publishable');
 
-  const {contentTag,contentAttributes}=await import('../core/authored-content.js?v=20261202-persistent-components-v1');
+  const {contentTag,contentAttributes}=await import('../core/authored-content.js?v=20261203-integrations-tiktok-player-v1');
   cta.props.href={toString:null};
   assert.equal(validatePublishDocument(document,pageId),'INCOMPLETE_EDITOR_CONTENT',
     'a malformed persisted URL cannot satisfy required authored CTA content');
@@ -1458,7 +1458,7 @@ test('Editor preserves edits made while a save request is in flight', () => {
 });
 
 test('Authored video uses site-scoped poster assets without exposing video upload or changing legacy poster', async () => {
- const {authoredNodeHtml,normalizeContentField,CONTENT_FIELDS}=await import('../core/authored-content.js?v=20261202-persistent-components-v1');
+ const {authoredNodeHtml,normalizeContentField,CONTENT_FIELDS}=await import('../core/authored-content.js?v=20261203-integrations-tiktok-player-v1');
  const state=createEditorState(),root=activePage(state).rootId,id='6b1c2e65-e46e-4764-b234-123456789abc';
  execute(state,{type:'element.add',payload:{type:NODE_TYPES.VIDEO,parentId:root}});
  const videoId=state.selection.primaryId,pageId=state.document.activePageId;
@@ -1960,7 +1960,7 @@ test('Social Links: typed platforms, safe URLs, empty draft, accessible output, 
 });
 
 test('Creator Embed: allowlisted platform URLs, privacy URL, Twitch parent, XSS and Publish contract',async()=>{
- const {parseEmbedSource,normalizeEmbedContent,defaultEmbedContent,buildEmbedUrl,renderEmbedHtml}=await import('../core/creator-embed.js?v=20261202-editor-widgets-v1');
+ const {parseEmbedSource,normalizeEmbedContent,defaultEmbedContent,buildEmbedUrl,renderEmbedHtml}=await import('../core/creator-embed.js?v=20261203-integrations-tiktok-player-v1');
  const testId='M7lc1UVf-VE';
  for(const source of [testId,'https://youtu.be/'+testId,'https://www.youtube.com/watch?v='+testId,
   'https://www.youtube.com/shorts/'+testId,'https://www.youtube.com/embed/'+testId]){
@@ -1973,12 +1973,18 @@ test('Creator Embed: allowlisted platform URLs, privacy URL, Twitch parent, XSS 
  assert.deepEqual(parseEmbedSource('twitch-live','https://www.twitch.tv/sanci9517'),{provider:'twitch-live',id:'sanci9517',hash:''});
  assert.deepEqual(parseEmbedSource('twitch-vod','https://www.twitch.tv/videos/12345'),{provider:'twitch-vod',id:'12345',hash:''});
  assert.deepEqual(parseEmbedSource('vimeo','https://player.vimeo.com/video/12345?h=abcdef1234'),{provider:'vimeo',id:'12345',hash:'abcdef1234'});
+ assert.deepEqual(parseEmbedSource('tiktok','https://m.tiktok.com/@creator/video/123456789012345678901234?lang=en'),{provider:'tiktok',id:'123456789012345678901234',hash:''});
+ assert.deepEqual(parseEmbedSource('tiktok','1234567890123456789'),{provider:'tiktok',id:'1234567890123456789',hash:''});
+ assert.throws(()=>parseEmbedSource('tiktok','https://www.tiktok.com:4443/@creator/video/12345'));
+ assert.throws(()=>parseEmbedSource('tiktok','https://www.tiktok.com.evil.example/@creator/video/12345'));
  assert.equal(buildEmbedUrl({provider:'youtube',source:testId}),'https://www.youtube-nocookie.com/embed/'+testId+'?rel=0');
  assert.equal(buildEmbedUrl({provider:'twitch-live',source:'sanci9517'},'creator.example.com'),'https://player.twitch.tv/?channel=sanci9517&parent=creator.example.com&autoplay=false');
  assert.equal(buildEmbedUrl({provider:'twitch-vod',source:'12345'},'creator.example.com'),'https://player.twitch.tv/?video=v12345&parent=creator.example.com&autoplay=false');
  assert.equal(buildEmbedUrl({provider:'twitch-live',source:'sanci9517'},''),'','Twitch requires a verified hostname');
  assert.equal(buildEmbedUrl({provider:'vimeo',source:'https://player.vimeo.com/video/12345?h=abcdef1234'}),
   'https://player.vimeo.com/video/12345?h=abcdef1234&dnt=1');
+ assert.equal(buildEmbedUrl({provider:'tiktok',source:'https://www.tiktok.com/@creator/video/12345?tracking=ignored'}),
+  'https://www.tiktok.com/player/v1/12345?autoplay=0');
  const state=createEditorState(),root=activePage(state).rootId,pageId=state.document.activePageId;
  execute(state,{type:'element.add',payload:{type:NODE_TYPES.EMBED,parentId:root}});
  const id=state.selection.primaryId,node=activePage(state).nodes[id];
