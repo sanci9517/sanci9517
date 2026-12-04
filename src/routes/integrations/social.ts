@@ -5,6 +5,7 @@ import { completeSocialAuthorization, createSocialAuthorizationUrl, getSocialInt
 import { getOwnedTwitchConnection, assertTwitchConnectionOwnership } from "../../core/twitch-site-ownership.ts";
 import { getTwitchConnection, getValidTwitchAccessToken, revokeTwitchConnection } from "../../core/twitch-oauth.ts";
 import { readTwitchBroadcastInfo, searchTwitchCategories, TWITCH_BROADCAST_MANAGE_SCOPE, updateTwitchBroadcast, normalizeTwitchBroadcastUpdate, createTwitchStreamMarker, normalizeTwitchStreamMarkerInput } from "../../core/twitch-broadcast.ts";
+import { createTwitchClip, normalizeTwitchClipInput, TWITCH_CLIP_EDIT_SCOPE } from "../../core/twitch-clips.ts";
 import { TWITCH_FOLLOWER_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, twitchInsightsReader } from "../../core/twitch-insights.ts";
 import { error, ok } from "../../core/response.ts";
 import type { Env } from "../../types/env.ts";
@@ -65,7 +66,7 @@ export async function integrationsOverviewRoute(request: Request, env: Env): Pro
       ? await getTwitchConnection(env, access.user.id, access.siteId) : null;
     return ok({ schemaReady: social.schemaReady, providers: [
       { provider: "twitch", configured: Boolean(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET && env.TWITCH_TOKEN_ENCRYPTION_KEY),
-        requestedScopes: ["channel:manage:schedule", TWITCH_BROADCAST_MANAGE_SCOPE, TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, TWITCH_GOALS_READ_SCOPE], connection: twitch ? { id: twitch.id, provider: "twitch", connected: twitch.status === "connected", status: twitch.status,
+        requestedScopes: ["channel:manage:schedule", TWITCH_BROADCAST_MANAGE_SCOPE, TWITCH_CLIP_EDIT_SCOPE, TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, TWITCH_GOALS_READ_SCOPE], connection: twitch ? { id: twitch.id, provider: "twitch", connected: twitch.status === "connected", status: twitch.status,
           account: { id: twitch.broadcasterId, name: twitch.broadcasterLogin, avatarUrl: null },
           scopes: (() => { try { const parsed = JSON.parse(twitch.scopesJson); return Array.isArray(parsed) ? parsed : []; } catch { return []; } })(),
           accessTokenExpiresAt: twitch.accessTokenExpiresAt, lastValidatedAt: twitch.lastValidatedAt } : null },
@@ -171,6 +172,41 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         forceRefresh: new URL(request.url).searchParams.get("refresh") === "1"
       }));
     } catch { return error("TWITCH_INSIGHTS_UNAVAILABLE", 503); }
+  }
+  if (action === "clips") {
+    if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
+    if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
+    if (!sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
+    const parsedBody = await readBoundedJson(request);
+    if (!parsedBody.ok) return parsedBody.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
+    const clipInput = normalizeTwitchClipInput(parsedBody.value);
+    if (!clipInput) return error("TWITCH_CLIP_INVALID_REQUEST", 400);
+    try {
+      const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
+      if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      const connection = await getTwitchConnection(env, access.user.id, siteId);
+      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!safeScopes(connection.scopesJson).includes(TWITCH_CLIP_EDIT_SCOPE)) return error("TWITCH_CLIP_SCOPE_REQUIRED", 403);
+      // Unlike the read-only insights fallback, creating a clip requires a
+      // freshly validated user token and never an app token.
+      const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
+      // Keep only bounded intent metadata. Titles and Twitch's temporary edit
+      // URL are not persisted in audit logs.
+      await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.clip.create_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { titleProvided: Boolean(clipInput.title), duration: clipInput.duration })]);
+      const clip = await createTwitchClip({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, clip: clipInput });
+      return ok({ clip });
+    } catch (cause) {
+      const code = cause instanceof Error ? cause.message : "TWITCH_CLIP_UNAVAILABLE";
+      if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (code === "TWITCH_CLIP_SCOPE_REQUIRED") return error(code, 403);
+      if (code === "TWITCH_CLIP_INVALID_REQUEST") return error(code, 400);
+      if (code === "TWITCH_CLIP_AUTHORIZATION_FAILED" || code === "TWITCH_ACCESS_TOKEN_INVALID" || code === "TWITCH_REAUTHORIZATION_REQUIRED") return error("TWITCH_REAUTHORIZATION_REQUIRED", 401);
+      if (code === "TWITCH_CLIP_RATE_LIMITED") return error(code, 429);
+      if (code === "TWITCH_CLIP_REQUEST_REJECTED") return error(code, 422);
+      if (code === "TWITCH_CLIP_NOT_AVAILABLE") return error(code, 409);
+      if (code === "TWITCH_CLIP_RESULT_UNCONFIRMED") return error(code, 502);
+      return error("TWITCH_CLIP_UNAVAILABLE", 502);
+    }
   }
   if (action === "categories" || action === "broadcast" || action === "markers") {
     if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);

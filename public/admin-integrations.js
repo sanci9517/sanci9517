@@ -4,7 +4,7 @@
   const status = $("#overviewStatus");
   const notice = $("#notice");
   const labels = {
-    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend- és élő adás beállítások kezelése, valamint külön jóváhagyott statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
+    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend, élő adás, külön jóváhagyott klipkészítés és statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · clips:edit · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
     youtube: { name: "YouTube", icon: "▶", permissions: "Csatorna és tartalom csak olvasásra", value: "youtube.readonly" },
     tiktok: { name: "TikTok", icon: "♪", permissions: "Alap profil; videók csak engedélyezett scope mellett", value: "user.info.basic · opcionális video.list" }
   };
@@ -13,7 +13,7 @@
     denied: "A szolgáltatói engedélyezés megszakadt. Az eddigi kapcsolat változatlan.",
     invalid: "A kapcsolat indítási állapota lejárt vagy érvénytelen. Indíts új csatlakozást.",
     scope: "A platform nem adott meg minden szükséges, csak olvasási jogosultságot. A fiók nem lett elmentve.",
-    "scope-upgrade": "A Twitch fiók csatlakozott. A kívánt statisztikai vagy adáskezelési műveletekhez engedélyezd a kért jogosultságokat.",
+    "scope-upgrade": "A Twitch fiók csatlakozott. A kívánt statisztikai, klipkészítési vagy adáskezelési műveletekhez engedélyezd a kért jogosultságokat.",
     error: "A kapcsolat nem jött létre. Ellenőrizd az alkalmazás beállításait, majd próbáld újra."
   };
   const escapeDate = (value) => {
@@ -102,6 +102,11 @@
         upgrade.href = "/api/integrations/twitch/connect";
         actions.append(upgrade);
       }
+      if (provider === "twitch" && !granted.includes("clips:edit")) {
+        const upgrade = element("a", "action primary", "Twitch klipkészítés engedélyezése");
+        upgrade.href = "/api/integrations/twitch/connect";
+        actions.append(upgrade);
+      }
       const validate = element("button", "action", "Kapcsolat ellenőrzése");
       validate.type = "button";
       validate.addEventListener("click", async () => {
@@ -129,7 +134,7 @@
     if (actions.childNodes.length) card.append(actions);
     if (provider === "twitch" && active) {
       renderTwitchBroadcast(card, granted.includes("channel:manage:broadcast"));
-      renderTwitchInsights(card);
+      renderTwitchInsights(card, granted.includes("clips:edit"));
     }
     return card;
   }
@@ -267,7 +272,7 @@
       const nextTags = raw ? raw.split(",").map(tag => tag.trim()) : [];
       if (nextTags.some(tag => !tag)) { statusText.textContent = "A címkéket vesszővel válaszd el; ne hagyj üres címkét a felsorolásban."; return; }
       if (nextTags.length > 10 || nextTags.some(tag => [...tag].length > 25 || !/^[\p{L}\p{N}\p{M}]+$/u.test(tag.normalize("NFC")))) {
-        statusText.textContent = "Legfeljebb 10, egyenként maximum 25 betűből vagy számból álló címke adható meg szóköz és írásjel nélkül.";
+        statusText.textContent = "Szóköz és írásjel nélkül adható meg legfeljebb 10, egyenként maximum 25 betűből vagy számból álló címke.";
         return;
       }
       const normalized = nextTags.map(tag => tag.normalize("NFC"));
@@ -324,7 +329,7 @@
     void loadBroadcast();
   }
 
-  function renderTwitchInsights(card) {
+  function renderTwitchInsights(card, canCreateClips) {
     const section = element("section", "twitch-insights");
     section.setAttribute("aria-labelledby", "twitch-insights-title");
     const title = element("h3", "", "Twitch-csatorna statisztikái, VOD-ok és klipek");
@@ -344,6 +349,30 @@
     const videos = element("div", "insights-videos");
     const clipsHeading = element("h4", "", "Legnézettebb Twitch-klippek");
     const clips = element("div", "insights-videos");
+    const clipComposer = element("div", "clip-composer");
+    const clipTitleLabel = element("label", "broadcast-label", "Új élő Twitch-klip címe (nem kötelező)");
+    const clipTitle = element("input", "broadcast-title");
+    clipTitle.type = "text";
+    clipTitle.maxLength = 140;
+    clipTitle.autocomplete = "off";
+    clipTitle.setAttribute("aria-label", "Új élő Twitch-klip címe");
+    clipTitleLabel.append(clipTitle);
+    const clipDurationLabel = element("label", "broadcast-label", "Klip hossza másodpercben (5–60)");
+    const clipDuration = element("input", "broadcast-title");
+    clipDuration.type = "number";
+    clipDuration.min = "5";
+    clipDuration.max = "60";
+    clipDuration.step = "0.1";
+    clipDuration.value = "30";
+    clipDuration.setAttribute("aria-label", "Klip hossza másodpercben");
+    clipDurationLabel.append(clipDuration);
+    const clipHelp = element("p", "card-help", "Klipet csak élő adásból lehet kérni. A Twitch feldolgozza és a rövid ideig érvényes szerkesztési hivatkozáson véglegesíthetővé teszi; a klipkérés visszavonása nem garantált.");
+    const createClip = element("button", "action primary", "Élő klip készítése");
+    createClip.type = "button";
+    const clipResult = element("div", "clip-result");
+    clipResult.setAttribute("role", "status");
+    clipResult.setAttribute("aria-live", "polite");
+    clipComposer.append(clipTitleLabel, clipDurationLabel, clipHelp, createClip, clipResult);
     const refresh = element("button", "action", "Statisztika frissítése");
     refresh.type = "button";
     const renderData = (data) => {
@@ -351,6 +380,7 @@
       goals.replaceChildren();
       videos.replaceChildren();
       clips.replaceChildren();
+      clipComposer.hidden = !canCreateClips || data?.live?.status !== "live";
       const liveValue = data?.live?.status === "live"
         ? `Élő · ${Number(data.live.viewerCount).toLocaleString("hu-HU")} néző a lekérdezéskor${data.live.title ? ` · ${data.live.title}` : ""}${data.live.category ? ` · ${data.live.category}` : ""}`
         : data?.live?.status === "not_listed" ? "Nincs a nyilvános élő adáslistában."
@@ -464,6 +494,11 @@
           link.append(body); article.append(link); clips.append(article);
         }
       }
+      if (canCreateClips && data?.live?.status !== "live") {
+        clipResult.textContent = "Klipkéréshez a Twitch nyilvános élő adást jelezzen. VOD-ból vágott klip külön, későbbi funkció.";
+      } else if (data?.live?.status === "live") {
+        clipResult.textContent = "A klipkérés a Twitch élő adásából indul; a Twitch a feldolgozást aszinkron végzi.";
+      }
       const observed = data?.observedAt ? new Date(data.observedAt) : null;
       const diagnostics = data?.diagnostics;
       const attempted = diagnostics?.attemptedAt ? new Date(diagnostics.attemptedAt) : null;
@@ -560,6 +595,7 @@
       try { renderData(await api(`/api/integrations/twitch/insights${force ? "?refresh=1" : ""}`)); }
       catch {
         summary.replaceChildren();
+        clipComposer.hidden = true;
         goals.replaceChildren(element("p", "card-help", "A Twitch-célok most nem érhetők el. Próbáld meg később."));
         videos.replaceChildren(element("p", "card-help", "A csatorna adatai most nem érhetők el. Próbáld meg később."));
         clips.replaceChildren(element("p", "card-help", "A Twitch-kliplista most nem érhető el. Próbáld meg később."));
@@ -568,7 +604,69 @@
       finally { refresh.disabled = false; }
     };
     refresh.addEventListener("click", () => refreshData(true));
-    section.append(summary, goalsHeading, goals, videoHeading, videos, clipsHeading, clips, refresh);
+    let clipResultUnknown = false;
+    createClip.addEventListener("click", async () => {
+      if (createClip.disabled || clipResultUnknown) return;
+      const duration = Number(clipDuration.value);
+      const titleValue = clipTitle.value.trim();
+      if (!Number.isFinite(duration) || duration < 5 || duration > 60 || Math.abs(duration * 10 - Math.round(duration * 10)) > 1e-8) {
+        clipResult.textContent = "A klip hossza 5 és 60 másodperc közötti, legfeljebb tizedmásodperces érték legyen.";
+        clipDuration.focus();
+        return;
+      }
+      if (titleValue.length > 140 || /[\u0000-\u001f\u007f]/u.test(titleValue)) {
+        clipResult.textContent = "A cím legfeljebb 140 karakter lehet, vezérlőkarakter nélkül.";
+        clipTitle.focus();
+        return;
+      }
+      createClip.disabled = true;
+      if (!window.confirm(`Klipkérést küldesz a jelenlegi élő adásból (${duration} másodperc)? A Twitch ezt aszinkron dolgozza fel, és egy elveszett válasz esetén a kérés duplikálódhat.`)) {
+        createClip.disabled = false;
+        return;
+      }
+      clipResult.textContent = "A Twitch klipkérés feldolgozás alatt…";
+      const payload = { duration, ...(titleValue ? { title: titleValue } : {}) };
+      try {
+        const result = await api("/api/integrations/twitch/clips", {
+          method: "POST",
+          headers: { "Origin": location.origin, "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const clip = result?.clip;
+        if (!/^[A-Za-z0-9_-]{1,120}$/.test(String(clip?.id || "")) || clip?.url !== `https://clips.twitch.tv/${encodeURIComponent(clip.id)}` || clip?.duration !== duration) {
+          throw new Error("TWITCH_CLIP_RESULT_UNCONFIRMED");
+        }
+        const editUrl = typeof clip.editUrl === "string" && /^https:\/\/clips\.twitch\.tv\/[A-Za-z0-9_-]{1,120}\/edit$/u.test(clip.editUrl) ? clip.editUrl : clip.url;
+        const link = element("a", "action", editUrl === clip.url ? "Klip megnyitása Twitch-en" : "Klip megnyitása és véglegesítése");
+        link.href = editUrl;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.referrerPolicy = "no-referrer";
+        clipResult.replaceChildren(element("p", "card-help", "A Twitch elfogadta a klipkérést. A feldolgozás aszinkron; az edit hivatkozás legfeljebb 24 óráig vagy a klip közzétételéig érvényes."), link);
+        clipTitle.value = "";
+      } catch (cause) {
+        if (cause?.message === "TWITCH_CLIP_RESULT_UNCONFIRMED") {
+          clipResultUnknown = true;
+          createClip.disabled = true;
+          clipResult.textContent = "A Twitch klipkérésének eredménye nem igazolható. Ne ismételd meg: előbb ellenőrizd a Twitch klipjeit; a klipkérés nem idempotens.";
+        } else if (cause?.message === "TWITCH_REAUTHORIZATION_REQUIRED") {
+          clipResult.textContent = "A Twitch-token újraengedélyezése szükséges klipkészítéshez.";
+        } else if (cause?.message === "TWITCH_CLIP_RATE_LIMITED") {
+          clipResult.textContent = "A Twitch korlátozta a klipkérést. Várj, mielőtt újra próbálkozol.";
+        } else if (cause?.message === "TWITCH_CLIP_SCOPE_REQUIRED") {
+          clipResult.textContent = "A kapcsolt Twitch-fiók nem adott clips:edit jogosultságot. Engedélyezd újra a kapcsolatot.";
+        } else if (cause?.message === "TWITCH_CLIP_NOT_AVAILABLE") {
+          clipResult.textContent = "A Twitch nem enged klipet ehhez a csatornához. Ellenőrizd, hogy az adás élő-e, a klipek engedélyezettek-e, és a követői/feliratkozói korlátozás nem zárja-e ki a fiókot.";
+        } else if (cause?.message === "TWITCH_CLIP_REQUEST_REJECTED") {
+          clipResult.textContent = "A Twitch elutasította a kérést vagy a címet (például AutoMod miatt). Módosítsd a címet, majd csak biztos elutasítás után próbáld újra.";
+        } else {
+          clipResult.textContent = "A klipkérés nem sikerült. Ellenőrizd a Twitch-kapcsolatot és a clips:edit jogosultságot.";
+        }
+      } finally {
+        if (!clipResultUnknown) createClip.disabled = false;
+      }
+    });
+    section.append(summary, goalsHeading, goals, videoHeading, videos, clipsHeading, clips, clipComposer, refresh);
     card.append(section);
     void refreshData();
   }
@@ -586,7 +684,7 @@
       if (params.get("provider") === "twitch" && params.get("status") === "connected") {
         const twitch = list.find((item) => item.provider === "twitch");
         const scopes = Array.isArray(twitch?.connection?.scopes) ? twitch.connection.scopes : [];
-        showNotice(scopes.includes("channel:manage:broadcast") && scopes.includes("moderator:read:followers") && scopes.includes("channel:read:subscriptions") && scopes.includes("channel:read:goals") ? messages.connected : messages["scope-upgrade"]);
+        showNotice(scopes.includes("channel:manage:broadcast") && scopes.includes("clips:edit") && scopes.includes("moderator:read:followers") && scopes.includes("channel:read:subscriptions") && scopes.includes("channel:read:goals") ? messages.connected : messages["scope-upgrade"]);
       }
       status.textContent = list.length ? "A kapcsolatok szerveroldali állapot alapján jelennek meg. A tokenértékeket a felület nem kapja meg." : "Nem érkezett provider státusz.";
     } catch (error) {

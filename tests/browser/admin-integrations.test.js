@@ -16,6 +16,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   const dialogs = [];
   const networkStub = `
     window.__integrationCalls = [];
+    window.__clipCalls = 0;
     window.__insightsPayload = {
       freshness: 'fresh', observedAt: '2026-12-03T03:00:00.000Z',
       diagnostics: { status: 'ok', attemptedAt: '2026-12-03T03:00:00.000Z', appAuth: 'ready', appAuthFailureDetail: null, metrics: { live: 'live', videos: 'available', clips: 'available', followers: 'permission_required', subscriptions: 'permission_required', goals: 'permission_required' } },
@@ -28,12 +29,12 @@ test("the integrations admin center scopes actions, status and provider errors w
     };
     window.fetch = async (input, init = {}) => {
       const url = new URL(typeof input === 'string' ? input : input.url, 'https://creator.example.test');
-      window.__integrationCalls.push({ method: init.method || 'GET', path: url.pathname, query: url.search, origin: init.headers?.Origin || null, body: init.body || null });
+      window.__integrationCalls.push({ method: init.method || 'GET', path: url.pathname, query: url.search, origin: init.headers?.Origin || init.headers?.origin || null, body: init.body || null });
       const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
       if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
-        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals"], connection: {
+        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "clips:edit", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals"], connection: {
           connected: true, status: "connected", account: { id: "channel", name: "<img src=x onerror=alert(1)>" },
-          scopes: ["channel:manage:schedule", "channel:manage:broadcast"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: "2026-12-05T00:00:00.000Z" } },
+          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "clips:edit"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: "2026-12-05T00:00:00.000Z" } },
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
@@ -43,6 +44,12 @@ test("the integrations admin center scopes actions, status and provider errors w
       if (url.pathname === '/api/integrations/twitch/markers' && init.method === 'POST') {
         if (window.__holdMarker) await new Promise(resolve => { window.__resolveMarker = resolve; });
         return json({ ok: true, data: { marker: { id: 'marker-123', createdAt: '2026-12-04T11:00:00.000Z', positionSeconds: 321, description: JSON.parse(init.body).description || '' } } });
+      }
+      if (url.pathname === '/api/integrations/twitch/clips' && init.method === 'POST') {
+        window.__clipCalls++;
+        if (window.__holdClip) await new Promise(resolve => { window.__resolveClip = resolve; });
+        if (window.__failClip) return json({ ok: false, error: { code: 'TWITCH_CLIP_RESULT_UNCONFIRMED' } }, 502);
+        return json({ ok: true, data: { clip: { id: 'FreshClip-123', url: 'https://clips.twitch.tv/FreshClip-123', editUrl: 'https://clips.twitch.tv/FreshClip-123/edit', duration: Number(JSON.parse(init.body).duration) } } });
       }
       if (url.pathname === '/api/integrations/twitch/insights' && (init.method || 'GET') === 'GET') {
         if (window.__failInsights) return json({ ok: false, error: { code: 'TWITCH_INSIGHTS_UNAVAILABLE' } }, 503);
@@ -56,7 +63,8 @@ test("the integrations admin center scopes actions, status and provider errors w
   page.on("dialog", async dialog => { dialogs.push(dialog.message()); await dialog.accept(); });
   const testPage = html.replace(/<link rel="stylesheet"[^>]*>/u, `<style>${css}</style>`)
     .replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u, "");
-  await page.setContent(testPage);
+  await page.route("https://creator.example.test/**", route => route.fulfill({ status: 200, contentType: "text/html", body: testPage }));
+  await page.goto("https://creator.example.test/admin/integrations");
   await page.evaluate(networkStub);
   await page.addScriptTag({ path: jsPath });
   await page.getByRole("heading", { level: 1, name: "Integrációk" }).waitFor();
@@ -67,6 +75,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.locator('a[href="/api/integrations/youtube/connect"]').count(), 0, "missing credentials disable OAuth");
   assert.equal(await page.locator('a[href="/api/integrations/tiktok/connect"]').count(), 0, "uninstalled schema disables OAuth without a false connected state");
   assert.equal(await page.getByRole("link", { name: "Twitch-statisztikák engedélyezése" }).innerText(), "Twitch-statisztikák engedélyezése", "re-consent grants missing read scopes without disconnecting the account");
+  assert.equal(await page.getByRole("link", { name: "Twitch klipkészítés engedélyezése" }).count(), 0, "clip controls appear only after clips:edit consent");
   assert.equal(await page.getByRole("textbox", { name: "Élő adás címe" }).inputValue(), "Current title");
   await page.getByRole("textbox", { name: "Élő adás címe" }).fill("   ");
   await page.getByRole("button", { name: "Cím mentése" }).click();
@@ -99,7 +108,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.deepEqual(dialogs, ["Eltávolítod az összes saját Twitch streamcímkét?"]);
   await page.getByText("A Twitch streamcímkéi eltávolítva.").waitFor();
   const broadcastWrites = await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/broadcast" && call.method === "POST"));
-  assert.deepEqual(broadcastWrites.map(call => JSON.parse(call.body)), [{ title: "Current title" }, { categoryId: "509658" }, { tags: ["Gaming", "Árvíztűrő"] }, { tags: [] }]);
+  assert.deepEqual(broadcastWrites.map(call => JSON.parse(call.body)), [{ title: "Current title" }, { categoryId: "509658" }, { categoryId: "0" }, { tags: ["Gaming", "Árvíztűrő"] }, { tags: [] }]);
   assert.match(await page.getByText(/Csak élő adás közben/u).textContent(), /VOD-mentés/u);
   await page.getByRole("textbox", { name: "Streamjelölő leírása" }).fill("  Highlight  ");
   await page.evaluate(() => {
@@ -115,6 +124,31 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.evaluate(() => { window.__holdMarker = false; window.__resolveMarker(); });
   await page.getByText("A Twitch streamjelölő létrejött az adás 05:21 időpontjánál.").waitFor();
   assert.equal(await page.getByRole("button", { name: "Streamjelölő létrehozása" }).isEnabled(), true);
+  await page.getByRole("textbox", { name: "Új élő Twitch-klip címe" }).fill("  Kiemelt pillanat  ");
+  await page.getByRole("spinbutton", { name: "Klip hossza másodpercben" }).fill("45.5");
+  await page.evaluate(() => {
+    window.__holdClip = true;
+    const button = [...document.querySelectorAll("button")].find(item => item.textContent === "Élő klip készítése");
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  await page.waitForFunction(() => window.__resolveClip);
+  const clipWrites = await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/clips" && call.method === "POST"));
+  assert.equal(clipWrites.length, 1, "the live clip control cannot submit the same pending action twice");
+  assert.deepEqual(JSON.parse(clipWrites[0].body), { duration: 45.5, title: "Kiemelt pillanat" });
+  assert.equal(clipWrites[0].origin, "https://creator.example.test");
+  assert.equal(dialogs.filter(message => message.includes("Klipkérést küldesz" )).length, 1, "clip creation is an explicit confirmation");
+  await page.evaluate(() => { window.__holdClip = false; window.__resolveClip(); });
+  await page.getByRole("link", { name: "Klip megnyitása és véglegesítése" }).waitFor();
+  assert.equal(await page.locator(".clip-result a").getAttribute("href"), "https://clips.twitch.tv/FreshClip-123/edit");
+  assert.equal(await page.locator(".clip-result a").getAttribute("rel"), "noopener noreferrer");
+  await page.evaluate(() => { window.__failClip = true; });
+  await page.getByRole("textbox", { name: "Új élő Twitch-klip címe" }).fill("Második pillanat");
+  await page.getByRole("button", { name: "Élő klip készítése" }).click();
+  await page.getByText(/A Twitch klipkérésének eredménye nem igazolható/u).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Élő klip készítése" }).isDisabled(), true,
+    "an unconfirmed async Twitch write is locked until the admin reloads and verifies Twitch instead of retrying blindly");
+  assert.equal(await page.evaluate(() => window.__clipCalls), 2);
   const vodTitles = page.locator(".twitch-insights .insights-videos").nth(0).locator(".insight-video strong");
   const clipTitles = page.locator(".twitch-insights .insights-videos").nth(1).locator(".insight-video strong");
   await vodTitles.waitFor();
@@ -262,7 +296,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal((await page.evaluate(() => window.__integrationCalls.find(call => call.method === "POST")?.origin)), await page.evaluate(() => location.origin));
   assert.equal(await page.getByText("<img src=x onerror=alert(1)>", { exact: true }).count(), 1);
   assert.equal(await page.locator("#providers img").count(), 0, "a failed refresh removes prior Twitch thumbnails with the stale VOD and clip rows");
-  assert.equal(dialogs.length, 0, "failed validation never silently disconnects the account");
+  assert.equal(dialogs.filter(message => message.includes("Leválasztod a")).length, 0, "failed validation never silently disconnects the account");
 
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "the provider center is usable on a phone-width viewport");

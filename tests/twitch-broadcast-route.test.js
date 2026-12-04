@@ -62,6 +62,8 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   let failPatchTransport = false;
   let patchStatus = 204;
   let failMarkerTransport = false;
+  let failClipTransport = false;
+  let clipHttpStatus = 202;
   const oldFetch = globalThis.fetch;
   globalThis.fetch = async (target, init) => {
     const url = new URL(String(target));
@@ -71,6 +73,11 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
     if (url.pathname.endsWith('/streams/markers')) {
       if (failMarkerTransport) throw new TypeError('simulated lost Twitch marker response');
       return Response.json({ data: [{ id: 'marker-123', created_at: '2026-12-04T11:00:00Z', position_seconds: 321, url: 'https://private.example/token=secret' }] });
+    }
+    if (url.pathname.endsWith('/clips')) {
+      if (failClipTransport) throw new TypeError('simulated lost Twitch clip response');
+      if (clipHttpStatus !== 202) return new Response('private Twitch response', { status: clipHttpStatus });
+      return Response.json({ data: [{ id: 'FunPoisedGiraffe-KDy2fwLNuUEHU', edit_url: 'https://clips.twitch.tv/FunPoisedGiraffe-KDy2fwLNuUEHU/edit', provider_secret: 'private' }] }, { status: 202 });
     }
     if (url.pathname.endsWith('/channels') && init.method === 'PATCH') {
       if (failPatchTransport) throw new TypeError('simulated lost Twitch response');
@@ -93,6 +100,8 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   assert.equal((await socialProviderRoute(request('admin', 'categories?q=Just'), env, 'twitch', 'categories')).status, 403);
   assert.equal((await socialProviderRoute(request('admin', 'markers', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: '{}' }), env, 'twitch', 'markers')).status, 403,
     'stream markers require the same explicitly consented channel:manage:broadcast scope');
+  assert.equal((await socialProviderRoute(request('admin', 'clips', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: '{}' }), env, 'twitch', 'clips')).status, 403,
+    'clip creation requires its separate explicitly consented clips:edit scope');
   assert.equal(calls.length, 0, 'no broadcaster API request is sent without the exact Twitch scope');
 
   scopes.push('channel:manage:broadcast');
@@ -216,4 +225,51 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   const finalRows = rawDb.prepare('SELECT action,metadata_json FROM audit_log').all();
   assert.equal(finalRows.length, 8);
   assert.doesNotMatch(JSON.stringify(finalRows), /Maybe created|Highlight|connected-broadcaster-token|broadcast-secret/u);
+
+  assert.equal((await socialProviderRoute(request('admin', 'clips', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }), env, 'twitch', 'clips')).status, 403,
+    'clip creation requires the exact same-origin header');
+  assert.equal((await socialProviderRoute(request('admin', 'clips'), env, 'twitch', 'clips')).status, 405,
+    'clip creation is an explicit POST only');
+  const invalidClip = await socialProviderRoute(request('admin', 'clips', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ duration: 30, broadcasterId: 'other-channel' }) }), env, 'twitch', 'clips');
+  assert.equal(invalidClip.status, 400, 'client-supplied broadcaster IDs and extra properties are rejected');
+  const oversizedClip = await socialProviderRoute(request('admin', 'clips', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json', 'Content-Length': '4097' }, body: '{}' }), env, 'twitch', 'clips');
+  assert.equal(oversizedClip.status, 413);
+  assert.equal(calls.filter(call => call.url.pathname.endsWith('/clips')).length, 0,
+    'CSRF, method, malformed and oversized clip requests do not reach Twitch');
+
+  scopes.push('clips:edit');
+  rawDb.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE id=?').run(JSON.stringify(scopes), 'twitch-site-connection');
+  const clipResponse = await socialProviderRoute(request('admin', 'clips', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ title: '  Highlight  ', duration: 45 }) }), env, 'twitch', 'clips');
+  assert.equal(clipResponse.status, 200);
+  const clipPayload = await clipResponse.json();
+  assert.deepEqual(clipPayload.data.clip, { id: 'FunPoisedGiraffe-KDy2fwLNuUEHU', url: 'https://clips.twitch.tv/FunPoisedGiraffe-KDy2fwLNuUEHU', editUrl: 'https://clips.twitch.tv/FunPoisedGiraffe-KDy2fwLNuUEHU/edit', duration: 45 });
+  assert.doesNotMatch(JSON.stringify(clipPayload), /provider_secret|private|connected-broadcaster-token|broadcast-secret/u);
+  const clipCall = calls.filter(call => call.url.pathname.endsWith('/clips')).at(-1);
+  assert.equal(clipCall.url.searchParams.get('broadcaster_id'), '1144260301', 'the broadcaster comes only from the site-owned Twitch connection');
+  assert.equal(clipCall.url.searchParams.get('title'), 'Highlight');
+  assert.equal(clipCall.url.searchParams.get('duration'), '45');
+  assert.equal(clipCall.init.method, 'POST');
+  assert.equal(clipCall.init.redirect, 'manual');
+  assert.equal(clipCall.init.headers.Authorization, `Bearer ${ACCESS}`);
+  const clipAudit = rawDb.prepare("SELECT action,entity_id,metadata_json FROM audit_log WHERE action='integration.twitch.clip.create_requested'").all();
+  assert.equal(clipAudit.length, 1);
+  assert.equal(clipAudit[0].entity_id, `${SITE}:1144260301`);
+  assert.deepEqual(JSON.parse(clipAudit[0].metadata_json), { titleProvided: true, duration: 45 });
+  assert.doesNotMatch(JSON.stringify(clipAudit), /Highlight|connected-broadcaster-token|broadcast-secret/u);
+
+  clipHttpStatus = 403;
+  const restrictedClip = await socialProviderRoute(request('admin', 'clips', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: '{}' }), env, 'twitch', 'clips');
+  assert.equal(restrictedClip.status, 409, 'channel-level clip restrictions are surfaced without leaking Twitch body details');
+  assert.equal((await restrictedClip.json()).error.code, 'TWITCH_CLIP_NOT_AVAILABLE');
+  clipHttpStatus = 202;
+  failClipTransport = true;
+  const clipCallsBeforeUnconfirmed = calls.filter(call => call.url.pathname.endsWith('/clips')).length;
+  const unconfirmedClip = await socialProviderRoute(request('admin', 'clips', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: '{}' }), env, 'twitch', 'clips');
+  assert.equal(unconfirmedClip.status, 502);
+  assert.equal((await unconfirmedClip.json()).error.code, 'TWITCH_CLIP_RESULT_UNCONFIRMED');
+  assert.equal(calls.filter(call => call.url.pathname.endsWith('/clips')).length, clipCallsBeforeUnconfirmed + 1,
+    'a lost asynchronous clip-creation response is never retried automatically');
+  const allAudits = rawDb.prepare('SELECT action,metadata_json FROM audit_log').all();
+  assert.equal(allAudits.length, 11);
+  assert.doesNotMatch(JSON.stringify(allAudits), /Highlight|connected-broadcaster-token|broadcast-secret|private Twitch response/u);
 });
