@@ -203,9 +203,9 @@
       "latestEditorCi": {
         "runId": 47380407556,
         "status": "IN_PROGRESS",
-        "observedAt": "2026-12-04T16:55:00Z",
-        "completedSteps": 15,
-        "currentStep": "Test real Worker media upload with isolated D1 and R2",
+        "observedAt": "2026-12-04T16:57:00Z",
+        "completedSteps": 16,
+        "currentStep": "Run Editor browser layout regression",
         "priorWorkflowResults": {
           "Canonical Plan Active Point Audit": "PASS",
           "Canonical Creator Platform Plan": "PASS",
@@ -222,8 +222,17 @@
         "releaseJsSha256": "12e1e4594e5acf6dc9e6fe6a8e87b010d9d0fa1bbcb481f74bf2b6134b0a8795",
         "signalJsSha256": "0c59a24ee2732479a42d055f3829ef4af6cd46752bb0654a9a88d8998bb53e3c"
       },
-      "latestDocsOnlyTip": "b7acd6a52955ca7a6e324b83bd64956071392b02",
-      "latestDocsOnlyTipStatus": "Documentation-only [skip ci] evidence update; deployed Worker source unchanged"
+      "latestDocsOnlyTip": "0c024a4e3b3c8c0f94d044bfa3db24c982f27cea",
+      "latestDocsOnlyTipStatus": "Documentation-only [skip ci] evidence update; deployed Worker source unchanged",
+      "docsTestFollowup": {
+        "commit": "0c024a4e3b3c8c0f94d044bfa3db24c982f27cea",
+        "parent": "b7acd6a52955ca7a6e324b83bd64956071392b02",
+        "branch": "v2/foundation",
+        "message": "test: await mobile provider tab orientation [skip ci]",
+        "runtimeChanged": false,
+        "workerDeploymentAfterPush": "No new Worker deployment; latest remains dfc1c179-b0cd-4b63-b1d3-e31b3d0855af at 100%",
+        "githubRuns": "No workflows triggered (verified exact commit query returned an empty list)"
+      }
     }
   },
   "limits": {

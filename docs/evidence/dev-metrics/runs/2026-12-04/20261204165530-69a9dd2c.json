@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204165530-69a9dd2c",
+  "task": "UX-REF-AVID.2",
+  "trigger": "manual",
+  "started_at": "2026-12-04T16:55:30.264Z",
+  "finished_at": "2026-12-04T16:57:47.201Z",
+  "wall_seconds": 137,
+  "paused_seconds": 0,
+  "measured_seconds": 137,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "A v2/foundation új párhuzamos commitjainak biztonságos fast-forward integrálása, Worker 32fe exact-source health/hash ellenőrzés, CI-hibák triage, stale traceability helyreállítás és a mobil provider tab media-query tesztverseny pontosítása. Test-only [skip ci] javítás felpusholva; a teljes Editor Core CI még fut és helyi Chromiumot a sandbox korlátozta.",
+  "evidence": [
+    "docs/evidence/admin-integrations-provider-tabs-2026-12-04.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "b7acd6a52955ca7a6e324b83bd64956071392b02",
+  "finished_revision": "0c024a4e3b3c8c0f94d044bfa3db24c982f27cea",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
