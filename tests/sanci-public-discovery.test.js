@@ -12,12 +12,14 @@ test('Community surfaces all three program routes exactly once before Discord',(
  assert.doesNotMatch(section, /most nyitva|nyitott nevezés/i);
 });
 
-test('The featured playable clip has the same verified Twitch fallback on the homepage',()=>{
- const video=read('public/_sanci-v3-pages/home.page').match(/<main\b.*?<\/main>/s)[0];
+test('The verified playable clip stays on Twitch, not on the homepage',()=>{
+ const home=read('public/_sanci-v3-pages/home.page').match(/<main\b.*?<\/main>/s)[0];
  const twitch=read('public/_sanci-v3-pages/twitch.page');
  const clip=twitch.match(/data-feature-link href="([^"]+)"/)[1];
- assert.ok(video.includes('href="'+clip+'"'));
- assert.match(video,/<video controls playsinline/);
+ assert.match(clip,/^https:\/\/www\.twitch\.tv\/sanci9517\/clip\/[\w-]+$/);
+ assert.match(twitch,/<video controls playsinline/);
+ assert.ok(!home.includes(clip));
+ assert.doesNotMatch(home,/<video\b/);
 });
 
 test('The menu closes on keyboard focus exit, not when moving inside; Escape restores focus',()=>{

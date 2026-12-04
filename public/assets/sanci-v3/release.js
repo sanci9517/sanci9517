@@ -2,7 +2,6 @@ import {scheduleStartEpoch} from '/editor-v2/core/schedule-time.js';
 const $=(s,p=document)=>p.querySelector(s), $$=(s,p=document)=>[...p.querySelectorAll(s)];
 const A='/assets/sanci-v3/', Z='Europe/Budapest';
 const channel='https://www.twitch.tv/sanci9517';
-const clip='/#kiemelt-klip';
 const weekday=new Intl.DateTimeFormat('hu-HU',{weekday:'short',timeZone:'UTC'});
 const short=new Intl.DateTimeFormat('hu-HU',{month:'short',day:'numeric',timeZone:Z});
 const full=new Intl.DateTimeFormat('hu-HU',{month:'long',day:'numeric',weekday:'long',timeZone:Z});
@@ -52,7 +51,7 @@ function renderFeature(event,error=false){
   label.textContent=error?'Az adásrend most nem elérhető':'Még nincs új időpont';
   headline.textContent=overview?'Amíg jön a következő kör.':'Itt találod majd a következő időpontot.';
   img.onerror=null;img.src=A+'depth-world.webp';img.removeAttribute('width');img.removeAttribute('height');
-  link.href=overview?clip:'/adasrend/';link.textContent=overview?'Megnézek egy klipet':'Adásrend megnyitása';
+  link.href=overview?'/twitch/':'/adasrend/';link.textContent=overview?'Korábbi adások és klipek':'Adásrend megnyitása';
   if(info)info.textContent=error?'Frissítsd az oldalt később, vagy nézz bele addig egy korábbi adásba.':'A következő időpontot itt találod majd.';
   if(caption)caption.textContent='SANCI · Dark Depth';
   return;
@@ -161,12 +160,18 @@ if(overview){
  for(const b of $$('[data-view]',overview))b.addEventListener('click',()=>{mode=b.dataset.view;for(const x of $$('[data-view]',overview))x.setAttribute('aria-pressed',String(x===b));grid.hidden=mode!=='week';list.hidden=mode!=='list';});
  load();
 }
-const primary=$('[data-primary-action]'), badge=$('[data-release-live]');
-if(primary||badge){
+const headerLive=$('[data-header-live]'), badge=$('[data-release-live]');
+const liveLabel=headerLive?.querySelector('.header-live-label');
+if(headerLive||badge){
  let reading=false,publishedNode=null,refreshTimer,expiryTimer;
  const liveFreshMs=30000, failedRetryMs=30000;
  const paint=status=>{
-  if(primary){primary.textContent=status==='live'?'Nézem az élő adást':'Megnézek egy klipet';primary.href=status==='live'?channel:'#kiemelt-klip';}
+  if(headerLive&&headerLive.dataset.streamState!==status){
+   const label=status==='live'?'Élő':status==='not_listed'?'Offline':'Nincs adat';
+   headerLive.dataset.streamState=status;
+   liveLabel.textContent=label;
+   headerLive.title='Twitch: '+(status==='unknown'?'állapot nem elérhető':label);
+  }
   if(badge)badge.textContent=status==='live'?'Élő most':status==='not_listed'?'Most nincs nyilvános élő adás.':'Az élő állapot nem ellenőrizhető.';
  };
  const status=async()=>{

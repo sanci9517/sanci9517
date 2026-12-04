@@ -62,9 +62,11 @@ def update_shell(doc, page):
  head = doc.xpath("//head")[0]
  sheets=head.xpath(f"./link[starts-with(@href,'{ASSET}/desktop.css')]")
  if sheets:
-  sheets[0].set("href",f"{ASSET}/desktop.css?v=channel1")
+  sheets[0].set("href",f"{ASSET}/desktop.css?v=center1")
  else:
-  etree.SubElement(head,"link",rel="stylesheet",href=f"{ASSET}/desktop.css?v=channel1")
+  etree.SubElement(head,"link",rel="stylesheet",href=f"{ASSET}/desktop.css?v=center1")
+ for script in head.xpath(f"./script[starts-with(@src,'{ASSET}/release.js')]"):
+  script.set("src",f"{ASSET}/release.js?v=center1")
 def update_context(doc,page):
  main = doc.xpath("//main")[0]
  for old in main.xpath("./nav[contains(concat(' ',normalize-space(@class),' '),' subnav-v3 ') or contains(concat(' ',normalize-space(@class),' '),' participate-nav ')]"):

@@ -33,31 +33,37 @@ test('Adásrend fallback and upcoming community features are truthful',()=>{
 });
 test('live refresh tracks expiry, preserves a valid display while refreshing and rejects stale API payload',async()=>{
   const js=read('public/assets/sanci-v3/release.js').toString();
-  const code=js.slice(js.indexOf('const primary='),js.indexOf('const shelf='));
-  let now=Date.parse('2026-12-04T12:00:00Z'), counter=0, providerState='fresh';
+  const code=js.slice(js.indexOf('const headerLive='),js.indexOf('const shelf='));
+  let now=Date.parse('2026-12-04T12:00:00Z'), counter=0, providerState='fresh', providerStatus='live';
   const map=new Map(), listeners={};
-  const link={}, badge={};
+  const label={}, headerLive={dataset:{streamState:'unknown'},querySelector:()=>label}, badge={};
   const document={hidden:false,addEventListener:(name,fn)=>listeners[name]=fn};
   const ctx=vm.createContext({
-    $:s=>s==='[data-primary-action]'?link:badge,document,
+    $:s=>s==='[data-header-live]'?headerLive:badge,document,
     setTimeout:(fn,delay)=>{map.set(++counter,{fn,delay});return counter;},
     clearTimeout:id=>map.delete(id), channel:'https://example.test/twitch',
     Date:{now:()=>now,parse:Date.parse},innerWidth:390,URLSearchParams,
     fetchData:async path=>path.includes('/pages?')?{content:{nodes:{live:{type:'live',id:'node_12345678'}}}}:
-      {state:providerState,observedAt:new Date(now-4000).toISOString(),streamStatus:'live'},
+      {state:providerState,observedAt:new Date(now-4000).toISOString(),streamStatus:providerStatus},
   });
   vm.runInContext(code,ctx);
   await new Promise(setImmediate);
   assert.equal(badge.textContent,'Élő most');
-  assert.equal(link.href,'https://example.test/twitch');
+  assert.equal(label.textContent,'Élő');
+  assert.equal(headerLive.dataset.streamState,'live');
   assert.deepEqual([...map.values()].map(x=>x.delay).sort((a,b)=>a-b), [26250,28050]);
   const timer=[...map.values()].find(x=>x.delay===26250);
   now+=26250; providerState='stale';
   void timer.fn();
   await new Promise(setImmediate);
   assert.match(badge.textContent,/nem ellenőrizhető/);
-  assert.equal(link.href,'#kiemelt-klip');
+  assert.equal(label.textContent,'Nincs adat');
+  assert.equal(headerLive.dataset.streamState,'unknown');
   assert.deepEqual([...map.values()].map(x=>x.delay),[30000]);
+  now+=30000; providerState='fresh'; providerStatus='not_listed';
+  void [...map.values()][0].fn(); await new Promise(setImmediate);
+  assert.equal(label.textContent,'Offline');
+  assert.equal(headerLive.dataset.streamState,'not_listed');
   document.hidden=true; listeners.visibilitychange();
   assert.equal(map.size,0);
 });

@@ -358,3 +358,14 @@
   position:absolute;inline-size:1px;block-size:1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap;
  }
 }
+
+/* The public directory is a flat, single-column list at every width. */
+.mast-v3 .nav-directory {
+ width:min(248px,calc(100vw - 42px));
+ max-height:min(67vh,28rem);
+ max-height:min(67dvh,28rem);
+}
+.mast-v3 .nav-directory-list {
+ grid-template-columns:minmax(0,1fr);
+ gap:2px;
+}

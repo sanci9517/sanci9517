@@ -3,16 +3,16 @@ import assert from 'node:assert/strict';
 import {readFileSync as file} from 'node:fs';
 const read=k=>file(new URL('../public/_sanci-v3-pages/'+k+'.page',import.meta.url),'utf8');
 
-test('home features one real playable item and keeps other content on its own pages',()=>{
- const home=read('home'), area=home.match(/<section class="wrap section home-spotlight".*?<\/section>/s)[0];
- assert.equal((area.match(/<video\b/g)||[]).length,1);
- assert.match(area,/<video controls playsinline preload="none"/);
- assert.match(area,/<source src="\/media\/7541c4a3-5824-4bc7-9dde-01c7c3b9f2fc" type="video\/webm"/);
- assert.match(area,/id="kiemelt-klip"/);
- assert.doesNotMatch(home.match(/<main\b.*?<\/main>/s)[0],/role="tab"|class="brand-board"|szponzoracios-sav|\/videok\//);
- assert.equal((home.match(/<section\b/g)||[]).length,3);
- assert.ok(home.indexOf('id="friss"')<home.indexOf('class="wrap channel-strip"'));
- assert.match(home,/name="description" content="Nézd meg, mikor jön/);
+test('home stays centered around a real schedule, two honest channel highlights and partnerships',()=>{
+ const home=read('home'), area=home.match(/<main\b.*?<\/main>/s)[0];
+ assert.match(area,/id="kovetkezo-adas".*?data-next-card/s);
+ assert.match(area,/id="kiemelesek".*?data-featured-platform="youtube".*?data-featured-platform="tiktok"/s);
+ assert.match(area,/id="szponzoracios-sav".*?Szponzoráció.*?href="\/egyuttmukodes\/"/s);
+ assert.doesNotMatch(area,/<(?:video|iframe)\b|kiemelt-klip|class="brand-board"|\/videok\//);
+ assert.equal((area.match(/<section\b/g)||[]).length,4);
+ assert.match(home,/data-header-live="" data-stream-state="unknown" role="status"/);
+ assert.match(home,/name="description" content="A következő Twitch-adás/);
+ assert.match(read('adasrend'), /href="\/twitch\/" class="btn" data-next-link/);
  assert.match(read('rolam'),/class="about-motto"/);
 });
 

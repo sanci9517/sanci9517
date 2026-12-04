@@ -2,15 +2,12 @@
 from pathlib import Path
 import sys
 from lxml import etree, html
-from community import TWITCH, TIKTOK
+from community import TIKTOK
 from navigation import icon
 
 PAGES = ("", "adasrend", "egyuttmukodes", "youtube", "tiktok", "naplo", "kapcsolat", "rolam")
-CLIP = TWITCH + "/clip/PuzzledHappyBeanCeilingCat-HB0y02o5Tcs2fMWa"
-MEDIA = "/media/7541c4a3-5824-4bc7-9dde-01c7c3b9f2fc"
-POSTER = "/assets/sanci-v3/clip-victory.webp"
-TITLE = "Sanci | Magyar gaming stream, klipek és adásrend"
-DESCRIPTION = "Nézd meg, mikor jön a következő Twitch-adás, vagy indíts el egy kiemelt klipet Sanci magyar gaming csatornájáról."
+TITLE = "Sanci | Magyar gaming stream és adásrend"
+DESCRIPTION = "A következő Twitch-adás időpontja, Sanci YouTube- és TikTok-csatornája, valamint együttműködési lehetőségek."
 
 def add(parent, markup):
  parent.append(html.fragment_fromstring(markup))
@@ -20,8 +17,6 @@ def update(doc, page):
   return
  main = doc.xpath("//main")[0]
  if page in ("", "adasrend"):
-  for script in doc.xpath("//script[@src='/assets/sanci-v3/release.js']"):
-   script.set("src","/assets/sanci-v3/release.js?v=editorial1")
   for art in main.xpath(".//img[@data-next-cover]"):
    art.set("src","/assets/sanci-v3/depth-world.webp")
    art.attrib.pop("width",None)
@@ -35,32 +30,46 @@ def update(doc, page):
   main.set("class","home-core")
   for script in doc.xpath("//script[@src='/assets/sanci-v3/signal.js']"):
    script.set("src", "/assets/sanci-v3/signal.js?v=editorial1")
-  etree.SubElement(doc.xpath("//head")[0], "link", rel="stylesheet", href="/assets/sanci-v3/home-grid.css?v=1", media="(min-width:721px)")
-  main.xpath(".//p[@class='signal-intro']")[0].text = "Fortnite, Hearthstone és néha egy játék, amiről előtte semmit sem tudtam."
-  old = main.xpath("./section[@id='friss']")[0]
-  new = html.fragment_fromstring(f'''
-<section class="wrap section home-spotlight" id="friss" aria-labelledby="fresh-title">
- <article id="kiemelt-klip" class="front-panel" tabindex="-1" aria-labelledby="fresh-title">
-  <div class="video-box"><video controls playsinline preload="none" poster="{POSTER}" aria-label="A kör vége, Fortnite-klip"><source src="{MEDIA}" type="video/webm"></video></div>
-  <div class="front-panel-copy">
-   <p class="eyebrow">Kiemelt Twitch-klip · 6 mp</p>
-   <h2 id="fresh-title">A kör vége<span>.</span></h2>
-   <p>Egy Fortnite-meccs utolsó hat másodperce.</p>
-   <a class="textlink" href="{CLIP}">Megnyitás a Twitchen</a>
-  </div>
- </article>
-</section>
-''')
-  main.replace(old,new)
-  for panel in main.xpath("./section[@class='brand-board' or contains(@class,'play-path') or @id='szponzoracios-sav']"):
+  etree.SubElement(doc.xpath("//head")[0], "link", rel="stylesheet", href="/assets/sanci-v3/home-grid.css?v=center1")
+  tools = doc.xpath("//header[@id='top']//div[contains(@class,'navtools-v3')]")[0]
+  tools.insert(tools.index(tools.xpath("./details")[0]),html.fragment_fromstring(
+   '<span class="header-live" data-header-live="" data-stream-state="unknown" role="status" aria-atomic="true" title="Twitch: állapot nem elérhető"><i aria-hidden="true"></i><span class="stream-sr">Twitch: </span><span class="header-live-label">Nincs adat</span></span>'))
+  hero = main.xpath("./section[contains(@class,'studio-signal')]")[0]
+  copy = hero.xpath(".//div[@class='signal-copy']")[0]
+  copy.xpath("./p[@class='signal-intro']")[0].text = "Fortnite, Hearthstone és néha egy játék, amiről előtte semmit sem tudtam."
+  for action in copy.xpath("./a[@data-primary-action]"):
+   copy.remove(action)
+  card = hero.xpath(".//article[@data-next-card]")[0]
+  right = hero.xpath(".//div[@class='signal-right']")[0]
+  right.getparent().remove(right)
+  schedule = html.fragment_fromstring('<section class="wrap home-block home-next" id="kovetkezo-adas" aria-labelledby="home-next-title"><h2 id="home-next-title">Következő adás</h2></section>')
+  schedule.append(card)
+  hero.addnext(schedule)
+  for panel in main.xpath("./section[@id='friss' or @class='brand-board' or contains(@class,'play-path') or @id='szponzoracios-sav' or contains(@class,'channel-strip')]"):
    main.remove(panel)
-  outlet = main.xpath("./section[contains(@class,'channel-strip')]")[0]
-  label = outlet.xpath(".//h2")[0]
-  label.text = "A csatornáim"
-  for duplicate in outlet.xpath(".//p[@class='eyebrow']"):
-   duplicate.getparent().remove(duplicate)
+  channels = (
+   ("youtube","YouTube","Vágott videók, Shorts és teljes adások.","https://www.youtube.com/@sanci9517vod"),
+   ("tiktok","TikTok","Rövid jelenetek a streamekből.",TIKTOK),
+  )
+  highlights = html.fragment_fromstring('<section class="wrap home-block home-highlights" id="kiemelesek" aria-labelledby="home-highlights-title"><h2 id="home-highlights-title">Kiemelések</h2><div class="home-highlight-list"></div></section>')
+  for key, name, description, href in channels:
+   add(highlights[1],f'''<article class="home-highlight home-highlight--{key}" data-featured-platform="{key}">
+     <div class="home-highlight-art" aria-hidden="true">{icon(key)}</div>
+     <div class="home-highlight-copy">
+      <h3>{name}</h3><p>{description}</p>
+      <a class="textlink" href="{href}">Csatorna megnyitása<span class="stream-sr">: {name}</span></a>
+     </div>
+    </article>''')
+  add(main,'''<section class="wrap home-block home-sponsor" id="szponzoracios-sav" aria-labelledby="home-sponsors-title">
+    <div class="home-sponsor-band"><h2 id="home-sponsors-title">Szponzoráció</h2>
+    <a class="textlink" href="/egyuttmukodes/">Együttműködés</a></div>
+   </section>''')
+  main.insert(main.index(main[-1]),highlights)
  elif page == "adasrend":
   main.set("class","editorial-schedule")
+  fallback = main.xpath(".//a[@data-next-link]")[0]
+  fallback.set("href", "/twitch/")
+  fallback.text = "Korábbi adások és klipek"
   calendar = main.xpath(".//section[@aria-labelledby='weekly-title']")[0]
   calendar.set("id","heti-menetrend")
   actions = main.xpath(".//div[contains(@class,'agenda-feature-copy')]//div[@class='actions']")[0]
