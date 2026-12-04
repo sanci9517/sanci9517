@@ -3,7 +3,7 @@
     ".github/workflows/editor-core-test.yml": "164ddf0458f18fc6c30935ac0c4096a618c673486c43dd98ed1c89f1feea0ada",
     ".github/workflows/f0-baseline.yml": "f2a1d78d5fd46ad208c8579bbd5e2d6de766321a93ddac888fc97e8714e502a5",
     "migrations/0002_editor_platform.sql": "f0f3f646001170c36df0e5f2a7ed225c310db5f236242d8318b2c101b4553969",
-    "public/_sanci-v3-pages/twitch.page": "75c60f9bb30bba674218dd31c8b153b68d9cfe487060967de3f5e4e80fa5144e",
+    "public/_sanci-v3-pages/twitch.page": "93432e4c8bf4fa853652614e0a8d322dbd05de8341946f1b3f4e3f2148d246cf",
     "public/admin-forms.html": "345d81e0ec70fcf46ab351aadf76fba657e219dd37fc9c0b12eb636503e86944",
     "public/admin-home.html": "a3e53dfa1c8b09eab192f99edd6255ce43c5ac1247cffd74a1fc55f3d1f2e0eb",
     "public/admin-integrations.css": "cb5434b96003cffb02853528422af77e8396572592025202ab02f8d89097a53d",
