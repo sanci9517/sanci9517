@@ -100,6 +100,30 @@ test("the integrations admin center scopes actions, status and provider errors w
     "diagnostics state that the user token was attempted, not that upstream metrics were successfully read");
   assert.doesNotMatch(await page.locator(".twitch-insights .insights-status").innerText(), /tokenjével olvastuk/u);
 
+  for (const [detail, message] of [
+    ["network_dns", "A Worker DNS/névfeloldási hibát kapott a Twitch kiszolgálónevéhez."],
+    ["network_route", "A Worker hálózati útvonala a Twitch szolgáltatásához nem érhető el."],
+    ["network_refused", "A Twitch kiszolgáló elutasította a Worker kapcsolatát."],
+    ["network_reset", "A Twitch felé tartó Worker kapcsolat megszakadt."],
+    ["network_tls", "A Worker nem tudott biztonságos TLS-kapcsolatot létrehozni a Twitch szolgáltatásával."],
+    ["network_timeout", "A Worker 4 másodpercen belül nem kapott választ a Twitch Helix API-tól."]
+  ]) {
+    await page.evaluate(detail => {
+      const metrics = { live: "unavailable", videos: "unavailable", clips: "unavailable", followers: "unavailable", subscriptions: "unavailable" };
+      window.__insightsPayload = {
+        freshness: "unavailable", observedAt: null,
+        diagnostics: { status: "failed", attemptedAt: "2026-12-04T04:03:00.000Z", appAuth: "unavailable", appAuthFailureDetail: detail, publicDataTokenSource: "connected_account",
+          providerFailureDetails: Object.fromEntries(Object.keys(metrics).map(name => [name, detail])), metrics },
+        live: { status: "unavailable" }, videos: { status: "unavailable", items: [] }, clips: { status: "unavailable", items: [] },
+        followers: { status: "unavailable", total: null }, subscriptions: { status: "unavailable", total: null }
+      };
+    }, detail);
+    await page.getByRole("button", { name: "Statisztika frissítése" }).click();
+    await page.getByText(message).waitFor();
+    assert.doesNotMatch(await page.locator(".twitch-insights .insights-status").innerText(), /private-token|ECONN|EAI_|ERR_TLS|UND_ERR/u,
+      "transport details are allowlisted human-readable categories, never raw runtime error text");
+  }
+
   await page.evaluate(() => { window.__insightsPayload = {
     freshness: "unavailable", observedAt: null,
     diagnostics: { status: "failed", attemptedAt: "2026-12-04T04:01:00.000Z", appAuth: "unavailable", appAuthFailureDetail: "network_error", publicDataTokenSource: "connected_account", providerFailureDetails: { live: "http_401" }, metrics: { live: "authorization_failed", videos: "empty", clips: "empty", followers: "permission_required", subscriptions: "permission_required" } },

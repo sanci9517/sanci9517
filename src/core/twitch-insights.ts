@@ -36,11 +36,18 @@ export type TwitchAppAuthStatus =
   | "rate_limited"
   | "invalid_response"
   | "unavailable";
-export type TwitchAppAuthFailureDetail = "network_timeout" | "network_error" | "invalid_json" | "invalid_token_response" | `http_${number}`;
-export type TwitchInsightProviderFailureDetail = "network_timeout" | "network_error" | "invalid_json" | "invalid_response" | "request_budget_exhausted" | "app_token_refresh_failed" | `http_${number}`;
+export type TwitchNetworkFailureDetail = "network_timeout" | "network_dns" | "network_route" | "network_refused" | "network_reset" | "network_tls" | "network_error";
+export type TwitchAppAuthFailureDetail = TwitchNetworkFailureDetail | "invalid_json" | "invalid_token_response" | `http_${number}`;
+export type TwitchInsightProviderFailureDetail = TwitchNetworkFailureDetail | "invalid_json" | "invalid_response" | "request_budget_exhausted" | "app_token_refresh_failed" | `http_${number}`;
 type TwitchLiveStatus = "live" | "not_listed" | TwitchProviderFailure;
 type TwitchListStatus = "available" | "empty" | TwitchProviderFailure;
 type TwitchInsightMetric = "live" | "videos" | "clips" | "followers" | "subscriptions";
+type TwitchTransportFailureEvent = {
+  event: "twitch_upstream_transport_failure";
+  endpoint: "oauth" | "helix";
+  metric?: TwitchInsightMetric;
+  detail: TwitchNetworkFailureDetail;
+};
 export type TwitchInsightDiagnostics = {
   status: "ok" | "partial" | "failed";
   attemptedAt: string | null;
@@ -136,6 +143,41 @@ function appFailureForHttpStatus(httpStatus: number): TwitchAppAuthStatus {
   if (httpStatus === 429) return "rate_limited";
   return "unavailable";
 }
+/**
+ * Turn platform fetch errors into a small allowlist. Workers may wrap the
+ * useful transport signal in `cause`; inspect it locally but never return,
+ * persist, or log raw messages, URLs, codes, tokens, or provider bodies.
+ */
+function safeNetworkFailureDetail(error: unknown): TwitchNetworkFailureDetail {
+  const signals: string[] = [];
+  const seen = new Set<object>();
+  let current: unknown = error;
+  for (let depth = 0; depth < 4 && current !== null && current !== undefined; depth++) {
+    if ((typeof current !== "object" && typeof current !== "function") || seen.has(current as object)) break;
+    seen.add(current as object);
+    let cause: unknown;
+    try {
+      const record = current as Record<string, unknown>;
+      for (const key of ["name", "code", "errno", "message"]) {
+        const value = record[key];
+        if (typeof value === "string" && value.length <= 512) signals.push(value);
+      }
+      cause = record.cause;
+    } catch { break; }
+    current = cause;
+  }
+  const signal = signals.join(" ").toLowerCase();
+  if (/timeout|timed out|deadline exceeded|aborterror|etimedout|connect_timeout/u.test(signal)) return "network_timeout";
+  if (/eai_again|eai_noname|enotfound|dns|name resolution|could not resolve|name or service not known/u.test(signal)) return "network_dns";
+  if (/enetunreach|ehostunreach|network unreachable|no route to host|route to host/u.test(signal)) return "network_route";
+  if (/econnrefused|connection refused|actively refused/u.test(signal)) return "network_refused";
+  if (/econnreset|econnaborted|epipe|und_err_socket|connection reset|broken pipe|socket hang up/u.test(signal)) return "network_reset";
+  if (/err_tls|tls|ssl|certificate|handshake/u.test(signal)) return "network_tls";
+  return "network_error";
+}
+function reportTransportFailure(logger: (event: TwitchTransportFailureEvent) => void, event: TwitchTransportFailureEvent): void {
+  try { logger(event); } catch { /* diagnostic logging must never affect the provider request */ }
+}
 function diagnosticsFor(appAuth: TwitchAppAuthStatus, metrics: TwitchInsightDiagnostics["metrics"], attemptedAt: number, appAuthFailureDetail: TwitchAppAuthFailureDetail | null = null, publicDataTokenSource: TwitchInsightDiagnostics["publicDataTokenSource"] = "unavailable", providerFailureDetails: TwitchInsightDiagnostics["providerFailureDetails"] = {}): TwitchInsightDiagnostics {
   const publicOkay = (status: TwitchLiveStatus | TwitchListStatus) => status === "live" || status === "not_listed" || status === "available" || status === "empty";
   const checks = [publicOkay(metrics.live), publicOkay(metrics.videos), publicOkay(metrics.clips)];
@@ -200,7 +242,11 @@ function asResult(snapshot: Snapshot | null, now: number, stale: boolean, lastDi
  * is queried. Provider payloads are projected to known public fields, follower
  * identities are discarded, and no credentials/tokens are persisted or logged.
  */
-export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now = Date.now }: { fetchImpl?: typeof fetch; now?: () => number } = {}): TwitchInsightsReader {
+export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now = Date.now, onTransportFailure = () => {} }: {
+  fetchImpl?: typeof fetch;
+  now?: () => number;
+  onTransportFailure?: (event: TwitchTransportFailureEvent) => void;
+} = {}): TwitchInsightsReader {
   const cache = new Map<string, CacheEntry>();
   let callStarts: number[] = [];
   let token: Token | null = null;
@@ -265,7 +311,8 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
         }
       } catch (cause) {
         failure = "unavailable";
-        failureDetail = cause instanceof Error && cause.name === "TimeoutError" ? "network_timeout" : "network_error";
+        failureDetail = safeNetworkFailureDetail(cause);
+        reportTransportFailure(onTransportFailure, { event: "twitch_upstream_transport_failure", endpoint: "oauth", detail: failureDetail });
       }
       token = null;
       tokenFailure = failure;
@@ -315,8 +362,9 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
       }
       return fail("invalid_response", "invalid_response");
     } catch (cause) {
-      const timeout = cause instanceof Error && (cause.name === "TimeoutError" || cause.name === "AbortError");
-      return fail("unavailable", timeout ? "network_timeout" : "network_error");
+      const detail = safeNetworkFailureDetail(cause);
+      reportTransportFailure(onTransportFailure, { event: "twitch_upstream_transport_failure", endpoint: "helix", metric, detail });
+      return fail("unavailable", detail);
     }
   }
   async function readLive(clientId: string, appToken: string, broadcasterId: string, metric: TwitchInsightMetric, failureDetails: TwitchInsightDiagnostics["providerFailureDetails"], appClientSecret?: string): Promise<TwitchInsights["live"]> {
@@ -475,4 +523,10 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
   } };
 }
 
-export const twitchInsightsReader = createTwitchInsightsReader();
+export const twitchInsightsReader = createTwitchInsightsReader({
+  onTransportFailure: event => console.warn(event.event, {
+    endpoint: event.endpoint,
+    ...(event.metric ? { metric: event.metric } : {}),
+    detail: event.detail
+  })
+});

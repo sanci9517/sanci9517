@@ -256,15 +256,41 @@
         unavailable: "A Twitch OAuth-végpont jelenleg nem érhető el.",
         ready: ""
       };
+      const networkFailureMessages = {
+        network_dns: "A Worker DNS/névfeloldási hibát kapott a Twitch kiszolgálónevéhez.",
+        network_route: "A Worker hálózati útvonala a Twitch szolgáltatásához nem érhető el.",
+        network_refused: "A Twitch kiszolgáló elutasította a Worker kapcsolatát.",
+        network_reset: "A Twitch felé tartó Worker kapcsolat megszakadt.",
+        network_tls: "A Worker nem tudott biztonságos TLS-kapcsolatot létrehozni a Twitch szolgáltatásával."
+      };
+      const transportFailureMessage = (detail, endpoint) => {
+        if (detail === "network_timeout") return endpoint === "OAuth-végpont"
+          ? "A Worker 4 másodpercen belül nem kapott választ a Twitch OAuth-végponttól."
+          : "A Worker 4 másodpercen belül nem kapott választ a Twitch Helix API-tól.";
+        if (detail === "network_error") return endpoint === "OAuth-végpont"
+          ? "A Worker hálózati hibával nem érte el a Twitch OAuth-végpontot."
+          : "A Worker hálózati hibával nem érte el a Twitch Helix API-t.";
+        return networkFailureMessages[detail] || "";
+      };
       const appAuthFailureMessages = {
-        network_timeout: "A Worker 4 másodpercen belül nem kapott választ a Twitch OAuth-végponttól.",
-        network_error: "A Worker hálózati hibával nem érte el a Twitch OAuth-végpontot.",
+        network_timeout: transportFailureMessage("network_timeout", "OAuth-végpont"),
+        network_error: transportFailureMessage("network_error", "OAuth-végpont"),
+        network_dns: networkFailureMessages.network_dns,
+        network_route: networkFailureMessages.network_route,
+        network_refused: networkFailureMessages.network_refused,
+        network_reset: networkFailureMessages.network_reset,
+        network_tls: networkFailureMessages.network_tls,
         invalid_json: "A Twitch OAuth-végpont nem JSON-választ adott.",
         invalid_token_response: "A Twitch OAuth-válaszból hiányzik az érvényes app-token adat."
       };
       const providerFailureMessages = {
-        network_timeout: "A Worker 4 másodpercen belül nem kapott választ a Twitch Helix API-tól.",
-        network_error: "A Worker hálózati hibával nem érte el a Twitch Helix API-t.",
+        network_timeout: transportFailureMessage("network_timeout", "Helix API-tól"),
+        network_error: transportFailureMessage("network_error", "Helix API-t"),
+        network_dns: networkFailureMessages.network_dns,
+        network_route: networkFailureMessages.network_route,
+        network_refused: networkFailureMessages.network_refused,
+        network_reset: networkFailureMessages.network_reset,
+        network_tls: networkFailureMessages.network_tls,
         invalid_json: "A Twitch Helix API nem JSON-választ adott.",
         invalid_response: "A Twitch Helix API válasza nem felelt meg a várt adat-formátumnak.",
         request_budget_exhausted: "A Worker biztonsági lekérési kerete elfogyott; várj egy percet, majd frissíts újra."

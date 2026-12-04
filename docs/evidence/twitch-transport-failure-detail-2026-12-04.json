@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-04T07:05:00Z",
+  "planCursor": "77.44.7.D",
+  "requirement": "INT-007 Twitch admin insights / Twitch connection lifecycle",
+  "title": "Classify nested Worker-to-Twitch transport errors without exposing raw causes",
+  "ownerObservation": {
+    "source": "Owner-provided production screenshot, 2026-12-04",
+    "safeDiagnostic": "appAuthFailureDetail=network_error; live, VOD, clips, follower and subscription Helix requests report network_error",
+    "effect": "The site-bound Twitch token fallback was attempted, but no Twitch upstream data was returned.",
+    "rootCauseConfirmed": false
+  },
+  "readOnlyPreflight": {
+    "method": "Cloudflare D1 query API; SELECT statements and PRAGMA quick_check only",
+    "queries": [
+      "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 10",
+      "SELECT site_id,status,scopes_json,access_token_expires_at,last_validated_at,updated_at FROM site_twitch_connections WHERE site_id='site-default' LIMIT 1",
+      "PRAGMA quick_check"
+    ],
+    "latestMigrationMarker": "0034_editor_components_site_registry.sql",
+    "connection": {
+      "siteId": "site-default",
+      "status": "connected",
+      "grantedScopes": [
+        "channel:manage:schedule",
+        "channel:read:subscriptions",
+        "moderator:read:followers"
+      ],
+      "accessTokenExpiresAt": "2026-12-04T07:52:21.170Z",
+      "lastValidatedAt": "2026-12-04 06:16:33"
+    },
+    "quickCheck": "ok",
+    "writes": 0,
+    "changes": 0,
+    "tokenOrSecretValuesRead": false
+  },
+  "runtimeInspection": {
+    "productionDeployment": "0c9e7e06-71ff-4556-a303-a27e80654aa7",
+    "productionWorkerVersion": "9b905229-0864-4285-8000-5eeb5e293223",
+    "productionTrafficPercent": 100,
+    "compatibilityDate": "2026-09-08",
+    "usageModel": "standard",
+    "observabilityEnabled": true,
+    "explicitOutboundNetworkBindingOrEgressRoute": false,
+    "note": "The inspected script settings show standard Worker fetch configuration and no explicit egress binding. This does not prove upstream reachability or identify the failure source."
+  },
+  "implementation": {
+    "runtime": [
+      "Walk up to four nested Error.cause records to identify common timeout, DNS, route, refused, reset, and TLS failure classes.",
+      "Return only a fixed safe diagnostic enum; never return, persist, or log raw error messages, codes, URLs, credentials, or provider response bodies.",
+      "Preserve a generic network_error category for unknown failures.",
+      "Emit a structured Worker Observability warning containing only the fixed event name, OAuth/Helix endpoint, bounded metric identifier, and allowlisted transport detail; logger failure is swallowed and cannot affect data retrieval."
+    ],
+    "adminUi": [
+      "Show localized, actionable explanations for the allowlisted transport categories.",
+      "Bump the integrations JavaScript cache key so mobile browsers load the new wording."
+    ],
+    "dataSafety": "No D1 write/migration or R2 operation; Save and Publish are unchanged."
+  },
+  "checks": {
+    "readerUnit": "PASS 19/19 (nested network causes, safe event fields and zero raw cause/token exposure)",
+    "integrationsUnitAndRoute": "PASS 13/13 test files; npm run test:integrations overall PASS (88/88 unit/route assertions plus Admin Chromium 1/1)",
+    "typecheck": "PASS (npm run typecheck)",
+    "adminJavaScriptSyntax": "PASS (node --check public/admin-integrations.js; browser test syntax also checked)",
+    "adminBrowser": "PASS 1/1 with required local OS permissions; initial unprivileged attempt was blocked before assertions by Chromium network namespace restriction",
+    "canonicalPlan": "PASS: one complete 13-file master; cursor 77.44 / WEB-011 -> 77.44.7.D; functional acceptance NOT certified",
+    "planContract": "PASS 17/17",
+    "featureTraceability": "PASS 396/396; generated traceability remains conservative and keeps Twitch INT-007 unverified/partial",
+    "activePlanCursor": "PASS; 77.44.7.D remains OPEN / NOT_CERTIFIED",
+    "migrationSafetyGate": "PASS (deploy:safe does not apply migrations)",
+    "gitDiffCheck": "PASS",
+    "wranglerDryRun": {
+      "status": "PASS; exit code 0",
+      "version": "4.130.0",
+      "assets": 293,
+      "size": "866.92 KiB / gzip 211.40 KiB",
+      "limitation": "Wrangler reported optional log EROFS under read-only /home/agent/.config, but completed upload simulation and exited 0."
+    }
+  },
+  "release": {
+    "branch": "v2/foundation",
+    "sourceBase": "10e03e5a5f65307ed57d647be180c9f2f65471bb",
+    "runtimeCommit": "PENDING",
+    "exactShaCi": "PENDING",
+    "deployment": "PENDING",
+    "health": "PENDING",
+    "changedAssetHash": "PENDING"
+  },
+  "costAndQuota": {
+    "newPaidService": false,
+    "newDependency": false,
+    "newCost": "0 Ft",
+    "cloudflarePlan": "free; Observability usage status normal; documented daily event-byte limit 500000000",
+    "githubRepositoryVisibility": "public",
+    "billingInvoiceApiVerified": false
+  },
+  "limitationsAndNextStep": [
+    "This patch adds the missing safe transport classification and Worker Observability event, but does not claim the Twitch provider connectivity is already repaired. No production request can be triggered using the owner browser session from this environment.",
+    "At the inspected time the production site-bound connection was connected, the requested follower/subscriber scopes were granted, the access token was unexpired, and PRAGMA quick_check was ok. The generic network_error across OAuth and all Helix endpoints indicates a Worker-to-Twitch transport failure rather than a missing scope, but the exact network layer cause is not yet confirmed.",
+    "After exact-SHA release, run one admin statistics refresh. Query the sanitized Worker Observability event and then implement the specific fix if the event identifies a code-resolvable cause. If it indicates Cloudflare upstream egress/platform failure, record that blocker and use a free supported route only; do not introduce a paid proxy."
+  ],
+  "safeObservability": {
+    "event": "twitch_upstream_transport_failure",
+    "fields": [
+      "endpoint",
+      "metric (Helix only)",
+      "detail (fixed allowlist)"
+    ],
+    "rawErrorTextLogged": false,
+    "credentialsOrProviderBodiesLogged": false,
+    "enabledInProductionOnlyAfterRuntimeRelease": true,
+    "diagnosticResultAvailableYet": false
+  }
+}

@@ -157,6 +157,7 @@ test('Twitch app-auth diagnostics identify missing or rejected Worker secrets wi
     { overrides: {}, expected: 'invalid_response', expectedDetail: 'invalid_json', fetchStatus: 200, invalidJson: true },
     { overrides: {}, expected: 'invalid_response', expectedDetail: 'invalid_token_response', fetchStatus: 200, body: { access_token: 'unsafe token', expires_in: 3600, token_type: 'bearer' } },
     { overrides: {}, expected: 'unavailable', expectedDetail: 'network_timeout', timeout: true },
+    { overrides: {}, expected: 'unavailable', expectedDetail: 'network_refused', cause: { code: 'ECONNREFUSED', message: 'connect ECONNREFUSED private-secret' } },
     { overrides: {}, expected: 'unavailable', expectedDetail: 'network_error', throws: true }
   ];
   for (const [index, scenario] of cases.entries()) {
@@ -166,6 +167,10 @@ test('Twitch app-auth diagnostics identify missing or rejected Worker secrets wi
       if (url.hostname !== 'id.twitch.tv') throw new Error('Public API should not be called without a valid app token');
       tokenCalls++;
       if (scenario.timeout) throw Object.assign(new Error('private timeout detail'), { name: 'TimeoutError' });
+      if (scenario.cause) {
+        const cause = Object.assign(new Error(scenario.cause.message), { code: scenario.cause.code });
+        throw Object.assign(new TypeError('fetch failed'), { cause });
+      }
       if (scenario.throws) throw new Error('mock-provider-error');
       if (scenario.invalidJson) return new Response('private-provider-body');
       if (scenario.fetchStatus === 200) return Response.json(scenario.body);
@@ -177,8 +182,45 @@ test('Twitch app-auth diagnostics identify missing or rejected Worker secrets wi
     assert.equal(result.diagnostics.appAuth, scenario.expected);
     assert.equal(result.diagnostics.appAuthFailureDetail, scenario.expectedDetail);
     assert.equal(result.diagnostics.metrics.live, 'unavailable');
-    assert.doesNotMatch(JSON.stringify(result), /mock-provider-error|private-provider-body|unsafe token|"(?:s|a|u)"/u);
+    assert.doesNotMatch(JSON.stringify(result), /mock-provider-error|private-provider-body|unsafe token|private-secret|ECONNREFUSED|"(?:s|a|u)"/u);
     assert.equal(tokenCalls, scenario.fetchStatus === null ? 0 : 1);
+  }
+});
+
+test('Twitch app-token and Helix diagnostics classify nested Worker transport causes without exposing them', async () => {
+  const scenarios = [
+    { code: 'EAI_AGAIN', message: 'DNS lookup failed private-token', expected: 'network_dns' },
+    { code: 'EHOSTUNREACH', message: 'connect route private-token', expected: 'network_route' },
+    { code: 'ECONNREFUSED', message: 'connect refused private-token', expected: 'network_refused' },
+    { code: 'ECONNRESET', message: 'socket reset private-token', expected: 'network_reset' },
+    { code: 'ERR_TLS_CERT_ALTNAME_INVALID', message: 'TLS handshake private-token', expected: 'network_tls' },
+    { code: 'UND_ERR_CONNECT_TIMEOUT', message: 'connect deadline private-token', expected: 'network_timeout' }
+  ];
+  for (const [index, scenario] of scenarios.entries()) {
+    const transportLogs = [];
+    const makeError = () => {
+      const inner = Object.assign(new Error(scenario.message), { code: scenario.code });
+      const middle = Object.assign(new TypeError('fetch failed; private-token'), { cause: inner });
+      return Object.assign(new Error('platform fetch wrapper; private-token'), { cause: middle });
+    };
+    const reader = createTwitchInsightsReader({ fetchImpl: async () => { throw makeError(); }, onTransportFailure: event => transportLogs.push(event) });
+    const result = await reader.read(input({ siteId: `nested-network-${index}` }));
+    assert.equal(result.diagnostics.appAuthFailureDetail, scenario.expected);
+    assert.equal(result.diagnostics.providerFailureDetails.live, scenario.expected);
+    assert.equal(result.diagnostics.providerFailureDetails.videos, scenario.expected);
+    assert.equal(result.diagnostics.providerFailureDetails.clips, scenario.expected);
+    assert.equal(result.diagnostics.providerFailureDetails.followers, scenario.expected);
+    assert.equal(result.diagnostics.providerFailureDetails.subscriptions, scenario.expected);
+    assert.doesNotMatch(JSON.stringify(result), /private-token|DNS lookup failed|connect route|connect refused|socket reset|TLS handshake|UND_ERR_CONNECT_TIMEOUT/u);
+    assert.equal(transportLogs.length, 6, 'OAuth and each of the five Helix requests are observed with a bounded safe event');
+    assert.equal(transportLogs[0].event, 'twitch_upstream_transport_failure');
+    assert.deepEqual(transportLogs[0], { event: 'twitch_upstream_transport_failure', endpoint: 'oauth', detail: scenario.expected });
+    assert.deepEqual(transportLogs.slice(1).map(event => [event.endpoint, event.metric, event.detail]), [
+      ['helix', 'live', scenario.expected], ['helix', 'videos', scenario.expected], ['helix', 'clips', scenario.expected],
+      ['helix', 'followers', scenario.expected], ['helix', 'subscriptions', scenario.expected]
+    ]);
+    assert.doesNotMatch(JSON.stringify(transportLogs), /private-token|DNS lookup failed|connect route|connect refused|socket reset|TLS handshake|EAI_AGAIN|ERR_TLS|UND_ERR/u,
+      'Worker observability receives fixed categories only, never raw provider/runtime failure text');
   }
 });
 

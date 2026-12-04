@@ -6,8 +6,8 @@
     "public/admin-forms.html": "345d81e0ec70fcf46ab351aadf76fba657e219dd37fc9c0b12eb636503e86944",
     "public/admin-home.html": "a3e53dfa1c8b09eab192f99edd6255ce43c5ac1247cffd74a1fc55f3d1f2e0eb",
     "public/admin-integrations.css": "ab6e2460b6110c7048dfc234f7a2795191d3147cd53d76f01cbd750137f540dc",
-    "public/admin-integrations.html": "1190a2b9cd94d138598c3ed0c64f8376d8e85bfc0062928139279cbb77fa8c7e",
-    "public/admin-integrations.js": "8fb028662938e0fd977414e3126b32bda1f3c7f8e7b0cb7f894b1c8a786fba74",
+    "public/admin-integrations.html": "a0efe2a41d6326edcd5287c50fbee311179be4c086e125b330530c1d4c771544",
+    "public/admin-integrations.js": "ee6c328aecce17cdead5cced6459e9090da9c3d1fd37808b7568eb3593a90840",
     "public/admin-media.html": "c2d0285d053361317f04e0202affb1ef93fb34ac5048980080802f9a69d29636",
     "public/assets/admin-design.js": "1ff8c7a8cfee87cd673b736771e3f55999af9a78248afb2ca9ac7a3a26017103",
     "public/assets/admin-forms.js": "61ef1bda0e71aa70d0475fb8610a1a3eddbcc38987ae4063fc9c95e154faa598",
@@ -156,7 +156,7 @@
     "src/core/site-presentation.ts": "a068bb4ea38e8aeda6bb07415c10022bf52a33715e5520f8646da6611a5dc4f5",
     "src/core/site-scoped-settings.ts": "1c7f00a6928ae656e57af0b405124ca96eb9bce635f1c3607c21b46b44c2219c",
     "src/core/social-integrations.ts": "01e71247cec62402dc07d5374c474857d2a47849e7d6d69fe2ab1b5f2a4df835",
-    "src/core/twitch-insights.ts": "ad06bae6c6842b9c2f593201f6a3aa380e8c8423dd0878db04d184d56c207301",
+    "src/core/twitch-insights.ts": "ae1cc9f05e8869e5d04ea53302ebbea78f092e0763982bce3cb64832fb7b4ccd",
     "src/core/twitch-oauth.ts": "be82f46a7d2ad555dfe5fd3941755bd9a3305b6828789da3b22b704440a036cf",
     "src/core/twitch-site-ownership.ts": "10129f5e9960e075fbd964c187d2508335dcdb38255104e8ce4b186cade063e5",
     "src/index.ts": "d9a202b2ee73669dca546b4256f22958334be67029dc61477fc790dd0be3390a",
@@ -9164,19 +9164,14 @@
         "src/routes/integrations/twitch.ts",
         "src/core/twitch-oauth.ts",
         "src/core/twitch-site-ownership.ts",
-        "src/core/schedule/twitch-adapter.ts",
-        "public/admin-integrations.html",
-        "public/admin-integrations.css",
-        "public/admin-integrations.js",
-        "src/core/twitch-insights.ts",
-        "src/routes/integrations/social.ts"
+        "src/core/schedule/twitch-adapter.ts"
       ],
       "test_candidates": [
-        "tests/twitch-insights.test.js",
         "tests/twitch-insights-route.test.js",
+        "tests/twitch-insights.test.js",
         "tests/twitch-oauth.test.js",
-        "tests/twitch-site-ownership.test.js",
-        "tests/browser/admin-integrations.test.js"
+        "tests/twitch-site-migration-release.test.js",
+        "tests/twitch-site-ownership.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -9198,27 +9193,11 @@
         "path": "docs/creator-master/part-03-of-12.md",
         "line": 188
       },
-      "source_status": "PARTIAL_SOURCE",
-      "implementation": [
-        "src/routes/integrations/twitch.ts",
-        "src/core/twitch-oauth.ts",
-        "src/core/twitch-site-ownership.ts",
-        "src/core/schedule/twitch-adapter.ts",
-        "public/admin-integrations.html",
-        "public/admin-integrations.css",
-        "public/admin-integrations.js",
-        "src/core/twitch-insights.ts",
-        "src/routes/integrations/social.ts"
-      ],
-      "test_candidates": [
-        "tests/twitch-insights.test.js",
-        "tests/twitch-insights-route.test.js",
-        "tests/twitch-oauth.test.js",
-        "tests/twitch-site-ownership.test.js",
-        "tests/browser/admin-integrations.test.js"
-      ],
+      "source_status": "UNVERIFIED",
+      "implementation": [],
+      "test_candidates": [],
       "acceptance": "NOT_RECERTIFIED",
-      "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
+      "gap": "No ID-specific complete implementation established in this review; keep the requirement and verify before implementation.",
       "scope_note": "References identify reviewed module boundaries and candidate tests, not proof that every clause of this feature is implemented or tested."
     },
     {

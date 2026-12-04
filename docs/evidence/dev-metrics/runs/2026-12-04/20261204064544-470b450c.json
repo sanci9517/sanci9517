@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204064544-470b450c",
+  "task": "INT-007_Twitch_Worker_egress_diagnosis",
+  "trigger": "manual",
+  "started_at": "2026-12-04T06:45:44.398Z",
+  "finished_at": "2026-12-04T06:56:29.418Z",
+  "wall_seconds": 645,
+  "paused_seconds": 0,
+  "measured_seconds": 645,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Added allowlisted nested network diagnostics and regressions; upstream cause remains unconfirmed and local browser is blocked.",
+  "evidence": [
+    "docs/evidence/twitch-transport-failure-detail-2026-12-04.json"
+  ],
+  "checks": "Reader 19/19; integrations unit/route 13/13; typecheck PASS; local Chromium blocked; migration gate and Wrangler dry-run PASS; exact-SHA CI pending.",
+  "started_revision": "10e03e5a5f65307ed57d647be180c9f2f65471bb",
+  "finished_revision": "10e03e5a5f65307ed57d647be180c9f2f65471bb",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
