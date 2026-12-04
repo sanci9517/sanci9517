@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "date": "2026-12-04",
+  "scope": "Twitch insights should continue read-only Helix queries when Twitch's token-validation endpoint has a transient network failure, but explicit connection validation must remain strict.",
+  "source": {
+    "repository": "sanci9517/sanci9517",
+    "branch": "v2/foundation",
+    "commit": "68c6f93babdbb0faeef784c4dd527a8d385d9552",
+    "parent": "ce48ac15a93213361b008fef0ff5a429bf830f4b",
+    "commit_message": "fix: preserve Twitch insights through validation outages"
+  },
+  "diagnosis": {
+    "user_visible_symptom": "The admin Twitch insights panel reported an OAuth network failure and unavailable live, VOD, clips, follower and subscriber data.",
+    "production_read_only_preflight": {
+      "database": "Cloudflare production D1",
+      "queries": "SELECT only",
+      "connection_record": "site-default status connected; Twitch scope names present; no credentials or token values read",
+      "last_validation_at": "2026-12-04T03:59:15Z",
+      "access_token_expiry_at": "2026-12-04T07:52:21.570Z",
+      "writes": 0,
+      "changes": 0,
+      "changed_db": false,
+      "production_migration_or_write": false
+    },
+    "assessment": "The screenshot was captured after the one-hour validation freshness interval, while the connected access token was still unexpired. If id.twitch.tv/oauth2/validate was unreachable, getValidTwitchAccessToken treated the transient validation fetch failure as an unusable connection before the read-only insights path could try Helix. This is consistent with the observed failure; the upstream outage itself was not independently diagnosed."
+  },
+  "change": {
+    "files": [
+      "src/core/twitch-oauth.ts",
+      "src/routes/integrations/social.ts",
+      "tests/twitch-insights-route.test.js"
+    ],
+    "behavior": "Token validation now times out after four seconds and classifies network errors, timeouts, HTTP 408, 429 and 5xx as transient. Only the read-only Twitch insights path may use a previously validated, encrypted, still-unexpired user token when its validation timestamp is no more than 24 hours old. Explicit connection validation stays strict; scheduled work does not opt in. Twitch Helix remains the final authority and can reject a revoked token.",
+    "regression": "Route-level test covers simultaneous OAuth endpoint outage and stale validation, confirms the valid connected user token is used for read-only Helix data, and confirms explicit validation remains strict."
+  },
+  "local_checks": {
+    "twitch_oauth_route_and_insights_test_files": "3/3 PASS",
+    "integration_unit_route_stage": "13/13 files PASS",
+    "typescript_typecheck": "PASS",
+    "plan_contract": "17/17 PASS",
+    "canonical_plan_structure": "PASS; 13-file canonical master and 396 mappings",
+    "active_plan_point_audit": "PASS; current point 77.44 / WEB-011 -> 77.44.7.D; functional acceptance remains NOT CERTIFIED",
+    "feature_traceability": "396/396 PASS",
+    "git_diff_check": "PASS",
+    "local_chromium_admin_integrations": "BLOCKED before assertions: Chromium exited SIGTRAP (setsockopt: Operation not permitted)",
+    "wrangler_deploy_safe_dry_run": "PASS; no deployment; 293 assets, 864.83 KiB total / 210.72 KiB gzip"
+  },
+  "github": {
+    "twitch_integration_run": { "id": 47268978543, "source": "68c6f93babdbb0faeef784c4dd527a8d385d9552", "status": "completed", "conclusion": "success" },
+    "f0_baseline_run": { "id": 47268978451, "source": "68c6f93babdbb0faeef784c4dd527a8d385d9552", "status": "completed", "conclusion": "success" },
+    "production_smoke_run": { "id": 47268978488, "source": "68c6f93babdbb0faeef784c4dd527a8d385d9552", "status": "completed", "conclusion": "success", "checks": "GET /api/health HTTP 200; exact public-source SHA-256 checks all matched" },
+    "editor_core_run": { "id": 47268978440, "source": "68c6f93babdbb0faeef784c4dd527a8d385d9552", "status_at_evidence_capture": "in_progress", "completed_steps_include": "typecheck, editor-core, Forms, offline-D1, private-R2 API, and SANCI showcase unit/browser regression", "current_step_at_evidence_capture": "real Worker media upload with isolated D1 and R2", "overall_conclusion": "NOT YET AVAILABLE; do not claim complete CI success" }
+  },
+  "cloudflare": {
+    "build_id": "def695c0-111b-41b5-ac11-6c8084582db0",
+    "build_source": "68c6f93babdbb0faeef784c4dd527a8d385d9552",
+    "build_status": "stopped",
+    "build_outcome": "success",
+    "build_command": "npm run typecheck",
+    "deploy_command": "npm run deploy:safe",
+    "worker": "sanci9517-streamer-brand",
+    "deployment_id": "8bb2af2e-fe7f-40c0-aaf0-a732f074e34e",
+    "worker_version_id": "10918e79-6e6b-440f-aee2-eb477722e0a1",
+    "worker_version_number": 4338,
+    "traffic_percentage": 100,
+    "deployment_time": "2026-12-04T04:46:39.768137Z",
+    "production_smoke": "Exact-source workflow verified HTTP 200 health and matching SHA-256 for all checked public assets. No public asset was changed by this runtime fix."
+  },
+  "safety_and_cost": {
+    "production_d1_migration_or_data_write": false,
+    "production_r2_operation": false,
+    "new_paid_service": false,
+    "billing_invoice_level_verification": "not available; no invoice-level or zero-billing guarantee is made",
+    "user_credentials_or_tokens_recorded": false
+  },
+  "limits": [
+    "The user's authenticated admin view and returned live Twitch values were not re-tested in this session.",
+    "This is a resilient fallback, not proof Twitch OAuth/Helix was available at deployment time. If Helix itself rejects the token or required data scopes/permissions are absent, the UI must continue to report the provider error and the owner may need to reconnect.",
+    "GitHub Editor Core CI was still in progress at evidence capture.",
+    "D-06, full D, 77.44.7.D and complete Visual Editor acceptance remain OPEN / NOT CERTIFIED; manual acceptance remains deferred to completion of Editor scope. Save remains separate from Publish."
+  ],
+  "plan_state": "No plan acceptance checkbox is changed. The single canonical plan cursor and D/Visual Editor status remain OPEN / NOT CERTIFIED."
+}
