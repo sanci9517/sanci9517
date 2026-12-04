@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204170604-1669e6a6",
+  "task": "SANCI-public-nav-rhythm",
+  "trigger": "manual",
+  "started_at": "2026-12-04T17:06:04.868Z",
+  "finished_at": "2026-12-04T17:08:29.752Z",
+  "wall_seconds": 145,
+  "paused_seconds": 0,
+  "measured_seconds": 145,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Rövidebb globális menü, aloldali navigáció és egységes asztali elrendezés; kiadási visszaellenőrzés függő.",
+  "evidence": [
+    "docs/evidence/sanci-public-nav-rhythm-2026-12-04.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "7f13edb0aaef8e9ec62f7187aa693a19c4e328bb",
+  "finished_revision": "7f13edb0aaef8e9ec62f7187aa693a19c4e328bb",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

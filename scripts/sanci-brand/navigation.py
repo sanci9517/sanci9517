@@ -1,4 +1,4 @@
-"""Generate one flat public disclosure and the labelled SANCI shortcuts."""
+"""Generate compact primary navigation and meaningful local subpage navigation."""
 from pathlib import Path
 import sys
 from lxml import etree, html
@@ -16,7 +16,16 @@ ITEMS = (
  ("/rolam/","Rólam","user"), ("/egyuttmukodes/","Együttműködés","partners"),
  ("/kapcsolat/","Kapcsolat","mail"),
 )
-SHORTCUTS = (1, 2, 6, 13)
+INDEX = {url: (url,label,name) for url,label,name in ITEMS}
+PRIMARY = ("/adasrend/","/videok/","/kozosseg/","/rolam/")
+MORE = ("/naplo/","/shop/","/kapcsolat/")
+FAMILIES = (
+ ("Tartalmi oldalak", ("/videok/","/twitch/","/youtube/","/tiktok/")),
+ ("Közösségi programok", ("/kozosseg/","/jatekter/","/nyeremenyjatek/","/huseg/")),
+ ("Bemutatkozás és műsorok", ("/rolam/","/musorok/")),
+ ("Kapcsolat és együttműködés", ("/kapcsolat/","/egyuttmukodes/")),
+)
+PARENTS = {child: routes[0] for _,routes in FAMILIES for child in routes[1:]}
 TIKTOK_DESCRIPTION = "Rövid jelenetek és adáspillanatok. A videókat a TikTok-profilomon találod."
 
 def icon(name):
@@ -27,28 +36,45 @@ def link(item, page, cls=""):
  url, label, name = item
  current = "/" + page + "/" if page else "/"
  state = (' aria-current="page"' if url == current else
-          ' data-nav-section="current"' if url != "/" and current.startswith(url) else '')
+          ' data-nav-section="current"' if url != "/" and (current.startswith(url) or PARENTS.get(current) == url) else '')
  return f'<a href="{url}"{cls}{state}>{icon(name)}<span>{label}</span></a>'
 
-def update(doc, page):
+def update_shell(doc, page):
  header = doc.xpath("//header[@id='top']")[0]
  primary = header.xpath(".//nav[contains(@class,'primary-v3')]")[0]
  primary.attrib["aria-label"] = "Gyorselérés"
- primary[:] = [html.fragment_fromstring(link(ITEMS[i],page)) for i in SHORTCUTS]
+ primary[:] = [html.fragment_fromstring(link(INDEX[url],page)) for url in PRIMARY]
  tools = header.xpath(".//div[contains(@class,'navtools-v3')]")[0]
- agenda = html.fragment_fromstring(link(ITEMS[1],page,' class="mobile-agenda"'))
+ agenda = html.fragment_fromstring(link(INDEX['/adasrend/'],page,' class="mobile-agenda"'))
  tools.replace(tools.xpath("./a[contains(@class,'mobile-agenda')]")[0], agenda)
  nav = header.xpath(".//nav[@id='sanci-directory']")[0]
- nav.set("aria-label","Minden oldal")
+ nav.set("aria-label","További navigáció")
  ul = etree.Element("ul", attrib={"class":"nav-directory-list", "role":"list"})
- for item in ITEMS:
+ for url in ("/videok/","/kozosseg/","/rolam/",*MORE):
   li = etree.SubElement(ul,"li")
-  li.append(html.fragment_fromstring(link(item,page)))
+  if url in PRIMARY:
+   li.set("class","nav-mobile-only")
+  li.append(html.fragment_fromstring(link(INDEX[url],page)))
  nav[:] = [ul]
  nav.text = None
  head = doc.xpath("//head")[0]
  if not head.xpath(f"./link[@href='{ASSET}/desktop.css']"):
   etree.SubElement(head,"link",rel="stylesheet",href=f"{ASSET}/desktop.css")
+def update_context(doc,page):
+ main = doc.xpath("//main")[0]
+ for old in main.xpath("./nav[contains(concat(' ',normalize-space(@class),' '),' subnav-v3 ') or contains(concat(' ',normalize-space(@class),' '),' participate-nav ')]"):
+  main.remove(old)
+ current = "/" + page + "/" if page else "/"
+ for label, routes in FAMILIES:
+  if current not in routes:
+   continue
+  links = ''.join(f'<li>{link(INDEX[u],page)}</li>' for u in routes)
+  bar = html.fragment_fromstring(f'<nav class="wrap subnav-v3" aria-label="{label}"><ul role="list">{links}</ul></nav>')
+  main.insert(0,bar)
+  break
+
+def update(doc,page):
+ update_shell(doc,page)
  if not page:
   for a in doc.xpath("//div[@class='channel-strip-links']/a"):
    name = a.xpath("./span/strong")[0].text
@@ -58,10 +84,10 @@ def update(doc, page):
     a.attrib.update({"href":TIKTOK, "aria-label":"TikTok: SANCI profil"})
     a.xpath(".//*[@class='channel-label']")[0].text = "Rövid jelenetek"
   deck = doc.xpath("//section[@id='friss']")[0]
-  card = deck.xpath(".//article[@id='kiemelt-klip']//div[@class='story-copy']")[0]
+  card = deck.xpath(".//article[@id='kiemelt-klip']//div[@class='story-copy']")
   source = "https://www.twitch.tv/sanci9517/clip/PuzzledHappyBeanCeilingCat-HB0y02o5Tcs2fMWa"
-  if not card.xpath("./a"):
-   card.append(html.fragment_fromstring(f'<a href="{source}" class="story-cta">Megnyitás a Twitchen</a>'))
+  if card and not card[0].xpath("./a"):
+   card[0].append(html.fragment_fromstring(f'<a href="{source}" class="story-cta">Megnyitás a Twitchen</a>'))
  if page == "tiktok":
   intro = doc.xpath("//main//*[contains(@class,'release-section')]")[0]
   intro.xpath("./p[@class='lede']")[0].text = TIKTOK_DESCRIPTION
@@ -74,9 +100,6 @@ if __name__ == "__main__":
  for f in sorted(root.rglob("*.page")):
   page = "" if f.stem == "home" else f.relative_to(root).with_suffix("").as_posix()
   doc = html.fromstring(f.read_bytes(), parser=html.HTMLParser(encoding="UTF-8"))
-  update(doc,page)
-  if page == "tiktok":
-   desc = doc.xpath("//main//p[@class='lede']")[0].text
-   for m in doc.xpath("//meta[@name='description' or @property='og:description']"):
-    m.set("content",desc)
+  update_shell(doc,page)
+  update_context(doc,page)
   f.write_bytes(etree.tostring(doc,method="html",encoding="UTF-8",doctype="<!doctype html>"))

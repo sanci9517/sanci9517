@@ -8,7 +8,7 @@ from lxml import html, etree
 from community import update as update_community
 from shop import update as update_shop
 from discovery import update as update_discovery
-from navigation import TIKTOK_DESCRIPTION, update as update_navigation
+from navigation import TIKTOK_DESCRIPTION, update as update_navigation, update_context
 from editorial import enhance_signal, update as update_editorial
 SOURCE=Path(sys.argv[1]).resolve()
 ROOT=Path(__file__).resolve().parents[2]
@@ -99,6 +99,7 @@ for page in pages:
  update_discovery(doc,page)
  update_navigation(doc,page)
  update_editorial(doc,page)
+ update_context(doc,page)
  out=FILES/((page or 'home')+'.page');out.parent.mkdir(parents=True,exist_ok=True)
  out.write_bytes(etree.tostring(doc,method='html',encoding='UTF-8',doctype='<!doctype html>'))
 # CSS paths within a directory stay relative. Never include old ICS, mock JSON or test movies.
