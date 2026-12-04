@@ -1,0 +1,36 @@
+.arena-hero{position:relative;overflow:hidden;border-bottom:1px solid #5b3e4b;background:radial-gradient(ellipse at 82% 36%,var(--arena-glow,#542536),#211820 48%,#151317 78%)}
+.arena-draw{--arena-glow:#4f3255}.arena-loyal{--arena-glow:#33414c}
+.arena-hero-grid{display:grid;grid-template-columns:1.15fr .85fr;align-items:center;gap:clamp(1rem,5vw,4rem);padding-block:clamp(24px,6vw,78px)}
+.arena-hero .eyebrow{display:flex;gap:.45rem;align-items:center}.arena-hero .eyebrow svg{width:1em;height:1em}
+.arena-hero h1{font:800 clamp(2.65rem,6.1vw,7.5rem)/.97 var(--display);letter-spacing:-.07em;margin:.55rem 0 .85rem}
+.arena-hero h1 span,.arena-poster strong span{color:#ff879d}
+.arena-hero .btn{margin-top:.65rem}
+.arena-poster{justify-self:end;width:min(100%,32rem);position:relative;isolation:isolate;overflow:hidden;aspect-ratio:16/10;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(.65rem,2.4vw,2rem);background:repeating-linear-gradient(130deg,#d9a8b009 0 1px,transparent 1px 14px),#1c1720;border:1px solid #82586b;border-radius:.65rem;animation:arena-arrive .45s ease-out both}
+.arena-poster::before{content:'';position:absolute;z-index:-1;right:-21%;top:-19%;width:79%;aspect-ratio:1;border:1px solid #ed93ae74;border-radius:50%;box-shadow:0 0 0 20px #cf779d25,0 0 0 43px #cf779d1d,0 0 0 69px #cf779d13;background:radial-gradient(circle at 34% 41%,var(--arena-glow,#542536),transparent 70%)}
+.arena-poster>span{font-size:.875rem;letter-spacing:.13em;color:#ffadc0}
+.arena-poster strong{font:800 clamp(1.75rem,4.1vw,5rem)/.94 var(--display);letter-spacing:-.06em}
+@keyframes arena-arrive{from{opacity:.55;transform:translateY(7px)}to{opacity:1;transform:none}}
+.arena-links{display:flex;gap:.55rem;flex-wrap:wrap;padding-block:1.15rem;border-bottom:1px solid #563846}
+.arena-links a{display:inline-flex;align-items:center;min-height:44px;padding:.4rem .8rem;border:1px solid #654657;border-radius:999px;color:#ffdee7;text-decoration:none;font-size:.88rem;font-weight:690}
+.arena-links a[aria-current=page]{background:#4f2c3d;border-color:#d486a1;color:#fff}
+.arena-links a:hover{border-color:#ffadc0}
+.arena-work{display:grid;grid-template-columns:1.1fr .9fr;gap:clamp(1rem,4vw,3rem);align-items:start}
+.arena-work h2,.arena-research h2{font-size:clamp(1.8rem,4.55vw,4rem);line-height:1.06;letter-spacing:-.055em}
+.arena-work .play-actions{margin-top:.75rem}
+.arena-board{min-width:0;background:linear-gradient(146deg,#2c202c,#19151c 80%);border:1px solid #745165;border-radius:10px;padding:clamp(.95rem,3vw,2rem)}
+.arena-board .arena-count{font:800 clamp(1.55rem,3vw,3.2rem)/1.07 var(--display);letter-spacing:-.05em;color:#fff}
+.arena-board h3{margin:.5rem 0;font-size:clamp(1.4rem,3vw,2.8rem)}
+.arena-signal{border-top:1px solid #654354;padding-top:.7rem;font-weight:700;color:#ffd9e3}
+.arena-status{font-size:.92rem;color:#ffe1e8}
+.arena-meter{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.38rem;margin:.75rem 0}
+.arena-meter i{height:.5rem;border-radius:999px;background:#423240;border:1px solid #775467;transition:background .28s,box-shadow .3s}
+.arena-meter i.filled{background:#ff7992;box-shadow:0 0 11px #ff79926a}
+.arena-reference{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin:1.3rem 0}
+.arena-reference article{background:#201820;border-top:2px solid #966478;padding:1rem}
+.arena-reference h3{font-size:1.23rem;line-height:1.17}
+.arena-fine{max-width:76ch;color:#e4c4d2}
+.arena-work button[aria-pressed=true]{border-color:#ec90aa;background:#45263a}
+@media(max-width:720px){.arena-hero-grid,.arena-work,.arena-reference{grid-template-columns:1fr}.arena-poster{width:100%;aspect-ratio:18/5}.arena-poster strong{font-size:clamp(1.4rem,5vw,2.7rem)}.arena-poster strong br{display:none}.arena-poster strong br::after{content:' '}.arena-links{gap:.35rem}.arena-links a{padding:.32rem .55rem;font-size:.79rem}}
+@media(max-width:360px){.arena-hero h1{font-size:2.55rem}.arena-links a{padding-inline:.4rem;font-size:.75rem}}
+@media(prefers-reduced-motion:reduce){.arena-poster{animation:none}.arena-meter i{transition:none}}
+@media(max-width:420px){.arena-draw h1{font-size:clamp(2rem,8vw,3rem);overflow-wrap:anywhere}.arena-poster strong br{display:initial}.arena-poster{min-height:91px}}

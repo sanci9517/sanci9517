@@ -1,0 +1,29 @@
+/* Quieter signed typography in the header; marks live in the content. */
+.mainnav a,.dropdown a{position:relative;text-decoration:none}
+.mainnav a[aria-current="page"]::after{content:"";position:absolute;inset:auto .7rem .4rem;height:2px;background:#ff7389;border-radius:1px}
+.mast .navshell nav a:focus-visible,.clip-switch button:focus-visible{outline:2px solid #ff9aaf;outline-offset:3px}
+.feature-icon,.icon-samples .sanci-icon,.format-icon .sanci-icon{color:#ef8b9b}
+.feature-icon{width:2.1rem;height:2.1rem}
+.icon-samples li{min-height:5.8rem}
+.channel-strip-links>a{min-height:4.15rem;gap:.45rem;align-content:center}
+.channel-strip-links .channel-label{margin-top:.1rem}
+.watch-hero{background:radial-gradient(ellipse at 86% 30%,#3b1823 0%,#1d171d 41%,#151317 74%);border-bottom:1px solid #513534}
+.watch-hero h1{font:800 clamp(3.2rem,9vw,8rem)/.97 var(--display);letter-spacing:-.08em}
+.watch-hero h1 span{color:#fc7f95}.watch-hero .lede{max-width:49ch}
+.watch-meta{display:flex;align-items:center;gap:.7rem 1.2rem;flex-wrap:wrap;margin-top:1.55rem}
+.watch-state{margin:0;color:#d0c0c6;font-size:.875rem}
+.clip-desk,.watch-more{display:flex;align-items:end;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+.clip-desk h2{font-size:clamp(2rem,4.1vw,3.8rem);line-height:1.05}
+.clip-switch{width:max-content;max-width:100%;margin:0 0 .4rem}
+.clip-stage{margin-top:1.25rem;display:grid;grid-template-columns:minmax(0,1.9fr) minmax(0,.8fr);align-items:end;border:1px solid #4d3540;border-radius:.65rem;overflow:hidden;background:#1a1519}
+.clip-stage[hidden]{display:none}
+.clip-stage>div:not(.video-box){padding:clamp(1rem,3vw,2rem)}
+.clip-stage h3{font-size:clamp(1.7rem,3.5vw,3.35rem);line-height:1.07}
+.clip-stage .video-box{border:0;border-radius:0}
+.clip-stage video{display:block;width:100%;aspect-ratio:16/9;background:#08070a}
+.clip-stage .textlink{color:#ffbac8}
+.clip-stage.is-new{animation:clip-change .26s ease both}
+@keyframes clip-change{from{opacity:.55;transform:translateX(var(--enter-x,0))}to{opacity:1;transform:none}}
+.review-note dl{max-width:72ch;margin-top:1.25rem}
+.review-note dl div{border-top:1px solid #523946;padding:.85rem 0}.review-note dt{color:#ffc4d2;font-weight:700}.review-note dd{margin:.35rem 0 0;max-width:67ch}
+@media(max-width:720px){.clip-stage{grid-template-columns:1fr}.clip-desk,.watch-more{align-items:start}}

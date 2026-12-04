@@ -85,3 +85,10 @@ test('production source smoke automatically hashes every added or changed public
   assert.match(workflow, /public\/admin-\(forms\|home\|integrations\)\\\.html/u, 'authenticated Admin HTML pages remain intentionally excluded');
   assert.match(workflow, /mapfile -t source_files/u, 'the merged source list is deduplicated before the smoke');
 });
+
+test('production smoke verifies the approved SANCI edition at its public routes', async () => {
+  const file = readFileSync(new URL('../.github/workflows/worker-production-source-smoke.yml',import.meta.url), 'utf8');
+  assert.match(file, /public\/_sanci-v3-pages\/home\.page" \]\]; then[\s\S]*?relative_path=""/);
+  assert.match(file, /relative_path="\$\{file#public\/_sanci-v3-pages\/\}"/);
+  assert.match(file, /relative_path="\$\{relative_path%\.page\}\/"/);
+});

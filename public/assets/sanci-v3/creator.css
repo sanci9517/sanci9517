@@ -1,0 +1,34 @@
+@font-face{font-family:"Caveat";src:url("/assets/sanci-v3/type/caveat-latin-ext.woff2") format("woff2");font-style:normal;font-weight:600;font-display:swap;unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Caveat";src:url("/assets/sanci-v3/type/caveat-latin.woff2") format("woff2");font-style:normal;font-weight:600;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+.sponsor-head h2 span,.sponsor-group span{font-family:"Caveat",cursive;font-weight:600;text-transform:none;letter-spacing:0}
+.sponsor-head h2{color:#f4dce6;font-size:clamp(2.6rem,6.1vw,4.65rem);line-height:1}
+.sponsor-group span{color:#e5c4d2;font-size:clamp(2.3rem,4vw,4.15rem);line-height:1.04}
+.sponsor-band[data-rolling="true"] .sponsor-group span::before{width:.18em;height:.18em;background:#d7657a}
+.navshell .mainnav a,.navshell .dropdown a{display:flex;align-items:center;gap:.45rem}
+.navshell nav a svg{width:1rem;height:1rem;flex:none;color:#ed9cae}
+.channel-strip{border-top:1px solid #55434f;display:grid;grid-template-columns:1fr 1.65fr;gap:clamp(1rem,5vw,4rem);align-items:center;padding-block:2.4rem}
+.channel-strip h2{font-size:clamp(1.7rem,3.8vw,3rem)}.channel-strip p:not(.eyebrow){color:#cabdc7;font-size:.95rem;margin-bottom:0}
+.channel-strip-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-block:1px solid #4b3b48}
+.channel-strip-links>a{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;min-height:4.65rem;padding:1rem .7rem;text-decoration:none;color:#f6edf4;transition:background .22s}
+.channel-strip-links>a+a{border-left:1px solid #4b3b48}
+.channel-strip-links>a:hover,.channel-strip-links>a:focus-visible{background:#2b1d27}
+.channel-strip-links svg,.format-icon svg{width:1.55rem;height:1.55rem;color:#fc9fb2;flex:none}
+.channel-label{color:#cdb9c7;display:block;font-size:.85rem}
+.channel-number{display:block;color:#ffbdcc;font-size:.96rem;margin-block:.6rem}.channel-number strong{font-variant-numeric:tabular-nums;font-size:1.3em}.channel-number small{display:block;color:#cabdc7}.channel-number[hidden],[data-no-counts][hidden]{display:none}
+.format-link{margin:0;grid-column:2}.format-link a,.merch-copy .textlink{color:#ffc4d2}
+.formats-intro h1,.merch-copy h1{font:800 clamp(3.2rem,10vw,8rem)/.95 var(--display);letter-spacing:-.08em}
+.formats-intro h1 span,.merch-copy h1 span{color:#f27894}
+.formats-list article{display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(1rem,4vw,2.5rem);border-top:1px solid #4b3b48;padding-block:2rem}
+.formats-list article h2{font-size:clamp(2rem,5vw,4rem);line-height:1}.formats-list p{max-width:57ch}
+.format-icon{width:clamp(2.5rem,7vw,5rem);height:clamp(2.5rem,7vw,5rem);display:grid;place-items:center;background:radial-gradient(circle,#38222e,transparent 71%)}
+.format-icon svg{width:50%;height:50%}
+.merch-studio{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.82fr);align-items:center;gap:clamp(1.25rem,7vw,6rem)}
+.merch-switch{margin-bottom:1rem}.merch-figure{position:relative;overflow:hidden;border:1px solid #4b3b48;border-radius:.9rem;aspect-ratio:16/10;background:#170f18}.merch-figure[hidden]{display:none}
+.merch-figure img{display:block;width:100%;height:100%;object-fit:contain}
+.merch-zoom img{object-fit:cover}
+.merch-figure p{position:absolute;inset:auto 0 0;margin:0;padding:1rem;background:linear-gradient(transparent,#120e14);color:#fff;font-size:.9rem}
+.merch-specs>div{display:grid;grid-template-columns:1fr 1.65fr;gap:.7rem;padding-block:.85rem;border-top:1px solid #4b3b48}.merch-specs dt{color:#dc96aa}.merch-specs dd{margin:0}
+.merch-faq details{max-width:43rem;border:1px solid #4b3b48;padding:.9rem 1rem;margin-top:1.2rem}.merch-faq summary{cursor:pointer}
+.reference-notes a,.merch-gates a{color:#ffc4d2}.merch-gates{margin-top:2rem}.merch-gates li+li{margin-top:.6rem}
+@media(max-width:820px){.mainnav a svg{display:none}.merch-studio,.channel-strip{grid-template-columns:1fr}.format-link{grid-column:1}.merch-copy{order:-1}}
+@media(max-width:440px){.channel-strip-links>a{padding:.75rem .45rem;gap:.3rem;align-content:center}.channel-strip-links svg{width:1.1rem;height:1.1rem}.channel-strip-links strong{font-size:.875rem}.channel-label{font-size:.72rem}.merch-switch button{font-size:.875rem}}

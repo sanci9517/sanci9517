@@ -1,0 +1,45 @@
+.navtools{position:relative;display:flex;align-items:center;gap:8px;flex-shrink:0}
+.navtools .navmore{position:static}
+.shop-entry{display:inline-flex;align-items:center;gap:.36rem;min-height:44px;padding:.42rem .67rem;border:1px solid #71515a;border-radius:6px;color:#ffe9ef;text-decoration:none;background:#2c2028;font-size:.86rem;font-weight:720;transition:border-color .2s,background .2s}
+.shop-entry svg,.shop-badge svg,.yt-switch svg{width:1rem;height:1rem;flex:none;color:#ffa2b3}
+.shop-entry:hover,.shop-entry[aria-current=page]{background:#4a2635;border-color:#ef91a6;text-decoration:none}
+.navtools .dropdown{z-index:5}
+.navtools .shop-entry:focus-visible,.shop-views button:focus-visible,.yt-switch button:focus-visible,.yt-open:focus-visible{outline:2px solid #ffabc0;outline-offset:3px}
+.shop-studio{padding-top:clamp(22px,6vw,80px);align-items:center}
+.shop-studio .merch-gallery{min-width:0}
+.shop-studio .merch-figure{background:#1d1921;border-color:#54434e;overflow:hidden}
+.shop-studio .merch-figure img{display:block;width:100%;height:auto;max-height:none;object-fit:contain;aspect-ratio:720/580}
+.shop-studio .merch-figure p{margin:0;padding:.58rem 1rem;font-variant-numeric:tabular-nums;color:#f1c8d3}
+.shop-studio .merch-mark{display:grid;place-items:center;aspect-ratio:720/580;background:radial-gradient(ellipse,#553443,#19161f 75%)}
+.shop-studio .merch-mark img{width:82%;aspect-ratio:3/1}
+.shop-studio .shop-views{grid-template-columns:repeat(3,minmax(0,1fr));margin:.75rem 0 0;width:100%;min-width:0}
+.shop-studio .merch-copy h1{font-size:clamp(3.2rem,7vw,7.2rem);line-height:.95;letter-spacing:-.08em}
+.shop-badge{display:flex;align-items:center;gap:.5rem;color:#ffc1cf;font-size:.85rem;font-weight:700}
+.merch-figure.is-new{animation:shop-slide .35s cubic-bezier(.2,.7,.25,1) both}
+@keyframes shop-slide{from{opacity:.55;transform:translateX(var(--enter-x,0)) scale(.992)}to{opacity:1;transform:none}}
+.yt-gallery{padding-top:clamp(1.35rem,4.5vw,3rem)}
+.yt-switch{display:flex;justify-content:center;margin:0 0 1.5rem}
+.yt-switch .pillset{width:min(100%,520px);min-width:0}
+.yt-switch button{display:flex;align-items:center;justify-content:center;gap:.4rem;min-height:44px}
+.yt-pane:focus-visible{outline:2px solid #ffabc0;outline-offset:6px}
+.yt-intro{display:flex;justify-content:space-between;align-items:end;gap:1rem;flex-wrap:wrap}
+.yt-intro h2{font-size:clamp(1.95rem,4.4vw,3.8rem);letter-spacing:-.055em;line-height:1.04}
+.yt-intro p{margin:.5rem 0 0}
+.yt-pane .wall-spot{align-items:center}
+.yt-placeholder,.yt-external{display:grid;place-content:center;justify-items:center;gap:.5rem;min-height:200px;aspect-ratio:16/9;background:radial-gradient(ellipse at 63% 31%,#4a2b3b,#221922 54%,#151317);border:1px solid #5b404d;border-radius:10px;text-align:center;padding:1rem}
+.yt-placeholder{color:#efbdcc;font-weight:750}.yt-placeholder svg{width:2.4rem;height:2.4rem}
+.yt-external:has(.yt-frame){display:block;padding:0}
+.yt-open{min-height:44px;color:#fff;background:#4b293a;border:1px solid #bf7890;border-radius:999px;padding:.5rem 1rem;font:inherit;font-weight:700;cursor:pointer}
+.yt-frame{display:block;width:100%;height:100%;min-height:200px;aspect-ratio:16/9;border:0;border-radius:9px}
+.yt-latest{margin-top:clamp(1.8rem,5vw,3rem);padding-top:1.35rem;border-top:1px solid #523946}
+.yt-latest h3{font-size:clamp(1.4rem,3vw,2.4rem)}
+.yt-latest .yt-choose{color:#fff;font-weight:750;text-align:left;overflow-wrap:anywhere}
+.yt-latest li{overflow-wrap:anywhere}
+@media(max-width:720px){.shop-studio .merch-copy{order:initial}.shop-studio .merch-copy h1{font-size:clamp(3rem,12vw,5.25rem)}.yt-intro{gap:.15rem}.yt-intro .textlink{min-height:44px;display:inline-flex;align-items:center}}
+@media(max-width:450px){.navshell{gap:7px}.navtools{gap:5px}.navtools .navmore summary,.shop-entry{padding-inline:.5rem}.navtools .shop-entry{font-size:.79rem}.yt-switch svg{width:.82rem;height:.82rem}.yt-switch button{gap:.25rem;font-size:.83rem}.yt-latest .wall-grid{grid-template-columns:1fr}.yt-latest .wall-grid li{min-height:3.25rem;display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}}
+@media(max-width:350px){.mast .brand .signature{width:51px}.mast .brand img{width:72px}.shop-entry svg{display:none}.yt-switch button{font-size:.76rem}}
+@media(prefers-reduced-motion:reduce){.pillset::before,.shop-entry{transition:none!important}.youtube-pane.is-new,.merch-figure.is-new{animation:none!important}}
+.shop-studio .merch-figure{aspect-ratio:auto}
+.shop-studio .merch-figure p{position:static;background:#211922;border-top:1px solid #54434e}
+.shop-studio .merch-gallery{align-self:start}
+@media(min-width:821px) and (max-width:1130px){.shop-studio .merch-copy h1{font-size:clamp(3rem,6.1vw,6.9rem)}}

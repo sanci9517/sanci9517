@@ -1,3 +1,4 @@
+import { SANCI_BRAND_PATHS } from "./sanci-brand";
 import type { Env } from "../../types/env";
 import { getCanonicalSiteContext } from "../../core/site-context";
 
@@ -8,7 +9,7 @@ export async function sitemapRoute(request: Request, env: Env, siteId = getCanon
   if (request.method !== "GET" && request.method !== "HEAD") return new Response("Method Not Allowed", { status: 405 });
   const origin = new URL(request.url).origin;
   try {
-    const locations = [origin + "/"];
+    const locations = siteId === getCanonicalSiteContext().siteId ? SANCI_BRAND_PATHS.map(path=>origin+path) : [origin + "/"];
     let afterSlug = "";
     let complete = false;
     // Keyset pagination keeps the sitemap complete beyond the first 1000 pages.

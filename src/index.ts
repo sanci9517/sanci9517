@@ -1,3 +1,4 @@
+import { sanciBrandEdition } from "./routes/public/sanci-brand";
 import {adminPresentationRoute,presentationAccess} from "./routes/admin/presentation";
 import {publicPresentationRoute} from "./routes/public/presentation";
 import { adminLinkReportRoute } from "./routes/admin/link-report";
@@ -156,6 +157,8 @@ export default {
     if (["/admin-media", "/admin-schedule", "/admin-design", "/admin-login", "/admin-home", "/admin-integrations", "/admin-media.html", "/admin-schedule.html", "/admin-forms.html", "/admin-design.html", "/admin-login.html", "/admin-home.html", "/admin-integrations.html", "/admin.html", "/admin/home", "/editor-v2", "/editor-v2/index.html", "/about.html", "/community.html", "/contact.html", "/schedule.html", "/tiktok.html", "/twitch.html", "/vod.html", "/youtube.html"].includes(pathname)) {
       return new Response("Gone", { status: 410 });
     }
+    const brandEdition=await sanciBrandEdition(request,env,siteId,preview);
+    if(brandEdition)return brandEdition;
     // Legacy SANCI-only sections were consolidated into single-purpose pages.
     // Keep historical external links alive after reversible Editor archiving.
     if (siteId === getCanonicalSiteContext().siteId && !preview) {

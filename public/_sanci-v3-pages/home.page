@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="index,follow"><meta name="theme-color" content="#101014"><title>Főoldal · SANCI / Dark Depth</title><link rel="stylesheet" href="/assets/sanci-v3/type/type.css"><link rel="stylesheet" href="/assets/sanci-v3/depth.css"><link rel="stylesheet" href="/assets/sanci-v3/signal.css"><link rel="stylesheet" href="/assets/sanci-v3/studio.css"><link rel="stylesheet" href="/assets/sanci-v3/agenda.css"><link rel="stylesheet" href="/assets/sanci-v3/brand.css"><link rel="stylesheet" href="/assets/sanci-v3/creator.css"><script defer src="/assets/sanci-v3/signal.js"></script><script defer src="/assets/sanci-v3/studio.js"></script><script defer src="/assets/sanci-v3/brand.js"></script><link rel="stylesheet" href="/assets/sanci-v3/refine.css"><link rel="stylesheet" href="/assets/sanci-v3/sanci-polish.css"><link rel="stylesheet" href="/assets/sanci-v3/site-finish.css"><link rel="canonical" href="https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/"><meta name="description" content="Egy kör még."><meta property="og:title" content="Sanci. | SANCI"><meta property="og:description" content="Egy kör még."><meta property="og:url" content="https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/"><meta property="og:image" content="https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/assets/sanci-v3/dark-depth-hero.webp"><script type="module" src="/assets/sanci-v3/release.js"></script><link rel="stylesheet" href="/assets/sanci-v3/release.css"></head><body data-page="home"><a href="#main" class="skip">Ugrás a tartalomra</a>
+ <header class="mast mast-v3" id="top"><div class="wrap navshell">
+ <a href="/" class="brand" aria-label="SANCI főoldal"><img class="" src="/assets/sanci-v3/sanci-logo.webp" alt="" fetchpriority="high"><svg class="signature" aria-hidden="true" viewbox="0 0 307 113" width="307" height="113" fill="none" focusable="false" xmlns="http://www.w3.org/2000/svg">
+  <path class="ink-letter ink-s" pathlength="1" d="M75 26C72 12 50 10 34 15C17 20 9 31 16 41C24 53 60 51 59 65C58 78 35 89 18 86C5 84 1 77 9 70C13 66 22 64 28 64"></path>
+  <path class="ink-letter ink-anci" pathlength="1" d="M52 76C63 73 70 66 76 60C84 50 93 47 101 51C106 53 108 57 104 63C98 73 85 81 79 74C73 67 83 55 94 52C101 50 107 52 108 55M112 48C108 57 103 64 104 72C106 84 119 75 128 65C133 59 140 49 144 47C147 45 148 47 146 52L134 75C144 61 158 50 167 49C174 48 174 53 169 62C165 70 164 76 171 76C180 77 187 68 194 59C200 51 210 45 218 48C223 50 222 54 218 57M218 48C211 46 199 52 194 62C189 72 196 80 206 76C218 72 226 64 234 53C229 63 225 72 231 75C241 80 257 66 273 54"></path>
+  <path class="ink-letter ink-dot" pathlength="1" d="M238 40l2-3"></path>
+  <path class="ink-swash" pathlength="1" d="M29 103C77 89 130 90 181 94C218 97 257 94 295 81"></path>
+ </svg></a>
+ <nav class="mainnav primary-v3" aria-label="Fő navigáció"><a href="/adasrend/"><span>Adásrend</span></a><a href="/videok/"><span>Videók</span></a><a href="/kozosseg/"><span>Közösség</span></a><a href="/rolam/"><span>Rólam</span></a></nav>
+ <div class="navtools navtools-v3"><a class="mobile-agenda" href="/adasrend/">Adásrend</a>
+ <details class="navmore nav-v3"><summary aria-controls="sanci-directory"><span class="nav-toggle-icon" aria-hidden="true"><i></i><i></i></span><span>Menü</span></summary>
+ <nav id="sanci-directory" class="dropdown nav-directory" aria-label="Oldalak és csatornák">
+ <div class="mobile-quick"><a href="/videok/"><span>Videók</span></a><a href="/kozosseg/"><span>Közösség</span></a><a href="/rolam/"><span>Rólam</span></a></div>
+ <div class="nav-directory-grid"><details class="nav-group " name="sanci-directory-group"><summary><span>Csatornák</span><span class="section-chevron" aria-hidden="true"></span></summary><div class="nav-group-links"><a href="/twitch/"><span>Twitch</span></a><a href="/youtube/"><span>YouTube</span></a><a href="/tiktok/"><span>TikTok</span></a></div></details><details class="nav-group " name="sanci-directory-group"><summary><span>Játssz velünk</span><span class="section-chevron" aria-hidden="true"></span></summary><div class="nav-group-links"><a href="/jatekter/"><span>Közös játék</span></a><a href="/nyeremenyjatek/"><span>Nyereményjáték</span></a><a href="/huseg/"><span>Hűség</span></a></div></details><details class="nav-group " name="sanci-directory-group"><summary><span>További oldalak</span><span class="section-chevron" aria-hidden="true"></span></summary><div class="nav-group-links"><a href="/naplo/"><span>Napló</span></a><a href="/musorok/"><span>Műsorok</span></a><a href="/egyuttmukodes/"><span>Együttműködés</span></a><a href="/kapcsolat/"><span>Kapcsolat</span></a></div></details><a href="/shop/"><span>Shop</span></a></div></nav></details></div>
+ </div></header><main id="main" tabindex="-1"><section class="signal studio-signal" aria-labelledby="home-title"><div class="orb-scene" aria-hidden="true"></div>
+ <div class="wrap signal-inner"><div class="signal-copy"><p class="eyebrow"><span class="inkrule"></span> Magyar gaming stream</p>
+  <h1 id="home-title">Sanci<span>.</span></h1><p class="signal-line">Egy kör még.</p>
+  <p class="signal-intro">Néha egy régi kedvenc, néha valami teljesen új. Nézz be, ha van kedved egy körhöz.</p>
+  <a href="#kiemelt-klip" class="btn" data-primary-action>Megnézek egy klipet</a></div>
+  <div class="signal-right"><article class="next-card home-event" data-next-card>
+   <div class="home-event-art" aria-hidden="true"><img src="/assets/sanci-v3/clip-victory.webp" alt="" width="768" height="432" fetchpriority="high" data-next-cover></div>
+   <div class="home-event-copy"><div class="next-meta"><span class="status-pip" aria-hidden="true"></span><span data-next-label>Adásrend</span></div>
+    <div class="next-time" data-next-time hidden><time></time><span></span></div>
+    <p data-next-title>Nézd meg, mikor jövök legközelebb.</p><small data-next-platform hidden></small>
+    <a class="textlink" data-next-link href="/adasrend/">Adásrend megnyitása</a>
+   </div></article></div>
+ </div></section>
+<section class="wrap section fresh-deck" id="friss" aria-labelledby="fresh-title">
+ <div class="deck-title"><p class="eyebrow">Nézni vagy olvasni</p><h2 id="fresh-title">Amiért érdemes benézni.</h2></div>
+ <div class="deck">
+  <article class="story story-video" id="kiemelt-klip" tabindex="-1" data-enter data-order="0"><div class="story-image"><div class="video-box"><video controls playsinline preload="none" poster="/assets/sanci-v3/clip-victory.webp" aria-label="A győztes pillanat"><source src="/media/7541c4a3-5824-4bc7-9dde-01c7c3b9f2fc" type="video/webm"></source></video></div></div><div class="story-copy"><p class="eyebrow">Twitch-klip · 0:06</p><h3>A kör vége.</h3><p>Egy Fortnite-meccs utolsó hat másodperce.</p></div></article>
+  <article class="story story-note" data-enter data-order="1"><a href="/naplo/hearthstone-elso-pakli/"><div class="cover cover-note" aria-hidden="true"><div class="card-print"></div><div class="card-print"></div><div class="card-print"></div><span>Játék-<br>napló</span></div><div class="story-copy"><p class="eyebrow">Hearthstone</p><h3>Az első paklimat még nem cserélném le.</h3><p>Inkább azt nézném meg, miért mindig ugyanott akadok el.</p><span class="story-cta">Elolvasom</span></div></a></article>
+  <article class="story story-vod" data-enter data-order="2"><a href="https://www.twitch.tv/sanci9517/videos"><div class="cover cover-vod" aria-hidden="true"><i></i><i></i><i></i><span>Vissza-<br>játszás</span></div><div class="story-copy"><p class="eyebrow">Teljes adások</p><h3>Nézz vissza egy estét.</h3><p>Az archívumban a közvetítések közt válogathatsz.</p><span class="story-cta">Visszanézés a Twitchen</span></div></a></article>
+ </div>
+</section>
+<section class="brand-board" aria-labelledby="my-line">
+ <div class="wrap brand-grid"><div class="brand-voice" data-enter data-order="0">
+  <p class="eyebrow"><span class="inkrule"></span> Ahogy én állok hozzá</p>
+  <h2 id="my-line">Tökéletes nincs.<br><em>Mindig van jobb.</em></h2>
+  <p>Ha elrontok egy kört, nem az érdekel, hogy szépítsük. Az érdekel, mi volt az a döntés, amin a következőben tudok változtatni.</p>
+  <a class="textlink" href="/rolam/">Mi van az adások mögött?</a></div>
+ <div class="brand-lines" aria-hidden="true"><div class="brand-orb"></div><div class="brand-orb"></div><div class="brand-orb"></div><div class="brand-fleck"></div></div></div>
+</section>
+<section class="wrap play-path" aria-labelledby="path-title" data-enter>
+ <div><p class="eyebrow">Játéktól függetlenül</p><h2 id="path-title">Nem csak a végjáték.</h2><p>Van, amikor a csapaton múlik a kör. Máskor egy lapot forgatok fejben, vagy csak kíváncsi vagyok, mi van a pálya végén.</p></div>
+ <div class="path-links">
+  <a href="/naplo/egy-valtoztatas/"><strong>Meccs csapatban</strong><span>Három kör, egy döntés</span></a>
+  <a href="/naplo/harom-masodperc/"><strong>A meccs után</strong><span>Mi kerül a klip elejére?</span></a>
+  <a href="/naplo/indie-elso-este/"><strong>Új játék, üres térkép</strong><span>Mitől maradok egy indie játéknál?</span></a>
+ </div>
+ <p class="format-link"><a class="textlink" href="/musorok/">Milyen esték lesznek?</a></p>
+</section>
+<section class="wrap channel-strip" aria-labelledby="channel-strip-title"><div class="channel-strip-title"><p class="eyebrow">A csatornák</p><h2 id="channel-strip-title">Hol találsz meg?</h2></div><div class="channel-strip-links"><a href="/twitch/"><span><strong>Twitch</strong><span class="channel-label">Élő adások</span></span></a><a href="/youtube/"><span><strong>YouTube</strong><span class="channel-label">Videók és teljes adások</span></span></a><a href="/tiktok/"><span><strong>TikTok</strong><span class="channel-label">Rövid jelenetek</span></span></a></div></section>
+<section id="szponzoracios-sav" class="wrap route-note"><p class="eyebrow">Márkáknak</p><h2>Dolgozzunk együtt.</h2><a class="textlink" href="/egyuttmukodes/">Együttműködés</a></section></main><footer class="footer sanci-foot">
+ <div class="wrap foot-base"><span>© SANCI</span><div class="foot-utilities"><a class="" href="/kapcsolat/">Kapcsolat</a><a class="quiet-admin" href="/admin" aria-label="Admin">Admin</a></div></div>
+ </footer></body></html>

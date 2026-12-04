@@ -1,0 +1,10 @@
+.release-section{padding-block:clamp(2rem,7vw,5rem);min-width:0}
+.release-section .lede{max-width:52ch}
+.release-section h1{font-size:clamp(2.4rem,7vw,5.3rem);line-height:1.04;letter-spacing:-.05em}
+.release-section h1 span{color:#fa536c}
+.release-twitch-shelf{margin-top:1.5rem;margin-bottom:1.5rem}
+[role=tabpanel][hidden],#agenda-list[hidden],#agenda-week[hidden],#adas-reszletei[hidden],[data-release-ics][hidden]{display:none!important}
+#adas-reszletei{scroll-margin-top:2rem}
+[data-release-event] .btn{margin-inline-start:.85rem}
+.catalog .shop-filter-status:empty{display:none}
+.catalog-card[hidden]{display:none!important}

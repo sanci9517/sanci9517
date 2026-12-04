@@ -1,0 +1,8 @@
+# SANCI: a jóváhagyott Dark Depth arculat éles kiadása
+2026-12-04 · WEB-011 / SANCI UX · a tulajdonos a jóváhagyott terv élesítését kérte.
+
+- Forrás: a jóváhagyott SANCI koncepció 0df6cd6, kompakt menüvel. A kiadási transzformáció külön útvonallistán szolgálja a 30 nyilvános oldalt csak az aktív SANCI webhelyen. Megmaradnak a /p/* szerkesztett oldalak, az Admin, a védett draft és minden korábbi API; az új arculati fájlok még nem az Editor vásznán készültek.
+- Valódi Adásrend: meglévő D1 olvasóprojekció, Budapest időkezelés, hétvégpont, dinamikus eseményrészlet és naptárfájl. A Twitch az elérhető publikált élő widgetet, a meglevő automatikus kliplistát és valódi médiát használja. Nem változtat OAuth-jogokon. YouTube és TikTok külön oldalak, kimenő csatornalinkkel; nincs új integráció.
+- A Shop látványkatalógus, nem kereskedelmi felület. Nincs ár, pénztár, rendelés, tesztkosár, bejelentkezési vagy sorsolási szimuláció. Közös játék és nyereményjáték csak valódi nyitás után jelenhet meg aktívként. A tervezői és integrációs prototípus nem nyilvános.
+- Ellenőrzés: típusok, Brand 11, Showcase 11, Schedule 52, klip/live/edition route 16, exact source smoke egységteszt, 17 tervteszt, traceability, Wrangler dry run. Böngészőben: mobil túlcsordulás nélkül, Menü + Escape, saját időpontrészlet a főoldalról, következő üres hét, Figurák szűrő, Shorts kapcsoló, Twitch státusz és kliparchívum. A kiadás előtti UI szimuláció nem produkciós adatváltozás.
+- Nem alkalmaz migrációt, nem módosít D1- vagy R2-adatot, nem hoz létre fizetős szolgáltatást. Visszaállítás: a kiadási commit normál visszavonása, újramegnyitva a korábbi root-renderert; meglévő adatállapot érintetlen.

@@ -76,6 +76,13 @@ jobs:
                 if [[ "$file" == "public/editor-v2/index.html" ]]; then
                   relative_path="editor-v2/"
                 fi
+                if [[ "$file" == "public/_sanci-v3-pages/home.page" ]]; then
+                  # Backing edition assets are deliberately hidden. Match the bytes at their public routes.
+                  relative_path=""
+                elif [[ "$file" == public/_sanci-v3-pages/*.page ]]; then
+                  relative_path="${file#public/_sanci-v3-pages/}"
+                  relative_path="${relative_path%.page}/"
+                fi
                 remote="$WORKER_ORIGIN/$relative_path?release=$GITHUB_SHA"
                 output="$RUNNER_TEMP/$(basename "$file")"
                 if curl --connect-timeout 5 --max-time 10 -fsSL -H 'Cache-Control: no-cache' "$remote" -o "$output" 2>/dev/null; then

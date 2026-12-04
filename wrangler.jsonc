@@ -15,6 +15,7 @@
     "directory": "./public",
     "binding": "ASSETS",
     "run_worker_first": [
+      "/_sanci-v3-pages/*",
       "/admin",
       "/admin/*",
       "/admin-*",
