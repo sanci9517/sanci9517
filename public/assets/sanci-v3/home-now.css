@@ -36,3 +36,38 @@
 }
 .home-now-card h3 { margin: .45rem 0; font: 750 clamp(1.3rem, 2.4vw, 1.9rem)/1.15 var(--display, system-ui); }
 .home-now-card p:not(.eyebrow) { max-width: 46ch; margin: 0 auto .85rem; color: var(--muted, #c0bbc4); }
+
+/* Pair the two editorial sections without changing their reading order. */
+#main.home-core > .home-duo {
+ width: var(--home-rail);
+ margin: clamp(1.3rem, 2.7vw, 2.3rem) auto 0;
+ display: grid;
+ gap: var(--home-gap);
+}
+#main.home-core .home-duo > .home-block {
+ width: 100%;
+ min-width: 0;
+ margin: 0;
+ text-align: center;
+}
+#main.home-core .home-duo > .home-block h2 {
+ font: 800 clamp(1.5rem, 3vw, 2.4rem)/1.08 var(--display);
+ margin: 0 0 .95rem;
+ letter-spacing: -.04em;
+}
+@media (min-width: 1001px) {
+ #main.home-core > .home-duo {
+  grid-template-columns: minmax(0, 1.48fr) minmax(0, 1fr);
+  gap: clamp(1rem, 2vw, 1.5rem);
+ }
+ #main.home-core .home-duo > .home-block {
+  display: grid;
+  grid-template-rows: auto 1fr;
+ }
+ #main.home-core .home-duo .home-now-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+ }
+}

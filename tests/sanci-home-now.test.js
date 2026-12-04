@@ -20,3 +20,12 @@ test('motion is optional and final SVG strokes remain visible',()=>{
  assert.match(css,/@media \(prefers-reduced-motion: no-preference\)/);
  assert.match(css,/from \{ stroke-dashoffset: 1; \} to \{ stroke-dashoffset: 0; \}/);
 });
+
+test('the hero remains separate and only the adjoining cards share a desktop row',()=>{
+ const home=read('public/_sanci-v3-pages/home.page');
+ const css=read('public/assets/sanci-v3/home-now.css');
+ assert.match(home,/<\/section>\s*<div class="home-duo"><section[^>]*id="kovetkezo-adas".*?<\/section><section[^>]*id="most-sancinal".*?<\/section><\/div><section[^>]*id="kiemelesek"/s);
+ assert.match(home,/home-now\.css\?v=2/);
+ assert.equal((css.match(/grid-template-columns/g)||[]).length,1);
+ assert.match(css,/@media \(min-width: 1001px\) \{\s*#main\.home-core > \.home-duo \{\s*grid-template-columns:/);
+});

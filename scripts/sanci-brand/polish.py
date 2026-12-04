@@ -33,8 +33,12 @@ def add_home_now(doc, main, head):
  title.text = None
  title.append(fragment('<span class="stream-sr">Sanci</span>'))
  title.append(signature)
- etree.SubElement(head, "link", rel="stylesheet", href="/assets/sanci-v3/home-now.css?v=1")
- one(main, "./section[@id='kovetkezo-adas']").addnext(fragment('''<section class="wrap home-block home-now" id="most-sancinal" aria-labelledby="home-now-title">
+ etree.SubElement(head, "link", rel="stylesheet", href="/assets/sanci-v3/home-now.css?v=2")
+ schedule = one(main, "./section[@id='kovetkezo-adas']")
+ pair = fragment('<div class="home-duo"></div>')
+ schedule.addprevious(pair)
+ pair.append(schedule)
+ pair.append(fragment('''<section class="wrap home-block home-now" id="most-sancinal" aria-labelledby="home-now-title">
  <h2 id="home-now-title">Most Sancinál</h2>
  <article class="home-now-card">
   <p class="eyebrow">A naplóból · Vágás</p>
