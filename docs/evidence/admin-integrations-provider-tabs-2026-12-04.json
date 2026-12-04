@@ -76,24 +76,161 @@
     "migrationGate": "PASS; no migration applied"
   },
   "release": {
-    "push": "PENDING",
-    "githubExactShaChecks": "PENDING",
-    "cloudflareBuildAndDeployment": "PENDING",
-    "trafficVersion100Percent": "PENDING",
-    "productionHealth": "PENDING",
-    "changedAssetSha256Readback": "PENDING",
+    "push": {
+      "status": "PASS",
+      "method": "normal fast-forward push",
+      "branch": "v2/foundation",
+      "commit": "f5c276930ce8dd43b7a3061c3f906e04954b6fe0",
+      "parent": "49e2d0c1d073d15f9c248474c861fe5a94de9b64"
+    },
+    "githubExactShaChecks": {
+      "status": "PARTIAL; Editor Core Test remains in progress",
+      "passingRunIds": {
+        "Canonical Creator Platform Plan": 47376948374,
+        "Canonical Plan Active Point Audit": 47376948289,
+        "Twitch Integration Check": 47376948314,
+        "F0 baseline checks": 47376948332,
+        "Production Worker source smoke": 47376948394
+      },
+      "inProgressRun": {
+        "name": "Editor Core Test",
+        "runId": 47376948336,
+        "jobId": 145194454869,
+        "currentStep": "Run Editor browser layout regression",
+        "completedSteps": 16,
+        "conclusion": null,
+        "observedAt": "2026-12-04T16:40:00Z"
+      }
+    },
+    "cloudflareBuildAndDeployment": {
+      "status": "PASS",
+      "deploymentId": "e2919100-b1cf-4afb-9cae-bfc98c57ec49",
+      "workerVersion": "626c60dd-d2c1-41fa-8d3b-08c621d31077",
+      "createdAt": "2026-12-04T16:32:32.809957Z"
+    },
+    "trafficVersion100Percent": "PASS; 626c60dd-d2c1-41fa-8d3b-08c621d31077 at 100%",
+    "productionHealth": {
+      "status": "PASS",
+      "url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health",
+      "httpStatus": 200,
+      "body": {
+        "ok": true,
+        "service": "sanci9517-streamer-brand",
+        "version": "2.0.0",
+        "server": "cloudflare-worker"
+      },
+      "verifiedBy": [
+        "GitHub production source smoke run 47376948394",
+        "direct uncached GET"
+      ]
+    },
+    "changedAssetSha256Readback": {
+      "status": "PASS for publicly readable changed assets; Admin HTML is auth-gated",
+      "verifiedDirectly": {
+        "public/admin-integrations.css": "cb5434b96003cffb02853528422af77e8396572592025202ab02f8d89097a53d",
+        "public/admin-integrations.js": "7e8e030c4a7617de6a7cf8afd67ffacaf0c781ed8b2c1efff16aad7fdc333e75"
+      },
+      "sourceSmokeRun": 47376948394,
+      "adminHtml": "Not fetched from an unauthenticated public URL; its route is intentionally protected. Exact-source browser and route checks cover the authenticated Admin UI."
+    },
     "predecessorEditorCoreWorkflow": {
       "commit": "49e2d0c1d073d15f9c248474c861fe5a94de9b64",
       "runId": 47370780566,
       "lastObservedStatus": "IN_PROGRESS",
       "lastObservedStep": "Run Editor browser layout regression"
+    },
+    "laterBranchHead": {
+      "providerRuntimeCommit": "f5c276930ce8dd43b7a3061c3f906e04954b6fe0",
+      "interveningRuntimeCommit": "ee186c8779c03208939f058c087e173403a54663",
+      "currentHeadKind": "documentation-only [skip ci]; no runtime re-deploy requested",
+      "cloudflareDeployment": {
+        "status": "PASS",
+        "deploymentId": "a39543f6-37bc-406a-a291-60041c6bc097",
+        "workerVersion": "f45bb36e-1387-4ff9-ab03-23f2a42c8129",
+        "trafficPercent": 100,
+        "createdAt": "2026-12-04T16:40:40.980812Z"
+      },
+      "exactSourceSmoke": {
+        "runId": 47378328581,
+        "status": "PASS",
+        "healthHttp": 200,
+        "changedPublicAssets": "All exact-source checks passed"
+      },
+      "providerAssetsOnLatestVersion": {
+        "public/admin-integrations.css": "cb5434b96003cffb02853528422af77e8396572592025202ab02f8d89097a53d",
+        "public/admin-integrations.js": "7e8e030c4a7617de6a7cf8afd67ffacaf0c781ed8b2c1efff16aad7fdc333e75",
+        "directReadback": "Both HTTP 200; hashes equal f5c2769 source"
+      },
+      "exactShaCi": {
+        "F0 baseline": {
+          "runId": 47378328593,
+          "status": "PASS"
+        },
+        "Twitch Integration": {
+          "runId": 47378328716,
+          "status": "PASS"
+        },
+        "Production Worker source smoke": {
+          "runId": 47378328581,
+          "status": "PASS"
+        },
+        "Canonical Creator Platform Plan": {
+          "runId": 47378328636,
+          "status": "FAIL",
+          "reason": "Traceability fingerprint stale for public/_sanci-v3-pages/twitch.page; crosswalk regenerated and exact-source local checks pass"
+        },
+        "Editor Core Test": {
+          "runId": 47378328776,
+          "status": "FAIL",
+          "reason": "Admin mobile tab orientation assertion raced the asynchronous matchMedia change event; 112/112 route/unit tests passed before the browser step"
+        },
+        "editorBrowserTestFix": "Await tablist aria-orientation=vertical after viewport resize; runtime file unchanged. node --check passes; local Chromium re-run blocked by sandbox Crashpad setsockopt/SIGTRAP; no remote rerun because free quota was not confirmed."
+      },
+      "sourceBranchHeadAtVerification": "32fe8f9f7efe1def48dd04be363a2f0c7ab484e5",
+      "latestRuntimeCommit": "32fe8f9f7efe1def48dd04be363a2f0c7ab484e5",
+      "latestRuntimeDeployment": {
+        "deploymentId": "dfc1c179-b0cd-4b63-b1d3-e31b3d0855af",
+        "workerVersion": "35da7c6b-a124-4023-a170-25011237bb38",
+        "trafficPercent": 100,
+        "createdAt": "2026-12-04T16:51:14.5399Z"
+      },
+      "latestRuntimeSmoke": {
+        "runId": 47380407494,
+        "status": "PASS",
+        "healthHttp": 200,
+        "changedPublicAssetHashes": "all exact-source checks match"
+      },
+      "latestEditorCi": {
+        "runId": 47380407556,
+        "status": "IN_PROGRESS",
+        "observedAt": "2026-12-04T16:55:00Z",
+        "completedSteps": 15,
+        "currentStep": "Test real Worker media upload with isolated D1 and R2",
+        "priorWorkflowResults": {
+          "Canonical Plan Active Point Audit": "PASS",
+          "Canonical Creator Platform Plan": "PASS",
+          "Twitch Integration Check": "PASS",
+          "F0 baseline checks": "PASS",
+          "Production Worker source smoke": "PASS"
+        }
+      },
+      "latestWorkerDirectReadback": {
+        "healthHttp": 200,
+        "providerCssSha256": "cb5434b96003cffb02853528422af77e8396572592025202ab02f8d89097a53d",
+        "providerJsSha256": "7e8e030c4a7617de6a7cf8afd67ffacaf0c781ed8b2c1efff16aad7fdc333e75",
+        "desktopCssSha256": "d54ee100cb4af221480828f0a7ee2cfd0eafe946cb49a88daf1d42e9f2864dc0",
+        "releaseJsSha256": "12e1e4594e5acf6dc9e6fe6a8e87b010d9d0fa1bbcb481f74bf2b6134b0a8795",
+        "signalJsSha256": "0c59a24ee2732479a42d055f3829ef4af6cd46752bb0654a9a88d8998bb53e3c"
+      },
+      "latestDocsOnlyTip": "b7acd6a52955ca7a6e324b83bd64956071392b02",
+      "latestDocsOnlyTipStatus": "Documentation-only [skip ci] evidence update; deployed Worker source unchanged"
     }
   },
   "limits": {
-    "actionsAndBuilds": "No manual rerun or extra dispatch; runtime push invokes the repository's normal workflow.",
+    "actionsAndBuilds": "No manual rerun or extra dispatch; normal exact-SHA workflow set is in progress. No paid upgrade or quota bypass.",
     "productionDataWrites": 0,
     "r2Operations": 0,
     "providerLiveAccounts": "This UI-only feature does not verify external OAuth account activation or live provider data."
   },
-  "acceptance": "This implements the provider-tab part of UX-REF-AVID.2 only. Provider activation, API capabilities, D-06/D-block, all remaining planned Editor functions and full Visual Editor acceptance remain OPEN / NOT CERTIFIED."
+  "acceptance": "This implements the provider-tab part of UX-REF-AVID.2 only. Provider activation, API capabilities, D-06/D-block, all remaining planned Editor functions and full Visual Editor acceptance remain OPEN / NOT CERTIFIED. Exact-SHA Editor Core CI is still in progress and must not be reported as a pass. Latest branch head dd640ec5 includes the corrected source traceability hash; the ee186c8 Admin mobile browser CI failure has a test-only wait-for-media-query patch, not yet browser-verified. Current Worker source 32fe8f9 is production-verified; its full Editor Core CI remains in progress. The test-only media-query timing correction is not yet independently browser-verified."
 }

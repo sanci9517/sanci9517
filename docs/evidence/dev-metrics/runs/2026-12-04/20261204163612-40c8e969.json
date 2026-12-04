@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204163612-40c8e969",
+  "task": "UX-REF-AVID.2",
+  "trigger": "manual",
+  "started_at": "2026-12-04T16:36:12.515Z",
+  "finished_at": "2026-12-04T16:50:32.761Z",
+  "wall_seconds": 860,
+  "paused_seconds": 0,
+  "measured_seconds": 860,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Integrációk provider-tab exact-source kiadási utóellenőrzés; későbbi runtime fast-forward health/hash ellenőrzés; stale traceability javítás és mobile browser CI race tesztkorrekció. Az exact Editor CI hibája javítás után újra nem futott a szabad kvóta igazolhatóságának hiánya és helyi Chromium sandbox blokkoló miatt.",
+  "evidence": [
+    "docs/evidence/admin-integrations-provider-tabs-2026-12-04.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "f5c276930ce8dd43b7a3061c3f906e04954b6fe0",
+  "finished_revision": "dd640ec5e7c6d5a3d495b82b0b9432f211eed341",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

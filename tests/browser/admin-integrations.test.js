@@ -431,6 +431,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "the provider center is usable on a phone-width viewport");
   assert.equal(await page.locator("#providerTabs").evaluate(node => node.scrollWidth <= node.clientWidth), true, "provider tabs wrap without horizontal scrolling on a phone");
+  await page.waitForFunction(() => document.querySelector("#providerTabs")?.getAttribute("aria-orientation") === "vertical");
   assert.equal(await page.locator("#providerTabs").getAttribute("aria-orientation"), "vertical", "the mobile tablist exposes its stacked orientation");
   await page.locator("#twitch-tab").focus();
   await page.keyboard.press("ArrowDown");
