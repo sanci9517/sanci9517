@@ -44,10 +44,15 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
   const requests = [];
   let subscriptionDenied = true;
   let subscriptionTotal = 3;
+  let simulateTwitchIdentityOutage = false;
   const oldFetch = globalThis.fetch;
   globalThis.fetch = async (target, init) => {
     const url = new URL(String(target)); requests.push({ url, init });
-    if (url.hostname === 'id.twitch.tv') return Response.json({ access_token: 'server-app-token', expires_in: 3600, token_type: 'bearer' });
+    if (url.hostname === 'id.twitch.tv') {
+      if (simulateTwitchIdentityOutage) throw new TypeError('private Twitch network detail');
+      if (url.pathname.endsWith('/oauth2/validate')) return Response.json({ client_id: CLIENT, user_id: '12345', login: 'fixture', scopes: row.scopes, expires_in: 1200 });
+      return Response.json({ access_token: 'server-app-token', expires_in: 3600, token_type: 'bearer' });
+    }
     if (url.pathname.endsWith('/streams')) return Response.json({ data: [] });
     if (url.pathname.endsWith('/videos')) return Response.json({ data: [] });
     if (url.pathname.endsWith('/clips')) return Response.json({ data: [{ id: 'RouteClip', broadcaster_id: '12345', creator_name: 'Private Clip Maker', title: 'Route clip', view_count: 7, created_at: '2026-12-03T00:00:00Z', duration: 10, thumbnail_url: 'https://clips-media-assets2.twitch.tv/clip-480x272.jpg' }] });
@@ -131,6 +136,37 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     assert.equal(payload.data.subscriptions.total, 4, 'site admins can explicitly bypass the cache and see updated Twitch data');
     assert.equal(requests.length, providerCallsAfterRelink + 5, 'forced refresh repeats the three public and two scope-authorized Helix reads using cached credentials');
     assert.doesNotMatch(JSON.stringify(payload), /provider-private-detail|stored-user-token|server-app-token|route-secret/);
+
+    // The app-token request and the hourly /validate check can fail together.
+    // A previously validated, still-unexpired site token should nevertheless
+    // reach read-only Helix insights; revoked tokens are still rejected by
+    // Helix and the user-scoped schedule/explicit-validation paths stay strict.
+    db.prepare('UPDATE site_twitch_connections SET last_validated_at=? WHERE id=?')
+      .run(new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(), 'twitch-relinked');
+    env.TWITCH_CLIENT_ID = 'route-client-during-oauth-outage';
+    simulateTwitchIdentityOutage = true;
+    const callsBeforeOutage = requests.length;
+    const duringIdentityOutage = await socialProviderRoute(makeRequest('admin', true), env, 'twitch', 'insights');
+    assert.equal(duringIdentityOutage.status, 200);
+    payload = await duringIdentityOutage.json();
+    assert.equal(payload.data.diagnostics.appAuth, 'unavailable');
+    assert.equal(payload.data.diagnostics.publicDataTokenSource, 'connected_account');
+    assert.equal(payload.data.diagnostics.status, 'partial');
+    assert.equal(payload.data.live.status, 'not_listed');
+    assert.equal(payload.data.videos.status, 'empty');
+    assert.equal(payload.data.clips.status, 'available');
+    assert.deepEqual(payload.data.followers, { status: 'available', total: 14 });
+    assert.deepEqual(payload.data.subscriptions, { status: 'available', total: 4 });
+    const outageHelixCalls = requests.slice(callsBeforeOutage).filter(call => call.url.hostname === 'api.twitch.tv');
+    assert.equal(outageHelixCalls.length, 5);
+    assert.ok(outageHelixCalls.every(call => call.init.headers.Authorization === `Bearer ${ACCESS}`),
+      'insight-only fallback uses the decrypted, still-unexpired connected-account token');
+    assert.doesNotMatch(JSON.stringify(payload), /private Twitch network detail|stored-user-token|route-secret|server-app-token/);
+    const explicitValidation = await socialProviderRoute(new Request('https://creator.test/api/integrations/twitch/validation', {
+      method: 'POST', headers: { Cookie: 'sanci9517_session=admin-cookie', Origin: 'https://creator.test' }
+    }), env, 'twitch', 'validation');
+    assert.equal(explicitValidation.status, 401,
+      'an explicit connection check stays strict when Twitch cannot validate the token');
   } finally { globalThis.fetch = oldFetch; }
 });
 

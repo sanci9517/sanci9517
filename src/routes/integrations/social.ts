@@ -123,7 +123,9 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       let subscriptionAccess: OptionalScopeAccess = { status: "permission_required" };
       if (scopes.includes(TWITCH_FOLLOWER_READ_SCOPE) || scopes.includes(TWITCH_SUBSCRIPTION_READ_SCOPE)) {
         try {
-          const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
+          const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id, {
+            allowUnexpiredTokenOnValidationNetworkFailure: true
+          });
           if (scopes.includes(TWITCH_FOLLOWER_READ_SCOPE)) followerAccess = { status: "available", accessToken };
           if (scopes.includes(TWITCH_SUBSCRIPTION_READ_SCOPE)) subscriptionAccess = { status: "available", accessToken };
         } catch {

@@ -8,6 +8,10 @@ const REVOKE_URL = "https://id.twitch.tv/oauth2/revoke";
 
 export const TWITCH_OAUTH_STATE_TTL_SECONDS = 600;
 const TWITCH_VALIDATION_TTL_SECONDS = 3600;
+// A transient validation outage must not discard a previously validated
+// connection while its encrypted access token is still within its own expiry.
+// Keep this fallback deliberately short and use it only for read-only insights.
+const TWITCH_VALIDATION_FALLBACK_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const TWITCH_REFRESH_LOCK_SECONDS = 60;
 const TWITCH_REFRESH_WAIT_MS = 250;
 const TWITCH_REFRESH_WAIT_ATTEMPTS = 20;
@@ -139,11 +143,22 @@ export async function createTwitchAuthorizationUrl(
 }
 
 async function validateAccessToken(env: Env, accessToken: string): Promise<ValidateResponse> {
-  const response = await fetch(VALIDATE_URL, {
-    headers: { Authorization: "OAuth " + accessToken }
-  });
+  let response: Response;
+  try {
+    response = await fetch(VALIDATE_URL, {
+      headers: { Authorization: "OAuth " + accessToken },
+      signal: AbortSignal.timeout(4_000)
+    });
+  } catch (cause) {
+    throw new Error(cause instanceof Error && cause.name === "TimeoutError"
+      ? "TWITCH_TOKEN_VALIDATION_TIMEOUT"
+      : "TWITCH_TOKEN_VALIDATION_UNAVAILABLE");
+  }
 
   if (response.status === 401) throw new Error("TWITCH_ACCESS_TOKEN_INVALID");
+  if (response.status === 408 || response.status === 429 || response.status >= 500) {
+    throw new Error("TWITCH_TOKEN_VALIDATION_UNAVAILABLE");
+  }
   if (!response.ok) throw new Error("TWITCH_TOKEN_VALIDATION_FAILED");
 
   const validation = await response.json<ValidateResponse>();
@@ -362,7 +377,7 @@ export async function getValidTwitchAccessToken(
   siteId: string,
   userId: string,
   connectionId: string,
-  options: { forceValidation?: boolean } = {}
+  options: { forceValidation?: boolean; allowUnexpiredTokenOnValidationNetworkFailure?: boolean } = {}
 ): Promise<string> {
   const { encryptionKey, clientId } = requireConfig(env);
   let row = await readConnection(env, siteId, userId, connectionId);
@@ -380,12 +395,28 @@ export async function getValidTwitchAccessToken(
   }
 
   try {
-    const validation = await validateAccessToken(env, accessToken);
-    if (validation.client_id !== clientId || validation.user_id !== row.broadcasterId) {
-      throw new Error("TWITCH_TOKEN_IDENTITY_MISMATCH");
+    try {
+      const validation = await validateAccessToken(env, accessToken);
+      if (validation.client_id !== clientId || validation.user_id !== row.broadcasterId) {
+        throw new Error("TWITCH_TOKEN_IDENTITY_MISMATCH");
+      }
+      await updateValidation(env, siteId, userId, connectionId, validation);
+      return accessToken;
+    } catch (cause) {
+      const transientValidationFailure = cause instanceof Error &&
+        ["TWITCH_TOKEN_VALIDATION_UNAVAILABLE", "TWITCH_TOKEN_VALIDATION_TIMEOUT"].includes(cause.message);
+      const validatedAt = Date.parse(row.lastValidatedAt ?? "");
+      const knownValidatedToken = Number.isFinite(validatedAt) && now - validatedAt >= 0 &&
+        now - validatedAt <= TWITCH_VALIDATION_FALLBACK_MAX_AGE_MS;
+      const stillUnexpired = Number.isFinite(expiresAt) && expiresAt > now + 60_000;
+      if (options.allowUnexpiredTokenOnValidationNetworkFailure && !options.forceValidation &&
+          transientValidationFailure && knownValidatedToken && stillUnexpired) {
+        // Only the read-only insights route opts in. Helix remains the final
+        // authority: a revoked token receives 401 and the UI offers re-consent.
+        return accessToken;
+      }
+      throw cause;
     }
-    await updateValidation(env, siteId, userId, connectionId, validation);
-    return accessToken;
   } catch (err) {
     if (!(err instanceof Error) || err.message !== "TWITCH_ACCESS_TOKEN_INVALID") throw err;
 
