@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204184306-62aae18f",
+  "task": "SANCI-PUBLIC-TWITCH-ARCHIVE",
+  "trigger": "manual",
+  "started_at": "2026-12-04T18:43:06.257Z",
+  "finished_at": "2026-12-04T18:46:16.778Z",
+  "wall_seconds": 191,
+  "paused_seconds": 0,
+  "measured_seconds": 191,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Twitch archive spacing and distinct empty state, verified live",
+  "evidence": [
+    "docs/evidence/sanci-twitch-archive-ui-2026-12-04.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "e9f31cde191aa287c0ab2484cedb19f1a2eb04ec",
+  "finished_revision": "8bc9f7d15f4533a39d0893d29d018d6ad28120d2",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
