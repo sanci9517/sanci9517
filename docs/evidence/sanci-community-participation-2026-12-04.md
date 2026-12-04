@@ -1,0 +1,22 @@
+# SANCI: separate viewer queue and giveaway admin
+2026-12-04 UTC · **UX-GLOBAL.2 / UX-GLOBAL.9: implementation; production activation OPEN.** Does not change the Visual Editor acceptance cursor.
+
+- Site-admin access with same-origin JSON writes; one bounded active game queue and one distinct campaign, in separate live and rehearsal partitions. Rehearsal has synthetic participants only, uses the real rules, and cannot publish.
+- Game: `!kor`, `!kilep`, ordered queue, mark next person called. Contest: `!nyeremeny`, `!visszavon`, separate terms and deadline, close before drawing, audit history, redraw excludes prior selections, separate publication of the exact selected record. There is no fee or purchase flow.
+- Public data contains only the title, rules, time, count, state and, only upon separate publication, winner Twitch login. No participant list, internal IDs, chat logs or private data. Storage accepts no more than 500 distinct records per round; exact chat commands only; receipt de-duplication, stale command ordering and bounded expiration. All flags default off.
+- Runtime working mode: local rehearsal with seed-only credentials and D1 data. Production code can be deployed dormant; no migration, real campaign, chat permission, configuration change or activation is authorized by the code commit. The SQL candidate is in `scripts/pending/0041_community_participation.sql`, outside Wrangler's automatic path. The current reviewed migration registry was not rewritten. Before local or remote DB setup use the correct environment; no additional spend allowed.
+
+## Integration boundary for Codex
+Codex owns Twitch OAuth, verification of signed EventSub delivery, subscription provisioning and status, revocation/reconnect and any provider-specific routes. This change owns the participant state and views, does not edit Twitch integration files, and never automatically provisions or writes to Twitch.
+
+After successful Twitch verification, call the server-only function `acceptVerifiedCommunityChat(env, resolvedDefaultSiteId, event)` in `src/core/community-twitch-bridge.ts`. Payload fields are `broadcasterId`, `chatterId`, `chatterLogin`, `messageId`, `text`, and `occurredAt` in integer epoch milliseconds. Use the verified event's chat message ID, ignore forwarded messages from other Shared Chat broadcasters, do not log payloads, and keep the Twitch acknowledgment and retry mechanics separate. Do not mount this helper directly on a public route. Keep receive-only OAuth grants; do not request chat-write privileges. See Twitch's [EventSub chat reference](https://dev.twitch.tv/docs/eventsub/reference/chat) and [Webhook verification guidance](https://dev.twitch.tv/docs/eventsub/handling-webhook-events/).
+
+## Remaining release gates
+1. Confirm exact provider scopes, selected channel ID, verified signature/idempotent acknowledgment, post-authorization and revocation tests with the Codex integration. No flags are enabled by this code.
+2. Run additive production D1 review (backup, SELECT-only preflight, exact migration hash, capacity and postflight). Enable `COMMUNITY_PARTICIPATION_ENABLED` only after storage verification; `COMMUNITY_CHAT_INGRESS_READY` and `COMMUNITY_TWITCH_BROADCASTER_ID` only after a real verified connection. An admin must explicitly open a live round.
+3. Before any real campaign, confirm the applicable rules and privacy terms, Twitch-login disclosure, retention policy and participant handling; only then set `COMMUNITY_GIVEAWAYS_ENABLED` and `COMMUNITY_RETENTION_ENABLED` as applicable. Cleanup stays off by default. It prunes test/live participation records after 30 days and expired short-lived receipts, scoped and bounded.
+
+## Verification
+- 46 focused tests (real SQLite lifecycle, access contract and public brand regression), 17 plan contract tests, 396 traceability mappings, TypeScript, diff check and Wrangler dry-run passed.
+- Bundled Worker plus local Cloudflare D1: authenticated admin asset and disabled backing route verified. Two full rehearsal workflows ran through the real request handler, including real D1 queries, reject foreign origin, deduplicate a join, FIFO, redraw history, reject a duplicate draw and reject publication of rehearsal data. Public endpoints returned no rehearsal data.
+- The separate older “channel-strip-links” assertion failed identically on the unchanged baseline after previous homepage changes; it was not counted as passing. No physical device or OAuth/live Twitch test was claimed. No remote D1 write.

@@ -13,6 +13,8 @@ import { adminSettingsRoute } from "./routes/admin/settings";
 import { adminScheduleRoute } from "./routes/admin/schedule";
 import { adminScheduleMediaRoute } from "./routes/admin/schedule-media";
 import { adminTwitchScheduleSyncRoute } from "./routes/admin/twitch-schedule-sync";
+import { adminCommunityRoute, communityAdminAccess, communityEnabled, publicCommunityRoute } from "./routes/admin/community-participation";
+import { maintainCommunityRetention } from "./core/community-participation";
 import { adminPagesRoute } from "./routes/admin/pages";
 import { adminEditorRoute } from "./routes/admin/editor";
 import { editorPreferencesRoute } from "./routes/admin/editor-preferences";
@@ -56,6 +58,13 @@ export default {
     }).catch((cause: unknown) => {
       console.error("Forms retention purge failed", cause instanceof Error ? cause.message : "unknown error");
     }));
+    const communityEnv=env as Env & {COMMUNITY_RETENTION_ENABLED?:string};
+    const communitySite=getCanonicalSiteContext().siteId;
+    if(communityEnv.COMMUNITY_RETENTION_ENABLED==="enabled"&&communityEnabled(env,communitySite)){
+      ctx.waitUntil(maintainCommunityRetention(env.DB,communitySite,Date.now()).catch(()=>{
+        console.error("Community retention purge failed");
+      }));
+    }
   },
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -91,6 +100,7 @@ export default {
     if (pathname === "/api/admin/schedule") return adminScheduleRoute(request, env);
     if (pathname === "/api/admin/schedule/media") return adminScheduleMediaRoute(request, env);
     if (pathname === "/api/admin/twitch/schedule-sync") return adminTwitchScheduleSyncRoute(request, env);
+    if (pathname === "/api/admin/community-participation") return adminCommunityRoute(request, env, siteId);
     if (pathname === "/api/admin/link-report") return adminLinkReportRoute(request, env);
     if (pathname === "/api/admin/pages") return adminPagesRoute(request, env, siteId);
     if (pathname === "/api/admin/navigation") return adminNavigationRoute(request, env, siteId);
@@ -105,6 +115,7 @@ export default {
     if (pathname === "/api/public/creator-live") return creatorLiveRoute(request, env, siteId);
     if (pathname === "/api/public/twitch-clips") return publicTwitchClips(request, env, siteId);
     if (pathname === "/api/public/twitch-videos") return publicTwitchVideos(request, env, siteId);
+    if (pathname === "/api/public/community-participation") return publicCommunityRoute(request, env, siteId);
     if (pathname === "/api/public/schedule") return publicScheduleRoute(request, env, siteId);
     if (pathname === "/api/integrations/twitch/diagnostic") return twitchConfigDiagnosticRoute(request, env);
     if (pathname === "/api/integrations") return integrationsOverviewRoute(request, env);
@@ -116,7 +127,22 @@ export default {
     if (pathname === "/admin") {
       const user = await getAuthenticatedUser(request, env);
       if (!user) return Response.redirect(new URL("/admin/login", request.url).toString(), 302);
-      return env.ASSETS.fetch(assetRequest("/admin-home.html", request));
+      if (!communityEnabled(env,siteId) || await communityAdminAccess(request,env,siteId) instanceof Response) {
+        return env.ASSETS.fetch(assetRequest("/admin-home.html", request));
+      }
+      const page = await env.ASSETS.fetch(assetRequest("/admin-home.html", request));
+      return new HTMLRewriter().on('[data-community-module]', {
+        element(element) {
+          element.replace('<a class="nav-item" href="/admin/community" data-nav-label="Közösség közös játék nyereményjáték"><span class="nav-icon" aria-hidden="true">◎</span><span class="nav-text">Közösség</span><span class="nav-tag">Admin</span></a>',{html:true});
+        }
+      }).transform(page);
+    }
+    if (pathname === "/admin/community") {
+      const access=await communityAdminAccess(request,env,siteId);
+      if(access instanceof Response)return access.status===401?Response.redirect(new URL("/admin/login",request.url).toString(),302):access;
+      const page=await env.ASSETS.fetch(assetRequest("/admin-community.html",request));
+      const headers=new Headers(page.headers);headers.set("Cache-Control","private, no-store");headers.set("X-Robots-Tag","noindex, nofollow");
+      return new Response(page.body,{status:page.status,headers});
     }
     if (pathname === "/admin/schedule") {
       const user = await getAuthenticatedUser(request, env);
@@ -159,6 +185,7 @@ export default {
     if (["/admin-media", "/admin-schedule", "/admin-design", "/admin-login", "/admin-home", "/admin-integrations", "/admin-media.html", "/admin-schedule.html", "/admin-forms.html", "/admin-design.html", "/admin-login.html", "/admin-home.html", "/admin-integrations.html", "/admin.html", "/admin/home", "/editor-v2", "/editor-v2/index.html", "/about.html", "/community.html", "/contact.html", "/schedule.html", "/tiktok.html", "/twitch.html", "/vod.html", "/youtube.html"].includes(pathname)) {
       return new Response("Gone", { status: 410 });
     }
+    if (pathname === "/admin-community.html" || pathname === "/admin-community") return new Response("Gone",{status:410});
     const brandEdition=await sanciBrandEdition(request,env,siteId,preview);
     if(brandEdition)return brandEdition;
     // Legacy SANCI-only sections were consolidated into single-purpose pages.

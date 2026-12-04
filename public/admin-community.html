@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow"><title>Közösség | SANCI admin</title>
+<link rel="stylesheet" href="/assets/admin-community.css?v=1">
+<script type="module" src="/assets/admin-community.js?v=1"></script></head>
+<body><a href="#main" class="skip">Ugrás a tartalomra</a><header><nav aria-label="Admin"><a href="/admin">SANCI admin</a><a href="/admin/integrations">Integrációk</a></nav></header>
+<main id="main">
+ <h1>Közösség</h1>
+ <p>A közös kör és a sorsolás két külön lista. Próbakörben csak kitalált nézők vannak, és semmi nem látszik a publikus oldalon.</p>
+ <div class="filters"><label>Program <select id="kind"><option value="game">Közös játék</option><option value="giveaway">Nyereményjáték</option></select></label>
+ <label>Mód <select id="mode"><option value="test">Próba</option><option value="live">Éles</option></select></label></div>
+ <p id="feedback" role="status" aria-live="polite">A kezelő betöltése…</p>
+ <section class="panel" aria-labelledby="round-heading">
+  <h2 id="round-heading">Aktuális program</h2><p id="round-info"></p><p id="rules"></p>
+  <div id="actions" class="actions"></div>
+  <form method="post" id="create" hidden>
+   <h3>Új program vázlata</h3>
+   <label>Név <input name="title" maxlength="100" required></label>
+   <label>Szabályok és részvételi feltételek <textarea name="rules" maxlength="2000" rows="3"></textarea></label>
+   <label>Jelentkezési határidő (a készüléked időzónája) <input name="deadline" type="datetime-local"></label>
+   <button>Vázlat mentése</button>
+  </form>
+ </section>
+ <div class="panels"><section class="panel" aria-labelledby="entries-title"><h2 id="entries-title">Jelentkezők</h2><p id="entry-info"></p><ol id="entries"></ol></section>
+ <section class="panel" aria-labelledby="results-title"><h2 id="results-title">Eredmény és próba</h2><p id="result-info"></p><ol id="draws"></ol>
+  <div id="rehearsal" hidden><label>Próbanéző <select id="slot"><option value="1">Próbanéző 1</option><option value="2">Próbanéző 2</option><option value="3">Próbanéző 3</option><option value="4">Próbanéző 4</option></select></label>
+  <div class="actions"><button type="button" id="join">Próba: jelentkezés</button><button type="button" id="leave">Próba: visszalépés</button></div></div>
+ </section></div>
+</main></body></html>

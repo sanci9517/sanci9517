@@ -11,11 +11,11 @@ PAGES = {"jatekter": "Közös játék", "nyeremenyjatek": "Nyereményjáték", "
 INSTRUCTIONS = {
  "jatekter": (
   "Jössz egy körre?", "Itt találod a nézői köröket, amikor megnyitom őket. Nem kell profinak lenned: az a lényeg, hogy legyen kedvünk együtt játszani.",
-  "Most zárva a jelentkezés", "A következő adás nem jelent automatikusan közös játékot. A chatparancs még nem aktív; a nyitott nézői köröket külön jelzem.",
+  "Most zárva a jelentkezés", "A következő adás nem jelent automatikusan közös játékot. A chatparancsot csak a meghirdetett nézői körökben használhatod.",
   "Megnézem az Adásrendet", "/adasrend/",
   "Így kerülsz sorra", [
     ("Nézd meg, melyik a nézői adás.", "Az Adásrendben külön jelzem, ha lehet csatlakozni. Ott lesz a játék, az időpont és az is, melyik platformról lehet beszállni."),
-    ("Jelentkezz, amikor megnyitom.", "A tervezett megoldás: élőben a Twitch chatbe írd be, hogy !kor. Egy Twitch-fiók egyszer kerülhet a sorba. Külön webes bejelentkezés nem kell."),
+    ("Jelentkezz, amikor megnyitom.", "Amikor itt nyitva látod a jelentkezést, a Twitch-chatben a !kor paranccsal állhatsz sorba. Egy Twitch-fiókkal egyszer jelentkezhetsz."),
     ("Várd meg, amíg szólok.", "Ha rád kerül a sor, a chaten jelzem, hogyan lépj be a játékba. A tervezett !kilep paranccsal lemondhatod a helyed; így beférhet a következő."),
   ],
   "Milyen körökre számíthatsz?", [
@@ -94,7 +94,7 @@ def update(doc, page):
    <p class="lede">{intro}</p><div class="participate-actions"><a class="btn" href="{target}">{cta}</a>
    <a class="textlink" href="{extra_url}">{extra_label}</a></div>
   </div>
-  <aside class="participate-status"><p class="eyebrow">Jelenlegi állapot</p><p class="participate-state">{status}</p><p>{status_copy}</p></aside>
+  <aside class="participate-status"{' data-community-state="'+('game' if page=='jatekter' else 'giveaway')+'"' if page in ('jatekter','nyeremenyjatek') else ''}><p class="eyebrow">Jelenlegi állapot</p><p class="participate-state">{status}</p><p>{status_copy}</p></aside>
  </div></section>
  <nav class="wrap participate-nav" aria-label="Közösségi programok">{nav}</nav>
  <section class="wrap participate-section" aria-labelledby="lepesek"><p class="eyebrow">01 / Menet</p><h2 id="lepesek">{step_title}</h2><ol class="participate-grid participate-steps">{step_cards}</ol></section>
@@ -105,6 +105,8 @@ def update(doc, page):
  head = doc.xpath("//head")[0]
  if not head.xpath('./link[@href="/assets/sanci-v3/community.css"]'):
   etree.SubElement(head,"link",rel="stylesheet",href="/assets/sanci-v3/community.css")
+ if page in ("jatekter","nyeremenyjatek"):
+  etree.SubElement(head,"script",type="module",src="/assets/sanci-v3/community-participation.js?v=1")
  titles = doc.xpath("//head/title")
  if titles: titles[0].text = PAGES[page] + " | SANCI"
  for node in head.xpath('./meta[@name="description" or @property="og:description"]'):
