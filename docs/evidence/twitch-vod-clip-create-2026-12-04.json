@@ -2,7 +2,7 @@
   "schema": 1,
   "task": "INT-012-twitch-vod-clip-create",
   "date": "2026-12-04",
-  "status": "runtime_changes_uncommitted_ci_and_deploy_pending",
+  "status": "deployed_feature_exact_release_verified_full_editor_ci_pending",
   "base_commit": "7db65c3f2fc4f7dddba5f30d08c679ce6485c817",
   "canonical_plan_sha256_before_append": "479244227c12d5d2946c9d4d54cd845a4b3ae480e8f7f7a320859945f5bc7e1e",
   "feature": {
@@ -28,10 +28,11 @@
     "migration_gate": "PASS npm run test:web013:migration-gate",
     "plan": "PASS canonical 13 files; 17 plan contract tests; 396 traceability mappings; active point audit reports 77.44 / WEB-011 -> 77.44.7.D and NOT_CERTIFIED",
     "git_diff_check": "PASS after canonical plan append and scope-contract correction",
-    "admin_chromium": "BLOCKED locally: setsockopt: Operation not permitted / SIGTRAP before assertions; hosted exact-SHA Editor Core CI pending at record creation",
+    "admin_chromium": "Local run BLOCKED before assertions by Chromium sandbox setsockopt: Operation not permitted / SIGTRAP; hosted exact-SHA run step 9 of Editor Core 47348238855 passed npm run test:integrations including the corrected Admin Chromium regression.",
     "oauth_scope_contract": "PASS: tests/site-ownership-contract.test.js now expects the added channel:manage:clips scope.",
-    "exact_sha_ci": "Editor Core run 47347666648 FAILED at browser step 17 due a strict-mode ambiguous accessible-name selector for the two distinct live/VOD clip duration fields; Twitch Integration Check 47347666589 SUCCESS; production source smoke run 47347666683 still IN_PROGRESS at 2026-12-04T13:50:31Z.",
-    "browser_selector_followup": "Fixed tests/browser/admin-integrations.test.js with exact:true for the existing live-clip duration control; local Chromium remains sandbox-blocked, so hosted CI is needed to verify the test-harness correction."
+    "exact_sha_ci": "PASS for relevant Twitch integration suite: workflow 47348238526 SUCCESS; Editor Core workflow 47348238855 still IN_PROGRESS at unrelated Editor browser layout step 17; full Editor Core not claimed PASS.",
+    "browser_selector_followup": "Fixed tests/browser/admin-integrations.test.js with exact:true for the existing live-clip duration control; local Chromium remains sandbox-blocked, so hosted CI is needed to verify the test-harness correction.",
+    "source_smoke": "PASS: run 47347666683 failed before release, then failed-job rerun after release succeeded on runtime SHA ab886ec51ea762f9de423a30f0e67c81515cb572."
   },
   "production_preflight": {
     "sql": "SELECT name FROM d1_migrations ORDER BY name",
@@ -54,18 +55,28 @@
   },
   "release": {
     "github_branch": "v2/foundation",
-    "runtime_commit": "ab886ec51ea762f9de423a30f0e67c81515cb572 (pushed to v2/foundation; branch head verified)",
-    "exact_sha_ci": "Twitch Integration Check PASS; Editor Core FAIL (test selector); source smoke PENDING",
-    "worker_deployment": "No deployment for the VOD feature visible in Cloudflare list as of 2026-12-04T13:50:31Z; latest visible version f93ee064-9340-48d0-9599-37dc00906c37 (100%) predates this feature",
-    "traffic_100_percent": "VOD feature NOT YET VERIFIED deployed",
-    "health_http": "Direct curl blocked by environment proxy: CONNECT tunnel HTTP 403; hosted exact-SHA source smoke pending",
-    "public_asset_hashes": "PENDING; hosted exact-SHA source smoke pending"
+    "runtime_commit": "ab886ec51ea762f9de423a30f0e67c81515cb572",
+    "latest_branch_head": "27551d403491173894a875ba0719f2fc62bb6ec8 (verified via GitHub API)",
+    "test_only_followup_commit": "27551d403491173894a875ba0719f2fc62bb6ec8",
+    "twitch_integration_check": "47348238526 PASS",
+    "canonical_plan_check": "47348238553 PASS",
+    "active_point_audit": "47348238434 PASS",
+    "editor_core": "47348238855 IN_PROGRESS at unrelated general Editor browser layout step 17; affected Twitch browser integration step 9 PASS",
+    "production_source_smoke": "47347666683 exact runtime SHA PASS after deploy-time rerun; initial attempt failed before deploy",
+    "worker_deployment_id": "92c30535-6c6e-46e5-95d8-4a1920f91175",
+    "worker_version": "8416b17d-9384-4c92-8c9f-3905624bd29d",
+    "worker_traffic": "100%",
+    "health": "Direct GET https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health returned HTTP 200 and service/version JSON",
+    "public_asset_hash": "public/admin-integrations.js SHA-256 189a2be5458513affe8463d16cd5dbbb6f76486795bfd6a2c5df9edbc1d5bb23; direct live bytes matched exact local bytes",
+    "admin_html": "auth-gated; public smoke intentionally does not fetch it anonymously; hosted browser/Admin contract checked it",
+    "deploy_command": "npm run deploy:safe at HEAD 27551d403491173894a875ba0719f2fc62bb6ec8; migration gate PASS; deployment completed despite non-blocking Wrangler log-file EROFS warning"
   },
   "acceptance": {
     "77.44.7.D": "OPEN / NOT CERTIFIED",
     "D-06": "OPEN / NOT CERTIFIED",
     "full_editor": "OPEN / NOT CERTIFIED",
-    "manual_twitch_rescope": "REQUIRED for connected account"
+    "manual_twitch_rescope": "REQUIRED: streamer must accept channel:manage:clips via Twitch reauthorization before VOD clip UI is enabled for the already-connected account."
   },
-  "canonical_plan_sha256_after_append": "38b9c403f6f7919a771a23d0c796629eea483c5f6a008588605c9f3742543009"
+  "canonical_plan_sha256_after_append": "38b9c403f6f7919a771a23d0c796629eea483c5f6a008588605c9f3742543009",
+  "canonical_plan_sha256_after_release_update": "bf6b5ea7765910dffe53e3134933895b10302e4a79d626943a50776d2224045e"
 }

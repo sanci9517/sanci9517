@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261204132842-c129700b",
+  "task": "INT-012",
+  "trigger": "manual",
+  "started_at": "2026-12-04T13:28:42.313Z",
+  "finished_at": "2026-12-04T14:07:36.312Z",
+  "wall_seconds": 2334,
+  "paused_seconds": 919,
+  "measured_seconds": 1415,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Implemented Twitch archive VOD clip creation with owner and duration validation; targeted unit/route and hosted admin browser tests passed; exact source smoke and 100% Worker deployment verified. Full Editor Core CI remains in an unrelated layout step.",
+  "evidence": [
+    "ab886ec51ea762f9de423a30f0e67c81515cb572",
+    "27551d403491173894a875ba0719f2fc62bb6ec8",
+    "docs/evidence/twitch-vod-clip-create-2026-12-04.json"
+  ],
+  "checks": "16-integration-unit-route-files,TypeScript,typecheck,plan-17,traceability-396,deploy-safe,health-200,admin-js-hash-exact,source-smoke-success",
+  "started_revision": "7db65c3f2fc4f7dddba5f30d08c679ce6485c817",
+  "finished_revision": "27551d403491173894a875ba0719f2fc62bb6ec8",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
