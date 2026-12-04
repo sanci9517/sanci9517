@@ -152,6 +152,7 @@ test('Twitch app-auth diagnostics identify missing or rejected Worker secrets wi
     { overrides: { clientSecret: '' }, expected: 'missing_client_secret', expectedDetail: null, fetchStatus: null },
     { overrides: { clientSecret: 'bad secret with spaces' }, expected: 'invalid_configuration', expectedDetail: null, fetchStatus: null },
     { overrides: {}, expected: 'credentials_rejected', expectedDetail: 'http_401', fetchStatus: 401 },
+    { overrides: {}, expected: 'unavailable', expectedDetail: 'http_302', fetchStatus: 302 },
     { overrides: {}, expected: 'rate_limited', expectedDetail: 'http_429', fetchStatus: 429 },
     { overrides: {}, expected: 'unavailable', expectedDetail: 'http_503', fetchStatus: 503 },
     { overrides: {}, expected: 'invalid_response', expectedDetail: 'invalid_json', fetchStatus: 200, invalidJson: true },
@@ -162,9 +163,10 @@ test('Twitch app-auth diagnostics identify missing or rejected Worker secrets wi
   ];
   for (const [index, scenario] of cases.entries()) {
     let tokenCalls = 0;
-    const reader = createTwitchInsightsReader({ fetchImpl: async target => {
+    const reader = createTwitchInsightsReader({ fetchImpl: async (target, init) => {
       const url = new URL(String(target));
       if (url.hostname !== 'id.twitch.tv') throw new Error('Public API should not be called without a valid app token');
+      assert.equal(init.redirect, 'manual', 'OAuth redirects are surfaced without forwarding credentials');
       tokenCalls++;
       if (scenario.timeout) throw Object.assign(new Error('private timeout detail'), { name: 'TimeoutError' });
       if (scenario.cause) {
@@ -506,13 +508,19 @@ test('Twitch public insights fall back to the connected account token when app O
   assert.doesNotMatch(JSON.stringify(result), /Bearer u|access_token|refresh_token|must-not-leak/);
 });
 
-test('Twitch Helix transport and authorization failures remain distinguishable without leaking provider details', async () => {
+test('Twitch Helix transport, redirects and authorization failures remain distinguishable without leaking provider details', async () => {
   const scenarios = [
     { name: 'network', fetch: async target => {
       const url = new URL(String(target));
       if (url.hostname === 'id.twitch.tv') throw new TypeError('oauth-route-secret');
       throw new TypeError('private-upstream-body user-token-secret');
     }, expectedStatus: 'unavailable', expectedDetail: 'network_error' },
+    { name: 'redirect', fetch: async (target, init) => {
+      const url = new URL(String(target));
+      assert.equal(init.redirect, 'manual', 'Helix redirects are never followed with bearer credentials');
+      if (url.hostname === 'id.twitch.tv') throw new TypeError('oauth-route-secret');
+      return new Response('private-redirect-target', { status: 302, headers: { Location: 'https://redirect-secret.invalid/' } });
+    }, expectedStatus: 'unavailable', expectedDetail: 'http_302' },
     { name: 'unauthorized', fetch: async target => {
       const url = new URL(String(target));
       if (url.hostname === 'id.twitch.tv') throw new TypeError('oauth-route-secret');
@@ -530,7 +538,7 @@ test('Twitch Helix transport and authorization failures remain distinguishable w
     });
     assert.deepEqual([result.live.status, result.videos.status, result.clips.status, result.followers.status, result.subscriptions.status],
       Array(5).fill(scenario.expectedStatus));
-    assert.doesNotMatch(JSON.stringify(result), /oauth-route-secret|private-upstream-body|user-token-secret|Bearer u|access_token|refresh_token/);
+    assert.doesNotMatch(JSON.stringify(result), /oauth-route-secret|private-upstream-body|private-redirect-target|redirect-secret|user-token-secret|Bearer u|access_token|refresh_token/);
   }
 });
 

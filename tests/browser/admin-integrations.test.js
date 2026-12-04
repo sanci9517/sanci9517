@@ -165,12 +165,12 @@ test("the integrations admin center scopes actions, status and provider errors w
 
   await page.evaluate(() => { window.__insightsPayload = {
     freshness: "unavailable", observedAt: null,
-    diagnostics: { status: "failed", attemptedAt: "2026-12-03T05:00:00.000Z", appAuth: "unavailable", appAuthFailureDetail: "http_503", metrics: { live: "unavailable", videos: "unavailable", clips: "unavailable", followers: "user_token_unavailable", subscriptions: "user_token_unavailable" } },
+    diagnostics: { status: "failed", attemptedAt: "2026-12-03T05:00:00.000Z", appAuth: "unavailable", appAuthFailureDetail: "http_302", metrics: { live: "unavailable", videos: "unavailable", clips: "unavailable", followers: "user_token_unavailable", subscriptions: "user_token_unavailable" } },
     live: { status: "unavailable" }, videos: { status: "unavailable", items: [] }, clips: { status: "unavailable", items: [] },
     followers: { status: "user_token_unavailable", total: null }, subscriptions: { status: "user_token_unavailable", total: null }
   }; });
   await page.getByRole("button", { name: "Statisztika frissítése" }).click();
-  await page.getByText(/A Twitch OAuth HTTP 503 választ adott/u).waitFor();
+  await page.getByText(/A Twitch OAuth HTTP 302 választ adott/u).waitFor();
   assert.match(await page.locator(".twitch-insights .insights-status").innerText(), /A Twitch-adatok lekérése nem sikerült \(2026/u);
   assert.doesNotMatch(await page.locator(".twitch-insights").innerText(), /route-secret|fixture-secret|app-token|user-token-secret|provider-private-detail/u,
     "only safe status categories are shown; no OAuth secret or upstream body is exposed");

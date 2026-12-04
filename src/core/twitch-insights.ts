@@ -285,7 +285,10 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
       let failureDetail: TwitchAppAuthFailureDetail | null = null;
       try {
         const response = await fetchImpl(TOKEN_URL, {
-          method: "POST", redirect: "error", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          // Read a redirect response for diagnostics, but never follow it with
+          // client credentials. `error` turns a safe HTTP 3xx into an opaque
+          // Worker network TypeError, which hides the provider's actual reply.
+          method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" },
           body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, grant_type: "client_credentials" }),
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
         });
@@ -330,7 +333,9 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
     };
     if (!takeCall()) return fail("rate_limited", "request_budget_exhausted");
     const request = (bearer: string) => fetchImpl(url.toString(), {
-      method: "GET", redirect: "error",
+      // Do not forward a user/app bearer token to a redirect target. Returning
+      // the bounded 3xx status lets diagnostics distinguish it from transport failure.
+      method: "GET", redirect: "manual",
       headers: { "Client-Id": clientId, Authorization: `Bearer ${bearer}` },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
     });

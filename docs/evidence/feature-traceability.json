@@ -156,7 +156,7 @@
     "src/core/site-presentation.ts": "a068bb4ea38e8aeda6bb07415c10022bf52a33715e5520f8646da6611a5dc4f5",
     "src/core/site-scoped-settings.ts": "1c7f00a6928ae656e57af0b405124ca96eb9bce635f1c3607c21b46b44c2219c",
     "src/core/social-integrations.ts": "01e71247cec62402dc07d5374c474857d2a47849e7d6d69fe2ab1b5f2a4df835",
-    "src/core/twitch-insights.ts": "ae1cc9f05e8869e5d04ea53302ebbea78f092e0763982bce3cb64832fb7b4ccd",
+    "src/core/twitch-insights.ts": "9820faebe9f7a924a49d4f2d7e6118688cac2e99f27a3c43bc82269393614e70",
     "src/core/twitch-oauth.ts": "be82f46a7d2ad555dfe5fd3941755bd9a3305b6828789da3b22b704440a036cf",
     "src/core/twitch-site-ownership.ts": "10129f5e9960e075fbd964c187d2508335dcdb38255104e8ce4b186cade063e5",
     "src/index.ts": "d9a202b2ee73669dca546b4256f22958334be67029dc61477fc790dd0be3390a",

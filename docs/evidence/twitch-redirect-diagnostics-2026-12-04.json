@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-04T08:40:00Z",
+  "planCursor": "77.44.7.D",
+  "requirement": "INT-007 Twitch admin insights / upstream failure diagnosis",
+  "title": "Expose Twitch HTTP redirects safely instead of collapsing them into Worker network errors",
+  "finding": {
+    "source": "Owner-provided production screenshots and read-only Worker Observability events",
+    "observed": "The OAuth token request and all five Helix insight requests failed before an HTTP status was visible; sanitized telemetry classified them as network_error.",
+    "previousFetchBehavior": "redirect:error turns 3xx responses into a generic Fetch TypeError in Workers, indistinguishable from transport failure in the current allowlisted diagnostics.",
+    "rootCauseConfirmed": false,
+    "scope": "This change makes a 3xx response observable; it does not claim that Twitch is returning a redirect or that the generic Worker network failure is fixed."
+  },
+  "implementation": {
+    "runtime": [
+      "Use redirect:manual for Twitch OAuth and Helix requests so HTTP status can be classified without following a redirect.",
+      "Never forward app credentials, client secrets, or user bearer tokens to a redirect target.",
+      "Keep upstream bodies and Location URLs out of logs and admin responses; expose only http_3xx status categories."
+    ],
+    "tests": [
+      "OAuth 302 is classified as http_302 and is not followed.",
+      "Helix 302 is classified as http_302 and is not followed with bearer credentials.",
+      "Redirect response bodies and Location values do not appear in returned diagnostics.",
+      "Admin browser fixture renders the safe OAuth HTTP 302 diagnostic."
+    ],
+    "dataSafety": "No D1 write/migration or R2 operation. No new dependency. OAuth token handling and Save/Publish behavior are unchanged."
+  },
+  "productionReadOnlyPreflight": {
+    "api": "Cloudflare D1 query API",
+    "queries": [
+      "SELECT id,name,applied_at FROM d1_migrations ORDER BY id DESC LIMIT 10",
+      "SELECT site_id,status,scopes_json,access_token_expires_at,last_validated_at,updated_at FROM site_twitch_connections WHERE site_id='site-default' LIMIT 1",
+      "PRAGMA quick_check"
+    ],
+    "latestMigration": "0034_editor_components_site_registry.sql",
+    "connection": {
+      "siteId": "site-default",
+      "status": "connected",
+      "grantedScopes": [
+        "channel:manage:schedule",
+        "channel:read:subscriptions",
+        "moderator:read:followers"
+      ],
+      "tokenOrSecretValuesRead": false
+    },
+    "quickCheck": "ok",
+    "writeRows": 0,
+    "changes": 0,
+    "changedDb": false
+  },
+  "checks": {
+    "twitchIntegrationUnitAndRoute": "PASS: npm run test:integrations unit/route stage, 13/13 files",
+    "typecheck": "PASS: npm run typecheck",
+    "migrationSafetyGate": "PASS: npm run test:web013:migration-gate",
+    "canonicalPlanContracts": "PASS: 17/17",
+    "featureTraceability": "PASS: 396/396 mappings; generated source fingerprint updated for the Twitch core file",
+    "canonicalPlanIntegrity": "PASS: one complete 13-file master and 396 source mappings; functional acceptance remains uncertified",
+    "activePlanCursor": "PASS: 77.44 / WEB-011 -> 77.44.7.D; open and not certified",
+    "javascriptSyntax": "PASS: node --check public/admin-integrations.js and tests/browser/admin-integrations.test.js",
+    "gitDiffCheck": "PASS",
+    "adminBrowser": "BLOCKED locally before assertions: Chromium exited SIGTRAP after setsockopt Operation not permitted in the restricted environment; exact-SHA hosted CI remains required",
+    "wranglerDryRun": {
+      "status": "PASS",
+      "command": "XDG_CONFIG_HOME=/tmp/sanci-xdg npm run deploy:safe -- --dry-run",
+      "wranglerVersion": "4.130.0",
+      "assets": 293,
+      "totalUpload": "867.14 KiB / gzip 211.58 KiB",
+      "exitCode": 0
+    },
+    "hostedCi": "PENDING exact runtime SHA",
+    "productionDeployment": "PENDING"
+  },
+  "release": {
+    "branch": "v2/foundation",
+    "runtimeCommit": "PENDING",
+    "githubFastForward": "PENDING",
+    "cloudflareBuild": "PENDING",
+    "workerVersionAndTraffic": "PENDING",
+    "productionHealthAndAssetSmoke": "PENDING"
+  },
+  "costAndQuota": {
+    "newPaidService": false,
+    "newDependency": false,
+    "newCost": "0 Ft",
+    "d1Writes": 0,
+    "r2Operations": 0
+  },
+  "limitations": [
+    "The previous production logs show generic transport failures, not an HTTP redirect. This safe diagnostic improves the next distinction but does not establish or fix the upstream network root cause by itself.",
+    "The production account remains connected. No credentials were read or impersonated.",
+    "INT-007, 77.44.7.D, D-06, the full D-block, and Visual Editor acceptance remain OPEN / NOT CERTIFIED. Save != Publish."
+  ]
+}
