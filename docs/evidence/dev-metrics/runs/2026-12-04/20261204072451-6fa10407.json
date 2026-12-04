@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204072451-6fa10407",
+  "task": "INT-007_Twitch_PostRelease_Observability",
+  "trigger": "manual",
+  "started_at": "2026-12-04T07:24:51.777Z",
+  "finished_at": "2026-12-04T07:26:01.757Z",
+  "wall_seconds": 70,
+  "paused_seconds": 0,
+  "measured_seconds": 70,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Recorded the corrected post-release safe-telemetry interval and exact current branch, deployment and Editor Core CI states; upstream root cause remains unobserved.",
+  "evidence": [
+    "docs/evidence/twitch-transport-failure-detail-2026-12-04.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "10e03e5a5f65307ed57d647be180c9f2f65471bb",
+  "finished_revision": "10e03e5a5f65307ed57d647be180c9f2f65471bb",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
