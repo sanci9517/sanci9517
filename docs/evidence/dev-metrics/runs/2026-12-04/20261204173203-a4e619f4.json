@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204173203-a4e619f4",
+  "task": "sanci-pc-alignment",
+  "trigger": "manual",
+  "started_at": "2026-12-04T17:32:03.027Z",
+  "finished_at": "2026-12-04T17:36:28.724Z",
+  "wall_seconds": 266,
+  "paused_seconds": 0,
+  "measured_seconds": 266,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "SANCI kezdőlap rács és éles Chrome",
+  "evidence": [
+    "docs/evidence/sanci-home-grid-2026-12-04.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "f55d6c84c55ee132479310ffe4a6499567b84a12",
+  "finished_revision": "b15f840db0608f409aec30fac998668ddff226e1",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
