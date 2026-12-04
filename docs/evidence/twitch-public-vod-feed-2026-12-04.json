@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-04T15:50:00Z",
+  "requirement": "INT-012 Twitch public VOD feed / UX-REF-AVID.2, UX-REF-AVID.5",
+  "planCursor": "77.44.7.D",
+  "status": "implementation_verified_release_pending",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "baseCommit": "69d0a6cb02f2d1d57f6f3b061fb3b3edcd8f7b8c",
+  "feature": {
+    "route": "GET /api/public/twitch-videos",
+    "page": "/twitch/",
+    "providerContract": "https://dev.twitch.tv/docs/api/reference/#get-videos",
+    "behavior": [
+      "The public Twitch page offers an explicit button to load the archive; no Twitch VOD API request starts on page load or animation/scroll.",
+      "The Worker resolves the active, connected, site-owned broadcaster and exactly one public published Twitch page from D1; the visitor cannot submit a broadcaster ID, cursor, or query parameter.",
+      "Read-only Twitch Helix GET /videos uses the existing app OAuth token and requests at most 12 newest archive records. The public projection exposes only validated ID, title, created time, duration, view count, Twitch video link, and optional allowlisted Twitch CDN thumbnail; the page renders at most 6 cards.",
+      "Text is rendered with textContent, links are constructed from numeric Twitch video IDs, thumbnails require an approved HTTPS Twitch CDN host, links open with noopener noreferrer, and provider tokens never enter the response/browser.",
+      "Worker-isolate cache is 5 minutes fresh, stale fallback is capped at 30 minutes, provider errors have a short retry cooldown, per-isolate call budget and concurrency remain bounded, and empty/unavailable/stale states are explicit.",
+      "No new OAuth scope, dependency, D1 schema/migration, user-token access, token persistence, or R2 operation. Only Twitch-publicly-visible archives can appear."
+    ]
+  },
+  "checks": {
+    "twitchReaderRouteAndExistingLiveClipRegression": "PASS: 19/19 tests across twitch-recent-videos, twitch-videos-route, existing twitch-clips, and creator-live route suites.",
+    "integrationsUnitRouteSuite": "PASS: npm run test:integrations unit/route stage 112/112.",
+    "integrationsBrowser": "PASS: tests/browser/admin-integrations.test.js and tests/browser/sanci-twitch-videos.test.js, 2/2 with CHROMIUM_PATH=/usr/bin/chromium. The browser test covers manual request only, desktop/mobile layout, empty/error states, safe text, allowlisted thumbnails, and external Twitch links.",
+    "typecheck": "PASS: npm run typecheck.",
+    "scriptParse": "PASS: node --check public/assets/sanci-twitch-videos.js and public/assets/sanci-v3/release.js.",
+    "migrationSafetyGate": "PASS: npm run test:web013:migration-gate; no migrations applied.",
+    "canonicalPlan": "PASS: scripts/check-canonical-plan.py; one 13-part canonical plan, one active cursor, functional acceptance NOT certified.",
+    "planContract": "PASS: tests/plan-contract.test.py, 17/17.",
+    "traceability": "PASS: 396 source mappings rebuilt and checked; source traceability is not acceptance certification.",
+    "wranglerDryRun": "PASS: npm run deploy:safe -- --dry-run with Wrangler 4.130.0; 389 public assets read, 935.08 KiB (gzip 222.37 KiB), --dry-run exited without deployment.",
+    "diffCheck": "PASS: git diff --check."
+  },
+  "productionD1Preflight": {
+    "provider": "Cloudflare D1 query API",
+    "database": "sanci9517-db",
+    "mode": "SELECT-only",
+    "statements": [
+      "SELECT id,name,applied_at FROM d1_migrations ORDER BY id DESC LIMIT 10",
+      "SELECT type,name,tbl_name FROM sqlite_master WHERE name IN ('site_twitch_connections','pages','sites') ORDER BY type,name"
+    ],
+    "results": [
+      {"rowsRead": 10, "rowsWritten": 0, "changes": 0, "changedDb": false, "latestObservedMigration": "0034_editor_components_site_registry.sql"},
+      {"rowsRead": 190, "rowsWritten": 0, "changes": 0, "changedDb": false, "requiredTablesPresent": ["pages", "site_twitch_connections", "sites"]}
+    ],
+    "schemaChangeRequired": false
+  },
+  "release": {
+    "sourceCommit": null,
+    "normalFastForwardPush": "PENDING",
+    "exactShaGitHubChecks": "PENDING",
+    "productionWorkerDeployment": "PENDING",
+    "productionHealthAndPublicVODFeed": "PENDING",
+    "publicAssetHashes": "PENDING"
+  },
+  "costAndMutation": {
+    "newPaidServicesOrDependencies": 0,
+    "newCost": "0 Ft",
+    "d1WriteOrMigration": false,
+    "r2Operation": false,
+    "savePublishSeparationPreserved": true
+  },
+  "acceptance": "This releases a bounded Twitch public archive feature slice only. INT-012, 77.44.7.D, D-06/D-block, the complete Visual Editor, and full Twitch integration acceptance remain OPEN / NOT CERTIFIED."
+}

@@ -44,7 +44,8 @@ SOCIAL_INTEGRATION_SOURCES = [
  'public/admin-home.html','public/editor-v2/index.html','public/editor-v2/app.js',
  'public/editor-v2/ui/action-catalog.js','public/editor-v2/ui/action-help.js','public/editor-v2/ui/shell.js',
  'src/core/integration-crypto.ts','src/core/social-integrations.ts','src/core/twitch-insights.ts','src/core/twitch-broadcast.ts','src/core/twitch-clips.ts',
- 'src/routes/integrations/social.ts','src/core/twitch-channel-schedule.ts','src/core/auth/admin-tenant-gate.ts','src/index.ts',
+ 'src/core/twitch-recent-videos.ts','src/routes/public/twitch-videos.ts','src/routes/integrations/social.ts','src/core/twitch-channel-schedule.ts','src/core/auth/admin-tenant-gate.ts','src/index.ts',
+ 'public/assets/sanci-twitch-videos.js','public/assets/sanci-v3/release.js','public/assets/sanci-v3/video-wall.css','public/_sanci-v3-pages/twitch.page',
  'src/types/env.ts','scripts/pending/0035_social_provider_integrations.sql','scripts/pending/0036_site_twitch_connections.sql',
  'scripts/d1/review-only-candidates.json','scripts/web013-migration-safety-gate.mjs'
 ]
@@ -52,7 +53,7 @@ SOCIAL_INTEGRATION_TESTS = [
  'tests/integration-crypto.test.js','tests/social-provider-integrations.test.js',
  'tests/social-provider-migration-release.test.js','tests/twitch-site-migration-release.test.js','tests/integrations-admin-contract.test.js',
  'tests/twitch-insights.test.js','tests/twitch-insights-route.test.js','tests/twitch-oauth.test.js','tests/twitch-site-ownership.test.js',
- 'tests/twitch-clips.test.js','tests/twitch-channel-schedule.test.js','tests/twitch-broadcast.test.js','tests/twitch-broadcast-route.test.js',
+ 'tests/twitch-clips.test.js','tests/twitch-recent-videos.test.js','tests/twitch-videos-route.test.js','tests/browser/sanci-twitch-videos.test.js','tests/twitch-channel-schedule.test.js','tests/twitch-broadcast.test.js','tests/twitch-broadcast-route.test.js',
  'tests/browser/admin-integrations.test.js','tests/admin-home-contract.test.js'
 ]
 # Narrow references for requirements whose evidence is outside their module shell.

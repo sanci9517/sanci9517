@@ -14,5 +14,20 @@
 .wall-form{min-width:0;border-top:1px solid #634653;background:#19151c;padding:1rem;overflow-wrap:anywhere}
 .wall-form label{display:grid;gap:.4rem;margin-top:.85rem;font-size:.9rem}.wall-form input,.wall-form select{min-width:0;width:100%;min-height:44px;background:#101014;color:#fff;border:1px solid #644754;border-radius:4px;padding:.55rem .65rem;font:inherit}
 .wall-form [role=status]{min-height:1.25em;color:#ffbbcc;margin-top:.7rem}
+.twitch-vod-shelf{border-top:1px solid #553d49;padding-top:clamp(2rem,5vw,4rem)}
+.twitch-vod-intro{max-width:42rem;color:#c7bac2;line-height:1.7}
+.twitch-vod-status{min-height:1.5em;color:#e5afbfa6}
+.twitch-vod-load{min-height:44px;padding:.7rem 1rem;border:1px solid #795568;border-radius:4px;background:#1a151c;color:#fff4f7;font:inherit;cursor:pointer}
+.twitch-vod-load:hover,.twitch-vod-load:focus-visible{border-color:#ff8297;outline:2px solid #ff8297;outline-offset:3px}
+.twitch-vod-load:disabled{opacity:.6;cursor:wait}
+.twitch-vod-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin-top:1.2rem}
+.twitch-vod-card{min-width:0;overflow:hidden;border:1px solid #553d49;background:#17131a}
+.twitch-vod-thumbnail{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:#100d12}
+.twitch-vod-meta{display:grid;gap:.55rem;padding:1rem;overflow-wrap:anywhere}
+.twitch-vod-date,.twitch-vod-facts{margin:0;color:#d0beca;font-size:.88rem}
+.twitch-vod-title{margin:0;color:#fff;font-size:1.1rem;line-height:1.35}
+.twitch-vod-link{display:inline-flex;align-items:center;min-height:40px;color:#ffc7d4;text-underline-offset:.2em}
+@media(max-width:850px){.twitch-vod-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){.twitch-vod-grid{grid-template-columns:1fr}}
 @media(max-width:850px){.wall-forms{grid-template-columns:1fr}}
 @media(max-width:650px){.wall-spot,.wall-tiktok .wall-spot{grid-template-columns:1fr}.wall-tiktok .wall-art{max-width:min(100%,19rem)}.wall-grid{gap:.4rem}.wall-grid li{padding:.5rem;font-size:.82rem}}

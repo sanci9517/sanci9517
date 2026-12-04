@@ -8,6 +8,7 @@
 import {createRecentClipsReader,type RecentClipsReader} from './twitch-recent-clips';
 import type { Env } from '../types/env';
 import {safeLiveDetailText,safeLiveStartedAt} from '../../public/editor-v2/core/authored-live-content.js';
+import {createRecentVideosReader,type RecentVideosReader} from './twitch-recent-videos';
 
 export const LIVE_FRESH_MS=30_000;
 export const LIVE_STALE_MS=300_000;
@@ -29,7 +30,7 @@ type Sample={observedAt:number;streamStatus:'live'|'not_listed';viewerCount:numb
 export type LiveReading=({state:'fresh'|'stale';observedAt:string;streamStatus:Sample['streamStatus'];viewerCount:number|null}&StreamDetails)|{state:'unavailable';observedAt:null;streamStatus:null;viewerCount:null};
 type CacheEntry={sample:Sample|null;inFlight:boolean;retryAt:number};
 type Token={clientId:string;value:string;expiresAt:number};
-export type CreatorLiveReader={read(env:Credentials,siteId:string,broadcasterId:string):Promise<LiveReading>};
+export type CreatorLiveReader={read(env:Credentials,siteId:string,broadcasterId:string):Promise<LiveReading>} & RecentVideosReader;
 const unavailable=():LiveReading=>({state:'unavailable',observedAt:null,streamStatus:null,viewerCount:null});
 function reading(sample:Sample|null,now:number,stale:boolean):LiveReading{
  if(!sample||now-sample.observedAt>LIVE_STALE_MS||now<sample.observedAt)return unavailable();
@@ -51,7 +52,7 @@ export function createCreatorLiveReader({fetchImpl=globalThis.fetch,now=Date.now
  const entries=new Map<string,CacheEntry>();
  let starts:number[]=[];
  let token:Token|null=null,inFlight=0;
- const tokenLanes={live:{inFlight:false,retryAt:0},clips:{inFlight:false,retryAt:0}};
+ const tokenLanes={live:{inFlight:false,retryAt:0},clips:{inFlight:false,retryAt:0},videos:{inFlight:false,retryAt:0}};
  const takeProviderCall=()=>{
   const time=now();starts=starts.filter(start=>time-start<BUDGET_WINDOW_MS&&time>=start);
   if(starts.length>=LIVE_REQUEST_BUDGET)return false;
@@ -98,7 +99,8 @@ export function createCreatorLiveReader({fetchImpl=globalThis.fetch,now=Date.now
    return {observedAt,streamStatus:'live',viewerCount:stream.viewer_count,...(streamTitle?{streamTitle}:{}),...(streamCategory?{streamCategory}:{}),...(streamStartedAt?{streamStartedAt}:{})};
   }catch{return null;}
  }
- return {...createRecentClipsReader({fetchImpl,now,appToken:(client,secret)=>appToken(client,secret,"clips"),permit:takeProviderCall}),async read(env,siteId,broadcasterId){
+ return {...createRecentClipsReader({fetchImpl,now,appToken:(client,secret)=>appToken(client,secret,"clips"),permit:takeProviderCall}),
+  ...createRecentVideosReader({fetchImpl,now,appToken:(client,secret)=>appToken(client,secret,"videos"),permit:takeProviderCall}),async read(env,siteId,broadcasterId){
   const clientId=env.TWITCH_CLIENT_ID,clientSecret=env.TWITCH_CLIENT_SECRET;
   if(!credential(clientId)||!credential(clientSecret)||!siteId||siteId.length>180||!broadcasterIdPattern.test(broadcasterId))return unavailable();
   const timestamp=now(),key=JSON.stringify([clientId,siteId,broadcasterId]);

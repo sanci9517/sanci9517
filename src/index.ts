@@ -26,6 +26,7 @@ import { publicFormUploadRoute } from "./routes/public/form-uploads";
 import { purgeExpiredFormData } from "./core/forms-retention";
 import { creatorLiveRoute } from "./routes/public/creator-live";
 import { publicTwitchClips } from "./routes/public/twitch-clips";
+import { publicTwitchVideos } from "./routes/public/twitch-videos";
 import { publicScheduleRoute } from "./routes/public/schedule";
 import {
   twitchConfigDiagnosticRoute,
@@ -103,6 +104,7 @@ export default {
     if (pathname === "/api/public/forms/uploads") return publicFormUploadRoute(request, env, siteId);
     if (pathname === "/api/public/creator-live") return creatorLiveRoute(request, env, siteId);
     if (pathname === "/api/public/twitch-clips") return publicTwitchClips(request, env, siteId);
+    if (pathname === "/api/public/twitch-videos") return publicTwitchVideos(request, env, siteId);
     if (pathname === "/api/public/schedule") return publicScheduleRoute(request, env, siteId);
     if (pathname === "/api/integrations/twitch/diagnostic") return twitchConfigDiagnosticRoute(request, env);
     if (pathname === "/api/integrations") return integrationsOverviewRoute(request, env);

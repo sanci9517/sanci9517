@@ -18,6 +18,12 @@
  <div class="wall-head"><p class="eyebrow">SANCI válogatása</p><h2 id="wall-spot-title">Kiemelt klip.</h2></div>
  <div class="wall-spot"><div class="wall-art" data-feature-art><div class="video-box"><video controls playsinline preload="none" poster="/assets/sanci-v3/clip-victory.webp" aria-label="A győztes pillanat"><source src="/media/7541c4a3-5824-4bc7-9dde-01c7c3b9f2fc" type="video/webm"></source></video></div></div><div class="wall-story"><p class="eyebrow" data-feature-label>SANCI válogatása</p><h3 data-feature-title>A kör vége</h3><p data-feature-meta>Fortnite · 0:06</p><a class="textlink" data-feature-link href="https://www.twitch.tv/sanci9517/clip/PuzzledHappyBeanCeilingCat-HB0y02o5Tcs2fMWa">Megnyitom a Twitch felületén</a></div></div>
 </section>
+<section class="wrap section twitch-vod-shelf" data-twitch-vods aria-labelledby="twitch-vod-title">
+ <div class="wall-head"><p class="eyebrow">A csatornáról</p><h2 id="twitch-vod-title">Korábbi adások.</h2><p class="twitch-vod-intro">A Twitch nyilvánosan elérhető archív adásai, közvetlenül a csatornáról.</p></div>
+ <p class="twitch-vod-status" data-vod-status role="status">A lista csak kérésre töltődik be.</p>
+ <button class="twitch-vod-load" type="button" data-vod-load>Adások betöltése</button>
+ <div class="twitch-vod-grid" data-vod-grid hidden></div>
+</section>
 <section class="wrap release-section"><a class="textlink" href="/p/twitch">Twitch: korábbi kiemelések</a></section></main><footer class="footer sanci-foot">
  <div class="wrap foot-base"><span>© SANCI</span><div class="foot-utilities"><a class="" href="/kapcsolat/">Kapcsolat</a><a class="quiet-admin" href="/admin" aria-label="Admin">Admin</a></div></div>
  </footer></body></html>
