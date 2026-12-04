@@ -10,6 +10,7 @@ from shop import update as update_shop
 from discovery import update as update_discovery
 from navigation import TIKTOK_DESCRIPTION, update as update_navigation, update_context
 from editorial import update as update_editorial
+from polish import update as polish_editorial
 SOURCE=Path(sys.argv[1]).resolve()
 ROOT=Path(__file__).resolve().parents[2]
 FILES=ROOT/'public/_sanci-v3-pages'; ASSETS=ROOT/'public/assets/sanci-v3'
@@ -96,6 +97,7 @@ for page in pages:
  update_navigation(doc,page)
  update_editorial(doc,page)
  update_context(doc,page)
+ polish_editorial(doc,page)
  out=FILES/((page or 'home')+'.page');out.parent.mkdir(parents=True,exist_ok=True)
  out.write_bytes(etree.tostring(doc,method='html',encoding='UTF-8',doctype='<!doctype html>'))
 # CSS paths within a directory stay relative. Never include old ICS, mock JSON or test movies.
