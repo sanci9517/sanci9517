@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const read = slug => readFileSync(new URL('../public/_sanci-v3-pages/'+slug+'.page', import.meta.url), 'utf8');
-test('the three homepage channel cards go to real profiles, without replacing the internal navigation', () => {
+test('homepage links lead directly to the real platform profiles', () => {
   const page = read('home');
   const strip = page.match(/<div class="channel-strip-links">(.+?)<\/div>/s)[1];
-  assert.deepEqual([...strip.matchAll(/href="([^"]+)"/g)].map(m=>m[1]), [
+  assert.deepEqual([...strip.matchAll(/<a href="([^"]+)"/g)].map(m=>m[1]), [
     'https://www.twitch.tv/sanci9517',
     'https://www.youtube.com/@sanci9517vod',
-    'https://www.tiktok.com/@sanci9517',
+    'https://www.tiktok.com/@sanci9517twitch',
   ]);
   assert.match(page, /href="\/twitch\/"/);
 });

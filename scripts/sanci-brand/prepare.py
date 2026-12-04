@@ -8,13 +8,13 @@ from lxml import html, etree
 from community import update as update_community
 from shop import update as update_shop
 from discovery import update as update_discovery
+from navigation import TIKTOK_DESCRIPTION, update as update_navigation
 SOURCE=Path(sys.argv[1]).resolve()
 ROOT=Path(__file__).resolve().parents[2]
 FILES=ROOT/'public/_sanci-v3-pages'; ASSETS=ROOT/'public/assets/sanci-v3'
 PUBLIC='https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev'
 T='https://www.twitch.tv/sanci9517'
 YT='https://www.youtube.com/@sanci9517vod'
-TT='https://www.tiktok.com/@sanci9517'
 VICTORY='/media/7541c4a3-5824-4bc7-9dde-01c7c3b9f2fc'
 BASE={'','twitch','youtube','tiktok','videok','adasrend','kozosseg','rolam','musorok','naplo','egyuttmukodes','kapcsolat','shop','merch','jatekter','nyeremenyjatek','huseg'}
 pages=sorted(BASE|{'shop/'+k for k in ('kapucnis','polo','sapka','egerpad','matrica','jelveny','bogre','aszi-pluss')}|{'naplo/'+k for k in ('egy-valtoztatas','harom-masodperc','hearthstone-elso-pakli','indie-elso-este','duo-jelzes')})
@@ -67,7 +67,7 @@ for page in pages:
    tabs=''.join(f'<button id="tab-{k}" role="tab" type="button" aria-controls="{k}" aria-selected="{str(i==0).lower()}" tabindex="{0 if i==0 else -1}">{l}</button>' for i,(k,l,_,_) in enumerate(branches))
    panes=''.join(f'<article id="{k}" role="tabpanel" aria-labelledby="tab-{k}" class="card"'+(' hidden' if i else '')+f'><h2>{l}</h2><p>{d}</p><a class="btn" href="{u}">Megnyitom a YouTube-on</a></article>' for i,(k,l,d,u) in enumerate(branches))
    add(m,section('Vágva és egészben','SANCI / YOUTUBE','<p class="lede">Vágott videók, rövid jelenetek és teljes adások. A videók most a csatornán nézhetők.</p>')+f'<section class="wrap section"><div class="pillset" data-pill role="tablist" aria-label="YouTube videóformátum">{tabs}</div>{panes}<noscript><p><a href="{YT}/shorts">Shorts</a> · <a href="{YT}/streams">Teljes adások</a></p></noscript></section>')
-  else:add(m,section('Egy gyors jelenet','SANCI / TIKTOK',f'<p class="lede">Pár másodperc az adásból. A rövid jeleneteket most közvetlenül a TikTokon találod.</p><a class="btn" href="{TT}">Megnézem a TikTok-profilt</a>'))
+  else:add(m,section('Egy gyors jelenet','SANCI / TIKTOK',f'<p class="lede">{TIKTOK_DESCRIPTION}</p>'))
  if page=='shop' or page.startswith('shop/'):
   for el in doc.xpath('//*[@data-cart-count]/ancestor::a|//form|//noscript|//*[contains(@class,"shop-readiness")]|//*[contains(@class,"shop-price")]'):remove(el)
   for el in doc.xpath('//*[contains(@class,"catalog-bottom")]/span|//*[contains(@class,"shop-disclaimer")]'):remove(el)
@@ -96,6 +96,7 @@ for page in pages:
  update_community(doc,page)
  update_shop(doc,page)
  update_discovery(doc,page)
+ update_navigation(doc,page)
  out=FILES/((page or 'home')+'.page');out.parent.mkdir(parents=True,exist_ok=True)
  out.write_bytes(etree.tostring(doc,method='html',encoding='UTF-8',doctype='<!doctype html>'))
 # CSS paths within a directory stay relative. Never include old ICS, mock JSON or test movies.
@@ -116,6 +117,7 @@ for f in sorted(files):
   before="  menu.addEventListener('toggle',"
   focus="  menu.addEventListener('focusout',e=>{\n   if(menu.open&&e.relatedTarget&&!menu.contains(e.relatedTarget))menu.open=false;\n  });\n"
   if before in signal and "menu.addEventListener('focusout'" not in signal:signal=signal.replace(before,focus+before,1)
+  signal=re.sub(r"^.*menu.addEventListener\('toggle',.*nav-group.*\n", '', signal, flags=re.M)
   dest.write_text(signal)
  else:shutil.copyfile(path,dest)
 print(len(pages),'sanitized pages,',len(files),'referenced design assets')

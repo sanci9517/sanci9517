@@ -6,7 +6,6 @@ if(menu){
   menu.addEventListener('focusout',e=>{
    if(menu.open&&e.relatedTarget&&!menu.contains(e.relatedTarget))menu.open=false;
   });
-  menu.addEventListener('toggle',e=>{if(e.target===menu&&!menu.open)for(const group of qa('.nav-group[open]',menu))group.open=false;});
   document.addEventListener('pointerdown',e=>{if(menu.open&&!menu.contains(e.target))menu.open=false;});
 }
 qa('[data-pill]').forEach(tablist=>{

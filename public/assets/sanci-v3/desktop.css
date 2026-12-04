@@ -1,0 +1,64 @@
+/* One directory, no nested disclosures. Anchor it to the actual Menü control. */
+.mast-v3 .nav-v3{position:relative}
+.mast-v3 .nav-directory{
+ right:0;top:calc(100% + 8px);width:min(418px,calc(100vw - 28px));
+ padding:7px;max-height:min(67vh,28rem);max-height:min(67dvh,28rem);
+ border-color:#564050;border-radius:12px;background:#1f1921;
+ scrollbar-color:#8e5969 #1f1921
+}
+.nav-directory-list{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 6px}
+.nav-directory-list li{min-width:0}
+.mast-v3 .nav-directory .nav-directory-list a{
+ display:flex;align-items:center;justify-content:flex-start;gap:.63rem;
+ min-height:44px;padding:.42rem .65rem;border:1px solid transparent;border-radius:7px;
+ font-size:.88rem;font-weight:650;line-height:1.2;color:#f0e5eb;text-decoration:none;
+ overflow-wrap:anywhere;box-shadow:none
+}
+.mast-v3 .nav-directory-list a:hover{background:#33242e;color:#fff}
+.mast-v3 .nav-directory .nav-directory-list a:is([aria-current],[data-nav-section]){
+ background:#3d2531;border-color:#824352;color:#ffe1e8
+}
+.mast-v3 .nav-directory-list a:focus-visible{outline-offset:-3px}
+.nav-glyph{width:1.13rem;height:1.13rem;flex:none;stroke:currentColor;fill:none;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+.mast-v3 .nav-glyph{color:#eba4b7}
+.mast-v3 .mobile-agenda .nav-glyph{width:.95rem;height:.95rem}
+.mast-v3 .mobile-agenda{gap:.28rem}
+.channel-strip-links>a:focus-visible{outline:2px solid #ffadc0;outline-offset:-3px}
+@media(max-width:540px){
+ .mast-v3 .nav-directory{width:min(264px,calc(100vw - 28px));max-height:64vh;max-height:64dvh}
+ .nav-directory-list{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:350px){.mast-v3 .mobile-agenda .nav-glyph{display:none}}
+@media(min-width:1001px){
+ .mast-v3 .navshell{display:grid;grid-template-columns:1fr auto 1fr;min-height:60px;column-gap:1rem}
+ .mast-v3 .navshell .brand{justify-self:start}
+ .mast-v3 .navtools-v3{justify-self:end}
+ .mast-v3 .primary-v3 a{padding-inline:clamp(.65rem,1.18vw,1.12rem)}
+ .mast-v3 .nav-v3>summary{border:1px solid #55404b;padding-inline:.78rem}
+ .mast-v3 .mainnav a:hover::after{display:none}
+
+ /* Make the next show carry its half of the first PC screen. */
+ [data-page="home"] .studio-signal .signal-inner{
+  grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);
+  gap:clamp(2rem,4vw,4.25rem);min-height:0;padding-block:clamp(2.4rem,4.7vw,4.5rem)
+ }
+ [data-page="home"] .signal-copy h1{font-size:clamp(6.6rem,9.3vw,9.2rem)}
+ [data-page="home"] .signal-right:has(.home-event){width:100%;max-width:560px}
+ [data-page="home"] .home-event.next-card{grid-template-columns:minmax(0,43%) minmax(0,1fr);min-height:230px;border-radius:14px}
+ [data-page="home"] .home-event-copy{padding:clamp(1rem,2vw,1.6rem)}
+ [data-page="home"] .home-event-copy .next-meta{margin-bottom:.55rem}
+ [data-page="home"] .home-event-copy [data-next-title]{overflow-wrap:anywhere}
+ [data-page="home"] .fresh-deck{padding-block:clamp(2.2rem,4.1vw,3.8rem) clamp(2.6rem,5vw,4.7rem)}
+ [data-page="home"] .deck-title h2{font-size:clamp(2.7rem,4.5vw,4.35rem)}
+ [data-page="home"] .deck{grid-template-columns:minmax(0,1.18fr) repeat(2,minmax(0,1fr));align-items:stretch}
+ [data-page="home"] .deck .story{display:flex;flex-direction:column;min-width:0}
+ [data-page="home"] .deck .story>a{display:flex;flex:1;flex-direction:column}
+ [data-page="home"] .deck :is(.story-image,.cover){height:clamp(154px,14.4vw,208px);aspect-ratio:auto}
+ [data-page="home"] .story-image .video-box{height:100%;aspect-ratio:auto}
+ [data-page="home"] .story-image video{object-fit:contain}
+ [data-page="home"] .story-copy{flex:1;display:flex;flex-direction:column}
+ [data-page="home"] .story-copy h3{font-size:clamp(1.35rem,1.8vw,1.85rem)}
+ [data-page="home"] .story-copy .story-cta{margin-top:auto;padding-top:.85rem;align-self:start}
+ [data-page="home"] .brand-grid{min-height:0;padding-block:clamp(2.6rem,5vw,4.7rem);grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr)}
+ [data-page="home"] .channel-strip{grid-template-columns:minmax(0,.85fr) minmax(0,1.6fr)}
+}

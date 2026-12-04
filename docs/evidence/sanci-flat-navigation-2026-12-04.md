@@ -1,0 +1,6 @@
+# SANCI desktop layout and flat navigation
+
+- User corrections: keep the disclosure, remove nested groups, use icons alongside the labels. Desktop retains shortcuts for Adásrend, Videók, Közösség, Rólam. The full 16-link navigation is one list; the old merch teaser and Admin are not promoted to the header. Smaller screens use a one-column scrolling disclosure.
+- The homepage now balances the introduction with a wider upcoming-show card; the three desktop feature cards share media height and bottom alignment. The featured clip has a direct Twitch fallback. No integration, schedule data, Editor page, Admin or database mutation is part of this release.
+- The former TikTok profile returned no account data (provider status 10221). Replaced only public edition profile links with the address supplied by the owner; TikTok returned its matching uniqueId and provider status 0.
+- Validation: 26 focused Node tests passed with the repository TS loader; typecheck passed. Private source regenerated and compared on all 30 navigation surfaces. Chrome verified a 1348px desktop and fixtures for 320, 768, 1024 and 1920px: unclipped page and disclosure, 16 direct links, working Escape and focus restoration. D1 preflight SELECT returned 40 rows with zero changes/writes. Guarded Wrangler dry run passed.

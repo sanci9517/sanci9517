@@ -5,7 +5,7 @@ from lxml import etree, html
 
 TWITCH = "https://www.twitch.tv/sanci9517"
 YOUTUBE = "https://www.youtube.com/@sanci9517vod"
-TIKTOK = "https://www.tiktok.com/@sanci9517"
+TIKTOK = "https://www.tiktok.com/@sanci9517twitch"
 PROFILE = dict(zip(("Twitch", "YouTube", "TikTok"), (TWITCH, YOUTUBE, TIKTOK)))
 PAGES = {"jatekter": "Közös játék", "nyeremenyjatek": "Nyereményjáték", "huseg": "Hűség"}
 INSTRUCTIONS = {
