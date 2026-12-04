@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204191102-9887f94f",
+  "task": "77.44.7.D--EDT-011--layer-drop-positions",
+  "trigger": "manual",
+  "started_at": "2026-12-04T19:11:02.235Z",
+  "finished_at": "2026-12-04T19:14:50.981Z",
+  "wall_seconds": 229,
+  "paused_seconds": 0,
+  "measured_seconds": 229,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Layer positional drop implemented; unit/plan/dry-run PASS, browser and release pending",
+  "evidence": [
+    "docs/evidence/editor-layer-drop-2026-12-04.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "c89eb0110ffc805615ca8f77472874e87bc87fc9",
+  "finished_revision": "5127a35f41b585bc3d9abc5ae07b5814c56c3b62",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
