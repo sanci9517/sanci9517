@@ -16,6 +16,15 @@ test("Editor screenshots are retained only to diagnose a failed check", () => {
   assert.doesNotMatch(uploadStep, /\.apk|\.aab|\.aar|node_modules|dist\//i, "generated build output is never uploaded");
 });
 
+test("Editor Core installs Playwright Chromium before integrations run browser regressions", () => {
+  const chromiumInstall = editorWorkflow.indexOf("- name: Install Chromium for browser regressions");
+  const integrations = editorWorkflow.indexOf("- name: Run Forms schema and route regressions");
+
+  assert.notEqual(chromiumInstall, -1, "the workflow explicitly installs its Playwright browser");
+  assert.notEqual(integrations, -1, "the workflow runs the integration regressions");
+  assert.ok(chromiumInstall < integrations, "the Twitch/Admin browser tests must not start before Chromium is installed");
+});
+
 test("active-plan audit retains only its small text artifact for thirty days", () => {
   const uploadStep = planAuditWorkflow.match(/      - uses: actions\/upload-artifact@v4([\s\S]*?)(?=\n      - |$)/)?.[1];
 
