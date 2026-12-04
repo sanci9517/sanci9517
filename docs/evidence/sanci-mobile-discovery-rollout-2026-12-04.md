@@ -1,0 +1,7 @@
+# SANCI: mobilos navigáció és közösségi felfedezés, 2026-12-04
+
+- UX-REF-AVID.1 és UX-GLOBAL.2 érintett publikus részfeladat, nem az Editor vagy integrációk elfogadása. Közösségen három közvetlen programkártya a Discord előtt; videóoldalon a meglévő kliphez közvetlen Twitch-forrás; a menü billentyűs fókuszváltásnál bezár; az Adásrend hete megosztható, frissítés és Vissza után megmarad, a régi eseményhorgony hétváltáskor lekerül.
+- Typecheck, Brand 11/11, Schedule 52/52 és szerződéstesztek 11/11 PASS, reprodukció a kiadási generátorból bájtra egyezik az érintett két oldalnál és a menükódnál, deploy:safe dry run és SELECT-only D1-preflight 0 írással PASS. Nincs azonosító-, fiók-, integráció-, D1- vagy R2-módosítás, új fizetős szolgáltatás.
+- Böngésző: fókusz távozik a menüből és a menü zár, mobil szélesség 305/375/753 CSS px túlcsordulás nélkül. Hétlapozás, frissítés és Vissza kipróbálva; éles böngészőben november 30. → december 7., frissítés után december 7., mindhárom program célja és közvetlen klipcél látszik.
+- Runtime commit `52c361d2f78697b4d65314a423c19f2dd41ae53c`; Cloudflare build `87732082-c327-44b3-9986-ad12b70e6a5d` sikeres az adott SHA-n; deployment `cea5040e-f78d-4610-9731-6ac248362ce0`, Worker `b269bb24-5c1b-4280-b046-992fd722dff5` 100%.
+- Éles: 30/30 oldal és 3/3 érintett asset pontos bájtegyezéssel, health OK; GitHub F0, Canonical Plan, Twitch Integration Check és Production Worker source smoke PASS, Editor Core az utolsó ellenőrzéskor még futott.
