@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204061004-77e11c39",
+  "task": "INT-007",
+  "trigger": "manual",
+  "started_at": "2026-12-04T06:10:04.345Z",
+  "finished_at": "2026-12-04T06:10:37.134Z",
+  "wall_seconds": 33,
+  "paused_seconds": 0,
+  "measured_seconds": 33,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Verified deployed Twitch admin diagnostics source and production health; authenticated account-specific metrics remain unverified.",
+  "evidence": [
+    "docs/evidence/twitch-public-insights-scope-fallback-2026-12-04.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "ce48ac15a93213361b008fef0ff5a429bf830f4b",
+  "finished_revision": "ce48ac15a93213361b008fef0ff5a429bf830f4b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
