@@ -84,7 +84,7 @@ test("the integrations admin center scopes actions, status and provider errors w
     window.__insightsPayload.diagnostics = { ...window.__insightsPayload.diagnostics, status: "partial", appAuth: "unavailable", appAuthFailureDetail: "network_error", publicDataTokenSource: "connected_account" };
   });
   await page.getByRole("button", { name: "Statisztika frissítése" }).click();
-  await page.getByText("Az élő adatokhoz, VOD-okhoz és klipekhez a csatlakoztatott Twitch-fiók tokenjét próbáltuk használni.").waitFor();
+  await page.getByText("Az élő adat, a VOD-ok és a klipek lekéréséhez a Twitch Helix API-t próbáltuk használni a csatlakoztatott Twitch-fiók tokenjével; ez nem jelenti azt, hogy az adatok lekérése sikerült.").waitFor();
   assert.match(await page.locator(".twitch-insights").innerText(), /1234 néző/u, "usable public metrics remain visible during app OAuth transport failure");
   assert.match(await page.locator(".twitch-insights .insights-status").innerText(), /részben sikerült/u);
 

@@ -289,7 +289,7 @@
         const cause = appAuthMessages[diagnostics.appAuth] || "";
         const authDetail = appAuthFailureMessages[authFailure] || safeHttpFailure;
         const tokenFallback = diagnostics?.publicDataTokenSource === "connected_account"
-          ? "Az élő adatokhoz, VOD-okhoz és klipekhez a csatlakoztatott Twitch-fiók tokenjét próbáltuk használni."
+          ? "Az élő adat, a VOD-ok és a klipek lekéréséhez a Twitch Helix API-t próbáltuk használni a csatlakoztatott Twitch-fiók tokenjével; ez nem jelenti azt, hogy az adatok lekérése sikerült."
           : "";
         const issues = [...(cause ? [cause] : []), ...(authDetail ? [authDetail] : []), ...(tokenFallback ? [tokenFallback] : []), ...failedMetrics];
         const detail = issues.length ? ` ${issues.join(" ")}` : "";
