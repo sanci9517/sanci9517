@@ -1,4 +1,5 @@
 """Public SANCI editorial pass. Kept separate from integrations and checkout."""
+from copy import deepcopy
 from lxml import etree, html
 from navigation import icon
 
@@ -22,6 +23,27 @@ def edit(el, query, value):
  node.text = value
  return node
 
+def add_home_now(doc, main, head):
+ title = one(main, ".//h1[@id='home-title']")
+ signature = deepcopy(one(doc, "//svg[@class='signature']"))
+ signature.set("class", "home-signature")
+ signature.set("aria-hidden", "true")
+ signature.tail = None
+ title[:] = []
+ title.text = None
+ title.append(fragment('<span class="stream-sr">Sanci</span>'))
+ title.append(signature)
+ etree.SubElement(head, "link", rel="stylesheet", href="/assets/sanci-v3/home-now.css?v=1")
+ one(main, "./section[@id='kovetkezo-adas']").addnext(fragment('''<section class="wrap home-block home-now" id="most-sancinal" aria-labelledby="home-now-title">
+ <h2 id="home-now-title">Most Sancinál</h2>
+ <article class="home-now-card">
+  <p class="eyebrow">A naplóból · Vágás</p>
+  <h3>Az első három másodperc</h3>
+  <p>Adás közben egyértelmű, miért jó egy jelenet. A klip nézője viszont nem látta, mi történt előtte. Így adok neki kapaszkodót.</p>
+  <a class="textlink" href="/naplo/harom-masodperc/">Elolvasom a Naplóban <span aria-hidden="true">↗</span></a>
+ </article>
+ </section>'''))
+
 def update(doc, page):
  if page not in PAGES:
   return
@@ -30,6 +52,7 @@ def update(doc, page):
  main = one(doc, "//main")
  main.set("data-editorial-pass", page or "home")
  if page == "":
+  add_home_now(doc, main, head)
   intro = one(main, ".//p[@class='signal-intro']")
   intro.text = "Fortnite, Hearthstone és bármi, amiről azt hiszem, belefér még egy kör."
   for (internal, _, name, _), node in zip(CHANNELS[1:],main.xpath(".//article[@data-featured-platform]")):

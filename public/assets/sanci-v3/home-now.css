@@ -1,0 +1,38 @@
+/* Home only: the existing handwritten brand mark and a single editorial pick. */
+#main.home-core #home-title { position: relative; }
+#main.home-core .home-signature {
+ display: block;
+ width: clamp(200px, 42vw, 390px);
+ max-width: 100%;
+ height: auto;
+ margin: 0 auto;
+ overflow: visible;
+}
+.home-signature path {
+ fill: none;
+ stroke: #f7f3f5;
+ stroke-width: 5;
+ stroke-linecap: round;
+ stroke-linejoin: round;
+}
+.home-signature .ink-swash { stroke: var(--accent, #fa536c); stroke-width: 3.5; }
+@media (prefers-reduced-motion: no-preference) {
+ .home-signature path { stroke-dasharray: 1; animation: sanci-home-ink .48s ease-out .12s both; }
+ .home-signature .ink-anci { animation-delay: .5s; animation-duration: .85s; }
+ .home-signature .ink-dot { animation-delay: 1.28s; animation-duration: .12s; }
+ #main.home-core .home-signature .ink-swash { animation-delay: 1.4s; animation-duration: .38s; }
+}
+@keyframes sanci-home-ink { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.home-now-card {
+ box-sizing: border-box;
+ width: min(100%, 42rem);
+ margin-inline: auto;
+ padding: clamp(1.2rem, 3.2vw, 2.4rem);
+ border: 1px solid var(--line, #39343e);
+ border-top-color: var(--accent, #fa536c);
+ border-radius: 1.15rem;
+ background: radial-gradient(ellipse at 50% 0, rgb(250 83 108 / .08), transparent 70%), var(--panel, #1a1921);
+ text-align: center;
+}
+.home-now-card h3 { margin: .45rem 0; font: 750 clamp(1.3rem, 2.4vw, 1.9rem)/1.15 var(--display, system-ui); }
+.home-now-card p:not(.eyebrow) { max-width: 46ch; margin: 0 auto .85rem; color: var(--muted, #c0bbc4); }

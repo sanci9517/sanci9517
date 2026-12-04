@@ -9,7 +9,7 @@ test('home stays centered around a real schedule, two honest channel highlights 
  assert.match(area,/id="kiemelesek".*?data-featured-platform="youtube".*?data-featured-platform="tiktok"/s);
  assert.match(area,/id="szponzoracios-sav".*?Szponzoráció.*?href="\/egyuttmukodes\/"/s);
  assert.doesNotMatch(area,/<(?:video|iframe)\b|kiemelt-klip|class="brand-board"|\/videok\//);
- assert.equal((area.match(/<section\b/g)||[]).length,4);
+ assert.equal((area.match(/<section\b/g)||[]).length,5);
  assert.match(home,/data-header-live="" data-stream-state="unknown" role="status"/);
  assert.match(home,/name="description" content="A következő Twitch-adás/);
  assert.match(read('adasrend'), /href="\/twitch\/" class="btn" data-next-link/);
