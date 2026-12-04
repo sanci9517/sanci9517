@@ -433,3 +433,45 @@ test('concurrent sites share one Twitch app credential request without sharing t
   assert.equal(siteA.live.viewerCount, 7);
   assert.equal(siteB.live.viewerCount, 19);
 });
+
+
+test('Twitch public insights fall back to the connected account token when app OAuth transport fails', async () => {
+  const apiCalls = [];
+  const reader = createTwitchInsightsReader({ fetchImpl: async (target, init) => {
+    const url = new URL(String(target));
+    if (url.hostname === 'id.twitch.tv') throw new TypeError('simulated network failure must not escape');
+    assert.equal(url.hostname, 'api.twitch.tv');
+    assert.equal(init.headers.Authorization, 'Bearer u', 'the connected token authorizes public metrics without appearing in diagnostics');
+    apiCalls.push(url.pathname);
+    if (url.pathname.endsWith('/streams')) return response({ data: [{ user_id: '0', type: 'live', viewer_count: 7, title: 'Élő', game_name: 'Just Chatting', started_at: '2026-12-04T02:00:00Z' }] });
+    if (url.pathname.endsWith('/videos')) return response({ data: [{ id: '42', user_id: '0', title: 'VOD', view_count: 19, created_at: '2026-12-04T01:00:00Z', duration: '1h' }] });
+    if (url.pathname.endsWith('/clips')) return response({ data: [{ id: 'safe-clip-42', broadcaster_id: '0', title: 'Klip', view_count: 3, created_at: '2026-12-04T01:30:00Z', duration: 9, thumbnail_url: 'https://clips-media-assets2.twitch.tv/thumb.jpg' }] });
+    if (url.pathname.endsWith('/followers')) return response({ total: 25, data: [{ user_id: 'must-not-leak' }] });
+    if (url.pathname.endsWith('/subscriptions')) return response({ total: 8, data: [{ user_id: 'must-not-leak' }] });
+    throw new Error('Unexpected request');
+  } });
+  const result = await reader.read(input({ siteId: 'connected-account-fallback' }));
+  assert.equal(result.diagnostics.status, 'partial', 'data is usable while app-auth degradation remains visible');
+  assert.equal(result.diagnostics.appAuth, 'unavailable');
+  assert.equal(result.diagnostics.appAuthFailureDetail, 'network_error');
+  assert.equal(result.diagnostics.publicDataTokenSource, 'connected_account');
+  assert.equal(result.live.viewerCount, 7);
+  assert.equal(result.videos.viewsTotal, 19);
+  assert.equal(result.clips.viewsTotal, 3);
+  assert.equal(result.followers.total, 25);
+  assert.equal(result.subscriptions.total, 8);
+  assert.deepEqual(apiCalls, ['/helix/streams', '/helix/videos', '/helix/clips', '/helix/channels/followers', '/helix/subscriptions']);
+  assert.doesNotMatch(JSON.stringify(result), /Bearer u|access_token|refresh_token|must-not-leak/);
+});
+
+test('missing Twitch app auth and missing scoped account token keeps public data unavailable', async () => {
+  const reader = createTwitchInsightsReader({ fetchImpl: async target => {
+    assert.equal(new URL(String(target)).hostname, 'id.twitch.tv');
+    throw new TypeError('simulated network failure');
+  } });
+  const result = await reader.read(input({ siteId: 'no-fallback-token',
+    followerAccess: { status: 'permission_required' }, subscriptionAccess: { status: 'permission_required' } }));
+  assert.equal(result.diagnostics.publicDataTokenSource, 'unavailable');
+  assert.equal(result.diagnostics.status, 'failed');
+  assert.equal(result.live.status, 'unavailable');
+});

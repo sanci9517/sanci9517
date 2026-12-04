@@ -47,13 +47,20 @@
     ident.append(element("h2", "provider-name", definition.name));
     ident.lastChild.id = `${provider}-title`;
     head.append(ident);
-    const active = Boolean(connection?.connected);
-    const pill = element("span", `pill ${active ? "connected" : !configured || !schemaReady ? "warn" : ""}`, active ? "Kapcsolva" : !schemaReady ? "Tárolásra vár" : !configured ? "Beállításra vár" : "Nincs kapcsolat");
+    const connected = Boolean(connection?.connected);
+    const expiresAt = provider === "twitch" && connected ? Date.parse(connection?.accessTokenExpiresAt || "") : Number.POSITIVE_INFINITY;
+    const tokenExpired = provider === "twitch" && connected && (!Number.isFinite(expiresAt) || expiresAt <= Date.now());
+    const active = connected && !tokenExpired;
+    const pill = element("span", `pill ${active ? "connected" : !configured || !schemaReady ? "warn" : ""}`, tokenExpired ? "Újraengedélyezés szükséges" : active ? "Kapcsolva" : !schemaReady ? "Tárolásra vár" : !configured ? "Beállításra vár" : "Nincs kapcsolat");
     head.append(pill);
     card.append(head);
 
     const account = element("div", "account");
-    if (active) {
+    if (tokenExpired) {
+      account.append(element("strong", "", connection.account?.name || "Kapcsolt fiók"));
+      account.append(element("span", "", "A Twitch hozzáférési token lejárt vagy az érvényességi ideje nem igazolható. Engedélyezd újra a kapcsolatot."));
+      account.append(element("span", "", escapeDate(connection.lastValidatedAt)));
+    } else if (active) {
       account.append(element("strong", "", connection.account?.name || "Kapcsolt fiók"));
       account.append(element("span", "", escapeDate(connection.lastValidatedAt)));
     } else if (!schemaReady && provider !== "twitch") account.textContent = "A titkos token-tárolási séma telepítése szükséges.";
@@ -64,7 +71,7 @@
     const scopes = element("div", "scopes");
     scopes.append(element("strong", "", active ? "Engedélyezett hozzáférés" : "Kért OAuth-jogosultságok"));
     const granted = Array.isArray(connection?.scopes) ? connection.scopes : [];
-    const visibleScopes = active ? granted : Array.isArray(requestedScopes) ? requestedScopes : [];
+    const visibleScopes = connected ? granted : Array.isArray(requestedScopes) ? requestedScopes : [];
     const description = element("p", "card-help", active ? "A provider által visszaadott, elmentett jogosultságok." : definition.permissions);
     scopes.append(description);
     const scopeList = element("ul");
@@ -80,7 +87,7 @@
 
     const actions = element("div", "card-actions");
     if (configured && schemaReady && !active) {
-      const connect = element("a", "action primary", "Fiók csatlakoztatása");
+      const connect = element("a", "action primary", tokenExpired ? "Twitch-kapcsolat újraengedélyezése" : "Fiók csatlakoztatása");
       connect.href = `/api/integrations/${provider}/connect`;
       actions.append(connect);
     }
@@ -265,7 +272,10 @@
       if (diagnostics && diagnostics.status !== "ok") {
         const cause = appAuthMessages[diagnostics.appAuth] || "";
         const authDetail = appAuthFailureMessages[authFailure] || safeHttpFailure;
-        const issues = [...(cause ? [cause] : []), ...(authDetail ? [authDetail] : []), ...failedMetrics];
+        const tokenFallback = diagnostics?.publicDataTokenSource === "connected_account"
+          ? "Az élő adatokat, VOD-okat és klipeket a csatlakoztatott Twitch-fiók tokenjével olvastuk."
+          : "";
+        const issues = [...(cause ? [cause] : []), ...(authDetail ? [authDetail] : []), ...(tokenFallback ? [tokenFallback] : []), ...failedMetrics];
         const detail = issues.length ? ` ${issues.join(" ")}` : "";
         statusText.textContent = data?.freshness === "stale"
           ? `Az adatfrissítés nem volt teljes (${attemptedWhen}). A korábbi adatok jelennek meg (${when}).${detail}`

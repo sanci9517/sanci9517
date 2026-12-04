@@ -32,7 +32,7 @@ test("the integrations admin center scopes actions, status and provider errors w
       if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
         { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "moderator:read:followers", "channel:read:subscriptions"], connection: {
           connected: true, status: "connected", account: { id: "channel", name: "<img src=x onerror=alert(1)>" },
-          scopes: ["channel:manage:schedule"], lastValidatedAt: "2026-12-03T03:00:00.000Z" } },
+          scopes: ["channel:manage:schedule"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: "2026-12-05T00:00:00.000Z" } },
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
@@ -80,6 +80,13 @@ test("the integrations admin center scopes actions, status and provider errors w
     "initial insight rendering uses the normal cache-friendly read");
   assert.equal(await page.locator("#providers svg").count(), 0, "provider text is never interpreted as markup");
   assert.equal(await page.locator('a[href="https://www.twitch.tv/videos/123456789"]').getAttribute("rel"), "noopener noreferrer");
+  await page.evaluate(() => {
+    window.__insightsPayload.diagnostics = { ...window.__insightsPayload.diagnostics, status: "partial", appAuth: "unavailable", appAuthFailureDetail: "network_error", publicDataTokenSource: "connected_account" };
+  });
+  await page.getByRole("button", { name: "Statisztika frissítése" }).click();
+  await page.getByText("Az élő adatokat, VOD-okat és klipeket a csatlakoztatott Twitch-fiók tokenjével olvastuk.").waitFor();
+  assert.match(await page.locator(".twitch-insights").innerText(), /1234 néző/u, "usable public metrics remain visible during app OAuth transport failure");
+  assert.match(await page.locator(".twitch-insights .insights-status").innerText(), /részben sikerült/u);
   assert.match(await page.locator("#providers").innerText(), /Tárolásra vár/);
   assert.match(await page.locator("#providers").innerText(), /INTEGRATIONS_TOKEN_ENCRYPTION_KEY/);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

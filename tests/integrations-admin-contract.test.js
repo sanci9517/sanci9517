@@ -44,7 +44,7 @@ test("the integrations center is a protected admin entry with all provider actio
 });
 
 test("the admin surface discloses requested and granted scopes without rendering or requesting token values", () => {
-  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261203-twitch-insights-5" defer><\/script>/,
+  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261204-twitch-insights-6" defer><\/script>/,
     "diagnostic UI must bypass the stale JS URL cached by the previous admin release");
   for (const id of ["twitch", "youtube", "tiktok"]) assert.match(page, new RegExp(`id="${id}Redirect"`));
   assert.match(page, /TWITCH_CLIENT_SECRET/);
@@ -52,6 +52,10 @@ test("the admin surface discloses requested and granted scopes without rendering
   assert.match(page, /TIKTOK_CLIENT_SECRET/);
   assert.match(page, /INTEGRATIONS_TOKEN_ENCRYPTION_KEY/);
   assert.match(ui, /requestedScopes/);
+  assert.match(ui, /accessTokenExpiresAt/);
+  assert.match(ui, /Újraengedélyezés szükséges/);
+  assert.match(ui, /Twitch hozzáférési token lejárt/);
+  assert.match(ui, /publicDataTokenSource === "connected_account"/);
   assert.match(ui, /Engedélyezett hozzáférés/);
   assert.match(ui, /Kért OAuth-jogosultságok/);
   assert.match(ui, /A tokenértékeket a felület nem kapja meg/);
