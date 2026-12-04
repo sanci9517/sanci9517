@@ -6,6 +6,7 @@ from pathlib import Path
 import re, shutil, sys
 from lxml import html, etree
 from community import update as update_community
+from shop import update as update_shop
 SOURCE=Path(sys.argv[1]).resolve()
 ROOT=Path(__file__).resolve().parents[2]
 FILES=ROOT/'public/_sanci-v3-pages'; ASSETS=ROOT/'public/assets/sanci-v3'
@@ -43,7 +44,9 @@ for page in pages:
    parent=el.getparent();idx=parent.index(el);remove(el)
    parent.insert(idx,frag('<section id="szponzoracios-sav" class="wrap route-note"><p class="eyebrow">Márkáknak</p><h2>Dolgozzunk együtt.</h2><a class="textlink" href="/egyuttmukodes/">Együttműködés</a></section>')[0])
  if page=='adasrend':
-  for el in doc.xpath('//noscript'):el.text='Az adásrend frissítéséhez JavaScript szükséges. Az adásokat a Twitch csatornán is megtalálod.'
+  for el in doc.xpath('//noscript'):
+   for child in list(el):remove(child)
+   el.text='Az itteni adásrendhez JavaScript szükséges. ' ; add(el,f'<a class="textlink" href="{T}/schedule">Twitch-menetrend megnyitása</a>')
   for el in doc.xpath('//*[contains(@class,"agenda-records")]|//*[contains(@class,"preview-note")]'):remove(el)
   d=doc.xpath('//*[@id="agenda-detail"]')[0];d.clear();d.set('id','agenda-detail');d.set('aria-live','polite');d.text='Az aktuális adásrend betöltése…'
   add(doc.xpath('//*[@id="kovetkezo-adas"]//div[contains(@class,"actions")]')[0],'<button type="button" class="btn ghost" data-release-ics hidden>Naptárba mentem</button>')
@@ -90,6 +93,7 @@ for page in pages:
   etree.SubElement(head,'script',type='module',src='/assets/sanci-v3/release.js')
  etree.SubElement(head,'link',rel='stylesheet',href='/assets/sanci-v3/release.css')
  update_community(doc,page)
+ update_shop(doc,page)
  out=FILES/((page or 'home')+'.page');out.parent.mkdir(parents=True,exist_ok=True)
  out.write_bytes(etree.tostring(doc,method='html',encoding='UTF-8',doctype='<!doctype html>'))
 # CSS paths within a directory stay relative. Never include old ICS, mock JSON or test movies.

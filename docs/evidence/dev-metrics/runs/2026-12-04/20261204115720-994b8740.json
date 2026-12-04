@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204115720-994b8740",
+  "task": "SANCI-PUBLIC-SHOP",
+  "trigger": "manual",
+  "started_at": "2026-12-04T11:57:20.413Z",
+  "finished_at": "2026-12-04T12:00:01.580Z",
+  "wall_seconds": 161,
+  "paused_seconds": 0,
+  "measured_seconds": 161,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Shop látványkatalógus, Twitch-jelentkezési terv, Adásrend és live-jelzés; a kiadás külön ellenőrzendő.",
+  "evidence": [
+    "tests/sanci-shop-release.test.js"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "fb61cc0e211685d4a66ae6025afa58a716d22404",
+  "finished_revision": "fb61cc0e211685d4a66ae6025afa58a716d22404",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

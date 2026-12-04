@@ -11,12 +11,12 @@ PAGES = {"jatekter": "Közös játék", "nyeremenyjatek": "Nyereményjáték", "
 INSTRUCTIONS = {
  "jatekter": (
   "Jössz egy körre?", "Itt találod a nézői köröket, amikor megnyitom őket. Nem kell profinak lenned: az a lényeg, hogy legyen kedvünk együtt játszani.",
-  "Most zárva a jelentkezés", "A következő adás még nem jelent automatikusan közös játékot. A nézői kört külön jelzem az Adásrendben.",
+  "Most zárva a jelentkezés", "A következő adás nem jelent automatikusan közös játékot. A chatparancs még nem aktív; a nyitott nézői köröket külön jelzem.",
   "Megnézem az Adásrendet", "/adasrend/",
   "Így kerülsz sorra", [
     ("Nézd meg, melyik a nézői adás.", "Az Adásrendben külön jelzem, ha lehet csatlakozni. Ott lesz a játék, az időpont és az is, melyik platformról lehet beszállni."),
-    ("Jelentkezz, amikor megnyitom.", "Élőben elmondom, hogyan lehet csatlakozni. Egy névvel egyszer jelentkezz, és maradj elérhető a Twitch chaten."),
-    ("Várd meg, amíg szólok.", "Amikor rád kerül a sor, a chaten szólok, hogyan lépj be. Ha közben menned kell, jelezd, hogy a következő be tudjon állni."),
+    ("Jelentkezz, amikor megnyitom.", "A tervezett megoldás: élőben a Twitch chatbe írd be, hogy !kor. Egy Twitch-fiók egyszer kerülhet a sorba. Külön webes bejelentkezés nem kell."),
+    ("Várd meg, amíg szólok.", "Ha rád kerül a sor, a chaten jelzem, hogyan lépj be a játékba. A tervezett !kilep paranccsal lemondhatod a helyed; így beférhet a következő."),
   ],
   "Milyen körökre számíthatsz?", [
     ("Csapatban", "Duo, squad vagy más kooperatív játék. Előre szólok, melyik játék kell hozzá, és hogy működik-e a keresztplatformos csatlakozás."),

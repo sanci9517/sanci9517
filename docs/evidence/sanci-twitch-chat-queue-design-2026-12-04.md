@@ -1,0 +1,9 @@
+# Közös játék: belépés közvetlenül a Twitch chaten
+
+**Státusz: jóváhagyásra váró működési terv, nem éles integráció.** UX-GLOBAL.2 részfeladat. A jelenlegi SANCI Twitch-kapcsolat adásadatokat kezel; a meglévő OAuth-kérés nem ad chates eseményolvasást, nincs üzenet-EventSub végpont, és nincs éles várólista.
+
+- A moderátor az Adminban megnyit egy nézői kört: játék, platform, létszám, zárás. Élő adásban a néző `!kor` paranccsal áll sorba, `!kilep` paranccsal lemondhatja. Nincs külön webes nézői fiók. Egy Twitch-fiók körönként egyszer szerepel. Teltháznál FIFO várólista; moderátor léptet, kivesz vagy lezár. A lezárás nem törli a résztvevőket; a következő kör külön sor. Nem sorsolás vagy nyereményjáték.
+- A publikus oldal az aktív állapotot és a név nélküli létszámot mutatja. A Twitch-neveket csak az adás moderátorai kezelik az Adminban. Első teszten ne legyen automatikus chatválasz, nem kell hozzá chatírási jog. Ne tároljunk teljes üzeneteket, csak a szükséges kör-, Twitch- és eseményazonosítókat, rövid megőrzéssel.
+- A Worker az aláírt `channel.chat.message` v1 webhookot fogadja. App token mellett a bot-fiók `user:read:chat` és `user:bot` engedélye szükséges; a csatornatulajdonos `channel:bot` engedélye vagy moderátor bot kell. Az állapot/jogosultság megszűnésekor a rendszer lezárja a belépést és jelez az Adminban, de a sort megőrzi.
+- Megvalósítási kapu: EventSub-aláírás és időablak ellenőrzése nyers adattal, hitelesített challenge, csatorna és subscription kötése, idegen Shared Chat források kizárása, üzenet- és felhasználó-deduplikáció, atomi létszámkorlát. Tesztelendő: zárt kör, duplikált esemény és jelentkezés, párhuzamos utolsó hely, kilépés, új kör, kihagyott vagy visszavont webhook.
+- Elsődleges források: [Twitch chat jogosultságok](https://dev.twitch.tv/docs/chat/authenticating/), [Twitch EventSub webhookok](https://dev.twitch.tv/docs/eventsub/handling-webhook-events/).

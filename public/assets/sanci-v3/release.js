@@ -71,7 +71,7 @@ function renderFeature(event,error=false){
 async function refreshFeature(){
  if(!nextCard||nextInProgress||document.hidden)return;
  nextInProgress=true;
- try{const events=await scheduleQuery({mode:'next',statuses:'scheduled,live',platforms:'Twitch'});const e=events.find(i=>i.start>Date.now())||null;if(e?.id!==featured?.id||e?.start!==featured?.start||!e)renderFeature(e);}
+ try{const events=await scheduleQuery({mode:'next',statuses:'scheduled,live',platforms:'Twitch'});const e=events.find(i=>i.start>Date.now())||null;if(!e||!featured||Object.keys(e).some(key=>e[key]!==featured[key]))renderFeature(e);}
  catch{if(!featured||featured.start<=Date.now())renderFeature(null,true);}
  finally{nextInProgress=false;}
 }
@@ -147,14 +147,16 @@ if(overview){
 }
 const primary=$('[data-primary-action]'), badge=$('[data-release-live]');
 if(primary||badge){
- let reading=false,publishedNode=null,timer;
+ let reading=false,publishedNode=null,refreshTimer,expiryTimer;
+ const liveFreshMs=30000, failedRetryMs=30000;
  const paint=status=>{
   if(primary){primary.textContent=status==='live'?'Nézem az élő adást':'Megnézek egy klipet';primary.href=status==='live'?channel:'#kiemelt-klip';}
   if(badge)badge.textContent=status==='live'?'Élő most':status==='not_listed'?'Most nincs nyilvános élő adás.':'Az élő állapot nem ellenőrizhető.';
  };
  const status=async()=>{
   if(reading||document.hidden)return;
-  reading=true;
+  reading=true;clearTimeout(refreshTimer);
+  let delay=failedRetryMs;
   try{
    if(!publishedNode){
     const p=await fetchData('/api/public/pages?slug=twitch');
@@ -165,11 +167,21 @@ if(primary||badge){
    const q=new URLSearchParams({slug:'twitch',node:publishedNode,device});
    const data=await fetchData('/api/public/creator-live?'+q,{'X-Creator-Live-Refresh':'1'});
    const age=Date.now()-Date.parse(data?.observedAt);
-   if(data?.stale||!Number.isFinite(age)||age < -5000||age>=30000)throw Error('stale');
-   paint(data.streamStatus);clearTimeout(timer);timer=setTimeout(()=>paint('unknown'),Math.max(1,30000-age));
-  }catch{paint('unknown');publishedNode=null;}finally{reading=false;}
+   if(data?.state!=='fresh'||!['live','not_listed'].includes(data.streamStatus)||!Number.isFinite(age)||age < -5000||age>=liveFreshMs)throw Error('stale');
+   if(document.hidden)return;
+   paint(data.streamStatus);clearTimeout(expiryTimer);
+   // Request the next sample just after the provider cache expires. Only
+   // allow a short grace while it arrives; never paint a stale response.
+   delay=Math.max(500,liveFreshMs-age+250);
+   expiryTimer=setTimeout(()=>paint('unknown'),delay+1800);
+  }catch{clearTimeout(expiryTimer);paint('unknown');publishedNode=null;}
+  finally{reading=false;if(!document.hidden)refreshTimer=setTimeout(status,delay);}
  };
- status();setInterval(status,45000);document.addEventListener('visibilitychange',status);
+ status();
+ document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){clearTimeout(refreshTimer);clearTimeout(expiryTimer);paint('unknown');}
+  else status();
+ });
 }
 const shelf=$('[data-dd-role="clips"]');
 if(shelf){
@@ -186,6 +198,6 @@ if(filters){
   for(const btn of $$('[data-filter]',filters))btn.setAttribute('aria-pressed',String(btn===b));
   let n=0;
   for(const item of entries){item.hidden=selected!=='all'&&item.dataset.shopItem!==selected;if(!item.hidden)n++;}
-  if(count)count.textContent=n+' látványterv';
+  if(count)count.textContent=n+' termékterv';
  });
 }

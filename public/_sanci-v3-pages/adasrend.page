@@ -35,7 +35,7 @@
    <div id="agenda-detail" aria-live="polite">Az aktuális adásrend betöltése…</div></div>
   <div id="agenda-list" class="agenda-list" hidden></div>
  </div><p class="agenda-note">Csak a biztos időpontok kerülnek ide. Ha nincs meghirdetett adás, később nézz vissza.</p>
- <noscript>Az adásrend frissítéséhez JavaScript szükséges. Az adásokat a Twitch csatornán is megtalálod.<p>A hétváltáshoz és a listanézethez JavaScript szükséges. A mintaként rögzített időpontok lent enélkül is olvashatók.</p></noscript>
+ <noscript>Az itteni adásrendhez JavaScript szükséges. <a class="textlink" href="https://www.twitch.tv/sanci9517/schedule">Twitch-menetrend megnyitása</a></noscript>
 </section>
 <section class="wrap agenda-archive" aria-label="Korábbi adások" data-enter><div><p class="eyebrow">Nem érsz rá?</p><h2>Visszanézés.</h2><p>A korábbi élő adásokat a Twitch archívumában találod.</p></div><a class="btn ghost" href="https://www.twitch.tv/sanci9517/videos">Megnézem a korábbi adásokat</a></section>
 <section class="wrap section agenda-records" id="adas-reszletei" hidden aria-labelledby="release-event-title"><h2 id="release-event-title"></h2><div data-release-event></div></section></main><footer class="footer sanci-foot">
