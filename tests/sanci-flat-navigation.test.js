@@ -5,11 +5,9 @@ import { SANCI_BRAND_PATHS } from '../src/routes/public/sanci-brand.ts';
 
 const dir = new URL('../public/',import.meta.url);
 const read = p => readFile(new URL(p,dir),'utf8');
-const mainLinks=['/adasrend/','/videok/','/kozosseg/','/rolam/'];
-const extraLinks=['/naplo/','/shop/','/kapcsolat/'];
-const smallLinks=['/videok/','/kozosseg/','/rolam/'];
+const mainLinks=['/adasrend/','/twitch/','/youtube/','/tiktok/','/shop/'];
+const directoryLinks=['/adasrend/','/shop/','/twitch/','/youtube/','/tiktok/','/kozosseg/','/naplo/','/rolam/','/kapcsolat/'];
 const families=[
- ['/videok/','/twitch/','/youtube/','/tiktok/'],
  ['/kozosseg/','/jatekter/','/nyeremenyjatek/','/huseg/'],
  ['/rolam/','/musorok/'],
  ['/kapcsolat/','/egyuttmukodes/'],
@@ -18,10 +16,8 @@ const ats=(markup)=>[...markup.matchAll(/<a href="([^"]+)"([^>]*)><svg [^>]+><us
 const all=(items)=>items.map(i=>i[1]);
 const exact=(items,route)=>items.forEach(([,dest,attrs])=>assert.equal(attrs.includes('aria-current="page"'),dest===route,route));
 
-test('public navigation is compact, flat and labelled on all 30 SANCI routes',async()=>{
+test('public navigation is compact, flat and labelled on every SANCI route',async()=>{
  const sprite=await read('assets/sanci-v3/nav-icons.svg');
- const css=await read('assets/sanci-v3/desktop.css');
- assert.match(css,/@media\(min-width:1001px\)\{\s*\.mast-v3 \.nav-directory-list \.nav-mobile-only\{display:none\}/);
  for(const route of SANCI_BRAND_PATHS){
   const page=await read('_sanci-v3-pages/'+(route==='/'?'home':route.slice(1,-1))+'.page');
   const header=page.match(/<header\b.*?<\/header>/s)[0];
@@ -30,8 +26,10 @@ test('public navigation is compact, flat and labelled on all 30 SANCI routes',as
   assert.equal((header.match(/<details\b/g)||[]).length,1,route);
   assert.match(header,/<summary aria-controls="sanci-directory">/);
   assert.deepEqual(all(ats(shortcuts)),mainLinks,route);
-  assert.deepEqual(all(ats(drawer)),[...smallLinks,...extraLinks],route);
-  assert.deepEqual([...drawer.matchAll(/<li class="nav-mobile-only"><a href="([^"]+)"/g)].map(m=>m[1]),smallLinks,route);
+  assert.deepEqual(all(ats(drawer)),directoryLinks,route);
+  assert.match(header,/<a href="\/adasrend\/" class="mobile-agenda"/);
+  assert.match(header,/<a href="\/shop\/" class="mobile-shop"/);
+  assert.doesNotMatch(header,/href="\/videok\//);
   exact(ats(shortcuts),route); exact(ats(drawer),route);
   const family=families.find(x=>x.includes(route));
   const sub=page.match(/<nav class="wrap subnav-v3".*?<\/nav>/s)?.[0];
@@ -45,7 +43,7 @@ test('public navigation is compact, flat and labelled on all 30 SANCI routes',as
    }
   }else assert.equal(sub,undefined,route);
   for(const item of ats(header+(sub??'')))assert.ok(sprite.includes('id="'+item[3]+'"'),item[3]);
-  assert.match(page,/rel="stylesheet" href="\/assets\/sanci-v3\/desktop.css"/);
+  assert.match(page,/rel="stylesheet" href="\/assets\/sanci-v3\/desktop\.css\?v=channel1"/);
  }
 });
 

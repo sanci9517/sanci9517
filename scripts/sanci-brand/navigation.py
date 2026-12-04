@@ -7,7 +7,7 @@ from community import TIKTOK
 ASSET = "/assets/sanci-v3"
 ITEMS = (
  ("/","Főoldal","home"), ("/adasrend/","Adásrend","calendar"),
- ("/videok/","Videók","video"), ("/twitch/","Twitch","twitch"),
+ ("/twitch/","Twitch","twitch"),
  ("/youtube/","YouTube","youtube"), ("/tiktok/","TikTok","tiktok"),
  ("/kozosseg/","Közösség","team"), ("/jatekter/","Közös játék","game"),
  ("/nyeremenyjatek/","Nyereményjáték","gift"), ("/huseg/","Hűség","star"),
@@ -17,10 +17,11 @@ ITEMS = (
  ("/kapcsolat/","Kapcsolat","mail"),
 )
 INDEX = {url: (url,label,name) for url,label,name in ITEMS}
-PRIMARY = ("/adasrend/","/videok/","/kozosseg/","/rolam/")
-MORE = ("/naplo/","/shop/","/kapcsolat/")
+PRIORITIES = ("/adasrend/","/shop/")
+CHANNELS = ("/twitch/","/youtube/","/tiktok/")
+PRIMARY = (PRIORITIES[0],*CHANNELS,PRIORITIES[1])
+MORE = ("/kozosseg/","/naplo/","/rolam/","/kapcsolat/")
 FAMILIES = (
- ("Tartalmi oldalak", ("/videok/","/twitch/","/youtube/","/tiktok/")),
  ("Közösségi programok", ("/kozosseg/","/jatekter/","/nyeremenyjatek/","/huseg/")),
  ("Bemutatkozás és műsorok", ("/rolam/","/musorok/")),
  ("Kapcsolat és együttműködés", ("/kapcsolat/","/egyuttmukodes/")),
@@ -47,19 +48,23 @@ def update_shell(doc, page):
  tools = header.xpath(".//div[contains(@class,'navtools-v3')]")[0]
  agenda = html.fragment_fromstring(link(INDEX['/adasrend/'],page,' class="mobile-agenda"'))
  tools.replace(tools.xpath("./a[contains(@class,'mobile-agenda')]")[0], agenda)
+ for old in tools.xpath("./a[contains(concat(' ',normalize-space(@class),' '),' mobile-shop ')]"):
+  tools.remove(old)
+ agenda.addnext(html.fragment_fromstring(link(INDEX['/shop/'],page,' class="mobile-shop"')))
  nav = header.xpath(".//nav[@id='sanci-directory']")[0]
- nav.set("aria-label","További navigáció")
+ nav.set("aria-label","Oldalak és csatornák")
  ul = etree.Element("ul", attrib={"class":"nav-directory-list", "role":"list"})
- for url in ("/videok/","/kozosseg/","/rolam/",*MORE):
+ for url in (*PRIORITIES,*CHANNELS,*MORE):
   li = etree.SubElement(ul,"li")
-  if url in PRIMARY:
-   li.set("class","nav-mobile-only")
   li.append(html.fragment_fromstring(link(INDEX[url],page)))
  nav[:] = [ul]
  nav.text = None
  head = doc.xpath("//head")[0]
- if not head.xpath(f"./link[@href='{ASSET}/desktop.css']"):
-  etree.SubElement(head,"link",rel="stylesheet",href=f"{ASSET}/desktop.css")
+ sheets=head.xpath(f"./link[starts-with(@href,'{ASSET}/desktop.css')]")
+ if sheets:
+  sheets[0].set("href",f"{ASSET}/desktop.css?v=channel1")
+ else:
+  etree.SubElement(head,"link",rel="stylesheet",href=f"{ASSET}/desktop.css?v=channel1")
 def update_context(doc,page):
  main = doc.xpath("//main")[0]
  for old in main.xpath("./nav[contains(concat(' ',normalize-space(@class),' '),' subnav-v3 ') or contains(concat(' ',normalize-space(@class),' '),' participate-nav ')]"):

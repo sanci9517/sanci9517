@@ -9,7 +9,7 @@ from community import update as update_community
 from shop import update as update_shop
 from discovery import update as update_discovery
 from navigation import TIKTOK_DESCRIPTION, update as update_navigation, update_context
-from editorial import enhance_signal, update as update_editorial
+from editorial import update as update_editorial
 SOURCE=Path(sys.argv[1]).resolve()
 ROOT=Path(__file__).resolve().parents[2]
 FILES=ROOT/'public/_sanci-v3-pages'; ASSETS=ROOT/'public/assets/sanci-v3'
@@ -17,7 +17,7 @@ PUBLIC='https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev'
 T='https://www.twitch.tv/sanci9517'
 YT='https://www.youtube.com/@sanci9517vod'
 VICTORY='/media/7541c4a3-5824-4bc7-9dde-01c7c3b9f2fc'
-BASE={'','twitch','youtube','tiktok','videok','adasrend','kozosseg','rolam','musorok','naplo','egyuttmukodes','kapcsolat','shop','merch','jatekter','nyeremenyjatek','huseg'}
+BASE={'','twitch','youtube','tiktok','adasrend','kozosseg','rolam','musorok','naplo','egyuttmukodes','kapcsolat','shop','merch','jatekter','nyeremenyjatek','huseg'}
 pages=sorted(BASE|{'shop/'+k for k in ('kapucnis','polo','sapka','egerpad','matrica','jelveny','bogre','aszi-pluss')}|{'naplo/'+k for k in ('egy-valtoztatas','harom-masodperc','hearthstone-elso-pakli','indie-elso-este','duo-jelzes')})
 use_js={'signal.js','studio.js','brand.js'}
 files={'dark-depth-hero.webp','event-storm.webp'}
@@ -41,10 +41,6 @@ for page in pages:
  for el in doc.xpath('//a[@href="https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/admin"]'):el.set('href','/admin');el.set('aria-label','Admin')
  for el in doc.xpath('//source[@src="/assets/victory.mp4"]'):
   el.set('src',VICTORY);el.set('type','video/webm')
- if page=='':
-  for el in doc.xpath('//section[@id="szponzoracios-sav"]'):
-   parent=el.getparent();idx=parent.index(el);remove(el)
-   parent.insert(idx,frag('<section id="szponzoracios-sav" class="wrap route-note"><p class="eyebrow">Márkáknak</p><h2>Dolgozzunk együtt.</h2><a class="textlink" href="/egyuttmukodes/">Együttműködés</a></section>')[0])
  if page=='adasrend':
   for el in doc.xpath('//noscript'):
    for child in list(el):remove(child)
@@ -121,6 +117,6 @@ for f in sorted(files):
   focus="  menu.addEventListener('focusout',e=>{\n   if(menu.open&&e.relatedTarget&&!menu.contains(e.relatedTarget))menu.open=false;\n  });\n"
   if before in signal and "menu.addEventListener('focusout'" not in signal:signal=signal.replace(before,focus+before,1)
   signal=re.sub(r"^.*menu.addEventListener\('toggle',.*nav-group.*\n", '', signal, flags=re.M)
-  dest.write_text(enhance_signal(signal))
+  dest.write_text(signal)
  else:shutil.copyfile(path,dest)
 print(len(pages),'sanitized pages,',len(files),'referenced design assets')

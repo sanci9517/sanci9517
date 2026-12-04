@@ -11,6 +11,14 @@ test('brand edition is limited to resolved SANCI, named public routes and no dra
  assert.equal((await sanciBrandEdition(req('/','POST'),env,'site-default',false)).status,405);
  const redirect=await sanciBrandEdition(req('/adasrend?het=2026-11-30'),env,'site-default',false);
  assert.equal(redirect.status,308);assert.equal(redirect.headers.get('location'),'/adasrend/?het=2026-11-30');
+ for(const old of ['/videok/','/videok?nezni=old']){
+  const retired=await sanciBrandEdition(req(old),env,'site-default',false);
+  assert.equal(retired.status,308);
+  assert.equal(retired.headers.get('location'),'/twitch/');
+  assert.equal(await sanciBrandEdition(req(old),env,'other',false),null);
+  assert.equal(await sanciBrandEdition(req(old),env,'site-default',true),null);
+  assert.equal((await sanciBrandEdition(req(old,'POST'),env,'site-default',false)).status,405);
+ }
  const root=await sanciBrandEdition(req('/'),env,'site-default',false);
  assert.equal(root.headers.get('X-SANCI-Edition'),'dark-depth-v3');assert.equal(await root.text(),'edition');
  const head=await sanciBrandEdition(req('/shop/kapucnis/','HEAD'),env,'site-default',false);assert.equal(await head.text(),'');
@@ -20,7 +28,7 @@ test('brand edition is limited to resolved SANCI, named public routes and no dra
  assert.equal((await sanciBrandEdition(req('/twitch/'),down,'site-default',false)).status,503);
 });
 test('every release route has an approved asset; no demo state or broken internal routes',async()=>{
- const manifest=new Set(SANCI_BRAND_PATHS);assert.equal(manifest.size,30);
+ const manifest=new Set(SANCI_BRAND_PATHS);assert.equal(manifest.size,29);
  for(const p of manifest){
   const filename=p==='/'?'home':p.slice(1,-1);
   const html=await readFile(new URL('../public/_sanci-v3-pages/'+filename+'.page',import.meta.url),'utf8');

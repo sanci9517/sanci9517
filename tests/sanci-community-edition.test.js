@@ -10,8 +10,10 @@ test('homepage links lead directly to the real platform profiles', () => {
     'https://www.youtube.com/@sanci9517vod',
     'https://www.tiktok.com/@sanci9517twitch',
   ]);
-  assert.match(page, /href="\/videok\/"/);
-  assert.match(read("videok"), /href="\/twitch\/"/);
+  assert.match(page, /href="\/twitch\/"/);
+  assert.match(page, /href="\/youtube\/"/);
+  assert.match(page, /href="\/tiktok\/"/);
+  assert.doesNotMatch(page, /href="\/videok\//);
 });
 test('program pages expose distinct, honest states and useful next steps but no simulated submission', () => {
   for (const [slug, status] of Object.entries({

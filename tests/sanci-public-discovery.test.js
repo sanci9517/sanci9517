@@ -12,8 +12,8 @@ test('Community surfaces all three program routes exactly once before Discord',(
  assert.doesNotMatch(section, /most nyitva|nyitott nevezés/i);
 });
 
-test('The featured playable clip has the same verified Twitch fallback on the video directory',()=>{
- const video=read('public/_sanci-v3-pages/videok.page').match(/<main\b.*?<\/main>/s)[0];
+test('The featured playable clip has the same verified Twitch fallback on the homepage',()=>{
+ const video=read('public/_sanci-v3-pages/home.page').match(/<main\b.*?<\/main>/s)[0];
  const twitch=read('public/_sanci-v3-pages/twitch.page');
  const clip=twitch.match(/data-feature-link href="([^"]+)"/)[1];
  assert.ok(video.includes('href="'+clip+'"'));
