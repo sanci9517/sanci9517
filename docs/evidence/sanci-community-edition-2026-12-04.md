@@ -1,0 +1,7 @@
+# SANCI: profilhivatkozások és közösségi oldalak (2026-12-04)
+
+- Hatókör: /, /jatekter/, /nyeremenyjatek/, /huseg/ és saját CSS. A főoldali kártyák a valós Twitch, YouTube VOD és TikTok profilokra mutatnak, a belső menü és platformoldalak megmaradtak. A három külön oldal státuszt, külön útmutatót, példákat és nyitható kérdéseket ad.
+- UX-GLOBAL.2 és a tényleges Twitch-jelentkezés, sorsolás, nyertesközzététel és pontbeváltás nincs lezárva. Ezeket a változás nem szimulálja, nem kapcsolja be, és nem módosít YouTube/TikTok-integrációt, D1- vagy R2-adatot.
+- Helyi: typecheck PASS; Brand 11/11, Showcase 11/11, Brand Edition és Community 4/4; a generátor tartalmi azonossága 4/4; deploy:safe dry run és SELECT-only D1-preflight 0 írással PASS. Böngészőben: három FAQ nyitás/zárás billentyűvel; 305, 375, 753 és 1348 tényleges CSS-pixel szélességen nincs vízszintes túlcsordulás a három új oldalon.
+- Kiadás: v2/foundation 75c6c83b3cf7ca6ef41b699d8e6c775659047be5; Cloudflare build `dd4bafca-cd71-42de-a35c-ae828d92bf44` SUCCESS exact SHA; deployment `2a12367d-3ba5-48cf-be1b-ff263436a77d`, Worker `08cd443a-a2f4-4df2-9d9a-78149e8bf0c2` 100%.
+- Éles: 8/8 pontos bájtegyezés (négy változott oldal, új CSS, három változatlan videóplatform-oldal), health 200; böngészőben a három valódi profilcél és az éles FAQ nyitás ellenőrizve. GitHub Canonical Plan, F0, Production Worker source smoke és Twitch Integration Check PASS; Editor Core a dokumentálás előtti megfigyeléskor még futott. Új fizetős szolgáltatás nincs.
