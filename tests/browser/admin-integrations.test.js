@@ -118,6 +118,7 @@ test("the integrations admin center scopes actions, status and provider errors w
     followers: { status: "permission_required", total: null }, subscriptions: { status: "permission_required", total: null }
   }; });
   await page.getByRole("button", { name: "Statisztika frissítése" }).click();
+  await page.getByText("Élő adat: A Worker hálózati hibával nem érte el a Twitch OAuth-végpontot.").waitFor();
   const retryMessage = await page.locator(".twitch-insights .insights-status").innerText();
   assert.match(retryMessage, /Twitch OAuth-végpontot/u, "a failed app-token renewal is attributed to OAuth");
   assert.doesNotMatch(retryMessage, /Twitch Helix API-tól/u, "an OAuth renewal outage is not misattributed to the Helix transport");
