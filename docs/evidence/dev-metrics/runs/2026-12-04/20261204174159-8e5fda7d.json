@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204174159-8e5fda7d",
+  "task": "sanci-centered-home",
+  "trigger": "manual",
+  "started_at": "2026-12-04T17:41:59.685Z",
+  "finished_at": "2026-12-04T17:46:59.219Z",
+  "wall_seconds": 300,
+  "paused_seconds": 0,
+  "measured_seconds": 300,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Középre zárt SANCI főoldal és ikonos menü élesben",
+  "evidence": [
+    "docs/evidence/sanci-centered-home-2026-12-04.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "6bc81a543326bf9820d19c38633b7b4e6c8f60c7",
+  "finished_revision": "ad5150c638a525d5075aaeb74a85eaf8dae5cee0",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
