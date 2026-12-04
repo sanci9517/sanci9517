@@ -9198,7 +9198,7 @@
         "path": "docs/creator-master/part-03-of-12.md",
         "line": 188
       },
-      "source_status": "UNVERIFIED",
+      "source_status": "PARTIAL_SOURCE",
       "implementation": [
         "src/routes/integrations/twitch.ts",
         "src/core/twitch-oauth.ts",
@@ -9218,7 +9218,7 @@
         "tests/browser/admin-integrations.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
-      "gap": "No ID-specific complete implementation established in this review; keep the requirement and verify before implementation.",
+      "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
       "scope_note": "References identify reviewed module boundaries and candidate tests, not proof that every clause of this feature is implemented or tested."
     },
     {
