@@ -7,7 +7,7 @@ import {enhanceSanciClipPlayer} from "./sanci-clip-player.js?v=3";
 
 import {enhanceSanciWatch,dressSanciWatchCards} from "./sanci-watch.js?v=2";
 
-import {mountRecentTwitchClips} from "./sanci-recent-clips.js?v=1";
+import {mountRecentTwitchClips} from "./sanci-recent-clips.js?v=2";
 
 import {enhanceSanciCommunity,enhanceSanciPartnerBrief} from "./sanci-community.js?v=2";
 

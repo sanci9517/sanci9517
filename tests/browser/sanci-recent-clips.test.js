@@ -38,6 +38,7 @@ test('recent list handles real card shape, opt-in player, mobile link, and hones
   });
   await page.goto(root+'/');
   await page.getByRole('heading',{name:'Friss klipek',exact:true}).waitFor();
+  assert.equal(await page.getByRole('link',{name:/Összes klip a Twitchen/}).getAttribute('href'),'https://www.twitch.tv/sanci9517/clips');
   assert.ok(await page.locator('[data-dd-role="clips"] + .dd-recent-clips + #archive').count());
   if(item.message){
    await page.getByText(item.message).waitFor();

@@ -46,9 +46,38 @@ test('incomplete pagination is not an authoritative list; stale data drops after
  const emailNotUsed=await r.readRecentClips(auth,'unexpected-user');
  assert.equal(emailNotUsed.state,'unavailable');
  time+=6*60000;situation='partial';
- assert.equal((await r.readRecentClips(auth,'123')).state,'stale');assert.equal(calls,3);
+ assert.equal((await r.readRecentClips(auth,'123')).state,'stale');assert.equal(calls,5);
  time+=31*60000;
- assert.equal((await r.readRecentClips(auth,'123')).state,'unavailable');assert.equal(calls,5);
+ assert.equal((await r.readRecentClips(auth,'123')).state,'unavailable');assert.equal(calls,9);
+});
+
+test('busy history falls back to a complete recent window without returning view-ranked partials',async()=>{
+ const days=[],events=[];
+ const r=createRecentClipsReader({...deps,now:()=>now,fetchImpl:async url=>{
+  const u=new URL(url),n=(now-Date.parse(u.searchParams.get('started_at')))/86400000;
+  days.push(n);events.push(u.searchParams.get('after'));
+  if(n===180)return body([entry('Popular',10)],events.at(-1)?'second':'first');
+  if(n===7)return body([entry('OnlyTwo',3),entry('Another',7)]);
+  return body([entry('Old',20),entry('Third',8),entry('One',3)]);
+ }});
+ const result=await r.readRecentClips(auth,'123');
+ assert.equal(result.state,'ready');
+ assert.deepEqual(result.clips.map(c=>c.id),['One','Third','Old']);
+ assert.deepEqual(days,[180,180,7,30]);
+ assert.deepEqual(events,[null,'first',null,null]);
+});
+
+test('overloaded seven-day window can still prove three chronological clips within one day',async()=>{
+ const days=[];
+ const r=createRecentClipsReader({...deps,now:()=>now,fetchImpl:async url=>{
+  const u=new URL(url),n=(now-Date.parse(u.searchParams.get('started_at')))/86400000;
+  days.push(n);
+  if(n!==1)return body([],u.searchParams.get('after')?'second':'first');
+  return body([entry('Third',8),entry('One',3),entry('Two',5),entry('OverWindow',1500)]);
+ }});
+ const result=await r.readRecentClips(auth,'123');
+ assert.deepEqual(result.clips.map(c=>c.id),['One','Two','Third']);
+ assert.deepEqual(days,[180,180,7,1]);
 });
 
 test('cold status and recent clip reads can both use official app auth without sharing a pending request',async()=>{

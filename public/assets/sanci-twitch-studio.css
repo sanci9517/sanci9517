@@ -131,3 +131,5 @@
 .dd-recent-card:focus-within{outline:2px solid #ff9aaf;outline-offset:2px}
 @media(max-width:720px){.dd-recent-grid{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:no-preference){.dd-recent-card{transition:border-color .2s ease-out}.dd-recent-card:is(:hover,:focus-within){border-color:#ff9aaf}}
+.dd-recent-archive{display:inline-flex;align-items:center;min-height:44px;font-size:.88rem;color:#ffe1e7;text-underline-offset:.2em;line-height:1.28;max-width:100%}
+.dd-recent-archive:focus-visible{outline:2px solid #ff9aaf;outline-offset:3px}

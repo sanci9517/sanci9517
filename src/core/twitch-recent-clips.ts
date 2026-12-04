@@ -62,35 +62,54 @@ export function createRecentClipsReader({fetchImpl=globalThis.fetch,now=Date.now
   try{
    const token=await appToken(client,secret);
    if(!token)return readSnapshot(time);
-   // Helix sorts by views, not by date. A partial response must not be
-   // advertised as the newest. Walk at most two complete provider pages.
-   const minute=Math.floor(time/MINUTE)*MINUTE;
-   const from=minute-WINDOW_DAYS*DAY,to=minute+MINUTE;
-   const entries=new Map<string,RecentTwitchClip>();
-   let cursor='';
-   for(let page=0;page<2;page++){
-    if(!permit())return readSnapshot(time);
-    const query=new URLSearchParams({broadcaster_id:broadcasterId,started_at:new Date(from).toISOString(),
-     ended_at:new Date(to).toISOString(),first:String(PAGE_SIZE)});
-    if(cursor)query.set('after',cursor);
-    const response=await fetchImpl(HELIX+'?'+query,{headers:{'Client-Id':client,Authorization:'Bearer '+token},
-     redirect:'manual',signal:AbortSignal.timeout(3500)});
-    if(!response.ok)return readSnapshot(time);
-    const value=await response.json() as {data?:unknown;pagination?:{cursor?:unknown}};
-    if(!value||!Array.isArray(value.data)||value.data.length>PAGE_SIZE)return readSnapshot(time);
-    for(const entry of value.data){
-     const x=normalize(entry,broadcasterId,from,time);
-     if(x)entries.set(x.id,x);
+   // Helix ranks by views. Only a complete time window can prove recency.
+   // Preserve the usual one-call path and bound all optional recovery work.
+   const minute=Math.floor(time/MINUTE)*MINUTE,to=minute+MINUTE;
+   const deadline=performance.now()+7600;
+   type WindowResult={state:'complete';clips:RecentTwitchClip[]}|{state:'partial'|'failed'};
+   const scan=async(days:number,limit:number):Promise<WindowResult>=>{
+    const from=minute-days*DAY,entries=new Map<string,RecentTwitchClip>();
+    const seen=new Set<string>();
+    let cursor='';
+    for(let page=0;page<limit;page++){
+     const remaining=Math.floor(deadline-performance.now());
+     if(remaining<=0||!permit())return {state:'failed'};
+     const query=new URLSearchParams({broadcaster_id:broadcasterId,started_at:new Date(from).toISOString(),
+      ended_at:new Date(to).toISOString(),first:String(PAGE_SIZE)});
+     if(cursor)query.set('after',cursor);
+     const response=await fetchImpl(HELIX+'?'+query,{headers:{'Client-Id':client,Authorization:'Bearer '+token},
+      redirect:'manual',signal:AbortSignal.timeout(Math.min(3500,remaining))});
+     if(!response.ok)return {state:'failed'};
+     const value=await response.json() as {data?:unknown;pagination?:{cursor?:unknown}};
+     if(!value||!Array.isArray(value.data)||value.data.length>PAGE_SIZE)return {state:'failed'};
+     for(const entry of value.data){
+      const x=normalize(entry,broadcasterId,from,time);
+      if(x)entries.set(x.id,x);
+     }
+     const nextCursor=value.pagination?.cursor;
+     if(nextCursor===undefined||nextCursor===''){
+      return {state:'complete',clips:[...entries.values()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id)).slice(0,3)};
+     }
+     if(typeof nextCursor!=='string'||seen.has(nextCursor)||!/^[A-Za-z0-9_+=/-]{1,2048}$/.test(nextCursor))return {state:'failed'};
+     seen.add(nextCursor);cursor=nextCursor;
     }
-    const nextCursor=value.pagination?.cursor;
-    if(nextCursor===undefined||nextCursor===''){
-     const observed=now(),clips=[...entries.values()].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||a.id.localeCompare(b.id)).slice(0,3);
-     snapshot={at:observed,clips};retryAt=observed+HAPPY_TTL;
-     return readSnapshot(observed);
-    }
-    if(typeof nextCursor!=='string'||cursor===nextCursor||!/^[A-Za-z0-9_+=/-]{1,2048}$/.test(nextCursor))return readSnapshot(time);
-    cursor=nextCursor;
-   }
+    return {state:'partial'};
+   };
+   const save=(clips:RecentTwitchClip[])=>{
+    const observed=now();snapshot={at:observed,clips};retryAt=observed+HAPPY_TTL;
+    return readSnapshot(observed);
+   };
+   const full=await scan(WINDOW_DAYS,2);
+   if(full.state==='complete')return save(full.clips);
+   if(full.state==='failed')return readSnapshot(time);
+   // Three eligible clips in a fully checked recent window are also the newest
+   // across the larger window. Never claim that zero/one/two clips are exhaustive
+   // when the larger query was incomplete. At most four Helix calls per refresh.
+   const week=await scan(7,1);
+   if(week.state==='complete'&&week.clips.length===3)return save(week.clips);
+   if(week.state==='failed')return readSnapshot(time);
+   const narrower=await scan(week.state==='partial'?1:30,1);
+   if(narrower.state==='complete'&&narrower.clips.length===3)return save(narrower.clips);
    return readSnapshot(time);
   }catch{return readSnapshot(time)}
   finally{pending=false}

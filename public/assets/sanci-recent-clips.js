@@ -36,7 +36,9 @@ export function mountRecentTwitchClips(root){
  const title=create('h2','dd-recent-title','Friss klipek');
  title.id='sanci-recent-clips-title';
  copy.append(create('p','dd-recent-kicker','A TWITCHRŐL'),title);
- top.append(copy);
+ const all=create('a','dd-recent-archive','Összes klip a Twitchen ↗');
+ all.href='https://www.twitch.tv/sanci9517/clips';
+ top.append(copy,all);
  const result=create('p','dd-recent-state','Klipek betöltése…');result.setAttribute('role','status');
  const grid=create('div','dd-recent-grid');grid.hidden=true;
  aside.append(top,result,grid);anchor.after(aside);
