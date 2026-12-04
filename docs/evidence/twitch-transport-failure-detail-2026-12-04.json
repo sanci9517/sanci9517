@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "capturedAt": "2026-12-04T07:05:00Z",
+  "capturedAt": "2026-12-04T07:13:00Z",
   "planCursor": "77.44.7.D",
   "requirement": "INT-007 Twitch admin insights / Twitch connection lifecycle",
   "title": "Classify nested Worker-to-Twitch transport errors without exposing raw causes",
@@ -75,16 +75,59 @@
       "assets": 293,
       "size": "866.92 KiB / gzip 211.40 KiB",
       "limitation": "Wrangler reported optional log EROFS under read-only /home/agent/.config, but completed upload simulation and exited 0."
+    },
+    "exactShaHostedCi": {
+      "status": "PARTIAL; 5/6 workflows successful, Editor Core still in progress at capture",
+      "successful": [
+        "Twitch Integration Check #2986",
+        "F0 baseline checks #1889",
+        "Canonical Creator Platform Plan #1276",
+        "Canonical Plan Active Point Audit #892",
+        "Production Worker source smoke #389"
+      ],
+      "inProgress": [
+        "Editor Core Test #3612 (real Worker media upload test at step 16; remaining layout/admin/schedule/domain/Brand Kit/Admin tests pending)"
+      ],
+      "runs": {
+        "editorCore": 47286937813,
+        "twitch": 47286937864,
+        "f0": 47286937858,
+        "canonicalPlan": 47286937801,
+        "activeAudit": 47286937802,
+        "productionSmoke": 47286937938
+      }
     }
   },
   "release": {
     "branch": "v2/foundation",
     "sourceBase": "10e03e5a5f65307ed57d647be180c9f2f65471bb",
-    "runtimeCommit": "PENDING",
-    "exactShaCi": "PENDING",
-    "deployment": "PENDING",
-    "health": "PENDING",
-    "changedAssetHash": "PENDING"
+    "runtimeCommit": "bfcb63b6c666c84f6a5e8edb85fae575aca2884c",
+    "exactShaCi": "5/6 required push workflows successful; Editor Core still running at evidence capture (run 47286937813). Twitch Integration, F0, canonical-plan, active-point audit, and Production Worker source smoke SUCCESS.",
+    "deployment": {
+      "id": "1bf0098f-41a1-44ed-b8a4-7d6780e076c3",
+      "createdAt": "2026-12-04T07:10:03.766538Z",
+      "workerVersion": "c6913135-af71-4390-b429-a93db30c6c8d",
+      "trafficPercent": 100,
+      "build": {
+        "id": "68b1180e-e8a1-4afb-aa19-bcd3f4af38ea",
+        "outcome": "success",
+        "sourceCommit": "bfcb63b6c666c84f6a5e8edb85fae575aca2884c",
+        "branch": "v2/foundation",
+        "command": "npm run deploy:safe"
+      }
+    },
+    "health": {
+      "status": "PASS",
+      "method": "exact-SHA GitHub Production Worker source smoke, run 47286937938",
+      "path": "/api/health",
+      "httpStatus": 200,
+      "sourceHashChecks": "PASS"
+    },
+    "changedAssetHash": {
+      "path": "public/admin-integrations.js",
+      "sha256": "ee6c328aecce17cdead5cced6459e9090da9c3d1fd37808b7568eb3593a90840",
+      "verification": "exact-source production smoke PASS"
+    }
   },
   "costAndQuota": {
     "newPaidService": false,
@@ -95,9 +138,10 @@
     "billingInvoiceApiVerified": false
   },
   "limitationsAndNextStep": [
-    "This patch adds the missing safe transport classification and Worker Observability event, but does not claim the Twitch provider connectivity is already repaired. No production request can be triggered using the owner browser session from this environment.",
-    "At the inspected time the production site-bound connection was connected, the requested follower/subscriber scopes were granted, the access token was unexpired, and PRAGMA quick_check was ok. The generic network_error across OAuth and all Helix endpoints indicates a Worker-to-Twitch transport failure rather than a missing scope, but the exact network layer cause is not yet confirmed.",
-    "After exact-SHA release, run one admin statistics refresh. Query the sanitized Worker Observability event and then implement the specific fix if the event identifies a code-resolvable cause. If it indicates Cloudflare upstream egress/platform failure, record that blocker and use a free supported route only; do not introduce a paid proxy."
+    "The diagnostics change is deployed to production and verified by exact-SHA health/source smoke, but the Twitch provider connectivity is not yet fixed or certified. The last production screenshot predates this release.",
+    "The current production account is connected and requested read scopes are granted; the token was unexpired at the read-only preflight. The cross-endpoint network_error indicates Worker-to-Twitch transport failure rather than a missing scope, but no post-release refresh has generated the safe diagnostic event yet.",
+    "Owner action needed now: while signed in to Admin, press “Statisztika frissítése” once. Then query Cloudflare Observability for the sanitized event and continue immediately with the matching remediation. Do not disconnect or reconnect the account unless the exact diagnostic indicates authorization/credential failure.",
+    "No request/session was impersonated. No D1 writes/migrations, R2 operations, new dependencies or paid services occurred. Save/Publish is unchanged; INT-007 / 77.44.7.D, D-06, complete D-block and full Visual Editor remain OPEN / NOT_CERTIFIED."
   ],
   "safeObservability": {
     "event": "twitch_upstream_transport_failure",
@@ -109,6 +153,19 @@
     "rawErrorTextLogged": false,
     "credentialsOrProviderBodiesLogged": false,
     "enabledInProductionOnlyAfterRuntimeRelease": true,
-    "diagnosticResultAvailableYet": false
+    "diagnosticResultAvailableYet": false,
+    "postReleaseReadOnlyQuery": {
+      "interval": "2026-12-04T07:10:00Z to 2026-12-04T07:13:00Z",
+      "dry": true,
+      "filteredEventCount": 0,
+      "interpretation": "No new authenticated stats-refresh request was observed after deployment; this is not evidence that Twitch connectivity recovered."
+    },
+    "freePlanUsageReadback": {
+      "plan": "free",
+      "dailyBytesObserved": 2945569,
+      "dailyBytesLimit": 500000000,
+      "eventCount": 610,
+      "status": "normal"
+    }
   }
 }

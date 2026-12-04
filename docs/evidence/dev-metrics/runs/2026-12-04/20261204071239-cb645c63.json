@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204071239-cb645c63",
+  "task": "INT-007_Twitch_post_release_verification",
+  "trigger": "manual",
+  "started_at": "2026-12-04T07:12:39.761Z",
+  "finished_at": "2026-12-04T07:13:31.712Z",
+  "wall_seconds": 52,
+  "paused_seconds": 0,
+  "measured_seconds": 52,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Verified exact-SHA Twitch diagnostics deployment, health/source hash, free quota and no post-release refresh event; upstream root cause remains open.",
+  "evidence": [
+    "docs/evidence/twitch-transport-failure-detail-2026-12-04.json"
+  ],
+  "checks": "Docs/evidence only; canonical acceptance remains NOT_CERTIFIED",
+  "started_revision": "10e03e5a5f65307ed57d647be180c9f2f65471bb",
+  "finished_revision": "10e03e5a5f65307ed57d647be180c9f2f65471bb",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
