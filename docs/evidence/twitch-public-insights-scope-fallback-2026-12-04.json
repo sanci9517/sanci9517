@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "date": "2026-12-04",
+  "scope": "Keep the Twitch admin read-only live/VOD/clip insights available from a connected account token even when the owner has not granted optional follower/subscriber scopes; track the implemented paths without marking acceptance complete.",
+  "source": {
+    "repository": "sanci9517/sanci9517",
+    "branch": "v2/foundation",
+    "runtime_commit": "426fdeb8949ec234f954855f130796becfb90450",
+    "documentation_commit": "8544d19a9c116ca7b731ee5ed531db730d0891b1",
+    "documentation_commit_ci": "[skip ci]"
+  },
+  "diagnosis": {
+    "confirmed_code_gap": "The social integration route previously obtained the already-owned Twitch user token only when an optional follower/subscriber scope existed. Public stream, VOD and clip reads therefore had no connected-account fallback when those optional scopes were absent.",
+    "screenshot_status": "The supplied production screenshots show unavailable metrics even though the connected account has scopes. This no-scope case is a real separate gap, but it does not explain or prove resolution of the screenshot's current upstream OAuth/Helix failure.",
+    "production_private_values_read": false,
+    "tokens_or_provider_bodies_logged": false
+  },
+  "change": {
+    "files": [
+      "src/core/twitch-insights.ts",
+      "src/routes/integrations/social.ts",
+      "tests/twitch-insights-route.test.js",
+      "scripts/build-feature-traceability.py",
+      "docs/evidence/feature-traceability.json"
+    ],
+    "behavior": "The insight reader accepts the site's already-owned account access token as a fallback for public streams, videos and clips. Follower and subscription endpoints remain independently gated by their specific scopes; missing scope yields permission_required and never sends those requests.",
+    "scope": "Read-only Twitch insights. No public page, Save or Publish behavior changed.",
+    "traceability": "INT-011 and INT-012 now have explicit Twitch insights source/test candidates. The existing social integration requirements also include the insight reader and its tests. The crosswalk remains PARTIAL_SOURCE / NOT_RECERTIFIED and is not acceptance evidence."
+  },
+  "local_checks": {
+    "feature_traceability_rebuild_check": "PASS; 396 rows, acceptance NOT certified",
+    "plan_contract": "PASS; 17/17",
+    "typescript_typecheck": "PASS",
+    "targeted_twitch_and_admin_tests": "PASS; 5/5 files",
+    "git_diff_check": "PASS",
+    "full_integrations_unit_route_stage": "PASS; 13/13 files",
+    "local_browser_admin_test": "BLOCKED by sandbox Chromium SIGTRAP/setsockopt permission error; exact-SHA hosted Editor Core browser step remains authoritative and was in progress at evidence capture",
+    "wrangler_deploy_safe_dry_run": "PASS; exit 0, migration safety gate passed; Wrangler only reported the read-only local log path as EROFS"
+  },
+  "github": {
+    "runtime_source_sha": "426fdeb8949ec234f954855f130796becfb90450",
+    "fast_forward": "PASS; normal expected-SHA update from 8acc13e6676dacb3573cb5797307b6f0854de03d; no force push",
+    "f0_baseline": "PASS; run 47276766137",
+    "twitch_integration": "PASS; run 47276766192",
+    "production_worker_source_smoke": "PASS; run 47276766131",
+    "canonical_active_point_audit": "PASS; run 47276766211",
+    "canonical_plan": "FAILED at reproducible crosswalk check on the runtime commit; the generated artifact was corrected byte-for-byte in docs commit 8544d19a9c116ca7b731ee5ed531db730d0891b1. No workflow rerun was dispatched.",
+    "editor_core": "IN_PROGRESS at the Editor browser layout regression; isolated Worker media upload and all preceding steps succeeded; not marked PASS"
+  },
+  "cloudflare": {
+    "active_deployment_id": "0c9e7e06-71ff-4556-a303-a27e80654aa7",
+    "active_worker_version": "9b905229-0864-4285-8000-5eeb5e293223",
+    "traffic_percent": 100,
+    "public_health": "PASS; exact-source smoke reported /api/health HTTP 200",
+    "public_asset_hashes": "PASS; exact-source smoke verified all expected public source SHA-256 values; this change modified no public asset",
+    "twitch_secret_bindings": "TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET and TWITCH_TOKEN_ENCRYPTION_KEY are configured as secret bindings; secret values were not read"
+  },
+  "production_safety": {
+    "d1_preflight": "SELECT only; one connected site-metadata row read; 0 writes, 0 changes, database unchanged",
+    "production_d1_migration_or_write": false,
+    "production_r2_operation": false,
+    "new_paid_service_or_dependency": false,
+    "new_cost_huf": 0
+  },
+  "remaining": {
+    "status": "OPEN / NOT CERTIFIED",
+    "next_verification": "After deployment, the account owner must refresh Twitch insights and confirm live/VOD/clip/follower/subscriber outcomes. If still unavailable, capture the exact sanitized per-metric diagnostic; the current evidence does not prove the supplied screenshots' upstream failure is fixed.",
+    "privacy_limit": "No Twitch access token, refresh token, provider response body, follower identity or subscriber identity is stored in this evidence."
+  }
+}

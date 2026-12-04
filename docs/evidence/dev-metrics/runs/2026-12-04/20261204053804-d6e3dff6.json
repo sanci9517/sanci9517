@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261204053804-d6e3dff6",
+  "task": "INT-011-012_twitch_public_insights_scope_fallback",
+  "trigger": "manual",
+  "started_at": "2026-12-04T05:38:04.868Z",
+  "finished_at": "2026-12-04T05:58:17.050Z",
+  "wall_seconds": 1212,
+  "paused_seconds": 0,
+  "measured_seconds": 1212,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Twitch scope-free public insights released; exact-source health/hash smoke and targeted checks passed; canonical crosswalk corrected in [skip ci] follow-up; Editor Core still running at browser layout and screenshot outage remains unconfirmed.",
+  "evidence": [
+    "docs/evidence/twitch-public-insights-scope-fallback-2026-12-04.json",
+    "docs/evidence/feature-traceability.json"
+  ],
+  "checks": "Plan 17/17; traceability 396/396; typecheck; Twitch/admin 5/5; F0/Twitch/source smoke/active point hosted PASS; canonical hosted workflow failed pre-correction; Editor Core IN_PROGRESS.",
+  "started_revision": "ce48ac15a93213361b008fef0ff5a429bf830f4b",
+  "finished_revision": "ce48ac15a93213361b008fef0ff5a429bf830f4b",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
