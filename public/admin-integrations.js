@@ -262,18 +262,34 @@
         invalid_json: "A Twitch OAuth-végpont nem JSON-választ adott.",
         invalid_token_response: "A Twitch OAuth-válaszból hiányzik az érvényes app-token adat."
       };
+      const providerFailureMessages = {
+        network_timeout: "A Worker 4 másodpercen belül nem kapott választ a Twitch Helix API-tól.",
+        network_error: "A Worker hálózati hibával nem érte el a Twitch Helix API-t.",
+        invalid_json: "A Twitch Helix API nem JSON-választ adott.",
+        invalid_response: "A Twitch Helix API válasza nem felelt meg a várt adat-formátumnak.",
+        request_budget_exhausted: "A Worker biztonsági lekérési kerete elfogyott; várj egy percet, majd frissíts újra."
+      };
       const authFailure = diagnostics?.appAuthFailureDetail;
       const safeHttpFailure = typeof authFailure === "string" && /^http_[1-5]\d\d$/u.test(authFailure)
         ? `A Twitch OAuth HTTP ${authFailure.slice(5)} választ adott.` : "";
       const failedMetrics = Object.entries(diagnostics?.metrics || {})
         .filter(([, value]) => !["available", "empty", "live", "not_listed", "permission_required"].includes(value))
-        .map(([name, value]) => `${({ live: "Élő adat", videos: "VOD-ok", clips: "Klipek", followers: "Követők", subscriptions: "Feliratkozók" })[name] || "Twitch-adat"}: ${aggregateFailure(value)}`);
-      reconnect.hidden = ![data?.followers?.status, data?.subscriptions?.status].some(value => ["user_token_unavailable", "authorization_failed", "access_denied"].includes(value));
+        .map(([name, value]) => {
+          const label = ({ live: "Élő adat", videos: "VOD-ok", clips: "Klipek", followers: "Követők", subscriptions: "Feliratkozók" })[name] || "Twitch-adat";
+          const detail = diagnostics?.providerFailureDetails?.[name];
+          const providerHttpFailure = typeof detail === "string" && /^http_[1-5]\d\d$/u.test(detail)
+            ? `A Twitch Helix API HTTP ${detail.slice(5)} választ adott.` : "";
+          const appRefreshFailure = detail === "app_token_refresh_failed"
+            ? appAuthFailureMessages[diagnostics?.appAuthFailureDetail] || "A Twitch alkalmazás-token frissítése nem sikerült." : "";
+          return `${label}: ${providerFailureMessages[detail] || providerHttpFailure || appRefreshFailure || aggregateFailure(value)}`;
+        });
+      reconnect.hidden = ![data?.live?.status, data?.videos?.status, data?.clips?.status, data?.followers?.status, data?.subscriptions?.status]
+        .some(value => ["user_token_unavailable", "authorization_failed", "access_denied"].includes(value));
       if (diagnostics && diagnostics.status !== "ok") {
         const cause = appAuthMessages[diagnostics.appAuth] || "";
         const authDetail = appAuthFailureMessages[authFailure] || safeHttpFailure;
         const tokenFallback = diagnostics?.publicDataTokenSource === "connected_account"
-          ? "Az élő adatokat, VOD-okat és klipeket a csatlakoztatott Twitch-fiók tokenjével olvastuk."
+          ? "Az élő adatokhoz, VOD-okhoz és klipekhez a csatlakoztatott Twitch-fiók tokenjét próbáltuk használni."
           : "";
         const issues = [...(cause ? [cause] : []), ...(authDetail ? [authDetail] : []), ...(tokenFallback ? [tokenFallback] : []), ...failedMetrics];
         const detail = issues.length ? ` ${issues.join(" ")}` : "";

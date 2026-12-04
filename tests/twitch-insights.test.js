@@ -464,6 +464,57 @@ test('Twitch public insights fall back to the connected account token when app O
   assert.doesNotMatch(JSON.stringify(result), /Bearer u|access_token|refresh_token|must-not-leak/);
 });
 
+test('Twitch Helix transport and authorization failures remain distinguishable without leaking provider details', async () => {
+  const scenarios = [
+    { name: 'network', fetch: async target => {
+      const url = new URL(String(target));
+      if (url.hostname === 'id.twitch.tv') throw new TypeError('oauth-route-secret');
+      throw new TypeError('private-upstream-body user-token-secret');
+    }, expectedStatus: 'unavailable', expectedDetail: 'network_error' },
+    { name: 'unauthorized', fetch: async target => {
+      const url = new URL(String(target));
+      if (url.hostname === 'id.twitch.tv') throw new TypeError('oauth-route-secret');
+      return new Response('private-upstream-body user-token-secret', { status: 401 });
+    }, expectedStatus: 'authorization_failed', expectedDetail: 'http_401' }
+  ];
+  for (const scenario of scenarios) {
+    const reader = createTwitchInsightsReader({ fetchImpl: scenario.fetch });
+    const result = await reader.read(input({ siteId: `helix-diagnostic-${scenario.name}` }));
+    assert.equal(result.diagnostics.appAuthFailureDetail, 'network_error');
+    assert.equal(result.diagnostics.publicDataTokenSource, 'connected_account');
+    assert.deepEqual(result.diagnostics.providerFailureDetails, {
+      live: scenario.expectedDetail, videos: scenario.expectedDetail, clips: scenario.expectedDetail,
+      followers: scenario.expectedDetail, subscriptions: scenario.expectedDetail
+    });
+    assert.deepEqual([result.live.status, result.videos.status, result.clips.status, result.followers.status, result.subscriptions.status],
+      Array(5).fill(scenario.expectedStatus));
+    assert.doesNotMatch(JSON.stringify(result), /oauth-route-secret|private-upstream-body|user-token-secret|Bearer u|access_token|refresh_token/);
+  }
+});
+
+test('a failed app-token renewal after Helix 401 is not misreported as a Helix network failure', async () => {
+  let tokenCalls = 0;
+  const reader = createTwitchInsightsReader({ fetchImpl: async target => {
+    const url = new URL(String(target));
+    if (url.hostname === 'id.twitch.tv') {
+      tokenCalls++;
+      if (tokenCalls === 1) return response({ access_token: 'app-token', expires_in: 3600, token_type: 'bearer' });
+      throw new TypeError('private OAuth transport detail');
+    }
+    if (url.pathname.endsWith('/streams')) return new Response('private Helix response', { status: 401 });
+    if (url.pathname.endsWith('/videos') || url.pathname.endsWith('/clips')) return response({ data: [] });
+    throw new Error('Unexpected request');
+  } });
+  const result = await reader.read(input({ siteId: 'app-token-renewal-diagnostic',
+    followerAccess: { status: 'permission_required' }, subscriptionAccess: { status: 'permission_required' } }));
+  assert.equal(tokenCalls, 2);
+  assert.equal(result.diagnostics.appAuth, 'unavailable');
+  assert.equal(result.diagnostics.appAuthFailureDetail, 'network_error');
+  assert.equal(result.diagnostics.providerFailureDetails.live, 'app_token_refresh_failed');
+  assert.equal(result.live.status, 'unavailable');
+  assert.doesNotMatch(JSON.stringify(result), /private OAuth transport detail|private Helix response|app-token/u);
+});
+
 test('missing Twitch app auth and missing scoped account token keeps public data unavailable', async () => {
   const reader = createTwitchInsightsReader({ fetchImpl: async target => {
     assert.equal(new URL(String(target)).hostname, 'id.twitch.tv');
