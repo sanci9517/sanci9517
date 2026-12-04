@@ -101,7 +101,7 @@ type Token = { clientId: string; value: string; expiresAt: number };
 type AppTokenResult = { token: string | null; status: TwitchAppAuthStatus; failureDetail?: TwitchAppAuthFailureDetail | null };
 type HelixResult = { ok: true; body: Record<string, unknown> } | { ok: false; status: TwitchProviderFailure };
 export type TwitchInsightsReader = {
-  read(input: { clientId: string; clientSecret: string; siteId: string; connectionId?: string; broadcasterId: string; followerAccess: TwitchFollowerAccess; subscriptionAccess: TwitchSubscriptionAccess; forceRefresh?: boolean }): Promise<TwitchInsights>;
+  read(input: { clientId: string; clientSecret: string; siteId: string; connectionId?: string; broadcasterId: string; connectedAccountAccessToken?: string | null; followerAccess: TwitchFollowerAccess; subscriptionAccess: TwitchSubscriptionAccess; forceRefresh?: boolean }): Promise<TwitchInsights>;
 };
 
 const emptyMetricStatuses: TwitchInsightDiagnostics["metrics"] = {
@@ -440,9 +440,9 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
     entry.inFlight = true; inFlight++;
     try {
       const appToken = secretStatus === "ready" ? await getAppToken(input.clientId, input.clientSecret, input.forceRefresh === true) : { token: null, status: secretStatus } as AppTokenResult;
-      const connectedAccountToken = input.followerAccess.status === "available"
+      const connectedAccountToken = input.connectedAccountAccessToken ?? (input.followerAccess.status === "available"
         ? input.followerAccess.accessToken
-        : input.subscriptionAccess.status === "available" ? input.subscriptionAccess.accessToken : null;
+        : input.subscriptionAccess.status === "available" ? input.subscriptionAccess.accessToken : null);
       const usableConnectedAccountToken = typeof connectedAccountToken === "string" && /^[A-Za-z0-9_.-]{1,2048}$/.test(connectedAccountToken)
         ? connectedAccountToken : null;
       const publicDataToken: string | null = typeof appToken.token === "string"

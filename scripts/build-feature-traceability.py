@@ -43,7 +43,7 @@ SOCIAL_INTEGRATION_SOURCES = [
  'public/admin-integrations.html','public/admin-integrations.css','public/admin-integrations.js',
  'public/admin-home.html','public/editor-v2/index.html','public/editor-v2/app.js',
  'public/editor-v2/ui/action-catalog.js','public/editor-v2/ui/action-help.js','public/editor-v2/ui/shell.js',
- 'src/core/integration-crypto.ts','src/core/social-integrations.ts',
+ 'src/core/integration-crypto.ts','src/core/social-integrations.ts','src/core/twitch-insights.ts',
  'src/routes/integrations/social.ts','src/core/auth/admin-tenant-gate.ts','src/index.ts',
  'src/types/env.ts','scripts/pending/0035_social_provider_integrations.sql','scripts/pending/0036_site_twitch_connections.sql',
  'scripts/d1/review-only-candidates.json','scripts/web013-migration-safety-gate.mjs'
@@ -51,6 +51,7 @@ SOCIAL_INTEGRATION_SOURCES = [
 SOCIAL_INTEGRATION_TESTS = [
  'tests/integration-crypto.test.js','tests/social-provider-integrations.test.js',
  'tests/social-provider-migration-release.test.js','tests/twitch-site-migration-release.test.js','tests/integrations-admin-contract.test.js',
+ 'tests/twitch-insights.test.js','tests/twitch-insights-route.test.js','tests/twitch-oauth.test.js','tests/twitch-site-ownership.test.js',
  'tests/browser/admin-integrations.test.js','tests/admin-home-contract.test.js'
 ]
 # Narrow references for requirements whose evidence is outside their module shell.

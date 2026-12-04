@@ -121,21 +121,23 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const scopes = safeScopes(connection.scopesJson);
       let followerAccess: OptionalScopeAccess = { status: "permission_required" };
       let subscriptionAccess: OptionalScopeAccess = { status: "permission_required" };
-      if (scopes.includes(TWITCH_FOLLOWER_READ_SCOPE) || scopes.includes(TWITCH_SUBSCRIPTION_READ_SCOPE)) {
-        try {
-          const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id, {
-            allowUnexpiredTokenOnValidationNetworkFailure: true
-          });
-          if (scopes.includes(TWITCH_FOLLOWER_READ_SCOPE)) followerAccess = { status: "available", accessToken };
-          if (scopes.includes(TWITCH_SUBSCRIPTION_READ_SCOPE)) subscriptionAccess = { status: "available", accessToken };
-        } catch {
-          if (scopes.includes(TWITCH_FOLLOWER_READ_SCOPE)) followerAccess = { status: "unavailable" };
-          if (scopes.includes(TWITCH_SUBSCRIPTION_READ_SCOPE)) subscriptionAccess = { status: "unavailable" };
-        }
+      let connectedAccountAccessToken: string | null = null;
+      try {
+        // Public streams/videos/clips can use the site's already connected user
+        // token even when the owner declined the optional aggregate scopes.
+        // Keep the follower/subscription endpoints independently scope-gated.
+        connectedAccountAccessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id, {
+          allowUnexpiredTokenOnValidationNetworkFailure: true
+        });
+        if (scopes.includes(TWITCH_FOLLOWER_READ_SCOPE)) followerAccess = { status: "available", accessToken: connectedAccountAccessToken };
+        if (scopes.includes(TWITCH_SUBSCRIPTION_READ_SCOPE)) subscriptionAccess = { status: "available", accessToken: connectedAccountAccessToken };
+      } catch {
+        if (scopes.includes(TWITCH_FOLLOWER_READ_SCOPE)) followerAccess = { status: "unavailable" };
+        if (scopes.includes(TWITCH_SUBSCRIPTION_READ_SCOPE)) subscriptionAccess = { status: "unavailable" };
       }
       return ok(await twitchInsightsReader.read({
         clientId: env.TWITCH_CLIENT_ID ?? "", clientSecret: env.TWITCH_CLIENT_SECRET ?? "", siteId, connectionId: connection.id,
-        broadcasterId: connection.broadcasterId, followerAccess, subscriptionAccess,
+        broadcasterId: connection.broadcasterId, connectedAccountAccessToken, followerAccess, subscriptionAccess,
         forceRefresh: new URL(request.url).searchParams.get("refresh") === "1"
       }));
     } catch { return error("TWITCH_INSIGHTS_UNAVAILABLE", 503); }

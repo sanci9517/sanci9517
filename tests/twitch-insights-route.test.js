@@ -167,6 +167,31 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     }), env, 'twitch', 'validation');
     assert.equal(explicitValidation.status, 401,
       'an explicit connection check stays strict when Twitch cannot validate the token');
+
+    // Public streams/VODs/clips do not require the optional follower or
+    // subscription scopes. The already-connected broadcaster token remains a
+    // valid read-only fallback for public data when app OAuth is unavailable.
+    row.scopes = [];
+    db.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE id=?').run(JSON.stringify(row.scopes), 'twitch-relinked');
+    db.prepare('UPDATE site_twitch_connections SET last_validated_at=? WHERE id=?')
+      .run(new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(), 'twitch-relinked');
+    const callsBeforePublicOnlyOutage = requests.length;
+    const publicOnlyDuringOutage = await socialProviderRoute(makeRequest('admin', true), env, 'twitch', 'insights');
+    assert.equal(publicOnlyDuringOutage.status, 200);
+    payload = await publicOnlyDuringOutage.json();
+    assert.equal(payload.data.diagnostics.appAuth, 'unavailable');
+    assert.equal(payload.data.diagnostics.publicDataTokenSource, 'connected_account');
+    assert.equal(payload.data.live.status, 'not_listed');
+    assert.equal(payload.data.videos.status, 'empty');
+    assert.equal(payload.data.clips.status, 'available');
+    assert.deepEqual(payload.data.followers, { status: 'permission_required', total: null });
+    assert.deepEqual(payload.data.subscriptions, { status: 'permission_required', total: null });
+    const publicOnlyHelixCalls = requests.slice(callsBeforePublicOnlyOutage).filter(call => call.url.hostname === 'api.twitch.tv');
+    assert.equal(publicOnlyHelixCalls.length, 3);
+    assert.ok(publicOnlyHelixCalls.every(call => call.init.headers.Authorization === `Bearer ${ACCESS}`),
+      'scope-free public reads use the site-owned user token without unlocking private aggregates');
+    assert.equal(publicOnlyHelixCalls.some(call => call.url.pathname.endsWith('/followers') || call.url.pathname.endsWith('/subscriptions')), false);
+    assert.doesNotMatch(JSON.stringify(payload), /private Twitch network detail|stored-user-token|route-secret|server-app-token/);
   } finally { globalThis.fetch = oldFetch; }
 });
 
