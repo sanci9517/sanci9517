@@ -45,7 +45,15 @@
     "production_worker_source_smoke": "PASS; run 47276766131",
     "canonical_active_point_audit": "PASS; run 47276766211",
     "canonical_plan": "FAILED at reproducible crosswalk check on the runtime commit; the generated artifact was corrected byte-for-byte in docs commit 8544d19a9c116ca7b731ee5ed531db730d0891b1. No workflow rerun was dispatched.",
-    "editor_core": "IN_PROGRESS at the Editor browser layout regression; isolated Worker media upload and all preceding steps succeeded; not marked PASS"
+    "editor_core": "IN_PROGRESS at the Editor browser layout regression; isolated Worker media upload and all preceding steps succeeded; not marked PASS",
+    "editor_core_latest_read": {
+      "run_id": 47276766231,
+      "checked_at": "2026-12-04T06:09:47Z",
+      "status": "IN_PROGRESS",
+      "step": "Run Editor browser layout regression",
+      "preceding_steps": "16 successful",
+      "conclusion": "NOT_YET_AVAILABLE"
+    }
   },
   "cloudflare": {
     "active_deployment_id": "0c9e7e06-71ff-4556-a303-a27e80654aa7",
@@ -65,6 +73,47 @@
   "remaining": {
     "status": "OPEN / NOT CERTIFIED",
     "next_verification": "After deployment, the account owner must refresh Twitch insights and confirm live/VOD/clip/follower/subscriber outcomes. If still unavailable, capture the exact sanitized per-metric diagnostic; the current evidence does not prove the supplied screenshots' upstream failure is fixed.",
-    "privacy_limit": "No Twitch access token, refresh token, provider response body, follower identity or subscriber identity is stored in this evidence."
+    "privacy_limit": "No Twitch access token, refresh token, provider response body, follower identity or subscriber identity is stored in this evidence.",
+    "open_twitch_scope": [
+      "The public/admin reader currently covers current live state, recent VODs, top clips, and scope-gated follower/subscriber aggregates; channel schedule management is separately connected.",
+      "The canonical plan still marks a public Twitch feed widget and historical analytics open.",
+      "Twitch requires requesting only scopes needed by implemented features; blanket all-scope OAuth is not appropriate and may jeopardize app API access."
+    ],
+    "twitch_scope_reference": "https://dev.twitch.tv/docs/authentication/scopes/"
+  },
+  "verification_followup": {
+    "checked_at": "2026-12-04T06:06:07Z",
+    "scope": "Read-only production verification after the 2026-12-04 runtime release; no Twitch credentials, account insights, or provider logs were read.",
+    "worker": {
+      "deployment_id": "0c9e7e06-71ff-4556-a303-a27e80654aa7",
+      "version_id": "9b905229-0864-4285-8000-5eeb5e293223",
+      "traffic_percent": 100
+    },
+    "health": {
+      "method": "direct unauthenticated GET",
+      "path": "/api/health?release=426fdeb8949ec234f954855f130796becfb90450",
+      "http_status": 200,
+      "body": {
+        "ok": true,
+        "service": "sanci9517-streamer-brand",
+        "version": "2.0.0",
+        "server": "cloudflare-worker"
+      }
+    },
+    "public_admin_script": {
+      "path": "/admin-integrations.js?v=20261204-twitch-insights-8",
+      "production_sha256": "8fb028662938e0fd977414e3126b32bda1f3c7f8e7b0cb7f894b1c8a786fba74",
+      "github_v2_foundation_sha256": "8fb028662938e0fd977414e3126b32bda1f3c7f8e7b0cb7f894b1c8a786fba74",
+      "exact_byte_match": true
+    },
+    "user_account_validation": {
+      "status": "NOT_VERIFIED",
+      "reason": "The developer session has no authenticated site-admin browser session and cannot perform the owner's Twitch token/Helix request. No Twitch access/refresh token or provider response was read."
+    },
+    "screenshot_timing": {
+      "status": "PRE_RELEASE",
+      "reason": "The submitted 05:00 diagnostics screenshot arrived before this 05:50:51Z Worker deployment; it cannot verify the version shipped after it."
+    },
+    "next_action": "After this release, the owner should load /admin/integrations, refresh the page, and click 'Statisztika frissítése'. The new version distinguishes OAuth versus Helix network/HTTP/scope failures per metric. If it still fails, provide the sanitized status line and per-metric categories only; do not share access tokens or secrets."
   }
 }
