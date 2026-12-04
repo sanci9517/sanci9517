@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 45127)
-Total output lines: 2283
-
 # SANCI9517 — CREATOR PLATFORM: TERMÉK-, ARCHITEKTÚRA- ÉS FEJLESZTÉSI MASTER-TERV
 
 **Tervazonosító:** S9517-CREATOR-PLATFORM-MASTER  
@@ -541,7 +538,898 @@ Az AI későbbi réteg; a kézi és determinisztikus alapfolyamatok előbb kész
 - Intent → schema validation → permission/ownership check → diff/preview → draft revision → human approval → publish külön lépés.
 - Nincs secret/private user data/tenant data kiszivárogtatás.
 - Prompt injection és untrusted external content izolálása.
-- Minden javaslat visszanézhető és visszavonható; p…15127 tokens truncated…ence and series edit scopes.
+- Minden javaslat visszanézhető és visszavonható; public mutation emberi jóváhagyáshoz kötött.
+- Cost/usage/quota/timeout/provider failure/redaction.
+- AI-generated code nem futtatható közvetlenül a Workerben.
+- Stream intelligence: transcript, chapter, clip/highlight candidate, title/description; csak engedélyezett media és reális feldolgozási kapacitás mellett.
+- Automated publish alapértelmezetten kikapcsolt.
+
+### 3.15. Szponzoráció és üzleti központ
+**Almenük:** Media kit; Márkák és leadek; Megállapodások; Deliverable-ek; Határidők; Kampányok; Üzleti riportok.
+
+- Creator profile és publikusan vállalható statisztikák.
+- Media kit template/export/link/frissítés ideje.
+- Brand lead/contact/status/deal/rate card/brief/deliverable/deadline.
+- Campaign content, landing page, links and analytics.
+- Private documents role/access control.
+- Reminder/status/export.
+- AI javaslatot adhat; árat, szerződést vagy vállalást ember hagy jóvá.
+
+### 3.16. Beállítások és hozzáférés
+**Almenük:** Fiók; Site; Nyelv és időzóna; Biztonság; Értesítések; Hozzáférések; Auditnapló; Adatkezelés; Export és helyreállítás; későbbi számlázás.
+
+- Profile, email, avatar, identity provider, session, logout.
+- Site name, locale, timezone, domain, default SEO, public status.
+- Session expiry, sensitive action reauth, invalidation.
+- RBAC és később granuláris permission.
+- Audit: actor, timestamp, resource, action, result.
+- Export: structured data, media manifest, importable config.
+- Backup/restore, recovery, migration report, integrity check.
+- Retention, consent, data export/delete request.
+- Notification preferences/delivery status.
+- Workspace/team/billing/tenant később.
+- Destructive action confirmation és audit.
+
+### 3.17. Csapat és munkaterület — későbbi
+- Workspace, multi-site, invite, role, permission.
+- Owner, admin, editor, designer, content manager, moderator, analyst, store manager, finance.
+- Site/module/resource access.
+- Invite expiry/revoke/accept, leave, owner transfer.
+- Review/approval/comment/lock/conflict később.
+- Tenant isolation API, asset, cache és analytics útvonalon.
+
+### 3.18. Rendszerdiagnosztika — korlátozott hozzáférés
+- Health, dependency, last sync, queue/workflow failure, runtime error.
+- Structured log, correlation ID, redaction.
+- Migration/schema version, integrity check, deploy version.
+- Export/restore dry-run és recovery runbook.
+- Developer API/webhook secret management admin jogosultsággal.
+- Debug info nem jelenhet meg publikus oldalon.
+
+---
+
+---
+
+## 4. Publikus weboldal — teljes funkciókatalógus
+
+### 4.1. Főoldal
+Hero/brand, creator profile, CTA, live/offline, current game, next stream, countdown, featured VOD/clip, YouTube/TikTok content, product, support, Discord/community, social hub, latest content, campaign, email signup megfelelő consenttel. Minden blokk Editorban konfigurálható; hiányzó adatnál fallback.
+
+### 4.2. Stream oldal
+Live player/embed, status, title, game/category, start time, next stream, support, community links. Offline fallback, mobil playback, external link, loading/error state. Chat/embed csak támogatott és privacy-safe esetben.
+
+### 4.3. Adásrend oldal
+Week/month/list view, timezone, next event, recurring/special events, postponed/cancelled, game profile, event link, később iCal/notification. Nincs külön publikus schedule database.
+
+### 4.4. Tartalomközpont
+VOD/clip/highlight/YouTube/TikTok/Shorts/category/tag/playlist/collection, search/filter/sort/pagination/related content. Private/deleted external item esetén fallback.
+
+### 4.5. About/Creator profil
+Bio, career, games, setup, FAQ, social, sponsor/media kit. Private contact data nem publikálható véletlenül.
+
+### 4.6. Link Hub
+Socials, CTA, schedule, latest content, Discord, merch, campaign, email signup. Mobile-first, link scheduling/UTM/click analytics később privacy-safe módon.
+
+### 4.7. Közösség
+Discord, events, posts, polls, clip submission; később profiles, comments, reactions, member-only content, moderation, spam controls.
+
+### 4.8. Bolt és támogatás
+Product list/detail, price/variant/stock, checkout provider, digital entitlement, tips, membership, supporter goal. Order/access status csak canonical backend domainből.
+
+### 4.9. Public quality
+- Responsive: kis/nagy mobil, tablet, laptop, desktop.
+- Keyboard navigation, focus, semantic headings, alt text, contrast, reduced motion.
+- Gyors first render, cache, optimized images, layout shift control.
+- Per-page title/description/canonical/OG és link health.
+- 404/500/maintenance navigálható, emberi nyelvű állapot.
+- Consent/privacy ott, ahol analytics vagy embed igényli.
+- Public oldal nem hívhat admin-only API-t és nem fedhet fel privát mezőt.
+
+---
+
+---
+
+## 5. Kanonikus domain- és adatforrás-térkép
+
+| Domain ID | Tulajdonos | Adat | Megjelenési felületek |
+|---|---|---|---|
+| IDENTITY | Auth/Identity | user, session | Admin, Settings |
+| WORKSPACE | Workspace service, később | workspace, membership | Dashboard, Settings, Team |
+| SITE | Site service | site config, ownership, locale | Admin, Website, public |
+| PAGE | Page service/Page Model | page, draft, published snapshot | Pages, Editor, renderer |
+| REVISION | Revision service | immutable revision/version/author | Editor, history, audit |
+| NAVIGATION | Navigation service | menu tree/link target | Website, Editor, public |
+| DESIGN_SYSTEM | Theme/token service | tokens/theme/components | Website, Editor, public |
+| RESOURCE | Asset registry | asset metadata/reference | Media, Editor, public |
+| INTEGRATION | Integration service | provider, connection, scopes, token ref, health | Connections, Dashboard, Live, blocks |
+| LIVE_STATE | Live-state normalization service; cache is derived | normalized live/offline/stream state and freshness metadata | Dashboard, Live, public blocks |
+| SCHEDULE | Schedule domain | events, recurrence, overrides | Schedule, Dashboard, Editor, public |
+| GAME_PROFILE | Game/profile domain | game metadata/links/related content | Schedule, Content, public |
+| CONTENT | Content domain | VOD/clip/post/video metadata | Content, Calendar, Editor, public |
+| PUBLISHING | Publishing service | queue, attempts, provider results | Content Studio, Automation |
+| COMMUNITY | Community domain; external provider adapters remain in INTEGRATION | posts, events, moderation, reports and community visibility policy | Community, public |
+| PRODUCT | Commerce catalog | product, variant, collection, price | Store, Editor, public |
+| ORDER | Order domain with payment/fulfillment provider adapters | order lifecycle, payment and fulfillment state | Store, Dashboard, Analytics |
+| ENTITLEMENT | Access service | member access, digital delivery | Membership, Content, Store, public |
+| SUPPORT | Support domain; payment/support provider adapters remain in INTEGRATION | tip, goal, support link and provider-confirmed support state | Support, Dashboard, public |
+| ANALYTICS | Metrics pipeline | normalized events/aggregates | Analytics, Dashboard |
+| CAMPAIGN | Campaign domain | campaign, links, assets, goals | Content Studio, Business, public |
+| AUTOMATION | Workflow engine | rules, runs, retries, audit | Automation, system events |
+| AI_OPERATION | AI orchestration | structured proposal, approval, usage | SANCI AI, Editor, Content Studio |
+| SPONSORSHIP | Business domain | lead, deal, deliverable, media kit | Business, Campaigns |
+| LOCALIZATION | Localization service | translation keys, locale-specific content, glossary, completeness status | Website, Settings, Content Studio, public |
+| SEO_PUBLICATION | SEO/publication metadata service | per-page metadata, canonical/robots policy, redirects, sitemap jobs | Website, Editor, public renderer |
+| FORM_SUBMISSION | Form/submission service | form schema, submissions, consent evidence, spam/review state | Website, Settings, Community/marketing where enabled |
+| NOTIFICATION | Notification service | notification, delivery attempts, preferences, digest/silent-period policy | Notification center, Dashboard, Settings |
+| HELP_CENTER | Help/onboarding service | help articles, glossary, onboarding progress, troubleshooting and feedback | Help center, Admin modules |
+| SEARCH | Permission-aware search/index service | derived searchable projections, index version and freshness | Admin global search, domain lists |
+| FAN_IDENTITY | Fan identity/community account service | fan profile, preferences, consent, export/delete lifecycle | Community, public/member areas |
+| STREAM_TOOLS | OBS/overlay service | pairing reference, overlay/widget config and version, authorized command history | OBS, Live Studio |
+| DEVELOPER_API | Developer platform/API service | API key metadata/scopes, API version/quotas, creator-defined outbound webhook registry/delivery | Developer platform |
+| EXTENSION | Extension registry/sandbox service | manifest, signature/provenance, permission, install/version lifecycle | Extensions/Marketplace, OBS/widget modules |
+| BILLING_PLAN | SaaS billing/plan service | subscription, plan entitlement, usage/quota, invoice state | Team/SaaS, Settings |
+| SETTINGS | Scoped settings service | locale preference, notification preferences, privacy settings | Settings, modules |
+| AUDIT | Audit service | actor, operation, resource, result | Settings, Diagnostics |
+| BACKUP | Export/recovery service | manifest, snapshots, restore jobs | Settings, Diagnostics |
+
+Kötelező domain szabályok:
+1. D1 tárolja a strukturált relációs adatot/állapotot; R2 a nagy bináris objektumot.
+2. Minden üzleti lekérdezés site/workspace ownership kontextusban fut; a kliens által küldött site ID nem jogosultság.
+3. Mutáció csak validált domain operation/command útvonalon.
+4. Provider adapter normalizál; külső ID megőrződik, de nem helyettesíti a belső canonical ID-t.
+5. Cache származtatott, lejáró vagy invalidálható; nem válhat végleges igazságforrássá.
+6. Page Model dinamikus blokk konfigurációt/hivatkozást tárolhat, teljes üzleti rekordot nem másol.
+7. Ownership ellenőrzés szerveroldali minden kapcsolatnál, adatnál, médiánál és műveletnél.
+8. Domain változásakor minden olvasófelület konzisztens frissítést kap; stale állapot látható.
+9. A globális kereső és a dashboard csak permission-aware, származtatott nézet; nem hoz létre második domain-adatforrást.
+10. Az Admin/creator identity és a publikus fan identity külön életciklusú; összevezetésük csak explicit biztonsági és adatvédelmi döntéssel lehetséges.
+11. API key, OAuth token és webhook secret titkos kezelést kap; a domain-adatbázisban csak szükséges metadata/secret reference tárolható, plaintext secret nem.
+12. Minden új modulhoz meg kell nevezni a domain ownerét, a tartós adatforrást, a parancs/API határt, a jogosultsági scope-ot és a restore/törlési viselkedést.
+13. Külső provider inbound webhook (INT-017) és a creator által konfigurált outbound webhook (DEV-003) külön irányú szerződés, secret- és retry-életciklus; egyik sem helyettesíti a másikat.
+
+---
+
+---
+
+## 6. Technológiai és architekturális elvek
+
+### 6.1. Meglévő stack
+- Cloudflare Workers + TypeScript/JavaScript + D1 + R2 a jelenlegi alap.
+- React vagy más nagy frontend framework nem vezethető be pusztán kényelmi okból; szükséges a bizonyított indok és külön döntés.
+- Új dependency csak maintenance, license, security advisories, bundle size, compatibility, testability és alternatives review után.
+- Először a meglévő platform és megbízható open-source lehetőségek felmérése; saját implementáció csak indokolt esetben.
+
+### 6.2. API-first és domain ownership
+- Minden API-nak egyértelmű request/response, error code, auth, ownership és idempotency szerződés.
+- Route handler vékony; üzleti szabály domain/service rétegben.
+- Szerveroldali schema validation; kliensvalidáció csak UX.
+- Provider timeout, rate limit, retry/backoff és error normalization.
+- Mutation correlation ID és audit, ahol indokolt.
+
+### 6.3. Database és migration
+- Minden schema változás verziózott migration.
+- Előzetes schema/data audit, backfill, dry-run, rollback/recovery.
+- Foreign key, unique, index, not-null és check constraint indok szerint.
+- Site ownership adatbázis- és szerveroldalon.
+- Migration előtt read-only/preflight és mentési terv.
+- Row/null/FK counts és postcondition ellenőrzés.
+- D1-ben nincs nagy médiafájl.
+- Queue/Workflow/Durable Object csak konkrét indokkal.
+
+### 6.4. Auth és security
+- Server-side authn/authz minden védett útvonalon.
+- User → workspace membership → site access → resource ownership → operation permission.
+- OAuth state/CSRF, token titkos tárolás, refresh/revocation.
+- XSS, CSRF, SSRF, injection, open redirect, IDOR, mass assignment, rate-limit/abuse védelem.
+- Safe embed, sanitization, security headers, HTTPS, secure cookies, session rotation/expiry.
+- Secret nem kerülhet logba, response-ba, bundle-be vagy commitba.
+- Audit log redacted.
+- Dependency és API policy rendszeres review.
+- Public/admin és tenant/site adatizoláció.
+
+### 6.5. UI/UX
+- Közös design tokenek és következetes komponensállapotok.
+- Minden data screen: loading/empty/error/success/stale/disabled/unsaved/retry.
+- Save és publish külön.
+- Veszélyes művelet megerősítés + eredmény + audit.
+- Undo csak biztonságosan visszafordítható műveletre.
+- Mobilon safe-area, keyboard/scroll és hüvelykujj-elérhető kontrollok.
+- Keyboard navigation, focus, reduced motion, screen-reader labels.
+- Állapot nem csak színnel jelölhető.
+- Navigáció a felhasználói feladatot követi, nem a DB struktúrát.
+- Placeholder egyértelmű; nincs dead UI.
+
+### 6.6. Performance és operations
+- Performance baseline, latency, bundle size, cache hit/miss, error rate.
+- Responsive images, lazy loading, layout shift control.
+- Public/private cache elkülönítése, explicit invalidation.
+- Indexek, pagination, query plan review, N+1 elkerülése.
+- Rate/quota-aware sync.
+- Structured logs, correlation IDs, health, error tracking, deploy version.
+- Backup/restore/export és recovery runbook.
+- Deploy után smoke test; successful deploy önmagában nem user acceptance.
+
+---
+
+---
+
+## 7. Kötelező fejlesztési elvek
+
+1. Egy aktív pont, nincs párhuzamos product feature.
+2. Függőség előbb: security/data/domain/API/UI/integration/acceptance.
+3. Kicsi, ellenőrizhető változtatás.
+4. No silent loss: adat, revision és unsaved edit nem veszhet el csendben.
+5. No duplicate source: egy canonical domain tulajdonos.
+6. Explicit status; kód, CI, live és user acceptance külön bizonyíték.
+7. Test before close; acceptance nélkül nincs PASS.
+8. Production evidence szükséges, ha runtime/DB/provider/deploy érintett.
+9. UI munkafolyamatnál user acceptance, ha a pont ezt előírja.
+10. Regression tests minden érintett korábbi útvonalra.
+11. Migration safety: preflight, backup/recovery, postcondition.
+12. Accessibility by default, nem utólagos javítás.
+13. Privacy by design és adatminimalizálás.
+14. AI bounded and last: strukturált, validált, jóváhagyásos.
+15. Open-source-first, dependency/license/security review.
+16. Evidence over assumption.
+17. Recovery dokumentálása minden kritikus adatúthoz.
+18. Nincs premature rewrite; bizonyíték, migration és regression szükséges.
+19. No dead UI.
+20. Continuous benchmark, de csak a célhoz, költséghez és architektúrához illő tanulságot alkalmazzuk.
+
+---
+
+---
+
+## 8. Külső benchmark és kutatás
+
+A benchmark célja a problémák és jó minták azonosítása, nem másolás. Minden megállapításhoz kell forrás, dátum, funkció/UX minta, creator-probléma, alkalmazhatóság, kockázat, döntés és acceptance-hatás.
+
+### 8.1. Vizsgálandó kategóriák
+- Visual website builders: Framer, Webflow, Wix, Squarespace.
+- CMS/design systems: WordPress/Gutenberg, Webflow CMS, Figma workflows.
+- Editor frameworks: GrapesJS, Craft.js, Puck, ha a jelenlegi Editorhoz relevánsak.
+- Creator home/link hub: Beacons és hasonló platformok.
+- Creator commerce/membership: Fourthwall, Patreon, Ko-fi, Shopify.
+- Streamer tools: Twitch Creator Dashboard, Streamlabs, StreamElements, OBS.
+- Integrációk: Discord, YouTube, TikTok, Kick hivatalos API-dokumentációi.
+- AI/content repurposing: transcript, highlight, clip, caption, workflow.
+- Webminőség: W3C/WCAG, Core Web Vitals, web security, privacy és SEO.
+
+### 8.2. Kutatási szabályok
+- Hivatalos docs/product/API/policy/release notes előnyben.
+- Árazás, API-képesség, scope, provider policy változhat; implementáció előtt friss ellenőrzés.
+- Nem másolunk védett UI-t, márkát, kódot, nem nyilvános adatot vagy működést.
+- Nem építünk olyan funkciót, amit az API/policy nem enged.
+- Benchmark nem helyettesíti a user testet és security review-t.
+- Open-source library értékelése: licence, maintenance, CVE, community, bundle size, accessibility, integration cost.
+
+### 8.3. Benchmark kimenet
+1. Forráslista és ellenőrzési dátum.
+2. Funkció- és UX-minták.
+3. Releváns creator-probléma.
+4. Adopt/modify/reject döntés és indok.
+5. Domain/UI hatás.
+6. Teszt és acceptance követelmény.
+7. Következő felülvizsgálat.
+
+---
+
+## 9. Részletes fejlesztési munkacsomagok és elfogadási szerződések
+
+**A kanonikus, legfelső szintű fejlesztési sorrend a 41.2. fejezet F0–F11 listája.** A 9. fejezet P1–P22 pontjai részletes munkacsomagok és elfogadási területek, nem egy második, párhuzamos roadmap. A munkacsomagok a megfelelő F-fázisokba kerülnek a 63.5. fejezet leképezése szerint. A 39. fejezet a fázisok rövid áttekintése; nem írhatja felül a 41.2. fejezet sorrendjét.
+
+A fejlesztés függőségi sorrendben halad. A teljes termékcél végig megmarad; egyszerre a következő, a meglévő alapokra építhető és ellenőrizhető fejlesztési pont készül el. Történeti terv-összehasonlítás nem előfeltétele a termékfejlesztésnek.
+
+### F0 — A meglévő core workflow megbízható lezárása
+- Admin bejelentkezés és jogosultságok.
+- Kanonikus Page Model és Visual Editor v2.
+- Canvas, Layers, Inspector, responsive értékek és command/history.
+- Draft mentés, reload, revision conflict és hálózati helyreállítás.
+- Preview és publish külön életciklusa; a publikált snapshot ellenőrzése.
+- A core workflow-hoz szükséges Resource/Media Registry-hivatkozások, R2 objektumok és D1 metaadatok konzisztenciája; a teljes asset-könyvtár, keresés, gyűjtemények, licenc- és használati térkép az F2/P4 megfelelő részében készül.
+- Publikus renderer, cache invalidation és valós oldalellenőrzés.
+- Telefonos/tabletes Admin és Editor alapvető használhatósága.
+- A már lezárt site ownership, D1 integrity és Twitch ownership szerződések megőrzése; csak regresszió esetén nyílnak újra.
+- **F0 kimenet:** a teljes alapfolyamat végigvihető, nincs csendes adatvesztés, a hibák helyreállíthatók, a draft nem publikálódik véletlenül.
+
+### P1 — Platformbaseline
+**P1.1 Repository/build:** branch, HEAD, working tree, scripts, typecheck, domain/editor/integration tests, CI checks, Worker entrypoint.  
+**P1.2 Route inventory:** admin/public/API routes, auth, ownership, validation, legacy disposition, 401/403/404/405/409/429/500 behavior.  
+**P1.3 Database/storage:** D1 schema/migrations, FK/quick_check/ownership, R2 metadata/object key, migration dry-run/rollback.  
+**P1.4 Auth/session/ownership:** auth tests, cross-site negative tests, expiry/logout/invalidation, CSRF/OAuth state.  
+**P1.5 Observability:** structured logs/redaction, health/version, backup/restore runbook, pre/post deploy smoke and rollback.
+
+### P2 — Admin shell
+**P2.1 Shell:** top bar, sidebar/adaptive navigation, breadcrumbs, profile, public site shortcut, session/logout; desktop/tablet/mobile.  
+**P2.2 Navigation:** full menu map, permission visibility, explicit placeholder status, keyboard/mobile navigation.  
+**P2.3 Shared UI states:** loading/empty/error/success/stale/disabled/dirty/saving, retry/recovery, unsaved guard, dialogs, forms, tables, filters, pagination.  
+**P2.4 Dashboard:** real data, canonical links, stale/error states, mobile/keyboard acceptance.
+
+### P3 — Editor core
+**P3.1 Page Model:** canonical schema/version, stable IDs, parent-child invariant, validation, serialization round-trip, migration.  
+**P3.2 Command/history:** every mutation via command, undo/redo, transaction/rollback, selection/history integrity.  
+**P3.3 Save/revision:** draft save separate from publish, revision validation, save/reload round-trip, stale conflict recovery, in-flight edits remain dirty, network recovery.  
+**P3.4 Canvas:** selection, drag/drop, resize, reorder, alignment, zoom/pan/fit, keyboard alternative.  
+**P3.5 Layers:** tree, expand/collapse, sync with canvas/Inspector, reorder/rename/duplicate/hide/lock, hierarchy after reload.  
+**P3.6 Inspector:** Property Registry, resolved viewport value, responsive override/reset, unit/min/max/enum/default, command/history/persistence.  
+**P3.7 Responsive:** desktop/tablet/mobile, inheritance, viewport switching without data loss, real-browser acceptance.  
+**P3.8 Mobile Editor:** fixed action bar/safe-area/keyboard/scroll, panel switch, save/preview/publish/undo, real Android Chrome phone/tablet smoke; tablet-login issue remains separately tracked.
+
+### P4 — Resource/media
+**P4.1 Registry:** asset ID/ownership/metadata, D1/R2 boundary, checksum, references, cross-site denial.  
+**P4.2 Upload/download:** validation, progress, retry/cancel, R2 lifecycle, safe URL, expiry, large/mobile upload.  
+**P4.3 Library UI:** search/filter/collection/tag/preview/alt text/usage map/delete warning; Editor picker shares registry.  
+**P4.4 Icons/fonts:** category/search/license/SVG sanitization/font fallback/weight/load performance.
+
+### P5 — Design system
+**P5.1 Tokens:** typed schema, token editor, usage map, preview/diff/rollback.  
+**P5.2 Theme:** colors/type/spacing/layout, responsive defaults, reduced motion, renderer/Editor consistency, contrast.  
+**P5.3 Templates:** site/page/section/component distinct types, save/preview/apply/version/compatibility/rollback.  
+**P5.4 Reusable symbols:** master/instance, explicit override/detach, global update preview, usage map, undo/reload consistency.
+
+### P6 — Pages and renderer
+**P6.1 Lifecycle:** CRUD/slug/hierarchy/draft/published/archive/revisions/duplicate/delete reference checks.  
+**P6.2 Publish:** preview permission, validation, immutable published snapshot, cache invalidation, rollback, production acceptance.  
+**P6.3 Renderer/blocks:** component registry/schema/fallback/safe rendering/data binding/performance; preview matches public.  
+**P6.4 Navigation/header/footer:** canonical navigation, mobile menu, link validation, 404/redirect/canonical.  
+**P6.5 SEO/public quality:** title/description/OG/sitemap/robots/structured data/link/alt audit, accessibility/performance/production domain smoke.
+
+### P7 — Integrations
+**P7.1 Contract:** provider adapter, secret/token storage, scopes, health, sync, errors, retries, audit, mock tests.  
+**P7.2 Twitch:** OAuth/state/callback, token lifecycle, site binding, reconnect/disconnect, scope, production callback and cross-site negative tests.  
+**P7.3 Live state:** normalize live/offline, poll/webhook, quota, stale state, Dashboard/Live/public consistency, outage test.  
+**P7.4 Schedule sync:** conflict/manual override, timezone/recurrence, all surfaces share API, idempotent sync.  
+**P7.5 YouTube/TikTok/Discord/Kick:** current capability/policy review, adapter, permission-specific activation, partial/revoked access, publish only when supported.
+
+### P8 — Creator profile, schedule and blocks
+**P8.1 Profile/game profile:** public/private fields, image/links/tags, schedule/content relationships.  
+**P8.2 Dynamic block catalogue:** live, next stream, schedule, countdown, VOD/content feed, platform feed, Discord CTA, support, social hub, later product/collection; schema/source/fallback/error/permission for every block.  
+**P8.3 Public site:** home/stream/schedule/about/content/link hub/community/support/store as enabled, responsive, accessible, fast, SEO and embed privacy.
+
+### P9 — Content and publishing
+**P9.1 Content model:** type/status/platform/source ID/metadata/tags/collections/ownership/visibility, duplicate detection.  
+**P9.2 Library:** CRUD/import/archive/search/filter/sort/pagination, VOD/clip/highlight/short/video/post, related content and thumbnails.  
+**P9.3 Calendar/queue:** status lifecycle, provider permission, idempotency, retry, approval, partial success.  
+**P9.4 Studio:** ideas/brief/script/title/description/tag/thumbnail, platform variants, campaign, approval, export and schedule.
+
+### P10 — Community/audience
+**P10.1 External:** Discord server/bot/permissions, CTA, event/notification hooks, reconnect.  
+**P10.2 Own community:** profile/follow/post/comment/reaction/poll/event, report/moderation/ban/role/audit, spam/rate limit/privacy.  
+**P10.3 Email/audience:** signup/consent/double opt-in if required, subscriber list/segment/export/unsubscribe, newsletter vs transactional, bounce/complaint, retention/delete.
+
+### P11 — Commerce/support/membership
+**P11.1 Provider strategy:** fees, EU/HU payment, taxes, fulfillment, API, refund, portability, merchant-of-record decision, legal review.  
+**P11.2 Catalog:** product/variant/collection/category/price/media, physical/digital/bundle/preorder, inventory/fulfillment, public pages.  
+**P11.3 Orders:** checkout adapter, order/payment/fulfillment, signed webhook/idempotency, refund/cancel/tracking, test and production acceptance.  
+**P11.4 Digital delivery:** purchase→entitlement→secure access, signed expiring links, refund revocation, no public R2 exposure.  
+**P11.5 Support/membership:** tips/goals/tiers/perks/access, canonical entitlement, Discord role sync, cancellation/refund/failed payment.
+
+### P12 — Analytics
+**P12.1 Event taxonomy:** canonical event schema, source, timestamp, consent, dedup/late event, retention.  
+**P12.2 Web analytics:** views/sessions/referrer/device/performance, privacy/consent/bot filtering.  
+**P12.3 Creator/content analytics:** provider metrics with unit/source/freshness, per-stream/content comparisons, no fabricated values.  
+**P12.4 Commerce/community analytics:** canonical order metrics, campaign attribution, permission, export/retention.
+
+### P13 — Campaign/sponsorship
+**P13.1 Campaigns:** goals/dates/links/assets/products/content/performance, templates, attribution.  
+**P13.2 Sponsorship:** media kit, public metrics, leads/brands/deals/rate card/deliverables/deadlines, private docs, reminders/export.
+
+### P14 — Automation
+**P14.1 Event registry:** stable schema, authenticated source, dedup/order, retention.  
+**P14.2 Engine:** trigger/condition/action/delay/result, run ID, idempotency, retry/timeout/cancel, cycle detection, dry-run/approval, recovery.  
+**P14.3 Builder:** rules/templates/active/paused/version, preview/permissions/test run/audit; no arbitrary code.
+
+### P15 — Stream Studio/Overlay/OBS
+**P15.1 Assets:** overlay/scene/browser-source config, dimensions/safe area/version/preview/export.  
+**P15.2 OBS connector:** explicit secure pairing, state/commands/permissions, disconnect/reconnect, no exposed secrets.  
+**P15.3 Stream tools:** alerts/overlays/timers/commands/loyalty/giveaway/poll/moderation per provider capability, test mode/rate limit/audit.
+
+### P16 — Backup/portability/diagnostics
+**P16.1 Export:** site/pages/revisions as supported/design/navigation/metadata/asset manifest, version/checksum, secret exclusion.  
+**P16.2 Backup/restore:** scope/retention/encryption, dry-run, D1/R2 consistency, RPO/RTO, restore test.  
+**P16.3 Diagnostics:** broken links/assets/invalid blocks/stale integration/failed job, redacted report and remediation.
+
+### P17 — Security/accessibility/performance/reliability
+**P17.1 Security:** auth/permission/IDOR, OAuth/CSRF/session, XSS/embed, SSRF/redirect/injection, rate limit, webhook signature, secret/dependency audit.  
+**P17.2 Accessibility:** keyboard, semantic structure, focus, screen reader, contrast, reduced motion, zoom, forms/dialogs/tables/canvas alternatives, automated and manual review.  
+**P17.3 Performance:** Core Web Vitals, asset compression, query/API latency, pagination/cache, Editor large documents, bundle/dependency review, slow network.  
+**P17.4 Reliability:** provider outage, retry/backoff, D1/R2 recovery, idempotent webhook/publish, alert thresholds, rollback/restore drill.
+
+### P18 — Localization
+**P18.1 Locale foundation:** Hungarian primary, translation keys/fallback, dates/numbers/currency/timezone, content locale vs UI locale, missing-key tests.  
+**P18.2 Multi-language public site:** locale routes, hreflang, translated pages/SEO/content, fallback/navigation, canonical/indexing rules.
+
+### P19 — Multi-site/team/SaaS
+**P19.1 Workspace/site:** ownership model, switcher/context, resource/integration scope, cross-site denial, config isolation.  
+**P19.2 Team:** invites/roles/permissions/review/approval/audit/notifications/conflict/owner transfer.  
+**P19.3 Billing:** cost-based plans/entitlements/feature gates/subscription lifecycle/usage metering/quotas/export/deletion; no pricing promise before cost review.
+
+### P20 — Extension marketplace
+**P20.1 Contract:** manifest/permissions/version/compatibility/review, safe execution, install/update/uninstall/migration, supply-chain security/rollback.  
+**P20.2 Marketplace:** themes/blocks/templates/overlays/OBS scenes/assets, license/attribution/version/rating/support, entitlement/payment only after legal review, moderation/malicious package scan.
+
+### P21 — AI and creator intelligence
+**P21.1 Governance:** provider/data policy, structured operations, schema/permission/ownership checks, diff/preview/approval/rollback, cost/quota/log/redaction, prompt-injection tests.  
+**P21.2 Website/content AI:** page/design/text/SEO/accessibility/translation suggestions, human edit/approval, no direct production mutation.  
+**P21.3 Stream intelligence:** transcript/chapter/highlight/clip candidate, short-form reuse, copyright/privacy/retention, publish only via separate explicit policy.
+
+### P22 — End-to-end acceptance and continuous evolution
+**P22.1 Full journey:** Admin login→connect Twitch→schedule→create page→blocks→preview→draft save→reload→publish→public verification; cross-surface consistency; asset flow; content hub; enabled commerce; recovery tests; mobile/desktop.  
+**P22.2 Release readiness:** active gates PASS, no critical/high security defect, restore/rollback verified, accessibility/performance/SEO within budgets, help/error messages, production smoke/user acceptance, release notes/known issues.  
+**P22.3 Continuous discovery:** benchmark refresh, user feedback, API/policy review, proposal with impact/dependency/cost/security, no capability silently removed.
+
+---
+
+### A részletes munkacsomagok határa
+- A P1–P22 munkacsomagok a kanonikus F0–F11 fázisokon belül vagy azokat keresztmetszetben szolgálják ki; önmagukban nem hoznak létre külön, párhuzamos ütemtervet.
+- A SANCI AI részletes képességeinek kanonikus termékfejezete a 40. fejezet, végrehajtási fázisa az F10.
+- A multi-site/team/SaaS/marketplace részletes képességeinek kanonikus termékfejezete a 61. fejezet, végrehajtási fázisa az F11.
+- **Fázisszabály:** a fázis nem töröl funkciót a termékcélból. A tényleges provider/API-képességet, költséget, jogi feltételeket és jogosultságokat az adott integráció aktiválásakor ellenőrizzük.
+
+---
+
+## 10. Minden funkció kötelező specifikációja
+
+Minden egyedi funkció-ID alatt kötelező:
+1. ID és név.
+2. Felhasználói cél.
+3. Belépési hely: Admin menü, public route, Editor panel vagy automation.
+4. Pontos működés és eredmény.
+5. Canonical domain owner.
+6. Adatforrás: D1/R2/provider/cache.
+7. Olvasó és író felületek.
+8. Permission, scope, ownership és operation.
+9. Request/response/schema/status/error contract.
+10. Függőségek.
+11. Hibamódok: timeout, stale, outage, conflict, invalid input.
+12. Security/privacy/secret/retention.
+13. UI states.
+14. Automated tests.
+15. Negative tests.
+16. Live acceptance ha runtime/DB/provider/deploy érintett.
+17. User acceptance ha UI/workflow érintett.
+18. Rollback/recovery.
+19. Státusz.
+20. Bizonyíték: commit/CI/test/runtime, titok nélkül.
+21. Tervfrissítés és next point.
+22. Regressziós hatás.
+
+### 10.1. Kötelező negatív tesztek
+- Másik site resource ID-ja.
+- Hiányzó/lejárt session.
+- Hiányzó scope vagy visszavont provider engedély.
+- Hibás schema/túl nagy input.
+- Duplikált webhook/publish/automation event.
+- Stale revision és párhuzamos mentés.
+- Hálózati timeout mentés közben.
+- Használatban lévő asset törlése.
+- Kliens által manipulált role/permission/site ID.
+- Hiányzó/hibás provider data.
+- Cache stale/invalidation.
+- Public route privát adatot kér.
+- Retry dupla tranzakciót vagy contentet okoz.
+- Restore inkompatibilis manifestből.
+- AI javaslat jogosulatlan műveletet tartalmaz.
+
+---
+
+---
+
+## 11. Megvalósítási állapotok
+
+A terv és a tényleges készültség mindig különbözik. Csak az alábbi státuszok használhatók:
+
+- **IMPLEMENTED / VERIFIED:** a kód és a szükséges teszt/runtime bizonyíték igazolja.
+- **IMPLEMENTED / ACCEPTANCE OPEN:** a funkció kódban jelen van, de éles, böngészős, eszközös vagy felhasználói elfogadás még hiányzik.
+- **IN PROGRESS:** aktív fejlesztés folyik.
+- **PLANNED:** termékspecifikáció megvan, implementáció még nincs vagy nem igazolt.
+- **PROVIDER-DEPENDENT:** a végleges viselkedés az adott platform API-jától, scope-jától vagy policy-jától függ.
+- **BLOCKED:** konkrét külső vagy technikai akadály áll fenn, amelyhez megoldási lépés tartozik.
+
+A „tervben szerepel”, „UI megjelenik” vagy „API válaszol” önmagában nem jelent teljes készültséget. A lezárás az adott funkcióra vonatkozóan ellenőrzi a sikeres és hibás útvonalat, jogosultságot, adatkonzisztenciát és helyreállítást.
+
+---
+
+## 12. Kiadási és prioritási stratégia
+
+Nincs kötelező 1.0/2.0 számozás, amely mesterségesen korlátozza a fejlesztést. A teljes termékkatalógus mindig érvényes; a tényleges release a függőségek szerint áll össze:
+
+1. Biztonságos alap: build/auth/ownership/data/revision/storage/recovery.
+2. Első teljes napi workflow: Admin→connection→schedule→page/editor→save→preview→publish→public renderer.
+3. Publikus minőség: pages/navigation/theme/media/SEO/accessibility/responsive.
+4. Creator működés: live/schedule/game profile/content/integrations.
+5. Növekedés: content studio/link hub/audience/community/analytics.
+6. Bevétel: support/membership/commerce/digital products/sponsorship.
+7. Operáció: automation/alerts/OBS/diagnostics/backup.
+8. Platformosodás: multi-site/team/permissions/billing/marketplace.
+9. AI: strukturált, jóváhagyásos segítség, majd stream intelligence.
+10. Folyamatos security/performance/accessibility/benchmark.
+
+Korábbi release scope csak akkor bővíthető, ha dependency PASS, érték egyértelmű, költség/kockázat vállalható és quality gate nem gyengül. A katalógusból funkciót nem törlünk pusztán azért, mert későbbre kerül.
+
+---
+
+---
+
+## 13. Minőségi és üzemeltetési kapuk
+
+**PR előtt:** diff/scope review, typecheck, releváns tesztek, diff-check, security/dependency review, migration/API contract review, aktív pont/acceptance ellenőrzése.
+
+**Deploy előtt:** branch/commit/working tree, secret/binding/migration preflight, rollback plan, API/data tests, deploy diff/version.
+
+**Deploy után:** health, auth/permission, érintett API/DB, public renderer/cache, Editor save/reload/publish ha érintett, browser/device ha UI érintett, log/error review, PASS/FAIL rögzítése.
+
+**Release blocker:** adatvesztés/revision corruption, tenant data leak, secret leak, auth bypass, draft/published összekeverés, payment/entitlement hiba, csendes sync felülírás, kritikus broken public route/asset, kritikus accessibility/mobil hiba a release scope-ban, nem helyreállítható migration/restore.
+
+---
+
+---
+
+## 14. Stabil funkcióazonosító-rendszer
+
+Az ID a menücímke változásakor sem változik:
+- ADM — Admin shell/Dashboard
+- WEB — website/pages/navigation/SEO/publish
+- EDT — Visual Editor
+- DSN — design system/themes/templates/components
+- RES — resources/media/assets/icons/fonts
+- INT — integrations/connections
+- LIV — live/stream
+- SCH — schedule/calendar/game profiles
+- CNT — content/studio/publishing
+- COM — community/moderation
+- STO — store/products/orders/fulfillment
+- SUP — support/membership/entitlements
+- ANL — analytics/metrics
+- CAM — campaigns/sponsorship/business
+- AUT — automation/workflows
+- OBS — OBS/overlay/stream studio
+- AI — AI orchestration/creator intelligence
+- SEC — security/privacy/permissions
+- OPS — observability/deploy/backup/recovery
+- LOC — localization
+- TEAM — workspace/team/roles
+- MKT — marketplace/extensions
+- QA — quality/release/acceptance
+
+Példák: INT-TWITCH-OAUTH, SCH-RECURRING-EVENT, EDT-RESPONSIVE-RESET, WEB-PUBLISH-SNAPSHOT. A menücímke és a belső ID külön fogalom.
+
+---
+
+---
+
+## 15. Folyamatos ellenőrzőlisták
+
+**Termék:** minden Admin művelet/public route; egy canonical domain owner; közös adat több felületen; provider capability matrix; commerce/entitlement; AI approval/rollback; minden modulhoz dependency/acceptance.
+
+**Technika:** auth/RBAC/ownership/tenant isolation; validation/API errors/idempotency; migration/index/FK/integrity; D1/R2 boundary; cache invalidation; redacted logs/monitoring; backup/export/restore; performance/accessibility/SEO/privacy; dependency/license/security; browser/device/production acceptance.
+
+**Felhasználói minőség:** feladatot nevező menük; egyértelmű eredmény; save és publish külön; érthető hiba/következő lépés; unsaved changes védelem; mobilhasználhatóság; közös adatok konzisztenciája; nincs hamis adat/success.
+
+---
+
+## 16. Döntési napló és változáskezelés
+
+Minden döntéshez: dátum, ID, probléma, alternatívák, döntés/indok, érintett domain/menu/ID, data/API/migration/security/privacy/performance hatás, teszt/acceptance, rollback.
+
+Tervmódosításkor a korábbi követelmény státusza és indoka megmarad. Új követelmény egyedi ID-t, domain ownert és DoD-t kap. Funkció nem nevezhető át úgy, hogy elveszítse korábbi jelentését; nem távolítható el csendben.
+
+---
+
+---
+
+## 17. Aktív fejlesztési pont sablon
+
+Minden konkrét fejlesztési pont rögzíti:
+- az elérni kívánt felhasználói eredményt;
+- a pontos scope-ot és a nem célzott változtatásokat;
+- az érintett felületeket, domaineket, API-kat és adatforrásokat;
+- az előfeltételeket és a függőségeket;
+- a lépéseket és az érintett fájlokat;
+- a valós repositoryban létező tesztparancsokat;
+- a pozitív és negatív teszteket;
+- az éles/böngészős ellenőrzést, ha releváns;
+- a hibakezelést, visszaállítást és elfogadási feltételeket;
+- az elkészült eredményt és a következő, függőség szerint esedékes fejlesztési pontot.
+
+A pont célja működő termékfunkció szállítása, nem dokumentum-audit végrehajtása.
+
+---
+
+## 18. Ismert core acceptance-feladatok
+
+Ezek meglévő termékfunkciókhoz tartozó ellenőrzési feladatok:
+- **EDT-SAVE-RELOAD:** mentés és újratöltés utáni teljes round-trip.
+- **EDT-PUBLISH-SNAPSHOT:** save → reload → publish → publikus render.
+- **EDT-MOBILE-ACTION-BAR:** valódi mobilböngészős ellenőrzés.
+- **EDT-LAYERS-INSPECTOR-RESPONSIVE:** Canvas/Layers/Inspector/responsive konzisztencia.
+- **ADM-TABLET-LOGIN:** ismert, külön kezelendő tabletes belépési hiba.
+- **INT-TWITCH:** a lezárt ownership/integration szerződés megőrzése és regressziótesztelése.
+
+Az egyes tételek státusza csak az adott ellenőrzés tényleges lefutása után módosítható.
+
+---
+
+## 19. Következő fejlesztési pont
+
+**Következő implementációs fókusz a tervlezárás UTÁN: F0 — Admin → Visual Editor → mentés → előnézet → publikálás → publikus weboldal.** A jelenlegi aktív munka nem F0 implementáció, hanem a MASTER teljességének, belső konzisztenciájának és fejlesztéskövetési szabályainak lezárása. F0 nem indulhat el a 63. fejezet lezárási feltételeinek teljesülése előtt.
+
+**Következő konkrét ellenőrzési pont: EDT-SAVE-RELOAD → EDT-PUBLISH-SNAPSHOT.** A repositoryban lévő Editor-tesztek között a mentési útvonal több ellenőrzése forrásszöveg-szerződést (statikus mintákat) vizsgál; ez önmagában nem bizonyít valódi böngészős, D1-es mentés/újratöltés/publikálás round-tripet. Először a meglévő teszteket és futó környezetet kell ellenőrizni, majd valódi draft mentés → újratöltés → preview → explicit publish → publikus oldal ellenőrzést végigvinni, a hibákat reprodukálhatóvá tenni és csak ezután módosítani a kódot. Új, nagyobb termékmodul nem kerülhet e core ellenőrzés elé.
+
+Ez a fókusz nem a teljes Creator Platform scope-jának szűkítése: csak a végrehajtás sorrendjét határozza meg. A statikus teszt, a valódi runtime/böngészős ellenőrzés és a felhasználói elfogadás külön bizonyítéktípus; egyik nem helyettesíti automatikusan a másikat.
+
+---
+
+## 20. A termék végső állapota
+
+A Sanci9517 akkor éri el a teljes Creator Operating Platform célját, ha:
+- egyetlen Editorral szerkeszthető a weboldal;
+- Admin és public ugyanazon canonical Page/Content/Resource/Schedule/Integration domainekből dolgozik;
+- kapcsolatok, live state, schedule és content megbízhatóan szinkronizál;
+- media, design system, templates és reusable components konzisztens;
+- content több platformra tervezhető/jóváhagyható/publikálható a tényleges provider képesség szerint;
+- community, support, membership, store és sponsorship külön, érthető modul;
+- analytics pontos, privacy-safe és forrással/freshness-szel jelölt;
+- automation auditált, idempotens és helyreállítható;
+- AI csak validált, engedélyezett, előnézhető és jóváhagyott műveletet végez;
+- backup/export/restore ténylegesen tesztelt;
+- multi-site/team/SaaS nem követel teljes újraírást;
+- minden funkcióhoz domain owner, teszt, acceptance és recovery tartozik;
+- a rendszer mobilon és desktopon gyors, hozzáférhető, biztonságos és megbízható.
+
+**Végső szabály:** nem attól kész a termék, hogy a tervben minden sor szerepel, és nem attól teljes, hogy sok menüpont látható. Akkor kész, ha a funkció valós adatokkal, jogosultságokkal, hibakezeléssel, tesztekkel és acceptance-szel működik. A teljes terv megőrzi az összes képességet; a végrehajtás egyesével, függőség szerint halad.
+
+---
+
+## 21. Kiegészítő, kötelezően megőrzendő képességek
+
+### 21.1. Publikus tartalomtípusok és Creator Resources
+Home, About/Profile, Live, Schedule, VOD/Content, Clips/Shorts, Community, Contact, Creator Resources, Link Hub, Support, Press/Sponsor; később Store, Membership, Events, Blog/News, Digital Products. Resource types: guide, download, setup-lista, ajánlott eszköz, disclosed affiliate link, tutorial, FAQ, preset, külső erőforrás. Mezők: title/slug/description/cover/category/tags/file-or-link/version/date/visibility/SEO/related content. Canonical CMS/Page, responsive/SEO/error/publish acceptance és entitlement-védelem.
+
+### 21.2. Sanci Button és action registry
+Stabil ID, name/description/icon/action type/target/permission/visibility/order/status; route, validated external URL, anchor, dialog, form submit, safe toggle, domain action. Arbitrary JavaScript tilos. Icon/text modes, accessible label, hover/focus/active/disabled/loading, keyboard/reduced-motion, search/category/order/duplicate/preview/delete-impact, global style preview/rollback, explicit local override, open-redirect/external-link policy.
+
+### 21.3. Forms
+Text/email/URL/textarea/select/checkbox/radio/date-time/file fields; help/required/default/validation/min-max/options/consent/conditional fields. Server validation, rate/request-size limits, spam protection, approved backend actions only, consent version/time/source, unsubscribe/withdrawal/retention, PII minimization, access/export/delete/audit, idempotent submit, truthful success; upload file policy and R2 lifecycle.
+
+### 21.4. Search, SEO/AEO
+Search only published/allowed pages/resources/content/products; normalized query, pagination, relevance, no-results, canonical URLs, publish invalidation, no private/draft leakage. Sitemap/robots, redirects, broken links, valid structured data, OG/social preview/image validation; warnings separate from blocking errors.
+
+### 21.5. Domain lifecycle
+Add/verify domain, DNS instructions/status/errors, primary/alias/redirect, HTTPS/TLS, detach/restore, truthful pending state, canonical URL/redirect/sitemap/social/cache checks, destructive confirmation/audit; verify platform capability/cost first.
+
+### 21.6. Game Profiles
+Canonical game ID/name/platform/artwork/description/genre/category/official URL/tags/notes and related content/schedule; CRUD/archive/search/usage references; schedule/content/pages share one ID; provider/license policy for imports; Resource Registry artwork; archive rather than break used references.
+
+### 21.7. Link Hub
+Canonical title/destination/icon/description/visibility/order/active window/campaign/locale/status; internal/external/schedule/content/product/support/Discord/newsletter/event links; validation/health/expiry/UTM, privacy-safe click analytics, safe QR/short-link contract, mobile/accessibility/brand acceptance.
+
+### 21.8. Audience és Founding Supporters
+Email consent/source/time/version/language/status/suppression/unsubscribe, export/delete/retention; no marketing after unsubscribe without new consent. Newsletter/transactional/automation mail have separate policies; provider bounce/complaint/retry/idempotency. Public supporter names require explicit revocable opt-in.
+
+### 21.9. Stream diagnostics
+Opt-in live/offline, connection/audio/mic, silence/speech, chat and OBS scene/recording diagnostics only when source/permission exist. Show source/freshness/confidence; don't state unverified causes as facts. Post-stream summary, VOD chapters, highlight/clip candidates and scripts are editable suggestions; publication needs approval; privacy/retention/consent/provider policy apply.
+
+### 21.10. AI orchestrator
+Intent → plan → context → structured actions → permission/schema validation → diff/preview → approval → canonical API/command → verify → audit/version. Model/provider registry, prompt version, task queue, cost/quota, timeout/retry, approval queue and AI Control Center. Specialist roles share permission pipeline; no unauthorized commit/deploy/secret change.
+
+### 21.11. Interactions/motion
+Validated click/hover/focus/active/submit/scroll/load/timer/open-close/navigation/show-hide/toggle; duration/easing/delay/trigger/reduced-motion/performance controls. Timeline/keyframes/scroll-driven animation are later scoped. Preview cannot mutate canonical data; keyboard/touch alternatives or explicit decorative status required.
+
+### 21.12. Export/import/portability
+Versioned manifest/schema/checksum/assets; no secret/token export; providers reconnect after restore. Dry-run validates missing assets, duplicate IDs, schema/owner/permission/reference/migration. No half-published partial failure. Restore verifies Page Model/revisions/themes/navigation/media/public render; export/restore drills mandatory.
+
+---
+
+## 22. Benchmark alapvonal és forrásnapló
+
+Research: visual builder/responsive/CMS/publishing; provider health/integration UX; creator link hub; merch/digital products/membership/support; audience ownership; content feeds; analytics/campaign tracking; accessibility/performance; AI structured proposals/approval.
+
+Kezdőpontok: https://www.framer.com/solutions/website-builder/ ; https://webflow.com/platform ; https://www.wix.com/ ; https://help.twitch.tv/s/article/creator-dashboard?language=en_US ; https://fourthwall.com/features ; https://beacons.ai/ ; https://ko-fi.com/features ; https://www.patreon.com/product/digital-products ; https://www.w3.org/WAI/ ; https://web.dev/vitals/ ; https://owasp.org/www-project-top-ten/.
+
+Provider API, ár, scope, licenc és policy aktuális állapotát implementáció előtt újra ellenőrizni kell.
+
+---
+
+---
+
+## 23. A platform készültségének termékdefiníciója
+
+A platform nem attól teljes, hogy az Adminban sok menüpont látszik. Egy modul akkor használható, ha a creator a saját célját végig tudja vinni, a rendszer a valós adatokat és jogosultságokat kezeli, az állapotok érthetők, a hibákból helyre lehet állni, és a publikus/kapcsolódó felületek ugyanazt a kanonikus adatot használják.
+
+A teljes terméknek ki kell terjednie a weboldalra és Visual Editorra, integrációkra, stream- és tartalomkezelésre, közösségre, bevételre, analitikára, kampányokra, automatizációra, OBS-re, SANCI AI-ra, adatvédelemre, biztonságra, helyreállításra, lokalizációra, csapatokra és későbbi bővíthetőségre. A teljes funkciókatalógus a végső cél része, de a készültséget minden modulnál külön kell igazolni.
+
+---
+
+## 24. Teljes funkcióazonosító-jegyzék
+
+**Szerepe:** stabil, egyedi funkcióazonosítók és munkapontok nyilvántartása; ez a fejezet nem külön navigáció és nem második termékkatalógus. A modulhelyet a 49. fejezet, a domain/adatgazdát az 5. fejezet, a funkció részletes szerződését a 10. és 26. fejezet határozza meg. A státusz minden ID-nál külön vezetendő; az, hogy egy képesség szerepel a tervben, nem jelenti a megvalósítását. Az egyes ID-k csak a 10. fejezet szerinti feature contracttal és saját acceptance-szel zárhatók le.
+
+### 24.1. Dashboard és Admin shell — ADM
+- ADM-001: Admin shell és globális navigáció.
+- ADM-002: Dashboard állapotkártyák.
+- ADM-003: Gyorsműveletek és canonical route-ok.
+- ADM-004: Dashboard teendő-/hibaösszesítő és navigáció a forrásmodulhoz; nem saját workflow- vagy notification-adatgazda.
+- ADM-005: Legutóbbi aktivitás és audit összefoglaló olvasási nézete; a canonical audit események tulajdonosa az AUDIT domain.
+- ADM-006: Admin shell belépési pont a globális keresőhöz és command palette-hez; a keresési index és találat a SEARCH domain tulajdona.
+- ADM-007: Profil/session/logout UI-belépési pont; identitás, session és authorization a canonical IDENTITY/SEC szerződés alatt.
+- ADM-008: Shared Admin UI components for loading/empty/error/stale/success states; does not own domain-specific data-binding state machines.
+- ADM-009: Permission-alapú menü-/action-visibility UX; nem helyettesíti a szerveroldali authorizationt.
+- ADM-010: Mobil/tablet Admin shell.
+- ADM-011: Kontextuális súgó/onboarding belépési pont; a cikkek és onboarding progress a HELP_CENTER domain tulajdona.
+- ADM-012: Dashboard értesítési összesítő és Notification Center belépési pont; delivery/preference lifecycle az NTF domain tulajdona.
+- ADM-013: Dashboard- és Admin-adatok frissessége, stale/partial jelzés és adatforrás-státusz.
+
+### 24.2. Weboldal és publikus renderer — WEB
+- WEB-001: Page CRUD és listanézet.
+- WEB-002: Slug, hierarchy és URL lifecycle.
+- WEB-003: Page duplicate/archive/delete és usage warning.
+- WEB-004: Draft/published state és published snapshot.
+- WEB-005: Preview link és preview authorization.
+- WEB-006: Publish validation és publish report.
+- WEB-007: Page publish/unpublish/restore/rollback operations and state transitions; QA-007 is the separate test gate.
+- WEB-008: Revision history és diff.
+- WEB-009: Canonical navigation tree.
+- WEB-010: Header/footer és global layout.
+- WEB-011: Mobile navigation és keyboard behavior.
+- WEB-012: Public route registry és 404.
+- WEB-013: Redirect manager és broken-link report.
+- WEB-014: Public Home/Creator-home.
+- WEB-015: Public Live/Stream page.
+- WEB-016: Public schedule route/page shell; consumes the canonical schedule projection owned by SCH-010.
+- WEB-017: Public VOD/Content Hub route and page shell; consumes the published content projection owned by CNT-020.
+- WEB-018: Public About/Creator profile.
+- WEB-019: Public Community page/CTA.
+- WEB-020: Public Contact page/form.
+- WEB-021: Public Creator Resources page.
+- WEB-022: Public Link Hub.
+- WEB-023: Public Support page.
+- WEB-024: Public Sponsor/Press Kit.
+- WEB-025: Public Store/Product pages.
+- WEB-026: Public Membership/Member area.
+- WEB-027: Public Events/Blog/News/Digital Products routes.
+- WEB-028: Public error/maintenance/offline states.
+- WEB-029: Public search index and query.
+- WEB-030: Public cache/invalidation.
+- WEB-031: Published-only data visibility enforcement.
+- WEB-032: Public content rendering security and safe embeds.
+
+### 24.3. Visual Editor — EDT
+- EDT-001: Canonical Page Model schema/version.
+- EDT-002: Node IDs and parent/child invariants.
+- EDT-003: Command mutation pipeline.
+- EDT-004: Transaction/batch/rollback semantics.
+- EDT-005: Undo/redo history integrity.
+- EDT-006: Selection state synchronization.
+- EDT-007: Canvas viewport, zoom, pan and fit.
+- EDT-008: Canvas drag/drop.
+- EDT-009: Canvas resize/geometry constraints.
+- EDT-010: Alignment guides/snap/grid.
+- EDT-011: Reorder/reparent/duplicate/delete.
+- EDT-012: Layers tree expand/collapse.
+- EDT-013: Layers/canvas/Inspector selection sync.
+- EDT-014: Layer rename/hide/lock and hierarchy.
+- EDT-015: Element/Block Library and search.
+- EDT-016: Section/Container/Stack/Row/Columns/Grid.
+- EDT-017: Text/Heading/Link/Button/Icon/Divider/Spacer.
+- EDT-018: Image/Video/Embed/List/Card/Badge.
+- EDT-019: Table/Accordion/Tabs/Form capability.
+- EDT-020: Dynamic Sanci block configuration.
+- EDT-021: Inspector Property Registry.
+- EDT-022: Inspector schema validation and control types.
+- EDT-023: Inspector resolved viewport value.
+- EDT-024: Responsive override/inheritance/reset.
+- EDT-025: Responsive desktop/tablet/mobile preview.
+- EDT-026: Responsive visibility/order/column changes.
+- EDT-027: Dirty state and explicit Save Draft.
+- EDT-028: Save/reload round-trip.
+- EDT-029: Revision conflict recovery.
+- EDT-030: In-flight edit preservation during save.
+- EDT-031: Network failure/retry/local recovery.
+- EDT-032: Preview without publishing.
+- EDT-033: Explicit publish separate from save.
+- EDT-034: Public renderer parity with Editor preview.
+- EDT-035: Mobile Editor action bar/safe area.
+- EDT-036: Mobile Layers/Inspector panel switching.
+- EDT-037: Keyboard-accessible canvas alternatives.
+- EDT-038: Copy/paste and multi-select where enabled.
+- EDT-039: Page-level interaction/action schema registry for Editor-configured page behavior; not the automation engine action catalog.
+- EDT-040: Motion/reduced-motion behavior.
+- EDT-041: Empty-project onboarding and template start.
+- EDT-042: Editor error recovery and no-data-loss guard.
+- EDT-043: Advanced Rich Text editor and structured inline/block content; planned after the 1.0 plain-text baseline, gated by schema, safe renderer, accessibility and round-trip tests.
+- EDT-044: Per-user Editor workspace preferences (viewport, panel layout, grid and favorites) stored outside the site Page Model.
+
+### 24.4. Design system, templates and components — DSN
+- DSN-001: Global design token schema.
+- DSN-002: Token editor and live preview.
+- DSN-003: Token usage/dependency map.
+- DSN-004: Global change diff and rollback.
+- DSN-005: Theme and brand presets.
+- DSN-006: Responsive defaults and breakpoint tokens.
+- DSN-007: Typography/font registry.
+- DSN-008: Site template library.
+- DSN-009: Page template library.
+- DSN-010: Section template library.
+- DSN-011: Component template library.
+- DSN-012: Reusable component/symbol master-instance.
+- DSN-013: Variants, slots and explicit overrides.
+- DSN-014: Design/template/component versioning, compatibility and migration; excludes AI prompt/template versioning.
+- DSN-015: Template import/export.
+- DSN-016: Button Registry and global button styles.
+- DSN-017: Icon/action registry linkage.
+- DSN-018: Future community/marketplace templates.
+
+### 24.5. Resource/media/icons/fonts — RES
+- RES-001: Canonical asset registry and IDs.
+- RES-002: R2 binary storage and D1 metadata.
+- RES-003: Upload validation/progress/cancel/retry.
+- RES-004: Image preview/thumbnail/variant, crop/resize and optimization pipeline.
+- RES-005: Search/filter/sort/pagination over the canonical asset registry only.
+- RES-006: Asset-library collections/tags/folders; excludes content and product taxonomies.
+- RES-007: Alt text/caption/license/source metadata.
+- RES-008: Asset usage/reference map.
+- RES-009: Replace/archive/delete/restore safety.
+- RES-010: Editor asset picker.
+- RES-011: Icon registry/search/category/preview.
+- RES-012: SVG safety and sanitization.
+- RES-013: Font registry/weight/style/fallback.
+- RES-014: File download authorization/expiry.
+- RES-015: Media diagnostics and broken asset scan.
+- RES-016: Paid/private asset access integration.
+
+### 24.6. Connections/integrations — INT
+- INT-001: Shared external-provider adapter contract; domain modules such as Store implement their specific workflows through this contract.
+- INT-002: Integration overview and health.
+- INT-003: OAuth state/callback/CSRF protection.
+- INT-004: Token lifecycle/refresh/revoke.
+- INT-005: Site ownership and connection binding.
+- INT-006: Scope/permission visibility.
+- INT-007: Connect/reconnect/disconnect flow.
+- INT-008: Sync history, retry and provider errors.
+- INT-009: Rate-limit/quota handling.
+- INT-010: Twitch OAuth and channel binding.
+- INT-011: Twitch live/schedule data.
+- INT-012: Twitch VOD/clip metadata where allowed.
+- INT-013: YouTube channel/video/live adapter.
+- INT-014: TikTok capability-gated adapter.
+- INT-015: Discord bot/guild/channel/role integration.
+- INT-016: Kick capability-gated adapter.
+- INT-017: Provider webhook subscription/delivery lifecycle and integration of signature/replay defenses; shared security requirements are defined by SEC-009.
+- INT-018: External integration/provider capability registry for social, streaming and commerce adapters; excludes AI model/provider configuration.
+- INT-019: Integration secret redaction and audit.
+- INT-020: Integration diagnostics and recovery.
+- INT-021: Future payment/email/commerce adapters.
+
+### 24.7. Live state and Stream Studio — LIV / OBS
+#### 24.7.1. Live domain — LIV
+- LIV-001: Normalized live/offline state.
+- LIV-002: Live data freshness/stale indicator.
+- LIV-003: Stream title/category/game/start time.
+- LIV-004: Viewer/follower/subscriber metrics where permitted.
+- LIV-005: Player/embed and offline fallback.
+- LIV-006: Stream event normalization.
+- LIV-007: Stream status in Dashboard and public blocks.
+- LIV-008: Capability-gated multistream destinations and per-provider metadata.
+- LIV-009: Unified Chat read/send permissions, provider labels, moderation state and partial-failure handling.
+- LIV-010: Recording/replay/backup status and retention/cost policy, only where technically supported.
+#### 24.7.2. OBS, overlays and stream tools — OBS
+- OBS-001: Overlay asset and scene metadata.
+- OBS-002: OBS secure pairing/connection.
+- OBS-003: Scene/stream/recording state where supported.
+- OBS-004: Authorized commands and stream markers.
+- OBS-005: Browser source configuration.
+- OBS-006: Alerts for provider-supported events.
+- OBS-007: Chatbot/commands/timers/loyalty/giveaways.
+- OBS-008: Test mode, event replay and rate limit.
+- OBS-009: Macro Deck or external control adapter.
+- OBS-010: Overlay preview/export/version.
+
+### 24.8. Schedule/game profiles — SCH
+- SCH-001: Schedule item CRUD.
+- SCH-002: Calendar/list/upcoming/past views with site-scoped search/filter/sort/pagination.
+- SCH-003: Timezone and daylight-saving correctness.
+- SCH-004: Recurrence and series edit scopes.
 - SCH-005: Postponed/cancelled/completed/live states.
 - SCH-006: Schedule conflict detection.
 - SCH-007: Twitch schedule sync/manual override.
