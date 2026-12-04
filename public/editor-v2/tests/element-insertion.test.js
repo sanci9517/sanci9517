@@ -4,6 +4,7 @@ import {createDocument,NODE_TYPES} from '../core/schema.js?v=20261202-editor-adv
 import {createEditorState,activePage} from '../core/state.js?v=20261202-persistent-components-v1';
 import {containsLockedNode,execute,executeBatch} from '../core/commands.js?v=20261202-persistent-components-v1';
 import {resolveElementInsertion} from '../core/element-insertion.js?v=20261202-editor-advanced-v1';
+import './layer-drop.test.js';
 
 test('new palette items go into a selected container and beside a selected leaf',()=>{
   const state=createEditorState(createDocument());

@@ -654,6 +654,23 @@ test('Layers hierarchy reparent works with desktop drag and touch long-press, wi
   await tab.locator('#undo').click();assert.equal(await nestedText().count(),0,'Undo restores the original sibling relationship');
   assert.equal(await tab.locator(`.page-canvas .node[data-node-id="${rootId}"] > .node[data-node-id="${textId}"]`).count(),1);
   await tab.locator('#redo').click();assert.equal(await nestedText().count(),1,'Redo reapplies the reparent');
+  const positionalDrop=async (from,to,ratio)=>tab.locator(`.layer-row[data-node-id="${from}"]`).evaluate((row,{to,ratio})=>{
+    const destination=document.querySelector(`.layer-row[data-node-id="${to}"]`),dataTransfer=new DataTransfer();
+    const box=destination.getBoundingClientRect(),clientY=box.top+box.height*ratio;
+    row.dispatchEvent(new DragEvent('dragstart',{bubbles:true,cancelable:true,dataTransfer}));
+    destination.dispatchEvent(new DragEvent('dragover',{bubbles:true,cancelable:true,dataTransfer,clientY}));
+    const preview=destination.dataset.layerDrop??null;
+    destination.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer,clientY}));
+    return {preview,remaining:document.querySelectorAll('.layer-row[data-layer-drop]').length};
+  },{to,ratio});
+  assert.deepEqual(await positionalDrop(sectionId,textId,.5),{preview:null,remaining:0},'dropping an ancestor onto its descendant does not create a cycle or marker');
+  assert.equal(await nestedText().count(),1);
+  assert.deepEqual(await positionalDrop(textId,sectionId,.1),{preview:'before',remaining:0},'the upper edge moves the item to the target’s sibling list');
+  assert.deepEqual((await rowOrder()).filter(id=>id!==rootId),[textId,sectionId]);
+  assert.equal(await nestedText().count(),0);
+  assert.deepEqual(writes.map(r=>r.publish),[false,true],'positional drops never save or publish implicitly');
+  await tab.locator('#undo').click();assert.equal(await nestedText().count(),1,'positional drop is undone in one step');
+
   await tab.locator('#undo').click();
   await tab.setViewportSize({width:390,height:844});
   if(await tab.locator('#leftDock').evaluate(panel=>panel.classList.contains('closed')))await tab.locator('#editorMenu').click();

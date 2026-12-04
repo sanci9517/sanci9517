@@ -1,0 +1,16 @@
+/* A line puts a layer beside the target; a filled row puts it inside. */
+#layersTree .layer-row[data-layer-drop="before"] {
+  box-shadow: inset 0 3px var(--editor-layer-drop-accent, #c890ff);
+}
+#layersTree .layer-row[data-layer-drop="after"] {
+  box-shadow: inset 0 -3px var(--editor-layer-drop-accent, #c890ff);
+}
+#layersTree .layer-row[data-layer-drop="inside"] {
+  outline: 2px solid var(--editor-layer-drop-accent, #c890ff);
+  outline-offset: -2px;
+}
+@media (forced-colors: active) {
+  #layersTree .layer-row[data-layer-drop="before"] { border-block-start: 3px solid Highlight; }
+  #layersTree .layer-row[data-layer-drop="after"] { border-block-end: 3px solid Highlight; }
+  #layersTree .layer-row[data-layer-drop="inside"] { outline-color: Highlight; }
+}

@@ -1,6 +1,7 @@
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,normalizeViewportWidths} from './core/viewport-width.js?v=20261203-editor-save-workspace-v1';
 import {hasContentProfile} from './core/content-profiles.js?v=20261203-editor-pro-authoring-v1';
 import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261203-editor-pro-authoring-v1';
+import {layerDropIntent,resolveLayerDrop} from './core/layer-drop.js?v=20261204-layer-drop-v1';
 import {instantiateEditorTemplate,listEditorTemplates,filterEditorTemplates} from './core/editor-templates.js?v=20261203-editor-pro-authoring-v1';
 import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261203-editor-pro-authoring-v1';
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
@@ -88,7 +89,7 @@ const touchedLayerTreePages=new Set();
 function flushLayerRename(){return pendingLayerRename?.()!==false}
 let inspectorCategory='all';let richTextSelectionCleanup=null;let richTextToolTab='character';
 
-let state=null;let pages=[];let archivedPages=[];let revisionHistory=[];let pageLoadRequestSequence=0;let zoom=1;let inspectorTab='design';let inspectorQuery='';let flushRichTextDraft=null;let inlineEditingId=null;let richTextBookmark=null;let copiedStyleSnapshot=null;let nodeClipboard=null;let canvasDrag=null;let canvasResize=null;let canvasTool='select';let canvasPan=null;let canvasPanClickTimer=null;let suppressCanvasPanClick=false;let pageStartTemplate='blank-page';let pageCreateBusy=false;let mobileTouch={active:false,timer:null,downId:null,startX:0,startY:0,snapshot:[],snapshotPrimary:null,suppressClick:false,longPressTriggered:false};let hierarchyDrag={nodeId:null,overId:null};let mobileHierarchyDrag={active:false,timer:null,nodeId:null,overId:null,startX:0,startY:0,suppressClick:false};let layerKeyboardRangeAnchorId=null;
+let state=null;let pages=[];let archivedPages=[];let revisionHistory=[];let pageLoadRequestSequence=0;let zoom=1;let inspectorTab='design';let inspectorQuery='';let flushRichTextDraft=null;let inlineEditingId=null;let richTextBookmark=null;let copiedStyleSnapshot=null;let nodeClipboard=null;let canvasDrag=null;let canvasResize=null;let canvasTool='select';let canvasPan=null;let canvasPanClickTimer=null;let suppressCanvasPanClick=false;let pageStartTemplate='blank-page';let pageCreateBusy=false;let mobileTouch={active:false,timer:null,downId:null,startX:0,startY:0,snapshot:[],snapshotPrimary:null,suppressClick:false,longPressTriggered:false};let hierarchyDrag={nodeId:null,overId:null};let mobileHierarchyDrag={active:false,timer:null,nodeId:null,overId:null,placement:null,startX:0,startY:0,suppressClick:false};let layerKeyboardRangeAnchorId=null;
 let canvasAlignmentPreferences={...CANVAS_ALIGNMENT_DEFAULTS};
 let canvasAspectRatioLocked=false;
 const PALETTE_RECENT_LIMIT=6;let paletteRecentTypes=[];
@@ -2667,20 +2668,55 @@ function renderInspector(){
   }
   filterInspector();restoreScroll()
 }
-function clearHierarchyDrag(){hierarchyDrag.nodeId=null;hierarchyDrag.overId=null;document.querySelectorAll('.layer-row.drag-over,.layer-row.dragging').forEach(el=>el.classList.remove('drag-over','dragging'))}
-function clearMobileHierarchyDrag(){clearTimeout(mobileHierarchyDrag.timer);mobileHierarchyDrag.active=false;mobileHierarchyDrag.timer=null;mobileHierarchyDrag.nodeId=null;mobileHierarchyDrag.overId=null;mobileHierarchyDrag.suppressClick=false;document.querySelectorAll('.layer-row.mobile-dragging,.layer-row.mobile-drag-over,.layer-drag-handle.armed').forEach(el=>el.classList.remove('mobile-dragging','mobile-drag-over','armed'))}
-function isDescendant(current,nodeId,targetId){let cursor=getNode(current,targetId);while(cursor){if(cursor.id===nodeId)return true;cursor=cursor.parentId?getNode(current,cursor.parentId):null}return false}
+function paintLayerDrop(row,placement,touch=false){
+  document.querySelectorAll('.layer-row[data-layer-drop]').forEach(item=>{
+    if(item!==row||!placement){delete item.dataset.layerDrop;item.classList.remove('drag-over','mobile-drag-over')}
+  });
+  if(!row||!placement)return;
+  row.dataset.layerDrop=placement;
+  const nested=placement==='inside';
+  row.classList.toggle('drag-over',nested&&!touch);
+  row.classList.toggle('mobile-drag-over',nested&&touch);
+}
+function clearHierarchyDrag(){hierarchyDrag.nodeId=null;hierarchyDrag.overId=null;paintLayerDrop(null,null);document.querySelectorAll('.layer-row.dragging').forEach(el=>el.classList.remove('dragging'))}
+function clearMobileHierarchyDrag(){clearTimeout(mobileHierarchyDrag.timer);mobileHierarchyDrag.active=false;mobileHierarchyDrag.timer=null;mobileHierarchyDrag.nodeId=null;mobileHierarchyDrag.overId=null;mobileHierarchyDrag.placement=null;mobileHierarchyDrag.suppressClick=false;paintLayerDrop(null,null,true);document.querySelectorAll('.layer-row.mobile-dragging,.layer-drag-handle.armed').forEach(el=>el.classList.remove('mobile-dragging','armed'))}
 function isLockedParent(current,node){let ancestorId=node?.parentId;while(ancestorId){const ancestor=getNode(current,ancestorId);if(!ancestor)return false;if(ancestor.locked)return true;ancestorId=ancestor.parentId}return false}
 function isNodeEffectivelyLocked(current,node){return Boolean(node?.locked||isLockedParent(current,node))}
 function getLayerMoveAction(current,nodeId,kind){const node=current&&getNode(current,nodeId);if(!node||node.id===current.rootId||isNodeEffectivelyLocked(current,node)||!node.parentId)return null;const parent=getNode(current,node.parentId);if(!parent||isNodeEffectivelyLocked(current,parent))return null;const siblings=getChildren(current,parent.id).map(child=>child.id);const index=siblings.indexOf(node.id);if(index<0)return null;if(kind==='up'&&index>0)return{type:'hierarchy.reorder',payload:{nodeId,index:index-1}};if(kind==='down'&&index<siblings.length-1)return{type:'hierarchy.reorder',payload:{nodeId,index:index+1}};if(kind==='indent'&&index>0){const previous=getNode(current,siblings[index-1]);if(previous&&!isNodeEffectivelyLocked(current,previous)&&canContain(previous,node.type))return{type:'hierarchy.reparent',payload:{nodeId,parentId:previous.id,index:getChildren(current,previous.id).length}}}if(kind==='outdent'&&parent.parentId){const grandparent=getNode(current,parent.parentId);const grandparentChildren=grandparent?getChildren(current,grandparent.id).map(child=>child.id):[];const parentIndex=grandparentChildren.indexOf(parent.id);if(grandparent&&!isNodeEffectivelyLocked(current,grandparent)&&canContain(grandparent,node.type)&&parentIndex>=0)return{type:'hierarchy.reparent',payload:{nodeId,parentId:grandparent.id,index:parentIndex+1}}}return null}
 function moveSelectedLayer(kind,{restoreFocus=false}={}){const current=page(),nodeId=state?.selection?.ids?.length===1?state.selection.primaryId:null,action=nodeId&&current?getLayerMoveAction(current,nodeId,kind):null;if(!action)return false;const moved=command(action.type,action.payload);if(moved){setStatus('Rétegsorrend frissítve — mentés szükséges');if(restoreFocus){const row=$(`#layersTree .layer-row[data-node-id="${CSS.escape(nodeId)}"]`);row?.focus({preventScroll:true});row?.scrollIntoView({block:'nearest'})}}return moved}
-function resolveLayerDrop(current,sourceId,targetId){const source=getNode(current,sourceId);const target=getNode(current,targetId);if(!source||!target||source.id===current.rootId||isNodeEffectivelyLocked(current,source)||isNodeEffectivelyLocked(current,target)||source.id===target.id)return null;if(isDescendant(current,sourceId,targetId))return null;if(canContain(target,source.type))return {type:'hierarchy.reparent',payload:{nodeId:sourceId,parentId:target.id,index:getChildren(current,target.id).length}};if(source.parentId!==target.parentId)return null;const parent=getNode(current,source.parentId);if(!parent||isNodeEffectivelyLocked(current,parent))return null;const siblings=getChildren(current,parent.id).map(child=>child.id);let index=siblings.indexOf(target.id);const sourceIndex=siblings.indexOf(source.id);if(index<0||sourceIndex<0)return null;if(sourceIndex<index)index-=1;return {type:'hierarchy.reorder',payload:{nodeId:sourceId,index}}}
+function getPointerLayerDrop(current,sourceId,targetId,event,row){
+  const placement=layerDropIntent(current,sourceId,targetId,event.clientY,row.getBoundingClientRect());
+  return {placement,action:resolveLayerDrop(current,sourceId,targetId,placement)};
+}
 function handleLayerDragStart(id,event,row){const current=page();const node=current?getNode(current,id):null;if(!node||node.id===current?.rootId||isNodeEffectivelyLocked(current,node)){event.preventDefault();return}hierarchyDrag.nodeId=id;hierarchyDrag.overId=null;row.classList.add('dragging');if(event.dataTransfer){event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',id)}}
-function handleLayerDragOver(id,event,row){const current=page();if(!hierarchyDrag.nodeId||!current){return}event.preventDefault();const action=resolveLayerDrop(current,hierarchyDrag.nodeId,id);if(!action){if(event.dataTransfer)event.dataTransfer.dropEffect='none';row.classList.remove('drag-over');hierarchyDrag.overId=null;return}hierarchyDrag.overId=id;if(event.dataTransfer)event.dataTransfer.dropEffect='move';document.querySelectorAll('.layer-row.drag-over').forEach(el=>el.classList.remove('drag-over'));row.classList.add('drag-over')}
-function handleLayerDrop(id,event,row){event.preventDefault();const current=page();const sourceId=hierarchyDrag.nodeId;const action=sourceId&&current?resolveLayerDrop(current,sourceId,id):null;clearHierarchyDrag();if(action)command(action.type,action.payload)}
+function handleLayerDragOver(id,event,row){
+  const current=page();if(!hierarchyDrag.nodeId||!current)return;event.preventDefault();
+  const {action,placement}=getPointerLayerDrop(current,hierarchyDrag.nodeId,id,event,row);
+  hierarchyDrag.overId=action?id:null;
+  if(event.dataTransfer)event.dataTransfer.dropEffect=action?'move':'none';
+  paintLayerDrop(row,action?placement:null);
+}
+function handleLayerDrop(id,event,row){
+  event.preventDefault();const current=page(),sourceId=hierarchyDrag.nodeId;
+  const result=sourceId&&current?getPointerLayerDrop(current,sourceId,id,event,row):null;
+  clearHierarchyDrag();if(result?.action)command(result.action.type,result.action.payload);
+}
 function handleMobileLayerDragStart(id,event,handle){if(event.pointerType!=='touch')return;event.preventDefault();event.stopPropagation();const current=page();const node=current?getNode(current,id):null;if(!node||node.id===current?.rootId||isNodeEffectivelyLocked(current,node))return;clearMobileHierarchyDrag();mobileHierarchyDrag.nodeId=id;mobileHierarchyDrag.startX=event.clientX;mobileHierarchyDrag.startY=event.clientY;mobileHierarchyDrag.suppressClick=true;handle.classList.add('armed');mobileHierarchyDrag.timer=setTimeout(()=>{mobileHierarchyDrag.timer=null;mobileHierarchyDrag.active=true;const row=handle.closest('.layer-row');row?.classList.add('mobile-dragging')},450)}
-function handleMobileLayerDragMove(event){if(event.pointerType!=='touch'||!mobileHierarchyDrag.nodeId)return;event.preventDefault();event.stopPropagation();const dx=Math.abs(event.clientX-mobileHierarchyDrag.startX);const dy=Math.abs(event.clientY-mobileHierarchyDrag.startY);if(!mobileHierarchyDrag.active){if(dx>10||dy>10){clearMobileHierarchyDrag();return}return}const row=document.elementFromPoint(event.clientX,event.clientY)?.closest('.layer-row');const targetId=row?.dataset.nodeId;const current=page();const action=current&&targetId?resolveLayerDrop(current,mobileHierarchyDrag.nodeId,targetId):null;document.querySelectorAll('.layer-row.mobile-drag-over').forEach(el=>el.classList.remove('mobile-drag-over'));if(action){mobileHierarchyDrag.overId=targetId;row.classList.add('mobile-drag-over')}else mobileHierarchyDrag.overId=null}
-function handleMobileLayerDragEnd(event){if(event.pointerType!=='touch')return;event.preventDefault();event.stopPropagation();const current=page();const sourceId=mobileHierarchyDrag.nodeId;const targetId=mobileHierarchyDrag.overId;const action=current&&sourceId&&targetId?resolveLayerDrop(current,sourceId,targetId):null;const wasActive=mobileHierarchyDrag.active;clearMobileHierarchyDrag();if(wasActive&&action){event.preventDefault();command(action.type,action.payload)}}
+function handleMobileLayerDragMove(event){
+  if(event.pointerType!=='touch'||!mobileHierarchyDrag.nodeId)return;event.preventDefault();event.stopPropagation();
+  const dx=Math.abs(event.clientX-mobileHierarchyDrag.startX),dy=Math.abs(event.clientY-mobileHierarchyDrag.startY);
+  if(!mobileHierarchyDrag.active){if(dx>10||dy>10)clearMobileHierarchyDrag();return}
+  const row=document.elementFromPoint(event.clientX,event.clientY)?.closest('.layer-row'),current=page(),id=row?.dataset.nodeId;
+  const result=current&&id?getPointerLayerDrop(current,mobileHierarchyDrag.nodeId,id,event,row):null;
+  mobileHierarchyDrag.overId=result?.action?id:null;mobileHierarchyDrag.placement=result?.action?result.placement:null;
+  paintLayerDrop(row,mobileHierarchyDrag.placement,true);
+}
+function handleMobileLayerDragEnd(event){
+  if(event.pointerType!=='touch')return;event.preventDefault();event.stopPropagation();
+  const current=page(),{nodeId,overId,placement,active}=mobileHierarchyDrag;
+  const action=active&&current&&nodeId&&overId?resolveLayerDrop(current,nodeId,overId,placement):null;
+  clearMobileHierarchyDrag();if(action)command(action.type,action.payload);
+}
 function duplicateLayer(id){
   if(!state||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return false;
   const current=page(),node=current&&getNode(current,id);
@@ -2892,6 +2928,7 @@ function renderLayers({focusId=null}={}){
     const handle=row.querySelector('.layer-drag-handle');
     row.ondragstart=event=>handleLayerDragStart(id,event,row);
     row.ondragover=event=>handleLayerDragOver(id,event,row);
+    row.ondragleave=event=>{if(hierarchyDrag.overId!==id||event.relatedTarget instanceof Node&&row.contains(event.relatedTarget))return;hierarchyDrag.overId=null;paintLayerDrop(null,null)};
     row.ondrop=event=>handleLayerDrop(id,event,row);
     row.ondragend=()=>clearHierarchyDrag();
     handle?.addEventListener('pointerdown',event=>handleMobileLayerDragStart(id,event,handle));
