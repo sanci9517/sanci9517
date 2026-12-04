@@ -1,6 +1,6 @@
 {
   "feature": "Twitch Creator Goals (INT-007 / 77.44.7.D)",
-  "source_commit": "PENDING_RUNTIME_COMMIT",
+  "source_commit": "f3f37195ccf24249e34ebaa8e948c5ce9078cbec",
   "upstream_redirect_diagnostic_fix": "Use redirect: manual for OAuth and Helix so 3xx statuses are observed without forwarding any token or client secret; test HTTP 302 at both endpoints and keep response body/location private.",
   "upstream": {
     "endpoint": "GET https://api.twitch.tv/helix/goals",
@@ -31,9 +31,9 @@
   "production": {
     "d1_preflight": "PASS: production sanci9517-db inspected with SELECT-only sqlite_master and d1_migrations queries; both report rows_written=0, changes=0, changed_db=false; latest applied migrations 0034..0025",
     "wrangler_dry_run": "PASS: npm run deploy:safe -- --dry-run; migration safety gate passed; 293 public assets read, Worker total 870.25 KiB / gzip 211.98 KiB; dry-run exited without deploying",
-    "github_push_ci_worker_deployment": "PENDING",
+    "github_push_ci_worker_deployment": "Runtime commit fast-forwarded to v2/foundation; Twitch Integration Check and production source smoke passed on exact SHA; Editor Core remained in progress at evidence capture. deploy:safe completed with Worker version df0552b0-7819-4384-a7d4-35f2b38f604f at 100% traffic.",
     "connected_account_reconsent": "PENDING; the existing connected account must explicitly accept channel:read:goals",
-    "traffic_health_asset_hash_verification": "PENDING"
+    "traffic_health_asset_hash_verification": "PASS: production /api/health HTTP 200; exact changed admin integrations JS and CSS SHA-256 matches; Worker version df0552b0-7819-4384-a7d4-35f2b38f604f received 100% traffic."
   },
   "cost": "No paid services, new dependencies, D1 mutations, R2 operations, or new spending."
 }
