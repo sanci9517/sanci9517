@@ -211,7 +211,7 @@ if(shelf){
  }).catch(()=>{});
 }
 const twitchVodShelf=$('[data-twitch-vods]');
-if(twitchVodShelf)import('/assets/sanci-twitch-videos.js?v=1').then(({mountRecentTwitchVideos})=>mountRecentTwitchVideos(twitchVodShelf)).catch(()=>{});
+if(twitchVodShelf)import('/assets/sanci-twitch-videos.js?v=2').then(({mountRecentTwitchVideos})=>mountRecentTwitchVideos(twitchVodShelf)).catch(()=>{});
 const filters=$('[data-shop-filters]');
 if(filters){
  const entries=$$('li[data-shop-item]'), count=$('[data-filter-status]');

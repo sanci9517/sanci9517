@@ -111,6 +111,22 @@ def update(doc, page):
   # The title remains the accessible source of the selected clip, no duplicated caption.
   duplicate = one(main, ".//p[@data-feature-label]")
   duplicate.set("hidden","")
+  one(main, "./section[@data-wall='twitch']").set("id", "kiemelt-klip")
+  links = one(main, ".//nav[@class='lab-links']")
+  links.set("class", "lab-links twitch-archive-links")
+  one(links, "./a[1]").set("href", "#korabbi-adasok")
+  etree.SubElement(head, "link", rel="stylesheet", href="/assets/sanci-v3/twitch-archive.css?v=1")
+  one(head, ".//script[contains(@src,'/release.js')]").set("src", "/assets/sanci-v3/release.js?v=vod2")
+  clip = one(main, "./section[@id='kiemelt-klip']")
+  clip.addnext(fragment('''<section class="wrap section twitch-vod-shelf" id="korabbi-adasok" data-twitch-vods aria-labelledby="twitch-vod-title">
+ <div class="wall-head"><p class="eyebrow">Visszanéző</p><h2 id="twitch-vod-title">Korábbi adások</h2><p class="twitch-vod-intro">Itt találod a teljes adásokat, amíg visszanézhetők a Twitchen.</p></div>
+ <div class="twitch-vod-panel">
+  <p class="twitch-vod-status" data-vod-status role="status">Nézd meg, van-e visszanézhető adás. Ha nincs, a kiemelt klipet addig is megnézheted.</p>
+  <div class="twitch-vod-actions"><button class="twitch-vod-load" type="button" data-vod-load hidden>Adások betöltése</button><a class="textlink" href="#kiemelt-klip">Megnézem a kiemelt klipet</a></div>
+  <noscript><p><a class="textlink" href="https://www.twitch.tv/sanci9517/videos">Megnézem az adásokat a Twitchen</a></p></noscript>
+ </div>
+ <div class="twitch-vod-grid" data-vod-grid hidden></div>
+</section>'''))
  elif page == "kozosseg":
   edit(main, ".//p[@class='lede']", "Van, aki csak nézi az adást, más inkább beszáll egy körre. Itt megtalálod, melyikhez hol érdemes kezdeni.")
   edit(main, ".//section[contains(@class,'faq')]/h2", "Gyakori kérdések")

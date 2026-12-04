@@ -1,0 +1,48 @@
+/* Distinct archive entry points, and a readable idle/empty state. */
+#main[data-editorial-pass="twitch"] .twitch-archive-links,
+#main[data-editorial-pass="twitch"] .twitch-vod-actions {
+ display: flex;
+ flex-wrap: wrap;
+ justify-content: center;
+ align-items: center;
+ gap: .55rem 1.15rem;
+}
+#main[data-editorial-pass="twitch"] .twitch-archive-links a {
+ display: inline-flex;
+ justify-content: center;
+ align-items: center;
+ min-height: 44px;
+ padding: .25rem .8rem;
+ color: var(--ink);
+ border: 1px solid var(--line);
+ border-radius: .65rem;
+ text-underline-offset: .22em;
+}
+#main[data-editorial-pass="twitch"] .twitch-archive-links a:hover { border-color: var(--accent); }
+#main[data-editorial-pass="twitch"] :is(#korabbi-adasok, #kiemelt-klip) { scroll-margin-top: 6rem; }
+#main[data-editorial-pass="twitch"] #korabbi-adasok {
+ margin-block: clamp(1.75rem, 3.5vw, 3.25rem);
+ padding-block: clamp(1.2rem, 2.8vw, 2rem) 0;
+}
+#main[data-editorial-pass="twitch"] .twitch-vod-intro { margin-inline: auto; }
+#main[data-editorial-pass="twitch"] .twitch-vod-panel {
+ width: min(100%, 38rem);
+ margin-inline: auto;
+ padding: clamp(1rem, 2.5vw, 1.5rem);
+ border: 1px solid var(--line);
+ border-radius: .9rem;
+ background: var(--panel);
+}
+#main[data-editorial-pass="twitch"] .twitch-vod-status {
+ min-height: 0;
+ color: var(--muted);
+ margin: 0 auto .8rem;
+ max-width: 46ch;
+ line-height: 1.6;
+}
+#main[data-editorial-pass="twitch"] .twitch-vod-actions .textlink {
+ display: inline-flex;
+ align-items: center;
+ min-height: 44px;
+}
+#main[data-editorial-pass="twitch"] :is(.twitch-vod-load,.twitch-vod-grid)[hidden] { display: none; }

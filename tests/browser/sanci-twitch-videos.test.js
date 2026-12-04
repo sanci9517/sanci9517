@@ -10,8 +10,8 @@ test('public Twitch archive loads only on request, renders safely, and exposes h
  for(const scenario of [
   {width:1024,data:{state:'ready',videos:[video,{...video,id:'999',thumbnail:'https://evil.test/image.jpg'}]}},
   {width:390,data:{state:'stale',videos:[video]}},
-  {width:390,data:{state:'ready',videos:[]},message:/nem listáz nyilvános archív adást/i},
-  {width:390,data:{state:'unavailable',videos:[]},message:/nem érhető el a VOD-lista/i},
+  {width:390,data:{state:'ready',videos:[]},message:/nincs nyilvánosan visszanézhető adás/i},
+  {width:390,data:{state:'unavailable',videos:[]},message:/nem sikerült betölteni a korábbi adásokat/i},
  ]){
   const page=await browser.newPage({viewport:{width:scenario.width,height:800}});let apiCalls=0;
   await page.route('https://sanci.test/**',async route=>{

@@ -25,7 +25,7 @@ export function mountRecentTwitchVideos(root){
    const payload=response.ok?await response.json():null;
    const data=payload?.ok===true?payload.data:null;
    if(disposed)return;
-   if(!data||!['ready','stale'].includes(data.state)||!Array.isArray(data.videos)||data.videos.length>6){status.textContent='Most nem érhető el a VOD-lista. Próbáld meg később.';return}
+   if(!data||!['ready','stale'].includes(data.state)||!Array.isArray(data.videos)||data.videos.length>6){status.textContent='Most nem sikerült betölteni a korábbi adásokat. Próbáld meg később.';return}
    const videos=data.videos.map(video).filter(Boolean);
    grid.replaceChildren();
    for(const item of videos){
@@ -39,11 +39,12 @@ export function mountRecentTwitchVideos(root){
     meta.append(stamp,title,facts,link);card.append(meta);grid.append(card);
    }
    grid.hidden=videos.length===0;
-   status.textContent=videos.length?(data.state==='stale'?'A Twitch legutóbb elérhető archívuma.':'A csatorna legutóbbi archív adásai.'):'A Twitch jelenleg nem listáz nyilvános archív adást.';
+   status.textContent=videos.length?(data.state==='stale'?'A Twitch legutóbb elérhető archívuma.':'A csatorna legutóbbi archív adásai.'):(data.state==='stale'?'A legutóbbi elérhető listában nincs visszanézhető adás.':'Most nincs nyilvánosan visszanézhető adás. Addig nézz bele a kiemelt klipbe.');
    button.textContent='Lista frissítése';
-  }catch{if(!disposed)status.textContent='Most nem érhető el a VOD-lista. Próbáld meg később.'}
+  }catch{if(!disposed)status.textContent='Most nem sikerült betölteni a korábbi adásokat. Próbáld meg később.'}
   finally{pending=false;if(!disposed)button.disabled=false}
  };
+ button.hidden=false;
  button.addEventListener('click',load);
  return ()=>{disposed=true;button.removeEventListener('click',load);grid.replaceChildren();grid.hidden=true};
 }
