@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204175846-428bd3dd",
+  "task": "sanci-editorial-pass",
+  "trigger": "manual",
+  "started_at": "2026-12-04T17:58:46.124Z",
+  "finished_at": "2026-12-04T18:05:32.133Z",
+  "wall_seconds": 406,
+  "paused_seconds": 0,
+  "measured_seconds": 406,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "SANCI tizenegy publikus oldal, reszponzív és Twitch-ellenőrzés",
+  "evidence": [
+    "docs/evidence/sanci-editorial-pass-2026-12-04.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "b7e9ec419df4543da597334afa7945f6384bfdbe",
+  "finished_revision": "f4ecb45dc27f865877d8d951e8f50f0700333854",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
