@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204040204-817ee2c9",
+  "task": "INT-007",
+  "trigger": "manual",
+  "started_at": "2026-12-04T04:02:04.300Z",
+  "finished_at": "2026-12-04T04:51:41.104Z",
+  "wall_seconds": 2977,
+  "paused_seconds": 0,
+  "measured_seconds": 2977,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Twitch token-validation outage fallback released on exact SHA; build, production smoke, Twitch integration and F0 checks pass; Editor Core CI remains in progress, local Chromium admin UI blocked by sandbox.",
+  "evidence": [
+    "docs/evidence/twitch-insights-validation-outage-fallback-2026-12-04.json"
+  ],
+  "checks": "Twitch 3/3; integration 13/13; typecheck PASS; canonical/traceability PASS; Wrangler dry-run PASS; exact-SHA production smoke PASS; Editor Core CI IN_PROGRESS; local Chromium BLOCKED",
+  "started_revision": "76d340155d0d9b449fc478e3195b8e7180741f39",
+  "finished_revision": "68c6f93babdbb0faeef784c4dd527a8d385d9552",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "Measured elapsed wall time; finish source revision confirmed from the exact pushed v2/foundation ref; evidence and CI statuses are independently recorded in the linked release evidence."
+}
