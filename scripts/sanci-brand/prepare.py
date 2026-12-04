@@ -5,6 +5,7 @@ Twitch and schedule use the Worker at runtime. Preview tools are never copied.
 from pathlib import Path
 import re, shutil, sys
 from lxml import html, etree
+from community import update as update_community
 SOURCE=Path(sys.argv[1]).resolve()
 ROOT=Path(__file__).resolve().parents[2]
 FILES=ROOT/'public/_sanci-v3-pages'; ASSETS=ROOT/'public/assets/sanci-v3'
@@ -69,15 +70,6 @@ for page in pages:
   for el in doc.xpath('//*[@data-shop-filters]'):el.set('hidden','')
   for el in doc.xpath('//a[contains(@href,"probakosar")]'):remove(el)
   if page=='shop': add(doc.xpath('//section[contains(@class,"shop-mast")]//div[contains(@class,"shop-hero")]/div')[0],'<p class="shop-disclaimer">Merchkollekció terve. Egyelőre nincs rendelés vagy készlet.</p>')
- if page in ('jatekter','nyeremenyjatek'):
-  m=clear_main(doc)
-  if page=='jatekter':add(m,section('Jössz egy körre?','SANCI / KÖZÖS JÁTÉK','<p class="lede">Ha lesz közös játék, az időpont és a csatlakozás módja az Adásrendben jelenik meg. Most nincs nyitott jelentkezés.</p><a class="btn" href="/adasrend/">Adásrend megnyitása</a>'))
-  else:add(m,section('Nyereményjáték','SANCI / KÖZÖSSÉG','<p class="lede">Jelenleg nincs aktív nyereményjáték. Ha indul egy, itt lesz a nevezés és a szabályzat.</p><a class="textlink" href="/kozosseg/">Vissza a közösséghez</a>'))
- if page=='huseg':
-  for el in doc.xpath('//*[@id="eszkozok"]'):remove(el)
-  for el in doc.xpath('//*[contains(@class,"loyalty-ticket")]/p'):
-   if 'ELŐNÉZET' in el.text_content():el.text='● MÉG NEM AKTÍV'
-   elif 'jutalomötleteket' in el.text_content():el.text='A SANCI hűségprogram még nem indult el. Lent láthatod, mit tervezek.'
  # Only use CSS/JS and assets referenced by the approved launch routes.
  for el in doc.iter():
   for key in ('href','src','poster'):
@@ -97,6 +89,7 @@ for page in pages:
  if page in ('','twitch','adasrend','shop'):
   etree.SubElement(head,'script',type='module',src='/assets/sanci-v3/release.js')
  etree.SubElement(head,'link',rel='stylesheet',href='/assets/sanci-v3/release.css')
+ update_community(doc,page)
  out=FILES/((page or 'home')+'.page');out.parent.mkdir(parents=True,exist_ok=True)
  out.write_bytes(etree.tostring(doc,method='html',encoding='UTF-8',doctype='<!doctype html>'))
 # CSS paths within a directory stay relative. Never include old ICS, mock JSON or test movies.

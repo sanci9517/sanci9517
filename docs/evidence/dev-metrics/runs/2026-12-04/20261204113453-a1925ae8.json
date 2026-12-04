@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204113453-a1925ae8",
+  "task": "SANCI-PUBLIC-COMMUNITY",
+  "trigger": "manual",
+  "started_at": "2026-12-04T11:34:53.334Z",
+  "finished_at": "2026-12-04T11:36:55.819Z",
+  "wall_seconds": 122,
+  "paused_seconds": 0,
+  "measured_seconds": 122,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "SANCI közösségi tartalom, csatornalinkek és helyi kiadási kapuk; az éles ellenőrzés külön.",
+  "evidence": [
+    "tests/sanci-community-edition.test.js"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "fb6ecf86a4849b16a04fc94108375c3b4197792c",
+  "finished_revision": "fb6ecf86a4849b16a04fc94108375c3b4197792c",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
