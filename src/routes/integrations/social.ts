@@ -4,7 +4,7 @@ import { getCanonicalSiteContext } from "../../core/site-context.ts";
 import { completeSocialAuthorization, createSocialAuthorizationUrl, getSocialIntegrationsOverview, getSocialProviderConfig, getSocialProviderConnection, getValidSocialProviderAccessToken, isSocialProvider, revokeSocialProviderConnection } from "../../core/social-integrations.ts";
 import { getOwnedTwitchConnection, assertTwitchConnectionOwnership } from "../../core/twitch-site-ownership.ts";
 import { getTwitchConnection, getValidTwitchAccessToken, revokeTwitchConnection } from "../../core/twitch-oauth.ts";
-import { readTwitchBroadcastInfo, searchTwitchCategories, TWITCH_BROADCAST_MANAGE_SCOPE, updateTwitchBroadcast, normalizeTwitchBroadcastUpdate } from "../../core/twitch-broadcast.ts";
+import { readTwitchBroadcastInfo, searchTwitchCategories, TWITCH_BROADCAST_MANAGE_SCOPE, updateTwitchBroadcast, normalizeTwitchBroadcastUpdate, createTwitchStreamMarker, normalizeTwitchStreamMarkerInput } from "../../core/twitch-broadcast.ts";
 import { TWITCH_FOLLOWER_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, twitchInsightsReader } from "../../core/twitch-insights.ts";
 import { error, ok } from "../../core/response.ts";
 import type { Env } from "../../types/env.ts";
@@ -172,7 +172,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       }));
     } catch { return error("TWITCH_INSIGHTS_UNAVAILABLE", 503); }
   }
-  if (action === "categories" || action === "broadcast") {
+  if (action === "categories" || action === "broadcast" || action === "markers") {
     if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
     const authorizeBroadcast = async () => {
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
@@ -196,6 +196,32 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       if (code === "TWITCH_BROADCAST_AUTHORIZATION_FAILED" || code === "TWITCH_ACCESS_TOKEN_INVALID" || code === "TWITCH_REAUTHORIZATION_REQUIRED") return error("TWITCH_REAUTHORIZATION_REQUIRED", 401);
       return error(code === "TWITCH_BROADCAST_TIMEOUT" ? code : "TWITCH_BROADCAST_UNAVAILABLE", 502);
     };
+    if (action === "markers") {
+      if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
+      if (!sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
+      const parsedBody = await readBoundedJson(request);
+      if (!parsedBody.ok) return parsedBody.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
+      const markerInput = normalizeTwitchStreamMarkerInput(parsedBody.value);
+      if (!markerInput) return error("TWITCH_MARKER_INVALID_REQUEST", 400);
+      try {
+        const { connection, accessToken } = await authorizeBroadcast();
+        // Keep only the explicit intent in the audit row; never persist the
+        // marker description, token, or Twitch response body.
+        await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.marker.create_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { descriptionProvided: Boolean(markerInput.description) })]);
+        const marker = await createTwitchStreamMarker({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, description: markerInput.description });
+        return ok({ marker });
+      } catch (cause) {
+        const code = cause instanceof Error ? cause.message : "TWITCH_MARKER_UNAVAILABLE";
+        if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+        if (code === "TWITCH_BROADCAST_SCOPE_REQUIRED") return error(code, 403);
+        if (code === "TWITCH_MARKER_INVALID_REQUEST") return error(code, 400);
+        if (code === "TWITCH_MARKER_NOT_AVAILABLE") return error(code, 409);
+        if (code === "TWITCH_BROADCAST_RATE_LIMITED") return error(code, 429);
+        if (code === "TWITCH_BROADCAST_AUTHORIZATION_FAILED" || code === "TWITCH_ACCESS_TOKEN_INVALID" || code === "TWITCH_REAUTHORIZATION_REQUIRED") return error("TWITCH_REAUTHORIZATION_REQUIRED", 401);
+        if (code === "TWITCH_MARKER_RESULT_UNCONFIRMED") return error(code, 502);
+        return error("TWITCH_MARKER_UNAVAILABLE", 502);
+      }
+    }
     if (action === "categories") {
       if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
       try {
@@ -218,8 +244,8 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
     if (!update) return error("TWITCH_BROADCAST_INVALID_REQUEST", 400);
     try {
       const { connection, accessToken } = await authorizeBroadcast();
-      const fields = "title" in update ? ["title"] : ["categoryId"];
-      // Record the bounded intent without storing the channel title or token.
+      const fields = "title" in update ? ["title"] : "categoryId" in update ? ["categoryId"] : ["tags"];
+      // Record the bounded intent without storing the channel title, tags, or token.
       // If audit storage is unavailable, fail closed before modifying Twitch.
       await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.broadcast.update_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { fields })]);
       await updateTwitchBroadcast({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, update });
@@ -229,7 +255,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       // A timeout/network or unexpected upstream 5xx can happen after Twitch
       // applies a PATCH. Never tell the owner it definitely failed and never
       // retry a write automatically; let them reread the authoritative state.
-      if (code === "TWITCH_BROADCAST_UNAVAILABLE" || code === "TWITCH_BROADCAST_TIMEOUT") return error("TWITCH_BROADCAST_RESULT_UNCONFIRMED", 502);
+      if (code === "TWITCH_BROADCAST_UNAVAILABLE" || code === "TWITCH_BROADCAST_TIMEOUT" || code === "TWITCH_BROADCAST_RESULT_UNCONFIRMED") return error("TWITCH_BROADCAST_RESULT_UNCONFIRMED", 502);
       return mapBroadcastFailure(cause);
     }
   }

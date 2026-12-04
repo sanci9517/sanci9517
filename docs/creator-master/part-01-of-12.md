@@ -382,7 +382,7 @@ Közös funkciók:
 - Dashboard, Live, Schedule, Content és Editor block ugyanazt az integration state-et használja.
 - **Első működő szállítás:** a meglévő Twitch-kapcsolat stabil, teljesen kezelhető Admin modulja. A YouTube, TikTok, Discord, Kick és további provider-adapterek a teljes termékcél részei, külön, függőség szerint ütemezett fázisban. Az Editor nem lesz második connection manager; minden providernek külön capability/scope/policy ellenőrzése van.
 
-**Twitch:** OAuth; broadcaster azonosítás; live/offline, cím, kategória/játék, kezdés, nézőszám ha elérhető; a broadcaster explicit, `channel:manage:broadcast` scope-hoz kötött cím- és kategóriamódosítása; schedule sync; EventSub/webhook ahol indokolt; VOD/clip metadata a scope és policy szerint.
+**Twitch:** OAuth; broadcaster azonosítás; live/offline, cím, kategória/játék, kezdés, nézőszám ha elérhető; schedule sync; EventSub/webhook ahol indokolt; VOD/clip metadata a scope és policy szerint.
 
 **YouTube:** OAuth/API, csatornaazonosítás, video/live/feed/playlist/thumbnail/analytics a hozzáférés szerint; upload/publish külön scope és policy ellenőrzéssel.
 
@@ -1389,7 +1389,7 @@ A teljes terméknek ki kell terjednie a weboldalra és Visual Editorra, integrá
 - INT-008: Sync history, retry and provider errors.
 - INT-009: Rate-limit/quota handling.
 - INT-010: Twitch OAuth and channel binding.
-- INT-011: Twitch live/schedule data.
+- INT-011: Twitch live/schedule data, site-admin broadcast title/category/tag management, and explicit live stream markers.
 - INT-012: Twitch VOD/clip metadata where allowed.
 - INT-013: YouTube channel/video/live adapter.
 - INT-014: TikTok capability-gated adapter.

@@ -144,7 +144,7 @@
     statusText.setAttribute("aria-live", "polite");
     section.append(heading, statusText);
     if (!canManageBroadcast) {
-      statusText.textContent = "A cím és kategória módosításához külön channel:manage:broadcast engedély szükséges.";
+      statusText.textContent = "Az adásbeállítások módosításához külön channel:manage:broadcast engedély szükséges.";
       const reconnect = element("a", "action primary", "Twitch-adáskezelés engedélyezése");
       reconnect.href = "/api/integrations/twitch/connect";
       section.append(reconnect);
@@ -164,6 +164,7 @@
     section.append(titleLabel, saveTitle);
     title.addEventListener("input", () => { titleCount.textContent = `${title.value.length} / 140`; });
     saveTitle.addEventListener("click", async () => {
+      if (!title.value.trim()) { statusText.textContent = "A Twitch nem enged üres adáscímet. Adj meg legalább egy látható karaktert."; return; }
       saveTitle.disabled = true;
       try {
         await api("/api/integrations/twitch/broadcast", { method: "POST", headers: { "Origin": location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ title: title.value }) });
@@ -195,11 +196,37 @@
     saveCategory.type = "button";
     categoryLabel.append(query, search);
     section.append(categoryLabel, categories, saveCategory);
+    const tagsLabel = element("label", "broadcast-label", "Twitch streamcímkék (vesszővel elválasztva)");
+    const tags = element("input", "broadcast-tags");
+    tags.type = "text";
+    tags.maxLength = 269;
+    tags.autocomplete = "off";
+    tags.setAttribute("aria-label", "Twitch streamcímkék");
+    const tagsHelp = element("p", "card-help", "Legfeljebb 10 címke, címkénként 25 karakterrel. Szóköz és írásjel nem használható; betű, szám és ékezet igen. Üres mező mentésével minden saját címke eltávolítható.");
+    const saveTags = element("button", "action", "Streamcímkék mentése");
+    saveTags.type = "button";
+    let currentTags = [];
+    tagsLabel.append(tags);
+    section.append(tagsLabel, tagsHelp, saveTags);
+    const markerLabel = element("label", "broadcast-label", "Streamjelölő leírása (nem kötelező)");
+    const markerDescription = element("textarea", "broadcast-marker-description");
+    markerDescription.maxLength = 140;
+    markerDescription.rows = 2;
+    markerDescription.autocomplete = "off";
+    markerDescription.setAttribute("aria-label", "Streamjelölő leírása");
+    const markerHelp = element("p", "card-help", "Csak élő adás közben, a Twitch VOD-mentés bekapcsolásával hozható létre. A Twitch azonnal elhelyez egy jelölőt az aktuális adásban.");
+    const createMarker = element("button", "action", "Streamjelölő létrehozása");
+    createMarker.type = "button";
+    let markerResultUnknown = false;
+    markerLabel.append(markerDescription);
+    section.append(markerLabel, markerHelp, createMarker);
     const loadBroadcast = async () => {
       try {
         const result = await api("/api/integrations/twitch/broadcast");
         title.value = result.channel.title;
         titleCount.textContent = `${title.value.length} / 140`;
+        currentTags = Array.isArray(result.channel.tags) ? result.channel.tags.filter(tag => typeof tag === "string") : [];
+        tags.value = currentTags.join(", ");
         statusText.textContent = result.channel.categoryName ? `Jelenlegi kategória: ${result.channel.categoryName}.` : "Jelenleg nincs Twitch-kategória beállítva.";
       } catch (cause) {
         statusText.textContent = cause?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-token újraengedélyezése szükséges az adásbeállításokhoz." : "Az aktuális Twitch-adásbeállítások most nem érhetők el.";
@@ -234,6 +261,64 @@
           statusText.textContent = "A mentés eredménye nem érkezett vissza a Twitch-től. Az aktuális kategóriát frissítettük; ellenőrizd az értéket az ismétlés előtt.";
         } else statusText.textContent = cause?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-token frissítése szükséges. Engedélyezd újra az adáskezelést." : cause?.message === "TWITCH_BROADCAST_RATE_LIMITED" ? "A Twitch átmenetileg korlátozta a mentést. Próbáld meg később." : "A Twitch-kategória nem frissült. Ellenőrizd a jogosultságot és próbáld újra.";
       } finally { saveCategory.disabled = false; }
+    });
+    saveTags.addEventListener("click", async () => {
+      const raw = tags.value.trim();
+      const nextTags = raw ? raw.split(",").map(tag => tag.trim()) : [];
+      if (nextTags.some(tag => !tag)) { statusText.textContent = "A címkéket vesszővel válaszd el; ne hagyj üres címkét a felsorolásban."; return; }
+      if (nextTags.length > 10 || nextTags.some(tag => [...tag].length > 25 || !/^[\p{L}\p{N}\p{M}]+$/u.test(tag.normalize("NFC")))) {
+        statusText.textContent = "Legfeljebb 10, egyenként maximum 25 betűből vagy számból álló címke adható meg szóköz és írásjel nélkül.";
+        return;
+      }
+      const normalized = nextTags.map(tag => tag.normalize("NFC"));
+      if (new Set(normalized.map(tag => tag.toLowerCase())).size !== normalized.length) {
+        statusText.textContent = "Ugyanaz a címke csak egyszer szerepelhet.";
+        return;
+      }
+      if (!normalized.length && currentTags.length && !window.confirm("Eltávolítod az összes saját Twitch streamcímkét?")) return;
+      saveTags.disabled = true;
+      try {
+        await api("/api/integrations/twitch/broadcast", { method: "POST", headers: { "Origin": location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ tags: normalized }) });
+        await loadBroadcast();
+        statusText.textContent = normalized.length ? "A Twitch streamcímkéi frissültek." : "A Twitch streamcímkéi eltávolítva.";
+      } catch (cause) {
+        if (cause?.message === "TWITCH_BROADCAST_RESULT_UNCONFIRMED") {
+          await loadBroadcast();
+          statusText.textContent = "A mentés eredménye nem érkezett vissza a Twitch-től. Frissítettük az aktuális címkéket; ellenőrizd azokat az ismétlés előtt.";
+        } else statusText.textContent = cause?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-token frissítése szükséges. Engedélyezd újra az adáskezelést." : cause?.message === "TWITCH_BROADCAST_RATE_LIMITED" ? "A Twitch átmenetileg korlátozta a mentést. Próbáld meg később." : "A Twitch nem fogadta el a címkéket. Ellenőrizd a formátumot, a jogosultságot és az AutoMod szabályokat.";
+      } finally { saveTags.disabled = false; }
+    });
+    createMarker.addEventListener("click", async () => {
+      if (createMarker.disabled || markerResultUnknown) return;
+      createMarker.disabled = true;
+      try {
+        const result = await api("/api/integrations/twitch/markers", {
+          method: "POST",
+          headers: { "Origin": location.origin, "Content-Type": "application/json" },
+          body: JSON.stringify(markerDescription.value ? { description: markerDescription.value } : {})
+        });
+        const seconds = Number(result?.marker?.positionSeconds);
+        if (!Number.isSafeInteger(seconds) || seconds < 0) throw new Error("TWITCH_MARKER_RESULT_UNCONFIRMED");
+        const time = `${Math.floor(seconds / 3600) ? `${Math.floor(seconds / 3600)}:` : ""}${String(Math.floor(seconds / 60) % 60).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+        statusText.textContent = `A Twitch streamjelölő létrejött az adás ${time} időpontjánál.`;
+        markerDescription.value = "";
+      } catch (cause) {
+        if (cause?.message === "TWITCH_MARKER_RESULT_UNCONFIRMED") {
+          markerResultUnknown = true;
+          createMarker.disabled = true;
+          statusText.textContent = "A Twitch-jelölő létrehozásának eredménye nem igazolható. Ne ismételd meg: előbb ellenőrizd az adás VOD-jában, hogy létrejött-e.";
+        } else if (cause?.message === "TWITCH_MARKER_NOT_AVAILABLE") {
+          statusText.textContent = "A Twitch nem enged jelölőt ehhez az adáshoz. Csak élő, VOD-mentéses adásnál működik; ismétlés vagy premier közben sem érhető el.";
+        } else if (cause?.message === "TWITCH_REAUTHORIZATION_REQUIRED") {
+          statusText.textContent = "A Twitch-token újraengedélyezése szükséges a streamjelölőhöz.";
+        } else if (cause?.message === "TWITCH_BROADCAST_RATE_LIMITED") {
+          statusText.textContent = "A Twitch ideiglenesen korlátozta a műveletet. Próbáld meg később.";
+        } else {
+          statusText.textContent = "A streamjelölőt nem sikerült létrehozni. Ellenőrizd a Twitch-kapcsolatot és a jogosultságokat.";
+        }
+      } finally {
+        if (!markerResultUnknown) createMarker.disabled = false;
+      }
     });
     card.append(section);
     void loadBroadcast();

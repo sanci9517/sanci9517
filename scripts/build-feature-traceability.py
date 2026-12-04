@@ -43,7 +43,7 @@ SOCIAL_INTEGRATION_SOURCES = [
  'public/admin-integrations.html','public/admin-integrations.css','public/admin-integrations.js',
  'public/admin-home.html','public/editor-v2/index.html','public/editor-v2/app.js',
  'public/editor-v2/ui/action-catalog.js','public/editor-v2/ui/action-help.js','public/editor-v2/ui/shell.js',
- 'src/core/integration-crypto.ts','src/core/social-integrations.ts','src/core/twitch-insights.ts',
+ 'src/core/integration-crypto.ts','src/core/social-integrations.ts','src/core/twitch-insights.ts','src/core/twitch-broadcast.ts',
  'src/routes/integrations/social.ts','src/core/auth/admin-tenant-gate.ts','src/index.ts',
  'src/types/env.ts','scripts/pending/0035_social_provider_integrations.sql','scripts/pending/0036_site_twitch_connections.sql',
  'scripts/d1/review-only-candidates.json','scripts/web013-migration-safety-gate.mjs'
@@ -52,10 +52,9 @@ SOCIAL_INTEGRATION_TESTS = [
  'tests/integration-crypto.test.js','tests/social-provider-integrations.test.js',
  'tests/social-provider-migration-release.test.js','tests/twitch-site-migration-release.test.js','tests/integrations-admin-contract.test.js',
  'tests/twitch-insights.test.js','tests/twitch-insights-route.test.js','tests/twitch-oauth.test.js','tests/twitch-site-ownership.test.js',
+ 'tests/twitch-broadcast.test.js','tests/twitch-broadcast-route.test.js',
  'tests/browser/admin-integrations.test.js','tests/admin-home-contract.test.js'
 ]
-TWITCH_BROADCAST_SOURCES = ['src/core/twitch-broadcast.ts','src/routes/integrations/social.ts','src/core/twitch-oauth.ts','src/core/twitch-site-ownership.ts','src/core/audit.ts','src/index.ts','public/admin-integrations.html','public/admin-integrations.css','public/admin-integrations.js']
-TWITCH_BROADCAST_TESTS = ['tests/twitch-broadcast.test.js','tests/twitch-broadcast-route.test.js','tests/twitch-oauth.test.js','tests/site-ownership-contract.test.js','tests/integrations-admin-contract.test.js','tests/browser/admin-integrations.test.js']
 # Narrow references for requirements whose evidence is outside their module shell.
 EXACT_SOURCES = {
  'EDT-010':['public/editor-v2/core/canvas-alignment.js','public/editor-v2/app.js','public/editor-v2/index.html','public/editor-v2/editor-refresh.css','public/editor-v2/tests/canvas-alignment.test.js','tests/browser/editor-canvas-alignment.test.js','tests/browser/editor-canvas-keyboard-move.test.js'],
@@ -224,9 +223,9 @@ add_editor_scope(['EDT-043'],
 for requirement in ['INT-003','INT-004','INT-005','INT-006','INT-007','INT-013','INT-014','INT-019','INT-020']:
     EXACT_SOURCES[requirement] = list(dict.fromkeys(SOURCES['INT'] + SOCIAL_INTEGRATION_SOURCES))
     EXACT_TESTS[requirement] = SOCIAL_INTEGRATION_TESTS
-for requirement in ['INT-010','INT-011']:
-    EXACT_SOURCES[requirement] = list(dict.fromkeys(SOURCES['INT'] + SOCIAL_INTEGRATION_SOURCES + TWITCH_BROADCAST_SOURCES))
-    EXACT_TESTS[requirement] = TWITCH_BROADCAST_TESTS
+# INT-011 owns the Twitch live channel-management and stream-marker API surface.
+EXACT_SOURCES['INT-011'] = list(dict.fromkeys(SOURCES['INT'] + SOCIAL_INTEGRATION_SOURCES))
+EXACT_TESTS['INT-011'] = SOCIAL_INTEGRATION_TESTS
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():
@@ -265,15 +264,13 @@ def build(root=ROOT):
         implementation = EXACT_SOURCES.get(row['id'], SOURCES.get(prefix,[])) if partial else []
         default_tests = sorted({str(p.relative_to(root)) for g in TEST_GLOBS.get(prefix,[]) for p in root.glob(g) if p.is_file()})
         tests = EXACT_TESTS.get(row['id'], default_tests) if partial else []
-        if row['id'] not in ['INT-010','INT-011']:
-            tests = [path for path in tests if path not in ['tests/twitch-broadcast.test.js','tests/twitch-broadcast-route.test.js']]
         if partial and (row['id'] in ADDITIVE_EDITOR_TESTS or row['id'] in ['EDT-013','EDT-015','EDT-019','EDT-020','DYN-002','DYN-005','DYN-006','DYN-007']):
             tests = list(dict.fromkeys(default_tests + tests))
         features.append({**row,'surface':cells[1],'owner':cells[2],'positive_acceptance':cells[3],
           'negative_acceptance':cells[4],'dependencies':cells[5],'contract_source':source,
           'source_status':'PARTIAL_SOURCE' if partial else 'UNVERIFIED',
           'implementation':implementation,'test_candidates':tests,'acceptance':'NOT_RECERTIFIED',
-          'gap':'Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.' if partial else 'No ID-specific complete implementation established in this review; keep the requirement and verify before implementation.',
+          'gap':'Unit and route regression coverage is recorded; exact-SHA Chromium CI and live release acceptance remain unverified.' if row['id'] == 'INT-011' else ('Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.' if partial else 'No ID-specific complete implementation established in this review; keep the requirement and verify before implementation.'),
           'scope_note':'References identify reviewed module boundaries and candidate tests, not proof that every clause of this feature is implemented or tested.'})
     fingerprint=hashlib.sha256('\n'.join(sorted(r['id'] for r in rows)).encode()).hexdigest()
     source_hashes = {path:hashlib.sha256((root/path).read_bytes()).hexdigest() for path in sorted({path for row in features for path in row['implementation']})}

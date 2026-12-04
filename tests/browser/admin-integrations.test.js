@@ -37,9 +37,13 @@ test("the integrations admin center scopes actions, status and provider errors w
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
-      if (url.pathname === '/api/integrations/twitch/broadcast' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { channel: { title: 'Current title', categoryId: '509658', categoryName: 'Just Chatting' } } });
+      if (url.pathname === '/api/integrations/twitch/broadcast' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { channel: { title: 'Current title', categoryId: '509658', categoryName: 'Just Chatting', tags: ['Gaming', 'Árvíztűrő'] } } });
       if (url.pathname === '/api/integrations/twitch/categories' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { items: [{ id: '509658', name: '<img src=x onerror=alert(1)> Just Chatting' }] } });
       if (url.pathname === '/api/integrations/twitch/broadcast' && init.method === 'POST') return json({ ok: true, data: { updated: Object.keys(JSON.parse(init.body)) } });
+      if (url.pathname === '/api/integrations/twitch/markers' && init.method === 'POST') {
+        if (window.__holdMarker) await new Promise(resolve => { window.__resolveMarker = resolve; });
+        return json({ ok: true, data: { marker: { id: 'marker-123', createdAt: '2026-12-04T11:00:00.000Z', positionSeconds: 321, description: JSON.parse(init.body).description || '' } } });
+      }
       if (url.pathname === '/api/integrations/twitch/insights' && (init.method || 'GET') === 'GET') {
         if (window.__failInsights) return json({ ok: false, error: { code: 'TWITCH_INSIGHTS_UNAVAILABLE' } }, 503);
         return json({ ok: true, data: window.__insightsPayload });
@@ -64,6 +68,11 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.locator('a[href="/api/integrations/tiktok/connect"]').count(), 0, "uninstalled schema disables OAuth without a false connected state");
   assert.equal(await page.getByRole("link", { name: "Twitch-statisztikák engedélyezése" }).innerText(), "Twitch-statisztikák engedélyezése", "re-consent grants missing read scopes without disconnecting the account");
   assert.equal(await page.getByRole("textbox", { name: "Élő adás címe" }).inputValue(), "Current title");
+  await page.getByRole("textbox", { name: "Élő adás címe" }).fill("   ");
+  await page.getByRole("button", { name: "Cím mentése" }).click();
+  await page.getByText("A Twitch nem enged üres adáscímet. Adj meg legalább egy látható karaktert.").waitFor();
+  assert.equal(await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/broadcast" && call.method === "POST").length), 0, "blank titles never reach the provider route");
+  await page.getByRole("textbox", { name: "Élő adás címe" }).fill("Current title");
   await page.getByRole("button", { name: "Cím mentése" }).click();
   await page.getByText("A Twitch elfogadta az adáscím frissítését.").waitFor();
   await page.getByRole("searchbox", { name: "Twitch-kategória keresése" }).fill("Just Chatting");
@@ -74,8 +83,38 @@ test("the integrations admin center scopes actions, status and provider errors w
   await category.selectOption("509658");
   await page.getByRole("button", { name: "Kategória mentése" }).click();
   await page.getByText("A Twitch-kategória frissítve.").waitFor();
+  await category.selectOption("0");
+  await page.getByRole("button", { name: "Kategória mentése" }).click();
+  await page.getByText("A Twitch-kategória eltávolítva.").waitFor();
+  const tagWritesBeforeInvalid = await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/broadcast" && call.method === "POST").length);
+  await page.getByRole("textbox", { name: "Twitch streamcímkék" }).fill("Bad Tag");
+  await page.getByRole("button", { name: "Streamcímkék mentése" }).click();
+  await page.getByText(/Szóköz és írásjel nélkül/u).waitFor();
+  assert.equal(await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/broadcast" && call.method === "POST").length), tagWritesBeforeInvalid, "invalid client input is rejected before fetch");
+  await page.getByRole("textbox", { name: "Twitch streamcímkék" }).fill("Gaming, Árvíztűrő");
+  await page.getByRole("button", { name: "Streamcímkék mentése" }).click();
+  await page.getByText("A Twitch streamcímkéi frissültek.").waitFor();
+  await page.getByRole("textbox", { name: "Twitch streamcímkék" }).fill("");
+  await page.getByRole("button", { name: "Streamcímkék mentése" }).click();
+  assert.deepEqual(dialogs, ["Eltávolítod az összes saját Twitch streamcímkét?"]);
+  await page.getByText("A Twitch streamcímkéi eltávolítva.").waitFor();
   const broadcastWrites = await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/broadcast" && call.method === "POST"));
-  assert.deepEqual(broadcastWrites.map(call => JSON.parse(call.body)), [{ title: "Current title" }, { categoryId: "509658" }]);
+  assert.deepEqual(broadcastWrites.map(call => JSON.parse(call.body)), [{ title: "Current title" }, { categoryId: "509658" }, { tags: ["Gaming", "Árvíztűrő"] }, { tags: [] }]);
+  assert.match(await page.getByText(/Csak élő adás közben/u).textContent(), /VOD-mentés/u);
+  await page.getByRole("textbox", { name: "Streamjelölő leírása" }).fill("  Highlight  ");
+  await page.evaluate(() => {
+    window.__holdMarker = true;
+    const button = [...document.querySelectorAll("button")].find(item => item.textContent === "Streamjelölő létrehozása");
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  });
+  const markerWrites = await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/markers" && call.method === "POST"));
+  assert.equal(markerWrites.length, 1, "a pending marker operation cannot be double-submitted");
+  assert.deepEqual(JSON.parse(markerWrites[0].body), { description: "  Highlight  " });
+  assert.equal(markerWrites[0].origin, "https://creator.example.test");
+  await page.evaluate(() => { window.__holdMarker = false; window.__resolveMarker(); });
+  await page.getByText("A Twitch streamjelölő létrejött az adás 05:21 időpontjánál.").waitFor();
+  assert.equal(await page.getByRole("button", { name: "Streamjelölő létrehozása" }).isEnabled(), true);
   const vodTitles = page.locator(".twitch-insights .insights-videos").nth(0).locator(".insight-video strong");
   const clipTitles = page.locator(".twitch-insights .insights-videos").nth(1).locator(".insight-video strong");
   await vodTitles.waitFor();
