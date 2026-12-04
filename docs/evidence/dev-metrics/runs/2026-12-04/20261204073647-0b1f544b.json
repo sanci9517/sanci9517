@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204073647-0b1f544b",
+  "task": "INT-007_Twitch_PostRelease_Observability",
+  "trigger": "manual",
+  "started_at": "2026-12-04T07:36:47.255Z",
+  "finished_at": "2026-12-04T07:46:52.190Z",
+  "wall_seconds": 605,
+  "paused_seconds": 0,
+  "measured_seconds": 605,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Correlated owner screenshot with 18 post-release Twitch transport events; confirmed persistent generic OAuth/Helix network failures and recorded remaining infrastructure-level blocker.",
+  "evidence": [
+    "docs/evidence/twitch-transport-failure-detail-2026-12-04.json"
+  ],
+  "checks": "Current Worker deployment/version/100% traffic readback PASS; production event correlation PASS; exact-SHA source smoke PASS (47286937938); Editor Core CI IN_PROGRESS; no runtime change or deployment",
+  "started_revision": "10e03e5a5f65307ed57d647be180c9f2f65471bb",
+  "finished_revision": "10e03e5a5f65307ed57d647be180c9f2f65471bb",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -128,21 +128,22 @@
       "sha256": "ee6c328aecce17cdead5cced6459e9090da9c3d1fd37808b7568eb3593a90840",
       "verification": "exact-source production smoke PASS"
     },
-    "docsEvidenceCommit": "Included in the same [skip ci] evidence follow-up commit; its verified v2/foundation SHA is in the run report."
+    "docsEvidenceCommit": "This evidence update is delivered as a separate documentation-only [skip ci] fast-forward; no runtime source or Worker deployment is changed by that commit."
   },
   "costAndQuota": {
     "newPaidService": false,
     "newDependency": false,
     "newCost": "0 Ft",
-    "cloudflarePlan": "free; Observability usage status normal; documented daily event-byte limit 500000000",
+    "cloudflarePlan": "free; Observability usage status normal; latest readback showed 3,090,739 event bytes today versus documented 500,000,000 daily included limit; invoice/billing API not verified.",
     "githubRepositoryVisibility": "public",
     "billingInvoiceApiVerified": false
   },
   "limitationsAndNextStep": [
-    "The safe diagnostic code is deployed to production and verified by exact-SHA health/source smoke, but the upstream Twitch transport failure is not fixed or certified.",
-    "The supplied screenshot shows network failures across OAuth and Helix. It does not by itself prove a fresh request after the 07:10Z deployment. A read-only Observability query over 07:10Z–07:23:44Z found zero matching safe transport events; this is not evidence that Twitch connectivity recovered.",
-    "Owner action remains: while signed in to Admin, press “Statisztika frissítése” once after the deployed build and provide the resulting screenshot or approximate UTC time. Then inspect only the allowlisted transport category and apply the matching free remediation. Do not disconnect/reconnect unless evidence identifies authorization failure.",
-    "No request/session was impersonated. No D1 writes/migrations, R2 operations, new dependencies or paid services occurred. Save/Publish is unchanged; INT-007 / 77.44.7.D, D-06, complete D-block and full Visual Editor remain OPEN / NOT_CERTIFIED."
+    "The new safe diagnostic code and admin copy are already live, but the owner screenshot and production telemetry prove Twitch insights still fail after that release. This release did not repair the upstream transport outage.",
+    "The production events show only the allowlisted generic network_error for OAuth and each Helix metric; the fetch runtime exposed no more specific cause. No evidence supports changing OAuth scopes, disconnecting/relinking, changing Twitch credentials, or retrying requests more aggressively.",
+    "Do not claim INT-007 fixed or data restored. The next actionable technical step requires a Cloudflare/Twitch-side transport diagnosis or a future safe platform signal that exposes a more specific cause. The screenshot has supplied the requested post-release reproduction; do not ask the owner to tap refresh again.",
+    "Keep the production Twitch account connected. No credentials were read, no requests were impersonated, no D1 writes/migrations or R2 operations occurred, and no new paid service was introduced.",
+    "The current exact-SHA Editor Core workflow is still IN_PROGRESS, so overall hosted CI is not PASS. INT-007 / 77.44.7.D, D-06, the full D-block, and the Visual Editor remain OPEN / NOT CERTIFIED."
   ],
   "safeObservability": {
     "event": "twitch_upstream_transport_failure",
@@ -154,7 +155,7 @@
     "rawErrorTextLogged": false,
     "credentialsOrProviderBodiesLogged": false,
     "enabledInProductionOnlyAfterRuntimeRelease": true,
-    "diagnosticResultAvailableYet": false,
+    "diagnosticResultAvailableYet": true,
     "postReleaseReadOnlyQuery": {
       "interval": "2026-12-04T07:10:00Z to 2026-12-04T07:23:44Z",
       "dry": true,
@@ -170,6 +171,62 @@
       "dailyBytesLimit": 500000000,
       "eventCount": 610,
       "status": "normal"
+    },
+    "postReleaseOwnerRefresh": {
+      "intervalsUtc": [
+        "2026-12-04T07:34:20Z/07:34:40Z"
+      ],
+      "dry": true,
+      "filteredTransportEventCount": 18,
+      "perRefresh": 3,
+      "eventsPerRefresh": 6,
+      "queryByteRead": 151074613,
+      "queryRowsRead": 3392773,
+      "interpretation": "Three refresh clusters match the supplied screenshot time under the likely UTC+1 local offset. All 18 events were sanitized generic network_error values. No raw causes, credentials, or provider response bodies were available."
     }
+  },
+  "postReleaseOwnerScreenshot": {
+    "source": "Owner-provided mobile production screenshot received 2026-12-04; screen clock reads 08:34 local. The corresponding UTC offset is inferred, not encoded in the screenshot.",
+    "observedUi": "The admin shows OAuth unavailable and Worker network failure for live, VOD, clips, followers, and subscriptions; it notes that the connected Twitch account token was used for Helix.",
+    "productionCorrelation": {
+      "workerDeployment": "1bf0098f-41a1-44ed-b8a4-7d6780e076c3",
+      "workerVersion": "c6913135-af71-4390-b429-a93db30c6c8d",
+      "deploymentCreatedAt": "2026-12-04T07:10:03.766538Z",
+      "trafficPercent": 100,
+      "sourceCommit": "bfcb63b6c666c84f6a5e8edb85fae575aca2884c",
+      "screenshotTimeCorrelation": "Telemetry shows matching refresh clusters at 2026-12-04T07:34:27.725Z, 07:34:32.318Z, and 07:34:33.383Z. This is consistent with the displayed 08:34 local clock, but the screenshot does not record its date or timezone.",
+      "sanitizedEventCountsPerRefresh": {
+        "oauth_network_error": 1,
+        "helix_live_network_error": 1,
+        "helix_videos_network_error": 1,
+        "helix_clips_network_error": 1,
+        "helix_followers_network_error": 1,
+        "helix_subscriptions_network_error": 1
+      },
+      "totalEvents": 18,
+      "diagnosticResultAvailable": true,
+      "rootCauseConfirmed": false,
+      "interpretation": "The site-bound account token was tried for Helix and all requests failed before any HTTP response/status was recorded. This rules out a normal Helix 401/403 response for these attempts; it does not identify whether the generic fetch failure originates in DNS, routing, TLS, the Worker platform, or Twitch."
+    }
+  },
+  "ciStatusAtEvidenceUpdate": {
+    "runtimeCommit": "bfcb63b6c666c84f6a5e8edb85fae575aca2884c",
+    "successfulWorkflows": 5,
+    "requiredWorkflows": 6,
+    "inProgress": [
+      {
+        "name": "Editor Core Test",
+        "runId": 47286937813,
+        "status": "in_progress"
+      }
+    ],
+    "successfulRunIds": [
+      47286937938,
+      47286937801,
+      47286937802,
+      47286937864,
+      47286937858
+    ],
+    "status": "PARTIAL; no CI rerun dispatched"
   }
 }
