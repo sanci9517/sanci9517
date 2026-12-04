@@ -20,3 +20,9 @@ A főoldal három egymás melletti kártyával indult: az egyetlen rögtön lej�
 - Az elsődleges gomb asztali Chrome-ban másik fülről is visszahozza a kiemelt klipet. Nyíl, böngésző-vissza, reduced-motion CSS és közvetlen platformlink; a főoldali kártyában nincs autoplay. A főoldalnak valós magyar kereső- és megosztási leírása lett.
 - 28 célzott publikus teszt, TypeScript, 17 tervszerződés-ellenőrzés és a 396 forrástérkép helyben sikeres. A 30 oldalhoz közös Chrome-asztali szélességi ellenőrzés, plusz 320/768/1024/1920 px főoldal; a Shop nyolc terméke, a menetrend ugrólinkje és a partneri megkeresés külön ellenőrizve. Kiadás előtt D1 SELECT: 40 olvasott, 0 módosított sor. Adat-, fiók-, Admin- és Visual Editor-módosítás nincs.
 - Nyitott: valódi YouTube/TikTok-feed és több saját tartalom. A kialakítás felületet és útvonalakat javít, nem igazol közönségnövekedést.
+
+## Éles visszaellenőrzés
+
+- Runtime: `32fe8f9f7efe1def48dd04be363a2f0c7ab484e5`, ellenőrzött tree `39c072f5f4d45a51507f15f73239600f9343faaa`. A Workers Builds rekordja stopped, a Workers deployment API viszont a `dfc1c179-b0cd-4b63-b1d3-e31b3d0855af` kiadást és `35da7c6b-a124-4023-a170-25011237bb38` verziót mutatja 100% forgalommal, 16:51:14 UTC-tól. Nem indult ismételt kiadás.
+- 33/33 egyező SHA-256: mind a 30 publikus HTML, valamint a három módosított CSS/JS eszköz. Health 200. Éles Chrome: fül és főoldali klipgomb, 6,088 mp-es WebM tényleges lejátszás, 13:00-s következő adás, működő TikTok-cél, 1348 CSS px-nél nincs vízszintes túlfutás. A staged belső auditban 1512 link-, fragment- és ikonhivatkozás, 0 hiba.
+- A F0 alapellenőrzés, a kanonikus terv, az aktív tervpont, Twitch integráció és a production source smoke sikeres. A jelentés nem állít teljes Visual Editor-elfogadást.
