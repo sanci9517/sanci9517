@@ -28,6 +28,7 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(route, /callbackRedirect\(request, provider, "invalid"\)/);
   assert.match(route, /INTEGRATION_SCOPES_INSUFFICIENT[^\n]*"scope"/);
   assert.match(route, /TWITCH_FOLLOWER_READ_SCOPE/);
+  assert.match(route, /TWITCH_GOALS_READ_SCOPE/);
   assert.match(route, /requireSiteAdminAccess/);
   assert.match(route, /getValidTwitchAccessToken/);
   assert.match(route, /assertTwitchConnectionOwnership/);
@@ -35,6 +36,8 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(ui, /moderator:read:followers/);
   assert.match(ui, /Twitch-statisztikák engedélyezése/);
   assert.match(ui, /channel:read:subscriptions/);
+  assert.match(ui, /channel:read:goals/);
+  assert.match(ui, /Aktív Twitch-célok/);
   assert.match(ui, /authorization_failed/);
   assert.match(ui, /access_denied/);
   assert.match(ui, /rate_limited/);
@@ -44,8 +47,8 @@ test("the integrations center is a protected admin entry with all provider actio
 });
 
 test("the admin surface discloses requested and granted scopes without rendering or requesting token values", () => {
-  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261204-twitch-insights-9" defer><\/script>/,
-    "diagnostic UI must bypass the stale JS URL cached by the previous admin release");
+  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261204-twitch-goals-1" defer><\/script>/,
+    "the goals UI must bypass the stale JS URL cached by the previous admin release");
   for (const id of ["twitch", "youtube", "tiktok"]) assert.match(page, new RegExp(`id="${id}Redirect"`));
   assert.match(page, /TWITCH_CLIENT_SECRET/);
   assert.match(page, /YOUTUBE_CLIENT_SECRET/);

@@ -18,19 +18,20 @@ test("the integrations admin center scopes actions, status and provider errors w
     window.__integrationCalls = [];
     window.__insightsPayload = {
       freshness: 'fresh', observedAt: '2026-12-03T03:00:00.000Z',
-      diagnostics: { status: 'ok', attemptedAt: '2026-12-03T03:00:00.000Z', appAuth: 'ready', appAuthFailureDetail: null, metrics: { live: 'live', videos: 'available', clips: 'available', followers: 'permission_required', subscriptions: 'permission_required' } },
+      diagnostics: { status: 'ok', attemptedAt: '2026-12-03T03:00:00.000Z', appAuth: 'ready', appAuthFailureDetail: null, metrics: { live: 'live', videos: 'available', clips: 'available', followers: 'permission_required', subscriptions: 'permission_required', goals: 'permission_required' } },
       live: { status: 'live', viewerCount: 1234, title: '<svg onload=alert(1)> élő cím', category: 'Just Chatting', startedAt: null },
       videos: { status: 'available', viewsTotal: 42, items: [{ id: '123456789', title: '<img src=x onerror=alert(1)> VOD', url: 'https://www.twitch.tv/videos/123456789', thumbnailUrl: 'https://static-cdn.jtvnw.net/thumb-320x180.jpg', views: 42, duration: '1h2m', createdAt: '2026-12-02T03:00:00.000Z' }] },
       clips: { status: 'available', viewsTotal: 51, items: [{ id: 'PopularClip-123', title: '<img src=x onerror=alert(1)> klip', url: 'https://clips.twitch.tv/PopularClip-123', thumbnailUrl: 'https://clips-media-assets2.twitch.tv/clip-thumb-480x272.jpg', views: 51, durationSeconds: 18.4, createdAt: '2026-12-02T04:00:00.000Z', creator_name: 'Private Clip Maker' }] },
       followers: { status: 'permission_required', total: null },
-      subscriptions: { status: 'permission_required', total: null }
+      subscriptions: { status: 'permission_required', total: null },
+      goals: { status: 'permission_required', items: [] }
     };
     window.fetch = async (input, init = {}) => {
       const url = new URL(typeof input === 'string' ? input : input.url, 'https://creator.example.test');
       window.__integrationCalls.push({ method: init.method || 'GET', path: url.pathname, query: url.search, origin: init.headers?.Origin || null });
       const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
       if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
-        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "moderator:read:followers", "channel:read:subscriptions"], connection: {
+        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals"], connection: {
           connected: true, status: "connected", account: { id: "channel", name: "<img src=x onerror=alert(1)>" },
           scopes: ["channel:manage:schedule"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: "2026-12-05T00:00:00.000Z" } },
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
@@ -71,9 +72,28 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.match(await page.locator("#providers").innerText(), /Külön Twitch-engedély szükséges/);
   assert.match(await page.locator(".twitch-insights .insights-status").innerText(), /Twitch API.*lekérdezve/u);
   assert.equal(await page.locator(".twitch-insights a[href='/api/integrations/twitch/connect']").isVisible(), false);
+  assert.equal(await page.getByRole("heading", { level: 4, name: "Aktív Twitch-célok" }).count(), 1);
+  assert.match(await page.locator(".twitch-insights .insights-goals").innerText(), /channel:read:goals/u,
+    "the UI explains that Creator Goals need the provider-granted read scope");
+  await page.evaluate(() => {
+    window.__insightsPayload.goals = { status: "available", items: [{ id: "goal-123", type: "follower", description: "<img src=x onerror=alert(1)> cél", currentAmount: 12, targetAmount: 50, createdAt: "2026-12-03T09:00:00.000Z" }] };
+    window.__insightsPayload.diagnostics.metrics.goals = "available";
+  });
+  await page.getByRole("button", { name: "Statisztika frissítése" }).click();
+  assert.equal(await page.locator(".insights-goals .insight-goal strong").textContent(), "<img src=x onerror=alert(1)> cél");
+  assert.equal(await page.locator(".insights-goals img").count(), 0, "goal descriptions are text, never parsed as markup");
+  assert.equal(await page.locator(".insights-goals progress").getAttribute("max"), "50");
+  assert.equal(await page.locator(".insights-goals progress").getAttribute("value"), "12");
+  assert.match(await page.locator(".insights-goals progress").getAttribute("aria-label"), /12 \/ 50/u);
+  assert.equal(await page.locator(".twitch-insights .insight-video").count(), 2,
+    "manual refresh replaces existing VOD and clip rows instead of appending duplicate clips");
+  await page.evaluate(() => {
+    window.__insightsPayload.goals = { status: "permission_required", items: [] };
+    window.__insightsPayload.diagnostics.metrics.goals = "permission_required";
+  });
   assert.equal(await page.locator(".twitch-insights .insight-metric dt").allTextContents().then(labels => labels.includes("Feliratkozók")), true,
     "the admin insight panel exposes an explicit subscription total row even while the provider scope is pending");
-  assert.equal(await page.locator("#providers img").count(), 2, "only fixed Twitch CDN thumbnails are rendered as images");
+  assert.equal(await page.locator("#providers img").count(), 2, "only the current fixed Twitch CDN thumbnails are rendered as images");
   assert.equal(await page.locator("#providers img").first().getAttribute("src"), "https://static-cdn.jtvnw.net/thumb-320x180.jpg");
   assert.equal(await page.locator("#providers img").nth(1).getAttribute("src"), "https://clips-media-assets2.twitch.tv/clip-thumb-480x272.jpg");
   assert.equal(await page.evaluate(() => window.__integrationCalls.find(call => call.path === "/api/integrations/twitch/insights")?.query), "",
@@ -90,9 +110,9 @@ test("the integrations admin center scopes actions, status and provider errors w
 
   await page.evaluate(() => { window.__insightsPayload = {
     freshness: "unavailable", observedAt: null,
-    diagnostics: { status: "failed", attemptedAt: "2026-12-04T04:00:00.000Z", appAuth: "unavailable", appAuthFailureDetail: "network_error", publicDataTokenSource: "connected_account", providerFailureDetails: { live: "network_error", videos: "network_error", clips: "network_error", followers: "network_error", subscriptions: "network_error" }, metrics: { live: "unavailable", videos: "unavailable", clips: "unavailable", followers: "unavailable", subscriptions: "unavailable" } },
+    diagnostics: { status: "failed", attemptedAt: "2026-12-04T04:00:00.000Z", appAuth: "unavailable", appAuthFailureDetail: "network_error", publicDataTokenSource: "connected_account", providerFailureDetails: { live: "network_error", videos: "network_error", clips: "network_error", followers: "network_error", subscriptions: "network_error", goals: "network_error" }, metrics: { live: "unavailable", videos: "unavailable", clips: "unavailable", followers: "unavailable", subscriptions: "unavailable", goals: "unavailable" } },
     live: { status: "unavailable" }, videos: { status: "unavailable", items: [] }, clips: { status: "unavailable", items: [] },
-    followers: { status: "unavailable", total: null }, subscriptions: { status: "unavailable", total: null }
+    followers: { status: "unavailable", total: null }, subscriptions: { status: "unavailable", total: null }, goals: { status: "unavailable", items: [] }
   }; });
   await page.getByRole("button", { name: "Statisztika frissítése" }).click();
   await page.getByText("Élő adat: A Worker hálózati hibával nem érte el a Twitch Helix API-t.").waitFor();
@@ -109,13 +129,13 @@ test("the integrations admin center scopes actions, status and provider errors w
     ["network_timeout", "A Worker 4 másodpercen belül nem kapott választ a Twitch Helix API-tól."]
   ]) {
     await page.evaluate(detail => {
-      const metrics = { live: "unavailable", videos: "unavailable", clips: "unavailable", followers: "unavailable", subscriptions: "unavailable" };
+      const metrics = { live: "unavailable", videos: "unavailable", clips: "unavailable", followers: "unavailable", subscriptions: "unavailable", goals: "unavailable" };
       window.__insightsPayload = {
         freshness: "unavailable", observedAt: null,
         diagnostics: { status: "failed", attemptedAt: "2026-12-04T04:03:00.000Z", appAuth: "unavailable", appAuthFailureDetail: detail, publicDataTokenSource: "connected_account",
           providerFailureDetails: Object.fromEntries(Object.keys(metrics).map(name => [name, detail])), metrics },
         live: { status: "unavailable" }, videos: { status: "unavailable", items: [] }, clips: { status: "unavailable", items: [] },
-        followers: { status: "unavailable", total: null }, subscriptions: { status: "unavailable", total: null }
+        followers: { status: "unavailable", total: null }, subscriptions: { status: "unavailable", total: null }, goals: { status: "unavailable", items: [] }
       };
     }, detail);
     await page.getByRole("button", { name: "Statisztika frissítése" }).click();
@@ -126,9 +146,9 @@ test("the integrations admin center scopes actions, status and provider errors w
 
   await page.evaluate(() => { window.__insightsPayload = {
     freshness: "unavailable", observedAt: null,
-    diagnostics: { status: "failed", attemptedAt: "2026-12-04T04:01:00.000Z", appAuth: "unavailable", appAuthFailureDetail: "network_error", publicDataTokenSource: "connected_account", providerFailureDetails: { live: "http_401" }, metrics: { live: "authorization_failed", videos: "empty", clips: "empty", followers: "permission_required", subscriptions: "permission_required" } },
+    diagnostics: { status: "failed", attemptedAt: "2026-12-04T04:01:00.000Z", appAuth: "unavailable", appAuthFailureDetail: "network_error", publicDataTokenSource: "connected_account", providerFailureDetails: { live: "http_401" }, metrics: { live: "authorization_failed", videos: "empty", clips: "empty", followers: "permission_required", subscriptions: "permission_required", goals: "permission_required" } },
     live: { status: "authorization_failed" }, videos: { status: "empty", items: [] }, clips: { status: "empty", items: [] },
-    followers: { status: "permission_required", total: null }, subscriptions: { status: "permission_required", total: null }
+    followers: { status: "permission_required", total: null }, subscriptions: { status: "permission_required", total: null }, goals: { status: "permission_required", items: [] }
   }; });
   await page.getByRole("button", { name: "Statisztika frissítése" }).click();
   await page.getByText("Élő adat: A Twitch Helix API HTTP 401 választ adott.").waitFor();
@@ -137,9 +157,9 @@ test("the integrations admin center scopes actions, status and provider errors w
 
   await page.evaluate(() => { window.__insightsPayload = {
     freshness: "unavailable", observedAt: null,
-    diagnostics: { status: "failed", attemptedAt: "2026-12-04T04:02:00.000Z", appAuth: "unavailable", appAuthFailureDetail: "network_error", publicDataTokenSource: "app", providerFailureDetails: { live: "app_token_refresh_failed" }, metrics: { live: "unavailable", videos: "empty", clips: "empty", followers: "permission_required", subscriptions: "permission_required" } },
+    diagnostics: { status: "failed", attemptedAt: "2026-12-04T04:02:00.000Z", appAuth: "unavailable", appAuthFailureDetail: "network_error", publicDataTokenSource: "app", providerFailureDetails: { live: "app_token_refresh_failed" }, metrics: { live: "unavailable", videos: "empty", clips: "empty", followers: "permission_required", subscriptions: "permission_required", goals: "permission_required" } },
     live: { status: "unavailable" }, videos: { status: "empty", items: [] }, clips: { status: "empty", items: [] },
-    followers: { status: "permission_required", total: null }, subscriptions: { status: "permission_required", total: null }
+    followers: { status: "permission_required", total: null }, subscriptions: { status: "permission_required", total: null }, goals: { status: "permission_required", items: [] }
   }; });
   await page.getByRole("button", { name: "Statisztika frissítése" }).click();
   await page.getByText("Élő adat: A Worker hálózati hibával nem érte el a Twitch OAuth-végpontot.").waitFor();
@@ -153,7 +173,8 @@ test("the integrations admin center scopes actions, status and provider errors w
 
   await page.evaluate(() => {
     window.__insightsPayload.subscriptions = { status: "access_denied", total: null };
-    window.__insightsPayload.diagnostics = { status: "partial", attemptedAt: "2026-12-03T04:00:00.000Z", appAuth: "ready", appAuthFailureDetail: null, metrics: { live: "not_listed", videos: "empty", clips: "empty", followers: "available", subscriptions: "access_denied" } };
+    window.__insightsPayload.goals = { status: "permission_required", items: [] };
+    window.__insightsPayload.diagnostics = { status: "partial", attemptedAt: "2026-12-03T04:00:00.000Z", appAuth: "ready", appAuthFailureDetail: null, metrics: { live: "not_listed", videos: "empty", clips: "empty", followers: "available", subscriptions: "access_denied", goals: "permission_required" } };
   });
   await page.getByRole("button", { name: "Statisztika frissítése" }).click();
   assert.equal(await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/insights").at(-1)?.query), "?refresh=1",
@@ -165,9 +186,9 @@ test("the integrations admin center scopes actions, status and provider errors w
 
   await page.evaluate(() => { window.__insightsPayload = {
     freshness: "unavailable", observedAt: null,
-    diagnostics: { status: "failed", attemptedAt: "2026-12-03T05:00:00.000Z", appAuth: "unavailable", appAuthFailureDetail: "http_302", metrics: { live: "unavailable", videos: "unavailable", clips: "unavailable", followers: "user_token_unavailable", subscriptions: "user_token_unavailable" } },
+    diagnostics: { status: "failed", attemptedAt: "2026-12-03T05:00:00.000Z", appAuth: "unavailable", appAuthFailureDetail: "http_302", metrics: { live: "unavailable", videos: "unavailable", clips: "unavailable", followers: "user_token_unavailable", subscriptions: "user_token_unavailable", goals: "user_token_unavailable" } },
     live: { status: "unavailable" }, videos: { status: "unavailable", items: [] }, clips: { status: "unavailable", items: [] },
-    followers: { status: "user_token_unavailable", total: null }, subscriptions: { status: "user_token_unavailable", total: null }
+    followers: { status: "user_token_unavailable", total: null }, subscriptions: { status: "user_token_unavailable", total: null }, goals: { status: "user_token_unavailable", items: [] }
   }; });
   await page.getByRole("button", { name: "Statisztika frissítése" }).click();
   await page.getByText(/A Twitch OAuth HTTP 302 választ adott/u).waitFor();

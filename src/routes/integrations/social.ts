@@ -4,7 +4,7 @@ import { getCanonicalSiteContext } from "../../core/site-context.ts";
 import { completeSocialAuthorization, createSocialAuthorizationUrl, getSocialIntegrationsOverview, getSocialProviderConfig, getSocialProviderConnection, getValidSocialProviderAccessToken, isSocialProvider, revokeSocialProviderConnection } from "../../core/social-integrations.ts";
 import { getOwnedTwitchConnection, assertTwitchConnectionOwnership } from "../../core/twitch-site-ownership.ts";
 import { getTwitchConnection, getValidTwitchAccessToken, revokeTwitchConnection } from "../../core/twitch-oauth.ts";
-import { TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, twitchInsightsReader } from "../../core/twitch-insights.ts";
+import { TWITCH_FOLLOWER_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, twitchInsightsReader } from "../../core/twitch-insights.ts";
 import { error, ok } from "../../core/response.ts";
 import type { Env } from "../../types/env.ts";
 
@@ -38,7 +38,7 @@ export async function integrationsOverviewRoute(request: Request, env: Env): Pro
       ? await getTwitchConnection(env, access.user.id, access.siteId) : null;
     return ok({ schemaReady: social.schemaReady, providers: [
       { provider: "twitch", configured: Boolean(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET && env.TWITCH_TOKEN_ENCRYPTION_KEY),
-        requestedScopes: ["channel:manage:schedule", TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE], connection: twitch ? { id: twitch.id, provider: "twitch", connected: twitch.status === "connected", status: twitch.status,
+        requestedScopes: ["channel:manage:schedule", TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, TWITCH_GOALS_READ_SCOPE], connection: twitch ? { id: twitch.id, provider: "twitch", connected: twitch.status === "connected", status: twitch.status,
           account: { id: twitch.broadcasterId, name: twitch.broadcasterLogin, avatarUrl: null },
           scopes: (() => { try { const parsed = JSON.parse(twitch.scopesJson); return Array.isArray(parsed) ? parsed : []; } catch { return []; } })(),
           accessTokenExpiresAt: twitch.accessTokenExpiresAt, lastValidatedAt: twitch.lastValidatedAt } : null },
@@ -121,6 +121,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const scopes = safeScopes(connection.scopesJson);
       let followerAccess: OptionalScopeAccess = { status: "permission_required" };
       let subscriptionAccess: OptionalScopeAccess = { status: "permission_required" };
+      let goalsAccess: OptionalScopeAccess = { status: "permission_required" };
       let connectedAccountAccessToken: string | null = null;
       try {
         // Public streams/videos/clips can use the site's already connected user
@@ -131,13 +132,15 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         });
         if (scopes.includes(TWITCH_FOLLOWER_READ_SCOPE)) followerAccess = { status: "available", accessToken: connectedAccountAccessToken };
         if (scopes.includes(TWITCH_SUBSCRIPTION_READ_SCOPE)) subscriptionAccess = { status: "available", accessToken: connectedAccountAccessToken };
+        if (scopes.includes(TWITCH_GOALS_READ_SCOPE)) goalsAccess = { status: "available", accessToken: connectedAccountAccessToken };
       } catch {
         if (scopes.includes(TWITCH_FOLLOWER_READ_SCOPE)) followerAccess = { status: "unavailable" };
         if (scopes.includes(TWITCH_SUBSCRIPTION_READ_SCOPE)) subscriptionAccess = { status: "unavailable" };
+        if (scopes.includes(TWITCH_GOALS_READ_SCOPE)) goalsAccess = { status: "unavailable" };
       }
       return ok(await twitchInsightsReader.read({
         clientId: env.TWITCH_CLIENT_ID ?? "", clientSecret: env.TWITCH_CLIENT_SECRET ?? "", siteId, connectionId: connection.id,
-        broadcasterId: connection.broadcasterId, connectedAccountAccessToken, followerAccess, subscriptionAccess,
+        broadcasterId: connection.broadcasterId, connectedAccountAccessToken, followerAccess, subscriptionAccess, goalsAccess,
         forceRefresh: new URL(request.url).searchParams.get("refresh") === "1"
       }));
     } catch { return error("TWITCH_INSIGHTS_UNAVAILABLE", 503); }

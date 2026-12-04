@@ -44,6 +44,7 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
   const requests = [];
   let subscriptionDenied = true;
   let subscriptionTotal = 3;
+  let goalsBody = { data: [{ id: 'route-goal', broadcaster_id: '12345', type: 'follower', description: 'Közösségi cél', current_amount: 11, target_amount: 50, created_at: '2026-12-03T08:00:00Z', broadcaster_name: 'Private Broadcaster' }] };
   let simulateTwitchIdentityOutage = false;
   const oldFetch = globalThis.fetch;
   globalThis.fetch = async (target, init) => {
@@ -60,6 +61,7 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     if (url.pathname.endsWith('/subscriptions')) return subscriptionDenied
       ? Response.json({ message: 'provider-private-detail' }, { status: 403 })
       : Response.json({ total: subscriptionTotal, data: [{ user_id: 'private-subscriber-id', user_login: 'private-subscriber', user_name: 'Private Subscriber' }] });
+    if (url.pathname.endsWith('/goals')) return Response.json(goalsBody);
     throw new Error('Unexpected Twitch API URL');
   };
   try {
@@ -79,8 +81,10 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     assert.equal(payload.data.diagnostics.metrics.videos, 'empty');
     assert.deepEqual(payload.data.followers, { status: 'permission_required', total: null });
     assert.deepEqual(payload.data.subscriptions, { status: 'permission_required', total: null });
+    assert.deepEqual(payload.data.goals, { status: 'permission_required', items: [] });
     assert.equal(requests.some(call => call.url.pathname.endsWith('/followers')), false);
     assert.equal(requests.some(call => call.url.pathname.endsWith('/subscriptions')), false);
+    assert.equal(requests.some(call => call.url.pathname.endsWith('/goals')), false, 'the route never calls the Creator Goals endpoint without its separately granted scope');
 
     row.scopes = ['channel:manage:schedule', 'moderator:read:followers'];
     db.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE id=?').run(JSON.stringify(row.scopes), 'twitch-1');
@@ -89,18 +93,23 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     payload = await followerOnly.json();
     assert.deepEqual(payload.data.followers, { status: 'available', total: 14 });
     assert.deepEqual(payload.data.subscriptions, { status: 'permission_required', total: null });
+    assert.deepEqual(payload.data.goals, { status: 'permission_required', items: [] });
     assert.equal(requests.some(call => call.url.pathname.endsWith('/subscriptions')), false,
       'the subscription endpoint is not called until its own scope is granted');
+    assert.equal(requests.some(call => call.url.pathname.endsWith('/goals')), false,
+      'follower permission does not imply Creator Goals permission');
 
-    row.scopes = ['channel:manage:schedule', 'moderator:read:followers', 'channel:read:subscriptions'];
+    row.scopes = ['channel:manage:schedule', 'moderator:read:followers', 'channel:read:subscriptions', 'channel:read:goals'];
     db.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE id=?').run(JSON.stringify(row.scopes), 'twitch-1');
     const withScope = await socialProviderRoute(makeRequest('admin'), env, 'twitch', 'insights');
     assert.equal(withScope.status, 200);
     payload = await withScope.json();
     assert.deepEqual(payload.data.followers, { status: 'available', total: 14 });
     assert.deepEqual(payload.data.subscriptions, { status: 'access_denied', total: null });
+    assert.deepEqual(payload.data.goals, { status: 'available', items: [{ id: 'route-goal', type: 'follower', description: 'Közösségi cél', currentAmount: 11, targetAmount: 50, createdAt: '2026-12-03T08:00:00.000Z' }] });
     assert.equal(payload.data.diagnostics.metrics.subscriptions, 'access_denied');
-    assert.doesNotMatch(JSON.stringify(payload), /private-id|private-login|Private Person|private-subscriber-id|private-subscriber|Private Subscriber|stored-user-token|server-app-token|route-secret/);
+    assert.equal(payload.data.diagnostics.metrics.goals, 'available');
+    assert.doesNotMatch(JSON.stringify(payload), /private-id|private-login|Private Person|private-subscriber-id|private-subscriber|Private Subscriber|Private Broadcaster|broadcaster_id|stored-user-token|server-app-token|route-secret/);
     const followerRequest = requests.find(call => call.url.pathname.endsWith('/followers'));
     assert.equal(followerRequest.init.headers.Authorization, `Bearer ${ACCESS}`);
     assert.equal(followerRequest.url.searchParams.get('broadcaster_id'), '12345');
@@ -109,6 +118,9 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     assert.equal(subscriptionRequest.init.headers.Authorization, `Bearer ${ACCESS}`);
     assert.equal(subscriptionRequest.url.searchParams.get('broadcaster_id'), '12345');
     assert.equal(subscriptionRequest.url.searchParams.get('first'), '1');
+    const goalRequest = requests.find(call => call.url.pathname.endsWith('/goals'));
+    assert.equal(goalRequest.init.headers.Authorization, `Bearer ${ACCESS}`);
+    assert.equal(goalRequest.url.searchParams.get('broadcaster_id'), '12345');
     assert.equal(payload.data.live.status, 'not_listed');
     assert.equal(payload.data.videos.status, 'empty');
     assert.deepEqual(payload.data.clips, {
@@ -125,6 +137,7 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     payload = await afterRelink.json();
     assert.deepEqual(payload.data.subscriptions, { status: 'available', total: 3 },
       'reauthorizing the same broadcaster with the same scopes must invalidate cached provider denial');
+    assert.equal(payload.data.goals.status, 'available', 'the goal snapshot is refreshed with a new OAuth connection generation');
     assert.equal(requests.filter(call => call.url.pathname.endsWith('/subscriptions')).length, 2);
     const providerCallsAfterRelink = requests.length;
     subscriptionTotal = 4;
@@ -134,7 +147,7 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     const forcedRead = await socialProviderRoute(makeRequest('admin', true), env, 'twitch', 'insights');
     payload = await forcedRead.json();
     assert.equal(payload.data.subscriptions.total, 4, 'site admins can explicitly bypass the cache and see updated Twitch data');
-    assert.equal(requests.length, providerCallsAfterRelink + 5, 'forced refresh repeats the three public and two scope-authorized Helix reads using cached credentials');
+    assert.equal(requests.length, providerCallsAfterRelink + 6, 'forced refresh repeats three public and three scope-authorized Helix reads using cached credentials');
     assert.doesNotMatch(JSON.stringify(payload), /provider-private-detail|stored-user-token|server-app-token|route-secret/);
 
     // The app-token request and the hourly /validate check can fail together.
@@ -158,7 +171,7 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     assert.deepEqual(payload.data.followers, { status: 'available', total: 14 });
     assert.deepEqual(payload.data.subscriptions, { status: 'available', total: 4 });
     const outageHelixCalls = requests.slice(callsBeforeOutage).filter(call => call.url.hostname === 'api.twitch.tv');
-    assert.equal(outageHelixCalls.length, 5);
+    assert.equal(outageHelixCalls.length, 6);
     assert.ok(outageHelixCalls.every(call => call.init.headers.Authorization === `Bearer ${ACCESS}`),
       'insight-only fallback uses the decrypted, still-unexpired connected-account token');
     assert.doesNotMatch(JSON.stringify(payload), /private Twitch network detail|stored-user-token|route-secret|server-app-token/);
@@ -186,6 +199,7 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     assert.equal(payload.data.clips.status, 'available');
     assert.deepEqual(payload.data.followers, { status: 'permission_required', total: null });
     assert.deepEqual(payload.data.subscriptions, { status: 'permission_required', total: null });
+    assert.deepEqual(payload.data.goals, { status: 'permission_required', items: [] });
     const publicOnlyHelixCalls = requests.slice(callsBeforePublicOnlyOutage).filter(call => call.url.hostname === 'api.twitch.tv');
     assert.equal(publicOnlyHelixCalls.length, 3);
     assert.ok(publicOnlyHelixCalls.every(call => call.init.headers.Authorization === `Bearer ${ACCESS}`),

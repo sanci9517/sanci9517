@@ -1,0 +1,39 @@
+{
+  "feature": "Twitch Creator Goals (INT-007 / 77.44.7.D)",
+  "source_commit": "PENDING_RUNTIME_COMMIT",
+  "upstream_redirect_diagnostic_fix": "Use redirect: manual for OAuth and Helix so 3xx statuses are observed without forwarding any token or client secret; test HTTP 302 at both endpoints and keep response body/location private.",
+  "upstream": {
+    "endpoint": "GET https://api.twitch.tv/helix/goals",
+    "documentation": [
+      "https://dev.twitch.tv/docs/api/reference/goals",
+      "https://dev.twitch.tv/docs/authentication/scopes",
+      "https://dev.twitch.tv/docs/api/goals"
+    ],
+    "required_scope": "channel:read:goals",
+    "token": "site-owned broadcaster user token; no app-token fallback for user-scoped goal data",
+    "owner_check": "requested broadcaster_id must match the validated connected Twitch account"
+  },
+  "implementation": {
+    "oauth": "Request channel:read:goals on connect/re-consent; persist only the scope list returned by Twitch validation.",
+    "api": "Read-only, scope-gated goals metric; validate response fields and goal types; return at most ten projected goal records and never return broadcaster metadata or tokens.",
+    "admin": "Show active goals, counts and accessible progress indicator with explicit permission/empty/error states; descriptions are rendered as text.",
+    "refresh_bug": "Manual refresh now replaces the previous clip list instead of appending duplicate clip rows."
+  },
+  "checks": {
+    "npm_run_test:integrations": "PASS: 13/13 unit/route test files; 1/1 Admin Chromium browser regression PASS when run with browser process permission",
+    "npm_run_typecheck": "PASS",
+    "node_check_admin_integrations_js": "PASS",
+    "canonical_plan_check": "PASS",
+    "plan_contract": "PASS: 17/17",
+    "feature_traceability_generation": "PASS",
+    "active_plan_cursor_audit": "PASS: cursor 77.44.7.D, feature acceptance not certified"
+  },
+  "production": {
+    "d1_preflight": "PASS: production sanci9517-db inspected with SELECT-only sqlite_master and d1_migrations queries; both report rows_written=0, changes=0, changed_db=false; latest applied migrations 0034..0025",
+    "wrangler_dry_run": "PASS: npm run deploy:safe -- --dry-run; migration safety gate passed; 293 public assets read, Worker total 870.25 KiB / gzip 211.98 KiB; dry-run exited without deploying",
+    "github_push_ci_worker_deployment": "PENDING",
+    "connected_account_reconsent": "PENDING; the existing connected account must explicitly accept channel:read:goals",
+    "traffic_health_asset_hash_verification": "PENDING"
+  },
+  "cost": "No paid services, new dependencies, D1 mutations, R2 operations, or new spending."
+}

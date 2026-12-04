@@ -134,10 +134,10 @@ export async function createTwitchAuthorizationUrl(
   url.searchParams.set("response_type", "code");
   url.searchParams.set("client_id", clientId);
   url.searchParams.set("redirect_uri", getTwitchRedirectUri(request));
-  // Keep the existing scheduler permission and request only the aggregate
-  // follower/subscriber scopes used by the Admin insight panel. Streams and
-  // videos are read with the server-side app token and need no user scope.
-  url.searchParams.set("scope", "channel:manage:schedule moderator:read:followers channel:read:subscriptions");
+  // Keep the existing scheduler permission and request only read scopes used
+  // by the Admin insight panel. Creator Goals require the broadcaster's own
+  // user token; public streams/videos/clips remain app-token readable.
+  url.searchParams.set("scope", "channel:manage:schedule moderator:read:followers channel:read:subscriptions channel:read:goals");
   url.searchParams.set("state", state);
   return url.toString();
 }

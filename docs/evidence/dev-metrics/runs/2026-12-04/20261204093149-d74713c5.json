@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204093149-d74713c5",
+  "task": "77.44.7.D-INT-007-creator-goals",
+  "trigger": "manual",
+  "started_at": "2026-12-04T09:31:49.467Z",
+  "finished_at": "2026-12-04T09:52:09.007Z",
+  "wall_seconds": 1220,
+  "paused_seconds": 0,
+  "measured_seconds": 1220,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Implemented Twitch Creator Goals display, manual refresh clip replacement, and safe HTTP 302 redirect diagnostics; local checks and production D1/Wrangler read-only preflight pass; runtime push/CI/deploy verification pending.",
+  "evidence": [
+    "docs/evidence/twitch-creator-goals-2026-12-04.json"
+  ],
+  "checks": "integrations unit 13/13 files PASS; admin Chromium 1/1 PASS with browser permission; typecheck PASS; canonical/plan/traceability PASS; D1 SELECT preflight PASS 0 writes; deploy:safe dry-run PASS",
+  "started_revision": "632dc74f106c578d5116554869f7e5bebf6197c1",
+  "finished_revision": "0d46c9b36be949dc1a3d3942301bc0e0a3a1c708",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

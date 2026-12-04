@@ -4,7 +4,7 @@
   const status = $("#overviewStatus");
   const notice = $("#notice");
   const labels = {
-    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend-kezelés és kizárólag olvasási követő-/feliratkozói összesítés", value: "channel:manage:schedule · moderator:read:followers · channel:read:subscriptions" },
+    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend-kezelés és külön jóváhagyott, csak olvasási statisztikák", value: "channel:manage:schedule · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
     youtube: { name: "YouTube", icon: "▶", permissions: "Csatorna és tartalom csak olvasásra", value: "youtube.readonly" },
     tiktok: { name: "TikTok", icon: "♪", permissions: "Alap profil; videók csak engedélyezett scope mellett", value: "user.info.basic · opcionális video.list" }
   };
@@ -13,7 +13,7 @@
     denied: "A szolgáltatói engedélyezés megszakadt. Az eddigi kapcsolat változatlan.",
     invalid: "A kapcsolat indítási állapota lejárt vagy érvénytelen. Indíts új csatlakozást.",
     scope: "A platform nem adott meg minden szükséges, csak olvasási jogosultságot. A fiók nem lett elmentve.",
-    "scope-upgrade": "A Twitch fiók csatlakozott. A további követő- és feliratkozói összesítéshez engedélyezd a kért olvasási jogosultságokat.",
+    "scope-upgrade": "A Twitch fiók csatlakozott. A további csak olvasási statisztikákhoz engedélyezd a kért jogosultságokat.",
     error: "A kapcsolat nem jött létre. Ellenőrizd az alkalmazás beállításait, majd próbáld újra."
   };
   const escapeDate = (value) => {
@@ -80,8 +80,8 @@
     scopes.append(scopeList);
     if (provider === "tiktok" && granted.includes("video.list")) scopes.append(element("p", "card-help", "A TikTok videólista-hozzáférés meg lett adva."));
     else if (provider === "tiktok") scopes.append(element("p", "card-help", "Videók nem érhetők el addig, amíg TikTok nem hagyja jóvá a video.list scope-ot."));
-    if (provider === "twitch" && active && (!granted.includes("moderator:read:followers") || !granted.includes("channel:read:subscriptions"))) {
-      scopes.append(element("p", "card-help", "Az élő adat és a VOD-ok ettől még elérhetők. A követő- és feliratkozói összesítéshez a hiányzó Twitch-engedélyeket külön jóvá kell hagyni."));
+    if (provider === "twitch" && active && (!granted.includes("moderator:read:followers") || !granted.includes("channel:read:subscriptions") || !granted.includes("channel:read:goals"))) {
+      scopes.append(element("p", "card-help", "Az élő adat, a VOD-ok és a klipek ettől még elérhetők. A követő-, feliratkozói és Creator Goals adatokhoz csak a hiányzó olvasási jogosultságokat kell külön jóváhagyni."));
     }
     card.append(scopes);
 
@@ -92,7 +92,7 @@
       actions.append(connect);
     }
     if (active) {
-      if (provider === "twitch" && (!granted.includes("moderator:read:followers") || !granted.includes("channel:read:subscriptions"))) {
+      if (provider === "twitch" && (!granted.includes("moderator:read:followers") || !granted.includes("channel:read:subscriptions") || !granted.includes("channel:read:goals"))) {
         const upgrade = element("a", "action primary", "Twitch-statisztikák engedélyezése");
         upgrade.href = "/api/integrations/twitch/connect";
         actions.append(upgrade);
@@ -140,6 +140,8 @@
     reconnect.hidden = true;
     section.append(statusText, reconnect);
     const summary = element("dl", "insights-summary");
+    const goalsHeading = element("h4", "", "Aktív Twitch-célok");
+    const goals = element("div", "insights-goals");
     const videoHeading = element("h4", "", "Legutóbbi archív adások");
     const videos = element("div", "insights-videos");
     const clipsHeading = element("h4", "", "Legnézettebb Twitch-klippek");
@@ -148,7 +150,9 @@
     refresh.type = "button";
     const renderData = (data) => {
       summary.replaceChildren();
+      goals.replaceChildren();
       videos.replaceChildren();
+      clips.replaceChildren();
       const liveValue = data?.live?.status === "live"
         ? `Élő · ${Number(data.live.viewerCount).toLocaleString("hu-HU")} néző a lekérdezéskor${data.live.title ? ` · ${data.live.title}` : ""}${data.live.category ? ` · ${data.live.category}` : ""}`
         : data?.live?.status === "not_listed" ? "Nincs a nyilvános élő adáslistában."
@@ -178,6 +182,30 @@
       } else if (data?.subscriptions?.status === "permission_required") {
         pair("Feliratkozók", "Külön Twitch-engedély szükséges.");
       } else pair("Feliratkozók", aggregateFailure(data?.subscriptions?.status));
+      const goalItems = Array.isArray(data?.goals?.items) ? data.goals.items : [];
+      if (!goalItems.length) {
+        goals.append(element("p", "card-help", data?.goals?.status === "empty"
+          ? "Nincs aktív Twitch-cél beállítva."
+          : data?.goals?.status === "permission_required"
+            ? "A célok megjelenítéséhez engedélyezd a channel:read:goals jogosultságot a Twitch-kapcsolatnál."
+            : `A Twitch-célok most nem érhetők el. ${aggregateFailure(data?.goals?.status)}`));
+      } else {
+        for (const goal of goalItems) {
+          if (!/^[A-Za-z0-9_-]{1,128}$/.test(String(goal?.id || "")) || !Number.isSafeInteger(goal?.currentAmount) ||
+              !Number.isSafeInteger(goal?.targetAmount) || goal.targetAmount < 1) continue;
+          const item = element("article", "insight-goal");
+          const heading = element("strong", "", String(goal.description || "Twitch-cél"));
+          const counts = element("span", "", `${Number(goal.currentAmount).toLocaleString("hu-HU")} / ${Number(goal.targetAmount).toLocaleString("hu-HU")}`);
+          const progress = element("progress", "insight-goal-progress");
+          progress.max = goal.targetAmount;
+          progress.value = Math.min(goal.currentAmount, goal.targetAmount);
+          progress.setAttribute("aria-label", `${String(goal.description || "Twitch-cél")}: ${counts.textContent}`);
+          const type = element("span", "card-help", ({ follower: "Követői cél", subscription: "Előfizetői pontcél", subscription_count: "Feliratkozói cél", new_subscription: "Új előfizetői pontcél", new_subscription_count: "Új feliratkozói cél", new_bit: "Bits cél", new_cheerer: "Új Cheer cél" })[goal.type] || "Twitch-cél");
+          item.append(heading, type, counts, progress);
+          goals.append(item);
+        }
+        if (!goals.childNodes.length) goals.append(element("p", "card-help", "A Twitch-célok válasza nem tartalmaz megjeleníthető elemet."));
+      }
       const items = Array.isArray(data?.videos?.items) ? data.videos.items : [];
       if (!items.length) {
         videos.append(element("p", "card-help", data?.videos?.status === "empty" ? "Még nincs nyilvánosan listázott archív adás." : "A VOD-lista most nem érhető el."));
@@ -301,7 +329,7 @@
       const failedMetrics = Object.entries(diagnostics?.metrics || {})
         .filter(([, value]) => !["available", "empty", "live", "not_listed", "permission_required"].includes(value))
         .map(([name, value]) => {
-          const label = ({ live: "Élő adat", videos: "VOD-ok", clips: "Klipek", followers: "Követők", subscriptions: "Feliratkozók" })[name] || "Twitch-adat";
+          const label = ({ live: "Élő adat", videos: "VOD-ok", clips: "Klipek", followers: "Követők", subscriptions: "Feliratkozók", goals: "Twitch-célok" })[name] || "Twitch-adat";
           const detail = diagnostics?.providerFailureDetails?.[name];
           const providerHttpFailure = typeof detail === "string" && /^http_[1-5]\d\d$/u.test(detail)
             ? `A Twitch Helix API HTTP ${detail.slice(5)} választ adott.` : "";
@@ -309,7 +337,7 @@
             ? appAuthFailureMessages[diagnostics?.appAuthFailureDetail] || "A Twitch alkalmazás-token frissítése nem sikerült." : "";
           return `${label}: ${providerFailureMessages[detail] || providerHttpFailure || appRefreshFailure || aggregateFailure(value)}`;
         });
-      reconnect.hidden = ![data?.live?.status, data?.videos?.status, data?.clips?.status, data?.followers?.status, data?.subscriptions?.status]
+      reconnect.hidden = ![data?.live?.status, data?.videos?.status, data?.clips?.status, data?.followers?.status, data?.subscriptions?.status, data?.goals?.status]
         .some(value => ["user_token_unavailable", "authorization_failed", "access_denied"].includes(value));
       if (diagnostics && diagnostics.status !== "ok") {
         const cause = appAuthMessages[diagnostics.appAuth] || "";
@@ -334,6 +362,7 @@
       try { renderData(await api(`/api/integrations/twitch/insights${force ? "?refresh=1" : ""}`)); }
       catch {
         summary.replaceChildren();
+        goals.replaceChildren(element("p", "card-help", "A Twitch-célok most nem érhetők el. Próbáld meg később."));
         videos.replaceChildren(element("p", "card-help", "A csatorna adatai most nem érhetők el. Próbáld meg később."));
         clips.replaceChildren(element("p", "card-help", "A Twitch-kliplista most nem érhető el. Próbáld meg később."));
         statusText.textContent = "A Twitch-adatkérés nem sikerült.";
@@ -341,7 +370,7 @@
       finally { refresh.disabled = false; }
     };
     refresh.addEventListener("click", () => refreshData(true));
-    section.append(summary, videoHeading, videos, clipsHeading, clips, refresh);
+    section.append(summary, goalsHeading, goals, videoHeading, videos, clipsHeading, clips, refresh);
     card.append(section);
     void refreshData();
   }
@@ -359,7 +388,7 @@
       if (params.get("provider") === "twitch" && params.get("status") === "connected") {
         const twitch = list.find((item) => item.provider === "twitch");
         const scopes = Array.isArray(twitch?.connection?.scopes) ? twitch.connection.scopes : [];
-        showNotice(scopes.includes("moderator:read:followers") && scopes.includes("channel:read:subscriptions") ? messages.connected : messages["scope-upgrade"]);
+        showNotice(scopes.includes("moderator:read:followers") && scopes.includes("channel:read:subscriptions") && scopes.includes("channel:read:goals") ? messages.connected : messages["scope-upgrade"]);
       }
       status.textContent = list.length ? "A kapcsolatok szerveroldali állapot alapján jelennek meg. A tokenértékeket a felület nem kapja meg." : "Nem érkezett provider státusz.";
     } catch (error) {

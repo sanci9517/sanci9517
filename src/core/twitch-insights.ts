@@ -14,8 +14,10 @@ const VIDEOS_URL = "https://api.twitch.tv/helix/videos";
 const CLIPS_URL = "https://api.twitch.tv/helix/clips";
 const FOLLOWERS_URL = "https://api.twitch.tv/helix/channels/followers";
 const SUBSCRIPTIONS_URL = "https://api.twitch.tv/helix/subscriptions";
+const GOALS_URL = "https://api.twitch.tv/helix/goals";
 export const TWITCH_FOLLOWER_READ_SCOPE = "moderator:read:followers";
 export const TWITCH_SUBSCRIPTION_READ_SCOPE = "channel:read:subscriptions";
+export const TWITCH_GOALS_READ_SCOPE = "channel:read:goals";
 export type TwitchProviderFailure =
   | "authorization_failed"
   | "access_denied"
@@ -41,7 +43,8 @@ export type TwitchAppAuthFailureDetail = TwitchNetworkFailureDetail | "invalid_j
 export type TwitchInsightProviderFailureDetail = TwitchNetworkFailureDetail | "invalid_json" | "invalid_response" | "request_budget_exhausted" | "app_token_refresh_failed" | `http_${number}`;
 type TwitchLiveStatus = "live" | "not_listed" | TwitchProviderFailure;
 type TwitchListStatus = "available" | "empty" | TwitchProviderFailure;
-type TwitchInsightMetric = "live" | "videos" | "clips" | "followers" | "subscriptions";
+type TwitchInsightMetric = "live" | "videos" | "clips" | "followers" | "subscriptions" | "goals";
+type TwitchGoalStatus = TwitchAggregateStatus | "empty";
 type TwitchTransportFailureEvent = {
   event: "twitch_upstream_transport_failure";
   endpoint: "oauth" | "helix";
@@ -64,6 +67,7 @@ export type TwitchInsightDiagnostics = {
     clips: TwitchListStatus;
     followers: TwitchAggregateStatus;
     subscriptions: TwitchAggregateStatus;
+    goals: TwitchGoalStatus;
   };
 };
 
@@ -73,6 +77,7 @@ export type TwitchFollowerAccess =
   | { status: "unavailable" }
   | { status: "available"; accessToken: string };
 export type TwitchSubscriptionAccess = TwitchFollowerAccess;
+export type TwitchGoalAccess = TwitchFollowerAccess;
 export type TwitchInsightVideo = {
   id: string;
   title: string;
@@ -91,6 +96,15 @@ export type TwitchInsightClip = {
   createdAt: string;
   durationSeconds: number;
 };
+export type TwitchCreatorGoal = {
+  id: string;
+  type: "follower" | "subscription" | "subscription_count" | "new_subscription" | "new_subscription_count" | "new_bit" | "new_cheerer";
+  description: string;
+  currentAmount: number;
+  targetAmount: number;
+  createdAt: string;
+};
+export type TwitchInsightGoals = { status: TwitchGoalStatus; items: TwitchCreatorGoal[] };
 export type TwitchClipListStatus = "available" | "empty" | TwitchProviderFailure;
 export type TwitchInsights = {
   freshness: "fresh" | "stale" | "unavailable";
@@ -101,6 +115,7 @@ export type TwitchInsights = {
   clips: { status: TwitchClipListStatus; items: TwitchInsightClip[]; viewsTotal: number | null };
   followers: { status: TwitchAggregateStatus; total: number | null };
   subscriptions: { status: TwitchAggregateStatus; total: number | null };
+  goals: TwitchInsightGoals;
 };
 type Snapshot = Omit<TwitchInsights, "freshness" | "observedAt"> & { sampledAt: number };
 type CacheEntry = { snapshot: Snapshot | null; lastDiagnostics: TwitchInsightDiagnostics | null; inFlight: boolean; retryAt: number };
@@ -108,11 +123,11 @@ type Token = { clientId: string; value: string; expiresAt: number };
 type AppTokenResult = { token: string | null; status: TwitchAppAuthStatus; failureDetail?: TwitchAppAuthFailureDetail | null };
 type HelixResult = { ok: true; body: Record<string, unknown> } | { ok: false; status: TwitchProviderFailure };
 export type TwitchInsightsReader = {
-  read(input: { clientId: string; clientSecret: string; siteId: string; connectionId?: string; broadcasterId: string; connectedAccountAccessToken?: string | null; followerAccess: TwitchFollowerAccess; subscriptionAccess: TwitchSubscriptionAccess; forceRefresh?: boolean }): Promise<TwitchInsights>;
+  read(input: { clientId: string; clientSecret: string; siteId: string; connectionId?: string; broadcasterId: string; connectedAccountAccessToken?: string | null; followerAccess: TwitchFollowerAccess; subscriptionAccess: TwitchSubscriptionAccess; goalsAccess?: TwitchGoalAccess; forceRefresh?: boolean }): Promise<TwitchInsights>;
 };
 
 const emptyMetricStatuses: TwitchInsightDiagnostics["metrics"] = {
-  live: "unavailable", videos: "unavailable", clips: "unavailable", followers: "unavailable", subscriptions: "unavailable"
+  live: "unavailable", videos: "unavailable", clips: "unavailable", followers: "unavailable", subscriptions: "unavailable", goals: "unavailable"
 };
 const unavailable: TwitchInsights = {
   freshness: "unavailable", observedAt: null,
@@ -121,7 +136,8 @@ const unavailable: TwitchInsights = {
   videos: { status: "unavailable", items: [], viewsTotal: null },
   clips: { status: "unavailable", items: [], viewsTotal: null },
   followers: { status: "unavailable", total: null },
-  subscriptions: { status: "unavailable", total: null }
+  subscriptions: { status: "unavailable", total: null },
+  goals: { status: "unavailable", items: [] }
 };
 
 function safeText(value: unknown, max: number): string | null {
@@ -183,6 +199,7 @@ function diagnosticsFor(appAuth: TwitchAppAuthStatus, metrics: TwitchInsightDiag
   const checks = [publicOkay(metrics.live), publicOkay(metrics.videos), publicOkay(metrics.clips)];
   if (metrics.followers !== "permission_required") checks.push(metrics.followers === "available");
   if (metrics.subscriptions !== "permission_required") checks.push(metrics.subscriptions === "available");
+  if (metrics.goals !== "permission_required") checks.push(metrics.goals === "available" || metrics.goals === "empty");
   const failed = checks.filter(value => !value).length;
   return {
     // When the app-token endpoint is down but the connected user's token works,
@@ -222,7 +239,8 @@ function asResult(snapshot: Snapshot | null, now: number, stale: boolean, lastDi
       videos: { ...unavailable.videos, status: lastDiagnostics.metrics.videos },
       clips: { ...unavailable.clips, status: lastDiagnostics.metrics.clips },
       followers: { ...unavailable.followers, status: lastDiagnostics.metrics.followers },
-      subscriptions: { ...unavailable.subscriptions, status: lastDiagnostics.metrics.subscriptions }
+      subscriptions: { ...unavailable.subscriptions, status: lastDiagnostics.metrics.subscriptions },
+      goals: { ...unavailable.goals, status: lastDiagnostics.metrics.goals }
     };
   }
   return {
@@ -233,7 +251,8 @@ function asResult(snapshot: Snapshot | null, now: number, stale: boolean, lastDi
     videos: snapshot.videos,
     clips: snapshot.clips,
     followers: snapshot.followers,
-    subscriptions: snapshot.subscriptions
+    subscriptions: snapshot.subscriptions,
+    goals: snapshot.goals
   };
 }
 
@@ -285,9 +304,8 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
       let failureDetail: TwitchAppAuthFailureDetail | null = null;
       try {
         const response = await fetchImpl(TOKEN_URL, {
-          // Read a redirect response for diagnostics, but never follow it with
-          // client credentials. `error` turns a safe HTTP 3xx into an opaque
-          // Worker network TypeError, which hides the provider's actual reply.
+          // Read redirects as bounded diagnostics, but never follow them with
+          // client credentials. `error` hides the provider's 3xx as a fetch error.
           method: "POST", redirect: "manual", headers: { "Content-Type": "application/x-www-form-urlencoded" },
           body: new URLSearchParams({ client_id: clientId, client_secret: clientSecret, grant_type: "client_credentials" }),
           signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
@@ -333,8 +351,7 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
     };
     if (!takeCall()) return fail("rate_limited", "request_budget_exhausted");
     const request = (bearer: string) => fetchImpl(url.toString(), {
-      // Do not forward a user/app bearer token to a redirect target. Returning
-      // the bounded 3xx status lets diagnostics distinguish it from transport failure.
+      // Do not forward app or user bearer tokens to an untrusted redirect target.
       method: "GET", redirect: "manual",
       headers: { "Client-Id": clientId, Authorization: `Bearer ${bearer}` },
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
@@ -462,6 +479,43 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
     // The response contains subscriber identities; expose only the aggregate total.
     return { status: "available", total: result.body.total };
   }
+  async function readGoals(clientId: string, broadcasterId: string, access: TwitchGoalAccess, failureDetails: TwitchInsightDiagnostics["providerFailureDetails"]): Promise<TwitchInsights["goals"]> {
+    if (access.status === "permission_required") return { status: "permission_required", items: [] };
+    if (access.status === "unavailable") return { status: "user_token_unavailable", items: [] };
+    if (!/^[A-Za-z0-9_.-]{1,2048}$/.test(access.accessToken)) return { status: "authorization_failed", items: [] };
+    const url = new URL(GOALS_URL);
+    url.searchParams.set("broadcaster_id", broadcasterId);
+    // Twitch requires the broadcaster's own user token and channel:read:goals.
+    // Never use the app token used by public streams, VODs, or clips.
+    const result = await helix(clientId, access.accessToken, url, "goals", failureDetails);
+    if (!result.ok) return { status: result.status, items: [] };
+    if (!Array.isArray(result.body.data)) return { status: "invalid_response", items: [] };
+    const allowedTypes = new Set<TwitchCreatorGoal["type"]>([
+      "follower", "subscription", "subscription_count", "new_subscription", "new_subscription_count", "new_bit", "new_cheerer"
+    ]);
+    const items: TwitchCreatorGoal[] = [];
+    for (const raw of result.body.data.slice(0, 10)) {
+      if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { status: "invalid_response", items: [] };
+      const goal = raw as Record<string, unknown>;
+      if (typeof goal.broadcaster_id !== "string" || goal.broadcaster_id !== broadcasterId ||
+          typeof goal.id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(goal.id) ||
+          typeof goal.type !== "string" || !allowedTypes.has(goal.type as TwitchCreatorGoal["type"]) ||
+          !safeCount(goal.current_amount) || !safeCount(goal.target_amount) || goal.target_amount < 1) {
+        return { status: "invalid_response", items: [] };
+      }
+      const createdAt = safeDate(goal.created_at);
+      if (!createdAt) return { status: "invalid_response", items: [] };
+      items.push({
+        id: goal.id,
+        type: goal.type as TwitchCreatorGoal["type"],
+        description: safeText(goal.description, 180) ?? "Cél leírása nincs megadva.",
+        currentAmount: goal.current_amount,
+        targetAmount: goal.target_amount,
+        createdAt
+      });
+    }
+    return { status: items.length ? "available" : "empty", items };
+  }
   return { async read(input) {
     const invalidRequest = !input.siteId || input.siteId.length > 180 || !/^\d{1,32}$/.test(input.broadcasterId);
     const clientIdStatus: TwitchAppAuthStatus = !input.clientId ? "missing_client_id" : !credential(input.clientId) ? "invalid_configuration" : "ready";
@@ -476,9 +530,11 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
     for (const [key, entry] of cache) if (!entry.inFlight && entry.retryAt <= time && (!entry.snapshot || time - entry.snapshot.sampledAt > TWITCH_INSIGHTS_STALE_MS)) cache.delete(key);
     const followerKey = input.followerAccess.status === "available" ? "enabled" : input.followerAccess.status;
     const subscriptionKey = input.subscriptionAccess.status === "available" ? "enabled" : input.subscriptionAccess.status;
+    const goalsAccess: TwitchGoalAccess = input.goalsAccess ?? { status: "permission_required" };
+    const goalsKey = goalsAccess.status === "available" ? "enabled" : goalsAccess.status;
     // A site may reauthorize the same broadcaster with the same scopes. Keep
     // that new credential generation from inheriting a cached 401/403 snapshot.
-    const key = JSON.stringify([input.clientId, input.siteId, input.connectionId ?? "", input.broadcasterId, followerKey, subscriptionKey]);
+    const key = JSON.stringify([input.clientId, input.siteId, input.connectionId ?? "", input.broadcasterId, followerKey, subscriptionKey, goalsKey]);
     let entry = cache.get(key);
     if (!input.forceRefresh && entry?.snapshot && time >= entry.snapshot.sampledAt && time - entry.snapshot.sampledAt < TWITCH_INSIGHTS_FRESH_MS) {
       return asResult(entry.snapshot, time, false, entry.lastDiagnostics);
@@ -505,21 +561,22 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
         ? "app" : usableConnectedAccountToken ? "connected_account" : "unavailable";
       const publicDataClientSecret = appToken.token ? input.clientSecret : undefined;
       const providerFailureDetails: TwitchInsightDiagnostics["providerFailureDetails"] = {};
-      const [live, videos, clips, followers, subscriptions] = await Promise.all([
+      const [live, videos, clips, followers, subscriptions, goals] = await Promise.all([
         publicDataToken ? readLive(input.clientId, publicDataToken, input.broadcasterId, "live", providerFailureDetails, publicDataClientSecret) : Promise.resolve({ status: "unavailable", viewerCount: null, title: null, category: null, startedAt: null } as TwitchInsights["live"]),
         publicDataToken ? readVideos(input.clientId, publicDataToken, input.broadcasterId, "videos", providerFailureDetails, publicDataClientSecret) : Promise.resolve({ status: "unavailable", items: [], viewsTotal: null } as TwitchInsights["videos"]),
         publicDataToken ? readClips(input.clientId, publicDataToken, input.broadcasterId, "clips", providerFailureDetails, publicDataClientSecret) : Promise.resolve({ status: "unavailable", items: [], viewsTotal: null } as TwitchInsights["clips"]),
         readFollowers(input.clientId, input.broadcasterId, input.followerAccess, providerFailureDetails),
-        readSubscriptions(input.clientId, input.broadcasterId, input.subscriptionAccess, providerFailureDetails)
+        readSubscriptions(input.clientId, input.broadcasterId, input.subscriptionAccess, providerFailureDetails),
+        readGoals(input.clientId, input.broadcasterId, goalsAccess, providerFailureDetails)
       ]);
-      for (const [metric, status] of Object.entries({ live: live.status, videos: videos.status, clips: clips.status, followers: followers.status, subscriptions: subscriptions.status }) as [TwitchInsightMetric, string][]) {
+      for (const [metric, status] of Object.entries({ live: live.status, videos: videos.status, clips: clips.status, followers: followers.status, subscriptions: subscriptions.status, goals: goals.status }) as [TwitchInsightMetric, string][]) {
         if (status === "invalid_response" && !providerFailureDetails[metric]) providerFailureDetails[metric] = "invalid_response";
       }
       const currentAppAuth = tokenFailure ?? appToken.status;
-      const diagnostics = diagnosticsFor(currentAppAuth, { live: live.status, videos: videos.status, clips: clips.status, followers: followers.status, subscriptions: subscriptions.status }, now(), appToken.failureDetail ?? tokenFailureDetail, publicDataTokenSource, providerFailureDetails);
+      const diagnostics = diagnosticsFor(currentAppAuth, { live: live.status, videos: videos.status, clips: clips.status, followers: followers.status, subscriptions: subscriptions.status, goals: goals.status }, now(), appToken.failureDetail ?? tokenFailureDetail, publicDataTokenSource, providerFailureDetails);
       entry.lastDiagnostics = diagnostics;
       const receivedAnyData = diagnostics.status !== "failed";
-      if (receivedAnyData) entry.snapshot = { sampledAt: now(), diagnostics, live, videos, clips, followers, subscriptions };
+      if (receivedAnyData) entry.snapshot = { sampledAt: now(), diagnostics, live, videos, clips, followers, subscriptions, goals };
       entry.retryAt = now() + TWITCH_INSIGHTS_FRESH_MS;
       // A fully failed refresh keeps good data, but its latest safe diagnosis is
       // returned beside the explicitly stale fallback rather than being hidden.

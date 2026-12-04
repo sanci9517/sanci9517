@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createTwitchInsightsReader, TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, TWITCH_INSIGHTS_REQUEST_BUDGET } from '../src/core/twitch-insights.ts';
+import { createTwitchInsightsReader, TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_INSIGHTS_REQUEST_BUDGET } from '../src/core/twitch-insights.ts';
 
 const input = (overrides = {}) => ({
   clientId: 'c', clientSecret: 's', siteId: 'site-a', connectionId: 'connection-generation-1', broadcasterId: '0',
@@ -89,6 +89,47 @@ test('Twitch insights project canonical live data, five recent VODs and follower
   assert.equal(TWITCH_SUBSCRIPTION_READ_SCOPE, 'channel:read:subscriptions');
 });
 
+test('Twitch Creator Goals require the broadcaster scope and project only safe progress fields', async () => {
+  const calls = [];
+  let goalsBody = { data: [{ id: 'goal-123', broadcaster_id: '0', type: 'follower', description: '<img src=x onerror=alert(1)>', current_amount: 12, target_amount: 50, created_at: '2026-12-03T09:00:00Z', broadcaster_name: 'Private Broadcaster', private_value: 'do not expose' }] };
+  const reader = createTwitchInsightsReader({ fetchImpl: async (target, init) => {
+    const url = new URL(String(target)); calls.push({ url, init });
+    if (url.hostname === 'id.twitch.tv') return response({ access_token: 'app-token', expires_in: 3600, token_type: 'bearer' });
+    if (url.pathname.endsWith('/streams')) return response({ data: [] });
+    if (url.pathname.endsWith('/videos') || url.pathname.endsWith('/clips')) return response({ data: [] });
+    if (url.pathname.endsWith('/goals')) return response(goalsBody);
+    throw new Error(`Unexpected provider request ${url}`);
+  } });
+
+  const noConsent = await reader.read(input({ siteId: 'goal-consent', followerAccess: { status: 'permission_required' },
+    subscriptionAccess: { status: 'permission_required' }, goalsAccess: { status: 'permission_required' } }));
+  assert.deepEqual(noConsent.goals, { status: 'permission_required', items: [] });
+  assert.equal(calls.some(call => call.url.pathname.endsWith('/goals')), false, 'no goals request is made before Twitch grants its dedicated read scope');
+
+  const allowed = await reader.read(input({ siteId: 'goal-consent', goalsAccess: { status: 'available', accessToken: 'broadcaster-user-token' },
+    followerAccess: { status: 'permission_required' }, subscriptionAccess: { status: 'permission_required' } }));
+  assert.deepEqual(allowed.goals, { status: 'available', items: [{ id: 'goal-123', type: 'follower', description: '<img src=x onerror=alert(1)>', currentAmount: 12, targetAmount: 50, createdAt: '2026-12-03T09:00:00.000Z' }] });
+  assert.equal(allowed.diagnostics.metrics.goals, 'available');
+  assert.doesNotMatch(JSON.stringify(allowed), /broadcaster_id|broadcaster_name|Private Broadcaster|private_value|do not expose|broadcaster-user-token/);
+  const goalsRequest = calls.find(call => call.url.pathname.endsWith('/goals'));
+  assert.equal(goalsRequest.url.searchParams.get('broadcaster_id'), '0');
+  assert.equal(goalsRequest.init.headers.Authorization, 'Bearer broadcaster-user-token', 'Creator Goals use the connected broadcaster user token, never the app token');
+  assert.equal(goalsRequest.init.headers['Client-Secret'], undefined);
+
+  goalsBody = { data: [] };
+  const empty = await reader.read(input({ siteId: 'goal-empty', goalsAccess: { status: 'available', accessToken: 'broadcaster-user-token' },
+    followerAccess: { status: 'permission_required' }, subscriptionAccess: { status: 'permission_required' } }));
+  assert.deepEqual(empty.goals, { status: 'empty', items: [] });
+  assert.equal(empty.diagnostics.status, 'ok', 'a broadcaster with no active goals is a successful response');
+
+  goalsBody = { data: [{ id: 'goal-123', broadcaster_id: 'another-broadcaster', type: 'follower', current_amount: 1, target_amount: 2, created_at: '2026-12-03T09:00:00Z' }] };
+  const wrongOwner = await reader.read(input({ siteId: 'goal-wrong-owner', goalsAccess: { status: 'available', accessToken: 'broadcaster-user-token' },
+    followerAccess: { status: 'permission_required' }, subscriptionAccess: { status: 'permission_required' } }));
+  assert.deepEqual(wrongOwner.goals, { status: 'invalid_response', items: [] }, 'a provider row for a different broadcaster is rejected');
+  assert.equal(wrongOwner.diagnostics.status, 'partial', 'an invalid optional metric does not hide usable public Twitch metrics');
+  assert.equal(TWITCH_GOALS_READ_SCOPE, 'channel:read:goals');
+});
+
 test('manual Twitch refresh bypasses the fresh snapshot but still uses the shared app token and bounded provider calls', async () => {
   let views = 12;
   const calls = [];
@@ -152,8 +193,8 @@ test('Twitch app-auth diagnostics identify missing or rejected Worker secrets wi
     { overrides: { clientSecret: '' }, expected: 'missing_client_secret', expectedDetail: null, fetchStatus: null },
     { overrides: { clientSecret: 'bad secret with spaces' }, expected: 'invalid_configuration', expectedDetail: null, fetchStatus: null },
     { overrides: {}, expected: 'credentials_rejected', expectedDetail: 'http_401', fetchStatus: 401 },
-    { overrides: {}, expected: 'unavailable', expectedDetail: 'http_302', fetchStatus: 302 },
     { overrides: {}, expected: 'rate_limited', expectedDetail: 'http_429', fetchStatus: 429 },
+    { overrides: {}, expected: 'unavailable', expectedDetail: 'http_302', fetchStatus: 302 },
     { overrides: {}, expected: 'unavailable', expectedDetail: 'http_503', fetchStatus: 503 },
     { overrides: {}, expected: 'invalid_response', expectedDetail: 'invalid_json', fetchStatus: 200, invalidJson: true },
     { overrides: {}, expected: 'invalid_response', expectedDetail: 'invalid_token_response', fetchStatus: 200, body: { access_token: 'unsafe token', expires_in: 3600, token_type: 'bearer' } },
