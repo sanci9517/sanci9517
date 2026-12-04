@@ -9,6 +9,7 @@ import { publicPagesRoute } from '../src/routes/public/pages.ts';
 import { normalizeEditorDocument } from '../src/core/page-model.ts';
 import { publicNavigationRoute } from '../src/routes/public/navigation.ts';
 import { sitemapRoute } from '../src/routes/public/seo.ts';
+import { SANCI_BRAND_PATHS } from '../src/routes/public/sanci-brand.ts';
 
 // The route is exercised under Node here; the extractor's platform HTML parser
 // is separately covered in workerd by web013-html-anchor-extractor.test.js.
@@ -236,9 +237,9 @@ test('sitemap includes published pages beyond the former 1000-page cutoff', asyn
   const locs = [...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map(match => new URL(match[1]).pathname);
   assert.equal(locs.filter(path => path.startsWith('/p/')).length, 1003, 'all D1-published routes including the second batch survive');
   assert.equal(locs.filter(path => path === '/').length, 1, 'root is listed exactly once');
-  assert.equal(locs.filter(path => !path.startsWith('/p/')).length, 30, 'the approved static edition is indexed separately');
+  assert.deepEqual(locs.filter(path => !path.startsWith('/p/')).sort(), [...SANCI_BRAND_PATHS].sort(), 'exact canonical static routes are indexed separately');
   for (const path of ['/twitch/', '/adasrend/', '/shop/aszi-pluss/']) assert.ok(locs.includes(path), path);
-  for (const path of ['/tervezoi/', '/integraciok/', '/shop/probakosar/']) assert.ok(!locs.includes(path), path);
+  for (const path of ['/tervezoi/', '/integraciok/', '/shop/probakosar/', '/videok/']) assert.ok(!locs.includes(path), path);
 });
 
 test('public URL services keep explicit site identities separate', async t => {
