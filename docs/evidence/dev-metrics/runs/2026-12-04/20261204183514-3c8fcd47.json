@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204183514-3c8fcd47",
+  "task": "SANCI-PUBLIC-HOME-DUO",
+  "trigger": "manual",
+  "started_at": "2026-12-04T18:35:14.504Z",
+  "finished_at": "2026-12-04T18:37:57.697Z",
+  "wall_seconds": 163,
+  "paused_seconds": 0,
+  "measured_seconds": 163,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Desktop-only homepage card pair, verified live",
+  "evidence": [
+    "docs/evidence/sanci-home-duo-2026-12-04.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "b5814b4505c097587c0c9c99cc6cf96eb7057a7e",
+  "finished_revision": "08b02b2572627977c19b217c63e7865394307345",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
