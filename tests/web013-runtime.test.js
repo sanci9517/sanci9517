@@ -233,7 +233,12 @@ test('sitemap includes published pages beyond the former 1000-page cutoff', asyn
   assert.equal(response.status, 200);
   assert.match(xml, /\/p\/extra-0000<\/loc>/);
   assert.match(xml, /\/p\/extra-1000<\/loc>/);
-  assert.equal((xml.match(/<url>/g) || []).length, 1004);
+  const locs = [...xml.matchAll(/<loc>(.*?)<\/loc>/g)].map(match => new URL(match[1]).pathname);
+  assert.equal(locs.filter(path => path.startsWith('/p/')).length, 1003, 'all D1-published routes including the second batch survive');
+  assert.equal(locs.filter(path => path === '/').length, 1, 'root is listed exactly once');
+  assert.equal(locs.filter(path => !path.startsWith('/p/')).length, 30, 'the approved static edition is indexed separately');
+  for (const path of ['/twitch/', '/adasrend/', '/shop/aszi-pluss/']) assert.ok(locs.includes(path), path);
+  for (const path of ['/tervezoi/', '/integraciok/', '/shop/probakosar/']) assert.ok(!locs.includes(path), path);
 });
 
 test('public URL services keep explicit site identities separate', async t => {
@@ -248,6 +253,7 @@ test('public URL services keep explicit site identities separate', async t => {
   const xml = await foreignSitemap.text();
   assert.match(xml, /\/p\/foreign<\/loc>/);
   assert.doesNotMatch(xml, /\/p\/new/);
+  assert.doesNotMatch(xml, /\/shop\/aszi-pluss\//);
   db.prepare('INSERT INTO site_navigation VALUES (?,?)').run('other-site', JSON.stringify({ schemaVersion: 1, items: [
     { id: 'foreign-nav', type: 'page', pageId: 'foreign', label: 'Foreign', children: [] }
   ] }));
