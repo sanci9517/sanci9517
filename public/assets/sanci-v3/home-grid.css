@@ -1,0 +1,92 @@
+/* One common wide-screen frame: read on the left, watch or act on the right. */
+#main.home-core {
+  --home-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+  --home-gutter: clamp(1.75rem, 3.2vw, 3rem);
+  --home-section: clamp(1.75rem, 3vw, 2.75rem);
+}
+
+#main.home-core :is(.studio-signal .signal-inner, .home-spotlight .front-panel, .channel-strip) {
+  grid-template-columns: var(--home-columns);
+  gap: var(--home-gutter);
+}
+
+#main.home-core .studio-signal .signal-inner {
+  align-items: center;
+  min-height: 0;
+  padding-block: var(--home-section);
+}
+
+#main.home-core .signal-copy h1 {
+  font-size: clamp(4.875rem, 7.7vw, 7.125rem);
+}
+
+#main.home-core .studio-signal .signal-right:has(.home-event) {
+  width: 100%;
+  max-width: none;
+  justify-self: stretch;
+}
+
+#main.home-core .signal-right .home-event {
+  grid-template-columns: minmax(0, 34%) minmax(0, 1fr);
+  min-height: 0;
+}
+
+#main.home-core .home-event-copy {
+  align-self: center;
+}
+
+#main.home-core .home-spotlight {
+  padding-block: var(--home-section);
+}
+
+#main.home-core .home-spotlight .front-panel {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+
+#main.home-core .home-spotlight .front-panel-copy {
+  grid-column: 1;
+  grid-row: 1;
+  padding: 0;
+}
+
+#main.home-core .home-spotlight .front-panel-copy h2 {
+  font-size: clamp(2.5rem, 4vw, 3.65rem);
+}
+
+#main.home-core .home-spotlight .video-box {
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+  min-width: 0;
+  border: 1px solid #55404b;
+  border-radius: .8rem;
+  overflow: hidden;
+}
+
+#main.home-core .channel-strip h2 {
+  margin: 0;
+}
+
+#main.home-core .channel-strip-links {
+  gap: .55rem;
+}
+
+#main.home-core .channel-strip-links > a {
+  justify-content: center;
+}
+
+@media (max-width: 1000px) {
+  #main.home-core {
+    --home-gutter: clamp(1.25rem, 3vw, 2rem);
+  }
+  #main.home-core .signal-copy h1 {
+    font-size: clamp(4rem, 8.3vw, 5.3rem);
+  }
+  #main.home-core .home-event-copy {
+    padding: .8rem 1rem;
+  }
+}

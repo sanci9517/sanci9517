@@ -33,6 +33,9 @@ def update(doc, page):
   for el in doc.xpath("//meta[@property='og:title']"):
    el.set("content",TITLE)
   main.set("class","home-core")
+  for script in doc.xpath("//script[@src='/assets/sanci-v3/signal.js']"):
+   script.set("src", "/assets/sanci-v3/signal.js?v=editorial1")
+  etree.SubElement(doc.xpath("//head")[0], "link", rel="stylesheet", href="/assets/sanci-v3/home-grid.css?v=1", media="(min-width:721px)")
   main.xpath(".//p[@class='signal-intro']")[0].text = "Fortnite, Hearthstone és néha egy játék, amiről előtte semmit sem tudtam."
   old = main.xpath("./section[@id='friss']")[0]
   new = html.fragment_fromstring(f'''
