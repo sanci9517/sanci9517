@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "capturedAt": "2026-12-04T08:40:00Z",
+  "capturedAt": "2026-12-04T08:44:56Z",
   "planCursor": "77.44.7.D",
   "requirement": "INT-007 Twitch admin insights / upstream failure diagnosis",
   "title": "Expose Twitch HTTP redirects safely instead of collapsing them into Worker network errors",
@@ -58,7 +58,7 @@
     "activePlanCursor": "PASS: 77.44 / WEB-011 -> 77.44.7.D; open and not certified",
     "javascriptSyntax": "PASS: node --check public/admin-integrations.js and tests/browser/admin-integrations.test.js",
     "gitDiffCheck": "PASS",
-    "adminBrowser": "BLOCKED locally before assertions: Chromium exited SIGTRAP after setsockopt Operation not permitted in the restricted environment; exact-SHA hosted CI remains required",
+    "adminBrowser": "PASS in exact-SHA hosted Editor Core run 47299328199: its Run Forms schema and route regressions step (which starts npm run test:integrations) completed successfully, including tests/browser/admin-integrations.test.js. A separate local attempt was BLOCKED before assertions when restricted-environment Chromium exited SIGTRAP after setsockopt Operation not permitted.",
     "wranglerDryRun": {
       "status": "PASS",
       "command": "XDG_CONFIG_HOME=/tmp/sanci-xdg npm run deploy:safe -- --dry-run",
@@ -67,16 +67,37 @@
       "totalUpload": "867.14 KiB / gzip 211.58 KiB",
       "exitCode": 0
     },
-    "hostedCi": "PENDING exact runtime SHA",
-    "productionDeployment": "PENDING"
+    "hostedCi": {
+      "status": "PARTIAL: 5/6 required push workflows succeeded; Editor Core remains in progress",
+      "successful": [
+        "Canonical Creator Platform Plan #1277 (run 47299328239)",
+        "Production Worker source smoke #390 (run 47299328264)",
+        "Canonical Plan Active Point Audit #893 (run 47299328283)",
+        "F0 baseline checks #1890 (run 47299328250)",
+        "Twitch Integration Check #2987 (run 47299328281)"
+      ],
+      "inProgress": [
+        "Editor Core Test #3613 (run 47299328199; typecheck, editor-core, forms, and showcase steps succeeded; isolated Worker media upload step was still running at 08:41:25Z)"
+      ]
+    },
+    "productionDeployment": {
+      "status": "PARTIAL: deployment, 100% traffic, health and exact candidate source smoke pass; Worker-internal Git SHA association remains unverified",
+      "deploymentId": "287ad089-3c0c-40ac-a9e5-70d78577987c",
+      "createdAt": "2026-12-04T08:39:20.902214Z",
+      "workerVersion": "330a511f-5fc6-4adb-866f-e00a6636b507",
+      "trafficPercent": 100,
+      "sourceCorrelation": "Deployment followed runtime commit f9851544fc39a862208403887859eb47a7dc8fa7; Cloudflare deployment metadata reports Wrangler source but no Git SHA. GitHub production source smoke run 47299328264 checked out that exact commit and passed health plus public source checks. The Worker-internal TypeScript source SHA cannot be directly read back from available non-sensitive deployment metadata, so its exact-SHA association is correlated by deployment timing, not independently proven.",
+      "directHealth": "HTTP 200; {\"ok\":true,\"service\":\"sanci9517-streamer-brand\",\"version\":\"2.0.0\",\"server\":\"cloudflare-worker\"}",
+      "changedPublicAssets": "None in this commit; exact-SHA smoke passed its static source check. Runtime change is Worker TypeScript only."
+    }
   },
   "release": {
     "branch": "v2/foundation",
-    "runtimeCommit": "PENDING",
-    "githubFastForward": "PENDING",
-    "cloudflareBuild": "PENDING",
-    "workerVersionAndTraffic": "PENDING",
-    "productionHealthAndAssetSmoke": "PENDING"
+    "runtimeCommit": "f9851544fc39a862208403887859eb47a7dc8fa7",
+    "githubFastForward": "PASS: v2/foundation ref readback matched exact commit; parent 632dc74f106c578d5116554869f7e5bebf6197c1",
+    "cloudflareBuild": "PASS: new production deployment observed at 08:39:20Z after the branch push; metadata source is Wrangler; exact Worker-internal Git SHA is not exposed and remains unverified",
+    "workerVersionAndTraffic": "PASS: 330a511f-5fc6-4adb-866f-e00a6636b507 at 100% traffic",
+    "productionHealthAndAssetSmoke": "PASS for health and public assets: direct production health HTTP 200; exact-candidate GitHub source smoke run 47299328264 passed. No public asset changed. Worker-internal TypeScript SHA remains unverified from deployment metadata."
   },
   "costAndQuota": {
     "newPaidService": false,

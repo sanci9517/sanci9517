@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261204083146-182c86de",
+  "task": "INT-007_Twitch_redirect_diagnostics",
+  "trigger": "manual",
+  "started_at": "2026-12-04T08:31:46.774Z",
+  "finished_at": "2026-12-04T08:45:12.717Z",
+  "wall_seconds": 806,
+  "paused_seconds": 0,
+  "measured_seconds": 806,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Twitch OAuth/Helix redirects now return safe HTTP 3xx diagnostics without forwarding credentials; released; upstream network root cause remains unconfirmed.",
+  "evidence": [
+    "docs/evidence/twitch-redirect-diagnostics-2026-12-04.json",
+    "docs/evidence/feature-traceability.json"
+  ],
+  "checks": "integrations unit-route 13/13; typecheck; plan 17/17; traceability 396/396; Wrangler dry-run; production health 200; hosted Twitch/smoke/audit 5/5; Editor Core pending",
+  "started_revision": "632dc74f106c578d5116554869f7e5bebf6197c1",
+  "finished_revision": "f9851544fc39a862208403887859eb47a7dc8fa7",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
