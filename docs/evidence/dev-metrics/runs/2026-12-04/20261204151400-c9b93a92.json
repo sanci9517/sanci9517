@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261204151400-c9b93a92",
+  "task": "77.44.7.D-release-evidence",
+  "trigger": "manual",
+  "started_at": "2026-12-04T15:14:00.152Z",
+  "finished_at": "2026-12-04T15:15:10.967Z",
+  "wall_seconds": 71,
+  "paused_seconds": 0,
+  "measured_seconds": 71,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Verified Twitch schedule admin release on production; exact-source smoke passed, Editor Core browser layout job remains in progress; recorded SELECT-only D1, deployment and public asset hashes.",
+  "evidence": [
+    "docs/evidence/twitch-schedule-admin-2026-12-04.json",
+    "c2c4e24a07c9f345a8d60070eef9776b582375c5"
+  ],
+  "checks": "branch-exact-sha,github-smoke-success,worker-100-percent,health-200,js-css-hash-match,d1-select-only,wrangler-deploy-safe",
+  "started_revision": "c2c4e24a07c9f345a8d60070eef9776b582375c5",
+  "finished_revision": "c2c4e24a07c9f345a8d60070eef9776b582375c5",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

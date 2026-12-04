@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "capturedAt": "2026-12-04T15:04:00Z",
+  "capturedAt": "2026-12-04T15:15:00Z",
   "requirement": "INT-007 Twitch admin insights / channel schedule management",
   "planCursor": "77.44.7.D",
-  "status": "implemented_locally_release_pending",
+  "status": "production_released_ci_partial",
   "repository": "sanci9517/sanci9517",
   "branch": "v2/foundation",
   "baseCommit": "84676addc0ce59a505233bf3afbbc0ea74103060",
@@ -52,8 +52,18 @@
       "SELECT type,name FROM sqlite_master WHERE type IN ('table','index') AND name IN ('site_twitch_connections','audit_log') ORDER BY type,name"
     ],
     "results": [
-      { "rowsRead": 10, "rowsWritten": 0, "changes": 0, "changedDb": false },
-      { "rowsRead": 189, "rowsWritten": 0, "changes": 0, "changedDb": false }
+      {
+        "rowsRead": 10,
+        "rowsWritten": 0,
+        "changes": 0,
+        "changedDb": false
+      },
+      {
+        "rowsRead": 189,
+        "rowsWritten": 0,
+        "changes": 0,
+        "changedDb": false
+      }
     ],
     "schemaChangeRequired": false
   },
@@ -65,10 +75,71 @@
     "note": "This is the Worker version before the current schedule-management code; the new feature is not represented by this deployment."
   },
   "release": {
-    "push": "PENDING",
-    "githubExactShaWorkflows": "PENDING",
-    "workerDeployment": "PENDING",
-    "productionHealthAndChangedAssetHash": "PENDING"
+    "sourceCommit": "c2c4e24a07c9f345a8d60070eef9776b582375c5",
+    "push": "PASS: GitHub v2/foundation branch readback equals sourceCommit; normal fast-forward from 84676addc0ce59a505233bf3afbbc0ea74103060.",
+    "githubExactShaWorkflows": {
+      "productionSourceSmoke": {
+        "run": 47361296823,
+        "status": "success"
+      },
+      "twitchIntegration": {
+        "run": 47361297045,
+        "status": "success"
+      },
+      "canonicalPlanActivePointAudit": {
+        "run": 47361296946,
+        "status": "success"
+      },
+      "canonicalPlan": {
+        "run": 47361297120,
+        "status": "success"
+      },
+      "f0Baseline": {
+        "run": 47361296885,
+        "status": "success"
+      },
+      "editorCore": {
+        "run": 47361296854,
+        "status": "in_progress",
+        "currentStep": "Run Editor browser layout regression"
+      }
+    },
+    "workerDeployment": {
+      "deployment": "8bd04e08-2783-43fc-b897-e4b385894790",
+      "workerVersion": "b2d08f13-d472-44d0-9f8c-c8319edc81d1",
+      "source": "wrangler deploy via npm run deploy:safe",
+      "trafficPercent": 100,
+      "createdAt": "2026-12-04T15:12:36.285466Z"
+    },
+    "productionHealthAndChangedAssetHash": {
+      "status": "PASS: direct production readback after deployment",
+      "health": {
+        "path": "/api/health",
+        "httpStatus": 200,
+        "body": {
+          "ok": true,
+          "service": "sanci9517-streamer-brand",
+          "version": "2.0.0",
+          "server": "cloudflare-worker"
+        }
+      },
+      "changedPublicAssets": {
+        "/admin-integrations.js": {
+          "httpStatus": 200,
+          "sha256": "3b28bd9f60b4fe29d532a44053f643a875141cc7f5745353da3b7c139b8f95ab"
+        },
+        "/admin-integrations.css": {
+          "httpStatus": 200,
+          "sha256": "93f89004d06a3a02fe523a83e7b2dda10bccbe8e3bd43b350bb4dfeeda798b6c"
+        }
+      },
+      "protectedAdminHtml": {
+        "path": "/admin-integrations.html",
+        "anonymousHttpStatus": 410,
+        "sourceSha256": "fd62e92e0e76bbbd249067bafd21d6f06a580a71dcc80ce93ff22fabb9d1b0e8",
+        "note": "HTML is served behind the existing admin route/access policy; anonymous request correctly did not expose the asset bytes."
+      }
+    }
   },
   "acceptance": {
     "INT-007": "PARTIAL: this is a schedule-management feature slice, not all Twitch functionality.",
@@ -77,5 +148,5 @@
     "fullEditor": "OPEN / NOT CERTIFIED",
     "savePublish": "Unchanged; Save and Publish remain separate."
   },
-  "cost": "No paid dependency, usage upgrade, D1 write/migration, or R2 operation. GitHub exact-SHA workflow status and production Worker deployment are pending."
+  "cost": "No paid dependency, usage upgrade, D1 write/migration, or R2 operation. SELECT-only preflight was repeated after push and before deployment: 10 migration rows and 189 schema rows read, both queries rows_written=0, changes=0, changed_db=false. Invoice-level billing API is not connected; no account-level spend assertion is made."
 }

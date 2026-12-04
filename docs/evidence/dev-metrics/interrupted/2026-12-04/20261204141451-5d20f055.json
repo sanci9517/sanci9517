@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261204141451-5d20f055",
+  "task": "77.44.7.D-Twitch-schedule-admin",
+  "trigger": "manual",
+  "started_at": "2026-12-04T14:14:51.973Z",
+  "abandoned_at": "2026-12-04T15:14:00.064Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "A befejezés ideje és a korábbi futás aktív munkaszakaszai nem állapíthatók meg megbízhatóan; a release verification folytatódik külön mérésben.",
+  "started_revision": "84676addc0ce59a505233bf3afbbc0ea74103060",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}
