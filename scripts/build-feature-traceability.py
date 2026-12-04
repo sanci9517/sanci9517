@@ -54,6 +54,8 @@ SOCIAL_INTEGRATION_TESTS = [
  'tests/twitch-insights.test.js','tests/twitch-insights-route.test.js','tests/twitch-oauth.test.js','tests/twitch-site-ownership.test.js',
  'tests/browser/admin-integrations.test.js','tests/admin-home-contract.test.js'
 ]
+TWITCH_BROADCAST_SOURCES = ['src/core/twitch-broadcast.ts','src/routes/integrations/social.ts','src/core/twitch-oauth.ts','src/core/twitch-site-ownership.ts','src/core/audit.ts','src/index.ts','public/admin-integrations.html','public/admin-integrations.css','public/admin-integrations.js']
+TWITCH_BROADCAST_TESTS = ['tests/twitch-broadcast.test.js','tests/twitch-broadcast-route.test.js','tests/twitch-oauth.test.js','tests/site-ownership-contract.test.js','tests/integrations-admin-contract.test.js','tests/browser/admin-integrations.test.js']
 # Narrow references for requirements whose evidence is outside their module shell.
 EXACT_SOURCES = {
  'EDT-010':['public/editor-v2/core/canvas-alignment.js','public/editor-v2/app.js','public/editor-v2/index.html','public/editor-v2/editor-refresh.css','public/editor-v2/tests/canvas-alignment.test.js','tests/browser/editor-canvas-alignment.test.js','tests/browser/editor-canvas-keyboard-move.test.js'],
@@ -222,6 +224,9 @@ add_editor_scope(['EDT-043'],
 for requirement in ['INT-003','INT-004','INT-005','INT-006','INT-007','INT-013','INT-014','INT-019','INT-020']:
     EXACT_SOURCES[requirement] = list(dict.fromkeys(SOURCES['INT'] + SOCIAL_INTEGRATION_SOURCES))
     EXACT_TESTS[requirement] = SOCIAL_INTEGRATION_TESTS
+for requirement in ['INT-010','INT-011']:
+    EXACT_SOURCES[requirement] = list(dict.fromkeys(SOURCES['INT'] + SOCIAL_INTEGRATION_SOURCES + TWITCH_BROADCAST_SOURCES))
+    EXACT_TESTS[requirement] = TWITCH_BROADCAST_TESTS
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():
@@ -260,6 +265,8 @@ def build(root=ROOT):
         implementation = EXACT_SOURCES.get(row['id'], SOURCES.get(prefix,[])) if partial else []
         default_tests = sorted({str(p.relative_to(root)) for g in TEST_GLOBS.get(prefix,[]) for p in root.glob(g) if p.is_file()})
         tests = EXACT_TESTS.get(row['id'], default_tests) if partial else []
+        if row['id'] not in ['INT-010','INT-011']:
+            tests = [path for path in tests if path not in ['tests/twitch-broadcast.test.js','tests/twitch-broadcast-route.test.js']]
         if partial and (row['id'] in ADDITIVE_EDITOR_TESTS or row['id'] in ['EDT-013','EDT-015','EDT-019','EDT-020','DYN-002','DYN-005','DYN-006','DYN-007']):
             tests = list(dict.fromkeys(default_tests + tests))
         features.append({**row,'surface':cells[1],'owner':cells[2],'positive_acceptance':cells[3],

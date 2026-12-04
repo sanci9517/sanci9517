@@ -4,7 +4,7 @@
   const status = $("#overviewStatus");
   const notice = $("#notice");
   const labels = {
-    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend-kezelés és külön jóváhagyott, csak olvasási statisztikák", value: "channel:manage:schedule · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
+    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend- és élő adás beállítások kezelése, valamint külön jóváhagyott statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
     youtube: { name: "YouTube", icon: "▶", permissions: "Csatorna és tartalom csak olvasásra", value: "youtube.readonly" },
     tiktok: { name: "TikTok", icon: "♪", permissions: "Alap profil; videók csak engedélyezett scope mellett", value: "user.info.basic · opcionális video.list" }
   };
@@ -13,7 +13,7 @@
     denied: "A szolgáltatói engedélyezés megszakadt. Az eddigi kapcsolat változatlan.",
     invalid: "A kapcsolat indítási állapota lejárt vagy érvénytelen. Indíts új csatlakozást.",
     scope: "A platform nem adott meg minden szükséges, csak olvasási jogosultságot. A fiók nem lett elmentve.",
-    "scope-upgrade": "A Twitch fiók csatlakozott. A további csak olvasási statisztikákhoz engedélyezd a kért jogosultságokat.",
+    "scope-upgrade": "A Twitch fiók csatlakozott. A kívánt statisztikai vagy adáskezelési műveletekhez engedélyezd a kért jogosultságokat.",
     error: "A kapcsolat nem jött létre. Ellenőrizd az alkalmazás beállításait, majd próbáld újra."
   };
   const escapeDate = (value) => {
@@ -97,6 +97,11 @@
         upgrade.href = "/api/integrations/twitch/connect";
         actions.append(upgrade);
       }
+      if (provider === "twitch" && !granted.includes("channel:manage:broadcast")) {
+        const upgrade = element("a", "action primary", "Twitch-adáskezelés engedélyezése");
+        upgrade.href = "/api/integrations/twitch/connect";
+        actions.append(upgrade);
+      }
       const validate = element("button", "action", "Kapcsolat ellenőrzése");
       validate.type = "button";
       validate.addEventListener("click", async () => {
@@ -122,8 +127,116 @@
         : "Hiányzó secret: TIKTOK_CLIENT_KEY / TIKTOK_CLIENT_SECRET vagy INTEGRATIONS_TOKEN_ENCRYPTION_KEY."));
     if (!schemaReady && provider !== "twitch") card.append(element("p", "card-help", "Az új OAuth-táblák még nincsenek telepítve. Adminisztratív aktiválás szükséges."));
     if (actions.childNodes.length) card.append(actions);
-    if (provider === "twitch" && active) renderTwitchInsights(card);
+    if (provider === "twitch" && active) {
+      renderTwitchBroadcast(card, granted.includes("channel:manage:broadcast"));
+      renderTwitchInsights(card);
+    }
     return card;
+  }
+
+  function renderTwitchBroadcast(card, canManageBroadcast) {
+    const section = element("section", "twitch-broadcast");
+    section.setAttribute("aria-labelledby", "twitch-broadcast-title");
+    const heading = element("h3", "", "Élő adás beállításai");
+    heading.id = "twitch-broadcast-title";
+    const statusText = element("p", "broadcast-status", "Twitch-adásbeállítások betöltése…");
+    statusText.setAttribute("role", "status");
+    statusText.setAttribute("aria-live", "polite");
+    section.append(heading, statusText);
+    if (!canManageBroadcast) {
+      statusText.textContent = "A cím és kategória módosításához külön channel:manage:broadcast engedély szükséges.";
+      const reconnect = element("a", "action primary", "Twitch-adáskezelés engedélyezése");
+      reconnect.href = "/api/integrations/twitch/connect";
+      section.append(reconnect);
+      card.append(section);
+      return;
+    }
+    const titleLabel = element("label", "broadcast-label", "Élő adás címe");
+    const title = element("input", "broadcast-title");
+    title.type = "text";
+    title.maxLength = 140;
+    title.autocomplete = "off";
+    title.setAttribute("aria-label", "Élő adás címe");
+    const titleCount = element("span", "card-help", "0 / 140");
+    const saveTitle = element("button", "action", "Cím mentése");
+    saveTitle.type = "button";
+    titleLabel.append(title, titleCount);
+    section.append(titleLabel, saveTitle);
+    title.addEventListener("input", () => { titleCount.textContent = `${title.value.length} / 140`; });
+    saveTitle.addEventListener("click", async () => {
+      saveTitle.disabled = true;
+      try {
+        await api("/api/integrations/twitch/broadcast", { method: "POST", headers: { "Origin": location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ title: title.value }) });
+        await loadBroadcast();
+        statusText.textContent = "A Twitch elfogadta az adáscím frissítését.";
+      } catch (cause) {
+        if (cause?.message === "TWITCH_BROADCAST_RESULT_UNCONFIRMED") {
+          await loadBroadcast();
+          statusText.textContent = "A mentés eredménye nem érkezett vissza a Twitch-től. Az aktuális címet és kategóriát frissítettük; ellenőrizd a címet mentés előtt az ismétléshez.";
+        } else statusText.textContent = cause?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-token frissítése szükséges. Engedélyezd újra az adáskezelést." : cause?.message === "TWITCH_BROADCAST_RATE_LIMITED" ? "A Twitch átmenetileg korlátozta a mentést. Próbáld meg később." : "Az adáscím nem frissült. Ellenőrizd a jogosultságot és próbáld újra.";
+      } finally { saveTitle.disabled = false; }
+    });
+    const categoryLabel = element("label", "broadcast-label", "Twitch-kategória keresése");
+    const query = element("input", "broadcast-category-query");
+    query.type = "search";
+    query.maxLength = 80;
+    query.autocomplete = "off";
+    query.setAttribute("aria-label", "Twitch-kategória keresése");
+    const search = element("button", "action", "Keresés");
+    search.type = "button";
+    const categories = element("select", "broadcast-category");
+    categories.setAttribute("aria-label", "Twitch-kategória kiválasztása");
+    const keep = element("option", "", "Kategória kiválasztása…");
+    keep.value = "";
+    const clear = element("option", "", "Kategória eltávolítása");
+    clear.value = "0";
+    categories.append(keep, clear);
+    const saveCategory = element("button", "action", "Kategória mentése");
+    saveCategory.type = "button";
+    categoryLabel.append(query, search);
+    section.append(categoryLabel, categories, saveCategory);
+    const loadBroadcast = async () => {
+      try {
+        const result = await api("/api/integrations/twitch/broadcast");
+        title.value = result.channel.title;
+        titleCount.textContent = `${title.value.length} / 140`;
+        statusText.textContent = result.channel.categoryName ? `Jelenlegi kategória: ${result.channel.categoryName}.` : "Jelenleg nincs Twitch-kategória beállítva.";
+      } catch (cause) {
+        statusText.textContent = cause?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-token újraengedélyezése szükséges az adásbeállításokhoz." : "Az aktuális Twitch-adásbeállítások most nem érhetők el.";
+      }
+    };
+    search.addEventListener("click", async () => {
+      search.disabled = true;
+      try {
+        const result = await api(`/api/integrations/twitch/categories?q=${encodeURIComponent(query.value)}`);
+        categories.replaceChildren(keep, clear);
+        for (const item of Array.isArray(result.items) ? result.items : []) {
+          if (!/^\d{1,32}$/.test(String(item?.id || "")) || typeof item.name !== "string") continue;
+          const option = element("option", "", item.name);
+          option.value = item.id;
+          categories.append(option);
+        }
+        statusText.textContent = categories.options.length > 2 ? `Találat: ${categories.options.length - 2} Twitch-kategória.` : "Nincs kategória-találat.";
+      } catch {
+        statusText.textContent = "A kategóriakeresés nem sikerült. Legalább két karaktert adj meg, majd próbáld újra.";
+      } finally { search.disabled = false; }
+    });
+    saveCategory.addEventListener("click", async () => {
+      if (!categories.value) { statusText.textContent = "Válassz kategóriát, vagy válaszd a kategória eltávolítását."; return; }
+      saveCategory.disabled = true;
+      try {
+        await api("/api/integrations/twitch/broadcast", { method: "POST", headers: { "Origin": location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ categoryId: categories.value }) });
+        await loadBroadcast();
+        statusText.textContent = categories.value === "0" ? "A Twitch-kategória eltávolítva." : "A Twitch-kategória frissítve.";
+      } catch (cause) {
+        if (cause?.message === "TWITCH_BROADCAST_RESULT_UNCONFIRMED") {
+          await loadBroadcast();
+          statusText.textContent = "A mentés eredménye nem érkezett vissza a Twitch-től. Az aktuális kategóriát frissítettük; ellenőrizd az értéket az ismétlés előtt.";
+        } else statusText.textContent = cause?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-token frissítése szükséges. Engedélyezd újra az adáskezelést." : cause?.message === "TWITCH_BROADCAST_RATE_LIMITED" ? "A Twitch átmenetileg korlátozta a mentést. Próbáld meg később." : "A Twitch-kategória nem frissült. Ellenőrizd a jogosultságot és próbáld újra.";
+      } finally { saveCategory.disabled = false; }
+    });
+    card.append(section);
+    void loadBroadcast();
   }
 
   function renderTwitchInsights(card) {
@@ -388,7 +501,7 @@
       if (params.get("provider") === "twitch" && params.get("status") === "connected") {
         const twitch = list.find((item) => item.provider === "twitch");
         const scopes = Array.isArray(twitch?.connection?.scopes) ? twitch.connection.scopes : [];
-        showNotice(scopes.includes("moderator:read:followers") && scopes.includes("channel:read:subscriptions") && scopes.includes("channel:read:goals") ? messages.connected : messages["scope-upgrade"]);
+        showNotice(scopes.includes("channel:manage:broadcast") && scopes.includes("moderator:read:followers") && scopes.includes("channel:read:subscriptions") && scopes.includes("channel:read:goals") ? messages.connected : messages["scope-upgrade"]);
       }
       status.textContent = list.length ? "A kapcsolatok szerveroldali állapot alapján jelennek meg. A tokenértékeket a felület nem kapja meg." : "Nem érkezett provider státusz.";
     } catch (error) {

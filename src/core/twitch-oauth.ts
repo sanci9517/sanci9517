@@ -1,5 +1,6 @@
 import type { Env } from "../types/env.ts";
 import { decryptTwitchToken, encryptTwitchToken, hashTwitchOAuthState } from "./twitch-crypto.ts";
+import { TWITCH_BROADCAST_MANAGE_SCOPE } from "./twitch-broadcast.ts";
 
 const AUTHORIZE_URL = "https://id.twitch.tv/oauth2/authorize";
 const TOKEN_URL = "https://id.twitch.tv/oauth2/token";
@@ -134,10 +135,10 @@ export async function createTwitchAuthorizationUrl(
   url.searchParams.set("response_type", "code");
   url.searchParams.set("client_id", clientId);
   url.searchParams.set("redirect_uri", getTwitchRedirectUri(request));
-  // Keep the existing scheduler permission and request only read scopes used
-  // by the Admin insight panel. Creator Goals require the broadcaster's own
-  // user token; public streams/videos/clips remain app-token readable.
-  url.searchParams.set("scope", "channel:manage:schedule moderator:read:followers channel:read:subscriptions channel:read:goals");
+  // Keep the existing scheduler permission and request separately scoped
+  // broadcast-management action plus read scopes used by the Admin insight panel.
+  // Twitch still requires the account owner to approve each requested scope.
+  url.searchParams.set("scope", `channel:manage:schedule ${TWITCH_BROADCAST_MANAGE_SCOPE} moderator:read:followers channel:read:subscriptions channel:read:goals`);
   url.searchParams.set("state", state);
   return url.toString();
 }

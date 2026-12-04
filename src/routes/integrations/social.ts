@@ -4,6 +4,7 @@ import { getCanonicalSiteContext } from "../../core/site-context.ts";
 import { completeSocialAuthorization, createSocialAuthorizationUrl, getSocialIntegrationsOverview, getSocialProviderConfig, getSocialProviderConnection, getValidSocialProviderAccessToken, isSocialProvider, revokeSocialProviderConnection } from "../../core/social-integrations.ts";
 import { getOwnedTwitchConnection, assertTwitchConnectionOwnership } from "../../core/twitch-site-ownership.ts";
 import { getTwitchConnection, getValidTwitchAccessToken, revokeTwitchConnection } from "../../core/twitch-oauth.ts";
+import { readTwitchBroadcastInfo, searchTwitchCategories, TWITCH_BROADCAST_MANAGE_SCOPE, updateTwitchBroadcast, normalizeTwitchBroadcastUpdate } from "../../core/twitch-broadcast.ts";
 import { TWITCH_FOLLOWER_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, twitchInsightsReader } from "../../core/twitch-insights.ts";
 import { error, ok } from "../../core/response.ts";
 import type { Env } from "../../types/env.ts";
@@ -13,6 +14,32 @@ type OptionalScopeAccess = { status: "permission_required" } | { status: "unavai
 const PROVIDERS: Provider[] = ["twitch", "youtube", "tiktok"];
 const isProvider = (value: string): value is Provider => PROVIDERS.includes(value as Provider);
 const sameOrigin = (request: Request): boolean => request.headers.get("origin") === new URL(request.url).origin;
+
+async function readBoundedJson(request: Request): Promise<{ ok: true; value: unknown } | { ok: false; status: 400 | 413 }> {
+  const declaredLength = Number(request.headers.get("content-length") ?? 0);
+  if (Number.isFinite(declaredLength) && declaredLength > 4096) return { ok: false, status: 413 };
+  if (!request.body) return { ok: false, status: 400 };
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 4096) { await reader.cancel(); return { ok: false, status: 413 }; }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    return { ok: true, value: JSON.parse(new TextDecoder().decode(bytes)) };
+  } catch {
+    return { ok: false, status: 400 };
+  } finally {
+    reader.releaseLock();
+  }
+}
 
 function callbackRedirect(request: Request, provider: Provider, result: "connected" | "denied" | "invalid" | "scope" | "error"): Response {
   const target = new URL("/admin/integrations", request.url);
@@ -38,7 +65,7 @@ export async function integrationsOverviewRoute(request: Request, env: Env): Pro
       ? await getTwitchConnection(env, access.user.id, access.siteId) : null;
     return ok({ schemaReady: social.schemaReady, providers: [
       { provider: "twitch", configured: Boolean(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET && env.TWITCH_TOKEN_ENCRYPTION_KEY),
-        requestedScopes: ["channel:manage:schedule", TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, TWITCH_GOALS_READ_SCOPE], connection: twitch ? { id: twitch.id, provider: "twitch", connected: twitch.status === "connected", status: twitch.status,
+        requestedScopes: ["channel:manage:schedule", TWITCH_BROADCAST_MANAGE_SCOPE, TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, TWITCH_GOALS_READ_SCOPE], connection: twitch ? { id: twitch.id, provider: "twitch", connected: twitch.status === "connected", status: twitch.status,
           account: { id: twitch.broadcasterId, name: twitch.broadcasterLogin, avatarUrl: null },
           scopes: (() => { try { const parsed = JSON.parse(twitch.scopesJson); return Array.isArray(parsed) ? parsed : []; } catch { return []; } })(),
           accessTokenExpiresAt: twitch.accessTokenExpiresAt, lastValidatedAt: twitch.lastValidatedAt } : null },
@@ -144,6 +171,67 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         forceRefresh: new URL(request.url).searchParams.get("refresh") === "1"
       }));
     } catch { return error("TWITCH_INSIGHTS_UNAVAILABLE", 503); }
+  }
+  if (action === "categories" || action === "broadcast") {
+    if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
+    const authorizeBroadcast = async () => {
+      const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
+      if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) {
+        throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
+      }
+      const connection = await getTwitchConnection(env, access.user.id, siteId);
+      if (!connection || connection.id !== owned.id || connection.status !== "connected") throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
+      if (!safeScopes(connection.scopesJson).includes(TWITCH_BROADCAST_MANAGE_SCOPE)) throw new Error("TWITCH_BROADCAST_SCOPE_REQUIRED");
+      // Mutation-capable actions always perform strict user-token validation;
+      // the insights-only network fallback must never authorize writes.
+      const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
+      return { connection, accessToken };
+    };
+    const mapBroadcastFailure = (cause: unknown): Response => {
+      const code = cause instanceof Error ? cause.message : "TWITCH_BROADCAST_UNAVAILABLE";
+      if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (code === "TWITCH_BROADCAST_SCOPE_REQUIRED") return error(code, 403);
+      if (code === "TWITCH_CATEGORY_QUERY_INVALID" || code === "TWITCH_BROADCAST_INVALID_REQUEST") return error(code, 400);
+      if (code === "TWITCH_BROADCAST_RATE_LIMITED") return error(code, 429);
+      if (code === "TWITCH_BROADCAST_AUTHORIZATION_FAILED" || code === "TWITCH_ACCESS_TOKEN_INVALID" || code === "TWITCH_REAUTHORIZATION_REQUIRED") return error("TWITCH_REAUTHORIZATION_REQUIRED", 401);
+      return error(code === "TWITCH_BROADCAST_TIMEOUT" ? code : "TWITCH_BROADCAST_UNAVAILABLE", 502);
+    };
+    if (action === "categories") {
+      if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
+      try {
+        const { connection, accessToken } = await authorizeBroadcast();
+        const query = new URL(request.url).searchParams.get("q") ?? "";
+        return ok({ items: await searchTwitchCategories({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, query }), broadcasterId: connection.broadcasterId });
+      } catch (cause) { return mapBroadcastFailure(cause); }
+    }
+    if (request.method === "GET") {
+      try {
+        const { connection, accessToken } = await authorizeBroadcast();
+        return ok({ channel: await readTwitchBroadcastInfo({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId }) });
+      } catch (cause) { return mapBroadcastFailure(cause); }
+    }
+    if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
+    if (!sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
+    const parsedBody = await readBoundedJson(request);
+    if (!parsedBody.ok) return parsedBody.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
+    const update = normalizeTwitchBroadcastUpdate(parsedBody.value);
+    if (!update) return error("TWITCH_BROADCAST_INVALID_REQUEST", 400);
+    try {
+      const { connection, accessToken } = await authorizeBroadcast();
+      const fields = "title" in update ? ["title"] : ["categoryId"];
+      // Record the bounded intent without storing the channel title or token.
+      // If audit storage is unavailable, fail closed before modifying Twitch.
+      await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.broadcast.update_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { fields })]);
+      await updateTwitchBroadcast({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, update });
+      return ok({ updated: fields });
+    } catch (cause) {
+      const code = cause instanceof Error ? cause.message : "";
+      // A timeout/network or unexpected upstream 5xx can happen after Twitch
+      // applies a PATCH. Never tell the owner it definitely failed and never
+      // retry a write automatically; let them reread the authoritative state.
+      if (code === "TWITCH_BROADCAST_UNAVAILABLE" || code === "TWITCH_BROADCAST_TIMEOUT") return error("TWITCH_BROADCAST_RESULT_UNCONFIRMED", 502);
+      return mapBroadcastFailure(cause);
+    }
   }
   if (action === "validation") {
     if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);

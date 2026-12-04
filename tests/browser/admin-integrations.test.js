@@ -28,15 +28,18 @@ test("the integrations admin center scopes actions, status and provider errors w
     };
     window.fetch = async (input, init = {}) => {
       const url = new URL(typeof input === 'string' ? input : input.url, 'https://creator.example.test');
-      window.__integrationCalls.push({ method: init.method || 'GET', path: url.pathname, query: url.search, origin: init.headers?.Origin || null });
+      window.__integrationCalls.push({ method: init.method || 'GET', path: url.pathname, query: url.search, origin: init.headers?.Origin || null, body: init.body || null });
       const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
       if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
-        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals"], connection: {
+        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals"], connection: {
           connected: true, status: "connected", account: { id: "channel", name: "<img src=x onerror=alert(1)>" },
-          scopes: ["channel:manage:schedule"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: "2026-12-05T00:00:00.000Z" } },
+          scopes: ["channel:manage:schedule", "channel:manage:broadcast"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: "2026-12-05T00:00:00.000Z" } },
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
+      if (url.pathname === '/api/integrations/twitch/broadcast' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { channel: { title: 'Current title', categoryId: '509658', categoryName: 'Just Chatting' } } });
+      if (url.pathname === '/api/integrations/twitch/categories' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { items: [{ id: '509658', name: '<img src=x onerror=alert(1)> Just Chatting' }] } });
+      if (url.pathname === '/api/integrations/twitch/broadcast' && init.method === 'POST') return json({ ok: true, data: { updated: Object.keys(JSON.parse(init.body)) } });
       if (url.pathname === '/api/integrations/twitch/insights' && (init.method || 'GET') === 'GET') {
         if (window.__failInsights) return json({ ok: false, error: { code: 'TWITCH_INSIGHTS_UNAVAILABLE' } }, 503);
         return json({ ok: true, data: window.__insightsPayload });
@@ -53,12 +56,26 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.evaluate(networkStub);
   await page.addScriptTag({ path: jsPath });
   await page.getByRole("heading", { level: 1, name: "Integrációk" }).waitFor();
+  await page.getByRole("heading", { level: 3, name: "Élő adás beállításai" }).waitFor();
   await page.getByText("A tokenértékeket a felület nem kapja meg.").waitFor();
   assert.equal(await page.getByRole("heading", { level: 2, name: "YouTube" }).count(), 1);
   assert.equal(await page.getByText("Kért OAuth-jogosultságok", { exact: true }).count(), 2);
   assert.equal(await page.locator('a[href="/api/integrations/youtube/connect"]').count(), 0, "missing credentials disable OAuth");
   assert.equal(await page.locator('a[href="/api/integrations/tiktok/connect"]').count(), 0, "uninstalled schema disables OAuth without a false connected state");
   assert.equal(await page.getByRole("link", { name: "Twitch-statisztikák engedélyezése" }).innerText(), "Twitch-statisztikák engedélyezése", "re-consent grants missing read scopes without disconnecting the account");
+  assert.equal(await page.getByRole("textbox", { name: "Élő adás címe" }).inputValue(), "Current title");
+  await page.getByRole("button", { name: "Cím mentése" }).click();
+  await page.getByText("A Twitch elfogadta az adáscím frissítését.").waitFor();
+  await page.getByRole("searchbox", { name: "Twitch-kategória keresése" }).fill("Just Chatting");
+  await page.getByRole("button", { name: "Keresés" }).click();
+  const category = page.getByRole("combobox", { name: "Twitch-kategória kiválasztása" });
+  await category.locator('option[value="509658"]').waitFor({ state: "attached" });
+  assert.equal(await category.locator('option[value="509658"]').textContent(), "<img src=x onerror=alert(1)> Just Chatting");
+  await category.selectOption("509658");
+  await page.getByRole("button", { name: "Kategória mentése" }).click();
+  await page.getByText("A Twitch-kategória frissítve.").waitFor();
+  const broadcastWrites = await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/broadcast" && call.method === "POST"));
+  assert.deepEqual(broadcastWrites.map(call => JSON.parse(call.body)), [{ title: "Current title" }, { categoryId: "509658" }]);
   const vodTitles = page.locator(".twitch-insights .insights-videos").nth(0).locator(".insight-video strong");
   const clipTitles = page.locator(".twitch-insights .insights-videos").nth(1).locator(".insight-video strong");
   await vodTitles.waitFor();
