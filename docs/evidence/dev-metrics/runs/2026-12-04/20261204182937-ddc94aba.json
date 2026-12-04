@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204182937-ddc94aba",
+  "task": "SANCI-PUBLIC-HOME-NOW",
+  "trigger": "manual",
+  "started_at": "2026-12-04T18:29:37.059Z",
+  "finished_at": "2026-12-04T18:32:38.668Z",
+  "wall_seconds": 182,
+  "paused_seconds": 0,
+  "measured_seconds": 182,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Homepage signature and journal pick, checked on production",
+  "evidence": [
+    "docs/evidence/sanci-home-now-2026-12-04.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "cf36e8b89a5020b23858ae4dfcfa6fa1fb54e434",
+  "finished_revision": "a5aa1d05227241693910d30cf98ba2f6cb243223",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
