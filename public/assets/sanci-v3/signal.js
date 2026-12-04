@@ -58,6 +58,19 @@ qa('[data-pill]').forEach(tablist=>{
   });
  });
  addEventListener('resize',adjust);
+ if(tablist.classList.contains('front-tabs')){
+  const primary=q('[data-primary-action]');
+  primary?.addEventListener('click',e=>{
+   if(primary.getAttribute('href')!=='#kiemelt-klip'||current===0)return;
+   e.preventDefault();
+   const url=new URL(location.href);
+   url.searchParams.delete(key);url.hash='kiemelt-klip';
+   history.pushState(null,'',url);
+   select(0,false,false,true);
+   const target=q('#kiemelt-klip');
+   target?.focus({preventScroll:true});target?.scrollIntoView();
+  });
+ }
  addEventListener('popstate',()=>select(urlIndex(),false,false));
  if(document.fonts?.ready)document.fonts.ready.then(adjust);
  select(urlIndex(),false,false,false);

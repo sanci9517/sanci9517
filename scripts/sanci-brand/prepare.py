@@ -9,6 +9,7 @@ from community import update as update_community
 from shop import update as update_shop
 from discovery import update as update_discovery
 from navigation import TIKTOK_DESCRIPTION, update as update_navigation
+from editorial import enhance_signal, update as update_editorial
 SOURCE=Path(sys.argv[1]).resolve()
 ROOT=Path(__file__).resolve().parents[2]
 FILES=ROOT/'public/_sanci-v3-pages'; ASSETS=ROOT/'public/assets/sanci-v3'
@@ -97,6 +98,7 @@ for page in pages:
  update_shop(doc,page)
  update_discovery(doc,page)
  update_navigation(doc,page)
+ update_editorial(doc,page)
  out=FILES/((page or 'home')+'.page');out.parent.mkdir(parents=True,exist_ok=True)
  out.write_bytes(etree.tostring(doc,method='html',encoding='UTF-8',doctype='<!doctype html>'))
 # CSS paths within a directory stay relative. Never include old ICS, mock JSON or test movies.
@@ -118,6 +120,6 @@ for f in sorted(files):
   focus="  menu.addEventListener('focusout',e=>{\n   if(menu.open&&e.relatedTarget&&!menu.contains(e.relatedTarget))menu.open=false;\n  });\n"
   if before in signal and "menu.addEventListener('focusout'" not in signal:signal=signal.replace(before,focus+before,1)
   signal=re.sub(r"^.*menu.addEventListener\('toggle',.*nav-group.*\n", '', signal, flags=re.M)
-  dest.write_text(signal)
+  dest.write_text(enhance_signal(signal))
  else:shutil.copyfile(path,dest)
 print(len(pages),'sanitized pages,',len(files),'referenced design assets')

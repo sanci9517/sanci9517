@@ -50,11 +50,11 @@ function renderFeature(event,error=false){
  if(nextBtn)nextBtn.hidden=!event;
  if(!event){
   label.textContent=error?'Az adásrend most nem elérhető':'Még nincs új időpont';
-  headline.textContent=overview?'Amíg jön a következő kör.':'Addig nézz bele egy korábbi körbe.';
-  img.src=A+'clip-victory.webp';img.removeAttribute('width');img.removeAttribute('height');
+  headline.textContent=overview?'Amíg jön a következő kör.':'Itt találod majd a következő időpontot.';
+  img.onerror=null;img.src=A+'depth-world.webp';img.removeAttribute('width');img.removeAttribute('height');
   link.href=overview?clip:'/adasrend/';link.textContent=overview?'Megnézek egy klipet':'Adásrend megnyitása';
   if(info)info.textContent=error?'Frissítsd az oldalt később, vagy nézz bele addig egy korábbi adásba.':'A következő időpontot itt találod majd.';
-  if(caption)caption.textContent='Klip az egyik adásból';
+  if(caption)caption.textContent='SANCI · Dark Depth';
   return;
  }
  const today=dateKey(Date.now());
