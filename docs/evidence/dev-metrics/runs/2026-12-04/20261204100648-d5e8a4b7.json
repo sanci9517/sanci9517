@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204100648-d5e8a4b7",
+  "task": "77.44.7.D-INT-007-twitch-broadcast-management",
+  "trigger": "manual",
+  "started_at": "2026-12-04T10:06:48.874Z",
+  "finished_at": "2026-12-04T11:05:33.153Z",
+  "wall_seconds": 3524,
+  "paused_seconds": 0,
+  "measured_seconds": 3524,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Twitch channel title/category management implemented and deployed; targeted tests and provider release checks pass, broader INT-011 acceptance remains open and Editor Core CI is still running",
+  "evidence": [
+    "66b91a5a;4f0a7148;Twitch integration CI 47320811595;production smoke 47318569301"
+  ],
+  "checks": "plan-contract 17/17; active-point PASS; canonical PASS; traceability PASS; typecheck PASS; test:integrations 92+1 PASS; production health/hash smoke PASS; current Editor Core CI in_progress",
+  "started_revision": "632dc74f106c578d5116554869f7e5bebf6197c1",
+  "finished_revision": "632dc74f106c578d5116554869f7e5bebf6197c1",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

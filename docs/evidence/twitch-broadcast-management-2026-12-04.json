@@ -1,0 +1,84 @@
+{
+  "schema_version": 1,
+  "recorded_at": "2026-12-04T11:05:25Z",
+  "task": "77.44.7.D / INT-011 Twitch broadcaster title and category management",
+  "status": "IMPLEMENTED_AND_DEPLOYED; INT-011_AND_EDITOR_ACCEPTANCE_REMAIN_OPEN",
+  "runtime_commit": "66b91a5a925b07d83adea977c58004b7562cf6de",
+  "follow_up_documentation_commits": [
+    "edb40629bbbc43600af070b9fce9d3c12960dbb3",
+    "4f0a7148cbc454a2b1acd59e855929ef98e30faf"
+  ],
+  "branch": "v2/foundation",
+  "implementation": {
+    "admin_only": true,
+    "behaviors": [
+      "read current Twitch channel title/category",
+      "search and select Twitch categories",
+      "explicitly save title or category independently",
+      "explicit category clearing via Twitch game_id 0",
+      "missing channel:manage:broadcast scope displays a re-consent action",
+      "uncertain network response is reported as unconfirmed and is never retried automatically"
+    ],
+    "authorization": "site admin + site-owned connection + token/broadcaster identity + provider-granted channel:manage:broadcast",
+    "data_safety": "no OAuth token, provider secret, title or category value in audit metadata",
+    "save_publish_separation": "unaffected",
+    "dependencies_added": [],
+    "database_mutations": 0,
+    "r2_mutations": 0
+  },
+  "plan": {
+    "canonical": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+    "cursor": "77.44 / WEB-011 -> 77.44.7.D",
+    "feature": "INT-011",
+    "acceptance": "OPEN / NOT RECERTIFIED",
+    "full_visual_editor": "OPEN",
+    "D06": "OPEN"
+  },
+  "validation": {
+    "local": {
+      "npm run test:integrations": "PASS — 92 server tests and 1 Chromium lifecycle test",
+      "npm run typecheck": "PASS",
+      "python3 -B tests/plan-contract.test.py": "PASS — 17/17",
+      "python3 -B scripts/audit-active-plan-point.py": "PASS — 396 feature inventory; acceptance not certified",
+      "python3 -B scripts/check-canonical-plan.py": "PASS",
+      "python3 scripts/build-feature-traceability.py --check": "PASS — 396 mappings",
+      "npm run deploy:safe -- --dry-run": "PASS — 293 assets; no deployment from this command"
+    },
+    "github": {
+      "66b91a5 Twitch Integration Check": "PASS",
+      "66b91a5 F0 baseline": "PASS",
+      "66b91a5 Production Worker source smoke": "PASS",
+      "4f0a714 Canonical Creator Platform Plan": "PASS",
+      "4f0a714 Canonical Plan Active Point Audit": "PASS",
+      "4f0a714 F0 baseline": "PASS",
+      "4f0a714 Twitch Integration Check": "PASS",
+      "4f0a714 Editor Core Test": "IN_PROGRESS at last check; unrelated final layout and subsequent full-suite steps pending"
+    }
+  },
+  "production": {
+    "worker": "sanci9517-streamer-brand",
+    "account_id": "64bbd6a12ac732ed2cac4ca25d8bfa7e",
+    "latest_deployment": {
+      "id": "74494e66-9a38-4eb0-9c67-dfbce26cde70",
+      "version_id": "99e1480e-b47c-4cb1-a28a-f3d0ca3daa34",
+      "traffic_percent": 100,
+      "created_on": "2026-12-04T10:44:09Z"
+    },
+    "source_verification": "The exact-source smoke ran for source commit 66b91a5a (push base d6eae9d) after the deployment; Worker /api/health returned HTTP 200 and checked public asset hashes matched.",
+    "verified_public_asset_sha256": {
+      "/admin-integrations.css": "b03ca8deb49e83c24c79f7c279ea7ae10d1232acb9b75547ed3d5af08f0bdc00",
+      "/admin-integrations.js": "789c3adddd5757d637e1c3709742920b5cb91cadfc6d952f4bc20ce672fff3ea"
+    },
+    "admin_html": "Not directly hashed: the smoke workflow skips unauthenticated hash fetch for auth-gated Admin HTML. The exact-source browser/integration checks pass."
+  },
+  "d1": {
+    "check": "SELECT-only schema and migration-ledger preflight/readback",
+    "latest_migration": "0034_editor_components_site_registry.sql",
+    "rows_read": 355,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false
+  },
+  "user_action": "The existing Twitch connection may not yet include channel:manage:broadcast. The Admin now provides a Twitch-adáskezelés engedélyezése re-consent link when the scope is missing; do not disconnect the existing account first.",
+  "cost": "No new paid service, dependency, quota purchase, production D1 write/migration, or R2 mutation."
+}
