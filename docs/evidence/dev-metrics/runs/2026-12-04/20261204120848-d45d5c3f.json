@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204120848-d45d5c3f",
+  "task": "SANCI-PUBLIC-MOBILE-AUDIT",
+  "trigger": "manual",
+  "started_at": "2026-12-04T12:08:48.778Z",
+  "finished_at": "2026-12-04T12:10:19.087Z",
+  "wall_seconds": 90,
+  "paused_seconds": 0,
+  "measured_seconds": 90,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Publikus közösségi, navigációs és Adásrend javítások; az éles ellenőrzés külön kerül rögzítésre.",
+  "evidence": [
+    "tests/sanci-public-discovery.test.js"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "2765fba9ed2880c7bea198fec4337a1901c5f6f9",
+  "finished_revision": "2765fba9ed2880c7bea198fec4337a1901c5f6f9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

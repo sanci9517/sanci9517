@@ -86,13 +86,23 @@ function downloadEvent(e){
 }
 nextBtn?.addEventListener('click',()=>downloadEvent(featured));
 if(nextCard){refreshFeature();setInterval(refreshFeature,60000);}
+function calendarWeek(value,fallback){
+ return /^\d{4}-\d{2}-\d{2}$/.test(value||'')&&Number.isFinite(dayDate(value).getTime())&&iso(dayDate(value))===value&&monday(value)===value?value:fallback;
+}
+function calendarBrowseUrl(href,week){
+ const url=new URL(href);
+ url.searchParams.set('het',week);
+ url.searchParams.delete('adas');
+ if(url.hash==='#adas-reszletei')url.hash='';
+ return url;
+}
 if(overview){
- const params=new URLSearchParams(location.search);
  const today=dateKey(Date.now()),current=monday(today);
- const r=params.get('het'),requested=/^\d{4}-\d{2}-\d{2}$/.test(r||'')&&Number.isFinite(dayDate(r).getTime())&&iso(dayDate(r))===r&&monday(r)===r?r:current;
+ const readWeek=()=>calendarWeek(new URLSearchParams(location.search).get('het'),current);
+ const linkedEvent=()=>new URLSearchParams(location.search).get('adas');
  const days=$('#agenda-days'), range=$('#agenda-range'), detail=$('#agenda-detail'), list=$('#agenda-list'), grid=$('#agenda-week');
  const record=$('#adas-reszletei'), recordTitle=$('#release-event-title'), recordBody=$('[data-release-event]');
- let week=requested, selected=today, mode='week', seq=0, events=[], problem=false;
+ let week=readWeek(), selected=today, mode='week', seq=0, events=[], problem=false;
  const pickText=()=>problem?'Most nem sikerült betölteni az adásrendet.':'Erre a napra nincs meghirdetett adás.';
  function showEvent(e){
   recordTitle.textContent=e.title;recordBody.replaceChildren(el('p',full.format(e.start)+' · '+clock.format(e.start)+' · '+e.platform));
@@ -128,7 +138,7 @@ if(overview){
   }
   choose(selected);
   list.replaceChildren(...(events.length?events.map(row):[el('p',problem?'Most nem sikerült betölteni az adásrendet.':'Erre a hétre nincs meghirdetett adás.','empty-agenda')]));
-  const event=events.find(e=>e.id===params.get('adas'));
+  const event=events.find(e=>e.id===linkedEvent());
   if(event){showEvent(event);if(location.hash==='#adas-reszletei')record.scrollIntoView();}
   else record.hidden=true;
  }
@@ -138,10 +148,16 @@ if(overview){
   try{found=await scheduleQuery({mode:'week',weekStart:picked,limit:'50',statuses:'scheduled,live,completed',platforms:'Twitch'});}catch{failed=true;}
   if(stamp!==seq)return;
   events=found;problem=failed;
-  selected=events.find(e=>e.id===params.get('adas'))?.day||events.find(e=>e.start>Date.now())?.day||(picked===current?today:picked);
+  selected=events.find(e=>e.id===linkedEvent())?.day||events.find(e=>e.start>Date.now())?.day||(picked===current?today:picked);
   render();
  }
- for(const b of $$('[data-week-action]',overview))b.addEventListener('click',()=>{week=b.dataset.weekAction==='reset'?current:shift(week,b.dataset.weekAction==='next'?7:-7);load();});
+ for(const b of $$('[data-week-action]',overview))b.addEventListener('click',()=>{
+  const moveTo=b.dataset.weekAction==='reset'?current:shift(week,b.dataset.weekAction==='next'?7:-7);
+  const url=calendarBrowseUrl(location.href,moveTo);
+  if(url.href!==location.href)history.pushState(null,'',url);
+  if(moveTo!==week||!record.hidden){week=moveTo;record.hidden=true;load();}
+ });
+ addEventListener('popstate',()=>{week=readWeek();load();});
  for(const b of $$('[data-view]',overview))b.addEventListener('click',()=>{mode=b.dataset.view;for(const x of $$('[data-view]',overview))x.setAttribute('aria-pressed',String(x===b));grid.hidden=mode!=='week';list.hidden=mode!=='list';});
  load();
 }

@@ -3,6 +3,9 @@ const q=(s,p=document)=>p.querySelector(s), qa=(s,p=document)=>Array.from(p.quer
 const menu=q('.navmore');
 if(menu){
   menu.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu.open){menu.open=false;q('summary',menu).focus();}});
+  menu.addEventListener('focusout',e=>{
+   if(menu.open&&e.relatedTarget&&!menu.contains(e.relatedTarget))menu.open=false;
+  });
   menu.addEventListener('toggle',e=>{if(e.target===menu&&!menu.open)for(const group of qa('.nav-group[open]',menu))group.open=false;});
   document.addEventListener('pointerdown',e=>{if(menu.open&&!menu.contains(e.target))menu.open=false;});
 }

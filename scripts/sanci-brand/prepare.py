@@ -7,6 +7,7 @@ import re, shutil, sys
 from lxml import html, etree
 from community import update as update_community
 from shop import update as update_shop
+from discovery import update as update_discovery
 SOURCE=Path(sys.argv[1]).resolve()
 ROOT=Path(__file__).resolve().parents[2]
 FILES=ROOT/'public/_sanci-v3-pages'; ASSETS=ROOT/'public/assets/sanci-v3'
@@ -94,6 +95,7 @@ for page in pages:
  etree.SubElement(head,'link',rel='stylesheet',href='/assets/sanci-v3/release.css')
  update_community(doc,page)
  update_shop(doc,page)
+ update_discovery(doc,page)
  out=FILES/((page or 'home')+'.page');out.parent.mkdir(parents=True,exist_ok=True)
  out.write_bytes(etree.tostring(doc,method='html',encoding='UTF-8',doctype='<!doctype html>'))
 # CSS paths within a directory stay relative. Never include old ICS, mock JSON or test movies.
@@ -109,6 +111,11 @@ for f in sorted(files):
  assert path.is_file(), f
  dest=ASSETS/f;dest.parent.mkdir(parents=True,exist_ok=True)
  if f.endswith('.css'):dest.write_text(path.read_text().replace('/assets/','/assets/sanci-v3/'))
- elif f=='signal.js':dest.write_text(re.sub(r'const week=q.*?(?=const animate=)', '', path.read_text(), flags=re.S))
+ elif f=='signal.js':
+  signal=re.sub(r'const week=q.*?(?=const animate=)', '', path.read_text(), flags=re.S)
+  before="  menu.addEventListener('toggle',"
+  focus="  menu.addEventListener('focusout',e=>{\n   if(menu.open&&e.relatedTarget&&!menu.contains(e.relatedTarget))menu.open=false;\n  });\n"
+  if before in signal and "menu.addEventListener('focusout'" not in signal:signal=signal.replace(before,focus+before,1)
+  dest.write_text(signal)
  else:shutil.copyfile(path,dest)
 print(len(pages),'sanitized pages,',len(files),'referenced design assets')

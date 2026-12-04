@@ -1,0 +1,13 @@
+.program-directory h2{margin-bottom:1.15rem;font-size:clamp(1.75rem,4.35vw,3.55rem);line-height:1.06;letter-spacing:-.05em}
+.program-directory-links{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem;margin:0;padding:0;list-style:none}
+.program-directory-links li{min-width:0}
+.program-directory-links a{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:.65rem;align-items:start;min-height:100%;padding:clamp(.85rem,2vw,1.3rem);border:1px solid #50383c;border-top-color:#a75760;border-radius:.65rem;background:#1f1a1e;color:#f8edef;text-decoration:none;transition:background .16s ease,border-color .16s ease}
+.program-directory-links a:hover,.program-directory-links a:focus-visible{background:#332125;border-color:#d97b88}
+.program-directory-links h3{margin:0 0 .4rem;font-size:clamp(1.04rem,2.1vw,1.55rem);letter-spacing:-.025em;overflow-wrap:anywhere}
+.program-directory-links p{margin:0;color:#e3d6d9;font-size:.92rem;line-height:1.4}
+.program-index,.program-arrow{color:#ffb5bb;line-height:1.55}
+.program-index{font-size:.77rem;font-weight:800;letter-spacing:.08em}
+.clip-original{display:inline-flex;align-items:center;min-height:44px}
+.program-directory-links a:focus-visible,.clip-original:focus-visible{outline:2px solid #ffb5bb;outline-offset:3px}
+@media(max-width:735px){.program-directory-links{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.program-directory-links a{transition:none}}
