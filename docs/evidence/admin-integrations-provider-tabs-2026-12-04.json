@@ -1,0 +1,99 @@
+{
+  "schemaVersion": 1,
+  "feature": "Accessible provider tabs in the shared Integrations admin center",
+  "plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md#ux-ref-avid2",
+  "branch": "v2/foundation",
+  "baseCommit": "49e2d0c1d073d15f9c248474c861fe5a94de9b64",
+  "runtimeCommit": "PENDING",
+  "implementation": {
+    "files": [
+      "public/admin-integrations.html",
+      "public/admin-integrations.css",
+      "public/admin-integrations.js"
+    ],
+    "assetSha256": {
+      "public/admin-integrations.html": "9e790fa0fa526f19641c7ee3421bdb430205cf5fceb8df7585c1c863b9b67913",
+      "public/admin-integrations.css": "cb5434b96003cffb02853528422af77e8396572592025202ab02f8d89097a53d",
+      "public/admin-integrations.js": "7e8e030c4a7617de6a7cf8afd67ffacaf0c781ed8b2c1efff16aad7fdc333e75"
+    },
+    "behavior": [
+      "Twitch, YouTube and TikTok share one provider tablist and one selected panel.",
+      "Provider panels remain mounted while hidden so tab changes preserve in-progress form values.",
+      "ARIA tab/tabpanel roles, selected state, focus order and orientation match desktop and mobile layouts.",
+      "Desktop/tablet use horizontal Left/Right keys; mobile vertical tabs use Up/Down; Home and End work in both.",
+      "No provider endpoint, site ownership, OAuth scope, token handling, admin gate or Save/Publish semantics changed."
+    ],
+    "newDependencies": 0,
+    "newPaidServices": 0,
+    "newCost": "0 Ft"
+  },
+  "checks": {
+    "npm run test:integrations": {
+      "status": "PASS",
+      "unitAndRoute": "112/112",
+      "chromiumBrowserRegressions": "2/2",
+      "coverage": [
+        "provider selection and visibility",
+        "Arrow/Home/End focus navigation",
+        "mobile vertical orientation and no horizontal overflow",
+        "form input preserved while switching providers",
+        "existing OAuth, provider, Twitch VOD and security behavior"
+      ]
+    },
+    "Admin provider contract": "PASS 3/3",
+    "npm run typecheck": "PASS",
+    "npm run test:web013:migration-gate": "PASS",
+    "canonical plan": "PASS 13 master files / 1 cursor",
+    "plan contract": "PASS 17/17",
+    "feature traceability": "PASS 396/396",
+    "node --check public/admin-integrations.js": "PASS",
+    "git diff --check": "PASS"
+  },
+  "productionD1Preflight": {
+    "method": "Cloudflare D1 Query API; SELECT statements only",
+    "database": "sanci9517-db",
+    "queries": 2,
+    "migrationRowsRead": 40,
+    "existingTablesConfirmed": [
+      "d1_migrations",
+      "site_twitch_connections",
+      "social_provider_connections",
+      "social_provider_oauth_states"
+    ],
+    "rowsWritten": 0,
+    "changes": 0,
+    "changedDb": false,
+    "migrationRequired": false
+  },
+  "workerDryRun": {
+    "command": "WRANGLER_LOG_PATH=/tmp/sanci9517-wrangler-logs npm run deploy:safe -- --dry-run",
+    "status": "PASS",
+    "exitCode": 0,
+    "wranglerVersion": "4.130.0",
+    "assets": 389,
+    "totalUpload": "935.19 KiB",
+    "gzip": "222.38 KiB",
+    "migrationGate": "PASS; no migration applied"
+  },
+  "release": {
+    "push": "PENDING",
+    "githubExactShaChecks": "PENDING",
+    "cloudflareBuildAndDeployment": "PENDING",
+    "trafficVersion100Percent": "PENDING",
+    "productionHealth": "PENDING",
+    "changedAssetSha256Readback": "PENDING",
+    "predecessorEditorCoreWorkflow": {
+      "commit": "49e2d0c1d073d15f9c248474c861fe5a94de9b64",
+      "runId": 47370780566,
+      "lastObservedStatus": "IN_PROGRESS",
+      "lastObservedStep": "Run Editor browser layout regression"
+    }
+  },
+  "limits": {
+    "actionsAndBuilds": "No manual rerun or extra dispatch; runtime push invokes the repository's normal workflow.",
+    "productionDataWrites": 0,
+    "r2Operations": 0,
+    "providerLiveAccounts": "This UI-only feature does not verify external OAuth account activation or live provider data."
+  },
+  "acceptance": "This implements the provider-tab part of UX-REF-AVID.2 only. Provider activation, API capabilities, D-06/D-block, all remaining planned Editor functions and full Visual Editor acceptance remain OPEN / NOT CERTIFIED."
+}

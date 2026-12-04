@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261204153313-b9028bfd",
+  "task": "77.44.7.D-Twitch-public-video-feed",
+  "trigger": "manual",
+  "started_at": "2026-12-04T15:33:13.137Z",
+  "finished_at": "2026-12-04T16:30:40.964Z",
+  "wall_seconds": 3448,
+  "paused_seconds": 0,
+  "measured_seconds": 3448,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Released Twitch public archive slice; implemented accessible Twitch/YouTube/TikTok provider tabs; D-06 and complete Visual Editor remain open.",
+  "evidence": [
+    "docs/evidence/twitch-public-vod-feed-2026-12-04.json",
+    "docs/evidence/admin-integrations-provider-tabs-2026-12-04.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "69d0a6cb02f2d1d57f6f3b061fb3b3edcd8f7b8c",
+  "finished_revision": "c162689ac96a7c0cc0a93afd328c8fc1d21ea412",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "capturedAt": "2026-12-04T15:50:00Z",
+  "capturedAt": "2026-12-04T15:54:00Z",
   "requirement": "INT-012 Twitch public VOD feed / UX-REF-AVID.2, UX-REF-AVID.5",
   "planCursor": "77.44.7.D",
-  "status": "implementation_verified_release_pending",
+  "status": "released_exact_source_smoke_pass_editor_ci_fix_pending",
   "repository": "sanci9517/sanci9517",
   "branch": "v2/foundation",
   "baseCommit": "69d0a6cb02f2d1d57f6f3b061fb3b3edcd8f7b8c",
@@ -42,18 +42,91 @@
       "SELECT type,name,tbl_name FROM sqlite_master WHERE name IN ('site_twitch_connections','pages','sites') ORDER BY type,name"
     ],
     "results": [
-      {"rowsRead": 10, "rowsWritten": 0, "changes": 0, "changedDb": false, "latestObservedMigration": "0034_editor_components_site_registry.sql"},
-      {"rowsRead": 190, "rowsWritten": 0, "changes": 0, "changedDb": false, "requiredTablesPresent": ["pages", "site_twitch_connections", "sites"]}
+      {
+        "rowsRead": 10,
+        "rowsWritten": 0,
+        "changes": 0,
+        "changedDb": false,
+        "latestObservedMigration": "0034_editor_components_site_registry.sql"
+      },
+      {
+        "rowsRead": 190,
+        "rowsWritten": 0,
+        "changes": 0,
+        "changedDb": false,
+        "requiredTablesPresent": [
+          "pages",
+          "site_twitch_connections",
+          "sites"
+        ]
+      }
     ],
     "schemaChangeRequired": false
   },
   "release": {
-    "sourceCommit": null,
-    "normalFastForwardPush": "PENDING",
-    "exactShaGitHubChecks": "PENDING",
-    "productionWorkerDeployment": "PENDING",
-    "productionHealthAndPublicVODFeed": "PENDING",
-    "publicAssetHashes": "PENDING"
+    "sourceCommit": "c162689ac96a7c0cc0a93afd328c8fc1d21ea412",
+    "baseCommit": "69d0a6cb02f2d1d57f6f3b061fb3b3edcd8f7b8c",
+    "normalFastForwardPush": {
+      "status": "PASS",
+      "readbackCommit": "c162689ac96a7c0cc0a93afd328c8fc1d21ea412"
+    },
+    "exactShaGitHubChecks": {
+      "twitchIntegration": {
+        "runId": 47369295025,
+        "status": "PASS"
+      },
+      "f0Baseline": {
+        "runId": 47369294977,
+        "status": "PASS"
+      },
+      "canonicalPlan": {
+        "runId": 47369294954,
+        "status": "PASS"
+      },
+      "activePlanAudit": {
+        "runId": 47369295191,
+        "status": "PASS"
+      },
+      "productionSourceSmoke": {
+        "runId": 47369295175,
+        "status": "PASS"
+      },
+      "editorCore": {
+        "runId": 47369295160,
+        "status": "FAIL",
+        "reason": "Playwright chromium_headless_shell executable was not installed before tests/browser/sanci-twitch-videos.test.js; no feature assertion failed."
+      }
+    },
+    "productionWorkerDeployment": {
+      "deploymentId": "53c4704a-017a-4bb1-837e-13ec065df17d",
+      "versionId": "ff318d06-84bf-4566-8d69-06b06761905e",
+      "trafficPercent": 100,
+      "createdAt": "2026-12-04T15:51:40.188903Z"
+    },
+    "productionHealthAndPublicSourceSmoke": {
+      "status": "PASS",
+      "runId": 47369295175,
+      "healthHttpStatus": 200,
+      "sourceHashVerification": "PASS",
+      "notes": "The successful retry verified all changed public source bytes after earlier attempts observed stale edge assets or a transient fetch failure."
+    },
+    "changedPublicAssetHashes": {
+      "public/_sanci-v3-pages/twitch.page": "75c60f9bb30bba674218dd31c8b153b68d9cfe487060967de3f5e4e80fa5144e",
+      "public/assets/sanci-twitch-videos.js": "9b16dd03fceeb040d0a3d45648411f5cee3b1c5cf2ea7ae263637403ab666a01",
+      "public/assets/sanci-v3/release.js": "10333ef5ccaae8a089a66f1dafe6399a0e507448b0b129900544e2feaa8ef568",
+      "public/assets/sanci-v3/video-wall.css": "b62dda659eff09be4f9b92913818d2c8ff9a6d4eb62c1484af3b17fa56575988"
+    },
+    "liveVODRecords": {
+      "status": "NOT_VERIFIED",
+      "reason": "Browser regression uses a mocked Twitch Worker response. Direct production route data was not queried from this environment."
+    },
+    "ciWorkflowCorrection": {
+      "commit": "49e2d0c1d073d15f9c248474c861fe5a94de9b64",
+      "push": "PASS, normal fast-forward",
+      "branchReadback": "PASS",
+      "editorCoreRunId": 47370780566,
+      "status": "IN_PROGRESS"
+    }
   },
   "costAndMutation": {
     "newPaidServicesOrDependencies": 0,

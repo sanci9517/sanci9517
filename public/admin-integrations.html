@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark light">
   <title>Integrációk · SANCI9517 Creator Control Center</title>
-  <link rel="stylesheet" href="/admin-integrations.css?v=20261204-twitch-schedule-admin-3">
-  <script src="/admin-integrations.js?v=20261204-twitch-schedule-admin-3" defer></script>
+  <link rel="stylesheet" href="/admin-integrations.css?v=20261204-integrations-provider-tabs-1">
+  <script src="/admin-integrations.js?v=20261204-integrations-provider-tabs-1" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Ugrás a fő tartalomra</a>
@@ -17,7 +17,10 @@
     <section class="intro" aria-labelledby="pageTitle"><div><p class="eyebrow">WEBHELY-KAPCSOLATOK</p><h1 id="pageTitle">Integrációk</h1><p class="lede">A csatornafiókokat itt kapcsolod össze. A csatlakozás állapota a webhely moduljaiban olvasható; a piszkozat mentése és az oldal publikálása ettől független.</p></div><a class="back-link" href="/admin">← Vezérlőpult</a></section>
     <p id="notice" class="notice" role="status" aria-live="polite" hidden></p>
     <p id="overviewStatus" class="subtle" role="status" aria-live="polite">Kapcsolatok ellenőrzése…</p>
-    <section id="providers" class="provider-grid" aria-label="Platformkapcsolatok"></section>
+    <section class="provider-directory" aria-label="Platformkapcsolatok">
+      <div id="providerTabs" class="provider-tabs" role="tablist" aria-label="Platformintegrációk"></div>
+      <div id="providers" class="provider-panels" aria-label="Platformkapcsolatok állapota"></div>
+    </section>
     <section class="setup" aria-labelledby="setupTitle"><div><p class="eyebrow">ADMIN BEÁLLÍTÁS</p><h2 id="setupTitle">OAuth-alkalmazások</h2><p>A kliensazonosítók és titkok kizárólag a Worker titkos konfigurációjában tárolhatók. Ezen a felületen token vagy secret soha nem jelenik meg.</p></div><ul>
       <li><strong>Twitch</strong><code>TWITCH_CLIENT_ID</code><code>TWITCH_CLIENT_SECRET</code><code>TWITCH_TOKEN_ENCRYPTION_KEY</code></li>
       <li><strong>YouTube</strong><code>YOUTUBE_CLIENT_ID</code><code>YOUTUBE_CLIENT_SECRET</code></li>

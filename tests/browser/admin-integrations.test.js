@@ -98,10 +98,30 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.evaluate(networkStub);
   await page.addScriptTag({ path: jsPath });
   await page.getByRole("heading", { level: 1, name: "Integrációk" }).waitFor();
+  const providerTabs = page.getByRole("tab");
+  assert.equal(await providerTabs.count(), 3, "all three providers are switchable in one integrations center");
+  assert.equal(await page.locator("#twitch-tab").getAttribute("aria-selected"), "true");
+  assert.equal(await page.locator("#twitch-panel").isVisible(), true);
+  assert.equal(await page.locator("#youtube-panel").isVisible(), false);
+  await page.locator("#twitch-tab").focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.locator("#youtube-tab").getAttribute("aria-selected"), "true", "arrow keys move the selected provider tab");
+  assert.equal(await page.locator("#youtube-panel").isVisible(), true);
+  await page.keyboard.press("End");
+  assert.equal(await page.locator("#tiktok-tab").getAttribute("aria-selected"), "true", "End moves to the final provider tab");
+  await page.keyboard.press("Home");
+  assert.equal(await page.locator("#twitch-tab").getAttribute("aria-selected"), "true", "Home returns to the first provider tab");
+  await page.getByRole("textbox", { name: "Menetrend adáscíme" }).fill("Függő Twitch-vázlat");
+  await page.locator("#youtube-tab").click();
+  assert.equal(await page.getByRole("heading", { level: 2, name: "YouTube" }).isVisible(), true);
+  await page.locator("#tiktok-tab").click();
+  assert.equal(await page.getByRole("heading", { level: 2, name: "TikTok" }).isVisible(), true);
+  await page.locator("#twitch-tab").click();
+  assert.equal(await page.getByRole("textbox", { name: "Menetrend adáscíme" }).inputValue(), "Függő Twitch-vázlat", "switching providers preserves in-progress form input");
   await page.getByRole("heading", { level: 3, name: "Twitch-menetrend kezelése" }).waitFor();
   await page.getByRole("heading", { level: 3, name: "Élő adás beállításai" }).waitFor();
   await page.getByText("A tokenértékeket a felület nem kapja meg.").waitFor();
-  assert.equal(await page.getByRole("heading", { level: 2, name: "YouTube" }).count(), 1);
+  assert.equal(await page.locator("#youtube-panel h2").count(), 1, "the inactive provider panel remains mounted while hidden");
   assert.equal(await page.getByText("Kért OAuth-jogosultságok", { exact: true }).count(), 2);
   assert.equal(await page.locator('a[href="/api/integrations/youtube/connect"]').count(), 0, "missing credentials disable OAuth");
   assert.equal(await page.locator('a[href="/api/integrations/tiktok/connect"]').count(), 0, "uninstalled schema disables OAuth without a false connected state");
@@ -367,8 +387,8 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.match(retryMessage, /Twitch OAuth-végpontot/u, "a failed app-token renewal is attributed to OAuth");
   assert.doesNotMatch(retryMessage, /Twitch Helix API-tól/u, "an OAuth renewal outage is not misattributed to the Helix transport");
 
-  assert.match(await page.locator("#providers").innerText(), /Tárolásra vár/);
-  assert.match(await page.locator("#providers").innerText(), /INTEGRATIONS_TOKEN_ENCRYPTION_KEY/);
+  assert.match(await page.locator("#tiktok-panel").innerText(), /Tárolásra vár/);
+  assert.match(await page.locator("#youtube-panel").innerText(), /INTEGRATIONS_TOKEN_ENCRYPTION_KEY/);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
   await page.evaluate(() => {
@@ -410,4 +430,11 @@ test("the integrations admin center scopes actions, status and provider errors w
 
   await page.setViewportSize({ width: 390, height: 844 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "the provider center is usable on a phone-width viewport");
+  assert.equal(await page.locator("#providerTabs").evaluate(node => node.scrollWidth <= node.clientWidth), true, "provider tabs wrap without horizontal scrolling on a phone");
+  assert.equal(await page.locator("#providerTabs").getAttribute("aria-orientation"), "vertical", "the mobile tablist exposes its stacked orientation");
+  await page.locator("#twitch-tab").focus();
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await page.locator("#youtube-tab").getAttribute("aria-selected"), "true", "mobile vertical tabs use ArrowDown and ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  assert.equal(await page.locator("#twitch-tab").getAttribute("aria-selected"), "true");
 });

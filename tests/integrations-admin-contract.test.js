@@ -81,8 +81,12 @@ test("the integrations center is a protected admin entry with all provider actio
 });
 
 test("the admin surface discloses requested and granted scopes without rendering or requesting token values", () => {
-  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261204-twitch-schedule-admin-3" defer><\/script>/,
-    "the Twitch schedule controls must bypass the stale Admin script URL from the last release");
+  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261204-integrations-provider-tabs-1" defer><\/script>/,
+    "the provider tab interaction must bypass the stale Admin script URL from the last release");
+  assert.match(page, /id="providerTabs" class="provider-tabs" role="tablist" aria-label="Platformintegrációk"/);
+  assert.match(ui, /setAttribute\("aria-selected", String\(selected\)\)/);
+  assert.match(ui, /const nextKey = tablist\.getAttribute\("aria-orientation"\) === "vertical" \? "ArrowDown" : "ArrowRight"/);
+  assert.match(ui, /setAttribute\("aria-orientation", compactTabs\.matches \? "vertical" : "horizontal"\)/);
   for (const id of ["twitch", "youtube", "tiktok"]) assert.match(page, new RegExp(`id="${id}Redirect"`));
   assert.match(page, /TWITCH_CLIENT_SECRET/);
   assert.match(page, /YOUTUBE_CLIENT_SECRET/);

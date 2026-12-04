@@ -1,8 +1,14 @@
 (() => {
   const $ = (selector) => document.querySelector(selector);
   const grid = $("#providers");
+  const tablist = $("#providerTabs");
   const status = $("#overviewStatus");
   const notice = $("#notice");
+  let activeProvider = null;
+  const compactTabs = matchMedia("(max-width: 620px)");
+  const syncTabOrientation = () => tablist.setAttribute("aria-orientation", compactTabs.matches ? "vertical" : "horizontal");
+  syncTabOrientation();
+  compactTabs.addEventListener("change", syncTabOrientation);
   const labels = {
     twitch: { name: "Twitch", icon: "T", permissions: "Adásrend, élő adás, élő és VOD-klipkészítés, valamint statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · clips:edit · channel:manage:clips · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
     youtube: { name: "YouTube", icon: "▶", permissions: "Csatorna és tartalom csak olvasásra", value: "youtube.readonly" },
@@ -143,6 +149,85 @@
       renderTwitchInsights(card, granted.includes("clips:edit"), granted.includes("channel:manage:clips"));
     }
     return card;
+  }
+
+  function getProviderStatus(provider, configured, schemaReady, connection) {
+    const connected = Boolean(connection?.connected);
+    if (provider === "twitch" && connected) {
+      const expiresAt = Date.parse(connection?.accessTokenExpiresAt || "");
+      if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) return "Újraengedélyezés szükséges";
+    }
+    if (connected) return "Kapcsolva";
+    if (!schemaReady && provider !== "twitch") return "Tárolásra vár";
+    if (!configured) return "Beállításra vár";
+    return "Nincs kapcsolat";
+  }
+
+  function renderProviderTabs(entries) {
+    tablist.replaceChildren();
+    grid.replaceChildren();
+    const controls = [];
+    const panels = [];
+    entries.forEach(({ provider, configured, schemaReady, connection, requestedScopes }) => {
+      const definition = labels[provider];
+      const tab = element("button", "provider-tab");
+      tab.type = "button";
+      tab.id = `${provider}-tab`;
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", `${provider}-panel`);
+      tab.setAttribute("aria-selected", "false");
+      tab.tabIndex = -1;
+      const icon = element("span", "provider-tab-icon", definition.icon);
+      icon.setAttribute("aria-hidden", "true");
+      const name = element("span", "provider-tab-name", definition.name);
+      const providerStatus = getProviderStatus(provider, configured, schemaReady, connection);
+      const state = element("span", "provider-tab-state", providerStatus);
+      state.setAttribute("aria-hidden", "true");
+      tab.setAttribute("aria-label", `${definition.name}: ${providerStatus}`);
+      tab.append(icon, name, state);
+
+      const panel = element("section", "provider-panel");
+      panel.id = `${provider}-panel`;
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tab.id);
+      panel.tabIndex = 0;
+      panel.hidden = true;
+      panel.append(renderProvider(provider, configured, schemaReady, connection, requestedScopes));
+
+      controls.push(tab);
+      panels.push(panel);
+      tablist.append(tab);
+      grid.append(panel);
+    });
+    const activate = (index, focus = false) => {
+      controls.forEach((tab, current) => {
+        const selected = current === index;
+        tab.setAttribute("aria-selected", String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        panels[current].hidden = !selected;
+      });
+      activeProvider = entries[index]?.provider || null;
+      if (focus) controls[index]?.focus();
+    };
+    controls.forEach((tab, index) => {
+      tab.addEventListener("click", () => activate(index));
+      tab.addEventListener("keydown", (event) => {
+        let next = index;
+        const nextKey = tablist.getAttribute("aria-orientation") === "vertical" ? "ArrowDown" : "ArrowRight";
+        const previousKey = tablist.getAttribute("aria-orientation") === "vertical" ? "ArrowUp" : "ArrowLeft";
+        if (event.key === nextKey) next = (index + 1) % controls.length;
+        else if (event.key === previousKey) next = (index - 1 + controls.length) % controls.length;
+        else if (event.key === "Home") next = 0;
+        else if (event.key === "End") next = controls.length - 1;
+        else return;
+        event.preventDefault();
+        activate(next, true);
+      });
+    });
+    if (!entries.length) return;
+    const queryProvider = new URLSearchParams(location.search).get("provider");
+    const preferredProvider = [activeProvider, queryProvider, "twitch"].find((candidate) => entries.some((entry) => entry.provider === candidate));
+    activate(entries.findIndex((entry) => entry.provider === preferredProvider));
   }
 
   function renderTwitchSchedule(card, canManageSchedule) {
@@ -1023,13 +1108,16 @@
   async function load() {
     status.textContent = "Kapcsolatok ellenőrzése…";
     grid.replaceChildren();
+    tablist.replaceChildren();
     try {
       const overview = await api("/api/integrations");
       const list = Array.isArray(overview.providers) ? overview.providers : [];
+      const entries = [];
       for (const provider of ["twitch", "youtube", "tiktok"]) {
         const row = list.find((item) => item.provider === provider);
-        if (row) grid.append(renderProvider(provider, Boolean(row.configured), provider === "twitch" || overview.schemaReady !== false, row.connection, row.requestedScopes));
+        if (row) entries.push({ provider, configured: Boolean(row.configured), schemaReady: provider === "twitch" || overview.schemaReady !== false, connection: row.connection, requestedScopes: row.requestedScopes });
       }
+      renderProviderTabs(entries);
       if (params.get("provider") === "twitch" && params.get("status") === "connected") {
         const twitch = list.find((item) => item.provider === "twitch");
         const scopes = Array.isArray(twitch?.connection?.scopes) ? twitch.connection.scopes : [];
