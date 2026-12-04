@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204085050-31507efc",
+  "task": "INT-007_Twitch_owner_postrelease_data_acceptance",
+  "trigger": "manual",
+  "started_at": "2026-12-04T08:50:50.751Z",
+  "finished_at": "2026-12-04T08:51:54.158Z",
+  "wall_seconds": 63,
+  "paused_seconds": 0,
+  "measured_seconds": 63,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Recorded owner screenshot confirming Twitch API metrics now return; live/VOD emptiness is an ordinary data state; overall INT-007 remains open.",
+  "evidence": [
+    "docs/evidence/twitch-redirect-diagnostics-2026-12-04.json"
+  ],
+  "checks": "plan 17/17; traceability 396/396; canonical plan; active point 77.44.7.D open; JSON; diff check",
+  "started_revision": "ab0237f14b1aff35de3608ceb7a5b7d6649c0ebd",
+  "finished_revision": "ab0237f14b1aff35de3608ceb7a5b7d6649c0ebd",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
