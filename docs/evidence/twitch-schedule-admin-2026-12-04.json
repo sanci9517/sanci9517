@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-04T15:04:00Z",
+  "requirement": "INT-007 Twitch admin insights / channel schedule management",
+  "planCursor": "77.44.7.D",
+  "status": "implemented_locally_release_pending",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "baseCommit": "84676addc0ce59a505233bf3afbbc0ea74103060",
+  "feature": {
+    "admin": [
+      "Read and cursor-page upcoming schedule segments and Vacation Mode state.",
+      "Create one-off and weekly recurring segments with title, start, duration, and optional category.",
+      "Search Twitch categories without requiring the separate channel:manage:broadcast write scope.",
+      "Edit title, duration, category, and future one-off start time.",
+      "Cancel one-off segments and the next due recurring occurrence with explicit acknowledgement.",
+      "Delete an item with a recurring-series warning and enable/disable Vacation Mode."
+    ],
+    "route": "Site-admin-only /api/integrations/twitch/schedule and /schedule-vacation; reads use the existing site-owned Twitch user token; writes require the exact persisted channel:manage:schedule scope and same-origin Origin.",
+    "safety": [
+      "Server re-reads a selected segment from Twitch by broadcaster ID and segment ID before rescheduling or cancellation.",
+      "The server refuses start-time changes for recurring or already-started segments.",
+      "A recurring cancellation requires an explicit confirmation field and the UI explains that Twitch cancels the next due occurrence, not necessarily the displayed future occurrence.",
+      "Base64 and Base64URL opaque IDs preserve +, /, _, -, and = padding and are encoded through URLSearchParams.",
+      "Unknown write outcomes are never retried automatically; controls remain locked until a safe schedule refresh.",
+      "Audit records store action and bounded metadata only, not schedule titles or token material.",
+      "No D1 schema/migration, R2 operation, OAuth scope change, or new dependency."
+    ],
+    "providerDocs": [
+      "https://dev.twitch.tv/docs/api/reference/schedule",
+      "https://dev.twitch.tv/docs/api/schedule/",
+      "https://dev.twitch.tv/docs/authentication/scopes/"
+    ]
+  },
+  "checks": {
+    "focusedScheduleUnitRouteContract": "PASS: 3 test files; schedule helper 4 assertions groups, route and admin contract included.",
+    "testIntegrations": "PASS: 108/108 unit and route tests across 17 files, followed by browser step.",
+    "adminBrowser": "PASS: tests/browser/admin-integrations.test.js 1/1 on exact current local source outside restricted browser sandbox.",
+    "typecheck": "PASS: npm run typecheck.",
+    "adminScriptParse": "PASS: node --check public/admin-integrations.js.",
+    "plan": "PASS: check-canonical-plan.py; plan-contract 17/17; feature-traceability 396/396; active point audit reports 77.44 / WEB-011 -> 77.44.7.D and NOT_CERTIFIED.",
+    "migrationSafetyGate": "PASS: npm run test:web013:migration-gate.",
+    "wranglerDryRun": "PASS: npm run deploy:safe -- --dry-run; Wrangler 4.130.0; 388 assets; 927.41 KiB total, gzip 221.08 KiB; deployed=false; exit 0. Wrangler reported a non-blocking read-only log-directory EROFS warning.",
+    "gitDiffCheck": "PASS at the final validation before evidence-only edits."
+  },
+  "productionD1Preflight": {
+    "provider": "Cloudflare D1 API",
+    "database": "sanci9517-db",
+    "mode": "SELECT-only",
+    "queries": [
+      "SELECT name FROM d1_migrations ORDER BY name DESC LIMIT 10",
+      "SELECT type,name FROM sqlite_master WHERE type IN ('table','index') AND name IN ('site_twitch_connections','audit_log') ORDER BY type,name"
+    ],
+    "results": [
+      { "rowsRead": 10, "rowsWritten": 0, "changes": 0, "changedDb": false },
+      { "rowsRead": 189, "rowsWritten": 0, "changes": 0, "changedDb": false }
+    ],
+    "schemaChangeRequired": false
+  },
+  "productionBeforeRelease": {
+    "latestObservedDeployment": "92c30535-6c6e-46e5-95d8-4a1920f91175",
+    "workerVersion": "8416b17d-9384-4c92-8c9f-3905624bd29d",
+    "trafficPercent": 100,
+    "observedAt": "2026-12-04T14:02:43Z",
+    "note": "This is the Worker version before the current schedule-management code; the new feature is not represented by this deployment."
+  },
+  "release": {
+    "push": "PENDING",
+    "githubExactShaWorkflows": "PENDING",
+    "workerDeployment": "PENDING",
+    "productionHealthAndChangedAssetHash": "PENDING"
+  },
+  "acceptance": {
+    "INT-007": "PARTIAL: this is a schedule-management feature slice, not all Twitch functionality.",
+    "77.44.7.D": "OPEN / NOT CERTIFIED",
+    "D-06": "OPEN / NOT CERTIFIED",
+    "fullEditor": "OPEN / NOT CERTIFIED",
+    "savePublish": "Unchanged; Save and Publish remain separate."
+  },
+  "cost": "No paid dependency, usage upgrade, D1 write/migration, or R2 operation. GitHub exact-SHA workflow status and production Worker deployment are pending."
+}

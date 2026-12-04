@@ -16,7 +16,7 @@ SOURCES = {
  'EDT': ['public/editor-v2/index.html','public/editor-v2/editor-refresh.css','public/editor-v2/action-help.css','public/editor-v2/workspace-appearance.css','public/editor-v2/app.js','public/editor-v2/ui/canvas-pan.js','public/editor-v2/ui/action-icons.js','public/editor-v2/ui/action-catalog.js','public/editor-v2/ui/action-help.js','public/editor-v2/ui/palette-preferences.js','public/editor-v2/ui/workspace-appearance.js','public/editor-v2/ui/workspace-dock-tree.js','public/editor-v2/ui/workspace-dock-renderer.js','public/editor-v2/ui/shell.js','public/editor-v2/core/schema.js','public/editor-v2/core/validation.js','public/editor-v2/core/commands.js','public/editor-v2/core/property-registry.js','public/editor-v2/ui/property-controls.js','public/assets/page-renderer.js','src/core/editor-validation.ts','src/core/editor-publication.ts'],
  'DSN': ['src/core/site-presentation.ts','src/routes/admin/presentation.ts','public/assets/admin-design.js','public/editor-v2/core/design-tokens.js'],
  'RES': ['src/routes/admin/media.ts','public/admin-media.html','public/assets/admin-media.js','public/assets/admin-media-organization.js','public/editor-v2/ui/element-content-controls.js','src/core/media-retention-policy.js'],
- 'INT': ['src/routes/integrations/twitch.ts','src/core/twitch-oauth.ts','src/core/twitch-site-ownership.ts','src/core/schedule/twitch-adapter.ts'],
+ 'INT': ['src/routes/integrations/twitch.ts','src/core/twitch-oauth.ts','src/core/twitch-site-ownership.ts','src/core/schedule/twitch-adapter.ts','src/core/twitch-channel-schedule.ts'],
  'SCH': ['src/routes/admin/schedule.ts','src/core/schedule-read.ts','src/core/schedule/twitch-sync.ts','public/editor-v2/core/schedule-schema.js'],
  'SEC': ['src/core/auth/require-auth.ts','src/core/auth/site-access.ts','src/core/auth/admin-tenant-gate.ts','src/core/twitch-oauth.ts','src/core/audit.ts'],
  'OPS': ['src/routes/health.ts','src/routes/db-health.ts','scripts/web013-migration-safety-gate.mjs','scripts/d1/ledger-reconciliation.py'],
@@ -44,7 +44,7 @@ SOCIAL_INTEGRATION_SOURCES = [
  'public/admin-home.html','public/editor-v2/index.html','public/editor-v2/app.js',
  'public/editor-v2/ui/action-catalog.js','public/editor-v2/ui/action-help.js','public/editor-v2/ui/shell.js',
  'src/core/integration-crypto.ts','src/core/social-integrations.ts','src/core/twitch-insights.ts','src/core/twitch-broadcast.ts','src/core/twitch-clips.ts',
- 'src/routes/integrations/social.ts','src/core/auth/admin-tenant-gate.ts','src/index.ts',
+ 'src/routes/integrations/social.ts','src/core/twitch-channel-schedule.ts','src/core/auth/admin-tenant-gate.ts','src/index.ts',
  'src/types/env.ts','scripts/pending/0035_social_provider_integrations.sql','scripts/pending/0036_site_twitch_connections.sql',
  'scripts/d1/review-only-candidates.json','scripts/web013-migration-safety-gate.mjs'
 ]
@@ -52,7 +52,7 @@ SOCIAL_INTEGRATION_TESTS = [
  'tests/integration-crypto.test.js','tests/social-provider-integrations.test.js',
  'tests/social-provider-migration-release.test.js','tests/twitch-site-migration-release.test.js','tests/integrations-admin-contract.test.js',
  'tests/twitch-insights.test.js','tests/twitch-insights-route.test.js','tests/twitch-oauth.test.js','tests/twitch-site-ownership.test.js',
- 'tests/twitch-clips.test.js','tests/twitch-broadcast.test.js','tests/twitch-broadcast-route.test.js',
+ 'tests/twitch-clips.test.js','tests/twitch-channel-schedule.test.js','tests/twitch-broadcast.test.js','tests/twitch-broadcast-route.test.js',
  'tests/browser/admin-integrations.test.js','tests/admin-home-contract.test.js'
 ]
 # Narrow references for requirements whose evidence is outside their module shell.

@@ -20,12 +20,12 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(worker, /"\/admin-integrations\.html"/);
   assert.match(worker, /pathname === "\/api\/integrations"/);
   assert.match(worker, /twitch\|youtube\|tiktok/);
-  assert.match(worker, /connect\|callback\|connection\|validation\|disconnect\|insights\|broadcast\|categories\|markers\|clips\|vod-clips/);
+  assert.match(worker, /connect\|callback\|connection\|validation\|disconnect\|insights\|broadcast\|categories\|markers\|clips\|vod-clips\|schedule\|schedule-vacation/);
   assert.match(gate, /pathname === "\/admin\/integrations"\) return "admin"/);
   assert.match(gate, /pathname === "\/api\/integrations" \|\| pathname\.startsWith\("\/api\/integrations\/"\)\) return "admin"/);
   assert.match(route, /const sameOrigin = \(request: Request\): boolean => request\.headers\.get\("origin"\) === new URL\(request\.url\)\.origin/u);
-  assert.equal((route.match(/if \(!sameOrigin\(request\)\) return error\("CSRF_ORIGIN_INVALID", 403\)/g) || []).length, 6,
-    "validation, disconnect, broadcaster updates, marker creation and both clip creation routes require exact-origin protection");
+  assert.equal((route.match(/if \(!sameOrigin\(request\)\) return error\("CSRF_ORIGIN_INVALID", 403\)/g) || []).length, 7,
+    "validation, disconnect, broadcaster updates, marker, schedule and clip creation require exact-origin protection");
   assert.match(route, /callbackRedirect\(request, provider, "invalid"\)/);
   assert.match(route, /INTEGRATION_SCOPES_INSUFFICIENT[^\n]*"scope"/);
   assert.match(route, /TWITCH_FOLLOWER_READ_SCOPE/);
@@ -37,6 +37,13 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(route, /createTwitchStreamMarker/);
   assert.match(route, /createTwitchClip/);
   assert.match(route, /createTwitchVodClip/);
+  assert.match(route, /readTwitchChannelSchedule/);
+  assert.match(route, /createTwitchScheduleSegment/);
+  assert.match(route, /updateTwitchScheduleSegment/);
+  assert.match(route, /deleteTwitchScheduleSegment/);
+  assert.match(route, /updateTwitchScheduleVacation/);
+  assert.match(ui, /Twitch-menetrend kezelése/);
+  assert.match(ui, /Hetente ismétlődő adás/);
   assert.match(route, /TWITCH_CLIP_FROM_VOD_SCOPE/);
   assert.match(twitchOauth, /TWITCH_CLIP_FROM_VOD_SCOPE/);
   assert.match(route, /integration\.twitch\.vod_clip\.create_requested/);
@@ -74,8 +81,8 @@ test("the integrations center is a protected admin entry with all provider actio
 });
 
 test("the admin surface discloses requested and granted scopes without rendering or requesting token values", () => {
-  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261204-twitch-vod-clip-create-1" defer><\/script>/,
-    "the Twitch VOD clip controls must bypass the stale Admin script URL from the last release");
+  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261204-twitch-schedule-admin-3" defer><\/script>/,
+    "the Twitch schedule controls must bypass the stale Admin script URL from the last release");
   for (const id of ["twitch", "youtube", "tiktok"]) assert.match(page, new RegExp(`id="${id}Redirect"`));
   assert.match(page, /TWITCH_CLIENT_SECRET/);
   assert.match(page, /YOUTUBE_CLIENT_SECRET/);

@@ -17,6 +17,11 @@ test("the integrations admin center scopes actions, status and provider errors w
   const networkStub = `
     window.__integrationCalls = [];
     window.__clipCalls = 0;
+    window.__scheduleWrites = [];
+    window.__schedulePayload = { segments: [
+      { id: 'weekly-123', startAt: '2026-12-05T18:00:00.000Z', endAt: '2026-12-05T20:00:00.000Z', title: 'Heti stream', canceledUntil: null, categoryId: '509658', categoryName: 'Just Chatting', isRecurring: true },
+      { id: 'once-456', startAt: '2026-12-07T18:00:00.000Z', endAt: '2026-12-07T20:00:00.000Z', title: 'Egyedi adás', canceledUntil: null, categoryId: null, categoryName: null, isRecurring: false }
+    ], vacation: null, hasMore: true, cursor: 'opaque-page-token' };
     window.__insightsPayload = {
       freshness: 'fresh', observedAt: '2026-12-03T03:00:00.000Z',
       diagnostics: { status: 'ok', attemptedAt: '2026-12-03T03:00:00.000Z', appAuth: 'ready', appAuthFailureDetail: null, metrics: { live: 'live', videos: 'available', clips: 'available', followers: 'permission_required', subscriptions: 'permission_required', goals: 'permission_required' } },
@@ -39,6 +44,25 @@ test("the integrations admin center scopes actions, status and provider errors w
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
       if (url.pathname === '/api/integrations/twitch/broadcast' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { channel: { title: 'Current title', categoryId: '509658', categoryName: 'Just Chatting', tags: ['Gaming', 'Árvíztűrő'] } } });
+      if (url.pathname === '/api/integrations/twitch/schedule' && (init.method || 'GET') === 'GET') {
+        if (url.searchParams.get('cursor')) return json({ ok: true, data: { schedule: { segments: [{ id: 'next-123', startAt: '2026-12-06T18:00:00.000Z', endAt: '2026-12-06T20:00:00.000Z', title: 'Következő heti adás', canceledUntil: null, categoryId: null, categoryName: null, isRecurring: true }], vacation: null, hasMore: false, cursor: null } } });
+        return json({ ok: true, data: { schedule: window.__schedulePayload } });
+      }
+      if (url.pathname === '/api/integrations/twitch/schedule' && ['POST', 'PATCH', 'DELETE'].includes(init.method)) {
+        const request = JSON.parse(init.body);
+        window.__scheduleWrites.push({ method: init.method, request, origin: init.headers?.Origin || null });
+        if (window.__failScheduleWrite) return json({ ok: false, error: { code: 'TWITCH_SCHEDULE_RESULT_UNCONFIRMED' } }, 502);
+        if (init.method === 'POST') window.__schedulePayload.segments.push({ id: 'created-456', startAt: request.startAt, endAt: new Date(Date.parse(request.startAt) + request.duration * 60000).toISOString(), title: request.title || 'Cím nélküli Twitch-adás', canceledUntil: null, categoryId: request.categoryId || null, categoryName: request.categoryId ? 'Just Chatting' : null, isRecurring: request.isRecurring });
+        if (init.method === 'PATCH') window.__schedulePayload.segments = window.__schedulePayload.segments.map(item => item.id === request.segmentId ? { ...item, title: request.title ?? item.title, startAt: request.startAt || item.startAt, categoryId: request.categoryId === null ? null : request.categoryId || item.categoryId, categoryName: request.categoryId === null ? null : item.categoryName, canceledUntil: request.isCanceled ? item.endAt : item.canceledUntil, endAt: new Date(Date.parse(request.startAt || item.startAt) + (request.duration || Math.round((Date.parse(item.endAt) - Date.parse(item.startAt)) / 60000)) * 60000).toISOString() } : item);
+        if (init.method === 'DELETE') window.__schedulePayload.segments = window.__schedulePayload.segments.filter(item => item.id !== request.segmentId);
+        return json({ ok: true, data: { updated: true } });
+      }
+      if (url.pathname === '/api/integrations/twitch/schedule-vacation' && init.method === 'POST') {
+        const request = JSON.parse(init.body);
+        window.__scheduleWrites.push({ method: 'VACATION', request, origin: init.headers?.Origin || null });
+        window.__schedulePayload.vacation = request.enabled ? { startAt: request.startAt, endAt: request.endAt, timezone: request.timezone } : null;
+        return json({ ok: true, data: { vacationUpdated: request.enabled } });
+      }
       if (url.pathname === '/api/integrations/twitch/categories' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { items: [{ id: '509658', name: '<img src=x onerror=alert(1)> Just Chatting' }] } });
       if (url.pathname === '/api/integrations/twitch/broadcast' && init.method === 'POST') return json({ ok: true, data: { updated: Object.keys(JSON.parse(init.body)) } });
       if (url.pathname === '/api/integrations/twitch/markers' && init.method === 'POST') {
@@ -74,6 +98,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.evaluate(networkStub);
   await page.addScriptTag({ path: jsPath });
   await page.getByRole("heading", { level: 1, name: "Integrációk" }).waitFor();
+  await page.getByRole("heading", { level: 3, name: "Twitch-menetrend kezelése" }).waitFor();
   await page.getByRole("heading", { level: 3, name: "Élő adás beállításai" }).waitFor();
   await page.getByText("A tokenértékeket a felület nem kapja meg.").waitFor();
   assert.equal(await page.getByRole("heading", { level: 2, name: "YouTube" }).count(), 1);
@@ -83,6 +108,66 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.getByRole("link", { name: "Twitch-statisztikák engedélyezése" }).innerText(), "Twitch-statisztikák engedélyezése", "re-consent grants missing read scopes without disconnecting the account");
   assert.equal(await page.getByRole("link", { name: "Twitch klipkészítés engedélyezése" }).count(), 0, "clip controls appear only after clips:edit consent");
   assert.equal(await page.getByRole("textbox", { name: "Élő adás címe" }).inputValue(), "Current title");
+  await page.getByText("Heti stream", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "További Twitch-menetrend betöltése" }).waitFor();
+  await page.getByText(/teljes heti ismétlődő sorozatra hat/u).waitFor();
+  const futureTime = await page.evaluate(() => { const date = new Date(Date.now() + 48 * 60 * 60 * 1000); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); });
+  await page.getByRole("textbox", { name: "Menetrend kezdési időpontja" }).fill(futureTime);
+  await page.getByRole("textbox", { name: "Menetrend adáscíme" }).fill("Következő stream");
+  await page.getByRole("searchbox", { name: "Menetrend kategóriakeresés" }).fill("Just Chatting");
+  await page.getByRole("button", { name: "Twitch-kategóriák keresése" }).click();
+  const scheduleCategory = page.getByRole("combobox", { name: "Menetrend kategóriatalálatok" });
+  await scheduleCategory.locator('option[value="509658"]').waitFor({ state: "attached" });
+  await scheduleCategory.selectOption("509658");
+  assert.equal(await page.getByRole("textbox", { name: "Menetrend Twitch-kategória azonosítója" }).inputValue(), "509658");
+  await page.getByRole("button", { name: "Menetrend elem létrehozása" }).click();
+  await page.getByText("A menetrend elemet elküldtük a Twitchnek.").waitFor();
+  const createdSchedule = await page.evaluate(() => window.__scheduleWrites.find(item => item.method === "POST"));
+  assert.equal(createdSchedule.origin, "https://creator.example.test");
+  assert.deepEqual({ ...createdSchedule.request, startAt: "future" }, { startAt: "future", timezone: await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Budapest"), duration: 120, isRecurring: false, title: "Következő stream", categoryId: "509658" });
+  assert.doesNotMatch(JSON.stringify(createdSchedule), /broadcasterId|broadcaster_id|accessToken/u);
+  await page.getByRole("textbox", { name: "Menetrend adáscímének módosítása" }).first().fill("Heti stream frissítve");
+  await page.getByRole("textbox", { name: "Menetrend Twitch-kategóriájának módosítása" }).first().fill("12345");
+  await page.getByRole("button", { name: "Menetrend elem mentése" }).first().click();
+  assert.ok(dialogs.some(message => /teljes heti ismétlődő sorozatra hat/u.test(message)), "editing a recurring Twitch segment requires acknowledgement");
+  const schedulePatch = await page.evaluate(() => window.__scheduleWrites.find(item => item.method === "PATCH"));
+  assert.equal(schedulePatch.request.categoryId, "12345", "the Admin can edit the scheduled category without broadening the Twitch scope");
+  const oneOffRow = page.locator("article.schedule-segment").filter({ hasText: "Egyedi adás" });
+  await oneOffRow.getByRole("textbox", { name: "Menetrend új kezdési időpontja" }).fill(futureTime);
+  await oneOffRow.getByRole("button", { name: "Menetrend elem mentése" }).click();
+  const reschedule = await page.evaluate(() => window.__scheduleWrites.filter(item => item.method === "PATCH").at(-1));
+  assert.equal(reschedule.request.segmentId, "once-456");
+  assert.equal(reschedule.request.startAt, new Date(futureTime).toISOString());
+  assert.ok(reschedule.request.timezone, "the one-off reschedule sends the browser's IANA timezone");
+  await page.getByRole("button", { name: "Következő heti alkalom lemondása" }).first().click();
+  const cancel = await page.evaluate(() => window.__scheduleWrites.filter(item => item.method === "PATCH").at(-1));
+  assert.deepEqual(cancel.request, { segmentId: "weekly-123", isCanceled: true, confirmNextOccurrenceCancellation: true });
+  assert.ok(dialogs.some(message => /következő esedékes alkalmat mondja le/u.test(message)), "the UI explains Twitch's recurring-occurrence behavior before cancellation");
+  assert.equal(await page.getByRole("button", { name: "Következő heti alkalom lemondása" }).first().isDisabled(), true,
+    "a canceled schedule occurrence stays unavailable after the mutation refreshes the button states");
+  await page.getByRole("button", { name: "További Twitch-menetrend betöltése" }).click();
+  await page.getByText("Következő heti adás", { exact: true }).waitFor();
+  const nextPageCall = await page.evaluate(() => window.__integrationCalls.find(call => call.path === "/api/integrations/twitch/schedule" && call.query.includes("cursor=")));
+  assert.match(nextPageCall.query, /cursor=opaque-page-token/u);
+  await page.getByRole("button", { name: "Menetrend elem törlése" }).first().click();
+  assert.ok(dialogs.some(message => /teljes heti ismétlődő sorozatot törli/u.test(message)), "deleting a recurring Twitch segment explains whole-series deletion");
+  const deleteSchedule = await page.evaluate(() => window.__scheduleWrites.find(item => item.method === "DELETE"));
+  assert.deepEqual(deleteSchedule.request, { segmentId: "weekly-123", confirmSeriesDeletion: true });
+  await page.getByRole("button", { name: "Távollét beállítása" }).click();
+  await page.getByText(/Távollét aktív/u).waitFor();
+  await page.getByRole("button", { name: "Távollét törlése" }).click();
+  const vacationWrites = await page.evaluate(() => window.__scheduleWrites.filter(item => item.method === "VACATION"));
+  assert.equal(vacationWrites.length, 2);
+  assert.equal(vacationWrites[0].request.enabled, true);
+  assert.deepEqual(vacationWrites[1].request, { enabled: false });
+  await page.evaluate(() => { window.__failScheduleWrite = true; });
+  await page.getByRole("button", { name: "Menetrend elem létrehozása" }).click();
+  await page.getByText(/Nem ismételjük meg automatikusan/u).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Menetrend elem létrehozása" }).isDisabled(), true,
+    "an unconfirmed schedule mutation stays locked until a safe GET refresh");
+  await page.getByRole("button", { name: "Twitch-menetrend frissítése" }).click();
+  await page.getByText("A Twitch-menetrend betöltve.").waitFor();
+  assert.equal(await page.getByRole("button", { name: "Menetrend elem létrehozása" }).isDisabled(), false);
   await page.getByRole("textbox", { name: "Élő adás címe" }).fill("   ");
   await page.getByRole("button", { name: "Cím mentése" }).click();
   await page.getByText("A Twitch nem enged üres adáscímet. Adj meg legalább egy látható karaktert.").waitFor();
@@ -91,7 +176,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByRole("button", { name: "Cím mentése" }).click();
   await page.getByText("A Twitch elfogadta az adáscím frissítését.").waitFor();
   await page.getByRole("searchbox", { name: "Twitch-kategória keresése" }).fill("Just Chatting");
-  await page.getByRole("button", { name: "Keresés" }).click();
+  await page.getByRole("button", { name: "Keresés", exact: true }).click();
   const category = page.getByRole("combobox", { name: "Twitch-kategória kiválasztása" });
   await category.locator('option[value="509658"]').waitFor({ state: "attached" });
   assert.equal(await category.locator('option[value="509658"]').textContent(), "<img src=x onerror=alert(1)> Just Chatting");
@@ -111,7 +196,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByText("A Twitch streamcímkéi frissültek.").waitFor();
   await page.getByRole("textbox", { name: "Twitch streamcímkék" }).fill("");
   await page.getByRole("button", { name: "Streamcímkék mentése" }).click();
-  assert.deepEqual(dialogs, ["Eltávolítod az összes saját Twitch streamcímkét?"]);
+  assert.equal(dialogs.at(-1), "Eltávolítod az összes saját Twitch streamcímkét?");
   await page.getByText("A Twitch streamcímkéi eltávolítva.").waitFor();
   const broadcastWrites = await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/broadcast" && call.method === "POST"));
   assert.deepEqual(broadcastWrites.map(call => JSON.parse(call.body)), [{ title: "Current title" }, { categoryId: "509658" }, { categoryId: "0" }, { tags: ["Gaming", "Árvíztűrő"] }, { tags: [] }]);

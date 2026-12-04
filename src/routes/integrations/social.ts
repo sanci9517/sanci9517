@@ -7,6 +7,7 @@ import { getTwitchConnection, getValidTwitchAccessToken, revokeTwitchConnection 
 import { readTwitchBroadcastInfo, searchTwitchCategories, TWITCH_BROADCAST_MANAGE_SCOPE, updateTwitchBroadcast, normalizeTwitchBroadcastUpdate, createTwitchStreamMarker, normalizeTwitchStreamMarkerInput } from "../../core/twitch-broadcast.ts";
 import { createTwitchClip, createTwitchVodClip, normalizeTwitchClipInput, normalizeTwitchVodClipInput, TWITCH_CLIP_EDIT_SCOPE, TWITCH_CLIP_FROM_VOD_SCOPE } from "../../core/twitch-clips.ts";
 import { TWITCH_FOLLOWER_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, twitchInsightsReader } from "../../core/twitch-insights.ts";
+import { createTwitchScheduleSegment, deleteTwitchScheduleSegment, isValidTwitchScheduleSegmentId, normalizeTwitchScheduleCreate, normalizeTwitchScheduleUpdate, normalizeTwitchScheduleVacation, readTwitchChannelSchedule, TWITCH_SCHEDULE_MANAGE_SCOPE, updateTwitchScheduleSegment, updateTwitchScheduleVacation } from "../../core/twitch-channel-schedule.ts";
 import { error, ok } from "../../core/response.ts";
 import type { Env } from "../../types/env.ts";
 
@@ -240,6 +241,93 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       return error("TWITCH_VOD_CLIP_UNAVAILABLE", 502);
     }
   }
+  if (action === "schedule" || action === "schedule-vacation") {
+    if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
+    const authorizeSchedule = async (requireManageScope = false) => {
+      const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
+      if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
+      const connection = await getTwitchConnection(env, access.user.id, siteId);
+      if (!connection || connection.id !== owned.id || connection.status !== "connected") throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
+      if (requireManageScope && !safeScopes(connection.scopesJson).includes(TWITCH_SCHEDULE_MANAGE_SCOPE)) throw new Error("TWITCH_SCHEDULE_SCOPE_REQUIRED");
+      const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
+      return { connection, accessToken };
+    };
+    const mapScheduleFailure = (cause: unknown): Response => {
+      const code = cause instanceof Error ? cause.message : "TWITCH_SCHEDULE_UNAVAILABLE";
+      if (["INTEGRATION_CONNECTION_NOT_FOUND", "TWITCH_CONNECTION_NOT_FOUND"].includes(code)) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (code === "TWITCH_SCHEDULE_SCOPE_REQUIRED") return error(code, 403);
+      if (code === "TWITCH_SCHEDULE_FORBIDDEN") return error(code, 403);
+      if (code === "TWITCH_SCHEDULE_INVALID_REQUEST") return error(code, 400);
+      if (code === "TWITCH_SCHEDULE_NOT_FOUND") return error(code, 404);
+      if (code === "TWITCH_SCHEDULE_RECURRING_START_IMMUTABLE" || code === "TWITCH_SCHEDULE_STARTED" || code === "TWITCH_SCHEDULE_RECURRING_CANCEL_CONFIRM_REQUIRED") return error(code, 409);
+      if (code === "TWITCH_SCHEDULE_RATE_LIMITED") return error(code, 429);
+      if (["TWITCH_SCHEDULE_AUTHORIZATION_FAILED", "TWITCH_ACCESS_TOKEN_INVALID", "TWITCH_REAUTHORIZATION_REQUIRED"].includes(code)) return error("TWITCH_REAUTHORIZATION_REQUIRED", 401);
+      if (code === "TWITCH_SCHEDULE_RESULT_UNCONFIRMED") return error(code, 502);
+      if (code === "TWITCH_SCHEDULE_TIMEOUT") return error(code, 504);
+      return error(code === "TWITCH_SCHEDULE_INVALID_RESPONSE" ? code : "TWITCH_SCHEDULE_UNAVAILABLE", 502);
+    };
+    if (action === "schedule" && request.method === "GET") {
+      try {
+        const { connection, accessToken } = await authorizeSchedule();
+        const cursor = new URL(request.url).searchParams.get("cursor") ?? undefined;
+        if (cursor !== undefined && (cursor.length > 512 || /[\u0000-\u001f\u007f]/u.test(cursor))) return error("TWITCH_SCHEDULE_INVALID_REQUEST", 400);
+        return ok({ schedule: await readTwitchChannelSchedule({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, cursor }) });
+      } catch (cause) { return mapScheduleFailure(cause); }
+    }
+    if (action === "schedule-vacation" && request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
+    if (action === "schedule" && !["POST", "PATCH", "DELETE"].includes(request.method)) return error("METHOD_NOT_ALLOWED", 405);
+    if (!sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
+    const parsedBody = await readBoundedJson(request);
+    if (!parsedBody.ok) return parsedBody.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
+    if (action === "schedule-vacation") {
+      if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
+      const vacation = normalizeTwitchScheduleVacation(parsedBody.value);
+      if (!vacation) return error("TWITCH_SCHEDULE_INVALID_REQUEST", 400);
+      try {
+        const { connection, accessToken } = await authorizeSchedule(true);
+        await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.schedule.vacation_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { enabled: vacation.enabled })]);
+        await updateTwitchScheduleVacation({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, vacation });
+        return ok({ vacationUpdated: vacation.enabled });
+      } catch (cause) { return mapScheduleFailure(cause); }
+    }
+    if (request.method === "POST") {
+      const segment = normalizeTwitchScheduleCreate(parsedBody.value);
+      if (!segment) return error("TWITCH_SCHEDULE_INVALID_REQUEST", 400);
+      try {
+        const { connection, accessToken } = await authorizeSchedule(true);
+        await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.schedule.segment_create_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { recurring: segment.isRecurring, categoryProvided: Boolean(segment.categoryId) })]);
+        const created = await createTwitchScheduleSegment({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, segment });
+        return ok({ segment: created });
+      } catch (cause) { return mapScheduleFailure(cause); }
+    }
+    if (request.method === "PATCH") {
+      const update = normalizeTwitchScheduleUpdate(parsedBody.value);
+      if (!update) return error("TWITCH_SCHEDULE_INVALID_REQUEST", 400);
+      try {
+        const { connection, accessToken } = await authorizeSchedule(true);
+        const fields = ["title", "duration", "categoryId", "startAt", "isCanceled"].filter(field => field in update);
+        await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.schedule.segment_update_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { fields, seriesMayBeAffected: update.isCanceled === true })]);
+        await updateTwitchScheduleSegment({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, update });
+        return ok({ updated: fields });
+      } catch (cause) { return mapScheduleFailure(cause); }
+    }
+    if (request.method === "DELETE") {
+      const body = parsedBody.value;
+      if (!body || typeof body !== "object" || Array.isArray(body)) return error("TWITCH_SCHEDULE_INVALID_REQUEST", 400);
+      const record = body as Record<string, unknown>;
+      const segmentId = record.segmentId;
+      if (Object.keys(record).some(key => !["segmentId", "confirmSeriesDeletion"].includes(key)) || !isValidTwitchScheduleSegmentId(segmentId) || record.confirmSeriesDeletion !== true) {
+        return error("TWITCH_SCHEDULE_INVALID_REQUEST", 400);
+      }
+      try {
+        const { connection, accessToken } = await authorizeSchedule(true);
+        await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.schedule.segment_delete_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { seriesDeletionConfirmed: true })]);
+        await deleteTwitchScheduleSegment({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, segmentId });
+        return ok({ deleted: true });
+      } catch (cause) { return mapScheduleFailure(cause); }
+    }
+    return error("METHOD_NOT_ALLOWED", 405);
+  }
   if (action === "categories" || action === "broadcast" || action === "markers") {
     if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
     const authorizeBroadcast = async () => {
@@ -293,7 +381,14 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
     if (action === "categories") {
       if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
       try {
-        const { connection, accessToken } = await authorizeBroadcast();
+        // Category search is a public-data lookup for the site admin; unlike
+        // editing the live broadcast, the Helix search endpoint needs no
+        // channel:manage:broadcast consent.
+        const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
+        if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+        const connection = await getTwitchConnection(env, access.user.id, siteId);
+        if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+        const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
         const query = new URL(request.url).searchParams.get("q") ?? "";
         return ok({ items: await searchTwitchCategories({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, query }), broadcasterId: connection.broadcasterId });
       } catch (cause) { return mapBroadcastFailure(cause); }

@@ -64,10 +64,29 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   let failMarkerTransport = false;
   let failClipTransport = false;
   let clipHttpStatus = 202;
+  let scheduleStatus = 200;
+  let failScheduleTransport = false;
   const oldFetch = globalThis.fetch;
   globalThis.fetch = async (target, init) => {
     const url = new URL(String(target));
     calls.push({ url, init });
+    if (url.pathname === '/helix/schedule' && (init.method || 'GET') === 'GET') {
+      if (failScheduleTransport) throw new TypeError('simulated lost Twitch schedule response');
+      if (scheduleStatus !== 200) return new Response('private Twitch schedule response', { status: scheduleStatus });
+      if (url.searchParams.get('id') === 'once+/=') return Response.json({ data: { segments: [{ id: 'once+/=', start_time: '2026-12-10T18:00:00Z', end_time: '2026-12-10T20:00:00Z', title: 'One-off', canceled_until: null, category: null, is_recurring: false }] } });
+      return Response.json({ data: { segments: [{ id: 'weekly-123', start_time: '2026-12-05T18:00:00Z', end_time: '2026-12-05T20:00:00Z', title: 'Weekly stream', canceled_until: null, category: { id: '509658', name: 'Just Chatting', secret: 'private' }, is_recurring: true, broadcaster_id: 'private' }], vacation: null }, pagination: { cursor: 'private-cursor' } });
+    }
+    if (url.pathname === '/helix/schedule/segment') {
+      if (failScheduleTransport) throw new TypeError('simulated lost Twitch schedule mutation response');
+      if (scheduleStatus !== 200) return new Response('private Twitch schedule response', { status: scheduleStatus });
+      if (init.method === 'POST') return Response.json({ data: { segments: [{ id: 'created-456', start_time: JSON.parse(init.body).start_time, end_time: '2026-12-10T19:00:00Z', title: 'New stream', canceled_until: null, category: null, is_recurring: false, private: 'drop' }] } });
+      return new Response(null, { status: 204 });
+    }
+    if (url.pathname === '/helix/schedule/settings') {
+      if (failScheduleTransport) throw new TypeError('simulated lost Twitch vacation response');
+      if (scheduleStatus !== 200) return new Response('private Twitch schedule response', { status: scheduleStatus });
+      return new Response(null, { status: 204 });
+    }
     if (helixStatus === 403) return Response.json({ message: 'private upstream detail and token=secret' }, { status: 403 });
     if (url.pathname.endsWith('/search/categories')) return Response.json({ data: [{ id: '509658', name: 'Just Chatting', box_art_url: 'private-provider-field', internal: 'must not escape' }] });
     if (url.pathname.endsWith('/streams/markers')) {
@@ -103,22 +122,24 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   const requestedScopes = await socialProviderRoute(request('admin', 'connection'), env, 'twitch', 'connection');
   assert.equal(requestedScopes.status, 200);
   assert.equal((await socialProviderRoute(request('admin', 'broadcast'), env, 'twitch', 'broadcast')).status, 403, 'the current saved connection lacks the broadcast-write consent');
-  assert.equal((await socialProviderRoute(request('admin', 'categories?q=Just'), env, 'twitch', 'categories')).status, 403);
+  const categoriesWithoutBroadcastScope = await socialProviderRoute(request('admin', 'categories?q=Just'), env, 'twitch', 'categories');
+  assert.equal(categoriesWithoutBroadcastScope.status, 200, 'public category search does not require the separate live-broadcast write scope');
   assert.equal((await socialProviderRoute(request('admin', 'markers', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: '{}' }), env, 'twitch', 'markers')).status, 403,
     'stream markers require the same explicitly consented channel:manage:broadcast scope');
   assert.equal((await socialProviderRoute(request('admin', 'clips', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: '{}' }), env, 'twitch', 'clips')).status, 403,
     'clip creation requires its separate explicitly consented clips:edit scope');
   assert.equal((await socialProviderRoute(request('admin', 'vod-clips', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ vodId: '123456789', title: 'Moment', duration: 30, vodOffset: 300 }) }), env, 'twitch', 'vod-clips')).status, 403,
     'VOD clip creation requires the distinct Twitch channel:manage:clips consent');
-  assert.equal(calls.length, 0, 'no broadcaster API request is sent without the exact Twitch scope');
+  assert.equal(calls.filter(call => call.url.pathname === '/helix/channels').length, 0, 'no channel mutation or private channel read is sent without its exact Twitch scope');
 
   scopes.push('channel:manage:broadcast');
   rawDb.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE id=?').run(JSON.stringify(scopes), 'twitch-site-connection');
   const viewerSearch = await socialProviderRoute(request('viewer', 'categories?q=Just'), env, 'twitch', 'categories');
   assert.equal(viewerSearch.status, 403, 'non-admin users cannot search or invoke connected-account APIs');
+  assert.equal((await categoriesWithoutBroadcastScope.json()).data.items[0].name, 'Just Chatting');
   const shortQuery = await socialProviderRoute(request('admin', 'categories?q=x'), env, 'twitch', 'categories');
   assert.equal(shortQuery.status, 400);
-  assert.equal(calls.length, 0, 'invalid category searches do not reach Twitch');
+  assert.equal(calls.filter(call => call.url.pathname.endsWith('/search/categories')).length, 1, 'invalid category searches do not reach Twitch');
 
   const categories = await socialProviderRoute(request('admin', 'categories?q=Just%20Chatting'), env, 'twitch', 'categories');
   assert.equal(categories.status, 200);
@@ -303,4 +324,92 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   const allAudits = rawDb.prepare('SELECT action,metadata_json FROM audit_log').all();
   assert.equal(allAudits.length, 12);
   assert.doesNotMatch(JSON.stringify(allAudits), /Highlight|connected-broadcaster-token|broadcast-secret|private Twitch response/u);
+
+  const scheduleRead = await socialProviderRoute(request('admin', 'schedule?cursor=opaque-page-token'), env, 'twitch', 'schedule');
+  assert.equal(scheduleRead.status, 200);
+  const schedulePayload = await scheduleRead.json();
+  assert.deepEqual(schedulePayload.data.schedule, {
+    segments: [{ id: 'weekly-123', startAt: '2026-12-05T18:00:00.000Z', endAt: '2026-12-05T20:00:00.000Z', title: 'Weekly stream', canceledUntil: null, categoryId: '509658', categoryName: 'Just Chatting', isRecurring: true }], vacation: null, hasMore: true, cursor: 'private-cursor'
+  });
+  const scheduleGetCall = calls.at(-1);
+  assert.equal(scheduleGetCall.url.searchParams.get('broadcaster_id'), '1144260301');
+  assert.equal(scheduleGetCall.url.searchParams.get('after'), 'opaque-page-token');
+  assert.equal(scheduleGetCall.init.headers.Authorization, `Bearer ${ACCESS}`);
+  assert.doesNotMatch(JSON.stringify(schedulePayload), /private Twitch schedule response/u);
+  const badCursor = await socialProviderRoute(request('admin', `schedule?cursor=${encodeURIComponent('bad\nvalue')}`), env, 'twitch', 'schedule');
+  assert.equal(badCursor.status, 400);
+  assert.equal((await socialProviderRoute(request('viewer', 'schedule'), env, 'twitch', 'schedule')).status, 403, 'only a site admin may read the connected channel schedule');
+
+  scopes.splice(scopes.indexOf('channel:manage:schedule'), 1);
+  rawDb.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE id=?').run(JSON.stringify(scopes), 'twitch-site-connection');
+  const readableWithoutManage = await socialProviderRoute(request('admin', 'schedule'), env, 'twitch', 'schedule');
+  assert.equal(readableWithoutManage.status, 200, 'Twitch schedule reads need a validated token but not channel:manage:schedule');
+  const writesBeforeMissingScope = calls.filter(call => call.url.pathname === '/helix/schedule/segment').length;
+  const noManageWrite = await socialProviderRoute(request('admin', 'schedule', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ startAt: '2026-12-10T18:00:00Z', timezone: 'UTC', duration: 60, isRecurring: true }) }), env, 'twitch', 'schedule');
+  assert.equal(noManageWrite.status, 403);
+  assert.equal((await noManageWrite.json()).error.code, 'TWITCH_SCHEDULE_SCOPE_REQUIRED');
+  assert.equal(calls.filter(call => call.url.pathname === '/helix/schedule/segment').length, writesBeforeMissingScope);
+  scopes.push('channel:manage:schedule');
+  rawDb.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE id=?').run(JSON.stringify(scopes), 'twitch-site-connection');
+
+  const scheduleNoOrigin = await socialProviderRoute(request('admin', 'schedule', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ startAt: '2026-12-10T18:00:00Z', timezone: 'UTC', duration: 60, isRecurring: true }) }), env, 'twitch', 'schedule');
+  assert.equal(scheduleNoOrigin.status, 403);
+  const scheduleBadDelete = await socialProviderRoute(request('admin', 'schedule', { method: 'DELETE', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: 'null' }), env, 'twitch', 'schedule');
+  assert.equal(scheduleBadDelete.status, 400, 'malformed DELETE values are rejected instead of throwing');
+  const scheduleCreate = await socialProviderRoute(request('admin', 'schedule', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ startAt: '2026-12-10T18:00:00Z', timezone: 'UTC', duration: 60, isRecurring: true, title: 'Secret schedule title', categoryId: '509658' }) }), env, 'twitch', 'schedule');
+  assert.equal(scheduleCreate.status, 200);
+  assert.deepEqual((await scheduleCreate.json()).data.segment, { id: 'created-456', startAt: '2026-12-10T18:00:00.000Z', endAt: '2026-12-10T19:00:00.000Z', title: 'New stream', canceledUntil: null, categoryId: null, categoryName: null, isRecurring: false });
+  const schedulePost = calls.find(call => call.url.pathname === '/helix/schedule/segment' && call.init.method === 'POST');
+  assert.equal(schedulePost.url.searchParams.get('broadcaster_id'), '1144260301');
+  assert.deepEqual(JSON.parse(schedulePost.init.body), { start_time: '2026-12-10T18:00:00.000Z', timezone: 'UTC', duration: 60, is_recurring: true, title: 'Secret schedule title', category_id: '509658' });
+  assert.equal(schedulePost.init.headers.Authorization, `Bearer ${ACCESS}`);
+  assert.doesNotMatch(JSON.stringify((await rawDb.prepare("SELECT action,entity_id,metadata_json FROM audit_log WHERE action LIKE 'integration.twitch.schedule.%'").all())), /Secret schedule title|connected-broadcaster-token|broadcast-secret/u);
+
+  const scheduleUpdate = await socialProviderRoute(request('admin', 'schedule', { method: 'PATCH', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ segmentId: 'weekly-123', title: 'Updated weekly title', duration: 90 }) }), env, 'twitch', 'schedule');
+  assert.equal(scheduleUpdate.status, 200);
+  const schedulePatch = calls.filter(call => call.url.pathname === '/helix/schedule/segment' && call.init.method === 'PATCH').at(-1);
+  assert.equal(schedulePatch.url.searchParams.get('id'), 'weekly-123');
+  assert.deepEqual(JSON.parse(schedulePatch.init.body), { title: 'Updated weekly title', duration: 90 });
+  const reschedule = await socialProviderRoute(request('admin', 'schedule', { method: 'PATCH', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ segmentId: 'once+/=', startAt: '2026-12-11T18:00:00Z', timezone: 'Europe/Budapest' }) }), env, 'twitch', 'schedule');
+  assert.equal(reschedule.status, 200);
+  const rescheduleLookup = calls.filter(call => call.url.pathname === '/helix/schedule' && call.url.searchParams.get('id') === 'once+/=').at(-1);
+  assert.equal(rescheduleLookup.url.searchParams.get('broadcaster_id'), '1144260301', 'the server checks the selected segment against this broadcaster before editing its time');
+  const reschedulePatch = calls.filter(call => call.url.pathname === '/helix/schedule/segment' && call.init.method === 'PATCH').at(-1);
+  assert.deepEqual(JSON.parse(reschedulePatch.init.body), { start_time: '2026-12-11T18:00:00.000Z', timezone: 'Europe/Budapest' });
+  const unconfirmedCancel = await socialProviderRoute(request('admin', 'schedule', { method: 'PATCH', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ segmentId: 'weekly-123', isCanceled: true }) }), env, 'twitch', 'schedule');
+  assert.equal(unconfirmedCancel.status, 409);
+  assert.equal((await unconfirmedCancel.json()).error.code, 'TWITCH_SCHEDULE_RECURRING_CANCEL_CONFIRM_REQUIRED');
+  const recurringCancel = await socialProviderRoute(request('admin', 'schedule', { method: 'PATCH', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ segmentId: 'weekly-123', isCanceled: true, confirmNextOccurrenceCancellation: true }) }), env, 'twitch', 'schedule');
+  assert.equal(recurringCancel.status, 200);
+  assert.deepEqual(JSON.parse(calls.filter(call => call.url.pathname === '/helix/schedule/segment' && call.init.method === 'PATCH').at(-1).init.body), { is_canceled: true });
+  const recurringReschedule = await socialProviderRoute(request('admin', 'schedule', { method: 'PATCH', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ segmentId: 'weekly-123', startAt: '2026-12-11T18:00:00Z', timezone: 'UTC' }) }), env, 'twitch', 'schedule');
+  assert.equal(recurringReschedule.status, 409, 'the server refuses to reschedule a weekly series even if the client submits a future time');
+  assert.equal((await recurringReschedule.json()).error.code, 'TWITCH_SCHEDULE_RECURRING_START_IMMUTABLE');
+  const scheduleDelete = await socialProviderRoute(request('admin', 'schedule', { method: 'DELETE', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ segmentId: 'weekly+/=', confirmSeriesDeletion: true }) }), env, 'twitch', 'schedule');
+  assert.equal(scheduleDelete.status, 200);
+  const scheduleDeleteCall = calls.filter(call => call.url.pathname === '/helix/schedule/segment' && call.init.method === 'DELETE').at(-1);
+  assert.equal(scheduleDeleteCall.url.searchParams.get('id'), 'weekly+/=');
+  assert.equal(scheduleDeleteCall.url.searchParams.get('broadcaster_id'), '1144260301');
+
+  const vacation = await socialProviderRoute(request('admin', 'schedule-vacation', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ enabled: true, startAt: '2026-12-10T18:00:00Z', endAt: '2026-12-11T18:00:00Z', timezone: 'UTC' }) }), env, 'twitch', 'schedule-vacation');
+  assert.equal(vacation.status, 200);
+  const vacationCall = calls.filter(call => call.url.pathname === '/helix/schedule/settings').at(-1);
+  assert.equal(vacationCall.url.searchParams.get('broadcaster_id'), '1144260301');
+  assert.equal(vacationCall.url.searchParams.get('is_vacation_enabled'), 'true');
+  assert.equal(vacationCall.url.searchParams.get('timezone'), 'UTC');
+  assert.equal(vacationCall.init.method, 'PATCH');
+  assert.equal(vacationCall.init.headers.Authorization, `Bearer ${ACCESS}`);
+
+  scheduleStatus = 403;
+  const notEligible = await socialProviderRoute(request('admin', 'schedule', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ startAt: '2026-12-10T18:00:00Z', timezone: 'UTC', duration: 60, isRecurring: false }) }), env, 'twitch', 'schedule');
+  assert.equal(notEligible.status, 403);
+  assert.equal((await notEligible.json()).error.code, 'TWITCH_SCHEDULE_FORBIDDEN');
+  scheduleStatus = 200;
+  failScheduleTransport = true;
+  const scheduleMutationsBeforeLostResponse = calls.filter(call => call.url.pathname === '/helix/schedule/segment' && call.init.method === 'POST').length;
+  const unknownResult = await socialProviderRoute(request('admin', 'schedule', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ startAt: '2026-12-10T18:00:00Z', timezone: 'UTC', duration: 60, isRecurring: false }) }), env, 'twitch', 'schedule');
+  assert.equal(unknownResult.status, 502);
+  assert.equal((await unknownResult.json()).error.code, 'TWITCH_SCHEDULE_RESULT_UNCONFIRMED');
+  assert.equal(calls.filter(call => call.url.pathname === '/helix/schedule/segment' && call.init.method === 'POST').length, scheduleMutationsBeforeLostResponse + 1,
+    'the route never retries a non-idempotent schedule write after a lost response');
 });
