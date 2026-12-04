@@ -1,0 +1,135 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-04T03:31:02Z",
+  "planCursor": "77.44.7.D",
+  "requirement": "INT-007 Twitch admin insights / Twitch connection lifecycle",
+  "title": "Use the site-bound Twitch user token when app-token OAuth transport fails",
+  "observedProblem": {
+    "source": "Owner-provided production screenshot, 2026-12-04",
+    "safeDiagnostic": "appAuth=unavailable; appAuthFailureDetail=network_error",
+    "effect": "Live status, VODs, clips and aggregates were all rendered unavailable when the Worker could not reach id.twitch.tv/oauth2/token.",
+    "rootCauseScope": "The confirmed failure is in the app-token fetch path. The exact upstream transport cause (DNS/TLS/reset/redirect) is not established by the screenshot and is not claimed as resolved."
+  },
+  "readOnlyProductionD1Preflight": {
+    "method": "Cloudflare D1 query API; SELECT statements only",
+    "queries": [
+      "SELECT table names for site_twitch_connections and twitch_connections",
+      "SELECT site_id,status,scopes_json,access_token_expires_at,last_validated_at FROM site_twitch_connections",
+      "SELECT site_id,status,scopes_json,access_token_expires_at,last_validated_at FROM twitch_connections"
+    ],
+    "siteScopedConnection": {
+      "siteId": "site-default",
+      "status": "connected",
+      "scopes": [
+        "channel:manage:schedule",
+        "channel:read:subscriptions",
+        "moderator:read:followers"
+      ],
+      "accessTokenExpiresAt": "2026-12-04T06:32:12.384Z",
+      "lastValidatedAt": "2026-12-04 02:51:11"
+    },
+    "legacyConnection": {
+      "siteId": "site-default",
+      "status": "connected",
+      "scopes": [
+        "channel:manage:schedule"
+      ],
+      "accessTokenExpiresAt": "2026-10-15T20:30:43.193Z",
+      "lastValidatedAt": "2026-10-15 16:26:12",
+      "note": "The current insights route reads the site-scoped connection; this expired legacy row is not used for the site-scoped insights request."
+    },
+    "writes": 0,
+    "changes": 0,
+    "changedDb": false,
+    "tokenOrSecretValuesRead": false
+  },
+  "implementation": {
+    "runtime": [
+      "When app-token OAuth transport fails, public streams/VOD/clips reads may use the already validated, site-owned connected-account access token.",
+      "Follower and subscription aggregate calls remain gated by the exact granted scopes.",
+      "Do not pass the app client secret to Helix retry logic when authorizing with a user token.",
+      "Diagnostics identify app/connected-account/unavailable token source without exposing token values or provider bodies."
+    ],
+    "adminUi": [
+      "Show that public data came from the connected-account token while app OAuth is degraded.",
+      "Treat an expired or unverifiable Twitch token as needing reauthorization and expose a reconnect link without disconnecting the account.",
+      "Bust the integrations JavaScript cache with a new version."
+    ],
+    "savePublish": "Unchanged; Twitch integration admin actions do not alter site draft/publish state."
+  },
+  "tests": {
+    "local": {
+      "typecheck": "PASS (npm run typecheck)",
+      "twitchAndAdminContracts": "PASS (tests/twitch-insights.test.js and tests/integrations-admin-contract.test.js)",
+      "integrationUnits": "PASS 13/13 test files in npm run test:integrations before its browser step",
+      "adminChromium": "BLOCKED by this managed environment: Chromium crashpad setsockopt Operation not permitted, process exits SIGTRAP before assertions",
+      "wranglerDryRun": "PASS (npm run deploy:safe -- --dry-run; Wrangler 4.130.0; 293 assets; 861.77 KiB, gzip 210.07 KiB)",
+      "gitDiffCheck": "PASS"
+    },
+    "githubExactSha": {
+      "commit": "6f0768f72a8222843a329e999595b59b0f345cbf",
+      "twitchIntegrationCheck": {
+        "runId": 47259369066,
+        "result": "SUCCESS"
+      },
+      "f0Baseline": {
+        "runId": 47259369130,
+        "result": "SUCCESS"
+      },
+      "productionWorkerSourceSmoke": {
+        "runId": 47259369241,
+        "result": "SUCCESS",
+        "checks": "HTTP health plus exact changed public source bytes"
+      },
+      "editorCore": {
+        "runId": 47259369127,
+        "resultAtEvidenceCapture": "IN_PROGRESS; not reported as PASS"
+      }
+    }
+  },
+  "release": {
+    "repository": "sanci9517/sanci9517",
+    "branch": "v2/foundation",
+    "commit": "6f0768f72a8222843a329e999595b59b0f345cbf",
+    "parent": "ff8803f66008409b2dbe4b427175ade720c0fb92",
+    "push": "Normal fast-forward; GitHub compare confirmed the new branch head is one commit ahead and not behind before the follow-up.",
+    "cloudflareDeploymentId": "8fadf2a2-26e6-4096-804b-d70d852cffd5",
+    "workerVersionId": "69f261fd-e98b-4bfd-8424-691dd5642f1b",
+    "workerTrafficPercent": 100,
+    "workerHealth": {
+      "url": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/health",
+      "httpStatus": 200,
+      "body": {
+        "ok": true,
+        "service": "sanci9517-streamer-brand",
+        "version": "2.0.0",
+        "server": "cloudflare-worker"
+      }
+    },
+    "publicAssetSha256": {
+      "path": "public/admin-integrations.js",
+      "source": "17d4f1e19e35f75d8229ea043126140f100730d0f7173f2db275bd733dff1261",
+      "production": "17d4f1e19e35f75d8229ea043126140f100730d0f7173f2db275bd733dff1261",
+      "match": true
+    }
+  },
+  "costAndDataSafety": {
+    "newPaidService": false,
+    "newDependency": false,
+    "productionD1MigrationOrWrite": false,
+    "r2Operation": false,
+    "cloudflareBuildMinutesLimitReached": false,
+    "billingInvoiceApiVerified": false
+  },
+  "remaining": [
+    "Editor Core run 47259369127 was still in progress at evidence capture.",
+    "The owner's authenticated Admin browser session cannot be impersonated here; real post-release Twitch metric rendering should be confirmed by refreshing the Integrations page.",
+    "The exact Twitch OAuth network transport cause remains unconfirmed; public metrics are now resilient to this app-token outage when the user token is valid."
+  ],
+  "documentChecks": {
+    "canonicalPlan": "PASS: one complete 13-file master; cursor 77.44 / WEB-011 -> 77.44.7.D; functional acceptance NOT certified",
+    "planContract": "PASS: 17/17",
+    "sourceCrosswalk": "PASS: 396/396 mappings; no functional acceptance claim",
+    "gitDiffCheck": "PASS"
+  }
+}
