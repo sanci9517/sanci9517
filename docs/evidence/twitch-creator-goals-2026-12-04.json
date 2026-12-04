@@ -33,7 +33,8 @@
     "wrangler_dry_run": "PASS: npm run deploy:safe -- --dry-run; migration safety gate passed; 293 public assets read, Worker total 870.25 KiB / gzip 211.98 KiB; dry-run exited without deploying",
     "github_push_ci_worker_deployment": "Runtime commit fast-forwarded to v2/foundation; Twitch Integration Check and production source smoke passed on exact SHA; Editor Core remained in progress at evidence capture. deploy:safe completed with Worker version df0552b0-7819-4384-a7d4-35f2b38f604f at 100% traffic.",
     "connected_account_reconsent": "PENDING; the existing connected account must explicitly accept channel:read:goals",
-    "traffic_health_asset_hash_verification": "PASS: production /api/health HTTP 200; exact changed admin integrations JS and CSS SHA-256 matches; Worker version df0552b0-7819-4384-a7d4-35f2b38f604f received 100% traffic."
+    "traffic_health_asset_hash_verification": "PASS: production /api/health HTTP 200; exact changed admin integrations JS and CSS SHA-256 matches after the latest observed version ce05b5ae-0830-4340-b107-895f08bccf65 received 100% traffic. Exact-f3 production source smoke also passed before the later documentation-only branch update.",
+    "latest_observed_deployment": "After the docs-only follow-up, Cloudflare listed deployment bb1dd8ab-004a-46e9-a5ee-df18fea3dbb9 / version ce05b5ae-0830-4340-b107-895f08bccf65 at 100%. The API did not expose a Git SHA for that version; no Worker source/public asset files changed in the docs-only commit. Direct health and changed JS/CSS hashes matched after this version became active."
   },
   "cost": "No paid services, new dependencies, D1 mutations, R2 operations, or new spending."
 }
