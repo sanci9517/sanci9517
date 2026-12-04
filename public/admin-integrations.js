@@ -4,7 +4,7 @@
   const status = $("#overviewStatus");
   const notice = $("#notice");
   const labels = {
-    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend, élő adás, külön jóváhagyott klipkészítés és statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · clips:edit · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
+    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend, élő adás, élő és VOD-klipkészítés, valamint statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · clips:edit · channel:manage:clips · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
     youtube: { name: "YouTube", icon: "▶", permissions: "Csatorna és tartalom csak olvasásra", value: "youtube.readonly" },
     tiktok: { name: "TikTok", icon: "♪", permissions: "Alap profil; videók csak engedélyezett scope mellett", value: "user.info.basic · opcionális video.list" }
   };
@@ -13,7 +13,7 @@
     denied: "A szolgáltatói engedélyezés megszakadt. Az eddigi kapcsolat változatlan.",
     invalid: "A kapcsolat indítási állapota lejárt vagy érvénytelen. Indíts új csatlakozást.",
     scope: "A platform nem adott meg minden szükséges, csak olvasási jogosultságot. A fiók nem lett elmentve.",
-    "scope-upgrade": "A Twitch fiók csatlakozott. A kívánt statisztikai, klipkészítési vagy adáskezelési műveletekhez engedélyezd a kért jogosultságokat.",
+    "scope-upgrade": "A Twitch fiók csatlakozott. A kívánt statisztikai, élő/VOD-klipkészítési vagy adáskezelési műveletekhez engedélyezd a kért jogosultságokat.",
     error: "A kapcsolat nem jött létre. Ellenőrizd az alkalmazás beállításait, majd próbáld újra."
   };
   const escapeDate = (value) => {
@@ -107,6 +107,11 @@
         upgrade.href = "/api/integrations/twitch/connect";
         actions.append(upgrade);
       }
+      if (provider === "twitch" && !granted.includes("channel:manage:clips")) {
+        const upgrade = element("a", "action primary", "Twitch VOD-klipkészítés engedélyezése");
+        upgrade.href = "/api/integrations/twitch/connect";
+        actions.append(upgrade);
+      }
       const validate = element("button", "action", "Kapcsolat ellenőrzése");
       validate.type = "button";
       validate.addEventListener("click", async () => {
@@ -134,7 +139,7 @@
     if (actions.childNodes.length) card.append(actions);
     if (provider === "twitch" && active) {
       renderTwitchBroadcast(card, granted.includes("channel:manage:broadcast"));
-      renderTwitchInsights(card, granted.includes("clips:edit"));
+      renderTwitchInsights(card, granted.includes("clips:edit"), granted.includes("channel:manage:clips"));
     }
     return card;
   }
@@ -329,7 +334,7 @@
     void loadBroadcast();
   }
 
-  function renderTwitchInsights(card, canCreateClips) {
+  function renderTwitchInsights(card, canCreateClips, canCreateVodClips) {
     const section = element("section", "twitch-insights");
     section.setAttribute("aria-labelledby", "twitch-insights-title");
     const title = element("h3", "", "Twitch-csatorna statisztikái, VOD-ok és klipek");
@@ -373,6 +378,33 @@
     clipResult.setAttribute("role", "status");
     clipResult.setAttribute("aria-live", "polite");
     clipComposer.append(clipTitleLabel, clipDurationLabel, clipHelp, createClip, clipResult);
+    const vodClipComposer = element("div", "clip-composer");
+    const vodClipTitleLabel = element("label", "broadcast-label", "Új VOD-klip címe");
+    const vodClipTitle = element("input", "broadcast-title");
+    vodClipTitle.type = "text"; vodClipTitle.maxLength = 140; vodClipTitle.autocomplete = "off";
+    vodClipTitle.setAttribute("aria-label", "Új VOD-klip címe");
+    vodClipTitleLabel.append(vodClipTitle);
+    const vodSelectorLabel = element("label", "broadcast-label", "Archív adás kiválasztása");
+    const vodSelector = element("select", "broadcast-category");
+    vodSelector.setAttribute("aria-label", "Archív adás kiválasztása kliphez");
+    vodSelectorLabel.append(vodSelector);
+    const vodClipDurationLabel = element("label", "broadcast-label", "VOD-klip hossza másodpercben (5–60)");
+    const vodClipDuration = element("input", "broadcast-title");
+    vodClipDuration.type = "number"; vodClipDuration.min = "5"; vodClipDuration.max = "60"; vodClipDuration.step = "0.1"; vodClipDuration.value = "30";
+    vodClipDuration.setAttribute("aria-label", "VOD-klip hossza másodpercben");
+    vodClipDurationLabel.append(vodClipDuration);
+    const vodOffsetLabel = element("label", "broadcast-label", "VOD-klip végpontja másodpercben");
+    const vodOffset = element("input", "broadcast-title");
+    vodOffset.type = "number"; vodOffset.min = "5"; vodOffset.step = "1";
+    vodOffset.setAttribute("aria-label", "VOD-klip végpontja másodpercben");
+    vodOffsetLabel.append(vodOffset);
+    const vodClipHelp = element("p", "card-help", "Az offset a klip VOD-on belüli végpontja. A Twitch 5–60 másodperces részletet készít a kiválasztott végpont előtt; az aszinkron klipkérés elveszett válasz esetén nem ismétlődik automatikusan.");
+    const createVodClip = element("button", "action primary", "Klip készítése ebből a VOD-ból");
+    createVodClip.type = "button";
+    const vodClipResult = element("div", "clip-result");
+    vodClipResult.setAttribute("role", "status"); vodClipResult.setAttribute("aria-live", "polite");
+    vodClipComposer.append(vodClipTitleLabel, vodSelectorLabel, vodClipDurationLabel, vodOffsetLabel, vodClipHelp, createVodClip, vodClipResult);
+    let vodClipResultUnknown = false;
     const refresh = element("button", "action", "Statisztika frissítése");
     refresh.type = "button";
     const renderData = (data) => {
@@ -381,6 +413,24 @@
       videos.replaceChildren();
       clips.replaceChildren();
       clipComposer.hidden = !canCreateClips || data?.live?.status !== "live";
+      vodSelector.replaceChildren();
+      const archiveItems = Array.isArray(data?.videos?.items) ? data.videos.items.filter(item => /^\d{1,32}$/.test(String(item?.id || "")) && Number.isSafeInteger(item?.durationSeconds) && item.durationSeconds >= 5) : [];
+      for (const item of archiveItems) {
+        const option = element("option", "", `${String(item.title || "Cím nélküli VOD")} · ${String(item.duration || "")}`);
+        option.value = item.id;
+        option.dataset.durationSeconds = String(item.durationSeconds);
+        vodSelector.append(option);
+      }
+      vodClipComposer.hidden = !canCreateVodClips || !archiveItems.length;
+      const selectedVod = archiveItems[vodSelector.selectedIndex] || archiveItems[0];
+      if (selectedVod) {
+        const maximum = Math.floor(selectedVod.durationSeconds);
+        vodOffset.max = String(maximum);
+        if (!vodOffset.value || Number(vodOffset.value) > maximum) vodOffset.value = String(maximum);
+        vodClipDuration.max = String(Math.min(60, maximum));
+        if (Number(vodClipDuration.value) > Math.min(60, maximum)) vodClipDuration.value = String(Math.min(60, maximum));
+        createVodClip.disabled = maximum < 5;
+      }
       const liveValue = data?.live?.status === "live"
         ? `Élő · ${Number(data.live.viewerCount).toLocaleString("hu-HU")} néző a lekérdezéskor${data.live.title ? ` · ${data.live.title}` : ""}${data.live.category ? ` · ${data.live.category}` : ""}`
         : data?.live?.status === "not_listed" ? "Nincs a nyilvános élő adáslistában."
@@ -666,7 +716,60 @@
         if (!clipResultUnknown) createClip.disabled = false;
       }
     });
-    section.append(summary, goalsHeading, goals, videoHeading, videos, clipsHeading, clips, clipComposer, refresh);
+    vodSelector.addEventListener("change", () => {
+      const maximum = Number(vodSelector.selectedOptions[0]?.dataset.durationSeconds || 0);
+      vodOffset.max = String(Math.floor(maximum));
+      vodOffset.value = String(Math.floor(maximum));
+      vodClipDuration.max = String(Math.min(60, Math.floor(maximum)));
+      if (Number(vodClipDuration.value) > Number(vodClipDuration.max)) vodClipDuration.value = vodClipDuration.max;
+    });
+    vodOffset.addEventListener("input", () => {
+      const offset = Number(vodOffset.value);
+      vodClipDuration.max = String(Math.min(60, offset));
+      if (Number(vodClipDuration.value) > Number(vodClipDuration.max)) vodClipDuration.value = vodClipDuration.max;
+    });
+    createVodClip.addEventListener("click", async () => {
+      if (createVodClip.disabled || vodClipResultUnknown) return;
+      const duration = Number(vodClipDuration.value);
+      const offset = Number(vodOffset.value);
+      const titleValue = vodClipTitle.value.trim();
+      const selectedVod = vodSelector.selectedOptions[0];
+      const videoId = selectedVod?.value || "";
+      const videoDuration = Number(selectedVod?.dataset.durationSeconds || 0);
+      if (!/^\d{1,32}$/.test(videoId) || !Number.isSafeInteger(offset) || offset < duration || offset > videoDuration ||
+          !Number.isFinite(duration) || duration < 5 || duration > 60 || Math.abs(duration * 10 - Math.round(duration * 10)) > 1e-8) {
+        vodClipResult.textContent = "Ellenőrizd a kiválasztott VOD-ot, a klip 5–60 másodperces hosszát és a VOD-on belüli végpontot.";
+        vodOffset.focus(); return;
+      }
+      if (!titleValue || titleValue.length > 140 || /[\u0000-\u001f\u007f]/u.test(titleValue)) {
+        vodClipResult.textContent = "A VOD-klip címét kötelező megadni, legfeljebb 140 karakterrel.";
+        vodClipTitle.focus(); return;
+      }
+      if (!window.confirm(`Klipkérést küldesz a kiválasztott archív adásból (${duration} másodperc, végpont: ${offset}. mp)? A Twitch ezt aszinkron dolgozza fel.`)) return;
+      createVodClip.disabled = true;
+      vodClipResult.textContent = "A Twitch VOD-klipkérés feldolgozás alatt…";
+      try {
+        const result = await api("/api/integrations/twitch/vod-clips", { method: "POST", headers: { "Origin": location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ vodId: videoId, title: titleValue, duration, vodOffset: offset }) });
+        const clip = result?.clip;
+        const editUrlOkay = typeof clip?.editUrl === "string" && /^https:\/\/www\.twitch\.tv\/[A-Za-z0-9_]{1,25}\/clip\/[A-Za-z0-9_-]{1,120}$/u.test(clip.editUrl);
+        if (!/^[A-Za-z0-9_-]{1,120}$/.test(String(clip?.id || "")) || !/^https:\/\/www\.twitch\.tv\/[A-Za-z0-9_]{1,25}\/clip\/[A-Za-z0-9_-]{1,120}$/u.test(String(clip?.url || "")) || clip?.vodId !== videoId || clip?.duration !== duration || clip?.vodOffset !== offset) throw new Error("TWITCH_VOD_CLIP_RESULT_UNCONFIRMED");
+        const link = element("a", "action", "VOD-klip megnyitása Twitch-en");
+        link.href = editUrlOkay ? clip.editUrl : clip.url; link.target = "_blank"; link.rel = "noopener noreferrer"; link.referrerPolicy = "no-referrer";
+        vodClipResult.replaceChildren(element("p", "card-help", "A Twitch elfogadta a VOD-klipkérést. A feldolgozás aszinkron; az eredményt a Twitch klipjei között is ellenőrizheted."), link);
+        vodClipTitle.value = "";
+      } catch (cause) {
+        if (cause?.message === "TWITCH_VOD_CLIP_RESULT_UNCONFIRMED") {
+          vodClipResultUnknown = true; createVodClip.disabled = true;
+          vodClipResult.textContent = "A VOD-klipkérés eredménye nem igazolható. Ne ismételd meg: előbb ellenőrizd a Twitch klipjeit.";
+        } else if (cause?.message === "TWITCH_VOD_CLIP_SCOPE_REQUIRED") vodClipResult.textContent = "A kapcsolt fiók nem adott channel:manage:clips jogosultságot. Engedélyezd újra a Twitch-kapcsolatot.";
+        else if (cause?.message === "TWITCH_REAUTHORIZATION_REQUIRED") vodClipResult.textContent = "A Twitch-token újraengedélyezése szükséges.";
+        else if (cause?.message === "TWITCH_VOD_CLIP_RATE_LIMITED") vodClipResult.textContent = "A Twitch korlátozta a klipkérést. Várj az újrapróbálással.";
+        else if (cause?.message === "TWITCH_VOD_CLIP_NOT_AVAILABLE") vodClipResult.textContent = "A kiválasztott VOD nem érhető el vagy nem ehhez a kapcsolt csatornához tartozik.";
+        else if (cause?.message === "TWITCH_VOD_CLIP_REQUEST_REJECTED") vodClipResult.textContent = "A Twitch elutasította a kérést (például AutoMod vagy a VOD klipkorlátozása miatt). Ellenőrizd a VOD beállításait és a címet.";
+        else vodClipResult.textContent = "A VOD-klip most nem készült el. Ellenőrizd a Twitch-kapcsolatot és a VOD jogosultságot.";
+      } finally { if (!vodClipResultUnknown) createVodClip.disabled = false; }
+    });
+    section.append(summary, goalsHeading, goals, videoHeading, videos, vodClipComposer, clipsHeading, clips, clipComposer, refresh);
     card.append(section);
     void refreshData();
   }

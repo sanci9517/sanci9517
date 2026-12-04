@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261204124748-cb2f8600",
+  "task": "INT-012-twitch-live-clip-create",
+  "trigger": "manual",
+  "started_at": "2026-12-04T12:47:48.110Z",
+  "finished_at": "2026-12-04T13:28:42.252Z",
+  "wall_seconds": 2454,
+  "paused_seconds": 0,
+  "measured_seconds": 2454,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Implemented Twitch live clip creation; unit, route, browser, typecheck, migration gate and plan trace checks passed; exact source commit pushed.",
+  "evidence": [
+    "7db65c3f2fc4f7dddba5f30d08c679ce6485c817"
+  ],
+  "checks": "npm-run-test:integrations,npm-run-typecheck,npm-run-test:web013:migration-gate,traceability,plan-contract",
+  "started_revision": "7c285fcd792871cbaa1b71b727e627acb287d700",
+  "finished_revision": "7db65c3f2fc4f7dddba5f30d08c679ce6485c817",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

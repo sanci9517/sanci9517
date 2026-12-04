@@ -5,6 +5,7 @@ import test from "node:test";
 const worker = readFileSync(new URL("../src/index.ts", import.meta.url), "utf8");
 const gate = readFileSync(new URL("../src/core/auth/admin-tenant-gate.ts", import.meta.url), "utf8");
 const route = readFileSync(new URL("../src/routes/integrations/social.ts", import.meta.url), "utf8");
+const twitchOauth = readFileSync(new URL("../src/core/twitch-oauth.ts", import.meta.url), "utf8");
 const page = readFileSync(new URL("../public/admin-integrations.html", import.meta.url), "utf8");
 const ui = readFileSync(new URL("../public/admin-integrations.js", import.meta.url), "utf8");
 const home = readFileSync(new URL("../public/admin-home.html", import.meta.url), "utf8");
@@ -19,12 +20,12 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(worker, /"\/admin-integrations\.html"/);
   assert.match(worker, /pathname === "\/api\/integrations"/);
   assert.match(worker, /twitch\|youtube\|tiktok/);
-  assert.match(worker, /connect\|callback\|connection\|validation\|disconnect\|insights\|broadcast\|categories\|markers\|clips/);
+  assert.match(worker, /connect\|callback\|connection\|validation\|disconnect\|insights\|broadcast\|categories\|markers\|clips\|vod-clips/);
   assert.match(gate, /pathname === "\/admin\/integrations"\) return "admin"/);
   assert.match(gate, /pathname === "\/api\/integrations" \|\| pathname\.startsWith\("\/api\/integrations\/"\)\) return "admin"/);
   assert.match(route, /const sameOrigin = \(request: Request\): boolean => request\.headers\.get\("origin"\) === new URL\(request\.url\)\.origin/u);
-  assert.equal((route.match(/if \(!sameOrigin\(request\)\) return error\("CSRF_ORIGIN_INVALID", 403\)/g) || []).length, 5,
-    "validation, disconnect, broadcaster updates, marker creation and clip creation require exact-origin protection");
+  assert.equal((route.match(/if \(!sameOrigin\(request\)\) return error\("CSRF_ORIGIN_INVALID", 403\)/g) || []).length, 6,
+    "validation, disconnect, broadcaster updates, marker creation and both clip creation routes require exact-origin protection");
   assert.match(route, /callbackRedirect\(request, provider, "invalid"\)/);
   assert.match(route, /INTEGRATION_SCOPES_INSUFFICIENT[^\n]*"scope"/);
   assert.match(route, /TWITCH_FOLLOWER_READ_SCOPE/);
@@ -35,6 +36,10 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(route, /updateTwitchBroadcast/);
   assert.match(route, /createTwitchStreamMarker/);
   assert.match(route, /createTwitchClip/);
+  assert.match(route, /createTwitchVodClip/);
+  assert.match(route, /TWITCH_CLIP_FROM_VOD_SCOPE/);
+  assert.match(twitchOauth, /TWITCH_CLIP_FROM_VOD_SCOPE/);
+  assert.match(route, /integration\.twitch\.vod_clip\.create_requested/);
   assert.match(route, /TWITCH_CLIP_EDIT_SCOPE/);
   assert.match(route, /integration\.twitch\.clip\.create_requested/);
   assert.match(route, /normalizeTwitchBroadcastUpdate/);
@@ -51,6 +56,9 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(ui, /channel:read:goals/);
   assert.match(ui, /channel:manage:broadcast/);
   assert.match(ui, /clips:edit/);
+  assert.match(ui, /channel:manage:clips/);
+  assert.match(ui, /Twitch VOD-klipkészítés engedélyezése/);
+  assert.match(ui, /Klip készítése ebből a VOD-ból/);
   assert.match(ui, /Twitch klipkészítés engedélyezése/);
   assert.match(ui, /Twitch-adáskezelés engedélyezése/);
   assert.match(ui, /Élő adás beállításai/);
@@ -66,8 +74,8 @@ test("the integrations center is a protected admin entry with all provider actio
 });
 
 test("the admin surface discloses requested and granted scopes without rendering or requesting token values", () => {
-  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261204-twitch-live-clip-create-1" defer><\/script>/,
-    "the Twitch clip controls must bypass the stale Admin script URL from the last release");
+  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261204-twitch-vod-clip-create-1" defer><\/script>/,
+    "the Twitch VOD clip controls must bypass the stale Admin script URL from the last release");
   for (const id of ["twitch", "youtube", "tiktok"]) assert.match(page, new RegExp(`id="${id}Redirect"`));
   assert.match(page, /TWITCH_CLIENT_SECRET/);
   assert.match(page, /YOUTUBE_CLIENT_SECRET/);

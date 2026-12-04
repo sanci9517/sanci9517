@@ -1,0 +1,69 @@
+{
+  "schema": 1,
+  "task": "INT-012-twitch-vod-clip-create",
+  "date": "2026-12-04",
+  "status": "runtime_changes_uncommitted_ci_and_deploy_pending",
+  "base_commit": "7db65c3f2fc4f7dddba5f30d08c679ce6485c817",
+  "canonical_plan_sha256_before_append": "479244227c12d5d2946c9d4d54cd845a4b3ae480e8f7f7a320859945f5bc7e1e",
+  "feature": {
+    "admin_ui": "/admin/integrations Twitch insight VOD composer; title, duration, end offset, explicit confirmation, duplicate-submit guard",
+    "route": "POST /api/integrations/twitch/vod-clips; site-admin and same-origin; server-owned broadcaster/editor IDs; existing connected Twitch user token",
+    "scope": "channel:manage:clips",
+    "provider_docs": [
+      "https://dev.twitch.tv/docs/api/reference/clips",
+      "https://dev.twitch.tv/docs/api/reference/videos"
+    ],
+    "safety": [
+      "verify VOD ownership and archive type before POST",
+      "verify duration and offset",
+      "no automatic retry after uncertain POST",
+      "return only safe Twitch URLs and clip metadata",
+      "no new DB migration or R2 operation"
+    ]
+  },
+  "checks": {
+    "targeted_tests": "PASS: 5 feature-focused test files; the complete Twitch/integrations unit/route group also passes 16/16 files after updating the expected OAuth scope contract.",
+    "typecheck": "PASS npm run typecheck",
+    "admin_js_syntax": "PASS node --check public/admin-integrations.js",
+    "migration_gate": "PASS npm run test:web013:migration-gate",
+    "plan": "PASS canonical 13 files; 17 plan contract tests; 396 traceability mappings; active point audit reports 77.44 / WEB-011 -> 77.44.7.D and NOT_CERTIFIED",
+    "git_diff_check": "PASS after canonical plan append and scope-contract correction",
+    "admin_chromium": "BLOCKED locally: setsockopt: Operation not permitted / SIGTRAP before assertions; hosted exact-SHA Editor Core CI pending at record creation",
+    "oauth_scope_contract": "PASS: tests/site-ownership-contract.test.js now expects the added channel:manage:clips scope."
+  },
+  "production_preflight": {
+    "sql": "SELECT name FROM d1_migrations ORDER BY name",
+    "rows_read": 40,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false
+  },
+  "wrangler_dry_run": {
+    "version": "4.130.0",
+    "assets_read": 388,
+    "total_upload": "905.07 KiB",
+    "gzip_upload": "217.77 KiB",
+    "deployed": false
+  },
+  "free_quota": {
+    "cloudflare_build_minutes_limit_reached": false,
+    "refresh_on": "2026-12-31T23:59:59.999Z",
+    "invoice_api": "unavailable; billing not independently asserted"
+  },
+  "release": {
+    "github_branch": "v2/foundation",
+    "runtime_commit": "PENDING",
+    "exact_sha_ci": "PENDING",
+    "worker_deployment": "PENDING",
+    "traffic_100_percent": "PENDING",
+    "health_http": "PENDING",
+    "public_asset_hashes": "PENDING"
+  },
+  "acceptance": {
+    "77.44.7.D": "OPEN / NOT CERTIFIED",
+    "D-06": "OPEN / NOT CERTIFIED",
+    "full_editor": "OPEN / NOT CERTIFIED",
+    "manual_twitch_rescope": "REQUIRED for connected account"
+  },
+  "canonical_plan_sha256_after_append": "38b9c403f6f7919a771a23d0c796629eea483c5f6a008588605c9f3742543009"
+}

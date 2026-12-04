@@ -21,7 +21,7 @@ test("the integrations admin center scopes actions, status and provider errors w
       freshness: 'fresh', observedAt: '2026-12-03T03:00:00.000Z',
       diagnostics: { status: 'ok', attemptedAt: '2026-12-03T03:00:00.000Z', appAuth: 'ready', appAuthFailureDetail: null, metrics: { live: 'live', videos: 'available', clips: 'available', followers: 'permission_required', subscriptions: 'permission_required', goals: 'permission_required' } },
       live: { status: 'live', viewerCount: 1234, title: '<svg onload=alert(1)> élő cím', category: 'Just Chatting', startedAt: null },
-      videos: { status: 'available', viewsTotal: 42, items: [{ id: '123456789', title: '<img src=x onerror=alert(1)> VOD', url: 'https://www.twitch.tv/videos/123456789', thumbnailUrl: 'https://static-cdn.jtvnw.net/thumb-320x180.jpg', views: 42, duration: '1h2m', createdAt: '2026-12-02T03:00:00.000Z' }] },
+      videos: { status: 'available', viewsTotal: 42, items: [{ id: '123456789', title: '<img src=x onerror=alert(1)> VOD', url: 'https://www.twitch.tv/videos/123456789', thumbnailUrl: 'https://static-cdn.jtvnw.net/thumb-320x180.jpg', views: 42, duration: '1h2m', durationSeconds: 3720, createdAt: '2026-12-02T03:00:00.000Z' }] },
       clips: { status: 'available', viewsTotal: 51, items: [{ id: 'PopularClip-123', title: '<img src=x onerror=alert(1)> klip', url: 'https://clips.twitch.tv/PopularClip-123', thumbnailUrl: 'https://clips-media-assets2.twitch.tv/clip-thumb-480x272.jpg', views: 51, durationSeconds: 18.4, createdAt: '2026-12-02T04:00:00.000Z', creator_name: 'Private Clip Maker' }] },
       followers: { status: 'permission_required', total: null },
       subscriptions: { status: 'permission_required', total: null },
@@ -32,9 +32,9 @@ test("the integrations admin center scopes actions, status and provider errors w
       window.__integrationCalls.push({ method: init.method || 'GET', path: url.pathname, query: url.search, origin: init.headers?.Origin || init.headers?.origin || null, body: init.body || null });
       const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
       if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
-        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "clips:edit", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals"], connection: {
+        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "clips:edit", "channel:manage:clips", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals"], connection: {
           connected: true, status: "connected", account: { id: "channel", name: "<img src=x onerror=alert(1)>" },
-          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "clips:edit"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: "2026-12-05T00:00:00.000Z" } },
+          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "clips:edit", "channel:manage:clips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: "2026-12-05T00:00:00.000Z" } },
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
@@ -50,6 +50,12 @@ test("the integrations admin center scopes actions, status and provider errors w
         if (window.__holdClip) await new Promise(resolve => { window.__resolveClip = resolve; });
         if (window.__failClip) return json({ ok: false, error: { code: 'TWITCH_CLIP_RESULT_UNCONFIRMED' } }, 502);
         return json({ ok: true, data: { clip: { id: 'FreshClip-123', url: 'https://clips.twitch.tv/FreshClip-123', editUrl: 'https://clips.twitch.tv/FreshClip-123/edit', duration: Number(JSON.parse(init.body).duration) } } });
+      }
+      if (url.pathname === '/api/integrations/twitch/vod-clips' && init.method === 'POST') {
+        window.__vodClipCalls = (window.__vodClipCalls || 0) + 1;
+        if (window.__failVodClip) return json({ ok: false, error: { code: 'TWITCH_VOD_CLIP_RESULT_UNCONFIRMED' } }, 502);
+        const request = JSON.parse(init.body);
+        return json({ ok: true, data: { clip: { id: 'ArchiveMoment-123', url: 'https://www.twitch.tv/sanci9517/clip/ArchiveMoment-123', editUrl: 'https://www.twitch.tv/sanci9517/clip/ArchiveMoment-123', vodId: request.vodId, duration: request.duration, vodOffset: request.vodOffset } } });
       }
       if (url.pathname === '/api/integrations/twitch/insights' && (init.method || 'GET') === 'GET') {
         if (window.__failInsights) return json({ ok: false, error: { code: 'TWITCH_INSIGHTS_UNAVAILABLE' } }, 503);
@@ -142,6 +148,25 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByRole("link", { name: "Klip megnyitása és véglegesítése" }).waitFor();
   assert.equal(await page.locator(".clip-result a").getAttribute("href"), "https://clips.twitch.tv/FreshClip-123/edit");
   assert.equal(await page.locator(".clip-result a").getAttribute("rel"), "noopener noreferrer");
+  assert.equal(await page.getByRole("combobox", { name: "Archív adás kiválasztása kliphez" }).locator("option").count(), 1);
+  assert.equal(await page.getByRole("spinbutton", { name: "VOD-klip végpontja másodpercben" }).inputValue(), "3720");
+  await page.getByRole("textbox", { name: "Új VOD-klip címe" }).fill("VOD highlight");
+  await page.getByRole("button", { name: "Klip készítése ebből a VOD-ból" }).click();
+  await page.getByRole("link", { name: "VOD-klip megnyitása Twitch-en" }).waitFor();
+  const vodClipWrites = await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/vod-clips" && call.method === "POST"));
+  assert.equal(vodClipWrites.length, 1);
+  assert.deepEqual(JSON.parse(vodClipWrites[0].body), { vodId: "123456789", title: "VOD highlight", duration: 30, vodOffset: 3720 });
+  assert.equal(vodClipWrites[0].origin, "https://creator.example.test");
+  assert.equal(await page.locator(".clip-result a").filter({ hasText: "VOD-klip" }).getAttribute("href"), "https://www.twitch.tv/sanci9517/clip/ArchiveMoment-123");
+  assert.equal(dialogs.filter(message => message.includes("Klipkérést küldesz a kiválasztott archív adásból")).length, 1,
+    "VOD clip creation requires a clear one-time confirmation");
+  await page.evaluate(() => { window.__failVodClip = true; });
+  await page.getByRole("textbox", { name: "Új VOD-klip címe" }).fill("Ismeretlen eredmény");
+  await page.getByRole("button", { name: "Klip készítése ebből a VOD-ból" }).click();
+  await page.getByText(/VOD-klipkérés eredménye nem igazolható/u).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Klip készítése ebből a VOD-ból" }).isDisabled(), true,
+    "an unconfirmed VOD clip request is locked rather than duplicated");
+  assert.equal(await page.evaluate(() => window.__vodClipCalls), 2);
   await page.evaluate(() => { window.__failClip = true; });
   await page.getByRole("textbox", { name: "Új élő Twitch-klip címe" }).fill("Második pillanat");
   await page.getByRole("button", { name: "Élő klip készítése" }).click();

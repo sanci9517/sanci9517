@@ -1,4 +1,5 @@
 import type { Env } from "../types/env.ts";
+import { parseTwitchVideoDurationSeconds } from "./twitch-clips.ts";
 
 export const TWITCH_INSIGHTS_FRESH_MS = 60_000;
 export const TWITCH_INSIGHTS_STALE_MS = 300_000;
@@ -86,6 +87,7 @@ export type TwitchInsightVideo = {
   views: number;
   createdAt: string;
   duration: string;
+  durationSeconds: number;
 };
 export type TwitchInsightClip = {
   id: string;
@@ -413,9 +415,10 @@ export function createTwitchInsightsReader({ fetchImpl = globalThis.fetch, now =
       if (typeof video.user_id !== "string" || video.user_id !== broadcasterId || typeof video.id !== "string" || !/^\d{1,32}$/.test(video.id) ||
           !safeCount(video.view_count) || typeof video.duration !== "string" || video.duration.length > 32) return { status: "invalid_response", items: [], viewsTotal: null };
       const createdAt = safeDate(video.created_at);
-      if (!createdAt) return { status: "invalid_response", items: [], viewsTotal: null };
+      const durationSeconds = parseTwitchVideoDurationSeconds(video.duration);
+      if (!createdAt || durationSeconds === null) return { status: "invalid_response", items: [], viewsTotal: null };
       items.push({ id: video.id, title: safeText(video.title, 180) ?? "Cím nélküli videó", url: `https://www.twitch.tv/videos/${video.id}`,
-        thumbnailUrl: safeThumbnail(video.thumbnail_url), views: video.view_count, createdAt, duration: video.duration });
+        thumbnailUrl: safeThumbnail(video.thumbnail_url), views: video.view_count, createdAt, duration: video.duration, durationSeconds });
     }
     let viewsTotal = 0;
     for (const item of items) {

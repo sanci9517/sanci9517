@@ -47,7 +47,8 @@ test('Twitch insights project canonical live data, five recent VODs and follower
   assert.equal(result.videos.items[0].url, 'https://www.twitch.tv/videos/1');
   assert.equal(result.videos.items[0].thumbnailUrl, 'https://static-cdn.jtvnw.net/cf_vods/hash/thumb-320x180.jpg');
   assert.equal(result.videos.items[1].thumbnailUrl, null);
-  assert.deepEqual(Object.keys(result.videos.items[0]).sort(), ['createdAt', 'duration', 'id', 'thumbnailUrl', 'title', 'url', 'views']);
+  assert.deepEqual(Object.keys(result.videos.items[0]).sort(), ['createdAt', 'duration', 'durationSeconds', 'id', 'thumbnailUrl', 'title', 'url', 'views']);
+  assert.equal(result.videos.items[0].durationSeconds, 7380);
   assert.deepEqual(result.clips.items, [
     { id: 'fixture-clip-1', title: 'Klip <script>alert(1)</script>', url: 'https://clips.twitch.tv/fixture-clip-1', thumbnailUrl: 'https://clips-media-assets2.twitch.tv/clip-480x272.jpg', views: 51, createdAt: '2026-12-02T10:00:00.000Z', durationSeconds: 18.4 },
     { id: 'fixture-clip-2', title: 'Második klip', url: 'https://clips.twitch.tv/fixture-clip-2', thumbnailUrl: null, views: 21, createdAt: '2026-12-01T10:00:00.000Z', durationSeconds: 12 }

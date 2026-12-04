@@ -101,7 +101,7 @@ test('Twitch OAuth state creation writes site ownership atomically', async () =>
   );
 
   assert.equal(new URL(target).pathname, '/oauth2/authorize');
-  assert.deepEqual(new URL(target).searchParams.get('scope').split(' ').sort(), ['channel:manage:broadcast', 'channel:manage:schedule', 'channel:read:goals', 'channel:read:subscriptions', 'clips:edit', 'moderator:read:followers']);
+  assert.deepEqual(new URL(target).searchParams.get('scope').split(' ').sort(), ['channel:manage:broadcast', 'channel:manage:clips', 'channel:manage:schedule', 'channel:read:goals', 'channel:read:subscriptions', 'clips:edit', 'moderator:read:followers']);
   assert.equal(DB.calls.length, 2);
   assert.equal(DB.calls[1].sql.includes('INSERT INTO twitch_oauth_states (id,user_id,site_id,state_hash,expires_at)'), true);
   assert.deepEqual(DB.calls[1].binds.slice(1, 3), [USER_ID, SITE_ID]);

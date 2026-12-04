@@ -74,6 +74,12 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
       if (failMarkerTransport) throw new TypeError('simulated lost Twitch marker response');
       return Response.json({ data: [{ id: 'marker-123', created_at: '2026-12-04T11:00:00Z', position_seconds: 321, url: 'https://private.example/token=secret' }] });
     }
+    if (url.pathname === '/helix/videos') return Response.json({ data: [{ id: '123456789', user_id: '1144260301', type: 'archive', duration: '1h2m3s', private: 'provider-only' }] });
+    if (url.pathname === '/helix/videos/clips') {
+      if (failClipTransport) throw new TypeError('simulated lost Twitch VOD clip response');
+      if (clipHttpStatus !== 202) return new Response('private Twitch response', { status: clipHttpStatus });
+      return Response.json({ data: [{ id: 'MomentSlug-123', edit_url: 'https://www.twitch.tv/sanci9517/clip/MomentSlug-123', provider_secret: 'private' }] }, { status: 202 });
+    }
     if (url.pathname.endsWith('/clips')) {
       if (failClipTransport) throw new TypeError('simulated lost Twitch clip response');
       if (clipHttpStatus !== 202) return new Response('private Twitch response', { status: clipHttpStatus });
@@ -102,6 +108,8 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
     'stream markers require the same explicitly consented channel:manage:broadcast scope');
   assert.equal((await socialProviderRoute(request('admin', 'clips', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: '{}' }), env, 'twitch', 'clips')).status, 403,
     'clip creation requires its separate explicitly consented clips:edit scope');
+  assert.equal((await socialProviderRoute(request('admin', 'vod-clips', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ vodId: '123456789', title: 'Moment', duration: 30, vodOffset: 300 }) }), env, 'twitch', 'vod-clips')).status, 403,
+    'VOD clip creation requires the distinct Twitch channel:manage:clips consent');
   assert.equal(calls.length, 0, 'no broadcaster API request is sent without the exact Twitch scope');
 
   scopes.push('channel:manage:broadcast');
@@ -269,7 +277,30 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   assert.equal((await unconfirmedClip.json()).error.code, 'TWITCH_CLIP_RESULT_UNCONFIRMED');
   assert.equal(calls.filter(call => call.url.pathname.endsWith('/clips')).length, clipCallsBeforeUnconfirmed + 1,
     'a lost asynchronous clip-creation response is never retried automatically');
+  failClipTransport = false;
+  scopes.push('channel:manage:clips');
+  rawDb.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE id=?').run(JSON.stringify(scopes), 'twitch-site-connection');
+  const invalidVodId = await socialProviderRoute(request('admin', 'vod-clips', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ vodId: 'other', title: 'Moment', duration: 30, vodOffset: 300, broadcasterId: 'other' }) }), env, 'twitch', 'vod-clips');
+  assert.equal(invalidVodId.status, 400, 'client broadcaster IDs and malformed VOD IDs cannot select another creator account');
+  assert.equal((await socialProviderRoute(request('admin', 'vod-clips', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vodId: '123456789', title: 'Moment', duration: 30, vodOffset: 300 }) }), env, 'twitch', 'vod-clips')).status, 403,
+    'VOD clip writes require an exact same-origin header');
+  const vodClipResponse = await socialProviderRoute(request('admin', 'vod-clips', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ vodId: '123456789', title: '  Archive highlight  ', duration: 30, vodOffset: 300 }) }), env, 'twitch', 'vod-clips');
+  assert.equal(vodClipResponse.status, 200);
+  const vodClipPayload = await vodClipResponse.json();
+  assert.deepEqual(vodClipPayload.data.clip, { id: 'MomentSlug-123', url: 'https://www.twitch.tv/sanci9517/clip/MomentSlug-123', editUrl: 'https://www.twitch.tv/sanci9517/clip/MomentSlug-123', duration: 30, vodId: '123456789', vodOffset: 300 });
+  assert.doesNotMatch(JSON.stringify(vodClipPayload), /provider_secret|private|connected-broadcaster-token|broadcast-secret|Archive highlight/u);
+  const vodRead = calls.find(call => call.url.pathname === '/helix/videos');
+  assert.equal(vodRead.url.searchParams.get('id'), '123456789');
+  assert.equal(vodRead.url.searchParams.get('user_id'), '1144260301', 'VOD ownership is bound to the saved broadcaster');
+  const vodWrite = calls.find(call => call.url.pathname === '/helix/videos/clips');
+  assert.deepEqual(Object.fromEntries(vodWrite.url.searchParams), { broadcaster_id: '1144260301', editor_id: '1144260301', vod_id: '123456789', vod_offset: '300', duration: '30', title: 'Archive highlight' });
+  assert.equal(vodWrite.init.method, 'POST');
+  assert.equal(vodWrite.init.redirect, 'manual');
+  const vodAudit = rawDb.prepare("SELECT action,metadata_json FROM audit_log WHERE action='integration.twitch.vod_clip.create_requested'").all();
+  assert.equal(vodAudit.length, 1);
+  assert.deepEqual(JSON.parse(vodAudit[0].metadata_json), { duration: 30, vodOffset: 300 });
+  assert.doesNotMatch(JSON.stringify(vodAudit), /Archive highlight|123456789|connected-broadcaster-token/u);
   const allAudits = rawDb.prepare('SELECT action,metadata_json FROM audit_log').all();
-  assert.equal(allAudits.length, 11);
+  assert.equal(allAudits.length, 12);
   assert.doesNotMatch(JSON.stringify(allAudits), /Highlight|connected-broadcaster-token|broadcast-secret|private Twitch response/u);
 });

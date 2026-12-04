@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createTwitchClip, normalizeTwitchClipInput, TWITCH_CLIP_EDIT_SCOPE } from '../src/core/twitch-clips.ts';
+import { createTwitchClip, createTwitchVodClip, normalizeTwitchClipInput, normalizeTwitchVodClipInput, parseTwitchVideoDurationSeconds, TWITCH_CLIP_EDIT_SCOPE, TWITCH_CLIP_FROM_VOD_SCOPE } from '../src/core/twitch-clips.ts';
 
 const originalFetch = globalThis.fetch;
 
@@ -62,4 +62,69 @@ test('provider clip restrictions, scope, auth, rate limit and title moderation h
     globalThis.fetch = async () => new Response('private provider details', { status });
     await assert.rejects(createTwitchClip(input), { message: code });
   }
+});
+
+test('VOD clip input and Twitch video durations are strictly bounded', () => {
+  assert.equal(TWITCH_CLIP_FROM_VOD_SCOPE, 'channel:manage:clips');
+  assert.deepEqual(normalizeTwitchVodClipInput({ vodId: '123456789', title: 'Moment', duration: 30, vodOffset: 300 }),
+    { vodId: '123456789', title: 'Moment', duration: 30, vodOffset: 300 });
+  for (const invalid of [null, [], { vodId: 'abc', title: 'Moment', duration: 30, vodOffset: 300 },
+    { vodId: '123', title: ' ', duration: 30, vodOffset: 300 }, { vodId: '123', title: 'Moment', duration: 4, vodOffset: 300 },
+    { vodId: '123', title: 'Moment', duration: 30.01, vodOffset: 300 }, { vodId: '123', title: 'Moment', duration: 30, vodOffset: 29 },
+    { vodId: '123', title: 'Moment', duration: 30, vodOffset: 300.5 }, { vodId: '123', title: 'Moment', duration: 30, vodOffset: 172801 },
+    { vodId: '123', title: 'Moment', duration: 30, vodOffset: 300, broadcasterId: 'other' }]) {
+    assert.equal(normalizeTwitchVodClipInput(invalid), null);
+  }
+  assert.equal(parseTwitchVideoDurationSeconds('1h2m3s'), 3723);
+  assert.equal(parseTwitchVideoDurationSeconds('5m'), 300);
+  assert.equal(parseTwitchVideoDurationSeconds('30.5s'), 30.5);
+  for (const invalid of ['0s', '', '1h60m', '1m60s', '5x', '2d', '1000h', 30]) assert.equal(parseTwitchVideoDurationSeconds(invalid), null);
+});
+
+test('VOD clip verifies VOD ownership before one asynchronous write and returns only safe Twitch URLs', async t => {
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const calls = [];
+  globalThis.fetch = async (target, init) => {
+    const url = new URL(String(target)); calls.push({ url, init });
+    if (url.pathname === '/helix/videos') return Response.json({ data: [{ id: '123456789', user_id: '1144260301', type: 'archive', duration: '1h2m3s', private: 'drop' }] });
+    return Response.json({ data: [{ id: 'MomentSlug-123', edit_url: 'https://www.twitch.tv/sanci9517/clip/MomentSlug-123', secret: 'drop' }] }, { status: 202 });
+  };
+  const clip = await createTwitchVodClip({ clientId: 'client-id', accessToken: 'user-token', broadcasterId: '1144260301', broadcasterLogin: 'sanci9517',
+    vodClip: { vodId: '123456789', title: 'A VOD-pillanat', duration: 45.5, vodOffset: 300 } });
+  assert.deepEqual(clip, { id: 'MomentSlug-123', url: 'https://www.twitch.tv/sanci9517/clip/MomentSlug-123', editUrl: clip.url, duration: 45.5, vodId: '123456789', vodOffset: 300 });
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].url.pathname, '/helix/videos');
+  assert.equal(calls[0].url.searchParams.get('id'), '123456789');
+  assert.equal(calls[0].url.searchParams.get('user_id'), '1144260301');
+  assert.equal(calls[1].url.pathname, '/helix/videos/clips');
+  assert.deepEqual(Object.fromEntries(calls[1].url.searchParams), { broadcaster_id: '1144260301', editor_id: '1144260301', vod_id: '123456789', vod_offset: '300', duration: '45.5', title: 'A VOD-pillanat' });
+  assert.equal(calls[0].init.headers.Authorization, 'Bearer user-token');
+  assert.equal(calls[1].init.method, 'POST');
+  assert.equal(calls[1].init.redirect, 'manual');
+  assert.doesNotMatch(JSON.stringify(clip), /secret|private|user-token|A VOD-pillanat/u);
+});
+
+test('VOD clip rejects foreign VODs, offsets beyond duration, and uncertain writes without retry', async t => {
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const input = { clientId: 'client-id', accessToken: 'user-token', broadcasterId: '1144260301', broadcasterLogin: 'sanci9517', vodClip: { vodId: '123456789', title: 'Moment', duration: 30, vodOffset: 300 } };
+  let posts = 0;
+  globalThis.fetch = async target => {
+    const url = new URL(String(target));
+    if (url.pathname === '/helix/videos') return Response.json({ data: [{ id: '123456789', user_id: 'other-owner', type: 'archive', duration: '2h' }] });
+    posts++;
+    return new Response('private provider detail', { status: 500 });
+  };
+  await assert.rejects(createTwitchVodClip(input), { message: 'TWITCH_VOD_CLIP_NOT_AVAILABLE' });
+  assert.equal(posts, 0, 'foreign or malformed provider content never reaches the non-idempotent clip creation endpoint');
+  globalThis.fetch = async () => Response.json({ data: [{ id: '123456789', user_id: '1144260301', type: 'archive', duration: '2m' }] });
+  await assert.rejects(createTwitchVodClip(input), { message: 'TWITCH_VOD_CLIP_INVALID_REQUEST' });
+  assert.equal(posts, 0, 'an offset beyond the actual VOD duration never reaches Twitch');
+  let calls = 0;
+  globalThis.fetch = async target => {
+    calls++;
+    if (new URL(String(target)).pathname === '/helix/videos') return Response.json({ data: [{ id: '123456789', user_id: '1144260301', type: 'archive', duration: '1h' }] });
+    throw new TypeError('lost provider response');
+  };
+  await assert.rejects(createTwitchVodClip(input), { message: 'TWITCH_VOD_CLIP_RESULT_UNCONFIRMED' });
+  assert.equal(calls, 2, 'the uncertain one-shot write is never retried');
 });
