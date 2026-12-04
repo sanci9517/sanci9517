@@ -131,7 +131,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByText("A Twitch streamjelölő létrejött az adás 05:21 időpontjánál.").waitFor();
   assert.equal(await page.getByRole("button", { name: "Streamjelölő létrehozása" }).isEnabled(), true);
   await page.getByRole("textbox", { name: "Új élő Twitch-klip címe" }).fill("  Kiemelt pillanat  ");
-  await page.getByRole("spinbutton", { name: "Klip hossza másodpercben" }).fill("45.5");
+  await page.getByRole("spinbutton", { name: "Klip hossza másodpercben", exact: true }).fill("45.5");
   await page.evaluate(() => {
     window.__holdClip = true;
     const button = [...document.querySelectorAll("button")].find(item => item.textContent === "Élő klip készítése");

@@ -29,7 +29,9 @@
     "plan": "PASS canonical 13 files; 17 plan contract tests; 396 traceability mappings; active point audit reports 77.44 / WEB-011 -> 77.44.7.D and NOT_CERTIFIED",
     "git_diff_check": "PASS after canonical plan append and scope-contract correction",
     "admin_chromium": "BLOCKED locally: setsockopt: Operation not permitted / SIGTRAP before assertions; hosted exact-SHA Editor Core CI pending at record creation",
-    "oauth_scope_contract": "PASS: tests/site-ownership-contract.test.js now expects the added channel:manage:clips scope."
+    "oauth_scope_contract": "PASS: tests/site-ownership-contract.test.js now expects the added channel:manage:clips scope.",
+    "exact_sha_ci": "Editor Core run 47347666648 FAILED at browser step 17 due a strict-mode ambiguous accessible-name selector for the two distinct live/VOD clip duration fields; Twitch Integration Check 47347666589 SUCCESS; production source smoke run 47347666683 still IN_PROGRESS at 2026-12-04T13:50:31Z.",
+    "browser_selector_followup": "Fixed tests/browser/admin-integrations.test.js with exact:true for the existing live-clip duration control; local Chromium remains sandbox-blocked, so hosted CI is needed to verify the test-harness correction."
   },
   "production_preflight": {
     "sql": "SELECT name FROM d1_migrations ORDER BY name",
@@ -52,12 +54,12 @@
   },
   "release": {
     "github_branch": "v2/foundation",
-    "runtime_commit": "PENDING",
-    "exact_sha_ci": "PENDING",
-    "worker_deployment": "PENDING",
-    "traffic_100_percent": "PENDING",
-    "health_http": "PENDING",
-    "public_asset_hashes": "PENDING"
+    "runtime_commit": "ab886ec51ea762f9de423a30f0e67c81515cb572 (pushed to v2/foundation; branch head verified)",
+    "exact_sha_ci": "Twitch Integration Check PASS; Editor Core FAIL (test selector); source smoke PENDING",
+    "worker_deployment": "No deployment for the VOD feature visible in Cloudflare list as of 2026-12-04T13:50:31Z; latest visible version f93ee064-9340-48d0-9599-37dc00906c37 (100%) predates this feature",
+    "traffic_100_percent": "VOD feature NOT YET VERIFIED deployed",
+    "health_http": "Direct curl blocked by environment proxy: CONNECT tunnel HTTP 403; hosted exact-SHA source smoke pending",
+    "public_asset_hashes": "PENDING; hosted exact-SHA source smoke pending"
   },
   "acceptance": {
     "77.44.7.D": "OPEN / NOT CERTIFIED",
