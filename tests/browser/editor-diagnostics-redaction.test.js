@@ -88,13 +88,13 @@ test('failed Editor save redacts diagnostics and preserves the local draft for r
   const nodeId = state.selection.primaryId;
   execute(state, { type: 'element.content.set', payload: { nodeId, content: 'Eredeti biztonságos szöveg' } });
   const draft = structuredClone(state.document), posts = [];
-  let saveAttempts = 0;
+  let saveAttempts = 0, snapshotReads = 0;
   const root = resolve(import.meta.dirname, '../../public');
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     const json = (data, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
     if (url.pathname === '/api/admin/pages' && req.method === 'GET') return json({ ok: true, data: url.searchParams.get('archived') === '1' ? [] : [{ id: pageId, slug: 'home', title: 'Főoldal', revision: 1, isPublished: true, publishedRevisionVersion: 1 }] });
-    if (url.pathname === '/api/admin/editor' && req.method === 'GET') return json({ ok: true, data: { page: { id: pageId, document: draft, publishedRevisionId: 'published-1' }, revisions: [{ id: 'revision-1', version: 1 }] } });
+    if (url.pathname === '/api/admin/editor' && req.method === 'GET') { snapshotReads++; return json({ ok: true, data: { page: { id: pageId, document: draft, publishedRevisionId: 'published-1' }, revisions: [{ id: 'revision-1', version: 1 }] } }); }
     if (url.pathname === '/api/admin/editor' && req.method === 'POST') {
       let raw = ''; for await (const chunk of req) raw += chunk;
       const body = JSON.parse(raw); posts.push(body); saveAttempts += 1;
@@ -126,7 +126,10 @@ test('failed Editor save redacts diagnostics and preserves the local draft for r
   const inspectorText = page.locator(`.plain-text-editor[data-text-node-id="${nodeId}"]`);
   await inspectorText.fill('Nem veszhet el ez a helyi módosítás');
   await page.locator('#save').click();
-  await page.waitForFunction(() => document.querySelector('#saveStatus')?.textContent?.startsWith('Mentési hiba'));
+  await page.waitForFunction(() => document.querySelector('#saveStatus')?.textContent?.startsWith('Mentés állapota bizonytalan'));
+  assert.equal(await page.locator('#revisionConflict').isVisible(), true, 'HTTP 503 cannot establish whether the write committed');
+  assert.equal(await page.locator('#save').isDisabled(), true);
+  assert.equal(await page.locator('#publish').isDisabled(), true);
   assert.equal(posts.length, 1);
   assert.equal(posts[0].publish, false);
   assert.equal(await inspectorText.inputValue(), 'Nem veszhet el ez a helyi módosítás', 'the failed save leaves the edited field intact');
@@ -156,12 +159,16 @@ test('failed Editor save redacts diagnostics and preserves the local draft for r
   for (const secret of ['private-token', 'private-bearer', 'private-state', 'user@example.com', 'pageId=']) assert.equal(JSON.stringify(exportedDiagnostics).includes(secret), false, `downloaded report must not include ${secret}`);
   assert.match(await page.locator('#diagnosticsCopyStatus').textContent(), /Biztonságos diagnosztikai JSON letöltése/);
   assert.deepEqual(pageErrors, [], 'clipboard denial is recovered locally and does not become an unhandled browser error');
-  await page.locator('#save').click();
+  assert.equal(posts.length, 1, 'diagnostics and clipboard/export never retry an uncertain write');
+  const readsBeforeRetry = snapshotReads;
+  await page.locator('#retrySaveRecovery').click();
   await page.waitForFunction(() => document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(snapshotReads, readsBeforeRetry + 1, 'retry verifies the unchanged server revision before sending');
   assert.equal(posts.length, 2, 'retry submits the same local work');
+  assert.equal(posts[1].expectedVersion, posts[0].expectedVersion, 'retry preserves the original CAS');
   assert.equal(posts[1].publish, false, 'retry remains a Save operation, not a Publish');
   assert.equal(draft.pages[pageId].nodes[nodeId].props.text, 'Nem veszhet el ez a helyi módosítás');
-  assert.equal(dialogs.length, 1, 'only the failed Save emitted one recoverable alert');
+  assert.equal(dialogs.length, 0, 'an uncertain write uses the explicit recovery panel, not a blocking alert');
   const previousDiagnosticCount = await page.evaluate(() => window.__sanciEditorDiagnostics.entries.length);
   await page.evaluate(() => {
     const reason = { [Symbol.toPrimitive]() { throw new Error('diagnostic coercion secret'); } };

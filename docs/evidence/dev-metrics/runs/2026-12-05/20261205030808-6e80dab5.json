@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205030808-6e80dab5",
+  "task": "77.44.7.D-EDT-042",
+  "trigger": "manual",
+  "started_at": "2026-12-05T03:08:08.704Z",
+  "finished_at": "2026-12-05T03:08:43.586Z",
+  "wall_seconds": 35,
+  "paused_seconds": 0,
+  "measured_seconds": 35,
+  "status": "pass",
+  "kind": "test",
+  "summary": "EDT-042 previous browser regression now matches safe HTTP 503 recovery with explicit CAS; Chromium 4/4",
+  "evidence": [
+    "docs/evidence/editor-diagnostics-recovery-2026-12-05.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "e0aeeb95ca6c8d9b465b27b4df3d53767db8aca2",
+  "finished_revision": "e0aeeb95ca6c8d9b465b27b4df3d53767db8aca2",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
