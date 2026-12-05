@@ -2,13 +2,17 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import test from 'node:test';
+import {createNode,createPage} from '../public/editor-v2/core/schema.js';
+import {planBulkLayerChange} from '../public/editor-v2/core/layer-selection.js';
 const app=readFileSync(new URL('../public/editor-v2/app.js',import.meta.url),'utf8');
 function fixture(locked=false){
  const batches=[];let renders=0;
  const element=()=>({children:[],dataset:{},attributes:{},append(...xs){this.children.push(...xs)},setAttribute(k,v){this.attributes[k]=v}});
- const context={document:{createElement:element},state:{viewport:{device:'desktop'}},page:()=>({id:'page'}),resolveResponsiveValue:()=>({value:16}),validHexColor:()=>false,isNodeEffectivelyLocked:(_page,node)=>Boolean(node?.locked),executeBatch:(_s,commands)=>batches.push(commands),render:()=>renders++,setStatus:()=>{}};
- runInNewContext(app.slice(app.indexOf('function renderMultiInspector('),app.indexOf('function renderExistingContentInspector('))+';this.make=renderMultiInspector',context);
- const panel=context.make([{id:'a',locked},{id:'b',locked:false}]);
+ const model=createPage({id:'page'}),a=createNode('text',{id:'a',parentId:model.rootId,locked}),b=createNode('text',{id:'b',parentId:model.rootId,locked:false});
+ model.nodes.a=a;model.nodes.b=b;model.nodes[model.rootId].children=['a','b'];
+ const context={planBulkLayerChange,document:{createElement:element},state:{viewport:{device:'desktop'},selection:{ids:['a','b'],primaryId:'a'}},page:()=>model,resolveResponsiveValue:()=>({value:16}),validHexColor:()=>false,isNodeEffectivelyLocked:(_page,node)=>Boolean(node?.locked),executeBatch:(_s,commands)=>batches.push(commands),render:()=>renders++,setStatus:()=>{}};
+ runInNewContext(app.match(/^const layerBulkActions=.*;$/m)[0]+';'+app.slice(app.indexOf('function renderMultiInspector('),app.indexOf('function renderExistingContentInspector('))+';this.make=renderMultiInspector',context);
+ const panel=context.make([a,b]);
  const field=key=>{const row=panel.children.find(el=>el.dataset?.propertyId===key);return {row,input:row.children.find(el=>el.type==='number'),error:row.children.find(el=>el.className==='property-validation')}};
  return {field,batches,get renders(){return renders}};
 }
