@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261205154523-cd986845",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-05T15:45:23.256Z",
+  "abandoned_at": "2026-12-05T15:58:25.341Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Session interrupted before prior block completion; do not count idle time",
+  "started_revision": "5bc3d7d60b015c0955c7fa7f2f6596201d09ef0d",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

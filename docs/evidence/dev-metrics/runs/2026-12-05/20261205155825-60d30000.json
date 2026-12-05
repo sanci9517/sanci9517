@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205155825-60d30000",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-05T15:58:25.394Z",
+  "finished_at": "2026-12-05T16:22:31.900Z",
+  "wall_seconds": 1447,
+  "paused_seconds": 0,
+  "measured_seconds": 1447,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Implemented Twitch blocked terms and unban request moderation slice; focused checks pass, full integration server phase passes, local Chromium launch blocked; release gates pending.",
+  "evidence": [
+    "docs/evidence/twitch-moderation-requests-terms-2026-12-05.json"
+  ],
+  "checks": "6 focused test files PASS; 37 integration server files PASS; Playwright browser launch BLOCKED (Chromium SIGTRAP/setsockopt); typecheck PASS; plan/crosswalk PASS; dry-run PASS; D1 SELECT preflight zero writes",
+  "started_revision": "5bc3d7d60b015c0955c7fa7f2f6596201d09ef0d",
+  "finished_revision": "5bc3d7d60b015c0955c7fa7f2f6596201d09ef0d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

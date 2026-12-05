@@ -19,6 +19,8 @@ import { readTwitchAdSchedule, snoozeTwitchNextAd, TWITCH_AD_SCHEDULE_READ_SCOPE
 import { banTwitchUser, normalizeTwitchBanInput, normalizeTwitchModerationCursor, readTwitchBans, TWITCH_MODERATION_MANAGE_BANS_SCOPE, TWITCH_MODERATION_READ_SCOPE, unbanTwitchUser } from "../../core/twitch-moderation.ts";
 import { normalizeTwitchAutoModUpdate, normalizeTwitchWarning, readTwitchAutoModSettings, readTwitchShieldMode, TWITCH_AUTOMOD_MANAGE_SCOPE, TWITCH_AUTOMOD_READ_SCOPE, TWITCH_SHIELD_MANAGE_SCOPE, TWITCH_SHIELD_READ_SCOPE, TWITCH_WARNINGS_MANAGE_SCOPE, updateTwitchAutoModSettings, updateTwitchShieldMode, warnTwitchUser } from "../../core/twitch-moderation-controls.ts";
 import { mutateTwitchChannelRole, normalizeTwitchChannelRoleCursor, normalizeTwitchChannelRoleMutation, readTwitchChannelRoles, TWITCH_MODERATOR_MANAGE_SCOPE, TWITCH_MODERATOR_READ_SCOPE, TWITCH_VIP_MANAGE_SCOPE, TWITCH_VIP_READ_SCOPE } from "../../core/twitch-channel-roles.ts";
+import { addTwitchBlockedTerm, normalizeTwitchBlockedTerm, normalizeTwitchBlockedTermId, normalizeTwitchBlockedTermsCursor, readTwitchBlockedTerms, removeTwitchBlockedTerm, TWITCH_BLOCKED_TERMS_MANAGE_SCOPE, TWITCH_BLOCKED_TERMS_READ_SCOPE } from "../../core/twitch-moderation-blocked-terms.ts";
+import { normalizeTwitchUnbanRequestCursor, normalizeTwitchUnbanRequestId, normalizeTwitchUnbanResolution, normalizeTwitchUnbanResolutionText, readTwitchUnbanRequests, resolveTwitchUnbanRequest, TWITCH_UNBAN_REQUESTS_MANAGE_SCOPE, TWITCH_UNBAN_REQUESTS_READ_SCOPE, TWITCH_UNBAN_REQUEST_STATUSES } from "../../core/twitch-unban-requests.ts";
 import { error, ok } from "../../core/response.ts";
 import type { Env } from "../../types/env.ts";
 
@@ -78,7 +80,7 @@ export async function integrationsOverviewRoute(request: Request, env: Env): Pro
       ? await getTwitchConnection(env, access.user.id, access.siteId) : null;
     return ok({ schemaReady: social.schemaReady, providers: [
       { provider: "twitch", configured: Boolean(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET && env.TWITCH_TOKEN_ENCRYPTION_KEY),
-        requestedScopes: ["channel:manage:schedule", TWITCH_BROADCAST_MANAGE_SCOPE, TWITCH_COMMERCIAL_SCOPE, TWITCH_AD_SCHEDULE_READ_SCOPE, TWITCH_AD_SNOOZE_SCOPE, TWITCH_CLIP_EDIT_SCOPE, TWITCH_CLIP_FROM_VOD_SCOPE, TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_POLL_MANAGE_SCOPE, TWITCH_PREDICTION_MANAGE_SCOPE, TWITCH_REDEMPTIONS_MANAGE_SCOPE, TWITCH_CHAT_SETTINGS_READ_SCOPE, TWITCH_CHAT_SETTINGS_MANAGE_SCOPE, TWITCH_CHATTERS_READ_SCOPE, TWITCH_CHAT_WRITE_SCOPE, TWITCH_MODERATION_READ_SCOPE, TWITCH_MODERATION_MANAGE_BANS_SCOPE, TWITCH_AUTOMOD_READ_SCOPE, TWITCH_AUTOMOD_MANAGE_SCOPE, TWITCH_SHIELD_READ_SCOPE, TWITCH_SHIELD_MANAGE_SCOPE, TWITCH_WARNINGS_MANAGE_SCOPE, TWITCH_MODERATOR_MANAGE_SCOPE, TWITCH_VIP_READ_SCOPE, TWITCH_VIP_MANAGE_SCOPE], connection: twitch ? { id: twitch.id, provider: "twitch", connected: twitch.status === "connected", status: twitch.status,
+        requestedScopes: ["channel:manage:schedule", TWITCH_BROADCAST_MANAGE_SCOPE, TWITCH_COMMERCIAL_SCOPE, TWITCH_AD_SCHEDULE_READ_SCOPE, TWITCH_AD_SNOOZE_SCOPE, TWITCH_CLIP_EDIT_SCOPE, TWITCH_CLIP_FROM_VOD_SCOPE, TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_POLL_MANAGE_SCOPE, TWITCH_PREDICTION_MANAGE_SCOPE, TWITCH_REDEMPTIONS_MANAGE_SCOPE, TWITCH_CHAT_SETTINGS_READ_SCOPE, TWITCH_CHAT_SETTINGS_MANAGE_SCOPE, TWITCH_CHATTERS_READ_SCOPE, TWITCH_CHAT_WRITE_SCOPE, TWITCH_MODERATION_READ_SCOPE, TWITCH_MODERATION_MANAGE_BANS_SCOPE, TWITCH_AUTOMOD_READ_SCOPE, TWITCH_AUTOMOD_MANAGE_SCOPE, TWITCH_SHIELD_READ_SCOPE, TWITCH_SHIELD_MANAGE_SCOPE, TWITCH_WARNINGS_MANAGE_SCOPE, TWITCH_MODERATOR_MANAGE_SCOPE, TWITCH_VIP_READ_SCOPE, TWITCH_VIP_MANAGE_SCOPE, TWITCH_BLOCKED_TERMS_READ_SCOPE, TWITCH_BLOCKED_TERMS_MANAGE_SCOPE, TWITCH_UNBAN_REQUESTS_READ_SCOPE, TWITCH_UNBAN_REQUESTS_MANAGE_SCOPE], connection: twitch ? { id: twitch.id, provider: "twitch", connected: twitch.status === "connected", status: twitch.status,
           account: { id: twitch.broadcasterId, name: twitch.broadcasterLogin, avatarUrl: null },
           scopes: (() => { try { const parsed = JSON.parse(twitch.scopesJson); return Array.isArray(parsed) ? parsed : []; } catch { return []; } })(),
           accessTokenExpiresAt: twitch.accessTokenExpiresAt, lastValidatedAt: twitch.lastValidatedAt } : null },
@@ -424,6 +426,104 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       if (code === "TWITCH_MODERATION_CONTROLS_AUTHORIZATION_FAILED" || code === "TWITCH_ACCESS_TOKEN_INVALID" || code === "TWITCH_REAUTHORIZATION_REQUIRED") return error("TWITCH_REAUTHORIZATION_REQUIRED", 401);
       if (code === "TWITCH_MODERATION_CONTROLS_INVALID_RESPONSE" || code === "TWITCH_MODERATION_CONTROLS_RESULT_UNCONFIRMED") return error(code, 502);
       return error("TWITCH_MODERATION_CONTROLS_UNAVAILABLE", 502);
+    }
+  }
+  if (action === "moderation-blocked-terms") {
+    if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
+    if (request.method !== "GET" && request.method !== "POST" && request.method !== "DELETE") return error("METHOD_NOT_ALLOWED", 405);
+    if (request.method !== "GET") { if (!sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403); }
+    let cursor: string | null = null, term: string | null = null, termId: string | null = null;
+    if (request.method === "GET") {
+      const url = new URL(request.url), cursors = url.searchParams.getAll("after");
+      const parsed = normalizeTwitchBlockedTermsCursor(cursors.length === 1 ? cursors[0] : null);
+      if (cursors.length > 1 || parsed === undefined) return error("TWITCH_BLOCKED_TERMS_INVALID_REQUEST", 400);
+      cursor = parsed;
+    } else {
+      const parsed = await readBoundedJson(request);
+      if (!parsed.ok) return parsed.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
+      if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) return error("TWITCH_BLOCKED_TERMS_INVALID_REQUEST", 400);
+      const body = parsed.value as Record<string, unknown>;
+      if (body.confirmed !== true) return error("TWITCH_BLOCKED_TERMS_INVALID_REQUEST", 400);
+      if (request.method === "POST" && Object.keys(body).some(key => !["text", "confirmed"].includes(key))) return error("TWITCH_BLOCKED_TERMS_INVALID_REQUEST", 400);
+      if (request.method === "DELETE" && Object.keys(body).some(key => !["id", "confirmed"].includes(key))) return error("TWITCH_BLOCKED_TERMS_INVALID_REQUEST", 400);
+      if (request.method === "POST") term = normalizeTwitchBlockedTerm(body.text);
+      else termId = normalizeTwitchBlockedTermId(body.id);
+      if ((request.method === "POST" && !term) || (request.method === "DELETE" && !termId)) return error("TWITCH_BLOCKED_TERMS_INVALID_REQUEST", 400);
+    }
+    try {
+      const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
+      if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      const connection = await getTwitchConnection(env, access.user.id, siteId);
+      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      const scopes = safeScopes(connection.scopesJson), canManage = scopes.includes(TWITCH_BLOCKED_TERMS_MANAGE_SCOPE);
+      if (request.method === "GET" ? !(canManage || scopes.includes(TWITCH_BLOCKED_TERMS_READ_SCOPE)) : !canManage) return error("TWITCH_BLOCKED_TERMS_SCOPE_REQUIRED", 403);
+      const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
+      const apiInput = { clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, moderatorId: connection.broadcasterId };
+      if (request.method === "GET") return ok(await readTwitchBlockedTerms({ ...apiInput, cursor }));
+      await env.DB.batch([auditStatement(env, access.user.id, `integration.twitch.blocked_terms.${request.method === "POST" ? "add" : "remove"}_requested`, "twitch_channel", `${siteId}:${connection.broadcasterId}`, {})]);
+      if (request.method === "POST") return ok({ term: await addTwitchBlockedTerm({ ...apiInput, text: term }) });
+      await removeTwitchBlockedTerm({ ...apiInput, id: termId });
+      return ok({ removed: true });
+    } catch (cause) {
+      const code = cause instanceof Error ? cause.message : "TWITCH_BLOCKED_TERMS_UNAVAILABLE";
+      if (["INTEGRATION_CONNECTION_NOT_FOUND", "TWITCH_CONNECTION_NOT_FOUND"].includes(code)) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (code === "TWITCH_BLOCKED_TERMS_SCOPE_REQUIRED") return error(code, 403);
+      if (code === "TWITCH_BLOCKED_TERMS_INVALID_REQUEST") return error(code, 400);
+      if (code === "TWITCH_BLOCKED_TERMS_FORBIDDEN") return error(code, 403);
+      if (code === "TWITCH_BLOCKED_TERMS_NOT_FOUND") return error(code, 404);
+      if (code === "TWITCH_BLOCKED_TERMS_CONFLICT") return error(code, 409);
+      if (code === "TWITCH_BLOCKED_TERMS_RATE_LIMITED") return error(code, 429);
+      if (code === "TWITCH_BLOCKED_TERMS_PROVIDER_REJECTED") return error(code, 400);
+      if (["TWITCH_BLOCKED_TERMS_AUTHORIZATION_FAILED", "TWITCH_ACCESS_TOKEN_INVALID", "TWITCH_REAUTHORIZATION_REQUIRED"].includes(code)) return error("TWITCH_REAUTHORIZATION_REQUIRED", 401);
+      if (code === "TWITCH_BLOCKED_TERMS_RESULT_UNCONFIRMED" || code === "TWITCH_BLOCKED_TERMS_INVALID_RESPONSE") return error(code, 502);
+      return error(code === "TWITCH_BLOCKED_TERMS_TIMEOUT" ? code : "TWITCH_BLOCKED_TERMS_UNAVAILABLE", code === "TWITCH_BLOCKED_TERMS_TIMEOUT" ? 504 : 502);
+    }
+  }
+  if (action === "unban-requests") {
+    if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
+    if (request.method !== "GET" && request.method !== "PATCH") return error("METHOD_NOT_ALLOWED", 405);
+    if (request.method === "PATCH") { if (!sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403); }
+    let cursor: string | null = null, status: string = "pending", id: string | null = null, resolution: "approved" | "denied" | null = null, resolutionText: string | null | undefined = null;
+    if (request.method === "GET") {
+      const url = new URL(request.url), cursors = url.searchParams.getAll("after"), statuses = url.searchParams.getAll("status");
+      const parsed = normalizeTwitchUnbanRequestCursor(cursors.length === 1 ? cursors[0] : null);
+      status = statuses.length === 0 ? "pending" : statuses[0];
+      if (cursors.length > 1 || parsed === undefined || statuses.length > 1 || !TWITCH_UNBAN_REQUEST_STATUSES.includes(status as typeof TWITCH_UNBAN_REQUEST_STATUSES[number])) return error("TWITCH_UNBAN_REQUESTS_INVALID_REQUEST", 400);
+      cursor = parsed;
+    } else {
+      const parsed = await readBoundedJson(request);
+      if (!parsed.ok) return parsed.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
+      if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) return error("TWITCH_UNBAN_REQUESTS_INVALID_REQUEST", 400);
+      const body = parsed.value as Record<string, unknown>;
+      if (Object.keys(body).some(key => !["id", "status", "resolutionText", "confirmed"].includes(key)) || body.confirmed !== true) return error("TWITCH_UNBAN_REQUESTS_INVALID_REQUEST", 400);
+      id = normalizeTwitchUnbanRequestId(body.id); resolution = normalizeTwitchUnbanResolution(body.status); resolutionText = normalizeTwitchUnbanResolutionText(body.resolutionText);
+      if (!id || !resolution || resolutionText === undefined) return error("TWITCH_UNBAN_REQUESTS_INVALID_REQUEST", 400);
+    }
+    try {
+      const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
+      if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      const connection = await getTwitchConnection(env, access.user.id, siteId);
+      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      const scopes = safeScopes(connection.scopesJson), canManage = scopes.includes(TWITCH_UNBAN_REQUESTS_MANAGE_SCOPE);
+      if (request.method === "GET" ? !(canManage || scopes.includes(TWITCH_UNBAN_REQUESTS_READ_SCOPE)) : !canManage) return error("TWITCH_UNBAN_REQUESTS_SCOPE_REQUIRED", 403);
+      const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
+      const apiInput = { clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, moderatorId: connection.broadcasterId };
+      if (request.method === "GET") return ok(await readTwitchUnbanRequests({ ...apiInput, cursor, status }));
+      await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.unban_request.resolve_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { status: resolution })]);
+      return ok({ result: await resolveTwitchUnbanRequest({ ...apiInput, id, status: resolution, resolutionText }) });
+    } catch (cause) {
+      const code = cause instanceof Error ? cause.message : "TWITCH_UNBAN_REQUESTS_UNAVAILABLE";
+      if (["INTEGRATION_CONNECTION_NOT_FOUND", "TWITCH_CONNECTION_NOT_FOUND"].includes(code)) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (code === "TWITCH_UNBAN_REQUESTS_SCOPE_REQUIRED") return error(code, 403);
+      if (code === "TWITCH_UNBAN_REQUESTS_INVALID_REQUEST") return error(code, 400);
+      if (code === "TWITCH_UNBAN_REQUESTS_FORBIDDEN") return error(code, 403);
+      if (code === "TWITCH_UNBAN_REQUESTS_NOT_FOUND") return error(code, 404);
+      if (code === "TWITCH_UNBAN_REQUESTS_CONFLICT") return error(code, 409);
+      if (code === "TWITCH_UNBAN_REQUESTS_RATE_LIMITED") return error(code, 429);
+      if (code === "TWITCH_UNBAN_REQUESTS_PROVIDER_REJECTED") return error(code, 400);
+      if (["TWITCH_UNBAN_REQUESTS_AUTHORIZATION_FAILED", "TWITCH_ACCESS_TOKEN_INVALID", "TWITCH_REAUTHORIZATION_REQUIRED"].includes(code)) return error("TWITCH_REAUTHORIZATION_REQUIRED", 401);
+      if (code === "TWITCH_UNBAN_REQUESTS_RESULT_UNCONFIRMED" || code === "TWITCH_UNBAN_REQUESTS_INVALID_RESPONSE") return error(code, 502);
+      return error(code === "TWITCH_UNBAN_REQUESTS_TIMEOUT" ? code : "TWITCH_UNBAN_REQUESTS_UNAVAILABLE", code === "TWITCH_UNBAN_REQUESTS_TIMEOUT" ? 504 : 502);
     }
   }
   if (action === "channel-roles") {

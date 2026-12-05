@@ -31,6 +31,9 @@ test("the integrations admin center scopes actions, status and provider errors w
     window.__moderationCalls = [];
     window.__moderationControlCalls = [];
     window.__channelRoleCalls = [];
+    window.__blockedTermCalls = [];
+    window.__blockedTerms = [{ id: 'term-1', text: '<img src=x onerror=alert(1)>', expiresAt: null }];
+    window.__unbanRequestCalls = [];
     window.__chatSettings = { emoteMode: false, followerMode: true, followerModeDuration: 0, subscriberMode: false, slowMode: true, slowModeWaitTime: 30, uniqueChatMode: false, nonModeratorChatDelay: true, nonModeratorChatDelayDuration: 4 };
     window.__pointReward = { id: '1a2b3c4d-1234-5678-9abc-123456789abc', title: 'Hydrate', cost: 1000, prompt: '', backgroundColor: '#9147FF', enabled: true, userInputRequired: false, maxPerStreamEnabled: false, maxPerStream: 0, maxPerUserPerStreamEnabled: false, maxPerUserPerStream: 0, globalCooldownEnabled: false, globalCooldownSeconds: 0, paused: false, skipRequestQueue: false, manageable: true, inStock: true, redemptionsRedeemedCurrentStream: 1, cooldownExpiresAt: null };
     window.__pointRedemptions = [{ id: '987654321', userName: 'ViewerOne', userLogin: 'viewerone', userInput: '<img src=viewer onerror=alert(1)>', status: 'UNFULFILLED', redeemedAt: '2026-12-05T02:00:00.000Z', rewardId: '1a2b3c4d-1234-5678-9abc-123456789abc', rewardTitle: 'Hydrate', rewardCost: 1000 }];
@@ -61,9 +64,9 @@ test("the integrations admin center scopes actions, status and provider errors w
       window.__integrationCalls.push({ method: init.method || 'GET', path: url.pathname, query: url.search, origin: init.headers?.Origin || init.headers?.origin || null, body: init.body || null });
       const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
       if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
-        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:edit:commercial", "channel:read:ads", "channel:manage:ads", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals", "moderation:read", "moderator:manage:banned_users", "moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], connection: {
+        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:edit:commercial", "channel:read:ads", "channel:manage:ads", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals", "moderation:read", "moderator:manage:banned_users", "moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings", "moderator:read:blocked_terms", "moderator:manage:blocked_terms", "moderator:read:unban_requests", "moderator:manage:unban_requests", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], connection: {
           connected: true, status: "connected", account: { id: "channel", name: "<img src=x onerror=alert(1)>" },
-          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:edit:commercial", "channel:read:ads", "channel:manage:ads", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "user:write:chat", "moderator:read:chat_settings", "moderator:manage:chat_settings", "moderation:read", "moderator:manage:banned_users", "moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
+          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:edit:commercial", "channel:read:ads", "channel:manage:ads", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "user:write:chat", "moderator:read:chat_settings", "moderator:manage:chat_settings", "moderation:read", "moderator:manage:banned_users", "moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings", "moderator:read:blocked_terms", "moderator:manage:blocked_terms", "moderator:read:unban_requests", "moderator:manage:unban_requests", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
@@ -88,6 +91,20 @@ test("the integrations admin center scopes actions, status and provider errors w
       if (url.pathname === '/api/integrations/twitch/moderation-bans' && init.method === 'POST') {
         window.__moderationCalls.push({ method: 'POST', query: url.search, body: JSON.parse(init.body), origin: init.headers?.Origin || null });
         return json({ ok: true, data: { ban: { userId: '9002', createdAt: '2026-12-05T08:00:00Z', endTime: null } } });
+      }
+      if (url.pathname === '/api/integrations/twitch/moderation-blocked-terms') {
+        const method = init.method || 'GET';
+        window.__blockedTermCalls.push({ method, query: url.search, body: init.body ? JSON.parse(init.body) : null, origin: init.headers?.Origin || null });
+        if (method === 'POST') { const body = JSON.parse(init.body); window.__blockedTerms = [{ id: 'term-2', text: body.text, expiresAt: null }]; return json({ ok: true, data: { term: { id: 'term-2' } } }); }
+        if (method === 'DELETE') { window.__blockedTerms = []; return json({ ok: true, data: { removed: true } }); }
+        return json({ ok: true, data: { items: window.__blockedTerms, nextCursor: null } });
+      }
+      if (url.pathname === '/api/integrations/twitch/unban-requests') {
+        const method = init.method || 'GET';
+        window.__unbanRequestCalls.push({ method, query: url.search, body: init.body ? JSON.parse(init.body) : null, origin: init.headers?.Origin || null });
+        if (method === 'PATCH') { const body = JSON.parse(init.body); window.__pendingUnbanStatus = body.status; return json({ ok: true, data: { result: { id: body.id, status: body.status } } }); }
+        const status = url.searchParams.get('status') || 'pending';
+        return json({ ok: true, data: { items: status === 'pending' && window.__pendingUnbanStatus ? [] : [{ id: 'request-1', userId: '9008', login: 'viewer_unban', name: '<img src=x onerror=alert(1)>', text: 'please reconsider', status, createdAt: '2026-12-01T10:00:00Z' }], nextCursor: null } });
       }
       if (url.pathname === '/api/integrations/twitch/moderation-controls' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { automod: { overallLevel: 2, categories: { aggression: 1, bullying: 2, disability: 2, misogyny: 2, race_ethnicity_or_religion: 2, sex_based_terms: 2, sexuality_sex_or_gender: 2, swearing: 1 } }, shield: { active: false, lastActivatedAt: null } } });
       if (url.pathname === '/api/integrations/twitch/moderation-controls' && init.method === 'POST') {
@@ -231,6 +248,35 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await moduleTabs.count(), 11, "Twitch capabilities are organized in focused admin modules");
   assert.equal(await page.locator("#twitch-module-overview-tab").getAttribute("aria-selected"), "true");
   assert.equal(await page.getByRole("link", { name: "Twitch Management megnyitása" }).getAttribute("href"), "/admin/twitch", "the shared Integrations center links to the dedicated Twitch workspace from its overview");
+  await page.locator('.twitch-blocked-terms').waitFor();
+  await page.getByRole('heading', { level: 3, name: 'Tiltott kifejezések' }).waitFor();
+  await page.locator('.blocked-term-entry').first().waitFor();
+  assert.equal(await page.locator('.blocked-term-entry img').count(), 0, 'blocked phrases are rendered as text, never HTML');
+  await page.getByLabel('Tiltott kifejezés').fill('*ab');
+  await page.getByRole('button', { name: 'Kifejezés hozzáadása' }).click();
+  await page.getByText(/legalább 3 másik karakter/u).waitFor();
+  assert.equal(await page.evaluate(() => window.__blockedTermCalls.some(call => call.method === 'POST')), false, 'invalid Twitch wildcard terms are stopped before network submission');
+  await page.getByLabel('Tiltott kifejezés').fill('safe phrase');
+  await page.getByRole('button', { name: 'Kifejezés hozzáadása' }).click();
+  await page.waitForFunction(() => window.__blockedTermCalls.some(call => call.method === 'POST'));
+  assert.deepEqual(await page.evaluate(() => window.__blockedTermCalls.find(call => call.method === 'POST').body), { text: 'safe phrase', confirmed: true });
+  assert.equal(await page.evaluate(() => window.__blockedTermCalls.find(call => call.method === 'POST').origin), await page.evaluate(() => location.origin));
+  assert.match(dialogs.at(-1), /Twitch tiltólistájához/u);
+  await page.locator('.blocked-term-entry button').click();
+  await page.waitForFunction(() => window.__blockedTermCalls.some(call => call.method === 'DELETE'));
+  assert.deepEqual(await page.evaluate(() => window.__blockedTermCalls.find(call => call.method === 'DELETE').body), { id: 'term-2', confirmed: true });
+  await page.locator('.unban-request-entry').first().waitFor();
+  assert.equal(await page.locator('.unban-request-entry img').count(), 0, 'unban request names and messages are rendered as text');
+  assert.equal(await page.locator('.unban-request-entry').innerText().then(text => text.includes('<img src=x onerror=alert(1)>')), true);
+  await page.getByLabel('Válasz a kérelmezőnek (nem kötelező, legfeljebb 500 karakter)').fill('Köszönöm a kérelmet.');
+  await page.getByRole('button', { name: 'Kérelem jóváhagyása' }).click();
+  await page.waitForFunction(() => window.__unbanRequestCalls.some(call => call.method === 'PATCH'));
+  assert.deepEqual(await page.evaluate(() => window.__unbanRequestCalls.find(call => call.method === 'PATCH').body), { id: 'request-1', status: 'approved', resolutionText: 'Köszönöm a kérelmet.', confirmed: true });
+  assert.match(dialogs.at(-1), /feloldási kérelmét/u);
+  assert.equal(await page.evaluate(() => window.__unbanRequestCalls.find(call => call.method === 'PATCH').origin), await page.evaluate(() => location.origin));
+  await page.getByLabel('Kérelmek állapota').selectOption('approved');
+  await page.locator('.unban-request-entry').first().waitFor();
+
   await page.locator("#twitch-module-chat-tab").click();
   assert.equal(await page.getByRole("button", { name: "Chatlista lekérése" }).count(), 1);
   assert.equal(await page.evaluate(() => window.__chattersCalls.length), 0, "chatters load only after an explicit admin action");
@@ -842,10 +888,56 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.waitForFunction(() => window.__channelRoleCalls.filter(call => call.method === "DELETE").length === 2);
   assert.deepEqual(await page.evaluate(() => window.__channelRoleCalls.filter(call => call.method === "DELETE")[1].body), { kind: "vips", userId: "7001", confirmed: true });
   assert.equal(await page.evaluate(() => window.__channelRoleCalls.some(call => call.query.includes("kind=moderators")) && window.__channelRoleCalls.some(call => call.query.includes("kind=vips"))), true);
+  await page.locator('.twitch-blocked-terms').waitFor();
+  await page.locator('.blocked-term-entry').first().waitFor();
+  assert.equal(await page.locator('.blocked-term-entry img').count(), 0, 'blocked phrases are rendered as text, never HTML');
+  await page.getByLabel('Tiltott kifejezés').fill('safe phrase');
+  await page.getByRole('button', { name: 'Kifejezés hozzáadása' }).click();
+  await page.waitForFunction(() => window.__blockedTermCalls.some(call => call.method === 'POST'));
+  assert.deepEqual(await page.evaluate(() => window.__blockedTermCalls.find(call => call.method === 'POST').body), { text: 'safe phrase', confirmed: true });
+  assert.equal(await page.evaluate(() => window.__blockedTermCalls.find(call => call.method === 'POST').origin), await page.evaluate(() => location.origin));
+  assert.match(dialogs.at(-1), /Twitch tiltólistájához/u);
+  await page.locator('.blocked-term-entry button').click();
+  await page.waitForFunction(() => window.__blockedTermCalls.some(call => call.method === 'DELETE'));
+  assert.deepEqual(await page.evaluate(() => window.__blockedTermCalls.find(call => call.method === 'DELETE').body), { id: 'term-2', confirmed: true });
+  await page.locator('.unban-request-entry').first().waitFor();
+  assert.equal(await page.locator('.unban-request-entry img').count(), 0, 'unban request names and messages are rendered as text');
+  assert.equal(await page.locator('.unban-request-entry').innerText().then(text => text.includes('<img src=x onerror=alert(1)>')), true);
+  await page.getByRole('button', { name: 'Kérelem jóváhagyása' }).click();
+  await page.waitForFunction(() => window.__unbanRequestCalls.some(call => call.method === 'PATCH'));
+  assert.deepEqual(await page.evaluate(() => window.__unbanRequestCalls.find(call => call.method === 'PATCH').body), { id: 'request-1', status: 'approved', confirmed: true });
+  assert.match(dialogs.at(-1), /feloldási kérelmét/u);
+  assert.equal(await page.evaluate(() => window.__unbanRequestCalls.find(call => call.method === 'PATCH').origin), await page.evaluate(() => location.origin));
+  await page.getByLabel('Kérelmek állapota').selectOption('approved');
+  await page.locator('.unban-request-entry').first().waitFor();
+
   await page.locator("#twitch-module-chat-tab").click();
   await page.getByText(/chatlista nem bizonyít nézést vagy nézési időt/u).waitFor();
   assert.match(await page.locator("#twitch-module-chat-panel").innerText(), /bejövő üzenetek, EventSub, automatizált chatbotparancsok és időzítők továbbra is fejlesztendők/u, "unfinished IRC, EventSub and bot features are not presented as implemented");
   await page.locator("#twitch-module-stream-tab").click();
+  await page.locator('.twitch-blocked-terms').waitFor();
+  await page.locator('.blocked-term-entry').first().waitFor();
+  assert.equal(await page.locator('.blocked-term-entry img').count(), 0, 'blocked phrases are rendered as text, never HTML');
+  await page.getByLabel('Tiltott kifejezés').fill('safe phrase');
+  await page.getByRole('button', { name: 'Kifejezés hozzáadása' }).click();
+  await page.waitForFunction(() => window.__blockedTermCalls.some(call => call.method === 'POST'));
+  assert.deepEqual(await page.evaluate(() => window.__blockedTermCalls.find(call => call.method === 'POST').body), { text: 'safe phrase', confirmed: true });
+  assert.equal(await page.evaluate(() => window.__blockedTermCalls.find(call => call.method === 'POST').origin), await page.evaluate(() => location.origin));
+  assert.match(dialogs.at(-1), /Twitch tiltólistájához/u);
+  await page.locator('.blocked-term-entry button').click();
+  await page.waitForFunction(() => window.__blockedTermCalls.some(call => call.method === 'DELETE'));
+  assert.deepEqual(await page.evaluate(() => window.__blockedTermCalls.find(call => call.method === 'DELETE').body), { id: 'term-2', confirmed: true });
+  await page.locator('.unban-request-entry').first().waitFor();
+  assert.equal(await page.locator('.unban-request-entry img').count(), 0, 'unban request names and messages are rendered as text');
+  assert.equal(await page.locator('.unban-request-entry').innerText().then(text => text.includes('<img src=x onerror=alert(1)>')), true);
+  await page.getByRole('button', { name: 'Kérelem jóváhagyása' }).click();
+  await page.waitForFunction(() => window.__unbanRequestCalls.some(call => call.method === 'PATCH'));
+  assert.deepEqual(await page.evaluate(() => window.__unbanRequestCalls.find(call => call.method === 'PATCH').body), { id: 'request-1', status: 'approved', confirmed: true });
+  assert.match(dialogs.at(-1), /feloldási kérelmét/u);
+  assert.equal(await page.evaluate(() => window.__unbanRequestCalls.find(call => call.method === 'PATCH').origin), await page.evaluate(() => location.origin));
+  await page.getByLabel('Kérelmek állapota').selectOption('approved');
+  await page.locator('.unban-request-entry').first().waitFor();
+
   await page.locator("#twitch-module-chat-tab").click();
   await page.goBack();
   await page.waitForFunction(() => document.querySelector("#twitch-module-stream-tab")?.getAttribute("aria-selected") === "true");

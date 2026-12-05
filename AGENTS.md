@@ -53,6 +53,14 @@ For the SANCI9517 Creator Platform, defer user-facing manual acceptance and phys
 - Use change-based testing: reuse an exact-SHA passing result only while its tested inputs and acceptance conditions remain unchanged; rerun focused affected tests after a change and the complete regression/release gates at planned milestones or when risk requires them. Never omit a required security, privacy, compatibility, or release gate, and record checks that were not run.
 - Fix verified defects within the authorized scope, then run checks proportional to the change and record what was and was not verified.
 
+## Twitch Management implementation principles
+
+- Treat Helix/EventSub catalogs as an inventory, never as proof that an endpoint is implemented or available to every connected account. Gate each action by the exact granted OAuth scope, connected site-owned broadcaster, required moderator/channel role, and any Twitch monetization or developer access; request only documented scopes needed by planned features and explain re-consent clearly.
+- Keep the Admin Twitch Management experience organized into accessible, responsive feature tabs. Put each action beside its related data, preserve native Twitch concepts and terminology where useful, and distinguish implemented actions from planned or account-ineligible capabilities.
+- Prefer existing Worker fetch, project components, and tests over a third-party SDK that does not fit the TypeScript Workers runtime. Reuse an open-source implementation only after checking its license, maintenance, security, and architectural fit; retain project-owned validation and regression coverage.
+- For account-changing calls, derive tenant, broadcaster, and moderator identity server-side; require same-origin writes and explicit confirmation; record only data-minimized audit intent; never retry a write with an uncertain result. Render provider-controlled text as text, and keep private request/chat content out of audit metadata.
+- A Twitch feature slice is complete only when its focused route/helper/UI checks and evidence pass. Do not mark the overall Twitch Management requirement, INT-011, 77.44.7.D, or the Visual Editor accepted until their complete canonical acceptance criteria are verified.
+
 ## GitHub Actions quota and artifact storage
 
 - Keep both GitHub Actions compute minutes and artifact storage within the owner's explicit 0-cost limit. Prefer validated local checks; do not dispatch, rerun, or broaden a workflow unless it is required for a release/acceptance gate and the available free quota is known. If quota or billing is uncertain, mark the remote gate BLOCKED/UNVERIFIED rather than enabling paid use.

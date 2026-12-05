@@ -154,4 +154,56 @@ test("Twitch bans route is tenant/admin/scope/origin gated and ignores client ch
   calls.length=0; scopes=["moderator:read:automod_settings"]; insertConnection();
   assert.equal((await socialProviderRoute(controlRequest("POST",{action:"shield-mode",active:true,confirmed:true}),env,"twitch","moderation-controls")).status,403);
   assert.equal(calls.length,0,"missing manage scope blocks writes before token or Helix side effects");
+
+  const requestAction = (action,method="GET",body=null,origin="https://creator.test",query="") => new Request("https://creator.test/api/integrations/twitch/"+action+query, {
+    method,headers:{Cookie:"sanci9517_session=admin-cookie",...(origin?{Origin:origin}:{}),...(body?{"Content-Type":"application/json"}:{})},...(body?{body:JSON.stringify(body)}:{})
+  });
+  calls.length=0; scopes=["moderator:read:blocked_terms"]; insertConnection();
+  fetchImpl=async (target,init={}) => { const url=new URL(String(target)); calls.push({url,init}); if(url.pathname.endsWith("/moderation/blocked_terms")) return Response.json({data:[{id:"term-123",text:"bad phrase",created_at:"2026-12-01T10:00:00Z",updated_at:"2026-12-01T10:00:00Z",expires_at:null}],pagination:{cursor:"opaque=="}}); throw new Error("unexpected moderation API path "+url.pathname); };
+  assert.equal((await socialProviderRoute(requestAction("moderation-blocked-terms"),env,"twitch","moderation-blocked-terms")).status,200);
+  assert.equal(calls.at(-1).url.searchParams.get("broadcaster_id"),"12345");
+  assert.equal(calls.at(-1).url.searchParams.get("moderator_id"),"12345");
+  assert.equal(calls.at(-1).url.searchParams.get("first"),"100");
+  assert.equal((await socialProviderRoute(requestAction("moderation-blocked-terms","POST",{text:"bad phrase",confirmed:true}),env,"twitch","moderation-blocked-terms")).status,403,"read scope cannot change blocked terms");
+  assert.equal(calls.length,1,"missing write scope blocks Helix before side effects");
+  scopes=["moderator:manage:blocked_terms"]; insertConnection();
+  assert.equal((await socialProviderRoute(requestAction("moderation-blocked-terms","POST",{text:"bad phrase",confirmed:true},"https://evil.test"),env,"twitch","moderation-blocked-terms")).status,403);
+  assert.equal((await socialProviderRoute(requestAction("moderation-blocked-terms","POST",{text:"bad phrase",confirmed:true,broadcaster_id:"999"}),env,"twitch","moderation-blocked-terms")).status,400,"clients cannot choose the broadcaster identity");
+  fetchImpl=async (target,init={}) => { const url=new URL(String(target)); calls.push({url,init}); if(init.method==="POST") return Response.json({data:[{id:"term-456",text:"bad phrase"}]}); if(init.method==="DELETE") return new Response(null,{status:204}); throw new Error("unexpected blocked term request"); };
+  assert.equal((await socialProviderRoute(requestAction("moderation-blocked-terms","POST",{text:"bad phrase",confirmed:true}),env,"twitch","moderation-blocked-terms")).status,200);
+  assert.equal(JSON.parse(calls.at(-1).init.body).text,"bad phrase");
+  assert.equal(calls.at(-1).url.searchParams.get("broadcaster_id"),"12345");
+  const addAudit=db.prepare("SELECT action,metadata_json FROM audit_log ORDER BY rowid DESC LIMIT 1").get();
+  assert.equal(addAudit.action,"integration.twitch.blocked_terms.add_requested");
+  assert.equal(addAudit.metadata_json,"{}","blocked term contents are excluded from audit metadata");
+  assert.equal((await socialProviderRoute(requestAction("moderation-blocked-terms","DELETE",{id:"term-456",confirmed:true}),env,"twitch","moderation-blocked-terms")).status,200);
+  const termAudit=db.prepare("SELECT action,metadata_json FROM audit_log ORDER BY rowid DESC LIMIT 1").get();
+  assert.equal(termAudit.action,"integration.twitch.blocked_terms.remove_requested");
+  assert.equal(termAudit.metadata_json,"{}","term IDs and text are excluded from audit metadata");
+  fetchImpl=async()=>{throw new Error("connection dropped after write");};
+  const uncertainTerm=await socialProviderRoute(requestAction("moderation-blocked-terms","POST",{text:"uncertain phrase",confirmed:true}),env,"twitch","moderation-blocked-terms");
+  assert.equal(uncertainTerm.status,502); assert.equal((await uncertainTerm.json()).error.code,"TWITCH_BLOCKED_TERMS_RESULT_UNCONFIRMED");
+
+  calls.length=0; scopes=["moderator:read:unban_requests"]; insertConnection();
+  fetchImpl=async(target,init={})=>{const url=new URL(String(target));calls.push({url,init});return Response.json({data:[{id:"request-1",user_id:"9002",user_login:"viewer_two",user_name:"<img src=x>",text:"please reconsider",status:"pending",created_at:"2026-12-01T10:00:00Z",resolution_text:"private"}],pagination:{cursor:null}});};
+  const requests=await socialProviderRoute(requestAction("unban-requests","GET",null,null,"?status=pending&broadcaster_id=999"),env,"twitch","unban-requests");
+  assert.equal(requests.status,200); assert.equal(calls.at(-1).url.searchParams.get("broadcaster_id"),"12345"); assert.equal(calls.at(-1).url.searchParams.get("moderator_id"),"12345");
+  assert.doesNotMatch(JSON.stringify((await requests.json()).data),/resolution_text|private/u);
+  const requestCallCount=calls.length;
+  assert.equal((await socialProviderRoute(requestAction("unban-requests","GET",null,null,"?status=unknown"),env,"twitch","unban-requests")).status,400);
+  assert.equal(calls.length,requestCallCount,"unsupported filter values never reach Helix");
+  scopes=["moderator:read:unban_requests"]; insertConnection(); calls.length=0;
+  assert.equal((await socialProviderRoute(requestAction("unban-requests","PATCH",{id:"request-1",status:"approved",confirmed:true}),env,"twitch","unban-requests")).status,403,"read scope cannot resolve requests");
+  assert.equal(calls.length,0);
+  scopes=["moderator:manage:unban_requests"]; insertConnection();
+  assert.equal((await socialProviderRoute(requestAction("unban-requests","PATCH",{id:"request-1",status:"approved",confirmed:true,moderator_id:"999"}),env,"twitch","unban-requests")).status,400,"clients cannot choose moderator identity");
+  assert.equal((await socialProviderRoute(requestAction("unban-requests","PATCH",{id:"request-1",status:"approved",confirmed:true},"https://evil.test"),env,"twitch","unban-requests")).status,403);
+  fetchImpl=async(target,init={})=>{const url=new URL(String(target));calls.push({url,init});return Response.json({data:[{id:"request-1",status:"pending"}]});};
+  const pending=await socialProviderRoute(requestAction("unban-requests","PATCH",{id:"request-1",status:"approved",resolutionText:"private response",confirmed:true}),env,"twitch","unban-requests");
+  assert.equal(pending.status,200); assert.equal((await pending.json()).data.result.status,"pending"); assert.equal(calls.at(-1).url.searchParams.get("status"),"approved"); assert.equal(calls.at(-1).url.searchParams.get("resolution_text"),"private response"); assert.equal(calls.at(-1).init.method,"PATCH");
+  const requestAudit=db.prepare("SELECT action,metadata_json FROM audit_log ORDER BY rowid DESC LIMIT 1").get();
+  assert.equal(requestAudit.action,"integration.twitch.unban_request.resolve_requested"); assert.deepEqual(JSON.parse(requestAudit.metadata_json),{status:"approved"}); assert.doesNotMatch(requestAudit.metadata_json,/private response/u);
+  fetchImpl=async()=>{throw new Error("connection dropped after patch");};
+  const uncertainRequest=await socialProviderRoute(requestAction("unban-requests","PATCH",{id:"request-1",status:"denied",confirmed:true}),env,"twitch","unban-requests");
+  assert.equal(uncertainRequest.status,502); assert.equal((await uncertainRequest.json()).error.code,"TWITCH_UNBAN_REQUESTS_RESULT_UNCONFIRMED");
 });

@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "title": "Twitch Management blocked terms and unban requests",
+  "recorded_at_utc": "2026-12-05T16:22:50Z",
+  "canonical_plan_point": "INT-011 / 77.44.7.D — partial Twitch Management slice; OPEN / NOT CERTIFIED",
+  "source": {
+    "branch": "v2/foundation",
+    "base_sha": "5bc3d7d60b015c0955c7fa7f2f6596201d09ef0d",
+    "runtime_commit": "PENDING",
+    "master_plan_changed": false,
+    "feature_traceability": "updated to include the new helper and test files; 396 canonical features remain mapped"
+  },
+  "implemented": {
+    "moderation_blocked_terms": [
+      "Scope-gated, tenant-owned Helix read with opaque pagination",
+      "Manage-scope-only add/remove; bounded normalized term input and provider-compatible wildcard checks",
+      "Exact-origin protection, explicit UI confirmation, server-owned broadcaster/moderator identity",
+      "Provider-controlled text rendered as text; audit records operation intent without term text or term ID"
+    ],
+    "unban_requests": [
+      "Scope-gated, status-filtered Helix list with opaque pagination",
+      "Manage-scope-only approval/denial and optional bounded resolution message",
+      "Twitch may return pending after an approval attempt; the UI explains this and refreshes the list",
+      "Site ownership and moderator identity are server-derived; requester and resolution text are excluded from audit metadata"
+    ],
+    "ui": "Both features are in the separate responsive Twitch Management Moderation tab with scope-specific re-consent, loading/empty/error states, keyboard labels, safe text projection, and explicit confirmation."
+  },
+  "security_and_data": [
+    "Admin-only, active site-owned Twitch connection checked before token use and Helix calls",
+    "Browser-supplied broadcaster/moderator identifiers and unknown request fields are rejected or ignored by route contract",
+    "GET accepts only documented status and cursor filters; writes require same-origin Origin and confirmed=true",
+    "No automatic retries after network, 5xx, or malformed success responses for account-changing operations",
+    "D1 audit rows record action intent only; blocked terms, requester messages, resolution messages, and target IDs are omitted from metadata",
+    "No new schema, migration, production mutation, R2 operation, package, or paid service"
+  ],
+  "official_sources": [
+    "https://dev.twitch.tv/docs/api/reference/moderation/",
+    "https://dev.twitch.tv/docs/chat/moderation/",
+    "https://dev.twitch.tv/docs/authentication/scopes/"
+  ],
+  "open_source_review": {
+    "new_dependency_or_copied_code": false,
+    "decision": "Reuse the project's existing TypeScript Worker fetch, route, OAuth, tenant checks, audit helper, and UI conventions. TwitchLib is a .NET library and TwitchIO is Python/asyncio; neither fits this Cloudflare TypeScript Worker without adding a mismatched runtime/dependency. The official Helix contracts are implemented narrowly with project-owned validation and tests."
+  },
+  "checks": {
+    "focused_helper_route_oauth_and_admin_contract_tests": "PASS; 6/6 test files",
+    "full_integrations_server_phase": "PASS; 37/37 test files, including all Twitch provider and tenant contracts",
+    "typecheck": "PASS",
+    "public_admin_javascript_and_browser_test_syntax": "PASS",
+    "plan_contract": "PASS; 17/17",
+    "canonical_plan_structure": "PASS; 13 master files, 396 features; acceptance remains NOT CERTIFIED",
+    "active_plan_cursor": "PASS; 77.44 / WEB-011 -> 77.44.7.D; D-block remains OPEN",
+    "feature_traceability_check": "PASS; 396 canonical mappings; helper/test files represented",
+    "migration_safety_gate": "PASS; deploy:safe does not apply D1 migrations",
+    "wrangler_dry_run": "PASS on final source; Wrangler 4.130.0, 463 assets, 1,217.24 KiB total / 270.79 KiB gzip, no deployment",
+    "local_browser_test": "BLOCKED before assertions; Chromium SIGTRAP after crashpad setsockopt Operation not permitted in this workspace. Not counted as a pass; exact-SHA hosted browser CI remains required.",
+    "git_diff_check": "PASS",
+    "full_integrations_package": "37/37 server/helper/route/contract files PASS; 2/2 Chromium browser files BLOCKED before assertions (environment launch SIGTRAP/setsockopt Operation not permitted), not counted PASS"
+  },
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 REST query endpoint; SELECT-only SQL",
+    "sql": [
+      "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+      "SELECT COUNT(*) AS migration_count, MAX(id) AS latest_migration FROM d1_migrations"
+    ],
+    "rows_read": [
+      229,
+      40
+    ],
+    "rows_written": [
+      0,
+      0
+    ],
+    "changes": [
+      0,
+      0
+    ],
+    "changed_db": [
+      false,
+      false
+    ],
+    "migration_count": 40,
+    "latest_migration": 40,
+    "migration_required": false,
+    "observed_at_utc": "2026-12-05T16:22:00Z"
+  },
+  "observed_free_usage": {
+    "source": "Cloudflare D1 GraphQL analytics and read-only D1 database detail",
+    "date_utc": "2026-12-05",
+    "rows_read_today": 36492,
+    "included_daily_rows_read": 5000000,
+    "rows_written_today": 345,
+    "included_daily_rows_written": 100000,
+    "database_storage_bytes": 8597504,
+    "included_database_storage_bytes": 5368709120,
+    "note": "Observed D1 usage was below documented Workers Free limits. Invoice-level billing visibility is not available in this session; no paid service or upgrade was used."
+  },
+  "release": {
+    "remote_branch_update": "PENDING; authenticated GitHub data API will use expected-head, force=false fast-forward update after final review",
+    "exact_sha_github_ci": "PENDING; requires normal runtime push; no duplicate dispatch",
+    "cloudflare_deployment": "PENDING normal branch auto deployment",
+    "worker_100_percent_version": "PENDING",
+    "production_health_and_changed_public_asset_hashes": "PENDING exact-source Worker smoke workflow",
+    "cost": "No paid service, dependency, migration, production mutation, or R2 operation. Current observed D1 usage remains below documented free limits; invoice-level billing visibility is unavailable."
+  },
+  "limitations": [
+    "This is a moderation feature slice, not full Twitch API or EventSub coverage.",
+    "Twitch account role, OAuth scope, monetization, and developer access can still prevent an operation; re-consent does not guarantee Twitch grants the scope.",
+    "No live Twitch account data or write operation was executed during tests.",
+    "INT-011, 77.44.7.D, D-06/D-block, and full Visual Editor acceptance remain OPEN / NOT CERTIFIED. Save and Publish remain separate."
+  ]
+}
