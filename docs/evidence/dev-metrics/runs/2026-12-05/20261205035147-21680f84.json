@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205035147-21680f84",
+  "task": "76.06.A--SANCI-native-template-draft-pilot",
+  "trigger": "manual",
+  "started_at": "2026-12-05T03:51:47.647Z",
+  "finished_at": "2026-12-05T03:54:46.231Z",
+  "wall_seconds": 179,
+  "paused_seconds": 0,
+  "measured_seconds": 179,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Three native SANCI templates: local Worker/D1 and Chromium roundtrip PASS; no live changes",
+  "evidence": [
+    "docs/evidence/sanci-native-templates/README.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "4b83a43c69787e3a5c73bb9440c90b3735a80107",
+  "finished_revision": "4b83a43c69787e3a5c73bb9440c90b3735a80107",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
