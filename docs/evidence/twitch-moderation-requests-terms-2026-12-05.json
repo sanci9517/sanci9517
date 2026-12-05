@@ -6,9 +6,15 @@
   "source": {
     "branch": "v2/foundation",
     "base_sha": "5bc3d7d60b015c0955c7fa7f2f6596201d09ef0d",
-    "runtime_commit": "PENDING",
+    "runtime_commit": "316d2851c4ea516692eb052fb4d72f8a4ae52322",
     "master_plan_changed": false,
-    "feature_traceability": "updated to include the new helper and test files; 396 canonical features remain mapped"
+    "feature_traceability": "updated to include the new helper and test files; 396 canonical features remain mapped",
+    "test_followup_commits": [
+      "e9abe2fcd4297b25442a5d11190b77ef08eedaa9",
+      "7be6cd39ddf780165bee238917a030db35905294",
+      "c8eb277ae0dd02b58a70c665b80a7e22bce53e75",
+      "08d4bbeb3d36d62a3e7117dfb54118761bd775d2"
+    ]
   },
   "implemented": {
     "moderation_blocked_terms": [
@@ -55,7 +61,9 @@
     "wrangler_dry_run": "PASS on final source; Wrangler 4.130.0, 463 assets, 1,217.24 KiB total / 270.79 KiB gzip, no deployment",
     "local_browser_test": "BLOCKED before assertions; Chromium SIGTRAP after crashpad setsockopt Operation not permitted in this workspace. Not counted as a pass; exact-SHA hosted browser CI remains required.",
     "git_diff_check": "PASS",
-    "full_integrations_package": "37/37 server/helper/route/contract files PASS; 2/2 Chromium browser files BLOCKED before assertions (environment launch SIGTRAP/setsockopt Operation not permitted), not counted PASS"
+    "full_integrations_package": "37/37 server/helper/route/contract files PASS; 2/2 Chromium browser files BLOCKED before assertions (environment launch SIGTRAP/setsockopt Operation not permitted), not counted PASS",
+    "hosted_latest_twitch_and_baseline": "PASS at 08d4bbeb3d36d62a3e7117dfb54118761bd775d2: Twitch Integration Check 47543428506 and F0 baseline 47543428466.",
+    "hosted_editor_core": "IN_PROGRESS at exact test source 08d4bbeb3d36d62a3e7117dfb54118761bd775d2; run 47543428468 passed the Forms/route browser test and media/showcase/D1/R2 stages; editor layout stage has not completed."
   },
   "production_d1_preflight": {
     "method": "Cloudflare D1 REST query endpoint; SELECT-only SQL",
@@ -96,12 +104,12 @@
     "note": "Observed D1 usage was below documented Workers Free limits. Invoice-level billing visibility is not available in this session; no paid service or upgrade was used."
   },
   "release": {
-    "remote_branch_update": "PENDING; authenticated GitHub data API will use expected-head, force=false fast-forward update after final review",
-    "exact_sha_github_ci": "PENDING; requires normal runtime push; no duplicate dispatch",
-    "cloudflare_deployment": "PENDING normal branch auto deployment",
-    "worker_100_percent_version": "PENDING",
-    "production_health_and_changed_public_asset_hashes": "PENDING exact-source Worker smoke workflow",
-    "cost": "No paid service, dependency, migration, production mutation, or R2 operation. Current observed D1 usage remains below documented free limits; invoice-level billing visibility is unavailable."
+    "remote_branch_update": "PASS; v2/foundation fast-forward runtime commit 316d2851c4ea516692eb052fb4d72f8a4ae52322; browser-test follow-ups are on the same branch through 08d4bbeb3d36d62a3e7117dfb54118761bd775d2.",
+    "exact_sha_github_ci": "PARTIAL: runtime-source Canonical Plan, Active Point Audit, F0, Twitch Integration and Production Worker Smoke workflows passed at 316d2851c4ea516692eb052fb4d72f8a4ae52322. Latest Editor Core exact-SHA run 47543428468 on 08d4bbeb3d36d62a3e7117dfb54118761bd775d2 has passed the Twitch moderation browser assertions plus Forms/publication, media, showcase and isolated D1/R2 gates; Editor layout regression is still IN_PROGRESS, so overall Editor CI is not yet PASS. The two earlier Editor attempts exposed browser-test fixture/selector/duplicate assertions and are corrected in the latest commit; no duplicate workflow was dispatched.",
+    "cloudflare_deployment": "PASS; Worker deployment d2a92b1f-9b3d-4a61-bcb4-3638d9a63272 created 2026-12-05T16:30:36Z.",
+    "worker_100_percent_version": "PASS; Worker version 6f32a5c2-bb82-4248-a9e9-e2bd0e71210b currently receives 100% traffic.",
+    "production_health_and_changed_public_asset_hashes": "PASS; exact-runtime-source workflow 47542172655 (job 145742684466) returned live /api/health HTTP 200 and exact public-source SHA-256 checks matched after deployment propagation.",
+    "cost": "No paid service, dependency, migration, production mutation, or R2 operation. Observed D1 usage remained below documented Free limits; invoice-level billing visibility is unavailable. GitHub public-repository workflows were triggered once per sequential test-source correction; no manual dispatch or rerun."
   },
   "limitations": [
     "This is a moderation feature slice, not full Twitch API or EventSub coverage.",
