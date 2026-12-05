@@ -1,0 +1,100 @@
+{
+  "schema": 1,
+  "task": "INT-011",
+  "plan_item": "77.44.7.D",
+  "slice": "confirmed Twitch chat announcements",
+  "status": "checks_passed_pending_release",
+  "official_sources": [
+    "https://dev.twitch.tv/docs/api/reference/chat",
+    "https://dev.twitch.tv/docs/chat/send-receive-messages",
+    "https://dev.twitch.tv/docs/authentication/scopes/"
+  ],
+  "contract": {
+    "endpoint": "POST https://api.twitch.tv/helix/chat/announcements",
+    "scope": "moderator:manage:announcements",
+    "request_identity": "server-derived broadcaster/moderator ID from the site-owned connected broadcaster",
+    "confirmed_public_action": true,
+    "colors": [
+      "primary",
+      "blue",
+      "green",
+      "orange",
+      "purple"
+    ],
+    "message_max_unicode_code_points": 500,
+    "audit_message_body": false,
+    "retry_ambiguous_write": false,
+    "database_migration": false
+  },
+  "checks": {
+    "twitch_backend_and_route_suite": "PASS: 171/171 total integration checks (npm run test:integrations; includes browser suite)",
+    "admin_browser_interactions": "PASS: full Browser test with explicit-send confirmation, exact origin, 500-Unicode-code-point limit, scope gating and no automatic retry",
+    "public_twitch_video_browser": "PASS: 1/1 test file",
+    "admin_contract": "PASS: 4/4",
+    "typecheck": "PASS",
+    "javascript_syntax": "PASS",
+    "migration_safety_gate": "PASS",
+    "canonical_plan": "PASS: 13 master files; active point 77.44.7.D remains OPEN",
+    "feature_traceability": "PASS: 396/396 source mappings; functional acceptance not certified",
+    "active_point_audit": "PASS: INT-011 / 77.44.7.D",
+    "wrangler_dry_run": "PASS: 463 assets read; dry-run only, no deploy",
+    "git_diff_check": "PASS",
+    "twitch_integration_suite": "PASS: npm run test:integrations, 171/171 tests; both browser files passed"
+  },
+  "production": {
+    "commit": null,
+    "github_exact_sha_ci": "PENDING",
+    "worker_deployment": "PENDING",
+    "traffic_percent": null,
+    "health": "PENDING",
+    "asset_sha256": {},
+    "d1_migration": false,
+    "d1_write_during_implementation": false,
+    "r2_operation": false,
+    "local_d1_preflight": {
+      "status": "PASS; SELECT-only against production sanci9517-db",
+      "tables_present": [
+        "audit_log",
+        "d1_migrations",
+        "site_twitch_connections"
+      ],
+      "site_twitch_connections_rows": 1,
+      "migration_rows": 40,
+      "latest_migration": "0034_editor_components_site_registry.sql",
+      "rows_read": 231,
+      "rows_written": 0,
+      "changes": 0,
+      "changed_db": false,
+      "r2_operation": false
+    },
+    "d1_migration_needed": false,
+    "status": "PENDING exact-SHA CI, automated deployment, health and asset verification"
+  },
+  "usage_snapshot_utc": {
+    "observed_at": "2026-12-05T17:48:32Z",
+    "worker_plan": "free",
+    "worker_requests_24h_account": 3086,
+    "worker_requests_today_account": 2079,
+    "worker_free_limit_per_day": 100000,
+    "d1_database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "d1_rows_read_today": 38852,
+    "d1_rows_read_free_limit_per_day": 5000000,
+    "d1_rows_written_today": 520,
+    "d1_rows_written_free_limit_per_day": 100000
+  },
+  "cost": {
+    "new_paid_service": false,
+    "new_dependency": false,
+    "new_cost_huf": 0,
+    "usage_is_snapshot_not_guarantee": true
+  },
+  "scope_boundary": {
+    "whole_twitch_management_complete": false,
+    "int_011_complete": false,
+    "eventsub_bot_loyalty_complete": false,
+    "77_44_7_d_complete": false,
+    "editor_complete": false,
+    "save_equals_publish": false
+  },
+  "development_metrics": "evidence/dev-metrics/runs/2026-12-05/20261205173252-f19853d8.json"
+}

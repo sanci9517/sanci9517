@@ -28,6 +28,8 @@ test("the integrations admin center scopes actions, status and provider errors w
     window.__chattersLoadCount = 0;
     window.__chatMessageCalls = [];
     window.__chatMessageUnconfirmed = false;
+    window.__announcementCalls = [];
+    window.__announcementUnconfirmed = false;
     window.__moderationCalls = [];
     window.__moderationControlCalls = [];
     window.__channelRoleCalls = [];
@@ -66,7 +68,7 @@ test("the integrations admin center scopes actions, status and provider errors w
       if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
         { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:edit:commercial", "channel:read:ads", "channel:manage:ads", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals", "moderation:read", "moderator:manage:banned_users", "moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings", "moderator:read:blocked_terms", "moderator:manage:blocked_terms", "moderator:read:unban_requests", "moderator:manage:unban_requests", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], connection: {
           connected: true, status: "connected", account: { id: "channel", name: "<img src=x onerror=alert(1)>" },
-          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:edit:commercial", "channel:read:ads", "channel:manage:ads", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "user:write:chat", "moderator:read:chat_settings", "moderator:manage:chat_settings", "moderation:read", "moderator:manage:banned_users", "moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings", "moderator:read:blocked_terms", "moderator:manage:blocked_terms", "moderator:read:unban_requests", "moderator:manage:unban_requests", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
+          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:edit:commercial", "channel:read:ads", "channel:manage:ads", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "user:write:chat", "moderator:manage:announcements", "moderator:read:chat_settings", "moderator:manage:chat_settings", "moderation:read", "moderator:manage:banned_users", "moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings", "moderator:read:blocked_terms", "moderator:manage:blocked_terms", "moderator:read:unban_requests", "moderator:manage:unban_requests", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
@@ -77,6 +79,12 @@ test("the integrations admin center scopes actions, status and provider errors w
         if (url.searchParams.get('after') === 'next/opaque==') return json({ ok: true, data: { items: [{ id: '9003', login: 'third_user', name: 'Third User' }], total: 3, nextCursor: null } });
         const name = pageNumber > 1 ? 'Refreshed User' : '<img src=x onerror=alert(1)>';
         return json({ ok: true, data: { items: [{ id: '9001', login: 'viewer_one', name }, { id: '9002', login: 'viewer_two', name: 'Second User' }], total: 3, nextCursor: 'next/opaque==' } });
+      }
+      if (url.pathname === '/api/integrations/twitch/chat-announcement' && init.method === 'POST') {
+        window.__announcementCalls.push({ body: JSON.parse(init.body), origin: init.headers?.Origin || null });
+        return window.__announcementUnconfirmed
+          ? json({ ok: false, error: { code: 'TWITCH_CHAT_ANNOUNCEMENT_RESULT_UNCONFIRMED' } }, 502)
+          : json({ ok: true, data: { sent: true, color: JSON.parse(init.body).color } });
       }
       if (url.pathname === '/api/integrations/twitch/chat-message' && init.method === 'POST') {
         window.__chatMessageCalls.push({ body: JSON.parse(init.body), origin: init.headers?.Origin || null });
@@ -323,6 +331,27 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByRole("status").filter({ hasText: "Ne küldd el újra automatikusan" }).waitFor();
   assert.equal(await page.evaluate(() => window.__chatMessageCalls.length), 2, "ambiguous sends are never automatically retried");
   assert.equal(await page.getByRole("button", { name: "Üzenet elküldése" }).isDisabled(), true);
+
+  const announcement = page.getByRole("textbox", { name: "Bejelentés" });
+  await announcement.fill("a".repeat(501));
+  await page.getByRole("button", { name: "Kiemelt bejelentés küldése" }).click();
+  await page.getByRole("status").filter({ hasText: "legfeljebb 500 Unicode-karakteres" }).waitFor();
+  assert.equal(await page.evaluate(() => window.__announcementCalls.length), 0, "oversize messages are explained and never sent");
+  await announcement.fill("Öt perc múlva indulunk!");
+  await page.getByRole("combobox", { name: "Bejelentés színe" }).selectOption("purple");
+  await page.getByRole("button", { name: "Kiemelt bejelentés küldése" }).click();
+  await page.getByRole("status").filter({ hasText: "A Twitch elfogadta a bejelentést" }).waitFor();
+  const sentAnnouncement = await page.evaluate(() => window.__announcementCalls.at(-1));
+  assert.deepEqual(sentAnnouncement.body, { message: "Öt perc múlva indulunk!", color: "purple" });
+  assert.equal(sentAnnouncement.origin, "https://creator.example.test", "announcement send is same-origin");
+  assert.ok(dialogs.some(message => /nyilvánosan megjelenhet/u.test(message)), "the irreversible public announcement is explicitly confirmed");
+  await announcement.fill("Kimenetele bizonytalan");
+  await page.evaluate(() => { window.__announcementUnconfirmed = true; });
+  await page.getByRole("button", { name: "Kiemelt bejelentés küldése" }).click();
+  await page.getByRole("status").filter({ hasText: "Ne küldd el újra automatikusan" }).waitFor();
+  assert.equal(await page.evaluate(() => window.__announcementCalls.length), 2, "ambiguous announcements are never automatically retried");
+  assert.equal(await page.getByRole("button", { name: "Kiemelt bejelentés küldése" }).isDisabled(), true);
+
   await page.locator("#twitch-module-schedule-tab").click();
   assert.equal(new URL(page.url()).hash, "#twitch-schedule", "a module tab can be bookmarked directly");
   assert.equal(await page.locator("#twitch-tab").getAttribute("aria-selected"), "true");
@@ -914,7 +943,7 @@ test("the integrations admin center scopes actions, status and provider errors w
 
   await page.locator("#twitch-module-chat-tab").click();
   await page.getByText(/chatlista nem bizonyít nézést vagy nézési időt/u).waitFor();
-  assert.match(await page.locator("#twitch-module-chat-panel").innerText(), /bejövő üzenetek, EventSub, automatizált chatbotparancsok és időzítők továbbra is fejlesztendők/u, "unfinished IRC, EventSub and bot features are not presented as implemented");
+  assert.match(await page.locator("#twitch-module-chat-panel").innerText(), /A kézi kiemelt bejelentés külön, megerősített Helix-művelet; az EventSub és a saját botautomatizálás továbbra is külön fejlesztési pont/u, "unfinished EventSub and bot automation are not presented as implemented");
   await page.locator("#twitch-module-stream-tab").click();
   await page.locator("#twitch-module-chat-tab").click();
   await page.goBack();

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205173252-f19853d8",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-05T17:32:52.534Z",
+  "finished_at": "2026-12-05T17:50:13.391Z",
+  "wall_seconds": 1041,
+  "paused_seconds": 0,
+  "measured_seconds": 1041,
+  "status": "partial",
+  "kind": "none",
+  "summary": "",
+  "evidence": [
+    "docs/evidence/twitch-chat-announcement-admin-2026-12-05.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "bb6d2ae5b56918598454548acb3d6b843a4c194a",
+  "finished_revision": "bb6d2ae5b56918598454548acb3d6b843a4c194a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

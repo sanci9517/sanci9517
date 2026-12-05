@@ -10,6 +10,7 @@ import { TWITCH_CHATTERS_READ_SCOPE } from "./twitch-chatters.ts";
 import { TWITCH_MODERATION_MANAGE_BANS_SCOPE, TWITCH_MODERATION_READ_SCOPE } from "./twitch-moderation.ts";
 import { TWITCH_MODERATOR_MANAGE_SCOPE, TWITCH_VIP_MANAGE_SCOPE, TWITCH_VIP_READ_SCOPE } from "./twitch-channel-roles.ts";
 import { TWITCH_CHAT_WRITE_SCOPE } from "./twitch-chat-message.ts";
+import { TWITCH_CHAT_ANNOUNCEMENT_SCOPE } from "./twitch-chat-announcement.ts";
 import { TWITCH_COMMERCIAL_SCOPE } from "./twitch-commercial.ts";
 import { TWITCH_AD_SCHEDULE_READ_SCOPE, TWITCH_AD_SNOOZE_SCOPE } from "./twitch-ads.ts";
 import { TWITCH_BLOCKED_TERMS_MANAGE_SCOPE, TWITCH_BLOCKED_TERMS_READ_SCOPE } from "./twitch-moderation-blocked-terms.ts";
@@ -150,7 +151,7 @@ export async function createTwitchAuthorizationUrl(
   url.searchParams.set("redirect_uri", getTwitchRedirectUri(request));
   // Keep schedule/broadcast/ads, poll, live/VOD clip creation, and read scopes explicit.
   // Twitch still requires the account owner to approve each requested scope.
-  url.searchParams.set("scope", `channel:manage:schedule ${TWITCH_BROADCAST_MANAGE_SCOPE} ${TWITCH_COMMERCIAL_SCOPE} ${TWITCH_AD_SCHEDULE_READ_SCOPE} ${TWITCH_AD_SNOOZE_SCOPE} ${TWITCH_CLIP_EDIT_SCOPE} ${TWITCH_CLIP_FROM_VOD_SCOPE} moderator:read:followers ${TWITCH_CHATTERS_READ_SCOPE} ${TWITCH_CHAT_WRITE_SCOPE} ${TWITCH_MODERATION_READ_SCOPE} ${TWITCH_MODERATION_MANAGE_BANS_SCOPE} moderator:read:automod_settings moderator:manage:automod_settings moderator:read:shield_mode moderator:manage:shield_mode moderator:manage:warnings ${TWITCH_MODERATOR_MANAGE_SCOPE} ${TWITCH_VIP_READ_SCOPE} ${TWITCH_VIP_MANAGE_SCOPE} ${TWITCH_BLOCKED_TERMS_READ_SCOPE} ${TWITCH_BLOCKED_TERMS_MANAGE_SCOPE} ${TWITCH_UNBAN_REQUESTS_READ_SCOPE} ${TWITCH_UNBAN_REQUESTS_MANAGE_SCOPE} channel:read:subscriptions channel:read:goals ${TWITCH_POLL_MANAGE_SCOPE} ${TWITCH_PREDICTION_MANAGE_SCOPE} ${TWITCH_REDEMPTIONS_MANAGE_SCOPE} ${TWITCH_CHAT_SETTINGS_READ_SCOPE} ${TWITCH_CHAT_SETTINGS_MANAGE_SCOPE}`);
+  url.searchParams.set("scope", `channel:manage:schedule ${TWITCH_BROADCAST_MANAGE_SCOPE} ${TWITCH_COMMERCIAL_SCOPE} ${TWITCH_AD_SCHEDULE_READ_SCOPE} ${TWITCH_AD_SNOOZE_SCOPE} ${TWITCH_CLIP_EDIT_SCOPE} ${TWITCH_CLIP_FROM_VOD_SCOPE} moderator:read:followers ${TWITCH_CHATTERS_READ_SCOPE} ${TWITCH_CHAT_WRITE_SCOPE} ${TWITCH_CHAT_ANNOUNCEMENT_SCOPE} ${TWITCH_MODERATION_READ_SCOPE} ${TWITCH_MODERATION_MANAGE_BANS_SCOPE} moderator:read:automod_settings moderator:manage:automod_settings moderator:read:shield_mode moderator:manage:shield_mode moderator:manage:warnings ${TWITCH_MODERATOR_MANAGE_SCOPE} ${TWITCH_VIP_READ_SCOPE} ${TWITCH_VIP_MANAGE_SCOPE} ${TWITCH_BLOCKED_TERMS_READ_SCOPE} ${TWITCH_BLOCKED_TERMS_MANAGE_SCOPE} ${TWITCH_UNBAN_REQUESTS_READ_SCOPE} ${TWITCH_UNBAN_REQUESTS_MANAGE_SCOPE} channel:read:subscriptions channel:read:goals ${TWITCH_POLL_MANAGE_SCOPE} ${TWITCH_PREDICTION_MANAGE_SCOPE} ${TWITCH_REDEMPTIONS_MANAGE_SCOPE} ${TWITCH_CHAT_SETTINGS_READ_SCOPE} ${TWITCH_CHAT_SETTINGS_MANAGE_SCOPE}`);
   url.searchParams.set("state", state);
   return url.toString();
 }

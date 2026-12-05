@@ -49,6 +49,8 @@ test("chat settings routes enforce site admin, owned broadcaster, scopes, origin
   const calls = [];
   const chatterCalls = [];
   const chatMessageCalls = [];
+  const announcementCalls = [];
+  let announcementResponse = () => new Response(null, { status: 204 });
   let chatMessageResponse = () => Response.json({ data: [{ message_id: "m-123", is_sent: true, drop_reason: null }] });
   const chattersPage = { data: [{ user_id: "9001", user_login: "viewer_one", user_name: "<img src=x onerror=alert(1)>" }], pagination: { cursor: "next/opaque==" }, total: 34 };
   const oldFetch = globalThis.fetch;
@@ -57,6 +59,7 @@ test("chat settings routes enforce site admin, owned broadcaster, scopes, origin
     if (url.origin !== "https://api.twitch.tv") throw new Error("Unexpected Twitch origin");
     if (url.pathname.endsWith("/chat/chatters")) { chatterCalls.push({ url, init }); return Response.json(chattersPage); }
     if (url.pathname.endsWith("/chat/messages")) { chatMessageCalls.push({ url, init }); return chatMessageResponse(); }
+    if (url.pathname.endsWith("/chat/announcements")) { announcementCalls.push({ url, init }); return announcementResponse(); }
     calls.push({ url, init });
     if (!url.pathname.endsWith("/chat/settings")) throw new Error("Unexpected Twitch endpoint");
     if (init.method === "PATCH") {
@@ -139,6 +142,40 @@ test("chat settings routes enforce site admin, owned broadcaster, scopes, origin
   assert.equal(uncertain.status, 502);
   assert.equal((await uncertain.json()).error.code, "TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED");
   assert.equal(chatMessageCalls.length, 3, "a network-ambiguous write is sent exactly once with no automatic retry");
+
+  const makeAnnouncementRequest = (user, body, origin = "https://creator.test") => new Request("https://creator.test/api/integrations/twitch/chat-announcement", {
+    method: "POST", headers: { Cookie: "sanci9517_session=" + user + "-cookie", ...(origin ? { Origin: origin } : {}), "Content-Type": "application/json" }, body: JSON.stringify(body)
+  });
+  scopes = []; insertConnection();
+  assert.equal((await socialProviderRoute(makeAnnouncementRequest(VIEWER, { message: "hello" }), env, "twitch", "chat-announcement")).status, 403);
+  assert.equal((await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "hello" }), env, "twitch", "chat-announcement")).status, 403);
+  assert.equal(announcementCalls.length, 0, "announcements require both site-admin and the Twitch-granted announcement scope");
+  scopes = ["moderator:manage:announcements"]; insertConnection();
+  assert.equal((await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "hello" }, "https://evil.test"), env, "twitch", "chat-announcement")).status, 403);
+  assert.equal((await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "", color: "purple" }), env, "twitch", "chat-announcement")).status, 400);
+  assert.equal((await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "hello", color: "red" }), env, "twitch", "chat-announcement")).status, 400);
+  assert.equal((await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "hello", moderator_id: "999" }), env, "twitch", "chat-announcement")).status, 400);
+  assert.equal(announcementCalls.length, 0, "wrong origin and invalid or client-targeted input never reach Twitch");
+  const announcement = await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "  indulunk!  ", color: "purple" }), env, "twitch", "chat-announcement");
+  assert.equal(announcement.status, 200);
+  assert.deepEqual((await announcement.json()).data, { sent: true, color: "purple" });
+  assert.equal(announcementCalls.length, 1);
+  assert.equal(announcementCalls[0].url.searchParams.get("broadcaster_id"), "12345");
+  assert.equal(announcementCalls[0].url.searchParams.get("moderator_id"), "12345");
+  assert.equal(announcementCalls[0].url.searchParams.has("for_source_only"), false);
+  assert.deepEqual(JSON.parse(announcementCalls[0].init.body), { message: "indulunk!", color: "purple" });
+  assert.equal(announcementCalls[0].init.headers.Authorization, "Bearer " + ACCESS);
+  const announcementAudit = db.prepare("SELECT action,metadata_json FROM audit_log ORDER BY rowid DESC LIMIT 1").get();
+  assert.equal(announcementAudit.action, "integration.twitch.chat_announcement.send_requested");
+  assert.deepEqual(JSON.parse(announcementAudit.metadata_json), { messageLength: 9, color: "purple" });
+  assert.doesNotMatch(announcementAudit.metadata_json, /indulunk|chat-user-token/u);
+  announcementResponse = () => new Response(null, { status: 429 });
+  assert.equal((await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "rate limited" }), env, "twitch", "chat-announcement")).status, 429);
+  announcementResponse = () => { throw new Error("connection lost after possible provider acceptance"); };
+  const ambiguousAnnouncement = await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "send once" }), env, "twitch", "chat-announcement");
+  assert.equal(ambiguousAnnouncement.status, 502);
+  assert.equal((await ambiguousAnnouncement.json()).error.code, "TWITCH_CHAT_ANNOUNCEMENT_RESULT_UNCONFIRMED");
+  assert.equal(announcementCalls.length, 3, "uncertain announcements are never retried automatically");
 
   scopes = ["moderator:read:chat_settings"]; insertConnection();
   const read = await socialProviderRoute(makeRequest(ADMIN, "GET", null, "https://creator.test", "?broadcaster_id=999"), env, "twitch", "chat-settings");
