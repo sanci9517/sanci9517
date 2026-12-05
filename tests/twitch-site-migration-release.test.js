@@ -26,12 +26,15 @@ function fixture() {
   return db;
 }
 
-test("0036 is exact-hash-pinned as an applied manual migration, not an automatic or review-only migration", () => {
+test("0036 stays applied and 0042 stays an exact-hash-pinned review-only candidate", () => {
   const expected = { name: "0036_site_twitch_connections.sql", path: migrationPath, sha256 };
+  const eventsub = { name: "0042_twitch_eventsub_delivery_log.sql", path: "scripts/pending/0042_twitch_eventsub_delivery_log.sql", sha256: "d4695e09a366aa7b955fb608a16c984eddf7d0059743696fd87b9c502aee6578" };
   assert.equal(sha256, "27da07eaa7850575b466d928ca1ab90328e2cb33d441128f71a1f366981be011");
-  assert.deepEqual(reviewOnly, []);
+  assert.deepEqual(reviewOnly, [eventsub]);
   assert.deepEqual(manual.at(-1), expected);
   assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(expected.name), false);
+  assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(eventsub.name), false, "unreviewed EventSub storage must never become an automatic Wrangler migration");
+  assert.equal(manual.some(item => item.name === eventsub.name), false, "EventSub candidate is not falsely recorded as production-applied");
   assert.doesNotMatch(migration, /\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX)|DELETE\s+FROM|UPDATE\s+[a-z_]+\s+SET)\b/i);
 });
 

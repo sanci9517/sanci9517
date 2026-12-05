@@ -40,6 +40,7 @@
   ],
   "vars": {
     "SITE_MEMBERSHIP_ENFORCEMENT": "enabled",
-    "SITE_SCOPED_SETTINGS_ENABLED": "enabled"
+    "SITE_SCOPED_SETTINGS_ENABLED": "enabled",
+    "TWITCH_EVENTSUB_DELIVERY_READY": "enabled"
   }
 }

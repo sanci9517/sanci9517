@@ -2,6 +2,13 @@ import type { Env } from "../types/env.ts";
 
 const TOKEN_URL = "https://id.twitch.tv/oauth2/token";
 const SUBSCRIPTIONS_URL = "https://api.twitch.tv/helix/eventsub/subscriptions";
+export const TWITCH_EVENTSUB_CALLBACK_PATH = "/api/integrations/twitch/eventsub/webhook";
+export const TWITCH_EVENTSUB_TYPES = ["stream.online", "stream.offline", "channel.update"] as const;
+export const TWITCH_EVENTSUB_VERSIONS: Record<typeof TWITCH_EVENTSUB_TYPES[number], string> = {
+  "stream.online": "1",
+  "stream.offline": "1",
+  "channel.update": "2"
+};
 const MAX_PAGES = 20;
 const MAX_CURSOR = 512;
 const CREDENTIAL = /^[A-Za-z0-9_.-]{1,2048}$/u;
@@ -24,6 +31,8 @@ export type TwitchEventSubSubscription = {
   type: string;
   version: string;
   transportMethod: "webhook" | "websocket" | "conduit";
+  /** True only when the webhook points to this deployment's site callback. */
+  managedByThisSite: boolean;
   createdAt: string;
   cost: number;
   batchingEnabled: boolean;
@@ -35,6 +44,11 @@ export type TwitchEventSubResult = {
   truncated: boolean;
   transportScope: "app_webhook_conduit";
 };
+
+export function normalizeTwitchEventSubType(value: unknown): typeof TWITCH_EVENTSUB_TYPES[number] | null {
+  return typeof value === "string" && (TWITCH_EVENTSUB_TYPES as readonly string[]).includes(value)
+    ? value as typeof TWITCH_EVENTSUB_TYPES[number] : null;
+}
 
 type Token = { value: string; expiresAt: number };
 const tokens = new Map<string, Token>();
@@ -79,7 +93,16 @@ async function appToken(clientId: string, clientSecret: string): Promise<string>
   finally { if (tokenFlights.get(clientId) === flight) tokenFlights.delete(clientId); }
 }
 
-function normalizeSubscription(value: unknown, broadcasterId: string): TwitchEventSubSubscription | null {
+function normalizeCallbackUrl(value: string): string | null {
+  try {
+    const callback = new URL(value);
+    if (callback.protocol !== "https:" || callback.username || callback.password || callback.port ||
+        callback.pathname !== TWITCH_EVENTSUB_CALLBACK_PATH || callback.search || callback.hash) return null;
+    return callback.toString();
+  } catch { return null; }
+}
+
+function normalizeSubscription(value: unknown, broadcasterId: string, callbackUrl: string): TwitchEventSubSubscription | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
   const condition = row.condition;
@@ -88,6 +111,7 @@ function normalizeSubscription(value: unknown, broadcasterId: string): TwitchEve
       !Object.values(condition as Record<string, unknown>).some(item => item === broadcasterId) ||
       !transport || typeof transport !== "object" || Array.isArray(transport)) return null;
   const transportMethod = (transport as Record<string, unknown>).method;
+  const callback = (transport as Record<string, unknown>).callback;
   if (typeof row.id !== "string" || !SUBSCRIPTION_ID.test(row.id) || typeof row.status !== "string" || !STATUS.has(row.status) ||
       typeof row.type !== "string" || !TYPE.test(row.type) || typeof row.version !== "string" || !VERSION.test(row.version) ||
       !["webhook", "websocket", "conduit"].includes(String(transportMethod)) || typeof row.created_at !== "string" ||
@@ -99,6 +123,7 @@ function normalizeSubscription(value: unknown, broadcasterId: string): TwitchEve
   return {
     id: row.id, status: row.status, type: row.type, version: row.version,
     transportMethod: transportMethod as TwitchEventSubSubscription["transportMethod"],
+    managedByThisSite: transportMethod === "webhook" && typeof callback === "string" && normalizeCallbackUrl(callback) === callbackUrl,
     createdAt: new Date(created).toISOString(), cost: Number(row.cost), batchingEnabled: row.is_batching_enabled === true
   };
 }
@@ -107,9 +132,10 @@ function normalizeSubscription(value: unknown, broadcasterId: string): TwitchEve
  * App tokens list webhook/conduit subscriptions; callbacks, session IDs and conditions
  * are intentionally never returned to the tenant-facing Admin UI.
  */
-export async function readTwitchEventSubSubscriptions(input: Pick<Env, "TWITCH_CLIENT_ID" | "TWITCH_CLIENT_SECRET"> & { broadcasterId: string }): Promise<TwitchEventSubResult> {
+export async function readTwitchEventSubSubscriptions(input: Pick<Env, "TWITCH_CLIENT_ID" | "TWITCH_CLIENT_SECRET"> & { broadcasterId: string; callbackUrl: string }): Promise<TwitchEventSubResult> {
   const clientId = input.TWITCH_CLIENT_ID ?? "", clientSecret = input.TWITCH_CLIENT_SECRET ?? "";
-  if (!CREDENTIAL.test(clientId) || !CREDENTIAL.test(clientSecret) || !USER_ID.test(input.broadcasterId)) throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST");
+  const callbackUrl = normalizeCallbackUrl(input.callbackUrl);
+  if (!CREDENTIAL.test(clientId) || !CREDENTIAL.test(clientSecret) || !USER_ID.test(input.broadcasterId) || !callbackUrl) throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST");
   const accessToken = await appToken(clientId, clientSecret);
   const subscriptions: TwitchEventSubSubscription[] = [];
   const seenCursors = new Set<string>();
@@ -141,7 +167,7 @@ export async function readTwitchEventSubSubscriptions(input: Pick<Env, "TWITCH_C
       return Boolean(condition && typeof condition === "object" && !Array.isArray(condition) &&
         Object.values(condition as Record<string, unknown>).some(value => value === input.broadcasterId));
     });
-    const normalized = matching.map(item => normalizeSubscription(item, input.broadcasterId));
+    const normalized = matching.map(item => normalizeSubscription(item, input.broadcasterId, callbackUrl));
     if (normalized.some(item => item === null)) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
     subscriptions.push(...normalized as TwitchEventSubSubscription[]);
     const next = (pagination as Record<string, unknown>).cursor;
@@ -157,3 +183,54 @@ export async function readTwitchEventSubSubscriptions(input: Pick<Env, "TWITCH_C
     truncated, transportScope: "app_webhook_conduit"
   };
 }
+
+export async function createTwitchEventSubSubscription(input: Pick<Env, "TWITCH_CLIENT_ID" | "TWITCH_CLIENT_SECRET"> & {
+  broadcasterId: string; type: typeof TWITCH_EVENTSUB_TYPES[number]; callback: string; secret: string;
+}): Promise<TwitchEventSubSubscription> {
+  const clientId = input.TWITCH_CLIENT_ID ?? "", clientSecret = input.TWITCH_CLIENT_SECRET ?? "";
+  let callback: URL;
+  try { callback = new URL(input.callback); } catch { throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST"); }
+  if (!CREDENTIAL.test(clientId) || !CREDENTIAL.test(clientSecret) || !USER_ID.test(input.broadcasterId) ||
+      !normalizeTwitchEventSubType(input.type) || callback.protocol !== "https:" || callback.username || callback.password || callback.port ||
+      callback.pathname !== TWITCH_EVENTSUB_CALLBACK_PATH || callback.search || callback.hash ||
+      !/^[\x21-\x7e]{10,100}$/u.test(input.secret)) throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST");
+  const accessToken = await appToken(clientId, clientSecret);
+  let response: Response;
+  try {
+    response = await fetch(SUBSCRIPTIONS_URL, {
+      method: "POST", redirect: "manual", headers: { "Client-Id": clientId, Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ type: input.type, version: TWITCH_EVENTSUB_VERSIONS[input.type], condition: { broadcaster_user_id: input.broadcasterId }, transport: { method: "webhook", callback: callback.toString(), secret: input.secret } }),
+      signal: AbortSignal.timeout(4_000)
+    });
+  } catch { throw new Error("TWITCH_EVENTSUB_UNAVAILABLE"); }
+  if (response.status === 429) throw new Error("TWITCH_EVENTSUB_RATE_LIMITED");
+  if (response.status === 401) throw new Error("TWITCH_EVENTSUB_AUTHORIZATION_FAILED");
+  if (response.status === 403) throw new Error("TWITCH_EVENTSUB_FORBIDDEN");
+  if (response.status !== 202 && !response.ok) throw new Error("TWITCH_EVENTSUB_UNAVAILABLE");
+  let body: unknown;
+  try { body = await response.json(); } catch { throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE"); }
+  const row = recordValue((body as Record<string, unknown> | null)?.data);
+  if (!Array.isArray(row) || row.length !== 1) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
+  const created = normalizeSubscription(row[0], input.broadcasterId, callback.toString());
+  if (!created || !created.managedByThisSite || created.type !== input.type || created.version !== TWITCH_EVENTSUB_VERSIONS[input.type] || created.transportMethod !== "webhook") throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
+  return created;
+}
+
+export async function deleteTwitchEventSubSubscription(input: Pick<Env, "TWITCH_CLIENT_ID" | "TWITCH_CLIENT_SECRET"> & { broadcasterId: string; subscriptionId: string; callbackUrl: string }): Promise<void> {
+  if (!USER_ID.test(input.broadcasterId) || !SUBSCRIPTION_ID.test(input.subscriptionId) || !normalizeCallbackUrl(input.callbackUrl)) throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST");
+  const listing = await readTwitchEventSubSubscriptions(input);
+  const target = listing.subscriptions.find(item => item.id === input.subscriptionId);
+  if (!target || !target.managedByThisSite || target.transportMethod !== "webhook" || !normalizeTwitchEventSubType(target.type)) throw new Error("TWITCH_EVENTSUB_SUBSCRIPTION_NOT_FOUND");
+  const clientId = input.TWITCH_CLIENT_ID ?? "";
+  const accessToken = await appToken(clientId, input.TWITCH_CLIENT_SECRET ?? "");
+  const url = new URL(SUBSCRIPTIONS_URL); url.searchParams.set("id", target.id);
+  let response: Response;
+  try { response = await fetch(url, { method: "DELETE", redirect: "manual", headers: { "Client-Id": clientId, Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(4_000) }); }
+  catch { throw new Error("TWITCH_EVENTSUB_UNAVAILABLE"); }
+  if (response.status === 429) throw new Error("TWITCH_EVENTSUB_RATE_LIMITED");
+  if (response.status === 401) throw new Error("TWITCH_EVENTSUB_AUTHORIZATION_FAILED");
+  if (response.status === 403) throw new Error("TWITCH_EVENTSUB_FORBIDDEN");
+  if (!response.ok) throw new Error("TWITCH_EVENTSUB_UNAVAILABLE");
+}
+
+function recordValue(value: unknown): unknown[] | null { return Array.isArray(value) ? value : null; }

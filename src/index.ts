@@ -39,6 +39,7 @@ import {
   twitchDisconnectRoute
 } from "./routes/integrations/twitch";
 import { integrationsOverviewRoute, socialProviderRoute } from "./routes/integrations/social";
+import { purgeExpiredTwitchEventSubEvents, twitchEventSubWebhookRoute } from "./routes/integrations/twitch-eventsub-webhook.ts";
 import { requireScheduleEditorAccess, requireSiteAdminAccess } from "./core/auth/schedule-editor-access";
 import { publicPagesRoute } from "./routes/public/pages";
 import {draftPreviewErrorHtml,isDraftPreviewRequested,withDraftPreviewHeaders,DRAFT_BINDING_PATTERN,DRAFT_PAGE_ID_PATTERN} from "./core/draft-preview";
@@ -65,6 +66,7 @@ export default {
         console.error("Community retention purge failed");
       }));
     }
+    if(env.TWITCH_EVENTSUB_DELIVERY_READY === "enabled" && env.TWITCH_EVENTSUB_SECRET){ctx.waitUntil(purgeExpiredTwitchEventSubEvents(env).then(count=>{if(count)console.log("Expired Twitch EventSub events purged",count);}).catch(()=>{console.error("Twitch EventSub retention purge failed");}));}
   },
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
@@ -77,6 +79,7 @@ export default {
     try{site=await resolveRequestSite(request,env);}catch(cause){if(previewSurface)return previewFailure(new Response("Preview unavailable",{status:503,headers:{"Cache-Control":"no-store"}}));throw cause;}
     if (!site) return previewFailure(new Response("Unknown site", { status: 421, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" } }));
     const { siteId } = site;
+    if (pathname === "/api/integrations/twitch/eventsub/webhook") return twitchEventSubWebhookRoute(request, env, siteId);
     if (siteId !== getCanonicalSiteContext().siteId &&
       (pathname.startsWith("/api/admin/") || pathname.startsWith("/api/auth/") || pathname.startsWith("/api/integrations/") || pathname.startsWith("/admin") ||previewSurface)) {
       return previewFailure(new Response("Site administration unavailable", { status: 403, headers: { "Cache-Control": "no-store" } }));

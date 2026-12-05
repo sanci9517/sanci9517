@@ -21,6 +21,7 @@ test("the integrations admin center scopes actions, status and provider errors w
     window.__scheduleWrites = [];
     window.__adsCalls = [];
     window.__eventsubCalls = 0;
+    window.__eventsubWrites = [];
     window.__ads = { snoozeCount: 2, snoozeRefreshAt: 1700000100, nextAdAt: 1700000200, duration: 90, lastAdAt: 1700000000, prerollFreeTime: 75 };
     window.__pollWrites = [];
     window.__predictionWrites = [];
@@ -215,9 +216,13 @@ test("the integrations admin center scopes actions, status and provider errors w
         }
         return json({ ok: true, data: { schedule: window.__ads } });
       }
-      if (url.pathname === '/api/integrations/twitch/eventsub' && (init.method || 'GET') === 'GET') {
+      if (url.pathname === '/api/integrations/twitch/eventsub') {
+        if ((init.method || 'GET') !== 'GET') { window.__eventsubWrites.push({ method: init.method, body: init.body ? JSON.parse(init.body) : null }); return json({ ok: true, data: { created: true } }); }
         window.__eventsubCalls++;
-        return json({ ok: true, data: { transportScope: 'app_webhook_conduit', total: 1, totalCost: 1, truncated: false, subscriptions: [{ id: 'eventsub-browser-id', type: 'stream.online', version: '1', status: 'enabled', transportMethod: 'webhook', createdAt: '2026-12-05T18:00:00.000Z', cost: 1, batchingEnabled: false }] } });
+        return json({ ok: true, data: { transportScope: 'app_webhook_conduit', total: 2, totalCost: 2, truncated: false, webhookConfigured: true, supportedTypes: ['stream.online','stream.offline','channel.update'], events: [], subscriptions: [
+          { id: 'eventsub-browser-id', type: 'stream.online', version: '1', status: 'enabled', transportMethod: 'webhook', managedByThisSite: true, createdAt: '2026-12-05T18:00:00.000Z', cost: 1, batchingEnabled: false },
+          { id: 'eventsub-foreign-id', type: 'stream.offline', version: '1', status: 'enabled', transportMethod: 'webhook', managedByThisSite: false, createdAt: '2026-12-05T18:01:00.000Z', cost: 1, batchingEnabled: false }
+        ] } });
       }
       if (url.pathname === '/api/integrations/twitch/markers' && init.method === 'POST') {
         if (window.__holdMarker) await new Promise(resolve => { window.__resolveMarker = resolve; });
@@ -349,7 +354,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await messageBox.fill("Ezt ne küldje újra automatikusan");
   await page.evaluate(() => { window.__chatMessageUnconfirmed = true; });
   await page.getByRole("button", { name: "Üzenet elküldése" }).click();
-  await page.getByRole("status").filter({ hasText: "Ne küldd el újra automatikusan" }).waitFor();
+  await page.locator(".chat-message-status").filter({ hasText: "Ne küldd el újra automatikusan" }).waitFor();
   assert.equal(await page.evaluate(() => window.__chatMessageCalls.length), 3, "ambiguous sends are never automatically retried");
   assert.equal(await page.getByRole("button", { name: "Üzenet elküldése" }).isDisabled(), true);
 
@@ -369,7 +374,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await announcement.fill("Kimenetele bizonytalan");
   await page.evaluate(() => { window.__announcementUnconfirmed = true; });
   await page.getByRole("button", { name: "Kiemelt bejelentés küldése" }).click();
-  await page.getByRole("status").filter({ hasText: "Ne küldd el újra automatikusan" }).waitFor();
+  await page.locator(".chat-announcement-status").filter({ hasText: "Ne küldd el újra automatikusan" }).waitFor();
   assert.equal(await page.evaluate(() => window.__announcementCalls.length), 2, "ambiguous announcements are never automatically retried");
   assert.equal(await page.getByRole("button", { name: "Kiemelt bejelentés küldése" }).isDisabled(), true);
 
@@ -967,13 +972,26 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.match(await page.locator("#twitch-module-chat-panel").innerText(), /A kézi kiemelt bejelentés külön, megerősített Helix-művelet; az EventSub és a saját botautomatizálás továbbra is külön fejlesztési pont/u, "unfinished EventSub and bot automation are not presented as implemented");
   await page.locator("#twitch-module-events-tab").click();
   await page.getByText("stream.online", { exact: true }).waitFor();
-  assert.equal(await page.locator(".eventsub-entry").count(), 1, "the Twitch EventSub tab displays safe subscription status");
-  assert.match(await page.locator("#twitch-module-events-panel").innerText(), /Új feliratkozás.*még nincs bekötve/u, "status UI does not claim event delivery is implemented");
+  assert.equal(await page.locator(".eventsub-entry").count(), 2, "the Twitch EventSub tab displays safe subscription status");
+  assert.match(await page.locator("#twitch-module-events-panel").innerText(), /stream\.offline másik végponthoz tartozik/u, "subscriptions owned by a different callback are identified");
+  const foreignEventSubAction = page.getByRole("button", { name: "stream.offline webhook másik végponthoz tartozik" });
+  assert.equal(await foreignEventSubAction.isDisabled(), true, "a webhook pointing elsewhere cannot be stopped or duplicated from this site");
   assert.equal(await page.evaluate(() => window.__eventsubCalls), 1, "EventSub status is fetched once and not polled");
-  const eventSubRefresh = page.locator(".twitch-eventsub button");
+  const eventSubRefresh = page.locator(".eventsub-refresh");
   assert.equal(await eventSubRefresh.isDisabled(), true, "the refresh button enforces its cooldown after a provider request");
   await eventSubRefresh.evaluate(button => button.dispatchEvent(new MouseEvent("click", { bubbles: true })));
   assert.equal(await page.evaluate(() => window.__eventsubCalls), 1, "even a synthetic click cannot bypass the EventSub request cooldown");
+  await page.getByRole("button", { name: "channel.update webhook bekapcsolása" }).click();
+  assert.match(dialogs.at(-1), /Bekapcsolod a channel\.update Twitch-webhook előfizetést/u, "EventSub subscribe is explicitly confirmed");
+  await page.waitForFunction(() => window.__eventsubWrites.length === 1);
+  assert.deepEqual(await page.evaluate(() => window.__eventsubWrites[0]), { method: "POST", body: { type: "channel.update" } });
+  await page.getByRole("button", { name: "stream.online webhook leállítása" }).click();
+  assert.match(dialogs.at(-1), /Leállítod a stream\.online Twitch-webhook előfizetést/u, "EventSub unsubscribe is explicitly confirmed");
+  await page.waitForFunction(() => window.__eventsubWrites.length === 2);
+  assert.deepEqual(await page.evaluate(() => window.__eventsubWrites[1]), { method: "DELETE", body: { id: "eventsub-browser-id" } });
+  await page.waitForFunction(() => window.__eventsubCalls === 3);
+  assert.equal(await page.evaluate(() => window.__eventsubCalls), 3, "successful EventSub changes refresh subscription and recent-event state");
+  assert.equal(await foreignEventSubAction.isDisabled(), true, "a completed action cannot re-enable a foreign-callback control");
   assert.equal(await page.locator(".eventsub-entry img").count(), 0, "provider-controlled subscription fields render as text");
   await page.locator("#twitch-module-stream-tab").click();
   await page.locator("#twitch-module-chat-tab").click();

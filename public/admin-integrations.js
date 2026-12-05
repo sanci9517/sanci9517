@@ -191,7 +191,7 @@
       { id: "interactions", label: "Interakciók", title: "Szavazások és előrejelzések", selectors: [".twitch-polls", ".twitch-predictions"] },
       { id: "games", label: "Játéktér és sorsolások", title: "Játéktér és nyereményjátékok", state: "open", description: "A közös játék, várólista és sorsolás, valamint a nyereményjátékok még külön platformmodulként fejlesztendők. Csatornafeltételt csak igazolható Twitch-jogosultság alapján szabad alkalmazni." },
       { id: "schedule", label: "Menetrend", title: "Twitch-menetrend", selectors: [".twitch-schedule"] },
-      { id: "events", label: "Overlay és események", title: "Overlay és EventSub", selectors: [".twitch-eventsub"], state: "open", description: "Az előfizetési lista olvasása elkészült az alkalmazás webhook/conduit előfizetéseire. Új előfizetést még nem hoz létre; a webhook aláírás-ellenőrzés, eseményfeldolgozás, WebSocket transport és OBS-riasztás későbbi fejlesztési pont." },
+      { id: "events", label: "Overlay és események", title: "Overlay és EventSub", selectors: [".twitch-eventsub"], state: "open", description: "A webhook lista, stream.online/stream.offline/channel.update feliratkozás, aláírt értesítésfeldolgozás és eseménynapló rendelkezésre áll. A chat-, feliratkozói és moderációs eseménytípusok, WebSocket transport és OBS-riasztás külön, jogosultságfüggő fejlesztési pont." },
       { id: "advanced", label: "Haladó és API", title: "Hivatalos Twitch-fejlesztői dokumentáció", state: "info", description: "A Helix-műveletek API-hozzáférést, scope-ot, fiókszerepet, monetizációs jogosultságot vagy fejlesztői/béta-hozzáférést igényelhetnek. A támogatott műveletek csak a fiók tényleges képességeivel jelenhetnek meg." }
     ];
     const controls = [];
@@ -1735,14 +1735,17 @@
   function renderTwitchEventSub(card) {
     const section = element("section", "twitch-eventsub");
     section.setAttribute("aria-labelledby", "twitch-eventsub-title");
-    const heading = element("h3", "", "EventSub-előfizetések állapota"); heading.id = "twitch-eventsub-title";
+    const heading = element("h3", "", "EventSub-események és webhookok"); heading.id = "twitch-eventsub-title";
     const status = element("p", "eventsub-status", "Az alkalmazás EventSub-előfizetéseinek lekérdezése indul…");
     status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
     const list = element("div", "eventsub-list");
-    const reload = element("button", "action", "EventSub-állapot frissítése"); reload.type = "button";
-    const note = element("p", "card-help", "Ez a nézet csak az alkalmazás webhook/conduit előfizetéseit mutatja a csatlakoztatott Twitch-fiókhoz szűrve. Callback URL-t, session-azonosítót és eseményadatot nem jelenít meg. Új feliratkozás, hitelesített webhook-fogadás, WebSocket és OBS-riasztás még nincs bekötve.");
-    section.append(heading, status, list, reload, note); card.append(section);
-    let loading = false, lastRequestedAt = 0, cooldownTimer = 0;
+    const controls = element("div", "eventsub-controls");
+    const eventHeading = element("h4", "", "Legutóbbi csatornaesemények");
+    const events = element("div", "eventsub-list eventsub-events");
+    const reload = element("button", "action eventsub-refresh", "EventSub-állapot frissítése"); reload.type = "button";
+    const note = element("p", "card-help", "A kezelhető eseménytípusok: élő adás indul/leáll és csatornaadat frissül. A webhook HMAC-aláírást, időbélyeget, csatornatulajdonost és ismétlődő üzenetazonosítót ellenőriz. A chat-, feliratkozói, moderációs és WebSocket események külön jogosultsági modulok.");
+    section.append(heading, status, controls, list, eventHeading, events, reload, note); card.append(section);
+    let loading = false, lastRequestedAt = 0, cooldownTimer = 0, webhookConfigured = false;
     function updateReloadButton() {
       clearTimeout(cooldownTimer);
       const remaining = Math.max(0, 15_000 - (Date.now() - lastRequestedAt));
@@ -1765,16 +1768,59 @@
           if (!item || typeof item !== "object" || typeof item.id !== "string" || !/^[A-Za-z0-9-]{1,80}$/u.test(item.id) ||
               !allowedStatus.has(item.status) || typeof item.type !== "string" || !/^[a-z][a-z0-9_.]{0,100}$/u.test(item.type) ||
               typeof item.version !== "string" || !/^\d{1,4}$/u.test(item.version) || !["webhook", "websocket", "conduit"].includes(item.transportMethod) ||
-              !Number.isSafeInteger(Number(item.cost)) || Number(item.cost) < 0 || typeof item.createdAt !== "string" || !Number.isFinite(Date.parse(item.createdAt))) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
+              typeof item.managedByThisSite !== "boolean" || !Number.isSafeInteger(Number(item.cost)) || Number(item.cost) < 0 || typeof item.createdAt !== "string" || !Number.isFinite(Date.parse(item.createdAt))) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
         }
         list.replaceChildren();
+        controls.replaceChildren();
+        webhookConfigured = result.webhookConfigured === true;
+        const supported = Array.isArray(result.supportedTypes) ? result.supportedTypes.filter(type => ["stream.online", "stream.offline", "channel.update"].includes(type)) : [];
+        for (const type of supported) {
+          const candidates = rows.filter(item => item.type === type && item.transportMethod === "webhook" && item.status !== "webhook_callback_verification_failed");
+          const existing = candidates.find(item => item.managedByThisSite === true);
+          const exists = Boolean(existing);
+          const ownedElsewhere = !exists && candidates.some(item => !item.managedByThisSite);
+          const action = element("button", "action", exists ? `${type} webhook leállítása` : ownedElsewhere ? `${type} másik végponthoz tartozik` : `${type} webhook bekapcsolása`); action.type = "button";
+          action.disabled = !webhookConfigured || ownedElsewhere;
+          action.dataset.foreignCallback = ownedElsewhere ? "true" : "false";
+          action.setAttribute("aria-label", `${type} webhook ${exists ? "leállítása" : ownedElsewhere ? "másik végponthoz tartozik" : "bekapcsolása"}`);
+          action.addEventListener("click", async () => {
+            if (loading) return;
+            const managedExisting = exists ? existing : null;
+            if (exists && (!managedExisting || typeof managedExisting.id !== "string")) { status.textContent = "Az előfizetés azonosítója nem ellenőrizhető; nem történt módosítás."; return; }
+            const prompt = exists
+              ? `Leállítod a ${type} Twitch-webhook előfizetést? A jövőbeni események nem érkeznek meg.`
+              : `Bekapcsolod a ${type} Twitch-webhook előfizetést? A csatorna eseményei bekerülnek az admin eseménynaplójába.`;
+            if (!window.confirm(prompt)) return;
+            loading = true; controls.querySelectorAll("button").forEach(button => { button.disabled = true; }); status.textContent = `${type} EventSub-művelet folyamatban…`;
+            try {
+              if (exists) await api("/api/integrations/twitch/eventsub", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: managedExisting.id }) });
+              else await api("/api/integrations/twitch/eventsub", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type }) });
+              status.textContent = `${type}: a Twitch feldolgozta a webhook-előfizetési kérelmet.`;
+              lastRequestedAt = 0; loading = false; updateReloadButton(); await load();
+            } catch (cause) {
+              status.textContent = cause?.message === "TWITCH_EVENTSUB_NOT_CONFIGURED" ? "A webhook titkos kulcsa nincs beállítva a szerveren; előfizetés nem jött létre." : cause?.message === "TWITCH_EVENTSUB_CALLBACK_CONFLICT" ? "Ehhez az eseménytípushoz már más webhook-végpont tartozik. Előbb ellenőrizd azt a Twitch alkalmazás kezelőfelületén." : "A Twitch nem fogadta el a webhook-műveletet. Ellenőrizd az előfizetés állapotát, majd próbáld újra.";
+            } finally { loading = false; controls.querySelectorAll("button").forEach(button => { button.disabled = !webhookConfigured || button.dataset.foreignCallback === "true"; }); updateReloadButton(); }
+          });
+          controls.append(action);
+        }
         for (const item of rows) {
           const entry = element("article", "eventsub-entry");
-          entry.append(element("strong", "", item.type), element("span", "", `v${item.version} · ${item.transportMethod} · ${item.status}`),
+          entry.append(element("strong", "", item.type), element("span", "", `v${item.version} · ${item.transportMethod} · ${item.status} · ${item.managedByThisSite ? "az oldal kezeli" : "másik callback"}`),
             element("span", "", `Költség: ${Number(item.cost)} · Létrehozva: ${new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.createdAt))}`));
           list.append(entry);
         }
-        status.textContent = result.truncated ? `Az első ${result.total} előfizetés látható; a Twitch oldaljelzője miatt a lista részleges.` : rows.length ? `${rows.length} előfizetés a kapcsolt csatornához (${rows.filter(item => item.status === "enabled").length} aktív).` : "A Twitch alkalmazáshoz nem található EventSub-előfizetés ehhez a csatornához.";
+        events.replaceChildren();
+        const eventRows = Array.isArray(result.events) ? result.events.slice(0, 50) : [];
+        for (const item of eventRows) {
+          if (!item || typeof item.id !== "string" || typeof item.type !== "string" || !["stream.online", "stream.offline", "channel.update"].includes(item.type) || typeof item.receivedAt !== "string") continue;
+          const entry = element("article", "eventsub-entry");
+          const detail = item.event && typeof item.event === "object" ? item.event : {};
+          entry.append(element("strong", "", item.type), element("span", "", `${typeof detail.title === "string" ? detail.title : typeof detail.category_name === "string" ? detail.category_name : "Csatornaesemény"} · ${new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.receivedAt))}`));
+          events.append(entry);
+        }
+        status.textContent = result.truncated ? `Az első ${result.total} előfizetés látható; a Twitch oldaljelzője miatt a lista részleges.` : rows.length ? `${rows.length} előfizetés (${rows.filter(item => item.status === "enabled").length} aktív).` : "A Twitch alkalmazáshoz nem található EventSub-előfizetés ehhez a csatornához.";
+        if (!result.webhookConfigured) status.textContent += " A webhooktitok még nincs beállítva, ezért az előfizetésgombok tiltva vannak.";
+        if (!eventRows.length) events.append(element("p", "card-help", "Még nincs rögzített csatornaesemény."));
       } catch (cause) {
         const message = cause?.message;
         status.textContent = message === "UNAUTHORIZED" ? "A munkamenet lejárt. Jelentkezz be újra." : message === "TWITCH_EVENTSUB_AUTHORIZATION_FAILED" ? "A Twitch alkalmazáshitelesítése nem sikerült. Ellenőrizd a Twitch API-kapcsolatot." : message === "TWITCH_EVENTSUB_RATE_LIMITED" ? "A Twitch API ideiglenes kéréskorlátot jelzett; próbáld meg később." : "Az EventSub állapota most nem kérdezhető le. Próbáld meg később.";
