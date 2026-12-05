@@ -58,9 +58,9 @@ test("the integrations admin center scopes actions, status and provider errors w
       window.__integrationCalls.push({ method: init.method || 'GET', path: url.pathname, query: url.search, origin: init.headers?.Origin || init.headers?.origin || null, body: init.body || null });
       const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
       if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
-        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals", "moderation:read", "moderator:manage:banned_users", "channel:read:vips"], connection: {
+        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals", "moderation:read", "moderator:manage:banned_users", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], connection: {
           connected: true, status: "connected", account: { id: "channel", name: "<img src=x onerror=alert(1)>" },
-          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "user:write:chat", "moderator:read:chat_settings", "moderator:manage:chat_settings", "moderation:read", "moderator:manage:banned_users", "channel:read:vips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
+          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "user:write:chat", "moderator:read:chat_settings", "moderator:manage:chat_settings", "moderation:read", "moderator:manage:banned_users", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
@@ -86,8 +86,10 @@ test("the integrations admin center scopes actions, status and provider errors w
         window.__moderationCalls.push({ method: 'POST', query: url.search, body: JSON.parse(init.body), origin: init.headers?.Origin || null });
         return json({ ok: true, data: { ban: { userId: '9002', createdAt: '2026-12-05T08:00:00Z', endTime: null } } });
       }
-      if (url.pathname === '/api/integrations/twitch/channel-roles' && (init.method || 'GET') === 'GET') {
-        window.__channelRoleCalls.push({ query: url.search });
+      if (url.pathname === '/api/integrations/twitch/channel-roles') {
+        const method = init.method || 'GET';
+        window.__channelRoleCalls.push({ method, query: url.search, body: init.body ? JSON.parse(init.body) : null, origin: init.headers?.Origin || null });
+        if (method !== 'GET') return json({ ok: true, data: { changed: true } });
         const label = url.searchParams.get('kind') === 'vips' ? 'VIP User' : 'Moderator User';
         return json({ ok: true, data: { items: [{ id: '7001', login: 'role_user', name: label }], nextCursor: null } });
       }
@@ -729,9 +731,27 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.deepEqual(await page.evaluate(() => window.__moderationCalls.filter(call => call.method === "POST")[2].body), { action: "unban", userId: "9001", confirmed: true });
   await page.locator(".twitch-channel-roles").getByRole("button", { name: "Lista frissítése" }).click();
   await page.getByText("Moderator User", { exact: true }).waitFor();
+  await page.getByLabel("Twitch felhasználóazonosító moderátorhoz").fill("7002");
+  await page.getByRole("button", { name: "Moderátor hozzáadása" }).click();
+  await page.waitForFunction(() => window.__channelRoleCalls.some(call => call.method === "POST"));
+  assert.equal(dialogs.at(-1), "Biztosan hozzáadod a 7002 Twitch-felhasználót moderátornak? Ez a változás azonnal érvénybe lép a csatornán.");
+  assert.deepEqual(await page.evaluate(() => window.__channelRoleCalls.find(call => call.method === "POST").body), { kind: "moderators", userId: "7002", confirmed: true });
+  assert.equal(await page.locator(".channel-roles-list .moderation-entry button").count(), 1, "the broadcaster can remove a listed moderator with its manage scope");
+  await page.locator(".channel-roles-list .moderation-entry button").click();
+  await page.waitForFunction(() => window.__channelRoleCalls.some(call => call.method === "DELETE"));
+  assert.match(dialogs.at(-1), /Eltávolítod @role_user Twitch moderátori jogosultságát/u);
+  assert.deepEqual(await page.evaluate(() => window.__channelRoleCalls.find(call => call.method === "DELETE").body), { kind: "moderators", userId: "9001", confirmed: true });
   await page.getByLabel("Lista").selectOption("vips");
   await page.getByText("VIP User", { exact: true }).waitFor();
   assert.equal(await page.locator(".channel-roles-list img").count(), 0, "moderator and VIP names render as text rather than HTML");
+  await page.getByLabel("Twitch felhasználóazonosító VIP-hez").fill("7003");
+  await page.getByRole("button", { name: "VIP hozzáadása" }).click();
+  await page.waitForFunction(() => window.__channelRoleCalls.filter(call => call.method === "POST").length === 2);
+  assert.deepEqual(await page.evaluate(() => window.__channelRoleCalls.filter(call => call.method === "POST")[1].body), { kind: "vips", userId: "7003", confirmed: true });
+  assert.equal(await page.locator(".channel-roles-list .moderation-entry button").count(), 1, "VIP removal is shown only when the VIP manage scope is granted");
+  await page.locator(".channel-roles-list .moderation-entry button").click();
+  await page.waitForFunction(() => window.__channelRoleCalls.filter(call => call.method === "DELETE").length === 2);
+  assert.deepEqual(await page.evaluate(() => window.__channelRoleCalls.filter(call => call.method === "DELETE")[1].body), { kind: "vips", userId: "7001", confirmed: true });
   assert.equal(await page.evaluate(() => window.__channelRoleCalls.some(call => call.query.includes("kind=moderators")) && window.__channelRoleCalls.some(call => call.query.includes("kind=vips"))), true);
   await page.locator("#twitch-module-chat-tab").click();
   await page.getByText(/chatlista nem bizonyít nézést vagy nézési időt/u).waitFor();

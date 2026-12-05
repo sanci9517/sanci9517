@@ -12,7 +12,7 @@
   syncTabOrientation();
   compactTabs.addEventListener("change", syncTabOrientation);
   const labels = {
-    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend, élő adás, chatlista, chatbeállítások, chatüzenet-küldés, tiltáskezelés, szavazások, előrejelzések, csatornapont-jutalmak, beváltások, klipkészítés és statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · moderator:read:chatters · user:write:chat · moderation:read · moderator:manage:banned_users · moderator:read:chat_settings · moderator:manage:chat_settings · channel:manage:polls · channel:manage:predictions · channel:manage:redemptions · clips:edit · channel:manage:clips · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
+    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend, élő adás, chatlista, chatbeállítások, chatüzenet-küldés, tiltáskezelés, moderátor- és VIP-kezelés, szavazások, előrejelzések, csatornapont-jutalmak, beváltások, klipkészítés és statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · moderator:read:chatters · user:write:chat · moderation:read · moderator:manage:banned_users · moderator:read:chat_settings · moderator:manage:chat_settings · channel:manage:moderators · channel:read:vips · channel:manage:vips · channel:manage:polls · channel:manage:predictions · channel:manage:redemptions · clips:edit · channel:manage:clips · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
     youtube: { name: "YouTube", icon: "▶", permissions: "Csatorna és tartalom csak olvasásra", value: "youtube.readonly" },
     tiktok: { name: "TikTok", icon: "♪", permissions: "Alap profil; videók csak engedélyezett scope mellett", value: "user.info.basic · opcionális video.list" }
   };
@@ -152,6 +152,11 @@
         upgrade.href = "/api/integrations/twitch/connect";
         actions.append(upgrade);
       }
+      if (provider === "twitch" && (!granted.includes("channel:manage:moderators") || !granted.includes("channel:manage:vips"))) {
+        const upgrade = element("a", "action primary", "Twitch moderátor- és VIP-kezelés engedélyezése");
+        upgrade.href = "/api/integrations/twitch/connect";
+        actions.append(upgrade);
+      }
       const validate = element("button", "action", "Kapcsolat ellenőrzése");
       validate.type = "button";
       validate.addEventListener("click", async () => {
@@ -187,7 +192,7 @@
       renderTwitchChatSettings(card, granted.includes("moderator:read:chat_settings") || granted.includes("moderator:manage:chat_settings"), granted.includes("moderator:manage:chat_settings"));
       renderTwitchChatMessage(card, granted.includes("user:write:chat"));
       renderTwitchModeration(card, granted.includes("moderation:read") || granted.includes("moderator:manage:banned_users"), granted.includes("moderator:manage:banned_users"));
-      renderTwitchChannelRoles(card, granted.includes("moderation:read") || granted.includes("channel:manage:moderators"), granted.includes("channel:read:vips") || granted.includes("channel:manage:vips"));
+      renderTwitchChannelRoles(card, granted.includes("moderation:read") || granted.includes("channel:manage:moderators"), granted.includes("channel:read:vips") || granted.includes("channel:manage:vips"), granted.includes("channel:manage:moderators"), granted.includes("channel:manage:vips"));
       renderTwitchSchedule(card, granted.includes("channel:manage:schedule"));
       renderTwitchBroadcast(card, granted.includes("channel:manage:broadcast"));
       renderTwitchPolls(card, granted.includes("channel:manage:polls"));
@@ -217,7 +222,7 @@
       { id: "stream", label: "Stream", title: "Élő adás kezelése", selectors: [".twitch-broadcast"] },
       { id: "content", label: "Tartalmak és analitika", title: "VOD-ok, klipek és csatornastatisztikák", selectors: [".twitch-insights"] },
       { id: "chat", label: "Chat és chatbot", title: "Chat és chatbot", selectors: [".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message"], description: "A chatlista nem bizonyít nézést vagy nézési időt. A kézi üzenetküldés külön művelet; a bejövő üzenetek, EventSub, automatizált chatbotparancsok és időzítők továbbra is fejlesztendők." },
-      { id: "moderation", label: "Moderáció", title: "Moderációs központ", selectors: [".twitch-moderation", ".twitch-channel-roles"], description: "A tiltás- és timeoutlista, az időkorlátos vagy végleges tiltás, a feloldás és a moderátor/VIP-lista megtekintése elérhető. Moderátorok és VIP-ek hozzáadása vagy eltávolítása, AutoMod, Shield Mode és feloldási kérelmek még nyitottak. A moderátori művelet azonnal hat a Twitch-csatornára; bizonytalan eredménynél előbb frissíts, ne ismételd meg." },
+      { id: "moderation", label: "Moderáció", title: "Moderációs központ", selectors: [".twitch-moderation", ".twitch-channel-roles"], description: "A tiltás- és timeoutlista, moderátor- és VIP-lista kezelése elérhető a jóváhagyott Twitch-jogosultság szerint. AutoMod, Shield Mode, figyelmeztetések és feloldási kérelmek továbbra nyitottak. A változás azonnal hat a Twitch-csatornára; bizonytalan eredménynél előbb frissíts, ne ismételd meg." },
       { id: "community", label: "Közösség és pontok", title: "Közösség és jutalmak", selectors: [".twitch-channel-points"], description: "A látható jutalmak a Twitch natív Channel Points rendszeréhez tartoznak. A saját hűségpont-nyilvántartás külön, első féltől származó rendszerként fejlesztendő; a két egyenleg nem keverhető." },
       { id: "interactions", label: "Interakciók", title: "Szavazások és előrejelzések", selectors: [".twitch-polls", ".twitch-predictions"] },
       { id: "games", label: "Játéktér és sorsolások", title: "Játéktér és nyereményjátékok", state: "open", description: "A közös játék, várólista és sorsolás, valamint a nyereményjátékok még külön platformmodulként fejlesztendők. Csatornafeltételt csak igazolható Twitch-jogosultság alapján szabad alkalmazni." },
@@ -526,6 +531,7 @@
     card.append(section);
 
     let cursor = null, loading = false, writing = false, uncertain = false;
+    const roleMutationButtons = [];
     const writeControls = () => { reload.disabled = loading; more.disabled = loading || writing; submit.disabled = !canManage || loading || writing || uncertain; userId.disabled = !canManage || loading || writing || uncertain; mode.disabled = !canManage || loading || writing || uncertain; duration.disabled = !canManage || loading || writing || uncertain || mode.value !== "timeout"; reason.disabled = !canManage || loading || writing || uncertain; };
     mode.addEventListener("change", () => { durationLabel.hidden = mode.value !== "timeout"; duration.required = mode.value === "timeout"; writeControls(); });
     const loadPage = async (append = false) => {
@@ -581,11 +587,11 @@
     writeControls();
   }
 
-  function renderTwitchChannelRoles(card, canReadModerators, canReadVips) {
+  function renderTwitchChannelRoles(card, canReadModerators, canReadVips, canManageModerators, canManageVips) {
     const section = element("section", "twitch-channel-roles");
     section.setAttribute("aria-labelledby", "twitch-channel-roles-title");
     const heading = element("h3", "", "Moderátorok és VIP-ek"); heading.id = "twitch-channel-roles-title";
-    const note = element("p", "card-help", "A Twitch aktuális csatornaszerepköreit jeleníti meg. A chathez csatlakozott felhasználók nem minősülnek automatikusan moderátornak vagy nézőnek.");
+    const note = element("p", "card-help", "A Twitch aktuális csatornaszerepköreit jeleníti meg és a jóváhagyott jogosultság szerint módosítja. VIP helyek száma korlátozott; moderátort előbb el kell távolítani, mielőtt VIP lesz.");
     const label = element("label", "broadcast-label", "Lista");
     const kind = element("select", "broadcast-category");
     for (const [value, text, enabled] of [["moderators", "Moderátorok", canReadModerators], ["vips", "VIP-ek", canReadVips]]) {
@@ -598,14 +604,32 @@
     const reload = element("button", "action", "Lista frissítése"); reload.type = "button";
     const more = element("button", "action", "További szerepkörök betöltése"); more.type = "button"; more.hidden = true;
     const actions = element("div", "moderation-actions"); actions.append(reload, more);
-    section.append(heading, note, label, status, list, actions);
+    const form = element("form", "moderation-composer channel-role-composer"); form.setAttribute("aria-label", "Twitch moderátor vagy VIP hozzáadása");
+    const userLabel = element("label", "broadcast-label", "Twitch felhasználóazonosító");
+    const userId = element("input", "broadcast-title"); userId.inputMode = "numeric"; userId.pattern = "[0-9]{1,32}"; userId.maxLength = 32; userId.required = true; userId.autocomplete = "off"; userLabel.append(userId);
+    const add = element("button", "action primary", "Hozzáadás a listához"); add.type = "submit";
+    const formHelp = element("p", "card-help", "A Twitch azonosítót fogad, felhasználónévből nem keresünk. A művelet a csatornán azonnal hat és megerősítést kér.");
+    form.append(userLabel, formHelp, add);
+    if (!canManageModerators && !canManageVips) form.hidden = true;
+    section.append(heading, note, label, status, list, actions, form);
     card.append(section);
-    let cursor = null, loading = false;
+    let cursor = null, loading = false, writing = false, uncertain = false;
+    const manageForKind = () => kind.value === "moderators" ? canManageModerators : canManageVips;
     const scopeForKind = () => kind.value === "moderators" ? canReadModerators : canReadVips;
+    const updateForm = () => {
+      userLabel.firstChild.textContent = kind.value === "moderators" ? "Twitch felhasználóazonosító moderátorhoz" : "Twitch felhasználóazonosító VIP-hez";
+      add.textContent = kind.value === "moderators" ? "Moderátor hozzáadása" : "VIP hozzáadása";
+      add.disabled = !manageForKind() || loading || writing || uncertain;
+      userId.disabled = !manageForKind() || loading || writing || uncertain;
+      for (const button of roleMutationButtons) button.disabled = !manageForKind() || loading || writing || uncertain;
+      reload.disabled = loading || writing;
+      more.disabled = loading || writing;
+      kind.disabled = loading || writing;
+    };
     const loadPage = async (append = false) => {
-      if (loading || !scopeForKind()) return;
-      loading = true; reload.disabled = true; more.disabled = true; status.textContent = "A Twitch szerepkörlistájának lekérése…";
-      if (!append) { cursor = null; list.replaceChildren(); }
+      if (loading || writing || !scopeForKind()) return;
+      loading = true; updateForm(); status.textContent = "A Twitch szerepkörlistájának lekérése…";
+      if (!append) { cursor = null; list.replaceChildren(); roleMutationButtons.length = 0; }
       try {
         const query = new URLSearchParams({ kind: kind.value });
         if (append && cursor) query.set("after", cursor);
@@ -615,21 +639,53 @@
           if (!/^[0-9]{1,32}$/u.test(String(role?.id || "")) || typeof role.login !== "string" || typeof role.name !== "string") continue;
           const article = element("article", "moderation-entry");
           article.append(element("strong", "", role.name), element("span", "card-help", `@${role.login}`));
+          if (manageForKind()) {
+            const remove = element("button", "action danger", kind.value === "moderators" ? "Moderátor eltávolítása" : "VIP eltávolítása"); remove.type = "button";
+            roleMutationButtons.push(remove);
+            remove.addEventListener("click", async () => {
+              const label = kind.value === "moderators" ? "moderátori" : "VIP";
+              if (!window.confirm(`Eltávolítod @${role.login} Twitch ${label} jogosultságát? A módosítás azonnal érvénybe lép a csatornán.`)) return;
+              await changeRole("remove", role.id);
+            });
+            article.append(remove);
+          }
           list.append(article);
         }
-        cursor = result.nextCursor; more.hidden = !cursor;
-        status.textContent = list.childElementCount ? "A szerepkörlista frissült." : "A Twitch nem adott vissza szerepkört ebben a listában.";
+        cursor = result.nextCursor; more.hidden = !cursor; uncertain = false;
+        status.textContent = list.childElementCount ? "A Twitch szerepkörlistája frissült." : "A Twitch nem adott vissza szerepkört ebben a listában.";
       } catch (error) {
         cursor = null; more.hidden = true;
         status.textContent = error?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-engedély hiányzik vagy lejárt. Engedélyezd újra a kapcsolatot." : "A Twitch szerepkörlistája nem érhető el. Ellenőrizd a jogosultságot és próbáld később.";
-      } finally { loading = false; reload.disabled = false; more.disabled = false; }
+      } finally { loading = false; updateForm(); }
     };
+    const changeRole = async (operation, targetUserId) => {
+      if (writing || loading || uncertain || !manageForKind()) return;
+      writing = true; updateForm(); status.textContent = "A Twitch szerepkör-módosítás feldolgozása…";
+      try {
+        await api("/api/integrations/twitch/channel-roles", { method: operation === "add" ? "POST" : "DELETE", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ kind: kind.value, userId: targetUserId, confirmed: true }) });
+        status.textContent = operation === "add" ? "A Twitch elfogadta a szerepkör hozzáadását." : "A Twitch elfogadta a szerepkör eltávolítását.";
+        writing = false; updateForm(); await loadPage(false);
+      } catch (error) {
+        uncertain = error?.message === "TWITCH_CHANNEL_ROLES_RESULT_UNCONFIRMED" || error?.message === "TWITCH_CHANNEL_ROLES_UNAVAILABLE";
+        status.textContent = error?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-engedély hiányzik vagy lejárt. Engedélyezd újra a kapcsolatot." : error?.message === "TWITCH_CHANNEL_ROLES_CONFLICT" ? (kind.value === "moderators" ? "A Twitch nem fogadta el a moderátori módosítást. Új moderátor esetén ellenőrizd, hogy VIP-e (előbb távolítsd el VIP-ként), illetve nem érte-e el a csatorna a moderátori korlátot." : "A Twitch nem fogadta el a VIP-módosítást. Ellenőrizd, hogy a felhasználó nem moderátor-e (előbb távolítsd el moderátorként), és maradt-e VIP-hely a csatornán.") : error?.message === "TWITCH_CHANNEL_ROLES_RATE_LIMITED" ? "A Twitch műveleti korlátja elérte a határt. Várj, majd frissítsd a listát." : uncertain ? "A Twitch nem erősítette meg a művelet eredményét. Ne ismételd meg: előbb frissítsd a szerepkörlistát." : "A Twitch elutasította a szerepkör-módosítást. Ellenőrizd a Twitch kezelőfelületét és a jogosultságokat.";
+      } finally { writing = false; updateForm(); }
+    };
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!manageForKind() || uncertain) return;
+      const targetUserId = userId.value.trim();
+      if (!/^[0-9]{1,32}$/u.test(targetUserId)) { status.textContent = "Adj meg érvényes numerikus Twitch-felhasználóazonosítót."; return; }
+      const role = kind.value === "moderators" ? "moderátornak" : "VIP-nek";
+      if (!window.confirm(`Biztosan hozzáadod a ${targetUserId} Twitch-felhasználót ${role}? Ez a változás azonnal érvénybe lép a csatornán.`)) return;
+      await changeRole("add", targetUserId);
+    });
     kind.addEventListener("change", () => { void loadPage(false); });
     reload.addEventListener("click", () => { void loadPage(false); });
     more.addEventListener("click", () => { void loadPage(true); });
+    updateForm();
     if (canReadModerators || canReadVips) void loadPage(false);
     else {
-      status.textContent = "A moderátorokhoz moderation:read, a VIP-listához channel:read:vips Twitch-jogosultság szükséges.";
+      status.textContent = "A moderátorlistához moderation:read vagy channel:manage:moderators, a VIP-listához channel:read:vips vagy channel:manage:vips Twitch-jogosultság szükséges.";
       reload.disabled = true;
       const reconnect = element("a", "action primary", "Szerepkör-jogosultságok engedélyezése"); reconnect.href = "/api/integrations/twitch/connect"; actions.append(reconnect);
     }

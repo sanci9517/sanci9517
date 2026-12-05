@@ -413,7 +413,7 @@ test('Twitch OAuth stores one site-owned connection while retaining initiator-bo
   globalThis.fetch = async (input) => {
     const url = String(input);
     if (url === 'https://id.twitch.tv/oauth2/token') return jsonResponse({ access_token: INITIAL_ACCESS_TOKEN, refresh_token: INITIAL_REFRESH_TOKEN, expires_in: 3600, scope: ['unverified:scope'] });
-    if (url === 'https://id.twitch.tv/oauth2/validate') return jsonResponse({ client_id: CLIENT_ID, scopes: ['channel:manage:schedule', 'channel:manage:broadcast', 'clips:edit', 'channel:manage:clips', 'moderator:read:followers', 'moderator:read:chatters', 'user:write:chat', 'channel:read:subscriptions', 'channel:read:vips', 'channel:read:goals', 'channel:manage:redemptions', 'moderator:read:chat_settings', 'moderator:manage:chat_settings', 'moderation:read', 'moderator:manage:banned_users'], expires_in: 3600, login: 'sanci9517', user_id: '1144260301' });
+    if (url === 'https://id.twitch.tv/oauth2/validate') return jsonResponse({ client_id: CLIENT_ID, scopes: ['channel:manage:schedule', 'channel:manage:broadcast', 'clips:edit', 'channel:manage:clips', 'moderator:read:followers', 'moderator:read:chatters', 'user:write:chat', 'channel:read:subscriptions', 'channel:read:vips', 'channel:manage:vips', 'channel:manage:moderators', 'channel:read:goals', 'channel:manage:redemptions', 'moderator:read:chat_settings', 'moderator:manage:chat_settings', 'moderation:read', 'moderator:manage:banned_users'], expires_in: 3600, login: 'sanci9517', user_id: '1144260301' });
     throw new Error('Unexpected fetch URL: ' + url);
   };
   try {
@@ -424,7 +424,7 @@ test('Twitch OAuth stores one site-owned connection while retaining initiator-bo
     assert.equal(connection?.siteId, SITE_ID);
     assert.equal(connection?.connectedByUserId, USER_ID, 'the actor remains audit-only metadata');
     assert.equal(connection?.broadcasterId, '1144260301');
-    assert.deepEqual(JSON.parse(connection?.scopesJson || '[]').sort(), ['channel:manage:broadcast', 'channel:manage:clips', 'channel:manage:redemptions', 'channel:manage:schedule', 'channel:read:goals', 'channel:read:subscriptions', 'channel:read:vips', 'clips:edit', 'moderation:read', 'moderator:manage:banned_users', 'moderator:manage:chat_settings', 'moderator:read:chat_settings', 'moderator:read:chatters', 'moderator:read:followers', 'user:write:chat']);
+    assert.deepEqual(JSON.parse(connection?.scopesJson || '[]').sort(), ['channel:manage:broadcast', 'channel:manage:clips', 'channel:manage:moderators', 'channel:manage:redemptions', 'channel:manage:schedule', 'channel:manage:vips', 'channel:read:goals', 'channel:read:subscriptions', 'channel:read:vips', 'clips:edit', 'moderation:read', 'moderator:manage:banned_users', 'moderator:manage:chat_settings', 'moderator:read:chat_settings', 'moderator:read:chatters', 'moderator:read:followers', 'user:write:chat']);
     assert.ok(connection?.accessCiphertext && !connection.accessCiphertext.includes(INITIAL_ACCESS_TOKEN));
     await assert.rejects(() => exchangeTwitchCode(new Request('https://example.test/api/integrations/twitch/callback'), env, 'again', state, USER_ID, SITE_ID), /TWITCH_OAUTH_STATE_INVALID/);
     assert.equal(calls.filter(call => call.type === 'run' && call.sql.startsWith('INSERT INTO site_twitch_connections')).length, 1);

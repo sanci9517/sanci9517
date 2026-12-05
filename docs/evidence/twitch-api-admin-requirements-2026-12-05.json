@@ -55,7 +55,7 @@
     {
       "id": "moderation",
       "label": "Moderáció",
-      "status": "partial_ban_timeout_list_create_unban_and_moderator_vip_roster_read; role_mutations_automod_shield_and_appeals_open"
+      "status": "partial_ban_timeout_list_create_unban_moderator_vip_roster_read_and_role_add_remove; automod_shield_warnings_appeals_eventsub_open"
     },
     {
       "id": "community",
@@ -88,7 +88,7 @@
       "status": "official_documentation_and_capability_boundary"
     }
   ],
-  "implementation_scope": "Dedicated site-admin-only /admin/twitch route reuses the established integrations backend; keyboard-operable tabs, deep links, browser history and mobile overflow; existing Twitch API sections are grouped without changing their API contracts. Unimplemented modules say so explicitly. Chat Settings now reads and updates the broadcaster-owned Helix chat policy when read/manage OAuth scopes are granted; site-admin, same-origin mutation, server-owned broadcaster identity and ambiguous-write safeguards apply. Chat messaging, IRC/EventSub connection, chatbot commands and watch-time tracking are not implemented by this slice. Chat Settings reads and updates broadcaster-owned Helix policy only when read/manage OAuth scopes are granted; site-admin, same-origin mutation, server-owned broadcaster identity and ambiguous-write safeguards apply. Chat messages, IRC/EventSub connection, bot commands, and watch-time tracking remain open. Twitch moderation also now implements the broadcaster-owned banned-user list, timeouts, permanent bans, and unbans using the official site-admin-scoped Helix routes; these mutation routes require moderator:manage:banned_users, exact same-origin, and audit metadata without target IDs or reason text. Browser interaction, provider consent, and remaining moderation capabilities remain open.",
+  "implementation_scope": "Dedicated site-admin-only /admin/twitch route reuses the established integrations backend; keyboard-operable tabs, deep links, browser history and mobile overflow; existing Twitch API sections are grouped without changing their API contracts. Unimplemented modules say so explicitly. Chat Settings now reads and updates the broadcaster-owned Helix chat policy when read/manage OAuth scopes are granted; site-admin, same-origin mutation, server-owned broadcaster identity and ambiguous-write safeguards apply. Chat messaging, IRC/EventSub connection, chatbot commands and watch-time tracking are not implemented by this slice. Chat Settings reads and updates broadcaster-owned Helix policy only when read/manage OAuth scopes are granted; site-admin, same-origin mutation, server-owned broadcaster identity and ambiguous-write safeguards apply. Chat messages, IRC/EventSub connection, bot commands, and watch-time tracking remain open. Twitch moderation also now implements the broadcaster-owned banned-user list, timeouts, permanent bans, and unbans using the official site-admin-scoped Helix routes; these mutation routes require moderator:manage:banned_users, exact same-origin, and audit metadata without target IDs or reason text. Browser interaction, provider consent, and remaining moderation capabilities remain open. Moderation role administration now adds/removes broadcaster-owned Twitch moderators and VIPs through official Helix endpoints with per-operation scope checks, same-origin admin writes, explicit confirmation and privacy-limited audit records; uncertain writes are never retried automatically.",
   "platform_rules": [
     "Provider/API scope, broadcaster role, monetization eligibility, developer approval and beta access gate operations server-side.",
     "Chat presence is an estimate and never proof of watch time.",
@@ -106,6 +106,7 @@
     "full_twitch_management": "OPEN; acceptance per feature requires implementation and evidence",
     "chat_settings_read_write": "implemented_and_deployed; exact-source smoke passed; account owner must still approve the requested Twitch OAuth scopes",
     "chat_messages_bot_eventsub": "manual broadcaster chat send implemented locally; inbound chat, bot, and EventSub remain OPEN",
-    "moderation_bans_timeouts": "implemented locally; moderator/VIP management, AutoMod, Shield Mode, warnings, appeals and EventSub remain OPEN"
+    "moderation_bans_timeouts": "implemented_and_deployed; moderator/VIP role add/remove implemented in this change; AutoMod, Shield Mode, warnings, appeals and EventSub remain OPEN",
+    "twitch_moderator_vip_role_management": "implemented_in_this_change; requires channel:manage:moderators and channel:manage:vips consent scopes; per-account provider grant and Twitch role/cap limits still apply"
   }
 }

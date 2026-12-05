@@ -1,6 +1,6 @@
 const MODERATORS = "https://api.twitch.tv/helix/moderation/moderators";
 const VIPS = "https://api.twitch.tv/helix/channels/vips";
-const USER_ID = /^\d{1,32}$/u;
+const USER_ID = /^[1-9]\d{0,31}$/u;
 const LOGIN = /^[A-Za-z0-9_]{1,25}$/u;
 const MAX_CURSOR_LENGTH = 4096;
 const PAGE_SIZE = 100;
@@ -10,8 +10,16 @@ export const TWITCH_MODERATOR_MANAGE_SCOPE = "channel:manage:moderators";
 export const TWITCH_VIP_READ_SCOPE = "channel:read:vips";
 export const TWITCH_VIP_MANAGE_SCOPE = "channel:manage:vips";
 export type TwitchChannelRoleKind = "moderators" | "vips";
+export type TwitchChannelRoleOperation = "add" | "remove";
 export type TwitchChannelRole = { id: string; login: string; name: string };
 export type TwitchChannelRolePage = { items: TwitchChannelRole[]; nextCursor: string | null };
+
+export function normalizeTwitchChannelRoleMutation(value: unknown): { kind: TwitchChannelRoleKind; operation: TwitchChannelRoleOperation; userId: string } | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const body = value as Record<string, unknown>;
+  if ((body.kind !== "moderators" && body.kind !== "vips") || (body.operation !== "add" && body.operation !== "remove") || typeof body.userId !== "string" || !USER_ID.test(body.userId)) return null;
+  return { kind: body.kind, operation: body.operation, userId: body.userId };
+}
 
 export function normalizeTwitchChannelRoleCursor(value: unknown): string | null | undefined {
   if (value === undefined || value === null || value === "") return null;
@@ -60,4 +68,30 @@ export async function readTwitchChannelRoles(input: { clientId: string; accessTo
   let body: unknown;
   try { body = await response.json(); } catch { throw new Error("TWITCH_CHANNEL_ROLES_INVALID_RESPONSE"); }
   return parsePage(body);
+}
+
+export async function mutateTwitchChannelRole(input: { clientId: string; accessToken: string; broadcasterId: string; kind: TwitchChannelRoleKind; operation: TwitchChannelRoleOperation; userId: string }): Promise<void> {
+  if (!USER_ID.test(input.broadcasterId) || !USER_ID.test(input.userId) || input.userId === input.broadcasterId ||
+      (input.kind !== "moderators" && input.kind !== "vips") || (input.operation !== "add" && input.operation !== "remove")) {
+    throw new Error("TWITCH_CHANNEL_ROLES_INVALID_REQUEST");
+  }
+  const url = new URL(input.kind === "moderators" ? MODERATORS : VIPS);
+  url.searchParams.set("broadcaster_id", input.broadcasterId);
+  url.searchParams.set("user_id", input.userId);
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: input.operation === "add" ? "POST" : "DELETE",
+      headers: { "Client-Id": input.clientId, Authorization: `Bearer ${input.accessToken}` },
+      redirect: "manual",
+      signal: AbortSignal.timeout(4_000)
+    });
+  } catch { throw new Error("TWITCH_CHANNEL_ROLES_RESULT_UNCONFIRMED"); }
+  if (response.status === 401) throw new Error("TWITCH_CHANNEL_ROLES_AUTHORIZATION_FAILED");
+  if (response.status === 403) throw new Error("TWITCH_CHANNEL_ROLES_FORBIDDEN");
+  if (response.status === 404) throw new Error("TWITCH_CHANNEL_ROLES_NOT_FOUND");
+  if (response.status === 409 || response.status === 422) throw new Error("TWITCH_CHANNEL_ROLES_CONFLICT");
+  if (response.status === 429) throw new Error("TWITCH_CHANNEL_ROLES_RATE_LIMITED");
+  if (response.status === 400) throw new Error("TWITCH_CHANNEL_ROLES_PROVIDER_REJECTED");
+  if (!response.ok) throw new Error("TWITCH_CHANNEL_ROLES_RESULT_UNCONFIRMED");
 }

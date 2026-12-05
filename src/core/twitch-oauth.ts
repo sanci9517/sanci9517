@@ -8,7 +8,7 @@ import { TWITCH_REDEMPTIONS_MANAGE_SCOPE } from "./twitch-channel-points.ts";
 import { TWITCH_CHAT_SETTINGS_MANAGE_SCOPE, TWITCH_CHAT_SETTINGS_READ_SCOPE } from "./twitch-chat-settings.ts";
 import { TWITCH_CHATTERS_READ_SCOPE } from "./twitch-chatters.ts";
 import { TWITCH_MODERATION_MANAGE_BANS_SCOPE, TWITCH_MODERATION_READ_SCOPE } from "./twitch-moderation.ts";
-import { TWITCH_VIP_READ_SCOPE } from "./twitch-channel-roles.ts";
+import { TWITCH_MODERATOR_MANAGE_SCOPE, TWITCH_VIP_MANAGE_SCOPE, TWITCH_VIP_READ_SCOPE } from "./twitch-channel-roles.ts";
 import { TWITCH_CHAT_WRITE_SCOPE } from "./twitch-chat-message.ts";
 
 const AUTHORIZE_URL = "https://id.twitch.tv/oauth2/authorize";
@@ -146,7 +146,7 @@ export async function createTwitchAuthorizationUrl(
   url.searchParams.set("redirect_uri", getTwitchRedirectUri(request));
   // Keep schedule/broadcast, poll, live/VOD clip creation, and read scopes explicit.
   // Twitch still requires the account owner to approve each requested scope.
-  url.searchParams.set("scope", `channel:manage:schedule ${TWITCH_BROADCAST_MANAGE_SCOPE} ${TWITCH_CLIP_EDIT_SCOPE} ${TWITCH_CLIP_FROM_VOD_SCOPE} moderator:read:followers ${TWITCH_CHATTERS_READ_SCOPE} ${TWITCH_CHAT_WRITE_SCOPE} ${TWITCH_MODERATION_READ_SCOPE} ${TWITCH_MODERATION_MANAGE_BANS_SCOPE} ${TWITCH_VIP_READ_SCOPE} channel:read:subscriptions channel:read:goals ${TWITCH_POLL_MANAGE_SCOPE} ${TWITCH_PREDICTION_MANAGE_SCOPE} ${TWITCH_REDEMPTIONS_MANAGE_SCOPE} ${TWITCH_CHAT_SETTINGS_READ_SCOPE} ${TWITCH_CHAT_SETTINGS_MANAGE_SCOPE}`);
+  url.searchParams.set("scope", `channel:manage:schedule ${TWITCH_BROADCAST_MANAGE_SCOPE} ${TWITCH_CLIP_EDIT_SCOPE} ${TWITCH_CLIP_FROM_VOD_SCOPE} moderator:read:followers ${TWITCH_CHATTERS_READ_SCOPE} ${TWITCH_CHAT_WRITE_SCOPE} ${TWITCH_MODERATION_READ_SCOPE} ${TWITCH_MODERATION_MANAGE_BANS_SCOPE} ${TWITCH_MODERATOR_MANAGE_SCOPE} ${TWITCH_VIP_READ_SCOPE} ${TWITCH_VIP_MANAGE_SCOPE} channel:read:subscriptions channel:read:goals ${TWITCH_POLL_MANAGE_SCOPE} ${TWITCH_PREDICTION_MANAGE_SCOPE} ${TWITCH_REDEMPTIONS_MANAGE_SCOPE} ${TWITCH_CHAT_SETTINGS_READ_SCOPE} ${TWITCH_CHAT_SETTINGS_MANAGE_SCOPE}`);
   url.searchParams.set("state", state);
   return url.toString();
 }

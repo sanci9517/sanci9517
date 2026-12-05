@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { normalizeTwitchChannelRoleCursor, readTwitchChannelRoles } from "../src/core/twitch-channel-roles.ts";
+import { mutateTwitchChannelRole, normalizeTwitchChannelRoleCursor, normalizeTwitchChannelRoleMutation, readTwitchChannelRoles } from "../src/core/twitch-channel-roles.ts";
 
 const input = { clientId: "client", accessToken: "secret", broadcasterId: "12345" };
 const originalFetch = globalThis.fetch;
@@ -27,9 +27,34 @@ test("role cursors and provider responses are validated and failures are categor
   assert.equal(normalizeTwitchChannelRoleCursor("opaque"), "opaque");
   assert.equal(normalizeTwitchChannelRoleCursor("bad\nvalue"), undefined);
   assert.equal(normalizeTwitchChannelRoleCursor("x".repeat(4097)), undefined);
+  assert.equal(normalizeTwitchChannelRoleMutation({ kind: "moderators", operation: "add", userId: "0" }), null);
+  await assert.rejects(readTwitchChannelRoles({ ...input, broadcasterId: "0", kind: "moderators" }), { message: "TWITCH_CHANNEL_ROLES_INVALID_REQUEST" });
   globalThis.fetch = async () => Response.json({ data: [{ user_id: "1", user_login: "bad login", user_name: "Bad" }] });
   await assert.rejects(readTwitchChannelRoles({ ...input, kind: "vips" }), { message: "TWITCH_CHANNEL_ROLES_INVALID_RESPONSE" });
   globalThis.fetch = async () => new Response(null, { status: 403 });
   await assert.rejects(readTwitchChannelRoles({ ...input, kind: "moderators" }), { message: "TWITCH_CHANNEL_ROLES_FORBIDDEN" });
   await assert.rejects(readTwitchChannelRoles({ ...input, kind: "moderators", broadcasterId: "bad" }), { message: "TWITCH_CHANNEL_ROLES_INVALID_REQUEST" });
+});
+
+test("role add and remove use scoped official Helix endpoints without automatic retries", async t => {
+  t.after(() => { globalThis.fetch = originalFetch; });
+  assert.deepEqual(normalizeTwitchChannelRoleMutation({ kind: "vips", operation: "add", userId: "9001" }), { kind: "vips", operation: "add", userId: "9001" });
+  assert.equal(normalizeTwitchChannelRoleMutation({ kind: "vips", operation: "remove", userId: "1\n" }), null);
+  assert.equal(normalizeTwitchChannelRoleMutation({ kind: "admins", operation: "add", userId: "9001" }), null);
+  const calls = [];
+  globalThis.fetch = async (target, init) => { calls.push({ url: new URL(String(target)), init }); return new Response(null, { status: 204 }); };
+  await mutateTwitchChannelRole({ ...input, kind: "moderators", operation: "add", userId: "9001" });
+  await mutateTwitchChannelRole({ ...input, kind: "vips", operation: "remove", userId: "9002" });
+  assert.equal(calls[0].url.href, "https://api.twitch.tv/helix/moderation/moderators?broadcaster_id=12345&user_id=9001");
+  assert.equal(calls[0].init.method, "POST");
+  assert.equal(calls[1].url.href, "https://api.twitch.tv/helix/channels/vips?broadcaster_id=12345&user_id=9002");
+  assert.equal(calls[1].init.method, "DELETE");
+  assert.equal(calls[0].init.headers.Authorization, "Bearer secret");
+  await assert.rejects(mutateTwitchChannelRole({ ...input, kind: "vips", operation: "add", userId: input.broadcasterId }), { message: "TWITCH_CHANNEL_ROLES_INVALID_REQUEST" });
+  globalThis.fetch = async () => new Response(null, { status: 422 });
+  await assert.rejects(mutateTwitchChannelRole({ ...input, kind: "vips", operation: "add", userId: "9001" }), { message: "TWITCH_CHANNEL_ROLES_CONFLICT" });
+  let attempts = 0;
+  globalThis.fetch = async () => { attempts++; throw new Error("connection reset after request send"); };
+  await assert.rejects(mutateTwitchChannelRole({ ...input, kind: "moderators", operation: "remove", userId: "9001" }), { message: "TWITCH_CHANNEL_ROLES_RESULT_UNCONFIRMED" });
+  assert.equal(attempts, 1, "an ambiguous provider response never triggers a duplicate role mutation");
 });

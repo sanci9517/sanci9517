@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-05",
+  "requirement": "INT-011 / 77.44.7.D — Twitch moderator and VIP role mutation slice",
+  "status": "LOCAL_CHECKS_PASS_REMOTE_RELEASE_PENDING",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "verifiedBaseCommit": "4d2e836c40a4ab0e3b5b5fff3b92e8b39714a66c",
+  "deployedBaseline": {
+    "sourceCommit": "4324b7d1e8064a84bde2b586d687da65fc291a6b",
+    "deploymentId": "19d05f74-7de1-4e38-a56a-d290bc6b27ac",
+    "workerVersion": "f340e77b-6dff-487f-87e6-4747ca268a22",
+    "trafficPercent": 100
+  },
+  "officialSources": [
+    "https://dev.twitch.tv/docs/api/reference/moderation",
+    "https://dev.twitch.tv/docs/authentication/scopes/",
+    "https://dev.twitch.tv/docs/chat/moderation/"
+  ],
+  "implemented": {
+    "providerOperations": [
+      "GET /helix/moderation/moderators",
+      "POST /helix/moderation/moderators",
+      "DELETE /helix/moderation/moderators",
+      "GET /helix/channels/vips",
+      "POST /helix/channels/vips",
+      "DELETE /helix/channels/vips"
+    ],
+    "oauthScopes": [
+      "moderation:read",
+      "channel:manage:moderators",
+      "channel:read:vips",
+      "channel:manage:vips"
+    ],
+    "authorization": [
+      "site-admin only",
+      "site-owned active Twitch connection",
+      "broadcaster identity derived server-side",
+      "read scope never grants role mutation",
+      "writes require exact same-origin and confirmed:true"
+    ],
+    "safety": [
+      "positive numeric Twitch IDs only",
+      "broadcaster self-target rejected",
+      "audit excludes target ID and token",
+      "no automatic retry after uncertain provider result",
+      "VIP/moderator role transition requires explicit separate removal",
+      "provider limit/conflict feedback"
+    ],
+    "ui": "Separate Twitch Management Moderation tab with paginated role lists, scope-gated add/remove controls, explicit confirm and safe text rendering.",
+    "reuse": "Existing Workers fetch, OAuth, admin module, audit and test utilities; no external dependency/code copy was needed."
+  },
+  "checks": {
+    "typecheck": "PASS npm run typecheck",
+    "integrationsServer": "PASS 32/32 test files in npm run test:integrations server phase",
+    "browser": "NOT VERIFIED locally; Chromium startup fails in this environment before assertions (same Crashpad/socket restriction observed previously); exact-SHA GitHub Actions required",
+    "syntax": "PASS node --check public/admin-integrations.js and tests/browser/admin-integrations.test.js",
+    "plan": "Pending final check after evidence update",
+    "dryRun": "Pending"
+  },
+  "release": {
+    "runtimeCommit": "PENDING",
+    "exactShaCi": "PENDING",
+    "cloudflareDeployment": "PENDING",
+    "productionHealthAndAssetHashes": "PENDING"
+  },
+  "cost": {
+    "newPaidServices": 0,
+    "newDependencies": 0,
+    "productionD1Writes": 0,
+    "productionMigrations": 0,
+    "productionR2Mutations": 0,
+    "workerUsageSnapshot": "Owner screenshot: 1,138/100,000 requests and 1,143/200,000 observability events; fresh release preflight/postflight recorded separately.",
+    "githubActions": "Use required branch-push checks only; no extra dispatch/rerun."
+  },
+  "acceptance": {
+    "INT-011": "PARTIAL / NOT CERTIFIED",
+    "D-06": "OPEN / NOT CERTIFIED",
+    "fullD": "OPEN / NOT CERTIFIED",
+    "visualEditor": "OPEN / NOT CERTIFIED",
+    "remainingModeration": "AutoMod, Shield Mode, warnings, unban requests, EventSub and chatbot remain OPEN"
+  },
+  "metricsSession": "20261205111631-6e604a66"
+}
