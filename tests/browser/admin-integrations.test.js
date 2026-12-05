@@ -59,9 +59,9 @@ test("the integrations admin center scopes actions, status and provider errors w
       window.__integrationCalls.push({ method: init.method || 'GET', path: url.pathname, query: url.search, origin: init.headers?.Origin || init.headers?.origin || null, body: init.body || null });
       const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
       if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
-        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals", "moderation:read", "moderator:manage:banned_users", "moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], connection: {
+        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:edit:commercial", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals", "moderation:read", "moderator:manage:banned_users", "moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], connection: {
           connected: true, status: "connected", account: { id: "channel", name: "<img src=x onerror=alert(1)>" },
-          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "user:write:chat", "moderator:read:chat_settings", "moderator:manage:chat_settings", "moderation:read", "moderator:manage:banned_users", "moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
+          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:edit:commercial", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "user:write:chat", "moderator:read:chat_settings", "moderator:manage:chat_settings", "moderation:read", "moderator:manage:banned_users", "moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
@@ -172,6 +172,11 @@ test("the integrations admin center scopes actions, status and provider errors w
       }
       if (url.pathname === '/api/integrations/twitch/categories' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { items: [{ id: '509658', name: '<img src=x onerror=alert(1)> Just Chatting' }] } });
       if (url.pathname === '/api/integrations/twitch/broadcast' && init.method === 'POST') return json({ ok: true, data: { updated: Object.keys(JSON.parse(init.body)) } });
+      if (url.pathname === '/api/integrations/twitch/commercial' && init.method === 'POST') {
+        window.__commercialCalls = (window.__commercialCalls || []).concat([{ body: JSON.parse(init.body), origin: init.headers?.Origin || null }]);
+        if (window.__commercialUnconfirmed) return json({ ok: false, error: { code: 'TWITCH_COMMERCIAL_RESULT_UNCONFIRMED' } }, 502);
+        return json({ ok: true, data: { commercial: { length: JSON.parse(init.body).length, message: 'Commercial started', retryAfter: 300 } } });
+      }
       if (url.pathname === '/api/integrations/twitch/markers' && init.method === 'POST') {
         if (window.__holdMarker) await new Promise(resolve => { window.__resolveMarker = resolve; });
         return json({ ok: true, data: { marker: { id: 'marker-123', createdAt: '2026-12-04T11:00:00.000Z', positionSeconds: 321, description: JSON.parse(init.body).description || '' } } });
@@ -498,6 +503,23 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.evaluate(() => { window.__holdMarker = false; window.__resolveMarker(); });
   await page.getByText("A Twitch streamjelölő létrejött az adás 05:21 időpontjánál.").waitFor();
   assert.equal(await page.getByRole("button", { name: "Streamjelölő létrehozása" }).isEnabled(), true);
+  const commercialButton = page.getByRole("button", { name: "Hirdetés indítása" });
+  const commercialConfirm = page.getByRole("checkbox", { name: "Megerősítem a Twitch-hirdetés indítását" });
+  assert.equal(await commercialButton.isDisabled(), true, "no live advertisement can be started before its explicit confirmation");
+  assert.equal(await page.evaluate(() => window.__commercialCalls?.length || 0), 0);
+  await page.getByRole("combobox", { name: "Twitch-hirdetés hossza másodpercben" }).selectOption("60");
+  await commercialConfirm.check();
+  await commercialButton.click();
+  await page.getByText(/A Twitch elfogadta a 60 másodperces hirdetésindítási kérést.*Nem feltétlenül minden néző kap hirdetést/u).waitFor();
+  const firstCommercial = await page.evaluate(() => window.__commercialCalls[0]);
+  assert.deepEqual(firstCommercial.body, { length: 60, confirmed: true });
+  assert.equal(firstCommercial.origin, "https://creator.example.test");
+  await page.evaluate(() => { window.__commercialUnconfirmed = true; });
+  await commercialConfirm.check();
+  await commercialButton.click();
+  await page.getByText(/A hirdetésindítás eredménye nem igazolható/u).waitFor();
+  assert.equal(await commercialButton.isDisabled(), true, "the non-idempotent ad action locks after an ambiguous result rather than allowing a blind repeat");
+  assert.equal(await page.evaluate(() => window.__commercialCalls.length), 2);
   await page.locator("#twitch-module-content-tab").click();
   await page.getByRole("textbox", { name: "Új élő Twitch-klip címe" }).fill("  Kiemelt pillanat  ");
   await page.getByRole("spinbutton", { name: "Klip hossza másodpercben", exact: true }).fill("45.5");

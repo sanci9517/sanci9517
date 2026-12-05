@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-05",
+  "scope": "Twitch commercial-start API request correction and admin release",
+  "status": "implementation verified locally; exact-SHA hosted CI and production rollout pending",
+  "plan": {
+    "canonical": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+    "active_cursor": "77.44.7.D",
+    "full_visual_editor_acceptance": "OPEN / NOT_CERTIFIED",
+    "note": "This scoped Twitch action does not certify D-06, the D block, or the Visual Editor."
+  },
+  "official_contract": {
+    "endpoint": "POST https://api.twitch.tv/helix/channels/commercial",
+    "scope": "channel:edit:commercial",
+    "request_body": ["broadcaster_id", "length"],
+    "source": "https://dev.twitch.tv/docs/api/reference/ads/",
+    "constraints": [
+      "Twitch permits only the broadcaster to start a commercial.",
+      "The channel must be live and eligible (Affiliate or Partner).",
+      "An accepted request does not guarantee every viewer receives an ad.",
+      "The action is non-idempotent; ambiguous transport outcomes must not be blindly retried."
+    ]
+  },
+  "change": {
+    "defect": "The Helix request supplied broadcaster_id in the query string instead of the documented JSON request body.",
+    "fix": "The Worker now POSTs the exact broadcaster_id and bounded length in JSON; the admin panel discloses eligibility/viewer caveats and locks repeat action on an unconfirmed result.",
+    "security": [
+      "site-admin and site-owned connected broadcaster checks",
+      "exact channel:edit:commercial grant check",
+      "same-origin/CSRF check and explicit user confirmation",
+      "bounded body and allowed duration validation",
+      "audit intent recorded before the non-idempotent upstream request",
+      "provider tokens and private upstream error bodies are not returned"
+    ]
+  },
+  "checks": {
+    "focused_tests": {
+      "command": "node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/twitch-commercial.test.js tests/twitch-broadcast-route.test.js tests/twitch-oauth.test.js tests/site-ownership-contract.test.js tests/integrations-admin-contract.test.js",
+      "result": "PASS: 5 test files"
+    },
+    "typecheck": "PASS: npm run typecheck",
+    "migration_safety": "PASS: npm run test:web013:migration-gate",
+    "plan_contract": "PASS: python3 tests/plan-contract.test.py (17/17)",
+    "traceability": "PASS: python3 scripts/build-feature-traceability.py --check (396 mappings)",
+    "canonical_plan_integrity": "PASS: 13 master files; functional acceptance NOT CERTIFIED",
+    "active_plan_audit": "PASS: current cursor 77.44.7.D; functional acceptance NOT_CERTIFIED",
+    "dry_run": "PASS: WRANGLER_LOG_PATH=/tmp/sanci-wrangler-logs npm run deploy:safe -- --dry-run; Wrangler 4.130.0; 463 assets; no deployment",
+    "local_browser": "NOT PASS/NOT VERIFIED in this environment; real Chromium launch is blocked by sandbox restrictions. Exact-SHA hosted browser CI remains required."
+  },
+  "production_preflight": {
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "queries": [
+      {
+        "sql_class": "SELECT sqlite_master schema inventory",
+        "rows_read": 345,
+        "rows_written": 0,
+        "changes": 0,
+        "changed_db": false,
+        "size_after_bytes": 8597504
+      },
+      {
+        "sql_class": "SELECT d1_migrations inventory",
+        "rows_read": 40,
+        "rows_written": 0,
+        "changes": 0,
+        "changed_db": false,
+        "latest_applied": "0034_editor_components_site_registry.sql"
+      }
+    ],
+    "migration_or_data_write": false,
+    "r2_mutation": false
+  },
+  "production_before_release": {
+    "worker": "sanci9517-streamer-brand",
+    "latest_deployment_id": "b39118f7-8538-45d6-8e4f-434cca2fe4d5",
+    "latest_version_id": "63d75cfb-a1a6-453d-b122-cede04f14e4a",
+    "traffic_percent": 100,
+    "created_at": "2026-12-05T12:36:00.051491Z"
+  },
+  "cost": {
+    "new_paid_service_or_dependency": false,
+    "production_migration_or_data_write": false,
+    "r2_changes": false,
+    "github_actions": "The repository is public and the normal exact-SHA hosted CI runs are covered by its standard public-repository allowance; no duplicate workflow dispatch is planned.",
+    "new_cost": "0 Ft"
+  },
+  "release": {
+    "target_branch": "v2/foundation",
+    "runtime_commit": null,
+    "exact_sha_ci": "PENDING",
+    "production_deployment": "PENDING",
+    "health_and_asset_hashes": "PENDING"
+  }
+}

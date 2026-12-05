@@ -21,18 +21,20 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(worker, /"\/admin-integrations\.html"/);
   assert.match(worker, /pathname === "\/api\/integrations"/);
   assert.match(worker, /twitch\|youtube\|tiktok/);
-  assert.match(worker, /connect\|callback\|connection\|validation\|disconnect\|insights\|broadcast\|categories\|markers\|clips\|vod-clips\|schedule\|schedule-vacation\|polls\|predictions\|channel-points\|chat-settings\|chatters\|chat-message\|moderation-bans\|moderation-controls\|channel-roles/);
+  assert.match(worker, /connect\|callback\|connection\|validation\|disconnect\|insights\|broadcast\|categories\|markers\|commercial\|clips\|vod-clips\|schedule\|schedule-vacation\|polls\|predictions\|channel-points\|chat-settings\|chatters\|chat-message\|moderation-bans\|moderation-controls\|channel-roles/);
   assert.match(gate, /pathname === "\/admin\/integrations" \|\| pathname === "\/admin\/twitch"\) return "admin"/);
   assert.match(gate, /pathname === "\/admin\/integrations" \|\| pathname === "\/admin\/twitch"\) return "admin"/);
   assert.match(gate, /pathname === "\/api\/integrations" \|\| pathname\.startsWith\("\/api\/integrations\/"\)\) return "admin"/);
   assert.match(route, /const sameOrigin = \(request: Request\): boolean => request\.headers\.get\("origin"\) === new URL\(request\.url\)\.origin/u);
-  assert.equal((route.match(/if \(!sameOrigin\(request\)\) return error\("CSRF_ORIGIN_INVALID", 403\)/g) || []).length, 9,
+  assert.equal((route.match(/if \(!sameOrigin\(request\)\) return error\("CSRF_ORIGIN_INVALID", 403\)/g) || []).length, 10,
     "validation, disconnect, broadcaster updates, marker, schedule, clip, poll, prediction, chat, bans and channel-role mutations require exact-origin protection");
   assert.match(route, /callbackRedirect\(request, provider, "invalid"\)/);
   assert.match(route, /INTEGRATION_SCOPES_INSUFFICIENT[^\n]*"scope"/);
   assert.match(route, /TWITCH_FOLLOWER_READ_SCOPE/);
   assert.match(route, /TWITCH_GOALS_READ_SCOPE/);
   assert.match(route, /TWITCH_BROADCAST_MANAGE_SCOPE/);
+  assert.match(route, /TWITCH_COMMERCIAL_SCOPE/);
+  assert.match(ui, /channel:edit:commercial/);
   assert.match(route, /readTwitchBroadcastInfo/);
   assert.match(route, /searchTwitchCategories/);
   assert.match(route, /updateTwitchBroadcast/);
@@ -156,10 +158,10 @@ test("the integrations center is a protected admin entry with all provider actio
 });
 
 test("the admin surface discloses requested and granted scopes without rendering or requesting token values", () => {
-  assert.match(page, /<link rel="stylesheet" href="\/admin-integrations\.css\?v=20261205-twitch-moderation-controls-1">/,
-    "the moderation panel must bypass the prior stylesheet cache key");
-  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261205-twitch-moderation-controls-1" defer><\/script>/,
-    "the moderation panel must bypass the prior Admin script cache key");
+  assert.match(page, /<link rel="stylesheet" href="\/admin-integrations\.css\?v=20261205-twitch-commercial-1">/,
+    "the Twitch commercial controls must bypass the prior stylesheet cache key");
+  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261205-twitch-commercial-1" defer><\/script>/,
+    "the Twitch commercial controls must bypass the prior Admin script cache key");
   assert.match(page, /id="providerTabs" class="provider-tabs" role="tablist" aria-label="Platformintegrációk"/);
   assert.match(ui, /setAttribute\("aria-selected", String\(selected\)\)/);
   assert.match(ui, /const nextKey = tablist\.getAttribute\("aria-orientation"\) === "vertical" \? "ArrowDown" : "ArrowRight"/);

@@ -12,7 +12,7 @@
   syncTabOrientation();
   compactTabs.addEventListener("change", syncTabOrientation);
   const labels = {
-    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend, élő adás, chatlista, chatbeállítások, chatüzenet-küldés, tiltáskezelés, AutoMod, Shield Mode, figyelmeztetések, moderátor- és VIP-kezelés, szavazások, előrejelzések, csatornapont-jutalmak, beváltások, klipkészítés és statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · moderator:read:chatters · user:write:chat · moderation:read · moderator:manage:banned_users · moderator:read:automod_settings · moderator:manage:automod_settings · moderator:read:shield_mode · moderator:manage:shield_mode · moderator:manage:warnings · moderator:read:chat_settings · moderator:manage:chat_settings · channel:manage:moderators · channel:read:vips · channel:manage:vips · channel:manage:polls · channel:manage:predictions · channel:manage:redemptions · clips:edit · channel:manage:clips · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
+    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend, adáscímkék, hirdetésindítás, chatlista, chatbeállítások, chatüzenet-küldés, tiltáskezelés, AutoMod, Shield Mode, figyelmeztetések, moderátor- és VIP-kezelés, szavazások, előrejelzések, csatornapont-jutalmak, beváltások, klipkészítés és statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · channel:edit:commercial · moderator:read:chatters · user:write:chat · moderation:read · moderator:manage:banned_users · moderator:read:automod_settings · moderator:manage:automod_settings · moderator:read:shield_mode · moderator:manage:shield_mode · moderator:manage:warnings · moderator:read:chat_settings · moderator:manage:chat_settings · channel:manage:moderators · channel:read:vips · channel:manage:vips · channel:manage:polls · channel:manage:predictions · channel:manage:redemptions · clips:edit · channel:manage:clips · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
     youtube: { name: "YouTube", icon: "▶", permissions: "Csatorna és tartalom csak olvasásra", value: "youtube.readonly" },
     tiktok: { name: "TikTok", icon: "♪", permissions: "Alap profil; videók csak engedélyezett scope mellett", value: "user.info.basic · opcionális video.list" }
   };
@@ -201,6 +201,7 @@
       renderTwitchChannelRoles(card, granted.includes("moderation:read") || granted.includes("channel:manage:moderators"), granted.includes("channel:read:vips") || granted.includes("channel:manage:vips"), granted.includes("channel:manage:moderators"), granted.includes("channel:manage:vips"));
       renderTwitchSchedule(card, granted.includes("channel:manage:schedule"));
       renderTwitchBroadcast(card, granted.includes("channel:manage:broadcast"));
+      renderTwitchCommercial(card, granted.includes("channel:edit:commercial"));
       renderTwitchPolls(card, granted.includes("channel:manage:polls"));
       renderTwitchPredictions(card, granted.includes("channel:manage:predictions"));
       renderTwitchChannelPoints(card, granted.includes("channel:read:redemptions") || granted.includes("channel:manage:redemptions"), granted.includes("channel:manage:redemptions"));
@@ -214,7 +215,7 @@
     twitchModuleNavigationController?.abort();
     twitchModuleNavigationController = new AbortController();
     const movable = new Map();
-    for (const selector of [".account", ".scopes", ".card-actions", ".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-moderation", ".twitch-moderation-controls", ".twitch-channel-roles", ".twitch-broadcast", ".twitch-schedule", ".twitch-polls", ".twitch-predictions", ".twitch-channel-points", ".twitch-insights"]) {
+    for (const selector of [".account", ".scopes", ".card-actions", ".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-moderation", ".twitch-moderation-controls", ".twitch-channel-roles", ".twitch-broadcast", ".twitch-commercial", ".twitch-schedule", ".twitch-polls", ".twitch-predictions", ".twitch-channel-points", ".twitch-insights"]) {
       const node = card.querySelector(selector);
       if (node) movable.set(selector, node);
     }
@@ -225,7 +226,7 @@
     const panels = element("div", "twitch-module-panels");
     const definitions = [
       { id: "overview", label: "Áttekintés", title: "Twitch-kapcsolat és jogosultságok", selectors: [".account", ".scopes", ".card-actions"] },
-      { id: "stream", label: "Stream", title: "Élő adás kezelése", selectors: [".twitch-broadcast"] },
+      { id: "stream", label: "Stream", title: "Élő adás kezelése", selectors: [".twitch-broadcast", ".twitch-commercial"] },
       { id: "content", label: "Tartalmak és analitika", title: "VOD-ok, klipek és csatornastatisztikák", selectors: [".twitch-insights"] },
       { id: "chat", label: "Chat és chatbot", title: "Chat és chatbot", selectors: [".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message"], description: "A chatlista nem bizonyít nézést vagy nézési időt. A kézi üzenetküldés külön művelet; a bejövő üzenetek, EventSub, automatizált chatbotparancsok és időzítők továbbra is fejlesztendők." },
       { id: "moderation", label: "Moderáció", title: "Moderációs központ", selectors: [".twitch-moderation", ".twitch-moderation-controls", ".twitch-channel-roles"], description: "A tiltások, AutoMod, Shield Mode, figyelmeztetések és csatornaszerepkörök közvetlenül a Twitchre hatnak. Minden módosításhoz célzott scope és megerősítés kell; bizonytalan eredménynél frissíts, ne ismételd meg." },
@@ -258,7 +259,7 @@
         if (node) panel.append(node);
       }
       if (definition.selectors && definition.description) panel.append(element("p", "card-help", definition.description));
-      if (definition.selectors?.some((selector) => selector.startsWith(".twitch-")) && !panel.querySelector(".twitch-chatters, .twitch-chat-settings, .twitch-chat-message, .twitch-moderation, .twitch-moderation-controls, .twitch-channel-roles, .twitch-broadcast, .twitch-schedule, .twitch-polls, .twitch-predictions, .twitch-channel-points, .twitch-insights")) {
+      if (definition.selectors?.some((selector) => selector.startsWith(".twitch-")) && !panel.querySelector(".twitch-chatters, .twitch-chat-settings, .twitch-chat-message, .twitch-moderation, .twitch-moderation-controls, .twitch-channel-roles, .twitch-broadcast, .twitch-commercial, .twitch-schedule, .twitch-polls, .twitch-predictions, .twitch-channel-points, .twitch-insights")) {
         panel.append(element("p", "twitch-module-notice", "A Twitch-fiók csatlakoztatása és szükséges jogosultságainak jóváhagyása után jelennek meg az elérhető műveletek."));
       }
       if (definition.state) {
@@ -1419,6 +1420,81 @@
     });
     card.append(section);
     void loadBroadcast();
+  }
+
+  function renderTwitchCommercial(card, canStartCommercial) {
+    const section = element("section", "twitch-commercial");
+    section.setAttribute("aria-labelledby", "twitch-commercial-title");
+    const heading = element("h3", "", "Twitch-hirdetés indítása");
+    heading.id = "twitch-commercial-title";
+    const status = element("p", "broadcast-status", canStartCommercial ? "A Twitch aktuális hirdetési állapota csak indításkor derül ki." : "A hirdetésindításhoz channel:edit:commercial engedély szükséges.");
+    status.setAttribute("role", "status");
+    status.setAttribute("aria-live", "polite");
+    section.append(heading, status);
+    if (!canStartCommercial) {
+      const reconnect = element("a", "action primary", "Hirdetéskezelés engedélyezése");
+      reconnect.href = "/api/integrations/twitch/connect";
+      section.append(reconnect);
+      card.append(section);
+      return;
+    }
+    const lengthLabel = element("label", "broadcast-label", "Hirdetés hossza");
+    const length = element("select", "broadcast-category");
+    length.setAttribute("aria-label", "Twitch-hirdetés hossza másodpercben");
+    for (const seconds of [30, 60, 90, 120, 150, 180]) {
+      const option = element("option", "", `${seconds} másodperc`);
+      option.value = String(seconds);
+      length.append(option);
+    }
+    length.value = "30";
+    lengthLabel.append(length);
+    const disclosure = element("p", "card-help", "A Twitch csak Affiliate vagy Partner csatornán, élő adás közben engedi a hirdetésindítást. Az elfogadott hirdetés nem feltétlenül jelenik meg minden nézőnél; csak a csatorna broadcaster-fiókja indíthatja.");
+    const confirmationLabel = element("label", "broadcast-label", "");
+    const confirmation = element("input", "");
+    confirmation.type = "checkbox";
+    confirmation.setAttribute("aria-label", "Megerősítem a Twitch-hirdetés indítását");
+    confirmationLabel.append(confirmation, document.createTextNode(" Tudomásul veszem, hogy a kiválasztott hosszúságú hirdetésindítási kérést most elküldöm a Twitchnek."));
+    const start = element("button", "action", "Hirdetés indítása");
+    start.type = "button";
+    start.disabled = true;
+    let resultUnknown = false;
+    confirmation.addEventListener("change", () => { start.disabled = !confirmation.checked || resultUnknown; });
+    section.append(lengthLabel, disclosure, confirmationLabel, start);
+    start.addEventListener("click", async () => {
+      if (!confirmation.checked || start.disabled || resultUnknown) return;
+      start.disabled = true;
+      try {
+        const requestedLength = Number(length.value);
+        const result = await api("/api/integrations/twitch/commercial", {
+          method: "POST",
+          headers: { "Origin": location.origin, "Content-Type": "application/json" },
+          body: JSON.stringify({ length: requestedLength, confirmed: true })
+        });
+        const commercial = result?.commercial;
+        if (!commercial || ![30, 60, 90, 120, 150, 180].includes(Number(commercial.length)) || !Number.isSafeInteger(Number(commercial.retryAfter)) || Number(commercial.retryAfter) < 0) throw new Error("TWITCH_COMMERCIAL_RESULT_UNCONFIRMED");
+        const providerMessage = typeof commercial.message === "string" && commercial.message ? ` ${commercial.message}` : "";
+        status.textContent = `A Twitch elfogadta a ${commercial.length} másodperces hirdetésindítási kérést. Nem feltétlenül minden néző kap hirdetést. Következő indítás legkorábban ${commercial.retryAfter} másodperc múlva.${providerMessage}`;
+        confirmation.checked = false;
+      } catch (cause) {
+        if (cause?.message === "TWITCH_COMMERCIAL_RESULT_UNCONFIRMED") {
+          resultUnknown = true;
+          length.disabled = true;
+          confirmation.disabled = true;
+          status.textContent = "A hirdetésindítás eredménye nem igazolható. Ne indítsd újra: ellenőrizd az élő adást vagy a Twitch kezelőfelületét.";
+        } else if (cause?.message === "TWITCH_REAUTHORIZATION_REQUIRED") {
+          status.textContent = "A Twitch-token újraengedélyezése szükséges a hirdetésindításhoz.";
+        } else if (cause?.message === "TWITCH_COMMERCIAL_SCOPE_REQUIRED") {
+          status.textContent = "A Twitch channel:edit:commercial engedélyét újraengedélyezéskor jóvá kell hagynod.";
+        } else if (cause?.message === "TWITCH_COMMERCIAL_RATE_LIMITED") {
+          status.textContent = "A Twitch hirdetésindítási várakozási ideje még nem telt le. Próbáld újra később.";
+        } else {
+          status.textContent = "A Twitch nem indította el a hirdetést. Lehet, hogy a csatorna nem élő, vagy nem Affiliate/Partner; ellenőrizd a Twitch-oldali jogosultságokat.";
+        }
+      } finally {
+        if (!resultUnknown) start.disabled = !confirmation.checked;
+      }
+    });
+    card.append(section);
   }
 
   function renderTwitchPolls(card, canManagePolls) {

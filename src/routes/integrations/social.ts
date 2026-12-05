@@ -14,6 +14,7 @@ import { createTwitchCustomReward, deleteTwitchCustomReward, normalizeTwitchRewa
 import { normalizeTwitchChatSettingsUpdate, readTwitchChatSettings, updateTwitchChatSettings, TWITCH_CHAT_SETTINGS_MANAGE_SCOPE, TWITCH_CHAT_SETTINGS_READ_SCOPE } from "../../core/twitch-chat-settings.ts";
 import { normalizeTwitchChattersCursor, readTwitchChatters, TWITCH_CHATTERS_READ_SCOPE } from "../../core/twitch-chatters.ts";
 import { normalizeTwitchChatMessage, sendTwitchChatMessage, TWITCH_CHAT_WRITE_SCOPE } from "../../core/twitch-chat-message.ts";
+import { normalizeTwitchCommercialInput, startTwitchCommercial, TWITCH_COMMERCIAL_SCOPE } from "../../core/twitch-commercial.ts";
 import { banTwitchUser, normalizeTwitchBanInput, normalizeTwitchModerationCursor, readTwitchBans, TWITCH_MODERATION_MANAGE_BANS_SCOPE, TWITCH_MODERATION_READ_SCOPE, unbanTwitchUser } from "../../core/twitch-moderation.ts";
 import { normalizeTwitchAutoModUpdate, normalizeTwitchWarning, readTwitchAutoModSettings, readTwitchShieldMode, TWITCH_AUTOMOD_MANAGE_SCOPE, TWITCH_AUTOMOD_READ_SCOPE, TWITCH_SHIELD_MANAGE_SCOPE, TWITCH_SHIELD_READ_SCOPE, TWITCH_WARNINGS_MANAGE_SCOPE, updateTwitchAutoModSettings, updateTwitchShieldMode, warnTwitchUser } from "../../core/twitch-moderation-controls.ts";
 import { mutateTwitchChannelRole, normalizeTwitchChannelRoleCursor, normalizeTwitchChannelRoleMutation, readTwitchChannelRoles, TWITCH_MODERATOR_MANAGE_SCOPE, TWITCH_MODERATOR_READ_SCOPE, TWITCH_VIP_MANAGE_SCOPE, TWITCH_VIP_READ_SCOPE } from "../../core/twitch-channel-roles.ts";
@@ -825,7 +826,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
     }
     return error("METHOD_NOT_ALLOWED", 405);
   }
-  if (action === "categories" || action === "broadcast" || action === "markers") {
+  if (action === "categories" || action === "broadcast" || action === "markers" || action === "commercial") {
     if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
     const authorizeBroadcast = async () => {
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
@@ -849,6 +850,37 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       if (code === "TWITCH_BROADCAST_AUTHORIZATION_FAILED" || code === "TWITCH_ACCESS_TOKEN_INVALID" || code === "TWITCH_REAUTHORIZATION_REQUIRED") return error("TWITCH_REAUTHORIZATION_REQUIRED", 401);
       return error(code === "TWITCH_BROADCAST_TIMEOUT" ? code : "TWITCH_BROADCAST_UNAVAILABLE", 502);
     };
+      if (action === "commercial") {
+        if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
+        if (!sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
+        const parsedBody = await readBoundedJson(request);
+        if (!parsedBody.ok) return parsedBody.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
+        const commercial = normalizeTwitchCommercialInput(parsedBody.value);
+        if (!commercial) return error("TWITCH_COMMERCIAL_CONFIRMATION_OR_LENGTH_REQUIRED", 400);
+        try {
+          const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
+          if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) {
+            throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
+          }
+          const connection = await getTwitchConnection(env, access.user.id, siteId);
+          if (!connection || connection.id !== owned.id || connection.status !== "connected") throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
+          if (!safeScopes(connection.scopesJson).includes(TWITCH_COMMERCIAL_SCOPE)) throw new Error("TWITCH_COMMERCIAL_SCOPE_REQUIRED");
+          const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
+          // Record the bounded explicit intent before a visible, non-idempotent write.
+          await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.commercial.start_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { length: commercial.length })]);
+          const result = await startTwitchCommercial({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, length: commercial.length });
+          return ok({ commercial: result });
+        } catch (cause) {
+          const code = cause instanceof Error ? cause.message : "TWITCH_COMMERCIAL_UNAVAILABLE";
+          if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+          if (code === "TWITCH_COMMERCIAL_SCOPE_REQUIRED") return error(code, 403);
+          if (code === "TWITCH_COMMERCIAL_INVALID_REQUEST" || code === "TWITCH_COMMERCIAL_CONFIRMATION_OR_LENGTH_REQUIRED") return error(code, 400);
+          if (code === "TWITCH_COMMERCIAL_RATE_LIMITED") return error(code, 429);
+          if (code === "TWITCH_COMMERCIAL_AUTHORIZATION_FAILED" || code === "TWITCH_ACCESS_TOKEN_INVALID" || code === "TWITCH_REAUTHORIZATION_REQUIRED") return error("TWITCH_REAUTHORIZATION_REQUIRED", 401);
+          if (code === "TWITCH_COMMERCIAL_RESULT_UNCONFIRMED") return error(code, 502);
+          return error("TWITCH_COMMERCIAL_UNAVAILABLE", 502);
+        }
+      }
     if (action === "markers") {
       if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
       if (!sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);

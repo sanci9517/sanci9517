@@ -66,6 +66,8 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   let clipHttpStatus = 202;
   let scheduleStatus = 200;
   let failScheduleTransport = false;
+  let commercialStatus = 200;
+  let failCommercialTransport = false;
   const oldFetch = globalThis.fetch;
   globalThis.fetch = async (target, init) => {
     const url = new URL(String(target));
@@ -86,6 +88,11 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
       if (failScheduleTransport) throw new TypeError('simulated lost Twitch vacation response');
       if (scheduleStatus !== 200) return new Response('private Twitch schedule response', { status: scheduleStatus });
       return new Response(null, { status: 204 });
+    }
+    if (url.pathname === '/helix/channels/commercial') {
+      if (failCommercialTransport) throw new TypeError('simulated lost commercial response');
+      if (commercialStatus !== 200) return new Response('private Twitch commercial response', { status: commercialStatus, headers: commercialStatus === 429 ? { 'Retry-After': '120' } : {} });
+      return Response.json({ data: [{ length: JSON.parse(init.body).length, message: 'Commercial started', retry_after: 300, access_token: 'must-not-leak' }] });
     }
     if (helixStatus === 403) return Response.json({ message: 'private upstream detail and token=secret' }, { status: 403 });
     if (url.pathname.endsWith('/search/categories')) return Response.json({ data: [{ id: '509658', name: 'Just Chatting', box_art_url: 'private-provider-field', internal: 'must not escape' }] });
@@ -124,6 +131,8 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   assert.equal((await socialProviderRoute(request('admin', 'broadcast'), env, 'twitch', 'broadcast')).status, 403, 'the current saved connection lacks the broadcast-write consent');
   const categoriesWithoutBroadcastScope = await socialProviderRoute(request('admin', 'categories?q=Just'), env, 'twitch', 'categories');
   assert.equal(categoriesWithoutBroadcastScope.status, 200, 'public category search does not require the separate live-broadcast write scope');
+  const noCommercialScope = await socialProviderRoute(request('admin', 'commercial', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ length: 30, confirmed: true }) }), env, 'twitch', 'commercial');
+  assert.equal(noCommercialScope.status, 403, 'commercials require the separately granted channel:edit:commercial scope');
   assert.equal((await socialProviderRoute(request('admin', 'markers', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: '{}' }), env, 'twitch', 'markers')).status, 403,
     'stream markers require the same explicitly consented channel:manage:broadcast scope');
   assert.equal((await socialProviderRoute(request('admin', 'clips', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: '{}' }), env, 'twitch', 'clips')).status, 403,
@@ -133,6 +142,7 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   assert.equal(calls.filter(call => call.url.pathname === '/helix/channels').length, 0, 'no channel mutation or private channel read is sent without its exact Twitch scope');
 
   scopes.push('channel:manage:broadcast');
+  scopes.push('channel:edit:commercial');
   rawDb.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE id=?').run(JSON.stringify(scopes), 'twitch-site-connection');
   const viewerSearch = await socialProviderRoute(request('viewer', 'categories?q=Just'), env, 'twitch', 'categories');
   assert.equal(viewerSearch.status, 403, 'non-admin users cannot search or invoke connected-account APIs');
@@ -189,6 +199,27 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   assert.ok(audit.every(row => row.action === 'integration.twitch.broadcast.update_requested' && !row.metadata_json.includes('New stream title') && !row.metadata_json.includes('Árvíztűrő')));
   assert.doesNotMatch(JSON.stringify(await rawDb.prepare('SELECT * FROM audit_log').all()), /connected-broadcaster-token|broadcast-secret/u);
 
+  assert.equal((await socialProviderRoute(request('viewer', 'commercial', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ length: 30, confirmed: true }) }), env, 'twitch', 'commercial')).status, 403,
+    'commercials are site-admin-only');
+  assert.equal((await socialProviderRoute(request('admin', 'commercial'), env, 'twitch', 'commercial')).status, 405);
+  assert.equal((await socialProviderRoute(request('admin', 'commercial', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ length: 30, confirmed: true }) }), env, 'twitch', 'commercial')).status, 403,
+    'starting an ad requires same-origin protection');
+  const unconfirmedCommercial = await socialProviderRoute(request('admin', 'commercial', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ length: 30, confirmed: false }) }), env, 'twitch', 'commercial');
+  assert.equal(unconfirmedCommercial.status, 400);
+  assert.equal(calls.filter(call => call.url.pathname === '/helix/channels/commercial').length, 0,
+    'missing scope, non-admin, cross-origin, and unconfirmed requests are blocked before Helix');
+  const commercialResponse = await socialProviderRoute(request('admin', 'commercial', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ length: 60, confirmed: true }) }), env, 'twitch', 'commercial');
+  assert.equal(commercialResponse.status, 200);
+  const commercialPayload = await commercialResponse.json();
+  assert.deepEqual(commercialPayload.data.commercial, { length: 60, message: 'Commercial started', retryAfter: 300 });
+  assert.doesNotMatch(JSON.stringify(commercialPayload), /must-not-leak|connected-broadcaster-token|broadcast-secret/u);
+  const commercialCall = calls.filter(call => call.url.pathname === '/helix/channels/commercial').at(-1);
+  assert.equal(commercialCall.url.searchParams.has('broadcaster_id'), false);
+  assert.deepEqual(JSON.parse(commercialCall.init.body), { broadcaster_id: '1144260301', length: 60 });
+  assert.equal(commercialCall.init.headers.Authorization, `Bearer ${ACCESS}`);
+  const commercialAudit = rawDb.prepare("SELECT action,entity_id,metadata_json FROM audit_log WHERE action='integration.twitch.commercial.start_requested'").all();
+  assert.deepEqual(commercialAudit.map(row => ({ action: row.action, entity_id: row.entity_id, metadata_json: JSON.parse(row.metadata_json) })), [{ action: 'integration.twitch.commercial.start_requested', entity_id: `${SITE}:1144260301`, metadata_json: { length: 60 } }]);
+
   assert.equal((await socialProviderRoute(request('viewer', 'markers', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: '{}' }), env, 'twitch', 'markers')).status, 403,
     'viewers cannot create broadcaster markers');
   assert.equal((await socialProviderRoute(request('admin', 'markers'), env, 'twitch', 'markers')).status, 405,
@@ -241,7 +272,7 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   assert.equal((await uncertainProviderWrite.json()).error.code, 'TWITCH_BROADCAST_RESULT_UNCONFIRMED');
   assert.equal(calls.filter(call => call.init.method === 'PATCH').length, beforeUnconfirmed + 2, 'the Worker does not retry the 5xx PATCH');
   const finalAudit = rawDb.prepare('SELECT action,metadata_json FROM audit_log').all();
-  assert.equal(finalAudit.length, 7, 'each explicitly requested write is audited once, including uncertain responses');
+  assert.equal(finalAudit.length, 8, 'each explicitly requested write is audited once, including uncertain responses');
   assert.doesNotMatch(JSON.stringify(finalAudit), /Maybe updated|MaybeCommitted|Árvíztűrő|Highlight|connected-broadcaster-token|broadcast-secret/u);
 
   failMarkerTransport = true;
@@ -252,7 +283,7 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   assert.equal(calls.filter(call => call.url.pathname.endsWith('/streams/markers')).length, markerCallsBeforeUnconfirmed + 1,
     'a lost marker response is not retried automatically because Twitch marker creation is not idempotent');
   const finalRows = rawDb.prepare('SELECT action,metadata_json FROM audit_log').all();
-  assert.equal(finalRows.length, 8);
+  assert.equal(finalRows.length, 9);
   assert.doesNotMatch(JSON.stringify(finalRows), /Maybe created|Highlight|connected-broadcaster-token|broadcast-secret/u);
 
   assert.equal((await socialProviderRoute(request('admin', 'clips', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }), env, 'twitch', 'clips')).status, 403,
@@ -322,7 +353,7 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   assert.deepEqual(JSON.parse(vodAudit[0].metadata_json), { duration: 30, vodOffset: 300 });
   assert.doesNotMatch(JSON.stringify(vodAudit), /Archive highlight|123456789|connected-broadcaster-token/u);
   const allAudits = rawDb.prepare('SELECT action,metadata_json FROM audit_log').all();
-  assert.equal(allAudits.length, 12);
+  assert.equal(allAudits.length, 13);
   assert.doesNotMatch(JSON.stringify(allAudits), /Highlight|connected-broadcaster-token|broadcast-secret|private Twitch response/u);
 
   const scheduleRead = await socialProviderRoute(request('admin', 'schedule?cursor=opaque-page-token'), env, 'twitch', 'schedule');
