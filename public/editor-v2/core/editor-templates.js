@@ -1,8 +1,10 @@
+import {sanciRouteForTemplate,sanciRouteForSlug,SANCI_SITE_SHELL_SLUG} from './sanci-brand-routes.js?v=20261205-route-shell-v1';
+import {SANCI_SITE_SHELL_TEMPLATE,instantiateSanciSiteShell} from './sanci-site-shell.js?v=20261205-route-shell-v1';
 import { SCHEMA_VERSION, createDocument, createNode, createPage, NODE_TYPES } from './schema.js?v=20261205-public-parity-v1';
 import { assertValidEditorDocument } from './validation.js?v=20261205-public-parity-v1';
 import { EDITOR_TEMPLATE_CATALOG as TEMPLATES } from './design-system/template-catalog.js?v=20261203-editor-pro-authoring-v1';
 
-import { SANCI_TEMPLATE_CATALOG, SANCI_TEMPLATE_SITE, instantiateSanciTemplate } from './sanci-native-templates.js?v=20261205-public-parity-v1';
+import { SANCI_TEMPLATE_CATALOG, SANCI_TEMPLATE_SITE, instantiateSanciTemplate } from './sanci-native-templates.js?v=20261205-route-shell-v1';
 import { instantiateEditorBlock } from './editor-blocks.js?v=20261205-public-parity-v1';
 
 const TEMPLATE_BY_ID = new Map(TEMPLATES.map(template => [template.id, template]));
@@ -23,12 +25,13 @@ export function listEditorTemplates({siteId}={}) {
   const shared=TEMPLATES.map(({ id, version, schemaVersion, label, description, preview, blocks }) => ({
     id, version, schemaVersion, label, description, preview: [...preview], category: Array.isArray(blocks) ? "full" : "starter", sectionCount: Array.isArray(blocks) ? blocks.length : null
   }));
-  return siteId===SANCI_TEMPLATE_SITE ? [...shared,...SANCI_TEMPLATE_CATALOG.map(({key,...item})=>({...item,preview:[...item.preview]}))] : shared;
+  return siteId===SANCI_TEMPLATE_SITE ? [...shared,...SANCI_TEMPLATE_CATALOG.map(({key,...item})=>({...item,preview:[...item.preview]})),{...SANCI_SITE_SHELL_TEMPLATE,preview:[...SANCI_SITE_SHELL_TEMPLATE.preview]}] : shared;
 }
 
-export function instantiateEditorTemplate(templateId, { id, title, slug, siteId } = {}) {
+export function instantiateEditorTemplate(templateId, { id, title, slug, siteId, bindPublicRoute=false } = {}) {
   const sanci = siteId===SANCI_TEMPLATE_SITE ? SANCI_TEMPLATE_CATALOG.find(item=>item.id===templateId) : null;
-  const template = sanci ?? TEMPLATE_BY_ID.get(templateId);
+  const shell=siteId===SANCI_TEMPLATE_SITE&&templateId===SANCI_SITE_SHELL_TEMPLATE.id;
+  const template = sanci ?? (shell?SANCI_SITE_SHELL_TEMPLATE:TEMPLATE_BY_ID.get(templateId));
   if (!template) throw new Error('Ismeretlen vagy nem támogatott sablon.');
   if (template.version !== 1 || template.schemaVersion !== SCHEMA_VERSION) throw new Error('A sablon verziója nem kompatibilis ezzel az Editorral.');
   const cleanTitle = typeof title === 'string' ? title.trim() : '';
@@ -36,7 +39,16 @@ export function instantiateEditorTemplate(templateId, { id, title, slug, siteId 
   if (!cleanTitle || cleanTitle.length > 160) throw new Error('Az oldal neve 1–160 karakter legyen.');
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(cleanSlug) || cleanSlug.length > 80) throw new Error('A slug csak kisbetűt, számot és kötőjelet tartalmazhat.');
 
-  if (sanci) return instantiateSanciTemplate(sanci.key,{id,title:cleanTitle,slug:cleanSlug});
+  const targetRoute=sanci?sanciRouteForTemplate(templateId):null;
+  const reserved=sanciRouteForSlug(cleanSlug)||cleanSlug===SANCI_SITE_SHELL_SLUG;
+  if(siteId===SANCI_TEMPLATE_SITE&&reserved&&!bindPublicRoute)throw new Error('Ez a slug fenntartott publikus cél. Válaszd az összekapcsolást a megfelelő SANCI-sablonnál.');
+  if(bindPublicRoute&&(!(targetRoute&&targetRoute.slug===cleanSlug)&&!(shell&&cleanSlug===SANCI_SITE_SHELL_SLUG)))throw new Error('A publikus cél és a sablon nem egyezik.');
+  if(shell)return instantiateSanciSiteShell({id,title:cleanTitle,slug:cleanSlug});
+  if (sanci) {
+    const doc=instantiateSanciTemplate(sanci.key,{id,title:cleanTitle,slug:cleanSlug});
+    if(bindPublicRoute)doc.pages[doc.activePageId].metadata.sanciPublicRoute=targetRoute.path;
+    return doc;
+  }
   const page = createPage({ id, name: cleanTitle, slug: cleanSlug });
   page.settings.templateId = template.id;
   const document = createDocument(page, { modern: true });

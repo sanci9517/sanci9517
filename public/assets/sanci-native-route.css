@@ -1,0 +1,8 @@
+/* Opt-in Page Model routes and site shell. Static v3 pages do not load this CSS. */
+.native-sanci-shell-region{position:relative;width:100%;min-width:0;box-sizing:border-box}
+.native-sanci-shell-region[data-native-sanci-shell-region=header]{z-index:90}
+[data-sanci-shell-fallback][hidden],.sanci-native-route .content-hero[hidden],.sanci-native-route .content-back[hidden],.sanci-shell-preview .content-hero[hidden],.sanci-shell-preview .content-back[hidden]{display:none!important}
+body.sanci-native-route[data-sanci-shell="1"] .public-page-layout,body.sanci-shell-preview[data-sanci-shell="1"] .public-page-layout{display:block;padding:0}
+body.sanci-native-route[data-sanci-shell="1"] .public-page-layout>.content-page,body.sanci-shell-preview[data-sanci-shell="1"] .public-page-layout>.content-page{width:100%;max-width:none;min-width:0;margin:0;padding:0}
+body.sanci-native-route[data-sanci-shell="1"] .public-side-zone,body.sanci-shell-preview[data-sanci-shell="1"] .public-side-zone,body.sanci-shell-preview[data-sanci-shell="1"]>.site-header,body.sanci-shell-preview[data-sanci-shell="1"]>.footer{display:none!important}
+body.sanci-native-route[data-sanci-shell="1"] .content-canvas,body.sanci-shell-preview[data-sanci-shell="1"] .content-canvas{width:100%;max-width:none;min-width:0}

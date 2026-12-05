@@ -190,7 +190,8 @@ export default {
       return new Response("Gone", { status: 410 });
     }
     if (pathname === "/admin-community.html" || pathname === "/admin-community") return new Response("Gone",{status:410});
-    const brandEdition=await sanciBrandEdition(request,env,siteId,preview);
+    const brandEdition=await sanciBrandEdition(request,env,siteId,preview,projection=>
+      publicPageHtml(request,env,projection.path,false,projection,siteId,projection.slug));
     if(brandEdition)return brandEdition;
     // Legacy SANCI-only sections were consolidated into single-purpose pages.
     // Keep historical external links alive after reversible Editor archiving.
@@ -271,7 +272,7 @@ const SANCI_HEADER_SIGNATURE = `<span class="sanci-public-signature" aria-hidden
  </svg>
 </span>`;
 
-async function publicPageHtml(request: Request, env: Env, canonicalPath: string | null, noIndex = false, seo?: PublicPageSeo, siteId = getCanonicalSiteContext().siteId): Promise<Response> {
+async function publicPageHtml(request: Request, env: Env, canonicalPath: string | null, noIndex = false, seo?: PublicPageSeo, siteId = getCanonicalSiteContext().siteId, canonicalPageSlug?:string): Promise<Response> {
   const draft=isDraftPreviewRequested(new URL(request.url));
   const staticRequest=assetRequest("/visual-page.html",request),staticHeaders=new Headers(staticRequest.headers);
   // The dynamic shell cannot be conditionally validated against the byte hash
@@ -287,6 +288,7 @@ async function publicPageHtml(request: Request, env: Env, canonicalPath: string 
   const headTags = [
     description ? `<meta name="description" content="${escapeHtml(description)}">` : "",
     canonicalUrl ? `<link rel="canonical" href="${escapeHtml(canonicalUrl)}">` : "",
+    canonicalUrl && canonicalPageSlug && !draft ? `<meta name="sanci-page-slug" content="${escapeHtml(canonicalPageSlug)}">` : "",
     canonicalUrl && seo ? `<meta property="og:title" content="${escapeHtml(title)}"><meta property="og:url" content="${escapeHtml(canonicalUrl)}">` : "",
     canonicalUrl && description ? `<meta property="og:description" content="${escapeHtml(description)}">` : "",
     draft&&seo?.preview ? `<meta name="sanci-draft-binding" content="${escapeHtml(seo.preview.binding)}"><meta name="sanci-draft-page-id" content="${escapeHtml(seo.preview.pageId)}">${seo.preview.revision===null?'':`<meta name="sanci-draft-revision" content="${seo.preview.revision}">`}` : ""
