@@ -20,12 +20,12 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(worker, /"\/admin-integrations\.html"/);
   assert.match(worker, /pathname === "\/api\/integrations"/);
   assert.match(worker, /twitch\|youtube\|tiktok/);
-  assert.match(worker, /connect\|callback\|connection\|validation\|disconnect\|insights\|broadcast\|categories\|markers\|clips\|vod-clips\|schedule\|schedule-vacation/);
+  assert.match(worker, /connect\|callback\|connection\|validation\|disconnect\|insights\|broadcast\|categories\|markers\|clips\|vod-clips\|schedule\|schedule-vacation\|polls\|predictions/);
   assert.match(gate, /pathname === "\/admin\/integrations"\) return "admin"/);
   assert.match(gate, /pathname === "\/api\/integrations" \|\| pathname\.startsWith\("\/api\/integrations\/"\)\) return "admin"/);
   assert.match(route, /const sameOrigin = \(request: Request\): boolean => request\.headers\.get\("origin"\) === new URL\(request\.url\)\.origin/u);
   assert.equal((route.match(/if \(!sameOrigin\(request\)\) return error\("CSRF_ORIGIN_INVALID", 403\)/g) || []).length, 7,
-    "validation, disconnect, broadcaster updates, marker, schedule and clip creation require exact-origin protection");
+    "validation, disconnect, broadcaster updates, marker, schedule, clip, poll and prediction mutations require exact-origin protection");
   assert.match(route, /callbackRedirect\(request, provider, "invalid"\)/);
   assert.match(route, /INTEGRATION_SCOPES_INSUFFICIENT[^\n]*"scope"/);
   assert.match(route, /TWITCH_FOLLOWER_READ_SCOPE/);
@@ -46,6 +46,13 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(ui, /Hetente ismétlődő adás/);
   assert.match(route, /TWITCH_CLIP_FROM_VOD_SCOPE/);
   assert.match(twitchOauth, /TWITCH_CLIP_FROM_VOD_SCOPE/);
+  assert.match(twitchOauth, /TWITCH_POLL_MANAGE_SCOPE/);
+  assert.match(twitchOauth, /scope", `[^`]*\$\{TWITCH_POLL_MANAGE_SCOPE\}/);
+  assert.match(twitchOauth, /TWITCH_PREDICTION_MANAGE_SCOPE/);
+  assert.match(twitchOauth, /scope", `[^`]*\$\{TWITCH_PREDICTION_MANAGE_SCOPE\}/);
+  assert.match(route, /createTwitchPrediction/);
+  assert.match(route, /endTwitchPrediction/);
+  assert.match(route, /integration\.twitch\.prediction\.create_requested/);
   assert.match(route, /integration\.twitch\.vod_clip\.create_requested/);
   assert.match(route, /TWITCH_CLIP_EDIT_SCOPE/);
   assert.match(route, /integration\.twitch\.clip\.create_requested/);
@@ -81,12 +88,23 @@ test("the integrations center is a protected admin entry with all provider actio
 });
 
 test("the admin surface discloses requested and granted scopes without rendering or requesting token values", () => {
-  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261204-integrations-provider-tabs-1" defer><\/script>/,
-    "the provider tab interaction must bypass the stale Admin script URL from the last release");
+  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261204-twitch-predictions-1" defer><\/script>/,
+    "the Twitch prediction controls must bypass the stale Admin script URL from the last release");
   assert.match(page, /id="providerTabs" class="provider-tabs" role="tablist" aria-label="Platformintegrációk"/);
   assert.match(ui, /setAttribute\("aria-selected", String\(selected\)\)/);
   assert.match(ui, /const nextKey = tablist\.getAttribute\("aria-orientation"\) === "vertical" \? "ArrowDown" : "ArrowRight"/);
   assert.match(ui, /setAttribute\("aria-orientation", compactTabs\.matches \? "vertical" : "horizontal"\)/);
+  assert.match(ui, /renderTwitchPolls\(card, granted\.includes\("channel:manage:polls"\)\)/);
+  assert.match(ui, /Twitch-szavazások frissítése/);
+  assert.match(ui, /eredmény megjelenítése/u);
+  assert.match(ui, /writeUnknown/);
+  assert.match(ui, /scopes\.includes\("channel:manage:polls"\)/);
+  assert.match(ui, /renderTwitchPredictions\(card, granted\.includes\("channel:manage:predictions"\)\)/);
+  assert.match(ui, /granted\.includes\("channel:manage:predictions"\)/);
+  assert.match(ui, /Twitch-előrejelzések frissítése/);
+  assert.match(ui, /Előrejelzés indítása a Twitchen/);
+  assert.match(ui, /nyertesként kijelölése/);
+  assert.match(ui, /szavazási, előrejelzési, élő\/VOD-klipkészítési/);
   for (const id of ["twitch", "youtube", "tiktok"]) assert.match(page, new RegExp(`id="${id}Redirect"`));
   assert.match(page, /TWITCH_CLIENT_SECRET/);
   assert.match(page, /YOUTUBE_CLIENT_SECRET/);

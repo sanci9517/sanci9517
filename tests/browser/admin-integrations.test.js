@@ -18,6 +18,16 @@ test("the integrations admin center scopes actions, status and provider errors w
     window.__integrationCalls = [];
     window.__clipCalls = 0;
     window.__scheduleWrites = [];
+    window.__pollWrites = [];
+    window.__predictionWrites = [];
+    window.__predictionItems = [{ id: 'd6676d5c-e302-42d2-bfc4-100fb48f0656', title: 'Sikerül a menet?', status: 'ACTIVE', window: 300, createdAt: '2026-12-04T18:00:00.000Z', endedAt: null, lockedAt: null, winningOutcomeId: null, outcomes: [
+      { id: '021e9234-5893-49b4-982e-cfe9a0aaddd9', title: 'Igen', users: 3, channelPoints: 120 },
+      { id: 'ded84c26-13cb-4b48-8cb5-5bae3ec3a66e', title: 'Nem', users: 2, channelPoints: 40 }
+    ] }];
+    window.__pollItems = [{ id: 'ed961efd-8a3f-4cf5-a9d0-e616c590cd2a', title: 'Melyik legyen?', status: 'ACTIVE', duration: 300, startedAt: '2026-12-04T18:00:00.000Z', endedAt: null, channelPointsVotingEnabled: true, channelPointsPerVote: 100, choices: [
+      { id: '4c123012-1351-4f33-84b7-43856e7a0f47', title: 'Első', votes: 4, channelPointsVotes: 2 },
+      { id: '279087e3-54a7-467e-bcd0-c1393fcea4f0', title: 'Második', votes: 3, channelPointsVotes: 1 }
+    ] }];
     window.__schedulePayload = { segments: [
       { id: 'weekly-123', startAt: '2026-12-05T18:00:00.000Z', endAt: '2026-12-05T20:00:00.000Z', title: 'Heti stream', canceledUntil: null, categoryId: '509658', categoryName: 'Just Chatting', isRecurring: true },
       { id: 'once-456', startAt: '2026-12-07T18:00:00.000Z', endAt: '2026-12-07T20:00:00.000Z', title: 'Egyedi adás', canceledUntil: null, categoryId: null, categoryName: null, isRecurring: false }
@@ -37,9 +47,9 @@ test("the integrations admin center scopes actions, status and provider errors w
       window.__integrationCalls.push({ method: init.method || 'GET', path: url.pathname, query: url.search, origin: init.headers?.Origin || init.headers?.origin || null, body: init.body || null });
       const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
       if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
-        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "clips:edit", "channel:manage:clips", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals"], connection: {
+        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "clips:edit", "channel:manage:clips", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals"], connection: {
           connected: true, status: "connected", account: { id: "channel", name: "<img src=x onerror=alert(1)>" },
-          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "clips:edit", "channel:manage:clips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: "2026-12-05T00:00:00.000Z" } },
+          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "clips:edit", "channel:manage:clips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: "2026-12-05T00:00:00.000Z" } },
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
@@ -62,6 +72,38 @@ test("the integrations admin center scopes actions, status and provider errors w
         window.__scheduleWrites.push({ method: 'VACATION', request, origin: init.headers?.Origin || null });
         window.__schedulePayload.vacation = request.enabled ? { startAt: request.startAt, endAt: request.endAt, timezone: request.timezone } : null;
         return json({ ok: true, data: { vacationUpdated: request.enabled } });
+      }
+      if (url.pathname === '/api/integrations/twitch/polls' && (init.method || 'GET') === 'GET') {
+        const items = url.searchParams.has('after') ? [] : window.__pollItems;
+        return json({ ok: true, data: { items, cursor: null } });
+      }
+      if (url.pathname === '/api/integrations/twitch/polls' && init.method === 'POST') {
+        const request = JSON.parse(init.body);
+        window.__pollWrites.push({ request, origin: init.headers?.Origin || null });
+        if (window.__failPollWrite) return json({ ok: false, error: { code: 'TWITCH_POLL_RESULT_UNCONFIRMED' } }, 502);
+        if (request.action === 'end') {
+          window.__pollItems = window.__pollItems.map(poll => poll.id === request.id ? { ...poll, status: request.status, endedAt: '2026-12-04T18:05:00.000Z' } : poll);
+          return json({ ok: true, data: { poll: window.__pollItems.find(poll => poll.id === request.id) } });
+        }
+        const poll = { id: 'a49c13d7-05ea-4af4-8e44-11a1b76a8c91', ...request, status: 'ACTIVE', startedAt: '2026-12-04T18:10:00.000Z', endedAt: null, choices: request.choices.map((choice, index) => ({ id: 'c49c13d7-05ea-4af4-8e44-11a1b76a8c9' + index, title: choice.title, votes: 0, channelPointsVotes: 0 })) };
+        window.__pollItems.unshift(poll);
+        return json({ ok: true, data: { poll } });
+      }
+      if (url.pathname === '/api/integrations/twitch/predictions' && (init.method || 'GET') === 'GET') {
+        const items = url.searchParams.has('after') ? [] : window.__predictionItems;
+        return json({ ok: true, data: { items, cursor: null } });
+      }
+      if (url.pathname === '/api/integrations/twitch/predictions' && init.method === 'POST') {
+        const request = JSON.parse(init.body);
+        window.__predictionWrites.push({ request, origin: init.headers?.Origin || null });
+        if (window.__failPredictionWrite) return json({ ok: false, error: { code: 'TWITCH_PREDICTION_RESULT_UNCONFIRMED' } }, 502);
+        if (request.action === 'end') {
+          window.__predictionItems = window.__predictionItems.map(item => item.id === request.id ? { ...item, status: request.status, winningOutcomeId: request.winningOutcomeId || null, lockedAt: request.status === 'LOCKED' ? '2026-12-04T18:05:00.000Z' : item.lockedAt, endedAt: request.status === 'LOCKED' ? null : '2026-12-04T18:05:00.000Z' } : item);
+          return json({ ok: true, data: { prediction: window.__predictionItems.find(item => item.id === request.id) } });
+        }
+        const prediction = { id: 'a49c13d7-05ea-4af4-8e44-11a1b76a8c91', title: request.title, window: request.window, status: 'ACTIVE', createdAt: '2026-12-04T18:10:00.000Z', endedAt: null, lockedAt: null, winningOutcomeId: null, outcomes: request.outcomes.map((outcome, index) => ({ id: index === 0 ? 'c49c13d7-05ea-4af4-8e44-11a1b76a8c90' : 'c49c13d7-05ea-4af4-8e44-11a1b76a8c91', title: outcome.title, users: 0, channelPoints: 0 })) };
+        window.__predictionItems.unshift(prediction);
+        return json({ ok: true, data: { prediction } });
       }
       if (url.pathname === '/api/integrations/twitch/categories' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { items: [{ id: '509658', name: '<img src=x onerror=alert(1)> Just Chatting' }] } });
       if (url.pathname === '/api/integrations/twitch/broadcast' && init.method === 'POST') return json({ ok: true, data: { updated: Object.keys(JSON.parse(init.body)) } });
@@ -119,6 +161,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.locator("#twitch-tab").click();
   assert.equal(await page.getByRole("textbox", { name: "Menetrend adáscíme" }).inputValue(), "Függő Twitch-vázlat", "switching providers preserves in-progress form input");
   await page.getByRole("heading", { level: 3, name: "Twitch-menetrend kezelése" }).waitFor();
+  await page.getByRole("heading", { level: 3, name: "Twitch-szavazások" }).waitFor();
   await page.getByRole("heading", { level: 3, name: "Élő adás beállításai" }).waitFor();
   await page.getByText("A tokenértékeket a felület nem kapja meg.").waitFor();
   assert.equal(await page.locator("#youtube-panel h2").count(), 1, "the inactive provider panel remains mounted while hidden");
@@ -129,6 +172,49 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.getByRole("link", { name: "Twitch klipkészítés engedélyezése" }).count(), 0, "clip controls appear only after clips:edit consent");
   assert.equal(await page.getByRole("textbox", { name: "Élő adás címe" }).inputValue(), "Current title");
   await page.getByText("Heti stream", { exact: true }).waitFor();
+  await page.getByText("Melyik legyen?", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Szavazás indítása a Twitchen" }).isDisabled(), true, "a creator cannot start a second poll while Twitch reports one active");
+  await page.getByRole("heading", { level: 3, name: "Twitch-előrejelzések" }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Előrejelzés indítása a Twitchen" }).isDisabled(), true, "a creator cannot start a second prediction while Twitch reports one active");
+  await page.getByRole("button", { name: "Fogadások lezárása" }).click();
+  assert.match(dialogs.at(-1), /Lezárod a fogadásokat/u);
+  assert.deepEqual(await page.evaluate(() => window.__predictionWrites.at(-1)), { request: { action: "end", id: "d6676d5c-e302-42d2-bfc4-100fb48f0656", status: "LOCKED" }, origin: "https://creator.example.test" });
+  await page.getByRole("button", { name: "Igen nyertesként kijelölése" }).click();
+  assert.deepEqual(await page.evaluate(() => window.__predictionWrites.at(-1).request), { action: "end", id: "d6676d5c-e302-42d2-bfc4-100fb48f0656", status: "RESOLVED", winningOutcomeId: "021e9234-5893-49b4-982e-cfe9a0aaddd9" });
+  assert.match(await page.locator(".prediction-entry").innerText(), /Eredmény kihirdetve/u);
+  await page.getByRole("textbox", { name: "Twitch-előrejelzés kérdése" }).fill("Sikerül ez a teszt?");
+  await page.getByRole("textbox", { name: "Twitch-előrejelzés kimenete 1" }).fill("Igen");
+  await page.getByRole("textbox", { name: "Twitch-előrejelzés kimenete 2" }).fill("Nem");
+  await page.getByRole("spinbutton", { name: "Twitch-előrejelzés időtartama másodpercben" }).fill("120");
+  await page.getByRole("button", { name: "Előrejelzés indítása a Twitchen" }).click();
+  assert.deepEqual(await page.evaluate(() => window.__predictionWrites.at(-1)), { request: { action: "create", title: "Sikerül ez a teszt?", outcomes: [{ title: "Igen" }, { title: "Nem" }], window: 120 }, origin: "https://creator.example.test" });
+  await page.getByText("Sikerül ez a teszt?", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Előrejelzés indítása a Twitchen" }).isDisabled(), true);
+  await page.getByRole("button", { name: "Előrejelzés megszakítása és visszatérítés" }).click();
+  assert.match(dialogs.at(-1), /visszatéríti/u);
+  assert.deepEqual(await page.evaluate(() => window.__predictionWrites.at(-1).request), { action: "end", id: "a49c13d7-05ea-4af4-8e44-11a1b76a8c91", status: "CANCELED" });
+  await page.getByRole("button", { name: "Lezárás és eredmény megjelenítése" }).click();
+  assert.deepEqual(dialogs.at(-1), "Lezárod ezt a Twitch-szavazást és megjeleníted az eredményt a chatben?");
+  assert.deepEqual(await page.evaluate(() => window.__pollWrites.at(-1)), { request: { action: "end", id: "ed961efd-8a3f-4cf5-a9d0-e616c590cd2a", status: "TERMINATED" }, origin: "https://creator.example.test" });
+  assert.equal(await page.getByRole("button", { name: "Szavazás indítása a Twitchen" }).isDisabled(), false);
+  await page.getByRole("textbox", { name: "Twitch-szavazás kérdése" }).fill("Indítsunk egy új kört?");
+  await page.getByRole("textbox", { name: "Twitch-szavazási válasz 1" }).fill("Igen");
+  await page.getByRole("textbox", { name: "Twitch-szavazási válasz 2" }).fill("Nem");
+  await page.getByRole("spinbutton", { name: "Twitch-szavazás időtartama másodpercben" }).fill("600");
+  await page.getByRole("checkbox", { name: "Csatornapontos extra szavazás engedélyezése" }).check();
+  await page.getByRole("spinbutton", { name: "Többletszavazat csatornapontköltsége" }).fill("500");
+  await page.getByRole("button", { name: "Szavazás indítása a Twitchen" }).click();
+  assert.deepEqual(await page.evaluate(() => window.__pollWrites.at(-1)), { request: { action: "create", title: "Indítsunk egy új kört?", choices: [{ title: "Igen" }, { title: "Nem" }], duration: 600, channelPointsVotingEnabled: true, channelPointsPerVote: 500 }, origin: "https://creator.example.test" });
+  await page.getByText("Indítsunk egy új kört?", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Szavazás indítása a Twitchen" }).isDisabled(), true);
+  await page.evaluate(() => { window.__failPollWrite = true; });
+  await page.getByRole("button", { name: "Lezárás és archiválás" }).click();
+  assert.equal(await page.getByRole("button", { name: "Twitch-szavazások frissítése" }).isDisabled(), false);
+  const pollWriteCount = await page.evaluate(() => window.__pollWrites.length);
+  assert.equal(pollWriteCount, 3, "an ambiguous poll mutation is sent once and never retried automatically");
+  assert.match(await page.locator(".poll-status").innerText(), /nem igazolható/u);
+  await page.getByRole("button", { name: "Twitch-szavazások frissítése" }).click();
+  await page.getByText(/Twitch-szavazás betöltve/u).waitFor();
   await page.getByRole("button", { name: "További Twitch-menetrend betöltése" }).waitFor();
   await page.getByText(/teljes heti ismétlődő sorozatra hat/u).waitFor();
   const futureTime = await page.evaluate(() => { const date = new Date(Date.now() + 48 * 60 * 60 * 1000); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); });
@@ -429,6 +515,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(dialogs.filter(message => message.includes("Leválasztod a")).length, 0, "failed validation never silently disconnects the account");
 
   await page.setViewportSize({ width: 390, height: 844 });
+  assert.equal(await page.locator("#providerTabs").getAttribute("aria-orientation"), "vertical", "provider navigation follows the stacked mobile tabs");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "the provider center is usable on a phone-width viewport");
   assert.equal(await page.locator("#providerTabs").evaluate(node => node.scrollWidth <= node.clientWidth), true, "provider tabs wrap without horizontal scrolling on a phone");
   await page.waitForFunction(() => document.querySelector("#providerTabs")?.getAttribute("aria-orientation") === "vertical");
@@ -438,4 +525,6 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.locator("#youtube-tab").getAttribute("aria-selected"), "true", "mobile vertical tabs use ArrowDown and ArrowUp");
   await page.keyboard.press("ArrowUp");
   assert.equal(await page.locator("#twitch-tab").getAttribute("aria-selected"), "true");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  assert.equal(await page.locator("#providerTabs").getAttribute("aria-orientation"), "horizontal", "provider navigation returns to horizontal on desktop");
 });

@@ -8,6 +8,8 @@ import { readTwitchBroadcastInfo, searchTwitchCategories, TWITCH_BROADCAST_MANAG
 import { createTwitchClip, createTwitchVodClip, normalizeTwitchClipInput, normalizeTwitchVodClipInput, TWITCH_CLIP_EDIT_SCOPE, TWITCH_CLIP_FROM_VOD_SCOPE } from "../../core/twitch-clips.ts";
 import { TWITCH_FOLLOWER_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, twitchInsightsReader } from "../../core/twitch-insights.ts";
 import { createTwitchScheduleSegment, deleteTwitchScheduleSegment, isValidTwitchScheduleSegmentId, normalizeTwitchScheduleCreate, normalizeTwitchScheduleUpdate, normalizeTwitchScheduleVacation, readTwitchChannelSchedule, TWITCH_SCHEDULE_MANAGE_SCOPE, updateTwitchScheduleSegment, updateTwitchScheduleVacation } from "../../core/twitch-channel-schedule.ts";
+import { createTwitchPoll, endTwitchPoll, normalizeTwitchPollCreate, normalizeTwitchPollEnd, readTwitchPolls, TWITCH_POLL_MANAGE_SCOPE } from "../../core/twitch-polls.ts";
+import { createTwitchPrediction, endTwitchPrediction, normalizeTwitchPredictionCreate, normalizeTwitchPredictionEnd, readTwitchPredictions, TWITCH_PREDICTION_MANAGE_SCOPE } from "../../core/twitch-predictions.ts";
 import { error, ok } from "../../core/response.ts";
 import type { Env } from "../../types/env.ts";
 
@@ -67,7 +69,7 @@ export async function integrationsOverviewRoute(request: Request, env: Env): Pro
       ? await getTwitchConnection(env, access.user.id, access.siteId) : null;
     return ok({ schemaReady: social.schemaReady, providers: [
       { provider: "twitch", configured: Boolean(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET && env.TWITCH_TOKEN_ENCRYPTION_KEY),
-        requestedScopes: ["channel:manage:schedule", TWITCH_BROADCAST_MANAGE_SCOPE, TWITCH_CLIP_EDIT_SCOPE, TWITCH_CLIP_FROM_VOD_SCOPE, TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, TWITCH_GOALS_READ_SCOPE], connection: twitch ? { id: twitch.id, provider: "twitch", connected: twitch.status === "connected", status: twitch.status,
+        requestedScopes: ["channel:manage:schedule", TWITCH_BROADCAST_MANAGE_SCOPE, TWITCH_CLIP_EDIT_SCOPE, TWITCH_CLIP_FROM_VOD_SCOPE, TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_POLL_MANAGE_SCOPE, TWITCH_PREDICTION_MANAGE_SCOPE], connection: twitch ? { id: twitch.id, provider: "twitch", connected: twitch.status === "connected", status: twitch.status,
           account: { id: twitch.broadcasterId, name: twitch.broadcasterLogin, avatarUrl: null },
           scopes: (() => { try { const parsed = JSON.parse(twitch.scopesJson); return Array.isArray(parsed) ? parsed : []; } catch { return []; } })(),
           accessTokenExpiresAt: twitch.accessTokenExpiresAt, lastValidatedAt: twitch.lastValidatedAt } : null },
@@ -173,6 +175,128 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         forceRefresh: new URL(request.url).searchParams.get("refresh") === "1"
       }));
     } catch { return error("TWITCH_INSIGHTS_UNAVAILABLE", 503); }
+  }
+  if (action === "polls") {
+    if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
+    if (request.method !== "GET" && request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
+    if (request.method === "POST" && !sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
+
+    let body: Record<string, unknown> | null = null;
+    if (request.method === "POST") {
+      const parsed = await readBoundedJson(request);
+      if (!parsed.ok) return parsed.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
+      if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) return error("TWITCH_POLL_INVALID_REQUEST", 400);
+      body = parsed.value as Record<string, unknown>;
+    }
+
+    try {
+      const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
+      if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      const connection = await getTwitchConnection(env, access.user.id, siteId);
+      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!safeScopes(connection.scopesJson).includes(TWITCH_POLL_MANAGE_SCOPE)) return error("TWITCH_POLL_SCOPE_REQUIRED", 403);
+      const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
+      const apiInput = { clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId };
+
+      if (request.method === "GET") {
+        const cursor = new URL(request.url).searchParams.get("after") ?? undefined;
+        return ok(await readTwitchPolls({ ...apiInput, after: cursor }));
+      }
+
+      if (body?.action === "create") {
+        const poll = normalizeTwitchPollCreate({
+          title: body.title,
+          choices: body.choices,
+          duration: body.duration,
+          channelPointsVotingEnabled: body.channelPointsVotingEnabled,
+          channelPointsPerVote: body.channelPointsPerVote
+        });
+        if (!poll || Object.keys(body).some(key => !["action", "title", "choices", "duration", "channelPointsVotingEnabled", "channelPointsPerVote"].includes(key))) return error("TWITCH_POLL_INVALID_REQUEST", 400);
+        // Audit only bounded intent. Poll text and outcome names may contain
+        // sensitive community content and are never written to our logs.
+        await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.poll.create_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, {
+          choiceCount: poll.choices.length, duration: poll.duration, channelPointsVotingEnabled: poll.channelPointsVotingEnabled
+        })]);
+        return ok({ poll: await createTwitchPoll({ ...apiInput, poll }) });
+      }
+
+      if (body?.action === "end") {
+        const poll = normalizeTwitchPollEnd({ id: body.id, status: body.status });
+        if (!poll || Object.keys(body).some(key => !["action", "id", "status"].includes(key))) return error("TWITCH_POLL_INVALID_REQUEST", 400);
+        await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.poll.end_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { status: poll.status })]);
+        return ok({ poll: await endTwitchPoll({ ...apiInput, poll }) });
+      }
+      return error("TWITCH_POLL_INVALID_REQUEST", 400);
+    } catch (cause) {
+      const code = cause instanceof Error ? cause.message : "TWITCH_POLL_UNAVAILABLE";
+      if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (code === "TWITCH_POLL_SCOPE_REQUIRED") return error(code, 403);
+      if (code === "TWITCH_POLL_INVALID_REQUEST" || code === "TWITCH_POLL_CURSOR_INVALID") return error(code, 400);
+      if (code === "TWITCH_POLL_NOT_ACTIVE") return error(code, 409);
+      if (code === "TWITCH_POLL_NOT_FOUND") return error(code, 404);
+      if (code === "TWITCH_POLL_PROVIDER_REJECTED") return error(code, 409);
+      if (code === "TWITCH_POLL_RATE_LIMITED") return error(code, 429);
+      if (code === "TWITCH_POLL_AUTHORIZATION_FAILED" || code === "TWITCH_ACCESS_TOKEN_INVALID" || code === "TWITCH_REAUTHORIZATION_REQUIRED") return error("TWITCH_REAUTHORIZATION_REQUIRED", 401);
+      if (code === "TWITCH_POLL_RESULT_UNCONFIRMED") return error(code, 502);
+      return error(code === "TWITCH_POLL_TIMEOUT" ? code : "TWITCH_POLL_UNAVAILABLE", 502);
+    }
+  }
+  if (action === "predictions") {
+    if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
+    if (request.method !== "GET" && request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
+    if (request.method === "POST" && !sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
+
+    let body: Record<string, unknown> | null = null;
+    if (request.method === "POST") {
+      const parsed = await readBoundedJson(request);
+      if (!parsed.ok) return parsed.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
+      if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) return error("TWITCH_PREDICTION_INVALID_REQUEST", 400);
+      body = parsed.value as Record<string, unknown>;
+    }
+
+    try {
+      const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
+      if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      const connection = await getTwitchConnection(env, access.user.id, siteId);
+      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!safeScopes(connection.scopesJson).includes(TWITCH_PREDICTION_MANAGE_SCOPE)) return error("TWITCH_PREDICTION_SCOPE_REQUIRED", 403);
+      const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
+      const apiInput = { clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId };
+
+      if (request.method === "GET") {
+        const cursor = new URL(request.url).searchParams.get("after") ?? undefined;
+        return ok(await readTwitchPredictions({ ...apiInput, after: cursor }));
+      }
+
+      if (body?.action === "create") {
+        const prediction = normalizeTwitchPredictionCreate({ title: body.title, outcomes: body.outcomes, window: body.window });
+        if (!prediction || Object.keys(body).some(key => !["action", "title", "outcomes", "window"].includes(key))) return error("TWITCH_PREDICTION_INVALID_REQUEST", 400);
+        await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.prediction.create_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, {
+          outcomeCount: prediction.outcomes.length, window: prediction.window
+        })]);
+        return ok({ prediction: await createTwitchPrediction({ ...apiInput, prediction }) });
+      }
+
+      if (body?.action === "end") {
+        const prediction = normalizeTwitchPredictionEnd({ id: body.id, status: body.status, ...(body.winningOutcomeId !== undefined ? { winningOutcomeId: body.winningOutcomeId } : {}) });
+        if (!prediction || Object.keys(body).some(key => !["action", "id", "status", "winningOutcomeId"].includes(key))) return error("TWITCH_PREDICTION_INVALID_REQUEST", 400);
+        await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.prediction.end_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { status: prediction.status })]);
+        return ok({ prediction: await endTwitchPrediction({ ...apiInput, prediction }) });
+      }
+      return error("TWITCH_PREDICTION_INVALID_REQUEST", 400);
+    } catch (cause) {
+      const code = cause instanceof Error ? cause.message : "TWITCH_PREDICTION_UNAVAILABLE";
+      if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (code === "TWITCH_PREDICTION_SCOPE_REQUIRED") return error(code, 403);
+      if (code === "TWITCH_PREDICTION_INVALID_REQUEST" || code === "TWITCH_PREDICTION_CURSOR_INVALID") return error(code, 400);
+      if (code === "TWITCH_PREDICTION_OUTCOME_NOT_FOUND" || code === "TWITCH_PREDICTION_INVALID_TRANSITION") return error(code, 409);
+      if (code === "TWITCH_PREDICTION_NOT_FOUND") return error(code, 404);
+      if (code === "TWITCH_PREDICTION_PROVIDER_REJECTED") return error(code, 409);
+      if (code === "TWITCH_PREDICTION_RATE_LIMITED") return error(code, 429);
+      if (code === "TWITCH_REAUTHORIZATION_REQUIRED") return error(code, 401);
+      if (code === "TWITCH_PREDICTION_RESULT_UNCONFIRMED") return error(code, 502);
+      return error(code === "TWITCH_PREDICTION_TIMEOUT" ? code : "TWITCH_PREDICTION_UNAVAILABLE", 502);
+    }
   }
   if (action === "clips") {
     if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);

@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "capturedAt": "2026-12-05",
+  "requirement": "INT-007 / 77.44.7.D — Twitch polls and predictions admin controls",
+  "status": "implementation_locally_verified_release_pending",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "parentCommit": "201186f5df7f0ad7942e531ff150435ab2befa88",
+  "providerContracts": [
+    "https://dev.twitch.tv/docs/api/predictions/",
+    "https://dev.twitch.tv/docs/api/reference/predictions",
+    "https://dev.twitch.tv/docs/api/polls/",
+    "https://dev.twitch.tv/docs/api/reference/polls",
+    "https://dev.twitch.tv/docs/authentication/scopes"
+  ],
+  "implemented": {
+    "admin": "Site-admin-only integration panel actions use exact-origin POSTs and site-owned Twitch connection/broadcaster identity; OAuth tokens stay server-side.",
+    "predictions": {
+      "scope": "channel:manage:predictions",
+      "operations": [
+        "list current/recent predictions with cursor pagination",
+        "create 2–10 outcomes",
+        "lock ACTIVE prediction",
+        "cancel ACTIVE/LOCKED and refund Channel Points",
+        "resolve LOCKED prediction only with an outcome present in the freshly-read Twitch snapshot"
+      ],
+      "limits": {
+        "questionCharacters": 45,
+        "outcomeCharacters": 25,
+        "windowSeconds": [
+          1,
+          1800
+        ]
+      }
+    },
+    "polls": {
+      "scope": "channel:manage:polls",
+      "operations": [
+        "list current/recent polls",
+        "create with optional Channel Points voting",
+        "end with displayed-result or archive action"
+      ]
+    },
+    "safety": [
+      "Strict input and provider-response projection",
+      "broadcaster identity comes from connected account on server",
+      "scope is verified from provider-granted OAuth scopes",
+      "audit records contain operation intent and bounded metadata only",
+      "ambiguous writes are not blindly retried and are locked pending explicit refresh",
+      "provider eligibility refusals are surfaced to admin"
+    ],
+    "storage": "No schema migration, D1 write, R2 operation, new dependency or paid service."
+  },
+  "checks": {
+    "targetedTwitchIntegrationUnitRoutes": "PASS: 23/23 test files (all Twitch, integrations, ownership and tenant-route suites in this run).",
+    "typecheck": "PASS: npm run typecheck on candidate with current-branch imported community modules hydrated from exact parent.",
+    "javascriptSyntax": "PASS: node --check public/admin-integrations.js and tests/browser/admin-integrations.test.js.",
+    "workflowRetention": "PASS: node --test tests/workflow-artifact-retention.test.mjs (1/1).",
+    "browser": "BLOCKED locally: Chromium /usr/bin/chromium exits SIGTRAP after crashpad setsockopt Operation not permitted; browser assertions did not run locally. Exact-SHA GitHub Editor Core is the required browser gate.",
+    "migrationSafetyGate": "PASS: migration remains manual-only; no D1 migration applied.",
+    "wranglerDryRun": "PASS: CI=true WRANGLER_SEND_METRICS=false npm run deploy:safe -- --dry-run; Wrangler 4.130.0 bundled 389 assets, 983.18 KiB / gzip 230.45 KiB, exit 0 and no deployment. EROFS only prevented optional local Wrangler debug-log writing.",
+    "productionD1Preflight": {
+      "database": "sanci9517-db",
+      "mode": "SELECT-only",
+      "statement": "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name LIMIT 100",
+      "result": {
+        "rowsRead": 229,
+        "rowsWritten": 0,
+        "changes": 0,
+        "changedDb": false
+      },
+      "migrationRequired": false
+    },
+    "canonicalPlan": "PENDING exact-SHA GitHub workflow; local c162 worktree is older than branch and lacks unchanged current Editor source fingerprints.",
+    "planContract": "PENDING exact-SHA GitHub workflow; local worktree cannot validate current branch source fingerprints.",
+    "traceability": "Updated current branch crosswalk with implementation/test refs and hashes; exact-SHA canonical and contract validation required after push.",
+    "cloudflareFreeBuildLimit": {
+      "hasReachedBuildMinutesLimit": false,
+      "numericRemainingMinutes": "not returned by Cloudflare API"
+    },
+    "release": "PENDING fast-forward push, exact-SHA CI, Cloudflare Worker 100% traffic/source verification, health check, and public asset hashes."
+  },
+  "currentProductionBaseline": {
+    "deployment": "87f62359-b034-43d5-8f64-7151a47ac94b",
+    "workerVersion": "7491b63e-5f1e-4c45-9f4d-1966c8585265",
+    "trafficPercent": 100,
+    "observedAt": "2026-12-04T19:57:23Z"
+  },
+  "cost": {
+    "newPaidServices": 0,
+    "newDependencies": 0,
+    "estimatedNewCostHuf": 0
+  },
+  "notCertified": [
+    "complete INT-007 integration acceptance",
+    "Twitch authenticated live-call verification for these new prediction/poll operations",
+    "77.44.7.D",
+    "D-06",
+    "full D block",
+    "Visual Editor"
+  ]
+}

@@ -10,7 +10,7 @@
   syncTabOrientation();
   compactTabs.addEventListener("change", syncTabOrientation);
   const labels = {
-    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend, élő adás, élő és VOD-klipkészítés, valamint statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · clips:edit · channel:manage:clips · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
+    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend, élő adás, szavazások, előrejelzések, élő és VOD-klipkészítés, valamint statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · channel:manage:polls · channel:manage:predictions · clips:edit · channel:manage:clips · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
     youtube: { name: "YouTube", icon: "▶", permissions: "Csatorna és tartalom csak olvasásra", value: "youtube.readonly" },
     tiktok: { name: "TikTok", icon: "♪", permissions: "Alap profil; videók csak engedélyezett scope mellett", value: "user.info.basic · opcionális video.list" }
   };
@@ -19,7 +19,7 @@
     denied: "A szolgáltatói engedélyezés megszakadt. Az eddigi kapcsolat változatlan.",
     invalid: "A kapcsolat indítási állapota lejárt vagy érvénytelen. Indíts új csatlakozást.",
     scope: "A platform nem adott meg minden szükséges, csak olvasási jogosultságot. A fiók nem lett elmentve.",
-    "scope-upgrade": "A Twitch fiók csatlakozott. A kívánt statisztikai, élő/VOD-klipkészítési vagy adáskezelési műveletekhez engedélyezd a kért jogosultságokat.",
+    "scope-upgrade": "A Twitch fiók csatlakozott. A kívánt statisztikai, szavazási, előrejelzési, élő/VOD-klipkészítési vagy adáskezelési műveletekhez engedélyezd a kért jogosultságokat.",
     error: "A kapcsolat nem jött létre. Ellenőrizd az alkalmazás beállításait, majd próbáld újra."
   };
   const escapeDate = (value) => {
@@ -118,6 +118,11 @@
         upgrade.href = "/api/integrations/twitch/connect";
         actions.append(upgrade);
       }
+      if (provider === "twitch" && !granted.includes("channel:manage:polls")) {
+        const upgrade = element("a", "action primary", "Twitch-szavazások engedélyezése");
+        upgrade.href = "/api/integrations/twitch/connect";
+        actions.append(upgrade);
+      }
       const validate = element("button", "action", "Kapcsolat ellenőrzése");
       validate.type = "button";
       validate.addEventListener("click", async () => {
@@ -146,6 +151,8 @@
     if (provider === "twitch" && active) {
       renderTwitchSchedule(card, granted.includes("channel:manage:schedule"));
       renderTwitchBroadcast(card, granted.includes("channel:manage:broadcast"));
+      renderTwitchPolls(card, granted.includes("channel:manage:polls"));
+      renderTwitchPredictions(card, granted.includes("channel:manage:predictions"));
       renderTwitchInsights(card, granted.includes("clips:edit"), granted.includes("channel:manage:clips"));
     }
     return card;
@@ -665,6 +672,304 @@
     void loadBroadcast();
   }
 
+  function renderTwitchPolls(card, canManagePolls) {
+    const section = element("section", "twitch-polls");
+    section.setAttribute("aria-labelledby", "twitch-polls-title");
+    const heading = element("h3", "", "Twitch-szavazások");
+    heading.id = "twitch-polls-title";
+    const message = element("p", "poll-status", "Twitch-szavazások betöltése…");
+    message.setAttribute("role", "status"); message.setAttribute("aria-live", "polite");
+    const list = element("div", "poll-list");
+    const reload = element("button", "action", "Twitch-szavazások frissítése"); reload.type = "button";
+    const more = element("button", "action", "Korábbi szavazások betöltése"); more.type = "button"; more.hidden = true;
+    section.append(heading, message);
+    if (!canManagePolls) {
+      message.textContent = "A Twitch-szavazások megtekintéséhez és kezeléséhez channel:manage:polls engedélyezése szükséges.";
+      const reconnect = element("a", "action primary", "Twitch-szavazások engedélyezése"); reconnect.href = "/api/integrations/twitch/connect";
+      section.append(reconnect);
+    }
+
+    const form = element("div", "poll-composer"); form.hidden = !canManagePolls;
+    form.setAttribute("aria-label", "Új Twitch-szavazás");
+    const label = (text, control) => { const wrapper = element("label", "broadcast-label", text); wrapper.append(control); return wrapper; };
+    const title = element("input", "broadcast-title"); title.type = "text"; title.maxLength = 60; title.autocomplete = "off";
+    title.setAttribute("aria-label", "Twitch-szavazás kérdése");
+    const titleLabel = label("Kérdés (legfeljebb 60 karakter)", title);
+    const choices = element("div", "poll-choice-inputs");
+    const makeChoice = (index) => { const input = element("input", "broadcast-title"); input.type = "text"; input.maxLength = 25; input.autocomplete = "off"; input.setAttribute("aria-label", `Twitch-szavazási válasz ${index + 1}`); return input; };
+    choices.append(makeChoice(0), makeChoice(1));
+    const choiceActions = element("div", "poll-actions");
+    const addChoice = element("button", "action", "Válasz hozzáadása"); addChoice.type = "button";
+    const removeChoice = element("button", "action", "Utolsó válasz törlése"); removeChoice.type = "button"; removeChoice.disabled = true;
+    choiceActions.append(addChoice, removeChoice);
+    const duration = element("input", "broadcast-title"); duration.type = "number"; duration.min = "15"; duration.max = "1800"; duration.step = "1"; duration.value = "300";
+    duration.setAttribute("aria-label", "Twitch-szavazás időtartama másodpercben");
+    const durationLabel = label("Időtartam (15–1800 másodperc)", duration);
+    const points = element("input"); points.type = "checkbox"; points.setAttribute("aria-label", "Csatornapontos extra szavazás engedélyezése");
+    const pointsLabel = element("label", "poll-points-toggle"); pointsLabel.append(points, element("span", "", "Többszöri szavazás csatornapontért"));
+    const pointsCost = element("input", "broadcast-title"); pointsCost.type = "number"; pointsCost.min = "1"; pointsCost.max = "100000"; pointsCost.step = "1"; pointsCost.value = "100"; pointsCost.disabled = true;
+    pointsCost.setAttribute("aria-label", "Többletszavazat csatornapontköltsége");
+    const pointsCostLabel = label("Költség egy extra szavazatért", pointsCost);
+    const create = element("button", "action primary", "Szavazás indítása a Twitchen"); create.type = "button";
+    form.append(titleLabel, choices, choiceActions, durationLabel, pointsLabel, pointsCostLabel, create);
+    if (canManagePolls) section.append(form);
+    section.append(reload, more, list);
+    card.append(section);
+
+    let cursor = null, loading = false, writing = false, writeUnknown = false;
+    const known = new Map();
+    const writeControls = () => {
+      create.disabled = loading || writing || writeUnknown || Array.from(known.values()).some(poll => poll.status === "ACTIVE");
+      for (const button of section.querySelectorAll(".poll-end")) button.disabled = loading || writing || writeUnknown;
+      addChoice.disabled = choices.children.length >= 5 || loading || writing || writeUnknown;
+      removeChoice.disabled = choices.children.length <= 2 || loading || writing || writeUnknown;
+      for (const control of form.querySelectorAll("input")) control.disabled = loading || writing || writeUnknown || (control === pointsCost && !points.checked);
+      reload.disabled = loading;
+      more.disabled = loading;
+    };
+    const explain = (cause) => ({
+      TWITCH_POLL_SCOPE_REQUIRED: "A Twitch-kapcsolat nem kapta meg a channel:manage:polls engedélyt.",
+      TWITCH_REAUTHORIZATION_REQUIRED: "A Twitch-kapcsolat lejárt vagy az ellenőrzése nem sikerült. Csatlakozz újra, majd frissíts.",
+      TWITCH_POLL_RATE_LIMITED: "A Twitch korlátozta a kéréseket. Próbáld meg később.",
+      TWITCH_POLL_RESULT_UNCONFIRMED: "A Twitch kérését elküldtük, de az eredmény nem igazolható. Ne indítsd újra; frissítsd a listát az állapot ellenőrzéséhez.",
+      TWITCH_POLL_NOT_ACTIVE: "Ez a szavazás már nem aktív. Frissítsd a listát.",
+      TWITCH_POLL_PROVIDER_REJECTED: "A Twitch elutasította ezt a szavazást. Az adott csatorna jogosultsága vagy funkció-eligibilitása korlátozhatja a műveletet.",
+      TWITCH_POLL_NOT_FOUND: "A Twitch nem találta ezt a szavazást. Frissítsd a listát.",
+      TWITCH_POLL_INVALID_REQUEST: "Ellenőrizd a kérdést, a 2–5 különböző választ és az időtartamot.",
+      TWITCH_POLL_TIMEOUT: "A Twitch nem válaszolt időben. Frissítsd a listát az állapot ellenőrzéséhez.",
+      TWITCH_POLL_UNAVAILABLE: "A Twitch-szavazások most nem érhetők el. Próbáld meg később."
+    }[cause?.message] || "A Twitch-szavazás művelete nem sikerült. Frissítsd az állapotot.");
+    const write = async (path, body, successText) => {
+      writing = true; writeControls();
+      try {
+        const result = await api(path, { method: "POST", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        if (result?.poll?.id) {
+          known.set(result.poll.id, result.poll);
+          renderRows();
+        }
+        message.textContent = successText;
+        await load(false);
+      } catch (cause) {
+        if (cause?.message === "TWITCH_POLL_RESULT_UNCONFIRMED" || cause?.message === "TWITCH_POLL_TIMEOUT" || cause?.message === "TWITCH_POLL_UNAVAILABLE") writeUnknown = true;
+        message.textContent = explain(cause);
+      } finally { writing = false; writeControls(); }
+    };
+    const renderRows = () => {
+      list.replaceChildren();
+      for (const poll of known.values()) {
+        const article = element("article", "poll-entry");
+        const statusText = ({ ACTIVE: "Fut", COMPLETED: "Lezárult", TERMINATED: "Lezárt", ARCHIVED: "Archivált", MODERATED: "Moderált", INVALID: "Érvénytelen" })[poll.status] || "Ismeretlen";
+        const header = element("div", "poll-entry-head"); header.append(element("h4", "", poll.title), element("span", "pill", statusText)); article.append(header);
+        const totalVotes = poll.choices.reduce((sum, choice) => sum + choice.votes + choice.channelPointsVotes, 0);
+        const outcomes = element("ol", "poll-outcomes");
+        for (const choice of poll.choices) {
+          const item = element("li", "poll-outcome");
+          const count = choice.votes + choice.channelPointsVotes;
+          const share = totalVotes ? Math.round(count / totalVotes * 100) : 0;
+          item.append(element("span", "poll-outcome-title", choice.title), element("span", "poll-outcome-count", `${count.toLocaleString("hu-HU")} szavazat · ${share}%`));
+          const progress = element("progress", "poll-progress"); progress.max = Math.max(totalVotes, 1); progress.value = count; progress.setAttribute("aria-label", `${choice.title}: ${share}%`); item.append(progress);
+          outcomes.append(item);
+        }
+        article.append(outcomes);
+        const details = element("p", "card-help", `${poll.duration} mp · ${poll.channelPointsVotingEnabled ? `extra csatornapontos szavazat: ${poll.channelPointsPerVote.toLocaleString("hu-HU")} pont` : "csatornapontos extra szavazás nélkül"}`);
+        article.append(details);
+        if (poll.status === "ACTIVE" && canManagePolls) {
+          const actions = element("div", "poll-actions");
+          for (const [status, text] of [["TERMINATED", "Lezárás és eredmény megjelenítése"], ["ARCHIVED", "Lezárás és archiválás"]]) {
+            const button = element("button", "action poll-end", text); button.type = "button";
+            button.addEventListener("click", async () => {
+              if (!window.confirm(status === "TERMINATED" ? "Lezárod ezt a Twitch-szavazást és megjeleníted az eredményt a chatben?" : "Lezárod és archiválod ezt a Twitch-szavazást? Az eredmény eltűnik a chatből.")) return;
+              await write("/api/integrations/twitch/polls", { action: "end", id: poll.id, status }, status === "TERMINATED" ? "A szavazást lezártuk." : "A szavazást lezártuk és archiváltuk.");
+            });
+            actions.append(button);
+          }
+          article.append(actions);
+        }
+        list.append(article);
+      }
+      writeControls();
+    };
+    const load = async (append = false) => {
+      if (!canManagePolls || loading) return;
+      loading = true; writeControls();
+      if (!append) { cursor = null; message.textContent = "Twitch-szavazások frissítése…"; }
+      try {
+        const query = append && cursor ? `?after=${encodeURIComponent(cursor)}` : "";
+        const result = await api(`/api/integrations/twitch/polls${query}`);
+        if (!Array.isArray(result?.items) || (result.cursor !== null && typeof result.cursor !== "string")) throw new Error("TWITCH_POLL_INVALID_RESPONSE");
+        if (!append) known.clear();
+        for (const item of result.items) {
+          if (!/^[0-9a-f-]{36}$/iu.test(String(item?.id || "")) || !Array.isArray(item?.choices) || item.choices.length < 2 || item.choices.length > 5) continue;
+          known.set(item.id, item);
+        }
+        cursor = result.cursor;
+        more.hidden = !cursor;
+        writeUnknown = false;
+        renderRows();
+        message.textContent = known.size ? `${known.size} Twitch-szavazás betöltve.` : "Még nincs Twitch-szavazás a csatornán.";
+      } catch (cause) {
+        message.textContent = explain(cause);
+      } finally { loading = false; writeControls(); }
+    };
+    addChoice.addEventListener("click", () => { if (choices.children.length < 5) { choices.append(makeChoice(choices.children.length)); writeControls(); } });
+    removeChoice.addEventListener("click", () => { if (choices.children.length > 2) { choices.lastElementChild.remove(); writeControls(); } });
+    points.addEventListener("change", () => { pointsCost.disabled = !points.checked; });
+    create.addEventListener("click", async () => {
+      const entries = Array.from(choices.querySelectorAll("input"), input => ({ title: input.value.trim() }));
+      const durationValue = Number(duration.value), pointsValue = points.checked ? Number(pointsCost.value) : 0;
+      if (!title.value.trim() || entries.length < 2 || entries.some(choice => !choice.title) || !Number.isInteger(durationValue) || durationValue < 15 || durationValue > 1800 ||
+          (points.checked && (!Number.isInteger(pointsValue) || pointsValue < 1 || pointsValue > 100_000))) {
+        message.textContent = explain({ message: "TWITCH_POLL_INVALID_REQUEST" }); return;
+      }
+      await write("/api/integrations/twitch/polls", { action: "create", title: title.value, choices: entries, duration: durationValue, channelPointsVotingEnabled: points.checked, channelPointsPerVote: pointsValue }, "A Twitch-szavazás elindult.");
+    });
+    reload.addEventListener("click", () => load(false));
+    more.addEventListener("click", () => load(true));
+    if (canManagePolls) load(false);
+  }
+
+  function renderTwitchPredictions(card, canManagePredictions) {
+    const section = element("section", "twitch-predictions");
+    section.setAttribute("aria-labelledby", "twitch-predictions-title");
+    const heading = element("h3", "", "Twitch-előrejelzések"); heading.id = "twitch-predictions-title";
+    const message = element("p", "prediction-status", "Twitch-előrejelzések betöltése…");
+    message.setAttribute("role", "status"); message.setAttribute("aria-live", "polite");
+    const list = element("div", "prediction-list");
+    const reload = element("button", "action", "Twitch-előrejelzések frissítése"); reload.type = "button";
+    const more = element("button", "action", "Korábbi előrejelzések betöltése"); more.type = "button"; more.hidden = true;
+    section.append(heading, message);
+    if (!canManagePredictions) {
+      message.textContent = "Az előrejelzések megtekintéséhez és kezeléséhez channel:manage:predictions engedélyezése szükséges.";
+      const reconnect = element("a", "action primary", "Twitch-előrejelzések engedélyezése"); reconnect.href = "/api/integrations/twitch/connect";
+      section.append(reconnect);
+    }
+
+    const form = element("div", "prediction-composer"); form.hidden = !canManagePredictions;
+    form.setAttribute("aria-label", "Új Twitch-előrejelzés");
+    const label = (text, control) => { const wrapper = element("label", "broadcast-label", text); wrapper.append(control); return wrapper; };
+    const title = element("input", "broadcast-title"); title.type = "text"; title.maxLength = 45; title.autocomplete = "off";
+    title.setAttribute("aria-label", "Twitch-előrejelzés kérdése");
+    const outcomes = element("div", "prediction-outcome-inputs");
+    const makeOutcome = index => { const input = element("input", "broadcast-title"); input.type = "text"; input.maxLength = 25; input.autocomplete = "off"; input.setAttribute("aria-label", `Twitch-előrejelzés kimenete ${index + 1}`); return input; };
+    outcomes.append(makeOutcome(0), makeOutcome(1));
+    const outcomeActions = element("div", "prediction-actions");
+    const addOutcome = element("button", "action", "Kimenet hozzáadása"); addOutcome.type = "button";
+    const removeOutcome = element("button", "action", "Utolsó kimenet törlése"); removeOutcome.type = "button"; removeOutcome.disabled = true;
+    outcomeActions.append(addOutcome, removeOutcome);
+    const duration = element("input", "broadcast-title"); duration.type = "number"; duration.min = "1"; duration.max = "1800"; duration.step = "1"; duration.value = "300";
+    duration.setAttribute("aria-label", "Twitch-előrejelzés időtartama másodpercben");
+    const durationLabel = label("Időtartam (1–1800 másodperc)", duration);
+    const create = element("button", "action primary", "Előrejelzés indítása a Twitchen"); create.type = "button";
+    const eligibility = element("p", "card-help", "A Twitch-előrejelzések Affiliate vagy Partner csatornán érhetők el. A kimenetek Channel Points fogadást és nyereményt indítanak.");
+    form.append(label("Kérdés (legfeljebb 45 karakter)", title), outcomes, outcomeActions, durationLabel, eligibility, create);
+    if (canManagePredictions) section.append(form);
+    section.append(reload, more, list);
+    card.append(section);
+
+    let cursor = null, loading = false, writing = false, writeUnknown = false;
+    const known = new Map();
+    const writeControls = () => {
+      create.disabled = loading || writing || writeUnknown || Array.from(known.values()).some(prediction => prediction.status === "ACTIVE");
+      for (const button of section.querySelectorAll(".prediction-end")) button.disabled = loading || writing || writeUnknown;
+      addOutcome.disabled = outcomes.children.length >= 10 || loading || writing || writeUnknown;
+      removeOutcome.disabled = outcomes.children.length <= 2 || loading || writing || writeUnknown;
+      for (const control of form.querySelectorAll("input")) control.disabled = loading || writing || writeUnknown;
+      reload.disabled = loading; more.disabled = loading;
+    };
+    const explain = cause => ({
+      TWITCH_PREDICTION_SCOPE_REQUIRED: "A kapcsolt Twitch-fiók nem kapta meg a channel:manage:predictions engedélyt.",
+      TWITCH_REAUTHORIZATION_REQUIRED: "A Twitch-hozzáférés lejárt vagy újraengedélyezés szükséges. Csatlakozz újra, majd frissíts.",
+      TWITCH_PREDICTION_RATE_LIMITED: "A Twitch korlátozta az előrejelzés kéréseit. Próbáld később.",
+      TWITCH_PREDICTION_RESULT_UNCONFIRMED: "A Twitch-módosítás eredménye nem igazolható. Ne ismételd meg; frissítsd a listát az állapot ellenőrzéséhez.",
+      TWITCH_PREDICTION_INVALID_TRANSITION: "Az előrejelzés Twitch-oldali állapota közben megváltozott. Frissítsd az előrejelzéseket.",
+      TWITCH_PREDICTION_OUTCOME_NOT_FOUND: "A nyertes kimenet már nem található a friss Twitch-állapotban. Frissítsd és válassz újra.",
+      TWITCH_PREDICTION_NOT_FOUND: "A Twitch nem találta ezt az előrejelzést. Frissítsd a listát.",
+      TWITCH_PREDICTION_PROVIDER_REJECTED: "A Twitch elutasította ezt a műveletet. Ellenőrizd a jogosultságot és hogy a csatorna Affiliate vagy Partner-e.",
+      TWITCH_PREDICTION_INVALID_REQUEST: "Ellenőrizd a kérdést, a 2–10 különböző kimenetet és az 1–1800 másodperces időtartamot.",
+      TWITCH_PREDICTION_TIMEOUT: "A Twitch nem válaszolt időben. Frissítsd a listát az állapot ellenőrzéséhez.",
+      TWITCH_PREDICTION_UNAVAILABLE: "A Twitch-előrejelzések most nem érhetők el. Próbáld később."
+    }[cause?.message] || "A Twitch-előrejelzés művelete nem sikerült. Frissítsd az állapotot.");
+    const write = async (body, successText) => {
+      if (writing || writeUnknown) return;
+      writing = true; writeControls();
+      try {
+        const result = await api("/api/integrations/twitch/predictions", { method: "POST", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        if (result?.prediction?.id) { known.set(result.prediction.id, result.prediction); renderRows(); }
+        message.textContent = successText;
+        await load(false);
+      } catch (cause) {
+        if (["TWITCH_PREDICTION_RESULT_UNCONFIRMED", "TWITCH_PREDICTION_TIMEOUT", "TWITCH_PREDICTION_UNAVAILABLE"].includes(cause?.message) || cause instanceof TypeError) writeUnknown = true;
+        message.textContent = explain(cause);
+      } finally { writing = false; writeControls(); }
+    };
+    const renderRows = () => {
+      list.replaceChildren();
+      for (const prediction of known.values()) {
+        const article = element("article", "prediction-entry");
+        const statusText = ({ ACTIVE: "Fogadás nyitva", LOCKED: "Fogadás lezárva", RESOLVED: "Eredmény kihirdetve", CANCELED: "Visszatérítve" })[prediction.status] || "Ismeretlen";
+        const header = element("div", "prediction-entry-head"); header.append(element("h4", "", prediction.title), element("span", "pill", statusText)); article.append(header);
+        const results = element("ol", "prediction-outcomes");
+        for (const outcome of prediction.outcomes) {
+          const item = element("li", "prediction-outcome");
+          const winning = prediction.winningOutcomeId === outcome.id;
+          item.append(element("span", "prediction-outcome-title", `${outcome.title}${winning ? " · Nyertes" : ""}`));
+          item.append(element("span", "prediction-outcome-count", `${Number(outcome.users).toLocaleString("hu-HU")} résztvevő · ${Number(outcome.channelPoints).toLocaleString("hu-HU")} pont`));
+          if (prediction.status === "LOCKED" && canManagePredictions) {
+            const resolve = element("button", "action prediction-end", `${outcome.title} nyertesként kijelölése`); resolve.type = "button";
+            resolve.addEventListener("click", async () => {
+              if (!window.confirm(`A Twitch a kiválasztott kimenethez rendeli a nyertes pontokat. Eredmény: „${outcome.title}”. Biztosan kihirdeted?`)) return;
+              await write({ action: "end", id: prediction.id, status: "RESOLVED", winningOutcomeId: outcome.id }, "Az előrejelzés eredményét kihirdettük.");
+            });
+            item.append(resolve);
+          }
+          results.append(item);
+        }
+        article.append(results, element("p", "card-help", `Időtartam: ${prediction.window} mp${prediction.lockedAt ? ` · lezárva: ${escapeDate(prediction.lockedAt).replace(/^Utoljára ellenőrizve: /, "")}` : ""}`));
+        if (canManagePredictions && prediction.status === "ACTIVE") {
+          const actions = element("div", "prediction-actions");
+          const lock = element("button", "action prediction-end", "Fogadások lezárása"); lock.type = "button";
+          lock.addEventListener("click", async () => { if (window.confirm("Lezárod a fogadásokat? Később nyertest kell választanod, vagy visszatérítheted a pontokat.")) await write({ action: "end", id: prediction.id, status: "LOCKED" }, "A fogadások lezárultak; a nyertes kijelöléséhez válaszd ki az eredményt."); });
+          const cancel = element("button", "action danger prediction-end", "Előrejelzés megszakítása és visszatérítés"); cancel.type = "button";
+          cancel.addEventListener("click", async () => { if (window.confirm("Megszakítod az előrejelzést? A Twitch visszatéríti a résztvevők Channel Points pontjait.")) await write({ action: "end", id: prediction.id, status: "CANCELED" }, "Az előrejelzést megszakítottuk és a Twitch visszatéríti a pontokat."); });
+          actions.append(lock, cancel); article.append(actions);
+        } else if (canManagePredictions && prediction.status === "LOCKED") {
+          const cancel = element("button", "action danger prediction-end", "Megszakítás és visszatérítés"); cancel.type = "button";
+          cancel.addEventListener("click", async () => { if (window.confirm("Megszakítod az előrejelzést? A Twitch visszatéríti a pontokat.")) await write({ action: "end", id: prediction.id, status: "CANCELED" }, "Az előrejelzést megszakítottuk és a Twitch visszatéríti a pontokat."); });
+          article.append(cancel);
+        }
+        list.append(article);
+      }
+      writeControls();
+    };
+    const load = async (append = false) => {
+      if (!canManagePredictions || loading) return;
+      loading = true; writeControls();
+      if (!append) { cursor = null; message.textContent = "Twitch-előrejelzések frissítése…"; }
+      try {
+        const query = append && cursor ? `?after=${encodeURIComponent(cursor)}` : "";
+        const result = await api(`/api/integrations/twitch/predictions${query}`);
+        if (!Array.isArray(result?.items) || (result.cursor !== null && typeof result.cursor !== "string")) throw new Error("TWITCH_PREDICTION_INVALID_RESPONSE");
+        if (!append) known.clear();
+        for (const item of result.items) if (/^[0-9a-f-]{36}$/iu.test(String(item?.id || "")) && Array.isArray(item?.outcomes) && item.outcomes.length >= 2 && item.outcomes.length <= 10) known.set(item.id, item);
+        cursor = result.cursor; more.hidden = !cursor; writeUnknown = false; renderRows();
+        message.textContent = known.size ? `${known.size} Twitch-előrejelzés betöltve.` : "Még nincs Twitch-előrejelzés a csatornán.";
+      } catch (cause) { message.textContent = explain(cause); }
+      finally { loading = false; writeControls(); }
+    };
+    addOutcome.addEventListener("click", () => { if (outcomes.children.length < 10) { outcomes.append(makeOutcome(outcomes.children.length)); writeControls(); } });
+    removeOutcome.addEventListener("click", () => { if (outcomes.children.length > 2) { outcomes.lastElementChild.remove(); writeControls(); } });
+    create.addEventListener("click", async () => {
+      const rows = Array.from(outcomes.querySelectorAll("input"), input => ({ title: input.value.trim() }));
+      const windowSeconds = Number(duration.value);
+      if (!title.value.trim() || rows.length < 2 || rows.some(outcome => !outcome.title) || !Number.isInteger(windowSeconds) || windowSeconds < 1 || windowSeconds > 1800) {
+        message.textContent = explain({ message: "TWITCH_PREDICTION_INVALID_REQUEST" }); return;
+      }
+      await write({ action: "create", title: title.value, outcomes: rows, window: windowSeconds }, "A Twitch-előrejelzés elindult.");
+    });
+    reload.addEventListener("click", () => load(false)); more.addEventListener("click", () => load(true));
+    if (canManagePredictions) load(false);
+  }
+
   function renderTwitchInsights(card, canCreateClips, canCreateVodClips) {
     const section = element("section", "twitch-insights");
     section.setAttribute("aria-labelledby", "twitch-insights-title");
@@ -1121,7 +1426,7 @@
       if (params.get("provider") === "twitch" && params.get("status") === "connected") {
         const twitch = list.find((item) => item.provider === "twitch");
         const scopes = Array.isArray(twitch?.connection?.scopes) ? twitch.connection.scopes : [];
-        showNotice(scopes.includes("channel:manage:broadcast") && scopes.includes("clips:edit") && scopes.includes("moderator:read:followers") && scopes.includes("channel:read:subscriptions") && scopes.includes("channel:read:goals") ? messages.connected : messages["scope-upgrade"]);
+        showNotice(scopes.includes("channel:manage:broadcast") && scopes.includes("channel:manage:polls") && scopes.includes("clips:edit") && scopes.includes("moderator:read:followers") && scopes.includes("channel:read:subscriptions") && scopes.includes("channel:read:goals") ? messages.connected : messages["scope-upgrade"]);
       }
       status.textContent = list.length ? "A kapcsolatok szerveroldali állapot alapján jelennek meg. A tokenértékeket a felület nem kapja meg." : "Nem érkezett provider státusz.";
     } catch (error) {
