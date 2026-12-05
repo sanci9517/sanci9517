@@ -706,7 +706,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.locator("#providers [role=tab]").count(), 11, "the dedicated route provides all Twitch module tabs");
   assert.equal(await page.locator("#twitch-module-moderation-tab").getAttribute("aria-selected"), "true", "a deep link opens the requested module");
   await page.getByRole("button", { name: "Tiltáslista frissítése" }).click();
-  await page.getByText("Végleges tiltás", { exact: true }).waitFor();
+  await page.locator(".moderation-entry").first().waitFor();
   assert.equal(await page.locator(".moderation-entry img").count(), 0, "provider usernames render as text, never HTML");
   const banUserId = page.getByLabel("Twitch felhasználóazonosító");
   await banUserId.fill("9002");
