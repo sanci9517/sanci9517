@@ -734,7 +734,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.evaluate(() => window.__channelRoleCalls.some(call => call.query.includes("kind=moderators")) && window.__channelRoleCalls.some(call => call.query.includes("kind=vips"))), true);
   await page.locator("#twitch-module-chat-tab").click();
   await page.getByText(/chatlista nem bizonyít nézést vagy nézési időt/u).waitFor();
-  assert.match(await page.locator("#twitch-module-chat-panel").innerText(), /még nincsenek bekötve/u, "unfinished IRC, EventSub and bot features are not presented as implemented");
+  assert.match(await page.locator("#twitch-module-chat-panel").innerText(), /bejövő üzenetek, EventSub, automatizált chatbotparancsok és időzítők továbbra is fejlesztendők/u, "unfinished IRC, EventSub and bot features are not presented as implemented");
   await page.locator("#twitch-module-stream-tab").click();
   await page.locator("#twitch-module-chat-tab").click();
   await page.goBack();
