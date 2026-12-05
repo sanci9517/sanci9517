@@ -1,5 +1,7 @@
 # SANCI: három natív Visual Editor próbasablon
 
+**2026-12-05, Sablonválasztó-bekötés:** a natív csomag már ugyanazt a forrást használja, mint az Új oldal → Sablonválasztó → SANCI márka menü. Az alábbi próbaállapot a bekötés előtti körre vonatkozik. A közös katalógus nem mutatja ezeket másik webhelyen; a három opció új, nem publikált oldalt hoz létre egy külön sluggal.
+
 **Tervhivatkozás:** 76.06.A / WEB-001 / EDT-001, 003, 028. Ez kipróbált, leválasztott sabloncsomag, nem új terv és nem kiadás. Alap: `4b83a43c69787e3a5c73bb9440c90b3735a80107`.
 
 | Sablon | Mi szerkeszthető? | Mi adja az aktuális adatot? |
@@ -34,3 +36,7 @@ A generált JSON az Admin oldal-létrehozó API meglévő formátuma. A db- és 
 Mindhárom modell átment a tényleges Worker/D1 útvonalakon: jogosulatlan és más site-ra címzett létrehozás elutasítva, új piszkozat, mentés és visszatöltés, az előnézet hitelesített/noindex, a mentés nem publikál, külön publikálás és visszavonás. A Chromium az Adminban módosította a főcímet, mentette, visszatöltötte és megnyitotta a privát előnézetben, majd a publikus helyi renderen 1440 és 390 képponton ellenőrizte a kártyák helyét, a logó betöltését és a vízszintes kilógás hiányát. A meglévő SANCI kezdőlap érintetlen maradt. Nincs új költség.
 
 Az integrációs átvétel sorrendje: közös sablonválasztóba bekötés a jelenleg futó Editor-munka végleges szerződésével; egy izolált példány privát előnézete; a natív márkakeret és a további oldalak átültetése; végül az eredeti címek átállítása csak paritáspróba és visszaállítási terv után. Ilyenkor előbb a cserélni kívánt tartalmat kell ellenőrizni, nem átírni a meglévő fix útvonalak tulajdonosát.
+
+### Sablonválasztó ellenőrzése
+
+Célzott Chromium-próba a tényleges Admin útvonalon és lokális D1-en: a SANCI márka szűrő pontosan három sablont ad; mindhárom új piszkozatként létrehozható; a kitöltött tartalom azonnal látható; mentés után a publikus URL nem elérhető; az Admin Előnézete, a későbbi külön helyi publikálás, valamint a 1440/390 px megjelenés ellenőrizve. A közös sablonválasztó regressziós próbája és a más webhelyekre vonatkozó negatív teszt is sikeres. A produkciós kiadás csak az Admin választóját bővíti: nem hoz létre éles oldalt, nem migrál adatot, nem módosítja a publikus útvonalakat vagy az integrációkat.

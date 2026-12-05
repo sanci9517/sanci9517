@@ -40,8 +40,8 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const recoveryVersion='20261205-brand-authoring-v1';
   const editorEntryVersion='20261203-editor-pro-authoring-v1';
   const editorScriptVersion='20261205-brand-authoring-v1';
-  const editorAppToken='20261205-brand-authoring-v1';
-  const editorDocumentAppToken='20261205-brand-authoring-v1';
+  const editorAppToken='20261205-brand-authoring-v1-sanci-native-kit-v1';
+  const editorDocumentAppToken='20261205-brand-authoring-v1-sanci-native-kit-v1';
   const formInspectorVersion='20261202-editor-advanced-v1';
   const authoredContentVersion='20261205-brand-authoring-v1';
   const authoredContentSourceVersion='20261203-integrations-tiktok-player-v1';
@@ -76,7 +76,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   assert.match(app,/core\/node-clipboard\.js\?v=20261203-editor-save-workspace-v1/,'the Editor entry must request the cross-page site-scope policy');
   assert.match(commands,/node-clipboard\.js\?v=20261203-editor-save-workspace-v1/,'the command engine must request the same clipboard policy');
   assert.match(nodeClipboard,/same site scope|same-site|site-scoped/u,'the clipboard source documents the tenant boundary');
-  assert.match(app,new RegExp(`core/editor-templates\\.js\\?v=${editorAppToken}`),'templates must use the node-count validation contract');
+  assert.match(app,new RegExp(`core/editor-templates\\.js\\?v=20261205-sanci-native-kit-v1`),'templates must use the node-count validation contract');
   for(const path of ['core/state.js','core/commands.js','core/editor-templates.js']){const source=await readFile(resolve(root,path),'utf8');assert.match(source,new RegExp(`validation\\.js\\?v=${editorScriptVersion}`),`${path} must load the refreshed validator`)}
   assert.match(app,/core\/responsive\.js\?v=20261203-editor-components-responsive-v2/,
     'the versioned entry script must request the responsive resolver cache key');
@@ -160,7 +160,7 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const domIdVersion='20261125-d06-authored-carousel-slide-semantics-v1';
   const editorEntryVersion='20261203-editor-pro-authoring-v1';
   const editorScriptVersion='20261205-brand-authoring-v1';
-  const editorAppToken='20261205-brand-authoring-v1';
+  const editorAppToken='20261205-brand-authoring-v1-sanci-native-kit-v1';
   const mediaPlaybackVersion='20261203-editor-components-responsive-v2';
   const publicRendererVersion='20261205-brand-authoring-v1';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionCssVersion}`));
@@ -226,7 +226,7 @@ test('save recovery, account viewport, mobile workspace and motion share the exa
  for(const asset of ['ui/shell.js','mobile-workspace.css'])assert.ok(html.includes(asset+'?v='+unchangedToken),asset);
  for(const asset of ['persistence-recovery.js','viewport-width.js','node-clipboard.js'])assert.ok(app.includes(asset+'?v='+unchangedToken),asset);
  for(const asset of ['richtext-table-operations.js','canvas-resize-geometry.js'])assert.ok(app.includes(asset+'?v='+token),asset);
- for(const asset of ['editor-templates.js','local-draft-recovery.js','property-controls.js'])assert.ok(app.includes(asset+'?v=20261205-brand-authoring-v1'),asset);
+ for(const asset of ['local-draft-recovery.js','property-controls.js'])assert.ok(app.includes(asset+'?v=20261205-brand-authoring-v1'),asset);
  assert.ok(templates.includes('template-catalog.js?v='+token));
  assert.ok(commands.includes('node-clipboard.js?v='+unchangedToken));
  assert.ok(renderer.includes('authored-content.js?v='+authoredContentSourceVersion));
@@ -277,4 +277,12 @@ test('brand authoring shares the new cache keys from both runtime entrypoints',a
   const source=await readFile(resolve(root,path),'utf8');
   for(const name of deps)assert.ok(source.includes(name+'?v='+token),path+' -> '+name);
  }
+});
+
+test('SANCI picker uses one versioned native template source and site-scoped selection',async()=>{
+ const [html,app,templates]=await Promise.all(['index.html','app.js','core/editor-templates.js'].map(file=>readFile(resolve(root,file),'utf8')));
+ assert.ok(html.includes('app.js?v=20261205-brand-authoring-v1-sanci-native-kit-v1"'));
+ assert.ok(app.includes('core/editor-templates.js?v=20261205-sanci-native-kit-v1'));
+ assert.ok(templates.includes('sanci-native-templates.js?v=20261205-sanci-native-kit-v1'));
+ assert.ok(app.includes('...pageStartScope()'));
 });

@@ -178,7 +178,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.equal(body.document.activePageId, body.id);
   assert.equal(new Set(nodeIds).size, nodeIds.length);
   assert.equal(page.status, 'draft');
-  assert.equal(body.isPublished, undefined, 'create API defaults new pages to draft; UI does not request publication');
+  assert.equal(body.isPublished, false, 'UI explicitly requests a draft, never publication');
   assert.equal(pages.get(body.id).isPublished, false);
   assert.equal(editorWrites.length, 0, 'creating a template draft does not call Save or Publish');
   assert.equal(JSON.stringify(documents.get(originalId)), originalPublishedBytes, 'the existing live page was not changed');

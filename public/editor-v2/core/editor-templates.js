@@ -2,6 +2,7 @@ import { SCHEMA_VERSION, createDocument, createNode, createPage, NODE_TYPES } fr
 import { assertValidEditorDocument } from './validation.js?v=20261205-brand-authoring-v1';
 import { EDITOR_TEMPLATE_CATALOG as TEMPLATES } from './design-system/template-catalog.js?v=20261203-editor-pro-authoring-v1';
 
+import { SANCI_TEMPLATE_CATALOG, SANCI_TEMPLATE_SITE, instantiateSanciTemplate } from './sanci-native-templates.js?v=20261205-sanci-native-kit-v1';
 import { instantiateEditorBlock } from './editor-blocks.js?v=20261205-brand-authoring-v1';
 
 const TEMPLATE_BY_ID = new Map(TEMPLATES.map(template => [template.id, template]));
@@ -9,23 +10,25 @@ const TEMPLATE_NODE_TYPES = new Set([NODE_TYPES.SECTION, NODE_TYPES.CONTAINER, N
 
 // Accent-insensitive multiword search, matching the existing palette convention.
 const fold = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('hu-HU').trim();
-export function filterEditorTemplates(query = '', category = 'all') {
+export function filterEditorTemplates(query = '', category = 'all', {siteId} = {}) {
   const tokens = fold(query).split(/\s+/).filter(Boolean);
-  return listEditorTemplates().filter(template => {
+  return listEditorTemplates({siteId}).filter(template => {
     if (category !== 'all' && template.category !== category) return false;
     const haystack = fold([template.label, template.description, ...template.preview].join(' '));
     return tokens.every(token => haystack.includes(token));
   });
 }
 
-export function listEditorTemplates() {
-  return TEMPLATES.map(({ id, version, schemaVersion, label, description, preview, blocks }) => ({
+export function listEditorTemplates({siteId}={}) {
+  const shared=TEMPLATES.map(({ id, version, schemaVersion, label, description, preview, blocks }) => ({
     id, version, schemaVersion, label, description, preview: [...preview], category: Array.isArray(blocks) ? "full" : "starter", sectionCount: Array.isArray(blocks) ? blocks.length : null
   }));
+  return siteId===SANCI_TEMPLATE_SITE ? [...shared,...SANCI_TEMPLATE_CATALOG.map(({key,...item})=>({...item,preview:[...item.preview]}))] : shared;
 }
 
-export function instantiateEditorTemplate(templateId, { id, title, slug } = {}) {
-  const template = TEMPLATE_BY_ID.get(templateId);
+export function instantiateEditorTemplate(templateId, { id, title, slug, siteId } = {}) {
+  const sanci = siteId===SANCI_TEMPLATE_SITE ? SANCI_TEMPLATE_CATALOG.find(item=>item.id===templateId) : null;
+  const template = sanci ?? TEMPLATE_BY_ID.get(templateId);
   if (!template) throw new Error('Ismeretlen vagy nem támogatott sablon.');
   if (template.version !== 1 || template.schemaVersion !== SCHEMA_VERSION) throw new Error('A sablon verziója nem kompatibilis ezzel az Editorral.');
   const cleanTitle = typeof title === 'string' ? title.trim() : '';
@@ -33,6 +36,7 @@ export function instantiateEditorTemplate(templateId, { id, title, slug } = {}) 
   if (!cleanTitle || cleanTitle.length > 160) throw new Error('Az oldal neve 1–160 karakter legyen.');
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(cleanSlug) || cleanSlug.length > 80) throw new Error('A slug csak kisbetűt, számot és kötőjelet tartalmazhat.');
 
+  if (sanci) return instantiateSanciTemplate(sanci.key,{id,title:cleanTitle,slug:cleanSlug});
   const page = createPage({ id, name: cleanTitle, slug: cleanSlug });
   page.settings.templateId = template.id;
   const document = createDocument(page, { modern: true });

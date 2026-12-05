@@ -114,3 +114,22 @@ test('template discovery is accent-insensitive, tokenized, category-scoped and d
   assert.deepEqual(filterEditorTemplates('','invalid'),[]);
   assert.equal(filterEditorTemplates().length,12);
 });
+
+test('SANCI templates are listed and instantiated only for the SANCI site scope',()=>{
+ const scope={siteId:'site-default'};
+ const entries=filterEditorTemplates('', 'sanci', scope);
+ assert.deepEqual(entries.map(item=>item.id),['sanci-native-home','sanci-native-about','sanci-native-schedule']);
+ assert.deepEqual(filterEditorTemplates('adasrend','sanci',scope).map(item=>item.id),['sanci-native-schedule']);
+ for(const other of [{}, {siteId:'not-sanci'},{siteId:'site-default '}]){
+  assert.deepEqual(filterEditorTemplates('', 'sanci', other),[]);
+  assert.throws(()=>instantiateEditorTemplate('sanci-native-home',{...other,title:'Másik oldal',slug:'masik-oldal'}));
+ }
+ for(const entry of entries){
+  const doc=instantiateEditorTemplate(entry.id,{...scope,title:'Próbaoldal',slug:'probaoldal'});
+  const page=doc.pages[doc.activePageId];
+  assert.equal(page.settings.templateId,entry.id);
+  assert.equal(page.status,'draft');
+  assert.equal(page.nodes[page.rootId].children.length,entry.sectionCount);
+  validatePageForPublication(page);
+ }
+});

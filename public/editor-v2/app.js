@@ -4,7 +4,7 @@ import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './cor
 import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261205-layer-drop-v3';
 import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261205-brand-authoring-v1';
 import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261205-brand-authoring-v1';
-import {instantiateEditorTemplate,listEditorTemplates,filterEditorTemplates} from './core/editor-templates.js?v=20261205-brand-authoring-v1';
+import {instantiateEditorTemplate,listEditorTemplates,filterEditorTemplates} from './core/editor-templates.js?v=20261205-sanci-native-kit-v1';
 import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261205-brand-authoring-v1';
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
 import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261205-brand-authoring-v1';
@@ -3415,10 +3415,11 @@ async function rollbackToRevision(version){
  }catch(e){finishPersistence(rollbackState);if(state===rollbackState)showWriteRecovery(e,current.id,'rollback')}
 }
 function pageSlugFromTitle(value){return String(value||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80).replace(/-+$/g,'')}
+function pageStartScope(){return {siteId:state?.document?.siteId}}
 function syncPageStartFilter(){
   const cards=$('#newPageTemplates'),search=$('#newPageTemplateSearch'),category=$('#newPageTemplateCategory');
   if(!cards||!search||!category)return;
-  const matching=new Set(filterEditorTemplates(search.value,category.value).map(item=>item.id));
+  const matching=new Set(filterEditorTemplates(search.value,category.value,pageStartScope()).map(item=>item.id));
   const buttons=[...cards.querySelectorAll('[data-template-id]')];
   const visible=buttons.filter(card=>matching.has(card.dataset.templateId));
   const selectedVisible=visible.some(card=>card.dataset.templateId===pageStartTemplate);
@@ -3436,7 +3437,7 @@ function syncPageStartFilter(){
 }
 function renderPageStartTemplate(templateId=pageStartTemplate){
   if(pageCreateBusy)return false;
-  const template=listEditorTemplates().find(item=>item.id===templateId);if(!template)return false;
+  const template=listEditorTemplates(pageStartScope()).find(item=>item.id===templateId);if(!template)return false;
   pageStartTemplate=template.id;
   const cards=$('#newPageTemplates'),preview=$('#newPagePreviewContent'),title=$('#newPagePreviewTitle');if(!cards||!preview||!title)return false;
   for(const card of cards.querySelectorAll('[data-template-id]')){const selected=card.dataset.templateId===template.id;card.setAttribute('aria-checked',String(selected));card.tabIndex=selected?0:-1}
@@ -3445,12 +3446,19 @@ function renderPageStartTemplate(templateId=pageStartTemplate){
   syncPageStartFilter();
   return true;
 }
-function initializePageStartDialog(){
-  const cards=$('#newPageTemplates');if(!cards)return;
-  cards.replaceChildren();for(const template of listEditorTemplates()){
+function renderPageStartCards(){
+  const cards=$('#newPageTemplates'),category=$('#newPageTemplateCategory');if(!cards||!category)return;
+  const templates=listEditorTemplates(pageStartScope());
+  const brandOption=category.querySelector('option[value="sanci"]');
+  if(templates.some(item=>item.category==='sanci')){if(!brandOption)category.add(new Option('SANCI márka','sanci'))}else brandOption?.remove();
+  cards.replaceChildren();for(const template of templates){
     const card=document.createElement('button');card.type='button';card.className='new-page-template';card.dataset.templateId=template.id;card.setAttribute('role','radio');card.setAttribute('aria-checked','false');card.tabIndex=-1;
     const name=document.createElement('strong');name.textContent=template.label;const description=document.createElement('span');description.textContent=template.description;const version=document.createElement('small');version.textContent=`Sablon ${template.version} · ${template.sectionCount===null?"Egyszerű indítás":template.sectionCount+" szekció"}`;card.append(name,description,version);card.onclick=()=>renderPageStartTemplate(template.id);cards.append(card);
   }
+ }
+function initializePageStartDialog(){
+  const cards=$('#newPageTemplates');if(!cards)return;
+  renderPageStartCards();
   cards.onkeydown=event=>{if(!['ArrowRight','ArrowDown','ArrowLeft','ArrowUp'].includes(event.key))return;const items=[...cards.querySelectorAll('[role="radio"]:not([hidden]):not(:disabled)')];if(!items.length)return;event.preventDefault();const current=Math.max(0,items.indexOf(document.activeElement)),step=['ArrowRight','ArrowDown'].includes(event.key)?1:-1,next=(current+step+items.length)%items.length;items[next].focus();items[next].click()};
   $('#newPageTemplateSearch').oninput=syncPageStartFilter;$('#newPageTemplateCategory').onchange=syncPageStartFilter;
   renderPageStartTemplate('blank-page');
@@ -3458,7 +3466,7 @@ function initializePageStartDialog(){
   title.oninput=()=>{if(slug.dataset.touched!=='true')slug.value=pageSlugFromTitle(title.value)};slug.oninput=()=>{slug.dataset.touched='true';slug.value=slug.value.toLowerCase()};
   const close=()=>{if(!pageCreateBusy)dialog?.close()};dialog?.addEventListener('cancel',event=>{if(pageCreateBusy)event.preventDefault()});$('#cancelNewPage')?.addEventListener('click',close);$('#cancelNewPageClose')?.addEventListener('click',close);
   form?.addEventListener('submit',async event=>{
-    event.preventDefault();if(pageCreateBusy||!filterEditorTemplates($('#newPageTemplateSearch').value,$('#newPageTemplateCategory').value).some(item=>item.id===pageStartTemplate))return;
+    event.preventDefault();if(pageCreateBusy||!filterEditorTemplates($('#newPageTemplateSearch').value,$('#newPageTemplateCategory').value,pageStartScope()).some(item=>item.id===pageStartTemplate))return;
     const cleanTitle=title.value.trim(),cleanSlug=slug.value.trim().toLowerCase(),error=$('#newPageError'),button=$('#createNewPage');error.hidden=true;error.textContent='';
     if(!cleanTitle||cleanTitle.length>160){error.textContent='Az oldal neve 1–160 karakter legyen.';error.hidden=false;title.focus();return}
     if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(cleanSlug)||cleanSlug.length>80){error.textContent='A slug kisbetűt, számot és egyes kötőjeleket tartalmazhat.';error.hidden=false;slug.focus();return}
@@ -3467,15 +3475,15 @@ function initializePageStartDialog(){
     if(state?.persistence?.dirty){error.textContent='Előbb mentsd az aktuális módosításokat. A helyi változtatások megmaradnak.';error.hidden=false;return}
     let createdId=null;pageCreateBusy=true;syncPageStartFilter();button.disabled=true;title.disabled=true;slug.disabled=true;cards.setAttribute('aria-busy','true');$('#newPageTemplateStatus').textContent='A sablon előkészítése…';
     try{
-      const document=instantiateEditorTemplate(pageStartTemplate,{title:cleanTitle,slug:cleanSlug});const id=document.activePageId;
-      const result=await api('/api/admin/pages',{method:'POST',body:JSON.stringify({id,title:cleanTitle,slug:cleanSlug,description:'',document})});
+      const document=instantiateEditorTemplate(pageStartTemplate,{title:cleanTitle,slug:cleanSlug,...pageStartScope()});const id=document.activePageId;
+      const result=await api('/api/admin/pages',{method:'POST',body:JSON.stringify({id,title:cleanTitle,slug:cleanSlug,description:document.pages[id].metadata.description||'',isPublished:false,document})});
       if(result?.data?.id!==id||result?.data?.isPublished===true)throw new Error('A szerver nem igazolta vissza az új piszkozatot. Ellenőrizd az oldallistát, mielőtt újra próbálkozol.');
       createdId=id;dialog.close();setStatus('Új oldal piszkozatként létrehozva');await loadPages();await loadPage(id);setStatus('Új piszkozat megnyitva — mentés és publikálás külön történik.');
     }catch(e){if(createdId){setStatus('A piszkozat létrejött, de nem sikerült automatikusan megnyitni. Frissítsd az oldallistát.');try{await loadPages()}catch{}}else{error.textContent=e instanceof Error?e.message:String(e);error.hidden=false;$('#newPageTemplateStatus').textContent='A létrehozás nem sikerült. A kiválasztott sablon és az űrlap adatai megmaradtak.';}}
     finally{pageCreateBusy=false;title.disabled=false;slug.disabled=false;cards.removeAttribute('aria-busy');syncPageStartFilter()}
   });
 }
-async function createNew(){if(pageCreateBusy||persistenceBlocked()){setStatus(persistenceStatus());return}if(!flushLayerRename()||flushRichTextDraft?.()===false)return;if(state?.persistence?.saving){setStatus('Várd meg az aktuális mentés végét az új oldalhoz.');return}if(state?.persistence?.dirty){setStatus('Előbb mentsd az aktuális módosításokat; a helyi munka megmarad.');return}const dialog=$('#newPageDialog');if(!dialog)return;pageStartTemplate='blank-page';$('#newPageTemplateSearch').value='';$('#newPageTemplateCategory').value='all';$('#newPageName').value='Új oldal';$('#newPageSlug').value='uj-oldal';$('#newPageSlug').dataset.touched='false';$('#newPageError').hidden=true;renderPageStartTemplate('blank-page');if(!dialog.open)dialog.showModal();$('#newPageName').focus()}
+async function createNew(){if(pageCreateBusy||persistenceBlocked()){setStatus(persistenceStatus());return}if(!flushLayerRename()||flushRichTextDraft?.()===false)return;if(state?.persistence?.saving){setStatus('Várd meg az aktuális mentés végét az új oldalhoz.');return}if(state?.persistence?.dirty){setStatus('Előbb mentsd az aktuális módosításokat; a helyi munka megmarad.');return}const dialog=$('#newPageDialog');if(!dialog)return;renderPageStartCards();pageStartTemplate='blank-page';$('#newPageTemplateSearch').value='';$('#newPageTemplateCategory').value='all';$('#newPageName').value='Új oldal';$('#newPageSlug').value='uj-oldal';$('#newPageSlug').dataset.touched='false';$('#newPageError').hidden=true;renderPageStartTemplate('blank-page');if(!dialog.open)dialog.showModal();$('#newPageName').focus()}
 function commitActiveInspectorControl(){
   const input=document.activeElement;if(!state||!input||!inspector.contains(input)||!input.matches('input,textarea,select'))return true;
   if(typeof input.onchange==='function'&&input.dataset.focusValue!==String(input.type==='checkbox'?input.checked:input.value)){

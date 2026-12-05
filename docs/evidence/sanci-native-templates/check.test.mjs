@@ -134,8 +134,8 @@ test('real local Worker + D1: draft import, admin persistence, private preview, 
  assert.equal(await (await hit('/',undefined,{admin:false})).text(),oldBrand);
  await t.test('Chromium: Admin Inspector edit, separate Save and Publish, desktop and mobile public render',{skip:!process.env.CHROMIUM_PATH},async bt=>{
   const {chromium}=await import('playwright');
-  const draft=buildDraft('home',{slug:'sanci-sablon-bongeszo'});
-  await json('/api/admin/pages',draft);
+  const initialPage=buildDraft('about',{slug:'sanci-sablon-kiindulas'});
+  await json('/api/admin/pages',initialPage);
   const local=createServer(async(req,res)=>{
    try{
     // Local fixtures only. Do not copy clients' cookies, headers or URLs to a
@@ -160,12 +160,31 @@ test('real local Worker + D1: draft import, admin persistence, private preview, 
   const mobile=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,deviceScaleFactor:1});
   for(const tab of [editor,desktop,mobile])tab.setDefaultTimeout(15000);
   const errors=[]; for(const tab of [editor,desktop,mobile])tab.on('pageerror',e=>errors.push(e.message));
+  await editor.goto(base+'/admin/editor?pageId='+initialPage.id);
+  const canvas=editor.locator('#canvas');
+  await canvas.locator('.node-content').getByText('Szia, Sanci vagyok!',{exact:true}).waitFor();
+  const names=[['about','Szia, Sanci vagyok!'],['schedule','Mikor találkozunk?'],['home','Egy kör még.']];
+  let draft;
+  for(const [key,headline] of names){
+   await editor.locator('#newPage').click();
+   await editor.locator('#newPageTemplateCategory').selectOption('sanci');
+   assert.equal(await editor.locator('#newPageTemplates [role=radio]:visible').count(),3);
+   await editor.locator(`[data-template-id="sanci-native-${key}"]`).click();
+   await editor.locator('#newPageName').fill('SANCI Próba '+key);
+   const request=editor.waitForRequest(r=>r.method()==='POST'&&new URL(r.url()).pathname==='/api/admin/pages');
+   await editor.locator('#createNewPage').click();
+   draft=(await request).postDataJSON();
+   assert.equal(draft.isPublished,false);
+   await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Új piszkozat'));
+   await canvas.locator('.node-content').getByText(headline,{exact:true}).waitFor();
+   const created=(await json('/api/admin/editor?pageId='+draft.id)).page;
+   assert.equal(created.document.pages[draft.id].settings.templateId,'sanci-native-'+key);
+   assert.equal(created.isPublished,false);
+   assert.equal((await hit('/api/public/pages?slug='+draft.slug,undefined,{admin:false})).status,404);
+  }
   const hero=nodes(draft).find(n=>n.name==='Sanci · főcím');
   const pair=nodes(draft).find(n=>n.name==='Főoldali páros: adás és napló');
   const page='/p/'+draft.slug;
-  await editor.goto(base+'/admin/editor?pageId='+draft.id);
-  const canvas=editor.locator('#canvas');
-  await canvas.getByText('Egy kör még.',{exact:true}).waitFor();
   await editor.locator('.rail-btn[data-tab="layers"]').click();
   await editor.locator(`#layersTree .layer-row[data-node-id="${hero.id}"]`).click();
   if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
