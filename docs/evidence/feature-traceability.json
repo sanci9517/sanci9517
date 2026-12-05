@@ -165,6 +165,8 @@
     "src/core/twitch-clips.ts": "d5353bad1cc794a627985a49af0d9f98b4e88868ddbf549379e081c5dba3c27c",
     "src/core/twitch-insights.ts": "0650df2521446e8b064663894b9681060cf001cea0ae75258adb5bd0c54eb26d",
     "src/core/twitch-oauth.ts": "b017de4537d672946544cacfbf08c9f22a1376d9478fac7616e26ba16588cf58",
+    "src/core/twitch-polls.ts": "3fc583f01386f74d2cc87f3f3566cc68f52c40f4e77d1b6f265e85a11cf52a0c",
+    "src/core/twitch-predictions.ts": "71583cbaca7feb3e76355e65544f934c8862806fd792d397fc34ec3b20caf109",
     "src/core/twitch-recent-videos.ts": "28b93ffd637ffa41c51422ec5cb8b87fa2498e2005e1e785c1bc4de501e9c8f3",
     "src/core/twitch-site-ownership.ts": "10129f5e9960e075fbd964c187d2508335dcdb38255104e8ce4b186cade063e5",
     "src/index.ts": "94c9048522ea7f503b2aa50b7e3f625ff5731b8ce136dc3c7fa5eeab94d8b930",
@@ -201,8 +203,8 @@
     "tests/browser/editor-canvas-alignment.test.js": "4b0e85baf4fa9bc94ff66c8f95d323a86b5375fecf5b05d80c5dd391d41d37f1",
     "tests/browser/editor-canvas-keyboard-move.test.js": "3e092f956b83146232dd3811b1d6a79265ebbe1381dfed80827cc4225e72181f",
     "tests/browser/editor-content-system.test.js": "d560f9b2da10e99099baedf47c570aa7ef37b9860cc2e45348d19e144f828043",
-    "tests/browser/editor-diagnostics-redaction.test.js": "43e341a66b787af5ac63da57f82a08f01ab2f132e1f5c3e2129cc46c6ab59de8",
-    "tests/browser/editor-element-insertion.test.js": "263e0e6745419138e3a25467cbafe1c3dda13e3c3ea4de89909c8a5d6a735ada",
+    "tests/browser/editor-diagnostics-redaction.test.js": "5fb7a5d3ecf016e04c53c89ae999a6461d9633fb6c02c72dc61b3b48a28f8bdf",
+    "tests/browser/editor-element-insertion.test.js": "1681e25fe88ce0fe910ae4205d7b6e5239cf43db624006c252a1295232830e63",
     "tests/browser/editor-form-public-page.test.js": "db428804807727627dbb982feb73af8188e61890358e7a385a4629e7622313fa",
     "tests/browser/editor-forms-inspector.test.js": "e719c1f9c5a84b0708c654d767d6e79059f16928082b7e600d6534d2d7e05803",
     "tests/browser/editor-forms-publication-flow.test.js": "3d8d72a64cf69fd8b79d504170428240a5e0ea5cba4a1033c847cbf286f920fa",
@@ -236,9 +238,7 @@
     "tests/media-api.test.js": "b7aeece9d73c87bff6d9a1bc5452444107117adbfe1dab1ee9a40d47818394cd",
     "tests/review/prepare-0033-release.mjs": "0b3f9989addcef63603feb7b1775f9c867ece61b482ff36991fb9e76aa218113",
     "tests/web013-live-activation-contract.test.js": "9fa473e4b68ac8c6f9d5c8c8d41a282c15daa8a7d8b11bb3305cd1f2b8a9da39",
-    "tests/web013-manual-migration-chain.test.js": "fcc6618fb48d8cdec2aaeebc16d732fc23e823cba8da503089c0cd2c5d002138",
-    "src/core/twitch-polls.ts": "3fc583f01386f74d2cc87f3f3566cc68f52c40f4e77d1b6f265e85a11cf52a0c",
-    "src/core/twitch-predictions.ts": "71583cbaca7feb3e76355e65544f934c8862806fd792d397fc34ec3b20caf109"
+    "tests/web013-manual-migration-chain.test.js": "fcc6618fb48d8cdec2aaeebc16d732fc23e823cba8da503089c0cd2c5d002138"
   },
   "schema_version": 1,
   "kind": "source-traceability-not-acceptance",
@@ -9132,6 +9132,8 @@
         "src/core/twitch-recent-videos.ts",
         "src/routes/public/twitch-videos.ts",
         "src/routes/integrations/social.ts",
+        "src/core/twitch-predictions.ts",
+        "src/core/twitch-polls.ts",
         "src/core/auth/admin-tenant-gate.ts",
         "src/index.ts",
         "public/assets/sanci-twitch-videos.js",
@@ -9142,9 +9144,7 @@
         "scripts/pending/0035_social_provider_integrations.sql",
         "scripts/pending/0036_site_twitch_connections.sql",
         "scripts/d1/review-only-candidates.json",
-        "scripts/web013-migration-safety-gate.mjs",
-        "src/core/twitch-predictions.ts",
-        "src/core/twitch-polls.ts"
+        "scripts/web013-migration-safety-gate.mjs"
       ],
       "test_candidates": [
         "tests/integration-crypto.test.js",

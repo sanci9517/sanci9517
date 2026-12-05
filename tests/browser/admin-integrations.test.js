@@ -49,7 +49,7 @@ test("the integrations admin center scopes actions, status and provider errors w
       if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
         { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "clips:edit", "channel:manage:clips", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals"], connection: {
           connected: true, status: "connected", account: { id: "channel", name: "<img src=x onerror=alert(1)>" },
-          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "clips:edit", "channel:manage:clips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: "2026-12-05T00:00:00.000Z" } },
+          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "clips:edit", "channel:manage:clips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
