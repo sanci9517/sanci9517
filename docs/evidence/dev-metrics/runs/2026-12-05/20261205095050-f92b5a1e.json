@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205095050-f92b5a1e",
+  "task": "77.44.7.D-editor-core-browser-regression-fix",
+  "trigger": "manual",
+  "started_at": "2026-12-05T09:50:50.765Z",
+  "finished_at": "2026-12-05T10:36:03.221Z",
+  "wall_seconds": 2712,
+  "paused_seconds": 396,
+  "measured_seconds": 2316,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "A Twitch timeout mode duration control defect was fixed, browser assertion added, exact-SHA runtime released and production health/source smoke passed; Editor Core remained in progress and the local Chromium launch restriction remains.",
+  "evidence": [
+    "https://github.com/sanci9517/sanci9517/commit/4324b7d1e8064a84bde2b586d687da65fc291a6b"
+  ],
+  "checks": "typecheck PASS; focused Twitch moderation/OAuth/site/admin tests 5/5 PASS; JS syntax PASS; Twitch Integration Check PASS; F0 baseline PASS; Production Worker source smoke PASS; Editor Core CI IN_PROGRESS; local Playwright NOT RUN (Crashpad socket restriction)",
+  "started_revision": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "finished_revision": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

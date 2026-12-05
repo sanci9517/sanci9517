@@ -2,13 +2,13 @@
   "schemaVersion": 1,
   "date": "2026-12-05",
   "requirement": "INT-011 / 77.44.7.D — Twitch moderation ban and timeout administration slice",
-  "status": "IMPLEMENTED_LOCALLY_RELEASE_BLOCKED_COST_QUOTA_UNVERIFIED_BROWSER_NOT_VERIFIED",
+  "status": "RUNTIME_DEPLOYED_EXACT_SHA_SMOKE_PASS_EDITOR_CORE_CI_IN_PROGRESS_TWITCH_BROWSER_NOT_VERIFIED",
   "repository": "sanci9517/sanci9517",
   "branch": "v2/foundation",
   "baseCommit": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
-  "remoteBranchHead": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
-  "sourceCommit": "NOT_CREATED",
-  "workingTree": "Preserved all earlier staged and unstaged Twitch management slices. New moderation implementation remains local because release gates are not satisfied.",
+  "remoteBranchHead": "4324b7d1e8064a84bde2b586d687da65fc291a6b",
+  "sourceCommit": "4324b7d1e8064a84bde2b586d687da65fc291a6b",
+  "workingTree": "The runtime fix is committed on the remote v2/foundation branch. This checkout remains stale at c9008fe620c47bbabfe6928a7f0708ca9446a333 with pre-existing staged, unstaged, and untracked work preserved. Evidence is updated remotely as a docs-only fast-forward; no local product changes were discarded.",
   "planCursor": {
     "main": "77.44 / WEB-011",
     "next": "77.44.7.D"
@@ -52,27 +52,59 @@
     "syntaxAndDiff": "PASS node --check public/admin-integrations.js; node --check tests/browser/admin-integrations.test.js; git diff --check (rerun after evidence updates).",
     "productionD1Preflight": "SELECT-only Cloudflare D1 API request: schema inventory read 191 rows, migrations read 40 rows; both rows_written=0, changes=0, changed_db=false; migration 0034 latest. No production writes/migrations.",
     "wranglerDryRun": "PASS npm run deploy:safe -- --dry-run; migration gate passed, Wrangler 4.130.0 bundled 463 public assets (1153.13 KiB, gzip 263.83 KiB), no deploy. Wrangler reported a non-blocking read-only filesystem EROFS while opening its debug log; command exited 0.",
-    "exactShaCi": "NOT RUN; no commit/push; remote free compute quota unverified.",
-    "sourceChangesAfterLastFullRun": "After the full integrations run, only evidence/plan updates were made; final source changes (exact boolean confirmation, canonical helper normalization, browser timeout/unban assertions) were included in that run."
+    "exactShaCi": "Twitch Integration Check run 47508310077 PASS (typecheck/editor core/schedule/OAuth/site ownership only; it does not run npm run test:integrations or tests/browser/admin-integrations.test.js). F0 baseline run 47508310108 PASS. Production Worker source smoke run 47508310121 PASS. Editor Core run 47508310124 remains IN_PROGRESS at step 17 (Editor browser layout); later acceptance steps are pending.",
+    "sourceChangesAfterLastFullRun": "After the full integrations run, only evidence/plan updates were made; final source changes (exact boolean confirmation, canonical helper normalization, browser timeout/unban assertions) were included in that run.",
+    "editorCoreExactSha": {
+      "runId": 47508310124,
+      "runNumber": 3669,
+      "status": "in_progress",
+      "lastObservedStep": "Run Editor browser layout regression",
+      "steps1to16": "PASS",
+      "steps18to23": "PENDING",
+      "observedAtUtc": "2026-12-05T10:38:09Z"
+    },
+    "twitchIntegrationExactSha": {
+      "runId": 47508310077,
+      "runNumber": 3043,
+      "status": "success"
+    },
+    "f0BaselineExactSha": {
+      "runId": 47508310108,
+      "runNumber": 1946,
+      "status": "success"
+    },
+    "productionWorkerSourceSmoke": {
+      "runId": 47508310121,
+      "runNumber": 432,
+      "status": "success",
+      "result": "live /api/health HTTP 200 and exact public source SHA-256 checks match",
+      "adminIntegrationsJsSha256": "41c6ab8dc31991d0aece3b1375a12d93f22ddf692f642fdb6a5a17c50c40714e"
+    },
+    "targetedModerationBrowser": "NOT VERIFIED: local Chromium cannot launch because Crashpad setsockopt is denied (SIGTRAP); the currently observed Twitch Integration and Editor Core workflows do not include tests/browser/admin-integrations.test.js or npm run test:integrations.",
+    "productionD1Postflight": "Read-only SELECT-only postflight after release; migration inventory/count remained 40; rows_written=0, changes=0, changed_db=false. No production D1 write or migration."
   },
   "cloudflareCurrentProductionBaseline": {
     "worker": "sanci9517-streamer-brand",
-    "deploymentId": "27112e01-4091-4bc5-b193-a5b4d547d3d0",
-    "versionId": "6ff4ef71-4782-480a-9939-5d0bf8bdc5eb",
+    "deploymentId": "19d05f74-7de1-4e38-a56a-d290bc6b27ac",
+    "versionId": "f340e77b-6dff-487f-87e6-4747ca268a22",
     "trafficPercent": 100,
-    "newFeatureDeployed": false,
-    "observedAt": "2026-12-05T08:22:39Z via read-only deployment API"
+    "sourceCommit": "4324b7d1e8064a84bde2b586d687da65fc291a6b",
+    "createdAtUtc": "2026-12-05T10:15:02.390594Z",
+    "observedAtUtc": "2026-12-05T10:38:09Z",
+    "newFeatureDeployed": true
   },
   "release": {
-    "runtimeCommit": "NOT_CREATED",
-    "push": "NOT_DONE",
-    "githubExactShaCi": "NOT_RUN",
-    "workerBuild": "NOT_STARTED",
-    "deployment": "NOT_DONE",
-    "productionHealthAndAssetSmoke": "NOT_RUN",
+    "runtimeCommit": "4324b7d1e8064a84bde2b586d687da65fc291a6b",
+    "push": "PASS: fast-forward to v2/foundation; branch ref verified at exact source SHA",
+    "githubExactShaCi": "PARTIAL: Twitch Integration, F0 and Production Worker source smoke passed; Editor Core remains in progress; the integration-admin browser regression is not in those workflows.",
+    "workerBuild": "PASS: Cloudflare automatic deployment completed",
+    "deployment": "PASS: 19d05f74-7de1-4e38-a56a-d290bc6b27ac",
+    "workerVersion": "f340e77b-6dff-487f-87e6-4747ca268a22",
+    "trafficPercent": 100,
+    "productionHealthAndAssetSmoke": "PASS: exact-SHA workflow run 47508310121 returned health HTTP 200 and matched changed public source SHA-256, including admin-integrations.js",
     "authorizedByUser": true,
-    "reasonBlocked": "Cloudflare GET /accounts/{account_id}/billable-usage/info returned HTTP 403 (billing permission unavailable), so included D1/API free remaining quota cannot be proven. GitHub Actions free compute/storage quota for the required exact-SHA CI is also unverified. Zero-cost release is withheld.",
-    "billingPermissionProbe": "HTTP 403 on current Cloudflare connector; no mutation performed."
+    "reasonBlocked": "No release blocker remains for this shipped runtime slice. The moderation browser regression remains NOT VERIFIED; Editor Core completion is still pending.",
+    "billingPermissionProbe": "HTTP 403 on Cloudflare billable-usage info (billing permission unavailable); D1 daily usage is separately available from read-only GraphQL analytics."
   },
   "cost": {
     "newPaidServices": 0,
@@ -82,14 +114,26 @@
     "productionMigrations": 0,
     "productionR2Mutations": 0,
     "futureModerationAuditWrites": "one D1 audit row per authorized ban/unban attempt, including a provider-rejected attempt; no target ID/reason/token is logged.",
-    "releaseCostQuota": "UNVERIFIED; runtime release withheld"
+    "releaseCostQuota": "Cloudflare screenshot and read-only D1 analytics are below the displayed/documented included limits at their observed snapshots; no paid upgrade or paid service was used. GitHub Actions account artifact-storage headroom is not exposed here; no additional workflow dispatch/rerun was started. Existing exact-SHA CI status is recorded separately.",
+    "cloudflareDashboardSnapshot": {
+      "source": "Owner-provided Cloudflare Workers & Pages screenshot received during this block; device displayed 10:28 and timezone is not identified.",
+      "receivedAtUtc": "2026-12-05T10:38:09Z",
+      "requestsToday": {
+        "used": 1138,
+        "includedDailyLimit": 100000
+      },
+      "observabilityEventsToday": {
+        "used": 1143,
+        "includedDailyLimit": 200000
+      }
+    }
   },
   "changedFileSha256": {
     "src/core/twitch-moderation.ts": "5b48dd83500d98a51d9b0a02ee5bb4b4e85ebf2924052b70808948165c947f19",
     "src/routes/integrations/social.ts": "ac2cb15a17db69a75c7f58053d2a3a595478a2d3a86935f5e96b1a037ac451dc",
     "src/index.ts": "12be361fa49630f4cecde55df3a2139866d3a2916067b5b3c0614fbd6342c5e3",
     "src/core/twitch-oauth.ts": "02013fd0c4e4ede2ffa25e6adf1f5edd12f728ff22cb87ec2145bad5055e6082",
-    "public/admin-integrations.js": "aa1d08097018c774d08e88bb41b8213e64a2b74387e36fde5b5e07d2ed88eca2",
+    "public/admin-integrations.js": "41c6ab8dc31991d0aece3b1375a12d93f22ddf692f642fdb6a5a17c50c40714e",
     "public/admin-integrations.css": "69c5c66713d97813042f7ad0fe076b629a97d82509599fb6be02a8eed6b9119b",
     "public/admin-integrations.html": "3d7d3eb88e656bed146a72bdf239c439b368bd3948c2ea810448ab6ce1b4d31d",
     "tests/twitch-moderation.test.js": "41b25345cffc30246af52e61ebb48687ab16720d0ff2024411e04ade63ccdb67",
@@ -105,14 +149,11 @@
     "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md": "076fea1062b3dd8c1c43d02687a262e89bad75395faf117338992d9c686f1cbc"
   },
   "notCertified": [
-    "Browser acceptance due Chromium launch restriction",
-    "account-specific $0 D1/API quota remaining",
-    "exact-SHA CI and production release",
-    "connected Twitch account consent for moderator:manage:banned_users",
-    "full INT-011",
-    "full Twitch moderation (moderators, VIP, AutoMod, Shield Mode, warnings, appeals, EventSub)",
-    "D-06/full D block/Visual Editor"
+    "Moderation browser regression: local Chromium launch blocked by Crashpad socket restriction, and current exact-SHA workflows do not run the integration-admin browser suite.",
+    "Editor Core exact-SHA CI is still in progress at Editor browser layout; later steps pending.",
+    "Connected Twitch account consent for moderator:manage:banned_users may still be required before ban/timeout mutations work for that account.",
+    "Full INT-011, remaining Twitch modules (AutoMod, Shield Mode, warnings, appeals and EventSub), full D block, D-06 and Visual Editor acceptance remain OPEN / NOT CERTIFIED."
   ],
-  "metricsSession": "20261205083505-a13667f7",
-  "metricsArchive": "docs/evidence/dev-metrics/runs/2026-12-05/20261205083505-a13667f7.json"
+  "metricsSession": "20261205095050-f92b5a1e",
+  "metricsArchive": "docs/evidence/dev-metrics/runs/2026-12-05/20261205095050-f92b5a1e.json"
 }
