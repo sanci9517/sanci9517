@@ -6,10 +6,10 @@ import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument,createPage} from '../../public/editor-v2/core/schema.js?v=20261202-persistent-components-v1';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-studio-tools-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-studio-tools-v1';
-import {validateLibrarySnapshot} from '../../public/editor-v2/core/component-instances.js?v=20261205-studio-tools-v1';
-import {captureEditorBlock} from '../../public/editor-v2/core/editor-blocks.js?v=20261205-studio-tools-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-public-parity-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-public-parity-v1';
+import {validateLibrarySnapshot} from '../../public/editor-v2/core/component-instances.js?v=20261205-public-parity-v1';
+import {captureEditorBlock} from '../../public/editor-v2/core/editor-blocks.js?v=20261205-public-parity-v1';
 
 const publicDir=resolve(import.meta.dirname,'../../public');
 const ownerId='component-library-owner',siteId='component-library-site',pageId='component-library-page';
@@ -202,7 +202,7 @@ test('component library discards stale account/site/list/detail responses, block
  const fixture=await launch(t,async(req,res)=>{
   const url=new URL(req.url,'http://localhost');if(url.pathname==='/fixture'){
    res.setHeader('content-type','text/html');return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/editor-v2/component-library.css?v=20261203-editor-pro-authoring-v1"><div id="host"></div><script type="module">
-    import {createComponentLibrary} from '/editor-v2/ui/component-library.js?v=20261205-studio-tools-v1';
+    import {createComponentLibrary} from '/editor-v2/ui/component-library.js?v=20261205-public-parity-v1';
     window.ctx={ownerId:'owner-A',siteId:'site-A',pageId:'page-A',selection:{id:'node',name:'A'},canCapture:true,canInsert:true};
     window.requests=[];window.captureCalls=0;window.switchCalls=[];
     window.controller=createComponentLibrary({getContext:()=>window.ctx,onCapture:()=>{window.captureCalls++;return {}},onCompareAlternative:entry=>({canSwitch:window.ctx.selection.instance.canRefresh,expectation:{siteId:window.ctx.siteId,pageId:window.ctx.pageId,nodeId:window.ctx.selection.id,libraryId:window.ctx.selection.instance.libraryId,revision:window.ctx.selection.instance.revision,baseline:window.ctx.selection.instance.baseline,targetLibraryId:entry.id,targetRevision:entry.revision}}),onSwitch:(entry,expectedSource)=>{window.switchCalls.push({entryId:entry.id,expectedSource});return true},fetcher:(url,opts)=>new Promise(resolve=>window.requests.push({url,opts,resolve}))});
