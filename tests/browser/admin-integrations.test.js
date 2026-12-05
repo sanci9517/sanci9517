@@ -197,6 +197,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByRole("button", { name: "Lezárás és eredmény megjelenítése" }).click();
   assert.deepEqual(dialogs.at(-1), "Lezárod ezt a Twitch-szavazást és megjeleníted az eredményt a chatben?");
   assert.deepEqual(await page.evaluate(() => window.__pollWrites.at(-1)), { request: { action: "end", id: "ed961efd-8a3f-4cf5-a9d0-e616c590cd2a", status: "TERMINATED" }, origin: "https://creator.example.test" });
+  await page.getByRole("button", { name: "Szavazás indítása a Twitchen" }).and(page.locator("button:enabled")).waitFor();
   assert.equal(await page.getByRole("button", { name: "Szavazás indítása a Twitchen" }).isDisabled(), false);
   await page.getByRole("textbox", { name: "Twitch-szavazás kérdése" }).fill("Indítsunk egy új kört?");
   await page.getByRole("textbox", { name: "Twitch-szavazási válasz 1" }).fill("Igen");
@@ -210,6 +211,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.getByRole("button", { name: "Szavazás indítása a Twitchen" }).isDisabled(), true);
   await page.evaluate(() => { window.__failPollWrite = true; });
   await page.getByRole("button", { name: "Lezárás és archiválás" }).click();
+  await page.locator(".poll-status").filter({ hasText: /nem igazolható/u }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Twitch-szavazások frissítése" }).isDisabled(), false);
   const pollWriteCount = await page.evaluate(() => window.__pollWrites.length);
   assert.equal(pollWriteCount, 3, "an ambiguous poll mutation is sent once and never retried automatically");
@@ -516,6 +518,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(dialogs.filter(message => message.includes("Leválasztod a")).length, 0, "failed validation never silently disconnects the account");
 
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => document.querySelector("#providerTabs")?.getAttribute("aria-orientation") === "vertical");
   assert.equal(await page.locator("#providerTabs").getAttribute("aria-orientation"), "vertical", "provider navigation follows the stacked mobile tabs");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "the provider center is usable on a phone-width viewport");
   assert.equal(await page.locator("#providerTabs").evaluate(node => node.scrollWidth <= node.clientWidth), true, "provider tabs wrap without horizontal scrolling on a phone");
@@ -527,5 +530,6 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.keyboard.press("ArrowUp");
   assert.equal(await page.locator("#twitch-tab").getAttribute("aria-selected"), "true");
   await page.setViewportSize({ width: 1280, height: 900 });
+  await page.waitForFunction(() => document.querySelector("#providerTabs")?.getAttribute("aria-orientation") === "horizontal");
   assert.equal(await page.locator("#providerTabs").getAttribute("aria-orientation"), "horizontal", "provider navigation returns to horizontal on desktop");
 });
