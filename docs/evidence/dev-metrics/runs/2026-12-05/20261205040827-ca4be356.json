@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205040827-ca4be356",
+  "task": "76.06.A--EDT-041--SANCI-editorial-template-pack",
+  "trigger": "manual",
+  "started_at": "2026-12-05T04:08:27.361Z",
+  "finished_at": "2026-12-05T04:10:55.472Z",
+  "wall_seconds": 148,
+  "paused_seconds": 0,
+  "measured_seconds": 148,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "Six SANCI starters browser-tested; three editorial starters went live in the Admin picker, existing public pages unchanged",
+  "evidence": [
+    "docs/evidence/sanci-template-editorial-2026-12-05.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "b9ea2f4d9b78146eb8cfd212f4bf25e3ccf8fe35",
+  "finished_revision": "19df86e4d1da94d3a662eebcaada9e9a5fc389fb",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
