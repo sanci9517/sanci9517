@@ -50,7 +50,7 @@
     {
       "id": "chat",
       "label": "Chat és chatbot",
-      "status": "open_not_implemented"
+      "status": "partial_chat_settings_read_write; chat_messages_bot_and_eventsub_open"
     },
     {
       "id": "moderation",
@@ -88,7 +88,7 @@
       "status": "official_documentation_and_capability_boundary"
     }
   ],
-  "implementation_scope": "Dedicated site-admin-only /admin/twitch route reuses the established integrations backend; keyboard-operable tabs, deep links, browser history and mobile overflow; existing Twitch API sections are grouped without changing their API contracts. Unimplemented modules say so explicitly.",
+  "implementation_scope": "Dedicated site-admin-only /admin/twitch route reuses the established integrations backend; keyboard-operable tabs, deep links, browser history and mobile overflow; existing Twitch API sections are grouped without changing their API contracts. Unimplemented modules say so explicitly. Chat Settings now reads and updates the broadcaster-owned Helix chat policy when read/manage OAuth scopes are granted; site-admin, same-origin mutation, server-owned broadcaster identity and ambiguous-write safeguards apply. Chat messaging, IRC/EventSub connection, chatbot commands and watch-time tracking are not implemented by this slice. Chat Settings reads and updates broadcaster-owned Helix policy only when read/manage OAuth scopes are granted; site-admin, same-origin mutation, server-owned broadcaster identity and ambiguous-write safeguards apply. Chat messages, IRC/EventSub connection, bot commands, and watch-time tracking remain open.",
   "platform_rules": [
     "Provider/API scope, broadcaster role, monetization eligibility, developer approval and beta access gate operations server-side.",
     "Chat presence is an estimate and never proof of watch time.",
@@ -103,6 +103,8 @@
     "tabs_keyboard_deep_link_back_forward_mobile": true,
     "unimplemented_capabilities_explicitly_open": true,
     "save_and_publish_remain_separate": true,
-    "full_twitch_management": "OPEN; acceptance per feature requires implementation and evidence"
+    "full_twitch_management": "OPEN; acceptance per feature requires implementation and evidence",
+    "chat_settings_read_write": "implemented_and_deployed; exact-source smoke passed; account owner must still approve the requested Twitch OAuth scopes",
+    "chat_messages_bot_eventsub": "OPEN"
   }
 }

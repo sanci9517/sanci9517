@@ -1,0 +1,76 @@
+{
+  "feature": "Twitch Helix Chat Settings in site-admin Twitch Management",
+  "canonical_plan": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+  "requirements_source": {
+    "file": "SANCI9517_Twitch_API_es_admin_fejlesztesi_kovetelmenyek.docx",
+    "sha256": "434f320e6b32c24148546b407c398365bc9f62c6687f6347691a260e5b28a897"
+  },
+  "official_sources": [
+    "https://dev.twitch.tv/docs/api/reference/chat",
+    "https://dev.twitch.tv/docs/authentication/scopes/"
+  ],
+  "capabilities": {
+    "read": [
+      "moderator:read:chat_settings",
+      "moderator:manage:chat_settings"
+    ],
+    "write": [
+      "moderator:manage:chat_settings"
+    ],
+    "settings": [
+      "emote_mode",
+      "follower_mode",
+      "follower_mode_duration",
+      "subscriber_mode",
+      "slow_mode",
+      "slow_mode_wait_time",
+      "unique_chat_mode",
+      "non_moderator_chat_delay",
+      "non_moderator_chat_delay_duration"
+    ],
+    "chat_messages_bot_eventsub_loyalty": "OPEN"
+  },
+  "security_contract": [
+    "site-admin authorization and site-owned Twitch connection are required",
+    "broadcaster_id and moderator_id come from the connected server-side broadcaster record",
+    "mutations require same-origin Origin validation and granted manage scope",
+    "only allowlisted fields and Twitch ranges are accepted; no unknown fields are forwarded",
+    "audit metadata records changed field names only, never settings values, chat messages, tokens, or provider responses",
+    "ambiguous Helix writes are not retried automatically; UI asks for a fresh read"
+  ],
+  "verification": {
+    "chat_settings_helper_route_oauth_and_admin_contract": "PASS; 5 test files, all pass; chat helper has 5 cases and route coverage has 1 composite integration case",
+    "integrations_backend_route_suite": "PASS; 27 test files, all pass",
+    "typecheck": "PASS locally and in exact-SHA Twitch Integration Check 47492581743",
+    "canonical_plan_and_contract": "PASS locally; 13 plan sources and 17 plan contract tests",
+    "feature_traceability": "PASS locally; 396 source mappings; acceptance remains NOT CERTIFIED",
+    "browser_admin_integrations": "PASS in exact-SHA Editor Core CI 47492581744 step 10 (npm run test:integrations); local Chromium could not launch because environment blocks Crashpad setsockopt and exits SIGTRAP before assertions",
+    "d1_preflight": "SELECT only: migration inventory, Twitch table existence and connected-connection count; all statements rows_written=0, changes=0, changed_db=false; no migration or D1 write",
+    "wrangler_dry_run": "PASS exit 0; 437 public assets, 1114.40 KiB upload / 258.02 KiB gzip; non-blocking read-only Wrangler log EROFS warning",
+    "runtime_commit": "70e2fc1d652c0a4cbaec5dc0c9c69c49e72531b9",
+    "github_exact_sha_ci": "Twitch integration and exact-source production smoke PASS; canonical/active-point failures above are documented; Editor Core still in progress",
+    "production_deployment_and_exact_source_smoke": "PASS; deployment is 100% and exact-source smoke passed",
+    "github_twitch_integration_check": "PASS run 47492581743",
+    "github_canonical_plan_workflow": "FAIL run 47492581652 on pre-follow-up runtime commit because public asset source fingerprints had not yet been refreshed; refreshed traceability is locally PASS and docs follow-up uses skip-ci as required",
+    "github_active_point_audit": "FAIL run 47492581676 for the same stale pre-follow-up source fingerprint; local 396 mapping check passes after refresh",
+    "github_editor_core": "IN_PROGRESS run 47492581744; Twitch Admin browser regression already passed in its step 10 integration suite",
+    "github_production_source_smoke": "PASS run 47492581686; health HTTP 200 and exact changed public source bytes match after deploy",
+    "cloudflare_deployment": "9d384ab7-e656-458f-b4cf-099e54bd4fa6",
+    "cloudflare_version": "a9311e97-2bfe-48aa-a85b-a1fbe9719b6b at 100% traffic",
+    "admin_css_sha256": "270501e0a7918804fc6aaa4292ad8779893188a5d960aa816727386bb55e7a98",
+    "admin_js_sha256": "4f2393b17e185e2d850ae99f2af67a4e65ce98651a402fff5978a5bbf204e1b5"
+  },
+  "database_change": "none",
+  "r2_change": "none",
+  "third_party_dependencies": "none",
+  "new_cost": "none",
+  "full_twitch_management_acceptance": "OPEN / NOT CERTIFIED",
+  "source_commit": "70e2fc1d652c0a4cbaec5dc0c9c69c49e72531b9",
+  "runtime_branch": "v2/foundation",
+  "acceptance": {
+    "admin_controls": "implemented_and_deployed; exact-source Worker smoke passed",
+    "connected_account_oauth_consent": "PENDING account owner approval of moderator:read:chat_settings and moderator:manage:chat_settings",
+    "chat_messages_bot_eventsub_loyalty": "OPEN",
+    "full_twitch_management": "OPEN / NOT CERTIFIED"
+  }
+}
