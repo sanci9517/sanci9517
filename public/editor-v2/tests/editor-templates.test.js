@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listEditorTemplates, instantiateEditorTemplate, filterEditorTemplates } from '../core/editor-templates.js?v=20261205-studio-tools-v1';
+import { listEditorTemplates, instantiateEditorTemplate, filterEditorTemplates } from '../core/editor-templates.js?v=20261205-route-shell-v1';
 import { assertValidEditorDocument } from '../core/validation.js?v=20261205-studio-tools-v1';
 
 test('EDT-041 catalog returns versioned, non-executable preview metadata', () => {
@@ -118,7 +118,7 @@ test('template discovery is accent-insensitive, tokenized, category-scoped and d
 test('SANCI templates are listed and instantiated only for the SANCI site scope',()=>{
  const scope={siteId:'site-default'};
  const entries=filterEditorTemplates('', 'sanci', scope);
- assert.equal(entries.length,29);
+ assert.equal(entries.length,30);
  assert.deepEqual(entries.slice(0,6).map(item=>item.id),['sanci-native-home','sanci-native-about','sanci-native-schedule','sanci-native-journal','sanci-native-partnership','sanci-native-contact']);
  assert.ok(filterEditorTemplates('adasrend','sanci',scope).some(item=>item.id==='sanci-native-schedule'));
  for(const other of [{}, {siteId:'not-sanci'},{siteId:'site-default '}]){
@@ -132,7 +132,7 @@ test('SANCI templates are listed and instantiated only for the SANCI site scope'
   assert.equal(page.status,'draft');
   assert.equal(page.nodes[page.rootId].children.length,entry.sectionCount);
   validatePageForPublication(page);
-  assert.equal(Object.values(page.nodes).filter(n=>n.type==='heading'&&Number(n.props.level)===1).length,1,entry.id);
+  assert.equal(Object.values(page.nodes).filter(n=>n.type==='heading'&&Number(n.props.level)===1).length,entry.id==='sanci-native-site-shell'?0:1,entry.id);
   assert.ok(new TextEncoder().encode(JSON.stringify(doc)).length<=175000,entry.id);
   const duplicate=instantiateEditorTemplate(entry.id,{...scope,title:'Másik oldal',slug:'masik-oldal'});
   assert.ok(Object.keys(page.nodes).every(id=>!Object.hasOwn(duplicate.pages[duplicate.activePageId].nodes,id)),entry.id);
@@ -155,7 +155,22 @@ import {readdirSync} from 'node:fs';
 test('every fixed SANCI public route has a unique native template, with no automatic route replacement',()=>{
  const source=new URL('../../_sanci-v3-pages/',import.meta.url);
  const routes=readdirSync(source,{recursive:true}).filter(x=>x.endsWith('.page')).map(x=>x==='home.page'?'/':'/'+x.slice(0,-5)+'/').sort();
- const entries=filterEditorTemplates('', 'sanci', {siteId:'site-default'});
+ const entries=filterEditorTemplates('', 'sanci', {siteId:'site-default'}).filter(x=>x.publicPath);
  assert.deepEqual(entries.map(x=>x.publicPath).sort(),routes);
  assert.equal(new Set(entries.map(x=>x.id)).size,routes.length);
+});
+
+test('explicit SANCI route and site-shell binding is opt-in and site-scoped',()=>{
+ const scope={siteId:'site-default',title:'Közös keret'};
+ const detached=instantiateEditorTemplate('sanci-native-shop',{...scope,slug:'shop-copy'});
+ assert.equal(detached.pages[detached.activePageId].metadata.sanciPublicRoute,undefined);
+ assert.throws(()=>instantiateEditorTemplate('sanci-native-shop',{...scope,slug:'sanci-route-shop'}));
+ assert.throws(()=>instantiateEditorTemplate('sanci-native-shop',{...scope,slug:'sanci-route-home',bindPublicRoute:true}));
+ const bound=instantiateEditorTemplate('sanci-native-shop',{...scope,slug:'sanci-route-shop',bindPublicRoute:true});
+ assert.equal(bound.pages[bound.activePageId].metadata.sanciPublicRoute,'/shop/');
+ assert.equal(bound.pages[bound.activePageId].status,'draft');
+ const shell=instantiateEditorTemplate('sanci-native-site-shell',{...scope,slug:'sanci-site-shell',bindPublicRoute:true});
+ assert.equal(shell.pages[shell.activePageId].metadata.sanciSiteShell,true);
+ assert.throws(()=>instantiateEditorTemplate('sanci-native-site-shell',{...scope,slug:'sanci-site-shell'}));
+ assert.throws(()=>instantiateEditorTemplate('sanci-native-shop',{siteId:'other',title:'Shop',slug:'sanci-route-shop',bindPublicRoute:true}));
 });

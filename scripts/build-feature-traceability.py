@@ -253,6 +253,10 @@ add_editor_scope(['EDT-019','EDT-018'],
 add_editor_scope(['EDT-020','DYN-002'],
     ['public/editor-v2/core/authored-twitch-feed.js','public/editor-v2/core/authored-community-state.js','public/assets/page-renderer.js'],
     ['public/editor-v2/tests/authored-twitch-feed.test.js','public/editor-v2/tests/authored-community-state.test.js','tests/browser/editor-twitch-feed.test.js'])
+# 2026-12-05 canonical route and site-wide shell authoring partial source.
+add_editor_scope(['EDT-041','WEB-011','WEB-029'],
+    ['public/editor-v2/core/sanci-brand-routes.js','public/editor-v2/core/sanci-site-shell.js','public/editor-v2/sanci-site-shell.css','public/assets/sanci-native-route.css','public/editor-v2/core/editor-templates.js','public/editor-v2/app.js','public/assets/page-renderer.js','public/visual-page.html','src/routes/public/sanci-brand.ts','src/routes/public/pages.ts','src/routes/public/seo.ts','src/routes/admin/pages.ts','src/core/editor-validation.ts','src/index.ts'],
+    ['public/editor-v2/tests/editor-templates.test.js','public/editor-v2/tests/sanci-site-shell.test.js','tests/sanci-canonical-routes.test.js','tests/browser/editor-sanci-route-shell.test.js'])
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():

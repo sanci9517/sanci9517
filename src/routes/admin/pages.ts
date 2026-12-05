@@ -1,3 +1,4 @@
+import {sanciPageRoute,isSanciSiteShell,sanciRouteForSlug,SANCI_SITE_SHELL_SLUG} from '../../../public/editor-v2/core/sanci-brand-routes.js';
 import { error, ok } from "../../core/response";
 import { getAuthenticatedUser, hasRole } from "../../core/auth/require-auth";
 import { requireSiteGrant } from "../../core/auth/site-access";
@@ -12,11 +13,24 @@ import { canonicalizePublicationMediaReferences, hasAbsoluteMediaLibraryUrl, val
 import { mediaUrlOrigins } from "./media";
 import { isLinkedComponentInstance } from "../../../public/editor-v2/core/component-instances.js";
 
-type PageRow={archived_at?:string|null;parent_page_id?:string|null;published_parent_page_id?:string|null;published_slug?:string|null;id:string;slug:string;title:string;description:string;content_json:string;published_content_json:string|null;is_published:number;published_revision_id:string|null;sort_order:number;created_at:string;updated_at:string;revision?:number;publishedRevisionVersion?:number|null};
+type PageRow={site_id?:string;archived_at?:string|null;parent_page_id?:string|null;published_parent_page_id?:string|null;published_slug?:string|null;id:string;slug:string;title:string;description:string;content_json:string;published_content_json:string|null;is_published:number;published_revision_id:string|null;sort_order:number;created_at:string;updated_at:string;revision?:number;publishedRevisionVersion?:number|null};
 type PageBody={action?:unknown;id?:unknown;parentPageId?:unknown;expectedParentPageId?:unknown;sourcePageId?:unknown;slug?:unknown;title?:unknown;description?:unknown;document?:unknown;isPublished?:unknown;sortOrder?:unknown;expectedVersion?:unknown};
 function parse(value:string):any{try{return JSON.parse(value)}catch{return {}}}
 function canonical(value:unknown,id:string):boolean{const d:any=value;const p=d?.pages?.[id];return Boolean(d&&d.type==='sanci-page-document'&&d.schemaVersion===1&&d.activePageId===id&&p&&p.id===id&&p.rootId&&p.nodes&&typeof p.nodes==='object'&&!Array.isArray(p.nodes))}
-function serialize(row:PageRow,includeContent=true){const raw=includeContent?parse(row.content_json):null;const nodes=raw?.pages?.[row.id]?.nodes;const nodeLimitExceeded=Boolean(includeContent&&hasExcessPageNodes(nodes));const childReferenceLimitExceeded=Boolean(includeContent&&!nodeLimitExceeded&&hasExcessPageChildReferences(nodes));const document=includeContent&&!nodeLimitExceeded&&!childReferenceLimitExceeded?normalizeEditorDocument(raw,row.id,row.title,row.slug,row.description):null;const revision=Number(row.revision??document?.revision??document?.pages?.[row.id]?.revision??0);return{id:row.id,slug:row.slug,title:row.title,description:row.description,sortOrder:row.sort_order,revision,...(includeContent?nodeLimitExceeded?{editorNodeLimitExceeded:true}:childReferenceLimitExceeded?{editorChildReferenceLimitExceeded:true}:{content:document||raw}:{}),isPublished:Boolean(row.is_published),hasUnpublishedChanges:Boolean(row.is_published)&&((row.publishedRevisionVersion==null?row.content_json!==row.published_content_json:revision!==row.publishedRevisionVersion)||row.parent_page_id!==row.published_parent_page_id),parentPageId:row.parent_page_id??null,publishedParentPageId:row.published_parent_page_id??null,publishedSlug:row.published_slug??null,archivedAt:row.archived_at??null,publishedRevisionId:row.published_revision_id??null,publishedRevisionVersion:row.publishedRevisionVersion??null,createdAt:row.created_at,updatedAt:row.updated_at}}
+function brandPublicationMeta(row:PageRow,document:any){
+ if(row.site_id!==DEFAULT_SITE_ID)return {};
+ const draftSlug=sanciRouteForSlug(row.slug)||row.slug===SANCI_SITE_SHELL_SLUG;
+ const liveSlug=sanciRouteForSlug(row.published_slug)||row.published_slug===SANCI_SITE_SHELL_SLUG;
+ if(!draftSlug&&!liveSlug)return {};
+ const current=document?.pages?.[row.id],draftRoute=sanciPageRoute(current,row.site_id);
+ const raw=row.is_published&&liveSlug&&row.published_content_json?parse(row.published_content_json):null;
+ const published=raw?.type==='sanci-page-document'&&raw.siteId===row.site_id?raw.pages?.[row.id]:null;
+ const liveRoute=published?.slug===row.published_slug?sanciPageRoute(published,row.site_id):null;
+ return {draftPublicRoute:current?.slug===row.slug?draftRoute?.path??null:null,
+  draftSiteShell:current?.slug===row.slug&&isSanciSiteShell(current,row.site_id),
+  publishedPublicRoute:liveRoute?.path??null,publishedSiteShell:published?.slug===row.published_slug&&isSanciSiteShell(published,row.site_id)};
+}
+function serialize(row:PageRow,includeContent=true){const raw=includeContent?parse(row.content_json):null;const nodes=raw?.pages?.[row.id]?.nodes;const nodeLimitExceeded=Boolean(includeContent&&hasExcessPageNodes(nodes));const childReferenceLimitExceeded=Boolean(includeContent&&!nodeLimitExceeded&&hasExcessPageChildReferences(nodes));const document=includeContent&&!nodeLimitExceeded&&!childReferenceLimitExceeded?normalizeEditorDocument(raw,row.id,row.title,row.slug,row.description):null;const revision=Number(row.revision??document?.revision??document?.pages?.[row.id]?.revision??0);return{id:row.id,slug:row.slug,title:row.title,description:row.description,sortOrder:row.sort_order,revision,...brandPublicationMeta(row,document),...(includeContent?nodeLimitExceeded?{editorNodeLimitExceeded:true}:childReferenceLimitExceeded?{editorChildReferenceLimitExceeded:true}:{content:document||raw}:{}),isPublished:Boolean(row.is_published),hasUnpublishedChanges:Boolean(row.is_published)&&((row.publishedRevisionVersion==null?row.content_json!==row.published_content_json:revision!==row.publishedRevisionVersion)||row.parent_page_id!==row.published_parent_page_id),parentPageId:row.parent_page_id??null,publishedParentPageId:row.published_parent_page_id??null,publishedSlug:row.published_slug??null,archivedAt:row.archived_at??null,publishedRevisionId:row.published_revision_id??null,publishedRevisionVersion:row.publishedRevisionVersion??null,createdAt:row.created_at,updatedAt:row.updated_at}}
 function validSlug(value:string){return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)}
 function duplicateDocument(source:PageRow,id:string,title:string,slug:string,description:string,siteId:string){
  const raw=parse(source.content_json);

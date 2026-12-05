@@ -387,7 +387,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  editor.setDefaultTimeout(15000);viewer.setDefaultTimeout(15000);
  const errors=[];editor.on('pageerror',e=>errors.push('editor:'+e.message));viewer.on('pageerror',e=>errors.push('public:'+e.message));
  await editor.goto(base+'/editor-v2/index.html');
- const appScriptUrl=new URL(await editor.locator('script[type="module"][src*="/editor-v2/app.js?v=20261205-public-parity-v1"]').getAttribute('src'),base);
+ const appScriptUrl=new URL(await editor.locator('script[type="module"][src*="/editor-v2/app.js?v=20261205-route-shell-v1"]').getAttribute('src'),base);
  assert.ok(appScriptUrl.searchParams.get('v'),'the Editor entry module is cache-busted so browsers load updated runtime imports');
  const select=async id=>{
   await editor.locator('.node[data-node-id="'+id+'"]').evaluate(el=>el.click());

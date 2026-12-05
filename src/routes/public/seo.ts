@@ -1,4 +1,5 @@
-import { SANCI_BRAND_PATHS } from "./sanci-brand";
+import { SANCI_BRAND_PATHS, publishedSanciRoute, publishedSanciShell } from "./sanci-brand";
+import { SANCI_SITE_SHELL_SLUG, sanciRouteForSlug } from "../../../public/editor-v2/core/sanci-brand-routes.js";
 import type { Env } from "../../types/env";
 import { getCanonicalSiteContext } from "../../core/site-context";
 
@@ -19,7 +20,16 @@ export async function sitemapRoute(request: Request, env: Env, siteId = getCanon
         "SELECT published_slug FROM pages WHERE site_id=? AND archived_at IS NULL AND is_published=1 AND published_slug IS NOT NULL AND published_slug>? ORDER BY published_slug ASC LIMIT 1000"
       ).bind(siteId, afterSlug).all<{ published_slug: string }>();
       for (const page of pages.results) {
-        if (validSlug.test(page.published_slug)) locations.push(origin + "/p/" + encodeURIComponent(page.published_slug));
+        if (!validSlug.test(page.published_slug)) continue;
+        // The 29 fixed paths are already listed once. Only genuinely published
+        // opt-in aliases (and the private-to-renderer site shell) are redirects.
+        // Ordinary/invalid reserved slugs keep their normal /p/ sitemap entries.
+        if(siteId===getCanonicalSiteContext().siteId){
+          const route=sanciRouteForSlug(page.published_slug);
+          if(route&&await publishedSanciRoute(env,siteId,route))continue;
+          if(page.published_slug===SANCI_SITE_SHELL_SLUG&&await publishedSanciShell(env,siteId))continue;
+        }
+        locations.push(origin + "/p/" + encodeURIComponent(page.published_slug));
       }
       if (pages.results.length < 1000) { complete = true; break; }
       afterSlug = pages.results[pages.results.length - 1].published_slug;

@@ -1,3 +1,4 @@
+import {SANCI_BRAND_ROUTES} from './sanci-brand-routes.js?v=20261205-route-shell-v1';
 /* SANCI-owned, declarative template content. No networking or publishing. */
 import {createPage, createDocument, createNode} from './schema.js?v=20261205-public-parity-v1';
 import {normalizeElementContent, CONTENT_FIELDS} from './authored-content.js?v=20261205-public-parity-v1';
@@ -187,8 +188,7 @@ const initialCatalog = [
 const helpers={C,ASSET,TWITCH,YOUTUBE,TIKTOK,rail,flow,centered,card,mobilePad,h,p,micro,section,link,image,grid,innerCard,top,info,next};
 const additions=[...creatorTemplates(helpers),...catalogTemplates(helpers)];
 const templates=Object.freeze({...initialTemplates,...Object.fromEntries(additions.map(item=>[item.key,item]))});
-const publicPaths={home:'/',about:'/rolam/',schedule:'/adasrend/',journal:'/naplo/',partnership:'/egyuttmukodes/',contact:'/kapcsolat/',shows:'/musorok/',community:'/kozosseg/',game:'/jatekter/',giveaway:'/nyeremenyjatek/',loyalty:'/huseg/'};
-const pathFor=key=>publicPaths[key]||(key.startsWith('shop-')?'/shop/'+key.slice(5)+'/':key.startsWith('journal-')?'/naplo/'+key.slice(8)+'/':'/'+key+'/');
+const pathFor=key=>SANCI_BRAND_ROUTES.find(r=>r.key===key)?.path;
 export const SANCI_TEMPLATE_CATALOG=Object.freeze([...initialCatalog,...additions.map(({sections,...item})=>item)].map(item=>Object.freeze({...item,publicPath:pathFor(item.key),preview:Object.freeze(item.preview),version:1,schemaVersion:1,category:'sanci'})));
 
 export function instantiateSanciTemplate(key,{id,title,slug}){

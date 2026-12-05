@@ -1,3 +1,5 @@
+import {SANCI_SITE_SHELL_SLUG,sanciPageRoute} from '../../../public/editor-v2/core/sanci-brand-routes.js';
+import {validatePublicSanciShell} from '../../../public/editor-v2/core/sanci-site-shell.js';
 import { error, ok } from "../../core/response";
 import { getAuthenticatedUser, hasRole } from "../../core/auth/require-auth";
 import { normalizeEditorDocument } from "../../core/page-model";
@@ -19,6 +21,18 @@ function stripAuthoringComponentLinks(nodes:Record<string,any>):Record<string,an
  return Object.fromEntries(Object.entries(nodes).map(([id,node])=>[id,node?.component?.kind==='pinned-instance'?{...node,component:null}:node]));
 }
 function mapPage(row:PageRow,useDraft=false){const raw=parse(useDraft?row.content_json:row.published_content_json);const document=normalizeEditorDocument(raw,row.id,useDraft?row.title:row.published_title??'',useDraft?row.slug:row.published_slug??'',useDraft?row.description:row.published_description??'');if(!document)return null;const content=document.pages[row.id];if(!content)return null;return{id:row.id,slug:useDraft?row.slug:(row.published_slug??''),title:useDraft?row.title:(row.published_title??''),description:useDraft?row.description:(row.published_description??''),content:{...content,nodes:stripAuthoringComponentLinks(content.nodes),type:'sanci-document'},updatedAt:useDraft?row.updated_at:row.published_at}}
+// A second, bounded indexed lookup only when the default-site renderer
+// requests its common shell. Never read or fall back to content_json (draft).
+async function publishedSiteShell(env:Env,siteId:string,slug:string){
+ if(siteId!==DEFAULT_SITE_ID||slug===SANCI_SITE_SHELL_SLUG)return null;
+ try{
+  const row=await env.DB.prepare('SELECT id,published_slug AS slug,published_title AS title,published_description AS description,published_slug,published_title,published_description,published_content_json,published_content_json AS content_json,sort_order,updated_at,published_at FROM pages WHERE site_id=? AND published_slug=? AND archived_at IS NULL AND is_published=1 LIMIT 1').bind(siteId,SANCI_SITE_SHELL_SLUG).first<PageRow>();
+  if(!row||row.published_slug!==SANCI_SITE_SHELL_SLUG||typeof row.published_content_json!=='string'||new TextEncoder().encode(row.published_content_json).length>180000)return null;
+  const raw=parse(row.published_content_json);if(raw?.type!=='sanci-page-document'||raw.schemaVersion!==1||raw.siteId!==siteId)return null;
+  const shell=mapPage(row,false);
+  return shell&&shell.slug===SANCI_SITE_SHELL_SLUG&&validatePublicSanciShell(shell.content,{siteId})?shell.content:null;
+ }catch{return null}
+}
 export async function publicPagesRoute(request:Request,env:Env,siteId=getCanonicalSiteContext().siteId):Promise<Response>{
  const url=new URL(request.url),slug=url.searchParams.get('slug')?.trim().toLowerCase()||'',explicitPreview=isDraftPreviewRequested(url);const finish=explicitPreview?withDraftPreviewHeaders:noStore;
  try{
@@ -31,7 +45,7 @@ export async function publicPagesRoute(request:Request,env:Env,siteId=getCanonic
   const {results}=await env.DB.prepare('SELECT published_slug,published_title,published_description FROM pages WHERE site_id=? AND archived_at IS NULL AND is_published=1 AND published_content_json IS NOT NULL AND published_content_json<>\'\' AND published_slug IS NOT NULL ORDER BY published_slug ASC LIMIT 101').bind(siteId).all<PublishedPageMetadata>();
   const pages=results.slice(0,PUBLIC_PAGE_CATALOG_LIMIT).flatMap(row=>{
    const slug=row.published_slug;
-   if(typeof slug!=='string'||slug.length>80||!pageSlugPattern.test(slug))return [];
+   if(typeof slug!=='string'||slug.length>80||!pageSlugPattern.test(slug)||siteId===DEFAULT_SITE_ID&&slug===SANCI_SITE_SHELL_SLUG)return [];
    const title=typeof row.published_title==='string'?row.published_title.trim().slice(0,160):'';
    const description=typeof row.published_description==='string'?row.published_description.trim().slice(0,500):'';
    return [{slug,title:title||slug,description}];
@@ -62,13 +76,14 @@ export async function publicPagesRoute(request:Request,env:Env,siteId=getCanonic
  if(previewRequest&&previewRequest.pageId!==null&&previewRequest.pageId!==row.id)return finish(staleDraftPreview());
  const page=mapPage(row,useDraft);
  if(!page)return finish(error('PAGE_NOT_CANONICAL',409,'Az oldal dokumentuma nem alakítható canonical Editor v2 Page Modelre.'));
- if(!previewRequest)return finish(ok(page));
+ if(!previewRequest){const shell=url.searchParams.get('siteShell')==='1'?await publishedSiteShell(env,siteId,slug):null;return finish(ok(shell?{...page,siteShell:shell}:page))}
  // Expose the stored revision when present; legacy rows still receive an
  // exact raw snapshot binding. It is not a bearer credential or revision ID.
  const raw=parse(row.content_json),storedRevision=page.content.revision??raw?.revision;
  const revision=Number.isSafeInteger(storedRevision)&&storedRevision>=0?storedRevision:null;
  const binding=await savedDraftBinding(siteId,row);
  if((previewRequest.binding!==null&&previewRequest.binding!==binding)||(previewRequest.revision!==null&&previewRequest.revision!==revision))return finish(staleDraftPreview());
- return finish(ok({...page,preview:{pageId:row.id,revision,binding}}));
+ const shell=sanciPageRoute(page.content,siteId)?await publishedSiteShell(env,siteId,slug):null;
+ return finish(ok({...page,...(shell?{siteShell:shell}:{}),preview:{pageId:row.id,revision,binding}}));
  }catch(cause){if(explicitPreview)return finish(error('PREVIEW_UNAVAILABLE',503,'Az előnézet átmenetileg nem tölthető be.'));throw cause;}
 }

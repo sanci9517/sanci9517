@@ -903,3 +903,34 @@ test('concurrent permanent deletes cannot remove the last active page or create 
  const active=f.db.prepare("SELECT id,sort_order FROM pages WHERE site_id='site-default' AND archived_at IS NULL").all();assert.deepEqual(active.map(row=>({...row})),[{id:'p',sort_order:0}]);
  assert.deepEqual(f.state().audit.map(a=>[a.action,a.entity_id]),[['page.delete','q']]);
 });
+
+test('bound SANCI pages and shared shell round-trip through real draft and publication APIs',async t=>{
+ const f=await fixture(t);
+ const headers={Cookie:'sanci9517_session=editor','Content-Type':'application/json'};
+ const realShell=readFileSync(new URL('../public/visual-page.html',import.meta.url),'utf8');
+ f.env.ASSETS={fetch:async req=>new Response(new URL(req.url).pathname==='/visual-page.html'?realShell:'STATIC ORIGINAL',{headers:{'Content-Type':'text/html'}})};
+ const visit=path=>worker.fetch(new Request('https://example.test'+path),f.env,{});
+ const list=async(meta=false)=>{const r=await adminPagesRoute(new Request('https://example.test/api/admin/pages'+(meta?'?meta=1':''),{headers}),f.env);assert.equal(r.status,200);return (await r.json()).data;};
+ const create=async(templateId,slug,id)=>{const document=instantiateEditorTemplate(templateId,{id,title:'Public test',slug,siteId:'site-default',bindPublicRoute:true});const r=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers,body:JSON.stringify({id,title:'Public test',slug,document})}),f.env);assert.equal(r.status,200,await r.clone().text());return (await r.json()).data;};
+ const route=await create('sanci-native-about','sanci-route-about','bound-about');
+ const shell=await create('sanci-native-site-shell','sanci-site-shell','bound-shell');
+ assert.equal(route.isPublished,false);assert.equal(shell.isPublished,false);
+ assert.equal((await visit('/rolam/')).headers.get('X-SANCI-Edition'),'dark-depth-v3');
+ const drafts=await list();assert.equal(drafts.find(p=>p.id===route.id).draftPublicRoute,'/rolam/');assert.equal(drafts.find(p=>p.id===shell.id).draftSiteShell,true);
+ const wrong=structuredClone(route.content);wrong.pages[route.id].metadata.sanciPublicRoute='/shop/';
+ const rejected=await f.edit({pageId:route.id,document:wrong,expectedVersion:1,publish:true});assert.equal(rejected.status,409);
+ const saved=await f.edit({pageId:route.id,document:route.content,expectedVersion:1,publish:false});assert.equal(saved.status,200);
+ assert.equal((await visit('/rolam/')).headers.get('X-SANCI-Edition'),'dark-depth-v3');
+ const published=await f.edit({pageId:route.id,document:route.content,expectedVersion:2,publish:true});assert.equal(published.status,200,await published.clone().text());
+ assert.equal((await visit('/rolam/')).headers.get('X-SANCI-Edition'),'visual-editor-v2');
+ assert.equal((await list(true)).find(p=>p.id===route.id).publishedPublicRoute,'/rolam/');
+ const readPage=async()=>{const r=await f.read('?slug=sanci-route-about&siteShell=1');assert.equal(r.status,200);return (await r.json()).data;};
+ assert.equal((await readPage()).siteShell,undefined);
+ const shellPublished=await f.edit({pageId:shell.id,document:shell.content,expectedVersion:1,publish:true});assert.equal(shellPublished.status,200,await shellPublished.clone().text());
+ assert.equal((await readPage()).siteShell.slug,'sanci-site-shell');
+ assert.equal((await list(true)).find(p=>p.id===shell.id).publishedSiteShell,true);
+ assert.equal((await f.edit({pageId:shell.id,action:'unpublish',expectedVersion:2})).status,200);
+ assert.equal((await readPage()).siteShell,undefined);
+ assert.equal((await f.edit({pageId:route.id,action:'unpublish',expectedVersion:3})).status,200);
+ assert.equal((await visit('/rolam/')).headers.get('X-SANCI-Edition'),'dark-depth-v3');
+});

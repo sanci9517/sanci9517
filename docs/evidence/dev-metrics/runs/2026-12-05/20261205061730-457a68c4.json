@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205061730-457a68c4",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-05T06:17:30.773Z",
+  "finished_at": "2026-12-05T06:31:42.868Z",
+  "wall_seconds": 852,
+  "paused_seconds": 0,
+  "measured_seconds": 852,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "29 opt-in canonical routes and 1 common shell; 495 core, 41 publish guard, 98 WEB-013, 5 Chromium tests pass; full visual parity remains OPEN",
+  "evidence": [
+    "docs/evidence/editor-sanci-route-shell-2026-12-05.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "fd0d5cd29c05be47b785939e991fea6bb6162c1b",
+  "finished_revision": "37c7a7c593e10c5c7889c06b13ba711c371a1efa",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

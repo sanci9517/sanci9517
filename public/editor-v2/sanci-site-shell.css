@@ -1,0 +1,10 @@
+/* Native disclosure enhancement only. The Page Model owns color, text,
+   spacing, menu layout and all link targets. Without JS all links are visible. */
+.sanci-shell-directory{display:block;position:relative;min-width:0;flex:none}
+.sanci-shell-directory-summary{cursor:pointer;list-style:none;white-space:nowrap;user-select:none}
+.sanci-shell-directory-summary::-webkit-details-marker{display:none}
+.sanci-shell-directory-summary::after{content:"";display:inline-block;width:.45em;height:.45em;border-bottom:1px solid currentColor;border-right:1px solid currentColor;transform:rotate(45deg);margin:0 0 .18em .6em}
+.sanci-shell-directory[open]>.sanci-shell-directory-summary::after{transform:rotate(225deg);margin-bottom:-.08em}
+.sanci-shell-directory-summary:focus-visible,.sanci-shell-menu-content a:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.sanci-shell-directory>.sanci-shell-menu-content{position:absolute;inset-inline-end:0;inset-block-start:calc(100% + 6px);z-index:100;box-sizing:border-box;max-width:calc(100vw - 24px)!important;max-height:64vh;max-height:64dvh;overflow:auto}
+.sanci-shell-directory:not([open])>.sanci-shell-menu-content{display:none!important}
