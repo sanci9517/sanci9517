@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205134532-8bfad100",
+  "task": "77.44.7.D-Twitch-Commercial-Start",
+  "trigger": "manual",
+  "started_at": "2026-12-05T13:45:32.067Z",
+  "finished_at": "2026-12-05T14:06:57.684Z",
+  "wall_seconds": 1286,
+  "paused_seconds": 0,
+  "measured_seconds": 1286,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Fixed and released Twitch commercial Helix request-body contract; focused tests, Twitch CI, plan gates, production health and exact asset hashes passed. Full Editor Core hosted workflow remains in progress at layout regression.",
+  "evidence": [
+    "docs/evidence/twitch-commercial-start-2026-12-05.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "finished_revision": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "date": "2026-12-05",
   "scope": "Twitch commercial-start API request correction and admin release",
-  "status": "implementation verified locally; exact-SHA hosted CI and production rollout pending",
+  "status": "runtime deployed and production source-smoke verified; focused Twitch CI PASS; full Editor Core CI still in progress",
   "plan": {
     "canonical": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
     "active_cursor": "77.44.7.D",
@@ -45,7 +45,7 @@
     "canonical_plan_integrity": "PASS: 13 master files; functional acceptance NOT CERTIFIED",
     "active_plan_audit": "PASS: current cursor 77.44.7.D; functional acceptance NOT_CERTIFIED",
     "dry_run": "PASS: WRANGLER_LOG_PATH=/tmp/sanci-wrangler-logs npm run deploy:safe -- --dry-run; Wrangler 4.130.0; 463 assets; no deployment",
-    "local_browser": "NOT PASS/NOT VERIFIED in this environment; real Chromium launch is blocked by sandbox restrictions. Exact-SHA hosted browser CI remains required."
+    "local_browser": "NOT PASS/NOT VERIFIED in this environment; real Chromium launch is blocked by sandbox restrictions. The exact-SHA hosted Twitch integration workflow passed; Editor Core hosted browser layout check is still running."
   },
   "production_preflight": {
     "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
@@ -81,14 +81,43 @@
     "new_paid_service_or_dependency": false,
     "production_migration_or_data_write": false,
     "r2_changes": false,
+    "usage_snapshot_utc": "2026-12-05T13:55Z",
+    "workers": {"requests_today": 1735, "included_daily_limit": 100000, "errors_today": 0, "subrequests_today": 1361},
+    "d1": {"rows_read_today": 32621, "included_daily_rows_read_limit": 5000000, "rows_written_today": 294, "included_daily_rows_written_limit": 100000, "database_storage_bytes": 13570048, "included_storage_bytes": 5368709120},
+    "billing_api": "unavailable for this connection; Cloudflare GraphQL Analytics usage and documented included quotas used instead",
     "github_actions": "The repository is public and the normal exact-SHA hosted CI runs are covered by its standard public-repository allowance; no duplicate workflow dispatch is planned.",
     "new_cost": "0 Ft"
   },
   "release": {
     "target_branch": "v2/foundation",
-    "runtime_commit": null,
-    "exact_sha_ci": "PENDING",
-    "production_deployment": "PENDING",
-    "health_and_asset_hashes": "PENDING"
+    "runtime_commit": "131b820fd224809669f8d1b6458258fc85a6ea54",
+    "commit_url": "https://github.com/sanci9517/sanci9517/commit/131b820fd224809669f8d1b6458258fc85a6ea54",
+    "parent": "80066f6c7d3863a41a4659229da7e5603bfda7b4",
+    "fast_forward": true,
+    "exact_sha_ci": {
+      "Twitch Integration Check": {"run_id": 47526962315, "status": "SUCCESS"},
+      "F0 baseline checks": {"run_id": 47526962378, "status": "SUCCESS"},
+      "Canonical Plan Active Point Audit": {"run_id": 47526962344, "status": "SUCCESS"},
+      "Canonical Creator Platform Plan": {"run_id": 47526962348, "status": "SUCCESS"},
+      "Production Worker source smoke": {"run_id": 47526962312, "status": "SUCCESS"},
+      "Editor Core Test": {"run_id": 47526962325, "status": "IN_PROGRESS at browser layout regression"}
+    },
+    "production_deployment": {
+      "deployment_id": "6910835b-de34-4b9d-a00a-e67d27a1f7ac",
+      "worker_version": "5079494e-8523-4ddb-976b-a267ed48a013",
+      "traffic_percent": 100,
+      "created_at": "2026-12-05T13:49:31.945265Z"
+    },
+    "production_smoke": {
+      "workflow_run_id": 47526962312,
+      "health": "HTTP 200",
+      "assets_sha256": {
+        "public/admin-integrations.css": "dec68315c14f4ae9839fa21395a37fd5d47e81e49a99a90cb36ed7546ba40c1e",
+        "public/admin-integrations.js": "20238ff40324555e176e7af6bd2bfabf0c779b0193b9d81132d62ffd3c63f432",
+        "public/admin-integrations.html": "792aac574fb4497a3dbf816bcd949a603bbea1ddf5a8e257eea1d0372e9aa0be"
+      },
+      "result": "PASS: exact deployed-source candidate; retry loop observed rollout propagation and verified final hashes"
+    },
+    "live_twitch_action": "Not invoked in production; doing so would actually start a viewer-visible, non-idempotent commercial. UI confirmation and automated mocks cover the behavior without airing an ad."
   }
 }
