@@ -1,0 +1,128 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-05",
+  "requirement": "INT-011 / 77.44.7.D — Twitch manual chat message admin slice",
+  "status": "IMPLEMENTED_LOCALLY_RELEASE_BLOCKED_COST_QUOTA_UNVERIFIED",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "baseCommit": "898975a79e2c5b5aea0ee862e04ed95510d5fc11",
+  "remoteBranchHead": "898975a79e2c5b5aea0ee862e04ed95510d5fc11",
+  "sourceCommit": "NOT_CREATED",
+  "workingTree": "Manual chat sender and earlier same-block Chatters work remain in the v2/foundation worktree; not pushed because account-level zero-cost quota cannot be proven.",
+  "planCursor": {
+    "main": "77.44 / WEB-011",
+    "next": "77.44.7.D"
+  },
+  "acceptance": {
+    "INT-011": "PARTIAL_SOURCE / NOT_CERTIFIED",
+    "D-06": "OPEN / NOT_CERTIFIED",
+    "fullD": "OPEN / NOT_CERTIFIED",
+    "visualEditor": "OPEN / NOT_CERTIFIED"
+  },
+  "officialSources": [
+    "https://dev.twitch.tv/docs/api/reference/chat/#send-chat-message",
+    "https://dev.twitch.tv/docs/authentication/scopes/",
+    "https://dev.twitch.tv/docs/chat/send-receive-messages"
+  ],
+  "implemented": {
+    "providerOperation": "POST /helix/chat/messages using the site-owned broadcaster user token, with server-derived broadcaster_id and sender_id; one request, no automatic retry.",
+    "authorization": [
+      "site-admin only",
+      "exact same-origin browser write",
+      "site-owned connected Twitch account",
+      "persisted user:write:chat scope required",
+      "freshly validated server-side user token; sender and broadcaster IDs are identical and never accepted from the browser"
+    ],
+    "input": [
+      "bounded JSON request",
+      "NFC normalized and trimmed",
+      "1–500 Unicode code points",
+      "blank, multiline, and control-character content rejected"
+    ],
+    "interface": [
+      "manual composer in the existing Chat and chatbot tab",
+      "states publicly that it sends as the broadcaster",
+      "shows Twitch accepted/dropped/uncertain result",
+      "uncertain result disables further sending until the page is refreshed to prevent blind duplicate submissions"
+    ],
+    "responseAndAudit": "Projects only sent/message ID/allowlisted drop code. Audit records requested action and message length only; message body and token are not persisted. Each send performs one D1 audit write; no schema migration is required.",
+    "routeRegression": "Fixed missing chat-message entry in Worker route allowlist; added route-contract test so the handler is reachable through the application router."
+  },
+  "checks": {
+    "focused": "PASS 6/6 test files: twitch-chat-message, chat-settings route (including chatters and message sends), Twitch chatters, OAuth, site ownership, and admin contract.",
+    "integrationsBackend": "PASS 29/29 test files in npm run test:integrations server-side phase.",
+    "integrationsBrowser": "BLOCKED / ENVIRONMENT: 0/2 browser assertions ran. Chromium exited SIGTRAP during Crashpad socket setup (setsockopt: Operation not permitted). UI browser acceptance NOT VERIFIED.",
+    "typecheck": "PASS npm run typecheck.",
+    "syntax": "PASS node --check public/admin-integrations.js and tests/browser/admin-integrations.test.js.",
+    "featureTraceability": "PASS build + --check; 396 source mappings.",
+    "gitDiffCheck": "PASS git diff --check before final evidence write; rerun after final edits.",
+    "productionD1Preflight": "Prior read-only SELECT-only check reports 40 migrations, 0 rows written, 0 changes, changed_db=false; no production write or migration performed for this local code change.",
+    "wranglerDryRun": "PASS npm run deploy:safe -- --dry-run; migration gate passed, Wrangler 4.130.0 read 460 assets (1136.18 KiB, gzip 261.26 KiB), then --dry-run exited. Non-blocking read-only filesystem EROFS warning while Wrangler tried to write its local debug log; no deployment occurred.",
+    "exactShaCi": "NOT RUN; no commit/push. Existing baseline runs at base SHA do not cover this feature."
+  },
+  "cloudflareCurrentProductionBaseline": {
+    "worker": "sanci9517-streamer-brand",
+    "deploymentId": "b6d19daf-ee50-46a4-a65f-9beacc94a9a2",
+    "versionId": "b1c49635-753f-4f0e-a1be-260fc680624c",
+    "trafficPercent": 100,
+    "newFeatureDeployed": false,
+    "observedAt": "2026-12-05; read-only deployment API in the current work session"
+  },
+  "release": {
+    "runtimeCommit": "NOT_CREATED",
+    "push": "NOT_DONE",
+    "githubExactShaCi": "NOT_RUN",
+    "workerBuild": "NOT_STARTED",
+    "deployment": "NOT_DONE",
+    "productionHealthAndAssetSmoke": "NOT_RUN",
+    "authorizedByUser": true,
+    "reasonBlocked": "Cloudflare billing usage requests through the connected Cloudflare MCP and environment API token returned HTTP 403 because billing:read is absent. Account D1/API usage and included remaining quota cannot be established. Since each message performs a D1 audit write and a Helix request, a $0 runtime release cannot be proven and was withheld.",
+    "buildMinutesLimitReached": false,
+    "billingPermissionProbe": {
+      "connector": "HTTP 403; missing billing:read",
+      "environmentTokenReadOnlyGet": "HTTP 403 Authentication error",
+      "mutationPerformed": false
+    }
+  },
+  "cost": {
+    "newPaidServices": 0,
+    "newDependencies": 0,
+    "chargesObserved": 0,
+    "productionD1Writes": 0,
+    "productionMigrations": 0,
+    "productionR2Mutations": 0,
+    "futureChatSendD1AuditWrites": 1,
+    "releaseCostQuota": "UNVERIFIED; runtime release withheld"
+  },
+  "changedFileSha256": {
+    "src/core/twitch-chat-message.ts": "554312cecc97fb2e1a3a8fa82b7ab0c2e8fa0fbffa22245db27944071a0b5f65",
+    "src/core/twitch-chatters.ts": "7cdf17f0cae8ae943698440dd0537ec97863c36effb646d09fa80234f3dc9667",
+    "src/core/twitch-oauth.ts": "80283b2c294bfe6025a8410478221193d33ae335e3eadf9a9231389c67c633a4",
+    "src/routes/integrations/social.ts": "e2e4ed13c437c622aec8fbf461888a5155677c8e33fdbf34ae748dfbded70afc",
+    "src/index.ts": "96a1e7ff91725a6364ecd79d46e96c4a0969c36b80d1a15ab7c4a7604f75e879",
+    "public/admin-integrations.js": "588295d6f0215a88b526516962e736a09f97b7eb3e05b4992d1b7eca23e28410",
+    "public/admin-integrations.css": "214cef438241f9604a1ea21e979593b5760815c09983ab954c5a9bdfff6ffafa",
+    "public/admin-integrations.html": "761b4a526056ecf0d72abe31cb501b58b5e31e2f2457254a5b371fa938a5fbdd",
+    "tests/twitch-chat-message.test.js": "44f8cb9bcd597ace4023d003f53a3c940a71e90461fa7b6a2c42f9b7274fed86",
+    "tests/twitch-chat-settings-route.test.js": "a246ded327ea451f9499a623cf47aafd1b411457fc381a0c717f4adc1add943f",
+    "tests/twitch-chatters.test.js": "780381e424da3c9a376d212223dbd4ab46c0548a0ba0df31e45ffb80ab063e8d",
+    "tests/twitch-oauth.test.js": "1047564c8a9bb79b5768f131456133f3bec4829cbb5f8b39b4b70e9467c0a2cf",
+    "tests/site-ownership-contract.test.js": "c3f09914afe3f8a26e8617a3a8495636d5516f3c1bb04f150beea87fb12e3c38",
+    "tests/integrations-admin-contract.test.js": "a2607930b3b53f6bf393e9314c63924509810fa91516bfdc6eafffb978d5218d",
+    "tests/browser/admin-integrations.test.js": "bf38a7347bd78ee71ec3aef9fad434186b1fb04ab603a1ee7dbae2ad55a9fac8",
+    "package.json": "694f2d2c991a50d71da1b771db89b1a12f99f33ccef1a2caf82dd6b7a3e726a7",
+    "scripts/build-feature-traceability.py": "a18e1f13fcd35a1b428d652c6064863d4b77966297506b92299cba9790d3501e",
+    "docs/evidence/feature-traceability.json": "fa4b7d510106e32335224bfad42c8b0a1f66bfa11c01df23c3f693b0e0581201",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md": "273f88696d63d24048990d57acfa0912dc7a5b4890742f9476d41795037d1b78"
+  },
+  "notCertified": [
+    "Production release/live account smoke",
+    "account-specific zero-cost D1/API quota remaining",
+    "browser acceptance due local Chromium Crashpad restriction",
+    "new user:write:chat consent by the connected Twitch account",
+    "complete INT-011/INT-007",
+    "D-06/full D block/Visual Editor"
+  ],
+  "metricsSession": "20261205081051-171efb0f",
+  "metricsArchive": "docs/evidence/dev-metrics/runs/2026-12-05/20261205081051-171efb0f.json"
+}

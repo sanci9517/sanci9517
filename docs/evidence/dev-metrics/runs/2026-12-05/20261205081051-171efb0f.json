@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205081051-171efb0f",
+  "task": "INT-011-TWITCH-MANUAL-CHAT-SEND",
+  "trigger": "manual",
+  "started_at": "2026-12-05T08:10:51.989Z",
+  "finished_at": "2026-12-05T08:25:23.000Z",
+  "wall_seconds": 872,
+  "paused_seconds": 0,
+  "measured_seconds": 872,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Implemented manual broadcaster chat send behind site-admin and user:write:chat checks; repaired route allowlist regression, backend and type checks passed; browser acceptance and $0 release gate remain blocked.",
+  "evidence": [
+    "docs/evidence/twitch-chat-message-admin-2026-12-05.json"
+  ],
+  "checks": "Focused 6/6 test files PASS; integrations backend 29/29 PASS; typecheck, migration gate, canonical plan (13 files), plan contract 17/17, traceability 396/396, active-point audit, JS syntax and Wrangler dry-run PASS; local browser 0/2 BLOCKED by Chromium Crashpad SIGTRAP. Production push/deploy withheld because Cloudflare billing/D1 quota is unverified.",
+  "started_revision": "898975a79e2c5b5aea0ee862e04ed95510d5fc11",
+  "finished_revision": "898975a79e2c5b5aea0ee862e04ed95510d5fc11",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

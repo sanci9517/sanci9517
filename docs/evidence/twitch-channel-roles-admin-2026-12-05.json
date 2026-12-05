@@ -1,0 +1,78 @@
+{
+  "feature": "Twitch moderator and VIP roster read in admin moderation module",
+  "date": "2026-12-05",
+  "plan_point": "77.44.7.D / INT-011 (partial; not accepted)",
+  "branch": "v2/foundation",
+  "local_base_sha": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "github_branch_sha": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "deployment_before_change": {
+    "deployment_id": "27112e01-4091-4bc5-b193-a5b4d547d3d0",
+    "worker_version": "6ff4ef71-4782-480a-9939-5d0bf8bdc5eb",
+    "traffic_percent": 100,
+    "observed": "2026-12-05"
+  },
+  "implementation": {
+    "endpoints": [
+      "GET https://api.twitch.tv/helix/moderation/moderators",
+      "GET https://api.twitch.tv/helix/channels/vips"
+    ],
+    "scopes": {
+      "moderators": [
+        "moderation:read",
+        "channel:manage:moderators"
+      ],
+      "vips": [
+        "channel:read:vips",
+        "channel:manage:vips"
+      ]
+    },
+    "read_only": true,
+    "tenant_admin_and_owned_connection_gated": true,
+    "identity_derived_server_side": true,
+    "pagination_size": 100,
+    "provider_data_persisted": false,
+    "role_mutations_implemented": false,
+    "reauthorization_required_for_new_vip_scope": true
+  },
+  "checks": {
+    "focused_tests": "5/5 PASS",
+    "integration_suite_server_phase": "32/32 PASS",
+    "browser_integration": "0/2; Chromium launch failed before assertions: Crashpad setsockopt EPERM; NOT VERIFIED",
+    "typecheck": "PASS",
+    "canonical_plan": "PASS",
+    "plan_contract": "17/17 PASS",
+    "traceability": "396 mappings PASS",
+    "migration_gate": "PASS",
+    "wrangler_dry_run": "PASS; 463 assets packaged; nonblocking EROFS while writing debug log",
+    "git_diff_check": "PASS"
+  },
+  "production_release": {
+    "commit": "NOT DONE",
+    "push": "NOT DONE",
+    "hosted_ci": "NOT RUN",
+    "deployment": "NOT DONE",
+    "reason": "0 Ft remaining quota is unverified; Cloudflare GET /billable-usage/info returned HTTP 403 authentication error; deployment would need remote runtime release and free Actions/API quota proof"
+  },
+  "production_data": "No writes, migrations or R2 operations in this block",
+  "new_dependencies": 0,
+  "estimated_cost": "0 Ft incurred",
+  "sha256": {
+    "src/core/twitch-channel-roles.ts": "5d70260dd85b116c848bc3fdbf5c302c4ad7e0375c4513b6f208f6e993e8ac3a",
+    "src/routes/integrations/social.ts": "60489ef1b2dfdf50b72c4259953d47656bd319660bc6a5a5efa70c183fad2380",
+    "src/core/twitch-oauth.ts": "73eb6ac7968c0e2f39d9dc32757f0d5aaedc1695451c1a47dfb18270d38d27f0",
+    "src/index.ts": "6a0a250f898dc31088d315c591904ca8687a309be8df3c8d9558a21decf0ae0f",
+    "public/admin-integrations.js": "f6696a45e2d5bd78676b1e21e8abfc81ae349574179e5670e181401341569099",
+    "public/admin-integrations.html": "f7dbfcdd0cf605079b1b2d97495e575852a87822cc816a55d7a80c8b64a4cd83",
+    "tests/twitch-channel-roles.test.js": "c2c90201180624694e9fd05c285373a0c857ca3d241e3a3ee4f6df29972a0270",
+    "tests/twitch-moderation-route.test.js": "3ca73b1e99670c39729ac4788d1bebb866c9f259998b7a483ed4b39c7214214f",
+    "tests/site-ownership-contract.test.js": "4dfd5a7e861c67c3ee2aa953d0371da38d2d254a91e60db1ac3450587ae70001",
+    "tests/twitch-oauth.test.js": "008e5d3c4dfc760f41bdd7565e62125badd20d15a78de0d2ffc27a1f6926ad29",
+    "tests/integrations-admin-contract.test.js": "908b0b648712075be37484a1db8e0a9f64be66f9a3a3862ce6f4080f0f4c9549",
+    "tests/browser/admin-integrations.test.js": "f0386b111c11c65fcd8a5018bbfa00efe07a08ebf5d39dfa893b2d2aa91799d2",
+    "package.json": "accf91aa5693d1fc0c83d16161bfcaff22a6869066cdae9feee76d75b36e85b8",
+    "scripts/build-feature-traceability.py": "8b992941f100e4dd02678e9803e9123b57f79ab696a55916c93de8456260c647",
+    "docs/evidence/twitch-api-admin-requirements-2026-12-05.json": "4ac895c7aa90e49b5f0ec91860c8d2adbb82079fc16919d0177cca1821e30e0b",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md": "22e5bff2e856dfcfc481b990ee1d96a4f4e584ff58262d18521f66b160e0fb25"
+  },
+  "status": "PARTIAL_NOT_PRODUCTION_ACCEPTED"
+}

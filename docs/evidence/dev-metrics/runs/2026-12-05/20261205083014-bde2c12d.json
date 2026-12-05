@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205083014-bde2c12d",
+  "task": "INT-011-TWITCH-MANAGEMENT",
+  "trigger": "manual",
+  "started_at": "2026-12-05T08:30:14.811Z",
+  "finished_at": "2026-12-05T08:34:48.330Z",
+  "wall_seconds": 274,
+  "paused_seconds": 0,
+  "measured_seconds": 274,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Reconciled local Twitch Management work with upstream v2/foundation fast-forward; regenerated 396/396 traceability after Editor parity landed; continuing verification.",
+  "evidence": [
+    "docs/evidence/twitch-chat-message-admin-2026-12-05.json"
+  ],
+  "checks": "feature-traceability-generation",
+  "started_revision": "898975a79e2c5b5aea0ee862e04ed95510d5fc11",
+  "finished_revision": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

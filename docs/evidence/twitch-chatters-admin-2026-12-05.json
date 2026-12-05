@@ -1,0 +1,157 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-05",
+  "requirement": "INT-011 / 77.44.7.D — Twitch connected chatters read-only admin slice",
+  "status": "IMPLEMENTED_LOCALLY_RELEASE_BLOCKED_COST_QUOTA_UNVERIFIED",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "baseCommit": "898975a79e2c5b5aea0ee862e04ed95510d5fc11",
+  "remoteBranchHead": "898975a79e2c5b5aea0ee862e04ed95510d5fc11",
+  "sourceCommit": "NOT_CREATED",
+  "workingTree": "Feature and evidence are preserved in the v2/foundation worktree; not pushed because the account-level zero-cost usage gate is not verifiable.",
+  "planCursor": {
+    "main": "77.44 / WEB-011",
+    "next": "77.44.7.D"
+  },
+  "acceptance": {
+    "INT-011": "PARTIAL_SOURCE / NOT_CERTIFIED",
+    "D-06": "OPEN / NOT_CERTIFIED",
+    "fullD": "OPEN / NOT_CERTIFIED",
+    "visualEditor": "OPEN / NOT_CERTIFIED"
+  },
+  "officialSources": [
+    "https://dev.twitch.tv/docs/api/reference/chat",
+    "https://dev.twitch.tv/docs/authentication/scopes/"
+  ],
+  "implemented": {
+    "providerOperation": "GET /helix/chat/chatters, one page per request; server fixes first=100 and derives broadcaster_id/moderator_id from the connected site-owned broadcaster.",
+    "authorization": [
+      "site-admin only",
+      "site-owned connected Twitch account",
+      "persisted moderator:read:chatters scope required",
+      "server-side OAuth access token; no browser-supplied broadcaster/moderator identity"
+    ],
+    "interface": [
+      "separate connected-chat-users section inside Chat and chatbot tab",
+      "explicit click to load; no automatic polling",
+      "opaque cursor pagination",
+      "500 rendered-name safety cap",
+      "name/login rendered as text nodes",
+      "clearly states chat presence does not prove viewing or watch time; provider list may lag"
+    ],
+    "privacy": "No chatter data is persisted; provider response is projected to id/login/name; bounded provider timeout and response validation.",
+    "storage": "No schema, D1 mutation/migration, R2 operation, new dependency or paid service."
+  },
+  "checks": {
+    "focusedHelperRouteOauthOwnershipAdminContract": "PASS 5/5 test files; tests/twitch-chatters.test.js, tests/twitch-chat-settings-route.test.js, tests/twitch-oauth.test.js, tests/site-ownership-contract.test.js, tests/integrations-admin-contract.test.js.",
+    "integrationsBackend": "PASS 28/28 unit and route test files via npm run test:integrations backend phase.",
+    "integrationsBrowser": "BLOCKED / ENVIRONMENT: 0/2 browser assertions ran; Chromium exited SIGTRAP during Crashpad socket setup (setsockopt: Operation not permitted). Browser acceptance NOT VERIFIED.",
+    "typecheck": "PASS npm run typecheck.",
+    "javascriptSyntax": "PASS node --check public/admin-integrations.js and tests/browser/admin-integrations.test.js.",
+    "migrationSafety": "PASS npm run test:web013:migration-gate; no migration applied.",
+    "canonicalPlan": "PASS python3 scripts/check-canonical-plan.py; one complete 13-file master, one current cursor, 396 mappings; functional acceptance NOT certified.",
+    "planContract": "PASS python3 tests/plan-contract.test.py; 17/17.",
+    "featureTraceability": "PASS python3 scripts/build-feature-traceability.py --check; 396 source mappings.",
+    "activePlanAudit": "PASS python3 scripts/audit-active-plan-point.py; cursor 77.44.7.D, feature count 396, acceptance NOT_CERTIFIED.",
+    "diffAndSyntax": "PASS git diff --check and node --check.",
+    "wranglerDryRun": "PASS dry run exited after reading 460 public assets (1129.30 KiB, gzip 260.45 KiB); Wrangler 4.130.0 also reported non-blocking read-only log-file EROFS warning; no deploy.",
+    "productionD1Preflight": {
+      "mode": "SELECT only",
+      "migrations": 40,
+      "rowsWritten": 0,
+      "changes": 0,
+      "changedDatabase": false,
+      "schemaChangeRequired": false
+    },
+    "baselineGitHubWorkflows": {
+      "commit": "898975a79e2c5b5aea0ee862e04ed95510d5fc11 (does not include this feature)",
+      "twitchIntegration": {
+        "runId": 47495027826,
+        "status": "PASS"
+      },
+      "productionWorkerSourceSmoke": {
+        "runId": 47495027825,
+        "status": "PASS for baseline source only"
+      },
+      "canonicalPlan": {
+        "runId": 47495027889,
+        "status": "FAIL",
+        "reason": "stale generated feature-traceability source fingerprint; regenerated and local validation now passes"
+      },
+      "activePointAudit": {
+        "runId": 47495027812,
+        "status": "FAIL",
+        "reason": "same stale generated feature-traceability source fingerprint; regenerated and local validation now passes"
+      },
+      "editorCore": {
+        "runId": 47495027821,
+        "status": "IN_PROGRESS",
+        "observedAt": "during this work session",
+        "lastActiveStep": "Editor browser layout regression (step 17)",
+        "appliesToChattersFeature": false
+      }
+    }
+  },
+  "cloudflareCurrentProductionBaseline": {
+    "worker": "sanci9517-streamer-brand",
+    "deploymentId": "b6d19daf-ee50-46a4-a65f-9beacc94a9a2",
+    "versionId": "b1c49635-753f-4f0e-a1be-260fc680624c",
+    "trafficPercent": 100,
+    "newFeatureDeployed": false,
+    "observedAt": "2026-12-05 during resumed follow-up; read-only Cloudflare deployment API"
+  },
+  "release": {
+    "runtimeCommit": "NOT_CREATED",
+    "push": "NOT_DONE",
+    "githubExactShaCi": "NOT_RUN",
+    "workerBuild": "NOT_STARTED",
+    "deployment": "NOT_DONE",
+    "productionHealthAndAssetSmoke": "NOT_RUN",
+    "reasonBlocked": "Cloudflare billing usage requests through both the connected Cloudflare MCP and the environment-bound API token return HTTP 403 Authentication error because billing:read is not granted. Workers usage model is standard with user_limits null. Build-minute limit is not reached, but account D1/API usage and remaining included usage cannot be established; therefore the verified 0-cost gate is not met.",
+    "buildMinutesLimitReached": false,
+    "billingPermissionProbe": {
+      "connector": "HTTP 403; missing billing:read",
+      "environmentTokenReadOnlyGet": "HTTP 403; Authentication error",
+      "mutationPerformed": false
+    }
+  },
+  "cost": {
+    "newPaidServices": 0,
+    "newDependencies": 0,
+    "chargesObserved": 0,
+    "productionD1Writes": 0,
+    "productionMigrations": 0,
+    "productionR2Mutations": 0,
+    "releaseCostQuota": "UNVERIFIED; runtime release withheld"
+  },
+  "changedFileSha256": {
+    "src/core/twitch-chatters.ts": "7cdf17f0cae8ae943698440dd0537ec97863c36effb646d09fa80234f3dc9667",
+    "src/core/twitch-oauth.ts": "d0a93a7c7c8e5152a76bacd57085e98f5c94bb5e81a8166acbcc8e5e99094697",
+    "src/routes/integrations/social.ts": "d437e682bf103a0d872e96b0655aaab95c201ae87af99ccd0953cfef0d029e7e",
+    "src/index.ts": "0b158b6b4c18230651e4b64262663c6580522ecf78bb8dadad672d05138d3662",
+    "public/admin-integrations.js": "c0904046431bb8f2f460007073148c91f7625638ed4e0c768c7b20e144e50711",
+    "public/admin-integrations.html": "74698b01733cf5841a5fc1c2403146ae6e0404c94d50dfc0a5abf98ff852018a",
+    "public/admin-integrations.css": "f30bb294ef311c847494be9ed3225f387695764fef3994c15b534ecc70e74242",
+    "tests/twitch-chatters.test.js": "780381e424da3c9a376d212223dbd4ab46c0548a0ba0df31e45ffb80ab063e8d",
+    "tests/twitch-chat-settings-route.test.js": "e294c98d7284263821c854a9ac4abffed672ec8ac1cbe2972abc436ea10dc67a",
+    "tests/twitch-oauth.test.js": "28acb27b5babbc1ce8ecaf575ee32cf8ef92e497a4638f9daf51baa78e49d110",
+    "tests/site-ownership-contract.test.js": "00870959a56783ac7a8d12c41273a9db9f192a4da25a0b3d13ea0689bb7376d1",
+    "tests/integrations-admin-contract.test.js": "073a71584e12fddaf0b34f6d5c1d15bd35a00cfc02d99ecd7018c6536b4b958d",
+    "tests/browser/admin-integrations.test.js": "4b65ec51f34b1b02ce2b8460cb9489024fc927c198dcee4eee5bd7082a99a74f",
+    "package.json": "ba6807351a92442d9cf31feaa5b0e61d096dae9c7c65cac5159983a7315068fc",
+    "scripts/build-feature-traceability.py": "605e8334f3381ca9ed86141a7103fd362dd60dbe6aab95e70dc53d1a4a9baf61",
+    "docs/evidence/feature-traceability.json": "78d95f03be0883c8f6269bdb66f91c2c817b88c807c74a6e639032167df0e7f3",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md": "678d79ca8a37be58c10824a0ad392da2eb0472d75451cfced796be106b7a606f"
+  },
+  "notCertified": [
+    "Production release/live account smoke",
+    "account-specific zero-cost D1/API quota remaining",
+    "browser acceptance due local Chromium Crashpad restriction",
+    "Twitch consent for newly requested moderator:read:chatters scope",
+    "complete INT-011/INT-007",
+    "D-06/full D block/Visual Editor"
+  ],
+  "metricsSession": "20261205072523-56657a12",
+  "metricsArchive": "docs/evidence/dev-metrics/runs/2026-12-05/20261205072523-56657a12.json",
+  "metricsArchiveSha256": "cc9d6d313f1967bdd86f67c300c73ef79c90af62a5c50d0ea2b5862b24f92c4b"
+}

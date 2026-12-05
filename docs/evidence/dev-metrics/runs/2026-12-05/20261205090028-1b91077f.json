@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205090028-1b91077f",
+  "task": "INT-011-TWITCH-ROLE-READ",
+  "trigger": "manual",
+  "started_at": "2026-12-05T09:00:28.873Z",
+  "finished_at": "2026-12-05T09:13:20.729Z",
+  "wall_seconds": 772,
+  "paused_seconds": 0,
+  "measured_seconds": 772,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Twitch moderátor/VIP roster read API and admin module implemented; Chromium acceptance and zero-cost release blocked",
+  "evidence": [
+    "src/core/twitch-channel-roles.ts:PASS"
+  ],
+  "checks": "Targeted helper/route/OAuth/admin tests 5/5 PASS; integrations server phase 32/32 PASS; typecheck/canonical/traceability 396 PASS; browser 0/2 due Crashpad setsockopt EPERM; Wrangler dry-run PASS with read-only log warning",
+  "started_revision": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "finished_revision": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

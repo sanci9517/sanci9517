@@ -12,7 +12,7 @@
   syncTabOrientation();
   compactTabs.addEventListener("change", syncTabOrientation);
   const labels = {
-    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend, élő adás, chatbeállítások, szavazások, előrejelzések, csatornapont-jutalmak, beváltások, klipkészítés és statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · moderator:read:chat_settings · moderator:manage:chat_settings · channel:manage:polls · channel:manage:predictions · channel:manage:redemptions · clips:edit · channel:manage:clips · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
+    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend, élő adás, chatlista, chatbeállítások, chatüzenet-küldés, tiltáskezelés, szavazások, előrejelzések, csatornapont-jutalmak, beváltások, klipkészítés és statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · moderator:read:chatters · user:write:chat · moderation:read · moderator:manage:banned_users · moderator:read:chat_settings · moderator:manage:chat_settings · channel:manage:polls · channel:manage:predictions · channel:manage:redemptions · clips:edit · channel:manage:clips · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
     youtube: { name: "YouTube", icon: "▶", permissions: "Csatorna és tartalom csak olvasásra", value: "youtube.readonly" },
     tiktok: { name: "TikTok", icon: "♪", permissions: "Alap profil; videók csak engedélyezett scope mellett", value: "user.info.basic · opcionális video.list" }
   };
@@ -21,7 +21,7 @@
     denied: "A szolgáltatói engedélyezés megszakadt. Az eddigi kapcsolat változatlan.",
     invalid: "A kapcsolat indítási állapota lejárt vagy érvénytelen. Indíts új csatlakozást.",
     scope: "A platform nem adott meg minden szükséges, csak olvasási jogosultságot. A fiók nem lett elmentve.",
-    "scope-upgrade": "A Twitch fiók csatlakozott. A kívánt statisztikai, chatbeállítási, szavazási, előrejelzési, csatornapont-jutalom, klipkészítési vagy adáskezelési műveletekhez engedélyezd a kért jogosultságokat.",
+    "scope-upgrade": "A Twitch fiók csatlakozott. A kívánt statisztikai, chatlista-, chatbeállítási, szavazási, előrejelzési, csatornapont-jutalom, klipkészítési vagy adáskezelési műveletekhez engedélyezd a kért jogosultságokat.",
     error: "A kapcsolat nem jött létre. Ellenőrizd az alkalmazás beállításait, majd próbáld újra."
   };
   const escapeDate = (value) => {
@@ -142,6 +142,16 @@
         upgrade.href = "/api/integrations/twitch/connect";
         actions.append(upgrade);
       }
+      if (provider === "twitch" && !granted.includes("moderator:read:chatters")) {
+        const upgrade = element("a", "action primary", "Twitch-chatlista engedélyezése");
+        upgrade.href = "/api/integrations/twitch/connect";
+        actions.append(upgrade);
+      }
+      if (provider === "twitch" && !granted.includes("moderation:read") && !granted.includes("moderator:manage:banned_users")) {
+        const upgrade = element("a", "action primary", "Twitch tiltáskezelés engedélyezése");
+        upgrade.href = "/api/integrations/twitch/connect";
+        actions.append(upgrade);
+      }
       const validate = element("button", "action", "Kapcsolat ellenőrzése");
       validate.type = "button";
       validate.addEventListener("click", async () => {
@@ -173,7 +183,11 @@
     if (!schemaReady && provider !== "twitch") card.append(element("p", "card-help", "Az új OAuth-táblák még nincsenek telepítve. Adminisztratív aktiválás szükséges."));
     if (actions.childNodes.length) card.append(actions);
     if (provider === "twitch" && active) {
+      renderTwitchChatters(card, granted.includes("moderator:read:chatters"));
       renderTwitchChatSettings(card, granted.includes("moderator:read:chat_settings") || granted.includes("moderator:manage:chat_settings"), granted.includes("moderator:manage:chat_settings"));
+      renderTwitchChatMessage(card, granted.includes("user:write:chat"));
+      renderTwitchModeration(card, granted.includes("moderation:read") || granted.includes("moderator:manage:banned_users"), granted.includes("moderator:manage:banned_users"));
+      renderTwitchChannelRoles(card, granted.includes("moderation:read") || granted.includes("channel:manage:moderators"), granted.includes("channel:read:vips") || granted.includes("channel:manage:vips"));
       renderTwitchSchedule(card, granted.includes("channel:manage:schedule"));
       renderTwitchBroadcast(card, granted.includes("channel:manage:broadcast"));
       renderTwitchPolls(card, granted.includes("channel:manage:polls"));
@@ -189,7 +203,7 @@
     twitchModuleNavigationController?.abort();
     twitchModuleNavigationController = new AbortController();
     const movable = new Map();
-    for (const selector of [".account", ".scopes", ".card-actions", ".twitch-chat-settings", ".twitch-broadcast", ".twitch-schedule", ".twitch-polls", ".twitch-predictions", ".twitch-channel-points", ".twitch-insights"]) {
+    for (const selector of [".account", ".scopes", ".card-actions", ".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-moderation", ".twitch-channel-roles", ".twitch-broadcast", ".twitch-schedule", ".twitch-polls", ".twitch-predictions", ".twitch-channel-points", ".twitch-insights"]) {
       const node = card.querySelector(selector);
       if (node) movable.set(selector, node);
     }
@@ -202,8 +216,8 @@
       { id: "overview", label: "Áttekintés", title: "Twitch-kapcsolat és jogosultságok", selectors: [".account", ".scopes", ".card-actions"] },
       { id: "stream", label: "Stream", title: "Élő adás kezelése", selectors: [".twitch-broadcast"] },
       { id: "content", label: "Tartalmak és analitika", title: "VOD-ok, klipek és csatornastatisztikák", selectors: [".twitch-insights"] },
-      { id: "chat", label: "Chat és chatbot", title: "Chat és chatbot", selectors: [".twitch-chat-settings"], description: "A chatbeállítások megtekinthetők és a jogosult csatornafiókkal módosíthatók. Az IRC/Chat API üzenetküldés, fogadás, EventSub, chatbotparancsok és időzítők még nincsenek bekötve; chatjelenlétből nem következtetünk pontos nézési időre." },
-      { id: "moderation", label: "Moderáció", title: "Moderációs központ", state: "open", description: "Moderátorok, VIP-ek, tiltások, AutoMod, Shield Mode és feloldási kérelmek kezelése még nincs bekötve. Minden művelethez szerveroldali szerepkör- és scope-ellenőrzés szükséges." },
+      { id: "chat", label: "Chat és chatbot", title: "Chat és chatbot", selectors: [".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message"], description: "A chatlista nem bizonyít nézést vagy nézési időt. A kézi üzenetküldés külön művelet; a bejövő üzenetek, EventSub, automatizált chatbotparancsok és időzítők továbbra is fejlesztendők." },
+      { id: "moderation", label: "Moderáció", title: "Moderációs központ", selectors: [".twitch-moderation", ".twitch-channel-roles"], description: "A tiltás- és timeoutlista, az időkorlátos vagy végleges tiltás, a feloldás és a moderátor/VIP-lista megtekintése elérhető. Moderátorok és VIP-ek hozzáadása vagy eltávolítása, AutoMod, Shield Mode és feloldási kérelmek még nyitottak. A moderátori művelet azonnal hat a Twitch-csatornára; bizonytalan eredménynél előbb frissíts, ne ismételd meg." },
       { id: "community", label: "Közösség és pontok", title: "Közösség és jutalmak", selectors: [".twitch-channel-points"], description: "A látható jutalmak a Twitch natív Channel Points rendszeréhez tartoznak. A saját hűségpont-nyilvántartás külön, első féltől származó rendszerként fejlesztendő; a két egyenleg nem keverhető." },
       { id: "interactions", label: "Interakciók", title: "Szavazások és előrejelzések", selectors: [".twitch-polls", ".twitch-predictions"] },
       { id: "games", label: "Játéktér és sorsolások", title: "Játéktér és nyereményjátékok", state: "open", description: "A közös játék, várólista és sorsolás, valamint a nyereményjátékok még külön platformmodulként fejlesztendők. Csatornafeltételt csak igazolható Twitch-jogosultság alapján szabad alkalmazni." },
@@ -233,7 +247,7 @@
         if (node) panel.append(node);
       }
       if (definition.selectors && definition.description) panel.append(element("p", "card-help", definition.description));
-      if (definition.selectors?.some((selector) => selector.startsWith(".twitch-")) && !panel.querySelector(".twitch-chat-settings, .twitch-broadcast, .twitch-schedule, .twitch-polls, .twitch-predictions, .twitch-channel-points, .twitch-insights")) {
+      if (definition.selectors?.some((selector) => selector.startsWith(".twitch-")) && !panel.querySelector(".twitch-chatters, .twitch-chat-settings, .twitch-chat-message, .twitch-moderation, .twitch-channel-roles, .twitch-broadcast, .twitch-schedule, .twitch-polls, .twitch-predictions, .twitch-channel-points, .twitch-insights")) {
         panel.append(element("p", "twitch-module-notice", "A Twitch-fiók csatlakoztatása és szükséges jogosultságainak jóváhagyása után jelennek meg az elérhető műveletek."));
       }
       if (definition.state) {
@@ -382,6 +396,306 @@
     const queryProvider = new URLSearchParams(location.search).get("provider");
     const preferredProvider = [activeProvider, queryProvider, "twitch"].find((candidate) => entries.some((entry) => entry.provider === candidate));
     activate(entries.findIndex((entry) => entry.provider === preferredProvider));
+  }
+
+  function renderTwitchChatters(card, canRead) {
+    const section = element("section", "twitch-chatters");
+    section.setAttribute("aria-labelledby", "twitch-chatters-title");
+    const heading = element("h3", "", "Csatlakozott Twitch-chatfelhasználók");
+    heading.id = "twitch-chatters-title";
+    const note = element("p", "card-help", "Ez a Twitch által visszaadott, chathez csatlakozott felhasználólista. Nem nézőlista, nem igazolja, hogy valaki nézi az adást, és nem mér nézési időt. A Twitch listája késhet.");
+    const statusText = element("p", "chatters-status", "A lista adatvédelmi és API-terhelési okból nem töltődik be automatikusan.");
+    statusText.setAttribute("role", "status");
+    statusText.setAttribute("aria-live", "polite");
+    const list = element("ul", "chatters-list");
+    const actions = element("div", "chatters-actions");
+    const load = element("button", "action primary", "Chatlista lekérése");
+    load.type = "button";
+    const more = element("button", "action", "További chatfelhasználók betöltése");
+    more.type = "button";
+    more.hidden = true;
+    actions.append(load, more);
+    section.append(heading, note, statusText, list, actions);
+    if (!canRead) {
+      statusText.textContent = "A Twitch-chatlista megtekintéséhez moderator:read:chatters jogosultság szükséges. A broadcaster vagy egy moderátor hagyhatja jóvá újracsatlakozáskor.";
+      load.hidden = true;
+      const reconnect = element("a", "action primary", "Twitch-chatlista engedélyezése");
+      reconnect.href = "/api/integrations/twitch/connect";
+      actions.append(reconnect);
+      card.append(section);
+      return;
+    }
+    card.append(section);
+
+    const maxRows = 500;
+    let rows = 0;
+    let total = 0;
+    let cursor = null;
+    let pending = false;
+    const appendRows = (items) => {
+      for (const user of items) {
+        if (rows >= maxRows) break;
+        const item = element("li", "chatters-entry");
+        item.dataset.userId = user.id;
+        item.append(element("span", "chatters-name", user.name), element("span", "card-help", `@${user.login}`));
+        list.append(item);
+        rows++;
+      }
+    };
+    const updateStatus = () => {
+      statusText.textContent = `A Twitch összesen ${total} chathez csatlakozott felhasználót jelzett; ${rows} név van betöltve. Ez nem nézőszám és nem nézési idő.`;
+      more.hidden = !cursor || rows >= maxRows;
+      if (rows >= maxRows && cursor) statusText.textContent += " A megjelenítés biztonsági korlátja 500 név; frissíts a lista elejéről.";
+    };
+    const loadPage = async (reset) => {
+      if (pending) return;
+      if (reset) { rows = 0; total = 0; cursor = null; list.replaceChildren(); }
+      pending = true;
+      load.disabled = true;
+      more.disabled = true;
+      load.textContent = reset && rows === 0 ? "Chatlista lekérése…" : "Chatlista frissítése…";
+      if (!reset) more.textContent = "Betöltés…";
+      statusText.textContent = "A Twitch chatlistájának lekérése…";
+      try {
+        const query = cursor ? `?${new URLSearchParams({ after: cursor })}` : "";
+        const page = await api(`/api/integrations/twitch/chatters${query}`);
+        if (!Array.isArray(page.items) || !Number.isSafeInteger(page.total) || !(page.nextCursor === null || typeof page.nextCursor === "string")) throw new Error("INVALID_CHATTER_PAGE");
+        total = page.total;
+        appendRows(page.items);
+        cursor = page.nextCursor;
+        load.textContent = "Chatlista frissítése";
+        updateStatus();
+      } catch (cause) {
+        if (!rows) list.replaceChildren();
+        cursor = null;
+        load.textContent = "Chatlista lekérése";
+        statusText.textContent = cause.message === "TWITCH_CHATTERS_SCOPE_REQUIRED" || cause.message === "TWITCH_REAUTHORIZATION_REQUIRED"
+          ? "A Twitch nem adta meg a chatlista jogosultságát. Engedélyezd újra a kapcsolatot, majd próbáld ismét."
+          : cause.message === "TWITCH_CHATTERS_FORBIDDEN"
+            ? "A Twitch-fióknak a csatorna broadcasterének vagy moderátorának kell lennie, és a chatlista-jogosultságot is jóvá kell hagynia."
+            : "A Twitch chatlistája most nem érhető el. Próbáld meg később; az adatokat nem mentettük el.";
+      } finally {
+        pending = false;
+        load.disabled = false;
+        more.disabled = false;
+        more.hidden = !cursor || rows >= maxRows;
+        more.textContent = "További chatfelhasználók betöltése";
+      }
+    };
+    load.addEventListener("click", () => { void loadPage(true); });
+    more.addEventListener("click", () => { void loadPage(false); });
+  }
+
+  function renderTwitchModeration(card, canRead, canManage) {
+    const section = element("section", "twitch-moderation");
+    section.setAttribute("aria-labelledby", "twitch-moderation-title");
+    const heading = element("h3", "", "Tiltások és timeoutok"); heading.id = "twitch-moderation-title";
+    const note = element("p", "card-help", "A lista a Twitch chatmoderációs állapotát mutatja. A tiltás és feloldás azonnal érvényesül a csatornán. A Twitch moderator:manage:banned_users jogosultsága szükséges a módosításhoz.");
+    const status = element("p", "moderation-status", "A tiltáslista nem töltődik be automatikusan.");
+    status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
+    const list = element("div", "moderation-list");
+    const reload = element("button", "action", "Tiltáslista frissítése"); reload.type = "button";
+    const more = element("button", "action", "Korábbi tételek betöltése"); more.type = "button"; more.hidden = true;
+    const actions = element("div", "moderation-actions"); actions.append(reload, more);
+    section.append(heading, note, status, list, actions);
+    if (!canRead) {
+      status.textContent = "A tiltások megtekintéséhez moderation:read vagy moderator:manage:banned_users Twitch-jogosultság szükséges.";
+      reload.hidden = true;
+      const reconnect = element("a", "action primary", "Tiltáslista jogosultságának engedélyezése"); reconnect.href = "/api/integrations/twitch/connect"; actions.append(reconnect);
+      card.append(section); return;
+    }
+    const form = element("form", "moderation-composer"); form.setAttribute("aria-label", "Twitch-felhasználó tiltása vagy timeoutja");
+    const userLabel = element("label", "broadcast-label", "Twitch felhasználóazonosító");
+    const userId = element("input", "broadcast-title"); userId.inputMode = "numeric"; userId.pattern = "[0-9]{1,32}"; userId.required = true; userId.maxLength = 32; userId.autocomplete = "off"; userId.disabled = !canManage; userLabel.append(userId);
+    const modeLabel = element("label", "broadcast-label", "Művelet");
+    const mode = element("select", "broadcast-category"); mode.disabled = !canManage;
+    for (const [value, label] of [["timeout", "Időkorlát (timeout)"], ["ban", "Végleges tiltás"]]) { const option = element("option", "", label); option.value = value; mode.append(option); }
+    modeLabel.append(mode);
+    const durationLabel = element("label", "broadcast-label", "Timeout hossza másodpercben (1–1 209 600)");
+    const duration = element("input", "broadcast-title"); duration.type = "number"; duration.min = "1"; duration.max = "1209600"; duration.step = "1"; duration.value = "600"; duration.required = true; duration.disabled = !canManage; durationLabel.append(duration);
+    mode.addEventListener("change", () => { durationLabel.hidden = mode.value !== "timeout"; duration.required = mode.value === "timeout"; });
+    const reasonLabel = element("label", "broadcast-label", "Indok (opcionális, legfeljebb 500 karakter)");
+    const reason = element("textarea", "broadcast-tags"); reason.rows = 3; reason.maxLength = 500; reason.disabled = !canManage; reasonLabel.append(reason);
+    const submit = element("button", "action danger", "Tiltás alkalmazása"); submit.type = "submit"; submit.disabled = !canManage;
+    const composerHelp = element("p", "card-help", "A beküldés előtt a rendszer megerősítést kér. A Twitch API csak felhasználóazonosítót fogad; névből nem keresünk és nem találgatunk fiókot.");
+    form.append(userLabel, modeLabel, durationLabel, reasonLabel, composerHelp, submit);
+    if (!canManage) {
+      status.textContent = "A tiltások módosításához moderator:manage:banned_users szükséges. A broadcaster a Twitch-fiók újraengedélyezésekor adhatja meg.";
+      const reconnect = element("a", "action primary", "Moderációs műveletek engedélyezése"); reconnect.href = "/api/integrations/twitch/connect"; form.append(reconnect);
+    }
+    section.append(form);
+    card.append(section);
+
+    let cursor = null, loading = false, writing = false, uncertain = false;
+    const writeControls = () => { reload.disabled = loading; more.disabled = loading || writing; submit.disabled = !canManage || loading || writing || uncertain; userId.disabled = !canManage || loading || writing || uncertain; mode.disabled = !canManage || loading || writing || uncertain; duration.disabled = !canManage || loading || writing || uncertain || mode.value !== "timeout"; reason.disabled = !canManage || loading || writing || uncertain; };
+    const loadPage = async (append = false) => {
+      if (loading || writing) return;
+      loading = true; reload.disabled = true; more.disabled = true; status.textContent = "A Twitch tiltáslista lekérése…";
+      if (!append) { cursor = null; list.replaceChildren(); }
+      try {
+        const query = append && cursor ? `?${new URLSearchParams({ after: cursor })}` : "";
+        const result = await api(`/api/integrations/twitch/moderation-bans${query}`);
+        if (!Array.isArray(result?.items) || !(result.nextCursor === null || typeof result.nextCursor === "string")) throw new Error("TWITCH_MODERATION_INVALID_RESPONSE");
+        for (const ban of result.items) {
+          if (!/^[0-9]{1,32}$/u.test(String(ban?.id || "")) || typeof ban.login !== "string" || typeof ban.name !== "string") continue;
+          const article = element("article", "moderation-entry");
+          article.append(element("strong", "", ban.name), element("span", "card-help", `@${ban.login} · ${ban.expiresAt ? `timeout eddig: ${ban.expiresAt}` : "végleges tiltás"}`));
+          const created = element("time", "card-help", `Módosítva: ${ban.createdAt}`); article.append(created);
+          if (canManage) {
+            const unban = element("button", "action", "Feloldás"); unban.type = "button";
+            unban.addEventListener("click", async () => {
+              if (!window.confirm(`Feloldod @${ban.login} Twitch-chattiltását vagy timeoutját?`)) return;
+              await write({ action: "unban", userId: ban.id }, "A Twitch elfogadta a feloldást.");
+            }); article.append(unban);
+          }
+          list.append(article);
+        }
+        cursor = result.nextCursor; more.hidden = !cursor; uncertain = false;
+        status.textContent = list.childElementCount ? "A Twitch tiltáslistája frissült. Az esetleges párhuzamos moderátori módosítások miatt a művelet előtt frissíts." : "A Twitch jelenleg nem adott vissza tiltást vagy timeoutot.";
+      } catch {
+        cursor = null; more.hidden = true; status.textContent = "A Twitch tiltáslistája nem érhető el. Ellenőrizd a jogosultságot és próbáld később.";
+      } finally { loading = false; writeControls(); }
+    };
+    const write = async (payload, success) => {
+      if (writing || uncertain || !canManage) return;
+      writing = true; writeControls(); status.textContent = "A Twitch moderációs művelet feldolgozása…";
+      try {
+        await api("/api/integrations/twitch/moderation-bans", { method: "POST", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ ...payload, confirmed: true }) });
+        writing = false; writeControls(); status.textContent = success; await loadPage(false);
+      } catch (error) {
+        if (error?.message === "TWITCH_MODERATION_RESULT_UNCONFIRMED" || error?.message === "TWITCH_MODERATION_UNAVAILABLE") uncertain = true;
+        status.textContent = uncertain ? "A Twitch nem erősítette meg a művelet eredményét. Ne ismételd meg: frissítsd előbb a tiltáslistát." : error?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-engedély lejárt vagy hiányzik. Engedélyezd újra a kapcsolatot." : "A Twitch elutasította vagy korlátozta a műveletet. Frissítsd a listát, majd ellenőrizd a Twitch kezelőfelületét.";
+      } finally { writing = false; writeControls(); }
+    };
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (!canManage || uncertain) return;
+      const id = userId.value.trim(), timeoutSeconds = Number(duration.value), isTimeout = mode.value === "timeout";
+      if (!/^[0-9]{1,32}$/u.test(id) || (isTimeout && (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 1_209_600))) { status.textContent = "Adj meg érvényes Twitch-felhasználóazonosítót és a megadott időtartományba eső timeoutot."; return; }
+      const label = isTimeout ? `${timeoutSeconds} másodperces timeout` : "végleges chattiltás";
+      if (!window.confirm(`Biztosan alkalmazod a(z) ${label} műveletet a ${id} Twitch-felhasználóra?`)) return;
+      await write({ action: "ban", ban: { userId: id, duration: isTimeout ? timeoutSeconds : null, reason: reason.value } }, "A Twitch elfogadta a moderációs műveletet.");
+    });
+    reload.addEventListener("click", () => { void loadPage(false); });
+    more.addEventListener("click", () => { void loadPage(true); });
+    writeControls();
+  }
+
+  function renderTwitchChannelRoles(card, canReadModerators, canReadVips) {
+    const section = element("section", "twitch-channel-roles");
+    section.setAttribute("aria-labelledby", "twitch-channel-roles-title");
+    const heading = element("h3", "", "Moderátorok és VIP-ek"); heading.id = "twitch-channel-roles-title";
+    const note = element("p", "card-help", "A Twitch aktuális csatornaszerepköreit jeleníti meg. A chathez csatlakozott felhasználók nem minősülnek automatikusan moderátornak vagy nézőnek.");
+    const label = element("label", "broadcast-label", "Lista");
+    const kind = element("select", "broadcast-category");
+    for (const [value, text, enabled] of [["moderators", "Moderátorok", canReadModerators], ["vips", "VIP-ek", canReadVips]]) {
+      const option = element("option", "", enabled ? text : `${text} — hiányzó jogosultság`); option.value = value; option.disabled = !enabled; kind.append(option);
+    }
+    if (!canReadModerators && canReadVips) kind.value = "vips";
+    label.append(kind);
+    const status = element("p", "channel-roles-status", "A szerepkörlista lekérésre vár."); status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
+    const list = element("div", "channel-roles-list");
+    const reload = element("button", "action", "Lista frissítése"); reload.type = "button";
+    const more = element("button", "action", "További szerepkörök betöltése"); more.type = "button"; more.hidden = true;
+    const actions = element("div", "moderation-actions"); actions.append(reload, more);
+    section.append(heading, note, label, status, list, actions);
+    card.append(section);
+    let cursor = null, loading = false;
+    const scopeForKind = () => kind.value === "moderators" ? canReadModerators : canReadVips;
+    const loadPage = async (append = false) => {
+      if (loading || !scopeForKind()) return;
+      loading = true; reload.disabled = true; more.disabled = true; status.textContent = "A Twitch szerepkörlistájának lekérése…";
+      if (!append) { cursor = null; list.replaceChildren(); }
+      try {
+        const query = new URLSearchParams({ kind: kind.value });
+        if (append && cursor) query.set("after", cursor);
+        const result = await api(`/api/integrations/twitch/channel-roles?${query}`);
+        if (!Array.isArray(result?.items) || !(result.nextCursor === null || typeof result.nextCursor === "string")) throw new Error("TWITCH_CHANNEL_ROLES_INVALID_RESPONSE");
+        for (const role of result.items) {
+          if (!/^[0-9]{1,32}$/u.test(String(role?.id || "")) || typeof role.login !== "string" || typeof role.name !== "string") continue;
+          const article = element("article", "moderation-entry");
+          article.append(element("strong", "", role.name), element("span", "card-help", `@${role.login}`));
+          list.append(article);
+        }
+        cursor = result.nextCursor; more.hidden = !cursor;
+        status.textContent = list.childElementCount ? "A szerepkörlista frissült." : "A Twitch nem adott vissza szerepkört ebben a listában.";
+      } catch (error) {
+        cursor = null; more.hidden = true;
+        status.textContent = error?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-engedély hiányzik vagy lejárt. Engedélyezd újra a kapcsolatot." : "A Twitch szerepkörlistája nem érhető el. Ellenőrizd a jogosultságot és próbáld később.";
+      } finally { loading = false; reload.disabled = false; more.disabled = false; }
+    };
+    kind.addEventListener("change", () => { void loadPage(false); });
+    reload.addEventListener("click", () => { void loadPage(false); });
+    more.addEventListener("click", () => { void loadPage(true); });
+    if (canReadModerators || canReadVips) void loadPage(false);
+    else {
+      status.textContent = "A moderátorokhoz moderation:read, a VIP-listához channel:read:vips Twitch-jogosultság szükséges.";
+      reload.disabled = true;
+      const reconnect = element("a", "action primary", "Szerepkör-jogosultságok engedélyezése"); reconnect.href = "/api/integrations/twitch/connect"; actions.append(reconnect);
+    }
+  }
+
+  function renderTwitchChatMessage(card, canSend) {
+    const section = element("section", "twitch-chat-message");
+    section.setAttribute("aria-labelledby", "twitch-chat-message-title");
+    const heading = element("h3", "", "Üzenet küldése a Twitch-chatbe");
+    heading.id = "twitch-chat-message-title";
+    const note = element("p", "card-help", "Az üzenet a csatlakoztatott Twitch-broadcaster-fiók nevében, nyilvánosan jelenik meg a chatben. A küldő fiók a Twitch saját chatkorlátainak és moderációjának van alávetve.");
+    const status = element("p", "chat-message-status", "Az üzenetküldés csak beküldéskor hívja meg a Twitch API-t.");
+    status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
+    const form = element("form", "chat-message-form");
+    const label = element("label", "chat-message-field", "Üzenet");
+    const input = element("textarea", "chat-message-input");
+    input.name = "message"; input.required = true; input.maxLength = 500; input.rows = 3; input.disabled = !canSend;
+    input.setAttribute("aria-describedby", "twitch-chat-message-help twitch-chat-message-status");
+    label.append(input);
+    const help = element("p", "card-help", "Legfeljebb 500 karakter. A küldés Twitch-művelet, és nem vonható vissza innen.");
+    help.id = "twitch-chat-message-help";
+    status.id = "twitch-chat-message-status";
+    const send = element("button", "action primary", "Üzenet elküldése");
+    send.type = "submit"; send.disabled = !canSend;
+    form.append(label, help, send);
+    section.append(heading, note, status, form);
+    if (!canSend) {
+      status.textContent = "A Twitch chatüzenet-küldéshez user:write:chat jogosultság szükséges.";
+      const reconnect = element("a", "action", "Chatüzenet-küldés engedélyezése");
+      reconnect.href = "/api/integrations/twitch/connect";
+      section.append(reconnect);
+    }
+    card.append(section);
+    let pending = false;
+    let uncertain = false;
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const message = input.value;
+      if (!canSend || pending || uncertain || !message.trim()) return;
+      pending = true; send.disabled = true; input.disabled = true;
+      status.textContent = "Üzenet küldése a Twitchnek…";
+      try {
+        const result = await api("/api/integrations/twitch/chat-message", { method: "POST", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ message }) });
+        if (result.sent === true) {
+          input.value = "";
+          status.textContent = "A Twitch visszaigazolta az üzenetet.";
+        } else {
+          status.textContent = "A Twitch nem küldte el az üzenetet; ellenőrizd a chatbeállításokat és a moderációs jelzést.";
+        }
+      } catch (cause) {
+        if (cause.message === "TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED") {
+          uncertain = true;
+          status.textContent = "Nem tudjuk, hogy a Twitch megkapta-e az üzenetet. Ne küldd el újra automatikusan; ellenőrizd a chatet, majd töltsd újra az oldalt.";
+        } else if (cause.message === "TWITCH_CHAT_MESSAGE_SCOPE_REQUIRED" || cause.message === "TWITCH_REAUTHORIZATION_REQUIRED") {
+          status.textContent = "A Twitch nem adta meg az üzenetküldési jogosultságot. Engedélyezd újra a kapcsolatot.";
+        } else if (cause.message === "TWITCH_CHAT_MESSAGE_RATE_LIMITED") {
+          status.textContent = "A Twitch chat korlátozta az üzenetküldést. Várj a Twitch által előírt ideig, majd próbáld újra.";
+        } else {
+          status.textContent = "A Twitch elutasította az üzenetet. Ellenőrizd a csatornajogosultságot és az üzenetet.";
+        }
+      } finally {
+        pending = false;
+        input.disabled = !canSend || uncertain;
+        send.disabled = !canSend || uncertain;
+      }
+    });
   }
 
   function renderTwitchChatSettings(card, canRead, canManage) {

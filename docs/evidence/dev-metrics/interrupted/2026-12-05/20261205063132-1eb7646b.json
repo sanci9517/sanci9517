@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261205063132-1eb7646b",
+  "task": "INT-011-TWITCH-HIDDEN-PANELS-REGRESSION",
+  "trigger": "manual",
+  "started_at": "2026-12-05T06:31:32.558Z",
+  "abandoned_at": "2026-12-05T07:25:23.275Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Session remained pending across the prior run; its actual end and checks were not verified before continuing with a new Twitch chatters feature block.",
+  "started_revision": "64c144b043216a2a304012e0073b2262ebc22dff",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

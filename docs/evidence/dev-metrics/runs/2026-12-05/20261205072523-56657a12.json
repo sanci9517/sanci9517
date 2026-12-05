@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205072523-56657a12",
+  "task": "INT-011-TWITCH-CHATTERS",
+  "trigger": "manual",
+  "started_at": "2026-12-05T07:25:23.319Z",
+  "finished_at": "2026-12-05T07:51:26.279Z",
+  "wall_seconds": 1563,
+  "paused_seconds": 0,
+  "measured_seconds": 1563,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "INT-011 Twitch Chatters read-only admin slice implemented and backend verified; browser environment and zero-cost release gate remain blocked.",
+  "evidence": [
+    "docs/evidence/twitch-chatters-admin-2026-12-05.json"
+  ],
+  "checks": "Targeted 5/5 files PASS; integrations backend 28/28 PASS; typecheck PASS; local browser 0/2 BLOCKED by Chromium Crashpad SIGTRAP; production push/deploy withheld because Cloudflare billing/D1 quota is unverified.",
+  "started_revision": "2f6341e8a194b33f9b6c6a67915447382556d044",
+  "finished_revision": "898975a79e2c5b5aea0ee862e04ed95510d5fc11",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

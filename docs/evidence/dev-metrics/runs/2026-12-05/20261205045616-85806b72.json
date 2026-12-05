@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261205045616-85806b72",
+  "task": "INT-007",
+  "trigger": "manual",
+  "started_at": "2026-12-05T04:56:16.815Z",
+  "finished_at": "2026-12-05T05:08:18.063Z",
+  "wall_seconds": 721,
+  "paused_seconds": 0,
+  "measured_seconds": 721,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Twitch Channel Points custom rewards/redemptions added with tenancy, scope and safe-write guards; 130 integration/browser tests plus typecheck and plan gates passed. Release withheld because Cloudflare billing/quota API returned 403.",
+  "evidence": [
+    "docs/evidence/twitch-channel-points-admin-2026-12-05.json",
+    "docs/evidence/dev-metrics/runs/2026-12-05/20261205045616-85806b72.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "dbedb34ef72d7b24177f9274d11afc944b5dd5e1",
+  "finished_revision": "dbedb34ef72d7b24177f9274d11afc944b5dd5e1",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

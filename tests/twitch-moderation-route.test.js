@@ -1,0 +1,96 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import { hashSessionToken } from "../src/core/auth/session.ts";
+import { encryptTwitchToken } from "../src/core/twitch-crypto.ts";
+
+const SITE = "site-default", ADMIN = "admin", VIEWER = "viewer", CLIENT = "moderation-route-client", SECRET = "moderation-route-secret", ENCRYPTION = "moderation-route-encryption", ACCESS = "moderation-access-token";
+
+test("Twitch bans route is tenant/admin/scope/origin gated and ignores client channel identities", async t => {
+  const db = new DatabaseSync(":memory:"); t.after(() => db.close());
+  db.exec(`
+    CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
+    CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at TEXT);
+    CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,
+      access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,scopes_json TEXT,
+      access_token_expires_at TEXT,status TEXT,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT,refresh_lock_until TEXT);
+    CREATE TABLE audit_log(id TEXT PRIMARY KEY,user_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,metadata_json TEXT);
+    INSERT INTO users VALUES ('admin','admin@test','Admin','admin',1),('viewer','viewer@test','Viewer','viewer',1);
+  `);
+  for (const user of [ADMIN, VIEWER]) db.prepare("INSERT INTO sessions VALUES (?,?,?)").run(await hashSessionToken(`${user}-cookie`), user, "2999-01-01T00:00:00Z");
+  const accessToken = await encryptTwitchToken(ENCRYPTION, ACCESS), refreshToken = await encryptTwitchToken(ENCRYPTION, "moderation-refresh");
+  let scopes = [];
+  const insertConnection = () => db.prepare(`INSERT OR REPLACE INTO site_twitch_connections VALUES ('moderation-connection',?,'admin','12345','fixture',?,?,?,?,?,?,'connected',?,CURRENT_TIMESTAMP,NULL,NULL)`)
+    .run(SITE, accessToken.ciphertext, accessToken.iv, refreshToken.ciphertext, refreshToken.iv, JSON.stringify(scopes), new Date(Date.now() + 3_600_000).toISOString(), new Date().toISOString());
+  insertConnection();
+  const env = { DB: {
+    prepare(sql) { const statement = db.prepare(sql); let binds = []; return { bind(...values) { binds = values; return this; }, async first() { return statement.get(...binds) ?? null; }, async run() { return statement.run(...binds); } }; },
+    async batch(statements) { return Promise.all(statements.map(statement => statement.run())); }
+  }, SITE_MEMBERSHIP_ENFORCEMENT:"disabled", TWITCH_CLIENT_ID:CLIENT, TWITCH_CLIENT_SECRET:SECRET, TWITCH_TOKEN_ENCRYPTION_KEY:ENCRYPTION };
+  const calls = [];
+  let fetchImpl = async (target, init = {}) => {
+    const url = new URL(String(target)); calls.push({ url, init });
+    if (url.pathname.endsWith("/moderation/banned")) return Response.json({ data:[{user_id:"9001",user_login:"viewer_one",user_name:"<img src=x>",created_at:"2026-12-01T10:00:00Z",expires_at:null}], pagination:{cursor:"next=="} });
+    if (url.pathname.endsWith("/moderation/moderators") || url.pathname.endsWith("/channels/vips")) return Response.json({ data:[{user_id:"7001",user_login:"role_user",user_name:"Role User",broadcaster_id:"12345",created_at:"2026-12-01T10:00:00Z"}], pagination:{cursor:null} });
+    if (init.method === "DELETE") return new Response(null,{status:204});
+    return Response.json({ data:[{user_id:"9001",created_at:"2026-12-01T10:00:00Z",end_time:"2026-12-01T10:10:00Z"}] });
+  };
+  const oldFetch = globalThis.fetch; globalThis.fetch = (...args) => fetchImpl(...args); t.after(() => { globalThis.fetch = oldFetch; });
+  const { socialProviderRoute } = await import("../src/routes/integrations/social.ts");
+  const request = (user, method = "GET", body = null, origin = "https://creator.test", query = "") => new Request(`https://creator.test/api/integrations/twitch/moderation-bans${query}`, {
+    method, headers:{Cookie:`sanci9517_session=${user}-cookie`,...(origin?{Origin:origin}:{}),...(body?{"Content-Type":"application/json"}:{})}, ...(body?{body:JSON.stringify(body)}:{})
+  });
+  assert.equal((await socialProviderRoute(request(VIEWER),env,"twitch","moderation-bans")).status,403);
+  assert.equal((await socialProviderRoute(request(ADMIN),env,"twitch","moderation-bans")).status,403);
+  assert.equal(calls.length,0,"viewer and missing-scope requests never call Helix");
+  const roleRequest = (kind, query = "") => new Request(`https://creator.test/api/integrations/twitch/channel-roles?kind=${kind}${query}`, { headers:{Cookie:"sanci9517_session=admin-cookie"} });
+  assert.equal((await socialProviderRoute(roleRequest("moderators"),env,"twitch","channel-roles")).status,403,"role reads require the matching Twitch scope");
+  assert.equal(calls.length,0,"missing role scopes never call Helix");
+  scopes=["moderation:read"]; insertConnection();
+  const moderators = await socialProviderRoute(roleRequest("moderators","&broadcaster_id=999&after=cursor%2Fone"),env,"twitch","channel-roles");
+  assert.equal(moderators.status,200);
+  assert.deepEqual((await moderators.json()).data,{items:[{id:"7001",login:"role_user",name:"Role User"}],nextCursor:null});
+  assert.equal(calls.at(-1).url.pathname,"/helix/moderation/moderators");
+  assert.equal(calls.at(-1).url.searchParams.get("broadcaster_id"),"12345");
+  assert.equal(calls.at(-1).url.searchParams.get("after"),"cursor/one");
+  assert.equal((await socialProviderRoute(roleRequest("vips"),env,"twitch","channel-roles")).status,403,"moderator read scope does not grant VIP roster access");
+  scopes=["moderation:read","channel:read:vips"]; insertConnection();
+  const vips = await socialProviderRoute(roleRequest("vips"),env,"twitch","channel-roles");
+  assert.equal(vips.status,200);
+  assert.equal(calls.at(-1).url.pathname,"/helix/channels/vips");
+  assert.equal((await socialProviderRoute(roleRequest("invalid"),env,"twitch","channel-roles")).status,400);
+  calls.length=0;
+  scopes=["moderation:read"]; insertConnection();
+  const read=await socialProviderRoute(request(ADMIN,"GET",null,"https://creator.test","?broadcaster_id=999&moderator_id=888&first=1&after=cursor%2Fone"),env,"twitch","moderation-bans");
+  assert.equal(read.status,200);
+  assert.deepEqual((await read.json()).data,{items:[{id:"9001",login:"viewer_one",name:"<img src=x>",createdAt:"2026-12-01T10:00:00Z",expiresAt:null}],nextCursor:"next=="});
+  assert.equal(calls[0].url.searchParams.get("broadcaster_id"),"12345");
+  assert.equal(calls[0].url.searchParams.get("first"),"100");
+  assert.equal(calls[0].url.searchParams.get("after"),"cursor/one");
+  assert.equal((await socialProviderRoute(request(ADMIN,"POST",{action:"ban",confirmed:true,ban:{userId:"9001",duration:null}}),env,"twitch","moderation-bans")).status,403,"read scope cannot mutate moderation");
+  assert.equal((await socialProviderRoute(request(ADMIN,"POST",{action:"ban",confirmed:true,ban:{userId:"9001",duration:null}},"https://evil.test"),env,"twitch","moderation-bans")).status,403);
+  assert.equal(calls.length,1);
+  scopes=["moderator:manage:banned_users"]; insertConnection();
+  assert.equal((await socialProviderRoute(request(ADMIN,"POST",{action:"ban",confirmed:true,ban:{userId:"9001",duration:1_209_601}}),env,"twitch","moderation-bans")).status,400);
+  assert.equal((await socialProviderRoute(request(ADMIN,"POST",{action:"ban",confirmed:true,ban:{userId:"12345",duration:null}}),env,"twitch","moderation-bans")).status,400,"the owner cannot accidentally ban their connected broadcaster account");
+  assert.equal((await socialProviderRoute(request(ADMIN,"POST",{action:"ban",confirmed:"yes",ban:{userId:"9001",duration:null}}),env,"twitch","moderation-bans")).status,400,"write confirmation must be explicit boolean true");
+  assert.equal((await socialProviderRoute(request(ADMIN,"POST",{action:"unban",confirmed:1,userId:"9001"}),env,"twitch","moderation-bans")).status,400,"unban confirmation must be explicit boolean true");
+  assert.equal(calls.length,1,"invalid actions do not reach Twitch");
+  const banned=await socialProviderRoute(request(ADMIN,"POST",{action:"ban",confirmed:true,broadcaster_id:"999",moderator_id:"888",ban:{userId:"9001",duration:600,reason:"private reason"}}),env,"twitch","moderation-bans");
+  assert.equal(banned.status,200);
+  assert.deepEqual(JSON.parse(calls.at(-1).init.body),{data:{user_id:"9001",duration:600,reason:"private reason"}});
+  assert.equal(calls.at(-1).url.searchParams.get("broadcaster_id"),"12345");
+  assert.equal(calls.at(-1).url.searchParams.get("moderator_id"),"12345");
+  const audit=db.prepare("SELECT action,metadata_json FROM audit_log ORDER BY rowid DESC LIMIT 1").get();
+  assert.equal(audit.action,"integration.twitch.moderation.ban_requested");
+  assert.deepEqual(JSON.parse(audit.metadata_json),{action:"ban",duration:600,reasonProvided:true});
+  assert.doesNotMatch(audit.metadata_json,/private reason|9001/u,"audit omits target identity and reason");
+  const unbanned=await socialProviderRoute(request(ADMIN,"POST",{action:"unban",confirmed:true,userId:"9001"}),env,"twitch","moderation-bans");
+  assert.equal(unbanned.status,200,JSON.stringify(await unbanned.clone().json()));
+  assert.equal(calls.at(-1).init.method,"DELETE");
+  assert.equal(calls.at(-1).url.searchParams.get("user_id"),"9001");
+  fetchImpl=async()=>{throw new Error("transport failed after possible acceptance")};
+  const uncertain=await socialProviderRoute(request(ADMIN,"POST",{action:"ban",confirmed:true,ban:{userId:"9002",duration:null}}),env,"twitch","moderation-bans");
+  assert.equal(uncertain.status,502);
+  assert.equal((await uncertain.json()).error.code,"TWITCH_MODERATION_RESULT_UNCONFIRMED");
+});

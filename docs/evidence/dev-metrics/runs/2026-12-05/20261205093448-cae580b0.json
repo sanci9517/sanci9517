@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205093448-cae580b0",
+  "task": "twitch-chat-management-expansion",
+  "trigger": "manual",
+  "started_at": "2026-12-05T09:34:48.837Z",
+  "finished_at": "2026-12-05T09:41:40.590Z",
+  "wall_seconds": 412,
+  "paused_seconds": 0,
+  "measured_seconds": 412,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Verified current free-quota usage and read-only D1 state; local Twitch integration checks passed except browser launch blocked; release is next after remote CI/deployment verification.",
+  "evidence": [
+    "docs/evidence/twitch-release-cost-check-2026-12-05.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "finished_revision": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -22,6 +22,12 @@ test("the integrations admin center scopes actions, status and provider errors w
     window.__predictionWrites = [];
     window.__pointWrites = [];
     window.__chatSettingsWrites = [];
+    window.__chattersCalls = [];
+    window.__chattersLoadCount = 0;
+    window.__chatMessageCalls = [];
+    window.__chatMessageUnconfirmed = false;
+    window.__moderationCalls = [];
+    window.__channelRoleCalls = [];
     window.__chatSettings = { emoteMode: false, followerMode: true, followerModeDuration: 0, subscriberMode: false, slowMode: true, slowModeWaitTime: 30, uniqueChatMode: false, nonModeratorChatDelay: true, nonModeratorChatDelayDuration: 4 };
     window.__pointReward = { id: '1a2b3c4d-1234-5678-9abc-123456789abc', title: 'Hydrate', cost: 1000, prompt: '', backgroundColor: '#9147FF', enabled: true, userInputRequired: false, maxPerStreamEnabled: false, maxPerStream: 0, maxPerUserPerStreamEnabled: false, maxPerUserPerStream: 0, globalCooldownEnabled: false, globalCooldownSeconds: 0, paused: false, skipRequestQueue: false, manageable: true, inStock: true, redemptionsRedeemedCurrentStream: 1, cooldownExpiresAt: null };
     window.__pointRedemptions = [{ id: '987654321', userName: 'ViewerOne', userLogin: 'viewerone', userInput: '<img src=viewer onerror=alert(1)>', status: 'UNFULFILLED', redeemedAt: '2026-12-05T02:00:00.000Z', rewardId: '1a2b3c4d-1234-5678-9abc-123456789abc', rewardTitle: 'Hydrate', rewardCost: 1000 }];
@@ -52,13 +58,39 @@ test("the integrations admin center scopes actions, status and provider errors w
       window.__integrationCalls.push({ method: init.method || 'GET', path: url.pathname, query: url.search, origin: init.headers?.Origin || init.headers?.origin || null, body: init.body || null });
       const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
       if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
-        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals"], connection: {
+        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals", "moderation:read", "moderator:manage:banned_users", "channel:read:vips"], connection: {
           connected: true, status: "connected", account: { id: "channel", name: "<img src=x onerror=alert(1)>" },
-          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chat_settings", "moderator:manage:chat_settings"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
+          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "user:write:chat", "moderator:read:chat_settings", "moderator:manage:chat_settings", "moderation:read", "moderator:manage:banned_users", "channel:read:vips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
       if (url.pathname === '/api/integrations/twitch/broadcast' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { channel: { title: 'Current title', categoryId: '509658', categoryName: 'Just Chatting', tags: ['Gaming', 'Árvíztűrő'] } } });
+      if (url.pathname === '/api/integrations/twitch/chatters' && (init.method || 'GET') === 'GET') {
+        window.__chattersCalls.push(url.search);
+        const pageNumber = window.__chattersLoadCount++;
+        if (url.searchParams.get('after') === 'next/opaque==') return json({ ok: true, data: { items: [{ id: '9003', login: 'third_user', name: 'Third User' }], total: 3, nextCursor: null } });
+        const name = pageNumber > 1 ? 'Refreshed User' : '<img src=x onerror=alert(1)>';
+        return json({ ok: true, data: { items: [{ id: '9001', login: 'viewer_one', name }, { id: '9002', login: 'viewer_two', name: 'Second User' }], total: 3, nextCursor: 'next/opaque==' } });
+      }
+      if (url.pathname === '/api/integrations/twitch/chat-message' && init.method === 'POST') {
+        window.__chatMessageCalls.push({ body: JSON.parse(init.body), origin: init.headers?.Origin || null });
+        return window.__chatMessageUnconfirmed
+          ? json({ ok: false, error: { code: 'TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED' } }, 502)
+          : json({ ok: true, data: { sent: true, messageId: 'message-123', dropCode: null } });
+      }
+      if (url.pathname === '/api/integrations/twitch/moderation-bans' && (init.method || 'GET') === 'GET') {
+        window.__moderationCalls.push({ method: 'GET', query: url.search, body: null });
+        return json({ ok: true, data: { items: [{ id: '9001', login: 'viewer_one', name: '<img src=x onerror=alert(1)>', createdAt: '2026-12-01T10:00:00Z', expiresAt: null }], nextCursor: null } });
+      }
+      if (url.pathname === '/api/integrations/twitch/moderation-bans' && init.method === 'POST') {
+        window.__moderationCalls.push({ method: 'POST', query: url.search, body: JSON.parse(init.body), origin: init.headers?.Origin || null });
+        return json({ ok: true, data: { ban: { userId: '9002', createdAt: '2026-12-05T08:00:00Z', endTime: null } } });
+      }
+      if (url.pathname === '/api/integrations/twitch/channel-roles' && (init.method || 'GET') === 'GET') {
+        window.__channelRoleCalls.push({ query: url.search });
+        const label = url.searchParams.get('kind') === 'vips' ? 'VIP User' : 'Moderator User';
+        return json({ ok: true, data: { items: [{ id: '7001', login: 'role_user', name: label }], nextCursor: null } });
+      }
       if (url.pathname === '/api/integrations/twitch/chat-settings' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { settings: window.__chatSettings } });
       if (url.pathname === '/api/integrations/twitch/chat-settings' && init.method === 'PATCH') {
         const request = JSON.parse(init.body); window.__chatSettingsWrites.push({ request, origin: init.headers?.Origin || null });
@@ -171,6 +203,22 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.locator("#twitch-module-overview-tab").getAttribute("aria-selected"), "true");
   assert.equal(await page.getByRole("link", { name: "Twitch Management megnyitása" }).getAttribute("href"), "/admin/twitch", "the shared Integrations center links to the dedicated Twitch workspace from its overview");
   await page.locator("#twitch-module-chat-tab").click();
+  assert.equal(await page.getByRole("button", { name: "Chatlista lekérése" }).count(), 1);
+  assert.equal(await page.evaluate(() => window.__chattersCalls.length), 0, "chatters load only after an explicit admin action");
+  await page.getByRole("button", { name: "Chatlista lekérése" }).click();
+  await page.getByRole("status").filter({ hasText: "3 chathez csatlakozott felhasználót" }).waitFor();
+  assert.equal(await page.locator(".chatters-entry").count(), 2);
+  assert.equal(await page.locator(".chatters-entry img").count(), 0, "provider display names render as text, never HTML");
+  assert.match(await page.locator(".twitch-chatters").innerText(), /nem nézőlista/u);
+  assert.equal(await page.evaluate(() => window.__chattersCalls[0]), "", "the first bounded page has no browser-controlled identity or page-size parameters");
+  await page.getByRole("button", { name: "További chatfelhasználók betöltése" }).click();
+  await page.getByText("Third User").waitFor();
+  assert.equal(await page.locator(".chatters-entry").count(), 3);
+  assert.equal(await page.evaluate(() => window.__chattersCalls[1]), "?after=next%2Fopaque%3D%3D", "opaque provider cursors are passed through URL encoding");
+  await page.getByRole("button", { name: "Chatlista frissítése" }).click();
+  await page.getByText("Refreshed User").waitFor();
+  assert.equal(await page.locator(".chatters-entry").count(), 2, "refresh starts a new bounded page instead of appending stale rows");
+  assert.equal(await page.evaluate(() => window.__chattersCalls.length), 3);
   await page.getByRole("heading", { level: 3, name: "Twitch-chatbeállítások" }).waitFor();
   await page.getByRole("status").filter({ hasText: "A beállítások a Twitch Helix API legutóbbi válaszából származnak." }).waitFor();
   assert.equal(await page.getByRole("checkbox", { name: "Csak követők" }).isChecked(), true);
@@ -186,6 +234,19 @@ test("the integrations admin center scopes actions, status and provider errors w
   const chatWrite = await page.evaluate(() => window.__chatSettingsWrites.at(-1));
   assert.deepEqual(chatWrite.request, { emoteMode: true, followerMode: false, subscriberMode: false, slowMode: true, slowModeWaitTime: 30, uniqueChatMode: false, nonModeratorChatDelay: true, nonModeratorChatDelayDuration: 4 });
   assert.equal(chatWrite.origin, "https://creator.example.test", "chat settings write uses the same-origin CSRF guard");
+  const messageBox = page.getByRole("textbox", { name: "Üzenet" });
+  await messageBox.fill("Szia, chat!");
+  await page.getByRole("button", { name: "Üzenet elküldése" }).click();
+  await page.getByRole("status").filter({ hasText: "A Twitch visszaigazolta az üzenetet." }).waitFor();
+  const sentChatMessage = await page.evaluate(() => window.__chatMessageCalls.at(-1));
+  assert.deepEqual(sentChatMessage.body, { message: "Szia, chat!" });
+  assert.equal(sentChatMessage.origin, "https://creator.example.test", "chat send is same-origin");
+  await messageBox.fill("Ezt ne küldje újra automatikusan");
+  await page.evaluate(() => { window.__chatMessageUnconfirmed = true; });
+  await page.getByRole("button", { name: "Üzenet elküldése" }).click();
+  await page.getByRole("status").filter({ hasText: "Ne küldd el újra automatikusan" }).waitFor();
+  assert.equal(await page.evaluate(() => window.__chatMessageCalls.length), 2, "ambiguous sends are never automatically retried");
+  assert.equal(await page.getByRole("button", { name: "Üzenet elküldése" }).isDisabled(), true);
   await page.locator("#twitch-module-schedule-tab").click();
   assert.equal(new URL(page.url()).hash, "#twitch-schedule", "a module tab can be bookmarked directly");
   assert.equal(await page.locator("#twitch-tab").getAttribute("aria-selected"), "true");
@@ -644,9 +705,39 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.locator(".setup").isHidden(), true, "the Twitch module does not repeat the multi-provider credential directory");
   assert.equal(await page.locator("#providers [role=tab]").count(), 11, "the dedicated route provides all Twitch module tabs");
   assert.equal(await page.locator("#twitch-module-moderation-tab").getAttribute("aria-selected"), "true", "a deep link opens the requested module");
+  await page.getByRole("button", { name: "Tiltáslista frissítése" }).click();
+  await page.getByText("végleges tiltás", { exact: false }).waitFor();
+  assert.equal(await page.locator(".moderation-entry img").count(), 0, "provider usernames render as text, never HTML");
+  const banUserId = page.getByLabel("Twitch felhasználóazonosító");
+  await banUserId.fill("9002");
+  await page.getByLabel("Művelet").selectOption("ban");
+  await page.getByLabel("Indok (opcionális, legfeljebb 500 karakter)").fill("moderation rule");
+  const acceptBan = page.waitForEvent("dialog").then(dialog => dialog.accept());
+  await page.getByRole("button", { name: "Tiltás alkalmazása" }).click();
+  await acceptBan;
+  await page.waitForFunction(() => window.__moderationCalls.some(call => call.method === "POST"));
+  assert.deepEqual(await page.evaluate(() => window.__moderationCalls.find(call => call.method === "POST").body), { action: "ban", ban: { userId: "9002", duration: null, reason: "moderation rule" }, confirmed: true });
+  await page.getByLabel("Művelet").selectOption("timeout");
+  await page.getByLabel("Timeout hossza másodpercben (1–1 209 600)").fill("300");
+  const acceptTimeout = page.waitForEvent("dialog").then(dialog => dialog.accept());
+  await page.getByRole("button", { name: "Tiltás alkalmazása" }).click();
+  await acceptTimeout;
+  await page.waitForFunction(() => window.__moderationCalls.filter(call => call.method === "POST").length === 2);
+  assert.deepEqual(await page.evaluate(() => window.__moderationCalls.filter(call => call.method === "POST")[1].body), { action: "ban", ban: { userId: "9002", duration: 300, reason: "moderation rule" }, confirmed: true });
+  const acceptUnban = page.waitForEvent("dialog").then(dialog => dialog.accept());
+  await page.locator(".moderation-entry button").click();
+  await acceptUnban;
+  await page.waitForFunction(() => window.__moderationCalls.filter(call => call.method === "POST").length === 3);
+  assert.deepEqual(await page.evaluate(() => window.__moderationCalls.filter(call => call.method === "POST")[2].body), { action: "unban", userId: "9001", confirmed: true });
+  await page.locator(".twitch-channel-roles").getByRole("button", { name: "Lista frissítése" }).click();
+  await page.getByText("Moderator User", { exact: true }).waitFor();
+  await page.getByLabel("Lista").selectOption("vips");
+  await page.getByText("VIP User", { exact: true }).waitFor();
+  assert.equal(await page.locator(".channel-roles-list img").count(), 0, "moderator and VIP names render as text rather than HTML");
+  assert.equal(await page.evaluate(() => window.__channelRoleCalls.some(call => call.query.includes("kind=moderators")) && window.__channelRoleCalls.some(call => call.query.includes("kind=vips"))), true);
   await page.locator("#twitch-module-chat-tab").click();
-  await page.getByText(/chatjelenlétből nem következtetünk pontos nézési időre/u).waitFor();
-  assert.match(await page.locator("#twitch-module-chat-panel").innerText(), /még nincsenek bekötve/u, "unfinished chat features are not presented as implemented");
+  await page.getByText(/chatlista nem bizonyít nézést vagy nézési időt/u).waitFor();
+  assert.match(await page.locator("#twitch-module-chat-panel").innerText(), /még nincsenek bekötve/u, "unfinished IRC, EventSub and bot features are not presented as implemented");
   await page.locator("#twitch-module-stream-tab").click();
   await page.locator("#twitch-module-chat-tab").click();
   await page.goBack();

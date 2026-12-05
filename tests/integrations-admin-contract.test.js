@@ -21,13 +21,13 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(worker, /"\/admin-integrations\.html"/);
   assert.match(worker, /pathname === "\/api\/integrations"/);
   assert.match(worker, /twitch\|youtube\|tiktok/);
-  assert.match(worker, /connect\|callback\|connection\|validation\|disconnect\|insights\|broadcast\|categories\|markers\|clips\|vod-clips\|schedule\|schedule-vacation\|polls\|predictions\|channel-points\|chat-settings/);
+  assert.match(worker, /connect\|callback\|connection\|validation\|disconnect\|insights\|broadcast\|categories\|markers\|clips\|vod-clips\|schedule\|schedule-vacation\|polls\|predictions\|channel-points\|chat-settings\|chatters\|chat-message\|moderation-bans\|channel-roles/);
   assert.match(gate, /pathname === "\/admin\/integrations" \|\| pathname === "\/admin\/twitch"\) return "admin"/);
   assert.match(gate, /pathname === "\/admin\/integrations" \|\| pathname === "\/admin\/twitch"\) return "admin"/);
   assert.match(gate, /pathname === "\/api\/integrations" \|\| pathname\.startsWith\("\/api\/integrations\/"\)\) return "admin"/);
   assert.match(route, /const sameOrigin = \(request: Request\): boolean => request\.headers\.get\("origin"\) === new URL\(request\.url\)\.origin/u);
-  assert.equal((route.match(/if \(!sameOrigin\(request\)\) return error\("CSRF_ORIGIN_INVALID", 403\)/g) || []).length, 7,
-    "validation, disconnect, broadcaster updates, marker, schedule, clip, poll and prediction mutations require exact-origin protection");
+  assert.equal((route.match(/if \(!sameOrigin\(request\)\) return error\("CSRF_ORIGIN_INVALID", 403\)/g) || []).length, 8,
+    "validation, disconnect, broadcaster updates, marker, schedule, clip, poll, prediction, chat and moderation mutations require exact-origin protection");
   assert.match(route, /callbackRedirect\(request, provider, "invalid"\)/);
   assert.match(route, /INTEGRATION_SCOPES_INSUFFICIENT[^\n]*"scope"/);
   assert.match(route, /TWITCH_FOLLOWER_READ_SCOPE/);
@@ -47,6 +47,29 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(ui, /Twitch-menetrend kezelése/);
   assert.match(ui, /Twitch-chatbeállítások/);
   assert.match(ui, /chat-settings-form/);
+  assert.match(ui, /moderator:read:chatters/);
+  assert.match(ui, /Csatlakozott Twitch-chatfelhasználók/);
+  assert.match(ui, /[Nn]em nézőlista/);
+  assert.match(ui, /maxRows = 500/);
+  assert.match(ui, /Chatlista lekérése/);
+  assert.match(ui, /Üzenet küldése a Twitch-chatbe/);
+  assert.match(ui, /user:write:chat/);
+  assert.match(ui, /TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED/);
+  assert.match(ui, /renderTwitchModeration\(card, granted\.includes\("moderation:read"\)/);
+  assert.match(ui, /moderator:manage:banned_users/);
+  assert.match(ui, /Tiltások és timeoutok/);
+  assert.match(ui, /Moderátorok és VIP-ek/);
+  assert.match(ui, /channel:read:vips/);
+  assert.match(route, /TWITCH_VIP_READ_SCOPE/);
+  assert.match(route, /TWITCH_MODERATOR_READ_SCOPE/);
+  assert.match(twitchOauth, /TWITCH_VIP_READ_SCOPE/);
+  assert.match(route, /TWITCH_MODERATION_MANAGE_BANS_SCOPE/);
+  assert.match(route, /TWITCH_MODERATION_READ_SCOPE/);
+  assert.match(route, /integration\.twitch\.moderation\.ban_requested/);
+  assert.match(worker, /moderation-bans/);
+  assert.match(route, /"integration\.twitch\.chat_message\.send_requested"/);
+  assert.match(route, /TWITCH_CHAT_WRITE_SCOPE/);
+  assert.match(route, /TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED/);
   assert.match(ui, /TWITCH_CHAT_SETTINGS_RESULT_UNCONFIRMED/);
   assert.match(ui, /Twitch Management modulok/);
   assert.match(ui, /const isTwitchAdmin = location\.pathname === "\/admin\/twitch"/);
@@ -68,6 +91,8 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(twitchOauth, /scope", `[^`]*\$\{TWITCH_PREDICTION_MANAGE_SCOPE\}/);
   assert.match(route, /TWITCH_REDEMPTIONS_MANAGE_SCOPE/);
   assert.match(route, /TWITCH_CHAT_SETTINGS_READ_SCOPE/);
+  assert.match(route, /TWITCH_CHATTERS_READ_SCOPE/);
+  assert.match(route, /readTwitchChatters/);
   assert.match(route, /TWITCH_CHAT_SETTINGS_MANAGE_SCOPE/);
   assert.match(route, /normalizeTwitchChatSettingsUpdate/);
   assert.match(twitchOauth, /TWITCH_CHAT_SETTINGS_READ_SCOPE/);
@@ -114,10 +139,10 @@ test("the integrations center is a protected admin entry with all provider actio
 });
 
 test("the admin surface discloses requested and granted scopes without rendering or requesting token values", () => {
-  assert.match(page, /<link rel="stylesheet" href="\/admin-integrations\.css\?v=20261205-twitch-management-tabs-2">/,
-    "the Twitch Management visibility fix must bypass the prior stylesheet cache key");
-  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261205-twitch-management-tabs-2" defer><\/script>/,
-    "the modular Twitch Management UI must bypass the prior Admin script cache key");
+  assert.match(page, /<link rel="stylesheet" href="\/admin-integrations\.css\?v=20261205-twitch-moderation-1">/,
+    "the moderation panel must bypass the prior stylesheet cache key");
+  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261205-twitch-channel-roles-1" defer><\/script>/,
+    "the moderation panel must bypass the prior Admin script cache key");
   assert.match(page, /id="providerTabs" class="provider-tabs" role="tablist" aria-label="Platformintegrációk"/);
   assert.match(ui, /setAttribute\("aria-selected", String\(selected\)\)/);
   assert.match(ui, /const nextKey = tablist\.getAttribute\("aria-orientation"\) === "vertical" \? "ArrowDown" : "ArrowRight"/);

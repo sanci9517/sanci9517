@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205083505-a13667f7",
+  "task": "INT-011-TWITCH-MANAGEMENT",
+  "trigger": "manual",
+  "started_at": "2026-12-05T08:35:05.941Z",
+  "finished_at": "2026-12-05T08:59:46.970Z",
+  "wall_seconds": 1481,
+  "paused_seconds": 0,
+  "measured_seconds": 1481,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Twitch tiltás/timeout/feloldás fejlesztve; backend integráció 31/31, typecheck és tervellenőrzések PASS; Chromium Crashpad miatt browser acceptance és 0 Ft kvóta nem igazolt, release withheld.",
+  "evidence": [
+    "docs/evidence/twitch-moderation-bans-admin-2026-12-05.json"
+  ],
+  "checks": "npm run test:integrations backend 31/31; browser 0/2 environment failure; npm run typecheck PASS; migration gate and Wrangler dry-run PASS; plan-contract 17/17; canonical 396 PASS",
+  "started_revision": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "finished_revision": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

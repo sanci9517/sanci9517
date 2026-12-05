@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-05",
+  "requirement": "INT-007 / INT-011 / 77.44.7.D — Twitch Channel Points admin integration",
+  "status": "IMPLEMENTED_AND_LOCALLY_VERIFIED_RELEASE_BLOCKED_COST_QUOTA_UNVERIFIED",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "baseCommit": "dbedb34ef72d7b24177f9274d11afc944b5dd5e1",
+  "remoteBranchHeadVerifiedAtStart": "dbedb34ef72d7b24177f9274d11afc944b5dd5e1",
+  "localHead": "dbedb34ef72d7b24177f9274d11afc944b5dd5e1",
+  "workingTree": "Uncommitted feature changes on an isolated worktree based exactly on verified current v2/foundation; the prior dirty worktree was preserved unchanged.",
+  "planCursor": {
+    "main": "77.44 / WEB-011",
+    "next": "77.44.7.D"
+  },
+  "planAcceptance": {
+    "INT-007": "PARTIAL_SOURCE / NOT_CERTIFIED",
+    "INT-011": "PARTIAL_SOURCE / NOT_CERTIFIED",
+    "D-06": "OPEN / NOT_CERTIFIED",
+    "fullD": "OPEN / NOT_CERTIFIED",
+    "visualEditor": "OPEN / NOT_CERTIFIED"
+  },
+  "providerContracts": [
+    "https://dev.twitch.tv/docs/api/reference/channel-points",
+    "https://dev.twitch.tv/docs/authentication/scopes/"
+  ],
+  "implemented": {
+    "admin": "Site-admin-only integration panel actions use same-origin writes, a server-resolved site-owned Twitch connection/broadcaster, and server-side OAuth tokens.",
+    "rewards": [
+      "Read/list up to the Twitch API maximum of 50 rewards including disabled rewards",
+      "Create, edit and delete only rewards created by this application"
+    ],
+    "redemptions": [
+      "Read redemptions for this application’s rewards only",
+      "Change only freshly re-read UNFULFILLED redemptions to FULFILLED or CANCELED"
+    ],
+    "scopes": {
+      "read": [
+        "channel:read:redemptions",
+        "channel:manage:redemptions"
+      ],
+      "write": [
+        "channel:manage:redemptions"
+      ]
+    },
+    "safety": [
+      "No client-selected broadcaster or reward owner",
+      "Provider responses projected to bounded allowlisted fields",
+      "No token, private redemption text or raw provider response in audit/UI errors",
+      "No blind retry after an ambiguous non-idempotent write; UI requires explicit re-read",
+      "Delete requires confirmation"
+    ],
+    "providerLimits": [
+      "50 rewards including disabled",
+      "title max 45 characters",
+      "cost range 1–1,000,000,000",
+      "affiliate/partner eligibility is provider-controlled",
+      "Channel Points API does not expose arbitrary reward-image upload/change"
+    ],
+    "storage": "No D1 schema/data write, production migration, R2 operation, new dependency or paid service."
+  },
+  "checks": {
+    "integrationUnitAndRoutes": "PASS 128/128 tests across 24 unit/route files, including new Channel Points validation and tenant/admin route tests.",
+    "browserAdminPanel": "PASS 2/2 Chromium lifecycle tests with provider/network mocks.",
+    "typecheck": "PASS npm run typecheck.",
+    "javascriptSyntax": "PASS node --check public/admin-integrations.js and tests/browser/admin-integrations.test.js.",
+    "migrationSafety": "PASS npm run test:web013:migration-gate; no migration applied.",
+    "canonicalPlan": "PASS one complete 13-file master, one current cursor, 396 mappings; functional acceptance NOT certified.",
+    "planContract": "PASS 17/17.",
+    "featureTraceability": "PASS 396 source mappings match catalog, contracts, current paths and fingerprints; acceptance NOT certified.",
+    "activePlanAudit": "PASS cursor 77.44.7.D, feature count 396, acceptance NOT_CERTIFIED.",
+    "gitDiffCheck": "PASS git diff --check.",
+    "wranglerDryRun": "PASS npm run deploy:safe -- --dry-run (Wrangler 4.130.0; 420 public assets, 1058.94 KiB / gzip 244.64 KiB); no deployment performed.",
+    "productionD1Preflight": {
+      "mode": "SELECT-only Cloudflare D1 query API",
+      "queries": [
+        "sqlite_master table-name metadata for audit_log, d1_migrations and site_twitch_connections",
+        "SELECT COUNT(*) AS applied_migrations FROM d1_migrations"
+      ],
+      "rowsRead": 230,
+      "rowsWritten": 0,
+      "changes": 0,
+      "changedDatabase": false,
+      "migrationCount": 40
+    }
+  },
+  "cloudflareCurrentProductionBaseline": {
+    "worker": "sanci9517-streamer-brand",
+    "deploymentId": "9b2a3d4c-c2c3-487b-8135-71412d74d6c5",
+    "versionId": "1d6ddc3f-03b4-4e95-86a5-0e5c751d6e70",
+    "trafficPercent": 100,
+    "createdAt": "2026-12-05T04:37:41.142376Z",
+    "newFeatureDeployed": false,
+    "healthAndChangedAssetSmoke": "NOT_RUN: no candidate deployment."
+  },
+  "release": {
+    "commit": "NOT_CREATED",
+    "push": "NOT_DONE",
+    "githubCi": "NOT_DISPATCHED_OR_RUN",
+    "cloudflareBuild": "NOT_STARTED",
+    "workerDeploy": "NOT_DONE",
+    "reasonBlocked": "Cloudflare billing/usage read returned HTTP 403 (credential accepted but not authorized); usage model reported standard with user_limits null. Therefore zero-cost/free quota availability for a new build/deploy cannot be verified. No paid overage was authorized.",
+    "zeroCostActionsObserved": true
+  },
+  "cost": {
+    "newPaidServices": 0,
+    "newDependencies": 0,
+    "newCharges": 0,
+    "productionD1Writes": 0,
+    "productionMigrations": 0,
+    "productionR2Mutations": 0,
+    "futureBuildCostQuota": "UNVERIFIED; release withheld"
+  },
+  "changedFileSha256": {
+    "src/core/twitch-channel-points.ts": "f32f454ad2dfbb022eb0e988d73c30333560f37c291861268f699c11e07904da",
+    "src/routes/integrations/social.ts": "ac6014024ea203cbd66484ba96e36e494740030e7083080ab319a9b442ddef6f",
+    "src/core/twitch-oauth.ts": "bfd73bebc723da1ba2a5b30107f6da0f6be8bfa5a64a2c1a9cb1254a1535b158",
+    "src/index.ts": "3d0ca4c601180b14080fc5c33d9a67ac48d2c043ecc0d877ca618d07b4ec0584",
+    "public/admin-integrations.js": "997d036638ad95faf5899eedc69a5361b7eb033dd2afc67fe0f8f042bc214799",
+    "public/admin-integrations.html": "0f60d5ca34aff523a58303f98c2cd1961eaa38b4482bad16a828c0c638f3ffa5",
+    "public/admin-integrations.css": "45f60ab9a0b98c20e6d5bb9fdf2d032daff66e082d8d1dcd69986075344298c3",
+    "tests/twitch-channel-points.test.js": "da413a1a52257c52c76ccbbdb5c12ea83a8c7bf0ad99869bb85596f83bc144ad",
+    "tests/twitch-channel-points-route.test.js": "224e78f15c0eceb18fddb86cf231a0b8df553c6114278ea80757104100522af1",
+    "tests/browser/admin-integrations.test.js": "d5e355805c687e13c69156e3d53ef92d3e16396545768ea63a62bbb93a93e4e8",
+    "tests/integrations-admin-contract.test.js": "b46b05531650260b6246e678abe8286a56b9259f6095d90d1c2cbbe3fffa8bc1",
+    "tests/site-ownership-contract.test.js": "5551dc591aff128420dc0b2545d810b343eb658d12d61ba915d266111b216943",
+    "tests/twitch-oauth.test.js": "abd5aa32a28adc2ca4c508b7a2350c0a12ced80d9bf673d058f6577f01432355",
+    "tests/dev-metrics.mjs": "549d3bf973cee7ac51a56c6213307e44e38edcafcd7d3b2494afbc975887e129",
+    "package.json": "e400416e6623a17edf1ebff35b77b9f8b8ff1f688fa3a07a3aca8f5485624631",
+    "scripts/build-feature-traceability.py": "b0991862a4b4ef1cda8252cd865e89e269c8518c703a9bd36f4a02c95298bc57",
+    "docs/creator-master/part-03-of-12.md": "8936e2fa6daa41b2c62764b9ab41586692cf0408e300ef4f70c62a0f463b8ced",
+    "docs/evidence/feature-traceability.json": "0f7bea2f0b3090cf707cef6b55402abe7a4e31d5dbba9a183d9a58739fca943b"
+  },
+  "metricsSession": "20261205045616-85806b72",
+  "notCertified": [
+    "Live authenticated Twitch verification of new operations",
+    "Exact-SHA GitHub CI",
+    "Cloudflare release and exact-SHA live smoke",
+    "Complete INT-007/INT-011 acceptance",
+    "D-06",
+    "full D block",
+    "complete Visual Editor"
+  ]
+}

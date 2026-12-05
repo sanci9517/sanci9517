@@ -13,3 +13,22 @@
 /* Author layout rules override the browser UA [hidden] rule; preserve the dedicated route privacy boundary. */
 .provider-tabs[hidden],.setup[hidden]{display:none!important}
 .twitch-chat-settings{display:grid;gap:.7rem;min-width:0;margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line)}.twitch-chat-settings>*{min-width:0}.twitch-chat-settings h3{margin:0;font-size:1rem}.chat-settings-status{margin:0;color:var(--muted)}.chat-settings-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.6rem;min-width:0}.chat-settings-check,.chat-settings-field{display:grid;align-content:center;gap:.4rem;min-width:0;min-height:54px;padding:.7rem;border:1px solid var(--line);border-radius:10px;background:#101117}.chat-settings-check{grid-template-columns:1.25rem minmax(0,1fr);align-items:center}.chat-settings-check input{width:1.15rem;height:1.15rem;accent-color:var(--accent)}.chat-settings-field input,.chat-settings-field select{width:100%;min-height:42px;padding:.55rem;color:var(--text);background:#0d0e14;border:1px solid var(--line);border-radius:8px;font:inherit}.chat-settings-actions{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:.55rem}.chat-settings-actions .action{justify-self:start}.chat-settings-field[hidden],.chat-settings-check[hidden],.twitch-chat-settings [hidden]{display:none!important}
+.twitch-chatters{border-top:1px solid var(--border,#302b38);margin-top:1.25rem;padding-top:1.1rem}.twitch-chatters h3{margin:.25rem 0 .75rem}.chatters-status{min-height:1.5em}.chatters-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.5rem;list-style:none;padding:0;margin:.75rem 0}.chatters-entry{min-width:0;border:1px solid var(--border,#302b38);border-radius:.7rem;padding:.65rem .8rem;background:var(--surface-2,#101014)}.chatters-entry .chatters-name{display:block;overflow-wrap:anywhere}.chatters-actions{display:flex;flex-wrap:wrap;gap:.6rem}
+.chat-message-form { display: grid; gap: 12px; margin-block: 16px; }
+.chat-message-field { display: grid; gap: 8px; color: var(--admin-muted, #aaa); }
+.chat-message-input { width: 100%; min-height: 92px; resize: vertical; border: 1px solid var(--admin-border, #34343b); border-radius: 12px; padding: 12px; color: var(--admin-text, #f3f3f6); background: var(--admin-surface, #101015); font: inherit; }
+.chat-message-input:focus-visible { outline: 2px solid var(--admin-accent, #a970ff); outline-offset: 2px; }
+.chat-message-input:disabled { opacity: .65; }
+.twitch-moderation { display:grid; gap:.7rem; min-width:0; margin-top:1rem; padding-top:1rem; border-top:1px solid var(--line); }
+.twitch-moderation > * { min-width:0; }
+.moderation-status { margin:0; color:var(--muted); }
+.moderation-actions,.moderation-composer { display:flex; flex-wrap:wrap; gap:.6rem; }
+.moderation-composer { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); padding:.85rem; border:1px solid var(--line); border-radius:12px; background:#101117; }
+.moderation-composer > * { min-width:0; }
+.moderation-composer .card-help,.moderation-composer .action { grid-column:1/-1; justify-self:start; }
+.moderation-composer textarea { width:100%; min-height:72px; padding:.7rem; resize:vertical; color:var(--text); background:#0d0e14; border:1px solid var(--line); border-radius:10px; font:inherit; }
+.moderation-list { display:grid; gap:.55rem; min-width:0; }
+.moderation-entry { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.3rem .6rem; align-items:center; min-width:0; padding:.75rem; border:1px solid var(--line); border-radius:10px; background:#101117; }
+.moderation-entry > * { min-width:0; overflow-wrap:anywhere; }
+.moderation-entry .action { grid-column:2; grid-row:1/4; }
+@media(max-width:520px){.moderation-entry{grid-template-columns:1fr}.moderation-entry .action{grid-column:1;grid-row:auto;justify-self:start}}

@@ -12,6 +12,10 @@ import { createTwitchPoll, endTwitchPoll, normalizeTwitchPollCreate, normalizeTw
 import { createTwitchPrediction, endTwitchPrediction, normalizeTwitchPredictionCreate, normalizeTwitchPredictionEnd, readTwitchPredictions, TWITCH_PREDICTION_MANAGE_SCOPE } from "../../core/twitch-predictions.ts";
 import { createTwitchCustomReward, deleteTwitchCustomReward, normalizeTwitchRewardSettings, normalizeTwitchRedemptionStatus, readTwitchChannelPoints, readTwitchRewardRedemptions, updateTwitchCustomReward, updateTwitchRedemptionStatus, TWITCH_REDEMPTIONS_MANAGE_SCOPE, TWITCH_REDEMPTIONS_READ_SCOPE } from "../../core/twitch-channel-points.ts";
 import { normalizeTwitchChatSettingsUpdate, readTwitchChatSettings, updateTwitchChatSettings, TWITCH_CHAT_SETTINGS_MANAGE_SCOPE, TWITCH_CHAT_SETTINGS_READ_SCOPE } from "../../core/twitch-chat-settings.ts";
+import { normalizeTwitchChattersCursor, readTwitchChatters, TWITCH_CHATTERS_READ_SCOPE } from "../../core/twitch-chatters.ts";
+import { normalizeTwitchChatMessage, sendTwitchChatMessage, TWITCH_CHAT_WRITE_SCOPE } from "../../core/twitch-chat-message.ts";
+import { banTwitchUser, normalizeTwitchBanInput, normalizeTwitchModerationCursor, readTwitchBans, TWITCH_MODERATION_MANAGE_BANS_SCOPE, TWITCH_MODERATION_READ_SCOPE, unbanTwitchUser } from "../../core/twitch-moderation.ts";
+import { normalizeTwitchChannelRoleCursor, readTwitchChannelRoles, TWITCH_MODERATOR_MANAGE_SCOPE, TWITCH_MODERATOR_READ_SCOPE, TWITCH_VIP_MANAGE_SCOPE, TWITCH_VIP_READ_SCOPE } from "../../core/twitch-channel-roles.ts";
 import { error, ok } from "../../core/response.ts";
 import type { Env } from "../../types/env.ts";
 
@@ -71,7 +75,7 @@ export async function integrationsOverviewRoute(request: Request, env: Env): Pro
       ? await getTwitchConnection(env, access.user.id, access.siteId) : null;
     return ok({ schemaReady: social.schemaReady, providers: [
       { provider: "twitch", configured: Boolean(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET && env.TWITCH_TOKEN_ENCRYPTION_KEY),
-        requestedScopes: ["channel:manage:schedule", TWITCH_BROADCAST_MANAGE_SCOPE, TWITCH_CLIP_EDIT_SCOPE, TWITCH_CLIP_FROM_VOD_SCOPE, TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_POLL_MANAGE_SCOPE, TWITCH_PREDICTION_MANAGE_SCOPE, TWITCH_REDEMPTIONS_MANAGE_SCOPE, TWITCH_CHAT_SETTINGS_READ_SCOPE, TWITCH_CHAT_SETTINGS_MANAGE_SCOPE], connection: twitch ? { id: twitch.id, provider: "twitch", connected: twitch.status === "connected", status: twitch.status,
+        requestedScopes: ["channel:manage:schedule", TWITCH_BROADCAST_MANAGE_SCOPE, TWITCH_CLIP_EDIT_SCOPE, TWITCH_CLIP_FROM_VOD_SCOPE, TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_POLL_MANAGE_SCOPE, TWITCH_PREDICTION_MANAGE_SCOPE, TWITCH_REDEMPTIONS_MANAGE_SCOPE, TWITCH_CHAT_SETTINGS_READ_SCOPE, TWITCH_CHAT_SETTINGS_MANAGE_SCOPE, TWITCH_CHATTERS_READ_SCOPE, TWITCH_CHAT_WRITE_SCOPE, TWITCH_MODERATION_READ_SCOPE, TWITCH_MODERATION_MANAGE_BANS_SCOPE, TWITCH_VIP_READ_SCOPE], connection: twitch ? { id: twitch.id, provider: "twitch", connected: twitch.status === "connected", status: twitch.status,
           account: { id: twitch.broadcasterId, name: twitch.broadcasterLogin, avatarUrl: null },
           scopes: (() => { try { const parsed = JSON.parse(twitch.scopesJson); return Array.isArray(parsed) ? parsed : []; } catch { return []; } })(),
           accessTokenExpiresAt: twitch.accessTokenExpiresAt, lastValidatedAt: twitch.lastValidatedAt } : null },
@@ -217,6 +221,159 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       if (code === "TWITCH_CHAT_SETTINGS_AUTHORIZATION_FAILED" || code === "TWITCH_ACCESS_TOKEN_INVALID" || code === "TWITCH_REAUTHORIZATION_REQUIRED") return error("TWITCH_REAUTHORIZATION_REQUIRED", 401);
       if (code === "TWITCH_CHAT_SETTINGS_RESULT_UNCONFIRMED") return error(code, 502);
       return error(code === "TWITCH_CHAT_SETTINGS_TIMEOUT" ? code : "TWITCH_CHAT_SETTINGS_UNAVAILABLE", code === "TWITCH_CHAT_SETTINGS_TIMEOUT" ? 504 : 502);
+    }
+  }
+  if (action === "chatters") {
+    if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
+    if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
+    const url = new URL(request.url);
+    const cursors = url.searchParams.getAll("after");
+    const cursor = normalizeTwitchChattersCursor(cursors.length === 1 ? cursors[0] : null);
+    if (cursors.length > 1 || cursor === undefined) return error("TWITCH_CHATTERS_INVALID_REQUEST", 400);
+    try {
+      const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
+      if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      const connection = await getTwitchConnection(env, access.user.id, siteId);
+      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!safeScopes(connection.scopesJson).includes(TWITCH_CHATTERS_READ_SCOPE)) return error("TWITCH_CHATTERS_SCOPE_REQUIRED", 403);
+      const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
+      return ok(await readTwitchChatters({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, cursor }));
+    } catch (cause) {
+      const code = cause instanceof Error ? cause.message : "TWITCH_CHATTERS_UNAVAILABLE";
+      if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (code === "TWITCH_CHATTERS_INVALID_REQUEST") return error(code, 400);
+      if (code === "TWITCH_CHATTERS_SCOPE_REQUIRED") return error(code, 403);
+      if (code === "TWITCH_CHATTERS_FORBIDDEN") return error(code, 403);
+      if (code === "TWITCH_CHATTERS_NOT_FOUND") return error(code, 404);
+      if (code === "TWITCH_CHATTERS_RATE_LIMITED") return error(code, 429);
+      if (code === "TWITCH_CHATTERS_PROVIDER_REJECTED") return error(code, 409);
+      if (code === "TWITCH_CHATTERS_AUTHORIZATION_FAILED" || code === "TWITCH_ACCESS_TOKEN_INVALID" || code === "TWITCH_REAUTHORIZATION_REQUIRED") return error("TWITCH_REAUTHORIZATION_REQUIRED", 401);
+      if (code === "TWITCH_CHATTERS_INVALID_RESPONSE") return error(code, 502);
+      return error(code === "TWITCH_CHATTERS_TIMEOUT" ? code : "TWITCH_CHATTERS_UNAVAILABLE", code === "TWITCH_CHATTERS_TIMEOUT" ? 504 : 502);
+    }
+  }
+  if (action === "moderation-bans") {
+    if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
+    if (request.method !== "GET" && request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
+    if (request.method === "POST" && !sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
+    let body: Record<string, unknown> | null = null;
+    let cursor: string | null = null;
+    if (request.method === "GET") {
+      const url = new URL(request.url), cursors = url.searchParams.getAll("after");
+      const parsed = normalizeTwitchModerationCursor(cursors.length === 1 ? cursors[0] : null);
+      if (cursors.length > 1 || parsed === undefined) return error("TWITCH_MODERATION_INVALID_REQUEST", 400);
+      cursor = parsed;
+    } else {
+      const parsed = await readBoundedJson(request);
+      if (!parsed.ok) return parsed.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
+      if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) return error("TWITCH_MODERATION_INVALID_REQUEST", 400);
+      body = parsed.value as Record<string, unknown>;
+      if (body.action === "ban" && (body.confirmed !== true || !normalizeTwitchBanInput(body.ban))) return error("TWITCH_MODERATION_INVALID_REQUEST", 400);
+      if (body.action === "unban" && (body.confirmed !== true || typeof body.userId !== "string" || !/^\d{1,32}$/u.test(body.userId))) return error("TWITCH_MODERATION_INVALID_REQUEST", 400);
+      if (body.action !== "ban" && body.action !== "unban") return error("TWITCH_MODERATION_INVALID_REQUEST", 400);
+    }
+    try {
+      const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
+      if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      const connection = await getTwitchConnection(env, access.user.id, siteId);
+      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      const scopes = safeScopes(connection.scopesJson);
+      const canManage = scopes.includes(TWITCH_MODERATION_MANAGE_BANS_SCOPE);
+      const canRead = canManage || scopes.includes(TWITCH_MODERATION_READ_SCOPE);
+      if (request.method === "GET" ? !canRead : !canManage) return error("TWITCH_MODERATION_SCOPE_REQUIRED", 403);
+      const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
+      const apiInput = { clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId };
+      if (request.method === "GET") return ok(await readTwitchBans({ ...apiInput, cursor }));
+      if (body!.action === "ban") {
+        const ban = normalizeTwitchBanInput(body!.ban)!;
+        if (ban.userId === connection.broadcasterId) return error("TWITCH_MODERATION_INVALID_REQUEST", 400);
+        await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.moderation.ban_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { action: "ban", duration: ban.duration, reasonProvided: Boolean(ban.reason) })]);
+        return ok({ ban: await banTwitchUser({ ...apiInput, moderatorId: connection.broadcasterId, ban }) });
+      }
+      const userId = body!.userId as string;
+      await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.moderation.unban_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { action: "unban" })]);
+      await unbanTwitchUser({ ...apiInput, moderatorId: connection.broadcasterId, userId });
+      return ok({ unbanned: true });
+    } catch (cause) {
+      const code = cause instanceof Error ? cause.message : "TWITCH_MODERATION_UNAVAILABLE";
+      if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (code === "TWITCH_MODERATION_SCOPE_REQUIRED") return error(code, 403);
+      if (code === "TWITCH_MODERATION_INVALID_REQUEST") return error(code, 400);
+      if (code === "TWITCH_MODERATION_FORBIDDEN") return error(code, 403);
+      if (code === "TWITCH_MODERATION_NOT_FOUND") return error(code, 404);
+      if (code === "TWITCH_MODERATION_RATE_LIMITED") return error(code, 429);
+      if (code === "TWITCH_MODERATION_CONFLICT") return error(code, 409);
+      if (code === "TWITCH_MODERATION_PROVIDER_REJECTED") return error(code, 400);
+      if (code === "TWITCH_MODERATION_AUTHORIZATION_FAILED" || code === "TWITCH_ACCESS_TOKEN_INVALID" || code === "TWITCH_REAUTHORIZATION_REQUIRED") return error("TWITCH_REAUTHORIZATION_REQUIRED", 401);
+      if (code === "TWITCH_MODERATION_RESULT_UNCONFIRMED") return error(code, 502);
+      return error("TWITCH_MODERATION_UNAVAILABLE", 502);
+    }
+  }
+  if (action === "channel-roles") {
+    if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
+    if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
+    const url = new URL(request.url);
+    const kinds = url.searchParams.getAll("kind"), cursors = url.searchParams.getAll("after");
+    const kind = kinds.length === 1 ? kinds[0] : null;
+    const cursor = normalizeTwitchChannelRoleCursor(cursors.length === 1 ? cursors[0] : null);
+    if ((kind !== "moderators" && kind !== "vips") || kinds.length !== 1 || cursors.length > 1 || cursor === undefined) return error("TWITCH_CHANNEL_ROLES_INVALID_REQUEST", 400);
+    try {
+      const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
+      if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      const connection = await getTwitchConnection(env, access.user.id, siteId);
+      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      const scopes = safeScopes(connection.scopesJson);
+      const hasRoleRead = kind === "moderators"
+        ? scopes.includes(TWITCH_MODERATOR_READ_SCOPE) || scopes.includes(TWITCH_MODERATOR_MANAGE_SCOPE)
+        : scopes.includes(TWITCH_VIP_READ_SCOPE) || scopes.includes(TWITCH_VIP_MANAGE_SCOPE);
+      if (!hasRoleRead) return error("TWITCH_CHANNEL_ROLES_SCOPE_REQUIRED", 403);
+      const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
+      return ok(await readTwitchChannelRoles({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, kind, cursor }));
+    } catch (cause) {
+      const code = cause instanceof Error ? cause.message : "TWITCH_CHANNEL_ROLES_UNAVAILABLE";
+      if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (code === "TWITCH_CHANNEL_ROLES_INVALID_REQUEST") return error(code, 400);
+      if (code === "TWITCH_CHANNEL_ROLES_SCOPE_REQUIRED") return error(code, 403);
+      if (code === "TWITCH_CHANNEL_ROLES_FORBIDDEN") return error(code, 403);
+      if (code === "TWITCH_CHANNEL_ROLES_NOT_FOUND") return error(code, 404);
+      if (code === "TWITCH_CHANNEL_ROLES_RATE_LIMITED") return error(code, 429);
+      if (code === "TWITCH_CHANNEL_ROLES_AUTHORIZATION_FAILED" || code === "TWITCH_ACCESS_TOKEN_INVALID" || code === "TWITCH_REAUTHORIZATION_REQUIRED") return error("TWITCH_REAUTHORIZATION_REQUIRED", 401);
+      if (code === "TWITCH_CHANNEL_ROLES_INVALID_RESPONSE") return error(code, 502);
+      return error("TWITCH_CHANNEL_ROLES_UNAVAILABLE", 502);
+    }
+  }
+  if (action === "chat-message") {
+    if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
+    if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
+    if (!sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
+    const parsed = await readBoundedJson(request);
+    if (!parsed.ok) return parsed.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
+    const input = parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value)
+      ? normalizeTwitchChatMessage((parsed.value as Record<string, unknown>).message) : null;
+    if (!input) return error("TWITCH_CHAT_MESSAGE_INVALID_REQUEST", 400);
+    try {
+      const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
+      if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      const connection = await getTwitchConnection(env, access.user.id, siteId);
+      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!safeScopes(connection.scopesJson).includes(TWITCH_CHAT_WRITE_SCOPE)) return error("TWITCH_CHAT_MESSAGE_SCOPE_REQUIRED", 403);
+      const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
+      // Audit intent without storing message content; do not retry an uncertain provider write.
+      await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.chat_message.send_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { messageLength: [...input].length })]);
+      return ok(await sendTwitchChatMessage({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken,
+        broadcasterId: connection.broadcasterId, senderId: connection.broadcasterId, message: input }));
+    } catch (cause) {
+      const code = cause instanceof Error ? cause.message : "TWITCH_CHAT_MESSAGE_UNAVAILABLE";
+      if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (code === "TWITCH_CHAT_MESSAGE_INVALID_REQUEST") return error(code, 400);
+      if (code === "TWITCH_CHAT_MESSAGE_SCOPE_REQUIRED") return error(code, 403);
+      if (code === "TWITCH_CHAT_MESSAGE_FORBIDDEN") return error(code, 403);
+      if (code === "TWITCH_CHAT_MESSAGE_NOT_FOUND") return error(code, 404);
+      if (code === "TWITCH_CHAT_MESSAGE_RATE_LIMITED") return error(code, 429);
+      if (code === "TWITCH_CHAT_MESSAGE_PROVIDER_REJECTED") return error(code, 409);
+      if (code === "TWITCH_CHAT_MESSAGE_AUTHORIZATION_FAILED" || code === "TWITCH_ACCESS_TOKEN_INVALID" || code === "TWITCH_REAUTHORIZATION_REQUIRED") return error("TWITCH_REAUTHORIZATION_REQUIRED", 401);
+      if (code === "TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED") return error(code, 502);
+      return error("TWITCH_CHAT_MESSAGE_UNAVAILABLE", 502);
     }
   }
   if (action === "channel-points") {
