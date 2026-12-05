@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205152453-bd6a6994",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-05T15:24:53.423Z",
+  "finished_at": "2026-12-05T15:36:20.290Z",
+  "wall_seconds": 687,
+  "paused_seconds": 0,
+  "measured_seconds": 687,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Twitch consent summary UX implemented, exact-source runtime deployed and documented; F0 and Twitch CI pass, Editor Core browser CI remains in progress; full Twitch Management and D scope remain open.",
+  "evidence": [
+    "docs/evidence/twitch-consent-summary-release-2026-12-05.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "05dd0bda1e4f992476f8b65432ac30d37d645bf6",
+  "finished_revision": "34e9605495e8d7159f957078fb50375eaeb387fc",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
