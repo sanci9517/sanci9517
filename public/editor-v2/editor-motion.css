@@ -1,5 +1,6 @@
-/* EDT-040: finite, low-amplitude entry motion; no script or looping animation.
-   Omit the final keyframe so authored opacity and transform remain underlying values. */
+/* EDT-040 finite entry and attention motion: no scripts or looping.
+   Missing endpoints retain authored opacity/transform/filter. Individual
+   rotate, scale, and translate properties compose with the transform below. */
 @keyframes sanci-entry-fade {
   from { opacity: 0; }
 }
@@ -9,6 +10,45 @@
 @keyframes sanci-entry-scale {
   from { opacity: 0; transform: scale(.98); }
 }
+@keyframes sanci-entry-drop {
+  from { opacity: 0; transform: translateY(-12px); }
+}
+@keyframes sanci-entry-left {
+  from { opacity: 0; transform: translateX(-16px); }
+}
+@keyframes sanci-entry-right {
+  from { opacity: 0; transform: translateX(16px); }
+}
+@keyframes sanci-entry-shrink {
+  from { opacity: 0; transform: scale(1.04); }
+}
+@keyframes sanci-entry-tilt {
+  from { opacity: 0; transform: rotate(-4deg) scale(.99); }
+}
+@keyframes sanci-entry-focus {
+  from { opacity: 0; filter: blur(2px); }
+}
+@keyframes sanci-entry-flip {
+  from { opacity: 0; transform: perspective(800px) rotateY(-12deg); }
+}
+/* A short attention effect changes only the visual transform at interior
+   offsets; both endpoints are the authored base, not full opacity/scale. */
+@keyframes sanci-entry-pulse {
+  50% { transform: scale(1.035); }
+}
+@keyframes sanci-entry-bounce {
+  38% { transform: translateY(-7px); }
+  68% { transform: translateY(2px); }
+}
+@keyframes sanci-entry-wiggle {
+  30% { transform: rotate(-2deg); }
+  60% { transform: rotate(2deg); }
+  80% { transform: rotate(-1deg); }
+}
+@keyframes sanci-entry-nudge {
+  40% { transform: translateX(5px); }
+  70% { transform: translateX(-2px); }
+}
 .visual-editor-node[style*="sanci-entry-"],
 .node[style*="sanci-entry-"] {
   animation-duration: 280ms;
@@ -16,6 +56,7 @@
   animation-iteration-count: 1;
   animation-fill-mode: both;
 }
+
 /* Modern browsers can bind the existing finite keyframes to the nearest
    scrollport. Unsupported browsers keep the safe on-load behavior. */
 @supports (animation-timeline: view()) and (animation-range: entry 0% entry 100%) {
@@ -25,11 +66,34 @@
     animation-range: entry 0% entry 100%;
     animation-delay: 0ms !important;
   }
+  /* Explicit single-node authoring replay is time-based even for a
+     scroll-linked public preset; no scrolling or geometry editing required. */
+  .node[data-motion-authoring][data-motion-preview="playing"][data-motion-trigger="in-view"] {
+    animation-timeline: auto !important;
+    animation-range: normal !important;
+  }
 }
+
+/* The actual public preview and published DOM do not carry the authoring
+   marker. The edit Canvas may inspect styles without playing an animation. */
+.node[data-motion-authoring]:not([data-motion-preview="playing"]) {
+  animation-name: none !important;
+}
+
+/* A visitor can reach a delayed or entering control with the keyboard.
+   Never hide or displace the focused content behind the entrance. */
+.visual-editor-node[style*="sanci-entry-"]:focus-within {
+  animation: none !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .visual-editor-node[style*="sanci-entry-"],
   .node[style*="sanci-entry-"] {
     animation: none !important;
+  }
+  .visual-editor-node[style*="transition:"],
+  .node[style*="transition:"] {
+    transition: none !important;
   }
 }
 

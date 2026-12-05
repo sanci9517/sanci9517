@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listEditorTemplates, instantiateEditorTemplate, filterEditorTemplates } from '../core/editor-templates.js?v=20261205-brand-authoring-v1';
-import { assertValidEditorDocument } from '../core/validation.js?v=20261205-brand-authoring-v1';
+import { listEditorTemplates, instantiateEditorTemplate, filterEditorTemplates } from '../core/editor-templates.js?v=20261205-motion-components-v1';
+import { assertValidEditorDocument } from '../core/validation.js?v=20261205-motion-components-v1';
 
 test('EDT-041 catalog returns versioned, non-executable preview metadata', () => {
   const first = listEditorTemplates();

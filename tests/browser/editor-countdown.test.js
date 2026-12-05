@@ -7,8 +7,8 @@ import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-brand-authoring-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-brand-authoring-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-motion-components-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-motion-components-v1';
 import {normalizeCountdownContent} from '../../public/editor-v2/core/countdown-content.js';
 
 for(const [width,timezoneId,gap,overlapISO,overlapLocal] of [[390,'Europe/Budapest','2030-03-31T02:30','2030-10-27T01:30:42.123Z','2030-10-27T02:30:42.123'],[1366,'America/New_York','2030-03-10T02:30','2030-11-03T06:30:42.123Z','2030-11-03T01:30:42.123']])test(`Countdown local-time validation and publication at ${width}px in ${timezoneId}`,async t=>{

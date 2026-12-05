@@ -6,7 +6,7 @@ import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument,createPage} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
-import {assertValidEditorDocument} from '../../public/editor-v2/core/validation.js?v=20261205-brand-authoring-v1';
+import {assertValidEditorDocument} from '../../public/editor-v2/core/validation.js?v=20261205-motion-components-v1';
 import {validatePageForPublication} from '../../public/editor-v2/core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
 
 const publicDir=resolve(import.meta.dirname,'../../public');

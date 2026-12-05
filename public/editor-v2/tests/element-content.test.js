@@ -2,8 +2,8 @@ import {countdownISOToLocal,countdownLocalToISO} from '../core/countdown-local-t
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDocument} from '../core/schema.js?v=20261202-editor-advanced-v1';
-import {createEditorState,activePage} from '../core/state.js?v=20261205-brand-authoring-v1';
-import {execute} from '../core/commands.js?v=20261205-brand-authoring-v1';
+import {createEditorState,activePage} from '../core/state.js?v=20261205-motion-components-v1';
+import {execute} from '../core/commands.js?v=20261205-motion-components-v1';
 import {AUTHORED_TABLE_LIMITS,MAX_AUTHORED_TABLE_JSON_CHARS,MAX_AUTHORED_TABLE_TSV_CHARS,authoredNodeHtml,contentAttributes,contentTag,normalizeElementContent,normalizeContentField,CONTENT_FIELDS,validateElementContent,validatePageForPublication,contentProperties,imageFocalPosition} from '../core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
 import {parseTableTsv,serializeTableTsv} from '../core/table-tsv.js';
 import {normalizeAccessibility,opaqueContrast} from '../core/accessibility.js';

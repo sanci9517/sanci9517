@@ -1,18 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {getElementInspectorContract} from '../core/capability-matrix.js?v=20261205-brand-authoring-v1';
-import {getProperty} from '../core/property-registry.js?v=20261205-brand-authoring-v1';
-import {normalizeInspectorValue} from '../core/property-values.js?v=20261205-brand-authoring-v1';
-import {STYLE_MAP} from '../core/canvas-engine.js?v=20261205-brand-authoring-v1';
-import {isAllowlistedMotionStyle,MOTION_TRIGGER_OPTIONS,motionTriggerForStyle} from '../core/motion-style.js';
+import {getElementInspectorContract} from '../core/capability-matrix.js?v=20261205-motion-components-v1';
+import {getProperty} from '../core/property-registry.js?v=20261205-motion-components-v1';
+import {normalizeInspectorValue} from '../core/property-values.js?v=20261205-motion-components-v1';
+import {STYLE_MAP} from '../core/canvas-engine.js?v=20261205-motion-components-v1';
+import {isAllowlistedMotionStyle,MOTION_STYLE_OPTIONS,MOTION_STYLE_LABELS,MOTION_TRIGGER_OPTIONS,motionTriggerForStyle} from '../core/motion-style.js';
 import {readFileSync} from 'node:fs';
 
 test('EDT-040 motion Inspector is allowlisted, responsive, and mapped to real CSS properties',()=>{
   const expected={
-    'motion.entry':['animationName',['none','sanci-entry-fade','sanci-entry-rise','sanci-entry-scale']],
-    'motion.duration':['animationDuration',['180ms','280ms','420ms']],
-    'motion.delay':['animationDelay',['0ms','120ms','240ms','400ms']],
-    'motion.easing':['animationTimingFunction',['ease-out','cubic-bezier(0.22,1,0.36,1)']]
+    'motion.entry':['animationName',['none',...['fade','rise','scale','drop','left','right','shrink','tilt','focus','flip','pulse','bounce','wiggle','nudge'].map(name=>'sanci-entry-'+name)]],
+    'motion.duration':['animationDuration',['120ms','180ms','280ms','420ms','600ms','800ms']],
+    'motion.delay':['animationDelay',['0ms','80ms','120ms','240ms','400ms','600ms','800ms','1000ms']],
+    'motion.easing':['animationTimingFunction',['ease-out','cubic-bezier(0.22,1,0.36,1)','ease','ease-in-out','linear','cubic-bezier(0.4,0,0.2,1)']],
+    'animation.transition':['transition',['none','all 180ms ease','all 300ms ease','color 180ms ease-out, background-color 180ms ease-out, border-color 180ms ease-out','opacity 240ms ease-out','rotate 240ms ease-out, scale 240ms ease-out, translate 240ms ease-out, opacity 240ms ease-out','box-shadow 180ms ease-out']]
   };
   for(const [id,[key,options]] of Object.entries(expected)){
     const property=getProperty(id);
@@ -26,11 +27,19 @@ test('EDT-040 motion Inspector is allowlisted, responsive, and mapped to real CS
     if(id==='motion.delay')assert.equal(property.defaultValue,'0ms');
     if(id==='motion.easing')assert.equal(property.defaultValue,'ease-out');
     assert.deepEqual(property.options,options,id);
+    assert.deepEqual(MOTION_STYLE_OPTIONS[key],options,`${id} shares the renderer allowlist`);
+    assert.deepEqual(Object.keys(MOTION_STYLE_LABELS[key]),options,`${id} has a localized label for every value`);
+    assert.ok(Object.isFrozen(MOTION_STYLE_OPTIONS[key])&&Object.isFrozen(MOTION_STYLE_LABELS[key]));
+    for(const option of options){
+      assert.equal(normalizeInspectorValue(property,option),option);
+      assert.equal(isAllowlistedMotionStyle(key,option),true);
+      assert.equal(property.optionLabels[option],MOTION_STYLE_LABELS[key][option]);
+    }
     assert.ok(Object.hasOwn(STYLE_MAP,key),`${id} reaches Canvas/public CSS`);
     assert.ok(getElementInspectorContract('heading').fields.some(field=>field.id===id),`${id} is visible in the Inspector`);
-    assert.equal(normalizeInspectorValue(property,options.at(-1)),options.at(-1));
     for(const unsafe of ['javascript:alert(1)','sanci-entry-custom','infinite','url(https://evil.example)']){
-      if(!options.includes(unsafe))assert.throws(()=>normalizeInspectorValue(property,unsafe),undefined,`${id} rejects ${unsafe}`);
+      assert.throws(()=>normalizeInspectorValue(property,unsafe),undefined,`${id} rejects ${unsafe}`);
+      assert.equal(isAllowlistedMotionStyle(key,unsafe),false);
     }
   }
   const trigger=getProperty('motion.trigger');
@@ -53,7 +62,8 @@ test('EDT-040 motion Inspector is allowlisted, responsive, and mapped to real CS
 
 test('EDT-040 public and Editor motion CSS is finite and reduced-motion safe',()=>{
   const css=readFileSync(new URL('../editor-motion.css',import.meta.url),'utf8');
-  for(const name of ['fade','rise','scale'])assert.match(css,new RegExp(`@keyframes sanci-entry-${name}\\s*\\{`));
+  const names=[...css.matchAll(/@keyframes (sanci-entry-[\w-]+)\s*\{/g)].map(match=>match[1]);
+  assert.deepEqual(names,MOTION_STYLE_OPTIONS.animationName.slice(1),'every and only allowlisted animation has a real keyframe');
   assert.match(css,/animation-iteration-count:\s*1/);
   assert.match(css,/animation-fill-mode:\s*both/);
   assert.match(css,/animation-duration:\s*280ms/);
@@ -64,10 +74,19 @@ test('EDT-040 public and Editor motion CSS is finite and reduced-motion safe',()
   assert.match(css,/animation:\s*none\s*!important/);
   assert.doesNotMatch(css,/opacity:\s*1\s*!important|transform:\s*none\s*!important|to\s*\{[^}]*opacity:/,'entrance and reduced motion preserve underlying authored styles');
   assert.match(css,/animation-delay:\s*0ms\s*!important/);
+  assert.match(css,/\.node\[data-motion-authoring\]:not\(\[data-motion-preview="playing"\]\)\s*\{\s*animation-name:\s*none\s*!important/);
+  assert.match(css,/data-motion-preview="playing"[^\{]*\{\s*animation-timeline:\s*auto\s*!important;\s*animation-range:\s*normal\s*!important;/);
+  assert.match(css,/\.visual-editor-node\[style\*="sanci-entry-"\]:focus-within\s*\{\s*animation:\s*none\s*!important/);
+  assert.match(css,/@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*transition:\s*none\s*!important/);
   assert.doesNotMatch(css,/animation-iteration-count:\s*infinite|animation-duration:\s*[^;]+s\s*!important/i);
   assert.equal(isAllowlistedMotionStyle('animationName','sanci-entry-rise'),true);
   assert.equal(isAllowlistedMotionStyle('animationName','sanci-entry-custom'),false);
+  assert.equal(isAllowlistedMotionStyle('animationDuration','800ms'),true);
   assert.equal(isAllowlistedMotionStyle('animationDuration','900ms'),false);
+  assert.equal(isAllowlistedMotionStyle('animationDelay','1000ms'),true);
+  assert.equal(isAllowlistedMotionStyle('animationDelay','1001ms'),false);
+  assert.equal(isAllowlistedMotionStyle('transition','all 42s linear'),false);
+  assert.equal(isAllowlistedMotionStyle('transition','opacity 240ms ease-out'),true);
   assert.equal(isAllowlistedMotionStyle('animationDelay','240ms'),true);
   assert.equal(isAllowlistedMotionStyle('animationDelay','12s'),false);
   assert.equal(isAllowlistedMotionStyle('animationTimingFunction','steps(9,end)'),false);

@@ -6,8 +6,8 @@
  */
 
 import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261203-editor-pro-authoring-v1';
-import { assertValidEditorDocument } from './validation.js?v=20261205-brand-authoring-v1';
-import { activePage, clearSelection, setSelection, refreshHistoryDirty, HISTORY_LIMIT } from './state.js?v=20261205-brand-authoring-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261205-motion-components-v1';
+import { activePage, clearSelection, setSelection, refreshHistoryDirty, HISTORY_LIMIT } from './state.js?v=20261205-motion-components-v1';
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js';
 import {isStructuredType,createElementContent,normalizeElementContent} from './element-content.js?v=20261203-editor-components-responsive-v2';
 import {defaultDividerStyle,normalizeDividerStyle} from './decorative-elements.js';
@@ -18,18 +18,18 @@ import {defaultEmbedContent} from './creator-embed.js?v=20261203-integrations-ti
 import {defaultCodeSnippet} from './code-snippet.js';
 import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261203-integrations-tiktok-player-v1';
 import {normalizeAccessibility,remapDuplicateAnchors} from './accessibility.js?v=20261203-editor-functional-batch-v1';
-import {normalizeStatePatch} from './state-styles.js?v=20261205-brand-authoring-v1';
-import { applyStyleSnapshot, STYLE_SNAPSHOT_PROPERTIES } from './style-snapshot.js?v=20261205-brand-authoring-v1';
-import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261205-brand-authoring-v1';
+import {normalizeStatePatch} from './state-styles.js?v=20261205-motion-components-v1';
+import { applyStyleSnapshot, STYLE_SNAPSHOT_PROPERTIES } from './style-snapshot.js?v=20261205-motion-components-v1';
+import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261205-motion-components-v1';
 import {VISIBILITY_DEVICES,normalizeVisibility} from './visibility.js';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
-import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261205-brand-authoring-v1';
-import {listProperties} from './property-registry.js?v=20261205-brand-authoring-v1';
-import {normalizeInspectorValue} from './property-values.js?v=20261205-brand-authoring-v1';
+import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261205-motion-components-v1';
+import {listProperties} from './property-registry.js?v=20261205-motion-components-v1';
+import {normalizeInspectorValue} from './property-values.js?v=20261205-motion-components-v1';
 import {getElementContentProfileMetadata} from './content-profiles.js?v=20261203-editor-pro-authoring-v1';
 import {createNodeClipboard,isNodeClipboardForPage} from './node-clipboard.js?v=20261203-editor-save-workspace-v1';
-import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261205-brand-authoring-v1';
-import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState} from './component-instances.js?v=20261205-brand-authoring-v1';
+import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261205-motion-components-v1';
+import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState} from './component-instances.js?v=20261205-motion-components-v1';
 
 // Programmatic callers (including future AI commands) must cross the same
 // typed style contract as the Inspector. Untouched legacy properties remain

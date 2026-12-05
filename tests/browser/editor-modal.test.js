@@ -7,7 +7,7 @@ import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
 import {validatePageForPublication,validateElementContent} from '../../public/editor-v2/core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
-import {getElementCapability} from '../../public/editor-v2/core/capability-matrix.js?v=20261205-brand-authoring-v1';
+import {getElementCapability} from '../../public/editor-v2/core/capability-matrix.js?v=20261205-motion-components-v1';
 
 test('Authored Modal uses inert Canvas, exact draft/publish lifecycle and independent accessible native dialogs',async t=>{
  const initial=createDocument(),pageId=initial.activePageId;let draft=structuredClone(initial),published=structuredClone(initial),version=1;const posts=[];

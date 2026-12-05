@@ -1,11 +1,46 @@
-// The Editor and public renderer share this narrow motion allowlist so a
-// malformed or legacy Page Model cannot opt into arbitrary animation names.
-export const MOTION_STYLE_OPTIONS = Object.freeze({
-  animationName: Object.freeze(['none','sanci-entry-fade','sanci-entry-rise','sanci-entry-scale']),
-  animationDelay: Object.freeze(['0ms','120ms','240ms','400ms']),
-  animationDuration: Object.freeze(['180ms','280ms','420ms']),
-  animationTimingFunction: Object.freeze(['ease-out','cubic-bezier(0.22,1,0.36,1)'])
+// EDT-040: a single, finite Inspector / Canvas / published CSS allowlist.
+// The animation patterns are original, restrained adaptations of the entry
+// direction and pulse concepts reviewed in Animate.css v4.1.1 (MIT).
+// No third-party runtime, arbitrary keyframes, CSS, or looping motion.
+const labels=Object.freeze({
+  animationName:Object.freeze({
+    none:'Nincs',
+    'sanci-entry-fade':'Finom megjelenés',
+    'sanci-entry-rise':'Enyhe felfelé emelkedés',
+    'sanci-entry-scale':'Lágy nagyítás',
+    'sanci-entry-drop':'Megjelenés · felülről',
+    'sanci-entry-left':'Megjelenés · balról',
+    'sanci-entry-right':'Megjelenés · jobbról',
+    'sanci-entry-shrink':'Megjelenés · kicsinyedés',
+    'sanci-entry-tilt':'Megjelenés · finom billenés',
+    'sanci-entry-focus':'Megjelenés · élesedés',
+    'sanci-entry-flip':'Megjelenés · térbeli fordulás',
+    'sanci-entry-pulse':'Figyelem · lágy pulzus',
+    'sanci-entry-bounce':'Figyelem · finom felpattanás',
+    'sanci-entry-wiggle':'Figyelem · apró billentés',
+    'sanci-entry-nudge':'Figyelem · enyhe oldalmozgás'
+  }),
+  animationDelay:Object.freeze({'0ms':'Azonnali','80ms':'80 ms','120ms':'120 ms','240ms':'240 ms','400ms':'400 ms','600ms':'600 ms','800ms':'800 ms','1000ms':'1000 ms'}),
+  animationDuration:Object.freeze({'120ms':'Villámgyors · 120 ms','180ms':'Gyors · 180 ms','280ms':'Kiegyensúlyozott · 280 ms','420ms':'Lassú · 420 ms','600ms':'Nyugodt · 600 ms','800ms':'Hosszabb · 800 ms'}),
+  animationTimingFunction:Object.freeze({
+    'ease-out':'Természetes lassulás','cubic-bezier(0.22,1,0.36,1)':'Lágy, határozott érkezés',
+    'ease':'Lágy indulás és érkezés','ease-in-out':'Szimmetrikus ritmus',
+    'linear':'Egyenletes sebesség','cubic-bezier(0.4,0,0.2,1)':'Határozott közép, lágy szélek'
+  }),
+  transition:Object.freeze({
+    none:'Azonnali',
+    'all 180ms ease':'Finom · 180 ms',
+    'all 300ms ease':'Lassabb · 300 ms',
+    'color 180ms ease-out, background-color 180ms ease-out, border-color 180ms ease-out':'Csak színek · 180 ms',
+    'opacity 240ms ease-out':'Csak átlátszóság · 240 ms',
+    'rotate 240ms ease-out, scale 240ms ease-out, translate 240ms ease-out, opacity 240ms ease-out':'Vizuális elmozdulás és átlátszóság · 240 ms',
+    'box-shadow 180ms ease-out':'Csak árnyék · 180 ms'
+  })
 });
+export const MOTION_STYLE_LABELS=labels;
+export const MOTION_STYLE_OPTIONS=Object.freeze(Object.fromEntries(
+  Object.entries(labels).map(([key,values])=>[key,Object.freeze(Object.keys(values))])
+));
 export const MOTION_TRIGGER_OPTIONS = Object.freeze(['on-load','in-view']);
 
 export function isAllowlistedMotionStyle(property, value) {
@@ -13,9 +48,8 @@ export function isAllowlistedMotionStyle(property, value) {
   return !options || typeof value==='string'&&options.includes(value);
 }
 
-// A trigger is metadata, never arbitrary CSS. Only a known finite entrance
-// animation may opt into view-timeline behavior; legacy/invalid values retain
-// the normal visible-content fallback.
+// A trigger is metadata, never arbitrary CSS. A known finite motion may opt
+// into the view timeline; legacy/invalid values keep visible content.
 export function motionTriggerForStyle(style = {}) {
   return style?.motionTrigger === 'in-view' &&
     style.animationName !== 'none' &&

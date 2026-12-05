@@ -1,4 +1,4 @@
-import {validateLibrarySnapshot} from '../core/component-instances.js?v=20261205-brand-authoring-v1';
+import {validateLibrarySnapshot} from '../core/component-instances.js?v=20261205-motion-components-v1';
 
 /* Component-oriented, data-only Block Manager pattern (GrapesJS, BSD-3-Clause).
  * Unlike arbitrary HTML blocks, every library item is a validated site-scoped
@@ -49,6 +49,29 @@ export function filterComponentLibraryEntries(items,query){
  const term=fold(query);return items.filter(item=>!term||fold(item.name).includes(term));
 }
 
+// Duplicate the selected *definition*, not a canvas instance. The existing
+// create endpoint gives the alternative its own identity and revision history.
+// Names are local suggestions only; this introduces no server-side uniqueness
+// constraint or shared variant-family semantics.
+const validAlternativeName=value=>validName(value)&&!/[\u0000-\u001f\u007f<>]/.test(value);
+const namePrefix=(value,maxLength)=>value.slice(0,maxLength).replace(/[\uD800-\uDBFF]$/,'').trimEnd();
+export function suggestComponentAlternativeName(name,entries=[]){
+ const source=String(name??'').trim(),known=new Set(entries.map(entry=>fold(entry.name)));
+ for(let i=1;i<=MAX_ENTRIES+1;i++){
+  const suffix=i===1?' – változat':` – változat ${i}`;
+  const candidate=namePrefix(source,160-suffix.length)+suffix;
+  if(!known.has(fold(candidate)))return candidate;
+ }
+ return '';
+}
+export function createComponentAlternativeSnapshot(snapshot,name,siteId){
+ const source=validateLibrarySnapshot(snapshot,siteId);
+ if(!validAlternativeName(name)||fold(name)===fold(source.name))throw new Error('Adj meg eltérő, érvényes nevet az új változatnak.');
+ // Both source and renamed copy use the shared admission contract. No source
+ // ID, instance linkage, or extra metadata is added to the stored snapshot.
+ return validateLibrarySnapshot({...source,name:name.trim()},siteId);
+}
+
 // Mount exactly once. `getContext` is always read fresh before a command or
 // request. owner/site comparisons also happen server-side for every request.
 export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,onCompare,onUpdate,onDetach,fetcher=(...args)=>fetch(...args)}={}){
@@ -74,13 +97,18 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  const insertHint=note('');
  const renameInput=input('componentLibraryRename','text','Komponens átnevezése');renameInput.maxLength=160;renameInput.autocomplete='off';
  const rename=button('Átnevezés','rename'),replace=button('Kijelöléssel új verzió','replace'),archive=button('Archiválás','archive');archive.classList.add('component-library-danger');
+ const variantName=input('componentLibraryVariantName','text','Új változat neve');variantName.maxLength=160;variantName.autocomplete='off';
+ const variant=button('Külön változat létrehozása','create-variant');
+ const variantHint=note('');variantHint.id='componentLibraryVariantHint';
+ variantName.setAttribute('aria-describedby',variantHint.id);variant.setAttribute('aria-describedby',variantHint.id);
+ const variantBox=el('section',undefined,'component-library-box');variantBox.append(el('h4','Független változat'),field('Változat neve',variantName),variantHint,variant);
  const exportButton=button('JSON exportálása','export'),restore=button('Visszaállítás aktív komponensként','restore');
  const archiveHelp=note('Archivált pillanatkép. Nem szúrható be és nem frissíthet példányokat. A visszaállítás új verziót hoz létre ugyanazzal a komponensazonosítóval, és nem változtatja meg a már beszúrt példányokat.');archiveHelp.hidden=true;restore.hidden=true;
  const structure=el('details',undefined,'component-library-structure');
  const structureList=el('ol',undefined,'component-library-structure-list');structureList.setAttribute('aria-label','Mentett komponens rétegei');
  structure.append(el('summary','Mentett szerkezet (csak olvasás)'),structureList);
  const activeActions=el('div',undefined,'component-library-active-actions');
- activeActions.append(detailHelp,row(copy,linked),insertHint,field('Új név',renameInput),rename,replace,archive);
+ activeActions.append(detailHelp,row(copy,linked),insertHint,variantBox,field('Új név',renameInput),rename,replace,archive);
  detailBox.append(detailHeading,detailMeta,structure,activeActions,archiveHelp,restore,exportButton);
  const instanceBox=el('section',undefined,'component-library-box');instanceBox.id='componentLibraryInstance';instanceBox.hidden=true;
  const instanceText=note(''),instanceReason=note(''),comparison=note('');comparison.hidden=true;
@@ -108,6 +136,13 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  const clearImport=()=>{fileSequence++;imported=null;file.value='';importHint.textContent='Az exportált, azonos webhelyhez tartozó JSON-fájl importálható (legfeljebb 160 KB). A fájl nem kód, és nem publikál automatikusan.'};
  function currentDetail(){return detail&&detail.id===selectedId&&!detailLoading?detail:null;}
  function canOperate(context=ctx()){return !disposed&&active&&Boolean(scope)&&scopeOf(context)?.key===scope.key&&!busy&&!listLoading&&!detailLoading&&listAvailable;}
+ function alternativeNameError(value,name){
+  if(!value||value.archivedAt!==null||archiveView)return 'Csak aktív komponensből készíthető változat.';
+  if(items.length>=MAX_ENTRIES)return 'Elérted a 100 aktív komponens korlátját.';
+  if(!validAlternativeName(name))return 'Adj meg egy érvényes, legfeljebb 160 karakteres nevet.';
+  if(fold(name)===fold(value.name)||items.some(item=>fold(item.name)===fold(name)))return 'Válassz az aktív könyvtár neveitől eltérő nevet.';
+  return '';
+ }
  function renderList(){
   const focused=document.activeElement?.dataset?.libraryEntryId;
   list.replaceChildren();
@@ -123,11 +158,11 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  function renderDetail(){
   const value=currentDetail();detailBox.hidden=!value;
   structureList.replaceChildren();structure.open=false;
-  if(!value){detailHeading.textContent='';detailMeta.textContent='';renameInput.value='';}
+  if(!value){detailHeading.textContent='';detailMeta.textContent='';renameInput.value='';variantName.value='';}
   if(value){
    const archived=value.archivedAt!==null;
    detailHeading.textContent=value.name;const clip=value.snapshot.clipboard,count=Object.keys(clip.nodes).length;
-   detailMeta.textContent=`${value.revision}. verzió · ${count} elem${archived?' · archiválva: '+value.archivedAt.slice(0,10):value.updatedAt?' · frissítve: '+value.updatedAt.slice(0,10):''}`;renameInput.value=value.name;
+   detailMeta.textContent=`${value.revision}. verzió · ${count} elem${archived?' · archiválva: '+value.archivedAt.slice(0,10):value.updatedAt?' · frissítve: '+value.updatedAt.slice(0,10):''}`;renameInput.value=value.name;variantName.value=archived?'':suggestComponentAlternativeName(value.name,items);
    activeActions.hidden=archived;archiveHelp.hidden=restore.hidden=!archived;
    // The validated, bounded Page Model is inspected as plain text; no iframe,
    // content rendering, URLs, external resources or event execution here.
@@ -152,6 +187,10 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   copy.disabled=linked.disabled=!usable||!context.canInsert||typeof onInsert!=='function';
   insertHint.textContent=context.canInsert?'A beszúrás az aktuális kijelölés céljához történik.':context.insertReason||'Válassz alkalmas beszúrási célt.';
   renameInput.disabled=!usable;rename.disabled=!usable||!validName(renameInput.value)||renameInput.value.trim()===value?.name;
+  const variantError=alternativeNameError(value,variantName.value);
+  variantName.disabled=!usable||items.length>=MAX_ENTRIES;
+  variant.disabled=!usable||Boolean(variantError);
+  variantHint.textContent=variantError||`A megnyitott ${value?.revision || 1}. verzióból új, 1. verziós komponens készül. A forrás és a meglévő példányok változatlanok; vászonkijelölés nem szükséges.`;
   replace.disabled=!usable||!context.canCapture||typeof onCapture!=='function';archive.disabled=!usable;restore.disabled=!archivedUsable;exportButton.disabled=!usable&&!archivedUsable;
   instanceBox.hidden=!instance;
   const sameEntry=Boolean(instance&&value?.id===instance.libraryId),newer=sameEntry&&value.revision>instance.revision;
@@ -169,7 +208,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
  function resetScope(next){
   scopeGeneration++;listSequence++;detailSequence++;listAbort?.abort();detailAbort?.abort();mutationAbort?.abort();listAbort=detailAbort=mutationAbort=null;
   scope=next;archiveView=false;items=[];selectedId=null;detail=null;loaded=false;listAvailable=false;listLoading=detailLoading=busy=false;
-  search.value='';captureName.value='';renameInput.value='';clearImport();clearConfirmation();clearComparison();clearError();announce(next?'':'Válassz bejelentkezett fiókot és webhelyet.');
+  search.value='';captureName.value='';renameInput.value='';variantName.value='';clearImport();clearConfirmation();clearComparison();clearError();announce(next?'':'Válassz bejelentkezett fiókot és webhelyet.');
   renderList();renderDetail();
  }
  function refreshContext({load=true}={}){
@@ -246,10 +285,10 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   if(!object(snapshot))throw new Error('A kijelölés most nem menthető komponensként.');
   return validateLibrarySnapshot({...snapshot,name:name.trim()},scope.siteId);
  }
- async function mutate(mutation,successMessage){
+ async function mutate(mutation,successMessage,{focusCreatedEntry=false}={}){
   if(!canOperate())return;
   const s=scope,stamp=scopeGeneration,abort=new AbortController();mutationAbort=abort;busy=true;clearConfirmation();clearComparison();clearError();announce('Könyvtári módosítás mentése…');refreshControls();
-  let conflict=false,removed=false;
+  let conflict=false,removed=false,createdId=null;
   try{
    const data=await request(s,{mutation,signal:abort.signal});
    if(!scopeValid(stamp,s.key))return;
@@ -260,8 +299,11 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
     const restored=detailOf(data,s.siteId);if(restored.id!==mutation.id||restored.revision!==mutation.expectedRevision+1)throw new LibraryError('INVALID_RESPONSE',0);
     items=items.filter(item=>item.id!==restored.id);if(selectedId===restored.id){selectedId=null;detail=null;removed=true;}
    }else{
-    const current=detailOf(data,s.siteId);const idx=items.findIndex(item=>item.id===current.id);if(idx<0)items.unshift(metadata(current));else items[idx]=metadata(current);
+    const current=detailOf(data,s.siteId);const idx=items.findIndex(item=>item.id===current.id);
+    if(mutation.action==='create'&&(idx>=0||current.id===selectedId||current.revision!==1||current.name!==mutation.snapshot.name))throw new LibraryError('INVALID_RESPONSE',0);
+    if(idx<0)items.unshift(metadata(current));else items[idx]=metadata(current);
     detail=current;selectedId=current.id;if(mutation.action==='create'){captureName.value='';clearImport();search.value='';}
+    if(mutation.action==='create'&&focusCreatedEntry)createdId=current.id;
    }
    announce(successMessage);renderList();renderDetail();
   }catch(err){
@@ -270,7 +312,7 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
    conflict=err.code==='COMPONENT_REVISION_CONFLICT'||err.code==='COMPONENT_NOT_FOUND';
    showError(err instanceof LibraryError?err.message:err.message||'A könyvtári módosítás nem sikerült.');announce('A könyvtári módosítás nem sikerült.');
   }finally{
-   if(scopeValid(stamp,s.key)){busy=false;refreshControls();if(removed&&(document.activeElement===document.body||element.contains(document.activeElement)))activeViewButton.focus({preventScroll:true});if(conflict)void loadList({keepError:true});}
+   if(scopeValid(stamp,s.key)){busy=false;refreshControls();if(removed&&(document.activeElement===document.body||element.contains(document.activeElement)))activeViewButton.focus({preventScroll:true});if(createdId&&active&&(document.activeElement===document.body||element.contains(document.activeElement)))Array.from(list.querySelectorAll('button')).find(node=>node.dataset.libraryEntryId===createdId)?.focus({preventScroll:true});if(conflict)void loadList({keepError:true});}
   }
  }
  function ask(kind,text){
@@ -299,8 +341,16 @@ export function createComponentLibrary({getContext=()=>null,onCapture,onInsert,o
   clearConfirmation();clearComparison();clearError();renderList();renderDetail();refreshControls();void loadList();
  }
  activeViewButton.addEventListener('click',()=>switchView(false));archiveViewButton.addEventListener('click',()=>switchView(true));
- search.addEventListener('input',renderList);refresh.addEventListener('click',()=>void loadList());captureName.addEventListener('input',refreshControls);renameInput.addEventListener('input',refreshControls);
+ search.addEventListener('input',renderList);refresh.addEventListener('click',()=>void loadList());captureName.addEventListener('input',refreshControls);renameInput.addEventListener('input',refreshControls);variantName.addEventListener('input',refreshControls);
  capture.addEventListener('click',()=>{try{void mutate({action:'create',snapshot:captureSnapshot(captureName.value)},'Komponens mentve a könyvtárba. Az oldal változatlan.')}catch(err){showError(err.message)}});
+ variant.addEventListener('click',()=>{
+  const value=currentDetail(),context=ctx();
+  if(!canOperate(context)||!value||variant.disabled||alternativeNameError(value,variantName.value))return;
+  try{
+   const snapshot=createComponentAlternativeSnapshot(value.snapshot,variantName.value,scope.siteId);
+   void mutate({action:'create',snapshot},'Független változat mentve. A forrás, a meglévő példányok és az oldal változatlanok.',{focusCreatedEntry:true});
+  }catch(err){showError(err.message)}
+ });
  rename.addEventListener('click',()=>{const value=currentDetail();if(!value||rename.disabled)return;void mutate({action:'rename',id:value.id,expectedRevision:value.revision,name:renameInput.value.trim()},'A komponens új neve és verziója mentve. A meglévő példányok változatlanok.');});
  replace.addEventListener('click',()=>{if(!replace.disabled)ask('replace','A jelenlegi kijelölésből új könyvtári verzió készül. A már beszúrt példányok változatlanok maradnak.')});
  archive.addEventListener('click',()=>{if(!archive.disabled)ask('archive','Archiválod ezt a könyvtári komponenst? Nem lesz beszúrható a könyvtárból, de a már beszúrt példányok megmaradnak.')});

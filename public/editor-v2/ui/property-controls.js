@@ -2,9 +2,9 @@ import {parseInspectorGradient,formatInspectorGradient,MAX_GRADIENT_STOPS} from 
 import {
   normalizeInspectorValue, getInspectorValueContract, INSPECTOR_FONTS, INSPECTOR_SHADOWS, INSPECTOR_SHADOW_BOUNDS,
   parseInspectorShadows, formatInspectorShadows, MAX_INSPECTOR_SHADOW_LAYERS, inspectorColorChannels, inspectorColorWithAlpha
-} from '../core/property-values.js?v=20261205-brand-authoring-v1';
+} from '../core/property-values.js?v=20261205-motion-components-v1';
 import {TOKEN_SPECS,compatibleTokens,parseTokenReference,tokenReference,tokenValue,defaultTokens} from '../core/design-tokens.js';
-import {IMAGE_MIMES,mediaAssetPicker} from './element-content-controls.js?v=20261205-brand-authoring-v1';
+import {IMAGE_MIMES,mediaAssetPicker} from './element-content-controls.js?v=20261205-motion-components-v1';
 
 // Scoped to a synchronous property callback/render only; never persists a
 // selected layer between pages, sessions, users, or unrelated Inspector views.

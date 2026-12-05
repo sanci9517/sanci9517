@@ -5,8 +5,9 @@ import { readFile } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
 import { chromium } from 'playwright';
 import { createDocument } from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
-import { createEditorState, activePage } from '../../public/editor-v2/core/state.js?v=20261205-brand-authoring-v1';
-import { execute } from '../../public/editor-v2/core/commands.js?v=20261205-brand-authoring-v1';
+import { createEditorState, activePage } from '../../public/editor-v2/core/state.js?v=20261205-motion-components-v1';
+import { execute } from '../../public/editor-v2/core/commands.js?v=20261205-motion-components-v1';
+import { MOTION_STYLE_OPTIONS } from '../../public/editor-v2/core/motion-style.js';
 
 test('EDT-040 motion controls are visible, typed, allowlisted and reduced-motion safe', async t => {
   const state = createEditorState(createDocument());
@@ -69,13 +70,20 @@ test('EDT-040 motion controls are visible, typed, allowlisted and reduced-motion
   assert.equal(await trigger.inputValue(), 'on-load', 'the default keeps the existing load behavior');
   assert.equal(await entry.isVisible(), true, 'the control remains reachable in the Inspector');
 
-  await entry.selectOption('sanci-entry-rise');
-  await delay.selectOption('240ms');
-  assert.equal(await heading.evaluate(el=>getComputedStyle(el).animationDelay),'0.24s');
+  // The actual edit canvas remains still as property changes or selection
+  // redraw it; the explicit replay button may play only the selected node.
+  await entry.selectOption('sanci-entry-left');
+  await delay.selectOption('1000ms');
+  assert.equal(await heading.evaluate(el=>getComputedStyle(el).animationDelay),'1s');
+  assert.equal(await heading.evaluate(el=>getComputedStyle(el).animationName),'none','editing never autoplays authored motion');
   await trigger.selectOption('in-view');
   assert.equal(await heading.evaluate(el=>getComputedStyle(el).animationDelay),'0s','view progress ignores load delay');
-  await duration.selectOption('420ms');
-  await easing.selectOption('cubic-bezier(0.22,1,0.36,1)');
+  await duration.selectOption('800ms');
+  await easing.selectOption('ease-in-out');
+  const play=page.locator('[data-motion-preview-action="play"]');
+  const stop=page.locator('[data-motion-preview-action="stop"]');
+  await play.click();
+  await page.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.dataset.motionPreview==='playing',headingId);
   assert.deepEqual(await heading.evaluate(el => ({
     name: getComputedStyle(el).animationName,
     duration: getComputedStyle(el).animationDuration,
@@ -84,9 +92,19 @@ test('EDT-040 motion controls are visible, typed, allowlisted and reduced-motion
     timeline: getComputedStyle(el).animationTimeline,
     range: getComputedStyle(el).animationRange,
   })), {
-    name: 'sanci-entry-rise', duration: '0.42s', easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-    trigger: 'in-view', timeline: 'view()', range: 'entry'
-  }, 'the Canvas applies the same scroll-triggered timing that the public renderer will use');
+    name: 'sanci-entry-left', duration: '0.8s', easing: 'ease-in-out',
+    trigger: 'in-view', timeline: 'auto', range: 'normal'
+  }, 'explicit edit replay uses the authored timing, with a finite time timeline even for a scroll-linked preset');
+  const pause=page.locator('[data-motion-preview-action="pause"]');
+  await pause.click();
+  await page.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.getAnimations().some(animation=>animation.animationName==='sanci-entry-left'&&animation.playState==='paused'),headingId);
+  assert.equal(await heading.getAttribute('data-motion-preview'),'playing','the authoring marker retains the live animation while paused');
+  await play.click();
+  await page.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.getAnimations().some(animation=>animation.animationName==='sanci-entry-left'&&animation.playState==='running'),headingId);
+  await stop.click();
+  assert.equal(await heading.evaluate(el=>getComputedStyle(el).animationName),'none','ending a replay restores the stable edit canvas');
+  await play.click();
+  await page.waitForFunction(id=>document.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`)?.dataset.motionPreview==='playing',headingId);
 
   await page.emulateMedia({ reducedMotion: 'reduce' });
   assert.deepEqual(await heading.evaluate(el => ({
@@ -104,10 +122,10 @@ test('EDT-040 motion controls are visible, typed, allowlisted and reduced-motion
   await reloadedHeading.evaluate(el => el.click());
   await page.waitForFunction(() => document.querySelector('[data-property-id="motion.entry"] select'));
   assert.deepEqual(await page.evaluate(() => Object.fromEntries(['motion.entry', 'motion.duration', 'motion.delay', 'motion.easing', 'motion.trigger'].map(id => [id, document.querySelector(`[data-property-id="${id}"] select`)?.value]))), {
-    'motion.entry': 'sanci-entry-rise',
-    'motion.duration': '420ms',
-    'motion.delay': '240ms',
-    'motion.easing': 'cubic-bezier(0.22,1,0.36,1)',
+    'motion.entry': 'sanci-entry-left',
+    'motion.duration': '800ms',
+    'motion.delay': '1000ms',
+    'motion.easing': 'ease-in-out',
     'motion.trigger': 'in-view',
   }, 'Save/reload preserves the authored motion choices in the Inspector');
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -133,6 +151,7 @@ test('EDT-040 public renderer ignores malformed persisted motion without hiding 
     animationDuration: '12s !important',
     animationDelay: '12s !important',
     animationTimingFunction: 'steps(9,end)',
+    transition: 'all 42s linear',
   });
 
   const root = resolve(import.meta.dirname, '../../public');
@@ -168,7 +187,7 @@ test('EDT-040 public renderer ignores malformed persisted motion without hiding 
     display: getComputedStyle(el).display,
   }));
   assert.match(output.text, /Readable legacy heading/, 'malformed motion never removes the authored content');
-  assert.doesNotMatch(output.inlineStyle, /animation-name|animation-duration|animation-delay|animation-timing-function|display\s*:\s*none/i, 'untrusted motion values and injected declarations are omitted');
+  assert.doesNotMatch(output.inlineStyle, /animation-name|animation-duration|animation-delay|animation-timing-function|transition\s*:|display\s*:\s*none/i, 'untrusted motion values and injected declarations are omitted');
   assert.equal(output.animationName, 'none', 'an unsupported saved animation does not execute');
   assert.notEqual(output.display, 'none', 'an unsupported saved animation cannot hide the element');
   assert.deepEqual(errors, [], 'malformed persisted motion does not throw during public rendering');
@@ -232,4 +251,54 @@ test('EDT-040 published in-view motion follows the document scroll timeline', as
     return node && node.getBoundingClientRect().top < innerHeight && getComputedStyle(node).opacity === '1';
   }, headingId);
   assert.deepEqual(errors, [], 'scroll-triggered public motion produces no runtime error');
+});
+
+test('EDT-040 every finite keyframe preserves the authored base and attention never hides text',async t=>{
+  const css=await readFile(new URL('../../public/editor-v2/editor-motion.css',import.meta.url),'utf8');
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(process.env.CI?undefined:'/usr/bin/chromium'),args:['--no-sandbox']});
+  t.after(()=>browser.close());
+  const page=await browser.newPage({reducedMotion:'no-preference'});
+  await page.setContent(`<style>${css}</style><main></main>`);
+  const result=await page.evaluate(async names=>{
+    const main=document.querySelector('main');
+    const authored={opacity:'.65',rotate:'8deg',scale:'1.2',translate:'8px 0px',filter:'brightness(1.15)'};
+    const make=(name,{authoring=false,tag='div'}={})=>{
+      const el=document.createElement(tag);el.className=authoring?'node':'visual-editor-node';
+      if(authoring)el.dataset.motionAuthoring='';
+      Object.assign(el.style,authored,{animationName:name,animationDuration:'800ms',animationDelay:'600ms',animationTimingFunction:'linear',transition:'opacity 240ms ease-out'});
+      el.textContent='Megmaradó tartalom';main.append(el);return el;
+    };
+    const sampled=[];
+    for(const name of names){
+      const el=make(name);
+      const animations=el.getAnimations();
+      if(animations.length!==1){sampled.push({name,error:'missing animation'});continue}
+      const animation=animations[0];
+      animation.pause();await animation.ready;
+      animation.currentTime=1000;
+      const mid=getComputedStyle(el).opacity;
+      animation.finish();
+      const resolved=getComputedStyle(el);
+      const matrix=resolved.transform==='none'||new DOMMatrix(resolved.transform).isIdentity;
+      sampled.push({name,mid:Number(mid),opacity:resolved.opacity,rotate:resolved.rotate,scale:resolved.scale,translate:resolved.translate.split(' ')[0],filter:resolved.filter,identity:matrix,iterations:animation.effect.getTiming().iterations});
+    }
+    const edit=make('sanci-entry-rise',{authoring:true});edit.dataset.motionTrigger='in-view';
+    const idle={name:getComputedStyle(edit).animationName,opacity:getComputedStyle(edit).opacity};
+    edit.dataset.motionPreview='playing';
+    const replay={name:getComputedStyle(edit).animationName,timeline:getComputedStyle(edit).animationTimeline,range:getComputedStyle(edit).animationRange,delay:getComputedStyle(edit).animationDelay};
+    const control=make('sanci-entry-fade',{tag:'button'});control.focus();
+    const focused={name:getComputedStyle(control).animationName,opacity:getComputedStyle(control).opacity};
+    return {sampled,idle,replay,focused};
+  },MOTION_STYLE_OPTIONS.animationName.slice(1));
+  assert.equal(result.sampled.length,14);
+  for(const motion of result.sampled){
+    assert.equal(motion.error,undefined,motion.name);
+    assert.deepEqual({opacity:motion.opacity,rotate:motion.rotate,scale:motion.scale,translate:motion.translate,filter:motion.filter,identity:motion.identity,iterations:motion.iterations},{opacity:'0.65',rotate:'8deg',scale:'1.2',translate:'8px',filter:'brightness(1.15)',identity:true,iterations:1},motion.name+' restores all authored visual properties at completion');
+    if(/(pulse|bounce|wiggle|nudge)$/.test(motion.name))assert.equal(motion.mid,.65,motion.name+' never fades the text');
+  }
+  assert.deepEqual(result.idle,{name:'none',opacity:'0.65'});
+  assert.deepEqual(result.replay,{name:'sanci-entry-rise',timeline:'auto',range:'normal',delay:'0s'});
+  assert.deepEqual(result.focused,{name:'none',opacity:'0.65'},'keyboard focus immediately restores delayed content');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.equal(await page.evaluate(()=>[...document.querySelectorAll('main>*')].every(el=>getComputedStyle(el).animationName==='none'&&getComputedStyle(el).transitionProperty==='none'&&getComputedStyle(el).opacity==='0.65')),true,'reduced motion disables all presets and typed transitions, including an explicit edit replay');
 });

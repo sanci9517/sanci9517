@@ -60,3 +60,8 @@
 .block-library-category { display: grid; gap: 5px; font-size: .75rem; min-width: 0; }
 .block-library-category select { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 6px; padding: 6px; background: var(--panel2); color: var(--text); }
 @media (pointer: coarse) { .block-library-category select { min-height: 44px; } }
+.motion-preview-controls,.bulk-motion-controls{min-width:0}
+.motion-preview-controls{display:grid;gap:8px;margin:12px 0;padding:10px;border:1px solid var(--border,#354252);border-radius:8px}
+.motion-preview-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.motion-preview-actions button,.bulk-motion-controls button[data-bulk-motion-apply]{min-height:44px;white-space:normal;overflow-wrap:anywhere}
+.bulk-motion-controls select{width:100%;min-width:0;min-height:44px}

@@ -6,8 +6,8 @@ import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument,createPage} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-brand-authoring-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-brand-authoring-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-motion-components-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-motion-components-v1';
 
 const pageId='11111111-1111-4111-8111-111111111111',formId='22222222-2222-4222-8222-222222222222';
 const definition={schemaVersion:12,name:'Kapcsolati űrlap',fields:[

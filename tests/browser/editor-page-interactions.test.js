@@ -5,8 +5,8 @@ import { readFile } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
 import { chromium } from 'playwright';
 import { createDocument } from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
-import { createEditorState, activePage } from '../../public/editor-v2/core/state.js?v=20261205-brand-authoring-v1';
-import { execute } from '../../public/editor-v2/core/commands.js?v=20261205-brand-authoring-v1';
+import { createEditorState, activePage } from '../../public/editor-v2/core/state.js?v=20261205-motion-components-v1';
+import { execute } from '../../public/editor-v2/core/commands.js?v=20261205-motion-components-v1';
 
 test('EDT-039 page actions and EDT-040 motion save as draft, preview safely, and publish separately', async t => {
   const state=createEditorState(createDocument()), pageId=state.document.activePageId, rootId=activePage(state).rootId;
@@ -458,14 +458,17 @@ test('EDT-039 page actions and EDT-040 motion save as draft, preview safely, and
   await entry.selectOption('sanci-entry-rise');
   await duration.selectOption('420ms');
   await easing.selectOption('cubic-bezier(0.22,1,0.36,1)');
+  assert.equal(await editorNode(headingId).evaluate(el=>getComputedStyle(el).animationName),'none','the authoring canvas is stable by default');
+  await editor.locator('[data-motion-preview-action="play"]').click();
   const editorMotion=await editorNode(headingId).evaluate(el=>({name:getComputedStyle(el).animationName,duration:getComputedStyle(el).animationDuration}));
-  assert.equal(editorMotion.name,'sanci-entry-rise','the Canvas applies the selected allowlisted motion');
+  assert.equal(editorMotion.name,'sanci-entry-rise','the explicit Canvas replay applies the selected allowlisted motion');
   assert.equal(editorMotion.duration,'0.42s','the Canvas applies the bounded duration');
+  await editor.locator('[data-motion-preview-action="stop"]').click();
   await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
   assert.equal(await liveNode(headingId).evaluate(el=>getComputedStyle(el).animationName),'none','Save alone does not animate the published page');
   await editor.reload();
   await editorNode(headingId).waitFor({state:'attached'});
-  assert.equal(await editorNode(headingId).evaluate(el=>getComputedStyle(el).animationName),'sanci-entry-rise','saved motion is restored after reload');
+  assert.equal(await editorNode(headingId).evaluate(el=>el.style.animationName),'sanci-entry-rise','saved authored motion is restored after reload without autoplay');
   const motionPreviewPopup=editor.waitForEvent('popup');
   await editor.locator('#preview').click();
   const motionPreview=await motionPreviewPopup;

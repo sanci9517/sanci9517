@@ -4,9 +4,9 @@ import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
-import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261205-brand-authoring-v1';
+import {createEditorState} from '../../public/editor-v2/core/state.js?v=20261205-motion-components-v1';
 import {createDocument,createPage,NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-brand-authoring-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-motion-components-v1';
 
 test('failed page selection restores the active page and draft, then retries without Save or Publish',async t=>{
   const pageA=createPage({id:'page-a',name:'A oldal',slug:'a'}),stateA=createEditorState(createDocument(pageA));

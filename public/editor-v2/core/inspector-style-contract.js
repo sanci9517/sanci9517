@@ -1,5 +1,5 @@
-import { listProperties } from './property-registry.js?v=20261205-brand-authoring-v1';
-import { normalizeInspectorValue } from './property-values.js?v=20261205-brand-authoring-v1';
+import { listProperties } from './property-registry.js?v=20261205-motion-components-v1';
+import { normalizeInspectorValue } from './property-values.js?v=20261205-motion-components-v1';
 
 const SCOPES = new Set(['style', 'desktop', 'tablet', 'mobile']);
 const CONTRACT_KEY = 'inspectorStyleContract';

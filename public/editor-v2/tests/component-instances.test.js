@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDocument,createPage,createNode} from '../core/schema.js?v=20261202-editor-advanced-v1';
-import {createEditorState,activePage} from '../core/state.js?v=20261205-brand-authoring-v1';
-import {execute} from '../core/commands.js?v=20261205-brand-authoring-v1';
-import {captureEditorBlock,listEditorBlocks} from '../core/editor-blocks.js?v=20261205-brand-authoring-v1';
+import {createEditorState,activePage} from '../core/state.js?v=20261205-motion-components-v1';
+import {execute} from '../core/commands.js?v=20261205-motion-components-v1';
+import {captureEditorBlock,listEditorBlocks} from '../core/editor-blocks.js?v=20261205-motion-components-v1';
 import {validateLibrarySnapshot,validateLibraryEntry,getLibraryInstanceState,compareLibraryInstance,isLinkedComponentInstance,LIBRARY_SNAPSHOT_MAX_BYTES} from '../core/component-instances.js';
-import {hasPublicNodeCapability} from '../core/capability-matrix.js?v=20261205-brand-authoring-v1';
+import {hasPublicNodeCapability} from '../core/capability-matrix.js?v=20261205-motion-components-v1';
 import {validatePageForPublication} from '../core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
 import {createNodeClipboard} from '../core/node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
 

@@ -3,14 +3,15 @@ import {hasContentProfile} from './core/content-profiles.js?v=20261203-editor-pr
 import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261203-editor-pro-authoring-v1';
 import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261205-layer-drop-v3';
 import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261205-brand-authoring-v1';
-import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261205-brand-authoring-v1';
-import {instantiateEditorTemplate,listEditorTemplates,filterEditorTemplates} from './core/editor-templates.js?v=20261205-sanci-native-kit-v1';
-import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261205-brand-authoring-v1';
+import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261205-motion-components-v1';
+import {instantiateEditorTemplate,listEditorTemplates,filterEditorTemplates} from './core/editor-templates.js?v=20261205-motion-components-v1';
+import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261205-motion-components-v1';
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
-import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261205-brand-authoring-v1';
-import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261205-brand-authoring-v1';
-import {applyNodeStyle,getNodeGeometry,resolveNodeStyle} from './core/canvas-engine.js?v=20261205-brand-authoring-v1';
-import {motionTriggerForStyle} from './core/motion-style.js?v=20261203-editor-save-workspace-v1';
+import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261205-motion-components-v1';
+import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261205-motion-components-v1';
+import {applyNodeStyle,getNodeGeometry,resolveNodeStyle} from './core/canvas-engine.js?v=20261205-motion-components-v1';
+import {motionTriggerForStyle,isAllowlistedMotionStyle} from './core/motion-style.js?v=20261205-motion-components-v1';
+import {planBatchMotion} from './core/motion-batch.js?v=20261205-motion-components-v1';
 import {computeCanvasMinHeight} from './core/canvas-extent.js';
 import {measureCanvasWorkspace} from './core/canvas-workspace.js';
 import {hasResponsiveOverride,resolveResponsiveValue} from './core/responsive.js?v=20261203-editor-components-responsive-v2';
@@ -19,30 +20,30 @@ import {diagnostics} from './diagnostics.js?v=20261119-edt042-safe-export-v2';
 import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restoreSelectionOffsets,getSelectionOffsets,transformRichTextBlockTypes} from './core/richtext-engine.js?v=20261203-editor-pro-authoring-v1';
 import {renderSchedulePreview} from './core/schedule-preview.js?v=20261203-editor-components-responsive-v2';
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js';
-import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261205-brand-authoring-v1';
-import {renderPropertyInput} from './ui/property-controls.js?v=20261205-brand-authoring-v1';
+import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261205-motion-components-v1';
+import {renderPropertyInput} from './ui/property-controls.js?v=20261205-motion-components-v1';
 import {renderSelectionBreadcrumb,selectionBreadcrumbModel} from './ui/selection-breadcrumb.js?v=20261203-editor-pro-authoring-v1';
 import {mountCommandPalette} from './ui/command-palette.js?v=20261201-edt039-command-palette-v1';
-import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261205-brand-authoring-v1';
+import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261205-motion-components-v1';
 import {describeResponsiveOrigin} from './ui/responsive-origin.js?v=20261203-editor-components-responsive-v2';
 import {responsiveGroupResetActions} from './ui/responsive-group-reset.js?v=20261203-editor-components-responsive-v2';
 import {normalizePaletteFavoriteTypes,readPaletteFavoriteTypes,togglePaletteFavoriteType,writePaletteFavoriteTypes} from './ui/palette-preferences.js?v=20261121-edt044-account-preferences-v1';
 import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261203-editor-pro-authoring-v1';
 import {initialPageId,rememberPageId,requestedPageId} from './core/page-url.js';
-import {getElementCapability} from './core/capability-matrix.js?v=20261205-brand-authoring-v1';
-import {listEditorBlocks,listEditorBlockCategories,captureEditorBlock} from './core/editor-blocks.js?v=20261205-brand-authoring-v1';
-import {compareLibraryInstance,getLibraryInstanceState,validateLibrarySnapshot} from './core/component-instances.js?v=20261205-brand-authoring-v1';
-import {createComponentLibrary} from './ui/component-library.js?v=20261205-brand-authoring-v1';
+import {getElementCapability} from './core/capability-matrix.js?v=20261205-motion-components-v1';
+import {listEditorBlocks,listEditorBlockCategories,captureEditorBlock} from './core/editor-blocks.js?v=20261205-motion-components-v1';
+import {compareLibraryInstance,getLibraryInstanceState,validateLibrarySnapshot} from './core/component-instances.js?v=20261205-motion-components-v1';
+import {createComponentLibrary} from './ui/component-library.js?v=20261205-motion-components-v1';
 import {renderFormAppearanceInspector} from './ui/form-appearance-inspector.js?v=20261202-editor-advanced-v1';
 import {renderFormsInspector,FORM_PALETTE_TYPES,getFormPaletteActionState,getFormPaletteDefinitionActionState,invokeFormPaletteAction,disposeFormsInspector} from './ui/forms-inspector.js?v=20261202-editor-advanced-v1';
-import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261205-brand-authoring-v1';
-import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261205-brand-authoring-v1';
+import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261205-motion-components-v1';
+import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261205-motion-components-v1';
 import {importRichTextClipboard} from './core/richtext-import.js?v=20261203-editor-pro-authoring-v1';
 import {getRichTextTableCellTarget,getRichTextTableInsertionTarget,restoreRichTextTableCellTarget,editRichTextTable,insertRichTextTable,richTextTableActionState,crossesRichTextTableBoundary} from './core/richtext-table-operations.js?v=20261203-editor-pro-authoring-v1';
 import {pasteRichTextDocument} from './core/richtext-paste.js?v=20261203-editor-pro-authoring-v1';
 import {createNodeClipboard,isNodeClipboardForPage} from './core/node-clipboard.js?v=20261203-editor-save-workspace-v1';
-import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261205-brand-authoring-v1';
-import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount,gridPlacementExceedsColumns} from './core/layout-presets.js?v=20261205-brand-authoring-v1';
+import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261205-motion-components-v1';
+import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount,gridPlacementExceedsColumns} from './core/layout-presets.js?v=20261205-motion-components-v1';
 import {resolveElementInsertion} from './core/element-insertion.js?v=20261203-editor-pro-authoring-v1';
 import {TYPOGRAPHY_PRESETS,typographyPresetPatch} from './core/typography-presets.js';
 import {isStructuredType,createElementContent,normalizeElementContent,renderElementContent,activateStructuredContent} from './core/element-content.js?v=20261203-editor-components-responsive-v2';
@@ -57,8 +58,8 @@ import {defaultSocialLinks,renderSocialLinksHtml} from './core/social-links.js';
 import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js?v=20261203-integrations-tiktok-player-v1';
 import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1';
-import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261205-brand-authoring-v1';
-import {renderCardInspector} from './ui/card-content-inspector.js?v=20261205-brand-authoring-v1';
+import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261205-motion-components-v1';
+import {renderCardInspector} from './ui/card-content-inspector.js?v=20261205-motion-components-v1';
 import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261203-integrations-tiktok-player-v1';
 import {defaultCodeSnippet,renderCodeSnippet,activateCodeBlocks} from './core/code-snippet.js';
 import {renderCodeSnippetInspector} from './ui/code-snippet-inspector.js?v=20261026-profile-route-contract';
@@ -66,11 +67,11 @@ import {readRichTextSelectionFormatting,readRichTextLinkTarget,readRichTextLinkH
 import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261203-editor-pro-authoring-v1';
 import {createCompositionInputs} from './ui/composition-inputs.js?v=20261202-editor-feature-batch-v1';
 import {opaqueContrast} from './core/accessibility.js?v=20261203-editor-functional-batch-v1';
-import {STATE_PROPERTY_IDS,applyStateStyles} from './core/state-styles.js?v=20261205-brand-authoring-v1';
+import {listStateProperties,applyStateStyles} from './core/state-styles.js?v=20261205-motion-components-v1';
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
 import {CONTENT_TYPES,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261203-editor-components-responsive-v2';
-import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261205-brand-authoring-v1';
+import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261205-motion-components-v1';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261203-editor-pro-authoring-v1';
 import {CANVAS_ALIGNMENT_DEFAULTS,findCanvasAlignment,hasValidCanvasParent,normalizeCanvasAlignmentPreferences,readCanvasAlignmentPreferences,resolveCanvasDragPosition,resolveCanvasResizeSize,writeCanvasAlignmentPreferences} from './core/canvas-alignment.js?v=20261203-editor-pro-authoring-v1';
 import {applyCanvasResizePreview,canvasResizeAxis,canvasResizePatch,constrainCanvasResize,readCanvasResizeConstraints,readCanvasResizeSize} from './core/canvas-resize-geometry.js?v=20261203-editor-pro-authoring-v1';
@@ -83,6 +84,7 @@ function propertyInput(property,label,current,onChange,options={}){
 }
 async function loadEditorTokens(){try{const response=await fetch('/api/public/presentation?preview=1',{cache:'no-store',credentials:'same-origin'});const result=await response.json();if(response.ok&&result?.data?.tokens){editorTokens=result.data.tokens;const target=canvas.querySelector('.page-canvas');if(target)applyTokenVariables(target,editorTokens)}}catch{} }
 let statePreview='none';
+let activeMotionPreview=null;
 let pendingLayerRename=null;
 const MAX_ACCOUNT_LAYER_TREE_PAGES=24;
 const MAX_ACCOUNT_COLLAPSED_LAYER_NODES=96;
@@ -1349,7 +1351,7 @@ function openRichTextFormatting(id,{focusLink=false}={}){
     if(focusLink)editor.closest('.richtext-editor')?.querySelector('.richtext-link-controls input')?.focus({preventScroll:true});
   });
 }
-function renderNode(currentPage,id,managed=false){const node=getNode(currentPage,id);if(!node)return null;managed=managed||isManagedLayout(node)||isAuthoredContent(node);const el=document.createElement('div');el.className=`node ${state.selection.ids.includes(id)?'selected':''}`;el.classList.toggle('managed-layout',managed);el.dataset.nodeId=id;el.dataset.device=state.viewport.device;const visibility=getNodeVisibilityState(currentPage,id,state.viewport.device);if(node.type!=='root'&&!visibility.effectiveVisible){el.classList.add(visibility.ownVisible?'visibility-hidden-parent':'visibility-hidden-own');el.dataset.visibility='hidden';}if(isAuthoredContent(node)){el.classList.add('creator-node');el.dataset.contentType=node.type;if(['accordion','dropdown'].includes(node.type)){const props=node.props||{};el.dataset.detailsBehavior=`${props.singleOpen===true?'exclusive':'multiple'}:${props.openFirst===true?'open':'closed'}`}}if(node.metadata?.stateVersion===1){el.classList.add('creator-state-enabled');if(state.selection.primaryId===id&&statePreview!=='none')el.dataset.editorState=statePreview;el.tabIndex=0}for(const [key,value] of Object.entries(contentAttributes(node)))if(!['href','target','rel','type'].includes(key))el.setAttribute(key,value);const resolvedStyle=applyNodeStyle(el,node,state.viewport.device);const motionTrigger=motionTriggerForStyle(resolvedStyle);if(motionTrigger)el.dataset.motionTrigger=motionTrigger;
+function renderNode(currentPage,id,managed=false){const node=getNode(currentPage,id);if(!node)return null;managed=managed||isManagedLayout(node)||isAuthoredContent(node);const el=document.createElement('div');el.className=`node ${state.selection.ids.includes(id)?'selected':''}`;el.classList.toggle('managed-layout',managed);el.dataset.nodeId=id;el.dataset.device=state.viewport.device;el.dataset.motionAuthoring='1';const visibility=getNodeVisibilityState(currentPage,id,state.viewport.device);if(node.type!=='root'&&!visibility.effectiveVisible){el.classList.add(visibility.ownVisible?'visibility-hidden-parent':'visibility-hidden-own');el.dataset.visibility='hidden';}if(isAuthoredContent(node)){el.classList.add('creator-node');el.dataset.contentType=node.type;if(['accordion','dropdown'].includes(node.type)){const props=node.props||{};el.dataset.detailsBehavior=`${props.singleOpen===true?'exclusive':'multiple'}:${props.openFirst===true?'open':'closed'}`}}if(node.metadata?.stateVersion===1){el.classList.add('creator-state-enabled');if(state.selection.primaryId===id&&statePreview!=='none')el.dataset.editorState=statePreview;el.tabIndex=0}for(const [key,value] of Object.entries(contentAttributes(node)))if(!['href','target','rel','type'].includes(key))el.setAttribute(key,value);const resolvedStyle=applyNodeStyle(el,node,state.viewport.device);const motionTrigger=motionTriggerForStyle(resolvedStyle);if(motionTrigger)el.dataset.motionTrigger=motionTrigger;
  const validHex=value=>typeof value==='string'&&/^#(?:[a-f0-9]{3}|[a-f0-9]{6})$/i.test(value)?value:'';
  for(const [value,klass,variable] of [
   [node.states?.hover?.backgroundColor,'visual-hover-bg','--sanci-hover-bg'],
@@ -1568,7 +1570,7 @@ function syncSelectionBreadcrumb(){
   return command('selection.set',{ids:[id],primaryId:id});
  }});
 }
-function renderCanvas(){syncSelectionBreadcrumb();cancelCanvasGeometryInteraction();const current=page();const previous=canvas.querySelector('.page-canvas');const preserved=previous?.dataset.pageId===current?.id?captureCanvasInteractionState(previous):null;canvas.querySelectorAll('.page-canvas-frame').forEach(x=>x.remove());const device=state?.viewport?.device||'desktop';const deviceLabel={desktop:'Asztali',tablet:'Tablet',mobile:'Telefon'}[device]||'Asztali';const width=sizes[device];const frame=document.createElement('div');frame.className='page-canvas-frame';const pc=document.createElement('div');pc.className='page-canvas';pc.dataset.device=device;pc.dataset.pageId=current?.id||'';pc.style.width=`${width}px`;applyTokenVariables(pc,editorTokens);pc.style.transform=`scale(${zoom})`;syncCanvasAlignmentView(pc);if(current){pc.append(renderNode(current,current.rootId));applyStateStyles(pc,current,device);activateCodeBlocks(pc)}frame.append(pc);canvas.append(frame);updateCanvasExtent(pc);restoreCanvasInteractionState(pc,preserved);$('#canvasEmpty').hidden=Boolean(current);$('#canvasMode').textContent=`${deviceLabel} · ${width}px`;const widthInput=$('#canvasWidth');if(widthInput&&document.activeElement!==widthInput)widthInput.value=String(width);const resetWidth=$('#resetCanvasWidth');if(resetWidth)resetWidth.disabled=width===VIEWPORT_WIDTHS[device];$('#zoom').textContent=`${Math.round(zoom*100)}%`;syncDeviceButtons(device)}
+function renderCanvas(){stopMotionPreview(false);syncSelectionBreadcrumb();cancelCanvasGeometryInteraction();const current=page();const previous=canvas.querySelector('.page-canvas');const preserved=previous?.dataset.pageId===current?.id?captureCanvasInteractionState(previous):null;canvas.querySelectorAll('.page-canvas-frame').forEach(x=>x.remove());const device=state?.viewport?.device||'desktop';const deviceLabel={desktop:'Asztali',tablet:'Tablet',mobile:'Telefon'}[device]||'Asztali';const width=sizes[device];const frame=document.createElement('div');frame.className='page-canvas-frame';const pc=document.createElement('div');pc.className='page-canvas';pc.dataset.device=device;pc.dataset.pageId=current?.id||'';pc.style.width=`${width}px`;applyTokenVariables(pc,editorTokens);pc.style.transform=`scale(${zoom})`;syncCanvasAlignmentView(pc);if(current){pc.append(renderNode(current,current.rootId));applyStateStyles(pc,current,device);activateCodeBlocks(pc)}frame.append(pc);canvas.append(frame);updateCanvasExtent(pc);restoreCanvasInteractionState(pc,preserved);$('#canvasEmpty').hidden=Boolean(current);$('#canvasMode').textContent=`${deviceLabel} · ${width}px`;const widthInput=$('#canvasWidth');if(widthInput&&document.activeElement!==widthInput)widthInput.value=String(width);const resetWidth=$('#resetCanvasWidth');if(resetWidth)resetWidth.disabled=width===VIEWPORT_WIDTHS[device];$('#zoom').textContent=`${Math.round(zoom*100)}%`;syncDeviceButtons(device);syncMotionPreviewControls()}
 function fitCanvasToViewport(){const device=state?.viewport?.device||'desktop';zoom=Math.max(.35,Math.min(1.2,(canvas.clientWidth-48)/sizes[device]));render();window.sanciEditor?.setViewportPreference?.({device,zoom});canvas.scrollTo({left:0,top:0,behavior:'instant'})}
 function changeCanvasZoom(next){const frame=canvas.querySelector('.page-canvas-frame');const centerX=canvas.scrollLeft+canvas.clientWidth/2,centerY=canvas.scrollTop+canvas.clientHeight/2;const pointX=frame?(centerX-frame.offsetLeft)/zoom:0,pointY=frame?(centerY-frame.offsetTop)/zoom:0;zoom=next;render();window.sanciEditor?.setViewportPreference?.({device:state?.viewport?.device||'desktop',zoom});requestAnimationFrame(()=>{const updated=canvas.querySelector('.page-canvas-frame');if(!updated)return;canvas.scrollTo({left:Math.max(0,updated.offsetLeft+pointX*zoom-canvas.clientWidth/2),top:Math.max(0,updated.offsetTop+pointY*zoom-canvas.clientHeight/2),behavior:'instant'})})}
 function syncDeviceButtons(device){document.querySelectorAll('.canvas-devices button[data-device],.top-center button[data-device]').forEach(b=>{const selected=b.dataset.device===device;b.classList.toggle('active',selected);b.setAttribute('aria-pressed',String(selected))})}
@@ -1759,6 +1761,87 @@ function renderScheduleInspector(node,composition){
   return section;
 }
 
+// Canvas animation is explicit, ephemeral and independent of persistence.
+// CSS holds authored motion at rest during layout/editing. Web Animations only
+// operates on the single selected CSS animation, never descendants or media.
+function motionPreviewTarget(){
+  const current=page(),id=state?.selection?.primaryId;
+  if(!current||state.selection.ids.length!==1||id===current.rootId)return null;
+  const node=getNode(current,id);if(!node||!getNodeVisibilityState(current,id,state.viewport.device).effectiveVisible)return null;
+  const style=resolveNodeStyle(node,state.viewport.device),name=style.animationName;
+  if(name==='none'||!name||!isAllowlistedMotionStyle('animationName',name))return null;
+  const element=canvas.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);
+  return element?{id,element,name}:null;
+}
+function syncMotionPreviewControls(message){
+  const controls=inspector.querySelector('[data-motion-preview-controls]');
+  if(!controls)return;
+  const available=motionPreviewTarget(),allowed=Boolean(available&&!prefersReducedMotion());
+  const running=activeMotionPreview?.element===available?.element&&Boolean(activeMotionPreview);
+  const play=controls.querySelector('[data-motion-preview-action="play"]'),pause=controls.querySelector('[data-motion-preview-action="pause"]'),stop=controls.querySelector('[data-motion-preview-action="stop"]');
+  play.disabled=!allowed;play.textContent=running?'Újraindítás':'Lejátszás';
+  pause.disabled=!allowed||!running;pause.textContent=running&&activeMotionPreview.animation.playState==='paused'?'Folytatás':'Szünet';
+  stop.disabled=!running;
+  const status=controls.querySelector('[data-motion-preview-status]');
+  status.textContent=message||(prefersReducedMotion()?'A csökkentett mozgás beállítása miatt az előnézet áll.':!available?'Válassz egy látható, animált elemet.':running?(activeMotionPreview.animation.playState==='paused'?'Szüneteltetve.':'Animáció lejátszása.'): 'Álló vászon · csak külön indításra mozog.');
+}
+function stopMotionPreview(refresh=true){
+  const preview=activeMotionPreview;activeMotionPreview=null;
+  if(preview){delete preview.element.dataset.motionPreview;try{preview.animation.cancel()}catch{}}
+  if(refresh)syncMotionPreviewControls();
+}
+function playMotionPreview(){
+  const target=motionPreviewTarget();
+  if(!target||prefersReducedMotion())return;
+  stopMotionPreview(false);
+  // Flush the idle style before replay so a restarted animation gets a new
+  // timeline even when play is clicked during the previous run.
+  getComputedStyle(target.element).animationName;
+  target.element.dataset.motionPreview='playing';
+  getComputedStyle(target.element).animationName;
+  const animation=target.element.getAnimations?.().find(item=>item.animationName===target.name&&item.effect?.target===target.element);
+  if(!animation){delete target.element.dataset.motionPreview;syncMotionPreviewControls('A böngésző nem tudja lejátszani ezt az előnézetet. A statikus tartalom megmarad.');return}
+  const playing={...target,animation};activeMotionPreview=playing;
+  animation.finished.then(()=>{if(activeMotionPreview!==playing)return;stopMotionPreview(false);syncMotionPreviewControls('Az előnézet befejeződött.');},()=>{if(activeMotionPreview===playing)stopMotionPreview()});
+  syncMotionPreviewControls();
+}
+function renderMotionPreviewControls(node){
+  const controls=document.createElement('div');controls.className='motion-preview-controls';controls.dataset.motionPreviewControls=node.id;
+  const caption=document.createElement('strong');caption.textContent='Animáció előnézete';
+  const actions=document.createElement('div');actions.className='motion-preview-actions';
+  const button=(kind,label,click)=>{const item=document.createElement('button');item.type='button';item.dataset.motionPreviewAction=kind;item.textContent=label;item.onclick=click;return item};
+  const play=button('play','Lejátszás',playMotionPreview);
+  const pause=button('pause','Szünet',()=>{const preview=activeMotionPreview;if(!preview||prefersReducedMotion())return;if(preview.animation.playState==='paused')preview.animation.play();else preview.animation.pause();syncMotionPreviewControls()});
+  const stop=button('stop','Leállítás',()=>stopMotionPreview());
+  actions.append(play,pause,stop);
+  const status=document.createElement('p');status.dataset.motionPreviewStatus='1';status.setAttribute('role','status');status.className='content-field-help';
+  controls.append(caption,actions,status);queueMicrotask(()=>{if(controls.isConnected)syncMotionPreviewControls()});
+  return controls;
+}
+function renderBulkMotionControls(nodes){
+  const section=document.createElement('section');section.className='inspector-group bulk-motion-controls';
+  const title=document.createElement('div');title.className='inspector-group-title';title.innerHTML='<strong>Csoportos animáció</strong>';section.append(title);
+  const hint=document.createElement('p');hint.className='content-field-help';hint.textContent='Az aktuális nézetben egyetlen visszavonható művelet. A lépcsőzetes belépés azonos tárolóban követi a rétegsorrendet; a betöltési késleltetés nem hat a görgetéshez kötött triggerre.';section.append(hint);
+  const fields={};
+  const add=(key,label,options,defaultValue)=>{
+    const row=document.createElement('label');row.className='field';row.textContent=label;
+    const select=document.createElement('select');select.dataset.bulkMotionField=key;select.setAttribute('aria-label',label);
+    for(const [value,text] of options){const option=document.createElement('option');option.value=value;option.textContent=text;select.append(option)}
+    select.value=defaultValue;row.append(select);section.append(row);fields[key]=select;return select;
+  };
+  for(const id of ['motion.entry','motion.duration','motion.easing','motion.trigger']){
+    const property=getProperty(id);add(property.key,property.label,property.options.map(value=>[value,property.optionLabels?.[value]||value]),property.defaultValue||property.options[0]);
+  }
+  add('delayMode','Késleltetés elosztása',[['keep','Meglévő késleltetés megtartása'],['zero','Mind egyszerre'],['forward','Lépcsőzetes · rétegsorrend'],['reverse','Lépcsőzetes · fordított sorrend']],'keep');
+  const status=document.createElement('p');status.className='content-field-help';status.setAttribute('role','status');status.dataset.bulkMotionStatus='1';
+  const apply=document.createElement('button');apply.type='button';apply.dataset.bulkMotionApply='1';apply.textContent='Animáció alkalmazása a kijelölésre';
+  const plan=()=>planBatchMotion(page(),state.selection,state.viewport.device,Object.fromEntries(Object.entries(fields).map(([key,select])=>[key,select.value])));
+  const refresh=()=>{const result=plan();apply.disabled=!result.actions.length;status.textContent=result.reason||result.actions.length+' elem módosítható egyszerre.'};
+  for(const input of Object.values(fields))input.onchange=refresh;
+  apply.onclick=()=>{if(!prepareSelectionChange())return;const result=plan();if(!result.actions.length){refresh();return}try{executeBatch(state,result.actions,{label:'Kijelölt elemek animációja',atomic:true});queueLocalCrashSnapshot();render();setStatus(result.actions.length+' elem animációja módosítva — mentés szükséges.')}catch(error){showError(error)}};
+  section.append(status,apply);refresh();return section;
+}
+
 function renderRegistryInspector(node,mode='primary'){
   const device=state.viewport.device,root=document.createDocumentFragment();
   const rendered=canvas.querySelector(`.node[data-node-id="${CSS.escape(node.id)}"]`);
@@ -1842,6 +1925,7 @@ function renderRegistryInspector(node,mode='primary'){
       };
       section.append(resetAll);
     }
+    if(group.id==='animation'&&node.type!=='root')section.append(renderMotionPreviewControls(node));
     root.append(section);
   }
   return root;
@@ -1852,9 +1936,9 @@ function renderStatesInspector(node){
   const label=document.createElement('label');label.className='field';label.textContent='Állapot előnézete';const choose=document.createElement('select');choose.setAttribute('aria-label','Állapot előnézete');
   for(const [value,text] of [['none','Alaphelyzet'],['hover','Rámutatás'],['focus-visible','Billentyűzetes fókusz']]){const option=document.createElement('option');option.value=value;option.textContent=text;choose.append(option)}
   choose.value=statePreview;choose.onchange=()=>{statePreview=choose.value;renderCanvas();renderInspector()};label.append(choose);section.append(label);
-  const note=document.createElement('p');note.className='content-field-help';note.textContent='Az előnézeti állapot nem kerül mentésre. A beállított színek és hatások az aktuális eszköznézethez tartoznak, és a valódi rámutatáskor vagy billentyűzetes fókusznál lépnek életbe.';section.append(note);
+  const note=document.createElement('p');note.className='content-field-help';note.textContent='Az előnézeti állapot nem kerül mentésre. A beállított színek és hatások az aktuális eszköznézethez tartoznak. A valódi rámutatás egérrel, a fókusz billentyűzettel működik; érintőképernyőn az előnézet használható. Csökkentett mozgásnál az állapotbeli eltolás, forgatás és nagyítás nem lép életbe.';section.append(note);
   if(statePreview==='none')return section;
-  for(const id of STATE_PROPERTY_IDS){const property=getProperty(id);const value=resolveResponsiveValue(node.states?.[statePreview],property.key,state.viewport.device).value;
+  for(const property of listStateProperties(node)){const value=resolveResponsiveValue(node.states?.[statePreview],property.key,state.viewport.device).value;
     const control=propertyInput(property,property.label,value??'',value=>command('states.set',{nodeId:node.id,state:statePreview,device:state.viewport.device,patch:{[property.key]:value}}),{command:'states.set'});control.dataset.stateProperty=property.key;
     if(isNodeEffectivelyLocked(page(),node))for(const input of control.querySelectorAll('input,select,button'))input.disabled=true;
     section.append(control);
@@ -2219,7 +2303,7 @@ function renderInspector(){
   renderInspectorSearch();
   const nodes=state?selectedNodes(state):[];
   if(!nodes.length){inspector.insertAdjacentHTML('beforeend','<div class="inspector-empty"><b>Inspector</b><span>Válassz ki egy elemet a vásznon vagy a Rétegek panelen.</span></div>');filterInspector();restoreScroll();return}
-  if(nodes.length>1){inspector.append(renderMultiInspector(nodes));filterInspector();restoreScroll();return}
+  if(nodes.length>1){inspector.append(renderMultiInspector(nodes),renderBulkMotionControls(nodes));filterInspector();restoreScroll();return}
   const node=nodes[0];
   const composition=createCompositionInputs(flush=>{flushRichTextDraft=flush});
   const header=document.createElement('div');header.className='inspector-selection';
@@ -2677,7 +2761,7 @@ function renderInspector(){
     // Disable every mutation at the DOM boundary, but preserve search, category
     // navigation, state preview, explanations and the way back out of the lock.
     for(const control of inspector.querySelectorAll('input,select,textarea,button')){
-      if((control.matches('.inspector-lock-toggle')&&!lockedAncestor)||control.matches('.property-info-toggle,.style-copy-button,[aria-label="Állapot előnézete"]')||control.closest('.inspector-search,.inspector-category-nav,.richtext-tool-tabs'))continue;
+      if((control.matches('.inspector-lock-toggle')&&!lockedAncestor)||control.matches('.property-info-toggle,.style-copy-button,[data-motion-preview-action],[aria-label="Állapot előnézete"]')||control.closest('.inspector-search,.inspector-category-nav,.richtext-tool-tabs'))continue;
       control.disabled=true;
     }
     for(const editor of inspector.querySelectorAll('[contenteditable]'))editor.contentEditable='false';
@@ -3680,6 +3764,8 @@ document.addEventListener('DOMContentLoaded',()=>{
  const inspectorTablist=$('.inspector-tabs');
  window.sanciEditor?.on?.('workspace:preferences-change',queueAccountWorkspaceWrite);
  if(reducedMotionQuery){const updateCanvasVideoPlayback=()=>applyReducedMotionVideoPlayback(canvas,{reducedMotion:prefersReducedMotion(),editor:true});if(typeof reducedMotionQuery.addEventListener==='function')reducedMotionQuery.addEventListener('change',updateCanvasVideoPlayback);else reducedMotionQuery.addListener?.(updateCanvasVideoPlayback)}
+ if(reducedMotionQuery){const updateMotionPreview=()=>{if(prefersReducedMotion())stopMotionPreview(false);syncMotionPreviewControls()};if(typeof reducedMotionQuery.addEventListener==='function')reducedMotionQuery.addEventListener('change',updateMotionPreview);else reducedMotionQuery.addListener?.(updateMotionPreview)}
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)stopMotionPreview()});
  window.sanciEditor?.on?.('panel:inspector-tab',({tab}={})=>activateInspectorTab(tab,{persist:false}));
  inspectorTablist?.addEventListener('click',event=>{
    const button=event.target.closest('[role="tab"]');

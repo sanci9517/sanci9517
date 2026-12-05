@@ -6,9 +6,10 @@ import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument,createPage} from '../../public/editor-v2/core/schema.js?v=20261202-persistent-components-v1';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-brand-authoring-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-brand-authoring-v1';
-import {validateLibrarySnapshot} from '../../public/editor-v2/core/component-instances.js?v=20261205-brand-authoring-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-motion-components-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-motion-components-v1';
+import {validateLibrarySnapshot} from '../../public/editor-v2/core/component-instances.js?v=20261205-motion-components-v1';
+import {captureEditorBlock} from '../../public/editor-v2/core/editor-blocks.js?v=20261205-motion-components-v1';
 
 const publicDir=resolve(import.meta.dirname,'../../public');
 const ownerId='component-library-owner',siteId='component-library-site',pageId='component-library-page';
@@ -97,12 +98,29 @@ test('persistent component library multi-entry management, search, import/export
  await ui.getByLabel('Komponensek keresése',{exact:true}).fill('nincs ilyen');assert.equal(await entryList.count(),0);assert.match(await ui.innerText(),/Nincs találat/);
  await ui.getByLabel('Komponensek keresése',{exact:true}).fill('');
  await editor.reload();await layer(rootId);await palette();assert.equal(await entryList.count(),2,'persistent entries restore from server after reload');
- await choose(master);await action('insert-copy').click();const copyId=await selectedId();assert.equal(await node(copyId).count(),1);assert.match(await node(copyId).innerText(),/Első tartalom/);
+ await choose(master);
+ const originalEntry=structuredClone(entries.get(master)),variantField=ui.getByLabel('Új változat neve',{exact:true});
+ assert.equal(await action('create').isDisabled(),true,'the page root cannot be captured as a component');
+ assert.equal(await variantField.inputValue(),'Közösségi CTA – változat');
+ await variantField.fill('  KOZOSSEGI CTA  ');assert.equal(await action('create-variant').isDisabled(),true);
+ await variantField.fill('Tamogato blokk');assert.equal(await action('create-variant').isDisabled(),true,'known active name collision');
+ await variantField.fill('Kampány CTA');await action('create-variant').click();
+ await detail.getByRole('heading',{name:'Kampány CTA',exact:true}).waitFor();await waitRevision(1);
+ const alternative=[...entries.values()].find(e=>e.name==='Kampány CTA').id;
+ assert.notEqual(alternative,master);assert.equal(entries.get(alternative).revision,1);
+ assert.deepEqual(entries.get(master),originalEntry,'the persistent source is never overwritten');
+ assert.deepEqual(libraryWrites.at(-1),{action:'create',expectedOwnerId:ownerId,expectedSiteId:siteId,snapshot:{...originalEntry.snapshot,name:'Kampány CTA'}});
+ assert.equal(await ui.locator(`[data-library-entry-id="${alternative}"]`).getAttribute('aria-pressed'),'true');
+ assert.equal(pageWrites.length,0);
+ await action('insert-linked').click();const variantPinnedId=await selectedId();assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);
+ assert.match(await instance.innerText(),/Rögzített 1\. verzió/);
+ await layer(rootId);await palette();await choose(master);await action('insert-copy').click();const copyId=await selectedId();assert.equal(await node(copyId).count(),1);assert.match(await node(copyId).innerText(),/Első tartalom/);
  await layer(rootId);await palette();if(await detail.isHidden())await choose(master);
  await action('insert-linked').click();const pinnedId=await selectedId();assert.notEqual(pinnedId,copyId);assert.match(await node(pinnedId).innerText(),/Első tartalom/);await instance.waitFor();assert.match(await instance.innerText(),/Rögzített 1\. verzió/);
  await editor.locator('#undo').click();assert.equal(await node(pinnedId).count(),0);await editor.locator('#redo').click();assert.equal(await node(pinnedId).count(),1);
  await layer(second.id);await palette();if(await detail.isHidden())await choose(master);await action('replace').click();await ui.locator('#componentLibraryConfirm').waitFor();await action('cancel').click();assert.equal(entries.get(master).revision,1);
  await action('replace').click();await action('confirm').click();await waitRevision(2);assert.equal(entries.get(master).revision,2);assert.match(await node(pinnedId).innerText(),/Első tartalom/,'master changes never auto-update a pinned instance');assert.match(await node(copyId).innerText(),/Első tartalom/);
+ assert.equal(entries.get(alternative).revision,1,'an independent alternative does not follow source revision changes');assert.deepEqual(entries.get(alternative).snapshot.clipboard,originalEntry.snapshot.clipboard);assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);
  await layer(pinnedId);await palette();if(await detail.isHidden())await action('open-instance').click();await instance.waitFor();await action('compare').click();assert.match(await instance.innerText(),/1 → könyvtári verzió: 2/);assert.match(await instance.innerText(),/Változások: Szerkezet: .*Tartalom: .*Stílus:/);assert.equal(await action('update').isEnabled(),true);
  await action('update').click();await action('confirm').click();await node(pinnedId).getByText('Frissített tartalom',{exact:true}).waitFor();assert.match(await instance.innerText(),/Rögzített 2\. verzió/);
  assert.match(await node(copyId).innerText(),/Első tartalom/,'independent copy is not affected by another instance update');
@@ -114,6 +132,7 @@ test('persistent component library multi-entry management, search, import/export
  assert.equal(entries.get(master).revision,3);assert.match(await instance.innerText(),/Rögzített 2\. verzió/);assert.match(await node(pinnedId).innerText(),/Frissített tartalom/);
  await action('view-archived').click();await choose(master);await waitRevision(3);
  assert.equal(await action('view-archived').getAttribute('aria-pressed'),'true');assert.equal(await action('insert-linked').isHidden(),true);assert.equal(await action('update').isDisabled(),true);
+ assert.equal(await action('create-variant').isHidden(),true,'archived definitions cannot be copied as active alternatives');
  assert.match(await instance.innerText(),/forráskomponens archivált/);
  await detail.getByText('Mentett szerkezet (csak olvasás)',{exact:true}).click();
  assert.equal(await detail.getByRole('list',{name:'Mentett komponens rétegei'}).locator('li').count(),2);
@@ -141,14 +160,16 @@ test('persistent component library multi-entry management, search, import/export
  const [download]=await Promise.all([editor.waitForEvent('download'),action('export').click()]);const exported=JSON.parse(await readFile(await download.path(),'utf8'));assert.equal(exported.clipboard.siteId,siteId);assert.equal(exported.name,'Átnevezett CTA');
  const crossSite=structuredClone(exported);crossSite.clipboard.siteId='foreign-site';
  await ui.getByLabel('Komponens JSON-fájl',{exact:true}).setInputFiles({name:'foreign.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(crossSite))});await ui.getByRole('alert').waitFor();assert.equal(await action('import').isDisabled(),true,'foreign-site file rejected before POST');
- exported.name='Importált példány';await ui.getByLabel('Komponens JSON-fájl',{exact:true}).setInputFiles({name:'same-site.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))});await action('import').click();await detail.getByRole('heading',{name:'Importált példány'}).waitFor();assert.equal(await entryList.count(),3);
- await choose(other);await action('archive').click();await action('cancel').click();assert.equal(entries.get(other).archivedAt,null);await action('archive').click();await action('confirm').click();await ui.locator(`[data-library-entry-id="${other}"]`).waitFor({state:'detached'});assert.ok(entries.get(other).archivedAt);assert.equal(await entryList.count(),2);
+ exported.name='Importált példány';await ui.getByLabel('Komponens JSON-fájl',{exact:true}).setInputFiles({name:'same-site.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(exported))});await action('import').click();await detail.getByRole('heading',{name:'Importált példány'}).waitFor();assert.equal(await entryList.count(),4);
+ await choose(other);await action('archive').click();await action('cancel').click();assert.equal(entries.get(other).archivedAt,null);await action('archive').click();await action('confirm').click();await ui.locator(`[data-library-entry-id="${other}"]`).waitFor({state:'detached'});assert.ok(entries.get(other).archivedAt);assert.equal(await entryList.count(),3);
  assert.equal(pageWrites.length,0,'library mutations, insertions, updates, detach and Undo/Redo never Save or Publish implicitly');
  assert.ok(apiReads.every(r=>r.owner===ownerId&&r.site===siteId));assert.ok(libraryWrites.every(r=>r.expectedOwnerId===ownerId&&r.expectedSiteId===siteId));
  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
  assert.equal(pageWrites.length,1);assert.equal(pageWrites[0].publish,false);assert.equal(draft.pages[pageId].nodes[pinnedId].component,null);assert.equal(published.pages[pageId].nodes[pinnedId],undefined);
+ assert.equal(draft.pages[pageId].nodes[variantPinnedId].component.libraryId,alternative);assert.equal(draft.pages[pageId].nodes[variantPinnedId].component.revision,1);assert.equal(published.pages[pageId].nodes[variantPinnedId],undefined);
  await viewer.goto(`${fixture.base}/p/components`);assert.equal(await viewer.locator(`.visual-editor-node[data-node-id="${pinnedId}"]`).count(),0);
  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Publikálva');await viewer.reload();await viewer.locator(`.visual-editor-node[data-node-id="${pinnedId}"]`).waitFor();assert.match(await viewer.locator(`.visual-editor-node[data-node-id="${pinnedId}"]`).innerText(),/Helyben átírt szöveg/);
+ assert.match(await viewer.locator(`.visual-editor-node[data-node-id="${variantPinnedId}"]`).innerText(),/Első tartalom/);
  assert.deepEqual(errors,[]);
 });
 
@@ -156,7 +177,7 @@ test('component library discards stale account/site/list/detail responses, block
  const fixture=await launch(t,async(req,res)=>{
   const url=new URL(req.url,'http://localhost');if(url.pathname==='/fixture'){
    res.setHeader('content-type','text/html');return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/editor-v2/component-library.css?v=20261203-editor-pro-authoring-v1"><div id="host"></div><script type="module">
-    import {createComponentLibrary} from '/editor-v2/ui/component-library.js?v=20261205-brand-authoring-v1';
+    import {createComponentLibrary} from '/editor-v2/ui/component-library.js?v=20261205-motion-components-v1';
     window.ctx={ownerId:'owner-A',siteId:'site-A',pageId:'page-A',selection:{id:'node',name:'A'},canCapture:true,canInsert:true};
     window.requests=[];window.captureCalls=0;
     window.controller=createComponentLibrary({getContext:()=>window.ctx,onCapture:()=>{window.captureCalls++;return {}},fetcher:(url,opts)=>new Promise(resolve=>window.requests.push({url,opts,resolve}))});
@@ -199,6 +220,50 @@ test('component library discards stale account/site/list/detail responses, block
  await page.evaluate(data=>window.respond(7,{ok:true,data:{items:[data]}}),{...item(firstId,'Régi archivált'),archivedAt:'2026-12-01'});
  assert.equal(await page.locator(`[data-library-entry-id="${firstId}"]`).count(),0);
  assert.equal(await page.locator('[data-library-action="view-active"]').getAttribute('aria-pressed'),'true');
+ const snapshotFor=(scope,name)=>{
+  const document=createDocument(createPage(),{modern:true});document.siteId=scope;
+  const model=createEditorState(document);
+  execute(model,{type:'block.insert',payload:{templateId:'creator-hero',parentId:activePage(model).rootId}});
+  return validateLibrarySnapshot({...captureEditorBlock(model.document,model.selection.primaryId),name},scope);
+ };
+ // The alternative action is independent of page selection/capture. It
+ // reuses the already validated stored definition, never the canvas.
+ await page.evaluate(()=>{window.ctx={...window.ctx,selection:null,canCapture:false,canInsert:false};window.controller.refreshContext({load:false})});
+ const source=snapshotFor('site-C','Aktív C');
+ await page.locator(`[data-library-entry-id="${secondId}"]`).click();await page.waitForFunction(()=>window.requests.length===10);
+ await page.evaluate(data=>window.respond(9,{ok:true,data}),{...item(secondId,source.name),snapshot:source});
+ const variantAction=page.locator('[data-library-action="create-variant"]');
+ await variantAction.waitFor();await page.waitForFunction(()=>!document.querySelector('[data-library-action="create-variant"]').disabled);
+ assert.equal(await page.locator('[data-library-action="create"]').isDisabled(),true);
+ assert.equal(await page.locator('[data-library-action="insert-copy"]').isDisabled(),true);
+ const candidate=page.getByLabel('Új változat neve',{exact:true});
+ await candidate.fill('Aktív C – mobil');
+ // Reject an invalid create response which tries to reuse the existing
+ // source identifier. The source detail/list must not be overwritten.
+ await variantAction.click();await page.waitForFunction(()=>window.requests.length===11);
+ const createBody=await page.evaluate(()=>JSON.parse(window.requests[10].opts.body));
+ assert.deepEqual(createBody,{action:'create',expectedOwnerId:'owner-C',expectedSiteId:'site-C',snapshot:{...source,name:'Aktív C – mobil'}});
+ assert.equal(await variantAction.isDisabled(),true,'pending create prevents duplicate clicks');
+ await page.evaluate(data=>window.respond(10,{ok:true,data}),{...item(secondId,createBody.snapshot.name),snapshot:createBody.snapshot});
+ await page.getByRole('alert').filter({hasText:/művelete nem sikerült/}).waitFor();
+ assert.match(await page.locator(`[data-library-entry-id="${secondId}"]`).innerText(),/Aktív C/);
+ assert.equal(await page.locator('#componentLibraryDetail h4').first().textContent(),'Aktív C');
+ // Switch site during the next create. A late successful old-owner
+ // response must be discarded even if the request ignores abort.
+ await variantAction.click();await page.waitForFunction(()=>window.requests.length===12);
+ await page.evaluate(()=>{window.ctx={...window.ctx,ownerId:'owner-D',siteId:'site-D',pageId:'page-D'};window.controller.refreshContext()});
+ await page.waitForFunction(()=>window.requests.length===13);
+ assert.equal(await page.evaluate(()=>window.requests[11].opts.signal.aborted),true);
+ const full=Array.from({length:100},(_,i)=>item(crypto.randomUUID(),`D komponens ${i+1}`));
+ await page.evaluate(data=>window.respond(12,{ok:true,data:{items:data}}),full);
+ await page.locator(`[data-library-entry-id="${full[0].id}"]`).waitFor();
+ await page.evaluate(async data=>{window.respond(11,{ok:true,data});await new Promise(resolve=>setTimeout(resolve,0))},{...item(firstId,createBody.snapshot.name),snapshot:createBody.snapshot});
+ assert.equal(await page.locator(`[data-library-entry-id="${firstId}"]`).count(),0);assert.equal(await page.locator('[data-library-entry-id]').count(),100);
+ assert.equal(await page.evaluate(()=>window.captureCalls),0);
+ await page.locator(`[data-library-entry-id="${full[0].id}"]`).click();await page.waitForFunction(()=>window.requests.length===14);
+ await page.evaluate(data=>window.respond(13,{ok:true,data}),{...full[0],snapshot:snapshotFor('site-D',full[0].name)});
+ await variantAction.waitFor();assert.equal(await variantAction.isDisabled(),true,'capacity must disable alternative creation');
+ assert.match(await page.locator('#componentLibraryVariantHint').innerText(),/100 aktív/);
  const mobile=await page.locator('#componentLibrary').evaluate(el=>({width:el.getBoundingClientRect().width,client:el.clientWidth,scroll:el.scrollWidth,heights:[...el.querySelectorAll('button,input')].filter(e=>e.getBoundingClientRect().height>0).map(e=>e.getBoundingClientRect().height)}));
  assert.ok(mobile.width<=320&&mobile.scroll<=mobile.client+1,'narrow library has no horizontal overflow');assert.ok(mobile.heights.every(height=>height>=44),'mobile controls have 44px touch targets');
 });

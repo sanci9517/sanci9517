@@ -2,7 +2,7 @@
 import {createPage, createDocument, createNode} from './schema.js?v=20261203-editor-pro-authoring-v1';
 import {normalizeElementContent, CONTENT_TYPES} from './authored-content.js?v=20261203-integrations-tiktok-player-v1';
 import {normalizeScheduleConfig} from './schedule-schema.js';
-import {assertValidEditorDocument} from './validation.js?v=20261205-brand-authoring-v1';
+import {assertValidEditorDocument} from './validation.js?v=20261205-motion-components-v1';
 
 const C = Object.freeze({base:'#09090c', card:'#16161d', line:'#38363f', white:'#f8f6fa', muted:'#c9c4ce', red:'#ff5669', ink:'#3a1622'});
 const TWITCH='https://www.twitch.tv/sanci9517';
