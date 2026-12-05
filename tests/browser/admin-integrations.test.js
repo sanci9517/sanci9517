@@ -181,6 +181,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.deepEqual(await page.evaluate(() => window.__predictionWrites.at(-1)), { request: { action: "end", id: "d6676d5c-e302-42d2-bfc4-100fb48f0656", status: "LOCKED" }, origin: "https://creator.example.test" });
   await page.getByRole("button", { name: "Igen nyertesként kijelölése" }).click();
   assert.deepEqual(await page.evaluate(() => window.__predictionWrites.at(-1).request), { action: "end", id: "d6676d5c-e302-42d2-bfc4-100fb48f0656", status: "RESOLVED", winningOutcomeId: "021e9234-5893-49b4-982e-cfe9a0aaddd9" });
+  await page.locator(".prediction-entry").getByText("Eredmény kihirdetve", { exact: true }).waitFor();
   assert.match(await page.locator(".prediction-entry").innerText(), /Eredmény kihirdetve/u);
   await page.getByRole("textbox", { name: "Twitch-előrejelzés kérdése" }).fill("Sikerül ez a teszt?");
   await page.getByRole("textbox", { name: "Twitch-előrejelzés kimenete 1" }).fill("Igen");
