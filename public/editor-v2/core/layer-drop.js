@@ -1,17 +1,36 @@
 import {canContain,getNode} from './schema.js?v=20261203-editor-pro-authoring-v1';
+import {MAX_PAGE_HIERARCHY_DEPTH,MAX_PAGE_NODE_COUNT} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
-function readableLineage(page,node,forbiddenId=null){
+// A preview must not advertise a placement the canonical hierarchy validator
+// would reject. Return a bounded root-relative depth, or null for bad lineage.
+function readableLineageDepth(page,node,forbiddenId=null){
  const seen=new Set();
- for(let cursor=node;cursor;){
-  if(cursor.locked||seen.has(cursor.id)||cursor.id===forbiddenId)return false;
+ for(let cursor=node,depth=0;cursor;depth++){
+  if(depth>MAX_PAGE_HIERARCHY_DEPTH||cursor.locked||seen.has(cursor.id)||cursor.id===forbiddenId)return null;
   seen.add(cursor.id);
-  if(cursor.id===page.rootId)return cursor.parentId==null;
-  if(!cursor.parentId)return false;
+  if(cursor.id===page.rootId)return cursor.parentId==null?depth:null;
+  if(!cursor.parentId)return null;
   const parent=getNode(page,cursor.parentId);
-  if(!parent?.children?.includes(cursor.id))return false;
+  if(parent?.id!==cursor.parentId||!Array.isArray(parent.children)||!parent.children.includes(cursor.id))return null;
   cursor=parent;
  }
- return false;
+ return null;
+}
+
+function fitsSubtree(page,source,parentDepth){
+ const pending=[[source, parentDepth+1]],seen=new Set();
+ while(pending.length){
+  const [node,depth]=pending.pop();
+  if(depth>MAX_PAGE_HIERARCHY_DEPTH||seen.has(node.id)||seen.size>=MAX_PAGE_NODE_COUNT||
+     !Array.isArray(node.children)||node.children.length>MAX_PAGE_NODE_COUNT)return false;
+  seen.add(node.id);
+  for(const id of node.children){
+   const child=getNode(page,id);
+   if(child?.id!==id||child.parentId!==node.id||!canContain(node,child.type))return false;
+   pending.push([child,depth+1]);
+  }
+ }
+ return true;
 }
 
 // Pointer geometry chooses placement; the same pure resolver serves mouse
@@ -30,8 +49,10 @@ export function layerDropIntent(page,sourceId,targetId,clientY,rect){
 export function resolveLayerDrop(page,sourceId,targetId,placement){
  if(!page||!['before','after','inside'].includes(placement))return null;
  const source=getNode(page,sourceId),target=getNode(page,targetId);
- if(!source||!target||source.id===page.rootId||!readableLineage(page,source)||
-  !readableLineage(page,target,sourceId))return null;
+ if(!source||!target||source.id!==sourceId||target.id!==targetId||source.id===page.rootId||
+  readableLineageDepth(page,source)===null)return null;
+ const targetDepth=readableLineageDepth(page,target,sourceId);
+ if(targetDepth===null)return null;
  const parent=placement==='inside'?target:getNode(page,target.parentId);
  if(!parent||!canContain(parent,source.type))return null;
 
@@ -40,7 +61,10 @@ export function resolveLayerDrop(page,sourceId,targetId,placement){
  let index=placement==='inside'?siblings.length:siblings.indexOf(target.id);
  if(index<0)return null;
  if(placement==='after')index++;
- if(parent.id!==source.parentId)return {type:'hierarchy.reparent',payload:{nodeId:sourceId,parentId:parent.id,index}};
+ if(parent.id!==source.parentId){
+  if(!fitsSubtree(page,source,placement==='inside'?targetDepth:targetDepth-1))return null;
+  return {type:'hierarchy.reparent',payload:{nodeId:sourceId,parentId:parent.id,index}};
+ }
  const sourceIndex=siblings.indexOf(source.id);
  if(sourceIndex<0)return null;
  // The command inserts into the list *after* removing the source.

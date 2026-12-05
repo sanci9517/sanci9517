@@ -1,7 +1,7 @@
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,normalizeViewportWidths} from './core/viewport-width.js?v=20261203-editor-save-workspace-v1';
 import {hasContentProfile} from './core/content-profiles.js?v=20261203-editor-pro-authoring-v1';
 import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261203-editor-pro-authoring-v1';
-import {layerDropIntent,resolveLayerDrop} from './core/layer-drop.js?v=20261204-layer-drop-v1';
+import {layerDropIntent,resolveLayerDrop} from './core/layer-drop.js?v=20261205-layer-drop-v2';
 import {instantiateEditorTemplate,listEditorTemplates,filterEditorTemplates} from './core/editor-templates.js?v=20261203-editor-pro-authoring-v1';
 import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261203-editor-pro-authoring-v1';
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
@@ -89,7 +89,7 @@ const touchedLayerTreePages=new Set();
 function flushLayerRename(){return pendingLayerRename?.()!==false}
 let inspectorCategory='all';let richTextSelectionCleanup=null;let richTextToolTab='character';
 
-let state=null;let pages=[];let archivedPages=[];let revisionHistory=[];let pageLoadRequestSequence=0;let zoom=1;let inspectorTab='design';let inspectorQuery='';let flushRichTextDraft=null;let inlineEditingId=null;let richTextBookmark=null;let copiedStyleSnapshot=null;let nodeClipboard=null;let canvasDrag=null;let canvasResize=null;let canvasTool='select';let canvasPan=null;let canvasPanClickTimer=null;let suppressCanvasPanClick=false;let pageStartTemplate='blank-page';let pageCreateBusy=false;let mobileTouch={active:false,timer:null,downId:null,startX:0,startY:0,snapshot:[],snapshotPrimary:null,suppressClick:false,longPressTriggered:false};let hierarchyDrag={nodeId:null,overId:null};let mobileHierarchyDrag={active:false,timer:null,nodeId:null,overId:null,placement:null,startX:0,startY:0,suppressClick:false};let layerKeyboardRangeAnchorId=null;
+let state=null;let pages=[];let archivedPages=[];let revisionHistory=[];let pageLoadRequestSequence=0;let zoom=1;let inspectorTab='design';let inspectorQuery='';let flushRichTextDraft=null;let inlineEditingId=null;let richTextBookmark=null;let copiedStyleSnapshot=null;let nodeClipboard=null;let canvasDrag=null;let canvasResize=null;let canvasTool='select';let canvasPan=null;let canvasPanClickTimer=null;let suppressCanvasPanClick=false;let pageStartTemplate='blank-page';let pageCreateBusy=false;let mobileTouch={active:false,timer:null,downId:null,startX:0,startY:0,snapshot:[],snapshotPrimary:null,suppressClick:false,longPressTriggered:false};let hierarchyDrag={nodeId:null,overId:null};let mobileHierarchyDrag={active:false,timer:null,nodeId:null,overId:null,placement:null,pointerId:null,startX:0,startY:0,suppressClick:false};let layerKeyboardRangeAnchorId=null;
 let canvasAlignmentPreferences={...CANVAS_ALIGNMENT_DEFAULTS};
 let canvasAspectRatioLocked=false;
 const PALETTE_RECENT_LIMIT=6;let paletteRecentTypes=[];
@@ -2679,7 +2679,7 @@ function paintLayerDrop(row,placement,touch=false){
   row.classList.toggle('mobile-drag-over',nested&&touch);
 }
 function clearHierarchyDrag(){hierarchyDrag.nodeId=null;hierarchyDrag.overId=null;paintLayerDrop(null,null);document.querySelectorAll('.layer-row.dragging').forEach(el=>el.classList.remove('dragging'))}
-function clearMobileHierarchyDrag(){clearTimeout(mobileHierarchyDrag.timer);mobileHierarchyDrag.active=false;mobileHierarchyDrag.timer=null;mobileHierarchyDrag.nodeId=null;mobileHierarchyDrag.overId=null;mobileHierarchyDrag.placement=null;mobileHierarchyDrag.suppressClick=false;paintLayerDrop(null,null,true);document.querySelectorAll('.layer-row.mobile-dragging,.layer-drag-handle.armed').forEach(el=>el.classList.remove('mobile-dragging','armed'))}
+function clearMobileHierarchyDrag(){clearTimeout(mobileHierarchyDrag.timer);mobileHierarchyDrag.active=false;mobileHierarchyDrag.timer=null;mobileHierarchyDrag.nodeId=null;mobileHierarchyDrag.overId=null;mobileHierarchyDrag.placement=null;mobileHierarchyDrag.pointerId=null;mobileHierarchyDrag.suppressClick=false;paintLayerDrop(null,null,true);document.querySelectorAll('.layer-row.mobile-dragging,.layer-drag-handle.armed').forEach(el=>el.classList.remove('mobile-dragging','armed'))}
 function isLockedParent(current,node){let ancestorId=node?.parentId;while(ancestorId){const ancestor=getNode(current,ancestorId);if(!ancestor)return false;if(ancestor.locked)return true;ancestorId=ancestor.parentId}return false}
 function isNodeEffectivelyLocked(current,node){return Boolean(node?.locked||isLockedParent(current,node))}
 function getLayerMoveAction(current,nodeId,kind){const node=current&&getNode(current,nodeId);if(!node||node.id===current.rootId||isNodeEffectivelyLocked(current,node)||!node.parentId)return null;const parent=getNode(current,node.parentId);if(!parent||isNodeEffectivelyLocked(current,parent))return null;const siblings=getChildren(current,parent.id).map(child=>child.id);const index=siblings.indexOf(node.id);if(index<0)return null;if(kind==='up'&&index>0)return{type:'hierarchy.reorder',payload:{nodeId,index:index-1}};if(kind==='down'&&index<siblings.length-1)return{type:'hierarchy.reorder',payload:{nodeId,index:index+1}};if(kind==='indent'&&index>0){const previous=getNode(current,siblings[index-1]);if(previous&&!isNodeEffectivelyLocked(current,previous)&&canContain(previous,node.type))return{type:'hierarchy.reparent',payload:{nodeId,parentId:previous.id,index:getChildren(current,previous.id).length}}}if(kind==='outdent'&&parent.parentId){const grandparent=getNode(current,parent.parentId);const grandparentChildren=grandparent?getChildren(current,grandparent.id).map(child=>child.id):[];const parentIndex=grandparentChildren.indexOf(parent.id);if(grandparent&&!isNodeEffectivelyLocked(current,grandparent)&&canContain(grandparent,node.type)&&parentIndex>=0)return{type:'hierarchy.reparent',payload:{nodeId,parentId:grandparent.id,index:parentIndex+1}}}return null}
@@ -2701,9 +2701,9 @@ function handleLayerDrop(id,event,row){
   const result=sourceId&&current?getPointerLayerDrop(current,sourceId,id,event,row):null;
   clearHierarchyDrag();if(result?.action)command(result.action.type,result.action.payload);
 }
-function handleMobileLayerDragStart(id,event,handle){if(event.pointerType!=='touch')return;event.preventDefault();event.stopPropagation();const current=page();const node=current?getNode(current,id):null;if(!node||node.id===current?.rootId||isNodeEffectivelyLocked(current,node))return;clearMobileHierarchyDrag();mobileHierarchyDrag.nodeId=id;mobileHierarchyDrag.startX=event.clientX;mobileHierarchyDrag.startY=event.clientY;mobileHierarchyDrag.suppressClick=true;handle.classList.add('armed');mobileHierarchyDrag.timer=setTimeout(()=>{mobileHierarchyDrag.timer=null;mobileHierarchyDrag.active=true;const row=handle.closest('.layer-row');row?.classList.add('mobile-dragging')},450)}
+function handleMobileLayerDragStart(id,event,handle){if(event.pointerType!=='touch'||mobileHierarchyDrag.nodeId!==null)return;event.preventDefault();event.stopPropagation();const current=page();const node=current?getNode(current,id):null;if(!node||node.id===current?.rootId||isNodeEffectivelyLocked(current,node))return;clearMobileHierarchyDrag();mobileHierarchyDrag.nodeId=id;mobileHierarchyDrag.pointerId=event.pointerId;mobileHierarchyDrag.startX=event.clientX;mobileHierarchyDrag.startY=event.clientY;mobileHierarchyDrag.suppressClick=true;handle.classList.add('armed');mobileHierarchyDrag.timer=setTimeout(()=>{mobileHierarchyDrag.timer=null;mobileHierarchyDrag.active=true;const row=handle.closest('.layer-row');row?.classList.add('mobile-dragging')},450)}
 function handleMobileLayerDragMove(event){
-  if(event.pointerType!=='touch'||!mobileHierarchyDrag.nodeId)return;event.preventDefault();event.stopPropagation();
+  if(event.pointerType!=='touch'||!mobileHierarchyDrag.nodeId||event.pointerId!==mobileHierarchyDrag.pointerId)return;event.preventDefault();event.stopPropagation();
   const dx=Math.abs(event.clientX-mobileHierarchyDrag.startX),dy=Math.abs(event.clientY-mobileHierarchyDrag.startY);
   if(!mobileHierarchyDrag.active){if(dx>10||dy>10)clearMobileHierarchyDrag();return}
   const row=document.elementFromPoint(event.clientX,event.clientY)?.closest('.layer-row'),current=page(),id=row?.dataset.nodeId;
@@ -2712,10 +2712,13 @@ function handleMobileLayerDragMove(event){
   paintLayerDrop(row,mobileHierarchyDrag.placement,true);
 }
 function handleMobileLayerDragEnd(event){
-  if(event.pointerType!=='touch')return;event.preventDefault();event.stopPropagation();
-  const current=page(),{nodeId,overId,placement,active}=mobileHierarchyDrag;
-  const action=active&&current&&nodeId&&overId?resolveLayerDrop(current,nodeId,overId,placement):null;
-  clearMobileHierarchyDrag();if(action)command(action.type,action.payload);
+  if(event.pointerType!=='touch'||event.pointerId!==mobileHierarchyDrag.pointerId)return;event.preventDefault();event.stopPropagation();
+  const current=page(),{nodeId,active}=mobileHierarchyDrag;
+  // The release point is authoritative: a stale preview must never move a
+  // layer when the finger ends outside the tree or on an incompatible row.
+  const row=active?document.elementFromPoint(event.clientX,event.clientY)?.closest('#layersTree .layer-row'):null;
+  const result=current&&nodeId&&row?getPointerLayerDrop(current,nodeId,row.dataset.nodeId,event,row):null;
+  clearMobileHierarchyDrag();if(result?.action)command(result.action.type,result.action.payload);
 }
 function duplicateLayer(id){
   if(!state||!flushLayerRename()||!commitActiveInspectorControl()||flushRichTextDraft?.()===false)return false;
@@ -2807,6 +2810,8 @@ function renderLayers({focusId=null}={}){
   const root=$('#layersTree');
   const current=page();
   if(!root||!current)return;
+  if(hierarchyDrag.nodeId)clearHierarchyDrag();
+  if(mobileHierarchyDrag.nodeId)clearMobileHierarchyDrag();
   const searchInput=$('#leftPanelLayers .layers-tools > input');
   if(searchInput&&!searchInput.dataset.layerSearchReady){
     searchInput.dataset.layerSearchReady='true';
@@ -2934,7 +2939,7 @@ function renderLayers({focusId=null}={}){
     handle?.addEventListener('pointerdown',event=>handleMobileLayerDragStart(id,event,handle));
     handle?.addEventListener('pointermove',event=>handleMobileLayerDragMove(event));
     handle?.addEventListener('pointerup',event=>handleMobileLayerDragEnd(event));
-    handle?.addEventListener('pointercancel',()=>clearMobileHierarchyDrag());
+    handle?.addEventListener('pointercancel',event=>{if(event.pointerId===mobileHierarchyDrag.pointerId)clearMobileHierarchyDrag()});
     row.onpointerdown=event=>{if(event.pointerType==='touch'){event.stopPropagation();handleMobilePointerDown(id,event)}};
     row.onpointermove=event=>{if(event.pointerType==='touch')handleMobilePointerMove(event)};
     row.onpointerup=event=>{if(event.pointerType==='touch'){event.stopPropagation();handleMobilePointerUp(id,event)}};

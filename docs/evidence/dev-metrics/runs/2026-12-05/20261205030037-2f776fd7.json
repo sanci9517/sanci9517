@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205030037-2f776fd7",
+  "task": "77.44.7.D-EDT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-05T03:00:37.007Z",
+  "finished_at": "2026-12-05T03:03:54.875Z",
+  "wall_seconds": 198,
+  "paused_seconds": 0,
+  "measured_seconds": 198,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "EDT-011 layer depth + invalid-subtree preview, safer touch cancellation; local Editor 407/407 and focused Chromium 15/15, release verification pending",
+  "evidence": [
+    "docs/evidence/editor-layer-drop-2026-12-05.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "201186f5df7f0ad7942e531ff150435ab2befa88",
+  "finished_revision": "201186f5df7f0ad7942e531ff150435ab2befa88",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

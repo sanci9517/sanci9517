@@ -62,3 +62,39 @@ test('invalid targets are inert for every placement including cycles, locks and 
  docWithBrokenLineage.nodes[left].parentId=right;
  assert.equal(resolveLayerDrop(docWithBrokenLineage,a,b,'after'),null);
 });
+
+test('cross-parent previews observe the canonical depth cap for the entire moved subtree',()=>{
+ const {p,state,root,left,right,inner}=setup();
+ // A root-relative depth-126 parent accepts a 1-level subtree (126+1+1=128).
+ let target=right;
+ for(let depth=2;depth<=126;depth++){
+  execute(state,{type:'element.add',payload:{type:'container',parentId:target}});
+  target=state.selection.primaryId;
+ }
+ const permitted=resolveLayerDrop(p(),left,target,'inside');
+ assert.equal(permitted?.type,'hierarchy.reparent');
+ execute(state,permitted);
+ execute(state,{type:'history.undo'});
+ execute(state,{type:'element.add',payload:{type:'container',parentId:target}});
+ const tooDeep=state.selection.primaryId;
+ assert.equal(resolveLayerDrop(p(),left,tooDeep,'inside'),null);
+ assert.equal(resolveLayerDrop(p(),left,tooDeep,'before')?.type,'hierarchy.reparent');
+ assert.equal(resolveLayerDrop(p(),left,tooDeep,'after')?.type,'hierarchy.reparent');
+ assert.equal(p().nodes[left].parentId,root);
+ assert.equal(p().nodes[inner].parentId,right);
+});
+
+test('malformed subtree and child-list relationships never advertise a cross-parent drop',()=>{
+ const {p,left,right,a}=setup();
+ for(const corrupt of [
+  doc=>{doc.nodes[a].children=null},
+  doc=>{doc.nodes[a].parentId=right},
+  doc=>{doc.nodes[left].children.push(a)},
+  doc=>{doc.nodes[left].children.push('missing')},
+  doc=>{doc.nodes[left].children.push(left)},
+  doc=>{doc.nodes[right].children='not-a-list'},
+ ]){
+  const doc=structuredClone(p());corrupt(doc);
+  assert.equal(resolveLayerDrop(doc,left,right,'inside'),null);
+ }
+});

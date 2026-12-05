@@ -682,6 +682,24 @@ test('Layers hierarchy reparent works with desktop drag and touch long-press, wi
   await target.scrollIntoViewIfNeeded();
   await source.scrollIntoViewIfNeeded();
   assert.equal(await target.evaluate(row=>{const box=row.getBoundingClientRect();return document.elementFromPoint(box.x+box.width/2,box.y+box.height/2)?.closest('.layer-row')===row}),true,'destination must be physically touchable inside the scrolled drawer');
+  // Moving over a legal destination and lifting outside the drawer must not
+  // apply that old preview. A different finger must not finish the drag either.
+  const cancelledRelease=await source.evaluate(async(row,{targetId})=>{
+    const handle=row.querySelector('.layer-drag-handle'),target=document.querySelector(`.layer-row[data-node-id="${targetId}"]`),box=target.getBoundingClientRect();
+    const send=(type,pointerId,x,y)=>handle.dispatchEvent(new PointerEvent(type,{pointerType:'touch',pointerId,clientX:x,clientY:y,bubbles:true,cancelable:true}));
+    const from=row.getBoundingClientRect(),x=box.x+box.width/2,y=box.y+box.height/2;
+    send('pointerdown',42,from.x+10,from.y+10);
+    await new Promise(resolve=>setTimeout(resolve,500));
+    send('pointermove',42,x,y);
+    const preview=target.dataset.layerDrop;
+    send('pointerup',43,x,y);
+    const afterOtherFinger=target.dataset.layerDrop;
+    send('pointerup',42,x,-10);
+    return {preview,afterOtherFinger,remaining:document.querySelectorAll('.layer-row[data-layer-drop]').length};
+  },{targetId:sectionId});
+  assert.deepEqual(cancelledRelease,{preview:'inside',afterOtherFinger:'inside',remaining:0});
+  assert.equal(await nestedText().count(),0,'release outside the tree cancels the last valid preview');
+
   const mobileDrop=await source.evaluate(async(row,{targetId})=>{
     const handle=row.querySelector('.layer-drag-handle'),target=document.querySelector(`.layer-row[data-node-id="${targetId}"]`),box=target.getBoundingClientRect();
     const down=new PointerEvent('pointerdown',{pointerType:'touch',pointerId:41,clientX:row.getBoundingClientRect().x+10,clientY:row.getBoundingClientRect().y+10,bubbles:true,cancelable:true});handle.dispatchEvent(down);
