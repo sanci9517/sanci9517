@@ -21,6 +21,8 @@ test("the integrations admin center scopes actions, status and provider errors w
     window.__pollWrites = [];
     window.__predictionWrites = [];
     window.__pointWrites = [];
+    window.__chatSettingsWrites = [];
+    window.__chatSettings = { emoteMode: false, followerMode: true, followerModeDuration: 0, subscriberMode: false, slowMode: true, slowModeWaitTime: 30, uniqueChatMode: false, nonModeratorChatDelay: true, nonModeratorChatDelayDuration: 4 };
     window.__pointReward = { id: '1a2b3c4d-1234-5678-9abc-123456789abc', title: 'Hydrate', cost: 1000, prompt: '', backgroundColor: '#9147FF', enabled: true, userInputRequired: false, maxPerStreamEnabled: false, maxPerStream: 0, maxPerUserPerStreamEnabled: false, maxPerUserPerStream: 0, globalCooldownEnabled: false, globalCooldownSeconds: 0, paused: false, skipRequestQueue: false, manageable: true, inStock: true, redemptionsRedeemedCurrentStream: 1, cooldownExpiresAt: null };
     window.__pointRedemptions = [{ id: '987654321', userName: 'ViewerOne', userLogin: 'viewerone', userInput: '<img src=viewer onerror=alert(1)>', status: 'UNFULFILLED', redeemedAt: '2026-12-05T02:00:00.000Z', rewardId: '1a2b3c4d-1234-5678-9abc-123456789abc', rewardTitle: 'Hydrate', rewardCost: 1000 }];
     window.__predictionItems = [{ id: 'd6676d5c-e302-42d2-bfc4-100fb48f0656', title: 'Sikerül a menet?', status: 'ACTIVE', window: 300, createdAt: '2026-12-04T18:00:00.000Z', endedAt: null, lockedAt: null, winningOutcomeId: null, outcomes: [
@@ -52,11 +54,17 @@ test("the integrations admin center scopes actions, status and provider errors w
       if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
         { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals"], connection: {
           connected: true, status: "connected", account: { id: "channel", name: "<img src=x onerror=alert(1)>" },
-          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
+          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chat_settings", "moderator:manage:chat_settings"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
       if (url.pathname === '/api/integrations/twitch/broadcast' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { channel: { title: 'Current title', categoryId: '509658', categoryName: 'Just Chatting', tags: ['Gaming', 'Árvíztűrő'] } } });
+      if (url.pathname === '/api/integrations/twitch/chat-settings' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { settings: window.__chatSettings } });
+      if (url.pathname === '/api/integrations/twitch/chat-settings' && init.method === 'PATCH') {
+        const request = JSON.parse(init.body); window.__chatSettingsWrites.push({ request, origin: init.headers?.Origin || null });
+        window.__chatSettings = { ...window.__chatSettings, ...request };
+        return json({ ok: true, data: { settings: window.__chatSettings } });
+      }
       if (url.pathname === '/api/integrations/twitch/schedule' && (init.method || 'GET') === 'GET') {
         if (url.searchParams.get('cursor')) return json({ ok: true, data: { schedule: { segments: [{ id: 'next-123', startAt: '2026-12-06T18:00:00.000Z', endAt: '2026-12-06T20:00:00.000Z', title: 'Következő heti adás', canceledUntil: null, categoryId: null, categoryName: null, isRecurring: true }], vacation: null, hasMore: false, cursor: null } } });
         return json({ ok: true, data: { schedule: window.__schedulePayload } });
@@ -162,6 +170,22 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await moduleTabs.count(), 11, "Twitch capabilities are organized in focused admin modules");
   assert.equal(await page.locator("#twitch-module-overview-tab").getAttribute("aria-selected"), "true");
   assert.equal(await page.getByRole("link", { name: "Twitch Management megnyitása" }).getAttribute("href"), "/admin/twitch", "the shared Integrations center links to the dedicated Twitch workspace from its overview");
+  await page.locator("#twitch-module-chat-tab").click();
+  await page.getByRole("heading", { level: 3, name: "Twitch-chatbeállítások" }).waitFor();
+  await page.getByRole("status").filter({ hasText: "A beállítások a Twitch Helix API legutóbbi válaszából származnak." }).waitFor();
+  assert.equal(await page.getByRole("checkbox", { name: "Csak követők" }).isChecked(), true);
+  assert.equal(await page.getByRole("spinbutton", { name: "Követés szükséges ideje" }).inputValue(), "0");
+  await page.getByRole("checkbox", { name: "Nem moderátorok chatkésleltetése" }).uncheck();
+  assert.equal(await page.locator('select[name="nonModeratorChatDelayDuration"]').isVisible(), false);
+  await page.getByRole("checkbox", { name: "Nem moderátorok chatkésleltetése" }).check();
+  assert.equal(await page.locator('select[name="nonModeratorChatDelayDuration"]').isVisible(), true);
+  await page.getByRole("checkbox", { name: "Csak emote-ok" }).check();
+  await page.getByRole("checkbox", { name: "Csak követők" }).uncheck();
+  await page.getByRole("button", { name: "Chatbeállítások mentése" }).click();
+  await page.getByRole("status").filter({ hasText: "A Twitch visszaigazolta a chatbeállítások mentését." }).waitFor();
+  const chatWrite = await page.evaluate(() => window.__chatSettingsWrites.at(-1));
+  assert.deepEqual(chatWrite.request, { emoteMode: true, followerMode: false, subscriberMode: false, slowMode: true, slowModeWaitTime: 30, uniqueChatMode: false, nonModeratorChatDelay: true, nonModeratorChatDelayDuration: 4 });
+  assert.equal(chatWrite.origin, "https://creator.example.test", "chat settings write uses the same-origin CSRF guard");
   await page.locator("#twitch-module-schedule-tab").click();
   assert.equal(new URL(page.url()).hash, "#twitch-schedule", "a module tab can be bookmarked directly");
   assert.equal(await page.locator("#twitch-tab").getAttribute("aria-selected"), "true");

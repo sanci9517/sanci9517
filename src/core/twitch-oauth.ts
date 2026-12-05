@@ -5,6 +5,7 @@ import { TWITCH_CLIP_EDIT_SCOPE, TWITCH_CLIP_FROM_VOD_SCOPE } from "./twitch-cli
 import { TWITCH_POLL_MANAGE_SCOPE } from "./twitch-polls.ts";
 import { TWITCH_PREDICTION_MANAGE_SCOPE } from "./twitch-predictions.ts";
 import { TWITCH_REDEMPTIONS_MANAGE_SCOPE } from "./twitch-channel-points.ts";
+import { TWITCH_CHAT_SETTINGS_MANAGE_SCOPE, TWITCH_CHAT_SETTINGS_READ_SCOPE } from "./twitch-chat-settings.ts";
 
 const AUTHORIZE_URL = "https://id.twitch.tv/oauth2/authorize";
 const TOKEN_URL = "https://id.twitch.tv/oauth2/token";
@@ -141,7 +142,7 @@ export async function createTwitchAuthorizationUrl(
   url.searchParams.set("redirect_uri", getTwitchRedirectUri(request));
   // Keep schedule/broadcast, poll, live/VOD clip creation, and read scopes explicit.
   // Twitch still requires the account owner to approve each requested scope.
-  url.searchParams.set("scope", `channel:manage:schedule ${TWITCH_BROADCAST_MANAGE_SCOPE} ${TWITCH_CLIP_EDIT_SCOPE} ${TWITCH_CLIP_FROM_VOD_SCOPE} moderator:read:followers channel:read:subscriptions channel:read:goals ${TWITCH_POLL_MANAGE_SCOPE} ${TWITCH_PREDICTION_MANAGE_SCOPE} ${TWITCH_REDEMPTIONS_MANAGE_SCOPE}`);
+  url.searchParams.set("scope", `channel:manage:schedule ${TWITCH_BROADCAST_MANAGE_SCOPE} ${TWITCH_CLIP_EDIT_SCOPE} ${TWITCH_CLIP_FROM_VOD_SCOPE} moderator:read:followers channel:read:subscriptions channel:read:goals ${TWITCH_POLL_MANAGE_SCOPE} ${TWITCH_PREDICTION_MANAGE_SCOPE} ${TWITCH_REDEMPTIONS_MANAGE_SCOPE} ${TWITCH_CHAT_SETTINGS_READ_SCOPE} ${TWITCH_CHAT_SETTINGS_MANAGE_SCOPE}`);
   url.searchParams.set("state", state);
   return url.toString();
 }

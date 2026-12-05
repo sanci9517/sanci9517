@@ -21,7 +21,7 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(worker, /"\/admin-integrations\.html"/);
   assert.match(worker, /pathname === "\/api\/integrations"/);
   assert.match(worker, /twitch\|youtube\|tiktok/);
-  assert.match(worker, /connect\|callback\|connection\|validation\|disconnect\|insights\|broadcast\|categories\|markers\|clips\|vod-clips\|schedule\|schedule-vacation\|polls\|predictions\|channel-points/);
+  assert.match(worker, /connect\|callback\|connection\|validation\|disconnect\|insights\|broadcast\|categories\|markers\|clips\|vod-clips\|schedule\|schedule-vacation\|polls\|predictions\|channel-points\|chat-settings/);
   assert.match(gate, /pathname === "\/admin\/integrations" \|\| pathname === "\/admin\/twitch"\) return "admin"/);
   assert.match(gate, /pathname === "\/admin\/integrations" \|\| pathname === "\/admin\/twitch"\) return "admin"/);
   assert.match(gate, /pathname === "\/api\/integrations" \|\| pathname\.startsWith\("\/api\/integrations\/"\)\) return "admin"/);
@@ -45,6 +45,9 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(route, /deleteTwitchScheduleSegment/);
   assert.match(route, /updateTwitchScheduleVacation/);
   assert.match(ui, /Twitch-menetrend kezelése/);
+  assert.match(ui, /Twitch-chatbeállítások/);
+  assert.match(ui, /chat-settings-form/);
+  assert.match(ui, /TWITCH_CHAT_SETTINGS_RESULT_UNCONFIRMED/);
   assert.match(ui, /Twitch Management modulok/);
   assert.match(ui, /const isTwitchAdmin = location\.pathname === "\/admin\/twitch"/);
   assert.match(ui, /history\.pushState/);
@@ -64,6 +67,11 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(twitchOauth, /TWITCH_PREDICTION_MANAGE_SCOPE/);
   assert.match(twitchOauth, /scope", `[^`]*\$\{TWITCH_PREDICTION_MANAGE_SCOPE\}/);
   assert.match(route, /TWITCH_REDEMPTIONS_MANAGE_SCOPE/);
+  assert.match(route, /TWITCH_CHAT_SETTINGS_READ_SCOPE/);
+  assert.match(route, /TWITCH_CHAT_SETTINGS_MANAGE_SCOPE/);
+  assert.match(route, /normalizeTwitchChatSettingsUpdate/);
+  assert.match(twitchOauth, /TWITCH_CHAT_SETTINGS_READ_SCOPE/);
+  assert.match(twitchOauth, /TWITCH_CHAT_SETTINGS_MANAGE_SCOPE/);
   assert.match(route, /createTwitchCustomReward/);
   assert.match(route, /updateTwitchRedemptionStatus/);
   assert.match(twitchOauth, /TWITCH_REDEMPTIONS_MANAGE_SCOPE/);
