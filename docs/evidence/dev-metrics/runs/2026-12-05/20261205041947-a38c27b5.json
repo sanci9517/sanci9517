@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205041947-a38c27b5",
+  "task": "77.44.7.D-BRAND-MOTION-PLAN",
+  "trigger": "manual",
+  "started_at": "2026-12-05T04:19:47.907Z",
+  "finished_at": "2026-12-05T04:39:30.714Z",
+  "wall_seconds": 1183,
+  "paused_seconds": 0,
+  "measured_seconds": 1183,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Six Brand Studio slices, canonical requirement expansion and exact production rollout; full Editor remains OPEN.",
+  "evidence": [
+    "docs/evidence/editor-brand-studio-2026-12-05.md"
+  ],
+  "checks": "473 editor, 40 publish, 9 Chromium, 396 trace, 17 plan, production source 68/68",
+  "started_revision": "8f04c986023759a14584235996621c9028e26df6",
+  "finished_revision": "1d11f3f610e1062193adb54381a5d6f85e7da2c7",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

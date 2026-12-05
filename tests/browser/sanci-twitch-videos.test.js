@@ -14,6 +14,11 @@ test('public Twitch archive loads only on request, renders safely, and exposes h
   {width:390,data:{state:'unavailable',videos:[]},message:/nem sikerült betölteni a korábbi adásokat/i},
  ]){
   const page=await browser.newPage({viewport:{width:scenario.width,height:800}});let apiCalls=0;
+  // Keep the valid image deterministic offline; exercise the real renderer's
+  // safe URL check without depending on the Twitch CDN or leaking requests.
+  let unsafeThumbnailRequests=0;
+  await page.route('https://static-cdn.jtvnw.net/**',route=>route.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aFOsAAAAASUVORK5CYII=','base64')}));
+  await page.route('https://evil.test/**',route=>{unsafeThumbnailRequests++;return route.abort()});
   await page.route('https://sanci.test/**',async route=>{
    const request=route.request(),url=new URL(request.url());
    if(url.pathname==='/')return route.fulfill({contentType:'text/html',body:html});
@@ -39,6 +44,6 @@ test('public Twitch archive loads only on request, renders safely, and exposes h
    assert.equal(await link.getAttribute('href'),'https://www.twitch.tv/videos/123456789');assert.equal(await link.getAttribute('rel'),'noopener noreferrer');assert.equal(await link.getAttribute('target'),'_blank');
    if(scenario.width>400)assert.equal(await page.locator('.twitch-vod-thumbnail').count(),1,'attacker controlled image source is excluded');
   }
-  assert.equal(apiCalls,1);await page.evaluate(()=>window.stop());await page.close();
+  assert.equal(unsafeThumbnailRequests,0,'attacker-controlled thumbnail is never requested');assert.equal(apiCalls,1);await page.evaluate(()=>window.stop());await page.close();
  }
 });

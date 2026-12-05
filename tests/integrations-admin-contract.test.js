@@ -140,6 +140,6 @@ test("admin navigation and Editor command palette open one separate integration-
   assert.match(editor, /app\.js\?v=20261205-studio-tools-v1/);
   for (const file of ["ui/shell.js", "ui/action-help.js", "ui/command-palette.js"]) {
     const source = readFileSync(new URL(`../public/editor-v2/${file}`, import.meta.url), "utf8");
-    assert.match(source, /action-catalog\.js\?v=20261203-integrations-center-v1/, `${file} requests the refreshed Editor action`);
+    assert.match(source, /action-catalog\.js\?v=20261205-studio-tools-v1/, `${file} requests the refreshed Editor action`);
   }
 });
