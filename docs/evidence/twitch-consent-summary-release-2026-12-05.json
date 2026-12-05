@@ -1,0 +1,64 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-05",
+  "scope": "Twitch re-consent UX: summarize missing requested provider scopes and offer one central action without disconnecting the linked broadcaster",
+  "plan": {
+    "canonical": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+    "active_cursor": "77.44 / WEB-011",
+    "next_open": "77.44.7.D",
+    "status": "OPEN / NOT CERTIFIED"
+  },
+  "implementation": {
+    "runtime_commit": "b92d0f6290bacd613a5c31e1deaa380d4a06aa47",
+    "test_only_commit": "f39054c45970d4f1ecbc7fa441991bf46703fdec",
+    "behavior": "One Twitch API-jogosultságok frissítése action is shown; missing scopes are computed from requestedScopes minus the provider-granted scopes; the overview summarizes the missing count and precise scope details remain grouped under module tabs.",
+    "safety": "The existing OAuth connect route is reused. No disconnect occurs, no token is exposed, and operation controls remain permission-gated; this UX does not grant consent by itself.",
+    "third_party_reuse": "No external dependency added. Existing provider tab, OAuth, scope projection, test and UI patterns reused; no third-party package was necessary."
+  },
+  "checks": {
+    "integration_admin_contract": "PASS: 3/3 tests after implementation and browser selector correction",
+    "typescript": "PASS: npm run typecheck",
+    "plan_contract": "PASS: python3 tests/plan-contract.test.py (17/17)",
+    "canonical_plan": "PASS: python3 scripts/check-canonical-plan.py (13 master files; 396 mappings)",
+    "active_plan_audit": "PASS: python3 scripts/audit-active-plan-point.py (77.44 / WEB-011; next 77.44.7.D)",
+    "traceability": "PASS: python3 scripts/build-feature-traceability.py --check (396 mappings)",
+    "wrangler_dry_run": "PASS before runtime push; no deployment from dry-run",
+    "editor_core_exact_sha": "IN_PROGRESS at run 47536464334 during browser regressions",
+    "runtime_exact_sha_smoke": "PASS run 47536190795: /api/health HTTP 200 and changed public source SHA-256 match",
+    "local_browser": "NOT VERIFIED: local Chromium cannot start in this sandbox (Crashpad socket permission error); hosted browser gate is pending and is not reported as PASS"
+  },
+  "production": {
+    "runtime_commit": "b92d0f6290bacd613a5c31e1deaa380d4a06aa47",
+    "test_only_commit": "f39054c45970d4f1ecbc7fa441991bf46703fdec",
+    "deployment_id": "f33df3d2-b45b-4ca4-8db7-2f77d4424f5a",
+    "worker_version": "6b3cd5a2-c8cf-40cc-965f-01c509db001f",
+    "traffic_percent": 100,
+    "current_deployment_source": "runtime commit b92d0f6; f39054c contains only a browser test selector correction and did not trigger a Worker deployment",
+    "admin_integrations_js_sha256": "54ee05084ddbc52216d0ddc19ff38b7925b8c798edd99d948fd96186f201a131",
+    "admin_integrations_css_sha256": "1bf73b6f858ed87a3a8e92703744e35967966e4f99177ae0d76a6d86a29609d0",
+    "admin_integrations_html_sha256": "0fe3ad9111f26a28f2052b41a9f1a9e29ae5d524bf2529ddb3b78185525d4550",
+    "asset_hash_limitation": "The exact-source smoke checks the changed public JS source byte. The authenticated integrations HTML is not returned/hashed by the anonymous source smoke; its local repository SHA is recorded but not claimed as production-byte verified."
+  },
+  "production_d1_preflight": {
+    "sql": "SELECT-only Cloudflare D1 query API",
+    "rows_read": 193,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "migration": false
+  },
+  "cost": {
+    "new_paid_service": false,
+    "new_dependency": false,
+    "production_d1_write": false,
+    "r2_operation": false,
+    "new_cost_huf": 0
+  },
+  "limitations": [
+    "This is only a consent UX feature slice, not broad Twitch API support.",
+    "No real OAuth re-consent was performed from this release.",
+    "Provider approval, account role, monetization eligibility and exact OAuth grants continue to gate each Twitch operation.",
+    "INT-011, 77.44.7.D, D-06, the full D block, full Twitch Management and the complete Visual Editor remain OPEN / NOT CERTIFIED.",
+    "Save and Publish remain separate."
+  ]
+}

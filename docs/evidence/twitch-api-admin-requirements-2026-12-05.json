@@ -40,7 +40,7 @@
     {
       "id": "stream",
       "label": "Stream",
-      "status": "existing_controls_grouped; ad_schedule_read_and_confirmed_snooze_implemented_pending_release"
+      "status": "existing_stream_controls_grouped; Twitch ad schedule read and explicit confirmed snooze are deployed; account eligibility and channel:read:ads/channel:manage:ads consent are required"
     },
     {
       "id": "content",
@@ -50,12 +50,12 @@
     {
       "id": "chat",
       "label": "Chat és chatbot",
-      "status": "partial_chat_settings_and_manual_message_send; inbound_chat_eventsub_bot_and_automation_open"
+      "status": "chat_settings_and_manual_broadcaster_message_send_deployed; inbound_chat_eventsub_bot_automation_and_loyalty_open"
     },
     {
       "id": "moderation",
       "label": "Moderáció",
-      "status": "partial_bans_and_moderator_vip_roles_on_remote; automod_settings_shield_warnings_implemented_in_local_worktree_release_blocked; appeals_and_eventsub_open"
+      "status": "bans_timeouts_unban_moderator_vip_automod_shield_warnings_deployed; appeals_and_eventsub_open"
     },
     {
       "id": "community",
@@ -103,12 +103,36 @@
     "tabs_keyboard_deep_link_back_forward_mobile": true,
     "unimplemented_capabilities_explicitly_open": true,
     "save_and_publish_remain_separate": true,
-    "full_twitch_management": "OPEN; acceptance per feature requires implementation and evidence",
+    "full_twitch_management": "OPEN; 147 Helix operations and 83 EventSub catalog entries are discovery inventory, not blanket support; each operation requires per-scope/role/eligibility implementation and evidence",
     "chat_settings_read_write": "implemented_and_deployed; exact-source smoke passed; account owner must still approve the requested Twitch OAuth scopes",
-    "chat_messages_bot_eventsub": "manual broadcaster chat send implemented locally; inbound chat, bot, and EventSub remain OPEN",
-    "moderation_bans_timeouts": "deployed; moderator/VIP roles are on the current GitHub branch; AutoMod, Shield Mode and warnings are implemented in the current local worktree but not released; appeals and EventSub remain OPEN",
-    "twitch_moderator_vip_role_management": "on_current_remote_branch; requires channel:manage:moderators and channel:manage:vips consent scopes; per-account provider grant and Twitch role/cap limits still apply",
-    "twitch_automod_shield_warnings": "implemented_in_current_local_worktree; not pushed or deployed; exact-source remote CI pending; requires account-granted moderator:read:automod_settings, moderator:manage:automod_settings, moderator:read:shield_mode, moderator:manage:shield_mode and moderator:manage:warnings scopes",
-    "twitch_ads_schedule_and_snooze": "implemented_locally; exact-SHA hosted CI and production deployment pending; account re-consent may be required; live snooze not invoked"
+    "chat_messages_bot_eventsub": "manual broadcaster chat message send is deployed; inbound chat, bot, and EventSub remain OPEN",
+    "moderation_bans_timeouts": "bans, timeouts, unban, moderator/VIP roles, AutoMod, Shield Mode and warnings are deployed; appeals and EventSub remain OPEN",
+    "twitch_moderator_vip_role_management": "implemented and deployed; requires channel:manage:moderators / channel:manage:vips provider consent and Twitch role/cap eligibility",
+    "twitch_automod_shield_warnings": "implemented_and_deployed; requires provider-granted moderator scopes; held queue, appeals and EventSub remain OPEN",
+    "twitch_ads_schedule_and_snooze": "implemented_and_deployed; requires channel:read:ads and channel:manage:ads provider consent and Twitch account/channel eligibility; no live snooze invoked during verification"
+  },
+  "release_update_2026_12_05": {
+    "runtime_commit": "b92d0f6290bacd613a5c31e1deaa380d4a06aa47",
+    "test_only_followup_commit": "f39054c45970d4f1ecbc7fa441991bf46703fdec",
+    "production_deployment_id": "f33df3d2-b45b-4ca4-8db7-2f77d4424f5a",
+    "production_worker_version": "6b3cd5a2-c8cf-40cc-965f-01c509db001f",
+    "production_traffic_percent": 100,
+    "production_health_and_changed_public_source_smoke": "PASS: exact-source GitHub run 47536190795, /api/health HTTP 200 and changed public source SHA-256 checks match",
+    "changed_public_asset_sha256": {
+      "public/admin-integrations.js": "54ee05084ddbc52216d0ddc19ff38b7925b8c798edd99d948fd96186f201a131"
+    },
+    "test_followup_ci": {
+      "F0 baseline checks 47536464145": "PASS",
+      "Twitch Integration Check 47536464135": "PASS",
+      "Editor Core Test 47536464334": "IN_PROGRESS; browser regressions still running at documentation update time"
+    },
+    "known_browser_selector_regression": "The first exact-SHA Editor Core run 47536190758 failed because the test selected three providers with a global .scopes selector. Follow-up f39054c scopes the assertion to #twitch-panel .scopes; hosted browser result is pending.",
+    "cost": {
+      "new_paid_service": false,
+      "new_dependency": false,
+      "production_d1_write": false,
+      "r2_operation": false,
+      "new_cost_huf": 0
+    }
   }
 }

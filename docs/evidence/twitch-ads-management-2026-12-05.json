@@ -2,7 +2,7 @@
   "schema_version": 1,
   "date": "2026-12-05",
   "scope": "Twitch Management — ad schedule read and explicit next-ad snooze",
-  "status": "implementation verified locally; exact-SHA hosted CI and production rollout pending",
+  "status": "implemented and deployed; exact-source smoke passed; Editor Core browser CI is separately pending for the test-only follow-up commit",
   "plan": {
     "canonical": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
     "active_cursor": "77.44 / WEB-011",
@@ -33,27 +33,61 @@
     "migration_safety_gate": "PASS: deploy:safe does not apply D1 migrations",
     "wrangler_dry_run": "PASS: Wrangler 4.130.0; 463 assets; dry-run exited without deployment",
     "local_browser": "NOT VERIFIED: both integration browser tests failed before page launch because this environment blocks Chromium socket/Crashpad startup; no browser PASS claimed",
-    "exact_sha_hosted_ci": "PENDING"
+    "exact_sha_hosted_ci": "Twitch Integration and F0 PASS on f39054c; Editor Core IN_PROGRESS at browser regression during evidence update"
   },
   "production_d1_preflight": {
     "method": "Cloudflare D1 query API, SELECT-only",
-    "schema_query": {"rows_read": 345, "rows_written": 0, "changes": 0, "changed_db": false},
-    "migration_ledger_query": {"rows_read": 40, "rows_written": 0, "changes": 0, "changed_db": false},
+    "schema_query": {
+      "rows_read": 345,
+      "rows_written": 0,
+      "changes": 0,
+      "changed_db": false
+    },
+    "migration_ledger_query": {
+      "rows_read": 40,
+      "rows_written": 0,
+      "changes": 0,
+      "changed_db": false
+    },
     "size_after_bytes": 8597504,
     "migration_or_data_write": false
   },
   "release": {
     "target_branch": "v2/foundation",
-    "runtime_commit": null,
-    "exact_sha_ci": "PENDING",
-    "production_deployment": "PENDING",
-    "health_and_asset_hashes": "PENDING"
+    "runtime_commit": "b92d0f6290bacd613a5c31e1deaa380d4a06aa47",
+    "test_only_followup_commit": "f39054c45970d4f1ecbc7fa441991bf46703fdec",
+    "exact_sha_ci": {
+      "Twitch Integration Check": "PASS: run 47536464135 on f39054c",
+      "F0 baseline": "PASS: run 47536464145 on f39054c",
+      "Editor Core Test": "IN_PROGRESS: run 47536464334 on f39054c"
+    },
+    "production_deployment": {
+      "id": "f33df3d2-b45b-4ca4-8db7-2f77d4424f5a",
+      "worker_version": "6b3cd5a2-c8cf-40cc-965f-01c509db001f",
+      "traffic_percent": 100,
+      "created_on": "2026-12-05T15:27:30.763611Z"
+    },
+    "health_and_asset_smoke": {
+      "status": "PASS",
+      "workflow_run": 47536190795,
+      "health": "HTTP 200",
+      "public_asset_hashes_match": true,
+      "admin_integrations_js_sha256": "54ee05084ddbc52216d0ddc19ff38b7925b8c798edd99d948fd96186f201a131",
+      "note": "The test-only follow-up does not change runtime source; latest Worker deployment remains the runtime commit deployment."
+    }
   },
   "limitations": [
     "No live snooze was invoked; doing so changes the broadcaster's real ad schedule and cannot be tested as a harmless read.",
     "Twitch may reject a request when the channel is offline, has no next scheduled ad, has exhausted snoozes, lacks monetization eligibility, or has not granted the scope.",
     "A successful API deployment does not grant the connected Twitch account new OAuth permissions; account owner consent/reconnection is required.",
-    "This is one partial Twitch Management capability, not complete Twitch API coverage and not closure of D-06, the D block, or Visual Editor acceptance. Save and Publish remain separate."
+    "This is one partial Twitch Management capability, not complete Twitch API coverage and not closure of D-06, the D block, or Visual Editor acceptance. Save and Publish remain separate.",
+    "A separate consent-UX runtime change is included in b92d0f6; one central re-consent link summarizes missing requested Twitch scopes without disconnecting the account. Its exact-SHA CI is tracked separately; full Twitch Management remains OPEN."
   ],
-  "cost": {"new_paid_service": false, "new_dependency": false, "r2_operations": false, "migration": false, "new_cost_huf": 0}
+  "cost": {
+    "new_paid_service": false,
+    "new_dependency": false,
+    "r2_operations": false,
+    "migration": false,
+    "new_cost_huf": 0
+  }
 }
