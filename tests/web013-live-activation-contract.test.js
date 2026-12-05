@@ -24,7 +24,8 @@ test("production tenant flags are enabled only for existing server-side guards",
 
 test("manual schema migrations stay out of the auto-applied folder and secrets do not enter config", () => {
   const config = JSON.parse(read("../wrangler.jsonc"));
-  assert.deepEqual(Object.keys(config.vars).sort(), ["SITE_MEMBERSHIP_ENFORCEMENT", "SITE_SCOPED_SETTINGS_ENABLED"]);
+  assert.deepEqual(Object.keys(config.vars).sort(), ["SITE_MEMBERSHIP_ENFORCEMENT", "SITE_SCOPED_SETTINGS_ENABLED", "TWITCH_EVENTSUB_DELIVERY_READY"]);
+  assert.equal(config.vars.TWITCH_EVENTSUB_DELIVERY_READY, "enabled");
   for (const file of ["0026_site_memberships.sql", "0027_site_scoped_settings.sql"]) {
     const text = read("../scripts/pending/" + file);
     assert.match(text, /CREATE TABLE site_/);
