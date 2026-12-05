@@ -1,7 +1,7 @@
 import {parseInspectorGradient,formatInspectorGradient,MAX_GRADIENT_STOPS} from './background-gradient.js?v=20261203-editor-pro-authoring-v1';
-import { validatedLinkHref } from './richtext-links.js?v=20261203-editor-pro-authoring-v1';
+import { validatedLinkHref } from './richtext-links.js?v=20261205-visual-fidelity-v1';
 import {parseTokenReference,compatibleTokens} from './design-tokens.js';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261205-public-parity-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261205-visual-fidelity-v1';
 /*
  * Typed Inspector value validation. This module deliberately covers only the
  * controls the current Canvas/Renderer property map can actually consume.
@@ -87,7 +87,7 @@ export function inspectorColorWithAlpha(rgb,alpha) {
   return rgb.toLowerCase()+(alpha===255?'':alpha.toString(16).padStart(2,'0'));
 }
 
-export const INSPECTOR_FONTS = Object.freeze(['inherit','system-ui','Arial','Georgia','Verdana','monospace','sans-serif','serif']);
+export const INSPECTOR_FONTS = Object.freeze(['inherit','system-ui','Inter','Bricolage Grotesque','Arial','Georgia','Verdana','monospace','sans-serif','serif']);
 export const INSPECTOR_SHADOWS = Object.freeze(['none','0 2px 8px #0003','0 8px 24px #0005','0 16px 48px #0007']);
 
 function numberBounds(property) {

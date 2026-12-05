@@ -418,9 +418,9 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
       try { return (typeof props?.assetId === "string" && MEDIA_ASSET_ID.test(props.assetId)) || (typeof props?.src === "string" && Boolean(safeMediaUrl(props.src))); }
       catch { return false; }
     };
-    const authoredGallerySource = (path: string): boolean => {
+    const authoredRepeaterImageSource = (path: string): boolean => {
       const match = path.match(/^props\.items\[(\d+)\]\.src$/);
-      if (!match || Number(match[1]) >= 40 || !["gallery", "carousel"].includes(node.type || "") || node.metadata?.contentVersion !== 1) return false;
+      if (!match || Number(match[1]) >= 40 || !["gallery", "carousel", "accordion", "dropdown"].includes(node.type || "") || node.metadata?.contentVersion !== 1) return false;
       const items = Array.isArray(props?.items) ? props.items as Record<string, unknown>[] : [];
       return !rendererAssetId(items[Number(match[1])]?.assetId);
     };
@@ -463,9 +463,9 @@ function documentAssetReferences(json: string, pageId: string, assetId: string, 
         path === "props.cardContent.imageAssetId" && node.type === "card" && node.metadata?.cardContentVersion === 1 && validCardImage() && compatible("image") ||
         path === "props.cardContent.imageSrc" && node.type === "card" && node.metadata?.cardContentVersion === 1 && validCardImageUrl() && compatible("image") ||
         path === "props.posterAssetId" && node.type === "video" && validVideoSource() && compatible("image") ||
-        /^props\.items\[\d+\]\.assetId$/.test(path) && Number(path.match(/\[(\d+)\]/)?.[1]) < 40 && ["gallery", "carousel"].includes(node.type || "") && node.metadata?.contentVersion === 1 && compatible("image") ||
+        /^props\.items\[\d+\]\.assetId$/.test(path) && Number(path.match(/\[(\d+)\]/)?.[1]) < 40 && ["gallery", "carousel", "accordion", "dropdown"].includes(node.type || "") && node.metadata?.contentVersion === 1 && compatible("image") ||
         node.metadata?.contentVersion === 1 && creatorWidgetRenderedImageReference(node.type, props, path, assetId) && compatible("image") ||
-        authoredGallerySource(path) && compatible("image") ||
+        authoredRepeaterImageSource(path) && compatible("image") ||
         structuredGallerySource(path) && compatible("image") ||
         renderedBackground(path) && compatible("image");
     };

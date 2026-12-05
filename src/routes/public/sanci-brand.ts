@@ -1,6 +1,7 @@
 import { DEFAULT_SITE_ID } from "../../core/site-context";
 import { normalizeEditorDocument } from "../../core/page-model";
 import { validatePublishDocument } from "../../core/editor-validation";
+import { validatePublicSanciShell } from "../../../public/editor-v2/core/sanci-site-shell.js";
 import { SANCI_BRAND_ROUTES, SANCI_SITE_SHELL_SLUG, sanciRouteForPath, sanciRouteForSlug, sanciPageRoute, isSanciSiteShell,
  type SanciBrandRoute } from "../../../public/editor-v2/core/sanci-brand-routes.js";
 import type { Env } from "../../types/env";
@@ -41,9 +42,72 @@ export async function publishedSanciRoute(env:Env,siteId:string,route:SanciBrand
  return {slug:route.slug,path:route.path,title:typeof row.published_title==="string"?row.published_title.slice(0,160):"",
   description:typeof row.published_description==="string"?row.published_description.slice(0,500):""};
 }
-export async function publishedSanciShell(env:Env,siteId:string):Promise<boolean>{
+/** Exactly one public shell projection reused by native and fixed routes. */
+export async function publishedSanciShellSnapshot(env:Env,siteId:string):Promise<Record<string,any>|null>{
  const result=await readPublishedOptIn(env,siteId,SANCI_SITE_SHELL_SLUG);
- return Boolean(result&&isSanciSiteShell(result.page,siteId));
+ if(!result||!isSanciSiteShell(result.page,siteId)||!validatePublicSanciShell(result.page,{siteId}))return null;
+ const page=result.page;
+ // A pinned component's private registry provenance is not needed to render
+ // its self-contained copied nodes. Never emit the document or draft row.
+ const nodeMetadataKeys=['contentVersion','a11yVersion','rootStyleVersion','editorRootVersion','layoutVersion','layoutPresetId','stateVersion','motionKeyframes','sanciShellRegion','sanciShellMenu','sanciShellMenuLabel'];
+ const nodes=Object.fromEntries(Object.entries(page.nodes).map(([id,node]:[string,any])=>[id,{
+  id:node.id,type:node.type,name:node.name,parentId:node.parentId,children:node.children,
+  props:node.props,style:node.style,responsive:node.responsive,states:node.states,visibility:node.visibility,
+  accessibility:node.accessibility,interactions:node.interactions,component:null,dataBindings:{},locked:false,
+  metadata:Object.fromEntries(nodeMetadataKeys.filter(key=>Object.hasOwn(node.metadata??{},key)).map(key=>[key,node.metadata[key]]))
+ }]));
+ const snapshot={id:page.id,name:page.name,slug:page.slug,schemaVersion:page.schemaVersion,rootId:page.rootId,nodes,
+  settings:{access:'public'},metadata:{sanciSiteShell:true},type:'sanci-document'};
+ // Strip editor-only document/page metadata, registries and non-rendered
+ // node provenance. Revalidate the public projection before emitting it.
+ return validatePublicSanciShell(snapshot,{siteId})?snapshot:null;
+}
+export async function publishedSanciShell(env:Env,siteId:string):Promise<boolean>{
+ return Boolean(await publishedSanciShellSnapshot(env,siteId));
+}
+
+const MAX_SANCI_FIXED_PAGE_BYTES=65536;
+const STATIC_SHELL_ASSETS=[
+ '<link rel="stylesheet" href="/editor-v2/element-content.css?v=20261205-visual-fidelity-v1">',
+ '<link rel="stylesheet" href="/editor-v2/motion-keyframes.css?v=20261205-public-parity-v1">',
+ '<link rel="stylesheet" href="/assets/sanci-native-route.css?v=20261205-route-shell-v1">',
+ '<link rel="stylesheet" href="/editor-v2/sanci-site-shell.css?v=20261205-route-shell-v1">',
+ '<link rel="stylesheet" href="/assets/sanci-static-shell.css?v=20261205-fixed-shell-v1">',
+ '<script type="module" src="/assets/page-renderer.js?v=20261205-fixed-shell-v1"></script>'
+].join('');
+/** Attach only inert published Page Model data to the repository-owned fixed
+ * asset. Original main content, scripts and fallback chrome remain byte-for-
+ * byte intact. A changed/unknown asset shape is not eligible. */
+export function attachPublishedSanciShell(html:string,route:SanciBrandRoute,shell:Record<string,any>):string|null{
+ if(new TextEncoder().encode(html).length>MAX_SANCI_FIXED_PAGE_BYTES||sanciRouteForPath(route.path)!==route)return null;
+ const pageMarker=route.path==='/'?'home':route.path.slice(1,-1);
+ if(html.includes('sanci-static-shell-snapshot')||html.split('</head>').length!==2||
+  html.split('<body data-page="'+pageMarker+'"').length!==2||
+  html.split('<header class="mast mast-v3" id="top">').length!==2||
+  html.split('<footer class="footer sanci-foot">').length!==2||
+  [...html.matchAll(/<main\b[^>]*\bid="main"/g)].length!==1)return null;
+ // No HTML/entity decoding is applied to script raw text. Prevent all script
+ // parser escapes (including `</script>` and `<!--`) without changing model data.
+ const json=JSON.stringify(shell).replace(/[<>&\u2028\u2029]/g,character=>'\\u'+character.charCodeAt(0).toString(16).padStart(4,'0'));
+ if(new TextEncoder().encode(json).length>1080000)return null;
+ const addition=STATIC_SHELL_ASSETS+'<script type="application/json" id="sanci-static-shell-snapshot" data-sanci-route="'+route.path+'">'+json+'</script>';
+ return html.replace('</head>',()=>addition+'</head>');
+}
+// The repository-owned asset is small. A future accidentally oversized
+// asset (or malformed UTF-8) must not be buffered or rewritten.
+async function readBoundedStaticAsset(asset:Response):Promise<string|null>{
+ const length=asset.headers.get('Content-Length');
+ if(length!==null&&Number(length)>MAX_SANCI_FIXED_PAGE_BYTES)return null;
+ const reader=asset.clone().body?.getReader();if(!reader)return null;
+ const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
+ let size=0,html='';
+ try{
+  while(true){
+   const {done,value}=await reader.read();if(done)return html+decoder.decode();
+   size+=value.byteLength;if(size>MAX_SANCI_FIXED_PAGE_BYTES)return null;
+   html+=decoder.decode(value,{stream:true});
+  }
+ }finally{void reader.cancel().catch(()=>{});}
 }
 const methodAllowed=(request:Request)=>request.method==="GET"||request.method==="HEAD";
 const methodDenied=()=>new Response("Method Not Allowed",{status:405,headers:{Allow:"GET, HEAD"}});
@@ -92,9 +156,23 @@ export async function sanciBrandEdition(request:Request,env:Env,siteId:string,pr
   }catch{/* Preserve the proven static edition if the dynamic shell fails. */}
  }
  const assetPath="/_sanci-v3-pages/"+(path==="/"?"home":path.slice(1,-1))+".page";
- const asset=await env.ASSETS.fetch(new Request(new URL(assetPath,url),{method:request.method}));
+ // The native route already requests its shell through the public pages
+ // API. Only a fixed fallback needs this separate indexed lookup.
+ const shell=route?await publishedSanciShellSnapshot(env,siteId):null;
+ const asset=await env.ASSETS.fetch(new Request(new URL(assetPath,url),{method:shell?"GET":request.method}));
  if(!asset.ok)return path==="/"?null:new Response("Az oldal átmenetileg nem elérhető.",{status:503,headers:{"Cache-Control":"no-store"}});
- return new Response(request.method==="HEAD"?null:asset.body,{
-  headers:{"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=60","X-Content-Type-Options":"nosniff","Referrer-Policy":"strict-origin-when-cross-origin","X-SANCI-Edition":"dark-depth-v3"}
- });
+ const headers={"Content-Type":"text/html; charset=utf-8","Cache-Control":"public, max-age=60","X-Content-Type-Options":"nosniff","Referrer-Policy":"strict-origin-when-cross-origin","X-SANCI-Edition":"dark-depth-v3"};
+ if(shell&&route)try{
+  const staticHtml=await readBoundedStaticAsset(asset);
+  const html=staticHtml===null?null:attachPublishedSanciShell(staticHtml,route,shell);
+  if(html!==null){
+   // Publication/unpublication changes the response independently of the
+   // fixed asset hash. Never cache or conditionally serve an embedded snapshot.
+   const dynamicHeaders=new Headers(headers);dynamicHeaders.set("Cache-Control","no-store");dynamicHeaders.set("X-SANCI-Site-Shell","visual-editor-v2");
+   const csp=asset.headers.get("Content-Security-Policy");if(csp)dynamicHeaders.set("Content-Security-Policy",csp);
+   void asset.body?.cancel().catch(()=>{});
+   return new Response(request.method==="HEAD"?null:html,{headers:dynamicHeaders});
+  }
+ }catch{/* An invalid/failed projection preserves the original response bytes. */}
+ return new Response(request.method==="HEAD"?null:asset.body,{headers});
 }

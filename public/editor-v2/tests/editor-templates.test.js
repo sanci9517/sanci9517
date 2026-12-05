@@ -144,10 +144,11 @@ test('SANCI editorial templates have separate content, real published destinatio
  const nodes=key=>{const doc=instantiateEditorTemplate('sanci-native-'+key,scope);return Object.values(doc.pages[doc.activePageId].nodes)};
  const links=list=>list.filter(n=>n.type==='link').map(n=>n.props.href);
  const journal=nodes('journal'),partnership=nodes('partnership'),contact=nodes('contact');
- assert.deepEqual(links(journal),['/naplo/duo-jelzes/','/naplo/egy-valtoztatas/','/naplo/hearthstone-elso-pakli/','/naplo/harom-masodperc/','/naplo/indie-elso-este/']);
+ assert.deepEqual(links(journal),['#naplo-irasok','/naplo/duo-jelzes/','/naplo/egy-valtoztatas/','/naplo/hearthstone-elso-pakli/','/naplo/harom-masodperc/','/naplo/indie-elso-este/']);
  assert.ok(partnership.some(n=>n.props.text?.includes('nem korábbi kampányok')));
- assert.ok(links(partnership).every(href=>href.startsWith('mailto:')));
- assert.deepEqual(links(contact).map(href=>href.split('?')[0]),['/kozosseg/','mailto:sandor.bogadi95@gmail.com','mailto:sandor.bogadi95@gmail.com']);
+ assert.deepEqual(links(partnership).filter(href=>!href.startsWith('mailto:')),['/kapcsolat/','/egyuttmukodes/','#pelda']);
+ assert.ok(partnership.some(n=>n.accessibility?.id==='pelda'));
+ assert.deepEqual(links(contact).map(href=>href.split('?')[0]),['/kapcsolat/','/egyuttmukodes/','/kozosseg/','mailto:sandor.bogadi95@gmail.com','mailto:sandor.bogadi95@gmail.com']);
  assert.ok([...journal,...partnership,...contact].every(n=>!['form','embed','sponsor','script'].includes(n.type)));
 });
 
@@ -173,4 +174,21 @@ test('explicit SANCI route and site-shell binding is opt-in and site-scoped',()=
  assert.equal(shell.pages[shell.activePageId].metadata.sanciSiteShell,true);
  assert.throws(()=>instantiateEditorTemplate('sanci-native-site-shell',{...scope,slug:'sanci-site-shell'}));
  assert.throws(()=>instantiateEditorTemplate('sanci-native-shop',{siteId:'other',title:'Shop',slug:'sanci-route-shop',bindPublicRoute:true}));
+});
+
+test('original SANCI editorial pages retain native editable pictures, disclosure, schedule, sponsor and campaign blocks',()=>{
+ const scope={siteId:'site-default',title:'Oldal',slug:'proba-oldal'};
+ const nodes=key=>{const doc=instantiateEditorTemplate('sanci-native-'+key,scope);return Object.values(doc.pages[doc.activePageId].nodes)};
+ const home=nodes('home'),about=nodes('about'),schedule=nodes('schedule'),partnership=nodes('partnership');
+ assert.ok(home.some(n=>n.type==='image'&&n.props.src==='/assets/sanci-v3/depth-world.webp'));
+ const sponsor=home.find(n=>n.type==='sponsor');assert.equal(sponsor.props.sponsorPurpose,'invitation');assert.equal(sponsor.props.sponsorLayout,'loop');assert.deepEqual(sponsor.props.items,[]);
+ assert.ok(home.some(n=>n.type==='schedule'&&n.props.schedule.mode==='next'));
+ assert.ok(about.some(n=>n.type==='quote'&&n.props.text==='Tökéletes nincs. Mindig van jobb.'));
+ const disclosure=about.find(n=>n.type==='dropdown');
+ assert.equal(disclosure.props.openFirst,false);
+ assert.equal(disclosure.props.items[0].src,'/assets/sanci-v3/sanci-kapucni.webp');
+ assert.equal(disclosure.props.items[0].href,'/merch/');
+ assert.ok(schedule.some(n=>n.accessibility?.id==='heti-menetrend'));
+ assert.ok(schedule.some(n=>n.type==='schedule'&&n.props.schedule.mode==='week'));
+ for(const text of ['Mi lesz a kihívás?','A közös kör','A pillanat, ami megmarad','Legyen egyértelmű, mi fizetett.'])assert.ok(partnership.some(n=>n.props.text===text));
 });

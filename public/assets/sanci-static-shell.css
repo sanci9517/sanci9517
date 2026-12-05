@@ -1,0 +1,11 @@
+/* Native shared chrome on the opt-in fixed edition. Never restyle its main,
+   fixed scripts' widgets or fallback mast/footer outside these wrappers. */
+body[data-page] > .native-sanci-shell-region { max-width:100%; min-width:0; }
+body[data-page] > .native-sanci-shell-region[data-native-sanci-shell-region=header] { position:sticky; top:0; z-index:90; }
+body[data-page] > .native-sanci-shell-region .creator-node { box-sizing:border-box; min-width:0; }
+body[data-page] > .native-sanci-shell-region :is(a,button,p,summary) { overflow-wrap:anywhere; }
+body[data-page] > .native-sanci-shell-region .sanci-shell-directory-summary { white-space:normal; }
+@media (max-width:640px) {
+  body[data-page] > .native-sanci-shell-region .sanci-shell-directory { position:static; }
+  body[data-page] > .native-sanci-shell-region .sanci-shell-directory > .sanci-shell-menu-content { inset-block-start:100%; inset-inline-end:12px; max-width:calc(100vw - 24px)!important; }
+}

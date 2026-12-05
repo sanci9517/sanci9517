@@ -727,3 +727,45 @@ test('native tabs support optional safe, independently editable panel links',()=
  const unsafe={...node,props:{items:[{title:'Hiba',text:'x',ctaLabel:'Gomb',href:'javascript:alert(1)'}]}};
  assert.doesNotMatch(authoredNodeHtml(unsafe),/javascript:/);
 });
+
+test('authored dropdown and accordion support optional image, caption and safe CTA as typed editable items',()=>{
+ for(const type of ['dropdown','accordion']){
+  const base={id:'details-'+type,type,metadata:{contentVersion:1},props:{openFirst:false,items:[{title:'Terv',text:'Szöveg',src:'/assets/sanci-v3/sanci-kapucni.webp',alt:'Pulcsi',caption:'Képaláírás',fit:'contain',focalX:25,focalY:75,ctaLabel:'A terv',href:'/merch/',target:'_blank'}]}};
+  assert.doesNotThrow(()=>validateElementContent(base));
+  const html=authoredNodeHtml(base);
+  assert.match(html,/<details><summary>Terv<\/summary>/);
+  assert.match(html,/class="creator-disclosure-media"/);
+  assert.match(html,/src="\/assets\/sanci-v3\/sanci-kapucni.webp"/);
+  assert.match(html,/alt="Pulcsi"/);assert.match(html,/<figcaption>Képaláírás<\/figcaption>/);
+  assert.match(html,/href="\/merch\/" target="_blank" rel="noopener noreferrer"/);
+  assert.equal(authoredNodeHtml(base,{editor:true}),html);
+  assert.throws(()=>validateElementContent({...base,props:{items:[{title:'Terv',src:'javascript:alert(1)'}]}}));
+  assert.throws(()=>validateElementContent({...base,props:{items:[{title:'Terv',src:'/api/admin/media/test/preview'}]}}));
+  const state=createEditorState(createDocument()),page=activePage(state);
+  execute(state,{type:'element.add',payload:{type,parentId:page.rootId,authored:true,props:base.props}});
+  const node=activePage(state).nodes[state.selection.primaryId];
+  validatePageForPublication(activePage(state));
+  execute(state,{type:'content.properties.set',payload:{nodeId:node.id,patch:{items:[{title:'Terv',src:'/assets/sanci-v3/sanci-kapucni.webp'}]}}});
+  assert.throws(()=>validatePageForPublication(activePage(state)));
+  execute(state,{type:'history.undo'});validatePageForPublication(activePage(state));
+ }
+});
+test('authored carousel has a safe optional authored aspect ratio and a legacy default',()=>{
+ const base={id:'slides',type:'carousel',metadata:{contentVersion:1},props:{items:[{src:'/assets/sanci-v3/sanci-kapucni.webp',alt:'Pulcsi'}]}};
+ assert.doesNotMatch(authoredNodeHtml(base),/--creator-carousel-ratio/);
+ for(const ratio of ['16 / 9','16 / 10','4 / 3','1 / 1','3 / 4']){
+  const node={...base,props:{...base.props,ratio}};
+  validateElementContent(node);assert.ok(authoredNodeHtml(node).includes('--creator-carousel-ratio:'+ratio));
+ }
+ const invalid={...base,props:{...base.props,ratio:'1; background:url(javascript:alert(1))'}};
+ assert.throws(()=>validateElementContent(invalid));assert.doesNotMatch(authoredNodeHtml(invalid),/--creator-carousel-ratio/);
+});
+
+test('tabs optionally render a semantic panel title and SANCI appearance, while default markup is unchanged',()=>{
+ const base={id:'title-tabs',type:'tabs',metadata:{contentVersion:1},props:{items:[{title:'Videók',text:'Videók leírása'}]}};
+ assert.doesNotMatch(authoredNodeHtml(base),/creator-tab-panel-title|data-appearance=/);
+ const enabled={...base,props:{...base.props,appearance:'sanci',showPanelTitle:true}};
+ validateElementContent(enabled);assert.match(authoredNodeHtml(enabled),/data-appearance="sanci"/);
+ assert.match(authoredNodeHtml(enabled),/<h2 class="creator-tab-panel-title">Videók<\/h2>/);
+ assert.throws(()=>validateElementContent({...enabled,props:{...enabled.props,appearance:'evil'}}));
+});

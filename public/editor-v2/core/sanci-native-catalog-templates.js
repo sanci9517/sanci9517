@@ -364,7 +364,7 @@ const ARTICLES = [
   {
     "key": "egy-valtoztatas",
     "label": "Játék · Napló",
-    "title": "Egy változtatás. Három kör.",
+    "title": "Egy változtatás.\nHárom kör.",
     "intro": "Könnyű minden rossz meccs után mást hibáztatni. A következő körre legyen egy döntés, amin tényleg tudsz változtatni.",
     "sections": [
       [
@@ -384,7 +384,7 @@ const ARTICLES = [
   {
     "key": "harom-masodperc",
     "label": "Videóvágás · Napló",
-    "title": "Az első három másodperc.",
+    "title": "Az első három\nmásodperc.",
     "intro": "A néző nem látta a meccs elejét. Adj neki egy kapaszkodót, mielőtt megtörténik az, ami miatt kivágtad a jelenetet.",
     "sections": [
       [
@@ -464,138 +464,193 @@ const CATALOG_NOTICE = 'Digitális termékkatalógus. A képek látványtervek, 
 const MEASURE_QUESTION = 'Hogyan mérjem le a saját pulcsimat?';
 const MEASURE_ANSWER = 'Fektesd le, ne húzd meg. Mérd meg hónaljtól hónaljig, majd a vállától az aljáig. A végleges terméknél ugyanezeket a méreteket jelöljük.';
 
-export function catalogTemplates({
-  C, ASSET, rail, flow, card, mobilePad, h, p, micro, section, link, image, grid
-}) {
+// Keep the source site's original composition in ordinary Inspector-editable
+// primitives. No copied HTML or route-specific renderer CSS is needed.
+export function catalogTemplates({ASSET, h, p, section, image}) {
   const productMap = new Map(PRODUCTS.map(product=>[product.key,product]));
   const anchor=(spec,id)=>({...spec,accessibility:{id}});
-  const title=(name,text,level=1)=>h(name,text,level,{fontSize:level===1?'64px':'40px',letterSpacing:'-0.045em',lineHeight:'1.1'},{tablet:{fontSize:level===1?'48px':'32px'},mobile:{fontSize:level===1?'36px':'27px'}});
-  const lead=(name,text)=>p(name,text,{fontSize:'20px',color:C.white,lineHeight:'1.5'});
-  const productImage=(name,file,alt,props={})=>image(name,ASSET+file,alt,{width:'100%',maxWidth:'100%',borderRadius:'12px'},{fit:'contain',ratio:'1 / 1',...props});
-  const gallery=(label,items)=>({
+  const ink='#f7f3f5', muted='#c0bbc4', pink='#ff8194';
+  const rail={width:'100%',maxWidth:'1240px',margin:'0 auto',minWidth:'0',minHeight:'0'};
+  const flow={display:'flex',flexDirection:'column',alignItems:'stretch',gap:'12px',minWidth:'0',minHeight:'0'};
+  const border=color=>({borderWidth:'1px',borderStyle:'solid',borderColor:color});
+  const cut=(name,color)=>section(name,[],{width:'100%',height:'1px',minHeight:'1px',backgroundColor:color});
+  const title=(name,text,level=1,style={},responsive={})=>h(name,text,level,{
+    fontFamily:'Bricolage Grotesque',fontSize:level===1?'clamp(3rem, 6.3vw, 6.1rem)':'clamp(2rem, 4vw, 4rem)',
+    fontWeight:'800',color:ink,letterSpacing:level===1?'-0.08em':'-0.055em',lineHeight:level===1?'0.95':'1.04',
+    margin:'0',overflowWrap:'anywhere',...style
+  },responsive);
+  const copy=(name,text,style={})=>p(name,text,{fontFamily:'Inter',fontSize:'16px',fontWeight:'400',lineHeight:'1.6',color:muted,margin:'0',...style});
+  const lead=(name,text,style={})=>copy(name,text,{fontSize:'clamp(1rem, 1.6vw, 1.26rem)',lineHeight:'1.63',color:'#ddd5df',...style});
+  const eyebrow=(name,text,style={})=>copy(name,text,{color:pink,fontSize:'13px',fontWeight:'700',letterSpacing:'0.13em',lineHeight:'1.4',textTransform:'uppercase',...style});
+  const textLink=(name,text,href,style={},ariaLabel='')=>({type:'link',name,props:{text,href,target:'_self',...(ariaLabel?{ariaLabel}:{})},style:{
+    display:'flex',alignItems:'center',alignSelf:'flex-start',width:'auto',fontFamily:'Inter',fontSize:'16px',fontWeight:'700',lineHeight:'1.4',
+    color:'#ffc8d4',backgroundColor:'transparent',padding:'8px 0',minHeight:'44px',textDecoration:'underline',...style}});
+  const primary=(name,text,href)=>textLink(name,text,href,{
+    padding:'11px 16px',borderRadius:'4px',minHeight:'46px',fontSize:'15px',backgroundColor:'#fa536c',color:'#11090d',textDecoration:'none'
+  });
+  const grid=(name,children,columns,tablet=columns,mobile='minmax(0, 1fr)',style={},responsive={})=>section(name,children,
+    {...rail,display:'grid',gridTemplateColumns:columns,gap:'18px',alignItems:'stretch',...style},
+    {tablet:{gridTemplateColumns:tablet,...responsive.tablet},mobile:{gridTemplateColumns:mobile,gap:'14px',...responsive.mobile}});
+  const productImage=(name,file,alt,props={},style={})=>image(name,ASSET+file,alt,{
+    width:'100%',minWidth:'0',margin:'0',fontFamily:'Inter',fontSize:'14px',color:'#f1c8d3',overflow:'hidden',...style
+  },{fit:'contain',ratio:'1 / 1',...props});
+  const gallery=(label,items,ratio)=>({
     type:'carousel',name:label,
-    props:{ariaLabel:label,slidePicker:true,wrapNavigation:false,
+    props:{ariaLabel:label,ratio,slidePicker:true,wrapNavigation:false,
       items:items.map(item=>({src:ASSET+item.file,alt:item.alt,caption:item.caption,fit:'contain'}))},
-    style:{width:'100%',minWidth:'0',border:'1px solid '+C.line,borderRadius:'12px'}
+    style:{width:'100%',minWidth:'0',alignSelf:'flex-start',fontFamily:'Inter',color:'#f1c8d3',borderRadius:'14px',overflow:'hidden',...border('#54434e'),backgroundColor:'#211922'}
   });
   const faq=(label,question,answer)=>({type:'accordion',name:label,
     props:{ariaLabel:label,singleOpen:true,openFirst:false,items:[{title:question,text:answer}]},
-    style:{width:'100%',minWidth:'0'}
+    style:{width:'100%',minWidth:'0',maxWidth:'688px',fontFamily:'Inter',fontSize:'16px',color:ink}
   });
   const facts=(name,entries)=>grid(name,entries.map(([key,value])=>section(key,[
-    micro(key+' · megnevezés',key),p(key+' · érték',value,{color:C.white})
-  ],{...flow,padding:'16px',backgroundColor:C.card,border:'1px solid '+C.line,borderRadius:'8px'})),
-  'repeat(3, minmax(0, 1fr))','repeat(2, minmax(0, 1fr))');
+    copy(key+' · megnevezés',key,{color:'#ffb1c2',fontSize:'13px',fontWeight:'700',lineHeight:'1.4'}),
+    copy(key+' · érték',value,{color:'#f8e6ec',lineHeight:'1.5',overflowWrap:'anywhere'})
+  ],{...flow,gap:'4px',padding:'16px',backgroundColor:'#211920'})),
+  'repeat(5, minmax(0, 1fr))','repeat(3, minmax(0, 1fr))','minmax(0, 1fr)',{
+    gap:'1px',backgroundColor:'#604351',...border('#604351'),margin:'16px 0 0'
+  },{mobile:{gap:'1px'}});
+  const merchSpecs=(name,entries)=>section(name,entries.flatMap(([key,value])=>[
+    cut(key+' · elválasztó','#4b3b48'),grid(key+' · adatsor',[
+      copy(key+' · megnevezés',key,{color:'#dc96aa'}),copy(key+' · érték',value,{color:ink})
+    ],'minmax(0, 1fr) minmax(0, 1.65fr)','minmax(0, 1fr) minmax(0, 1.65fr)','minmax(0, 1fr) minmax(0, 1.65fr)',{gap:'11px',padding:'12px 0'},{mobile:{gap:'11px'}})
+  ]),{...flow,gap:'0',margin:'4px 0 0'});
   const productCard=(product)=>{
     const node=section(product.title+' · kártya',[
-      productImage(product.title+' · képe',product.image,'',{decorative:true,fit:'cover'}),
-      micro(product.title+' · kategóriacímke',product.label),
-      h(product.title+' · terméknév',product.title,3,{fontSize:'23px'},{mobile:{fontSize:'19px'}}),
-      p(product.title+' · rövid leírás',product.summary,{fontSize:'15px'}),
-      link('Részletek: '+product.title,'/shop/'+product.key+'/')
-    ],{...card,padding:'12px',gap:'8px'},{mobile:{padding:'10px'}});
+      productImage(product.title+' · képe',product.image,'',{decorative:true,fit:'cover'},{backgroundColor:'#3a3839'}),
+      section(product.title+' · kártyaszöveg',[
+        eyebrow(product.title+' · kategóriacímke',product.label,{color:'#ffafc0',fontSize:'clamp(0.65rem, 1.1vw, 0.72rem)'}),
+        title(product.title+' · terméknév',product.title,3,{fontSize:'clamp(1rem, 1.95vw, 1.65rem)',lineHeight:'1.12',letterSpacing:'-0.035em'}),
+        copy(product.title+' · rövid leírás',product.summary,{fontSize:'clamp(0.82rem, 1.3vw, 0.92rem)',color:'#e3d8da',lineHeight:'1.4',margin:'6px 0 8px',overflowWrap:'anywhere'}),
+        textLink('Részletek: '+product.title,'Részletek ↗','/shop/'+product.key+'/',{
+          color:'#ffc1d0',fontSize:'13px',padding:'5px 0',minHeight:'32px',margin:'auto 0 0',textDecoration:'none'
+        },'Részletek: '+product.title)
+      ],{...flow,alignItems:'flex-start',flexGrow:'1',gap:'3px',padding:'18px'},{tablet:{padding:'13px'},mobile:{padding:'10px'}})
+    ],{...flow,gap:'0',padding:'0',height:'100%',borderRadius:'9px',overflow:'hidden',backgroundColor:'#1a181b',...border('#42363a')});
     return {...node,props:{...node.props,filterCategory:CATEGORY_LABELS[product.category]}};
   };
-  const cards=(label,products,columns='repeat(4, minmax(0, 1fr))')=>{
-    const node=grid(label,products.map(productCard),columns,'repeat(2, minmax(0, 1fr))');
-    // Keep card contents fully native and editable. The renderer's generic
-    // filter may use these categories; without it all product cards remain visible.
-    return {...node,responsive:{...node.responsive,mobile:{gridTemplateColumns:'repeat(2, minmax(0, 1fr))',gap:'8px'}}};
-  };
+  const cards=(label,products)=>grid(label,products.map(productCard),'repeat(4, minmax(0, 1fr))','repeat(3, minmax(0, 1fr))','repeat(2, minmax(0, 1fr))',{
+    gap:'18px',margin:'12px 0 0'
+  },{tablet:{gap:'14px'},mobile:{gap:'8px'}});
+  const catalogHeading=(name,text)=>title(name,text,2,{fontSize:'clamp(2rem, 4.6vw, 4.45rem)',letterSpacing:'-0.065em'});
+  const block=(name,children,style={},responsive={})=>section(name,children,{...rail,...flow,...style},responsive);
+  const routeNote=(name,children)=>block(name,[cut(name+' · elválasztó','#51404e'),...children],{
+    gap:'12px',padding:'0 0 34px'
+  },{mobile:{padding:'0 0 22px'}});
 
   function shop(){
     const catalogueGrid=cards('8 termékterv · kártyarács',PRODUCTS);
+    const heroArt=image('Kollekció kampányképe',ASSET+'shop-photo-hero.webp','Fekete kapucnis pulóver és sapka, ezüst-piros körjellel',
+      {width:'100%',height:'100%',minWidth:'0',overflow:'hidden',backgroundColor:'#252326'},{ratio:'4 / 3',fit:'cover',focalX:72,loading:'eager'});
+    heroArt.responsive={mobile:{order:'-1',height:'auto'}};
     return [
       grid('Dark Depth · kollekció nyitóblokk',[
         section('Shop kampányszöveg',[
-          micro('Kollekciószám','01 / Első kollekció'),title('Kollekció címe','Dark Depth.'),
-          lead('Kollekció rövid leírása','Fekete alap, ezüst-piros körjel. Ruhák és kiegészítők ugyanabból a kollekcióból.'),
-          link('A teljes kollekció','#kollekcio',true),p('Vásárlási állapot',CATALOG_NOTICE,{fontSize:'15px'})
-        ],{...card,justifyContent:'center',backgroundColor:C.ink},mobilePad),
-        image('Kollekció kampányképe',ASSET+'shop-photo-hero.webp','Fekete kapucnis pulóver és sapka, ezüst-piros körjellel',
-          {width:'100%',height:'100%',borderRadius:'16px'},{ratio:'4 / 3',fit:'cover',focalX:72,loading:'eager'})
-      ],'minmax(0, 1fr) minmax(0, 1.15fr)'),
-      anchor(section('Dark Depth kollekció',[
-        micro('Termékkategóriák','Ruházat · kiegészítők · setup'),title('Katalógus címe','Dark Depth kollekció',2),
+          eyebrow('Kollekciószám','01 / Első kollekció'),title('Kollekció címe','Dark Depth.',1,{fontSize:'clamp(2.6rem, 6.6vw, 6.7rem)',lineHeight:'0.98'}),
+          lead('Kollekció rövid leírása','Fekete alap, ezüst-piros körjel. Ruhák és kiegészítők ugyanabból a kollekcióból.',{maxWidth:'420px',margin:'4px 0 6px'}),
+          primary('A teljes kollekció','A teljes kollekció','#kollekcio'),copy('Vásárlási állapot',CATALOG_NOTICE,{fontSize:'14px',color:'#ddd3d5',maxWidth:'350px',lineHeight:'1.55'})
+        ],{...flow,justifyContent:'center',alignSelf:'center',gap:'12px',padding:'56px 30px 56px 60px'},{tablet:{padding:'32px 20px 32px 35px'},mobile:{padding:'20px'}}),
+        heroArt
+      ],'minmax(0, 1.05fr) minmax(0, 1.25fr)','minmax(0, 1.05fr) minmax(0, 1.25fr)','minmax(0, 1fr)',{
+        gap:'0',minHeight:'320px',backgroundColor:'#201c1e',borderRadius:'14px',overflow:'hidden',margin:'14px auto 0'
+      },{mobile:{gap:'0',minHeight:'0',margin:'0 auto'}}),
+      anchor(block('Dark Depth kollekció',[
+        eyebrow('Termékkategóriák','Ruházat · kiegészítők · setup'),catalogHeading('Katalógus címe','Dark Depth kollekció'),
         {...catalogueGrid,props:{...catalogueGrid.props,filterEnabled:true,filterLabel:'Termékkategóriák',filterAllLabel:'Mind'}}
-      ],{...rail,...flow}),'kollekcio'),
-      grid('Aszi · kiemelt termékterv',[
-        productImage('Aszi · kiemelt kép','aszi-pluss.webp','Aszi-plüss · látványterv'),
-        section('Aszi · történet és részletek',[
-          micro('Aszi címkéje','ASZI / AZ AVATÁRTÓL A PLÜSSIG'),title('Aszi címe','Egy puha duótárs.',2),
-          lead('Aszi ajánlója','A mosolygós szem marad. A grafitból plüss lesz, a headsetből puha rátét.'),
-          p('Aszi gyártási állapot','Kb. 23 cm-es figura terve. Nincs még gyártás vagy készlet.'),
-          link('Megnézem Aszit','/shop/aszi-pluss/',true)
-        ],{...card,justifyContent:'center'},mobilePad)
-      ])
+      ],{gap:'7px',padding:'30px 0 36px'},{mobile:{padding:'20px 0'}}),'kollekcio'),
+      block('Aszi · kiemelt termékterv',[
+        cut('Aszi · elválasztó','#553943'),grid('Aszi · kép és szöveg',[
+          productImage('Aszi · kiemelt kép','aszi-pluss.webp','Aszi-plüss · látványterv',{fit:'cover'},{borderRadius:'12px',...border('#744c5b')}),
+          section('Aszi · történet és részletek',[
+            eyebrow('Aszi címkéje','ASZI / AZ AVATÁRTÓL A PLÜSSIG'),title('Aszi címe','Egy puha duótárs.',2),
+            lead('Aszi ajánlója','A mosolygós szem marad. A grafitból plüss lesz, a headsetből puha rátét.',{maxWidth:'450px'}),
+            copy('Aszi gyártási állapot','Kb. 23 cm-es figura terve. Nincs még gyártás vagy készlet.',{maxWidth:'450px'}),
+            primary('Megnézem Aszit','Megnézem Aszit ↗','/shop/aszi-pluss/')
+          ],{...flow,justifyContent:'center'})
+        ],'minmax(0, 1.05fr) minmax(0, 1fr)','minmax(0, 1.05fr) minmax(0, 1fr)','minmax(0, 1fr)',{
+          gap:'60px',alignItems:'center'
+        },{tablet:{gap:'32px'},mobile:{gap:'20px'}})
+      ],{gap:'30px'})
     ];
   }
   function productDetail(product){
     const isHoodie=product.key==='kapucnis';
-    const visual=isHoodie?gallery('Pulcsinézetek',HOODIE_IMAGES):
-      productImage(product.title+' · látványterv',product.image,product.alt,{loading:'eager',caption:'Digitális látványterv'});
+    const visual=isHoodie?gallery('Pulcsinézetek',HOODIE_IMAGES,'1 / 1'):
+      productImage(product.title+' · látványterv',product.image,product.alt,{loading:'eager',caption:'Digitális látványterv'},
+        {alignSelf:'flex-start',backgroundColor:'#211922',borderRadius:'14px',...border('#54434e')});
     const overview=section(product.title+' · részletes leírás',[
-      micro('Termék címkéje',product.eyebrow),title('Terméknév',product.title),
-      lead('Termék rövid kiemelése',product.lede),p('Termék leírása',product.copy),
-      micro('Minta és elérhetőség',NOT_FOR_SALE),
+      eyebrow('Termék címkéje',product.eyebrow),title('Terméknév',product.title,1,{fontSize:'clamp(3.2rem, 5.3vw, 5.45rem)',textWrap:'balance'},{tablet:{fontSize:'clamp(3rem, 6.1vw, 6.9rem)'},mobile:{fontSize:'clamp(3rem, 12vw, 5.25rem)'}}),
+      lead('Termék rövid kiemelése',product.lede),copy('Termék leírása',product.copy),
+      copy('Minta és elérhetőség',NOT_FOR_SALE,{color:'#ffc1cf',fontSize:'14px',fontWeight:'700',lineHeight:'1.45'}),
       ...(isHoodie?[
-        facts('Pulóver · állapotadatok',[['Színterv','Grafitfekete'],['A következő lépés','Fizikai próbadarab és valódi fotók']]),
-        link('Hogy fogom tudni, melyik méret jó?','#meret')
+        merchSpecs('Pulóver · állapotadatok',[['Színterv','Grafitfekete'],['A következő lépés','Fizikai próbadarab és valódi fotók']]),
+        textLink('Méretinformáció','Hogy fogom tudni, melyik méret jó?','#meret')
       ]:[])
-    ],{...card,justifyContent:'center'},mobilePad);
-    const note=section('Mintadarab · tudnivalók',[
-      ...(isHoodie?[micro('Méretezés címkéje','A vásárlás előtt')]:[]),
-      title('Minta címének szerkesztése',product.noteTitle,2),p('A mintadarab ellenőrzése',product.note),
+    ],{...flow,justifyContent:'center',alignSelf:'center',gap:'14px'});
+    const note=routeNote('Mintadarab · tudnivalók',[
+      ...(isHoodie?[eyebrow('Méretezés címkéje','A vásárlás előtt')]:[]),
+      title('Minta címének szerkesztése',product.noteTitle,2,{margin:'14px 0 0',fontSize:'clamp(2rem, 3.65vw, 3.55rem)'}),
+      copy('A mintadarab ellenőrzése',product.note,{maxWidth:'580px'}),
       ...(isHoodie?[faq('Méretezési súgó',MEASURE_QUESTION,MEASURE_ANSWER)]:[])
-    ],{...rail,...card},mobilePad);
+    ]);
     return [
-      section('Visszalépés a Shopba',[link('← Vissza a kollekcióhoz','/shop/#kollekcio')],{...rail}),
-      grid(product.title+' · termékbemutató',[visual,overview],'minmax(0, 1fr) minmax(0, 1fr)'),
+      block('Visszalépés a Shopba',[textLink('Visszalépés a Shopba','← Vissza a kollekcióhoz','/shop/#kollekcio',{fontSize:'15px'})]),
+      grid(product.title+' · termékbemutató',[visual,overview],'minmax(0, 1fr) minmax(0, 0.82fr)','minmax(0, 1fr) minmax(0, 0.82fr)','minmax(0, 1fr)',{
+        gap:'clamp(1.25rem, 7vw, 6rem)',alignItems:'center',padding:'12px 0 38px'
+      },{tablet:{gap:'38px'},mobile:{gap:'20px',padding:'0 0 22px'}}),
       isHoodie?anchor(note,'meret'):note,
-      section('Minta / termékadatok',[
-        micro('Termékadatok felirata','MINTA / TERMÉKADATOK'),title('Adatlap címe','A terv részletei',2),
+      block('Minta / termékadatok',[
+        cut('Termékadatok · elválasztó','#654553'),eyebrow('Termékadatok felirata','MINTA / TERMÉKADATOK',{margin:'16px 0 0'}),title('Adatlap címe','A terv részletei',2),
         facts('Műszaki és készletadatok',product.facts)
-      ],{...rail,...flow}),
-      section('Kapcsolódó termékkártyák',[
-        title('Ajánló címe','A kollekcióból még',2),cards('Kapcsolódó termékkártyák',product.related.map(key=>productMap.get(key)),'repeat(3, minmax(0, 1fr))')
-      ],{...rail,...flow})
+      ],{gap:'8px',padding:'0 0 30px'},{mobile:{padding:'0 0 20px'}}),
+      block('Kapcsolódó termékkártyák',[
+        catalogHeading('Ajánló címe','A kollekcióból még'),cards('Kapcsolódó termékkártyák',product.related.map(key=>productMap.get(key)))
+      ])
     ];
   }
   function merch(){
     return [
       grid('Merch · pulóver előnézet',[
-        gallery('Pulcsirészletek',MERCH_IMAGES),
+        gallery('Pulcsirészletek',MERCH_IMAGES,'16 / 10'),
         section('Pulóver · leírás',[
-          micro('Merch címke','Dark Depth · rejtett merch-előnézet'),title('Merch főcíme','A pulcsi.'),
+          eyebrow('Merch címke','Dark Depth · rejtett merch-előnézet'),title('Merch főcíme','A pulcsi.',1,{fontSize:'clamp(3.2rem, 7vw, 7rem)'}),
           lead('Merch rövid leírása','Fekete kapucni. Grafitszürke felület. Hátul a saját jel.'),
-          p('Merch története','Olyat szeretnék, amit felvennék akkor is, ha aznap nincs adás. Ha lesz belőle igazi pulcsi, itt fogod látni az első mintát.'),
-          facts('Elérhetőség',[['Most','Látványterv, nem rendelhető'],['A következő lépés','Próbadarab és valódi képek']]),
-          link('Megnézem a pulcsit a Shopban','/shop/',true)
-        ],{...card,justifyContent:'center'},mobilePad)
-      ]),
-      section('Anyag és mérettábla · gyártás előtt',[
-        micro('A gyártási terv címkéje','Ami még nincs eldöntve'),
-        title('A gyártási terv címe','A látványterven a dizájn látszik. A minta mutatja, milyen hordani.',2),
-        p('A gyártási terv részletei','A szabást, az anyagot és a méretet csak tényleges mintadarab után írom ki. Ár, rendelés és megjelenési dátum addig nem kerül ide.'),
+          copy('Merch története','Olyat szeretnék, amit felvennék akkor is, ha aznap nincs adás. Ha lesz belőle igazi pulcsi, itt fogod látni az első mintát.'),
+          merchSpecs('Elérhetőség',[['Most','Látványterv, nem rendelhető'],['A következő lépés','Próbadarab és valódi képek']]),
+          primary('Megnézem a pulcsit a Shopban','Megnézem a pulcsit a Shopban','/shop/')
+        ],{...flow,justifyContent:'center',gap:'14px'},{mobile:{order:'-1'}})
+      ],'minmax(0, 1fr) minmax(0, 0.82fr)','minmax(0, 1fr) minmax(0, 0.82fr)','minmax(0, 1fr)',{
+        alignItems:'center',gap:'clamp(1.25rem, 7vw, 6rem)',padding:'30px 0 36px'
+      },{tablet:{gap:'38px'},mobile:{gap:'20px',padding:'10px 0 22px'}}),
+      routeNote('Anyag és mérettábla · gyártás előtt',[
+        eyebrow('A gyártási terv címkéje','Ami még nincs eldöntve',{margin:'16px 0 0'}),
+        title('A gyártási terv címe','A látványterven a dizájn látszik. A minta mutatja, milyen hordani.',2,{fontSize:'clamp(2rem, 3.65vw, 3.55rem)',maxWidth:'900px'}),
+        copy('A gyártási terv részletei','A szabást, az anyagot és a méretet csak tényleges mintadarab után írom ki. Ár, rendelés és megjelenési dátum addig nem kerül ide.',{maxWidth:'580px'}),
         faq('Mérettábla súgó','Honnan tudom majd, melyik méret jó?','Egy saját pulcsidat is megmérheted: fektesd le, és mérd meg hónaljtól hónaljig, majd válltól az aljáig. A végleges terméknél ehhez centis mérettáblát teszek ide.')
-      ],{...rail,...card},mobilePad)
+      ])
     ];
   }
   function article(story){
     return [
       grid('Naplóírás · kétoszlopos cikk',[
         section('Cikk nyitóblokk',[
-          micro('Cikk témája',story.label),title('Cikk címe',story.title),
+          eyebrow('Cikk témája',story.label),title('Cikk címe',story.title,1,{fontSize:'clamp(3.2rem, 7vw, 6.5rem)',lineHeight:'0.91',letterSpacing:'-0.079em',margin:'8px 0 10px'}),
           lead('Cikk bevezetője',story.intro)
-        ],{...flow,justifyContent:'flex-start'}),
-        section('Cikk törzse',[
-          ...story.sections.flatMap(([heading,body],index)=>[
-            h('Cikk '+(index+1)+'. alcíme',heading,2,{fontSize:'28px'},{mobile:{fontSize:'24px'}}),
-            p('Cikk '+(index+1)+'. bekezdése',body,{fontSize:'17px',lineHeight:'1.65'})
-          ]),
-          link('Vissza a Naplóba','/naplo/')
-        ],{...card,gap:'18px'},mobilePad)
-      ],'minmax(0, .92fr) minmax(0, 1.08fr)','minmax(0, 1fr)')
+        ],{...flow,gap:'4px',justifyContent:'flex-start'}),
+        grid('Cikk törzse · kiemelő vonal és szöveg',[
+          section('Cikk · rózsaszín oldalsáv',[],{width:'2px',minWidth:'2px',minHeight:'0',backgroundColor:'#a85870'}),
+          section('Cikk törzse',[
+            ...story.sections.flatMap(([heading,body],index)=>[
+              title('Cikk '+(index+1)+'. alcíme',heading,2,{fontSize:'clamp(1.45rem, 3vw, 2.6rem)',lineHeight:'1.12',letterSpacing:'-0.035em',margin:index?'20px 0 0':'0'}),
+              copy('Cikk '+(index+1)+'. bekezdése',body,{fontSize:'16px',lineHeight:'1.63'})
+            ]),
+            textLink('Vissza a Naplóba','Vissza a Naplóba','/naplo/')
+          ],{...flow,padding:'3px 0',gap:'9px'})
+        ],'2px minmax(0, 1fr)','2px minmax(0, 1fr)','2px minmax(0, 1fr)',{gap:'24px'},{mobile:{gap:'12px'}})
+      ],'minmax(0, 0.92fr) minmax(0, 1.08fr)','minmax(0, 0.92fr) minmax(0, 1.08fr)','minmax(0, 1fr)',{
+        maxWidth:'1080px',alignItems:'start',gap:'clamp(26px, 7vw, 96px)',padding:'50px 0'
+      },{tablet:{gap:'32px',padding:'30px 0'},mobile:{gap:'15px',padding:'24px 0'}})
     ];
   }
 
@@ -608,8 +663,8 @@ export function catalogTemplates({
     })),
     {id:'sanci-native-merch',key:'merch',label:'SANCI · Merch – rejtett előnézet',description:'Fekete kapucni. Grafitszürke felület. Hátul a saját jel.',preview:['A pulcsi.','Pulcsirészletek','Mintadarab és méret'],sectionCount:2,sections:merch},
     ...ARTICLES.map(story=>({
-      id:'sanci-native-journal-'+story.key,key:'journal-'+story.key,label:'SANCI · Napló – '+story.title,
-      description:story.intro,preview:[story.title,...story.sections.map(([heading])=>heading)],sectionCount:1,
+      id:'sanci-native-journal-'+story.key,key:'journal-'+story.key,label:'SANCI · Napló – '+story.title.replace(/\n/g,' '),
+      description:story.intro,preview:[story.title.replace(/\n/g,' '),...story.sections.map(([heading])=>heading)],sectionCount:1,
       sections:()=>article(story)
     }))
   ];

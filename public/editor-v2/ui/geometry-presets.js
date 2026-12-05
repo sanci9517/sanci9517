@@ -1,5 +1,5 @@
-import { getProperty } from '../core/property-registry.js?v=20261205-public-parity-v1';
-import { normalizeInspectorValue } from '../core/property-values.js?v=20261205-public-parity-v1';
+import { getProperty } from '../core/property-registry.js?v=20261205-visual-fidelity-v1';
+import { normalizeInspectorValue } from '../core/property-values.js?v=20261205-visual-fidelity-v1';
 
 // Geometry options come from the same registry as each Inspector field.
 export const GEOMETRY_PRESETS = Object.freeze(Object.fromEntries(

@@ -1,5 +1,5 @@
-import {sanciRouteForSlug,sanciPageRoute,isSanciSiteShell} from '../editor-v2/core/sanci-brand-routes.js?v=20261205-route-shell-v1';
-import {validatePublicSanciShell,activateSanciSiteShell} from '../editor-v2/core/sanci-site-shell.js?v=20261205-route-shell-v1';
+import {sanciRouteForSlug,sanciRouteForPath,sanciPageRoute,isSanciSiteShell} from '../editor-v2/core/sanci-brand-routes.js?v=20261205-route-shell-v1';
+import {validatePublicSanciShell,activateSanciSiteShell} from '../editor-v2/core/sanci-site-shell.js?v=20261205-visual-fidelity-v1';
 import {activateTwitchChats} from '../editor-v2/core/authored-twitch-chat.js?v=20261205-public-parity-v1';
 import {activateCommunityStates} from '../editor-v2/core/authored-community-state.js?v=20261205-public-parity-v1';
 import {activateTwitchFeeds} from '../editor-v2/core/authored-twitch-feed.js?v=20261205-public-parity-v1';
@@ -7,13 +7,13 @@ import {activateLiveContent} from '../editor-v2/core/authored-live-content.js?v=
 /* Sanci9517 canonical public Page Model renderer — Editor v2 compatible. */
 import {MAX_FORM_EMAIL_LENGTH,validHttpUrlFieldValue,validPhoneFieldValue,validEmailFieldValue} from "../editor-v2/core/form-field-validation.js?v=20261203-editor-components-responsive-v2";
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth} from "../editor-v2/core/viewport-width.js?v=20261203-editor-save-workspace-v1";
-import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText } from "../editor-v2/core/canvas-engine.js?v=20261205-public-parity-v1";
+import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText } from "../editor-v2/core/canvas-engine.js?v=20261205-visual-fidelity-v1";
 import { isAllowlistedMotionStyle, motionTriggerForStyle } from "../editor-v2/core/motion-style.js?v=20261205-motion-components-v1";
 import {resolveMotionKeyframes,mountPublishedMotionKeyframes} from "../editor-v2/core/motion-keyframes.js?v=20261205-public-parity-v1";
 import {richTextTableGrid,MAX_RICH_TEXT_TABLE_CELLS,MAX_RICH_TEXT_TABLE_ROWS,MAX_RICH_TEXT_TABLE_COLUMNS} from '../editor-v2/core/richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
-import { RICH_TEXT_FONT_FAMILIES } from "../editor-v2/core/schema.js?v=20261205-public-parity-v1";
-import { resolveRichTextLinkTarget } from "../editor-v2/core/richtext-links.js?v=20261203-editor-pro-authoring-v1";
-import { LAYOUT_TYPES, isManagedLayout } from "../editor-v2/core/layout-presets.js?v=20261205-public-parity-v1";
+import { RICH_TEXT_FONT_FAMILIES } from "../editor-v2/core/schema.js?v=20261205-visual-fidelity-v1";
+import { resolveRichTextLinkTarget } from "../editor-v2/core/richtext-links.js?v=20261205-visual-fidelity-v1";
+import { LAYOUT_TYPES, isManagedLayout } from "../editor-v2/core/layout-presets.js?v=20261205-visual-fidelity-v1";
 import {isStructuredType,renderElementContent,activateStructuredContent,safeMediaUrl,safePublishedMediaUrl} from "../editor-v2/core/element-content.js?v=20261203-editor-components-responsive-v2";
 import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from "../editor-v2/core/legacy-media-source.js?v=20261203-editor-components-responsive-v2";
 import {iconById} from "../editor-v2/core/icon-options.js";
@@ -23,14 +23,14 @@ import {renderCountdownContent,activateCountdowns} from "../editor-v2/core/count
 import {renderSocialLinksHtml} from "../editor-v2/core/social-links.js";
 import {renderEmbedHtml,activateEmbeds} from "../editor-v2/core/creator-embed.js?v=20261203-integrations-tiktok-player-v1";
 import {renderCodeSnippet,activateCodeBlocks} from "../editor-v2/core/code-snippet.js";
-import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261205-public-parity-v1";
+import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261205-visual-fidelity-v1";
 import {defaultTokens,applyTokenVariables} from "../editor-v2/core/design-tokens.js";
 import {isVisibleOnDevice,collectVisibleDescendants,safeNodeChildIds} from "../editor-v2/core/visibility.js?v=20261112-safe-node-children";
-import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261205-public-parity-v1";
+import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261205-visual-fidelity-v1";
 import {currentBudapestMonday,shiftScheduleWeek,renderScheduleWeek} from "../editor-v2/core/schedule-week.js?v=20261203-empty-state";
 import {normalizeScheduleConfig} from "../editor-v2/core/schedule-schema.js";
 import {scheduleSourceKey as scheduleKey,fetchPublicSchedule,renderScheduleList} from "../editor-v2/core/domain-source.js?v=20261203-editor-components-responsive-v2";
-import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261205-public-parity-v1";
+import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261205-visual-fidelity-v1";
 import {decorateSanciShowcase} from "./sanci-showcase.js?v=20261116-home-live-artwork-v1";
 import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./sanci-native-polish.js?v=17";
 (()=>{
@@ -749,25 +749,30 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
  // snapshot is rendered by the same typed renderer as page content, and
  // becomes visible only after both regions validate and render successfully.
  let shellMotionCleanup=()=>{};
- function renderSharedSiteShell(shell,page,tokens,preview){
+ function renderSharedSiteShell(shell,page,tokens,preview,fixed=false){
   shellMotionCleanup();shellMotionCleanup=()=>{};
   for(const old of document.querySelectorAll('[data-native-sanci-shell-region]'))old.remove();
   for(const old of document.querySelectorAll('[data-sanci-shell-fallback]')){old.hidden=false;old.removeAttribute('data-sanci-shell-fallback')}
-  if(document.body.dataset.sanciShell!=='1'||!shell)return;
+  if((!fixed&&document.body.dataset.sanciShell!=='1')||!shell)return;
   const regions=validatePublicSanciShell(shell,{siteId:'site-default'});
   if(!regions||Object.keys(shell.nodes).some(id=>Object.hasOwn(page.nodes,id)))return;
-  const fallbackHeader=document.querySelector('header.site-header'),fallbackFooter=document.querySelector('footer.footer');
+  const fallbackHeader=document.querySelector(fixed?'body > header.mast.mast-v3':'header.site-header'),fallbackFooter=document.querySelector(fixed?'body > footer.footer.sanci-foot':'footer.footer');
   if(!fallbackHeader||!fallbackFooter)return;
   const prepared=[];
   try{
+   const existingIds=new Set([...document.querySelectorAll('[id]')].map(element=>element.id));
    for(const [name,id,fallback] of [['header',regions.headerId,fallbackHeader],['footer',regions.footerId,fallbackFooter]]){
     const wrapper=document.createElement(name);wrapper.dataset.nativeSanciShellRegion=name;wrapper.className='native-sanci-shell-region';
     const html=nodeHtml(shell,id,true,new Set([shell.rootId]));if(!html)return;
     wrapper.innerHTML=html;applyTokenVariables(wrapper,tokens);applyStateStyles(wrapper,shell,currentDevice);
+    // Never steal an existing page anchor (including the hidden fallback).
+    for(const element of wrapper.querySelectorAll('[id]')){if(existingIds.has(element.id))return;existingIds.add(element.id)}
+    if(name==='header'&&regions.menuId&&!activateSanciSiteShell(wrapper,shell,regions))return;
     prepared.push({wrapper,fallback});
    }
-   for(const {wrapper,fallback} of prepared){fallback.before(wrapper);fallback.hidden=true;fallback.dataset.sanciShellFallback='1';initContentInteractions(wrapper,{refresh:true});activateSanciSiteShell(wrapper,shell,regions)}
+   for(const {wrapper,fallback} of prepared){fallback.before(wrapper);fallback.hidden=true;fallback.dataset.sanciShellFallback='1';initContentInteractions(wrapper,{refresh:true})}
    const cleanups=prepared.map(({wrapper})=>mountPublishedMotionKeyframes(wrapper,shell,currentDevice));shellMotionCleanup=()=>cleanups.forEach(cleanup=>cleanup());
+   return true;
   }catch{for(const {wrapper,fallback} of prepared){wrapper.remove();fallback.hidden=false;fallback.removeAttribute('data-sanci-shell-fallback')}}
  }
  function applyNativeRouteFrame(page,route,preview){
@@ -788,6 +793,25 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
 for(const key of ['aria-label','lang']){const value=root.metadata?.a11yVersion===1?contentAttributes(root)[key]:undefined;if(value===undefined)canvas.removeAttribute(key);else canvas.setAttribute(key,value)}
 if(root.metadata?.rootStyleVersion===1||root.metadata?.editorRootVersion===1){canvas.classList.add('visual-root-authored');if(root.metadata?.stateVersion===1)canvas.classList.add('creator-state-enabled');canvas.style.cssText=style(root);canvas.dataset.nodeId=root.id;const frame=canvas.closest('.preview-frame');if(frame){frame.style.maxWidth='none';frame.style.flex='0 0 auto';frame.style.margin='0 auto';frame.parentElement.style.overflowX='auto';frame.parentElement.style.justifyContent='flex-start'}}
 const pageSignature=JSON.stringify([p.id,page]);const preservedForms=capturePublicForms(canvas,pageSignature,preview),preservedComponents=capturePublicComponents(canvas,pageSignature,preview,carouselPositions);const rendered=new Set([page.rootId]);cleanupMotionKeyframes();cleanupMotionKeyframes=()=>{};canvas.innerHTML=safeNodeChildIds(root).map(id=>nodeHtml(page,id,false,rendered)).join('')||'<div class="builder-text">Az oldalnak még nincs tartalma.</div>';restorePublicForms(canvas,preservedForms);restorePublicComponents(canvas,preservedComponents.saved);applyStateStyles(canvas,page,currentDevice);const reconcile=preservedComponents.samePage&&canvas.dataset.contentInteractions==='1';if(reconcile)initContentInteractions(canvas,{reconcile:{preservedNodeIds:new Set(preservedComponents.saved.keys()),timerSourceIds:preservedComponents.timerSourceIds}});let tokens=defaultTokens();try{const tokenUrl='/api/public/presentation'+(preview?'?preview=1':'');const tokenResponse=await fetch(tokenUrl,{cache:'no-store',credentials:'same-origin'});const tokenPayload=await tokenResponse.json();if(loadToken!==pageLoadToken)return;if(tokenResponse.ok&&tokenPayload?.data?.tokens)tokens=tokenPayload.data.tokens}catch{}applyTokenVariables(canvas,tokens);renderSharedSiteShell(shellPreview?null:p.siteShell,page,tokens,preview);if(shellPreview)activateSanciSiteShell(canvas,page,validatePublicSanciShell(page,{siteId:'site-default'}));if(!reconcile)initContentInteractions(canvas,{refresh:true});activateStructuredContent(canvas);activateCountdowns(canvas);activateEmbeds(canvas);activateCodeBlocks(canvas);activatePublicForms(canvas,{preview});activateLiveContent(canvas,{slug:p.slug||slug,preview});activateTwitchFeeds(canvas,{preview,enabled:document.body.dataset.sanciShell==='1'});activateTwitchChats(canvas,{preview});activateCommunityStates(canvas,{preview,enabled:document.body.dataset.sanciShell==='1'});decorateSanciShowcase(canvas,page,{slug,enabled:isSanciShowcase});decorateSanciNative(canvas,page,{slug,enabled:!preview&&document.body.dataset.sanciShell==='1'});cleanupMotionKeyframes=mountPublishedMotionKeyframes(canvas,page,currentDevice);}catch(e){if(loadToken!==pageLoadToken)return;document.body.classList.remove('sanci-native-route','sanci-shell-preview');const errorHero=document.querySelector('.content-hero'),errorBack=document.querySelector('.content-back');if(errorHero)errorHero.hidden=false;if(errorBack)errorBack.hidden=false;renderSharedSiteShell(null,{},defaultTokens(),preview);cleanupMotionKeyframes();cleanupMotionKeyframes=()=>{};desc.textContent='';lastRenderedFormPage=null;lastRenderedComponentPage=null;componentStateByNode.clear();if(preview){title.textContent='Az előnézet nem érhető el';const messages={409:'A piszkozat időközben megváltozott. Nyisd meg újra az előnézetet a szerkesztőből.',401:'A munkamenet lejárt. Jelentkezz be újra.',403:'Nincs jogosultságod az előnézethez.',404:'Az oldal hiányzik vagy át lett nevezve. Nyisd meg újra az előnézetet a szerkesztőből.'};canvas.innerHTML='<div class="content-error"><h1>Az előnézet nem érhető el</h1><p></p></div>';canvas.querySelector('.content-error p').textContent=messages[previewStatus]||'Az előnézet nem tölthető be. Próbáld újra a szerkesztőből.'}else{title.textContent='Az oldal nem található';canvas.innerHTML='<div class="content-error"><h1>404</h1><p>Ez az oldal nem létezik, vagy nincs publikálva.</p></div>'}}}
+ // The fixed edition never enters the native page loader, preview setup or
+ // provider activation. It owns only the two shared, published chrome regions.
+ const staticSnapshot=document.getElementById('sanci-static-shell-snapshot');
+ if(staticSnapshot){
+  const route=sanciRouteForPath(location.pathname),marker=route?.path==='/'?'home':route?.path.slice(1,-1);
+  if(previewMedia||!route||staticSnapshot.tagName!=='SCRIPT'||staticSnapshot.type!=='application/json'||staticSnapshot.dataset.sanciRoute!==route.path||document.body.dataset.page!==marker||document.getElementById('content-canvas')||staticSnapshot.textContent.length>1080000)return;
+  let snapshot;try{snapshot=JSON.parse(staticSnapshot.textContent);if(!validatePublicSanciShell(snapshot,{siteId:'site-default'}))return}catch{return}
+  ensureStyle();let tokens=defaultTokens();
+  const render=()=>renderSharedSiteShell(snapshot,{nodes:{}},tokens,false,true);
+  if(!render())return;
+  // The same published token source as native pages, no draft query and no
+  // page/provider fetch. Update variables in place so open menus are preserved.
+  fetch('/api/public/presentation',{cache:'no-store',credentials:'same-origin'}).then(async response=>{
+   if(!response.ok)return;const payload=await response.json();if(!payload?.data?.tokens)return;tokens=payload.data.tokens;
+   for(const region of document.querySelectorAll('body > [data-native-sanci-shell-region]'))applyTokenVariables(region,tokens);
+  }).catch(()=>{});
+  window.addEventListener('resize',()=>{const next=deviceForViewportWidth(window.innerWidth);if(next!==currentDevice){currentDevice=next;render()}});
+  return;
+ }
  if(new URL(location.href).searchParams.get('preview')!=='1')window.addEventListener('resize',()=>{const next=deviceForViewportWidth(window.innerWidth);if(next!==currentDevice){const carouselPositions=captureCarouselPositions(document.getElementById('content-canvas'));currentDevice=next;loadPage(carouselPositions)}});
 if(reducedMotionQuery){const updateVideoPlayback=()=>applyReducedMotionVideoPlayback(document.getElementById('content-canvas'),{reducedMotion:prefersReducedMotion()});if(typeof reducedMotionQuery.addEventListener==='function')reducedMotionQuery.addEventListener('change',updateVideoPlayback);else reducedMotionQuery.addListener?.(updateVideoPlayback)}
  ensureStyle();if(!setupPreview())loadPage();

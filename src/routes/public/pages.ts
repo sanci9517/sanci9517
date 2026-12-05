@@ -1,5 +1,5 @@
 import {SANCI_SITE_SHELL_SLUG,sanciPageRoute} from '../../../public/editor-v2/core/sanci-brand-routes.js';
-import {validatePublicSanciShell} from '../../../public/editor-v2/core/sanci-site-shell.js';
+import {publishedSanciShellSnapshot} from './sanci-brand';
 import { error, ok } from "../../core/response";
 import { getAuthenticatedUser, hasRole } from "../../core/auth/require-auth";
 import { normalizeEditorDocument } from "../../core/page-model";
@@ -25,13 +25,7 @@ function mapPage(row:PageRow,useDraft=false){const raw=parse(useDraft?row.conten
 // requests its common shell. Never read or fall back to content_json (draft).
 async function publishedSiteShell(env:Env,siteId:string,slug:string){
  if(siteId!==DEFAULT_SITE_ID||slug===SANCI_SITE_SHELL_SLUG)return null;
- try{
-  const row=await env.DB.prepare('SELECT id,published_slug AS slug,published_title AS title,published_description AS description,published_slug,published_title,published_description,published_content_json,published_content_json AS content_json,sort_order,updated_at,published_at FROM pages WHERE site_id=? AND published_slug=? AND archived_at IS NULL AND is_published=1 LIMIT 1').bind(siteId,SANCI_SITE_SHELL_SLUG).first<PageRow>();
-  if(!row||row.published_slug!==SANCI_SITE_SHELL_SLUG||typeof row.published_content_json!=='string'||new TextEncoder().encode(row.published_content_json).length>180000)return null;
-  const raw=parse(row.published_content_json);if(raw?.type!=='sanci-page-document'||raw.schemaVersion!==1||raw.siteId!==siteId)return null;
-  const shell=mapPage(row,false);
-  return shell&&shell.slug===SANCI_SITE_SHELL_SLUG&&validatePublicSanciShell(shell.content,{siteId})?shell.content:null;
- }catch{return null}
+ return publishedSanciShellSnapshot(env,siteId);
 }
 export async function publicPagesRoute(request:Request,env:Env,siteId=getCanonicalSiteContext().siteId):Promise<Response>{
  const url=new URL(request.url),slug=url.searchParams.get('slug')?.trim().toLowerCase()||'',explicitPreview=isDraftPreviewRequested(url);const finish=explicitPreview?withDraftPreviewHeaders:noStore;

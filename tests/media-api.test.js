@@ -625,7 +625,8 @@ test("publication and public media delivery reject assets used in a different me
   {id:"root",type:"root",metadata:{rootStyleVersion:1},style:{backgroundAssetId:image.id},children:[]},
   {id:"card",type:"card",metadata:{cardContentVersion:1},props:{cardContent:{version:1,title:"Card",description:"",variant:"solid",imageSrc:"",imageAssetId:image.id,imageAlt:"Cover",actionLabel:"",actionHref:"",newWindow:false}}},
   {id:"video-poster",type:"video",metadata:{contentVersion:1},props:{src:"https://example.test/clip.webm",posterAssetId:image.id}},
-  {id:"gallery",type:"gallery",metadata:{contentVersion:1},props:{items:[{assetId:image.id,alt:"Cover",caption:""}]}}
+  {id:"gallery",type:"gallery",metadata:{contentVersion:1},props:{items:[{assetId:image.id,alt:"Cover",caption:""}]}},
+  {id:"disclosure",type:"dropdown",metadata:{contentVersion:1},props:{items:[{title:"Details",assetId:image.id,alt:"Cover"}]}}
  ];
  for(const node of valid)assert.equal(await validatePublicationAssets(f.env.DB,"site-default",documentFor(node)),null,`${node.type} accepts its matching media type`);
  const card={id:"card",type:"card",metadata:{cardContentVersion:1},props:{cardContent:{version:1,title:"Card",description:"",variant:"solid",imageSrc:"",imageAssetId:audio.id,imageAlt:"Cover",actionLabel:"",actionHref:"",newWindow:false}}};
@@ -635,7 +636,8 @@ test("publication and public media delivery reject assets used in a different me
  const background={id:"root",type:"root",metadata:{rootStyleVersion:1},style:{backgroundAssetId:video.id},children:[]};
  const poster={id:"video-node",type:"video",metadata:{contentVersion:1},props:{src:"https://example.test/clip.webm",posterAssetId:audio.id}};
  const gallery={id:"gallery",type:"gallery",metadata:{contentVersion:1},props:{items:[{assetId:video.id,alt:"Clip",caption:""}]}};
- for(const [label,node] of [["image element",wrongImage],["video element",wrongVideo],["audio element",wrongAudio],["card image",card],["page background",background],["video poster",poster],["gallery item",gallery]]){
+ const disclosure={id:"disclosure",type:"accordion",metadata:{contentVersion:1},props:{items:[{title:"Details",assetId:video.id,alt:"Clip"}]}};
+ for(const [label,node] of [["image element",wrongImage],["video element",wrongVideo],["audio element",wrongAudio],["card image",card],["page background",background],["video poster",poster],["gallery item",gallery],["disclosure image",disclosure]]){
   assert.equal(await validatePublicationAssets(f.env.DB,"site-default",documentFor(node)),"MEDIA_NOT_FOUND",`${label} rejects MIME incompatible with its role`);
  }
 
@@ -644,7 +646,7 @@ test("publication and public media delivery reject assets used in a different me
   ["page background",documentFor(background),video],
   ["Card image",documentFor(card),audio],
   ["video poster",documentFor(poster),audio],
-  ["gallery image",documentFor(gallery),video]
+  ["gallery image",documentFor(gallery),video],["disclosure image",documentFor(disclosure),video]
  ]){
   page(document);
   assert.equal((await publishedMediaRoute(new Request("https://example.test/media/"+asset.id),f.env,"site-default",asset.id)).status,404,`${label} cannot publish another media kind`);
@@ -1226,6 +1228,13 @@ test("site-scoped search, safe alt metadata and published-only delivery",async t
   assert.equal((await media()).status,200,"an authored gallery image remains available");
   publish(tree({gallery:{...gallery,props:{items:[...Array.from({length:40},()=>({alt:"Other"})),{assetId:asset.id}]}}}));
   assert.equal((await media()).status,404,"gallery items past the rendered 40-item limit stay private");
+  for(const type of ["accordion","dropdown"]){
+    const disclosure={type,metadata:{contentVersion:1},props:{items:[{title:"Details",assetId:asset.id,alt:"Portrait"}]}};
+    publish(tree({disclosure}));assert.equal((await media()).status,200,type+" image is published");
+    publish(tree({disclosure:{...disclosure,props:{items:[{title:"Details",src:"/media/"+asset.id,alt:"Portrait"}]}}}));assert.equal((await media()).status,200,type+" public URL image is published");
+    publish(tree({disclosure:{...disclosure,metadata:{}}}));assert.equal((await media()).status,404,type+" legacy repeater cannot expose media");
+    publish(tree({disclosure:{...disclosure,props:{items:[...Array.from({length:40},()=>({title:"Other"})),disclosure.props.items[0]]}}}));assert.equal((await media()).status,404,type+" out-of-range image stays private");
+  }
   publish(tree({section:{responsive:{desktop:{backgroundAssetId:"wrong"}}}}));
   assert.equal((await media()).status,404,"a stale background reference cannot expose the image");
   const cardNode={type:"card",metadata:{cardContentVersion:1},props:{cardContent:{version:1,title:"Alkotó",description:"",variant:"solid",imageSrc:"",imageAssetId:asset.id,imageAlt:"Portrait",actionLabel:"",actionHref:"",newWindow:false}}};

@@ -6,7 +6,7 @@
  * colors, styles and node implementation are original, with no imported HTML,
  * Bootstrap runtime, remote assets, or executable snippets.
  */
-import { SCHEMA_VERSION } from '../schema.js?v=20261205-public-parity-v1';
+import { SCHEMA_VERSION } from '../schema.js?v=20261205-visual-fidelity-v1';
 
 export const DETACHED_BLOCK_VERSION = 1;
 

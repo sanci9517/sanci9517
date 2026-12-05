@@ -1,5 +1,5 @@
-import { NODE_TYPES } from './schema.js?v=20261205-public-parity-v1';
-import { normalizeInspectorValue } from './property-values.js?v=20261205-public-parity-v1';
+import { NODE_TYPES } from './schema.js?v=20261205-visual-fidelity-v1';
+import { normalizeInspectorValue } from './property-values.js?v=20261205-visual-fidelity-v1';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
 import { LAYOUT_TYPES, GRID_TRACK_LIMIT, gridTrackList, GRID_FLOW_TRACKS, GRID_SIDEBAR_TRACKS } from './layout-types.js?v=20261203-editor-functional-batch-v1';
 import { MOTION_STYLE_OPTIONS, MOTION_STYLE_LABELS, MOTION_TRIGGER_OPTIONS } from './motion-style.js?v=20261205-motion-components-v1';
@@ -9,7 +9,7 @@ import { MOTION_STYLE_OPTIONS, MOTION_STYLE_LABELS, MOTION_TRIGGER_OPTIONS } fro
 const nonRootNodeTypes = Object.freeze(Object.values(NODE_TYPES).filter(type=>type!==NODE_TYPES.ROOT));
 
 const range = (start,end) => Array.from({length:end-start+1},(_,index)=>start+index);
-const gridColumnChoices=[['1 oszlop','1fr'],['Tartalom és oldalsáv',GRID_SIDEBAR_TRACKS.right],['Oldalsáv és tartalom',GRID_SIDEBAR_TRACKS.left],...range(2,GRID_TRACK_LIMIT).map(n=>[`${n} oszlop`,gridTrackList(n)]),['Automatikus · minimum 160 px',GRID_FLOW_TRACKS.compact],['Automatikus · minimum 240 px',GRID_FLOW_TRACKS.spacious]];
+const gridColumnChoices=[['1 oszlop','1fr'],['Egy rugalmas oszlop','minmax(0, 1fr)'],['SANCI · 45 / 55','minmax(0, 0.92fr) minmax(0, 1.08fr)'],['SANCI · 46 / 54','minmax(0, 1.05fr) minmax(0, 1.25fr)'],['SANCI · 51 / 49','minmax(0, 1.05fr) minmax(0, 1fr)'],['SANCI · 55 / 45','minmax(0, 1fr) minmax(0, 0.82fr)'],['SANCI · 38 / 62','minmax(0, 1fr) minmax(0, 1.65fr)'],['SANCI · 37 / 63','minmax(0, 0.73fr) minmax(0, 1.27fr)'],['SANCI · 67 / 33','minmax(0, 1.65fr) minmax(0, 0.8fr)'],['SANCI · 62 / 38','minmax(0, 1.65fr) minmax(0, 1fr)'],['SANCI · 60 / 40','minmax(0, 1.48fr) minmax(0, 1fr)'],['SANCI · 50 / 50','minmax(0, 1fr) minmax(0, 1fr)'],['Tartalom és oldalsáv',GRID_SIDEBAR_TRACKS.right],['Oldalsáv és tartalom',GRID_SIDEBAR_TRACKS.left],...range(2,GRID_TRACK_LIMIT).map(n=>[`${n} oszlop`,gridTrackList(n)]),['Automatikus · minimum 160 px',GRID_FLOW_TRACKS.compact],['Automatikus · minimum 240 px',GRID_FLOW_TRACKS.spacious]];
 const gridRowChoices=[['Automatikus','auto'],['Egy sor','1fr'],...range(2,GRID_TRACK_LIMIT).map(n=>[`${n} sor`,gridTrackList(n)])];
 const placementChoices=(kind)=>[['Automatikus','auto'],...range(1,GRID_TRACK_LIMIT).map(n=>[`${n}. ${kind}`,String(n)]),...range(2,GRID_TRACK_LIMIT).map(n=>[`${n} ${kind} ${kind==='oszlop'?'széles':'magas'}`,`auto / span ${n}`]),[kind==='oszlop'?'Teljes sor':'Teljes oszlop','1 / -1']];
 const gridColumnPlacementChoices=placementChoices('oszlop'),gridRowPlacementChoices=placementChoices('sor');
@@ -157,7 +157,7 @@ const presets = Object.freeze({
   'layout.display': [['Blokk','block'],['Egymás mellé','flex'],['Rács','grid']],
   'layout.overflow': [['Látható','visible'],['Levágás','hidden'],['Görgethető','auto']],
   'typography.fontSize': [['Apró · 12','12px'],['Kicsi · 14','14px'],['Törzs · 16','16px'],['Kiemelt · 20','20px'],['Alcím · 24','24px'],['Címsor · 32','32px'],['Nagy · 48','48px'],['Hero · 64','64px'],['Folyékony törzs','clamp(1rem, calc(0.9rem + 0.4vw), 1.25rem)'],['Folyékony Hero','clamp(2rem, calc(1rem + 3vw), 4rem)']],
-  'typography.fontFamily': [['Rendszer','system-ui'],['Arial','Arial'],['Georgia','Georgia'],['Verdana','Verdana'],['Monospace','monospace']],
+  'typography.fontFamily': [['Rendszer','system-ui'],['SANCI · Inter','Inter'],['SANCI · Bricolage Grotesque','Bricolage Grotesque'],['Arial','Arial'],['Georgia','Georgia'],['Verdana','Verdana'],['Monospace','monospace']],
   'typography.fontWeight': [['Vékony · 300','300'],['Normál · 400','400'],['Közepes · 500','500'],['Félkövér · 600','600'],['Erős · 700','700'],['Extra · 800','800'],['Fekete · 900','900']],
   'typography.lineHeight': [['Szoros · 1.1','1.1'],['Cím · 1.25','1.25'],['Kompakt · 1.4','1.4'],['Kényelmes · 1.5','1.5'],['Laza · 1.75','1.75'],['Dupla · 2','2']],
   'typography.letterSpacing': [['Szoros · -0.5','-0.5px'],['Normál · 0','0'],['Nyitott · 0.5','0.5px'],['Tág · 1','1px']],

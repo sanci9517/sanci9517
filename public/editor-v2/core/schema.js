@@ -171,7 +171,7 @@ export const RICH_TEXT_MARKS = Object.freeze(new Set([
 // the editable DOM and the public renderer. These include common Office fonts.
 export const RICH_TEXT_FONT_FAMILIES = Object.freeze([
   'Arial', 'Aptos', 'Calibri', 'Cambria', 'Georgia', 'Tahoma', 'Trebuchet MS',
-  'Verdana', 'Times New Roman', 'Courier New', 'system-ui', 'serif', 'sans-serif', 'monospace'
+  'Verdana', 'Times New Roman', 'Courier New', 'system-ui', 'serif', 'sans-serif', 'monospace', 'Inter', 'Bricolage Grotesque'
 ]);
 
 export function createEmptyRichText() {
