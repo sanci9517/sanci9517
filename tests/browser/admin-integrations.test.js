@@ -241,17 +241,27 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.ok(dialogs.some(message => /teljes heti ismétlődő sorozatra hat/u.test(message)), "editing a recurring Twitch segment requires acknowledgement");
   const schedulePatch = await page.evaluate(() => window.__scheduleWrites.find(item => item.method === "PATCH"));
   assert.equal(schedulePatch.request.categoryId, "12345", "the Admin can edit the scheduled category without broadening the Twitch scope");
+  // The recurring PATCH refresh replaces all row inputs. Wait for the new
+  // snapshot and enabled controls before filling the one-off edit, so the
+  // input is not discarded by that in-flight refresh.
+  await page.getByText("Heti stream frissítve", { exact: true }).waitFor();
   const oneOffRow = page.locator("article.schedule-segment").filter({ hasText: "Egyedi adás" });
-  await oneOffRow.getByRole("textbox", { name: "Menetrend új kezdési időpontja" }).fill(futureTime);
-  await oneOffRow.getByRole("button", { name: "Menetrend elem mentése" }).click();
+  const oneOffSave = oneOffRow.getByRole("button", { name: "Menetrend elem mentése" });
+  await oneOffSave.and(page.locator("button:enabled")).waitFor();
+  const oneOffInput = oneOffRow.getByRole("textbox", { name: "Menetrend új kezdési időpontja" });
+  const newTime = await page.evaluate(current => { const date = new Date(Math.max(Date.now() + 72 * 60 * 60 * 1000, new Date(current).getTime() + 24 * 60 * 60 * 1000)); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); }, await oneOffInput.inputValue());
+  await oneOffInput.fill(newTime);
+  assert.equal(await oneOffInput.inputValue(), newTime);
+  await oneOffSave.click();
   const reschedule = await page.evaluate(() => window.__scheduleWrites.filter(item => item.method === "PATCH").at(-1));
   assert.equal(reschedule.request.segmentId, "once-456");
-  assert.equal(reschedule.request.startAt, new Date(futureTime).toISOString());
+  assert.equal(reschedule.request.startAt, await page.evaluate(value => new Date(value).toISOString(), newTime));
   assert.ok(reschedule.request.timezone, "the one-off reschedule sends the browser's IANA timezone");
   await page.getByRole("button", { name: "Következő heti alkalom lemondása" }).first().click();
   const cancel = await page.evaluate(() => window.__scheduleWrites.filter(item => item.method === "PATCH").at(-1));
   assert.deepEqual(cancel.request, { segmentId: "weekly-123", isCanceled: true, confirmNextOccurrenceCancellation: true });
   assert.ok(dialogs.some(message => /következő esedékes alkalmat mondja le/u.test(message)), "the UI explains Twitch's recurring-occurrence behavior before cancellation");
+  await page.getByText("A Twitch-menetrend alkalmat lemondtuk.", { exact: true }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Következő heti alkalom lemondása" }).first().isDisabled(), true,
     "a canceled schedule occurrence stays unavailable after the mutation refreshes the button states");
   await page.getByRole("button", { name: "További Twitch-menetrend betöltése" }).click();

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205035407-6cadb17b",
+  "task": "77.44.7.D-MOTION-COMPONENTS",
+  "trigger": "manual",
+  "started_at": "2026-12-05T03:54:07.757Z",
+  "finished_at": "2026-12-05T04:10:00.065Z",
+  "wall_seconds": 952,
+  "paused_seconds": 0,
+  "measured_seconds": 952,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Motion Studio, batch animation, 26 state properties and independent component alternatives deployed; full editor remains open.",
+  "evidence": [
+    "docs/evidence/editor-motion-components-2026-12-05.md"
+  ],
+  "checks": "449 editor units PASS; 25 Chromium PASS; 49 live source checks PASS; hosted Editor Core integration fixture FAIL, corrected local 4/4; manual deferred",
+  "started_revision": "4b83a43c69787e3a5c73bb9440c90b3735a80107",
+  "finished_revision": "b9ea2f4d9b78146eb8cfd212f4bf25e3ccf8fe35",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
