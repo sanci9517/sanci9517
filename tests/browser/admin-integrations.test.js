@@ -253,11 +253,11 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByRole('heading', { level: 3, name: 'Tiltott kifejezések' }).waitFor();
   await page.locator('.blocked-term-entry').first().waitFor();
   assert.equal(await page.locator('.blocked-term-entry img').count(), 0, 'blocked phrases are rendered as text, never HTML');
-  await page.getByLabel('Tiltott kifejezés').fill('*ab');
+  await page.getByRole('textbox', { name: 'Tiltott kifejezés' }).fill('*ab');
   await page.getByRole('button', { name: 'Kifejezés hozzáadása' }).click();
   await page.getByText(/legalább 3 másik karakter/u).waitFor();
   assert.equal(await page.evaluate(() => window.__blockedTermCalls.some(call => call.method === 'POST')), false, 'invalid Twitch wildcard terms are stopped before network submission');
-  await page.getByLabel('Tiltott kifejezés').fill('safe phrase');
+  await page.getByRole('textbox', { name: 'Tiltott kifejezés' }).fill('safe phrase');
   await page.getByRole('button', { name: 'Kifejezés hozzáadása' }).click();
   await page.waitForFunction(() => window.__blockedTermCalls.some(call => call.method === 'POST'));
   assert.deepEqual(await page.evaluate(() => window.__blockedTermCalls.find(call => call.method === 'POST').body), { text: 'safe phrase', confirmed: true });
@@ -892,7 +892,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.locator('.twitch-blocked-terms').waitFor();
   await page.locator('.blocked-term-entry').first().waitFor();
   assert.equal(await page.locator('.blocked-term-entry img').count(), 0, 'blocked phrases are rendered as text, never HTML');
-  await page.getByLabel('Tiltott kifejezés').fill('safe phrase');
+  await page.getByRole('textbox', { name: 'Tiltott kifejezés' }).fill('safe phrase');
   await page.getByRole('button', { name: 'Kifejezés hozzáadása' }).click();
   await page.waitForFunction(() => window.__blockedTermCalls.some(call => call.method === 'POST'));
   assert.deepEqual(await page.evaluate(() => window.__blockedTermCalls.find(call => call.method === 'POST').body), { text: 'safe phrase', confirmed: true });
@@ -919,7 +919,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.locator('.twitch-blocked-terms').waitFor();
   await page.locator('.blocked-term-entry').first().waitFor();
   assert.equal(await page.locator('.blocked-term-entry img').count(), 0, 'blocked phrases are rendered as text, never HTML');
-  await page.getByLabel('Tiltott kifejezés').fill('safe phrase');
+  await page.getByRole('textbox', { name: 'Tiltott kifejezés' }).fill('safe phrase');
   await page.getByRole('button', { name: 'Kifejezés hozzáadása' }).click();
   await page.waitForFunction(() => window.__blockedTermCalls.some(call => call.method === 'POST'));
   assert.deepEqual(await page.evaluate(() => window.__blockedTermCalls.find(call => call.method === 'POST').body), { text: 'safe phrase', confirmed: true });
