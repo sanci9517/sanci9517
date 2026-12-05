@@ -717,6 +717,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(dialogs.at(-1), "Biztosan alkalmazod a(z) végleges chattiltás műveletet a 9002 Twitch-felhasználóra?");
   assert.deepEqual(await page.evaluate(() => window.__moderationCalls.find(call => call.method === "POST").body), { action: "ban", ban: { userId: "9002", duration: null, reason: "moderation rule" }, confirmed: true });
   await page.getByLabel("Művelet").selectOption("timeout");
+  assert.equal(await page.getByLabel("Timeout hossza másodpercben (1–1 209 600)").isEnabled(), true, "selecting timeout enables its required duration field");
   await page.getByLabel("Timeout hossza másodpercben (1–1 209 600)").fill("300");
   await page.getByRole("button", { name: "Tiltás alkalmazása" }).click();
   await page.waitForFunction(() => window.__moderationCalls.filter(call => call.method === "POST").length === 2);

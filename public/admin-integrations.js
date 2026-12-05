@@ -513,7 +513,6 @@
     modeLabel.append(mode);
     const durationLabel = element("label", "broadcast-label", "Timeout hossza másodpercben (1–1 209 600)");
     const duration = element("input", "broadcast-title"); duration.type = "number"; duration.min = "1"; duration.max = "1209600"; duration.step = "1"; duration.value = "600"; duration.required = true; duration.disabled = !canManage; durationLabel.append(duration);
-    mode.addEventListener("change", () => { durationLabel.hidden = mode.value !== "timeout"; duration.required = mode.value === "timeout"; });
     const reasonLabel = element("label", "broadcast-label", "Indok (opcionális, legfeljebb 500 karakter)");
     const reason = element("textarea", "broadcast-tags"); reason.rows = 3; reason.maxLength = 500; reason.disabled = !canManage; reasonLabel.append(reason);
     const submit = element("button", "action danger", "Tiltás alkalmazása"); submit.type = "submit"; submit.disabled = !canManage;
@@ -528,6 +527,7 @@
 
     let cursor = null, loading = false, writing = false, uncertain = false;
     const writeControls = () => { reload.disabled = loading; more.disabled = loading || writing; submit.disabled = !canManage || loading || writing || uncertain; userId.disabled = !canManage || loading || writing || uncertain; mode.disabled = !canManage || loading || writing || uncertain; duration.disabled = !canManage || loading || writing || uncertain || mode.value !== "timeout"; reason.disabled = !canManage || loading || writing || uncertain; };
+    mode.addEventListener("change", () => { durationLabel.hidden = mode.value !== "timeout"; duration.required = mode.value === "timeout"; writeControls(); });
     const loadPage = async (append = false) => {
       if (loading || writing) return;
       loading = true; reload.disabled = true; more.disabled = true; status.textContent = "A Twitch tiltáslista lekérése…";
