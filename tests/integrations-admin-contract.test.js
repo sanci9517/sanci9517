@@ -21,7 +21,7 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(worker, /"\/admin-integrations\.html"/);
   assert.match(worker, /pathname === "\/api\/integrations"/);
   assert.match(worker, /twitch\|youtube\|tiktok/);
-  assert.match(worker, /connect\|callback\|connection\|validation\|disconnect\|insights\|broadcast\|categories\|markers\|clips\|vod-clips\|schedule\|schedule-vacation\|polls\|predictions\|channel-points\|chat-settings\|chatters\|chat-message\|moderation-bans\|channel-roles/);
+  assert.match(worker, /connect\|callback\|connection\|validation\|disconnect\|insights\|broadcast\|categories\|markers\|clips\|vod-clips\|schedule\|schedule-vacation\|polls\|predictions\|channel-points\|chat-settings\|chatters\|chat-message\|moderation-bans\|moderation-controls\|channel-roles/);
   assert.match(gate, /pathname === "\/admin\/integrations" \|\| pathname === "\/admin\/twitch"\) return "admin"/);
   assert.match(gate, /pathname === "\/admin\/integrations" \|\| pathname === "\/admin\/twitch"\) return "admin"/);
   assert.match(gate, /pathname === "\/api\/integrations" \|\| pathname\.startsWith\("\/api\/integrations\/"\)\) return "admin"/);
@@ -80,6 +80,10 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(route, /TWITCH_MODERATION_READ_SCOPE/);
   assert.match(route, /integration\.twitch\.moderation\.ban_requested/);
   assert.match(worker, /moderation-bans/);
+  assert.match(worker, /moderation-controls/);
+  assert.match(ui, /Shield Mode aktiválása/);
+  assert.match(ui, /AutoMod beállítások mentése/);
+  assert.match(ui, /Figyelmeztetés küldése/);
   assert.match(route, /"integration\.twitch\.chat_message\.send_requested"/);
   assert.match(route, /TWITCH_CHAT_WRITE_SCOPE/);
   assert.match(route, /TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED/);
@@ -152,9 +156,9 @@ test("the integrations center is a protected admin entry with all provider actio
 });
 
 test("the admin surface discloses requested and granted scopes without rendering or requesting token values", () => {
-  assert.match(page, /<link rel="stylesheet" href="\/admin-integrations\.css\?v=20261205-twitch-moderation-1">/,
+  assert.match(page, /<link rel="stylesheet" href="\/admin-integrations\.css\?v=20261205-twitch-moderation-controls-1">/,
     "the moderation panel must bypass the prior stylesheet cache key");
-  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261205-twitch-role-management-1" defer><\/script>/,
+  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261205-twitch-moderation-controls-1" defer><\/script>/,
     "the moderation panel must bypass the prior Admin script cache key");
   assert.match(page, /id="providerTabs" class="provider-tabs" role="tablist" aria-label="Platformintegrációk"/);
   assert.match(ui, /setAttribute\("aria-selected", String\(selected\)\)/);
@@ -175,7 +179,12 @@ test("the admin surface discloses requested and granted scopes without rendering
   assert.match(ui, /window\.confirm\(`Törlöd a Twitch/u);
   assert.match(ui, /Ne küldd el újra/u);
   assert.match(ui, /nyertesként kijelölése/);
-  assert.match(ui, /szavazási, előrejelzési, csatornapont-jutalom, klipkészítési/);
+  assert.match(ui, /szavazási, előrejelzési, csatornapont-jutalom-, klipkészítési/);
+  assert.match(ui, /moderator:read:automod_settings/);
+  assert.match(ui, /moderator:manage:automod_settings/);
+  assert.match(ui, /moderator:read:shield_mode/);
+  assert.match(ui, /moderator:manage:shield_mode/);
+  assert.match(ui, /moderator:manage:warnings/);
   for (const id of ["twitch", "youtube", "tiktok"]) assert.match(page, new RegExp(`id="${id}Redirect"`));
   assert.match(page, /TWITCH_CLIENT_SECRET/);
   assert.match(page, /YOUTUBE_CLIENT_SECRET/);

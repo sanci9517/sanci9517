@@ -27,6 +27,7 @@ test("the integrations admin center scopes actions, status and provider errors w
     window.__chatMessageCalls = [];
     window.__chatMessageUnconfirmed = false;
     window.__moderationCalls = [];
+    window.__moderationControlCalls = [];
     window.__channelRoleCalls = [];
     window.__chatSettings = { emoteMode: false, followerMode: true, followerModeDuration: 0, subscriberMode: false, slowMode: true, slowModeWaitTime: 30, uniqueChatMode: false, nonModeratorChatDelay: true, nonModeratorChatDelayDuration: 4 };
     window.__pointReward = { id: '1a2b3c4d-1234-5678-9abc-123456789abc', title: 'Hydrate', cost: 1000, prompt: '', backgroundColor: '#9147FF', enabled: true, userInputRequired: false, maxPerStreamEnabled: false, maxPerStream: 0, maxPerUserPerStreamEnabled: false, maxPerUserPerStream: 0, globalCooldownEnabled: false, globalCooldownSeconds: 0, paused: false, skipRequestQueue: false, manageable: true, inStock: true, redemptionsRedeemedCurrentStream: 1, cooldownExpiresAt: null };
@@ -58,9 +59,9 @@ test("the integrations admin center scopes actions, status and provider errors w
       window.__integrationCalls.push({ method: init.method || 'GET', path: url.pathname, query: url.search, origin: init.headers?.Origin || init.headers?.origin || null, body: init.body || null });
       const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
       if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
-        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals", "moderation:read", "moderator:manage:banned_users", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], connection: {
+        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals", "moderation:read", "moderator:manage:banned_users", "moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], connection: {
           connected: true, status: "connected", account: { id: "channel", name: "<img src=x onerror=alert(1)>" },
-          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "user:write:chat", "moderator:read:chat_settings", "moderator:manage:chat_settings", "moderation:read", "moderator:manage:banned_users", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
+          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "user:write:chat", "moderator:read:chat_settings", "moderator:manage:chat_settings", "moderation:read", "moderator:manage:banned_users", "moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
@@ -85,6 +86,12 @@ test("the integrations admin center scopes actions, status and provider errors w
       if (url.pathname === '/api/integrations/twitch/moderation-bans' && init.method === 'POST') {
         window.__moderationCalls.push({ method: 'POST', query: url.search, body: JSON.parse(init.body), origin: init.headers?.Origin || null });
         return json({ ok: true, data: { ban: { userId: '9002', createdAt: '2026-12-05T08:00:00Z', endTime: null } } });
+      }
+      if (url.pathname === '/api/integrations/twitch/moderation-controls' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { automod: { overallLevel: 2, categories: { aggression: 1, bullying: 2, disability: 2, misogyny: 2, race_ethnicity_or_religion: 2, sex_based_terms: 2, sexuality_sex_or_gender: 2, swearing: 1 } }, shield: { active: false, lastActivatedAt: null } } });
+      if (url.pathname === '/api/integrations/twitch/moderation-controls' && init.method === 'POST') {
+        const request = JSON.parse(init.body); window.__moderationControlCalls.push({ request, origin: init.headers?.Origin || null });
+        if (request.action === 'shield-mode') return json({ ok: true, data: { updated: true, active: request.active } });
+        return json({ ok: true, data: request.action === 'warn' ? { warned: true } : { updated: true } });
       }
       if (url.pathname === '/api/integrations/twitch/channel-roles') {
         const method = init.method || 'GET';
@@ -199,6 +206,10 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.addScriptTag({ path: jsPath });
   await page.getByRole("heading", { level: 1, name: "Integrációk" }).waitFor();
   const providerTabs = page.locator("#providerTabs [role=tab]");
+  await page.waitForFunction(() => document.querySelectorAll("#providerTabs [role=tab]").length === 3, null, { timeout: 5000 }).catch(async cause => {
+    const state = await page.evaluate(() => ({ status: document.querySelector("#overviewStatus")?.textContent, calls: window.__integrationCalls?.map(call => call.path), cards: document.querySelectorAll("#providers > *").length }));
+    throw new Error(`Provider bootstrap did not render all tabs: ${JSON.stringify(state)}; ${cause.message}`);
+  });
   assert.equal(await providerTabs.count(), 3, "all three providers are switchable in one integrations center");
   const moduleTabs = page.locator(".twitch-module-tabs [role=tab]");
   assert.equal(await moduleTabs.count(), 11, "Twitch capabilities are organized in focused admin modules");
@@ -707,10 +718,31 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.locator(".setup").isHidden(), true, "the Twitch module does not repeat the multi-provider credential directory");
   assert.equal(await page.locator("#providers [role=tab]").count(), 11, "the dedicated route provides all Twitch module tabs");
   assert.equal(await page.locator("#twitch-module-moderation-tab").getAttribute("aria-selected"), "true", "a deep link opens the requested module");
+  await page.locator(".twitch-moderation-controls").waitFor();
+  await page.getByLabel("AutoMod szint (0–4)").selectOption("3");
+  await page.getByRole("button", { name: "AutoMod beállítások mentése" }).click();
+  await page.waitForFunction(() => window.__moderationControlCalls.some(call => call.request.action === "automod-settings"));
+  assert.deepEqual(await page.evaluate(() => window.__moderationControlCalls.find(call => call.request.action === "automod-settings").request.settings), { overallLevel: 3 });
+  assert.equal(await page.evaluate(() => window.__moderationControlCalls.at(-1).origin), await page.evaluate(() => location.origin));
+  await page.getByLabel("AutoMod beállítási mód").selectOption("custom");
+  await page.getByLabel("AutoMod: Agresszió").selectOption("4");
+  await page.getByRole("button", { name: "AutoMod beállítások mentése" }).click();
+  await page.waitForFunction(() => window.__moderationControlCalls.filter(call => call.request.action === "automod-settings").length === 2);
+  assert.deepEqual(await page.evaluate(() => window.__moderationControlCalls.filter(call => call.request.action === "automod-settings")[1].request.settings), { categories: { aggression: 4, bullying: 2, disability: 2, misogyny: 2, race_ethnicity_or_religion: 2, sex_based_terms: 2, sexuality_sex_or_gender: 2, swearing: 1 } }, "custom AutoMod updates send every category because Twitch resets omitted categories");
+  await page.getByRole("button", { name: "Shield Mode aktiválása" }).click();
+  await page.waitForFunction(() => window.__moderationControlCalls.some(call => call.request.action === "shield-mode"));
+  assert.equal(dialogs.at(-1), "Bekapcsolod a Shield Mode-ot a Twitch-csatornán?");
+  assert.deepEqual(await page.evaluate(() => window.__moderationControlCalls.find(call => call.request.action === "shield-mode").request), { action: "shield-mode", active: true, confirmed: true });
+  await page.locator('[aria-label="Twitch-felhasználó figyelmeztetése"] input').fill("9009");
+  await page.getByLabel("Indok (kötelező, legfeljebb 500 karakter)").fill("moderation rule");
+  await page.getByRole("button", { name: "Figyelmeztetés küldése" }).click();
+  await page.waitForFunction(() => window.__moderationControlCalls.some(call => call.request.action === "warn"));
+  assert.match(dialogs.at(-1), /felülírhat egy korábbi figyelmeztetést/u);
+  assert.deepEqual(await page.evaluate(() => window.__moderationControlCalls.find(call => call.request.action === "warn").request), { action: "warn", warning: { userId: "9009", reason: "moderation rule" }, confirmed: true });
   await page.getByRole("button", { name: "Tiltáslista frissítése" }).click();
   await page.locator(".moderation-entry").first().waitFor();
   assert.equal(await page.locator(".moderation-entry img").count(), 0, "provider usernames render as text, never HTML");
-  const banUserId = page.getByLabel("Twitch felhasználóazonosító");
+  const banUserId = page.locator(".twitch-moderation").getByLabel("Twitch felhasználóazonosító");
   await banUserId.fill("9002");
   await page.getByLabel("Művelet").selectOption("ban");
   await page.getByLabel("Indok (opcionális, legfeljebb 500 karakter)").fill("moderation rule");
@@ -725,7 +757,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.waitForFunction(() => window.__moderationCalls.filter(call => call.method === "POST").length === 2);
   assert.equal(dialogs.at(-1), "Biztosan alkalmazod a(z) 300 másodperces timeout műveletet a 9002 Twitch-felhasználóra?");
   assert.deepEqual(await page.evaluate(() => window.__moderationCalls.filter(call => call.method === "POST")[1].body), { action: "ban", ban: { userId: "9002", duration: 300, reason: "moderation rule" }, confirmed: true });
-  await page.locator(".moderation-entry button").click();
+  await page.locator(".twitch-moderation .moderation-entry button").click();
   await page.waitForFunction(() => window.__moderationCalls.filter(call => call.method === "POST").length === 3);
   assert.equal(dialogs.at(-1), "Feloldod @viewer_one Twitch-chattiltását vagy timeoutját?");
   assert.deepEqual(await page.evaluate(() => window.__moderationCalls.filter(call => call.method === "POST")[2].body), { action: "unban", userId: "9001", confirmed: true });
@@ -734,19 +766,21 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByLabel("Twitch felhasználóazonosító moderátorhoz").fill("7002");
   await page.getByRole("button", { name: "Moderátor hozzáadása" }).click();
   await page.waitForFunction(() => window.__channelRoleCalls.some(call => call.method === "POST"));
+  await page.getByText("Moderator User", { exact: true }).waitFor();
   assert.equal(dialogs.at(-1), "Biztosan hozzáadod a 7002 Twitch-felhasználót moderátornak? Ez a változás azonnal érvénybe lép a csatornán.");
   assert.deepEqual(await page.evaluate(() => window.__channelRoleCalls.find(call => call.method === "POST").body), { kind: "moderators", userId: "7002", confirmed: true });
   assert.equal(await page.locator(".channel-roles-list .moderation-entry button").count(), 1, "the broadcaster can remove a listed moderator with its manage scope");
   await page.locator(".channel-roles-list .moderation-entry button").click();
   await page.waitForFunction(() => window.__channelRoleCalls.some(call => call.method === "DELETE"));
   assert.match(dialogs.at(-1), /Eltávolítod @role_user Twitch moderátori jogosultságát/u);
-  assert.deepEqual(await page.evaluate(() => window.__channelRoleCalls.find(call => call.method === "DELETE").body), { kind: "moderators", userId: "9001", confirmed: true });
+  assert.deepEqual(await page.evaluate(() => window.__channelRoleCalls.find(call => call.method === "DELETE").body), { kind: "moderators", userId: "7001", confirmed: true });
   await page.getByLabel("Lista").selectOption("vips");
   await page.getByText("VIP User", { exact: true }).waitFor();
   assert.equal(await page.locator(".channel-roles-list img").count(), 0, "moderator and VIP names render as text rather than HTML");
   await page.getByLabel("Twitch felhasználóazonosító VIP-hez").fill("7003");
   await page.getByRole("button", { name: "VIP hozzáadása" }).click();
   await page.waitForFunction(() => window.__channelRoleCalls.filter(call => call.method === "POST").length === 2);
+  await page.getByText("VIP User", { exact: true }).waitFor();
   assert.deepEqual(await page.evaluate(() => window.__channelRoleCalls.filter(call => call.method === "POST")[1].body), { kind: "vips", userId: "7003", confirmed: true });
   assert.equal(await page.locator(".channel-roles-list .moderation-entry button").count(), 1, "VIP removal is shown only when the VIP manage scope is granted");
   await page.locator(".channel-roles-list .moderation-entry button").click();

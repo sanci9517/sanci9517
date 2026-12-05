@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261205111631-6e604a66",
+  "task": "INT-011-Twitch-admin-integrations-batch",
+  "trigger": "manual",
+  "started_at": "2026-12-05T11:16:31.811Z",
+  "abandoned_at": "2026-12-05T11:37:47.618Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Session resumed with an open pending run; exact active duration after handoff cannot be reconstructed, so no time is inferred.",
+  "started_revision": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

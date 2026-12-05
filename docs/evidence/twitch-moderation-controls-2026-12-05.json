@@ -1,0 +1,91 @@
+{
+  "title": "Twitch AutoMod, Shield Mode and warning controls",
+  "date": "2026-12-05",
+  "canonical_plan_point": "INT-011 / Twitch Management — PARTIAL, OPEN",
+  "status": "implemented and locally verified; release blocked",
+  "capabilities": {
+    "automod_settings": "read and update overall level or all eight Twitch custom categories",
+    "shield_mode": "read state and explicitly activate/deactivate",
+    "warnings": "send an explicit warning with a required 1–500 character reason",
+    "excluded": [
+      "AutoMod held-message queue and allow/deny decisions (EventSub dependent)",
+      "unban/timeout appeal inbox",
+      "EventSub moderation event ingestion"
+    ]
+  },
+  "security_and_data": [
+    "site-admin-only route and site-owned Twitch connection",
+    "broadcaster/moderator identifiers derived server-side; never accepted from the browser",
+    "per-operation granted OAuth scopes checked before token refresh and Helix request",
+    "same-origin checks and explicit confirmation for writes",
+    "audit stores action metadata only; target IDs and warning text are excluded",
+    "ambiguous network/5xx write outcomes are never retried automatically",
+    "custom AutoMod writes send all eight categories because Twitch resets omitted categories to zero",
+    "broadcaster cannot warn itself"
+  ],
+  "official_sources": [
+    "https://dev.twitch.tv/docs/api/reference/moderation",
+    "https://dev.twitch.tv/docs/authentication/scopes/"
+  ],
+  "open_source_review": {
+    "new_dependency": false,
+    "result": "Existing Worker fetch/Helix helpers and project-owned accessible admin forms were sufficient; no third-party package or code copy was needed for this slice."
+  },
+  "checks": [
+    {
+      "command": "npm run typecheck",
+      "result": "PASS"
+    },
+    {
+      "command": "CHROMIUM_PATH=/usr/bin/chromium npm run test:integrations",
+      "result": "PASS; 154 server tests and both browser tests passed (admin-integrations, sanci-twitch-videos)"
+    },
+    {
+      "command": "npm run test:web013:migration-gate",
+      "result": "PASS"
+    },
+    {
+      "command": "WRANGLER_LOG_PATH=/tmp/sanci-wrangler-logs ./node_modules/.bin/wrangler deploy --dry-run",
+      "result": "PASS; 463 public assets read, 1178.88 KiB total / 266.75 KiB gzip; dry-run only"
+    },
+    {
+      "command": "git diff --check",
+      "result": "PASS"
+    },
+    {
+      "command": "python3 tests/plan-contract.test.py && python3 scripts/build-feature-traceability.py --check && python3 scripts/check-canonical-plan.py && python3 scripts/audit-active-plan-point.py",
+      "result": "PASS; 17 plan contract tests; 396 source mappings; 13 canonical master files; active cursor 77.44 / WEB-011 → 77.44.7.D; functional acceptance remains NOT_CERTIFIED"
+    }
+  ],
+  "production_d1_preflight": {
+    "query": "SELECT type,name,sql FROM sqlite_master WHERE type IN ('table','index') AND name IN ('site_twitch_connections','audit_log','twitch_oauth_states') ORDER BY type,name",
+    "rows_read": 190,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "result": "PASS; read-only schema preflight; no migration or data write"
+  },
+  "observed_cloudflare_state": {
+    "deployment_id": "079ab412-7ede-4a6c-b2e7-b15746cc26d7",
+    "worker_version_id": "75cb88f9-bf4a-43ab-b0d5-85ea40c56623",
+    "traffic_percent": 100,
+    "worker_usage_events_today": 1329,
+    "cost_limit": "UNVERIFIED; billing usage API returned HTTP 403 because billing:read is not granted. Observability events are not the billable request total."
+  },
+  "git_and_release": {
+    "local_branch": "v2/foundation",
+    "local_head": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+    "github_branch_head_observed": "3345f9602fb7de4803438f27306b17b1cb4b8a78",
+    "fast_forward_relationship": "UNVERIFIED; local checkout does not contain the observed GitHub commit object and origin tracking is stale",
+    "push": "NOT DONE",
+    "exact_sha_github_ci": "NOT RUN",
+    "worker_deploy": "NOT DONE",
+    "production_health_and_asset_hashes": "NOT RUN for this source"
+  },
+  "cost": {
+    "new_paid_dependency_or_service": false,
+    "new_paid_service_spend": "none intentionally initiated",
+    "free_quota_remaining": "UNVERIFIED"
+  },
+  "overall_acceptance": "INT-011 is PARTIAL/OPEN. D-06, full D and the Visual Editor remain OPEN / NOT CERTIFIED. Save and Publish remain separate."
+}

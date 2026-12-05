@@ -12,7 +12,7 @@
   syncTabOrientation();
   compactTabs.addEventListener("change", syncTabOrientation);
   const labels = {
-    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend, élő adás, chatlista, chatbeállítások, chatüzenet-küldés, tiltáskezelés, moderátor- és VIP-kezelés, szavazások, előrejelzések, csatornapont-jutalmak, beváltások, klipkészítés és statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · moderator:read:chatters · user:write:chat · moderation:read · moderator:manage:banned_users · moderator:read:chat_settings · moderator:manage:chat_settings · channel:manage:moderators · channel:read:vips · channel:manage:vips · channel:manage:polls · channel:manage:predictions · channel:manage:redemptions · clips:edit · channel:manage:clips · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
+    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend, élő adás, chatlista, chatbeállítások, chatüzenet-küldés, tiltáskezelés, AutoMod, Shield Mode, figyelmeztetések, moderátor- és VIP-kezelés, szavazások, előrejelzések, csatornapont-jutalmak, beváltások, klipkészítés és statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · moderator:read:chatters · user:write:chat · moderation:read · moderator:manage:banned_users · moderator:read:automod_settings · moderator:manage:automod_settings · moderator:read:shield_mode · moderator:manage:shield_mode · moderator:manage:warnings · moderator:read:chat_settings · moderator:manage:chat_settings · channel:manage:moderators · channel:read:vips · channel:manage:vips · channel:manage:polls · channel:manage:predictions · channel:manage:redemptions · clips:edit · channel:manage:clips · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
     youtube: { name: "YouTube", icon: "▶", permissions: "Csatorna és tartalom csak olvasásra", value: "youtube.readonly" },
     tiktok: { name: "TikTok", icon: "♪", permissions: "Alap profil; videók csak engedélyezett scope mellett", value: "user.info.basic · opcionális video.list" }
   };
@@ -21,7 +21,7 @@
     denied: "A szolgáltatói engedélyezés megszakadt. Az eddigi kapcsolat változatlan.",
     invalid: "A kapcsolat indítási állapota lejárt vagy érvénytelen. Indíts új csatlakozást.",
     scope: "A platform nem adott meg minden szükséges, csak olvasási jogosultságot. A fiók nem lett elmentve.",
-    "scope-upgrade": "A Twitch fiók csatlakozott. A kívánt statisztikai, chatlista-, chatbeállítási, szavazási, előrejelzési, csatornapont-jutalom, klipkészítési vagy adáskezelési műveletekhez engedélyezd a kért jogosultságokat.",
+    "scope-upgrade": "A Twitch fiók csatlakozott. A kívánt AutoMod-, Shield Mode-, figyelmeztetési, statisztikai, chatlista-, chatbeállítási, moderátor- és VIP-kezelési, szavazási, előrejelzési, csatornapont-jutalom-, klipkészítési vagy adáskezelési műveletekhez engedélyezd a kért jogosultságokat.",
     error: "A kapcsolat nem jött létre. Ellenőrizd az alkalmazás beállításait, majd próbáld újra."
   };
   const escapeDate = (value) => {
@@ -152,6 +152,11 @@
         upgrade.href = "/api/integrations/twitch/connect";
         actions.append(upgrade);
       }
+      if (provider === "twitch" && ["moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings"].some(scope => !granted.includes(scope))) {
+        const upgrade = element("a", "action primary", "Twitch AutoMod-, Shield Mode- és figyelmeztetés-jogosultságok engedélyezése");
+        upgrade.href = "/api/integrations/twitch/connect";
+        actions.append(upgrade);
+      }
       if (provider === "twitch" && (!granted.includes("channel:manage:moderators") || !granted.includes("channel:manage:vips"))) {
         const upgrade = element("a", "action primary", "Twitch moderátor- és VIP-kezelés engedélyezése");
         upgrade.href = "/api/integrations/twitch/connect";
@@ -192,6 +197,7 @@
       renderTwitchChatSettings(card, granted.includes("moderator:read:chat_settings") || granted.includes("moderator:manage:chat_settings"), granted.includes("moderator:manage:chat_settings"));
       renderTwitchChatMessage(card, granted.includes("user:write:chat"));
       renderTwitchModeration(card, granted.includes("moderation:read") || granted.includes("moderator:manage:banned_users"), granted.includes("moderator:manage:banned_users"));
+      renderTwitchModerationControls(card, granted);
       renderTwitchChannelRoles(card, granted.includes("moderation:read") || granted.includes("channel:manage:moderators"), granted.includes("channel:read:vips") || granted.includes("channel:manage:vips"), granted.includes("channel:manage:moderators"), granted.includes("channel:manage:vips"));
       renderTwitchSchedule(card, granted.includes("channel:manage:schedule"));
       renderTwitchBroadcast(card, granted.includes("channel:manage:broadcast"));
@@ -208,7 +214,7 @@
     twitchModuleNavigationController?.abort();
     twitchModuleNavigationController = new AbortController();
     const movable = new Map();
-    for (const selector of [".account", ".scopes", ".card-actions", ".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-moderation", ".twitch-channel-roles", ".twitch-broadcast", ".twitch-schedule", ".twitch-polls", ".twitch-predictions", ".twitch-channel-points", ".twitch-insights"]) {
+    for (const selector of [".account", ".scopes", ".card-actions", ".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-moderation", ".twitch-moderation-controls", ".twitch-channel-roles", ".twitch-broadcast", ".twitch-schedule", ".twitch-polls", ".twitch-predictions", ".twitch-channel-points", ".twitch-insights"]) {
       const node = card.querySelector(selector);
       if (node) movable.set(selector, node);
     }
@@ -222,7 +228,7 @@
       { id: "stream", label: "Stream", title: "Élő adás kezelése", selectors: [".twitch-broadcast"] },
       { id: "content", label: "Tartalmak és analitika", title: "VOD-ok, klipek és csatornastatisztikák", selectors: [".twitch-insights"] },
       { id: "chat", label: "Chat és chatbot", title: "Chat és chatbot", selectors: [".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message"], description: "A chatlista nem bizonyít nézést vagy nézési időt. A kézi üzenetküldés külön művelet; a bejövő üzenetek, EventSub, automatizált chatbotparancsok és időzítők továbbra is fejlesztendők." },
-      { id: "moderation", label: "Moderáció", title: "Moderációs központ", selectors: [".twitch-moderation", ".twitch-channel-roles"], description: "A tiltás- és timeoutlista, moderátor- és VIP-lista kezelése elérhető a jóváhagyott Twitch-jogosultság szerint. AutoMod, Shield Mode, figyelmeztetések és feloldási kérelmek továbbra nyitottak. A változás azonnal hat a Twitch-csatornára; bizonytalan eredménynél előbb frissíts, ne ismételd meg." },
+      { id: "moderation", label: "Moderáció", title: "Moderációs központ", selectors: [".twitch-moderation", ".twitch-moderation-controls", ".twitch-channel-roles"], description: "A tiltások, AutoMod, Shield Mode, figyelmeztetések és csatornaszerepkörök közvetlenül a Twitchre hatnak. Minden módosításhoz célzott scope és megerősítés kell; bizonytalan eredménynél frissíts, ne ismételd meg." },
       { id: "community", label: "Közösség és pontok", title: "Közösség és jutalmak", selectors: [".twitch-channel-points"], description: "A látható jutalmak a Twitch natív Channel Points rendszeréhez tartoznak. A saját hűségpont-nyilvántartás külön, első féltől származó rendszerként fejlesztendő; a két egyenleg nem keverhető." },
       { id: "interactions", label: "Interakciók", title: "Szavazások és előrejelzések", selectors: [".twitch-polls", ".twitch-predictions"] },
       { id: "games", label: "Játéktér és sorsolások", title: "Játéktér és nyereményjátékok", state: "open", description: "A közös játék, várólista és sorsolás, valamint a nyereményjátékok még külön platformmodulként fejlesztendők. Csatornafeltételt csak igazolható Twitch-jogosultság alapján szabad alkalmazni." },
@@ -252,7 +258,7 @@
         if (node) panel.append(node);
       }
       if (definition.selectors && definition.description) panel.append(element("p", "card-help", definition.description));
-      if (definition.selectors?.some((selector) => selector.startsWith(".twitch-")) && !panel.querySelector(".twitch-chatters, .twitch-chat-settings, .twitch-chat-message, .twitch-moderation, .twitch-channel-roles, .twitch-broadcast, .twitch-schedule, .twitch-polls, .twitch-predictions, .twitch-channel-points, .twitch-insights")) {
+      if (definition.selectors?.some((selector) => selector.startsWith(".twitch-")) && !panel.querySelector(".twitch-chatters, .twitch-chat-settings, .twitch-chat-message, .twitch-moderation, .twitch-moderation-controls, .twitch-channel-roles, .twitch-broadcast, .twitch-schedule, .twitch-polls, .twitch-predictions, .twitch-channel-points, .twitch-insights")) {
         panel.append(element("p", "twitch-module-notice", "A Twitch-fiók csatlakoztatása és szükséges jogosultságainak jóváhagyása után jelennek meg az elérhető műveletek."));
       }
       if (definition.state) {
@@ -531,7 +537,6 @@
     card.append(section);
 
     let cursor = null, loading = false, writing = false, uncertain = false;
-    const roleMutationButtons = [];
     const writeControls = () => { reload.disabled = loading; more.disabled = loading || writing; submit.disabled = !canManage || loading || writing || uncertain; userId.disabled = !canManage || loading || writing || uncertain; mode.disabled = !canManage || loading || writing || uncertain; duration.disabled = !canManage || loading || writing || uncertain || mode.value !== "timeout"; reason.disabled = !canManage || loading || writing || uncertain; };
     mode.addEventListener("change", () => { durationLabel.hidden = mode.value !== "timeout"; duration.required = mode.value === "timeout"; writeControls(); });
     const loadPage = async (append = false) => {
@@ -587,6 +592,97 @@
     writeControls();
   }
 
+  function renderTwitchModerationControls(card, granted) {
+    const section = element("section", "twitch-moderation-controls");
+    section.setAttribute("aria-labelledby", "twitch-moderation-controls-title");
+    const heading = element("h3", "", "AutoMod, Shield Mode és figyelmeztetések"); heading.id = "twitch-moderation-controls-title";
+    const status = element("p", "moderation-controls-status", "A Twitch moderációs beállításai frissítésre várnak."); status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
+    const refresh = element("button", "action", "Moderációs állapot frissítése"); refresh.type = "button";
+    const scopes = {
+      automodRead: granted.includes("moderator:read:automod_settings") || granted.includes("moderator:manage:automod_settings"),
+      automodManage: granted.includes("moderator:manage:automod_settings"),
+      shieldRead: granted.includes("moderator:read:shield_mode") || granted.includes("moderator:manage:shield_mode"),
+      shieldManage: granted.includes("moderator:manage:shield_mode"),
+      warn: granted.includes("moderator:manage:warnings")
+    };
+    const consent = (label) => { const link = element("a", "action primary", label); link.href = "/api/integrations/twitch/connect"; return link; };
+
+    const automod = element("section", "moderation-controls-group");
+    automod.append(element("h4", "", "AutoMod érzékenység"));
+    automod.append(element("p", "card-help", "A Twitch AutoMod szűrési szintjei 0–4 közöttiek. Egyéni mód mentésekor mind a nyolc kategória értékét együtt küldjük, mert a Twitch a kihagyott kategóriákat nullára állítja."));
+    const automodForm = element("form", "moderation-composer"); automodForm.setAttribute("aria-label", "Twitch AutoMod beállítások");
+    const modeLabel = element("label", "broadcast-label", "Beállítási mód");
+    const mode = element("select", "broadcast-category"); mode.setAttribute("aria-label", "AutoMod beállítási mód");
+    for (const [value, label] of [["overall", "Egységes Twitch-szint"], ["custom", "Egyéni kategóriaszintek"]]) { const option = element("option", "", label); option.value = value; mode.append(option); }
+    modeLabel.append(mode);
+    const overallLabel = element("label", "broadcast-label", "AutoMod szint (0–4)");
+    const overall = element("select", "broadcast-category"); overall.setAttribute("aria-label", "AutoMod szint (0–4)");
+    addAutoModLevels(overall); overallLabel.append(overall);
+    const categoryNames = [["aggression", "Agresszió"], ["bullying", "Zaklatás"], ["disability", "Fogyatékosság elleni gyűlölet"], ["misogyny", "Nőgyűlölet"], ["race_ethnicity_or_religion", "Faj, etnikum vagy vallás"], ["sex_based_terms", "Szexuális kifejezések"], ["sexuality_sex_or_gender", "Szexualitás, nem vagy identitás"], ["swearing", "Trágárság"]];
+    const categories = new Map();
+    const categoryFields = element("div", "moderation-controls-categories");
+    for (const [key, label] of categoryNames) { const fieldLabel = element("label", "broadcast-label", label); const select = element("select", "broadcast-category"); select.setAttribute("aria-label", `AutoMod: ${label}`); addAutoModLevels(select); fieldLabel.append(select); categoryFields.append(fieldLabel); categories.set(key, select); }
+    const saveAutoMod = element("button", "action primary", "AutoMod beállítások mentése"); saveAutoMod.type = "submit";
+    automodForm.append(modeLabel, overallLabel, categoryFields, saveAutoMod);
+    if (!scopes.automodRead) { automodForm.hidden = true; automod.append(consent("AutoMod megtekintésének engedélyezése")); }
+    else if (!scopes.automodManage) { saveAutoMod.disabled = true; automodForm.append(consent("AutoMod módosításának engedélyezése")); }
+    automod.append(automodForm);
+
+    const shield = element("section", "moderation-controls-group"); shield.append(element("h4", "", "Shield Mode"));
+    shield.append(element("p", "card-help", "A Shield Mode a Twitch felületén előre megadott védelmi felülírásokat kapcsolja be vagy ki."));
+    const shieldState = element("p", "shield-mode-state", scopes.shieldRead ? "Állapot lekérésre vár." : "Az állapot olvasásához moderator:read:shield_mode szükséges."); shieldState.setAttribute("role", "status");
+    const shieldToggle = element("button", "action danger", "Shield Mode aktiválása"); shieldToggle.type = "button"; shieldToggle.disabled = !scopes.shieldManage;
+    if (!scopes.shieldRead) shield.append(consent("Shield Mode megtekintésének engedélyezése"));
+    else if (!scopes.shieldManage) shield.append(consent("Shield Mode módosításának engedélyezése"));
+    shield.append(shieldState, shieldToggle);
+
+    const warning = element("section", "moderation-controls-group"); warning.append(element("h4", "", "Felhasználó figyelmeztetése"));
+    warning.append(element("p", "card-help", "A figyelmeztetés addig megakadályozza a felhasználó chatelését, amíg vissza nem igazolja; egy újabb figyelmeztetés lecseréli az előzőt."));
+    const warningForm = element("form", "moderation-composer"); warningForm.setAttribute("aria-label", "Twitch-felhasználó figyelmeztetése");
+    const userLabel = element("label", "broadcast-label", "Twitch felhasználóazonosító"); const userId = element("input", "broadcast-title"); userId.inputMode = "numeric"; userId.pattern = "[0-9]{1,32}"; userId.maxLength = 32; userId.required = true; userId.autocomplete = "off"; userLabel.append(userId);
+    const reasonLabel = element("label", "broadcast-label", "Indok (kötelező, legfeljebb 500 karakter)"); const reason = element("textarea", "broadcast-tags"); reason.rows = 3; reason.maxLength = 500; reason.required = true; reasonLabel.append(reason);
+    const warn = element("button", "action danger", "Figyelmeztetés küldése"); warn.type = "submit"; warn.disabled = !scopes.warn;
+    warningForm.append(userLabel, reasonLabel, warn);
+    if (!scopes.warn) warningForm.append(consent("Figyelmeztetés küldésének engedélyezése"));
+    warning.append(warningForm);
+
+    const doc = element("p", "card-help", "Az írási műveletek közvetlenül a Twitch-csatornán érvényesülnek; a válasz bizonytalansága esetén ne ismételd meg őket, hanem frissítsd az állapotot.");
+    section.append(heading, status, refresh, automod, shield, warning, doc);
+    card.append(section);
+
+    let loading = false, writing = false, uncertain = false, currentShield = null;
+    const setBusy = () => { refresh.disabled = loading || writing; mode.disabled = loading || writing || uncertain || !scopes.automodManage; overall.disabled = loading || writing || uncertain || !scopes.automodManage; for (const select of categories.values()) select.disabled = loading || writing || uncertain || !scopes.automodManage; saveAutoMod.disabled = loading || writing || uncertain || !scopes.automodManage; shieldToggle.disabled = loading || writing || uncertain || !scopes.shieldManage || currentShield === null; userId.disabled = loading || writing || uncertain || !scopes.warn; reason.disabled = loading || writing || uncertain || !scopes.warn; warn.disabled = loading || writing || uncertain || !scopes.warn; };
+    const load = async () => {
+      if (loading || writing) return;
+      loading = true; status.textContent = "A Twitch moderációs beállításainak lekérése…"; setBusy();
+      try {
+        const result = await api("/api/integrations/twitch/moderation-controls");
+        if (result?.automod) { mode.value = result.automod.overallLevel === null ? "custom" : "overall"; if (result.automod.overallLevel !== null) overall.value = String(result.automod.overallLevel); for (const [key, select] of categories) select.value = String(result.automod.categories[key]); }
+        currentShield = typeof result?.shield?.active === "boolean" ? result.shield.active : null;
+        shieldState.textContent = currentShield === null ? (scopes.shieldRead ? "A Shield Mode állapota nem érhető el." : "Az állapot olvasásához Twitch-jogosultság szükséges.") : `Shield Mode: ${currentShield ? "aktív" : "inaktív"}${result.shield.lastActivatedAt ? ` · legutóbb aktiválva: ${result.shield.lastActivatedAt}` : ""}`;
+        shieldToggle.textContent = currentShield ? "Shield Mode kikapcsolása" : "Shield Mode aktiválása";
+        shieldToggle.className = currentShield ? "action" : "action danger";
+        uncertain = false; status.textContent = "A Twitch moderációs állapota frissült.";
+      } catch (error) { currentShield = null; status.textContent = error?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-engedély hiányzik vagy lejárt. Engedélyezd újra a kapcsolatot." : "A Twitch moderációs beállításai most nem érhetők el. Ellenőrizd a jogosultságokat és próbáld később."; }
+      finally { loading = false; setBusy(); }
+    };
+    const write = async (payload, success) => {
+      if (writing || loading || uncertain) return;
+      writing = true; setBusy(); status.textContent = "A Twitch moderációs módosítás feldolgozása…";
+      try { await api("/api/integrations/twitch/moderation-controls", { method: "POST", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ ...payload, confirmed: true }) }); status.textContent = success; writing = false; await load(); }
+      catch (error) { uncertain = error?.message === "TWITCH_MODERATION_CONTROLS_RESULT_UNCONFIRMED" || error?.message === "TWITCH_MODERATION_CONTROLS_UNAVAILABLE"; status.textContent = uncertain ? "A Twitch nem erősítette meg a módosítás eredményét. Ne ismételd meg; frissítsd előbb az állapotot." : error?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-engedély hiányzik vagy lejárt. Engedélyezd újra a kapcsolatot." : "A Twitch elutasította vagy korlátozta a módosítást."; }
+      finally { writing = false; setBusy(); }
+    };
+    mode.addEventListener("change", () => { overallLabel.hidden = mode.value !== "overall"; categoryFields.hidden = mode.value !== "custom"; });
+    automodForm.addEventListener("submit", async event => { event.preventDefault(); if (!scopes.automodManage || uncertain) return; const settings = mode.value === "overall" ? { overallLevel: Number(overall.value) } : { categories: Object.fromEntries([...categories].map(([key, select]) => [key, Number(select.value)])) }; if (!window.confirm("Mentsem a Twitch AutoMod összes megjelenített érzékenységi beállítását? Ez azonnal módosítja a Twitch csatornát.")) return; await write({ action: "automod-settings", settings }, "A Twitch elfogadta az AutoMod-beállításokat."); });
+    shieldToggle.addEventListener("click", async () => { if (!scopes.shieldManage || currentShield === null || uncertain) return; const active = !currentShield; if (!window.confirm(active ? "Bekapcsolod a Shield Mode-ot a Twitch-csatornán?" : "Kikapcsolod a Shield Mode-ot a Twitch-csatornán?")) return; await write({ action: "shield-mode", active }, "A Twitch elfogadta a Shield Mode módosítását."); });
+    warningForm.addEventListener("submit", async event => { event.preventDefault(); if (!scopes.warn || uncertain) return; const target = userId.value.trim(), text = reason.value.trim(); if (!/^[0-9]{1,32}$/u.test(target) || !text || [...text].length > 500) { status.textContent = "Adj meg érvényes Twitch-felhasználóazonosítót és 1–500 karakteres indokot."; return; } if (!window.confirm(`Figyelmezteted a ${target} Twitch-felhasználót? Ez megakadályozza a chatelését, amíg vissza nem igazolja, és felülírhat egy korábbi figyelmeztetést.`)) return; await write({ action: "warn", warning: { userId: target, reason: text } }, "A Twitch elfogadta a felhasználói figyelmeztetést."); });
+    refresh.addEventListener("click", () => { void load(); });
+    mode.dispatchEvent(new Event("change")); setBusy(); if (scopes.automodRead || scopes.shieldRead) void load();
+  }
+
+  function addAutoModLevels(select) { for (let level = 0; level <= 4; level++) { const option = element("option", "", `${level}${level === 0 ? " — Ki" : level === 1 ? " — Alacsony" : level === 4 ? " — Legmagasabb" : ""}`); option.value = String(level); select.append(option); } }
+
   function renderTwitchChannelRoles(card, canReadModerators, canReadVips, canManageModerators, canManageVips) {
     const section = element("section", "twitch-channel-roles");
     section.setAttribute("aria-labelledby", "twitch-channel-roles-title");
@@ -614,6 +710,7 @@
     section.append(heading, note, label, status, list, actions, form);
     card.append(section);
     let cursor = null, loading = false, writing = false, uncertain = false;
+    const roleMutationButtons = [];
     const manageForKind = () => kind.value === "moderators" ? canManageModerators : canManageVips;
     const scopeForKind = () => kind.value === "moderators" ? canReadModerators : canReadVips;
     const updateForm = () => {

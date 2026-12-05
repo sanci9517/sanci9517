@@ -21,6 +21,13 @@
 .chat-message-input:disabled { opacity: .65; }
 .twitch-moderation { display:grid; gap:.7rem; min-width:0; margin-top:1rem; padding-top:1rem; border-top:1px solid var(--line); }
 .twitch-moderation > * { min-width:0; }
+.twitch-moderation-controls { display:grid; gap:1rem; min-width:0; margin-top:1rem; padding-top:1rem; border-top:1px solid var(--line); }
+.moderation-controls-group { display:grid; gap:.7rem; min-width:0; padding:1rem; border:1px solid var(--line); border-radius:1rem; background:var(--surface-raised,rgba(0,0,0,.12)); }
+.moderation-controls-group > * { min-width:0; }
+.moderation-controls-group h4 { margin:0; }
+.moderation-controls-categories { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:.65rem; }
+.moderation-controls-categories label, .moderation-controls-group label { min-width:0; }
+@media (max-width:640px) { .moderation-controls-categories { grid-template-columns:minmax(0,1fr); } }
 .moderation-status { margin:0; color:var(--muted); }
 .moderation-actions,.moderation-composer { display:flex; flex-wrap:wrap; gap:.6rem; }
 .moderation-composer { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr)); padding:.85rem; border:1px solid var(--line); border-radius:12px; background:#101117; }

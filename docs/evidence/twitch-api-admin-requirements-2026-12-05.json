@@ -55,7 +55,7 @@
     {
       "id": "moderation",
       "label": "Moderáció",
-      "status": "partial_ban_timeout_list_create_unban_moderator_vip_roster_read_and_role_add_remove; automod_shield_warnings_appeals_eventsub_open"
+      "status": "partial_bans_and_moderator_vip_roles_on_remote; automod_settings_shield_warnings_implemented_in_local_worktree_release_blocked; appeals_and_eventsub_open"
     },
     {
       "id": "community",
@@ -106,7 +106,8 @@
     "full_twitch_management": "OPEN; acceptance per feature requires implementation and evidence",
     "chat_settings_read_write": "implemented_and_deployed; exact-source smoke passed; account owner must still approve the requested Twitch OAuth scopes",
     "chat_messages_bot_eventsub": "manual broadcaster chat send implemented locally; inbound chat, bot, and EventSub remain OPEN",
-    "moderation_bans_timeouts": "implemented_and_deployed; moderator/VIP role add/remove implemented in this change; AutoMod, Shield Mode, warnings, appeals and EventSub remain OPEN",
-    "twitch_moderator_vip_role_management": "implemented_in_this_change; requires channel:manage:moderators and channel:manage:vips consent scopes; per-account provider grant and Twitch role/cap limits still apply"
+    "moderation_bans_timeouts": "deployed; moderator/VIP roles are on the current GitHub branch; AutoMod, Shield Mode and warnings are implemented in the current local worktree but not released; appeals and EventSub remain OPEN",
+    "twitch_moderator_vip_role_management": "on_current_remote_branch; requires channel:manage:moderators and channel:manage:vips consent scopes; per-account provider grant and Twitch role/cap limits still apply",
+    "twitch_automod_shield_warnings": "implemented_in_current_local_worktree; not pushed or deployed; exact-source remote CI pending; requires account-granted moderator:read:automod_settings, moderator:manage:automod_settings, moderator:read:shield_mode, moderator:manage:shield_mode and moderator:manage:warnings scopes"
   }
 }

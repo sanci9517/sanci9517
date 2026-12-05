@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205113747-f6d6dc2f",
+  "task": "INT-011-Twitch-admin-integrations-batch",
+  "trigger": "manual",
+  "started_at": "2026-12-05T11:37:47.679Z",
+  "finished_at": "2026-12-05T12:12:20.121Z",
+  "wall_seconds": 2072,
+  "paused_seconds": 0,
+  "measured_seconds": 2072,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "INT-011: AutoMod, Shield Mode and warning controls implemented; regression, typecheck, integration/browser, plan and dry-run checks pass. Release held: local Git checkout differs from GitHub branch HEAD and Cloudflare billing:read is unavailable; no push or deploy.",
+  "evidence": [
+    "docs/evidence/twitch-moderation-controls-2026-12-05.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "finished_revision": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

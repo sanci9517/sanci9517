@@ -30,6 +30,10 @@ test("Twitch bans route is tenant/admin/scope/origin gated and ignores client ch
   const calls = [];
   let fetchImpl = async (target, init = {}) => {
     const url = new URL(String(target)); calls.push({ url, init });
+    if (url.pathname.endsWith("/moderation/automod/settings") && init.method === "GET") return Response.json({ data:[{ broadcaster_id:"12345",moderator_id:"12345",overall_level:null,aggression:1,bullying:2,disability:3,misogyny:4,race_ethnicity_or_religion:0,sex_based_terms:1,sexuality_sex_or_gender:2,swearing:3 }] });
+    if (url.pathname.endsWith("/moderation/shield_mode") && init.method === "GET") return Response.json({ data:[{ is_active:false,last_activated_at:"" }] });
+    if (url.pathname.endsWith("/moderation/warnings")) return Response.json({ data:[{ user_id:"9009",moderator_id:"12345",reason:"private" }] });
+    if (url.pathname.endsWith("/moderation/automod/settings") || url.pathname.endsWith("/moderation/shield_mode")) return new Response(null,{status:204});
     if (url.pathname.endsWith("/moderation/banned")) return Response.json({ data:[{user_id:"9001",user_login:"viewer_one",user_name:"<img src=x>",created_at:"2026-12-01T10:00:00Z",expires_at:null}], pagination:{cursor:"next=="} });
     if (url.pathname.endsWith("/moderation/moderators") || url.pathname.endsWith("/channels/vips")) return Response.json({ data:[{user_id:"7001",user_login:"role_user",user_name:"Role User",broadcaster_id:"12345",created_at:"2026-12-01T10:00:00Z"}], pagination:{cursor:null} });
     if (init.method === "DELETE") return new Response(null,{status:204});
@@ -114,4 +118,40 @@ test("Twitch bans route is tenant/admin/scope/origin gated and ignores client ch
   const uncertain=await socialProviderRoute(request(ADMIN,"POST",{action:"ban",confirmed:true,ban:{userId:"9002",duration:null}}),env,"twitch","moderation-bans");
   assert.equal(uncertain.status,502);
   assert.equal((await uncertain.json()).error.code,"TWITCH_MODERATION_RESULT_UNCONFIRMED");
+
+  const controlRequest = (method = "GET", body = null, origin = "https://creator.test") => new Request("https://creator.test/api/integrations/twitch/moderation-controls", {
+    method, headers:{Cookie:"sanci9517_session=admin-cookie",...(origin?{Origin:origin}:{}),...(body?{"Content-Type":"application/json"}:{})}, ...(body?{body:JSON.stringify(body)}:{})
+  });
+  fetchImpl = async (target, init = {}) => {
+    const url = new URL(String(target)); calls.push({url,init});
+    if (url.pathname.endsWith("/moderation/automod/settings") && init.method === "GET") return Response.json({ data:[{ broadcaster_id:"12345",moderator_id:"12345",overall_level:null,aggression:1,bullying:2,disability:3,misogyny:4,race_ethnicity_or_religion:0,sex_based_terms:1,sexuality_sex_or_gender:2,swearing:3 }] });
+    if (url.pathname.endsWith("/moderation/shield_mode") && init.method === "GET") return Response.json({ data:[{ is_active:false,last_activated_at:"" }] });
+    if (url.pathname.endsWith("/moderation/warnings")) return Response.json({ data:[{ user_id:"9009",moderator_id:"12345",reason:"private" }] });
+    if (url.pathname.endsWith("/moderation/automod/settings") || url.pathname.endsWith("/moderation/shield_mode")) return new Response(null,{status:204});
+    throw new Error("unexpected controls request " + url.pathname);
+  };
+  calls.length=0; scopes=["moderator:read:automod_settings","moderator:manage:automod_settings","moderator:read:shield_mode","moderator:manage:shield_mode","moderator:manage:warnings"]; insertConnection();
+  const controls=await socialProviderRoute(controlRequest(),env,"twitch","moderation-controls");
+  assert.equal(controls.status,200,JSON.stringify(await controls.clone().json()));
+  const controlData=(await controls.json()).data;
+  assert.equal(controlData.automod.categories.aggression,1);
+  assert.deepEqual(controlData.shield,{active:false,lastActivatedAt:null});
+  assert.equal(calls[0].url.searchParams.get("broadcaster_id"),"12345");
+  assert.equal(calls[0].url.searchParams.get("moderator_id"),"12345");
+  const categoryUpdate={aggression:1,bullying:2,disability:3,misogyny:4,race_ethnicity_or_religion:0,sex_based_terms:1,sexuality_sex_or_gender:2,swearing:3};
+  assert.equal((await socialProviderRoute(controlRequest("POST",{action:"automod-settings",settings:{categories:categoryUpdate},confirmed:true}),env,"twitch","moderation-controls")).status,200);
+  assert.deepEqual(JSON.parse(calls.at(-1).init.body),categoryUpdate,"custom-category saves send all eight levels so Twitch does not reset omitted values");
+  assert.equal((await socialProviderRoute(controlRequest("POST",{action:"shield-mode",active:true,confirmed:true}),env,"twitch","moderation-controls")).status,200);
+  assert.deepEqual(JSON.parse(calls.at(-1).init.body),{is_active:true});
+  assert.equal((await socialProviderRoute(controlRequest("POST",{action:"warn",warning:{userId:"9009",reason:"private warning"},confirmed:true}),env,"twitch","moderation-controls")).status,200);
+  assert.deepEqual(JSON.parse(calls.at(-1).init.body),{data:{user_id:"9009",reason:"private warning"}});
+  const controlAudit=db.prepare("SELECT action,metadata_json FROM audit_log ORDER BY rowid DESC LIMIT 1").get();
+  assert.equal(controlAudit.action,"integration.twitch.moderation.warning_requested");
+  assert.deepEqual(JSON.parse(controlAudit.metadata_json),{reasonProvided:true});
+  assert.doesNotMatch(controlAudit.metadata_json,/private warning|9009/u,"the warning reason and target are not copied into our audit data");
+  assert.equal((await socialProviderRoute(controlRequest("POST",{action:"shield-mode",active:true,confirmed:true},"https://evil.test"),env,"twitch","moderation-controls")).status,403);
+  assert.equal((await socialProviderRoute(controlRequest("POST",{action:"warn",warning:{userId:"12345",reason:"self"},confirmed:true}),env,"twitch","moderation-controls")).status,400);
+  calls.length=0; scopes=["moderator:read:automod_settings"]; insertConnection();
+  assert.equal((await socialProviderRoute(controlRequest("POST",{action:"shield-mode",active:true,confirmed:true}),env,"twitch","moderation-controls")).status,403);
+  assert.equal(calls.length,0,"missing manage scope blocks writes before token or Helix side effects");
 });

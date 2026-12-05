@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261205105258-76c437bf",
+  "task": "INT-011-Twitch-admin-integrations-batch",
+  "trigger": "manual",
+  "started_at": "2026-12-05T10:52:58.211Z",
+  "abandoned_at": "2026-12-05T11:16:31.732Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Session continued after an interruption; previous turn did not record its final result.",
+  "started_revision": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

@@ -3,19 +3,11 @@
   "verified_at_utc": "2026-12-05T09:39:43Z",
   "source_branch": "v2/foundation",
   "source_head_at_check": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
-  "scope": "D1 GraphQL analytics were captured at the earlier pre-release timestamp below; the owner-provided Workers dashboard screenshot was subsequently reconfirmed during this release block. This evidence describes observed usage, not future usage.",
+  "scope": "read-only pre-release quota snapshot; does not promise future usage",
   "worker_dashboard_screenshot": {
     "source": "owner-provided Cloudflare Workers & Pages dashboard screenshot",
-    "requests_today": {
-      "used": 1138,
-      "included_daily_limit": 100000
-    },
-    "observability_events_today": {
-      "used": 1143,
-      "included_daily_limit": 200000
-    },
-    "received_at_utc": "2026-12-05T10:38:09Z",
-    "displayed_device_clock": "10:28; screenshot does not identify timezone"
+    "requests_today": {"used": 1138, "included_daily_limit": 100000},
+    "observability_events_today": {"used": 1143, "included_daily_limit": 200000}
   },
   "d1_account_analytics": {
     "source": "Cloudflare GraphQL Analytics API, d1AnalyticsAdaptiveGroups and d1StorageAdaptiveGroups",
@@ -40,22 +32,10 @@
       "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
       "SELECT COUNT(*) AS migration_count, MAX(id) AS latest_migration FROM d1_migrations"
     ],
-    "rows_read": [
-      229,
-      40
-    ],
-    "rows_written": [
-      0,
-      0
-    ],
-    "changes": [
-      0,
-      0
-    ],
-    "changed_db": [
-      false,
-      false
-    ],
+    "rows_read": [229, 40],
+    "rows_written": [0, 0],
+    "changes": [0, 0],
+    "changed_db": [false, false],
     "migration_count": 40,
     "latest_migration": 40
   },
@@ -63,14 +43,5 @@
     "status": 403,
     "note": "Billing REST endpoint permission is unavailable; D1 daily row and storage values were obtained from the separate read-only GraphQL analytics endpoint."
   },
-  "decision": "At the captured snapshots, owner-provided Workers dashboard requests (1,138/100,000) and observability events (1,143/200,000), plus the earlier read-only D1 analytics, are below the displayed/documented Workers Free included limits. This confirms observed usage only; future usage can change. No paid upgrade, production data write, migration, or R2 operation occurred.",
-  "runtime_release_observed_after_d1_snapshot": {
-    "source_commit": "4324b7d1e8064a84bde2b586d687da65fc291a6b",
-    "worker": "sanci9517-streamer-brand",
-    "deployment_id": "19d05f74-7de1-4e38-a56a-d290bc6b27ac",
-    "version_id": "f340e77b-6dff-487f-87e6-4747ca268a22",
-    "traffic_percent": 100,
-    "source_smoke_workflow_run": 47508310121,
-    "source_smoke": "PASS: health HTTP 200 and exact source SHA-256 checks"
-  }
+  "decision": "Observed request, observability, D1 row, D1 storage, and database-count metrics are below documented Workers Free included limits at this snapshot. No paid upgrade, migration, production data write, or R2 operation is authorized or needed for this read-only check. Future usage can change and must be monitored."
 }
