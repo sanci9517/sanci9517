@@ -14,7 +14,7 @@
   "evidence": [
     "https://github.com/sanci9517/sanci9517/commit/4324b7d1e8064a84bde2b586d687da65fc291a6b"
   ],
-  "checks": "typecheck PASS; focused Twitch moderation/OAuth/site/admin tests 5/5 PASS; JS syntax PASS; Twitch Integration Check PASS; F0 baseline PASS; Production Worker source smoke PASS; Editor Core CI IN_PROGRESS; local Playwright NOT RUN (Crashpad socket restriction)",
+  "checks": "typecheck PASS; focused Twitch moderation/OAuth/site/admin tests 5/5 PASS; JS syntax PASS; Twitch Integration Check PASS; F0 baseline PASS; Production Worker source smoke PASS; Editor Core CI IN_PROGRESS; local Playwright BLOCKED because Chromium exits during Crashpad setup (setsockopt: Operation not permitted, SIGTRAP).",
   "started_revision": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
   "finished_revision": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
   "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",

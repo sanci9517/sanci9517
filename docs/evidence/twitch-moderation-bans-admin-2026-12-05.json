@@ -49,11 +49,11 @@
     "typecheck": "PASS npm run typecheck.",
     "planContract": "PASS 17/17.",
     "canonicalPlan": "PASS after rebuilding traceability; master/traceability structure retained.",
-    "syntaxAndDiff": "PASS node --check public/admin-integrations.js; node --check tests/browser/admin-integrations.test.js; git diff --check (rerun after evidence updates).",
-    "productionD1Preflight": "SELECT-only Cloudflare D1 API request: schema inventory read 191 rows, migrations read 40 rows; both rows_written=0, changes=0, changed_db=false; migration 0034 latest. No production writes/migrations.",
+    "syntaxAndDiff": "PASS node --check public/admin-integrations.js; PASS node --check tests/browser/admin-integrations.test.js; git diff --check PASS on the runtime/test changes before release. Remote evidence JSON was parsed before the docs commit; local git diff --check was not run against remote-only evidence changes.",
+    "productionD1Preflight": "SELECT-only Cloudflare D1 API preflight before release: schema inventory read 229 rows, migration query read 40; migration count/latest id 40/40. Both statements rows_written=0, changes=0, changed_db=false. No production writes/migrations.",
     "wranglerDryRun": "PASS npm run deploy:safe -- --dry-run; migration gate passed, Wrangler 4.130.0 bundled 463 public assets (1153.13 KiB, gzip 263.83 KiB), no deploy. Wrangler reported a non-blocking read-only filesystem EROFS while opening its debug log; command exited 0.",
     "exactShaCi": "Twitch Integration Check run 47508310077 PASS (typecheck/editor core/schedule/OAuth/site ownership only; it does not run npm run test:integrations or tests/browser/admin-integrations.test.js). F0 baseline run 47508310108 PASS. Production Worker source smoke run 47508310121 PASS. Editor Core run 47508310124 remains IN_PROGRESS at step 17 (Editor browser layout); later acceptance steps are pending.",
-    "sourceChangesAfterLastFullRun": "After the full integrations run, only evidence/plan updates were made; final source changes (exact boolean confirmation, canonical helper normalization, browser timeout/unban assertions) were included in that run.",
+    "sourceChangesAfterLastFullRun": "The timeout-duration enable change and its browser assertion were added after the earlier full integrations run. The new browser assertion is not included in the observed Twitch Integration or Editor Core workflow commands; focused non-browser tests and syntax checks pass, but browser acceptance remains NOT VERIFIED.",
     "editorCoreExactSha": {
       "runId": 47508310124,
       "runNumber": 3669,
@@ -61,7 +61,7 @@
       "lastObservedStep": "Run Editor browser layout regression",
       "steps1to16": "PASS",
       "steps18to23": "PENDING",
-      "observedAtUtc": "2026-12-05T10:38:09Z"
+      "observedAtUtc": "2026-12-05T10:42:34Z"
     },
     "twitchIntegrationExactSha": {
       "runId": 47508310077,
@@ -90,7 +90,7 @@
     "trafficPercent": 100,
     "sourceCommit": "4324b7d1e8064a84bde2b586d687da65fc291a6b",
     "createdAtUtc": "2026-12-05T10:15:02.390594Z",
-    "observedAtUtc": "2026-12-05T10:38:09Z",
+    "observedAtUtc": "2026-12-05T10:42:34Z",
     "newFeatureDeployed": true
   },
   "release": {
