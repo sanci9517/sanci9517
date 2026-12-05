@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205031420-6d5596ee",
+  "task": "77.44.7.D-EDT-011-012-013",
+  "trigger": "manual",
+  "started_at": "2026-12-05T03:14:20.374Z",
+  "finished_at": "2026-12-05T03:24:49.590Z",
+  "wall_seconds": 629,
+  "paused_seconds": 0,
+  "measured_seconds": 629,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Layer view, focus, keyboard reparent and revision serialization shipped; 417 unit and 36 browser checks pass, hosted cross-workstream integration regression remains open.",
+  "evidence": [
+    "docs/evidence/editor-layer-view-2026-12-05.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "dc2ed44595e6c26b27d282c66a35e79bd87d7425",
+  "finished_revision": "68d8a8a61a0446b15fa2283c13ebb34d490bd201",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
