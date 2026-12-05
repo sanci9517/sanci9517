@@ -1,0 +1,59 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-05",
+  "scope": "Twitch Management — ad schedule read and explicit next-ad snooze",
+  "status": "implementation verified locally; exact-SHA hosted CI and production rollout pending",
+  "plan": {
+    "canonical": "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md",
+    "active_cursor": "77.44 / WEB-011",
+    "next_open": "77.44.7.D",
+    "feature": "Twitch Ad Schedule read / next scheduled ad snooze (partial INT-011)"
+  },
+  "official_contracts": [
+    "https://dev.twitch.tv/docs/api/reference/ads/",
+    "https://dev.twitch.tv/docs/authentication/scopes/"
+  ],
+  "implementation": {
+    "read": "GET /helix/channels/ads with channel:read:ads; response is projected to the documented schedule fields",
+    "write": "POST /helix/channels/ads/schedule/snooze?broadcaster_id=... with channel:manage:ads; no request body; requires explicit user confirmation and an available live scheduled ad",
+    "authorization": "site-admin session, site-owned connected broadcaster and server-resolved broadcaster ID; exact operation scope enforced server-side",
+    "write_safety": "same-origin, strict bounded JSON, audit intent before Helix call, no automatic retry after ambiguous transport/5xx outcome",
+    "ui": "Twitch Stream tab shows responsive schedule facts and a confirmed snooze action; unsupported/missing scope or unavailable schedule disables mutation",
+    "oauth": "new scopes are requested; already-connected accounts may need to reconnect and consent again",
+    "storage": "no new table, schema migration or external dependency; only existing audit table is written when an admin actually requests a snooze",
+    "open_source_reuse": "used existing project Worker fetch, OAuth, tenant checks, admin tabs and test tooling; no third-party package added"
+  },
+  "checks": {
+    "focused_server_suite": "PASS: 35/35 server-side Twitch/provider integration test files",
+    "typecheck": "PASS: npm run typecheck",
+    "plan_contract": "PASS: 17/17",
+    "traceability": "PASS: 396 source mappings",
+    "canonical_plan": "PASS: one complete 13-file master; functional acceptance remains NOT CERTIFIED",
+    "active_plan_audit": "PASS: cursor 77.44 / WEB-011, next 77.44.7.D",
+    "migration_safety_gate": "PASS: deploy:safe does not apply D1 migrations",
+    "wrangler_dry_run": "PASS: Wrangler 4.130.0; 463 assets; dry-run exited without deployment",
+    "local_browser": "NOT VERIFIED: both integration browser tests failed before page launch because this environment blocks Chromium socket/Crashpad startup; no browser PASS claimed",
+    "exact_sha_hosted_ci": "PENDING"
+  },
+  "production_d1_preflight": {
+    "method": "Cloudflare D1 query API, SELECT-only",
+    "schema_query": {"rows_read": 345, "rows_written": 0, "changes": 0, "changed_db": false},
+    "migration_ledger_query": {"rows_read": 40, "rows_written": 0, "changes": 0, "changed_db": false},
+    "size_after_bytes": 8597504,
+    "migration_or_data_write": false
+  },
+  "release": {
+    "target_branch": "v2/foundation",
+    "runtime_commit": null,
+    "exact_sha_ci": "PENDING",
+    "production_deployment": "PENDING",
+    "health_and_asset_hashes": "PENDING"
+  },
+  "limitations": [
+    "No live snooze was invoked; doing so changes the broadcaster's real ad schedule and cannot be tested as a harmless read.",
+    "Twitch may reject a request when the channel is offline, has no next scheduled ad, has exhausted snoozes, lacks monetization eligibility, or has not granted the scope.",
+    "A successful API deployment does not grant the connected Twitch account new OAuth permissions; account owner consent/reconnection is required.",
+    "This is one partial Twitch Management capability, not complete Twitch API coverage and not closure of D-06, the D block, or Visual Editor acceptance. Save and Publish remain separate."
+  ],
+  "cost": {"new_paid_service": false, "new_dependency": false, "r2_operations": false, "migration": false, "new_cost_huf": 0}
+}

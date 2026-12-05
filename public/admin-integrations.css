@@ -39,3 +39,4 @@
 .moderation-entry > * { min-width:0; overflow-wrap:anywhere; }
 .moderation-entry .action { grid-column:2; grid-row:1/4; }
 @media(max-width:520px){.moderation-entry{grid-template-columns:1fr}.moderation-entry .action{grid-column:1;grid-row:auto;justify-self:start}}
+.twitch-ads{display:grid;gap:.75rem;margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line);min-width:0}.twitch-ads>*{min-width:0}.ads-status{margin:0;color:var(--muted)}.ads-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}.ads-fact{display:grid;gap:.35rem;min-width:0;padding:.8rem;border:1px solid var(--line);border-radius:12px;background:#101117}.ads-fact span{color:var(--muted);font-size:.9rem}.ads-fact strong{overflow-wrap:anywhere}.ads-snooze{display:grid;gap:.65rem;min-width:0}.ads-snooze[hidden]{display:none!important}.ads-snooze .action,.twitch-ads>.action{justify-self:start}@media(max-width:620px){.ads-facts{grid-template-columns:minmax(0,1fr)}}

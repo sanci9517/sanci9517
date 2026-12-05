@@ -68,6 +68,8 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   let failScheduleTransport = false;
   let commercialStatus = 200;
   let failCommercialTransport = false;
+  let adsStatus = 200;
+  let failAdsTransport = false;
   const oldFetch = globalThis.fetch;
   globalThis.fetch = async (target, init) => {
     const url = new URL(String(target));
@@ -93,6 +95,16 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
       if (failCommercialTransport) throw new TypeError('simulated lost commercial response');
       if (commercialStatus !== 200) return new Response('private Twitch commercial response', { status: commercialStatus, headers: commercialStatus === 429 ? { 'Retry-After': '120' } : {} });
       return Response.json({ data: [{ length: JSON.parse(init.body).length, message: 'Commercial started', retry_after: 300, access_token: 'must-not-leak' }] });
+    }
+    if (url.pathname === '/helix/channels/ads') {
+      if (failAdsTransport) throw new TypeError('simulated lost Twitch ads response');
+      if (adsStatus !== 200) return new Response('private Twitch ads response', { status: adsStatus });
+      return Response.json({ data: [{ snooze_count: 2, snooze_refresh_at: 1700000100, next_ad_at: 1700000200, duration: 90, last_ad_at: 1700000000, preroll_free_time: 75, private: 'do-not-return' }] });
+    }
+    if (url.pathname === '/helix/channels/ads/schedule/snooze') {
+      if (failAdsTransport) throw new TypeError('simulated lost Twitch ads snooze response');
+      if (adsStatus !== 200) return new Response('private Twitch ads response', { status: adsStatus });
+      return Response.json({ data: [{ snooze_count: 1, snooze_refresh_at: 1700000500, next_ad_at: 1700000800, private: 'do-not-return' }] });
     }
     if (helixStatus === 403) return Response.json({ message: 'private upstream detail and token=secret' }, { status: 403 });
     if (url.pathname.endsWith('/search/categories')) return Response.json({ data: [{ id: '509658', name: 'Just Chatting', box_art_url: 'private-provider-field', internal: 'must not escape' }] });
@@ -133,6 +145,7 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   assert.equal(categoriesWithoutBroadcastScope.status, 200, 'public category search does not require the separate live-broadcast write scope');
   const noCommercialScope = await socialProviderRoute(request('admin', 'commercial', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ length: 30, confirmed: true }) }), env, 'twitch', 'commercial');
   assert.equal(noCommercialScope.status, 403, 'commercials require the separately granted channel:edit:commercial scope');
+  assert.equal((await socialProviderRoute(request('admin', 'ads'), env, 'twitch', 'ads')).status, 403, 'ad schedule reads require the exact channel:read:ads scope');
   assert.equal((await socialProviderRoute(request('admin', 'markers', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: '{}' }), env, 'twitch', 'markers')).status, 403,
     'stream markers require the same explicitly consented channel:manage:broadcast scope');
   assert.equal((await socialProviderRoute(request('admin', 'clips', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: '{}' }), env, 'twitch', 'clips')).status, 403,
@@ -220,6 +233,39 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   const commercialAudit = rawDb.prepare("SELECT action,entity_id,metadata_json FROM audit_log WHERE action='integration.twitch.commercial.start_requested'").all();
   assert.deepEqual(commercialAudit.map(row => ({ action: row.action, entity_id: row.entity_id, metadata_json: JSON.parse(row.metadata_json) })), [{ action: 'integration.twitch.commercial.start_requested', entity_id: `${SITE}:1144260301`, metadata_json: { length: 60 } }]);
 
+  scopes.push('channel:read:ads', 'channel:manage:ads');
+  rawDb.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE id=?').run(JSON.stringify(scopes), 'twitch-site-connection');
+  const adRead = await socialProviderRoute(request('admin', 'ads'), env, 'twitch', 'ads');
+  assert.equal(adRead.status, 200);
+  const adReadPayload = await adRead.json();
+  assert.deepEqual(adReadPayload.data.schedule, { snoozeCount: 2, snoozeRefreshAt: 1700000100, nextAdAt: 1700000200, duration: 90, lastAdAt: 1700000000, prerollFreeTime: 75 });
+  const adReadCall = calls.filter(call => call.url.pathname === '/helix/channels/ads').at(-1);
+  assert.equal(adReadCall.url.searchParams.get('broadcaster_id'), '1144260301', 'the ads API broadcaster always comes from the site-owned connection');
+  assert.equal(adReadCall.init.method || 'GET', 'GET');
+  assert.doesNotMatch(JSON.stringify(adReadPayload), /do-not-return|connected-broadcaster-token/u);
+  assert.equal((await socialProviderRoute(request('viewer', 'ads'), env, 'twitch', 'ads')).status, 403, 'ad schedule reads remain site-admin only');
+  assert.equal((await socialProviderRoute(request('admin', 'ads', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmed: true }) }), env, 'twitch', 'ads')).status, 403, 'ad snoozes require same-origin protection');
+  assert.equal((await socialProviderRoute(request('admin', 'ads', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmed: false }) }), env, 'twitch', 'ads')).status, 400);
+  assert.equal((await socialProviderRoute(request('admin', 'ads', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmed: true, broadcasterId: 'other' }) }), env, 'twitch', 'ads')).status, 400);
+  const snoozed = await socialProviderRoute(request('admin', 'ads', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmed: true }) }), env, 'twitch', 'ads');
+  assert.equal(snoozed.status, 200);
+  assert.deepEqual((await snoozed.json()).data.snooze, { snoozeCount: 1, snoozeRefreshAt: 1700000500, nextAdAt: 1700000800 });
+  const snoozeCall = calls.filter(call => call.url.pathname === '/helix/channels/ads/schedule/snooze').at(-1);
+  assert.equal(snoozeCall.url.searchParams.get('broadcaster_id'), '1144260301');
+  assert.equal(snoozeCall.init.method, 'POST');
+  assert.equal(snoozeCall.init.body, undefined);
+  assert.deepEqual(JSON.parse(rawDb.prepare("SELECT metadata_json FROM audit_log WHERE action='integration.twitch.ads.snooze_requested'").get().metadata_json), {});
+  failAdsTransport = true;
+  const uncertainSnooze = await socialProviderRoute(request('admin', 'ads', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmed: true }) }), env, 'twitch', 'ads');
+  assert.equal(uncertainSnooze.status, 502, 'an ambiguous non-idempotent snooze response is not retried');
+  assert.equal(calls.filter(call => call.url.pathname === '/helix/channels/ads/schedule/snooze').length, 2);
+  failAdsTransport = false;
+  scopes.splice(scopes.indexOf('channel:manage:ads'), 1);
+  rawDb.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE id=?').run(JSON.stringify(scopes), 'twitch-site-connection');
+  const snoozeWithoutManage = await socialProviderRoute(request('admin', 'ads', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ confirmed: true }) }), env, 'twitch', 'ads');
+  assert.equal(snoozeWithoutManage.status, 403, 'read-scope consent never grants the ad snooze mutation');
+  assert.equal((await socialProviderRoute(request('admin', 'ads'), env, 'twitch', 'ads')).status, 200, 'schedule reading works independently from the ads mutation scope');
+
   assert.equal((await socialProviderRoute(request('viewer', 'markers', { method: 'POST', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: '{}' }), env, 'twitch', 'markers')).status, 403,
     'viewers cannot create broadcaster markers');
   assert.equal((await socialProviderRoute(request('admin', 'markers'), env, 'twitch', 'markers')).status, 405,
@@ -272,7 +318,7 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   assert.equal((await uncertainProviderWrite.json()).error.code, 'TWITCH_BROADCAST_RESULT_UNCONFIRMED');
   assert.equal(calls.filter(call => call.init.method === 'PATCH').length, beforeUnconfirmed + 2, 'the Worker does not retry the 5xx PATCH');
   const finalAudit = rawDb.prepare('SELECT action,metadata_json FROM audit_log').all();
-  assert.equal(finalAudit.length, 8, 'each explicitly requested write is audited once, including uncertain responses');
+  assert.equal(finalAudit.length, 10, 'each explicitly requested write is audited once, including uncertain responses');
   assert.doesNotMatch(JSON.stringify(finalAudit), /Maybe updated|MaybeCommitted|Árvíztűrő|Highlight|connected-broadcaster-token|broadcast-secret/u);
 
   failMarkerTransport = true;
@@ -283,7 +329,7 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   assert.equal(calls.filter(call => call.url.pathname.endsWith('/streams/markers')).length, markerCallsBeforeUnconfirmed + 1,
     'a lost marker response is not retried automatically because Twitch marker creation is not idempotent');
   const finalRows = rawDb.prepare('SELECT action,metadata_json FROM audit_log').all();
-  assert.equal(finalRows.length, 9);
+  assert.equal(finalRows.length, 11);
   assert.doesNotMatch(JSON.stringify(finalRows), /Maybe created|Highlight|connected-broadcaster-token|broadcast-secret/u);
 
   assert.equal((await socialProviderRoute(request('admin', 'clips', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }), env, 'twitch', 'clips')).status, 403,
@@ -353,7 +399,7 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   assert.deepEqual(JSON.parse(vodAudit[0].metadata_json), { duration: 30, vodOffset: 300 });
   assert.doesNotMatch(JSON.stringify(vodAudit), /Archive highlight|123456789|connected-broadcaster-token/u);
   const allAudits = rawDb.prepare('SELECT action,metadata_json FROM audit_log').all();
-  assert.equal(allAudits.length, 13);
+  assert.equal(allAudits.length, 15);
   assert.doesNotMatch(JSON.stringify(allAudits), /Highlight|connected-broadcaster-token|broadcast-secret|private Twitch response/u);
 
   const scheduleRead = await socialProviderRoute(request('admin', 'schedule?cursor=opaque-page-token'), env, 'twitch', 'schedule');
