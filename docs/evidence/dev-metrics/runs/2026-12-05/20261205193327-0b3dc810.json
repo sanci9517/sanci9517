@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205193327-0b3dc810",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-05T19:33:27.849Z",
+  "finished_at": "2026-12-05T19:36:56.922Z",
+  "wall_seconds": 209,
+  "paused_seconds": 0,
+  "measured_seconds": 209,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Twitch EventSub állapotnézet élesítve és exact-SHA smoken igazolva; Editor Core CI még fut.",
+  "evidence": [
+    "docs/evidence/twitch-eventsub-status-admin-2026-12-05.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "b5f17f2b470583d515900fcbb4fd3d1c2f29106d",
+  "finished_revision": "b5f17f2b470583d515900fcbb4fd3d1c2f29106d",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

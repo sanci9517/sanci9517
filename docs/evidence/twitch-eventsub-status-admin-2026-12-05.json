@@ -3,7 +3,7 @@
   "task": "INT-011",
   "plan_item": "77.44.7.D",
   "slice": "Twitch EventSub application webhook/conduit subscription status in the Admin Overlay and Events tab",
-  "status": "implemented_local_ci_and_production_release_pending",
+  "status": "deployed_editor_core_ci_pending",
   "official_sources": [
     "https://dev.twitch.tv/docs/api/reference/eventsub",
     "https://dev.twitch.tv/docs/eventsub/manage-subscriptions/",
@@ -61,9 +61,11 @@
     "active_point_audit": "PASS: cursor 77.44.7.D remains OPEN / NOT CERTIFIED",
     "migration_safety_gate": "PASS: deploy:safe runs the gate and does not apply migrations",
     "wrangler_dry_run": "PASS: Wrangler 4.130.0 read 463 public assets and exited --dry-run; environment emitted EROFS debug-log warning but completed successfully",
-    "exact_sha_github_ci": "PENDING",
-    "production_worker_smoke": "PENDING",
-    "git_diff_check": "PASS: git diff --check"
+    "exact_sha_github_ci": "PARTIAL: Twitch Integration 47559672068, F0 baseline 47559671981, Canonical Creator Platform Plan 47559672178, Canonical Plan Active Point Audit 47559672000; Editor Core 47559672033 remains IN_PROGRESS at Editor browser layout step (steps 1-16 PASS; steps 17-22 pending)",
+    "production_worker_smoke": "PASS: run 47559672004, job 145797795972; live /api/health HTTP 200 and exact public source SHA-256 checks match after two initial propagation mismatches",
+    "git_diff_check": "PASS: git diff --check",
+    "cloudflare_deployment_readback": "PASS: deployment 3ecd219c-0bef-4ac4-9c74-b21cc5ae278a, Worker version 6d90fd0d-9b25-4bb5-924c-9a62c05ccfb4 at 100% traffic",
+    "git_push": "PASS: normal fast-forward b5f17f2b470583d515900fcbb4fd3d1c2f29106d -> v2/foundation"
   },
   "production_d1_preflight": {
     "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
@@ -114,13 +116,20 @@
   "release": {
     "branch": "v2/foundation",
     "parent_sha": "adcb3f77901953a7e4ed0089e30f439fe4089c32",
-    "runtime_commit": "PENDING",
-    "normal_fast_forward": "PENDING",
-    "exact_sha_workflows": "PENDING",
-    "worker_deployment": "PENDING",
-    "health_status": "PENDING",
-    "changed_public_asset_hashes": "PENDING",
-    "preflight_source_check": "PASS: local canonical-plan blob matched current HEAD blob before append; append-only change"
+    "runtime_commit": "b5f17f2b470583d515900fcbb4fd3d1c2f29106d",
+    "normal_fast_forward": "PASS: parent adcb3f77901953a7e4ed0089e30f439fe4089c32",
+    "exact_sha_workflows": "PARTIAL: Twitch 47559672068; F0 47559671981; canonical plan 47559672178; active-point audit 47559672000; Editor Core 47559672033 remains IN_PROGRESS",
+    "worker_deployment": "3ecd219c-0bef-4ac4-9c74-b21cc5ae278a",
+    "health_status": "PASS: exact-SHA production smoke /api/health HTTP 200",
+    "changed_public_asset_hashes": {
+      "public/admin-integrations.css": "b421008cd2589487d2d6011e3faebff5bcb547626bba767008951f8d38a3d6a7",
+      "public/admin-integrations.js": "c091bc2c8a0a228f2d277d4950b74e00dea3201a9426124a71c2521df96b5a47",
+      "verification": "PASS: exact-SHA smoke job 145797795972 compared live asset bytes; after two propagation mismatches both hashes matched"
+    },
+    "preflight_source_check": "PASS: local canonical-plan blob matched current HEAD blob before append; append-only change",
+    "worker_version": "6d90fd0d-9b25-4bb5-924c-9a62c05ccfb4",
+    "worker_traffic_percent": 100,
+    "docs_followup": "PASS: this evidence-only follow-up uses [skip ci]; no Worker redeploy"
   },
   "scope_boundary": {
     "eventsub_status_read_only_slice_implemented": true,
@@ -133,6 +142,7 @@
     "77_44_7_d_complete": false,
     "d06_complete": false,
     "editor_complete": false,
-    "save_equals_publish": false
+    "save_equals_publish": false,
+    "eventsub_status_read_only_slice_production_released": true
   }
 }
