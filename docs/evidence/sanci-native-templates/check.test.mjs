@@ -163,12 +163,12 @@ test('real local Worker + D1: draft import, admin persistence, private preview, 
   await editor.goto(base+'/admin/editor?pageId='+initialPage.id);
   const canvas=editor.locator('#canvas');
   await canvas.locator('.node-content').getByText('Szia, Sanci vagyok!',{exact:true}).waitFor();
-  const names=[['about','Szia, Sanci vagyok!'],['schedule','Mikor találkozunk?'],['home','Egy kör még.']];
+  const names=[['journal','A meccs után.'],['partnership','Csináljunk együtt valamit.'],['contact','Írj, ha van egy ötleted.'],['about','Szia, Sanci vagyok!'],['schedule','Mikor találkozunk?'],['home','Egy kör még.']];
   let draft;
   for(const [key,headline] of names){
    await editor.locator('#newPage').click();
    await editor.locator('#newPageTemplateCategory').selectOption('sanci');
-   assert.equal(await editor.locator('#newPageTemplates [role=radio]:visible').count(),3);
+   assert.equal(await editor.locator('#newPageTemplates [role=radio]:visible').count(),6);
    await editor.locator(`[data-template-id="sanci-native-${key}"]`).click();
    await editor.locator('#newPageName').fill('SANCI Próba '+key);
    const request=editor.waitForRequest(r=>r.method()==='POST'&&new URL(r.url()).pathname==='/api/admin/pages');

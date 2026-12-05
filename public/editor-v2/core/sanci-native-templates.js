@@ -93,17 +93,87 @@ function schedule(){
    link('Twitch-csatorna',TWITCH)],{...rail,...card},mobilePad),
  ];
 }
+const PUBLIC_CONTACT='mailto:sandor.bogadi95@gmail.com';
+const businessTopic=PUBLIC_CONTACT+'?subject=SANCI%20egy%C3%BCttm%C5%B1k%C3%B6d%C3%A9s';
+const siteIssue=PUBLIC_CONTACT+'?subject=SANCI%20oldalhiba';
+const info=(name,label,title,description,action)=>innerCard(name,[
+ micro(name+' · témacímke',label),h(name+' · címsor',title,3,{fontSize:'22px'}),p(name+' · szöveg',description),
+ ...(action?[link(...action)]:[])
+]);
+function journal(){
+ const articles=[
+  ['Haladás','Játék','Három kör, egyetlen cél','Válassz egy dolgot, és nézd meg, mi történik három meccsen.','/naplo/egy-valtoztatas/'],
+  ['Pakli','Hearthstone','Egy pakli, több játék','Kezdőként egy paklin könnyebb észrevenni, min múlt a parti.','/naplo/hearthstone-elso-pakli/'],
+  ['Klip','Vágás','Egy jelenet, nem két óra','Jelöld meg adás közben, amit visszanéznél. A vágásnál már tudod, honnan indulj.','/naplo/harom-masodperc/'],
+  ['Új játék','Indie játékok','Az első este egy új játékban','Miért indítanám el másnap is? Három dolog, amit az első pályán figyelek.','/naplo/indie-elso-este/'],
+ ];
+ return [
+  top('Napló','A meccs után.','Amit egy meccsből, egy új játékból vagy a vágásból megtanultam. Magamnak is elteszem, hogy legyen mihez visszanyúlni a következő kör előtt.'),
+  section('Kiemelt naplóírás',[
+    micro('A kiemelt írás témája','Fortnite · Duó'),h('Kiemelt írás címe','Három mondat. Egy jobb kör.',2),
+    p('Kiemelt írás ajánlója','Mit látsz, mit kérsz, és mikor változik a terv? A jó jelzésből a társad tudja, mi legyen a következő lépés.'),
+    link('Elolvasom: Három mondat. Egy jobb kör.','/naplo/duo-jelzes/',true),
+  ],{...rail,...card,backgroundColor:C.ink},mobilePad),
+  section('Naplóírások',[
+   h('Naplóírások címe','Mit próbálj ki?',2),
+   grid('Naplókártyák',articles.map(([id,label,title,description,url])=>info(id,label,title,description,['Elolvasom: '+title,url]))),
+  ],{...rail,...flow}),
+ ];
+}
+function partnership(){
+ return [
+  top('Együttműködés','Csináljunk együtt valamit.','Akkor működik jól egy közös adás vagy videó, ha a téma hozzám is passzol, és a nézőknek is van benne valami érdekes.'),
+  section('Ajánlati formátumok',[
+   h('Formátumok címe','Mit csinálhatunk együtt?',2),
+   p('Formátumok megjegyzése','Ezek ötletek közös munkára, nem korábbi kampányok.'),
+   grid('Három ajánlati formátum',[
+    info('Élő','ÉLŐ','Közös játékkihívás','Egy játékhoz illő kihívás, amit a nézők is megértenek menet közben.'),
+    info('Teszt','TESZT','Eszköz adás közben','Megmutatom, mit tud a saját játékom vagy vágásom közben, és azt is, hol jön ki a határa.'),
+    info('Klip','RÖVID','Az adásból klip','Egy jó jelenetből külön videót vágok, ami azoknak is érthető, akik nem látták az élőt.'),
+   ],'repeat(3, minmax(0, 1fr))','repeat(2, minmax(0, 1fr))'),
+  ],{...rail,...flow}),
+  section('Kampányminta és átláthatóság',[
+   h('Kampányminta címe','Így nézne ki egy közös adás.',2),
+   p('Kampányminta leírása','Adás előtt rövid beharangozó és pontos időpont, élőben a közös kihívás, utána egy külön vágott klip. Elérést csak akkor közlök, ha mérhető.'),
+   p('Fizetett együttműködés jelölése','Ha az adás fizetett együttműködésben készül, ezt a nézők látni fogják. A megjelenés és a későbbi felhasználás részleteit előre megbeszéljük.'),
+  ],{...rail,...card},mobilePad),
+  section('Üzleti megkeresés',[
+   h('Megkeresés címe','Induljunk az ötletedből.',2),
+   p('Megkeresés útmutatója','Írd meg, mire gondoltál, mikorra kellene, és minek kell mindenképp szerepelnie benne.'),
+   link('Beszéljünk az ötletedről',businessTopic,true),
+  ],{...rail,...card,...centered,backgroundColor:C.ink},mobilePad),
+ ];
+}
+function contact(){
+ return [
+  top('Kapcsolat','Írj, ha van egy ötleted.','Üzleti megkeresés és általános kérdés egy helyen.'),
+  section('Kapcsolati lehetőségek',[
+   h('Kapcsolati lehetőségek címe','Miben keresel?',2),
+   grid('Három kapcsolati út',[
+    info('Közösség','Nézőknek','Közösség és Discord','Beszélgetés és közös játék az adások között.',['Közösség megnyitása','/kozosseg/']),
+    info('Üzleti email','Márkáknak','Üzleti e-mail','Írd meg az ötletet, kinek szól és mikorra tervezed.',['Üzleti e-mailt írok',businessTopic]),
+    info('Hibajelzés','Oldalhiba','Valami nem működik?','Írd meg az oldal címét, milyen eszközön nézted és mire nyomtál rá. Képernyőkép is segít, ha nincs rajta személyes adat.',['Jelzem a hibát',siteIssue]),
+   ],'repeat(3, minmax(0, 1fr))','repeat(2, minmax(0, 1fr))'),
+  ],{...rail,...flow}),
+ ];
+}
 const templates = Object.freeze({
  home:{title:'SANCI · Főoldal',description:'Magyar gaming stream, a következő adás és a SANCI-csatornák.',sections:home},
  about:{title:'SANCI · Rólam',description:'Ismerd meg Sancit és a csatornát.',sections:about},
  schedule:{title:'SANCI · Adásrend',description:'A SANCI-csatorna tervezett élő közvetítései.',sections:schedule},
+ journal:{description:'SANCI napló: játék, adás és videóvágás.',sections:journal},
+ partnership:{description:'Játékbemutatók, közös adások és vágott videók a SANCI-csatornával.',sections:partnership},
+ contact:{description:'Közösség, üzleti megkeresés és hibajelzés.',sections:contact},
 });
 
 export const SANCI_TEMPLATE_SITE = 'site-default';
 export const SANCI_TEMPLATE_CATALOG = Object.freeze([
  {id:'sanci-native-home',key:'home',label:'SANCI · Főoldal',description:'Nyitóblokk, következő adás, naplóajánló és csatornák.',preview:['Sanci · Egy kör még.','Következő adás és Most Sancinál','Kiemelések és szponzoráció'],sectionCount:4},
  {id:'sanci-native-about',key:'about',label:'SANCI · Rólam',description:'Személyes bemutatkozás, játék és közösség.',preview:['Szia, Sanci vagyok!','Mivel találkozol nálam?'],sectionCount:2},
- {id:'sanci-native-schedule',key:'schedule',label:'SANCI · Adásrend',description:'A következő adás és a heti program a webhely Adásrendjéből.',preview:['Következő adás','A heti program'],sectionCount:3}
+ {id:'sanci-native-schedule',key:'schedule',label:'SANCI · Adásrend',description:'A következő adás és a heti program a webhely Adásrendjéből.',preview:['Következő adás','A heti program'],sectionCount:3},
+ {id:'sanci-native-journal',key:'journal',label:'SANCI · Napló',description:'Kiemelt írás és válogatott cikkek, saját szerkeszthető kártyákkal.',preview:['A meccs után.','Kiemelt írás','Játék és vágás'],sectionCount:3},
+ {id:'sanci-native-partnership',key:'partnership',label:'SANCI · Együttműködés',description:'Közös adás, kipróbálás, rövid videó és üzleti kapcsolat.',preview:['Mit csinálhatunk együtt?','Kampányminta','Üzleti megkeresés'],sectionCount:4},
+ {id:'sanci-native-contact',key:'contact',label:'SANCI · Kapcsolat',description:'Közösségi útvonal, üzleti e-mail és hibajelzés.',preview:['Miben keresel?','Közösség, üzleti e-mail, oldalhiba'],sectionCount:2}
 ].map(item=>Object.freeze({...item,preview:Object.freeze(item.preview),version:1,schemaVersion:1,category:'sanci'})));
 
 export function instantiateSanciTemplate(key,{id,title,slug}){

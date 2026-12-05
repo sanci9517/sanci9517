@@ -50,7 +50,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const trustedFormSubmitVersion='20261203-integrations-tiktok-player-v1';
   const mediaPlaybackVersion='20261203-editor-components-responsive-v2';
   const publicRendererVersion='20261205-motion-components-v1';
-  assert.match(html,new RegExp(`src="/editor-v2/app\\.js\\?v=${editorDocumentAppToken}"`),
+  assert.match(html,new RegExp(`src="/editor-v2/app\\.js\\?v=${editorDocumentAppToken}-sanci-editorial-v1"`),
     'the deployed entry page must request the active canvas-alignment interaction module');
   assert.match(html,new RegExp(`href="/editor-v2/editor\\.css\\?v=${editorTreeVersion}"`),
     'the deployed entry page must request full-width nested tree groups');
@@ -282,9 +282,9 @@ test('brand authoring shares the new cache keys from both runtime entrypoints',a
 
 test('SANCI picker uses one versioned native template source and site-scoped selection',async()=>{
  const [html,app,templates]=await Promise.all(['index.html','app.js','core/editor-templates.js'].map(file=>readFile(resolve(root,file),'utf8')));
- assert.ok(html.includes('app.js?v=20261205-motion-components-v1"'));
- assert.ok(app.includes('core/editor-templates.js?v=20261205-motion-components-v1'));
- assert.ok(templates.includes('sanci-native-templates.js?v=20261205-motion-components-v1'));
+ assert.ok(html.includes('app.js?v=20261205-motion-components-v1-sanci-editorial-v1"'));
+ assert.ok(app.includes('core/editor-templates.js?v=20261205-motion-components-v1-sanci-editorial-v1'));
+ assert.ok(templates.includes('sanci-native-templates.js?v=20261205-motion-components-v1-sanci-editorial-v1'));
  assert.ok(app.includes('...pageStartScope()'));
 });
 

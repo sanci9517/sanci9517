@@ -118,7 +118,7 @@ test('template discovery is accent-insensitive, tokenized, category-scoped and d
 test('SANCI templates are listed and instantiated only for the SANCI site scope',()=>{
  const scope={siteId:'site-default'};
  const entries=filterEditorTemplates('', 'sanci', scope);
- assert.deepEqual(entries.map(item=>item.id),['sanci-native-home','sanci-native-about','sanci-native-schedule']);
+ assert.deepEqual(entries.map(item=>item.id),['sanci-native-home','sanci-native-about','sanci-native-schedule','sanci-native-journal','sanci-native-partnership','sanci-native-contact']);
  assert.deepEqual(filterEditorTemplates('adasrend','sanci',scope).map(item=>item.id),['sanci-native-schedule']);
  for(const other of [{}, {siteId:'not-sanci'},{siteId:'site-default '}]){
   assert.deepEqual(filterEditorTemplates('', 'sanci', other),[]);
@@ -132,4 +132,16 @@ test('SANCI templates are listed and instantiated only for the SANCI site scope'
   assert.equal(page.nodes[page.rootId].children.length,entry.sectionCount);
   validatePageForPublication(page);
  }
+});
+
+test('SANCI editorial templates have separate content, real published destinations and honest starter copy',()=>{
+ const scope={siteId:'site-default',title:'Oldal',slug:'proba-oldal'};
+ const nodes=key=>{const doc=instantiateEditorTemplate('sanci-native-'+key,scope);return Object.values(doc.pages[doc.activePageId].nodes)};
+ const links=list=>list.filter(n=>n.type==='link').map(n=>n.props.href);
+ const journal=nodes('journal'),partnership=nodes('partnership'),contact=nodes('contact');
+ assert.deepEqual(links(journal),['/naplo/duo-jelzes/','/naplo/egy-valtoztatas/','/naplo/hearthstone-elso-pakli/','/naplo/harom-masodperc/','/naplo/indie-elso-este/']);
+ assert.ok(partnership.some(n=>n.props.text?.includes('nem korábbi kampányok')));
+ assert.ok(links(partnership).every(href=>href.startsWith('mailto:')));
+ assert.deepEqual(links(contact).map(href=>href.split('?')[0]),['/kozosseg/','mailto:sandor.bogadi95@gmail.com','mailto:sandor.bogadi95@gmail.com']);
+ assert.ok([...journal,...partnership,...contact].every(n=>!['form','embed','sponsor','script'].includes(n.type)));
 });
