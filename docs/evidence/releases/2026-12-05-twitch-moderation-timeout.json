@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-05",
+  "requirement": "INT-011 / 77.44.7.D — Twitch moderation ban and timeout administration slice",
+  "status": "RUNTIME_DEPLOYED_EXACT_SHA_SMOKE_PASS_EDITOR_CORE_CI_IN_PROGRESS_TWITCH_BROWSER_NOT_VERIFIED",
+  "repository": "sanci9517/sanci9517",
+  "branch": "v2/foundation",
+  "baseCommit": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "remoteBranchHead": "4324b7d1e8064a84bde2b586d687da65fc291a6b",
+  "sourceCommit": "4324b7d1e8064a84bde2b586d687da65fc291a6b",
+  "workingTree": "The runtime fix is committed on the remote v2/foundation branch. This checkout remains stale at c9008fe620c47bbabfe6928a7f0708ca9446a333 with pre-existing staged, unstaged, and untracked work preserved. Evidence is updated remotely as a docs-only fast-forward; no local product changes were discarded.",
+  "planCursor": {
+    "main": "77.44 / WEB-011",
+    "next": "77.44.7.D"
+  },
+  "acceptance": {
+    "INT-011": "PARTIAL_SOURCE / NOT_CERTIFIED",
+    "D-06": "OPEN / NOT CERTIFIED",
+    "fullD": "OPEN / NOT CERTIFIED",
+    "visualEditor": "OPEN / NOT CERTIFIED"
+  },
+  "officialSources": [
+    "https://dev.twitch.tv/docs/api/reference/moderation",
+    "https://dev.twitch.tv/docs/authentication/scopes/"
+  ],
+  "implemented": {
+    "providerOperations": "GET /helix/moderation/banned; POST /helix/moderation/bans; DELETE /helix/moderation/bans.",
+    "authorization": [
+      "site-admin only",
+      "site-owned connected Twitch account",
+      "broadcaster_id and moderator_id are derived from the verified server-side connection",
+      "GET requires moderation:read or moderator:manage:banned_users",
+      "mutations require moderator:manage:banned_users and exact same-origin"
+    ],
+    "validation": [
+      "numeric Twitch user ID only; no login-name lookup",
+      "timeout 1..1209600 seconds or permanent ban with omitted duration",
+      "optional NFC-normalized, control-free reason up to 500 characters",
+      "self-ban of the connected broadcaster is rejected",
+      "explicit browser confirmation for ban/unban"
+    ],
+    "safety": "No implicit retry after transport/5xx uncertainty. UI requires a list refresh and provider-side check. Audit writes store action, duration, and reasonProvided only; omit target ID, reason text, and token.",
+    "interface": "Separate moderation tab; opt-in paginated ban list, timeout/permanent ban form, unban controls, permission upgrade link, safe text rendering and responsive layout."
+  },
+  "checks": {
+    "focused": "PASS 7/7 test files: moderation helper, moderation route, chatters, chat message, OAuth, site ownership, integration admin contract.",
+    "integrationsBackend": "PASS 31/31 files in npm run test:integrations server-side phase.",
+    "integrationsBrowser": "Local Chromium 0/2 due Crashpad socket restriction (setsockopt denied, SIGTRAP). Exact-SHA remote Editor Core step 10 PASS ran npm run test:integrations, including tests/browser/admin-integrations.test.js and tests/browser/sanci-twitch-videos.test.js.",
+    "typecheck": "PASS npm run typecheck.",
+    "planContract": "PASS 17/17.",
+    "canonicalPlan": "PASS after rebuilding traceability; master/traceability structure retained.",
+    "syntaxAndDiff": "PASS node --check public/admin-integrations.js; PASS node --check tests/browser/admin-integrations.test.js; git diff --check PASS on the runtime/test changes before release. Remote evidence JSON was parsed before the docs commit; local git diff --check was not run against remote-only evidence changes.",
+    "productionD1Preflight": "SELECT-only Cloudflare D1 API preflight before release: schema inventory read 229 rows, migration query read 40; migration count/latest id 40/40. Both statements rows_written=0, changes=0, changed_db=false. No production writes/migrations.",
+    "wranglerDryRun": "PASS npm run deploy:safe -- --dry-run; migration gate passed, Wrangler 4.130.0 bundled 463 public assets (1153.13 KiB, gzip 263.83 KiB), no deploy. Wrangler reported a non-blocking read-only filesystem EROFS while opening its debug log; command exited 0.",
+    "exactShaCi": "Editor Core run 47508310124: step 10, 'Run Forms schema and route regressions', PASS; its workflow runs npm run test:integrations, whose package script includes tests/browser/admin-integrations.test.js. The same Editor Core run remains IN_PROGRESS at step 17 (Editor browser layout), with steps 18+ pending. Twitch Integration Check 47508310077, F0 baseline 47508310108, and Production Worker source smoke 47508310121 all PASS.",
+    "sourceChangesAfterLastFullRun": "The timeout-duration enable change and browser assertion were added after the earlier local full integrations run. The exact-SHA Editor Core workflow step 10 then ran npm run test:integrations, including tests/browser/admin-integrations.test.js, and passed.",
+    "editorCoreExactSha": {
+      "runId": 47508310124,
+      "runNumber": 3669,
+      "status": "in_progress",
+      "lastObservedStep": "Run Editor browser layout regression",
+      "steps1to16": "PASS",
+      "steps18to23": "PENDING",
+      "observedAtUtc": "2026-12-05T10:45:31Z"
+    },
+    "twitchIntegrationExactSha": {
+      "runId": 47508310077,
+      "runNumber": 3043,
+      "status": "success"
+    },
+    "f0BaselineExactSha": {
+      "runId": 47508310108,
+      "runNumber": 1946,
+      "status": "success"
+    },
+    "productionWorkerSourceSmoke": {
+      "runId": 47508310121,
+      "runNumber": 432,
+      "status": "success",
+      "result": "live /api/health HTTP 200 and exact public source SHA-256 checks match",
+      "adminIntegrationsJsSha256": "41c6ab8dc31991d0aece3b1375a12d93f22ddf692f642fdb6a5a17c50c40714e"
+    },
+    "targetedModerationBrowser": "PASS: exact-SHA Editor Core run 47508310124 step 10 completed successfully; workflow executes npm run test:integrations, and package.json runs tests/browser/admin-integrations.test.js (including the timeout-duration-enabled assertion).",
+    "productionD1Postflight": "Read-only SELECT-only postflight after release; migration inventory/count remained 40; rows_written=0, changes=0, changed_db=false. No production D1 write or migration."
+  },
+  "cloudflareCurrentProductionBaseline": {
+    "worker": "sanci9517-streamer-brand",
+    "deploymentId": "19d05f74-7de1-4e38-a56a-d290bc6b27ac",
+    "versionId": "f340e77b-6dff-487f-87e6-4747ca268a22",
+    "trafficPercent": 100,
+    "sourceCommit": "4324b7d1e8064a84bde2b586d687da65fc291a6b",
+    "createdAtUtc": "2026-12-05T10:15:02.390594Z",
+    "observedAtUtc": "2026-12-05T10:45:31Z",
+    "newFeatureDeployed": true
+  },
+  "release": {
+    "runtimeCommit": "4324b7d1e8064a84bde2b586d687da65fc291a6b",
+    "push": "PASS: fast-forward to v2/foundation; branch ref verified at exact source SHA",
+    "githubExactShaCi": "PARTIAL OVERALL: targeted integration browser regression passed in Editor Core step 10; Twitch Integration, F0, and exact-source production smoke also passed. The broader Editor Core workflow is still in progress at step 17.",
+    "workerBuild": "PASS: Cloudflare automatic deployment completed",
+    "deployment": "PASS: 19d05f74-7de1-4e38-a56a-d290bc6b27ac",
+    "workerVersion": "f340e77b-6dff-487f-87e6-4747ca268a22",
+    "trafficPercent": 100,
+    "productionHealthAndAssetSmoke": "PASS: exact-SHA workflow run 47508310121 returned health HTTP 200 and matched changed public source SHA-256, including admin-integrations.js",
+    "authorizedByUser": true,
+    "reasonBlocked": "The moderation timeout browser regression itself is verified by exact-SHA CI. The broader Editor Core workflow is still in progress; full INT-011, D-06 and Visual Editor remain open.",
+    "billingPermissionProbe": "HTTP 403 on Cloudflare billable-usage info (billing permission unavailable); D1 daily usage is separately available from read-only GraphQL analytics."
+  },
+  "cost": {
+    "newPaidServices": 0,
+    "newDependencies": 0,
+    "chargesObserved": 0,
+    "productionD1Writes": 0,
+    "productionMigrations": 0,
+    "productionR2Mutations": 0,
+    "futureModerationAuditWrites": "one D1 audit row per authorized ban/unban attempt, including a provider-rejected attempt; no target ID/reason/token is logged.",
+    "releaseCostQuota": "Cloudflare screenshot and read-only D1 analytics are below the displayed/documented included limits at their observed snapshots; no paid upgrade or paid service was used. GitHub Actions account artifact-storage headroom is not exposed here; no additional workflow dispatch/rerun was started. Existing exact-SHA CI status is recorded separately.",
+    "cloudflareDashboardSnapshot": {
+      "source": "Owner-provided Cloudflare Workers & Pages screenshot received during this block; device displayed 10:28 and timezone is not identified.",
+      "receivedAtUtc": "2026-12-05T10:38:09Z",
+      "requestsToday": {
+        "used": 1138,
+        "includedDailyLimit": 100000
+      },
+      "observabilityEventsToday": {
+        "used": 1143,
+        "includedDailyLimit": 200000
+      }
+    }
+  },
+  "changedFileSha256": {
+    "src/core/twitch-moderation.ts": "5b48dd83500d98a51d9b0a02ee5bb4b4e85ebf2924052b70808948165c947f19",
+    "src/routes/integrations/social.ts": "ac2cb15a17db69a75c7f58053d2a3a595478a2d3a86935f5e96b1a037ac451dc",
+    "src/index.ts": "12be361fa49630f4cecde55df3a2139866d3a2916067b5b3c0614fbd6342c5e3",
+    "src/core/twitch-oauth.ts": "02013fd0c4e4ede2ffa25e6adf1f5edd12f728ff22cb87ec2145bad5055e6082",
+    "public/admin-integrations.js": "41c6ab8dc31991d0aece3b1375a12d93f22ddf692f642fdb6a5a17c50c40714e",
+    "public/admin-integrations.css": "69c5c66713d97813042f7ad0fe076b629a97d82509599fb6be02a8eed6b9119b",
+    "public/admin-integrations.html": "3d7d3eb88e656bed146a72bdf239c439b368bd3948c2ea810448ab6ce1b4d31d",
+    "tests/twitch-moderation.test.js": "41b25345cffc30246af52e61ebb48687ab16720d0ff2024411e04ade63ccdb67",
+    "tests/twitch-moderation-route.test.js": "6a2063cd9a7e3fcefcdd70246071434d0de34a231e4dbc9b2ec4f4030f875c90",
+    "tests/browser/admin-integrations.test.js": "c873d5eb0cdd4d65106dba485c29fe0b6adcaa4af4c8ec831819a7a5a01022da",
+    "tests/integrations-admin-contract.test.js": "5b007c52e4bdf73a3dd6211119158c25a4d40bf909287f4d6fc39ba1c9176cfa",
+    "tests/site-ownership-contract.test.js": "1c1d809fa6865e4befde6e05e5ce4c40262b6651997b6c502c73d036733f6c50",
+    "tests/twitch-oauth.test.js": "a2c4e0ee61c0ce906dd691d646c32cad343ee86e41c6c5ce56f8713ace07361f",
+    "package.json": "51de828203ed23747e04a225de11a392940b30b2fdb776e5594216abacfff174",
+    "scripts/build-feature-traceability.py": "fcd4177f7151ca32e4a6154fb4ca71b5a64f8a6ce0b09b8f0100bff35d008abb",
+    "docs/evidence/feature-traceability.json": "c580783ab8704b95199e69c5755a0d80ec8a763f1d3f60b40455e847c3120ad5",
+    "docs/evidence/twitch-api-admin-requirements-2026-12-05.json": "537db06bdd87efd870a105e59160747f63f3eea9eaa9c2e80e408cef7253e4bb",
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md": "076fea1062b3dd8c1c43d02687a262e89bad75395faf117338992d9c686f1cbc"
+  },
+  "notCertified": [
+    "The broader Editor Core exact-SHA workflow remains IN_PROGRESS at Editor browser layout; later steps are pending.",
+    "The connected Twitch account may still need consent for moderator:manage:banned_users before ban/timeout mutations work for that account.",
+    "Full INT-011, remaining Twitch modules (AutoMod, Shield Mode, warnings, appeals and EventSub), full D block, D-06 and Visual Editor acceptance remain OPEN / NOT CERTIFIED."
+  ],
+  "metricsSession": "20261205095050-f92b5a1e",
+  "metricsArchive": "docs/evidence/dev-metrics/runs/2026-12-05/20261205095050-f92b5a1e.json"
+}
