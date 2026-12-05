@@ -248,6 +248,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await moduleTabs.count(), 11, "Twitch capabilities are organized in focused admin modules");
   assert.equal(await page.locator("#twitch-module-overview-tab").getAttribute("aria-selected"), "true");
   assert.equal(await page.getByRole("link", { name: "Twitch Management megnyitása" }).getAttribute("href"), "/admin/twitch", "the shared Integrations center links to the dedicated Twitch workspace from its overview");
+  await page.locator("#twitch-module-moderation-tab").click();
   await page.locator('.twitch-blocked-terms').waitFor();
   await page.getByRole('heading', { level: 3, name: 'Tiltott kifejezések' }).waitFor();
   await page.locator('.blocked-term-entry').first().waitFor();
