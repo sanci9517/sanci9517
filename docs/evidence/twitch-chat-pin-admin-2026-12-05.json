@@ -3,7 +3,7 @@
   "task": "INT-011",
   "plan_item": "77.44.7.D",
   "slice": "confirmed Twitch chat send-and-pin control",
-  "status": "implemented_local_checks_pass_release_pending",
+  "status": "deployed_editor_core_ci_pending",
   "official_sources": [
     "https://dev.twitch.tv/docs/api/reference/chat",
     "https://dev.twitch.tv/docs/authentication/scopes/"
@@ -37,9 +37,40 @@
     "canonical_plan": "PASS: 13 master files; active point 77.44.7.D remains OPEN",
     "active_point_audit": "PASS: current cursor 77.44.7.D; functional acceptance remains NOT_CERTIFIED",
     "wrangler_dry_run": "PASS: Wrangler 4.130.0 read 463 assets; dry-run only",
-    "git_diff_check": "PASS before final evidence and plan changes; rerun before commit",
-    "exact_sha_github_ci": "PENDING: runtime commit not yet pushed",
-    "production_worker_smoke": "PENDING: runtime commit not yet pushed"
+    "git_diff_check": "PASS: pre-commit staged diff was clean; canonical follow-up remains docs-only",
+    "exact_sha_github_ci": {
+      "twitch_integration_check": {
+        "run_id": 47554812241,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      "f0_baseline_checks": {
+        "run_id": 47554812251,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      "production_worker_source_smoke": {
+        "run_id": 47554812235,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      "canonical_creator_platform_plan": {
+        "run_id": 47554812280,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      "canonical_plan_active_point_audit": {
+        "run_id": 47554812303,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      "editor_core_test": {
+        "run_id": 47554812294,
+        "status": "in_progress",
+        "conclusion": null
+      }
+    },
+    "production_worker_smoke": "PASS: exact source SHA 63d0ccdeeaf474ec0ed61000545ae63ea8c80449; /api/health HTTP 200; changed public assets match SHA-256"
   },
   "production_d1_preflight": {
     "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
@@ -99,5 +130,30 @@
     "77_44_7_d_complete": false,
     "editor_complete": false,
     "save_equals_publish": false
-  }
+  },
+  "production": {
+    "commit": "63d0ccdeeaf474ec0ed61000545ae63ea8c80449",
+    "parent": "08e5ddf79e4a78efc04e5595d8773473e8cc6398",
+    "branch": "v2/foundation",
+    "fast_forward_push": "PASS",
+    "exact_source_smoke_run_id": 47554812235,
+    "worker_deployment": {
+      "deployment_id": "174f4489-8785-4eec-817f-bc7c67651b77",
+      "version_id": "dfda3e80-b19c-4a57-b92b-c321a6602974",
+      "created_on": "2026-12-05T18:37:52.943274Z",
+      "strategy": "percentage",
+      "traffic_percent": 100
+    },
+    "health": "PASS: exact-SHA source smoke GET /api/health returned HTTP 200",
+    "asset_sha256": {
+      "public/admin-integrations.css": "5ccedd41485fb6471e9e262ce506ed990c25967ff92012ea372be59fa4d17992",
+      "public/admin-integrations.js": "efccf1a7610c593fca864812d43ed9702c005d25766c7d301305033af0f5e8a6",
+      "public/admin-integrations.html": "authentication-gated; public smoke intentionally did not hash the protected HTML"
+    },
+    "d1_migration": false,
+    "r2_operation": false,
+    "status": "runtime deployed; Twitch, F0, smoke, canonical plan and active point checks passed; Editor Core remains in progress"
+  },
+  "delivery_url": "https://github.com/sanci9517/sanci9517/commit/63d0ccdeeaf474ec0ed61000545ae63ea8c80449",
+  "development_metrics": "docs/evidence/dev-metrics/runs/2026-12-05/20261205180758-fbb3844a.json"
 }

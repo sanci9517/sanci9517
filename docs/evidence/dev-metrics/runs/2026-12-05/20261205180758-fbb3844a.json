@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261205180758-fbb3844a",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-05T18:07:58.688Z",
+  "finished_at": "2026-12-05T18:40:20.073Z",
+  "wall_seconds": 1941,
+  "paused_seconds": 0,
+  "measured_seconds": 1941,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Twitch chat pin implemented, integrated, tested and deployed; exact-SHA Twitch/F0/smoke/plan checks passed; Editor Core CI remains in progress.",
+  "evidence": [
+    "docs/evidence/twitch-chat-pin-admin-2026-12-05.json",
+    "https://github.com/sanci9517/sanci9517/commit/63d0ccdeeaf474ec0ed61000545ae63ea8c80449"
+  ],
+  "checks": "typecheck PASS; test:integrations 172 server tests + 2 browser tests PASS; Twitch CI PASS; exact-SHA smoke PASS; Editor Core IN_PROGRESS",
+  "started_revision": "08e5ddf79e4a78efc04e5595d8773473e8cc6398",
+  "finished_revision": "63d0ccdeeaf474ec0ed61000545ae63ea8c80449",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
