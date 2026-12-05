@@ -5,12 +5,14 @@
   const status = $("#overviewStatus");
   const notice = $("#notice");
   let activeProvider = null;
+  let twitchModuleNavigationController = null;
+  const isTwitchAdmin = location.pathname === "/admin/twitch";
   const compactTabs = matchMedia("(max-width: 620px)");
   const syncTabOrientation = () => tablist.setAttribute("aria-orientation", compactTabs.matches ? "vertical" : "horizontal");
   syncTabOrientation();
   compactTabs.addEventListener("change", syncTabOrientation);
   const labels = {
-    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend, élő adás, szavazások, előrejelzések, élő és VOD-klipkészítés, valamint statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · channel:manage:polls · channel:manage:predictions · clips:edit · channel:manage:clips · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
+    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend, élő adás, szavazások, előrejelzések, csatornapont-jutalmak, beváltások, klipkészítés és statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · channel:manage:polls · channel:manage:predictions · channel:manage:redemptions · clips:edit · channel:manage:clips · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
     youtube: { name: "YouTube", icon: "▶", permissions: "Csatorna és tartalom csak olvasásra", value: "youtube.readonly" },
     tiktok: { name: "TikTok", icon: "♪", permissions: "Alap profil; videók csak engedélyezett scope mellett", value: "user.info.basic · opcionális video.list" }
   };
@@ -19,7 +21,7 @@
     denied: "A szolgáltatói engedélyezés megszakadt. Az eddigi kapcsolat változatlan.",
     invalid: "A kapcsolat indítási állapota lejárt vagy érvénytelen. Indíts új csatlakozást.",
     scope: "A platform nem adott meg minden szükséges, csak olvasási jogosultságot. A fiók nem lett elmentve.",
-    "scope-upgrade": "A Twitch fiók csatlakozott. A kívánt statisztikai, szavazási, előrejelzési, élő/VOD-klipkészítési vagy adáskezelési műveletekhez engedélyezd a kért jogosultságokat.",
+    "scope-upgrade": "A Twitch fiók csatlakozott. A kívánt statisztikai, szavazási, előrejelzési, csatornapont-jutalom, klipkészítési vagy adáskezelési műveletekhez engedélyezd a kért jogosultságokat.",
     error: "A kapcsolat nem jött létre. Ellenőrizd az alkalmazás beállításait, majd próbáld újra."
   };
   const escapeDate = (value) => {
@@ -89,6 +91,9 @@
     if (provider === "twitch" && active && (!granted.includes("moderator:read:followers") || !granted.includes("channel:read:subscriptions") || !granted.includes("channel:read:goals"))) {
       scopes.append(element("p", "card-help", "Az élő adat, a VOD-ok és a klipek ettől még elérhetők. A követő-, feliratkozói és Creator Goals adatokhoz csak a hiányzó olvasási jogosultságokat kell külön jóváhagyni."));
     }
+    if (provider === "twitch" && active && !granted.includes("channel:manage:redemptions")) {
+      scopes.append(element("p", "card-help", "A jutalmak és beváltások megtekintéséhez channel:read:redemptions vagy channel:manage:redemptions jogosultság kell; módosításhoz a Twitch channel:manage:redemptions engedélye szükséges."));
+    }
     card.append(scopes);
 
     const actions = element("div", "card-actions");
@@ -123,6 +128,11 @@
         upgrade.href = "/api/integrations/twitch/connect";
         actions.append(upgrade);
       }
+      if (provider === "twitch" && !granted.includes("channel:manage:redemptions")) {
+        const upgrade = element("a", "action primary", "Csatornapont-jutalmak engedélyezése");
+        upgrade.href = "/api/integrations/twitch/connect";
+        actions.append(upgrade);
+      }
       const validate = element("button", "action", "Kapcsolat ellenőrzése");
       validate.type = "button";
       validate.addEventListener("click", async () => {
@@ -142,6 +152,11 @@
       });
       actions.append(disconnect);
     }
+    if (provider === "twitch" && !isTwitchAdmin) {
+      const manage = element("a", "action", "Twitch Management megnyitása");
+      manage.href = "/admin/twitch";
+      actions.append(manage);
+    }
     if (!configured) card.append(element("p", "card-help", provider === "twitch"
       ? "Hiányzó secret: TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET vagy TWITCH_TOKEN_ENCRYPTION_KEY."
       : provider === "youtube" ? "Hiányzó secret: YOUTUBE_CLIENT_ID / YOUTUBE_CLIENT_SECRET vagy INTEGRATIONS_TOKEN_ENCRYPTION_KEY."
@@ -153,9 +168,131 @@
       renderTwitchBroadcast(card, granted.includes("channel:manage:broadcast"));
       renderTwitchPolls(card, granted.includes("channel:manage:polls"));
       renderTwitchPredictions(card, granted.includes("channel:manage:predictions"));
+      renderTwitchChannelPoints(card, granted.includes("channel:read:redemptions") || granted.includes("channel:manage:redemptions"), granted.includes("channel:manage:redemptions"));
       renderTwitchInsights(card, granted.includes("clips:edit"), granted.includes("channel:manage:clips"));
     }
+    if (provider === "twitch") renderTwitchManagementTabs(card, granted);
     return card;
+  }
+
+  function renderTwitchManagementTabs(card, grantedScopes) {
+    twitchModuleNavigationController?.abort();
+    twitchModuleNavigationController = new AbortController();
+    const movable = new Map();
+    for (const selector of [".account", ".scopes", ".card-actions", ".twitch-broadcast", ".twitch-schedule", ".twitch-polls", ".twitch-predictions", ".twitch-channel-points", ".twitch-insights"]) {
+      const node = card.querySelector(selector);
+      if (node) movable.set(selector, node);
+    }
+    const moduleTabs = element("div", "twitch-module-tabs");
+    moduleTabs.setAttribute("role", "tablist");
+    moduleTabs.setAttribute("aria-label", "Twitch Management modulok");
+    moduleTabs.setAttribute("aria-orientation", "horizontal");
+    const panels = element("div", "twitch-module-panels");
+    const definitions = [
+      { id: "overview", label: "Áttekintés", title: "Twitch-kapcsolat és jogosultságok", selectors: [".account", ".scopes", ".card-actions"] },
+      { id: "stream", label: "Stream", title: "Élő adás kezelése", selectors: [".twitch-broadcast"] },
+      { id: "content", label: "Tartalmak és analitika", title: "VOD-ok, klipek és csatornastatisztikák", selectors: [".twitch-insights"] },
+      { id: "chat", label: "Chat és chatbot", title: "Chat és chatbot", state: "open", description: "A chat üzenetküldése, EventSub-alapú fogadása, parancsok, időzítők és automatikus válaszok még nincsenek bekötve ebbe az adminmodulba. A Twitch hivatalos jogosultságai és chat-API-ja alapján kell elkészülniük; chatjelenlétből nem következtetünk pontos nézési időre." },
+      { id: "moderation", label: "Moderáció", title: "Moderációs központ", state: "open", description: "Moderátorok, VIP-ek, tiltások, AutoMod, Shield Mode és feloldási kérelmek kezelése még nincs bekötve. Minden művelethez szerveroldali szerepkör- és scope-ellenőrzés szükséges." },
+      { id: "community", label: "Közösség és pontok", title: "Közösség és jutalmak", selectors: [".twitch-channel-points"], description: "A látható jutalmak a Twitch natív Channel Points rendszeréhez tartoznak. A saját hűségpont-nyilvántartás külön, első féltől származó rendszerként fejlesztendő; a két egyenleg nem keverhető." },
+      { id: "interactions", label: "Interakciók", title: "Szavazások és előrejelzések", selectors: [".twitch-polls", ".twitch-predictions"] },
+      { id: "games", label: "Játéktér és sorsolások", title: "Játéktér és nyereményjátékok", state: "open", description: "A közös játék, várólista és sorsolás, valamint a nyereményjátékok még külön platformmodulként fejlesztendők. Csatornafeltételt csak igazolható Twitch-jogosultság alapján szabad alkalmazni." },
+      { id: "schedule", label: "Menetrend", title: "Twitch-menetrend", selectors: [".twitch-schedule"] },
+      { id: "events", label: "Overlay és események", title: "Overlay és EventSub", state: "open", description: "EventSub-feliratkozások, hitelesített webhook/WebSocket-feldolgozás és deduplikáció, valamint OBS-riasztások még nincsenek bekötve. Ez a panel nem hoz létre feliratkozást és nem jelez valós idejű kapcsolatot." },
+      { id: "advanced", label: "Haladó és API", title: "Hivatalos Twitch-fejlesztői dokumentáció", state: "info", description: "A Helix-műveletek API-hozzáférést, scope-ot, fiókszerepet, monetizációs jogosultságot vagy fejlesztői/béta-hozzáférést igényelhetnek. A támogatott műveletek csak a fiók tényleges képességeivel jelenhetnek meg." }
+    ];
+    const controls = [];
+    const tabPanels = [];
+    for (const definition of definitions) {
+      const tab = element("button", "twitch-module-tab", definition.label);
+      tab.type = "button";
+      tab.id = `twitch-module-${definition.id}-tab`;
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", `twitch-module-${definition.id}-panel`);
+      tab.setAttribute("aria-selected", "false");
+      tab.tabIndex = -1;
+      const panel = element("section", "twitch-module-panel");
+      panel.id = `twitch-module-${definition.id}-panel`;
+      panel.setAttribute("role", "tabpanel");
+      panel.setAttribute("aria-labelledby", tab.id);
+      panel.tabIndex = 0;
+      panel.hidden = true;
+      panel.append(element("h3", "twitch-module-heading", definition.title));
+      if (definition.selectors) for (const selector of definition.selectors) {
+        const node = movable.get(selector);
+        if (node) panel.append(node);
+      }
+      if (definition.selectors && definition.description) panel.append(element("p", "card-help", definition.description));
+      if (definition.selectors?.some((selector) => selector.startsWith(".twitch-")) && !panel.querySelector(".twitch-broadcast, .twitch-schedule, .twitch-polls, .twitch-predictions, .twitch-channel-points, .twitch-insights")) {
+        panel.append(element("p", "twitch-module-notice", "A Twitch-fiók csatlakoztatása és szükséges jogosultságainak jóváhagyása után jelennek meg az elérhető műveletek."));
+      }
+      if (definition.state) {
+        const notice = element("div", `twitch-module-notice ${definition.state}`, definition.description);
+        notice.setAttribute("role", "status");
+        panel.append(notice);
+        if (definition.id === "advanced") {
+          const inventory = element("p", "card-help", "A követelményjegyzék 29 Helix-kategóriában 147 műveletet, valamint 16 EventSub-csoportban 83 eseménybejegyzést sorol fel. Ezek dokumentációs leltárak; nem jelentenek kész vagy ezzel a fiókkal engedélyezett funkciókat.");
+          panel.append(inventory);
+          const scopeSummary = element("p", "card-help", grantedScopes.length ? `A Twitch-fiók ${grantedScopes.length} visszaigazolt jogosultsággal kapcsolódik.` : "Nincs visszaigazolt Twitch-jogosultság.");
+          panel.append(scopeSummary);
+          const links = element("ul", "twitch-doc-links");
+          for (const [label, href] of [
+            ["Helix API-referencia", "https://dev.twitch.tv/docs/api/reference/"],
+            ["Helix API-útmutató", "https://dev.twitch.tv/docs/api/guide/"],
+            ["Twitch API-dokumentáció", "https://dev.twitch.tv/docs/api/"],
+            ["EventSub-referencia", "https://dev.twitch.tv/docs/eventsub/reference/"],
+            ["EventSub-útmutató", "https://dev.twitch.tv/docs/eventsub/"],
+            ["OAuth-jogosultságok", "https://dev.twitch.tv/docs/authentication/scopes/"],
+            ["Twitch hitelesítés", "https://dev.twitch.tv/docs/authentication/"],
+            ["Twitch Chat API", "https://dev.twitch.tv/docs/chat/"],
+            ["Twitch Embed", "https://dev.twitch.tv/docs/embed/"],
+            ["Twitch Extensions", "https://dev.twitch.tv/docs/extensions/"],
+            ["Twitch Drops", "https://dev.twitch.tv/docs/drops/"],
+            ["Video Broadcast", "https://dev.twitch.tv/docs/video-broadcast/"],
+            ["Teljes Twitch fejlesztői dokumentáció", "https://dev.twitch.tv/docs/"]
+          ]) {
+            const item = element("li");
+            const link = element("a", "", label);
+            link.href = href; link.target = "_blank"; link.rel = "noopener noreferrer";
+            item.append(link); links.append(item);
+          }
+          panel.append(links);
+        }
+      }
+      controls.push(tab); tabPanels.push(panel); moduleTabs.append(tab); panels.append(panel);
+    }
+    const activate = (index, focus = false, updateHistory = false) => {
+      controls.forEach((tab, current) => {
+        const selected = current === index;
+        tab.setAttribute("aria-selected", String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+        tabPanels[current].hidden = !selected;
+      });
+      const id = definitions[index]?.id || "overview";
+      if (updateHistory && location.hash !== `#twitch-${id}`) history.pushState({ twitchModule: id }, "", `#twitch-${id}`);
+      if (focus) controls[index]?.focus();
+    };
+    controls.forEach((tab, index) => {
+      tab.addEventListener("click", () => activate(index, false, true));
+      tab.addEventListener("keydown", (event) => {
+        let next = index;
+        if (event.key === "ArrowRight") next = (index + 1) % controls.length;
+        else if (event.key === "ArrowLeft") next = (index - 1 + controls.length) % controls.length;
+        else if (event.key === "Home") next = 0;
+        else if (event.key === "End") next = controls.length - 1;
+        else return;
+        event.preventDefault(); activate(next, true, true);
+      });
+    });
+    const activateFromLocation = () => {
+      const key = location.hash.startsWith("#twitch-") ? location.hash.slice("#twitch-".length) : "overview";
+      const index = definitions.findIndex((definition) => definition.id === key);
+      activate(index < 0 ? 0 : index);
+    };
+    addEventListener("popstate", activateFromLocation, { signal: twitchModuleNavigationController.signal });
+    addEventListener("hashchange", activateFromLocation, { signal: twitchModuleNavigationController.signal });
+    card.append(moduleTabs, panels);
+    activateFromLocation();
   }
 
   function getProviderStatus(provider, configured, schemaReady, connection) {
@@ -970,6 +1107,187 @@
     if (canManagePredictions) load(false);
   }
 
+  function renderTwitchChannelPoints(card, canReadRedemptions, canManageRedemptions) {
+    const section = element("section", "twitch-channel-points");
+    section.setAttribute("aria-labelledby", "twitch-channel-points-title");
+    const heading = element("h3", "", "Twitch-csatornapont-jutalmak és beváltások"); heading.id = "twitch-channel-points-title";
+    const message = element("p", "points-status", "Twitch-jutalmak betöltése…");
+    message.setAttribute("role", "status"); message.setAttribute("aria-live", "polite");
+    const reload = element("button", "action", "Twitch-jutalmak frissítése"); reload.type = "button";
+    const list = element("div", "points-rewards");
+    const form = element("form", "points-composer"); form.setAttribute("aria-label", "Twitch csatornapont-jutalom szerkesztése");
+    const inputLabel = (labelText, control) => { const wrapper = element("label", "broadcast-label", labelText); wrapper.append(control); return wrapper; };
+    const title = element("input", "broadcast-title"); title.type = "text"; title.maxLength = 45; title.required = true; title.autocomplete = "off"; title.setAttribute("aria-label", "Jutalom neve");
+    const cost = element("input", "broadcast-title"); cost.type = "number"; cost.min = "1"; cost.max = "1000000000"; cost.step = "1"; cost.required = true; cost.value = "1000"; cost.setAttribute("aria-label", "Jutalom csatornapont-költsége");
+    const prompt = element("textarea", "points-prompt"); prompt.maxLength = 2000; prompt.setAttribute("aria-label", "Jutalom leírása és kérdése");
+    const color = element("input", "points-color"); color.type = "color"; color.value = "#9147ff"; color.setAttribute("aria-label", "Jutalom háttérszíne");
+    const enabled = element("input"); enabled.type = "checkbox"; enabled.checked = true; enabled.setAttribute("aria-label", "Jutalom engedélyezése");
+    const userInput = element("input"); userInput.type = "checkbox"; userInput.setAttribute("aria-label", "A nézőnek szöveget kell megadnia");
+    const paused = element("input"); paused.type = "checkbox"; paused.disabled = true; paused.setAttribute("aria-label", "Beváltások szüneteltetése");
+    const skipQueue = element("input"); skipQueue.type = "checkbox"; skipQueue.setAttribute("aria-label", "Beváltás automatikus teljesítése");
+    const maxStreamEnabled = element("input"); maxStreamEnabled.type = "checkbox"; maxStreamEnabled.setAttribute("aria-label", "Adásonkénti beváltási korlát bekapcsolása");
+    const maxStream = element("input", "broadcast-title"); maxStream.type = "number"; maxStream.min = "0"; maxStream.max = String(Number.MAX_SAFE_INTEGER); maxStream.step = "1"; maxStream.value = "1"; maxStream.setAttribute("aria-label", "Adásonkénti beváltási korlát");
+    const maxUserEnabled = element("input"); maxUserEnabled.type = "checkbox"; maxUserEnabled.setAttribute("aria-label", "Nézőnkénti adásonkénti korlát bekapcsolása");
+    const maxUser = element("input", "broadcast-title"); maxUser.type = "number"; maxUser.min = "0"; maxUser.max = String(Number.MAX_SAFE_INTEGER); maxUser.step = "1"; maxUser.value = "1"; maxUser.setAttribute("aria-label", "Nézőnkénti adásonkénti korlát");
+    const cooldownEnabled = element("input"); cooldownEnabled.type = "checkbox"; cooldownEnabled.setAttribute("aria-label", "Globális lehűlési idő bekapcsolása");
+    const cooldown = element("input", "broadcast-title"); cooldown.type = "number"; cooldown.min = "0"; cooldown.max = "86400"; cooldown.step = "1"; cooldown.value = "60"; cooldown.setAttribute("aria-label", "Globális lehűlési idő másodpercben");
+    const check = (text, control) => { const wrapper = element("label", "points-check"); wrapper.append(control, element("span", "", text)); return wrapper; };
+    const formHeading = element("h4", "", "Új jutalom");
+    const save = element("button", "action primary", "Jutalom létrehozása"); save.type = "submit";
+    const cancelEdit = element("button", "action", "Szerkesztés megszakítása"); cancelEdit.type = "button"; cancelEdit.hidden = true;
+    const limitFields = element("div", "points-field-grid");
+    limitFields.append(inputLabel("Adásonkénti beváltások maximuma", maxStream), inputLabel("Nézőnkénti adásonkénti maximum", maxUser), inputLabel("Globális lehűlés (másodperc)", cooldown));
+    form.append(formHeading, inputLabel("Jutalom neve (legfeljebb 45 karakter)", title), inputLabel("Költség csatornapontban", cost),
+      inputLabel("Leírás / nézői kérdés", prompt), inputLabel("Háttérszín", color), limitFields,
+      check("Jutalom aktív", enabled), check("A nézőnek választ kell megadnia", userInput), check("Beváltási sor kihagyása / automatikus teljesítés", skipQueue),
+      check("Beváltások szüneteltetése (csak szerkesztéskor)", paused), check("Adásonkénti korlát", maxStreamEnabled),
+      check("Nézőnkénti adásonkénti korlát", maxUserEnabled), check("Globális lehűlés", cooldownEnabled), save, cancelEdit);
+
+    const queueHeading = element("h4", "", "Beváltási sor");
+    const queueStatus = element("select", "broadcast-title"); queueStatus.setAttribute("aria-label", "Beváltások állapota");
+    for (const [value, label] of [["UNFULFILLED", "Függő beváltások"], ["FULFILLED", "Teljesített beváltások"], ["CANCELED", "Visszatérített beváltások"]]) { const option = element("option", "", label); option.value = value; queueStatus.append(option); }
+    const queueSort = element("select", "broadcast-title"); queueSort.setAttribute("aria-label", "Beváltások sorrendje");
+    for (const [value, label] of [["OLDEST", "Legrégebbi elöl"], ["NEWEST", "Legújabb elöl"]]) { const option = element("option", "", label); option.value = value; queueSort.append(option); }
+    const queueList = element("div", "points-redemptions");
+    const queueMore = element("button", "action", "További beváltások"); queueMore.type = "button"; queueMore.hidden = true;
+    const queue = element("div", "points-queue"); queue.append(queueHeading, queueStatus, queueSort, queueList, queueMore);
+    const help = element("p", "card-help", "A Twitch a jutalmakat csak annál az alkalmazásnál engedi módosítani, amelyik létrehozta. A más alkalmazás által létrehozott jutalmak megjelennek, de innen nem kezelhetők. A Twitch-csatorna legfeljebb 50 jutalmat tarthat; az API jutalomképet nem tölthet fel vagy módosíthat. A beváltás visszatérítése levonás nélkül visszaadja a néző pontjait.");
+    section.append(heading, message, help, reload);
+    if (!canReadRedemptions) {
+      message.textContent = "A Twitch csatornapont-jutalmak megtekintéséhez channel:read:redemptions vagy channel:manage:redemptions engedélyezése szükséges.";
+      const reconnect = element("a", "action primary", "Csatornapont-jutalmak engedélyezése"); reconnect.href = "/api/integrations/twitch/connect"; section.append(reconnect);
+      form.hidden = true; queue.hidden = true; reload.disabled = true;
+    } else if (!canManageRedemptions) {
+      message.textContent = "A Twitch-csatornapont adatai csak olvashatók. Jutalom módosításához vagy beváltás teljesítéséhez channel:manage:redemptions jogosultság szükséges.";
+      form.hidden = true;
+    }
+    section.append(form, queue, list); card.append(section);
+
+    let rewardItems = [];
+    let activeRewardId = "";
+    let editingRewardId = null;
+    let redemptionCursor = null;
+    let writesLocked = false;
+    let rewardLimitReached = false;
+    const writeControls = () => {
+      section.querySelectorAll("form button, .points-redemptions button, .points-rewards button").forEach(button => {
+        if (!button.hasAttribute("data-edit-control")) button.disabled = writesLocked;
+      });
+      save.disabled = writesLocked || (rewardLimitReached && !editingRewardId);
+    };
+    const setStatus = value => { message.textContent = value; };
+    const request = async (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json", "Origin": location.origin }, body: JSON.stringify(body) });
+    const resetEditor = () => {
+      formHeading.textContent = "Új jutalom"; save.textContent = "Jutalom létrehozása"; cancelEdit.hidden = true; paused.disabled = true;
+      form.reset(); color.value = "#9147ff"; cost.value = "1000"; maxStream.value = "1"; maxUser.value = "1"; cooldown.value = "60"; enabled.checked = true;
+      editingRewardId = null;
+      writeControls();
+    };
+    const loadQueue = async (append = false) => {
+      if (!activeRewardId || !canManageRedemptions || writesLocked) { queueList.replaceChildren(); queueMore.hidden = true; return; }
+      if (!append) queueList.replaceChildren();
+      setStatus("Twitch-beváltások betöltése…");
+      const query = new URLSearchParams({ rewardId: activeRewardId, status: queueStatus.value, sort: queueSort.value });
+      if (append && redemptionCursor) query.set("after", redemptionCursor);
+      try {
+        const result = await api(`/api/integrations/twitch/channel-points?${query}`);
+        const redemptions = result?.redemptions;
+        if (!Array.isArray(redemptions?.items)) throw new Error("TWITCH_REDEMPTIONS_INVALID_RESPONSE");
+        for (const item of redemptions.items) {
+          const entry = element("article", "points-redemption");
+          entry.append(element("strong", "", item.userName || item.userLogin), element("time", "", escapeDate(item.redeemedAt)), element("p", "", item.userInput || "Nem adott meg szöveget."), element("span", "", `${item.rewardCost.toLocaleString("hu-HU")} csatornapont · ${item.status}`));
+          if (canManageRedemptions && item.status === "UNFULFILLED") {
+            const actions = element("div", "points-actions");
+            for (const [status, label] of [["FULFILLED", "Beváltás teljesítése"], ["CANCELED", "Pontok visszatérítése"]]) {
+              const button = element("button", status === "CANCELED" ? "action danger" : "action", label); button.type = "button";
+              button.addEventListener("click", async () => {
+                if (!window.confirm(status === "CANCELED" ? "Visszatéríted a beváltást? A Twitch visszaadja a nézőnek a pontjait." : "Teljesítettnek jelölöd ezt a beváltást?")) return;
+                try { await request("/api/integrations/twitch/channel-points", { action: "redemption-status", rewardId: activeRewardId, redemptionId: item.id, status, confirm: true }); setStatus("A Twitch elfogadta a beváltás frissítését."); await loadQueue(false); }
+                catch (error) { if (["TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED", "TWITCH_REDEMPTIONS_TIMEOUT", "TWITCH_REDEMPTIONS_UNAVAILABLE"].includes(error.message)) writesLocked = true; setStatus(writesLocked ? "A beváltás eredménye nem igazolható. Ne ismételd meg; frissítsd az állapotot, majd ellenőrizd a Twitch kezelőfelületét." : "A beváltást a Twitch nem fogadta el."); writeControls(); }
+              }); actions.append(button);
+            }
+            entry.append(actions);
+          }
+          queueList.append(entry);
+        }
+        redemptionCursor = typeof redemptions.cursor === "string" && redemptions.cursor ? redemptions.cursor : null;
+        queueMore.hidden = !redemptionCursor;
+        setStatus(`A Twitch-jutalmak betöltve. ${rewardItems.length} jutalom látható.`);
+      } catch { setStatus("A Twitch-beváltások nem érhetők el. Próbáld meg frissíteni a listát."); }
+    };
+    const loadRewards = async () => {
+      if (!canReadRedemptions) return;
+      reload.disabled = true;
+      try {
+        const result = await api("/api/integrations/twitch/channel-points");
+        if (!Array.isArray(result?.rewards) || result.rewards.length > 50) throw new Error("TWITCH_REDEMPTIONS_INVALID_RESPONSE");
+        rewardItems = result.rewards; rewardLimitReached = result.total >= 50; list.replaceChildren();
+        if (activeRewardId && !rewardItems.some(item => item.id === activeRewardId)) {
+          activeRewardId = ""; queue.hidden = true; queueList.replaceChildren(); queueMore.hidden = true;
+          if (editingRewardId) resetEditor();
+        }
+        for (const item of rewardItems) {
+          const entry = element("article", "points-reward");
+          const state = [item.enabled ? "aktív" : "kikapcsolt", item.paused ? "szüneteltetett" : "elérhető", item.inStock ? "készleten" : "nincs készleten"].join(" · ");
+          entry.append(element("h4", "", item.title), element("p", "", `${item.cost.toLocaleString("hu-HU")} pont · ${state}`), element("p", "", `Beváltások a jelenlegi adásban: ${item.redemptionsRedeemedCurrentStream ?? "nincs adat"}`));
+          if (!item.manageable) entry.append(element("p", "card-help", "Ezt a jutalmat egy másik alkalmazás hozta létre; a Twitch nem engedi ennek az alkalmazásnak a módosítást."));
+          else if (!canManageRedemptions) {
+            const actions = element("div", "points-actions");
+            const openQueue = element("button", "action", "Beváltások megtekintése"); openQueue.type = "button";
+            openQueue.addEventListener("click", () => { activeRewardId = item.id; queue.hidden = false; queueHeading.textContent = `Beváltási sor: ${item.title}`; loadQueue(false); });
+            actions.append(openQueue); entry.append(actions);
+          } else {
+            const actions = element("div", "points-actions");
+            const edit = element("button", "action", "Jutalom szerkesztése"); edit.type = "button"; edit.setAttribute("data-edit-control", "true");
+            edit.addEventListener("click", () => {
+              activeRewardId = item.id; editingRewardId = item.id; formHeading.textContent = `Jutalom szerkesztése: ${item.title}`; save.textContent = "Jutalom mentése"; cancelEdit.hidden = false; paused.disabled = false;
+              writeControls();
+              title.value = item.title; cost.value = String(item.cost); prompt.value = item.prompt; color.value = item.backgroundColor.toLowerCase(); enabled.checked = item.enabled; userInput.checked = item.userInputRequired; paused.checked = item.paused; skipQueue.checked = item.skipRequestQueue;
+              maxStreamEnabled.checked = item.maxPerStreamEnabled; maxStream.value = String(item.maxPerStream); maxUserEnabled.checked = item.maxPerUserPerStreamEnabled; maxUser.value = String(item.maxPerUserPerStream); cooldownEnabled.checked = item.globalCooldownEnabled; cooldown.value = String(item.globalCooldownSeconds);
+              queue.hidden = false; loadQueue(false); title.focus();
+            });
+            const openQueue = element("button", "action", "Beváltások megtekintése"); openQueue.type = "button";
+            openQueue.addEventListener("click", () => { activeRewardId = item.id; queue.hidden = false; queueHeading.textContent = `Beváltási sor: ${item.title}`; loadQueue(false); });
+            const remove = element("button", "action danger", "Jutalom törlése"); remove.type = "button";
+            remove.addEventListener("click", async () => {
+              if (!window.confirm(`Törlöd a Twitch „${item.title}” jutalmat? Ez a Twitch-fiókban végleges művelet.`)) return;
+              try { await request("/api/integrations/twitch/channel-points", { action: "delete", rewardId: item.id, confirm: true }); setStatus("A Twitch jutalmat törölte."); resetEditor(); activeRewardId = ""; queue.hidden = true; await loadRewards(); }
+              catch (error) { if (["TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED", "TWITCH_REDEMPTIONS_TIMEOUT", "TWITCH_REDEMPTIONS_UNAVAILABLE"].includes(error.message)) writesLocked = true; setStatus(writesLocked ? "A törlés eredménye nem igazolható. Ne ismételd meg; frissítsd a listát és ellenőrizd a Twitch kezelőfelületét." : "A Twitch nem fogadta el a jutalom törlését."); writeControls(); }
+            });
+            actions.append(edit, openQueue, remove); entry.append(actions);
+          }
+          list.append(entry);
+        }
+        setStatus(rewardLimitReached ? "A Twitch-jutalmak betöltve. A csatorna elérte az 50 jutalmas API-korlátot; meglévő, saját alkalmazású jutalom továbbra is szerkeszthető." : `A Twitch-jutalmak betöltve. ${result.total} jutalom látható.`);
+        writeControls();
+      } catch { setStatus("A Twitch-jutalmak most nem érhetők el. Ellenőrizd a kapcsolatot és a channel:manage:redemptions engedélyt."); }
+      finally { reload.disabled = false; }
+    };
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!canManageRedemptions || writesLocked || (rewardLimitReached && !editingRewardId)) return;
+      const settings = { title: title.value, cost: Number(cost.value), prompt: prompt.value, backgroundColor: color.value.toUpperCase(), enabled: enabled.checked,
+        userInputRequired: userInput.checked, maxPerStreamEnabled: maxStreamEnabled.checked, maxPerStream: Number(maxStream.value),
+        maxPerUserPerStreamEnabled: maxUserEnabled.checked, maxPerUserPerStream: Number(maxUser.value), globalCooldownEnabled: cooldownEnabled.checked,
+        globalCooldownSeconds: Number(cooldown.value), paused: paused.checked, skipRequestQueue: skipQueue.checked };
+      const editingId = editingRewardId;
+      save.disabled = true;
+      try {
+        await request("/api/integrations/twitch/channel-points", editingId ? { action: "update", rewardId: editingId, settings } : { action: "create", settings: { ...settings, paused: false } });
+        setStatus(editingId ? "A Twitch-jutalom frissült." : "A Twitch-jutalom létrejött."); resetEditor(); await loadRewards();
+      } catch (error) {
+        if (["TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED", "TWITCH_REDEMPTIONS_TIMEOUT", "TWITCH_REDEMPTIONS_UNAVAILABLE"].includes(error.message)) writesLocked = true;
+        setStatus(writesLocked ? "A módosítás eredménye nem igazolható. Ne küldd el újra; frissítsd a jutalmakat, és ellenőrizd a Twitch kezelőfelületét." : error.message === "TWITCH_REDEMPTIONS_NOT_MANAGEABLE" ? "Ezt a Twitch-jutalmat ez az alkalmazás nem kezelheti." : "A Twitch nem fogadta el a jutalom beállításait."); writeControls();
+      } finally { save.disabled = writesLocked; }
+    });
+    cancelEdit.addEventListener("click", () => { resetEditor(); title.focus(); });
+    reload.addEventListener("click", async () => { if (writesLocked) { writesLocked = false; setStatus("Frissítjük a Twitch állapotát. Új írás előtt ellenőrizd a jutalmakat és a beváltásokat."); } await loadRewards(); if (activeRewardId) await loadQueue(false); });
+    queueStatus.addEventListener("change", () => loadQueue(false));
+    queueSort.addEventListener("change", () => loadQueue(false));
+    queueMore.addEventListener("click", () => loadQueue(true));
+    if (canManageRedemptions) loadRewards();
+  }
+
   function renderTwitchInsights(card, canCreateClips, canCreateVodClips) {
     const section = element("section", "twitch-insights");
     section.setAttribute("aria-labelledby", "twitch-insights-title");
@@ -1419,6 +1737,7 @@
       const list = Array.isArray(overview.providers) ? overview.providers : [];
       const entries = [];
       for (const provider of ["twitch", "youtube", "tiktok"]) {
+        if (isTwitchAdmin && provider !== "twitch") continue;
         const row = list.find((item) => item.provider === provider);
         if (row) entries.push({ provider, configured: Boolean(row.configured), schemaReady: provider === "twitch" || overview.schemaReady !== false, connection: row.connection, requestedScopes: row.requestedScopes });
       }
@@ -1426,7 +1745,7 @@
       if (params.get("provider") === "twitch" && params.get("status") === "connected") {
         const twitch = list.find((item) => item.provider === "twitch");
         const scopes = Array.isArray(twitch?.connection?.scopes) ? twitch.connection.scopes : [];
-        showNotice(scopes.includes("channel:manage:broadcast") && scopes.includes("channel:manage:polls") && scopes.includes("clips:edit") && scopes.includes("moderator:read:followers") && scopes.includes("channel:read:subscriptions") && scopes.includes("channel:read:goals") ? messages.connected : messages["scope-upgrade"]);
+      showNotice(scopes.includes("channel:manage:broadcast") && scopes.includes("channel:manage:polls") && scopes.includes("channel:manage:redemptions") && scopes.includes("clips:edit") && scopes.includes("moderator:read:followers") && scopes.includes("channel:read:subscriptions") && scopes.includes("channel:read:goals") ? messages.connected : messages["scope-upgrade"]);
       }
       status.textContent = list.length ? "A kapcsolatok szerveroldali állapot alapján jelennek meg. A tokenértékeket a felület nem kapja meg." : "Nem érkezett provider státusz.";
     } catch (error) {
@@ -1439,6 +1758,18 @@
   const params = new URLSearchParams(location.search);
   const provider = params.get("provider");
   const callbackStatus = params.get("status");
+  if (isTwitchAdmin) {
+    document.title = "Twitch Management · SANCI9517 Creator Control Center";
+    $("#pageTitle").textContent = "Twitch Management";
+    document.querySelector(".eyebrow").textContent = "TWITCH CSATORNAKEZELÉS";
+    document.querySelector(".lede").textContent = "A Twitch funkciók külön modulfüleken érhetők el. A kapcsolódó üzleti funkciók más adminhelyekről is megnyithatók; ugyanazt a szerveroldali adatot és jogosultsági ellenőrzést használják.";
+    tablist.hidden = true;
+    document.querySelector(".setup").hidden = true;
+    const currentNavigation = document.querySelector("nav [aria-current=page]");
+    if (currentNavigation) currentNavigation.textContent = "Twitch Management";
+    const back = element("a", "back-link", "← Összes integráció"); back.href = "/admin/integrations";
+    document.querySelector(".intro").append(back);
+  }
   if (provider && callbackStatus) showNotice(`${labels[provider]?.name || "Platform"}: ${messages[callbackStatus] || "A kapcsolatállapot frissült."}`);
   for (const name of ["twitch", "youtube", "tiktok"]) $(`#${name}Redirect`).textContent = `${location.origin}/api/integrations/${name}/callback`;
   $("#logout").addEventListener("click", async () => {

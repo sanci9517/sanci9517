@@ -119,7 +119,7 @@ export default {
     if (pathname === "/api/public/schedule") return publicScheduleRoute(request, env, siteId);
     if (pathname === "/api/integrations/twitch/diagnostic") return twitchConfigDiagnosticRoute(request, env);
     if (pathname === "/api/integrations") return integrationsOverviewRoute(request, env);
-    const integrationRoute = pathname.match(/^\/api\/integrations\/(twitch|youtube|tiktok)\/(connect|callback|connection|validation|disconnect|insights|broadcast|categories|markers|clips|vod-clips|schedule|schedule-vacation|polls|predictions)$/);
+    const integrationRoute = pathname.match(/^\/api\/integrations\/(twitch|youtube|tiktok)\/(connect|callback|connection|validation|disconnect|insights|broadcast|categories|markers|clips|vod-clips|schedule|schedule-vacation|polls|predictions|channel-points)$/);
     if (integrationRoute) return socialProviderRoute(request, env, integrationRoute[1], integrationRoute[2]);
     if (pathname === "/api/public/pages") return publicPagesRoute(request, env, siteId);
     if (pathname === "/api/public/navigation") return publicNavigationRoute(env, siteId);
@@ -163,10 +163,14 @@ export default {
       }
       return env.ASSETS.fetch(assetRequest("/admin-media.html", request));
     }
-    if (pathname === "/admin/integrations") {
+    if (pathname === "/admin/integrations" || pathname === "/admin/twitch") {
       const access = await requireSiteAdminAccess(request, env, siteId);
       if (access instanceof Response) return access.status === 401 ? Response.redirect(new URL("/admin/login", request.url).toString(), 302) : access;
-      return env.ASSETS.fetch(assetRequest("/admin-integrations.html", request));
+      const page = await env.ASSETS.fetch(assetRequest("/admin-integrations.html", request));
+      const headers = new Headers(page.headers);
+      headers.set("Cache-Control", "private, no-store");
+      headers.set("X-Robots-Tag", "noindex, nofollow");
+      return new Response(page.body, { status: page.status, headers });
     }
     if (pathname === "/admin/forms") {
       const user = await getAuthenticatedUser(request, env);

@@ -10,6 +10,7 @@ import { TWITCH_FOLLOWER_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_SUBSCRIPTIO
 import { createTwitchScheduleSegment, deleteTwitchScheduleSegment, isValidTwitchScheduleSegmentId, normalizeTwitchScheduleCreate, normalizeTwitchScheduleUpdate, normalizeTwitchScheduleVacation, readTwitchChannelSchedule, TWITCH_SCHEDULE_MANAGE_SCOPE, updateTwitchScheduleSegment, updateTwitchScheduleVacation } from "../../core/twitch-channel-schedule.ts";
 import { createTwitchPoll, endTwitchPoll, normalizeTwitchPollCreate, normalizeTwitchPollEnd, readTwitchPolls, TWITCH_POLL_MANAGE_SCOPE } from "../../core/twitch-polls.ts";
 import { createTwitchPrediction, endTwitchPrediction, normalizeTwitchPredictionCreate, normalizeTwitchPredictionEnd, readTwitchPredictions, TWITCH_PREDICTION_MANAGE_SCOPE } from "../../core/twitch-predictions.ts";
+import { createTwitchCustomReward, deleteTwitchCustomReward, normalizeTwitchRewardSettings, normalizeTwitchRedemptionStatus, readTwitchChannelPoints, readTwitchRewardRedemptions, updateTwitchCustomReward, updateTwitchRedemptionStatus, TWITCH_REDEMPTIONS_MANAGE_SCOPE, TWITCH_REDEMPTIONS_READ_SCOPE } from "../../core/twitch-channel-points.ts";
 import { error, ok } from "../../core/response.ts";
 import type { Env } from "../../types/env.ts";
 
@@ -69,7 +70,7 @@ export async function integrationsOverviewRoute(request: Request, env: Env): Pro
       ? await getTwitchConnection(env, access.user.id, access.siteId) : null;
     return ok({ schemaReady: social.schemaReady, providers: [
       { provider: "twitch", configured: Boolean(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET && env.TWITCH_TOKEN_ENCRYPTION_KEY),
-        requestedScopes: ["channel:manage:schedule", TWITCH_BROADCAST_MANAGE_SCOPE, TWITCH_CLIP_EDIT_SCOPE, TWITCH_CLIP_FROM_VOD_SCOPE, TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_POLL_MANAGE_SCOPE, TWITCH_PREDICTION_MANAGE_SCOPE], connection: twitch ? { id: twitch.id, provider: "twitch", connected: twitch.status === "connected", status: twitch.status,
+        requestedScopes: ["channel:manage:schedule", TWITCH_BROADCAST_MANAGE_SCOPE, TWITCH_CLIP_EDIT_SCOPE, TWITCH_CLIP_FROM_VOD_SCOPE, TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_POLL_MANAGE_SCOPE, TWITCH_PREDICTION_MANAGE_SCOPE, TWITCH_REDEMPTIONS_MANAGE_SCOPE], connection: twitch ? { id: twitch.id, provider: "twitch", connected: twitch.status === "connected", status: twitch.status,
           account: { id: twitch.broadcasterId, name: twitch.broadcasterLogin, avatarUrl: null },
           scopes: (() => { try { const parsed = JSON.parse(twitch.scopesJson); return Array.isArray(parsed) ? parsed : []; } catch { return []; } })(),
           accessTokenExpiresAt: twitch.accessTokenExpiresAt, lastValidatedAt: twitch.lastValidatedAt } : null },
@@ -175,6 +176,89 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         forceRefresh: new URL(request.url).searchParams.get("refresh") === "1"
       }));
     } catch { return error("TWITCH_INSIGHTS_UNAVAILABLE", 503); }
+  }
+  if (action === "channel-points") {
+    if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
+    if (request.method !== "GET" && request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
+    if (request.method === "POST" && !sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
+
+    let body: Record<string, unknown> | null = null;
+    if (request.method === "POST") {
+      const parsed = await readBoundedJson(request);
+      if (!parsed.ok) return parsed.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
+      if (!parsed.value || typeof parsed.value !== "object" || Array.isArray(parsed.value)) return error("TWITCH_REDEMPTIONS_INVALID_REQUEST", 400);
+      body = parsed.value as Record<string, unknown>;
+    }
+
+    try {
+      const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
+      if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      const connection = await getTwitchConnection(env, access.user.id, siteId);
+      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      const grantedScopes = safeScopes(connection.scopesJson);
+      const canManageRedemptions = grantedScopes.includes(TWITCH_REDEMPTIONS_MANAGE_SCOPE);
+      const canReadRedemptions = canManageRedemptions || grantedScopes.includes(TWITCH_REDEMPTIONS_READ_SCOPE);
+      if (request.method === "GET" ? !canReadRedemptions : !canManageRedemptions) return error("TWITCH_REDEMPTIONS_SCOPE_REQUIRED", 403);
+      const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
+      const apiInput = { clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId };
+
+      if (request.method === "GET") {
+        const query = new URL(request.url).searchParams;
+        const rewardId = query.get("rewardId");
+        if (!rewardId) return ok(await readTwitchChannelPoints(apiInput));
+        const redemptionStatus = normalizeTwitchRedemptionStatus(query.get("status") ?? "UNFULFILLED");
+        if (!redemptionStatus) return error("TWITCH_REDEMPTIONS_INVALID_REQUEST", 400);
+        return ok({ redemptions: await readTwitchRewardRedemptions({ ...apiInput, rewardId, status: redemptionStatus,
+          after: query.get("after") ?? undefined, sort: query.get("sort") === "NEWEST" ? "NEWEST" : "OLDEST" }) });
+      }
+
+      if (body?.action === "create") {
+        const settings = normalizeTwitchRewardSettings(body.settings);
+        if (!settings || settings.paused || Object.keys(body).some(key => !["action", "settings"].includes(key))) return error("TWITCH_REDEMPTIONS_INVALID_REQUEST", 400);
+        await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.reward.create_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, {
+          cost: settings.cost, userInputRequired: settings.userInputRequired, maxPerStreamEnabled: settings.maxPerStreamEnabled,
+          maxPerUserPerStreamEnabled: settings.maxPerUserPerStreamEnabled, globalCooldownEnabled: settings.globalCooldownEnabled
+        })]);
+        return ok({ reward: await createTwitchCustomReward({ ...apiInput, settings }) });
+      }
+
+      if (body?.action === "update") {
+        const rewardId = typeof body.rewardId === "string" ? body.rewardId : "";
+        const settings = normalizeTwitchRewardSettings(body.settings);
+        if (!rewardId || !settings || Object.keys(body).some(key => !["action", "rewardId", "settings"].includes(key))) return error("TWITCH_REDEMPTIONS_INVALID_REQUEST", 400);
+        await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.reward.update_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { rewardId })]);
+        return ok({ reward: await updateTwitchCustomReward({ ...apiInput, rewardId, settings }) });
+      }
+
+      if (body?.action === "delete") {
+        if (typeof body.rewardId !== "string" || body.confirm !== true || Object.keys(body).some(key => !["action", "rewardId", "confirm"].includes(key))) return error("TWITCH_REDEMPTIONS_INVALID_REQUEST", 400);
+        await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.reward.delete_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { rewardId: body.rewardId })]);
+        await deleteTwitchCustomReward({ ...apiInput, rewardId: body.rewardId });
+        return ok({ deleted: true });
+      }
+
+      if (body?.action === "redemption-status") {
+        const status = body.status;
+        if (typeof body.rewardId !== "string" || typeof body.redemptionId !== "string" || (status !== "FULFILLED" && status !== "CANCELED") || body.confirm !== true ||
+          Object.keys(body).some(key => !["action", "rewardId", "redemptionId", "status", "confirm"].includes(key))) return error("TWITCH_REDEMPTIONS_INVALID_REQUEST", 400);
+        await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.redemption.status_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { status })]);
+        return ok({ redemption: await updateTwitchRedemptionStatus({ ...apiInput, rewardId: body.rewardId, redemptionId: body.redemptionId, status }) });
+      }
+      return error("TWITCH_REDEMPTIONS_INVALID_REQUEST", 400);
+    } catch (cause) {
+      const code = cause instanceof Error ? cause.message : "TWITCH_REDEMPTIONS_UNAVAILABLE";
+      if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (code === "TWITCH_REDEMPTIONS_SCOPE_REQUIRED") return error(code, 403);
+      if (code === "TWITCH_REDEMPTIONS_INVALID_REQUEST" || code === "TWITCH_REDEMPTIONS_CURSOR_INVALID") return error(code, 400);
+      if (code === "TWITCH_REDEMPTIONS_NOT_MANAGEABLE" || code === "TWITCH_REDEMPTIONS_FORBIDDEN") return error("TWITCH_REDEMPTIONS_NOT_MANAGEABLE", 403);
+      if (code === "TWITCH_REDEMPTION_NOT_PENDING") return error(code, 409);
+      if (code === "TWITCH_REDEMPTIONS_NOT_FOUND") return error(code, 404);
+      if (code === "TWITCH_REDEMPTIONS_PROVIDER_REJECTED") return error(code, 409);
+      if (code === "TWITCH_REDEMPTIONS_RATE_LIMITED") return error(code, 429);
+      if (code === "TWITCH_REDEMPTIONS_AUTHORIZATION_FAILED" || code === "TWITCH_ACCESS_TOKEN_INVALID" || code === "TWITCH_REAUTHORIZATION_REQUIRED") return error("TWITCH_REAUTHORIZATION_REQUIRED", 401);
+      if (code === "TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED") return error(code, 502);
+      return error(code === "TWITCH_REDEMPTIONS_TIMEOUT" ? code : "TWITCH_REDEMPTIONS_UNAVAILABLE", 502);
+    }
   }
   if (action === "polls") {
     if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);

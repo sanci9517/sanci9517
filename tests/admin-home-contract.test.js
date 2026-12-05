@@ -47,8 +47,8 @@ test("Admin and Editor pages authenticate before serving assets and their APIs e
   assert.ok(worker.includes('adminEditorRoute(request, env, siteId)'));
   assert.ok(adminEditorRoute.includes("requireSiteGrant(request,env,siteId,'editor')"));
   assert.ok(adminEditorRoute.includes("hasRole(legacyUser,'editor')"));
-  assert.match(worker, /if \(pathname === "\/admin\/integrations"\) \{[\s\S]*?requireSiteAdminAccess\(request, env, siteId\)[\s\S]*?assetRequest\("\/admin-integrations\.html", request\)/,
-    "integrations center must be served only through its authenticated Admin route");
+  assert.match(worker, /if \(pathname === "\/admin\/integrations" \|\| pathname === "\/admin\/twitch"\) \{[\s\S]*?requireSiteAdminAccess\(request, env, siteId\)[\s\S]*?assetRequest\("\/admin-integrations\.html", request\)/,
+    "integrations and Twitch Management must be served only through authenticated Admin routes");
 });
 
 test("login confirms the new session before navigating to Admin and avoids a redirect loop", () => {
@@ -168,7 +168,7 @@ test("future modules are visibly disabled rather than presented as implemented",
 
 test("every dashboard link targets the canonical Admin, Editor, public site, or an existing section", () => {
   const destinations = [...dashboard.matchAll(/\bhref="([^"]+)"/g)].map((match) => match[1]);
-  const allowed = new Set(["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/", "#platformCapabilities"]);
+  const allowed = new Set(["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/forms", "/admin/integrations", "/admin/twitch", "/", "#platformCapabilities"]);
   assert.ok(destinations.length > 0, "dashboard must contain navigable destinations");
   for (const destination of destinations) {
     assert.ok(allowed.has(destination), `unexpected dashboard destination: ${destination}`);
@@ -176,6 +176,7 @@ test("every dashboard link targets the canonical Admin, Editor, public site, or 
   assert.ok(destinations.includes("/admin"), "canonical Admin home link must exist");
   assert.ok(destinations.includes("/admin/editor"), "canonical Editor link must exist");
   assert.ok(destinations.includes("/admin/integrations"), "Admin integration center must be discoverable");
+  assert.ok(destinations.includes("/admin/twitch"), "Twitch Management has a dedicated Admin navigation destination");
   assert.ok(destinations.includes("/"), "public site link must exist");
   assert.ok(destinations.includes("#platformCapabilities"), "capability map anchor must exist");
   assert.doesNotMatch(dashboard, /href="\/admin\/home"/, "legacy Admin alias must not be linked from the dashboard");
@@ -189,7 +190,7 @@ test("every enabled sidebar destination is a canonical, authenticated Admin rout
   assert.ok(destinations.length > 0, "sidebar must expose at least one active destination");
   for (const destination of destinations) {
     assert.ok(
-      ["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/integrations"].includes(destination),
+      ["/admin", "/admin/editor", "/admin/design", "/admin/media", "/admin/schedule", "/admin/integrations", "/admin/twitch"].includes(destination),
       `unexpected active sidebar destination: ${destination}`
     );
   }
@@ -198,7 +199,7 @@ test("every enabled sidebar destination is a canonical, authenticated Admin rout
   assert.ok(activeControls.every((attrs) => /class="nav-item"/.test(attrs)));
   assert.ok(nav.includes('href="/admin" aria-current="page"'));
   assert.match(nav, /href="\/admin\/editor"/);
-  assert.match(nav, /href="\/admin\/integrations" data-nav-label="Integrációk/);
+  assert.match(nav, /href="\/admin\/twitch" data-nav-label="Twitch Management/);
   assert.match(nav, /href="\/admin\/integrations" data-nav-label="Integrációk/);
   assert.match(nav, /href="\/admin\/media" data-nav-label="Média erőforrások/);
   assert.doesNotMatch(nav, /<button\b(?![^>]*\bdisabled\b)[^>]*data-nav-label=/);

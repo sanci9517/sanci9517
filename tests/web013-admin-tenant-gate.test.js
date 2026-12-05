@@ -65,6 +65,7 @@ test('role policy is limited to actual privileged paths, not login or public pag
   assert.equal(requiredSiteRole('/admin/editor', url), 'editor');
   assert.equal(requiredSiteRole('/admin/schedule', url), 'editor');
   assert.equal(requiredSiteRole('/admin/integrations', url), 'admin');
+  assert.equal(requiredSiteRole('/admin/twitch', url), 'admin');
   assert.equal(requiredSiteRole('/api/integrations', url), 'admin');
   assert.equal(requiredSiteRole('/api/integrations/youtube/connect', url), 'admin');
   assert.equal(requiredSiteRole('/api/admin/settings', url), 'admin');
@@ -115,9 +116,13 @@ test('Schedule HTML route obeys the active site grant and preserves browser logi
 test('Integrations center and every provider API are restricted to active site admins', async t => {
   const f = await fixture(t);
   assert.equal((await f.fetch('/admin/integrations')).status, 302);
+  assert.equal((await f.fetch('/admin/twitch')).status, 302);
   assert.equal((await f.fetch('/admin/integrations', 'editor')).status, 403);
+  assert.equal((await f.fetch('/admin/twitch', 'editor')).status, 403);
   assert.equal((await f.fetch('/admin/integrations', 'viewer')).status, 403);
+  assert.equal((await f.fetch('/admin/twitch', 'viewer')).status, 403);
   assert.equal((await f.fetch('/admin/integrations', 'owner')).status, 200);
+  assert.equal((await f.fetch('/admin/twitch', 'owner')).status, 200);
   assert.equal((await f.fetch('/api/integrations/youtube/connect', 'editor')).status, 403);
   assert.equal((await f.fetch('/api/integrations/tiktok/disconnect', 'viewer', bootstrapOrigin, { Origin: bootstrapOrigin })).status, 403);
   assert.equal((await f.fetch('/api/integrations', 'owner')).status, 503,

@@ -15,13 +15,15 @@ const actionCatalog = readFileSync(new URL("../public/editor-v2/ui/action-catalo
 
 test("the integrations center is a protected admin entry with all provider actions behind Worker routes", () => {
   assert.match(worker, /pathname === "\/admin\/integrations"/);
+  assert.match(worker, /pathname === "\/admin\/integrations" \|\| pathname === "\/admin\/twitch"/);
   assert.match(worker, /requireSiteAdminAccess\(request, env, siteId\)/);
   assert.match(worker, /env\.ASSETS\.fetch\(assetRequest\("\/admin-integrations\.html", request\)\)/);
   assert.match(worker, /"\/admin-integrations\.html"/);
   assert.match(worker, /pathname === "\/api\/integrations"/);
   assert.match(worker, /twitch\|youtube\|tiktok/);
-  assert.match(worker, /connect\|callback\|connection\|validation\|disconnect\|insights\|broadcast\|categories\|markers\|clips\|vod-clips\|schedule\|schedule-vacation\|polls\|predictions/);
-  assert.match(gate, /pathname === "\/admin\/integrations"\) return "admin"/);
+  assert.match(worker, /connect\|callback\|connection\|validation\|disconnect\|insights\|broadcast\|categories\|markers\|clips\|vod-clips\|schedule\|schedule-vacation\|polls\|predictions\|channel-points/);
+  assert.match(gate, /pathname === "\/admin\/integrations" \|\| pathname === "\/admin\/twitch"\) return "admin"/);
+  assert.match(gate, /pathname === "\/admin\/integrations" \|\| pathname === "\/admin\/twitch"\) return "admin"/);
   assert.match(gate, /pathname === "\/api\/integrations" \|\| pathname\.startsWith\("\/api\/integrations\/"\)\) return "admin"/);
   assert.match(route, /const sameOrigin = \(request: Request\): boolean => request\.headers\.get\("origin"\) === new URL\(request\.url\)\.origin/u);
   assert.equal((route.match(/if \(!sameOrigin\(request\)\) return error\("CSRF_ORIGIN_INVALID", 403\)/g) || []).length, 7,
@@ -43,6 +45,17 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(route, /deleteTwitchScheduleSegment/);
   assert.match(route, /updateTwitchScheduleVacation/);
   assert.match(ui, /Twitch-menetrend kezelése/);
+  assert.match(ui, /Twitch Management modulok/);
+  assert.match(ui, /const isTwitchAdmin = location\.pathname === "\/admin\/twitch"/);
+  assert.match(ui, /history\.pushState/);
+  assert.match(ui, /Chat és chatbot/);
+  assert.match(ui, /Moderációs központ/);
+  assert.match(ui, /EventSub/);
+  assert.match(ui, /A saját hűségpont-nyilvántartás külön/);
+  assert.match(ui, /29 Helix-kategóriában 147 műveletet, valamint 16 EventSub-csoportban 83 eseménybejegyzést/);
+  for (const reference of ["api/reference/", "api/guide/", "api/", "eventsub/reference/", "eventsub/", "authentication/scopes/", "authentication/", "chat/", "embed/", "extensions/", "drops/", "video-broadcast/"]) {
+    assert.ok(ui.includes(`https://dev.twitch.tv/docs/${reference}`), `advanced Twitch tab links the official ${reference} documentation`);
+  }
   assert.match(ui, /Hetente ismétlődő adás/);
   assert.match(route, /TWITCH_CLIP_FROM_VOD_SCOPE/);
   assert.match(twitchOauth, /TWITCH_CLIP_FROM_VOD_SCOPE/);
@@ -50,6 +63,11 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(twitchOauth, /scope", `[^`]*\$\{TWITCH_POLL_MANAGE_SCOPE\}/);
   assert.match(twitchOauth, /TWITCH_PREDICTION_MANAGE_SCOPE/);
   assert.match(twitchOauth, /scope", `[^`]*\$\{TWITCH_PREDICTION_MANAGE_SCOPE\}/);
+  assert.match(route, /TWITCH_REDEMPTIONS_MANAGE_SCOPE/);
+  assert.match(route, /createTwitchCustomReward/);
+  assert.match(route, /updateTwitchRedemptionStatus/);
+  assert.match(twitchOauth, /TWITCH_REDEMPTIONS_MANAGE_SCOPE/);
+  assert.match(twitchOauth, /scope", `[^`]*\${TWITCH_REDEMPTIONS_MANAGE_SCOPE}/);
   assert.match(route, /createTwitchPrediction/);
   assert.match(route, /endTwitchPrediction/);
   assert.match(route, /integration\.twitch\.prediction\.create_requested/);
@@ -88,8 +106,8 @@ test("the integrations center is a protected admin entry with all provider actio
 });
 
 test("the admin surface discloses requested and granted scopes without rendering or requesting token values", () => {
-  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261204-twitch-predictions-1" defer><\/script>/,
-    "the Twitch prediction controls must bypass the stale Admin script URL from the last release");
+  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261205-twitch-management-tabs-1" defer><\/script>/,
+    "the modular Twitch Management UI must bypass the prior Admin script cache key");
   assert.match(page, /id="providerTabs" class="provider-tabs" role="tablist" aria-label="Platformintegrációk"/);
   assert.match(ui, /setAttribute\("aria-selected", String\(selected\)\)/);
   assert.match(ui, /const nextKey = tablist\.getAttribute\("aria-orientation"\) === "vertical" \? "ArrowDown" : "ArrowRight"/);
@@ -103,8 +121,13 @@ test("the admin surface discloses requested and granted scopes without rendering
   assert.match(ui, /granted\.includes\("channel:manage:predictions"\)/);
   assert.match(ui, /Twitch-előrejelzések frissítése/);
   assert.match(ui, /Előrejelzés indítása a Twitchen/);
+  assert.match(ui, /renderTwitchChannelPoints\(card, granted\.includes\("channel:read:redemptions"\) \|\| granted\.includes\("channel:manage:redemptions"\), granted\.includes\("channel:manage:redemptions"\)\)/);
+  assert.match(ui, /channel:manage:redemptions/);
+  assert.match(ui, /Twitch-csatornapont-jutalmak és beváltások/u);
+  assert.match(ui, /window\.confirm\(`Törlöd a Twitch/u);
+  assert.match(ui, /Ne küldd el újra/u);
   assert.match(ui, /nyertesként kijelölése/);
-  assert.match(ui, /szavazási, előrejelzési, élő\/VOD-klipkészítési/);
+  assert.match(ui, /szavazási, előrejelzési, csatornapont-jutalom, klipkészítési/);
   for (const id of ["twitch", "youtube", "tiktok"]) assert.match(page, new RegExp(`id="${id}Redirect"`));
   assert.match(page, /TWITCH_CLIENT_SECRET/);
   assert.match(page, /YOUTUBE_CLIENT_SECRET/);
@@ -137,9 +160,9 @@ test("admin navigation and Editor command palette open one separate integration-
   assert.match(home, /href="\/admin\/integrations"[^>]*>.*Integrációk/s);
   assert.match(editorApp, /renderPalette\(\);Promise\.all\(\[loadPages\(\),loadPaletteFavorites\(\)\]\)/);
   assert.doesNotMatch(editorApp, /loadTwitchConnection|api\('\/api\/integrations\//);
-  assert.match(editor, /app\.js\?v=20261205-studio-tools-v1/);
+  assert.match(editor, /app\.js\?v=20261205-public-parity-v1/);
   for (const file of ["ui/shell.js", "ui/action-help.js", "ui/command-palette.js"]) {
     const source = readFileSync(new URL(`../public/editor-v2/${file}`, import.meta.url), "utf8");
-    assert.match(source, /action-catalog\.js\?v=20261205-studio-tools-v1/, `${file} requests the refreshed Editor action`);
+    assert.match(source, /action-catalog\.js\?v=20261205-public-parity-v1/, `${file} requests the refreshed Editor action`);
   }
 });

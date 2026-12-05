@@ -20,6 +20,9 @@ test("the integrations admin center scopes actions, status and provider errors w
     window.__scheduleWrites = [];
     window.__pollWrites = [];
     window.__predictionWrites = [];
+    window.__pointWrites = [];
+    window.__pointReward = { id: '1a2b3c4d-1234-5678-9abc-123456789abc', title: 'Hydrate', cost: 1000, prompt: '', backgroundColor: '#9147FF', enabled: true, userInputRequired: false, maxPerStreamEnabled: false, maxPerStream: 0, maxPerUserPerStreamEnabled: false, maxPerUserPerStream: 0, globalCooldownEnabled: false, globalCooldownSeconds: 0, paused: false, skipRequestQueue: false, manageable: true, inStock: true, redemptionsRedeemedCurrentStream: 1, cooldownExpiresAt: null };
+    window.__pointRedemptions = [{ id: '987654321', userName: 'ViewerOne', userLogin: 'viewerone', userInput: '<img src=viewer onerror=alert(1)>', status: 'UNFULFILLED', redeemedAt: '2026-12-05T02:00:00.000Z', rewardId: '1a2b3c4d-1234-5678-9abc-123456789abc', rewardTitle: 'Hydrate', rewardCost: 1000 }];
     window.__predictionItems = [{ id: 'd6676d5c-e302-42d2-bfc4-100fb48f0656', title: 'Sikerül a menet?', status: 'ACTIVE', window: 300, createdAt: '2026-12-04T18:00:00.000Z', endedAt: null, lockedAt: null, winningOutcomeId: null, outcomes: [
       { id: '021e9234-5893-49b4-982e-cfe9a0aaddd9', title: 'Igen', users: 3, channelPoints: 120 },
       { id: 'ded84c26-13cb-4b48-8cb5-5bae3ec3a66e', title: 'Nem', users: 2, channelPoints: 40 }
@@ -47,9 +50,9 @@ test("the integrations admin center scopes actions, status and provider errors w
       window.__integrationCalls.push({ method: init.method || 'GET', path: url.pathname, query: url.search, origin: init.headers?.Origin || init.headers?.origin || null, body: init.body || null });
       const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
       if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
-        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "clips:edit", "channel:manage:clips", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals"], connection: {
+        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals"], connection: {
           connected: true, status: "connected", account: { id: "channel", name: "<img src=x onerror=alert(1)>" },
-          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "clips:edit", "channel:manage:clips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
+          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
@@ -105,6 +108,19 @@ test("the integrations admin center scopes actions, status and provider errors w
         window.__predictionItems.unshift(prediction);
         return json({ ok: true, data: { prediction } });
       }
+      if (url.pathname === '/api/integrations/twitch/channel-points' && (init.method || 'GET') === 'GET') {
+        if (url.searchParams.has('rewardId')) return json({ ok: true, data: { redemptions: { items: window.__pointRedemptions, cursor: null } } });
+        const rewards = window.__pointRewards || (window.__pointReward ? [window.__pointReward] : []);
+        return json({ ok: true, data: { rewards, total: rewards.length } });
+      }
+      if (url.pathname === '/api/integrations/twitch/channel-points' && init.method === 'POST') {
+        const request = JSON.parse(init.body); window.__pointWrites.push({ request, origin: init.headers?.Origin || null });
+        if (request.action === 'redemption-status') window.__pointRedemptions = window.__pointRedemptions.map(item => item.id === request.redemptionId ? { ...item, status: request.status } : item);
+        if (request.action === 'delete') window.__pointReward = null;
+        if (request.action === 'create') window.__pointReward = { id: 'new-reward-123', ...request.settings, manageable: true, inStock: true, redemptionsRedeemedCurrentStream: 0, cooldownExpiresAt: null };
+        if (request.action === 'update') window.__pointReward = { ...window.__pointReward, ...request.settings };
+        return json({ ok: true, data: { reward: window.__pointReward, deleted: request.action === 'delete', redemption: window.__pointRedemptions[0] } });
+      }
       if (url.pathname === '/api/integrations/twitch/categories' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { items: [{ id: '509658', name: '<img src=x onerror=alert(1)> Just Chatting' }] } });
       if (url.pathname === '/api/integrations/twitch/broadcast' && init.method === 'POST') return json({ ok: true, data: { updated: Object.keys(JSON.parse(init.body)) } });
       if (url.pathname === '/api/integrations/twitch/markers' && init.method === 'POST') {
@@ -140,10 +156,16 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.evaluate(networkStub);
   await page.addScriptTag({ path: jsPath });
   await page.getByRole("heading", { level: 1, name: "Integrációk" }).waitFor();
-  const providerTabs = page.getByRole("tab");
+  const providerTabs = page.locator("#providerTabs [role=tab]");
   assert.equal(await providerTabs.count(), 3, "all three providers are switchable in one integrations center");
+  const moduleTabs = page.locator(".twitch-module-tabs [role=tab]");
+  assert.equal(await moduleTabs.count(), 11, "Twitch capabilities are organized in focused admin modules");
+  assert.equal(await page.locator("#twitch-module-overview-tab").getAttribute("aria-selected"), "true");
+  await page.locator("#twitch-module-schedule-tab").click();
+  assert.equal(new URL(page.url()).hash, "#twitch-schedule", "a module tab can be bookmarked directly");
   assert.equal(await page.locator("#twitch-tab").getAttribute("aria-selected"), "true");
   assert.equal(await page.locator("#twitch-panel").isVisible(), true);
+  assert.equal(await page.getByRole("link", { name: "Twitch Management megnyitása" }).getAttribute("href"), "/admin/twitch", "the shared Integrations center links to the dedicated Twitch workspace");
   assert.equal(await page.locator("#youtube-panel").isVisible(), false);
   await page.locator("#twitch-tab").focus();
   await page.keyboard.press("ArrowRight");
@@ -161,8 +183,8 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.locator("#twitch-tab").click();
   assert.equal(await page.getByRole("textbox", { name: "Menetrend adáscíme" }).inputValue(), "Függő Twitch-vázlat", "switching providers preserves in-progress form input");
   await page.getByRole("heading", { level: 3, name: "Twitch-menetrend kezelése" }).waitFor();
-  await page.getByRole("heading", { level: 3, name: "Twitch-szavazások" }).waitFor();
-  await page.getByRole("heading", { level: 3, name: "Élő adás beállításai" }).waitFor();
+  await page.getByText("Heti stream", { exact: true }).waitFor();
+  await page.locator("#twitch-module-overview-tab").click();
   await page.getByText("A tokenértékeket a felület nem kapja meg.").waitFor();
   assert.equal(await page.locator("#youtube-panel h2").count(), 1, "the inactive provider panel remains mounted while hidden");
   assert.equal(await page.getByText("Kért OAuth-jogosultságok", { exact: true }).count(), 2);
@@ -170,8 +192,50 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.locator('a[href="/api/integrations/tiktok/connect"]').count(), 0, "uninstalled schema disables OAuth without a false connected state");
   assert.equal(await page.getByRole("link", { name: "Twitch-statisztikák engedélyezése" }).innerText(), "Twitch-statisztikák engedélyezése", "re-consent grants missing read scopes without disconnecting the account");
   assert.equal(await page.getByRole("link", { name: "Twitch klipkészítés engedélyezése" }).count(), 0, "clip controls appear only after clips:edit consent");
+  await page.locator("#twitch-module-stream-tab").click();
   assert.equal(await page.getByRole("textbox", { name: "Élő adás címe" }).inputValue(), "Current title");
+  await page.locator("#twitch-module-schedule-tab").click();
+  assert.equal(await page.getByRole("textbox", { name: "Menetrend adáscíme" }).inputValue(), "Függő Twitch-vázlat");
   await page.getByText("Heti stream", { exact: true }).waitFor();
+  await page.locator("#twitch-module-community-tab").click();
+  await page.getByRole("heading", { level: 3, name: "Twitch-csatornapont-jutalmak és beváltások" }).waitFor();
+  assert.match(await page.locator("#twitch-module-community-panel").innerText(), /A saját hűségpont-nyilvántartás külön/u, "first-party points are distinguished from Twitch native Channel Points");
+  await page.getByText("Hydrate", { exact: true }).waitFor();
+  const rewardRow = page.locator(".points-reward").filter({ hasText: "Hydrate" });
+  await rewardRow.getByRole("button", { name: "Beváltások megtekintése" }).click();
+  await page.getByText("ViewerOne", { exact: true }).waitFor();
+  assert.equal(await page.locator(".points-redemption img").count(), 0, "viewer-provided text is never interpreted as HTML");
+  await rewardRow.getByRole("button", { name: "Jutalom szerkesztése" }).click();
+  await page.getByRole("textbox", { name: "Jutalom neve" }).fill("Hidratálás");
+  await page.getByRole("spinbutton", { name: "Jutalom csatornapont-költsége" }).fill("1500");
+  await page.getByRole("button", { name: "Jutalom mentése" }).click();
+  await page.getByText("Hidratálás", { exact: true }).waitFor();
+  const rewardUpdate = await page.evaluate(() => window.__pointWrites.at(-1));
+  assert.equal(rewardUpdate.request.action, "update");
+  assert.equal(rewardUpdate.request.settings.title, "Hidratálás");
+  assert.equal(rewardUpdate.request.settings.cost, 1500);
+  assert.equal(rewardUpdate.origin, "https://creator.example.test");
+  await page.locator(".points-redemption").getByRole("button", { name: "Beváltás teljesítése" }).click();
+  assert.match(dialogs.at(-1), /Teljesítettnek jelölöd/u);
+  const redemptionWrite = await page.evaluate(() => window.__pointWrites.at(-1));
+  assert.deepEqual(redemptionWrite.request, { action: "redemption-status", rewardId: "1a2b3c4d-1234-5678-9abc-123456789abc", redemptionId: "987654321", status: "FULFILLED", confirm: true });
+  assert.equal(redemptionWrite.origin, "https://creator.example.test");
+  await page.getByRole("textbox", { name: "Jutalom neve" }).fill("Közösségi ötlet");
+  await page.getByRole("spinbutton", { name: "Jutalom csatornapont-költsége" }).fill("2000");
+  await page.getByRole("button", { name: "Jutalom létrehozása" }).click();
+  await page.getByText("Közösségi ötlet", { exact: true }).waitFor();
+  const rewardCreate = await page.evaluate(() => window.__pointWrites.at(-1));
+  assert.equal(rewardCreate.request.action, "create");
+  assert.equal(rewardCreate.request.settings.title, "Közösségi ötlet");
+  assert.equal(rewardCreate.request.settings.cost, 2000);
+  await page.evaluate(() => { window.__pointRewards = Array.from({ length: 50 }, (_, index) => ({ ...window.__pointReward, id: `reward-${index}`, title: `Reward ${index}` })); });
+  await page.getByRole("button", { name: "Twitch-jutalmak frissítése" }).click();
+  await page.getByText(/elérte az 50 jutalmas API-korlát/u).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Jutalom létrehozása" }).isDisabled(), true, "the UI observes Twitch's 50-reward limit while still allowing edits");
+  assert.equal(await page.getByRole("button", { name: "Jutalom mentése" }).count(), 0);
+  await page.locator(".points-reward").filter({ hasText: "Reward 0" }).getByRole("button", { name: "Jutalom szerkesztése" }).click();
+  assert.equal(await page.getByRole("button", { name: "Jutalom mentése" }).isDisabled(), false, "app-owned rewards remain editable at the channel limit");
+  await page.locator("#twitch-module-interactions-tab").click();
   await page.getByText("Melyik legyen?", { exact: true }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Szavazás indítása a Twitchen" }).isDisabled(), true, "a creator cannot start a second poll while Twitch reports one active");
   await page.getByRole("heading", { level: 3, name: "Twitch-előrejelzések" }).waitFor();
@@ -221,6 +285,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByRole("button", { name: "További Twitch-menetrend betöltése" }).waitFor();
   await page.getByText(/teljes heti ismétlődő sorozatra hat/u).waitFor();
   const futureTime = await page.evaluate(() => { const date = new Date(Date.now() + 48 * 60 * 60 * 1000); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); });
+  await page.locator("#twitch-module-schedule-tab").click();
   await page.getByRole("textbox", { name: "Menetrend kezdési időpontja" }).fill(futureTime);
   await page.getByRole("textbox", { name: "Menetrend adáscíme" }).fill("Következő stream");
   await page.getByRole("searchbox", { name: "Menetrend kategóriakeresés" }).fill("Just Chatting");
@@ -287,6 +352,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByRole("button", { name: "Twitch-menetrend frissítése" }).click();
   await page.getByText("A Twitch-menetrend betöltve.").waitFor();
   assert.equal(await page.getByRole("button", { name: "Menetrend elem létrehozása" }).isDisabled(), false);
+  await page.locator("#twitch-module-stream-tab").click();
   await page.getByRole("textbox", { name: "Élő adás címe" }).fill("   ");
   await page.getByRole("button", { name: "Cím mentése" }).click();
   await page.getByText("A Twitch nem enged üres adáscímet. Adj meg legalább egy látható karaktert.").waitFor();
@@ -334,6 +400,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.evaluate(() => { window.__holdMarker = false; window.__resolveMarker(); });
   await page.getByText("A Twitch streamjelölő létrejött az adás 05:21 időpontjánál.").waitFor();
   assert.equal(await page.getByRole("button", { name: "Streamjelölő létrehozása" }).isEnabled(), true);
+  await page.locator("#twitch-module-content-tab").click();
   await page.getByRole("textbox", { name: "Új élő Twitch-klip címe" }).fill("  Kiemelt pillanat  ");
   await page.getByRole("spinbutton", { name: "Klip hossza másodpercben", exact: true }).fill("45.5");
   await page.evaluate(() => {
@@ -398,6 +465,7 @@ test("the integrations admin center scopes actions, status and provider errors w
     window.__insightsPayload.goals = { status: "available", items: [{ id: "goal-123", type: "follower", description: "<img src=x onerror=alert(1)> cél", currentAmount: 12, targetAmount: 50, createdAt: "2026-12-03T09:00:00.000Z" }] };
     window.__insightsPayload.diagnostics.metrics.goals = "available";
   });
+  await page.locator("#twitch-module-content-tab").click();
   await page.getByRole("button", { name: "Statisztika frissítése" }).click();
   assert.equal(await page.locator(".insights-goals .insight-goal strong").textContent(), "<img src=x onerror=alert(1)> cél");
   assert.equal(await page.locator(".insights-goals img").count(), 0, "goal descriptions are text, never parsed as markup");
@@ -542,4 +610,23 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.waitForFunction(() => document.querySelector("#providerTabs")?.getAttribute("aria-orientation") === "horizontal");
   assert.equal(await page.locator("#providerTabs").getAttribute("aria-orientation"), "horizontal", "provider navigation returns to horizontal on desktop");
+
+  await page.goto("https://creator.example.test/admin/twitch#twitch-moderation");
+  await page.evaluate(networkStub);
+  await page.addScriptTag({ path: jsPath });
+  await page.getByRole("heading", { level: 1, name: "Twitch Management" }).waitFor();
+  assert.equal(await page.locator("#providerTabs").isHidden(), true, "the dedicated Twitch destination hides unrelated provider navigation");
+  assert.equal(await page.locator(".setup").isHidden(), true, "the Twitch module does not repeat the multi-provider credential directory");
+  assert.equal(await page.locator("#providers [role=tab]").count(), 11, "the dedicated route provides all Twitch module tabs");
+  assert.equal(await page.locator("#twitch-module-moderation-tab").getAttribute("aria-selected"), "true", "a deep link opens the requested module");
+  await page.locator("#twitch-module-chat-tab").click();
+  await page.getByText(/chatjelenlétből nem következtetünk pontos nézési időre/u).waitFor();
+  assert.match(await page.locator("#twitch-module-chat-panel").innerText(), /még nincsenek bekötve/u, "unfinished chat features are not presented as implemented");
+  await page.locator("#twitch-module-stream-tab").click();
+  await page.locator("#twitch-module-chat-tab").click();
+  await page.goBack();
+  await page.waitForFunction(() => document.querySelector("#twitch-module-stream-tab")?.getAttribute("aria-selected") === "true");
+  await page.goForward();
+  await page.waitForFunction(() => document.querySelector("#twitch-module-chat-tab")?.getAttribute("aria-selected") === "true");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "the Twitch tab strip remains within a mobile viewport");
 });
