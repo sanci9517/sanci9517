@@ -9,10 +9,10 @@ const migration = readFileSync(new URL(path, import.meta.url), "utf8");
 const candidates = JSON.parse(readFileSync(new URL("../scripts/d1/review-only-candidates.json", import.meta.url), "utf8"));
 const manual = JSON.parse(readFileSync(new URL("../scripts/d1/manual-migrations.json", import.meta.url), "utf8"));
 
-test("0042 EventSub schema remains exact-hash-pinned, additive and manual-only", () => {
+test("0042 EventSub schema remains exact-hash-pinned, additive and applied manually only", () => {
   const expected = { name: "0042_twitch_eventsub_delivery_log.sql", path: "scripts/pending/0042_twitch_eventsub_delivery_log.sql", sha256: createHash("sha256").update(migration).digest("hex") };
-  assert.deepEqual(candidates, [expected]);
-  assert.equal(manual.at(-1).name, "0036_site_twitch_connections.sql", "the production migration ledger is not advanced before the manual D1 apply");
+  assert.deepEqual(candidates, []);
+  assert.deepEqual(manual.at(-1), expected, "the exact hash-pinned manual migration is recorded after the production D1 apply");
   assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(expected.name), false);
   assert.doesNotMatch(migration, /\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX)|DELETE\s+FROM|INSERT\s+INTO|UPDATE\s+[a-z_]+\s+SET|ALTER\s+TABLE)\b/i);
 });

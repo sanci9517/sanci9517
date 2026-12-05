@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261205194056-fa16a523",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-05T19:40:56.915Z",
+  "abandoned_at": "2026-12-05T20:04:31.809Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Session resumed with an open pending run; end time cannot be verified so duration is excluded",
+  "started_revision": "9f83ef0442348fcd6216e35eb595725e9d4a0826",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205200432-c0376008",
+  "task": "INT-011",
+  "trigger": "scheduled",
+  "started_at": "2026-12-05T20:04:32.060Z",
+  "finished_at": "2026-12-05T21:19:57.165Z",
+  "wall_seconds": 4525,
+  "paused_seconds": 0,
+  "measured_seconds": 4525,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Implemented and released Twitch EventSub subscription administration, verified webhook receipts, added the exact-hash manual D1 schema and secured Worker secret; completed release evidence and focused migration-gate follow-up. Full WEB-013 rerun was blocked by npm install failure and post-secret HTTP smoke is blocked by network access.",
+  "evidence": [
+    "docs/evidence/releases/2026-12-05-twitch-eventsub-runtime.md"
+  ],
+  "checks": "typecheck; Twitch integration 184 server tests + 2 Chromium tests; eventsub/webhook/migration tests; four post-apply migration contracts; migration safety gate; traceability 396; exact-source health/assets smoke; Wrangler dry-run; D1 read-only pre/postflight",
+  "started_revision": "9f83ef0442348fcd6216e35eb595725e9d4a0826",
+  "finished_revision": "9f83ef0442348fcd6216e35eb595725e9d4a0826",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
