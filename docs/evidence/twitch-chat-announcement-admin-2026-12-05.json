@@ -3,7 +3,7 @@
   "task": "INT-011",
   "plan_item": "77.44.7.D",
   "slice": "confirmed Twitch chat announcements",
-  "status": "checks_passed_pending_release",
+  "status": "deployed_editor_core_ci_pending",
   "official_sources": [
     "https://dev.twitch.tv/docs/api/reference/chat",
     "https://dev.twitch.tv/docs/chat/send-receive-messages",
@@ -42,12 +42,30 @@
     "twitch_integration_suite": "PASS: npm run test:integrations, 171/171 tests; both browser files passed"
   },
   "production": {
-    "commit": null,
-    "github_exact_sha_ci": "PENDING",
-    "worker_deployment": "PENDING",
-    "traffic_percent": null,
-    "health": "PENDING",
-    "asset_sha256": {},
+    "commit": "efd615834b5b0480547b92e43a346c1542481cfd",
+    "github_exact_sha_ci": {
+      "twitch_integration_check": {"run_id": 47550916087, "status": "completed", "conclusion": "success"},
+      "f0_baseline_checks": {"run_id": 47550916027, "status": "completed", "conclusion": "success"},
+      "production_worker_source_smoke": {"run_id": 47550916108, "status": "completed", "conclusion": "success"},
+      "canonical_creator_platform_plan": {"run_id": 47550916026, "status": "completed", "conclusion": "success"},
+      "canonical_plan_active_point_audit": {"run_id": 47550916104, "status": "completed", "conclusion": "success"},
+      "editor_core_test": {"run_id": 47550916122, "status": "in_progress", "conclusion": null}
+    },
+    "worker_deployment": {
+      "deployment_id": "da5f9dee-59ff-4002-a55a-0ba27aa59838",
+      "version_id": "d2aec9e0-a48a-46cf-8ad5-f4eb2c003c05",
+      "created_on": "2026-12-05T17:59:11.034246Z",
+      "strategy": "percentage",
+      "traffic_percent": 100,
+      "source_commit_association": "exact-SHA production source smoke run 47550916108 passed after this v2/foundation push"
+    },
+    "traffic_percent": 100,
+    "health": "PASS: exact-SHA production smoke GET /api/health returned HTTP 200",
+    "asset_sha256": {
+      "public/admin-integrations.css": "d12e7a758a3d0dfb557adeb8cc730c8bf54fd8571ccd83a5116f6ac2f44d0a55",
+      "public/admin-integrations.js": "22970922f4afba8024fa9261473e0ea628b677c0f33b7c40d35a2912aabb94b6",
+      "public/admin-integrations.html": "not anonymously hash-verified; authentication-gated"
+    },
     "d1_migration": false,
     "d1_write_during_implementation": false,
     "r2_operation": false,
@@ -68,7 +86,7 @@
       "r2_operation": false
     },
     "d1_migration_needed": false,
-    "status": "PENDING exact-SHA CI, automated deployment, health and asset verification"
+    "status": "Worker deployed and exact-SHA source smoke passed; Editor Core workflow remains in progress"
   },
   "usage_snapshot_utc": {
     "observed_at": "2026-12-05T17:48:32Z",
