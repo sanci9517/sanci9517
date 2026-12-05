@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205035701-218bfbb6",
+  "task": "76.06.A--EDT-041--SANCI-template-picker",
+  "trigger": "manual",
+  "started_at": "2026-12-05T03:57:01.906Z",
+  "finished_at": "2026-12-05T04:00:07.140Z",
+  "wall_seconds": 185,
+  "paused_seconds": 0,
+  "measured_seconds": 185,
+  "status": "pass",
+  "kind": "mixed",
+  "summary": "SANCI template picker tested and production assets verified; no public route or integration change",
+  "evidence": [
+    "docs/evidence/sanci-template-picker-2026-12-05.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "f2dea3f7c34a749f54a44d3127ac9e2ee27620a9",
+  "finished_revision": "836491d140f901c63b0727ef3a30ec92a52d78ab",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
