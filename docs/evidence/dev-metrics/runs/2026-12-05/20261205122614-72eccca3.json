@@ -1,0 +1,25 @@
+{
+  "schema": 1,
+  "id": "20261205122614-72eccca3",
+  "task": "77.44.7.D-Twitch-Moderation-Controls",
+  "trigger": "manual",
+  "started_at": "2026-12-05T12:26:14.362Z",
+  "finished_at": "2026-12-05T12:46:21.652Z",
+  "wall_seconds": 1207,
+  "paused_seconds": 130,
+  "measured_seconds": 1077,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Twitch moderation shipped and exact-SHA Twitch, plan, baseline and source-smoke checks passed; Editor Core browser-layout job remains in progress.",
+  "evidence": [
+    "commit:e40e8eee1c9df88ebc3bf573a4c53b51cb835944",
+    "workflow:47520369449 PASS",
+    "smoke:47520369436 PASS",
+    "EditorCore:47520369514 IN_PROGRESS"
+  ],
+  "checks": "typecheck PASS; test:integrations PASS; migration-gate PASS; plan-contract 17/17; traceability 396/396; canonical 13/13; active cursor audit PASS; Wrangler dry-run PASS; exact-SHA Twitch/plan/F0/smoke PASS; Editor Core pending",
+  "started_revision": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "finished_revision": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

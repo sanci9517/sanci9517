@@ -2,7 +2,7 @@
   "title": "Twitch AutoMod, Shield Mode and warning controls",
   "date": "2026-12-05",
   "canonical_plan_point": "INT-011 / Twitch Management — PARTIAL, OPEN",
-  "status": "implemented and locally verified; release blocked",
+  "status": "runtime deployed; Twitch-specific CI passed; Editor Core workflow still in progress at release evidence update",
   "capabilities": {
     "automod_settings": "read and update overall level or all eight Twitch custom categories",
     "shield_mode": "read state and explicitly activate/deactivate",
@@ -55,15 +55,32 @@
     {
       "command": "python3 tests/plan-contract.test.py && python3 scripts/build-feature-traceability.py --check && python3 scripts/check-canonical-plan.py && python3 scripts/audit-active-plan-point.py",
       "result": "PASS; 17 plan contract tests; 396 source mappings; 13 canonical master files; active cursor 77.44 / WEB-011 → 77.44.7.D; functional acceptance remains NOT_CERTIFIED"
+    },
+    {
+      "command": "GitHub Actions exact-SHA run 47520369449 — Twitch Integration Check",
+      "result": "PASS"
+    },
+    {
+      "command": "GitHub Actions exact-SHA runs 47520369453, 47520369459, 47520369515 — canonical plan, active-point audit, F0 baseline",
+      "result": "PASS"
+    },
+    {
+      "command": "GitHub Actions exact-SHA run 47520369436 — Production Worker source smoke",
+      "result": "PASS; health HTTP 200 and public asset hashes matched after rollout retry"
+    },
+    {
+      "command": "GitHub Actions exact-SHA run 47520369514 — Editor Core Test",
+      "result": "IN_PROGRESS at Editor browser layout regression; not reported as pass"
     }
   ],
   "production_d1_preflight": {
-    "query": "SELECT type,name,sql FROM sqlite_master WHERE type IN ('table','index') AND name IN ('site_twitch_connections','audit_log','twitch_oauth_states') ORDER BY type,name",
-    "rows_read": 190,
+    "mode": "SELECT-only",
+    "schema_rows_read": 191,
+    "migration_records_read": 40,
     "rows_written": 0,
     "changes": 0,
     "changed_db": false,
-    "result": "PASS; read-only schema preflight; no migration or data write"
+    "migration_required": false
   },
   "observed_cloudflare_state": {
     "deployment_id": "079ab412-7ede-4a6c-b2e7-b15746cc26d7",
@@ -74,18 +91,36 @@
   },
   "git_and_release": {
     "local_branch": "v2/foundation",
-    "local_head": "c9008fe620c47bbabfe6928a7f0708ca9446a333",
-    "github_branch_head_observed": "3345f9602fb7de4803438f27306b17b1cb4b8a78",
-    "fast_forward_relationship": "UNVERIFIED; local checkout does not contain the observed GitHub commit object and origin tracking is stale",
-    "push": "NOT DONE",
-    "exact_sha_github_ci": "NOT RUN",
-    "worker_deploy": "NOT DONE",
-    "production_health_and_asset_hashes": "NOT RUN for this source"
+    "local_head": "c9008fe620c47bbabfe6928a7f0708ca9446a333 (stale workspace ref; do not treat as deployed source)",
+    "remote_branch": "v2/foundation",
+    "remote_parent_before_push": "3345f9602fb7de4803438f27306b17b1cb4b8a78",
+    "runtime_commit": "e40e8eee1c9df88ebc3bf573a4c53b51cb835944",
+    "fast_forward_relationship": "verified: exact current remote parent, expected-head lease, force=false",
+    "push": "PASS; GitHub remote v2/foundation updated",
+    "exact_sha_github_ci": {
+      "twitch_integration_check_47520369449": "PASS",
+      "canonical_creator_platform_plan_47520369453": "PASS",
+      "canonical_plan_active_point_audit_47520369459": "PASS",
+      "f0_baseline_checks_47520369515": "PASS",
+      "production_worker_source_smoke_47520369436": "PASS",
+      "editor_core_test_47520369514": "IN_PROGRESS; Editor browser layout step 17 running at evidence update"
+    },
+    "worker_deploy": "PASS; deployment b39118f7-8538-45d6-8e4f-434cca2fe4d5; version 63d75cfb-a1a6-453d-b122-cede04f14e4a; 100% traffic; created 2026-12-05T12:36:00Z",
+    "production_health_and_asset_hashes": {
+      "smoke_workflow": "47520369436",
+      "health": "HTTP 200",
+      "public_admin_integrations_css_sha256": "8740a72f05af24752d49df3bf2210bc00e60ef7c3dc13ca60bb9061f19d430ad",
+      "public_admin_integrations_js_sha256": "b9193168de3acb1d61541866db9ec59530b64c54b4939abb91294d3bde36dfeb",
+      "admin_integrations_html": "authentication-gated; exact anonymous body hash not fetched by smoke workflow"
+    },
+    "delivery_url": "https://github.com/sanci9517/sanci9517/commit/e40e8eee1c9df88ebc3bf573a4c53b51cb835944"
   },
   "cost": {
     "new_paid_dependency_or_service": false,
-    "new_paid_service_spend": "none intentionally initiated",
-    "free_quota_remaining": "UNVERIFIED"
+    "new_paid_service_spend": "none; no paid service or upgrade was used",
+    "free_quota_remaining": "not used to authorize paid usage; standard public-repository GitHub CI used",
+    "github_actions": "Standard GitHub-hosted workflows used on public repository; no paid or duplicate run requested"
   },
-  "overall_acceptance": "INT-011 is PARTIAL/OPEN. D-06, full D and the Visual Editor remain OPEN / NOT CERTIFIED. Save and Publish remain separate."
+  "overall_acceptance": "INT-011 is PARTIAL/OPEN. D-06, full D and the Visual Editor remain OPEN / NOT CERTIFIED. Save and Publish remain separate.",
+  "development_metrics_run": "docs/evidence/dev-metrics/runs/2026-12-05/20261205122614-72eccca3.json (partial; Editor Core workflow still running at finish)"
 }
