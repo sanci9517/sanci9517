@@ -1,4 +1,4 @@
-import {EDITOR_ICON_NAMES} from './action-icons.js?v=20261103-canvas-focus-mode';
+import {EDITOR_ICON_NAMES} from './action-icons.js?v=20261205-studio-tools-v1';
 
 export const EDITOR_ACTIONS=Object.freeze({
   openLeftPanel:{icon:'panel-left-open',label:'Oldal- és eszközpanel megnyitása',description:'Nyisd meg az oldalak, építőelemek, rétegek, adásrend és navigáció paneljét.'},
@@ -11,6 +11,7 @@ export const EDITOR_ACTIONS=Object.freeze({
   unpublishPage:{icon:'globe',label:'Publikálás visszavonása',description:'Vedd le ezt az oldalt a látogatók elől; a mentett piszkozat megmarad.'},
   moreActions:{icon:'ellipsis',label:'További szerkesztőműveletek',description:'Nyisd meg a ritkábban használt szerkesztőműveleteket és a külön adminisztrációs kapcsolatok központját.'},
   commandPalette:{icon:'search',label:'Szerkesztőművelet keresése',description:'Keress az elérhető szerkesztőműveletek között, majd indítsd el a kijelölt műveletet a meglévő vezérlőn keresztül. A keresés önmagában nem ment és nem publikál.'},
+  designAudit:{icon:'design-check',label:'Oldalellenőrzés',description:'Vizsgáld meg az aktuális oldal piszkozatának modelljét, mentés és publikálás nélkül.'},
   workspaceAppearance:{icon:'sliders-horizontal',label:'Megjelenés és munkaterület',description:'Állítsd be a szerkesztő színeit, sűrűségét és panel-elrendezését ezen az eszközön; a weboldal tartalma nem változik.'},
   openRightPanel:{icon:'panel-right-open',label:'Beállítások megnyitása',description:'Nyisd meg a kijelölt elem szövegének, kinézetének és egyéb beállításainak paneljét.'},
   pages:{icon:'files',label:'Oldalak',description:'Válassz oldalt, rendezd a webhely oldalait, vagy nyisd meg egy korábbi mentés előzményeit.'},

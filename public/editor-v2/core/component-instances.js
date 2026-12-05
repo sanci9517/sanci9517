@@ -5,13 +5,13 @@
  * This is a new bounded data-only implementation, no upstream runtime/code.
  */
 import {createDocument,createNode,createPage,getPage,getNode,canContain,normalizeRichText} from './schema.js?v=20261203-editor-pro-authoring-v1';
-import {assertValidEditorDocument} from './validation.js?v=20261205-motion-components-v1';
-import {hasPublicNodeCapability} from './capability-matrix.js?v=20261205-motion-components-v1';
-import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261203-integrations-tiktok-player-v1';
+import {assertValidEditorDocument} from './validation.js?v=20261205-studio-tools-v1';
+import {hasPublicNodeCapability} from './capability-matrix.js?v=20261205-studio-tools-v1';
+import {CONTENT_FIELDS,STRUCTURAL_TYPES,normalizeContentField,isAuthoredContent} from './authored-content.js?v=20261205-studio-tools-v1';
 import {normalizeScheduleConfig,createDefaultScheduleConfig} from './schedule-schema.js';
-import {STYLE_MAP} from './canvas-engine.js?v=20261205-motion-components-v1';
-import {listProperties} from './property-registry.js?v=20261205-motion-components-v1';
-import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261205-motion-components-v1';
+import {STYLE_MAP} from './canvas-engine.js?v=20261205-studio-tools-v1';
+import {listProperties} from './property-registry.js?v=20261205-studio-tools-v1';
+import {validateInspectorStyleContract} from './inspector-style-contract.js?v=20261205-studio-tools-v1';
 import {normalizeAccessibility} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {normalizeFormAppearance} from './form-appearance.js?v=20261202-editor-advanced-v1';
 import {normalizeDividerStyle} from './decorative-elements.js';
@@ -20,7 +20,9 @@ import {normalizeCountdownContent} from './countdown-content.js';
 import {normalizeSocialLinks} from './social-links.js';
 import {normalizeEmbedContent} from './creator-embed.js?v=20261203-integrations-tiktok-player-v1';
 import {validatedLinkHref} from './richtext-links.js?v=20261203-editor-pro-authoring-v1';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261205-motion-components-v1';
+import {validateMotionKeyframes} from './motion-keyframes.js?v=20261205-studio-tools-v1';
+import {STATE_IDS} from './state-styles.js?v=20261205-studio-tools-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261205-studio-tools-v1';
 
 export const LIBRARY_SNAPSHOT_MAX_BYTES=160_000;
 const SNAPSHOT_FORMAT='sanci-editor-detached-block', CLIPBOARD_FORMAT='sanci-editor-node-clipboard';
@@ -130,9 +132,10 @@ function validateStyle(style){
 
 const nodeKeys=['id','type','name','parentId','children','props','style','responsive','states','visibility','locked','component','dataBindings','interactions','accessibility','metadata'];
 const versionKeys=['contentVersion','detachedBlockVersion','a11yVersion','stateVersion','templateVersion','basicContentVersion','editorContentVersion','decorativeVersion','spacerVersion','cardContentVersion','countdownVersion','socialLinksVersion','embedContentVersion'];
-const allowedMetadata=[...versionKeys,'blockKind','blockTemplateId','inspectorStyleContract'];
+const allowedMetadata=[...versionKeys,'blockKind','blockTemplateId','inspectorStyleContract','motionKeyframes'];
 function validateMetadata(node){
   keys(node.metadata,allowedMetadata,'metadata');
+  validateMotionKeyframes(node);
   for(const name of versionKeys)if(Object.hasOwn(node.metadata,name)&&node.metadata[name]!==1)fail('Ismeretlen komponens- vagy tartalomverzió.');
   if(Object.hasOwn(node.metadata,'blockKind')&&!['component','custom'].includes(node.type))fail('Érvénytelen blokktípus.');
   if(Object.hasOwn(node.metadata,'blockTemplateId')&&node.type!=='component')fail('Érvénytelen sablonazonosító.');
@@ -293,7 +296,7 @@ export function validateLibrarySnapshot(snapshot,siteId){
     for(const d of devices)validateStyle(node.responsive[d]);
     keys(node.visibility,devices,'visibility',devices);
     for(const d of devices)if(typeof node.visibility[d]!=='boolean')fail('Érvénytelen láthatóság.');
-    keys(node.states,['hover','focus-visible','focus'],'states');
+    keys(node.states,[...STATE_IDS,'focus'],'states');
     for(const [key,state] of Object.entries(node.states)){
       if(!plain(state))fail('Érvénytelen állapotstílus.');
       for(const [k,v] of Object.entries(state)){
@@ -370,26 +373,33 @@ export function validateLibraryEntry(entry,siteId){
 
 export function getLibraryInstanceState(document,nodeId){
   const page=getPage(document),node=getNode(page,nodeId);
-  if(!isLinkedComponentInstance(node))return {linked:false,libraryId:null,revision:null,locallyModified:false,canRefresh:false,reason:''};
+  if(!isLinkedComponentInstance(node))return {linked:false,libraryId:null,revision:null,baseline:null,locallyModified:false,canRefresh:false,reason:''};
   const ref=node.component;
-  const status={linked:true,libraryId:ref.libraryId,revision:ref.revision,locallyModified:true,canRefresh:false,reason:''};
+  const status={linked:true,libraryId:ref.libraryId,revision:ref.revision,baseline:ref.baseline,locallyModified:true,canRefresh:false,reason:''};
   if(ref.siteId!==document?.siteId)return {...status,reason:'A példány másik webhely könyvtárára hivatkozik.'};
   let nodes;
   try{
     nodes=subtree(page,nodeId);
     status.locallyModified=libraryInstanceFingerprint(page,nodeId)!==ref.baseline;
   }catch{return {...status,reason:'A példány szerkezete nem ellenőrizhető.'}}
-  if(status.locallyModified)return {...status,reason:'A példány helyileg módosult. A frissítés nem írhatja felül ezeket a változásokat.'};
+  if(status.locallyModified)return {...status,reason:'A példány helyileg módosult. A frissítés vagy csere nem írhatja felül ezeket a változásokat.'};
+  // These are independent safety gates, not just fingerprint assumptions:
+  // even a structurally valid legacy/imported baseline cannot permit replacing
+  // locked descendants or a wrapper that other pages may address by anchor.
+  if(nodes.some(item=>item.locked))return {...status,reason:'A példány vagy egyik belső eleme zárolt.'};
+  if(nodes.slice(1).some(isLinkedComponentInstance))return {...status,reason:'A példány másik kapcsolt példányt tartalmaz.'};
   let ancestor=node,depth=0;
   while(ancestor){
     if(ancestor.locked||++depth>128)return {...status,reason:'A példány vagy egyik befogadó eleme zárolt.'};
+    if(ancestor.id!==nodeId&&isLinkedComponentInstance(ancestor))return {...status,reason:'A példány másik kapcsolt példány belsejében található.'};
     ancestor=ancestor.parentId?getNode(page,ancestor.parentId):null;
   }
   const childIds=new Set(nodes.slice(1).map(item=>item.id));
   // Other pages can contain #anchor URLs, so conservatively do not replace
-  // descendants with named anchors until a cross-page dependency index exists.
-  if(nodes.slice(1).some(item=>item.accessibility?.id||item.accessibility?.anchorId))
-    return {...status,reason:'A példány horgonyazonosítót tartalmaz; a frissítés megszakíthatna hivatkozásokat.'};
+  // a wrapper or descendants with named anchors until a cross-page dependency
+  // index exists. Normal freshly linked wrappers have no authored anchor.
+  if(nodes.some(item=>item.accessibility?.id||item.accessibility?.anchorId))
+    return {...status,reason:'A példány horgonyazonosítót tartalmaz; a frissítés vagy csere megszakíthatna hivatkozásokat.'};
   for(const other of Object.values(page.nodes)){
     if(other.id===nodeId||childIds.has(other.id))continue;
     if(Array.isArray(other.interactions)&&other.interactions.some(action=>childIds.has(action?.targetId)))
@@ -402,11 +412,7 @@ export function getLibraryInstanceState(document,nodeId){
  * content. The latest master is compared to the pinned, locally editable copy;
  * old immutable master revisions and field-level merging are not promised.
  */
-export function compareLibraryInstance(document,nodeId,entry){
-  const status=getLibraryInstanceState(document,nodeId);
-  if(!status.linked)fail('A kijelölt elem nem kapcsolt példány.');
-  const latest=validateLibraryEntry(entry,document?.siteId);
-  if(latest.id!==status.libraryId)fail('Nem a példányhoz tartozó könyvtári komponens.');
+function compareInstanceSnapshot(document,nodeId,status,latest){
   const current=subtree(getPage(document),nodeId).slice(1);
   const snap=latest.snapshot.clipboard,next=subtree({nodes:snap.nodes},snap.rootIds[0]);
   const counts=nodes=>{
@@ -437,14 +443,40 @@ export function compareLibraryInstance(document,nodeId,entry){
       structure:nodes.map(node=>({type:node.type,children:node.children.map(id=>ids.get(id))})),
       content:nodes.map(node=>({name:node.name,props:normalize(node.props),interactions:normalize(node.interactions),
         accessibility:{...node.accessibility,...(node.accessibility?.id?{id:'@anchor:'+ids.get(node.id)}:{})}})),
-      style:nodes.map(node=>({style:node.style,responsive:node.responsive,states:node.states,visibility:node.visibility}))
+      style:nodes.map(node=>({style:node.style,responsive:node.responsive,states:node.states,visibility:node.visibility,motionKeyframes:node.metadata?.motionKeyframes??null}))
     };
   };
   const old=projection(current),fresh=projection(next),changed=key=>canonicalJson(old[key])!==canonicalJson(fresh[key]);
-  const updateAvailable=latest.revision>status.revision;
-  return {...status,latestRevision:latest.revision,updateAvailable,structureChanged:changed('structure'),
+  return {...status,latestRevision:latest.revision,structureChanged:changed('structure'),
     contentChanged:changed('content'),styleChanged:changed('style'),
-    canRefresh:status.canRefresh&&updateAvailable,
-    reason:status.reason||(!updateAvailable?'Nincs újabb könyvtári verzió.':''),
     currentNodeCount:current.length,latestNodeCount:next.length,currentTypes:counts(current),latestTypes:counts(next)};
+}
+
+export function compareLibraryInstance(document,nodeId,entry){
+  const status=getLibraryInstanceState(document,nodeId);
+  if(!status.linked)fail('A kijelölt elem nem kapcsolt példány.');
+  const latest=validateLibraryEntry(entry,document?.siteId);
+  if(latest.id!==status.libraryId)fail('Nem a példányhoz tartozó könyvtári komponens.');
+  const updateAvailable=latest.revision>status.revision;
+  return {...compareInstanceSnapshot(document,nodeId,status,latest),updateAvailable,
+    canRefresh:status.canRefresh&&updateAvailable,
+    reason:status.reason||(!updateAvailable?'Nincs újabb könyvtári verzió.':'')};
+}
+
+/** Compare a different active stored definition, not a newer version of the
+ * current component. Revisions of independent definitions are incomparable as
+ * a sequence. The expectation binds confirmation to the exact source pin,
+ * selection, site and target pin. The mutation must recheck the live model.
+ * The common replacement path follows GrapesJS Component.replaceWith's stable
+ * collection position concept, additionally retaining our addressable wrapper.
+ */
+export function compareLibraryInstanceAlternative(document,nodeId,entry){
+  const status=getLibraryInstanceState(document,nodeId);
+  if(!status.linked)fail('A kijelölt elem nem kapcsolt példány.');
+  const latest=validateLibraryEntry(entry,document?.siteId);
+  if(latest.id===status.libraryId)fail('Válassz a forrástól eltérő aktív könyvtári komponenst.');
+  const expectation={siteId:document.siteId,pageId:getPage(document).id,nodeId,
+    libraryId:status.libraryId,revision:status.revision,baseline:status.baseline,
+    targetLibraryId:latest.id,targetRevision:latest.revision};
+  return {...compareInstanceSnapshot(document,nodeId,status,latest),targetLibraryId:latest.id,canSwitch:status.canRefresh,expectation};
 }

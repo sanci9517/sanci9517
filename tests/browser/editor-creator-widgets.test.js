@@ -234,6 +234,105 @@ test('all eight creator widgets are insertable and editable, with media picker, 
   await reduced.waitForFunction(()=>document.querySelector('.creator-sponsor-viewport').scrollLeft>20);
   assert.equal(await reducedSponsor.locator('.creator-widget-entry-link').count(),8);
   await reduced.close();
+  // Switch the existing sponsor through the real Inspector to the seamless
+  // loop, retaining the already published bounce behavior until Publish.
+  await select('sponsor');
+  await controls.getByRole('combobox',{name:'Szponzorsáv elrendezése'}).selectOption('loop');
+  await controls.getByRole('combobox',{name:'Sáv kártyaköze'}).selectOption('wide');
+  await controls.getByRole('combobox',{name:'Körbefutó sáv szélső áttűnése'}).selectOption('soft');
+  const editorLoop=canvas('sponsor').locator('.creator-sponsor-loop-rail');
+  assert.equal(await editorLoop.locator('a').count(),8);assert.equal(await editorLoop.locator('.creator-sponsor-repeat').count(),0);
+  assert.equal(await editorLoop.evaluate(el=>getComputedStyle(el).animationName),'none');
+  assert.equal(await editorLoop.evaluate(el=>getComputedStyle(el).columnGap),'24px');
+  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
+  assert.equal(posts.at(-1).publish,false);
+  assert.equal(draft.pages[pageId].nodes[ids.sponsor].props.sponsorLayout,'loop');
+  assert.equal(draft.pages[pageId].nodes[ids.sponsor].props.sponsorMotionGap,'wide');
+  assert.equal(draft.pages[pageId].nodes[ids.sponsor].props.sponsorEdgeFade,'soft');
+  await viewer.reload();await publicWidget('sponsor').waitFor();
+  assert.equal(await sponsor.locator('[data-sponsor-layout="marquee"]').count(),1,'Save leaves the published bounce layout alone');
+  await editor.reload();await canvas('sponsor').waitFor();await select('sponsor');
+  assert.equal(await controls.getByRole('combobox',{name:'Szponzorsáv elrendezése'}).inputValue(),'loop');
+  assert.equal(await controls.getByRole('combobox',{name:'Sáv kártyaköze'}).inputValue(),'wide');
+  assert.equal(await controls.getByRole('combobox',{name:'Körbefutó sáv szélső áttűnése'}).inputValue(),'soft');
+  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Publikálva'));
+  assert.equal(posts.at(-1).publish,true);
+  await viewer.setViewportSize({width:1366,height:900});await viewer.reload();
+  await sponsor.evaluate(el=>el.scrollIntoView({block:'center'}));await viewer.mouse.move(0,0);
+  const rail=sponsor.locator('.creator-sponsor-loop-rail'),repeat=rail.locator('.creator-sponsor-repeat');
+  await repeat.waitFor({state:'attached'});
+  await viewer.waitForFunction(()=>document.querySelector('.creator-sponsor-loop-rail')?.getAnimations()[0]?.playState==='running');
+  assert.equal(await rail.locator('a').count(),8,'decorative repeat never duplicates real links');
+  assert.equal(await repeat.locator('li').count(),8);assert.equal(await repeat.getAttribute('aria-hidden'),'true');
+  assert.equal(await repeat.evaluate(el=>el.inert),true);assert.equal(await repeat.locator('[tabindex],a,[id]').count(),0);
+  assert.equal(await repeat.locator('img').getAttribute('alt'),'');
+  assert.equal(await rail.locator('ul:not(.creator-sponsor-repeat) img').getAttribute('src'),'/media/'+id);
+  assert.equal(await rail.evaluate(el=>getComputedStyle(el).animationDirection),'reverse');
+  assert.equal(await track.evaluate(el=>getComputedStyle(el).overflowX),'hidden');
+  assert.notEqual(await track.evaluate(el=>getComputedStyle(el).maskImage),'none');
+  const movement=async()=>rail.evaluate(el=>new DOMMatrix(getComputedStyle(el).transform).m41);
+  const firstPosition=await movement();await viewer.waitForTimeout(300);
+  assert.ok(await movement()>firstPosition+5,'rightward loop progresses rather than bouncing');
+  await track.hover();const hoverPosition=await movement();await viewer.waitForTimeout(300);assert.ok(Math.abs(await movement()-hoverPosition)<1,'hover freezes animation');
+  await viewer.mouse.move(0,0);
+  // Seek across the actual CSS animation period. Equivalent first cards must
+  // occupy virtually the same coordinate on either side of the loop seam.
+  const seam=await rail.evaluate(el=>{
+    const animation=el.getAnimations()[0],duration=animation.effect.getTiming().duration;
+    const [original,duplicate]=el.children;
+    animation.pause();animation.currentTime=duration-1;
+    const before=original.firstElementChild.getBoundingClientRect().left;
+    animation.currentTime=duration+1;
+    const after=duplicate.firstElementChild.getBoundingClientRect().left;
+    const period=parseFloat(el.style.getPropertyValue('--creator-sponsor-period'));
+    const measured=duplicate.getBoundingClientRect().left-original.getBoundingClientRect().left;
+    return {before,after,period,measured,duration};
+  });
+  assert.ok(Math.abs(seam.before-seam.after)<2,'the actual wrap has no visual jump');
+  assert.ok(Math.abs(seam.period-seam.measured)<1,'animation travels exactly one group plus gap');
+  assert.ok(Math.abs(seam.duration-seam.period/80*1000)<2,'speed is pixels per second');
+  await toggle.focus();await toggle.press('Enter');
+  assert.match(await toggle.textContent(),/indítása/);assert.equal(await repeat.count(),0);
+  assert.equal(await track.evaluate(el=>getComputedStyle(el).overflowX),'auto');
+  const nativeLeft=await track.evaluate(el=>el.scrollLeft);
+  await viewer.waitForTimeout(300);assert.equal(await track.evaluate(el=>el.scrollLeft),nativeLeft);
+  await toggle.press('Enter');await repeat.waitFor({state:'attached'});
+  // A real canonical anchor remains keyboard operable; focusing it makes the
+  // single native list stationary and scrolls that link into view.
+  const lastLink=rail.locator('a').last();await lastLink.focus();assert.match(await toggle.textContent(),/indítása/);
+  assert.equal(await repeat.count(),0);assert.equal(await lastLink.evaluate(el=>document.activeElement===el),true);
+  assert.equal(await lastLink.getAttribute('href'),'/p/partner-8');
+  const oldLoop=await track.elementHandle();await viewer.setViewportSize({width:390,height:900});
+  await viewer.waitForFunction(old=>!old.isConnected,oldLoop);await oldLoop.dispose();
+  await toggle.waitFor({state:'visible'});assert.match(await toggle.textContent(),/indítása/);assert.equal(await repeat.count(),0);
+  await toggle.press('Enter');await repeat.waitFor({state:'attached'});
+  await viewer.emulateMedia({reducedMotion:'reduce'});await sponsor.locator('.creator-sponsor-status').waitFor({state:'visible'});
+  assert.equal(await repeat.count(),0);assert.equal(await toggle.isVisible(),false);assert.equal(await rail.evaluate(el=>getComputedStyle(el).animationName),'none');
+  const leftBefore=await track.evaluate(el=>el.scrollLeft);
+  const stepButton=await sponsor.locator('[data-sponsor-prev]').isEnabled()?sponsor.locator('[data-sponsor-prev]'):sponsor.locator('[data-sponsor-next]');
+  await stepButton.focus();await stepButton.press('Enter');
+  await viewer.waitForFunction(left=>Math.abs(document.querySelector('.creator-sponsor-viewport').scrollLeft-left)>10,leftBefore);
+  await viewer.emulateMedia({reducedMotion:'no-preference'});
+  // The actual public renderer receives a single real sponsor. It must remain
+  // static, non-cloned and usable even when configured to loop.
+  const manySponsorProps=structuredClone(published.pages[pageId].nodes[ids.sponsor].props);
+  published.pages[pageId].nodes[ids.sponsor].props.items=manySponsorProps.items.slice(0,1);
+  await viewer.reload();await rail.waitFor();await viewer.waitForTimeout(200);
+  assert.equal(await repeat.count(),0);assert.equal(await rail.locator('a').count(),1);
+  assert.equal(await rail.evaluate(el=>getComputedStyle(el).animationName),'none');assert.equal(await toggle.isVisible(),false);
+  published.pages[pageId].nodes[ids.sponsor].props={...manySponsorProps,sponsorMotionDirection:'left',sponsorEdgeFade:'none'};
+  await viewer.reload();await sponsor.evaluate(el=>el.scrollIntoView({block:'center'}));await viewer.mouse.move(0,0);
+  await repeat.waitFor({state:'attached'});await viewer.waitForFunction(()=>document.querySelector('.creator-sponsor-loop-rail')?.getAnimations()[0]?.playState==='running');
+  assert.equal(await rail.evaluate(el=>getComputedStyle(el).animationDirection),'normal');
+  const leftStart=await movement();await viewer.waitForTimeout(300);assert.ok(await movement()<leftStart-5,'leftward loop moves in the opposite direction');
+  const reducedLoop=await browser.newPage({viewport:{width:390,height:900},reducedMotion:'reduce'});
+  await reducedLoop.goto(base+'/p/test');await reducedLoop.locator('.creator-widget-sponsor').evaluate(el=>el.scrollIntoView({block:'center'}));
+  await reducedLoop.locator('.creator-sponsor-status').waitFor({state:'visible'});
+  assert.equal(await reducedLoop.locator('.creator-sponsor-repeat').count(),0);
+  assert.equal(await reducedLoop.locator('.creator-sponsor-loop-rail').evaluate(el=>getComputedStyle(el).animationName),'none');
+  await reducedLoop.close();
+  published.pages[pageId].nodes[ids.sponsor].props=manySponsorProps;
+  await viewer.reload();await publicWidget('sponsor').waitFor();
   assert.equal(await publicWidget('support').locator('a').getAttribute('href'),'/p/support');
   assert.equal(await publicWidget('community').locator('a').getAttribute('href'),'#join');
   assert.equal(await publicWidget('business').locator('a').getAttribute('href'),'mailto:creator@example.test');

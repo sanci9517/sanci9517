@@ -1,1 +1,11 @@
+export type InteractionStyleState='hover'|'focus-visible'|'active'|'expanded';
+export const STATE_IDS:readonly InteractionStyleState[];
+export const STATE_PROPERTY_IDS:readonly string[];
+export const GRADIENTS:readonly string[];
+export function listNodeStates(node:any):InteractionStyleState[];
+export function listStateProperties(node:any):any[];
+export function normalizeStatePatch(node:any,state:InteractionStyleState,device:string,patch:Record<string,unknown>):Record<string,unknown>;
 export function validateStateStyles(node:any):void;
+export function hasStateStyles(node:any,state:InteractionStyleState,device?:string):boolean;
+export function buildStateStyles(page:any,device?:string):string;
+export function applyStateStyles(root:unknown,page:any,device:string):void;

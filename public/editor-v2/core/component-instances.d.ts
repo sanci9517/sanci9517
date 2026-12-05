@@ -31,6 +31,7 @@ export interface LibraryInstanceState {
   linked: boolean;
   libraryId: string | null;
   revision: number | null;
+  baseline: string | null;
   locallyModified: boolean;
   canRefresh: boolean;
   reason: string;
@@ -41,9 +42,8 @@ export function isLinkedComponentInstance(node: unknown): boolean;
 export function libraryInstanceFingerprint(page: unknown,rootId: string): string;
 export function makeLinkedComponentReference(page: unknown,rootId: string,entry: LibraryEntry,siteId: string): LinkedComponentReference;
 export function getLibraryInstanceState(document: unknown,nodeId: string): LibraryInstanceState;
-export interface LibraryInstanceComparison extends LibraryInstanceState {
+export interface LibraryInstanceSnapshotComparison extends LibraryInstanceState {
   latestRevision: number;
-  updateAvailable: boolean;
   currentNodeCount: number;
   latestNodeCount: number;
   structureChanged: boolean;
@@ -52,4 +52,23 @@ export interface LibraryInstanceComparison extends LibraryInstanceState {
   currentTypes: Record<string,number>;
   latestTypes: Record<string,number>;
 }
+export interface LibraryInstanceComparison extends LibraryInstanceSnapshotComparison {
+  updateAvailable: boolean;
+}
+export interface LibraryAlternativeSwitchExpectation {
+  siteId: string;
+  pageId: string;
+  nodeId: string;
+  libraryId: string;
+  revision: number;
+  baseline: string;
+  targetLibraryId: string;
+  targetRevision: number;
+}
+export interface LibraryInstanceAlternativeComparison extends LibraryInstanceSnapshotComparison {
+  targetLibraryId: string;
+  canSwitch: boolean;
+  expectation: LibraryAlternativeSwitchExpectation;
+}
+export function compareLibraryInstanceAlternative(document: unknown,nodeId: string,entry: unknown): LibraryInstanceAlternativeComparison;
 export function compareLibraryInstance(document: unknown,nodeId: string,entry: unknown): LibraryInstanceComparison;

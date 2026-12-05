@@ -4,6 +4,8 @@
  * See docs/licenses/lucide-icons-1.66.0.txt for ISC/MIT notices.
  */
 const iconShapes=Object.freeze({
+  // Original geometry for the model-only Design Check action.
+  'design-check':[['rect',{x:'4',y:'3',width:'16',height:'18',rx:'2'}],['path',{d:'M8 8h8M8 12h3m-2 5 2 2 5-5'}]],
   'panel-left-open':[['rect',{width:'18',height:'18',x:'3',y:'3',rx:'2'}],['path',{d:'M9 3v18'}],['path',{d:'m14 9 3 3-3 3'}]],
   'panel-left-close':[['rect',{width:'18',height:'18',x:'3',y:'3',rx:'2'}],['path',{d:'M9 3v18'}],['path',{d:'m16 15-3-3 3-3'}]],
   'panel-right-open':[['rect',{width:'18',height:'18',x:'3',y:'3',rx:'2'}],['path',{d:'M15 3v18'}],['path',{d:'m10 15-3-3 3-3'}]],

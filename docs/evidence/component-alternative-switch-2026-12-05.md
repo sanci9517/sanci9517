@@ -1,0 +1,26 @@
+# D-06 — explicit selected component alternative switch (2026-12-05)
+
+- Base: `v2/foundation`, `8f04c98` (local implementation against the common parent). Active plan `77.44.7.D`; this is a bounded component-authoring slice, **OPEN / NOT CERTIFIED** for the complete D-06 and Visual Editor.
+- Existing independent library definitions remain independent: no linked variant-family, synchronized overrides, immutable revision history, database schema, API change or new runtime dependency was introduced.
+
+## Open-source reuse and fit
+
+Reviewed actual GrapesJS upstream [`packages/core/src/dom_components/model/Component.ts`](https://github.com/GrapesJS/grapesjs/blob/dev/packages/core/src/dom_components/model/Component.ts), especially `replaceWith` (lines 765–770 in the retrieved file), which takes the original collection index and places the replacement there, and [BSD-3-Clause license](https://github.com/GrapesJS/grapesjs/blob/dev/packages/core/LICENSE). Retrieved source SHA-256 `d6d13182eaf005cc61117b0d7ec43d319a43bde918edf4a74f6743e67c53c29a`; license SHA-256 `1a7603ac82661e3ec4f0ad015e37f68ab62c85c725f07659b81760edb459ff8d`. Native Page Model replacement uses the same position-preservation concept, additionally retaining the wrapper ID, validation, reference and history guards. No upstream code was bundled or copied; no editor runtime or HTML-parser dependency was added. This is cheaper, avoids introducing arbitrary HTML, and fits the existing serializable site-scoped snapshots and accessibility controls.
+
+## Workflow and safety contract
+
+1. Select one linked, pinned component instance. Open a different active saved definition in the component library, then choose **Másik komponens összehasonlítása**.
+2. Compare structure, content, style, node count, and changed element types (style comparison includes responsive states and keyframes). The target's own revision is independent of the source's numeric revision. Same-definition updates remain a separate action.
+3. Choose **Példány cseréje erre a komponensre** and explicitly confirm. This replaces only the selected instance's internal tree with fresh IDs, keeps its wrapper ID and its placement in the parent, pins the target definition ID and loaded revision, and records one local undo operation. The source and target definitions and all other page copies remain unchanged.
+4. Exact site/page/node ID, source library ID/revision/baseline and target library ID/revision bind the comparison/confirmation to the live selection. Changing the selected instance or target invalidates the comparison. Same-site strict snapshot admission, owner/site scoped requests, archived-target denial, lock/local-edit guards, and refusal to break external child references or named wrapper/descendant anchors are preserved. No silent override/discard of local changes; clean legacy fingerprints cannot bypass locked subtree, wrapper-anchor or nested-link refusal. A stale loaded snapshot is a pinned revision, not a guarantee of current server state; refresh the list to retrieve a newly changed master. There is no automatic Page Save or Publish. Explicit Save persists the draft; explicit Publish separately updates public output.
+5. Snapshot admission also retains new expanded interaction-state keys and validated timeline metadata from the other coordinated slices. No new schema or dependency.
+
+## Local verification
+
+- `npm run test:components` — **PASS**, 11/11 existing route and migration tests (actual API contract).
+- `CHROMIUM_PATH=/tmp/chromium node --test --test-name-pattern='discards stale' tests/browser/editor-component-library.test.js` — **PASS**, 1/1 real Chromium mobile fixture: equal-revision source-ID change invalidates confirmation, owner/site change invalidates pending operation, no stale callbacks; 44 px controls and no horizontal overflow.
+- `node --test public/editor-v2/tests/component-instances.test.js public/editor-v2/tests/component-library-ui.test.js` — **PASS**, 12/12. Added distinct-ID and lower-revision switch; comparison; stale expectation field mutation; source/destination snapshot isolation; unchanged sibling placement and parent; preserved external wrapper interaction; fresh child IDs; undo/redo and serialized pin; dirty/lock/anchor/nested/reference rejection including crafted clean fingerprints. Existing create/import/copy/refresh behavior remains passing.
+- `CHROMIUM_PATH=/tmp/chromium node --test tests/browser/editor-component-library.test.js` — **PASS**, 2/2 (9.47 s total after final guards). Real desktop Editor includes switch comparison, cancellation, stale target invalidation, one undo/redo, lower independent revision, other copies unaffected, archived/dirty refusal and separate draft Save vs public Publish. Mobile fixture verifies equal-revision source-ID and site invalidation, accessible controls and prior list/detail scope safety.
+- `git diff --check` on the changed component paths and JavaScript syntax checks — **PASS**. Full shared aggregate/typecheck/cache/release gates are the coordinating developer's responsibility; no hosted CI is claimed here.
+
+No production D1/R2 operation, GitHub push, deployment, paid runtime or billing change was performed in this slice. Manual and physical-device acceptance remain deferred until full planned editor completion.

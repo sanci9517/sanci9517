@@ -1,4 +1,4 @@
-import {EDITOR_ACTIONS} from './action-catalog.js?v=20261203-integrations-center-v1';
+import {EDITOR_ACTIONS} from './action-catalog.js?v=20261205-studio-tools-v1';
 
 const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toLocaleLowerCase('hu').trim();
 const isHidden = element => Boolean(element.closest('[hidden],[aria-hidden="true"],.hidden,[inert]'));
@@ -43,6 +43,7 @@ export function mountCommandPalette(doc = globalThis.document) {
     // dock is closed (and therefore hidden by responsive CSS). Calling their
     // registered click handler is the same action as opening the dock first
     // and selecting the tab; other hidden controls must stay unavailable.
+    if(actionId==='designAudit')return controls.find(element=>element.id==='openDesignAudit'&&!element.closest('[hidden]'));
     if (['pages', 'elements', 'layers', 'schedule', 'navigation'].includes(actionId)) {
       return controls.find(element => element.matches('.rail-btn[role="tab"][data-tab]'));
     }

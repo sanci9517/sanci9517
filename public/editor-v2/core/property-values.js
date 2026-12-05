@@ -1,7 +1,7 @@
 import {parseInspectorGradient,formatInspectorGradient,MAX_GRADIENT_STOPS} from './background-gradient.js?v=20261203-editor-pro-authoring-v1';
 import { validatedLinkHref } from './richtext-links.js?v=20261203-editor-pro-authoring-v1';
 import {parseTokenReference,compatibleTokens} from './design-tokens.js';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261205-motion-components-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261205-studio-tools-v1';
 /*
  * Typed Inspector value validation. This module deliberately covers only the
  * controls the current Canvas/Renderer property map can actually consume.
@@ -96,6 +96,70 @@ function numberBounds(property) {
     ['flexGrow','flexShrink'].includes(property?.key) ? [0, 100] : [-9999, 9999];
 }
 
+// Flat bounded CSS math. Each term is an ordinary non-negative length, or
+// (only in clamp's preferred slot) a fixed base + viewport-width coefficient.
+// This keeps responsive type/layout authored as native CSS without exposing a
+// general CSS expression parser, resource URLs, custom properties or nesting.
+export const FLUID_SIZE_FUNCTIONS=Object.freeze(['clamp','min','max']);
+const fluidLength=/^(\d+(?:\.\d{1,4})?|\.\d{1,4})(px|rem|em|%|vw)$/;
+export function fluidDimensionLimit(property,unit){
+  if(property?.key==='fontSize')return unit==='px'?512:unit==='vw'?100:32;
+  if(['gap','rowGap','columnGap'].includes(property?.key))return unit==='px'?1024:unit==='vw'||unit==='%'?100:64;
+  return unit==='px'?10000:unit==='%'||unit==='vw'?1000:640;
+}
+function fluidTerm(property,raw){
+  const match=typeof raw==='string'&&raw.match(fluidLength);
+  if(!match||!property?.fluidUnits?.includes(match[2]))return null;
+  const number=Number(match[1]),unit=match[2];
+  if(!Number.isFinite(number)||number<0||number>fluidDimensionLimit(property,unit))return null;
+  return {number,unit};
+}
+function preferredTerm(property,raw){
+  const single=fluidTerm(property,raw);if(single)return single;
+  const calc=typeof raw==='string'&&raw.match(/^calc\(\s*([^()+]+)\s+\+\s+([^()+]+)\s*\)$/);
+  if(!calc)return null;
+  const base=fluidTerm(property,calc[1].trim()),viewport=fluidTerm(property,calc[2].trim());
+  if(!base||!viewport||!['px','rem','em'].includes(base.unit)||viewport.unit!=='vw')return null;
+  return {number:base.number,unit:base.unit,viewport:viewport.number};
+}
+export function parseInspectorFluidDimension(property,raw){
+  if(property?.type!=='dimension'||!property.fluidUnits?.length||typeof raw!=='string'||raw.length>160)return null;
+  const match=raw.trim().match(/^(clamp|min|max)\(([^;{}]+)\)$/);
+  if(!match)return null;
+  const mode=match[1],parts=match[2].split(',').map(part=>part.trim());
+  if(parts.length!==(mode==='clamp'?3:2))return null;
+  const terms=parts.map((part,index)=>mode==='clamp'&&index===1?preferredTerm(property,part):fluidTerm(property,part));
+  if(terms.some(term=>!term))return null;
+  if(mode==='clamp'&&(terms[0].unit!==terms[2].unit||terms[0].number>terms[2].number))return null;
+  return {mode,terms};
+}
+export function formatInspectorFluidDimension(property,formula){
+  if(!formula||!FLUID_SIZE_FUNCTIONS.includes(formula.mode)||!Array.isArray(formula.terms)||formula.terms.length!==(formula.mode==='clamp'?3:2))throw Error('Érvénytelen folyékony méret.');
+  const scalar=(number,unit)=>{
+    const text=typeof number==='number'&&Number.isFinite(number)?String(number):typeof number==='string'?number.trim():'';
+    if(!/^\d+(?:\.\d{1,4})?$|^\.\d{1,4}$/.test(text)||typeof unit!=='string')throw Error('Adj meg nem negatív méretet, legfeljebb 4 tizedesjeggyel.');
+    const candidate=String(Number(text))+unit;
+    if(!fluidTerm(property,candidate))throw Error('A méret vagy mértékegység a támogatott tartományon kívül van.');
+    return candidate;
+  };
+  const value=formula.mode+'('+formula.terms.map((term,index)=>{
+    if(!term||typeof term!=='object')throw Error('Hiányzó folyékony méret.');
+    const base=scalar(term.number,term.unit);
+    if(term.viewport===undefined)return base;
+    if(formula.mode!=='clamp'||index!==1)throw Error('A képernyőszélesség összeadás csak a köztes méretnél használható.');
+    return 'calc('+base+' + '+scalar(term.viewport,'vw')+')';
+  }).join(', ')+')';
+  if(!parseInspectorFluidDimension(property,value))throw Error('A minimum és maximum egysége egyezzen, a minimum ne legyen nagyobb a maximumnál.');
+  return value;
+}
+/** Editor-only conversion: public CSS retains real vw terms. Call only with a
+ * validated formula and the editor's unscaled simulated viewport width. */
+export function previewFluidDimension(property,value,viewportWidth){
+  const parsed=parseInspectorFluidDimension(property,value);
+  if(!parsed||!Number.isFinite(viewportWidth)||viewportWidth<=0)return value;
+  return formatInspectorFluidDimension(property,parsed).replace(/(\d+(?:\.\d+)?)vw/g,(_,number)=>String(Number((Number(number)*viewportWidth/100).toFixed(4)))+'px');
+}
+
 /** A declarative view of the same rules enforced by normalizeInspectorValue. */
 export function getInspectorValueContract(property) {
   if (!property || typeof property !== 'object') return Object.freeze({kind:'unsupported'});
@@ -113,7 +177,7 @@ export function getInspectorValueContract(property) {
   }
   else if(type==='dimension') contract=property.key==='rotate'
     ? {kind:'dimension',units:Object.freeze(['deg']),min:-360,max:360}
-    : {kind:'dimension',units:Object.freeze([...(property.units||[])]),allowsZero:true,allowsAuto:Boolean(property.units?.includes('auto')),negative:['x','y','letterSpacing','wordSpacing','textIndent'].includes(property.key)};
+    : {kind:'dimension',units:Object.freeze([...(property.units||[])]),allowsZero:true,allowsAuto:Boolean(property.units?.includes('auto')),negative:['x','y','letterSpacing','wordSpacing','textIndent'].includes(property.key),...(property.fluidUnits?.length?{fluidFunctions:FLUID_SIZE_FUNCTIONS,fluidUnits:Object.freeze([...property.fluidUnits])}:{}),...(property.intrinsicKeywords?.length?{intrinsicKeywords:Object.freeze([...property.intrinsicKeywords])}:{})};
   else if(type==='box') contract={kind:'box',maxParts:4,units:Object.freeze(['px','%','vh','vw','rem','em']),allowsAuto:property.key==='margin',negativeMargin:property.key==='margin',negativePadding:false};
   else if(type==='asset') contract={kind:'asset-id',format:'uuid',allowsNone:true};
   else if(type==='color') contract={kind:'color',formats:Object.freeze(['hex','transparent']),hexDigitCounts:Object.freeze([3,4,6,8])};
@@ -156,6 +220,12 @@ export function normalizeInspectorValue(property, input) {
   }
   if (type === 'dimension') {
     if(property.key==='rotate'){if(!/^-?\d+(?:\.\d+)?deg$/.test(value)||Math.abs(parseFloat(value))>360)throw new Error('A forgatás -360 és 360 fok között lehet.');return value}
+    if(property.intrinsicKeywords?.includes(value))return value;
+    if(property.fluidUnits?.length&&/^(?:clamp|min|max)\(/.test(value)){
+      const formula=parseInspectorFluidDimension(property,value);
+      if(!formula)throw Error('Érvénytelen folyékony méret: clamp/min/max, támogatott egységek és korlátok szükségesek.');
+      return formatInspectorFluidDimension(property,formula);
+    }
     if (!lengthToken.test(value)||(value!=='auto'&&!Number.isFinite(parseFloat(value)))) throw new Error('Használj érvényes méretet: pl. 24px, 50%, 2rem vagy auto.');
     if (value.startsWith('-') && !['x','y','letterSpacing','wordSpacing','textIndent'].includes(property.key)) throw new Error('Itt nem használható negatív méret.');
     if (value === 'auto' && !property.units?.includes('auto')) throw new Error('Az auto itt nem használható.');

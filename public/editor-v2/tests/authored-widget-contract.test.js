@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {AUTHORED_ONLY_CONTENT_TYPES,getPublicationContentIssue} from '../core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
-import {getElementCapability,hasPublicNodeCapability} from '../core/capability-matrix.js?v=20261205-motion-components-v1';
+import {AUTHORED_ONLY_CONTENT_TYPES,getPublicationContentIssue} from '../core/authored-content.js?v=20261205-studio-tools-v1';
+import {getElementCapability,hasPublicNodeCapability} from '../core/capability-matrix.js?v=20261205-studio-tools-v1';
 import {createDocument,canContain} from '../core/schema.js?v=20261202-editor-advanced-v1';
-import {activePage,createEditorState} from '../core/state.js?v=20261205-motion-components-v1';
-import {execute} from '../core/commands.js?v=20261205-motion-components-v1';
+import {activePage,createEditorState} from '../core/state.js?v=20261205-studio-tools-v1';
+import {execute} from '../core/commands.js?v=20261205-studio-tools-v1';
 import {resolveElementInsertion} from '../core/element-insertion.js?v=20261202-editor-advanced-v1';
-import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from '../core/publication-recovery.js?v=20261205-motion-components-v1';
+import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from '../core/publication-recovery.js?v=20261205-studio-tools-v1';
 import {capabilityFixtureProps} from '../../../tests/browser/helpers/editor-capability-fixture.js';
 
 test('each newly implemented authored widget is typed, validated, atomic and repairable',()=>{

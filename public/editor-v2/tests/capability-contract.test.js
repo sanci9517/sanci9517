@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {NODE_TYPES} from '../core/schema.js?v=20261203-editor-pro-authoring-v1';
-import {getElementCapability,getElementInspectorContract} from '../core/capability-matrix.js?v=20261205-motion-components-v1';
-import {getProperty,listProperties,registerProperty} from '../core/property-registry.js?v=20261205-motion-components-v1';
-import {getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js?v=20261205-motion-components-v1';
-import {STYLE_MAP} from '../core/canvas-engine.js?v=20261205-motion-components-v1';
-import {CONTENT_FIELDS} from '../core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
+import {getElementCapability,getElementInspectorContract} from '../core/capability-matrix.js?v=20261205-studio-tools-v1';
+import {getProperty,listProperties,registerProperty} from '../core/property-registry.js?v=20261205-studio-tools-v1';
+import {getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js?v=20261205-studio-tools-v1';
+import {STYLE_MAP} from '../core/canvas-engine.js?v=20261205-studio-tools-v1';
+import {CONTENT_FIELDS} from '../core/authored-content.js?v=20261205-studio-tools-v1';
 
 test('every declared type exposes its actual registry fields without certifying readiness',()=>{
  const covered=new Set();
@@ -52,7 +52,7 @@ test('root Inspector hides flex/grid item fields because its published wrapper i
 test('Inspector value contracts expose the validator bounds and enumerations without inventing defaults',()=>{
  const byId=id=>getElementInspectorContract('text').fields.find(field=>field.id===id);
  assert.deepEqual(byId('typography.textAlign').valueContract,{kind:'enum',values:['left','center','right','justify'],tokens:[],required:true,trimmed:true});
- assert.deepEqual(byId('typography.fontSize').valueContract,{kind:'dimension',units:['px','rem','em','vw'],allowsZero:true,allowsAuto:false,negative:false,tokens:['typography.bodySize','typography.headingSize'],required:true,trimmed:true});
+ assert.deepEqual(byId('typography.fontSize').valueContract,{kind:'dimension',units:['px','rem','em','vw'],allowsZero:true,allowsAuto:false,negative:false,fluidFunctions:['clamp','min','max'],fluidUnits:['px','rem','em','vw'],tokens:['typography.bodySize','typography.headingSize'],required:true,trimmed:true});
  assert.deepEqual(byId('typography.lineHeight').valueContract,{kind:'number',min:0.5,max:5,step:0.1,tokens:['typography.lineHeight'],required:true,trimmed:true});
  assert.deepEqual(byId('background.color').valueContract,{kind:'color',formats:['hex','transparent'],hexDigitCounts:[3,4,6,8],tokens:['colors.primary','colors.text','colors.surface','colors.border'],required:true,trimmed:true});
  assert.deepEqual(byId('position.zIndex').valueContract,{kind:'number',min:-9999,max:9999,step:1,integer:true,tokens:[],required:true,trimmed:true});

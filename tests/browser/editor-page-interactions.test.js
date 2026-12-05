@@ -5,8 +5,8 @@ import { readFile } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
 import { chromium } from 'playwright';
 import { createDocument } from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
-import { createEditorState, activePage } from '../../public/editor-v2/core/state.js?v=20261205-motion-components-v1';
-import { execute } from '../../public/editor-v2/core/commands.js?v=20261205-motion-components-v1';
+import { createEditorState, activePage } from '../../public/editor-v2/core/state.js?v=20261205-studio-tools-v1';
+import { execute } from '../../public/editor-v2/core/commands.js?v=20261205-studio-tools-v1';
 
 test('EDT-039 page actions and EDT-040 motion save as draft, preview safely, and publish separately', async t => {
   const state=createEditorState(createDocument()), pageId=state.document.activePageId, rootId=activePage(state).rootId;

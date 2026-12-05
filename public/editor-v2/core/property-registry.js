@@ -1,5 +1,5 @@
 import { NODE_TYPES } from './schema.js?v=20261203-editor-pro-authoring-v1';
-import { normalizeInspectorValue } from './property-values.js?v=20261205-motion-components-v1';
+import { normalizeInspectorValue } from './property-values.js?v=20261205-studio-tools-v1';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
 import { LAYOUT_TYPES, GRID_TRACK_LIMIT, gridTrackList, GRID_FLOW_TRACKS, GRID_SIDEBAR_TRACKS } from './layout-types.js?v=20261203-editor-functional-batch-v1';
 import { MOTION_STYLE_OPTIONS, MOTION_STYLE_LABELS, MOTION_TRIGGER_OPTIONS } from './motion-style.js?v=20261205-motion-components-v1';
@@ -51,12 +51,12 @@ const groups = Object.freeze([
 const properties = [
   { id: 'content.text', key: 'text', group: 'content', label: 'Szöveg', type: 'text', command: 'element.content.set', responsive: false, appliesTo: ['heading', 'text', 'button', 'link'] },
   { id: 'content.href', key: 'href', group: 'content', label: 'Link / URL', type: 'url', command: 'content.properties.set', responsive: false, appliesTo: ['link', 'button'] },
-  { id: 'size.width', key: 'width', group: 'size', label: 'Szélesség', type: 'dimension', units: ['auto', 'px', '%', 'vw', 'rem'], responsive: true, command: 'responsive.set' },
-  { id: 'size.height', key: 'height', group: 'size', label: 'Magasság', type: 'dimension', units: ['auto', 'px', '%', 'vh', 'rem'], responsive: true, command: 'responsive.set' },
-  { id: 'size.minWidth', key: 'minWidth', group: 'size', label: 'Min. szélesség', type: 'dimension', units: ['px', '%', 'vw', 'rem'], responsive: true, command: 'responsive.set' },
-  { id: 'size.maxWidth', key: 'maxWidth', group: 'size', label: 'Max. szélesség', type: 'dimension', units: ['px', '%', 'vw', 'rem'], responsive: true, command: 'responsive.set' },
-  { id: 'size.minHeight', key: 'minHeight', group: 'size', label: 'Min. magasság', type: 'dimension', units: ['px', '%', 'vh', 'rem'], responsive: true, command: 'responsive.set' },
-  { id: 'size.maxHeight', key: 'maxHeight', group: 'size', label: 'Max. magasság', type: 'dimension', units: ['px', '%', 'vh', 'rem'], responsive: true, command: 'responsive.set' },
+  { id: 'size.width', key: 'width', group: 'size', label: 'Szélesség', type: 'dimension', fluidUnits: ['px', '%', 'vw', 'rem'], intrinsicKeywords: ['min-content', 'max-content', 'fit-content'], units: ['auto', 'px', '%', 'vw', 'rem'], responsive: true, command: 'responsive.set' },
+  { id: 'size.height', key: 'height', group: 'size', label: 'Magasság', type: 'dimension', fluidUnits: ['px', '%', 'vw', 'rem'], units: ['auto', 'px', '%', 'vh', 'rem'], responsive: true, command: 'responsive.set' },
+  { id: 'size.minWidth', key: 'minWidth', group: 'size', label: 'Min. szélesség', type: 'dimension', fluidUnits: ['px', '%', 'vw', 'rem'], intrinsicKeywords: ['min-content', 'max-content', 'fit-content'], units: ['px', '%', 'vw', 'rem'], responsive: true, command: 'responsive.set' },
+  { id: 'size.maxWidth', key: 'maxWidth', group: 'size', label: 'Max. szélesség', type: 'dimension', fluidUnits: ['px', '%', 'vw', 'rem'], intrinsicKeywords: ['min-content', 'max-content', 'fit-content', 'none'], units: ['px', '%', 'vw', 'rem'], responsive: true, command: 'responsive.set' },
+  { id: 'size.minHeight', key: 'minHeight', group: 'size', label: 'Min. magasság', type: 'dimension', fluidUnits: ['px', '%', 'vw', 'rem'], units: ['px', '%', 'vh', 'rem'], responsive: true, command: 'responsive.set' },
+  { id: 'size.maxHeight', key: 'maxHeight', group: 'size', label: 'Max. magasság', type: 'dimension', fluidUnits: ['px', '%', 'vw', 'rem'], units: ['px', '%', 'vh', 'rem'], responsive: true, command: 'responsive.set' },
   { id: 'spacing.margin', key: 'margin', group: 'spacing', label: 'Külső térköz', type: 'box', responsive: true, command: 'responsive.set' },
   { id: 'spacing.padding', key: 'padding', group: 'spacing', label: 'Belső térköz', type: 'box', responsive: true, command: 'responsive.set' },
   { id: 'layout.display', key: 'display', group: 'layout', label: 'Megjelenítés', type: 'select', options: ['block', 'flex', 'grid', 'inline', 'none'], responsive: true, command: 'responsive.set' },
@@ -69,7 +69,7 @@ const properties = [
   { id: 'position.y', key: 'y', group: 'position', label: 'Y pozíció', type: 'dimension', units: ['px', '%', 'vh', 'rem'], responsive: true, command: 'responsive.set' },
   { id: 'position.zIndex', key: 'zIndex', group: 'position', label: 'Z-index', type: 'number', responsive: true, command: 'responsive.set' },
   { id: 'typography.fontFamily', key: 'fontFamily', group: 'typography', label: 'Betűtípus', type: 'font', responsive: true, command: 'responsive.set' },
-  { id: 'typography.fontSize', key: 'fontSize', group: 'typography', label: 'Betűméret', type: 'dimension', units: ['px', 'rem', 'em', 'vw'], responsive: true, command: 'responsive.set' },
+  { id: 'typography.fontSize', key: 'fontSize', group: 'typography', label: 'Betűméret', type: 'dimension', fluidUnits: ['px', 'rem', 'em', 'vw'], units: ['px', 'rem', 'em', 'vw'], responsive: true, command: 'responsive.set' },
   { id: 'typography.fontWeight', key: 'fontWeight', group: 'typography', label: 'Vastagság', type: 'select', options: ['300', '400', '500', '600', '700', '800', '900'], responsive: true, command: 'responsive.set' },
   { id: 'typography.fontStyle', key: 'fontStyle', group: 'typography', label: 'Dőlt betű', type: 'select', options: ['normal', 'italic'], responsive: true, command: 'responsive.set' },
   { id: 'typography.lineHeight', key: 'lineHeight', group: 'typography', label: 'Sormagasság', type: 'number', responsive: true, command: 'responsive.set' },
@@ -102,18 +102,18 @@ const properties = [
   { id: 'flex.justify', key: 'justifyContent', group: 'flex', label: 'Elosztás a főirány mentén', type: 'select', options: ['flex-start', 'center', 'flex-end', 'space-between', 'space-around', 'space-evenly'], appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['flex']}, responsive: true, command: 'responsive.set' },
   { id: 'flex.align', key: 'alignItems', group: 'flex', label: 'Elemek igazítása', type: 'select', options: ['stretch', 'flex-start', 'center', 'flex-end', 'baseline'], appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['flex']}, responsive: true, command: 'responsive.set' },
   { id: 'flex.wrap', key: 'flexWrap', group: 'flex', label: 'Tördelés', type: 'select', options: ['nowrap', 'wrap', 'wrap-reverse'], appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['flex']}, responsive: true, command: 'responsive.set' },
-  { id: 'flex.gap', key: 'gap', group: 'flex', label: 'Elemköz', type: 'dimension', units: ['px', 'rem', 'em', '%'], appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['flex','grid']}, responsive: true, command: 'responsive.set' },
+  { id: 'flex.gap', key: 'gap', group: 'flex', label: 'Elemköz', type: 'dimension', fluidUnits: ['px', 'rem', 'em', '%', 'vw'], units: ['px', 'rem', 'em', '%'], appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['flex','grid']}, responsive: true, command: 'responsive.set' },
   { id: 'flex.grow', key: 'flexGrow', group: 'flex', label: 'Növekedés', type: 'number', responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['flex']} },
   { id: 'flex.shrink', key: 'flexShrink', group: 'flex', label: 'Zsugorodás', type: 'number', responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['flex']} },
-  { id: 'flex.basis', key: 'flexBasis', group: 'flex', label: 'Alapméret', type: 'dimension', units: ['auto', 'px', '%', 'rem'], responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['flex']} },
+  { id: 'flex.basis', key: 'flexBasis', group: 'flex', label: 'Alapméret', type: 'dimension', fluidUnits: ['px', '%', 'rem', 'vw'], units: ['auto', 'px', '%', 'rem'], responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['flex']} },
   { id: 'flex.alignSelf', key: 'alignSelf', group: 'flex', label: 'Saját igazítás', type: 'select', options: ['auto', 'stretch', 'flex-start', 'center', 'flex-end', 'baseline'], responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['flex','grid']} },
   { id: 'flex.order', key: 'order', group: 'flex', label: 'Vizuális sorrend', type: 'number', defaultValue: '0', responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['flex','grid']}, help:'A kisebb számú elem jelenik meg előbb a Flex/Grid elrendezésben. A 0 az alapérték; -1 előre, 1 hátra helyezi az azonos alapértékű testvérek között. Minden nézethez külön beállíthatod. A rétegfa, olvasási és billentyűzetes fókuszsorrend változatlan; valódi tartalmi átrendezéshez a Rétegek panelt használd.' },
   { id: 'grid.columns', key: 'gridTemplateColumns', group: 'grid', label: 'Oszlopok', type: 'select', options: valuesOf(gridColumnChoices), appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['grid']}, responsive: true, command: 'responsive.set' },
   { id: 'grid.rows', key: 'gridTemplateRows', group: 'grid', label: 'Sorok', type: 'select', options: valuesOf(gridRowChoices), appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['grid']}, responsive: true, command: 'responsive.set' },
   { id: 'grid.column', key: 'gridColumn', group: 'grid', label: 'Oszlophely / szélesség', type: 'select', options: valuesOf(gridColumnPlacementChoices), help:'Válassz rácsoszlopot, teljes sort, vagy egymás melletti oszlopok számát (átívelő szélességet). Nézetenként külön állítható.', responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['grid']} },
   { id: 'grid.row', key: 'gridRow', group: 'grid', label: 'Sorhely / magasság', type: 'select', options: valuesOf(gridRowPlacementChoices), help:'Válassz kezdő sort, teljes oszlopot, vagy egymás alatti sorok számát (átívelő magasságot). Nézetenként külön állítható; az átfedések ellenőrzéséhez nézd meg a vásznat.', responsive: true, command: 'responsive.set', appliesTo: nonRootNodeTypes, layoutContext:{kind:'item',parentModes:['grid']} },
-  { id: 'grid.rowGap', key: 'rowGap', group: 'grid', label: 'Sorköz', type: 'dimension', units: ['px', 'rem', 'em', '%'], appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['grid']}, responsive: true, command: 'responsive.set' },
-  { id: 'grid.columnGap', key: 'columnGap', group: 'grid', label: 'Oszlopköz', type: 'dimension', units: ['px', 'rem', 'em', '%'], appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['grid']}, responsive: true, command: 'responsive.set' },
+  { id: 'grid.rowGap', key: 'rowGap', group: 'grid', label: 'Sorköz', type: 'dimension', fluidUnits: ['px', 'rem', 'em', '%', 'vw'], units: ['px', 'rem', 'em', '%'], appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['grid']}, responsive: true, command: 'responsive.set' },
+  { id: 'grid.columnGap', key: 'columnGap', group: 'grid', label: 'Oszlopköz', type: 'dimension', fluidUnits: ['px', 'rem', 'em', '%', 'vw'], units: ['px', 'rem', 'em', '%'], appliesTo: LAYOUT_TYPES, layoutContext:{kind:'container',modes:['grid']}, responsive: true, command: 'responsive.set' },
   {id:'size.aspectRatio',key:'aspectRatio',group:'size',label:'Oldalarány',type:'select',options:['auto','1 / 1','16 / 9','4 / 3','3 / 4','21 / 9','9 / 16','3 / 2','2 / 3','4 / 5'],responsive:true,command:'responsive.set',help:'A szélesség és magasság arányát szabályozza. Rögzített szélesség és magasság mellett azok az értékek az irányadók. Telefonon külön felülírható.'},
   {id:'transform.rotate',key:'rotate',group:'transform',label:'Forgatás',type:'dimension',units:['deg'],responsive:true,command:'responsive.set',help:'Az elemet a középpontja körül forgatja, fokban megadva (-360–360). A normál elrendezésben elfoglalt helyét nem változtatja meg; figyeld az átfedéseket és a vászon szélét.'},
   {id:'transform.scale',key:'scale',group:'transform',label:'Vizuális nagyítás',type:'number',responsive:true,command:'responsive.set',help:'1 az eredeti méret, 1.1 tíz százalékkal nagyobb, 0.9 kisebb. Csak a vizuális méret változik, a szomszédos elemek helye megmarad. .1–4 tartományban állítható.'},
@@ -156,7 +156,7 @@ const presets = Object.freeze({
   'spacing.padding': [['Nincs','0'],['XS · 4','4px'],['S · 8','8px'],['M · 16','16px'],['L · 24','24px'],['XL · 32','32px'],['Szakasz · 48','48px'],['Kártya · 16/24','16px 24px']],
   'layout.display': [['Blokk','block'],['Egymás mellé','flex'],['Rács','grid']],
   'layout.overflow': [['Látható','visible'],['Levágás','hidden'],['Görgethető','auto']],
-  'typography.fontSize': [['Apró · 12','12px'],['Kicsi · 14','14px'],['Törzs · 16','16px'],['Kiemelt · 20','20px'],['Alcím · 24','24px'],['Címsor · 32','32px'],['Nagy · 48','48px'],['Hero · 64','64px']],
+  'typography.fontSize': [['Apró · 12','12px'],['Kicsi · 14','14px'],['Törzs · 16','16px'],['Kiemelt · 20','20px'],['Alcím · 24','24px'],['Címsor · 32','32px'],['Nagy · 48','48px'],['Hero · 64','64px'],['Folyékony törzs','clamp(1rem, calc(0.9rem + 0.4vw), 1.25rem)'],['Folyékony Hero','clamp(2rem, calc(1rem + 3vw), 4rem)']],
   'typography.fontFamily': [['Rendszer','system-ui'],['Arial','Arial'],['Georgia','Georgia'],['Verdana','Verdana'],['Monospace','monospace']],
   'typography.fontWeight': [['Vékony · 300','300'],['Normál · 400','400'],['Közepes · 500','500'],['Félkövér · 600','600'],['Erős · 700','700'],['Extra · 800','800'],['Fekete · 900','900']],
   'typography.lineHeight': [['Szoros · 1.1','1.1'],['Cím · 1.25','1.25'],['Kompakt · 1.4','1.4'],['Kényelmes · 1.5','1.5'],['Laza · 1.75','1.75'],['Dupla · 2','2']],
@@ -191,10 +191,12 @@ const presets = Object.freeze({
   'grid.columnGap': [['Nincs','0'],['Szoros · 8','8px'],['Normál · 16','16px'],['Laza · 24','24px'],['Tág · 32','32px']]
 });
 
-const frozenMetadataKeys = ['appliesTo','layoutContext','optionLabels','options','presets','units'];
+const frozenMetadataKeys = ['appliesTo','layoutContext','optionLabels','options','presets','units','fluidUnits','intrinsicKeywords'];
 const propertyMap = new Map(properties.map((property) => [property.id, freezeProperty({ ...property,
   presets: presets[property.id] ? Object.freeze(presets[property.id].map(([label,value])=>Object.freeze({label,value}))) : undefined
 })]));
+const fluidPropertiesByKey=new Map([...propertyMap.values()].filter(property=>property.fluidUnits?.length).map(property=>[property.key,property]));
+export const getFluidDimensionProperty=key=>fluidPropertiesByKey.get(key)??null;
 const groupMap = new Map(groups.map((group) => [group.id, Object.freeze({ ...group })]));
 
 const propertyControlTypes = new Set(['asset','box','color','dimension','font','number','select','shadow','text','url']);
@@ -280,6 +282,12 @@ export function registerProperty(property) {
   if(property.type==='dimension'){
     if(!Array.isArray(property.units)||property.units.length===0||property.units.some(unit=>typeof unit!=='string'||!unit.trim())||new Set(property.units).size!==property.units.length)throw new Error('A dimension property egyedi, nem üres szöveges units listát igényel.');
   }else if(property.units!==undefined)throw new Error('A units csak dimension propertyhez használható.');
+  if(property.fluidUnits!==undefined){
+    if(property.type!=='dimension'||!Array.isArray(property.fluidUnits)||!property.fluidUnits.length||new Set(property.fluidUnits).size!==property.fluidUnits.length||property.fluidUnits.some(unit=>!['px','rem','em','%','vw'].includes(unit)))throw Error('A fluidUnits csak támogatott, egyedi méretegységeket tartalmazhat.');
+  }
+  if(property.intrinsicKeywords!==undefined){
+    if(property.type!=='dimension'||!['width','minWidth','maxWidth'].includes(property.key)||!Array.isArray(property.intrinsicKeywords)||!property.intrinsicKeywords.length||new Set(property.intrinsicKeywords).size!==property.intrinsicKeywords.length||property.intrinsicKeywords.some(value=>!['min-content','max-content','fit-content',...(property.key==='maxWidth'?['none']:[])].includes(value)))throw Error('Érvénytelen belső méret kulcsszó.');
+  }
   if(property.layoutContext!==undefined){
     const context=property.layoutContext;
     const modes=context?.kind==='container'?context.modes:context?.kind==='item'?context.parentModes:null;
@@ -309,6 +317,7 @@ export function registerProperty(property) {
   const normalized = freezeProperty(candidate);
   properties.push(normalized);
   propertyMap.set(normalized.id, normalized);
+  if(normalized.fluidUnits?.length&&!fluidPropertiesByKey.has(normalized.key))fluidPropertiesByKey.set(normalized.key,normalized);
   return normalized;
 }
 

@@ -1,0 +1,114 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
+import {resolve,extname} from 'node:path';
+import {chromium} from 'playwright';
+import {createDocument,createPage} from '../../public/editor-v2/core/schema.js?v=20261203-editor-pro-authoring-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-studio-tools-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-studio-tools-v1';
+
+test('native pressed and expanded styles persist, preview independently and follow real browser state',async t=>{
+  const model=createEditorState(createDocument(createPage(),{modern:true})),page=activePage(model),pageId=page.id,rootId=page.rootId;
+  const add=(type,props,style,authored=true)=>{execute(model,{type:'element.add',payload:{type,parentId:rootId,authored,props,style}});return model.selection.primaryId};
+  const background={backgroundColor:'#eef2ff',color:'#112233'};
+  const button=add('button',{text:'Press action'},{...background,width:'220px',height:'70px'});
+  const sections=[{title:'First disclosure',text:'First panel'},{title:'Second disclosure',text:'Second panel'}];
+  const accordion=add('accordion',{openFirst:false,items:sections},{...background,width:'300px'});
+  const dropdown=add('dropdown',{openFirst:false,items:sections},{...background,width:'300px'});
+  const legacy=add('accordion',{openFirst:false},{...background,width:'300px'},false);
+  const modal=add('modal',{triggerText:'Open modal',title:'Modal',description:'Modal content',closeText:'Close'}, {...background,width:'280px'});
+  const text=add('text',{text:'Non-interactive text'},background);
+  // The actual native button has a valid idempotent Page Action. Closing an
+  // already-closed second detail leaves the measured first detail untouched.
+  execute(model,{type:'element.update',payload:{nodeId:button,patch:{interactions:[{schemaVersion:1,event:'click',action:'close-disclosure',targetId:dropdown,itemIndex:1}]}}});
+  const set=(nodeId,state,patch)=>execute(model,{type:'states.set',payload:{nodeId,state,device:'desktop',patch}});
+  set(button,'active',{backgroundColor:'#123456',scale:'0.95'});set(button,'hover',{backgroundColor:'#336699'});set(button,'focus-visible',{backgroundColor:'#abcdef'});
+  set(accordion,'expanded',{backgroundColor:'#345678',translate:'0px 8px'});
+  for(const id of [dropdown,legacy,modal])set(id,'expanded',{backgroundColor:'#654321'});
+  let draft=structuredClone(model.document),published=structuredClone(draft),version=1;
+  const posts=[],errors=[],publicDir=resolve(import.meta.dirname,'../../public');
+  const server=createServer(async(req,res)=>{
+    const u=new URL(req.url,'http://localhost');const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+    if(u.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:'state-user',role:'editor'}}});
+    if(u.pathname==='/api/admin/pages')return json({ok:true,data:u.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'State effects',content:draft,revision:version,isPublished:true}]});
+    if(u.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({ok:true,data:{ownerUserId:'state-user',page:{id:pageId,version,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+      let body='';for await(const chunk of req)body+=chunk;
+      const request=JSON.parse(body);posts.push(request);assert.equal(request.expectedVersion,version);draft=structuredClone(request.document);version++;
+      if(request.publish)published=structuredClone(draft);
+      return json({ok:true,data:{ownerUserId:'state-user',pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
+    }
+    if(u.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'State effects',description:'',content:published.pages[pageId]}});
+    if(u.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(u.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'State fixture'}});
+    const file=resolve(publicDir,'.'+(u.pathname==='/p/test'?'/visual-page.html':u.pathname));
+    if(!file.startsWith(publicDir+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
+    catch{res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done));});
+  const editor=await browser.newPage({viewport:{width:1366,height:900}}),viewer=await browser.newPage({viewport:{width:768,height:900}});
+  for(const window of [editor,viewer]){window.setDefaultTimeout(15000);window.on('pageerror',error=>errors.push(error.message));}
+  const base='http://127.0.0.1:'+server.address().port;
+  await editor.goto(base+'/editor-v2/index.html');await viewer.goto(base+'/p/test');
+  const target=id=>editor.locator(`.node[data-node-id="${id}"]`),live=id=>viewer.locator(`.visual-editor-node[data-node-id="${id}"]`);
+  const bg=locator=>locator.evaluate(el=>getComputedStyle(el).backgroundColor);
+  const scale=locator=>locator.evaluate(el=>getComputedStyle(el).scale);
+  const group=editor.locator('.inspector-group').filter({hasText:'Rámutatás és fókusz'}),picker=group.getByLabel('Állapot előnézete',{exact:true});
+  const select=async(id,mode)=>{
+    await editor.locator('.canvas-device-btn[data-device="tablet"]').click();await target(id).evaluate(el=>el.click());
+    if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
+    await editor.locator('.inspector-tabs button').nth(2).click();const title=group.locator(':scope > .inspector-group-title');
+    if(await title.getAttribute('aria-expanded')==='false')await title.click();
+    if(mode)await picker.selectOption(mode);
+  };
+  const choices=()=>picker.locator('option').evaluateAll(options=>options.map(option=>option.value));
+  const editColor=async(value)=>{
+    const field=group.locator('[data-state-property="backgroundColor"]');assert.equal(await field.getAttribute('data-property-command'),'states.set');
+    const input=field.locator('input[type="text"]');await input.fill(value);await input.press('Tab');
+  };
+  await select(button,'active');assert.deepEqual(await choices(),['none','hover','focus-visible','active']);
+  assert.equal(await target(button).getAttribute('data-editor-state'),'active');assert.equal(await bg(target(button)),'rgb(18, 52, 86)');
+  assert.equal(await target(button).evaluate(el=>el.matches(':active')),false,'forced preview does not press native UI');
+  await editColor('#884422');assert.equal(await bg(target(button)),'rgb(136, 68, 34)');assert.equal(await scale(target(button)),'0.95');
+  await editor.emulateMedia({reducedMotion:'reduce'});assert.equal(await scale(target(button)),'none');assert.equal(await bg(target(button)),'rgb(136, 68, 34)');
+  await editor.emulateMedia({reducedMotion:'no-preference'});
+  await select(text);assert.deepEqual(await choices(),['none','hover','focus-visible']);assert.equal(await picker.inputValue(),'none');assert.equal(await target(text).getAttribute('data-editor-state'),null);
+  await select(accordion,'expanded');assert.deepEqual(await choices(),['none','hover','focus-visible','expanded']);
+  const detail=target(accordion).locator('details').first();assert.equal(await detail.evaluate(el=>el.open),false,'preview does not mutate authored disclosure state');
+  assert.equal(await bg(target(accordion)),'rgb(52, 86, 120)');await editColor('#447799');assert.equal(await bg(target(accordion)),'rgb(68, 119, 153)');
+  assert.equal(await detail.evaluate(el=>el.open),false);
+  const reset=group.locator('.property-reset[data-property-key="backgroundColor"][data-property-command="states.set"]');await reset.click();assert.equal(await bg(target(accordion)),'rgb(52, 86, 120)');
+  await editor.locator('#undo').click();assert.equal(await bg(target(accordion)),'rgb(68, 119, 153)');await editor.locator('#redo').click();assert.equal(await bg(target(accordion)),'rgb(52, 86, 120)');await editor.locator('#undo').click();
+  const save=async publish=>{await editor.locator(publish?'#publish':'#save').click();await editor.waitForFunction(publish=>document.querySelector('#saveStatus').textContent.startsWith(publish?'Publikálva':'Mentve'),publish);assert.equal(posts.at(-1).publish,publish)};
+  await save(false);assert.equal(draft.pages[pageId].nodes[button].states.active.tablet.backgroundColor,'#884422');assert.equal(draft.pages[pageId].nodes[accordion].states.expanded.tablet.backgroundColor,'#447799');
+  assert.equal(draft.pages[pageId].nodes[accordion].props.openFirst,false);assert.equal(JSON.stringify(draft).includes('data-editor-state'),false);
+  // Use native pointer down/up, not synthetic DOM events, to verify :active.
+  const press=async(color,releaseColor='rgb(51, 102, 153)')=>{
+    await live(button).hover();await viewer.mouse.down();assert.equal(await live(button).evaluate(el=>el.matches(':active')),true);assert.equal(await bg(live(button)),color);
+    await viewer.mouse.up();assert.equal(await live(button).evaluate(el=>el.matches(':active')),false);assert.equal(await bg(live(button)),releaseColor);
+  };
+  await press('rgb(18, 52, 86)');const toggle=async(id,color)=>{
+    const node=live(id),item=node.locator('details').first();assert.equal(await bg(node),'rgb(238, 242, 255)');
+    await item.locator('summary').click();assert.equal(await item.evaluate(el=>el.open),true);assert.equal(await bg(node),color);
+    await item.locator('summary').focus();await viewer.keyboard.press('Space');assert.equal(await item.evaluate(el=>el.open),false);assert.equal(await bg(node),'rgb(238, 242, 255)');
+  };
+  await toggle(accordion,'rgb(52, 86, 120)');
+  await editor.reload({waitUntil:'domcontentloaded'});await select(button,'active');assert.equal(await bg(target(button)),'rgb(136, 68, 34)');await select(accordion,'expanded');assert.equal(await bg(target(accordion)),'rgb(68, 119, 153)');
+  await save(true);await viewer.reload();await press('rgb(136, 68, 34)');await toggle(accordion,'rgb(68, 119, 153)');
+  await toggle(dropdown,'rgb(101, 67, 33)');await toggle(legacy,'rgb(101, 67, 33)');
+  const modalNode=live(modal),trigger=modalNode.locator('[data-creator-modal-open]'),dialog=modalNode.locator('dialog');await trigger.click();assert.equal(await dialog.evaluate(el=>el.open),true);assert.equal(await trigger.getAttribute('aria-expanded'),'true');assert.equal(await bg(modalNode),'rgb(101, 67, 33)');
+  await viewer.keyboard.press('Escape');await dialog.waitFor({state:'hidden'});await viewer.waitForFunction(id=>document.querySelector(`[data-node-id="${id}"] [data-creator-modal-open]`)?.getAttribute('aria-expanded')==='false',modal);assert.equal(await trigger.getAttribute('aria-expanded'),'false');assert.equal(await bg(modalNode),'rgb(238, 242, 255)');
+  // Own direct group only: a nested unrelated detail cannot activate this node.
+  await live(accordion).evaluate(el=>{const wrapper=document.createElement('div');wrapper.innerHTML='<details open><summary>Nested unrelated</summary></details>';el.append(wrapper)});assert.equal(await bg(live(accordion)),'rgb(238, 242, 255)');
+  // Keep the focus-visible cue above simultaneous real press state.
+  await viewer.keyboard.press('Tab');await live(button).focus();assert.equal(await live(button).evaluate(el=>el.matches(':focus-visible')),true);await viewer.keyboard.down('Space');assert.equal(await live(button).evaluate(el=>el.matches(':active')),true);assert.equal(await bg(live(button)),'rgb(171, 205, 239)');await viewer.keyboard.up('Space');
+  await viewer.emulateMedia({reducedMotion:'reduce'});await live(accordion).locator('summary').first().click();assert.equal(await bg(live(accordion)),'rgb(68, 119, 153)');assert.equal(await live(accordion).evaluate(el=>getComputedStyle(el).translate),'none');
+  await viewer.emulateMedia({reducedMotion:'no-preference'});await viewer.setViewportSize({width:390,height:900});await viewer.reload();await press('rgb(136, 68, 34)');await toggle(accordion,'rgb(68, 119, 153)');
+  const touch=await browser.newPage({viewport:{width:390,height:900},hasTouch:true});touch.setDefaultTimeout(15000);touch.on('pageerror',error=>errors.push(error.message));await touch.goto(base+'/p/test');const touchBtn=touch.locator(`.visual-editor-node[data-node-id="${button}"]`);await touchBtn.tap();assert.equal(await bg(touchBtn),'rgb(238, 242, 255)');
+  assert.deepEqual(errors,[]);
+});

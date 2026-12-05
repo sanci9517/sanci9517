@@ -1,0 +1,136 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createNode,createPage} from '../core/schema.js';
+import {createEditorState,activePage,markSaved} from '../core/state.js';
+import {auditPageDesign,DESIGN_AUDIT_LIMITS} from '../core/design-audit.js';
+
+const add=(page,type,overrides={},parentId=page.rootId)=>{
+  const node=createNode(type,{parentId,...overrides});page.nodes[node.id]=node;page.nodes[parentId].children.push(node.id);return node;
+};
+const authored=(page,type,props={},extra={})=>add(page,type,{props,metadata:{contentVersion:1},...extra});
+const find=(report,node,code)=>report.issues.find(issue=>issue.nodeId===node?.id&&issue.code===code);
+const richText=(...blocks)=>({schemaVersion:1,type:'richtext-document',blocks});
+const run=(text,link)=>({type:'text',text,marks:[],...(link?{link:{href:link}}:{})});
+const heading=(level,...children)=>({type:'heading',level,children});
+
+test('canonical effective anchor precedence, duplicate IDs and device visibility; no external probes or source URLs in reports',()=>{
+  const page=createPage();
+  const group=add(page,'section',{visibility:{desktop:true,tablet:true,mobile:false}});
+  const target=add(page,'heading',{props:{text:'Target',level:1},accessibility:{anchorId:'legacy-target',id:'dormant-alias'}},group.id);
+  const correct=authored(page,'link',{text:'Target',href:'#legacy-target'});
+  const dormant=authored(page,'link',{text:'Old target',href:'#dormant-alias'});
+  const encoded=authored(page,'link',{text:'Encoded',href:'#legacy%2Dtarget'});
+  const external=authored(page,'link',{text:'External',href:'https://example.test/private?token=never-show#absent'});
+  const reserved=authored(page,'link',{text:'Shell',href:'#page-title'});
+  const top=authored(page,'link',{text:'Top',href:'#top'});
+  const generated=authored(page,'link',{text:'Widget',href:'#creator-widget-generated'});
+  const rich=add(page,'richtext',{props:{richText:richText({type:'paragraph',children:[run('Missing','#absent'),run('Correct','#legacy-target')]},{type:'bulleted-list',items:[[run('Also missing','#absent')]]})}});
+  const dup1=add(page,'text',{accessibility:{id:'shared-id'}}),dup2=add(page,'text',{visibility:false,accessibility:{id:'shared-id'}});
+  const report=auditPageDesign(page);
+  assert.deepEqual(find(report,correct,'hidden-anchor-target').devices,['mobile']);
+  assert.deepEqual(find(report,encoded,'hidden-anchor-target').devices,['mobile']);
+  assert.ok(find(report,dormant,'missing-anchor'));assert.ok(find(report,rich,'missing-anchor'));assert.ok(find(report,rich,'hidden-anchor-target'));
+  for(const node of [external,reserved,top,generated])assert.equal(find(report,node,'missing-anchor'),undefined);
+  for(const node of [dup1,dup2])assert.equal(find(report,node,'duplicate-anchor').severity,'error');
+  assert.ok(find(report,group,'responsive-hidden'));assert.equal(find(report,target,'responsive-hidden'),undefined);
+  assert.equal(JSON.stringify(report).includes('never-show'),false);assert.equal(JSON.stringify(report).includes('dormant-alias'),false);
+  assert.deepEqual(auditPageDesign(page),report);
+});
+
+test('publication guidance, legacy media fallback and actual control names distinguish warnings from errors',()=>{
+  const page=createPage(),missingAlt=authored(page,'image',{src:'https://example.test/picture.png'});
+  const missingSource=authored(page,'image',{src:''});
+  const decorative=authored(page,'image',{src:'https://example.test/art.png',decorative:true,alt:''});
+  const legacyMissing=add(page,'image',{props:{src:'https://example.test/img.png'}});
+  const legacyNumeric=add(page,'image',{props:{src:'https://example.test/img.png',alt:42}});
+  const legacyDecorative=add(page,'image',{props:{src:'https://example.test/img.png',decorative:true}});
+  const legacyNoSource=add(page,'image',{props:{src:'/api/admin/media?id=private'}});
+  const video=add(page,'video',{props:{src:''}});
+  const nameless=add(page,'link',{props:{href:'/p/example',text:''}});
+  const named=add(page,'link',{props:{href:'/p/example',text:''},accessibility:{label:'Cím'}});
+  const nonControl=add(page,'button',{props:{text:''}});
+  const emptyLabel=authored(page,'button',{text:'',href:'/p/example'});
+  const explicitH1=authored(page,'heading',{level:'1',text:'Főcím'});
+  const report=auditPageDesign(page);
+  assert.equal(find(report,missingAlt,'image-alt').severity,'error');
+  assert.equal(find(report,missingSource,'missing-media').severity,'error');
+  assert.equal(find(report,legacyMissing,'image-alt').severity,'warning');
+  assert.ok(find(report,legacyNoSource,'missing-media'));assert.ok(find(report,video,'missing-media'));
+  assert.equal(find(report,nameless,'missing-accessible-name').severity,'warning');
+  assert.equal(find(report,emptyLabel,'publication-content').field,'text');
+  for(const n of [decorative,legacyNumeric,legacyDecorative,named,nonControl,explicitH1])assert.equal(report.issues.some(issue=>issue.nodeId===n.id),false,n.type+' unexpectedly flagged');
+  assert.equal(report.issues.some(issue=>issue.code==='missing-h1'),false);
+});
+
+test('heading sequence uses model reading order, Rich Text headings and per-device visibility; H1 findings are advisory',()=>{
+  const page=createPage();
+  const desktop=authored(page,'heading',{level:'1',text:'Asztali'},{visibility:{desktop:true,tablet:true,mobile:false}});
+  const mobile=authored(page,'heading',{level:'1',text:'Mobil'},{visibility:{desktop:false,tablet:false,mobile:true}});
+  const skip=add(page,'richtext',{props:{richText:richText(heading(3,run('H3')),heading(4,run('H4')))}});
+  const duplicate=add(page,'heading',{props:{level:1,text:'Második H1'},visibility:{desktop:true,tablet:false,mobile:false}});
+  const up=authored(page,'heading',{level:'2',text:'H2'});
+  const report=auditPageDesign(page);
+  assert.deepEqual(find(report,skip,'heading-order').devices,['desktop','tablet','mobile']);
+  assert.deepEqual(find(report,duplicate,'multiple-h1').devices,['desktop']);
+  assert.ok(!find(report,desktop,'multiple-h1')&&!find(report,mobile,'multiple-h1'));
+  assert.equal(find(report,up,'heading-order'),undefined);
+  assert.equal(report.issues.some(issue=>issue.code==='missing-h1'),false);
+  mobile.visibility=false;
+  const second=auditPageDesign(page).issues.find(issue=>issue.code==='missing-h1');
+  assert.deepEqual(second.devices,['mobile']);assert.equal(second.severity,'info');assert.equal(second.nodeId,null);
+});
+
+test('typed anchor jumps use canonical admission, hidden targets warn, and empty headings are detected',()=>{
+  const page=createPage();
+  const target=authored(page,'heading',{text:'Target',level:'2'},{accessibility:{id:'target'},visibility:{desktop:true,tablet:true,mobile:false}});
+  const source=authored(page,'button',{text:'Jump',href:''},{interactions:[{schemaVersion:1,event:'click',action:'jump-to-anchor',targetId:target.id}]});
+  const invalid=authored(page,'button',{text:'Broken',href:''},{interactions:[{schemaVersion:1,event:'click',action:'jump-to-anchor',targetId:'missing-node'}]});
+  const empty=add(page,'heading',{props:{text:'  ',level:3}});
+  const rich=add(page,'richtext',{props:{richText:richText(heading(3,run('   ')))}});
+  const report=auditPageDesign(page);
+  assert.deepEqual(find(report,source,'hidden-action-target').devices,['mobile']);
+  assert.equal(find(report,invalid,'invalid-page-action').severity,'error');
+  assert.equal(find(report,empty,'empty-heading').severity,'warning');
+  assert.equal(find(report,rich,'empty-heading').severity,'warning');
+});
+
+test('only actual model visibility and fixed minimum width/solid contrast risks are flagged',()=>{
+  const page=createPage(),parent=add(page,'section',{visibility:{desktop:false,tablet:false,mobile:false}});
+  const hiddenChild=add(page,'text',{style:{minWidth:'1000px',color:'#777',backgroundColor:'#888'}},parent.id);
+  const min=add(page,'text',{style:{minWidth:'100px'},responsive:{desktop:{minWidth:'100px'},tablet:{minWidth:'600px'}}});
+  const shrinkable=add(page,'text',{style:{width:'2000px',maxWidth:'100%'}});
+  const contrast=add(page,'text',{style:{color:'#ccc',backgroundColor:'#ddd'}});
+  const uncertain=add(page,'text',{style:{color:'#ccc',backgroundColor:'#ddd',backgroundImage:'url(https://example.test/asset.png)'}});
+  const translucent=add(page,'text',{style:{color:'#cccc',backgroundColor:'#ddd'}});
+  const report=auditPageDesign(page,{viewportWidths:{desktop:1440,tablet:768,mobile:650}});
+  assert.ok(find(report,parent,'responsive-hidden'));assert.equal(report.issues.some(issue=>issue.nodeId===hiddenChild.id),false);
+  assert.equal(find(report,min,'min-width-risk'),undefined);
+  assert.ok(find(report,contrast,'solid-contrast-risk'));
+  for(const node of [shrinkable,uncertain,translucent])assert.equal(report.issues.some(issue=>issue.nodeId===node.id),false);
+  assert.deepEqual(find(auditPageDesign(page),min,'min-width-risk').devices,['mobile']);
+});
+
+test('read-only current draft and explicit dynamic/unsupported scope; no history, selection or persistence mutations',()=>{
+  const page=createPage();authored(page,'heading',{text:'Heading',level:'1'});
+  const dynamic=add(page,'link',{props:{text:'Dynamic',href:'#unknown'},dataBindings:{href:{source:'widget'}}});
+  const state=createEditorState({...{schemaVersion:1,type:'sanci-page-document',siteId:null,activePageId:page.id,pages:{[page.id]:page},metadata:{},revision:0}});
+  markSaved(state);const before=structuredClone(state);
+  const report=auditPageDesign(activePage(state));
+  assert.ok(find(report,dynamic,'bound-content-not-checked'));assert.equal(find(report,dynamic,'missing-anchor'),undefined);
+  assert.deepEqual(state,before);
+  const unsupported=add(page,'future-widget');const issue=find(auditPageDesign(page),unsupported,'unsupported-public-node');
+  assert.equal(issue.severity,'error');
+});
+
+test('bounds and invalid hierarchy fail closed, never report a partial scan as complete',()=>{
+  const page=createPage();
+  for(let n=0;n<250;n++)add(page,'image',{props:{src:'https://example.test/image.png'}});
+  const report=auditPageDesign(page);
+  assert.equal(report.issues.length,DESIGN_AUDIT_LIMITS.issueRows);assert.ok(report.truncated);assert.equal(report.counts.warning,250);assert.equal(report.checkedNodeCount,250);assert.equal(report.complete,true);
+  const broken=structuredClone(page);broken.nodes[broken.rootId].children.push('missing');
+  const invalid=auditPageDesign(broken);assert.equal(invalid.complete,false);assert.equal(invalid.issues[0].code,'invalid-hierarchy');
+  const large=createPage();add(large,'text',{props:{text:'x'.repeat(DESIGN_AUDIT_LIMITS.modelChars)}});
+  const over=auditPageDesign(large);assert.equal(over.complete,false);assert.equal(over.issues[0].code,'model-too-large');
+  const richPage=createPage();add(richPage,'richtext',{props:{richText:richText({type:'paragraph',children:Array.from({length:DESIGN_AUDIT_LIMITS.richTextParts+1},()=>run('x'))})}});
+  const partial=auditPageDesign(richPage);assert.equal(partial.complete,false);assert.ok(partial.issues.some(issue=>issue.code==='richtext-limit'));assert.ok(!partial.issues.some(issue=>issue.code==='missing-h1'));
+});

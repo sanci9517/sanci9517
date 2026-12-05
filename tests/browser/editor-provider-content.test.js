@@ -6,7 +6,7 @@ import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
-import {validatePageForPublication,validateElementContent} from '../../public/editor-v2/core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
+import {validatePageForPublication,validateElementContent} from '../../public/editor-v2/core/authored-content.js?v=20261205-studio-tools-v1';
 
 const blocks=[
  {name:'YouTube',type:'youtube',source:'https://www.youtube.com/watch?v=M7lc1UVf-VE&tracking=remove',label:'YouTube-videó URL vagy azonosító',player:'https://www.youtube-nocookie.com/embed/M7lc1UVf-VE?rel=0'},

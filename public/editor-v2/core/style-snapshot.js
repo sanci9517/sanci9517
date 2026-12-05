@@ -1,7 +1,7 @@
 import {parseInspectorGradient} from './background-gradient.js?v=20261203-editor-pro-authoring-v1';
-import {parseInspectorShadows} from './property-values.js?v=20261205-motion-components-v1';
-import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,getProperty} from './property-registry.js?v=20261205-motion-components-v1';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261205-motion-components-v1';
+import {parseInspectorShadows,parseInspectorFluidDimension,formatInspectorFluidDimension} from './property-values.js?v=20261205-studio-tools-v1';
+import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,getProperty} from './property-registry.js?v=20261205-studio-tools-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261205-studio-tools-v1';
 /*
  * A deliberately narrow, versioned appearance snapshot. Content, element
  * size, position and container layout are not part of this clipboard: applying
@@ -58,7 +58,14 @@ const propertySet = new Set(STYLE_SNAPSHOT_PROPERTIES);
 function pickProperties(source,nodeType) {
   const picked = {};
   for (const key of STYLE_SNAPSHOT_PROPERTIES) {
-    const value = source?.[key];
+    let value = source?.[key];
+    // Fluid font-size formulas cross the same finite grammar on capture and
+    // paste, including unmarked legacy formulas and forged snapshots.
+    if(key==='fontSize'&&typeof value==='string'&&/^(?:clamp|min|max)\(/i.test(value.trim())){
+      const property=getProperty('typography.fontSize'),formula=parseInspectorFluidDimension(property,value);
+      if(!formula)continue;
+      value=formatInspectorFluidDimension(property,formula);
+    }
     if(ADVANCED_VISUAL_STYLE_KEYS.includes(key)&&!isAllowlistedAdvancedVisualStyle(key,value,nodeType))continue;
     if(key==='filter'&&!(typeof value==='string'&&getProperty('filter.effect').options.includes(value.trim())))continue;
     if(key==='backgroundImage'&&value!=='none'&&!parseInspectorGradient(value))continue;

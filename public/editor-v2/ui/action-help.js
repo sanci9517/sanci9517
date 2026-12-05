@@ -1,5 +1,5 @@
-import {EDITOR_ACTIONS} from './action-catalog.js?v=20261203-integrations-center-v1';
-import {createEditorIcon} from './action-icons.js?v=20261103-canvas-focus-mode';
+import {EDITOR_ACTIONS} from './action-catalog.js?v=20261205-studio-tools-v1';
+import {createEditorIcon} from './action-icons.js?v=20261205-studio-tools-v1';
 
 const ACTION_SELECTOR='[data-editor-action]';
 const DESCRIPTION_ROOT_ID='editorActionDescriptions';

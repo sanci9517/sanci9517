@@ -1,9 +1,9 @@
 import { SCHEMA_VERSION, createDocument, createNode, createPage, NODE_TYPES } from './schema.js?v=20261203-editor-pro-authoring-v1';
-import { assertValidEditorDocument } from './validation.js?v=20261205-motion-components-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261205-studio-tools-v1';
 import { EDITOR_TEMPLATE_CATALOG as TEMPLATES } from './design-system/template-catalog.js?v=20261203-editor-pro-authoring-v1';
 
-import { SANCI_TEMPLATE_CATALOG, SANCI_TEMPLATE_SITE, instantiateSanciTemplate } from './sanci-native-templates.js?v=20261205-motion-components-v1-sanci-editorial-v1';
-import { instantiateEditorBlock } from './editor-blocks.js?v=20261205-motion-components-v1';
+import { SANCI_TEMPLATE_CATALOG, SANCI_TEMPLATE_SITE, instantiateSanciTemplate } from './sanci-native-templates.js?v=20261205-studio-tools-v1';
+import { instantiateEditorBlock } from './editor-blocks.js?v=20261205-studio-tools-v1';
 
 const TEMPLATE_BY_ID = new Map(TEMPLATES.map(template => [template.id, template]));
 const TEMPLATE_NODE_TYPES = new Set([NODE_TYPES.SECTION, NODE_TYPES.CONTAINER, NODE_TYPES.HEADING, NODE_TYPES.TEXT, NODE_TYPES.BUTTON]);

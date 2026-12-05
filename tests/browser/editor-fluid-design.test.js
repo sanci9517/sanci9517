@@ -1,0 +1,127 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
+import {resolve,extname} from 'node:path';
+import {chromium} from 'playwright';
+import {createDocument} from '../../public/editor-v2/core/schema.js';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js';
+import {execute} from '../../public/editor-v2/core/commands.js';
+const publicDir=resolve(import.meta.dirname,'../../public');
+test('fluid typography and layout are edited with typed controls and computed at simulated and public viewport widths',async t=>{
+  const model=createEditorState(createDocument()),p=activePage(model),pageId=p.id;
+  model.document.siteId='fluid-site';
+  execute(model,{type:'element.add',payload:{type:'text',parentId:p.rootId,authored:true}});
+  const id=model.selection.primaryId;
+  execute(model,{type:'element.content.set',payload:{nodeId:id,content:'Fluid brand typography'}});
+  execute(model,{type:'responsive.set',payload:{nodeId:id,device:'desktop',patch:{fontSize:'20px',width:'200px'}}});
+  let draft=structuredClone(model.document),published=structuredClone(draft),version=1;
+  const posts=[],errors=[];
+  const server=createServer(async(req,res)=>{
+    const u=new URL(req.url,'http://localhost');const json=data=>{res.setHeader('content-type','application/json');res.end(JSON.stringify(data))};
+    if(u.pathname==='/api/auth/session')return json({ok:true,data:{authenticated:true,user:{id:'effects-user',role:'editor'}}});
+    if(u.pathname==='/api/admin/pages')return json({ok:true,data:u.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Effects',content:draft,revision:version,isPublished:true}]});
+    if(u.pathname==='/api/admin/editor'){
+      if(req.method==='GET')return json({ok:true,data:{ownerUserId:'effects-user',page:{id:pageId,version,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+      let body='';for await(const chunk of req)body+=chunk;
+      const request=JSON.parse(body);posts.push(request);assert.equal(request.expectedVersion,version);draft=structuredClone(request.document);version++;
+      if(request.publish)published=structuredClone(draft);
+      return json({ok:true,data:{ownerUserId:'effects-user',pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
+    }
+    if(u.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Effects',description:'',content:published.pages[pageId]}});
+    if(u.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+    if(u.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+    if(u.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Effects fixture'}});
+    const file=resolve(publicDir,'.'+(u.pathname==='/p/test'?'/visual-page.html':u.pathname));
+    if(!file.startsWith(publicDir+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
+    catch{res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();await new Promise(done=>server.close(done));});
+  const editor=await browser.newPage({viewport:{width:1366,height:900}}),viewer=await browser.newPage({viewport:{width:390,height:900}});
+  editor.setDefaultTimeout(15000);editor.on('pageerror',error=>errors.push(error.message));viewer.on('pageerror',error=>errors.push(error.message));
+  const base='http://127.0.0.1:'+server.address().port;
+  await editor.goto(base+'/editor-v2/index.html');await viewer.goto(base+'/p/test');
+  const canvas=editor.locator(`.node[data-node-id="${id}"]`),publicNode=viewer.locator(`.visual-editor-node[data-node-id="${id}"]`);
+  const typography='clamp(2rem, calc(1rem + 3vw), 4rem)',width='min(80vw, 600px)',height='max(80px, 10vw)';
+  const visual=locator=>locator.evaluate(el=>({fontSize:parseFloat(getComputedStyle(el).fontSize),width:parseFloat(getComputedStyle(el).width),minHeight:parseFloat(getComputedStyle(el).minHeight)||0}));
+  const same=(actual,expected,key)=>assert.ok(Math.abs(actual-expected)<.1,`${key}: ${actual} != ${expected}`);
+  const inspector=editor.locator('#inspectorBody');
+  const choose=async device=>{
+    await editor.locator(`.canvas-device-btn[data-device="${device}"]`).click();await canvas.evaluate(el=>el.click());
+    if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
+    await editor.locator('.inspector-tabs button').first().click();
+  };
+  const open=async key=>{
+    const f=inspector.locator(`[data-property-id="${key}"]`);
+    const title=f.locator('xpath=ancestor::section[1]').locator(':scope > .inspector-group-title');
+    if(await title.getAttribute('aria-expanded')==='false')await title.click();
+    return f;
+  };
+  const setFormula=async (field,mode,terms,viewport)=>{
+    const form=field.locator('.typed-fluid-controls');
+    if(!(await form.evaluate(el=>el.open)))await form.locator('summary').click();
+    await form.locator(`[data-fluid-mode="${mode}"]`).click();
+    for(const [index,[number,unit]] of terms.entries()){
+      await form.locator(`[data-fluid-number="${index}"]`).fill(String(number));
+      await form.locator(`[data-fluid-unit="${index}"]`).selectOption(unit);
+    }
+    if(mode==='clamp'){
+      await form.locator('[data-fluid-viewport-toggle]').setChecked(viewport!==undefined);
+      if(viewport!==undefined)await form.locator('[data-fluid-viewport]').fill(String(viewport));
+    }
+    return form;
+  };
+  const initial=await visual(publicNode);
+  await choose('desktop');
+  const f=await open('typography.fontSize');
+  let form=await setFormula(f,'clamp',[[4,'rem'],[1,'rem'],[2,'rem']],3);
+  await form.locator('[data-fluid-apply]').click();
+  assert.equal(await form.locator('[data-fluid-number="0"]').getAttribute('aria-invalid'),'true');
+  assert.equal((await visual(canvas)).fontSize,20,'invalid formula never reaches model or canvas');
+  await form.locator('[data-fluid-number="0"]').fill('2');await form.locator('[data-fluid-number="2"]').fill('4');
+  await form.locator('[data-fluid-apply]').click();
+  same((await visual(canvas)).fontSize,59.2,'desktop font size at simulated 1440 px, not editor window 1366 px');
+  const w=await open('size.width');form=await setFormula(w,'min',[[80,'vw'],[600,'px']]);await form.locator('[data-fluid-apply]').click();
+  same((await visual(canvas)).width,600,'desktop fluid width');
+  const h=await open('size.minHeight');form=await setFormula(h,'max',[[80,'px'],[10,'vw']]);await form.locator('[data-fluid-apply]').click();
+  same((await visual(canvas)).minHeight,144,'desktop minimum height');
+  await editor.locator('#undo').click();assert.notEqual((await visual(canvas)).minHeight,144);
+  await editor.locator('#redo').click();same((await visual(canvas)).minHeight,144,'redo height');
+  const maxWidth=await open('size.maxWidth');await maxWidth.locator('.dimension-controls select').selectOption('fit-content');
+  assert.equal(await canvas.evaluate(el=>el.style.maxWidth),'fit-content');
+  await editor.locator('#undo').click();
+  await choose('tablet');const tablet=await visual(canvas);
+  same(tablet.fontSize,39.04,'inherited tablet size');same(tablet.width,600,'tablet width');same(tablet.minHeight,80,'tablet min height');
+  await choose('mobile');const mobile=await visual(canvas);
+  same(mobile.fontSize,32,'inherited mobile size');same(mobile.width,312,'mobile width');same(mobile.minHeight,80,'mobile min height');
+  await open('typography.fontSize');await f.locator('.dimension-controls select').selectOption('px');
+  await f.locator('.dimension-controls input[type="number"]').fill('22');await f.locator('.dimension-controls input[type="number"]').press('Tab');
+  same((await visual(canvas)).fontSize,22,'mobile fixed override');
+  await inspector.locator('.property-reset[data-property-key="fontSize"]').click();
+  same((await visual(canvas)).fontSize,32,'mobile responsive reset returns to formula');
+  await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Mentve'));
+  assert.equal(draft.pages[pageId].nodes[id].responsive.desktop.fontSize,typography);assert.equal(draft.pages[pageId].nodes[id].responsive.desktop.width,width);assert.equal(draft.pages[pageId].nodes[id].responsive.desktop.minHeight,height);
+  assert.equal(draft.pages[pageId].nodes[id].responsive.mobile.fontSize,undefined);
+  assert.equal(published.pages[pageId].nodes[id].responsive.desktop.fontSize,'20px');
+  await viewer.reload();assert.deepEqual(await visual(publicNode),initial);
+  await editor.reload({waitUntil:'domcontentloaded'});await choose('desktop');
+  await open('typography.fontSize');assert.equal(await f.locator('[data-fluid-number="0"]').inputValue(),'2');assert.equal(await f.locator('[data-fluid-viewport]').inputValue(),'3');
+  await open('size.width');assert.equal(await w.locator('[data-fluid-number="0"]').inputValue(),'80');
+  await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent?.startsWith('Publikálva'));
+  await viewer.reload();
+  for(const [device,screen] of [['mobile',390],['tablet',768],['desktop',1440]]){
+    await choose(device);await viewer.setViewportSize({width:screen,height:900});await viewer.reload();
+    const a=await visual(canvas),b=await visual(publicNode);for(const key of Object.keys(a))same(a[key],b[key],device+' '+key);
+  }
+  await choose('mobile');await editor.locator('#canvasViewportMenu summary').click();
+  await editor.locator('#canvasWidth').fill('600');await editor.locator('#canvasWidth').press('Enter');
+  await viewer.setViewportSize({width:600,height:900});await viewer.reload();
+  const custom=await visual(canvas),publicCustom=await visual(publicNode);
+  same(custom.fontSize,34,'custom 600 px viewport');for(const key of Object.keys(custom))same(custom[key],publicCustom[key],'custom '+key);
+  assert.ok((await publicNode.evaluate(el=>el.style.fontSize)).includes('vw'),'published style retains native viewport terms');
+  assert.deepEqual(posts.map(post=>Boolean(post.publish)),[false,true]);assert.deepEqual(errors,[]);
+});

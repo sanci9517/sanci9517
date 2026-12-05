@@ -1,17 +1,19 @@
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,normalizeViewportWidths} from './core/viewport-width.js?v=20261203-editor-save-workspace-v1';
-import {hasContentProfile} from './core/content-profiles.js?v=20261203-editor-pro-authoring-v1';
+import {hasContentProfile} from './core/content-profiles.js?v=20261205-studio-tools-v1';
 import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261203-editor-pro-authoring-v1';
 import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261205-layer-drop-v3';
 import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261205-brand-authoring-v1';
-import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261205-motion-components-v1';
-import {instantiateEditorTemplate,listEditorTemplates,filterEditorTemplates} from './core/editor-templates.js?v=20261205-motion-components-v1-sanci-editorial-v1';
-import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261205-motion-components-v1';
+import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261205-studio-tools-v1';
+import {instantiateEditorTemplate,listEditorTemplates,filterEditorTemplates} from './core/editor-templates.js?v=20261205-studio-tools-v1';
+import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261205-studio-tools-v1';
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
-import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261205-motion-components-v1';
-import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261205-motion-components-v1';
-import {applyNodeStyle,getNodeGeometry,resolveNodeStyle} from './core/canvas-engine.js?v=20261205-motion-components-v1';
+import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261205-studio-tools-v1';
+import {execute,executeCoalesced,executeBatch,containsLockedNode} from './core/commands.js?v=20261205-studio-tools-v1';
+import {applyNodeStyle,getNodeGeometry,resolveNodeStyle} from './core/canvas-engine.js?v=20261205-studio-tools-v1';
 import {motionTriggerForStyle,isAllowlistedMotionStyle} from './core/motion-style.js?v=20261205-motion-components-v1';
-import {planBatchMotion} from './core/motion-batch.js?v=20261205-motion-components-v1';
+import {planBatchMotion} from './core/motion-batch.js?v=20261205-studio-tools-v1';
+import {resolveMotionKeyframes,playMotionKeyframes} from './core/motion-keyframes.js?v=20261205-studio-tools-v1';
+import {renderMotionKeyframesInspector} from './ui/motion-keyframes.js?v=20261205-studio-tools-v1';
 import {computeCanvasMinHeight} from './core/canvas-extent.js';
 import {measureCanvasWorkspace} from './core/canvas-workspace.js';
 import {hasResponsiveOverride,resolveResponsiveValue} from './core/responsive.js?v=20261203-editor-components-responsive-v2';
@@ -20,30 +22,31 @@ import {diagnostics} from './diagnostics.js?v=20261119-edt042-safe-export-v2';
 import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restoreSelectionOffsets,getSelectionOffsets,transformRichTextBlockTypes} from './core/richtext-engine.js?v=20261203-editor-pro-authoring-v1';
 import {renderSchedulePreview} from './core/schedule-preview.js?v=20261203-editor-components-responsive-v2';
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js';
-import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261205-motion-components-v1';
-import {renderPropertyInput} from './ui/property-controls.js?v=20261205-motion-components-v1';
+import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261205-studio-tools-v1';
+import {renderPropertyInput} from './ui/property-controls.js?v=20261205-studio-tools-v1';
 import {renderSelectionBreadcrumb,selectionBreadcrumbModel} from './ui/selection-breadcrumb.js?v=20261203-editor-pro-authoring-v1';
-import {mountCommandPalette} from './ui/command-palette.js?v=20261201-edt039-command-palette-v1';
-import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261205-motion-components-v1';
+import {createDesignAuditPanel} from './ui/design-audit.js?v=20261205-studio-tools-v1';
+import {mountCommandPalette} from './ui/command-palette.js?v=20261205-studio-tools-v1';
+import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261205-studio-tools-v1';
 import {describeResponsiveOrigin} from './ui/responsive-origin.js?v=20261203-editor-components-responsive-v2';
 import {responsiveGroupResetActions} from './ui/responsive-group-reset.js?v=20261203-editor-components-responsive-v2';
 import {normalizePaletteFavoriteTypes,readPaletteFavoriteTypes,togglePaletteFavoriteType,writePaletteFavoriteTypes} from './ui/palette-preferences.js?v=20261121-edt044-account-preferences-v1';
 import {getRichTextBlockSelection,getRichTextFormattingSelection,getRichTextBlockTransformSelection,getRichTextActiveBlockIndex,restoreRichTextBlockSelection,restoreRichTextFormattingSelection,updateRichTextInlineLink,updateRichTextInlineMark,updateRichTextInlineStyle,updateRichTextBlockAlignment} from './core/richtext-links.js?v=20261203-editor-pro-authoring-v1';
 import {initialPageId,rememberPageId,requestedPageId} from './core/page-url.js';
-import {getElementCapability} from './core/capability-matrix.js?v=20261205-motion-components-v1';
-import {listEditorBlocks,listEditorBlockCategories,captureEditorBlock} from './core/editor-blocks.js?v=20261205-motion-components-v1';
-import {compareLibraryInstance,getLibraryInstanceState,validateLibrarySnapshot} from './core/component-instances.js?v=20261205-motion-components-v1';
-import {createComponentLibrary} from './ui/component-library.js?v=20261205-motion-components-v1';
+import {getElementCapability} from './core/capability-matrix.js?v=20261205-studio-tools-v1';
+import {listEditorBlocks,listEditorBlockCategories,captureEditorBlock} from './core/editor-blocks.js?v=20261205-studio-tools-v1';
+import {compareLibraryInstance,compareLibraryInstanceAlternative,getLibraryInstanceState,validateLibrarySnapshot} from './core/component-instances.js?v=20261205-studio-tools-v1';
+import {createComponentLibrary} from './ui/component-library.js?v=20261205-studio-tools-v1';
 import {renderFormAppearanceInspector} from './ui/form-appearance-inspector.js?v=20261202-editor-advanced-v1';
 import {renderFormsInspector,FORM_PALETTE_TYPES,getFormPaletteActionState,getFormPaletteDefinitionActionState,invokeFormPaletteAction,disposeFormsInspector} from './ui/forms-inspector.js?v=20261202-editor-advanced-v1';
-import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261205-motion-components-v1';
-import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261205-motion-components-v1';
+import {firstUnsupportedPublicationNode,unsupportedPublicationMessage} from './core/publication-recovery.js?v=20261205-studio-tools-v1';
+import {renderGeometryPresets} from './ui/geometry-presets.js?v=20261205-studio-tools-v1';
 import {importRichTextClipboard} from './core/richtext-import.js?v=20261203-editor-pro-authoring-v1';
 import {getRichTextTableCellTarget,getRichTextTableInsertionTarget,restoreRichTextTableCellTarget,editRichTextTable,insertRichTextTable,richTextTableActionState,crossesRichTextTableBoundary} from './core/richtext-table-operations.js?v=20261203-editor-pro-authoring-v1';
 import {pasteRichTextDocument} from './core/richtext-paste.js?v=20261203-editor-pro-authoring-v1';
 import {createNodeClipboard,isNodeClipboardForPage} from './core/node-clipboard.js?v=20261203-editor-save-workspace-v1';
-import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261205-motion-components-v1';
-import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount,gridPlacementExceedsColumns} from './core/layout-presets.js?v=20261205-motion-components-v1';
+import {captureStyleSnapshot,STYLE_SNAPSHOT_PROPERTIES} from './core/style-snapshot.js?v=20261205-studio-tools-v1';
+import {LAYOUT_PRESETS,LAYOUT_TYPES,layoutMode,isManagedLayout,isLayoutPropertyRelevant,explicitGridColumnCount,gridPlacementExceedsColumns} from './core/layout-presets.js?v=20261205-studio-tools-v1';
 import {resolveElementInsertion} from './core/element-insertion.js?v=20261203-editor-pro-authoring-v1';
 import {TYPOGRAPHY_PRESETS,typographyPresetPatch} from './core/typography-presets.js';
 import {isStructuredType,createElementContent,normalizeElementContent,renderElementContent,activateStructuredContent} from './core/element-content.js?v=20261203-editor-components-responsive-v2';
@@ -58,20 +61,20 @@ import {defaultSocialLinks,renderSocialLinksHtml} from './core/social-links.js';
 import {renderSocialLinksInspector} from './ui/social-links-inspector.js?v=20261202-editor-feature-batch-v1';
 import {defaultEmbedContent,renderEmbedHtml} from './core/creator-embed.js?v=20261203-integrations-tiktok-player-v1';
 import {renderBasicContentInspector} from './ui/basic-content-inspector.js?v=20261202-editor-feature-batch-v1';
-import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261205-motion-components-v1';
-import {renderCardInspector} from './ui/card-content-inspector.js?v=20261205-motion-components-v1';
+import {renderLegacyMediaInspector} from './ui/legacy-media-inspector.js?v=20261205-studio-tools-v1';
+import {renderCardInspector} from './ui/card-content-inspector.js?v=20261205-studio-tools-v1';
 import {renderEmbedInspector} from './ui/creator-embed-inspector.js?v=20261203-integrations-tiktok-player-v1';
 import {defaultCodeSnippet,renderCodeSnippet,activateCodeBlocks} from './core/code-snippet.js';
 import {renderCodeSnippetInspector} from './ui/code-snippet-inspector.js?v=20261026-profile-route-contract';
 import {readRichTextSelectionFormatting,readRichTextLinkTarget,readRichTextLinkHref,clearRichTextInlineFormatting} from './core/richtext-links.js?v=20261203-editor-pro-authoring-v1';
-import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261203-editor-pro-authoring-v1';
+import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261205-studio-tools-v1';
 import {createCompositionInputs} from './ui/composition-inputs.js?v=20261202-editor-feature-batch-v1';
 import {opaqueContrast} from './core/accessibility.js?v=20261203-editor-functional-batch-v1';
-import {listStateProperties,applyStateStyles} from './core/state-styles.js?v=20261205-motion-components-v1';
+import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-styles.js?v=20261205-studio-tools-v1';
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
-import {CONTENT_TYPES,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
+import {CONTENT_TYPES,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261205-studio-tools-v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261203-editor-components-responsive-v2';
-import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261205-motion-components-v1';
+import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261205-studio-tools-v1';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261203-editor-pro-authoring-v1';
 import {CANVAS_ALIGNMENT_DEFAULTS,findCanvasAlignment,hasValidCanvasParent,normalizeCanvasAlignmentPreferences,readCanvasAlignmentPreferences,resolveCanvasDragPosition,resolveCanvasResizeSize,writeCanvasAlignmentPreferences} from './core/canvas-alignment.js?v=20261203-editor-pro-authoring-v1';
 import {applyCanvasResizePreview,canvasResizeAxis,canvasResizePatch,constrainCanvasResize,readCanvasResizeConstraints,readCanvasResizeSize} from './core/canvas-resize-geometry.js?v=20261203-editor-pro-authoring-v1';
@@ -698,6 +701,14 @@ function refreshLibraryComponent(entry){
  if(ok)announcePalette('A kijelölt példány frissítve; az oldalmódosítás még piszkozat.');
  return ok;
 }
+function switchLibraryComponent(entry,expectedSource){
+ if(!prepareSelectionChange())return false;
+ const context=componentLibraryContext();
+ if(!context.selection?.instance?.linked||context.selection.instance.canRefresh!==true)return false;
+ const ok=command('block.switch-library',{nodeId:context.selection.id,entry,confirm:true,expectedSource});
+ if(ok)announcePalette('A kijelölt példány alternatívára váltott; az oldalmódosítás még piszkozat.');
+ return ok;
+}
 function detachLibraryComponent(){
  if(!prepareSelectionChange())return false;
  const context=componentLibraryContext();if(!context.selection?.instance?.linked)return false;
@@ -708,7 +719,7 @@ function detachLibraryComponent(){
 function renderPersistentComponentLibrary(root,query){
  const relevant=!query||['saját komponenskönyvtár','saját blokk','újrahasználható komponens','component library','custom'].some(label=>normalizePaletteSearch(label).includes(query));
  if(!relevant){persistentComponentLibrary?.hide();return;}
- if(!persistentComponentLibrary)persistentComponentLibrary=createComponentLibrary({getContext:componentLibraryContext,onCapture:captureLibrarySelection,onInsert:insertLibraryComponent,onCompare:entry=>compareLibraryInstance(state.document,state.selection.primaryId,entry),onUpdate:refreshLibraryComponent,onDetach:detachLibraryComponent});
+ if(!persistentComponentLibrary)persistentComponentLibrary=createComponentLibrary({getContext:componentLibraryContext,onCapture:captureLibrarySelection,onInsert:insertLibraryComponent,onCompare:entry=>compareLibraryInstance(state.document,state.selection.primaryId,entry),onUpdate:refreshLibraryComponent,onCompareAlternative:entry=>compareLibraryInstanceAlternative(state.document,state.selection.primaryId,entry),onSwitch:switchLibraryComponent,onDetach:detachLibraryComponent});
  const expanded=persistentComponentLibraryExpanded||Boolean(query),section=document.createElement('section');
  section.className='element-group persistent-component-library'+(expanded?'':' collapsed');section.id='editorPersistentComponentLibrary';
  const title=document.createElement('button');title.type='button';title.className='element-group-title';title.textContent='Saját komponenskönyvtár';title.setAttribute('aria-expanded',String(expanded));title.setAttribute('aria-controls','componentLibrary');
@@ -1046,6 +1057,27 @@ function syncHierarchyActions(){const current=page();const ids=state?.selection?
 function syncMobileMultiSelectUI(){const bar=$('#mobileMultiSelectBar');if(!bar)return;bar.hidden=!mobileTouch.active;const count=$('#mobileSelectionCount');if(count)count.textContent=`${state?.selection?.ids?.length||0} elem kijelölve`;syncHierarchyActions()}
 // Guard the live draft before changing the model selection, selection range,
 // inline edit target or gesture state. A blocked render alone is too late.
+function mountDesignAudit(){
+ const dialog=$('#designAuditDialog'),trigger=$('#openDesignAudit'),mount=$('#designAuditMount'),close=$('#closeDesignAudit');
+ if(!dialog||!trigger||!mount||!close)return;
+ let jumped=false;
+ const panel=createDesignAuditPanel({getPage:page,getViewportWidths:()=>({...sizes}),onJump:(id,issue)=>{
+  const current=page();if(!current||!getNode(current,id)||!prepareSelectionChange())return false;
+  const preferred=issue.devices?.[0];
+  if(preferred&&!issue.devices.includes(state.viewport.device)&&!setDevice(preferred,{fit:true}))return false;
+  setSelection(state,[id],id);inlineEditingId=null;
+  if(render()===false)return false;
+  jumped=true;dialog.close();window.sanciEditor?.openPanel?.('right');
+  const target=$('#canvas')?.querySelector('[data-node-id="'+CSS.escape(id)+'"]');
+  target?.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+  $('#canvas')?.focus({preventScroll:true});return true;
+ }});
+ mount.append(panel.element);
+ trigger.addEventListener('click',()=>{if(dialog.open||!prepareSelectionChange())return;jumped=false;trigger.closest('details')?.removeAttribute('open');panel.refresh();dialog.showModal();close.focus()});
+ close.addEventListener('click',()=>dialog.close());
+ dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close()});
+ dialog.addEventListener('close',()=>{if(!jumped)trigger.closest('details')?.querySelector('summary')?.focus({preventScroll:true})});
+}
 function prepareSelectionChange(){
   if(!state||!flushLayerRename()||flushRichTextDraft?.()===false)return false;
   if(!commitActiveInspectorControl()||inspectorValidationError({visibleOnly:true,selectionOnly:true})){
@@ -1351,7 +1383,7 @@ function openRichTextFormatting(id,{focusLink=false}={}){
     if(focusLink)editor.closest('.richtext-editor')?.querySelector('.richtext-link-controls input')?.focus({preventScroll:true});
   });
 }
-function renderNode(currentPage,id,managed=false){const node=getNode(currentPage,id);if(!node)return null;managed=managed||isManagedLayout(node)||isAuthoredContent(node);const el=document.createElement('div');el.className=`node ${state.selection.ids.includes(id)?'selected':''}`;el.classList.toggle('managed-layout',managed);el.dataset.nodeId=id;el.dataset.device=state.viewport.device;el.dataset.motionAuthoring='1';const visibility=getNodeVisibilityState(currentPage,id,state.viewport.device);if(node.type!=='root'&&!visibility.effectiveVisible){el.classList.add(visibility.ownVisible?'visibility-hidden-parent':'visibility-hidden-own');el.dataset.visibility='hidden';}if(isAuthoredContent(node)){el.classList.add('creator-node');el.dataset.contentType=node.type;if(['accordion','dropdown'].includes(node.type)){const props=node.props||{};el.dataset.detailsBehavior=`${props.singleOpen===true?'exclusive':'multiple'}:${props.openFirst===true?'open':'closed'}`}}if(node.metadata?.stateVersion===1){el.classList.add('creator-state-enabled');if(state.selection.primaryId===id&&statePreview!=='none')el.dataset.editorState=statePreview;el.tabIndex=0}for(const [key,value] of Object.entries(contentAttributes(node)))if(!['href','target','rel','type'].includes(key))el.setAttribute(key,value);const resolvedStyle=applyNodeStyle(el,node,state.viewport.device);const motionTrigger=motionTriggerForStyle(resolvedStyle);if(motionTrigger)el.dataset.motionTrigger=motionTrigger;
+function renderNode(currentPage,id,managed=false){const node=getNode(currentPage,id);if(!node)return null;managed=managed||isManagedLayout(node)||isAuthoredContent(node);const el=document.createElement('div');el.className=`node ${state.selection.ids.includes(id)?'selected':''}`;el.classList.toggle('managed-layout',managed);el.dataset.nodeId=id;el.dataset.device=state.viewport.device;el.dataset.motionAuthoring='1';const visibility=getNodeVisibilityState(currentPage,id,state.viewport.device);if(node.type!=='root'&&!visibility.effectiveVisible){el.classList.add(visibility.ownVisible?'visibility-hidden-parent':'visibility-hidden-own');el.dataset.visibility='hidden';}if(isAuthoredContent(node)){el.classList.add('creator-node');el.dataset.contentType=node.type;if(['accordion','dropdown'].includes(node.type)){const props=node.props||{};el.dataset.detailsBehavior=`${props.singleOpen===true?'exclusive':'multiple'}:${props.openFirst===true?'open':'closed'}`}}if(node.metadata?.stateVersion===1){el.classList.add('creator-state-enabled');if(state.selection.primaryId===id&&statePreview!=='none'&&listNodeStates(node).includes(statePreview))el.dataset.editorState=statePreview;el.tabIndex=0}for(const [key,value] of Object.entries(contentAttributes(node)))if(!['href','target','rel','type'].includes(key))el.setAttribute(key,value);const resolvedStyle=applyNodeStyle(el,node,state.viewport.device,{viewportWidth:sizes[state.viewport.device]});if(resolveMotionKeyframes(node,state.viewport.device).timeline)el.dataset.motionKeyframes='1';const motionTrigger=motionTriggerForStyle(resolvedStyle);if(motionTrigger)el.dataset.motionTrigger=motionTrigger;
  const validHex=value=>typeof value==='string'&&/^#(?:[a-f0-9]{3}|[a-f0-9]{6})$/i.test(value)?value:'';
  for(const [value,klass,variable] of [
   [node.states?.hover?.backgroundColor,'visual-hover-bg','--sanci-hover-bg'],
@@ -1768,10 +1800,10 @@ function motionPreviewTarget(){
   const current=page(),id=state?.selection?.primaryId;
   if(!current||state.selection.ids.length!==1||id===current.rootId)return null;
   const node=getNode(current,id);if(!node||!getNodeVisibilityState(current,id,state.viewport.device).effectiveVisible)return null;
-  const style=resolveNodeStyle(node,state.viewport.device),name=style.animationName;
-  if(name==='none'||!name||!isAllowlistedMotionStyle('animationName',name))return null;
+  const style=resolveNodeStyle(node,state.viewport.device),name=style.animationName,timeline=resolveMotionKeyframes(node,state.viewport.device).timeline;
+  if(!timeline&&(name==='none'||!name||!isAllowlistedMotionStyle('animationName',name)))return null;
   const element=canvas.querySelector(`.node[data-node-id="${CSS.escape(id)}"]`);
-  return element?{id,element,name}:null;
+  return element?{id,element,name,timeline}:null;
 }
 function syncMotionPreviewControls(message){
   const controls=inspector.querySelector('[data-motion-preview-controls]');
@@ -1796,10 +1828,14 @@ function playMotionPreview(){
   stopMotionPreview(false);
   // Flush the idle style before replay so a restarted animation gets a new
   // timeline even when play is clicked during the previous run.
-  getComputedStyle(target.element).animationName;
-  target.element.dataset.motionPreview='playing';
-  getComputedStyle(target.element).animationName;
-  const animation=target.element.getAnimations?.().find(item=>item.animationName===target.name&&item.effect?.target===target.element);
+  let animation;
+  if(target.timeline)animation=playMotionKeyframes(target.element,target.timeline);
+  else{
+    getComputedStyle(target.element).animationName;
+    target.element.dataset.motionPreview='playing';
+    getComputedStyle(target.element).animationName;
+    animation=target.element.getAnimations?.().find(item=>item.animationName===target.name&&item.effect?.target===target.element);
+  }
   if(!animation){delete target.element.dataset.motionPreview;syncMotionPreviewControls('A böngésző nem tudja lejátszani ezt az előnézetet. A statikus tartalom megmarad.');return}
   const playing={...target,animation};activeMotionPreview=playing;
   animation.finished.then(()=>{if(activeMotionPreview!==playing)return;stopMotionPreview(false);syncMotionPreviewControls('Az előnézet befejeződött.');},()=>{if(activeMotionPreview===playing)stopMotionPreview()});
@@ -1925,7 +1961,7 @@ function renderRegistryInspector(node,mode='primary'){
       };
       section.append(resetAll);
     }
-    if(group.id==='animation'&&node.type!=='root')section.append(renderMotionPreviewControls(node));
+    if(group.id==='animation'&&node.type!=='root')section.append(renderMotionPreviewControls(node),renderMotionKeyframesInspector(node,state.viewport.device,{locked:isNodeEffectivelyLocked(page(),node),onSet:value=>command('motion.keyframes.set',{nodeId:node.id,device:state.viewport.device,value})}));
     root.append(section);
   }
   return root;
@@ -1934,9 +1970,10 @@ function renderStatesInspector(node){
   const section=document.createElement('section');section.className='inspector-group';const title=document.createElement('div');title.className='inspector-group-title';title.innerHTML='<strong>Rámutatás és fókusz</strong>';section.append(title);
   if(node.type==='root'&&node.metadata?.editorRootVersion!==1){const note=document.createElement('p');note.className='content-field-help';note.textContent='Az oldalgyökér állapotaihoz előbb engedélyezd a vászon megjelenését a Stílus fül Elrendezési csoportjában.';section.append(note);return section}
   const label=document.createElement('label');label.className='field';label.textContent='Állapot előnézete';const choose=document.createElement('select');choose.setAttribute('aria-label','Állapot előnézete');
-  for(const [value,text] of [['none','Alaphelyzet'],['hover','Rámutatás'],['focus-visible','Billentyűzetes fókusz']]){const option=document.createElement('option');option.value=value;option.textContent=text;choose.append(option)}
+  const supportedStates=listNodeStates(node);if(statePreview!=='none'&&!supportedStates.includes(statePreview))statePreview='none';
+  for(const [value,text] of [['none','Alaphelyzet'],['hover','Rámutatás'],['focus-visible','Billentyűzetes fókusz'],['active','Lenyomás'],['expanded','Kinyitva']].filter(([value])=>value==='none'||supportedStates.includes(value))){const option=document.createElement('option');option.value=value;option.textContent=text;choose.append(option)}
   choose.value=statePreview;choose.onchange=()=>{statePreview=choose.value;renderCanvas();renderInspector()};label.append(choose);section.append(label);
-  const note=document.createElement('p');note.className='content-field-help';note.textContent='Az előnézeti állapot nem kerül mentésre. A beállított színek és hatások az aktuális eszköznézethez tartoznak. A valódi rámutatás egérrel, a fókusz billentyűzettel működik; érintőképernyőn az előnézet használható. Csökkentett mozgásnál az állapotbeli eltolás, forgatás és nagyítás nem lép életbe.';section.append(note);
+  const note=document.createElement('p');note.className='content-field-help';note.textContent='Az előnézeti állapot nem kerül mentésre. A beállított színek és hatások az aktuális eszköznézethez tartoznak. A rámutatás egérrel, a fókusz billentyűzettel működik. A lenyomás és kinyitás csak az erre alkalmas interaktív elemeknél érhető el. Az előnézet érintőképernyőn is használható. Csökkentett mozgásnál az állapotbeli eltolás, forgatás és nagyítás nem lép életbe.';section.append(note);
   if(statePreview==='none')return section;
   for(const property of listStateProperties(node)){const value=resolveResponsiveValue(node.states?.[statePreview],property.key,state.viewport.device).value;
     const control=propertyInput(property,property.label,value??'',value=>command('states.set',{nodeId:node.id,state:statePreview,device:state.viewport.device,patch:{[property.key]:value}}),{command:'states.set'});control.dataset.stateProperty=property.key;
@@ -3718,6 +3755,7 @@ function setDevice(device,{width=sizes[device],fit=false}={}){
 document.addEventListener('DOMContentLoaded',()=>{
  mountLocalCrashRecovery();
  mountCommandPalette();
+ mountDesignAudit();
  diagnostics.init();
  window.__sanciEditorDiagnostics=diagnostics;
  window.__sanciEditorBoot?.started();
@@ -3785,7 +3823,7 @@ document.addEventListener('DOMContentLoaded',()=>{
    activateInspectorTab(INSPECTOR_TABS[nextIndex],{focus:true});
  });
  document.addEventListener('keydown',e=>{
-   if($('#localRecoveryDialog')?.open)return;
+   if($('#localRecoveryDialog')?.open||$('#designAuditDialog')?.open)return;
    if(e.key==='Escape'&&mobileTouch.active){e.preventDefault();cancelMobileMultiSelect();return}
    if(isCanvasDeleteShortcut(e)){e.preventDefault();deleteSelectedNodes();return}
    if((e.ctrlKey||e.metaKey)&&['c','v','d'].includes(e.key.toLowerCase())&&!e.shiftKey&&!e.altKey&&isCanvasClipboardShortcut(e)){

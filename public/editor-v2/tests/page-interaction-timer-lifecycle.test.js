@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { initContentInteractions } from '../core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
+import { initContentInteractions } from '../core/authored-content.js?v=20261205-studio-tools-v1';
 
 function timerFixture() {
   const callbacks = [];

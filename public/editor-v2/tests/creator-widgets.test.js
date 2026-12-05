@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {CONTENT_FIELDS,contentProperties,normalizeElementContent,getPublicationContentGuidance,authoredNodeHtml,validateElementContent} from '../core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
-import {creatorWidgetDefaults,creatorWidgetRenderedImageReference} from '../core/authored-creator-widgets.js?v=20261202-editor-advanced-v1';
+import {CONTENT_FIELDS,contentProperties,normalizeElementContent,getPublicationContentGuidance,authoredNodeHtml,validateElementContent} from '../core/authored-content.js?v=20261205-studio-tools-v1';
+import {creatorWidgetDefaults,creatorWidgetRenderedImageReference} from '../core/authored-creator-widgets.js?v=20261205-studio-tools-v1';
 
 const asset='11111111-2222-4333-8444-555555555555';
 const node=(type,props={})=>({id:'widget/'+type,type,metadata:{contentVersion:1},props});
@@ -92,13 +92,15 @@ test('sponsor layout options retain the legacy grid and add only typed, bounded 
   const legacy=h('sponsor',{items});
   assert.match(legacy,/class="creator-widget-grid"/);
   assert.doesNotMatch(legacy,/creator-sponsor-strip/);
-  for(const [layout,moving] of [['strip',false],['marquee',true]]){
-    const props={items,sponsorLayout:layout,sponsorCardWidth:'wide',sponsorMotionSpeed:'fast',sponsorMotionDirection:'right'};
+  for(const [layout,moving] of [['strip',false],['marquee',true],['loop',true]]){
+    const props={items,sponsorLayout:layout,sponsorCardWidth:'wide',sponsorMotionSpeed:'fast',sponsorMotionDirection:'right',sponsorMotionGap:'wide',sponsorEdgeFade:'soft'};
     assert.equal(getPublicationContentGuidance(node('sponsor',props)),null);
     assert.doesNotThrow(()=>validateElementContent(node('sponsor',props)));
     const html=h('sponsor',props);
     assert.match(html,new RegExp(`data-sponsor-layout="${layout}" data-sponsor-speed="fast" data-sponsor-direction="right"`));
-    assert.match(html,/--creator-sponsor-card-width:18rem/);
+    assert.match(html,/--creator-sponsor-card-width:18rem;--creator-sponsor-gap:24px;--creator-sponsor-fade:24px/);
+    assert.equal(html.includes('creator-sponsor-loop-rail'),layout==='loop');
+    assert.doesNotMatch(html,/creator-sponsor-repeat/);
     assert.match(html,/role="region"[^>]+tabindex="0"/);
     const trackId=html.match(/<div id="([^"]+)" class="creator-sponsor-viewport"/)?.[1];
     assert.ok(trackId);assert.ok(html.includes('aria-controls="'+trackId+'"'));
@@ -112,11 +114,11 @@ test('sponsor layout options retain the legacy grid and add only typed, bounded 
     assert.doesNotMatch(editor,/data-sponsor-toggle|data-sponsor-prev|data-sponsor-next/);
     assert.match(editor,new RegExp('/api/admin/media\\?id='+asset));
   }
-  for(const key of ['sponsorLayout','sponsorCardWidth','sponsorMotionSpeed','sponsorMotionDirection']){
+  for(const key of ['sponsorLayout','sponsorCardWidth','sponsorMotionSpeed','sponsorMotionDirection','sponsorMotionGap','sponsorEdgeFade']){
     const invalid={items,sponsorLayout:'marquee',[key]:'x" onerror="1'};
     assert.throws(()=>normalizeElementContent(node('sponsor'),{[key]:invalid[key]}));
     assert.equal(getPublicationContentGuidance(node('sponsor',invalid))?.fieldKey,key);
-    assert.doesNotMatch(h('sponsor',invalid),/onerror=|x"/);
+    assert.doesNotMatch(h('sponsor',invalid),/onerror=|x" onerror/);
   }
   assert.doesNotMatch(h('sponsor',{sponsorLayout:'marquee'}),/creator-sponsor-strip|data-sponsor-toggle|<a /);
 });

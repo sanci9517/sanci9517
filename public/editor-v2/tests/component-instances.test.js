@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDocument,createPage,createNode} from '../core/schema.js?v=20261202-editor-advanced-v1';
-import {createEditorState,activePage} from '../core/state.js?v=20261205-motion-components-v1';
-import {execute} from '../core/commands.js?v=20261205-motion-components-v1';
-import {captureEditorBlock,listEditorBlocks} from '../core/editor-blocks.js?v=20261205-motion-components-v1';
-import {validateLibrarySnapshot,validateLibraryEntry,getLibraryInstanceState,compareLibraryInstance,isLinkedComponentInstance,LIBRARY_SNAPSHOT_MAX_BYTES} from '../core/component-instances.js';
-import {hasPublicNodeCapability} from '../core/capability-matrix.js?v=20261205-motion-components-v1';
-import {validatePageForPublication} from '../core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
+import {createEditorState,activePage} from '../core/state.js?v=20261205-studio-tools-v1';
+import {execute} from '../core/commands.js?v=20261205-studio-tools-v1';
+import {captureEditorBlock,listEditorBlocks} from '../core/editor-blocks.js?v=20261205-studio-tools-v1';
+import {validateLibrarySnapshot,validateLibraryEntry,getLibraryInstanceState,compareLibraryInstance,compareLibraryInstanceAlternative,libraryInstanceFingerprint,isLinkedComponentInstance,LIBRARY_SNAPSHOT_MAX_BYTES} from '../core/component-instances.js';
+import {hasPublicNodeCapability} from '../core/capability-matrix.js?v=20261205-studio-tools-v1';
+import {validatePageForPublication} from '../core/authored-content.js?v=20261205-studio-tools-v1';
 import {createNodeClipboard} from '../core/node-clipboard.js?v=20261201-edt038-site-clipboard-v2';
 
 const site='site-library-test';
@@ -202,4 +202,108 @@ test('refresh cannot discard local edits, replace externally referenced children
   assert.equal(anchorState.canRefresh,false);
   assert.match(anchorState.reason,/horgony/);
   unchanged(destination,()=>command(destination,'block.refresh-library',{nodeId:anchorInstance,entry:{...anchorEntry,revision:2},confirm:true}),/horgony/);
+});
+
+
+test('switch compares a different active component, pins its independent revision, preserves wrapper placement and one undo',()=>{
+  const original=source(),entry=libraryEntry(original.snapshot,5),state=stateAtSite(),root=activePage(state).rootId;
+  const targetSnapshot=mutate(original.snapshot,(s,root)=>{
+    s.name='Alternatív hero';
+    const title=Object.values(s.clipboard.nodes).find(node=>node.type==='heading');
+    title.props.text='Alternatív főcím';title.style.color='#ffffff';
+    const extra=createNode('text',{parentId:root.id,props:{text:'További elem'}});
+    s.clipboard.nodes[extra.id]=extra;root.children.push(extra.id);
+  });
+  const target=libraryEntry(targetSnapshot,1),entryBefore=structuredClone(entry),targetBefore=structuredClone(target);
+  command(state,'element.add',{type:'container',parentId:root});const parentId=state.selection.primaryId;
+  const otherInstance=linked(state,entry,parentId),instanceId=linked(state,entry,parentId);
+  command(state,'block.insert-library',{entry,parentId,mode:'copy'});const copyId=state.selection.primaryId;
+  command(state,'element.add',{type:'button',parentId:root,authored:true,props:{text:'Példányhoz'}});const externalId=state.selection.primaryId;
+  command(state,'element.update',{nodeId:externalId,patch:{interactions:[{schemaVersion:1,event:'click',action:'scroll-to',targetId:instanceId}]}});
+  const before=structuredClone(state.document),otherBefore=structuredClone(below(activePage(state),otherInstance)),copyBefore=structuredClone(below(activePage(state),copyId)),orderBefore=[...activePage(state).nodes[parentId].children],historyBefore=state.history.past.length;
+  const comparison=compareLibraryInstanceAlternative(state.document,instanceId,target);
+  assert.equal(comparison.canSwitch,true);
+  assert.equal(comparison.libraryId,entry.id);assert.equal(comparison.targetLibraryId,target.id);
+  assert.equal(comparison.revision,5);assert.equal(comparison.latestRevision,1,'independent revision numbering is not chronological across components');
+  for(const field of ['structureChanged','contentChanged','styleChanged'])assert.equal(comparison[field],true,field);
+  assert.equal(comparison.latestNodeCount,comparison.currentNodeCount+1);
+  assert.deepEqual(comparison.expectation,{siteId:site,pageId:activePage(state).id,nodeId:instanceId,libraryId:entry.id,revision:entry.revision,baseline:activePage(state).nodes[instanceId].component.baseline,targetLibraryId:target.id,targetRevision:target.revision});
+  const payload={nodeId:instanceId,entry:target,confirm:true,expectedSource:comparison.expectation};
+  unchanged(state,()=>command(state,'block.switch-library',{...payload,confirm:false}),/megerősítés/);
+  unchanged(state,()=>command(state,'block.switch-library',{...payload,expectedSource:undefined}),/változott|megerősítés/);
+  for(const key of Object.keys(comparison.expectation))unchanged(state,()=>command(state,'block.switch-library',{...payload,expectedSource:{...comparison.expectation,[key]:'másik'}}),/változott|megerősítés/);
+  unchanged(state,()=>command(state,'block.switch-library',{...payload,entry:{...target,revision:2}}),/változott|megerősítés/);
+  unchanged(state,()=>command(state,'block.switch-library',{...payload,entry:{...entry,revision:6}}),/eltérő/);
+  unchanged(state,()=>command(state,'block.switch-library',{...payload,entry:{...target,archivedAt:'2026-12-05T00:00:00Z'}}),/archivált/);
+  unchanged(state,()=>command(state,'block.switch-library',{...payload,entry:{...target,snapshot:{...target.snapshot,clipboard:{...target.snapshot.clipboard,siteId:'foreign'}}}}),/webhelyen/);
+  assert.throws(()=>compareLibraryInstance(state.document,instanceId,target),/tartozó/,'normal revision refresh is not a switch');
+  assert.throws(()=>compareLibraryInstanceAlternative(state.document,instanceId,{...entry,revision:6}),/eltérő/);
+  command(state,'block.switch-library',payload);
+  const page=activePage(state),switched=page.nodes[instanceId];
+  assert.equal(state.selection.primaryId,instanceId);assert.equal(switched.id,instanceId);assert.equal(switched.parentId,parentId);
+  assert.deepEqual(page.nodes[parentId].children,orderBefore);
+  assert.deepEqual(below(page,otherInstance),otherBefore);assert.deepEqual(below(page,copyId),copyBefore);
+  assert.equal(page.nodes[externalId].interactions[0].targetId,instanceId,'external references to the stable wrapper survive');
+  assert.equal(switched.component.libraryId,target.id);assert.equal(switched.component.revision,1);
+  assert.equal(getLibraryInstanceState(state.document,instanceId).locallyModified,false);
+  assert.ok(below(page,instanceId).some(node=>node.props.text==='Alternatív főcím'));
+  const oldDescendants=below(before.pages[page.id],instanceId).slice(1);
+  assert.ok(oldDescendants.every(node=>!page.nodes[node.id]));
+  assert.equal(state.history.past.length,historyBefore+1);assert.equal(page.status,'draft');
+  assert.deepEqual(entry,entryBefore);assert.deepEqual(target,targetBefore);
+  assert.doesNotThrow(()=>validatePageForPublication(page));
+  const switchedDocument=structuredClone(state.document);
+  command(state,'history.undo');assert.deepEqual(state.document,before);
+  command(state,'history.redo');assert.deepEqual(state.document,switchedDocument);
+  const persisted=createEditorState(JSON.parse(JSON.stringify(state.document)));
+  assert.equal(getLibraryInstanceState(persisted.document,instanceId).libraryId,target.id);
+  assert.equal(getLibraryInstanceState(persisted.document,instanceId).canRefresh,true);
+  unchanged(state,()=>command(state,'block.switch-library',payload),/eltérő|változott/);
+});
+
+test('switch refuses dirty, locked, externally targeted or anchored pins without changing model/history',()=>{
+  const entry=libraryEntry(source().snapshot),target=libraryEntry(entry.snapshot),state=stateAtSite();
+  command(state,'element.add',{type:'container',parentId:activePage(state).rootId});const outer=state.selection.primaryId;
+  const instanceId=linked(state,entry,outer),title=below(activePage(state),instanceId).find(node=>node.type==='heading');
+  const expectedSource=compareLibraryInstanceAlternative(state.document,instanceId,target).expectation,payload={nodeId:instanceId,entry:target,confirm:true,expectedSource};
+  command(state,'content.properties.set',{nodeId:title.id,patch:{text:'Helyi módosítás'}});
+  assert.equal(compareLibraryInstanceAlternative(state.document,instanceId,target).canSwitch,false);
+  unchanged(state,()=>command(state,'block.switch-library',payload),/helyileg módosult/);
+  command(state,'history.undo');
+  command(state,'element.lock.set',{nodeId:outer,locked:true});
+  assert.equal(compareLibraryInstanceAlternative(state.document,instanceId,target).canSwitch,false);
+  unchanged(state,()=>command(state,'block.switch-library',payload),/locked|zárolt/);
+  command(state,'history.undo');
+  command(state,'element.add',{type:'button',parentId:activePage(state).rootId,authored:true,props:{text:'Főcímhez'}});const external=state.selection.primaryId;
+  command(state,'element.update',{nodeId:external,patch:{interactions:[{schemaVersion:1,event:'click',action:'scroll-to',targetId:title.id}]}});
+  assert.match(compareLibraryInstanceAlternative(state.document,instanceId,target).reason,/oldalinterakció/);
+  unchanged(state,()=>command(state,'block.switch-library',payload),/oldalinterakció/);
+  const anchored=source();command(anchored.state,'accessibility.set',{nodeId:anchored.nodeId,patch:{id:'safe-anchor'}});
+  const anchoredEntry=libraryEntry(captureEditorBlock(anchored.state.document,anchored.nodeId)),destination=stateAtSite(),anchoredInstance=linked(destination,anchoredEntry);
+  const compared=compareLibraryInstanceAlternative(destination.document,anchoredInstance,target);
+  assert.equal(compared.canSwitch,false);assert.match(compared.reason,/horgony/);
+  unchanged(destination,()=>command(destination,'block.switch-library',{nodeId:anchoredInstance,entry:target,confirm:true,expectedSource:compared.expectation}),/horgony/);
+});
+
+
+test('clean legacy baselines do not bypass replacement safety for locks, wrapper anchors or nested links',()=>{
+  const entry=libraryEntry(source().snapshot),target=libraryEntry(entry.snapshot);
+  for(const feature of ['locked-child','wrapper-anchor','nested-link']){
+    const state=stateAtSite(),instanceId=linked(state,entry),page=activePage(state),wrapper=page.nodes[instanceId];
+    if(feature==='locked-child')page.nodes[wrapper.children[0]].locked=true;
+    if(feature==='wrapper-anchor')wrapper.accessibility={...wrapper.accessibility,id:'wrapper-anchor'};
+    if(feature==='nested-link'){
+      const nestedId=linked(state,entry);const current=activePage(state),nested=current.nodes[nestedId];
+      current.nodes[current.rootId].children=current.nodes[current.rootId].children.filter(id=>id!==nestedId);
+      current.nodes[instanceId].children.push(nestedId);nested.parentId=instanceId;
+      assert.equal(compareLibraryInstanceAlternative(state.document,nestedId,target).canSwitch,false,'a nested pin itself is not safely replaceable');
+    }
+    const livePage=activePage(state),pin=livePage.nodes[instanceId];
+    // The fingerprint is not an authorization signature. An imported legacy
+    // clean baseline cannot cause a protected layer/another pin to disappear.
+    pin.component.baseline=libraryInstanceFingerprint(livePage,instanceId);
+    const compare=compareLibraryInstanceAlternative(state.document,instanceId,target);
+    assert.equal(compare.locallyModified,false,feature);assert.equal(compare.canSwitch,false,feature);
+    unchanged(state,()=>command(state,'block.switch-library',{nodeId:instanceId,entry:target,confirm:true,expectedSource:compare.expectation}),/zárolt|horgony|kapcsolt példány/);
+  }
 });

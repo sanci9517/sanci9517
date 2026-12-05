@@ -6,10 +6,10 @@ import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument,createPage} from '../../public/editor-v2/core/schema.js?v=20261202-persistent-components-v1';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-motion-components-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-motion-components-v1';
-import {validateLibrarySnapshot} from '../../public/editor-v2/core/component-instances.js?v=20261205-motion-components-v1';
-import {captureEditorBlock} from '../../public/editor-v2/core/editor-blocks.js?v=20261205-motion-components-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-studio-tools-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-studio-tools-v1';
+import {validateLibrarySnapshot} from '../../public/editor-v2/core/component-instances.js?v=20261205-studio-tools-v1';
+import {captureEditorBlock} from '../../public/editor-v2/core/editor-blocks.js?v=20261205-studio-tools-v1';
 
 const publicDir=resolve(import.meta.dirname,'../../public');
 const ownerId='component-library-owner',siteId='component-library-site',pageId='component-library-page';
@@ -23,7 +23,7 @@ async function launch(t,handle){
  return {base:`http://127.0.0.1:${server.address().port}`,browser};
 }
 
-test('persistent component library multi-entry management, search, import/export, pinned compare/update/detach, undo and page draft/public isolation in the real editor',async t=>{
+test('persistent component library multi-entry management, search, import/export, pinned compare/update/switch/detach, undo and page draft/public isolation in the real editor',async t=>{
  const initial=createDocument(createPage({id:pageId,name:'Komponenskönyvtár',slug:'components'}),{modern:true});initial.siteId=siteId;
  const model=createEditorState(initial),rootId=activePage(model).rootId;
  const addSection=(name,text)=>{
@@ -125,6 +125,28 @@ test('persistent component library multi-entry management, search, import/export
  await action('update').click();await action('confirm').click();await node(pinnedId).getByText('Frissített tartalom',{exact:true}).waitFor();assert.match(await instance.innerText(),/Rögzített 2\. verzió/);
  assert.match(await node(copyId).innerText(),/Első tartalom/,'independent copy is not affected by another instance update');
  await editor.locator('#undo').click();assert.match(await node(pinnedId).innerText(),/Első tartalom/);await editor.locator('#redo').click();assert.match(await node(pinnedId).innerText(),/Frissített tartalom/);
+ // A different stored snapshot is not the next revision of the current
+ // component. The selected alternative pin can deliberately switch to it.
+ const switchWritesBefore=libraryWrites.length,masterBeforeSwitch=structuredClone(entries.get(master)),alternativeBeforeSwitch=structuredClone(entries.get(alternative));
+ await layer(variantPinnedId);await palette();await choose(master);
+ assert.equal(await action('update').isDisabled(),true);assert.equal(await action('switch-alternative').isDisabled(),true,'comparison required before switching');
+ await action('compare-alternative').click();assert.match(await instance.innerText(),/másik komponens: Közösségi CTA \(2\. verzió\)/);assert.match(await instance.innerText(),/Tartalom: módosult/);
+ assert.equal(await action('switch-alternative').isEnabled(),true);
+ await action('switch-alternative').click();assert.match(await ui.locator('#componentLibraryConfirm').innerText(),/helye megmarad.*Save \/ Publish/s);
+ await action('cancel').click();assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);
+ await action('switch-alternative').click();await choose(alternative);assert.equal(await ui.locator('#componentLibraryConfirm').isHidden(),true,'target change invalidates confirmation');
+ await choose(master);assert.equal(await action('switch-alternative').isDisabled(),true,'new detail requires a fresh comparison');
+ await action('compare-alternative').click();await action('switch-alternative').click();await action('confirm').click();
+ await node(variantPinnedId).getByText('Frissített tartalom',{exact:true}).waitFor();assert.equal(await selectedId(),variantPinnedId);assert.match(await instance.innerText(),/Rögzített 2\. verzió/);
+ assert.match(await node(pinnedId).innerText(),/Frissített tartalom/);assert.match(await node(copyId).innerText(),/Első tartalom/);
+ assert.deepEqual(entries.get(master),masterBeforeSwitch);assert.deepEqual(entries.get(alternative),alternativeBeforeSwitch);assert.equal(libraryWrites.length,switchWritesBefore);assert.equal(pageWrites.length,0);
+ await editor.locator('#undo').click();assert.match(await node(variantPinnedId).innerText(),/Első tartalom/);assert.match(await instance.innerText(),/Rögzített 1\. verzió/);
+ await editor.locator('#redo').click();assert.match(await node(variantPinnedId).innerText(),/Frissített tartalom/);assert.match(await instance.innerText(),/Rögzített 2\. verzió/);
+ // Switching to an independent definition at revision 1 is valid even when
+ // the current pin is at revision 2; retain this choice for Save/Publish.
+ await choose(alternative);await action('compare-alternative').click();await action('switch-alternative').click();await action('confirm').click();
+ await node(variantPinnedId).getByText('Első tartalom',{exact:true}).waitFor();assert.match(await instance.innerText(),/Rögzített 1\. verzió/);
+ await layer(pinnedId);await palette();await choose(master);
  // Archived master is not insertable; inspect the retained tree and restore
  // it as a new master revision without modifying the already pinned page.
  await action('archive').click();await action('confirm').click();
@@ -134,6 +156,8 @@ test('persistent component library multi-entry management, search, import/export
  assert.equal(await action('view-archived').getAttribute('aria-pressed'),'true');assert.equal(await action('insert-linked').isHidden(),true);assert.equal(await action('update').isDisabled(),true);
  assert.equal(await action('create-variant').isHidden(),true,'archived definitions cannot be copied as active alternatives');
  assert.match(await instance.innerText(),/forráskomponens archivált/);
+ await layer(variantPinnedId);await palette();if(await detail.isHidden())await choose(master);assert.equal(await action('compare-alternative').isDisabled(),true,'archived alternatives cannot be switched to');assert.equal(await action('switch-alternative').isDisabled(),true);
+ await layer(pinnedId);await palette();if(await detail.isHidden())await choose(master);
  await detail.getByText('Mentett szerkezet (csak olvasás)',{exact:true}).click();
  assert.equal(await detail.getByRole('list',{name:'Mentett komponens rétegei'}).locator('li').count(),2);
  assert.match(await detail.getByRole('list',{name:'Mentett komponens rétegei'}).innerText(),/section.*1\. szint[\s\S]*heading.*2\. szint/);
@@ -152,6 +176,7 @@ test('persistent component library multi-entry management, search, import/export
  const pinnedHeading=await node(pinnedId).locator('.node[data-content-type="heading"]').first().getAttribute('data-node-id');
  await layer(pinnedHeading);if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();await editor.locator('#inspectorTabContent').click();await editor.getByRole('textbox',{name:'Szöveg tartalma',exact:true}).fill('Helyben átírt szöveg');
  await layer(pinnedId);await palette();if(await detail.isHidden())await action('open-instance').click();await action('compare').click();assert.match(await instance.innerText(),/helyben módosítva/i);assert.equal(await action('update').isDisabled(),true,'refresh cannot discard local edits');
+ await choose(alternative);await action('compare-alternative').click();assert.equal(await action('switch-alternative').isDisabled(),true,'switch cannot discard local edits');assert.match(await instance.innerText(),/helyi módosítás/);
  await action('detach').click();await action('confirm').click();assert.equal(await instance.isHidden(),true);assert.match(await node(pinnedId).innerText(),/Helyben átírt szöveg/);await editor.locator('#undo').click();assert.match(await instance.innerText(),/Rögzített 2\. verzió/);await editor.locator('#redo').click();assert.equal(await instance.isHidden(),true);
  // Name collision handling uses optimistic revision, refreshes the newer master
  // without silently replaying the rejected change, and preserves local page.
@@ -177,10 +202,10 @@ test('component library discards stale account/site/list/detail responses, block
  const fixture=await launch(t,async(req,res)=>{
   const url=new URL(req.url,'http://localhost');if(url.pathname==='/fixture'){
    res.setHeader('content-type','text/html');return res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/editor-v2/component-library.css?v=20261203-editor-pro-authoring-v1"><div id="host"></div><script type="module">
-    import {createComponentLibrary} from '/editor-v2/ui/component-library.js?v=20261205-motion-components-v1';
+    import {createComponentLibrary} from '/editor-v2/ui/component-library.js?v=20261205-studio-tools-v1';
     window.ctx={ownerId:'owner-A',siteId:'site-A',pageId:'page-A',selection:{id:'node',name:'A'},canCapture:true,canInsert:true};
-    window.requests=[];window.captureCalls=0;
-    window.controller=createComponentLibrary({getContext:()=>window.ctx,onCapture:()=>{window.captureCalls++;return {}},fetcher:(url,opts)=>new Promise(resolve=>window.requests.push({url,opts,resolve}))});
+    window.requests=[];window.captureCalls=0;window.switchCalls=[];
+    window.controller=createComponentLibrary({getContext:()=>window.ctx,onCapture:()=>{window.captureCalls++;return {}},onCompareAlternative:entry=>({canSwitch:window.ctx.selection.instance.canRefresh,expectation:{siteId:window.ctx.siteId,pageId:window.ctx.pageId,nodeId:window.ctx.selection.id,libraryId:window.ctx.selection.instance.libraryId,revision:window.ctx.selection.instance.revision,baseline:window.ctx.selection.instance.baseline,targetLibraryId:entry.id,targetRevision:entry.revision}}),onSwitch:(entry,expectedSource)=>{window.switchCalls.push({entryId:entry.id,expectedSource});return true},fetcher:(url,opts)=>new Promise(resolve=>window.requests.push({url,opts,resolve}))});
     document.querySelector('#host').append(window.controller.element);window.controller.show();
     window.respond=(index,data,status=200)=>window.requests[index].resolve(new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}}));
    </script>`);
@@ -264,6 +289,20 @@ test('component library discards stale account/site/list/detail responses, block
  await page.evaluate(data=>window.respond(13,{ok:true,data}),{...full[0],snapshot:snapshotFor('site-D',full[0].name)});
  await variantAction.waitFor();assert.equal(await variantAction.isDisabled(),true,'capacity must disable alternative creation');
  assert.match(await page.locator('#componentLibraryVariantHint').innerText(),/100 aktív/);
+ // Two distinct sources may have the same version and an identical stored
+ // snapshot. An old comparison must not authorize the newly pinned source.
+ await page.evaluate(id=>{window.ctx.selection={id:'pin',name:'Rögzített példa',locked:false,instance:{linked:true,libraryId:id,revision:1,baseline:'fp1:1:0000000000000000',locallyModified:false,canRefresh:true}};window.controller.refreshContext({load:false})},secondId);
+ const switchAction=page.locator('[data-library-action="switch-alternative"]'),compareAction=page.locator('[data-library-action="compare-alternative"]'),confirmAction=page.locator('[data-library-action="confirm"]');
+ await compareAction.click();await switchAction.click();await page.locator('#componentLibraryConfirm').waitFor();
+ await page.evaluate(id=>{window.ctx.selection.instance.libraryId=id;window.controller.refreshContext({load:false})},thirdId);
+ assert.equal(await switchAction.isDisabled(),true);assert.equal(await page.locator('#componentLibraryConfirm').isHidden(),true);assert.equal(await page.evaluate(()=>window.switchCalls.length),0);
+ await compareAction.click();await switchAction.click();await confirmAction.click();
+ assert.equal(await page.evaluate(()=>window.switchCalls.length),1);
+ assert.equal(await page.evaluate(()=>window.switchCalls[0].expectedSource.libraryId),thirdId);
+ await compareAction.click();await switchAction.click();
+ await page.evaluate(()=>{window.ctx.siteId='site-E';window.controller.refreshContext()});
+ assert.equal(await page.locator('#componentLibraryConfirm').isHidden(),true);assert.equal(await page.evaluate(()=>window.switchCalls.length),1);
+ await page.waitForFunction(()=>window.requests.length===15);await page.evaluate(()=>window.respond(14,{ok:true,data:{items:[]}}));
  const mobile=await page.locator('#componentLibrary').evaluate(el=>({width:el.getBoundingClientRect().width,client:el.clientWidth,scroll:el.scrollWidth,heights:[...el.querySelectorAll('button,input')].filter(e=>e.getBoundingClientRect().height>0).map(e=>e.getBoundingClientRect().height)}));
  assert.ok(mobile.width<=320&&mobile.scroll<=mobile.client+1,'narrow library has no horizontal overflow');assert.ok(mobile.heights.every(height=>height>=44),'mobile controls have 44px touch targets');
 });

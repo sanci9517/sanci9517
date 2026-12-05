@@ -1,5 +1,5 @@
-import { execute } from '../../../public/editor-v2/core/commands.js?v=20261205-motion-components-v1';
-import { captureEditorBlock } from '../../../public/editor-v2/core/editor-blocks.js?v=20261205-motion-components-v1';
+import { execute } from '../../../public/editor-v2/core/commands.js?v=20261205-studio-tools-v1';
+import { captureEditorBlock } from '../../../public/editor-v2/core/editor-blocks.js?v=20261205-studio-tools-v1';
 
 /** Valid authored fixtures for previously planned node types.
  * Never use these sample URLs in production defaults. Provider embeds stay

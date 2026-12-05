@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listEditorTemplates, instantiateEditorTemplate, filterEditorTemplates } from '../core/editor-templates.js?v=20261205-motion-components-v1';
-import { assertValidEditorDocument } from '../core/validation.js?v=20261205-motion-components-v1';
+import { listEditorTemplates, instantiateEditorTemplate, filterEditorTemplates } from '../core/editor-templates.js?v=20261205-studio-tools-v1';
+import { assertValidEditorDocument } from '../core/validation.js?v=20261205-studio-tools-v1';
 
 test('EDT-041 catalog returns versioned, non-executable preview metadata', () => {
   const first = listEditorTemplates();
@@ -79,7 +79,7 @@ test('EDT-041 rejects unknown templates and invalid page metadata before creatin
   assert.equal(normalized.pages[normalized.activePageId].slug, 'uppercase');
 });
 
-import { validatePageForPublication } from '../core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
+import { validatePageForPublication } from '../core/authored-content.js?v=20261205-studio-tools-v1';
 test('composed page templates reuse responsive validated blocks and create independent drafts',()=>{
   for(const entry of listEditorTemplates().slice(3)){
     const a=instantiateEditorTemplate(entry.id,{title:'Teszt oldal',slug:'teszt-oldal'});

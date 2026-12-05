@@ -178,7 +178,7 @@ async function adminPagesRouteImpl(request:Request,env:Env,siteId:string):Promis
  if(rawDocument.siteId!==undefined&&rawDocument.siteId!==null&&rawDocument.siteId!==siteId)return error('SITE_SCOPE_MISMATCH',403,'A szerkesztési dokumentum másik webhelyhez tartozik.');
  if(body.isPublished!==undefined&&typeof body.isPublished!=='boolean')return error('INVALID_PUBLISH_MODE',400);
  const isPublished=body.isPublished===true;
- const structureError=validateDraftStructure(rawDocument,id);if(structureError)return error(structureError,isPublished?409:400,structureError==='INVALID_RICH_TEXT_TABLE'?'A Rich Text táblázat cellaelrendezése hibás.':'A dokumentum oldalhierarchiája hibás.');
+ const structureError=validateDraftStructure(rawDocument,id);if(structureError)return error(structureError,isPublished?409:400,structureError==='INVALID_RICH_TEXT_TABLE'?'A Rich Text táblázat cellaelrendezése hibás.':structureError==='INVALID_MOTION_KEYFRAMES'?'A kulcskockás animáció beállítása érvénytelen.':structureError==='INVALID_EDITOR_CONTENT'?'Az interaktív állapot beállítása érvénytelen.':'A dokumentum oldalhierarchiája hibás.');
  const initialDocument={...rawDocument,siteId,revision:1,pages:{[id]:{...rawDocument.pages[id],revision:1}}};
  const initialJson=JSON.stringify(initialDocument);
  if(new TextEncoder().encode(initialJson).length>180000)return error('PAGE_TOO_LARGE',400);

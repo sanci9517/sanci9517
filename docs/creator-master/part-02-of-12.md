@@ -136,6 +136,9 @@ Minden presethez, ahol értelmezhető, kötelező:
 
 **Fontos:** a template másolható/forkolható kiindulási állapot; a reusable component/symbol közös definíció; a preset értékcsomag. Ezek nem helyettesítik egymást, és egyetlen canonical registry/reference-modellre épülnek.
 
+**2026-12-05 — Reusable/preset acceptance-pontosítás (38.2, EDT-015/038/041, DSN, WEB-011): OPEN.** A kiadott független komponensalternatíva (önálló ID és revízió), mentett könyvtár, detached copy és rögzített linked instance külön fogalom. A kiválasztott instance másik mentett definícióra váltásakor előzetes struktúra/tartalom/stílus diff és egyetlen Undo; a hely, szülő és külső wrapper-ID megmarad, lokális edit/lock/élő horgony és külső referencia esetén tiltás vagy explicit feloldás. Ez NEM kapcsolt variánscsalád: még nyitott a közös family/axis (méret, theme, density, állapot), névvel ellátott property/slot override, variáns-váltáskor kompatibilis override megtartása, konfliktusjelzés, nested instance és verziójelölt site-szintű függőségi gráf. Külön slot/variant default és reset, instance-publikáció és master-frissítés szétválasztása, cross-site/archived/stale-revision elutasítás; nincs rejtett bulk overwrite. Kötelező acceptance: 2 eltérő variant/instance, override, diff, lock, Undo/Redo, Save/reload, explicit Publish és rollback; export/import referenciáival együtt. A 23 leválasztott brand szekció és a SANCI natív oldalindító sablonok csak a közös katalógus bővítései; az új sablonoknak teljesen szerkeszthető Page Model node-okból kell állniuk, nem statikus HTML-ből. Gyári + site saját preset, kategória, verzió, thumbnail, kereső és import/merge/replace életciklus marad a fenti szerződés szerint.
+**Új ellenőrzött részforrás (2026-12-05):** [független komponensalternatíva-váltás](../evidence/component-alternative-switch-2026-12-05.md); a kapcsolt family/axis továbbra is OPEN.
+
 ### 38.3 — Canvas és szerkesztési interakciók
 
 - Canvas automatikus szélesség/magasság, content-aware minimum size, hosszú oldal kezelése, scroll/zoom közbeni stabil geometria.
@@ -256,6 +259,9 @@ Minden presethez, ahol értelmezhető, kötelező:
 
 **Acceptance:** unit schema + Playwright desktop/tablet/mobil; 200% zoom, portrait/landscape és low-end Android; fókusz, pointer capture, textarea/IME caret, multiple selection, invalid/drop rejection, responsive override, Save/Undo/Redo vs Publish, role-scope, reduced-motion; public page nem tartalmaz editor-only vizuális segédeket, és panelek sosem fedik a vásznat normál szerkesztési módban. Minden pont SPEC/IMPLEMENTATION/CI/MANUAL/PRODUCTION státusza külön követendő. **2026-10-22: kizárólag terv, nincs feature implementáció, CI PASS vagy éles elfogadás.**
 
+**2026-12-05 — Professzionális Canvas/Inspector munkafolyamat (EDT-001–014/021/024/037/044): OPEN.** Rétegkereső, csoportos kiválasztás/láthatóság/lock, atomi szerkesztés a meglévő parancsok része. Következő acceptance-egységek: több elem méretarányos átméretezése/forgatása, marquee selection modifierrel, grid/flex drag cél üres és tördelődő rácsban, snapping azonos távolságokhoz és baseline-hoz, izoláció + visszatérés stabil kijelöléssel, alacsony zoomnál billentyűzetes edit, X-ray box-model/stacking/overflow, selection-aware context toolbar, gyors property scrub és vegyes értékek visszajelzése. Design Check oldalszintű olvasási audit és elemenkénti ugrás: ténylegesen hibás horgony, hiányzó név/alt, címsor-hierarchia, ismert rejtettség, mérhető overflow; bizonytalan háttér/kontraszt vagy nem elérhető DOM esetén csak vizsgálandó, nem hamis PASS. Audit nem írhat Page Modelt és nem helyettesít WCAG- vagy publish-ellenőrzést. Automatikus javítás csak preview/diff + Undo mellett. Billentyűzet, érintés, IME, lock, undo és nem publikált designer overlay kötelező.
+**Új ellenőrzött részforrás:** [aktuális oldal olvasási Design Check](../evidence/editor-design-audit-2026-12-05.md); a teljes DOM- és site-wide audit OPEN.
+
 ### 38.4 — Oldalmodell, Layers és struktúra
 
 - Page → template/section → container/layout → element hierarchia, stabil node ID-val.
@@ -268,6 +274,8 @@ Minden presethez, ahol értelmezhető, kötelező:
 - Node állapotok: selected, focused, hovered, locked, hidden-in-editor, hidden-on-breakpoint, inherited, overridden, invalid, data-bound.
 - Több node property-szerkesztése csak közös, kompatibilis property-kre; eltérő értékek mixed-state megjelenítése.
 - Reusable component instance és belső child szerkesztésének egyértelmű módja; instance override vs. main definition.
+
+**2026-12-05 — Struktúra és nagy oldalak (EDT-007/011/012/016/017/038): OPEN.** Rétegsorrendből vezérelt atomikus tömeges parancsok, group/ungroup és wrapping, helyi/oldalak közti paste csak érvényes scope-pal. További nagy oldalas elfogadás: virtuális rétegfák, szűrt/láthatatlan kijelölés megtartása, nagy node-számnál bounded munka drag/resize/fókusz alatt a schema limitjein belül; név- és tartalmi kereső, UI-only izoláció, node/page/anchor referenciák usage listája, bulk átnevezés, törlés/replace dependency preview, locked/invalid elem kihagyása vagy atomikus elutasítás. Nincs elhallgatott részleges módosítás; minden változás Undo/Redo és Save≠Publish.
 
 ### 38.5 — Layout, geometry és CSS-szintű vizuális tulajdonságok
 
@@ -288,6 +296,8 @@ Minden presethez, ahol értelmezhető, kötelező:
 - Inspectorben pontos értékbeírás és vásznon drag; mindkettő ugyanazt a command/property-registry útvonalat használja.
 - Computed/inherited/overridden értékek megkülönböztetése; invalid CSS vagy nem támogatott érték nem menthető csendben.
 
+**2026-12-05 — Fluid layout, professzionális vizuális kontrollok (EDT-020/021/023/024, DSN-007/016): OPEN.** A filter, backdrop, izoláció, blend és stílusmásolás már részforrás; a következő kontrollokat ugyanabban a typed registryben kell lefedni: szerkesztőbarát, korlátozott clamp/min/max fluid méret és tipográfia, validált viewport-egység (svh/dvh/lvh), aspect ratio és intrinsic méret, logikai térköz, auto-fit/minmax grid, wrapper/container-szintű responsive rules csak definiált mérési contracttal. További: több rétegű background/gradient, több árnyék, border style/oldalankénti width, text stroke, mask/clip, SVG- és shape-divider, 2D/3D transform, blend isolation, sticky/overflow konfliktus, scroll snap és görgethető tartalom. Nem szabad korlátlan CSS/URL/JS bevitelt engedni; inkompatibilis kötelező mezők valódi validációja és korábbi valid értékek no-loss kezelése. Elfogadás: tényleges computed CSS egyezik Canvas/Preview/Public esetén három nézetben; inherited, reset, copy, multi-edit, lock, history és publikálás igazolt; no overflow/200% zoom.
+
 ### 38.6 — Typography, colors és design tokens
 
 - Font family, font loading, fallback, size, weight, style, line-height, letter/word spacing, text transform, decoration, alignment, wrapping, hyphenation és text balance.
@@ -300,6 +310,9 @@ Minden presethez, ahol értelmezhető, kötelező:
 - Theme/style variations, light/dark/high-contrast theme előkészítés; a tényleges váltás csak explicit theme supporttal.
 - Font asset/license metadata, font display/performance és unavailable-font fallback.
 - Site-wide global style change előtt érintett oldalak/komponensek előnézete és undo/rollback.
+
+**2026-12-05 — Brand tipográfia és token-életciklus (DSN, EDT-021/022/024, RES): OPEN.** Fluid type scale, lokális változófont tengelyek engedélyezett családoknál, font fallback/súly és licenciainformáció; line clamp és text overflow, text-wrap balance/pretty, hyphenation és word-break; rich text inline/paragraph style, tipográfiai szerepek és H1–H6 külön. Token-alias/semantic role, komponens- és theme-variáns, függőségi gráf és theme override előnézet; contrast/missing font diagnosztika és explicit reset/convert/detach. Saját ikonok/brand assetek csak érvényes Media Registryből. Font- és színváltozás site-wide impact/történet/diff; ne kapcsoljon ki fókuszjelzést és ne tételezzen fel megfelelő kontrasztot áttetsző/animált hátteren.
+**Új ellenőrzött részforrás:** [fluid kontrollok, 11 tulajdonság, clamp/min/max és intrinsic szélesség](../evidence/fluid-design-controls-2026-12-05.md); svh/dvh és szabad formula, token lifecycle OPEN.
 
 ### 38.7 — Inspector és Property Registry
 
@@ -331,6 +344,9 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 - Future app slots/widgets: explicit capability and security boundary, not arbitrary injected code.
 - Minden elementhez type-specific schema, defaults, accessible output, responsive behavior, Inspector mapping, validation, preview, tests and public renderer support kell.
 
+**2026-12-05 — Teljes brandoldal komponenslefedés (EDT-015/018/019/041, WEB-015–020, UX-REF-AVID): OPEN.** A gyári, reszponzív szekciók és a SANCI natív sablonok egyetlen katalógusban, teljes szerkeszthetőséggel: hero/CTA, videó/shorts, interjú, médiakit, szponzor, menetrend, hír/napló, esemény, community, támogatás, partneri és kapcsolat, merch és játékkártya. Meglévő elemek kiegészítése: valódi loop/marquee, carousel pagination+keyboard/drag/autoplay stop, bento/masonry és responsive gallery/lightbox, before-after összehasonlítás, timeline, pricing/feature comparison, FAQ, quote/testimonial, számláló és progress, reusable header/footer/mega menu, accessible popup/drawer, map/third-party embed consenttel, kereső és filter/sort/pagination, dinamikus collection repeater. Többnyelvű és tartalomváltozati sablonok (HU első, EN/DE/UKR); média, form, SEO és data binding szerkesztése saját domain registryből. Nincs hamis szponzor, követőszám, készlet vagy élő adat; kézi elhelyezés vs. provider adat külön. Minden új blokk add/insert/edit/resize, keyboard/touch, empty/error, Save/reload + explicit Publish és no-JS fallback tesztet kap; a teljes fogyasztói blokk-katalógus acceptance nem automatikus a 23 gyári szekciótól.
+**Új ellenőrzött részforrás:** [folyamatos sponsor loop](../evidence/seamless-sponsor-marquee-2026-12-05.md), a régi strip/ping-pong megmarad.
+
 ### 38.9 — Responsive design és device preview
 
 - Desktop/tablet/mobile előre definiált nézetek, egyedi breakpoints és custom viewport width/height.
@@ -345,6 +361,8 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 - Canvas height és scroll extent újraszámítása drag/resize/content growth közben, zoommal és transformmal korrigálva.
 - Responsive preview nem külön mobil Page Model és nem külön save route.
 - Device presets nem helyettesítik a valódi browser/device tesztet.
+
+**2026-12-05 — Responsive szerződés további részlete (EDT-024/025, RES): OPEN.** Egyedi breakpoint szerkesztés és oldalszintű öröklési előnézet, device side-by-side, responsive preset, property/reset diff és copy-to-device explicit megerősítéssel, rejtett/átrendezett node vizuális megfeleltetés. Fluid/clamp értékeknél legalább két köztes szélesség, portrait/landscape, 320px, széles desktop és 200% zoom; card/container responsive szabályok alá rendelt elemeknél mérési kör és nesting pontos kezelése. Responsive képek srcset/art direction/mobile crop, lazy sizes és fókuszpont a jóváhagyott média-forráson; layout shift, horizontal overflow, zoom és edit-canvas viewport nem változtatja a publikált modelt.
 
 ### 38.10 — Motion, interaction és állapotok
 
@@ -391,6 +409,16 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 
 **Elfogadás:** reprezentatív strukturális, szöveg, média, interaktív, dinamikus, komponens és kereskedelmi elem + sponsor marquee mind ugyanabból a registryből tesztelve; nem támogatott animáció biztonságos visszautasítása; többszörös kijelölés, stagger, nested transform, breakpoint, reduced motion, form focus és gépelés, lazy media, Save/Undo/Redo/Publish/rollback; Inspector–Canvas–Public és mobil/desktop paritás. A teljes elemlefedettséget automatizált registry-teszt tartja fenn, hogy új elem ne maradjon véletlenül animáció nélkül. Fejlesztés/CI/éles kézi elfogadás OPEN; nem jelent kész funkciót.
 
+**2026-12-05 — Motion Studio / állapotok részletes maradék acceptance (EDT-039/040, 38.10.A–B, UX-REF-AVID.4; OPEN).** A kiadott forrásban 14 finite preset, 6 időtartam, 8 késleltetés, 6 easing, 7 transition, 26 hover/focus tulajdonság, 2–100 node batch és 2–8 azonos szülőjű stagger, explicit Play/Pause/Stop szerepel; [evidence](../evidence/editor-motion-components-2026-12-05.md). Nem teljes M0–M4.
+- **M1 — valódi végtelen logo/sponsor loop:** korlátozott sebesség, irány, gap, edge fade, kártyaméret és statikus szerkesztési nézet; valódi vizuális, hézagmentes ciklus a képek betöltése/resize után, kis listán statikus sor; kézi Pause/Resume, hover/focus/touch és reduced-motion, scroll/keyboard elérés; dekoratív ismétlés nem duplikál linket, alt-ot vagy tab stopot. Régi strip/ping-pong értékek no-loss; partnerhez kötött adat csak jóváhagyott forrásból.
+  - Részforrás: [végtelen sponsor loop](../evidence/seamless-sponsor-marquee-2026-12-05.md); nem általános multi-widget timeline.
+- **M2 — typed keyframe timeline:** node-id/track/offset (0–100%), értéktípus, duration/easing/delay/trigger, set/remove/reorder keyframe, Play/Pause/Stop/scrub, statikus végállapot és no-JS fallback; base style és aktív breakpoint megmaradjon. Bounded egy-node multi-track első rész, majd multi-node timeline, markers, zoom, stagger/group, seek, reverse, exit, finite repeat és interakciók. Nem tetszőleges CSS/JS; ütközés existing preset/state/transform, elveszett target/lock elutasítása, atomic history és szerializáció; reload/public/invalid/effect budget, reduced-motion és offscreen visibility regresszió.
+  - Részforrás: [2–8 frame, 5 track/node, responsive timeline](../evidence/motion-keyframes-2026-12-05.md); multi-node, scrub és scroll progress OPEN.
+- **M2/M3 — scroll és advanced:** egyedi scroll-start/end, in-view once/replay, scroll progress/parallax/sticky release, text word/line/character reveal (az akadálymentes szöveg egyszer marad), mask/fold/3D, custom easing curve, cross-page view transition (focus return/back-forward and unavailable browser fallback), SVG path motion, Lottie/Rive asset opt-in, licence, méret- és timing-budget; nincs autoplay audio vagy rejtett CTA. Offscreen pause és frame-rate/perf budget; tetszőleges URL és scripting tiltott.
+- **EDT-039 valódi állapotok:** hover/focus mellett pressed/active és expanded csak a tényleges natív interaktív node/accordion/dropdown életciklushoz kötve; checked/selected/disabled/form loading/success/error és empty/canceled/live/unavailable csak valódi szemantikai/üzleti triggerből. Preview nem futtat submitot, vásárlást, provider hívást vagy oldalnavigációt. Explicit state precedence, kompatibilis property, inherited/reset, component copy/variant, reduced-motion és input modality. Az állapot nem változtat egy szövegelemre üzleti vagy ARIA jelentést. Teljes állapotmátrix és keyboard/touch/assistive test szükséges.
+  - Részforrás: [natív active/expanded](../evidence/expanded-interaction-states-2026-12-05.md); checked/disabled és további állapotok OPEN.
+- **M4 — reuse/analytics:** motion presetek mentése, scope/név/version/import/export; ugyanazon typed adatok CAM/OBS célokra, domain és privacy szeparáció, nincs automatikus analytics provider vagy fizetős motor. Minden fázis no-loss és vizuális összevetés, explicit preview, Save≠Publish; teljes fizikai/manual acceptance csak a teljes editor után.
+
 ### 38.11 — Oldalak, site shell és navigáció vizuális kezelése
 
 - Oldallista: create, rename, duplicate, archive, delete, restore, search, filter, reorder, parent/child, draft/published state.
@@ -403,6 +431,8 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 - Page duplication/import must regenerate identifiers where required and preserve only valid canonical references.
 - Public renderer kizárólag published canonical Page Modelt használ; draft/preview route protected és noindex.
 
+**2026-12-05 — Site shell és sablon-paritás (WEB-011/029, EDT-041; OPEN):** SANCI nyilvános kezdő, rólam, videók/YouTube/Twitch/TikTok, menetrend, napló, partnership, kapcsolat és további jóváhagyott oldalak teljes natív Page Modelként, minden szöveg, média, layout, navigáció, CTA, marker, vizuális felület és interakció szerkeszthető. Template picker scope + preview + remap/persist, nem publikál automatikusan; egységes globális header/footer/theme/section és site-wide hatáslista. Különböző méretben screenshot/DOM/computed-style és tartalom/URL/interactive parity; statikus HTML vagy public-only CSS kezelésből nem lehet Editor acceptance. A párhuzamos SANCI template és Twitch munkafolyamatok saját forrását nem duplikáljuk.
+
 ### 38.12 — CMS, dynamic content és data binding
 
 - Collection/schema designer: text, rich text, number, boolean, date/time/timezone, URL, image/file, enum, reference/relation, list, JSON with validation.
@@ -414,6 +444,8 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 - Collection list/grid/repeater, item template, pagination, sorting, filtering and URL/query state where permitted.
 - Data preview with sample/real data toggle; secret fields and private data must never leak to public preview.
 - D1 domain records remain domain-owned; Page Model stores binding/reference/config only and does not duplicate schedule or integration data.
+
+**2026-12-05 — Dynamic brand tartalom (EDT-039, WEB-015/016/017, CNT/CMS, INT/SCH): OPEN.** Vizuális typed collection/repeater bindings és conditional render; provider/channel filtered selectors, kézzel választott kiemelt + automatikus latest 3, format/empty/loading/error/stale fallback, preview fixture vs valódi adat külön; dinamikus badge, schedule animáció, list/grid/carousel, pagination, URL filter, kapcsolódó tartalom, natív részletező sablon. A Twitch/YouTube/TikTok/Discord/Kick adapter és menetrend meglévő domain API-ja az igazságforrás, nem a Page Model. Kapcsolt provider kódot külön munkafolyamat kezeli. Jogosultság, secret/tenant, no network render, rate limit/cache/offline/permission, hibás binding és adatforrás törlése, stale állapot jól látható; nincs személyes adatszivárgás és nincs hamis hitelesítés. Commerce/CMS csak a canonical domain readiness és a 41.2 fázissorrend szerint.
 
 ### 38.13 — Resource, media, icons, fonts és asset picker
 
@@ -428,6 +460,8 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 - Font library: family/weight/style metadata, fallback and license notes.
 - R2 stores binary data; D1 stores metadata/reference/ownership. No separate media/icon/font storage owner.
 
+**2026-12-05 — Média/profi asset workflow (RES, EDT-018/022/034): OPEN.** Media picker és asset scope kiegészítése: több kép srcset/art direction, képkivágás/fókuszpont és poster/thumbnail, avatar/logo/icon, SVG/animált asset engedélyezett fajta és biztonságos dekódolás, saját betű és licence, captions/transcript, alt/decorative egyértelműség. Média-usage minden draft/published/template/library reference, csere hatáslista, tiltott törlés/archiválás, hiányzó/privát asset fallback és publish gate. Kép/asset optimalizálás cache, lazy load, no layout shift, limitelt animáció, no új billable transform service. Save nem publikál vagy töröl assetet.
+
 ### 38.14 — Preview, saving, publishing, versioning és recovery
 
 - Explicit saved/dirty/saving/saved/error/offline/conflict state; no decorative save indicators.
@@ -440,6 +474,8 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 - Bulk publish only with explicit preview and permission; public renderer must never expose unpublished data.
 - Import/export/backup/restore schemas include versioning, validation, resource references, migration and rollback policy.
 - Save, preview, publish, revision and rollback use existing canonical persistence/command contracts, not separate Editor-specific persistence.
+
+**2026-12-05 — Kiadási workflow és vizuális összehasonlítás (EDT-035/036/042, WEB-011): OPEN.** Page-szintű draft/published/revision side-by-side és overlay eltérési lista content/layout/responsive/style/interaction/motion/forrás alapján; explicit revert draftba, conflict-safe Save, publish rollback és használati/függőségi előellenőrzés. Alkalmazott sablon/reusable revision és detached copy külön; autosave recovery, session/rossz hálózat, cross-tab/revision conflict, médiareferencia és form revision szinkron. Minden előnézet draft/protected/noindex, nincs provider mutation, auth/checkout/booking/analytics event. Többoldalas Publish a meglévő domain és jogosultsági cap után; sem automatikus publikáció, sem csendes adattörlés. A tesztelt és éles forrás bizonyíték mellett a teljes CI, böngésző és későbbi konszolidált kézi acceptance külön.
 
 ### 38.15 — SEO, social preview, discoverability és public quality
 
@@ -504,6 +540,8 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 11. **EDT-GLOBAL-11 Site/content workflow:** blokkbeállításból közös tartalomkatalógushoz ugrás és visszatérés mentett kijelöléssel, no-code preview device/persona switch, közös médiatár-választó, esemény/kampány/tagsági forrásnevek változásakor referencia- és törlésvédelem. Scheduled campaign/content megjelenítés automatizálás nélkül is konzisztens legyen; Editor Save soha ne jelentsen Publish-t.
 12. **EDT-GLOBAL-12 Dokumentáció és ütemezés:** meglévő EDT-001–044 és WEB/DSN/DYN/RES/INT/COM/STO/CAM/AUT szerződések újrahasznosítása. A fentiekből megvalósításkor kisebb, függőségekkel rendezett acceptance-ticketteket kell képezni, meglévő ID-t bővítve ahol lehet; új feature-ID csak tényleges új adat-/UI-képességre. A 77.44 aktív Editor-paritás és a meglévő fejlesztési ütemezés változatlan.
 
+**2026-12-05 — Brand és streamer elemek integrációs acceptance (38.18/A; OPEN).** A nagy márkaoldalhoz minden provider elem (hiteles live/unknown/offline, latest VOD/clip, kézi kiemelt, social, menetrend, countdown, támogatói és partner/logo sáv, üzleti CTA, média kit, creator card, közösségi és nyereményjáték/loyalty adat) saját domain szerződésre hivatkozik, szerkeszthető megjelenítéssel és fallbackkel. A Page Model nem hajthat végre admin OAuth, poll, prediction, sorsolás, pontozás, rendelés, tagság vagy fizetés műveletet; ezeket az Integrations/Commerce/Community domain és külön jogosultság/teszt végzi. Bizonyítható DOM/Canvas/Public minden breakpoint, accessibility, reduced-motion, publikált binding, elveszett jogosultság és offline fallback.
+
 ### 38.19 — Site-wide tools and bulk operations
 
 - Find/replace content with preview and undo; page/node/resource search; usage/reference search.
@@ -514,6 +552,9 @@ Az Add/Insert katalógus kereshető, kategorizált, preview-val és preset-vált
 - Global change impact map: pages, shared components, templates, tokens and presets affected.
 - Page compare, revision compare, template diff and resource replacement impact preview.
 - Search and command operations are site-scoped and permission-aware.
+
+**2026-12-05 — Tömeges szerkesztés és Design Check bővítése (38.19; OPEN).** Helyi literális content Find/Replace, atomi layer set és batch motion részforrás készült; marad a site-wide (nem automatikus) scope, szó/regex csak biztonságos korláttal, rich-text/név/translated content, előnézeti találatlista és excluded lock/unsupported, usage/dependency search, változás előtti revision ellenőrzés és differenciált Undo. Design Check oldalak közti audit (broken internal links, duplicate slug/anchor, alt/heading, responsive overflow, unsupported binding, accessibility/performance) külön warning/blocker és bizonytalan eredmény, cross-site scope, és célzott elemlink; a javítás explicit preview/approval. Tömeges publikáció vagy resource delete csak canonical permission + dependency + rollback/hatáslista, nem az Editor egyszerű stílusparancsa.
+**Új ellenőrzött részforrás:** [modell audit](../evidence/editor-design-audit-2026-12-05.md); az automatikus javítás, DOM- és site-wide audit OPEN.
 
 ### 38.20 — Extensibility, custom code and future AI
 

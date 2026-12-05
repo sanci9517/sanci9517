@@ -5,8 +5,8 @@ import {readFile} from 'node:fs/promises';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-motion-components-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-motion-components-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-studio-tools-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-studio-tools-v1';
 
 for(const width of [390,1366])test(`multi-selection validates, saves and publishes its ${width===390?'mobile':'desktop'} breakpoint`,async t=>{
  const device=width===390?'mobile':'desktop';

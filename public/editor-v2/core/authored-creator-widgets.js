@@ -13,12 +13,16 @@ const headingOptions={2:'H2 – szakaszcím',3:'H3 – alcím',4:'H4',5:'H5',6:'
 const targetOptions={_self:'Ebben az ablakban',_blank:'Új ablakban'};
 const columnsOptions={1:'1 oszlop',2:'2 oszlop',3:'3 oszlop',4:'4 oszlop'};
 const variantOptions={primary:'Kiemelt',outline:'Körvonalas'};
-const sponsorLayoutOptions={grid:'Rács',strip:'Vízszintes lapozható sáv',marquee:'Automatikusan mozgó szalagsáv'};
+const sponsorLayoutOptions={grid:'Rács',strip:'Vízszintes lapozható sáv',marquee:'Automatikus oda-vissza szalagsáv',loop:'Folyamatos, körbefutó szalagsáv'};
 const sponsorSpeedOptions={slow:'Lassú',normal:'Normál',fast:'Gyors'};
 const sponsorDirectionOptions={left:'Balra indul',right:'Jobbra indul'};
 const sponsorWidthOptions={compact:'Kompakt',standard:'Normál',wide:'Széles'};
 const sponsorWidths={compact:'10rem',standard:'14rem',wide:'18rem'};
 const sponsorSpeeds={slow:24,normal:48,fast:80};
+const sponsorGapOptions={compact:'Kicsi (6 px)',normal:'Normál (12 px)',wide:'Nagy (24 px)'};
+const sponsorGaps={compact:'6px',normal:'12px',wide:'24px'};
+const sponsorFadeOptions={none:'Nincs',soft:'Finom',strong:'Széles'};
+const sponsorFades={none:'0px',soft:'24px',strong:'48px'};
 const enumValue=(value,options,fallback)=>typeof value==='string'&&Object.hasOwn(options,value)?value:fallback;
 
 export function creatorWidgetFields(field){
@@ -39,10 +43,12 @@ export function creatorWidgetFields(field){
     gamecard:[...heading('Játék neve'),description,...gameInfo,...picture('Játék képe a Médiatárból'),...cta],
     gamelist:[...heading(),description,grid,entryList('Játékok',[entryTitle('Játék neve'),description,...gameInfo,...picture('Játék képe a Médiatárból'),...link])],
     sponsor:[...heading(),description,
-      field('sponsorLayout','Szponzorsáv elrendezése','select',{options:sponsorLayoutOptions,help:'A szalagsáv csak a látogatói oldalon mozog, ha van túlcsorduló tartalom és nincs csökkentett mozgás beállítva. Kézzel mindig lapozható.'}),grid,
+      field('sponsorLayout','Szponzorsáv elrendezése','select',{options:sponsorLayoutOptions,help:'A szalagsáv csak a látogatói oldalon mozog, túlcsorduló tartalommal és engedélyezett mozgással. A szüneteltetés gomb visszavált a kézzel lapozható, valódi hivatkozásokat tartalmazó listára.'}),grid,
       field('sponsorCardWidth','Sáv kártyaszélessége','select',{options:sponsorWidthOptions,help:'A vízszintes sáv és a mozgó szalagsáv kártyáinak szélessége.'}),
       field('sponsorMotionSpeed','Sáv mozgásának sebessége','select',{options:sponsorSpeedOptions,help:'Csak az automatikusan mozgó szalagsávra vonatkozik.'}),
-      field('sponsorMotionDirection','Sáv kezdeti mozgásiránya','select',{options:sponsorDirectionOptions,help:'A sáv a lista végén visszafordul; nincs megsokszorozott szponzorhivatkozás.'}),entryList('Szponzorok',[entryTitle('Szponzor neve'),description,...picture('Logó a Médiatárból'),...link])],
+      field('sponsorMotionDirection','Sáv kezdeti mozgásiránya','select',{options:sponsorDirectionOptions,help:'Az oda-vissza mód visszafordul, a körbefutó mód zökkenőmentesen ismétlődik.'}),
+      field('sponsorMotionGap','Sáv kártyaköze','select',{options:sponsorGapOptions}),
+      field('sponsorEdgeFade','Körbefutó sáv szélső áttűnése','select',{options:sponsorFadeOptions,help:'A kizárólag mozgás közben látható, háttérszíntől független szélső halványítás.'}),entryList('Szponzorok',[entryTitle('Szponzor neve'),description,...picture('Logó a Médiatárból'),...link])],
     business:[...heading(),description,...cta],
     about:[...heading(),description,...picture('Bemutatkozó kép a Médiatárból'),...cta],
     'sanci-button':[field('text','Gomb felirata','text',{max:120}),...link,field('variant','Gomb megjelenése','select',{options:variantOptions})]
@@ -55,7 +61,7 @@ export function creatorWidgetDefaults(type){
     case 'community':return {title:'Közösség',headingLevel:'2',description:'',columns:'2',items:[]};
     case 'gamecard':return {title:'',headingLevel:'3',description:'',genre:'',platform:'',imageAssetId:'',alt:'',ctaLabel:'',href:'',target:'_self'};
     case 'gamelist':return {title:'Játékok',headingLevel:'2',description:'',columns:'3',items:[]};
-    case 'sponsor':return {title:'Szponzoraink',headingLevel:'2',description:'',columns:'4',sponsorLayout:'grid',sponsorCardWidth:'standard',sponsorMotionSpeed:'normal',sponsorMotionDirection:'left',items:[]};
+    case 'sponsor':return {title:'Szponzoraink',headingLevel:'2',description:'',columns:'4',sponsorLayout:'grid',sponsorCardWidth:'standard',sponsorMotionSpeed:'normal',sponsorMotionDirection:'left',sponsorMotionGap:'normal',sponsorEdgeFade:'none',items:[]};
     case 'business':return {title:'Üzleti kapcsolat',headingLevel:'2',description:'',ctaLabel:'Kapcsolatfelvétel',href:'',target:'_self'};
     case 'about':return {title:'Rólam',headingLevel:'2',description:'',imageAssetId:'',alt:'',ctaLabel:'',href:'',target:'_self'};
     case 'sanci-button':return {text:'Tovább',href:'',target:'_self',variant:'primary'};
@@ -84,7 +90,7 @@ export function creatorWidgetIssue(type,p,{safeHref,hasText=txt,hasAssetId=value
   if(type==='gamecard'||type==='about')return imageIssue(p)||actionIssue(p);
   if(type==='business')return actionIssue(p,true);
   if(type==='sponsor'){
-    for(const [key,options] of [['sponsorLayout',sponsorLayoutOptions],['sponsorCardWidth',sponsorWidthOptions],['sponsorMotionSpeed',sponsorSpeedOptions],['sponsorMotionDirection',sponsorDirectionOptions]]){
+    for(const [key,options] of [['sponsorLayout',sponsorLayoutOptions],['sponsorCardWidth',sponsorWidthOptions],['sponsorMotionSpeed',sponsorSpeedOptions],['sponsorMotionDirection',sponsorDirectionOptions],['sponsorMotionGap',sponsorGapOptions],['sponsorEdgeFade',sponsorFadeOptions]]){
       if(p[key]!==undefined&&(typeof p[key]!=='string'||!Object.hasOwn(options,p[key])))return issue(key,'Válassz érvényes szponzorsáv-beállítást.');
     }
   }
@@ -170,12 +176,15 @@ export function creatorWidgetHtml(node,p,{esc,safeHref,id,editor=false,device='d
     const width=sponsorWidths[enumValue(p.sponsorCardWidth,sponsorWidthOptions,'standard')];
     const speed=enumValue(p.sponsorMotionSpeed,sponsorSpeedOptions,'normal'),direction=enumValue(p.sponsorMotionDirection,sponsorDirectionOptions,'left');
     const trackId=`${id}-sponsor-track`,controls=`aria-controls="${esc(trackId)}"`;
+    const gap=sponsorGaps[enumValue(p.sponsorMotionGap,sponsorGapOptions,'normal')],fade=sponsorFades[enumValue(p.sponsorEdgeFade,sponsorFadeOptions,'none')];
+    const loop=sponsorLayout==='loop',moving=loop||sponsorLayout==='marquee';
+    const track=`<ul class="creator-sponsor-track" role="list">${rows}</ul>`;
     // One source of truth: the single native list can be scrolled with standard
     // touch, keyboard and assistive-technology controls even without script.
-    content=`<div class="creator-sponsor-strip" data-sponsor-layout="${sponsorLayout}" data-sponsor-speed="${speed}" data-sponsor-direction="${direction}"${editor?' data-sponsor-editor="1"':''} style="--creator-sponsor-card-width:${width}">
-      ${editor?'':`<div class="creator-sponsor-controls" hidden><button type="button" class="creator-sponsor-control" data-sponsor-prev ${controls} aria-label="Előző szponzorok">← Előző</button><button type="button" class="creator-sponsor-control" data-sponsor-next ${controls} aria-label="Következő szponzorok">Következő →</button>${sponsorLayout==='marquee'?`<button type="button" class="creator-sponsor-control" data-sponsor-toggle ${controls}>Automatikus görgetés szüneteltetése</button><span class="creator-sponsor-status" hidden>Csökkentett mozgás: kézi lapozás</span>`:''}</div>`}
-      <div id="${esc(trackId)}" class="creator-sponsor-viewport" role="region" aria-label="${esc((label||'Szponzorok')+' – vízszintes lista')}" tabindex="0"><ul class="creator-sponsor-track" role="list">${rows}</ul></div>
-      ${editor&&sponsorLayout==='marquee'?'<p class="creator-sponsor-preview-note">A szalag automatikus mozgása a látogatói nézetben indul.</p>':''}</div>`;
+    content=`<div class="creator-sponsor-strip" data-sponsor-layout="${sponsorLayout}" data-sponsor-speed="${speed}" data-sponsor-direction="${direction}"${editor?' data-sponsor-editor="1"':''} style="--creator-sponsor-card-width:${width};--creator-sponsor-gap:${gap};--creator-sponsor-fade:${fade}">
+      ${editor?'':`<div class="creator-sponsor-controls" hidden><button type="button" class="creator-sponsor-control" data-sponsor-prev ${controls} aria-label="Előző szponzorok">← Előző</button><button type="button" class="creator-sponsor-control" data-sponsor-next ${controls} aria-label="Következő szponzorok">Következő →</button>${moving?`<button type="button" class="creator-sponsor-control" data-sponsor-toggle ${controls}>Automatikus görgetés szüneteltetése</button><span class="creator-sponsor-status" hidden>Csökkentett mozgás: kézi lapozás</span>`:''}</div>`}
+      <div id="${esc(trackId)}" class="creator-sponsor-viewport" role="region" aria-label="${esc((label||'Szponzorok')+' – vízszintes lista')}" tabindex="0">${loop?`<div class="creator-sponsor-loop-rail">${track}</div>`:track}</div>
+      ${editor&&moving?'<p class="creator-sponsor-preview-note">A szalag automatikus mozgása a látogatói nézetben indul.</p>':''}</div>`;
   }
   return `<section class="creator-widget creator-widget-${type}"${labeled}>${disclosure}${title}${textBlock(p.description)}${content}${!rows?missing('Adj hozzá elemeket a Tartalom panelen.'):''}</section>`;
 }
@@ -270,6 +279,121 @@ function activateSponsorStrip(strip,previous){
   return {strip,dispose,state:()=>({paused,direction,position:savedPosition})};
 }
 
+// Loop mode keeps one native, focusable list. The visual repeat is made only
+// after measuring sufficient real content. It has no links, tab stops, IDs or
+// accessibility-tree content. Two equal groups plus one gap define the period;
+// a single CSS transform (not per-frame JS/layout) travels exactly that period.
+// Inspired by the inspected MIT react-fast-marquee 1.6.5 measured duration and
+// continuous groups; this is a native implementation without React/dependencies.
+function activateSponsorLoop(strip,previous){
+  const viewport=strip.querySelector('.creator-sponsor-viewport'),rail=strip.querySelector('.creator-sponsor-loop-rail'),track=rail?.querySelector('.creator-sponsor-track');
+  const controls=strip.querySelector('.creator-sponsor-controls'),prev=strip.querySelector('[data-sponsor-prev]'),next=strip.querySelector('[data-sponsor-next]');
+  const toggle=strip.querySelector('[data-sponsor-toggle]'),status=strip.querySelector('.creator-sponsor-status');
+  const doc=strip.ownerDocument,view=doc.defaultView;
+  if(!viewport||!rail||!track||!controls||!prev||!next||!toggle||!status||!view)return null;
+  const media=view.matchMedia?.('(prefers-reduced-motion: reduce)'),abort=new view.AbortController();
+  const on=(target,event,handler,options={})=>target.addEventListener(event,handler,{...options,signal:abort.signal});
+  const speed=sponsorSpeeds[enumValue(strip.dataset.sponsorSpeed,sponsorSpeedOptions,'normal')];
+  let paused=Boolean(previous?.paused),hovered=false,inView=!view.IntersectionObserver,disposed=false;
+  let overflow=0,period=0,copy=null,position=previous?.position??0,eligible=false,pointerAnchor=null;
+  const isActive=()=>strip.hasAttribute('data-sponsor-loop-active');
+  const updateControls=()=>{
+    const offset=viewport.scrollLeft,active=isActive();
+    controls.hidden=overflow<=1;
+    prev.setAttribute('aria-disabled',String(!active&&offset<1));
+    next.setAttribute('aria-disabled',String(!active&&offset>overflow-1));
+    toggle.hidden=!eligible||Boolean(media?.matches);
+    status.hidden=!media?.matches;
+    const message=paused?'Automatikus görgetés indítása':'Automatikus görgetés szüneteltetése';
+    if(toggle.textContent!==message)toggle.textContent=message;
+    if(!active&&strip.isConnected)position=offset;
+  };
+  const createRepeat=()=>{
+    const repeat=track.cloneNode(true);
+    repeat.classList.add('creator-sponsor-repeat');
+    repeat.setAttribute('aria-hidden','true');repeat.inert=true;repeat.removeAttribute('role');
+    for(const link of repeat.querySelectorAll('a')){
+      const span=doc.createElement('span');span.className=link.className;span.textContent=link.textContent;link.replaceWith(span);
+    }
+    for(const image of repeat.querySelectorAll('img'))image.alt='';
+    for(const node of repeat.querySelectorAll('[id],[tabindex]')){node.removeAttribute('id');node.removeAttribute('tabindex')}
+    return repeat;
+  };
+  const disableLoop=()=>{
+    if(isActive()){
+      // Preserve the closest position in the real list when entering manual
+      // mode (the native list has no duplicate tail to scroll into).
+      const transform=view.getComputedStyle(rail).transform;
+      try{const x=new view.DOMMatrixReadOnly(transform).m41;if(period>0&&Number.isFinite(x))position=Math.min(overflow,(((-x)%period)+period)%period)}catch{/* native offset fallback */}
+      strip.removeAttribute('data-sponsor-loop-active');
+      copy?.remove();viewport.scrollLeft=position;
+    }
+    strip.removeAttribute('data-sponsor-loop-paused');
+  };
+  const sync=()=>{
+    if(disposed)return;
+    if(!strip.isConnected){dispose();return}
+    const width=track.getBoundingClientRect().width,viewportStyle=view.getComputedStyle(viewport);
+    const innerWidth=viewport.clientWidth-(parseFloat(viewportStyle.paddingLeft)||0)-(parseFloat(viewportStyle.paddingRight)||0);
+    const gap=parseFloat(view.getComputedStyle(rail).columnGap)||0;
+    overflow=Math.max(0,width-innerWidth);
+    // Refuse to manufacture extra groups for a short/empty sponsor list. The
+    // real group must itself cover the viewport; at most 40 extra cards exist.
+    eligible=track.children.length>=2&&innerWidth>0&&overflow>1;
+    if(!eligible||paused||media?.matches){disableLoop();updateControls();return}
+    period=width+gap;
+    if(!copy)copy=createRepeat();
+    if(!copy.isConnected)rail.append(copy);
+    rail.style.setProperty('--creator-sponsor-period',`${period}px`);
+    rail.style.setProperty('--creator-sponsor-duration',`${period/speed}s`);
+    viewport.scrollLeft=0;
+    strip.setAttribute('data-sponsor-loop-active','');
+    strip.toggleAttribute('data-sponsor-loop-paused',hovered||Boolean(pointerAnchor)||viewport.contains(doc.activeElement)||!inView||doc.hidden);
+    updateControls();
+  };
+  const pause=()=>{paused=true;sync()};
+  const step=dir=>{
+    pause();
+    const width=track.firstElementChild?.getBoundingClientRect().width??viewport.clientWidth;
+    const gap=parseFloat(view.getComputedStyle(track).columnGap)||0;
+    viewport.scrollBy({left:dir*(width+gap),behavior:media?.matches?'auto':'smooth'});
+  };
+  const preferenceChanged=()=>{if(media?.matches)paused=true;sync()};
+  const resize=view.ResizeObserver?new view.ResizeObserver(sync):null;
+  const intersection=view.IntersectionObserver?new view.IntersectionObserver(entries=>{inView=entries.some(entry=>entry.isIntersecting);sync()}):null;
+  function dispose(){
+    if(disposed)return;
+    disposed=true;abort.abort();resize?.disconnect();intersection?.disconnect();media?.removeListener?.(preferenceChanged);
+    disableLoop();copy=null;
+  }
+  on(prev,'click',()=>{if(prev.getAttribute('aria-disabled')!=='true')step(-1)});
+  on(next,'click',()=>{if(next.getAttribute('aria-disabled')!=='true')step(1)});
+  on(toggle,'click',()=>{paused=!paused;sync()});
+  on(viewport,'pointerenter',event=>{if(event.pointerType==='mouse'){hovered=true;sync()}});
+  on(viewport,'pointerleave',()=>{hovered=false;sync()});
+  // Clicking a real link first freezes (hover) rather than shifting its target.
+  // Touch or native scroll interaction switches to a fully operable real list.
+  on(viewport,'pointerdown',event=>{
+    pointerAnchor=event.target.closest?.('a')||null;
+    if(pointerAnchor)sync();else pause();
+  },{passive:true});
+  const endPointer=()=>{if(pointerAnchor){pointerAnchor=null;sync()}};
+  on(view,'pointerup',endPointer,{passive:true});on(view,'pointercancel',endPointer,{passive:true});
+  on(viewport,'wheel',pause,{passive:true});
+  on(viewport,'focusin',event=>{
+    if(event.target===pointerAnchor){sync();return}
+    pause();
+    if(track.contains(event.target))event.target.scrollIntoView({block:'nearest',inline:'nearest'});
+  });
+  on(viewport,'focusout',()=>view.queueMicrotask(sync));
+  on(viewport,'scroll',()=>{if(!isActive())updateControls()},{passive:true});
+  on(doc,'visibilitychange',sync);on(view,'resize',sync,{passive:true});
+  if(media?.addEventListener)on(media,'change',preferenceChanged);else media?.addListener?.(preferenceChanged);
+  resize?.observe(viewport);resize?.observe(track);intersection?.observe(strip);
+  viewport.scrollLeft=position;sync();
+  return {strip,dispose,state:()=>({paused,position})};
+}
+
 /** Called after each visitor render (including breakpoint transitions). Existing
  * controllers are retained, detached controllers cleaned up, and explicit
  * visitor pause state persists when a widget's DOM is replaced. Editor canvases
@@ -282,7 +406,7 @@ export function activateCreatorWidgets(root){
     const before=previous.get(id);
     if(before?.strip===strip){current.set(id,before);continue}
     const state=before?.state();before?.dispose();
-    const controller=activateSponsorStrip(strip,state);if(controller)current.set(id,controller);
+    const controller=(strip.dataset.sponsorLayout==='loop'?activateSponsorLoop:activateSponsorStrip)(strip,state);if(controller)current.set(id,controller);
   }
   for(const [id,controller] of previous)if(current.get(id)!==controller)controller.dispose();
   sponsorRoots.set(root,current);

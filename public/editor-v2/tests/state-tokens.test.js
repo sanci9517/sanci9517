@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDocument} from '../core/schema.js?v=20261202-editor-advanced-v1';
-import {createEditorState,activePage} from '../core/state.js?v=20261205-motion-components-v1';
-import {execute} from '../core/commands.js?v=20261205-motion-components-v1';
+import {createEditorState,activePage} from '../core/state.js?v=20261205-studio-tools-v1';
+import {execute} from '../core/commands.js?v=20261205-studio-tools-v1';
 import {defaultTokens,normalizeTokens,tokenReference,parseTokenReference,compatibleTokens} from '../core/design-tokens.js';
-import {normalizeInspectorValue} from '../core/property-values.js?v=20261205-motion-components-v1';
-import {getProperty} from '../core/property-registry.js?v=20261205-motion-components-v1';
-import {STATE_PROPERTY_IDS,listStateProperties,normalizeStatePatch,buildStateStyles,hasStateStyles} from '../core/state-styles.js?v=20261205-motion-components-v1';
-import {assertValidEditorDocument} from '../core/validation.js?v=20261205-motion-components-v1';
+import {normalizeInspectorValue} from '../core/property-values.js?v=20261205-studio-tools-v1';
+import {getProperty} from '../core/property-registry.js?v=20261205-studio-tools-v1';
+import {STATE_PROPERTY_IDS,listStateProperties,normalizeStatePatch,buildStateStyles,hasStateStyles} from '../core/state-styles.js?v=20261205-studio-tools-v1';
+import {assertValidEditorDocument} from '../core/validation.js?v=20261205-studio-tools-v1';
 
 test('token bindings are canonical, compatible with the target field and cannot introduce cycles or scripts',()=>{
   assert.equal(parseTokenReference(tokenReference('colors.primary')),'colors.primary');

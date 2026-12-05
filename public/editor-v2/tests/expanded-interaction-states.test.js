@@ -1,0 +1,81 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createDocument} from '../core/schema.js?v=20261203-editor-pro-authoring-v1';
+import {createEditorState,activePage} from '../core/state.js?v=20261205-studio-tools-v1';
+import {execute} from '../core/commands.js?v=20261205-studio-tools-v1';
+import {STATE_IDS,listNodeStates,normalizeStatePatch,buildStateStyles,hasStateStyles,validateStateStyles} from '../core/state-styles.js?v=20261205-studio-tools-v1';
+import {assertValidEditorDocument} from '../core/validation.js?v=20261205-studio-tools-v1';
+import {createNodeClipboard} from '../core/node-clipboard.js?v=20261203-editor-save-workspace-v1';
+import {captureEditorBlock} from '../core/editor-blocks.js?v=20261205-studio-tools-v1';
+import {validateLibrarySnapshot} from '../core/component-instances.js?v=20261205-studio-tools-v1';
+
+const baseline=['hover','focus-visible'];
+const authored=(type,props={})=>({type,props,metadata:{contentVersion:1}});
+const make=()=>{const doc=createDocument();doc.siteId='state-test-site';return createEditorState(doc)};
+function add(state,type,props={},extra={}){execute(state,{type:'element.add',payload:{type,authored:true,parentId:activePage(state).rootId,props,...extra}});return state.selection.primaryId}
+function style(state,nodeId,mode,device,patch){execute(state,{type:'states.set',payload:{nodeId,state:mode,device,patch}})}
+
+test('new state choices follow native element semantics, not an arbitrary focusable wrapper',()=>{
+  assert.deepEqual(STATE_IDS,['expanded','hover','active','focus-visible']);
+  for(const type of ['root','text','heading','image','form','tabs','carousel','card','section','checkbox','radio','input','modal','dropdown'])assert.deepEqual(listNodeStates({type}),baseline,type);
+  assert.deepEqual(listNodeStates(authored('button')), [...baseline,'active']);
+  assert.deepEqual(listNodeStates(authored('link',{href:''})),baseline);
+  assert.deepEqual(listNodeStates(authored('link',{href:'https://example.test/'})),[...baseline,'active']);
+  assert.deepEqual(listNodeStates(authored('link',{href:'javascript:alert(1)'})),baseline);
+  assert.deepEqual(listNodeStates({type:'button',props:{url:'#target'}}),[...baseline,'active']);
+  assert.deepEqual(listNodeStates({type:'button'}),baseline);
+  assert.deepEqual(listNodeStates({...authored('button'),accessibility:{decorative:true}}),baseline);
+  for(const type of ['accordion','dropdown','modal'])assert.deepEqual(listNodeStates(authored(type)),[...baseline,'expanded']);
+  assert.deepEqual(listNodeStates({type:'accordion',props:{contentModel:{version:1}}}),[...baseline,'expanded']);
+  for(const [node,mode] of [[authored('text'),'active'],[authored('button'),'expanded'],[authored('form'),'checked'],[authored('button'),'disabled'],[authored('link'),'active']])assert.throws(()=>normalizeStatePatch(node,mode,'desktop',{color:'#123456'}),/Érvénytelen állapot/);
+});
+
+test('active and expanded use strictly typed responsive state styles, and malformed states never render',()=>{
+  const state=make(),button=add(state,'button',{text:'Action'}),accordion=add(state,'accordion');
+  style(state,button,'active','desktop',{backgroundColor:'#123456',scale:'0.95'});
+  style(state,button,'active','tablet',{backgroundColor:'#654321'});
+  style(state,accordion,'expanded','desktop',{backgroundColor:'#345678',borderRadius:'14px'});
+  style(state,accordion,'expanded','tablet',{backgroundColor:'#654789'});
+  const page=()=>activePage(state),btn=()=>page().nodes[button],acc=()=>page().nodes[accordion];
+  const css=buildStateStyles(page(),'mobile');
+  assert.match(css,/:where\(button:not\(:disabled\),a\[href\]\):active/);
+  assert.match(css,/:has\(> :where\(\.creator-accordion\) > :where\(details\)\[open\]/);
+  assert.match(css,/\[data-editor-state="active"\]/);assert.match(css,/\[data-editor-state="expanded"\]/);
+  assert.match(css,/background-color:#654321!important/);assert.match(css,/background-color:#654789!important/);
+  assert.match(css,/@media \(prefers-reduced-motion: no-preference\).*scale:0.95!important/);
+  style(state,accordion,'expanded','tablet',{backgroundColor:undefined});assert.match(buildStateStyles(page(),'mobile'),/background-color:#345678!important/);
+  execute(state,{type:'history.undo'});assert.equal(acc().states.expanded.tablet.backgroundColor,'#654789');
+  execute(state,{type:'history.redo'});assert.equal(acc().states.expanded.tablet.backgroundColor,undefined);
+  for(const [node,mode] of [[btn(),'active'],[acc(),'expanded']]){
+    const id=node.id;assert.equal(hasStateStyles(node,mode,'mobile'),true);
+    for(const malformed of [{desktop:{color:'red;display:none'}},{desktop:['#fff']},{desktop:{width:'0px'}},{color:'#fff'},{custom:{color:'#fff'}},null]){
+      const clone=structuredClone(node);clone.states[mode]=malformed;assert.throws(()=>validateStateStyles(clone));
+      assert.equal(buildStateStyles({nodes:{[id]:clone}},'desktop'),'');
+    }
+  }
+  const arbitrary={...btn(),type:'text'};assert.throws(()=>validateStateStyles(arbitrary));assert.equal(buildStateStyles({nodes:{[button]:arbitrary}},'desktop'),'');
+  assert.doesNotThrow(()=>assertValidEditorDocument(state.document));
+});
+
+test('link edits can preserve dormant active data without ever styling an inert div',()=>{
+  const state=make(),link=add(state,'link',{text:'Link',href:'/p/test'});style(state,link,'active','desktop',{color:'#aabbcc'});
+  const get=()=>activePage(state).nodes[link];
+  execute(state,{type:'element.update',payload:{nodeId:link,patch:{props:{...get().props,href:''}}}});
+  assert.equal(get().states.active.desktop.color,'#aabbcc');assert.deepEqual(listNodeStates(get()),baseline);
+  assert.equal(buildStateStyles(activePage(state),'desktop'),'');assert.equal(hasStateStyles(get(),'active'),false);
+  execute(state,{type:'element.update',payload:{nodeId:link,patch:{props:{...get().props,href:'/p/test'}}}});
+  assert.equal(hasStateStyles(get(),'active'),true);assert.match(buildStateStyles(activePage(state),'desktop'),/color:#aabbcc!important/);
+});
+
+test('subtree duplicate, clipboard and canonical component snapshots retain new state styles without copying runtime flags',()=>{
+  const state=make(),section=add(state,'section'),button=add(state,'button',{text:'Copy me'},{parentId:section}),accordion=add(state,'accordion',{}, {parentId:section});
+  style(state,button,'active','tablet',{backgroundColor:'#253648',scale:'0.95'});style(state,accordion,'expanded','desktop',{backgroundColor:'#345678'});
+  const page=()=>activePage(state),original=()=>[page().nodes[button].states,page().nodes[accordion].states];
+  const clip=createNodeClipboard(page(),[section],{siteId:state.document.siteId});
+  const verify=copyId=>{const [btn,acc]=page().nodes[copyId].children.map(id=>page().nodes[id]);assert.notEqual(btn.id,button);assert.notEqual(acc.id,accordion);assert.deepEqual([btn.states,acc.states],original());assert.equal(btn.metadata.stateVersion,1);assert.equal(acc.metadata.stateVersion,1)};
+  execute(state,{type:'element.duplicate',payload:{nodeId:section}});verify(state.selection.primaryId);
+  execute(state,{type:'element.paste',payload:{clipboard:clip,parentId:page().rootId}});verify(state.selection.primaryId);
+  const snapshot=captureEditorBlock(state.document,section);
+  const canonical=validateLibrarySnapshot(snapshot,state.document.siteId);assert.deepEqual(canonical.clipboard.nodes[button].states,original()[0]);assert.deepEqual(canonical.clipboard.nodes[accordion].states,original()[1]);
+  assert.doesNotThrow(()=>assertValidEditorDocument(state.document));
+});

@@ -1,0 +1,107 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile} from 'node:fs/promises';
+import {resolve,extname} from 'node:path';
+import {chromium} from 'playwright';
+import {createPage,createNode} from '../../public/editor-v2/core/schema.js';
+
+const publicRoot=resolve(import.meta.dirname,'../../public');
+
+test('real Chromium design-check panel announces counts, filters, keyboard jumps, refreshes the live draft and ignores stale pages',async t=>{
+  const model=createPage();
+  const add=(type,props={},extra={})=>{
+    const node=createNode(type,{parentId:model.rootId,props,...extra});model.nodes[node.id]=node;model.nodes[model.rootId].children.push(node.id);return node;
+  };
+  const image=add('image',{src:'https://example.test/a.png'},{metadata:{contentVersion:1},name:'Kép <img src=x onerror=alert(1)>'});
+  const link=add('link',{text:'Target',href:'#missing'},{metadata:{contentVersion:1},name:'Hivatkozás'});
+  add('heading',{text:'H1',level:'1'},{metadata:{contentVersion:1}});
+  add('text',{text:'Hidden'},{visibility:{desktop:true,tablet:true,mobile:false}});
+  const unexpectedRequests=[];
+  const server=createServer(async(req,res)=>{
+    const path=new URL(req.url,'http://localhost').pathname;
+    if(path==='/'){res.setHeader('content-type','text/html');return res.end('<!doctype html><html lang="hu"><head><title>Audit test</title></head><body><main id="host"></main></body></html>')}
+    if(path==='/favicon.ico')return res.writeHead(204).end();
+    const file=resolve(publicRoot,'.'+path);
+    if(req.method!=='GET'||!file.startsWith(publicRoot+'/editor-v2/')||extname(file)!=='.js'){
+      unexpectedRequests.push([req.method,path]);return res.writeHead(403).end();
+    }
+    try{res.setHeader('content-type','text/javascript');res.end(await readFile(file))}catch{res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  let browser;
+  t.after(async()=>{await browser?.close();server.closeAllConnections();await new Promise(done=>server.close(done))});
+  browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(process.env.CI?undefined:'/usr/bin/chromium'),args:['--no-sandbox']});
+  const page=await browser.newPage();const errors=[];const outsideRequests=[];
+  const base=`http://127.0.0.1:${server.address().port}`;
+  page.on('pageerror',error=>errors.push(error.message));
+  page.on('request',request=>{if(!request.url().startsWith(base))outsideRequests.push(request.url())});
+  await page.goto(base);
+  await page.evaluate(async model=>{
+    const {createDesignAuditPanel}=await import('/editor-v2/ui/design-audit.js');
+    window.model=model;window.jumps=[];window.modelBefore=JSON.stringify(model);
+    window.panel=createDesignAuditPanel({getPage:()=>window.model,onJump:(id,issue)=>{window.jumps.push([id,issue.code]);return true}});
+    document.querySelector('#host').append(window.panel.element);window.panel.refresh();
+  },model);
+  const status=page.getByRole('status');
+  assert.match(await status.textContent(),/4 réteg ellenőrizve\. 1 hiba, 1 figyelmeztetés, 1 tájékoztatás/);
+  const list=page.getByRole('list',{name:'Oldalellenőrzési találatok'});
+  assert.equal(await list.getByRole('listitem').count(),3);
+  assert.equal(await list.locator('img').count(),0,'node names must be inserted as text');
+  assert.ok((await list.textContent()).includes('Kép <img src=x onerror=alert(1)>'));
+  await page.getByLabel('Súlyosság').selectOption('warning');
+  assert.equal(await list.getByRole('listitem').count(),1);
+  const jump=page.getByRole('button',{name:'Ugrás az elemhez: Hivatkozás'});await jump.focus();await page.keyboard.press('Enter');
+  assert.deepEqual(await page.evaluate(()=>window.jumps),[[link.id,'missing-anchor']]);
+  assert.equal(await page.evaluate(()=>JSON.stringify(window.model)),await page.evaluate(()=>window.modelBefore));
+  await page.getByLabel('Súlyosság').selectOption('error');
+  assert.equal(await list.getByRole('listitem').count(),1);
+  await page.evaluate(id=>{window.model.nodes[id].props.alt='Képleírás'},image.id);
+  await page.getByRole('button',{name:'Újraellenőrzés'}).click();
+  assert.match(await status.textContent(),/0 hiba, 1 figyelmeztetés/);assert.equal(await list.getByRole('listitem').count(),0);
+  await page.getByLabel('Súlyosság').selectOption('warning');
+  // Simulate switching pages before the previous result gets clicked. It must
+  // not select a reused node ID from another page.
+  await page.evaluate(()=>{window.model={...window.model,id:'other-page'}});
+  await page.getByRole('button',{name:'Ugrás az elemhez: Hivatkozás'}).click();
+  assert.match(await status.textContent(),/nem érhető el/);assert.equal((await page.evaluate(()=>window.jumps)).length,1);
+  assert.deepEqual(unexpectedRequests,[]);assert.deepEqual(outsideRequests,[]);assert.deepEqual(errors,[]);
+});
+
+test('actual Visual Editor audit opens from the action palette and jumps to a draft layer without writing',async t=>{
+  const model=createPage();
+  const link=createNode('link',{name:'Broken target',parentId:model.rootId,props:{text:'Target',href:'#missing'},metadata:{contentVersion:1}});
+  model.nodes[link.id]=link;model.nodes[model.rootId].children.push(link.id);
+  const documentModel={type:'sanci-page-document',schemaVersion:1,siteId:'site',activePageId:model.id,revision:1,pages:{[model.id]:model}};
+  const writes=[];
+  const server=createServer(async(req,res)=>{
+    const path=new URL(req.url,'http://localhost').pathname;
+    const json=data=>{res.setHeader('content-type','application/json');return res.end(JSON.stringify(data))};
+    if(req.method!=='GET')writes.push([req.method,path]);
+    if(path==='/api/admin/editor')return json({ok:true,data:{page:{id:model.id,document:documentModel,publishedRevisionId:'existing'},revisions:[{id:'revision-1',version:1}]}});
+    if(path==='/api/admin/pages')return json({ok:true,data:[{id:model.id,slug:'audit',title:'Audit',revision:1,isPublished:true}]});
+    if(path.startsWith('/api/'))return json({ok:true,data:{}});
+    const file=resolve(publicRoot,'.'+path);
+    if(!file.startsWith(publicRoot+'/'))return res.writeHead(403).end();
+    try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');res.end(await readFile(file))}catch{res.writeHead(404).end()}
+  });
+  await new Promise(done=>server.listen(0,'127.0.0.1',done));
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(process.env.CI?undefined:'/usr/bin/chromium'),args:['--no-sandbox']});
+  t.after(async()=>{await browser.close();server.closeAllConnections();await new Promise(done=>server.close(done))});
+  const page=await browser.newPage({viewport:{width:1440,height:900}});
+  page.setDefaultTimeout(10000);const errors=[];page.on('pageerror',error=>errors.push(error.message));
+  await page.goto('http://127.0.0.1:'+server.address().port+'/editor-v2/index.html');
+  const node=page.locator('.node[data-node-id="'+link.id+'"]');await node.waitFor({state:'attached'});
+  await page.keyboard.press('Control+k');
+  await page.locator('#commandPaletteSearch').fill('Oldalellenőrzés');
+  await page.keyboard.press('Enter');
+  const dialog=page.locator('#designAuditDialog');
+  await dialog.waitFor({state:'visible'});
+  assert.match(await dialog.locator('#designAuditStatus').textContent(),/1 figyelmeztetés/);
+  await dialog.getByRole('button',{name:'Ugrás az elemhez: Broken target'}).click();
+  await dialog.waitFor({state:'hidden'});
+  await node.waitFor({state:'attached'});
+  assert.ok(await node.evaluate(el=>el.classList.contains('selected')));
+  assert.deepEqual(writes.filter(([,path])=>path==='/api/admin/editor'||path==='/api/admin/pages'),[]);
+  assert.deepEqual(errors,[]);
+});

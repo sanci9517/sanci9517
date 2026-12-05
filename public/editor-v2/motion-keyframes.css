@@ -1,0 +1,21 @@
+/* Custom typed WAAPI motion and CSS-preset entry are mutually exclusive. */
+.visual-editor-node[data-motion-keyframes="1"], .creator-node[data-motion-keyframes="1"], .node[data-motion-keyframes="1"] {animation-name:none!important}
+.motion-keyframes-inspector {display:grid;gap:8px;min-width:0;padding:10px 0;border-top:1px solid var(--border, rgb(140 140 140 / .25));}
+.motion-keyframes-inspector h3 {font-size:13px;margin:0;}
+.motion-keyframes-inspector p {margin:0;overflow-wrap:anywhere;}
+.motion-keyframes-source,.motion-keyframes-status {font-size:11px;}
+.motion-keyframes-actions,.motion-keyframes-frame-heading {display:flex;flex-wrap:wrap;gap:6px;align-items:center;}
+.motion-keyframes-actions button {max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+.motion-keyframes-body,.motion-keyframes-timing {display:grid;gap:8px;min-width:0;}
+.motion-keyframes-timing,.motion-keyframes-tracks {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
+.motion-keyframes-field {display:grid;gap:2px;min-width:0;align-content:start;font-size:11px;}
+.motion-keyframes-field input,.motion-keyframes-field select {width:100%;min-width:0;box-sizing:border-box;font:inherit;}
+.motion-keyframes-timeline {padding:8px 7px 0;min-width:0;}
+.motion-keyframes-strip {position:relative;height:3px;background:currentColor;opacity:.8;margin:2px 0 6px;}
+.motion-keyframes-marker {position:absolute;top:50%;width:7px;height:7px;border-radius:1px;background:currentColor;transform:translate(-50%,-50%) rotate(45deg);}
+.motion-keyframes-scale {display:flex;justify-content:space-between;font-size:10px;}
+.motion-keyframes-frames {display:grid;gap:8px;list-style:none;padding:0;margin:0;}
+.motion-keyframes-frame {display:grid;gap:6px;min-width:0;padding:7px;border:1px solid var(--border, rgb(140 140 140 / .25));border-radius:5px;}
+.motion-keyframes-frame-heading strong {flex:1 1 80px;font-size:11px;}
+.motion-keyframes-frame-heading .motion-keyframes-field {flex:0 1 68px;}
+.motion-keyframes-frame-heading button {flex:0 1 auto;}

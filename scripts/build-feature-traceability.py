@@ -227,6 +227,22 @@ for requirement in ['INT-003','INT-004','INT-005','INT-006','INT-007','INT-012',
 # INT-011 owns live channel-management and stream markers; INT-012 owns VOD and clip metadata/actions.
 EXACT_SOURCES['INT-011'] = list(dict.fromkeys(SOURCES['INT'] + SOCIAL_INTEGRATION_SOURCES))
 EXACT_TESTS['INT-011'] = SOCIAL_INTEGRATION_TESTS
+# 2026-12-05 Brand Studio partial source; existing capability IDs only.
+add_editor_scope(['EDT-039','EDT-040','EDT-034'],
+    ['public/editor-v2/core/motion-keyframes.js','public/editor-v2/ui/motion-keyframes.js','public/editor-v2/motion-keyframes.css','public/editor-v2/core/state-styles.js','src/core/editor-validation.ts'],
+    ['public/editor-v2/tests/motion-keyframes.test.js','tests/browser/editor-motion-keyframes.test.js','public/editor-v2/tests/expanded-interaction-states.test.js','tests/browser/editor-expanded-interaction-states.test.js','tests/editor-motion-state-validation.test.js'])
+add_editor_scope(['EDT-021','EDT-024','EDT-025','EDT-026','EDT-038'],
+    ['public/editor-v2/core/property-registry.js','public/editor-v2/core/property-values.js','public/editor-v2/core/canvas-engine.js','public/editor-v2/core/style-snapshot.js','public/editor-v2/ui/property-controls.js'],
+    ['public/editor-v2/tests/fluid-design.test.js','tests/browser/editor-fluid-design.test.js'])
+add_editor_scope(['EDT-015','EDT-038','EDT-041','DSN-015'],
+    ['public/editor-v2/core/component-instances.js','public/editor-v2/ui/component-library.js','public/editor-v2/core/commands.js'],
+    ['public/editor-v2/tests/component-instances.test.js','tests/browser/editor-component-library.test.js'])
+add_editor_scope(['EDT-015','EDT-018','EDT-040'],
+    ['public/editor-v2/core/authored-creator-widgets.js','public/editor-v2/creator-widgets.css'],
+    ['public/editor-v2/tests/creator-widgets.test.js','tests/browser/editor-creator-widgets.test.js'])
+add_editor_scope(['EDT-037','EDT-042'],
+    ['public/editor-v2/core/design-audit.js','public/editor-v2/ui/design-audit.js','public/editor-v2/design-audit.css','public/editor-v2/ui/action-catalog.js','public/editor-v2/ui/command-palette.js'],
+    ['public/editor-v2/tests/design-audit.test.js','tests/browser/editor-design-audit.test.js'])
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():

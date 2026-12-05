@@ -1,10 +1,11 @@
 import {parseInspectorGradient,formatInspectorGradient,MAX_GRADIENT_STOPS} from '../core/background-gradient.js?v=20261203-editor-pro-authoring-v1';
 import {
   normalizeInspectorValue, getInspectorValueContract, INSPECTOR_FONTS, INSPECTOR_SHADOWS, INSPECTOR_SHADOW_BOUNDS,
-  parseInspectorShadows, formatInspectorShadows, MAX_INSPECTOR_SHADOW_LAYERS, inspectorColorChannels, inspectorColorWithAlpha
-} from '../core/property-values.js?v=20261205-motion-components-v1';
+  parseInspectorShadows, formatInspectorShadows, MAX_INSPECTOR_SHADOW_LAYERS, inspectorColorChannels, inspectorColorWithAlpha,
+  parseInspectorFluidDimension,formatInspectorFluidDimension,fluidDimensionLimit
+} from '../core/property-values.js?v=20261205-studio-tools-v1';
 import {TOKEN_SPECS,compatibleTokens,parseTokenReference,tokenReference,tokenValue,defaultTokens} from '../core/design-tokens.js';
-import {IMAGE_MIMES,mediaAssetPicker} from './element-content-controls.js?v=20261205-motion-components-v1';
+import {IMAGE_MIMES,mediaAssetPicker} from './element-content-controls.js?v=20261205-studio-tools-v1';
 
 // Scoped to a synchronous property callback/render only; never persists a
 // selected layer between pages, sessions, users, or unrelated Inspector views.
@@ -433,7 +434,8 @@ export function renderPropertyInput(property, label, current, onChange, {
     const controls=document.createElement('div');controls.className='dimension-controls';
     const contract=getInspectorValueContract(property);
     const match=String(current??'').trim().match(/^(-?(?:\d+(?:\.\d*)?|\.\d+))([a-z%]*)$/i);
-    const special=String(current??'').trim()==='auto'&&property.units?.includes('auto');
+    const keywords=[...(property.units?.includes('auto')?['auto']:[]),...(contract.intrinsicKeywords||[])];
+    const special=keywords.includes(String(current??'').trim());
     const number=associateValidation(document.createElement('input'));number.type='number';number.inputMode='decimal';
     number.step=String(contract.step??'any');
     if(Number.isFinite(contract.min))number.min=String(contract.min);
@@ -443,7 +445,8 @@ export function renderPropertyInput(property, label, current, onChange, {
     const unit=associateValidation(document.createElement('select'));unit.setAttribute('aria-label',label+' mértékegysége');
     const blank=document.createElement('option');blank.value='';blank.textContent='Egység';unit.append(blank);
     for(const choice of property.units||[]){if(choice==='0')continue;const option=document.createElement('option');option.value=choice;option.textContent=choice==='auto'?'Auto':choice;unit.append(option)}
-    if(special)unit.value='auto';
+    for(const choice of contract.intrinsicKeywords||[]){const option=document.createElement('option');option.value=choice;option.textContent=({'min-content':'Min. tartalom','max-content':'Max. tartalom','fit-content':'Tartalomhoz igazítás',none:'Nincs korlát'})[choice];unit.append(option);}
+    if(special)unit.value=String(current).trim();
     else if(match){const selected=match[2]||'px';if([...unit.options].some(option=>option.value===selected))unit.value=selected;else unit.value=''}
     else unit.value=(property.units||[]).find(choice=>choice!=='auto'&&choice!=='0')||'';
     const currentText=typeof current==='string'||typeof current==='number'?String(current):'';
@@ -452,13 +455,13 @@ export function renderPropertyInput(property, label, current, onChange, {
     }}
     number.disabled=special;
     unit.onchange=()=>{
-      number.disabled=unit.value==='auto';
-      if(unit.value==='auto'){number.value='';save('auto');}
+      number.disabled=keywords.includes(unit.value);
+      if(keywords.includes(unit.value)){number.value='';save(unit.value);}
       else if(number.value){if(unit.value)save(number.value+unit.value);else reportFailure('Válassz mértékegységet.');}
       // Unit-only edits on an unfilled field are preparatory; no model write.
     };
     number.onchange=()=>{
-      if(unit.value==='auto')return;
+      if(keywords.includes(unit.value))return;
       if(!number.value){reportFailure('A méret nem lehet üres; az örökléshez használd a visszaállítást.');return;}
       if(!unit.value){reportFailure('Válassz mértékegységet.');return;}
       save(number.value+unit.value);
@@ -467,6 +470,57 @@ export function renderPropertyInput(property, label, current, onChange, {
     controls.append(number,unit);wrap.append(controls);
     const note=document.createElement('small');note.className='property-unit-hint';
     note.textContent='Az egység módosítása megváltoztathatja a tényleges méretet.';wrap.append(note);
+    if(contract.fluidFunctions){
+      const details=document.createElement('details');details.className='typed-fluid-controls';
+      const summary=document.createElement('summary');summary.textContent='Folyékony méret (clamp / min / max)';details.append(summary);
+      const explanation=document.createElement('small');explanation.className='content-field-help';explanation.textContent='A méret automatikusan alkalmazkodik. A clamp minimuma és maximuma azonos egységű legyen. A vw a nézet szélességének 1%-a; a betűmérethez rem alapot és korlátokat javaslunk.';details.append(explanation);
+      const modeBar=document.createElement('div');modeBar.className='property-presets';modeBar.setAttribute('role','group');modeBar.setAttribute('aria-label',label+' folyékony mód');details.append(modeBar);
+      const fields=document.createElement('div');details.append(fields);
+      const active=parseInspectorFluidDimension(property,currentText);
+      const defaultFormula=mode=>{
+        const font=property.key==='fontSize',spacing=['gap','rowGap','columnGap'].includes(property.key);
+        if(mode==='clamp')return {mode,terms:font?[{number:1,unit:'rem'},{number:.9,unit:'rem',viewport:.4},{number:2,unit:'rem'}]:spacing?[{number:8,unit:'px'},{number:2,unit:'vw'},{number:32,unit:'px'}]:[{number:120,unit:'px'},{number:50,unit:'vw'},{number:800,unit:'px'}]};
+        return {mode,terms:font?[{number:1.5,unit:'rem'},{number:4,unit:'vw'}]:spacing?[{number:24,unit:'px'},{number:4,unit:'vw'}]:[{number:480,unit:'px'},{number:90,unit:'vw'}]};
+      };
+      const makeButton=(caption,handler)=>{const button=document.createElement('button');button.type='button';button.className='property-preset';button.textContent=caption;button.onclick=handler;return button;};
+      const buttons=new Map();let mode=null;
+      const clearValidation=()=>{error.textContent='';for(const control of validationControls)control.setAttribute('aria-invalid','false');};
+      function editFormula(formula){
+        clearValidation();mode=formula.mode;fields.replaceChildren();
+        for(const [key,button] of buttons)button.setAttribute('aria-pressed',String(key===mode));
+        const rows=[];let viewportInput=null,viewportToggle=null;
+        const names=mode==='clamp'?['Minimum','Köztes méret','Maximum']:['Első méret','Második méret'];
+        for(const [index,term] of formula.terms.entries()){
+          const caption=document.createElement('label');caption.className='typed-box-side';caption.textContent=names[index];
+          const row=document.createElement('div');row.className='typed-box-controls';
+          const n=associateValidation(document.createElement('input'));n.type='number';n.inputMode='decimal';n.min='0';n.step='.0001';n.value=String(term.number);n.dataset.fluidNumber=String(index);n.setAttribute('aria-label',label+' – '+names[index]+' értéke');
+          const u=associateValidation(document.createElement('select'));u.dataset.fluidUnit=String(index);u.setAttribute('aria-label',label+' – '+names[index]+' egysége');
+          for(const unit of contract.fluidUnits){const op=document.createElement('option');op.value=unit;op.textContent=unit;u.append(op);}
+          u.value=term.unit;n.max=String(fluidDimensionLimit(property,u.value));u.onchange=()=>{n.max=String(fluidDimensionLimit(property,u.value));};
+          row.append(n,u);caption.append(row);fields.append(caption);rows.push({n,u});
+          if(mode==='clamp'&&index===1&&contract.fluidUnits.includes('vw')){
+            const toggleLabel=document.createElement('label');toggleLabel.className='typed-box-side';toggleLabel.textContent='Köztes méret: alap + képernyőarány';
+            viewportToggle=associateValidation(document.createElement('input'));viewportToggle.type='checkbox';viewportToggle.checked=term.viewport!==undefined;viewportToggle.dataset.fluidViewportToggle='true';viewportToggle.setAttribute('aria-required','false');viewportToggle.setAttribute('aria-label',label+' – alap és képernyőarány összeadása');toggleLabel.prepend(viewportToggle);fields.append(toggleLabel);
+            const vpLabel=document.createElement('label');vpLabel.className='typed-box-side';vpLabel.textContent='Hozzáadott képernyőarány (vw)';
+            viewportInput=associateValidation(document.createElement('input'));viewportInput.type='number';viewportInput.min='0';viewportInput.max=String(fluidDimensionLimit(property,'vw'));viewportInput.step='.0001';viewportInput.value=String(term.viewport??2);viewportInput.dataset.fluidViewport='true';viewportInput.setAttribute('aria-label',label+' – hozzáadott képernyőarány');vpLabel.append(viewportInput);fields.append(vpLabel);
+            const sync=()=>{vpLabel.hidden=!viewportToggle.checked;viewportInput.disabled=!viewportToggle.checked;};viewportToggle.onchange=sync;sync();
+          }
+        }
+        const actions=document.createElement('div');actions.className='property-presets';
+        const apply=makeButton('Folyékony méret alkalmazása',()=>{
+          const terms=rows.map(({n,u},index)=>({number:n.value,unit:u.value,...(index===1&&viewportToggle?.checked?{viewport:viewportInput.value}:{})}));
+          try{save(formatInspectorFluidDimension(property,{mode,terms}),{separateHistory:true});}catch(e){reportFailure(e instanceof Error?e.message:'Érvénytelen folyékony méret');}
+        });apply.dataset.fluidApply='true';
+        const cancel=makeButton('Mégse',()=>{clearValidation();fields.replaceChildren();mode=null;details.open=false;for(const button of buttons.values())button.setAttribute('aria-pressed','false');});
+        actions.append(apply,cancel);fields.append(actions);
+      }
+      for(const [mode,caption] of [['clamp','Korlátozott · clamp'],['min','Kisebbik · min'],['max','Nagyobbik · max']]){
+        const button=makeButton(caption,()=>editFormula(active?.mode===mode?active:defaultFormula(mode)));button.dataset.fluidMode=mode;button.setAttribute('aria-pressed','false');buttons.set(mode,button);modeBar.append(button);
+      }
+      if(active){number.placeholder='Folyékony méret';details.open=true;editFormula(active);}
+      wrap.append(details);
+    }
+
   } else {
     const contract=getInspectorValueContract(property);
     if(contract.multiline){
@@ -524,7 +578,7 @@ export function renderPropertyInput(property, label, current, onChange, {
   }
   if(tokenPicker)wrap.append(tokenPicker);
   wrap.append(error);
-  if(binding)for(const input of wrap.querySelectorAll('input,select:not(.property-token-picker),textarea,.property-presets button,.typed-shadow-controls button,.typed-gradient-controls button'))input.disabled=true;
+  if(binding)for(const input of wrap.querySelectorAll('input,select:not(.property-token-picker),textarea,.property-presets button,.typed-shadow-controls button,.typed-gradient-controls button,.typed-fluid-controls button'))input.disabled=true;
   // A locked node is read-only, including presets and token bindings. Keep the
   // explanation toggle available so its settings remain understandable.
   if(property.disabled)for(const control of wrap.querySelectorAll('input,select,textarea,button:not(.property-info-toggle)'))control.disabled=true;

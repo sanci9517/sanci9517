@@ -1,6 +1,7 @@
-import {getProperty} from './property-registry.js?v=20261205-motion-components-v1';
-import {normalizeInspectorValue} from './property-values.js?v=20261205-motion-components-v1';
+import {getProperty} from './property-registry.js?v=20261205-studio-tools-v1';
+import {normalizeInspectorValue} from './property-values.js?v=20261205-studio-tools-v1';
 import {resolveResponsiveValue,normalizeResponsive} from './responsive.js?v=20261203-editor-components-responsive-v2';
+import {validatedLinkHref} from './richtext-links.js?v=20261203-editor-pro-authoring-v1';
 
 // State styles reuse the Inspector's typed value contracts. Only these visual
 // properties are admitted: no layout/visibility/asset/HTML/URL changes. Keep
@@ -15,7 +16,33 @@ export const STATE_PROPERTY_IDS=Object.freeze([
   'transform.origin','transform.translate'
 ]);
 export const GRADIENTS=Object.freeze(['none','linear-gradient(135deg, #7047eb 0%, #17b8a6 100%)','linear-gradient(135deg, #111827 0%, #475569 100%)','linear-gradient(135deg, #fb7185 0%, #fbbf24 100%)','linear-gradient(180deg, #ffffff 0%, #e0e7ff 100%)']);
-const STATES=['hover','focus-visible'], DEVICES=['desktop','tablet','mobile'];
+// Cascade order: persistent expansion is the baseline; pointer hover, press,
+// and finally keyboard focus may temporarily override the same properties.
+export const STATE_IDS=Object.freeze(['expanded','hover','active','focus-visible']);
+const DEVICES=['desktop','tablet','mobile'];
+const LEGACY_STATES=['hover','focus-visible'];
+const NEW_STATES=['expanded','active'];
+const activeType=node=>['button','link','submit'].includes(node?.type);
+const expandedType=node=>node?.type==='accordion'||(node?.metadata?.contentVersion===1&&['dropdown','modal'].includes(node?.type));
+function isNativeAction(node){
+  if(!activeType(node)||node.accessibility?.decorative===true)return false;
+  if(node.metadata?.contentVersion===1){
+    if(node.type==='button')return true;
+    if(node.type!=='link')return false;
+  }
+  const href=node.metadata?.contentVersion===1?node.props?.href:node.props?.url||node.props?.href;
+  try{return typeof href==='string'&&Boolean(validatedLinkHref(href));}catch{return false;}
+}
+function isNativeDisclosure(node){
+  return expandedType(node)&&node.accessibility?.decorative!==true&&(node.metadata?.contentVersion===1||!!node.props?.contentModel);
+}
+/** Expose only states backed by the element's actual public semantics. */
+export function listNodeStates(node){
+  // Preserve the established hover/focus UI order independently of cascade.
+  return [...LEGACY_STATES,...(isNativeAction(node)?['active']:[]),...(isNativeDisclosure(node)?['expanded']:[])];
+}
+const permittedStateShape=(node,state)=>LEGACY_STATES.includes(state)||(state==='active'&&activeType(node))||(state==='expanded'&&expandedType(node));
+const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value)&&(Object.getPrototypeOf(value)===Object.prototype||Object.getPrototypeOf(value)===null);
 const MOTION_KEYS=new Set(['rotate','scale','transformOrigin','translate']);
 
 /** The editor and mutation/rendering paths share the registry's node filter. */
@@ -24,7 +51,10 @@ export function listStateProperties(node){
 }
 
 export function normalizeStatePatch(node,state,device,patch){
-  if(!STATES.includes(state)||!DEVICES.includes(device))throw new Error('Érvénytelen állapot vagy nézet.');
+  if(!listNodeStates(node).includes(state)||!DEVICES.includes(device))throw new Error('Érvénytelen állapot vagy nézet ezen az elemen.');
+  return patchStateStyles(node,state,device,patch);
+}
+function patchStateStyles(node,state,device,patch){
   const responsive={...node.states?.[state],...normalizeResponsive(node.states?.[state])};
   const properties=listStateProperties(node);
   for(const [key,value] of Object.entries(patch||{})){
@@ -35,7 +65,19 @@ export function normalizeStatePatch(node,state,device,patch){
 }
 export function validateStateStyles(node){
   if(node.metadata?.stateVersion!==1)return;
-  for(const state of STATES)for(const device of DEVICES)normalizeStatePatch(node,state,device,node.states?.[state]?.[device]||{});
+  // Older versioned documents may retain direct legacy hover/focus values.
+  // New states accept only typed responsive scopes, never arbitrary selector
+  // or legacy CSS fields. A link temporarily missing its destination can keep
+  // previously authored active values until repaired, without emitting CSS.
+  for(const [state,value] of Object.entries(node.states||{})){
+    if(state==='focus')continue;
+    if(!permittedStateShape(node,state))throw new Error('Érvénytelen interaktív állapot ezen az elemen.');
+    if(NEW_STATES.includes(state)){
+      if(!record(value)||Object.keys(value).some(scope=>!DEVICES.includes(scope)))throw new Error('Érvénytelen interaktív állapotérték.');
+      for(const scope of Object.keys(value))if(!record(value[scope]))throw new Error('Érvénytelen interaktív állapotérték.');
+    }
+    for(const device of DEVICES)patchStateStyles(node,state,device,value?.[device]||{});
+  }
 }
 
 // Resolve the closest valid override, not a malformed legacy value that masks
@@ -63,22 +105,38 @@ function stateDeclarations(node,state,device){
   return {visual,motion};
 }
 export function hasStateStyles(node,state,device='desktop'){
-  if(!STATES.includes(state)||!DEVICES.includes(device))return false;
+  if(!listNodeStates(node).includes(state)||!DEVICES.includes(device))return false;
   if(state==='focus-visible'&&typeof node?.states?.focus?.outlineColor==='string'&&/^#(?:[a-f0-9]{3}|[a-f0-9]{6})$/i.test(node.states.focus.outlineColor))return true;
   if(node?.metadata?.stateVersion!==1)return false;
   const {visual,motion}=stateDeclarations(node,state,device);return Boolean(visual||motion);
+}
+// All native selectors end in the same specificity as hover/focus-visible,
+// so source order defines precedence. A disclosure can match only its own
+// immediate details group, never another nested Page Model node's details.
+// The two Canvas hosts are explicit and cannot match arbitrary descendants.
+function actualSelector(selector,node,state){
+  const base=`${selector}:not([data-editor-state])`;
+  if(state==='active')return `${base}:where(button:not(:disabled),a[href]):active`;
+  if(state==='expanded'){
+    if(node.type==='modal')return `${base}:has(> :where(.creator-modal) > :where(dialog.creator-modal-dialog)[open])`;
+    const group=node.metadata?.contentVersion===1?'.creator-accordion':'.visual-structured-accordion';
+    const host=node.metadata?.contentVersion===1?'.creator-content-host':'.structured-preview';
+    return `${base}:has(> :where(${group}) > :where(details)[open],> :where(${host}) > :where(${group}) > :where(details)[open])`;
+  }
+  return `${base}:${state}`;
 }
 export function buildStateStyles(page,device='desktop'){
   let css='';
   if(!DEVICES.includes(device))return css;
   for(const node of Object.values(page?.nodes||{})){
     if(node?.metadata?.stateVersion!==1||typeof node.id!=='string'||!/^[-\w]+$/.test(node.id))continue;
-    for(const state of STATES){
+    for(const state of STATE_IDS){
+      if(!listNodeStates(node).includes(state))continue;
       const {visual,motion}=stateDeclarations(node,state,device);
       if(!visual&&!motion)continue;
       const selector=`.creator-state-enabled[data-node-id="${node.id}"]`;
       const preview=`${selector}[data-editor-state="${state}"]`;
-      const actual=`${selector}:not([data-editor-state]):${state}`;
+      const actual=actualSelector(selector,node,state);
       // Actual mouse hover is capability-gated so tapping a touch screen cannot
       // stick a native hover style. Explicit Editor preview works on touch too.
       // State transforms (including transform-origin) are opt-in only when
@@ -86,6 +144,10 @@ export function buildStateStyles(page,device='desktop'){
       if(state==='hover'){
         if(visual)css+=`${preview}{${visual}}@media (hover: hover){${actual}{${visual}}}`;
         if(motion)css+=`@media (prefers-reduced-motion: no-preference){${preview}{${motion}}}@media (hover: hover) and (prefers-reduced-motion: no-preference){${actual}{${motion}}}`;
+      }else if(state==='expanded'){
+        // A browser without :has can still render the explicit preview rule.
+        if(visual)css+=`${preview}{${visual}}${actual}{${visual}}`;
+        if(motion)css+=`@media (prefers-reduced-motion: no-preference){${preview}{${motion}}${actual}{${motion}}}`;
       }else{
         if(visual)css+=`${actual},${preview}{${visual}}`;
         if(motion)css+=`@media (prefers-reduced-motion: no-preference){${actual},${preview}{${motion}}}`;

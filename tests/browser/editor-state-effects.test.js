@@ -6,8 +6,8 @@ import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261203-editor-pro-authoring-v1';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-motion-components-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-motion-components-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-studio-tools-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-studio-tools-v1';
 
 test('expanded interactive effects edit, inherit, reset and publish with motion and touch safeguards',async t=>{
   const model=createEditorState(createDocument()),page=activePage(model),pageId=page.id,rootId=page.rootId;

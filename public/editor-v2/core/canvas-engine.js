@@ -7,11 +7,12 @@
  */
 
 import { resolveResponsiveValue } from './responsive.js?v=20261203-editor-components-responsive-v2';
-import { contentDefaults } from './authored-content.js?v=20261203-integrations-tiktok-player-v1';
-import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261205-motion-components-v1';
+import { contentDefaults } from './authored-content.js?v=20261205-studio-tools-v1';
+import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261205-studio-tools-v1';
 import { isAllowlistedMotionStyle } from './motion-style.js?v=20261205-motion-components-v1';
-import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle} from './property-registry.js?v=20261205-motion-components-v1';
-export {legacyBackgroundColor} from './background-asset.js?v=20261205-motion-components-v1';
+import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,getFluidDimensionProperty} from './property-registry.js?v=20261205-studio-tools-v1';
+import {previewFluidDimension} from './property-values.js?v=20261205-studio-tools-v1';
+export {legacyBackgroundColor} from './background-asset.js?v=20261205-studio-tools-v1';
 
 export const STYLE_MAP = Object.freeze({
   width: 'width',
@@ -138,7 +139,7 @@ export function resolveNodeStyle(node, device = 'desktop') {
   return base;
 }
 
-export function applyNodeStyle(element, node, device = 'desktop') {
+export function applyNodeStyle(element, node, device = 'desktop', {viewportWidth}={}) {
   const style = resolveNodeStyle(node, device);
   element.style.cssText = '';
 
@@ -158,7 +159,9 @@ export function applyNodeStyle(element, node, device = 'desktop') {
   for (const [property, cssProperty] of Object.entries(STYLE_MAP)) {
     if(property==='backgroundImage')continue;
     if(!isAllowlistedMotionStyle(property,style[property]))continue;
-    const value = safeCssText(style[property]);
+    const raw = safeCssText(style[property]);
+    const fluidProperty=getFluidDimensionProperty(property);
+    const value=fluidProperty?previewFluidDimension(fluidProperty,raw,viewportWidth):raw;
     if (!cssProperty || value === '') continue;
     element.style[cssProperty] = value;
   }

@@ -6,8 +6,8 @@
  */
 
 import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261203-editor-pro-authoring-v1';
-import { assertValidEditorDocument } from './validation.js?v=20261205-motion-components-v1';
-import { activePage, clearSelection, setSelection, refreshHistoryDirty, HISTORY_LIMIT } from './state.js?v=20261205-motion-components-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261205-studio-tools-v1';
+import { activePage, clearSelection, setSelection, refreshHistoryDirty, HISTORY_LIMIT } from './state.js?v=20261205-studio-tools-v1';
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js';
 import {isStructuredType,createElementContent,normalizeElementContent} from './element-content.js?v=20261203-editor-components-responsive-v2';
 import {defaultDividerStyle,normalizeDividerStyle} from './decorative-elements.js';
@@ -16,20 +16,21 @@ import {defaultCountdownContent} from './countdown-content.js';
 import {defaultSocialLinks} from './social-links.js';
 import {defaultEmbedContent} from './creator-embed.js?v=20261203-integrations-tiktok-player-v1';
 import {defaultCodeSnippet} from './code-snippet.js';
-import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261203-integrations-tiktok-player-v1';
+import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261205-studio-tools-v1';
 import {normalizeAccessibility,remapDuplicateAnchors} from './accessibility.js?v=20261203-editor-functional-batch-v1';
-import {normalizeStatePatch} from './state-styles.js?v=20261205-motion-components-v1';
-import { applyStyleSnapshot, STYLE_SNAPSHOT_PROPERTIES } from './style-snapshot.js?v=20261205-motion-components-v1';
-import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261205-motion-components-v1';
+import {normalizeStatePatch} from './state-styles.js?v=20261205-studio-tools-v1';
+import { applyStyleSnapshot, STYLE_SNAPSHOT_PROPERTIES } from './style-snapshot.js?v=20261205-studio-tools-v1';
+import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261205-studio-tools-v1';
 import {VISIBILITY_DEVICES,normalizeVisibility} from './visibility.js';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
-import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261205-motion-components-v1';
-import {listProperties} from './property-registry.js?v=20261205-motion-components-v1';
-import {normalizeInspectorValue} from './property-values.js?v=20261205-motion-components-v1';
-import {getElementContentProfileMetadata} from './content-profiles.js?v=20261203-editor-pro-authoring-v1';
+import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261205-studio-tools-v1';
+import {listProperties} from './property-registry.js?v=20261205-studio-tools-v1';
+import {normalizeInspectorValue} from './property-values.js?v=20261205-studio-tools-v1';
+import {getElementContentProfileMetadata} from './content-profiles.js?v=20261205-studio-tools-v1';
 import {createNodeClipboard,isNodeClipboardForPage} from './node-clipboard.js?v=20261203-editor-save-workspace-v1';
-import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261205-motion-components-v1';
-import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState} from './component-instances.js?v=20261205-motion-components-v1';
+import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261205-studio-tools-v1';
+import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState,compareLibraryInstanceAlternative} from './component-instances.js?v=20261205-studio-tools-v1';
+import {patchMotionKeyframes} from './motion-keyframes.js?v=20261205-studio-tools-v1';
 
 // Programmatic callers (including future AI commands) must cross the same
 // typed style contract as the Inspector. Untouched legacy properties remain
@@ -63,6 +64,27 @@ function requireNode(state, nodeId, { allowLocked = false } = {}) {
   if (!allowLocked && node.locked) throw new Error(`Node is locked: ${nodeId}`);
   requireUnlockedAncestors(page,node);
   return { page, node };
+}
+
+function replaceLibraryInstance(draft,page,node,resolved){
+    const nodeId=node.id;
+    const fresh=instantiateCustomEditorBlock(resolved.snapshot,draft.document),freshRoot=fresh.nodes[fresh.rootId];
+    // Preserve the externally addressable wrapper ID and its placement.
+    // The guard has already rejected local edits, descendant anchors and
+    // external declarative references into the children to be replaced.
+    const oldIds=collectDescendants(page,nodeId);oldIds.delete(nodeId);
+    for(const id of oldIds)delete page.nodes[id];
+    delete fresh.nodes[fresh.rootId];
+    for(const copy of Object.values(fresh.nodes)){
+      if(Object.hasOwn(page.nodes,copy.id))throw new Error('A komponens elemazonosítója ütközik egy meglévő elemmel.');
+      if(copy.parentId===freshRoot.id)copy.parentId=nodeId;
+      page.nodes[copy.id]=copy;
+    }
+    freshRoot.id=nodeId;freshRoot.parentId=node.parentId;
+    page.nodes[nodeId]=freshRoot;
+    remapDuplicateAnchors([freshRoot,...Object.values(fresh.nodes)],page.nodes);
+    freshRoot.component=makeLinkedComponentReference(page,nodeId,resolved,draft.document.siteId);
+    setSelection(draft,[nodeId],nodeId);bumpRevision(draft.document);
 }
 
 function requireUnlockedAncestors(page,node){
@@ -257,6 +279,7 @@ function bumpRevision(document) {
 }
 
 export const commands = Object.freeze(Object.assign(Object.create(null),{
+  'motion.keyframes.set':(state,{nodeId,device,value}={})=>commit(state,{type:'motion.keyframes.set',payload:{nodeId,device,value:structuredClone(value)}},draft=>{const {node}=requireNode(draft,nodeId);const metadata=patchMotionKeyframes(node,device,value);if(JSON.stringify(metadata)===JSON.stringify(node.metadata))return;node.metadata=metadata;bumpRevision(draft.document)}),
   'states.set':(state,{nodeId,state:mode,device,patch}={})=>commit(state,{type:'states.set',payload:{nodeId,state:mode,device,patch:structuredClone(patch)}},draft=>{const {node}=requireNode(draft,nodeId);node.states=normalizeStatePatch(node,mode,device,patch);node.metadata={...node.metadata,stateVersion:1};bumpRevision(draft.document)}),
   'content.properties.set':(state,{nodeId,patch}={})=>commit(state,{type:'content.properties.set',payload:{nodeId,patch:structuredClone(patch)}},draft=>{const {node}=requireNode(draft,nodeId);node.props=normalizeAuthoredElementContent(node,patch);node.metadata={...node.metadata,contentVersion:1};bumpRevision(draft.document)}),
   'accessibility.set':(state,{nodeId,patch}={})=>commit(state,{type:'accessibility.set',payload:{nodeId,patch:structuredClone(patch)}},draft=>{const {page,node}=requireNode(draft,nodeId);node.accessibility=normalizeAccessibility(node,patch,page.nodes);node.metadata={...node.metadata,a11yVersion:1};bumpRevision(draft.document)}),
@@ -312,23 +335,16 @@ export const commands = Object.freeze(Object.assign(Object.create(null),{
     if(!status.linked||!status.canRefresh)throw new Error(status.reason||'Csak változatlan, kapcsolt példány frissíthető.');
     const resolved=validateLibraryEntry(entry,draft.document.siteId);
     if(resolved.id!==status.libraryId||resolved.revision<=status.revision)throw new Error('A példányhoz tartozó újabb komponensverzió szükséges.');
-    const fresh=instantiateCustomEditorBlock(resolved.snapshot,draft.document),freshRoot=fresh.nodes[fresh.rootId];
-    // Preserve the externally addressable wrapper ID and its placement.
-    // The guard has already rejected local edits, descendant anchors and
-    // external declarative references into the children to be replaced.
-    const oldIds=collectDescendants(page,nodeId);oldIds.delete(nodeId);
-    for(const id of oldIds)delete page.nodes[id];
-    delete fresh.nodes[fresh.rootId];
-    for(const copy of Object.values(fresh.nodes)){
-      if(Object.hasOwn(page.nodes,copy.id))throw new Error('A komponens elemazonosítója ütközik egy meglévő elemmel.');
-      if(copy.parentId===freshRoot.id)copy.parentId=nodeId;
-      page.nodes[copy.id]=copy;
-    }
-    freshRoot.id=nodeId;freshRoot.parentId=node.parentId;
-    page.nodes[nodeId]=freshRoot;
-    remapDuplicateAnchors([freshRoot,...Object.values(fresh.nodes)],page.nodes);
-    freshRoot.component=makeLinkedComponentReference(page,nodeId,resolved,draft.document.siteId);
-    setSelection(draft,[nodeId],nodeId);bumpRevision(draft.document);
+    replaceLibraryInstance(draft,page,node,resolved);
+  }),
+  'block.switch-library': (state,{nodeId,entry,confirm=false,expectedSource}={}) => commit(state,{type:'block.switch-library',payload:{nodeId}},draft=>{
+    if(confirm!==true)throw new Error('A komponensváltáshoz külön megerősítés szükséges.');
+    const {page,node}=requireNode(draft,nodeId);
+    const comparison=compareLibraryInstanceAlternative(draft.document,nodeId,entry);
+    if(!comparison.canSwitch)throw new Error(comparison.reason||'Csak változatlan, kapcsolt példány váltható másik komponensre.');
+    if(Object.entries(comparison.expectation).some(([key,value])=>expectedSource?.[key]!==value))throw new Error('A példány vagy a célkomponens időközben változott. Hasonlítsd össze újra.');
+    const resolved=validateLibraryEntry(entry,draft.document.siteId);
+    replaceLibraryInstance(draft,page,node,resolved);
   }),
   'block.detach-library': (state,{nodeId}={}) => commit(state,{type:'block.detach-library',payload:{nodeId}},draft=>{
     const {node}=requireNode(draft,nodeId);
