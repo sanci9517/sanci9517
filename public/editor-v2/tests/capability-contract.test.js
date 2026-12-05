@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {NODE_TYPES} from '../core/schema.js?v=20261203-editor-pro-authoring-v1';
-import {getElementCapability,getElementInspectorContract} from '../core/capability-matrix.js?v=20261203-editor-pro-authoring-v1';
-import {getProperty,listProperties,registerProperty} from '../core/property-registry.js?v=20261203-editor-pro-authoring-v1';
-import {getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js?v=20261203-editor-pro-authoring-v1';
-import {STYLE_MAP} from '../core/canvas-engine.js?v=20261203-editor-pro-authoring-v1';
+import {getElementCapability,getElementInspectorContract} from '../core/capability-matrix.js?v=20261205-brand-authoring-v1';
+import {getProperty,listProperties,registerProperty} from '../core/property-registry.js?v=20261205-brand-authoring-v1';
+import {getInspectorValueContract,normalizeInspectorValue} from '../core/property-values.js?v=20261205-brand-authoring-v1';
+import {STYLE_MAP} from '../core/canvas-engine.js?v=20261205-brand-authoring-v1';
 import {CONTENT_FIELDS} from '../core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
 
 test('every declared type exposes its actual registry fields without certifying readiness',()=>{
@@ -112,7 +112,7 @@ test('every responsive registry field has an explicit Inspector control and Canv
   motionTrigger:'allowlisted motion metadata → editor-motion.css'
  };
  const properties=listProperties().filter(property=>property.responsive);
- assert.equal(properties.length,71);
+ assert.equal(properties.length,79);
  assert.ok(properties.some(property=>property.id==='motion.delay'&&property.key==='animationDelay'),'bounded motion delay is registered as a responsive field');
  for(const property of properties){
   assert.ok(controlTypes.has(property.type),`${property.id} has a renderer control`);

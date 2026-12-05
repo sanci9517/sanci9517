@@ -4,23 +4,27 @@
  * the separate component-instances admission contract.
  */
 import { SCHEMA_VERSION, canContain, createDocument, createNode, createPage, getNode, getPage } from './schema.js?v=20261203-editor-pro-authoring-v1';
-import { assertValidEditorDocument } from './validation.js?v=20261203-editor-pro-authoring-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261205-brand-authoring-v1';
 import { CONTENT_TYPES, normalizeElementContent } from './authored-content.js?v=20261203-integrations-tiktok-player-v1';
 import { normalizeScheduleConfig } from './schedule-schema.js';
 import { createNodeClipboard, isNodeClipboardForPage } from './node-clipboard.js?v=20261203-editor-save-workspace-v1';
-import { hasPublicNodeCapability } from './capability-matrix.js?v=20261203-editor-pro-authoring-v1';
-import { EDITOR_BLOCK_CATALOG as BLOCKS, DETACHED_BLOCK_VERSION, getEditorBlockTemplate } from './design-system/block-catalog.js?v=20261203-editor-pro-authoring-v1';
+import { hasPublicNodeCapability } from './capability-matrix.js?v=20261205-brand-authoring-v1';
+import { EDITOR_BLOCK_CATALOG as BLOCKS, EDITOR_BLOCK_CATEGORIES, DETACHED_BLOCK_VERSION, getEditorBlockTemplate } from './design-system/block-catalog.js?v=20261205-brand-authoring-v1';
 
 const FORMAT = 'sanci-editor-detached-block';
 const MAX_CUSTOM_BLOCK_NODES = 200;
 const MAX_CUSTOM_BLOCK_CHARS = 600_000;
 const MAX_CUSTOM_BLOCK_DEPTH = 64;
 const record = value => Boolean(value && typeof value === 'object' && !Array.isArray(value));
-const BLOCK_NODE_TYPES = new Set(['component','section','container','grid','footer','text','heading','button','link','schedule','list','accordion','tabs']);
+const BLOCK_NODE_TYPES = new Set(['component','section','container','grid','footer','text','heading','button','link','schedule','list','accordion','tabs','table']);
+
+export function listEditorBlockCategories() {
+  return EDITOR_BLOCK_CATEGORIES.map(({id,label})=>({id,label}));
+}
 
 export function listEditorBlocks() {
-  return BLOCKS.map(({id,version,schemaVersion,label,description,preview}) => ({
-    id,version,schemaVersion,label,description,preview:[...preview]
+  return BLOCKS.map(({id,version,schemaVersion,label,description,preview,category,categoryLabel}) => ({
+    id,version,schemaVersion,label,description,category,categoryLabel,preview:[...preview]
   }));
 }
 

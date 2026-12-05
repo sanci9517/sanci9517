@@ -41,3 +41,22 @@
 @media (pointer: coarse) {
   .layer-tree-view-controls button { min-height: 44px; }
 }
+
+.layer-authoring-tools { margin: 4px 8px; border: 1px solid var(--line); border-radius: 8px; padding: 6px; min-width: 0; }
+.layer-authoring-tools > summary { cursor: pointer; font-size: .78rem; font-weight: 600; padding: 5px 2px; }
+.layer-authoring-actions { display: flex; flex-wrap: wrap; gap: 5px; margin-block: 6px; }
+.layer-authoring-actions button { min-height: 28px; font-size: .74rem; padding: 5px 8px; text-align: left; }
+.page-text-replace-form { display: grid; gap: 7px; min-width: 0; }
+.page-text-replace-form label { display: grid; gap: 3px; font-size: .75rem; min-width: 0; }
+.page-text-replace-form input:not([type=checkbox]), .page-text-replace-form select { min-width: 0; width: 100%; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 5px; padding: 7px; }
+.page-text-replace-form .page-text-case { display: flex; align-items: center; gap: 6px; }
+.page-text-replace-form small { font-size: .72rem; color: var(--muted); line-height: 1.4; }
+.page-text-results { display: grid; gap: 6px; max-height: 180px; overflow: auto; margin: 0; padding-inline-start: 18px; }
+.page-text-results li { font-size: .73rem; overflow-wrap: anywhere; }
+.page-text-results small { display: block; white-space: pre-wrap; }
+@media (pointer: coarse) {
+ .layer-authoring-actions button, .layer-authoring-tools > summary { min-height: 44px; }
+}
+.block-library-category { display: grid; gap: 5px; font-size: .75rem; min-width: 0; }
+.block-library-category select { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 6px; padding: 6px; background: var(--panel2); color: var(--text); }
+@media (pointer: coarse) { .block-library-category select { min-height: 44px; } }

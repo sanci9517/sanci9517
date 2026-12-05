@@ -1,0 +1,161 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createEditorState,activePage,markSaved} from '../core/state.js';
+import {execute,executeBatch} from '../core/commands.js';
+import {planPageTextReplace,TEXT_REPLACE_LIMITS} from '../core/page-text-replace.js';
+import {assertValidEditorDocument} from '../core/validation.js';
+
+const add=(state,type,props={},parentId=activePage(state).rootId,name=type,authored=false)=>{
+  execute(state,{type:'element.add',payload:{type,parentId,props,name,authored}});
+  return state.selection.primaryId;
+};
+const run=(text,extra={})=>({type:'text',text,marks:[],...extra});
+const rich=(blocks)=>({schemaVersion:1,type:'richtext-document',blocks});
+const paragraph=(...children)=>({type:'paragraph',children});
+const plan=(state,options)=>planPageTextReplace(activePage(state),options);
+const apply=(state,result)=>executeBatch(state,result.actions,{label:'Keresés és csere',atomic:true});
+
+test('literal page search is ordered, bounded, and read-only; replace all is one history step',()=>{
+  const state=createEditorState();
+  const section=add(state,'section',{},undefined,'Kereső név');
+  const first=add(state,'heading',{text:'Márka [x] [X]',level:'2'},section,'Márka rétegnév',true);
+  const second=add(state,'text',{text:'Előtte [x] utána'},section);
+  const button=add(state,'button',{text:'[x] gomb',href:'/p/x',target:'_self'},undefined,'[x] név',true);
+  const link=add(state,'link',{text:'[x] link',href:'https://example.com/x'},undefined,'Link',true);
+  const untouched=add(state,'code',{codeSnippet:{code:'[x]'}});
+  markSaved(state);
+  execute(state,{type:'selection.set',payload:{ids:[first,second],primaryId:second}});
+  const before=structuredClone(state.document),selection=structuredClone(state.selection),history=state.history.past.length;
+  const result=plan(state,{search:'[x]',replacement:'$& BRAND'});
+  assert.equal(result.matchCount,5);
+  assert.equal(result.changeCount,5);
+  assert.equal(result.changedNodeCount,4);
+  assert.equal(result.blockedCount,0);
+  assert.deepEqual(result.results.map(item=>item.nodeId),[first,second,button,link]);
+  assert.ok(result.results.every(item=>item.status==='ready'));
+  assert.ok(result.results[0].before.includes('[x]'));assert.ok(result.results[0].after.includes('$& BRAND'));
+  assert.deepEqual(state.document,before);
+  assert.equal(state.history.past.length,history);
+  assert.equal(state.persistence.dirty,false);
+  apply(state,result);
+  const changed=activePage(state).nodes;
+  assert.equal(changed[first].props.text,'Márka $& BRAND $& BRAND');
+  assert.equal(changed[first].name,'Márka rétegnév');assert.equal(changed[first].props.level,'2');
+  assert.equal(changed[link].props.href,'https://example.com/x');
+  assert.equal(changed[button].props.href,'/p/x');
+  assert.equal(changed[button].name,'[x] név');
+  assert.deepEqual(changed[untouched],before.pages[before.activePageId].nodes[untouched]);
+  assert.equal(state.history.past.length,history+1);
+  assert.deepEqual(state.selection,selection);
+  assert.equal(state.persistence.dirty,true);
+  assertValidEditorDocument(JSON.parse(JSON.stringify(state.document)));
+  execute(state,{type:'history.undo'});assert.deepEqual(state.document,before);
+  assert.equal(state.persistence.dirty,false);
+  execute(state,{type:'history.redo'});assert.equal(activePage(state).nodes[first].props.text,'Márka $& BRAND $& BRAND');
+});
+
+test('case sensitivity, Unicode matching, literal replacement, and no-op counts',()=>{
+  const state=createEditorState();add(state,'text',{text:'ÁRVÍZ árvíz Árvíz árvíz.'});
+  const noOp=plan(state,{search:'árvíz',replacement:'árvíz',caseSensitive:true});
+  assert.equal(noOp.matchCount,2);assert.equal(noOp.unchangedCount,2);assert.equal(noOp.changeCount,0);assert.equal(noOp.actions.length,0);
+  assert.equal(noOp.results[0].status,'unchanged');
+  const mixed=plan(state,{search:'árvíz',replacement:'árvíz'});
+  assert.equal(mixed.matchCount,4);assert.equal(mixed.changeCount,2);assert.equal(mixed.unchangedCount,2);
+  assert.equal(mixed.actions[0].payload.content,'árvíz árvíz árvíz árvíz.');
+  assert.equal(plan(state,{search:'árvíz.',replacement:'$1\\'}).actions[0].payload.content,'ÁRVÍZ árvíz Árvíz $1\\');
+  assert.equal(plan(state,{search:'\n',replacement:''}).actions.length,0);
+});
+
+test('scope includes selected descendants exactly once and keeps page boundaries',()=>{
+  const state=createEditorState();
+  const section=add(state,'section');
+  const first=add(state,'text',{text:'Brand'},section);
+  const second=add(state,'text',{text:'Brand'},section);
+  const other=add(state,'text',{text:'Brand'});
+  const selected=plan(state,{search:'Brand',replacement:'New',selectionIds:[first,section,section]});
+  assert.deepEqual(selected.actions.map(action=>action.payload.nodeId),[first,second]);
+  assert.ok(!selected.actions.some(action=>action.payload.nodeId===other));
+  assert.equal(plan(state,{search:'Brand',replacement:'New',selectionIds:[]}).matchCount,0);
+  assert.throws(()=>plan(state,{search:'Brand',replacement:'New',selectionIds:['missing']}),/nem elérhető/);
+});
+
+test('locked ancestor, locked node, dynamic binding, and oversized result are not silently changed',()=>{
+  const state=createEditorState();
+  const section=add(state,'section');
+  const child=add(state,'text',{text:'A Brand'},section);
+  const locked=add(state,'link',{text:'Brand'});
+  const dynamic=add(state,'text',{text:'Brand'});
+  execute(state,{type:'element.update',payload:{nodeId:dynamic,patch:{dataBindings:{text:{source:'widget'}}}}});
+  const big=add(state,'text',{text:'a'.repeat(19999)+' Brand'},undefined,'Big');
+  execute(state,{type:'element.lock.set',payload:{nodeId:section,locked:true}});
+  execute(state,{type:'element.lock.set',payload:{nodeId:locked,locked:true}});
+  const normal=add(state,'text',{text:'Brand'});
+  const result=plan(state,{search:'Brand',replacement:'replacement'});
+  assert.equal(result.matchCount,5);assert.equal(result.blockedCount,4);assert.equal(result.blockedNodeCount,4);
+  assert.equal(result.changeCount,1);
+  assert.deepEqual(result.results.map(({nodeId,status})=>[nodeId,status]),[[child,'locked'],[locked,'locked'],[dynamic,'invalid'],[big,'invalid'],[normal,'ready']]);
+  apply(state,result);
+  assert.equal(activePage(state).nodes[normal].props.text,'replacement');
+  assert.equal(activePage(state).nodes[child].props.text,'A Brand');
+  assert.equal(activePage(state).nodes[locked].props.text,'Brand');
+  assert.equal(activePage(state).nodes[dynamic].props.text,'Brand');
+  assert.ok(activePage(state).nodes[big].props.text.endsWith(' Brand'));
+});
+
+test('Rich Text replacement preserves inline marks, styles, link attributes, lists and table geometry',()=>{
+  const state=createEditorState();
+  const source=rich([
+    paragraph(run('sanci ',{marks:['bold'],styles:{color:'#112233'}}),run('SANCI',{link:{href:'https://example.com/sanci',target:'_blank',rel:'noopener noreferrer'}}),run(' san'),run('ci')),
+    {type:'numbered-list',items:[[run('sanci list')],[run('keep')]]},
+    {type:'table',rows:[{cells:[{header:true,colSpan:2,children:[run('sanci cell')]}]},{cells:[{header:false,children:[run('keep')]},{header:false,children:[run('sanci last')]}]}]}
+  ]);
+  const id=add(state,'richtext',{richText:source});
+  const result=plan(state,{search:'sanci',replacement:'brand'});
+  assert.equal(result.matchCount,5);assert.equal(result.changeCount,5);assert.equal(result.actions.length,1);
+  assert.equal(result.actions[0].type,'richtext.content.set');
+  apply(state,result);
+  const updated=activePage(state).nodes[id].props.richText;
+  assert.equal(updated.blocks[0].children[0].text,'brand ');
+  assert.deepEqual(updated.blocks[0].children[0].marks,['bold']);
+  assert.deepEqual(updated.blocks[0].children[0].styles,{color:'#112233'});
+  assert.equal(updated.blocks[0].children[1].text,'brand');
+  assert.deepEqual(updated.blocks[0].children[1].link,source.blocks[0].children[1].link);
+  assert.equal(updated.blocks[0].children[2].text,' san');assert.equal(updated.blocks[0].children[3].text,'ci');
+  assert.equal(updated.blocks[1].items[0][0].text,'brand list');
+  assert.equal(updated.blocks[2].rows[0].cells[0].colSpan,2);
+  assert.equal(updated.blocks[2].rows[1].cells[1].children[0].text,'brand last');
+  execute(state,{type:'history.undo'});assert.deepEqual(activePage(state).nodes[id].props.richText,source);
+});
+
+test('malformed/legacy richtext normalization cannot silently remove original metadata',()=>{
+  const state=createEditorState();
+  const id=add(state,'richtext',{richText:rich([paragraph(run('Brand',{unknownExtension:'preserve me'}))])});
+  const result=plan(state,{search:'Brand',replacement:'New'});
+  assert.equal(result.matchCount,1);assert.equal(result.blockedCount,1);
+  assert.equal(result.results[0].status,'invalid');assert.equal(result.actions.length,0);
+  assert.equal(activePage(state).nodes[id].props.richText.blocks[0].children[0].unknownExtension,'preserve me');
+});
+
+test('invalid input, over-cap matches, UTF-8 page size, malformed hierarchy, and empty replacement',()=>{
+  const state=createEditorState();
+  add(state,'text',{text:'x'.repeat(TEXT_REPLACE_LIMITS.matchCount+1)});
+  assert.throws(()=>plan(state,{search:'x',replacement:'y'}),/Túl sok találat/);
+  for(const options of [{search:''},{search:'x'.repeat(257)},{search:'a',replacement:'c'.repeat(2001)},{search:'a',replacement:4},{search:'a',caseSensitive:'false'}]){
+    assert.throws(()=>plan(state,options));
+  }
+  const large=createEditorState();
+  // 8 resulting plain nodes each below the per-node 20k-character limit,
+  // but Hungarian UTF-8 bytes and the duplicated legacy text/content fields
+  // together exceed the actual Page Model Save limit.
+  for(let i=0;i<8;i++)add(large,'text',{text:'z'.repeat(10)});
+  assert.throws(()=>plan(large,{search:'z',replacement:'ő'.repeat(1000)}),/180 KB/);
+  const page=structuredClone(activePage(large));
+  page.nodes[page.rootId].children.push('missing');
+  assert.throws(()=>planPageTextReplace(page,{search:'z',replacement:''}),/szerkezete/);
+  const mismatched=structuredClone(activePage(large));
+  mismatched.nodes[mismatched.rootId].id='another-node';
+  assert.throws(()=>planPageTextReplace(mismatched,{search:'not found',replacement:''}),/szerkezete/);
+  const remove=createEditorState(),id=add(remove,'text',{text:'A hello world'});
+  const result=plan(remove,{search:' hello',replacement:''});
+  apply(remove,result);assert.equal(activePage(remove).nodes[id].props.text,'A world');
+});

@@ -6,8 +6,8 @@ import {resolve,extname} from 'node:path';
 import {after,test} from 'node:test';
 import {chromium} from 'playwright';
 import {createDocument,NODE_TYPES} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
-import {activePage,createEditorState} from '../../public/editor-v2/core/state.js?v=20261202-persistent-components-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-persistent-components-v1';
+import {activePage,createEditorState} from '../../public/editor-v2/core/state.js?v=20261205-brand-authoring-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-brand-authoring-v1';
 import {LEGACY_WORKSPACE_PREFERENCES_KEY,WORKSPACE_PREFERENCES_KEY} from '../../public/editor-v2/ui/workspace-appearance.js';
 import {workspacePreferenceStorageKey} from '../../public/editor-v2/ui/workspace-preference-storage.js';
 

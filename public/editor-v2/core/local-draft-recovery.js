@@ -2,7 +2,7 @@
  * separates storage from the project model; its LocalStorage adapter was
  * reviewed as a lifecycle reference, not copied. This journal adds exact
  * authenticated scope, immutable per-write keys, strict validation and TTL. */
-import {assertValidEditorDocument} from './validation.js?v=20261203-editor-pro-authoring-v1';
+import {assertValidEditorDocument} from './validation.js?v=20261205-brand-authoring-v1';
 export const LOCAL_DRAFT_PREFIX='sanci9517:editor-local-draft:v1:';
 export const LOCAL_DRAFT_TTL_MS=24*60*60*1000;
 export const LOCAL_DRAFT_MAX_BYTES=220000;

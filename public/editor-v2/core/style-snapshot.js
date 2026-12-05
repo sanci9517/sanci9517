@@ -1,6 +1,7 @@
 import {parseInspectorGradient} from './background-gradient.js?v=20261203-editor-pro-authoring-v1';
-import {parseInspectorShadows} from './property-values.js?v=20261203-editor-pro-authoring-v1';
-import {MEDIA_ASSET_ID} from './background-asset.js?v=20261203-editor-pro-authoring-v1';
+import {parseInspectorShadows} from './property-values.js?v=20261205-brand-authoring-v1';
+import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle,getProperty} from './property-registry.js?v=20261205-brand-authoring-v1';
+import {MEDIA_ASSET_ID} from './background-asset.js?v=20261205-brand-authoring-v1';
 /*
  * A deliberately narrow, versioned appearance snapshot. Content, element
  * size, position and container layout are not part of this clipboard: applying
@@ -16,6 +17,7 @@ export const STYLE_SNAPSHOT_PROPERTIES = Object.freeze([
   'backgroundSize',
   'backgroundPosition',
   'backgroundRepeat',
+  'backgroundBlendMode',
   'borderWidth',
   'borderStyle',
   'borderColor',
@@ -26,6 +28,10 @@ export const STYLE_SNAPSHOT_PROPERTIES = Object.freeze([
   'borderBottomLeftRadius',
   'boxShadow',
   'opacity',
+  'filter',
+  'backdropFilter',
+  'mixBlendMode',
+  'isolation',
   'fontFamily',
   'fontSize',
   'fontWeight',
@@ -35,6 +41,8 @@ export const STYLE_SNAPSHOT_PROPERTIES = Object.freeze([
   'textAlign',
   'textTransform',
   'textDecoration',
+  'textDecorationThickness',
+  'textUnderlineOffset',
   'textWrap',
   'overflowWrap',
   'wordSpacing',
@@ -47,10 +55,12 @@ export const STYLE_SNAPSHOT_PROPERTIES = Object.freeze([
 const devices = Object.freeze(['desktop', 'tablet', 'mobile']);
 const propertySet = new Set(STYLE_SNAPSHOT_PROPERTIES);
 
-function pickProperties(source) {
+function pickProperties(source,nodeType) {
   const picked = {};
   for (const key of STYLE_SNAPSHOT_PROPERTIES) {
     const value = source?.[key];
+    if(ADVANCED_VISUAL_STYLE_KEYS.includes(key)&&!isAllowlistedAdvancedVisualStyle(key,value,nodeType))continue;
+    if(key==='filter'&&!(typeof value==='string'&&getProperty('filter.effect').options.includes(value.trim())))continue;
     if(key==='backgroundImage'&&value!=='none'&&!parseInspectorGradient(value))continue;
     if(key==='backgroundAssetId'&&!(value==='none'||typeof value==='string'&&MEDIA_ASSET_ID.test(value)))continue;
     if (typeof value === 'string' && (value.length <= 256||(key==='boxShadow'&&parseInspectorShadows(value)))) picked[key] = value;
@@ -64,11 +74,11 @@ export function captureStyleSnapshot(node) {
     throw new Error('Nincs másolható elemstílus.');
   }
   const responsive = {};
-  for (const device of devices) responsive[device] = pickProperties(node.responsive?.[device]);
+  for (const device of devices) responsive[device] = pickProperties(node.responsive?.[device],node.type);
   return Object.freeze({
     version: STYLE_SNAPSHOT_VERSION,
     sourceNodeId: node.id,
-    style: Object.freeze(pickProperties(node.style)),
+    style: Object.freeze(pickProperties(node.style,node.type)),
     responsive: Object.freeze(Object.fromEntries(
       devices.map(device => [device, Object.freeze(responsive[device])])
     ))
@@ -84,12 +94,12 @@ export function applyStyleSnapshot(node, snapshot) {
 
   const style = { ...(node.style ?? {}) };
   for (const key of propertySet) delete style[key];
-  Object.assign(style, pickProperties(snapshot.style));
+  Object.assign(style, pickProperties(snapshot.style,node.type));
 
   const responsive = Object.fromEntries(devices.map(device => {
     const values = { ...(node.responsive?.[device] ?? {}) };
     for (const key of propertySet) delete values[key];
-    Object.assign(values, pickProperties(snapshot.responsive?.[device]));
+    Object.assign(values, pickProperties(snapshot.responsive?.[device],node.type));
     return [device, values];
   }));
   return { style, responsive };

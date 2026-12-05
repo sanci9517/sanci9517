@@ -1,15 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {listEditorBlocks,instantiateEditorBlock,captureEditorBlock} from '../core/editor-blocks.js?v=20261202-persistent-components-v1';
-import {isDetachedReusableBlock} from '../core/design-system/block-catalog.js?v=20261202-persistent-components-v1';
+import {listEditorBlocks,listEditorBlockCategories,instantiateEditorBlock,captureEditorBlock} from '../core/editor-blocks.js?v=20261205-brand-authoring-v1';
+import {isDetachedReusableBlock} from '../core/design-system/block-catalog.js?v=20261205-brand-authoring-v1';
 import {createNode,createDocument,createPage,canContain} from '../core/schema.js?v=20261202-editor-advanced-v1';
-import {createEditorState,activePage} from '../core/state.js?v=20261202-persistent-components-v1';
-import {execute} from '../core/commands.js?v=20261202-persistent-components-v1';
-import {hasPublicNodeCapability} from '../core/capability-matrix.js?v=20261202-persistent-components-v1';
-import {assertValidEditorDocument} from '../core/validation.js?v=20261202-persistent-components-v1';
-import {validatePageForPublication} from '../core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
+import {createEditorState,activePage} from '../core/state.js?v=20261205-brand-authoring-v1';
+import {execute} from '../core/commands.js?v=20261205-brand-authoring-v1';
+import {hasPublicNodeCapability} from '../core/capability-matrix.js?v=20261205-brand-authoring-v1';
+import {assertValidEditorDocument} from '../core/validation.js?v=20261205-brand-authoring-v1';
+import {authoredNodeHtml,validatePageForPublication} from '../core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
+import {resolveNodeStyle} from '../core/canvas-engine.js?v=20261205-brand-authoring-v1';
+import {pageInteractionAttributes} from '../core/page-interactions.js?v=20261203-editor-pro-authoring-v1';
 import {resolveResponsiveValue} from '../core/responsive.js?v=20261122-edt024-responsive-prototype-safety-v1';
 
+const BRAND_BLOCKS=['service-overview','offer-comparison','portfolio-case','process-roadmap','sponsor-logo-grid','metric-highlights','product-spotlight','event-agenda','article-outline','contact-directory'];
 const action=(state,type,payload)=>execute(state,{type,payload});
 const stateAtSite=(siteId='site-blocks')=>{
   const document=createDocument(createPage(),{modern:true});
@@ -30,11 +33,11 @@ const assertUnchanged=(state,callback,message)=>{
   assert.deepEqual({document:state.document,selection:state.selection,history:state.history,persistence:state.persistence},before);
 };
 
-test('detached block catalog lists thirteen immutable safe patterns with new IDs each time',()=>{
+test('detached block catalog lists twenty-three immutable safe patterns with new IDs each time',()=>{
   const listed=listEditorBlocks();
   assert.deepEqual(listed.map(item=>item.id),[
     'creator-hero','schedule-board','content-grid','creator-about','community-callout','partner-intro','creator-faq','creator-footer',
-    'creator-media-kit','highlight-editorial','community-guide','stream-news','collaboration-cta'
+    'creator-media-kit','highlight-editorial','community-guide','stream-news','collaboration-cta',...BRAND_BLOCKS
   ]);
   assert.ok(listed.every(item=>item.version===1&&item.schemaVersion===1&&item.preview.every(line=>typeof line==='string')));
   listed[0].preview[0]='mutated';
@@ -64,7 +67,22 @@ test('detached block catalog lists thirteen immutable safe patterns with new IDs
   assert.throws(()=>instantiateEditorBlock('__proto__'),/Ismeretlen/);
 });
 
-test('each insertion is one canonical history operation: all thirteen compose into a publishable draft',()=>{
+test('block categories cover every previous and new section with stable Hungarian labels and independent copies',()=>{
+  const expected=[['creator','Alkotói és stream',7],['business','Üzlet és márka',7],['content','Tartalom és bemutatás',6],['contact','Kapcsolat és navigáció',3]];
+  const categories=listEditorBlockCategories(),blocks=listEditorBlocks();
+  assert.deepEqual(categories,expected.map(([id,label])=>({id,label})));
+  for(const [id,label,count] of expected){
+    const matching=blocks.filter(block=>block.category===id);
+    assert.equal(matching.length,count);
+    assert.ok(matching.every(block=>block.categoryLabel===label));
+  }
+  assert.ok(blocks.every(block=>categories.some(category=>category.id===block.category&&category.label===block.categoryLabel)));
+  categories[0].label='mutated';blocks[0].category='mutated';
+  assert.equal(listEditorBlockCategories()[0].label,'Alkotói és stream');
+  assert.equal(listEditorBlocks()[0].category,'creator');
+});
+
+test('each insertion is one canonical history operation: all catalog patterns compose into a publication-valid draft',()=>{
   const state=stateAtSite();
   const original=structuredClone(state.document);
   const hero=inserted(state,'creator-hero');
@@ -94,6 +112,89 @@ test('each insertion is one canonical history operation: all thirteen compose in
   assert.doesNotThrow(()=>assertValidEditorDocument(state.document));
   assert.doesNotThrow(()=>validatePageForPublication(activePage(state)));
   assert.equal(activePage(state).status,'draft','insertion does not change publication status');
+});
+
+
+test('new general site blocks use native editable nodes, explicit responsive layouts and no fabricated assets, statistics or prices',()=>{
+  const expectedGrids={
+    'service-overview':['repeat(3, minmax(0, 1fr))','repeat(2, minmax(0, 1fr))','minmax(0, 1fr)'],
+    'portfolio-case':['minmax(0, 2fr) minmax(0, 3fr)','minmax(0, 2fr) minmax(0, 3fr)','minmax(0, 1fr)'],
+    'process-roadmap':['repeat(3, minmax(0, 1fr))','minmax(0, 1fr)','minmax(0, 1fr)'],
+    'sponsor-logo-grid':['repeat(6, minmax(0, 1fr))','repeat(3, minmax(0, 1fr))','repeat(2, minmax(0, 1fr))'],
+    'metric-highlights':['repeat(3, minmax(0, 1fr))','repeat(2, minmax(0, 1fr))','minmax(0, 1fr)'],
+    'product-spotlight':['repeat(2, minmax(0, 1fr))','repeat(2, minmax(0, 1fr))','minmax(0, 1fr)'],
+    'article-outline':['minmax(0, 1fr) minmax(0, 3fr)','minmax(0, 1fr)','minmax(0, 1fr)'],
+    'contact-directory':['repeat(2, minmax(0, 1fr))','repeat(2, minmax(0, 1fr))','minmax(0, 1fr)']
+  };
+  const state=stateAtSite();
+  const roots=new Map();
+  for(const id of BRAND_BLOCKS){
+    const root=inserted(state,id);roots.set(id,root.id);
+    const nodes=nodesBelow(activePage(state),root.id),grid=nodes.find(node=>node.style.display==='grid');
+    assert.equal(nodes.filter(node=>node.type==='heading'&&Number(node.props.level)===2).length,1,id+' has one section title');
+    assert.ok(nodes.every(node=>hasPublicNodeCapability(node)&&node.component===null));
+    assert.doesNotMatch(JSON.stringify(nodes),/https?:\/\/|javascript:|data:|url\(|@[^ ]+\.[a-z]+/i,id+' uses no external destination or executable markup');
+    if(grid){
+      assert.deepEqual(['desktop','tablet','mobile'].map(device=>resolveNodeStyle(grid,device).gridTemplateColumns),expectedGrids[id]);
+    } else assert.equal(expectedGrids[id],undefined);
+    for(const node of nodes){
+      for(const device of ['desktop','tablet','mobile']){
+        assert.equal(authoredNodeHtml(node,{device,editor:true}),authoredNodeHtml(node,{device,editor:false}),'shared authored output for '+node.name);
+      }
+      for(const interaction of node.interactions??[])assert.ok(nodes.some(n=>n.id===interaction.targetId),'all actions stay inside the section');
+    }
+  }
+  const current=activePage(state);
+  const sponsor=nodesBelow(current,roots.get('sponsor-logo-grid')).find(node=>node.name==='Logóhelyek');
+  assert.equal(sponsor.children.length,6);
+  for(const id of sponsor.children){
+    assert.equal(current.nodes[id].type,'section');
+    assert.ok(canContain(current.nodes[id],'image'),'each logo has an actual media insertion container');
+    assert.equal(current.nodes[id].children.length,1);
+  }
+  const metricValues=nodesBelow(current,roots.get('metric-highlights')).filter(node=>node.props.text==='—');
+  assert.equal(metricValues.length,3,'metric values are explicitly not provided');
+  const product=nodesBelow(current,roots.get('product-spotlight'));
+  assert.ok(product.some(node=>node.type==='text'&&node.props.text==='Ár és elérhetőség: nincs megadva.'));
+  assert.ok(product.some(node=>node.type==='section'&&node.name==='Termékvizuál helye'&&canContain(node,'image')));
+  assert.doesNotThrow(()=>assertValidEditorDocument(state.document));
+  assert.doesNotThrow(()=>validatePageForPublication(current));
+  assert.ok(new TextEncoder().encode(JSON.stringify(state.document)).length<180000,'the whole new batch fits the server page budget');
+  assert.equal(current.status,'draft');
+});
+
+test('native editable offer/event tables and article jump targets survive round-trip, content edit, undo and redo',()=>{
+  const state=stateAtSite();
+  for(const id of ['offer-comparison','event-agenda']){
+    const root=inserted(state,id),table=nodesBelow(activePage(state),root.id).find(node=>node.type==='table');
+    assert.equal(table.props.header,true);assert.equal(table.props.rowHeader,true);assert.equal(table.props.sortable,false);
+    const html=authoredNodeHtml(table,{device:'mobile'});
+    assert.match(html,/role="region"[^>]+tabindex="0"/);
+    assert.match(html,/<caption>[^<]+<\/caption>/);
+    assert.match(html,/<th scope="col"/);assert.match(html,/<th scope="row"/);
+    const newRows=structuredClone(table.props.rows);newRows[1][1]='Saját adat & részlet';
+    const original=table.props.rows[1][1];
+    action(state,'content.properties.set',{nodeId:table.id,patch:{rows:newRows}});
+    assert.match(authoredNodeHtml(activePage(state).nodes[table.id]),/Saját adat &amp; részlet/);
+    action(state,'history.undo');assert.equal(activePage(state).nodes[table.id].props.rows[1][1],original);
+    action(state,'history.redo');assert.equal(activePage(state).nodes[table.id].props.rows[1][1],'Saját adat & részlet');
+  }
+  const first=inserted(state,'article-outline'),second=inserted(state,'article-outline');
+  const page=activePage(state),one=nodesBelow(page,first.id),two=nodesBelow(page,second.id);
+  assert.ok(one.every(node=>!two.some(other=>other.id===node.id)));
+  for(const nodes of [one,two]){
+    const buttons=nodes.filter(node=>node.type==='button');assert.equal(buttons.length,3);
+    for(const button of buttons){
+      const target=nodes.find(node=>node.id===button.interactions[0].targetId);
+      assert.equal(target.type,'heading');assert.equal(target.props.text,button.props.text);
+      const attrs=pageInteractionAttributes(button,page.nodes);
+      assert.ok(Object.values(attrs).some(value=>String(value).includes(target.id)),target.name+' is a real action target');
+    }
+  }
+  const restored=createEditorState(JSON.parse(JSON.stringify(state.document)));
+  assert.deepEqual(restored.document,state.document);
+  assert.doesNotThrow(()=>validatePageForPublication(activePage(restored)));
+  assert.equal(activePage(restored).status,'draft');
 });
 
 test('section snapshots are detached, same-site, independent copies with all internal targets remapped',()=>{

@@ -1,5 +1,5 @@
-import { listProperties } from './property-registry.js?v=20261203-editor-pro-authoring-v1';
-import { normalizeInspectorValue } from './property-values.js?v=20261203-editor-pro-authoring-v1';
+import { listProperties } from './property-registry.js?v=20261205-brand-authoring-v1';
+import { normalizeInspectorValue } from './property-values.js?v=20261205-brand-authoring-v1';
 
 const SCOPES = new Set(['style', 'desktop', 'tablet', 'mobile']);
 const CONTRACT_KEY = 'inspectorStyleContract';
@@ -29,7 +29,7 @@ export function trackInspectorStylePatch(node, scope, patch) {
 export function validateInspectorStyleContract(node) {
   const contract=node?.metadata?.[CONTRACT_KEY];
   if (contract===undefined) return true;
-  if (!contract || contract.version!==1 || !Array.isArray(contract.fields) || contract.fields.length>280) return false;
+  if (!contract || contract.version!==1 || !Array.isArray(contract.fields) || contract.fields.length>Math.min(400,listProperties({nodeType:node?.type}).filter(property=>property.responsive).length*SCOPES.size)) return false;
   const seen=new Set();
   for (const field of contract.fields) {
     if (typeof field!=='string') return false;

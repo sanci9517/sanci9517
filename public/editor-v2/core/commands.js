@@ -6,8 +6,8 @@
  */
 
 import { canContain, cloneDocument, createEmptyRichText, createNode, getNode, normalizeRichText } from './schema.js?v=20261203-editor-pro-authoring-v1';
-import { assertValidEditorDocument } from './validation.js?v=20261203-editor-pro-authoring-v1';
-import { activePage, clearSelection, setSelection, refreshHistoryDirty, HISTORY_LIMIT } from './state.js?v=20261203-editor-pro-authoring-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261205-brand-authoring-v1';
+import { activePage, clearSelection, setSelection, refreshHistoryDirty, HISTORY_LIMIT } from './state.js?v=20261205-brand-authoring-v1';
 import { createDefaultScheduleConfig, normalizeScheduleConfig } from './schedule-schema.js';
 import {isStructuredType,createElementContent,normalizeElementContent} from './element-content.js?v=20261203-editor-components-responsive-v2';
 import {defaultDividerStyle,normalizeDividerStyle} from './decorative-elements.js';
@@ -18,18 +18,18 @@ import {defaultEmbedContent} from './creator-embed.js?v=20261203-integrations-ti
 import {defaultCodeSnippet} from './code-snippet.js';
 import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261203-integrations-tiktok-player-v1';
 import {normalizeAccessibility,remapDuplicateAnchors} from './accessibility.js?v=20261203-editor-functional-batch-v1';
-import {normalizeStatePatch} from './state-styles.js?v=20261203-editor-pro-authoring-v1';
-import { applyStyleSnapshot } from './style-snapshot.js?v=20261203-editor-pro-authoring-v1';
-import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261203-editor-pro-authoring-v1';
+import {normalizeStatePatch} from './state-styles.js?v=20261205-brand-authoring-v1';
+import { applyStyleSnapshot, STYLE_SNAPSHOT_PROPERTIES } from './style-snapshot.js?v=20261205-brand-authoring-v1';
+import { layoutPresetPatch, layoutMode, CHILD_LAYOUT_DEFAULTS } from './layout-presets.js?v=20261205-brand-authoring-v1';
 import {VISIBILITY_DEVICES,normalizeVisibility} from './visibility.js';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
-import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261203-editor-pro-authoring-v1';
-import {listProperties} from './property-registry.js?v=20261203-editor-pro-authoring-v1';
-import {normalizeInspectorValue} from './property-values.js?v=20261203-editor-pro-authoring-v1';
+import {trackInspectorStylePatch} from './inspector-style-contract.js?v=20261205-brand-authoring-v1';
+import {listProperties} from './property-registry.js?v=20261205-brand-authoring-v1';
+import {normalizeInspectorValue} from './property-values.js?v=20261205-brand-authoring-v1';
 import {getElementContentProfileMetadata} from './content-profiles.js?v=20261203-editor-pro-authoring-v1';
 import {createNodeClipboard,isNodeClipboardForPage} from './node-clipboard.js?v=20261203-editor-save-workspace-v1';
-import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261203-editor-pro-authoring-v1';
-import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState} from './component-instances.js?v=20261203-editor-pro-authoring-v1';
+import { instantiateEditorBlock, instantiateCustomEditorBlock } from './editor-blocks.js?v=20261205-brand-authoring-v1';
+import {validateLibraryEntry,isLinkedComponentInstance,makeLinkedComponentReference,getLibraryInstanceState} from './component-instances.js?v=20261205-brand-authoring-v1';
 
 // Programmatic callers (including future AI commands) must cross the same
 // typed style contract as the Inspector. Untouched legacy properties remain
@@ -351,7 +351,26 @@ if(authored&&CONTENT_TYPES.includes(type))Object.assign(nodeProps,normalizeAutho
   'element.content.set': (state, { nodeId, content = '' } = {}) => commit(state,{type:'element.content.set',payload:{nodeId,content:String(content)}},(draft)=>{const {node}=requireNode(draft,nodeId);if(node.type==='richtext')throw new Error('Use richtext.content.set for Rich Text');const value=String(content);const textTypes=new Set(['heading','text','button','link']);node.props={...node.props,...(textTypes.has(node.type)?{text:value,content:value}:{content:value})};bumpRevision(draft.document)}),
   'richtext.content.set': (state, { nodeId, document } = {}) => commit(state,{type:'richtext.content.set',payload:{nodeId,document:structuredClone(document)}},(draft)=>{const {node}=requireNode(draft,nodeId);if(node.type!=='richtext')throw new Error('richtext.content.set requires a Rich Text node');node.props={...node.props,richText:normalizeRichText(document)};bumpRevision(draft.document)}),
   'style.set': (state, { nodeId, patch = {} } = {}) => commit(state,{type:'style.set',payload:{nodeId,patch:structuredClone(patch)}},(draft)=>{const {page,node}=requireNode(draft,nodeId);const validated=validatedStylePatch(node,patch);trackInspectorStylePatch(node,'style',validated);node.style={...node.style,...structuredClone(validated)};markRootAppearance(page,node);bumpRevision(draft.document)}),
-  'style.snapshot.apply': (state, { nodeId, snapshot } = {}) => commit(state,{type:'style.snapshot.apply',payload:{nodeId,snapshot:structuredClone(snapshot)}},(draft)=>{const {page,node}=requireNode(draft,nodeId);const next=applyStyleSnapshot(node,snapshot);node.style=next.style;node.responsive=next.responsive;markRootAppearance(page,node);bumpRevision(draft.document)}),
+  'style.snapshot.apply': (state, { nodeId, snapshot } = {}) => commit(state,{type:'style.snapshot.apply',payload:{nodeId,snapshot:structuredClone(snapshot)}},(draft)=>{
+    const {page,node}=requireNode(draft,nodeId),next=applyStyleSnapshot(node,snapshot);
+    // Reconcile Inspector markers for exactly the appearance fields replaced
+    // by this command. A missing value resets its marker; copying a valid typed
+    // field records the marker. Unmarked readable legacy CSS stays readable.
+    const properties=new Map(listProperties({nodeType:node.type}).filter(property=>property.responsive).map(property=>[property.key,property]));
+    for(const [scope,values] of [['style',next.style],...Object.entries(next.responsive)]){
+      const patch={};
+      for(const key of STYLE_SNAPSHOT_PROPERTIES){
+        if(!Object.hasOwn(values,key)){patch[key]=undefined;continue}
+        const property=properties.get(key);
+        if(property){
+          try{patch[key]=normalizeInspectorValue(property,values[key])===String(values[key]).trim()?values[key]:undefined}
+          catch{patch[key]=undefined}
+        }
+      }
+      trackInspectorStylePatch(node,scope,patch);
+    }
+    node.style=next.style;node.responsive=next.responsive;markRootAppearance(page,node);bumpRevision(draft.document)
+  }),
   'schedule.config.set': (state, { nodeId, patch = {} } = {}) => commit(state,{type:'schedule.config.set',payload:{nodeId,patch:structuredClone(patch)}},(draft)=>{const {node}=requireNode(draft,nodeId);if(node.type!=='schedule')throw new Error('schedule.config.set requires a Schedule node');const current=normalizeScheduleConfig(node.props?.schedule);node.props={...node.props,schedule:normalizeScheduleConfig({...current,...structuredClone(patch)})};bumpRevision(draft.document)}),
   'responsive.set': (state, { nodeId, device = 'desktop', patch = {} } = {}) => commit(state,{type:'responsive.set',payload:{nodeId,device,patch:structuredClone(patch)}},(draft)=>{const {page,node}=requireNode(draft,nodeId);if(!['desktop','tablet','mobile'].includes(device))throw new Error(`Invalid responsive device: ${device}`);const validated=validatedStylePatch(node,patch),entries=Object.entries(validated);trackInspectorStylePatch(node,device,validated);const next={...(node.responsive[device]??{})};for(const [key,value] of entries){if(value===undefined||value===null||value==='')delete next[key];else next[key]=structuredClone(value)}node.responsive[device]=next;markRootAppearance(page,node);bumpRevision(draft.document)}),
   'element.visibility.set': (state, { nodeId, device = 'desktop', visible = true } = {}) => commit(state,{type:'element.visibility.set',payload:{nodeId,device,visible}},(draft)=>{const {page,node}=requireNode(draft,nodeId);if(!VISIBILITY_DEVICES.includes(device))throw new Error(`Invalid responsive device: ${device}`);if(node.id===page.rootId)throw new Error('Root visibility is not editable');node.visibility={...normalizeVisibility(node.visibility),[device]:Boolean(visible)};bumpRevision(draft.document)}),

@@ -276,3 +276,53 @@ test('rapid collapse changes queued behind a slow preference PUT use the latest 
   assert.deepEqual(new Set(preferences.layerTreeByPage.page_first),new Set([inner.id,section.id]));
   assert.deepEqual(fixture.saveWrites,[]);assert.deepEqual(errors,[]);
 });
+
+test('bulk layer selection, per-device visibility, locking and undo use atomic page commands',async t=>{
+  const fixture=startServer({deep:2});
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  const {page,errors}=await openPage(t,fixture,fixture.first.page.id);
+  const section=fixture.first.section,leaf=fixture.first.leaf,other=section.children.map(id=>fixture.first.page.nodes[id]).find(node=>node.type===NODE_TYPES.CONTAINER);
+  const row=id=>page.locator(`.layer-row[data-node-id="${id}"]`),toggle=(id,kind)=>page.locator(`.layer-${kind}-toggle[data-node-id="${id}"]`);
+  const select=kind=>page.locator(`#layerWorkControls [data-layer-select="${kind}"]`),bulk=kind=>page.locator(`#layerWorkControls [data-layer-bulk="${kind}"]`);
+  await page.locator('#layerWorkControls > summary').click();await row(section.id).click();await select('children').click();
+  assert.equal(await row(leaf.id).getAttribute('aria-selected'),'true');assert.equal(await row(other.id).getAttribute('aria-selected'),'true');
+  await bulk('hide').click();
+  assert.equal(await toggle(leaf.id,'visibility').getAttribute('aria-pressed'),'false');assert.equal(await toggle(other.id,'visibility').getAttribute('aria-pressed'),'false');
+  assert.equal(await bulk('hide').isDisabled(),true);
+  await page.locator('#undo').click();assert.equal(await toggle(leaf.id,'visibility').getAttribute('aria-pressed'),'true');assert.equal(await toggle(other.id,'visibility').getAttribute('aria-pressed'),'true');
+  await bulk('lock').click();assert.equal(await toggle(leaf.id,'lock').getAttribute('aria-pressed'),'true');assert.equal(await toggle(other.id,'lock').getAttribute('aria-pressed'),'true');
+  assert.equal(await bulk('hide').isDisabled(),true);
+  await bulk('unlock').click();assert.equal(await toggle(leaf.id,'lock').getAttribute('aria-pressed'),'false');assert.equal(await toggle(other.id,'lock').getAttribute('aria-pressed'),'false');
+  await select('invert').click();assert.equal(await page.locator('#layersTree .layer-row[aria-selected="true"]').count(),0);
+  const search=page.getByRole('searchbox',{name:'Réteg keresése név vagy típus alapján'});
+  await search.fill('Mély');await select('matches').click();
+  assert.equal(await page.locator('#layersTree .layer-row[aria-selected="true"]').count(),2);
+  assert.equal(await row(section.id).getAttribute('aria-selected'),'false','search ancestors are not selected as matching results');
+  await select('clear').click();assert.equal(await page.locator('#layersTree .layer-row[aria-selected="true"]').count(),0);
+  assert.deepEqual(fixture.saveWrites,[]);assert.deepEqual(errors,[]);
+});
+
+test('page text replacement requires a fresh preview, protects locked content and saves separately from publishing',async t=>{
+  const fixture=startServer({deep:2});
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  const {page,errors}=await openPage(t,fixture,fixture.first.page.id);
+  const id=fixture.first.leaf.id,row=page.locator(`.layer-row[data-node-id="${id}"]`),lock=page.locator(`.layer-lock-toggle[data-node-id="${id}"]`);
+  const content=page.locator(`.page-canvas .node[data-node-id="${id}"]`);
+  const replace=page.locator('#pageTextReplace'),status=page.locator('#pageTextReplaceStatus'),apply=page.locator('#pageTextApply');
+  await replace.locator('summary').click();await page.locator('#pageTextSearch').fill('Tartalom');await page.locator('#pageTextReplacement').fill('Márka szövege');
+  assert.equal(await apply.isDisabled(),true);
+  await replace.getByRole('button',{name:'Csere előnézete'}).click();assert.equal(await apply.isEnabled(),true);
+  assert.match(await status.textContent(),/1 találat/);assert.match(await content.textContent(),/Tartalom/);
+  await lock.click();await apply.click();
+  assert.match(await status.textContent(),/megváltozott/);assert.equal(await apply.isDisabled(),true);assert.match(await content.textContent(),/Tartalom/);
+  await lock.click();await row.click();await page.locator('#pageTextScope').selectOption('selection');
+  await replace.getByRole('button',{name:'Csere előnézete'}).click();assert.equal(await apply.isEnabled(),true);
+  await apply.click();assert.match(await content.textContent(),/Márka szövege/);assert.equal(fixture.saveWrites.length,0);
+  await page.locator('#undo').click();assert.match(await content.textContent(),/Tartalom/);
+  await page.locator('#redo').click();assert.match(await content.textContent(),/Márka szövege/);
+  await page.locator('#save').click();await until(()=>fixture.saveWrites.length===1,'explicit save missing');
+  assert.equal(Boolean(fixture.saveWrites[0].publish),false);
+  assert.equal(fixture.saveWrites[0].document.pages[fixture.first.page.id].nodes[id].props.text,'Márka szövege');
+  assert.equal(fixture.saveWrites[0].document.pages[fixture.second.page.id].nodes[fixture.second.leaf.id].props.text,'Tartalom');
+  assert.deepEqual(errors,[]);
+});

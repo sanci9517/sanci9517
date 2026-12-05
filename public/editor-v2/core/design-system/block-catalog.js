@@ -56,13 +56,20 @@ const section = (key,name,children,style={},responsive={}) => ({
 const infoCard = (key,label,title,description) => section(key,title,[
   eyebrow(key+'-label',label),heading(key+'-title',title,3),body(key+'-body',description)
 ],card,{mobile:{padding:'18px'}});
-const block = (id,label,description,preview,children,style={},responsive=blockResponsive) => ({
-  id,version:DETACHED_BLOCK_VERSION,schemaVersion:SCHEMA_VERSION,label,description,preview,
+export const EDITOR_BLOCK_CATEGORIES=freeze([
+  {id:'creator',label:'Alkotói és stream'},
+  {id:'business',label:'Üzlet és márka'},
+  {id:'content',label:'Tartalom és bemutatás'},
+  {id:'contact',label:'Kapcsolat és navigáció'}
+]);
+const CATEGORY_LABELS=new Map(EDITOR_BLOCK_CATEGORIES.map(item=>[item.id,item.label]));
+const block = (id,category,label,description,preview,children,style={},responsive=blockResponsive) => ({
+  id,category,categoryLabel:CATEGORY_LABELS.get(category),version:DETACHED_BLOCK_VERSION,schemaVersion:SCHEMA_VERSION,label,description,preview,
   root:{key:'block',type:'component',name:label,children,style:{...surface,...style},responsive}
 });
 
 export const EDITOR_BLOCK_CATALOG = freeze([
-  block('creator-hero','Creator nyitóblokk','Kétoszlopos nyitó szekció működő, oldalon belüli gombbal.',
+  block('creator-hero','creator','Creator nyitóblokk','Kétoszlopos nyitó szekció működő, oldalon belüli gombbal.',
     ['Játék. Élmény. Közösség.','Két oszlop • mobilon egymás alatt'],[
       section('hero-grid','Nyitóblokk elrendezése',[
         section('hero-copy','Bemutatkozás',[
@@ -79,14 +86,14 @@ export const EDITOR_BLOCK_CATALOG = freeze([
         ],{...card,backgroundColor:'#213346',justifyContent:'center',padding:'28px'},{mobile:{padding:'20px'}})
       ],grid('minmax(0, 2fr) minmax(0, 1fr)'),collapse)
     ],{backgroundColor:'#111b30'}),
-  block('schedule-board','Élő menetrend','Az aktuális webhely valódi, dinamikus adásrendje, nem kézzel kitöltött mintadátumok.',
+  block('schedule-board','creator','Élő menetrend','Az aktuális webhely valódi, dinamikus adásrendje, nem kézzel kitöltött mintadátumok.',
     ['Következő közvetítések','Az Adásrendből töltődik be'],[
       eyebrow('schedule-label','ADÁSREND'),
       heading('schedule-title','Következő közvetítések'),
       body('schedule-intro','Az aktuális programban találod a tervezett és élő adásokat.'),
       {key:'schedule',type:'schedule',name:'Dinamikus adásrend',props:{schedule:{version:1,mode:'upcoming',limit:6,emptyText:'Jelenleg nincs ütemezett adás.'}},style:{width:'100%',minWidth:'0'}}
     ]),
-  block('content-grid','Tartalomkártyák','Háromoszlopos szerkeszthető témarács; nem tartalmaz kitalált videókat, statisztikát vagy linket.',
+  block('content-grid','creator','Tartalomkártyák','Háromoszlopos szerkeszthető témarács; nem tartalmaz kitalált videókat, statisztikát vagy linket.',
     ['Fedezd fel a tartalmakat!','3 tartalomkártya'],[
       eyebrow('content-label','TARTALMAK'),
       heading('content-title','Találd meg a neked szóló tartalmat'),
@@ -96,7 +103,7 @@ export const EDITOR_BLOCK_CATALOG = freeze([
         infoCard('clips','RÖVID','Klipek','Rövid, könnyen megosztható pillanatok.')
       ],grid('repeat(3, minmax(0, 1fr))'),{tablet:{gridTemplateColumns:'repeat(2, minmax(0, 1fr))'},mobile:{gridTemplateColumns:'minmax(0, 1fr)'}})
     ]),
-  block('creator-about','Bemutatkozás','Hangulatos, kétoszlopos alkotói profil, fotó vagy személyes állítás nélkül.',
+  block('creator-about','creator','Bemutatkozás','Hangulatos, kétoszlopos alkotói profil, fotó vagy személyes állítás nélkül.',
     ['A játék összehoz','Rövid bemutatkozás és értékek'],[
       section('about-grid','Bemutatkozó elrendezés',[
         section('about-hero','Alkotói történet',[
@@ -109,7 +116,7 @@ export const EDITOR_BLOCK_CATALOG = freeze([
         ],card)
       ],grid(),collapse)
     ]),
-  block('community-callout','Közösségi felhívás','Felhívás és valóban megnyitható közösségi szabályok.',
+  block('community-callout','creator','Közösségi felhívás','Felhívás és valóban megnyitható közösségi szabályok.',
     ['Legyen helyed a közösségben','Működő ugrógomb és lenyitható szabályok'],[
       eyebrow('community-label','KÖZÖSSÉG'),heading('community-title','Legyen helyed a közösségben'),
       body('community-copy','A jó hangulat közös ügyünk. Ismerd meg a beszélgetések alapjait.'),
@@ -120,7 +127,7 @@ export const EDITOR_BLOCK_CATALOG = freeze([
         {title:'Közös élmény',text:'Adjunk teret a kérdéseknek, az új tagoknak és a jó hangulatnak.'}
       ]},style:{padding:'18px',borderRadius:'16px',backgroundColor:'#1a263b',color:'#f8fafc'}}
     ],{backgroundColor:'#15283c'}),
-  block('partner-intro','Partneri és üzleti blokk','Kétoszlopos együttműködési bemutatkozás – kitalált partnerek és eredmények nélkül.',
+  block('partner-intro','business','Partneri és üzleti blokk','Kétoszlopos együttműködési bemutatkozás – kitalált partnerek és eredmények nélkül.',
     ['Együtt alkotva','Kapcsolódási lehetőségek'],[
       eyebrow('partner-label','ÜZLETI KAPCSOLATOK'),heading('partner-title','Együtt alkotva'),
       body('partner-copy','A tartalom és a közösség lehetőséget ad kreatív együttműködésekre.'),
@@ -129,7 +136,7 @@ export const EDITOR_BLOCK_CATALOG = freeze([
         infoCard('events','KÖZÖSSÉGI','Közös esemény','Egy közös program, kihívás vagy beszélgetés koncepciója.')
       ],grid(),collapse)
     ]),
-  block('creator-faq','Gyakori kérdések','Bővíthető, billentyűzettel is használható harmonika ténylegesen működő kérdésekkel.',
+  block('creator-faq','contact','Gyakori kérdések','Bővíthető, billentyűzettel is használható harmonika ténylegesen működő kérdésekkel.',
     ['Gyakori kérdések','3 lenyitható válasz'],[
       eyebrow('faq-label','SEGÍTSÉG'),heading('faq-title','Gyakori kérdések'),
       {key:'faq',type:'accordion',name:'Gyakori kérdések és válaszok',props:{ariaLabel:'Gyakori kérdések',singleOpen:true,openFirst:false,items:[
@@ -138,7 +145,7 @@ export const EDITOR_BLOCK_CATALOG = freeze([
         {title:'Hogyan kapcsolódhatok be?',text:'Az elérhető közösségi felületeken tartsd tiszteletben a szabályokat és a többi tagot.'}
       ]},style:{padding:'18px',borderRadius:'16px',backgroundColor:'#1a263b',color:'#f8fafc'}}
     ]),
-  block('creator-footer','Creator lábléc','Szemantikus lábléc saját márkaszöveggel és működő kezdőlap linkkel.',
+  block('creator-footer','contact','Creator lábléc','Szemantikus lábléc saját márkaszöveggel és működő kezdőlap linkkel.',
     ['CREATOR STUDIO','Kezdőlap • szerkeszthető lábléc'],[
       {key:'footer',type:'footer',name:'Lábléc tartalma',style:{...grid(),alignItems:'center'},responsive:collapse,children:[
         section('footer-brand','Márkaszöveg',[
@@ -148,7 +155,7 @@ export const EDITOR_BLOCK_CATALOG = freeze([
         {key:'footer-home',type:'link',name:'Kezdőlap hivatkozás',props:{text:'Kezdőlap',href:'/'},style:{color:'#a9c5ff',fontWeight:'600',justifySelf:'end'},responsive:{mobile:{justifySelf:'start'}}}
       ]}
     ],{padding:'28px 32px',borderRadius:'18px'}),
-  block('creator-media-kit','Alkotói médiacsomag','Professzionális médiacsomag valós ajánlható formátumok szabad szerkesztéséhez, kitalált nézettség és ügyfélreferencia nélkül.',
+  block('creator-media-kit','business','Alkotói médiacsomag','Professzionális médiacsomag valós ajánlható formátumok szabad szerkesztéséhez, kitalált nézettség és ügyfélreferencia nélkül.',
     ['Alkotói médiacsomag','Együttműködési témák és formátumok'],[
       eyebrow('kit-label','MÉDIACSOMAG / EGYÜTTMŰKÖDÉS',{color:'#a7f3d0'}),
       section('kit-grid','Médiacsomag elrendezése',[
@@ -167,7 +174,7 @@ export const EDITOR_BLOCK_CATALOG = freeze([
         ],{...card,backgroundColor:'#1a342d',border:'1px solid #396754',padding:'28px',justifyContent:'center'},{mobile:{padding:'20px'}})
       ],grid('minmax(0, 3fr) minmax(0, 2fr)'),collapse)
     ],{backgroundColor:'#13231f',border:'1px solid #396754',borderRadius:'0'},editorialResponsive),
-  block('highlight-editorial','Kiemelt tartalmak – magazin','Magazinszerű kiemelés és valódi, lapozható témaválasztó; a saját videók és klipek később illeszthetők be, nincs kitalált borító vagy lejátszó.',
+  block('highlight-editorial','content','Kiemelt tartalmak – magazin','Magazinszerű kiemelés és valódi, lapozható témaválasztó; a saját videók és klipek később illeszthetők be, nincs kitalált borító vagy lejátszó.',
     ['Élő adások, videók és klipek','Szerkeszthető kiemelés és témaválasztó'],[
       eyebrow('highlight-label','TARTALOMVÁLOGATÁS',{color:'#ffc4c8'}),
       heading('highlight-title','A legjobb pillanatokat érdemes újra átélni.',2,{fontSize:'48px'},{tablet:{fontSize:'38px'},mobile:{fontSize:'30px'}}),
@@ -188,7 +195,7 @@ export const EDITOR_BLOCK_CATALOG = freeze([
         ],{...card,backgroundColor:'#321f2a',border:'1px solid #70455b',justifyContent:'center'},{mobile:{padding:'16px'}})
       ],grid('minmax(0, 3fr) minmax(0, 2fr)'),collapse)
     ],{backgroundColor:'#251921',border:'1px solid #70455b',borderRadius:'0'},editorialResponsive),
-  block('community-guide','Közösségi útmutató','Három valóban működő, oldalon belüli navigációs gomb a csatlakozás, élő adás és beszélgetés szerkeszthető útmutatóihoz.',
+  block('community-guide','creator','Közösségi útmutató','Három valóban működő, oldalon belüli navigációs gomb a csatlakozás, élő adás és beszélgetés szerkeszthető útmutatóihoz.',
     ['Találd meg a helyed!','Működő navigáció, valódi célpontok'],[
       eyebrow('guide-label','KÖZÖSSÉGI ÚTMUTATÓ',{color:'#d3c4ff'}),
       heading('guide-title','Találd meg a saját helyed!'),
@@ -213,7 +220,7 @@ export const EDITOR_BLOCK_CATALOG = freeze([
         ],{...card,backgroundColor:'#29223e',border:'1px solid #58497b'})
       ],grid('repeat(3, minmax(0, 1fr))'),{tablet:{gridTemplateColumns:'repeat(2, minmax(0, 1fr))'},mobile:{gridTemplateColumns:'minmax(0, 1fr)'}})
     ],{backgroundColor:'#171d33',border:'1px solid #58497b',borderRadius:'0'},editorialResponsive),
-  block('stream-news','Stream hírek és következő adás','Szerkeszthető hírszakasz és a webhely valódi következő adásának dinamikus megjelenítése. Nincsenek kitalált események vagy időpontok.',
+  block('stream-news','creator','Stream hírek és következő adás','Szerkeszthető hírszakasz és a webhely valódi következő adásának dinamikus megjelenítése. Nincsenek kitalált események vagy időpontok.',
     ['A következő közös pillanat','Valódi Adásrend • következő adás'],[
       section('news-grid','Stream hírek elrendezése',[
         section('news-main','Adásinformációk',[
@@ -231,7 +238,7 @@ export const EDITOR_BLOCK_CATALOG = freeze([
         ],{...card,backgroundColor:'#153440',border:'1px solid #34606b',padding:'22px'},{mobile:{padding:'16px'}})
       ],grid('minmax(0, 3fr) minmax(0, 2fr)'),collapse)
     ],{backgroundColor:'#10252e',border:'1px solid #34606b',borderRadius:'0'},editorialResponsive),
-  block('collaboration-cta','Üzleti megkeresés – brief','Kiemelt partneri felhívás és gyakorlati, szerkeszthető brief-útmutató–valós kapcsolati adat megadása előtt sem használ hibás linket.',
+  block('collaboration-cta','business','Üzleti megkeresés – brief','Kiemelt partneri felhívás és gyakorlati, szerkeszthető brief-útmutató–valós kapcsolati adat megadása előtt sem használ hibás linket.',
     ['Van egy jó ötleted?','Működő CTA • együttműködési brief'],[
       section('brief-intro','Kreatív megkeresés',[
         eyebrow('brief-label','KREATÍV PARTNERI MEGKERESÉS',{color:'#ffe3a3'}),
@@ -253,7 +260,117 @@ export const EDITOR_BLOCK_CATALOG = freeze([
           ]},style:{color:'#f6e8cd',lineHeight:'1.8',margin:'0'}}
         ],{...card,backgroundColor:'#41321d',border:'1px solid #7d6139',padding:'26px'},{mobile:{padding:'20px'}})
       ],grid('minmax(0, 2fr) minmax(0, 3fr)'),collapse)
-    ],{backgroundColor:'#2a2216',border:'1px solid #7d6139',borderRadius:'0'},editorialResponsive)
+    ],{backgroundColor:'#2a2216',border:'1px solid #7d6139',borderRadius:'0'},editorialResponsive),
+  // Brand and general-site patterns. Content is deliberately neutral editable
+  // starter copy; no stock media, sample client names, engagement figures,
+  // invented prices, external URLs, or implied real existing relationships.
+  block('service-overview','business','Szolgáltatások – áttekintés','Három önálló, szerkeszthető szolgáltatáskártya, reszponzív elrendezéssel.',
+    ['Szolgáltatások','3 → 2 → 1 oszlop • önálló kártyák'],[
+      heading('service-title','Miben tudunk segíteni?'),
+      body('service-intro','Mutasd be a webhely valódi szolgáltatásait, és azok előnyeit.'),
+      section('service-grid','Szolgáltatáskártyák',[
+        section('service-one','Első szolgáltatás',[heading('service-one-title','Első szolgáltatás',3),body('service-one-text','A szolgáltatás rövid, személyre szabható bemutatása.')],card),
+        section('service-two','Második szolgáltatás',[heading('service-two-title','Második szolgáltatás',3),body('service-two-text','Írd le, milyen feladatra ad megoldást ez a szolgáltatás.')],card),
+        section('service-three','Harmadik szolgáltatás',[heading('service-three-title','Harmadik szolgáltatás',3),body('service-three-text','Mutasd be, milyen igény esetén érdemes ezt választani.')],card)
+      ],grid('repeat(3, minmax(0, 1fr))'),{tablet:{gridTemplateColumns:'repeat(2, minmax(0, 1fr))'},mobile:{gridTemplateColumns:'minmax(0, 1fr)'}})
+    ],{backgroundColor:'#152336',borderRadius:'0'},editorialResponsive),
+  block('offer-comparison','business','Ajánlat- és csomag-összehasonlítás','Valódi szerkeszthető, akadálymentes összehasonlító táblázat; nincs kitalált ár vagy vállalás.',
+    ['Csomagok összehasonlítása','Sor- és oszlopfejléc, mobilon görgethető'],[
+      eyebrow('offer-label','AJÁNLATOK'),heading('offer-title','Hasonlítsd össze a lehetőségeket'),
+      {key:'offer-table',type:'table',name:'Csomagok összehasonlítása',props:{caption:'Csomagok összehasonlítása',header:true,rowHeader:true,sortable:false,rows:[
+        ['Szempont','Alapcsomag','Bővített csomag','Egyedi ajánlat'],['Ár','Nincs megadva','Nincs megadva','Egyeztetés'],['Tartalom','Meghatározandó','Meghatározandó','Egyedi'],['Átfutási idő','Egyeztetés','Egyeztetés','Egyeztetés']
+      ]},style:{width:'100%',minWidth:'0',backgroundColor:'#17293b',borderRadius:'12px',color:'#f8fafc',padding:'12px'}},
+      body('offer-note','A tartalmat és feltételeket a közzététel előtt a saját valós ajánlatod szerint töltsd ki.',{fontSize:'14px'})
+    ],{backgroundColor:'#122435',borderRadius:'0'},editorialResponsive),
+  block('portfolio-case','content','Portfólió – esettanulmány','Projektbemutató külön kihívás, megoldás és eredmény mezőkkel, feltölthető vizuális helyfoglalóval.',
+    ['Projekt bemutatása','Vizuális hely • szerkeszthető esettanulmány'],[
+      section('case-grid','Esettanulmány elrendezése',[
+        section('case-visual','Projekt vizuális helye',[
+          body('case-visual-label','Projektkép vagy videó helye',{fontSize:'14px',fontWeight:'700',textAlign:'center'})
+        ],{...card,minHeight:'280px',alignItems:'center',justifyContent:'center',backgroundColor:'#34314d',border:'2px dashed #766b9f'},{tablet:{minHeight:'220px'},mobile:{minHeight:'180px',padding:'18px'}}),
+        section('case-detail','Projekt részletei',[
+          eyebrow('case-label','PORTFÓLIÓ',{color:'#d3c4ff'}),heading('case-title','Projekt címe'),
+          heading('case-challenge','A kiinduló feladat',3),body('case-challenge-text','Mutasd be a projekt valódi célját és a megoldandó problémát.'),
+          heading('case-result','A megoldás és az eredmény',3),body('case-result-text','Írd le, hogyan valósult meg a projekt, és milyen igazolható eredményt hozott.')
+        ],column('12px'))
+      ],grid('minmax(0, 2fr) minmax(0, 3fr)'),collapse)
+    ],{backgroundColor:'#201c32',border:'1px solid #514668',borderRadius:'0'},editorialResponsive),
+  block('process-roadmap','content','Folyamat – három lépés','Számozott folyamatábra, önálló szerkeszthető szakaszokkal és mobilon lineáris olvasási sorrenddel.',
+    ['A folyamat lépései','01 → 02 → 03'],[
+      heading('roadmap-title','Így épül fel a folyamat'),
+      section('roadmap-grid','Számozott folyamat',[
+        section('roadmap-first','Első lépés',[heading('roadmap-first-number','01 / TERVEZÉS',3,{color:'#f9cd94',fontSize:'17px'}),body('roadmap-first-text','Az igények, célok és a megvalósítás kereteinek meghatározása.')],{...card,border:'1px solid #9a7646'}),
+        section('roadmap-second','Második lépés',[heading('roadmap-second-number','02 / MEGVALÓSÍTÁS',3,{color:'#f9cd94',fontSize:'17px'}),body('roadmap-second-text','A jóváhagyott terv alapján történő munka és egyeztetés.')],{...card,border:'1px solid #9a7646'}),
+        section('roadmap-third','Harmadik lépés',[heading('roadmap-third-number','03 / ÁTADÁS',3,{color:'#f9cd94',fontSize:'17px'}),body('roadmap-third-text','Az eredmények áttekintése és a következő lépések egyeztetése.')],{...card,border:'1px solid #9a7646'})
+      ],grid('repeat(3, minmax(0, 1fr))'),{tablet:{gridTemplateColumns:'minmax(0, 1fr)'},mobile:{gridTemplateColumns:'minmax(0, 1fr)'}})
+    ],{backgroundColor:'#302719',border:'1px solid #725a34',borderRadius:'0'},editorialResponsive),
+  block('sponsor-logo-grid','business','Szponzor- és partnerlogó helyek','Hat külön szerkeszthető logóhely 6/3/2 oszlopban. Valós partnerlogókat a saját Médiatárból illeszthetsz be; egyetlen kitalált márka sincs.',
+    ['Partnerek és támogatók','6 → 3 → 2 logóhely'],[
+      heading('sponsor-title','Partnerek és támogatók',2,{textAlign:'center'}),
+      section('sponsor-places','Logóhelyek',Array.from({length:6},(_,index)=>{
+        const key='sponsor-'+(index+1),label='Logóhely '+(index+1);
+        return section(key,label,[body(key+'-label',label,{fontSize:'14px',fontWeight:'700',textAlign:'center'})],
+          {display:'flex',justifyContent:'center',alignItems:'center',minHeight:'86px',padding:'10px',border:'1px dashed #7b8fa8',borderRadius:'10px',backgroundColor:'#1a263b',minWidth:'0'},
+          {mobile:{minHeight:'72px'}});
+      }),grid('repeat(6, minmax(0, 1fr))'),{tablet:{gridTemplateColumns:'repeat(3, minmax(0, 1fr))'},mobile:{gridTemplateColumns:'repeat(2, minmax(0, 1fr))'}}),
+      body('sponsor-note','A logóhelyek nem jelentenek fennálló partnerkapcsolatot. Cseréld le őket a saját, engedélyezett partnerlogóidra.',{fontSize:'14px',textAlign:'center'})
+    ],{backgroundColor:'#111e30',borderRadius:'0',padding:'36px 24px'},editorialResponsive),
+  block('metric-highlights','business','Eredmények és mérőszámok','Három különálló, szerkeszthető mérőszámkiemelés. A számok nincs megadva állapotban indulnak, nem automatikus vagy kitalált statisztikák.',
+    ['Mérföldkövek','3 szerkeszthető mérőszám • nincs kitalált szám'],[
+      heading('metrics-title','Eredmények számokban'),
+      section('metrics-grid','Mérőszámok',[
+        section('metric-a','Első mérőszám',[heading('metric-a-label','Első mérőszám',3),body('metric-a-value','—',{fontSize:'44px',lineHeight:'1',fontWeight:'700',color:'#9de7de'})],{...card,textAlign:'center'}),
+        section('metric-b','Második mérőszám',[heading('metric-b-label','Második mérőszám',3),body('metric-b-value','—',{fontSize:'44px',lineHeight:'1',fontWeight:'700',color:'#9de7de'})],{...card,textAlign:'center'}),
+        section('metric-c','Harmadik mérőszám',[heading('metric-c-label','Harmadik mérőszám',3),body('metric-c-value','—',{fontSize:'44px',lineHeight:'1',fontWeight:'700',color:'#9de7de'})],{...card,textAlign:'center'})
+      ],grid('repeat(3, minmax(0, 1fr))'),{tablet:{gridTemplateColumns:'repeat(2, minmax(0, 1fr))'},mobile:{gridTemplateColumns:'minmax(0, 1fr)'}}),
+      body('metric-note','Csak ellenőrzött adatot, a releváns időpontot és szükség esetén forrást jeleníts meg.',{fontSize:'14px'})
+    ],{backgroundColor:'#102b2b',border:'1px solid #34606b',borderRadius:'0'},editorialResponsive),
+  block('product-spotlight','content','Termékbemutató – kiemelés','Termékleírás, szerkeszthető jellemzőlista és külön vizuális terület; nem hoz létre terméket, árat vagy vásárlási linket.',
+    ['Kiemelt termék','Képhely • leírás • tulajdonságok'],[
+      section('product-grid','Termékbemutató elrendezése',[
+        section('product-visual','Termékvizuál helye',[body('product-visual-label','Termékfotó helye',{fontWeight:'700',textAlign:'center'})],{...card,minHeight:'300px',alignItems:'center',justifyContent:'center',border:'2px dashed #8ca4a9',backgroundColor:'#243d43'},{tablet:{minHeight:'220px'},mobile:{minHeight:'190px'}}),
+        section('product-detail','Termék részletei',[
+          eyebrow('product-label','KIEMELT TERMÉK',{color:'#a7eceb'}),heading('product-title','Termék neve'),
+          body('product-description','Írd le a termék használatát, jellemzőit vagy anyagát.'),
+          {key:'product-facts',type:'list',name:'Termékjellemzők',props:{ordered:false,items:[{text:'Első termékjellemző'},{text:'Második termékjellemző'},{text:'Harmadik termékjellemző'}]},style:{color:'#d0daeb',lineHeight:'1.6',margin:'0'}},
+          body('product-availability','Ár és elérhetőség: nincs megadva.',{fontWeight:'700',color:'#a7eceb'})
+        ],{...column(),justifyContent:'center'})
+      ],grid(),collapse)
+    ],{backgroundColor:'#13272c',border:'1px solid #365c65',borderRadius:'0'},editorialResponsive),
+  block('event-agenda','content','Eseményprogram – napirend','Natív, szerkeszthető programtábla dátum és konkrét időpont nélkül; helyi eseményekhez, konferenciához vagy webinárhoz.',
+    ['Az esemény programja','Szerkeszthető napirend, nincs kitalált időpont'],[
+      eyebrow('event-label','PROGRAM'),heading('event-title','Az esemény programja'),
+      {key:'event-table',type:'table',name:'Esemény napirendje',props:{caption:'Esemény napirendje',header:true,rowHeader:true,sortable:false,rows:[
+        ['Időpont','Programpont','Részletek'],['Egyeztetés','Megnyitó','Bemutatkozás'],['Egyeztetés','Fő program','Téma és tudnivalók'],['Egyeztetés','Zárás','Összefoglalás']
+      ]},style:{width:'100%',minWidth:'0',backgroundColor:'#2b2235',borderRadius:'12px',color:'#f8fafc',padding:'12px'}},
+      body('event-note','Töltsd ki a valós időpontokat és a pontos programpontokat a közzététel előtt.',{fontSize:'14px'})
+    ],{backgroundColor:'#221b2c',border:'1px solid #58497b',borderRadius:'0'},editorialResponsive),
+  block('article-outline','content','Hosszú cikk – tartalomjegyzék','Szerkeszthető cikkstruktúra három működő, oldalon belüli szakaszugrással; a célpontok minden beszúrásnál új, független node-ok.',
+    ['Tartalomjegyzék • bevezetés • részletek','3 valódi navigációs művelet'],[
+      heading('article-title','Cikk címe'),
+      section('article-grid','Cikk és tartalomjegyzék',[
+        section('article-nav','Tartalomjegyzék',[
+          heading('article-nav-title','Tartalomjegyzék',3),
+          action('article-jump-intro','Bevezetés','article-intro'),
+          action('article-jump-detail','Részletek','article-detail'),
+          action('article-jump-summary','Összefoglalás','article-summary')
+        ],{...card,alignSelf:'start'}),
+        section('article-body','Cikk tartalma',[
+          heading('article-intro','Bevezetés',3),body('article-intro-text','Mutasd be röviden a témát és a cikk célját.'),
+          heading('article-detail','Részletek',3),body('article-detail-text','Ide kerülhet a részletes, saját szerkesztésű tartalom.'),
+          heading('article-summary','Összefoglalás',3),body('article-summary-text','Fogalmazd meg a cikk legfontosabb tanulságait.')
+        ],{...column('18px'),maxWidth:'760px'})
+      ],grid('minmax(0, 1fr) minmax(0, 3fr)'),{tablet:{gridTemplateColumns:'minmax(0, 1fr)'},mobile:{gridTemplateColumns:'minmax(0, 1fr)'}})
+    ],{backgroundColor:'#182333',borderRadius:'0'},editorialResponsive),
+  block('contact-directory','contact','Kapcsolati információk','Külön szerkeszthető elérhetőségi és ügyintézési információk. Nincsenek kitalált e-mail-címek, telefonszámok vagy inaktív űrlapok.',
+    ['Kapcsolat','Elérhetőségek • gyakorlati tudnivalók'],[
+      heading('contact-title','Lépj kapcsolatba velünk'),
+      section('contact-grid','Kapcsolati információk elrendezése',[
+        section('contact-channels','Elérhetőségek',[heading('contact-channels-title','Elérhetőségek',3),{key:'contact-list',type:'list',name:'Kapcsolati adatok',props:{ordered:false,items:[{text:'E-mail: nincs megadva'},{text:'Telefon: nincs megadva'},{text:'Cím: nincs megadva'}]},style:{lineHeight:'1.8',margin:'0',color:'#d0daeb'}}],card),
+        section('contact-hours','Tudnivalók',[heading('contact-hours-title','Ügyintézés',3),body('contact-hours-text','Írd le a tényleges elérhetőségi időt és a megkeresések módját.')],card)
+      ],grid(),collapse),
+      body('contact-note','A publikálás előtt töltsd ki azokat a valós elérhetőségeket, amelyeket nyilvánosan meg szeretnél jeleníteni.',{fontSize:'14px'})
+    ],{backgroundColor:'#172a35',borderRadius:'0'},editorialResponsive)
 ]);
 
 const BY_ID = new Map(EDITOR_BLOCK_CATALOG.map(block => [block.id,block]));

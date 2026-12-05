@@ -7,8 +7,8 @@ import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {createDocument} from '../../public/editor-v2/core/schema.js?v=20261202-editor-advanced-v1';
-import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261202-persistent-components-v1';
-import {execute} from '../../public/editor-v2/core/commands.js?v=20261202-persistent-components-v1';
+import {createEditorState,activePage} from '../../public/editor-v2/core/state.js?v=20261205-brand-authoring-v1';
+import {execute} from '../../public/editor-v2/core/commands.js?v=20261205-brand-authoring-v1';
 import {ICON_CHOICES,iconById} from '../../public/editor-v2/core/icon-options.js';
 import {renderElementContent} from '../../public/editor-v2/core/element-content.js';
 import {authoredNodeHtml} from '../../public/editor-v2/core/authored-content.js?v=20261203-integrations-tiktok-player-v1';
@@ -387,7 +387,7 @@ test('structured Inspector editing survives Save, Publish and public interaction
  editor.setDefaultTimeout(15000);viewer.setDefaultTimeout(15000);
  const errors=[];editor.on('pageerror',e=>errors.push('editor:'+e.message));viewer.on('pageerror',e=>errors.push('public:'+e.message));
  await editor.goto(base+'/editor-v2/index.html');
- const appScriptUrl=new URL(await editor.locator('script[type="module"][src*="/editor-v2/app.js?v=20261203-integrations-admin-center-v1"]').getAttribute('src'),base);
+ const appScriptUrl=new URL(await editor.locator('script[type="module"][src*="/editor-v2/app.js?v=20261205-brand-authoring-v1"]').getAttribute('src'),base);
  assert.ok(appScriptUrl.searchParams.get('v'),'the Editor entry module is cache-busted so browsers load updated runtime imports');
  const select=async id=>{
   await editor.locator('.node[data-node-id="'+id+'"]').evaluate(el=>el.click());

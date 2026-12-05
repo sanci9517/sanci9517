@@ -8,9 +8,10 @@
 
 import { resolveResponsiveValue } from './responsive.js?v=20261203-editor-components-responsive-v2';
 import { contentDefaults } from './authored-content.js?v=20261203-integrations-tiktok-player-v1';
-import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261203-editor-pro-authoring-v1';
+import { backgroundImageValue, legacyBackgroundColor, legacyBackgroundCompound, MEDIA_ASSET_ID } from './background-asset.js?v=20261205-brand-authoring-v1';
 import { isAllowlistedMotionStyle } from './motion-style.js?v=20261203-editor-save-workspace-v1';
-export {legacyBackgroundColor} from './background-asset.js?v=20261203-editor-pro-authoring-v1';
+import {ADVANCED_VISUAL_STYLE_KEYS,isAllowlistedAdvancedVisualStyle} from './property-registry.js?v=20261205-brand-authoring-v1';
+export {legacyBackgroundColor} from './background-asset.js?v=20261205-brand-authoring-v1';
 
 export const STYLE_MAP = Object.freeze({
   width: 'width',
@@ -22,7 +23,12 @@ export const STYLE_MAP = Object.freeze({
   aspectRatio:'aspectRatio',
   rotate:'rotate',
   scale:'scale',
+  transformOrigin:'transformOrigin',
+  translate:'translate',
   filter:'filter',
+  backdropFilter:'backdropFilter',
+  mixBlendMode:'mixBlendMode',
+  isolation:'isolation',
   transition:'transition',
   animationName:'animationName',
   animationDuration:'animationDuration',
@@ -52,6 +58,7 @@ export const STYLE_MAP = Object.freeze({
   backgroundSize: 'backgroundSize',
   backgroundPosition: 'backgroundPosition',
   backgroundRepeat: 'backgroundRepeat',
+  backgroundBlendMode:'backgroundBlendMode',
   borderWidth: 'borderWidth',
   borderStyle: 'borderStyle',
   borderColor: 'borderColor',
@@ -71,6 +78,8 @@ export const STYLE_MAP = Object.freeze({
   textAlign: 'textAlign',
   textTransform: 'textTransform',
   textDecoration: 'textDecoration',
+  textDecorationThickness:'textDecorationThickness',
+  textUnderlineOffset:'textUnderlineOffset',
   textWrap: 'textWrap',
   overflowWrap: 'overflowWrap',
   wordSpacing: 'wordSpacing',
@@ -108,8 +117,23 @@ export function resolveNodeStyle(node, device = 'desktop') {
   ]);
 
   for (const property of properties) {
+    if(ADVANCED_VISUAL_STYLE_KEYS.includes(property)){
+      // Preserve the existing own-value/prototype-safe resolver. Malformed
+      // imported overrides must not mask a wider valid effect.
+      const scopes=device==='mobile'?['mobile','tablet','desktop']:device==='tablet'?['tablet','desktop']:device==='desktop'?['desktop']:[];
+      for(const scope of scopes){
+        const {value}=resolveResponsiveValue(node?.responsive,property,scope);
+        if(isAllowlistedAdvancedVisualStyle(property,value,node?.type)){base[property]=value;break}
+      }
+      continue;
+    }
     const resolved = resolveResponsiveValue(node?.responsive, property, device);
     if (resolved.value !== undefined) base[property] = resolved.value;
+  }
+  // Both Canvas and published page call this resolver. New effect keys must
+  // match the same finite registry values even for unmarked/legacy JSON.
+  for(const key of ADVANCED_VISUAL_STYLE_KEYS){
+    if(Object.hasOwn(base,key)&&!isAllowlistedAdvancedVisualStyle(key,base[key],node?.type))delete base[key];
   }
   return base;
 }

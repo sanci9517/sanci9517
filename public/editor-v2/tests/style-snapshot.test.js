@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 
 import { createDocument } from '../core/schema.js?v=20261202-editor-advanced-v1';
-import { activePage, createEditorState } from '../core/state.js?v=20261202-persistent-components-v1';
-import { execute } from '../core/commands.js?v=20261202-persistent-components-v1';
-import { applyStyleSnapshot, captureStyleSnapshot } from '../core/style-snapshot.js?v=20261202-editor-advanced-v1';
-import {backgroundImageValue} from '../core/background-asset.js?v=20261202-editor-advanced-v1';
+import { activePage, createEditorState } from '../core/state.js?v=20261205-brand-authoring-v1';
+import { execute } from '../core/commands.js?v=20261205-brand-authoring-v1';
+import { applyStyleSnapshot, captureStyleSnapshot } from '../core/style-snapshot.js?v=20261205-brand-authoring-v1';
+import {backgroundImageValue} from '../core/background-asset.js?v=20261205-brand-authoring-v1';
 
 test('appearance snapshots copy responsive visual styles without copying content or geometry', () => {
   const source = {
@@ -98,9 +98,9 @@ test('legacy backgrounds reuse only fixed gradients and explicit Inspector value
 
 // EDT-021–024: the typed controls' parsing contract is shared with the
 // command/validation path; snapshots retain the same canonical appearance.
-import {getProperty,listPropertyGroups,registerProperty} from '../core/property-registry.js?v=20261203-editor-functional-batch-v1';
-import {getInspectorValueContract,normalizeInspectorValue,parseInspectorShadow,formatInspectorShadow,inspectorColorChannels,inspectorColorWithAlpha} from '../core/property-values.js?v=20261203-editor-functional-batch-v1';
-import {validateInspectorStyleContract} from '../core/inspector-style-contract.js?v=20261203-editor-functional-batch-v1';
+import {getProperty,listPropertyGroups,registerProperty} from '../core/property-registry.js?v=20261205-brand-authoring-v1';
+import {getInspectorValueContract,normalizeInspectorValue,parseInspectorShadow,formatInspectorShadow,inspectorColorChannels,inspectorColorWithAlpha} from '../core/property-values.js?v=20261205-brand-authoring-v1';
+import {validateInspectorStyleContract} from '../core/inspector-style-contract.js?v=20261205-brand-authoring-v1';
 import {normalizeResponsive,resolveResponsiveValue,hasResponsiveOverride,setResponsiveValue,resetResponsiveValue} from '../core/responsive.js?v=20261122-edt024-responsive-prototype-safety-v1';
 import {describeResponsiveOrigin} from '../ui/responsive-origin.js';
 
