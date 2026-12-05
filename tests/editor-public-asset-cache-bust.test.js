@@ -37,29 +37,29 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the palette dialog must request its responsive, reduced-motion-aware stylesheet');
   assert.match(css,/\.element-favorite-toggle\s*\{/,
     'the stylesheet referenced by the versioned link must include the palette-favorites UI');
-  const recoveryVersion='20261205-studio-tools-v1';
-  const editorEntryVersion='20261203-editor-pro-authoring-v1';
-  const editorScriptVersion='20261205-studio-tools-v1';
-  const editorAppToken='20261205-studio-tools-v1';
-  const editorDocumentAppToken='20261205-studio-tools-v1';
+  const recoveryVersion='20261205-public-parity-v1';
+  const editorEntryVersion='20261205-public-parity-v1';
+  const editorScriptVersion='20261205-public-parity-v1';
+  const editorAppToken='20261205-public-parity-v1';
+  const editorDocumentAppToken='20261205-public-parity-v1';
   const formInspectorVersion='20261202-editor-advanced-v1';
-  const authoredContentVersion='20261205-studio-tools-v1';
-  const authoredContentSourceVersion='20261205-studio-tools-v1';
+  const authoredContentVersion='20261205-public-parity-v1';
+  const authoredContentSourceVersion='20261205-public-parity-v1';
   const pageInteractionControlsVersion='20261203-editor-pro-authoring-v1';
   const editorTreeVersion='20261202-editor-advanced-v1';
-  const trustedFormSubmitVersion='20261205-studio-tools-v1';
+  const trustedFormSubmitVersion='20261205-public-parity-v1';
   const mediaPlaybackVersion='20261203-editor-components-responsive-v2';
-  const publicRendererVersion='20261205-studio-tools-v1';
+  const publicRendererVersion='20261205-public-parity-v1';
   assert.match(html,new RegExp(`src="/editor-v2/app\\.js\\?v=${editorDocumentAppToken}"`),
     'the deployed entry page must request the active canvas-alignment interaction module');
   assert.match(html,new RegExp(`href="/editor-v2/editor\\.css\\?v=${editorTreeVersion}"`),
     'the deployed entry page must request full-width nested tree groups');
-  assert.match(html,/src="\/editor-v2\/ui\/shell\.js\?v=20261205-studio-tools-v1"/,
+  assert.match(html,/src="\/editor-v2\/ui\/shell\.js\?v=20261205-public-parity-v1"/,
     'the deployed entry page must request the mobile panel focus bookmark fix');
   const [shell,actionHelp,actionCatalog]=await Promise.all(['ui/shell.js','ui/action-help.js','ui/action-catalog.js'].map(path=>readFile(resolve(root,path),'utf8')));
-  assert.match(shell,/action-help\.js\?v=20261205-studio-tools-v1/);
-  assert.match(shell,/action-catalog\.js\?v=20261205-studio-tools-v1/);
-  assert.match(actionHelp,/action-catalog\.js\?v=20261205-studio-tools-v1/);
+  assert.match(shell,/action-help\.js\?v=20261205-public-parity-v1/);
+  assert.match(shell,/action-catalog\.js\?v=20261205-public-parity-v1/);
+  assert.match(actionHelp,/action-catalog\.js\?v=20261205-public-parity-v1/);
   assert.match(actionCatalog,/Billentyűzettel fókuszáld a vásznat/u);
   assert.match(app,/core\/richtext-import\.js\?v=20261203-editor-pro-authoring-v1/,
     'the cache-keyed Editor entry must request the HTML-table no-silent-truncation guard');
@@ -71,12 +71,12 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'the Editor Canvas must honor reduced motion for authored media');
   assert.match(app,new RegExp(`core/schema\\.js\\?v=${editorEntryVersion}`),'the Editor entry must request the cache-busted shared Page Model validator');
   assert.match(app,new RegExp(`core/state\\.js\\?v=${editorScriptVersion}`),'the Editor entry must request state validation using the node-count contract');
-  assert.match(app,/core\/commands\.js\?v=20261205-studio-tools-v1/,'commands must request the site-scoped clipboard guard');
-  assert.match(app,/ui\/command-palette\.js\?v=20261205-studio-tools-v1/,'the editor entry must request the accessible command palette module');
+  assert.match(app,/core\/commands\.js\?v=20261205-public-parity-v1/,'commands must request the site-scoped clipboard guard');
+  assert.match(app,/ui\/command-palette\.js\?v=20261205-public-parity-v1/,'the editor entry must request the accessible command palette module');
   assert.match(app,/core\/node-clipboard\.js\?v=20261203-editor-save-workspace-v1/,'the Editor entry must request the cross-page site-scope policy');
   assert.match(commands,/node-clipboard\.js\?v=20261203-editor-save-workspace-v1/,'the command engine must request the same clipboard policy');
   assert.match(nodeClipboard,/same site scope|same-site|site-scoped/u,'the clipboard source documents the tenant boundary');
-  assert.match(app,new RegExp(`core/editor-templates\\.js\\?v=20261205-studio-tools-v1`),'templates must use the node-count validation contract');
+  assert.match(app,new RegExp(`core/editor-templates\\.js\\?v=20261205-public-parity-v1`),'templates must use the node-count validation contract');
   for(const path of ['core/state.js','core/commands.js','core/editor-templates.js']){const source=await readFile(resolve(root,path),'utf8');assert.match(source,new RegExp(`validation\\.js\\?v=${editorScriptVersion}`),`${path} must load the refreshed validator`)}
   assert.match(app,/core\/responsive\.js\?v=20261203-editor-components-responsive-v2/,
     'the versioned entry script must request the responsive resolver cache key');
@@ -126,9 +126,9 @@ test('the Editor and public renderer release tokens bust the structured accessib
     'a changed operating-system preference updates only Editor Canvas video controls without rerendering the active workspace');
   assert.match(html,/selection-breadcrumb\.css\?v=20261202-editor-feature-batch-v1/);
   assert.match(app,/selection-breadcrumb\.js\?v=20261203-editor-pro-authoring-v1/);
-  assert.match(app,/property-values\.js\?v=20261205-studio-tools-v1/);
-  assert.match(publicRenderer,/canvas-engine\.js\?v=20261205-studio-tools-v1/);
-  for(const entry of [html,publicHtml])assert.match(entry,/element-content\.css\?v=20261203-editor-pro-authoring-v1/);
+  assert.match(app,/property-values\.js\?v=20261205-public-parity-v1/);
+  assert.match(publicRenderer,/canvas-engine\.js\?v=20261205-public-parity-v1/);
+  for(const entry of [html,publicHtml])assert.match(entry,/element-content\.css\?v=20261205-public-parity-v1/);
   assert.match(publicRenderer,/element-content\.js\?v=20261203-editor-components-responsive-v2/,
     'the public renderer must request the shared collision-resistant content DOM ID helper');
 });
@@ -158,14 +158,14 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const motionVersion='20261205-motion-components-v1';
   const motionCssVersion='20261205-motion-components-v1';
   const domIdVersion='20261125-d06-authored-carousel-slide-semantics-v1';
-  const editorEntryVersion='20261203-editor-pro-authoring-v1';
-  const editorScriptVersion='20261205-studio-tools-v1';
-  const editorAppToken='20261205-studio-tools-v1';
+  const editorEntryVersion='20261205-public-parity-v1';
+  const editorScriptVersion='20261205-public-parity-v1';
+  const editorAppToken='20261205-public-parity-v1';
   const mediaPlaybackVersion='20261203-editor-components-responsive-v2';
-  const publicRendererVersion='20261205-studio-tools-v1';
+  const publicRendererVersion='20261205-public-parity-v1';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionCssVersion}`));
   assert.match(editorHtml,new RegExp(`app\\.js\\?v=${editorAppToken}`));
-  assert.match(editor,new RegExp(`core/property-registry\\.js\\?v=20261205-studio-tools-v1`));
+  assert.match(editor,new RegExp(`core/property-registry\\.js\\?v=20261205-public-parity-v1`));
   assert.match(editor,new RegExp(`core/motion-style\\.js\\?v=${motionVersion}`));
   assert.match(editor,/dataset\.motionTrigger=motionTrigger/);
   assert.match(canvasEngine,/motion-style\.js/);
@@ -182,8 +182,8 @@ test('new authored widgets refresh all public and editor renderers with shared c
  const files=await Promise.all([readFile(resolve(root,'index.html'),'utf8'),readFile(resolve(root,'../visual-page.html'),'utf8'),readFile(resolve(root,'core/authored-content.js'),'utf8'),readFile(resolve(root,'core/authored-provider-content.js'),'utf8')]);
  for(const html of files.slice(0,2))for(const css of ['navigation-content','modal-content'])assert.ok(html.includes(css+'.css?v=20261202-editor-widgets-v1'),css);
  for(const mod of ['authored-navigation','authored-modal'])assert.ok(files[2].includes(mod+'.js?v=20261202-editor-widgets-v1'),mod);
- for(const html of files.slice(0,2)){for(const css of ['creator-widgets','form-appearance'])assert.ok(html.includes(css+'.css?v='+(css==='creator-widgets'?'20261205-studio-tools-v1':'20261202-editor-advanced-v1')),css);assert.ok(html.includes('live-content.css?v=20261202-persistent-components-v1'));}
- for(const mod of ['authored-creator-widgets','form-appearance'])assert.ok(files[2].includes(mod+'.js?v='+(mod==='authored-creator-widgets'?'20261205-studio-tools-v1':'20261202-editor-advanced-v1')),mod);assert.ok(files[2].includes('authored-live-content.js?v=20261203-editor-components-responsive-v2'));
+ for(const html of files.slice(0,2)){for(const css of ['creator-widgets','form-appearance'])assert.ok(html.includes(css+'.css?v='+(css==='creator-widgets'?'20261205-public-parity-v1':'20261202-editor-advanced-v1')),css);assert.ok(html.includes('live-content.css?v=20261202-persistent-components-v1'));}
+ for(const mod of ['authored-creator-widgets','form-appearance'])assert.ok(files[2].includes(mod+'.js?v='+(mod==='authored-creator-widgets'?'20261205-public-parity-v1':'20261202-editor-advanced-v1')),mod);assert.ok(files[2].includes('authored-live-content.js?v=20261203-editor-components-responsive-v2'));
  assert.ok(files[2].includes('authored-provider-content.js?v=20261203-integrations-tiktok-player-v1'));
  assert.ok(files[3].includes('creator-embed.js?v=20261203-integrations-tiktok-player-v1'));
 });
@@ -192,7 +192,7 @@ test('new authored widgets refresh all public and editor renderers with shared c
 test('persistent component library entrypoints share exact new cache identity',async()=>{
  const paths=['index.html','app.js','core/commands.js','core/capability-matrix.js','ui/component-library.js','core/component-instances.js'];
  const [html,app,commands,capability,ui,core]=await Promise.all(paths.map(file=>readFile(resolve(root,file),'utf8')));
- const token='20261205-studio-tools-v1';
+ const token='20261205-public-parity-v1';
  assert.ok(html.includes('component-library.css?v=20261203-editor-pro-authoring-v1'));
  assert.ok(app.includes(`ui/component-library.js?v=${token}`));
  for(const source of [app,commands,capability,ui])assert.ok(source.includes(`component-instances.js?v=${token}`));
@@ -202,7 +202,7 @@ test('persistent component library entrypoints share exact new cache identity',a
 
 
 test('expanded component, source and viewport controls retain exact runtime identities',async()=>{
- const token='20261205-studio-tools-v1';
+ const token='20261205-public-parity-v1';
  const sourceToken='20261203-editor-components-responsive-v2';
  const [html,app,renderer,schedule,commands]=await Promise.all([readFile(resolve(root,'index.html'),'utf8'),readFile(resolve(root,'app.js'),'utf8'),readFile(resolve(root,'../assets/page-renderer.js'),'utf8'),readFile(resolve(root,'core/schedule-preview.js'),'utf8'),readFile(resolve(root,'core/commands.js'),'utf8')]);
  for(const source of [app,renderer])assert.ok(source.includes('viewport-width.js?v=20261203-editor-save-workspace-v1'));
@@ -214,20 +214,20 @@ test('expanded component, source and viewport controls retain exact runtime iden
 
 test('save recovery, account viewport, mobile workspace and motion share the exact release closure',async()=>{
  const token='20261203-editor-pro-authoring-v1';
- const authoredContentSourceVersion='20261205-studio-tools-v1';
+ const authoredContentSourceVersion='20261205-public-parity-v1';
  const [html,app,shell,templates,renderer,commands]=await Promise.all([
   readFile(resolve(root,'index.html'),'utf8'),readFile(resolve(root,'app.js'),'utf8'),
   readFile(resolve(root,'ui/shell.js'),'utf8'),readFile(resolve(root,'core/editor-templates.js'),'utf8'),
   readFile(resolve(root,'../assets/page-renderer.js'),'utf8'),readFile(resolve(root,'core/commands.js'),'utf8')
  ]);
  const unchangedToken='20261203-editor-save-workspace-v1';
- assert.ok(html.includes('app.js?v=20261205-studio-tools-v1'),'Editor app cache key includes the layer drop update');
+ assert.ok(html.includes('app.js?v=20261205-public-parity-v1'),'Editor app cache key includes the layer drop update');
  assert.ok(html.includes('editor-motion.css?v=20261205-motion-components-v1'));
- for(const asset of ['element-content.css','component-library.css'])assert.ok(html.includes(asset+'?v='+token),asset);
- for(const asset of ['ui/shell.js','mobile-workspace.css'])assert.ok(html.includes(asset+'?v='+(asset==='ui/shell.js'?'20261205-studio-tools-v1':unchangedToken)),asset);
+ for(const asset of ['element-content.css','component-library.css'])assert.ok(html.includes(asset+'?v='+(asset==='element-content.css'?'20261205-public-parity-v1':token)),asset);
+ for(const asset of ['ui/shell.js','mobile-workspace.css'])assert.ok(html.includes(asset+'?v='+(asset==='ui/shell.js'?'20261205-public-parity-v1':unchangedToken)),asset);
  for(const asset of ['persistence-recovery.js','viewport-width.js','node-clipboard.js'])assert.ok(app.includes(asset+'?v='+unchangedToken),asset);
  for(const asset of ['richtext-table-operations.js','canvas-resize-geometry.js'])assert.ok(app.includes(asset+'?v='+token),asset);
- for(const asset of ['local-draft-recovery.js','property-controls.js'])assert.ok(app.includes(asset+'?v=20261205-studio-tools-v1'),asset);
+ for(const asset of ['local-draft-recovery.js','property-controls.js'])assert.ok(app.includes(asset+'?v=20261205-public-parity-v1'),asset);
  assert.ok(templates.includes('template-catalog.js?v='+token));
  assert.ok(commands.includes('node-clipboard.js?v='+unchangedToken));
  assert.ok(renderer.includes('authored-content.js?v='+authoredContentSourceVersion));
@@ -251,7 +251,7 @@ test('professional authoring modules share the closed cache graph',async()=>{
  };
  for(const [path,required] of Object.entries(deps)){
   const source=await readFile(resolve(root,path),'utf8');
-  for(const name of required)assert.ok(source.includes(name+'?v='+(['validation.js','property-values.js'].includes(name)?'20261205-studio-tools-v1':v)),path+' -> '+name);
+  for(const name of required)assert.ok(source.includes(name+'?v='+(['validation.js','property-values.js'].includes(name)?'20261205-public-parity-v1':v)),path+' -> '+name);
  }
 });
 
@@ -265,7 +265,7 @@ test('layer-drop UI, stylesheet and shared planner ship under the same cache con
 });
 
 test('brand authoring shares the new cache keys from both runtime entrypoints',async()=>{
- const token='20261205-studio-tools-v1';
+ const token='20261205-public-parity-v1';
  const edges={
   'index.html':['app.js','editor-layer-drop.css'],
   'app.js':['core/editor-blocks.js','core/layer-selection.js','core/page-text-replace.js','core/commands.js','core/property-registry.js','core/canvas-engine.js'],
@@ -282,14 +282,14 @@ test('brand authoring shares the new cache keys from both runtime entrypoints',a
 
 test('SANCI picker uses one versioned native template source and site-scoped selection',async()=>{
  const [html,app,templates]=await Promise.all(['index.html','app.js','core/editor-templates.js'].map(file=>readFile(resolve(root,file),'utf8')));
- assert.ok(html.includes('app.js?v=20261205-studio-tools-v1"'));
- assert.ok(app.includes('core/editor-templates.js?v=20261205-studio-tools-v1'));
- assert.ok(templates.includes('sanci-native-templates.js?v=20261205-studio-tools-v1'));
+ assert.ok(html.includes('app.js?v=20261205-public-parity-v1"'));
+ assert.ok(app.includes('core/editor-templates.js?v=20261205-public-parity-v1'));
+ assert.ok(templates.includes('sanci-native-templates.js?v=20261205-public-parity-v1'));
  assert.ok(app.includes('...pageStartScope()'));
 });
 
 test('motion, interactive states and component alternatives use the shared runtime release',async()=>{
- const token='20261205-studio-tools-v1';
+ const token='20261205-public-parity-v1';
  const [html,app,canvas,renderer,publicHtml,registry,componentUi]=await Promise.all([
   'index.html','app.js','core/canvas-engine.js','../assets/page-renderer.js','../visual-page.html','core/property-registry.js','ui/component-library.js'
  ].map(path=>readFile(resolve(root,path),'utf8')));
@@ -301,7 +301,7 @@ test('motion, interactive states and component alternatives use the shared runti
 });
 
 test('Brand Studio shares exact keyframe, audit, fluid and component runtime/cache boundaries',async()=>{
- const v='20261205-studio-tools-v1';
+ const v='20261205-public-parity-v1';
  const edges={'index.html':['app.js','ui/shell.js','design-audit.css','motion-keyframes.css','creator-widgets.css'],'app.js':['core/motion-keyframes.js','ui/motion-keyframes.js','ui/design-audit.js','core/property-values.js','core/state-styles.js','core/component-instances.js'],'ui/design-audit.js':['core/design-audit.js'],'core/commands.js':['motion-keyframes.js'],'../visual-page.html':['motion-keyframes.css','creator-widgets.css','page-renderer.js'],'../assets/page-renderer.js':['motion-keyframes.js','state-styles.js']};
  for(const [path,deps] of Object.entries(edges)){
   const source=await readFile(resolve(root,path),'utf8');

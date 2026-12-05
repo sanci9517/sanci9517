@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261205055237-d253f058",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-05T05:52:37.214Z",
+  "finished_at": "2026-12-05T06:07:20.271Z",
+  "wall_seconds": 883,
+  "paused_seconds": 0,
+  "measured_seconds": 883,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "29 native SANCI public route starters; shop filters, tabs, Twitch feeds and consent chat, public participation state; source/Chromium checks pass; canonical routing and shell exact acceptance remain OPEN",
+  "evidence": [
+    "docs/evidence/editor-public-parity-2026-12-05.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "dbedb34ef72d7b24177f9274d11afc944b5dd5e1",
+  "finished_revision": "dbedb34ef72d7b24177f9274d11afc944b5dd5e1",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

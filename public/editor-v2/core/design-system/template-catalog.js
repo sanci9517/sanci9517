@@ -1,4 +1,4 @@
-import { SCHEMA_VERSION, NODE_TYPES } from '../schema.js?v=20261203-editor-pro-authoring-v1';
+import { SCHEMA_VERSION, NODE_TYPES } from '../schema.js?v=20261205-public-parity-v1';
 
 const frozen = value => {
   if (value && typeof value === 'object' && !Object.isFrozen(value)) {

@@ -1,8 +1,10 @@
 /* SANCI-owned, declarative template content. No networking or publishing. */
-import {createPage, createDocument, createNode} from './schema.js?v=20261203-editor-pro-authoring-v1';
-import {normalizeElementContent, CONTENT_TYPES} from './authored-content.js?v=20261205-studio-tools-v1';
+import {createPage, createDocument, createNode} from './schema.js?v=20261205-public-parity-v1';
+import {normalizeElementContent, CONTENT_FIELDS} from './authored-content.js?v=20261205-public-parity-v1';
 import {normalizeScheduleConfig} from './schedule-schema.js';
-import {assertValidEditorDocument} from './validation.js?v=20261205-studio-tools-v1';
+import {catalogTemplates} from './sanci-native-catalog-templates.js?v=20261205-public-parity-v1';
+import {creatorTemplates} from './sanci-native-creator-templates.js?v=20261205-public-parity-v1';
+import {assertValidEditorDocument} from './validation.js?v=20261205-public-parity-v1';
 
 const C = Object.freeze({base:'#09090c', card:'#16161d', line:'#38363f', white:'#f8f6fa', muted:'#c9c4ce', red:'#ff5669', ink:'#3a1622'});
 const TWITCH='https://www.twitch.tv/sanci9517';
@@ -15,7 +17,6 @@ const rail = {width:'100%',maxWidth:'1140px',margin:'0 auto',minWidth:'0'};
 const centered = {alignItems:'center',textAlign:'center'};
 const card = {...flow,padding:'24px',border:'1px solid '+C.line,borderRadius:'20px',backgroundColor:C.card};
 const mobilePad = {mobile:{padding:'18px'}};
-const rise = {animationName:'sanci-entry-rise',animationDuration:'420ms',animationDelay:'0ms',animationTimingFunction:'ease-out'};
 const h=(name,text,level,style={},responsive={})=>({type:'heading',name,props:{text,level},style:{...headline,...style},responsive});
 const p=(name,text,style={})=>({type:'text',name,props:{text},style:{...copy,...style}});
 const micro=(name,text)=>p(name,text,{color:C.red,fontSize:'13px',fontWeight:'700',letterSpacing:'0.08em'});
@@ -31,19 +32,22 @@ const grid=(name,children,columns='repeat(2, minmax(0, 1fr))',tablet=columns)=>s
 const innerCard=(name,children)=>section(name,children,card,mobilePad);
 const next=(mode,emptyText)=>({type:'schedule',name:mode==='next'?'Adásrendből: következő adás':'Adásrendből: a hét közvetítései',
  props:{schedule:{version:1,mode,limit:mode==='next'?1:7,emptyText}},style:{width:'100%',minWidth:'0'}});
-const signature=()=>h('Sanci · főcím','Sanci',1,
- {fontFamily:'Georgia',fontStyle:'italic',letterSpacing:'-0.045em',fontSize:'92px',...rise},
- {tablet:{fontSize:'72px'},mobile:{fontSize:'62px'}});
+const signature=()=>h('Sanci · akadálymentes főcím','Sanci',1,
+ {position:'absolute',width:'1px',height:'1px',overflow:'hidden',fontSize:'1px',color:'#00000000'});
 const top=(label,title,intro)=>section(title,[micro('Szakaszjelölő',label),h(title,title,1,{fontSize:'50px'},{mobile:{fontSize:'38px'}}),
  p('Bevezető',intro,{maxWidth:'650px'})],{...rail,...card,...centered,padding:'48px 24px'},{mobile:{padding:'34px 18px'}});
 
 function home() {
  return [
   section('Nyitóblokk',[
-   image('SANCI-logó',ASSET+'sanci-logo.webp','',{width:'72px',height:'72px'},{decorative:true,fit:'contain',loading:'eager'}),
-   micro('Márkafelirat','Magyar gaming stream'),signature(),p('Jelmondat','Egy kör még.',{fontSize:'24px',fontWeight:'700',color:C.white}),
-   p('Nyitószöveg','Fortnite, Hearthstone és bármi, amiről azt hiszem, belefér még egy kör.',{maxWidth:'540px'}),
-  ],{...rail,...card,...centered,backgroundColor:C.ink,padding:'52px 24px'},{mobile:{padding:'36px 18px'}}),
+   image('Nyitókép · Dark Depth orbit',ASSET+'orbit-san.webp','',{position:'absolute',top:'0px',left:'0px',width:'100%',height:'100%',opacity:'0.45',zIndex:'0'},{decorative:true,fit:'cover',loading:'eager',ratio:'auto'}),
+   section('Nyitóblokk szerkeszthető feliratai',[
+    micro('Márkafelirat','Magyar gaming stream'),signature(),
+    image('Animált SANCI-aláírás',ASSET+'sanci-signature.svg','',{width:'100%',maxWidth:'390px',margin:'0 auto'},{decorative:true,fit:'contain',loading:'eager'}),
+    p('Jelmondat','Egy kör még.',{fontSize:'32px',fontWeight:'700',color:C.white}),
+    p('Nyitószöveg','Fortnite, Hearthstone és bármi, amiről azt hiszem, belefér még egy kör.',{maxWidth:'540px'}),
+   ],{...flow,...centered,position:'relative',zIndex:'1',width:'100%'})
+  ],{...rail,...card,...centered,position:'relative',overflow:'hidden',backgroundColor:C.base,padding:'52px 24px'},{mobile:{padding:'36px 18px'}}),
   grid('Főoldali páros: adás és napló',[
     innerCard('Következő adás',[
       h('Adáskártya címe','Következő adás',2),next('next','A következő adás időpontját még nem írtam ki.'),
@@ -87,10 +91,15 @@ function about() {
 }
 function schedule(){
  return [
-  top('Adásrend','Mikor találkozunk?', 'Itt látod, mikor jövök legközelebb, és milyen adások vannak tervben.'),
-  section('Következő adás',[h('Következő adás címe','Következő adás',2),next('next','Most nincs kiírt következő adás.')],{...rail,...card},mobilePad),
-  section('Heti adásrend',[h('Heti adásrend címe','A heti program',2),next('week','Erre a hétre még nincs meghirdetett adás.'),
-   link('Twitch-csatorna',TWITCH)],{...rail,...card},mobilePad),
+  top('SANCI Műsornaptár','Adásrend.', 'A játék változhat, az időpont itt lesz. A meghirdetett adásokat magyar idő szerint látod.'),
+  section('Következő adás és kiemelt klip',[h('Következő adás címe','Következő adás',2),next('next','Most nincs kiírt következő adás.'),
+   grid('Korábbi műsor ajánló',[
+    image('Fortnite klip borítója',ASSET+'clip-victory.webp','Egy korábbi Fortnite adás jelenete',{width:'100%'},{fit:'cover',ratio:'16 / 9'}),
+    innerCard('Amíg jön a következő kör',[h('Ajánló címe','Amíg jön a következő kör.',3),p('Ajánló','Nézz bele egy korábbi adásba.'),link('Korábbi adások és klipek','/twitch/'),link('Ugrás a heti beosztásra','#heti-beosztas')])
+   ])],{...rail,...card},mobilePad),
+  {...section('Heti adásrend',[micro('Időzóna','Europe/Budapest'),h('Heti adásrend címe','Melyik nap?',2),next('week','Erre a hétre még nincs meghirdetett adás.'),
+   p('Menetrend megjegyzés','Csak a biztos időpontok kerülnek ide. Ha nincs meghirdetett adás, később nézz vissza.'),h('Visszanézés címe','Visszanézés.',2),
+   link('Megnézem a korábbi adásokat','/twitch/#korabbi-adasok')],{...rail,...card},mobilePad),accessibility:{id:'heti-beosztas'}},
  ];
 }
 const PUBLIC_CONTACT='mailto:sandor.bogadi95@gmail.com';
@@ -157,7 +166,7 @@ function contact(){
   ],{...rail,...flow}),
  ];
 }
-const templates = Object.freeze({
+const initialTemplates = Object.freeze({
  home:{title:'SANCI · Főoldal',description:'Magyar gaming stream, a következő adás és a SANCI-csatornák.',sections:home},
  about:{title:'SANCI · Rólam',description:'Ismerd meg Sancit és a csatornát.',sections:about},
  schedule:{title:'SANCI · Adásrend',description:'A SANCI-csatorna tervezett élő közvetítései.',sections:schedule},
@@ -167,14 +176,20 @@ const templates = Object.freeze({
 });
 
 export const SANCI_TEMPLATE_SITE = 'site-default';
-export const SANCI_TEMPLATE_CATALOG = Object.freeze([
+const initialCatalog = [
  {id:'sanci-native-home',key:'home',label:'SANCI · Főoldal',description:'Nyitóblokk, következő adás, naplóajánló és csatornák.',preview:['Sanci · Egy kör még.','Következő adás és Most Sancinál','Kiemelések és szponzoráció'],sectionCount:4},
  {id:'sanci-native-about',key:'about',label:'SANCI · Rólam',description:'Személyes bemutatkozás, játék és közösség.',preview:['Szia, Sanci vagyok!','Mivel találkozol nálam?'],sectionCount:2},
  {id:'sanci-native-schedule',key:'schedule',label:'SANCI · Adásrend',description:'A következő adás és a heti program a webhely Adásrendjéből.',preview:['Következő adás','A heti program'],sectionCount:3},
  {id:'sanci-native-journal',key:'journal',label:'SANCI · Napló',description:'Kiemelt írás és válogatott cikkek, saját szerkeszthető kártyákkal.',preview:['A meccs után.','Kiemelt írás','Játék és vágás'],sectionCount:3},
  {id:'sanci-native-partnership',key:'partnership',label:'SANCI · Együttműködés',description:'Közös adás, kipróbálás, rövid videó és üzleti kapcsolat.',preview:['Mit csinálhatunk együtt?','Kampányminta','Üzleti megkeresés'],sectionCount:4},
  {id:'sanci-native-contact',key:'contact',label:'SANCI · Kapcsolat',description:'Közösségi útvonal, üzleti e-mail és hibajelzés.',preview:['Miben keresel?','Közösség, üzleti e-mail, oldalhiba'],sectionCount:2}
-].map(item=>Object.freeze({...item,preview:Object.freeze(item.preview),version:1,schemaVersion:1,category:'sanci'})));
+];
+const helpers={C,ASSET,TWITCH,YOUTUBE,TIKTOK,rail,flow,centered,card,mobilePad,h,p,micro,section,link,image,grid,innerCard,top,info,next};
+const additions=[...creatorTemplates(helpers),...catalogTemplates(helpers)];
+const templates=Object.freeze({...initialTemplates,...Object.fromEntries(additions.map(item=>[item.key,item]))});
+const publicPaths={home:'/',about:'/rolam/',schedule:'/adasrend/',journal:'/naplo/',partnership:'/egyuttmukodes/',contact:'/kapcsolat/',shows:'/musorok/',community:'/kozosseg/',game:'/jatekter/',giveaway:'/nyeremenyjatek/',loyalty:'/huseg/'};
+const pathFor=key=>publicPaths[key]||(key.startsWith('shop-')?'/shop/'+key.slice(5)+'/':key.startsWith('journal-')?'/naplo/'+key.slice(8)+'/':'/'+key+'/');
+export const SANCI_TEMPLATE_CATALOG=Object.freeze([...initialCatalog,...additions.map(({sections,...item})=>item)].map(item=>Object.freeze({...item,publicPath:pathFor(item.key),preview:Object.freeze(item.preview),version:1,schemaVersion:1,category:'sanci'})));
 
 export function instantiateSanciTemplate(key,{id,title,slug}){
  if (!Object.hasOwn(templates,key)) throw new Error('Ismeretlen SANCI-sablon.');
@@ -187,12 +202,13 @@ export function instantiateSanciTemplate(key,{id,title,slug}){
  Object.assign(root.style,{...flow,gap:'26px',padding:'28px 24px 48px',backgroundColor:C.base,color:C.white});
  root.responsive.mobile={padding:'16px 14px 28px',gap:'18px'};
  function attach(spec,parent) {
-  const {type,name,style={},props={},responsive={},children=[]}=spec;
-  const node=createNode(type,{name,parentId:parent.id,style:{...style},props:{...props},
+  const {type,name,style={},props={},responsive={},children=[],accessibility={},metadata={},dataBindings,visibility,states}=spec;
+  const node=createNode(type,{name,parentId:parent.id,style:structuredClone(style),props:structuredClone(props),accessibility:structuredClone(accessibility),
+   ...(dataBindings?{dataBindings:structuredClone(dataBindings)}:{}),...(visibility?{visibility:structuredClone(visibility)}:{}),...(states?{states:structuredClone(states)}:{}),
    responsive:{desktop:{},tablet:{},mobile:{},...structuredClone(responsive)},
-   metadata:type==='schedule'?{}:{contentVersion:1}});
+   metadata:{...(type==='schedule'?{}:{contentVersion:1}),...(Object.keys(accessibility).length?{a11yVersion:1}:{}),...structuredClone(metadata)}});
   if(type==='schedule') node.props.schedule=normalizeScheduleConfig(node.props.schedule);
-  if(CONTENT_TYPES.includes(type)) node.props=normalizeElementContent(node,node.props);
+  if(Object.hasOwn(CONTENT_FIELDS,type)) node.props=normalizeElementContent(node,node.props);
   model.nodes[node.id]=node; parent.children.push(node.id);
   for (const child of children) attach(child,node);
  }

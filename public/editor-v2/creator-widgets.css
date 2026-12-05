@@ -58,3 +58,16 @@
   .creator-sponsor-strip[data-sponsor-loop-active] .creator-sponsor-loop-rail{animation:none}
   .creator-sponsor-repeat{display:none}
 }
+
+/* Invitation banner repeats only decorative text, never invented partner links. */
+.creator-sponsor-invitation{min-width:0;max-width:100%;overflow:hidden}
+.creator-invitation-window{overflow:hidden;mask-image:linear-gradient(to right,transparent,#000 var(--invitation-fade),#000 calc(100% - var(--invitation-fade)),transparent)}
+.creator-invitation-rail{display:flex;width:max-content;max-width:none;gap:0;animation:creator-invitation-loop var(--invitation-duration,24s) linear infinite;animation-direction:var(--invitation-direction,normal)}
+.creator-invitation-rail>div{display:flex;flex:none;gap:var(--invitation-gap,12px);padding-inline-end:var(--invitation-gap,12px)}
+.creator-invitation-rail span{white-space:nowrap;display:block;font:italic 700 clamp(1.6rem,4vw,3rem)/1.35 Georgia,serif}
+.creator-invitation-rail b{color:#fa536c}
+.creator-invitation-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:center}
+.creator-invitation-pause{display:inline-flex;align-items:center;min-height:44px;gap:8px;cursor:pointer}
+.creator-sponsor-invitation:has(.creator-invitation-pause input:checked) .creator-invitation-rail,.creator-sponsor-invitation:hover .creator-invitation-rail,.creator-sponsor-invitation:focus-within .creator-invitation-rail,[data-invitation-editor] .creator-invitation-rail{animation-play-state:paused}
+@keyframes creator-invitation-loop{to{transform:translateX(-50%)}}
+@media(prefers-reduced-motion:reduce){.creator-invitation-rail{animation:none}.creator-invitation-pause{display:none}}

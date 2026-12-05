@@ -1,4 +1,4 @@
-import {EDITOR_ACTIONS} from './action-catalog.js?v=20261205-studio-tools-v1';
+import {EDITOR_ACTIONS} from './action-catalog.js?v=20261205-public-parity-v1';
 
 const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toLocaleLowerCase('hu').trim();
 const isHidden = element => Boolean(element.closest('[hidden],[aria-hidden="true"],.hidden,[inert]'));

@@ -1,9 +1,13 @@
+import {twitchChatFields,twitchChatDefaults,twitchChatIssue,twitchChatHtml} from './authored-twitch-chat.js?v=20261205-public-parity-v1';
+import {communityStateFields,communityStateDefaults,communityStateIssue,communityStateHtml} from './authored-community-state.js?v=20261205-public-parity-v1';
+import {twitchFeedFields,twitchFeedDefaults,twitchFeedIssue,twitchFeedHtml} from './authored-twitch-feed.js?v=20261205-public-parity-v1';
+import {catalogFilterFields,catalogFilterAttributes,catalogFilterMarkup,activateCatalogFilters} from './catalog-filter.js?v=20261205-public-parity-v1';
 import {liveFields,liveDefaults,liveIssue,liveHtml} from './authored-live-content.js?v=20261203-editor-components-responsive-v2';
 import {normalizeFormAppearance,formAppearanceAttributes,formAppearancePreviewMarkup} from './form-appearance.js?v=20261202-editor-advanced-v1';
 import { navigationFields,navigationDefaults,navigationIssue,navigationHtml,activateNavigationContent } from './authored-navigation.js?v=20261202-editor-widgets-v1';
 import { modalFields,modalDefaults,modalIssue,modalHtml,activateModalContent } from './authored-modal.js?v=20261202-editor-widgets-v1';
 import { providerFields,providerDefaults,providerIssue,providerHtml } from './authored-provider-content.js?v=20261203-integrations-tiktok-player-v1';
-import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261205-studio-tools-v1';
+import { creatorWidgetFields,creatorWidgetDefaults,creatorWidgetIssue,creatorWidgetHtml,activateCreatorWidgets } from './authored-creator-widgets.js?v=20261205-public-parity-v1';
 import { validatedLinkHref } from './richtext-links.js?v=20261203-editor-pro-authoring-v1';
 import { PAGE_ACTION_TIMER_DELAYS_MS, PAGE_ANCHOR_TARGET_TYPES, isPageActionAnchorId, pageInteractionAttributes, safePageInteraction } from './page-interactions.js?v=20261203-editor-pro-authoring-v1';
 import { safeContentDomId, safePublishedMediaUrl as sharedPublishedMediaUrl, renderTableRows, activateTableSorting, handleTabNavigation, resetManualTabFocus } from './element-content.js?v=20261203-editor-components-responsive-v2';
@@ -46,25 +50,29 @@ const authoredExtensions=Object.freeze([
   {fields:modalFields(field),defaults:modalDefaults,issue:modalIssue,html:modalHtml},
   {fields:providerFields(field),defaults:providerDefaults,issue:providerIssue,html:providerHtml},
   {fields:creatorWidgetFields(field),defaults:creatorWidgetDefaults,issue:creatorWidgetIssue,html:creatorWidgetHtml},
-  {fields:liveFields(field),defaults:liveDefaults,issue:liveIssue,html:liveHtml}
+  {fields:liveFields(field),defaults:liveDefaults,issue:liveIssue,html:liveHtml},
+  {fields:twitchFeedFields(field),defaults:twitchFeedDefaults,issue:twitchFeedIssue,html:twitchFeedHtml},
+  {fields:communityStateFields(field),defaults:communityStateDefaults,issue:communityStateIssue,html:communityStateHtml},
+  {fields:twitchChatFields(field),defaults:twitchChatDefaults,issue:twitchChatIssue,html:twitchChatHtml}
 ]);
 const extensionFields=Object.assign({},...authoredExtensions.map(extension=>extension.fields));
 export const AUTHORED_ONLY_CONTENT_TYPES=Object.freeze(Object.keys(extensionFields));
 const authoredExtensionFor=type=>authoredExtensions.find(extension=>Object.hasOwn(extension.fields,type));
 export const CONTENT_FIELDS=Object.freeze({
   ...extensionFields,
+  section:catalogFilterFields(field),grid:catalogFilterFields(field),
   heading:[text,field('level','Címsor szemantikai szintje','select',{options:{1:'H1 – főcím',2:'H2 – szakaszcím',3:'H3',4:'H4',5:'H5',6:'H6'}})],
   text:[text],button:[text,...linkFields],link:[text,...linkFields],quote:[text,field('citation','Forrás / szerző')],badge:[text],icon:[field('icon','Ikon','select',{options:{star:'Csillag',heart:'Szív',play:'Lejátszás',check:'Pipa',arrow:'Nyíl',bolt:'Villám',camera:'Kamera',music:'Zene',globe:'Web',mail:'Levél'}}),field('ariaLabel','Ikon leírása','text',{max:160})],
   image:imageFields,video:[...externalMedia,playableAsset('video','Videó a Médiatárból'),field('poster','Külső borítókép címe','media-url',{help:'Meglévő HTTPS vagy belső kép-URL. A Médiatárból választott borítókép elsőbbséget kap.'}),field('posterAssetId','Borítókép a Médiatárból','asset',{help:'A videó továbbra is URL-ből játszódik le; csak a borítókép kerül a privát kép-Médiatárból az oldalra.'}),field('controls','Lejátszó vezérlők','boolean'),field('muted','Némítás','boolean'),field('loop','Ismétlés','boolean'),field('autoplay','Automatikus indítás némítva','boolean')],audio:[...externalMedia,playableAsset('audio','Hang a Médiatárból'),field('controls','Lejátszó vezérlők','boolean'),field('loop','Ismétlés','boolean')],
   breadcrumb:[field('ariaLabel','Morzsamenü elnevezése','text',{max:160}),field('items','Útvonal elemei','repeater',{itemFields:[field('text','Oldal neve','text',{max:160}),field('href','Hivatkozás','url',{help:'A korábbi oldalakhoz adj meg hivatkozást. Az utolsó elem a jelenlegi oldal, ezért a felületen nem kattintható.'})]})],
   form:[],list:[field('ordered','Számozott lista','boolean'),field('items','Listaelemek','repeater',{itemFields:[text,href]})],
   table:[field('caption','Táblázat címe'),field('header','Az első sor fejléc','boolean'),field('rowHeader','Az első oszlop sorfejléc','boolean'),field('sortable','Rendezhető oszlopok','boolean',{help:'Az első sor fejlécének bekapcsolásával a látogató az oszlop címére kattintva rendezhet. A harmadik kattintás visszaállítja az eredeti sorrendet.'}),field('rows','Táblázat sorai','table',{max:MAX_AUTHORED_TABLE_TSV_CHARS,help:'A menthető táblázattartalom legfeljebb 120 000 karakteres; ennél nagyobb adatnál csökkentsd a cellák vagy sorok tartalmát.'})],
-  tabs:[field('ariaLabel','Fülcsoport elnevezése','text',{max:160}),field('tabActivation','Billentyűzetes fülváltás','select',{options:{automatic:'Automatikus – nyilakkal vált',manual:'Kézi – nyilak, majd Enter vagy Szóköz'}}),field('items','Fülek','repeater',{itemFields:[field('title','Fül címe'),text]})],accordion:[field('ariaLabel','Harmonikacsoport elnevezése','text',{max:160}),field('singleOpen','Egyszerre csak egy nyitott rész','boolean'),field('openFirst','Első rész kezdetben nyitva','boolean'),field('items','Lenyitható részek','repeater',{itemFields:[field('title','Rész címe'),text]})],dropdown:[field('ariaLabel','Lenyitható csoport elnevezése','text',{max:160}),field('singleOpen','Egyszerre csak egy nyitott rész','boolean'),field('openFirst','Első rész kezdetben nyitva','boolean'),field('items','Lenyitható részek','repeater',{itemFields:[field('title','Rész címe'),text]})],
+  tabs:[field('ariaLabel','Fülcsoport elnevezése','text',{max:160}),field('tabActivation','Billentyűzetes fülváltás','select',{options:{automatic:'Automatikus – nyilakkal vált',manual:'Kézi – nyilak, majd Enter vagy Szóköz'}}),field('items','Fülek','repeater',{itemFields:[field('title','Fül címe'),text,field('ctaLabel','Fül gombjának felirata','text',{max:120}),href,field('target','Megnyitás','select',{options:{_self:'Ebben az ablakban',_blank:'Új ablakban'}})]})],accordion:[field('ariaLabel','Harmonikacsoport elnevezése','text',{max:160}),field('singleOpen','Egyszerre csak egy nyitott rész','boolean'),field('openFirst','Első rész kezdetben nyitva','boolean'),field('items','Lenyitható részek','repeater',{itemFields:[field('title','Rész címe'),text]})],dropdown:[field('ariaLabel','Lenyitható csoport elnevezése','text',{max:160}),field('singleOpen','Egyszerre csak egy nyitott rész','boolean'),field('openFirst','Első rész kezdetben nyitva','boolean'),field('items','Lenyitható részek','repeater',{itemFields:[field('title','Rész címe'),text]})],
   gallery:[field('ariaLabel','Képgaléria elnevezése','text',{max:160}),field('columns','Oszlopok asztalon','select',{options:{2:'2 oszlop',3:'3 oszlop',4:'4 oszlop'}}),field('items','Képek','repeater',{itemFields:[...media,field('alt','Képleírás'),field('caption','Képaláírás'),field('fit','Kép illesztése','select',{options:{cover:'Kitöltés, vágással',contain:'Teljes kép'}}),...focalFields]})],
   carousel:[field('ariaLabel','Galéria elnevezése'),field('slidePicker','Közvetlen diaválasztó','boolean'),field('wrapNavigation','Körkörös lapozás','boolean'),field('items','Lapozható képek','repeater',{itemFields:[...media,field('alt','Képleírás'),field('caption','Képaláírás'),field('fit','Kép illesztése','select',{options:{cover:'Kitöltés, vágással',contain:'Teljes kép'}}),...focalFields]})],
   code:[field('code','Megjelenített kód','textarea',{max:20000}),field('wrap','Hosszú sorok tördelése','boolean')],tooltip:[field('text','Gomb felirata'),field('description','Magyarázat','textarea',{max:2000})],divider:[],spacer:[]
 });
-export const CONTENT_TYPES=Object.freeze(Object.keys(CONTENT_FIELDS));
+export const CONTENT_TYPES=Object.freeze(Object.keys(CONTENT_FIELDS).filter(type=>type!=='section'&&type!=='grid'));
 const FOCAL_PRESETS=Object.freeze({center:[50,50],top:[50,0],bottom:[50,100],left:[0,50],right:[100,50]});
 // Resolve a view without adding numeric axes to a persisted legacy image.
 export function imageFocalPosition(item={}){
@@ -183,6 +191,7 @@ export function getPublicationContentGuidance(node,{pageNodes=null}={}){
   const hasIncompleteMediaItem=item=>!item||typeof item!=='object'||Array.isArray(item)||(!hasMediaSource(item.src)&&!hasAssetId(item.assetId))||!(hasText(item.alt)||hasText(item.caption));
   if(['gallery','carousel'].includes(node.type)&&!missing&&(!items.length||items.some(hasIncompleteMediaItem)))requireField('items','A képekhez Médiatár-fájl vagy forrás, és leírás vagy képaláírás szükséges.');
   if(['tabs','accordion','dropdown'].includes(node.type)&&(!items.length||items.some(item=>!item||typeof item!=='object'||Array.isArray(item)||!hasText(item.title))))requireField('items','Legalább egy elnevezett rész szükséges.');
+  if(node.type==='tabs'&&!missing&&items.some(item=>(hasText(item?.ctaLabel)||hasText(item?.href))&&(!hasText(item?.ctaLabel)||!safeHref(item?.href))))requireField('items','A fül hivatkozásához látható gombfelirat és érvényes cél szükséges.');
   if(node.type==='table'&&(!rows.length||!rows.some(row=>Array.isArray(row)&&row.some(hasText))))requireField('rows','A táblázatnak legyen tartalma.');
   if(node.type==='form'&&(!/^[0-9a-f-]{36}$/i.test(String(p.formId||''))||p.formBindingVersion!==1))requireField('formId','Válassz egy mentett és publikált űrlapot.');
   if(node.type==='list'&&(!items.length||items.some(item=>!item||typeof item!=='object'||Array.isArray(item)||!hasText(item.text))))requireField('items','Adj meg legalább egy nem üres listaelemet.');
@@ -268,15 +277,17 @@ export function contentAttributes(node,{pageNodes=null}={}){
   if(anchor)attributes.id=anchor;
   if(['en','hu','de','fr','es','it','pt','pl','ja','ko','zh'].includes(a.lang))attributes.lang=a.lang;
   if(a.decorative===true)attributes['aria-hidden']='true';
+  Object.assign(attributes,catalogFilterAttributes(node));
   if(pageNodes)Object.assign(attributes,pageInteractionAttributes(node,pageNodes));
   return attributes;
 }
-export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=false,reducedMotion=false,pageId='',formPreviewDefinition=null,formPreviewStatus=''}={}){
+export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=false,preview=false,reducedMotion=false,pageId='',formPreviewDefinition=null,formPreviewStatus=''}={}){
   const p=contentProperties(node),text=esc(p.text??p.content??node.name??''),id='creator-'+safeContentDomId(node.id);
   const imageSource=item=>typeof item.assetId==='string'&&MEDIA_ASSET_ID.test(item.assetId)?`/${editor?'api/admin/media?id=':'media/'}${encodeURIComponent(item.assetId)}`:editor?safeSrc(item.src):safePublishedMediaUrl(item.src);
+  if(['section','grid'].includes(node.type))return catalogFilterMarkup(node,{editor,esc,childrenHtml});
   const extension=authoredExtensionFor(node.type);
   if(extension){
-    const markup=extension.html(node,p,{esc,safeHref,id,editor,device,mediaSrc:imageSource});
+    const markup=extension.html(node,p,{esc,safeHref,id,editor,preview,device,mediaSrc:imageSource});
     if(typeof markup==='string')return markup;
   }
   const image=item=>{const src=imageSource(item),{focalX:x,focalY:y}=imageFocalPosition(item);return src?`<img src="${esc(src)}" alt="${esc(imageAlt(item))}" loading="${item.loading==='eager'?'eager':'lazy'}" decoding="async" style="object-fit:${['cover','contain','fill','none','scale-down'].includes(item.fit)?item.fit:'cover'};object-position:${x}% ${y}%">`:`<span class="creator-media-empty">${editor?'Válassz képet a Médiatárból vagy adj meg képcímet.':'A kép nem érhető el.'}</span>`};
@@ -317,7 +328,7 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
     const rows=(Array.isArray(p.rows)?p.rows:[]).slice(0,100).map(row=>(Array.isArray(row)?row:[]).slice(0,16));
     return `<div class="creator-table-scroll" role="region" aria-label="${esc(tableName)}" tabindex="0"><table aria-label="${esc(tableName)}">${caption?`<caption>${esc(caption)}</caption>`:''}${renderTableRows(rows,{header:p.header===true,rowHeader:p.rowHeader===true,sortable:p.sortable===true,buttonClass:'creator-table-sort'})}</table></div>`;
   }
-  if(node.type==='tabs')return `<div class="creator-tabs"><div role="tablist" aria-label="${esc(tablistName)}"${p.tabActivation==='manual'?' data-tab-activation="manual"':''}>${items.map((item,index)=>{const title=displayText(item?.title)||'Fül '+(index+1);return `<button type="button" role="tab" id="${id}-tab-${index}" aria-controls="${id}-panel-${index}" aria-selected="${index===0}" tabindex="${index===0?'0':'-1'}">${esc(title)}</button>`}).join('')}</div>${items.map((item,index)=>`<div role="tabpanel" id="${id}-panel-${index}" aria-labelledby="${id}-tab-${index}" tabindex="0"${index?' hidden':''}>${esc(item.text)}</div>`).join('')}</div>`;
+  if(node.type==='tabs')return `<div class="creator-tabs"><div role="tablist" aria-label="${esc(tablistName)}"${p.tabActivation==='manual'?' data-tab-activation="manual"':''}>${items.map((item,index)=>{const title=displayText(item?.title)||'Fül '+(index+1);return `<button type="button" role="tab" id="${id}-tab-${index}" aria-controls="${id}-panel-${index}" aria-selected="${index===0}" tabindex="${index===0?'0':'-1'}">${esc(title)}</button>`}).join('')}</div>${items.map((item,index)=>`<div role="tabpanel" id="${id}-panel-${index}" aria-labelledby="${id}-tab-${index}" tabindex="0"${index?' hidden':''}>${esc(item.text)}${safeHref(item.href)&&displayText(item.ctaLabel)?`<div class="creator-tab-action"><a href="${esc(safeHref(item.href))}" target="${item.target==='_blank'?'_blank':'_self'}"${item.target==='_blank'?' rel="noopener noreferrer"':''}>${esc(item.ctaLabel)}</a></div>`:''}</div>`).join('')}</div>`;
 
   if(['accordion','dropdown'].includes(node.type)){
     const groupName=authoredLabel||(node.type==='accordion'?'Harmonika':'Lenyitható részek');
@@ -346,6 +357,7 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
 const refreshPageActions=new WeakMap();
 export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
   activateCreatorWidgets(root);
+  activateCatalogFilters(root);
   activateTableSorting(root);
   // These controllers guard each actual host, not the root: responsive redraws
   // can insert new search, menu or modal widgets into an already wired canvas.

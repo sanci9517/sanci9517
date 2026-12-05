@@ -3,9 +3,9 @@
  * canonical command payloads; the caller must rebuild it from the live page
  * immediately before an atomic executeBatch, never mutate the Page Model here.
  */
-import {createDocument,getNode,normalizeRichText} from './schema.js?v=20261203-editor-pro-authoring-v1';
-import {validateHierarchy,assertValidEditorDocument} from './validation.js?v=20261205-studio-tools-v1';
-import {validateElementContent as validateAuthoredContent} from './authored-content.js?v=20261205-studio-tools-v1';
+import {createDocument,getNode,normalizeRichText} from './schema.js?v=20261205-public-parity-v1';
+import {validateHierarchy,assertValidEditorDocument} from './validation.js?v=20261205-public-parity-v1';
+import {validateElementContent as validateAuthoredContent} from './authored-content.js?v=20261205-public-parity-v1';
 
 export const TEXT_REPLACE_LIMITS=Object.freeze({
   searchLength:256,replacementLength:2000,matchCount:5000,actionCount:1000,

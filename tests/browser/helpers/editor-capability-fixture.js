@@ -1,5 +1,5 @@
-import { execute } from '../../../public/editor-v2/core/commands.js?v=20261205-studio-tools-v1';
-import { captureEditorBlock } from '../../../public/editor-v2/core/editor-blocks.js?v=20261205-studio-tools-v1';
+import { execute } from '../../../public/editor-v2/core/commands.js?v=20261205-public-parity-v1';
+import { captureEditorBlock } from '../../../public/editor-v2/core/editor-blocks.js?v=20261205-public-parity-v1';
 
 /** Valid authored fixtures for previously planned node types.
  * Never use these sample URLs in production defaults. Provider embeds stay
@@ -12,6 +12,9 @@ export function capabilityFixtureProps(type) {
    youtube:{source:'AAAAAAAAAAA'},
    twitch:{source:'fixture_channel'},
    vod:{source:'123456789'},
+   twitchchat:{channel:'sanci9517',title:'Twitch chat'},
+   communitystate:{programKind:'game',title:'Közösségi állapot',showCount:true,showDeadline:true,showRules:true,showWinner:true},
+   twitchfeed:{feedKind:'videos',title:'Korábbi adások',limit:'3',showThumbnail:true,showDate:true,showDuration:true,showViews:false},
    shorts:{source:'https://youtube.com/shorts/BBBBBBBBBBB'},
    iframe:{embedProvider:'vimeo',source:'12345678'},
    tiktok:{source:'https://www.tiktok.com/@fixture_creator'},

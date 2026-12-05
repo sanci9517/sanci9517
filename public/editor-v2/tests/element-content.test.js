@@ -715,3 +715,15 @@ test('EDT-019 carousel and tab interaction options are allowlisted and preserve 
  assert.match(renderStructuredContent('carousel',legacyCarousel,'old-carousel'),/data-carousel-no-wrap/);assert.match(renderStructuredContent('carousel',legacyCarousel,'old-carousel'),/data-structured-carousel-index/);
  assert.equal(validateStructuredContent('carousel',{...legacyCarousel,wrapNavigation:0}),'INVALID_STRUCTURED_CONTENT');
 });
+
+test('native tabs support optional safe, independently editable panel links',()=>{
+ const node={id:'content-tabs',type:'tabs',metadata:{contentVersion:1},props:{items:[{title:'Videók',text:'Videólista',ctaLabel:'Megnyitás <b>',href:'https://www.youtube.com/@sanci9517/videos',target:'_blank'},{title:'Második',text:'Nincs hivatkozás'}]}};
+ const props=normalizeElementContent(node,{items:node.props.items});
+ assert.equal(props.items[0].ctaLabel,'Megnyitás <b>');
+ const markup=authoredNodeHtml({...node,props});
+ assert.match(markup,/href="https:\/\/www\.youtube\.com\/@sanci9517\/videos"[^>]*target="_blank"[^>]*rel="noopener noreferrer"/);
+ assert.match(markup,/Megnyitás &lt;b&gt;/);
+ assert.throws(()=>normalizeElementContent(node,{items:[{title:'Hiba',text:'x',ctaLabel:'Gomb',href:'javascript:alert(1)'}]}));
+ const unsafe={...node,props:{items:[{title:'Hiba',text:'x',ctaLabel:'Gomb',href:'javascript:alert(1)'}]}};
+ assert.doesNotMatch(authoredNodeHtml(unsafe),/javascript:/);
+});

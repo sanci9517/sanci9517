@@ -1,4 +1,4 @@
-import {validateLibrarySnapshot} from '../core/component-instances.js?v=20261205-studio-tools-v1';
+import {validateLibrarySnapshot} from '../core/component-instances.js?v=20261205-public-parity-v1';
 
 /* Component-oriented, data-only Block Manager pattern (GrapesJS, BSD-3-Clause).
  * Unlike arbitrary HTML blocks, every library item is a validated site-scoped

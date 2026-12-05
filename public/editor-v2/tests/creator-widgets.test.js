@@ -122,3 +122,18 @@ test('sponsor layout options retain the legacy grid and add only typed, bounded 
   }
   assert.doesNotMatch(h('sponsor',{sponsorLayout:'marquee'}),/creator-sponsor-strip|data-sponsor-toggle|<a /);
 });
+
+test('sponsor invitation is an editable text strip without invented sponsorship or media grants',()=>{
+ const props={title:'Szponzoráció <script>',sponsorPurpose:'invitation',sponsorLayout:'loop',ctaLabel:'Együttműködés',href:'/egyuttmukodes/',items:[{title:'Régi adat',imageAssetId:asset,alt:'Kép'}]};
+ assert.equal(getPublicationContentGuidance(node('sponsor',props)),null);
+ const html=h('sponsor',props);
+ assert.match(html,/creator-sponsor-invitation/);
+ assert.match(html,/aria-hidden="true"/);
+ assert.match(html,/Sáv megállítása/);
+ assert.match(html,/&lt;script&gt;/);
+ assert.doesNotMatch(html,/<script>|Szponzorált tartalom|rel="sponsored"|<img/);
+ assert.equal(creatorWidgetRenderedImageReference('sponsor',props,'props.items[0].imageAssetId',asset),false);
+ assert.equal(getPublicationContentGuidance(node('sponsor',{...props,href:'javascript:alert(1)'}))?.fieldKey,'href');
+ assert.doesNotMatch(h('sponsor',props,{editor:true}),/type="checkbox"/);
+ assert.match(h('sponsor',{items:[{title:'Tényleges partner',href:'/p/test'}]}),/Szponzorált tartalom/);
+});

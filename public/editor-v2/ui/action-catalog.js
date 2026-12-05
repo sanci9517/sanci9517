@@ -1,4 +1,4 @@
-import {EDITOR_ICON_NAMES} from './action-icons.js?v=20261205-studio-tools-v1';
+import {EDITOR_ICON_NAMES} from './action-icons.js?v=20261205-public-parity-v1';
 
 export const EDITOR_ACTIONS=Object.freeze({
   openLeftPanel:{icon:'panel-left-open',label:'Oldal- és eszközpanel megnyitása',description:'Nyisd meg az oldalak, építőelemek, rétegek, adásrend és navigáció paneljét.'},

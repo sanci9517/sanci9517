@@ -13,6 +13,7 @@ const headingOptions={2:'H2 – szakaszcím',3:'H3 – alcím',4:'H4',5:'H5',6:'
 const targetOptions={_self:'Ebben az ablakban',_blank:'Új ablakban'};
 const columnsOptions={1:'1 oszlop',2:'2 oszlop',3:'3 oszlop',4:'4 oszlop'};
 const variantOptions={primary:'Kiemelt',outline:'Körvonalas'};
+const sponsorPurposeOptions={sponsored:'Valódi szponzorok',invitation:'Szöveges felhívás · nincs aktív szponzor'};
 const sponsorLayoutOptions={grid:'Rács',strip:'Vízszintes lapozható sáv',marquee:'Automatikus oda-vissza szalagsáv',loop:'Folyamatos, körbefutó szalagsáv'};
 const sponsorSpeedOptions={slow:'Lassú',normal:'Normál',fast:'Gyors'};
 const sponsorDirectionOptions={left:'Balra indul',right:'Jobbra indul'};
@@ -42,7 +43,7 @@ export function creatorWidgetFields(field){
     community:[...heading(),description,grid,entryList('Közösségi hivatkozások',[entryTitle('Közösség neve'),description,...link])],
     gamecard:[...heading('Játék neve'),description,...gameInfo,...picture('Játék képe a Médiatárból'),...cta],
     gamelist:[...heading(),description,grid,entryList('Játékok',[entryTitle('Játék neve'),description,...gameInfo,...picture('Játék képe a Médiatárból'),...link])],
-    sponsor:[...heading(),description,
+    sponsor:[...heading(),description,field('sponsorPurpose','Sáv tartalma','select',{options:sponsorPurposeOptions,help:'A felhívás nem állítja, hogy van szponzor; a valódi partnereknél a szponzorált tartalom jelölése kötelező.'}),...cta,
       field('sponsorLayout','Szponzorsáv elrendezése','select',{options:sponsorLayoutOptions,help:'A szalagsáv csak a látogatói oldalon mozog, túlcsorduló tartalommal és engedélyezett mozgással. A szüneteltetés gomb visszavált a kézzel lapozható, valódi hivatkozásokat tartalmazó listára.'}),grid,
       field('sponsorCardWidth','Sáv kártyaszélessége','select',{options:sponsorWidthOptions,help:'A vízszintes sáv és a mozgó szalagsáv kártyáinak szélessége.'}),
       field('sponsorMotionSpeed','Sáv mozgásának sebessége','select',{options:sponsorSpeedOptions,help:'Csak az automatikusan mozgó szalagsávra vonatkozik.'}),
@@ -61,7 +62,7 @@ export function creatorWidgetDefaults(type){
     case 'community':return {title:'Közösség',headingLevel:'2',description:'',columns:'2',items:[]};
     case 'gamecard':return {title:'',headingLevel:'3',description:'',genre:'',platform:'',imageAssetId:'',alt:'',ctaLabel:'',href:'',target:'_self'};
     case 'gamelist':return {title:'Játékok',headingLevel:'2',description:'',columns:'3',items:[]};
-    case 'sponsor':return {title:'Szponzoraink',headingLevel:'2',description:'',columns:'4',sponsorLayout:'grid',sponsorCardWidth:'standard',sponsorMotionSpeed:'normal',sponsorMotionDirection:'left',sponsorMotionGap:'normal',sponsorEdgeFade:'none',items:[]};
+    case 'sponsor':return {title:'Szponzoraink',headingLevel:'2',description:'',sponsorPurpose:'sponsored',ctaLabel:'',href:'',target:'_self',columns:'4',sponsorLayout:'grid',sponsorCardWidth:'standard',sponsorMotionSpeed:'normal',sponsorMotionDirection:'left',sponsorMotionGap:'normal',sponsorEdgeFade:'none',items:[]};
     case 'business':return {title:'Üzleti kapcsolat',headingLevel:'2',description:'',ctaLabel:'Kapcsolatfelvétel',href:'',target:'_self'};
     case 'about':return {title:'Rólam',headingLevel:'2',description:'',imageAssetId:'',alt:'',ctaLabel:'',href:'',target:'_self'};
     case 'sanci-button':return {text:'Tovább',href:'',target:'_self',variant:'primary'};
@@ -90,9 +91,10 @@ export function creatorWidgetIssue(type,p,{safeHref,hasText=txt,hasAssetId=value
   if(type==='gamecard'||type==='about')return imageIssue(p)||actionIssue(p);
   if(type==='business')return actionIssue(p,true);
   if(type==='sponsor'){
-    for(const [key,options] of [['sponsorLayout',sponsorLayoutOptions],['sponsorCardWidth',sponsorWidthOptions],['sponsorMotionSpeed',sponsorSpeedOptions],['sponsorMotionDirection',sponsorDirectionOptions],['sponsorMotionGap',sponsorGapOptions],['sponsorEdgeFade',sponsorFadeOptions]]){
+    for(const [key,options] of [['sponsorPurpose',sponsorPurposeOptions],['sponsorLayout',sponsorLayoutOptions],['sponsorCardWidth',sponsorWidthOptions],['sponsorMotionSpeed',sponsorSpeedOptions],['sponsorMotionDirection',sponsorDirectionOptions],['sponsorMotionGap',sponsorGapOptions],['sponsorEdgeFade',sponsorFadeOptions]]){
       if(p[key]!==undefined&&(typeof p[key]!=='string'||!Object.hasOwn(options,p[key])))return issue(key,'Válassz érvényes szponzorsáv-beállítást.');
     }
+    if(p.sponsorPurpose==='invitation')return actionIssue(p,true);
   }
   const items=Array.isArray(p.items)?p.items:[];
   if(items.length<1||items.length>40)return issue('items','Adj hozzá legalább egy, legfeljebb 40 elemet.');
@@ -117,6 +119,7 @@ function renderableImage(item){
 export function creatorWidgetRenderedImageReference(type,props,path,assetId){
   if(typeof assetId!=='string'||!MEDIA_ID.test(assetId))return false;
   props=record(props);
+  if(type==='sponsor'&&props.sponsorPurpose==='invitation')return false;
   let item=null;
   if((type==='gamecard'||type==='about')&&path==='props.imageAssetId')item={...creatorWidgetDefaults(type),...props};
   else if(type==='gamelist'||type==='sponsor'){
@@ -158,6 +161,20 @@ export function creatorWidgetHtml(node,p,{esc,safeHref,id,editor=false,device='d
   if(['gamecard','business','about'].includes(type)){
     const tag=type==='gamecard'?'article':'section';
     return `<${tag} class="creator-widget creator-widget-${type}"${labeled}>${title}${type==='business'?'':picture(p)}${textBlock(p.description)}${type==='gamecard'?facts(p):''}${action(p)}${type==='about'&&!txt(p.description)?missing('Írj bemutatkozó szöveget a Tartalom panelen.'):''}${type==='business'&&!action(p)?missing('Adj meg kapcsolatfelvételi hivatkozást.'):''}</${tag}>`;
+  }
+  if(type==='sponsor'&&p.sponsorPurpose==='invitation'){
+    const ctaLink=action(p);
+    const moving=p.sponsorLayout==='loop'||p.sponsorLayout==='marquee';
+    const direction=p.sponsorMotionDirection==='right'?'reverse':'normal';
+    const duration={slow:38,normal:24,fast:14}[enumValue(p.sponsorMotionSpeed,sponsorSpeedOptions,'normal')];
+    const gap=sponsorGaps[enumValue(p.sponsorMotionGap,sponsorGapOptions,'normal')];
+    const fade=sponsorFades[enumValue(p.sponsorEdgeFade,sponsorFadeOptions,'none')];
+    const phrase='<span>'+esc(label)+' <b>✦</b></span>';
+    const decoration=label&&moving?'<div class="creator-invitation-window" aria-hidden="true"><div class="creator-invitation-rail">'+
+      ['',''].map(()=>'<div>'+phrase.repeat(8)+'</div>').join('')+'</div></div>':'';
+    return '<section class="creator-widget creator-sponsor-invitation"'+labeled+' style="--invitation-duration:'+duration+'s;--invitation-direction:'+direction+';--invitation-gap:'+gap+';--invitation-fade:'+fade+'"'+(editor?' data-invitation-editor="1"':'')+'>'+title+decoration+textBlock(p.description)+
+      '<div class="creator-invitation-actions">'+(ctaLink||missing('Adj meg felhívásgombot és hivatkozást.'))+
+      (moving&&!editor?'<label class="creator-invitation-pause"><input type="checkbox"> Sáv megállítása</label>':'')+'</div></section>';
   }
   const items=(Array.isArray(p.items)?p.items:[]).slice(0,40).map(record);
   const desktop=typeof p.columns==='string'||typeof p.columns==='number'?Number(p.columns):NaN;

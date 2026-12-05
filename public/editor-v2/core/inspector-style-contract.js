@@ -1,5 +1,5 @@
-import { listProperties } from './property-registry.js?v=20261205-studio-tools-v1';
-import { normalizeInspectorValue } from './property-values.js?v=20261205-studio-tools-v1';
+import { listProperties } from './property-registry.js?v=20261205-public-parity-v1';
+import { normalizeInspectorValue } from './property-values.js?v=20261205-public-parity-v1';
 
 const SCOPES = new Set(['style', 'desktop', 'tablet', 'mobile']);
 const CONTRACT_KEY = 'inspectorStyleContract';

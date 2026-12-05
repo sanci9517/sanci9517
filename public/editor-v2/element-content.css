@@ -116,3 +116,32 @@ main.page:has(.visual-root-authored){padding:0}.wrap.content-page:has(>.visual-r
 .typed-gradient-stop{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:6px;align-items:end}
 .typed-gradient-stop button{min-width:28px;min-height:30px}
 .typed-gradient-controls input{min-width:0;width:100%;box-sizing:border-box}
+
+/* Native catalog filters are a single full-row control on grid layouts. */
+.creator-catalog-filter,.creator-content-host:has(.creator-catalog-filter-note){grid-column:1/-1;min-width:0}
+.creator-catalog-filter[hidden],[data-catalog-filter-hidden]{display:none!important}
+.creator-catalog-filter [data-catalog-buttons]{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.creator-catalog-filter button{min-height:44px;padding:8px 14px;border:1px solid currentColor;border-radius:999px;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.creator-catalog-filter button[aria-pressed=true]{background:var(--brand-primary,#7047eb);border-color:transparent;color:#fff}
+.creator-catalog-filter button:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.creator-catalog-filter [data-catalog-count],.creator-catalog-filter-note{font-size:.875em;margin:8px 0;color:inherit}
+
+.creator-twitch-feed{display:grid;gap:12px;min-width:0}
+.creator-twitch-feed-title,.creator-twitch-feed-status,.creator-twitch-feed-facts{margin:0}
+.creator-twitch-feed .creator-twitch-feed-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;list-style:none;padding:0;margin:0}
+.creator-twitch-feed-grid[hidden],.creator-twitch-feed [hidden]{display:none!important}
+.creator-twitch-feed-card{display:flex;flex-direction:column;min-width:0;gap:10px;border:1px solid currentColor;border-radius:12px;overflow:hidden;padding:10px;margin:0!important}
+.creator-twitch-feed-thumbnail{aspect-ratio:16/9;object-fit:cover;border-radius:7px}
+.creator-twitch-feed-card-copy{display:grid;gap:5px;overflow-wrap:anywhere}
+.creator-twitch-feed-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.creator-twitch-feed-refresh{min-height:44px;background:transparent;color:inherit;border:1px solid currentColor;padding:8px 14px;border-radius:8px}
+
+.creator-tab-action{margin-top:12px}
+.creator-tab-action a{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:1px solid currentColor;border-radius:8px;color:inherit;text-decoration:underline}
+.creator-community-state{display:grid;gap:12px;min-width:0}
+.creator-community-state-status{font-weight:700}
+.creator-community-state-details{white-space:pre-wrap;overflow-wrap:anywhere}
+.creator-community-state-refresh{min-height:44px;padding:8px 14px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit}
+
+.creator-twitch-chat{display:flex;flex-direction:column;gap:8px;min-width:0;height:100%}.creator-twitch-chat-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.creator-twitch-chat-controls :is(button,a){min-height:44px}.creator-twitch-chat [hidden]{display:none!important}.creator-twitch-chat-frame{min-width:0;flex:1 0 300px;min-height:300px}.creator-twitch-chat-iframe{display:block;width:100%;height:100%;min-height:300px;border:0}.creator-twitch-chat [aria-disabled=true]{opacity:.65}.creator-twitch-chat p{margin:0}.creator-twitch-chat [data-twitch-chat-status]:empty{display:none}
+.creator-community-state-value{white-space:pre-wrap;overflow-wrap:anywhere}

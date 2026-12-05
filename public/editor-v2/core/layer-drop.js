@@ -1,4 +1,4 @@
-import {canContain,getNode} from './schema.js?v=20261203-editor-pro-authoring-v1';
+import {canContain,getNode} from './schema.js?v=20261205-public-parity-v1';
 import {MAX_PAGE_HIERARCHY_DEPTH,MAX_PAGE_NODE_COUNT} from './hierarchy-limits.js?v=20261125-edt016-child-reference-limit-v1';
 
 // A preview must not advertise a placement the canonical hierarchy validator

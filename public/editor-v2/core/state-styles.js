@@ -1,5 +1,5 @@
-import {getProperty} from './property-registry.js?v=20261205-studio-tools-v1';
-import {normalizeInspectorValue} from './property-values.js?v=20261205-studio-tools-v1';
+import {getProperty} from './property-registry.js?v=20261205-public-parity-v1';
+import {normalizeInspectorValue} from './property-values.js?v=20261205-public-parity-v1';
 import {resolveResponsiveValue,normalizeResponsive} from './responsive.js?v=20261203-editor-components-responsive-v2';
 import {validatedLinkHref} from './richtext-links.js?v=20261203-editor-pro-authoring-v1';
 

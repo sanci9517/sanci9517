@@ -243,6 +243,16 @@ add_editor_scope(['EDT-015','EDT-018','EDT-040'],
 add_editor_scope(['EDT-037','EDT-042'],
     ['public/editor-v2/core/design-audit.js','public/editor-v2/ui/design-audit.js','public/editor-v2/design-audit.css','public/editor-v2/ui/action-catalog.js','public/editor-v2/ui/command-palette.js'],
     ['public/editor-v2/tests/design-audit.test.js','tests/browser/editor-design-audit.test.js'])
+# 2026-12-05 public-route parity starter templates and native public widgets.
+add_editor_scope(['EDT-041'],
+    ['public/editor-v2/core/sanci-native-templates.js','public/editor-v2/core/sanci-native-catalog-templates.js','public/editor-v2/core/sanci-native-creator-templates.js','public/assets/sanci-v3/sanci-signature.svg'],
+    ['public/editor-v2/tests/editor-templates.test.js','tests/browser/editor-public-parity.test.js'])
+add_editor_scope(['EDT-019','EDT-018'],
+    ['public/editor-v2/core/catalog-filter.js','public/editor-v2/core/authored-twitch-chat.js','public/editor-v2/core/authored-content.js','public/editor-v2/element-content.css'],
+    ['public/editor-v2/tests/element-content.test.js','public/editor-v2/tests/authored-twitch-chat.test.js','tests/browser/editor-twitch-chat.test.js','tests/browser/editor-public-parity.test.js'])
+add_editor_scope(['EDT-020','DYN-002'],
+    ['public/editor-v2/core/authored-twitch-feed.js','public/editor-v2/core/authored-community-state.js','public/assets/page-renderer.js'],
+    ['public/editor-v2/tests/authored-twitch-feed.test.js','public/editor-v2/tests/authored-community-state.test.js','tests/browser/editor-twitch-feed.test.js'])
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():

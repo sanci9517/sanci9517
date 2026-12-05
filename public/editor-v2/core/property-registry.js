@@ -1,5 +1,5 @@
-import { NODE_TYPES } from './schema.js?v=20261203-editor-pro-authoring-v1';
-import { normalizeInspectorValue } from './property-values.js?v=20261205-studio-tools-v1';
+import { NODE_TYPES } from './schema.js?v=20261205-public-parity-v1';
+import { normalizeInspectorValue } from './property-values.js?v=20261205-public-parity-v1';
 import {isSafeResponsivePropertyKey} from './responsive.js?v=20261203-editor-components-responsive-v2';
 import { LAYOUT_TYPES, GRID_TRACK_LIMIT, gridTrackList, GRID_FLOW_TRACKS, GRID_SIDEBAR_TRACKS } from './layout-types.js?v=20261203-editor-functional-batch-v1';
 import { MOTION_STYLE_OPTIONS, MOTION_STYLE_LABELS, MOTION_TRIGGER_OPTIONS } from './motion-style.js?v=20261205-motion-components-v1';

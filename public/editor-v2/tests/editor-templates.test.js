@@ -118,8 +118,9 @@ test('template discovery is accent-insensitive, tokenized, category-scoped and d
 test('SANCI templates are listed and instantiated only for the SANCI site scope',()=>{
  const scope={siteId:'site-default'};
  const entries=filterEditorTemplates('', 'sanci', scope);
- assert.deepEqual(entries.map(item=>item.id),['sanci-native-home','sanci-native-about','sanci-native-schedule','sanci-native-journal','sanci-native-partnership','sanci-native-contact']);
- assert.deepEqual(filterEditorTemplates('adasrend','sanci',scope).map(item=>item.id),['sanci-native-schedule']);
+ assert.equal(entries.length,29);
+ assert.deepEqual(entries.slice(0,6).map(item=>item.id),['sanci-native-home','sanci-native-about','sanci-native-schedule','sanci-native-journal','sanci-native-partnership','sanci-native-contact']);
+ assert.ok(filterEditorTemplates('adasrend','sanci',scope).some(item=>item.id==='sanci-native-schedule'));
  for(const other of [{}, {siteId:'not-sanci'},{siteId:'site-default '}]){
   assert.deepEqual(filterEditorTemplates('', 'sanci', other),[]);
   assert.throws(()=>instantiateEditorTemplate('sanci-native-home',{...other,title:'Másik oldal',slug:'masik-oldal'}));
@@ -131,6 +132,10 @@ test('SANCI templates are listed and instantiated only for the SANCI site scope'
   assert.equal(page.status,'draft');
   assert.equal(page.nodes[page.rootId].children.length,entry.sectionCount);
   validatePageForPublication(page);
+  assert.equal(Object.values(page.nodes).filter(n=>n.type==='heading'&&Number(n.props.level)===1).length,1,entry.id);
+  assert.ok(new TextEncoder().encode(JSON.stringify(doc)).length<=175000,entry.id);
+  const duplicate=instantiateEditorTemplate(entry.id,{...scope,title:'Másik oldal',slug:'masik-oldal'});
+  assert.ok(Object.keys(page.nodes).every(id=>!Object.hasOwn(duplicate.pages[duplicate.activePageId].nodes,id)),entry.id);
  }
 });
 
@@ -144,4 +149,13 @@ test('SANCI editorial templates have separate content, real published destinatio
  assert.ok(links(partnership).every(href=>href.startsWith('mailto:')));
  assert.deepEqual(links(contact).map(href=>href.split('?')[0]),['/kozosseg/','mailto:sandor.bogadi95@gmail.com','mailto:sandor.bogadi95@gmail.com']);
  assert.ok([...journal,...partnership,...contact].every(n=>!['form','embed','sponsor','script'].includes(n.type)));
+});
+
+import {readdirSync} from 'node:fs';
+test('every fixed SANCI public route has a unique native template, with no automatic route replacement',()=>{
+ const source=new URL('../../_sanci-v3-pages/',import.meta.url);
+ const routes=readdirSync(source,{recursive:true}).filter(x=>x.endsWith('.page')).map(x=>x==='home.page'?'/':'/'+x.slice(0,-5)+'/').sort();
+ const entries=filterEditorTemplates('', 'sanci', {siteId:'site-default'});
+ assert.deepEqual(entries.map(x=>x.publicPath).sort(),routes);
+ assert.equal(new Set(entries.map(x=>x.id)).size,routes.length);
 });

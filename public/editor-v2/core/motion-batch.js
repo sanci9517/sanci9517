@@ -1,5 +1,5 @@
-import {getNode,getChildren} from './schema.js?v=20261203-editor-pro-authoring-v1';
-import {getProperty,listProperties} from './property-registry.js?v=20261205-studio-tools-v1';
+import {getNode,getChildren} from './schema.js?v=20261205-public-parity-v1';
+import {getProperty,listProperties} from './property-registry.js?v=20261205-public-parity-v1';
 
 const devices=new Set(['desktop','tablet','mobile']);
 export const MOTION_BATCH_LIMIT=100;
