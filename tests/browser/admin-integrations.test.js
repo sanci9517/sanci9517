@@ -14,6 +14,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   const dialogs = [];
+  let dismissNextDialog = false;
   const networkStub = `
     window.__integrationCalls = [];
     window.__clipCalls = 0;
@@ -66,9 +67,9 @@ test("the integrations admin center scopes actions, status and provider errors w
       window.__integrationCalls.push({ method: init.method || 'GET', path: url.pathname, query: url.search, origin: init.headers?.Origin || init.headers?.origin || null, body: init.body || null });
       const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
       if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
-        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:edit:commercial", "channel:read:ads", "channel:manage:ads", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals", "moderation:read", "moderator:manage:banned_users", "moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings", "moderator:read:blocked_terms", "moderator:manage:blocked_terms", "moderator:read:unban_requests", "moderator:manage:unban_requests", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], connection: {
+        { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:edit:commercial", "channel:read:ads", "channel:manage:ads", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "user:write:chat", "moderator:manage:chat_messages", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals", "moderation:read", "moderator:manage:banned_users", "moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings", "moderator:read:blocked_terms", "moderator:manage:blocked_terms", "moderator:read:unban_requests", "moderator:manage:unban_requests", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], connection: {
           connected: true, status: "connected", account: { id: "channel", name: "<img src=x onerror=alert(1)>" },
-          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:edit:commercial", "channel:read:ads", "channel:manage:ads", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "user:write:chat", "moderator:manage:announcements", "moderator:read:chat_settings", "moderator:manage:chat_settings", "moderation:read", "moderator:manage:banned_users", "moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings", "moderator:read:blocked_terms", "moderator:manage:blocked_terms", "moderator:read:unban_requests", "moderator:manage:unban_requests", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
+          scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:edit:commercial", "channel:read:ads", "channel:manage:ads", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "user:write:chat", "moderator:manage:chat_messages", "moderator:manage:announcements", "moderator:read:chat_settings", "moderator:manage:chat_settings", "moderation:read", "moderator:manage:banned_users", "moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings", "moderator:read:blocked_terms", "moderator:manage:blocked_terms", "moderator:read:unban_requests", "moderator:manage:unban_requests", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
@@ -90,7 +91,7 @@ test("the integrations admin center scopes actions, status and provider errors w
         window.__chatMessageCalls.push({ body: JSON.parse(init.body), origin: init.headers?.Origin || null });
         return window.__chatMessageUnconfirmed
           ? json({ ok: false, error: { code: 'TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED' } }, 502)
-          : json({ ok: true, data: { sent: true, messageId: 'message-123', dropCode: null } });
+          : json({ ok: true, data: { sent: true, messageId: 'message-123', dropCode: null, pinned: JSON.parse(init.body).pin === true } });
       }
       if (url.pathname === '/api/integrations/twitch/moderation-bans' && (init.method || 'GET') === 'GET') {
         window.__moderationCalls.push({ method: 'GET', query: url.search, body: null });
@@ -238,7 +239,7 @@ test("the integrations admin center scopes actions, status and provider errors w
       return json({ ok: false, error: { code: 'NOT_FOUND' } }, 404);
     };
   `;
-  page.on("dialog", async dialog => { dialogs.push(dialog.message()); await dialog.accept(); });
+  page.on("dialog", async dialog => { dialogs.push(dialog.message()); if (dismissNextDialog) { dismissNextDialog = false; await dialog.dismiss(); } else await dialog.accept(); });
   const testPage = html.replace(/<link rel="stylesheet"[^>]*>/u, `<style>${css}</style>`)
     .replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u, "");
   await page.route("https://creator.example.test/**", route => route.fulfill({ status: 200, contentType: "text/html", body: testPage }));
@@ -325,11 +326,26 @@ test("the integrations admin center scopes actions, status and provider errors w
   const sentChatMessage = await page.evaluate(() => window.__chatMessageCalls.at(-1));
   assert.deepEqual(sentChatMessage.body, { message: "Szia, chat!" });
   assert.equal(sentChatMessage.origin, "https://creator.example.test", "chat send is same-origin");
+  const pinControl = page.getByRole("checkbox", { name: "Üzenet küldése és rögzítése 20 percre" });
+  await pinControl.check();
+  await messageBox.fill("Szia, chat!");
+  await page.getByRole("button", { name: "Üzenet elküldése" }).click();
+  await page.getByRole("status").filter({ hasText: "A Twitch visszaigazolta az üzenetet és a 20 perces rögzítést." }).waitFor();
+  assert.match(dialogs.at(-1), /20 percre/u);
+  const pinnedChatMessage = await page.evaluate(() => window.__chatMessageCalls.at(-1));
+  assert.deepEqual(pinnedChatMessage.body, { message: "Szia, chat!", pin: true });
+  await pinControl.check();
+  await messageBox.fill("Ne rögzítsd");
+  dismissNextDialog = true;
+  await page.getByRole("button", { name: "Üzenet elküldése" }).click();
+  assert.match(dialogs.at(-1), /20 percre/u);
+  assert.equal(await page.evaluate(() => window.__chatMessageCalls.length), 2, "canceling the irreversible pin confirmation sends nothing");
+  await pinControl.uncheck();
   await messageBox.fill("Ezt ne küldje újra automatikusan");
   await page.evaluate(() => { window.__chatMessageUnconfirmed = true; });
   await page.getByRole("button", { name: "Üzenet elküldése" }).click();
   await page.getByRole("status").filter({ hasText: "Ne küldd el újra automatikusan" }).waitFor();
-  assert.equal(await page.evaluate(() => window.__chatMessageCalls.length), 2, "ambiguous sends are never automatically retried");
+  assert.equal(await page.evaluate(() => window.__chatMessageCalls.length), 3, "ambiguous sends are never automatically retried");
   assert.equal(await page.getByRole("button", { name: "Üzenet elküldése" }).isDisabled(), true);
 
   const announcement = page.getByRole("textbox", { name: "Bejelentés" });

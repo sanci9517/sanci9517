@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "task": "INT-011",
+  "plan_item": "77.44.7.D",
+  "slice": "confirmed Twitch chat send-and-pin control",
+  "status": "implemented_local_checks_pass_release_pending",
+  "official_sources": [
+    "https://dev.twitch.tv/docs/api/reference/chat",
+    "https://dev.twitch.tv/docs/authentication/scopes/"
+  ],
+  "contract": {
+    "endpoint": "POST https://api.twitch.tv/helix/chat/messages",
+    "scopes": [
+      "user:write:chat",
+      "moderator:manage:chat_messages when pin=true"
+    ],
+    "pin_lifetime_minutes": 20,
+    "pin_and_send_are_one_provider_request": true,
+    "request_identity": "server-derived broadcaster and sender IDs from the active site-owned Twitch connection",
+    "explicit_confirmation_when_pinning": true,
+    "permission_warning": "moderator:manage:chat_messages also allows broader chat-message management, including deletion; this UI exposes only the pin option",
+    "audit_message_body": false,
+    "audit_metadata": [
+      "messageLength",
+      "pinRequested"
+    ],
+    "retry_ambiguous_write": false,
+    "database_migration": false
+  },
+  "checks": {
+    "typecheck": "PASS: npm run typecheck -- --pretty false",
+    "twitch_integrations": "PASS: npm run test:integrations, 172 server tests and both browser tests passed",
+    "browser_regression": "PASS: Chromium admin integrations and public Twitch archive tests; full integration run executed with the required sandbox permission",
+    "migration_safety_gate": "PASS: npm run test:web013:migration-gate; no migration is applied by deploy:safe",
+    "feature_traceability": "PASS: 396/396 source mappings",
+    "plan_contract": "PASS: 17/17",
+    "canonical_plan": "PASS: 13 master files; active point 77.44.7.D remains OPEN",
+    "active_point_audit": "PASS: current cursor 77.44.7.D; functional acceptance remains NOT_CERTIFIED",
+    "wrangler_dry_run": "PASS: Wrangler 4.130.0 read 463 assets; dry-run only",
+    "git_diff_check": "PASS before final evidence and plan changes; rerun before commit",
+    "exact_sha_github_ci": "PENDING: runtime commit not yet pushed",
+    "production_worker_smoke": "PENDING: runtime commit not yet pushed"
+  },
+  "production_d1_preflight": {
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "mode": "SELECT-only via Cloudflare D1 query API",
+    "queries": [
+      "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name",
+      "SELECT name FROM d1_migrations ORDER BY name",
+      "SELECT COUNT(*) AS count FROM site_twitch_connections"
+    ],
+    "schema_tables_returned": 42,
+    "migration_records_returned": 40,
+    "site_twitch_connections_count": 1,
+    "rows_read": 270,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "migration_required": false
+  },
+  "cloudflare_usage_snapshot": {
+    "d1_usage_observed_at_utc": "2026-12-05T18:30:23Z",
+    "d1_rows_read_today": 39600,
+    "d1_rows_read_free_limit_per_day": 5000000,
+    "d1_rows_written_today": 401,
+    "d1_rows_written_free_limit_per_day": 100000,
+    "workers_requests_last_verified_at_utc": "2026-12-05T17:48:32Z",
+    "workers_plan_last_verified": "free",
+    "workers_requests_today_last_verified": 2079,
+    "workers_free_limit_per_day": 100000,
+    "billing_usage_api": "HTTP 403; billing:read is not granted. No billing write or plan change was attempted.",
+    "usage_is_snapshot_not_guarantee": true
+  },
+  "current_worker_before_release": {
+    "deployment_id": "da5f9dee-59ff-4002-a55a-0ba27aa59838",
+    "version_id": "d2aec9e0-a48a-46cf-8ad5-f4eb2c003c05",
+    "traffic_percent": 100,
+    "deployed_at_utc": "2026-12-05T17:59:11.034246Z"
+  },
+  "source_asset_sha256": {
+    "public/admin-integrations.css": "5ccedd41485fb6471e9e262ce506ed990c25967ff92012ea372be59fa4d17992",
+    "public/admin-integrations.html": "b92ba42996cf9dffbc501204793d379b5f305a93c783f2c47248e1267cdf05b8",
+    "public/admin-integrations.js": "efccf1a7610c593fca864812d43ed9702c005d25766c7d301305033af0f5e8a6"
+  },
+  "open_source_review": {
+    "new_dependency": false,
+    "result": "Existing project Worker fetch, Twitch Helix contracts, admin tab UI and project-owned tests meet this feature; no external SDK or copied code was needed."
+  },
+  "cost": {
+    "new_paid_service": false,
+    "new_dependency": false,
+    "new_cost_huf": 0,
+    "quota_note": "Observed Free-plan and D1 usage are below published included limits; exact contemporaneous Workers request count and billing API are unavailable, so usage is recorded as a snapshot and not a future guarantee."
+  },
+  "scope_boundary": {
+    "whole_twitch_management_complete": false,
+    "int_011_complete": false,
+    "eventsub_bot_loyalty_complete": false,
+    "77_44_7_d_complete": false,
+    "editor_complete": false,
+    "save_equals_publish": false
+  }
+}

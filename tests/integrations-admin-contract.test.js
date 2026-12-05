@@ -63,12 +63,16 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(ui, /Chatlista lekérése/);
   assert.match(ui, /Üzenet küldése a Twitch-chatbe/);
   assert.match(ui, /user:write:chat/);
+  assert.match(ui, /moderator:manage:chat_messages/);
+  assert.match(ui, /TWITCH_CHAT_PIN_SCOPE_REQUIRED/);
+  assert.match(ui, /20 percre/);
   assert.match(ui, /TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED/);
   assert.match(ui, /Kiemelt bejelentés küldése/);
   assert.match(ui, /moderator:manage:announcements/);
   assert.match(ui, /TWITCH_CHAT_ANNOUNCEMENT_RESULT_UNCONFIRMED/);
   assert.match(route, /TWITCH_CHAT_ANNOUNCEMENT_SCOPE/);
   assert.match(twitchOauth, /TWITCH_CHAT_ANNOUNCEMENT_SCOPE/);
+  assert.match(twitchOauth, /TWITCH_CHAT_PIN_SCOPE/);
   assert.match(ui, /renderTwitchModeration\(card, granted\.includes\("moderation:read"\)/);
   assert.match(ui, /moderator:manage:banned_users/);
   assert.match(ui, /Tiltások és timeoutok/);
@@ -111,6 +115,8 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(ui, /Figyelmeztetés küldése/);
   assert.match(route, /"integration\.twitch\.chat_message\.send_requested"/);
   assert.match(route, /TWITCH_CHAT_WRITE_SCOPE/);
+  assert.match(route, /TWITCH_CHAT_PIN_SCOPE/);
+  assert.match(route, /send_and_pin_requested/);
   assert.match(route, /TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED/);
   assert.match(ui, /TWITCH_CHAT_SETTINGS_RESULT_UNCONFIRMED/);
   assert.match(ui, /Twitch Management modulok/);
@@ -179,9 +185,9 @@ test("the integrations center is a protected admin entry with all provider actio
 });
 
 test("the admin surface discloses requested and granted scopes without rendering or requesting token values", () => {
-  assert.match(page, /<link rel="stylesheet" href="\/admin-integrations\.css\?v=20261205-twitch-management-4">/,
+  assert.match(page, /<link rel="stylesheet" href="\/admin-integrations\.css\?v=20261205-twitch-management-5">/,
     "the Twitch Management UI must bypass the prior stylesheet cache key");
-  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261205-twitch-management-4" defer><\/script>/,
+  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261205-twitch-management-5" defer><\/script>/,
     "the Twitch Management UI must bypass the prior Admin script cache key");
   assert.match(page, /id="providerTabs" class="provider-tabs" role="tablist" aria-label="Platformintegrációk"/);
   assert.match(ui, /setAttribute\("aria-selected", String\(selected\)\)/);

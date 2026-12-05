@@ -120,28 +120,40 @@ test("chat settings routes enforce site admin, owned broadcaster, scopes, origin
   assert.equal((await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "hello" }), env, "twitch", "chat-message")).status, 403);
   assert.equal(chatMessageCalls.length, 0, "chat sending requires site admin and the actually granted user:write:chat scope");
   scopes = ["user:write:chat"]; insertConnection();
+  assert.equal((await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "hello", pin: true }), env, "twitch", "chat-message")).status, 403);
+  assert.equal(chatMessageCalls.length, 0, "pinning requires the separate Twitch chat-message management scope before token use/Helix");
   assert.equal((await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: " hello\n", broadcaster_id: "999", sender_id: "888" }, "https://evil.test"), env, "twitch", "chat-message")).status, 403);
   assert.equal((await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "\n" }), env, "twitch", "chat-message")).status, 400);
+  assert.equal((await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "hello", pin: "true" }), env, "twitch", "chat-message")).status, 400);
   assert.equal(chatMessageCalls.length, 0, "wrong-origin and invalid writes do not reach Twitch");
   const sent = await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "  Sziasztok!  ", broadcaster_id: "999", sender_id: "888" }), env, "twitch", "chat-message");
   assert.equal(sent.status, 200);
-  assert.deepEqual((await sent.json()).data, { sent: true, messageId: "m-123", dropCode: null });
+  assert.deepEqual((await sent.json()).data, { sent: true, messageId: "m-123", dropCode: null, pinned: false });
   assert.deepEqual(JSON.parse(chatMessageCalls[0].init.body), { broadcaster_id: "12345", sender_id: "12345", message: "Sziasztok!" });
   assert.equal(chatMessageCalls[0].init.headers.Authorization, `Bearer ${ACCESS}`);
   const sendAudit = db.prepare("SELECT action,metadata_json FROM audit_log ORDER BY rowid DESC LIMIT 1").get();
   assert.equal(sendAudit.action, "integration.twitch.chat_message.send_requested");
-  assert.deepEqual(JSON.parse(sendAudit.metadata_json), { messageLength: 10 });
+  assert.deepEqual(JSON.parse(sendAudit.metadata_json), { messageLength: 10, pinRequested: false });
   assert.doesNotMatch(sendAudit.metadata_json, /Sziasztok|private content|chat-user-token/u);
+  scopes = ["user:write:chat", "moderator:manage:chat_messages"]; insertConnection();
+  const pinned = await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "Kiemelt üzenet", pin: true }), env, "twitch", "chat-message");
+  assert.equal(pinned.status, 200);
+  assert.deepEqual((await pinned.json()).data, { sent: true, messageId: "m-123", dropCode: null, pinned: true });
+  assert.deepEqual(JSON.parse(chatMessageCalls[1].init.body), { broadcaster_id: "12345", sender_id: "12345", message: "Kiemelt üzenet", pin: true });
+  const pinAudit = db.prepare("SELECT action,metadata_json FROM audit_log ORDER BY rowid DESC LIMIT 1").get();
+  assert.equal(pinAudit.action, "integration.twitch.chat_message.send_and_pin_requested");
+  assert.deepEqual(JSON.parse(pinAudit.metadata_json), { messageLength: 14, pinRequested: true });
+  assert.doesNotMatch(pinAudit.metadata_json, /Kiemelt üzenet|chat-user-token/u);
   chatMessageResponse = () => Response.json({ data: [{ is_sent: false, drop_reason: { code: "automod_held", message: "private Twitch detail" } }] });
   const held = await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "possible hold" }), env, "twitch", "chat-message");
   const heldPayload = await held.json();
-  assert.deepEqual(heldPayload.data, { sent: false, messageId: null, dropCode: "automod_held" });
+  assert.deepEqual(heldPayload.data, { sent: false, messageId: null, dropCode: "automod_held", pinned: false });
   assert.doesNotMatch(JSON.stringify(heldPayload), /private Twitch detail/u);
   chatMessageResponse = () => { throw new Error("connection lost after possible provider acceptance"); };
   const uncertain = await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "uncertain once" }), env, "twitch", "chat-message");
   assert.equal(uncertain.status, 502);
   assert.equal((await uncertain.json()).error.code, "TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED");
-  assert.equal(chatMessageCalls.length, 3, "a network-ambiguous write is sent exactly once with no automatic retry");
+  assert.equal(chatMessageCalls.length, 4, "a network-ambiguous write is sent exactly once with no automatic retry");
 
   const makeAnnouncementRequest = (user, body, origin = "https://creator.test") => new Request("https://creator.test/api/integrations/twitch/chat-announcement", {
     method: "POST", headers: { Cookie: "sanci9517_session=" + user + "-cookie", ...(origin ? { Origin: origin } : {}), "Content-Type": "application/json" }, body: JSON.stringify(body)

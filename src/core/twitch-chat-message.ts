@@ -7,7 +7,8 @@ const DROP_CODES = new Set([
 ]);
 
 export const TWITCH_CHAT_WRITE_SCOPE = "user:write:chat";
-export type TwitchChatMessageResult = { sent: boolean; messageId: string | null; dropCode: string | null };
+export const TWITCH_CHAT_PIN_SCOPE = "moderator:manage:chat_messages";
+export type TwitchChatMessageResult = { sent: boolean; messageId: string | null; dropCode: string | null; pinned: boolean };
 
 export function normalizeTwitchChatMessage(value: unknown): string | null {
   if (typeof value !== "string") return null;
@@ -37,16 +38,17 @@ function normalizeResult(value: unknown): TwitchChatMessageResult {
     if (typeof result.message_id !== "string" || !result.message_id || result.message_id.length > 128 || CONTROL.test(result.message_id)) {
       throw new Error("TWITCH_CHAT_MESSAGE_INVALID_RESPONSE");
     }
-    return { sent: true, messageId: result.message_id, dropCode: null };
+    return { sent: true, messageId: result.message_id, dropCode: null, pinned: false };
   }
   const dropReason = result.drop_reason;
   const drop = dropReason && typeof dropReason === "object" && !Array.isArray(dropReason)
     ? (dropReason as Record<string, unknown>).code : null;
-  return { sent: false, messageId: null, dropCode: typeof drop === "string" && DROP_CODES.has(drop) ? drop : "msg_rejected" };
+  return { sent: false, messageId: null, dropCode: typeof drop === "string" && DROP_CODES.has(drop) ? drop : "msg_rejected", pinned: false };
 }
 
-export async function sendTwitchChatMessage(input: { clientId: string; accessToken: string; broadcasterId: string; senderId: string; message: string }): Promise<TwitchChatMessageResult> {
+export async function sendTwitchChatMessage(input: { clientId: string; accessToken: string; broadcasterId: string; senderId: string; message: string; pin?: boolean }): Promise<TwitchChatMessageResult> {
   if (!PROVIDER_ID.test(input.broadcasterId) || input.senderId !== input.broadcasterId) throw new Error("TWITCH_CHAT_MESSAGE_INVALID_REQUEST");
+  if (input.pin !== undefined && typeof input.pin !== "boolean") throw new Error("TWITCH_CHAT_MESSAGE_INVALID_REQUEST");
   const message = normalizeTwitchChatMessage(input.message);
   if (!message) throw new Error("TWITCH_CHAT_MESSAGE_INVALID_REQUEST");
   let response: Response;
@@ -54,7 +56,7 @@ export async function sendTwitchChatMessage(input: { clientId: string; accessTok
     response = await fetch(HELIX, {
       method: "POST",
       headers: { "Client-Id": input.clientId, Authorization: `Bearer ${input.accessToken}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ broadcaster_id: input.broadcasterId, sender_id: input.senderId, message }),
+      body: JSON.stringify({ broadcaster_id: input.broadcasterId, sender_id: input.senderId, message, ...(input.pin ? { pin: true } : {}) }),
       redirect: "manual",
       signal: AbortSignal.timeout(4_000)
     });
@@ -67,6 +69,9 @@ export async function sendTwitchChatMessage(input: { clientId: string; accessTok
   let body: unknown;
   try { body = await response.json(); }
   catch { throw new Error("TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED"); }
-  try { return normalizeResult(body); }
+  try {
+    const result = normalizeResult(body);
+    return { ...result, pinned: result.sent && input.pin === true };
+  }
   catch { throw new Error("TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED"); }
 }

@@ -12,7 +12,7 @@
   syncTabOrientation();
   compactTabs.addEventListener("change", syncTabOrientation);
   const labels = {
-    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend, adáscímkék, reklámütemezés és halasztás, hirdetésindítás, chatlista, chatbeállítások, chatüzenet-küldés, kiemelt bejelentés, tiltáskezelés, AutoMod, Shield Mode, figyelmeztetések, tiltott kifejezések, feloldási kérelmek, moderátor- és VIP-kezelés, szavazások, előrejelzések, csatornapont-jutalmak, beváltások, klipkészítés és statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · channel:edit:commercial · channel:read:ads · channel:manage:ads · moderator:read:chatters · user:write:chat · moderator:manage:announcements · moderation:read · moderator:manage:banned_users · moderator:read:automod_settings · moderator:manage:automod_settings · moderator:read:shield_mode · moderator:manage:shield_mode · moderator:manage:warnings · moderator:read:blocked_terms · moderator:manage:blocked_terms · moderator:read:unban_requests · moderator:manage:unban_requests · moderator:read:chat_settings · moderator:manage:chat_settings · channel:manage:moderators · channel:read:vips · channel:manage:vips · channel:manage:polls · channel:manage:predictions · channel:manage:redemptions · clips:edit · channel:manage:clips · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
+    twitch: { name: "Twitch", icon: "T", permissions: "Adásrend, adáscímkék, reklámütemezés és halasztás, hirdetésindítás, chatlista, chatbeállítások, chatüzenet-küldés és rögzítés, kiemelt bejelentés, tiltáskezelés, AutoMod, Shield Mode, figyelmeztetések, tiltott kifejezések, feloldási kérelmek, moderátor- és VIP-kezelés, szavazások, előrejelzések, csatornapont-jutalmak, beváltások, klipkészítés és statisztikák", value: "channel:manage:schedule · channel:manage:broadcast · channel:edit:commercial · channel:read:ads · channel:manage:ads · moderator:read:chatters · user:write:chat · moderator:manage:chat_messages · moderator:manage:announcements · moderation:read · moderator:manage:banned_users · moderator:read:automod_settings · moderator:manage:automod_settings · moderator:read:shield_mode · moderator:manage:shield_mode · moderator:manage:warnings · moderator:read:blocked_terms · moderator:manage:blocked_terms · moderator:read:unban_requests · moderator:manage:unban_requests · moderator:read:chat_settings · moderator:manage:chat_settings · channel:manage:moderators · channel:read:vips · channel:manage:vips · channel:manage:polls · channel:manage:predictions · channel:manage:redemptions · clips:edit · channel:manage:clips · moderator:read:followers · channel:read:subscriptions · channel:read:goals" },
     youtube: { name: "YouTube", icon: "▶", permissions: "Csatorna és tartalom csak olvasásra", value: "youtube.readonly" },
     tiktok: { name: "TikTok", icon: "♪", permissions: "Alap profil; videók csak engedélyezett scope mellett", value: "user.info.basic · opcionális video.list" }
   };
@@ -147,7 +147,7 @@
     if (provider === "twitch" && active) {
       renderTwitchChatters(card, granted.includes("moderator:read:chatters"));
       renderTwitchChatSettings(card, granted.includes("moderator:read:chat_settings") || granted.includes("moderator:manage:chat_settings"), granted.includes("moderator:manage:chat_settings"));
-      renderTwitchChatMessage(card, granted.includes("user:write:chat"));
+      renderTwitchChatMessage(card, granted.includes("user:write:chat"), granted.includes("moderator:manage:chat_messages"));
       renderTwitchChatAnnouncement(card, granted.includes("moderator:manage:announcements"));
       renderTwitchModeration(card, granted.includes("moderation:read") || granted.includes("moderator:manage:banned_users"), granted.includes("moderator:manage:banned_users"));
       renderTwitchModerationControls(card, granted);
@@ -851,7 +851,7 @@
     }
   }
 
-  function renderTwitchChatMessage(card, canSend) {
+  function renderTwitchChatMessage(card, canSend, canPin) {
     const section = element("section", "twitch-chat-message");
     section.setAttribute("aria-labelledby", "twitch-chat-message-title");
     const heading = element("h3", "", "Üzenet küldése a Twitch-chatbe");
@@ -865,12 +865,21 @@
     input.name = "message"; input.required = true; input.maxLength = 500; input.rows = 3; input.disabled = !canSend;
     input.setAttribute("aria-describedby", "twitch-chat-message-help twitch-chat-message-status");
     label.append(input);
+    const pinLabel = element("label", "chat-message-pin", "Üzenet küldése és rögzítése 20 percre");
+    const pinInput = element("input");
+    pinInput.type = "checkbox"; pinInput.name = "pin"; pinInput.disabled = !canSend || !canPin;
+    pinInput.setAttribute("aria-describedby", "twitch-chat-pin-help");
+    pinLabel.prepend(pinInput);
+    const pinHelp = element("p", "card-help", canPin
+      ? "A rögzítés külön Twitch-művelet: a korábban rögzített chatüzenetet lecserélheti. A Twitch engedélye üzenettörlésre is jogosíthatja ezt az alkalmazást, de ez a vezérlő csak rögzítést kér. Csak a Twitch által visszaigazolt küldés után jelezzük sikeresnek."
+      : "A rögzítéshez moderator:manage:chat_messages jogosultság kell. A sima üzenetküldés ettől függetlenül használható.");
+    pinHelp.id = "twitch-chat-pin-help";
     const help = element("p", "card-help", "Legfeljebb 500 karakter. A küldés Twitch-művelet, és nem vonható vissza innen.");
     help.id = "twitch-chat-message-help";
     status.id = "twitch-chat-message-status";
     const send = element("button", "action primary", "Üzenet elküldése");
     send.type = "submit"; send.disabled = !canSend;
-    form.append(label, help, send);
+    form.append(label, help, pinLabel, pinHelp, send);
     section.append(heading, note, status, form);
     if (!canSend) {
       status.textContent = "A Twitch chatüzenet-küldéshez user:write:chat jogosultság szükséges.";
@@ -884,14 +893,18 @@
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const message = input.value;
+      const pin = pinInput.checked;
       if (!canSend || pending || uncertain || !message.trim()) return;
-      pending = true; send.disabled = true; input.disabled = true;
+      if (pin && !canPin) return;
+      if (pin && !window.confirm("Elküldöd ezt a nyilvános Twitch-chatüzenetet, és rögzíted 20 percre? A korábbi rögzítést lecserélheti.")) return;
+      pending = true; send.disabled = true; input.disabled = true; pinInput.disabled = true;
       status.textContent = "Üzenet küldése a Twitchnek…";
       try {
-        const result = await api("/api/integrations/twitch/chat-message", { method: "POST", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ message }) });
+        const result = await api("/api/integrations/twitch/chat-message", { method: "POST", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ message, ...(pin ? { pin: true } : {}) }) });
         if (result.sent === true) {
           input.value = "";
-          status.textContent = "A Twitch visszaigazolta az üzenetet.";
+          pinInput.checked = false;
+          status.textContent = result.pinned === true ? "A Twitch visszaigazolta az üzenetet és a 20 perces rögzítést." : "A Twitch visszaigazolta az üzenetet.";
         } else {
           status.textContent = "A Twitch nem küldte el az üzenetet; ellenőrizd a chatbeállításokat és a moderációs jelzést.";
         }
@@ -899,8 +912,10 @@
         if (cause.message === "TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED") {
           uncertain = true;
           status.textContent = "Nem tudjuk, hogy a Twitch megkapta-e az üzenetet. Ne küldd el újra automatikusan; ellenőrizd a chatet, majd töltsd újra az oldalt.";
-        } else if (cause.message === "TWITCH_CHAT_MESSAGE_SCOPE_REQUIRED" || cause.message === "TWITCH_REAUTHORIZATION_REQUIRED") {
-          status.textContent = "A Twitch nem adta meg az üzenetküldési jogosultságot. Engedélyezd újra a kapcsolatot.";
+        } else if (cause.message === "TWITCH_CHAT_MESSAGE_SCOPE_REQUIRED" || cause.message === "TWITCH_CHAT_PIN_SCOPE_REQUIRED" || cause.message === "TWITCH_REAUTHORIZATION_REQUIRED") {
+          status.textContent = cause.message === "TWITCH_CHAT_PIN_SCOPE_REQUIRED"
+            ? "A Twitch nem adta meg a rögzítéshez szükséges moderator:manage:chat_messages jogosultságot. Engedélyezd újra a kapcsolatot."
+            : "A Twitch nem adta meg az üzenetküldési jogosultságot. Engedélyezd újra a kapcsolatot.";
         } else if (cause.message === "TWITCH_CHAT_MESSAGE_RATE_LIMITED") {
           status.textContent = "A Twitch chat korlátozta az üzenetküldést. Várj a Twitch által előírt ideig, majd próbáld újra.";
         } else {
@@ -910,6 +925,7 @@
         pending = false;
         input.disabled = !canSend || uncertain;
         send.disabled = !canSend || uncertain;
+        pinInput.disabled = !canSend || !canPin || uncertain;
       }
     });
   }

@@ -19,6 +19,9 @@
 .chat-message-input { width: 100%; min-height: 92px; resize: vertical; border: 1px solid var(--admin-border, #34343b); border-radius: 12px; padding: 12px; color: var(--admin-text, #f3f3f6); background: var(--admin-surface, #101015); font: inherit; }
 .chat-message-input:focus-visible { outline: 2px solid var(--admin-accent, #a970ff); outline-offset: 2px; }
 .chat-message-input:disabled { opacity: .65; }
+.chat-message-pin { display:flex; align-items:center; gap:.65rem; width:fit-content; max-width:100%; padding:.7rem .85rem; border:1px solid var(--admin-border,#34343b); border-radius:10px; background:var(--admin-surface,#101015); }
+.chat-message-pin input { width:1.15rem; height:1.15rem; accent-color:var(--admin-accent,#a970ff); }
+.chat-message-pin:focus-within { outline:2px solid var(--admin-accent,#a970ff); outline-offset:2px; }
 .twitch-moderation { display:grid; gap:.7rem; min-width:0; margin-top:1rem; padding-top:1rem; border-top:1px solid var(--line); }
 .twitch-moderation > * { min-width:0; }
 .twitch-moderation-controls { display:grid; gap:1rem; min-width:0; margin-top:1rem; padding-top:1rem; border-top:1px solid var(--line); }
