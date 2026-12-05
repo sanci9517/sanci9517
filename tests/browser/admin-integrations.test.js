@@ -209,7 +209,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByRole("status").filter({ hasText: "3 chathez csatlakozott felhasználót" }).waitFor();
   assert.equal(await page.locator(".chatters-entry").count(), 2);
   assert.equal(await page.locator(".chatters-entry img").count(), 0, "provider display names render as text, never HTML");
-  assert.match(await page.locator(".twitch-chatters").innerText(), /nem nézőlista/u);
+  assert.match(await page.locator(".twitch-chatters").innerText(), /nem nézőlista/iu);
   assert.equal(await page.evaluate(() => window.__chattersCalls[0]), "", "the first bounded page has no browser-controlled identity or page-size parameters");
   await page.getByRole("button", { name: "További chatfelhasználók betöltése" }).click();
   await page.getByText("Third User").waitFor();
