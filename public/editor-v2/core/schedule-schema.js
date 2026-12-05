@@ -8,6 +8,8 @@
 export const SCHEDULE_SCHEMA_VERSION = 1;
 
 export const SCHEDULE_MODES = Object.freeze(['upcoming', 'all', 'next', 'week']);
+export const SCHEDULE_WEEK_VIEWS = Object.freeze(['week', 'list']);
+export const SCHEDULE_STATUS_LABELS=Object.freeze({scheduled:'Tervezett',live:'Élő',completed:'Lezajlott',cancelled:'Elmarad'});
 export const SCHEDULE_ORDERS = Object.freeze(['asc', 'desc']);
 export const SCHEDULE_STATUSES = Object.freeze(['scheduled', 'live', 'completed', 'cancelled']);
 export const SCHEDULE_LIMIT_MAX = 50;
@@ -22,6 +24,9 @@ export const DEFAULT_SCHEDULE_CONFIG = Object.freeze({
   statuses: Object.freeze(['scheduled', 'live']),
   platforms: Object.freeze([]),
   order: 'asc',
+  weekView: 'week',
+  allowWeekViewToggle: false,
+  showCalendarExport: false,
   showTitle: true,
   showPlatform: true,
   showTime: true,
@@ -113,14 +118,17 @@ export function normalizeScheduleConfig(value = {}) {
   const order = value.order ?? DEFAULT_SCHEDULE_CONFIG.order;
   if (!SCHEDULE_ORDERS.includes(order)) throw new Error(`Unsupported Schedule order: ${order}`);
 
-  const booleans = ['showTitle', 'showPlatform', 'showTime', 'showEndTime', 'showStatus', 'showNotes', 'showArtwork', 'showLink'];
+  const weekView=value.weekView ?? DEFAULT_SCHEDULE_CONFIG.weekView;
+  if (!SCHEDULE_WEEK_VIEWS.includes(weekView)) throw new Error('Unsupported Schedule week view');
+  const booleans = ['allowWeekViewToggle', 'showCalendarExport', 'showTitle', 'showPlatform', 'showTime', 'showEndTime', 'showStatus', 'showNotes', 'showArtwork', 'showLink'];
   const normalized = {
     version: SCHEDULE_SCHEMA_VERSION,
     mode,
     limit,
     statuses,
     platforms,
-    order
+    order,
+    weekView
   };
 
   for (const field of booleans) {

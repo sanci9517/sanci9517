@@ -47,6 +47,8 @@ test('fixed routes use the shared authored shell without page loading, duplicate
  mode='on';await visitor.reload();await header.waitFor();await footer.waitFor();await visitor.waitForLoadState('networkidle');assert.equal(await visitor.locator('header.mast.mast-v3').isVisible(),false);assert.equal(await visitor.locator('footer.sanci-foot').isVisible(),false);
  assert.equal(await visitor.title(),originalTitle);assert.equal(await visitor.locator('main#main').innerHTML(),originalMain);assert.equal(await visitor.locator('#content-canvas').count(),0);
  assert.equal(await header.locator('summary').textContent(),label.props.text);assert.equal(await header.locator('summary biztonságos').count(),0);
+ assert.equal(await header.locator('a[href="/shop/"]:visible').getAttribute('aria-current'),'page');
+ assert.ok(await header.locator('a[href="/shop/"]:visible img.creator-link-glyph').count());
  assert.equal(await visitor.locator('[data-native-sanci-shell-region]').count(),2);assert.equal(await footer.getByRole('link',{name:'Kapcsolat'}).isVisible(),true);
  assert.equal(await requests.filter(path=>path.startsWith('/api/public/pages')).length,pageRequestsBefore*2,'same existing provider behavior, no second page loader');
  assert.ok(requests.some(path=>path==='/api/public/presentation'));

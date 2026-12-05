@@ -16,8 +16,8 @@ import {
 // This is a schema/registration guard, not a claim that the complete browser,
 // production-media or physical-device acceptance matrix is closed.
 const D_CONTENT_FIELDS = Object.freeze({
-  button: ['text', 'href', 'target', 'ariaLabel'],
-  link: ['text', 'href', 'target', 'ariaLabel'],
+  button: ['text', 'href', 'target', 'ariaLabel', 'glyph'],
+  link: ['text', 'href', 'target', 'ariaLabel', 'glyph', 'linkStretched'],
   icon: ['icon', 'ariaLabel'],
   image: ['src', 'assetId', 'alt', 'decorative', 'caption', 'fit', 'ratio', 'focalX', 'focalY', 'loading'],
   video: ['src', 'assetId', 'poster', 'posterAssetId', 'controls', 'muted', 'loop', 'autoplay'],
@@ -28,7 +28,7 @@ const D_CONTENT_FIELDS = Object.freeze({
   accordion: ['ariaLabel', 'appearance', 'singleOpen', 'openFirst', 'items'],
   dropdown: ['ariaLabel', 'appearance', 'singleOpen', 'openFirst', 'items'],
   gallery: ['ariaLabel', 'columns', 'items'],
-  carousel: ['ariaLabel', 'ratio', 'slidePicker', 'wrapNavigation', 'items']
+  carousel: ['ariaLabel', 'ratio', 'slidePicker', 'pickerStyle', 'wrapNavigation', 'items']
 });
 
 test('D authored CTA links reject private Editor media-preview routes after URL normalization', () => {

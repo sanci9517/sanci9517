@@ -2,8 +2,8 @@
  * Page Model config is never a cache or an authorization credential. These
  * routes are fixed same-origin public projections; no provider SDK or token.
  */
-import {normalizeScheduleConfig,SCHEDULE_LIMIT_MAX,SCHEDULE_STATUSES} from './schedule-schema.js';
-import {currentBudapestMonday,mondayOf} from './schedule-week.js';
+import {normalizeScheduleConfig,SCHEDULE_LIMIT_MAX,SCHEDULE_STATUSES,SCHEDULE_STATUS_LABELS} from './schedule-schema.js?v=20261205-runtime-parity-v1';
+import {currentBudapestMonday,mondayOf,isScheduleCalendarExportable} from './schedule-week.js?v=20261205-runtime-parity-v1';
 import {scheduleStartEpoch} from './schedule-time.js';
 import {safePublishedMediaUrl} from './element-content.js?v=20261203-editor-components-responsive-v2';
 
@@ -72,12 +72,12 @@ export async function fetchPublicSchedule(config={},weekStart,{fetchImpl=globalT
   return projectScheduleItems(payload.data,cfg);
 }
 
-const statusNames=Object.freeze({scheduled:'Tervezett',live:'Élő',completed:'Lezajlott',cancelled:'Elmarad'});
+
 const esc=value=>String(value??'').replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
 /** The Editor data preview and public list use identical status/time/artwork
  * rendering, with inert links in the Canvas. The public projection is always
  * text/known media paths; no server-controlled markup becomes HTML. */
-export function renderScheduleList(items,config={}, {editor=false}={}){
+export function renderScheduleList(items,config={}, {editor=false,now=Date.now()}={}){
   const cfg=normalizeScheduleConfig(config),prefix=editor?'schedule-preview':'visual-schedule';
   if(!items.length)return `<div class="${prefix}-empty" role="status">${esc(cfg.emptyText)}</div>`;
   const cards=items.map(item=>{
@@ -90,10 +90,11 @@ export function renderScheduleList(items,config={}, {editor=false}={}){
     if(cfg.showTime){const date=formatScheduleSourceDate(item.startsAt);if(date)meta.push(`<time datetime="${esc(item.startsAt)}">${esc(date)}</time>`);}
     if(cfg.showEndTime&&item.endsAt){const date=formatScheduleSourceDate(item.endsAt);if(date)meta.push(`<time datetime="${esc(item.endsAt)}">${esc(date)}</time>`);}
     if(meta.length)html+=`<div class="${prefix}-meta">${meta.join('')}</div>`;
-    if(cfg.showStatus)html+=`<span class="${prefix}-status">${esc(statusNames[item.status]??item.status)}</span>`;
+    if(cfg.showStatus)html+=`<span class="${prefix}-status">${esc(SCHEDULE_STATUS_LABELS[item.status]??item.status)}</span>`;
     if(cfg.showNotes&&item.notes)html+=`<p class="${prefix}-notes">${esc(item.notes)}</p>`;
     const url=cfg.showLink?schedulePublicLink(item.url):'';
     if(url)html+=editor?`<span class="${prefix}-link">Megnyitás (publikált nézet)</span>`:`<a class="${prefix}-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Megnyitás</a>`;
+    if(cfg.showCalendarExport&&isScheduleCalendarExportable(item,now))html+=`<button type="button" class="sanci-week-export" data-schedule-event-export="${esc(item.id)}"${editor?' disabled':''}>Naptárba mentem</button>`;
     return `<article class="${prefix}-card">${html}</article>`;
   }).join('');
   return editor?`<div class="${prefix}-list">${cards}</div>`:cards;

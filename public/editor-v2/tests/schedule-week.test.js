@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   mondayOf, currentBudapestDate, currentBudapestMonday, addCalendarDays,
-  budapestEventDateTime, weekScheduleDays, shiftScheduleWeek, renderScheduleWeek
+  budapestEventDateTime, weekScheduleDays, shiftScheduleWeek, renderScheduleWeek,scheduleCalendarFile,isScheduleCalendarExportable
 } from '../core/schedule-week.js';
+import {normalizeScheduleConfig} from '../core/schedule-schema.js';
+import {renderScheduleList,scheduleSourceQuery,projectScheduleItems} from '../core/domain-source.js';
 
 test('calendar: Monday and Sunday belong to the same week, including year change', () => {
   assert.equal(mondayOf('2026-11-13'), '2026-11-09');
@@ -70,4 +72,51 @@ test('calendar: a failed read never claims the week is empty and keeps week cont
   assert.match(html,/data-schedule-week-state="unavailable"/);
   assert.match(html,/data-schedule-week-action="next"/);
   assert.doesNotMatch(html,/sanci-week-(day-empty|global-empty|grid)|Nincs meghirdetett adás/);
+});
+
+
+const now=Date.parse('2026-03-26T12:00:00Z'),week='2026-03-23';
+const event={id:'event-one',title:'Közösségi adás',startsAt:'2026-03-29T03:30',endsAt:'2026-03-29T04:30',status:'scheduled',platform:'Twitch',notes:'Műsor',url:'https://www.twitch.tv/sanci9517'};
+const cfg=normalizeScheduleConfig({mode:'week',limit:50,statuses:['scheduled','live','completed','cancelled'],weekView:'list',allowWeekViewToggle:true,showCalendarExport:true,showStatus:true,showNotes:true,showEndTime:true});
+
+test('new schedule display preferences are optional, validated and never change owner queries',()=>{
+ const old=normalizeScheduleConfig({mode:'week',limit:50,statuses:['scheduled','live','completed','cancelled']});
+ assert.equal(old.weekView,'week');assert.equal(old.allowWeekViewToggle,false);assert.equal(old.showCalendarExport,false);
+ assert.equal(normalizeScheduleConfig(cfg).weekView,'list');assert.equal(normalizeScheduleConfig(cfg).allowWeekViewToggle,true);
+ assert.equal(scheduleSourceQuery(old,week),scheduleSourceQuery(cfg,week));
+ for(const value of [{weekView:'calendar'}, {allowWeekViewToggle:'yes'}, {showCalendarExport:1}])assert.throws(()=>normalizeScheduleConfig(value));
+ const oldHtml=renderScheduleWeek([event],week,old,undefined,{now});
+ assert.match(oldHtml,/data-schedule-display-view="week"/);assert.doesNotMatch(oldHtml,/data-schedule-week-view=|data-schedule-event-export|data-schedule-week-export/);
+});
+
+test('authored initial list, accessible visitor controls, live-source preview parity and unavailable states',()=>{
+ const events=[{...event,id:'earlier',title:'Korábbi műsor',startsAt:'2026-03-27T18:00',endsAt:null},event,{...event,id:'cancelled',title:'Elmarad',status:'cancelled'}];
+ const list=renderScheduleWeek(events,week,cfg,undefined,{now});
+ assert.match(list,/data-schedule-display-view="list"/);assert.match(list,/data-schedule-week-view="list" aria-pressed="true"/);assert.match(list,/data-schedule-week-view="week" aria-pressed="false"/);
+ assert.match(list,/class="sanci-week-list"/);assert.doesNotMatch(list,/class="sanci-week-grid"/);assert.equal((list.match(/<section class="sanci-week-day/g)||[]).length,2);
+ assert.match(list,/data-schedule-week-export/);assert.match(list,/data-schedule-event-export="event-one"/);assert.doesNotMatch(list,/data-schedule-event-export="cancelled"/);assert.match(list,/Lezajlott|Elmarad/);
+ const grid=renderScheduleWeek(events,week,cfg,undefined,{now,view:'week'});assert.match(grid,/data-schedule-display-view="week"/);assert.equal((grid.match(/<section class="sanci-week-day/g)||[]).length,7);
+ const fixed=renderScheduleWeek(events,week,{...cfg,allowWeekViewToggle:false},undefined,{view:'week',now});assert.match(fixed,/data-schedule-display-view="list"/);assert.doesNotMatch(fixed,/data-schedule-week-view=/);
+ const preview=renderScheduleWeek(events,week,cfg,undefined,{editor:true,now});assert.match(preview,/data-schedule-event-export="event-one" disabled/);assert.match(preview,/data-schedule-week-view="list" aria-pressed="true" disabled/);assert.doesNotMatch(preview,/<a href=/);
+ const unavailable=renderScheduleWeek(events,week,cfg,undefined,{unavailable:true,now});assert.match(unavailable,/data-schedule-week-state="unavailable"/);assert.doesNotMatch(unavailable,/data-schedule-(week-export|event-export)|sanci-week-list|sanci-week-global-empty/);
+ const empty=renderScheduleWeek([],week,cfg,undefined,{now});assert.match(empty,/data-schedule-week-state="empty"/);assert.doesNotMatch(empty,/data-schedule-week-export/);
+ const generic=renderScheduleList([event],{...cfg,mode:'next'},{now});assert.match(generic,/data-schedule-event-export="event-one"/);
+ const genericPreview=renderScheduleList([event],{...cfg,mode:'next'},{now,editor:true});assert.match(genericPreview,/data-schedule-event-export="event-one" disabled/);
+});
+
+test('calendar file uses only future, unique events and exact Budapest instants, UTF-8 CRLF folding plus injection safety',()=>{
+ const malicious={...event,id:'event-two',title:'Első; egy, kettő\r\nBEGIN:VALARM '+('ő'.repeat(65)),notes:'Leírás, pont; új sor\r\nX-ATTACK:BAD',url:'javascript:alert(1)'};
+ const overlap={...event,id:'autumn',title:'Őszi átállás',startsAt:'2026-10-25T02:30',endsAt:null};
+ const rows=[event,malicious,overlap,{...event,id:'past',startsAt:'2026-03-20T03:30'},{...event,id:'cancelled',status:'cancelled'},{...event,id:'completed',status:'completed'},{...event,id:'gap',startsAt:'2026-03-29T02:30'},{...event,id:'evil\r\nUID:evil'},event];
+ const file=scheduleCalendarFile(rows,cfg,now);
+ assert.ok(file.endsWith('END:VCALENDAR\r\n'));assert.equal(file.split('\r\n').filter(line=>line==='BEGIN:VEVENT').length,3);assert.ok(file.split('\r\n').every(line=>Buffer.byteLength(line)<=75));
+ const unfolded=file.replace(/\r\n /g,'');assert.match(unfolded,/DTSTART:20260329T013000Z\r\n/);assert.match(unfolded,/DTEND:20260329T023000Z\r\n/);assert.match(unfolded,/DTSTART:20261025T003000Z\r\n/);
+ assert.ok(unfolded.includes('SUMMARY:Első\\; egy\\, kettő\\nBEGIN:VALARM'));assert.ok(unfolded.includes('DESCRIPTION:Leírás\\, pont\\; új sor\\nX-ATTACK:BAD'));
+ assert.doesNotMatch(unfolded,/^BEGIN:VALARM|^X-ATTACK:|^UID:evil|javascript:/m);assert.match(unfolded,/URL:https:\/\/www.twitch.tv\/sanci9517/);
+ assert.equal(scheduleCalendarFile([event],{showNotes:false,showLink:false},now).includes('DESCRIPTION:'),false);
+ assert.equal(scheduleCalendarFile([event],{showNotes:false,showLink:false},now).includes('URL:'),false);
+ assert.equal(scheduleCalendarFile([{...event,endsAt:'2026-03-28T01:00'}],cfg,now).includes('DTEND:'),false);
+ assert.equal(scheduleCalendarFile(Array(51).fill(event),cfg,now),'');assert.equal(scheduleCalendarFile([{...event,status:'cancelled'}],cfg,now),'');assert.equal(isScheduleCalendarExportable({...event,startsAt:'2026-03-29T02:30'},now),false);
+ assert.equal(budapestEventDateTime('2026-03-29T02:30'),null);
+ const projected=projectScheduleItems([{...event,secret:'DRAFT_SECRET'}],cfg);assert.doesNotMatch(scheduleCalendarFile(projected,cfg,now),/DRAFT_SECRET/);
 });

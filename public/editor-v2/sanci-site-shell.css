@@ -8,3 +8,9 @@
 .sanci-shell-directory-summary:focus-visible,.sanci-shell-menu-content a:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 .sanci-shell-directory>.sanci-shell-menu-content{position:absolute;inset-inline-end:0;inset-block-start:calc(100% + 6px);z-index:100;box-sizing:border-box;max-width:calc(100vw - 24px)!important;max-height:64vh;max-height:64dvh;overflow:auto}
 .sanci-shell-directory:not([open])>.sanci-shell-menu-content{display:none!important}
+
+/* Current-route styling complements authored colors, including nested
+   destinations, without painting other links or changing click targets. */
+.native-sanci-shell-region a[aria-current="page"],
+.native-sanci-shell-region a[data-sanci-nav-section="1"]{text-decoration:underline!important;text-underline-offset:.25em;text-decoration-thickness:2px!important}
+.native-sanci-shell-region a:focus-visible{outline:2px solid currentColor;outline-offset:3px}

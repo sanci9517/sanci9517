@@ -1,6 +1,6 @@
-import { normalizeScheduleConfig } from './schedule-schema.js';
-import {renderScheduleWeek,currentBudapestMonday} from './schedule-week.js';
-import {fetchPublicSchedule,scheduleSourceQuery,renderScheduleList} from './domain-source.js?v=20261203-editor-components-responsive-v2';
+import { normalizeScheduleConfig } from './schedule-schema.js?v=20261205-runtime-parity-v1';
+import {renderScheduleWeek,currentBudapestMonday} from './schedule-week.js?v=20261205-runtime-parity-v1';
+import {fetchPublicSchedule,scheduleSourceQuery,renderScheduleList} from './domain-source.js?v=20261205-runtime-parity-v1';
 
 const PREVIEW_ITEMS = Object.freeze([
   {
@@ -84,7 +84,7 @@ export function renderSchedulePreview(container, config = {}, {scopeKey=null,all
     if(loading||state.status==='error')return;
     const items=sample?getSchedulePreviewItems(normalized):state.items;
     if(normalized.mode==='week'){
-      content.innerHTML=renderScheduleWeek(sample?[]:items,weekStart,normalized);
+      content.innerHTML=renderScheduleWeek(sample?[]:items,weekStart,normalized,undefined,{editor:true});
       content.querySelectorAll('[data-schedule-week-action]').forEach(button=>{button.disabled=true});
       // Canvas links are inert even after explicit real-source preview.
       content.querySelectorAll('a[href]').forEach(anchor=>{anchor.removeAttribute('href');anchor.removeAttribute('target');anchor.removeAttribute('rel')});

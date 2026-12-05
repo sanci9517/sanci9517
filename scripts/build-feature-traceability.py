@@ -264,6 +264,14 @@ add_editor_scope(['EDT-041','WEB-011','WEB-029'],
 add_editor_scope(['EDT-018','EDT-019','EDT-025'],
     ['public/editor-v2/core/authored-content.js','public/editor-v2/element-content.css','public/editor-v2/core/property-registry.js','public/editor-v2/core/property-values.js','src/core/editor-publication.ts','src/routes/admin/media.ts'],
     ['public/editor-v2/tests/element-content.test.js','tests/media-api.test.js'])
+# Runtime parity: native schedule/list and iCalendar, link glyphs, pill
+# carousel navigation, bounded single-anchor whole-card links and current route.
+add_editor_scope(['EDT-018','EDT-019','EDT-041','WEB-011','WEB-029'],
+    ['public/editor-v2/core/stretched-link.js','public/editor-v2/core/canvas-interaction-state.js','public/editor-v2/core/authored-content.js','public/editor-v2/element-content.css','public/editor-v2/core/sanci-native-templates.js','public/editor-v2/core/sanci-native-catalog-templates.js','public/editor-v2/core/sanci-site-shell.js','public/editor-v2/sanci-site-shell.css','public/assets/page-renderer.js'],
+    ['public/editor-v2/tests/element-content.test.js','public/editor-v2/tests/carousel-pills-link-glyph.test.js','public/editor-v2/tests/stretched-link.test.js','public/editor-v2/tests/sanci-catalog-visual.test.js','tests/browser/editor-sanci-catalog-visual.test.js','tests/browser/editor-sanci-fixed-shell.test.js','public/editor-v2/tests/sanci-site-shell.test.js'])
+add_editor_scope(['EDT-020','EDT-041','DYN-002'],
+    ['public/editor-v2/core/schedule-schema.js','public/editor-v2/core/schedule-week.js','public/editor-v2/core/schedule-preview.js','public/editor-v2/schedule-preview.css','public/assets/site.css','public/editor-v2/core/domain-source.js','public/editor-v2/app.js','public/assets/page-renderer.js'],
+    ['public/editor-v2/tests/schedule-source.test.js','public/editor-v2/tests/schedule-week.test.js','tests/browser/editor-schedule-visibility.test.js'])
 # Preserve every referenced existing check and avoid repeated source paths.
 for entries in (EXACT_SOURCES, EXACT_TESTS):
     for key, paths in entries.items():

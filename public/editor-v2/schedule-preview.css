@@ -16,3 +16,15 @@
 .schedule-preview-meta time{padding:2px 6px;border-radius:6px;background:#eef1f5}
 .schedule-preview .schedule-preview-source-refresh{background:#e8effb;color:#17233b;border-color:#58749d;font-weight:600;}
 .schedule-preview .schedule-preview-source-refresh:focus-visible{outline:2px solid #214ba3;outline-offset:2px;}
+
+/* Inspector controls own the rendered initial view. Visitor-only navigation
+   and calendar exports remain visibly inert in the editor canvas. */
+.schedule-preview .sanci-week-views{display:flex;flex-wrap:wrap;gap:6px}
+.schedule-preview :is(.sanci-week-views button,.sanci-week-export){min-height:44px;max-width:100%;padding:8px 10px;border:1px solid #9da8b7;border-radius:8px;background:#edf1f6;color:#253144;font:600 12px/1.35 system-ui;overflow-wrap:anywhere;white-space:normal}
+.schedule-preview .sanci-week-views button[aria-pressed=true]{background:#e8cfd5;border-color:#ab526d;color:#651b32}
+.schedule-preview .sanci-week-list{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.schedule-preview .sanci-week-day-events{display:grid;gap:6px;min-width:0}
+.schedule-preview .sanci-week-event{display:grid;gap:4px;padding:8px;min-width:0;border:1px solid #d2dbe5;border-radius:8px;background:#fff;overflow-wrap:anywhere}
+.schedule-preview .sanci-week-event-image{max-width:100%;max-height:120px;object-fit:cover}
+.schedule-preview .sanci-week-event-status,.schedule-preview .sanci-week-event-platform{font-size:11px;color:#58677a}
+.schedule-preview .sanci-week-export-status:empty{display:none}

@@ -1,4 +1,4 @@
-import {canContain,getNode} from './schema.js?v=20261205-visual-fidelity-v1';
+import {canContain,getNode} from './schema.js?v=20261205-runtime-parity-v1';
 
 function hasLockedAncestor(page,node){
   let ancestorId=node?.parentId;

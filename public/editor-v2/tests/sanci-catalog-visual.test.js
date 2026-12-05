@@ -63,8 +63,8 @@ test('shop layout, card composition, filters and product/merch gallery styles ar
   assert.deepEqual(new Set(grid.children.map(id=>model.nodes[id].props.filterCategory)),new Set(['Ruházat','Kiegészítők','Setup','Figurák']));
   for(const id of grid.children){
     const card=model.nodes[id];assert.equal(card.style.padding,'0');assert.equal(card.style.borderRadius,'9px');assert.equal(card.style.overflow,'hidden');
-    const [image,copy]=card.children.map(id=>model.nodes[id]);assert.equal(image.type,'image');assert.equal(image.props.ratio,'1 / 1');
-    const action=copy.children.map(id=>model.nodes[id]).find(n=>n.type==='link');assert.equal(action.props.text,'Részletek ↗');assert.match(action.props.ariaLabel,/^Részletek: /);
+    const [image,copy,action]=card.children.map(id=>model.nodes[id]);assert.equal(image.type,'image');assert.equal(image.props.ratio,'1 / 1');
+    assert.equal(copy.type,'section');assert.equal(action.type,'link');assert.equal(action.props.linkStretched,true);assert.equal(action.props.text,'Részletek ↗');assert.match(action.props.ariaLabel,/^Részletek: /);
   }
   assert.equal(hero.style.backgroundColor,'#201c1e');
   assert.equal(hero.responsive.mobile.gridTemplateColumns,'minmax(0, 1fr)');
@@ -72,7 +72,7 @@ test('shop layout, card composition, filters and product/merch gallery styles ar
   assert.equal(heroArt.responsive.mobile.order,'-1');
   for(const [key,ratio,length] of [['shop-kapucnis','1 / 1',3],['merch','16 / 10',2]]){
     const nodes=nodesOf(templateFor(routes.find(r=>r.key===key))),gallery=nodes.find(n=>n.type==='carousel'),faq=nodes.find(n=>n.type==='accordion');
-    assert.equal(gallery.props.ratio,ratio);assert.equal(gallery.props.items.length,length);assert.equal(gallery.props.slidePicker,true);
+    assert.equal(gallery.props.ratio,ratio);assert.equal(gallery.props.items.length,length);assert.equal(gallery.props.slidePicker,true);assert.equal(gallery.props.pickerStyle,'pills');assert.deepEqual(gallery.props.items.map(i=>i.pickerLabel),key==='shop-kapucnis'?['Elöl','Hátul','Logó']:['Teljes kép','Logó közelről']);
     assert.ok(gallery.props.items.every(item=>item.alt&&item.caption));assert.equal(faq.props.openFirst,false);
     assert.ok(faq.props.items[0].title&&faq.props.items[0].text);assert.equal(faq.style.maxWidth,'688px');
   }

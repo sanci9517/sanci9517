@@ -1,19 +1,20 @@
+import {stretchedLinkAttributes} from '../editor-v2/core/stretched-link.js?v=20261205-runtime-parity-v1';
 import {sanciRouteForSlug,sanciRouteForPath,sanciPageRoute,isSanciSiteShell} from '../editor-v2/core/sanci-brand-routes.js?v=20261205-route-shell-v1';
-import {validatePublicSanciShell,activateSanciSiteShell} from '../editor-v2/core/sanci-site-shell.js?v=20261205-visual-fidelity-v1';
+import {validatePublicSanciShell,activateSanciSiteShell,applySanciShellCurrentRoute} from '../editor-v2/core/sanci-site-shell.js?v=20261205-runtime-parity-v1';
 import {activateTwitchChats} from '../editor-v2/core/authored-twitch-chat.js?v=20261205-public-parity-v1';
 import {activateCommunityStates} from '../editor-v2/core/authored-community-state.js?v=20261205-public-parity-v1';
 import {activateTwitchFeeds} from '../editor-v2/core/authored-twitch-feed.js?v=20261205-public-parity-v1';
-import {activateLiveContent} from '../editor-v2/core/authored-live-content.js?v=20261203-editor-components-responsive-v2';
+import {activateLiveContent} from '../editor-v2/core/authored-live-content.js?v=20261205-runtime-parity-v1';
 /* Sanci9517 canonical public Page Model renderer — Editor v2 compatible. */
 import {MAX_FORM_EMAIL_LENGTH,validHttpUrlFieldValue,validPhoneFieldValue,validEmailFieldValue} from "../editor-v2/core/form-field-validation.js?v=20261203-editor-components-responsive-v2";
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth} from "../editor-v2/core/viewport-width.js?v=20261203-editor-save-workspace-v1";
-import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText } from "../editor-v2/core/canvas-engine.js?v=20261205-visual-fidelity-v1";
+import { resolveNodeStyle, STYLE_MAP, needsRelativeOffsetPosition, legacyBackgroundColor, safeCssText } from "../editor-v2/core/canvas-engine.js?v=20261205-runtime-parity-v1";
 import { isAllowlistedMotionStyle, motionTriggerForStyle } from "../editor-v2/core/motion-style.js?v=20261205-motion-components-v1";
 import {resolveMotionKeyframes,mountPublishedMotionKeyframes} from "../editor-v2/core/motion-keyframes.js?v=20261205-public-parity-v1";
 import {richTextTableGrid,MAX_RICH_TEXT_TABLE_CELLS,MAX_RICH_TEXT_TABLE_ROWS,MAX_RICH_TEXT_TABLE_COLUMNS} from '../editor-v2/core/richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
-import { RICH_TEXT_FONT_FAMILIES } from "../editor-v2/core/schema.js?v=20261205-visual-fidelity-v1";
-import { resolveRichTextLinkTarget } from "../editor-v2/core/richtext-links.js?v=20261205-visual-fidelity-v1";
-import { LAYOUT_TYPES, isManagedLayout } from "../editor-v2/core/layout-presets.js?v=20261205-visual-fidelity-v1";
+import { RICH_TEXT_FONT_FAMILIES } from "../editor-v2/core/schema.js?v=20261205-runtime-parity-v1";
+import { resolveRichTextLinkTarget } from "../editor-v2/core/richtext-links.js?v=20261205-runtime-parity-v1";
+import { LAYOUT_TYPES, isManagedLayout } from "../editor-v2/core/layout-presets.js?v=20261205-runtime-parity-v1";
 import {isStructuredType,renderElementContent,activateStructuredContent,safeMediaUrl,safePublishedMediaUrl} from "../editor-v2/core/element-content.js?v=20261203-editor-components-responsive-v2";
 import {legacyImageSource,legacyPlayableSource,legacyPlaybackSettings,legacyImagePresentation,legacyImageCaption,applyReducedMotionVideoPlayback} from "../editor-v2/core/legacy-media-source.js?v=20261203-editor-components-responsive-v2";
 import {iconById} from "../editor-v2/core/icon-options.js";
@@ -23,16 +24,16 @@ import {renderCountdownContent,activateCountdowns} from "../editor-v2/core/count
 import {renderSocialLinksHtml} from "../editor-v2/core/social-links.js";
 import {renderEmbedHtml,activateEmbeds} from "../editor-v2/core/creator-embed.js?v=20261203-integrations-tiktok-player-v1";
 import {renderCodeSnippet,activateCodeBlocks} from "../editor-v2/core/code-snippet.js";
-import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261205-visual-fidelity-v1";
+import {isAuthoredContent,CONTENT_TYPES,contentTag,contentAttributes,authoredNodeHtml,initContentInteractions,emitAcceptedPublicFormSubmission} from "../editor-v2/core/authored-content.js?v=20261205-runtime-parity-v1";
 import {defaultTokens,applyTokenVariables} from "../editor-v2/core/design-tokens.js";
 import {isVisibleOnDevice,collectVisibleDescendants,safeNodeChildIds} from "../editor-v2/core/visibility.js?v=20261112-safe-node-children";
-import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261205-visual-fidelity-v1";
-import {currentBudapestMonday,shiftScheduleWeek,renderScheduleWeek} from "../editor-v2/core/schedule-week.js?v=20261203-empty-state";
-import {normalizeScheduleConfig} from "../editor-v2/core/schedule-schema.js";
-import {scheduleSourceKey as scheduleKey,fetchPublicSchedule,renderScheduleList} from "../editor-v2/core/domain-source.js?v=20261203-editor-components-responsive-v2";
-import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261205-visual-fidelity-v1";
+import {applyStateStyles,hasStateStyles} from "../editor-v2/core/state-styles.js?v=20261205-runtime-parity-v1";
+import {currentBudapestMonday,shiftScheduleWeek,renderScheduleWeek,weekScheduleDays,scheduleCalendarFile} from "../editor-v2/core/schedule-week.js?v=20261205-runtime-parity-v1";
+import {normalizeScheduleConfig} from "../editor-v2/core/schedule-schema.js?v=20261205-runtime-parity-v1";
+import {scheduleSourceKey as scheduleKey,fetchPublicSchedule,renderScheduleList} from "../editor-v2/core/domain-source.js?v=20261205-runtime-parity-v1";
+import {backgroundImageValue,legacyBackgroundCompound,MEDIA_ASSET_ID} from "../editor-v2/core/background-asset.js?v=20261205-runtime-parity-v1";
 import {decorateSanciShowcase} from "./sanci-showcase.js?v=20261116-home-live-artwork-v1";
-import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./sanci-native-polish.js?v=17";
+import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./sanci-native-polish.js?v=20261205-runtime-parity-v1";
 (()=>{
  const reducedMotionQuery=typeof matchMedia==='function'?matchMedia('(prefers-reduced-motion: reduce)'):null;
  const prefersReducedMotion=()=>reducedMotionQuery?.matches===true;
@@ -150,7 +151,7 @@ import {decorateSanciNative,appendSanciSchedulePick,isSanciClipSource} from "./s
    return '<div class="visual-editor-node" hidden aria-hidden="true"></div>';
   // Leaf nodes must not consume descendants from other valid branches.
   // Resolve children only for templates that actually output them.
-  let childCache;const children=()=>childCache??=(safeNodeChildIds(n).map(child=>nodeHtml(page,child,managed,seen)).join(''));const st=style(n);if(n.metadata?.contentVersion===1&&isAuthoredContent(n)){const tag=contentTag(n),attrs=Object.entries({...contentAttributes(n,{pageNodes:page.nodes}),'data-page-node-id':n.id}).map(([key,value])=>' '+key+'="'+esc(value)+'"').join('');return '<'+tag+' class="visual-editor-node creator-node" data-content-type="'+esc(n.type)+'"'+attrs+' style="'+st+'">'+authoredNodeHtml(n,{childrenHtml:CONTENT_TYPES.includes(n.type)?'':children(),device:currentDevice,preview:previewMedia,reducedMotion:prefersReducedMotion(),pageId:page.id})+'</'+tag+'>'}if(n.type==='schedule')return scheduleHtml(n);if(sanci[n.type])return `<section class="visual-editor-node visual-sanci-block" style="${st}">${sanciBlock(n)}${children()}</section>`;if(isStructuredType(n.type)&&p.contentModel)return `<section class="visual-editor-node visual-structured" style="${st}">${renderElementContent(n.type,p.contentModel,n.id,{ariaLabel:p.ariaLabel,singleOpen:p.singleOpen,openFirst:p.openFirst})}</section>`;if(n.type==='code'&&n.metadata?.codeSnippetVersion===1)
+  let childCache;const children=()=>childCache??=(safeNodeChildIds(n).map(child=>nodeHtml(page,child,managed,seen)).join(''));const st=style(n);if(n.metadata?.contentVersion===1&&isAuthoredContent(n)){const tag=contentTag(n),attrs=Object.entries({...contentAttributes(n,{pageNodes:page.nodes}),...stretchedLinkAttributes(n,page.nodes,{device:currentDevice}),'data-page-node-id':n.id}).map(([key,value])=>' '+key+'="'+esc(value)+'"').join('');return '<'+tag+' class="visual-editor-node creator-node" data-content-type="'+esc(n.type)+'"'+attrs+' style="'+st+'">'+authoredNodeHtml(n,{childrenHtml:CONTENT_TYPES.includes(n.type)?'':children(),device:currentDevice,preview:previewMedia,reducedMotion:prefersReducedMotion(),pageId:page.id})+'</'+tag+'>'}if(n.type==='schedule')return scheduleHtml(n);if(sanci[n.type])return `<section class="visual-editor-node visual-sanci-block" style="${st}">${sanciBlock(n)}${children()}</section>`;if(isStructuredType(n.type)&&p.contentModel)return `<section class="visual-editor-node visual-structured" style="${st}">${renderElementContent(n.type,p.contentModel,n.id,{ariaLabel:p.ariaLabel,singleOpen:p.singleOpen,openFirst:p.openFirst})}</section>`;if(n.type==='code'&&n.metadata?.codeSnippetVersion===1)
  return `<section class="visual-editor-node visual-code-container" style="${st}">${renderCodeSnippet(p.codeSnippet)}${children()}</section>`;
 if(n.type==='embed'&&n.metadata?.embedContentVersion===1)
  return `<section class="visual-editor-node visual-creator-embed" style="${st}">${renderEmbedHtml(p.embedContent)}${children()}</section>`;
@@ -251,48 +252,101 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
  let scheduleCache=new Map();
  let scheduleFailures=new Set();
  let scheduleWeekByNode=new Map();
+ const scheduleWeekViewByNode=new Map();
+ let schedulePageId=null;
  let scheduleActiveNodes=new Map();
- const scheduleWeekPending=new Set();
+ const scheduleWeekPending=new Map();
  let pageLoadToken=0;
  let cleanupMotionKeyframes=()=>{};
  const scheduleConfig=value=>normalizeScheduleConfig(value??{});
  function unavailableScheduleHtml(n){return '<section class="visual-editor-node visual-schedule" style="'+style(n)+'"><div class="visual-schedule-header"><strong>Adásrend</strong></div><p class="visual-schedule-error" role="status">Az adásrend átmenetileg nem tölthető be. Kérjük, próbáld meg később.</p></section>'}
- function scheduleHtml(n){let cfg;try{cfg=scheduleConfig(n.props?.schedule)}catch{return unavailableScheduleHtml(n)}const weekStart=cfg.mode==='week'?(scheduleWeekByNode.get(n.id)||currentBudapestMonday()):null;const key=scheduleKey(cfg,weekStart);if(cfg.mode==='week'){const failed=scheduleFailures.has(key);const items=failed?[]:(scheduleCache.get(key)||[]);const notice=failed?'<p class="visual-schedule-error" role="status">Az adásrend most nem tölthető be. A hetet újra kiválasztva ismét próbálkozhatsz.</p>':'';return '<section class="visual-editor-node visual-schedule" data-schedule-week-node="'+esc(n.id)+'" style="'+style(n)+'">'+notice+renderScheduleWeek(items,weekStart,cfg,undefined,{unavailable:failed})+'</section>'}if(scheduleFailures.has(key))return unavailableScheduleHtml(n);const items=scheduleCache.get(key)||[];return '<section class="visual-editor-node visual-schedule" style="'+style(n)+'"><div class="visual-schedule-header"><strong>Adásrend</strong></div>'+renderScheduleList(items,cfg)+'</section>'}
+ const currentScheduleView=(nodeId,cfg)=>{
+  const saved=scheduleWeekViewByNode.get(nodeId);
+  if(!cfg.allowWeekViewToggle){scheduleWeekViewByNode.delete(nodeId);return cfg.weekView}
+  return saved?.initial===cfg.weekView?saved.view:cfg.weekView;
+ };
+ function scheduleWeekMarkup(nodeId,cfg,weekStart,{initial=false}={}){
+  const key=scheduleKey(cfg,weekStart),failed=scheduleFailures.has(key),items=failed?[]:(scheduleCache.get(key)||[]);
+  const notice=failed?'<p class="visual-schedule-error" role="status">'+(initial?'Az adásrend most nem tölthető be. A hetet újra kiválasztva ismét próbálkozhatsz.':'A heti adások nem tölthetők be. Próbáld újra.')+'</p>':'';
+  return notice+renderScheduleWeek(items,weekStart,cfg,undefined,{unavailable:failed,view:currentScheduleView(nodeId,cfg)});
+ }
+ function scheduleHtml(n){
+  let cfg;try{cfg=scheduleConfig(n.props?.schedule)}catch{return unavailableScheduleHtml(n)}
+  const weekStart=cfg.mode==='week'?(scheduleWeekByNode.get(n.id)||currentBudapestMonday()):null;
+  const attrs=' class="visual-editor-node visual-schedule" data-schedule-node="'+esc(n.id)+'" style="'+style(n)+'"';
+  if(cfg.mode==='week')return '<section'+attrs+' data-schedule-week-node="'+esc(n.id)+'">'+scheduleWeekMarkup(n.id,cfg,weekStart,{initial:true})+'</section>';
+  const key=scheduleKey(cfg,weekStart);if(scheduleFailures.has(key))return unavailableScheduleHtml(n);
+  const items=scheduleCache.get(key)||[];
+  return '<section'+attrs+'><div class="visual-schedule-header"><strong>Adásrend</strong></div>'+renderScheduleList(items,cfg)+(cfg.showCalendarExport?'<p class="sanci-week-export-status" role="status" aria-live="polite"></p>':'')+'</section>';
+ }
+ // Local calendar file from the already-visible, validated public projection.
+ // No API call, provider operation or stored selection on display/export clicks.
+ function saveScheduleCalendar(host,items,cfg,filename){
+  const status=host.querySelector('.sanci-week-export-status');
+  let objectUrl=null,link=null;
+  try{
+   const file=scheduleCalendarFile(items,cfg);
+   if(!file){if(status)status.textContent='Nincs már menthető jövőbeli adás.';return}
+   objectUrl=URL.createObjectURL(new Blob([file],{type:'text/calendar;charset=utf-8'}));
+   link=document.createElement('a');link.href=objectUrl;link.download=filename;document.body.append(link);link.click();
+   if(status)status.textContent='Naptárfájl elkészült.';
+  }catch{if(status)status.textContent='A naptárfájl nem menthető.'}
+  finally{link?.remove();if(objectUrl)setTimeout(()=>URL.revokeObjectURL(objectUrl),20000)}
+ }
+ // Week/view navigation updates only the selected Schedule node. Selection
+ // survives responsive redraws on this page and is never persisted as a draft.
 
-
- // Week navigation updates only the Schedule node, not the Page Model or the whole document.
- // The user's current selection survives viewport redraws but is not persisted as a draft.
  const scheduleCanvas=document.getElementById('content-canvas');
  scheduleCanvas?.addEventListener('click',async event=>{
   const target=event.target;
   if(!(target instanceof Element))return;
-  const button=target.closest('button[data-schedule-week-action]');
-  const host=button?.closest('section[data-schedule-week-node]');
-  if(!button||!host)return;
-  const nodeId=host.getAttribute('data-schedule-week-node'),node=scheduleActiveNodes.get(nodeId);
+  const button=target.closest('button[data-schedule-week-action],button[data-schedule-week-view],button[data-schedule-event-export],button[data-schedule-week-export]');
+  const host=button?.closest('section[data-schedule-node]');
+  if(!button||!host||button.disabled)return;
+  const nodeId=host.dataset.scheduleNode,node=scheduleActiveNodes.get(nodeId);
   if(!node||scheduleWeekPending.has(nodeId))return;
   let cfg;try{cfg=scheduleConfig(node.props?.schedule)}catch{return}
+  const previous=cfg.mode==='week'?(scheduleWeekByNode.get(nodeId)||currentBudapestMonday()):null;
+  if(button.hasAttribute('data-schedule-event-export')||button.hasAttribute('data-schedule-week-export')){
+   if(!cfg.showCalendarExport)return;
+   const key=scheduleKey(cfg,previous);if(scheduleFailures.has(key))return;
+   const cached=scheduleCache.get(key)||[];
+   const visible=cfg.mode==='week'?weekScheduleDays(cached,previous).flatMap(day=>day.items):cached;
+   if(button.hasAttribute('data-schedule-event-export'))saveScheduleCalendar(host,visible.filter(item=>item.id===button.dataset.scheduleEventExport),cfg,'sanci-adas.ics');
+   else if(cfg.mode==='week')saveScheduleCalendar(host,visible,cfg,'sanci-adasrend-'+previous+'.ics');
+   return;
+  }
   if(cfg.mode!=='week')return;
-  const previous=scheduleWeekByNode.get(nodeId)||currentBudapestMonday();
+  const view=button.dataset.scheduleWeekView;
+  if(view){
+   if(!cfg.allowWeekViewToggle||!['week','list'].includes(view))return;
+   scheduleWeekViewByNode.set(nodeId,{initial:cfg.weekView,view});
+   host.innerHTML=scheduleWeekMarkup(nodeId,cfg,previous);appendSanciSchedulePick(host);
+   host.querySelector('button[data-schedule-week-view="'+view+'"]')?.focus();return;
+  }
   const action=button.dataset.scheduleWeekAction;
-  const selected=action==='today'?currentBudapestMonday():action==='previous'?shiftScheduleWeek(previous,-1):action==='next'?shiftScheduleWeek(previous,1):null;
+  let selected;try{selected=action==='today'?currentBudapestMonday():action==='previous'?shiftScheduleWeek(previous,-1):action==='next'?shiftScheduleWeek(previous,1):null}catch{return}
   if(!selected)return;
+  // Repeated navigation remains bounded; no unbounded client cache or date
+  // probing outside the owner API's supported calendar period.
+  if(selected<'2000-01-03'||selected>'2100-12-27')return;
   const key=scheduleKey(cfg,selected),token=pageLoadToken;
-  scheduleWeekPending.add(nodeId);
+  scheduleWeekPending.set(nodeId,token);
   host.setAttribute('aria-busy','true');
-  host.querySelectorAll('button[data-schedule-week-action]').forEach(b=>{b.disabled=true});
+  host.querySelectorAll('button[data-schedule-week-action],button[data-schedule-week-view],button[data-schedule-event-export],button[data-schedule-week-export]').forEach(b=>{b.disabled=true});
   try{
    if(!scheduleCache.has(key)){
-    scheduleCache.set(key,await fetchPublicSchedule(cfg,selected));
+    const items=await fetchPublicSchedule(cfg,selected);
+    if(token===pageLoadToken){scheduleCache.set(key,items);
+     if(scheduleCache.size>128){const active=new Set([...scheduleActiveNodes.values()].map(entry=>{try{const config=scheduleConfig(entry.props?.schedule);return scheduleKey(config,config.mode==='week'?(scheduleWeekByNode.get(entry.id)||currentBudapestMonday()):null)}catch{return ''}}));const oldest=[...scheduleCache.keys()].find(candidate=>candidate!==key&&!active.has(candidate));if(oldest)scheduleCache.delete(oldest);}}
    }
-   scheduleFailures.delete(key);
-  }catch{scheduleFailures.add(key)}
+   if(token===pageLoadToken)scheduleFailures.delete(key);
+  }catch{if(token===pageLoadToken){scheduleFailures.add(key);if(scheduleFailures.size>128)scheduleFailures.delete(scheduleFailures.values().next().value)}}
   finally{
-   scheduleWeekPending.delete(nodeId);
+   if(scheduleWeekPending.get(nodeId)===token)scheduleWeekPending.delete(nodeId);
    if(token===pageLoadToken&&host.isConnected){
     scheduleWeekByNode.set(nodeId,selected);
-    const failed=scheduleFailures.has(key);
-    host.innerHTML=(failed?'<p class="visual-schedule-error" role="status">A heti adások nem tölthetők be. Próbáld újra.</p>':'')+renderScheduleWeek(failed?[]:(scheduleCache.get(key)||[]),selected,cfg,undefined,{unavailable:failed});
+    host.innerHTML=scheduleWeekMarkup(nodeId,cfg,selected);
     appendSanciSchedulePick(host);
     host.removeAttribute('aria-busy');
     host.querySelector('button[data-schedule-week-action="'+action+'"]')?.focus();
@@ -455,6 +509,8 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
      const count=track.children.length;
      if(status)status.textContent=`${entry.slide+1} / ${count}`;
      if(picker)picker.value=String(entry.slide);
+     const pills=track.previousElementSibling;
+     if(pills?.matches('[data-carousel-pills]'))for(const button of pills.querySelectorAll(':scope > button[data-carousel-pill-index]'))if(button.getAttribute('aria-controls')===track.id)button.setAttribute('aria-current',String(Number(button.dataset.carouselPillIndex)===entry.slide));
      if(count>1&&track.dataset.carouselWrap!=='1'){
       controls?.querySelector('[data-carousel-step="-1"]')?.setAttribute('aria-disabled',String(entry.slide===0));
       controls?.querySelector('[data-carousel-step="1"]')?.setAttribute('aria-disabled',String(entry.slide===count-1));
@@ -768,6 +824,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
     // Never steal an existing page anchor (including the hidden fallback).
     for(const element of wrapper.querySelectorAll('[id]')){if(existingIds.has(element.id))return;existingIds.add(element.id)}
     if(name==='header'&&regions.menuId&&!activateSanciSiteShell(wrapper,shell,regions))return;
+    if(!preview)applySanciShellCurrentRoute(wrapper,location.pathname);
     prepared.push({wrapper,fallback});
    }
    for(const {wrapper,fallback} of prepared){fallback.before(wrapper);fallback.hidden=true;fallback.dataset.sanciShellFallback='1';initContentInteractions(wrapper,{refresh:true})}
@@ -786,7 +843,7 @@ if(n.type==='card'&&n.metadata?.cardContentVersion===1){
   if(hero)hero.hidden=shellPreview||(nativeRoute&&ownHeading);if(back)back.hidden=nativeRoute||shellPreview;
   return shellPreview;
  }
- async function loadPage(carouselPositions=null){const loadToken=++pageLoadToken,failures=new Set(),nextScheduleCache=new Map();const declaredRoute=!previewMedia&&document.body.dataset.sanciShell==='1'?sanciRouteForSlug(document.querySelector('meta[name="sanci-page-slug"]')?.content):null;const route=declaredRoute?.path===location.pathname?declaredRoute:null;const raw=route?.slug||(location.pathname.startsWith('/p/')?location.pathname.slice(3).split('/')[0]:'');const slug=decodeURIComponent(raw||'home').trim();const title=document.getElementById('page-title'),desc=document.getElementById('page-description'),canvas=document.getElementById('content-canvas');if(!slug){title.textContent='Hiányzó oldal';canvas.innerHTML='<div class="content-error"><h1>Hiányzó oldal</h1></div>';return}const params=new URL(location.href).searchParams,preview=params.get('preview')==='1';let previewStatus=0;try{const query=new URLSearchParams({slug});if(preview){query.set('preview','1');applyPreviewBinding(query,params)}else if(document.body.dataset.sanciShell==='1')query.set('siteShell','1');const r=await fetch('/api/public/pages?'+query,{cache:'no-store',credentials:'same-origin'});previewStatus=r.status;const payload=await r.json().catch(()=>({}));if(!r.ok||!payload.ok)throw new Error(payload?.error?.message||'not-found');if(loadToken!==pageLoadToken)return;const p=payload.data||{},c=p.content||{};document.body.classList.toggle('sanci-editorial-page',document.body.dataset.sanciShell==='1'&&c.metadata?.sanciEditorialVersion===1);const isSanciShowcase=document.body.dataset.sanciShell==='1'&&c.metadata?.sanciEditorialVersion===1&&c.metadata?.heroOverlayVersion===1;document.body.toggleAttribute('data-sanci-showcase-ready',isSanciShowcase);if(isSanciShowcase){document.body.dataset.sanciShowcase='depth-v2';document.body.dataset.sanciPage=slug;}else{delete document.body.dataset.sanciShowcase;delete document.body.dataset.sanciPage;}document.title=(p.title||'Sanci9517')+' — Sanci9517';title.textContent=p.title||'Sanci9517';desc.textContent=p.description||'';ensureStyle();const rootId=c.rootId;const page=c;if(!rootId||!page.nodes?.[rootId])throw new Error('invalid-document');const root=page.nodes[rootId];if(route&&sanciPageRoute(page,'site-default')?.path!==route.path)throw new Error('invalid-bound-route');const shellPreview=applyNativeRouteFrame(page,route,preview);const scheduleNodes=collectVisibleDescendants(page,currentDevice).filter(n=>n.type==='schedule');for(const node of scheduleNodes){let key;try{const cfg=scheduleConfig(node.props?.schedule);const weekStart=cfg.mode==='week'?(scheduleWeekByNode.get(node.id)||currentBudapestMonday()):null;key=scheduleKey(cfg,weekStart);if(!nextScheduleCache.has(key)&&!failures.has(key)){nextScheduleCache.set(key,await fetchPublicSchedule(cfg,weekStart))}}catch{if(key)failures.add(key)}if(loadToken!==pageLoadToken)return}scheduleCache=nextScheduleCache;scheduleFailures=failures;scheduleActiveNodes=new Map(scheduleNodes.map(node=>[node.id,node]));canvas.className='content-canvas visual-editor-canvas';canvas.style.cssText='';canvas.removeAttribute('data-node-id');
+ async function loadPage(carouselPositions=null){const loadToken=++pageLoadToken,failures=new Set(),nextScheduleCache=new Map();const declaredRoute=!previewMedia&&document.body.dataset.sanciShell==='1'?sanciRouteForSlug(document.querySelector('meta[name="sanci-page-slug"]')?.content):null;const route=declaredRoute?.path===location.pathname?declaredRoute:null;const raw=route?.slug||(location.pathname.startsWith('/p/')?location.pathname.slice(3).split('/')[0]:'');const slug=decodeURIComponent(raw||'home').trim();const title=document.getElementById('page-title'),desc=document.getElementById('page-description'),canvas=document.getElementById('content-canvas');if(!slug){title.textContent='Hiányzó oldal';canvas.innerHTML='<div class="content-error"><h1>Hiányzó oldal</h1></div>';return}const params=new URL(location.href).searchParams,preview=params.get('preview')==='1';let previewStatus=0;try{const query=new URLSearchParams({slug});if(preview){query.set('preview','1');applyPreviewBinding(query,params)}else if(document.body.dataset.sanciShell==='1')query.set('siteShell','1');const r=await fetch('/api/public/pages?'+query,{cache:'no-store',credentials:'same-origin'});previewStatus=r.status;const payload=await r.json().catch(()=>({}));if(!r.ok||!payload.ok)throw new Error(payload?.error?.message||'not-found');if(loadToken!==pageLoadToken)return;const p=payload.data||{},c=p.content||{};document.body.classList.toggle('sanci-editorial-page',document.body.dataset.sanciShell==='1'&&c.metadata?.sanciEditorialVersion===1);const isSanciShowcase=document.body.dataset.sanciShell==='1'&&c.metadata?.sanciEditorialVersion===1&&c.metadata?.heroOverlayVersion===1;document.body.toggleAttribute('data-sanci-showcase-ready',isSanciShowcase);if(isSanciShowcase){document.body.dataset.sanciShowcase='depth-v2';document.body.dataset.sanciPage=slug;}else{delete document.body.dataset.sanciShowcase;delete document.body.dataset.sanciPage;}document.title=(p.title||'Sanci9517')+' — Sanci9517';title.textContent=p.title||'Sanci9517';desc.textContent=p.description||'';ensureStyle();const rootId=c.rootId;const page=c;if(!rootId||!page.nodes?.[rootId])throw new Error('invalid-document');const root=page.nodes[rootId];if(route&&sanciPageRoute(page,'site-default')?.path!==route.path)throw new Error('invalid-bound-route');const shellPreview=applyNativeRouteFrame(page,route,preview);const scheduleScope=page.id??p.id??p.slug??slug;if(schedulePageId!==scheduleScope){schedulePageId=scheduleScope;scheduleWeekByNode.clear();scheduleWeekViewByNode.clear();scheduleWeekPending.clear()}const scheduleNodes=collectVisibleDescendants(page,currentDevice).filter(n=>n.type==='schedule');for(const node of scheduleNodes){let key;try{const cfg=scheduleConfig(node.props?.schedule);const weekStart=cfg.mode==='week'?(scheduleWeekByNode.get(node.id)||currentBudapestMonday()):null;key=scheduleKey(cfg,weekStart);if(!nextScheduleCache.has(key)&&!failures.has(key)){nextScheduleCache.set(key,await fetchPublicSchedule(cfg,weekStart))}}catch{if(key)failures.add(key)}if(loadToken!==pageLoadToken)return}scheduleCache=nextScheduleCache;scheduleFailures=failures;scheduleActiveNodes=new Map(scheduleNodes.map(node=>[node.id,node]));canvas.className='content-canvas visual-editor-canvas';canvas.style.cssText='';canvas.removeAttribute('data-node-id');
 
 // Explicit root editing opts into the same responsive style as the canvas.
 // The canvas keeps its technical ID; explicit root accessibility owns only these attributes.

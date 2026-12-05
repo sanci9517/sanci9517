@@ -1,4 +1,4 @@
-import {auditPageDesign} from '../core/design-audit.js?v=20261205-visual-fidelity-v1';
+import {auditPageDesign} from '../core/design-audit.js?v=20261205-runtime-parity-v1';
 
 const LABELS=Object.freeze({error:'Hiba',warning:'Figyelmeztetés',info:'Tájékoztatás'});
 const DEVICES=Object.freeze({desktop:'Asztali',tablet:'Tablet',mobile:'Mobil'});

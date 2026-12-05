@@ -1,3 +1,5 @@
+import {scheduleStartEpoch} from './schedule-time.js';
+import {SCHEDULE_STATUS_LABELS,SCHEDULE_LIMIT_MAX} from './schedule-schema.js?v=20261205-runtime-parity-v1';
 export const SCHEDULE_TIME_ZONE = 'Europe/Budapest';
 const WEEKDAYS = ['Hétfő', 'Kedd', 'Szerda', 'Csütörtök', 'Péntek', 'Szombat', 'Vasárnap'];
 const huDate = new Intl.DateTimeFormat('hu-HU', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -37,14 +39,10 @@ export function shiftScheduleWeek(weekMonday, offset) {
 export function budapestEventDateTime(value) {
   if (typeof value !== 'string') return null;
   const raw = value.trim();
-  const wall = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/.exec(raw);
-  if (wall) {
-    if (!validDateKey(wall[1]) || Number(wall[2]) > 23 || Number(wall[3]) > 59) return null;
-    return { day: wall[1], time: `${wall[2]}:${wall[3]}` };
-  }
-  const date = new Date(raw);
-  if (!Number.isFinite(date.getTime())) return null;
-  return { day: currentBudapestDate(date), time: localClock.format(date) };
+  const epoch=scheduleStartEpoch(raw.replace(/^(\d{4}-\d{2}-\d{2}) /,'$1T'));
+  if(epoch===null)return null;
+  const date=new Date(epoch);
+  return {day:currentBudapestDate(date),time:localClock.format(date)};
 }
 export function weekScheduleDays(items, weekMonday) {
   const start = mondayOf(weekMonday), days = Array.from({length:7},(_,i)=>({date:addCalendarDays(start,i),items:[]}));
@@ -62,28 +60,65 @@ function safeExternalURL(value) {
   if (typeof value!=='string' || /[\u0000-\u001F\\]/.test(value)) return '';
   try {const url = new URL(value); return ['https:','http:'].includes(url.protocol) && !url.username && !url.password ? url.href : '';} catch {return '';}
 }
-function scheduleCard(item, config) {
+// Calendar export is local-only and derived from the exact bounded public
+// schedule projection. No provider request, write, auth, or extra event data.
+const CALENDAR_UID_MAX=500;
+const normalizedEpoch=value=>typeof value==='string'?scheduleStartEpoch(value.trim().replace(/^(\d{4}-\d{2}-\d{2}) /,'$1T')):null;
+export function isScheduleCalendarExportable(item,now=Date.now()){
+  const start=normalizedEpoch(item?.startsAt);
+  return typeof item?.id==='string'&&item.id.length>0&&item.id.length<=CALENDAR_UID_MAX&&!/[\u0000-\u001f\u007f]/u.test(item.id)&&
+    typeof item.title==='string'&&item.title.trim().length>0&&item.title.length<=512&&
+    ['scheduled','live'].includes(item.status)&&Number.isFinite(now)&&Number.isFinite(new Date(now).getTime())&&start!==null&&start>now;
+}
+const calendarText=value=>String(value??'').replace(/\r\n|\r|\n/g,'\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,'').replace(/\\/g,'\\\\').replace(/[,;]/g,'\\$&').replace(/\n/g,'\\n');
+const calendarTimestamp=epoch=>new Date(epoch).toISOString().replace(/[-:]|\.\d{3}/g,'');
+function calendarFold(line){
+  const encoder=new TextEncoder(),chunks=[''];let bytes=0;
+  for(const char of line){let length=encoder.encode(char).length;if(bytes+length>75){chunks.push(' ');bytes=1;}chunks[chunks.length-1]+=char;bytes+=length;}
+  return chunks.join('\r\n');
+}
+export function scheduleCalendarFile(items,config={},now=Date.now()){
+  if(!Array.isArray(items)||items.length>SCHEDULE_LIMIT_MAX||!Number.isFinite(now))return '';
+  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//SANCI//Adasrend//HU','CALSCALE:GREGORIAN'];let count=0;const ids=new Set();
+  for(const item of items){
+    if(!isScheduleCalendarExportable(item,now)||ids.has(item.id))continue;
+    // Encode the bounded public ID so newlines and parameter punctuation
+    // cannot create ICS properties. Invalid surrogate strings are rejected.
+    let uid;try{uid=encodeURIComponent(item.id)}catch{continue}
+    ids.add(item.id);count++;
+    const start=normalizedEpoch(item.startsAt),end=normalizedEpoch(item.endsAt);
+    lines.push('BEGIN:VEVENT','UID:'+uid+'@sanci9517','DTSTAMP:'+calendarTimestamp(now),'DTSTART:'+calendarTimestamp(start));
+    if(end!==null&&end>start)lines.push('DTEND:'+calendarTimestamp(end));
+    lines.push('SUMMARY:'+calendarText(item.title));
+    if(config.showNotes===true&&typeof item.notes==='string'&&item.notes.length<=500&&item.notes.trim())lines.push('DESCRIPTION:'+calendarText(item.notes));
+    const url=config.showLink===true?safeExternalURL(item.url):'';
+    if(url&&url.length<=500)lines.push('URL:'+url);
+    lines.push('END:VEVENT');
+  }
+  if(!count)return '';
+  lines.push('END:VCALENDAR');return lines.map(calendarFold).join('\r\n')+'\r\n';
+}
+function scheduleCard(item, config,{editor=false,now=Date.now()}={}) {
   const time = escapeHTML(item.displayTime);
   const end = budapestEventDateTime(item.endsAt);
-  const endText = end && config.showEndTime ? ` – ${escapeHTML(end.time)}` : '';
-  const statusNames = {scheduled:'Tervezett',live:'Élő',completed:'Lezajlott',cancelled:'Elmarad'};
+  const endText = end && config.showEndTime ? ` – ${escapeHTML(end.day!==budapestEventDateTime(item.startsAt)?.day?end.day+' '+end.time:end.time)}` : '';
   const href = config.showLink ? safeExternalURL(item.url) : '';
-  // Media IDs are site-owned server records, never unvalidated user URLs.
   const imageId = typeof item.imageAssetId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(item.imageAssetId)
     ? item.imageAssetId.toLowerCase() : '';
   const image = imageId && config.showArtwork!==false
     ? `<img class="sanci-week-event-image" src="/media/${imageId}" alt="" loading="lazy" decoding="async">` : '';
+  const calendarButton=config.showCalendarExport===true&&isScheduleCalendarExportable(item,now)?`<button type="button" class="sanci-week-export" data-schedule-event-export="${escapeHTML(item.id)}"${editor?' disabled':''}>Naptárba mentem</button>`:'';
   return `<article class="sanci-week-event${item.status==='live'?' is-live':''}${item.status==='cancelled'?' is-cancelled':''}">`+
     image+
     `${config.showTime?`<time class="sanci-week-event-time" datetime="${escapeHTML(item.startsAt)}">${time}${endText}</time>`:''}`+
     `${config.showTitle?`<strong class="sanci-week-event-title">${escapeHTML(item.title)}</strong>`:''}`+
     `${config.showPlatform?`<span class="sanci-week-event-platform">${escapeHTML(item.platform)}</span>`:''}`+
-    `${config.showStatus?`<span class="sanci-week-event-status">${escapeHTML(statusNames[item.status]||item.status)}</span>`:''}`+
+    `${config.showStatus?`<span class="sanci-week-event-status">${escapeHTML(SCHEDULE_STATUS_LABELS[item.status]||item.status)}</span>`:''}`+
     `${config.showNotes&&item.notes?`<p class="sanci-week-event-notes">${escapeHTML(item.notes)}</p>`:''}`+
-    `${href?`<a class="sanci-week-event-link" href="${escapeHTML(href)}" target="_blank" rel="noopener noreferrer">Csatorna megnyitása</a>`:''}`+
+    `${href?editor?'<span class="sanci-week-event-link">Csatorna megnyitása (publikált nézet)</span>':`<a class="sanci-week-event-link" href="${escapeHTML(href)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Csatorna megnyitása</a>`:''}`+calendarButton+
     `</article>`;
 }
-export function renderScheduleWeek(items, weekStart, config = {}, today = currentBudapestDate(), { unavailable = false } = {}) {
+export function renderScheduleWeek(items, weekStart, config = {}, today = currentBudapestDate(), { unavailable = false, view, editor=false, now=Date.now() } = {}) {
   const start = mondayOf(weekStart), days = weekScheduleDays(items,start);
   const last = days[6].date;
   const month = huMonth.format(new Date(`${start}T12:00:00Z`));
@@ -91,15 +126,22 @@ export function renderScheduleWeek(items, weekStart, config = {}, today = curren
   const empty = String(config.emptyText || 'Erre a hétre nincs meghirdetett adás.');
   const isEmpty = !unavailable && days.every(day=>!day.items.length);
   const state = unavailable ? 'unavailable' : isEmpty ? 'empty' : 'populated';
-  return `<div class="sanci-week-calendar" data-schedule-week-start="${start}" data-schedule-week-state="${state}" aria-label="Heti adásrend">`+
+  const selectedView=(config.allowWeekViewToggle===true&&['week','list'].includes(view)?view:config.weekView)==='list'?'list':'week';
+  const list=selectedView==='list';
+  const disabled=editor?' disabled':'';
+  const toggle=config.allowWeekViewToggle===true?`<div class="sanci-week-views" role="group" aria-label="Menetrend nézete"><button type="button" data-schedule-week-view="week" aria-pressed="${!list}"${disabled}>Naptár</button><button type="button" data-schedule-week-view="list" aria-pressed="${list}"${disabled}>Lista</button></div>`:'';
+  const exportWeek=!unavailable&&config.showCalendarExport===true&&days.some(day=>day.items.some(item=>isScheduleCalendarExportable(item,now)))?`<button type="button" class="sanci-week-export" data-schedule-week-export${disabled}>Heti adások mentése (.ics)</button>`:'';
+  const visibleDays=list?days.filter(day=>day.items.length):days;
+  if(list&&config.order==='desc')visibleDays.reverse();
+  return `<div class="sanci-week-calendar" data-schedule-week-start="${start}" data-schedule-week-state="${state}" data-schedule-display-view="${selectedView}" aria-label="Heti adásrend">`+
     `<div class="sanci-week-toolbar"><div class="sanci-week-heading"><strong>${escapeHTML(heading)}</strong><span>${escapeHTML(month)} · Europe/Budapest</span></div>`+
     `<div class="sanci-week-navigation" role="group" aria-label="Hétválasztás">`+
-    `<button type="button" data-schedule-week-action="previous" aria-label="Előző hét">‹</button>`+
-    `<button type="button" data-schedule-week-action="today">Aktuális hét</button>`+
-    `<button type="button" data-schedule-week-action="next" aria-label="Következő hét">›</button>`+
-    `</div></div>`+(unavailable ? '' : `<div class="sanci-week-grid">`+
-    days.map((day,index)=>`<section class="sanci-week-day${day.date===today?' is-today':''}" aria-label="${escapeHTML(WEEKDAYS[index])}, ${escapeHTML(day.date)}"${day.date===today?' aria-current="date"':''}>`+
-      `<header class="sanci-week-day-header"><span>${WEEKDAYS[index]}</span><strong>${day.date.slice(-2)}.</strong></header>`+
-      `<div class="sanci-week-day-events">${day.items.length?day.items.map(item=>scheduleCard(item,config)).join(''):'<span class="sanci-week-day-empty">Nincs adás</span>'}</div></section>`).join('')+
-    `</div>`)+(isEmpty?`<p class="sanci-week-global-empty" role="status">${escapeHTML(empty)}</p>`:'')+'</div>';
+    `<button type="button" data-schedule-week-action="previous" aria-label="Előző hét"${disabled}>‹</button>`+
+    `<button type="button" data-schedule-week-action="today"${disabled}>Aktuális hét</button>`+
+    `<button type="button" data-schedule-week-action="next" aria-label="Következő hét"${disabled}>›</button>`+
+    `</div>${toggle}${exportWeek}</div>`+(unavailable ? '' : `<div class="${list?'sanci-week-list':'sanci-week-grid'}">`+
+    visibleDays.map(day=>`<section class="sanci-week-day${day.date===today?' is-today':''}" aria-label="${escapeHTML(WEEKDAYS[days.indexOf(day)])}, ${escapeHTML(day.date)}"${day.date===today?' aria-current="date"':''}>`+
+      `<header class="sanci-week-day-header"><span>${WEEKDAYS[days.indexOf(day)]}</span><strong>${list?escapeHTML(huDate.format(new Date(`${day.date}T12:00:00Z`))):day.date.slice(-2)+'.'}</strong></header>`+
+      `<div class="sanci-week-day-events">${day.items.length?(config.order==='desc'?[...day.items].reverse():day.items).map(item=>scheduleCard(item,config,{editor,now})).join(''):'<span class="sanci-week-day-empty">Nincs adás</span>'}</div></section>`).join('')+
+    `</div>`)+(isEmpty?`<p class="sanci-week-global-empty" role="status">${escapeHTML(empty)}</p>`:'')+(config.showCalendarExport===true?'<p class="sanci-week-export-status" role="status" aria-live="polite"></p>':'')+'</div>';
 }

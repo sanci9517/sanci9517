@@ -154,3 +154,14 @@ main.page:has(.visual-root-authored){padding:0}.wrap.content-page:has(>.visual-r
 .creator-tabs[data-appearance=sanci] .creator-tab-panel-title{font-family:"Bricolage Grotesque",sans-serif;font-size:clamp(1.5rem,3vw,2.1rem);line-height:1.15;margin:0 0 .6em}
 .creator-accordion[data-appearance=sanci] summary{font-family:"Bricolage Grotesque",sans-serif;color:inherit}
 .creator-accordion[data-appearance=sanci] .creator-disclosure-action a,.creator-tabs[data-appearance=sanci] .creator-tab-action a{color:inherit;text-decoration:underline;text-underline-offset:.25em}
+
+/* Opt-in native carousel selector. Keep native button semantics and a visible
+   current treatment; labels wrap inside the gallery, including a zoomed canvas. */
+.creator-carousel-pills[data-carousel-pills]{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px;min-width:0;max-width:100%;box-sizing:border-box}
+.creator-carousel-pills>button[data-carousel-pill-index]{box-sizing:border-box;min-width:0;max-width:100%;min-height:44px;padding:9px 16px;border:1px solid #68535f;border-radius:999px;background:transparent;color:inherit;font:inherit;font-weight:650;line-height:1.3;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+.creator-carousel-pills>button[data-carousel-pill-index][aria-current=true]{background:#632b3a;color:#fff;border-color:#ff8194}
+.creator-carousel-pills>button[data-carousel-pill-index]:focus-visible{outline:2px solid currentColor;outline-offset:2px}
+.creator-node .creator-link-glyph{display:inline-block;width:1em;height:1em;max-width:1em;flex:none;vertical-align:-.125em;margin-inline-end:.42em}
+.creator-node[data-stretched-link-surface]{position:relative;isolation:isolate}
+.creator-node[data-stretched-link]::after{content:'';position:absolute;inset:0;z-index:2}
+.creator-node[data-stretched-link]:focus-visible::after{outline:2px solid currentColor;outline-offset:-3px;border-radius:inherit}

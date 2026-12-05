@@ -1,7 +1,7 @@
 /* Sanci9517 Visual Editor v2 — isolated editor state. */
 
-import { cloneDocument, createDocument, getPage, getNode } from './schema.js?v=20261205-visual-fidelity-v1';
-import { assertValidEditorDocument } from './validation.js?v=20261205-visual-fidelity-v1';
+import { cloneDocument, createDocument, getPage, getNode } from './schema.js?v=20261205-runtime-parity-v1';
+import { assertValidEditorDocument } from './validation.js?v=20261205-runtime-parity-v1';
 
 export const HISTORY_LIMIT = 100;
 

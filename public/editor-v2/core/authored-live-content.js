@@ -1,7 +1,7 @@
 // A public Twitch widget is an authored *binding*, never an embedded script,
 // arbitrary provider URL or manually entered viewer count. It makes no
 // requests in Canvas / safe preview, or until a public visitor asks to refresh.
-import {domainBlockSource} from './domain-source.js?v=20261203-editor-components-responsive-v2';
+import {domainBlockSource} from './domain-source.js?v=20261205-runtime-parity-v1';
 const kinds=Object.freeze({live:'Élő állapot',streamcount:'Élő nézőszám'});
 const supported=type=>typeof type==='string'&&Object.hasOwn(kinds,type);
 export function liveChannelLogin(value){

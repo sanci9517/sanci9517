@@ -36,6 +36,19 @@ function restoreCarousel(track,index){
   track.scrollTo({left:track.scrollLeft+(rtl?slide.right-rect.right:slide.left-rect.left)/scale,behavior:'instant'});
   const active=Math.max(0,carouselIndex(track)),controls=track.nextElementSibling,picker=controls?.querySelector('[data-carousel-index]'),status=controls?.querySelector('[data-carousel-status]');
   if(picker)picker.value=String(active);if(status)status.textContent=`${active+1} / ${slides.length}`;
+  // A fresh canvas rebuild can restore the same physical scroll position
+  // without dispatching a scroll event. Reapply the visible pill selection
+  // and bounded step state here instead of depending on browser timing.
+  const pills=track.previousElementSibling;
+  if(pills?.matches('.creator-carousel-pills[data-carousel-pills]')){
+    for(const button of pills.querySelectorAll(':scope > button[data-carousel-pill-index]')){
+      if(button.getAttribute('aria-controls')===track.id)button.setAttribute('aria-current',String(Number(button.dataset.carouselPillIndex)===active));
+    }
+  }
+  if(slides.length>1&&track.dataset.carouselWrap!=='1'){
+    controls?.querySelector('[data-carousel-step="-1"]')?.setAttribute('aria-disabled',String(active===0));
+    controls?.querySelector('[data-carousel-step="1"]')?.setAttribute('aria-disabled',String(active===slides.length-1));
+  }
 }
 const findFocus=(host,active)=>{
   if(!active||!host.contains(active))return null;
@@ -43,7 +56,7 @@ const findFocus=(host,active)=>{
     ['tab','.creator-tabs [role="tab"]'],
     ['summary','.creator-accordion summary'],
     ['carousel','.creator-carousel[role="region"]'],
-    ['image','.creator-image-zoom'],['carouselPicker','[data-carousel-index]']
+    ['image','.creator-image-zoom'],['carouselPicker','[data-carousel-index]'],['carouselPill','.creator-carousel-pills [data-carousel-pill-index]']
   ]){
     const elements=[...host.querySelectorAll(selector)];
     const index=elements.indexOf(active);
@@ -120,7 +133,7 @@ export function restoreCanvasInteractionState(root,entries){
       if(track&&Number.isInteger(entry.carouselIndex)&&entry.carouselIndex>=0){const matched=uniqueIndex(entry.carouselIdentity,carouselItems(track));restoreCarousel(track,matched>=0?matched:entry.carouselIndex);}
     }
     if(entry.focus){
-      const selectors={tab:'.creator-tabs [role="tab"]',summary:'.creator-accordion summary',carousel:'.creator-carousel[role="region"]',image:'.creator-image-zoom',carouselPicker:'[data-carousel-index]'};
+      const selectors={tab:'.creator-tabs [role="tab"]',summary:'.creator-accordion summary',carousel:'.creator-carousel[role="region"]',image:'.creator-image-zoom',carouselPicker:'[data-carousel-index]',carouselPill:'.creator-carousel-pills [data-carousel-pill-index]'};
       const targets=[...host.querySelectorAll(selectors[entry.focus.type]||'[data-unmatched]')];
       let focusIndex=entry.focus.index;
       if(entry.focus.type==='tab'&&entry.tabItems){
@@ -129,6 +142,10 @@ export function restoreCanvasInteractionState(root,entries){
       }
       if(entry.focus.type==='summary'&&entry.detailsItems){
         const matched=uniqueIndex(entry.detailsItems[focusIndex],detailsItems(host));
+        if(matched>=0)focusIndex=matched;
+      }
+      if(entry.focus.type==='carouselPill'&&entry.carouselItems){
+        const matched=uniqueIndex(entry.carouselItems[focusIndex],carouselItems(carouselTrack(host)));
         if(matched>=0)focusIndex=matched;
       }
       const nextFocus=targets[focusIndex];

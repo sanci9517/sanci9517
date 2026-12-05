@@ -1,4 +1,4 @@
-import {getNode,getChildren} from './schema.js?v=20261205-visual-fidelity-v1';
+import {getNode,getChildren} from './schema.js?v=20261205-runtime-parity-v1';
 import {isVisibleOnDevice} from './visibility.js';
 
 // Selection operations are non-mutating and canonical tree order is preserved.

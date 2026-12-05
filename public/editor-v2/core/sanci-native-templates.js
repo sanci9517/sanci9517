@@ -1,11 +1,11 @@
 import {SANCI_BRAND_ROUTES} from './sanci-brand-routes.js?v=20261205-route-shell-v1';
 /* SANCI-owned, declarative template content. No networking or publishing. */
-import {createPage, createDocument, createNode} from './schema.js?v=20261205-visual-fidelity-v1';
-import {normalizeElementContent, CONTENT_FIELDS} from './authored-content.js?v=20261205-visual-fidelity-v1';
-import {normalizeScheduleConfig} from './schedule-schema.js';
-import {catalogTemplates} from './sanci-native-catalog-templates.js?v=20261205-visual-fidelity-v1';
-import {creatorTemplates} from './sanci-native-creator-templates.js?v=20261205-visual-fidelity-v1';
-import {assertValidEditorDocument} from './validation.js?v=20261205-visual-fidelity-v1';
+import {createPage, createDocument, createNode} from './schema.js?v=20261205-runtime-parity-v1';
+import {normalizeElementContent, CONTENT_FIELDS} from './authored-content.js?v=20261205-runtime-parity-v1';
+import {normalizeScheduleConfig} from './schedule-schema.js?v=20261205-runtime-parity-v1';
+import {catalogTemplates} from './sanci-native-catalog-templates.js?v=20261205-runtime-parity-v1';
+import {creatorTemplates} from './sanci-native-creator-templates.js?v=20261205-runtime-parity-v1';
+import {assertValidEditorDocument} from './validation.js?v=20261205-runtime-parity-v1';
 
 const C = Object.freeze({base:'#09090c', card:'#16161d', line:'#38363f', white:'#f8f6fa', muted:'#c9c4ce', red:'#ff5669', ink:'#3a1622'});
 const TWITCH='https://www.twitch.tv/sanci9517';
@@ -22,7 +22,7 @@ const h=(name,text,level,style={},responsive={})=>({type:'heading',name,props:{t
 const p=(name,text,style={})=>({type:'text',name,props:{text},style:{...copy,...style}});
 const micro=(name,text)=>p(name,text,{color:C.red,fontSize:'13px',fontWeight:'700',letterSpacing:'0.08em'});
 const section=(name,children,style={},responsive={})=>({type:'section',name,children,style,responsive});
-const link=(text,href,primary=false)=>({type:'link',name:text,props:{text,href,target:'_self'},
+const link=(text,href,primary=false,glyph='none')=>({type:'link',name:text,props:{text,href,target:'_self',glyph},
  style:{display:'inline-block',padding:'10px 14px',borderRadius:'12px',fontFamily:'Inter',fontWeight:'700',lineHeight:'1.35',
  backgroundColor:primary?C.red:C.card,color:primary?C.base:C.white,border:'1px solid '+(primary?C.red:C.line)}});
 const image=(name,src,alt,style={},props={})=>({type:'image',name,props:{src,alt,...props},style});
@@ -31,8 +31,8 @@ const grid=(name,children,columns='repeat(2, minmax(0, 1fr))',tablet=columns)=>s
  {...rail,display:'grid',gridTemplateColumns:columns,gap:'18px',alignItems:'stretch'},
  {tablet:{gridTemplateColumns:tablet},mobile:{gridTemplateColumns:'minmax(0, 1fr)',gap:'14px'}});
 const innerCard=(name,children)=>section(name,children,card,mobilePad);
-const next=(mode,emptyText)=>({type:'schedule',name:mode==='next'?'Adásrendből: következő adás':'Adásrendből: a hét közvetítései',
- props:{schedule:{version:1,mode,limit:mode==='next'?1:7,emptyText}},style:{width:'100%',minWidth:'0'}});
+const next=(mode,emptyText,config={})=>({type:'schedule',name:mode==='next'?'Adásrendből: következő adás':'Adásrendből: a hét közvetítései',
+ props:{schedule:{version:1,mode,limit:mode==='next'?1:7,emptyText,...config}},style:{width:'100%',minWidth:'0'}});
 const signature=()=>h('Sanci · akadálymentes főcím','Sanci',1,
  {position:'absolute',width:'1px',height:'1px',overflow:'hidden',fontSize:'1px',color:'#00000000'});
 const top=(label,title,intro)=>section(title,[micro('Szakaszjelölő',label),h(title,title,1,{fontSize:'58px'},{tablet:{fontSize:'48px'},mobile:{fontSize:'38px'}}),
@@ -88,7 +88,7 @@ function home() {
       channel('youtube','YouTube','Vágott videók, Shorts és teljes adások.','Videók és formátumok','/youtube/'),
       channel('tiktok','TikTok','Rövid jelenetek a streamekből.','TikTok a SANCI-oldalon','/tiktok/')]),
     h('Csatornalinkek címe','Itt találsz meg',3,{fontSize:'22px'}),
-    section('Hivatalos csatornalinkek',[link('Twitch',TWITCH),link('YouTube',YOUTUBE),link('TikTok',TIKTOK)],
+    section('Hivatalos csatornalinkek',[link('Twitch',TWITCH,false,'twitch'),link('YouTube',YOUTUBE,false,'youtube'),link('TikTok',TIKTOK,false,'tiktok')],
       {display:'flex',flexWrap:'wrap',gap:'8px',justifyContent:'center'}),
   ],{...rail,...flow}),'kiemelesek'),
   anchor(section('Szponzoráció · alapállapot valódi partner nélkül',[
@@ -115,13 +115,13 @@ function about() {
 function schedule(){
  return [
   top('SANCI műsornaptár','Adásrend.', 'A játék változhat, az időpont itt lesz. A meghirdetett adásokat magyar idő szerint látod.'),
-  section('Következő adás és kiemelt klip',[next('next','Most nincs kiírt következő adás.'),
+  section('Következő adás és kiemelt klip',[next('next','Most nincs kiírt következő adás.',{showCalendarExport:true,showEndTime:true,showStatus:true,showNotes:true}),
    grid('Korábbi műsor ajánló',[
     image('Klip az egyik adásból',ASSET+'depth-world.webp','Klip az egyik adásból',{width:'100%',borderRadius:'16px'},{fit:'cover',ratio:'16 / 9'}),
     section('Amíg jön a következő kör',[micro('Műsor címkéje','Adásrend'),h('Ajánló címe','Amíg jön a következő kör.',2),p('Ajánló','Nézz bele egy korábbi adásba.'),link('Korábbi adások és klipek','/twitch/'),link('Ugrás a heti beosztásra','#heti-menetrend')],flow)
    ])],{...rail,...card},mobilePad),
   anchor(titleBlock('Heti adásrend','Heti menetrend','Melyik nap?',[
-   micro('Időzóna','Europe/Budapest'),next('week','Erre a hétre még nincs meghirdetett adás.'),
+   micro('Időzóna','Europe/Budapest'),next('week','Erre a hétre még nincs meghirdetett adás.',{limit:50,statuses:['scheduled','live','completed'],weekView:'week',allowWeekViewToggle:true,showCalendarExport:true,showEndTime:true,showStatus:true,showNotes:true}),
    p('Menetrend megjegyzés','Csak a biztos időpontok kerülnek ide. Ha nincs meghirdetett adás, később nézz vissza.')
   ]),'heti-menetrend'),
   titleBlock('Visszanézés','Nem érsz rá?','Visszanézés.',[

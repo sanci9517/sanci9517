@@ -1,4 +1,4 @@
-import {classifyLiveObservation} from '../editor-v2/core/authored-live-content.js';
+import {classifyLiveObservation} from '../editor-v2/core/authored-live-content.js?v=20261205-runtime-parity-v1';
 
 const endpoint='/api/public/creator-live';
 const reads=new Map();

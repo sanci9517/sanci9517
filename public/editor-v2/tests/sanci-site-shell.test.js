@@ -5,7 +5,7 @@ import {createNode} from '../core/schema.js?v=20261205-public-parity-v1';
 import {assertValidEditorDocument} from '../core/validation.js?v=20261205-public-parity-v1';
 import {validatePageForPublication} from '../core/authored-content.js?v=20261205-public-parity-v1';
 import {SANCI_SITE_SHELL_SLUG} from '../core/sanci-brand-routes.js?v=20261205-route-shell-v1';
-import {SANCI_SITE_SHELL_TEMPLATE,instantiateSanciSiteShell,validatePublicSanciShell,activateSanciSiteShell} from '../core/sanci-site-shell.js';
+import {SANCI_SITE_SHELL_TEMPLATE,instantiateSanciSiteShell,validatePublicSanciShell,activateSanciSiteShell,sanciShellCurrentRoute,applySanciShellCurrentRoute} from '../core/sanci-site-shell.js';
 
 const make=(slug=SANCI_SITE_SHELL_SLUG)=>{
   const document=instantiateSanciSiteShell({id:'sanci-shell-test',title:'Közös fejléc és lábléc',slug});
@@ -114,4 +114,26 @@ test('menu markers must be unique, direct, visible, header-scoped; no-marker nav
   assert.deepEqual(validatePublicSanciShell(page),{headerId:regions.headerId,footerId:regions.footerId,menuId:null,menuLabelId:null});
   assert.equal(activateSanciSiteShell(null,page,regions),false);
   assert.equal(activateSanciSiteShell({querySelectorAll:()=>[]},page,regions),false,'footer-only region is a no-op');
+});
+
+test('native directory glyphs are authored and current-route semantics distinguish page and section',()=>{
+  const {page,regions}=shell();
+  const menu=page.nodes[regions.menuId];
+  assert.deepEqual(menu.children.slice(1).map(id=>page.nodes[id].props.glyph),
+    ['calendar','shop','twitch','youtube','tiktok','team','book','user','mail']);
+  for(const [href,path,state] of [
+    ['/twitch/','/twitch','page'],['/','/','page'],['/','/twitch/',null],
+    ['/shop/','/shop/kapucnis/','section'],['/naplo/','/naplo/duo-jelzes/','section'],
+    ['/rolam/','/musorok/','section'],['/kapcsolat/','/egyuttmukodes/','section'],
+    ['/shop/','/merch/','section'],['/twitch/','/youtube/',null],
+    ['https://example.test/twitch/','/twitch/',null],['//example.test/twitch/','/twitch/',null],
+    ['/twitch/?x=1','/twitch/',null],['/twitch/#id','/twitch/',null],
+    ['/shop/','/shop/unpublished/',null],['/twitch/','/p/twitch',null]
+  ])assert.equal(sanciShellCurrentRoute(href,path),state,href+' '+path);
+  const a=(href,attributes={})=>({dataset:{},getAttribute:key=>key==='href'?href:attributes[key],hasAttribute:key=>Object.hasOwn(attributes,key),setAttribute:(key,value)=>{attributes[key]=value}});
+  const exact=a('/shop/kapucnis/'),parent=a('/shop/'),other=a('/twitch/'),explicit=a('/shop/kapucnis/',{'aria-current':'step'});
+  applySanciShellCurrentRoute({querySelectorAll:()=>[exact,parent,other,explicit]},'/shop/kapucnis/');
+  assert.equal(exact.getAttribute('aria-current'),'page');assert.equal(parent.dataset.sanciNavSection,'1');
+  assert.equal(parent.getAttribute('aria-current'),undefined);assert.equal(other.getAttribute('aria-current'),undefined);
+  assert.equal(explicit.getAttribute('aria-current'),'step');
 });

@@ -451,13 +451,13 @@ const CATEGORY_LABELS = Object.freeze({
   figurak:'Figurák'
 });
 const HOODIE_IMAGES = [
-  {file:'shop-photo-hoodie-front.webp',alt:'Fekete kapucnis pulóver elölről, kis emblémával',caption:'01 / 03 · Elöl'},
-  {file:'shop-photo-hoodie-back.webp',alt:'A fekete pulóver háta, nagy körjellel',caption:'02 / 03 · Hátul'},
-  {file:'shop-photo-hoodie-mark.webp',alt:'Az ezüst-piros körjel és a pulóver anyaga közelről',caption:'03 / 03 · Logó'}
+  {file:'shop-photo-hoodie-front.webp',alt:'Fekete kapucnis pulóver elölről, kis emblémával',caption:'01 / 03 · Elöl',pickerLabel:'Elöl'},
+  {file:'shop-photo-hoodie-back.webp',alt:'A fekete pulóver háta, nagy körjellel',caption:'02 / 03 · Hátul',pickerLabel:'Hátul'},
+  {file:'shop-photo-hoodie-mark.webp',alt:'Az ezüst-piros körjel és a pulóver anyaga közelről',caption:'03 / 03 · Logó',pickerLabel:'Logó'}
 ];
 const MERCH_IMAGES = [
-  {file:'sanci-kapucni.webp',alt:'A fekete, kapucnis SANCI-pulcsi látványterve hátulról',caption:'Hátulnézet · látványterv'},
-  {file:'sanci-kapucni-logo.webp',alt:'A háton lévő SANCI-logó nagyított részlete',caption:'Ugyanaz a látványterv, közelebbről'}
+  {file:'sanci-kapucni.webp',alt:'A fekete, kapucnis SANCI-pulcsi látványterve hátulról',caption:'Hátulnézet · látványterv',pickerLabel:'Teljes kép'},
+  {file:'sanci-kapucni-logo.webp',alt:'A háton lévő SANCI-logó nagyított részlete',caption:'Ugyanaz a látványterv, közelebbről',pickerLabel:'Logó közelről'}
 ];
 const NOT_FOR_SALE = 'Látványterv · még nem rendelhető';
 const CATALOG_NOTICE = 'Digitális termékkatalógus. A képek látványtervek, a termékek még nem rendelhetők.';
@@ -496,8 +496,8 @@ export function catalogTemplates({ASSET, h, p, section, image}) {
   },{fit:'contain',ratio:'1 / 1',...props});
   const gallery=(label,items,ratio)=>({
     type:'carousel',name:label,
-    props:{ariaLabel:label,ratio,slidePicker:true,wrapNavigation:false,
-      items:items.map(item=>({src:ASSET+item.file,alt:item.alt,caption:item.caption,fit:'contain'}))},
+    props:{ariaLabel:label,ratio,slidePicker:true,pickerStyle:'pills',wrapNavigation:false,
+      items:items.map(item=>({src:ASSET+item.file,alt:item.alt,caption:item.caption,pickerLabel:item.pickerLabel,fit:'contain'}))},
     style:{width:'100%',minWidth:'0',alignSelf:'flex-start',fontFamily:'Inter',color:'#f1c8d3',borderRadius:'14px',overflow:'hidden',...border('#54434e'),backgroundColor:'#211922'}
   });
   const faq=(label,question,answer)=>({type:'accordion',name:label,
@@ -517,17 +517,23 @@ export function catalogTemplates({ASSET, h, p, section, image}) {
     ],'minmax(0, 1fr) minmax(0, 1.65fr)','minmax(0, 1fr) minmax(0, 1.65fr)','minmax(0, 1fr) minmax(0, 1.65fr)',{gap:'11px',padding:'12px 0'},{mobile:{gap:'11px'}})
   ]),{...flow,gap:'0',margin:'4px 0 0'});
   const productCard=(product)=>{
+    // The true, visible link remains a direct child in the Layer tree. The
+    // renderer can stretch its hit area over a verified passive card while
+    // the Canvas still allows individual image/text/CTA selection.
+    const action=textLink('Részletek: '+product.title,'Részletek ↗','/shop/'+product.key+'/',{
+      color:'#ffc1d0',fontSize:'13px',padding:'5px 0',minHeight:'32px',margin:'0 18px 18px',textDecoration:'none'
+    },'Részletek: '+product.title);
+    action.props.linkStretched=true;
+    action.responsive={tablet:{margin:'0 13px 13px'},mobile:{margin:'0 10px 10px'}};
     const node=section(product.title+' · kártya',[
       productImage(product.title+' · képe',product.image,'',{decorative:true,fit:'cover'},{backgroundColor:'#3a3839'}),
       section(product.title+' · kártyaszöveg',[
         eyebrow(product.title+' · kategóriacímke',product.label,{color:'#ffafc0',fontSize:'clamp(0.65rem, 1.1vw, 0.72rem)'}),
         title(product.title+' · terméknév',product.title,3,{fontSize:'clamp(1rem, 1.95vw, 1.65rem)',lineHeight:'1.12',letterSpacing:'-0.035em'}),
-        copy(product.title+' · rövid leírás',product.summary,{fontSize:'clamp(0.82rem, 1.3vw, 0.92rem)',color:'#e3d8da',lineHeight:'1.4',margin:'6px 0 8px',overflowWrap:'anywhere'}),
-        textLink('Részletek: '+product.title,'Részletek ↗','/shop/'+product.key+'/',{
-          color:'#ffc1d0',fontSize:'13px',padding:'5px 0',minHeight:'32px',margin:'auto 0 0',textDecoration:'none'
-        },'Részletek: '+product.title)
-      ],{...flow,alignItems:'flex-start',flexGrow:'1',gap:'3px',padding:'18px'},{tablet:{padding:'13px'},mobile:{padding:'10px'}})
-    ],{...flow,gap:'0',padding:'0',height:'100%',borderRadius:'9px',overflow:'hidden',backgroundColor:'#1a181b',...border('#42363a')});
+        copy(product.title+' · rövid leírás',product.summary,{fontSize:'clamp(0.82rem, 1.3vw, 0.92rem)',color:'#e3d8da',lineHeight:'1.4',margin:'6px 0 8px',overflowWrap:'anywhere'})
+      ],{...flow,alignItems:'flex-start',flexGrow:'1',gap:'3px',padding:'18px 18px 0'},{tablet:{padding:'13px 13px 0'},mobile:{padding:'10px 10px 0'}}),
+      action
+    ],{...flow,gap:'0',padding:'0',height:'100%',position:'relative',borderRadius:'9px',overflow:'hidden',backgroundColor:'#1a181b',...border('#42363a')});
     return {...node,props:{...node.props,filterCategory:CATEGORY_LABELS[product.category]}};
   };
   const cards=(label,products)=>grid(label,products.map(productCard),'repeat(4, minmax(0, 1fr))','repeat(3, minmax(0, 1fr))','repeat(2, minmax(0, 1fr))',{

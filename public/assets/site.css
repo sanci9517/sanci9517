@@ -237,3 +237,20 @@ body[data-sanci-shell="1"] .public-footer-grid{grid-template-columns:minmax(240p
   font-size:10px;margin-top:5px;
  }
 }
+
+/* Authored, opt-in Schedule view and local calendar exports. The fixed v3
+   route retains its original calendar; no new selectors style that edition. */
+.visual-schedule .sanci-week-views{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.visual-schedule :is(.sanci-week-views button,.sanci-week-export){box-sizing:border-box;min-height:44px;min-width:44px;max-width:100%;padding:8px 12px;border:1px solid #536173;border-radius:10px;background:#1b2431;color:#f5f7fb;font:650 13px/1.35 system-ui;text-align:center;white-space:normal;overflow-wrap:anywhere;cursor:pointer}
+.visual-schedule .sanci-week-views button[aria-pressed=true]{border-color:#e14d61;background:#3d2531;color:#fff}
+.visual-schedule :is(.sanci-week-views button,.sanci-week-export):focus-visible{outline:2px solid #f47e92;outline-offset:3px}
+.visual-schedule :is(.sanci-week-views button,.sanci-week-export):disabled{opacity:.55;cursor:not-allowed}
+.visual-schedule .sanci-week-list{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+.visual-schedule .sanci-week-list .sanci-week-day{min-height:0}
+.visual-schedule .sanci-week-list .sanci-week-day-events{display:grid;grid-template-columns:minmax(0,1fr)}
+.visual-schedule .sanci-week-list .sanci-week-event{padding:14px;min-width:0}
+.visual-schedule .sanci-week-list .sanci-week-event-image{width:min(100%,240px);max-height:160px;object-fit:cover}
+.visual-schedule .sanci-week-event .sanci-week-export{padding:8px;align-self:start;margin-top:3px}
+.visual-schedule .sanci-week-export-status{margin:8px 0 0;font-size:13px;color:inherit;overflow-wrap:anywhere}
+.visual-schedule .sanci-week-export-status:empty{margin:0}
+@media (max-width:440px){.visual-schedule .sanci-week-views{width:100%}.visual-schedule .sanci-week-views button{flex:1}}

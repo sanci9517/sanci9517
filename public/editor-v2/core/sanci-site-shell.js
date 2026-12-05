@@ -3,11 +3,11 @@
  * The caller must pass a published, unarchived, site-scoped API snapshot for
  * global use; a Page Model's legacy status field is not publication evidence.
  */
-import {createPage,createDocument,createNode,isLeafType,getNode,validatePage,SCHEMA_VERSION} from './schema.js?v=20261205-visual-fidelity-v1';
-import {assertValidEditorDocument,validateHierarchy} from './validation.js?v=20261205-visual-fidelity-v1';
-import {CONTENT_FIELDS,isAuthoredContent,normalizeElementContent,validatePageForPublication,validateElementContent} from './authored-content.js?v=20261205-visual-fidelity-v1';
+import {createPage,createDocument,createNode,isLeafType,getNode,validatePage,SCHEMA_VERSION} from './schema.js?v=20261205-runtime-parity-v1';
+import {assertValidEditorDocument,validateHierarchy} from './validation.js?v=20261205-runtime-parity-v1';
+import {CONTENT_FIELDS,isAuthoredContent,normalizeElementContent,validatePageForPublication,validateElementContent} from './authored-content.js?v=20261205-runtime-parity-v1';
 import {isVisibleOnDevice,VISIBILITY_DEVICES} from './visibility.js';
-import {SANCI_SITE_ID,SANCI_SITE_SHELL_SLUG,isSanciSiteShell} from './sanci-brand-routes.js?v=20261205-route-shell-v1';
+import {SANCI_SITE_ID,SANCI_SITE_SHELL_SLUG,isSanciSiteShell,sanciRouteForPath} from './sanci-brand-routes.js?v=20261205-route-shell-v1';
 
 export const SANCI_SITE_SHELL_TEMPLATE=Object.freeze({
   id:'sanci-native-site-shell',key:'site-shell',label:'SANCI · Globális fejléc és lábléc',
@@ -19,11 +19,11 @@ const COLORS=Object.freeze({bg:'#141218',border:'#433540',panel:'#211b23',white:
 const ASSET='/assets/sanci-v3/';
 const DESKTOP_ONLY={desktop:true,tablet:false,mobile:false};
 const MOBILE_ONLY={desktop:false,tablet:true,mobile:true};
-const MAIN_NAV=[['Adásrend','/adasrend/'],['Twitch','/twitch/'],['YouTube','/youtube/'],['TikTok','/tiktok/'],['Shop','/shop/']];
-const DIRECTORY=[['Adásrend','/adasrend/'],['Shop','/shop/'],['Twitch','/twitch/'],['YouTube','/youtube/'],['TikTok','/tiktok/'],['Közösség','/kozosseg/'],['Napló','/naplo/'],['Rólam','/rolam/'],['Kapcsolat','/kapcsolat/']];
+const MAIN_NAV=[['Adásrend','/adasrend/','calendar'],['Twitch','/twitch/','twitch'],['YouTube','/youtube/','youtube'],['TikTok','/tiktok/','tiktok'],['Shop','/shop/','shop']];
+const DIRECTORY=[MAIN_NAV[0],MAIN_NAV[4],MAIN_NAV[1],MAIN_NAV[2],MAIN_NAV[3],['Közösség','/kozosseg/','team'],['Napló','/naplo/','book'],['Rólam','/rolam/','user'],['Kapcsolat','/kapcsolat/','mail']];
 const row={display:'flex',flexDirection:'row',flexWrap:'wrap',gap:'8px',alignItems:'center',minWidth:'0'};
 const rail={width:'100%',maxWidth:'1280px',margin:'0 auto',minWidth:'0'};
-const copy={fontFamily:'system-ui',fontSize:'14px',lineHeight:'1.4',color:COLORS.white,margin:'0'};
+const copy={fontFamily:'Inter',fontSize:'14px',lineHeight:'1.4',color:COLORS.white,margin:'0'};
 const minTouch={minHeight:'44px',display:'inline-flex',alignItems:'center',justifyContent:'center',padding:'8px 11px',borderRadius:'8px',fontWeight:'600',textDecoration:'none'};
 const group=(type,name,children,style={},extra={})=>({type,name,children,style,...extra});
 const text=(name,value,style={},extra={})=>({type:'text',name,props:{text:value},style:{...copy,...style},...extra});
@@ -31,7 +31,7 @@ const img=(name,file,alt,style={},extra={})=>({type:'image',name,props:{src:ASSE
 const link=(name,value,href,style={},extra={})=>({type:'link',name,props:{text:value,href,target:'_self'},style:{...copy,...minTouch,...style},...extra});
 const agendaStyle={backgroundColor:COLORS.accent,color:COLORS.bg,border:'1px solid '+COLORS.pink};
 const shopStyle={backgroundColor:COLORS.panel,border:'1px solid '+COLORS.border};
-const navItem=([label,href])=>link('Menüpont · '+label,label,href,href==='/adasrend/'?agendaStyle:href==='/shop/'?shopStyle:{});
+const navItem=([label,href,glyph])=>({...link('Menüpont · '+label,label,href,href==='/adasrend/'?agendaStyle:href==='/shop/'?shopStyle:{}),props:{text:label,href,target:'_self',glyph}});
 function shellSpecs(){
   const brand=group('row','Márka · logó és aláírás',[
     img('SANCI-logó','sanci-logo.webp','SANCI',{width:'96px',maxWidth:'100%'},{responsive:{mobile:{width:'80px'}}}),
@@ -44,7 +44,7 @@ function shellSpecs(){
     text('Menü nyitógomb felirata','Menü',{...minTouch,backgroundColor:COLORS.panel,border:'1px solid '+COLORS.border},{metadata:{sanciShellMenuLabel:true}}),
     ...DIRECTORY.map(navItem)
   ],{display:'grid',gridTemplateColumns:'repeat(2, minmax(0, 1fr))',gap:'6px',width:'340px',maxWidth:'100%',padding:'10px',backgroundColor:COLORS.panel,border:'1px solid '+COLORS.border,borderRadius:'12px'},
-    {metadata:{sanciShellMenu:true},accessibility:{label:'Oldalak és csatornák'},responsive:{mobile:{width:'300px'}}});
+    {metadata:{sanciShellMenu:true},accessibility:{label:'Oldalak és csatornák'},responsive:{mobile:{width:'300px',gridTemplateColumns:'minmax(0, 1fr)'}}});
   const actions=group('row','Fejléc · mobil gyorsgombok és csatorna',[
     {...navItem(MAIN_NAV[0]),name:'Mobil Adásrend',visibility:MOBILE_ONLY},
     {...navItem(MAIN_NAV[4]),name:'Mobil Shop',visibility:MOBILE_ONLY},
@@ -60,7 +60,7 @@ function shellSpecs(){
     group('row','Lábléc tartalma',[
       text('Szerzői jelölés','© SANCI',{color:COLORS.muted}),
       group('navbar','Lábléc · hasznos hivatkozások',[
-        link('Kapcsolat','Kapcsolat','/kapcsolat/'),
+        navItem(DIRECTORY[8]),
         link('Admin','Admin','/admin',{color:COLORS.muted,fontSize:'12px'})
       ],{...row,gap:'6px'},{accessibility:{label:'Hasznos hivatkozások'}})
     ],{...rail,...row,gap:'12px',justifyContent:'space-between'})
@@ -194,4 +194,26 @@ export function activateSanciSiteShell(root,page,validatedRegions){
     if(event.key==='Escape'&&details.open){details.open=false;summary.focus({preventScroll:true});event.preventDefault()}
   });
   return true;
+}
+
+/** Exact canonical destinations expose aria-current; nested canonical routes
+ * highlight their directory section without falsely claiming the link is the
+ * current page. Only authored root-relative navigation links participate. */
+export function sanciShellCurrentRoute(href,pathname){
+  const canonical=path=>typeof path==='string'&&path.startsWith('/')&&!path.startsWith('//')&&
+    !/[?#\\]/u.test(path)?sanciRouteForPath(path.endsWith('/')?path:path+'/'):null;
+  const destination=canonical(href),current=canonical(pathname);
+  if(!destination||!current)return null;
+  if(destination.path===current.path)return 'page';
+  if(destination.path!=='/'&&current.path.startsWith(destination.path))return 'section';
+  const sections={'/musorok/':'/rolam/','/egyuttmukodes/':'/kapcsolat/','/merch/':'/shop/'};
+  return sections[current.path]===destination.path?'section':null;
+}
+export function applySanciShellCurrentRoute(root,pathname){
+  if(!root?.querySelectorAll)return;
+  for(const anchor of root.querySelectorAll('a[href]')){
+    const state=sanciShellCurrentRoute(anchor.getAttribute('href'),pathname);
+    if(state==='page'&&!anchor.hasAttribute('aria-current'))anchor.setAttribute('aria-current','page');
+    else if(state==='section')anchor.dataset.sanciNavSection='1';
+  }
 }

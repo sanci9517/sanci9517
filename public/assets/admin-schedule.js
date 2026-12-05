@@ -1,4 +1,4 @@
-import {weekScheduleDays,currentBudapestDate,currentBudapestMonday,shiftScheduleWeek} from '../editor-v2/core/schedule-week.js';
+import {weekScheduleDays,currentBudapestDate,currentBudapestMonday,shiftScheduleWeek} from '../editor-v2/core/schedule-week.js?v=20261205-runtime-parity-v1';
 
 const $=id=>document.getElementById(id);
 const form=$('event-form'),status=$('status'),select=$('image-select'),preview=$('image-preview');

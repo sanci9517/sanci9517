@@ -1,5 +1,5 @@
-import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261205-visual-fidelity-v1';
-import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261205-visual-fidelity-v1';
+import { resolveRichTextLinkTarget, validatedLinkHref } from './richtext-links.js?v=20261205-runtime-parity-v1';
+import { RICH_TEXT_FONT_FAMILIES } from './schema.js?v=20261205-runtime-parity-v1';
 import { parseTableTsv } from './table-tsv.js';
 import { readRichTextTableRows } from './richtext-table-grid.js?v=20261203-editor-pro-authoring-v1';
 
