@@ -14,3 +14,30 @@
   #layersTree .layer-row[data-layer-drop="after"] { border-block-end: 3px solid Highlight; }
   #layersTree .layer-row[data-layer-drop="inside"] { outline-color: Highlight; }
 }
+
+.layer-tree-view-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
+  align-items: center;
+}
+.layer-tree-view-controls button {
+  font: inherit;
+  font-size: .75rem;
+  padding: 5px 8px;
+  min-height: 28px;
+  white-space: normal;
+}
+.layer-tree-view-controls button:focus-visible {
+  outline: 2px solid var(--editor-layer-drop-accent, #c890ff);
+  outline-offset: 2px;
+}
+.layer-tree-view-controls .element-palette-status {
+  flex-basis: 100%;
+  margin: 0;
+}
+.layer-tree-view-controls .element-palette-status:empty { display: none; }
+@media (pointer: coarse) {
+  .layer-tree-view-controls button { min-height: 44px; }
+}

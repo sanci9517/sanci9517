@@ -72,3 +72,18 @@ export function resolveLayerDrop(page,sourceId,targetId,placement){
  if(sourceIndex===index)return null;
  return {type:'hierarchy.reorder',payload:{nodeId:sourceId,index}};
 }
+
+// Keyboard and Inspector move controls share the same validated reparent
+// logic as pointer drop. Sibling reorder need not edit a locked sibling.
+export function resolveLayerMove(page,nodeId,kind){
+ if(!page)return null;
+ const node=getNode(page,nodeId);
+ if(!node||node.id!==nodeId||node.id===page.rootId||readableLineageDepth(page,node)===null)return null;
+ const parent=getNode(page,node.parentId),siblings=parent?.children,index=siblings?.indexOf(nodeId)??-1;
+ if(index<0)return null;
+ if(kind==='up'&&index>0)return {type:'hierarchy.reorder',payload:{nodeId,index:index-1}};
+ if(kind==='down'&&index<siblings.length-1)return {type:'hierarchy.reorder',payload:{nodeId,index:index+1}};
+ if(kind==='indent'&&index>0)return resolveLayerDrop(page,nodeId,siblings[index-1],'inside');
+ if(kind==='outdent'&&parent.id!==page.rootId)return resolveLayerDrop(page,nodeId,parent.id,'after');
+ return null;
+}

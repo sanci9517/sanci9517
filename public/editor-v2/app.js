@@ -1,7 +1,7 @@
 import {VIEWPORT_WIDTHS,MIN_PREVIEW_WIDTH,MAX_PREVIEW_WIDTH,deviceForViewportWidth,normalizePreviewWidth,normalizeViewportWidths} from './core/viewport-width.js?v=20261203-editor-save-workspace-v1';
 import {hasContentProfile} from './core/content-profiles.js?v=20261203-editor-pro-authoring-v1';
 import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './core/schema.js?v=20261203-editor-pro-authoring-v1';
-import {layerDropIntent,resolveLayerDrop} from './core/layer-drop.js?v=20261205-layer-drop-v2';
+import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261205-layer-drop-v3';
 import {instantiateEditorTemplate,listEditorTemplates,filterEditorTemplates} from './core/editor-templates.js?v=20261203-editor-pro-authoring-v1';
 import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261203-editor-pro-authoring-v1';
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
@@ -19,7 +19,7 @@ import {renderSchedulePreview} from './core/schedule-preview.js?v=20261203-edito
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js';
 import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261203-editor-pro-authoring-v1';
 import {renderPropertyInput} from './ui/property-controls.js?v=20261203-editor-pro-authoring-v1';
-import {renderSelectionBreadcrumb} from './ui/selection-breadcrumb.js?v=20261203-editor-pro-authoring-v1';
+import {renderSelectionBreadcrumb,selectionBreadcrumbModel} from './ui/selection-breadcrumb.js?v=20261203-editor-pro-authoring-v1';
 import {mountCommandPalette} from './ui/command-palette.js?v=20261201-edt039-command-palette-v1';
 import {getInspectorValueContract,normalizeInspectorValue} from './core/property-values.js?v=20261203-editor-pro-authoring-v1';
 import {describeResponsiveOrigin} from './ui/responsive-origin.js?v=20261203-editor-components-responsive-v2';
@@ -883,13 +883,14 @@ function queueAccountLayerTreeWrite(preferredPageId=null){
  clearTimeout(accountLayerTreeTimer);
  accountLayerTreeTimer=setTimeout(()=>{
   const layerTreeByPage=accountLayerTreeSnapshot(preferredPageId),ownerUserId=paletteFavoritesUserId;if(!ownerUserId)return;
-  const body=JSON.stringify({ownerUserId,layerTreeByPage,baseRevisions:{layerTreeByPage:accountPreferenceRevisions.layerTreeByPage}});
-  if(new TextEncoder().encode(body).byteLength>7600){const status=$('#elementPaletteStatus');if(status)status.textContent='A rétegfa túl nagy a fiókszinkronhoz; a beállítás ezen az eszközön marad.';return}
   accountPreferenceWrite=accountPreferenceWrite.catch(()=>{}).then(async()=>{
-   if(accountPreferenceConflicts.has('layerTreeByPage'))return;
+   if(accountPreferenceConflicts.has('layerTreeByPage')||paletteFavoritesUserId!==ownerUserId)return;
+   // Read the revision when the serialized request starts, not at debounce time.
+   const body=JSON.stringify({ownerUserId,layerTreeByPage,baseRevisions:{layerTreeByPage:accountPreferenceRevisions.layerTreeByPage}});
+   if(new TextEncoder().encode(body).byteLength>7600){const status=$('#elementPaletteStatus');if(status)status.textContent='A rétegfa túl nagy a fiókszinkronhoz; a beállítás ezen az eszközön marad.';return}
    const saved=await api('/api/admin/editor/preferences',{method:'PUT',body});
-   if(Number.isSafeInteger(saved?.data?.revisions?.layerTreeByPage))accountPreferenceRevisions.layerTreeByPage=saved.data.revisions.layerTreeByPage;
    if(paletteFavoritesUserId!==ownerUserId)return;
+   if(Number.isSafeInteger(saved?.data?.revisions?.layerTreeByPage))accountPreferenceRevisions.layerTreeByPage=saved.data.revisions.layerTreeByPage;
    const status=$('#elementPaletteStatus');if(status)status.textContent='A rétegfa kibontott állapota a fiókodhoz szinkronizálva.';
   }).catch(error=>{
    if(error?.code==='PREFERENCES_OWNER_CHANGED'){
@@ -1048,7 +1049,7 @@ function handleMobilePointerMove(event){if(event.pointerType!=='touch'||!mobileT
 function handleMobilePointerUp(id,event){if(event.pointerType!=='touch')return;clearTimeout(mobileTouch.timer);mobileTouch.timer=null;if(mobileTouch.active&&mobileTouch.downId===id){event.preventDefault();if(!mobileTouch.longPressTriggered)toggleMobileSelection(id);mobileTouch.longPressTriggered=false;mobileTouch.suppressClick=true;setTimeout(()=>{mobileTouch.suppressClick=false},300)}}
 function handleMobilePointerCancel(){clearTimeout(mobileTouch.timer);mobileTouch.timer=null}
 function resetMobileMultiSelectForPageChange(){clearTimeout(mobileTouch.timer);mobileTouch.active=false;mobileTouch.timer=null;mobileTouch.downId=null;mobileTouch.snapshot=[];mobileTouch.snapshotPrimary=null;mobileTouch.suppressClick=false;mobileTouch.longPressTriggered=false}
-function renderLayerSelection(id,focusLayerRow=false){if(render()===false)return false;if(focusLayerRow){const row=$('#layersTree')?.querySelector(`.layer-row[data-node-id="${CSS.escape(id)}"]`);if(row){row.focus({preventScroll:true});row.scrollIntoView({block:'nearest'})}}return true}
+function renderLayerSelection(id,focusLayerRow=false){if(render()===false)return false;if(focusLayerRow)focusVisibleLayer($('#layersTree'),page(),id);return true}
 function selectNodeInteraction(id,event,options={}){if(mobileTouch.suppressClick&&event?.pointerType!=='touch'){mobileTouch.suppressClick=false;return false}if(!prepareSelectionChange())return false;const current=page();const target=current?getNode(current,id):null;if(!current||!target)return;const rootId=current.rootId;if(id===rootId){layerKeyboardRangeAnchorId=null;setSelection(state,[id]);return renderLayerSelection(id,options.focusLayerRow);}const modifier=Boolean(event?.ctrlKey||event?.metaKey);const shift=Boolean(event?.shiftKey);if(shift){const primaryId=options.anchorId||layerKeyboardRangeAnchorId||state.selection.primaryId;const anchor=primaryId?getNode(current,primaryId):null;if(anchor&&anchor.id!==rootId&&anchor.parentId===target.parentId){const siblings=getChildren(current,target.parentId).map(node=>node.id);const from=siblings.indexOf(anchor.id);const to=siblings.indexOf(target.id);if(from>=0&&to>=0){const start=Math.min(from,to);const end=Math.max(from,to);layerKeyboardRangeAnchorId=anchor.id;setSelection(state,siblings.slice(start,end+1),target.id);return renderLayerSelection(id,options.focusLayerRow);}}layerKeyboardRangeAnchorId=primaryId||null;setSelection(state,[id]);return renderLayerSelection(id,options.focusLayerRow);}if(modifier){const ids=state.selection.ids.includes(id)?state.selection.ids.filter(x=>x!==id):[...state.selection.ids,id];layerKeyboardRangeAnchorId=options.keyboardAnchorId||id;setSelection(state,ids,id);return renderLayerSelection(id,options.focusLayerRow);}layerKeyboardRangeAnchorId=id;setSelection(state,[id]);return renderLayerSelection(id,options.focusLayerRow)}
 function canvasAlignmentCandidates(nodeId){
  const current=page(),node=current?getNode(current,nodeId):null;
@@ -2682,8 +2683,8 @@ function clearHierarchyDrag(){hierarchyDrag.nodeId=null;hierarchyDrag.overId=nul
 function clearMobileHierarchyDrag(){clearTimeout(mobileHierarchyDrag.timer);mobileHierarchyDrag.active=false;mobileHierarchyDrag.timer=null;mobileHierarchyDrag.nodeId=null;mobileHierarchyDrag.overId=null;mobileHierarchyDrag.placement=null;mobileHierarchyDrag.pointerId=null;mobileHierarchyDrag.suppressClick=false;paintLayerDrop(null,null,true);document.querySelectorAll('.layer-row.mobile-dragging,.layer-drag-handle.armed').forEach(el=>el.classList.remove('mobile-dragging','armed'))}
 function isLockedParent(current,node){let ancestorId=node?.parentId;while(ancestorId){const ancestor=getNode(current,ancestorId);if(!ancestor)return false;if(ancestor.locked)return true;ancestorId=ancestor.parentId}return false}
 function isNodeEffectivelyLocked(current,node){return Boolean(node?.locked||isLockedParent(current,node))}
-function getLayerMoveAction(current,nodeId,kind){const node=current&&getNode(current,nodeId);if(!node||node.id===current.rootId||isNodeEffectivelyLocked(current,node)||!node.parentId)return null;const parent=getNode(current,node.parentId);if(!parent||isNodeEffectivelyLocked(current,parent))return null;const siblings=getChildren(current,parent.id).map(child=>child.id);const index=siblings.indexOf(node.id);if(index<0)return null;if(kind==='up'&&index>0)return{type:'hierarchy.reorder',payload:{nodeId,index:index-1}};if(kind==='down'&&index<siblings.length-1)return{type:'hierarchy.reorder',payload:{nodeId,index:index+1}};if(kind==='indent'&&index>0){const previous=getNode(current,siblings[index-1]);if(previous&&!isNodeEffectivelyLocked(current,previous)&&canContain(previous,node.type))return{type:'hierarchy.reparent',payload:{nodeId,parentId:previous.id,index:getChildren(current,previous.id).length}}}if(kind==='outdent'&&parent.parentId){const grandparent=getNode(current,parent.parentId);const grandparentChildren=grandparent?getChildren(current,grandparent.id).map(child=>child.id):[];const parentIndex=grandparentChildren.indexOf(parent.id);if(grandparent&&!isNodeEffectivelyLocked(current,grandparent)&&canContain(grandparent,node.type)&&parentIndex>=0)return{type:'hierarchy.reparent',payload:{nodeId,parentId:grandparent.id,index:parentIndex+1}}}return null}
-function moveSelectedLayer(kind,{restoreFocus=false}={}){const current=page(),nodeId=state?.selection?.ids?.length===1?state.selection.primaryId:null,action=nodeId&&current?getLayerMoveAction(current,nodeId,kind):null;if(!action)return false;const moved=command(action.type,action.payload);if(moved){setStatus('Rétegsorrend frissítve — mentés szükséges');if(restoreFocus){const row=$(`#layersTree .layer-row[data-node-id="${CSS.escape(nodeId)}"]`);row?.focus({preventScroll:true});row?.scrollIntoView({block:'nearest'})}}return moved}
+function getLayerMoveAction(current,nodeId,kind){return resolveLayerMove(current,nodeId,kind)}
+function moveSelectedLayer(kind,{restoreFocus=false}={}){const current=page(),nodeId=state?.selection?.ids?.length===1?state.selection.primaryId:null,action=nodeId&&current?getLayerMoveAction(current,nodeId,kind):null;if(!action)return false;const moved=command(action.type,action.payload);if(moved){setStatus('Rétegsorrend frissítve — mentés szükséges');if(restoreFocus)focusVisibleLayer($('#layersTree'),page(),nodeId)}return moved}
 function getPointerLayerDrop(current,sourceId,targetId,event,row){
   const placement=layerDropIntent(current,sourceId,targetId,event.clientY,row.getBoundingClientRect());
   return {placement,action:resolveLayerDrop(current,sourceId,targetId,placement)};
@@ -2804,6 +2805,61 @@ function beginLayerRename(id){
   input.select();
   return true;
 }
+// Keep roving focus on an exposed treeitem, independently of Page Model selection.
+function visibleLayerRows(root){return root?[...root.querySelectorAll('.layer-row')].filter(row=>!row.closest('.layer-children[hidden]')):[]}
+function setLayerTabStop(root,row){for(const item of root.querySelectorAll('.layer-row'))item.tabIndex=item===row?0:-1}
+function layerSelectionPath(current,id){return selectionBreadcrumbModel(current,{ids:id?[id]:[],primaryId:id}).items}
+function visibleLayerRow(root,current,id,{rows=visibleLayerRows(root),fallback=true}={}){
+  const byId=new Map(rows.map(row=>[row.dataset.nodeId,row]));
+  if(byId.has(id))return byId.get(id);
+  for(const item of layerSelectionPath(current,id).reverse())if(byId.has(item.id))return byId.get(item.id);
+  return fallback?rows[0]:null;
+}
+function focusVisibleLayer(root,current,id){
+  if(!root||!current)return;
+  const row=visibleLayerRow(root,current,id);
+  if(row){setLayerTabStop(root,row);row.focus({preventScroll:true});row.scrollIntoView({block:'nearest'})}
+  else $('#leftPanelLayers .layers-tools > input')?.focus({preventScroll:true});
+}
+function layerTreeTopBranches(current){return getChildren(current,current.rootId).filter(node=>getChildren(current,node.id).length>0)}
+function changeLayerTreeView(kind){
+  if(!flushLayerRename())return;
+  const current=page(),root=$('#layersTree'),search=$('#leftPanelLayers .layers-tools > input');
+  if(!current||!root)return;
+  const id=state.selection.primaryId,collapsed=collapsedLayerNodesByPage.get(current.id)||new Set(),next=new Set(collapsed);
+  if(kind==='reveal'){
+    const path=layerSelectionPath(current,id);if(!path.length)return;
+    for(const item of path.slice(0,-1))next.delete(item.id);
+    if(search)search.value='';
+  }else{
+    if(normalizePaletteSearch(search?.value))return;
+    if(kind==='expand')next.clear();
+    else if(kind==='collapse'){
+      next.delete(current.rootId);
+      for(const node of layerTreeTopBranches(current))next.add(node.id);
+      const otherTotal=[...collapsedLayerNodesByPage].reduce((count,[pageId,ids])=>count+(pageId===current.id?0:ids.size),0);
+      if(otherTotal+next.size>MAX_ACCOUNT_COLLAPSED_LAYER_NODES){
+        const status=$('#layerTreeViewStatus');if(status)status.textContent='Legfeljebb 96 összecsukott réteg menthető. Nyiss ki más ágakat előbb.';return;
+      }
+    }else return;
+  }
+  if(next.size!==collapsed.size||[...next].some(nodeId=>!collapsed.has(nodeId))){
+    collapsedLayerNodesByPage.set(current.id,next);touchedLayerTreePages.add(current.id);queueAccountLayerTreeWrite(current.id);
+  }
+  renderLayers({focusId:id||current.rootId});
+}
+function mountLayerTreeViewControls(root){
+  if($('#layerTreeViewControls'))return;
+  const tools=$('#leftPanelLayers .layers-tools');if(!tools)return;
+  const group=document.createElement('div');group.id='layerTreeViewControls';group.className='layer-tree-view-controls';
+  group.setAttribute('role','group');group.setAttribute('aria-label','Rétegfa nézete');
+  for(const [id,label,kind] of [['revealSelectedLayer','Kijelölt megkeresése','reveal'],['expandAllLayers','Mind kinyit','expand'],['collapseTopLayers','Fő ágak összecsukása','collapse']]){
+    const button=document.createElement('button');button.type='button';button.id=id;button.textContent=label;button.setAttribute('aria-controls',root.id);
+    button.addEventListener('click',()=>changeLayerTreeView(kind));group.append(button);
+  }
+  const status=document.createElement('p');status.id='layerTreeViewStatus';status.className='element-palette-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+  group.append(status);tools.after(group);
+}
 function renderLayers({focusId=null}={}){
   if(!flushLayerRename())return;
   $('#leftPanelLayers')?.querySelector('[data-validation-kind="publication"][data-recovery-kind="unsupported-node"]')?.remove();
@@ -2843,8 +2899,11 @@ function renderLayers({focusId=null}={}){
   const searchStatus=$('#layerSearchStatus');
   if(searchStatus){searchStatus.hidden=!searching;searchStatus.textContent=searching?(matchingIds.size?`${matchingIds.size} találat — a szülőrétegekkel együtt.`:'Nincs egyező réteg.'):''}
   const childrenFor=id=>getChildren(current,id).filter(child=>!searching||visibleIds.has(child.id));
-  const focusableId=(!searching||visibleIds.has(state.selection.primaryId))?state.selection.primaryId:(matchingIds.values().next().value||current.rootId);
-  root.replaceChildren();
+  mountLayerTreeViewControls(root);
+  const oldActive=root.dataset.pageId===current.id&&root.contains(document.activeElement)?document.activeElement:null;
+  const oldId=oldActive?.dataset.nodeId;
+  const oldControl=['layer-rename','layer-visibility-toggle','layer-lock-toggle','layer-duplicate'].find(name=>oldActive?.classList.contains(name));
+  root.replaceChildren();root.dataset.pageId=current.id;
   const collapsedLayerNodes=collapsedLayerNodesByPage.get(current.id)||new Set();
   collapsedLayerNodesByPage.set(current.id,collapsedLayerNodes);
   let pruned=false;
@@ -2865,14 +2924,15 @@ function renderLayers({focusId=null}={}){
     row.dataset.nodeId=id;
     row.draggable=node.id!==current.rootId&&!locked;
     row.className=`layer-row ${state.selection.primaryId===id?'active':''} ${locked?'locked':''} ${inheritedLock?'locked-ancestor':''}`;
-    row.tabIndex=(focusableId||current.rootId)===id?0:-1;
+    row.tabIndex=-1;
+    row.addEventListener('focus',()=>{if(!row.closest('.layer-children[hidden]'))setLayerTabStop(root,row)});
     row.setAttribute('role','treeitem');
     row.setAttribute('aria-level',String(depth+1));
     row.setAttribute('aria-posinset',String(siblingIndex+1));
     row.setAttribute('aria-setsize',String(siblingCount));
     row.setAttribute('aria-selected',String(state.selection.ids.includes(id)));
-    row.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight Home End Shift+ArrowUp Shift+ArrowDown Control+Space Meta+Space Alt+ArrowUp Alt+ArrowDown Delete Backspace');
-    row.setAttribute('aria-description','Fel/le: rétegnavigáció; Home/End: első/utolsó látható réteg; balra: összecsukás vagy szülő; jobbra: kinyitás vagy első gyermek; Shift+fel/le: tartomány kijelölése; Ctrl vagy Command+Space: többes kijelölés; Alt+fel/le: egy kijelölt réteg átrendezése; Delete vagy Backspace: kijelölt elemek törlése; F2: átnevezés. A gyökér és a zárolt elemek nem mozgathatók vagy törölhetők.');
+    row.setAttribute('aria-keyshortcuts','ArrowLeft ArrowRight Home End Shift+ArrowUp Shift+ArrowDown Control+Space Meta+Space Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight Delete Backspace');
+    row.setAttribute('aria-description','Fel/le: rétegnavigáció; Home/End: első/utolsó látható réteg; balra: összecsukás vagy szülő; jobbra: kinyitás vagy első gyermek; Shift+fel/le: tartomány kijelölése; Ctrl vagy Command+Space: többes kijelölés; Alt+fel/le: egy kijelölt réteg átrendezése; Alt+balra/jobbra: kijjebb/beljebb helyezés; Delete vagy Backspace: kijelölt elemek törlése; F2: átnevezés. A gyökér és a zárolt elemek nem mozgathatók vagy törölhetők.');
     row.style.paddingLeft=`${8+depth*14}px`;
     const children=childrenFor(id);
     const collapsed=children.length>0&&!searching&&collapsedLayerNodes.has(id);
@@ -2889,10 +2949,10 @@ function renderLayers({focusId=null}={}){
     }
     row.addEventListener('keydown',event=>{
       if(event.key==='F2'&&node.id!==current.rootId&&!locked){event.preventDefault();event.stopPropagation();beginLayerRename(id)}
-      if(event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&['ArrowUp','ArrowDown'].includes(event.key)){
+      if(event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey&&['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(event.key)){
         event.preventDefault();event.stopPropagation();
         if(state.selection.ids.length!==1||state.selection.primaryId!==id){setStatus('Réteg-átrendezéshez pontosan egy elemet jelölj ki.');return}
-        const moved=moveSelectedLayer(event.key==='ArrowUp'?'up':'down',{restoreFocus:true});
+        const moved=moveSelectedLayer({ArrowUp:'up',ArrowDown:'down',ArrowLeft:'outdent',ArrowRight:'indent'}[event.key],{restoreFocus:true});
         if(!moved)setStatus(locked||node.id===current.rootId?'A gyökér vagy zárolt réteg nem rendezhető át.':'Nincs átrendezhető réteg ebbe az irányba.');
         return;
       }
@@ -3015,7 +3075,22 @@ function renderLayers({focusId=null}={}){
     return entry;
   };
   if(!searching||visibleIds.has(current.rootId))walk(current.rootId,0,0,1);
-  if(focusId){const focused=root.querySelector(`.layer-row[data-node-id="${CSS.escape(focusId)}"]`);focused?.focus({preventScroll:true});focused?.scrollIntoView({block:'nearest'})}
+  const rows=visibleLayerRows(root),primaryId=state.selection.primaryId,selected=rows.find(row=>row.dataset.nodeId===primaryId);
+  const preferred=focusId||oldId;
+  const tabStop=preferred?visibleLayerRow(root,current,preferred,{rows}):selected||
+    (searching?rows.find(row=>matchingIds.has(row.dataset.nodeId)):visibleLayerRow(root,current,primaryId,{rows}))||rows[0];
+  setLayerTabStop(root,tabStop);
+  if(focusId||oldId){
+    const control=!focusId&&oldControl&&tabStop?.dataset.nodeId===oldId?tabStop.parentElement.querySelector(`.${oldControl}`):null;
+    if(control&&!control.disabled)control.focus({preventScroll:true});
+    else if(tabStop){tabStop.focus({preventScroll:true});tabStop.scrollIntoView({block:'nearest'})}
+    else searchInput?.focus({preventScroll:true});
+  }
+  const reveal=$('#revealSelectedLayer'),expand=$('#expandAllLayers'),collapse=$('#collapseTopLayers'),viewStatus=$('#layerTreeViewStatus');
+  if(reveal)reveal.disabled=!primaryId||!getNode(current,primaryId);
+  if(expand)expand.disabled=searching||collapsedLayerNodes.size===0;
+  if(collapse)collapse.disabled=searching||(!collapsedLayerNodes.has(current.rootId)&&layerTreeTopBranches(current).every(node=>collapsedLayerNodes.has(node.id)));
+  if(viewStatus)viewStatus.textContent=primaryId&&!selected?'A kijelölt réteg rejtve van a rétegfában.':'';
 }
 function toggleLayerCollapsed(nodeId){
   const current=page(),node=current&&getNode(current,nodeId),children=current&&node?getChildren(current,nodeId):[];

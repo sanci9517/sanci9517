@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {createDocument, getPage} from '../core/schema.js';
 import {execute} from '../core/commands.js';
 import {createEditorState} from '../core/state.js';
-import {layerDropIntent,resolveLayerDrop} from '../core/layer-drop.js';
+import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from '../core/layer-drop.js';
 
 function setup(){
  const state=createEditorState(createDocument()),p=()=>getPage(state.document),root=p().rootId;
@@ -97,4 +97,37 @@ test('malformed subtree and child-list relationships never advertise a cross-par
   const doc=structuredClone(p());corrupt(doc);
   assert.equal(resolveLayerDrop(doc,left,right,'inside'),null);
  }
+});
+
+test('keyboard and Inspector moves share reparent validation and reversible history',()=>{
+ const {p,state,root,left,right,inner,b,c}=setup();
+ assert.equal(resolveLayerMove(p(),root,'down'),null);
+ assert.equal(resolveLayerMove(p(),b,'up'),null);
+ assert.equal(resolveLayerMove(p(),c,'indent'),null,'a text leaf cannot contain another layer');
+ assert.deepEqual(resolveLayerMove(p(),right,'indent'),resolveLayerDrop(p(),right,left,'inside'));
+ execute(state,resolveLayerMove(p(),right,'indent'));
+ assert.equal(p().nodes[right].parentId,left);
+ execute(state,resolveLayerMove(p(),right,'outdent'));
+ assert.deepEqual(p().nodes[root].children,[left,right]);
+ execute(state,{type:'history.undo'});assert.equal(p().nodes[right].parentId,left);
+ execute(state,{type:'history.redo'});assert.equal(p().nodes[right].parentId,root);
+ p().nodes[left].locked=true;
+ assert.equal(resolveLayerMove(p(),right,'indent'),null);
+ assert.deepEqual(resolveLayerMove(p(),right,'up'),{type:'hierarchy.reorder',payload:{nodeId:right,index:0}});
+ p().nodes[inner].locked=true;
+ assert.equal(resolveLayerMove(p(),inner,'outdent'),null);
+});
+test('indent refuses a subtree whose deepest child would exceed the hierarchy cap',()=>{
+ const {p,state,right}=setup();
+ let parent=right;
+ for(let depth=2;depth<=125;depth++){
+  execute(state,{type:'element.add',payload:{type:'container',parentId:parent}});
+  parent=state.selection.primaryId;
+ }
+ const add=parentId=>{execute(state,{type:'element.add',payload:{type:'container',parentId}});return state.selection.primaryId};
+ add(parent);const source=add(parent),child=add(source),leaf=add(child);
+ assert.equal(p().nodes[leaf].parentId,child);
+ assert.equal(resolveLayerMove(p(),source,'indent'),null);
+ assert.equal(resolveLayerMove(p(),source,'outdent')?.payload.parentId,p().nodes[parent].parentId);
+ assert.equal(p().nodes[source].parentId,parent);
 });

@@ -41,7 +41,7 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const editorEntryVersion='20261203-editor-pro-authoring-v1';
   const editorScriptVersion='20261203-editor-pro-authoring-v1';
   const editorAppToken='20261203-editor-pro-authoring-v1';
-  const editorDocumentAppToken='20261203-integrations-admin-center-v1-layer-drop-v2';
+  const editorDocumentAppToken='20261203-integrations-admin-center-v1-layer-drop-v3';
   const formInspectorVersion='20261202-editor-advanced-v1';
   const authoredContentVersion='20261203-editor-pro-authoring-v1';
   const authoredContentSourceVersion='20261203-integrations-tiktok-player-v1';
@@ -160,7 +160,7 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const domIdVersion='20261125-d06-authored-carousel-slide-semantics-v1';
   const editorEntryVersion='20261203-editor-pro-authoring-v1';
   const editorScriptVersion='20261203-editor-pro-authoring-v1';
-  const editorAppToken='20261203-integrations-admin-center-v1-layer-drop-v2';
+  const editorAppToken='20261203-integrations-admin-center-v1-layer-drop-v3';
   const mediaPlaybackVersion='20261203-editor-components-responsive-v2';
   const publicRendererVersion='20261203-integrations-tiktok-player-v1';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionCssVersion}`));
@@ -221,7 +221,7 @@ test('save recovery, account viewport, mobile workspace and motion share the exa
   readFile(resolve(root,'../assets/page-renderer.js'),'utf8'),readFile(resolve(root,'core/commands.js'),'utf8')
  ]);
  const unchangedToken='20261203-editor-save-workspace-v1';
- assert.ok(html.includes('app.js?v=20261203-integrations-admin-center-v1-layer-drop-v2'),'Editor app cache key includes the layer drop update');
+ assert.ok(html.includes('app.js?v=20261203-integrations-admin-center-v1-layer-drop-v3'),'Editor app cache key includes the layer drop update');
  for(const asset of ['editor-motion.css','element-content.css','component-library.css'])assert.ok(html.includes(asset+'?v='+token),asset);
  for(const asset of ['ui/shell.js','mobile-workspace.css'])assert.ok(html.includes(asset+'?v='+unchangedToken),asset);
  for(const asset of ['persistence-recovery.js','viewport-width.js','node-clipboard.js'])assert.ok(app.includes(asset+'?v='+unchangedToken),asset);
@@ -257,7 +257,7 @@ test('professional authoring modules share the closed cache graph',async()=>{
 test('layer-drop UI, stylesheet and shared planner ship under the same cache contract',async()=>{
  const root=resolve(import.meta.dirname,'../public/editor-v2');
  const [html,app,css]=await Promise.all(['index.html','app.js','editor-layer-drop.css'].map(file=>readFile(resolve(root,file),'utf8')));
- assert.ok(html.includes('editor-layer-drop.css?v=20261204-layer-drop-v1'));
- assert.ok(app.includes('core/layer-drop.js?v=20261205-layer-drop-v2'));
+ assert.ok(html.includes('editor-layer-drop.css?v=20261205-layer-drop-v3'));
+ assert.ok(app.includes('core/layer-drop.js?v=20261205-layer-drop-v3'));
  for(const placement of ['before','inside','after'])assert.ok(css.includes('data-layer-drop="'+placement+'"'));
 });

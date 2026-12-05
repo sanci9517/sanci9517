@@ -27,11 +27,13 @@ function treePage(id,name,{deep=0}={}){
   return {page,section,leaf,empty,deepest:parent,deep};
 }
 
-function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0}={}){
+function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDeep=0,holdFirstLayerWrite=false}={}){
   const first=treePage('page_first','Első oldal',{deep});
   const second=treePage('page_second','Második oldal',{deep:secondDeep});
   const document=createDocument(first.page);document.pages[second.page.id]=second.page;
   const draft=structuredClone(document),published=structuredClone(document),saveWrites=[];
+  const layerWrites=[];let releaseFirstLayerWrite;
+  const firstLayerWriteGate=new Promise(resolve=>{releaseFirstLayerWrite=resolve});
   const preferences=new Map(Object.entries(seedPreferences).map(([userId,value])=>[userId,structuredClone(value)]));
   const getUser=req=>{const match=String(req.headers.cookie||'').match(/(?:^|;\s*)test_user=([^;]+)/);return decodeURIComponent(match?.[1]||'user-a')};
   const defaults=()=>({version:1,paletteFavoriteTypes:[],workspace:null,layerTreeByPage:{},revisions:{paletteFavoriteTypes:0,workspace:0,layerTreeByPage:0}});
@@ -47,6 +49,8 @@ function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDee
         let body='';for await(const chunk of req)body+=chunk;const patch=JSON.parse(body);
         if(patch.ownerUserId!==user)return json({ok:false,error:{code:'PREFERENCES_OWNER_CHANGED'}},409);
         if(Object.hasOwn(patch,'layerTreeByPage')){
+          layerWrites.push(structuredClone(patch));
+          if(holdFirstLayerWrite&&layerWrites.length===1)await firstLayerWriteGate;
           if(failLayerWrites)return json({ok:false,error:{code:'PREFERENCES_UNAVAILABLE'}},503);
           if(patch.baseRevisions?.layerTreeByPage!==current.revisions.layerTreeByPage)return json({ok:false,error:{code:'PREFERENCES_CONFLICT'},data:structuredClone(current)},409);
           current.layerTreeByPage=structuredClone(patch.layerTreeByPage);current.revisions.layerTreeByPage++;
@@ -71,7 +75,7 @@ function startServer({failLayerWrites=false,seedPreferences={},deep=36,secondDee
     try{res.setHeader('content-type',mime[extname(file)]||'application/octet-stream');res.end(await readFile(file))}
     catch{return res.writeHead(404).end()}
   });
-  return {server,first,second,preferences,getPreferences,saveWrites};
+  return {server,first,second,preferences,getPreferences,saveWrites,layerWrites,releaseFirstLayerWrite};
 }
 
 async function openPage(t,fixture,pageId,userId='user-a'){
@@ -154,6 +158,9 @@ test('layer-tree account persistence enforces its bounded collapsed-node prefere
   await page.keyboard.press('ArrowLeft');
   assert.equal(await page.locator(`.layer-row[data-node-id="${next.id}"]`).getAttribute('aria-expanded'),'true','the 97th keyboard collapse stays expanded instead of creating a preference payload rejected by the server');
   await page.waitForFunction(()=>document.querySelector('#elementPaletteStatus')?.textContent?.includes('Legfeljebb 96'));
+  await page.getByRole('button',{name:'Fő ágak összecsukása'}).click();
+  assert.equal(await page.locator(`.layer-row[data-node-id="${next.id}"]`).getAttribute('aria-expanded'),'true','bulk collapse must reject an over-budget change atomically');
+  assert.match(await page.locator('#layerTreeViewStatus').textContent(),/Legfeljebb 96/);
   await until(()=>Object.values(fixture.getPreferences('user-a').layerTreeByPage).reduce((total,ids)=>total+ids.length,0)===96,'the bounded account preference should store all allowed collapsed nodes');
   assert.deepEqual(fixture.saveWrites,[],'the preference limit never routes through Page Model save or publish');
   assert.deepEqual(errors,[]);
@@ -200,4 +207,72 @@ test('layer search finds unaccented names and types through collapsed ancestors 
   assert.deepEqual(fixture.getPreferences('user-a').layerTreeByPage,before.layerTreeByPage,'search expansion does not write preferences');
   assert.equal(fixture.getPreferences('user-a').revisions.layerTreeByPage,before.revisions.layerTreeByPage);
   assert.deepEqual(fixture.saveWrites,[],'search and selection do not save or publish');assert.deepEqual(errors,[]);
+});
+
+test('hidden selection keeps one visible tree tab stop and can be revealed without model changes',async t=>{
+  const fixture=startServer({deep:2});
+  const preferences=fixture.getPreferences('user-a');
+  const sectionId=fixture.first.section.id,leafId=fixture.first.leaf.id,otherId=fixture.second.section.id;
+  preferences.layerTreeByPage={page_first:[sectionId],page_second:[otherId]};preferences.revisions.layerTreeByPage=1;
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  const {page,errors}=await openPage(t,fixture,fixture.first.page.id);
+  const row=id=>page.locator(`.layer-row[data-node-id="${id}"]`),section=row(sectionId),leaf=row(leafId);
+  const search=page.getByRole('searchbox',{name:'Réteg keresése név vagy típus alapján'});
+  const tabStops=()=>page.locator('#layersTree .layer-row[tabindex="0"]').evaluateAll(rows=>rows.map(row=>({id:row.dataset.nodeId,hidden:!!row.closest('.layer-children[hidden]')})));
+  const reveal=page.getByRole('button',{name:'Kijelölt megkeresése'}),expand=page.getByRole('button',{name:'Mind kinyit'}),collapse=page.getByRole('button',{name:'Fő ágak összecsukása'});
+  await search.fill('elso oldal szoveg');await leaf.click();await search.press('Escape');
+  assert.equal(await leaf.getAttribute('aria-selected'),'true');assert.equal(await leaf.isVisible(),false);
+  assert.deepEqual(await tabStops(),[{id:sectionId,hidden:false}]);
+  assert.match(await page.locator('#layerTreeViewStatus').textContent(),/rejtve/);
+  await search.fill('nincs ilyen reteg');
+  assert.deepEqual(await tabStops(),[]);assert.equal(await expand.isDisabled(),true);assert.equal(await collapse.isDisabled(),true);
+  await reveal.click();
+  assert.equal(await search.inputValue(),'');assert.equal(await leaf.isVisible(),true);assert.equal(await leaf.evaluate(el=>el===document.activeElement),true);
+  assert.deepEqual(await tabStops(),[{id:leafId,hidden:false}]);
+  await until(()=>!preferences.layerTreeByPage.page_first?.includes(sectionId),'reveal should persist the necessary expansion');
+  await collapse.click();
+  assert.equal(await leaf.getAttribute('aria-selected'),'true');assert.equal(await section.getAttribute('aria-expanded'),'false');
+  assert.deepEqual(await tabStops(),[{id:sectionId,hidden:false}]);assert.equal(await section.evaluate(el=>el===document.activeElement),true);
+  await until(()=>preferences.layerTreeByPage.page_first?.includes(sectionId),'bulk collapse should persist');
+  await expand.click();assert.equal(await leaf.isVisible(),true);assert.equal(await leaf.evaluate(el=>el===document.activeElement),true);
+  await until(()=>preferences.layerTreeByPage.page_first?.length===0,'bulk expand should persist');
+  assert.deepEqual(preferences.layerTreeByPage.page_second,[otherId]);
+  assert.deepEqual(fixture.saveWrites,[]);assert.deepEqual(errors,[]);
+});
+test('Alt left and right move a selected layer across parents and keep visible focus',async t=>{
+  const fixture=startServer({deep:2});
+  fixture.getPreferences('user-a').layerTreeByPage.page_first=[fixture.first.section.id];
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));t.after(()=>new Promise(done=>fixture.server.close(done)));
+  const {page,errors}=await openPage(t,fixture,fixture.first.page.id);
+  const id=fixture.first.empty.id,section=page.locator(`.layer-row[data-node-id="${fixture.first.section.id}"]`),row=page.locator(`.layer-row[data-node-id="${id}"]`);
+  const parent=()=>row.evaluate(node=>node.closest('.layer-entry').parentElement.closest('.layer-entry')?.dataset.nodeId);
+  await row.click();await page.keyboard.press('Alt+ArrowRight');
+  assert.equal(await parent(),fixture.first.section.id);assert.equal(await row.isVisible(),false);
+  assert.equal(await section.evaluate(el=>el===document.activeElement),true);
+  assert.equal(await row.getAttribute('aria-selected'),'true');
+  await page.getByRole('button',{name:'Kijelölt megkeresése'}).click();
+  assert.equal(await row.evaluate(el=>el===document.activeElement),true);
+  await page.keyboard.press('Alt+ArrowLeft');assert.equal(await parent(),fixture.first.page.rootId);
+  assert.equal(await row.getAttribute('aria-selected'),'true');
+  await page.locator('#undo').click();assert.equal(await parent(),fixture.first.section.id);
+  await page.locator('#redo').click();assert.equal(await parent(),fixture.first.page.rootId);
+  assert.deepEqual(fixture.saveWrites,[]);assert.deepEqual(errors,[]);
+});
+test('rapid collapse changes queued behind a slow preference PUT use the latest revision',async t=>{
+  const fixture=startServer({deep:2,holdFirstLayerWrite:true});
+  await new Promise(done=>fixture.server.listen(0,'127.0.0.1',done));
+  t.after(()=>{fixture.releaseFirstLayerWrite();return new Promise(done=>fixture.server.close(done))});
+  const {page,errors}=await openPage(t,fixture,fixture.first.page.id);
+  const section=fixture.first.section,inner=section.children.map(id=>fixture.first.page.nodes[id]).find(node=>node.type===NODE_TYPES.CONTAINER);
+  const caret=id=>page.locator(`.layer-row[data-node-id="${id}"] .layer-caret`);
+  await caret(inner.id).click();
+  await until(()=>fixture.layerWrites.length===1,'first preference PUT did not start');
+  await caret(section.id).click();await delay(400);
+  assert.equal(fixture.layerWrites.length,1,'second write waits behind the first request');
+  fixture.releaseFirstLayerWrite();
+  const preferences=fixture.getPreferences('user-a');
+  await until(()=>preferences.revisions.layerTreeByPage===2,'second write must use the acknowledged first revision');
+  assert.deepEqual(fixture.layerWrites.map(write=>write.baseRevisions.layerTreeByPage),[0,1]);
+  assert.deepEqual(new Set(preferences.layerTreeByPage.page_first),new Set([inner.id,section.id]));
+  assert.deepEqual(fixture.saveWrites,[]);assert.deepEqual(errors,[]);
 });
