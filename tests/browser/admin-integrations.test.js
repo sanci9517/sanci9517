@@ -906,7 +906,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.locator('.unban-request-entry').innerText().then(text => text.includes('<img src=x onerror=alert(1)>')), true);
   await page.getByRole('button', { name: 'Kérelem jóváhagyása' }).click();
   await page.waitForFunction(() => window.__unbanRequestCalls.some(call => call.method === 'PATCH'));
-  assert.deepEqual(await page.evaluate(() => window.__unbanRequestCalls.find(call => call.method === 'PATCH').body), { id: 'request-1', status: 'approved', confirmed: true });
+  assert.deepEqual(await page.evaluate(() => window.__unbanRequestCalls.find(call => call.method === 'PATCH').body), { id: 'request-1', status: 'approved', resolutionText: '', confirmed: true });
   assert.match(dialogs.at(-1), /feloldási kérelmét/u);
   assert.equal(await page.evaluate(() => window.__unbanRequestCalls.find(call => call.method === 'PATCH').origin), await page.evaluate(() => location.origin));
   await page.getByLabel('Kérelmek állapota').selectOption('approved');
@@ -933,7 +933,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.locator('.unban-request-entry').innerText().then(text => text.includes('<img src=x onerror=alert(1)>')), true);
   await page.getByRole('button', { name: 'Kérelem jóváhagyása' }).click();
   await page.waitForFunction(() => window.__unbanRequestCalls.some(call => call.method === 'PATCH'));
-  assert.deepEqual(await page.evaluate(() => window.__unbanRequestCalls.find(call => call.method === 'PATCH').body), { id: 'request-1', status: 'approved', confirmed: true });
+  assert.deepEqual(await page.evaluate(() => window.__unbanRequestCalls.find(call => call.method === 'PATCH').body), { id: 'request-1', status: 'approved', resolutionText: '', confirmed: true });
   assert.match(dialogs.at(-1), /feloldási kérelmét/u);
   assert.equal(await page.evaluate(() => window.__unbanRequestCalls.find(call => call.method === 'PATCH').origin), await page.evaluate(() => location.origin));
   await page.getByLabel('Kérelmek állapota').selectOption('approved');
