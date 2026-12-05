@@ -161,11 +161,11 @@ test("the integrations admin center scopes actions, status and provider errors w
   const moduleTabs = page.locator(".twitch-module-tabs [role=tab]");
   assert.equal(await moduleTabs.count(), 11, "Twitch capabilities are organized in focused admin modules");
   assert.equal(await page.locator("#twitch-module-overview-tab").getAttribute("aria-selected"), "true");
+  assert.equal(await page.getByRole("link", { name: "Twitch Management megnyitása" }).getAttribute("href"), "/admin/twitch", "the shared Integrations center links to the dedicated Twitch workspace");
   await page.locator("#twitch-module-schedule-tab").click();
   assert.equal(new URL(page.url()).hash, "#twitch-schedule", "a module tab can be bookmarked directly");
   assert.equal(await page.locator("#twitch-tab").getAttribute("aria-selected"), "true");
   assert.equal(await page.locator("#twitch-panel").isVisible(), true);
-  assert.equal(await page.getByRole("link", { name: "Twitch Management megnyitása" }).getAttribute("href"), "/admin/twitch", "the shared Integrations center links to the dedicated Twitch workspace");
   assert.equal(await page.locator("#youtube-panel").isVisible(), false);
   await page.locator("#twitch-tab").focus();
   await page.keyboard.press("ArrowRight");
@@ -282,10 +282,10 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.match(await page.locator(".poll-status").innerText(), /nem igazolható/u);
   await page.getByRole("button", { name: "Twitch-szavazások frissítése" }).click();
   await page.getByText(/Twitch-szavazás betöltve/u).waitFor();
+  await page.locator("#twitch-module-schedule-tab").click();
   await page.getByRole("button", { name: "További Twitch-menetrend betöltése" }).waitFor();
   await page.getByText(/teljes heti ismétlődő sorozatra hat/u).waitFor();
   const futureTime = await page.evaluate(() => { const date = new Date(Date.now() + 48 * 60 * 60 * 1000); return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16); });
-  await page.locator("#twitch-module-schedule-tab").click();
   await page.getByRole("textbox", { name: "Menetrend kezdési időpontja" }).fill(futureTime);
   await page.getByRole("textbox", { name: "Menetrend adáscíme" }).fill("Következő stream");
   await page.getByRole("searchbox", { name: "Menetrend kategóriakeresés" }).fill("Just Chatting");
@@ -588,6 +588,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByText("A Twitch-adatkérés nem sikerült.").waitFor();
   assert.equal(await page.locator(".twitch-insights .insight-video").count(), 0, "a failed refresh clears old VOD and clip rows instead of presenting stale rows as new data");
 
+  await page.locator("#twitch-module-overview-tab").click();
   await page.getByRole("button", { name: "Kapcsolat ellenőrzése" }).click();
   await page.getByText("Twitch: az ellenőrzés nem sikerült. A kapcsolat ettől nem lett automatikusan leválasztva.").waitFor();
   assert.equal((await page.evaluate(() => window.__integrationCalls.find(call => call.method === "POST")?.origin)), await page.evaluate(() => location.origin));
