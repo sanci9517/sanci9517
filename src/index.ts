@@ -119,7 +119,7 @@ export default {
     if (pathname === "/api/public/schedule") return publicScheduleRoute(request, env, siteId);
     if (pathname === "/api/integrations/twitch/diagnostic") return twitchConfigDiagnosticRoute(request, env);
     if (pathname === "/api/integrations") return integrationsOverviewRoute(request, env);
-    const integrationRoute = pathname.match(/^\/api\/integrations\/(twitch|youtube|tiktok)\/(connect|callback|connection|validation|disconnect|insights|broadcast|categories|markers|commercial|ads|clips|vod-clips|schedule|schedule-vacation|polls|predictions|channel-points|chat-settings|chatters|chat-message|chat-announcement|moderation-bans|moderation-controls|moderation-blocked-terms|unban-requests|channel-roles)$/);
+    const integrationRoute = pathname.match(/^\/api\/integrations\/(twitch|youtube|tiktok)\/(connect|callback|connection|validation|disconnect|insights|broadcast|categories|markers|commercial|ads|clips|vod-clips|schedule|schedule-vacation|polls|predictions|channel-points|chat-settings|chatters|chat-message|chat-announcement|moderation-bans|moderation-controls|moderation-blocked-terms|unban-requests|channel-roles|eventsub)$/);
     if (integrationRoute) return socialProviderRoute(request, env, integrationRoute[1], integrationRoute[2]);
     if (pathname === "/api/public/pages") return publicPagesRoute(request, env, siteId);
     if (pathname === "/api/public/navigation") return publicNavigationRoute(env, siteId);

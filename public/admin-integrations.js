@@ -162,6 +162,7 @@
       renderTwitchPredictions(card, granted.includes("channel:manage:predictions"));
       renderTwitchChannelPoints(card, granted.includes("channel:read:redemptions") || granted.includes("channel:manage:redemptions"), granted.includes("channel:manage:redemptions"));
       renderTwitchInsights(card, granted.includes("clips:edit"), granted.includes("channel:manage:clips"));
+      renderTwitchEventSub(card);
     }
     if (provider === "twitch") renderTwitchManagementTabs(card, granted);
     return card;
@@ -171,7 +172,7 @@
     twitchModuleNavigationController?.abort();
     twitchModuleNavigationController = new AbortController();
     const movable = new Map();
-    for (const selector of [".account", ".scopes", ".card-actions", ".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-chat-announcement", ".twitch-moderation", ".twitch-moderation-controls", ".twitch-blocked-terms", ".twitch-unban-requests", ".twitch-channel-roles", ".twitch-broadcast", ".twitch-commercial", ".twitch-ads", ".twitch-schedule", ".twitch-polls", ".twitch-predictions", ".twitch-channel-points", ".twitch-insights"]) {
+    for (const selector of [".account", ".scopes", ".card-actions", ".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-chat-announcement", ".twitch-moderation", ".twitch-moderation-controls", ".twitch-blocked-terms", ".twitch-unban-requests", ".twitch-channel-roles", ".twitch-broadcast", ".twitch-commercial", ".twitch-ads", ".twitch-schedule", ".twitch-polls", ".twitch-predictions", ".twitch-channel-points", ".twitch-insights", ".twitch-eventsub"]) {
       const node = card.querySelector(selector);
       if (node) movable.set(selector, node);
     }
@@ -190,7 +191,7 @@
       { id: "interactions", label: "Interakciók", title: "Szavazások és előrejelzések", selectors: [".twitch-polls", ".twitch-predictions"] },
       { id: "games", label: "Játéktér és sorsolások", title: "Játéktér és nyereményjátékok", state: "open", description: "A közös játék, várólista és sorsolás, valamint a nyereményjátékok még külön platformmodulként fejlesztendők. Csatornafeltételt csak igazolható Twitch-jogosultság alapján szabad alkalmazni." },
       { id: "schedule", label: "Menetrend", title: "Twitch-menetrend", selectors: [".twitch-schedule"] },
-      { id: "events", label: "Overlay és események", title: "Overlay és EventSub", state: "open", description: "EventSub-feliratkozások, hitelesített webhook/WebSocket-feldolgozás és deduplikáció, valamint OBS-riasztások még nincsenek bekötve. Ez a panel nem hoz létre feliratkozást és nem jelez valós idejű kapcsolatot." },
+      { id: "events", label: "Overlay és események", title: "Overlay és EventSub", selectors: [".twitch-eventsub"], state: "open", description: "Az előfizetési lista olvasása elkészült az alkalmazás webhook/conduit előfizetéseire. Új előfizetést még nem hoz létre; a webhook aláírás-ellenőrzés, eseményfeldolgozás, WebSocket transport és OBS-riasztás későbbi fejlesztési pont." },
       { id: "advanced", label: "Haladó és API", title: "Hivatalos Twitch-fejlesztői dokumentáció", state: "info", description: "A Helix-műveletek API-hozzáférést, scope-ot, fiókszerepet, monetizációs jogosultságot vagy fejlesztői/béta-hozzáférést igényelhetnek. A támogatott műveletek csak a fiók tényleges képességeivel jelenhetnek meg." }
     ];
     const controls = [];
@@ -215,7 +216,7 @@
         if (node) panel.append(node);
       }
       if (definition.selectors && definition.description) panel.append(element("p", "card-help", definition.description));
-      if (definition.selectors?.some((selector) => selector.startsWith(".twitch-")) && !panel.querySelector(".twitch-chatters, .twitch-chat-settings, .twitch-chat-message, .twitch-moderation, .twitch-moderation-controls, .twitch-blocked-terms, .twitch-unban-requests, .twitch-channel-roles, .twitch-broadcast, .twitch-commercial, .twitch-ads, .twitch-schedule, .twitch-polls, .twitch-predictions, .twitch-channel-points, .twitch-insights")) {
+      if (definition.selectors?.some((selector) => selector.startsWith(".twitch-")) && !panel.querySelector(".twitch-chatters, .twitch-chat-settings, .twitch-chat-message, .twitch-moderation, .twitch-moderation-controls, .twitch-blocked-terms, .twitch-unban-requests, .twitch-channel-roles, .twitch-broadcast, .twitch-commercial, .twitch-ads, .twitch-schedule, .twitch-polls, .twitch-predictions, .twitch-channel-points, .twitch-insights, .twitch-eventsub")) {
         panel.append(element("p", "twitch-module-notice", "A Twitch-fiók csatlakoztatása és szükséges jogosultságainak jóváhagyása után jelennek meg az elérhető műveletek."));
       }
       if (definition.state) {
@@ -1728,6 +1729,57 @@
       } finally { pending = false; sync(); }
     });
     card.append(section);
+    void load();
+  }
+
+  function renderTwitchEventSub(card) {
+    const section = element("section", "twitch-eventsub");
+    section.setAttribute("aria-labelledby", "twitch-eventsub-title");
+    const heading = element("h3", "", "EventSub-előfizetések állapota"); heading.id = "twitch-eventsub-title";
+    const status = element("p", "eventsub-status", "Az alkalmazás EventSub-előfizetéseinek lekérdezése indul…");
+    status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
+    const list = element("div", "eventsub-list");
+    const reload = element("button", "action", "EventSub-állapot frissítése"); reload.type = "button";
+    const note = element("p", "card-help", "Ez a nézet csak az alkalmazás webhook/conduit előfizetéseit mutatja a csatlakoztatott Twitch-fiókhoz szűrve. Callback URL-t, session-azonosítót és eseményadatot nem jelenít meg. Új feliratkozás, hitelesített webhook-fogadás, WebSocket és OBS-riasztás még nincs bekötve.");
+    section.append(heading, status, list, reload, note); card.append(section);
+    let loading = false, lastRequestedAt = 0, cooldownTimer = 0;
+    function updateReloadButton() {
+      clearTimeout(cooldownTimer);
+      const remaining = Math.max(0, 15_000 - (Date.now() - lastRequestedAt));
+      reload.disabled = loading || remaining > 0;
+      reload.textContent = remaining > 0 ? `EventSub-állapot frissítése (${Math.ceil(remaining / 1000)} mp múlva)` : "EventSub-állapot frissítése";
+      if (!loading && remaining > 0) cooldownTimer = setTimeout(updateReloadButton, remaining + 20);
+    }
+    reload.addEventListener("click", () => { void load(); });
+    async function load() {
+      if (loading || Date.now() - lastRequestedAt < 15_000) return;
+      loading = true; lastRequestedAt = Date.now(); updateReloadButton(); status.textContent = "Az EventSub állapot frissül…";
+      try {
+        const result = await api("/api/integrations/twitch/eventsub");
+        const rows = result?.subscriptions;
+        if (!Array.isArray(rows) || rows.length > 2_000 || Number(result.total) !== rows.length ||
+            !Number.isSafeInteger(Number(result.totalCost)) || Number(result.totalCost) < 0 || typeof result.truncated !== "boolean" ||
+            result.transportScope !== "app_webhook_conduit") throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
+        const allowedStatus = new Set(["enabled", "webhook_callback_verification_pending", "webhook_callback_verification_failed", "notification_failures_exceeded", "authorization_revoked", "moderator_removed", "guest_star_moderator_removed", "user_removed", "chat_user_banned", "version_removed", "beta_maintenance", "websocket_disconnected", "websocket_failed_ping_pong", "websocket_received_inbound_traffic", "websocket_connection_unused", "websocket_internal_error", "websocket_network_timeout", "websocket_network_error", "websocket_failed_to_reconnect", "conduit_deleted"]);
+        for (const item of rows) {
+          if (!item || typeof item !== "object" || typeof item.id !== "string" || !/^[A-Za-z0-9-]{1,80}$/u.test(item.id) ||
+              !allowedStatus.has(item.status) || typeof item.type !== "string" || !/^[a-z][a-z0-9_.]{0,100}$/u.test(item.type) ||
+              typeof item.version !== "string" || !/^\d{1,4}$/u.test(item.version) || !["webhook", "websocket", "conduit"].includes(item.transportMethod) ||
+              !Number.isSafeInteger(Number(item.cost)) || Number(item.cost) < 0 || typeof item.createdAt !== "string" || !Number.isFinite(Date.parse(item.createdAt))) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
+        }
+        list.replaceChildren();
+        for (const item of rows) {
+          const entry = element("article", "eventsub-entry");
+          entry.append(element("strong", "", item.type), element("span", "", `v${item.version} · ${item.transportMethod} · ${item.status}`),
+            element("span", "", `Költség: ${Number(item.cost)} · Létrehozva: ${new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.createdAt))}`));
+          list.append(entry);
+        }
+        status.textContent = result.truncated ? `Az első ${result.total} előfizetés látható; a Twitch oldaljelzője miatt a lista részleges.` : rows.length ? `${rows.length} előfizetés a kapcsolt csatornához (${rows.filter(item => item.status === "enabled").length} aktív).` : "A Twitch alkalmazáshoz nem található EventSub-előfizetés ehhez a csatornához.";
+      } catch (cause) {
+        const message = cause?.message;
+        status.textContent = message === "UNAUTHORIZED" ? "A munkamenet lejárt. Jelentkezz be újra." : message === "TWITCH_EVENTSUB_AUTHORIZATION_FAILED" ? "A Twitch alkalmazáshitelesítése nem sikerült. Ellenőrizd a Twitch API-kapcsolatot." : message === "TWITCH_EVENTSUB_RATE_LIMITED" ? "A Twitch API ideiglenes kéréskorlátot jelzett; próbáld meg később." : "Az EventSub állapota most nem kérdezhető le. Próbáld meg később.";
+      } finally { loading = false; updateReloadButton(); }
+    }
     void load();
   }
 

@@ -22,6 +22,7 @@ import { normalizeTwitchAutoModUpdate, normalizeTwitchWarning, readTwitchAutoMod
 import { mutateTwitchChannelRole, normalizeTwitchChannelRoleCursor, normalizeTwitchChannelRoleMutation, readTwitchChannelRoles, TWITCH_MODERATOR_MANAGE_SCOPE, TWITCH_MODERATOR_READ_SCOPE, TWITCH_VIP_MANAGE_SCOPE, TWITCH_VIP_READ_SCOPE } from "../../core/twitch-channel-roles.ts";
 import { addTwitchBlockedTerm, normalizeTwitchBlockedTerm, normalizeTwitchBlockedTermId, normalizeTwitchBlockedTermsCursor, readTwitchBlockedTerms, removeTwitchBlockedTerm, TWITCH_BLOCKED_TERMS_MANAGE_SCOPE, TWITCH_BLOCKED_TERMS_READ_SCOPE } from "../../core/twitch-moderation-blocked-terms.ts";
 import { normalizeTwitchUnbanRequestCursor, normalizeTwitchUnbanRequestId, normalizeTwitchUnbanResolution, normalizeTwitchUnbanResolutionText, readTwitchUnbanRequests, resolveTwitchUnbanRequest, TWITCH_UNBAN_REQUESTS_MANAGE_SCOPE, TWITCH_UNBAN_REQUESTS_READ_SCOPE, TWITCH_UNBAN_REQUEST_STATUSES } from "../../core/twitch-unban-requests.ts";
+import { readTwitchEventSubSubscriptions } from "../../core/twitch-eventsub.ts";
 import { error, ok } from "../../core/response.ts";
 import type { Env } from "../../types/env.ts";
 
@@ -109,6 +110,29 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       if (cause instanceof Error && cause.message === "INTEGRATION_NOT_CONFIGURED") return error("INTEGRATION_NOT_CONFIGURED", 503);
       if (cause instanceof Error && cause.message === "TWITCH_INTEGRATION_NOT_CONFIGURED") return error("INTEGRATION_NOT_CONFIGURED", 503);
       return error("INTEGRATION_CONNECT_START_FAILED", 503);
+    }
+  }
+  if (action === "eventsub") {
+    if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
+    if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
+    try {
+      const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
+      if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      const connection = await getTwitchConnection(env, access.user.id, siteId);
+      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      return ok(await readTwitchEventSubSubscriptions({
+        TWITCH_CLIENT_ID: env.TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET: env.TWITCH_CLIENT_SECRET,
+        broadcasterId: connection.broadcasterId
+      }));
+    } catch (cause) {
+      const code = cause instanceof Error ? cause.message : "TWITCH_EVENTSUB_UNAVAILABLE";
+      if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (code === "TWITCH_EVENTSUB_INVALID_REQUEST") return error(code, 400);
+      if (code === "TWITCH_EVENTSUB_AUTHORIZATION_FAILED") return error(code, 401);
+      if (code === "TWITCH_EVENTSUB_FORBIDDEN") return error(code, 403);
+      if (code === "TWITCH_EVENTSUB_RATE_LIMITED") return error(code, 429);
+      if (code === "TWITCH_EVENTSUB_INVALID_RESPONSE") return error(code, 502);
+      return error("TWITCH_EVENTSUB_UNAVAILABLE", 502);
     }
   }
   if (action === "callback") {

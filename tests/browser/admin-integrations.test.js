@@ -20,6 +20,7 @@ test("the integrations admin center scopes actions, status and provider errors w
     window.__clipCalls = 0;
     window.__scheduleWrites = [];
     window.__adsCalls = [];
+    window.__eventsubCalls = 0;
     window.__ads = { snoozeCount: 2, snoozeRefreshAt: 1700000100, nextAdAt: 1700000200, duration: 90, lastAdAt: 1700000000, prerollFreeTime: 75 };
     window.__pollWrites = [];
     window.__predictionWrites = [];
@@ -213,6 +214,10 @@ test("the integrations admin center scopes actions, status and provider errors w
           return json({ ok: true, data: { snooze: { snoozeCount: 1, snoozeRefreshAt: 1700000500, nextAdAt: 1700000800 } } });
         }
         return json({ ok: true, data: { schedule: window.__ads } });
+      }
+      if (url.pathname === '/api/integrations/twitch/eventsub' && (init.method || 'GET') === 'GET') {
+        window.__eventsubCalls++;
+        return json({ ok: true, data: { transportScope: 'app_webhook_conduit', total: 1, totalCost: 1, truncated: false, subscriptions: [{ id: 'eventsub-browser-id', type: 'stream.online', version: '1', status: 'enabled', transportMethod: 'webhook', createdAt: '2026-12-05T18:00:00.000Z', cost: 1, batchingEnabled: false }] } });
       }
       if (url.pathname === '/api/integrations/twitch/markers' && init.method === 'POST') {
         if (window.__holdMarker) await new Promise(resolve => { window.__resolveMarker = resolve; });
@@ -960,6 +965,16 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.locator("#twitch-module-chat-tab").click();
   await page.getByText(/chatlista nem bizonyít nézést vagy nézési időt/u).waitFor();
   assert.match(await page.locator("#twitch-module-chat-panel").innerText(), /A kézi kiemelt bejelentés külön, megerősített Helix-művelet; az EventSub és a saját botautomatizálás továbbra is külön fejlesztési pont/u, "unfinished EventSub and bot automation are not presented as implemented");
+  await page.locator("#twitch-module-events-tab").click();
+  await page.getByText("stream.online", { exact: true }).waitFor();
+  assert.equal(await page.locator(".eventsub-entry").count(), 1, "the Twitch EventSub tab displays safe subscription status");
+  assert.match(await page.locator("#twitch-module-events-panel").innerText(), /Új feliratkozás.*még nincs bekötve/u, "status UI does not claim event delivery is implemented");
+  assert.equal(await page.evaluate(() => window.__eventsubCalls), 1, "EventSub status is fetched once and not polled");
+  const eventSubRefresh = page.locator(".twitch-eventsub button");
+  assert.equal(await eventSubRefresh.isDisabled(), true, "the refresh button enforces its cooldown after a provider request");
+  await eventSubRefresh.evaluate(button => button.dispatchEvent(new MouseEvent("click", { bubbles: true })));
+  assert.equal(await page.evaluate(() => window.__eventsubCalls), 1, "even a synthetic click cannot bypass the EventSub request cooldown");
+  assert.equal(await page.locator(".eventsub-entry img").count(), 0, "provider-controlled subscription fields render as text");
   await page.locator("#twitch-module-stream-tab").click();
   await page.locator("#twitch-module-chat-tab").click();
   await page.goBack();

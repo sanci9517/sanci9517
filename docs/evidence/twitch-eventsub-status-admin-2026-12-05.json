@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "task": "INT-011",
+  "plan_item": "77.44.7.D",
+  "slice": "Twitch EventSub application webhook/conduit subscription status in the Admin Overlay and Events tab",
+  "status": "implemented_local_ci_and_production_release_pending",
+  "official_sources": [
+    "https://dev.twitch.tv/docs/api/reference/eventsub",
+    "https://dev.twitch.tv/docs/eventsub/manage-subscriptions/",
+    "https://dev.twitch.tv/docs/authentication/scopes/",
+    "https://developers.cloudflare.com/workers/platform/limits/",
+    "https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/"
+  ],
+  "contract": {
+    "endpoint": "GET https://api.twitch.tv/helix/eventsub/subscriptions",
+    "token": "server-minted Twitch application client-credentials token",
+    "filter": "server-owned broadcaster user_id filter plus exact local condition match",
+    "transports_visible": [
+      "webhook",
+      "conduit"
+    ],
+    "transport_scope": "app_webhook_conduit; user-token WebSocket session subscriptions are intentionally outside this application-token view",
+    "pagination": "opaque cursors; max 20 pages x 100; repeated/malformed cursor fails closed; reports partial results as truncated",
+    "projection": [
+      "subscription id",
+      "status",
+      "event type",
+      "version",
+      "transport method",
+      "created_at",
+      "cost",
+      "batching flag"
+    ],
+    "never_exposed": [
+      "callback URL",
+      "webhook secret",
+      "WebSocket session ID",
+      "raw condition",
+      "OAuth credentials",
+      "provider payload"
+    ],
+    "writes_or_event_delivery": false,
+    "admin_scope": "existing authenticated site-admin gate and active site-owned Twitch connection",
+    "new_oauth_user_scope": false,
+    "new_d1_schema_or_write": false,
+    "r2_operation": false,
+    "third_party_dependency": false,
+    "ui": "existing tabbed Twitch Management Overlay and Events section; safe text rendering, status announcement, manual refresh, 15-second enforced cooldown"
+  },
+  "checks": {
+    "typecheck": "PASS: npm run typecheck -- --pretty false",
+    "twitch_eventsub_tests": "PASS: 4 cases in tests/twitch-eventsub.test.js",
+    "twitch_integrations": "PASS: npm run test:integrations; 176 Node tests and 2 Chromium browser tests",
+    "browser_regression": "PASS: CHROMIUM_PATH=/usr/bin/chromium node --test tests/browser/admin-integrations.test.js tests/browser/sanci-twitch-videos.test.js; 2/2",
+    "admin_javascript_syntax": "PASS: node --check public/admin-integrations.js",
+    "canonical_plan_blob_before_edit": "1b8c494d5321fafd5c022d0b3c7ca1c845cb195c",
+    "canonical_plan_local_blob_before_edit": "1b8c494d5321fafd5c022d0b3c7ca1c845cb195c",
+    "feature_traceability": "PASS: 396/396 source mappings match catalog, contracts and paths",
+    "plan_contract": "PASS: 17/17",
+    "canonical_plan_check": "PASS: 13 master files, one active cursor, 396 mappings; acceptance not certified",
+    "active_point_audit": "PASS: cursor 77.44.7.D remains OPEN / NOT CERTIFIED",
+    "migration_safety_gate": "PASS: deploy:safe runs the gate and does not apply migrations",
+    "wrangler_dry_run": "PASS: Wrangler 4.130.0 read 463 public assets and exited --dry-run; environment emitted EROFS debug-log warning but completed successfully",
+    "exact_sha_github_ci": "PENDING",
+    "production_worker_smoke": "PENDING",
+    "git_diff_check": "PASS: git diff --check"
+  },
+  "production_d1_preflight": {
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "mode": "SELECT-only Cloudflare D1 query API",
+    "queries": [
+      "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name",
+      "SELECT name FROM d1_migrations ORDER BY name",
+      "SELECT COUNT(*) AS count FROM site_twitch_connections"
+    ],
+    "schema_tables_returned": 42,
+    "migration_records_returned": 40,
+    "site_twitch_connections_count": 1,
+    "rows_read": 270,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "migration_required": false
+  },
+  "cloudflare_usage_snapshot": {
+    "worker_plan_last_verified": "free",
+    "workers_requests_today_last_verified": 2079,
+    "workers_free_limit_per_day": 100000,
+    "workers_requests_observed_at_utc": "2026-12-05T17:48:32Z",
+    "build_minutes_limit_reached": false,
+    "build_minutes_refreshed_on_utc": "2026-12-31T23:59:59.999Z",
+    "worker_usage_model": "standard",
+    "worker_usage_model_user_limits": null,
+    "billing_usage_api": "HTTP 403; billing:read is not granted",
+    "note": "Observed counters are snapshots, not future guarantees. This slice adds no D1 writes, migration, R2 operation, paid service, or usage-model change. Standard public-repository GitHub Actions usage is included at no charge under repository rules."
+  },
+  "current_worker_before_release": {
+    "deployment_id": "174f4489-8785-4eec-817f-bc7c67651b77",
+    "version_id": "dfda3e80-b19c-4a57-b92b-c321a6602974",
+    "traffic_percent": 100,
+    "deployed_at_utc": "2026-12-05T18:37:52.943274Z"
+  },
+  "source_sha256": {
+    "src/core/twitch-eventsub.ts": "078ec2bc5771f8ab6e6d4ec47f24693b0cd9e25727abf0d4c0e6b8e36ed6712b",
+    "src/routes/integrations/social.ts": "a971af7336b8dffda0f805007461cfe7ceb3ae239ccaea2598f199c35c6125df",
+    "src/index.ts": "d8c75d8ebf3c98bc6e5d87ded8666194aeddb2c13f1cb3c911e48ec645314fa2",
+    "public/admin-integrations.js": "c091bc2c8a0a228f2d277d4950b74e00dea3201a9426124a71c2521df96b5a47",
+    "public/admin-integrations.css": "b421008cd2589487d2d6011e3faebff5bcb547626bba767008951f8d38a3d6a7",
+    "tests/twitch-eventsub.test.js": "2b5e0ed8f9902515bf79fb4a47e951a298a99a607b0bf5460c9304e9c7560485",
+    "tests/browser/admin-integrations.test.js": "8f82857ac0c9dc7802eb2b6c56506d9e52c4706bcfb44489ba425863c5b291b0",
+    "package.json": "8d6dbe4a66e14660f3572a6be29bc3e21078e83f65838333a5dbcb8fb34bf20f",
+    "docs/evidence/feature-traceability.json": "119e4726ff26fd443020b1a34c89a967f95bec7566bb16dfa342a8c596cd3a0a"
+  },
+  "release": {
+    "branch": "v2/foundation",
+    "parent_sha": "adcb3f77901953a7e4ed0089e30f439fe4089c32",
+    "runtime_commit": "PENDING",
+    "normal_fast_forward": "PENDING",
+    "exact_sha_workflows": "PENDING",
+    "worker_deployment": "PENDING",
+    "health_status": "PENDING",
+    "changed_public_asset_hashes": "PENDING",
+    "preflight_source_check": "PASS: local canonical-plan blob matched current HEAD blob before append; append-only change"
+  },
+  "scope_boundary": {
+    "eventsub_status_read_only_slice_implemented": true,
+    "eventsub_create_and_delete": false,
+    "signed_webhook_verification_and_event_delivery": false,
+    "websocket_session_transport": false,
+    "bot_commands_and_loyalty": false,
+    "whole_twitch_management_complete": false,
+    "int_011_complete": false,
+    "77_44_7_d_complete": false,
+    "d06_complete": false,
+    "editor_complete": false,
+    "save_equals_publish": false
+  }
+}
