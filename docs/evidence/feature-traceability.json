@@ -6,8 +6,8 @@
     "public/_sanci-v3-pages/twitch.page": "e6209fa69b91722acc1541f229a11b082d1717651ca975b82e073cec9c3eed42",
     "public/admin-forms.html": "345d81e0ec70fcf46ab351aadf76fba657e219dd37fc9c0b12eb636503e86944",
     "public/admin-home.html": "4665f97038b797cd199287d70aa082def7a0e46fc9818833b904cf3da2bba08f",
-    "public/admin-integrations.css": "5e05546b9b56b8674a76936d2ff28bdc180e873936c7c3e859370aae5ccbafaf",
-    "public/admin-integrations.html": "bb34e5af02c3e0f62aee9f4e62265bfb471eef71f10c4545e756f0f8d67970eb",
+    "public/admin-integrations.css": "26a5e4d195489ef0d866ac15d0fb061970461b8179fb0fcf4bd569e3125a7881",
+    "public/admin-integrations.html": "358dd52d3340f7e97ba0047e9e0b3f263dbca80e6d506d1b2db0da34f38d6ca0",
     "public/admin-integrations.js": "ca245f1f12914f064ce2423128b3fd8ffece963901d0d668ec49c91def1a28c4",
     "public/admin-media.html": "c2d0285d053361317f04e0202affb1ef93fb34ac5048980080802f9a69d29636",
     "public/assets/admin-design.js": "1ff8c7a8cfee87cd673b736771e3f55999af9a78248afb2ca9ac7a3a26017103",
@@ -179,6 +179,7 @@
     "src/core/site-scoped-settings.ts": "1c7f00a6928ae656e57af0b405124ca96eb9bce635f1c3607c21b46b44c2219c",
     "src/core/social-integrations.ts": "01e71247cec62402dc07d5374c474857d2a47849e7d6d69fe2ab1b5f2a4df835",
     "src/core/twitch-broadcast.ts": "97b2fac79215fdf03cf952161da2d0bed04be2be2ef5ef692bf6c94b95baef54",
+    "src/core/twitch-channel-points.ts": "f32f454ad2dfbb022eb0e988d73c30333560f37c291861268f699c11e07904da",
     "src/core/twitch-channel-schedule.ts": "f405bfe94c579bcc4daf22c5ff1ff95b6cc50ca1975dee1007c8d9145896398d",
     "src/core/twitch-clips.ts": "d5353bad1cc794a627985a49af0d9f98b4e88868ddbf549379e081c5dba3c27c",
     "src/core/twitch-insights.ts": "0650df2521446e8b064663894b9681060cf001cea0ae75258adb5bd0c54eb26d",
@@ -9494,6 +9495,7 @@
         "src/routes/integrations/social.ts",
         "src/core/twitch-polls.ts",
         "src/core/twitch-predictions.ts",
+        "src/core/twitch-channel-points.ts",
         "src/core/auth/admin-tenant-gate.ts",
         "src/index.ts",
         "public/assets/sanci-twitch-videos.js",
@@ -9528,7 +9530,9 @@
         "tests/twitch-polls.test.js",
         "tests/twitch-polls-route.test.js",
         "tests/twitch-predictions.test.js",
-        "tests/twitch-predictions-route.test.js"
+        "tests/twitch-predictions-route.test.js",
+        "tests/twitch-channel-points.test.js",
+        "tests/twitch-channel-points-route.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -9576,6 +9580,7 @@
         "src/routes/integrations/social.ts",
         "src/core/twitch-polls.ts",
         "src/core/twitch-predictions.ts",
+        "src/core/twitch-channel-points.ts",
         "src/core/auth/admin-tenant-gate.ts",
         "src/index.ts",
         "public/assets/sanci-twitch-videos.js",
@@ -9610,7 +9615,9 @@
         "tests/twitch-polls.test.js",
         "tests/twitch-polls-route.test.js",
         "tests/twitch-predictions.test.js",
-        "tests/twitch-predictions-route.test.js"
+        "tests/twitch-predictions-route.test.js",
+        "tests/twitch-channel-points.test.js",
+        "tests/twitch-channel-points-route.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -9658,6 +9665,7 @@
         "src/routes/integrations/social.ts",
         "src/core/twitch-polls.ts",
         "src/core/twitch-predictions.ts",
+        "src/core/twitch-channel-points.ts",
         "src/core/auth/admin-tenant-gate.ts",
         "src/index.ts",
         "public/assets/sanci-twitch-videos.js",
@@ -9692,7 +9700,9 @@
         "tests/twitch-polls.test.js",
         "tests/twitch-polls-route.test.js",
         "tests/twitch-predictions.test.js",
-        "tests/twitch-predictions-route.test.js"
+        "tests/twitch-predictions-route.test.js",
+        "tests/twitch-channel-points.test.js",
+        "tests/twitch-channel-points-route.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -9740,6 +9750,7 @@
         "src/routes/integrations/social.ts",
         "src/core/twitch-polls.ts",
         "src/core/twitch-predictions.ts",
+        "src/core/twitch-channel-points.ts",
         "src/core/auth/admin-tenant-gate.ts",
         "src/index.ts",
         "public/assets/sanci-twitch-videos.js",
@@ -9774,7 +9785,9 @@
         "tests/twitch-polls.test.js",
         "tests/twitch-polls-route.test.js",
         "tests/twitch-predictions.test.js",
-        "tests/twitch-predictions-route.test.js"
+        "tests/twitch-predictions-route.test.js",
+        "tests/twitch-channel-points.test.js",
+        "tests/twitch-channel-points-route.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -9822,6 +9835,7 @@
         "src/routes/integrations/social.ts",
         "src/core/twitch-polls.ts",
         "src/core/twitch-predictions.ts",
+        "src/core/twitch-channel-points.ts",
         "src/core/auth/admin-tenant-gate.ts",
         "src/index.ts",
         "public/assets/sanci-twitch-videos.js",
@@ -9856,7 +9870,9 @@
         "tests/twitch-polls.test.js",
         "tests/twitch-polls-route.test.js",
         "tests/twitch-predictions.test.js",
-        "tests/twitch-predictions-route.test.js"
+        "tests/twitch-predictions-route.test.js",
+        "tests/twitch-channel-points.test.js",
+        "tests/twitch-channel-points-route.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -10012,8 +10028,8 @@
       },
       "surface": "49.7 / Szinkron és Twitch",
       "owner": "INT adapter; Twitch OAuth/site ownership; LIV/SCH/CNT domainadatok külön",
-      "positive_acceptance": "site-admin a saját, token-ownerhez kötött csatorna címét, kategóriáját és legfeljebb 10 Twitch-kompatibilis címkéjét külön műveletekkel kezeli; élő, VOD-mentéses adásban kifejezett POST streamjelölő-hozzáadást végez; a jelenlegi beállítások, VOD-ok, klipek és engedélyezett statisztikák adatát látja",
-      "negative_acceptance": "nincs cross-tenant vagy CSRF művelet, kliens nem választ broadcaster ID-t, token/Twitch-válasz/auditmező titkot nem fed fel, automatikus ismétlés nem duplikál írást, bizonytalan Helix-eredmény nem jelölhető sikernek",
+      "positive_acceptance": "a site-admin a saját, token-ownerhez kötött csatorna jelenlegi beállításait, VOD-ait, klipjeit és engedélyezett statisztikáit látja; cím/kategória/legfeljebb 10 kompatibilis címke és élő VOD-mentéses stream-marker külön művelet; az admin az összes legfeljebb 50 (engedélyezett és letiltott együtt) custom Channel Points-jutalmat listázza, az alkalmazással létrehozott jutalmat create/edit/delete módosítja, a saját alkalmazás jutalmainak beváltásait olvassa és a frissen UNFULFILLED állapotú beváltást FULFILLED vagy CANCELED állapotúra váltja; olvasáshoz a provider által visszaadott channel:read:redemptions vagy channel:manage:redemptions, íráshoz channel:manage:redemptions kell; Twitch validálja a 45 karakteres címet és az 1–1 000 000 000 pontköltséget, valamint az Affiliate/Partner jogosultságot",
+      "negative_acceptance": "nincs cross-tenant vagy CSRF művelet, kliens nem választ broadcaster/reward tulajdonost, más alkalmazás rewardja/beváltása nem módosítható és beváltása nem kérdezhető le, automatikus reward vagy Twitch-kép feltöltés/módosítás nem ígért, token/provider válasz/auditmező titkot vagy felhasználói szöveget nem fed fel, csak frissen ellenőrzött UNFULFILLED redemption módosítható, bizonytalan Helix-kimenetel nem jelölhető sikernek és nem ismétlődik vakon, 50-es limitet, scope-hiányt, 429-et és provider jogosultsági hibát biztonságosan jelez",
       "dependencies": "SCH-007, LIV-002",
       "contract_source": {
         "path": "docs/creator-master/part-03-of-12.md",
@@ -10045,6 +10061,7 @@
         "src/routes/integrations/social.ts",
         "src/core/twitch-polls.ts",
         "src/core/twitch-predictions.ts",
+        "src/core/twitch-channel-points.ts",
         "src/core/auth/admin-tenant-gate.ts",
         "src/index.ts",
         "public/assets/sanci-twitch-videos.js",
@@ -10079,7 +10096,9 @@
         "tests/twitch-polls.test.js",
         "tests/twitch-polls-route.test.js",
         "tests/twitch-predictions.test.js",
-        "tests/twitch-predictions-route.test.js"
+        "tests/twitch-predictions-route.test.js",
+        "tests/twitch-channel-points.test.js",
+        "tests/twitch-channel-points-route.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Unit and route regression coverage is recorded; exact-SHA Chromium CI and live release acceptance remain unverified.",
@@ -10150,6 +10169,7 @@
         "src/routes/integrations/social.ts",
         "src/core/twitch-polls.ts",
         "src/core/twitch-predictions.ts",
+        "src/core/twitch-channel-points.ts",
         "src/core/auth/admin-tenant-gate.ts",
         "src/index.ts",
         "public/assets/sanci-twitch-videos.js",
@@ -10184,7 +10204,9 @@
         "tests/twitch-polls.test.js",
         "tests/twitch-polls-route.test.js",
         "tests/twitch-predictions.test.js",
-        "tests/twitch-predictions-route.test.js"
+        "tests/twitch-predictions-route.test.js",
+        "tests/twitch-channel-points.test.js",
+        "tests/twitch-channel-points-route.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -10232,6 +10254,7 @@
         "src/routes/integrations/social.ts",
         "src/core/twitch-polls.ts",
         "src/core/twitch-predictions.ts",
+        "src/core/twitch-channel-points.ts",
         "src/core/auth/admin-tenant-gate.ts",
         "src/index.ts",
         "public/assets/sanci-twitch-videos.js",
@@ -10266,7 +10289,9 @@
         "tests/twitch-polls.test.js",
         "tests/twitch-polls-route.test.js",
         "tests/twitch-predictions.test.js",
-        "tests/twitch-predictions-route.test.js"
+        "tests/twitch-predictions-route.test.js",
+        "tests/twitch-channel-points.test.js",
+        "tests/twitch-channel-points-route.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -10406,6 +10431,7 @@
         "src/routes/integrations/social.ts",
         "src/core/twitch-polls.ts",
         "src/core/twitch-predictions.ts",
+        "src/core/twitch-channel-points.ts",
         "src/core/auth/admin-tenant-gate.ts",
         "src/index.ts",
         "public/assets/sanci-twitch-videos.js",
@@ -10440,7 +10466,9 @@
         "tests/twitch-polls.test.js",
         "tests/twitch-polls-route.test.js",
         "tests/twitch-predictions.test.js",
-        "tests/twitch-predictions-route.test.js"
+        "tests/twitch-predictions-route.test.js",
+        "tests/twitch-channel-points.test.js",
+        "tests/twitch-channel-points-route.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",
@@ -10488,6 +10516,7 @@
         "src/routes/integrations/social.ts",
         "src/core/twitch-polls.ts",
         "src/core/twitch-predictions.ts",
+        "src/core/twitch-channel-points.ts",
         "src/core/auth/admin-tenant-gate.ts",
         "src/index.ts",
         "public/assets/sanci-twitch-videos.js",
@@ -10522,7 +10551,9 @@
         "tests/twitch-polls.test.js",
         "tests/twitch-polls-route.test.js",
         "tests/twitch-predictions.test.js",
-        "tests/twitch-predictions-route.test.js"
+        "tests/twitch-predictions-route.test.js",
+        "tests/twitch-channel-points.test.js",
+        "tests/twitch-channel-points-route.test.js"
       ],
       "acceptance": "NOT_RECERTIFIED",
       "gap": "Module source exists; complete ID-specific contract, negative/lifecycle tests and live acceptance remain unverified.",

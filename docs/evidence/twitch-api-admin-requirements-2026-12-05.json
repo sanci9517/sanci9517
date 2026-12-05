@@ -1,0 +1,108 @@
+{
+  "title": "Twitch API és admin fejlesztési követelmények",
+  "source_file": "SANCI9517_Twitch_API_es_admin_fejlesztesi_kovetelmenyek.docx",
+  "source_sha256": "434f320e6b32c24148546b407c398365bc9f62c6687f6347691a260e5b28a897",
+  "source_date": "2026-12-05",
+  "catalog": {
+    "helix_categories": 29,
+    "helix_operations": 147,
+    "eventsub_groups": 16,
+    "eventsub_entries_including_versions": 83,
+    "additional_systems": [
+      "OAuth",
+      "Twitch Chat/IRC",
+      "Embeds",
+      "Extensions",
+      "Drops",
+      "Video Broadcast"
+    ]
+  },
+  "official_sources": [
+    "https://dev.twitch.tv/docs/api/reference/",
+    "https://dev.twitch.tv/docs/eventsub/reference/",
+    "https://dev.twitch.tv/docs/authentication/",
+    "https://dev.twitch.tv/docs/authentication/scopes/",
+    "https://dev.twitch.tv/docs/embed/",
+    "https://dev.twitch.tv/docs/chat/",
+    "https://dev.twitch.tv/docs/",
+    "https://dev.twitch.tv/docs/extensions/",
+    "https://dev.twitch.tv/docs/drops/",
+    "https://dev.twitch.tv/docs/video-broadcast/",
+    "https://dev.twitch.tv/docs/eventsub/",
+    "https://dev.twitch.tv/docs/api/guide/"
+  ],
+  "admin_information_architecture": [
+    {
+      "id": "overview",
+      "label": "Áttekintés",
+      "status": "implemented_in_this_change"
+    },
+    {
+      "id": "stream",
+      "label": "Stream",
+      "status": "existing_controls_grouped"
+    },
+    {
+      "id": "content",
+      "label": "Tartalmak és analitika",
+      "status": "existing_controls_grouped"
+    },
+    {
+      "id": "chat",
+      "label": "Chat és chatbot",
+      "status": "open_not_implemented"
+    },
+    {
+      "id": "moderation",
+      "label": "Moderáció",
+      "status": "open_not_implemented"
+    },
+    {
+      "id": "community",
+      "label": "Közösség és pontok",
+      "status": "existing_twitch_channel_points_grouped; first_party_loyalty_open"
+    },
+    {
+      "id": "interactions",
+      "label": "Interakciók",
+      "status": "existing_controls_grouped"
+    },
+    {
+      "id": "games",
+      "label": "Játéktér és sorsolások",
+      "status": "open_not_implemented"
+    },
+    {
+      "id": "schedule",
+      "label": "Menetrend",
+      "status": "existing_controls_grouped"
+    },
+    {
+      "id": "events",
+      "label": "Overlay és események",
+      "status": "open_not_implemented; no_eventsub_subscriptions_claimed"
+    },
+    {
+      "id": "advanced",
+      "label": "Haladó és API",
+      "status": "official_documentation_and_capability_boundary"
+    }
+  ],
+  "implementation_scope": "Dedicated site-admin-only /admin/twitch route reuses the established integrations backend; keyboard-operable tabs, deep links, browser history and mobile overflow; existing Twitch API sections are grouped without changing their API contracts. Unimplemented modules say so explicitly.",
+  "platform_rules": [
+    "Provider/API scope, broadcaster role, monetization eligibility, developer approval and beta access gate operations server-side.",
+    "Chat presence is an estimate and never proof of watch time.",
+    "First-party loyalty ledger remains distinct from Twitch-native Channel Points.",
+    "Twitch native Channel Points balances cannot be read or changed arbitrarily.",
+    "Do not claim full named viewer lists, precise per-user watch time, Creator Dashboard revenue/history or complete historical chat archives.",
+    "No account, tenant, broadcaster, authorization, EventSub or Helix capability is considered complete from catalog presence alone."
+  ],
+  "acceptance": {
+    "dedicated_route_requires_site_admin": true,
+    "provider_operations_reuse_existing_backend_and_data": true,
+    "tabs_keyboard_deep_link_back_forward_mobile": true,
+    "unimplemented_capabilities_explicitly_open": true,
+    "save_and_publish_remain_separate": true,
+    "full_twitch_management": "OPEN; acceptance per feature requires implementation and evidence"
+  }
+}
