@@ -141,16 +141,14 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(route, /assertTwitchConnectionOwnership/);
   assert.match(ui, /\/api\/integrations\/twitch\/insights/);
   assert.match(ui, /moderator:read:followers/);
-  assert.match(ui, /Twitch-statisztikák engedélyezése/);
+  assert.match(ui, /Twitch API-jogosultságok frissítése/);
+  assert.match(ui, /missingTwitchScopes/);
   assert.match(ui, /channel:read:subscriptions/);
   assert.match(ui, /channel:read:goals/);
   assert.match(ui, /channel:manage:broadcast/);
   assert.match(ui, /clips:edit/);
   assert.match(ui, /channel:manage:clips/);
-  assert.match(ui, /Twitch VOD-klipkészítés engedélyezése/);
   assert.match(ui, /Klip készítése ebből a VOD-ból/);
-  assert.match(ui, /Twitch klipkészítés engedélyezése/);
-  assert.match(ui, /Twitch-adáskezelés engedélyezése/);
   assert.match(ui, /Élő adás beállításai/);
   assert.match(ui, /Twitch streamcímkék/);
   assert.match(ui, /Legfeljebb 10 címke/);
@@ -164,10 +162,10 @@ test("the integrations center is a protected admin entry with all provider actio
 });
 
 test("the admin surface discloses requested and granted scopes without rendering or requesting token values", () => {
-  assert.match(page, /<link rel="stylesheet" href="\/admin-integrations\.css\?v=20261205-twitch-ads-1">/,
-    "the Twitch ads management controls must bypass the prior stylesheet cache key");
-  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261205-twitch-ads-1" defer><\/script>/,
-    "the Twitch ads management controls must bypass the prior Admin script cache key");
+  assert.match(page, /<link rel="stylesheet" href="\/admin-integrations\.css\?v=20261205-twitch-management-2">/,
+    "the Twitch Management UI must bypass the prior stylesheet cache key");
+  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261205-twitch-management-2" defer><\/script>/,
+    "the Twitch Management UI must bypass the prior Admin script cache key");
   assert.match(page, /id="providerTabs" class="provider-tabs" role="tablist" aria-label="Platformintegrációk"/);
   assert.match(ui, /setAttribute\("aria-selected", String\(selected\)\)/);
   assert.match(ui, /const nextKey = tablist\.getAttribute\("aria-orientation"\) === "vertical" \? "ArrowDown" : "ArrowRight"/);

@@ -6,9 +6,9 @@
     "public/_sanci-v3-pages/twitch.page": "e6209fa69b91722acc1541f229a11b082d1717651ca975b82e073cec9c3eed42",
     "public/admin-forms.html": "345d81e0ec70fcf46ab351aadf76fba657e219dd37fc9c0b12eb636503e86944",
     "public/admin-home.html": "4665f97038b797cd199287d70aa082def7a0e46fc9818833b904cf3da2bba08f",
-    "public/admin-integrations.css": "dec68315c14f4ae9839fa21395a37fd5d47e81e49a99a90cb36ed7546ba40c1e",
-    "public/admin-integrations.html": "792aac574fb4497a3dbf816bcd949a603bbea1ddf5a8e257eea1d0372e9aa0be",
-    "public/admin-integrations.js": "20238ff40324555e176e7af6bd2bfabf0c779b0193b9d81132d62ffd3c63f432",
+    "public/admin-integrations.css": "1bf73b6f858ed87a3a8e92703744e35967966e4f99177ae0d76a6d86a29609d0",
+    "public/admin-integrations.html": "0fe3ad9111f26a28f2052b41a9f1a9e29ae5d524bf2529ddb3b78185525d4550",
+    "public/admin-integrations.js": "54ee05084ddbc52216d0ddc19ff38b7925b8c798edd99d948fd96186f201a131",
     "public/admin-media.html": "c2d0285d053361317f04e0202affb1ef93fb34ac5048980080802f9a69d29636",
     "public/assets/admin-design.js": "1ff8c7a8cfee87cd673b736771e3f55999af9a78248afb2ca9ac7a3a26017103",
     "public/assets/admin-forms.js": "61ef1bda0e71aa70d0475fb8610a1a3eddbcc38987ae4063fc9c95e154faa598",
@@ -193,12 +193,12 @@
     "src/core/twitch-commercial.ts": "3f179c41ce8d2694030584f564381258515107b02727132c564e5705568fa349",
     "src/core/twitch-insights.ts": "0650df2521446e8b064663894b9681060cf001cea0ae75258adb5bd0c54eb26d",
     "src/core/twitch-moderation.ts": "5b48dd83500d98a51d9b0a02ee5bb4b4e85ebf2924052b70808948165c947f19",
-    "src/core/twitch-oauth.ts": "e9b91ab3d55a8324d39d292593510ee2f9f4671b0dc41b948ddc0b864e893c0d",
+    "src/core/twitch-oauth.ts": "fab57b6ba10e721e7bcb4085bb36375d57056ec8597d4e7bc6d4d0d1bc392621",
     "src/core/twitch-polls.ts": "3fc583f01386f74d2cc87f3f3566cc68f52c40f4e77d1b6f265e85a11cf52a0c",
     "src/core/twitch-predictions.ts": "71583cbaca7feb3e76355e65544f934c8862806fd792d397fc34ec3b20caf109",
     "src/core/twitch-recent-videos.ts": "28b93ffd637ffa41c51422ec5cb8b87fa2498e2005e1e785c1bc4de501e9c8f3",
     "src/core/twitch-site-ownership.ts": "10129f5e9960e075fbd964c187d2508335dcdb38255104e8ce4b186cade063e5",
-    "src/index.ts": "8adec5e983cb45affb90f44a2212f6a1cf05ac2e2334a0c1567a8fa5f69115ad",
+    "src/index.ts": "01c55534930fb47987949b695348a6f0341988ab357641a93c42633a25cb6a9f",
     "src/routes/admin/editor-components.ts": "d354e2b4e22083747fa41454509e4557be76cca34d755fe3107eb2a3444d3d4b",
     "src/routes/admin/editor-preferences.ts": "cd53046b923db7cab0d1ee0bf367a97b19ce2ffa8e593d25bc9ee709621b7882",
     "src/routes/admin/editor.ts": "537ec87952e1efd4fdd0c603277884fc79571e34ee4d19cbfb5aa0db058bd040",
@@ -215,7 +215,7 @@
     "src/routes/auth/logout.ts": "9b4eb6b5edebe5f224133d9f85e4cf190519cc96fd065cda7f185afaa074e913",
     "src/routes/db-health.ts": "4227944c2ec91c9a3f2013cc0827d0d74c880e1220413aaf1347bed071b9ab8a",
     "src/routes/health.ts": "5c5c6b8763c72b2bddb31bd8ffcd308f06e277adcce2f3639164001df5495ad4",
-    "src/routes/integrations/social.ts": "7132849fbd07b07270c442ff566673028faafea22da678ea440fb076111ed200",
+    "src/routes/integrations/social.ts": "ca2534ef021e012b63eb6ad19df1ef98b8371434de4e742556638e52bfe46eb8",
     "src/routes/integrations/twitch.ts": "f9b636b2db76f688cd8eb8a5ed30f1b98e5ac43812a678979b80d9eadede7963",
     "src/routes/public/creator-live.ts": "222781ade7a79cf81cbd953a151334f206d7cac223190891d843b7e4a6ca2687",
     "src/routes/public/form-uploads.ts": "561e5845fb512f9a0f9758e6d183bebc1d5af28e339ba520c08e97a171155529",
@@ -9628,6 +9628,7 @@
         "src/core/twitch-channel-schedule.ts"
       ],
       "test_candidates": [
+        "tests/twitch-ads.test.js",
         "tests/twitch-broadcast-route.test.js",
         "tests/twitch-broadcast.test.js",
         "tests/twitch-channel-points-route.test.js",
@@ -9684,6 +9685,7 @@
         "src/core/twitch-channel-schedule.ts"
       ],
       "test_candidates": [
+        "tests/twitch-ads.test.js",
         "tests/twitch-broadcast-route.test.js",
         "tests/twitch-broadcast.test.js",
         "tests/twitch-channel-points-route.test.js",
@@ -10235,6 +10237,7 @@
         "src/core/twitch-channel-schedule.ts"
       ],
       "test_candidates": [
+        "tests/twitch-ads.test.js",
         "tests/twitch-broadcast-route.test.js",
         "tests/twitch-broadcast.test.js",
         "tests/twitch-channel-points-route.test.js",
@@ -10291,6 +10294,7 @@
         "src/core/twitch-channel-schedule.ts"
       ],
       "test_candidates": [
+        "tests/twitch-ads.test.js",
         "tests/twitch-broadcast-route.test.js",
         "tests/twitch-broadcast.test.js",
         "tests/twitch-channel-points-route.test.js",
@@ -10347,6 +10351,7 @@
         "src/core/twitch-channel-schedule.ts"
       ],
       "test_candidates": [
+        "tests/twitch-ads.test.js",
         "tests/twitch-broadcast-route.test.js",
         "tests/twitch-broadcast.test.js",
         "tests/twitch-channel-points-route.test.js",
@@ -11497,6 +11502,7 @@
       "test_candidates": [
         "public/editor-v2/tests/schedule-source.test.js",
         "public/editor-v2/tests/schedule-week.test.js",
+        "tests/twitch-ads.test.js",
         "tests/twitch-broadcast-route.test.js",
         "tests/twitch-broadcast.test.js",
         "tests/twitch-channel-points-route.test.js",
@@ -11554,6 +11560,7 @@
       "test_candidates": [
         "public/editor-v2/tests/schedule-source.test.js",
         "public/editor-v2/tests/schedule-week.test.js",
+        "tests/twitch-ads.test.js",
         "tests/twitch-broadcast-route.test.js",
         "tests/twitch-broadcast.test.js",
         "tests/twitch-channel-points-route.test.js",
@@ -11611,6 +11618,7 @@
       "test_candidates": [
         "public/editor-v2/tests/schedule-source.test.js",
         "public/editor-v2/tests/schedule-week.test.js",
+        "tests/twitch-ads.test.js",
         "tests/twitch-broadcast-route.test.js",
         "tests/twitch-broadcast.test.js",
         "tests/twitch-channel-points-route.test.js",
@@ -11691,6 +11699,7 @@
       "test_candidates": [
         "public/editor-v2/tests/schedule-source.test.js",
         "public/editor-v2/tests/schedule-week.test.js",
+        "tests/twitch-ads.test.js",
         "tests/twitch-broadcast-route.test.js",
         "tests/twitch-broadcast.test.js",
         "tests/twitch-channel-points-route.test.js",
@@ -11771,6 +11780,7 @@
       "test_candidates": [
         "public/editor-v2/tests/schedule-source.test.js",
         "public/editor-v2/tests/schedule-week.test.js",
+        "tests/twitch-ads.test.js",
         "tests/twitch-broadcast-route.test.js",
         "tests/twitch-broadcast.test.js",
         "tests/twitch-channel-points-route.test.js",
@@ -11828,6 +11838,7 @@
       "test_candidates": [
         "public/editor-v2/tests/schedule-source.test.js",
         "public/editor-v2/tests/schedule-week.test.js",
+        "tests/twitch-ads.test.js",
         "tests/twitch-broadcast-route.test.js",
         "tests/twitch-broadcast.test.js",
         "tests/twitch-channel-points-route.test.js",
@@ -11885,6 +11896,7 @@
       "test_candidates": [
         "public/editor-v2/tests/schedule-source.test.js",
         "public/editor-v2/tests/schedule-week.test.js",
+        "tests/twitch-ads.test.js",
         "tests/twitch-broadcast-route.test.js",
         "tests/twitch-broadcast.test.js",
         "tests/twitch-channel-points-route.test.js",
@@ -11942,6 +11954,7 @@
       "test_candidates": [
         "public/editor-v2/tests/schedule-source.test.js",
         "public/editor-v2/tests/schedule-week.test.js",
+        "tests/twitch-ads.test.js",
         "tests/twitch-broadcast-route.test.js",
         "tests/twitch-broadcast.test.js",
         "tests/twitch-channel-points-route.test.js",
@@ -11999,6 +12012,7 @@
       "test_candidates": [
         "public/editor-v2/tests/schedule-source.test.js",
         "public/editor-v2/tests/schedule-week.test.js",
+        "tests/twitch-ads.test.js",
         "tests/twitch-broadcast-route.test.js",
         "tests/twitch-broadcast.test.js",
         "tests/twitch-channel-points-route.test.js",

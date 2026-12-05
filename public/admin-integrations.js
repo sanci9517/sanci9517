@@ -80,6 +80,9 @@
     scopes.append(element("strong", "", active ? "Engedélyezett hozzáférés" : "Kért OAuth-jogosultságok"));
     const granted = Array.isArray(connection?.scopes) ? connection.scopes : [];
     const visibleScopes = connected ? granted : Array.isArray(requestedScopes) ? requestedScopes : [];
+    const missingTwitchScopes = provider === "twitch" && active && Array.isArray(requestedScopes)
+      ? requestedScopes.filter((scope) => typeof scope === "string" && !granted.includes(scope))
+      : [];
     const description = element("p", "card-help", active ? "A provider által visszaadott, elmentett jogosultságok." : definition.permissions);
     scopes.append(description);
     const scopeList = element("ul");
@@ -94,6 +97,9 @@
     if (provider === "twitch" && active && !granted.includes("channel:manage:redemptions")) {
       scopes.append(element("p", "card-help", "A jutalmak és beváltások megtekintéséhez channel:read:redemptions vagy channel:manage:redemptions jogosultság kell; módosításhoz a Twitch channel:manage:redemptions engedélye szükséges."));
     }
+    if (provider === "twitch" && active && missingTwitchScopes.length) {
+      scopes.append(element("p", "card-help", `${missingTwitchScopes.length} kért Twitch-jogosultság hiányzik. A pontos engedélyt az érintett modulfülön látod.`));
+    }
     card.append(scopes);
 
     const actions = element("div", "card-actions");
@@ -103,62 +109,8 @@
       actions.append(connect);
     }
     if (active) {
-      if (provider === "twitch" && (!granted.includes("moderator:read:followers") || !granted.includes("channel:read:subscriptions") || !granted.includes("channel:read:goals"))) {
-        const upgrade = element("a", "action primary", "Twitch-statisztikák engedélyezése");
-        upgrade.href = "/api/integrations/twitch/connect";
-        actions.append(upgrade);
-      }
-      if (provider === "twitch" && !granted.includes("channel:manage:broadcast")) {
-        const upgrade = element("a", "action primary", "Twitch-adáskezelés engedélyezése");
-        upgrade.href = "/api/integrations/twitch/connect";
-        actions.append(upgrade);
-      }
-      if (provider === "twitch" && !granted.includes("clips:edit")) {
-        const upgrade = element("a", "action primary", "Twitch klipkészítés engedélyezése");
-        upgrade.href = "/api/integrations/twitch/connect";
-        actions.append(upgrade);
-      }
-      if (provider === "twitch" && !granted.includes("channel:manage:clips")) {
-        const upgrade = element("a", "action primary", "Twitch VOD-klipkészítés engedélyezése");
-        upgrade.href = "/api/integrations/twitch/connect";
-        actions.append(upgrade);
-      }
-      if (provider === "twitch" && !granted.includes("channel:manage:polls")) {
-        const upgrade = element("a", "action primary", "Twitch-szavazások engedélyezése");
-        upgrade.href = "/api/integrations/twitch/connect";
-        actions.append(upgrade);
-      }
-      if (provider === "twitch" && !granted.includes("channel:manage:redemptions")) {
-        const upgrade = element("a", "action primary", "Csatornapont-jutalmak engedélyezése");
-        upgrade.href = "/api/integrations/twitch/connect";
-        actions.append(upgrade);
-      }
-      if (provider === "twitch" && !granted.includes("moderator:read:chat_settings") && !granted.includes("moderator:manage:chat_settings")) {
-        const upgrade = element("a", "action primary", "Twitch-chatbeállítások engedélyezése");
-        upgrade.href = "/api/integrations/twitch/connect";
-        actions.append(upgrade);
-      } else if (provider === "twitch" && !granted.includes("moderator:manage:chat_settings")) {
-        const upgrade = element("a", "action primary", "Twitch-chatbeállítások módosításának engedélyezése");
-        upgrade.href = "/api/integrations/twitch/connect";
-        actions.append(upgrade);
-      }
-      if (provider === "twitch" && !granted.includes("moderator:read:chatters")) {
-        const upgrade = element("a", "action primary", "Twitch-chatlista engedélyezése");
-        upgrade.href = "/api/integrations/twitch/connect";
-        actions.append(upgrade);
-      }
-      if (provider === "twitch" && !granted.includes("moderation:read") && !granted.includes("moderator:manage:banned_users")) {
-        const upgrade = element("a", "action primary", "Twitch tiltáskezelés engedélyezése");
-        upgrade.href = "/api/integrations/twitch/connect";
-        actions.append(upgrade);
-      }
-      if (provider === "twitch" && ["moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings"].some(scope => !granted.includes(scope))) {
-        const upgrade = element("a", "action primary", "Twitch AutoMod-, Shield Mode- és figyelmeztetés-jogosultságok engedélyezése");
-        upgrade.href = "/api/integrations/twitch/connect";
-        actions.append(upgrade);
-      }
-      if (provider === "twitch" && (!granted.includes("channel:manage:moderators") || !granted.includes("channel:manage:vips"))) {
-        const upgrade = element("a", "action primary", "Twitch moderátor- és VIP-kezelés engedélyezése");
+      if (provider === "twitch" && (tokenExpired || missingTwitchScopes.length)) {
+        const upgrade = element("a", "action primary", tokenExpired ? "Twitch-kapcsolat újraengedélyezése" : "Twitch API-jogosultságok frissítése");
         upgrade.href = "/api/integrations/twitch/connect";
         actions.append(upgrade);
       }

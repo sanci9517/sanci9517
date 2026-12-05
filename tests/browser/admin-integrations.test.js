@@ -304,7 +304,8 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.getByText("Kért OAuth-jogosultságok", { exact: true }).count(), 2);
   assert.equal(await page.locator('a[href="/api/integrations/youtube/connect"]').count(), 0, "missing credentials disable OAuth");
   assert.equal(await page.locator('a[href="/api/integrations/tiktok/connect"]').count(), 0, "uninstalled schema disables OAuth without a false connected state");
-  assert.equal(await page.getByRole("link", { name: "Twitch-statisztikák engedélyezése" }).innerText(), "Twitch-statisztikák engedélyezése", "re-consent grants missing read scopes without disconnecting the account");
+  assert.equal(await page.getByRole("link", { name: "Twitch API-jogosultságok frissítése" }).count(), 1, "one re-consent action grants all missing requested scopes without disconnecting the account");
+  assert.match(await page.locator(".scopes").innerText(), /3 kért Twitch-jogosultság hiányzik/u, "the overview summarizes missing scopes while each feature tab names the precise permission");
   assert.equal(await page.getByRole("link", { name: "Twitch klipkészítés engedélyezése" }).count(), 0, "clip controls appear only after clips:edit consent");
   await page.locator("#twitch-module-stream-tab").click();
   assert.equal(await page.getByRole("textbox", { name: "Élő adás címe" }).inputValue(), "Current title");
