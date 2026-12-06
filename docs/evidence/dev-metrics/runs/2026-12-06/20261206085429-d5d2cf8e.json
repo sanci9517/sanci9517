@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261206085429-d5d2cf8e",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-06T08:54:29.882Z",
+  "finished_at": "2026-12-06T09:15:05.323Z",
+  "wall_seconds": 1235,
+  "paused_seconds": 0,
+  "measured_seconds": 1235,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Advanced chatbot moderation, events, visual flows and reward catalog shipped 100%; local and targeted CI pass; real provider consent and full Editor CI pending; INT-011 remains open.",
+  "evidence": [
+    "docs/evidence/chatbot-advanced-d1-2026-12-06.json",
+    "docs/evidence/chatbot-advanced-release-2026-12-06.json"
+  ],
+  "checks": "163 chatbot + 5 Chromium + 517 editor + 272 Twitch + 2 Twitch Chromium + 88 Forms + migration/plan/typecheck/dryrun/production smoke PASS; full Editor CI running",
+  "started_revision": "46b5d41d86f1211037d016167dd8234f16c96e2b",
+  "finished_revision": "8ebcb2f4f4b5d88a69630aa47e1eb17b0937d3a0",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

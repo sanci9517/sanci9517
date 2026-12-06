@@ -1,0 +1,239 @@
+{
+  "date": "2026-12-06",
+  "requirement": "INT-011; SANCI advanced chatbot guide CB-04/CB-05/CB-06/CB-09/CB-10",
+  "runtimeCommit": "96a84026533735124109a485c50f377e143e6921",
+  "runtimeTree": "4f22db96322ade2770885f955f175d062c7b5561",
+  "branch": "v2/foundation",
+  "previousRuntime": "7ae24ef7e0781e81f68fdb30a2f7a6dc08d18271",
+  "build": {
+    "id": "c52583a3-bcfb-48b8-9d61-547794204536",
+    "status": "stopped",
+    "outcome": "success",
+    "commit": "96a84026533735124109a485c50f377e143e6921",
+    "stopped": "2026-12-06T09:12:29.481Z"
+  },
+  "deployment": {
+    "id": "fa6dde5f-d036-46f0-8a8d-521e8fe198fd",
+    "version": "d6c3f084-40d2-4bdd-9950-f67c069f1f08",
+    "percentage": 100,
+    "created": "2026-12-06T09:12:24.937649Z"
+  },
+  "schedules": [
+    "* * * * *",
+    "17 3 * * *",
+    "19 3 * * *",
+    "*/2 * * * *",
+    "*/30 * * * *"
+  ],
+  "local": {
+    "chatbotTests": 163,
+    "chatbotBrowserTests": 5,
+    "editorCore": 517,
+    "twitchIntegration": 272,
+    "twitchBrowser": 2,
+    "forms": 88,
+    "d1Ledger": 11,
+    "d1Restore": 7,
+    "planContract": 17,
+    "typecheck": "PASS",
+    "migrationSafety": "PASS",
+    "dryRun": "PASS",
+    "localSchemaReplayTwice": "PASS"
+  },
+  "ci": [
+    {
+      "name": "Canonical Plan Active Point Audit",
+      "id": 47631788710,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Editor Core Test",
+      "id": 47631788680,
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "name": "Canonical Creator Platform Plan",
+      "id": 47631788791,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "F0 baseline checks",
+      "id": 47631788682,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Twitch Integration Check",
+      "id": 47631788688,
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "Production Worker source smoke",
+      "id": 47631788704,
+      "status": "completed",
+      "conclusion": "success"
+    }
+  ],
+  "editorRelevantSteps": [
+    {
+      "name": "Set up job",
+      "conclusion": "success"
+    },
+    {
+      "name": "Checkout",
+      "conclusion": "success"
+    },
+    {
+      "name": "Setup Node.js",
+      "conclusion": "success"
+    },
+    {
+      "name": "Install dependencies",
+      "conclusion": "success"
+    },
+    {
+      "name": "Verify the Workerd Linux package lock integrity",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run TypeScript typecheck",
+      "conclusion": "success"
+    },
+    {
+      "name": "Keep diagnostic artifacts only for failed checks",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run editor core tests",
+      "conclusion": "success"
+    },
+    {
+      "name": "Install Chromium for browser regressions",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run Forms schema and route regressions",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run Forms Inspector, publication lifecycle and public-page Chromium regressions",
+      "conclusion": "success"
+    },
+    {
+      "name": "Test offline D1 ledger reconciliation and bootstrap",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run private R2 media API tests",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run SANCI public showcase unit regression",
+      "conclusion": "success"
+    },
+    {
+      "name": "Run SANCI public showcase Chromium regression",
+      "conclusion": "success"
+    }
+  ],
+  "editorActiveStep": [
+    "Test real Worker media upload with isolated D1 and R2"
+  ],
+  "smoke": {
+    "ciRun": 47631788704,
+    "job": 146025778006,
+    "status": "PASS health HTTP 200 and all exact public source SHA-256 match",
+    "direct": {
+      "/admin-chatbot.js": {
+        "status": "200",
+        "exit": 0,
+        "shaMatches": true
+      },
+      "/admin-chatbot.css": {
+        "status": "200",
+        "exit": 0,
+        "shaMatches": true
+      },
+      "/admin-chatbot-flow.js": {
+        "status": "200",
+        "exit": 0,
+        "shaMatches": true
+      },
+      "/admin-chatbot-flow.css": {
+        "status": "200",
+        "exit": 0,
+        "shaMatches": true
+      },
+      "/admin-chatbot-controls.js": {
+        "status": "200",
+        "exit": 0,
+        "shaMatches": true
+      },
+      "/api/health": {
+        "status": "200",
+        "exit": 0,
+        "ok": true
+      },
+      "/admin/chatbot": {
+        "status": "302",
+        "exit": 0
+      },
+      "/admin-chatbot.html": {
+        "status": "410",
+        "exit": 0
+      },
+      "/api/admin/chatbot/status": {
+        "status": "401",
+        "exit": 0
+      }
+    }
+  },
+  "liveD1": {
+    "bot_connections": 0,
+    "chatbot_configs": 0,
+    "chatbot_subscriptions": 0,
+    "chatbot_provider_event_subscriptions": 0,
+    "chatbot_provider_event_receipts": 0,
+    "chatbot_reward_catalog": 0,
+    "chatbot_reward_redemptions": 0,
+    "chatbot_reward_history": 0,
+    "chatbot_flow_runs": 0,
+    "chatbot_moderation_events": 0,
+    "chatbot_loyalty_ledger": 0,
+    "chatbot_outbox": 0
+  },
+  "appliedSchema": "0045, 0046 verified; D1 integrity via API PRAGMA unavailable, local replay/integrity and remote exact schema/row totals + orphan checks pass.",
+  "cost": {
+    "d1": {
+      "rowsRead": 21104,
+      "rowsWritten": 211
+    },
+    "d1StorageBytes": 13889536,
+    "workers": {
+      "errors": 0,
+      "requests": 403,
+      "subrequests": 344
+    },
+    "newPaidServices": 0,
+    "newCrons": 0,
+    "buildLimitReached": false,
+    "notes": "Account usage snapshot at release; future traffic not guaranteed free. No paid services enabled."
+  },
+  "delivered": [
+    "CB-04 opt-in Twitch warn/delete/timeout <=600s; validated dedicated bot user scopes + moderator membership; durable effect dedup, uncertainty suppression and rate caps; signed emote count; draft-only rule builder",
+    "CB-05/09 visual typed graph editor, template/duplicate/delete and revision-safe simulator with stale response rejection; event-triggered chat replies and main overlay; unsupported combinations rejected on activation",
+    "CB-06 atomic own-point reward save/reserve/review/refund/history with stock, cooldown, schedule and revision fences; level and badges; admin-only, not Twitch Channel Points",
+    "CB-05/08 separate signed, tenant-bound provider EventSub inbox and 7 independent subscription controls; receipt/flow/dispatch caps and revocation cancellation"
+  ],
+  "open": [
+    "No bot connection or published chatbot config in production; real OAuth/redirect registration and assigned moderation role required. No Twitch mutations performed.",
+    "No actual event acceptance, chat reply, moderation effect, points spending or OBS canary verified on Twitch; provider flow support only approved actions; actual subscriptions must be created with scopes.",
+    "CB-07 community queue/giveaway/draw/polls remains partial; native state separate; 0041 not applied. End-user self-service redemption not enabled.",
+    "CB-08 TTS/audio and full alert lifecycle, CB-11 AI/external APIs/multiplatform, CB-12 rollback/backup/manual acceptance not complete.",
+    "Full Editor CI still running at real Worker media upload step. INT-011/Word guide OPEN; no full acceptance claim."
+  ]
+}
