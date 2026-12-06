@@ -126,6 +126,16 @@ test("duplicate message or delivery cannot reserve twice across concurrent admis
   await results.find(r=>r.code==="reserved").dispatch();
   assert.equal(sendCount(calls),1);
 });
+test("live-shaped padded delivery ID reserves and sends once, with exact HMAC and durable retry exclusion",async t=>{
+  const {env,registration,sqlite}=await setup();const calls=stub(t);
+  const deliveryId="Ab_-".repeat(10)+"AAA=";
+  const a=await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{deliveryId}),now);
+  assert.equal(a.code,"reserved");
+  assert.match(receipts(sqlite)[0].delivery_id,/^twitch-opaque-v1-[0-9a-f]{64}$/);
+  const retry=await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{deliveryId,messageId:"another-id"}),now);
+  assert.equal(retry.code,"duplicate_or_capped");
+  await a.dispatch();assert.equal(receipts(sqlite)[0].state,"sent");assert.equal(sendCount(calls),1);
+});
 test("post-ACK activation or generation drift cancels before send",async t=>{
   const {env,registration,sqlite}=await setup();const calls=stub(t,{onRead:()=>{
     sqlite.exec("UPDATE twitch_managed_chatbot_command_activations SET paused=1,activation_version=2,updated_at_ms="+(now+1000));return Response.json({data:[subscription]});

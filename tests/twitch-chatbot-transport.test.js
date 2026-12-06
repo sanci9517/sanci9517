@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { verifyTwitchChatbotEventSub, projectTwitchChatbotEventSub } from "../src/core/twitch-chatbot-eventsub.ts";
 import { hasTwitchChatbotGrant, sendTwitchChatbotMessage } from "../src/core/twitch-chatbot-sender.ts";
 
@@ -24,7 +24,7 @@ function body(options = {}) {
 }
 function signed(payload, opts = {}) {
   const raw = typeof payload === "string" ? payload : JSON.stringify(payload);
-  const timestamp = opts.timestamp ?? "2026-12-06T12:34:56.789123456Z", id = "delivery-1";
+  const timestamp = opts.timestamp ?? "2026-12-06T12:34:56.789123456Z", id = opts.deliveryId ?? "delivery-1";
   const headers = {
     "Twitch-Eventsub-Message-Id": id, "Twitch-Eventsub-Message-Timestamp": timestamp,
     "Twitch-Eventsub-Message-Type": opts.kind ?? "notification",
@@ -53,6 +53,25 @@ test("verifies the actual signed bytes, projects bounded fields only and binds b
   for (const field of ["subscriptionId", "broadcasterId", "botId", "callback"])
     assert.throws(() => projectTwitchChatbotEventSub(verified, { ...binding, [field]: "other" }), /BINDING_MISMATCH/);
   assert.throws(() => projectTwitchChatbotEventSub(verified, { ...binding, siteId: "" }), /BINDING_MISMATCH/);
+});
+test("opaque Twitch delivery headers authenticate exact bytes and use stable safe dedup keys", async () => {
+  const padded = "Ab_-".repeat(10) + "AAA=";
+  const signedWith = { deliveryId: padded };
+  const first = await verify(body(), signedWith);
+  const expected = "twitch-opaque-v1-" + createHash("sha256").update(padded).digest("hex");
+  assert.equal(first.deliveryId, expected);
+  assert.equal((await project(body(), signedWith)).deliveryId, expected);
+  assert.equal((await verify(body(), signedWith)).deliveryId, expected);
+  assert.notEqual((await verify(body(), {deliveryId: padded.slice(0,-1)})).deliveryId, expected);
+  assert.notEqual((await verify(body(), {deliveryId: expected})).deliveryId, expected);
+  assert.match((await verify(body(), {deliveryId: "opaque/+="})).deliveryId, /^[A-Za-z0-9_-]{1,128}$/);
+  await assert.rejects(verify(body(), {...signedWith, headers:{"Twitch-Eventsub-Message-Id":padded.slice(0,-1)}}), /SIGNATURE_INVALID/);
+  await assert.rejects(verify(body(), {deliveryId:"id,id2"}), /INVALID_MESSAGE/);
+  await assert.rejects(verify(body(), {deliveryId:"x".repeat(513)}), /INVALID_MESSAGE/);
+  const challenge = {subscription:{...body().subscription,status:"webhook_callback_verification_pending"},challenge:"challenge"};
+  assert.equal((await verify(challenge,{...signedWith,kind:"webhook_callback_verification"})).deliveryId, expected);
+  const revoked = {subscription:{...body().subscription,status:"notification_failures_exceeded"}};
+  assert.equal((await verify(revoked,{...signedWith,kind:"revocation"})).deliveryId, expected);
 });
 test("rejects signatures, invalid calendars, future/old deliveries and bytes changed after signing", async () => {
   await assert.rejects(verify(body(), { rawReplacement: JSON.stringify(body()) + " " }), /SIGNATURE_INVALID/);

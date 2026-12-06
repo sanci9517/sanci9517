@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261206213438-fec7061a",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-06T21:34:38.242Z",
+  "finished_at": "2026-12-06T21:36:07.893Z",
+  "wall_seconds": 90,
+  "paused_seconds": 0,
+  "measured_seconds": 90,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Found live 403 cause; fixed opaque Twitch delivery IDs; tests pass, rollout pending",
+  "evidence": [
+    "docs/evidence/2026-12-06-live-chatbot-opaque-delivery-id.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "ae45a6dd7bbc6cf698576e34e5c1cb1d21775bfe",
+  "finished_revision": "ae45a6dd7bbc6cf698576e34e5c1cb1d21775bfe",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

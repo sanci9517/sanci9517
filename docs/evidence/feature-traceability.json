@@ -245,7 +245,7 @@
     "src/core/twitch-chat-announcement.ts": "c6d7b9ce662c8fcf3158202c2d38787c905d6f57a90975dae503743b98006ba0",
     "src/core/twitch-chat-message.ts": "52e1170d5846e4ac2fc4c455b3b47f052b4b1848c845e23320330ac7161b9975",
     "src/core/twitch-chat-settings.ts": "614dc8b77572e6936ac9ab6a36a29b006dbd1d85ac53506f6731fe3942b9d4c6",
-    "src/core/twitch-chatbot-eventsub.ts": "8a88dbd4f3ed8f66ba29e8960e871fafdb8c2278fed7b1e2a5de6a310a1a691d",
+    "src/core/twitch-chatbot-eventsub.ts": "83854ae6d913149dbd74f76adbf0428c1180b945e9571638239b5f896707b37c",
     "src/core/twitch-chatbot-oauth.ts": "99a2eb64f61beb0684a006c07749bcbd255b7c356d5ba0456b3d606febb6e4f8",
     "src/core/twitch-chatbot-sender.ts": "47cb704b42dceab2c94b162d8f6f9592a2d8accafc1cc106b8f6ad737e19b086",
     "src/core/twitch-chatters.ts": "7cdf17f0cae8ae943698440dd0537ec97863c36effb646d09fa80234f3dc9667",

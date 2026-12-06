@@ -4,6 +4,20 @@ const MAX_BODY_BYTES = 64 * 1024;
 const MAX_AGE_MS = 10 * 60 * 1000;
 const MAX_FUTURE_MS = 30_000;
 const ID = /^[A-Za-z0-9_-]{1,128}$/u;
+// Twitch's webhook delivery ID is opaque, not necessarily a UUID. Live
+// chat notifications use padded base64url (e.g. 43 characters plus '=').
+// Bound the raw header, reject whitespace/control/combined duplicate headers,
+// and preserve its exact bytes for HMAC before deriving a storage-safe key.
+const RAW_DELIVERY_ID = /^[\x21-\x7e]{1,512}$/u;
+const OPAQUE_DELIVERY_PREFIX = "twitch-opaque-v1-";
+async function deliveryStorageId(raw: string): Promise<string> {
+  // Preserve all previously accepted ordinary IDs and their dedup keys.
+  // The reserved namespace is hashed too, separating raw safe IDs from
+  // derived IDs; the digest covers the exact opaque raw header.
+  if (ID.test(raw) && !raw.startsWith(OPAQUE_DELIVERY_PREFIX)) return raw;
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(raw)));
+  return OPAQUE_DELIVERY_PREFIX + Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("");
+}
 const USER_ID = /^\d{1,32}$/u;
 const SIGNATURE = /^sha256=([0-9a-f]{64})$/iu;
 const CONTROL = /[\u0000-\u001f\u007f]/u;
@@ -141,7 +155,8 @@ export async function verifyTwitchChatbotEventSub(request: Request, secret: stri
   if (typeof secret !== "string" || !/^[\x21-\x7e]{10,100}$/u.test(secret)) throw new Error("TWITCH_CHATBOT_EVENTSUB_NOT_CONFIGURED");
   if (request.method !== "POST") invalid();
   const header = (name: string) => request.headers.get("Twitch-Eventsub-" + name);
-  const deliveryId = matched(header("Message-Id"), ID);
+  const rawDeliveryId = matched(header("Message-Id"), RAW_DELIVERY_ID);
+  if (rawDeliveryId.includes(",")) invalid();
   const rawTimestamp = header("Message-Timestamp") ?? "";
   const timestamp = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$/u.exec(rawTimestamp);
   const signature = SIGNATURE.exec(header("Message-Signature") ?? "");
@@ -157,7 +172,7 @@ export async function verifyTwitchChatbotEventSub(request: Request, secret: stri
 
   const bodyBytes = await boundedBody(request);
   const encoder = new TextEncoder();
-  const prefix = encoder.encode(deliveryId + rawTimestamp);
+  const prefix = encoder.encode(rawDeliveryId + rawTimestamp);
   const signed = new Uint8Array(prefix.byteLength + bodyBytes.byteLength);
   signed.set(prefix); signed.set(bodyBytes, prefix.byteLength);
   const expected = new Uint8Array(signature[1].match(/../gu)!.map(pair => parseInt(pair, 16)));
@@ -172,7 +187,7 @@ export async function verifyTwitchChatbotEventSub(request: Request, secret: stri
   const condition = record(subscription.condition), transport = record(subscription.transport);
   if (transport.method !== "webhook") invalid();
   const identity = {
-    deliveryId, occurredAtMs, subscriptionId: matched(subscription.id, ID),
+    deliveryId: await deliveryStorageId(rawDeliveryId), occurredAtMs, subscriptionId: matched(subscription.id, ID),
     broadcasterId: matched(condition.broadcaster_user_id, USER_ID),
     botId: matched(condition.user_id, USER_ID), callback: callbackUrl(transport.callback)
   };
