@@ -9,6 +9,7 @@ const MAX_RESPONSE_BYTES = 16 * 1024;
 const DROP_CODES = new Set([
   "unique_mode", "verified_account", "channel_settings", "automod_held", "msg_rejected",
   "msg_bad_characters", "banned_email_alias", "banned_phone_alias", "verified_phone_number", "channel_suspended",
+  "user_banned", "user_warned", "user_timed_out", "emote_only_mode", "slow_mode", "followers_only_mode", "subs_only_mode",
   "msg_banned", "msg_channel_suspended", "msg_duplicate", "msg_emoteonly", "msg_followersonly",
   "msg_followersonly_followed", "msg_followersonly_zero", "msg_r9k", "msg_ratelimit", "msg_slowmode",
   "msg_subsonly", "msg_suspended", "msg_timedout", "msg_verified_email", "msg_verified_phone"

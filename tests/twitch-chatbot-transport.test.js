@@ -151,6 +151,10 @@ test("uses a single fixed source-only app-token POST with separate bot identity 
 test("classifies provider drops, 429, authentication, and uncertain results without retry or private provider text", async () => {
   const scenarios = [
     [() => Response.json({ data: [{ is_sent: false, drop_reason: { code: "automod_held", message: "private-provider-text" } }] }), { status: "dropped", dropCode: "automod_held" }],
+    ...["user_banned", "user_warned", "user_timed_out", "emote_only_mode", "slow_mode", "followers_only_mode", "subs_only_mode"].map(code => [
+      () => Response.json({ data: [{ is_sent: false, drop_reason: { code, message: "private-provider-text" } }] }),
+      { status: "dropped", dropCode: code }
+    ]),
     [() => Response.json({ data: [{ is_sent: false, drop_reason: { code: "private-provider-text" } }] }), { status: "dropped", dropCode: "msg_rejected" }],
     [() => new Response("private-provider-text", { status: 429, headers: { "Retry-After": "30" } }), { status: "rate_limited", retryAfterSeconds: 30 }],
     [() => new Response("private-provider-text", { status: 401 }), { status: "rejected", code: "authorization_failed" }],

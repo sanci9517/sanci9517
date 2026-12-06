@@ -16,14 +16,16 @@ async function fixture(t) {
   db.exec(`
     CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
     CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at TEXT);
-    CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT);
+    CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT,name TEXT);
+    CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
     CREATE TABLE site_memberships(user_id TEXT,site_id TEXT,role TEXT,status TEXT);
     CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,
       access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,scopes_json TEXT,
       access_token_expires_at TEXT,status TEXT,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT,refresh_lock_until TEXT);
     CREATE TABLE audit_log(id TEXT PRIMARY KEY,user_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,metadata_json TEXT);
     INSERT INTO users VALUES ('admin','admin@test','Admin','admin',1),('viewer','viewer@test','Viewer','viewer',1),('outsider','outside@test','Other Admin','admin',1);
-    INSERT INTO sites VALUES ('site-default','active'),('site-other','active');
+    INSERT INTO sites VALUES ('site-default','active','Creator'),('site-other','active','Other');
+    INSERT INTO site_domains VALUES ('creator.test','site-default','verified','2026-01-01');
     INSERT INTO site_memberships VALUES ('admin','site-default','admin','active'),('viewer','site-default','viewer','active'),('outsider','site-other','admin','active');
   `);
   for (const user of ["admin", "viewer", "outsider"]) db.prepare("INSERT INTO sessions VALUES (?,?,?)").run(await hashSessionToken(`${user}-cookie`), user, "2999-01-01T00:00:00Z");
@@ -40,7 +42,7 @@ async function fixture(t) {
         return { bind(...values) { binds = values; return this; }, async first() { return statement.get(...binds) ?? null; }, async run() { return {meta:{changes:Number(statement.run(...binds).changes)}}; } };
       },
       async batch(statements) { if (auditFailure) throw new Error("private D1 audit failure"); return Promise.all(statements.map(statement => statement.run())); }
-    }, SITE_MEMBERSHIP_ENFORCEMENT: "enabled", TWITCH_CLIENT_ID: CLIENT, TWITCH_CLIENT_SECRET: SECRET, TWITCH_TOKEN_ENCRYPTION_KEY: ENCRYPTION
+    }, SITE_HOST_BINDINGS: JSON.stringify({"creator.test":"site-default"}), SITE_MEMBERSHIP_ENFORCEMENT: "enabled", TWITCH_CLIENT_ID: CLIENT, TWITCH_CLIENT_SECRET: SECRET, TWITCH_TOKEN_ENCRYPTION_KEY: ENCRYPTION
   };
   const calls = [];
   let respond = (url, init) => {
@@ -61,14 +63,14 @@ async function fixture(t) {
     return respond(url, init);
   };
   t.after(() => { globalThis.fetch = oldFetch; });
-  const { socialProviderRoute } = await import("../src/routes/integrations/social.ts");
+  const { default: worker } = await import("../src/index.ts");
   function route(action, { user = "admin", method = "GET", query = "", body, origin = ORIGIN, raw, provider = "twitch" } = {}) {
     const request = new Request(`${ORIGIN}/api/integrations/${provider}/${action}${query}`, {
       method,
       headers: { ...(user ? { Cookie: `sanci9517_session=${user}-cookie` } : {}), ...(origin ? { Origin: origin } : {}), ...(body !== undefined || raw !== undefined ? { "Content-Type": "application/json" } : {}) },
       ...(body !== undefined || raw !== undefined ? { body: raw ?? JSON.stringify(body) } : {})
     });
-    return socialProviderRoute(request, env, provider, action);
+    return worker.fetch(request, env, {});
   }
   const audit = () => db.prepare("SELECT action,entity_id,metadata_json FROM audit_log ORDER BY rowid").all();
   return { connect, calls, route, audit, setRespond(fn) { respond = fn; }, failAudit() { auditFailure = true; } };
@@ -108,6 +110,18 @@ test("audience routes paginate owned data and support exact subscriber lookup wi
   body=await expectStatus(await f.route("audience",{query:"?kind=subscribers"}),200);
   assert.equal(body.data.total,9);assert.equal(body.data.points,12);assert.doesNotMatch(JSON.stringify(body),/private|gifter|extra-user-token/iu);
   assert.equal(f.audit().length,0,"read-only audience access creates no private audience audit rows");
+});
+test("Worker ingress routes an exact follower lookup to the owned broadcaster and distinguishes an empty result",async t=>{
+  const f=await fixture(t);f.connect(["moderator:read:followers"]);
+  f.setRespond((url)=>{
+    assert.equal(url.pathname,"/helix/channels/followers");
+    assert.equal(url.searchParams.get("broadcaster_id"),BROADCASTER);
+    assert.equal(url.searchParams.get("user_id"),TARGET);
+    return Response.json({data:[],total:42,pagination:{}});
+  });
+  const result=await expectStatus(await f.route("audience",{query:"?kind=followers&query="+TARGET}),200);
+  assert.deepEqual(result.data,{items:[],total:42,points:null,nextCursor:null});
+  assert.equal(f.calls.length,1);assert.equal(f.audit().length,0);
 });
 test("audience response validation rejects fallback counts, foreign rows and malformed pagination",async()=>{
   const base={clientId:CLIENT,accessToken:ACCESS,broadcasterId:BROADCASTER,kind:"followers"};

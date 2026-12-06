@@ -152,6 +152,19 @@ test("uncertain send is terminal, no retry on duplicate or repeated closure",asy
   assert.equal((await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{deliveryId:"retry-delivery"}),now+1000)).code,"duplicate_or_capped");
   assert.equal(sendCount(calls),1);
 });
+for(const [providerCode,projectedCode] of [["followers_only_mode","followers_only_mode"],["private-provider-code","msg_rejected"]]){
+  test("managed drop logs only the allowlisted code and is terminal: "+projectedCode,async t=>{
+    const {env,registration,sqlite}=await setup();
+    const calls=stub(t,{onSend:()=>Response.json({data:[{is_sent:false,drop_reason:{code:providerCode,message:"private-provider-response"}}]})});
+    const warnings=[],oldWarn=console.warn;console.warn=(...args)=>warnings.push(args);
+    t.after(()=>{console.warn=oldWarn;});
+    const admitted=await prepareManagedBotCommandNotification(env,"site-default",await request(registration),now);
+    assert.equal(admitted.code,"reserved");await admitted.dispatch();await admitted.dispatch();
+    assert.equal(receipts(sqlite)[0].state,"dropped");assert.equal(sendCount(calls),1);
+    assert.deepEqual(warnings,[["Managed chatbot send dropped: "+projectedCode]]);
+    assert.equal((await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{deliveryId:"retry-delivery"}),now+1000)).code,"duplicate_or_capped");
+  });
+}
 test("missing args or unauthorized role does not consume durable budget",async t=>{
   const ordinary=await setup(),role=await setup({command:{roles:{anyOf:["moderator"],allOf:[],noneOf:[],ownerBypass:false}}}),calls=stub(t);
   assert.equal((await prepareManagedBotCommandNotification(ordinary.env,"site-default",await request(ordinary.registration,{text:"!hello"}),now)).code,"ignored");

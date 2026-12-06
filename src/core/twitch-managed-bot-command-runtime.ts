@@ -125,6 +125,8 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       const sent=await sendTwitchChatbotMessage({clientId:env.TWITCH_CLIENT_ID,accessToken:appToken,broadcasterId:registration.channelUserId,botId:registration.botUserId,
         botScopes:proof.grant.botScopes,broadcasterScopes:proof.grant.channelScopes,message,...(intent.replyMode==="reply"?{replyParentMessageId:event.messageId}:{})});
       status=sent.status;
+      // Sender projects only a fixed allowlist; never include provider text or chat content.
+      if(sent.status==="dropped")console.warn("Managed chatbot send dropped: "+sent.dropCode);
     }catch{
       // An exception before POST remains cancelled, after POST uncertain.
       // No raw provider response, token, message text or args are logged.

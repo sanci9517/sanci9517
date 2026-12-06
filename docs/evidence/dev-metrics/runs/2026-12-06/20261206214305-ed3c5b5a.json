@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261206214305-ed3c5b5a",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-06T21:43:05.471Z",
+  "finished_at": "2026-12-06T21:45:16.563Z",
+  "wall_seconds": 131,
+  "paused_seconds": 0,
+  "measured_seconds": 131,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Live chatbot drop diagnostics and audience Worker ingress; provider cause pending",
+  "evidence": [
+    "docs/evidence/2026-12-06-live-chatbot-drop-diagnostics.md"
+  ],
+  "checks": "428 server + 5 browser + 17 plan + typecheck + traceability + dry-run PASS; expanded 703/704, existing baseline fail",
+  "started_revision": "d4ba55327231dd97db2b96d6cd89eef5c55d300e",
+  "finished_revision": "d4ba55327231dd97db2b96d6cd89eef5c55d300e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
