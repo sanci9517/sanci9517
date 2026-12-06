@@ -16,7 +16,7 @@ import {defaultCountdownContent} from './countdown-content.js';
 import {defaultSocialLinks} from './social-links.js';
 import {defaultEmbedContent} from './creator-embed.js?v=20261203-integrations-tiktok-player-v1';
 import {defaultCodeSnippet} from './code-snippet.js';
-import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261205-runtime-parity-v1';
+import {AUTHORED_ONLY_CONTENT_TYPES, normalizeElementContent as normalizeAuthoredElementContent, CONTENT_TYPES } from './authored-content.js?v=20261206-image-figure-v1';
 import {normalizeAccessibility,remapDuplicateAnchors} from './accessibility.js?v=20261203-editor-functional-batch-v1';
 import {normalizeStatePatch} from './state-styles.js?v=20261205-runtime-parity-v1';
 import { applyStyleSnapshot, STYLE_SNAPSHOT_PROPERTIES } from './style-snapshot.js?v=20261205-runtime-parity-v1';

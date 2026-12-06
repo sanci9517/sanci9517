@@ -223,6 +223,18 @@ test('gallery crop views preserve legacy presets and partial axes without materi
  for(const focalPoint of ['constructor','__proto__','unknown',null])assert.deepEqual(imageFocalPosition({focalPoint}),{focalX:50,focalY:50});
 });
 
+test('D single-image captions use native figure semantics in the Editor and published markup',()=>{
+ const node={id:'captioned-image',type:'image',metadata:{contentVersion:1},props:{src:'/image.jpg',alt:'Alkotói portré',caption:'A készítő portréja',ratio:'4 / 3'}};
+ for(const editor of [false,true]){
+  const html=authoredNodeHtml(node,{editor});
+  assert.match(html,/^<figure class="creator-authored-image"><div class="creator-image-frame" style="aspect-ratio:4 \/ 3"><img /);
+  assert.match(html,/<\/div><figcaption>A készítő portréja<\/figcaption><\/figure>$/);
+ }
+ const noCaption=authoredNodeHtml({...node,props:{...node.props,caption:''}});
+ assert.match(noCaption,/<figure class="creator-authored-image"><div class="creator-image-frame"[^>]*><img [\s\S]*<\/div><\/figure>$/);
+ assert.doesNotMatch(noCaption,/<figcaption/);
+});
+
 test('image focal position supports precise two-axis crops while preserving legacy presets',()=>{
   const image={id:'crop',type:'image',metadata:{contentVersion:1},props:{src:'/image.jpg',alt:'Teszt'}};
   assert.match(authoredNodeHtml({...image,props:{...image.props,focalX:18,focalY:82}}),/object-position:18% 82%/);

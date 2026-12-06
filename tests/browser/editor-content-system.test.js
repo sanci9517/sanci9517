@@ -334,6 +334,10 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   await editor.getByText('Képernyőolvasó elnevezés',{exact:true}).locator('..').locator('input').fill('Alkotói bemutatkozás megnyitása');await editor.getByText('Képernyőolvasó elnevezés',{exact:true}).locator('..').locator('input').press('Control+s');await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));assert.equal(posts.length,1,'Ctrl+S commits a focused advanced field without blur');
   await select('image');await editor.getByLabel('Kép szöveges leírása',{exact:true}).fill('Új képleírás');
   assert.equal(await node(editor,'image').locator('img').getAttribute('alt'),'Új képleírás');
+  assert.equal(await node(editor,'image').locator('.creator-authored-image > figcaption').textContent(),'Képaláírás',
+    'the Canvas keeps authored image captions inside their semantic figure');
+  assert.equal(await node(editor,'image').locator('.creator-authored-image').evaluate(el=>el.querySelector('figcaption')?.closest('figure')===el),true,
+    'the Canvas caption is exposed as the image figure caption');
   await editor.getByLabel('Kép illesztése',{exact:true}).selectOption('cover');assert.equal(await node(editor,'image').locator('img').evaluate(el=>getComputedStyle(el).objectFit),'cover');
   await editor.getByLabel('Képarány',{exact:true}).selectOption('16 / 9');
   assert.equal(await node(editor,'image').locator('.creator-image-frame').evaluate(el=>getComputedStyle(el).aspectRatio),'16 / 9',
@@ -1073,7 +1077,7 @@ test('typed authored elements survive Inspector edits, reload and separate Publi
   assert.equal(await node(live,'button').evaluate(el=>getComputedStyle(el).rotate),'3deg');
   await live.emulateMedia({reducedMotion:'reduce'});assert.equal(await node(live,'button').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
   await live.emulateMedia({reducedMotion:'no-preference'});
-  assert.equal(await node(live,'image').locator('img').getAttribute('alt'),'','separate Publish exposes the explicit decorative image as empty alt');assert.equal(await node(live,'image').locator('img').getAttribute('role'),null,'native empty-alt semantics remain intact without an unnecessary role override');assert.equal(await node(live,'image').locator('img').evaluate(el=>getComputedStyle(el).objectPosition),'18% 82%');assert.equal(await node(live,'image').locator('figcaption').textContent(),'Képaláírás');
+  assert.equal(await node(live,'image').locator('img').getAttribute('alt'),'','separate Publish exposes the explicit decorative image as empty alt');assert.equal(await node(live,'image').locator('img').getAttribute('role'),null,'native empty-alt semantics remain intact without an unnecessary role override');assert.equal(await node(live,'image').locator('img').evaluate(el=>getComputedStyle(el).objectPosition),'18% 82%');assert.equal(await node(live,'image').locator('.creator-authored-image > figcaption').textContent(),'Képaláírás');assert.equal(await node(live,'image').locator('.creator-authored-image').evaluate(el=>el.querySelector('figcaption')?.closest('figure')===el),true,'single-image caption remains semantically associated with its figure after Publish');
   assert.equal(await node(live,'image').locator('.creator-image-frame').evaluate(el=>getComputedStyle(el).aspectRatio),'16 / 9','separate Publish exposes the authored image ratio on the public page');
   assert.equal(await node(live,'image').locator('img').evaluate(el=>getComputedStyle(el).objectFit),'cover','separate Publish exposes the authored image fit mode on the public page');
   assert.equal(await node(live,'image').locator('img').getAttribute('loading'),'eager','separate Publish exposes the authored loading strategy');

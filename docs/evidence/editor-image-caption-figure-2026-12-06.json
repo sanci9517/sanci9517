@@ -1,0 +1,32 @@
+{
+  "date": "2026-12-06",
+  "plan_item": "77.44.7.D / D-06 — authored media and content lifecycle",
+  "status": "partial; overall D remains OPEN / NOT CERTIFIED",
+  "finding": "The authored single-image renderer emitted figcaption as a sibling after a div rather than within a figure. This left the caption without the native figure-caption relationship required by the HTML content model and assistive-technology semantics.",
+  "change": "Wrap the authored image frame and optional figcaption in one figure; keep the existing image frame, crop, ratio, loading and alt semantics. Bump production module/style entry query versions to avoid reusing cached renderer code.",
+  "save_publish": "No Page Model, Save or Publish behavior changed.",
+  "checks": {
+    "node --test public/editor-v2/tests/element-content.test.js tests/editor-d-content-contract.test.js": "PASS (47 + 8 assertions/test cases in their direct Node suites)",
+    "CHROMIUM_PATH=/usr/bin/chromium CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node tests/browser/editor-content-system.test.js": "PASS (2/2; real Chromium; verifies Canvas and published figcaption association and the existing content lifecycle)",
+    "npm run typecheck": "PASS",
+    "python3 scripts/build-feature-traceability.py": "PASS; regenerated 396 source mappings after source fingerprints changed",
+    "python3 scripts/check-canonical-plan.py": "PASS; 13 master files and 396 mappings; acceptance not certified",
+    "python3 scripts/audit-active-plan-point.py": "PASS; 77.44 / WEB-011 -> 77.44.7.D; 158 PARTIAL_SOURCE, 238 UNVERIFIED",
+    "python3 tests/plan-contract.test.py": "PASS (17/17)",
+    "npm run test:web013:migration-gate": "PASS",
+    "npm run deploy:safe -- --dry-run": "PASS; 478 assets, dry-run only; no deploy or migration",
+    "git diff --check and node --check for changed JS": "PASS"
+  },
+  "production_d1_preflight": {
+    "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
+    "sql": "SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 8; SELECT name FROM sqlite_master WHERE type='table' AND name IN ('site_twitch_connections','editor_pages','media_assets') ORDER BY name;",
+    "result": "0057_chatbot_overlay_themes.sql is latest among the inspected rows; site_twitch_connections exists; changes=0, changed_db=false, rows_written=0"
+  },
+  "release": {
+    "runtime_commit": "PENDING",
+    "github_ci": "PENDING; must be checked on exact runtime SHA",
+    "worker_deployment": "PENDING; automatic v2/foundation build/deploy expected after fast-forward push",
+    "health_and_asset_hashes": "PENDING"
+  },
+  "cost": "0 Ft newly authorized; no dependency, D1 write, migration, R2 operation or paid service."
+}

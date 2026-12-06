@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261206190510-231760c8",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-06T19:05:10.237Z",
+  "finished_at": "2026-12-06T19:17:07.501Z",
+  "wall_seconds": 717,
+  "paused_seconds": 0,
+  "measured_seconds": 717,
+  "status": "partial",
+  "kind": "code",
+  "summary": "Javítottam a D-06 egyképes figcaption szemantikai hibáját; célzott unit, Chromium, typecheck, tervkapu, D1 preflight és Wrangler dry-run sikerült; a release utóellenőrzés még nyitott.",
+  "evidence": [
+    "docs/evidence/editor-image-caption-figure-2026-12-06.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "462fde1e06e1478c84e369d971134ba4fd254aaa",
+  "finished_revision": "462fde1e06e1478c84e369d971134ba4fd254aaa",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
