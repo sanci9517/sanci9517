@@ -1793,8 +1793,8 @@
             if (!window.confirm(prompt)) return;
             loading = true; controls.querySelectorAll("button").forEach(button => { button.disabled = true; }); status.textContent = `${type} EventSub-művelet folyamatban…`;
             try {
-              if (exists) await api("/api/integrations/twitch/eventsub", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: managedExisting.id }) });
-              else await api("/api/integrations/twitch/eventsub", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type }) });
+              if (exists) await api("/api/integrations/twitch/eventsub", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: managedExisting.id, confirmed: true }) });
+              else await api("/api/integrations/twitch/eventsub", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, confirmed: true }) });
               status.textContent = `${type}: a Twitch feldolgozta a webhook-előfizetési kérelmet.`;
               lastRequestedAt = 0; loading = false; updateReloadButton(); await load();
             } catch (cause) {

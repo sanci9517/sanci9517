@@ -130,6 +130,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         const parsed = await readBoundedJson(request);
         if (!parsed.ok) return error(parsed.status === 413 ? "REQUEST_TOO_LARGE" : "INVALID_JSON", parsed.status);
         const input = parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value) ? parsed.value as Record<string, unknown> : null;
+        if (input?.confirmed !== true) return error("TWITCH_EVENTSUB_CONFIRMATION_REQUIRED", 400);
         const type = normalizeTwitchEventSubType(input?.type);
         if (!type) return error("TWITCH_EVENTSUB_UNSUPPORTED_MESSAGE", 400);
         if (env.TWITCH_EVENTSUB_DELIVERY_READY !== "enabled" || !env.TWITCH_EVENTSUB_SECRET) return error("TWITCH_EVENTSUB_NOT_CONFIGURED", 503);
@@ -148,6 +149,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         const parsed = await readBoundedJson(request);
         if (!parsed.ok) return error(parsed.status === 413 ? "REQUEST_TOO_LARGE" : "INVALID_JSON", parsed.status);
         const input = parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value) ? parsed.value as Record<string, unknown> : null;
+        if (input?.confirmed !== true) return error("TWITCH_EVENTSUB_CONFIRMATION_REQUIRED", 400);
         if (typeof input?.id !== "string" || !/^[A-Za-z0-9-]{1,80}$/u.test(input.id)) return error("TWITCH_EVENTSUB_INVALID_REQUEST", 400);
         try { await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.eventsub.subscription_delete_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, {})]); }
         catch { return error("TWITCH_EVENTSUB_AUDIT_UNAVAILABLE", 503); }

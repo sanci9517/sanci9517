@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261206053914-dafcd473",
+  "task": "INT-011-EventSub-confirmation-guard",
+  "trigger": "manual",
+  "started_at": "2026-12-06T05:39:14.211Z",
+  "finished_at": "2026-12-06T05:40:50.309Z",
+  "wall_seconds": 96,
+  "paused_seconds": 0,
+  "measured_seconds": 96,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "A Twitch EventSub subscription create/delete confirmation guard was added with route regression coverage; local browser launch remains blocked by sandbox Chromium SIGTRAP.",
+  "evidence": [
+    "tests/twitch-eventsub-admin-route.test.js"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "371bd9f6147a336bc1e34cf3c13fd88713eda024",
+  "finished_revision": "371bd9f6147a336bc1e34cf3c13fd88713eda024",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

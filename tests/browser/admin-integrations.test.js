@@ -984,11 +984,11 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByRole("button", { name: "channel.update webhook bekapcsolása" }).click();
   assert.match(dialogs.at(-1), /Bekapcsolod a channel\.update Twitch-webhook előfizetést/u, "EventSub subscribe is explicitly confirmed");
   await page.waitForFunction(() => window.__eventsubWrites.length === 1);
-  assert.deepEqual(await page.evaluate(() => window.__eventsubWrites[0]), { method: "POST", body: { type: "channel.update" } });
+  assert.deepEqual(await page.evaluate(() => window.__eventsubWrites[0]), { method: "POST", body: { type: "channel.update", confirmed: true } });
   await page.getByRole("button", { name: "stream.online webhook leállítása" }).click();
   assert.match(dialogs.at(-1), /Leállítod a stream\.online Twitch-webhook előfizetést/u, "EventSub unsubscribe is explicitly confirmed");
   await page.waitForFunction(() => window.__eventsubWrites.length === 2);
-  assert.deepEqual(await page.evaluate(() => window.__eventsubWrites[1]), { method: "DELETE", body: { id: "eventsub-browser-id" } });
+  assert.deepEqual(await page.evaluate(() => window.__eventsubWrites[1]), { method: "DELETE", body: { id: "eventsub-browser-id", confirmed: true } });
   await page.waitForFunction(() => window.__eventsubCalls === 3);
   assert.equal(await page.evaluate(() => window.__eventsubCalls), 3, "successful EventSub changes refresh subscription and recent-event state");
   assert.equal(await foreignEventSubAction.isDisabled(), true, "a completed action cannot re-enable a foreign-callback control");
