@@ -100,6 +100,28 @@ test("operator route requires matching authenticated admin, same-origin explicit
   assert.equal((await route(actor,"POST",'{"confirm":true}')).status,409);
 });
 
+test("staged setup is operator-only, redacted, GET-only and leaves all grants untouched",async()=>{
+  const {env,sqlite}=setup();
+  const staged={...env,SITE_MEMBERSHIP_ENFORCEMENT:"enabled",TWITCH_MANAGED_BOT_SCHEMA_READY:undefined,TWITCH_MANAGED_BOT_OPERATOR_OAUTH_READY:undefined};
+  sqlite.exec("CREATE TABLE users(id TEXT,email TEXT,display_name TEXT,role TEXT,is_active INTEGER); CREATE TABLE sessions(user_id TEXT,token_hash TEXT,expires_at TEXT); CREATE TABLE sites(id TEXT,status TEXT); CREATE TABLE site_memberships(user_id TEXT,site_id TEXT,role TEXT,status TEXT); INSERT INTO sites VALUES ('site-default','active')");
+  for(const [id,role] of [[actor,"admin"],["tenant","admin"],["editor","editor"]]){
+    sqlite.prepare("INSERT INTO users VALUES (?,?,?,?,1)").run(id,id+"@test.invalid",id,role);
+    sqlite.prepare("INSERT INTO sessions VALUES (?,?,?)").run(id,await hashTwitchOAuthState(id+"-session"),"2099-01-01T00:00:00Z");
+    sqlite.prepare("INSERT INTO site_memberships VALUES (?,?,?,?)").run(id,"site-default",role,"active");
+  }
+  const route=(id,method="GET",path=MANAGED_OPERATOR_CONNECT,domain=origin,site="site-default",settings=staged)=>managedBotOperatorRoute(new Request(domain+path,{method,headers:{Cookie:"sanci9517_session="+id+"-session",Origin:domain,"Content-Type":"application/json"},...(method==="POST"?{body:'{"confirm":true}'}:{})}),settings,site);
+  assert.equal((await route("tenant")).status,404);assert.equal((await route("editor")).status,404);assert.equal((await route("anonymous")).status,404);
+  assert.equal((await route(actor,"GET",MANAGED_OPERATOR_CONNECT,"https://evil.test")).status,404);
+  assert.equal((await route(actor,"GET",MANAGED_OPERATOR_CONNECT,origin,"site-other")).status,404);
+  const report=await route(actor);assert.equal(report.status,200);assert.equal(report.headers.get("Cache-Control"),"no-store");assert.equal(report.headers.get("Referrer-Policy"),"no-referrer");
+  const body=await report.json();assert.deepEqual(body,{state:"setup_staged",botUserId:"1234567",redirectUri:redirect,oauthEnabled:false});assert.doesNotMatch(JSON.stringify(body),/test_secret|test_operator_separate|operator-123|testclient/);
+  assert.equal((await route(actor,"POST")).status,404);
+  assert.equal((await route(actor,"GET",MANAGED_OPERATOR_CALLBACK+"?state=test&code=test")).status,404);
+  assert.equal((await route(actor,"GET",MANAGED_OPERATOR_CONNECT,origin,"site-default",{...staged,TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY:undefined})).status,404);
+  sqlite.prepare("UPDATE site_memberships SET status='revoked' WHERE user_id=?").run(actor);assert.equal((await route(actor)).status,404);
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM twitch_managed_bot_operator_oauth").get().n,0);assert.equal(sqlite.prepare("SELECT count(*) n FROM twitch_managed_bot_operator_grant").get().n,0);
+});
+
 const validProvider=async()=>Response.json({client_id:"testclient",user_id:"1234567",login:"sanci_bot",scopes,expires_in:7200});
 async function failedGrant(env,store,status="uncertain"){
   const prepared=await prepareInitialManagedBotGrant(env,"old_access","old_refresh",validProvider,now);

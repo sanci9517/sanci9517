@@ -6,11 +6,13 @@ const base=new URL("../../public/",import.meta.url);
 test("operator setup hidden for ordinary tenant, explicit confirmation before operator OAuth",async t=>{
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
   const page=await browser.newPage({viewport:{width:390,height:900}});let allowed=false,state="missing",posts=[];
+  await page.addInitScript(()=>{Object.defineProperty(navigator,"clipboard",{value:{writeText:async(value)=>{window.__copiedRedirect=value;}}});});
   await page.route("https://creator.test/**",async route=>{
     const path=new URL(route.request().url()).pathname;
     if(path==="/api/admin/managed-bot-operator/connect"){
       if(!allowed)return route.fulfill({status:404});
       if(route.request().method()==="POST"){posts.push(route.request().postDataJSON());return route.fulfill({status:409,json:{code:"attempt_pending"}});}
+      if(state==="setup_staged"||state==="malformed_staged")return route.fulfill({status:200,json:{state:"setup_staged",oauthEnabled:false,botUserId:"1234567",redirectUri:(state==="setup_staged"?"https://creator.test":"https://evil.test")+"/api/integrations/twitch/managed-bot/operator/callback"}});
       return route.fulfill({status:200,json:{configured:state!=="missing",state,maintenanceEnabled:true}});
     }
     const file=path==="/admin/chatbot"?"admin-chatbot.html":path.slice(1);
@@ -19,7 +21,17 @@ test("operator setup hidden for ordinary tenant, explicit confirmation before op
   });
   const navigate=async()=>{const r=page.waitForResponse(r=>r.url().endsWith("/api/admin/managed-bot-operator/connect"));await page.goto("https://creator.test/admin/chatbot");await r;};
   await navigate();assert.equal(await page.locator("#managed-operator-panel").isVisible(),false);
-  allowed=true;await navigate();await page.locator("#managed-operator-panel").waitFor({state:"visible"});
+  allowed=true;state="setup_staged";await navigate();await page.locator("#managed-operator-panel").waitFor({state:"visible"});
+  assert.equal(await page.locator("#managed-operator-setup").isVisible(),true);
+  assert.equal(await page.locator("#managed-operator-bot-id").textContent(),"1234567");
+  assert.equal(await page.locator("#managed-operator-redirect").inputValue(),"https://creator.test/api/integrations/twitch/managed-bot/operator/callback");
+  assert.equal(await page.locator("#managed-operator-connect").isVisible(),false);assert.equal(await page.locator("#managed-operator-confirm").isVisible(),false);
+  assert.equal(await page.getByRole("link",{name:"Csatornajogosultságok kezelése"}).getAttribute("href"),"/admin/integrations?provider=twitch");
+  await page.getByRole("button",{name:"Cím másolása"}).click();await page.waitForFunction(()=>window.__copiedRedirect===document.getElementById("managed-operator-redirect").value);assert.match(await page.locator("#managed-operator-copy-status").textContent(),/vágólapra/);
+  assert.equal(posts.length,0);
+  state="malformed_staged";await page.getByRole("button",{name:"Jogosultság állapotának frissítése"}).click();await page.locator("#managed-operator-panel").waitFor({state:"hidden"});assert.equal(await page.locator("#managed-operator-redirect").inputValue(),"");
+  state="missing";await navigate();await page.locator("#managed-operator-panel").waitFor({state:"visible"});
+  assert.equal(await page.locator("#managed-operator-setup").isVisible(),false);
   assert.equal(await page.locator("#managed-operator-connect").isDisabled(),true);
   await page.locator("#managed-operator-confirm").check();assert.equal(await page.locator("#managed-operator-connect").isEnabled(),true);
   await page.locator("#managed-operator-connect").click();await page.waitForFunction(()=>document.getElementById("managed-operator-status").textContent.includes("10 perc"));

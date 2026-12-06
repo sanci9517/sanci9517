@@ -1,6 +1,6 @@
 {
   "source_hashes": {
-    ".github/workflows/editor-core-test.yml": "7b0c94bfdf46c4470ef05a09f86d934e4880bee16510628e373882080d9f9905",
+    ".github/workflows/editor-core-test.yml": "6819a7350f25b0e782a51122599b3184fcf50dda9d3afd582d2afa0ad7543472",
     ".github/workflows/f0-baseline.yml": "f2a1d78d5fd46ad208c8579bbd5e2d6de766321a93ddac888fc97e8714e502a5",
     "migrations/0002_editor_platform.sql": "f0f3f646001170c36df0e5f2a7ed225c310db5f236242d8318b2c101b4553969",
     "public/_sanci-v3-pages/twitch.page": "e6209fa69b91722acc1541f229a11b082d1717651ca975b82e073cec9c3eed42",
@@ -11,7 +11,7 @@
     "public/admin-chatbot-health.js": "68e4bd4fa1abb8a2ea1be76db64350d276d2324470f2211ad439b23f3ae4e084",
     "public/admin-chatbot-import.js": "76b5a8b5ea53197b5d5358bffaf92d8adb453f6635f075cc4394b780a2093ae4",
     "public/admin-chatbot.css": "b84ad4f923dab119eb37bef0be04e5052745997eb3879bbdb93b058601ecd328",
-    "public/admin-chatbot.html": "31fb5146ae797705aabc7868325ef734bff02522fb0a97f2aebee2c654d73782",
+    "public/admin-chatbot.html": "046c8b62da3eb7c8b5f3396a058cfd306c72c75ad9dcf9070de2d345167aba5a",
     "public/admin-chatbot.js": "55bb037ea8636f6fd35343d355e27486a9c7d904473adba262e82ee102be9e10",
     "public/admin-community.html": "0ee43701e0ecb566deb92e9e845c66d91f165eaeba82de111b823a646835fbdb",
     "public/admin-forms.html": "345d81e0ec70fcf46ab351aadf76fba657e219dd37fc9c0b12eb636503e86944",

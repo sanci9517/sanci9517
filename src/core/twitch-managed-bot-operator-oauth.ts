@@ -17,16 +17,25 @@ export type OperatorEnv=Env & {
 type Config={actor:string;redirect:string;origin:string;client:string;secret:string;bot:string;key:string};
 const ID=/^[A-Za-z0-9_-]{1,128}$/u, STATE=/^[A-Za-z0-9_-]{43}$/u, CODE=/^[A-Za-z0-9_.~-]{1,2048}$/u;
 const TTL=600000, TABLE="twitch_managed_bot_operator_oauth";
-export function operatorOAuthConfig(env:OperatorEnv):Config|null{
+function operatorStagedConfig(env:OperatorEnv):Config|null{
   const actor=env.TWITCH_MANAGED_BOT_OPERATOR_USER_ID, redirect=env.TWITCH_MANAGED_BOT_OPERATOR_REDIRECT_URI;
   const client=env.TWITCH_CLIENT_ID,secret=env.TWITCH_CLIENT_SECRET,bot=env.TWITCH_MANAGED_BOT_USER_ID,key=env.TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY;
-  if(env.TWITCH_MANAGED_BOT_OPERATOR_OAUTH_READY!=="enabled"||env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled"||env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE!=="d1"||
+  if(env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE!=="d1"||
     !actor||!ID.test(actor)||!redirect||redirect.length>2048||!client||!ID.test(client)||!secret||!CODE.test(secret)||!bot||!/^\d{1,32}$/u.test(bot)||!key||key.length<32||key.length>2048)return null;
   try{
     const url=new URL(redirect);
     if(url.protocol!=="https:"||url.username||url.password||url.pathname!==MANAGED_OPERATOR_CALLBACK||redirect!==url.origin+MANAGED_OPERATOR_CALLBACK)return null;
     return {actor,redirect,origin:url.origin,client,secret,bot,key};
   }catch{return null;}
+}
+/** Presentation-only metadata. It grants no OAuth, storage or runtime capability. */
+export function operatorSetupDetails(env:OperatorEnv):Readonly<{actor:string;origin:string;botUserId:string;redirectUri:string}>|null{
+  const c=operatorStagedConfig(env);
+  return c?Object.freeze({actor:c.actor,origin:c.origin,botUserId:c.bot,redirectUri:c.redirect}):null;
+}
+export function operatorOAuthConfig(env:OperatorEnv):Config|null{
+  if(env.TWITCH_MANAGED_BOT_OPERATOR_OAUTH_READY!=="enabled"||env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled")return null;
+  return operatorStagedConfig(env);
 }
 const random=()=>{const bytes=crypto.getRandomValues(new Uint8Array(32));return btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");};
 const stateKey=(c:Config,hash:string)=>JSON.stringify(["managed-twitch-bot-operator-oauth/v2",c.key,c.actor,c.redirect,c.client,c.bot,hash]);

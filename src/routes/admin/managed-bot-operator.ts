@@ -1,16 +1,20 @@
 import type { Env } from "../../types/env.ts";
 import { requireSiteAdminAccess } from "../../core/auth/schedule-editor-access.ts";
 import { getCanonicalSiteContext } from "../../core/site-context.ts";
-import { beginManagedOperatorOAuth,completeManagedOperatorOAuth,operatorOAuthConfig,readManagedOperatorState,MANAGED_OPERATOR_CONNECT,MANAGED_OPERATOR_CALLBACK } from "../../core/twitch-managed-bot-operator-oauth.ts";
+import { beginManagedOperatorOAuth,completeManagedOperatorOAuth,operatorOAuthConfig,operatorSetupDetails,readManagedOperatorState,MANAGED_OPERATOR_CONNECT,MANAGED_OPERATOR_CALLBACK } from "../../core/twitch-managed-bot-operator-oauth.ts";
 const headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow"};
 const reject=(status=404)=>new Response(null,{status,headers});
 export async function managedBotOperatorRoute(request:Request,env:Env,siteId:string):Promise<Response>{
   const config=operatorOAuthConfig(env),url=new URL(request.url);
-  // Hide this platform-only flow from all tenant admins and unconfigured sites.
-  if(!config||siteId!==getCanonicalSiteContext().siteId||url.origin!==config.origin)return reject();
+  const setup=operatorSetupDetails(env);
+  // Stage metadata is visible only to the exact operator on the canonical
+  // origin. Until both OAuth/schema gates pass, no write or callback is allowed.
+  if(!setup||siteId!==getCanonicalSiteContext().siteId||url.origin!==setup.origin)return reject();
+  if(!config&&(url.pathname!==MANAGED_OPERATOR_CONNECT||request.method!=="GET"))return reject();
   try{
     const actor=await requireSiteAdminAccess(request,env,siteId);
-    if(actor instanceof Response||actor.id!==config.actor)return reject();
+    if(actor instanceof Response||actor.id!==setup.actor)return reject();
+    if(!config)return Response.json({state:"setup_staged",botUserId:setup.botUserId,redirectUri:setup.redirectUri,oauthEnabled:false},{headers});
     if(url.pathname===MANAGED_OPERATOR_CONNECT){
       if(request.method==="GET"){
         return Response.json(await readManagedOperatorState(env),{headers});
