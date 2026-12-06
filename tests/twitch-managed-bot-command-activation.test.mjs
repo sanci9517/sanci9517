@@ -120,6 +120,8 @@ test("unsupported enabled draft features fail before provider reconciliation; no
  for(const raw of [
   {...emptyDraft,commands:[command({availability:"live"})]},
   {...emptyDraft,commands:[command({template:"Points {{points.balance}}"})]},
+  {...emptyDraft,commands:[command({template:"Game {{stream.game}}"})]},
+  {...emptyDraft,commands:[command({template:"Count {{command.count}}"})]},
   {...emptyDraft,commands:[command({pointsCost:1})]},
   {...emptyDraft,commands:[command({actionRef:"future"})]},
   {...emptyDraft,commands:[command({replyMode:"none"})]},
@@ -209,4 +211,11 @@ test("status distinguishes missing schema/draft/registration, unsupported new dr
  assert.equal((await pauseManagedCommands(f.env,SITE,1,now+5000)).code,"paused");
  s=await readManagedCommandActivationStatus(f.env,SITE,now+5100);
  assert.equal(s.status,"paused");assert.equal(s.code,"unsupported_draft");assert.equal(s.active,false);assert.equal(s.paused,true);
+});
+
+test("activation supports verified local site context without live or private dependencies",async t=>{
+ const f=await ready(t);
+ draft(f.sqlite,{...emptyDraft,commands:[command({template:"{{channel.name}} {{site.url}} {{schedule.next}}"})]});
+ const a=await activate(f);
+ assert.equal(a.config.commands[0].template,"{{channel.name}} {{site.url}} {{schedule.next}}");
 });

@@ -1062,7 +1062,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       if (code === "TWITCH_SCHEDULE_FORBIDDEN") return error(code, 403);
       if (code === "TWITCH_SCHEDULE_INVALID_REQUEST") return error(code, 400);
       if (code === "TWITCH_SCHEDULE_NOT_FOUND") return error(code, 404);
-      if (code === "TWITCH_SCHEDULE_RECURRING_START_IMMUTABLE" || code === "TWITCH_SCHEDULE_STARTED" || code === "TWITCH_SCHEDULE_RECURRING_CANCEL_CONFIRM_REQUIRED") return error(code, 409);
+      if (code === "TWITCH_SCHEDULE_RECURRING_START_IMMUTABLE" || code === "TWITCH_SCHEDULE_STARTED" || code === "TWITCH_SCHEDULE_RECURRING_CANCEL_CONFIRM_REQUIRED" || code === "TWITCH_SCHEDULE_RECURRING_EDIT_CONFIRM_REQUIRED") return error(code, 409);
       if (code === "TWITCH_SCHEDULE_RATE_LIMITED") return error(code, 429);
       if (["TWITCH_SCHEDULE_AUTHORIZATION_FAILED", "TWITCH_ACCESS_TOKEN_INVALID", "TWITCH_REAUTHORIZATION_REQUIRED"].includes(code)) return error("TWITCH_REAUTHORIZATION_REQUIRED", 401);
       if (code === "TWITCH_SCHEDULE_RESULT_UNCONFIRMED") return error(code, 502);
@@ -1072,9 +1072,13 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
     if (action === "schedule" && request.method === "GET") {
       try {
         const { connection, accessToken } = await authorizeSchedule();
-        const cursor = new URL(request.url).searchParams.get("cursor") ?? undefined;
-        if (cursor !== undefined && (cursor.length > 512 || /[\u0000-\u001f\u007f]/u.test(cursor))) return error("TWITCH_SCHEDULE_INVALID_REQUEST", 400);
-        return ok({ schedule: await readTwitchChannelSchedule({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, cursor }) });
+        const params=new URL(request.url).searchParams;
+        for(const key of params.keys())if(!["cursor","start_time","id","first"].includes(key)||(key!=="id"&&params.getAll(key).length!==1))return error("TWITCH_SCHEDULE_INVALID_REQUEST",400);
+        const cursor=params.get("cursor")??undefined,ids=params.has("id")?params.getAll("id"):undefined,startAt=params.get("start_time")??undefined;
+        const rawFirst=params.get("first");
+        if(rawFirst!==null&&!/^\d{1,2}$/u.test(rawFirst))return error("TWITCH_SCHEDULE_INVALID_REQUEST",400);
+        const first=rawFirst===null?undefined:Number(rawFirst);
+        return ok({ schedule: await readTwitchChannelSchedule({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, cursor,ids,startAt,first }) });
       } catch (cause) { return mapScheduleFailure(cause); }
     }
     if (action === "schedule-vacation" && request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
@@ -1109,7 +1113,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       try {
         const { connection, accessToken } = await authorizeSchedule(true);
         const fields = ["title", "duration", "categoryId", "startAt", "isCanceled"].filter(field => field in update);
-        await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.schedule.segment_update_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { fields, seriesMayBeAffected: update.isCanceled === true })]);
+        await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.schedule.segment_update_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { fields, seriesMayBeAffected: update.confirmRecurringSeriesEdit===true||update.isCanceled === true })]);
         await updateTwitchScheduleSegment({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, update });
         return ok({ updated: fields });
       } catch (cause) { return mapScheduleFailure(cause); }

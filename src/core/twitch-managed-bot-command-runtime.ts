@@ -12,22 +12,20 @@ import { deriveManagedTwitchEventSubSecret } from "./twitch-managed-bot-eventsub
 import { verifyTwitchChatbotEventSub,projectTwitchChatbotEventSub } from "./twitch-chatbot-eventsub.ts";
 import type { ManagedRegistrationRecord } from "./twitch-managed-bot-registration.ts";
 import { isManagedRegistrationVerified } from "./twitch-managed-bot-registration.ts";
-import { compileChatbotConfig,parseChatbotCommand,evaluateChatbotCommand,chatbotTemplateVariableNames } from "./chatbot-commands.ts";
-import type { ChatbotCommand } from "./chatbot-commands.ts";
+import { compileChatbotConfig,parseChatbotCommand,evaluateChatbotCommand } from "./chatbot-commands.ts";
 import { readChatbotCommandContext } from "./chatbot-runtime.ts";
 import type { SubscriptionRow } from "./chatbot-runtime.ts";
 import { readManagedRegistrationPreflight } from "./twitch-managed-bot-registration-preflight.ts";
 import { getTwitchBotAppToken,readTwitchBotChatSubscription } from "./twitch-chatbot-oauth.ts";
 import { sendTwitchChatbotMessage } from "./twitch-chatbot-sender.ts";
 import {
-  readManagedCommandActivation,reserveManagedCommandSend,confirmManagedCommandSendCurrent,finalizeManagedCommandSend
+  managedCommandSupported,readManagedCommandActivation,reserveManagedCommandSend,confirmManagedCommandSendCurrent,finalizeManagedCommandSend
 } from "./twitch-managed-bot-command-activation.ts";
 
 export type ManagedCommandAdmissionCode="disabled"|"inactive"|"invalid"|"ignored"|"duplicate_or_capped"|"storage_unavailable";
 export type ManagedCommandAdmission=Readonly<{code:ManagedCommandAdmissionCode}>|Readonly<{code:"reserved";dispatch:()=>Promise<void>}>;
 const blocked=(code:ManagedCommandAdmissionCode):ManagedCommandAdmission=>Object.freeze({code});
 const SITE=/^[A-Za-z0-9_-]{1,128}$/u;
-const LOCAL_VARIABLES=new Set(["user.display_name","args.text","random.choice","random.dice"]);
 const DISPATCH_WINDOW_MS=30000;
 const clock=(value:unknown):value is number=>typeof value==="number"&&Number.isSafeInteger(value)&&value>=0&&value<=Number.MAX_SAFE_INTEGER-86400000;
 function enabled(env:Env):boolean {
@@ -37,10 +35,6 @@ function exactRegistration(a:ManagedRegistrationRecord,b:ManagedRegistrationReco
   return a.schema===b.schema&&a.attemptId===b.attemptId&&a.siteId===b.siteId&&a.channelConnectionId===b.channelConnectionId&&a.channelUserId===b.channelUserId&&a.channelGeneration===b.channelGeneration&&
     a.operatorGeneration===b.operatorGeneration&&a.botUserId===b.botUserId&&a.clientId===b.clientId&&a.callback===b.callback&&a.createdAtMs===b.createdAtMs&&a.expiresAtMs===b.expiresAtMs&&
     a.version===b.version&&a.state===b.state&&a.subscriptionId===b.subscriptionId&&a.updatedAtMs===b.updatedAtMs;
-}
-function supported(command:ChatbotCommand):boolean {
-  return command.enabled&&command.availability==="always"&&command.pointsCost===0&&command.actionRef===null&&command.template!==null&&(command.replyMode==="chat"||command.replyMode==="reply")&&
-    [...chatbotTemplateVariableNames(command.template)].every(name=>LOCAL_VARIABLES.has(name)||/^args\[[0-9]\]$/u.test(name));
 }
 /** Prepare one managed command dispatch after authenticating the unconsumed
  * request. Even an inactive activation returns inactive only after HMAC and
@@ -80,12 +74,12 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   const parsed=parseChatbotCommand(event.text,config.prefix);
   if(!parsed)return blocked("ignored");
   const command=config.commands.find(c=>c.trigger===parsed.trigger||c.aliases.includes(parsed.trigger));
-  if(!command||!supported(command))return blocked("ignored");
+  if(!command||!command.enabled||!managedCommandSupported(command))return blocked("ignored");
   // This adapter is only the existing read-only context function's identity
   // input; it is derived from the verified managed binding, not a private
   // bot_connections/chatbot_subscriptions record, and is never persisted.
   const contextBinding:SubscriptionRow={subscription_id:registration.subscriptionId,broadcaster_id:registration.channelUserId,bot_id:registration.botUserId,callback:registration.callback,status:"enabled",updated_at:registration.updatedAtMs};
-  // This initial mode allows only local variables, so the reused context and
+  // This mode allows only event/local site data variables, so the reused context and
   // evaluator can reject denied roles/missing arguments without either
   // provider I/O or exhausting a viewer's durable send budget. Random
   // choices are sampled once and reused after admission, never redrawn.

@@ -13,6 +13,11 @@ import { getCanonicalSiteContext } from "./site-context";
 const MAX_BATCH = 3;
 const MAX_RUN_MS = 20_000;
 const LEASE_MS = 60_000;
+// Shared timer dispatch initiation spacing, deliberately conservative: the
+// prior reservation may dispatch any time before its 20-second deadline.
+// This is NOT a guarantee of Twitch's eventual message arrival ordering.
+export const CHATBOT_TIMER_MIN_DISPATCH_GAP_MS = 30_000;
+const TIMER_RESERVATION_GAP_MS = CHATBOT_TIMER_MIN_DISPATCH_GAP_MS + MAX_RUN_MS;
 const MINUTE = 60_000;
 const DAY = 86_400_000;
 const ACTIVITY_CAP = 2000;
@@ -136,24 +141,36 @@ async function claim(env: Env, row: State, timer: ChatbotTimer, scheduledAt: num
   // Match a precise timer prefix plus a numeric suffix (not another timer
   // whose ID happens to contain this ID followed by a colon).
   const timerPrefix = `timer:${row.timer_id}:`;
+  const ownTimerCooldown = `EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND created_at>?
+    AND (command_id=? OR (substr(message_id,1,length(?))=? AND length(message_id)>length(?)
+      AND substr(message_id,length(?)+1) NOT GLOB '*[^0-9]*')))`;
+  const ownTimerCooldownArgs = [row.site_id, now - timer.cooldownSeconds * 1000,
+    timerCommandId(row), timerPrefix, timerPrefix, timerPrefix, timerPrefix];
   const commandCooldown = "EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND command_id=? AND created_at>?)";
   const commandCooldownArgs = [row.site_id, intent?.commandId ?? null, now - (intent?.globalCooldownSeconds ?? 0) * 1000];
+  // Same atomic D1 batch as the durable claim: every timer (including command
+  // references) uses the reserved "timer:" message namespace. All attempted
+  // outcomes consume spacing; an outstanding reservation also blocks another
+  // timer within the existing abandoned-reservation retention window.
+  // Native viewers' message IDs cannot contain a colon.
+  const sharedSpacing = `EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND message_id<>?
+    AND substr(message_id,1,6)='timer:' AND created_at>=?
+    AND (created_at>? OR status='reserved'))`;
+  const spacingArgs = [row.site_id, key, now - 2 * LEASE_MS, now - TIMER_RESERVATION_GAP_MS];
   if (reason === null && intent !== null) {
     statements.push(env.DB.prepare(`INSERT INTO chatbot_outbox(site_id,message_id,revision,command_id,user_id,created_at,status)
       SELECT ?,?,?,?,?,?,'reserved' WHERE ${owned}
       AND NOT EXISTS(SELECT 1 FROM chatbot_timer_runs WHERE site_id=? AND timer_id=? AND occurrence_key=?)
       AND (SELECT count(*) FROM chatbot_outbox WHERE site_id=? AND created_at>=?)<?
       AND (SELECT count(*) FROM chatbot_outbox WHERE site_id=? AND created_at>=?)<?
-      AND NOT EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND created_at>?
-        AND (command_id=? OR (substr(message_id,1,length(?))=? AND length(message_id)>length(?)
-          AND substr(message_id,length(?)+1) NOT GLOB '*[^0-9]*')))
+      AND NOT ${ownTimerCooldown}
       AND NOT ${commandCooldown}
+      AND NOT ${sharedSpacing}
       AND NOT EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND status='rate_limited' AND created_at>=?)
       AND NOT EXISTS(SELECT 1 FROM chatbot_rate_limits WHERE site_id=? AND until_at>?) ON CONFLICT DO NOTHING`)
       .bind(row.site_id, key, row.revision, intent.commandId ?? timerCommandId(row), row.bot_id, now, ...ownership,
         row.site_id, row.timer_id, occurrenceKey, row.site_id, now - MINUTE, SITE_MINUTE_SENDS,
-        row.site_id, now - DAY, SITE_DAILY_SENDS, row.site_id, now - timer.cooldownSeconds * 1000,
-        timerCommandId(row), timerPrefix, timerPrefix, timerPrefix, timerPrefix, ...commandCooldownArgs,
+        row.site_id, now - DAY, SITE_DAILY_SENDS, ...ownTimerCooldownArgs, ...commandCooldownArgs, ...spacingArgs,
         row.site_id, now - MINUTE, row.site_id, now));
   }
   // In the same transaction, inspect the exact reserved outbox key (rather
@@ -161,9 +178,9 @@ async function claim(env: Env, row: State, timer: ChatbotTimer, scheduledAt: num
   const reservedKey = "EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND message_id=? AND revision=? AND created_at=? AND status='reserved')";
   const reservation = [row.site_id, key, row.revision, now];
   statements.push(env.DB.prepare(`INSERT INTO chatbot_timer_runs(site_id,timer_id,occurrence_key,revision,scheduled_at,created_at,status,reason)
-    SELECT ?,?,?,?,?,?,${reason === null ? `CASE WHEN ${reservedKey} THEN 'reserved' ELSE 'skipped' END,CASE WHEN ${reservedKey} THEN NULL WHEN ${commandCooldown} THEN 'command-global-cooldown' ELSE 'reservation-gate' END` : "'skipped',?"}
+    SELECT ?,?,?,?,?,?,${reason === null ? `CASE WHEN ${reservedKey} THEN 'reserved' ELSE 'skipped' END,CASE WHEN ${reservedKey} THEN NULL WHEN ${commandCooldown} THEN 'command-global-cooldown' WHEN ${ownTimerCooldown} THEN 'cooldown' WHEN ${sharedSpacing} THEN 'shared-timer-spacing' ELSE 'reservation-gate' END` : "'skipped',?"}
     WHERE ${owned} ON CONFLICT DO NOTHING`)
-    .bind(row.site_id, row.timer_id, occurrenceKey, row.revision, scheduledAt, now, ...(reason === null ? [...reservation, ...reservation, ...commandCooldownArgs] : [reason]), ...ownership));
+    .bind(row.site_id, row.timer_id, occurrenceKey, row.revision, scheduledAt, now, ...(reason === null ? [...reservation, ...reservation, ...commandCooldownArgs, ...ownTimerCooldownArgs, ...spacingArgs] : [reason]), ...ownership));
   const result = await env.DB.batch(statements);
   const claimed = result[0].meta.changes === 1;
   const reserved = reason === null && claimed && result[1].meta.changes === 1 && result[2].meta.changes === 1;

@@ -1747,7 +1747,7 @@
     loadMore.hidden = true;
     section.append(heading, statusText);
     if (!canManageSchedule) {
-      statusText.textContent = "A Twitch-menetrend kezeléséhez channel:manage:schedule engedélyezése szükséges.";
+      statusText.textContent = "A Twitch-menetrend csak olvasható; módosításához channel:manage:schedule engedélyezése szükséges.";
       const reconnect = element("a", "action primary", "Twitch-menetrend engedélyezése");
       reconnect.href = "/admin/integrations?provider=twitch&permission=stream#twitch-permission-title";
       section.append(reconnect);
@@ -1758,6 +1758,7 @@
       const local = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
       return local.toISOString().slice(0, 16);
     };
+    const parseLocalDateTime=value=>{const parsed=new Date(value);return Number.isNaN(parsed.valueOf())||toLocalInput(parsed)!==value?null:parsed;};
     const localDate = (offsetHours) => toLocalInput(new Date(Date.now() + offsetHours * 3_600_000));
     const zoneNote = element("p", "card-help", `Az időpontok a böngésző időzónájában jelennek meg: ${timezone}.`);
     const reload = element("button", "action", "Twitch-menetrend frissítése");
@@ -1791,9 +1792,13 @@
     const recurringLabel = element("label", "schedule-check");
     const recurring = element("input"); recurring.type = "checkbox"; recurring.setAttribute("aria-label", "Hetente ismétlődő adás");
     recurringLabel.append(recurring, element("span", "", "Hetente ismétlődő adás"));
+    const presets=element("div","permission-presets");presets.setAttribute("role","group");presets.setAttribute("aria-label","Adás gyorsbeállítások");
+    for(const [name,minutes,weekly] of [["Rövid adás",60,false],["Szokásos adás",120,false],["Hosszú adás",240,false],["Heti adás",120,true]]){
+      const button=element("button","action",name+" sablon");button.type="button";button.onclick=()=>{duration.value=String(minutes);recurring.checked=weekly;start.value=localDate(24);titleInput.focus();};presets.append(button);
+    }
     const createHelp = element("p", "card-help", "Az ismétlődő elem hetente, ugyanazon a napon és időben jelenik meg. A Twitch egyszeri új adást csak Affiliate vagy Partner csatornán enged létrehozni.");
     const createButton = element("button", "action primary", "Menetrend elem létrehozása"); createButton.type = "button";
-    createForm.append(startLabel, durationLabel, titleLabel, categoryLabel, categorySearchLabel, categorySearchButton, categoryMatchesLabel, recurringLabel, createHelp, createButton);
+    createForm.append(presets,startLabel, durationLabel, titleLabel, categoryLabel, categorySearchLabel, categorySearchButton, categoryMatchesLabel, recurringLabel, createHelp, createButton);
 
     const vacation = element("div", "schedule-vacation");
     const vacationHeading = element("h4", "", "Távollét / Vacation Mode");
@@ -1806,18 +1811,46 @@
     vacationDates.append(vacationStartLabel, vacationEndLabel);
     const vacationEnable = element("button", "action", "Távollét beállítása"); vacationEnable.type = "button";
     const vacationDisable = element("button", "action danger", "Távollét törlése"); vacationDisable.type = "button"; vacationDisable.hidden = true;
-    vacation.hidden = !canManageSchedule;
-    vacation.append(vacationHeading, vacationState, zoneNote.cloneNode(true), vacationDates, vacationEnable, vacationDisable);
+    vacationDates.hidden=!canManageSchedule;vacationEnable.hidden=!canManageSchedule;vacationDisable.hidden=true;
+    const vacationPresets=element("div","permission-presets");vacationPresets.hidden=!canManageSchedule;vacationPresets.setAttribute("role","group");vacationPresets.setAttribute("aria-label","Távollét gyorsbeállítások");
+    for(const [name,days] of [["3 nap",3],["1 hét",7],["2 hét",14]]){const button=element("button","action",name+" távollét");button.type="button";button.onclick=()=>{const begin=new Date(Date.now()+24*3600000);const finish=new Date(begin);finish.setDate(finish.getDate()+days);vacationStart.value=toLocalInput(begin);vacationEnd.value=toLocalInput(finish);};vacationPresets.append(button);}
+    vacation.append(vacationHeading, vacationState, zoneNote.cloneNode(true), vacationPresets,vacationDates, vacationEnable, vacationDisable);
 
+    const filters=element("div","schedule-composer");filters.setAttribute("role","group");filters.setAttribute("aria-label","Menetrend időszakszűrő");
+    const fromDate=element("input","broadcast-title");fromDate.type="date";fromDate.setAttribute("aria-label","Menetrend megjelenítése ettől a naptól");
+    const filterApply=element("button","action","Időszak megnyitása");filterApply.type="button";
+    const filterPresets=element("div","permission-presets");
+    for(const [labelText,days] of [["Közelgő adások",null],["Holnaptól",1],["Egy hét múlva",7]]){const btn=element("button","action",labelText);btn.type="button";btn.onclick=()=>{if(days===null)fromDate.value="";else{const date=new Date();date.setDate(date.getDate()+days);fromDate.value=toLocalInput(date).slice(0,10);}void applyFilter();};filterPresets.append(btn);}
+    filters.append(element("p","card-help","A Twitch ettől a naptól kezdődő vagy folyamatban lévő adásokat listázza; a további napokat lapozással érheted el."),fromDate,filterApply,filterPresets);
+    const lookup=element("details","schedule-composer");lookup.append(element("summary","","Pontos menetrendazonosító keresése"));
+    const lookupId=element("input","broadcast-title");lookupId.type="text";lookupId.maxLength=258;lookupId.setAttribute("aria-label","Pontos Twitch-menetrendazonosító");
+    const lookupButton=element("button","action","Menetrendazonosító keresése");lookupButton.type="button";
+    const lookupResult=element("p","card-help");lookupResult.setAttribute("role","status");lookupResult.setAttribute("aria-live","polite");lookup.append(lookupId,lookupButton,lookupResult);
+    let lookupBusy=false;
+    lookupButton.onclick=async()=>{if(lookupBusy)return;
+      const id=lookupId.value.trim();
+      if(!/^[A-Za-z0-9_+/-]{1,256}={0,2}$/.test(id)){lookupResult.textContent="Érvényes Twitch-menetrendazonosító szükséges.";return;}
+      lookupBusy=true;lookupButton.disabled=true;lookupResult.textContent="Menetrend elem keresése…";
+      try{const response=await api("/api/integrations/twitch/schedule?"+new URLSearchParams({id}));const result=response?.schedule||response;
+        if(lookupId.value.trim()!==id){lookupResult.textContent="A keresett azonosító megváltozott; indíts új keresést.";return;}
+        if(!Array.isArray(result?.segments)||result.segments.length>1||result.segments.some(segment=>segment.id!==id)||result.cursor!==null)throw new Error("invalid");
+        const row=result.segments[0];lookupResult.textContent=row?(row.title||"Cím nélküli Twitch-adás")+" · "+new Intl.DateTimeFormat("hu-HU",{dateStyle:"medium",timeStyle:"short",timeZone:timezone}).format(new Date(row.startAt)):"Nincs találat a kapcsolt csatornában.";
+      }catch{lookupResult.textContent="A pontos menetrend elem nem érhető el.";}finally{lookupBusy=false;writeButtons();}
+    };
+    let activeStart=null,loading=false;
+    const scheduleQuery=(cursor)=>{const query=new URLSearchParams();if(activeStart)query.set("start_time",activeStart);if(cursor)query.set("cursor",cursor);return query.size?"?"+query:"";};
+    async function applyFilter(){if(loading||writing||writeUnknown)return;const value=fromDate.value?new Date(fromDate.value+"T00:00:00"):null;if(value&&Number.isNaN(value.valueOf())){statusText.textContent="Érvénytelen kezdőnap.";return;}activeStart=value?value.toISOString():null;await refreshSchedule();}
+    filterApply.onclick=()=>void applyFilter();
     let writing = false;
     let writeUnknown = false;
     let snapshot = { segments: [], vacation: null, hasMore: false, cursor: null };
-    const writeButtons = () => section.querySelectorAll("button:not([data-schedule-reload])").forEach(button => { button.disabled = writing || writeUnknown || button.dataset.scheduleDisabled === "true"; });
+    const writeButtons = () => {section.querySelectorAll("button:not([data-schedule-reload])").forEach(button => { button.disabled = loading || writing || writeUnknown || (button===lookupButton&&lookupBusy) || button.dataset.scheduleDisabled === "true"; });reload.disabled=loading||writing;};
     reload.dataset.scheduleReload = "true";
     const explain = (cause) => {
       if (cause?.message === "TWITCH_SCHEDULE_RESULT_UNCONFIRMED") return "A Twitch-módosítás eredménye nem igazolható. Nem ismételjük meg automatikusan; töltsd újra a menetrendet, ellenőrizd a Twitch-oldali állapotot, majd csak utána indíts új műveletet.";
       if (cause?.message === "TWITCH_SCHEDULE_FORBIDDEN") return "A Twitch elutasította ezt a műveletet. Egyszeri adáshoz Affiliate vagy Partner jogosultság kell; más műveletnél ellenőrizd a csatornajogosultságot.";
       if (cause?.message === "TWITCH_SCHEDULE_RECURRING_START_IMMUTABLE") return "Ismétlődő adás kezdési ideje nem módosítható. Módosítsd a következő alkalmat vagy hozd létre új ismétlődési szabállyal.";
+      if (cause?.message === "TWITCH_SCHEDULE_RECURRING_EDIT_CONFIRM_REQUIRED") return "A teljes ismétlődő sorozat módosítását külön meg kell erősíteni.";
       if (cause?.message === "TWITCH_SCHEDULE_RECURRING_CANCEL_CONFIRM_REQUIRED") return "Az ismétlődő adás következő alkalmának lemondását külön meg kell erősíteni.";
       if (cause?.message === "TWITCH_SCHEDULE_STARTED") return "A már elkezdődött Twitch-adás időpontja nem módosítható.";
       if (cause?.message === "TWITCH_SCHEDULE_SCOPE_REQUIRED") return "A menetrend módosításához engedélyezd újra a channel:manage:schedule hozzáférést.";
@@ -1828,38 +1861,44 @@
     };
     const renderRows = () => {
       list.replaceChildren();
-      for (const segment of snapshot.segments) {
+      let lastDay="";
+      for (const segment of [...snapshot.segments].sort((a,b)=>Date.parse(a.startAt)-Date.parse(b.startAt))) {
         if (!/^[A-Za-z0-9_+/-]{1,256}={0,2}$/.test(String(segment?.id || ""))) continue;
         const row = element("article", "schedule-segment");
         row.append(element("strong", "", String(segment.title || "Cím nélküli Twitch-adás")));
         const startDate = new Date(segment.startAt);
-        const endDate = new Date(segment.endAt);
-        const validDates = !Number.isNaN(startDate.valueOf()) && !Number.isNaN(endDate.valueOf());
-        const time = validDates ? `${new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(startDate)} – ${new Intl.DateTimeFormat("hu-HU", { timeStyle: "short", timeZone: timezone }).format(endDate)}` : "A Twitch nem adott érvényes időpontot.";
+        const endDate = segment.endAt===null?null:new Date(segment.endAt);
+        const validDates = !Number.isNaN(startDate.valueOf()) && (endDate===null||!Number.isNaN(endDate.valueOf()));
+        const time = validDates ? `${new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(startDate)} – ${endDate?new Intl.DateTimeFormat("hu-HU", { timeStyle: "short", timeZone: timezone }).format(endDate):"időtartam nélkül"}` : "A Twitch nem adott érvényes időpontot.";
+        if(validDates){const day=new Intl.DateTimeFormat("hu-HU",{dateStyle:"full",timeZone:timezone}).format(startDate);if(day!==lastDay){list.append(element("h4","card-help",day));lastDay=day;}}
         row.append(element("span", "card-help", `${time}${segment.isRecurring ? " · heti ismétlődés" : " · egyszeri adás"}${segment.categoryName ? ` · ${String(segment.categoryName)}` : ""}`));
+        row.append(element("code","","ID: "+segment.id));
         if (segment.canceledUntil) row.append(element("span", "card-help", `Szüneteltetve eddig: ${new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(new Date(segment.canceledUntil))}`));
         const edit = element("div", "schedule-edit");
         edit.hidden = !canManageSchedule;
         const editStartLabel = element("label", "broadcast-label", segment.isRecurring ? "Kezdés (ismétlődő sorozatnál nem módosítható)" : "Egyszeri adás új kezdése");
-        const editStart = element("input", "broadcast-title"); editStart.type = "datetime-local"; editStart.value = toLocalInput(startDate); editStart.disabled = Boolean(segment.isRecurring); editStart.setAttribute("aria-label", "Menetrend új kezdési időpontja"); editStartLabel.append(editStart);
+        const editStart = element("input", "broadcast-title"); editStart.type = "datetime-local"; const initialStart=validDates?toLocalInput(startDate):"";editStart.value=initialStart; editStart.disabled = Boolean(segment.isRecurring); editStart.setAttribute("aria-label", "Menetrend új kezdési időpontja"); editStartLabel.append(editStart);
         const editTitleLabel = element("label", "broadcast-label", "Adás címe");
         const editTitle = element("input", "broadcast-title"); editTitle.type = "text"; editTitle.maxLength = 140; editTitle.value = String(segment.title || ""); editTitle.setAttribute("aria-label", "Menetrend adáscímének módosítása"); editTitleLabel.append(editTitle);
         const editDurationLabel = element("label", "broadcast-label", "Időtartam percben");
         const editDuration = element("input", "broadcast-title"); editDuration.type = "number"; editDuration.min = "30"; editDuration.max = "1380"; editDuration.step = "1";
-        editDuration.value = String(Math.round((Date.parse(segment.endAt) - Date.parse(segment.startAt)) / 60_000)); editDuration.setAttribute("aria-label", "Menetrend időtartamának módosítása"); editDurationLabel.append(editDuration);
+        const initialDuration=endDate?String(Math.round((endDate-startDate)/60_000)):"";editDuration.value=initialDuration; editDuration.setAttribute("aria-label", "Menetrend időtartamának módosítása"); editDurationLabel.append(editDuration);
         const editCategoryLabel = element("label", "broadcast-label", "Twitch-kategória azonosítója (üresen: kategória törlése)");
         const editCategory = element("input", "broadcast-title"); editCategory.type = "text"; editCategory.inputMode = "numeric"; editCategory.maxLength = 32; editCategory.value = String(segment.categoryId || ""); editCategory.setAttribute("aria-label", "Menetrend Twitch-kategóriájának módosítása"); editCategoryLabel.append(editCategory);
         const editHelp = segment.isRecurring ? element("p", "card-help", "Figyelem: a cím, kategória vagy időtartam módosítása a teljes heti ismétlődő sorozatra hat.") : null;
         const editButton = element("button", "action", "Menetrend elem mentése"); editButton.type = "button";
         editButton.addEventListener("click", async () => {
-          const minutes = Number(editDuration.value);
-          const body = { segmentId: segment.id, title: editTitle.value.trim(), duration: minutes };
-          const category = editCategory.value.trim();
-          if (category !== String(segment.categoryId || "")) body.categoryId = category || null;
-          if (!segment.isRecurring && editStart.value && new Date(editStart.value).getTime() !== startDate.getTime()) body.startAt = new Date(editStart.value).toISOString();
-          if (!body.title || !Number.isInteger(minutes) || minutes < 30 || minutes > 1380 || (category && !/^\d{1,32}$/.test(category)) || (body.startAt && Date.parse(body.startAt) <= Date.now() + 5 * 60_000)) { statusText.textContent = "Adj meg címet, 30–1380 perc közötti időtartamot, érvényes kategóriát és legalább öt perccel későbbi kezdést."; return; }
-          if (body.startAt) body.timezone = timezone;
-          if (segment.isRecurring && !window.confirm("A Twitch szabálya szerint a módosítás a teljes heti ismétlődő sorozatra hat. Folytatod?")) return;
+          const minutes=Number(editDuration.value),body={segmentId:segment.id};
+          const category=editCategory.value.trim(),newTitle=editTitle.value.trim();
+          if(newTitle!==String(segment.title||"")){if(!newTitle){statusText.textContent="Az új cím nem lehet üres.";return;}body.title=newTitle;}
+          if(editDuration.value!==initialDuration){if(!Number.isInteger(minutes)||minutes<30||minutes>1380){statusText.textContent="Az időtartam 30–1380 perc lehet.";return;}body.duration=minutes;}
+          if(category!==String(segment.categoryId||"")){if(category&&!/^\d{1,32}$/.test(category)){statusText.textContent="Érvénytelen kategóriaazonosító.";return;}body.categoryId=category||null;}
+          if(!segment.isRecurring&&editStart.value!==initialStart){
+            const date=parseLocalDateTime(editStart.value);if(!date||date.getTime()<=Date.now()+5*60000){statusText.textContent="Legalább öt perccel későbbi kezdést adj meg.";return;}body.startAt=date.toISOString();body.timezone=timezone;
+          }
+          if(Object.keys(body).length===1){statusText.textContent="Nem változott semmi a menetrend elemén.";return;}
+          if(segment.isRecurring){if(!window.confirm("A Twitch szabálya szerint a módosítás a teljes heti ismétlődő sorozatra hat. Folytatod?"))return;body.confirmRecurringSeriesEdit=true;}
+          else if(!window.confirm("Mentés a Twitch menetrendjébe?"))return;
           await write("PATCH", "/api/integrations/twitch/schedule", body, "A Twitch-menetrend frissült.");
         });
         const cancelButton = element("button", "action danger", segment.isRecurring ? "Következő heti alkalom lemondása" : "Egyszeri adás lemondása"); cancelButton.type = "button"; cancelButton.dataset.scheduleDisabled = String(Boolean(segment.canceledUntil));
@@ -1883,19 +1922,19 @@
       loadMore.hidden = !snapshot.cursor;
       if (snapshot.vacation) {
         const begin = new Date(snapshot.vacation.startAt), finish = new Date(snapshot.vacation.endAt);
-        vacationState.textContent = `Távollét aktív: ${new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(begin)} – ${new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(finish)} (${snapshot.vacation.timezone}).`;
-        vacationDisable.hidden = false;
+        vacationState.textContent = `Távollét aktív: ${new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(begin)} – ${new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short", timeZone: timezone }).format(finish)} ${snapshot.vacation.timezone?"("+snapshot.vacation.timezone+")":"(a Twitch nem közöl forrás-időzónát)"}.`;
+        vacationDisable.hidden = !canManageSchedule;
       } else {
         vacationState.textContent = "Nincs Twitch Vacation Mode időszak beállítva.";
         vacationDisable.hidden = true;
       }
     };
     async function refreshSchedule() {
-      reload.disabled = true;
+      if(loading)return false;loading=true;writeButtons();
       statusText.textContent = "Twitch-menetrend frissítése…";
       try {
-        const result = await api("/api/integrations/twitch/schedule");
-        snapshot = result?.schedule || result;
+        const result = await api("/api/integrations/twitch/schedule"+scheduleQuery());
+        const next=result?.schedule||result;if(!Array.isArray(next?.segments)||(next.cursor!==null&&typeof next.cursor!=="string"))throw new Error("invalid");snapshot=next;
         writeUnknown = false;
         renderRows();
         statusText.textContent = "A Twitch-menetrend betöltve.";
@@ -1904,31 +1943,32 @@
       } catch (cause) {
         statusText.textContent = explain(cause);
         return false;
-      } finally { reload.disabled = false; }
+      } finally { loading=false;writeButtons(); }
     }
     async function loadNextSchedulePage() {
-      if (!snapshot.cursor || loadMore.disabled) return;
+      if (!snapshot.cursor || loadMore.disabled||loading||writing) return;loading=true;writeButtons();
       const currentCursor = snapshot.cursor;
       loadMore.disabled = true;
       statusText.textContent = "További Twitch-menetrend betöltése…";
       try {
-        const result = await api(`/api/integrations/twitch/schedule?cursor=${encodeURIComponent(currentCursor)}`);
+        const result = await api("/api/integrations/twitch/schedule"+scheduleQuery(currentCursor));
         const next = result?.schedule || result;
-        const seen = new Set(snapshot.segments.map(item => item.id));
-        snapshot.segments = [...snapshot.segments, ...next.segments.filter(item => !seen.has(item.id))];
+        if(!Array.isArray(next?.segments)||next.cursor===currentCursor)throw new Error("invalid");
+        const seen = new Set(snapshot.segments.map(item => item.id+"|"+item.startAt));
+        snapshot.segments = [...snapshot.segments, ...next.segments.filter(item => !seen.has(item.id+"|"+item.startAt))];
         snapshot.cursor = next.cursor || null;
         snapshot.hasMore = Boolean(snapshot.cursor);
         renderRows();
         statusText.textContent = "A következő Twitch-menetrend oldal betöltve.";
       } catch (cause) { statusText.textContent = explain(cause); }
-      finally { loadMore.disabled = false; }
+      finally { loading=false;writeButtons(); }
     }
     async function write(method, path, body, successMessage) {
-      if (writing || writeUnknown) return;
+      if (!canManageSchedule||loading||writing||writeUnknown) return;
       writing = true; writeButtons();
       try {
         await api(path, { method, headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-        const refreshed = await refreshSchedule();
+        const refreshed = await refreshSchedule();if(!refreshed)writeUnknown=true;
         statusText.textContent = refreshed ? successMessage : `${successMessage} A friss lista most nem tölthető be.`;
       } catch (cause) {
         writeUnknown = cause?.message === "TWITCH_SCHEDULE_RESULT_UNCONFIRMED" || cause instanceof TypeError;
@@ -1936,14 +1976,15 @@
       } finally { writing = false; writeButtons(); }
     }
     createButton.addEventListener("click", async () => {
-      const startAt = new Date(start.value);
+      const startAt=parseLocalDateTime(start.value);
       const minutes = Number(duration.value);
-      if (Number.isNaN(startAt.valueOf()) || !Number.isInteger(minutes) || minutes < 30 || minutes > 1380 || (categoryInput.value && !/^\d{1,32}$/.test(categoryInput.value))) {
+      if (!startAt || startAt.getTime()<=Date.now()+5*60000 || !Number.isInteger(minutes) || minutes < 30 || minutes > 1380 || (categoryInput.value && !/^\d{1,32}$/.test(categoryInput.value))) {
         statusText.textContent = "Ellenőrizd a kezdési időpontot, a kategóriaazonosítót és a 30–1380 perc közötti időtartamot."; return;
       }
       const body = { startAt: startAt.toISOString(), timezone, duration: minutes, isRecurring: recurring.checked };
       if (titleInput.value.trim()) body.title = titleInput.value.trim();
       if (categoryInput.value) body.categoryId = categoryInput.value;
+      if(!window.confirm(recurring.checked?"Létrehozod ezt a heti ismétlődő Twitch-adást?":"Létrehozod ezt az egyszeri Twitch-adást?"))return;
       await write("POST", "/api/integrations/twitch/schedule", body, "A menetrend elemet elküldtük a Twitchnek.");
     });
     categorySearchButton.addEventListener("click", async () => {
@@ -1963,8 +2004,9 @@
     });
     categoryMatches.addEventListener("change", () => { if (categoryMatches.value) categoryInput.value = categoryMatches.value; });
     vacationEnable.addEventListener("click", async () => {
-      const startAt = new Date(vacationStart.value), endAt = new Date(vacationEnd.value);
-      if (Number.isNaN(startAt.valueOf()) || Number.isNaN(endAt.valueOf()) || endAt <= startAt) { statusText.textContent = "A távollét vége legyen a kezdés után."; return; }
+      const startAt = parseLocalDateTime(vacationStart.value), endAt = parseLocalDateTime(vacationEnd.value);
+      if (!startAt||!endAt||startAt.getTime()<=Date.now()+5*60000||endAt <= startAt) { statusText.textContent = "A távollét vége legyen a kezdés után."; return; }
+      if(!window.confirm("Beállítod ezt a távolléti időszakot a Twitch menetrendjében?"))return;
       await write("POST", "/api/integrations/twitch/schedule-vacation", { enabled: true, startAt: startAt.toISOString(), endAt: endAt.toISOString(), timezone }, "A Twitch Vacation Mode időszakot beállítottuk.");
     });
     vacationDisable.addEventListener("click", async () => {
@@ -1973,7 +2015,7 @@
     });
     reload.addEventListener("click", refreshSchedule);
     loadMore.addEventListener("click", loadNextSchedulePage);
-    section.append(zoneNote, reload, list, loadMore, createForm, vacation);
+    section.append(zoneNote,filters,lookup,reload, list, loadMore, createForm, vacation);
     card.append(section);
     void refreshSchedule();
   }

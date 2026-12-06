@@ -1,0 +1,50 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { chromium } from "playwright";
+const base=new URL("../../public/",import.meta.url);
+const initial=[
+ {id:"one",trigger:"szia",template:"Szia!",category:"Közösség",tags:["Kezdők","Üdvözlés"],enabled:true,aliases:["hello"]},
+ {id:"two",trigger:"valassz",template:"{{random.choice}}",category:"Játék",tags:["Kezdők","Mini"],enabled:false,availability:"live"},
+ {id:"three",trigger:"szabaly",template:"Tisztelet.",category:"Közösség",tags:["Szabály"],enabled:true},
+ {id:"four",trigger:"info",template:"{{args[9]}}",enabled:false}
+];
+async function launch(t){
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:900}}),calls=[],errors=[],dialogs=[];page.on("pageerror",error=>errors.push(error.message));let approve=false;page.on("dialog",d=>{dialogs.push(d.message());approve?d.accept():d.dismiss();});
+ const allowed=/^(admin-chatbot(?:-[\w-]+)?\.(?:html|css|js)|admin-integrations\.css|admin-stream-workspace\.css)$/;
+ await page.route("https://creator.test/**",async route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path.startsWith("/api/admin/chatbot/")){
+   calls.push(path.split("/").at(-1));
+   if(path.endsWith("/status"))return route.fulfill({status:200,json:{ok:true,data:{draftRevision:1,draft:{prefix:"?",commands:initial,timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}},activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,inboxConfigured:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[]}}});
+   return route.fulfill({status:500,json:{ok:false,error:"unexpected"}});
+  }
+  const file=path==="/admin/chatbot"?"admin-chatbot.html":path.slice(1);
+  if(!allowed.test(file))return route.fulfill({status:404});
+  return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
+ });
+ await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);await page.locator("#bot-commands-tab").click();return {page,calls,errors,dialogs,confirm(){approve=true;}};
+}
+test("bulk selection is scoped to visible filtered commands, confirms changes, and preserves unrelated fields",async t=>{
+ const {page,calls,errors,dialogs,confirm}=await launch(t);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
+ const group=page.locator("#command-group-filter"),tag=page.locator("#command-tag-filter"),all=page.locator("#command-select-visible"),selected=page.locator("#command-selected-count");
+ await all.check();assert.match(await selected.textContent(),/4 kijelölve/);await group.selectOption("value:közösség");assert.match(await selected.textContent(),/2 kijelölve/);await tag.selectOption("value:kezdők");assert.match(await selected.textContent(),/1 kijelölve/);
+ await page.locator("#command-bulk-disable").click();assert.match(dialogs[0],/1 parancsot/);assert.equal((await parse()).commands[0].enabled,true);assert.match(await selected.textContent(),/1 kijelölve/);confirm();await page.locator("#command-bulk-disable").click();
+ let d=await parse();assert.equal(d.commands[0].enabled,false);assert.deepEqual(d.commands.slice(1),initial.slice(1));assert.deepEqual({...d.commands[0],enabled:true},initial[0]);assert.match(await selected.textContent(),/0 kijelölve/);assert.match(await page.locator("#draft-indicator").textContent(),/Nincs mentve/);assert.ok(await page.locator("#activate").isDisabled());
+ await group.selectOption("all");await tag.selectOption("all");await page.locator("#command-enabled-filter").selectOption("false");await all.check();assert.match(await selected.textContent(),/3 kijelölve/);await page.locator("#command-bulk-enable").click();assert.ok((await parse()).commands.every(c=>c.enabled));assert.match(await selected.textContent(),/0 kijelölve/);
+ assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});
+test("tags and group search are editable; keyboard selection and quick test use real supported sample inputs",async t=>{
+ const {page,calls,errors}=await launch(t);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
+ const one=page.locator('[data-command-id="one"]'),extras=one.locator(".command-extras");await extras.locator("summary").click();const tags=extras.getByLabel("Címkék (vesszővel, legfeljebb 8)");
+ await tags.fill("Kezdők, KEZDŐK");await tags.blur();assert.deepEqual((await parse()).commands[0].tags,initial[0].tags);
+ await tags.fill("Új, Információ");await tags.blur();assert.deepEqual((await parse()).commands[0].tags,["Új","Információ"]);assert.match(await one.locator(".command-library-chips").textContent(),/Információ/);
+ await page.locator("#command-search").fill("információ");assert.match(await page.locator("#command-search-count").textContent(),/1 \/ 4/);
+ const checkbox=one.getByRole("checkbox",{name:"Kijelölés: szia"});await checkbox.focus();await page.keyboard.press("Space");assert.match(await page.locator("#command-selected-count").textContent(),/1 kijelölve/);
+ await page.locator("#draft").evaluate(el=>{el.value+=" ";el.dispatchEvent(new Event("input"));});assert.match(await page.locator("#command-selected-count").textContent(),/0 kijelölve/);assert.ok(await page.locator("#command-bulk-disable").isDisabled());
+ await page.locator("#command-search").fill("");await page.locator('[data-command-id="two"]').getByRole("button",{name:"Kipróbálás",exact:true}).click();assert.equal(await page.locator("#message").inputValue(),"?valassz pizza | burger");assert.equal(await page.locator("#live").inputValue(),"live");
+ await page.locator("#bot-commands-tab").click();await page.locator('[data-command-id="four"]').getByRole("button",{name:"Kipróbálás",exact:true}).click();assert.match(await page.locator("#message").inputValue(),/\?info példa1.*példa10/);await page.locator("#bot-commands-tab").click();
+ for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
+ assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});

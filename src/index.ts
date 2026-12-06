@@ -2,6 +2,7 @@ import { purgeManagedCommandReceipts } from "./core/twitch-managed-bot-command-a
 import { runScheduledManagedOperatorMaintenance } from "./core/twitch-managed-bot-maintenance-runner";
 import { adminChatbotHistoryRoute } from "./routes/admin/chatbot-history";
 import { managedBotCommandRuntimeRoute, MANAGED_COMMAND_RUNTIME_ADMIN_PATH } from "./routes/admin/managed-bot-command-runtime";
+import { managedBotCommandDiagnosticsRoute, MANAGED_COMMAND_DIAGNOSTICS_ADMIN_PATH } from "./routes/admin/managed-bot-command-diagnostics";
 import { managedBotRegistrationRoute, MANAGED_REGISTRATION_ADMIN_PATH } from "./routes/admin/managed-bot-registration";
 import { managedBotOperatorRoute } from "./routes/admin/managed-bot-operator";
 import { MANAGED_OPERATOR_CONNECT, MANAGED_OPERATOR_CALLBACK } from "./core/twitch-managed-bot-operator-oauth";
@@ -145,6 +146,7 @@ export default {
     if(pathname===MANAGED_OPERATOR_CONNECT||pathname===MANAGED_OPERATOR_CALLBACK)return managedBotOperatorRoute(request,env,siteId);
     if(pathname==="/api/admin/chatbot/config-diff"||pathname==="/api/admin/chatbot/restore-active")return adminChatbotHistoryRoute(request,env,siteId,pathname.slice("/api/admin/chatbot/".length));
     if(pathname===MANAGED_COMMAND_RUNTIME_ADMIN_PATH)return managedBotCommandRuntimeRoute(request,env,siteId);
+    if(pathname===MANAGED_COMMAND_DIAGNOSTICS_ADMIN_PATH)return managedBotCommandDiagnosticsRoute(request,env,siteId);
     if(pathname===MANAGED_REGISTRATION_ADMIN_PATH)return managedBotRegistrationRoute(request,env,siteId);
     if (pathname.startsWith("/api/admin/chatbot/")) return adminChatbotRoute(request, env, siteId, pathname.slice("/api/admin/chatbot/".length));
     if (pathname === "/api/admin/twitch/schedule-sync") return adminTwitchScheduleSyncRoute(request, env);

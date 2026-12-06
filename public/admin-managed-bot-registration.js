@@ -85,7 +85,7 @@
   const make=(tag,label,cls)=>{const n=document.createElement(tag);if(label)n.textContent=label;if(cls)n.className=cls;return n;};
   const panel=make("section","","bot-panel");panel.id="managed-command-runtime-panel";panel.hidden=true;panel.setAttribute("aria-labelledby","managed-command-runtime-title");
   const heading=make("h2","Közös bot · parancsmód");heading.id="managed-command-runtime-title";
-  const details=make("p","A mentett parancsokat a központi bot használja. Ez az első, szöveges parancsokra korlátozott mód: az időzítők, folyamatok, éles moderáció, pontok és speciális műveletek még külön fejlesztés alatt állnak. A szüneteltetés blokkolja az új küldéseket; a már elküldés alatt álló kérés nem vonható vissza. Jelenleg a mindig elérhető, pontköltség nélküli szöveges parancsok, a nézőnév, a paraméterek és a véletlen választás/dobókocka változói támogatottak.","note");
+  const details=make("p","A mentett parancsokat a központi bot használja. Ez az első, szöveges parancsokra korlátozott mód: az időzítők, folyamatok, éles moderáció, pontok és speciális műveletek még külön fejlesztés alatt állnak. A szüneteltetés blokkolja az új küldéseket; a már elküldés alatt álló kérés nem vonható vissza. Jelenleg a mindig elérhető, pontköltség nélküli szöveges parancsok, a nézőnév, a paraméterek, a véletlen választás/dobókocka, az ellenőrzött csatornanév, a weboldal címe és a következő Twitch-adás változói támogatottak. Az utóbbi három csak érvényes, helyi adat esetén küldhető.","note");
   const snapshot=make("p");snapshot.id="managed-command-runtime-revisions";
   const status=make("p");status.id="managed-command-runtime-status";status.setAttribute("role","status");status.setAttribute("aria-live","polite");
   const note=make("p","","note");note.id="managed-command-runtime-note";
@@ -172,4 +172,74 @@
   const save=document.getElementById("save");if(save)new MutationObserver(update).observe(save,{attributes:true,attributeFilter:["disabled"]});
   refresh.addEventListener("click",load);activate.addEventListener("click",()=>post("activate"));pause.addEventListener("click",()=>post("pause"));edit.addEventListener("click",()=>document.getElementById("bot-commands-tab")?.click());
   update();void load();
+})();
+
+/* Read-only diagnostics live in the canonical Diagnostics tab. The overview
+ * has a shortcut, not a second diagnostics editor. No automatic polling. */
+(() => {
+  "use strict";
+  const endpoint="/api/admin/chatbot/managed-command-diagnostics";
+  const host=document.getElementById("bot-health-panel");if(!host)return;
+  const make=(tag,label,cls)=>{const n=document.createElement(tag);if(label)n.textContent=label;if(cls)n.className=cls;return n;};
+  const panel=make("section","","bot-panel");panel.id="managed-command-diagnostics";panel.setAttribute("aria-labelledby","managed-command-diagnostics-title");
+  const heading=make("h2","Közös bot · futási diagnosztika");heading.id="managed-command-diagnostics-title";
+  const intro=make("p","A központi bot helyben tárolt parancsküldési állapotai az elmúlt 24 vagy 48 órában. A saját bot naplójától független. Nem tárolt chatnapló, és nem Twitch elérhetőségi teszt.","note");
+  const windowLabel=make("label","Időtartam");windowLabel.htmlFor="managed-command-diagnostics-window";
+  const windowSelect=make("select");windowSelect.id=windowLabel.htmlFor;
+  for(const [key,label] of [["last24h","Elmúlt 24 óra"],["last48h","Elmúlt 48 óra"]]){const opt=make("option",label);opt.value=key;windowSelect.append(opt);}
+  const actions=make("div","","bot-actions"),refresh=make("button","Összesítés lekérése");
+  refresh.id="managed-command-diagnostics-refresh";refresh.type="button";actions.append(refresh);
+  const status=make("p","Még nincs lekérés.");status.id="managed-command-diagnostics-status";status.setAttribute("role","status");status.setAttribute("aria-live","polite");
+  const result=make("div");result.id="managed-command-diagnostics-result";result.hidden=true;
+  panel.append(heading,intro,windowLabel,windowSelect,actions,status,result);host.append(panel);
+  const overview=document.getElementById("managed-command-runtime-panel");
+  if(overview){const a=make("a","Közös bot futási diagnosztikája","action");a.href="#managed-command-diagnostics";a.addEventListener("click",()=>{document.getElementById("bot-health-tab")?.click();});overview.append(a);}
+  const labels={total:"Összes rögzített döntés",ignored:"Kihagyva (nem küldött)",reservedPending:"Foglalt",reservedExpired:"Lejárt foglalás",sendingPending:"Küldés folyamatban",sendingExpired:"Bizonytalan, lejárt küldés",sent:"Twitch visszaigazolta",dropped:"Twitch eldobta",rejected:"Elutasítva",rateLimited:"Twitch limit",uncertain:"Bizonytalan eredmény",cancelled:"Megszakítva"};
+  const limitLabels={receipts24h:"Rögzített döntések / 24 óra",sends24h:"Küldési foglalások / 24 óra",sendsMinute:"Küldési foglalások / 60 mp"};
+  const num=n=>Number.isSafeInteger(n)&&n>=0;
+  const counts=v=>v&&Object.keys(labels).every(k=>num(v[k]));
+  const qty=v=>v&&num(v.used)&&num(v.limit)&&v.limit>0&&(v.remaining===null||num(v.remaining));
+  let data=null,busy=false;
+  function show(){
+    result.replaceChildren();result.hidden=true;if(!data)return;
+    const key=windowSelect.value,c=data.windows[key];if(!counts(c))return;
+    const snapshot=make("p",data.activation?"Mentett parancskiadás: "+data.activation.draftRevision+" · aktiválási verzió: "+data.activation.activationVersion+(data.activation.paused?" · szünetel":" · helyileg tárolt aktiválás"):"Nincs tárolt közös bot aktiválás.","note");result.append(snapshot);
+    const cards=make("div","","bot-cards");
+    const countCard=(title,n)=>{const card=make("div","","bot-card");card.append(make("span",title),make("strong",String(n)));return card;};
+    for(const [name,title] of Object.entries(labels))cards.append(countCard(title,c[name]));
+    result.append(cards,make("h3","Biztonsági limitek (gördülő időablak)"));
+    const limits=make("div","","bot-cards");
+    for(const [name,title] of Object.entries(limitLabels)){const q=data.quotas[name],card=make("div","","bot-card");card.append(make("strong",title),make("p",q.used+" / "+q.limit+" · "+(q.remaining===null?"pontos maradék nem igazolt":"maradék: "+q.remaining)));limits.append(card);}
+    result.append(limits,make("p",data.quotas.rateLimitedLastMinute===true?"Az elmúlt percben Twitch-küldési korlátozás került rögzítésre. Új foglalás a korlátozási ablakban nem indulhat.":data.quotas.rateLimitedLastMinute===false?"Az elmúlt percben nincs rögzített Twitch-küldési limit.":"A limit állapota a hiányos adatokból nem igazolható.","note"));
+    result.append(make("h3","Kiadásonkénti eredmények"));
+    if(!data.revisions.some(r=>r[key].total>0))result.append(make("p","Ebben az időablakban nincs rögzített parancsdöntés.","note"));
+    const revisions=make("div","","bot-cards");
+    for(const revision of data.revisions){const r=revision[key];if(!r.total)continue;const card=make("div","","bot-card");card.append(make("strong","Piszkozatverzió "+revision.draftRevision),make("p",r.total+" rögzítés · "+r.sent+" visszaigazolt · "+r.ignored+" kihagyott"),make("p","Bizonytalan / lejárt: "+(r.uncertain+r.sendingExpired+r.reservedExpired)+" · eldobott / elutasított / limit / megszakított: "+(r.dropped+r.rejected+r.rateLimited+r.cancelled),"note"));revisions.append(card);}
+    if(revisions.childElementCount)result.append(revisions);
+    if(data.retentionBacklog)result.append(make("p","A megőrzési időn túli rekordok törlése még folyamatban lehet. A régebbi sorok nem részei az időablakos eredményeknek.","note"));
+    if(data.futureRows>0)result.append(make("p","Jövőbeli időbélyeggel "+data.futureRows+" rekord érkezett; az időablakos eredmény hiányos.","note"));
+    if(data.omittedRevisions>0)result.append(make("p","További "+data.omittedRevisions+" kiadás nincs a részletezett listában; az összesítés ettől még a jelzett mintára vonatkozik.","note"));
+    result.append(make("p","A foglalás nem bizonyít elküldést; a lejárt vagy bizonytalan küldéseket a rendszer nem ismétli meg. A 48 órás adatmegőrzés miatt ez nem élettartam-statisztika.","note"));result.hidden=false;
+  }
+  windowSelect.addEventListener("change",show);
+  function validate(v){
+    return v&&v.code==="ready"&&v.source==="stored_managed_command_receipts"&&["ready","disabled","configuration_invalid"].includes(v.runtimeGate)&&typeof v.complete==="boolean"&&
+      (v.activation===null||num(v.activation.activationVersion)&&num(v.activation.draftRevision)&&typeof v.activation.paused==="boolean")&&counts(v.windows?.last24h)&&counts(v.windows?.last48h)&&
+      Object.keys(limitLabels).every(k=>qty(v.quotas?.[k]))&&(v.quotas?.rateLimitedLastMinute===null||typeof v.quotas?.rateLimitedLastMinute==="boolean")&&num(v.futureRows)&&typeof v.retentionBacklog==="boolean"&&Array.isArray(v.revisions)&&v.revisions.length<=20&&
+      v.revisions.every(r=>num(r?.draftRevision)&&counts(r.last24h)&&counts(r.last48h))&&num(v.omittedRevisions);
+  }
+  refresh.addEventListener("click",async()=>{
+    if(busy)return;busy=true;refresh.disabled=true;data=null;show();status.textContent="Helyi összesítés betöltése…";
+    try{
+      const response=await fetch(endpoint,{credentials:"same-origin",cache:"no-store"});
+      if(!response.ok){status.textContent=response.status===404?"A közös bot diagnosztikája még nincs engedélyezve.":"A helyi összesítés nem elérhető. Próbáld később.";return;}
+      const v=await response.json();
+      if(v?.code==="disabled"){status.textContent="Az üzemeltető még nem engedélyezte a közös bot adattárolóját.";return;}
+      if(!validate(v)){status.textContent="Nem érkezett ellenőrizhető helyi összesítés.";return;}
+      data=v;
+      status.textContent=(v.complete?"Helyi összesítés lekérve.":"Részleges összesítés; a pontos értékek nem igazolhatók.")+" "+(v.runtimeGate==="ready"?"A futtatási kapu konfigurálva (nem valós Twitch-állapot).":v.runtimeGate==="disabled"?"A futtatási kapu kikapcsolva.":"A futtatási beállítás hiányos.")+" · Lekérés: "+new Intl.DateTimeFormat("hu-HU",{timeZone:"Europe/Budapest",hour:"2-digit",minute:"2-digit",second:"2-digit"}).format(new Date());
+      show();
+    }catch{status.textContent="A helyi összesítés nem frissíthető.";}
+    finally{busy=false;refresh.disabled=false;}
+  });
 })();

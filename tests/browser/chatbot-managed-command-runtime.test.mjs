@@ -48,3 +48,45 @@ test("managed command mode has its own confirmed activation, revision fencing an
  assert.deepEqual(requests.at(-1),{confirm:true,action:"pause",expectedActivationVersion:1});assert.ok(await pause.isDisabled());
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(errors,[]);
 });
+
+test("managed diagnostics in canonical health tab: manual redacted counts, window switch, partial and stale state",async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:375,height:900}}),diagnostics="/api/admin/chatbot/managed-command-diagnostics";
+ let reads=0,mode="ready",errors=[];page.on("pageerror",error=>errors.push(error.message));
+ const counts=(n=0)=>({total:n,ignored:0,reservedPending:0,reservedExpired:0,sendingPending:0,sendingExpired:n?1:0,sent:n?2:0,dropped:0,rejected:0,rateLimited:n?1:0,uncertain:0,cancelled:0});
+ const last24h=counts(4),last48h={...last24h,total:6,sent:4},quota=(used,limit)=>({used,limit,remaining:limit-used});
+ const data={code:"ready",runtimeGate:"disabled",source:"stored_managed_command_receipts",complete:true,sampledRows:6,futureRows:0,retentionBacklog:false,activation:{activationVersion:2,draftRevision:3,paused:true},windows:{last24h,last48h},quotas:{receipts24h:quota(4,2000),sends24h:quota(4,500),sendsMinute:quota(1,10),rateLimitedLastMinute:true},revisions:[{draftRevision:3,last24h,last48h}],omittedRevisions:0};
+ const draft={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false},viewerRewards:{enabled:false}};
+ await page.route("https://creator.test/**",async route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path===diagnostics){assert.equal(route.request().method(),"GET");reads++;
+   if(mode==="fail")return route.fulfill({status:503});
+   if(mode==="partial")return route.fulfill({status:200,json:{...data,complete:false,quotas:{...data.quotas,rateLimitedLastMinute:null,sends24h:{used:4,limit:500,remaining:null}}}});
+   return route.fulfill({status:200,json:data});
+  }
+  if(path===endpoint)return route.fulfill({status:200,json:{status:"paused",code:"ready",eligibilityCode:"ready",active:false,paused:true,activationVersion:2,draftRevision:3,activeRevision:3,canActivate:true}});
+  if(path==="/api/admin/chatbot/status")return route.fulfill({status:200,json:{ok:true,data:{draftRevision:3,draft,activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,inboxConfigured:true,activationAvailable:false,overlay:null,metrics:[],timerStates:[]}}});
+  if(path.startsWith("/api/"))return route.fulfill({status:404});
+  const file=path==="/admin/chatbot"?"admin-chatbot.html":path.slice(1);
+  if(!/^admin-(?:chatbot(?:-[\w-]+)?|managed-bot-(?:registration|operator)|integrations|stream-workspace)\.(?:html|css|js)$/.test(file))return route.fulfill({status:404});
+  return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
+ });
+ await page.goto("https://creator.test/admin/chatbot");
+ await page.locator("#managed-command-runtime-panel").waitFor({state:"visible"});
+ assert.equal(reads,0);
+ await page.getByRole("link",{name:"Közös bot futási diagnosztikája"}).click();
+ const panel=page.locator("#managed-command-diagnostics"),result=panel.locator("#managed-command-diagnostics-result"),status=panel.locator("#managed-command-diagnostics-status"),refresh=panel.locator("#managed-command-diagnostics-refresh");
+ await panel.waitFor({state:"visible"});assert.equal(reads,0);assert.equal(await result.isVisible(),false);
+ await refresh.click();await result.waitFor({state:"visible"});assert.equal(reads,1);
+ assert.match(await status.textContent(),/futtatási kapu kikapcsolva/);
+ assert.equal(await result.locator(".bot-card").filter({hasText:"Twitch visszaigazolta"}).locator("strong").textContent(),"2");
+ assert.match(await result.textContent(),/4 \/ 500/);assert.match(await result.textContent(),/Bizonytalan, lejárt küldés/);
+ await panel.locator("select").selectOption("last48h");
+ assert.equal(await result.locator(".bot-card").filter({hasText:"Twitch visszaigazolta"}).locator("strong").textContent(),"4");
+ assert.equal(reads,1);
+ mode="partial";await refresh.click();await result.waitFor({state:"visible"});
+ assert.match(await status.textContent(),/Részleges/);assert.match(await result.textContent(),/pontos maradék nem igazolt/);assert.match(await result.textContent(),/limit állapota .* nem igazolható/);
+ mode="fail";await refresh.click();await page.waitForFunction(()=>document.querySelector("#managed-command-diagnostics-status").textContent.includes("nem elérhető"));
+ assert.equal(await result.isVisible(),false);assert.equal(await result.textContent(),"");
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(errors,[]);
+});

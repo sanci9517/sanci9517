@@ -19,7 +19,9 @@ const subscription={id:"sub-1",status:"enabled",type:"channel.chat.message",vers
 let seedCounter=0;
 async function setup({active=true,command={}}={}){
   const sqlite=new DatabaseSync(":memory:");sqlite.exec(`PRAGMA foreign_keys=ON;
-    CREATE TABLE sites(id TEXT PRIMARY KEY);INSERT INTO sites VALUES('site-default'),('site-other');
+    CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);INSERT INTO sites VALUES('site-default','Creator','active'),('site-other','Other','active');
+    CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
+    CREATE TABLE schedule_items(id TEXT,site_id TEXT,title TEXT,platform TEXT,starts_at TEXT,status TEXT);
     CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT NOT NULL UNIQUE REFERENCES sites(id),broadcaster_id TEXT NOT NULL,status TEXT NOT NULL,scopes_json TEXT NOT NULL,access_token_ciphertext TEXT NOT NULL,access_token_iv TEXT NOT NULL,refresh_token_ciphertext TEXT NOT NULL,refresh_token_iv TEXT NOT NULL,access_token_expires_at TEXT NOT NULL,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT);
     CREATE TABLE bot_connections(site_id TEXT PRIMARY KEY,status TEXT NOT NULL);
     CREATE TABLE chatbot_subscriptions(site_id TEXT PRIMARY KEY,status TEXT NOT NULL);
@@ -32,6 +34,11 @@ async function setup({active=true,command={}}={}){
   const env={DB,TWITCH_CLIENT_ID:"client",TWITCH_CLIENT_SECRET:"runtime_secret_"+(++seedCounter),TWITCH_TOKEN_ENCRYPTION_KEY:"tenant_encryption_key",TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY:"operator_separate_encryption_key_1234",TWITCH_MANAGED_BOT_ENABLED:"enabled",TWITCH_MANAGED_BOT_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:"d1",TWITCH_MANAGED_BOT_REGISTRATION_READY:"enabled",TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL:callback,TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET:root,TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY:"enabled",TWITCH_MANAGED_BOT_USER_ID:"200"};
   const ciphertext=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,"tenant_access");
   sqlite.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run("connection-a","site-default","100","connected",'["channel:bot"]',ciphertext.ciphertext,ciphertext.iv,"refresh-placeholder","iv-placeholder","2030-01-01T02:00:00.000Z",null,null,null);
+  sqlite.exec("ALTER TABLE site_twitch_connections ADD COLUMN broadcaster_login TEXT");
+  sqlite.prepare("UPDATE site_twitch_connections SET broadcaster_login=?,last_validated_at=? WHERE site_id=?").run("creator",new Date(baseTime).toISOString(),"site-default");
+  sqlite.prepare("INSERT INTO site_domains VALUES(?,?,?,?)").run("example.test","site-default","verified",new Date(baseTime).toISOString());
+  sqlite.prepare("INSERT INTO site_domains VALUES(?,?,?,?)").run("other.test","site-other","verified",new Date(baseTime).toISOString());
+  env.SITE_HOST_BINDINGS=JSON.stringify({"example.test":"site-default","other.test":"site-other"});
   for(const sql of migrations)sqlite.exec(sql);
   const initial=await prepareInitialManagedBotGrant(env,"operator_access","operator_refresh",async()=>Response.json(operator),baseTime);
   assert.equal(initial.code,"prepared");const r=initial.row;
@@ -152,4 +159,42 @@ test("real webhook route ACKs signed reserved command before awaited provider ef
   unblock();await Promise.all(pending);assert.equal(receipts(sqlite)[0].state,"sent");assert.equal(sendCount(calls),1);
   const duplicate=await twitchChatbotWebhook(await request(registration,{deliveryId:"retry"}),env,"site-default",{waitUntil(promise){pending.push(promise);}});
   assert.equal(duplicate.status,204);assert.equal(pending.length,1);assert.equal(sendCount(calls),1);
+});
+
+test("managed channel, site link and next schedule use only site-owned local data before ACK",async t=>{
+  const {env,registration,sqlite}=await setup({command:{template:"{{channel.name}} · {{site.url}} · {{schedule.next}}"}});
+  const add=sqlite.prepare("INSERT INTO schedule_items VALUES(?,?,?,?,?,?)");
+  add.run("past","site-default","Past","twitch",new Date(now-60000).toISOString(),"scheduled");
+  add.run("wrong-site","site-other","PRIVATE OTHER","twitch",new Date(now+10000).toISOString(),"scheduled");
+  add.run("wrong-platform","site-default","Other platform","youtube",new Date(now+20000).toISOString(),"scheduled");
+  add.run("scheduled","site-default","Fortnite","twitch",new Date(now+60000).toISOString(),"scheduled");
+  const calls=stub(t);
+  const a=await prepareManagedBotCommandNotification(env,"site-default",await request(registration),now);
+  assert.equal(a.code,"reserved");assert.deepEqual(calls,[]);
+  await a.dispatch();assert.equal(receipts(sqlite)[0].state,"sent");
+  const sent=calls.find(c=>c.kind==="send").body;
+  assert.match(sent.message,/^creator · https:\/\/example.test\/ · .*01:01.*Fortnite$/u);
+  assert.doesNotMatch(sent.message,/PRIVATE|Other platform|Past/);
+});
+test("missing or stale managed channel/domain evidence never reserves quota",async t=>{
+  const stale=await setup({command:{template:"{{channel.name}}"}});
+  stale.sqlite.prepare("UPDATE site_twitch_connections SET last_validated_at=?").run(new Date(now-3600001).toISOString());
+  const domain=await setup({command:{template:"{{site.url}}"}});
+  domain.sqlite.exec("UPDATE site_domains SET site_id='site-other' WHERE hostname='example.test'");
+  const calls=stub(t);
+  for(const f of [stale,domain]){
+    const a=await prepareManagedBotCommandNotification(f.env,"site-default",await request(f.registration),now);
+    assert.equal(a.code,"ignored");assert.equal(receipts(f.sqlite).length,0);
+  }
+  assert.deepEqual(calls,[]);
+});
+test("managed context drift after ACK stops send without retry",async t=>{
+  const {env,registration,sqlite}=await setup({command:{template:"{{site.url}}"}});
+  const calls=stub(t,{onRead:()=>{
+    sqlite.exec("UPDATE site_domains SET status='revoked' WHERE hostname='example.test'");
+    return Response.json({data:[subscription]});
+  }});
+  const a=await prepareManagedBotCommandNotification(env,"site-default",await request(registration),now);
+  assert.equal(a.code,"reserved");assert.deepEqual(calls,[]);
+  await a.dispatch();assert.equal(sendCount(calls),0);assert.equal(receipts(sqlite)[0].state,"cancelled");
 });

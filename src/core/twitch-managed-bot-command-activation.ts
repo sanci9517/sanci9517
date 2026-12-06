@@ -18,10 +18,15 @@ const version=(value:unknown,minimum=1):value is number=>typeof value==="number"
 export function managedCommandRuntimeAvailability(env:ManagedCommandEnv):"ready"|"disabled"|"configuration_invalid" {
  return env.TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY!=="enabled"?"disabled":managedRegistrationAvailability(env);
 }
-function supported(command:ChatbotCommand):boolean{
+/** One allowlist for activation, durable decoding and dispatch; these
+ * variables use only the event or site-owned local read evidence. No Helix
+ * stream lookups on the webhook acknowledgement path and no private ledger. */
+const MANAGED_LOCAL_VARIABLES=new Set(["user.display_name","args.text","random.dice","random.choice","channel.name","site.url","schedule.next"]);
+export function managedCommandSupported(command:ChatbotCommand):boolean{
  if(!command.enabled)return true;
- return command.availability==="always"&&command.pointsCost===0&&command.actionRef===null&&command.replyMode!=="none"&&command.template!==null&&
-  [...chatbotTemplateVariableNames(command.template)].every(name=>["user.display_name","args.text","random.dice","random.choice"].includes(name)||/^args\[[0-9]\]$/u.test(name));
+ return command.availability==="always"&&command.pointsCost===0&&command.actionRef===null&&
+  (command.replyMode==="chat"||command.replyMode==="reply")&&command.template!==null&&
+  [...chatbotTemplateVariableNames(command.template)].every(name=>MANAGED_LOCAL_VARIABLES.has(name)||/^args\[[0-9]\]$/u.test(name));
 }
 function commandConfig(raw:unknown,r:ManagedRegistrationRecord,revision:number):ChatbotConfig|null{
  const compiled=compileDraft(raw,{siteId:r.siteId,channelId:r.channelUserId,botUserId:r.botUserId},revision);
@@ -31,7 +36,7 @@ function commandConfig(raw:unknown,r:ManagedRegistrationRecord,revision:number):
  // into this independent activation. No silent enabling of unsupported work.
  if(d.timers.some(t=>t.enabled)||d.flows.some(f=>!f||typeof f!=="object"||(f as {enabled?:boolean}).enabled===true)||
     d.moderation.mode==="enforce"||d.loyalty.enabled||d.viewerRewards.enabled||
-    compiled.commands.commands.some(c=>!supported(c)))return null;
+    compiled.commands.commands.some(c=>!managedCommandSupported(c)))return null;
  return compiled.commands;
 }
 /** Identical durable registration identity, grants, correlation and lease-
@@ -72,7 +77,7 @@ function decodeActive(a:ActiveRow):ManagedCommandActivation|null{
  try{
   if(a.paused!==0||!version(a.activationVersion)||!version(a.draftRevision)||!version(a.registrationVersion)||!clock(a.activatedAtMs)||a.activatedAtMs!==a.updatedAtMs||typeof a.configJson!=="string"||a.configJson.length>65536)return null;
   const compiled=compileChatbotConfig(JSON.parse(a.configJson));
-  if(!compiled.ok||compiled.config.siteId!==a.siteId||compiled.config.channelId!==a.channelUserId||compiled.config.botUserId!==a.botUserId||compiled.config.revision!==a.draftRevision||!compiled.config.enabled||compiled.config.commands.some(c=>!supported(c))||compiled.config.automationUserIds.length!==0)return null;
+  if(!compiled.ok||compiled.config.siteId!==a.siteId||compiled.config.channelId!==a.channelUserId||compiled.config.botUserId!==a.botUserId||compiled.config.revision!==a.draftRevision||!compiled.config.enabled||compiled.config.commands.some(c=>!managedCommandSupported(c))||compiled.config.automationUserIds.length!==0)return null;
   const registration:ManagedRegistrationRecord=Object.freeze({schema:1,siteId:a.siteId,attemptId:a.attemptId,subscriptionId:a.subscriptionId,channelConnectionId:a.channelConnectionId,channelUserId:a.channelUserId,channelGeneration:a.channelGeneration,operatorGeneration:a.operatorGeneration,botUserId:a.botUserId,clientId:a.clientId,callback:a.callback,version:a.registrationVersion,state:"verified",createdAtMs:a.createdAtMs,expiresAtMs:a.expiresAtMs,updatedAtMs:a.registrationUpdatedAtMs});
   const result=Object.freeze({registration,activationVersion:a.activationVersion,draftRevision:a.draftRevision,config:deepFreeze(compiled.config),activatedAtMs:a.activatedAtMs,updatedAtMs:a.updatedAtMs});
   trusted.set(result,a.configJson);return result;
@@ -223,7 +228,7 @@ export async function recordManagedCommandReceipt(db:DB,a:ManagedCommandActivati
 export async function reserveManagedCommandSend(db:DB,a:ManagedCommandActivation,e:EventMeta,c:CommandMeta,now=Date.now()):Promise<ReserveResult>{
  if(!eventValid(a,e,now)||!c)return deny("invalid");
  const command=a.config.commands.find(x=>x.id===c.commandId&&x.enabled);
- if(!command||!supported(command)||command.globalCooldownSeconds!==c.globalCooldownSeconds||command.userCooldownSeconds!==c.userCooldownSeconds)return deny("invalid");
+ if(!command||!managedCommandSupported(command)||command.globalCooldownSeconds!==c.globalCooldownSeconds||command.userCooldownSeconds!==c.userCooldownSeconds)return deny("invalid");
  const r=a.registration,key=nonce();
  try{
   // Atomic reservation serializes every cooldown/budget/dedup check across

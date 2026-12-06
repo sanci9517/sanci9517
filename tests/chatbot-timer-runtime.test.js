@@ -174,7 +174,7 @@ test('INT-011 timer cooldown survives uncertain refs, crosses revisions and mixe
     rotation:{mode:'sequential',items:[mixed[1],mixed[0]]}})],2,BASE+MIN,{commands});
   f.move(BASE+2*MIN); await f.run();
   assert.equal(f.runs().find(r=>r.timer_id==='timer'&&r.scheduled_at===BASE+2*MIN).status,'sent');
-  assert.equal(f.runs().find(r=>r.timer_id==='timer:7'&&r.scheduled_at===BASE+2*MIN).reason,'reservation-gate');
+  assert.equal(f.runs().find(r=>r.timer_id==='timer:7'&&r.scheduled_at===BASE+2*MIN).reason,'cooldown');
   f.move(BASE+4*MIN); await f.run();
   assert.equal(f.runs().find(r=>r.timer_id==='timer:7'&&r.scheduled_at===BASE+4*MIN).status,'sent');
   assert.deepEqual(f.sends.map(s=>s.message),['Szia, közösség!','Szia, közösség!','Később!']);
@@ -451,4 +451,48 @@ test('CB03 timer final gate refuses newly applied global rate throttle', async t
     return 'token';
   } });
   assert.equal(f.runs()[0].status,'cancelled'); assert.equal(f.runs()[0].reason,'rate-limited'); assert.equal(f.sends.length,0);
+});
+
+test('INT-011 shared timer spacing atomically excludes competing timers and preserves priority/rotation', async t => {
+  const f=fixture(t);
+  await f.activate([mkTimer({id:'alpha',priority:10}),mkTimer({id:'beta'})]);
+  f.move(BASE+MIN);
+  const results=await Promise.all([f.run(),f.run(),f.run()]);
+  assert.equal(results.reduce((n,r)=>n+r.sent,0),1);
+  assert.equal(f.outbox().length,1);
+  assert.equal(f.sends.length,1);
+  assert.equal(f.runs().find(r=>r.timer_id==='alpha').status,'sent');
+  assert.equal(f.runs().find(r=>r.timer_id==='beta').reason,'shared-timer-spacing');
+  assert.equal(f.state('beta').rotation_json,null);
+  assert.equal(f.state('beta').lease_token,null);
+  assert.equal(f.grants.length,1);
+});
+
+test('INT-011 spacing survives timer replacement and uncertain effect; exact durable boundary allows a new timer',async t=>{
+  const f=fixture(t);await f.activate([mkTimer({id:'first'})]);
+  const start=BASE+MIN;
+  f.move(start);
+  // Worst-case previous initiation near its 20s deadline.
+  await f.run({appToken:async()=>{f.move(start+19_999);return 'app';},send:async()=>{throw Error('response lost');}});
+  assert.equal(f.runs()[0].status,'uncertain');
+  await f.activate([mkTimer({id:'second',schedule:{kind:'interval',anchorAt:start+20_000,intervalSeconds:60}})],2,start+19_999);
+  f.move(start+49_999);await f.run();
+  assert.equal(f.runs().find(r=>r.timer_id==='second').reason,'shared-timer-spacing');
+  assert.equal(f.grants.length,1);
+  // A new timer's due time at the exact 50s reservation boundary is allowed.
+  await f.activate([mkTimer({id:'third',schedule:{kind:'interval',anchorAt:start+50_000,intervalSeconds:60}})],3,start+49_999);
+  f.move(start+50_000);assert.equal((await f.run()).sent,1);
+  assert.equal(f.sends.length,1);assert.equal(f.outbox().length,2);
+});
+
+test('INT-011 outstanding timer blocks overlap even after ordinary spacing; stale reservation cannot block forever',async t=>{
+  const f=fixture(t);await f.activate([mkTimer()]);
+  f.db.prepare('INSERT INTO chatbot_outbox VALUES(?,?,?,?,?,?,?)').run(SITE,'timer:other:'+BASE,1,'!timer:other',BOT,BASE,'reserved');
+  // Unrelated site and normal viewer messages must not consume timer spacing.
+  f.db.prepare('INSERT INTO chatbot_outbox VALUES(?,?,?,?,?,?,?)').run('other','timer:other:'+(BASE+2*MIN),1,'!timer:other',BOT,BASE+2*MIN,'reserved');
+  f.db.prepare('INSERT INTO chatbot_outbox VALUES(?,?,?,?,?,?,?)').run(SITE,'viewer-message',1,'hello','104',BASE+3*MIN,'reserved');
+  f.move(BASE+MIN);await f.run();
+  assert.equal(f.runs()[0].reason,'shared-timer-spacing');
+  f.move(BASE+3*MIN);assert.equal((await f.run()).sent,1);
+  assert.equal(f.sends.length,1);
 });

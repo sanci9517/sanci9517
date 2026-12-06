@@ -79,30 +79,30 @@ test('Twitch schedule create, edit, delete, and vacation writes use one explicit
   const calls = [];
   const fetchImpl = async (target, init) => {
     calls.push({ url: new URL(String(target)), init });
-    if (init.method === 'POST') return Response.json({ data: { segments: [{ id: 'created_123', start_time: '2026-12-05T18:00:00Z', end_time: '2026-12-05T19:00:00Z', title: 'Fortnite este', canceled_until: null, category: null, is_recurring: true }] } });
+    if (init.method === undefined || init.method === 'POST') return Response.json({ data: { segments: [{ id: 'created_123', start_time: '2026-12-05T18:00:00Z', end_time: '2026-12-05T19:00:00Z', title: 'Fortnite este', canceled_until: null, category: null, is_recurring: true }] } });
     return new Response(null, { status: 204 });
   };
   const created = await createTwitchScheduleSegment({ ...input, fetchImpl, segment: { startAt: '2026-12-05T18:00:00.000Z', timezone: 'Europe/Budapest', duration: 60, title: 'Fortnite este', isRecurring: true } });
   assert.deepEqual(created, { id: 'created_123', startAt: '2026-12-05T18:00:00.000Z', endAt: '2026-12-05T19:00:00.000Z', title: 'Fortnite este', canceledUntil: null, categoryId: null, categoryName: null, isRecurring: true });
-  await updateTwitchScheduleSegment({ ...input, fetchImpl, update: { segmentId: 'created_123', title: 'Új téma', duration: 90, categoryId: null } });
+  await updateTwitchScheduleSegment({ ...input, fetchImpl, update: { segmentId: 'created_123', title: 'Új téma', duration: 90, categoryId: null, confirmRecurringSeriesEdit:true } });
   await deleteTwitchScheduleSegment({ ...input, fetchImpl, segmentId: 'created_123' });
   await updateTwitchScheduleVacation({ ...input, fetchImpl, vacation: { enabled: true, startAt: '2026-12-05T18:00:00.000Z', endAt: '2026-12-12T18:00:00.000Z', timezone: 'Europe/Budapest' } });
   await updateTwitchScheduleVacation({ ...input, fetchImpl, vacation: { enabled: false } });
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 6);
   assert.deepEqual(JSON.parse(calls[0].init.body), { start_time: '2026-12-05T18:00:00.000Z', timezone: 'Europe/Budapest', duration: 60, is_recurring: true, title: 'Fortnite este' });
-  assert.deepEqual(JSON.parse(calls[1].init.body), { title: 'Új téma', duration: 90, category_id: '' });
-  assert.equal(calls[1].url.searchParams.get('id'), 'created_123');
-  assert.equal(calls[2].init.method, 'DELETE');
-  assert.equal(calls[3].url.pathname, '/helix/schedule/settings');
-  assert.equal(calls[3].url.searchParams.get('vacation_start_time'), '2026-12-05T18:00:00.000Z');
-  assert.equal(calls[4].url.searchParams.get('is_vacation_enabled'), 'false');
-  assert.equal(calls[4].url.searchParams.get('vacation_start_time'), null);
+  assert.deepEqual(JSON.parse(calls[2].init.body), { title: 'Új téma', duration: 90, category_id: '' });
+  assert.equal(calls[2].url.searchParams.get('id'), 'created_123');
+  assert.equal(calls[3].init.method, 'DELETE');
+  assert.equal(calls[4].url.pathname, '/helix/schedule/settings');
+  assert.equal(calls[4].url.searchParams.get('vacation_start_time'), '2026-12-05T18:00:00.000Z');
+  assert.equal(calls[5].url.searchParams.get('is_vacation_enabled'), 'false');
+  assert.equal(calls[5].url.searchParams.get('vacation_start_time'), null);
   assert.ok(calls.every(call => call.init.redirect === 'manual' && call.init.headers.Authorization === 'Bearer user-token' && call.init.headers['Client-Id'] === 'client-id'));
 
   let attempts = 0;
   await assert.rejects(createTwitchScheduleSegment({ ...input, segment: { startAt: '2026-12-05T18:00:00.000Z', timezone: 'UTC', duration: 60, isRecurring: false }, fetchImpl: async () => { attempts++; throw new TypeError('lost response'); } }), { message: 'TWITCH_SCHEDULE_RESULT_UNCONFIRMED' });
   assert.equal(attempts, 1, 'a lost non-idempotent schedule-creation response is not retried');
-  await assert.rejects(updateTwitchScheduleSegment({ ...input, update: { segmentId: 'created_123', title: 'x' }, fetchImpl: async () => new Response('secret', { status: 503 }) }), { message: 'TWITCH_SCHEDULE_RESULT_UNCONFIRMED' });
+  await assert.rejects(updateTwitchScheduleSegment({ ...input, update: { segmentId: 'created_123', title: 'x',confirmRecurringSeriesEdit:true }, fetchImpl: async (target,init) => init.method==='PATCH'?new Response('secret', { status: 503 }):fetchImpl(target,init) }), { message: 'TWITCH_SCHEDULE_RESULT_UNCONFIRMED' });
   await assert.rejects(deleteTwitchScheduleSegment({ ...input, segmentId: 'created_123', fetchImpl: async () => new Response('secret', { status: 429 }) }), { message: 'TWITCH_SCHEDULE_RATE_LIMITED' });
   await assert.rejects(updateTwitchScheduleVacation({ ...input, vacation: { enabled: false }, fetchImpl: async () => Response.redirect('https://elsewhere.test') }), { message: 'TWITCH_SCHEDULE_RESULT_UNCONFIRMED' });
 });
@@ -130,4 +130,26 @@ test('one-off reschedule and recurring cancellation re-read Twitch state before 
   await updateTwitchScheduleSegment({ ...input, fetchImpl, update: { segmentId: 'weekly-123', isCanceled: true, confirmNextOccurrenceCancellation: true } });
   assert.deepEqual(JSON.parse(calls.at(-1).init.body), { is_canceled: true });
   assert.equal(calls.at(-1).url.searchParams.get('id'), 'weekly-123');
+});
+
+test("schedule filters use Helix exact IDs/date bounds and accept documented nullable end and vacation timezone omission",async()=>{
+ const calls=[],segment={id:"opaque+/=",start_time:"2026-12-05T18:00:00Z",end_time:null,title:"No duration",is_recurring:false};
+ const fetchImpl=async target=>{calls.push(new URL(String(target)));return Response.json({data:{broadcaster_id:input.broadcasterId,segments:[segment],vacation:{start_time:"2026-12-07T18:00:00Z",end_time:"2026-12-09T18:00:00Z"}},pagination:{}});};
+ const result=await readTwitchChannelSchedule({...input,ids:[segment.id],fetchImpl});
+ assert.equal(result.segments[0].endAt,null);assert.equal(result.vacation.timezone,null);
+ assert.deepEqual(calls[0].searchParams.getAll("id"),[segment.id]);assert.equal(calls[0].searchParams.has("first"),false);
+ await readTwitchChannelSchedule({...input,startAt:"2026-12-04T00:00:00+01:00",first:1,fetchImpl});
+ assert.equal(calls[1].searchParams.get("start_time"),"2026-12-03T23:00:00.000Z");assert.equal(calls[1].searchParams.get("first"),"1");
+ for(const bad of [{ids:[segment.id],cursor:"next"},{ids:[segment.id,segment.id]},{first:26},{startAt:"2026-12-05"},{startAt:"12/05/2026"},{startAt:"2026-02-31T00:00:00Z"}])await assert.rejects(readTwitchChannelSchedule({...input,...bad,fetchImpl}),{message:"TWITCH_SCHEDULE_INVALID_REQUEST"});
+ assert.equal(calls.length,2);
+ await assert.rejects(readTwitchChannelSchedule({...input,ids:["wrong"],fetchImpl}),{message:"TWITCH_SCHEDULE_INVALID_RESPONSE"});
+ await assert.rejects(readTwitchChannelSchedule({...input,fetchImpl:async()=>Response.json({data:{broadcaster_id:"123",segments:[segment]}})}),{message:"TWITCH_SCHEDULE_INVALID_RESPONSE"});
+});
+test("recurring series edits require fresh exact segment confirmation and never write ambiguously selected rows",async()=>{
+ const calls=[],fetchImpl=async(target,init)=>{calls.push({url:new URL(String(target)),init});if(init.method==="PATCH")return new Response(null,{status:204});return Response.json({data:{segments:[{id:"weekly",start_time:"2026-12-10T18:00:00Z",end_time:null,title:"",is_recurring:true}]}});};
+ const update={segmentId:"weekly",duration:120};
+ await assert.rejects(updateTwitchScheduleSegment({...input,update,fetchImpl}),{message:"TWITCH_SCHEDULE_RECURRING_EDIT_CONFIRM_REQUIRED"});
+ assert.equal(calls.length,1);await updateTwitchScheduleSegment({...input,update:{...update,confirmRecurringSeriesEdit:true},fetchImpl});
+ assert.deepEqual(JSON.parse(calls.at(-1).init.body),{duration:120});assert.equal(calls.at(-1).init.method,"PATCH");
+ assert.equal(normalizeTwitchScheduleUpdate({segmentId:"weekly",confirmRecurringSeriesEdit:true}),null);
 });

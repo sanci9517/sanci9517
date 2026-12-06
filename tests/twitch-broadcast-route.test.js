@@ -78,7 +78,7 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
       if (failScheduleTransport) throw new TypeError('simulated lost Twitch schedule response');
       if (scheduleStatus !== 200) return new Response('private Twitch schedule response', { status: scheduleStatus });
       if (url.searchParams.get('id') === 'once+/=') return Response.json({ data: { segments: [{ id: 'once+/=', start_time: '2026-12-10T18:00:00Z', end_time: '2026-12-10T20:00:00Z', title: 'One-off', canceled_until: null, category: null, is_recurring: false }] } });
-      return Response.json({ data: { segments: [{ id: 'weekly-123', start_time: '2026-12-05T18:00:00Z', end_time: '2026-12-05T20:00:00Z', title: 'Weekly stream', canceled_until: null, category: { id: '509658', name: 'Just Chatting', secret: 'private' }, is_recurring: true, broadcaster_id: 'private' }], vacation: null }, pagination: { cursor: 'private-cursor' } });
+      return Response.json({ data: { segments: [{ id: 'weekly-123', start_time: '2026-12-05T18:00:00Z', end_time: '2026-12-05T20:00:00Z', title: 'Weekly stream', canceled_until: null, category: { id: '509658', name: 'Just Chatting', secret: 'private' }, is_recurring: true, broadcaster_id: 'private' }], vacation: null }, pagination: url.searchParams.has('id') ? {} : { cursor: 'private-cursor' } });
     }
     if (url.pathname === '/helix/schedule/segment') {
       if (failScheduleTransport) throw new TypeError('simulated lost Twitch schedule mutation response');
@@ -413,6 +413,11 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   assert.equal(scheduleGetCall.url.searchParams.get('after'), 'opaque-page-token');
   assert.equal(scheduleGetCall.init.headers.Authorization, `Bearer ${ACCESS}`);
   assert.doesNotMatch(JSON.stringify(schedulePayload), /private Twitch schedule response/u);
+  const filteredSchedule=await socialProviderRoute(request('admin','schedule?start_time=2026-12-04T00%3A00%3A00Z&first=1'),env,'twitch','schedule');
+  assert.equal(filteredSchedule.status,200);assert.equal(calls.at(-1).url.searchParams.get('start_time'),'2026-12-04T00:00:00.000Z');assert.equal(calls.at(-1).url.searchParams.get('first'),'1');
+  const exactSchedule=await socialProviderRoute(request('admin','schedule?id=once%2B%2F%3D'),env,'twitch','schedule');
+  assert.equal(exactSchedule.status,200);assert.equal(calls.at(-1).url.searchParams.get('id'),'once+/=');
+  assert.equal((await socialProviderRoute(request('admin','schedule?id=weekly-123&cursor=x'),env,'twitch','schedule')).status,400);
   const badCursor = await socialProviderRoute(request('admin', `schedule?cursor=${encodeURIComponent('bad\nvalue')}`), env, 'twitch', 'schedule');
   assert.equal(badCursor.status, 400);
   assert.equal((await socialProviderRoute(request('viewer', 'schedule'), env, 'twitch', 'schedule')).status, 403, 'only a site admin may read the connected channel schedule');
@@ -442,7 +447,10 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   assert.equal(schedulePost.init.headers.Authorization, `Bearer ${ACCESS}`);
   assert.doesNotMatch(JSON.stringify((await rawDb.prepare("SELECT action,entity_id,metadata_json FROM audit_log WHERE action LIKE 'integration.twitch.schedule.%'").all())), /Secret schedule title|connected-broadcaster-token|broadcast-secret/u);
 
-  const scheduleUpdate = await socialProviderRoute(request('admin', 'schedule', { method: 'PATCH', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ segmentId: 'weekly-123', title: 'Updated weekly title', duration: 90 }) }), env, 'twitch', 'schedule');
+  const scheduleMissingConfirmation = await socialProviderRoute(request('admin', 'schedule', { method:'PATCH', headers:{Origin:'https://creator.test','Content-Type':'application/json'}, body:JSON.stringify({segmentId:'weekly-123',title:'Unconfirmed series edit'}) }), env,'twitch','schedule');
+  assert.equal(scheduleMissingConfirmation.status,409);
+  assert.equal((await scheduleMissingConfirmation.json()).error.code,'TWITCH_SCHEDULE_RECURRING_EDIT_CONFIRM_REQUIRED');
+  const scheduleUpdate = await socialProviderRoute(request('admin', 'schedule', { method: 'PATCH', headers: { Origin: 'https://creator.test', 'Content-Type': 'application/json' }, body: JSON.stringify({ segmentId: 'weekly-123', title: 'Updated weekly title', duration: 90, confirmRecurringSeriesEdit:true }) }), env, 'twitch', 'schedule');
   assert.equal(scheduleUpdate.status, 200);
   const schedulePatch = calls.filter(call => call.url.pathname === '/helix/schedule/segment' && call.init.method === 'PATCH').at(-1);
   assert.equal(schedulePatch.url.searchParams.get('id'), 'weekly-123');

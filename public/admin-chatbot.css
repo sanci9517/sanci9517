@@ -97,3 +97,12 @@
 .timer-weekday-grid label{min-height:36px;margin:0}
 @media(max-width:1250px){.timer-week{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:640px){.timer-week{grid-template-columns:minmax(0,1fr)}.timer-agenda>button{width:100%}}
+
+/* Searchable command library, visible-only bulk selection and tags. */
+.command-facets label{min-width:0}.command-facets select{min-height:44px;width:100%}
+.command-bulk{border:1px solid #625488;border-radius:10px;padding:12px;margin:12px 0;background:#171523;min-width:0}
+.command-bulk h3{margin:0 0 6px}.command-bulk .bot-actions{flex-wrap:wrap;margin:8px 0}.command-bulk button{min-height:44px}
+.command-library-chips{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;min-width:0}.command-library-chips:empty{display:none}
+.command-library-chip{font-size:.77rem;line-height:1.3;border-radius:999px;padding:4px 9px;border:1px solid #625488;background:#28213e;color:#eee9ff;overflow-wrap:anywhere;max-width:100%}
+.command-selection-label{min-height:32px}.command-card:has(.command-select-item:checked){outline:2px solid #a48be4;outline-offset:1px}
+@media(max-width:640px){.command-bulk .bot-actions button{width:100%;white-space:normal}}
