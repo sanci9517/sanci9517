@@ -1,3 +1,4 @@
+import {routeManagedTwitchChatbotWebhook} from "./twitch-managed-bot-webhook.ts";
 import {assertPrivateTwitchBotAllowed} from "../../core/twitch-managed-bot-private-fence.ts";
 import {verifyTwitchChatbotEventSub,projectTwitchChatbotEventSub} from "../../core/twitch-chatbot-eventsub";
 import {readSubscription,handleChatbotCommand} from "../../core/chatbot-runtime";
@@ -41,6 +42,9 @@ export const chatbotInboxProcessor=(env:Env):InboxProcessor=>async(event,verifie
 };
 export async function twitchChatbotWebhook(request:Request,env:Env,siteId:string,ctx:ExecutionContext):Promise<Response>{
  if(request.method!=="POST")return new Response(null,{status:405});
+ // Select the durable managed binding before reading the request body or
+ // trying a legacy signature. Never fall back after selecting managed.
+ const managed=await routeManagedTwitchChatbotWebhook(request,env,siteId);if(managed)return managed;
  const secret=env.TWITCH_CHATBOT_EVENTSUB_SECRET||env.TWITCH_EVENTSUB_SECRET;if(!secret)return new Response(null,{status:503});
  let verified;try{verified=await verifyTwitchChatbotEventSub(request,secret);}catch{return new Response(null,{status:403});}
  try{

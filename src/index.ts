@@ -1,4 +1,6 @@
 import { runScheduledManagedOperatorMaintenance } from "./core/twitch-managed-bot-maintenance-runner";
+import { adminChatbotHistoryRoute } from "./routes/admin/chatbot-history";
+import { managedBotRegistrationRoute, MANAGED_REGISTRATION_ADMIN_PATH } from "./routes/admin/managed-bot-registration";
 import { managedBotOperatorRoute } from "./routes/admin/managed-bot-operator";
 import { MANAGED_OPERATOR_CONNECT, MANAGED_OPERATOR_CALLBACK } from "./core/twitch-managed-bot-operator-oauth";
 import { sanciBrandEdition } from "./routes/public/sanci-brand";
@@ -139,6 +141,8 @@ export default {
     if (pathname === "/api/admin/schedule/media") return adminScheduleMediaRoute(request, env);
     if(pathname==="/api/integrations/twitch/automod-review")return siteId===getCanonicalSiteContext().siteId?adminTwitchAutoModReviewRoute(request,env,siteId):new Response(null,{status:404});
     if(pathname===MANAGED_OPERATOR_CONNECT||pathname===MANAGED_OPERATOR_CALLBACK)return managedBotOperatorRoute(request,env,siteId);
+    if(pathname==="/api/admin/chatbot/config-diff"||pathname==="/api/admin/chatbot/restore-active")return adminChatbotHistoryRoute(request,env,siteId,pathname.slice("/api/admin/chatbot/".length));
+    if(pathname===MANAGED_REGISTRATION_ADMIN_PATH)return managedBotRegistrationRoute(request,env,siteId);
     if (pathname.startsWith("/api/admin/chatbot/")) return adminChatbotRoute(request, env, siteId, pathname.slice("/api/admin/chatbot/".length));
     if (pathname === "/api/admin/twitch/schedule-sync") return adminTwitchScheduleSyncRoute(request, env);
     if (pathname === "/api/admin/community-participation") return adminCommunityRoute(request, env, siteId);

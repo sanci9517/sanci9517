@@ -78,7 +78,7 @@ test("create and end each make one deliberate Helix write and never retry uncert
   const created = await createTwitchPoll({ ...input, poll: { title: "Question?", choices: [{ title: "A" }, { title: "B" }], duration: 300, channelPointsVotingEnabled: false, channelPointsPerVote: 0 } });
   assert.equal(created.status, "ACTIVE");
   assert.equal(calls[0].url.href, "https://api.twitch.tv/helix/polls");
-  assert.deepEqual(JSON.parse(calls[0].init.body), { broadcaster_id: "12345", title: "Question?", choices: [{ title: "A" }, { title: "B" }], duration: 300, channel_points_voting_enabled: false, channel_points_per_vote: 0 });
+  assert.deepEqual(JSON.parse(calls[0].init.body), { broadcaster_id: "12345", title: "Question?", choices: [{ title: "A" }, { title: "B" }], duration: 300, channel_points_voting_enabled: false });
   assert.equal(calls[0].init.method, "POST");
   assert.equal(calls[0].init.redirect, "manual");
 
@@ -98,12 +98,24 @@ test("create and end each make one deliberate Helix write and never retry uncert
 test("poll writes distinguish a stale state from an unconfirmed mutation and respect provider errors", async t => {
   t.after(() => { globalThis.fetch = originalFetch; });
   const input = { clientId: "client", accessToken: "user-token", broadcasterId: "12345", poll: { id: POLL_ID, status: "ARCHIVED" } };
-  globalThis.fetch = async () => Response.json({ data: [basePoll({ status: "COMPLETED", ended_at: "2026-12-04T18:05:00Z" })] });
-  await assert.rejects(endTwitchPoll(input), { message: "TWITCH_POLL_NOT_ACTIVE" });
+  globalThis.fetch = async (_url,init={}) => Response.json({data:[basePoll({status:init.method==="PATCH"?"ARCHIVED":"COMPLETED",ended_at:"2026-12-04T18:05:00Z"})]});
+  assert.equal((await endTwitchPoll(input)).status,"ARCHIVED");
+  await assert.rejects(endTwitchPoll({...input,poll:{...input.poll,status:"TERMINATED"}}), { message: "TWITCH_POLL_NOT_ACTIVE" });
   globalThis.fetch = async () => new Response("secret upstream detail", { status: 429 });
   await assert.rejects(readTwitchPolls({ clientId: "client", accessToken: "token", broadcasterId: "12345" }), { message: "TWITCH_POLL_RATE_LIMITED" });
   let calls = 0;
   globalThis.fetch = async () => { calls++; return new Response(null, { status: 302, headers: { Location: "https://evil.example/?token=user-token" } }); };
   await assert.rejects(createTwitchPoll({ clientId: "client", accessToken: "user-token", broadcasterId: "12345", poll: { title: "Q", choices: [{ title: "A" }, { title: "B" }], duration: 60, channelPointsVotingEnabled: false, channelPointsPerVote: 0 } }), { message: "TWITCH_POLL_RESULT_UNCONFIRMED" });
   assert.equal(calls, 1);
+});
+
+test("exact owned polls IDs and page sizes are bounded and response IDs verified",async t=>{
+  t.after(()=>{globalThis.fetch=originalFetch;});
+  const input={clientId:"client",accessToken:"token",broadcasterId:"12345"},another="12345678-4321-4321-a123-123456789abc",calls=[];
+  globalThis.fetch=async target=>{calls.push(new URL(String(target)));return Response.json({data:[basePoll()]});};
+  const result=await readTwitchPolls({...input,ids:[POLL_ID,another],first:2});
+  assert.equal(result.items.length,1);assert.deepEqual(calls[0].searchParams.getAll("id"),[POLL_ID,another]);assert.equal(calls[0].searchParams.get("first"),"2");
+  for(const params of [{ids:[POLL_ID,POLL_ID]},{ids:["bad"]},{ids:[POLL_ID],after:"cursor"},{first:21},{first:0}])await assert.rejects(readTwitchPolls({...input,...params}),{message:"TWITCH_POLL_INVALID_REQUEST"});
+  assert.equal(calls.length,1);
+  await assert.rejects(readTwitchPolls({...input,ids:[another]}),{message:"TWITCH_POLL_INVALID_RESPONSE"});
 });

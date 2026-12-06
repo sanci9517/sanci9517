@@ -77,3 +77,10 @@
 .command-variable-example p{margin:8px 0 0}.command-variables p.note{overflow-wrap:anywhere}
 #command-enabled-filter{min-height:44px;max-width:100%}#command-search-count{margin:6px 0 12px}
 @media(max-width:640px){.command-variable-controls{grid-template-columns:minmax(0,1fr)}}
+
+/* Saved v. active release comparison. */
+.config-compare{border-color:#625488}.config-compare .bot-actions{flex-wrap:wrap}.config-compare button{min-height:44px}
+.config-compare-results{display:grid;gap:8px;min-width:0}.config-compare-card{padding:10px;border:1px solid #554b76;border-radius:8px;background:#14121f;min-width:0;overflow-wrap:anywhere}
+.config-compare-card summary{cursor:pointer;font-weight:650;min-height:28px}.config-compare-card ul{margin:8px 0 0;padding-left:1.55rem}.config-compare-card li{padding:.35rem 0}.config-compare-card li small{display:block;color:#cecae1}
+.config-compare-summary{font-weight:650}
+@media(max-width:640px){.config-compare .bot-actions button{width:100%;white-space:normal}}

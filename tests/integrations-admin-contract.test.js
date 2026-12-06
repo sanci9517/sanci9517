@@ -187,18 +187,18 @@ test("the integrations center is a protected admin entry with all provider actio
 test("the admin surface discloses requested and granted scopes without rendering or requesting token values", () => {
   assert.match(page, /<link rel="stylesheet" href="\/admin-integrations\.css\?v=20261206-twitch-management-8">/,
     "the Twitch Management UI must bypass the prior stylesheet cache key");
-  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261206-stream-control-9" defer><\/script>/,
+  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261206-stream-control-10" defer><\/script>/,
     "the Twitch Management UI must bypass the prior Admin script cache key");
   assert.match(page, /id="providerTabs" class="provider-tabs" role="tablist" aria-label="Platformintegrációk"/);
   assert.match(ui, /setAttribute\("aria-selected", String\(selected\)\)/);
   assert.match(ui, /const nextKey = tablist\.getAttribute\("aria-orientation"\) === "vertical" \? "ArrowDown" : "ArrowRight"/);
   assert.match(ui, /setAttribute\("aria-orientation", compactTabs\.matches \? "vertical" : "horizontal"\)/);
-  assert.match(ui, /renderTwitchPolls\(card, granted\.includes\("channel:manage:polls"\)\)/);
+  assert.match(ui, /renderTwitchPolls\(card, granted\.includes\("channel:read:polls"\) \|\| granted\.includes\("channel:manage:polls"\), granted\.includes\("channel:manage:polls"\)\)/);
   assert.match(ui, /Twitch-szavazások frissítése/);
   assert.match(ui, /eredmény megjelenítése/u);
   assert.match(ui, /writeUnknown/);
   assert.match(ui, /scopes\.includes\("channel:manage:polls"\)/);
-  assert.match(ui, /renderTwitchPredictions\(card, granted\.includes\("channel:manage:predictions"\)\)/);
+  assert.match(ui, /renderTwitchPredictions\(card, granted\.includes\("channel:read:predictions"\) \|\| granted\.includes\("channel:manage:predictions"\), granted\.includes\("channel:manage:predictions"\)\)/);
   assert.match(ui, /granted\.includes\("channel:manage:predictions"\)/);
   assert.match(ui, /Twitch-előrejelzések frissítése/);
   assert.match(ui, /Előrejelzés indítása a Twitchen/);

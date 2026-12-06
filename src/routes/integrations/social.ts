@@ -10,8 +10,8 @@ import { readTwitchBroadcastInfo, searchTwitchCategories, TWITCH_BROADCAST_MANAG
 import { createTwitchClip, createTwitchVodClip, normalizeTwitchClipInput, normalizeTwitchVodClipInput, TWITCH_CLIP_EDIT_SCOPE, TWITCH_CLIP_FROM_VOD_SCOPE } from "../../core/twitch-clips.ts";
 import { TWITCH_FOLLOWER_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, twitchInsightsReader } from "../../core/twitch-insights.ts";
 import { createTwitchScheduleSegment, deleteTwitchScheduleSegment, isValidTwitchScheduleSegmentId, normalizeTwitchScheduleCreate, normalizeTwitchScheduleUpdate, normalizeTwitchScheduleVacation, readTwitchChannelSchedule, TWITCH_SCHEDULE_MANAGE_SCOPE, updateTwitchScheduleSegment, updateTwitchScheduleVacation } from "../../core/twitch-channel-schedule.ts";
-import { createTwitchPoll, endTwitchPoll, normalizeTwitchPollCreate, normalizeTwitchPollEnd, readTwitchPolls, TWITCH_POLL_MANAGE_SCOPE } from "../../core/twitch-polls.ts";
-import { createTwitchPrediction, endTwitchPrediction, normalizeTwitchPredictionCreate, normalizeTwitchPredictionEnd, readTwitchPredictions, TWITCH_PREDICTION_MANAGE_SCOPE } from "../../core/twitch-predictions.ts";
+import { createTwitchPoll, endTwitchPoll, normalizeTwitchPollCreate, normalizeTwitchPollEnd, readTwitchPolls, TWITCH_POLL_MANAGE_SCOPE, TWITCH_POLL_READ_SCOPE } from "../../core/twitch-polls.ts";
+import { createTwitchPrediction, endTwitchPrediction, normalizeTwitchPredictionCreate, normalizeTwitchPredictionEnd, readTwitchPredictions, TWITCH_PREDICTION_MANAGE_SCOPE, TWITCH_PREDICTION_READ_SCOPE } from "../../core/twitch-predictions.ts";
 import { createTwitchCustomReward, deleteTwitchCustomReward, normalizeTwitchRewardSettings, normalizeTwitchRedemptionStatus, normalizeTwitchRedemptionIds, readTwitchChannelPoints, readTwitchRewardRedemptions, updateTwitchCustomReward, updateTwitchRedemptionStatus, updateTwitchRedemptionsBulk, TWITCH_REDEMPTIONS_MANAGE_SCOPE, TWITCH_REDEMPTIONS_READ_SCOPE } from "../../core/twitch-channel-points.ts";
 import { normalizeTwitchChatSettingsUpdate, readTwitchChatSettings, updateTwitchChatSettings, TWITCH_CHAT_SETTINGS_MANAGE_SCOPE, TWITCH_CHAT_SETTINGS_READ_SCOPE } from "../../core/twitch-chat-settings.ts";
 import { normalizeTwitchChattersCursor, readTwitchChatters, TWITCH_CHATTERS_READ_SCOPE } from "../../core/twitch-chatters.ts";
@@ -851,13 +851,20 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
       if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
-      if (!safeScopes(connection.scopesJson).includes(TWITCH_POLL_MANAGE_SCOPE)) return error("TWITCH_POLL_SCOPE_REQUIRED", 403);
+      const granted=safeScopes(connection.scopesJson);
+      if (!(granted.includes(TWITCH_POLL_MANAGE_SCOPE)||(request.method==="GET"&&granted.includes(TWITCH_POLL_READ_SCOPE)))) return error("TWITCH_POLL_SCOPE_REQUIRED", 403);
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
       const apiInput = { clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId };
 
       if (request.method === "GET") {
-        const cursor = new URL(request.url).searchParams.get("after") ?? undefined;
-        return ok(await readTwitchPolls({ ...apiInput, after: cursor }));
+        const params=new URL(request.url).searchParams;
+        for(const key of params.keys())if(!["after","id","first"].includes(key)||(key!=="id"&&params.getAll(key).length!==1))return error("TWITCH_POLL_INVALID_REQUEST",400);
+        const cursor=params.get("after")??undefined;
+        const ids=params.has("id")?params.getAll("id"):undefined;
+        const rawFirst=params.get("first");
+        if(rawFirst!==null&&!/^\d{1,2}$/u.test(rawFirst))return error("TWITCH_POLL_INVALID_REQUEST",400);
+        const first=rawFirst===null?undefined:Number(rawFirst);
+        return ok(await readTwitchPolls({ ...apiInput, after: cursor, ids, first }));
       }
 
       if (body?.action === "create") {
@@ -916,13 +923,20 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
       if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
-      if (!safeScopes(connection.scopesJson).includes(TWITCH_PREDICTION_MANAGE_SCOPE)) return error("TWITCH_PREDICTION_SCOPE_REQUIRED", 403);
+      const granted=safeScopes(connection.scopesJson);
+      if (!(granted.includes(TWITCH_PREDICTION_MANAGE_SCOPE)||(request.method==="GET"&&granted.includes(TWITCH_PREDICTION_READ_SCOPE)))) return error("TWITCH_PREDICTION_SCOPE_REQUIRED", 403);
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
       const apiInput = { clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId };
 
       if (request.method === "GET") {
-        const cursor = new URL(request.url).searchParams.get("after") ?? undefined;
-        return ok(await readTwitchPredictions({ ...apiInput, after: cursor }));
+        const params=new URL(request.url).searchParams;
+        for(const key of params.keys())if(!["after","id","first"].includes(key)||(key!=="id"&&params.getAll(key).length!==1))return error("TWITCH_PREDICTION_INVALID_REQUEST",400);
+        const cursor=params.get("after")??undefined;
+        const ids=params.has("id")?params.getAll("id"):undefined;
+        const rawFirst=params.get("first");
+        if(rawFirst!==null&&!/^\d{1,2}$/u.test(rawFirst))return error("TWITCH_PREDICTION_INVALID_REQUEST",400);
+        const first=rawFirst===null?undefined:Number(rawFirst);
+        return ok(await readTwitchPredictions({ ...apiInput, after: cursor, ids, first }));
       }
 
       if (body?.action === "create") {

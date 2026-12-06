@@ -63,6 +63,17 @@ test("prediction route enforces site admin, connected owner, grant and exact ori
   scopes = []; insertConnection();
   assert.equal((await socialProviderRoute(makeRequest(ADMIN), env, "twitch", "predictions")).status, 403);
   assert.equal(calls.length, 0, "scope is checked before Helix");
+  scopes = ["channel:read:predictions"]; insertConnection();
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN),env,"twitch","predictions")).status,200);
+  assert.equal(calls.length,1);
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN,"POST",{action:"create"}),env,"twitch","predictions")).status,403);
+  const invalidQuery=new Request(makeRequest(ADMIN).url+"?first=100&broadcaster_id=999",{headers:makeRequest(ADMIN).headers});
+  assert.equal((await socialProviderRoute(invalidQuery,env,"twitch","predictions")).status,400);
+  assert.equal(calls.length,1);
+  const lookup=new Request(makeRequest(ADMIN).url+"?id="+ID+"&first=1",{headers:makeRequest(ADMIN).headers});
+  assert.equal((await socialProviderRoute(lookup,env,"twitch","predictions")).status,200);
+  assert.deepEqual(calls.at(-1).url.searchParams.getAll("id"),[ID]);
+  assert.equal(calls.at(-1).url.searchParams.get("first"),"1");
   scopes = ["channel:manage:predictions"]; insertConnection();
   assert.equal((await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "create", title: "x" }, null), env, "twitch", "predictions")).status, 403);
   const loaded = await socialProviderRoute(makeRequest(ADMIN), env, "twitch", "predictions");

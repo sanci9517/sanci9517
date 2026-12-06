@@ -1,6 +1,7 @@
 const HELIX = "https://api.twitch.tv/helix";
 const MAX_PAGE_SIZE = 20;
 
+export const TWITCH_POLL_READ_SCOPE = "channel:read:polls";
 export const TWITCH_POLL_MANAGE_SCOPE = "channel:manage:polls";
 
 export type TwitchPollChoice = {
@@ -76,7 +77,7 @@ export function normalizeTwitchPollCreate(value: unknown): TwitchPollCreate | nu
 
   if (typeof record.channelPointsVotingEnabled !== "boolean") return null;
   const points = record.channelPointsPerVote;
-  if (!Number.isSafeInteger(points) || Number(points) < 0 || Number(points) > 100_000) return null;
+  if (!Number.isSafeInteger(points) || Number(points) < 0 || Number(points) > 1_000_000) return null;
   if (record.channelPointsVotingEnabled ? Number(points) < 1 : Number(points) !== 0) return null;
 
   return {
@@ -103,7 +104,7 @@ function normalizePoll(value: unknown, broadcasterId: string): TwitchPoll | null
       !STATUSES.has(row.status as TwitchPoll["status"]) || !Number.isSafeInteger(row.duration) || Number(row.duration) < 15 ||
       Number(row.duration) > 1800 || typeof row.channel_points_voting_enabled !== "boolean" ||
       !Number.isSafeInteger(row.channel_points_per_vote) || Number(row.channel_points_per_vote) < 0 ||
-      Number(row.channel_points_per_vote) > 100_000 || typeof row.started_at !== "string") return null;
+      Number(row.channel_points_per_vote) > 1_000_000 || typeof row.started_at !== "string") return null;
   const started = Date.parse(row.started_at);
   // Helix returns `ended_at: null` for a currently active poll. Treat both
   // the documented JSON null and an omitted legacy field as “not ended”.
@@ -116,7 +117,7 @@ function normalizePoll(value: unknown, broadcasterId: string): TwitchPoll | null
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
     const choice = raw as Record<string, unknown>;
     if (!UUID.test(String(choice.id ?? "")) || !validText(choice.title, 25) || !Number.isSafeInteger(choice.votes) || Number(choice.votes) < 0 ||
-        !Number.isSafeInteger(choice.channel_points_votes) || Number(choice.channel_points_votes) < 0 || seen.has(String(choice.id))) return null;
+        !Number.isSafeInteger(choice.channel_points_votes) || Number(choice.channel_points_votes) < 0 || Number(choice.channel_points_votes) > Number(choice.votes) || seen.has(String(choice.id))) return null;
     seen.add(String(choice.id));
     choices.push({ id: String(choice.id), title: choice.title, votes: Number(choice.votes), channelPointsVotes: Number(choice.channel_points_votes) });
   }
@@ -150,20 +151,29 @@ async function helix(input: { clientId: string; accessToken: string }, url: URL,
   }
 }
 
-export async function readTwitchPolls(input: { clientId: string; accessToken: string; broadcasterId: string; after?: unknown }): Promise<{ items: TwitchPoll[]; cursor: string | null }> {
+export async function readTwitchPolls(input: { clientId: string; accessToken: string; broadcasterId: string; after?: unknown; ids?: unknown; first?: unknown }): Promise<{ items: TwitchPoll[]; cursor: string | null }> {
   const after = normalizeCursor(input.after);
+  const ids = input.ids;
+  const first=input.first ?? (Array.isArray(ids)?Math.max(MAX_PAGE_SIZE,ids.length):MAX_PAGE_SIZE);
+  if (!Number.isInteger(first)||Number(first)<1||Number(first)>20||
+      (ids!==undefined&&(!Array.isArray(ids)||ids.length<1||ids.length>20||
+      ids.some(id=>typeof id!=="string"||!UUID.test(id))||new Set(ids).size!==ids.length||after)))throw new Error("TWITCH_POLL_INVALID_REQUEST");
   const url = new URL(`${HELIX}/polls`);
   url.searchParams.set("broadcaster_id", input.broadcasterId);
-  url.searchParams.set("first", String(MAX_PAGE_SIZE));
+  url.searchParams.set("first", String(first));
+  if(Array.isArray(ids))for(const id of ids)url.searchParams.append("id",id);
   if (after) url.searchParams.set("after", after);
   const response = await helix(input, url);
   if (!response.ok) throw safeError(response);
   try {
     const body = await response.json() as { data?: unknown; pagination?: { cursor?: unknown } };
-    if (!Array.isArray(body.data) || body.data.length > MAX_PAGE_SIZE) throw new Error("invalid");
+    if (!Array.isArray(body.data) || body.data.length > Number(first)) throw new Error("invalid");
     const items = body.data.map(item => normalizePoll(item, input.broadcasterId));
-    if (items.some(item => item === null)) throw new Error("invalid");
-    return { items: items as TwitchPoll[], cursor: normalizeCursor(body.pagination?.cursor) };
+    if (items.some(item => item === null) || new Set(items.map(item=>item?.id)).size!==items.length ||
+        (Array.isArray(ids)&&items.some(item=>!ids.includes(item?.id)))) throw new Error("invalid");
+    const cursor=normalizeCursor(body.pagination?.cursor);
+    if(cursor&&cursor===after)throw new Error("invalid");
+    return { items: items as TwitchPoll[], cursor };
   } catch (cause) {
     if (cause instanceof Error && cause.message === "TWITCH_POLL_CURSOR_INVALID") throw cause;
     throw new Error("TWITCH_POLL_INVALID_RESPONSE");
@@ -178,7 +188,7 @@ export async function createTwitchPoll(input: { clientId: string; accessToken: s
     choices: input.poll.choices,
     duration: input.poll.duration,
     channel_points_voting_enabled: input.poll.channelPointsVotingEnabled,
-    channel_points_per_vote: input.poll.channelPointsPerVote
+    ...(input.poll.channelPointsVotingEnabled ? {channel_points_per_vote:input.poll.channelPointsPerVote} : {})
   };
   const response = await helix(input, url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if ((response.status >= 300 && response.status < 400) || response.status >= 500) throw new Error("TWITCH_POLL_RESULT_UNCONFIRMED");
@@ -207,12 +217,12 @@ export async function endTwitchPoll(input: { clientId: string; accessToken: stri
     const result = await currentResponse.json() as { data?: unknown };
     if (!Array.isArray(result.data) || result.data.length !== 1) throw new Error("invalid");
     const poll = normalizePoll(result.data[0], input.broadcasterId);
-    if (!poll) throw new Error("invalid");
+    if (!poll || poll.id!==input.poll.id) throw new Error("invalid");
     current = poll;
   } catch {
     throw new Error("TWITCH_POLL_INVALID_RESPONSE");
   }
-  if (current.status !== "ACTIVE") throw new Error("TWITCH_POLL_NOT_ACTIVE");
+  if (input.poll.status==="TERMINATED" ? current.status!=="ACTIVE" : !["ACTIVE","COMPLETED","TERMINATED"].includes(current.status)) throw new Error("TWITCH_POLL_NOT_ACTIVE");
 
   const url = new URL(`${HELIX}/polls`);
   const response = await helix(input, url, {
@@ -226,7 +236,7 @@ export async function endTwitchPoll(input: { clientId: string; accessToken: stri
     const result = await response.json() as { data?: unknown };
     if (!Array.isArray(result.data) || result.data.length !== 1) throw new Error("invalid");
     const poll = normalizePoll(result.data[0], input.broadcasterId);
-    if (!poll || (poll.status !== "TERMINATED" && poll.status !== "ARCHIVED")) throw new Error("invalid");
+    if (!poll || poll.id!==input.poll.id || poll.status!==input.poll.status) throw new Error("invalid");
     return poll;
   } catch {
     // The state may have changed despite a malformed response. Refresh before

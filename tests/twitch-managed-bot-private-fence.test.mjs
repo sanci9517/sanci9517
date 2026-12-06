@@ -85,13 +85,13 @@ test("gated private OAuth succeeds for clean site and state claim/insert use ato
   assert.ok(reads.some(sql=>sql.startsWith(prefix)&&sql.includes("NOT EXISTS(SELECT 1 FROM twitch_managed_bot_registrations")));
  }
 });
-test("gated legacy webhook cannot acknowledge shared-secret challenge for managed binding",async t=>{
+test("gated legacy webhook fails closed rather than acknowledging shared-secret challenge on incomplete managed schema",async t=>{
  const {env,managed,db}=await setup(t);managed("submitted");
  db.prepare("INSERT INTO chatbot_subscriptions VALUES(?,?,?,?,?,?,?)").run(site,null,"100","200",callback,"registering",Date.now());
  const now=Date.now(),stamp=new Date(now).toISOString(),delivery="delivery-a";
  const body=JSON.stringify({challenge:"challenge",subscription:{id:"sub-1",type:"channel.chat.message",version:"1",status:"webhook_callback_verification_pending",condition:{broadcaster_user_id:"100",user_id:"200"},transport:{method:"webhook",callback}}});
  const signature=createHmac("sha256",secret).update(delivery+stamp+body).digest("hex");
  const req=new Request(callback,{method:"POST",headers:{"Twitch-Eventsub-Message-Id":delivery,"Twitch-Eventsub-Message-Timestamp":stamp,"Twitch-Eventsub-Message-Type":"webhook_callback_verification","Twitch-Eventsub-Subscription-Type":"channel.chat.message","Twitch-Eventsub-Subscription-Version":"1","Twitch-Eventsub-Message-Signature":"sha256="+signature},body});
- assert.equal((await twitchChatbotWebhook(req,env,site,{waitUntil(){throw Error("unexpected worker");}})).status,403);
+ assert.equal((await twitchChatbotWebhook(req,env,site,{waitUntil(){throw Error("unexpected worker");}})).status,503);
  assert.equal(db.prepare("SELECT subscription_id FROM chatbot_subscriptions").get().subscription_id,null);
 });

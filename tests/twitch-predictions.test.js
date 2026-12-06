@@ -93,3 +93,14 @@ test("prediction transitions re-read Twitch state and only resolve a current loc
   await assert.rejects(endTwitchPrediction({ ...input, prediction: { id: PREDICTION, status: "RESOLVED", winningOutcomeId: "52b6f986-37a0-4b18-994f-42f12f9a2cde" } }), { message: "TWITCH_PREDICTION_OUTCOME_NOT_FOUND" });
   assert.equal(calls.length, 1);
 });
+
+test("exact owned predictions IDs and page sizes are bounded and response IDs verified",async t=>{
+  t.after(()=>{globalThis.fetch=originalFetch;});
+  const input={clientId:"client",accessToken:"token",broadcasterId:"12345"},another="12345678-4321-4321-a123-123456789abc",calls=[];
+  globalThis.fetch=async target=>{calls.push(new URL(String(target)));return Response.json({data:[fixture()]});};
+  const result=await readTwitchPredictions({...input,ids:[PREDICTION,another],first:2});
+  assert.equal(result.items.length,1);assert.deepEqual(calls[0].searchParams.getAll("id"),[PREDICTION,another]);assert.equal(calls[0].searchParams.get("first"),"2");
+  for(const params of [{ids:[PREDICTION,PREDICTION]},{ids:["bad"]},{ids:[PREDICTION],after:"cursor"},{first:26},{first:0}])await assert.rejects(readTwitchPredictions({...input,...params}),{message:"TWITCH_PREDICTION_INVALID_REQUEST"});
+  assert.equal(calls.length,1);
+  await assert.rejects(readTwitchPredictions({...input,ids:[another]}),{message:"TWITCH_PREDICTION_INVALID_RESPONSE"});
+});

@@ -4,6 +4,7 @@ const CONTROL = /[\u0000-\u001f\u007f]/u;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const STATUSES = new Set(["ACTIVE", "LOCKED", "RESOLVED", "CANCELED"]);
 
+export const TWITCH_PREDICTION_READ_SCOPE = "channel:read:predictions";
 export const TWITCH_PREDICTION_MANAGE_SCOPE = "channel:manage:predictions";
 
 export type TwitchPredictionOutcome = { id: string; title: string; users: number; channelPoints: number };
@@ -119,20 +120,29 @@ async function helix(input: { clientId: string; accessToken: string }, url: URL,
   }
 }
 
-export async function readTwitchPredictions(input: { clientId: string; accessToken: string; broadcasterId: string; after?: unknown }): Promise<{ items: TwitchPrediction[]; cursor: string | null }> {
+export async function readTwitchPredictions(input: { clientId: string; accessToken: string; broadcasterId: string; after?: unknown; ids?: unknown; first?: unknown }): Promise<{ items: TwitchPrediction[]; cursor: string | null }> {
   const after = normalizeCursor(input.after);
+  const ids = input.ids;
+  const first=input.first ?? (Array.isArray(ids)?Math.max(MAX_PAGE_SIZE,ids.length):MAX_PAGE_SIZE);
+  if (!Number.isInteger(first)||Number(first)<1||Number(first)>25||
+      (ids!==undefined&&(!Array.isArray(ids)||ids.length<1||ids.length>25||
+      ids.some(id=>typeof id!=="string"||!UUID.test(id))||new Set(ids).size!==ids.length||after)))throw new Error("TWITCH_PREDICTION_INVALID_REQUEST");
   const url = new URL(`${HELIX}/predictions`);
   url.searchParams.set("broadcaster_id", input.broadcasterId);
-  url.searchParams.set("first", String(MAX_PAGE_SIZE));
+  url.searchParams.set("first", String(first));
+  if(Array.isArray(ids))for(const id of ids)url.searchParams.append("id",id);
   if (after) url.searchParams.set("after", after);
   const response = await helix(input, url);
   if (!response.ok) throw safeError(response);
   try {
     const body = await response.json() as { data?: unknown; pagination?: { cursor?: unknown } };
-    if (!Array.isArray(body.data) || body.data.length > MAX_PAGE_SIZE) throw new Error("invalid");
+    if (!Array.isArray(body.data) || body.data.length > Number(first)) throw new Error("invalid");
     const items = body.data.map(item => normalizePrediction(item, input.broadcasterId));
-    if (items.some(item => item === null)) throw new Error("invalid");
-    return { items: items as TwitchPrediction[], cursor: normalizeCursor(body.pagination?.cursor) };
+    if (items.some(item => item === null) || new Set(items.map(item=>item?.id)).size!==items.length ||
+        (Array.isArray(ids)&&items.some(item=>!ids.includes(item?.id)))) throw new Error("invalid");
+    const cursor=normalizeCursor(body.pagination?.cursor);
+    if(cursor&&cursor===after)throw new Error("invalid");
+    return { items: items as TwitchPrediction[], cursor };
   } catch (cause) {
     if (cause instanceof Error && cause.message === "TWITCH_PREDICTION_CURSOR_INVALID") throw cause;
     throw new Error("TWITCH_PREDICTION_INVALID_RESPONSE");
@@ -166,7 +176,7 @@ export async function endTwitchPrediction(input: { clientId: string; accessToken
     const result = await currentResponse.json() as { data?: unknown };
     if (!Array.isArray(result.data) || result.data.length !== 1) throw new Error("invalid");
     const prediction = normalizePrediction(result.data[0], input.broadcasterId);
-    if (!prediction) throw new Error("invalid");
+    if (!prediction || prediction.id!==input.prediction.id) throw new Error("invalid");
     current = prediction;
   } catch { throw new Error("TWITCH_PREDICTION_INVALID_RESPONSE"); }
 
@@ -188,7 +198,7 @@ export async function endTwitchPrediction(input: { clientId: string; accessToken
     const result = await response.json() as { data?: unknown };
     if (!Array.isArray(result.data) || result.data.length !== 1) throw new Error("invalid");
     const prediction = normalizePrediction(result.data[0], input.broadcasterId);
-    if (!prediction || prediction.status !== requested.status) throw new Error("invalid");
+    if (!prediction || prediction.id!==requested.id || prediction.status !== requested.status || (requested.status==="RESOLVED"&&prediction.winningOutcomeId!==requested.winningOutcomeId)) throw new Error("invalid");
     return prediction;
   } catch { throw new Error("TWITCH_PREDICTION_RESULT_UNCONFIRMED"); }
 }
