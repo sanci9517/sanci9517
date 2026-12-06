@@ -7,7 +7,7 @@ test("chatbot workspace saves a draft and simulates separately, keeps activation
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:390,height:844}});
  const calls=[];let revision=0,draft={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}};
- const files={"admin-chatbot.html":"text/html","admin-chatbot.js":"text/javascript","admin-chatbot.css":"text/css","admin-chatbot-flow.js":"text/javascript","admin-chatbot-flow.css":"text/css","admin-chatbot-controls.js":"text/javascript","admin-chatbot-enhancements.js":"text/javascript","admin-chatbot-health.js":"text/javascript","admin-integrations.css":"text/css"};
+ const files={"admin-chatbot.html":"text/html","admin-chatbot.js":"text/javascript","admin-chatbot.css":"text/css","admin-chatbot-flow.js":"text/javascript","admin-chatbot-flow.css":"text/css","admin-chatbot-controls.js":"text/javascript","admin-chatbot-enhancements.js":"text/javascript","admin-chatbot-health.js":"text/javascript","admin-integrations.css":"text/css","admin-stream-workspace.css":"text/css"};
  await page.route("https://creator.test/**",async route=>{
   const url=new URL(route.request().url()),path=url.pathname,action=path.split("/").at(-1);
   if(path.startsWith("/api/admin/chatbot/")){
@@ -25,17 +25,24 @@ test("chatbot workspace saves a draft and simulates separately, keeps activation
  });
  await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);
  assert.ok(await page.locator("#activate").isDisabled());
- await page.locator("#add").click();await page.locator(".command-card input").first().fill("hello");await page.locator(".command-card input").first().blur();
+ await page.locator("#bot-commands-tab").click();await page.locator("#add").click();await page.locator(".command-card input").first().fill("hello");await page.locator(".command-card input").first().blur();
  await page.locator("#save").click();await page.waitForFunction(()=>document.getElementById("status").textContent.includes("Piszkozat mentve: 1"));
- await page.locator("#simulate").click();await page.waitForFunction(()=>document.getElementById("result").textContent.includes("Szia!"));
+ await page.locator("#bot-automation-tab").click();await page.locator("#simulate").click();await page.waitForFunction(()=>document.getElementById("result").textContent.includes("Szia!"));
  assert.deepEqual(calls,["status","save","simulate"]);assert.equal(draft.commands[0].trigger,"hello");
  assert.ok(await page.locator("#activate").isDisabled());
- await page.locator("details summary").click();
+ await page.locator("#bot-commands-tab").click();await page.locator("#bot-commands-panel .bot-panel > details summary").click();
  for(const width of [320,390,1280]){
   await page.setViewportSize({width,height:900});
   const overflow=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,elements:[...document.querySelectorAll("body *")].filter(el=>el.getBoundingClientRect().right>innerWidth+2).map(el=>el.tagName+"#"+el.id+"."+el.className).slice(0,20)}));assert.ok(overflow.scrollWidth<=overflow.width+2,JSON.stringify(overflow));
  }
  await page.setViewportSize({width:1280,height:900});assert.equal(await page.locator("h1").textContent(),"Chatbot vezérlőközpont");
+ await page.locator("#bot-tool-search").fill("Időzítők");await page.locator(".stream-search-results button").first().click();
+ await page.locator("#timer-add").click();await page.getByLabel("Ismétlés (mp)").fill("900");await page.getByLabel("Ismétlés (mp)").blur();
+ let timer=JSON.parse(await page.locator("#draft").inputValue()).timers[0];assert.equal(timer.schedule.intervalSeconds,900);assert.equal(timer.enabled,false);
+ await page.locator("#timer-editor select").filter({has:page.locator("option[value=command]")}).selectOption("command");timer=JSON.parse(await page.locator("#draft").inputValue()).timers[0];assert.equal(timer.rotation.items[0].kind,"command");assert.equal(timer.rotation.items[0].value,draft.commands[0].id);
+ await page.locator("#bot-tool-search").fill("");await page.locator("#bot-timers-tab").focus();await page.keyboard.press("ArrowDown");assert.equal(await page.locator("#bot-moderation-tab").getAttribute("aria-selected"),"true");
+ assert.deepEqual(calls,["status","save","simulate"]);assert.equal(new URL(page.url()).hash,"#bot-moderation");
+
 });
 
 test("moderation edits are draft-only and reward and provider actions require explicit confirmation",async t=>{
@@ -43,7 +50,7 @@ test("moderation edits are draft-only and reward and provider actions require ex
  const page=await browser.newPage({viewport:{width:390,height:844}});
  const calls=[];let reward=null,redemption=null,connected=false;
  const draft={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}};
- const files={"admin-chatbot.html":"text/html","admin-chatbot.js":"text/javascript","admin-chatbot.css":"text/css","admin-chatbot-flow.js":"text/javascript","admin-chatbot-flow.css":"text/css","admin-chatbot-controls.js":"text/javascript","admin-chatbot-enhancements.js":"text/javascript","admin-chatbot-health.js":"text/javascript","admin-integrations.css":"text/css"};
+ const files={"admin-chatbot.html":"text/html","admin-chatbot.js":"text/javascript","admin-chatbot.css":"text/css","admin-chatbot-flow.js":"text/javascript","admin-chatbot-flow.css":"text/css","admin-chatbot-controls.js":"text/javascript","admin-chatbot-enhancements.js":"text/javascript","admin-chatbot-health.js":"text/javascript","admin-integrations.css":"text/css","admin-stream-workspace.css":"text/css"};
  await page.route("https://creator.test/**",async route=>{
   const path=new URL(route.request().url()).pathname, action=path.split("/").at(-1);
   if(path.startsWith("/api/admin/chatbot/")){
@@ -66,13 +73,13 @@ test("moderation edits are draft-only and reward and provider actions require ex
  let approve=false;page.on("dialog",d=>approve?d.accept():d.dismiss());
  await page.goto("https://creator.test/admin/chatbot");
  await page.waitForFunction(()=>!document.getElementById("moderationAdd").disabled);
- await page.locator("#moderationKind").selectOption("emote");await page.locator("#moderationAdd").click();
+ await page.locator("#bot-moderation-tab").click();await page.locator("#moderationKind").selectOption("emote");await page.locator("#moderationAdd").click();
  const savedDraft=JSON.parse(await page.locator("#draft").inputValue());assert.equal(savedDraft.moderation.rules[0].kind,"emote");assert.equal(savedDraft.moderation.rules[0].enabled,false);assert.equal(savedDraft.moderation.mode,"dry-run");
  assert.deepEqual(calls.map(x=>x.action),["status"]);
- await page.locator("#eventsRefresh").click();await page.locator("#eventCards .bot-card").nth(1).waitFor();assert.ok(await page.locator("#eventCards .bot-card").nth(1).getByRole("button",{name:"Csatlakoztatás"}).isDisabled());
+ await page.locator("#bot-events-tab").click();await page.locator("#eventsRefresh").click();await page.locator("#eventCards .bot-card").nth(1).waitFor();assert.ok(await page.locator("#eventCards .bot-card").nth(1).getByRole("button",{name:"Csatlakoztatás"}).isDisabled());
  await page.locator("#eventCards .bot-card").first().getByRole("button",{name:"Csatlakoztatás"}).click();assert.equal(calls.filter(x=>x.action==="provider-events-subscribe").length,0);
  approve=true;await page.locator("#eventCards .bot-card").first().getByRole("button",{name:"Csatlakoztatás"}).click();await page.waitForFunction(()=>document.querySelector("#eventCards .bot-card .bot-pill")?.textContent.includes("Aktív"));
- await page.locator("#rewardRefresh").click();await page.waitForFunction(()=>!document.querySelector("#rewardFields").disabled);await page.locator("#rewardId").fill("demo");await page.locator("#rewardTitle").fill("<img src=x onerror=alert(1)>");await page.locator("#rewardCost").fill("20");await page.locator("#rewardEnabled").check();await page.locator("#rewardSave").click();await page.locator("#rewardCards h3").waitFor();assert.equal(await page.locator("#rewardCards img").count(),0);
+ await page.locator("#bot-points-tab").click();await page.locator("#rewardRefresh").click();await page.waitForFunction(()=>!document.querySelector("#rewardFields").disabled);await page.locator("#rewardId").fill("demo");await page.locator("#rewardTitle").fill("<img src=x onerror=alert(1)>");await page.locator("#rewardCost").fill("20");await page.locator("#rewardEnabled").check();await page.locator("#rewardSave").click();await page.locator("#rewardCards h3").waitFor();assert.equal(await page.locator("#rewardCards img").count(),0);
  await page.locator("#rewardUser").fill("123");const requestId=await page.locator("#rewardRequestId").inputValue();await page.locator("#rewardReserve").click();await page.waitForFunction(()=>document.querySelector("#rewardHistory")?.textContent.includes("reserved"));assert.equal(calls.find(x=>x.action==="reward-reserve").body.redemptionId,requestId);
  await page.locator("#rewardDecision").selectOption("confirmed_failed");await page.locator("#rewardReason").fill("Nem teljesült");await page.locator("#rewardResolve").click();await page.waitForFunction(()=>document.querySelector("#rewardHistory")?.textContent.includes("refunded"));assert.ok(await page.locator("#rewardResolve").isDisabled());
  assert.equal(calls.some(x=>x.action==="activate"),false);
@@ -102,12 +109,12 @@ test("viewer rewards stay draft-only, health refresh is manual, and OBS settings
   return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
  });
  await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("loyaltyPolicyFields").disabled);
- assert.ok(await page.locator("#viewerRewardEnabled").isDisabled());assert.deepEqual(calls.map(x=>x.action),["status"]);
+ await page.locator("#bot-points-tab").click();assert.ok(await page.locator("#viewerRewardEnabled").isDisabled());assert.deepEqual(calls.map(x=>x.action),["status"]);
  await page.locator("#loyaltyEnabled").check();await page.locator("#viewerRewardEnabled").check();
  assert.equal(JSON.parse(await page.locator("#draft").inputValue()).viewerRewards.enabled,true);
  assert.deepEqual(calls.map(x=>x.action),["status"]);
- await page.getByRole("button",{name:"Diagnosztika lekérése"}).click();await page.getByText("Helyi pillanatkép:",{exact:false}).waitFor();assert.equal(await page.getByText("PRIVATE_TOKEN_SHOULD_NOT_RENDER").count(),0);
- await page.locator("#overlaySettingsLoad").click();await page.waitForFunction(()=>!document.getElementById("overlaySettingsFields").disabled);await page.locator("#overlaySound").selectOption("chime");
+ await page.locator("#bot-health-tab").click();await page.getByRole("button",{name:"Diagnosztika lekérése"}).click();await page.getByText("Helyi pillanatkép:",{exact:false}).waitFor();assert.equal(await page.getByText("PRIVATE_TOKEN_SHOULD_NOT_RENDER").count(),0);
+ await page.locator("#bot-overlays-tab").click();await page.locator("#overlaySettingsLoad").click();await page.waitForFunction(()=>!document.getElementById("overlaySettingsFields").disabled);await page.locator("#overlaySound").selectOption("chime");
  await page.locator("#overlaySettingsSave").click();assert.equal(calls.filter(x=>x.action==="overlay-settings-save").length,0);
  approve=true;await page.locator("#overlaySettingsSave").click();await page.waitForFunction(()=>document.getElementById("overlaySettingsStatus").textContent.includes("rendben"));assert.equal(calls.find(x=>x.action==="overlay-settings-save").body.settings.sound,"chime");
  await page.locator("#overlayTestKind").selectOption("raid");await page.locator("#overlayTestText").fill("Próba");await page.locator("#overlayTestDetails").click();await page.waitForFunction(()=>document.getElementById("status").textContent.includes("Tesztjelzés létrejött"));

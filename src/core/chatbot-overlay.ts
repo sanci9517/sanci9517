@@ -1,3 +1,4 @@
+import type {CommunitySlotProjection} from "./community-participation";
 // CB-08: read-only browser-source contract. An OBS page can keep the
 // one-time token in its URL fragment and send it as a Bearer header. Never
 // support credentials in path/query/cookies and never log requests here.
@@ -20,7 +21,7 @@ export const DEFAULT_CHATBOT_OVERLAY_SETTINGS: Readonly<ChatbotOverlaySettings> 
 export type ChatbotOverlayDetails = { text?: string; amount?: number };
 export type OverlayEvent = { id: string; kind: ChatbotOverlayEventKind; occurredAtMs: number; expiresAtMs: number; details?: ChatbotOverlayDetails };
 type OverlayRow = {
-  site_id: string; overlay_id: string;
+  site_id: string; overlay_id: string; rate_count?: number;
   event_id: string | null; kind: string | null; occurred_at_ms: number | null; expires_at_ms: number | null;
   display_text: string | null; amount: number | null; sound: string | null; tts: number | null; muted: number | null; volume: number | null; duration_ms: number | null; locale: string | null;
 };
@@ -157,7 +158,7 @@ function response(payload: Record<string, unknown>, status: number, extra: Recor
 }
 const missing = () => response({ ok: false, code: "OVERLAY_NOT_AVAILABLE" }, 404);
 
-export async function readChatbotOverlay(request: Request, db: D1Database, siteId: string, overlayId: string, now = Date.now()): Promise<Response> {
+export async function readChatbotOverlay(request: Request, db: D1Database, siteId: string, overlayId: string, now = Date.now(), community?:()=>Promise<CommunitySlotProjection|null>): Promise<Response> {
   if (request.method !== "GET") return response({ ok: false, code: "METHOD_NOT_ALLOWED" }, 405, { Allow: "GET" });
   // Reject all query parameters, even when valid Authorization is present.
   // The trusted browser HTML should exchange the fragment into the header.
@@ -192,7 +193,7 @@ export async function readChatbotOverlay(request: Request, db: D1Database, siteI
     // LEFT JOIN distinguishes a valid overlay with no current events from
     // revoked/disabled credentials. Recheck auth in the data query itself.
     const queried = await db.prepare(`
-      SELECT t.site_id,t.overlay_id,e.event_id,e.kind,e.occurred_at_ms,e.expires_at_ms,d.display_text,d.amount,
+      SELECT t.site_id,t.overlay_id,t.rate_count,e.event_id,e.kind,e.occurred_at_ms,e.expires_at_ms,d.display_text,d.amount,
         s.sound,s.tts,s.muted,s.volume,s.duration_ms,s.locale
       FROM chatbot_overlay_tokens t
       LEFT JOIN chatbot_overlay_events e ON e.site_id=t.site_id AND e.overlay_id=t.overlay_id
@@ -204,7 +205,9 @@ export async function readChatbotOverlay(request: Request, db: D1Database, siteI
     `).bind(now, now, now - MAX_EVENT_TTL_MS, siteId, overlayId, hash, now, MAX_EVENTS).all<OverlayRow>();
     if (!queried.success) throw Error("OVERLAY_STORAGE_UNAVAILABLE");
     if (!queried.results.length) return missing();
-    return response({ ok: true, events: projectChatbotOverlayEvents(queried.results, siteId, overlayId, now), pollAfterMs: 2000, settings: settingsFromRow(queried.results[0]) }, 200);
+    const sample=queried.results[0].rate_count;
+    const communitySnapshot=community&&typeof sample==="number"&&(sample===1||sample===11||sample===21)?{community:await community().catch(()=>null)}:{};
+    return response({ ...communitySnapshot, ok: true, events: projectChatbotOverlayEvents(queried.results, siteId, overlayId, now), pollAfterMs: 2000, settings: settingsFromRow(queried.results[0]) }, 200);
   } catch {
     // Don't expose SQL errors, hashed credentials, or request details.
     return response({ ok: false, code: "OVERLAY_STORAGE_UNAVAILABLE" }, 503);

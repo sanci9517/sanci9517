@@ -7,6 +7,7 @@
   let activeProvider = null;
   let twitchModuleNavigationController = null;
   const isTwitchAdmin = location.pathname === "/admin/twitch";
+  if (isTwitchAdmin) document.body.classList.add("stream-workspace");
   const compactTabs = matchMedia("(max-width: 620px)");
   const syncTabOrientation = () => tablist.setAttribute("aria-orientation", compactTabs.matches ? "vertical" : "horizontal");
   syncTabOrientation();
@@ -186,13 +187,13 @@
       { id: "overview", label: "Áttekintés", title: "Twitch-kapcsolat és jogosultságok", selectors: [".account", ".scopes", ".card-actions"] },
       { id: "stream", label: "Stream", title: "Élő adás kezelése", selectors: [".twitch-broadcast", ".twitch-commercial", ".twitch-ads", ".twitch-account-extra-write", ".twitch-channel-policy-read", ".twitch-channel-policy-write", ".twitch-guest-star-read", ".twitch-guest-star-write"] },
       { id: "content", label: "Tartalmak és analitika", title: "VOD-ok, klipek és csatornastatisztikák", selectors: [".twitch-insights", ".twitch-discovery", ".twitch-account-extra-read"] },
-      { id: "chat", label: "Chat és chatbot", title: "Chat és chatbot", selectors: [".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-chat-announcement", ".twitch-chat-extra-read", ".twitch-chat-extra-write", ".twitch-chat-assets", ".twitch-whisper-write"], description: "A chatlista nem bizonyít nézést vagy nézési időt. A kézi kiemelt bejelentés külön, megerősített Helix-művelet; az EventSub és a saját botautomatizálás továbbra is külön fejlesztési pont." },
+      { id: "chat", label: "Chat és chatbot", title: "Chat és chatbot", selectors: [".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-chat-announcement", ".twitch-chat-extra-read", ".twitch-chat-extra-write", ".twitch-chat-assets", ".twitch-whisper-write"], description: "A chatlista nem bizonyít nézést vagy nézési időt. A kézi Twitch-műveletek és a külön botfiók automatizációi külön jogosultságokat használnak. A bot parancsai és időzítői a Chatbot munkaterületen szerkeszthetők." },
       { id: "moderation", label: "Moderáció", title: "Moderációs központ", selectors: [".twitch-moderation", ".twitch-moderation-controls", ".twitch-blocked-terms", ".twitch-unban-requests", ".twitch-channel-roles", ".twitch-moderation-extra-read", ".twitch-moderation-extra-write"], description: "A tiltások, AutoMod, Shield Mode, figyelmeztetések, tiltott kifejezések, feloldási kérelmek és csatornaszerepkörök közvetlenül a Twitchre hatnak. Minden módosításhoz célzott scope és megerősítés kell; bizonytalan eredménynél frissíts, ne ismételd meg." },
-      { id: "community", label: "Közösség és pontok", title: "Közösség és jutalmak", selectors: [".twitch-channel-points"], description: "A látható jutalmak a Twitch natív Channel Points rendszeréhez tartoznak. A saját hűségpont-nyilvántartás külön, első féltől származó rendszerként fejlesztendő; a két egyenleg nem keverhető." },
+      { id: "community", label: "Közösség és pontok", title: "Közösség és jutalmak", selectors: [".twitch-channel-points"], description: "A látható jutalmak a Twitch natív Channel Points rendszeréhez tartoznak. A saját SANCI hűségpontok és jutalombolt a Chatbot munkaterületen kezelhetők; a két egyenleg nem keverhető." },
       { id: "interactions", label: "Interakciók", title: "Szavazások és előrejelzések", selectors: [".twitch-polls", ".twitch-predictions"] },
-      { id: "games", label: "Játéktér és sorsolások", title: "Játéktér és nyereményjátékok", state: "open", description: "A közös játék, várólista és sorsolás, valamint a nyereményjátékok még külön platformmodulként fejlesztendők. Csatornafeltételt csak igazolható Twitch-jogosultság alapján szabad alkalmazni." },
+      { id: "games", label: "Játéktér és sorsolások", title: "Játéktér és nyereményjátékok", description: "A SANCI közösségi játéktér, jelentkezés, várólista és nyereményjáték külön kezelőfelületen érhető el. Csatornafeltétel csak igazolható jogosultsággal alkalmazható." },
       { id: "schedule", label: "Menetrend", title: "Twitch-menetrend", selectors: [".twitch-schedule"] },
-      { id: "events", label: "Overlay és események", title: "Overlay és EventSub", selectors: [".twitch-eventsub"], state: "open", description: "A webhook lista, stream.online/stream.offline/channel.update feliratkozás, aláírt értesítésfeldolgozás és eseménynapló rendelkezésre áll. A chat-, feliratkozói és moderációs eseménytípusok, WebSocket transport és OBS-riasztás külön, jogosultságfüggő fejlesztési pont." },
+      { id: "events", label: "Overlay és események", title: "Overlay és EventSub", selectors: [".twitch-eventsub"], description: "A natív webhookok és a chatbot eseménykapcsolatai külön kezelhetők. Az OBS böngészőforrás és az eseményindított automatizációk a Chatbot munkaterületen találhatók." },
       { id: "advanced", label: "Haladó és API", title: "Hivatalos Twitch-fejlesztői dokumentáció", selectors: [".twitch-user-extra-read", ".twitch-user-extra-write"], state: "info", description: "A Helix-műveletek API-hozzáférést, scope-ot, fiókszerepet, monetizációs jogosultságot vagy fejlesztői/béta-hozzáférést igényelhetnek. A támogatott műveletek csak a fiók tényleges képességeivel jelenhetnek meg." }
     ];
     const controls = [];
@@ -216,7 +217,7 @@
         const node = movable.get(selector);
         if (node) panel.append(node);
       }
-      if (definition.selectors && definition.description && !definition.state) panel.append(element("p", "card-help", definition.description));
+      if (definition.description && !definition.state) panel.append(element("p", "card-help", definition.description));
       if (definition.selectors?.some((selector) => selector.startsWith(".twitch-")) && !panel.querySelector(".twitch-chatters, .twitch-chat-settings, .twitch-chat-message, .twitch-moderation, .twitch-moderation-controls, .twitch-blocked-terms, .twitch-unban-requests, .twitch-channel-roles, .twitch-broadcast, .twitch-commercial, .twitch-ads, .twitch-schedule, .twitch-polls, .twitch-predictions, .twitch-channel-points, .twitch-insights, .twitch-eventsub, .twitch-extra-tools")) {
         panel.append(element("p", "twitch-module-notice", "A Twitch-fiók csatlakoztatása és szükséges jogosultságainak jóváhagyása után jelennek meg az elérhető műveletek."));
       }
@@ -225,7 +226,7 @@
         notice.setAttribute("role", "status");
         panel.append(notice);
         if (definition.id === "advanced") {
-          const inventory = element("p", "card-help", "A követelményjegyzék 29 Helix-kategóriában 147 műveletet, valamint 16 EventSub-csoportban 83 eseménybejegyzést sorol fel. Ezek dokumentációs leltárak; nem jelentenek kész vagy ezzel a fiókkal engedélyezett funkciókat.");
+          const inventory = element("p", "card-help", "A 2026. decemberi forrásaudit 147 dokumentált Helix-műveletből 124-hez talált célzott adminútvonalat. Ez nem teljes paraméterlefedettség vagy éles provider-hitelesítés. A fejlesztői tulajdonhoz, app-szintű transporthoz és érzékeny adathoz kötött műveletek nem kapnak általános kezelőgombot. A bot EventSub-automatizáció nyolc eseménytípust támogat.");
           panel.append(inventory);
           const scopeSummary = element("p", "card-help", grantedScopes.length ? `A Twitch-fiók ${grantedScopes.length} visszaigazolt jogosultsággal kapcsolódik.` : "Nincs visszaigazolt Twitch-jogosultság.");
           panel.append(scopeSummary);
@@ -253,6 +254,30 @@
           panel.append(links);
         }
       }
+      if (isTwitchAdmin) {
+        const destinations = {
+          overview: [["Chatbot vezérlőközpont","Parancsok, időzítők, folyamatok", "/admin/chatbot"],["Közösségi játéktér","Jelentkezések, sorsolás és nyereményjáték","/admin/community"]],
+          chat: [["Parancsok","Válaszok, aliasok és feltételek","/admin/chatbot#bot-commands"],["Időzítők","Ütemezés és futásállapot","/admin/chatbot#bot-timers"],["Automatizáció","Vizualizált folyamatok","/admin/chatbot#bot-automation"]],
+          moderation: [["Bot moderáció","Piszkozat, szimuláció és szabályok","/admin/chatbot#bot-moderation"]],
+          community: [["SANCI pontok és jutalmak","Külön SANCI egyenleg és jutalombolt","/admin/chatbot#bot-points"],["Közösségi játéktér","Várólista és nyereményjáték","/admin/community"]],
+          games: [["Közösségi játéktér megnyitása","Adminisztráció és körök","/admin/community"]],
+          events: [["Bot eseménykapcsolatok","Esemény-feliratkozások","/admin/chatbot#bot-events"],["OBS és overlay","Böngészőforrás és riasztások","/admin/chatbot#bot-overlays"],["Diagnosztika","Helyi kapcsolati és futási állapot","/admin/chatbot#bot-health"]]
+        };
+        if (definition.id === "overview") {
+          const metrics = element("div", "stream-summary");
+          for (const [value,label] of [[String(grantedScopes.length),"Visszaigazolt scope"],[String(definitions.length),"Kezelési terület"],["OAuth","Közvetlen Twitch kapcsolat"]]) {
+            const item=element("div","stream-stat");item.append(element("strong","",value),element("small","",label));metrics.append(item);
+          }
+          panel.insertBefore(metrics,panel.children[1]||null);
+        }
+        if (destinations[definition.id]) {
+          const quick=element("div","stream-quick-grid");
+          for (const [label,desc,href] of destinations[definition.id]) {
+            const a=element("a","stream-quick");a.href=href;a.append(element("strong","",label),element("small","",desc));quick.append(a);
+          }
+          panel.insertBefore(quick,panel.children[definition.id==="overview"?2:1]||null);
+        }
+      }
       controls.push(tab); tabPanels.push(panel); moduleTabs.append(tab); panels.append(panel);
     }
     const activate = (index, focus = false, updateHistory = false) => {
@@ -270,8 +295,8 @@
       tab.addEventListener("click", () => activate(index, false, true));
       tab.addEventListener("keydown", (event) => {
         let next = index;
-        if (event.key === "ArrowRight") next = (index + 1) % controls.length;
-        else if (event.key === "ArrowLeft") next = (index - 1 + controls.length) % controls.length;
+        if (event.key === "ArrowRight" || (isTwitchAdmin && event.key === "ArrowDown")) next = (index + 1) % controls.length;
+        else if (event.key === "ArrowLeft" || (isTwitchAdmin && event.key === "ArrowUp")) next = (index - 1 + controls.length) % controls.length;
         else if (event.key === "Home") next = 0;
         else if (event.key === "End") next = controls.length - 1;
         else return;
@@ -285,7 +310,22 @@
     };
     addEventListener("popstate", activateFromLocation, { signal: twitchModuleNavigationController.signal });
     addEventListener("hashchange", activateFromLocation, { signal: twitchModuleNavigationController.signal });
-    card.append(moduleTabs, panels);
+    if (isTwitchAdmin) {
+      const rail=element("aside","stream-rail"), shell=element("div","stream-shell");
+      const heading=element("div","stream-rail-title","TWITCH ESZKÖZTÁR");
+      const label=element("label","stream-search-label","Eszköz keresése");
+      const search=element("input","stream-search");search.type="search";search.placeholder="Pl. reklám, klip, AutoMod";search.id="twitch-tool-search";label.htmlFor=search.id;
+      const results=element("div","stream-search-results");results.setAttribute("aria-live","polite");results.hidden=true;
+      const entries=definitions.flatMap((d,i)=>[{i,label:d.label,node:tabPanels[i]},...Array.from(tabPanels[i].querySelectorAll("h3,h4,h5,legend, .stream-quick strong")).map(n=>({i,label:n.textContent,node:n}))]);
+      search.addEventListener("input",()=>{
+        results.replaceChildren();const q=search.value.trim().toLocaleLowerCase("hu");results.hidden=!q;if(!q)return;
+        const found=entries.filter(e=>e.label.toLocaleLowerCase("hu").includes(q)).slice(0,20);
+        for(const entry of found){const b=element("button","",definitions[entry.i].label+" · "+entry.label);b.type="button";b.onclick=()=>{activate(entry.i,false,true);entry.node.tabIndex=-1;entry.node.focus({preventScroll:true});entry.node.scrollIntoView({block:"start"});};results.append(b);}
+        if(!found.length)results.append(element("small","","Nincs találat."));
+      });
+      const orientation=()=>moduleTabs.setAttribute("aria-orientation",matchMedia("(max-width: 850px)").matches?"horizontal":"vertical");orientation();matchMedia("(max-width: 850px)").addEventListener("change",orientation,{signal:twitchModuleNavigationController.signal});
+      rail.append(heading,label,search,results,moduleTabs);shell.append(rail,panels);card.append(shell);
+    } else card.append(moduleTabs, panels);
     activateFromLocation();
   }
 
@@ -1145,7 +1185,7 @@
       {kind:"bits-leaderboard",label:"Bits toplista",scopes:["bits:read"]}, {kind:"custom-power-ups",label:"Egyéni Power-up (béta)",scopes:["bits:read"]},
       {kind:"streams",label:"Élő adás keresése",query:"Twitch felhasználónév (üres = saját)",queryOptional:true},{kind:"users",label:"Nyilvános Twitch-profil keresése",query:"Felhasználónév"},
       {kind:"check-subscription",label:"Saját előfizetés ellenőrzése",query:"Célcsatorna Twitch ID-ja",scopes:["user:read:subscriptions"]},
-      {kind:"content-labels",label:"Tartalombesorolási címkék"}
+      {kind:"content-labels",label:"Tartalombesorolási címkék"},{kind:"released-extension",label:"Kiadott Twitch Extension adatai",query:"Extension ID"},{kind:"extension-live-channels",label:"Extensiont használó élő csatornák",query:"Extension ID"}
     ],granted);
     extraReadSection(card,"twitch-account-extra-read","Markerek, klipletöltések, blokkolt felhasználók", "account-tools",[
       {kind:"markers",label:"Adásmarkerek",query:"Saját videóazonosító (opcionális)",queryOptional:true,scopes:["channel:manage:broadcast","user:read:broadcast"]}, {kind:"clip-download",label:"Klip letöltési linkje",query:"Klipazonosító",scopes:["channel:manage:clips","editor:manage:clips"]},
@@ -2973,13 +3013,13 @@
     document.title = "Twitch Management · SANCI9517 Creator Control Center";
     $("#pageTitle").textContent = "Twitch Management";
     document.querySelector(".eyebrow").textContent = "TWITCH CSATORNAKEZELÉS";
-    document.querySelector(".lede").textContent = "A Twitch funkciók külön modulfüleken érhetők el. A kapcsolódó üzleti funkciók más adminhelyekről is megnyithatók; ugyanazt a szerveroldali adatot és jogosultsági ellenőrzést használják.";
+    document.querySelector(".lede").textContent = "Élő adás, tartalmak, moderáció és közösségi funkciók egy helyen. A natív Twitch-eszközök és a SANCI automatizáció külön jogosultságokkal, közös kezelési logikával működnek.";
     tablist.hidden = true;
     document.querySelector(".setup").hidden = true;
     const currentNavigation = document.querySelector("nav [aria-current=page]");
-    if (currentNavigation) currentNavigation.textContent = "Twitch Management";
-    const back = element("a", "back-link", "← Összes integráció"); back.href = "/admin/integrations";
-    document.querySelector(".intro").append(back);
+    if (currentNavigation) {const integrations=element("a","","Integrációk");integrations.href="/admin/integrations";currentNavigation.replaceWith(integrations);}
+    const twitchNav=document.querySelector('nav a[href="/admin/twitch"]');if(twitchNav){twitchNav.setAttribute("aria-current","page");twitchNav.textContent="Twitch Management";}
+    const back=document.querySelector(".intro .back-link");if(back){back.textContent="← Összes integráció";back.href="/admin/integrations";}
   }
   if (provider && callbackStatus) showNotice(`${labels[provider]?.name || "Platform"}: ${messages[callbackStatus] || "A kapcsolatállapot frissült."}`);
   for (const name of ["twitch", "youtube", "tiktok"]) $(`#${name}Redirect`).textContent = `${location.origin}/api/integrations/${name}/callback`;

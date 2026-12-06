@@ -17,7 +17,7 @@ async function fixture(t){
  page.setDefaultTimeout(10000);page.on('pageerror',err=>errors.push(err.message));page.on('dialog',dialog=>dialog.accept());
  let deferredSimulation=null;
  let revision=0,draft={prefix:'!',commands:[{id:'hello',trigger:'hello',template:'Szia!',enabled:true,globalCooldownSeconds:10,userCooldownSeconds:30}],timers:[],moderation:{mode:'dry-run',allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}};
- const files={'admin-chatbot.html':'text/html','admin-chatbot.js':'text/javascript','admin-chatbot.css':'text/css','admin-integrations.css':'text/css','admin-chatbot-flow.js':'text/javascript','admin-chatbot-flow.css':'text/css','admin-chatbot-controls.js':'text/javascript','admin-chatbot-enhancements.js':'text/javascript','admin-chatbot-health.js':'text/javascript'};
+ const files={'admin-chatbot.html':'text/html','admin-chatbot.js':'text/javascript','admin-chatbot.css':'text/css','admin-integrations.css':'text/css','admin-stream-workspace.css':'text/css','admin-chatbot-flow.js':'text/javascript','admin-chatbot-flow.css':'text/css','admin-chatbot-controls.js':'text/javascript','admin-chatbot-enhancements.js':'text/javascript','admin-chatbot-health.js':'text/javascript'};
  await page.route('https://creator.test/**',async route=>{
   const path=new URL(route.request().url()).pathname,action=path.split('/').at(-1);
   if(path.startsWith('/api/admin/chatbot/')){
@@ -36,7 +36,7 @@ async function fixture(t){
   if(!files[file])return route.fulfill({status:404,body:'Not found'});
   return route.fulfill({status:200,body:await readFile(new URL(file,base),'utf8'),contentType:files[file]});
  });
- await page.goto('https://creator.test/admin/chatbot');await page.locator('#cb-flow-add').waitFor();
+ await page.goto('https://creator.test/admin/chatbot#bot-automation');await page.locator('#cb-flow-add').waitFor();
  return {page,calls,errors,current:()=>draft,readDraft:()=>page.locator('#draft').evaluate(el=>JSON.parse(el.value)),deferNextSimulation(){let started,release;const sent=new Promise(r=>started=r),released=new Promise(r=>release=r);deferredSimulation={started,released};return {sent,release};}};
 }
 test('visual flow template, branches, typed fields, edit without activation and actual server compile/preview',async t=>{

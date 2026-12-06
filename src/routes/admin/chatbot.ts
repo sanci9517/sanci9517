@@ -1,3 +1,4 @@
+import {validateChatbotTimerRuntimeReferences} from "../../core/chatbot-timers";
 import {readChatbotHealth} from "../../core/chatbot-health";
 import {requireSiteAdminAccess} from "../../core/auth/schedule-editor-access";
 import {getOwnedTwitchConnection} from "../../core/twitch-site-ownership";
@@ -160,7 +161,8 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
     if(await verifyChatbotModeratorRole({clientId:env.TWITCH_CLIENT_ID,accessToken:grant.accessToken,botId:bot.botUserId,channelId:bot.channelId})!=="verified")return error("CHATBOT_MODERATION_ROLE_REQUIRED",409);
    }
    if(compiled.commands.commands.some(c=>c.enabled&&((c.pointsCost>0&&!compiled.draft.loyalty.enabled)||c.actionRef||!c.template||c.replyMode==="none")))return error("CHATBOT_COMMAND_FEATURE_NOT_ACTIVE",409,"Az éles futtató csak szöveges parancsokat támogat; pontköltséghez engedélyezd a saját hűségpontokat.");
-   if(compiled.draft.timers.some(t=>t.enabled&&t.rotation.items.some(i=>i.kind!=="text"||i.value.startsWith("/"))))return error("CHATBOT_TIMER_UNSUPPORTED_ACTION",409);
+   const timerValidation=validateChatbotTimerRuntimeReferences(compiled.draft.timers,compiled.commands);
+   if(!timerValidation.ok)return error("CHATBOT_TIMER_UNSUPPORTED_ACTION",409,"Időzítő: "+timerValidation.timerId+" · "+timerValidation.reason);
    const flowIds=compiled.draft.flows.map(f=>(f as {id?:string}).id);
    if(new Set(flowIds).size!==flowIds.length)return error("CHATBOT_FLOW_DUPLICATE_ID",409);
    const activeFlows=compiled.draft.flows.map(f=>compileChatbotFlow({...f as object,siteId,channelId:bot.channelId,platform:"twitch",revision:row.draft_revision})).flatMap(f=>f.ok&&f.config.enabled?[f.config]:[]);

@@ -18,6 +18,7 @@ import { maintainChatbotInbox,purgeChatbotInbox } from "./core/chatbot-ingress";
 import { chatbotInboxProcessor } from "./routes/integrations/twitch-chatbot";
 import { runDueChatbotTimers,purgeChatbotTimerData } from "./core/chatbot-timer-runtime";
 import { purgeChatbotModerationData } from "./core/chatbot-moderation-runtime";
+import { readChatbotCommunityOverlay } from "./core/chatbot-community";
 import { readChatbotOverlay } from "./core/chatbot-overlay";
 import { twitchChatbotCallback,twitchChatbotWebhook } from "./routes/integrations/twitch-chatbot";
 import { validateDueTwitchBotConnections } from "./core/twitch-chatbot-oauth";
@@ -103,7 +104,7 @@ export default {
     try{site=await resolveRequestSite(request,env);}catch(cause){if(previewSurface)return previewFailure(new Response("Preview unavailable",{status:503,headers:{"Cache-Control":"no-store"}}));throw cause;}
     if (!site) return previewFailure(new Response("Unknown site", { status: 421, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" } }));
     const { siteId } = site;
-    if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main");
+    if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main",Date.now(),()=>readChatbotCommunityOverlay(env,siteId));
     if (pathname === "/overlay/chatbot") {const page=await env.ASSETS.fetch(assetRequest("/chatbot-overlay.html",request));const headers=new Headers(page.headers);headers.set("Cache-Control","no-store");headers.set("Referrer-Policy","no-referrer");headers.set("X-Robots-Tag","noindex, nofollow");headers.set("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'");return new Response(page.body,{status:page.status,headers});}
     if (pathname === "/api/integrations/twitch/chatbot/webhook" && siteId===getCanonicalSiteContext().siteId) return twitchChatbotWebhook(request,env,siteId,ctx);
     if(pathname===CHATBOT_PROVIDER_EVENT_CALLBACK_PATH)return siteId===getCanonicalSiteContext().siteId?chatbotProviderEventsWebhook(request,env,siteId):new Response(null,{status:404});

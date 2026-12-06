@@ -7,6 +7,9 @@
  * A caller MUST persist that key and atomically acquire an occurrence lease,
  * then recheck the active revision, kill switch, and budget before sending.
  */
+import type { ChatbotConfig } from "./chatbot-commands";
+import { normalizeTwitchChatMessage } from "./twitch-chat-message";
+
 const DAY_MS = 86_400_000;
 const MIN_TIME = Date.UTC(2000, 0, 1);
 const MAX_TIME = Date.UTC(2101, 0, 1) - 1;
@@ -78,6 +81,59 @@ export type ChatbotTimerDecision = {
   | { decision: "skip"; reason: ChatbotTimerSkipReason }
   | { decision: "run"; occurrence: ChatbotTimerOccurrence; message: ChatbotTimerMessage; nextRotationState: ChatbotTimerRotationState }
 );
+
+export type ChatbotTimerSendIntent = { ok: true; message: string; commandId: string | null; globalCooldownSeconds: number };
+type ChatbotTimerMessageFailure = { ok: false; reason: string };
+
+/** Timer execution has no viewer, chat event, arguments, or user roles. Only a
+ * literal, unrestricted, public chat command may be referenced by exact ID.
+ * The caller must enforce the command's global cooldown in the shared outbox.
+ * Live/offline command constraints must already be implied by the timer policy.
+ */
+export function resolveChatbotTimerMessage(timer: ChatbotTimer, item: ChatbotTimerMessage, commands: ChatbotConfig): ChatbotTimerSendIntent | ChatbotTimerMessageFailure {
+  const normalize = (value: string | null) => {
+    const message = normalizeTwitchChatMessage(value);
+    return message && !message.startsWith("/") && !/[\p{Cc}\p{Cs}\u2028\u2029]/u.test(message) ? message : null;
+  };
+  if (item.kind === "text") {
+    const message = normalize(item.value);
+    return message ? { ok: true, message, commandId: null, globalCooldownSeconds: 0 } : { ok: false, reason: "unsupported-message-text" };
+  }
+  if (item.kind !== "command") return { ok: false, reason: "unsupported-message-kind" };
+  if (!commands.enabled || commands.revision !== timer.revision ||
+      (timer.channelId !== null && commands.channelId !== timer.channelId)) return { ok: false, reason: "command-config-mismatch" };
+  const command = commands.commands.find(c => c.id === item.value);
+  if (!command) return { ok: false, reason: "command-not-found" };
+  if (!command.enabled) return { ok: false, reason: "command-disabled" };
+  const roles = command.roles;
+  if (roles.anyOf.length || roles.allOf.length || roles.noneOf.length || roles.ownerBypass) return { ok: false, reason: "command-role-restricted" };
+  if (command.pointsCost !== 0) return { ok: false, reason: "command-points-cost" };
+  if (command.userCooldownSeconds !== 0) return { ok: false, reason: "command-user-cooldown" };
+  if (command.actionRef !== null) return { ok: false, reason: "command-action-ref" };
+  if (command.replyMode !== "chat") return { ok: false, reason: "command-reply-mode" };
+  if (command.availability !== "always" && timer.livePolicy !== (command.availability === "live" ? "live-only" : "offline-only")) {
+    return { ok: false, reason: "command-availability-conflict" };
+  }
+  if (command.template === null || /\{\{|\}\}/u.test(command.template)) return { ok: false, reason: "command-dynamic-template" };
+  const message = normalize(command.template);
+  if (!message) return { ok: false, reason: "command-template-invalid" };
+  return { ok: true, message, commandId: command.id, globalCooldownSeconds: command.globalCooldownSeconds };
+}
+
+/** Activation validation deliberately ignores disabled timers, which remain
+ * editable drafts. The same resolver is called again at scheduled execution.
+ */
+export function validateChatbotTimerRuntimeReferences(timers: readonly ChatbotTimer[], commands: ChatbotConfig):
+  { ok: true } | { ok: false; timerId: string; itemId: string; reason: string } {
+  for (const timer of timers) {
+    if (!timer.enabled) continue;
+    for (const item of timer.rotation.items) {
+      const result = resolveChatbotTimerMessage(timer, item, commands);
+      if (!result.ok) return { ok: false, timerId: timer.id, itemId: item.id, reason: result.reason };
+    }
+  }
+  return { ok: true };
+}
 
 function record(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -198,7 +254,10 @@ function normalizeRotation(value: unknown): ChatbotTimerRotation | null {
     if (!record(item) || !keysOnly(item, ["id", "kind", "value", "weight"]) ||
         !identifier(item.id) || ids.has(item.id) ||
         (item.kind !== "text" && item.kind !== "command" && item.kind !== "action")) return null;
-    const message = item.kind === "text" ? normalizeText(item.value) : identifier(item.value) ? item.value : null;
+    const reference = item.kind === "command"
+      ? typeof item.value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/u.test(item.value)
+      : identifier(item.value);
+    const message = item.kind === "text" ? normalizeText(item.value) : reference ? item.value as string : null;
     if (!message) return null;
     const weight = item.weight === undefined ? 1 : item.weight;
     if (!int(weight, 1, 100) || (value.mode !== "weighted" && weight !== 1)) return null;

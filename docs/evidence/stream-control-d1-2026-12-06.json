@@ -1,0 +1,446 @@
+{
+  "date": "2026-12-06",
+  "plan": "INT-011",
+  "status": "OPEN",
+  "baseRemote": "7d00c91a43feeb20d569031ec7d802fa6a033a47",
+  "masterBlob": "97faf1b90c5599591a9299e214704f2316316fb1",
+  "migration": {
+    "name": "0051_chatbot_provider_redemptions.sql",
+    "sha256": "ba536ab33e7d6dd4b7066273d10bc906af681c8a3e1d0ef95372836841b68835",
+    "localReplay": "full chain replayed twice, 6 new objects, all old objects byte-identical, integrity_check ok, foreign_key_check empty"
+  },
+  "preflight": [
+    {
+      "results": [
+        {
+          "name": "chatbot_provider_event_receipts",
+          "type": "table",
+          "sql": "CREATE TABLE chatbot_provider_event_receipts (\n site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE,\n delivery_id TEXT NOT NULL,\n provider_subscription_id TEXT NOT NULL,\n broadcaster_id TEXT NOT NULL,\n bot_user_id TEXT NOT NULL,\n event_type TEXT NOT NULL,\n revision INTEGER NOT NULL,\n occurred_at INTEGER NOT NULL,\n received_at INTEGER NOT NULL,\n fingerprint TEXT NOT NULL,\n PRIMARY KEY(site_id,delivery_id)\n)"
+        },
+        {
+          "name": "chatbot_provider_event_subscriptions",
+          "type": "table",
+          "sql": "CREATE TABLE chatbot_provider_event_subscriptions (\n site_id TEXT NOT NULL REFERENCES sites(id) ON DELETE CASCADE,\n event_type TEXT NOT NULL CHECK(event_type IN ('channel.raid','channel.follow','channel.subscribe','channel.subscription.message','channel.cheer','stream.online','stream.offline')),\n provider_subscription_id TEXT UNIQUE,\n connection_id TEXT NOT NULL,\n broadcaster_id TEXT NOT NULL,\n callback TEXT NOT NULL,\n generation TEXT NOT NULL,\n status TEXT NOT NULL CHECK(status IN ('registering','webhook_callback_verification_pending','enabled','revoked','deleting','uncertain')),\n updated_at INTEGER NOT NULL,\n enabled_at INTEGER,\n PRIMARY KEY(site_id,event_type),\n CHECK(status<>'enabled' OR (provider_subscription_id IS NOT NULL AND enabled_at IS NOT NULL))\n)"
+        },
+        {
+          "name": "chatbot_provider_flow_delete",
+          "type": "trigger",
+          "sql": "CREATE TRIGGER chatbot_provider_flow_delete\nAFTER DELETE ON chatbot_provider_event_subscriptions\nBEGIN\n UPDATE chatbot_flow_runs SET status='cancelled',lease_token=NULL,lease_until=NULL\n WHERE site_id=OLD.site_id AND status='active' AND json_extract(trigger_json,'$.kind')=OLD.event_type;\nEND"
+        },
+        {
+          "name": "chatbot_provider_flow_disable",
+          "type": "trigger",
+          "sql": "CREATE TRIGGER chatbot_provider_flow_disable\nAFTER UPDATE OF status ON chatbot_provider_event_subscriptions\nWHEN OLD.status='enabled' AND NEW.status<>'enabled'\nBEGIN\n UPDATE chatbot_flow_runs SET status='cancelled',lease_token=NULL,lease_until=NULL\n WHERE site_id=OLD.site_id AND status='active' AND json_extract(trigger_json,'$.kind')=OLD.event_type;\nEND"
+        },
+        {
+          "name": "chatbot_provider_flow_guard",
+          "type": "trigger",
+          "sql": "CREATE TRIGGER chatbot_provider_flow_guard\nBEFORE INSERT ON chatbot_flow_runs\nWHEN json_extract(NEW.trigger_json,'$.kind') IN ('channel.raid','channel.follow','channel.subscribe','channel.subscription.message','channel.cheer','stream.online','stream.offline')\n AND NOT EXISTS (\n   SELECT 1 FROM chatbot_provider_event_receipts r\n   JOIN chatbot_provider_event_subscriptions p ON p.site_id=r.site_id AND p.event_type=r.event_type AND p.provider_subscription_id=r.provider_subscription_id\n   JOIN site_twitch_connections t ON t.site_id=p.site_id AND t.id=p.connection_id AND t.broadcaster_id=p.broadcaster_id\n   JOIN chatbot_subscriptions s ON s.site_id=r.site_id AND s.broadcaster_id=r.broadcaster_id AND s.bot_id=r.bot_user_id\n   WHERE r.site_id=NEW.site_id AND r.delivery_id=NEW.occurrence_id AND r.event_type=json_extract(NEW.trigger_json,'$.kind')\n     AND r.broadcaster_id=NEW.channel_id AND r.bot_user_id=NEW.bot_user_id AND r.revision=NEW.revision\n     AND r.occurred_at=NEW.occurred_at AND p.status='enabled' AND t.status='connected' AND s.status='enabled'\n     AND t.broadcaster_id=NEW.channel_id\n     AND (p.event_type IN ('channel.raid','stream.online','stream.offline') OR\n        EXISTS(SELECT 1 FROM json_each(CASE WHEN json_valid(t.scopes_json) THEN t.scopes_json ELSE '[]' END)\n        WHERE value=CASE p.event_type WHEN 'channel.follow' THEN 'moderator:read:followers' WHEN 'channel.cheer' THEN 'bits:read' ELSE 'channel:read:subscriptions' END))\n )\nBEGIN SELECT RAISE(IGNORE); END"
+        },
+        {
+          "name": "chatbot_provider_receipt_budget",
+          "type": "index",
+          "sql": "CREATE INDEX chatbot_provider_receipt_budget ON chatbot_provider_event_receipts(site_id,received_at)"
+        },
+        {
+          "name": "chatbot_provider_receipt_expiry",
+          "type": "index",
+          "sql": "CREATE INDEX chatbot_provider_receipt_expiry ON chatbot_provider_event_receipts(received_at)"
+        },
+        {
+          "name": "d1_migrations",
+          "type": "table",
+          "sql": "CREATE TABLE d1_migrations(\n\t\tid         INTEGER PRIMARY KEY AUTOINCREMENT,\n\t\tname       TEXT UNIQUE,\n\t\tapplied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL\n)"
+        }
+      ],
+      "success": true,
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.2392
+        },
+        "duration": 0.2392,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 9162752,
+        "rows_read": 336,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "results": [
+        {
+          "count": 218
+        }
+      ],
+      "success": true,
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1691
+        },
+        "duration": 0.1691,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 9162752,
+        "rows_read": 328,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "results": [
+        {
+          "count": 48
+        }
+      ],
+      "success": true,
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.3405
+        },
+        "duration": 0.3405,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 9162752,
+        "rows_read": 48,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "results": [
+        {
+          "id": 48,
+          "name": "0050_chatbot_chat_inbox.sql",
+          "applied_at": "2026-12-06 09:35:24"
+        },
+        {
+          "id": 47,
+          "name": "0049_chatbot_overlay_alerts.sql",
+          "applied_at": "2026-12-06 09:35:24"
+        },
+        {
+          "id": 46,
+          "name": "0047_community_chatbot.sql",
+          "applied_at": "2026-12-06 09:35:23"
+        },
+        {
+          "id": 45,
+          "name": "0041_community_participation.sql",
+          "applied_at": "2026-12-06 09:35:23"
+        },
+        {
+          "id": 44,
+          "name": "0046_chatbot_provider_events.sql",
+          "applied_at": "2026-12-06 09:09:04"
+        },
+        {
+          "id": 43,
+          "name": "0045_chatbot_rewards.sql",
+          "applied_at": "2026-12-06 09:09:04"
+        },
+        {
+          "id": 42,
+          "name": "0044_chatbot_automation.sql",
+          "applied_at": "2026-12-06 08:32:36"
+        },
+        {
+          "id": 41,
+          "name": "0043_chatbot_foundation.sql",
+          "applied_at": "2026-12-06 08:18:20"
+        }
+      ],
+      "success": true,
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.321
+        },
+        "duration": 0.321,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 9162752,
+        "rows_read": 8,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    },
+    {
+      "results": [
+        {
+          "subscriptions": 0,
+          "receipts": 0,
+          "runs": 0,
+          "configs": 0
+        }
+      ],
+      "success": true,
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 1.0672
+        },
+        "duration": 1.0672,
+        "changes": 0,
+        "last_row_id": 0,
+        "changed_db": false,
+        "size_after": 9162752,
+        "rows_read": 0,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    }
+  ],
+  "usage": {
+    "d1AnalyticsAdaptiveGroups": [
+      {
+        "sum": {
+          "rowsRead": 27233,
+          "rowsWritten": 270
+        }
+      }
+    ],
+    "d1StorageAdaptiveGroups": [
+      {
+        "dimensions": {
+          "databaseId": "9c0961f8-2352-4f8f-9131-d20cb4f92ab3"
+        },
+        "max": {
+          "databaseSizeBytes": 3133440
+        }
+      },
+      {
+        "dimensions": {
+          "databaseId": "5a4a5e96-fdad-421a-a33c-143daaf33e98"
+        },
+        "max": {
+          "databaseSizeBytes": 9162752
+        }
+      },
+      {
+        "dimensions": {
+          "databaseId": "10e15d26-4f28-4f6a-b8a6-8dc043095e48"
+        },
+        "max": {
+          "databaseSizeBytes": 1839104
+        }
+      }
+    ],
+    "workersInvocationsAdaptive": [
+      {
+        "sum": {
+          "errors": 0,
+          "requests": 798,
+          "subrequests": 581
+        }
+      }
+    ]
+  },
+  "quotaSource": "https://developers.cloudflare.com/d1/platform/pricing/",
+  "quotaLimits": {
+    "readsPerDay": 5000000,
+    "writesPerDay": 100000,
+    "accountStorageBytes": 5000000000
+  },
+  "applied": {
+    "writes": [
+      {
+        "name": "chatbot_provider_redemption_subscriptions",
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 1.06
+          },
+          "duration": 1.06,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": true,
+          "size_after": 9175040,
+          "rows_read": 1,
+          "rows_written": 4,
+          "total_attempts": 1
+        }
+      },
+      {
+        "name": "chatbot_provider_event_subscriptions_all",
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.3105
+          },
+          "duration": 0.3105,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": false,
+          "size_after": 9175040,
+          "rows_read": 1,
+          "rows_written": 2,
+          "total_attempts": 1
+        }
+      },
+      {
+        "name": "chatbot_provider_redemption_receipts",
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.6239
+          },
+          "duration": 0.6239,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": true,
+          "size_after": 9191424,
+          "rows_read": 1,
+          "rows_written": 4,
+          "total_attempts": 1
+        }
+      },
+      {
+        "name": "chatbot_provider_redemption_flow_guard",
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.4978
+          },
+          "duration": 0.4978,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": false,
+          "size_after": 9191424,
+          "rows_read": 0,
+          "rows_written": 1,
+          "total_attempts": 1
+        }
+      },
+      {
+        "name": "chatbot_provider_redemption_flow_disable",
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.2914
+          },
+          "duration": 0.2914,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": false,
+          "size_after": 9191424,
+          "rows_read": 0,
+          "rows_written": 1,
+          "total_attempts": 1
+        }
+      },
+      {
+        "name": "chatbot_provider_redemption_flow_delete",
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.3127
+          },
+          "duration": 0.3127,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": false,
+          "size_after": 9191424,
+          "rows_read": 0,
+          "rows_written": 1,
+          "total_attempts": 1
+        }
+      }
+    ],
+    "objects": [
+      {
+        "name": "chatbot_provider_event_subscriptions_all",
+        "type": "view"
+      },
+      {
+        "name": "chatbot_provider_redemption_flow_delete",
+        "type": "trigger"
+      },
+      {
+        "name": "chatbot_provider_redemption_flow_disable",
+        "type": "trigger"
+      },
+      {
+        "name": "chatbot_provider_redemption_flow_guard",
+        "type": "trigger"
+      },
+      {
+        "name": "chatbot_provider_redemption_receipts",
+        "type": "table"
+      },
+      {
+        "name": "chatbot_provider_redemption_subscriptions",
+        "type": "table"
+      }
+    ],
+    "ledger": {
+      "served_by": "v3-prod",
+      "served_by_region": "EEUR",
+      "served_by_colo": "FRA",
+      "served_by_primary": true,
+      "timings": {
+        "sql_duration_ms": 0.2504
+      },
+      "duration": 0.2504,
+      "changes": 1,
+      "last_row_id": 49,
+      "changed_db": true,
+      "size_after": 9191424,
+      "rows_read": 2,
+      "rows_written": 3,
+      "total_attempts": 1
+    },
+    "post": [
+      {
+        "ledger": 49,
+        "named_objects": 224,
+        "subscriptions": 0,
+        "redemption_receipts": 0,
+        "flow_runs": 0,
+        "configs": 0
+      }
+    ]
+  },
+  "liveProviderActions": "none",
+  "cost": "No new paid services or provider writes. DDL within observed included quota."
+}

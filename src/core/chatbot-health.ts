@@ -16,7 +16,7 @@ const INBOX_STATES = ["queued", "leased", "processing", "done", "suppressed", "c
 const MOD_STATES = ["allow", "dry_run", "manual_review", "scope_missing", "grant_unverified", "enforcement_limited", "stale_event", "cancelled", "pending_enforce", "dispatching", "dispatch_cancelled", "dispatch_grant_unverified", "role_missing", "executed", "provider_rejected", "provider_uncertain", "provider_auth_failed", "provider_rate_limited"] as const;
 const PROVIDER_SCOPES = {
   "channel.raid": null, "channel.follow": "moderator:read:followers", "channel.subscribe": "channel:read:subscriptions",
-  "channel.subscription.message": "channel:read:subscriptions", "channel.cheer": "bits:read", "stream.online": null, "stream.offline": null,
+  "channel.subscription.message": "channel:read:subscriptions", "channel.cheer": "bits:read", "stream.online": null, "stream.offline": null, "channel.channel_points_custom_reward_redemption.add": "channel:read:redemptions",
 } as const;
 export const CHATBOT_HEALTH_LIMITS = Object.freeze({
   sendMinute: 10, sendDay: 500, inboxMinute: CHATBOT_INBOX_MINUTE_MAX, inboxDay: CHATBOT_INBOX_DAY_MAX, commandReceiptDay: 2000, trackedActivityDay: 2000,
@@ -94,7 +94,7 @@ const CONNECTION_SQL = `SELECT t.status AS broadcaster_status,b.status AS bot_st
   CASE WHEN c.active_json IS NULL THEN 0 ELSE EXISTS(SELECT 1 FROM json_each(c.active_json,'$.timers') timer WHERE json_extract(timer.value,'$.enabled')=1 AND json_type(timer.value,'$.activity')='object') END AS timer_tracking,
   CASE WHEN c.active_json IS NULL THEN 0 ELSE EXISTS(SELECT 1 FROM json_each(c.active_json,'$.commands') cmd WHERE json_extract(cmd.value,'$.enabled')=1) END AS command_tracking,
   CASE WHEN c.active_json IS NULL THEN 0 ELSE EXISTS(SELECT 1 FROM json_each(c.active_json,'$.moderation.rules') rule WHERE json_extract(rule.value,'$.enabled')=1) END AS moderation_tracking,
-  CASE WHEN c.active_json IS NULL THEN 0 ELSE EXISTS(SELECT 1 FROM json_each(c.active_json,'$.flows') flow WHERE json_extract(flow.value,'$.enabled')=1 AND json_extract(flow.value,'$.trigger.kind') IN ('channel.raid','channel.follow','channel.subscribe','channel.subscription.message','channel.cheer','stream.online','stream.offline')) END AS provider_tracking,
+  CASE WHEN c.active_json IS NULL THEN 0 ELSE EXISTS(SELECT 1 FROM json_each(c.active_json,'$.flows') flow WHERE json_extract(flow.value,'$.enabled')=1 AND json_extract(flow.value,'$.trigger.kind') IN ('channel.raid','channel.follow','channel.subscribe','channel.subscription.message','channel.cheer','stream.online','stream.offline','channel.channel_points_custom_reward_redemption.add')) END AS provider_tracking,
   CASE WHEN c.active_json IS NULL THEN 0 ELSE json_extract(c.active_json,'$.moderation.mode')='enforce' END AS moderation_enforce,
   rate.until_at AS rate_limit_until
  FROM (SELECT ? AS site_id) key
@@ -169,7 +169,7 @@ export async function readChatbotHealth(env: Env, siteId: string, now = Date.now
     canonical?all<ProviderSubRow>(env,`SELECT p.event_type,p.status,p.updated_at,p.enabled_at,
       CASE WHEN t.site_id IS NULL THEN NULL ELSE t.broadcaster_id=p.broadcaster_id AND t.id=p.connection_id END AS binding_matches,
       (p.provider_subscription_id IS NOT NULL AND length(p.provider_subscription_id)>0) AS has_id
-      FROM chatbot_provider_event_subscriptions p LEFT JOIN site_twitch_connections t USING(site_id) WHERE p.site_id=? ORDER BY p.event_type LIMIT 8`,siteId):Promise.resolve(null),
+      FROM chatbot_provider_event_subscriptions_all p LEFT JOIN site_twitch_connections t USING(site_id) WHERE p.site_id=? ORDER BY p.event_type LIMIT 8`,siteId):Promise.resolve(null),
     first<{last_success_at:number|null}>(env,"SELECT max(last_success_at) AS last_success_at FROM (SELECT last_success_at FROM chatbot_timer_state WHERE site_id=? AND last_success_at<=? LIMIT 31)",siteId,now),
     readFlowUncertainty(env,siteId,now),readInbox(env,siteId,now),
   ]);
@@ -215,7 +215,7 @@ export async function readChatbotHealth(env: Env, siteId: string, now = Date.now
   const providerEvents=Object.entries(PROVIDER_SCOPES).map(([type,scope])=>{
     const stored=providerRows?.find(p=>p.event_type===type),updatedAtMs=time(stored?.updated_at,now);
     const state=providerRows===null?"unknown":!stored?"not_registered":subState(stored.status,bool(stored.has_id),bool(stored.binding_matches),updatedAtMs,now);
-    return {type,state,requiredScope:scope,scopeRecorded:scope===null?true:broadcasterScopes?.includes(scope)??null,updatedAtMs,enabledAtMs:time(stored?.enabled_at,now)};
+    return {type,state,requiredScope:scope,scopeRecorded:scope===null?true:broadcasterScopes?(broadcasterScopes.includes(scope)||(type==="channel.channel_points_custom_reward_redemption.add"&&broadcasterScopes.includes("channel:manage:redemptions"))):null,updatedAtMs,enabledAtMs:time(stored?.enabled_at,now)};
   });
   const moderationCounts=moderation?Object.fromEntries(MOD_STATES.map(s=>[s,count(moderation[s])])) as Record<typeof MOD_STATES[number],number>:null;
   const modCount=moderation?count(moderation.sample_count):null;

@@ -172,8 +172,19 @@
     queue.sort((a, b) => a.occurredAtMs - b.occurredAtMs || a.id.localeCompare(b.id));
     pruneSeen(now); saveSeen(); playNext();
   }
+  const communityState=document.getElementById("community-state");
+  let communityExpiry=0;
+  function clearCommunity(){if(communityState){communityState.hidden=true;communityState.replaceChildren();}clearTimeout(communityExpiry);}
+  function renderCommunity(value){
+    clearCommunity();if(!communityState||!isRecord(value))return;
+    const g=value.game, v=value.giveaway, stateName={open:"Nyitva",closed:"Lezárva",paused:"Szünetel"};
+    const line=(name,text)=>{const div=document.createElement("div"),title=document.createElement("strong"),small=document.createElement("span");title.textContent=name;small.textContent=text;div.append(title,small);communityState.append(div);};
+    if(isRecord(g)&&Object.hasOwn(stateName,g.state)&&integer(g.capacity,0,500)&&integer(g.seatedCount,0,g.capacity)&&integer(g.availableSlots,0,g.capacity)&&integer(g.waitlistCount,0,500))line("Játéktér · "+stateName[g.state],g.availableSlots+" szabad · "+g.seatedCount+"/"+g.capacity+" játékos · "+g.waitlistCount+" várakozó");
+    if(isRecord(v)&&Object.hasOwn(stateName,v.state)&&integer(v.count,0,500))line("Nyereményjáték · "+stateName[v.state],v.count+" jelentkező");
+    if(communityState.childElementCount){communityState.hidden=false;communityExpiry=setTimeout(clearCommunity,45000);}
+  }
   function stop() {
-    stopped = true; clearTimeout(pollTimer); queue.length = 0; finish();
+    stopped = true; clearTimeout(pollTimer); queue.length = 0; finish();clearCommunity();
     if (audio) { try { void audio.close().catch(() => {}); } catch {} audio = null; }
   }
   async function poll() {
@@ -200,6 +211,7 @@
           if (!body || body.ok !== true || !Array.isArray(body.events)) throw Error("invalid");
           if (stopped) return;
           updateSettings(normalizeSettings(body.settings));
+          if(Object.hasOwn(body,"community"))renderCommunity(body.community);
           receive(body.events);
           failures = 0;
           // 30 reads/minute server allowance, with headroom for reconnect.
@@ -207,7 +219,7 @@
         }
       } finally { clearTimeout(timeout); }
     } catch {
-      failures++;
+      clearCommunity();failures++;
       delay = Math.min(60000, 3000 * 2 ** Math.min(failures, 5));
     }
     if (!stopped) pollTimer = setTimeout(poll, delay);

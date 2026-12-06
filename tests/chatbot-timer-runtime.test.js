@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { compileDraft, emptyDraft } from '../src/core/chatbot-workspace.ts';
 import { chatbotTimerStateStatements, recordChatbotTimerActivity, runDueChatbotTimers, purgeChatbotTimerData } from '../src/core/chatbot-timer-runtime.ts';
+import { handleChatbotCommand } from '../src/core/chatbot-runtime.ts';
 
 const SITE = 'site-default', CHANNEL = '100', BOT = '101';
 const BASE = Date.parse('2026-12-06T08:00:00Z');
@@ -49,7 +50,7 @@ function fixture(t) {
   const move = ms => { now = ms; };
   async function activate(timers, revision = 1, activatedAt = now, options = {}) {
     const siteId = options.siteId ?? SITE, channelId = options.channelId ?? CHANNEL, botUserId = options.botUserId ?? BOT;
-    const compiled = compileDraft({ ...emptyDraft, timers }, { siteId, channelId, botUserId }, revision);
+    const compiled = compileDraft({ ...emptyDraft, timers, commands: options.commands ?? [] }, { siteId, channelId, botUserId }, revision);
     assert.equal(compiled.ok, true, JSON.stringify(compiled));
     const json = JSON.stringify(compiled.draft);
     db.prepare(`INSERT INTO chatbot_configs(site_id,draft_revision,draft_json,paused,updated_at) VALUES(?,?,?,1,?) ON CONFLICT(site_id) DO UPDATE SET draft_revision=excluded.draft_revision,draft_json=excluded.draft_json`).run(siteId, revision, json, activatedAt);
@@ -116,6 +117,102 @@ test('CB03 runtime concurrent cron reservation is unique with same occurrence ac
   assert.equal(f.sends.length, 1); assert.equal(f.runs().length, 1); assert.equal(f.outbox().length, 1);
 });
 
+const publicCommand = (overrides = {}) => ({ id:'welcome-command', trigger:'hello', enabled:true, template:'  Szia, közösség!  ', ...overrides });
+const commandItem = { id:'ref', kind:'command', value:'welcome-command' };
+const commandTimer = (overrides = {}) => mkTimer({ rotation:{mode:'sequential',items:[commandItem]}, ...overrides });
+
+test('INT-011 command reference sends literal compiled text, exact ID and same occurrence only once, then rotates', async t => {
+  const f = fixture(t);
+  await f.activate([commandTimer({rotation:{mode:'sequential',items:[commandItem,{id:'text',kind:'text',value:'Másik üzenet'}]}})], 1, BASE,
+    {commands:[publicCommand({aliases:['hi']})]});
+  f.move(BASE+MIN);
+  const summaries=await Promise.all([f.run(),f.run()]);
+  assert.equal(summaries.reduce((n,x)=>n+x.sent,0),1);
+  assert.equal(f.sends.length,1); assert.equal(f.sends[0].message,'Szia, közösség!');
+  assert.equal(f.sends[0].botId,BOT); assert.equal(f.sends[0].replyParentMessageId,undefined);
+  assert.equal(f.outbox()[0].command_id,'welcome-command');
+  assert.equal(f.outbox()[0].user_id,BOT); // real sender, not a fictional viewer
+  assert.equal(f.outbox()[0].message_id,`timer:welcome:${BASE+MIN}`);
+  assert.equal(f.runs().length,1); assert.equal(f.runs()[0].status,'sent');
+  f.move(BASE+2*MIN); await f.run();
+  assert.deepEqual(f.sends.map(s=>s.message),['Szia, közösség!','Másik üzenet']);
+  assert.equal(f.outbox()[1].command_id,'!timer:welcome');
+});
+
+test('INT-011 command global cooldown is shared with actual native chat reservations in both directions and across timers',async t=>{
+  const f=fixture(t);
+  let now=BASE;
+  t.mock.method(Date,'now',()=>now);
+  await f.activate([commandTimer({id:'alpha',priority:10}),commandTimer({id:'beta'})],1,BASE,{commands:[publicCommand({globalCooldownSeconds:120})]});
+  const chat=(suffix)=>handleChatbotCommand(f.env,f.evt('chat-'+suffix,'104',{text:'!hello',occurredAtMs:now}),'delivery-'+suffix,sub,1);
+  now=BASE+30_000;f.move(now);
+  assert.equal(typeof await chat('first'),'function'); // reserve only; no provider call
+  now=BASE+MIN;f.move(now);await f.run();
+  assert.deepEqual(f.runs().map(r=>r.reason),['command-global-cooldown','command-global-cooldown']);
+  assert.equal(f.grants.length,0); assert.equal(f.sends.length,0);
+  now=BASE+3*MIN;f.move(now); await f.run();
+  assert.equal(f.sends.length,1); assert.equal(f.runs().find(r=>r.timer_id==='alpha'&&r.scheduled_at===now).status,'sent');
+  assert.equal(f.runs().find(r=>r.timer_id==='beta'&&r.scheduled_at===now).reason,'command-global-cooldown');
+  now+=1000;f.move(now);
+  assert.equal(await chat('blocked-by-timer'),undefined);
+  now=BASE+5*MIN;f.move(now);
+  assert.equal(typeof await chat('after-cooldown'),'function');
+  assert.equal(f.outbox().filter(r=>r.command_id==='welcome-command').length,3);
+});
+
+test('INT-011 timer cooldown survives uncertain refs, crosses revisions and mixed text/ref rotation, without prefix collision',async t=>{
+  const f=fixture(t);
+  const commands=[publicCommand()];
+  const mixed=[commandItem,{id:'text',kind:'text',value:'Később!'}];
+  await f.activate([commandTimer({id:'timer:7',cooldownSeconds:180,rotation:{mode:'sequential',items:mixed}})],1,BASE,{commands});
+  f.move(BASE+MIN);
+  await f.run({send:async input=>{f.sends.push(input);throw Error('timeout')}});
+  assert.equal(f.runs()[0].status,'uncertain');
+  // A sibling timer ID sharing the prefix must not consume this timer's budget.
+  await f.activate([commandTimer({id:'timer',cooldownSeconds:180}),commandTimer({id:'timer:7',cooldownSeconds:180,
+    rotation:{mode:'sequential',items:[mixed[1],mixed[0]]}})],2,BASE+MIN,{commands});
+  f.move(BASE+2*MIN); await f.run();
+  assert.equal(f.runs().find(r=>r.timer_id==='timer'&&r.scheduled_at===BASE+2*MIN).status,'sent');
+  assert.equal(f.runs().find(r=>r.timer_id==='timer:7'&&r.scheduled_at===BASE+2*MIN).reason,'reservation-gate');
+  f.move(BASE+4*MIN); await f.run();
+  assert.equal(f.runs().find(r=>r.timer_id==='timer:7'&&r.scheduled_at===BASE+4*MIN).status,'sent');
+  assert.deepEqual(f.sends.map(s=>s.message),['Szia, közösség!','Szia, közösség!','Később!']);
+});
+
+test('INT-011 incompatible or unknown refs fail closed even if stored configuration bypassed activation validation',async t=>{
+  const f=fixture(t);
+  const cases=[
+    [{enabled:false},'command-disabled'], [{roles:{anyOf:['moderator']}},'command-role-restricted'],
+    [{roles:{noneOf:['vip']}},'command-role-restricted'], [{roles:{allOf:['viewer']}},'command-role-restricted'],
+    [{roles:{ownerBypass:true}},'command-role-restricted'], [{pointsCost:1},'command-points-cost'],
+    [{userCooldownSeconds:1},'command-user-cooldown'], [{actionRef:'timeout'},'command-action-ref'],
+    [{replyMode:'reply'},'command-reply-mode'], [{availability:'live'},'command-availability-conflict'],
+    [{template:'Hello {{user.display_name}}'},'command-dynamic-template'], [{template:' /ban victim'},'command-template-invalid'],
+    [{id:'different',aliases:['welcome-command']},'command-not-found'],
+  ];
+  for(let i=0;i<cases.length;i++){
+    const [override,reason]=cases[i]; const activation=BASE+i*MIN;
+    await f.activate([commandTimer()],i+1,activation,{commands:[publicCommand(override)]});
+    f.move(activation+MIN); await f.run();
+    assert.equal(f.runs().at(-1).reason,reason,JSON.stringify(override));
+  }
+  assert.equal(f.outbox().length,0); assert.equal(f.sends.length,0); assert.equal(f.grants.length,0);
+});
+
+test('INT-011 live-only command refs require matching fresh stream evidence and final exact revision check',async t=>{
+  const f=fixture(t);
+  const commands=[publicCommand({availability:'live'})];
+  await f.activate([commandTimer({livePolicy:'live-only'})],1,BASE,{commands});
+  f.move(BASE+MIN);
+  await f.run({liveReader:async()=>({state:'stale',observedAt:new Date(BASE).toISOString(),streamStatus:'live',viewerCount:1})});
+  assert.equal(f.runs()[0].reason,'live-required');assert.equal(f.outbox().length,0);
+  f.move(BASE+2*MIN);
+  await f.run({appToken:async()=>{await f.activate([commandTimer({livePolicy:'live-only'})],2,BASE+2*MIN,{commands});return 'app';}});
+  assert.equal(f.sends.length,0);assert.equal(f.runs().at(-1).reason,'final-gate');
+  f.move(BASE+3*MIN); await f.run();
+  assert.equal(f.sends.length,1);assert.equal(f.outbox().at(-1).revision,2);
+});
+
 test('CB03 runtime uncertain/drop responses consume occurrences; rotation state advances only on positive confirmation', async t => {
   const f = fixture(t); await f.activate([mkTimer()]); f.move(BASE+MIN);
   const ambiguous = await f.run({ send: async input => { f.sends.push(input); throw Error('timeout'); } });
@@ -173,7 +270,7 @@ test('CB03 runtime fails closed on stale or unknown current stream evidence, off
   current=BASE+5*MIN; f.move(current); await f.run({liveReader:notListed}); assert.equal(f.runs()[4].reason,'offline-required');
 });
 
-test('CB03 runtime quiet hours, stale occurrence, unsupported action/game/command and deadline never send', async t => {
+test('CB03 runtime quiet hours, stale occurrence, unsupported action/game and deadline never send', async t => {
   const f=fixture(t); await f.activate([
     mkTimer({id:'quiet',quietHours:{startMinute:9*60,endMinute:10*60},priority:100}),
     mkTimer({id:'stale',maxLatenessSeconds:0,priority:99}),

@@ -1,0 +1,69 @@
+/* SANCI Stream Control: one visual language, independent native and bot workspaces. */
+body.stream-workspace{--bg:#0e1013;--panel:#181b20;--line:#343840;--text:#f4f4f5;--muted:#b3b8c2;--accent:#fa7982;background:radial-gradient(ellipse at 86% 0,#3b2027 0,transparent 30rem),var(--bg)}
+.stream-workspace .topbar{background:#121419;border-bottom:1px solid var(--line)}
+.stream-workspace .brand-mark{background:#e74757;color:white;border-radius:9px}
+.stream-workspace nav [aria-current=page]{background:#352127;color:#ffb7bd}
+.stream-workspace main{width:min(1500px,calc(100% - 3rem));padding-top:2rem}
+.stream-workspace .intro{padding-bottom:1rem}
+.stream-workspace .intro h1{font-size:clamp(2rem,4vw,3rem);letter-spacing:-.045em;line-height:1.12}
+.stream-workspace .eyebrow{color:#ff8792;letter-spacing:.13em;font-weight:800}
+.stream-workspace .stream-shell{display:grid;grid-template-columns:220px minmax(0,1fr);align-items:start;gap:22px;margin-top:1.25rem}
+.stream-workspace .stream-rail{position:sticky;top:12px;min-width:0;background:#15181d;border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:12px}
+.stream-workspace .stream-rail-title{font-size:.73rem;font-weight:800;letter-spacing:.1em;color:var(--muted);padding:4px 8px}
+.stream-workspace .stream-rail .twitch-module-tabs,.stream-workspace .bot-tabs{margin:0;padding:0;display:grid;gap:5px;border:0;background:transparent;overflow:visible}
+.stream-workspace :is(.twitch-module-tab,.bot-tab){width:100%;display:flex;align-items:center;text-align:left;justify-content:flex-start;min-height:43px;padding:10px 12px;border:1px solid transparent;color:#c5c8d0;background:transparent;border-radius:8px;font-size:.88rem;font-weight:650;white-space:normal;line-height:1.3}
+.stream-workspace :is(.twitch-module-tab,.bot-tab):hover{background:#252930;color:#fff}
+.stream-workspace :is(.twitch-module-tab,.bot-tab)[aria-selected=true]{background:#392229;border-color:#94515a;color:#ffb4bc;box-shadow:inset 3px 0 #f16877}
+.stream-workspace .stream-content,.stream-workspace .twitch-module-panels{min-width:0;max-width:100%}
+.stream-workspace [role=tabpanel][hidden]{display:none!important}
+.stream-workspace .twitch-module-panel{margin:0;min-width:0;border:0;padding:0;background:transparent}
+.stream-workspace .twitch-module-panel>h3,.stream-workspace .bot-group>h2{font-size:clamp(1.35rem,2vw,1.8rem);letter-spacing:-.025em;margin:0 0 16px}
+.stream-workspace :is(.bot-panel,.provider-card){background:#181b20;border-color:var(--line);border-radius:14px;box-shadow:none}
+.stream-workspace .bot-panel{margin:0 0 16px;padding:clamp(14px,2vw,24px)}
+.stream-workspace .bot-panel h2{font-size:1.15rem;letter-spacing:-.015em}
+.stream-workspace .bot-panel :is(button,input,select,textarea),.stream-workspace .stream-search{background:#111419;border-color:#505660;color:var(--text);border-radius:8px}
+.stream-workspace .bot-panel button,.stream-workspace .stream-toolbar button{background:#262a31;border-color:#505660}
+.stream-workspace .bot-panel button.danger{background:#682c37;border-color:#995361}
+.stream-workspace :is(.bot-card,.command-card,.bot-panel fieldset){background:#15181d;border-color:var(--line)}
+.stream-workspace .bot-panel .bot-pill{color:#ffadb5}
+.stream-workspace :is(button,input,select,textarea,a):focus-visible{outline:2px solid #ff939e;outline-offset:3px}
+.stream-workspace .stream-search{width:100%;min-width:0;padding:10px;font:inherit;font-size:.85rem;box-sizing:border-box}
+.stream-workspace .stream-search-label{font-size:.76rem;color:var(--muted);display:block}
+.stream-workspace .stream-search-results{display:grid;gap:4px;max-height:270px;overflow:auto}
+.stream-workspace .stream-search-results button{font-size:.78rem;text-align:left;padding:8px;background:#23272e;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
+.stream-workspace .stream-quick-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px;margin:12px 0 20px}
+.stream-workspace .stream-quick{display:block;color:var(--text);text-align:left;text-decoration:none;padding:15px;background:#1e2127;border:1px solid var(--line);border-radius:11px;font:inherit}
+.stream-workspace .stream-quick strong{display:block;font-size:.94rem;margin-bottom:5px}
+.stream-workspace .stream-quick small{display:block;color:var(--muted);font-size:.8rem;line-height:1.5}
+.stream-workspace .stream-quick:hover{border-color:#e4707e;background:#292329}
+.stream-workspace .stream-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-bottom:16px}
+.stream-workspace .stream-stat{background:#15181d;border:1px solid var(--line);padding:14px;border-radius:10px}
+.stream-workspace .stream-stat strong{font-size:1.35rem;display:block}
+.stream-workspace .stream-stat small{color:var(--muted)}
+.stream-workspace .stream-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#191c22;border:1px solid var(--line);padding:12px;border-radius:12px;margin:12px 0}
+.stream-workspace .stream-toolbar button{min-height:42px;padding:9px 14px}
+.stream-workspace .stream-toolbar #save{background:#b93748;border-color:#db6572;color:white}
+.stream-workspace .stream-toolbar #status{flex:1;min-width:min(100%,210px);margin:0;overflow-wrap:anywhere;font-size:.88rem}
+.stream-workspace .timer-editor-row{border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0}
+.stream-workspace .timer-editor-row summary{font-weight:750;cursor:pointer}
+.stream-workspace .command-extras{grid-column:1/-1}
+.stream-workspace .command-extras summary{cursor:pointer;color:var(--muted)}
+.stream-workspace .bot-panel [aria-invalid=true]{border-color:#ff8f98}
+@media(max-width:850px){.stream-workspace main{width:calc(100% - 1.5rem);padding-top:1.1rem}.stream-workspace .stream-shell{grid-template-columns:minmax(0,1fr);gap:14px}.stream-workspace .stream-rail{position:static;padding:10px}.stream-workspace .stream-rail .twitch-module-tabs,.stream-workspace .bot-tabs{display:flex;overflow-x:auto;scrollbar-width:thin;padding:3px;gap:6px}.stream-workspace :is(.twitch-module-tab,.bot-tab){width:auto;flex:0 0 auto;white-space:nowrap;min-height:44px}.stream-workspace .stream-rail-title{display:none}.stream-workspace .stream-search-results{max-height:200px}}
+@media(max-width:500px){.stream-workspace .intro{display:block}.stream-workspace .topbar nav{gap:1px}.stream-workspace .topbar nav :is(a,button,span){font-size:.82rem;padding:.45rem}.stream-workspace .stream-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.stream-workspace .stream-search-results[hidden]{display:none}
+
+.stream-workspace .provider-card :is(.twitch-module-panel,.twitch-extra-tools) :is(input,textarea,select){background:#111419;border-color:#505660;color:var(--text)}
+.stream-workspace .provider-card :is(.action,button:not(.twitch-module-tab):not(.stream-quick)){background:#22262c;border-color:#505660}
+.stream-workspace .provider-card :is(.action,button):focus-visible{outline-color:#ff939e}
+.stream-workspace .provider-card .scopes li{background:#20242a;border-color:#444951}
+.stream-workspace .provider-card :is(.twitch-extra-tools,.twitch-chatters,.twitch-broadcast,.twitch-moderation,.twitch-insights,.twitch-eventsub,.twitch-channel-points,.twitch-chat-settings){border-color:#3a3f47;background:#15181d}
+.stream-workspace .provider-card .twitch-module-notice{background:#262127;border-color:#65434a;color:#f2d3d8}
+.stream-workspace .provider-card .twitch-module-heading{color:#f4f4f5}
+
+.stream-workspace .command-card[hidden]{display:none}
+
+.stream-workspace .provider-card .scopes ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:5px;padding:0;list-style:none}
+.stream-workspace .provider-card .scopes li{border:1px solid #343943;border-radius:6px;padding:5px 8px;overflow-wrap:anywhere;line-height:1.35}
+.stream-workspace .stream-search{border:1px solid #505660}

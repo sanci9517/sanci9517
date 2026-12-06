@@ -2,12 +2,14 @@
  * URL, token-derived identity, arbitrary path, or automatic pagination. Routes
  * must verify site ownership and granted scope before using this dispatcher.
  * Official contracts: https://dev.twitch.tv/docs/api/reference/{chat,charity,
- * hype-train,channels,games,search,teams,streams,bits,users,subscriptions,ccls}
+ * hype-train,channels,games,search,teams,streams,bits,users,subscriptions,ccls,extensions}
  */
 const HELIX = "https://api.twitch.tv/helix";
 const ID = /^\d{1,32}$/u;
 const LOGIN = /^[a-zA-Z0-9_]{1,25}$/u;
 const OPAQUE_ID = /^[a-zA-Z0-9._:-]{1,128}$/u;
+const EXTENSION_ID = /^[A-Za-z0-9_-]{1,128}$/u;
+const EXTENSION_VERSION = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/u;
 const CONTROL = /[\u0000-\u001f\u007f]/u;
 const MAX_CURSOR = 4096;
 const FIRST = 20;
@@ -38,17 +40,19 @@ export const TWITCH_DISCOVERY_SCOPES = Object.freeze({
   streams: null,
   users: null,
   "check-subscription": "user:read:subscriptions",
-  "content-labels": null
+  "content-labels": null,
+  "released-extension": null,
+  "extension-live-channels": null
 } as const);
 export type TwitchDiscoveryKind = keyof typeof TWITCH_DISCOVERY_SCOPES;
 export type TwitchDiscoveryResult = { items: Record<string, unknown>[]; nextCursor: string | null };
 export function isTwitchDiscoveryKind(value: unknown): value is TwitchDiscoveryKind {
   return typeof value === "string" && Object.hasOwn(TWITCH_DISCOVERY_SCOPES, value);
 }
-const PAGINATED = new Set<TwitchDiscoveryKind>(["user-emotes", "charity-donations", "top-games", "search-channels", "followed-channels", "followed-streams"]);
+const PAGINATED = new Set<TwitchDiscoveryKind>(["user-emotes", "charity-donations", "top-games", "search-channels", "followed-channels", "followed-streams", "extension-live-channels"]);
 const PATHS: Record<TwitchDiscoveryKind, string> = {
   "channel-emotes": "/chat/emotes", "global-emotes": "/chat/emotes/global", "user-emotes": "/chat/emotes/user", "emote-sets": "/chat/emotes/set",
-  "channel-badges": "/chat/badges", "global-badges": "/chat/badges/global", "chat-color": "/chat/color", charity: "/charity/campaigns", "charity-donations": "/charity/donations", "hype-train": "/hypetrain/status", "channel-editors": "/channels/editors", "top-games": "/games/top", games: "/games", "search-channels": "/search/channels", "channel-teams": "/teams/channel", team: "/teams", "followed-channels": "/channels/followed", "followed-streams": "/streams/followed", cheermotes: "/bits/cheermotes", "bits-leaderboard": "/bits/leaderboard", "custom-power-ups": "/bits/custom_power_ups", streams: "/streams", users: "/users", "check-subscription": "/subscriptions/user", "content-labels": "/content_classification_labels"
+  "channel-badges": "/chat/badges", "global-badges": "/chat/badges/global", "chat-color": "/chat/color", charity: "/charity/campaigns", "charity-donations": "/charity/donations", "hype-train": "/hypetrain/status", "channel-editors": "/channels/editors", "top-games": "/games/top", games: "/games", "search-channels": "/search/channels", "channel-teams": "/teams/channel", team: "/teams", "followed-channels": "/channels/followed", "followed-streams": "/streams/followed", cheermotes: "/bits/cheermotes", "bits-leaderboard": "/bits/leaderboard", "custom-power-ups": "/bits/custom_power_ups", streams: "/streams", users: "/users", "check-subscription": "/subscriptions/user", "content-labels": "/content_classification_labels", "released-extension": "/extensions/released", "extension-live-channels": "/extensions/live"
 };
 function invalidRequest(): never { throw new Error("TWITCH_DISCOVERY_INVALID_REQUEST"); }
 function invalidResponse(): never { throw new Error("TWITCH_DISCOVERY_INVALID_RESPONSE"); }
@@ -192,6 +196,16 @@ function mapRow(kind: TwitchDiscoveryKind, value: unknown, broadcasterId: string
       own(row.broadcaster_id, query);
       return { subscribed: true, broadcasterId: id(row.broadcaster_id), login: id(row.broadcaster_login, LOGIN), name: str(row.broadcaster_name, 100), tier: id(row.tier, /^(1000|2000|3000)$/u), isGift: bool(row.is_gift) };
     }
+    case "released-extension": {
+      own(id(row.id, EXTENSION_ID), query);
+      if (row.state !== "Released" || typeof row.configuration_location !== "string" || !["none", "hosted", "custom"].includes(row.configuration_location) || typeof row.subscriptions_support_level !== "string" || !["none", "optional"].includes(row.subscriptions_support_level)) return invalidResponse();
+      // Only public catalog metadata. Never pass through executable view URLs,
+      // privacy/support links, EBS details, secrets, or arbitrary nested data.
+      return { id: query, name: str(row.name, 512), authorName: str(row.author_name, 256), version: id(row.version, EXTENSION_VERSION), state: "Released",
+        summary: paragraph(row.summary, 1024), description: paragraph(row.description, 4096), bitsEnabled: bool(row.bits_enabled), canInstall: bool(row.can_install),
+        configurationLocation: row.configuration_location, chatSupport: bool(row.has_chat_support), requestsIdentityLink: bool(row.request_identity_link), subscriptionsSupport: row.subscriptions_support_level };
+    }
+    case "extension-live-channels": return { id: id(row.broadcaster_id), name: str(row.broadcaster_name, 100), gameId: row.game_id === "" ? null : id(row.game_id), gameName: paragraph(row.game_name, 256), title: paragraph(row.title, 256) };
     case "content-labels": return { id: id(row.id, OPAQUE_ID), name: str(row.name, 256), description: paragraph(row.description, 4096) };
     case "bits-leaderboard": return { rank: number(row.rank, FIRST), score: number(row.score), name: str(row.user_name, 100), login: id(row.user_login, LOGIN) };
     case "cheermotes": return { prefix: str(row.prefix, 128), type: str(row.type, 64), order: number(row.order), lastUpdated: date(row.last_updated), isCharitable: bool(row.is_charitable), tiers: array(row.tiers, 20).map(value => {
@@ -254,6 +268,7 @@ export async function readTwitchDiscovery(input: { clientId: string; accessToken
       }
       break;
     }
+    case "released-extension": case "extension-live-channels": if (!EXTENSION_ID.test(query)) return invalidRequest(); url.searchParams.set("extension_id", query); break;
     case "check-subscription": if (!ID.test(query)) return invalidRequest(); url.searchParams.set("broadcaster_id", query); break;
     case "emote-sets": {
       const ids = query.split(",");
@@ -276,11 +291,15 @@ export async function readTwitchDiscovery(input: { clientId: string; accessToken
   if (response.status === 404 && kind === "check-subscription") return { items: [{ subscribed: false }], nextCursor: null };
   if (!response.ok) throw new Error(errorCode(response.status));
   const body = record(await boundedBody(response));
-  const limit = ["chat-color", "charity", "hype-train", "games", "team", "streams", "users", "check-subscription"].includes(kind) ? 1 : kind === "custom-power-ups" ? 50 : kind === "bits-leaderboard" || PAGINATED.has(kind) && kind !== "user-emotes" ? FIRST : MAX_ROWS;
+  const limit = ["chat-color", "charity", "hype-train", "games", "team", "streams", "users", "check-subscription", "released-extension"].includes(kind) ? 1 : kind === "custom-power-ups" ? 50 : kind === "bits-leaderboard" || PAGINATED.has(kind) && kind !== "user-emotes" ? FIRST : MAX_ROWS;
   const data = body.data === null && kind === "chat-color" ? [] : array(body.data, limit);
-  const nextCursor = cursor(body.pagination === undefined ? undefined : record(body.pagination).cursor);
+  // Extension Live Channels is a documented Helix pagination exception:
+  // the top-level pagination field is an opaque string, not {cursor: ...}.
+  if (kind === "extension-live-channels" && body.pagination !== undefined && typeof body.pagination !== "string") return invalidResponse();
+  const nextCursor = cursor(kind === "extension-live-channels" ? body.pagination : body.pagination === undefined ? undefined : record(body.pagination).cursor);
   if (nextCursor === undefined || (nextCursor && !PAGINATED.has(kind))) return invalidResponse();
-  if (kind === "check-subscription" && data.length !== 1) return invalidResponse();
+  if ((kind === "check-subscription" || kind === "released-extension") && data.length !== 1) return invalidResponse();
+  if (kind === "extension-live-channels" && new Set(data.map(row => id(record(row).broadcaster_id))).size !== data.length) return invalidResponse();
   const visible = kind === "cheermotes" ? data.filter(row => record(row).type !== "display_only") : data;
   return { items: visible.map(row => mapRow(kind, row, broadcasterId, query)), nextCursor };
 }

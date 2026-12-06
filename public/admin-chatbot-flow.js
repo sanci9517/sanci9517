@@ -34,14 +34,14 @@
     'role.owner':'boolean','role.moderator':'boolean','role.vip':'boolean','role.subscriber':'boolean',
     'role.regular':'boolean','cooldown.ready':'boolean',platform:'string',
   };
-  const providerTriggers = new Set(['channel.raid','channel.follow','channel.subscribe','channel.subscription.message','stream.online','stream.offline','channel.cheer']);
+  const providerTriggers = new Set(['channel.raid','channel.follow','channel.subscribe','channel.subscription.message','stream.online','stream.offline','channel.cheer','channel.channel_points_custom_reward_redemption.add']);
   const commonVariables = ['channel.id','platform'];
   const eventVariables = {
     'chat.command':['user.id','role.owner','role.moderator','role.vip','role.subscriber'],
     'channel.raid':['event.source_channel_id','event.source_user_id','event.viewer_count','user.id','user.display_name'],
     'channel.follow':['user.id','user.display_name'], 'channel.subscribe':['user.id','user.display_name'],
     'channel.subscription.message':['user.id','user.display_name','event.amount'],
-    'channel.cheer':['event.amount'], 'stream.online':['stream.live'], 'stream.offline':['stream.live'],
+    'channel.cheer':['event.amount'], 'channel.channel_points_custom_reward_redemption.add':['event.reward_id','event.amount'], 'stream.online':['stream.live'], 'stream.offline':['stream.live'],
   };
   const liveVariables = trigger => new Set([...commonVariables,...(Object.hasOwn(eventVariables,trigger)?eventVariables[trigger]:[])]);
   const triggerLabel = kind => (Object.hasOwn(triggers,kind)?triggers[kind]:'Ismeretlen esemény')+(kind==='chat.command'?'':providerTriggers.has(kind)?' · külön EventSub szükséges':' · csak szimuláció');

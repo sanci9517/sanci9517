@@ -190,3 +190,12 @@ test("live mute cancels active speech and retained alerts do not restart audio",
   assert.equal((await page.evaluate(() => window.__chimes)).length, 2);
   assert.ok(calls.length >= 2);
 });
+
+test("OBS shows only aggregate queue state, keeps snapshot across unsampled polls and clears on revoked token",async t=>{
+  const {page,navigate,respond,calls,errors}=await browserFixture(t);
+  respond(async n=>n===1?{status:200,json:{...payload([]),community:{game:{state:"open",capacity:4,count:6,seatedCount:4,waitlistCount:2,availableSlots:0,privateName:"PRIVATE_VIEWER"},giveaway:{state:"open",count:5}}}}:n===2?{status:200,json:payload([])}:{status:404,json:{ok:false}});
+  await navigate();await page.locator("#community-state").waitFor();assert.match(await page.locator("#community-state").innerText(),/0 szabad · 4\/4 játékos · 2 várakozó/);assert.doesNotMatch(await page.locator("#community-state").innerText(),/PRIVATE_VIEWER/);
+  await page.waitForFunction(()=>document.querySelector("#community-state")?.textContent.includes("5 jelentkező"));
+  await page.waitForTimeout(3300);assert.ok(calls.length>=2);assert.ok(await page.locator("#community-state").isVisible());
+  await page.locator("#community-state").waitFor({state:"hidden",timeout:6000});assert.ok(calls.length>=3);assert.deepEqual(errors,[]);
+});

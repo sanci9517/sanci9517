@@ -225,3 +225,13 @@ test("typed details retain only vetted short text or a count; unsafe input canno
   sql.prepare("DELETE FROM chatbot_overlay_events WHERE site_id=? AND overlay_id=? AND event_id=?").run(SITE, OVERLAY, first.id);
   assert.equal(sql.prepare("SELECT count(*) AS n FROM chatbot_overlay_event_details WHERE event_id=?").get(first.id).n, 0);
 });
+
+test("community projection sampled only after authenticated overlay allowance, with privacy and bounded refresh",async t=>{
+  const {db, provision, enable}=fixture(t);const {token}=await provision();enable();
+  let calls=0;const community=async()=>{calls++;return {game:{state:"open",capacity:4,count:3,seatedCount:3,waitlistCount:0,availableSlots:1},giveaway:null};};
+  const get=(credential)=>readChatbotOverlay(request(credential),db,SITE,OVERLAY,NOW,community);
+  assert.equal((await get("bad")).status,404);assert.equal(calls,0);
+  assert.equal((await (await get(token)).json()).community.game.availableSlots,1);
+  for(let i=2;i<=10;i++)assert.equal(Object.hasOwn(await (await get(token)).json(),"community"),false);
+  assert.equal(calls,1);assert.equal((await (await get(token)).json()).community.game.count,3);assert.equal(calls,2);
+});

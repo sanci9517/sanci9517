@@ -211,3 +211,36 @@ test("Cheermotes omit internal entries and reject arbitrary CDN images",async t=
   assert.equal(result.items.length,1);
   assert.equal(result.items[0].tiers[0].imageUrl,null);
 });
+
+// Official contracts: https://dev.twitch.tv/docs/api/reference/extensions
+const extensionId="qwerty1234567890", released={id:extensionId,name:"Example overlay",author_name:"Example author",version:"2.1.0",state:"Released",summary:"One line",description:"First line\nSecond line",bits_enabled:false,can_install:true,configuration_location:"hosted",has_chat_support:true,request_identity_link:false,subscriptions_support_level:"optional",support_email:"PRIVATE@example.invalid",eula_tos_url:"https://example.invalid/path",views:{panel:{viewer_url:"https://untrusted.invalid/script.html"}},private_key:"PRIVATE_KEY"};
+const extensionChannel={broadcaster_id:"15",broadcaster_name:"Example creator",game_name:"Example game",game_id:"14",title:"Live show",user_email:"PRIVATE@example.invalid"};
+test("released extension exposes only validated public metadata, no new scope or external URL",async t=>{
+  assert.equal(isTwitchDiscoveryKind("released-extension"),true);assert.equal(TWITCH_DISCOVERY_SCOPES["released-extension"],null);
+  const calls=mock(t,{data:[released]});const result=await readTwitchDiscovery({...input,kind:"released-extension",query:extensionId});
+  assertRequest(calls,"/extensions/released",{extension_id:extensionId});
+  assert.deepEqual(result,{items:[{id:extensionId,name:"Example overlay",authorName:"Example author",version:"2.1.0",state:"Released",summary:"One line",description:"First line Second line",bitsEnabled:false,canInstall:true,configurationLocation:"hosted",chatSupport:true,requestsIdentityLink:false,subscriptionsSupport:"optional"}],nextCursor:null});
+  assert.doesNotMatch(JSON.stringify(result),/PRIVATE|example.invalid|untrusted.invalid|viewer_url/);
+});
+test("extension live channels use documented string cursor, bounded results and public fields",async t=>{
+  assert.equal(isTwitchDiscoveryKind("extension-live-channels"),true);assert.equal(TWITCH_DISCOVERY_SCOPES["extension-live-channels"],null);
+  const calls=mock(t,{data:[extensionChannel,{...extensionChannel,broadcaster_id:"16",game_id:"",game_name:"",title:""}],pagination:"after +/="});
+  const result=await readTwitchDiscovery({...input,kind:"extension-live-channels",query:extensionId,cursor:"previous +/="});
+  assertRequest(calls,"/extensions/live",{extension_id:extensionId,first:"20",after:"previous +/="});
+  assert.deepEqual(result,{items:[{id:"15",name:"Example creator",gameId:"14",gameName:"Example game",title:"Live show"},{id:"16",name:"Example creator",gameId:null,gameName:"",title:""}],nextCursor:"after +/="});
+  globalThis.fetch=async()=>Response.json({data:[],pagination:""});assert.deepEqual(await readTwitchDiscovery({...input,kind:"extension-live-channels",query:extensionId}),{items:[],nextCursor:null});
+});
+test("extension discovery rejects arbitrary paths/credentials, unreleased or mismatched identities and malformed pages",async t=>{
+  const calls=mock(t,{data:[]});
+  for(const payload of [{kind:"released-extension"},{kind:"released-extension",query:"https://other.invalid/extensions"},{kind:"released-extension",query:"id&client_id=other"},{kind:"released-extension",query:extensionId,cursor:"not-supported"},{kind:"extension-live-channels",query:"x".repeat(129)},{kind:"extension-live-channels",query:"some/thing"},{kind:"extension-live-channels",query:extensionId,cursor:"\r\n"},{kind:"extension-live-channels",query:extensionId,cursor:"x".repeat(4097)}]) await assert.rejects(readTwitchDiscovery({...input,...payload}),{message:"TWITCH_DISCOVERY_INVALID_REQUEST"});
+  assert.equal(calls.length,0);
+  for(const data of [[],[{...released,id:"another"}],[{...released,state:"Testing"}],[{...released,configuration_location:"unknown"}],[{...released,configuration_location:["hosted"]}],[{...released,subscriptions_support_level:["optional"]}],[{...released,bits_enabled:0}],[released,released]]){
+    globalThis.fetch=async()=>Response.json({data});await assert.rejects(readTwitchDiscovery({...input,kind:"released-extension",query:extensionId}),{message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});
+  }
+  for(const body of [{data:[extensionChannel],pagination:{cursor:"not-string"}},{data:[],pagination:"x".repeat(4097)},{data:[],pagination:"\nnot-valid"},{data:[extensionChannel,extensionChannel],pagination:""},{data:[{...extensionChannel,broadcaster_id:"foo"}],pagination:""},{data:Array.from({length:21},(_,i)=>({...extensionChannel,broadcaster_id:String(i+1)})),pagination:""}]){
+    globalThis.fetch=async()=>Response.json(body);await assert.rejects(readTwitchDiscovery({...input,kind:"extension-live-channels",query:extensionId}),{message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});
+  }
+  for(const [status,code] of [[401,"AUTHORIZATION_FAILED"],[403,"FORBIDDEN"],[404,"NOT_FOUND"],[429,"RATE_LIMITED"],[302,"UNAVAILABLE"],[500,"UNAVAILABLE"]]){
+    globalThis.fetch=async()=>new Response("private diagnostics",{status});await assert.rejects(readTwitchDiscovery({...input,kind:"released-extension",query:extensionId}),{message:`TWITCH_DISCOVERY_${code}`});
+  }
+});

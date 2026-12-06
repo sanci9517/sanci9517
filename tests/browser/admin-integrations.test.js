@@ -8,7 +8,7 @@ const publicRoot = resolve(import.meta.dirname, "../../public");
 
 test("the integrations admin center scopes actions, status and provider errors without exposing secrets", async t => {
   const html = await readFile(resolve(publicRoot, "admin-integrations.html"), "utf8");
-  const css = await readFile(resolve(publicRoot, "admin-integrations.css"), "utf8");
+  const css = await readFile(resolve(publicRoot, "admin-integrations.css"), "utf8") + "\n" + await readFile(resolve(publicRoot, "admin-stream-workspace.css"), "utf8");
   const jsPath = resolve(publicRoot, "admin-integrations.js");
   const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium", args: ["--no-sandbox"] });
   t.after(() => browser.close());
@@ -256,7 +256,7 @@ test("the integrations admin center scopes actions, status and provider errors w
     };
   `;
   page.on("dialog", async dialog => { dialogs.push(dialog.message()); if (dismissNextDialog) { dismissNextDialog = false; await dialog.dismiss(); } else await dialog.accept(); });
-  const testPage = html.replace(/<link rel="stylesheet"[^>]*>/u, `<style>${css}</style>`)
+  const testPage = html.replace(/<link rel="stylesheet"[^>]*>/gu, "").replace("</head>",`<style>${css}</style></head>`)
     .replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u, "");
   await page.route("https://creator.example.test/**", route => route.fulfill({ status: 200, contentType: "text/html", body: testPage }));
   await page.goto("https://creator.example.test/admin/integrations");
@@ -445,7 +445,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByText("Heti stream", { exact: true }).waitFor();
   await page.locator("#twitch-module-community-tab").click();
   await page.getByRole("heading", { level: 3, name: "Twitch-csatornapont-jutalmak és beváltások" }).waitFor();
-  assert.match(await page.locator("#twitch-module-community-panel").innerText(), /A saját hűségpont-nyilvántartás külön/u, "first-party points are distinguished from Twitch native Channel Points");
+  assert.match(await page.locator("#twitch-module-community-panel").innerText(), /A saját SANCI hűségpontok és jutalombolt/u, "first-party points are distinguished from Twitch native Channel Points");
   await page.getByText("Hydrate", { exact: true }).waitFor();
   const rewardRow = page.locator(".points-reward").filter({ hasText: "Hydrate" });
   await rewardRow.getByRole("button", { name: "Beváltások megtekintése" }).click();
@@ -1004,7 +1004,7 @@ test("the integrations admin center scopes actions, status and provider errors w
 
   await page.locator("#twitch-module-chat-tab").click();
   await page.getByText(/chatlista nem bizonyít nézést vagy nézési időt/u).waitFor();
-  assert.match(await page.locator("#twitch-module-chat-panel").innerText(), /A kézi kiemelt bejelentés külön, megerősített Helix-művelet; az EventSub és a saját botautomatizálás továbbra is külön fejlesztési pont/u, "unfinished EventSub and bot automation are not presented as implemented");
+  assert.match(await page.locator("#twitch-module-chat-panel").innerText(), /A kézi Twitch-műveletek és a külön botfiók automatizációi külön jogosultságokat használnak/u, "unfinished EventSub and bot automation are not presented as implemented");
   await page.locator("#twitch-module-events-tab").click();
   await page.getByText("stream.online", { exact: true }).waitFor();
   assert.equal(await page.locator(".eventsub-entry").count(), 2, "the Twitch EventSub tab displays safe subscription status");
@@ -1035,4 +1035,13 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.goForward();
   await page.waitForFunction(() => document.querySelector("#twitch-module-chat-tab")?.getAttribute("aria-selected") === "true");
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "the Twitch tab strip remains within a mobile viewport");
+  await page.locator("#twitch-tool-search").fill("Játéktér");
+  await page.locator(".stream-search-results button").first().click();
+  assert.equal(await page.locator("a.stream-quick[href='/admin/community']").filter({visible:true}).count()>0,true);
+  await page.locator("#twitch-tool-search").fill("");
+  await page.locator("#twitch-module-content-tab").click();
+  const extensions=page.locator(".twitch-discovery select");
+  assert.equal(await extensions.locator("option[value='released-extension']").count(),1);
+  assert.equal(await extensions.locator("option[value='extension-live-channels']").count(),1);
+
 });

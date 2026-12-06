@@ -103,5 +103,10 @@
     "name": "0050_chatbot_chat_inbox.sql",
     "path": "scripts/pending/0050_chatbot_chat_inbox.sql",
     "sha256": "9ff3789e9eccd81fd77de4d6cd8953e9bf754e0ac576ccd5098df6b21ca852c4"
+  },
+  {
+    "name": "0051_chatbot_provider_redemptions.sql",
+    "path": "scripts/pending/0051_chatbot_provider_redemptions.sql",
+    "sha256": "ba536ab33e7d6dd4b7066273d10bc906af681c8a3e1d0ef95372836841b68835"
   }
 ]

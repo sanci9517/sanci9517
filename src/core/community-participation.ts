@@ -235,9 +235,69 @@ export async function fetchPublicState(db:D1Database,site:string,kind:Kind,now:n
     requiredRole:opt.required_role,...(kind==="game"?queueCounts(waiting,opt.capacity):{}),
     winner:kind==="giveaway"?(winner.results[0] as {login?:string}|undefined)?.login??null:null};
 }
+type ParticipationState="open"|"closed"|"paused";
+type ViewerStatus="not_joined"|"waiting"|"left"|"called";
+type QueueCounts=ReturnType<typeof queueCounts>;
+type ViewerState={state:ParticipationState;status:ViewerStatus;position:number|null;roleAllowed:boolean;count:number;queue:QueueCounts|null};
+type ViewerRow={status:string;deadline_at:number|null;capacity:number;required_role:RequiredRole;participant_status:ViewerStatus|null;
+  position:number|null;waiting_count:number;eligible_count:number|null;stream_type:string|null};
+const roleBit=(role:RequiredRole)=>({all:0,subscriber:1,vip:2,moderator:4}[role]);
+function projectedPhase(row:{status:string;deadline_at:number|null;stream_type:string|null},now:number,channelReady:boolean):ParticipationState{
+  return row.status!=="open"||(row.deadline_at!==null&&row.deadline_at<=now)?"closed":
+    !channelReady||row.stream_type==="stream.offline"?"paused":"open";
+}
+const boundedCount=(value:unknown):value is number=>typeof value==="number"&&Number.isSafeInteger(value)&&value>=0&&value<=roundLimit;
+const latestRoundSql=`SELECT r.id FROM community_rounds r WHERE r.site_id=? AND r.kind=? AND r.rehearsal=0
+  AND r.opened_at IS NOT NULL AND r.opened_at>=? ORDER BY (r.status='open') DESC,r.opened_at DESC,r.rowid DESC LIMIT 1`;
+/** Private, viewer-scoped query. Only aggregate counts and the requester's own
+ * rank/status survive; no other participants' IDs/logins ever leave the SQL. */
+export async function readCommunityViewerState(db:D1Database,site:string,kind:Kind,userId:string,channelId:string,badges:readonly string[],now:number):Promise<ViewerState|null>{
+  const row=await db.prepare(`SELECT r.status,r.deadline_at,COALESCE(o.capacity,${roundLimit}) AS capacity,
+    COALESCE(o.required_role,'all') AS required_role,e.status AS participant_status,
+    CASE WHEN e.status='waiting' THEN 1+(SELECT COUNT(*) FROM community_entries q
+      WHERE q.round_id=r.id AND q.status='waiting' AND (q.joined_at<e.joined_at OR (q.joined_at=e.joined_at AND q.participant_id<e.participant_id))) ELSE NULL END AS position,
+    (SELECT COUNT(*) FROM community_entries q WHERE q.round_id=r.id AND q.status='waiting') AS waiting_count,
+    gs.eligible_count,CASE WHEN r.kind='game' THEN (${latestStreamSql}) ELSE NULL END AS stream_type
+    FROM community_rounds r LEFT JOIN community_round_options o ON o.round_id=r.id
+    LEFT JOIN community_entries e ON e.round_id=r.id AND e.participant_id=?
+    LEFT JOIN community_giveaway_snapshots gs ON gs.round_id=r.id
+    WHERE r.id=(${latestRoundSql})`).bind(...streamArgs(channelId,now),userId,site,kind,now-retentionMs).first<ViewerRow>();
+  if(!row||!boundedCount(row.capacity)||row.capacity<1||!boundedCount(row.waiting_count)||
+      !isRequiredRole(row.required_role)||row.position!==null&&(!boundedCount(row.position)||row.position<1||row.position>row.waiting_count)||
+      row.eligible_count!==null&&!boundedCount(row.eligible_count))return null;
+  const status=row.participant_status;
+  if(status!==null&&status!=="waiting"&&status!=="left"&&status!=="called")return null;
+  const bit=roleBit(row.required_role);
+  return {state:projectedPhase(row,now,true),status:status??"not_joined",position:row.position,
+    roleAllowed:(roleMask(badges)&bit)===bit,count:kind==="giveaway"?row.eligible_count??row.waiting_count:row.waiting_count,
+    queue:kind==="game"?queueCounts(row.waiting_count,row.capacity):null};
+}
+export type CommunitySlotProjection={
+  game:({state:ParticipationState;count:number}&QueueCounts)|null;
+  giveaway:{state:ParticipationState;count:number}|null;
+};
+/** Compact OBS projection: a single, bounded aggregate query, no titles,
+ * rules, participant/winner identities, draw data, IDs or unapproved rounds. */
+export async function readCommunitySlotProjection(db:D1Database,site:string,channelId:string|null,giveawaysEnabled:boolean,now:number):Promise<CommunitySlotProjection>{
+  const rows=await db.prepare(`SELECT r.kind,r.status,r.deadline_at,COALESCE(o.capacity,${roundLimit}) AS capacity,
+    (SELECT COUNT(*) FROM community_entries q WHERE q.round_id=r.id AND q.status='waiting') AS waiting_count,
+    gs.eligible_count,CASE WHEN r.kind='game' THEN (${latestStreamSql}) ELSE NULL END AS stream_type
+    FROM community_rounds r LEFT JOIN community_round_options o ON o.round_id=r.id
+    LEFT JOIN community_giveaway_snapshots gs ON gs.round_id=r.id
+    WHERE r.id=(${latestRoundSql}) OR (?=1 AND r.id=(${latestRoundSql}))`).bind(...streamArgs(channelId??"",now),site,"game",now-retentionMs,+giveawaysEnabled,site,"giveaway",now-retentionMs)
+    .all<{kind:Kind;status:string;deadline_at:number|null;capacity:number;waiting_count:number;eligible_count:number|null;stream_type:string|null}>();
+  const out:CommunitySlotProjection={game:null,giveaway:null};
+  for(const row of rows.results){
+    if(!boundedCount(row.capacity)||row.capacity<1||!boundedCount(row.waiting_count)||row.eligible_count!==null&&!boundedCount(row.eligible_count))continue;
+    const state=projectedPhase(row,now,channelId!==null);
+    if(row.kind==="game")out.game={state,count:row.waiting_count,...queueCounts(row.waiting_count,row.capacity)};
+    else if(row.kind==="giveaway"&&giveawaysEnabled)out.giveaway={state,count:row.eligible_count??row.waiting_count};
+  }
+  return out;
+}
 /** Optional chatbot guard is used only by the verified chatbot adapter. It keeps
  * the existing round/receipt transaction atomic with the active bot revision. */
-export type ChatbotCommunityGuard = { subscriptionId:string; channelId:string; botId:string; activeRevision:number; deliveryId:string; callback:string };
+export type ChatbotCommunityGuard = { subscriptionId:string; channelId:string; botId:string; activeRevision:number; deliveryId:string; callback:string; workspaceUpdatedAt?:number; botConnectionId?:string; channelConnectionId?:string };
 type EntryEvent={ site:string; command:Command; id:string; login:string; at:number; now:number; rehearsal:boolean; receipt:string; roundId?:string; chatbotGuard?:ChatbotCommunityGuard; verifiedRoleMask?:number; verifiedBroadcasterId?:string };
 export async function receiveParticipant(db:D1Database,v:EntryEvent){
   const [kind,join]=commands[v.command];
@@ -254,9 +314,10 @@ export async function receiveParticipant(db:D1Database,v:EntryEvent){
       WHERE c.site_id=r.site_id AND c.paused=0 AND c.active_revision=? AND c.active_json IS NOT NULL
       AND s.subscription_id=? AND s.broadcaster_id=? AND s.bot_id=? AND s.callback=? AND s.status='enabled'
       AND b.channel_id=s.broadcaster_id AND b.bot_user_id=s.bot_id AND b.status='connected'
-      AND t.status='connected')` : ""}`;
+      AND t.status='connected'${v.chatbotGuard.workspaceUpdatedAt!==undefined?" AND c.updated_at=? AND b.id=? AND t.id=?":""})` : ""}`;
   const args=[v.site,kind,+v.rehearsal,v.at,v.now,v.roundId??null,v.roundId??null,v.site,v.receipt,
-    ...(v.chatbotGuard ? [v.site,deliveryReceipt,v.chatbotGuard.activeRevision,v.chatbotGuard.subscriptionId,v.chatbotGuard.channelId,v.chatbotGuard.botId,v.chatbotGuard.callback] : [])];
+    ...(v.chatbotGuard ? [v.site,deliveryReceipt,v.chatbotGuard.activeRevision,v.chatbotGuard.subscriptionId,v.chatbotGuard.channelId,v.chatbotGuard.botId,v.chatbotGuard.callback,
+      ...(v.chatbotGuard.workspaceUpdatedAt!==undefined?[v.chatbotGuard.workspaceUpdatedAt,v.chatbotGuard.botConnectionId??null,v.chatbotGuard.channelConnectionId??null]:[])] : [])];
   const liveChannel=!v.rehearsal&&kind==="game"?(v.chatbotGuard?.channelId??v.verifiedBroadcasterId):undefined;
   const streamGate=liveChannel?`AND COALESCE((${latestStreamSql}),'unknown')<>'stream.offline'
     AND COALESCE((${latestStreamSql}),'unknown')<>'stream.offline'`:"";

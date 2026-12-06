@@ -125,8 +125,8 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(ui, /Chat és chatbot/);
   assert.match(ui, /Moderációs központ/);
   assert.match(ui, /EventSub/);
-  assert.match(ui, /A saját hűségpont-nyilvántartás külön/);
-  assert.match(ui, /29 Helix-kategóriában 147 műveletet, valamint 16 EventSub-csoportban 83 eseménybejegyzést/);
+  assert.match(ui, /A saját SANCI hűségpontok és jutalombolt/);
+  assert.match(ui, /147 dokumentált Helix-műveletből 124-hez talált célzott adminútvonalat/);
   for (const reference of ["api/reference/", "api/guide/", "api/", "eventsub/reference/", "eventsub/", "authentication/scopes/", "authentication/", "chat/", "embed/", "extensions/", "drops/", "video-broadcast/"]) {
     assert.ok(ui.includes(`https://dev.twitch.tv/docs/${reference}`), `advanced Twitch tab links the official ${reference} documentation`);
   }
@@ -187,7 +187,7 @@ test("the integrations center is a protected admin entry with all provider actio
 test("the admin surface discloses requested and granted scopes without rendering or requesting token values", () => {
   assert.match(page, /<link rel="stylesheet" href="\/admin-integrations\.css\?v=20261206-twitch-management-6">/,
     "the Twitch Management UI must bypass the prior stylesheet cache key");
-  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261206-twitch-management-6" defer><\/script>/,
+  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261206-stream-control-1" defer><\/script>/,
     "the Twitch Management UI must bypass the prior Admin script cache key");
   assert.match(page, /id="providerTabs" class="provider-tabs" role="tablist" aria-label="Platformintegrációk"/);
   assert.match(ui, /setAttribute\("aria-selected", String\(selected\)\)/);

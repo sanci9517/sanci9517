@@ -1,7 +1,7 @@
 /** CB-03 durable scheduled worker. No timer execution in a browser. */
 import type { Env } from "../types/env";
 import { compileDraft } from "./chatbot-workspace";
-import { decideChatbotTimerRun, latestChatbotTimerOccurrence, nextChatbotTimerOccurrence, type ChatbotTimer, type ChatbotTimerRunContext, type ChatbotTimerRotationState } from "./chatbot-timers";
+import { decideChatbotTimerRun, latestChatbotTimerOccurrence, nextChatbotTimerOccurrence, resolveChatbotTimerMessage, type ChatbotTimer, type ChatbotTimerRunContext, type ChatbotTimerRotationState, type ChatbotTimerSendIntent } from "./chatbot-timers";
 import { broadcasterGrant, type SubscriptionRow } from "./chatbot-runtime";
 import { ensureValidTwitchBotConnection, getTwitchBotAppToken } from "./twitch-chatbot-oauth";
 import { hasTwitchChatbotGrant, sendTwitchChatbotMessage, type TwitchChatbotSendResult } from "./twitch-chatbot-sender";
@@ -141,7 +141,8 @@ function stateRotation(row: State): ChatbotTimerRotationState | null {
  * consumes the occurrence permanently, never reclaiming that same send.
  */
 async function claim(env: Env, row: State, timer: ChatbotTimer, scheduledAt: number, occurrenceKey: string, nextDueAt: number | null,
-  now: number, leaseToken: string, reason: string | null): Promise<{ claimed: boolean; reserved: boolean }> {
+  now: number, leaseToken: string, reason: string | null, intent: ChatbotTimerSendIntent | null): Promise<{ claimed: boolean; reserved: boolean }> {
+  if (reason === null && intent === null) reason = "unsupported-message-kind";
   const key = messageId(row, scheduledAt);
   const statements: D1PreparedStatement[] = [env.DB.prepare(`UPDATE chatbot_timer_state SET next_due_at=?,last_processed_at=?,lease_token=?,lease_until=?
     WHERE site_id=? AND timer_id=? AND revision=? AND next_due_at=? AND (last_processed_at IS NULL OR last_processed_at<?)
@@ -149,18 +150,29 @@ async function claim(env: Env, row: State, timer: ChatbotTimer, scheduledAt: num
     .bind(nextDueAt, scheduledAt, leaseToken, now + LEASE_MS, row.site_id, row.timer_id, row.revision, row.next_due_at, scheduledAt, now, ...readyArgs(row))];
   const owned = "EXISTS(SELECT 1 FROM chatbot_timer_state WHERE site_id=? AND timer_id=? AND lease_token=? AND last_processed_at=?)";
   const ownership = [row.site_id, row.timer_id, leaseToken, scheduledAt];
-  if (reason === null) {
+  // The timer occurrence key remains stable across revisions, while command
+  // references take their real command ID in the shared cooldown index.
+  // Match a precise timer prefix plus a numeric suffix (not another timer
+  // whose ID happens to contain this ID followed by a colon).
+  const timerPrefix = `timer:${row.timer_id}:`;
+  const commandCooldown = "EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND command_id=? AND created_at>?)";
+  const commandCooldownArgs = [row.site_id, intent?.commandId ?? null, now - (intent?.globalCooldownSeconds ?? 0) * 1000];
+  if (reason === null && intent !== null) {
     statements.push(env.DB.prepare(`INSERT INTO chatbot_outbox(site_id,message_id,revision,command_id,user_id,created_at,status)
       SELECT ?,?,?,?,?,?,'reserved' WHERE ${owned}
       AND NOT EXISTS(SELECT 1 FROM chatbot_timer_runs WHERE site_id=? AND timer_id=? AND occurrence_key=?)
       AND (SELECT count(*) FROM chatbot_outbox WHERE site_id=? AND created_at>=?)<?
       AND (SELECT count(*) FROM chatbot_outbox WHERE site_id=? AND created_at>=?)<?
-      AND NOT EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND command_id=? AND created_at>?)
+      AND NOT EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND created_at>?
+        AND (command_id=? OR (substr(message_id,1,length(?))=? AND length(message_id)>length(?)
+          AND substr(message_id,length(?)+1) NOT GLOB '*[^0-9]*')))
+      AND NOT ${commandCooldown}
       AND NOT EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND status='rate_limited' AND created_at>=?)
       AND NOT EXISTS(SELECT 1 FROM chatbot_rate_limits WHERE site_id=? AND until_at>?) ON CONFLICT DO NOTHING`)
-      .bind(row.site_id, key, row.revision, timerCommandId(row), row.bot_id, now, ...ownership,
+      .bind(row.site_id, key, row.revision, intent.commandId ?? timerCommandId(row), row.bot_id, now, ...ownership,
         row.site_id, row.timer_id, occurrenceKey, row.site_id, now - MINUTE, SITE_MINUTE_SENDS,
-        row.site_id, now - DAY, SITE_DAILY_SENDS, row.site_id, timerCommandId(row), now - timer.cooldownSeconds * 1000,
+        row.site_id, now - DAY, SITE_DAILY_SENDS, row.site_id, now - timer.cooldownSeconds * 1000,
+        timerCommandId(row), timerPrefix, timerPrefix, timerPrefix, timerPrefix, ...commandCooldownArgs,
         row.site_id, now - MINUTE, row.site_id, now));
   }
   // In the same transaction, inspect the exact reserved outbox key (rather
@@ -168,9 +180,9 @@ async function claim(env: Env, row: State, timer: ChatbotTimer, scheduledAt: num
   const reservedKey = "EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND message_id=? AND revision=? AND created_at=? AND status='reserved')";
   const reservation = [row.site_id, key, row.revision, now];
   statements.push(env.DB.prepare(`INSERT INTO chatbot_timer_runs(site_id,timer_id,occurrence_key,revision,scheduled_at,created_at,status,reason)
-    SELECT ?,?,?,?,?,?,${reason === null ? `CASE WHEN ${reservedKey} THEN 'reserved' ELSE 'skipped' END,CASE WHEN ${reservedKey} THEN NULL ELSE 'reservation-gate' END` : "'skipped',?"}
+    SELECT ?,?,?,?,?,?,${reason === null ? `CASE WHEN ${reservedKey} THEN 'reserved' ELSE 'skipped' END,CASE WHEN ${reservedKey} THEN NULL WHEN ${commandCooldown} THEN 'command-global-cooldown' ELSE 'reservation-gate' END` : "'skipped',?"}
     WHERE ${owned} ON CONFLICT DO NOTHING`)
-    .bind(row.site_id, row.timer_id, occurrenceKey, row.revision, scheduledAt, now, ...(reason === null ? [...reservation, ...reservation] : [reason]), ...ownership));
+    .bind(row.site_id, row.timer_id, occurrenceKey, row.revision, scheduledAt, now, ...(reason === null ? [...reservation, ...reservation, ...commandCooldownArgs] : [reason]), ...ownership));
   const result = await env.DB.batch(statements);
   const claimed = result[0].meta.changes === 1;
   const reserved = reason === null && claimed && result[1].meta.changes === 1 && result[2].meta.changes === 1;
@@ -212,7 +224,7 @@ async function processTimer(env: Env, row: State, ports: ChatbotTimerRuntimePort
   try { compiled = compileDraft(JSON.parse(row.active_json), { siteId: row.site_id, channelId: row.broadcaster_id, botUserId: row.bot_id }, row.revision); }
   catch { compiled = null; }
   const timer = compiled?.ok ? compiled.draft.timers.find(t => t.id === row.timer_id) : null;
-  if (!timer || !timer.enabled) { await advanceOnly(env, row, null, ports.now()); return "skipped"; }
+  if (!compiled?.ok || !timer || !timer.enabled) { await advanceOnly(env, row, null, ports.now()); return "skipped"; }
   const t = { ...timer, channelId: row.broadcaster_id };
   let now = ports.now();
   const latest = latestChatbotTimerOccurrence(t, now), nextDueAt = nextChatbotTimerOccurrence(t, now)?.scheduledAt ?? null;
@@ -238,11 +250,13 @@ async function processTimer(env: Env, row: State, ports: ChatbotTimerRuntimePort
     await advanceOnly(env, row, decision.nextDueAt, now); return "skipped";
   }
   const { scheduledAt, occurrenceKey } = decision.occurrence;
-  const reason = decision.decision === "skip" ? decision.reason : decision.message.kind !== "text" ? "unsupported-message-kind" : decision.message.value.startsWith("/") ? "unsupported-message-text" : null;
+  const resolution = decision.decision === "run" ? resolveChatbotTimerMessage(t, decision.message, compiled.commands) : null;
+  const intent = resolution?.ok ? resolution : null;
+  const reason = decision.decision === "skip" ? decision.reason : resolution && !resolution.ok ? resolution.reason : null;
   if (ports.now() >= deadline) return "skipped"; // leave next_due_at intact for a subsequent bounded cron
   const leaseToken = crypto.randomUUID();
-  const result = await claim(env, row, t, scheduledAt, occurrenceKey, decision.nextDueAt, now, leaseToken, reason);
-  if (!result.reserved || decision.decision !== "run") return "skipped";
+  const result = await claim(env, row, t, scheduledAt, occurrenceKey, decision.nextDueAt, now, leaseToken, reason, intent);
+  if (!result.reserved || decision.decision !== "run" || !intent) return "skipped";
   let status: RunStatus = "cancelled", finishReason: string | null = "authorization-or-config";
   let provider: TwitchChatbotSendResult | undefined;
   try {
@@ -268,7 +282,7 @@ async function processTimer(env: Env, row: State, ports: ChatbotTimerRuntimePort
     status = "uncertain"; finishReason = "provider-unconfirmed";
     // Exactly one call. Even a 429 conservatively consumes this occurrence;
     // subsequent scheduled messages respect the durable Retry-After gate.
-    provider = await ports.send({ clientId: env.TWITCH_CLIENT_ID, accessToken: token, broadcasterId: row.broadcaster_id, botId: row.bot_id, botScopes: bot.scopes, ...grant, message: decision.message.value });
+    provider = await ports.send({ clientId: env.TWITCH_CLIENT_ID, accessToken: token, broadcasterId: row.broadcaster_id, botId: row.bot_id, botScopes: bot.scopes, ...grant, message: intent.message });
     status = provider.status; finishReason = status === "sent" ? null : `provider-${status}`;
     return status === "sent" ? "sent" : "failed";
   } catch { return status === "uncertain" ? "failed" : "skipped"; }

@@ -251,6 +251,8 @@ EXACT_SOURCES['INT-011'] += ['src/core/chatbot-moderation-dispatch.ts','src/core
 EXACT_TESTS['INT-011'] += ['tests/chatbot-admin-advanced.test.js','tests/chatbot-moderation-dispatch.test.js','tests/chatbot-rewards.test.js','tests/chatbot-provider-events.test.js','tests/browser/admin-chatbot-flow.test.js']
 EXACT_SOURCES['INT-011'] += ['src/core/chatbot-ingress.ts', 'src/core/chatbot-viewer-rewards.ts', 'src/core/chatbot-health.ts', 'src/core/community-participation.ts', 'src/core/community-twitch-bridge.ts', 'src/routes/admin/community-participation.ts', 'public/admin-community.html', 'public/assets/admin-community.js', 'public/assets/sanci-v3/community-participation.js', 'public/admin-chatbot-enhancements.js', 'public/admin-chatbot-health.js', 'scripts/pending/0041_community_participation.sql', 'scripts/pending/0047_community_chatbot.sql', 'scripts/pending/0049_chatbot_overlay_alerts.sql', 'scripts/pending/0050_chatbot_chat_inbox.sql']
 EXACT_TESTS['INT-011'] += ['tests/chatbot-ingress.test.js', 'tests/chatbot-viewer-rewards.test.js', 'tests/chatbot-health.test.js', 'tests/browser/chatbot-overlay.test.js', 'tests/community-participation.test.js', 'tests/community-participation-worker.test.mjs', 'tests/browser/admin-community.test.js']
+EXACT_SOURCES['INT-011'] += ['public/admin-stream-workspace.css','scripts/pending/0051_chatbot_provider_redemptions.sql']
+EXACT_TESTS['INT-011'] += ['tests/twitch-extension-discovery-route.test.js']
 
 # 2026-12-05 Brand Studio partial source; existing capability IDs only.
 add_editor_scope(['EDT-039','EDT-040','EDT-034'],

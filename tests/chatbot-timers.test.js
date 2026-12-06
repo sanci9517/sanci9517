@@ -7,7 +7,10 @@ import {
   nextChatbotTimerOccurrence,
   decideChatbotTimerRun,
   selectChatbotTimerMessage,
+  resolveChatbotTimerMessage,
+  validateChatbotTimerRuntimeReferences,
 } from '../src/core/chatbot-timers.ts';
+import { compileChatbotConfig } from '../src/core/chatbot-commands.ts';
 
 const utc = Date.parse;
 const anchor = utc('2026-12-06T08:00:00Z');
@@ -33,6 +36,29 @@ const skip = (reason, override = {}, ctx = {}) => {
   assert.equal(d.reason, reason);
   return d;
 };
+
+test('INT-011 timer reference validation matches exact compiled IDs and revision/channel, not triggers or aliases', () => {
+  const commandId='x'.repeat(128);
+  const commands=compileChatbotConfig({siteId:'site-default',platform:'twitch',channelId:'12345',botUserId:'12346',
+    revision:1,enabled:true,prefix:'!',commands:[{id:commandId,trigger:'hello',aliases:['hi'],template:' Szia! ',globalCooldownSeconds:37}]});
+  assert.equal(commands.ok,true);
+  const ref = (value, changes={}) => timer({rotation:{mode:'sequential',items:[{id:'ref',kind:'command',value}]},...changes});
+  const valid=ref(commandId);
+  assert.deepEqual(validateChatbotTimerRuntimeReferences([valid],commands.config),{ok:true});
+  assert.deepEqual(resolveChatbotTimerMessage(valid,valid.rotation.items[0],commands.config),{ok:true,message:'Szia!',commandId,globalCooldownSeconds:37});
+  for(const name of ['hello','hi']) {
+    assert.deepEqual(validateChatbotTimerRuntimeReferences([ref(name)],commands.config),{ok:false,timerId:'my-timer',itemId:'ref',reason:'command-not-found'});
+  }
+  assert.deepEqual(validateChatbotTimerRuntimeReferences([ref(commandId,{revision:2})],commands.config),
+    {ok:false,timerId:'my-timer',itemId:'ref',reason:'command-config-mismatch'});
+  assert.deepEqual(validateChatbotTimerRuntimeReferences([ref(commandId,{channelId:'99999'})],commands.config),
+    {ok:false,timerId:'my-timer',itemId:'ref',reason:'command-config-mismatch'});
+  assert.deepEqual(validateChatbotTimerRuntimeReferences([ref('never', {enabled:false})],commands.config),{ok:true});
+  assert.deepEqual(validateChatbotTimerRuntimeReferences([timer({rotation:{mode:'sequential',items:[{id:'ref',kind:'action',value:'timeout'}]}})],commands.config),
+    {ok:false,timerId:'my-timer',itemId:'ref',reason:'unsupported-message-kind'});
+  assert.deepEqual(validateChatbotTimerRuntimeReferences([timer({rotation:{mode:'sequential',items:[{id:'ref',kind:'text',value:' /ban victim'}]}})],commands.config),
+    {ok:false,timerId:'my-timer',itemId:'ref',reason:'unsupported-message-text'});
+});
 
 test('CB-03 timer normalizer is strict, immutable, bounded, and roundtrippable', () => {
   const raw = config({ rotation: { mode: 'weighted', items: [{ id: 'a', kind: 'text', value: '  Szo\u0301!  ', weight: 4 }, { id: 'b', kind: 'command', value: 'welcome-v1' }, { id: 'c', kind: 'action', value: 'action-3' }] } });
