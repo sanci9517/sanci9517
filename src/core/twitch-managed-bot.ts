@@ -1,5 +1,6 @@
 /** 49.7.A — central SANCI bot grant preflight. No activation, subscription or token writes. */
 import type { Env } from "../types/env.ts";
+import { verifyConfiguredManagedBotCredential } from "./twitch-managed-bot-credentials.ts";
 import { decryptTwitchToken } from "./twitch-crypto.ts";
 import { TWITCH_BOT_SCOPES } from "./twitch-chatbot-oauth.ts";
 import { TWITCH_CHATBOT_CHANNEL_SCOPE } from "./twitch-chatbot-sender.ts";
@@ -127,13 +128,13 @@ export async function verifyManagedTwitchBotReadiness(env:TwitchManagedBotEnv,si
   const code=tenantCode(env,row,now);if(code!=="verification_required")return result(code);
   let tenantToken:string;
   try{if(row!.accessCiphertext!.length>4096||row!.accessIv!.length!==16)throw Error("INVALID_STORED_TOKEN");tenantToken=await decryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY!,row!.accessCiphertext!,row!.accessIv!);}catch{return result("tenant_grant_invalid");}
-  const operator=await verifyUserToken(env.TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN!,env.TWITCH_CLIENT_ID!,env.TWITCH_MANAGED_BOT_USER_ID!,TWITCH_BOT_SCOPES,fetcher);
-  if(operator!=="valid")return result(operator==="invalid"?"operator_grant_invalid":"provider_unavailable","live_provider");
+  const operator=await verifyConfiguredManagedBotCredential(env,fetcher,now);
+  if(operator.code!=="verified")return result(["provider_unavailable","provider_rate_limited"].includes(operator.code)?"provider_unavailable":"operator_grant_invalid","live_provider");
   const tenant=await verifyUserToken(tenantToken,env.TWITCH_CLIENT_ID!,row!.broadcasterId!,[TWITCH_CHATBOT_CHANNEL_SCOPE],fetcher);
   if(tenant!=="valid")return result(tenant==="invalid"?"tenant_grant_invalid":"provider_unavailable","live_provider");
   try{
     const current=await readTenant(env,siteId,true);
-    if(current?.connectionId!==row!.connectionId||current?.broadcasterId!==row!.broadcasterId||current?.accessCiphertext!==row!.accessCiphertext||current?.accessIv!==row!.accessIv||tenantCode(env,current,now)!=="verification_required")return result("connection_changed","live_provider");
+    if(current?.connectionId!==row!.connectionId||current?.broadcasterId!==row!.broadcasterId||current?.accessCiphertext!==row!.accessCiphertext||current?.accessIv!==row!.accessIv||current?.scopesJson!==row!.scopesJson||current?.expiresAt!==row!.expiresAt||tenantCode(env,current,now)!=="verification_required")return result("connection_changed","live_provider");
   }catch{return result("storage_unavailable","live_provider");}
   return result("grants_verified","live_provider");
 }

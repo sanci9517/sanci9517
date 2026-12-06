@@ -51,3 +51,11 @@
 .setup-private{border:1px solid #49425f;border-radius:12px;padding:14px;margin-top:12px;background:#191724}
 .setup-private>summary{cursor:pointer;font-weight:650;min-height:44px;display:list-item;padding:10px 0;box-sizing:border-box}
 .setup-private>summary:focus-visible{outline:2px solid #bca9ff;outline-offset:3px}
+
+/* Timer preset preview inherits the studio's common card and mobile controls. */
+.timer-library{margin:16px 0;padding:14px;border:1px solid #625488;border-radius:12px;background:#171523}
+.timer-library h3{margin:0 0 8px}.timer-library select{width:100%;min-height:44px}
+.timer-library .bot-actions{flex-wrap:wrap;margin:12px 0}.timer-library button{min-height:44px}
+.timer-preset-results ol{margin:0;padding-left:1.6rem;overflow-wrap:anywhere}
+.timer-preset-results li{padding:5px 0}.timer-preset-results li p{margin:4px 0}
+@media(max-width:640px){.timer-library{padding:10px}.timer-library .bot-actions button{width:100%;white-space:normal}}

@@ -120,7 +120,7 @@ export type ChatbotDecision =
 const ROLES = new Set<ChatbotRole>(["viewer", "owner", "moderator", "subscriber", "vip", "founder"]);
 const BADGE_ROLES = new Set<ChatbotRole>(["moderator", "subscriber", "vip", "founder"]);
 const KNOWN_VARIABLES = new Set([
-  "user.display_name", "channel.name", "args.text", "stream.game", "stream.uptime",
+  "user.display_name", "channel.name", "args.text", "stream.game", "stream.uptime", "stream.uptime_human",
   "site.url", "points.balance", "command.count", "schedule.next", "random.choice"
 ]);
 
@@ -210,7 +210,7 @@ export function chatbotTemplateVariableNames(template: string | null): ReadonlyS
 
 /** A deterministic, explicitly synthetic preview. Never pass these examples to live commands. */
 export function simulationChatbotVariables(liveStatus: ChatbotDecisionContext["liveStatus"]): ChatbotTemplateVariables {
-  return { "channel.name": "TesztCsatorna", "site.url": "https://example.test/", "command.count": 3,
+  return { "channel.name": "TesztCsatorna", "site.url": "https://example.test/", "command.count": 3, "schedule.next": "2030. 01. 05. 18:00 (Budapest) · Tesztadás",
     ...(liveStatus === "live" ? { "stream.game": "Tesztjáték", "stream.uptime": 5400 } : {}) };
 }
 
@@ -374,6 +374,12 @@ function templateValue(name: string, event: ChatbotCommandEvent, parsed: Chatbot
   // Only own properties of the trusted context variable dictionary can be
   // substituted. The template is never an object-path expression evaluator.
   const variables = ctx.variables;
+  if (name === "stream.uptime_human") {
+    const n = variables && Object.hasOwn(variables,"stream.uptime") ? variables["stream.uptime"] : undefined;
+    if (!intInRange(n,0,Number.MAX_SAFE_INTEGER)) return null;
+    const hours=Math.floor(n/3600), minutes=Math.floor((n%3600)/60), seconds=n%60;
+    return [hours?hours+" óra":"",minutes?minutes+" perc":"",seconds||!hours&&!minutes?seconds+" mp":""].filter(Boolean).join(" ");
+  }
   const value = variables && Object.hasOwn(variables, name) ? variables[name as ProvidedVariableName] : undefined;
   if (name === "command.count" || name === "stream.uptime") {
     return intInRange(value, 0, Number.MAX_SAFE_INTEGER) ? String(value) : null;

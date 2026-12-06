@@ -22,7 +22,7 @@ async function setup() {
   const env = {DB,TWITCH_CLIENT_ID:"client",TWITCH_CLIENT_SECRET:"secret",TWITCH_TOKEN_ENCRYPTION_KEY:key,TWITCH_CHATBOT_EVENTSUB_SECRET:"testsecretlong",TWITCH_MANAGED_BOT_ENABLED:"enabled",TWITCH_MANAGED_BOT_USER_ID:"200",TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN:operatorToken};
   return {db,env,reads};
 }
-const tokenPayload = token => ({client_id:"client",user_id:token===operatorToken?"200":"100",expires_in:3600,scopes:token===operatorToken?[...TWITCH_MANAGED_BOT_REQUIRED_OPERATOR_SCOPES]:["channel:bot"]});
+const tokenPayload = token => ({client_id:"client",login:token===operatorToken?"centralbot":"creator",user_id:token===operatorToken?"200":"100",expires_in:3600,scopes:token===operatorToken?[...TWITCH_MANAGED_BOT_REQUIRED_OPERATOR_SCOPES]:["channel:bot"]});
 function fakeProvider(callback = ({token})=>Response.json(tokenPayload(token))) {
   const calls=[];
   const fetcher=async(url,options)=>{
@@ -69,7 +69,7 @@ test("separately validates scoped operator and tenant grants with no writes or s
 });
 test("live validation enforces operator application, dedicated user, and all required scopes",async()=>{
   const {env}=await setup();
-  for(const override of [{user_id:"100"},{client_id:"different"},{scopes:["user:read:chat","user:write:chat"]},{expires_in:30}]){
+  for(const override of [{user_id:"100"},{client_id:"different"},{scopes:["user:read:chat","user:write:chat"]},{expires_in:30},{scopes:[...TWITCH_MANAGED_BOT_REQUIRED_OPERATOR_SCOPES,"channel:manage:broadcast"]}]){
     const {fetcher,calls}=fakeProvider(({token})=>Response.json({...tokenPayload(token),...override}));
     assert.equal((await verifyManagedTwitchBotReadiness(env,"tenant-a",fetcher,now)).code,"operator_grant_invalid");
     assert.deepEqual(calls,[operatorToken]);

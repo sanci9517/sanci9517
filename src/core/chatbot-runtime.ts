@@ -7,6 +7,7 @@ import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
 import {readChatbotPoints,prepareChatbotCommandSpend,refundChatbotPoints,awardChatbotActivity} from "./chatbot-loyalty";
 import {creatorLiveReader,type LiveReading} from "./creator-live";
 import {readChatbotStreamContext,isFreshChatbotStreamContext,type ChatbotStreamContext} from "./chatbot-stream-context";
+import {scheduleStartEpoch} from "../../public/editor-v2/core/schedule-time.js";
 import {resolveRequestSite} from "./site-domain";
 import type {Env} from "../types/env";
 export type SubscriptionRow={subscription_id:string|null;broadcaster_id:string;bot_id:string;callback:string;status:string;updated_at:number};
@@ -64,6 +65,24 @@ async function readCommandCount(env:Env,siteId:string,commandId:string,revision:
   return result&&Number.isSafeInteger(result.total)&&result.total>=0&&result.total<=COMMAND_COUNT_MAX?result.total:undefined;
  }catch{return;}
 }
+const scheduleDateFormat=new Intl.DateTimeFormat("hu-HU",{timeZone:"Europe/Budapest",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+/** Read only public schedule title/start, not notes or arbitrary links. A bounded
+ * candidate set is sorted by exact epoch (including Budapest wall-clock rows).
+ * Refuse a partial result rather than guessing which event comes first. */
+async function readNextTwitchSchedule(env:Env,siteId:string,now:number):Promise<string|undefined>{
+ try{
+  if(!Number.isSafeInteger(now)||now<0)return;
+  const cutoff=new Date(now-2*86400000).toISOString().slice(0,10);
+  const rows=await env.DB.prepare("SELECT id,title,starts_at FROM schedule_items WHERE site_id=? AND lower(trim(platform))='twitch' AND status='scheduled' AND substr(starts_at,1,10)>=? ORDER BY starts_at,id LIMIT 101").bind(siteId,cutoff).all<{id:string;title:string;starts_at:string}>();
+  if(!Array.isArray(rows.results)||rows.results.length>100)return;
+  const future=rows.results.map(row=>({row,epoch:scheduleStartEpoch(row.starts_at)})).filter((x):x is {row:{id:string;title:string;starts_at:string};epoch:number}=>x.epoch!==null&&x.epoch>now);
+  future.sort((a,b)=>a.epoch-b.epoch||String(a.row.id).localeCompare(String(b.row.id)));
+  if(!future.length)return "Nincs meghirdetett Twitch-adás.";
+  const {row,epoch}=future[0];
+  if(typeof row.title!=="string"||/[\u0000-\u001f\u007f-\u009f]/u.test(row.title)||!row.title.trim()||[...row.title].length>160)return;
+  return scheduleDateFormat.format(epoch)+" (Budapest) · "+row.title.trim().normalize("NFC");
+ }catch{return;}
+}
 /** Resolve only dependencies present in a compiled response, with the shared
  * bounded live reader and exact-scope stored evidence. No arbitrary URL fetch. */
 export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInboundEvent,sub:SubscriptionRow,command:ChatbotCommand,revision:number,options:{now?:()=>number;read?:typeof creatorLiveReader.read}={}){
@@ -72,18 +91,20 @@ export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInbound
  let liveStatus:ChatbotDecisionContext["liveStatus"]="unknown",liveEvidence:ChatbotStreamContext|undefined,sample:LiveReading|undefined;
  if(evt.verified!==true||evt.channelId!==sub.broadcaster_id||sub.status!=="enabled"||!command.enabled||!sub.subscription_id||
    (evt.sourceChannelId!=null&&evt.sourceChannelId!==evt.channelId)||evt.userId===sub.bot_id)return {variables,liveStatus,names};
- const requiresStream=command.availability!=="always"||names.has("stream.game")||names.has("stream.uptime");
+ const requiresUptime=names.has("stream.uptime")||names.has("stream.uptime_human");
+ const requiresStream=command.availability!=="always"||names.has("stream.game")||requiresUptime;
  if(requiresStream){
   liveEvidence=await readChatbotStreamContext(env,evt.siteId,sub.broadcaster_id,{now:clock,verifyCategory:true,read:async(...args)=>{sample=await read(...args);return sample;}});
   liveStatus=liveEvidence.liveState;
   if(liveStatus==="live"&&isFreshChatbotStreamContext(liveEvidence,clock())){
    if(names.has("stream.game")&&liveEvidence.gameName)variables["stream.game"]=liveEvidence.gameName;
-   if(names.has("stream.uptime")&&liveEvidence.startedAt){const seconds=Math.floor((clock()-Date.parse(liveEvidence.startedAt))/1000);if(Number.isSafeInteger(seconds)&&seconds>=0)variables["stream.uptime"]=seconds;}
+   if(requiresUptime&&liveEvidence.startedAt){const seconds=Math.floor((clock()-Date.parse(liveEvidence.startedAt))/1000);if(Number.isSafeInteger(seconds)&&seconds>=0)variables["stream.uptime"]=seconds;}
   }
  }
  if(names.has("channel.name")){const name=await readCommandChannelName(env,evt.siteId,sub.broadcaster_id,clock());if(name!==undefined)variables["channel.name"]=name;}
  if(names.has("site.url")){const url=await readCommandSiteUrl(env,evt.siteId,sub.callback);if(url!==undefined)variables["site.url"]=url;}
  if(names.has("command.count")){const count=await readCommandCount(env,evt.siteId,command.id,revision,clock());if(count!==undefined)variables["command.count"]=count;}
+ if(names.has("schedule.next")){const next=await readNextTwitchSchedule(env,evt.siteId,clock());if(next!==undefined)variables["schedule.next"]=next;}
  // Before sending, check live evidence again against newly arrived signed
  // events (not another Helix request) and URL/name evidence against D1.
  const stillValid=async()=>{
@@ -92,9 +113,10 @@ export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInbound
    const fresh=await readChatbotStreamContext(env,evt.siteId,sub.broadcaster_id,{now:clock,verifyCategory:true,read:async()=>sample!});
    if(fresh.liveState!==liveEvidence.liveState||!isFreshChatbotStreamContext(fresh,clock())||
      (names.has("stream.game")&&fresh.gameName!==liveEvidence.gameName)||
-     (names.has("stream.uptime")&&fresh.startedAt!==liveEvidence.startedAt))return false;
+     (requiresUptime&&fresh.startedAt!==liveEvidence.startedAt))return false;
   }
   if(names.has("channel.name")&&await readCommandChannelName(env,evt.siteId,sub.broadcaster_id,clock())!==variables["channel.name"])return false;
+  if(names.has("schedule.next")&&await readNextTwitchSchedule(env,evt.siteId,clock())!==variables["schedule.next"])return false;
   if(names.has("site.url")&&await readCommandSiteUrl(env,evt.siteId,sub.callback)!==variables["site.url"])return false;
   return true;
  };

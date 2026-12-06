@@ -14,6 +14,7 @@ function fixture(t,initialNow=fixed){
  db.exec(`CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);INSERT INTO sites VALUES('site-default','Sanci','active'),('other','Other','active');
  CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
  CREATE TABLE site_twitch_connections(site_id TEXT PRIMARY KEY,broadcaster_id TEXT,broadcaster_login TEXT,status TEXT,last_validated_at TEXT);
+ CREATE TABLE schedule_items(id TEXT,site_id TEXT,title TEXT,platform TEXT,starts_at TEXT,status TEXT);
  CREATE TABLE twitch_eventsub_events(site_id TEXT,broadcaster_id TEXT,event_type TEXT,event_json TEXT,occurred_at TEXT,received_at TEXT);`);
  db.exec(readFileSync(new URL('../scripts/pending/0043_chatbot_foundation.sql',import.meta.url),'utf8'));
  db.exec(readFileSync(new URL('../scripts/pending/0044_chatbot_automation.sql',import.meta.url),'utf8'));
@@ -23,7 +24,7 @@ function fixture(t,initialNow=fixed){
  db.prepare('INSERT INTO site_twitch_connections VALUES(?,?,?,?,?)').run('other','200','otheruser','connected',iso(initialNow-1000));
  db.prepare('INSERT INTO chatbot_subscriptions VALUES(?,?,?,?,?,?,?)').run(siteId,sub.subscription_id,sub.broadcaster_id,sub.bot_id,sub.callback,sub.status,initialNow);
  let statements=0;
- const env={SITE_HOST_BINDINGS:JSON.stringify({'example.test':siteId,'other.test':'other'}),DB:{prepare(sql){statements++;const s=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return s.get(...params)??null;},async run(){if(/RETURNING/i.test(sql)){const results=s.all(...params);return {results,meta:{changes:results.length}};}return {results:[],meta:{changes:Number(s.run(...params).changes)}};}};},async batch(stmts){db.exec('BEGIN');try{const results=[];for(const stmt of stmts)results.push(await stmt.run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}}}};
+ const env={SITE_HOST_BINDINGS:JSON.stringify({'example.test':siteId,'other.test':'other'}),DB:{prepare(sql){statements++;const s=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return s.get(...params)??null;},async all(){return {results:s.all(...params)};},async run(){if(/RETURNING/i.test(sql)){const results=s.all(...params);return {results,meta:{changes:results.length}};}return {results:[],meta:{changes:Number(s.run(...params).changes)}};}};},async batch(stmts){db.exec('BEGIN');try{const results=[];for(const stmt of stmts)results.push(await stmt.run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}}}};
  const evidence=(id,type,offset=-1000,category='9',target=siteId,broadcaster='100')=>db.prepare('INSERT INTO twitch_eventsub_events VALUES(?,?,?,?,?,?)').run(target,broadcaster,type,JSON.stringify({id,category_id:category}),iso(initialNow+offset),iso(initialNow+offset));
  const sent=(site,message,status,age,revision=1,id='hello',receipt=true)=>{const at=initialNow-age;db.prepare('INSERT INTO chatbot_outbox VALUES(?,?,?,?,?,?,?)').run(site,message,revision,id,'102',at,status);if(receipt)db.prepare('INSERT INTO chatbot_receipts VALUES(?,?,?,?,?)').run(site,message,'d'+message,'n'+message,at);};
  return {db,env,evidence,sent,statements:()=>statements};
@@ -83,4 +84,26 @@ test('actual reservation uses variable context, and explicit free points balance
  const disabled=compileDraft({...draft,loyalty:emptyDraft.loyalty},syntheticIdentity(siteId),2);assert.equal(disabled.ok,true);await saveDraft(f.env,siteId,1,disabled.draft);f.db.exec('UPDATE chatbot_configs SET active_revision=draft_revision,active_json=draft_json,paused=0');
  assert.equal(await handleChatbotCommand(f.env,{...evt,occurredAtMs:now,messageId:'disabled'},'delivery-disabled',sub),undefined);
  assert.equal(f.db.prepare('SELECT count(*) n FROM chatbot_outbox').get().n,1);
+});
+
+test('live human uptime uses same verified stream and invalidation fence',async t=>{
+ const f=fixture(t),c=config('{{stream.uptime_human}}');const ctx=await read(f,c);
+ assert.equal(evaluate(c,ctx).intent.message,'1 óra 30 perc');assert.equal(await ctx.stillValid(),true);
+ f.evidence('offline','stream.offline',-1000);assert.equal(await ctx.stillValid(),false);
+});
+test('next scheduled Twitch stream is site-scoped, time-zone aware and rechecked',async t=>{
+ const f=fixture(t),c=config('Következő: {{schedule.next}}');
+ const add=f.db.prepare('INSERT INTO schedule_items VALUES(?,?,?,?,?,?)');
+ add.run('foreign','other','SECRET','twitch','2026-12-06T09:10:00Z','scheduled');
+ add.run('past',siteId,'Past','twitch','2026-12-06T09:30','scheduled');
+ add.run('cancel',siteId,'Cancelled','twitch','2026-12-06T09:15:00Z','cancelled');
+ add.run('youtube',siteId,'YouTube','youtube','2026-12-06T09:20:00Z','scheduled');
+ add.run('later',siteId,'Later','twitch','2026-12-06T13:00:00Z','scheduled');
+ add.run('first',siteId,'Fortnite','Twitch','2026-12-06T11:00','scheduled');
+ const ctx=await read(f,c,{read:()=>assert.fail('schedule must not call Twitch')});
+ assert.match(evaluate(c,ctx).intent.message,/11:00.*Fortnite/);assert.equal(await ctx.stillValid(),true);
+ f.db.exec("UPDATE schedule_items SET status='cancelled' WHERE id='first'");
+ assert.equal(await ctx.stillValid(),false);assert.match(evaluate(c,await read(f,c)).intent.message,/Later/);
+ f.db.exec("UPDATE schedule_items SET status='cancelled' WHERE id='later'");
+ assert.match(evaluate(c,await read(f,c)).intent.message,/Nincs meghirdetett/);
 });

@@ -289,7 +289,7 @@
     twitchModuleNavigationController?.abort();
     twitchModuleNavigationController = new AbortController();
     const movable = new Map();
-    for (const selector of [".account", ".scopes", ".card-actions", ".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-chat-announcement", ".twitch-moderation", ".twitch-moderation-controls", ".twitch-blocked-terms", ".twitch-unban-requests", ".twitch-channel-roles", ".twitch-broadcast", ".twitch-commercial", ".twitch-ads", ".twitch-schedule", ".twitch-polls", ".twitch-predictions", ".twitch-channel-points", ".twitch-insights", ".twitch-eventsub", ".twitch-chat-extra-read", ".twitch-chat-extra-write", ".twitch-chat-assets", ".twitch-moderation-extra-read", ".twitch-moderation-extra-write", ".twitch-automod-review", ".twitch-discovery", ".twitch-account-extra-read", ".twitch-account-extra-write", ".twitch-channel-policy-read", ".twitch-channel-policy-write", ".twitch-guest-star-read", ".twitch-guest-star-write", ".twitch-user-extra-read", ".twitch-user-extra-write", ".twitch-whisper-write"]) {
+    for (const selector of [".account", ".scopes", ".card-actions", ".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-chat-announcement", ".twitch-moderation", ".twitch-moderation-controls", ".twitch-blocked-terms", ".twitch-unban-requests", ".twitch-channel-roles", ".twitch-broadcast", ".twitch-commercial", ".twitch-ads", ".twitch-schedule", ".twitch-polls", ".twitch-predictions", ".twitch-channel-points", ".twitch-audience", ".twitch-insights", ".twitch-eventsub", ".twitch-chat-extra-read", ".twitch-chat-extra-write", ".twitch-chat-assets", ".twitch-moderation-extra-read", ".twitch-moderation-extra-write", ".twitch-automod-review", ".twitch-discovery", ".twitch-account-extra-read", ".twitch-account-extra-write", ".twitch-channel-policy-read", ".twitch-channel-policy-write", ".twitch-guest-star-read", ".twitch-guest-star-write", ".twitch-user-extra-read", ".twitch-user-extra-write", ".twitch-whisper-write"]) {
       const node = card.querySelector(selector);
       if (node) movable.set(selector, node);
     }
@@ -304,7 +304,7 @@
       { id: "content", label: "Tartalmak és analitika", title: "VOD-ok, klipek és csatornastatisztikák", selectors: [".twitch-insights", ".twitch-discovery", ".twitch-account-extra-read"] },
       { id: "chat", label: "Chat és chatbot", title: "Chat és chatbot", selectors: [".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-chat-announcement", ".twitch-chat-extra-read", ".twitch-chat-extra-write", ".twitch-chat-assets", ".twitch-whisper-write"], description: "A chatlista nem bizonyít nézést vagy nézési időt. A kézi Twitch-műveletek és a külön botfiók automatizációi külön jogosultságokat használnak. A bot parancsai és időzítői a Chatbot munkaterületen szerkeszthetők." },
       { id: "moderation", label: "Moderáció", title: "Moderációs központ", selectors: [".twitch-moderation", ".twitch-moderation-controls", ".twitch-blocked-terms", ".twitch-unban-requests", ".twitch-channel-roles", ".twitch-moderation-extra-read", ".twitch-moderation-extra-write", ".twitch-automod-review"], description: "A tiltások, AutoMod, Shield Mode, figyelmeztetések, tiltott kifejezések, feloldási kérelmek és csatornaszerepkörök közvetlenül a Twitchre hatnak. Minden módosításhoz célzott scope és megerősítés kell; bizonytalan eredménynél frissíts, ne ismételd meg." },
-      { id: "community", label: "Közösség és pontok", title: "Közösség és jutalmak", selectors: [".twitch-channel-points"], description: "A látható jutalmak a Twitch natív Channel Points rendszeréhez tartoznak. A saját SANCI hűségpontok és jutalombolt a Chatbot munkaterületen kezelhetők; a két egyenleg nem keverhető." },
+      { id: "community", label: "Közösség és pontok", title: "Közösség és jutalmak", selectors: [".twitch-audience", ".twitch-channel-points"], description: "A látható jutalmak a Twitch natív Channel Points rendszeréhez tartoznak. A saját SANCI hűségpontok és jutalombolt a Chatbot munkaterületen kezelhetők; a két egyenleg nem keverhető." },
       { id: "interactions", label: "Interakciók", title: "Szavazások és előrejelzések", selectors: [".twitch-polls", ".twitch-predictions"] },
       { id: "games", label: "Játéktér és sorsolások", title: "Játéktér és nyereményjátékok", description: "A SANCI közösségi játéktér, jelentkezés, várólista és nyereményjáték külön kezelőfelületen érhető el. Csatornafeltétel csak igazolható jogosultsággal alkalmazható." },
       { id: "schedule", label: "Menetrend", title: "Twitch-menetrend", selectors: [".twitch-schedule"] },
@@ -1277,7 +1277,65 @@
       finally { pending = false; sync(); }
     }); renderFields();
   }
+  function renderTwitchAudience(card, granted) {
+    const section = element("section", "twitch-audience twitch-extra-tools");
+    section.append(element("h3", "", "Követők és feliratkozók"), element("p", "card-help", "A kapcsolt csatorna Twitch-közönsége, csak adminisztrátori használatra. Az adatok aktuális Twitch-lekérdezésből érkeznek, itt nincs automatikus mentés vagy export."));
+    const form = element("form", "extra-twitch-form");
+    const kindLabel = element("label", "", "Közönség típusa");
+    const kind = element("select");
+    const choices = {followers:{label:"Követők",scope:"moderator:read:followers"},subscribers:{label:"Feliratkozók",scope:"channel:read:subscriptions"}};
+    for (const [value, choice] of Object.entries(choices)) { const option = element("option", "", choice.label); option.value = value; kind.append(option); }
+    kindLabel.append(kind);
+    const viewerLabel = element("label", "", "Twitch felhasználó ID (opcionális)");
+    const viewer = element("input"); viewer.type = "text"; viewer.inputMode = "numeric"; viewer.pattern = "[0-9]{1,32}"; viewer.maxLength = 32; viewer.placeholder = "Üresen a teljes lista"; viewerLabel.append(viewer);
+    const read = element("button", "action primary", "Közönség betöltése"); read.type = "submit";
+    const more = element("button", "action", "Következő oldal"); more.type = "button"; more.hidden = true;
+    const state = element("p", "card-help", "Válassz listát, majd töltsd be."); state.setAttribute("role", "status"); state.setAttribute("aria-live", "polite");
+    const summary = element("div", "extra-twitch-results");
+    const records = element("div", "extra-twitch-results");
+    const link = element("a", "action", "Twitch-jogosultságok kezelése"); link.href = "/admin/integrations?provider=twitch&permission=insights#twitch-permission-title";
+    form.append(kindLabel, viewerLabel, read, more); section.append(form, link, state, summary, records); card.append(section);
+    let busy = false, cursor = null, lastKind = "", lastQuery = "", page = 1;
+    const allowed = () => granted.includes(choices[kind.value].scope);
+    function sync() {
+      kind.disabled = busy; viewer.disabled = busy; read.disabled = busy || !allowed(); more.disabled = busy || !allowed();
+      if (!allowed()) state.textContent = "Ehhez a listához külön Twitch-engedély kell: " + choices[kind.value].scope;
+      link.hidden = allowed();
+    }
+    function clear() { cursor = null; more.hidden = true; summary.replaceChildren(); records.replaceChildren(); page = 1; state.textContent = "Lekérdezésre vár."; sync(); }
+    async function load(next) {
+      if (busy || !allowed() || !viewer.checkValidity()) return;
+      const selectedKind = kind.value, query = viewer.value.trim();
+      if (next && (!cursor || lastKind !== selectedKind || lastQuery !== query)) return;
+      busy = true; sync(); state.textContent = "Közönségadatok betöltése…"; records.replaceChildren(); summary.replaceChildren();
+      try {
+        const data = await extraApi("audience", selectedKind, query, next ? cursor : null);
+        const items = Array.isArray(data?.items) ? data.items : [];
+        if (typeof data?.total === "number") summary.append(element("strong", "", choices[selectedKind].label + " összesen: " + data.total.toLocaleString("hu-HU")));
+        if (typeof data?.points === "number") summary.append(element("p", "card-help", "Feliratkozói pontok: " + data.points.toLocaleString("hu-HU")));
+        for (const item of items) {
+          const row = element("article", "extra-twitch-record");
+          row.append(element("strong", "", item.userName), element("p", "card-help", "@" + item.userLogin + " · Twitch ID: " + item.userId));
+          if (selectedKind === "followers") {
+            const followed = new Date(item.followedAt);
+            if (Number.isFinite(followed.valueOf())) row.append(element("p", "card-help", "Követi a csatornát: " + new Intl.DateTimeFormat("hu-HU",{dateStyle:"medium",timeStyle:"short"}).format(followed)));
+          } else row.append(element("p", "card-help", item.tier + ". szint · " + (item.isGift ? "Ajándék feliratkozás" : "Nem ajándék feliratkozás")));
+          records.append(row);
+        }
+        page = next ? page + 1 : 1; lastKind = selectedKind; lastQuery = query;
+        cursor = typeof data?.nextCursor === "string" && data.nextCursor && !query ? data.nextCursor : null; more.hidden = !cursor;
+        state.textContent = query ? (items.length ? "A megadott felhasználó megtalálható a listában." : "A megadott felhasználó nem található a listában.") : items.length ? page + ". oldal · " + items.length + " találat." : cursor ? "Ez az oldal üres; további találatok még lehetségesek." : "Ezen az oldalon nincs további találat.";
+      } catch (cause) { cursor = null; more.hidden = true; state.textContent = extraError(cause); }
+      finally { busy = false; sync(); }
+    }
+    kind.addEventListener("change", () => { viewer.value = ""; clear(); }); viewer.addEventListener("input", clear);
+    form.addEventListener("submit", event => { event.preventDefault(); void load(false); });
+    more.addEventListener("click", () => { void load(true); });
+    if (!granted.includes(choices.followers.scope) && granted.includes(choices.subscribers.scope)) kind.value = "subscribers";
+    sync();
+  }
   function renderTwitchExtraTools(card, granted) {
+    renderTwitchAudience(card, granted);
     const readablePins = ["moderator:read:chat_messages","moderator:manage:chat_messages"];
     const message = {key:"messageId",label:"Twitch üzenetazonosító"};
     const duration = {key:"durationSeconds",label:"Rögzítés időtartama (mp; üres = adás végéig)",number:true,min:30,max:1800,optional:true};
