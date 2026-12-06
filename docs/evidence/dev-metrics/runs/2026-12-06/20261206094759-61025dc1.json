@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261206094759-61025dc1",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-06T09:47:59.515Z",
+  "finished_at": "2026-12-06T10:07:03.792Z",
+  "wall_seconds": 1144,
+  "paused_seconds": 0,
+  "measured_seconds": 1144,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Stream Control Twitch/chatbot UI, timers, native redemption events, community replies + OBS, extension metadata; release tested and deployed; INT-011 remains OPEN",
+  "evidence": [
+    "docs/evidence/stream-control-release-2026-12-06.json"
+  ],
+  "checks": "253 focused, 14 Chromium, 276 integration, 72 production smoke, build PASS",
+  "started_revision": "384400b72381818d0027c0b22a3351623fb64e7b",
+  "finished_revision": "173d1f2b6738d0f1173031bf60ae5b5a5cec7dd0",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
