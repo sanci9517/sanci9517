@@ -53,3 +53,14 @@
 #chatbot-flow-editor #cb-flow-inspector-title:focus{outline:none;text-decoration:underline;text-underline-offset:.3rem}
 @media(max-width:1020px){#chatbot-flow-editor .cb-flow-workspace{grid-template-columns:1fr}#chatbot-flow-editor .cb-flow-graph{gap:1.5rem}}
 @media(max-width:560px){#chatbot-flow-editor .cb-flow-stage,#chatbot-flow-editor .cb-flow-inspector{padding:.75rem}#chatbot-flow-editor .cb-flow-toolbar,#chatbot-flow-editor .cb-flow-selection,#chatbot-flow-editor .cb-flow-connect-controls,#chatbot-flow-editor .cb-flow-delete-row{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch}#chatbot-flow-editor .cb-flow-layer{grid-template-columns:minmax(0,1fr)}#chatbot-flow-editor .cb-flow-wires{display:none}#chatbot-flow-editor .cb-flow-connection{display:grid;grid-template-columns:minmax(0,1fr)}#chatbot-flow-editor .cb-flow-config{grid-template-columns:1fr;gap:.5rem}}
+
+/* Explicit, draft-only automation quick-start cards. */
+#chatbot-flow-editor .cb-flow-quick{padding:1rem;margin:1rem 0;border:1px solid #625488;border-radius:.75rem;background:#171523;min-width:0}
+#chatbot-flow-editor .cb-flow-quick h3{margin:0 0 .5rem}
+#chatbot-flow-editor .cb-flow-quick-fields{display:grid;gap:.75rem;min-width:0}
+#chatbot-flow-editor .cb-flow-quick .cb-flow-toolbar{margin:.75rem 0;flex-wrap:wrap}
+#chatbot-flow-editor .cb-flow-quick button{min-height:44px}
+#chatbot-flow-editor .cb-flow-quick-results ol{padding-left:1.55rem;overflow-wrap:anywhere}
+#chatbot-flow-editor .cb-flow-quick-results li{padding:.25rem 0}
+@media(max-width:560px){#chatbot-flow-editor .cb-flow-quick{padding:.65rem}#chatbot-flow-editor .cb-flow-quick button{width:100%;white-space:normal}}
+#managed-operator-panel[hidden],#managed-operator-panel [hidden]{display:none!important}

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url));
-test('0054 and 0055 stay exact hash-pinned review-only and absent from applied/automatic chains',()=>{
+test('0054, 0055 and 0056 stay exact hash-pinned review-only and absent from applied/automatic chains',()=>{
  const review=JSON.parse(read('scripts/d1/review-only-candidates.json')),manual=JSON.parse(read('scripts/d1/manual-migrations.json'));
- const names=['0054_twitch_managed_bot_registration.sql','0055_twitch_managed_bot_operator_grant.sql'];
+ const names=['0054_twitch_managed_bot_registration.sql','0055_twitch_managed_bot_operator_grant.sql','0056_twitch_managed_bot_operator_oauth.sql'];
  assert.deepEqual(review.map(x=>x.name),names);
  for(const entry of review){
   assert.equal(entry.path,'scripts/pending/'+entry.name);

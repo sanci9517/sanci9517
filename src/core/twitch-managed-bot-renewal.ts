@@ -79,6 +79,76 @@ async function open(c:Configuration,row:ManagedBotGrantRow):Promise<Tokens>{
   if(!importedTokensValid(payload)||payload.verifiedAt!==row.verifiedAt||payload.expiresAt!==row.expiresAt||payload.nextValidationDueAt!==row.nextValidationDueAt)throw Error("INVALID_MANAGED_BOT_GRANT");
   return payload;
 }
+export type ManagedBotStoredCredentialCode = "configuration_invalid"|"missing_grant"|"credential_invalid"|"operator_recovery_required"|"validation_due"|"storage_unavailable"|"grant_changed"|"verification_required"|"provider_unavailable"|"verified";
+type ReadOnlyGrantStore = Pick<ManagedBotGrantStore,"read">;
+type CurrentFence = () => Promise<"current"|"changed"|"unavailable">;
+export type ManagedBotStoredCredentialReport = Readonly<{
+  code:ManagedBotStoredCredentialCode;active:false;liveProvider:boolean;
+  // Server-only closure captures the original encrypted row. No token, row,
+  // ciphertext or reusable authorization proof is returned to the caller.
+  checkCurrent?:CurrentFence;
+}>;
+const storedReport=(code:ManagedBotStoredCredentialCode,liveProvider=false,checkCurrent?:CurrentFence):ManagedBotStoredCredentialReport=>
+  Object.freeze({code,active:false,liveProvider,...(checkCurrent?{checkCurrent}:{})});
+type StoredCredential = {row:ManagedBotGrantRow;tokens:Tokens};
+type StoredRead = {code:"verification_required";credential:StoredCredential} | {code:Exclude<ManagedBotStoredCredentialCode,"verification_required"|"verified"|"provider_unavailable"|"grant_changed">};
+function freshStoredRow(row:ManagedBotGrantRow,now:number):boolean {
+  return row.status==="ready"&&now>=row.verifiedAt&&now<row.nextValidationDueAt&&row.expiresAt>now+60000;
+}
+async function readStored(c:Configuration,store:ReadOnlyGrantStore,now:number):Promise<StoredRead>{
+  let row:ManagedBotGrantRow|null;
+  try{row=await store.read();}catch{return {code:"storage_unavailable"};}
+  if(!row)return {code:"missing_grant"};
+  if(!isManagedBotGrantRow(row)||row.clientId!==c.clientId||row.botUserId!==c.botId)return {code:"credential_invalid"};
+  if(row.status!=="ready")return {code:"operator_recovery_required"};
+  if(!freshStoredRow(row,now))return {code:"validation_due"};
+  // Copy before asynchronous work; storage callers must not be able to
+  // mutate the captured original object in-place across the provider GET.
+  row=Object.freeze({...row});
+  try{return {code:"verification_required",credential:{row,tokens:await open(c,row)}};}
+  catch{return {code:"credential_invalid"};}
+}
+function sameGrant(a:ManagedBotGrantRow,b:ManagedBotGrantRow):boolean{
+  return a.generation===b.generation&&a.revision===b.revision&&a.status===b.status&&
+    a.clientId===b.clientId&&a.botUserId===b.botUserId&&a.verifiedAt===b.verifiedAt&&
+    a.expiresAt===b.expiresAt&&a.nextValidationDueAt===b.nextValidationDueAt&&a.ciphertext===b.ciphertext&&a.iv===b.iv;
+}
+/** Read-only snapshot for an explicitly selected operator grant store. It
+ * verifies bound encryption and the persisted hourly deadline; it never
+ * silently falls back to environment access tokens or resets that deadline.
+ */
+export async function inspectStoredManagedBotGrant(env:ManagedBotRenewalEnv,store:ReadOnlyGrantStore,now=Date.now()):Promise<ManagedBotStoredCredentialReport>{
+  const c=config(env);
+  if(!c||!clock(now))return storedReport("configuration_invalid");
+  const read=await readStored(c,store,now);
+  return storedReport(read.code);
+}
+/** Live stored credential preflight. GET only, no writes or token refresh.
+ * A stale persisted deadline requires operator maintenance; a live GET
+ * cannot extend a durable deadline without committing a verified update.
+ * The current-row closure also checks after subsequent tenant verification,
+ * but must never authorize a later write or replace atomic CAS fencing.
+ */
+export async function verifyStoredManagedBotGrant(env:ManagedBotRenewalEnv,store:ReadOnlyGrantStore,fetcher:typeof fetch=fetch,now=Date.now()):Promise<ManagedBotStoredCredentialReport>{
+  const started=Date.now(), c=config(env);
+  if(!c||!clock(now))return storedReport("configuration_invalid");
+  const read=await readStored(c,store,now);
+  if(read.code!=="verification_required")return storedReport(read.code);
+  const {row,tokens}=read.credential;
+  const live=await verifyConfiguredManagedBotCredential({TWITCH_CLIENT_ID:c.clientId,TWITCH_MANAGED_BOT_USER_ID:c.botId,TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN:tokens.accessToken},fetcher,now);
+  if(live.code!=="verified"||live.expiresAt===null)return storedReport(live.code==="provider_unavailable"||live.code==="provider_rate_limited"?"provider_unavailable":"credential_invalid",true);
+  const checkCurrent:CurrentFence=async()=>{
+    try{
+      const latest=await store.read();
+      const elapsed=Math.max(0,Date.now()-started);
+      const effectiveNow=now+elapsed;
+      return latest&&isManagedBotGrantRow(latest)&&sameGrant(row,latest)&&freshStoredRow(latest,effectiveNow)&&live.expiresAt!>effectiveNow+60000?"current":"changed";
+    }catch{return "unavailable";}
+  };
+  const stillCurrent=await checkCurrent();
+  if(stillCurrent!=="current")return storedReport(stillCurrent==="unavailable"?"storage_unavailable":"grant_changed",true);
+  return storedReport("verified",true,checkCurrent);
+}
 export type ManagedBotPreparedGrant = {code:"prepared";row:ManagedBotGrantRow} | {code:"configuration_invalid"|"credential_invalid"|"storage_unavailable"|ManagedBotCredentialCode;row?:never};
 /** Prepare an encrypted first-generation grant from a trusted operator OAuth
  * result. Access token is independently validated; opaque refresh token pair

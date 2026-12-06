@@ -1,3 +1,4 @@
+import {assertPrivateTwitchBotAllowed} from "../../core/twitch-managed-bot-private-fence.ts";
 import {verifyTwitchChatbotEventSub,projectTwitchChatbotEventSub} from "../../core/twitch-chatbot-eventsub";
 import {readSubscription,handleChatbotCommand} from "../../core/chatbot-runtime";
 import {exchangeTwitchBotAuthorizationCode,TWITCH_BOT_OAUTH_CALLBACK_PATH} from "../../core/twitch-chatbot-oauth";
@@ -43,6 +44,7 @@ export async function twitchChatbotWebhook(request:Request,env:Env,siteId:string
  const secret=env.TWITCH_CHATBOT_EVENTSUB_SECRET||env.TWITCH_EVENTSUB_SECRET;if(!secret)return new Response(null,{status:503});
  let verified;try{verified=await verifyTwitchChatbotEventSub(request,secret);}catch{return new Response(null,{status:403});}
  try{
+  try{await assertPrivateTwitchBotAllowed(env,siteId);}catch(err){return new Response(null,{status:err instanceof Error&&err.message==="TWITCH_BOT_MANAGED_BINDING_EXISTS"?403:503});}
   const sub=await readSubscription(env,siteId);if(!sub)return new Response(null,{status:403});
   const pending=sub.status==="registering"&&Date.now()-sub.updated_at<120000;
   const subscriptionId=sub.subscription_id??(pending&&verified.kind==="challenge"?verified.subscriptionId:"");

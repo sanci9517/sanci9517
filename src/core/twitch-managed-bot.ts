@@ -1,6 +1,9 @@
 /** 49.7.A — central SANCI bot grant preflight. No activation, subscription or token writes. */
 import type { Env } from "../types/env.ts";
 import { verifyConfiguredManagedBotCredential } from "./twitch-managed-bot-credentials.ts";
+import { inspectStoredManagedBotGrant, verifyStoredManagedBotGrant } from "./twitch-managed-bot-renewal.ts";
+import type { ManagedBotStoredCredentialReport } from "./twitch-managed-bot-renewal.ts";
+import { createManagedBotOperatorGrantStore } from "./twitch-managed-bot-operator-store.ts";
 import { decryptTwitchToken } from "./twitch-crypto.ts";
 import { TWITCH_BOT_SCOPES } from "./twitch-chatbot-oauth.ts";
 import { TWITCH_CHATBOT_CHANNEL_SCOPE } from "./twitch-chatbot-sender.ts";
@@ -12,6 +15,9 @@ export type TwitchManagedBotEnv = Pick<Env, "DB" | "TWITCH_CLIENT_ID" | "TWITCH_
   TWITCH_MANAGED_BOT_ENABLED?: string;
   TWITCH_MANAGED_BOT_USER_ID?: string;
   TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN?: string;
+  TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE?: string;
+  TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY?: string;
+  TWITCH_MANAGED_BOT_SCHEMA_READY?: string;
 };
 export const TWITCH_MANAGED_BOT_REQUIRED_OPERATOR_SCOPES = TWITCH_BOT_SCOPES;
 export const TWITCH_MANAGED_BOT_REQUIRED_CHANNEL_SCOPE = TWITCH_CHATBOT_CHANNEL_SCOPE;
@@ -41,9 +47,13 @@ export type ManagedTwitchBotReadiness = Readonly<{
   requiredOperatorScopes: readonly string[];
 }>;
 const result = (code: ManagedTwitchBotReadinessCode, verification: ManagedTwitchBotReadiness["verification"] = "not_checked"): ManagedTwitchBotReadiness => Object.freeze({mode:"managed",code,active:false,verification,requiredChannelScope:TWITCH_CHATBOT_CHANNEL_SCOPE,requiredOperatorScopes:Object.freeze([...TWITCH_BOT_SCOPES])});
+function storedCredentialSource(env:TwitchManagedBotEnv): boolean {return env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE==="d1";}
 function configured(env:TwitchManagedBotEnv): boolean {
+  const source=env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE;
+  if(source!==undefined&&source!=="env"&&source!=="d1")return false;
+  const credentialConfigured=storedCredentialSource(env)?env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled"&&typeof env.TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY==="string"&&env.TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY.length>=32&&env.TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY.length<=2048:typeof env.TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN==="string"&&SECRET.test(env.TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN);
   return typeof env.TWITCH_MANAGED_BOT_USER_ID === "string" && ID.test(env.TWITCH_MANAGED_BOT_USER_ID) &&
-    typeof env.TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN === "string" && SECRET.test(env.TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN) &&
+    credentialConfigured &&
     typeof env.TWITCH_CLIENT_ID === "string" && CLIENT.test(env.TWITCH_CLIENT_ID) &&
     typeof env.TWITCH_CLIENT_SECRET === "string" && SECRET.test(env.TWITCH_CLIENT_SECRET) &&
     typeof env.TWITCH_TOKEN_ENCRYPTION_KEY === "string" && env.TWITCH_TOKEN_ENCRYPTION_KEY.length > 0 &&
@@ -86,11 +96,26 @@ function tenantCode(env:TwitchManagedBotEnv, row:TenantRecord|null, now:number):
   if (!Number.isFinite(expiresAt(row.expiresAt)) || expiresAt(row.expiresAt)<=now+MIN_VALID_SECONDS*1000 || !row.accessCiphertext || !row.accessIv) return "tenant_token_expired";
   return "verification_required";
 }
+function storedOperatorCode(r:ManagedBotStoredCredentialReport):ManagedTwitchBotReadinessCode {
+  switch(r.code){
+    case "configuration_invalid":case "missing_grant":return "operator_unconfigured";
+    case "storage_unavailable":return "storage_unavailable";
+    case "provider_unavailable":return "provider_unavailable";
+    case "grant_changed":return "connection_changed";
+    case "verification_required":return "verification_required";
+    default:return "operator_grant_invalid";
+  }
+}
 export async function readManagedTwitchBotReadiness(env:TwitchManagedBotEnv, siteId:string, now=Date.now()):Promise<ManagedTwitchBotReadiness> {
   if(env.TWITCH_MANAGED_BOT_ENABLED!=="enabled") return result("disabled");
   if(!configured(env)) return result("operator_unconfigured");
   if(!Number.isFinite(now)) return result("storage_unavailable");
-  try{return result(tenantCode(env,await readTenant(env,siteId),now));}catch{return result("storage_unavailable");}
+  try{
+    const code=tenantCode(env,await readTenant(env,siteId),now);
+    if(code!=="verification_required"||!storedCredentialSource(env))return result(code);
+    const operator=await inspectStoredManagedBotGrant(env,createManagedBotOperatorGrantStore(env.DB),now);
+    return result(storedOperatorCode(operator));
+  }catch{return result("storage_unavailable");}
 }
 async function boundedJSON(response:Response):Promise<unknown> {
   const declared=response.headers.get("content-length");
@@ -128,13 +153,23 @@ export async function verifyManagedTwitchBotReadiness(env:TwitchManagedBotEnv,si
   const code=tenantCode(env,row,now);if(code!=="verification_required")return result(code);
   let tenantToken:string;
   try{if(row!.accessCiphertext!.length>4096||row!.accessIv!.length!==16)throw Error("INVALID_STORED_TOKEN");tenantToken=await decryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY!,row!.accessCiphertext!,row!.accessIv!);}catch{return result("tenant_grant_invalid");}
-  const operator=await verifyConfiguredManagedBotCredential(env,fetcher,now);
-  if(operator.code!=="verified")return result(["provider_unavailable","provider_rate_limited"].includes(operator.code)?"provider_unavailable":"operator_grant_invalid","live_provider");
+  let storedOperator:ManagedBotStoredCredentialReport|undefined;
+  if(storedCredentialSource(env)){
+    storedOperator=await verifyStoredManagedBotGrant(env,createManagedBotOperatorGrantStore(env.DB),fetcher,now);
+    if(storedOperator.code!=="verified")return result(storedOperatorCode(storedOperator),storedOperator.liveProvider?"live_provider":"not_checked");
+  }else{
+    const operator=await verifyConfiguredManagedBotCredential(env,fetcher,now);
+    if(operator.code!=="verified")return result(["provider_unavailable","provider_rate_limited"].includes(operator.code)?"provider_unavailable":"operator_grant_invalid","live_provider");
+  }
   const tenant=await verifyUserToken(tenantToken,env.TWITCH_CLIENT_ID!,row!.broadcasterId!,[TWITCH_CHATBOT_CHANNEL_SCOPE],fetcher);
   if(tenant!=="valid")return result(tenant==="invalid"?"tenant_grant_invalid":"provider_unavailable","live_provider");
   try{
     const current=await readTenant(env,siteId,true);
     if(current?.connectionId!==row!.connectionId||current?.broadcasterId!==row!.broadcasterId||current?.accessCiphertext!==row!.accessCiphertext||current?.accessIv!==row!.accessIv||current?.scopesJson!==row!.scopesJson||current?.expiresAt!==row!.expiresAt||tenantCode(env,current,now)!=="verification_required")return result("connection_changed","live_provider");
   }catch{return result("storage_unavailable","live_provider");}
+  if(storedOperator){
+    const current=await storedOperator.checkCurrent?.();
+    if(current!=="current")return result(current==="unavailable"?"storage_unavailable":"connection_changed","live_provider");
+  }
   return result("grants_verified","live_provider");
 }

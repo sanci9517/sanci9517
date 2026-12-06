@@ -1,3 +1,4 @@
+import {assertPrivateTwitchBotAllowed,privateTwitchBotFence} from "../../core/twitch-managed-bot-private-fence.ts";
 import {readManagedTwitchBotReadiness,verifyManagedTwitchBotReadiness} from "../../core/twitch-managed-bot.ts";
 import {validateChatbotTimerRuntimeReferences} from "../../core/chatbot-timers";
 import {readChatbotHealth} from "../../core/chatbot-health";
@@ -39,13 +40,15 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    const moderationScopes=TWITCH_BOT_MODERATION_SCOPES.filter(scope=>Array.isArray(botScopes)&&botScopes.includes(scope));
    const safeBot=bot?{bot_user_id:bot.bot_user_id,bot_login:bot.bot_login,channel_id:bot.channel_id,status:bot.status,last_validated_at:bot.last_validated_at}:null;
    const subscription=await env.DB.prepare("SELECT status,updated_at FROM chatbot_subscriptions WHERE site_id=?").bind(siteId).first();
-   const connectionAvailable=Boolean(env.TWITCH_CLIENT_ID&&env.TWITCH_CLIENT_SECRET&&env.TWITCH_TOKEN_ENCRYPTION_KEY&&(env.TWITCH_CHATBOT_EVENTSUB_SECRET||env.TWITCH_EVENTSUB_SECRET));
+   let privateModeBlocked=false;
+   try{await assertPrivateTwitchBotAllowed(env,siteId);}catch(err){if(err instanceof Error&&err.message==="TWITCH_BOT_MANAGED_BINDING_EXISTS")privateModeBlocked=true;else throw err;}
+   const connectionAvailable=!privateModeBlocked&&Boolean(env.TWITCH_CLIENT_ID&&env.TWITCH_CLIENT_SECRET&&env.TWITCH_TOKEN_ENCRYPTION_KEY&&(env.TWITCH_CHATBOT_EVENTSUB_SECRET||env.TWITCH_EVENTSUB_SECRET));
    const inboxConfigured=new TextEncoder().encode(env.TWITCH_TOKEN_ENCRYPTION_KEY??"").length>=32;
    const overlay=await env.DB.prepare("SELECT enabled,expires_at_ms,revoked_at_ms FROM chatbot_overlay_tokens WHERE site_id=? AND overlay_id='main'").bind(siteId).first();
    const timerStates=await env.DB.prepare("SELECT s.timer_id,s.revision,s.next_due_at,s.last_processed_at,s.last_success_at,s.priority,(SELECT r.reason FROM chatbot_timer_runs r WHERE r.site_id=s.site_id AND r.timer_id=s.timer_id AND r.revision=s.revision ORDER BY r.created_at DESC LIMIT 1) AS last_reason FROM chatbot_timer_state s WHERE s.site_id=? ORDER BY s.timer_id").bind(siteId).all();
    const metrics=await env.DB.prepare("SELECT status,count(*) AS count FROM chatbot_outbox WHERE site_id=? AND created_at>=? GROUP BY status").bind(siteId,Date.now()-86400000).all();
    const moderationMetrics=await env.DB.prepare("SELECT status,count(*) AS count FROM chatbot_moderation_events WHERE site_id=? AND received_at>=? GROUP BY status").bind(siteId,Date.now()-86400000).all();
-   return ok({managedBot:await readManagedTwitchBotReadiness(env,siteId),overlay,timerStates:timerStates.results,metrics:metrics.results,moderationMetrics:moderationMetrics.results,moderationScopes,providerEventsAvailable:siteId===getCanonicalSiteContext().siteId,connectionAvailable,inboxConfigured,activationAvailable:Boolean(broadcaster?.status==="connected"&&broadcaster.broadcasterId===bot?.channel_id&&connectionAvailable&&inboxConfigured&&bot?.status==="connected"&&subscription?.status==="enabled"&&row?.draft_revision),oauthRedirect:new URL(TWITCH_BOT_OAUTH_CALLBACK_PATH,request.url).toString(),draftRevision:row?.draft_revision??0,activeRevision:row?.active_revision??null,paused:row?.paused!==0,draft:row?JSON.parse(row.draft_json):emptyDraft,broadcaster:broadcaster?{id:broadcaster.broadcasterId,login:broadcaster.broadcasterLogin,status:broadcaster.status}:null,bot:safeBot,subscription,capabilities:{commands:"live-after-activation",timers:"live-text",moderation:"opt-in-verified-moderator",flows:"chat-command-keyword-provider-events-text-overlay",loyalty:"virtual-ledger",overlay:"read-only-alerts",viewerRewards:"opt-in-virtual"}});
+   return ok({managedBot:await readManagedTwitchBotReadiness(env,siteId),overlay,timerStates:timerStates.results,metrics:metrics.results,moderationMetrics:moderationMetrics.results,moderationScopes,privateModeBlocked,providerEventsAvailable:siteId===getCanonicalSiteContext().siteId,connectionAvailable,inboxConfigured,activationAvailable:Boolean(broadcaster?.status==="connected"&&broadcaster.broadcasterId===bot?.channel_id&&connectionAvailable&&inboxConfigured&&bot?.status==="connected"&&subscription?.status==="enabled"&&row?.draft_revision),oauthRedirect:new URL(TWITCH_BOT_OAUTH_CALLBACK_PATH,request.url).toString(),draftRevision:row?.draft_revision??0,activeRevision:row?.active_revision??null,paused:row?.paused!==0,draft:row?JSON.parse(row.draft_json):emptyDraft,broadcaster:broadcaster?{id:broadcaster.broadcasterId,login:broadcaster.broadcasterLogin,status:broadcaster.status}:null,bot:safeBot,subscription,capabilities:{commands:"live-after-activation",timers:"live-text",moderation:"opt-in-verified-moderator",flows:"chat-command-keyword-provider-events-text-overlay",loyalty:"virtual-ledger",overlay:"read-only-alerts",viewerRewards:"opt-in-virtual"}});
   }
   if(request.method!=="POST")return error("METHOD_NOT_ALLOWED",405);
   const body=await readChatbotBody(request);if(!body)return error("INVALID_ORIGIN_OR_JSON",400);
@@ -115,6 +118,7 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    return ok(await fn(env,siteId,body.type,callback,owner.id));
   }
   if(action==="connect"||action==="connect-moderation"){
+   await assertPrivateTwitchBotAllowed(env,siteId);
    if(action==="connect-moderation"&&body.confirm!==true)return error("CONFIRM_REQUIRED",400);
    const owner=await getOwnedTwitchConnection(env,siteId,user.id);
    const existingBot=await env.DB.prepare("SELECT status FROM bot_connections WHERE site_id=?").bind(siteId).first<{status:string}>();
@@ -123,6 +127,8 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    return ok({authorizationUrl});
   }
   if(action==="subscribe"){
+   await assertPrivateTwitchBotAllowed(env,siteId);
+   const fence=privateTwitchBotFence(env,siteId);
    const bot=await ensureValidTwitchBotConnection(env,siteId);
    const owner=await getOwnedTwitchConnection(env,siteId,user.id);
    const secret=env.TWITCH_CHATBOT_EVENTSUB_SECRET||env.TWITCH_EVENTSUB_SECRET;
@@ -131,8 +137,8 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    const callback=new URL(TWITCH_BOT_EVENTSUB_CALLBACK_PATH,request.url).toString();
    const existing=await readSubscription(env,siteId);
    if(existing)return error("CHATBOT_SUBSCRIPTION_EXISTS",409,"Ellenőrizd vagy válaszd le a meglévő EventSub kapcsolatot.");
-   const inserted=await env.DB.prepare("INSERT INTO chatbot_subscriptions(site_id,broadcaster_id,bot_id,callback,status,updated_at) VALUES(?,?,?,?,'registering',?) ON CONFLICT DO NOTHING").bind(siteId,bot.channelId,bot.botUserId,callback,Date.now()).run();
-   if(inserted.meta.changes!==1)return error("CHATBOT_SUBSCRIPTION_EXISTS",409);
+   const inserted=await env.DB.prepare("INSERT INTO chatbot_subscriptions(site_id,broadcaster_id,bot_id,callback,status,updated_at) "+(fence.predicate?"SELECT ?,?,?,?,'registering',? WHERE "+fence.predicate+" ":"VALUES(?,?,?,?,'registering',?) ")+"ON CONFLICT DO NOTHING").bind(siteId,bot.channelId,bot.botUserId,callback,Date.now(),...fence.bindings).run();
+   if(inserted.meta.changes!==1){await assertPrivateTwitchBotAllowed(env,siteId);return error("CHATBOT_SUBSCRIPTION_EXISTS",409);}
    const sub=await createTwitchBotChatSubscription({env,broadcasterId:bot.channelId,botUserId:bot.botUserId,callback,secret});
    const saved=await env.DB.prepare("UPDATE chatbot_subscriptions SET subscription_id=?,status=CASE WHEN status='enabled' THEN 'enabled' ELSE ? END,updated_at=? WHERE site_id=? AND broadcaster_id=? AND bot_id=? AND callback=? AND (subscription_id IS NULL OR subscription_id=?) AND status IN ('registering','enabled')").bind(sub.id,sub.status,Date.now(),siteId,bot.channelId,bot.botUserId,callback,sub.id).run();
    if(saved.meta.changes!==1)return error("CHATBOT_SUBSCRIPTION_CONFLICT",409);
@@ -152,6 +158,8 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    return ok({paused:true,disconnected:true});
   }
   if(action==="activate"){
+   await assertPrivateTwitchBotAllowed(env,siteId);
+   const fence=privateTwitchBotFence(env,siteId);
    if(!env.TWITCH_TOKEN_ENCRYPTION_KEY||new TextEncoder().encode(env.TWITCH_TOKEN_ENCRYPTION_KEY).length<32)return error("CHATBOT_INBOX_ENCRYPTION_KEY_REQUIRED",409);
    if(body.confirm!==true||!row||body.revision!==row.draft_revision)return error("REVISION_OR_CONFIRM_REQUIRED",409);
    const sub=await readSubscription(env,siteId),bot=await ensureValidTwitchBotConnection(env,siteId,true);
@@ -187,7 +195,8 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    if(provider?.status!=="enabled")return error("CHATBOT_SUBSCRIPTION_NOT_READY",409);
    await broadcasterGrant(env,siteId,bot.channelId,bot.botUserId);
    const activatedAt=Date.now();
-   const saved=await env.DB.batch([env.DB.prepare("UPDATE chatbot_configs SET active_revision=draft_revision,active_json=draft_json,paused=0,updated_at=? WHERE site_id=? AND draft_revision=? AND EXISTS(SELECT 1 FROM chatbot_subscriptions WHERE site_id=? AND subscription_id=? AND status='enabled') AND EXISTS(SELECT 1 FROM bot_connections WHERE site_id=? AND bot_user_id=? AND status='connected')").bind(activatedAt,siteId,row.draft_revision,siteId,sub.subscription_id,siteId,bot.botUserId),...chatbotTimerStateStatements(env,siteId,row.draft_revision,compiled.draft.timers,activatedAt)]);
+   const saved=await env.DB.batch([env.DB.prepare("UPDATE chatbot_configs SET active_revision=draft_revision,active_json=draft_json,paused=0,updated_at=? WHERE site_id=? AND draft_revision=? AND EXISTS(SELECT 1 FROM chatbot_subscriptions WHERE site_id=? AND subscription_id=? AND status='enabled') AND EXISTS(SELECT 1 FROM bot_connections WHERE site_id=? AND bot_user_id=? AND status='connected')"+(fence.predicate?" AND "+fence.predicate:"")).bind(activatedAt,siteId,row.draft_revision,siteId,sub.subscription_id,siteId,bot.botUserId,...fence.bindings),...chatbotTimerStateStatements(env,siteId,row.draft_revision,compiled.draft.timers,activatedAt)]);
+   if(saved[0].meta.changes!==1)await assertPrivateTwitchBotAllowed(env,siteId);
    return saved[0].meta.changes===1?ok({activeRevision:row.draft_revision,paused:false}):error("REVISION_CONFLICT",409);
   }
   if(action==="save"||action==="simulate"){
@@ -202,5 +211,5 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    return ok({revision:rev+1,draft:result.draft});
   }
   return error("NOT_FOUND",404);
- }catch(cause){const code=cause instanceof Error?cause.message:"";return /^(TWITCH_BOT_|CHATBOT_)[A-Z_]+$/.test(code)?error(code,409):error("CHATBOT_STORAGE_UNAVAILABLE",503,"Chatbot storage or configuration unavailable");}
+ }catch(cause){const code=cause instanceof Error?cause.message:"";return code==="TWITCH_BOT_MANAGED_BINDING_UNAVAILABLE"?error(code,503):/^(TWITCH_BOT_|CHATBOT_)[A-Z_]+$/.test(code)?error(code,409):error("CHATBOT_STORAGE_UNAVAILABLE",503,"Chatbot storage or configuration unavailable");}
 }

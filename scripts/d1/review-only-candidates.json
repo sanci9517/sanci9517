@@ -8,5 +8,10 @@
     "name": "0055_twitch_managed_bot_operator_grant.sql",
     "path": "scripts/pending/0055_twitch_managed_bot_operator_grant.sql",
     "sha256": "ff5e362b1acdeb65f24e0b8f021106b770f82a29414eb3cb320226593849b953"
+  },
+  {
+    "name": "0056_twitch_managed_bot_operator_oauth.sql",
+    "path": "scripts/pending/0056_twitch_managed_bot_operator_oauth.sql",
+    "sha256": "17f2057dab388dd888cf5ac368c5e11dbbb7ce8748a137e83b6623c725119927"
   }
 ]

@@ -95,7 +95,7 @@ test('VOD clip verifies VOD ownership before one asynchronous write and returns 
   assert.equal(calls.length, 2);
   assert.equal(calls[0].url.pathname, '/helix/videos');
   assert.equal(calls[0].url.searchParams.get('id'), '123456789');
-  assert.equal(calls[0].url.searchParams.get('user_id'), '1144260301');
+  assert.equal(calls[0].url.searchParams.get('user_id'), null);
   assert.equal(calls[1].url.pathname, '/helix/videos/clips');
   assert.deepEqual(Object.fromEntries(calls[1].url.searchParams), { broadcaster_id: '1144260301', editor_id: '1144260301', vod_id: '123456789', vod_offset: '300', duration: '45.5', title: 'A VOD-pillanat' });
   assert.equal(calls[0].init.headers.Authorization, 'Bearer user-token');

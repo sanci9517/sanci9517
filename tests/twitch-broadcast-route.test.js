@@ -389,7 +389,7 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   assert.doesNotMatch(JSON.stringify(vodClipPayload), /provider_secret|private|connected-broadcaster-token|broadcast-secret|Archive highlight/u);
   const vodRead = calls.find(call => call.url.pathname === '/helix/videos');
   assert.equal(vodRead.url.searchParams.get('id'), '123456789');
-  assert.equal(vodRead.url.searchParams.get('user_id'), '1144260301', 'VOD ownership is bound to the saved broadcaster');
+  assert.equal(vodRead.url.searchParams.get('user_id'), null, 'Get Videos ID and user_id are mutually exclusive; the returned owner is verified before write');
   const vodWrite = calls.find(call => call.url.pathname === '/helix/videos/clips');
   assert.deepEqual(Object.fromEntries(vodWrite.url.searchParams), { broadcaster_id: '1144260301', editor_id: '1144260301', vod_id: '123456789', vod_offset: '300', duration: '30', title: 'Archive highlight' });
   assert.equal(vodWrite.init.method, 'POST');

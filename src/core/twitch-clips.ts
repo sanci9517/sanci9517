@@ -134,7 +134,6 @@ export async function createTwitchVodClip(input: {
   const headers = { "Client-Id": input.clientId, Authorization: `Bearer ${input.accessToken}` };
   const videoUrl = new URL(`${HELIX}/videos`);
   videoUrl.searchParams.set("id", vodClip.vodId);
-  videoUrl.searchParams.set("user_id", input.broadcasterId);
   let videoResponse: Response;
   try {
     videoResponse = await fetch(videoUrl, { headers, redirect: "manual", signal: AbortSignal.timeout(4_000) });

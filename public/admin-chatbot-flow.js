@@ -161,6 +161,43 @@
     } else add('action');
     return {schemaVersion:1,id:newId('flow'),enabled:false,trigger,entry:nodes[0].id,nodes,edges};
   }
+  // Curated quick start complements the unrestricted graph template selector.
+  const quickPresets=[
+    {id:'keyword-rules',label:'Kulcsszavas chatsegítség',trigger:'chat.keyword',keyword:'szabály',text:'Kérünk, légy tiszteletteljes a chatben. Köszönjük!',description:'A megadott teljes szó felismerése után statikus chatválasz. Ékezetérzékeny, kis- és nagybetűtől független; 60 mp várakozással.'},
+    {id:'follow-thanks',label:'Követő köszöntése',trigger:'channel.follow',text:'Köszönjük a követést, {{user.display_name}}!',description:'Egy chatköszöntés az igazolt követési esemény alapján. Külön Twitch-eseménykapcsolat szükséges.'},
+    {id:'sub-thanks',label:'Feliratkozó köszöntése',trigger:'channel.subscribe',text:'Nagyon köszönjük a feliratkozást, {{user.display_name}}!',description:'Egy chatköszöntés igazolt feliratkozásnál. Külön Twitch-eseménykapcsolat szükséges.'},
+    {id:'raid-welcome',label:'Raid üdvözlés és overlay',trigger:'channel.raid',text:'Üdv a raid résztvevőinek! Köszönöm, hogy benéztetek!',overlay:'raid',description:'Chatválasz, majd siker esetén raid overlay-jelzés a main forrásra. Külön Twitch-eseménykapcsolat és overlay beállítás szükséges.'},
+    {id:'stream-online',label:'Adásindítási köszöntő',trigger:'stream.online',text:'Üdv mindenkinek! Köszönöm, hogy itt vagytok a mai adásban.',description:'Egy chatüzenet az igazolt adásindítás után. Külön Twitch-eseménykapcsolat szükséges.'}
+  ];
+  let quickId=quickPresets[0].id,quickKeyword=quickPresets[0].keyword,quickText=quickPresets[0].text,quickInvalidate=null;
+  const quickPreset=()=>quickPresets.find(p=>p.id===quickId);
+  const normalizeKeyword=v=>{if(typeof v!=='string'||v.length>256)return null;const normalized=v.trim().normalize('NFC').toLowerCase().normalize('NFC');return keywordOk(normalized)?normalized:null;};
+  function quickCandidate(){
+    const p=quickPreset();if(!p)throw Error('Ismeretlen gyorssablon.');
+    const trigger={kind:p.trigger};if(p.trigger==='chat.keyword'){const keyword=normalizeKeyword(quickKeyword);if(!keyword)throw Error('A kulcsszó 1–40 karakteres teljes szó legyen.');trigger.reference=keyword;}
+    if(!templateOk(quickText)||quickText.trimStart().startsWith('/'))throw Error('A válasz 1–500 karakteres szöveg legyen, érvényes változókkal, perjeles parancs nélkül.');
+    const reply={id:newId('node'),kind:'action',action:{kind:'chat.reply',text:quickText.trim()}};
+    const nodes=[reply],edges=[];if(p.overlay){const overlay={id:newId('node'),kind:'action',action:{kind:'overlay.emit',overlayId:'main',event:p.overlay}};nodes.push(overlay);edges.push({from:reply.id,to:overlay.id,when:'success'});}
+    return {schemaVersion:1,id:newId('flow'),enabled:false,trigger,entry:reply.id,nodes,edges};
+  }
+  const quickConflict=(d,candidate)=>d.flows.some(f=>f?.trigger?.kind===candidate.trigger.kind&&(candidate.trigger.kind!=='chat.keyword'||normalizeKeyword(f.trigger.reference)===candidate.trigger.reference));
+  function quickStart(d){
+    const box=element('section','cb-flow-quick');box.id='cb-flow-quick-start';box.append(element('h3','','Gyors beállítás · kész automatizációk'),element('p','cb-flow-hint','Válassz teljes használati esetet, személyre szabott választ, majd nézd meg az indítóeseményt és a lépéseket. Csak kikapcsolt folyamatot adunk a piszkozathoz; a kapcsolatok nem jönnek létre automatikusan.'));
+    const controls=element('div','cb-flow-config'),description=element('p','cb-flow-hint',quickPreset().description),fields=element('div','cb-flow-quick-fields'),results=element('div','cb-flow-quick-results'),status=element('p','cb-flow-hint');status.id='cb-flow-quick-status';status.setAttribute('role','status');
+    let pending=null;
+    const invalidate=()=>{pending=null;apply.disabled=true;results.replaceChildren();status.textContent='A folytatáshoz készíts új előnézetet.';};quickInvalidate=invalidate;
+    const refreshFields=()=>{fields.replaceChildren();const p=quickPreset();description.textContent=p.description;if(p.trigger==='chat.keyword')fields.append(inputField('cb-flow-quick-keyword','Kulcsszó',quickKeyword,v=>{quickKeyword=v;invalidate();},{maxLength:40}));fields.append(inputField('cb-flow-quick-text','Chatválasz',quickText,v=>{quickText=v;invalidate();},{multiline:true,maxLength:500}));};
+    controls.append(selectField('cb-flow-quick-template','Automatizációs sablon',quickPresets.map(p=>[p.id,p.label]),quickId,v=>{quickId=v;const p=quickPreset();quickKeyword=p.keyword??'';quickText=p.text;refreshFields();invalidate();}));
+    const apply=button('Folyamat hozzáadása',()=>{if(!pending||saveButton.disabled)return;const current=readDraft();if(!current||pending.snapshot!==draftBox.value||current.flows.length>=max.flows||quickConflict(current,pending.candidate)){invalidate();return;}const f=pending.candidate;pending=null;apply.disabled=true;writeDraft(dd=>{if(dd.flows.length>=max.flows||quickConflict(dd,f))return false;dd.flows.push(f);selectedFlow=f.id;selectedNode=f.entry;});if(readDraft()?.flows.some(x=>x?.id===f.id))notify('Kikapcsolt automatizáció hozzáadva. Az alábbi folyamatábrán ellenőrizd, próbáld ki, majd mentsd külön.');},{id:'cb-flow-quick-apply',disabled:true});
+    const preview=button('Automatizáció előnézete',()=>{invalidate();try{const current=readDraft();if(!current||saveButton.disabled)return;const f=quickCandidate(),localErrors=validate(current,f),runtimeErrors=runtimeReasons(f);const card=element('div','cb-flow-notice');card.append(element('strong','',triggerLabel(f.trigger.kind)+(f.trigger.reference?' · '+f.trigger.reference:'')),element('p','cb-flow-hint','Kikapcsolt piszkozat · '+f.nodes.length+' lépés'));const steps=element('ol');for(const n of f.nodes)steps.append(element('li','',nodeTitle(n)+' · '+summary(n)));card.append(steps);results.append(card);
+      if(localErrors.length||runtimeErrors.length){status.textContent=[...localErrors,...runtimeErrors].join(' ');return;}
+      if(current.flows.length>=max.flows){status.textContent='Elérted a 20 folyamat korlátját.';return;}
+      if(quickConflict(current,f)){status.textContent='Ütközés: már van ilyen indítóeseménnyel vagy kulcsszóval folyamat. A meglévő folyamatot nem írjuk felül.';return;}
+      pending={snapshot:draftBox.value,candidate:f};apply.disabled=false;status.textContent='Ellenőrizd az előnézetet; '+(max.flows-current.flows.length)+' szabad folyamathely.';}catch(e){status.textContent=e.message;}},{id:'cb-flow-quick-preview'});
+    const actions=element('div','cb-flow-toolbar');actions.append(preview,apply);
+    const links=element('div','cb-flow-toolbar');links.append(button('Twitch-eseménykapcsolatok',()=>{document.getElementById('bot-events-tab')?.click();document.getElementById('eventsRefresh')?.focus();}),button('Overlay beállítások',()=>{document.getElementById('bot-overlays-tab')?.click();document.getElementById('bot-overlays-tab')?.focus();}));
+    box.append(controls,description,fields,actions,status,results,links);refreshFields();return box;
+  }
   function chooseTrigger(kind,d) {
     if(kind==='chat.command'){const cmd=d.commands.find(c=>idOk(c?.id));return {kind,reference:cmd?.id??'command'};}
     if(kind==='timer'){const timer=d.timers.find(t=>idOk(t?.id));return {kind,reference:timer?.id??'timer'};}
@@ -372,7 +409,7 @@
   }
   function render(){
     if(graphObserver)graphObserver.disconnect();if(graphFrame)cancelAnimationFrame(graphFrame);checkList=null;eligibility=null;traceArea=null;graphCards=new Map();
-    root.replaceChildren();const header=element('div','cb-flow-heading');const heading=element('h2','','Vizuális automatizációs szerkesztő');heading.id='chatbot-flow-title';header.append(heading,element('p','cb-flow-hint','Indítóesemény → feltételek és műveletek → kapcsolt ágak. Válassz sablont, szerkeszd a gráfot, futtass száraz próbát, majd mentsd a piszkozatot.'));root.append(header);
+    quickInvalidate=null;root.replaceChildren();const header=element('div','cb-flow-heading');const heading=element('h2','','Vizuális automatizációs szerkesztő');heading.id='chatbot-flow-title';header.append(heading,element('p','cb-flow-hint','Indítóesemény → feltételek és műveletek → kapcsolt ágak. Válassz sablont, szerkeszd a gráfot, futtass száraz próbát, majd mentsd a piszkozatot.'));root.append(header);
     const feedback=element('p','cb-flow-local-status','');feedback.id='cb-flow-local-status';feedback.setAttribute('role','status');root.append(feedback);
     if(saveButton.disabled){root.append(element('p','','A szerkesztő a piszkozat betöltése után érhető el.'));return;}
     const d=readDraft();if(!d){root.append(element('p','cb-flow-fail','A haladó JSON nem érvényes. Javítsd, majd nyisd meg ismét a vizuális szerkesztőt. A meglévő piszkozat nem változott.'));return;}
@@ -380,7 +417,7 @@
     if(new Set(d.flows.map(flow=>flow?.id)).size!==d.flows.length){root.append(element('p','cb-flow-fail','A folyamat-azonosítók ismétlődnek. Az egyértelmű szerkesztéshez előbb javítsd a haladó JSON-t.'));return;}
     const tools=element('div','cb-flow-toolbar');
     tools.append(selectField('cb-flow-template','Új folyamat sablonja',[['reply','Egyszerű parancsválasz'],['role','Moderátor feltétel'],['overlay','Késleltetett overlay'],['raid','Raid köszöntés · külön EventSub szükséges'],['blank','Üres folyamat']],chosenTemplate,v=>{chosenTemplate=v;}),button('+ Folyamat létrehozása',()=>writeDraft(dd=>{if(dd.flows.length>=max.flows){notify('Legfeljebb 20 folyamat menthető.');return false;}const next=template(chosenTemplate,dd);dd.flows.push(next);selectedFlow=next.id;selectedNode=next.entry;}),{id:'cb-flow-add',disabled:d.flows.length>=max.flows}));
-    root.append(tools,element('p','cb-flow-hint',`${d.flows.length} / ${max.flows} folyamat · Az új folyamatok mindig kikapcsolt állapotban készülnek.`));
+    root.append(quickStart(d),tools,element('p','cb-flow-hint',`${d.flows.length} / ${max.flows} folyamat · Az új folyamatok mindig kikapcsolt állapotban készülnek.`));
     if(!d.flows.length){root.append(element('p','cb-flow-empty','Még nincs automatizáció. A fenti sablonokkal kezdheted el, majd a csomópontok kapcsolatait szerkesztheted.'));return;}
     const selection=element('div','cb-flow-selection');
     selection.append(selectField('cb-flow-picker','Folyamat kiválasztása',d.flows.map((flow,i)=>[String(i),`${i+1}. ${typeof flow?.trigger?.kind==='string'&&own(triggers,flow.trigger.kind)?triggers[flow.trigger.kind]:'Érvénytelen folyamat'} · ${displayId(flow?.id)}`]),String(index),v=>{selectedFlow=d.flows[Number(v)]?.id??null;selectedNode=null;render();}),button('Duplikálás',()=>writeDraft((dd,ff)=>{if(!flowShape(ff)||dd.flows.length>=max.flows)return false;const next=JSON.parse(JSON.stringify(ff));next.id=newId('flow');next.enabled=false;dd.flows.push(next);selectedFlow=next.id;selectedNode=next.entry;}),{disabled:!flowShape(f)||d.flows.length>=max.flows,id:'cb-flow-duplicate'}),button('Folyamat törlése',()=>{if(!confirm('Törlöd a kiválasztott folyamatot a piszkozatból? Az aktív kiadás nem változik.'))return;writeDraft((dd,_ff,i)=>{dd.flows.splice(i,1);selectedFlow=null;selectedNode=null;});},{className:'danger',id:'cb-flow-delete'}));root.append(selection);
@@ -403,7 +440,7 @@
     traceArea=element('div','cb-flow-notice');traceArea.setAttribute('aria-live','polite');traceArea.id='cb-flow-trace';root.append(traceArea);updateOverview(d,f);renderTrace();
   }
   const refresh=()=>{if(!ownWrite)render();};
-  draftBox.addEventListener('chatbot-draft-changed',refresh);draftBox.addEventListener('change',refresh);
+  draftBox.addEventListener('chatbot-draft-changed',refresh);draftBox.addEventListener('change',refresh);draftBox.addEventListener('input',()=>quickInvalidate?.());
   new MutationObserver(refresh).observe(saveButton,{attributes:true,attributeFilter:['disabled']});
   simulateButton.addEventListener('click',()=>{simulationSnapshot=null;simulationResult=null;renderTrace();},{capture:true});
   simulatorResult?.addEventListener('chatbot-simulation-complete',event=>{

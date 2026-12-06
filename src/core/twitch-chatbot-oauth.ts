@@ -1,3 +1,4 @@
+import {assertPrivateTwitchBotAllowed,privateTwitchBotFence} from "./twitch-managed-bot-private-fence.ts";
 import type { Env } from "../types/env.ts";
 import { decryptTwitchToken, encryptTwitchToken, hashTwitchOAuthState } from "./twitch-crypto.ts";
 
@@ -27,7 +28,7 @@ const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 const REFRESH_LOCK_MS = 60 * 1000;
 function utcTimestamp(value:string):number{return Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/u.test(value)?value.replace(" ","T")+"Z":value);}
 
-type BotEnv = Pick<Env, "DB" | "TWITCH_CLIENT_ID" | "TWITCH_CLIENT_SECRET" | "TWITCH_TOKEN_ENCRYPTION_KEY">;
+type BotEnv = Pick<Env, "DB" | "TWITCH_CLIENT_ID" | "TWITCH_CLIENT_SECRET" | "TWITCH_TOKEN_ENCRYPTION_KEY"> & {TWITCH_MANAGED_BOT_SCHEMA_READY?:string};
 type AppEnv = Pick<Env, "TWITCH_CLIENT_ID" | "TWITCH_CLIENT_SECRET">;
 type Identity = { userId: string; login: string; scopes: string[]; expiresAt: string };
 type Token = { access: string; refresh: string; expiresAt: string };
@@ -130,17 +131,20 @@ export async function createTwitchBotAuthorizationUrl({ env, siteId, userId, red
   const key = encryptionKey(env);
   const redirect = checkedUrl(redirectUri, TWITCH_BOT_OAUTH_CALLBACK_PATH);
   if (!siteId || !userId) throw new Error("TWITCH_BOT_INVALID_STATE");
+  await assertPrivateTwitchBotAllowed(env,siteId);
+  const fence=privateTwitchBotFence(env,siteId);
   const state = randomState(), verifier = randomState(), id = crypto.randomUUID();
   const [stateHash, challenge, sealed] = await Promise.all([
     hashTwitchOAuthState(state), hashTwitchOAuthState(verifier),
     encryptTwitchToken(keyFor(key, siteId, id, "verifier"), verifier)
   ]);
   const expiresAt = new Date(Date.now() + OAUTH_STATE_TTL_MS).toISOString();
-  await env.DB.batch([
+  const inserted = await env.DB.batch([
     env.DB.prepare("DELETE FROM twitch_bot_oauth_states WHERE julianday(expires_at)<=julianday('now')"),
-    env.DB.prepare("INSERT INTO twitch_bot_oauth_states (id,user_id,site_id,state_hash,redirect_uri,code_verifier_ciphertext,code_verifier_iv,expires_at) VALUES (?,?,?,?,?,?,?,?)")
-      .bind(id, userId, siteId, stateHash, redirect, sealed.ciphertext, sealed.iv, expiresAt)
+    env.DB.prepare("INSERT INTO twitch_bot_oauth_states (id,user_id,site_id,state_hash,redirect_uri,code_verifier_ciphertext,code_verifier_iv,expires_at) "+(fence.predicate?"SELECT ?,?,?,?,?,?,?,? WHERE "+fence.predicate:"VALUES (?,?,?,?,?,?,?,?)"))
+      .bind(id, userId, siteId, stateHash, redirect, sealed.ciphertext, sealed.iv, expiresAt,...fence.bindings)
   ]);
+  if(fence.predicate&&inserted[1].meta.changes!==1)throw Error("TWITCH_BOT_MANAGED_BINDING_EXISTS");
   const url = new URL("https://id.twitch.tv/oauth2/authorize");
   url.search = new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: redirect,
     scope: [...TWITCH_BOT_SCOPES, ...(moderation === true ? TWITCH_BOT_MODERATION_SCOPES : [])].join(" "), state, code_challenge: challenge, code_challenge_method: "S256", force_verify: "true" }).toString();
@@ -175,13 +179,15 @@ export async function exchangeTwitchBotAuthorizationCode(input: OAuthInput & {
   config(env);
   const redirect = checkedUrl(input.redirectUri, TWITCH_BOT_OAUTH_CALLBACK_PATH);
   if (!STATE.test(state) || !OPAQUE.test(code) || !USER_ID.test(broadcasterId)) throw new Error("TWITCH_BOT_INVALID_STATE");
+  await assertPrivateTwitchBotAllowed(env,siteId);
+  const fence=privateTwitchBotFence(env,siteId);
   const stateHash = await hashTwitchOAuthState(state);
   const pending = await env.DB.prepare("SELECT id,code_verifier_ciphertext AS ciphertext,code_verifier_iv AS iv FROM twitch_bot_oauth_states " +
     "WHERE state_hash=? AND user_id=? AND site_id=? AND redirect_uri=? AND used_at IS NULL AND julianday(expires_at)>julianday('now') LIMIT 1")
     .bind(stateHash, userId, siteId, redirect).first<{ id: string; ciphertext: string; iv: string }>();
   if (!pending) throw new Error("TWITCH_BOT_INVALID_STATE");
   const claimed = await env.DB.prepare("UPDATE twitch_bot_oauth_states SET used_at=CURRENT_TIMESTAMP,code_verifier_ciphertext='',code_verifier_iv='' WHERE id=? AND user_id=? AND site_id=? AND redirect_uri=? " +
-    "AND used_at IS NULL AND julianday(expires_at)>julianday('now')").bind(pending.id, userId, siteId, redirect).run();
+    "AND used_at IS NULL AND julianday(expires_at)>julianday('now')"+(fence.predicate?" AND "+fence.predicate:"")).bind(pending.id, userId, siteId, redirect,...fence.bindings).run();
   if (claimed.meta.changes !== 1) throw new Error("TWITCH_BOT_INVALID_STATE");
   const verifier = await decryptTwitchToken(keyFor(key, siteId, pending.id, "verifier"), pending.ciphertext, pending.iv);
   if (!STATE.test(verifier)) throw new Error("TWITCH_BOT_INVALID_STATE");
@@ -197,15 +203,15 @@ export async function exchangeTwitchBotAuthorizationCode(input: OAuthInput & {
   const saved = await env.DB.prepare("INSERT INTO bot_connections " +
     "(id,site_id,connected_by_user_id,channel_id,bot_user_id,bot_login,access_token_ciphertext,access_token_iv,refresh_token_ciphertext,refresh_token_iv," +
     "scopes_json,access_token_expires_at,status,last_validated_at,updated_at,refresh_lock_token,refresh_lock_until) " +
-    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'connected',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,NULL,NULL) " +
+    (fence.predicate?"SELECT ?,?,?,?,?,?,?,?,?,?,?,?,'connected',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,NULL,NULL WHERE "+fence.predicate+" ":"VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'connected',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,NULL,NULL) ") +
     "ON CONFLICT(site_id) DO UPDATE SET id=excluded.id,connected_by_user_id=excluded.connected_by_user_id,channel_id=excluded.channel_id," +
     "bot_user_id=excluded.bot_user_id,bot_login=excluded.bot_login,access_token_ciphertext=excluded.access_token_ciphertext,access_token_iv=excluded.access_token_iv," +
     "refresh_token_ciphertext=excluded.refresh_token_ciphertext,refresh_token_iv=excluded.refresh_token_iv,scopes_json=excluded.scopes_json," +
     "access_token_expires_at=excluded.access_token_expires_at,status='connected',last_validated_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP,refresh_lock_token=NULL,refresh_lock_until=NULL " +
     "WHERE bot_connections.status IN ('revoked','reauthorization_required') AND (bot_connections.refresh_lock_until IS NULL OR julianday(bot_connections.refresh_lock_until)<=julianday('now'))")
     .bind(id, siteId, userId, broadcasterId, identity.userId, identity.login, access.ciphertext, access.iv,
-      refresh.ciphertext, refresh.iv, JSON.stringify(identity.scopes), expiry).run();
-  if (saved.meta.changes !== 1) throw new Error("TWITCH_BOT_ALREADY_CONNECTED");
+      refresh.ciphertext, refresh.iv, JSON.stringify(identity.scopes), expiry,...fence.bindings).run();
+  if (saved.meta.changes !== 1) { await assertPrivateTwitchBotAllowed(env,siteId); throw new Error("TWITCH_BOT_ALREADY_CONNECTED"); }
   // Never return the access token, refresh token, encryption material or state.
   return { id, siteId, channelId: broadcasterId, broadcasterId, botUserId: identity.userId, botLogin: identity.login,
     scopes: identity.scopes, status: "connected", expiresAt: expiry, lastValidatedAt: new Date().toISOString() };
