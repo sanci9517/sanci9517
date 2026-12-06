@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261206134258-10a5b2b5",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-06T13:42:58.854Z",
+  "finished_at": "2026-12-06T13:43:33.918Z",
+  "wall_seconds": 35,
+  "paused_seconds": 0,
+  "measured_seconds": 35,
+  "status": "pass",
+  "kind": "docs",
+  "summary": "Aligned stale plan metadata to the current 77.44.7.D cursor; replaced generic workflow text with dependency-batched, change-based execution rules; delimited the active status from history. Canonical plan, 396-source traceability, 17 plan-contract tests and active-point audit PASS. Plan-only; no runtime or deployment.",
+  "evidence": [
+    "docs/SANCI9517-CREATOR-PLATFORM-PLAN.md;docs/creator-master/part-01-of-12.md;docs/evidence/feature-traceability.json"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "3fad037d16e29f177fd6b7f61d9fde0226d2b3b9",
+  "finished_revision": "3fad037d16e29f177fd6b7f61d9fde0226d2b3b9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
