@@ -5,7 +5,7 @@ import { requireSiteAdminAccess } from "../../core/auth/schedule-editor-access.t
 import { getCanonicalSiteContext } from "../../core/site-context.ts";
 import { completeSocialAuthorization, createSocialAuthorizationUrl, getSocialIntegrationsOverview, getSocialProviderConfig, getSocialProviderConnection, getValidSocialProviderAccessToken, isSocialProvider, revokeSocialProviderConnection } from "../../core/social-integrations.ts";
 import { getOwnedTwitchConnection, assertTwitchConnectionOwnership } from "../../core/twitch-site-ownership.ts";
-import { getTwitchConnection, getValidTwitchAccessToken, revokeTwitchConnection } from "../../core/twitch-oauth.ts";
+import { getTwitchConnection, getValidTwitchAccessToken, revokeTwitchConnection, finalizePendingTwitchDisconnect } from "../../core/twitch-oauth.ts";
 import { readTwitchBroadcastInfo, searchTwitchCategories, TWITCH_BROADCAST_MANAGE_SCOPE, updateTwitchBroadcast, normalizeTwitchBroadcastUpdate, createTwitchStreamMarker, normalizeTwitchStreamMarkerInput } from "../../core/twitch-broadcast.ts";
 import { createTwitchClip, createTwitchVodClip, normalizeTwitchClipInput, normalizeTwitchVodClipInput, TWITCH_CLIP_EDIT_SCOPE, TWITCH_CLIP_FROM_VOD_SCOPE } from "../../core/twitch-clips.ts";
 import { TWITCH_FOLLOWER_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, twitchInsightsReader } from "../../core/twitch-insights.ts";
@@ -1239,6 +1239,21 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const status = code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND" ? 404 : code === "INTEGRATION_NOT_CONFIGURED" ? 503 : 401;
       return error(code, status);
     }
+  }
+  if (action === "disconnect-reconcile" && provider === "twitch") {
+    if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
+    if (!sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
+    const parsed = await readBoundedJson(request);
+    if (!parsed.ok) return error("INVALID_JSON", parsed.status);
+    const body = parsed.value as { confirmedProviderRemoval?: unknown; connectionId?: unknown } | null;
+    if (!body || body.confirmedProviderRemoval !== true || typeof body.connectionId !== "string") return error("CONFIRM_REQUIRED", 400);
+    try {
+      const connection = await getOwnedTwitchConnection(env, siteId, access.user.id);
+      if (!connection || connection.id !== body.connectionId || connection.status !== "revocation_pending" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, connection.id))) return error("TWITCH_CONNECTION_CHANGED", 409);
+      await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.disconnect_reconcile_requested", "twitch_connection", connection.id, {})]);
+      if (!(await finalizePendingTwitchDisconnect(env, siteId, connection.id))) return error("TWITCH_CONNECTION_CHANGED", 409);
+      return ok({ localDisconnected: true, providerRevocationVerified: false });
+    } catch { return error("INTEGRATION_DISCONNECT_FAILED", 502); }
   }
   if (action === "disconnect") {
     if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);

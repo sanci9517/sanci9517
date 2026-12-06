@@ -40,3 +40,17 @@ test('disconnect does not call provider while another refresh lock is active',as
  f.db.exec('UPDATE site_twitch_connections SET refresh_lock_token=NULL,refresh_lock_until=NULL');
  await revokeTwitchConnection(f.env,'site','actor','id');assert.equal(calls,1);assert.equal(f.read().status,'revoked');
 });
+test('pending revocation manual reconciliation clears local secrets only on exact tenant and generation',async t=>{
+ const f=await fixture(t);const {finalizePendingTwitchDisconnect}=await import('../src/core/twitch-oauth.ts');
+ let calls=0;globalThis.fetch=async()=>{calls++;throw Error('must not fetch')};
+ assert.equal(await finalizePendingTwitchDisconnect(f.env,'site','id'),false);
+ f.db.exec("UPDATE site_twitch_connections SET status='revocation_pending'");
+ assert.equal(await finalizePendingTwitchDisconnect(f.env,'other','id'),false);
+ assert.equal(await finalizePendingTwitchDisconnect(f.env,'site','stale-id'),false);
+ f.db.prepare('UPDATE site_twitch_connections SET refresh_lock_token=?,refresh_lock_until=?').run('lock',new Date(Date.now()+60000).toISOString());
+ assert.equal(await finalizePendingTwitchDisconnect(f.env,'site','id'),false);
+ f.db.exec('UPDATE site_twitch_connections SET refresh_lock_token=NULL,refresh_lock_until=NULL');
+ assert.equal(await finalizePendingTwitchDisconnect(f.env,'site','id'),true);assert.equal(calls,0);
+ assert.equal(f.read().status,'revoked');assert.equal(f.read().access_token_ciphertext,'');assert.equal(f.read().refresh_token_ciphertext,'');
+ assert.equal(await finalizePendingTwitchDisconnect(f.env,'site','id'),false);
+});

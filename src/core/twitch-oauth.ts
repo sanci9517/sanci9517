@@ -157,7 +157,8 @@ export async function createTwitchAuthorizationUrl(
   const { clientId } = requireConfig(env);
   const selected = readTwitchPermissionQuery(new URL(request.url));
   const nonce = randomState();
-  const existing = selected ? await getTwitchConnection(env, userId, siteId) : null;
+  const existing = await getTwitchConnection(env, userId, siteId);
+  if (existing?.status === "revocation_pending") throw new Error("TWITCH_PERMISSION_ACCOUNT_MISMATCH");
   if (selected) assertPermissionTransition(existing, selected);
   const state = selected ? encodeTwitchPermissionState(nonce, selected, await permissionConnectionSnapshot(existing)) : nonce;
   const stateHash = await hashTwitchOAuthState(state);
@@ -244,7 +245,8 @@ export async function exchangeTwitchCode(
   if (claimed.meta.changes !== 1) throw new Error("TWITCH_OAUTH_STATE_INVALID");
   const permissionState = parseTwitchPermissionState(state);
   const selected = permissionState?.scopes ?? null;
-  const existing = selected ? await getTwitchConnection(env, userId, siteId) : null;
+  const existing = await getTwitchConnection(env, userId, siteId);
+  if (existing?.status === "revocation_pending") throw new Error("TWITCH_PERMISSION_ACCOUNT_MISMATCH");
   if (selected) {
     // Older unbound targeted states cannot safely complete across deployments.
     if (!permissionState?.snapshot || permissionState.snapshot !== await permissionConnectionSnapshot(existing)) {
@@ -308,7 +310,7 @@ export async function exchangeTwitchCode(
     "scopes_json=excluded.scopes_json,access_token_expires_at=excluded.access_token_expires_at," +
     "status='connected',last_validated_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP," +
     "refresh_lock_token=NULL,refresh_lock_until=NULL" +
-    (selected ? " WHERE site_twitch_connections.id=? AND site_twitch_connections.broadcaster_id=? AND site_twitch_connections.status=? AND site_twitch_connections.scopes_json=?" : "")
+    (selected ? " WHERE site_twitch_connections.id=? AND site_twitch_connections.broadcaster_id=? AND site_twitch_connections.status=? AND site_twitch_connections.scopes_json=?" : " WHERE site_twitch_connections.status<>'revocation_pending'")
   ).bind(
     id, siteId, userId, identity.user_id, identity.login,
     access.ciphertext, access.iv, refresh.ciphertext, refresh.iv,
@@ -316,7 +318,7 @@ export async function exchangeTwitchCode(
     new Date(Date.now() + (selected ? Math.min(expiresIn, identity.expires_in) : expiresIn) * 1000).toISOString(),
     ...(selected ? [existing?.id ?? null, siteId, existing?.id ?? null, existing?.broadcasterId ?? null, existing?.status ?? null, existing?.scopesJson ?? null, existing?.id ?? null, existing?.broadcasterId ?? null, existing?.status ?? null, existing?.scopesJson ?? null] : [])
   ).run();
-  if (selected && saved.meta.changes !== 1) throw new Error("TWITCH_PERMISSION_ACCOUNT_MISMATCH");
+  if (saved.meta.changes !== 1) throw new Error("TWITCH_PERMISSION_ACCOUNT_MISMATCH");
   return id;
 }
 
@@ -538,4 +540,15 @@ export async function revokeTwitchConnection(
   if (finalized.meta.changes !== 1) {
     throw new Error("TWITCH_REVOKE_STATE_UPDATE_FAILED");
   }
+}
+
+/** Explicit local cleanup after the owner has manually removed the app in Twitch.
+ * Do not contact Twitch or retry an uncertain provider write. The returned state
+ * deliberately does not claim that Twitch has confirmed revocation. */
+export async function finalizePendingTwitchDisconnect(env: Env, siteId: string, connectionId: string): Promise<boolean> {
+  const result = await env.DB.prepare(
+    "UPDATE site_twitch_connections SET status='revoked',access_token_ciphertext='',access_token_iv='',refresh_token_ciphertext='',refresh_token_iv='',scopes_json='[]',refresh_lock_token=NULL,refresh_lock_until=NULL,updated_at=CURRENT_TIMESTAMP " +
+    "WHERE site_id=? AND id=? AND status='revocation_pending' AND (refresh_lock_token IS NULL OR julianday(refresh_lock_until)<=julianday('now'))"
+  ).bind(siteId, connectionId).run();
+  return result.meta.changes === 1;
 }

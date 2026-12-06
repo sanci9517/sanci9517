@@ -24,3 +24,18 @@ test('permission picker preserves existing grants, supports presets and individu
  const button=picker.getByRole('button',{name:'Jogosultságok újraengedélyezése'});page.once('dialog',d=>d.dismiss());await button.click();assert.equal(redirected,null);
  page.once('dialog',d=>d.accept());await button.click();await page.waitForURL(/\/api\/integrations\/twitch\/connect\?/);assert.equal(redirected.searchParams.get('preset'),'custom');assert.equal(redirected.searchParams.getAll('scope').length,7);assert.ok(redirected.searchParams.getAll('scope').includes('user:write:chat'));assert.ok(!redirected.searchParams.getAll('scope').includes('user:manage:whispers'));
 });
+test('pending Twitch disconnect exposes only explicit local reconciliation, not reconnect',async t=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:844}});const html=(await readFile(resolve(root,'admin-integrations.html'),'utf8')).replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u,'').replace(/<link rel="stylesheet"[^>]*>/gu,'');
+ let writes=[];await page.route('https://creator.example.test/**',async route=>route.fulfill({status:200,contentType:'text/html',body:html}));
+ await page.goto('https://creator.example.test/admin/integrations?provider=twitch');
+ await page.exposeFunction('recordWrite',body=>writes.push(body));
+ await page.evaluate(catalog=>{window.fetch=async(url,options)=>{if(String(url).includes('disconnect-reconcile')){await window.recordWrite(JSON.parse(options.body));return new Response(JSON.stringify({ok:true,data:{localDisconnected:true,providerRevocationVerified:false}}))}return new Response(JSON.stringify({ok:true,data:{schemaReady:true,providers:[{provider:'twitch',configured:true,permissionCatalog:catalog,connection:{id:'generation',connected:false,status:'revocation_pending',account:{name:'channel'},scopes:[]}}]}}),{headers:{'Content-Type':'application/json'}})}},{version:2,groups:TWITCH_PERMISSION_GROUPS,presets:TWITCH_PERMISSION_PRESETS});
+ await page.addScriptTag({path:resolve(root,'admin-integrations.js')});
+ const finish=page.getByRole('button',{name:'Helyi leválasztás lezárása'});await finish.waitFor();
+ assert.equal(await page.locator('.twitch-permission-picker').count(),0);
+ assert.equal(await page.getByRole('link',{name:'Fiók csatlakoztatása'}).count(),0);
+ page.once('dialog',d=>d.dismiss());await finish.click();assert.equal(writes.length,0);
+ page.once('dialog',d=>d.accept());await finish.click();await page.waitForFunction(()=>document.body.textContent.includes('A helyi kapcsolat törölve'));
+ assert.deepEqual(writes,[{confirmedProviderRemoval:true,connectionId:'generation'}]);
+});

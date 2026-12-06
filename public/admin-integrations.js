@@ -60,15 +60,18 @@
     ident.lastChild.id = `${provider}-title`;
     head.append(ident);
     const connected = Boolean(connection?.connected);
+    const pending = provider === "twitch" && connection?.status === "revocation_pending";
     const expiresAt = provider === "twitch" && connected ? Date.parse(connection?.accessTokenExpiresAt || "") : Number.POSITIVE_INFINITY;
     const tokenExpired = provider === "twitch" && connected && (!Number.isFinite(expiresAt) || expiresAt <= Date.now());
     const active = connected && !tokenExpired;
-    const pill = element("span", `pill ${active ? "connected" : !configured || !schemaReady ? "warn" : ""}`, tokenExpired ? "Újraengedélyezés szükséges" : active ? "Kapcsolva" : !schemaReady ? "Tárolásra vár" : !configured ? "Beállításra vár" : "Nincs kapcsolat");
+    const pill = element("span", `pill ${active ? "connected" : pending || !configured || !schemaReady ? "warn" : ""}`, pending ? "Leválasztás ellenőrzésre vár" : tokenExpired ? "Újraengedélyezés szükséges" : active ? "Kapcsolva" : !schemaReady ? "Tárolásra vár" : !configured ? "Beállításra vár" : "Nincs kapcsolat");
     head.append(pill);
     card.append(head);
 
     const account = element("div", "account");
-    if (tokenExpired) {
+    if (pending) {
+      account.append(element("strong", "", connection.account?.name || "Twitch"), element("p", "card-help", "A korábbi visszavonás eredménye bizonytalan. A helyi hozzáférés le van tiltva; előbb távolítsd el az alkalmazást a Twitch kapcsolatok oldalán."));
+    } else if (tokenExpired) {
       account.append(element("strong", "", connection.account?.name || "Kapcsolt fiók"));
       account.append(element("span", "", "A Twitch hozzáférési token lejárt vagy az érvényességi ideje nem igazolható. Engedélyezd újra a kapcsolatot."));
       account.append(element("span", "", escapeDate(connection.lastValidatedAt)));
@@ -107,12 +110,24 @@
     card.append(scopes);
 
     const actions = element("div", "card-actions");
-    const selectable = provider === "twitch" && !isTwitchAdmin && configured && schemaReady && [1, 2].includes(permissionCatalog?.version) && Array.isArray(permissionCatalog.groups);
+    const selectable = !pending && provider === "twitch" && !isTwitchAdmin && configured && schemaReady && [1, 2].includes(permissionCatalog?.version) && Array.isArray(permissionCatalog.groups);
     if (selectable) renderTwitchPermissionPicker(card, permissionCatalog, granted, connected);
-    if (!selectable && !isTwitchAdmin && configured && schemaReady && !active) {
+    if (!pending && !selectable && !isTwitchAdmin && configured && schemaReady && !active) {
       const connect = element("a", "action primary", tokenExpired ? "Twitch-kapcsolat újraengedélyezése" : "Fiók csatlakoztatása");
       connect.href = `/api/integrations/${provider}/connect`;
       actions.append(connect);
+    }
+    if (pending && !isTwitchAdmin) {
+      const external = element("a", "action", "Twitch kapcsolatok megnyitása");
+      external.href = "https://www.twitch.tv/settings/connections"; external.target = "_blank"; external.rel = "noopener noreferrer";
+      const finish = element("button", "action danger", "Helyi leválasztás lezárása"); finish.type = "button";
+      finish.addEventListener("click", async () => {
+        if (!window.confirm("Már eltávolítottad az alkalmazást a Twitch kapcsolatok oldalán? A helyi tokeneket végleg töröljük. Ez nem igazolja a Twitch visszavonását.")) return;
+        finish.disabled = true;
+        try { await api("/api/integrations/twitch/disconnect-reconcile", {method:"POST",headers:{"Content-Type":"application/json","Origin":location.origin},body:JSON.stringify({confirmedProviderRemoval:true,connectionId:connection.id})}); showNotice("A helyi kapcsolat törölve. A Twitch visszavonását nem ellenőriztük."); await load(); }
+        catch { showNotice("A helyi lezárás nem sikerült, ellenőrizd újra az állapotot."); finish.disabled=false; }
+      });
+      actions.append(external,finish);
     }
     if (!isTwitchAdmin && active) {
       if (!selectable && provider === "twitch" && (tokenExpired || missingTwitchScopes.length)) {
@@ -135,7 +150,7 @@
         if (!window.confirm(`Leválasztod a ${definition.name} fiókot? A provider hozzáférést visszavonjuk.`)) return;
         disconnect.disabled = true;
         try { await api(`/api/integrations/${provider}/disconnect`, { method: "POST", headers: { "Origin": location.origin } }); showNotice(`${definition.name}: a kapcsolat leválasztva.`); await load(); }
-        catch { showNotice(`${definition.name}: a provider visszavonása nem sikerült; a kapcsolatot megőriztük.`); disconnect.disabled = false; }
+        catch { showNotice(`${definition.name}: a provider visszavonása nem sikerült; a kapcsolatot megőriztük.`); disconnect.disabled = false; await load(); }
       });
       actions.append(disconnect);
     }

@@ -50,6 +50,7 @@ function oauthStateDb() {
       const statement = {
         sql,
         binds: [],
+        async first() { assert.match(sql, /FROM site_twitch_connections/); return null; },
         bind(...values) {
           statement.binds = values;
           return statement;
