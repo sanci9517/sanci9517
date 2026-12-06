@@ -121,7 +121,6 @@ test("unsupported enabled draft features fail before provider reconciliation; no
   {...emptyDraft,commands:[command({availability:"live"})]},
   {...emptyDraft,commands:[command({template:"Points {{points.balance}}"})]},
   {...emptyDraft,commands:[command({template:"Game {{stream.game}}"})]},
-  {...emptyDraft,commands:[command({template:"Count {{command.count}}"})]},
   {...emptyDraft,commands:[command({pointsCost:1})]},
   {...emptyDraft,commands:[command({actionRef:"future"})]},
   {...emptyDraft,commands:[command({replyMode:"none"})]},
@@ -207,7 +206,7 @@ test("status distinguishes missing schema/draft/registration, unsupported new dr
  assert.equal(s.canActivate,false);assert.equal(s.eligibilityCode,"already_active");
  draft(f.sqlite,{...emptyDraft,commands:[command({template:"{{points.balance}}"})]},2);
  s=await readManagedCommandActivationStatus(f.env,SITE,now+4000);
- assert.equal(s.active,true);assert.equal(s.activeRevision,active.draftRevision);assert.equal(s.draftRevision,2);assert.equal(s.canActivate,false);assert.equal(s.eligibilityCode,"unsupported_draft");
+ assert.equal(s.active,true);assert.equal(s.activeRevision,active.draftRevision);assert.equal(s.draftRevision,2);assert.equal(s.canActivate,false);assert.equal(s.eligibilityCode,"unsupported_draft");assert.deepEqual(s.issues,[{kind:"command",id:command().id,reasons:["unsupported_variable"]}]);
  assert.equal((await pauseManagedCommands(f.env,SITE,1,now+5000)).code,"paused");
  s=await readManagedCommandActivationStatus(f.env,SITE,now+5100);
  assert.equal(s.status,"paused");assert.equal(s.code,"unsupported_draft");assert.equal(s.active,false);assert.equal(s.paused,true);
@@ -237,4 +236,17 @@ test("timer-compatible draft is gated and command activation never creates timer
  await activate(f);
  assert.ok(!f.sqlite.prepare("SELECT name FROM sqlite_master WHERE name='twitch_managed_chatbot_timer_activations'").get());
  assert.equal(f.sqlite.prepare("SELECT active_revision FROM chatbot_configs").get().active_revision,7);
+});
+
+test("managed draft readiness identifies every enabled blocker without disclosing templates or calling Twitch",async t=>{
+ const f=await ready(t),before=f.calls.length;
+ const raw={...emptyDraft,commands:[command({availability:"live",pointsCost:2,template:"SENSITIVE RESPONSE {{stream.game}}"})],loyalty:{...emptyDraft.loyalty,enabled:true}};
+ draft(f.sqlite,raw);
+ const result=await readManagedCommandActivationStatus(f.env,SITE,now+3000);
+ assert.equal(result.eligibilityCode,"unsupported_draft");
+ assert.deepEqual(result.issues,[{kind:"command",id:command().id,reasons:["availability","points_cost","unsupported_variable"]},{kind:"configuration",reasons:["loyalty_enabled"]}]);
+ assert.doesNotMatch(JSON.stringify(result),/SENSITIVE RESPONSE|stream.game|app_access|tenant_access/);
+ assert.equal(result.canActivate,false);assert.equal(f.calls.length,before);
+ const denied=await activateManagedCommands(f.env,SITE,1,0,now+3000);
+ assert.deepEqual(denied.issues,result.issues);assert.equal(f.calls.length,before);
 });

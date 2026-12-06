@@ -28,6 +28,57 @@
     "account-mismatch": "Másik Twitch-fiókot választottál. A meglévő kapcsolat változatlan; fiókváltáshoz először ellenőrizd és válaszd le a meglévő fiókot.",
     error: "A kapcsolat nem jött létre. Ellenőrizd az alkalmazás beállításait, majd próbáld újra."
   };
+  // Task IDs, not user-supplied scope strings, define exact permission handoffs.
+  // Each nested array is an AND requirement; scopes within it are OR alternatives.
+  // The first alternative is the least-privilege scope we preselect if none are stored.
+  const workspaceTasks = [
+    ["broadcast","stream","Adáscím és kategória módosítása",".twitch-broadcast","stream",[["channel:manage:broadcast"]],"write"],
+    ["commercial","stream","Reklám indítása",".twitch-commercial","stream",[["channel:edit:commercial"]],"write"],
+    ["ads-read","stream","Reklámütemezés megtekintése",".twitch-ads","stream",[["channel:read:ads"]],"read"],
+    ["ads-snooze","stream","Reklám halasztása",".twitch-ads","stream",[["channel:read:ads"],["channel:manage:ads"]],"write"],
+    ["raid","stream","Raid indítása vagy megszakítása",".twitch-account-extra-write","stream",[["channel:manage:raids"]],"write"],
+    ["library","content","Videók és klipek keresése",".twitch-content-library",null,[],"read"],
+    ["create-clip","content","Klipkészítés élő adásból",".twitch-insights","content",[["clips:edit"]],"write"],
+    ["vod-clip","content","Klipkészítés archív adásból",".twitch-insights","content",[["channel:manage:clips"]],"write"],
+    ["creator-goals","content","Creator Goals megtekintése",".twitch-insights","insights",[["channel:read:goals"]],"read"],
+    ["chatters","chat","Chat résztvevőinek listája",".twitch-chatters","chat",[["moderator:read:chatters"]],"read"],
+    ["chat-send","chat","Nyilvános üzenet küldése",".twitch-chat-message","chat",[["user:write:chat"]],"write"],
+    ["chat-pin","chat","Üzenet küldése és rögzítése",".twitch-chat-message","chat",[["user:write:chat"],["moderator:manage:chat_messages"]],"write"],
+    ["chat-announce","chat","Kiemelt bejelentés küldése",".twitch-chat-announcement","chat",[["moderator:manage:announcements"]],"write"],
+    ["chat-settings-read","chat","Chatkorlátozások megtekintése",".twitch-chat-settings","moderation",[["moderator:read:chat_settings","moderator:manage:chat_settings"]],"read"],
+    ["chat-settings-write","chat","Chatkorlátozások módosítása",".twitch-chat-settings","moderation",[["moderator:manage:chat_settings"]],"write"],
+    ["bans-read","moderation","Tiltáslista megtekintése",".twitch-moderation","moderation",[["moderation:read","moderator:manage:banned_users"]],"read"],
+    ["bans-write","moderation","Tiltás, timeout és feloldás",".twitch-moderation","moderation",[["moderator:manage:banned_users"]],"write"],
+    ["automod-read","moderation","AutoMod érzékenység megtekintése",".twitch-moderation-controls","moderation",[["moderator:read:automod_settings","moderator:manage:automod_settings"]],"read"],
+    ["automod-write","moderation","AutoMod érzékenység beállítása",".twitch-moderation-controls","moderation",[["moderator:manage:automod_settings"]],"write"],
+    ["automod-review","moderation","AutoMod üzenetek elbírálása",".twitch-automod-review","moderation",[["moderator:manage:automod"]],"write"],
+    ["shield-read","moderation","Shield Mode állapot megtekintése",".twitch-moderation-controls","moderation",[["moderator:read:shield_mode","moderator:manage:shield_mode"]],"read"],
+    ["shield-write","moderation","Shield Mode beállítása",".twitch-moderation-controls","moderation",[["moderator:manage:shield_mode"]],"write"],
+    ["warn","moderation","Figyelmeztetés küldése",".twitch-moderation-controls","moderation",[["moderator:manage:warnings"]],"write"],
+    ["terms-read","moderation","Tiltott kifejezések megtekintése",".twitch-blocked-terms","moderation",[["moderator:read:blocked_terms","moderator:manage:blocked_terms"]],"read"],
+    ["terms-write","moderation","Tiltott kifejezések módosítása",".twitch-blocked-terms","moderation",[["moderator:manage:blocked_terms"]],"write"],
+    ["unbans-read","moderation","Feloldási kérelmek megtekintése",".twitch-unban-requests","moderation",[["moderator:read:unban_requests","moderator:manage:unban_requests"]],"read"],
+    ["unbans-write","moderation","Feloldási kérelmek elbírálása",".twitch-unban-requests","moderation",[["moderator:manage:unban_requests"]],"write"],
+    ["moderators","moderation","Moderátorok kezelése",".twitch-channel-roles","roles",[["channel:manage:moderators"]],"write"],
+    ["vips-read","moderation","VIP-lista megtekintése",".twitch-channel-roles","roles",[["channel:read:vips","channel:manage:vips"]],"read"],
+    ["vips-write","moderation","VIP-ek kezelése",".twitch-channel-roles","roles",[["channel:manage:vips"]],"write"],
+    ["followers","community","Követők listája",".twitch-audience","insights",[["moderator:read:followers"]],"read"],
+    ["subscribers","community","Feliratkozók listája",".twitch-audience","insights",[["channel:read:subscriptions"]],"read"],
+    ["rewards-read","community","Twitch-jutalmak megtekintése",".twitch-channel-points","rewards-read",[["channel:read:redemptions","channel:manage:redemptions"]],"read"],
+    ["rewards-write","community","Twitch-jutalmak és beváltások kezelése",".twitch-channel-points","interactions",[["channel:manage:redemptions"]],"write"],
+    ["polls-read","interactions","Szavazás és előzmények megtekintése",".twitch-polls","interactions-read",[["channel:read:polls","channel:manage:polls"]],"read"],
+    ["polls-write","interactions","Szavazás indítása és lezárása",".twitch-polls","interactions",[["channel:manage:polls"]],"write"],
+    ["predictions-read","interactions","Előrejelzések megtekintése",".twitch-predictions","interactions-read",[["channel:read:predictions","channel:manage:predictions"]],"read"],
+    ["predictions-write","interactions","Előrejelzések kezelése",".twitch-predictions","interactions",[["channel:manage:predictions"]],"write"],
+    ["schedule-read","schedule","Twitch-menetrend megtekintése",".twitch-schedule",null,[],"read"],
+    ["schedule-write","schedule","Twitch-menetrend módosítása",".twitch-schedule","stream",[["channel:manage:schedule"]],"write"],
+    ["extension-report","advanced","Saját Extension analitika",".twitch-developer-analytics","developer-analytics",[["analytics:read:extensions"]],"read"],
+    ["game-report","advanced","Saját fejlesztői játék analitika",".twitch-developer-analytics","developer-analytics",[["analytics:read:games"]],"read"]
+  ].map(([id,module,title,selector,group,requirements,kind])=>({id,module,title,selector,group,requirements,kind}));
+  const missingTaskScopes = (task, granted) => task.requirements.filter(options=>!options.some(scope=>granted.includes(scope))).map(options=>options[0]);
+  const taskPermissionHref = (task) => "/admin/integrations?"+new URLSearchParams({provider:"twitch",permission:task.group,task:task.id})+"#twitch-permission-title";
+  const taskById = (id) => workspaceTasks.find(task=>task.id===id);
+  const searchKey = value => String(value??"").normalize("NFD").replace(/\p{M}/gu,"").toLocaleLowerCase("hu");
   const escapeDate = (value) => {
     if (!value) return "Még nem volt ellenőrizve.";
     const date = new Date(value);
@@ -63,7 +114,7 @@
     const pending = provider === "twitch" && connection?.status === "revocation_pending";
     const expiresAt = provider === "twitch" && connected ? Date.parse(connection?.accessTokenExpiresAt || "") : Number.POSITIVE_INFINITY;
     const tokenExpired = provider === "twitch" && connected && (!Number.isFinite(expiresAt) || expiresAt <= Date.now());
-    const active = connected && !tokenExpired;
+    const active = connected && !pending && !tokenExpired;
     const pill = element("span", `pill ${active ? "connected" : pending || !configured || !schemaReady ? "warn" : ""}`, pending ? "Leválasztás ellenőrzésre vár" : tokenExpired ? "Újraengedélyezés szükséges" : active ? "Kapcsolva" : !schemaReady ? "Tárolásra vár" : !configured ? "Beállításra vár" : "Nincs kapcsolat");
     head.append(pill);
     card.append(head);
@@ -95,7 +146,9 @@
     const scopeList = element("ul");
     for (const scope of visibleScopes) if (typeof scope === "string") scopeList.append(element("li", "", scope));
     if (!scopeList.childNodes.length) scopeList.append(element("li", "", "A szolgáltató még nem adott vissza jogosultságlistát."));
-    scopes.append(scopeList);
+    if(isTwitchAdmin){
+      const details=element("details","scope-disclosure");details.append(element("summary","",`Technikai scope-lista · ${visibleScopes.filter(scope=>typeof scope==="string").length} tétel`),scopeList);scopes.append(details);
+    }else scopes.append(scopeList);
     if (provider === "tiktok" && granted.includes("video.list")) scopes.append(element("p", "card-help", "A TikTok videólista-hozzáférés meg lett adva."));
     else if (provider === "tiktok") scopes.append(element("p", "card-help", "Videók nem érhetők el addig, amíg TikTok nem hagyja jóvá a video.list scope-ot."));
     if (provider === "twitch" && active && (!granted.includes("moderator:read:followers") || !granted.includes("channel:read:subscriptions") || !granted.includes("channel:read:goals"))) {
@@ -238,6 +291,17 @@
     section.append(title, element("p", "card-help", connected ? "A meglévő engedélyek megmaradnak. Bővítéshez válassz csomagot vagy egyéni jogosultságokat; a szűkítés külön visszavonást igényel." : "Csak a használni kívánt funkciókhoz adj hozzáférést. A Twitch engedélyezőoldalán hagyhatod jóvá a választást."));
     const grantedSet = new Set(granted), controls = new Map(), chosen = new Set(granted), groupRows = [];
     const requestedGroup = new URLSearchParams(location.search).get("permission");
+    const requestedTask = taskById(new URLSearchParams(location.search).get("task"));
+    const targetTask = requestedTask?.group && requestedTask.group === requestedGroup ? requestedTask : null;
+    const targetScopes = targetTask ? missingTaskScopes(targetTask,granted) : [];
+    if(targetTask){
+      const target=element("div","permission-task-banner");
+      const supportedScopes=new Set(catalog.groups.flatMap(group=>Array.isArray(group.scopes)?group.scopes:[]));
+      const canPrepare=targetScopes.every(scope=>supportedScopes.has(scope));
+      const back=element("a","action","Vissza a Twitch feladathoz");back.href="/admin/twitch#twitch-"+targetTask.module;
+      target.append(element("strong","",targetTask.title),element("p","card-help",!canPrepare?"A jelenlegi jogosultságkatalógus nem tartalmaz minden szükséges scope-ot. Automatikus előválasztás nem történt.":targetScopes.length?"Csak ehhez a feladathoz szükséges, még hiányzó jogosultságokat készítjük elő, a korábbi engedélyek megőrzésével. Ellenőrizd a kiválasztást, majd hagyd jóvá a Twitch-en.":"A feladathoz szükséges scope-ok már szerepelnek a tárolt kapcsolatban. A Twitch az aktuális jogosultságot és fiókszerepet külön ellenőrzi."),back);
+      section.append(target);
+    }
     const managedModeratorSetup=new URLSearchParams(location.search).get("setup")==="managed-bot-moderator";
     if(managedModeratorSetup){
       const instructions=element("p","card-help","Központi bot beüzemelése: a csatornaengedélyt és a moderátori szerepkör megadásához szükséges API-engedélyt választottuk ki. A meglévő engedélyeid megmaradnak. A Twitch jóváhagyás után a Chatbot oldalon engedélyezheted a bot moderátori szerepkörét.");
@@ -269,10 +333,10 @@
       if (!Array.isArray(group.scopes)) continue;
       const detail = element("details", "permission-group");
       detail.dataset.permissionGroup = group.id;
-      detail.open = requestedGroup === group.id;
+      detail.open = requestedGroup === group.id || targetScopes.some(scope=>group.scopes.includes(scope));
       const summary=element("summary", "", group.label); const count=element("span", "permission-count"); summary.append(count);
       detail.append(summary, element("p", "card-help", group.description));
-      groupRows.push({detail,scopes:group.scopes,count,searchText:`${group.label} ${group.description} ${group.scopes.join(" ")}`.toLocaleLowerCase("hu")});
+      groupRows.push({detail,scopes:group.scopes,count,searchText:searchKey(`${group.label} ${group.description} ${group.scopes.join(" ")}`)});
       const all = element("button", "action", "Csoport kiválasztása"); all.type = "button";
       all.addEventListener("click", () => { for (const scope of group.scopes) if (controls.has(scope)) chosen.add(scope); update(); });
       const clear = element("button", "action", "Új engedélyek törlése ebből a csoportból"); clear.type="button";
@@ -287,8 +351,12 @@
       groups.append(detail);
     }
     const noMatches=element("p","card-help","Nincs a keresésnek megfelelő jogosultságcsoport.");noMatches.hidden=true;
-    search.addEventListener("input",()=>{const query=search.value.trim().toLocaleLowerCase("hu");let visible=0;for(const row of groupRows){row.detail.hidden=Boolean(query&&!row.searchText.includes(query));if(!row.detail.hidden){visible++;if(query)row.detail.open=true;}}noMatches.hidden=visible!==0;});
-    if(managedModeratorSetup)for(const scope of ["channel:bot","channel:manage:moderators"])if(controls.has(scope))chosen.add(scope);
+    search.addEventListener("input",()=>{const query=searchKey(search.value.trim());let visible=0;for(const row of groupRows){row.detail.hidden=Boolean(query&&!row.searchText.includes(query));if(!row.detail.hidden){visible++;if(query)row.detail.open=true;}}noMatches.hidden=visible!==0;});
+    if(managedModeratorSetup){
+      for(const scope of ["channel:bot","channel:manage:moderators"])if(controls.has(scope))chosen.add(scope);
+    }else if(targetTask && targetScopes.every(scope=>controls.has(scope))){
+      for(const scope of targetScopes)chosen.add(scope);
+    }
     section.append(groups, noMatches, status, connect); card.append(section); update();
     connect.addEventListener("click", () => {
       if (connect.disabled) return;
@@ -368,21 +436,51 @@
       panel.tabIndex = 0;
       panel.hidden = true;
       panel.append(element("h3", "twitch-module-heading", definition.title));
-      const firstSteps={overview:"Először csatlakoztasd a saját Twitch-csatornádat. Ezután válassz feladatot; az eszközök csak a jóváhagyott hozzáférésekkel működnek.",stream:"Itt módosíthatod a stream címét, kategóriáját és adásbeállításait. A reklámfunkciók fiókjogosultságot igényelnek.",content:"Keresd ki a játékot vagy kategóriát név alapján; a klipek, videók és statisztikák a saját Twitch-fiókod adatai.",chat:"A kézi chatüzenetek itt küldhetők. Automatikus válaszhoz a külön chatbot beüzemelése szükséges.",moderation:"Kezdd a beállítások ellenőrzésével. Valós tiltást vagy AutoMod-döntést csak külön megerősítés után küldünk.",community:"A Twitch csatornapontok nem azonosak a SANCI saját hűségpontjaival.",interactions:"Szavazás vagy előrejelzés indítása előtt ellenőrizd a jogosultságot és az aktív kört.",games:"A várólista és a nyereményjáték a közösségi munkaterületen található.",schedule:"Itt a Twitch saját menetrendjét szerkesztheted.",events:"Az automatizációt a Chatbot munkaterületén próbáld ki, az eseménykapcsolatot külön engedélyezd.",advanced:"A speciális API-eszközök tapasztalt felhasználóknak készültek."};
+      const firstSteps={overview:active?"Válassz egy feladatot a kezdőlapról vagy a menüből. Az eszközök a tényleges Twitch-jogosultság és fiókfeltételek szerint működnek.":"Először csatlakoztasd a saját Twitch-csatornádat. Ezután válassz feladatot; az eszközök csak a jóváhagyott hozzáférésekkel működnek.",stream:"Itt módosíthatod a stream címét, kategóriáját és adásbeállításait. A reklámfunkciók fiókjogosultságot igényelnek.",content:"Keresd ki a játékot vagy kategóriát név alapján; a klipek, videók és statisztikák a saját Twitch-fiókod adatai.",chat:"A kézi chatüzenetek itt küldhetők. Automatikus válaszhoz a külön chatbot beüzemelése szükséges.",moderation:"Kezdd a beállítások ellenőrzésével. Valós tiltást vagy AutoMod-döntést csak külön megerősítés után küldünk.",community:"A Twitch csatornapontok nem azonosak a SANCI saját hűségpontjaival.",interactions:"Szavazás vagy előrejelzés indítása előtt ellenőrizd a jogosultságot és az aktív kört.",games:"A várólista és a nyereményjáték a közösségi munkaterületen található.",schedule:"Itt a Twitch saját menetrendjét szerkesztheted.",events:"Az automatizációt a Chatbot munkaterületén próbáld ki, az eseménykapcsolatot külön engedélyezd.",advanced:"A speciális API-eszközök tapasztalt felhasználóknak készültek."};
       if(firstSteps[definition.id])panel.append(element("p","twitch-first-step",firstSteps[definition.id]));
       if(definition.id==="overview"){
         const start=element("div","twitch-start-card");
         start.append(element("strong","",active?"Twitch-fiók kapcsolva":"1. Csatlakoztasd a Twitch-fiókodat"),element("p","card-help",active?missingScopes?missingScopes+" opcionális vagy új hozzáférés hiányzik. Az érintett modul mutatja a pontos feltételt.":"A kért hozzáférések tárolt állapota rendben van.":"A kapcsolat nélkül a Twitch-fiók módosításai nem elérhetők."));
-        const chatbot=element("a","action primary","2. Chatbot beüzemelése");chatbot.href="/admin/chatbot#bot-overview";
-        const community=element("a","action","3. Közösségi játéktér");community.href="/admin/community";
+        const chatbot=element("a","action","Chatbot megnyitása");chatbot.href="/admin/chatbot#bot-overview";
+        const community=element("a","action","Közösségi játéktér");community.href="/admin/community";
+        if(!active){const connect=element("a","action primary","Twitch-fiók csatlakoztatása");connect.href="/admin/integrations?provider=twitch";start.append(connect);}
         start.append(chatbot,community);panel.append(start);
       }
       if (definition.selectors) for (const selector of definition.selectors) {
         const node = movable.get(selector);
         if (node) panel.append(node);
       }
+      const tasks=workspaceTasks.filter(task=>task.module===definition.id);
+      if(tasks.length){
+        const directory=element("details","twitch-task-directory");directory.open=tasks.length<=8;
+        directory.append(element("summary","",`Feladatok és engedélyek · ${tasks.length} művelet`),element("p","card-help","A jelzések a tárolt OAuth-jogosultságokra vonatkoznak. A Twitch külön ellenőrzi a fiókszerepet, a csatorna állapotát és az egyéb feltételeket. A navigáció nem indít Twitch-műveletet."));
+        const list=element("ul","twitch-task-list");
+        for(const task of tasks){
+          const row=element("li","twitch-task-row");row.dataset.taskId=task.id;
+          const missing=missingTaskScopes(task,grantedScopes),target=movable.get(task.selector);
+          const info=element("div","twitch-task-info");
+          info.append(element("strong","",task.title),element("small","",task.kind==="write"?"Módosítás":"Megtekintés"));
+          row.append(info);
+          const badge=element("span",`pill ${active&&target&&!missing.length?"connected":"warn"}`,!active?"Kapcsolat szükséges":!target?"Eszköz nem elérhető":missing.length?"Engedély szükséges":task.requirements.length?"Scope rendben":"Nincs külön scope");
+          row.append(badge);
+          const actions=element("div","twitch-task-actions");
+          if(!active||missing.length){
+            const consent=element("a","action",!active?"Csatlakozás":"Engedély kiválasztása");
+            consent.href=task.group?taskPermissionHref(task):"/admin/integrations?provider=twitch";
+            consent.setAttribute("aria-label",`${consent.textContent}: ${task.title}`);
+            actions.append(consent);
+          }
+          if(target){
+            const jump=element("button","action","Eszközhöz");jump.type="button";jump.setAttribute("aria-label",`Eszközhöz: ${task.title}`);
+            jump.onclick=()=>{const heading=target.querySelector("h3,h4")||target;heading.tabIndex=-1;heading.focus({preventScroll:true});heading.scrollIntoView({block:"start"});};
+            actions.append(jump);
+          }
+          row.append(actions);list.append(row);
+        }
+        directory.append(list);panel.insertBefore(directory,panel.children[2]||null);
+      }
       if (definition.description && !definition.state) panel.append(element("p", "card-help", definition.description));
-      if (definition.selectors?.some((selector) => selector.startsWith(".twitch-")) && !panel.querySelector(".twitch-chatters, .twitch-chat-settings, .twitch-chat-message, .twitch-moderation, .twitch-moderation-controls, .twitch-blocked-terms, .twitch-unban-requests, .twitch-channel-roles, .twitch-broadcast, .twitch-commercial, .twitch-ads, .twitch-schedule, .twitch-polls, .twitch-predictions, .twitch-channel-points, .twitch-insights, .twitch-eventsub, .twitch-extra-tools")) {
+      if (definition.selectors?.some(selector => selector.startsWith(".twitch-")) && !definition.selectors.some(selector => movable.has(selector))) {
         panel.append(element("p", "twitch-module-notice", "A Twitch-fiók csatlakoztatása és szükséges jogosultságainak jóváhagyása után jelennek meg az elérhető műveletek."));
       }
       if (definition.state) {
@@ -444,6 +542,22 @@
       }
       controls.push(tab); tabPanels.push(panel); moduleTabs.append(tab); panels.append(panel);
     }
+    const overviewPanel=tabPanels[0];
+    const launcher=element("section","twitch-launcher");launcher.setAttribute("aria-labelledby","twitch-launcher-title");
+    const launcherHeading=element("h4","","Mit szeretnél csinálni?");launcherHeading.id="twitch-launcher-title";
+    launcher.append(launcherHeading,element("p","card-help","A műveletek jogosultságát a saját fülükön külön látod."));
+    const cards=element("div","twitch-launcher-grid");
+    for(const [index,definition] of definitions.entries()){
+      if(index===0)continue;
+      const tasks=workspaceTasks.filter(task=>task.module===definition.id);
+      const ready=active?tasks.filter(task=>movable.has(task.selector)&&!missingTaskScopes(task,grantedScopes).length).length:0;
+      const shortcut=element("button","stream-quick twitch-launcher-card");shortcut.type="button";
+      shortcut.append(element("strong","",definition.label),element("small","",definition.title));
+      if(tasks.length)shortcut.append(element("span","twitch-launcher-meta",active?`${ready}/${tasks.length} feladat scope-feltétele teljesül`:"Twitch-kapcsolat szükséges"));
+      shortcut.onclick=()=>{activate(index,false,true);const heading=tabPanels[index].querySelector(".twitch-module-heading");heading.tabIndex=-1;heading.focus({preventScroll:true});heading.scrollIntoView({block:"start"});};
+      cards.append(shortcut);
+    }
+    launcher.append(cards);overviewPanel.insertBefore(launcher,overviewPanel.querySelector(".account"));
     const activate = (index, focus = false, updateHistory = false) => {
       controls.forEach((tab, current) => {
         const selected = current === index;
@@ -454,13 +568,15 @@
       const id = definitions[index]?.id || "overview";
       if (updateHistory && location.hash !== `#twitch-${id}`) history.pushState({ twitchModule: id }, "", `#twitch-${id}`);
       if (focus) controls[index]?.focus();
+      if(moduleTabs.getAttribute("aria-orientation")==="horizontal"&&controls[index])controls[index].scrollIntoView({block:"nearest",inline:"nearest"});
     };
     controls.forEach((tab, index) => {
       tab.addEventListener("click", () => activate(index, false, true));
       tab.addEventListener("keydown", (event) => {
         let next = index;
-        if (event.key === "ArrowRight" || (isTwitchAdmin && event.key === "ArrowDown")) next = (index + 1) % controls.length;
-        else if (event.key === "ArrowLeft" || (isTwitchAdmin && event.key === "ArrowUp")) next = (index - 1 + controls.length) % controls.length;
+        const vertical=moduleTabs.getAttribute("aria-orientation")==="vertical";
+        if (event.key === (vertical?"ArrowDown":"ArrowRight")) next = (index + 1) % controls.length;
+        else if (event.key === (vertical?"ArrowUp":"ArrowLeft")) next = (index - 1 + controls.length) % controls.length;
         else if (event.key === "Home") next = 0;
         else if (event.key === "End") next = controls.length - 1;
         else return;
@@ -480,11 +596,11 @@
       const label=element("label","stream-search-label","Eszköz keresése");
       const search=element("input","stream-search");search.type="search";search.placeholder="Pl. reklám, klip, AutoMod";search.id="twitch-tool-search";label.htmlFor=search.id;
       const results=element("div","stream-search-results");results.setAttribute("aria-live","polite");results.hidden=true;
-      const entries=definitions.flatMap((d,i)=>[{i,label:d.label,node:tabPanels[i]},...Array.from(tabPanels[i].querySelectorAll("h3,h4,h5,legend, .stream-quick strong")).map(n=>({i,label:n.textContent,node:n}))]);
+      const entries=definitions.flatMap((d,i)=>[{i,label:d.label,node:tabPanels[i]},...Array.from(tabPanels[i].querySelectorAll("h3,h4,h5,legend, .stream-quick:not(.twitch-launcher-card) strong, .twitch-task-info strong")).map(n=>({i,label:n.textContent,node:n}))]);
       search.addEventListener("input",()=>{
-        results.replaceChildren();const q=search.value.trim().toLocaleLowerCase("hu");results.hidden=!q;if(!q)return;
-        const found=entries.filter(e=>e.label.toLocaleLowerCase("hu").includes(q)).slice(0,20);
-        for(const entry of found){const b=element("button","",definitions[entry.i].label+" · "+entry.label);b.type="button";b.onclick=()=>{activate(entry.i,false,true);entry.node.tabIndex=-1;entry.node.focus({preventScroll:true});entry.node.scrollIntoView({block:"start"});};results.append(b);}
+        results.replaceChildren();const q=searchKey(search.value.trim());results.hidden=!q;if(!q)return;
+        const found=entries.filter(e=>searchKey(e.label).includes(q)).slice(0,20);
+        for(const entry of found){const b=element("button","",definitions[entry.i].label+" · "+entry.label);b.type="button";b.onclick=()=>{activate(entry.i,false,true);const detail=entry.node.closest("details");if(detail)detail.open=true;entry.node.tabIndex=-1;entry.node.focus({preventScroll:true});entry.node.scrollIntoView({block:"start"});};results.append(b);}
         if(!found.length)results.append(element("small","","Nincs találat."));
       });
       const orientation=()=>moduleTabs.setAttribute("aria-orientation",matchMedia("(max-width: 850px)").matches?"horizontal":"vertical");orientation();matchMedia("(max-width: 850px)").addEventListener("change",orientation,{signal:twitchModuleNavigationController.signal});
@@ -494,6 +610,7 @@
   }
 
   function getProviderStatus(provider, configured, schemaReady, connection) {
+    if(provider === "twitch" && connection?.status === "revocation_pending") return "Leválasztás ellenőrzésre vár";
     const connected = Boolean(connection?.connected);
     if (provider === "twitch" && connected) {
       const expiresAt = Date.parse(connection?.accessTokenExpiresAt || "");
@@ -594,7 +711,7 @@
       statusText.textContent = "A Twitch-chatlista megtekintéséhez moderator:read:chatters jogosultság szükséges. A broadcaster vagy egy moderátor hagyhatja jóvá újracsatlakozáskor.";
       load.hidden = true;
       const reconnect = element("a", "action primary", "Twitch-chatlista engedélyezése");
-      reconnect.href = "/admin/integrations?provider=twitch&permission=chat#twitch-permission-title";
+      reconnect.href = taskPermissionHref(taskById("chatters"));
       actions.append(reconnect);
       card.append(section);
       return;
@@ -718,7 +835,7 @@
     if (!canRead) {
       status.textContent = "A tiltások megtekintéséhez moderation:read vagy moderator:manage:banned_users Twitch-jogosultság szükséges.";
       reload.hidden = true;
-      const reconnect = element("a", "action primary", "Tiltáslista jogosultságának engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch&permission=moderation#twitch-permission-title"; actions.append(reconnect);
+      const reconnect = element("a", "action primary", "Tiltáslista jogosultságának engedélyezése"); reconnect.href = taskPermissionHref(taskById("bans-read")); actions.append(reconnect);
       card.append(section); return;
     }
     const form = element("form", "moderation-composer"); form.setAttribute("aria-label", "Twitch-felhasználó tiltása vagy timeoutja");
@@ -741,7 +858,7 @@
     form.append(userLabel, modeLabel, durationLabel, presets,reasonLabel, composerHelp, submit);
     if (!canManage) {
       status.textContent = "A tiltások módosításához moderator:manage:banned_users szükséges. A broadcaster a Twitch-fiók újraengedélyezésekor adhatja meg.";
-      const reconnect = element("a", "action primary", "Moderációs műveletek engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch&permission=moderation#twitch-permission-title"; form.append(reconnect);
+      const reconnect = element("a", "action primary", "Moderációs műveletek engedélyezése"); reconnect.href = taskPermissionHref(taskById("bans-write")); form.append(reconnect);
     }
     section.append(form);
     card.append(section);
@@ -820,7 +937,7 @@
       shieldManage: granted.includes("moderator:manage:shield_mode"),
       warn: granted.includes("moderator:manage:warnings")
     };
-    const consent = (label) => { const link = element("a", "action primary", label); link.href = "/admin/integrations?provider=twitch&permission=moderation#twitch-permission-title"; return link; };
+    const consent = (label,task) => { const link = element("a", "action primary", label); link.href = taskPermissionHref(taskById(task)); return link; };
 
     const automod = element("section", "moderation-controls-group");
     automod.append(element("h4", "", "AutoMod érzékenység"));
@@ -839,16 +956,16 @@
     for (const [key, label] of categoryNames) { const fieldLabel = element("label", "broadcast-label", label); const select = element("select", "broadcast-category"); select.setAttribute("aria-label", `AutoMod: ${label}`); addAutoModLevels(select); fieldLabel.append(select); categoryFields.append(fieldLabel); categories.set(key, select); }
     const saveAutoMod = element("button", "action primary", "AutoMod beállítások mentése"); saveAutoMod.type = "submit";
     automodForm.append(modeLabel, overallLabel, categoryFields, saveAutoMod);
-    if (!scopes.automodRead) { automodForm.hidden = true; automod.append(consent("AutoMod megtekintésének engedélyezése")); }
-    else if (!scopes.automodManage) { saveAutoMod.disabled = true; automodForm.append(consent("AutoMod módosításának engedélyezése")); }
+    if (!scopes.automodRead) { automodForm.hidden = true; automod.append(consent("AutoMod megtekintésének engedélyezése","automod-read")); }
+    else if (!scopes.automodManage) { saveAutoMod.disabled = true; automodForm.append(consent("AutoMod módosításának engedélyezése","automod-write")); }
     automod.append(automodForm);
 
     const shield = element("section", "moderation-controls-group"); shield.append(element("h4", "", "Shield Mode"));
     shield.append(element("p", "card-help", "A Shield Mode a Twitch felületén előre megadott védelmi felülírásokat kapcsolja be vagy ki."));
     const shieldState = element("p", "shield-mode-state", scopes.shieldRead ? "Állapot lekérésre vár." : "Az állapot olvasásához moderator:read:shield_mode szükséges."); shieldState.setAttribute("role", "status");
     const shieldToggle = element("button", "action danger", "Shield Mode aktiválása"); shieldToggle.type = "button"; shieldToggle.disabled = !scopes.shieldManage;
-    if (!scopes.shieldRead) shield.append(consent("Shield Mode megtekintésének engedélyezése"));
-    else if (!scopes.shieldManage) shield.append(consent("Shield Mode módosításának engedélyezése"));
+    if (!scopes.shieldRead) shield.append(consent("Shield Mode megtekintésének engedélyezése","shield-read"));
+    else if (!scopes.shieldManage) shield.append(consent("Shield Mode módosításának engedélyezése","shield-write"));
     shield.append(shieldState, shieldToggle);
 
     const warning = element("section", "moderation-controls-group"); warning.append(element("h4", "", "Felhasználó figyelmeztetése"));
@@ -858,7 +975,7 @@
     const reasonLabel = element("label", "broadcast-label", "Indok (kötelező, legfeljebb 500 karakter)"); const reason = element("textarea", "broadcast-tags"); reason.rows = 3; reason.maxLength = 500; reason.required = true; reasonLabel.append(reason);
     const warn = element("button", "action danger", "Figyelmeztetés küldése"); warn.type = "submit"; warn.disabled = !scopes.warn;
     warningForm.append(userLabel, reasonLabel, warn);
-    if (!scopes.warn) warningForm.append(consent("Figyelmeztetés küldésének engedélyezése"));
+    if (!scopes.warn) warningForm.append(consent("Figyelmeztetés küldésének engedélyezése","warn"));
     warning.append(warningForm);
 
     const doc = element("p", "card-help", "Az írási műveletek közvetlenül a Twitch-csatornán érvényesülnek; a válasz bizonytalansága esetén ne ismételd meg őket, hanem frissítsd az állapotot.");
@@ -912,7 +1029,7 @@
     const help = element("p", "card-help", "2–500 karakter. A Twitch helyettesítőkarakter-szabályai: legfeljebb egy * csak a kifejezés elején vagy végén.");
     const add = element("button", "action primary", "Kifejezés hozzáadása"); add.type = "submit"; add.disabled = !canManage; form.append(label, help, add);
     if (!canManage) form.hidden = true;
-    if (!canRead) { const consent = element("a", "action primary", "Tiltott kifejezések kezelésének engedélyezése"); consent.href = "/admin/integrations?provider=twitch&permission=moderation#twitch-permission-title"; actions.append(consent); }
+    if (!canRead) { const consent = element("a", "action primary", "Tiltott kifejezések megtekintésének engedélyezése"); consent.href = taskPermissionHref(taskById("terms-read")); actions.append(consent); }
     section.append(heading, element("p", "card-help", "A Twitch chatmoderációjának tiltott kifejezéseit kezeli. A módosítás azonnal hat a Twitch-csatornán."), status, list, actions, form); card.append(section);
     let cursor = null, loading = false, writing = false, uncertain = false;
     const setBusy = () => { refresh.disabled = !canRead || loading || writing; more.disabled = loading || writing || uncertain; input.disabled = !canManage || loading || writing || uncertain; add.disabled = !canManage || loading || writing || uncertain; for (const button of list.querySelectorAll("button")) button.disabled = loading || writing || uncertain; };
@@ -960,7 +1077,7 @@
     const status = element("p", "unban-requests-status", canRead ? "A feloldási kérelmek lekérésre várnak." : "A kérelmek megtekintéséhez Twitch-jogosultság szükséges."); status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
     const list = element("div", "unban-requests-list"); const refresh = element("button", "action", "Kérelmek frissítése"); refresh.type = "button"; refresh.disabled = !canRead; const more = element("button", "action", "További kérelmek betöltése"); more.type = "button"; more.hidden = true;
     const actions = element("div", "moderation-actions"); actions.append(refresh, more);
-    if (!canRead) { const consent = element("a", "action primary", "Feloldási kérelmek engedélyezése"); consent.href = "/admin/integrations?provider=twitch&permission=moderation#twitch-permission-title"; actions.append(consent); }
+    if (!canRead) { const consent = element("a", "action primary", "Feloldási kérelmek engedélyezése"); consent.href = taskPermissionHref(taskById("unbans-read")); actions.append(consent); }
     section.append(heading, note, filterLabel, status, list, actions); card.append(section);
     let cursor = null, loading = false, writing = false, uncertain = false;
     const setBusy = () => { filter.disabled = !canRead || loading || writing || uncertain; refresh.disabled = !canRead || loading || writing; more.disabled = loading || writing || uncertain; for (const button of list.querySelectorAll("button")) button.disabled = loading || writing || uncertain; };
@@ -1147,7 +1264,7 @@
     if (!canSend) {
       status.textContent = "A Twitch chatüzenet-küldéshez user:write:chat jogosultság szükséges.";
       const reconnect = element("a", "action", "Chatüzenet-küldés engedélyezése");
-      reconnect.href = "/admin/integrations?provider=twitch&permission=chat#twitch-permission-title";
+      reconnect.href = taskPermissionHref(taskById("chat-send"));
       section.append(reconnect);
     }
     card.append(section);
@@ -1224,7 +1341,7 @@
     if (!canAnnounce) {
       status.textContent = "A Twitch bejelentés-küldéshez moderator:manage:announcements jogosultság szükséges.";
       const reconnect = element("a", "action", "Bejelentés-küldés engedélyezése");
-      reconnect.href = "/admin/integrations?provider=twitch&permission=chat#twitch-permission-title";
+      reconnect.href = taskPermissionHref(taskById("chat-announce"));
       section.append(reconnect);
     }
     card.append(section);
@@ -1540,7 +1657,7 @@
       start.min=game?day(365):"2018-01-31";start.max=day(1);end.min=start.min;end.max=day(1);
       const invalid=Boolean(start.value)!==Boolean(end.value)||Boolean(start.value&&end.value&&start.value>end.value);
       kind.disabled=busy;resource.disabled=busy;start.disabled=busy;end.disabled=busy;read.disabled=busy||!grantedHere()||invalid;more.disabled=busy||!grantedHere()||invalid;for(const b of quick.children)b.disabled=busy;
-      permissions.hidden=grantedHere();if(!grantedHere())state.textContent="A külön fejlesztői jogosultság hiányzik: "+choices[kind.value].scope;else if(invalid)state.textContent="Mindkét dátumot add meg megfelelő sorrendben, vagy hagyd üresen mindkettőt.";
+      permissions.hidden=grantedHere();permissions.href=taskPermissionHref(taskById(game?"game-report":"extension-report"));if(!grantedHere())state.textContent="A külön fejlesztői jogosultság hiányzik: "+choices[kind.value].scope;else if(invalid)state.textContent="Mindkét dátumot add meg megfelelő sorrendben, vagy hagyd üresen mindkettőt.";
     }
     function clearResults(){for(const timer of timers)clearTimeout(timer);timers=[];results.replaceChildren();}
     function clear(){cursor=null;more.hidden=true;clearResults();state.textContent="Lekérdezésre vár.";sync();}
@@ -1589,7 +1706,7 @@
     function sync() {
       kind.disabled = busy; viewer.disabled = busy; read.disabled = busy || !allowed(); more.disabled = busy || !allowed();
       if (!allowed()) state.textContent = "Ehhez a listához külön Twitch-engedély kell: " + choices[kind.value].scope;
-      link.hidden = allowed();
+      link.hidden = allowed(); link.href=taskPermissionHref(taskById(kind.value));
     }
     function clear() { cursor = null; more.hidden = true; summary.replaceChildren(); records.replaceChildren(); page = 1; state.textContent = "Lekérdezésre vár."; sync(); }
     async function load(next) {
@@ -1722,7 +1839,7 @@
     if (!canRead) {
       statusText.textContent = "A megtekintéshez moderator:read:chat_settings vagy moderator:manage:chat_settings jogosultság kell.";
       const reconnect = element("a", "action primary", "Twitch-chatbeállítások engedélyezése");
-      reconnect.href = "/admin/integrations?provider=twitch&permission=moderation#twitch-permission-title";
+      reconnect.href = taskPermissionHref(taskById("chat-settings-read"));
       section.append(reconnect);
       card.append(section);
       return;
@@ -1861,7 +1978,7 @@
     if (!canManageSchedule) {
       statusText.textContent = "A Twitch-menetrend csak olvasható; módosításához channel:manage:schedule engedélyezése szükséges.";
       const reconnect = element("a", "action primary", "Twitch-menetrend engedélyezése");
-      reconnect.href = "/admin/integrations?provider=twitch&permission=stream#twitch-permission-title";
+      reconnect.href = taskPermissionHref(taskById("schedule-write"));
       section.append(reconnect);
     }
 
@@ -2144,7 +2261,7 @@
     if (!canManageBroadcast) {
       statusText.textContent = "Az adásbeállítások módosításához külön channel:manage:broadcast engedély szükséges.";
       const reconnect = element("a", "action primary", "Twitch-adáskezelés engedélyezése");
-      reconnect.href = "/admin/integrations?provider=twitch&permission=stream#twitch-permission-title";
+      reconnect.href = taskPermissionHref(taskById("broadcast"));
       section.append(reconnect);
       card.append(section);
       return;
@@ -2333,7 +2450,7 @@
     section.append(heading, status);
     if (!canStartCommercial) {
       const reconnect = element("a", "action primary", "Hirdetéskezelés engedélyezése");
-      reconnect.href = "/admin/integrations?provider=twitch&permission=stream#twitch-permission-title";
+      reconnect.href = taskPermissionHref(taskById("commercial"));
       section.append(reconnect);
       card.append(section);
       return;
@@ -2409,7 +2526,7 @@
     const disclosure = element("p", "card-help", "A Twitch a következő automatikus középidős reklámot öt perccel halasztja el. Ehhez élő adás, következő ütemezett reklám és elérhető halasztás kell. A bizonytalan eredményű műveletet nem ismételjük meg automatikusan.");
     section.append(heading, status, facts, disclosure, reload);
     if (!canReadAds) {
-      const reconnect = element("a", "action primary", "Reklámütemezés engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch&permission=stream#twitch-permission-title";
+      const reconnect = element("a", "action primary", "Reklámütemezés engedélyezése"); reconnect.href = taskPermissionHref(taskById("ads-read"));
       section.append(reconnect);
     }
     const confirmLabel = element("label", "broadcast-label", "");
@@ -2417,10 +2534,13 @@
     confirm.setAttribute("aria-label", "Megerősítem a következő Twitch-reklám ötperces halasztását");
     confirmLabel.append(confirm, document.createTextNode(" Megerősítem, hogy a következő automatikus reklámot öt perccel el akarom halasztani."));
     const snooze = element("button", "action", "Következő reklám halasztása 5 perccel"); snooze.type = "button";
-    const snoozeForm = element("div", "ads-snooze"); snoozeForm.hidden = !canSnoozeAds;
-    if (canSnoozeAds) snoozeForm.append(confirmLabel, snooze);
+    const snoozeForm = element("div", "ads-snooze");
+    if (canSnoozeAds) {
+      if(!canReadAds)snoozeForm.append(element("p","card-help","A halasztáshoz előbb a reklámütemezést is le kell kérned."));
+      snoozeForm.append(confirmLabel, snooze);
+    }
     else {
-      const reconnect = element("a", "action primary", "Reklámhalasztás engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch&permission=stream#twitch-permission-title";
+      const reconnect = element("a", "action primary", "Reklámhalasztás engedélyezése"); reconnect.href = taskPermissionHref(taskById("ads-snooze"));
       snoozeForm.append(element("p", "card-help", "A halasztáshoz külön channel:manage:ads engedély szükséges."), reconnect);
     }
     section.append(snoozeForm);
@@ -2588,11 +2708,11 @@
     section.append(heading, message);
     if (!canReadPolls) {
       message.textContent = "A Twitch-szavazások megtekintéséhez és kezeléséhez channel:read:polls vagy channel:manage:polls engedélyezése szükséges.";
-      const reconnect = element("a", "action primary", "Twitch-szavazások engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch&permission=interactions-read#twitch-permission-title";
+      const reconnect = element("a", "action primary", "Twitch-szavazások engedélyezése"); reconnect.href = taskPermissionHref(taskById("polls-read"));
       section.append(reconnect);reload.disabled=true;
     } else if(!canManagePolls) {
       const notice=element("p","card-help","Csak olvasható hozzáférés: indításhoz és lezáráshoz külön kezelési engedély szükséges.");
-      const reconnect=element("a","action","Kezelési engedély megadása");reconnect.href="/admin/integrations?provider=twitch&permission=interactions#twitch-permission-title";section.append(notice,reconnect);
+      const reconnect=element("a","action","Kezelési engedély megadása");reconnect.href=taskPermissionHref(taskById("polls-write"));section.append(notice,reconnect);
     }
 
     const form = element("div", "poll-composer"); form.hidden = !canManagePolls;
@@ -2786,11 +2906,11 @@
     section.append(heading, message);
     if (!canReadPredictions) {
       message.textContent = "Az előrejelzések megtekintéséhez és kezeléséhez channel:read:predictions vagy channel:manage:predictions engedélyezése szükséges.";
-      const reconnect = element("a", "action primary", "Twitch-előrejelzések engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch&permission=interactions-read#twitch-permission-title";
+      const reconnect = element("a", "action primary", "Twitch-előrejelzések engedélyezése"); reconnect.href = taskPermissionHref(taskById("predictions-read"));
       section.append(reconnect);reload.disabled=true;
     } else if(!canManagePredictions) {
       const notice=element("p","card-help","Csak olvasható hozzáférés: indításhoz és lezáráshoz külön kezelési engedély szükséges.");
-      const reconnect=element("a","action","Kezelési engedély megadása");reconnect.href="/admin/integrations?provider=twitch&permission=interactions#twitch-permission-title";section.append(notice,reconnect);
+      const reconnect=element("a","action","Kezelési engedély megadása");reconnect.href=taskPermissionHref(taskById("predictions-write"));section.append(notice,reconnect);
     }
 
     const form = element("div", "prediction-composer"); form.hidden = !canManagePredictions;
@@ -3027,7 +3147,7 @@
     section.append(heading, message, help, reload);
     if (!canReadRedemptions) {
       message.textContent = "A Twitch csatornapont-jutalmak megtekintéséhez channel:read:redemptions vagy channel:manage:redemptions engedélyezése szükséges.";
-      const reconnect = element("a", "action primary", "Csatornapont-jutalmak engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch&permission=rewards-read#twitch-permission-title"; section.append(reconnect);
+      const reconnect = element("a", "action primary", "Csatornapont-jutalmak engedélyezése"); reconnect.href = taskPermissionHref(taskById("rewards-read")); section.append(reconnect);
       form.hidden = true; queue.hidden = true; reload.disabled = true;
     } else if (!canManageRedemptions) {
       message.textContent = "A Twitch-csatornapont adatai csak olvashatók. Jutalom módosításához vagy beváltás teljesítéséhez channel:manage:redemptions jogosultság szükséges.";

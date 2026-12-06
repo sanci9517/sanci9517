@@ -85,7 +85,7 @@ async function readNextTwitchSchedule(env:Env,siteId:string,now:number):Promise<
 }
 /** Resolve only dependencies present in a compiled response, with the shared
  * bounded live reader and exact-scope stored evidence. No arbitrary URL fetch. */
-export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInboundEvent,sub:SubscriptionRow,command:ChatbotCommand,revision:number,options:{now?:()=>number;read?:typeof creatorLiveReader.read;parsed?:ChatbotParsedCommand}={}){
+export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInboundEvent,sub:SubscriptionRow,command:ChatbotCommand,revision:number,options:{now?:()=>number;read?:typeof creatorLiveReader.read;parsed?:ChatbotParsedCommand;commandCount?:()=>Promise<number|undefined>}={}){
  const clock=options.now??Date.now,read=options.read??creatorLiveReader.read,names=chatbotTemplateVariableNames(command.template);
  const variables:ChatbotTemplateVariables={};
  let liveStatus:ChatbotDecisionContext["liveStatus"]="unknown",liveEvidence:ChatbotStreamContext|undefined,sample:LiveReading|undefined;
@@ -104,7 +104,7 @@ export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInbound
  }
  if(names.has("channel.name")){const name=await readCommandChannelName(env,evt.siteId,sub.broadcaster_id,clock());if(name!==undefined)variables["channel.name"]=name;}
  if(names.has("site.url")){const url=await readCommandSiteUrl(env,evt.siteId,sub.callback);if(url!==undefined)variables["site.url"]=url;}
- if(names.has("command.count")){const count=await readCommandCount(env,evt.siteId,command.id,revision,clock());if(count!==undefined)variables["command.count"]=count;}
+ if(names.has("command.count")){const count=await (options.commandCount?options.commandCount():readCommandCount(env,evt.siteId,command.id,revision,clock()));if(count!==undefined)variables["command.count"]=count;}
  if(names.has("schedule.next")){const next=await readNextTwitchSchedule(env,evt.siteId,clock());if(next!==undefined)variables["schedule.next"]=next;}
  // Before sending, check live evidence again against newly arrived signed
  // events (not another Helix request) and URL/name evidence against D1.

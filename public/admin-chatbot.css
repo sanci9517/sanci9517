@@ -118,3 +118,22 @@
 .command-bulk-metadata label{min-width:0;margin:6px 0}
 .command-bulk-metadata input,.command-bulk-metadata select{min-height:44px}
 @media(max-width:640px){.command-library-links a{flex:1 1 100%;justify-content:center}.command-bulk-metadata>button{width:100%;white-space:normal}}
+
+/* Central bot readiness dashboard: distinguish stored state and live verification. */
+#managed-registration-panel[hidden],#managed-registration-panel [hidden],
+#managed-moderator-panel[hidden],#managed-moderator-panel [hidden],
+#managed-draft-compatibility[hidden]{display:none!important}
+#bot-getting-started .managed-current{font-size:clamp(1.05rem,3vw,1.35rem);font-weight:750;margin:12px 0}
+#bot-getting-started .managed-current[data-state=good]{color:#a7f3cf}
+.managed-overview-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:10px;margin:14px 0}
+.managed-overview-card{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-width:0;padding:13px;border:1px solid #554b76;border-top:3px solid #8e80ac;border-radius:10px;background:#14121f;overflow-wrap:anywhere}
+.managed-overview-card[data-state=good]{border-top-color:#79d6ac}
+.managed-overview-card[data-state=warn]{border-top-color:#e6b968}
+.managed-overview-card h4{margin:0;color:#d4caec;font-size:.85rem}
+.managed-overview-card>strong{font-size:1.04rem;line-height:1.4}
+.managed-overview-card p{margin:0;line-height:1.5}
+.managed-overview-card a{margin-top:auto!important;display:inline-flex;align-items:center;font-size:.82rem}
+.managed-issue-list{display:grid;gap:8px;list-style:none;padding:0}
+.managed-issue-list li{padding:10px;border:1px solid #66517a;border-left:3px solid #e6b968;background:#1f1b34;border-radius:8px;overflow-wrap:anywhere}
+.managed-issue-list li p{margin:.35rem 0}
+#bot-private-setup>.bot-panel{margin:.6rem 0 0;border-color:#49425f}

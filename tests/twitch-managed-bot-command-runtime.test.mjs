@@ -221,3 +221,22 @@ test("managed context drift after ACK stops send without retry",async t=>{
   assert.equal(a.code,"reserved");assert.deepEqual(calls,[]);
   await a.dispatch();assert.equal(sendCount(calls),0);assert.equal(receipts(sqlite)[0].state,"cancelled");
 });
+
+test("managed command.count counts only prior confirmed sends, with no private outbox dependency",async t=>{
+ const {env,registration,sqlite,reads}=await setup({command:{template:"Count: {{command.count}}",globalCooldownSeconds:0,userCooldownSeconds:0}});
+ let outcome="sent";const calls=stub(t,{onSend:()=>outcome==="sent"?Response.json({data:[{is_sent:true,message_id:"sent-message",drop_reason:null}]}):Response.json({data:[{is_sent:false,message_id:"",drop_reason:{code:"followers_only_mode",message:"ignored"}}]})});
+ const countRead=()=>reads.filter(sql=>sql.includes("SELECT count(*) AS total FROM (")).length;
+ const first=await prepareManagedBotCommandNotification(env,"site-default",await request(registration),now);assert.equal(first.code,"reserved");assert.equal(calls.length,0);assert.equal(countRead(),0);await first.dispatch();assert.equal(countRead(),1);
+ outcome="dropped";
+ const second=await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{messageId:"msg-b",deliveryId:"delivery-b",userId:"301",when:now+1000}),now+1000);assert.equal(second.code,"reserved");await second.dispatch();
+ outcome="sent";
+ const third=await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{messageId:"msg-c",deliveryId:"delivery-c",userId:"302",when:now+2000}),now+2000);assert.equal(third.code,"reserved");await third.dispatch();
+ assert.deepEqual(calls.filter(x=>x.kind==="send").map(x=>x.body.message),["Count: 0","Count: 1","Count: 1"]);assert.deepEqual(receipts(sqlite).map(r=>r.state),["sent","dropped","sent"]);assert.equal(countRead(),3);
+});
+test("managed command.count storage failure after ACK cancels rather than inventing a count or sending",async t=>{
+ const {env,registration,sqlite}=await setup({command:{template:"Count: {{command.count}}"}});
+ const calls=stub(t),db=env.DB;
+ env.DB={prepare(sql){if(sql.includes("SELECT count(*) AS total FROM ("))throw Error("count unavailable");return db.prepare(sql);}};
+ const reserved=await prepareManagedBotCommandNotification(env,"site-default",await request(registration),now);assert.equal(reserved.code,"reserved");assert.equal(calls.length,0);
+ await reserved.dispatch();assert.equal(receipts(sqlite)[0].state,"cancelled");assert.equal(sendCount(calls),0);
+});

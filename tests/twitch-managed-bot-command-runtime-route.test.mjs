@@ -35,7 +35,7 @@ test("runtime activation and pause syntax reject forged origin, missing confirma
 test("confirmed action returns only redacted current status and does not send anything on missing or disabled schema",async t=>{
  const {env}=setup();let calls=0;const old=globalThis.fetch;globalThis.fetch=async()=>{calls++;throw Error("unexpected provider")};t.after(()=>globalThis.fetch=old);
  const get=await managedBotCommandRuntimeRoute(request(),env,site);assert.equal(get.status,200);assert.equal(get.headers.get("Cache-Control"),"no-store");
- const expectedKeys=["activationVersion","active","activeRevision","canActivate","code","draftRevision","eligibilityCode","paused","status"];
+ const expectedKeys=["activationVersion","active","activeRevision","canActivate","code","draftRevision","eligibilityCode","issues","paused","status"];
  const value=await get.json();assert.deepEqual(Object.keys(value).sort(),expectedKeys);assert.equal(value.active,false);assert.equal(value.canActivate,false);
  const registered=await managedBotCommandRuntimeRoute(request("POST",'{"confirm":true,"action":"activate","expectedDraftRevision":1,"expectedActivationVersion":0}'),env,site);assert.equal(registered.status,409);assert.equal((await registered.json()).code,"disabled");
  const pause=await managedBotCommandRuntimeRoute(request("POST",'{"confirm":true,"action":"pause","expectedActivationVersion":1}'),env,site);assert.equal(pause.status,503);assert.equal((await pause.json()).code,"storage_unavailable");assert.equal(calls,0);

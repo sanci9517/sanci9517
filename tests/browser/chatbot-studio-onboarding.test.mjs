@@ -37,7 +37,7 @@ test("setup checklist links to integration and diagnostics and managed verificat
  assert.equal(await page.locator("#bot-managed-verify").count(),1);
  await page.locator("#bot-managed-verify").click();assert.equal(calls.length,1);
  confirm=true;await page.locator("#bot-managed-verify").click();
- await page.locator("#bot-managed-readiness").getByText("A Twitch engedélyei ellenőrizve. A központi bot még nem aktív.").waitFor();
+ await page.locator("#bot-managed-readiness").getByText("A Twitch engedélyei ellenőrizve. Ez önmagában nem aktiválja a központi botot.").waitFor();
  assert.deepEqual(calls.map(x=>x.action),["status","managed-bot-verify"]);
  assert.deepEqual(calls[1].body,{confirm:true});
  assert.ok(await page.locator("#activate").isDisabled());
@@ -70,4 +70,26 @@ test("managed channel consent remains discoverable while the runtime is disabled
  const link=page.locator("#bot-managed-readiness").getByRole("link",{name:"Chatbot csatornaengedély megadása"});
  assert.equal(await link.getAttribute("href"),"/admin/integrations?provider=twitch&permission=managed-bot#twitch-permission-title");
  assert.deepEqual(calls.map(x=>x.action),["status"]);
+});
+
+test("managed status is primary, distinguishes stale draft and displays actionable exact compatibility blockers",async t=>{
+ const {page,calls,errors}=await launch(t);
+ const emit=(name,detail)=>page.evaluate(([name,detail])=>document.dispatchEvent(new CustomEvent(name,{detail})),[name,detail]);
+ await emit("managed-registration-state",{phase:"verified",code:"provider_enabled",available:true});
+ await emit("managed-moderator-state",{code:"moderator_verified",verified:true,available:true});
+ await emit("managed-command-state",{available:true,active:true,status:"active",activationVersion:1,activeRevision:1,draftRevision:1,paused:false,code:"active",eligibilityCode:"already_active",issues:[]});
+ assert.match(await page.locator("#managed-overview-headline").textContent(),/mentett parancskiadása engedélyezve/);
+ assert.equal(await page.locator("#bot-private-setup").getAttribute("open"),null);
+ assert.match(await page.locator(".managed-overview-grid").textContent(),/Twitch igazolta/);
+ assert.equal(await page.locator("#bot-managed-verify").count(),0);
+ await emit("managed-command-state",{available:true,active:true,status:"active",activationVersion:1,activeRevision:1,draftRevision:1,paused:false,code:"active",eligibilityCode:"unsupported_draft",issues:[{kind:"command",id:"existing",reasons:["availability","unsupported_variable"]}]});
+ await page.locator(".managed-overview-grid").getByRole("link",{name:"Kiadási akadályok"}).click();
+ const pane=page.locator("#managed-draft-compatibility");await pane.waitFor({state:"visible"});
+ assert.match(await pane.textContent(),/\?myhello/);assert.match(await pane.textContent(),/élő\/offline/);
+ await page.locator("#draft").evaluate(el=>{el.value+=" ";el.dispatchEvent(new Event("input"));});
+ assert.match(await pane.textContent(),/Mentsd a piszkozatot/);
+ assert.equal(await pane.locator("li").count(),0);
+ await page.locator("#bot-overview-tab").click();await emit("managed-command-state",{available:false,active:false});
+ assert.doesNotMatch(await page.locator("#managed-overview-headline").textContent(),/engedélyezve/);
+ assert.deepEqual(calls.map(x=>x.action),["status"]);assert.deepEqual(errors,[]);
 });

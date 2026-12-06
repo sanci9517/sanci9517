@@ -259,6 +259,10 @@ EXACT_TESTS['INT-011'] += ['tests/twitch-extension-discovery-route.test.js']
 EXACT_SOURCES['INT-011'] += ['src/core/twitch-managed-bot-moderator.ts','src/core/twitch-managed-bot-registration-preflight.ts','src/routes/admin/managed-bot-moderator.ts','public/admin-managed-bot-registration.js']
 EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-moderator.test.mjs','tests/twitch-managed-bot-registration-preflight.test.mjs','tests/browser/chatbot-managed-registration.test.mjs','tests/browser/twitch-permission-picker.test.mjs']
 
+# Managed-first readiness, server-side compatibility, confirmed count, actionable Twitch directory.
+EXACT_SOURCES['INT-011'] += ['src/core/twitch-managed-bot-command-activation.ts','src/core/twitch-managed-bot-command-runtime.ts','src/routes/admin/managed-bot-command-runtime.ts','public/admin-integrations.js','public/admin-integrations.css','public/admin-integrations.html']
+EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-command-activation.test.mjs','tests/twitch-managed-bot-command-runtime.test.mjs','tests/twitch-managed-bot-command-runtime-route.test.mjs','tests/browser/chatbot-studio-onboarding.test.mjs','tests/browser/chatbot-managed-command-runtime.test.mjs']
+
 
 # 2026-12-05 Brand Studio partial source; existing capability IDs only.
 add_editor_scope(['EDT-039','EDT-040','EDT-034'],

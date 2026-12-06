@@ -72,3 +72,17 @@
 .twitch-permission-picker h3{margin:0}.permission-presets{display:flex;flex-wrap:wrap;gap:8px}.permission-groups{display:grid;gap:8px;min-width:0}.permission-group{border:1px solid var(--border,#394154);border-radius:10px;padding:10px;min-width:0}.permission-group summary{cursor:pointer;font-weight:650;padding:5px 0}.permission-scope{display:flex;gap:10px;align-items:center;min-height:44px;overflow-wrap:anywhere;cursor:pointer}.permission-scope input{width:20px;height:20px;flex-shrink:0}.permission-scope:has(input:disabled){opacity:.75}.twitch-permission-picker .action:disabled{opacity:.55;cursor:not-allowed}
 
 .permission-search-label{display:grid;gap:6px;font-weight:600}.permission-search{min-width:0;width:100%;padding:10px;border:1px solid var(--border,#394154);border-radius:8px;color:inherit;background:var(--surface,#182235)}.permission-count{float:right;font-size:.8rem;font-weight:500;opacity:.85;margin-left:10px}.permission-group-actions{display:flex;flex-wrap:wrap;gap:6px}.permission-group[hidden]{display:none}.permission-group summary:focus-visible,.permission-search:focus-visible{outline:2px solid #a78bfa;outline-offset:3px}
+
+/* Task directory: stored OAuth evidence, not a claim of live provider readiness. */
+.scope-disclosure{margin:.5rem 0}.scope-disclosure summary,.twitch-task-directory summary{cursor:pointer;min-height:44px;padding:.65rem .75rem;font-weight:650;overflow-wrap:anywhere}
+.permission-task-banner,.twitch-task-directory,.twitch-launcher{border:1px solid var(--line);border-radius:12px;padding:clamp(.65rem,2vw,1.1rem);background:var(--panel);min-width:0}
+.permission-task-banner{background:#211b2c;display:grid;gap:.45rem}.permission-task-banner .action{justify-self:start}
+.twitch-task-directory summary{margin:-.2rem -.2rem .4rem}.twitch-task-directory[open] summary{border-bottom:1px solid var(--line)}
+.twitch-task-list{list-style:none;padding:0;margin:.7rem 0 0;display:grid;gap:.45rem}
+.twitch-task-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,.8fr) minmax(0,1fr);align-items:center;gap:.55rem;padding:.65rem;border:1px solid var(--line);border-radius:9px;min-width:0}
+.twitch-task-info{display:grid;gap:.2rem;overflow-wrap:anywhere;min-width:0}.twitch-task-info small,.twitch-launcher-meta{font-size:.77rem;color:var(--muted)}
+.twitch-task-row .pill{justify-self:start;white-space:normal;overflow-wrap:anywhere}.twitch-task-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.35rem;min-width:0}.twitch-task-actions .action{font-size:.8rem;min-height:44px;max-width:100%;padding:.4rem .6rem;overflow-wrap:anywhere}
+.twitch-launcher h4{margin:0 0 .45rem;font-size:1.04rem}.twitch-launcher-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.6rem;margin-top:.7rem}
+.twitch-launcher-card{min-height:94px;min-width:0;display:grid!important;align-content:start;gap:.4rem;overflow-wrap:anywhere}.twitch-launcher-card .twitch-launcher-meta{display:block;color:var(--muted);margin-top:.25rem}
+.twitch-task-directory summary:focus-visible,.scope-disclosure summary:focus-visible,.twitch-task-info strong:focus-visible{outline:2px solid #ff939e;outline-offset:3px}
+@media(max-width:680px){.twitch-task-row{grid-template-columns:minmax(0,1fr) auto;align-items:start}.twitch-task-actions{grid-column:1/-1;justify-content:flex-start}.twitch-task-actions .action{flex:1 1 8rem}}

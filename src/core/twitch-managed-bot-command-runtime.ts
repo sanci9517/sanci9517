@@ -19,7 +19,7 @@ import { readManagedRegistrationPreflight } from "./twitch-managed-bot-registrat
 import { getTwitchBotAppToken,readTwitchBotChatSubscription } from "./twitch-chatbot-oauth.ts";
 import { sendTwitchChatbotMessage } from "./twitch-chatbot-sender.ts";
 import {
-  managedCommandSupported,readManagedCommandActivation,reserveManagedCommandSend,confirmManagedCommandSendCurrent,finalizeManagedCommandSend
+  managedCommandSupported,readManagedCommandActivation,readManagedCommandCount,reserveManagedCommandSend,confirmManagedCommandSendCurrent,finalizeManagedCommandSend
 } from "./twitch-managed-bot-command-activation.ts";
 
 export type ManagedCommandAdmissionCode="disabled"|"inactive"|"invalid"|"ignored"|"duplicate_or_capped"|"storage_unavailable";
@@ -85,7 +85,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   // choices are sampled once and reused after admission, never redrawn.
   let context:Awaited<ReturnType<typeof readChatbotCommandContext>>;
   try{
-    context=await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow});
+    context=await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow,commandCount:async()=>0});
     const preliminary=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:context.liveStatus,variables:context.variables,remainingMessageBudget:1});
     if(preliminary.status!=="ready"||!preliminary.intent.message||preliminary.intent.actionRef||preliminary.intent.pointsCost!==0)return blocked("ignored");
   }catch{return blocked("ignored");}
@@ -107,7 +107,16 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       const fresh=()=>enabled(env)&&actualNow()<reservedAt+DISPATCH_WINDOW_MS;
       if(!fresh())return;
       // Re-evaluate the exact in-memory local context after admission.
-      const decision=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:context.liveStatus,variables:context.variables,remainingMessageBudget:1});
+      // A placeholder of zero at admission only validates template structure.
+      // Resolve the actual counted receipts after durable quota/cooldown
+      // admission, so arbitrary chat spam cannot repeatedly scan receipts.
+      const variables={...context.variables};
+      if(context.names.has("command.count")){
+        const count=await readManagedCommandCount(env.DB,active,command.id,actualNow());
+        if(count===undefined||!fresh())return;
+        variables["command.count"]=count;
+      }
+      const decision=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:context.liveStatus,variables,remainingMessageBudget:1});
       if(decision.status!=="ready"||!decision.intent.message||decision.intent.actionRef||decision.intent.pointsCost!==0||decision.intent.commandId!==command.id)return;
       const intent=decision.intent,message=decision.intent.message;
       // No app token, provider validation or chat send on admission. The

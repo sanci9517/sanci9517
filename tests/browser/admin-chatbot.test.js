@@ -24,7 +24,7 @@ test("chatbot workspace saves a draft and simulates separately, keeps activation
   return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:files[file]});
  });
  await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);
- assert.match(await page.locator("#bot-getting-started").innerText(),/még nem fut élesben/);assert.equal(await page.locator("#bot-getting-started .beginner-step").count(),4);
+ assert.match(await page.locator("#managed-overview-headline").innerText(),/beüzemelés/);assert.equal(await page.locator("#bot-private-setup").getAttribute("open"),null);assert.equal(await page.locator("#bot-getting-started .beginner-step").count(),4);
  assert.ok(await page.locator("#activate").isDisabled());
  await page.locator("#bot-commands-tab").click();await page.locator("#add").click();await page.locator(".command-card input").first().fill("hello");await page.locator(".command-card input").first().blur();
  await page.locator("#save").click();await page.waitForFunction(()=>document.getElementById("status").textContent.includes("Piszkozat mentve: 1"));

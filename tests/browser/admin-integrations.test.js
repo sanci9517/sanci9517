@@ -303,7 +303,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.match(await page.locator("#tiktok-panel").innerText(), /Tárolásra vár/);
   assert.match(await page.locator("#youtube-panel").innerText(), /INTEGRATIONS_TOKEN_ENCRYPTION_KEY/);
   await page.getByRole("button", { name: "Kapcsolat ellenőrzése" }).click();
-  await page.getByText("Twitch: az ellenőrzés nem sikerült. A kapcsolat ettől nem lett automatikusan leválasztva.").waitFor();
+  await page.getByText("Twitch: Az ellenőrzés nem sikerült; a pontos ok nem igazolható. A kapcsolat ettől nem lett automatikusan leválasztva.").waitFor();
   assert.equal((await page.evaluate(() => window.__integrationCalls.find(call => call.method === "POST")?.origin)), await page.evaluate(() => location.origin));
   assert.equal(await page.getByText("<img src=x onerror=alert(1)>", { exact: true }).count(), 1);
   assert.equal(await page.locator("#providers img").count(), 0, "a failed refresh removes prior Twitch thumbnails with the stale VOD and clip rows");
@@ -451,12 +451,12 @@ test("the integrations admin center scopes actions, status and provider errors w
 
   const announcement = page.getByRole("textbox", { name: "Bejelentés" });
   await announcement.fill("a".repeat(501));
-  await page.getByRole("button", { name: "Kiemelt bejelentés küldése" }).click();
+  await page.getByRole("button", { name: "Kiemelt bejelentés küldése", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "legfeljebb 500 Unicode-karakteres" }).waitFor();
   assert.equal(await page.evaluate(() => window.__announcementCalls.length), 0, "oversize messages are explained and never sent");
   await announcement.fill("Öt perc múlva indulunk!");
   await page.getByRole("combobox", { name: "Bejelentés színe" }).selectOption("purple");
-  await page.getByRole("button", { name: "Kiemelt bejelentés küldése" }).click();
+  await page.getByRole("button", { name: "Kiemelt bejelentés küldése", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "A Twitch elfogadta a bejelentést" }).waitFor();
   const sentAnnouncement = await page.evaluate(() => window.__announcementCalls.at(-1));
   assert.deepEqual(sentAnnouncement.body, { message: "Öt perc múlva indulunk!", color: "purple" });
@@ -464,10 +464,10 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.ok(dialogs.some(message => /nyilvánosan megjelenhet/u.test(message)), "the irreversible public announcement is explicitly confirmed");
   await announcement.fill("Kimenetele bizonytalan");
   await page.evaluate(() => { window.__announcementUnconfirmed = true; });
-  await page.getByRole("button", { name: "Kiemelt bejelentés küldése" }).click();
+  await page.getByRole("button", { name: "Kiemelt bejelentés küldése", exact: true }).click();
   await page.locator(".chat-announcement-status").filter({ hasText: "Ne küldd el újra automatikusan" }).waitFor();
   assert.equal(await page.evaluate(() => window.__announcementCalls.length), 2, "ambiguous announcements are never automatically retried");
-  assert.equal(await page.getByRole("button", { name: "Kiemelt bejelentés küldése" }).isDisabled(), true);
+  assert.equal(await page.getByRole("button", { name: "Kiemelt bejelentés küldése", exact: true }).isDisabled(), true);
 
   await page.locator("#twitch-module-schedule-tab").click();
   assert.equal(new URL(page.url()).hash, "#twitch-schedule", "a module tab can be bookmarked directly");
@@ -931,7 +931,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.deepEqual(await page.evaluate(() => window.__moderationControlCalls.find(call => call.request.action === "shield-mode").request), { action: "shield-mode", active: true, confirmed: true });
   await page.locator('[aria-label="Twitch-felhasználó figyelmeztetése"] input').fill("9009");
   await page.getByLabel("Indok (kötelező, legfeljebb 500 karakter)").fill("moderation rule");
-  await page.getByRole("button", { name: "Figyelmeztetés küldése" }).click();
+  await page.getByRole("button", { name: "Figyelmeztetés küldése", exact: true }).click();
   await page.waitForFunction(() => window.__moderationControlCalls.some(call => call.request.action === "warn"));
   assert.match(dialogs.at(-1), /felülírhat egy korábbi figyelmeztetést/u);
   assert.deepEqual(await page.evaluate(() => window.__moderationControlCalls.find(call => call.request.action === "warn").request), { action: "warn", warning: { userId: "9009", reason: "moderation rule" }, confirmed: true });
@@ -973,7 +973,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.waitForFunction(() => window.__channelRoleCalls.some(call => call.method === "DELETE"));
   assert.match(dialogs.at(-1), /Eltávolítod @role_user Twitch moderátori jogosultságát/u);
   assert.deepEqual(await page.evaluate(() => window.__channelRoleCalls.find(call => call.method === "DELETE").body), { kind: "moderators", userId: "7001", confirmed: true });
-  await page.getByLabel("Lista").selectOption("vips");
+  await page.getByLabel("Lista", { exact: true }).selectOption("vips");
   await page.getByText("VIP User", { exact: true }).waitFor();
   assert.equal(await page.locator(".channel-roles-list img").count(), 0, "moderator and VIP names render as text rather than HTML");
   await page.getByLabel("Twitch felhasználóazonosító VIP-hez").fill("7003");

@@ -71,3 +71,84 @@ test("managed moderator setup preselects only the two required scopes in additio
  const submit=picker.getByRole("button",{name:"Jogosultságok újraengedélyezése"});
  page.once("dialog",d=>d.accept());await submit.click();await page.waitForURL(/\/api\/integrations\/twitch\/connect\?/);assert.deepEqual(redirected.searchParams.getAll("scope").sort(),["channel:bot","channel:manage:moderators","user:write:chat"]);
 });
+
+test('Twitch workspace launchpad and task permission handoff reflect stored scopes without performing writes',async t=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:844}});
+ const html=(await readFile(resolve(root,'admin-integrations.html'),'utf8')).replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u,'').replace(/<link rel="stylesheet"[^>]*>/gu,'');
+ const catalog={version:TWITCH_PERMISSION_CATALOG_VERSION,groups:TWITCH_PERMISSION_GROUPS,presets:TWITCH_PERMISSION_PRESETS};
+ let writes=[],redirects=[];
+ await page.route('https://creator.example.test/**',async route=>{
+  const url=new URL(route.request().url());
+  if(url.pathname==='/api/integrations/twitch/connect'){redirects.push(url);return route.fulfill({status:200,body:'mock Twitch redirect'});}
+  if(url.pathname==='/api/integrations')return route.fulfill({json:{ok:true,data:{schemaReady:true,providers:[{provider:'twitch',configured:true,permissionCatalog:catalog,connection:{connected:true,account:{id:'123',name:'channel'},scopes:['channel:read:ads','moderator:manage:chat_settings','user:write:chat'],accessTokenExpiresAt:'2099-01-01'}}]}}});
+  if(url.pathname.startsWith('/api/')){if(route.request().method()!=='GET')writes.push(url.pathname);return route.fulfill({status:404,json:{ok:false,error:{code:'NOT_FOUND'}}});}
+  return route.fulfill({status:200,contentType:'text/html',body:html});
+ });
+ async function load(url){await page.goto(url);await page.addStyleTag({path:resolve(root,'admin-integrations.css')});await page.addStyleTag({path:resolve(root,'admin-stream-workspace.css')});await page.addScriptTag({path:resolve(root,'admin-integrations.js')});}
+ await load('https://creator.example.test/admin/twitch');
+ const launcher=page.getByRole('region',{name:'Mit szeretnél csinálni?'});
+ await launcher.waitFor();
+ assert.equal(await launcher.locator('button').count(),10);
+ assert.equal(await page.locator('.scope-disclosure').getAttribute('open'),null);
+ await launcher.getByRole('button',{name:/^Chat és chatbot/}).click();
+ await page.waitForURL(/#twitch-chat$/);
+ assert.equal(await page.locator('#twitch-module-chat-tab').getAttribute('aria-selected'),'true');
+ const task=id=>page.locator(`[data-task-id="${id}"]`);
+ assert.equal(await task('chat-send').locator('.pill').innerText(),'Scope rendben');
+ assert.equal(await task('chat-settings-read').locator('.pill').innerText(),'Scope rendben');
+ assert.equal(await task('chat-pin').locator('.pill').innerText(),'Engedély szükséges');
+ await task('chat-send').getByRole('button',{name:/Eszközhöz/}).click();
+ assert.equal(await page.evaluate(()=>document.activeElement.id),'twitch-chat-message-title');
+ // Search also finds Hungarian names typed without accents and expands closed directories.
+ await page.getByLabel('Eszköz keresése').fill('tiltaslista megtekintese');
+ await page.getByRole('button',{name:'Moderáció · Tiltáslista megtekintése',exact:true}).click();
+ assert.equal(await page.locator('#twitch-module-moderation-tab').getAttribute('aria-selected'),'true');
+ assert.equal(await page.locator('#twitch-module-moderation-panel .twitch-task-directory').getAttribute('open'),'');
+ assert.equal(await task('bans-read').locator('.pill').innerText(),'Engedély szükséges');
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ await page.locator('#twitch-module-stream-tab').click();
+ assert.equal(await task('ads-read').locator('.pill').innerText(),'Scope rendben');
+ assert.equal(await task('ads-snooze').locator('.pill').innerText(),'Engedély szükséges');
+ assert.equal(await page.getByRole('link',{name:'Reklámhalasztás engedélyezése'}).isVisible(),true);
+ const handoff=await task('ads-snooze').getByRole('link').getAttribute('href');
+ await page.setViewportSize({width:1280,height:800});
+ await page.waitForFunction(()=>document.querySelector('.twitch-module-tabs')?.getAttribute('aria-orientation')==='vertical');
+ await page.locator('#twitch-module-stream-tab').focus();
+ await page.keyboard.press('ArrowDown');
+ assert.equal(await page.locator('#twitch-module-content-tab').getAttribute('aria-selected'),'true');
+ assert.equal(await page.evaluate(()=>document.activeElement.id),'twitch-module-content-tab');
+ await load(new URL(handoff,'https://creator.example.test').href);
+ const picker=page.locator('.twitch-permission-picker');await picker.waitFor();
+ assert.ok(await picker.getByLabel('channel:read:ads · már megadva').isChecked());
+ assert.ok(await picker.getByLabel('channel:manage:ads',{exact:true}).isChecked());
+ assert.equal(await picker.locator('input[type=checkbox]:checked').count(),4);
+ assert.equal(await picker.getByLabel('channel:manage:broadcast',{exact:true}).isChecked(),false);
+ assert.equal(await picker.getByRole('link',{name:'Vissza a Twitch feladathoz'}).getAttribute('href'),'/admin/twitch#twitch-stream');
+ const submit=picker.getByRole('button',{name:'Jogosultságok újraengedélyezése'});
+ page.once('dialog',d=>d.dismiss());await submit.click();assert.deepEqual(redirects,[]);
+ page.once('dialog',d=>d.accept());await submit.click();await page.waitForURL(/\/api\/integrations\/twitch\/connect\?/);
+ assert.deepEqual(redirects[0].searchParams.getAll('scope').sort(),['channel:manage:ads','channel:read:ads','moderator:manage:chat_settings','user:write:chat']);
+ assert.deepEqual(writes,[]);
+ // Mismatched task/group and arbitrary scope parameters cannot add grants.
+ await load('https://creator.example.test/admin/integrations?provider=twitch&permission=chat&task=game-report&scope=user:manage:whispers');
+ await picker.waitFor();
+ assert.equal(await picker.locator('input[type=checkbox]:checked').count(),3);
+ assert.equal(await page.locator('.permission-task-banner').count(),0);
+ assert.equal(await picker.getByLabel('analytics:read:games',{exact:true}).isChecked(),false);
+});
+
+test('pending revocation cannot expose Twitch tools even if a stale connected flag and expiry are returned',async t=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:844}});
+ const html=(await readFile(resolve(root,'admin-integrations.html'),'utf8')).replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u,'').replace(/<link rel="stylesheet"[^>]*>/gu,'');
+ await page.route('https://revocation.test/**',r=>r.fulfill({status:200,contentType:'text/html',body:html}));
+ await page.goto('https://revocation.test/admin/twitch#twitch-chat');
+ await page.evaluate(()=>{window.calls=[];window.fetch=async input=>{window.calls.push(input);return Response.json({ok:true,data:{schemaReady:true,providers:[{provider:'twitch',configured:true,connection:{connected:true,status:'revocation_pending',account:{name:'channel'},scopes:['user:write:chat'],accessTokenExpiresAt:'2099-01-01'}}]}})};});
+ await page.addScriptTag({path:resolve(root,'admin-integrations.js')});
+ await page.locator('[data-task-id=chat-send]').waitFor();
+ assert.equal(await page.locator('[data-task-id=chat-send] .pill').innerText(),'Kapcsolat szükséges');
+ assert.equal(await page.locator('.twitch-chat-message').count(),0);
+ assert.equal(await page.locator('.card-head .pill').innerText(),'Leválasztás ellenőrzésre vár');
+ assert.deepEqual(await page.evaluate(()=>window.calls),['/api/integrations']);
+});

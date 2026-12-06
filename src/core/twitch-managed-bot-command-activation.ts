@@ -22,24 +22,35 @@ export function managedCommandRuntimeAvailability(env:ManagedCommandEnv):"ready"
 /** One allowlist for activation, durable decoding and dispatch; these
  * variables use only the event or site-owned local read evidence. No Helix
  * stream lookups on the webhook acknowledgement path and no private ledger. */
-const MANAGED_LOCAL_VARIABLES=new Set(["user.display_name","args.text","random.dice","random.choice","channel.name","site.url","schedule.next"]);
-export function managedCommandSupported(command:ChatbotCommand):boolean{
- if(!command.enabled)return true;
- return command.availability==="always"&&command.pointsCost===0&&command.actionRef===null&&
-  (command.replyMode==="chat"||command.replyMode==="reply")&&command.template!==null&&
-  [...chatbotTemplateVariableNames(command.template)].every(name=>MANAGED_LOCAL_VARIABLES.has(name)||/^args\[[0-9]\]$/u.test(name));
+const MANAGED_LOCAL_VARIABLES=new Set(["user.display_name","args.text","random.dice","random.choice","channel.name","site.url","schedule.next","command.count"]);
+export type ManagedDraftIssue=Readonly<{kind:"command"|"timer"|"flow"|"configuration";id?:string;reasons:readonly string[]}>;
+function commandReasons(command:ChatbotCommand):string[]{
+ if(!command.enabled)return [];
+ const reasons:string[]=[];
+ if(command.availability!=="always")reasons.push("availability");
+ if(command.pointsCost!==0)reasons.push("points_cost");
+ if(command.actionRef!==null)reasons.push("special_action");
+ if(command.replyMode!=="chat"&&command.replyMode!=="reply")reasons.push("reply_mode");
+ if(command.template===null)reasons.push("missing_template");
+ else if([...chatbotTemplateVariableNames(command.template)].some(name=>!MANAGED_LOCAL_VARIABLES.has(name)&&!/^args\[[0-9]\]$/u.test(name)))reasons.push("unsupported_variable");
+ return reasons;
 }
-function commandConfig(raw:unknown,r:ManagedRegistrationRecord,revision:number,env:ManagedCommandEnv):ChatbotConfig|null{
+export function managedCommandSupported(command:ChatbotCommand):boolean{return commandReasons(command).length===0;}
+/** One shared policy for the read-only compatibility report and the write gate.
+ * Return only draft item IDs and fixed reason codes, never response text, tokens
+ * or provider payloads. Disabled draft features do not block activation. */
+function inspectCommandConfig(raw:unknown,r:ManagedRegistrationRecord,revision:number,env:ManagedCommandEnv):{config:ChatbotConfig|null;issues:ManagedDraftIssue[]}{
  const compiled=compileDraft(raw,{siteId:r.siteId,channelId:r.channelUserId,botUserId:r.botUserId},revision);
- if(!compiled.ok)return null;
- const d=compiled.draft;
- // Supported timers may coexist only when the separate timer feature
- // is configured; they still require their own explicit activation.
- // No timer snapshot or automatic scheduling is produced here.
- if(d.timers.some(t=>t.enabled&&(!managedTimerFeatureReady(env)||!managedTimerSupported(t)))||d.flows.some(f=>!f||typeof f!=="object"||(f as {enabled?:boolean}).enabled===true)||
-    d.moderation.mode==="enforce"||d.loyalty.enabled||d.viewerRewards.enabled||
-    compiled.commands.commands.some(c=>!managedCommandSupported(c)))return null;
- return compiled.commands;
+ if(!compiled.ok)return {config:null,issues:[{kind:"configuration",reasons:["invalid_draft"]}]};
+ const d=compiled.draft,issues:ManagedDraftIssue[]=[];
+ for(const c of compiled.commands.commands){const reasons=commandReasons(c);if(reasons.length)issues.push({kind:"command",id:c.id,reasons});}
+ for(const t of d.timers)if(t.enabled&&(!managedTimerFeatureReady(env)||!managedTimerSupported(t)))issues.push({kind:"timer",id:t.id,reasons:[!managedTimerFeatureReady(env)?"timer_not_ready":"unsupported_timer"]});
+ for(const f of d.flows){if(!f||typeof f!=="object"||(f as {enabled?:boolean}).enabled===true){const flowId=(f as {id?:unknown}|null)?.id;issues.push({kind:"flow",...(id(flowId)?{id:flowId}:{}),reasons:["flow_not_supported"]});}}
+ if(d.moderation.mode==="enforce")issues.push({kind:"configuration",reasons:["moderation_enforce"]});
+ if(d.loyalty.enabled)issues.push({kind:"configuration",reasons:["loyalty_enabled"]});
+ if(d.viewerRewards.enabled)issues.push({kind:"configuration",reasons:["viewer_rewards_enabled"]});
+ if(JSON.stringify(compiled.commands).length>65536)issues.push({kind:"configuration",reasons:["config_too_large"]});
+ return {config:issues.length?null:compiled.commands,issues};
 }
 /** Identical durable registration identity, grants, correlation and lease-
  * independent verified state; verified records can outlive setup lease.
@@ -104,8 +115,8 @@ type DraftRow={draftRevision:number;draftJson:string};
 async function draftRead(db:DB,siteId:string):Promise<DraftRow|null>{
  return db.prepare("SELECT draft_revision AS draftRevision,draft_json AS draftJson FROM chatbot_configs WHERE site_id=?").bind(siteId).first<DraftRow>();
 }
-export type ManagedCommandStatus=Readonly<{status:"active"|"paused"|"unavailable";active:boolean;paused:boolean;activationVersion:number;draftRevision:number;activeRevision:number|null;code:string;canActivate:boolean;eligibilityCode:string}>;
-const status=(code:string,d:DraftRow|null=null,a:ActivationRow|null=null,active=false,canActivate=false,eligibilityCode=code):ManagedCommandStatus=>Object.freeze({code,canActivate,eligibilityCode,status:active?"active":a?.paused===1?"paused":"unavailable",active,paused:a?.paused!==0,activationVersion:a?.activationVersion??0,draftRevision:d?.draftRevision??0,activeRevision:a?.draftRevision??null});
+export type ManagedCommandStatus=Readonly<{status:"active"|"paused"|"unavailable";active:boolean;paused:boolean;activationVersion:number;draftRevision:number;activeRevision:number|null;code:string;canActivate:boolean;eligibilityCode:string;issues:readonly ManagedDraftIssue[]}>;
+const status=(code:string,d:DraftRow|null=null,a:ActivationRow|null=null,active=false,canActivate=false,eligibilityCode=code,issues:readonly ManagedDraftIssue[]=[]):ManagedCommandStatus=>Object.freeze({code,canActivate,eligibilityCode,issues,status:active?"active":a?.paused===1?"paused":"unavailable",active,paused:a?.paused!==0,activationVersion:a?.activationVersion??0,draftRevision:d?.draftRevision??0,activeRevision:a?.draftRevision??null});
 /** Stored unpaused is NOT proof of eligibility; stale bindings report active
  * false, while pause remains possible against the persisted version. */
 export async function readManagedCommandActivationStatus(env:ManagedCommandEnv,siteId:string,now=Date.now()):Promise<ManagedCommandStatus>{
@@ -126,17 +137,17 @@ export async function readManagedCommandActivationStatus(env:ManagedCommandEnv,s
   // row exists, exposing missing tables/columns as storage_unavailable.
   const exact=await lookupManagedCommandActivation(env.DB,siteId,now);
   const r=current.record;
-  let reason="registration_not_ready";
+  let reason="registration_not_ready",issues:ManagedDraftIssue[]=[];
   if(!d||!version(d.draftRevision))reason="no_draft";
   else if(r?.state==="verified"&&r.callback===env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL&&await isManagedRegistrationCorrelationComplete(env.DB,r,now)){
-   try{reason=commandConfig(JSON.parse(d.draftJson),r,d.draftRevision,env)!==null?"ready":"unsupported_draft";}catch{reason="unsupported_draft";}
+   try{const inspected=inspectCommandConfig(JSON.parse(d.draftJson),r,d.draftRevision,env);issues=inspected.issues;reason=inspected.config!==null?"ready":"unsupported_draft";}catch{reason="unsupported_draft";issues=[{kind:"configuration",reasons:["invalid_draft"]}];}
   }
   const eligible=reason==="ready";
-  if(!a)return status(eligible?"not_activated":reason,d,null,false,eligible,reason);
-  if(a.paused===1)return status(eligible?"paused":reason,d,a,false,eligible,reason);
-  if(a.callback!==env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL)return status("connection_changed",d,a,false,eligible,reason);
+  if(!a)return status(eligible?"not_activated":reason,d,null,false,eligible,reason,issues);
+  if(a.paused===1)return status(eligible?"paused":reason,d,a,false,eligible,reason,issues);
+  if(a.callback!==env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL)return status("connection_changed",d,a,false,eligible,reason,issues);
   const active=!!exact&&exact.activationVersion===a.activationVersion&&exact.draftRevision===a.draftRevision;
-  return status(active?"active":"connection_changed",d,a,active,eligible&&(!active||a.draftRevision!==d?.draftRevision),active&&a.draftRevision===d?.draftRevision&&eligible?"already_active":reason);
+  return status(active?"active":"connection_changed",d,a,active,eligible&&(!active||a.draftRevision!==d?.draftRevision),active&&a.draftRevision===d?.draftRevision&&eligible?"already_active":reason,issues);
  }catch{return status("storage_unavailable");}
 }
 export async function activateManagedCommands(env:ManagedCommandEnv,siteId:string,expectedDraftRevision:number,expectedActivationVersion:number,now=Date.now()):Promise<ManagedCommandStatus>{
@@ -151,8 +162,8 @@ export async function activateManagedCommands(env:ManagedCommandEnv,siteId:strin
   const r=current.record;
   if(!r||r.state!=="verified"||!r.subscriptionId||r.callback!==env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL)return status("registration_not_ready",d,previous);
   let raw:unknown;try{raw=JSON.parse(d.draftJson);}catch{return status("unsupported_draft",d,previous);}
-  const config=commandConfig(raw,r,d.draftRevision,env);
-  if(!config)return status("unsupported_draft",d,previous);
+  const inspected=inspectCommandConfig(raw,r,d.draftRevision,env),config=inspected.config;
+  if(!config)return status("unsupported_draft",d,previous,false,false,"unsupported_draft",inspected.issues);
   const configJson=JSON.stringify(config);
   if(configJson.length>65536)return status("unsupported_draft",d,previous);
   // No provider subscription mutation: exact fresh provider GET and both
@@ -197,6 +208,19 @@ export async function pauseManagedCommands(env:ManagedCommandEnv,siteId:string,e
  }catch{return status("storage_unavailable");}
 }
 
+/** Number of prior confirmed managed sends for this command and active
+ * draft/channel lineage within the known two-day receipt retention.
+ * Missing storage, overflow or unauthenticated activation returns unknown. */
+export async function readManagedCommandCount(db:DB,a:ManagedCommandActivation,commandId:string,now:number):Promise<number|undefined>{
+ if(!trusted.has(a)||!clock(now)||!a.config.commands.some(c=>c.id===commandId&&c.enabled))return;
+ try{
+  const result=await db.prepare(`SELECT count(*) AS total FROM (
+   SELECT 1 FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND channel_user_id=? AND attempt_id=? AND draft_revision=? AND command_id=?
+   AND state='sent' AND reserved_at_ms>=? AND reserved_at_ms<=? AND finalized_at_ms<=? LIMIT 4001
+  )`).bind(a.registration.siteId,a.registration.channelUserId,a.registration.attemptId,a.draftRevision,commandId,now-RETENTION,now,now).first<{total:number}>();
+  if(result&&Number.isSafeInteger(result.total)&&result.total>=0&&result.total<=4000)return result.total;
+ }catch{return;}
+}
 // Durable admission and one-shot provider-send reservation. Never persist
 // user text, rendered replies, credentials or provider response bodies.
 type EventMeta=Readonly<{messageId:string;deliveryId:string;userId:string;occurredAtMs:number}>;
