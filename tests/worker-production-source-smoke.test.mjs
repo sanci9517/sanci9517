@@ -51,7 +51,7 @@ test('production source smoke does not fetch authentication-gated Admin HTML thr
   }
   assert.ok(sources.includes('public/assets/admin-forms.js'), 'the browser-loadable Admin Forms behavior is verified byte-for-byte');
   assert.match(workflow, /Admin HTML entry points are deliberately served only by authenticated \/admin\/\* routes/u);
-  assert.match(workflow, /public\/admin-\(forms\|home\|integrations\|schedule\)\\\.html/u);
+  assert.match(workflow, /public\/admin-\(forms\|home\|integrations\|schedule\|chatbot\)\\\.html/u);
   assert.match(workflow, /Skipping unauthenticated hash fetch for auth-gated Admin HTML/u);
   assert.match(workflow, /covered by browser\/auth route tests/u);
 });
@@ -82,7 +82,7 @@ test('production source smoke automatically hashes every added or changed public
     'added and modified public assets are collected from the actual push range'
   );
   assert.match(workflow, /source_files\+=\("\$file"\)/u, 'changed public assets join the source hash set');
-  assert.match(workflow, /public\/admin-\(forms\|home\|integrations\|schedule\)\\\.html/u, 'authenticated Admin HTML pages remain intentionally excluded');
+  assert.match(workflow, /public\/admin-\(forms\|home\|integrations\|schedule\|chatbot\)\\\.html/u, 'authenticated Admin HTML pages remain intentionally excluded');
   assert.match(workflow, /mapfile -t source_files/u, 'the merged source list is deduplicated before the smoke');
 });
 

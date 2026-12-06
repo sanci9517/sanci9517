@@ -1,0 +1,13 @@
+{
+  "runtime_commit": "b776f5062d65013da5117f2dbbc777da38a4299b",
+  "runtime_tree": "6bab2a0dbb624a3b38a729aa987905f4a8cd4e86",
+  "production_deployment": "36f48264-d4f7-4324-89dd-0fcb5114d92a",
+  "production_version": "b7d852f5-68bf-4cfd-adc3-b51091660e77",
+  "traffic_percentage": 100,
+  "rollout_utc": "2026-12-06T08:22:47.391445Z",
+  "production_source_smoke": {"run":47627477511,"status":"success"},
+  "canonical_plan": {"run":47627477495,"status":"success"},
+  "active_point_audit": {"run":47627477536,"status":"success"},
+  "failed_ci": {"runs":[47627477497,47627477496,47627477526],"root_cause":"Two source-smoke test regexes expected only the original four auth-gated admin HTML names; runtime smoke had passed.","correction":"Expand the two assertions to include chatbot. Local rerun 517/517 editor core, 11/11 offline ledger tests."},
+  "activation":"No bot OAuth consent, subscription or active configuration. No live chat message sent. Remaining modules and provider acceptance are OPEN."
+}
