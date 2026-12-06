@@ -1,0 +1,212 @@
+// Twitch chatbot EventSub uses its own subscription/binding, not the existing
+// broadcaster stream webhook. Do not retain or log provider payloads.
+const MAX_BODY_BYTES = 64 * 1024;
+const MAX_AGE_MS = 10 * 60 * 1000;
+const MAX_FUTURE_MS = 30_000;
+const ID = /^[A-Za-z0-9_-]{1,128}$/u;
+const USER_ID = /^\d{1,32}$/u;
+const SIGNATURE = /^sha256=([0-9a-f]{64})$/iu;
+const CONTROL = /[\u0000-\u001f\u007f]/u;
+const BADGE = /^[a-z0-9_-]{1,64}$/u;
+
+export const TWITCH_CHATBOT_SUBSCRIPTION_TYPE = "channel.chat.message";
+export const TWITCH_CHATBOT_SUBSCRIPTION_VERSION = "1";
+const REVOCATION_STATUSES = [
+  "webhook_callback_verification_failed", "notification_failures_exceeded",
+  "authorization_revoked", "moderator_removed", "user_removed",
+  "chat_user_banned", "version_removed", "beta_maintenance"
+] as const;
+type RevocationStatus = typeof REVOCATION_STATUSES[number];
+
+type ChatbotEventSubIdentity = Readonly<{
+  deliveryId: string;
+  occurredAtMs: number;
+  subscriptionId: string;
+  broadcasterId: string;
+  botId: string;
+  callback: string;
+}>;
+
+type ChatbotNotification = Readonly<{
+  userId: string;
+  messageId: string;
+  text: string;
+  badges: readonly string[];
+  sourceChannelId: string | null;
+  displayName: string;
+}>;
+
+export type VerifiedTwitchChatbotEventSub = ChatbotEventSubIdentity & (
+  | Readonly<{ kind: "challenge"; challenge: string }>
+  | Readonly<{ kind: "revocation"; reason: RevocationStatus }>
+  | Readonly<{ kind: "notification"; notification: ChatbotNotification }>
+);
+export type TwitchChatbotEventSubBinding = Readonly<{
+  siteId: string; subscriptionId: string; broadcasterId: string; botId: string; callback: string;
+}>;
+export type TwitchChatbotInboundEvent = {
+  verified: true;
+  siteId: string;
+  platform: "twitch";
+  channelId: string;
+  messageId: string;
+  userId: string;
+  text: string;
+  badges: string[];
+  sourceChannelId: string | null;
+  displayName: string;
+  occurredAtMs: number;
+};
+export type TwitchChatbotEventSubProjection = ChatbotEventSubIdentity & (
+  | { kind: "challenge"; challenge: string }
+  | { kind: "revocation"; reason: RevocationStatus }
+  | { kind: "ignored"; reason: "bot_loop" | "shared_chat" }
+  | { kind: "event"; event: TwitchChatbotInboundEvent }
+);
+
+// A private runtime brand and shallow/deep freezes prevent callers projecting
+// unverified or subsequently edited envelopes. Deduplication must be durable
+// across isolates: consume deliveryId AND messageId atomically at ingress.
+const trusted = new WeakSet<VerifiedTwitchChatbotEventSub>();
+
+function invalid(): never { throw new Error("TWITCH_CHATBOT_EVENTSUB_INVALID_MESSAGE"); }
+function record(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) invalid();
+  return value as Record<string, unknown>;
+}
+function matched(value: unknown, pattern: RegExp): string {
+  if (typeof value !== "string" || !pattern.test(value)) invalid();
+  return value;
+}
+function callbackUrl(value: unknown): string {
+  if (typeof value !== "string" || !value || value.length > 2048 || CONTROL.test(value)) invalid();
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password || url.hash) invalid();
+  } catch { invalid(); }
+  return value;
+}
+function boundedText(value: unknown, length: number): string {
+  if (typeof value !== "string" || !value || value.length > length * 2 || CONTROL.test(value)) invalid();
+  const normalized = value.normalize("NFC");
+  if ([...normalized].length > length) invalid();
+  return normalized;
+}
+async function boundedBody(request: Request): Promise<Uint8Array<ArrayBuffer>> {
+  const sizeError = () => new Error("TWITCH_CHATBOT_EVENTSUB_BODY_TOO_LARGE");
+  const declared = request.headers.get("content-length");
+  if (declared !== null && (!/^\d{1,6}$/u.test(declared) || Number(declared) > MAX_BODY_BYTES)) throw sizeError();
+  if (!request.body) invalid();
+  const reader = request.body.getReader();
+  const bytes = new Uint8Array(MAX_BODY_BYTES);
+  let length = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (length + value.byteLength > MAX_BODY_BYTES) {
+        void reader.cancel().catch(() => undefined);
+        throw sizeError();
+      }
+      bytes.set(value, length);
+      length += value.byteLength;
+    }
+  } finally { reader.releaseLock(); }
+  return bytes.subarray(0, length);
+}
+
+export async function verifyTwitchChatbotEventSub(request: Request, secret: string, now = Date.now()): Promise<VerifiedTwitchChatbotEventSub> {
+  if (typeof secret !== "string" || !/^[\x21-\x7e]{10,100}$/u.test(secret)) throw new Error("TWITCH_CHATBOT_EVENTSUB_NOT_CONFIGURED");
+  if (request.method !== "POST") invalid();
+  const header = (name: string) => request.headers.get("Twitch-Eventsub-" + name);
+  const deliveryId = matched(header("Message-Id"), ID);
+  const rawTimestamp = header("Message-Timestamp") ?? "";
+  const timestamp = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$/u.exec(rawTimestamp);
+  const signature = SIGNATURE.exec(header("Message-Signature") ?? "");
+  const messageType = header("Message-Type");
+  if (!timestamp || !signature ||
+      (messageType !== "webhook_callback_verification" && messageType !== "notification" && messageType !== "revocation") ||
+      header("Subscription-Type") !== TWITCH_CHATBOT_SUBSCRIPTION_TYPE ||
+      header("Subscription-Version") !== TWITCH_CHATBOT_SUBSCRIPTION_VERSION) invalid();
+  const truncated = timestamp[1] + "." + (timestamp[2] ?? "").padEnd(3, "0").slice(0, 3) + "Z";
+  const occurredAtMs = Date.parse(truncated);
+  if (!Number.isFinite(occurredAtMs) || new Date(occurredAtMs).toISOString() !== truncated) invalid();
+  if (!Number.isFinite(now) || now - occurredAtMs > MAX_AGE_MS || occurredAtMs - now > MAX_FUTURE_MS) throw new Error("TWITCH_CHATBOT_EVENTSUB_STALE_MESSAGE");
+
+  const bodyBytes = await boundedBody(request);
+  const encoder = new TextEncoder();
+  const prefix = encoder.encode(deliveryId + rawTimestamp);
+  const signed = new Uint8Array(prefix.byteLength + bodyBytes.byteLength);
+  signed.set(prefix); signed.set(bodyBytes, prefix.byteLength);
+  const expected = new Uint8Array(signature[1].match(/../gu)!.map(pair => parseInt(pair, 16)));
+  const key = await crypto.subtle.importKey("raw", encoder.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  if (!await crypto.subtle.verify("HMAC", key, expected, signed)) throw new Error("TWITCH_CHATBOT_EVENTSUB_SIGNATURE_INVALID");
+
+  let body: Record<string, unknown>;
+  try { body = record(JSON.parse(new TextDecoder("utf-8", { fatal: true, ignoreBOM: false }).decode(bodyBytes))); }
+  catch { invalid(); }
+  const subscription = record(body.subscription);
+  if (subscription.type !== TWITCH_CHATBOT_SUBSCRIPTION_TYPE || subscription.version !== TWITCH_CHATBOT_SUBSCRIPTION_VERSION) invalid();
+  const condition = record(subscription.condition), transport = record(subscription.transport);
+  if (transport.method !== "webhook") invalid();
+  const identity = {
+    deliveryId, occurredAtMs, subscriptionId: matched(subscription.id, ID),
+    broadcasterId: matched(condition.broadcaster_user_id, USER_ID),
+    botId: matched(condition.user_id, USER_ID), callback: callbackUrl(transport.callback)
+  };
+  let envelope: VerifiedTwitchChatbotEventSub;
+  if (messageType === "webhook_callback_verification") {
+    if (subscription.status !== "webhook_callback_verification_pending" || "event" in body) invalid();
+    envelope = { ...identity, kind: "challenge", challenge: matched(body.challenge, /^[\x21-\x7e]{1,256}$/u) };
+  } else if (messageType === "revocation") {
+    if ("event" in body || "challenge" in body || !REVOCATION_STATUSES.includes(subscription.status as RevocationStatus)) invalid();
+    envelope = { ...identity, kind: "revocation", reason: subscription.status as RevocationStatus };
+  } else {
+    if (subscription.status !== "enabled" || "challenge" in body) invalid();
+    const event = record(body.event), message = record(event.message);
+    if (event.broadcaster_user_id !== identity.broadcasterId) invalid();
+    if (!Array.isArray(event.badges) || event.badges.length > 64) invalid();
+    const badges = [...new Set(event.badges.map(badge => matched(record(badge).set_id, BADGE)))];
+    const sourceChannelId = event.source_broadcaster_user_id == null ? null : matched(event.source_broadcaster_user_id, USER_ID);
+    // Shared-chat copies must never be treated as local messages, even if a
+    // malformed payload omitted the source broadcaster but included source ID.
+    if (event.source_message_id != null) {
+      matched(event.source_message_id, ID);
+      if (sourceChannelId === null) invalid();
+    }
+    const notification = Object.freeze({
+      userId: matched(event.chatter_user_id, USER_ID),
+      messageId: matched(event.message_id, ID),
+      text: boundedText(message.text, 500),
+      badges: Object.freeze(badges),
+      sourceChannelId,
+      displayName: boundedText(event.chatter_user_name, 128)
+    });
+    envelope = { ...identity, kind: "notification", notification };
+  }
+  trusted.add(envelope);
+  return Object.freeze(envelope);
+}
+
+export function projectTwitchChatbotEventSub(message: VerifiedTwitchChatbotEventSub, binding: TwitchChatbotEventSubBinding): TwitchChatbotEventSubProjection {
+  if (!trusted.has(message) || !binding || typeof binding.siteId !== "string" || !ID.test(binding.siteId) ||
+      binding.subscriptionId !== message.subscriptionId || binding.broadcasterId !== message.broadcasterId ||
+      binding.botId !== message.botId || binding.callback !== message.callback) throw new Error("TWITCH_CHATBOT_EVENTSUB_BINDING_MISMATCH");
+  const identity: ChatbotEventSubIdentity = {
+    deliveryId: message.deliveryId, occurredAtMs: message.occurredAtMs, subscriptionId: message.subscriptionId,
+    broadcasterId: message.broadcasterId, botId: message.botId, callback: message.callback
+  };
+  if (message.kind === "challenge") return { ...identity, kind: "challenge", challenge: message.challenge };
+  if (message.kind === "revocation") return { ...identity, kind: "revocation", reason: message.reason };
+  const n = message.notification;
+  if (n.userId === binding.botId) return { ...identity, kind: "ignored", reason: "bot_loop" };
+  if (n.sourceChannelId !== null && n.sourceChannelId !== binding.broadcasterId) return { ...identity, kind: "ignored", reason: "shared_chat" };
+  return {
+    ...identity, kind: "event",
+    event: {
+      verified: true, siteId: binding.siteId, platform: "twitch", channelId: binding.broadcasterId,
+      messageId: n.messageId, userId: n.userId, text: n.text, badges: [...n.badges],
+      sourceChannelId: n.sourceChannelId, displayName: n.displayName, occurredAtMs: message.occurredAtMs
+    }
+  };
+}

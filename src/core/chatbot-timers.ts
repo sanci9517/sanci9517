@@ -1,0 +1,419 @@
+/**
+ * CB-03 — side-effect-free timer policy and calendar helpers.
+ *
+ * Timestamps are UTC milliseconds. Local schedules use an IANA zone with the
+ * explicit DST policy "skip gaps, choose the earlier instant in a fold".
+ * Occurrence keys intentionally identify a scheduled instant, not a revision.
+ * A caller MUST persist that key and atomically acquire an occurrence lease,
+ * then recheck the active revision, kill switch, and budget before sending.
+ */
+const DAY_MS = 86_400_000;
+const MIN_TIME = Date.UTC(2000, 0, 1);
+const MAX_TIME = Date.UTC(2101, 0, 1) - 1;
+export const CHATBOT_TIMER_LIMITS = {
+  minIntervalSeconds: 60,
+  maxIntervalSeconds: 7 * 24 * 60 * 60,
+  maxRotationItems: 20,
+  maxLatenessSeconds: 3600,
+  maxActivityWindowSeconds: 3600,
+  maxActivityAgeSeconds: 60,
+} as const;
+
+export type ChatbotTimerSchedule =
+  | { kind: "interval"; anchorAt: number; intervalSeconds: number }
+  | { kind: "weekly"; weekdays: number[]; minuteOfDay: number } // Sunday = 0
+  | { kind: "once"; localDate: string; minuteOfDay: number };
+
+export type ChatbotTimerMessage = { id: string; kind: "text" | "command" | "action"; value: string; weight: number };
+export type ChatbotTimerRotation = { mode: "sequential" | "random" | "weighted"; items: ChatbotTimerMessage[] };
+export type ChatbotTimer = {
+  id: string;
+  revision: number;
+  enabled: boolean;
+  timezone: string;
+  schedule: ChatbotTimerSchedule;
+  startAt: number | null;
+  endAt: number | null;
+  livePolicy: "always" | "live-only" | "offline-only";
+  channelId: string | null;
+  gameIds: string[];
+  quietHours: { startMinute: number; endMinute: number } | null;
+  activity: { windowSeconds: number; minMessages: number; minContributors: number } | null;
+  cooldownSeconds: number;
+  maxLatenessSeconds: number;
+  priority: number;
+  rotation: ChatbotTimerRotation;
+};
+
+export type ChatbotTimerOccurrence = { scheduledAt: number; occurrenceKey: string };
+export type ChatbotTimerRotationState = { revision: number; lastId: string | null; usedIds: string[] };
+export type ChatbotTimerRunContext = {
+  now: number;
+  activeRevision: number | null;
+  killSwitch: boolean;
+  channelId: string;
+  liveState: "live" | "offline" | "unknown";
+  gameId?: string | null;
+  activity?: { observedAt: number; windowSeconds: number; messageCount: number; distinctContributors: number };
+  lastProcessedScheduledAt?: number | null;
+  lastSuccessAt?: number | null;
+  remainingMessages?: number;
+  rateLimitUntil?: number | null;
+  rotationState?: ChatbotTimerRotationState | null;
+  random?: number; // supplied by the caller; in [0,1), never implicit randomness
+};
+
+export type ChatbotTimerSkipReason =
+  | "invalid-context" | "disabled" | "paused" | "revision-mismatch" | "channel-mismatch"
+  | "before-start" | "ended" | "not-due" | "already-processed" | "stale-occurrence"
+  | "quiet-hours" | "live-required" | "offline-required" | "game-mismatch"
+  | "activity-unavailable" | "insufficient-messages" | "insufficient-contributors"
+  | "cooldown" | "rate-limited" | "budget-unavailable" | "budget-exhausted" | "invalid-rotation";
+export type ChatbotTimerDecision = {
+  occurrence: ChatbotTimerOccurrence | null;
+  nextDueAt: number | null;
+  latenessSeconds: number | null;
+  priority: number;
+} & (
+  | { decision: "skip"; reason: ChatbotTimerSkipReason }
+  | { decision: "run"; occurrence: ChatbotTimerOccurrence; message: ChatbotTimerMessage; nextRotationState: ChatbotTimerRotationState }
+);
+
+function record(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+function keysOnly(value: Record<string, unknown>, keys: readonly string[]): boolean {
+  return Object.keys(value).every(key => keys.includes(key));
+}
+function int(value: unknown, min: number, max: number): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
+}
+function timestamp(value: unknown): value is number { return int(value, MIN_TIME, MAX_TIME); }
+function identifier(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/u.test(value);
+}
+function twitchId(value: unknown): value is string { return typeof value === "string" && /^[1-9]\d{0,31}$/u.test(value); }
+function minute(value: unknown): value is number { return int(value, 0, 1439); }
+function normalizeText(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > 2000 || /[\p{Cc}\p{Cs}\u2028\u2029]/u.test(value)) return null;
+  const text = value.normalize("NFC").trim();
+  return text && [...text].length <= 500 ? text : null;
+}
+
+type LocalDate = { year: number; month: number; day: number };
+function parseDate(value: unknown): LocalDate | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/u.test(value)) return null;
+  const [year, month, day] = value.split("-").map(Number);
+  if (!int(year, 2000, 2100) || !int(month, 1, 12) || !int(day, 1, 31)) return null;
+  const d = new Date(Date.UTC(year, month - 1, day));
+  return d.getUTCFullYear() === year && d.getUTCMonth() === month - 1 && d.getUTCDate() === day
+    ? { year, month, day } : null;
+}
+
+const formatters = new Map<string, Intl.DateTimeFormat>();
+function formatter(zone: unknown): Intl.DateTimeFormat | null {
+  if (typeof zone !== "string" || !/^[A-Za-z][A-Za-z0-9_+./-]{0,79}$/u.test(zone)) return null;
+  let result = formatters.get(zone);
+  if (result) return result;
+  try {
+    result = new Intl.DateTimeFormat("en-CA", {
+      timeZone: zone, calendar: "gregory", numberingSystem: "latn", hourCycle: "h23",
+      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit",
+    });
+    // Only a bounded formatter cache; no operational scheduling state lives here.
+    if (formatters.size >= 32) formatters.delete(formatters.keys().next().value!);
+    formatters.set(zone, result);
+    return result;
+  } catch { return null; }
+}
+
+type LocalClock = LocalDate & { hour: number; minute: number; second: number };
+function localClock(at: number, fmt: Intl.DateTimeFormat): LocalClock {
+  const values: Record<string, number> = Object.create(null);
+  for (const part of fmt.formatToParts(new Date(at))) if (part.type !== "literal") values[part.type] = Number(part.value);
+  return { year: values.year, month: values.month, day: values.day, hour: values.hour, minute: values.minute, second: values.second };
+}
+function asUtc(clock: LocalClock): number {
+  return Date.UTC(clock.year, clock.month - 1, clock.day, clock.hour, clock.minute, clock.second);
+}
+function localDateAt(at: number, fmt: Intl.DateTimeFormat): LocalDate { return localClock(at, fmt); }
+function addDays(date: LocalDate, days: number): LocalDate {
+  const d = new Date(Date.UTC(date.year, date.month - 1, date.day + days));
+  return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate() };
+}
+function weekday(date: LocalDate): number { return new Date(Date.UTC(date.year, date.month - 1, date.day)).getUTCDay(); }
+
+/** Resolves a local minute to a real UTC instant, or null for a DST gap/invalid input.
+ * The earlier UTC instant is selected if the same local time occurs twice.
+ * Sample both sides of any nearby zone transition, then verify every candidate
+ * by an exact roundtrip; no guessed offset is ever accepted.
+ */
+function resolveLocal(date: LocalDate, minuteOfDay: number, fmt: Intl.DateTimeFormat): number | null {
+  const naive = Date.UTC(date.year, date.month - 1, date.day, Math.floor(minuteOfDay / 60), minuteOfDay % 60);
+  const offsets = new Set<number>();
+  for (const days of [-2, -1, 0, 1, 2]) {
+    const sample = naive + days * DAY_MS;
+    offsets.add(asUtc(localClock(sample, fmt)) - sample);
+  }
+  let earliest: number | null = null;
+  for (const offset of offsets) {
+    const candidate = naive - offset;
+    if (timestamp(candidate) && asUtc(localClock(candidate, fmt)) === naive && (earliest === null || candidate < earliest)) earliest = candidate;
+  }
+  return earliest;
+}
+export function resolveChatbotLocalMinute(localDate: unknown, minuteOfDay: unknown, timezone: unknown): number | null {
+  const date = parseDate(localDate), fmt = formatter(timezone);
+  if (!date || !minute(minuteOfDay) || !fmt) return null;
+  return resolveLocal(date, minuteOfDay, fmt);
+}
+
+function normalizeSchedule(value: unknown): ChatbotTimerSchedule | null {
+  if (!record(value)) return null;
+  if (value.kind === "interval" && keysOnly(value, ["kind", "anchorAt", "intervalSeconds"]) &&
+      timestamp(value.anchorAt) && int(value.intervalSeconds, CHATBOT_TIMER_LIMITS.minIntervalSeconds, CHATBOT_TIMER_LIMITS.maxIntervalSeconds)) {
+    return { kind: "interval", anchorAt: value.anchorAt, intervalSeconds: value.intervalSeconds };
+  }
+  if (value.kind === "weekly" && keysOnly(value, ["kind", "weekdays", "minuteOfDay"]) &&
+      Array.isArray(value.weekdays) && value.weekdays.length >= 1 && value.weekdays.length <= 7 &&
+      Array.from(value.weekdays).every(day => int(day, 0, 6)) && new Set(value.weekdays).size === value.weekdays.length &&
+      minute(value.minuteOfDay)) {
+    return { kind: "weekly", weekdays: [...value.weekdays].sort((a, b) => a - b), minuteOfDay: value.minuteOfDay };
+  }
+  if (value.kind === "once" && keysOnly(value, ["kind", "localDate", "minuteOfDay"]) &&
+      typeof value.localDate === "string" && parseDate(value.localDate) && minute(value.minuteOfDay)) {
+    return { kind: "once", localDate: value.localDate, minuteOfDay: value.minuteOfDay };
+  }
+  return null;
+}
+
+function normalizeRotation(value: unknown): ChatbotTimerRotation | null {
+  if (!record(value) || !keysOnly(value, ["mode", "items"]) ||
+      (value.mode !== "sequential" && value.mode !== "random" && value.mode !== "weighted") ||
+      !Array.isArray(value.items) || value.items.length < 1 || value.items.length > CHATBOT_TIMER_LIMITS.maxRotationItems) return null;
+  const items: ChatbotTimerMessage[] = [], ids = new Set<string>();
+  for (const item of value.items) {
+    if (!record(item) || !keysOnly(item, ["id", "kind", "value", "weight"]) ||
+        !identifier(item.id) || ids.has(item.id) ||
+        (item.kind !== "text" && item.kind !== "command" && item.kind !== "action")) return null;
+    const message = item.kind === "text" ? normalizeText(item.value) : identifier(item.value) ? item.value : null;
+    if (!message) return null;
+    const weight = item.weight === undefined ? 1 : item.weight;
+    if (!int(weight, 1, 100) || (value.mode !== "weighted" && weight !== 1)) return null;
+    items.push({ id: item.id, kind: item.kind, value: message, weight });
+    ids.add(item.id);
+  }
+  return { mode: value.mode, items };
+}
+
+/** Strict, roundtrippable config normalization. No client-supplied runtime counters,
+ * leases, site/owner identity, next_due_at, or provider URLs are accepted here. */
+export function normalizeChatbotTimer(value: unknown): ChatbotTimer | null {
+  if (!record(value) || !keysOnly(value, [
+    "id", "revision", "enabled", "timezone", "schedule", "startAt", "endAt", "livePolicy", "channelId",
+    "gameIds", "quietHours", "activity", "cooldownSeconds", "maxLatenessSeconds", "priority", "rotation",
+  ]) || !identifier(value.id) || !int(value.revision, 1, 2_147_483_647) || typeof value.enabled !== "boolean" ||
+    typeof value.timezone !== "string" || !formatter(value.timezone)) return null;
+  const schedule = normalizeSchedule(value.schedule), rotation = normalizeRotation(value.rotation);
+  if (!schedule || !rotation) return null;
+  const [startAt, endAt] = [value.startAt ?? null, value.endAt ?? null];
+  if ((startAt !== null && !timestamp(startAt)) || (endAt !== null && !timestamp(endAt)) ||
+      (startAt !== null && endAt !== null && startAt >= endAt)) return null;
+  const livePolicy = value.livePolicy === undefined ? "always" : value.livePolicy;
+  if (livePolicy !== "always" && livePolicy !== "live-only" && livePolicy !== "offline-only") return null;
+  const channelId = value.channelId ?? null;
+  if (channelId !== null && !twitchId(channelId)) return null;
+  const gameIds = value.gameIds === undefined ? [] : value.gameIds;
+  if (!Array.isArray(gameIds) || gameIds.length > 16 || !Array.from(gameIds).every(twitchId) || new Set(gameIds).size !== gameIds.length) return null;
+  let quietHours: ChatbotTimer["quietHours"] = null;
+  if (value.quietHours != null) {
+    const q = value.quietHours;
+    if (!record(q) || !keysOnly(q, ["startMinute", "endMinute"]) || !minute(q.startMinute) || !minute(q.endMinute) || q.startMinute === q.endMinute) return null;
+    quietHours = { startMinute: q.startMinute, endMinute: q.endMinute };
+  }
+  let activity: ChatbotTimer["activity"] = null;
+  if (value.activity != null) {
+    const a = value.activity;
+    if (!record(a) || !keysOnly(a, ["windowSeconds", "minMessages", "minContributors"]) ||
+        !int(a.windowSeconds, 60, CHATBOT_TIMER_LIMITS.maxActivityWindowSeconds) ||
+        !int(a.minMessages, 0, 10_000) || !int(a.minContributors, 0, 10_000)) return null;
+    if (a.minMessages > 0 || a.minContributors > 0) activity = { windowSeconds: a.windowSeconds, minMessages: a.minMessages, minContributors: a.minContributors };
+  }
+  const cooldownSeconds = value.cooldownSeconds === undefined ? 0 : value.cooldownSeconds;
+  const maxLatenessSeconds = value.maxLatenessSeconds === undefined ? 180 : value.maxLatenessSeconds;
+  const priority = value.priority === undefined ? 0 : value.priority;
+  if (!int(cooldownSeconds, 0, CHATBOT_TIMER_LIMITS.maxIntervalSeconds) ||
+      !int(maxLatenessSeconds, 0, CHATBOT_TIMER_LIMITS.maxLatenessSeconds) || !int(priority, 0, 100)) return null;
+  return { id: value.id, revision: value.revision, enabled: value.enabled, timezone: value.timezone, schedule, startAt, endAt,
+    livePolicy, channelId, gameIds: [...gameIds], quietHours, activity, cooldownSeconds, maxLatenessSeconds, priority, rotation };
+}
+
+function occurrence(time: number): ChatbotTimerOccurrence { return { scheduledAt: time, occurrenceKey: `occ-${time}` }; }
+function within(timer: ChatbotTimer, time: number): boolean {
+  return timestamp(time) && (timer.startAt === null || timer.startAt <= time) && (timer.endAt === null || time < timer.endAt);
+}
+
+function findOccurrence(timer: ChatbotTimer, bound: number, direction: "next" | "latest"): ChatbotTimerOccurrence | null {
+  const next = direction === "next";
+  // Next is exclusive, latest is inclusive. A configured startAt is inclusive;
+  // endAt is exclusive.
+  const edge = next ? Math.max(bound + 1, timer.startAt ?? MIN_TIME) : Math.min(bound, timer.endAt === null ? MAX_TIME : timer.endAt - 1);
+  if (!timestamp(edge) || (next && timer.endAt !== null && edge >= timer.endAt) ||
+      (!next && timer.startAt !== null && edge < timer.startAt)) return null;
+  const schedule = timer.schedule;
+  if (schedule.kind === "interval") {
+    const step = schedule.intervalSeconds * 1000;
+    let n = next ? Math.ceil((edge - schedule.anchorAt) / step) : Math.floor((edge - schedule.anchorAt) / step);
+    if (next) n = Math.max(0, n);
+    if (n < 0) return null;
+    const t = schedule.anchorAt + n * step;
+    return within(timer, t) ? occurrence(t) : null;
+  }
+  const fmt = formatter(timer.timezone)!;
+  if (schedule.kind === "once") {
+    const t = resolveLocal(parseDate(schedule.localDate)!, schedule.minuteOfDay, fmt);
+    return t !== null && within(timer, t) && (next ? t >= edge : t <= edge) ? occurrence(t) : null;
+  }
+  // With at least one weekday selected, a valid occurrence is within 2 weeks
+  // even when a spring-forward gap removes this week's selected minute.
+  const day = localDateAt(edge, fmt);
+  for (let i = 0; i <= 14; i++) {
+    const date = addDays(day, next ? i : -i);
+    if (!schedule.weekdays.includes(weekday(date))) continue;
+    const t = resolveLocal(date, schedule.minuteOfDay, fmt);
+    if (t !== null && within(timer, t) && (next ? t >= edge : t <= edge)) return occurrence(t);
+  }
+  return null;
+}
+
+/** Returns the next scheduled UTC occurrence strictly after the supplied instant. */
+export function nextChatbotTimerOccurrence(timer: ChatbotTimer, afterMs: number): ChatbotTimerOccurrence | null {
+  const normalized = normalizeChatbotTimer(timer);
+  return normalized && timestamp(afterMs) ? findOccurrence(normalized, afterMs, "next") : null;
+}
+/** Returns only the newest scheduled occurrence at or before now; no backfill list. */
+export function latestChatbotTimerOccurrence(timer: ChatbotTimer, nowMs: number): ChatbotTimerOccurrence | null {
+  const normalized = normalizeChatbotTimer(timer);
+  return normalized && timestamp(nowMs) ? findOccurrence(normalized, nowMs, "latest") : null;
+}
+
+export function selectChatbotTimerMessage(
+  timer: ChatbotTimer, state?: ChatbotTimerRotationState | null, random?: number,
+): { message: ChatbotTimerMessage; nextRotationState: ChatbotTimerRotationState } | null {
+  const normalized = normalizeChatbotTimer(timer);
+  if (!normalized) return null;
+  return selectRotation(normalized, state, random);
+}
+function selectRotation(timer: ChatbotTimer, state?: ChatbotTimerRotationState | null, random?: number): {
+  message: ChatbotTimerMessage; nextRotationState: ChatbotTimerRotationState;
+} | null {
+  const { mode, items } = timer.rotation;
+  let lastId: string | null = null, usedIds: string[] = [];
+  if (state != null) {
+    if (!record(state) || !keysOnly(state, ["revision", "lastId", "usedIds"]) || !int(state.revision, 1, 2_147_483_647) ||
+        (state.lastId !== null && !identifier(state.lastId)) || !Array.isArray(state.usedIds) ||
+        state.usedIds.length > CHATBOT_TIMER_LIMITS.maxRotationItems || !Array.from(state.usedIds).every(identifier) ||
+        new Set(state.usedIds).size !== state.usedIds.length) return null;
+    if (state.revision === timer.revision) {
+      if ((state.lastId !== null && !items.some(item => item.id === state.lastId)) ||
+          state.usedIds.some(id => !items.some(item => item.id === id))) return null;
+      lastId = state.lastId;
+      usedIds = [...state.usedIds];
+    }
+  }
+  let selected: ChatbotTimerMessage;
+  if (mode === "sequential") {
+    selected = items[(items.findIndex(i => i.id === lastId) + 1) % items.length];
+    usedIds = [];
+  } else {
+    if (typeof random !== "number" || !Number.isFinite(random) || random < 0 || random >= 1) return null;
+    if (mode === "weighted") {
+      let target = random * items.reduce((sum, i) => sum + i.weight, 0);
+      selected = items[items.length - 1];
+      for (const i of items) {
+        target -= i.weight;
+        if (target < 0) { selected = i; break; }
+      }
+      usedIds = [];
+    } else {
+      let pool = items.filter(i => !usedIds.includes(i.id));
+      if (!pool.length) {
+        // Start a new cycle. Avoid an immediate repeat across cycles too, as
+        // long as there is more than one item.
+        usedIds = [];
+        pool = items.length > 1 ? items.filter(i => i.id !== lastId) : items;
+      }
+      selected = pool[Math.floor(random * pool.length)];
+      usedIds.push(selected.id);
+    }
+  }
+  return { message: { ...selected }, nextRotationState: { revision: timer.revision, lastId: selected.id, usedIds } };
+}
+
+function inQuietHours(timer: ChatbotTimer, at: number): boolean {
+  if (!timer.quietHours) return false;
+  const clock = localClock(at, formatter(timer.timezone)!);
+  const m = clock.hour * 60 + clock.minute;
+  const { startMinute, endMinute } = timer.quietHours;
+  return startMinute < endMinute ? m >= startMinute && m < endMinute : m >= startMinute || m < endMinute;
+}
+
+/** Pure preflight decision. A run result is NOT permission to send; the
+ * persistence layer must claim the occurrence and revalidate runtime gates.
+ * Caller stores nextRotationState only on positively confirmed success. */
+export function decideChatbotTimerRun(timer: ChatbotTimer, ctx: ChatbotTimerRunContext): ChatbotTimerDecision {
+  const normalized = normalizeChatbotTimer(timer);
+  if (!normalized || !record(ctx) || !timestamp(ctx.now)) {
+    return { decision: "skip", reason: "invalid-context", occurrence: null, nextDueAt: null, latenessSeconds: null, priority: 0 };
+  }
+  const t = normalized;
+  const due = findOccurrence(t, ctx.now, "latest"), next = findOccurrence(t, ctx.now, "next");
+  const info = {
+    occurrence: due, nextDueAt: next?.scheduledAt ?? null,
+    latenessSeconds: due ? Math.floor((ctx.now - due.scheduledAt) / 1000) : null,
+    priority: t.priority,
+  };
+  const skip = (reason: ChatbotTimerSkipReason): ChatbotTimerDecision => ({ ...info, decision: "skip", reason });
+  if (!t.enabled) return skip("disabled");
+  if (ctx.killSwitch !== false) return skip("paused");
+  if (ctx.activeRevision !== t.revision) return skip("revision-mismatch");
+  if (!twitchId(ctx.channelId) || (t.channelId !== null && t.channelId !== ctx.channelId)) return skip("channel-mismatch");
+  if (t.startAt !== null && ctx.now < t.startAt) return skip("before-start");
+  if (t.endAt !== null && ctx.now >= t.endAt) return skip("ended");
+  if (!due) return skip("not-due");
+  if (ctx.lastProcessedScheduledAt != null) {
+    if (!timestamp(ctx.lastProcessedScheduledAt)) return skip("invalid-context");
+    if (ctx.lastProcessedScheduledAt >= due.scheduledAt) return skip("already-processed");
+  }
+  if (info.latenessSeconds === null || ctx.now - due.scheduledAt > t.maxLatenessSeconds * 1000) return skip("stale-occurrence");
+  if (inQuietHours(t, ctx.now) || inQuietHours(t, due.scheduledAt)) return skip("quiet-hours");
+  if (t.livePolicy === "live-only" && ctx.liveState !== "live") return skip("live-required");
+  if (t.livePolicy === "offline-only" && ctx.liveState !== "offline") return skip("offline-required");
+  if (t.gameIds.length && (!twitchId(ctx.gameId) || !t.gameIds.includes(ctx.gameId))) return skip("game-mismatch");
+  if (t.activity) {
+    const a = ctx.activity;
+    if (!record(a) || !timestamp(a.observedAt) || a.observedAt > ctx.now ||
+        ctx.now - a.observedAt > Math.min(t.activity.windowSeconds, CHATBOT_TIMER_LIMITS.maxActivityAgeSeconds) * 1000 ||
+        a.windowSeconds !== t.activity.windowSeconds || !int(a.messageCount, 0, 1_000_000) ||
+        !int(a.distinctContributors, 0, 1_000_000) || a.distinctContributors > a.messageCount) return skip("activity-unavailable");
+    if (a.messageCount < t.activity.minMessages) return skip("insufficient-messages");
+    if (a.distinctContributors < t.activity.minContributors) return skip("insufficient-contributors");
+  }
+  if (ctx.lastSuccessAt != null) {
+    if (!timestamp(ctx.lastSuccessAt) || ctx.lastSuccessAt > ctx.now) return skip("invalid-context");
+    if (ctx.now - ctx.lastSuccessAt < t.cooldownSeconds * 1000) return skip("cooldown");
+    // Prevent repeated scheduling even with a missing occurrence ledger marker.
+    if (ctx.lastSuccessAt >= due.scheduledAt) return skip("already-processed");
+  }
+  if (ctx.rateLimitUntil != null) {
+    if (!timestamp(ctx.rateLimitUntil)) return skip("invalid-context");
+    if (ctx.rateLimitUntil > ctx.now) return skip("rate-limited");
+  }
+  if (!int(ctx.remainingMessages, 0, 1_000_000)) return skip("budget-unavailable");
+  if (ctx.remainingMessages === 0) return skip("budget-exhausted");
+  const selected = selectRotation(t, ctx.rotationState, ctx.random);
+  if (!selected) return skip("invalid-rotation");
+  return { ...info, occurrence: due, decision: "run", ...selected };
+}

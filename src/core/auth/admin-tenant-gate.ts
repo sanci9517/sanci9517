@@ -14,6 +14,7 @@ import { requireSiteGrant, type SiteRole } from "./site-access";
 export function requiredSiteRole(pathname: string, url: URL): SiteRole | null {
   if (pathname === "/admin") return "viewer";
   if (pathname === "/admin/integrations" || pathname === "/admin/twitch") return "admin";
+  if (pathname === "/admin/chatbot" || pathname.startsWith("/api/admin/chatbot/")) return "admin";
   if (pathname === "/admin/editor" || pathname === "/admin/media" || pathname === "/admin/schedule") return "editor";
   if (pathname.startsWith("/api/admin/")) {
     if (pathname === "/api/admin/settings") return "admin";
@@ -39,7 +40,7 @@ export async function enforceAdminTenantGate(
   const granted = await requireSiteGrant(request, env, siteId, required);
   if (granted instanceof Response) {
     // Keep the browser's existing login redirect behavior for HTML Admin pages.
-    if (granted.status === 401 && (pathname === "/admin" || pathname === "/admin/editor" || pathname === "/admin/media" || pathname === "/admin/schedule" || pathname === "/admin/integrations" || pathname === "/admin/twitch")) {
+    if (granted.status === 401 && (pathname === "/admin" || pathname === "/admin/editor" || pathname === "/admin/media" || pathname === "/admin/schedule" || pathname === "/admin/integrations" || pathname === "/admin/twitch" || pathname === "/admin/chatbot")) {
       return Response.redirect(new URL("/admin/login", request.url).toString(), 302);
     }
     return granted;

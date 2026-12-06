@@ -242,6 +242,9 @@ EXACT_TESTS['INT-011'] = list(dict.fromkeys(EXACT_TESTS['INT-011'] + [
     'tests/twitch-guest-star.test.js','tests/twitch-moderation-extra.test.js',
     'tests/twitch-user-extras.test.js','tests/twitch-extra-route.test.js',
     'tests/browser/admin-integrations.test.js']))
+# Chatbot foundation: source availability rather than live feature acceptance.
+EXACT_SOURCES['INT-011'] += ['src/core/chatbot-commands.ts','src/core/chatbot-timers.ts','src/core/chatbot-moderation.ts','src/core/chatbot-flows.ts','src/core/chatbot-workspace.ts','src/core/chatbot-runtime.ts','src/core/twitch-chatbot-sender.ts','src/core/twitch-chatbot-eventsub.ts','src/core/twitch-chatbot-oauth.ts','src/routes/admin/chatbot.ts','src/routes/integrations/twitch-chatbot.ts','public/admin-chatbot.html','public/admin-chatbot.js','public/admin-chatbot.css','scripts/pending/0043_chatbot_foundation.sql']
+EXACT_TESTS['INT-011'] += ['tests/chatbot-commands.test.js','tests/chatbot-timers.test.js','tests/chatbot-moderation.test.js','tests/chatbot-flows.test.js','tests/chatbot-workspace.test.js','tests/twitch-chatbot-transport.test.js','tests/twitch-chatbot-oauth.test.js']
 # 2026-12-05 Brand Studio partial source; existing capability IDs only.
 add_editor_scope(['EDT-039','EDT-040','EDT-034'],
     ['public/editor-v2/core/motion-keyframes.js','public/editor-v2/ui/motion-keyframes.js','public/editor-v2/motion-keyframes.css','public/editor-v2/core/state-styles.js','src/core/editor-validation.ts'],

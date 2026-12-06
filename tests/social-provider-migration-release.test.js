@@ -37,7 +37,7 @@ test("0035 is recorded as an exact-hash applied manual migration and excluded fr
   const expected = { name: "0035_social_provider_integrations.sql", path: "scripts/pending/0035_social_provider_integrations.sql",
     sha256: createHash("sha256").update(migration).digest("hex") };
   assert.equal(candidateManifest.some(entry => entry.name === expected.name), false);
-  assert.deepEqual(manualManifest.at(-3), expected);
+  assert.deepEqual(manualManifest.find(e=>e.name===expected.name), expected);
   assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(expected.name), false);
   assert.doesNotMatch(migration, /\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX)|DELETE\s+FROM|INSERT\s+INTO|UPDATE\s+[a-z_]+\s+SET|ALTER\s+TABLE)\b/i);
 });

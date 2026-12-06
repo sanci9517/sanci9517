@@ -63,5 +63,10 @@
     "name": "0042_twitch_eventsub_delivery_log.sql",
     "path": "scripts/pending/0042_twitch_eventsub_delivery_log.sql",
     "sha256": "d4695e09a366aa7b955fb608a16c984eddf7d0059743696fd87b9c502aee6578"
+  },
+  {
+    "name": "0043_chatbot_foundation.sql",
+    "path": "scripts/pending/0043_chatbot_foundation.sql",
+    "sha256": "a1d7aea0bf426ee2afa6238ecce15b0bbd3c28c0a30890aface9641ec5e8f368"
   }
 ]

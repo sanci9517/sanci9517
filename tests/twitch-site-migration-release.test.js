@@ -31,8 +31,8 @@ test("0036 and 0042 stay exact-hash-pinned applied manual migrations", () => {
   const eventsub = { name: "0042_twitch_eventsub_delivery_log.sql", path: "scripts/pending/0042_twitch_eventsub_delivery_log.sql", sha256: "d4695e09a366aa7b955fb608a16c984eddf7d0059743696fd87b9c502aee6578" };
   assert.equal(sha256, "27da07eaa7850575b466d928ca1ab90328e2cb33d441128f71a1f366981be011");
   assert.deepEqual(reviewOnly, []);
-  assert.deepEqual(manual.at(-2), expected);
-  assert.deepEqual(manual.at(-1), eventsub);
+  assert.deepEqual(manual.find(e=>e.name===expected.name), expected);
+  assert.deepEqual(manual.find(e=>e.name===eventsub.name), eventsub);
   assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(expected.name), false);
   assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(eventsub.name), false, "manually applied EventSub storage must remain outside automatic Wrangler migrations");
   assert.equal(manual.some(item => item.name === eventsub.name), true, "EventSub schema is recorded after its verified production apply");

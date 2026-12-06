@@ -1,0 +1,479 @@
+/**
+ * CB-02: deterministic chatbot command configuration and decision engine.
+ *
+ * The ingress caller MUST authenticate the EventSub signature, freshness, and
+ * subscription/site binding before constructing a verified event. A "ready"
+ * result is an intent, never permission to send: persistence must atomically
+ * recheck the active revision, deduplication, cooldown, budget, kill switch and
+ * point reservation before creating an outbox entry.
+ */
+const MAX_COMMANDS = 200;
+const MAX_ALIASES = 10;
+const MAX_ARGUMENTS = 10;
+const MAX_TEMPLATE_CHARS = 2000;
+const MAX_TEMPLATE_VARIABLES = 24;
+const MAX_COOLDOWN_SECONDS = 86400;
+const MAX_POINTS_COST = 1_000_000;
+const MAX_MESSAGE_CODEPOINTS = 500;
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u;
+const PROVIDER_ID = /^\d{1,32}$/u;
+const SAFE_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/u;
+const TOKEN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/u;
+const PREFIX = /^[!?.#$%&*+:-]$/u;
+const LOCALE = /^[a-z]{2}(?:-[A-Z]{2})?$/u;
+
+export type ChatbotRole = "viewer" | "owner" | "moderator" | "subscriber" | "vip" | "founder";
+export type ChatbotRolePredicate = {
+  anyOf: ChatbotRole[];
+  allOf: ChatbotRole[];
+  noneOf: ChatbotRole[];
+  ownerBypass: boolean;
+};
+export type ChatbotAvailability = "always" | "live" | "offline";
+export type ChatbotReplyMode = "chat" | "reply" | "none";
+
+export type ChatbotCommand = {
+  id: string;
+  trigger: string;
+  aliases: string[];
+  category: string;
+  tags: string[];
+  enabled: boolean;
+  availability: ChatbotAvailability;
+  roles: ChatbotRolePredicate;
+  globalCooldownSeconds: number;
+  userCooldownSeconds: number;
+  pointsCost: number;
+  replyMode: ChatbotReplyMode;
+  template: string | null;
+  /** Resolved by a separate server-side allowlist, never executed by this module. */
+  actionRef: string | null;
+  locale: string;
+};
+export type ChatbotConfig = {
+  siteId: string;
+  platform: "twitch";
+  channelId: string;
+  botUserId: string;
+  revision: number;
+  enabled: boolean;
+  prefix: string;
+  automationUserIds: string[];
+  commands: ChatbotCommand[];
+};
+
+export type ChatbotConfigIssue = { code: string; path: string };
+export type ChatbotConfigResult =
+  | { ok: true; config: ChatbotConfig }
+  | { ok: false; errors: ChatbotConfigIssue[] };
+
+export type ChatbotCommandEvent = {
+  verified: boolean;
+  siteId: string;
+  platform: "twitch";
+  channelId: string;
+  messageId: string;
+  userId: string;
+  text: string;
+  badges: string[];
+  sourceChannelId?: string | null;
+  displayName?: string;
+  occurredAtMs?: number;
+};
+
+type ProvidedVariableName =
+  | "channel.name" | "stream.game" | "stream.uptime" | "site.url"
+  | "command.count" | "schedule.next" | "random.choice";
+export type ChatbotTemplateVariables = Partial<Record<ProvidedVariableName, string | number>>;
+
+export type ChatbotDecisionContext = {
+  nowMs: number;
+  liveStatus: "live" | "offline" | "unknown";
+  globalLastRunAtMs?: number | null;
+  userLastRunAtMs?: number | null;
+  remainingMessageBudget?: number;
+  pointsBalance?: number;
+  variables?: ChatbotTemplateVariables;
+};
+export type ChatbotParsedCommand = { trigger: string; args: string[]; argsText: string };
+
+export type ChatbotIntent = {
+  siteId: string;
+  platform: "twitch";
+  channelId: string;
+  botUserId: string;
+  revision: number;
+  commandId: string;
+  messageId: string;
+  userId: string;
+  pointsCost: number;
+  globalCooldownSeconds: number;
+  userCooldownSeconds: number;
+  replyMode: ChatbotReplyMode;
+  message?: string;
+  actionRef?: string;
+};
+export type ChatbotDecision =
+  | { status: "ignored" | "blocked"; reason: string; commandId?: string; retryAtMs?: number }
+  | { status: "ready"; intent: ChatbotIntent };
+
+const ROLES = new Set<ChatbotRole>(["viewer", "owner", "moderator", "subscriber", "vip", "founder"]);
+const BADGE_ROLES = new Set<ChatbotRole>(["moderator", "subscriber", "vip", "founder"]);
+const KNOWN_VARIABLES = new Set([
+  "user.display_name", "channel.name", "args.text", "stream.game", "stream.uptime",
+  "site.url", "points.balance", "command.count", "schedule.next", "random.choice"
+]);
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
+  return Object.keys(value).every(key => keys.includes(key));
+}
+function safeText(value: unknown, min: number, max: number): string | null {
+  if (typeof value !== "string" || value.length > max * 2 || CONTROL.test(value)) return null;
+  const normalized = value.normalize("NFC");
+  const size = [...normalized].length;
+  return size >= min && size <= max ? normalized : null;
+}
+function intInRange(value: unknown, min: number, max: number): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
+}
+function optionalInt(value: unknown, fallback: number, max: number): number | null {
+  if (value === undefined) return fallback;
+  return intInRange(value, 0, max) ? value : null;
+}
+
+/** Config tokens are optional-prefix ASCII names, never arbitrary regex or URL. */
+export function normalizeChatbotPrefix(value: unknown): string | null {
+  return typeof value === "string" && PREFIX.test(value) ? value : null;
+}
+export function normalizeChatbotTrigger(value: unknown, prefix = "!"): string | null {
+  if (typeof value !== "string" || !normalizeChatbotPrefix(prefix) || value.length > 64 || CONTROL.test(value)) return null;
+  // Validate raw ASCII before any Unicode canonical folding (e.g. K → K).
+  const clean = value.trim();
+  const bare = clean.startsWith(prefix) ? clean.slice(prefix.length) : clean;
+  return TOKEN.test(bare) ? bare.toLowerCase() : null;
+}
+
+/** Recognizes exactly one complete, prefix-bearing token, not a substring. */
+export function parseChatbotCommand(value: unknown, prefix = "!"): ChatbotParsedCommand | null {
+  if (!normalizeChatbotPrefix(prefix)) return null;
+  if (typeof value !== "string" || safeText(value, 1, MAX_MESSAGE_CODEPOINTS) === null) return null;
+  // Match the source token, not its Unicode-normalized equivalent.
+  const text = value.trim();
+  if (!text.startsWith(prefix)) return null;
+  const match = /^(\S+)(?:\s+([\s\S]*))?$/u.exec(text);
+  if (!match || !match[1].startsWith(prefix)) return null;
+  const bare = match[1].slice(prefix.length);
+  if (!TOKEN.test(bare)) return null;
+  const argsText = (match[2] ?? "").normalize("NFC").trim();
+  return { trigger: bare.toLowerCase(), args: argsText ? argsText.split(/\s+/u).slice(0, MAX_ARGUMENTS) : [], argsText };
+}
+
+type TemplatePart = { literal: string } | { variable: string };
+function parseTemplate(template: string): TemplatePart[] | null {
+  const clean = safeText(template, 1, MAX_TEMPLATE_CHARS);
+  if (clean === null || !clean.trim()) return null;
+  const parts: TemplatePart[] = [];
+  let pos = 0, variables = 0;
+  while (pos < clean.length) {
+    const start = clean.indexOf("{{", pos);
+    const strayClose = clean.indexOf("}}", pos);
+    if (strayClose !== -1 && (start === -1 || strayClose < start)) return null;
+    if (start === -1) {
+      parts.push({ literal: clean.slice(pos) });
+      break;
+    }
+    if (start > pos) parts.push({ literal: clean.slice(pos, start) });
+    const close = clean.indexOf("}}", start + 2);
+    if (close === -1) return null;
+    const variable = clean.slice(start + 2, close).trim();
+    if (!(KNOWN_VARIABLES.has(variable) || /^args\[[0-9]\]$/u.test(variable))) return null;
+    if (++variables > MAX_TEMPLATE_VARIABLES) return null;
+    parts.push({ variable });
+    pos = close + 2;
+  }
+  // Reject a template that already exceeds Twitch's limit even if every
+  // dynamic variable expands to an empty string.
+  const staticSize = parts.reduce((total, part) => total + ("literal" in part ? [...part.literal].length : 0), 0);
+  return staticSize <= MAX_MESSAGE_CODEPOINTS ? parts : null;
+}
+
+function readRoleList(value: unknown): ChatbotRole[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > ROLES.size || value.some(role => typeof role !== "string" || !ROLES.has(role as ChatbotRole))) return null;
+  const roles = value as ChatbotRole[];
+  return new Set(roles).size === roles.length ? [...roles] : null;
+}
+function readRolePredicate(value: unknown): ChatbotRolePredicate | null {
+  if (value === undefined) return { anyOf: [], allOf: [], noneOf: [], ownerBypass: false };
+  if (!isRecord(value) || !hasOnlyKeys(value, ["anyOf", "allOf", "noneOf", "ownerBypass"])) return null;
+  const anyOf = readRoleList(value.anyOf), allOf = readRoleList(value.allOf), noneOf = readRoleList(value.noneOf);
+  if (anyOf === null || allOf === null || noneOf === null || (value.ownerBypass !== undefined && typeof value.ownerBypass !== "boolean")) return null;
+  if (allOf.some(role => noneOf.includes(role)) || (anyOf.length > 0 && anyOf.every(role => noneOf.includes(role)))) return null;
+  return { anyOf, allOf, noneOf, ownerBypass: value.ownerBypass === true };
+}
+function readTags(value: unknown): string[] | null {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 8) return null;
+  const tags = value.map(tag => safeText(tag, 1, 32)?.trim() ?? "");
+  return tags.every(Boolean) && new Set(tags.map(tag => tag.toLowerCase())).size === tags.length ? tags : null;
+}
+const CONFIG_KEYS = ["siteId", "platform", "channelId", "botUserId", "revision", "enabled", "prefix", "automationUserIds", "commands"];
+const COMMAND_KEYS = [
+  "id", "trigger", "aliases", "category", "tags", "enabled", "availability", "roles",
+  "globalCooldownSeconds", "userCooldownSeconds", "pointsCost", "replyMode", "template", "actionRef", "locale"
+];
+
+/**
+ * Strict, versioned, JSON-compatible config normalization. The normalized
+ * output can be serialized and compiled again with exactly the same shape.
+ * All validation issues are bounded, path-only diagnostics (no raw user data).
+ */
+export function compileChatbotConfig(raw: unknown): ChatbotConfigResult {
+  const errors: ChatbotConfigIssue[] = [];
+  const fail = (code: string, path: string) => {
+    if (errors.length < 256) errors.push({ code, path });
+  };
+  if (!isRecord(raw) || !hasOnlyKeys(raw, CONFIG_KEYS)) return { ok: false, errors: [{ code: "INVALID_CONFIG", path: "$" }] };
+  if (typeof raw.siteId !== "string" || !SAFE_ID.test(raw.siteId)) fail("INVALID_SITE", "siteId");
+  if (raw.platform !== "twitch") fail("INVALID_PLATFORM", "platform");
+  if (typeof raw.channelId !== "string" || !PROVIDER_ID.test(raw.channelId)) fail("INVALID_CHANNEL", "channelId");
+  if (typeof raw.botUserId !== "string" || !PROVIDER_ID.test(raw.botUserId) || raw.botUserId === raw.channelId) fail("INVALID_BOT_IDENTITY", "botUserId");
+  if (!intInRange(raw.revision, 1, Number.MAX_SAFE_INTEGER)) fail("INVALID_REVISION", "revision");
+  if (raw.enabled !== undefined && typeof raw.enabled !== "boolean") fail("INVALID_ENABLED", "enabled");
+  const prefix = normalizeChatbotPrefix(raw.prefix === undefined ? "!" : raw.prefix);
+  if (prefix === null) fail("INVALID_PREFIX", "prefix");
+
+  let automationUserIds: string[] = [];
+  if (raw.automationUserIds !== undefined) {
+    if (!Array.isArray(raw.automationUserIds) || raw.automationUserIds.length > 100 ||
+        raw.automationUserIds.some(id => typeof id !== "string" || !PROVIDER_ID.test(id)) ||
+        new Set(raw.automationUserIds).size !== raw.automationUserIds.length) fail("INVALID_AUTOMATION_USERS", "automationUserIds");
+    else automationUserIds = [...raw.automationUserIds];
+  }
+
+  if (!Array.isArray(raw.commands) || raw.commands.length > MAX_COMMANDS) {
+    fail("INVALID_COMMANDS", "commands");
+    return { ok: false, errors };
+  }
+  const commands: ChatbotCommand[] = [];
+  const commandIds = new Set<string>(), commandTokens = new Set<string>();
+
+  for (const [index, item] of raw.commands.entries()) {
+    const path = `commands[${index}]`;
+    const before = errors.length;
+    if (!isRecord(item) || !hasOnlyKeys(item, COMMAND_KEYS)) { fail("INVALID_COMMAND", path); continue; }
+    const id = typeof item.id === "string" && SAFE_ID.test(item.id) ? item.id : null;
+    if (id === null) fail("INVALID_ID", path + ".id");
+    else if (commandIds.has(id)) fail("DUPLICATE_ID", path + ".id");
+    else commandIds.add(id);
+
+    const trigger = prefix && normalizeChatbotTrigger(item.trigger, prefix);
+    if (!trigger) fail("INVALID_TRIGGER", path + ".trigger");
+    else if (commandTokens.has(trigger)) fail("TRIGGER_CONFLICT", path + ".trigger");
+    else commandTokens.add(trigger);
+
+    const aliases: string[] = [];
+    if (item.aliases !== undefined) {
+      if (!Array.isArray(item.aliases) || item.aliases.length > MAX_ALIASES) fail("INVALID_ALIASES", path + ".aliases");
+      else for (const [ai, aliasInput] of item.aliases.entries()) {
+        const alias = prefix && normalizeChatbotTrigger(aliasInput, prefix);
+        const ap = `${path}.aliases[${ai}]`;
+        if (!alias) fail("INVALID_ALIAS", ap);
+        else if (commandTokens.has(alias)) fail("TRIGGER_CONFLICT", ap);
+        else { commandTokens.add(alias); aliases.push(alias); }
+      }
+    }
+
+    const category = item.category === undefined ? "" : safeText(item.category, 0, 64)?.trim();
+    if (category === undefined || category === null) fail("INVALID_CATEGORY", path + ".category");
+    const tags = readTags(item.tags);
+    if (tags === null) fail("INVALID_TAGS", path + ".tags");
+    if (item.enabled !== undefined && typeof item.enabled !== "boolean") fail("INVALID_ENABLED", path + ".enabled");
+    const availability = item.availability === undefined ? "always" : item.availability;
+    if (availability !== "always" && availability !== "live" && availability !== "offline") fail("INVALID_AVAILABILITY", path + ".availability");
+    const roles = readRolePredicate(item.roles);
+    if (roles === null) fail("INVALID_ROLES", path + ".roles");
+    const globalCooldownSeconds = optionalInt(item.globalCooldownSeconds, 0, MAX_COOLDOWN_SECONDS);
+    const userCooldownSeconds = optionalInt(item.userCooldownSeconds, 0, MAX_COOLDOWN_SECONDS);
+    const pointsCost = optionalInt(item.pointsCost, 0, MAX_POINTS_COST);
+    if (globalCooldownSeconds === null) fail("INVALID_COOLDOWN", path + ".globalCooldownSeconds");
+    if (userCooldownSeconds === null) fail("INVALID_COOLDOWN", path + ".userCooldownSeconds");
+    if (pointsCost === null) fail("INVALID_POINTS_COST", path + ".pointsCost");
+    const replyMode = item.replyMode === undefined ? "chat" : item.replyMode;
+    if (replyMode !== "chat" && replyMode !== "reply" && replyMode !== "none") fail("INVALID_REPLY_MODE", path + ".replyMode");
+    let template: string | null = null;
+    if (item.template !== undefined && item.template !== null) {
+      if (typeof item.template !== "string" || parseTemplate(item.template) === null) fail("INVALID_TEMPLATE", path + ".template");
+      else template = item.template.normalize("NFC");
+    }
+    let actionRef: string | null = null;
+    if (item.actionRef !== undefined && item.actionRef !== null) {
+      if (typeof item.actionRef !== "string" || !SAFE_ID.test(item.actionRef)) fail("INVALID_ACTION_REF", path + ".actionRef");
+      else actionRef = item.actionRef;
+    }
+    if ((replyMode === "chat" || replyMode === "reply") && template === null) fail("MISSING_REPLY_TEMPLATE", path + ".template");
+    if (replyMode === "none" && (template !== null || actionRef === null)) fail("INVALID_ACTION_ONLY_COMMAND", path + ".replyMode");
+    const locale = item.locale === undefined ? "hu" : item.locale;
+    if (typeof locale !== "string" || !LOCALE.test(locale)) fail("INVALID_LOCALE", path + ".locale");
+
+    if (errors.length === before && errors.length < 256) {
+      commands.push({
+        id: id!, trigger: trigger!, aliases, category: category!, tags: tags!, enabled: item.enabled !== false,
+        availability: availability as ChatbotAvailability, roles: roles!,
+        globalCooldownSeconds: globalCooldownSeconds!, userCooldownSeconds: userCooldownSeconds!, pointsCost: pointsCost!,
+        replyMode: replyMode as ChatbotReplyMode, template, actionRef, locale: locale as string
+      });
+    }
+  }
+  if (errors.length) return { ok: false, errors };
+  return {
+    ok: true,
+    config: {
+      siteId: raw.siteId as string, platform: "twitch", channelId: raw.channelId as string, botUserId: raw.botUserId as string,
+      revision: raw.revision as number, enabled: raw.enabled === true, prefix: prefix!, automationUserIds, commands
+    }
+  };
+}
+
+function eventRoles(event: ChatbotCommandEvent, channelId: string): Set<ChatbotRole> {
+  const roles = new Set<ChatbotRole>(["viewer"]);
+  if (event.userId === channelId) roles.add("owner");
+  for (const badge of event.badges) if (BADGE_ROLES.has(badge as ChatbotRole)) roles.add(badge as ChatbotRole);
+  return roles;
+}
+function rolesMatch(predicate: ChatbotRolePredicate, roles: Set<ChatbotRole>): boolean {
+  if (predicate.ownerBypass && roles.has("owner")) return true;
+  return predicate.allOf.every(role => roles.has(role)) &&
+    (predicate.anyOf.length === 0 || predicate.anyOf.some(role => roles.has(role))) &&
+    predicate.noneOf.every(role => !roles.has(role));
+}
+
+function templateValue(name: string, event: ChatbotCommandEvent, parsed: ChatbotParsedCommand, ctx: ChatbotDecisionContext): string | null {
+  if (name === "user.display_name") return safeText(event.displayName, 1, 80);
+  if (name === "args.text") return parsed.argsText;
+  const index = /^args\[([0-9])\]$/u.exec(name);
+  if (index) return parsed.args[Number(index[1])] ?? null;
+  if (name === "points.balance") return intInRange(ctx.pointsBalance, 0, Number.MAX_SAFE_INTEGER) ? String(ctx.pointsBalance) : null;
+  // Only own properties of the trusted context variable dictionary can be
+  // substituted. The template is never an object-path expression evaluator.
+  const variables = ctx.variables;
+  const value = variables && Object.hasOwn(variables, name) ? variables[name as ProvidedVariableName] : undefined;
+  if (name === "command.count" || name === "stream.uptime") {
+    return intInRange(value, 0, Number.MAX_SAFE_INTEGER) ? String(value) : null;
+  }
+  if (name === "site.url") {
+    const text = safeText(value, 1, 300);
+    if (text === null) return null;
+    try {
+      const url = new URL(text);
+      if (url.protocol !== "https:" || !url.hostname || url.username || url.password) return null;
+      return text;
+    } catch { return null; }
+  }
+  const max = name === "channel.name" ? 80 : name === "schedule.next" ? 200 : 120;
+  return safeText(value, 1, max);
+}
+type TemplateRenderResult = { ok: true; message: string } | { ok: false; reason: "TEMPLATE_INVALID" | "TEMPLATE_VARIABLE_UNAVAILABLE" | "REPLY_INVALID" };
+/** Single substitution pass. User text that contains {{...}} stays literal. */
+export function renderChatbotTemplate(template: string, event: ChatbotCommandEvent, parsed: ChatbotParsedCommand, ctx: ChatbotDecisionContext): TemplateRenderResult {
+  const parts = parseTemplate(template);
+  if (parts === null) return { ok: false, reason: "TEMPLATE_INVALID" };
+  let output = "";
+  for (const part of parts) {
+    const chunk = "literal" in part ? part.literal : templateValue(part.variable, event, parsed, ctx);
+    if (chunk === null) return { ok: false, reason: "TEMPLATE_VARIABLE_UNAVAILABLE" };
+    output += chunk;
+    if (output.length > MAX_MESSAGE_CODEPOINTS * 2) return { ok: false, reason: "REPLY_INVALID" };
+  }
+  const message = safeText(output, 1, MAX_MESSAGE_CODEPOINTS)?.trim();
+  // Never synthesize a slash-prefixed chat command from a user-controlled
+  // replacement; real provider actions require explicit capability adapters.
+  if (!message || message.startsWith("/")) return { ok: false, reason: "REPLY_INVALID" };
+  return { ok: true, message };
+}
+
+/**
+ * Evaluate a command against an authenticated, normalized event and read-only
+ * trusted state. Fail closed for unknown live/budget/points data; cooldown
+ * timestamps denote prior successful OR atomically reserved runs. The caller
+ * must still enforce all transactional and provider permission constraints.
+ */
+export function evaluateChatbotCommand(rawConfig: unknown, event: ChatbotCommandEvent, ctx: ChatbotDecisionContext): ChatbotDecision {
+  if (!event || event.verified !== true) return { status: "ignored", reason: "UNVERIFIED_EVENT" };
+  const compiled = compileChatbotConfig(rawConfig);
+  if (!compiled.ok) return { status: "blocked", reason: "CONFIG_INVALID" };
+  const config = compiled.config;
+  if (event.siteId !== config.siteId || event.platform !== config.platform || event.channelId !== config.channelId) {
+    return { status: "ignored", reason: "SCOPE_MISMATCH" };
+  }
+  if (typeof event.userId !== "string" || !PROVIDER_ID.test(event.userId) ||
+      typeof event.messageId !== "string" || !SAFE_ID.test(event.messageId) ||
+      !Array.isArray(event.badges) || event.badges.length > 50 ||
+      event.badges.some(badge => typeof badge !== "string" || !/^[A-Za-z0-9_-]{1,64}$/u.test(badge))) {
+    return { status: "ignored", reason: "EVENT_INVALID" };
+  }
+  if (event.sourceChannelId !== undefined && event.sourceChannelId !== null) {
+    if (typeof event.sourceChannelId !== "string" || !PROVIDER_ID.test(event.sourceChannelId)) return { status: "ignored", reason: "EVENT_INVALID" };
+    if (event.sourceChannelId !== config.channelId) return { status: "ignored", reason: "SHARED_CHAT_EXTERNAL" };
+  }
+  if (event.userId === config.botUserId || config.automationUserIds.includes(event.userId)) return { status: "ignored", reason: "BOT_LOOP" };
+  if (!ctx || !intInRange(ctx.nowMs, 0, Number.MAX_SAFE_INTEGER - MAX_COOLDOWN_SECONDS * 1000)) return { status: "blocked", reason: "STATE_INVALID" };
+  if (event.occurredAtMs !== undefined) {
+    if (!intInRange(event.occurredAtMs, 0, Number.MAX_SAFE_INTEGER) || event.occurredAtMs > ctx.nowMs + 5000 || event.occurredAtMs < ctx.nowMs - 600000) {
+      return { status: "ignored", reason: "EVENT_STALE" };
+    }
+  }
+  const parsed = parseChatbotCommand(event.text, config.prefix);
+  if (parsed === null) return { status: "ignored", reason: "NO_COMMAND" };
+  const command = config.commands.find(item => item.trigger === parsed.trigger || item.aliases.includes(parsed.trigger));
+  if (!command) return { status: "ignored", reason: "COMMAND_UNKNOWN" };
+  const blocked = (reason: string, retryAtMs?: number): ChatbotDecision => ({
+    status: "blocked", reason, commandId: command.id, ...(retryAtMs === undefined ? {} : { retryAtMs })
+  });
+  if (!config.enabled) return blocked("BOT_PAUSED");
+  if (!command.enabled) return blocked("COMMAND_DISABLED");
+  if (!rolesMatch(command.roles, eventRoles(event, config.channelId))) return blocked("ROLE_DENIED");
+  if (command.availability !== "always" && ctx.liveStatus !== command.availability) return blocked("AVAILABILITY_DENIED");
+  if (command.replyMode !== "none") {
+    if (!intInRange(ctx.remainingMessageBudget, 0, Number.MAX_SAFE_INTEGER)) return blocked("BUDGET_UNKNOWN");
+    if (ctx.remainingMessageBudget === 0) return blocked("BUDGET_EXHAUSTED");
+  }
+  let retryAtMs = 0, cooldownReason = "";
+  for (const [seconds, lastRun, reason] of [
+    [command.globalCooldownSeconds, ctx.globalLastRunAtMs, "GLOBAL_COOLDOWN"],
+    [command.userCooldownSeconds, ctx.userLastRunAtMs, "USER_COOLDOWN"]
+  ] as const) {
+    if (seconds === 0 || lastRun === undefined || lastRun === null) continue;
+    if (!intInRange(lastRun, 0, ctx.nowMs)) return blocked("STATE_INVALID");
+    const until = lastRun + seconds * 1000;
+    if (until > ctx.nowMs && until > retryAtMs) { retryAtMs = until; cooldownReason = reason; }
+  }
+  if (retryAtMs > 0) return blocked(cooldownReason, retryAtMs);
+  if (command.pointsCost > 0) {
+    if (!intInRange(ctx.pointsBalance, 0, Number.MAX_SAFE_INTEGER)) return blocked("POINTS_UNAVAILABLE");
+    if (ctx.pointsBalance < command.pointsCost) return blocked("POINTS_INSUFFICIENT");
+  }
+
+  let message: string | undefined;
+  if (command.template !== null && command.replyMode !== "none") {
+    const rendered = renderChatbotTemplate(command.template, event, parsed, ctx);
+    if (!rendered.ok) return blocked(rendered.reason);
+    message = rendered.message;
+  }
+  return {
+    status: "ready",
+    intent: {
+      siteId: config.siteId, platform: config.platform, channelId: config.channelId, botUserId: config.botUserId,
+      revision: config.revision, commandId: command.id, messageId: event.messageId, userId: event.userId,
+      pointsCost: command.pointsCost, globalCooldownSeconds: command.globalCooldownSeconds,
+      userCooldownSeconds: command.userCooldownSeconds, replyMode: command.replyMode,
+      ...(message === undefined ? {} : { message }),
+      ...(command.actionRef === null ? {} : { actionRef: command.actionRef })
+    }
+  };
+}

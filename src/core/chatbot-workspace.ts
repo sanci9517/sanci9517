@@ -1,0 +1,40 @@
+import {compileChatbotConfig,evaluateChatbotCommand,type ChatbotConfig,type ChatbotCommandEvent} from "./chatbot-commands";
+import {normalizeChatbotTimer,decideChatbotTimerRun,type ChatbotTimer} from "./chatbot-timers";
+import {normalizeChatbotModerationPolicy,evaluateChatbotModeration,type ChatbotModerationPolicy} from "./chatbot-moderation";
+import {compileChatbotFlow,planChatbotFlow} from "./chatbot-flows";
+import type {Env} from "../types/env";
+export type BotIdentity={siteId:string;channelId:string;botUserId:string};
+export type Draft={prefix:string;commands:ChatbotConfig["commands"];timers:ChatbotTimer[];moderation:Pick<ChatbotModerationPolicy,"mode"|"allowUserIds"|"rules">;flows:unknown[]};
+export type WorkspaceRow={draft_revision:number;draft_json:string;active_revision:number|null;active_json:string|null;paused:number};
+export const emptyDraft:Draft={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[]};
+export const syntheticIdentity=(siteId:string):BotIdentity=>({siteId,channelId:"100",botUserId:"101"});
+export const readWorkspace=(env:Env,siteId:string)=>env.DB.prepare("SELECT draft_revision,draft_json,active_revision,active_json,paused FROM chatbot_configs WHERE site_id=?").bind(siteId).first<WorkspaceRow>();
+const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
+export function compileDraft(raw:unknown,identity:BotIdentity,revision:number):{ok:true;draft:Draft;commands:ChatbotConfig;moderation:ChatbotModerationPolicy}|{ok:false;errors:unknown[]}{
+ if(!record(raw)||Object.keys(raw).some(k=>!["prefix","commands","timers","moderation","flows"].includes(k)))return {ok:false,errors:["INVALID_DRAFT"]};
+ const command=compileChatbotConfig({...identity,platform:"twitch",revision,enabled:true,prefix:raw.prefix,commands:raw.commands});
+ if(!command.ok)return {ok:false,errors:command.errors};
+ if(!Array.isArray(raw.timers)||raw.timers.length>30||!Array.isArray(raw.flows)||raw.flows.length>20||!record(raw.moderation))return {ok:false,errors:["INVALID_MODULES"]};
+ const timers=raw.timers.map(t=>record(t)?normalizeChatbotTimer({...t,revision,channelId:identity.channelId}):null);
+ if(timers.some(t=>!t)||new Set(timers.map(t=>t?.id)).size!==timers.length)return {ok:false,errors:["INVALID_TIMERS"]};
+ const moderation=normalizeChatbotModerationPolicy({...raw.moderation,siteId:identity.siteId,broadcasterId:identity.channelId,revision});
+ if(!moderation)return {ok:false,errors:["INVALID_MODERATION"]};
+ // Flow definitions remain draft-only until the separately scoped runner is available.
+ const compiledFlows=raw.flows.map(f=>record(f)?compileChatbotFlow({...f,siteId:identity.siteId,channelId:identity.channelId,platform:"twitch",revision}):null);
+ if(compiledFlows.some(f=>!f||!f.ok))return {ok:false,errors:["INVALID_FLOWS"]};
+ const flows=compiledFlows.map(f=>{if(!f?.ok)throw Error("INVALID_FLOW");const {siteId,channelId,platform,...rest}=f.config;return rest;});
+ const draft:Draft={prefix:command.config.prefix,commands:command.config.commands,timers:timers.map(t=>({...t!,channelId:null})),moderation:{mode:moderation.mode,allowUserIds:moderation.allowUserIds,rules:moderation.rules},flows};
+ if(JSON.stringify(draft).length>65536)return {ok:false,errors:["DRAFT_TOO_LARGE"]};
+ return {ok:true,draft,commands:command.config,moderation};
+}
+export function simulateDraft(raw:unknown,siteId:string,revision:number,text:string,badges:string[],liveStatus:"live"|"offline"|"unknown",now=Date.now()){
+ const identity=syntheticIdentity(siteId),compiled=compileDraft(raw,identity,revision);
+ if(!compiled.ok)return compiled;
+ const event:ChatbotCommandEvent={verified:true,siteId,platform:"twitch",channelId:identity.channelId,messageId:"simulation",userId:"102",text,badges,displayName:"TesztNéző",occurredAtMs:now};
+ return {ok:true,simulationOnly:true,command:evaluateChatbotCommand(compiled.commands,event,{nowMs:now,liveStatus,remainingMessageBudget:10,pointsBalance:0}),moderation:evaluateChatbotModeration({policy:compiled.moderation,event:{siteId,broadcasterId:identity.channelId,botUserId:identity.botUserId,userId:event.userId,messageId:event.messageId,text,receivedAt:now,roles:badges.includes("moderator")?["moderator"]:["regular"]},enforcementEnabled:false}),flows:compiled.draft.flows.map(f=>{const c=compileChatbotFlow({...f as object,siteId,channelId:identity.channelId,platform:"twitch",revision});if(!c.ok)return c;return {id:c.config.id,...planChatbotFlow(c.config,{siteId,channelId:identity.channelId,platform:"twitch",verified:true,activeRevision:revision,paused:false,mode:"dry-run",trigger:c.config.trigger,runId:"simulation",occurrenceId:"simulation",occurredAtMs:now,nowMs:now,expiresAtMs:now+60000,capabilities:c.requiredCapabilities})};}),timers:compiled.draft.timers.map(t=>({id:t.id,...decideChatbotTimerRun({...t,channelId:identity.channelId},{now,activeRevision:revision,killSwitch:false,channelId:identity.channelId,liveState:liveStatus,remainingMessages:10,random:0.5})}))};
+}
+export async function saveDraft(env:Env,siteId:string,expected:number,compiled:Draft){
+ const now=Date.now(),json=JSON.stringify(compiled);
+ const result=expected===0?await env.DB.prepare("INSERT INTO chatbot_configs(site_id,draft_revision,draft_json,paused,updated_at) VALUES(?,1,?,1,?) ON CONFLICT(site_id) DO NOTHING").bind(siteId,json,now).run():await env.DB.prepare("UPDATE chatbot_configs SET draft_revision=draft_revision+1,draft_json=?,updated_at=? WHERE site_id=? AND draft_revision=?").bind(json,now,siteId,expected).run();
+ return result.meta.changes===1;
+}

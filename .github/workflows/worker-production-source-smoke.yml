@@ -50,7 +50,7 @@ jobs:
             # This template is personalized with site-owned data, so verify its exact release asset keys instead.
             if [[ "$file" == "public/visual-page.html" ]]; then
               verify_public_shell=1
-            elif [[ "$file" =~ ^public/admin-(forms|home|integrations|schedule)\.html$ ]]; then
+            elif [[ "$file" =~ ^public/admin-(forms|home|integrations|schedule|chatbot)\.html$ ]]; then
               # These backing assets are intentionally denied at their public paths; verify their authenticated route behavior separately.
               printf 'Skipping unauthenticated hash fetch for auth-gated Admin HTML: %s\n' "$file"
             else

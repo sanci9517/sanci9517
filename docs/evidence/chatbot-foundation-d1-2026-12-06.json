@@ -1,0 +1,611 @@
+{
+  "date": "2026-12-06",
+  "requirement": "INT-011; original SANCI Fejlett Chatbot guide CB-01..CB-05/CB-09/CB-10",
+  "guideSha256": "ed1bc45ebf1947e28b1dc5caf487dc0e19825fa55ef118adb1413740dd203857",
+  "previousHelixRelease": {
+    "commit": "34e05689468c071c1449340cd42f0208b1c3d6a1",
+    "deployment": "ecd5a67a-c17a-482a-a4de-2a479a8a231f",
+    "version": "d62c1b24-dbd4-4195-8609-0a37df32ed88",
+    "trafficPercent": 100,
+    "productionSourceSmoke": "success"
+  },
+  "migration": {
+    "name": "0043_chatbot_foundation.sql",
+    "sha256": "a1d7aea0bf426ee2afa6238ecce15b0bbd3c28c0a30890aface9641ec5e8f368",
+    "preflight": {
+      "tables": [
+        "admin_audit_log",
+        "app_settings",
+        "audit_log",
+        "d1_migrations",
+        "design_tokens",
+        "editor_components",
+        "editor_preferences",
+        "editor_revisions",
+        "form_revisions",
+        "form_submission_rate_limits",
+        "form_submission_uploads",
+        "form_submissions",
+        "forms",
+        "media",
+        "media_asset_tags",
+        "media_collection_assets",
+        "media_collections",
+        "media_folders",
+        "media_retention_requests",
+        "media_tags",
+        "page_slug_redirects",
+        "pages",
+        "schedule_items",
+        "schedule_sync_state",
+        "sessions",
+        "site_domains",
+        "site_memberships",
+        "site_navigation",
+        "site_scoped_settings",
+        "site_settings",
+        "site_twitch_connections",
+        "sites",
+        "social_accounts",
+        "social_provider_connections",
+        "social_provider_oauth_states",
+        "system_page_content",
+        "twitch_connections",
+        "twitch_eventsub_events",
+        "twitch_oauth_states",
+        "twitch_oauth_tokens",
+        "users"
+      ],
+      "counts": {
+        "admin_audit_log": 0,
+        "app_settings": 0,
+        "audit_log": 839,
+        "d1_migrations": 40,
+        "design_tokens": 0,
+        "editor_components": 21,
+        "editor_preferences": 1,
+        "editor_revisions": 490,
+        "form_revisions": 1,
+        "form_submission_rate_limits": 0,
+        "form_submission_uploads": 0,
+        "form_submissions": 0,
+        "forms": 1,
+        "media": 30,
+        "media_asset_tags": 0,
+        "media_collection_assets": 0,
+        "media_collections": 0,
+        "media_folders": 0,
+        "media_retention_requests": 0,
+        "media_tags": 0,
+        "page_slug_redirects": 1,
+        "pages": 27,
+        "schedule_items": 7,
+        "schedule_sync_state": 1,
+        "sessions": 81,
+        "site_domains": 1,
+        "site_memberships": 1,
+        "site_navigation": 1,
+        "site_scoped_settings": 1,
+        "site_settings": 5,
+        "site_twitch_connections": 1,
+        "sites": 1,
+        "social_accounts": 0,
+        "social_provider_connections": 0,
+        "social_provider_oauth_states": 0,
+        "system_page_content": 3,
+        "twitch_connections": 1,
+        "twitch_eventsub_events": 0,
+        "twitch_oauth_states": 1,
+        "twitch_oauth_tokens": 0,
+        "users": 1
+      },
+      "meta": [
+        {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 2.3219
+          },
+          "duration": 2.3219,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": false,
+          "size_after": 8622080,
+          "rows_read": 1391,
+          "rows_written": 0,
+          "total_attempts": 1
+        },
+        {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 1.1852
+          },
+          "duration": 1.1852,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": false,
+          "size_after": 8622080,
+          "rows_read": 32,
+          "rows_written": 0,
+          "total_attempts": 1
+        },
+        {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 6.0902
+          },
+          "duration": 6.0902,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": false,
+          "size_after": 8622080,
+          "rows_read": 36,
+          "rows_written": 0,
+          "total_attempts": 1
+        },
+        {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.6747
+          },
+          "duration": 0.6747,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": false,
+          "size_after": 8622080,
+          "rows_read": 92,
+          "rows_written": 0,
+          "total_attempts": 1
+        },
+        {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.9393
+          },
+          "duration": 0.9393,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": false,
+          "size_after": 8622080,
+          "rows_read": 5,
+          "rows_written": 0,
+          "total_attempts": 1
+        },
+        {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.1323
+          },
+          "duration": 0.1323,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": false,
+          "size_after": 8622080,
+          "rows_read": 1,
+          "rows_written": 0,
+          "total_attempts": 1
+        }
+      ],
+      "schema": []
+    },
+    "statementResults": [
+      {
+        "sql": "CREATE TABLE IF NOT EXISTS twitch_bot_oauth_states (",
+        "success": true,
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.8496
+          },
+          "duration": 0.8496,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": true,
+          "size_after": 8634368,
+          "rows_read": 1,
+          "rows_written": 4,
+          "total_attempts": 1
+        }
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS twitch_bot_oauth_expiry ON twitch_bot_oauth_states(expires_at)",
+        "success": true,
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.2598
+          },
+          "duration": 0.2598,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": true,
+          "size_after": 8638464,
+          "rows_read": 2,
+          "rows_written": 1,
+          "total_attempts": 1
+        }
+      },
+      {
+        "sql": "CREATE TABLE IF NOT EXISTS bot_connections (",
+        "success": true,
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.5836
+          },
+          "duration": 0.5836,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": true,
+          "size_after": 8650752,
+          "rows_read": 1,
+          "rows_written": 4,
+          "total_attempts": 1
+        }
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_bot_validation ON bot_connections(status,last_validated_at)",
+        "success": true,
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.2262
+          },
+          "duration": 0.2262,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": true,
+          "size_after": 8654848,
+          "rows_read": 2,
+          "rows_written": 1,
+          "total_attempts": 1
+        }
+      },
+      {
+        "sql": "CREATE TABLE IF NOT EXISTS chatbot_configs (",
+        "success": true,
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.2419
+          },
+          "duration": 0.2419,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": true,
+          "size_after": 8663040,
+          "rows_read": 1,
+          "rows_written": 3,
+          "total_attempts": 1
+        }
+      },
+      {
+        "sql": "CREATE TABLE IF NOT EXISTS chatbot_subscriptions (",
+        "success": true,
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.354
+          },
+          "duration": 0.354,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": true,
+          "size_after": 8675328,
+          "rows_read": 1,
+          "rows_written": 4,
+          "total_attempts": 1
+        }
+      },
+      {
+        "sql": "CREATE TABLE IF NOT EXISTS chatbot_receipts (",
+        "success": true,
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.3003
+          },
+          "duration": 0.3003,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": true,
+          "size_after": 8691712,
+          "rows_read": 1,
+          "rows_written": 4,
+          "total_attempts": 1
+        }
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_receipt_budget ON chatbot_receipts(site_id,received_at)",
+        "success": true,
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.3314
+          },
+          "duration": 0.3314,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": true,
+          "size_after": 8695808,
+          "rows_read": 2,
+          "rows_written": 1,
+          "total_attempts": 1
+        }
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_receipt_expiry ON chatbot_receipts(received_at)",
+        "success": true,
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.2411
+          },
+          "duration": 0.2411,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": true,
+          "size_after": 8699904,
+          "rows_read": 2,
+          "rows_written": 1,
+          "total_attempts": 1
+        }
+      },
+      {
+        "sql": "CREATE TABLE IF NOT EXISTS chatbot_outbox (",
+        "success": true,
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.4052
+          },
+          "duration": 0.4052,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": true,
+          "size_after": 8708096,
+          "rows_read": 1,
+          "rows_written": 3,
+          "total_attempts": 1
+        }
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_outbox_budget ON chatbot_outbox(site_id,created_at)",
+        "success": true,
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.1913
+          },
+          "duration": 0.1913,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": true,
+          "size_after": 8712192,
+          "rows_read": 2,
+          "rows_written": 1,
+          "total_attempts": 1
+        }
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_outbox_cooldown ON chatbot_outbox(site_id,command_id,created_at)",
+        "success": true,
+        "meta": {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.4938
+          },
+          "duration": 0.4938,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": true,
+          "size_after": 8716288,
+          "rows_read": 2,
+          "rows_written": 1,
+          "total_attempts": 1
+        }
+      }
+    ],
+    "postflight": {
+      "changes": [],
+      "created": [
+        {
+          "name": "bot_connections",
+          "type": "table",
+          "count": 0
+        },
+        {
+          "name": "chatbot_bot_validation",
+          "type": "index"
+        },
+        {
+          "name": "chatbot_configs",
+          "type": "table",
+          "count": 0
+        },
+        {
+          "name": "chatbot_outbox",
+          "type": "table",
+          "count": 0
+        },
+        {
+          "name": "chatbot_outbox_budget",
+          "type": "index"
+        },
+        {
+          "name": "chatbot_outbox_cooldown",
+          "type": "index"
+        },
+        {
+          "name": "chatbot_receipt_budget",
+          "type": "index"
+        },
+        {
+          "name": "chatbot_receipt_expiry",
+          "type": "index"
+        },
+        {
+          "name": "chatbot_receipts",
+          "type": "table",
+          "count": 0
+        },
+        {
+          "name": "chatbot_subscriptions",
+          "type": "table",
+          "count": 0
+        },
+        {
+          "name": "twitch_bot_oauth_expiry",
+          "type": "index"
+        },
+        {
+          "name": "twitch_bot_oauth_states",
+          "type": "table",
+          "count": 0
+        }
+      ],
+      "schemaMatches": true,
+      "meta": [
+        {
+          "rows_read": 839,
+          "rows_written": 0,
+          "changes": 0,
+          "size": 8716288
+        },
+        {
+          "rows_read": 553,
+          "rows_written": 0,
+          "changes": 0,
+          "size": 8716288
+        },
+        {
+          "rows_read": 31,
+          "rows_written": 0,
+          "changes": 0,
+          "size": 8716288
+        },
+        {
+          "rows_read": 119,
+          "rows_written": 0,
+          "changes": 0,
+          "size": 8716288
+        },
+        {
+          "rows_read": 9,
+          "rows_written": 0,
+          "changes": 0,
+          "size": 8716288
+        },
+        {
+          "rows_read": 6,
+          "rows_written": 0,
+          "changes": 0,
+          "size": 8716288
+        }
+      ],
+      "ledger": 40
+    },
+    "ledger": {
+      "write": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1265
+        },
+        "duration": 0.1265,
+        "changes": 1,
+        "last_row_id": 41,
+        "changed_db": true,
+        "size_after": 8716288,
+        "rows_read": 2,
+        "rows_written": 3,
+        "total_attempts": 1
+      },
+      "read": [
+        {
+          "total": 41,
+          "exact": 1
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1601
+        },
+        "duration": 0.1601,
+        "changes": 0,
+        "last_row_id": 41,
+        "changed_db": false,
+        "size_after": 8716288,
+        "rows_read": 41,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    }
+  },
+  "localTests": "58 new + 10 migration/tenant regression; typecheck; migration gate; full offline schema chain FK and integrity; Wrangler dry run; 272 existing Twitch integration regressions passed; 17 plan contract tests; 396 source map + canonical plan checks; 2 browser tests blocked by missing local Chromium binary, pending exact-commit CI",
+  "safety": "No new paid service. Six empty tables and indexes; no existing data changed; no chatbot grant, active config or subscription; no Twitch mutation or live chat message sent.",
+  "open": [
+    "Live OAuth redirect registration and consent, bot moderator or channel:bot grant, EventSub provider acceptance and actual message canary; no claim of provider acceptance",
+    "Timer, flow and moderation policy/simulation only; live timer scheduler, durable flow executor, enforcement, real live state, loyalty/queue/giveaway/OBS integration and complete admin UX remain open",
+    "INT-011 and canonical plan remain OPEN / NOT CERTIFIED"
+  ]
+}

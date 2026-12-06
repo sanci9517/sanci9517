@@ -66,6 +66,8 @@ test('role policy is limited to actual privileged paths, not login or public pag
   assert.equal(requiredSiteRole('/admin/schedule', url), 'editor');
   assert.equal(requiredSiteRole('/admin/integrations', url), 'admin');
   assert.equal(requiredSiteRole('/admin/twitch', url), 'admin');
+  assert.equal(requiredSiteRole('/admin/chatbot', url), 'admin');
+  assert.equal(requiredSiteRole('/api/admin/chatbot/status', url), 'admin');
   assert.equal(requiredSiteRole('/api/integrations', url), 'admin');
   assert.equal(requiredSiteRole('/api/integrations/youtube/connect', url), 'admin');
   assert.equal(requiredSiteRole('/api/admin/settings', url), 'admin');
@@ -123,6 +125,10 @@ test('Integrations center and every provider API are restricted to active site a
   assert.equal((await f.fetch('/admin/twitch', 'viewer')).status, 403);
   assert.equal((await f.fetch('/admin/integrations', 'owner')).status, 200);
   assert.equal((await f.fetch('/admin/twitch', 'owner')).status, 200);
+  assert.equal((await f.fetch('/admin/chatbot')).status,302);
+  assert.equal((await f.fetch('/admin/chatbot','editor')).status,403);
+  assert.equal((await f.fetch('/admin/chatbot','owner')).status,200);
+  assert.equal((await f.fetch('/admin-chatbot.html')).status,410);
   assert.equal((await f.fetch('/api/integrations/youtube/connect', 'editor')).status, 403);
   assert.equal((await f.fetch('/api/integrations/tiktok/disconnect', 'viewer', bootstrapOrigin, { Origin: bootstrapOrigin })).status, 403);
   assert.equal((await f.fetch('/api/integrations', 'owner')).status, 503,

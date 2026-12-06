@@ -1,0 +1,204 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  compileChatbotConfig, evaluateChatbotCommand, normalizeChatbotPrefix,
+  normalizeChatbotTrigger, parseChatbotCommand, renderChatbotTemplate
+} from '../src/core/chatbot-commands.ts';
+
+const now = 1_800_000_000_000;
+const config = (command = {}, overrides = {}) => ({
+  siteId: 'site-1', platform: 'twitch', channelId: '123', botUserId: '456',
+  revision: 1, enabled: true,
+  commands: [{ id: 'help', trigger: 'Help', aliases: ['h'], template: 'Üdv!', ...command }],
+  ...overrides
+});
+const event = (overrides = {}) => ({
+  verified: true, siteId: 'site-1', platform: 'twitch', channelId: '123',
+  messageId: '7c90a-evt', userId: '789', text: '!help', badges: [],
+  displayName: 'Árvíztűrő', occurredAtMs: now,
+  ...overrides
+});
+const state = (overrides = {}) => ({
+  nowMs: now, liveStatus: 'offline', remainingMessageBudget: 20,
+  ...overrides
+});
+const decide = (command, e = {}, ctx = {}, conf = {}) => evaluateChatbotCommand(config(command, conf), event(e), state(ctx));
+function isReason(decision, status, reason) {
+  assert.equal(decision.status, status);
+  assert.equal(decision.reason, reason);
+}
+function invalid(raw, expectedCode) {
+  const result = compileChatbotConfig(raw);
+  assert.equal(result.ok, false);
+  assert.ok(result.errors.some(issue => issue.code === expectedCode), JSON.stringify(result));
+  assert.ok(result.errors.every(issue => Object.keys(issue).sort().join(',') === 'code,path'));
+}
+
+test('CB-02 config normalizes ASCII trigger/aliases, metadata, optional defaults and JSON roundtrip', () => {
+  const raw = config({ trigger: ' !HELP ', aliases: ['?'], template: 'Hello' });
+  invalid(raw, 'INVALID_ALIAS');
+  const result = compileChatbotConfig(config({
+    trigger: '#HELP', aliases: ['Hi', '#Szia'], category: ' Social ', tags: [' Hungarian ', 'Chat']
+  }, { prefix: '#', enabled: undefined }));
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.config, {
+    siteId: 'site-1', platform: 'twitch', channelId: '123', botUserId: '456', revision: 1,
+    enabled: false, prefix: '#', automationUserIds: [], commands: [{
+      id: 'help', trigger: 'help', aliases: ['hi', 'szia'], category: 'Social', tags: ['Hungarian', 'Chat'],
+      enabled: true, availability: 'always', roles: { anyOf: [], allOf: [], noneOf: [], ownerBypass: false },
+      globalCooldownSeconds: 0, userCooldownSeconds: 0, pointsCost: 0,
+      replyMode: 'chat', template: 'Üdv!', actionRef: null, locale: 'hu'
+    }]
+  });
+  assert.deepEqual(compileChatbotConfig(JSON.parse(JSON.stringify(result.config))), result);
+});
+
+test('CB-02 strict config rejects invalid fields, token/ID collisions and unsafe syntax', () => {
+  for (const [override, code] of [
+    [{ platform: 'youtube' }, 'INVALID_PLATFORM'], [{ botUserId: '123' }, 'INVALID_BOT_IDENTITY'],
+    [{ siteId: '' }, 'INVALID_SITE'], [{ revision: -1 }, 'INVALID_REVISION'],
+    [{ prefix: '/' }, 'INVALID_PREFIX'], [{ prefix: '!!' }, 'INVALID_PREFIX'],
+    [{ enabled: 1 }, 'INVALID_ENABLED'], [{ automationUserIds: ['abc'] }, 'INVALID_AUTOMATION_USERS'],
+    [{ commands: Array(201).fill({}) }, 'INVALID_COMMANDS'], [{ unknown: true }, 'INVALID_CONFIG']
+  ]) invalid(config({}, override), code);
+  for (const [override, code] of [
+    [{ trigger: 'hel p' }, 'INVALID_TRIGGER'], [{ trigger: 'K' }, 'INVALID_TRIGGER'],
+    [{ trigger: 'x'.repeat(33) }, 'INVALID_TRIGGER'], [{ trigger: 'hé' }, 'INVALID_TRIGGER'],
+    [{ aliases: ['HELP'] }, 'TRIGGER_CONFLICT'], [{ aliases: ['a', '!A'] }, 'TRIGGER_CONFLICT'],
+    [{ aliases: Array.from({ length: 11 }, (_, i) => String(i)) }, 'INVALID_ALIASES'],
+    [{ globalCooldownSeconds: -1 }, 'INVALID_COOLDOWN'], [{ userCooldownSeconds: 86401 }, 'INVALID_COOLDOWN'],
+    [{ pointsCost: 1.5 }, 'INVALID_POINTS_COST'], [{ pointsCost: 1000001 }, 'INVALID_POINTS_COST'],
+    [{ roles: { anyOf: ['admin'] } }, 'INVALID_ROLES'], [{ roles: { allOf: ['vip'], noneOf: ['vip'] } }, 'INVALID_ROLES'],
+    [{ roles: { anyOf: ['vip', 'subscriber'], noneOf: ['vip', 'subscriber'] } }, 'INVALID_ROLES'],
+    [{ roles: { anyOf: ['vip', 'vip'] } }, 'INVALID_ROLES'],
+    [{ roles: { ownerBypass: 'true' } }, 'INVALID_ROLES'],
+    [{ availability: 'scheduled' }, 'INVALID_AVAILABILITY'], [{ tags: ['a', 'A'] }, 'INVALID_TAGS'],
+    [{ locale: 'invalid' }, 'INVALID_LOCALE'], [{ actionRef: 'https://x.test' }, 'INVALID_ACTION_REF'],
+    [{ replyMode: 'whisper' }, 'INVALID_REPLY_MODE'], [{ template: '{{env.TWITCH_SECRET}}' }, 'INVALID_TEMPLATE'],
+    [{ template: '{{user.constructor}}' }, 'INVALID_TEMPLATE'], [{ template: 'hi }}' }, 'INVALID_TEMPLATE'],
+    [{ template: '{{args[10]}}' }, 'INVALID_TEMPLATE'], [{ template: '{{' }, 'INVALID_TEMPLATE'],
+    [{ template: 'a'.repeat(501) }, 'INVALID_TEMPLATE'], [{ template: '{{args.text}}'.repeat(25) }, 'INVALID_TEMPLATE'],
+    [{ template: null }, 'MISSING_REPLY_TEMPLATE'], [{ replyMode: 'none' }, 'INVALID_ACTION_ONLY_COMMAND'],
+    [{ customCode: 'alert(1)' }, 'INVALID_COMMAND']
+  ]) invalid(config(override), code);
+  invalid(config({}, { commands: [
+    { id: 'a', trigger: 'one', template: 'a', enabled: false, aliases: ['h'] },
+    { id: 'b', trigger: '!H', template: 'b' }
+  ] }), 'TRIGGER_CONFLICT');
+  invalid(config({}, { commands: [
+    { id: 'same', trigger: 'one', template: 'a' }, { id: 'same', trigger: 'two', template: 'b' }
+  ] }), 'DUPLICATE_ID');
+});
+
+test('CB-02 parser recognizes only exact prefix-bearing ASCII token, case-insensitive', () => {
+  assert.equal(normalizeChatbotPrefix('！'), null);
+  assert.equal(normalizeChatbotPrefix('!'), '!');
+  assert.equal(normalizeChatbotTrigger('!HeLp'), 'help');
+  for (const raw of ['help', 'hey !help', '!!help', '!help?', '!hé', '!K', '！help', '!help\narg', '\u0000!help']) {
+    assert.equal(parseChatbotCommand(raw), null, JSON.stringify(raw));
+  }
+  assert.deepEqual(parseChatbotCommand('  !HeLp  café  one  '), { trigger: 'help', args: ['café', 'one'], argsText: 'café  one' });
+  assert.deepEqual(parseChatbotCommand('#a-b _x', '#'), { trigger: 'a-b', args: ['_x'], argsText: '_x' });
+  assert.equal(parseChatbotCommand('!help 1 2 3 4 5 6 7 8 9 10 11').args.length, 10);
+  isReason(decide({}, { text: '!helper' }), 'ignored', 'COMMAND_UNKNOWN');
+  isReason(decide({}, { text: '!help?' }), 'ignored', 'NO_COMMAND');
+  assert.equal(decide({}, { text: '!h' }).status, 'ready');
+  assert.equal(decide({ trigger: 'k' }, { text: '!K' }).status, 'ignored');
+});
+
+test('CB-02 role predicates are independent attributed badges, no moderator/member hierarchy', () => {
+  const access = { roles: { allOf: ['subscriber'], anyOf: ['vip', 'moderator'], noneOf: ['founder'] } };
+  isReason(decide(access, { badges: ['vip'] }), 'blocked', 'ROLE_DENIED');
+  isReason(decide(access, { badges: ['moderator'] }), 'blocked', 'ROLE_DENIED');
+  isReason(decide(access, { badges: ['subscriber'] }), 'blocked', 'ROLE_DENIED');
+  isReason(decide(access, { badges: ['vip', 'subscriber', 'founder'] }), 'blocked', 'ROLE_DENIED');
+  assert.equal(decide(access, { badges: ['vip', 'subscriber'] }).status, 'ready');
+  assert.equal(decide(access, { badges: ['moderator', 'subscriber'] }).status, 'ready');
+  isReason(decide(access, { userId: '123', badges: [] }), 'blocked', 'ROLE_DENIED');
+  assert.equal(decide({ roles: { ...access.roles, ownerBypass: true } }, { userId: '123' }).status, 'ready');
+  isReason(decide({ roles: { allOf: ['owner'] } }, { badges: ['broadcaster', 'owner', 'admin'] }), 'blocked', 'ROLE_DENIED');
+  assert.equal(decide({ roles: { allOf: ['owner'] } }, { userId: '123' }).status, 'ready');
+  assert.equal(decide({ roles: { allOf: ['viewer'] } }, { badges: ['moderator'] }).status, 'ready');
+});
+
+test('CB-02 tenant boundaries, verification, shared chat, automation exclusions and freshness', () => {
+  for (const [e, reason] of [
+    [{ verified: false }, 'UNVERIFIED_EVENT'], [{ siteId: 'site-2' }, 'SCOPE_MISMATCH'],
+    [{ channelId: '321' }, 'SCOPE_MISMATCH'], [{ platform: 'kick' }, 'SCOPE_MISMATCH'],
+    [{ sourceChannelId: '321' }, 'SHARED_CHAT_EXTERNAL'], [{ sourceChannelId: '???' }, 'EVENT_INVALID'],
+    [{ userId: '456' }, 'BOT_LOOP'], [{ userId: 'robot' }, 'EVENT_INVALID'],
+    [{ messageId: '' }, 'EVENT_INVALID'], [{ badges: ['invalid badge'] }, 'EVENT_INVALID'],
+    [{ occurredAtMs: now - 600001 }, 'EVENT_STALE'], [{ occurredAtMs: now + 5001 }, 'EVENT_STALE']
+  ]) isReason(decide({}, e), 'ignored', reason);
+  isReason(decide({}, { userId: '987' }, {}, { automationUserIds: ['987'] }), 'ignored', 'BOT_LOOP');
+  assert.equal(decide({}, { sourceChannelId: '123' }).status, 'ready');
+  assert.equal(decide({}, { sourceChannelId: null }).status, 'ready');
+});
+
+test('CB-02 paused and disabled bots, live/offline gates and unknown live state', () => {
+  isReason(decide({}, {}, {}, { enabled: false }), 'blocked', 'BOT_PAUSED');
+  isReason(decide({ enabled: false }), 'blocked', 'COMMAND_DISABLED');
+  for (const [availability, liveStatus] of [['live', 'offline'], ['offline', 'live'], ['offline', 'unknown'], ['live', 'unknown']]) {
+    isReason(decide({ availability }, {}, { liveStatus }), 'blocked', 'AVAILABILITY_DENIED');
+  }
+  assert.equal(decide({ availability: 'live' }, {}, { liveStatus: 'live' }).status, 'ready');
+  assert.equal(decide({ availability: 'offline' }).status, 'ready');
+  assert.equal(decide({ availability: 'always' }, {}, { liveStatus: 'unknown' }).status, 'ready');
+});
+
+test('CB-02 finite budget, cooldown and points state produce explicit decisions, no side effects', () => {
+  isReason(decide({}, {}, { remainingMessageBudget: undefined }), 'blocked', 'BUDGET_UNKNOWN');
+  isReason(decide({}, {}, { remainingMessageBudget: -1 }), 'blocked', 'BUDGET_UNKNOWN');
+  isReason(decide({}, {}, { remainingMessageBudget: 0 }), 'blocked', 'BUDGET_EXHAUSTED');
+  isReason(decide({}, {}, { nowMs: NaN }), 'blocked', 'STATE_INVALID');
+  const cooldown = { globalCooldownSeconds: 10, userCooldownSeconds: 20 };
+  assert.deepEqual(decide(cooldown, {}, { globalLastRunAtMs: now - 1000 }), { status: 'blocked', reason: 'GLOBAL_COOLDOWN', commandId: 'help', retryAtMs: now + 9000 });
+  assert.deepEqual(decide(cooldown, {}, { globalLastRunAtMs: now - 1000, userLastRunAtMs: now - 2000 }), { status: 'blocked', reason: 'USER_COOLDOWN', commandId: 'help', retryAtMs: now + 18000 });
+  isReason(decide(cooldown, {}, { globalLastRunAtMs: now + 1 }), 'blocked', 'STATE_INVALID');
+  isReason(decide(cooldown, {}, { userLastRunAtMs: NaN }), 'blocked', 'STATE_INVALID');
+  assert.equal(decide(cooldown, {}, { globalLastRunAtMs: now - 10000, userLastRunAtMs: now - 20000 }).status, 'ready');
+  isReason(decide({ pointsCost: 10 }), 'blocked', 'POINTS_UNAVAILABLE');
+  isReason(decide({ pointsCost: 10 }, {}, { pointsBalance: 9 }), 'blocked', 'POINTS_INSUFFICIENT');
+  const c = { pointsCost: 10, globalCooldownSeconds: 10, userCooldownSeconds: 20, replyMode: 'reply', actionRef: 'action:welcome' };
+  const source = state({ pointsBalance: 10 });
+  const sourceCopy = structuredClone(source);
+  assert.deepEqual(evaluateChatbotCommand(config(c), event(), source), { status: 'ready', intent: {
+    siteId: 'site-1', platform: 'twitch', channelId: '123', botUserId: '456', revision: 1,
+    commandId: 'help', messageId: '7c90a-evt', userId: '789', pointsCost: 10,
+    globalCooldownSeconds: 10, userCooldownSeconds: 20, replyMode: 'reply', message: 'Üdv!', actionRef: 'action:welcome'
+  } });
+  assert.deepEqual(source, sourceCopy);
+});
+
+test('CB-02 allowlisted, typed template variables and nonrecursive plain text substitution', () => {
+  const template = '{{user.display_name}} @ {{channel.name}} ~ {{stream.game}} {{stream.uptime}} | {{args[0]}} / {{args.text}} | {{site.url}} | {{points.balance}} | {{command.count}} | {{schedule.next}} | {{random.choice}}';
+  const variables = { 'channel.name': 'SANCI', 'stream.game': 'Music', 'stream.uptime': 30, 'site.url': 'https://example.test/', 'command.count': 4, 'schedule.next': 'Holnap', 'random.choice': 'sárga' };
+  const result = decide({ template }, { text: '!help {{points.balance}} <img>', displayName: 'Péter' }, { variables, pointsBalance: 12 });
+  assert.equal(result.status, 'ready');
+  assert.equal(result.intent.message, 'Péter @ SANCI ~ Music 30 | {{points.balance}} / {{points.balance}} <img> | https://example.test/ | 12 | 4 | Holnap | sárga');
+  assert.deepEqual(renderChatbotTemplate('{{args[0]}}', event(), parseChatbotCommand('!h abc'), state()), { ok: true, message: 'abc' });
+  for (const [name, vars] of [
+    ['site.url', { 'site.url': 'javascript:alert(1)' }], ['site.url', { 'site.url': 'https://user:pass@example.test' }],
+    ['site.url', { 'site.url': 'http://example.test' }], ['stream.uptime', { 'stream.uptime': '30' }],
+    ['command.count', { 'command.count': -1 }], ['stream.game', { 'stream.game': '\nunsafe' }],
+    ['random.choice', { 'random.choice': 'x'.repeat(121) }], ['channel.name', Object.create({ 'channel.name': 'proto' })]
+  ]) isReason(decide({ template: `{{${name}}}` }, {}, { variables: vars }), 'blocked', 'TEMPLATE_VARIABLE_UNAVAILABLE');
+  isReason(decide({ template: '{{args[1]}}' }, { text: '!help onlyone' }), 'blocked', 'TEMPLATE_VARIABLE_UNAVAILABLE');
+  isReason(decide({ template: '{{user.display_name}}' }, { displayName: undefined }), 'blocked', 'TEMPLATE_VARIABLE_UNAVAILABLE');
+});
+
+test('CB-02 output is bounded and slash commands are not synthesized; explicit action only', () => {
+  isReason(decide({ template: '{{args.text}}' }, { text: '!help /ban someone' }), 'blocked', 'REPLY_INVALID');
+  isReason(decide({ template: '/ban someone' }), 'blocked', 'REPLY_INVALID');
+  isReason(decide({ template: 'x'.repeat(499) + '{{args[0]}}' }, { text: '!help ab' }), 'blocked', 'REPLY_INVALID');
+  const precise = decide({ template: '😀'.repeat(499) + '{{args[0]}}' }, { text: '!help 😀' });
+  assert.equal(precise.status, 'ready');
+  assert.equal([...precise.intent.message].length, 500);
+  isReason(decide({ template: '{{args.text}}' }), 'blocked', 'REPLY_INVALID');
+  const action = decide({ replyMode: 'none', actionRef: 'action:raffle', template: null }, {}, { remainingMessageBudget: 0 });
+  assert.equal(action.status, 'ready');
+  assert.equal(action.intent.actionRef, 'action:raffle');
+  assert.equal(action.intent.replyMode, 'none');
+  assert.equal(Object.hasOwn(action.intent, 'message'), false);
+  isReason(evaluateChatbotCommand(config({ trigger: '!' }), event(), state()), 'blocked', 'CONFIG_INVALID');
+});

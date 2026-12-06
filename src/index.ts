@@ -12,6 +12,10 @@ import { authSessionRoute } from "./routes/auth/session";
 import { adminSettingsRoute } from "./routes/admin/settings";
 import { adminScheduleRoute } from "./routes/admin/schedule";
 import { adminScheduleMediaRoute } from "./routes/admin/schedule-media";
+import { twitchChatbotCallback,twitchChatbotWebhook } from "./routes/integrations/twitch-chatbot";
+import { validateDueTwitchBotConnections } from "./core/twitch-chatbot-oauth";
+import { purgeChatbotData } from "./core/chatbot-runtime";
+import { adminChatbotRoute } from "./routes/admin/chatbot";
 import { adminTwitchScheduleSyncRoute } from "./routes/admin/twitch-schedule-sync";
 import { adminCommunityRoute, communityAdminAccess, communityEnabled, publicCommunityRoute } from "./routes/admin/community-participation";
 import { maintainCommunityRetention } from "./core/community-participation";
@@ -54,6 +58,8 @@ import type { Env } from "./types/env";
 
 export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    if(_controller.cron==="*/30 * * * *"){ctx.waitUntil(validateDueTwitchBotConnections(env).catch(()=>console.error("Chatbot token maintenance unavailable")));return;}
+    ctx.waitUntil(purgeChatbotData(env).catch(()=>console.error("Chatbot retention unavailable")));
     ctx.waitUntil(purgeExpiredFormData(env).then((summary) => {
       console.log("Forms retention purge completed", JSON.stringify(summary));
     }).catch((cause: unknown) => {
@@ -79,6 +85,7 @@ export default {
     try{site=await resolveRequestSite(request,env);}catch(cause){if(previewSurface)return previewFailure(new Response("Preview unavailable",{status:503,headers:{"Cache-Control":"no-store"}}));throw cause;}
     if (!site) return previewFailure(new Response("Unknown site", { status: 421, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" } }));
     const { siteId } = site;
+    if (pathname === "/api/integrations/twitch/chatbot/webhook" && siteId===getCanonicalSiteContext().siteId) return twitchChatbotWebhook(request,env,siteId,ctx);
     if (pathname === "/api/integrations/twitch/eventsub/webhook") return twitchEventSubWebhookRoute(request, env, siteId);
     if (siteId !== getCanonicalSiteContext().siteId &&
       (pathname.startsWith("/api/admin/") || pathname.startsWith("/api/auth/") || pathname.startsWith("/api/integrations/") || pathname.startsWith("/admin") ||previewSurface)) {
@@ -102,6 +109,7 @@ export default {
     if (pathname === "/api/admin/form-uploads") return adminFormUploadRoute(request, env, siteId);
     if (pathname === "/api/admin/schedule") return adminScheduleRoute(request, env);
     if (pathname === "/api/admin/schedule/media") return adminScheduleMediaRoute(request, env);
+    if (pathname.startsWith("/api/admin/chatbot/")) return adminChatbotRoute(request, env, siteId, pathname.slice("/api/admin/chatbot/".length));
     if (pathname === "/api/admin/twitch/schedule-sync") return adminTwitchScheduleSyncRoute(request, env);
     if (pathname === "/api/admin/community-participation") return adminCommunityRoute(request, env, siteId);
     if (pathname === "/api/admin/link-report") return adminLinkReportRoute(request, env);
@@ -120,6 +128,7 @@ export default {
     if (pathname === "/api/public/twitch-videos") return publicTwitchVideos(request, env, siteId);
     if (pathname === "/api/public/community-participation") return publicCommunityRoute(request, env, siteId);
     if (pathname === "/api/public/schedule") return publicScheduleRoute(request, env, siteId);
+    if (pathname === "/api/integrations/twitch/chatbot/callback") return twitchChatbotCallback(request,env,siteId);
     if (pathname === "/api/integrations/twitch/diagnostic") return twitchConfigDiagnosticRoute(request, env);
     if (pathname === "/api/integrations") return integrationsOverviewRoute(request, env);
     const integrationRoute = pathname.match(/^\/api\/integrations\/(twitch|youtube|tiktok)\/(connect|callback|connection|validation|disconnect|insights|broadcast|categories|markers|commercial|ads|clips|vod-clips|schedule|schedule-vacation|polls|predictions|channel-points|chat-settings|chatters|chat-message|chat-announcement|moderation-bans|moderation-controls|moderation-blocked-terms|unban-requests|channel-roles|eventsub|chat-actions|moderation-extra|discovery|account-tools|guest-star|channel-policy|user-extras)$/);
@@ -166,6 +175,13 @@ export default {
       }
       return env.ASSETS.fetch(assetRequest("/admin-media.html", request));
     }
+    if (pathname === "/admin/chatbot") {
+      const access = await requireSiteAdminAccess(request, env, siteId);
+      if (access instanceof Response) return access.status === 401 ? Response.redirect(new URL("/admin/login", request.url).toString(), 302) : access;
+      const page = await env.ASSETS.fetch(assetRequest("/admin-chatbot.html", request));
+      const headers = new Headers(page.headers);headers.set("Cache-Control", "private, no-store");headers.set("X-Robots-Tag", "noindex, nofollow");
+      return new Response(page.body, {status:page.status,headers});
+    }
     if (pathname === "/admin/integrations" || pathname === "/admin/twitch") {
       const access = await requireSiteAdminAccess(request, env, siteId);
       if (access instanceof Response) return access.status === 401 ? Response.redirect(new URL("/admin/login", request.url).toString(), 302) : access;
@@ -192,6 +208,7 @@ export default {
     if (["/admin-media", "/admin-schedule", "/admin-design", "/admin-login", "/admin-home", "/admin-integrations", "/admin-media.html", "/admin-schedule.html", "/admin-forms.html", "/admin-design.html", "/admin-login.html", "/admin-home.html", "/admin-integrations.html", "/admin.html", "/admin/home", "/editor-v2", "/editor-v2/index.html", "/about.html", "/community.html", "/contact.html", "/schedule.html", "/tiktok.html", "/twitch.html", "/vod.html", "/youtube.html"].includes(pathname)) {
       return new Response("Gone", { status: 410 });
     }
+    if (pathname === "/admin-chatbot.html" || pathname === "/admin-chatbot") return new Response("Gone",{status:410});
     if (pathname === "/admin-community.html" || pathname === "/admin-community") return new Response("Gone",{status:410});
     const brandEdition=await sanciBrandEdition(request,env,siteId,preview,projection=>
       publicPageHtml(request,env,projection.path,false,projection,siteId,projection.slug));
