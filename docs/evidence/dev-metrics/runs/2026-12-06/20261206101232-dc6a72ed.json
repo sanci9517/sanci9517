@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261206101232-dc6a72ed",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-06T10:12:32.255Z",
+  "finished_at": "2026-12-06T10:32:52.291Z",
+  "wall_seconds": 1220,
+  "paused_seconds": 0,
+  "measured_seconds": 1220,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "INT-011 beginner Twitch and chatbot runtime verified; full requirement OPEN",
+  "evidence": [
+    "docs/evidence/stream-beginner-release-2026-12-06.json"
+  ],
+  "checks": "266 focused; 288 integration; browser; 518 editor; 101 WEB013; 78/78 production; CI 5/6 (remaining Editor Core ongoing); migrations 0052+0053 verified",
+  "started_revision": "a078edea0a1e231bb01fd7dbb5e89713ff3ec1b5",
+  "finished_revision": "5065da8f4a2d118f30bfda43e2574f912f435ddd",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
