@@ -24,7 +24,7 @@ test('polish is published-only, has static fallbacks, and respects motion prefer
  assert.match(renderer,/decorateSanciNative\(canvas,page,\{slug,enabled:!preview&&document.body.dataset.sanciShell==='1'\}\)/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)/);
  assert.match(css,/a\[data-dd-inactive\]/);
- assert.match(get('public/visual-page.html'),/page-renderer\.js\?v=20261205-runtime-parity-v1&amp;brand=17/);
+ assert.match(get('public/visual-page.html'),/page-renderer\.js\?v=20261206-image-figure-v1&amp;brand=17/);
 });
 
 test('supporting pages opt in individually and article roles do not spill onto other routes',()=>{

@@ -1,21 +1,29 @@
 {
   "date": "2026-12-06",
   "plan_item": "77.44.7.D / D-06 — authored media and content lifecycle",
-  "status": "partial; overall D remains OPEN / NOT CERTIFIED",
+  "status": "partial; D-06 verified locally and deployed, overall D remains OPEN / NOT CERTIFIED",
   "finding": "The authored single-image renderer emitted figcaption as a sibling after a div rather than within a figure. This left the caption without the native figure-caption relationship required by the HTML content model and assistive-technology semantics.",
-  "change": "Wrap the authored image frame and optional figcaption in one figure; keep the existing image frame, crop, ratio, loading and alt semantics. Bump production module/style entry query versions to avoid reusing cached renderer code.",
+  "change": "Wrap the authored image frame and optional figcaption in one figure; retain crop, ratio, loading and alt behavior. Refresh all Editor and public-renderer import/entrypoint cache keys, including the fixed-shell route, so no browser can keep the pre-fix renderer.",
   "save_publish": "No Page Model, Save or Publish behavior changed.",
   "checks": {
     "node --test public/editor-v2/tests/element-content.test.js tests/editor-d-content-contract.test.js": "PASS (47 + 8 assertions/test cases in their direct Node suites)",
-    "CHROMIUM_PATH=/usr/bin/chromium CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node tests/browser/editor-content-system.test.js": "PASS (2/2; real Chromium; verifies Canvas and published figcaption association and the existing content lifecycle)",
+    "CHROMIUM_PATH=/usr/bin/chromium CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node tests/browser/editor-content-system.test.js": "PASS (2/2 in real Chromium)",
     "npm run typecheck": "PASS",
     "python3 scripts/build-feature-traceability.py": "PASS; regenerated 396 source mappings after source fingerprints changed",
     "python3 scripts/check-canonical-plan.py": "PASS; 13 master files and 396 mappings; acceptance not certified",
     "python3 scripts/audit-active-plan-point.py": "PASS; 77.44 / WEB-011 -> 77.44.7.D; 158 PARTIAL_SOURCE, 238 UNVERIFIED",
     "python3 tests/plan-contract.test.py": "PASS (17/17)",
     "npm run test:web013:migration-gate": "PASS",
-    "npm run deploy:safe -- --dry-run": "PASS; 478 assets, dry-run only; no deploy or migration",
-    "git diff --check and node --check for changed JS": "PASS"
+    "npm run deploy:safe -- --dry-run": "PASS on runtime asset bundle; Wrangler 4.130.0, 478 assets, 2132.34 KiB / gzip 467.78 KiB; no deploy or migration",
+    "git diff --check and node --check for changed JS": "PASS",
+    "npm run test:editor": "PASS (61/61; Editor unit/contract suite, including the D-06 renderer contract)",
+    "CHROMIUM_PATH=/usr/bin/chromium CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium node tests/browser/editor-structured-content.test.js": "PASS (9/9 in real Chromium)",
+    "node tests/editor-public-asset-cache-bust.test.js": "PASS (16/16)",
+    "node --experimental-loader ./tests/ts-extension-loader.mjs tests/sanci-fixed-shell.test.js": "PASS (3/3)",
+    "node --experimental-loader ./tests/ts-extension-loader.mjs tests/integrations-admin-contract.test.js": "PASS (4/4)",
+    "node --experimental-loader ./tests/ts-extension-loader.mjs tests/sanci-native-polish.test.js": "PASS (12/12)",
+    "npm run test:web013": "Local aggregate runner interrupted after >4 minutes at tests/web013-html-anchor-extractor.test.js; separately executed shell regression is PASS (3/3). CI failure source was a stale renderer-cache assertion, updated in follow-up test-only commit.",
+    "production D1 SELECT preflight": "PASS immediately before release; 55 migrations, site_twitch_connections exists, no timer migration/table; all SELECTs report changes=0, changed_db=false, rows_written=0"
   },
   "production_d1_preflight": {
     "database_id": "5a4a5e96-fdad-421a-a33c-143daaf33e98",
@@ -23,10 +31,10 @@
     "result": "0057_chatbot_overlay_themes.sql is latest among the inspected rows; site_twitch_connections exists; changes=0, changed_db=false, rows_written=0"
   },
   "release": {
-    "runtime_commit": "PENDING",
-    "github_ci": "PENDING; must be checked on exact runtime SHA",
-    "worker_deployment": "PENDING; automatic v2/foundation build/deploy expected after fast-forward push",
-    "health_and_asset_hashes": "PENDING"
+    "runtime_commit": "49f1d64aad673df015ac2cd3b4e66dbda6f378ed (includes 5d556283417cb7bbb142052f50d5798169329aef authored image semantic fix)",
+    "github_ci": "Twitch Integration PASS; Production Worker source smoke PASS; Editor Core and F0 baseline failed only on stale cache-key expectations, both corrected and covered by local regressions; no separate rerun dispatched because no free-quota evidence was available.",
+    "worker_deployment": "Cloudflare deployment bf75b672-220c-4871-b3c1-f45efb5190b7, version 2bf02ecc-23f7-449a-90f8-be93751e7e5e, 100% traffic; observed 2026-12-06T19:33:05Z.",
+    "health_and_asset_hashes": "Exact-SHA GitHub production smoke on 49f1d64a: /api/health HTTP 200; final retry confirmed all exact changed public asset SHA-256 values match. Initial retries observed old cache propagation, resolved before PASS."
   },
-  "cost": "0 Ft newly authorized; no dependency, D1 write, migration, R2 operation or paid service."
+  "cost": "0 Ft newly authorized; D1 preflight was SELECT-only; no migration/data writes, R2 operations, paid service or new dependency."
 }
