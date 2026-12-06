@@ -115,18 +115,20 @@ async function updateValidation(
   siteId: string,
   _userId: string,
   connectionId: string,
+  observedCiphertext: string,
   validation: ValidateResponse
 ): Promise<void> {
-  await env.DB.prepare(
+  const saved = await env.DB.prepare(
     "UPDATE site_twitch_connections SET broadcaster_login=?,scopes_json=?,access_token_expires_at=?," +
     "last_validated_at=CURRENT_TIMESTAMP,status='connected',updated_at=CURRENT_TIMESTAMP " +
-    "WHERE id=? AND site_id=?"
+    "WHERE id=? AND site_id=? AND status='connected' AND access_token_ciphertext=?"
   ).bind(
     validation.login,
     JSON.stringify(Array.isArray(validation.scopes) ? validation.scopes : []),
     new Date(Date.now() + validation.expires_in * 1000).toISOString(),
-    connectionId, siteId
+    connectionId, siteId, observedCiphertext
   ).run();
+  if (saved.meta.changes !== 1) throw new Error("TWITCH_CONNECTION_CHANGED");
 }
 
 export async function createTwitchAuthorizationUrl(
@@ -350,7 +352,7 @@ export async function refreshTwitchConnection(
         if (!response.ok) {
           await env.DB.prepare(
             "UPDATE site_twitch_connections SET status='reauthorization_required',updated_at=CURRENT_TIMESTAMP " +
-            "WHERE id=? AND site_id=? AND refresh_lock_token=?"
+            "WHERE id=? AND site_id=? AND refresh_lock_token=? AND status='connected'"
           ).bind(connectionId, siteId, lockToken).run();
           throw new Error("TWITCH_REFRESH_FAILED");
         }
@@ -363,17 +365,18 @@ export async function refreshTwitchConnection(
         const access = await encryptTwitchToken(encryptionKey, token.access_token);
         const refresh = await encryptTwitchToken(encryptionKey, token.refresh_token);
 
-        await env.DB.prepare(
+        const saved = await env.DB.prepare(
           "UPDATE site_twitch_connections SET access_token_ciphertext=?,access_token_iv=?," +
           "refresh_token_ciphertext=?,refresh_token_iv=?,scopes_json=?,access_token_expires_at=?," +
           "status='connected',updated_at=CURRENT_TIMESTAMP,refresh_lock_token=NULL,refresh_lock_until=NULL " +
-          "WHERE id=? AND site_id=? AND refresh_lock_token=?"
+          "WHERE id=? AND site_id=? AND refresh_lock_token=? AND status='connected' AND access_token_ciphertext=?"
         ).bind(
           access.ciphertext, access.iv, refresh.ciphertext, refresh.iv,
           JSON.stringify(Array.isArray(token.scope) ? token.scope : []),
           new Date(Date.now() + expiresIn * 1000).toISOString(),
-          connectionId, siteId, lockToken
+          connectionId, siteId, lockToken, row.accessCiphertext
         ).run();
+        if (saved.meta.changes !== 1) throw new Error("TWITCH_CONNECTION_CHANGED");
 
         return token.access_token;
       } finally {
@@ -415,7 +418,7 @@ export async function getValidTwitchAccessToken(
       if (validation.client_id !== clientId || validation.user_id !== row.broadcasterId) {
         throw new Error("TWITCH_TOKEN_IDENTITY_MISMATCH");
       }
-      await updateValidation(env, siteId, userId, connectionId, validation);
+      await updateValidation(env, siteId, userId, connectionId, row.accessCiphertext, validation);
       return accessToken;
     } catch (cause) {
       const transientValidationFailure = cause instanceof Error &&
@@ -428,6 +431,8 @@ export async function getValidTwitchAccessToken(
           transientValidationFailure && knownValidatedToken && stillUnexpired) {
         // Only the read-only insights route opts in. Helix remains the final
         // authority: a revoked token receives 401 and the UI offers re-consent.
+        const current = await readConnection(env, siteId, userId, connectionId);
+        if (!current || current.status !== "connected" || current.accessCiphertext !== row.accessCiphertext) throw new Error("TWITCH_CONNECTION_CHANGED");
         return accessToken;
       }
       throw cause;
@@ -438,12 +443,13 @@ export async function getValidTwitchAccessToken(
     accessToken = await refreshTwitchConnection(env, siteId, userId, connectionId, row.accessCiphertext);
     row = await readConnection(env, siteId, userId, connectionId);
     if (!row || row.status !== "connected") throw new Error("TWITCH_CONNECTION_NOT_FOUND");
+    if (await decryptTwitchToken(encryptionKey, row.accessCiphertext, row.accessIv) !== accessToken) throw new Error("TWITCH_CONNECTION_CHANGED");
 
     const validation = await validateAccessToken(env, accessToken);
     if (validation.client_id !== clientId || validation.user_id !== row.broadcasterId) {
       throw new Error("TWITCH_TOKEN_IDENTITY_MISMATCH");
     }
-    await updateValidation(env, siteId, userId, connectionId, validation);
+    await updateValidation(env, siteId, userId, connectionId, row.accessCiphertext, validation);
     return accessToken;
   }
 }
@@ -463,8 +469,8 @@ export async function revokeTwitchConnection(
 
   const pending = await env.DB.prepare(
     "UPDATE site_twitch_connections SET status='revocation_pending',updated_at=CURRENT_TIMESTAMP " +
-    "WHERE id=? AND site_id=? AND status='connected'"
-  ).bind(connectionId, siteId).run();
+    "WHERE id=? AND site_id=? AND status='connected' AND access_token_ciphertext=? AND (refresh_lock_token IS NULL OR julianday(refresh_lock_until)<=julianday('now'))"
+  ).bind(connectionId, siteId, row.ciphertext).run();
 
   if (pending.meta.changes !== 1) {
     throw new Error("TWITCH_REVOKE_STATE_TRANSITION_FAILED");
