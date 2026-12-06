@@ -76,7 +76,7 @@ import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
 import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261206-image-figure-v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261205-runtime-parity-v1';
-import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261205-runtime-parity-v1';
+import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261206-image-figure-v1';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261203-editor-pro-authoring-v1';
 import {CANVAS_ALIGNMENT_DEFAULTS,findCanvasAlignment,hasValidCanvasParent,normalizeCanvasAlignmentPreferences,readCanvasAlignmentPreferences,resolveCanvasDragPosition,resolveCanvasResizeSize,writeCanvasAlignmentPreferences} from './core/canvas-alignment.js?v=20261203-editor-pro-authoring-v1';
 import {applyCanvasResizePreview,canvasResizeAxis,canvasResizePatch,constrainCanvasResize,readCanvasResizeConstraints,readCanvasResizeSize} from './core/canvas-resize-geometry.js?v=20261203-editor-pro-authoring-v1';
