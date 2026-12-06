@@ -71,16 +71,50 @@ expectedNames.push("0050_chatbot_chat_inbox.sql");expectedPaths.set("0050_chatbo
 expectedNames.push("0051_chatbot_provider_redemptions.sql");expectedPaths.set("0051_chatbot_provider_redemptions.sql","scripts/pending/0051_chatbot_provider_redemptions.sql");
 expectedNames.push("0052_twitch_automod_review.sql");expectedPaths.set("0052_twitch_automod_review.sql","scripts/pending/0052_twitch_automod_review.sql");
 expectedNames.push("0053_chatbot_provider_aggregates.sql");expectedPaths.set("0053_chatbot_provider_aggregates.sql","scripts/pending/0053_chatbot_provider_aggregates.sql");
-// 0054/0055/0056/0057/0058/0059 are review-only. They must never be treated as applied, nor
-// included in the automatic Wrangler migration directory. Keep exact hashes.
-const managedCandidateNames=["0054_twitch_managed_bot_registration.sql","0055_twitch_managed_bot_operator_grant.sql","0056_twitch_managed_bot_operator_oauth.sql","0057_twitch_managed_bot_registration_correlation.sql","0058_twitch_managed_chatbot_commands.sql","0059_twitch_managed_chatbot_timers.sql"];
-if(JSON.stringify(candidateManifest.map(e=>e.name))!==JSON.stringify(managedCandidateNames)||
-    candidateManifest.some(e=>e.path!=="scripts/pending/"+e.name||
-      !/^[0-9a-f]{64}$/.test(e.sha256)||
-      createHash("sha256").update(readFileSync(resolve(root,e.path))).digest("hex")!==e.sha256||
-      migrations.includes(e.name)||manualManifest.some(applied=>applied.name===e.name))){
-  throw new Error("Managed bot review-only candidate path/hash or release isolation mismatch");
+// 0054-0059 managed bot schema was installed manually on 2026-12-06,
+// under explicit owner activation preparation, with exact hash and postflight.
+// It is NOT a runtime activation. Pin the full filenames, not just numbers.
+const appliedManagedMigrations = [
+  {
+    "name": "0054_twitch_managed_bot_registration.sql",
+    "path": "scripts/pending/0054_twitch_managed_bot_registration.sql",
+    "sha256": "a32b750797b5a0ada591926fadde5352840ef88fc72010d9e54149cc154f1017"
+  },
+  {
+    "name": "0055_twitch_managed_bot_operator_grant.sql",
+    "path": "scripts/pending/0055_twitch_managed_bot_operator_grant.sql",
+    "sha256": "ff5e362b1acdeb65f24e0b8f021106b770f82a29414eb3cb320226593849b953"
+  },
+  {
+    "name": "0056_twitch_managed_bot_operator_oauth.sql",
+    "path": "scripts/pending/0056_twitch_managed_bot_operator_oauth.sql",
+    "sha256": "17f2057dab388dd888cf5ac368c5e11dbbb7ce8748a137e83b6623c725119927"
+  },
+  {
+    "name": "0057_twitch_managed_bot_registration_correlation.sql",
+    "path": "scripts/pending/0057_twitch_managed_bot_registration_correlation.sql",
+    "sha256": "f0f62c2b8f71f26aab5df6a0bc19fd0f651b77ab7ce80ab6271110331046e622"
+  },
+  {
+    "name": "0058_twitch_managed_chatbot_commands.sql",
+    "path": "scripts/pending/0058_twitch_managed_chatbot_commands.sql",
+    "sha256": "19796f1c2a0c7dbacabee4fcc816b4ce4708a80297be64cd1f2b1f3011c1a835"
+  },
+  {
+    "name": "0059_twitch_managed_chatbot_timers.sql",
+    "path": "scripts/pending/0059_twitch_managed_chatbot_timers.sql",
+    "sha256": "80125e2274a8d110dfce9ec3d104e1a90dcfed663ebd5898a2ad86dc4e0695bc"
+  }
+];
+for(const entry of appliedManagedMigrations){
+ expectedNames.push(entry.name);expectedPaths.set(entry.name,entry.path);
+ if(JSON.stringify(manualManifest.find(e=>e.name===entry.name))!==JSON.stringify(entry)||
+    createHash("sha256").update(readFileSync(resolve(root,entry.path))).digest("hex")!==entry.sha256||
+    migrations.includes(entry.name)||candidateManifest.some(c=>c.name===entry.name)){
+  throw new Error("Managed bot applied manual migration path/hash or release isolation mismatch");
+ }
 }
+if(candidateManifest.length!==0)throw new Error("Unexpected unreviewed migration candidate");
 if(
     createHash("sha256").update(readFileSync(resolve(root,eventsubPath))).digest("hex")!==eventsubSha256||
     createHash("sha256").update(readFileSync(resolve(root,componentRegistryPath))).digest("hex")!==componentRegistrySha256||
@@ -110,7 +144,7 @@ for (const entry of manualManifest) {
 }
 const retention = readFileSync(resolve(root,"scripts/pending/media_retention_requests.sql"),"utf8");
 
-if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|005[0-7])[_-]/.test(name))) {
+if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|005[0-9])[_-]/.test(name))) {
   console.error("BLOCK: manually reviewed migrations 0025-0036 and 0042 must never auto-replay from deploy:safe.");
   process.exit(1);
 }

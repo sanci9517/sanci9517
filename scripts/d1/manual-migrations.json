@@ -118,5 +118,35 @@
     "name": "0053_chatbot_provider_aggregates.sql",
     "path": "scripts/pending/0053_chatbot_provider_aggregates.sql",
     "sha256": "414a67c887f193c3b4a2e15dfc38d8ef32960183f5afd4bc007a265902f88969"
+  },
+  {
+    "name": "0054_twitch_managed_bot_registration.sql",
+    "path": "scripts/pending/0054_twitch_managed_bot_registration.sql",
+    "sha256": "a32b750797b5a0ada591926fadde5352840ef88fc72010d9e54149cc154f1017"
+  },
+  {
+    "name": "0055_twitch_managed_bot_operator_grant.sql",
+    "path": "scripts/pending/0055_twitch_managed_bot_operator_grant.sql",
+    "sha256": "ff5e362b1acdeb65f24e0b8f021106b770f82a29414eb3cb320226593849b953"
+  },
+  {
+    "name": "0056_twitch_managed_bot_operator_oauth.sql",
+    "path": "scripts/pending/0056_twitch_managed_bot_operator_oauth.sql",
+    "sha256": "17f2057dab388dd888cf5ac368c5e11dbbb7ce8748a137e83b6623c725119927"
+  },
+  {
+    "name": "0057_twitch_managed_bot_registration_correlation.sql",
+    "path": "scripts/pending/0057_twitch_managed_bot_registration_correlation.sql",
+    "sha256": "f0f62c2b8f71f26aab5df6a0bc19fd0f651b77ab7ce80ab6271110331046e622"
+  },
+  {
+    "name": "0058_twitch_managed_chatbot_commands.sql",
+    "path": "scripts/pending/0058_twitch_managed_chatbot_commands.sql",
+    "sha256": "19796f1c2a0c7dbacabee4fcc816b4ce4708a80297be64cd1f2b1f3011c1a835"
+  },
+  {
+    "name": "0059_twitch_managed_chatbot_timers.sql",
+    "path": "scripts/pending/0059_twitch_managed_chatbot_timers.sql",
+    "sha256": "80125e2274a8d110dfce9ec3d104e1a90dcfed663ebd5898a2ad86dc4e0695bc"
   }
 ]
