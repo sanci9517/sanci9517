@@ -33,8 +33,9 @@
   "release": {
     "runtime_commit": "49f1d64aad673df015ac2cd3b4e66dbda6f378ed (includes 5d556283417cb7bbb142052f50d5798169329aef authored image semantic fix)",
     "github_ci": "Twitch Integration PASS; Production Worker source smoke PASS; Editor Core and F0 baseline failed only on stale cache-key expectations, both corrected and covered by local regressions; no separate rerun dispatched because no free-quota evidence was available.",
-    "worker_deployment": "Cloudflare deployment bf75b672-220c-4871-b3c1-f45efb5190b7, version 2bf02ecc-23f7-449a-90f8-be93751e7e5e, 100% traffic; observed 2026-12-06T19:33:05Z.",
-    "health_and_asset_hashes": "Exact-SHA GitHub production smoke on 49f1d64a: /api/health HTTP 200; final retry confirmed all exact changed public asset SHA-256 values match. Initial retries observed old cache propagation, resolved before PASS."
+    "worker_deployment": "Latest observed deployment ee43c776-09c3-4a6e-a98b-f2ebf0669a61, version 3023f5c1-c73c-4b49-8a4e-275322aea10d, 100% traffic (2026-12-06T19:35:43Z); this later branch build retained the same authored-renderer assets.",
+    "health_and_asset_hashes": "Exact-SHA GitHub production smoke on runtime commit 49f1d64a: /api/health HTTP 200 and all exact changed public source SHA-256 checks matched. After the later 100% deployment, direct live SHA-256 checks still matched public/assets/page-renderer.js (a2d7577b…), public/editor-v2/app.js (de2f4be7…) and public/editor-v2/core/authored-content.js (cf74ab49…). Anonymous direct GET of protected /editor-v2/index.html returns 410; the exact-SHA production smoke had already verified the committed index source as part of the changed-source checks.",
+    "docs_follow_up": "Test/evidence commits 6c8d4ed0 and 08ed209b were pushed with [skip ci]; GitHub reports no workflow runs for 08ed209b. A concurrent independent D1 release produced the later Worker version; no deploy was triggered by the documentation-only commits."
   },
   "cost": "0 Ft newly authorized; D1 preflight was SELECT-only; no migration/data writes, R2 operations, paid service or new dependency."
 }
