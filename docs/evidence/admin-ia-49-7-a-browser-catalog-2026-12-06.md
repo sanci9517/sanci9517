@@ -1,0 +1,13 @@
+# 49.7.A / INT-011 — Browser recovery and permission catalog, 2026-12-06
+
+Status OPEN / NOT CERTIFIED. Source candidate only, superseding 9c193ab9a38719cf597b3cd00b50589a04fd54f1.
+
+- Exact base 9dc65c6b17cdd9028c9396237be267278a8ec7e3; latest candidate d7b52a722b0aa239cda9adf58f969ffb71e2c5fe (unreferenced; reconcile on current authorized branch before advancing).
+- Reconstructed and verified all 1025 runtime/config/test/migration inputs against exact current Git blob IDs in a separate local staging directory; no existing checkout or concurrent commit changed.
+- Recovered local Chromium 158, fixed the test harness same-document hash navigation so fixture reload is genuine. Updated two canonical link allowlists and asserted the actual chatbot route, and the script cache-key contract (new exact key). Existing tests retained.
+- Versioned server-side catalog enumerates all 52 legacy OAuth request scopes once, in 8 groups. Four presets plus custom selection reject unknown scopes, duplicate scopes and ambiguous input. Separates requested, granted and missing. Minimal is an empty optional selection, not a confirmed live authorization flow; OAuth state persistence, actual consent, callback grant reconciliation, UI selection, role dependencies and bot identity are not connected in this slice. No provider scope additions or authorization behavior changes.
+- npm run test:integrations with CHROMIUM_PATH=/tmp/chromium: 296/296 unit/contract + 2/2 browser PASS; contains new 8 focused tests in the normal test script. npm run typecheck PASS; Wrangler 4.130.0 deploy --dry-run PASS (476 assets, 1856.85 KiB / gzip 413.45 KiB). No live OAuth consent attempted.
+- Remote D1 SELECT-only read: tables site_twitch_connections, twitch_oauth_states, d1_migrations exist; 375 rows read, 0 written, 0 changes. No schema/data write.
+- Cloudflare current Worker deployment 256a66b2-1d43-40b3-aa84-38a1bf38ec85 / version 845f1e31-eafa-43ee-9c32-8ad275b987cd at 100% (not this candidate). Build quota endpoint has_reached_build_minutes_limit=false. Billing usage and account subscription endpoints both HTTP 403 (Billing Read missing). Unable to prove account plan/usage and zero-cost automatic rollout, so no runtime branch push, deployment, full hosted CI or production asset/health claim. No new spend or paid service authorized.
+- No verified dev-metrics start in this work block; no duration asserted.
+- Next: bind selected allowed scopes to one-time actor/site state, verify grant on callback and preserve old connection on failed switch; UI preset/deep-link flow, tests; reconcile candidate and release when quota/plan gate is clear.
