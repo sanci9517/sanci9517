@@ -66,3 +66,9 @@
 @media (max-width:620px) { .extra-twitch-fields { grid-template-columns:minmax(0,1fr); } .extra-twitch-fields dd { padding-bottom:.3rem; } }
 
 .twitch-first-step,.twitch-start-card{border:1px solid #625486;border-radius:12px;padding:14px;background:#1a182a;line-height:1.55}.twitch-start-card{margin:12px 0}.twitch-start-card a{display:inline-flex;margin:5px 8px 0 0}.automod-review-rows{display:grid;gap:10px}.automod-review-item{min-width:0;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:8px;padding:12px}.automod-review-item button{margin:6px 6px 0 0}
+
+/* Permission selection belongs to the connection manager, not Twitch Management. */
+.twitch-permission-picker{display:grid;gap:12px;border:1px solid var(--border,#394154);border-radius:14px;padding:14px;margin:12px 0;min-width:0}
+.twitch-permission-picker h3{margin:0}.permission-presets{display:flex;flex-wrap:wrap;gap:8px}.permission-groups{display:grid;gap:8px;min-width:0}.permission-group{border:1px solid var(--border,#394154);border-radius:10px;padding:10px;min-width:0}.permission-group summary{cursor:pointer;font-weight:650;padding:5px 0}.permission-scope{display:flex;gap:10px;align-items:center;min-height:44px;overflow-wrap:anywhere;cursor:pointer}.permission-scope input{width:20px;height:20px;flex-shrink:0}.permission-scope:has(input:disabled){opacity:.75}.twitch-permission-picker .action:disabled{opacity:.55;cursor:not-allowed}
+
+.permission-search-label{display:grid;gap:6px;font-weight:600}.permission-search{min-width:0;width:100%;padding:10px;border:1px solid var(--border,#394154);border-radius:8px;color:inherit;background:var(--surface,#182235)}.permission-count{float:right;font-size:.8rem;font-weight:500;opacity:.85;margin-left:10px}.permission-group-actions{display:flex;flex-wrap:wrap;gap:6px}.permission-group[hidden]{display:none}.permission-group summary:focus-visible,.permission-search:focus-visible{outline:2px solid #a78bfa;outline-offset:3px}

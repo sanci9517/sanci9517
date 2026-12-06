@@ -23,6 +23,9 @@
     invalid: "A kapcsolat indítási állapota lejárt vagy érvénytelen. Indíts új csatlakozást.",
     scope: "A platform nem adott meg minden szükséges, csak olvasási jogosultságot. A fiók nem lett elmentve.",
     "scope-upgrade": "A Twitch fiók csatlakozott. A kívánt AutoMod-, Shield Mode-, figyelmeztetési, statisztikai, chatlista-, chatbeállítási, moderátor- és VIP-kezelési, szavazási, előrejelzési, csatornapont-jutalom-, klipkészítési vagy adáskezelési műveletekhez engedélyezd a kért jogosultságokat.",
+    "permission-mismatch": "A Twitch a választottól eltérő engedélyeket adott. A meglévő kapcsolat nem lett lecserélve; ellenőrizd a jogosultságokat.",
+    "permission-reduction": "A meglévő engedélyek szűkítése külön visszavonási folyamatot igényel. A kapcsolat változatlan.",
+    "account-mismatch": "Másik Twitch-fiókot választottál. A meglévő kapcsolat változatlan; fiókváltáshoz először ellenőrizd és válaszd le a meglévő fiókot.",
     error: "A kapcsolat nem jött létre. Ellenőrizd az alkalmazás beállításait, majd próbáld újra."
   };
   const escapeDate = (value) => {
@@ -46,7 +49,7 @@
     return payload && Object.hasOwn(payload, "data") ? payload.data : payload;
   };
 
-  function renderProvider(provider, configured, schemaReady, connection, requestedScopes = []) {
+  function renderProvider(provider, configured, schemaReady, connection, requestedScopes = [], permissionCatalog = null) {
     const definition = labels[provider];
     const card = element("article", "provider-card");
     card.setAttribute("aria-labelledby", `${provider}-title`);
@@ -99,18 +102,20 @@
       scopes.append(element("p", "card-help", "A jutalmak és beváltások megtekintéséhez channel:read:redemptions vagy channel:manage:redemptions jogosultság kell; módosításhoz a Twitch channel:manage:redemptions engedélye szükséges."));
     }
     if (provider === "twitch" && active && missingTwitchScopes.length) {
-      scopes.append(element("p", "card-help", `${missingTwitchScopes.length} kért Twitch-jogosultság hiányzik. A pontos engedélyeket a Twitch Management érintett modulfülén látod.`));
+      scopes.append(element("p", "card-help", permissionCatalog ? `${missingTwitchScopes.length} opcionális Twitch-jogosultság nincs megadva. Csak az általad használni kívánt funkciókhoz szükséges bővítés.` : `${missingTwitchScopes.length} kért Twitch-jogosultság hiányzik. A pontos engedélyeket a Twitch Management érintett modulfülén látod.`));
     }
     card.append(scopes);
 
     const actions = element("div", "card-actions");
-    if (!isTwitchAdmin && configured && schemaReady && !active) {
+    const selectable = provider === "twitch" && !isTwitchAdmin && configured && schemaReady && [1, 2].includes(permissionCatalog?.version) && Array.isArray(permissionCatalog.groups);
+    if (selectable) renderTwitchPermissionPicker(card, permissionCatalog, granted, connected);
+    if (!selectable && !isTwitchAdmin && configured && schemaReady && !active) {
       const connect = element("a", "action primary", tokenExpired ? "Twitch-kapcsolat újraengedélyezése" : "Fiók csatlakoztatása");
       connect.href = `/api/integrations/${provider}/connect`;
       actions.append(connect);
     }
     if (!isTwitchAdmin && active) {
-      if (provider === "twitch" && (tokenExpired || missingTwitchScopes.length)) {
+      if (!selectable && provider === "twitch" && (tokenExpired || missingTwitchScopes.length)) {
         const upgrade = element("a", "action primary", tokenExpired ? "Twitch-kapcsolat újraengedélyezése" : "Twitch API-jogosultságok frissítése");
         upgrade.href = "/api/integrations/twitch/connect";
         actions.append(upgrade);
@@ -175,6 +180,68 @@
     }
     if (isTwitchAdmin && provider === "twitch") renderTwitchManagementTabs(card, granted, active, missingTwitchScopes.length);
     return card;
+  }
+
+  function renderTwitchPermissionPicker(card, catalog, granted, connected) {
+    const section = element("section", "twitch-permission-picker");
+    section.setAttribute("aria-labelledby", "twitch-permission-title");
+    const title = element("h3", "", "API-jogosultságok kiválasztása"); title.id = "twitch-permission-title";
+    section.append(title, element("p", "card-help", connected ? "A meglévő engedélyek megmaradnak. Bővítéshez válassz csomagot vagy egyéni jogosultságokat; a szűkítés külön visszavonást igényel." : "Csak a használni kívánt funkciókhoz adj hozzáférést. A Twitch engedélyezőoldalán hagyhatod jóvá a választást."));
+    const grantedSet = new Set(granted), controls = new Map(), chosen = new Set(granted), groupRows = [];
+    const requestedGroup = new URLSearchParams(location.search).get("permission");
+    const quick = element("div", "permission-presets"); quick.setAttribute("role", "group"); quick.setAttribute("aria-label", "Gyorsbeállítások");
+    const status = element("p", "card-help"); status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
+    const connect = element("button", "action primary", connected ? "Jogosultságok újraengedélyezése" : "Folytatás a Twitch engedélyezéséhez"); connect.type = "button";
+    const update = () => {
+      for (const [scope, checkbox] of controls) checkbox.checked = chosen.has(scope);
+      const known = [...chosen].filter(scope => controls.has(scope));
+      const unavailable = [...grantedSet].some(scope => !controls.has(scope));
+      connect.disabled = !known.length || unavailable;
+      for (const {scopes, count} of groupRows) count.textContent = `${scopes.filter(scope=>chosen.has(scope)).length}/${scopes.length} kiválasztva`;
+      status.textContent = unavailable ? "Korábban megadott, de nem kezelt scope található. A kapcsolat megőrzése érdekében a célzott bővítés most nem indítható." : `${known.length} kiválasztott · ${known.filter(scope => !grantedSet.has(scope)).length} új jogosultság. ${known.length ? "" : "Legalább egy dokumentált jogosultságot válassz."}`;
+    };
+    for (const [key,label] of [["minimal","Alap / meglévő"],["streamer","Streamer"],["moderator","Moderátor"],["insights","Statisztika"]]) {
+      const preset = catalog.presets?.[key]; if (!Array.isArray(preset)) continue;
+      const button = element("button", "action", label); button.type = "button";
+      button.addEventListener("click", () => { chosen.clear(); for (const s of grantedSet) chosen.add(s); for (const group of catalog.groups) if (preset.includes(group.id)) for (const scope of group.scopes) if (controls.has(scope)) chosen.add(scope); update(); }); quick.append(button);
+    }
+    const searchLabel = element("label", "permission-search-label", "Jogosultság keresése");
+    const search = element("input", "permission-search"); search.type = "search"; search.placeholder = "Funkció vagy scope…"; searchLabel.append(search);
+    const reset = element("button", "action", "Új kiválasztások törlése"); reset.type="button";
+    reset.addEventListener("click",()=>{chosen.clear(); for(const scope of grantedSet) chosen.add(scope); update();}); quick.append(reset);
+    section.append(quick, searchLabel);
+    const groups = element("div", "permission-groups");
+    for (const group of catalog.groups) {
+      if (!Array.isArray(group.scopes)) continue;
+      const detail = element("details", "permission-group");
+      detail.dataset.permissionGroup = group.id;
+      detail.open = requestedGroup === group.id;
+      const summary=element("summary", "", group.label); const count=element("span", "permission-count"); summary.append(count);
+      detail.append(summary, element("p", "card-help", group.description));
+      groupRows.push({detail,scopes:group.scopes,count,searchText:`${group.label} ${group.description} ${group.scopes.join(" ")}`.toLocaleLowerCase("hu")});
+      const all = element("button", "action", "Csoport kiválasztása"); all.type = "button";
+      all.addEventListener("click", () => { for (const scope of group.scopes) if (controls.has(scope)) chosen.add(scope); update(); });
+      const clear = element("button", "action", "Új engedélyek törlése ebből a csoportból"); clear.type="button";
+      clear.addEventListener("click",()=>{for(const scope of group.scopes) if(!grantedSet.has(scope)) chosen.delete(scope);update();});
+      const groupActions=element("div","permission-group-actions");groupActions.append(all,clear);detail.append(groupActions);
+      for (const scope of group.scopes) {
+        if (typeof scope !== "string" || controls.has(scope)) continue;
+        const label = element("label", "permission-scope"); const checkbox = element("input"); checkbox.type = "checkbox"; checkbox.disabled = grantedSet.has(scope);
+        checkbox.addEventListener("change", () => { if (checkbox.checked) chosen.add(scope); else if (!grantedSet.has(scope)) chosen.delete(scope); update(); });
+        label.append(checkbox, element("span", "", scope + (grantedSet.has(scope) ? " · már megadva" : ""))); detail.append(label); controls.set(scope,checkbox);
+      }
+      groups.append(detail);
+    }
+    const noMatches=element("p","card-help","Nincs a keresésnek megfelelő jogosultságcsoport.");noMatches.hidden=true;
+    search.addEventListener("input",()=>{const query=search.value.trim().toLocaleLowerCase("hu");let visible=0;for(const row of groupRows){row.detail.hidden=Boolean(query&&!row.searchText.includes(query));if(!row.detail.hidden){visible++;if(query)row.detail.open=true;}}noMatches.hidden=visible!==0;});
+    section.append(groups, noMatches, status, connect); card.append(section); update();
+    connect.addEventListener("click", () => {
+      if (connect.disabled) return;
+      const selected = [...chosen].filter(scope=>controls.has(scope));
+      if (!window.confirm(`${selected.length} kiválasztott Twitch API-jogosultság jóváhagyását kéred? A Twitch oldalán ellenőrizd a hozzáféréseket.`)) return;
+      const target = new URLSearchParams({preset:"custom"}); for (const scope of selected) target.append("scope",scope);
+      location.assign(`/api/integrations/twitch/connect?${target}`);
+    });
   }
 
   function renderAutoModReview(card, hasScope) {
@@ -388,7 +455,7 @@
     grid.replaceChildren();
     const controls = [];
     const panels = [];
-    entries.forEach(({ provider, configured, schemaReady, connection, requestedScopes }) => {
+    entries.forEach(({ provider, configured, schemaReady, connection, requestedScopes, permissionCatalog }) => {
       const definition = labels[provider];
       const tab = element("button", "provider-tab");
       tab.type = "button";
@@ -412,7 +479,7 @@
       panel.setAttribute("aria-labelledby", tab.id);
       panel.tabIndex = 0;
       panel.hidden = true;
-      panel.append(renderProvider(provider, configured, schemaReady, connection, requestedScopes));
+      panel.append(renderProvider(provider, configured, schemaReady, connection, requestedScopes, permissionCatalog));
 
       controls.push(tab);
       panels.push(panel);
@@ -472,7 +539,7 @@
       statusText.textContent = "A Twitch-chatlista megtekintéséhez moderator:read:chatters jogosultság szükséges. A broadcaster vagy egy moderátor hagyhatja jóvá újracsatlakozáskor.";
       load.hidden = true;
       const reconnect = element("a", "action primary", "Twitch-chatlista engedélyezése");
-      reconnect.href = "/admin/integrations?provider=twitch";
+      reconnect.href = "/admin/integrations?provider=twitch&permission=chat#twitch-permission-title";
       actions.append(reconnect);
       card.append(section);
       return;
@@ -553,7 +620,7 @@
     if (!canRead) {
       status.textContent = "A tiltások megtekintéséhez moderation:read vagy moderator:manage:banned_users Twitch-jogosultság szükséges.";
       reload.hidden = true;
-      const reconnect = element("a", "action primary", "Tiltáslista jogosultságának engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch"; actions.append(reconnect);
+      const reconnect = element("a", "action primary", "Tiltáslista jogosultságának engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch&permission=moderation#twitch-permission-title"; actions.append(reconnect);
       card.append(section); return;
     }
     const form = element("form", "moderation-composer"); form.setAttribute("aria-label", "Twitch-felhasználó tiltása vagy timeoutja");
@@ -572,7 +639,7 @@
     form.append(userLabel, modeLabel, durationLabel, reasonLabel, composerHelp, submit);
     if (!canManage) {
       status.textContent = "A tiltások módosításához moderator:manage:banned_users szükséges. A broadcaster a Twitch-fiók újraengedélyezésekor adhatja meg.";
-      const reconnect = element("a", "action primary", "Moderációs műveletek engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch"; form.append(reconnect);
+      const reconnect = element("a", "action primary", "Moderációs műveletek engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch&permission=moderation#twitch-permission-title"; form.append(reconnect);
     }
     section.append(form);
     card.append(section);
@@ -646,7 +713,7 @@
       shieldManage: granted.includes("moderator:manage:shield_mode"),
       warn: granted.includes("moderator:manage:warnings")
     };
-    const consent = (label) => { const link = element("a", "action primary", label); link.href = "/admin/integrations?provider=twitch"; return link; };
+    const consent = (label) => { const link = element("a", "action primary", label); link.href = "/admin/integrations?provider=twitch&permission=moderation#twitch-permission-title"; return link; };
 
     const automod = element("section", "moderation-controls-group");
     automod.append(element("h4", "", "AutoMod érzékenység"));
@@ -738,7 +805,7 @@
     const help = element("p", "card-help", "2–500 karakter. A Twitch helyettesítőkarakter-szabályai: legfeljebb egy * csak a kifejezés elején vagy végén.");
     const add = element("button", "action primary", "Kifejezés hozzáadása"); add.type = "submit"; add.disabled = !canManage; form.append(label, help, add);
     if (!canManage) form.hidden = true;
-    if (!canRead) { const consent = element("a", "action primary", "Tiltott kifejezések kezelésének engedélyezése"); consent.href = "/admin/integrations?provider=twitch"; actions.append(consent); }
+    if (!canRead) { const consent = element("a", "action primary", "Tiltott kifejezések kezelésének engedélyezése"); consent.href = "/admin/integrations?provider=twitch&permission=moderation#twitch-permission-title"; actions.append(consent); }
     section.append(heading, element("p", "card-help", "A Twitch chatmoderációjának tiltott kifejezéseit kezeli. A módosítás azonnal hat a Twitch-csatornán."), status, list, actions, form); card.append(section);
     let cursor = null, loading = false, writing = false, uncertain = false;
     const setBusy = () => { refresh.disabled = !canRead || loading || writing; more.disabled = loading || writing || uncertain; input.disabled = !canManage || loading || writing || uncertain; add.disabled = !canManage || loading || writing || uncertain; for (const button of list.querySelectorAll("button")) button.disabled = loading || writing || uncertain; };
@@ -786,7 +853,7 @@
     const status = element("p", "unban-requests-status", canRead ? "A feloldási kérelmek lekérésre várnak." : "A kérelmek megtekintéséhez Twitch-jogosultság szükséges."); status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
     const list = element("div", "unban-requests-list"); const refresh = element("button", "action", "Kérelmek frissítése"); refresh.type = "button"; refresh.disabled = !canRead; const more = element("button", "action", "További kérelmek betöltése"); more.type = "button"; more.hidden = true;
     const actions = element("div", "moderation-actions"); actions.append(refresh, more);
-    if (!canRead) { const consent = element("a", "action primary", "Feloldási kérelmek engedélyezése"); consent.href = "/admin/integrations?provider=twitch"; actions.append(consent); }
+    if (!canRead) { const consent = element("a", "action primary", "Feloldási kérelmek engedélyezése"); consent.href = "/admin/integrations?provider=twitch&permission=moderation#twitch-permission-title"; actions.append(consent); }
     section.append(heading, note, filterLabel, status, list, actions); card.append(section);
     let cursor = null, loading = false, writing = false, uncertain = false;
     const setBusy = () => { filter.disabled = !canRead || loading || writing || uncertain; refresh.disabled = !canRead || loading || writing; more.disabled = loading || writing || uncertain; for (const button of list.querySelectorAll("button")) button.disabled = loading || writing || uncertain; };
@@ -931,7 +998,7 @@
     else {
       status.textContent = "A moderátorlistához moderation:read vagy channel:manage:moderators, a VIP-listához channel:read:vips vagy channel:manage:vips Twitch-jogosultság szükséges.";
       reload.disabled = true;
-      const reconnect = element("a", "action primary", "Szerepkör-jogosultságok engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch"; actions.append(reconnect);
+      const reconnect = element("a", "action primary", "Szerepkör-jogosultságok engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch&permission=roles#twitch-permission-title"; actions.append(reconnect);
     }
   }
 
@@ -968,7 +1035,7 @@
     if (!canSend) {
       status.textContent = "A Twitch chatüzenet-küldéshez user:write:chat jogosultság szükséges.";
       const reconnect = element("a", "action", "Chatüzenet-küldés engedélyezése");
-      reconnect.href = "/admin/integrations?provider=twitch";
+      reconnect.href = "/admin/integrations?provider=twitch&permission=chat#twitch-permission-title";
       section.append(reconnect);
     }
     card.append(section);
@@ -1045,7 +1112,7 @@
     if (!canAnnounce) {
       status.textContent = "A Twitch bejelentés-küldéshez moderator:manage:announcements jogosultság szükséges.";
       const reconnect = element("a", "action", "Bejelentés-küldés engedélyezése");
-      reconnect.href = "/admin/integrations?provider=twitch";
+      reconnect.href = "/admin/integrations?provider=twitch&permission=chat#twitch-permission-title";
       section.append(reconnect);
     }
     card.append(section);
@@ -1291,7 +1358,7 @@
     if (!canRead) {
       statusText.textContent = "A megtekintéshez moderator:read:chat_settings vagy moderator:manage:chat_settings jogosultság kell.";
       const reconnect = element("a", "action primary", "Twitch-chatbeállítások engedélyezése");
-      reconnect.href = "/admin/integrations?provider=twitch";
+      reconnect.href = "/admin/integrations?provider=twitch&permission=moderation#twitch-permission-title";
       section.append(reconnect);
       card.append(section);
       return;
@@ -1430,7 +1497,7 @@
     if (!canManageSchedule) {
       statusText.textContent = "A Twitch-menetrend kezeléséhez channel:manage:schedule engedélyezése szükséges.";
       const reconnect = element("a", "action primary", "Twitch-menetrend engedélyezése");
-      reconnect.href = "/admin/integrations?provider=twitch";
+      reconnect.href = "/admin/integrations?provider=twitch&permission=stream#twitch-permission-title";
       section.append(reconnect);
     }
 
@@ -1671,7 +1738,7 @@
     if (!canManageBroadcast) {
       statusText.textContent = "Az adásbeállítások módosításához külön channel:manage:broadcast engedély szükséges.";
       const reconnect = element("a", "action primary", "Twitch-adáskezelés engedélyezése");
-      reconnect.href = "/admin/integrations?provider=twitch";
+      reconnect.href = "/admin/integrations?provider=twitch&permission=stream#twitch-permission-title";
       section.append(reconnect);
       card.append(section);
       return;
@@ -1860,7 +1927,7 @@
     section.append(heading, status);
     if (!canStartCommercial) {
       const reconnect = element("a", "action primary", "Hirdetéskezelés engedélyezése");
-      reconnect.href = "/admin/integrations?provider=twitch";
+      reconnect.href = "/admin/integrations?provider=twitch&permission=stream#twitch-permission-title";
       section.append(reconnect);
       card.append(section);
       return;
@@ -1936,7 +2003,7 @@
     const disclosure = element("p", "card-help", "A Twitch a következő automatikus középidős reklámot öt perccel halasztja el. Ehhez élő adás, következő ütemezett reklám és elérhető halasztás kell. A bizonytalan eredményű műveletet nem ismételjük meg automatikusan.");
     section.append(heading, status, facts, disclosure, reload);
     if (!canReadAds) {
-      const reconnect = element("a", "action primary", "Reklámütemezés engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch";
+      const reconnect = element("a", "action primary", "Reklámütemezés engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch&permission=stream#twitch-permission-title";
       section.append(reconnect);
     }
     const confirmLabel = element("label", "broadcast-label", "");
@@ -1947,7 +2014,7 @@
     const snoozeForm = element("div", "ads-snooze"); snoozeForm.hidden = !canSnoozeAds;
     if (canSnoozeAds) snoozeForm.append(confirmLabel, snooze);
     else {
-      const reconnect = element("a", "action primary", "Reklámhalasztás engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch";
+      const reconnect = element("a", "action primary", "Reklámhalasztás engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch&permission=stream#twitch-permission-title";
       snoozeForm.append(element("p", "card-help", "A halasztáshoz külön channel:manage:ads engedély szükséges."), reconnect);
     }
     section.append(snoozeForm);
@@ -2115,7 +2182,7 @@
     section.append(heading, message);
     if (!canManagePolls) {
       message.textContent = "A Twitch-szavazások megtekintéséhez és kezeléséhez channel:manage:polls engedélyezése szükséges.";
-      const reconnect = element("a", "action primary", "Twitch-szavazások engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch";
+      const reconnect = element("a", "action primary", "Twitch-szavazások engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch&permission=interactions#twitch-permission-title";
       section.append(reconnect);
     }
 
@@ -2270,7 +2337,7 @@
     section.append(heading, message);
     if (!canManagePredictions) {
       message.textContent = "Az előrejelzések megtekintéséhez és kezeléséhez channel:manage:predictions engedélyezése szükséges.";
-      const reconnect = element("a", "action primary", "Twitch-előrejelzések engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch";
+      const reconnect = element("a", "action primary", "Twitch-előrejelzések engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch&permission=interactions#twitch-permission-title";
       section.append(reconnect);
     }
 
@@ -2448,7 +2515,7 @@
     section.append(heading, message, help, reload);
     if (!canReadRedemptions) {
       message.textContent = "A Twitch csatornapont-jutalmak megtekintéséhez channel:read:redemptions vagy channel:manage:redemptions engedélyezése szükséges.";
-      const reconnect = element("a", "action primary", "Csatornapont-jutalmak engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch"; section.append(reconnect);
+      const reconnect = element("a", "action primary", "Csatornapont-jutalmak engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch&permission=interactions#twitch-permission-title"; section.append(reconnect);
       form.hidden = true; queue.hidden = true; reload.disabled = true;
     } else if (!canManageRedemptions) {
       message.textContent = "A Twitch-csatornapont adatai csak olvashatók. Jutalom módosításához vagy beváltás teljesítéséhez channel:manage:redemptions jogosultság szükséges.";
@@ -2591,7 +2658,7 @@
     statusText.setAttribute("role", "status");
     statusText.setAttribute("aria-live", "polite");
     const reconnect = element("a", "action primary", "Twitch-kapcsolat újraengedélyezése");
-    reconnect.href = "/admin/integrations?provider=twitch";
+    reconnect.href = "/admin/integrations?provider=twitch&permission=insights#twitch-permission-title";
     reconnect.hidden = true;
     section.append(statusText, reconnect);
     const summary = element("dl", "insights-summary");
@@ -3032,10 +3099,11 @@
       for (const provider of ["twitch", "youtube", "tiktok"]) {
         if (isTwitchAdmin && provider !== "twitch") continue;
         const row = list.find((item) => item.provider === provider);
-        if (row) entries.push({ provider, configured: Boolean(row.configured), schemaReady: provider === "twitch" || overview.schemaReady !== false, connection: row.connection, requestedScopes: row.requestedScopes });
+        if (row) entries.push({ provider, configured: Boolean(row.configured), schemaReady: provider === "twitch" || overview.schemaReady !== false, connection: row.connection, requestedScopes: row.requestedScopes, permissionCatalog: row.permissionCatalog });
       }
       renderProviderTabs(entries);
-      if (params.get("provider") === "twitch" && params.get("status") === "connected") {
+      if (!isTwitchAdmin && params.get("provider") === "twitch" && params.has("permission")) { const target=document.getElementById("twitch-permission-title"); if(target){target.tabIndex=-1;requestAnimationFrame(()=>{target.focus({preventScroll:true});target.scrollIntoView({block:"start"});});} }
+      if (params.get("provider") === "twitch" && params.get("status") === "connected" && !list.find((item)=>item.provider==="twitch")?.permissionCatalog) {
         const twitch = list.find((item) => item.provider === "twitch");
         const scopes = Array.isArray(twitch?.connection?.scopes) ? twitch.connection.scopes : [];
       showNotice(scopes.includes("channel:manage:broadcast") && scopes.includes("channel:manage:polls") && scopes.includes("channel:manage:redemptions") && scopes.includes("clips:edit") && scopes.includes("moderator:read:followers") && scopes.includes("channel:read:subscriptions") && scopes.includes("channel:read:goals") ? messages.connected : messages["scope-upgrade"]);

@@ -43,6 +43,8 @@ export async function twitchConnectRoute(request: Request, env: Env): Promise<Re
     const target = await createTwitchAuthorizationUrl(request, env, user.id, siteId);
     return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
   } catch (err) {
+    if (err instanceof Error && err.message === "TWITCH_PERMISSION_SELECTION_INVALID") return error("TWITCH_PERMISSION_SELECTION_INVALID", 400);
+    if (err instanceof Error && ["TWITCH_PERMISSION_REDUCTION_UNSUPPORTED", "TWITCH_PERMISSION_ACCOUNT_MISMATCH"].includes(err.message)) return error(err.message, 409);
     if (err instanceof Error && err.message === "TWITCH_INTEGRATION_NOT_CONFIGURED") {
       return error("TWITCH_INTEGRATION_NOT_CONFIGURED", 503);
     }
@@ -85,7 +87,7 @@ export async function twitchCallbackRoute(request: Request, env: Env): Promise<R
     return redirect(request, "connected");
   } catch (err) {
     const codeName = err instanceof Error ? err.message : "TWITCH_OAUTH_UNKNOWN";
-    const status = codeName === "TWITCH_OAUTH_STATE_INVALID" ? "invalid" : "error";
+    const status = codeName === "TWITCH_OAUTH_STATE_INVALID" ? "invalid" : codeName === "TWITCH_PERMISSION_GRANT_MISMATCH" ? "permission-mismatch" : codeName === "TWITCH_PERMISSION_ACCOUNT_MISMATCH" ? "account-mismatch" : codeName === "TWITCH_PERMISSION_REDUCTION_UNSUPPORTED" ? "permission-reduction" : "error";
     return redirect(request, status);
   }
 }

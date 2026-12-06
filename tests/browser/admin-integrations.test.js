@@ -777,7 +777,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.match(await page.locator("#providers").innerText(), /1234 néző a lekérdezéskor/);
   assert.match(await page.locator("#providers").innerText(), /Külön Twitch-engedély szükséges/);
   assert.match(await page.locator(".twitch-insights .insights-status").innerText(), /Twitch API.*lekérdezve/u);
-  assert.equal(await page.locator(".twitch-insights a[href='/admin/integrations?provider=twitch']").isVisible(), false);
+  assert.equal(await page.locator(".twitch-insights a[href='/admin/integrations?provider=twitch&permission=insights#twitch-permission-title']").isVisible(), false);
   assert.equal(await page.getByRole("heading", { level: 4, name: "Aktív Twitch-célok" }).count(), 1);
   assert.match(await page.locator(".twitch-insights .insights-goals").innerText(), /channel:read:goals/u,
     "the UI explains that Creator Goals need the provider-granted read scope");
@@ -859,7 +859,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   }; });
   await page.getByRole("button", { name: "Statisztika frissítése" }).click();
   await page.getByText("Élő adat: A Twitch Helix API HTTP 401 választ adott.").waitFor();
-  assert.equal(await page.locator(".twitch-insights a[href='/admin/integrations?provider=twitch']").innerText(), "Twitch-kapcsolat újraengedélyezése",
+  assert.equal(await page.locator(".twitch-insights a[href='/admin/integrations?provider=twitch&permission=insights#twitch-permission-title']").innerText(), "Twitch-kapcsolat újraengedélyezése",
     "a public Helix 401 restores an actionable reconnect link even when follower scopes are not granted");
 
   await page.evaluate(() => { window.__insightsPayload = {
@@ -885,7 +885,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/insights").at(-1)?.query), "?refresh=1",
     "the explicit refresh button requests a fresh Twitch snapshot");
   await page.locator(".twitch-insights .insight-metric dd", { hasText: /A Twitch megtagadta az adat-hozzáférést \(403\)/u }).waitFor();
-  assert.equal(await page.locator(".twitch-insights a[href='/admin/integrations?provider=twitch']").innerText(), "Twitch-kapcsolat újraengedélyezése",
+  assert.equal(await page.locator(".twitch-insights a[href='/admin/integrations?provider=twitch&permission=insights#twitch-permission-title']").innerText(), "Twitch-kapcsolat újraengedélyezése",
     "an expired or denied user token gives the admin a direct re-consent action");
   assert.doesNotMatch(await page.locator(".twitch-insights").innerText(), /provider-private-detail|user-token-secret|app-token/u);
 

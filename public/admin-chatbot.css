@@ -26,3 +26,20 @@
 .migration-results li{padding:5px 0}
 .command-primary{grid-column:1/-1;margin:0!important;align-items:center}.command-primary .bot-check{margin:0}
 @media(max-width:640px){.beginner-steps,.beginner-preset-grid{grid-template-columns:minmax(0,1fr)}.draft-indicator{max-width:100%}}
+
+/* Setup diagnostics and selective, draft-only starter kits. */
+.setup-checks,.setup-kit{border:1px solid #625488;border-radius:12px;padding:14px;background:#171523;margin:16px 0}
+.setup-checks h3,.setup-kit h3{margin:0 0 8px}
+.setup-checklist,.kit-results{display:grid;gap:8px;list-style:none;padding:0;margin:12px 0 0}
+.setup-check,.kit-row{display:flex;align-items:center;justify-content:space-between;gap:12px;border:1px solid #4d4568;border-radius:8px;padding:12px;background:#11111b;min-width:0}
+.setup-check{border-left:3px solid #e6b968}.setup-check[data-ok=true]{border-left-color:#79d6ac}
+.setup-check>div{min-width:0;flex:1}.setup-check p,.kit-row p{margin:4px 0 0}
+.setup-check button,.setup-check a,.setup-kit button{min-height:44px;max-width:100%;flex-shrink:0}
+.setup-kit select{width:100%;max-width:32rem;min-height:44px}
+.setup-kit .bot-actions{flex-wrap:wrap;margin:10px 0}
+.kit-row{display:block}.kit-row label{min-height:28px}.kit-row .kit-response{overflow-wrap:anywhere;white-space:pre-wrap;color:#eee9ff}
+.kit-row input:disabled+strong{color:#c0bbc8}
+@media(max-width:640px){.setup-check{align-items:flex-start;flex-direction:column}.setup-checks,.setup-kit{padding:10px}.setup-check button,.setup-check a,.setup-kit .bot-actions button{width:100%;text-align:center;white-space:normal}}
+.setup-managed{border:1px solid #625488;border-radius:12px;padding:14px;background:#171523;margin:16px 0}
+.setup-managed h3{margin:0 0 8px}.setup-managed button,.setup-managed a{min-height:44px}
+@media(max-width:640px){.setup-managed{padding:10px}.setup-managed button,.setup-managed a{width:100%;text-align:center;white-space:normal}}

@@ -1,6 +1,6 @@
 // 49.7.A: versioned catalog of existing requested scopes, not an authorization grant.
-// Selection is not wired to OAuth until requested scopes are bound to one-time state.
-export const TWITCH_PERMISSION_CATALOG_VERSION = 1;
+// Targeted OAuth binds selection and connection generation to one-time state.
+export const TWITCH_PERMISSION_CATALOG_VERSION = 2;
 export const TWITCH_PERMISSION_GROUPS = [
   {
     "id": "insights",
@@ -47,7 +47,7 @@ export const TWITCH_PERMISSION_GROUPS = [
   {
     "id": "moderation",
     "label": "Moderáció",
-    "description": "Tiltások, AutoMod, Shield Mode, szabályok és feloldási kérelmek kezelése.",
+    "description": "Tiltások, AutoMod, Shield Mode, szabályok és feloldási kérelmek kezelése; a Twitch a csatornaszerepkört külön ellenőrzi.",
     "module": "moderation",
     "scopes": [
       "moderation:read",
@@ -70,7 +70,7 @@ export const TWITCH_PERMISSION_GROUPS = [
   {
     "id": "roles",
     "label": "Csatornaszerepkörök",
-    "description": "Moderátorok és VIP-ek kezelése, csatornaszerkesztők megtekintése.",
+    "description": "Moderátorok és VIP-ek kezelése, csatornaszerkesztők megtekintése. Az engedély nem ad automatikusan Twitch-szerepkört.",
     "module": "moderation",
     "scopes": [
       "channel:manage:moderators",
@@ -101,6 +101,13 @@ export const TWITCH_PERMISSION_GROUPS = [
       "channel:manage:clips",
       "channel:manage:videos"
     ]
+  },
+  {
+    "id": "managed-bot",
+    "label": "Kezelt chatbot",
+    "description": "Külön választható csatornaengedély a központi bothoz; önmagában nem aktivál chatbotot és nem biztosít botfiók-jogosultságot.",
+    "module": "chat",
+    "scopes": ["channel:bot"]
   },
   {
     "id": "account",

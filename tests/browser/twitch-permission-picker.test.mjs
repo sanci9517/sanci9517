@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {chromium} from 'playwright';
+import {TWITCH_PERMISSION_GROUPS,TWITCH_PERMISSION_PRESETS} from '../../src/core/twitch-permission-catalog.ts';
+const root=resolve(import.meta.dirname,'../../public');
+test('permission picker preserves existing grants, supports presets and individually confirmed selections',async t=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:844}});const html=(await readFile(resolve(root,'admin-integrations.html'),'utf8')).replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u,'').replace(/<link rel="stylesheet"[^>]*>/gu,'');
+ const catalog={version:2,groups:TWITCH_PERMISSION_GROUPS,presets:TWITCH_PERMISSION_PRESETS};let redirected=null;
+ await page.route('https://creator.example.test/**',async route=>{const url=new URL(route.request().url());if(url.pathname==='/api/integrations/twitch/connect'){redirected=url;return route.fulfill({status:200,body:'mock Twitch redirect'});}return route.fulfill({status:200,contentType:'text/html',body:html})});
+ await page.goto('https://creator.example.test/admin/integrations?provider=twitch&permission=chat#twitch-permission-title');
+ await page.evaluate(catalog=>{window.fetch=async()=>new Response(JSON.stringify({ok:true,data:{schemaReady:true,providers:[{provider:'twitch',configured:true,permissionCatalog:catalog,requestedScopes:catalog.groups.flatMap(g=>g.scopes),connection:{connected:true,account:{name:'channel'},scopes:['user:write:chat'],accessTokenExpiresAt:'2099-01-01'}}]}}),{headers:{'Content-Type':'application/json'}})},catalog);
+ await page.addStyleTag({path:resolve(root,'admin-integrations.css')});await page.addScriptTag({path:resolve(root,'admin-integrations.js')});
+ const picker=page.locator('.twitch-permission-picker');await picker.waitFor();assert.equal(await picker.locator('[data-permission-group=chat]').getAttribute('open'),'');
+ await picker.getByLabel('Jogosultság keresése').fill('channel:manage:polls');assert.equal(await picker.locator('[data-permission-group=chat]').isHidden(),true);assert.equal(await picker.locator('[data-permission-group=interactions]').isVisible(),true);
+ await picker.getByLabel('Jogosultság keresése').fill('');assert.equal(await picker.locator('[data-permission-group=chat]').isVisible(),true);
+ const old=picker.getByLabel('user:write:chat · már megadva');assert.equal(await old.isChecked(),true);assert.equal(await old.isDisabled(),true);
+ await picker.getByRole('button',{name:'Statisztika',exact:true}).click();await picker.getByText(/7 kiválasztott · 6 új/).waitFor();
+ await picker.locator('[data-permission-group=insights] summary').click();await picker.locator('[data-permission-group=insights]').getByRole('button',{name:'Új engedélyek törlése ebből a csoportból'}).click();await picker.getByText(/1 kiválasztott · 0 új/).waitFor();assert.equal(await old.isChecked(),true);
+ await picker.getByRole('button',{name:'Statisztika',exact:true}).click();await picker.getByText(/7 kiválasztott · 6 új/).waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+ const button=picker.getByRole('button',{name:'Jogosultságok újraengedélyezése'});page.once('dialog',d=>d.dismiss());await button.click();assert.equal(redirected,null);
+ page.once('dialog',d=>d.accept());await button.click();await page.waitForURL(/\/api\/integrations\/twitch\/connect\?/);assert.equal(redirected.searchParams.get('preset'),'custom');assert.equal(redirected.searchParams.getAll('scope').length,7);assert.ok(redirected.searchParams.getAll('scope').includes('user:write:chat'));assert.ok(!redirected.searchParams.getAll('scope').includes('user:manage:whispers'));
+});

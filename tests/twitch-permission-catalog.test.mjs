@@ -4,11 +4,13 @@ import { TWITCH_PERMISSION_GROUPS, TWITCH_PERMISSION_SCOPES, resolveTwitchPermis
 const legacyScopes = ["channel:manage:schedule","channel:manage:broadcast","channel:edit:commercial","channel:read:ads","channel:manage:ads","clips:edit","channel:manage:clips","moderator:read:followers","moderator:read:chatters","user:write:chat","moderator:manage:chat_messages","moderator:manage:announcements","moderation:read","moderator:manage:banned_users","moderator:read:automod_settings","moderator:manage:automod_settings","moderator:read:shield_mode","moderator:manage:shield_mode","moderator:manage:warnings","channel:manage:moderators","channel:read:vips","channel:manage:vips","moderator:read:blocked_terms","moderator:manage:blocked_terms","moderator:read:unban_requests","moderator:manage:unban_requests","channel:read:subscriptions","channel:read:goals","channel:manage:polls","channel:manage:predictions","channel:manage:redemptions","moderator:read:chat_settings","moderator:manage:chat_settings","moderator:manage:automod","moderator:manage:shoutouts","moderator:manage:suspicious_users","user:read:moderated_channels","user:read:emotes","channel:read:charity","channel:read:hype_train","channel:read:editors","user:read:follows","user:manage:blocked_users","user:manage:chat_color","user:edit","channel:manage:videos","channel:manage:raids","bits:read","user:read:subscriptions","channel:manage:guest_star","channel:manage:extensions","user:manage:whispers"];
 test("catalog covers every existing OAuth scope exactly once", () => {
   assert.equal(new Set(TWITCH_PERMISSION_SCOPES).size, TWITCH_PERMISSION_SCOPES.length);
-  assert.deepEqual([...TWITCH_PERMISSION_SCOPES].sort(), [...legacyScopes].sort());
-  assert.equal(TWITCH_PERMISSION_GROUPS.length, 8);
+  assert.deepEqual([...TWITCH_PERMISSION_SCOPES].sort(), [...legacyScopes, "channel:bot"].sort());
+  assert.equal(TWITCH_PERMISSION_GROUPS.length, 9);
 });
 test("presets are bounded and avoid unrelated sensitive account permissions", () => {
   assert.deepEqual(resolveTwitchPermissionSelection({preset:"minimal"}), []);
+  for (const preset of ["minimal", "streamer", "moderator", "insights"]) assert.ok(!resolveTwitchPermissionSelection({preset}).includes("channel:bot"));
+  assert.deepEqual(resolveTwitchPermissionSelection({preset:"custom",scopes:["channel:bot"]}), ["channel:bot"]);
   const streamer=resolveTwitchPermissionSelection({preset:"streamer"});
   assert.ok(streamer.includes("channel:manage:broadcast"));
   assert.ok(!streamer.includes("user:manage:whispers"));

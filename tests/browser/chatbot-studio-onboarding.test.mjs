@@ -1,0 +1,63 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { chromium } from "playwright";
+const base=new URL("../../public/",import.meta.url);
+const fixture=()=>({
+ draftRevision:1,draft:{prefix:"?",commands:[{id:"existing",trigger:"myhello",aliases:["?SZIA"],template:"Original",enabled:true}],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}},
+ activeRevision:null,paused:true,broadcaster:{id:"100",login:"creator",status:"connected"},bot:null,subscription:null,connectionAvailable:true,inboxConfigured:true,activationAvailable:false,overlay:null,metrics:[],timerStates:[],
+ managedBot:{mode:"managed",code:"verification_required",active:false,verification:"not_checked"}
+});
+async function launch(t,initial=fixture()){
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:900}}),calls=[],errors=[];page.on("pageerror",error=>errors.push(error.message));
+ const allowed=/^(admin-chatbot(?:-[\w-]+)?\.(?:html|css|js)|admin-integrations\.css|admin-stream-workspace\.css)$/;
+ await page.route("https://creator.test/**",async route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path.startsWith("/api/admin/chatbot/")){
+   const action=path.split("/").at(-1);calls.push({action,method:route.request().method(),body:route.request().postDataJSON()});
+   if(action==="status")return route.fulfill({status:200,json:{ok:true,data:initial}});
+   if(action==="managed-bot-verify")return route.fulfill({status:200,json:{ok:true,data:{mode:"managed",code:"grants_verified",active:false,verification:"live_provider",secret:"NEVER_EXPOSE_THIS"}}});
+   return route.fulfill({status:500,json:{ok:false,error:"unexpected"}});
+  }
+  const file=path==="/admin/chatbot"?"admin-chatbot.html":path.slice(1);
+  if(!allowed.test(file))return route.fulfill({status:404});
+  return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
+ });
+ await page.goto("https://creator.test/admin/chatbot");
+ await page.waitForFunction(()=>!document.getElementById("save").disabled);
+ return {page,calls,errors};
+}
+test("setup checklist links to integration and diagnostics and managed verification is explicit and nonactivating",async t=>{
+ const {page,calls,errors}=await launch(t);let confirm=false;page.on("dialog",d=>confirm?d.accept():d.dismiss());
+ assert.equal(await page.locator(".beginner-step a").getAttribute("href"),"/admin/integrations?provider=twitch");
+ assert.match(await page.locator("#bot-setup-checks").textContent(),/Teendő · Botfiók/);
+ assert.equal(await page.locator("#bot-managed-verify").count(),1);
+ await page.locator("#bot-managed-verify").click();assert.equal(calls.length,1);
+ confirm=true;await page.locator("#bot-managed-verify").click();
+ await page.locator("#bot-managed-readiness").getByText("A Twitch engedélyei ellenőrizve. A központi bot még nem aktív.").waitFor();
+ assert.deepEqual(calls.map(x=>x.action),["status","managed-bot-verify"]);
+ assert.deepEqual(calls[1].body,{confirm:true});
+ assert.ok(await page.locator("#activate").isDisabled());
+ assert.equal(await page.getByText("NEVER_EXPOSE_THIS").count(),0);
+ await page.locator("#bot-setup-checks").getByRole("button",{name:"Diagnosztika"}).click();
+ assert.equal(await page.locator("#bot-health-tab").getAttribute("aria-selected"),"true");
+ assert.deepEqual(errors,[]);
+});
+test("starter kits preview actual prefix, preserve aliases, support selection, reject stale preview and never write remotely",async t=>{
+ const {page,calls,errors}=await launch(t);
+ const saved=async()=>JSON.parse(await page.locator("#draft").inputValue());
+ await page.locator("#bot-commands-tab").click();await page.locator("#bot-kit-select").selectOption("complete");await page.locator("#bot-kit-preview").click();
+ const greeting=page.getByRole("checkbox",{name:"Köszönés · ?szia"});assert.ok(await greeting.isDisabled());
+ assert.match(await page.locator("#bot-kit-status").textContent(),/5 kijelölve/);
+ await page.getByRole("checkbox",{name:"Weboldal · ?web"}).uncheck();await page.locator("#bot-kit-apply").click();
+ let d=await saved();assert.equal(d.commands.length,5);assert.deepEqual(d.commands[0],fixture().draft.commands[0]);assert.ok(d.commands.slice(1).every(c=>!c.enabled));assert.ok(!d.commands.some(c=>c.trigger==="web"));
+ await page.locator("#bot-kit-preview").click();assert.match(await page.locator("#bot-kit-status").textContent(),/1 kijelölve/);
+ await page.locator("#add").click();assert.ok(await page.locator("#bot-kit-apply").isDisabled());assert.match(await page.locator("#bot-kit-status").textContent(),/új előnézetet/);
+ await page.locator("#bot-kit-preview").click();await page.locator("#bot-kit-apply").click();await page.locator("#bot-kit-preview").click();assert.ok(await page.locator("#bot-kit-apply").isDisabled());
+ assert.equal((await saved()).commands.filter(c=>c.trigger==="web").length,1);
+ assert.deepEqual(calls.map(x=>x.action),["status"]);
+ for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
+ await page.locator("#bot-overview-tab").click();for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
+ assert.deepEqual(errors,[]);
+});

@@ -1,3 +1,4 @@
+import { readTwitchPermissionQuery, encodeTwitchPermissionState, parseTwitchPermissionState, assertTwitchPermissionGrant } from "./twitch-permission-state.ts";
 import { TWITCH_EXTRA_REQUESTED_SCOPES } from "./twitch-extra-scopes.ts";
 import type { Env } from "../types/env.ts";
 import { decryptTwitchToken, encryptTwitchToken, hashTwitchOAuthState } from "./twitch-crypto.ts";
@@ -40,7 +41,7 @@ type TokenResponse = {
 };
 
 function requireExpiresIn(value: unknown, errorCode: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value <= 0 || value > 8_000_000_000_000) {
     throw new Error(errorCode);
   }
   return value;
@@ -131,6 +132,22 @@ async function updateValidation(
   if (saved.meta.changes !== 1) throw new Error("TWITCH_CONNECTION_CHANGED");
 }
 
+type PermissionConnection = Awaited<ReturnType<typeof getTwitchConnection>>;
+
+function assertPermissionTransition(existing: PermissionConnection, selected: readonly string[]) {
+  if (!existing || existing.status === "revoked") return;
+  if (!["connected", "reauthorization_required"].includes(existing.status)) throw new Error("TWITCH_PERMISSION_ACCOUNT_MISMATCH");
+  let previous: unknown;
+  try { previous = JSON.parse(existing.scopesJson); } catch { throw new Error("TWITCH_PERMISSION_REDUCTION_UNSUPPORTED"); }
+  if (!Array.isArray(previous) || previous.some(scope => typeof scope !== "string" || !selected.includes(scope))) {
+    throw new Error("TWITCH_PERMISSION_REDUCTION_UNSUPPORTED");
+  }
+}
+
+async function permissionConnectionSnapshot(existing: PermissionConnection): Promise<string> {
+  return hashTwitchOAuthState(JSON.stringify(existing ? [existing.id, existing.broadcasterId, existing.status, existing.scopesJson] : null));
+}
+
 export async function createTwitchAuthorizationUrl(
   request: Request,
   env: Env,
@@ -138,7 +155,11 @@ export async function createTwitchAuthorizationUrl(
   siteId: string
 ): Promise<string> {
   const { clientId } = requireConfig(env);
-  const state = randomState();
+  const selected = readTwitchPermissionQuery(new URL(request.url));
+  const nonce = randomState();
+  const existing = selected ? await getTwitchConnection(env, userId, siteId) : null;
+  if (selected) assertPermissionTransition(existing, selected);
+  const state = selected ? encodeTwitchPermissionState(nonce, selected, await permissionConnectionSnapshot(existing)) : nonce;
   const stateHash = await hashTwitchOAuthState(state);
   const expiresAt = new Date(Date.now() + TWITCH_OAUTH_STATE_TTL_SECONDS * 1000).toISOString();
 
@@ -155,6 +176,7 @@ export async function createTwitchAuthorizationUrl(
   // Keep schedule/broadcast/ads, poll, live/VOD clip creation, and read scopes explicit.
   // Twitch still requires the account owner to approve each requested scope.
   url.searchParams.set("scope", `channel:manage:schedule ${TWITCH_BROADCAST_MANAGE_SCOPE} ${TWITCH_COMMERCIAL_SCOPE} ${TWITCH_AD_SCHEDULE_READ_SCOPE} ${TWITCH_AD_SNOOZE_SCOPE} ${TWITCH_CLIP_EDIT_SCOPE} ${TWITCH_CLIP_FROM_VOD_SCOPE} moderator:read:followers ${TWITCH_CHATTERS_READ_SCOPE} ${TWITCH_CHAT_WRITE_SCOPE} ${TWITCH_CHAT_PIN_SCOPE} ${TWITCH_CHAT_ANNOUNCEMENT_SCOPE} ${TWITCH_MODERATION_READ_SCOPE} ${TWITCH_MODERATION_MANAGE_BANS_SCOPE} moderator:read:automod_settings moderator:manage:automod_settings moderator:read:shield_mode moderator:manage:shield_mode moderator:manage:warnings ${TWITCH_MODERATOR_MANAGE_SCOPE} ${TWITCH_VIP_READ_SCOPE} ${TWITCH_VIP_MANAGE_SCOPE} ${TWITCH_BLOCKED_TERMS_READ_SCOPE} ${TWITCH_BLOCKED_TERMS_MANAGE_SCOPE} ${TWITCH_UNBAN_REQUESTS_READ_SCOPE} ${TWITCH_UNBAN_REQUESTS_MANAGE_SCOPE} channel:read:subscriptions channel:read:goals ${TWITCH_POLL_MANAGE_SCOPE} ${TWITCH_PREDICTION_MANAGE_SCOPE} ${TWITCH_REDEMPTIONS_MANAGE_SCOPE} ${TWITCH_CHAT_SETTINGS_READ_SCOPE} ${TWITCH_CHAT_SETTINGS_MANAGE_SCOPE} ${TWITCH_EXTRA_REQUESTED_SCOPES.join(" ")}`);
+  if (selected) { url.searchParams.set("scope", selected.join(" ")); url.searchParams.set("force_verify", "true"); }
   url.searchParams.set("state", state);
   return url.toString();
 }
@@ -180,10 +202,10 @@ async function validateAccessToken(env: Env, accessToken: string): Promise<Valid
 
   const validation = await response.json<ValidateResponse>();
   if (
-    typeof validation.client_id !== "string" ||
-    typeof validation.user_id !== "string" ||
-    typeof validation.login !== "string" ||
-    (validation.scopes !== null && !Array.isArray(validation.scopes)) ||
+    typeof validation.client_id !== "string" || !validation.client_id ||
+    typeof validation.user_id !== "string" || !validation.user_id ||
+    typeof validation.login !== "string" || !validation.login ||
+    (validation.scopes !== null && (!Array.isArray(validation.scopes) || validation.scopes.some(scope => typeof scope !== "string"))) ||
     typeof validation.expires_in !== "number" ||
     !Number.isFinite(validation.expires_in)
   ) {
@@ -220,6 +242,16 @@ export async function exchangeTwitchCode(
   ).bind(stateRow.id, userId, siteId).run();
 
   if (claimed.meta.changes !== 1) throw new Error("TWITCH_OAUTH_STATE_INVALID");
+  const permissionState = parseTwitchPermissionState(state);
+  const selected = permissionState?.scopes ?? null;
+  const existing = selected ? await getTwitchConnection(env, userId, siteId) : null;
+  if (selected) {
+    // Older unbound targeted states cannot safely complete across deployments.
+    if (!permissionState?.snapshot || permissionState.snapshot !== await permissionConnectionSnapshot(existing)) {
+      throw new Error("TWITCH_PERMISSION_ACCOUNT_MISMATCH");
+    }
+    assertPermissionTransition(existing, selected);
+  }
 
   const response = await fetch(TOKEN_URL, {
     method: "POST",
@@ -242,6 +274,13 @@ export async function exchangeTwitchCode(
 
   const identity = await validateAccessToken(env, token.access_token);
   if (identity.client_id !== clientId) throw new Error("TWITCH_CLIENT_MISMATCH");
+  if (selected) {
+    assertTwitchPermissionGrant(selected, identity.scopes);
+    requireExpiresIn(identity.expires_in, "TWITCH_TOKEN_VALIDATION_INVALID");
+    if (existing && existing.status !== "revoked" && existing.broadcasterId !== identity.user_id) {
+      throw new Error("TWITCH_PERMISSION_ACCOUNT_MISMATCH");
+    }
+  }
 
   const access = await encryptTwitchToken(encryptionKey, token.access_token);
   const refresh = await encryptTwitchToken(encryptionKey, token.refresh_token);
@@ -253,12 +292,14 @@ export async function exchangeTwitchCode(
   // The new ID also gives the isolate-local insights cache a new generation key.
   const id = crypto.randomUUID();
 
-  await env.DB.prepare(
+  const saved = await env.DB.prepare(
     "INSERT INTO site_twitch_connections " +
     "(id,site_id,connected_by_user_id,broadcaster_id,broadcaster_login,access_token_ciphertext,access_token_iv," +
     "refresh_token_ciphertext,refresh_token_iv,scopes_json,access_token_expires_at,status," +
     "last_validated_at,updated_at,refresh_lock_token,refresh_lock_until) " +
-    "VALUES (?,?,?,?,?,?,?,?,?,?,?,'connected',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,NULL,NULL) " +
+    (selected
+      ? "SELECT ?,?,?,?,?,?,?,?,?,?,?,'connected',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,NULL,NULL WHERE ? IS NULL OR EXISTS (SELECT 1 FROM site_twitch_connections WHERE site_id=? AND id=? AND broadcaster_id=? AND status=? AND scopes_json=?) "
+      : "VALUES (?,?,?,?,?,?,?,?,?,?,?,'connected',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,NULL,NULL) ") +
     "ON CONFLICT(site_id) DO UPDATE SET " +
     "id=excluded.id," +
     "connected_by_user_id=excluded.connected_by_user_id,broadcaster_id=excluded.broadcaster_id,broadcaster_login=excluded.broadcaster_login," +
@@ -266,13 +307,16 @@ export async function exchangeTwitchCode(
     "refresh_token_ciphertext=excluded.refresh_token_ciphertext,refresh_token_iv=excluded.refresh_token_iv," +
     "scopes_json=excluded.scopes_json,access_token_expires_at=excluded.access_token_expires_at," +
     "status='connected',last_validated_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP," +
-    "refresh_lock_token=NULL,refresh_lock_until=NULL"
+    "refresh_lock_token=NULL,refresh_lock_until=NULL" +
+    (selected ? " WHERE site_twitch_connections.id=? AND site_twitch_connections.broadcaster_id=? AND site_twitch_connections.status=? AND site_twitch_connections.scopes_json=?" : "")
   ).bind(
     id, siteId, userId, identity.user_id, identity.login,
     access.ciphertext, access.iv, refresh.ciphertext, refresh.iv,
     JSON.stringify(scopes),
-    new Date(Date.now() + expiresIn * 1000).toISOString()
+    new Date(Date.now() + (selected ? Math.min(expiresIn, identity.expires_in) : expiresIn) * 1000).toISOString(),
+    ...(selected ? [existing?.id ?? null, siteId, existing?.id ?? null, existing?.broadcasterId ?? null, existing?.status ?? null, existing?.scopesJson ?? null, existing?.id ?? null, existing?.broadcasterId ?? null, existing?.status ?? null, existing?.scopesJson ?? null] : [])
   ).run();
+  if (selected && saved.meta.changes !== 1) throw new Error("TWITCH_PERMISSION_ACCOUNT_MISMATCH");
   return id;
 }
 
