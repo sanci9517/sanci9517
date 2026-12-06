@@ -43,3 +43,11 @@
 .setup-managed{border:1px solid #625488;border-radius:12px;padding:14px;background:#171523;margin:16px 0}
 .setup-managed h3{margin:0 0 8px}.setup-managed button,.setup-managed a{min-height:44px}
 @media(max-width:640px){.setup-managed{padding:10px}.setup-managed button,.setup-managed a{width:100%;text-align:center;white-space:normal}}
+
+/* Managed-first onboarding; private setup stays accessible when needed. */
+.setup-managed .managed-label{display:inline-block;font-size:.75rem;font-weight:700;color:#d9ceff;background:#392c5b;border-radius:999px;padding:4px 10px;margin-bottom:10px}
+.setup-managed{border-color:#9c85ef;background:linear-gradient(135deg,#221a38,#171523)}
+.setup-managed button,.setup-managed a{margin:4px 8px 4px 0}
+.setup-private{border:1px solid #49425f;border-radius:12px;padding:14px;margin-top:12px;background:#191724}
+.setup-private>summary{cursor:pointer;font-weight:650;min-height:44px;display:list-item;padding:10px 0;box-sizing:border-box}
+.setup-private>summary:focus-visible{outline:2px solid #bca9ff;outline-offset:3px}

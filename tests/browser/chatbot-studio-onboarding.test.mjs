@@ -30,6 +30,8 @@ async function launch(t,initial=fixture()){
 }
 test("setup checklist links to integration and diagnostics and managed verification is explicit and nonactivating",async t=>{
  const {page,calls,errors}=await launch(t);let confirm=false;page.on("dialog",d=>confirm?d.accept():d.dismiss());
+ assert.equal(await page.locator("#bot-private-setup").getAttribute("open"),null);
+ assert.match(await page.locator("#bot-managed-readiness").innerText(),/Nem kell külön Twitch-fiókot regisztrálnod/);
  assert.equal(await page.locator(".beginner-step a").getAttribute("href"),"/admin/integrations?provider=twitch");
  assert.match(await page.locator("#bot-setup-checks").textContent(),/Teendő · Botfiók/);
  assert.equal(await page.locator("#bot-managed-verify").count(),1);
@@ -40,6 +42,7 @@ test("setup checklist links to integration and diagnostics and managed verificat
  assert.deepEqual(calls[1].body,{confirm:true});
  assert.ok(await page.locator("#activate").isDisabled());
  assert.equal(await page.getByText("NEVER_EXPOSE_THIS").count(),0);
+ await page.locator("#bot-private-setup > summary").click();
  await page.locator("#bot-setup-checks").getByRole("button",{name:"Diagnosztika"}).click();
  assert.equal(await page.locator("#bot-health-tab").getAttribute("aria-selected"),"true");
  assert.deepEqual(errors,[]);
