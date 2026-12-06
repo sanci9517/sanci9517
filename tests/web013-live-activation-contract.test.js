@@ -24,7 +24,7 @@ test("production tenant flags are enabled only for existing server-side guards",
 
 test("manual schema migrations stay out of the auto-applied folder and secrets do not enter config", () => {
   const config = JSON.parse(read("../wrangler.jsonc"));
-  assert.deepEqual(Object.keys(config.vars).sort(), ["COMMUNITY_CHAT_INGRESS_READY", "COMMUNITY_GIVEAWAYS_ENABLED", "COMMUNITY_PARTICIPATION_ENABLED", "COMMUNITY_RETENTION_ENABLED", "SITE_MEMBERSHIP_ENFORCEMENT", "SITE_SCOPED_SETTINGS_ENABLED", "TWITCH_AUTOMOD_REVIEW_ENABLED", "TWITCH_EVENTSUB_DELIVERY_READY", "TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE", "TWITCH_MANAGED_BOT_ENABLED", "TWITCH_MANAGED_BOT_MAINTENANCE_READY", "TWITCH_MANAGED_BOT_OPERATOR_OAUTH_READY", "TWITCH_MANAGED_BOT_OPERATOR_REDIRECT_URI", "TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL", "TWITCH_MANAGED_BOT_REGISTRATION_READY", "TWITCH_MANAGED_BOT_SCHEMA_READY", "TWITCH_MANAGED_BOT_USER_ID"]);
+  assert.deepEqual(Object.keys(config.vars).sort(), ["COMMUNITY_CHAT_INGRESS_READY", "COMMUNITY_GIVEAWAYS_ENABLED", "COMMUNITY_PARTICIPATION_ENABLED", "COMMUNITY_RETENTION_ENABLED", "SITE_MEMBERSHIP_ENFORCEMENT", "SITE_SCOPED_SETTINGS_ENABLED", "TWITCH_AUTOMOD_REVIEW_ENABLED", "TWITCH_EVENTSUB_DELIVERY_READY", "TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY", "TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE", "TWITCH_MANAGED_BOT_ENABLED", "TWITCH_MANAGED_BOT_MAINTENANCE_READY", "TWITCH_MANAGED_BOT_OPERATOR_OAUTH_READY", "TWITCH_MANAGED_BOT_OPERATOR_REDIRECT_URI", "TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL", "TWITCH_MANAGED_BOT_REGISTRATION_READY", "TWITCH_MANAGED_BOT_SCHEMA_READY", "TWITCH_MANAGED_BOT_USER_ID"]);
   assert.equal(config.vars.TWITCH_MANAGED_BOT_USER_ID, "1617359715");
   assert.equal(config.vars.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE, "d1");
   assert.equal(config.vars.TWITCH_MANAGED_BOT_OPERATOR_REDIRECT_URI, "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/integrations/twitch/managed-bot/operator/callback");
@@ -34,7 +34,8 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
   assert.equal(config.vars.TWITCH_MANAGED_BOT_OPERATOR_OAUTH_READY, "enabled");
   assert.equal(config.vars.TWITCH_MANAGED_BOT_ENABLED, "enabled");
   assert.equal(config.vars.TWITCH_MANAGED_BOT_REGISTRATION_READY, "enabled");
-  for (const flag of [ "TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY", "TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY", "TWITCH_MANAGED_BOT_TIMER_RUNTIME_READY"]) assert.notEqual(config.vars[flag], "enabled", `registration-only release must not enable ${flag}`);
+  assert.equal(config.vars.TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY, "enabled");
+  for (const flag of [ "TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY", "TWITCH_MANAGED_BOT_TIMER_RUNTIME_READY"]) assert.notEqual(config.vars[flag], "enabled", `command-only release must not enable ${flag}`);
   assert.equal(config.vars.TWITCH_EVENTSUB_DELIVERY_READY, "enabled");
   for (const file of ["0026_site_memberships.sql", "0027_site_scoped_settings.sql"]) {
     const text = read("../scripts/pending/" + file);

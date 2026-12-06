@@ -52,6 +52,7 @@
     "TWITCH_MANAGED_BOT_SCHEMA_READY": "enabled",
     "TWITCH_MANAGED_BOT_ENABLED": "enabled",
     "TWITCH_MANAGED_BOT_REGISTRATION_READY": "enabled",
+    "TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY": "enabled",
     "TWITCH_MANAGED_BOT_MAINTENANCE_READY": "enabled",
     "TWITCH_MANAGED_BOT_OPERATOR_OAUTH_READY": "enabled",
     "TWITCH_MANAGED_BOT_OPERATOR_REDIRECT_URI": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/integrations/twitch/managed-bot/operator/callback",

@@ -342,7 +342,7 @@
     "tests/forms-upload-policy.test.js": "ad9605948b4f8b185b660fb549e9bada25bd18cadec427d5033d0aa5222283c7",
     "tests/media-api.test.js": "742f6deff54f5edbcc039507709e46e0f48ea04f0e4692e641804e264f71969e",
     "tests/review/prepare-0033-release.mjs": "0b3f9989addcef63603feb7b1775f9c867ece61b482ff36991fb9e76aa218113",
-    "tests/web013-live-activation-contract.test.js": "6d757d2191f86722951df3cf0dde80edd55146d5fb0ce61b4915bdd44cb4252b",
+    "tests/web013-live-activation-contract.test.js": "9ea251e82061a8e230679b9219d17b53114401756669a9a16bb6a4b3a795355c",
     "tests/web013-manual-migration-chain.test.js": "fcc6618fb48d8cdec2aaeebc16d732fc23e823cba8da503089c0cd2c5d002138"
   },
   "schema_version": 1,
