@@ -273,10 +273,68 @@ test("the integrations admin center scopes actions, status and provider errors w
     throw new Error(`Provider bootstrap did not render all tabs: ${JSON.stringify(state)}; ${cause.message}`);
   });
   assert.equal(await providerTabs.count(), 3, "all three providers are switchable in one integrations center");
+  assert.equal(await page.locator(".twitch-module-tabs").count(),0,"connection center never mounts native Twitch tools");
+  assert.equal(await page.locator(".twitch-chatters,.twitch-broadcast,.twitch-moderation,.twitch-insights").count(),0);
+  assert.equal(await page.getByRole("link",{name:"Twitch Management megnyitása"}).getAttribute("href"),"/admin/twitch");
+  assert.equal(await page.getByRole("link",{name:"Chatbot Studio megnyitása"}).getAttribute("href"),"/admin/chatbot");
+  assert.equal(await page.evaluate(()=>window.__integrationCalls.every(c=>c.path==="/api/integrations"||c.path.endsWith("/connection"))),true,"connection page does not load native API data");
+  assert.equal(await page.locator("#twitch-tab").getAttribute("aria-selected"), "true");
+  assert.equal(await page.locator("#twitch-panel").isVisible(), true);
+  assert.equal(await page.locator("#youtube-panel").isVisible(), false);
+  await page.locator("#twitch-tab").focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await page.locator("#youtube-tab").getAttribute("aria-selected"), "true", "arrow keys move the selected provider tab");
+  assert.equal(await page.locator("#youtube-panel").isVisible(), true);
+  await page.keyboard.press("End");
+  assert.equal(await page.locator("#tiktok-tab").getAttribute("aria-selected"), "true", "End moves to the final provider tab");
+  await page.keyboard.press("Home");
+  assert.equal(await page.locator("#twitch-tab").getAttribute("aria-selected"), "true", "Home returns to the first provider tab");
+  await page.locator("#youtube-tab").click();
+  assert.equal(await page.getByRole("heading", { level: 2, name: "YouTube" }).isVisible(), true);
+  await page.locator("#tiktok-tab").click();
+  assert.equal(await page.getByRole("heading", { level: 2, name: "TikTok" }).isVisible(), true);
+  await page.locator("#twitch-tab").click();
+  assert.equal(await page.locator("#youtube-panel h2").count(), 1, "the inactive provider panel remains mounted while hidden");
+  assert.equal(await page.getByText("Kért OAuth-jogosultságok", { exact: true }).count(), 2);
+  assert.equal(await page.locator('a[href="/api/integrations/youtube/connect"]').count(), 0, "missing credentials disable OAuth");
+  assert.equal(await page.locator('a[href="/api/integrations/tiktok/connect"]').count(), 0, "uninstalled schema disables OAuth without a false connected state");
+  assert.equal(await page.getByRole("link", { name: "Twitch API-jogosultságok frissítése" }).count(), 1, "one re-consent action grants all missing requested scopes without disconnecting the account");
+  assert.match(await page.locator("#twitch-panel .scopes").innerText(), /3 kért Twitch-jogosultság hiányzik/u, "the Twitch overview summarizes missing scopes while each feature tab names the precise permission");
+  assert.match(await page.locator("#tiktok-panel").innerText(), /Tárolásra vár/);
+  assert.match(await page.locator("#youtube-panel").innerText(), /INTEGRATIONS_TOKEN_ENCRYPTION_KEY/);
+  await page.getByRole("button", { name: "Kapcsolat ellenőrzése" }).click();
+  await page.getByText("Twitch: az ellenőrzés nem sikerült. A kapcsolat ettől nem lett automatikusan leválasztva.").waitFor();
+  assert.equal((await page.evaluate(() => window.__integrationCalls.find(call => call.method === "POST")?.origin)), await page.evaluate(() => location.origin));
+  assert.equal(await page.getByText("<img src=x onerror=alert(1)>", { exact: true }).count(), 1);
+  assert.equal(await page.locator("#providers img").count(), 0, "a failed refresh removes prior Twitch thumbnails with the stale VOD and clip rows");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForFunction(() => document.querySelector("#providerTabs")?.getAttribute("aria-orientation") === "vertical");
+  assert.equal(await page.locator("#providerTabs").getAttribute("aria-orientation"), "vertical", "provider navigation follows the stacked mobile tabs");
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "the provider center is usable on a phone-width viewport");
+  assert.equal(await page.locator("#providerTabs").evaluate(node => node.scrollWidth <= node.clientWidth), true, "provider tabs wrap without horizontal scrolling on a phone");
+  await page.waitForFunction(() => document.querySelector("#providerTabs")?.getAttribute("aria-orientation") === "vertical");
+  assert.equal(await page.locator("#providerTabs").getAttribute("aria-orientation"), "vertical", "the mobile tablist exposes its stacked orientation");
+  await page.locator("#twitch-tab").focus();
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await page.locator("#youtube-tab").getAttribute("aria-selected"), "true", "mobile vertical tabs use ArrowDown and ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  assert.equal(await page.locator("#twitch-tab").getAttribute("aria-selected"), "true");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.waitForFunction(() => document.querySelector("#providerTabs")?.getAttribute("aria-orientation") === "horizontal");
+  assert.equal(await page.locator("#providerTabs").getAttribute("aria-orientation"), "horizontal", "provider navigation returns to horizontal on desktop");
+  await page.goto("https://creator.example.test/admin/twitch");
+  await page.evaluate(networkStub);
+  await page.addScriptTag({path:jsPath});
+  await page.getByRole("heading",{level:1,name:"Twitch Management"}).waitFor();
+  await page.locator("#twitch-module-overview-tab").waitFor();
+  assert.equal(await page.locator("#providerTabs").isHidden(),true);
+  assert.equal(await page.getByRole("link",{name:"Kapcsolat és jogosultságok kezelése"}).getAttribute("href"),"/admin/integrations?provider=twitch");
+  assert.equal(await page.getByRole("button",{name:"Kapcsolat ellenőrzése"}).count(),0);
+  assert.equal(await page.getByRole("button",{name:"Leválasztás"}).count(),0);
+  assert.equal(await page.locator('a[href="/api/integrations/twitch/connect"]').count(),0);
   const moduleTabs = page.locator(".twitch-module-tabs [role=tab]");
   assert.equal(await moduleTabs.count(), 11, "Twitch capabilities are organized in focused admin modules");
   assert.equal(await page.locator("#twitch-module-overview-tab").getAttribute("aria-selected"), "true");
-  assert.equal(await page.getByRole("link", { name: "Twitch Management megnyitása" }).getAttribute("href"), "/admin/twitch", "the shared Integrations center links to the dedicated Twitch workspace from its overview");
   await page.locator("#twitch-module-moderation-tab").click();
   await page.locator('.twitch-blocked-terms').waitFor();
   await page.getByRole('heading', { level: 3, name: 'Tiltott kifejezések' }).waitFor();
@@ -413,35 +471,9 @@ test("the integrations admin center scopes actions, status and provider errors w
 
   await page.locator("#twitch-module-schedule-tab").click();
   assert.equal(new URL(page.url()).hash, "#twitch-schedule", "a module tab can be bookmarked directly");
-  assert.equal(await page.locator("#twitch-tab").getAttribute("aria-selected"), "true");
-  assert.equal(await page.locator("#twitch-panel").isVisible(), true);
-  assert.equal(await page.locator("#youtube-panel").isVisible(), false);
-  await page.locator("#twitch-tab").focus();
-  await page.keyboard.press("ArrowRight");
-  assert.equal(await page.locator("#youtube-tab").getAttribute("aria-selected"), "true", "arrow keys move the selected provider tab");
-  assert.equal(await page.locator("#youtube-panel").isVisible(), true);
-  await page.keyboard.press("End");
-  assert.equal(await page.locator("#tiktok-tab").getAttribute("aria-selected"), "true", "End moves to the final provider tab");
-  await page.keyboard.press("Home");
-  assert.equal(await page.locator("#twitch-tab").getAttribute("aria-selected"), "true", "Home returns to the first provider tab");
   await page.getByRole("textbox", { name: "Menetrend adáscíme" }).fill("Függő Twitch-vázlat");
-  await page.locator("#youtube-tab").click();
-  assert.equal(await page.getByRole("heading", { level: 2, name: "YouTube" }).isVisible(), true);
-  await page.locator("#tiktok-tab").click();
-  assert.equal(await page.getByRole("heading", { level: 2, name: "TikTok" }).isVisible(), true);
-  await page.locator("#twitch-tab").click();
-  assert.equal(await page.getByRole("textbox", { name: "Menetrend adáscíme" }).inputValue(), "Függő Twitch-vázlat", "switching providers preserves in-progress form input");
   await page.getByRole("heading", { level: 3, name: "Twitch-menetrend kezelése" }).waitFor();
   await page.getByText("Heti stream", { exact: true }).waitFor();
-  await page.locator("#twitch-module-overview-tab").click();
-  await page.getByText("A tokenértékeket a felület nem kapja meg.").waitFor();
-  assert.equal(await page.locator("#youtube-panel h2").count(), 1, "the inactive provider panel remains mounted while hidden");
-  assert.equal(await page.getByText("Kért OAuth-jogosultságok", { exact: true }).count(), 2);
-  assert.equal(await page.locator('a[href="/api/integrations/youtube/connect"]').count(), 0, "missing credentials disable OAuth");
-  assert.equal(await page.locator('a[href="/api/integrations/tiktok/connect"]').count(), 0, "uninstalled schema disables OAuth without a false connected state");
-  assert.equal(await page.getByRole("link", { name: "Twitch API-jogosultságok frissítése" }).count(), 1, "one re-consent action grants all missing requested scopes without disconnecting the account");
-  assert.match(await page.locator("#twitch-panel .scopes").innerText(), /3 kért Twitch-jogosultság hiányzik/u, "the Twitch overview summarizes missing scopes while each feature tab names the precise permission");
-  assert.equal(await page.getByRole("link", { name: "Twitch klipkészítés engedélyezése" }).count(), 0, "clip controls appear only after clips:edit consent");
   await page.locator("#twitch-module-stream-tab").click();
   assert.equal(await page.getByRole("textbox", { name: "Élő adás címe" }).inputValue(), "Current title");
   await page.locator("#twitch-module-schedule-tab").click();
@@ -745,7 +777,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.match(await page.locator("#providers").innerText(), /1234 néző a lekérdezéskor/);
   assert.match(await page.locator("#providers").innerText(), /Külön Twitch-engedély szükséges/);
   assert.match(await page.locator(".twitch-insights .insights-status").innerText(), /Twitch API.*lekérdezve/u);
-  assert.equal(await page.locator(".twitch-insights a[href='/api/integrations/twitch/connect']").isVisible(), false);
+  assert.equal(await page.locator(".twitch-insights a[href='/admin/integrations?provider=twitch']").isVisible(), false);
   assert.equal(await page.getByRole("heading", { level: 4, name: "Aktív Twitch-célok" }).count(), 1);
   assert.match(await page.locator(".twitch-insights .insights-goals").innerText(), /channel:read:goals/u,
     "the UI explains that Creator Goals need the provider-granted read scope");
@@ -827,7 +859,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   }; });
   await page.getByRole("button", { name: "Statisztika frissítése" }).click();
   await page.getByText("Élő adat: A Twitch Helix API HTTP 401 választ adott.").waitFor();
-  assert.equal(await page.locator(".twitch-insights a[href='/api/integrations/twitch/connect']").innerText(), "Twitch-kapcsolat újraengedélyezése",
+  assert.equal(await page.locator(".twitch-insights a[href='/admin/integrations?provider=twitch']").innerText(), "Twitch-kapcsolat újraengedélyezése",
     "a public Helix 401 restores an actionable reconnect link even when follower scopes are not granted");
 
   await page.evaluate(() => { window.__insightsPayload = {
@@ -842,8 +874,6 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.match(retryMessage, /Twitch OAuth-végpontot/u, "a failed app-token renewal is attributed to OAuth");
   assert.doesNotMatch(retryMessage, /Twitch Helix API-tól/u, "an OAuth renewal outage is not misattributed to the Helix transport");
 
-  assert.match(await page.locator("#tiktok-panel").innerText(), /Tárolásra vár/);
-  assert.match(await page.locator("#youtube-panel").innerText(), /INTEGRATIONS_TOKEN_ENCRYPTION_KEY/);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
 
   await page.evaluate(() => {
@@ -855,7 +885,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/insights").at(-1)?.query), "?refresh=1",
     "the explicit refresh button requests a fresh Twitch snapshot");
   await page.locator(".twitch-insights .insight-metric dd", { hasText: /A Twitch megtagadta az adat-hozzáférést \(403\)/u }).waitFor();
-  assert.equal(await page.locator(".twitch-insights a[href='/api/integrations/twitch/connect']").innerText(), "Twitch-kapcsolat újraengedélyezése",
+  assert.equal(await page.locator(".twitch-insights a[href='/admin/integrations?provider=twitch']").innerText(), "Twitch-kapcsolat újraengedélyezése",
     "an expired or denied user token gives the admin a direct re-consent action");
   assert.doesNotMatch(await page.locator(".twitch-insights").innerText(), /provider-private-detail|user-token-secret|app-token/u);
 
@@ -876,31 +906,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByText("A Twitch-adatkérés nem sikerült.").waitFor();
   assert.equal(await page.locator(".twitch-insights .insight-video").count(), 0, "a failed refresh clears old VOD and clip rows instead of presenting stale rows as new data");
 
-  await page.locator("#twitch-module-overview-tab").click();
-  await page.getByRole("button", { name: "Kapcsolat ellenőrzése" }).click();
-  await page.getByText("Twitch: az ellenőrzés nem sikerült. A kapcsolat ettől nem lett automatikusan leválasztva.").waitFor();
-  assert.equal((await page.evaluate(() => window.__integrationCalls.find(call => call.method === "POST")?.origin)), await page.evaluate(() => location.origin));
-  assert.equal(await page.getByText("<img src=x onerror=alert(1)>", { exact: true }).count(), 1);
-  assert.equal(await page.locator("#providers img").count(), 0, "a failed refresh removes prior Twitch thumbnails with the stale VOD and clip rows");
-  assert.equal(dialogs.filter(message => message.includes("Leválasztod a")).length, 0, "failed validation never silently disconnects the account");
-
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.waitForFunction(() => document.querySelector("#providerTabs")?.getAttribute("aria-orientation") === "vertical");
-  assert.equal(await page.locator("#providerTabs").getAttribute("aria-orientation"), "vertical", "provider navigation follows the stacked mobile tabs");
-  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true, "the provider center is usable on a phone-width viewport");
-  assert.equal(await page.locator("#providerTabs").evaluate(node => node.scrollWidth <= node.clientWidth), true, "provider tabs wrap without horizontal scrolling on a phone");
-  await page.waitForFunction(() => document.querySelector("#providerTabs")?.getAttribute("aria-orientation") === "vertical");
-  assert.equal(await page.locator("#providerTabs").getAttribute("aria-orientation"), "vertical", "the mobile tablist exposes its stacked orientation");
-  await page.locator("#twitch-tab").focus();
-  await page.keyboard.press("ArrowDown");
-  assert.equal(await page.locator("#youtube-tab").getAttribute("aria-selected"), "true", "mobile vertical tabs use ArrowDown and ArrowUp");
-  await page.keyboard.press("ArrowUp");
-  assert.equal(await page.locator("#twitch-tab").getAttribute("aria-selected"), "true");
-  await page.setViewportSize({ width: 1280, height: 900 });
-  await page.waitForFunction(() => document.querySelector("#providerTabs")?.getAttribute("aria-orientation") === "horizontal");
-  assert.equal(await page.locator("#providerTabs").getAttribute("aria-orientation"), "horizontal", "provider navigation returns to horizontal on desktop");
-
-  await page.goto("https://creator.example.test/admin/twitch#twitch-moderation");
+  await page.goto("https://creator.example.test/admin/twitch?test=moderation#twitch-moderation");
   await page.evaluate(networkStub);
   await page.addScriptTag({ path: jsPath });
   await page.getByRole("heading", { level: 1, name: "Twitch Management" }).waitFor();
