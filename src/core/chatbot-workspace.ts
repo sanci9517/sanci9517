@@ -3,16 +3,17 @@ import {normalizeChatbotTimer,decideChatbotTimerRun,type ChatbotTimer} from "./c
 import {normalizeChatbotModerationPolicy,evaluateChatbotModeration,type ChatbotModerationPolicy} from "./chatbot-moderation";
 import {compileChatbotFlow,planChatbotFlow} from "./chatbot-flows";
 import {normalizeChatbotLoyaltyPolicy,disabledChatbotLoyaltyPolicy,type ChatbotLoyaltyPolicy} from "./chatbot-loyalty";
+import {normalizeChatbotViewerRewardsPolicy,disabledChatbotViewerRewardsPolicy,CHATBOT_VIEWER_REWARD_TRIGGERS,type ChatbotViewerRewardsPolicy} from "./chatbot-viewer-rewards";
 import type {Env} from "../types/env";
 export type BotIdentity={siteId:string;channelId:string;botUserId:string};
-export type Draft={prefix:string;commands:ChatbotConfig["commands"];timers:ChatbotTimer[];moderation:Pick<ChatbotModerationPolicy,"mode"|"allowUserIds"|"rules">;flows:unknown[];loyalty:ChatbotLoyaltyPolicy};
+export type Draft={prefix:string;commands:ChatbotConfig["commands"];timers:ChatbotTimer[];moderation:Pick<ChatbotModerationPolicy,"mode"|"allowUserIds"|"rules">;flows:unknown[];loyalty:ChatbotLoyaltyPolicy;viewerRewards:ChatbotViewerRewardsPolicy};
 export type WorkspaceRow={draft_revision:number;draft_json:string;active_revision:number|null;active_json:string|null;paused:number;updated_at:number};
-export const emptyDraft:Draft={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:disabledChatbotLoyaltyPolicy};
+export const emptyDraft:Draft={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:disabledChatbotLoyaltyPolicy,viewerRewards:disabledChatbotViewerRewardsPolicy};
 export const syntheticIdentity=(siteId:string):BotIdentity=>({siteId,channelId:"100",botUserId:"101"});
 export const readWorkspace=(env:Env,siteId:string)=>env.DB.prepare("SELECT draft_revision,draft_json,active_revision,active_json,paused,updated_at FROM chatbot_configs WHERE site_id=?").bind(siteId).first<WorkspaceRow>();
 const record=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==="object"&&!Array.isArray(v);
 export function compileDraft(raw:unknown,identity:BotIdentity,revision:number):{ok:true;draft:Draft;commands:ChatbotConfig;moderation:ChatbotModerationPolicy}|{ok:false;errors:unknown[]}{
- if(!record(raw)||Object.keys(raw).some(k=>!["prefix","commands","timers","moderation","flows","loyalty"].includes(k)))return {ok:false,errors:["INVALID_DRAFT"]};
+ if(!record(raw)||Object.keys(raw).some(k=>!["prefix","commands","timers","moderation","flows","loyalty","viewerRewards"].includes(k)))return {ok:false,errors:["INVALID_DRAFT"]};
  const command=compileChatbotConfig({...identity,platform:"twitch",revision,enabled:true,prefix:raw.prefix,commands:raw.commands});
  if(!command.ok)return {ok:false,errors:command.errors};
  if(!Array.isArray(raw.timers)||raw.timers.length>30||!Array.isArray(raw.flows)||raw.flows.length>20||!record(raw.moderation))return {ok:false,errors:["INVALID_MODULES"]};
@@ -25,7 +26,10 @@ export function compileDraft(raw:unknown,identity:BotIdentity,revision:number):{
  if(compiledFlows.some(f=>!f||!f.ok))return {ok:false,errors:["INVALID_FLOWS"]};
  const flows=compiledFlows.map(f=>{if(!f?.ok)throw Error("INVALID_FLOW");const {siteId,channelId,platform,...rest}=f.config;return rest;});
  const loyalty=normalizeChatbotLoyaltyPolicy(raw.loyalty??disabledChatbotLoyaltyPolicy);if(!loyalty)return {ok:false,errors:["INVALID_LOYALTY"]};
- const draft:Draft={loyalty,prefix:command.config.prefix,commands:command.config.commands,timers:timers.map(t=>({...t!,channelId:null})),moderation:{mode:moderation.mode,allowUserIds:moderation.allowUserIds,rules:moderation.rules},flows};
+ const viewerRewards=normalizeChatbotViewerRewardsPolicy(raw.viewerRewards);
+ if(!viewerRewards||viewerRewards.enabled&&!loyalty.enabled)return {ok:false,errors:["INVALID_VIEWER_REWARDS"]};
+ if(viewerRewards.enabled&&command.config.prefix==="!"&&command.config.commands.some(c=>[c.trigger,...c.aliases].some(x=>(CHATBOT_VIEWER_REWARD_TRIGGERS as readonly string[]).includes(x))))return {ok:false,errors:["VIEWER_REWARD_COMMAND_COLLISION"]};
+ const draft:Draft={loyalty,viewerRewards,prefix:command.config.prefix,commands:command.config.commands,timers:timers.map(t=>({...t!,channelId:null})),moderation:{mode:moderation.mode,allowUserIds:moderation.allowUserIds,rules:moderation.rules},flows};
  if(JSON.stringify(draft).length>65536)return {ok:false,errors:["DRAFT_TOO_LARGE"]};
  return {ok:true,draft,commands:command.config,moderation};
 }

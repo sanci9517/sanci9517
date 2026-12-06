@@ -24,6 +24,7 @@ test('program pages expose distinct, honest states and useful next steps but no 
     const page = read(slug);
     const main = page.match(/<main\b.*?<\/main>/s)[0];
     assert.match(page, /href="\/assets\/sanci-v3\/community\.css"/);
+    if(slug!=="huseg")assert.equal((page.match(/src="\/assets\/sanci-v3\/community-participation\.js\?v=2"/g)||[]).length,1);
     assert.ok(main.includes('<p class="participate-state">'+status+'</p>'));
     assert.ok(main.includes('href="/'+slug+'/" aria-current="page"'));
     assert.equal((main.match(/<summary>/g)||[]).length,3);

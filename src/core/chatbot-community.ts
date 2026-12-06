@@ -24,13 +24,12 @@ type BoundLiveBot = {
  * only; widening this adapter alone would cause hidden/unsupported rounds.
  */
 export async function acceptTwitchChatbotCommunityEvent(
-  env: CommunityEnv, siteId: string, verified: VerifiedTwitchChatbotEventSub, now = Date.now()
+  env: CommunityEnv, siteId: string, verified: VerifiedTwitchChatbotEventSub, now = Date.now(), expectedRevision?: number
 ): Promise<boolean> {
   if (siteId !== DEFAULT_SITE_ID || env.COMMUNITY_PARTICIPATION_ENABLED !== "enabled" ||
       env.COMMUNITY_CHAT_INGRESS_READY !== "enabled" || !verified || verified.kind !== "notification" ||
-      typeof env.COMMUNITY_TWITCH_BROADCASTER_ID !== "string" ||
-      !/^\d{1,32}$/u.test(env.COMMUNITY_TWITCH_BROADCASTER_ID) ||
-      verified.broadcasterId !== env.COMMUNITY_TWITCH_BROADCASTER_ID ||
+      (env.COMMUNITY_TWITCH_BROADCASTER_ID !== undefined &&
+       (!/^\d{1,32}$/u.test(env.COMMUNITY_TWITCH_BROADCASTER_ID) || verified.broadcasterId !== env.COMMUNITY_TWITCH_BROADCASTER_ID)) ||
       typeof verified.subscriptionId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/u.test(verified.subscriptionId)) return false;
   const command = readCommand(verified.notification?.text);
   if (!command || (commands[command][0] === "giveaway" && env.COMMUNITY_GIVEAWAYS_ENABLED !== "enabled")) return false;
@@ -44,9 +43,10 @@ export async function acceptTwitchChatbotCommunityEvent(
       JOIN site_twitch_connections t ON t.site_id=s.site_id AND t.broadcaster_id=s.broadcaster_id
     WHERE s.site_id=? AND s.subscription_id=? AND s.status='enabled' AND c.paused=0
       AND c.active_revision IS NOT NULL AND c.active_json IS NOT NULL
-      AND b.bot_user_id=s.bot_id AND b.channel_id=s.broadcaster_id AND b.status='connected'
+      AND b.bot_user_id=s.bot_id AND b.channel_id=s.broadcaster_id AND b.status='connected' AND s.bot_id<>s.broadcaster_id
       AND t.status='connected' LIMIT 1`).bind(siteId, verified.subscriptionId).first<BoundLiveBot>();
-  if (!binding || !Number.isSafeInteger(binding.activeRevision) || binding.activeRevision < 1) return false;
+  if (!binding || !Number.isSafeInteger(binding.activeRevision) || binding.activeRevision < 1 ||
+      (expectedRevision !== undefined && expectedRevision !== binding.activeRevision)) return false;
   let projection;
   try { projection = projectTwitchChatbotEventSub(verified, { siteId, ...binding }); }
   catch { return false; } // Includes unverified lookalikes and cross-tenant/callback mismatches.
@@ -57,9 +57,9 @@ export async function acceptTwitchChatbotCommunityEvent(
   // Any D1 error propagates so ingress can return 503 rather than lose the event.
   return acceptVerifiedCommunityChat(env, siteId, {
     broadcasterId: event.channelId, chatterId: event.userId, chatterLogin: event.login,
-    messageId: event.messageId, text: event.text, occurredAt: event.occurredAtMs
+    messageId: event.messageId, text: event.text, occurredAt: event.occurredAtMs, badges: event.badges
   }, now, {
     activeRevision: binding.activeRevision, subscriptionId: binding.subscriptionId,
-    channelId: binding.broadcasterId, botId: binding.botId, deliveryId: projection.deliveryId
+    channelId: binding.broadcasterId, botId: binding.botId, deliveryId: projection.deliveryId, callback:binding.callback
   });
 }

@@ -14,6 +14,8 @@ import { adminScheduleRoute } from "./routes/admin/schedule";
 import { adminScheduleMediaRoute } from "./routes/admin/schedule-media";
 import { runDueChatbotFlows } from "./core/chatbot-flow-dispatch";
 import { purgeExpiredChatbotFlowRuns } from "./core/chatbot-flow-runtime";
+import { maintainChatbotInbox,purgeChatbotInbox } from "./core/chatbot-ingress";
+import { chatbotInboxProcessor } from "./routes/integrations/twitch-chatbot";
 import { runDueChatbotTimers,purgeChatbotTimerData } from "./core/chatbot-timer-runtime";
 import { purgeChatbotModerationData } from "./core/chatbot-moderation-runtime";
 import { readChatbotOverlay } from "./core/chatbot-overlay";
@@ -64,13 +66,14 @@ import type { Env } from "./types/env";
 
 export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    if(_controller.cron==="* * * * *"){ctx.waitUntil(runDueChatbotTimers(env).catch(()=>console.error("Chatbot timer runner unavailable")));if(Math.floor(_controller.scheduledTime/60000)%5===0)ctx.waitUntil(purgeChatbotModerationData(env).catch(()=>console.error("Chatbot moderation retention unavailable")));return;}
+    if(_controller.cron==="* * * * *"){ctx.waitUntil((async()=>{const recovered=await maintainChatbotInbox(env,getCanonicalSiteContext().siteId,chatbotInboxProcessor(env)).catch(()=>false);if(!recovered)await runDueChatbotTimers(env);})().catch(()=>console.error("Chatbot minute runner unavailable")));if(Math.floor(_controller.scheduledTime/60000)%5===0)ctx.waitUntil(purgeChatbotModerationData(env).catch(()=>console.error("Chatbot moderation retention unavailable")));return;}
     if(_controller.cron==="*/2 * * * *"){ctx.waitUntil(runDueChatbotFlows(env).catch(()=>console.error("Chatbot flow runner unavailable")));return;}
     if(_controller.cron==="*/30 * * * *"){ctx.waitUntil(validateDueTwitchBotConnections(env).catch(()=>console.error("Chatbot token maintenance unavailable")));return;}
     if(_controller.cron==="19 3 * * *"){
     ctx.waitUntil(purgeExpiredChatbotFlowRuns(env.DB).catch(()=>console.error("Chatbot flow retention unavailable")));
     ctx.waitUntil(purgeChatbotTimerData(env).catch(()=>console.error("Chatbot timer retention unavailable")));
     ctx.waitUntil(purgeChatbotModerationData(env).catch(()=>console.error("Chatbot moderation retention unavailable")));
+    ctx.waitUntil(purgeChatbotInbox(env).catch(()=>console.error("Chatbot inbox retention unavailable")));
     ctx.waitUntil(purgeChatbotData(env).catch(()=>console.error("Chatbot retention unavailable")));
     ctx.waitUntil(purgeChatbotProviderEventReceipts(env).catch(()=>console.error("Chatbot provider event retention unavailable")));
     return;

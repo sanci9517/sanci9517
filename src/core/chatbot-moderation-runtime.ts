@@ -228,7 +228,7 @@ async function makeDigests(env: Env, event: ChatbotModerationEvent, normalizedTe
 // The receipt, budget reservation and history read are a single D1 batch;
 // history ordering does not depend on isolate-local memory.
 export async function handleChatbotModeration(
-  env: Env, evt: TwitchChatbotInboundEvent, deliveryId: string, sub: SubscriptionRow, now = Date.now(),
+  env: Env, evt: TwitchChatbotInboundEvent, deliveryId: string, sub: SubscriptionRow, now = Date.now(), expectedRevision?:number,
 ): Promise<ChatbotModerationObservation> {
   const startedAt = Date.now();
   if (!eventValid(evt, sub, deliveryId, now)) return result("invalid_event");
@@ -243,7 +243,7 @@ export async function handleChatbotModeration(
   try {
     if (await priorSuppressesDownstream(env, evt, deliveryId)) return result("deduplicated_or_limited", null, true);
     const snapshot = await readSnapshot(env, evt.siteId, sub);
-    if (!snapshot) return result("inactive");
+    if (!snapshot || (expectedRevision!==undefined && snapshot.active_revision!==expectedRevision)) return result("inactive");
     let raw: unknown;
     try {
       if (snapshot.active_json.length > 65_536) return result("invalid_policy", snapshot.active_revision);

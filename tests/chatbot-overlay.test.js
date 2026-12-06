@@ -1,9 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import {
-  createChatbotOverlayToken, hashChatbotOverlayToken, createChatbotOverlayEvent, projectChatbotOverlayEvents, readChatbotOverlay
+  createChatbotOverlayToken, hashChatbotOverlayToken, createChatbotOverlayEvent, projectChatbotOverlayEvents, readChatbotOverlay,
+  DEFAULT_CHATBOT_OVERLAY_SETTINGS, normalizeChatbotOverlaySettings, readChatbotOverlaySettings, writeChatbotOverlaySettings,
+  normalizeChatbotOverlayDetails, chatbotOverlayDetailsStatement
 } from "../src/core/chatbot-overlay.ts";
 
 const NOW = Math.floor(Date.parse("2026-12-06T15:00:00Z") / 60000) * 60000;
@@ -11,6 +14,7 @@ const SITE = "site-alpha", OVERLAY = "stream-overlay";
 function fixture(t) {
   const sql = new DatabaseSync(":memory:"); t.after(() => sql.close());
   sql.exec(`
+    PRAGMA foreign_keys=ON;
     CREATE TABLE chatbot_overlay_tokens(
       site_id TEXT NOT NULL, overlay_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
       enabled INTEGER NOT NULL DEFAULT 0, expires_at_ms INTEGER NOT NULL, revoked_at_ms INTEGER,
@@ -20,10 +24,13 @@ function fixture(t) {
     CREATE TABLE chatbot_overlay_events(
       site_id TEXT NOT NULL, overlay_id TEXT NOT NULL, event_id TEXT NOT NULL,
       kind TEXT NOT NULL, occurred_at_ms INTEGER NOT NULL, expires_at_ms INTEGER NOT NULL,
-      PRIMARY KEY(site_id,overlay_id,event_id)
+      PRIMARY KEY(site_id,overlay_id,event_id),
+      FOREIGN KEY(site_id,overlay_id) REFERENCES chatbot_overlay_tokens(site_id,overlay_id) ON DELETE CASCADE
     );
     CREATE INDEX overlay_event_lookup ON chatbot_overlay_events(site_id,overlay_id,occurred_at_ms,event_id);
   `);
+  const migration = readFileSync(new URL("../scripts/pending/0049_chatbot_overlay_alerts.sql", import.meta.url), "utf8");
+  sql.exec(migration); sql.exec(migration);
   const db = { prepare(query) {
     const statement = sql.prepare(query); let params = [];
     return {
@@ -103,7 +110,7 @@ test("fresh token disabled by default; valid token reads only its event scope; c
   assert.equal(result.headers.get("Referrer-Policy"), "no-referrer");
   assert.equal(result.headers.get("Access-Control-Allow-Origin"), null);
   const payload = await result.text();
-  assert.deepEqual(JSON.parse(payload), { ok: true, events: [expected], pollAfterMs: 2000 });
+  assert.deepEqual(JSON.parse(payload), { ok: true, events: [expected], pollAfterMs: 2000, settings: DEFAULT_CHATBOT_OVERLAY_SETTINGS });
   for (const secret of [token, tokenHash, other.token, secondOverlay.token, SITE, OVERLAY]) assert.equal(payload.includes(secret), false);
   assert.equal((await read(db, token, "site-other")).status, 404);
   assert.equal((await read(db, token, SITE, "other")).status, 404);
@@ -157,8 +164,64 @@ test("durably atomically limits concurrent reads, resets next window, returns la
 test("valid empty overlay succeeds and failures are sanitized without logging credentials", async t => {
   const { db, provision, enable } = fixture(t);
   const { token } = await provision(); enable();
-  assert.deepEqual(await (await read(db, token)).json(), { ok: true, events: [], pollAfterMs: 2000 });
+  assert.deepEqual(await (await read(db, token)).json(), { ok: true, events: [], pollAfterMs: 2000, settings: DEFAULT_CHATBOT_OVERLAY_SETTINGS });
   const result = await read({ prepare() { throw Error("database-failed " + token); } }, token);
   assert.equal(result.status, 503);
   assert.deepEqual(await result.json(), { ok: false, code: "OVERLAY_STORAGE_UNAVAILABLE" });
+});
+
+test("settings are opt-in, bounded, scoped, persist without credentials, and reject unknown fields", async t => {
+  const { db, sql, provision, enable } = fixture(t);
+  const { token } = await provision(); enable();
+  const other = await provision("site-other"); enable("site-other");
+  assert.deepEqual(await readChatbotOverlaySettings(db, SITE, OVERLAY), DEFAULT_CHATBOT_OVERLAY_SETTINGS);
+  const config = { sound: "chime", tts: true, muted: false, volume: 20, durationMs: 3000, locale: "en-US" };
+  assert.deepEqual(normalizeChatbotOverlaySettings(config), config);
+  for (const raw of [null, [], {}, { ...config, tts: 1 }, { ...config, muted: "false" }, { ...config, sound: "https://evil.test/sound.mp3" }, { ...config, volume: 101 }, { ...config, volume: 1.5 }, { ...config, durationMs: 2999 }, { ...config, durationMs: 10001 }, { ...config, locale: "fr-FR" }, { ...config, url: "https://evil.test" }]) {
+    assert.equal(normalizeChatbotOverlaySettings(raw), null);
+    await assert.rejects(writeChatbotOverlaySettings(db, SITE, OVERLAY, raw, NOW), /CHATBOT_OVERLAY_INVALID_SETTINGS/);
+  }
+  assert.deepEqual(await writeChatbotOverlaySettings(db, SITE, OVERLAY, config, NOW), config);
+  assert.deepEqual(await readChatbotOverlaySettings(db, SITE, OVERLAY), config);
+  const data = await (await read(db, token)).json();
+  assert.deepEqual(data.settings, config);
+  assert.deepEqual((await (await read(db, other.token, "site-other")).json()).settings, DEFAULT_CHATBOT_OVERLAY_SETTINGS);
+  assert.equal((await read(db, token, "site-other")).status, 404);
+  assert.throws(() => sql.prepare("UPDATE chatbot_overlay_settings SET volume=101").run(), /CHECK constraint/);
+  const stored = JSON.stringify(sql.prepare("SELECT * FROM chatbot_overlay_settings").all());
+  assert.equal(stored.includes(token), false);
+  assert.doesNotMatch(stored, /https:\/\//);
+  await assert.rejects(writeChatbotOverlaySettings(db, "missing", OVERLAY, config, NOW), /FOREIGN KEY/);
+});
+
+test("typed details retain only vetted short text or a count; unsafe input cannot reach public projection", async t => {
+  const { db, sql, provision, enable, event } = fixture(t);
+  const { token } = await provision(); enable();
+  const otherToken = await provision("site-other"); enable("site-other");
+  const kind = "resub";
+  const first = createChatbotOverlayEvent(kind, NOW - 100, 30000, { text: "  Nagyon köszönjük!  ", amount: 12 });
+  assert.deepEqual(first.details, { text: "Nagyon köszönjük!", amount: 12 });
+  assert.equal(createChatbotOverlayEvent("online", NOW, 30000).kind, "online");
+  assert.equal(createChatbotOverlayEvent("offline", NOW, 30000).kind, "offline");
+  for (const invalid of [{}, { text: "<img src=x onerror=alert(1)>" }, { text: "https://example.test" }, { text: "example.com" }, { text: "www.example.hu" }, { text: "@handle" }, { text: "a\u202Eb" }, { text: "abc\n" }, { text: "x".repeat(121) }, { text: "a", amount: -1 }, { amount: 1000000001 }, { amount: 1.5 }, { amount: "12" }, { rawChat: "private-message" }]) {
+    assert.equal(normalizeChatbotOverlayDetails(invalid), null);
+    assert.equal(createChatbotOverlayEvent("custom", NOW, 30000, invalid), null);
+  }
+  assert.deepEqual(normalizeChatbotOverlayDetails({ amount: 0 }), { amount: 0 });
+  sql.prepare("INSERT INTO chatbot_overlay_events VALUES(?,?,?,?,?,?)").run(SITE, OVERLAY, first.id, first.kind, first.occurredAtMs, first.expiresAtMs);
+  assert.equal((await chatbotOverlayDetailsStatement(db, SITE, OVERLAY, first).run()).meta.changes, 1);
+  // A conditional producer that lost its gate writes no orphan detail.
+  assert.equal((await chatbotOverlayDetailsStatement(db, "site-other", OVERLAY, first).run()).meta.changes, 0);
+  const other = event("sub", NOW, 30000, "site-other");
+  sql.prepare("INSERT INTO chatbot_overlay_event_details VALUES(?,?,?,?,?)").run("site-other", OVERLAY, other.id, "Other site private", 8);
+  const bad = event("follow", NOW);
+  sql.prepare("INSERT INTO chatbot_overlay_event_details VALUES(?,?,?,?,?)").run(SITE, OVERLAY, bad.id, "<script>alert(1)</script>", null);
+  const payload = await (await read(db, token)).json();
+  assert.deepEqual(payload.events, [first, bad]);
+  assert.doesNotMatch(JSON.stringify(payload), /script|Other site private|site-alpha|site-other/);
+  assert.deepEqual((await (await read(db, otherToken.token, "site-other")).json()).events, [{ ...other, details: { text: "Other site private", amount: 8 } }]);
+  assert.equal(chatbotOverlayDetailsStatement(db, SITE, OVERLAY, bad), null);
+  assert.throws(() => sql.prepare("INSERT INTO chatbot_overlay_event_details VALUES(?,?,?,?,?)").run(SITE, OVERLAY, other.id, "wrong scope", 1), /FOREIGN KEY/);
+  sql.prepare("DELETE FROM chatbot_overlay_events WHERE site_id=? AND overlay_id=? AND event_id=?").run(SITE, OVERLAY, first.id);
+  assert.equal(sql.prepare("SELECT count(*) AS n FROM chatbot_overlay_event_details WHERE event_id=?").get(first.id).n, 0);
 });

@@ -35,4 +35,9 @@ jobs:
         run: node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/twitch-chat-actions.test.js tests/twitch-moderation-extra.test.js tests/twitch-discovery.test.js tests/twitch-account-tools.test.js tests/twitch-channel-policy.test.js tests/twitch-guest-star.test.js tests/twitch-user-extras.test.js tests/twitch-extra-route.test.js
 
       - name: Run chatbot foundation and storage tests
-        run: node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/chatbot-*.test.js tests/twitch-chatbot-*.test.js
+        run: node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/chatbot-*.test.js tests/twitch-chatbot-*.test.js tests/community-participation.test.js
+
+      - name: Run real community Worker and D1 integration
+        run: |
+          npx wrangler deploy --dry-run --outdir /tmp/community-worker
+          COMMUNITY_WORKER_BUNDLE=/tmp/community-worker/index.js node --test tests/community-participation-worker.test.mjs

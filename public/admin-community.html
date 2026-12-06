@@ -2,7 +2,7 @@
 <html lang="hu"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow"><title>Közösség | SANCI admin</title>
 <link rel="stylesheet" href="/assets/admin-community.css?v=1">
-<script type="module" src="/assets/admin-community.js?v=1"></script></head>
+<script type="module" src="/assets/admin-community.js?v=2"></script></head>
 <body><a href="#main" class="skip">Ugrás a tartalomra</a><header><nav aria-label="Admin"><a href="/admin">SANCI admin</a><a href="/admin/integrations">Integrációk</a></nav></header>
 <main id="main">
  <h1>Közösség</h1>
@@ -17,6 +17,8 @@
    <h3>Új program vázlata</h3>
    <label>Név <input name="title" maxlength="100" required></label>
    <label>Szabályok és részvételi feltételek <textarea name="rules" maxlength="2000" rows="3"></textarea></label>
+   <label id="capacity-control">Várakozási férőhelyek (túljelentkezésnél automatikus várólista) <input name="capacity" type="number" min="1" max="500" step="1" value="4" required></label>
+   <label>Részvételi jogosultság <select name="requiredRole"><option value="all">Minden néző</option><option value="subscriber">Feliratkozó</option><option value="vip">VIP</option><option value="moderator">Moderátor</option></select></label>
    <label>Jelentkezési határidő (a készüléked időzónája) <input name="deadline" type="datetime-local"></label>
    <button>Vázlat mentése</button>
   </form>
@@ -24,6 +26,7 @@
  <div class="panels"><section class="panel" aria-labelledby="entries-title"><h2 id="entries-title">Jelentkezők</h2><p id="entry-info"></p><ol id="entries"></ol></section>
  <section class="panel" aria-labelledby="results-title"><h2 id="results-title">Eredmény és próba</h2><p id="result-info"></p><ol id="draws"></ol>
   <div id="rehearsal" hidden><label>Próbanéző <select id="slot"><option value="1">Próbanéző 1</option><option value="2">Próbanéző 2</option><option value="3">Próbanéző 3</option><option value="4">Próbanéző 4</option></select></label>
+  <label>Próbanéző szerepe <select id="probe-role"><option value="all">Normál néző</option><option value="subscriber">Feliratkozó</option><option value="vip">VIP</option><option value="moderator">Moderátor</option></select></label>
   <div class="actions"><button type="button" id="join">Próba: jelentkezés</button><button type="button" id="leave">Próba: visszalépés</button></div></div>
  </section></div>
 </main></body></html>

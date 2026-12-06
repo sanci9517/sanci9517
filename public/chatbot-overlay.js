@@ -1,2 +1,217 @@
 "use strict";
-(()=>{const token=location.hash.slice(1);if(!/^cbov1_[0-9a-f]{64}$/.test(token))return;const labels={raid:"Raid érkezett!",follow:"Új követés!",sub:"Feliratkozás!",cheer:"Cheer érkezett!",reward:"Jutalom beváltva!",milestone:"Mérföldkő!",custom:"SANCI overlay teszt"};const seen=new Map(),alert=document.getElementById("alert"),message=document.getElementById("message");let timer=0,failures=0;async function poll(){let delay=5000;try{const r=await fetch("/api/public/chatbot-overlay",{headers:{Authorization:"Bearer "+token},cache:"no-store",credentials:"omit",signal:AbortSignal.timeout(5000)});if(r.status===404){alert.hidden=true;return;}if(!r.ok)throw Error("unavailable");const j=await r.json();if(!j.ok||!Array.isArray(j.events))throw Error("invalid");failures=0;const now=Date.now();for(const [id,expiry] of seen)if(expiry<now)seen.delete(id);for(const e of j.events.slice(0,20)){if(!Object.hasOwn(labels,e.kind)||typeof e.id!=="string"||!Number.isSafeInteger(e.expiresAtMs)||e.expiresAtMs<=now||seen.has(e.id))continue;seen.set(e.id,e.expiresAtMs);message.textContent=labels[e.kind];alert.hidden=false;clearTimeout(timer);timer=setTimeout(()=>{alert.hidden=true;},Math.min(8000,e.expiresAtMs-now));}}catch{failures++;alert.hidden=true;delay=Math.min(60000,5000*2**Math.min(failures,4));}setTimeout(poll,delay);}poll();})();
+(() => {
+  const token = location.hash.slice(1);
+  if (!/^cbov1_[0-9a-f]{64}$/.test(token) || location.search) return;
+  const labels = {
+    "hu-HU": { raid: "Raid érkezett!", follow: "Új követés!", sub: "Feliratkozás!", resub: "Megújított feliratkozás!", cheer: "Cheer érkezett!", reward: "Jutalom beváltva!", milestone: "Mérföldkő!", custom: "SANCI overlay teszt", online: "Elindult a közvetítés!", offline: "Véget ért a közvetítés!" },
+    "en-US": { raid: "Incoming raid!", follow: "New follower!", sub: "New subscription!", resub: "Renewed subscription!", cheer: "New cheer!", reward: "Reward redeemed!", milestone: "Milestone!", custom: "SANCI overlay test", online: "Stream started!", offline: "Stream ended!" }
+  };
+  const defaultSettings = { sound: "off", tts: false, muted: false, volume: 35, durationMs: 5000, locale: "hu-HU" };
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+  const MAX_TTL = 300000, MAX_QUEUE = 20, MAX_SEEN = 512;
+  const seen = new Map(), queue = [];
+  const alert = document.getElementById("alert"), message = document.getElementById("message");
+  const detail = document.getElementById("detail"), amount = document.getElementById("amount");
+  let settings = { ...defaultSettings }, active = null, displayTimer = 0, speechTimer = 0, pollTimer = 0;
+  let failures = 0, stopped = false, storageKey = "", audio = null, resumePending = null, chimeNodes = [];
+  const integer = (n, min, max) => Number.isSafeInteger(n) && n >= min && n <= max;
+  const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
+  function normalizeSettings(value) {
+    if (!isRecord(value) || Object.keys(value).length !== 6 ||
+        !["sound", "tts", "muted", "volume", "durationMs", "locale"].every(k => Object.hasOwn(value, k)) ||
+        !["off", "chime"].includes(value.sound) || typeof value.tts !== "boolean" || typeof value.muted !== "boolean" ||
+        !integer(value.volume, 0, 100) || !integer(value.durationMs, 3000, 10000) || !Object.hasOwn(labels, value.locale)) return { ...defaultSettings };
+    return { sound: value.sound, tts: value.tts, muted: value.muted, volume: value.volume, durationMs: value.durationMs, locale: value.locale };
+  }
+  function normalizeDetails(value) {
+    if (!isRecord(value) || !Object.keys(value).length || Object.keys(value).some(k => k !== "text" && k !== "amount")) return null;
+    const result = {};
+    if (Object.hasOwn(value, "text")) {
+      if (typeof value.text !== "string" || value.text.length > 240 || /[\p{C}\p{Zl}\p{Zp}]/u.test(value.text)) return null;
+      const text = value.text.normalize("NFC").trim();
+      if (!text || Array.from(text).length > 120 || !/^[\p{L}\p{M}\p{N} .,!?:;()'’–…-]+$/u.test(text) || /(?:www\.|(?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,}|https?:)/iu.test(text)) return null;
+      result.text = text;
+    }
+    if (Object.hasOwn(value, "amount")) {
+      if (!integer(value.amount, 0, 1000000000)) return null;
+      result.amount = value.amount;
+    }
+    return result;
+  }
+  function normalizeEvent(value, now) {
+    if (!isRecord(value) || typeof value.id !== "string" || !uuid.test(value.id) ||
+        typeof value.kind !== "string" || !Object.hasOwn(labels["hu-HU"], value.kind) ||
+        !integer(value.occurredAtMs, 0, now) || !integer(value.expiresAtMs, now + 1, now + MAX_TTL) ||
+        !integer(value.expiresAtMs - value.occurredAtMs, 1000, MAX_TTL)) return null;
+    return { id: value.id, kind: value.kind, occurredAtMs: value.occurredAtMs, expiresAtMs: value.expiresAtMs, details: normalizeDetails(value.details) };
+  }
+  function pruneSeen(now) {
+    for (const [id, expiry] of seen) if (expiry <= now) seen.delete(id);
+    while (seen.size > MAX_SEEN) seen.delete(seen.keys().next().value);
+  }
+  function saveSeen() {
+    // IDs and expiry only. The raw token and event content are never stored.
+    try { if (storageKey) sessionStorage.setItem(storageKey, JSON.stringify([...seen])); } catch {}
+  }
+  async function restoreSeen() {
+    try {
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+      storageKey = "cb-overlay-seen-v2-" + Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+      const raw = sessionStorage.getItem(storageKey);
+      if (!raw || raw.length > 60000) return;
+      const rows = JSON.parse(raw), now = Date.now();
+      if (!Array.isArray(rows)) return;
+      for (const row of rows.slice(-MAX_SEEN)) if (Array.isArray(row) && row.length === 2 &&
+          typeof row[0] === "string" && uuid.test(row[0]) && integer(row[1], now + 1, now + MAX_TTL)) seen.set(row[0], row[1]);
+    } catch { /* No storage/crypto support: memory-only deduplication. */ }
+  }
+  function stopAudio() {
+    clearTimeout(speechTimer);
+    for (const node of chimeNodes) { try { node.stop(); } catch {} try { node.disconnect(); } catch {} }
+    chimeNodes = [];
+    // Only speech from this isolated browser-source page.
+    try { if (window.speechSynthesis) window.speechSynthesis.cancel(); } catch {}
+  }
+  function audioAllowed(event) {
+    return !stopped && active?.id === event.id && event.expiresAtMs > Date.now() && !settings.muted && settings.volume > 0;
+  }
+  async function playChime(event) {
+    if (!audioAllowed(event) || settings.sound !== "chime") return;
+    try {
+      const Audio = window.AudioContext || window.webkitAudioContext;
+      if (!Audio) return;
+      audio ||= new Audio();
+      if (audio.state !== "running") {
+        if (resumePending) return;
+        // Never stack pending resumes on browsers requiring a user gesture.
+        resumePending = audio.resume();
+        try { await resumePending; } finally { resumePending = null; }
+      }
+      if (!audio || audio.state !== "running" || !audioAllowed(event) || settings.sound !== "chime") return;
+      // Original short synthesized tones, no downloaded sound or media URL.
+      const start = audio.currentTime + 0.015;
+      [660, 880].forEach((frequency, index) => {
+        const osc = audio.createOscillator(), gain = audio.createGain();
+        const t = start + index * 0.115;
+        osc.type = "sine"; osc.frequency.value = frequency;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(0.10 * settings.volume / 100, t + 0.025);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.105);
+        osc.connect(gain); gain.connect(audio.destination);
+        osc.onended = () => { try { osc.disconnect(); gain.disconnect(); } catch {} };
+        chimeNodes.push(osc);
+        osc.start(t); osc.stop(t + 0.11);
+      });
+    } catch { /* Browser/OBS autoplay or audio unavailable: visual alert still works. */ }
+  }
+  function speak(event, label) {
+    if (!audioAllowed(event) || !settings.tts) return;
+    try {
+      if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+      // Local-only voice, explicitly opt-in. Never use a remote voice or default
+      // fallback; OBS/OS may not supply a Hungarian (or any) local voice.
+      const language = settings.locale.split("-")[0].toLowerCase();
+      const voice = window.speechSynthesis.getVoices().find(v => v.localService === true &&
+        typeof v.lang === "string" && v.lang.toLowerCase().split(/[-_]/)[0] === language);
+      if (!voice) return;
+      const text = [label, event.details?.text, event.details?.amount !== undefined ? String(event.details.amount) : ""].filter(Boolean).join(" ");
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.voice = voice; utterance.lang = voice.lang; utterance.volume = settings.volume / 100;
+      utterance.rate = 1; utterance.pitch = 1;
+      window.speechSynthesis.speak(utterance);
+    } catch { /* Local voice or autoplay unavailable: no remote fallback. */ }
+  }
+  function updateSettings(next) {
+    if (next.muted || next.volume === 0 || next.volume !== settings.volume || next.locale !== settings.locale ||
+        next.sound !== settings.sound || next.tts !== settings.tts) stopAudio();
+    settings = next;
+    document.documentElement.lang = settings.locale.slice(0, 2);
+  }
+  function finish() {
+    clearTimeout(displayTimer); stopAudio();
+    alert.hidden = true; message.textContent = ""; detail.textContent = ""; amount.textContent = "";
+    detail.hidden = true; amount.hidden = true; active = null;
+  }
+  function playNext() {
+    if (stopped || active) return;
+    const now = Date.now();
+    while (queue.length) {
+      const event = queue.shift();
+      if (event.expiresAtMs <= now) continue;
+      active = event;
+      const label = labels[settings.locale][event.kind];
+      alert.dataset.kind = event.kind;
+      message.textContent = label;
+      detail.textContent = event.details?.text ?? "";
+      detail.hidden = !event.details?.text;
+      amount.textContent = event.details?.amount === undefined ? "" : new Intl.NumberFormat(settings.locale).format(event.details.amount);
+      amount.hidden = event.details?.amount === undefined;
+      // All typed display fields use textContent, never markup.
+      alert.hidden = false;
+      if (!settings.muted && settings.volume > 0) {
+        if (settings.sound === "chime") void playChime(event);
+        if (settings.tts) speechTimer = setTimeout(() => speak(event, label), settings.sound === "chime" ? 350 : 0);
+      }
+      displayTimer = setTimeout(() => { finish(); playNext(); }, Math.min(settings.durationMs, event.expiresAtMs - now));
+      return;
+    }
+  }
+  function receive(events) {
+    const now = Date.now();
+    pruneSeen(now);
+    for (let i = queue.length - 1; i >= 0; i--) if (queue[i].expiresAtMs <= now) queue.splice(i, 1);
+    const incoming = events.slice(0, MAX_QUEUE).map(e => normalizeEvent(e, now)).filter(Boolean)
+      .sort((a, b) => a.occurredAtMs - b.occurredAtMs || a.id.localeCompare(b.id));
+    for (const event of incoming) {
+      if (seen.has(event.id)) continue;
+      seen.set(event.id, event.expiresAtMs);
+      // Bound the queue and discard overload rather than later replaying stale
+      // alerts. Never preempt an alert already on screen.
+      if (queue.length < MAX_QUEUE) queue.push(event);
+    }
+    queue.sort((a, b) => a.occurredAtMs - b.occurredAtMs || a.id.localeCompare(b.id));
+    pruneSeen(now); saveSeen(); playNext();
+  }
+  function stop() {
+    stopped = true; clearTimeout(pollTimer); queue.length = 0; finish();
+    if (audio) { try { void audio.close().catch(() => {}); } catch {} audio = null; }
+  }
+  async function poll() {
+    if (stopped) return;
+    let delay = 3000;
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 5000);
+      let result;
+      try {
+        result = await fetch("/api/public/chatbot-overlay", {
+          method: "GET", headers: { Authorization: "Bearer " + token }, cache: "no-store",
+          credentials: "omit", referrerPolicy: "no-referrer", redirect: "error", signal: controller.signal
+        });
+        if (stopped) return;
+        if ([401, 403, 404, 410].includes(result.status)) { stop(); return; }
+        if (result.status === 429) {
+          const retry = Number(result.headers.get("Retry-After"));
+          delay = integer(retry, 1, 120) ? Math.min(120000, Math.max(3000, retry * 1000)) : 10000;
+          failures = 0;
+        } else {
+          if (!result.ok) throw Error("unavailable");
+          const body = await result.json();
+          if (!body || body.ok !== true || !Array.isArray(body.events)) throw Error("invalid");
+          if (stopped) return;
+          updateSettings(normalizeSettings(body.settings));
+          receive(body.events);
+          failures = 0;
+          // 30 reads/minute server allowance, with headroom for reconnect.
+          if (integer(body.pollAfterMs, 1000, 30000)) delay = Math.max(3000, body.pollAfterMs);
+        }
+      } finally { clearTimeout(timeout); }
+    } catch {
+      failures++;
+      delay = Math.min(60000, 3000 * 2 ** Math.min(failures, 5));
+    }
+    if (!stopped) pollTimer = setTimeout(poll, delay);
+  }
+  addEventListener("pagehide", stop, { once: true });
+  void restoreSeen().then(poll);
+})();

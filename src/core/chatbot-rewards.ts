@@ -61,16 +61,35 @@ export async function saveChatbotReward(db:D1Database,s:RewardScope,input:SaveRe
   return blocked(existing||input.expectedRevision!==0?"REWARD_REVISION_CONFLICT":"REWARD_CATALOG_LIMIT_OR_SCOPE");
 }
 
-/**
- * Explicit operator-approved reservation. `redemptionId` is a stable unique
- * request id scoped to the site, not a provider ID; reuse it on a lost HTTP
- * response to read the outcome, never generate a second debit blindly.
- * No provider calls; charge and reserved snapshot are one SQLite transaction.
- */
-export async function reserveChatbotReward(db:D1Database,a:ChatbotPointsAccount,input:ReserveRewardInput):Promise<RewardMutation<ChatbotRewardRedemption>>{
-  if(!account(a)||!input||!rewardId(input.rewardId)||!rewardId(input.redemptionId)||!integer(input.expectedRewardRevision,1,Number.MAX_SAFE_INTEGER)||!ident(input.actorId)||!time(input.nowMs))return blocked("INVALID_REDEMPTION");
-  const now=input.nowMs;
-  const row=await db.prepare(`WITH request(site_id,user_id,reward_id,redemption_id,reward_revision,actor_id,now_ms) AS (VALUES(?,?,?,?,?,?,?))
+/** Public-safe catalog fields only. Availability, balance and cooldown are checked atomically on redemption; no member histories or actor IDs. */
+export type ChatbotPublicReward={reward_id:string;revision:number;title:string;cost:number};
+const PUBLIC_REWARD="reward_id,revision,title,cost";
+export const CHATBOT_VIEWER_FINITE_STOCK_LIMIT=1000;
+const PUBLIC_ELIGIBLE=`enabled=1 AND (starts_at_ms IS NULL OR starts_at_ms<=?) AND (ends_at_ms IS NULL OR ?<ends_at_ms) AND (stock IS NULL OR stock BETWEEN 1 AND ${CHATBOT_VIEWER_FINITE_STOCK_LIMIT})`;
+export async function listChatbotPublicRewards(db:D1Database,s:RewardScope,nowMs:number,limit=5):Promise<ChatbotPublicReward[]|null>{
+  if(!scope(s)||!time(nowMs)||!integer(limit,1,5))return null;
+  return (await db.prepare(`SELECT ${PUBLIC_REWARD} FROM chatbot_reward_catalog WHERE site_id=? AND ${PUBLIC_ELIGIBLE} ORDER BY reward_id LIMIT ?`).bind(s.siteId,nowMs,nowMs,limit).all<ChatbotPublicReward>()).results;
+}
+export async function readChatbotPublicReward(db:D1Database,s:RewardScope,id:string,nowMs:number):Promise<ChatbotPublicReward|null>{
+  if(!scope(s)||!rewardId(id)||!time(nowMs))return null;
+  return db.prepare(`SELECT ${PUBLIC_REWARD} FROM chatbot_reward_catalog WHERE site_id=? AND reward_id=? AND ${PUBLIC_ELIGIBLE}`).bind(s.siteId,id,nowMs,nowMs).first<ChatbotPublicReward>();
+}
+/** An internal receipt/outbox guard for a verified, user-initiated reward. */
+export type ViewerRewardReservationGuard={messageId:string;deliveryId:string;nonce:string;activeRevision:number;workspaceUpdatedAt:number;subscriptionId:string;broadcasterId:string;botId:string;callback:string;commandId:string};
+function validReserve(a:ChatbotPointsAccount,input:ReserveRewardInput):boolean{
+  return account(a)&&!!input&&rewardId(input.rewardId)&&rewardId(input.redemptionId)&&integer(input.expectedRewardRevision,1,Number.MAX_SAFE_INTEGER)&&ident(input.actorId)&&time(input.nowMs);
+}
+function prepareReserve(db:D1Database,a:ChatbotPointsAccount,input:ReserveRewardInput,viewer?:ViewerRewardReservationGuard):D1PreparedStatement{
+  // In the chat path the existing 0045 stock trigger only runs after this
+  // bounded precheck. Unlimited stock does not scan historical redemptions;
+  // finite viewer rewards max 1000, and a sold-out legacy reward is rejected
+  // after at most 1000 covered index entries even if past stock was unlimited.
+  const stock=viewer?`(r.stock IS NULL OR (r.stock BETWEEN 1 AND ${CHATBOT_VIEWER_FINITE_STOCK_LIMIT} AND (SELECT COUNT(*) FROM (SELECT 1 FROM chatbot_reward_redemptions x WHERE x.site_id=r.site_id AND x.reward_id=r.reward_id AND x.status IN ('reserved','review_required','fulfilled') LIMIT ${CHATBOT_VIEWER_FINITE_STOCK_LIMIT}))<r.stock))`:
+    "(r.stock IS NULL OR (SELECT COUNT(*) FROM chatbot_reward_redemptions x WHERE x.site_id=r.site_id AND x.reward_id=r.reward_id AND x.status IN ('reserved','review_required','fulfilled'))<r.stock)";
+  const guard=viewer?`AND c.active_revision=? AND c.updated_at=? AND json_type(c.active_json,'$.viewerRewards.enabled')='true' AND s.subscription_id=? AND s.broadcaster_id=? AND s.bot_id=? AND s.callback=?
+      AND EXISTS(SELECT 1 FROM chatbot_receipts rec WHERE rec.site_id=i.site_id AND rec.message_id=? AND rec.delivery_id=? AND rec.nonce=? AND rec.received_at=i.now_ms)
+      AND EXISTS(SELECT 1 FROM chatbot_outbox o WHERE o.site_id=i.site_id AND o.message_id=? AND o.command_id=? AND o.revision=c.active_revision AND o.user_id=i.user_id AND o.created_at=i.now_ms AND o.status='reserved')`:"";
+  return db.prepare(`WITH request(site_id,user_id,reward_id,redemption_id,reward_revision,actor_id,now_ms) AS (VALUES(?,?,?,?,?,?,?))
     INSERT INTO chatbot_reward_redemptions(site_id,redemption_id,platform,user_id,reward_id,reward_revision,reward_title,reward_description,cost,active_revision,status,status_revision,actor_id,created_at_ms,updated_at_ms)
     SELECT i.site_id,i.redemption_id,'twitch',i.user_id,r.reward_id,r.revision,r.title,r.description,r.cost,c.active_revision,'reserved',1,i.actor_id,i.now_ms,i.now_ms
     FROM request i JOIN chatbot_reward_catalog r ON r.site_id=i.site_id AND r.reward_id=i.reward_id
@@ -80,10 +99,29 @@ export async function reserveChatbotReward(db:D1Database,a:ChatbotPointsAccount,
       AND r.revision=i.reward_revision AND r.enabled=1 AND (r.starts_at_ms IS NULL OR r.starts_at_ms<=i.now_ms) AND (r.ends_at_ms IS NULL OR i.now_ms<r.ends_at_ms)
       AND COALESCE(p.balance,0)>=r.cost AND NOT EXISTS(SELECT 1 FROM chatbot_reward_redemptions x WHERE x.site_id=i.site_id AND x.redemption_id=i.redemption_id)
       AND NOT EXISTS(SELECT 1 FROM chatbot_loyalty_ledger l WHERE l.site_id=i.site_id AND l.platform='twitch' AND l.user_id=i.user_id AND l.source_key='spend:reward:'||i.redemption_id)
-      AND (r.stock IS NULL OR (SELECT COUNT(*) FROM chatbot_reward_redemptions x WHERE x.site_id=r.site_id AND x.reward_id=r.reward_id AND x.status IN ('reserved','review_required','fulfilled'))<r.stock)
+      AND ${stock}
       AND NOT EXISTS(SELECT 1 FROM chatbot_reward_redemptions x WHERE x.site_id=r.site_id AND x.reward_id=r.reward_id AND x.user_id=i.user_id AND x.created_at_ms>i.now_ms-r.cooldown_seconds*1000)
       AND (SELECT COUNT(*) FROM chatbot_reward_redemptions x WHERE x.site_id=i.site_id AND x.created_at_ms>=i.now_ms-i.now_ms%86400000 AND x.created_at_ms<i.now_ms-i.now_ms%86400000+86400000)<${CHATBOT_REWARD_DAILY_LIMIT}
-    RETURNING ${REDEMPTION}`).bind(a.siteId,a.userId,input.rewardId,input.redemptionId,input.expectedRewardRevision,input.actorId,now).first<ChatbotRewardRedemption>();
+      ${guard}
+    RETURNING ${REDEMPTION}`).bind(a.siteId,a.userId,input.rewardId,input.redemptionId,input.expectedRewardRevision,input.actorId,input.nowMs,...(viewer?[viewer.activeRevision,viewer.workspaceUpdatedAt,viewer.subscriptionId,viewer.broadcasterId,viewer.botId,viewer.callback,viewer.messageId,viewer.deliveryId,viewer.nonce,viewer.messageId,viewer.commandId]:[]));
+}
+/** The caller must put this statement in the same D1 batch as the durable receipt and shared outbox reservation. */
+export function prepareChatbotViewerRewardReservation(db:D1Database,a:ChatbotPointsAccount,input:ReserveRewardInput,guard:ViewerRewardReservationGuard):D1PreparedStatement|null{
+  if(!validReserve(a,input)||!guard||!/^viewer-[0-9a-f]{64}$/u.test(input.redemptionId)||input.actorId!==`viewer:${a.userId}`||
+    !ident(guard.messageId)||!ident(guard.deliveryId)||!ident(guard.nonce)||!integer(guard.activeRevision,1,Number.MAX_SAFE_INTEGER)||!time(guard.workspaceUpdatedAt)||!ident(guard.subscriptionId)||
+    typeof guard.broadcasterId!=="string"||!USER_ID.test(guard.broadcasterId)||typeof guard.botId!=="string"||!USER_ID.test(guard.botId)||guard.broadcasterId===guard.botId||a.userId===guard.botId||
+    typeof guard.callback!=="string"||guard.callback.length>2048||!guard.callback.startsWith("https://")||guard.commandId!=="builtin-viewer-reward-redeem")return null;
+  return prepareReserve(db,a,input,guard);
+}
+/**
+ * Explicit operator-approved reservation. `redemptionId` is a stable unique
+ * request id scoped to the site, not a provider ID; reuse it on a lost HTTP
+ * response to read the outcome, never generate a second debit blindly.
+ * No provider calls; charge and reserved snapshot are one SQLite transaction.
+ */
+export async function reserveChatbotReward(db:D1Database,a:ChatbotPointsAccount,input:ReserveRewardInput):Promise<RewardMutation<ChatbotRewardRedemption>>{
+  if(!validReserve(a,input))return blocked("INVALID_REDEMPTION");
+  const row=await prepareReserve(db,a,input).first<ChatbotRewardRedemption>();
   if(row)return success("applied",row);
   const previous=await readRedemption(db,a,input.redemptionId);
   if(previous)return previous.user_id===a.userId&&previous.platform===a.platform&&previous.reward_id===input.rewardId&&previous.reward_revision===input.expectedRewardRevision?success("duplicate",previous):blocked("REDEMPTION_ID_CONFLICT");

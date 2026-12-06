@@ -7,7 +7,7 @@ test("chatbot workspace saves a draft and simulates separately, keeps activation
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:390,height:844}});
  const calls=[];let revision=0,draft={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}};
- const files={"admin-chatbot.html":"text/html","admin-chatbot.js":"text/javascript","admin-chatbot.css":"text/css","admin-chatbot-flow.js":"text/javascript","admin-chatbot-flow.css":"text/css","admin-chatbot-controls.js":"text/javascript","admin-integrations.css":"text/css"};
+ const files={"admin-chatbot.html":"text/html","admin-chatbot.js":"text/javascript","admin-chatbot.css":"text/css","admin-chatbot-flow.js":"text/javascript","admin-chatbot-flow.css":"text/css","admin-chatbot-controls.js":"text/javascript","admin-chatbot-enhancements.js":"text/javascript","admin-chatbot-health.js":"text/javascript","admin-integrations.css":"text/css"};
  await page.route("https://creator.test/**",async route=>{
   const url=new URL(route.request().url()),path=url.pathname,action=path.split("/").at(-1);
   if(path.startsWith("/api/admin/chatbot/")){
@@ -43,7 +43,7 @@ test("moderation edits are draft-only and reward and provider actions require ex
  const page=await browser.newPage({viewport:{width:390,height:844}});
  const calls=[];let reward=null,redemption=null,connected=false;
  const draft={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}};
- const files={"admin-chatbot.html":"text/html","admin-chatbot.js":"text/javascript","admin-chatbot.css":"text/css","admin-chatbot-flow.js":"text/javascript","admin-chatbot-flow.css":"text/css","admin-chatbot-controls.js":"text/javascript","admin-integrations.css":"text/css"};
+ const files={"admin-chatbot.html":"text/html","admin-chatbot.js":"text/javascript","admin-chatbot.css":"text/css","admin-chatbot-flow.js":"text/javascript","admin-chatbot-flow.css":"text/css","admin-chatbot-controls.js":"text/javascript","admin-chatbot-enhancements.js":"text/javascript","admin-chatbot-health.js":"text/javascript","admin-integrations.css":"text/css"};
  await page.route("https://creator.test/**",async route=>{
   const path=new URL(route.request().url()).pathname, action=path.split("/").at(-1);
   if(path.startsWith("/api/admin/chatbot/")){
@@ -76,5 +76,41 @@ test("moderation edits are draft-only and reward and provider actions require ex
  await page.locator("#rewardUser").fill("123");const requestId=await page.locator("#rewardRequestId").inputValue();await page.locator("#rewardReserve").click();await page.waitForFunction(()=>document.querySelector("#rewardHistory")?.textContent.includes("reserved"));assert.equal(calls.find(x=>x.action==="reward-reserve").body.redemptionId,requestId);
  await page.locator("#rewardDecision").selectOption("confirmed_failed");await page.locator("#rewardReason").fill("Nem teljesült");await page.locator("#rewardResolve").click();await page.waitForFunction(()=>document.querySelector("#rewardHistory")?.textContent.includes("refunded"));assert.ok(await page.locator("#rewardResolve").isDisabled());
  assert.equal(calls.some(x=>x.action==="activate"),false);
+ for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
+});
+
+test("viewer rewards stay draft-only, health refresh is manual, and OBS settings and alerts require confirmation",async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:844}});const calls=[];let approve=false;
+ page.on("dialog",d=>approve?d.accept():d.dismiss());
+ const config={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60},viewerRewards:{enabled:false}};
+ const settings={sound:"off",tts:false,muted:false,volume:35,durationMs:5000,locale:"hu-HU"};
+ const files=["admin-chatbot.html","admin-chatbot.js","admin-chatbot.css","admin-chatbot-flow.js","admin-chatbot-flow.css","admin-chatbot-controls.js","admin-chatbot-enhancements.js","admin-chatbot-health.js","admin-integrations.css"];
+ await page.route("https://creator.test/**",async route=>{
+  const path=new URL(route.request().url()).pathname,action=path.split("/").at(-1);
+  if(path.startsWith("/api/admin/chatbot/")){
+   const body=route.request().method()==="POST"?route.request().postDataJSON():null;calls.push({action,body});let data;
+   if(action==="status")data={draftRevision:1,draft:config,activeRevision:null,paused:true,connectionAvailable:false,activationAvailable:false,overlay:{enabled:1,expires_at_ms:Date.now()+60000},metrics:[],timerStates:[]};
+   else if(action==="health"){assert.equal(route.request().method(),"GET");data={source:"stored_site_telemetry",sampledAtMs:Date.now(),readiness:"no_active_config",connection:{chatScopesMissing:["PRIVATE_TOKEN_SHOULD_NOT_RENDER"]}};}
+   else if(action==="overlay-settings")data={settings};
+   else if(action==="overlay-settings-save"){assert.equal(body.confirm,true);data={settings:body.settings};}
+   else if(action==="overlay-test"){assert.equal(body.confirm,true);assert.equal(body.kind,"raid");assert.equal(body.text,"Próba");data={test:true};}
+   else throw Error("Unexpected "+action);
+   return route.fulfill({status:200,json:{ok:true,data}});
+  }
+  const file=path==="/admin/chatbot"?"admin-chatbot.html":path.slice(1);if(!files.includes(file))return route.fulfill({status:404});
+  return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
+ });
+ await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("loyaltyPolicyFields").disabled);
+ assert.ok(await page.locator("#viewerRewardEnabled").isDisabled());assert.deepEqual(calls.map(x=>x.action),["status"]);
+ await page.locator("#loyaltyEnabled").check();await page.locator("#viewerRewardEnabled").check();
+ assert.equal(JSON.parse(await page.locator("#draft").inputValue()).viewerRewards.enabled,true);
+ assert.deepEqual(calls.map(x=>x.action),["status"]);
+ await page.getByRole("button",{name:"Diagnosztika lekérése"}).click();await page.getByText("Helyi pillanatkép:",{exact:false}).waitFor();assert.equal(await page.getByText("PRIVATE_TOKEN_SHOULD_NOT_RENDER").count(),0);
+ await page.locator("#overlaySettingsLoad").click();await page.waitForFunction(()=>!document.getElementById("overlaySettingsFields").disabled);await page.locator("#overlaySound").selectOption("chime");
+ await page.locator("#overlaySettingsSave").click();assert.equal(calls.filter(x=>x.action==="overlay-settings-save").length,0);
+ approve=true;await page.locator("#overlaySettingsSave").click();await page.waitForFunction(()=>document.getElementById("overlaySettingsStatus").textContent.includes("rendben"));assert.equal(calls.find(x=>x.action==="overlay-settings-save").body.settings.sound,"chime");
+ await page.locator("#overlayTestKind").selectOption("raid");await page.locator("#overlayTestText").fill("Próba");await page.locator("#overlayTestDetails").click();await page.waitForFunction(()=>document.getElementById("status").textContent.includes("Tesztjelzés létrejött"));
+ assert.deepEqual(calls.map(x=>x.action),["status","health","overlay-settings","overlay-settings-save","overlay-test"]);
  for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
 });

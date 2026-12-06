@@ -106,7 +106,7 @@ def update(doc, page):
  if not head.xpath('./link[@href="/assets/sanci-v3/community.css"]'):
   etree.SubElement(head,"link",rel="stylesheet",href="/assets/sanci-v3/community.css")
  if page in ("jatekter","nyeremenyjatek"):
-  etree.SubElement(head,"script",type="module",src="/assets/sanci-v3/community-participation.js?v=1")
+  etree.SubElement(head,"script",type="module",src="/assets/sanci-v3/community-participation.js?v=2")
  titles = doc.xpath("//head/title")
  if titles: titles[0].text = PAGES[page] + " | SANCI"
  for node in head.xpath('./meta[@name="description" or @property="og:description"]'):

@@ -47,7 +47,7 @@
   const triggerLabel = kind => (Object.hasOwn(triggers,kind)?triggers[kind]:'Ismeretlen esemény')+(kind==='chat.command'?'':providerTriggers.has(kind)?' · külön EventSub szükséges':' · csak szimuláció');
   const twitchIds = new Set(['user.id','channel.id','event.source_channel_id','event.source_user_id','stream.category_id']);
   const operators = {eq:'Egyenlő',neq:'Nem egyenlő',lt:'Kisebb',lte:'Legfeljebb',gt:'Nagyobb',gte:'Legalább',contains:'Tartalmazza'};
-  const overlayEvents = {custom:'Egyedi',raid:'Raid',follow:'Követés',sub:'Feliratkozás',cheer:'Cheer',reward:'Jutalom',milestone:'Mérföldkő'};
+  const overlayEvents = {custom:'Egyedi',raid:'Raid',follow:'Követés',sub:'Feliratkozás',resub:'Újrafeliratkozás',cheer:'Cheer',online:'Adás indul',offline:'Adás véget ér',reward:'Jutalom',milestone:'Mérföldkő'};
   const targets = {'event.source_channel_id':'Forráscsatorna','event.source_user_id':'Forrásfelhasználó','user.id':'Érintett felhasználó'};
   const requiredReferences = new Set(['chat.command','chat.keyword','timer']);
   const optionalReferences = new Set(['channel.channel_points_custom_reward_redemption.add','community.queue.join','community.giveaway.close']);
@@ -240,7 +240,7 @@
         if(typeof a.text==='string'&&a.text.trimStart().startsWith('/'))reasons.push('A bot nem küldhet perjeles chatparancsot.');
         if(tokens(a.text).some(x=>!available.has(x)))reasons.push('Az üzenet változója a kiválasztott éles eseményből nem érhető el.');
       } else if(a.kind==='overlay.emit'){
-        if(a.overlayId!=='main'||own(a,'text'))reasons.push('Az éles overlay csak a main forrást és szöveg nélküli jelzést támogatja.');
+        if(a.overlayId!=='main'||(a.text?.length??0)>120||tokens(a.text).some(x=>!['event.viewer_count','event.amount'].includes(x)||!available.has(x)))reasons.push('Éles overlay: main forrás, legfeljebb 120 karakter és csak rendelkezésre álló számláló változó.');
       } else reasons.push('A(z) '+(actions[a.kind]??'ismeretlen művelet')+' végrehajtása egyelőre csak szimulációs típus.');
     }
     return [...new Set(reasons)];
@@ -302,8 +302,8 @@
     } else if(a.kind==='overlay.emit'){
       inspector.append(inputField('cb-flow-overlay-id','Overlay azonosító',a.overlayId,set('overlayId'),{maxLength:128}));
       inspector.append(selectField('cb-flow-overlay-event','Jelzés típusa',optionPairs(overlayEvents),a.event,set('event')));
-      inspector.append(inputField('cb-flow-overlay-text','Opcionális szöveg (csak szimuláció)',a.text,value=>mutateNode(nn=>{if(value)nn.action.text=value;else delete nn.action.text;},false),{maxLength:1000}));
-      inspector.append(element('p','cb-flow-hint','Az éles támogatott kombináció: main overlay, szöveg nélkül.'));
+      inspector.append(inputField('cb-flow-overlay-text','Opcionális rövid szöveg',a.text,value=>mutateNode(nn=>{if(value)nn.action.text=value;else delete nn.action.text;},false),{maxLength:120}));
+      inspector.append(element('p','cb-flow-hint','Éles: main overlay, legfeljebb 120 karakter. Csak saját szöveg és az esemény engedélyezett számértékei; chatüzenet vagy felhasználói azonosító nem adható át.'));
     } else if(a.kind==='twitch.shoutout'){
       const variable=own(a.target,'variable');inspector.append(selectField('cb-flow-target-type','Cél típus', [['variable','Eseményváltozó'],['literal','Twitch csatornaazonosító']],variable?'variable':'literal',v=>mutateNode(nn=>{nn.action.target=v==='variable'?{variable:'event.source_channel_id'}:{literal:'100'};})));
       if(variable)inspector.append(selectField('cb-flow-target-variable','Célváltozó',optionPairs(targets),a.target.variable,v=>mutateNode(nn=>{nn.action.target={variable:v};},false)));

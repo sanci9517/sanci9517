@@ -8,9 +8,9 @@ const origin='https://creator.test',site='site-default';
 async function fixture(t){
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
  db.exec(`PRAGMA foreign_keys=ON;CREATE TABLE sites(id TEXT PRIMARY KEY);INSERT INTO sites VALUES('site-default'),('other');CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);INSERT INTO users VALUES('admin','admin@test','Admin','admin',1),('viewer','viewer@test','Viewer','viewer',1);CREATE TABLE sessions(token_hash TEXT,user_id TEXT,expires_at TEXT);CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,status TEXT,scopes_json TEXT,updated_at TEXT);INSERT INTO site_twitch_connections VALUES('owner-connection','site-default','100','owner','connected','[]','2026-01-01');`);
- for(const name of ['0043_chatbot_foundation.sql','0044_chatbot_automation.sql','0045_chatbot_rewards.sql','0046_chatbot_provider_events.sql'])db.exec(readFileSync(new URL('../scripts/pending/'+name,import.meta.url),'utf8'));
+ for(const name of ['0043_chatbot_foundation.sql','0044_chatbot_automation.sql','0045_chatbot_rewards.sql','0046_chatbot_provider_events.sql','0049_chatbot_overlay_alerts.sql','0050_chatbot_chat_inbox.sql'])db.exec(readFileSync(new URL('../scripts/pending/'+name,import.meta.url),'utf8'));
  for(const user of ['admin','viewer'])db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(await hashSessionToken(user),user,'2999-01-01T00:00:00Z');
- const env={TWITCH_CLIENT_ID:'test-client',TWITCH_CLIENT_SECRET:'test-secret',TWITCH_TOKEN_ENCRYPTION_KEY:'test-key',TWITCH_CHATBOT_EVENTSUB_SECRET:'1234567890123456',DB:{prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return stmt.get(...params)??null;},async all(){return {results:stmt.all(...params)};},async run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};},async batch(stmts){db.exec('BEGIN');try{const results=[];for(const stmt of stmts)results.push(await stmt.run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}}}};
+ const env={TWITCH_CLIENT_ID:'test-client',TWITCH_CLIENT_SECRET:'test-secret',TWITCH_TOKEN_ENCRYPTION_KEY:'test-key',TWITCH_CHATBOT_EVENTSUB_SECRET:'1234567890123456',DB:{prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return stmt.get(...params)??null;},async all(){return {results:stmt.all(...params)};},async run(){return {success:true,meta:{changes:Number(stmt.run(...params).changes)}};}};},async batch(stmts){db.exec('BEGIN');try{const results=[];for(const stmt of stmts)results.push(await stmt.run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}}}};
  const call=(action,body,session='admin',opOrigin=origin,siteId=site)=>adminChatbotRoute(new Request(origin+'/api/admin/chatbot/'+action,{method:body===undefined?'GET':'POST',headers:{...(session?{Cookie:`sanci9517_session=${session}`}:{}) ,...(body===undefined?{}:{Origin:opOrigin,'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,siteId,action);
  return {db,env,call};
 }
@@ -29,4 +29,25 @@ test('bot moderation connection is explicitly opt-in; events remain unconfigured
  const events=(await (await call('provider-events-list',{})).json()).data.events;assert.equal(events.length,7);assert.ok(events.every(e=>e.status==='not_subscribed'));assert.equal(events.find(e=>e.type==='channel.follow').scopeAvailable,false);
  assert.equal((await call('provider-events-subscribe',{type:'channel.raid'})).status,400);assert.equal((await call('provider-events-subscribe',{type:'bogus',confirm:true})).status,409);
  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM chatbot_provider_event_subscriptions').get().n,0);
+});
+test('health is read-only and site-admin only; overlay details require explicit confirmation and valid token',async t=>{
+ const {call,db}=await fixture(t);
+ assert.equal((await call('health',undefined,'')).status,401);
+ assert.equal((await call('health',undefined,'viewer')).status,403);
+ assert.equal((await call('health',undefined,'admin',origin,'other')).status,403);
+ const status=await call('health');assert.equal(status.status,200);assert.equal((await status.json()).data.source,'stored_site_telemetry');
+ const settings={sound:'chime',tts:true,muted:false,volume:30,durationMs:5000,locale:'hu-HU'};
+ assert.equal((await call('overlay-settings-save',{confirm:true,settings})).status,409);
+ assert.equal((await call('overlay-settings-save',{settings})).status,400);
+ assert.equal((await call('overlay-create',{confirm:true})).status,200);
+ assert.equal((await call('overlay-settings-save',{confirm:true,settings})).status,200);
+ assert.deepEqual((await (await call('overlay-settings',{})).json()).data.settings,settings);
+ assert.equal((await call('overlay-test',{kind:'raid',text:'Próba'})).status,400);
+ assert.equal((await call('overlay-test',{confirm:true,kind:'raid',text:'x'.repeat(121)})).status,400);
+ assert.equal((await call('overlay-test',{confirm:true,kind:'raid',text:'Próba',amount:42})).status,200);
+ assert.equal(db.prepare('SELECT count(*) n FROM chatbot_overlay_events').get().n,1);
+ assert.equal(db.prepare('SELECT count(*) n FROM chatbot_overlay_event_details').get().n,1);
+ assert.equal(db.prepare('SELECT count(*) n FROM chatbot_outbox').get().n,0);
+ assert.equal((await call('overlay-revoke',{confirm:true})).status,200);
+ assert.equal((await call('overlay-test',{confirm:true,kind:'raid'})).status,409);
 });

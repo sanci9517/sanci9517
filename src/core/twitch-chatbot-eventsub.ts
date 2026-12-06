@@ -235,3 +235,35 @@ export function projectTwitchChatbotEventSub(message: VerifiedTwitchChatbotEvent
     }
   };
 }
+
+// Short-lived recovery projection, not a provider payload/archive. Only a
+// previously signature-validated notification may be sealed. The independent
+// encryption domain is also bound to the tenant, subscription and revision.
+// No ciphertext or decrypted projection is exposed to a public/admin route.
+import {encryptIntegrationToken,decryptIntegrationToken} from "./integration-crypto";
+export type SealedChatbotBinding = TwitchChatbotEventSubBinding & {revision:number;acceptedAtMs:number;expiresAtMs:number};
+function inboxSecret(secret:string,b:SealedChatbotBinding){
+ if(typeof secret!=="string"||secret.length<32||!ID.test(b.siteId)||!ID.test(b.subscriptionId)||!Number.isSafeInteger(b.revision)||b.revision<1||!Number.isSafeInteger(b.acceptedAtMs)||b.expiresAtMs!==b.acceptedAtMs+90_000)invalid();
+ return JSON.stringify(["sanci:chatbot-inbox:v1",secret,b.siteId,b.subscriptionId,b.broadcasterId,b.botId,b.callback,b.revision,b.acceptedAtMs,b.expiresAtMs]);
+}
+export async function sealTwitchChatbotNotification(message:VerifiedTwitchChatbotEventSub,b:SealedChatbotBinding,secret:string){
+ if(message.kind!=="notification"||projectTwitchChatbotEventSub(message,b).kind!=="event")invalid();
+ return encryptIntegrationToken(inboxSecret(secret,b),JSON.stringify(message));
+}
+export async function openTwitchChatbotNotification(sealed:{ciphertext:string;iv:string},b:SealedChatbotBinding,secret:string,now=Date.now()):Promise<VerifiedTwitchChatbotEventSub>{
+ if(!Number.isSafeInteger(now)||now<b.acceptedAtMs||now>=b.expiresAtMs||typeof sealed.ciphertext!=="string"||sealed.ciphertext.length>12_000||typeof sealed.iv!=="string"||sealed.iv.length!==16)invalid();
+ const decoded=record(JSON.parse(await decryptIntegrationToken(inboxSecret(secret,b),sealed.ciphertext,sealed.iv)));
+ if(decoded.kind!=="notification"||decoded.subscriptionId!==b.subscriptionId||decoded.broadcasterId!==b.broadcasterId||decoded.botId!==b.botId||decoded.callback!==b.callback||
+   !Number.isSafeInteger(decoded.occurredAtMs)||Number(decoded.occurredAtMs)>b.acceptedAtMs+MAX_FUTURE_MS||Number(decoded.occurredAtMs)<b.acceptedAtMs-MAX_AGE_MS)invalid();
+ const n=record(decoded.notification);
+ if(!Array.isArray(n.badges)||n.badges.length>64)invalid();
+ const notification=Object.freeze({userId:matched(n.userId,USER_ID),messageId:matched(n.messageId,ID),text:boundedText(n.text,500),
+  badges:Object.freeze(n.badges.map(x=>matched(x,BADGE))),sourceChannelId:n.sourceChannelId===null?null:matched(n.sourceChannelId,USER_ID),
+  displayName:boundedText(n.displayName,128),login:n.login===null?null:matched(n.login,/^[A-Za-z0-9_]{1,25}$/u),
+  ...(n.emoteCount===undefined?{}:{emoteCount:Number.isSafeInteger(n.emoteCount)&&Number(n.emoteCount)>=0&&Number(n.emoteCount)<=500?Number(n.emoteCount):invalid()})});
+ const message:VerifiedTwitchChatbotEventSub=Object.freeze({kind:"notification",deliveryId:matched(decoded.deliveryId,ID),occurredAtMs:Number(decoded.occurredAtMs),
+  subscriptionId:b.subscriptionId,broadcasterId:b.broadcasterId,botId:b.botId,callback:b.callback,notification});
+ trusted.add(message);
+ if(projectTwitchChatbotEventSub(message,b).kind!=="event")invalid();
+ return message;
+}

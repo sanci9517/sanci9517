@@ -1,1 +1,17 @@
-html,body{background:transparent;margin:0;font:700 22px system-ui;color:#fff;overflow:hidden}main{display:flex;align-items:center;gap:18px;padding:24px 32px;width:max-content;max-width:90vw;background:linear-gradient(135deg,#251337eb,#321b60ed);border:2px solid #d6adff;border-radius:20px;box-shadow:0 6px 36px #a963ff66;margin:30px;animation:enter .35s ease-out}main[hidden]{display:none}#mark{font-size:38px}small,strong{display:block}small{font-size:12px;letter-spacing:3px;color:#dac6f5}strong{font-size:26px}@keyframes enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}@media(prefers-reduced-motion:reduce){main{animation:none}}
+html,body{background:transparent;margin:0;font:700 22px system-ui;color:#fff;overflow:hidden}
+main{box-sizing:border-box;display:flex;align-items:center;gap:17px;padding:20px 24px;width:max-content;max-width:calc(100vw - 32px);background:linear-gradient(135deg,#17161bef,#331b24ed);border:2px solid var(--accent,#f38693);border-radius:18px;box-shadow:0 6px 26px #0e090f99;margin:16px;animation:enter .35s ease-out}
+main[hidden],#detail[hidden],#amount[hidden]{display:none}
+main[data-kind="raid"],main[data-kind="cheer"]{--accent:#f6cb78}
+main[data-kind="follow"],main[data-kind="online"]{--accent:#8be7bc}
+main[data-kind="sub"],main[data-kind="resub"]{--accent:#dcb4ff}
+main[data-kind="reward"],main[data-kind="milestone"]{--accent:#95caff}
+#mark{flex:none;color:var(--accent,#f38693);font-size:clamp(24px,6vw,40px)}
+#content{min-width:0;overflow-wrap:anywhere}
+small,strong,#detail,#amount{display:block}
+small{font-size:12px;letter-spacing:3px;color:#dfcfd6}
+strong{font-size:clamp(19px,4.7vw,28px);line-height:1.2}
+#detail,#amount{font-size:clamp(14px,3vw,19px);font-weight:550;margin-top:5px}
+#amount{color:var(--accent,#f38693);font-variant-numeric:tabular-nums}
+@keyframes enter{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:360px){main{gap:10px;padding:14px}}
+@media(prefers-reduced-motion:reduce){main{animation:none}}

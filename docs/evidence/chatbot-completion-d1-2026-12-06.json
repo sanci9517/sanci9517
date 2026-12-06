@@ -1,0 +1,511 @@
+{
+  "date": "2026-12-06",
+  "plan": "INT-011",
+  "status": "OPEN",
+  "baseRemote": "903ef904eb1202ba4c182cd478b019210044beea",
+  "masterBlob": "97faf1b90c5599591a9299e214704f2316316fb1",
+  "documentSha256": "ed1bc45ebf1947e28b1dc5caf487dc0e19825fa55ef118adb1413740dd203857",
+  "migrations": [
+    {
+      "name": "0041_community_participation.sql",
+      "sha256": "2f4f7583e9df7eae4a471a60feeade842952ccb61b7f2d7557b2bf0e62fe397a",
+      "objects": [
+        "community_rounds",
+        "community_rounds_owner",
+        "community_rounds_open",
+        "community_entries",
+        "community_entries_order",
+        "community_draws",
+        "community_draws_audit",
+        "community_chat_receipts",
+        "community_chat_receipts_expiry"
+      ]
+    },
+    {
+      "name": "0047_community_chatbot.sql",
+      "sha256": "48f19e5a5f9f7cec32f547b4f8b5e85306acac862e31d788b18441fea186c997",
+      "objects": [
+        "community_round_options",
+        "community_giveaway_snapshots",
+        "community_giveaway_snapshot_entries",
+        "community_giveaway_draw_audit",
+        "community_giveaway_draw_audit_round",
+        "twitch_eventsub_events_community_stream"
+      ]
+    },
+    {
+      "name": "0049_chatbot_overlay_alerts.sql",
+      "sha256": "5f88f63b0d8baa0731aa21f5164bd22d8849275d3b3f8e5b017b1786ed27ac78",
+      "objects": [
+        "chatbot_overlay_settings",
+        "chatbot_overlay_event_details"
+      ]
+    },
+    {
+      "name": "0050_chatbot_chat_inbox.sql",
+      "sha256": "9ff3789e9eccd81fd77de4d6cd8953e9bf754e0ac576ccd5098df6b21ca852c4",
+      "objects": [
+        "chatbot_chat_inbox",
+        "chatbot_inbox_budget",
+        "chatbot_inbox_recovery",
+        "chatbot_inbox_receipt_expiry"
+      ]
+    }
+  ],
+  "preflight": {
+    "objects": 196,
+    "counts": {
+      "admin_audit_log": 0,
+      "app_settings": 0,
+      "audit_log": 841,
+      "bot_connections": 0,
+      "chatbot_activity": 0,
+      "chatbot_configs": 0,
+      "chatbot_flow_effects": 0,
+      "chatbot_flow_runs": 0,
+      "chatbot_loyalty_balances": 0,
+      "chatbot_loyalty_ledger": 0,
+      "chatbot_moderation_events": 0,
+      "chatbot_outbox": 0,
+      "chatbot_overlay_events": 0,
+      "chatbot_overlay_tokens": 0,
+      "chatbot_provider_event_receipts": 0,
+      "chatbot_provider_event_subscriptions": 0,
+      "chatbot_rate_limits": 0,
+      "chatbot_receipts": 0,
+      "chatbot_reward_catalog": 0,
+      "chatbot_reward_history": 0,
+      "chatbot_reward_redemptions": 0,
+      "chatbot_subscriptions": 0,
+      "chatbot_timer_runs": 0,
+      "chatbot_timer_state": 0,
+      "d1_migrations": 44,
+      "design_tokens": 0,
+      "editor_components": 21,
+      "editor_preferences": 1,
+      "editor_revisions": 490,
+      "form_revisions": 1,
+      "form_submission_rate_limits": 0,
+      "form_submission_uploads": 0,
+      "form_submissions": 0,
+      "forms": 1,
+      "media": 30,
+      "media_asset_tags": 0,
+      "media_collection_assets": 0,
+      "media_collections": 0,
+      "media_folders": 0,
+      "media_retention_requests": 0,
+      "media_tags": 0,
+      "page_slug_redirects": 1,
+      "pages": 27,
+      "schedule_items": 7,
+      "schedule_sync_state": 1,
+      "sessions": 81,
+      "site_domains": 1,
+      "site_memberships": 1,
+      "site_navigation": 1,
+      "site_scoped_settings": 1,
+      "site_settings": 5,
+      "site_twitch_connections": 1,
+      "sites": 1,
+      "social_accounts": 0,
+      "social_provider_connections": 0,
+      "social_provider_oauth_states": 0,
+      "system_page_content": 3,
+      "twitch_bot_oauth_states": 1,
+      "twitch_connections": 1,
+      "twitch_eventsub_events": 0,
+      "twitch_oauth_states": 1,
+      "twitch_oauth_tokens": 0,
+      "users": 1
+    },
+    "ledgerCount": 44
+  },
+  "postflight": {
+    "objects": 217,
+    "counts": {
+      "admin_audit_log": 0,
+      "app_settings": 0,
+      "audit_log": 841,
+      "bot_connections": 0,
+      "chatbot_activity": 0,
+      "chatbot_chat_inbox": 0,
+      "chatbot_configs": 0,
+      "chatbot_flow_effects": 0,
+      "chatbot_flow_runs": 0,
+      "chatbot_loyalty_balances": 0,
+      "chatbot_loyalty_ledger": 0,
+      "chatbot_moderation_events": 0,
+      "chatbot_outbox": 0,
+      "chatbot_overlay_event_details": 0,
+      "chatbot_overlay_events": 0,
+      "chatbot_overlay_settings": 0,
+      "chatbot_overlay_tokens": 0,
+      "chatbot_provider_event_receipts": 0,
+      "chatbot_provider_event_subscriptions": 0,
+      "chatbot_rate_limits": 0,
+      "chatbot_receipts": 0,
+      "chatbot_reward_catalog": 0,
+      "chatbot_reward_history": 0,
+      "chatbot_reward_redemptions": 0,
+      "chatbot_subscriptions": 0,
+      "chatbot_timer_runs": 0,
+      "chatbot_timer_state": 0,
+      "community_chat_receipts": 0,
+      "community_draws": 0,
+      "community_entries": 0,
+      "community_giveaway_draw_audit": 0,
+      "community_giveaway_snapshot_entries": 0,
+      "community_giveaway_snapshots": 0,
+      "community_round_options": 0,
+      "community_rounds": 0,
+      "d1_migrations": 44,
+      "design_tokens": 0,
+      "editor_components": 21,
+      "editor_preferences": 1,
+      "editor_revisions": 490,
+      "form_revisions": 1,
+      "form_submission_rate_limits": 0,
+      "form_submission_uploads": 0,
+      "form_submissions": 0,
+      "forms": 1,
+      "media": 30,
+      "media_asset_tags": 0,
+      "media_collection_assets": 0,
+      "media_collections": 0,
+      "media_folders": 0,
+      "media_retention_requests": 0,
+      "media_tags": 0,
+      "page_slug_redirects": 1,
+      "pages": 27,
+      "schedule_items": 7,
+      "schedule_sync_state": 1,
+      "sessions": 81,
+      "site_domains": 1,
+      "site_memberships": 1,
+      "site_navigation": 1,
+      "site_scoped_settings": 1,
+      "site_settings": 5,
+      "site_twitch_connections": 1,
+      "sites": 1,
+      "social_accounts": 0,
+      "social_provider_connections": 0,
+      "social_provider_oauth_states": 0,
+      "system_page_content": 3,
+      "twitch_bot_oauth_states": 1,
+      "twitch_connections": 1,
+      "twitch_eventsub_events": 0,
+      "twitch_oauth_states": 1,
+      "twitch_oauth_tokens": 0,
+      "users": 1
+    },
+    "allPreviousSchemaExact": true,
+    "allPreviousCountsUnchanged": true,
+    "orphanChecks": [
+      {
+        "round_orphan": 0,
+        "entry_orphan": 0,
+        "options_orphan": 0,
+        "inbox_orphan": 0,
+        "overlay_settings_orphan": 0,
+        "overlay_detail_orphan": 0
+      }
+    ],
+    "emptyNewTables": true,
+    "ledgerCount": 48,
+    "additions": [
+      {
+        "id": 45,
+        "name": "0041_community_participation.sql",
+        "applied_at": "2026-12-06 09:35:23"
+      },
+      {
+        "id": 46,
+        "name": "0047_community_chatbot.sql",
+        "applied_at": "2026-12-06 09:35:23"
+      },
+      {
+        "id": 47,
+        "name": "0049_chatbot_overlay_alerts.sql",
+        "applied_at": "2026-12-06 09:35:24"
+      },
+      {
+        "id": 48,
+        "name": "0050_chatbot_chat_inbox.sql",
+        "applied_at": "2026-12-06 09:35:24"
+      }
+    ]
+  },
+  "ddl": [
+    {
+      "name": "0041_community_participation.sql",
+      "object": "community_rounds",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 1,
+      "rowsWritten": 3
+    },
+    {
+      "name": "0041_community_participation.sql",
+      "object": "community_rounds_owner",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 2,
+      "rowsWritten": 1
+    },
+    {
+      "name": "0041_community_participation.sql",
+      "object": "community_rounds_open",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 2,
+      "rowsWritten": 1
+    },
+    {
+      "name": "0041_community_participation.sql",
+      "object": "community_entries",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 1,
+      "rowsWritten": 3
+    },
+    {
+      "name": "0041_community_participation.sql",
+      "object": "community_entries_order",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 2,
+      "rowsWritten": 1
+    },
+    {
+      "name": "0041_community_participation.sql",
+      "object": "community_draws",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 1,
+      "rowsWritten": 4
+    },
+    {
+      "name": "0041_community_participation.sql",
+      "object": "community_draws_audit",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 2,
+      "rowsWritten": 1
+    },
+    {
+      "name": "0041_community_participation.sql",
+      "object": "community_chat_receipts",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 1,
+      "rowsWritten": 3
+    },
+    {
+      "name": "0041_community_participation.sql",
+      "object": "community_chat_receipts_expiry",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 2,
+      "rowsWritten": 1
+    },
+    {
+      "name": "0047_community_chatbot.sql",
+      "object": "community_round_options",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 1,
+      "rowsWritten": 3
+    },
+    {
+      "name": "0047_community_chatbot.sql",
+      "object": "community_giveaway_snapshots",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 1,
+      "rowsWritten": 4
+    },
+    {
+      "name": "0047_community_chatbot.sql",
+      "object": "community_giveaway_snapshot_entries",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 1,
+      "rowsWritten": 3
+    },
+    {
+      "name": "0047_community_chatbot.sql",
+      "object": "community_giveaway_draw_audit",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 1,
+      "rowsWritten": 4
+    },
+    {
+      "name": "0047_community_chatbot.sql",
+      "object": "community_giveaway_draw_audit_round",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 2,
+      "rowsWritten": 1
+    },
+    {
+      "name": "0047_community_chatbot.sql",
+      "object": "twitch_eventsub_events_community_stream",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 2,
+      "rowsWritten": 1
+    },
+    {
+      "name": "0049_chatbot_overlay_alerts.sql",
+      "object": "chatbot_overlay_settings",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 1,
+      "rowsWritten": 3
+    },
+    {
+      "name": "0049_chatbot_overlay_alerts.sql",
+      "object": "chatbot_overlay_event_details",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 1,
+      "rowsWritten": 3
+    },
+    {
+      "name": "0050_chatbot_chat_inbox.sql",
+      "object": "chatbot_chat_inbox",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 1,
+      "rowsWritten": 4
+    },
+    {
+      "name": "0050_chatbot_chat_inbox.sql",
+      "object": "chatbot_inbox_budget",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 2,
+      "rowsWritten": 1
+    },
+    {
+      "name": "0050_chatbot_chat_inbox.sql",
+      "object": "chatbot_inbox_recovery",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 2,
+      "rowsWritten": 1
+    },
+    {
+      "name": "0050_chatbot_chat_inbox.sql",
+      "object": "chatbot_inbox_receipt_expiry",
+      "success": true,
+      "changes": 0,
+      "rowsRead": 2,
+      "rowsWritten": 1
+    }
+  ],
+  "localReplay": "PASS x2, integrity_check ok, foreign_key_check empty on schema copy",
+  "remoteIntegrity": "Verified exact prior schema, row counts and orphan checks; full PRAGMA integrity_check not claimed",
+  "usage": {
+    "d1AnalyticsAdaptiveGroups": [
+      {
+        "sum": {
+          "rowsRead": 21177,
+          "rowsWritten": 211
+        }
+      }
+    ],
+    "d1StorageAdaptiveGroups": [
+      {
+        "dimensions": {
+          "databaseId": "9c0961f8-2352-4f8f-9131-d20cb4f92ab3"
+        },
+        "max": {
+          "databaseSizeBytes": 3133440
+        }
+      },
+      {
+        "dimensions": {
+          "databaseId": "5a4a5e96-fdad-421a-a33c-143daaf33e98"
+        },
+        "max": {
+          "databaseSizeBytes": 9003008
+        }
+      },
+      {
+        "dimensions": {
+          "databaseId": "10e15d26-4f28-4f6a-b8a6-8dc043095e48"
+        },
+        "max": {
+          "databaseSizeBytes": 1839104
+        }
+      }
+    ],
+    "workersInvocationsAdaptive": [
+      {
+        "sum": {
+          "errors": 0,
+          "requests": 440,
+          "subrequests": 349
+        }
+      }
+    ]
+  },
+  "quotaSource": "https://developers.cloudflare.com/d1/platform/pricing/",
+  "quotaLimits": {
+    "readsPerDay": 5000000,
+    "writesPerDay": 100000,
+    "storageBytes": 5000000000
+  },
+  "cost": "No new billable services or upgrades; bounded DDL within observed included quotas",
+  "tests": {
+    "chatbotAndCommunity": "195 pass",
+    "chromium": "12 pass",
+    "editor": "517 pass",
+    "schedule": "PASS",
+    "forms": "88 pass",
+    "integrations": "272+2 pass",
+    "web013": "101 pass",
+    "d1Ledger": "11 pass",
+    "planContract": "17 pass",
+    "typecheck": "PASS",
+    "dryRun": "PASS"
+  },
+  "limitations": [
+    "No live bot OAuth or actual provider delivery",
+    "Actual OBS CEF and local Hungarian voice unverified",
+    "Existing unrelated sanci-community-edition homepage assertion fails in baseline; changed program-page assertion passes",
+    "Only Twitch chat/selected event triggers and chat/overlay flow actions supported",
+    "Full chatbot and Twitch capability inventory remains OPEN. Redesign deferred until functional completion."
+  ],
+  "uxReferences": [
+    {
+      "url": "https://docs.nightbot.tv/control-panel/timers",
+      "principle": "compact timer list, activity condition, fast editing"
+    },
+    {
+      "url": "https://support.streamelements.com/hc/en-us/articles/10474723554962-StreamElements-Dashboard-Overview",
+      "principle": "activity overview, connection diagnostics, quick stream settings"
+    },
+    {
+      "url": "https://docs.streamer.bot/faq/assign-action",
+      "principle": "trigger-to-action editing model"
+    },
+    {
+      "url": "https://mixitup.bot/docs/events",
+      "principle": "group event and action categories"
+    }
+  ],
+  "futureOriginalDesign": [
+    "Overview + honest health",
+    "Stream management / native Twitch",
+    "Chat commands and timers",
+    "Native Twitch moderation / separate bot rules",
+    "Events and automations",
+    "Community & rewards: native vs virtual",
+    "OBS and alerts",
+    "Connections and settings"
+  ]
+}

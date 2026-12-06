@@ -1,10 +1,12 @@
 const $=id=>document.getElementById(id);
 const ui=Object.fromEntries(['kind','mode','feedback','round-info','rules','actions','create','entry-info','entries',
- 'result-info','draws','rehearsal','slot','join','leave'].map(k=>[k,$(k)]));
+ 'result-info','draws','rehearsal','slot','probe-role','capacity-control','join','leave'].map(k=>[k,$(k)]));
 const errorText={
  COMMUNITY_DISABLED:'A Közösség kezelője nincs bekapcsolva.',
  COMMUNITY_LIVE_LOCKED:'Az éles jelentkezés még zárolva van.',
  COMMUNITY_RULES_OR_DEADLINE_INVALID:'A cím, a szabály vagy a határidő hiányzik vagy nem érvényes.',
+ COMMUNITY_OPTIONS_INVALID:'A férőhely vagy szerepkör nem érvényes.',
+ COMMUNITY_NEXT_EXPECTATION_INVALID:'Frissítsd a sorrendet, majd próbáld újra.',
  COMMUNITY_ROUND_OPEN:'Előbb zárd le a már nyitott jelentkezést.',
  COMMUNITY_CANNOT_OPEN:'Ezt a programot már nem lehet megnyitni.',
  COMMUNITY_CANNOT_CLOSE:'Ez a jelentkezés már nincs nyitva.',
@@ -18,38 +20,57 @@ const info=(message='')=>{if(ui.feedback.textContent!==message)ui.feedback.textC
 const endpoint=()=>'/api/admin/community-participation?'+new URLSearchParams({kind:ui.kind.value,mode:ui.mode.value});
 const rehearsal=()=>ui.mode.value==='test';
 const game=()=>ui.kind.value==='game';
+const roleNames={all:'Minden néző',subscriber:'Feliratkozó',vip:'VIP',moderator:'Moderátor'};
 function item(text){const li=document.createElement('li');li.textContent=text;return li}
 function format(ms){return new Intl.DateTimeFormat('hu-HU',{dateStyle:'medium',timeStyle:'short'}).format(ms)}
 function button(text,action,available=true){
  const b=document.createElement('button');b.type='button';b.textContent=text;b.disabled=!available;
- b.onclick=()=>mutate({action,roundId:state?.round?.id,...(action==='draw'?{expectedDraws:state?.draws?.length??0}:
-  action==='publish'?{expectedDrawId:state?.draws?.[0]?.id}: {})});return b;
+ // Capture the rendered expectation, not a later polling response.
+ const next=state?.entries?.find(e=>e.status==='waiting');
+ const payload={action,roundId:state?.round?.id,...(action==='draw'?{expectedDraws:state?.draws?.length??0}:
+  action==='publish'?{expectedDrawId:state?.draws?.[0]?.id}:action==='next'?{expectedNextLogin:next?.login,expectedNextJoinedAt:next?.joined_at}:{})};
+ b.onclick=()=>{
+  if(action==='reopen'){
+   if(!rehearsal()&&!confirm('Újranyitod ezt a kört 6 órára az eddigi sorrend megtartásával?'))return;
+   return mutate({...payload,confirmed:true});
+  }
+  return mutate(payload);
+ };return b;
 }
 function render(){
- const {round=null,entries=[],draws=[],providerReady=false,canActivate=false}=state??{};
- const key=JSON.stringify([endpoint(),round?.id,round?.status,round?.deadline_at!==null&&round?.deadline_at<=Date.now(),entries,draws,providerReady,canActivate]);
+ const {round=null,entries=[],draws=[],providerReady=false,canActivate=false,queue=null,options=null,snapshot=null,streamState=null}=state??{};
+ const key=JSON.stringify([endpoint(),round?.id,round?.status,round?.deadline_at!==null&&round?.deadline_at<=Date.now(),entries,draws,providerReady,canActivate,queue,options,snapshot,streamState]);
  if(key===uiState)return;uiState=key;
  const expired=!!round?.deadline_at&&round.deadline_at<=Date.now(), active=round?.status==='open'&&!expired;
  const waiting=entries.filter(e=>e.status==='waiting').length;
  ui['round-info'].textContent=round?round.title+' · '+(active?'Nyitva':round.status==='draft'?'Vázlat':'Lezárva')+
-  (round.deadline_at?' · Határidő: '+format(round.deadline_at):''):'Még nincs program ebben a módban.';
- ui.rules.textContent=round?.rules??'';
- ui['entry-info'].textContent=game()?waiting+' várakozó.':waiting+' érvényes nevezés.';
- ui.entries.replaceChildren(...entries.map(e=>item(e.login+({waiting:' · aktív',called:' · behívva',left:' · visszalépett'}[e.status]??''))));
- ui.draws.replaceChildren(...draws.map(d=>item(d.login+' · '+format(d.drawn_at)+(d.published_at?' · kint az oldalon':' · csak az adminban'))));
- ui['result-info'].textContent=game()?'A következő behívható néző mindig a legrégebb óta váró.':
- 'Minden húzás megmarad. Az újrasorsolás nem törli a nevezőket, és már kihúzott nézőt nem választ újra.';
+  (round.deadline_at?' · Határidő: '+format(round.deadline_at):'')+(active&&game()&&!rehearsal()?streamState==='offline'?' · Offline adás: az új jelentkezés szünetel.':streamState==='unknown'?' · Az adás állapota nem igazolt; a megnyitott kör fogad jelentkezést.':'':''):'Még nincs program ebben a módban.';
+ ui.rules.textContent=round?(round.rules?round.rules+' · ':'')+'Jogosult: '+(roleNames[options?.required_role]??roleNames.all):'';
+ ui['entry-info'].textContent=game()?queue?queue.seatedCount+' / '+queue.capacity+' várakozási férőhely betöltve · '+queue.waitlistCount+' várólistás · '+queue.availableSlots+' szabad hely.':waiting+' várakozó.':(snapshot?.eligible_count??waiting)+' érvényes nevezés.';
+ ui.entries.replaceChildren(...entries.map(e=>item(e.login+(e.status==='waiting'&&game()&&e.queuePosition?' · '+e.queuePosition+'. · '+(e.placement==='waitlist'?'várólista':'férőhely'):({waiting:' · aktív',called:' · behívva',left:' · visszalépett'}[e.status]??'')))));
+ ui.draws.replaceChildren(...draws.map(d=>{
+  const li=item(d.login+' · '+format(d.drawn_at)+(d.published_at?' · kint az oldalon':' · csak az adminban'));
+  if(d.algorithm){const audit=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre');
+   summary.textContent='Sorsolási audit';pre.textContent=JSON.stringify({algorithm:d.algorithm,drawNumber:d.draw_number,seed:d.seed,
+    snapshotDigest:d.snapshot_digest,candidateDigest:d.candidate_digest,candidateCount:d.candidate_count,selectedIndex:d.selected_index},null,2);
+   pre.style.whiteSpace='pre-wrap';pre.style.overflowWrap='anywhere';audit.append(summary,pre);li.append(audit);}
+  return li;
+ }));
+ ui['result-info'].textContent=game()?'A legrégebb óta váró nézőt hívjuk be; a megüresedett helyet a következő várólistás automatikusan átveszi.':
+ 'A lezárt nevezőlista rögzített. Minden húzás megmarad, ellenőrizhető auditot kap, és egy már kihúzott nézőt nem választ újra.';
  ui.actions.replaceChildren();
  if(round){
   if(round.status==='draft')ui.actions.append(button('Jelentkezés megnyitása','open',canActivate&&!expired));
   if(round.status==='open')ui.actions.append(button('Jelentkezés lezárása','close'));
+  if(game()&&round.opened_at&&(round.status==='closed'||expired))ui.actions.append(button('Kör újranyitása (6 óra)','reopen',canActivate));
   if(game()&&round.opened_at)ui.actions.append(button('Következő behívása','next',waiting>0));
   if(!game()&&(round.status==='closed'||(round.status==='open'&&expired))){
-   ui.actions.append(button(draws.length?'Újrasorsolás':'Sorsolás','draw',waiting>draws.length));
+   ui.actions.append(button(draws.length?'Újrasorsolás':'Sorsolás','draw',(snapshot?.eligible_count??waiting)>draws.length));
    if(!rehearsal()&&draws.length&&!draws[0].published_at)ui.actions.append(button('Eredmény közzététele','publish',canActivate));
   }
  }
  ui.create.hidden=!state||active;
+ ui['capacity-control'].hidden=!game();ui.create.elements.capacity.disabled=!game();
  if(!ui.create.hidden){
   ui.create.elements.rules.required=!game();ui.create.elements.deadline.required=!game();
  }
@@ -82,11 +103,11 @@ async function mutate(payload){
 ui.create.addEventListener('submit',async e=>{
  e.preventDefault();const fd=new FormData(ui.create),d=String(fd.get('deadline')??'');
  let deadline=null;if(d){const ms=Date.parse(d);if(!Number.isFinite(ms)){info('Érvénytelen határidő.');return}deadline=new Date(ms).toISOString()}
- if(await mutate({action:'create',title:fd.get('title'),rules:fd.get('rules'),deadline}))ui.create.reset();
+ if(await mutate({action:'create',title:fd.get('title'),rules:fd.get('rules'),deadline,requiredRole:fd.get('requiredRole'),...(game()?{capacity:Number(fd.get('capacity'))}:{})}))ui.create.reset();
 });
 for(const join of [true,false]){
  (join?ui.join:ui.leave).onclick=()=>mutate({action:'rehearse',roundId:state?.round?.id,slot:Number(ui.slot.value),
-  command:game()?(join?'!kor':'!kilep'):(join?'!nyeremeny':'!visszavon')});
+  role:ui['probe-role'].value,command:game()?(join?'!kor':'!kilep'):(join?'!nyeremeny':'!visszavon')});
 }
 function poll(){clearTimeout(pollTimer);pollTimer=setTimeout(async()=>{if(!document.hidden&&!pending)await load();poll()},15000)}
 function select(){generation++;state=null;uiState='';info('Betöltés…');render();void load(true);poll()}

@@ -55,3 +55,10 @@ test("points command reserves its spend in the same SQL transaction and never do
  assert.equal(await handleChatbotCommand(env,evt,"delivery-points-dup",sub),undefined);
  assert.equal(db.prepare("SELECT count(*) n FROM chatbot_loyalty_ledger WHERE kind='spend'").get().n,1);
 });
+test("viewer commands require enabled virtual points and cannot shadow reserved aliases",()=>{
+ const loyalty={enabled:true,award:1,dailyCap:50,minIntervalSeconds:60},viewerRewards={enabled:true};
+ assert.equal(compileDraft({...draft,viewerRewards},identity,1).ok,false);
+ assert.equal(compileDraft({...draft,loyalty,viewerRewards},identity,1).ok,true);
+ assert.equal(compileDraft({...draft,loyalty,viewerRewards,commands:[{...draft.commands[0],trigger:"pont"}]},identity,1).ok,false);
+ assert.equal(compileDraft({...draft,loyalty,viewerRewards:{enabled:true,unknown:true}},identity,1).ok,false);
+});

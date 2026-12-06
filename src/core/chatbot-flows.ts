@@ -45,7 +45,7 @@ export type FlowAction =
   | { kind: "twitch.shoutout"; target: Target }
   | { kind: "counter.increment"; counterId: string; delta: number }
   | { kind: "loyalty.credit"; delta: number }
-  | { kind: "overlay.emit"; overlayId: string; event: "raid" | "follow" | "sub" | "cheer" | "reward" | "milestone" | "custom"; text?: string }
+  | { kind: "overlay.emit"; overlayId: string; event: "raid" | "follow" | "sub" | "resub" | "cheer" | "online" | "offline" | "reward" | "milestone" | "custom"; text?: string }
   | { kind: "admin.notify"; text: string }
   | { kind: "community.join"; queueId: string };
 
@@ -174,7 +174,7 @@ function validAction(value: unknown): value is FlowAction {
     case "loyalty.credit": return exact(value, ["kind", "delta"]) && int(value.delta, 1, 1000);
     case "overlay.emit":
       return exact(value, ["kind", "overlayId", "event"], ["text"]) && identifier(value.overlayId) &&
-        typeof value.event === "string" && ["raid", "follow", "sub", "cheer", "reward", "milestone", "custom"].includes(value.event) &&
+        typeof value.event === "string" && ["raid", "follow", "sub", "resub", "cheer", "online", "offline", "reward", "milestone", "custom"].includes(value.event) &&
         (!has(value, "text") || template(value.text));
     case "community.join": return exact(value, ["kind", "queueId"]) && identifier(value.queueId);
     default: return false;

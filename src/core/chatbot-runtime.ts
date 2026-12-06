@@ -26,9 +26,9 @@ export async function broadcasterGrant(env:Env,siteId:string,broadcasterId:strin
 }
 // Receipts and send reservations are atomic, with rolling minute/day budgets.
 // No chat text or access token is persisted. An ambiguous send is never retried.
-export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent,deliveryId:string,sub:SubscriptionRow){
+export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent,deliveryId:string,sub:SubscriptionRow,expectedRevision?:number){
  const row=await readWorkspace(env,evt.siteId);
- if(!row||row.paused||!row.active_json||!row.active_revision||sub.status!=="enabled")return;
+ if(!row||row.paused||!row.active_json||!row.active_revision||sub.status!=="enabled"||(expectedRevision!==undefined&&row.active_revision!==expectedRevision))return;
  const compiled=compileDraft(JSON.parse(row.active_json),{siteId:evt.siteId,channelId:sub.broadcaster_id,botUserId:sub.bot_id},row.active_revision);
  if(!compiled.ok)return;
  const parsed=parseChatbotCommand(evt.text,compiled.commands.prefix);if(!parsed)return;
@@ -90,8 +90,8 @@ export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent
  }
  };
 }
-export async function awardVerifiedActivity(env:Env,evt:TwitchChatbotInboundEvent,sub:SubscriptionRow){
- const row=await readWorkspace(env,evt.siteId);if(!row||row.paused||!row.active_revision||!row.active_json||sub.status!=="enabled")return;
+export async function awardVerifiedActivity(env:Env,evt:TwitchChatbotInboundEvent,sub:SubscriptionRow,expectedRevision?:number){
+ const row=await readWorkspace(env,evt.siteId);if(!row||row.paused||!row.active_revision||!row.active_json||sub.status!=="enabled"||(expectedRevision!==undefined&&row.active_revision!==expectedRevision))return;
  const compiled=compileDraft(JSON.parse(row.active_json),{siteId:evt.siteId,channelId:sub.broadcaster_id,botUserId:sub.bot_id},row.active_revision);
  if(!compiled.ok||!compiled.draft.loyalty.enabled)return;
  await awardChatbotActivity(env.DB,{siteId:evt.siteId,platform:"twitch",channelId:sub.broadcaster_id,botUserId:sub.bot_id,activeRevision:row.active_revision,automationUserIds:compiled.commands.automationUserIds},compiled.draft.loyalty,evt,Date.now());

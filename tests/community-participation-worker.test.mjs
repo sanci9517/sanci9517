@@ -30,7 +30,7 @@ test('real Worker and D1: two rehearsal workflows, public isolation and guarded 
  INSERT INTO users VALUES('qa','browser-test@example.invalid','QA','admin',1);
  INSERT INTO site_memberships VALUES('qa','site-default','admin','active');
  INSERT INTO sessions VALUES('qa','${hash}','${new Date(Date.now()+3600000).toISOString()}');
- `+(await readFile(new URL('../scripts/pending/0041_community_participation.sql',import.meta.url),'utf8'));
+ `+(await readFile(new URL('../scripts/pending/0041_community_participation.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../scripts/pending/0042_twitch_eventsub_delivery_log.sql',import.meta.url),'utf8'))+'\n'+(await readFile(new URL('../scripts/pending/0047_community_chatbot.sql',import.meta.url),'utf8'));
  for(const piece of seed.replace(/^\s*--[^\n]*$/gm,'').split(';')){
   const statement=piece.trim();if(statement)await db.prepare(statement).run();
  }
@@ -52,11 +52,17 @@ test('real Worker and D1: two rehearsal workflows, public isolation and guarded 
   const parsed=await response.json();assert.equal(response.status,200,JSON.stringify(parsed));return parsed.data;
  };
  assert.equal((await hit(game,{action:'create',title:'Külső'}, {cross:true})).status,403);
- const g=await action(game,{action:'create',title:'Próbakör'});
+ const g=await action(game,{action:'create',title:'Próbakör',capacity:1});
  await action(game,{action:'open',roundId:g.id});
  for(const slot of [1,1,2])await action(game,{action:'rehearse',command:'!kor',roundId:g.id,slot});
- assert.equal((await action(game,{action:'next',roundId:g.id})).login,'proba_1');
- assert.equal((await action(game,{action:'next',roundId:g.id})).login,'proba_2');
+ let queue=(await (await hit(game)).json()).data;
+ assert.deepEqual(queue.queue,{capacity:1,seatedCount:1,waitlistCount:1,availableSlots:0});
+ const first={action:'next',roundId:g.id,expectedNextLogin:queue.entries[0].login,expectedNextJoinedAt:queue.entries[0].joined_at};
+ assert.equal((await action(game,first)).login,'proba_1');
+ assert.equal((await hit(game,first)).status,409);
+ queue=(await (await hit(game)).json()).data;
+ const next=queue.entries.find(e=>e.status==='waiting');
+ assert.equal((await action(game,{action:'next',roundId:g.id,expectedNextLogin:next.login,expectedNextJoinedAt:next.joined_at})).login,'proba_2');
  await action(game,{action:'close',roundId:g.id});
  assert.equal((await (await hit(pub('game'),undefined,{authenticated:false})).json()).data,null);
 

@@ -60,6 +60,11 @@
     "sha256": "27da07eaa7850575b466d928ca1ab90328e2cb33d441128f71a1f366981be011"
   },
   {
+    "name": "0041_community_participation.sql",
+    "path": "scripts/pending/0041_community_participation.sql",
+    "sha256": "2f4f7583e9df7eae4a471a60feeade842952ccb61b7f2d7557b2bf0e62fe397a"
+  },
+  {
     "name": "0042_twitch_eventsub_delivery_log.sql",
     "path": "scripts/pending/0042_twitch_eventsub_delivery_log.sql",
     "sha256": "d4695e09a366aa7b955fb608a16c984eddf7d0059743696fd87b9c502aee6578"
@@ -83,5 +88,20 @@
     "name": "0046_chatbot_provider_events.sql",
     "path": "scripts/pending/0046_chatbot_provider_events.sql",
     "sha256": "8b25ecdb7edc3a9a32309ab04cf1ff0b0d4956bbedd8f463fcf205a300a397d0"
+  },
+  {
+    "name": "0047_community_chatbot.sql",
+    "path": "scripts/pending/0047_community_chatbot.sql",
+    "sha256": "48f19e5a5f9f7cec32f547b4f8b5e85306acac862e31d788b18441fea186c997"
+  },
+  {
+    "name": "0049_chatbot_overlay_alerts.sql",
+    "path": "scripts/pending/0049_chatbot_overlay_alerts.sql",
+    "sha256": "5f88f63b0d8baa0731aa21f5164bd22d8849275d3b3f8e5b017b1786ed27ac78"
+  },
+  {
+    "name": "0050_chatbot_chat_inbox.sql",
+    "path": "scripts/pending/0050_chatbot_chat_inbox.sql",
+    "sha256": "9ff3789e9eccd81fd77de4d6cd8953e9bf754e0ac576ccd5098df6b21ca852c4"
   }
 ]

@@ -27,13 +27,18 @@ if(root){
    managed=true;
    const game=kind==='game';
    const label=data.state==='open'?(game?'Nyitva a jelentkezés':'Nyitva a nevezés'):
-    data.state==='paused'?'A chatjelentkezés szünetel':game?'Lezárva a jelentkezés':'Lezárva a nevezés';
+    data.state==='paused'?(data.streamState==='offline'?'Az adás offline: a jelentkezés szünetel':'A chatjelentkezés szünetel'):game?'Lezárva a jelentkezés':'Lezárva a nevezés';
    text(state,label);
    text(fallback,data.state==='open'?
     (game?'A Twitch-chatben írd be: !kor. Visszalépés: !kilep.':'A Twitch-chatben írd be: !nyeremeny. Visszalépés: !visszavon.'):
     'Új jelentkezést most nem fogadunk.');
    const dt=Number.isSafeInteger(data.deadline)?new Intl.DateTimeFormat('hu-HU',{dateStyle:'medium',timeStyle:'short',timeZone:'Europe/Budapest'}).format(data.deadline):null;
-   const lines=[data.title,game?data.count+' várakozó':data.count+' érvényes nevezés'];
+   const boundedQueue=game&&[data.capacity,data.seatedCount,data.waitlistCount,data.availableSlots].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=500)&&data.capacity>0;
+   const lines=[data.title,boundedQueue?data.seatedCount+' / '+data.capacity+' várakozási hely · '+data.waitlistCount+' várólistás · '+data.availableSlots+' szabad hely':
+    game?data.count+' várakozó':data.count+' érvényes nevezés'];
+   const roles={subscriber:'Feliratkozó',vip:'VIP',moderator:'Moderátor'};
+   if(Object.hasOwn(roles,data.requiredRole))lines.push('Részvételi feltétel: '+roles[data.requiredRole]);
+   if(game&&data.state==='open'&&data.streamState==='unknown')lines.push('A kör nyitva van; az adás állapota még nem igazolt.');
    if(dt)lines.push('Határidő: '+dt+' (magyar idő)');
    if(data.rules)lines.push(data.rules);
    if(!game&&typeof data.winner==='string'&&/^\w{1,25}$/.test(data.winner))lines.push('Nyertes: '+data.winner);

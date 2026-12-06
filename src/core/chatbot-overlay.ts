@@ -1,7 +1,7 @@
-// CB-08: minimal, read-only browser-source contract. An OBS page can keep the
+// CB-08: read-only browser-source contract. An OBS page can keep the
 // one-time token in its URL fragment and send it as a Bearer header. Never
 // support credentials in path/query/cookies and never log requests here.
-export const CHATBOT_OVERLAY_EVENT_KINDS = ["raid", "follow", "sub", "cheer", "reward", "milestone", "custom"] as const;
+export const CHATBOT_OVERLAY_EVENT_KINDS = ["raid", "follow", "sub", "cheer", "reward", "milestone", "custom", "resub", "online", "offline"] as const;
 export type ChatbotOverlayEventKind = typeof CHATBOT_OVERLAY_EVENT_KINDS[number];
 const TOKEN_FORMAT = /^cbov1_[0-9a-f]{64}$/u;
 const HASH_FORMAT = /^[0-9a-f]{64}$/u;
@@ -15,10 +15,14 @@ const MAX_TOKEN_TTL_MS = 90 * 86400_000;
 const DEFAULT_EVENT_TTL_MS = 30_000;
 const MAX_EVENT_TTL_MS = 300_000;
 
-type OverlayEvent = { id: string; kind: ChatbotOverlayEventKind; occurredAtMs: number; expiresAtMs: number };
+export type ChatbotOverlaySettings = { sound: "off" | "chime"; tts: boolean; muted: boolean; volume: number; durationMs: number; locale: "hu-HU" | "en-US" };
+export const DEFAULT_CHATBOT_OVERLAY_SETTINGS: Readonly<ChatbotOverlaySettings> = Object.freeze({ sound: "off", tts: false, muted: false, volume: 35, durationMs: 5000, locale: "hu-HU" });
+export type ChatbotOverlayDetails = { text?: string; amount?: number };
+export type OverlayEvent = { id: string; kind: ChatbotOverlayEventKind; occurredAtMs: number; expiresAtMs: number; details?: ChatbotOverlayDetails };
 type OverlayRow = {
   site_id: string; overlay_id: string;
   event_id: string | null; kind: string | null; occurred_at_ms: number | null; expires_at_ms: number | null;
+  display_text: string | null; amount: number | null; sound: string | null; tts: number | null; muted: number | null; volume: number | null; duration_ms: number | null; locale: string | null;
 };
 function safeClock(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER - MAX_TOKEN_TTL_MS;
@@ -29,6 +33,57 @@ function validTtl(value: unknown, maximum: number): value is number {
 function validId(value: unknown): value is string { return typeof value === "string" && ID.test(value); }
 function validKind(value: unknown): value is ChatbotOverlayEventKind {
   return typeof value === "string" && (CHATBOT_OVERLAY_EVENT_KINDS as readonly string[]).includes(value);
+}
+function record(raw: unknown): raw is Record<string, unknown> {
+  return !!raw && typeof raw === "object" && !Array.isArray(raw);
+}
+function integerBetween(value: unknown, min: number, max: number): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max;
+}
+export function normalizeChatbotOverlaySettings(raw: unknown): ChatbotOverlaySettings | null {
+  if (!record(raw) || Object.keys(raw).length !== 6 || !["sound", "tts", "muted", "volume", "durationMs", "locale"].every(k => Object.hasOwn(raw, k)) ||
+      (raw.sound !== "off" && raw.sound !== "chime") || typeof raw.tts !== "boolean" || typeof raw.muted !== "boolean" ||
+      !integerBetween(raw.volume, 0, 100) || !integerBetween(raw.durationMs, 3000, 10000) || (raw.locale !== "hu-HU" && raw.locale !== "en-US")) return null;
+  return { sound: raw.sound, tts: raw.tts, muted: raw.muted, volume: raw.volume, durationMs: raw.durationMs, locale: raw.locale };
+}
+function settingsFromRow(row: unknown): ChatbotOverlaySettings {
+  if (record(row) && (row.tts === 0 || row.tts === 1) && (row.muted === 0 || row.muted === 1)) {
+    const settings = normalizeChatbotOverlaySettings({ sound: row.sound, tts: row.tts === 1, muted: row.muted === 1, volume: row.volume, durationMs: row.duration_ms, locale: row.locale });
+    if (settings) return settings;
+  }
+  return { ...DEFAULT_CHATBOT_OVERLAY_SETTINGS };
+}
+export async function readChatbotOverlaySettings(db: D1Database, siteId: string, overlayId: string): Promise<ChatbotOverlaySettings> {
+  if (!validId(siteId) || !validId(overlayId)) throw Error("CHATBOT_OVERLAY_INVALID_SETTINGS");
+  const row = await db.prepare(`SELECT sound,tts,muted,volume,duration_ms,locale FROM chatbot_overlay_settings WHERE site_id=? AND overlay_id=?`).bind(siteId, overlayId).first();
+  return settingsFromRow(row);
+}
+export async function writeChatbotOverlaySettings(db: D1Database, siteId: string, overlayId: string, raw: unknown, now = Date.now()): Promise<ChatbotOverlaySettings> {
+  const settings = normalizeChatbotOverlaySettings(raw);
+  if (!validId(siteId) || !validId(overlayId) || !safeClock(now) || !settings) throw Error("CHATBOT_OVERLAY_INVALID_SETTINGS");
+  const result = await db.prepare(`INSERT INTO chatbot_overlay_settings(site_id,overlay_id,sound,tts,muted,volume,duration_ms,locale,updated_at_ms)
+    VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(site_id,overlay_id) DO UPDATE SET sound=excluded.sound,tts=excluded.tts,muted=excluded.muted,
+    volume=excluded.volume,duration_ms=excluded.duration_ms,locale=excluded.locale,updated_at_ms=excluded.updated_at_ms`
+  ).bind(siteId, overlayId, settings.sound, Number(settings.tts), Number(settings.muted), settings.volume, settings.durationMs, settings.locale, now).run();
+  if (!result.success || result.meta.changes !== 1) throw Error("CHATBOT_OVERLAY_SETTINGS_UNAVAILABLE");
+  return settings;
+}
+// Only approved producer-authored text and bounded counts, never raw chat or
+// provider payloads. Reject markup, URLs, social handles, controls and bidi.
+export function normalizeChatbotOverlayDetails(raw: unknown): ChatbotOverlayDetails | null {
+  if (!record(raw) || !Object.keys(raw).length || Object.keys(raw).some(k => k !== "text" && k !== "amount")) return null;
+  const details: ChatbotOverlayDetails = {};
+  if (Object.hasOwn(raw, "text")) {
+    if (typeof raw.text !== "string" || raw.text.length > 240 || /[\p{C}\p{Zl}\p{Zp}]/u.test(raw.text)) return null;
+    const value = raw.text.normalize("NFC").trim();
+    if (!value || Array.from(value).length > 120 || !/^[\p{L}\p{M}\p{N} .,!?:;()'’–…-]+$/u.test(value) || /(?:www\.|(?:[\p{L}\p{N}-]+\.)+[\p{L}]{2,}|https?:)/iu.test(value)) return null;
+    details.text = value;
+  }
+  if (Object.hasOwn(raw, "amount")) {
+    if (!integerBetween(raw.amount, 0, 1_000_000_000)) return null;
+    details.amount = raw.amount;
+  }
+  return details;
 }
 function hex(bytes: Uint8Array): string {
   return Array.from(bytes, v => v.toString(16).padStart(2, "0")).join("");
@@ -47,11 +102,25 @@ export async function createChatbotOverlayToken(now = Date.now(), ttlMs = DEFAUL
   return { token, tokenHash: (await hashChatbotOverlayToken(token))!, expiresAtMs: now + ttlMs };
 }
 
-// Must be called by a trusted producer, with no arbitrary text, URL, actor,
-// Twitch message ID or other provider payload. ID is our independent UUID.
-export function createChatbotOverlayEvent(kind: ChatbotOverlayEventKind, now = Date.now(), ttlMs = DEFAULT_EVENT_TTL_MS): OverlayEvent | null {
+// Trusted producer only; no raw chat, URL, Twitch message ID or other
+// provider payload. Details are optional; ID is our independent UUID.
+export function createChatbotOverlayEvent(kind: ChatbotOverlayEventKind, now = Date.now(), ttlMs = DEFAULT_EVENT_TTL_MS, details?: ChatbotOverlayDetails): OverlayEvent | null {
   if (!validKind(kind) || !safeClock(now) || !validTtl(ttlMs, MAX_EVENT_TTL_MS)) return null;
-  return { id: crypto.randomUUID(), kind, occurredAtMs: now, expiresAtMs: now + ttlMs };
+  const safeDetails = details === undefined ? undefined : normalizeChatbotOverlayDetails(details);
+  if (details !== undefined && !safeDetails) return null;
+  return { id: crypto.randomUUID(), kind, occurredAtMs: now, expiresAtMs: now + ttlMs, ...(safeDetails ? { details: safeDetails } : {}) };
+}
+
+// Include this optional statement in the same D1 batch as the base event
+// INSERT. The composite FK prevents an orphaned or cross-tenant detail.
+export function chatbotOverlayDetailsStatement(db: D1Database, siteId: string, overlayId: string, event: OverlayEvent): D1PreparedStatement | null {
+  if (!event.details) return null;
+  const safe = normalizeChatbotOverlayDetails(event.details);
+  if (!safe || !validId(siteId) || !validId(overlayId) || !EVENT_ID.test(event.id)) throw Error("CHATBOT_OVERLAY_INVALID_DETAILS");
+  return db.prepare(`INSERT INTO chatbot_overlay_event_details(site_id,overlay_id,event_id,display_text,amount)
+    SELECT site_id,overlay_id,event_id,?,? FROM chatbot_overlay_events
+    WHERE site_id=? AND overlay_id=? AND event_id=? AND kind=? AND occurred_at_ms=? AND expires_at_ms=?`)
+    .bind(safe.text ?? null, safe.amount ?? null, siteId, overlayId, event.id, event.kind, event.occurredAtMs, event.expiresAtMs);
 }
 
 // Defense in depth: no database row is spread into a public payload; only
@@ -68,7 +137,8 @@ export function projectChatbotOverlayEvents(rows: readonly unknown[], siteId: st
         row.occurred_at_ms > now || row.expires_at_ms <= now ||
         !validTtl(row.expires_at_ms - row.occurred_at_ms, MAX_EVENT_TTL_MS)) continue;
     seen.add(row.event_id);
-    output.push({ id: row.event_id, kind: row.kind, occurredAtMs: row.occurred_at_ms, expiresAtMs: row.expires_at_ms });
+    const details = normalizeChatbotOverlayDetails({ ...(row.display_text == null ? {} : { text: row.display_text }), ...(row.amount == null ? {} : { amount: row.amount }) });
+    output.push({ id: row.event_id, kind: row.kind, occurredAtMs: row.occurred_at_ms, expiresAtMs: row.expires_at_ms, ...(details ? { details } : {}) });
   }
   return output.sort((a, b) => a.occurredAtMs - b.occurredAtMs || a.id.localeCompare(b.id));
 }
@@ -122,16 +192,19 @@ export async function readChatbotOverlay(request: Request, db: D1Database, siteI
     // LEFT JOIN distinguishes a valid overlay with no current events from
     // revoked/disabled credentials. Recheck auth in the data query itself.
     const queried = await db.prepare(`
-      SELECT t.site_id,t.overlay_id,e.event_id,e.kind,e.occurred_at_ms,e.expires_at_ms
+      SELECT t.site_id,t.overlay_id,e.event_id,e.kind,e.occurred_at_ms,e.expires_at_ms,d.display_text,d.amount,
+        s.sound,s.tts,s.muted,s.volume,s.duration_ms,s.locale
       FROM chatbot_overlay_tokens t
       LEFT JOIN chatbot_overlay_events e ON e.site_id=t.site_id AND e.overlay_id=t.overlay_id
         AND e.occurred_at_ms<=? AND e.expires_at_ms>? AND e.occurred_at_ms>=?
+      LEFT JOIN chatbot_overlay_settings s ON s.site_id=t.site_id AND s.overlay_id=t.overlay_id
+      LEFT JOIN chatbot_overlay_event_details d ON d.site_id=e.site_id AND d.overlay_id=e.overlay_id AND d.event_id=e.event_id
       WHERE t.site_id=? AND t.overlay_id=? AND t.token_hash=? AND t.enabled=1 AND t.revoked_at_ms IS NULL AND t.expires_at_ms>?
       ORDER BY e.occurred_at_ms DESC,e.event_id DESC LIMIT ?
     `).bind(now, now, now - MAX_EVENT_TTL_MS, siteId, overlayId, hash, now, MAX_EVENTS).all<OverlayRow>();
     if (!queried.success) throw Error("OVERLAY_STORAGE_UNAVAILABLE");
     if (!queried.results.length) return missing();
-    return response({ ok: true, events: projectChatbotOverlayEvents(queried.results, siteId, overlayId, now), pollAfterMs: 2000 }, 200);
+    return response({ ok: true, events: projectChatbotOverlayEvents(queried.results, siteId, overlayId, now), pollAfterMs: 2000, settings: settingsFromRow(queried.results[0]) }, 200);
   } catch {
     // Don't expose SQL errors, hashed credentials, or request details.
     return response({ ok: false, code: "OVERLAY_STORAGE_UNAVAILABLE" }, 503);

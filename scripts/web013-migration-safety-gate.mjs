@@ -59,11 +59,15 @@ const eventsubEntry={name:eventsubName,path:eventsubPath,sha256:eventsubSha256};
 expectedNames.push(componentRegistryName);expectedPaths.set(componentRegistryName,componentRegistryPath);
 expectedNames.push(socialProviderName);expectedPaths.set(socialProviderName,socialProviderPath);
 expectedNames.push(twitchSiteName);expectedPaths.set(twitchSiteName,twitchSitePath);
+expectedNames.push("0041_community_participation.sql");expectedPaths.set("0041_community_participation.sql","scripts/pending/0041_community_participation.sql");
 expectedNames.push(eventsubName);expectedPaths.set(eventsubName,eventsubPath);
 expectedNames.push("0043_chatbot_foundation.sql");expectedPaths.set("0043_chatbot_foundation.sql","scripts/pending/0043_chatbot_foundation.sql");
 expectedNames.push("0044_chatbot_automation.sql");expectedPaths.set("0044_chatbot_automation.sql","scripts/pending/0044_chatbot_automation.sql");
 expectedNames.push("0045_chatbot_rewards.sql");expectedPaths.set("0045_chatbot_rewards.sql","scripts/pending/0045_chatbot_rewards.sql");
 expectedNames.push("0046_chatbot_provider_events.sql");expectedPaths.set("0046_chatbot_provider_events.sql","scripts/pending/0046_chatbot_provider_events.sql");
+expectedNames.push("0047_community_chatbot.sql");expectedPaths.set("0047_community_chatbot.sql","scripts/pending/0047_community_chatbot.sql");
+expectedNames.push("0049_chatbot_overlay_alerts.sql");expectedPaths.set("0049_chatbot_overlay_alerts.sql","scripts/pending/0049_chatbot_overlay_alerts.sql");
+expectedNames.push("0050_chatbot_chat_inbox.sql");expectedPaths.set("0050_chatbot_chat_inbox.sql","scripts/pending/0050_chatbot_chat_inbox.sql");
 if(candidateManifest.length!==0||
     createHash("sha256").update(readFileSync(resolve(root,eventsubPath))).digest("hex")!==eventsubSha256||
     createHash("sha256").update(readFileSync(resolve(root,componentRegistryPath))).digest("hex")!==componentRegistrySha256||
@@ -93,7 +97,7 @@ for (const entry of manualManifest) {
 }
 const retention = readFileSync(resolve(root,"scripts/pending/media_retention_requests.sql"),"utf8");
 
-if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[23456])[_-]/.test(name))) {
+if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|0050)[_-]/.test(name))) {
   console.error("BLOCK: manually reviewed migrations 0025-0036 and 0042 must never auto-replay from deploy:safe.");
   process.exit(1);
 }
@@ -212,7 +216,7 @@ if(createHash("sha256").update(automationSql).digest("hex")!=="dbd709759bc5cca05
  /\b(?:DROP\s+(?:TABLE|INDEX|TRIGGER)|ALTER\s+TABLE|DELETE\s+FROM)\b/i.test(automationSql))throw new Error("Chatbot automation migration safety gate failed");
 
 // Reviewed additive table/index/trigger DDL only; exact hashes pin trigger bodies.
-for(const entry of [{"name": "0045_chatbot_rewards.sql", "path": "scripts/pending/0045_chatbot_rewards.sql", "sha256": "2932fb03170e9e19c34b433299498f9aad540684d9bb15d108143ad30c21121f"}, {"name": "0046_chatbot_provider_events.sql", "path": "scripts/pending/0046_chatbot_provider_events.sql", "sha256": "8b25ecdb7edc3a9a32309ab04cf1ff0b0d4956bbedd8f463fcf205a300a397d0"}]) {
+for(const entry of [{"name": "0045_chatbot_rewards.sql", "path": "scripts/pending/0045_chatbot_rewards.sql", "sha256": "2932fb03170e9e19c34b433299498f9aad540684d9bb15d108143ad30c21121f"}, {"name": "0046_chatbot_provider_events.sql", "path": "scripts/pending/0046_chatbot_provider_events.sql", "sha256": "8b25ecdb7edc3a9a32309ab04cf1ff0b0d4956bbedd8f463fcf205a300a397d0"}, {"name": "0041_community_participation.sql", "path": "scripts/pending/0041_community_participation.sql", "sha256": "2f4f7583e9df7eae4a471a60feeade842952ccb61b7f2d7557b2bf0e62fe397a"}, {"name": "0047_community_chatbot.sql", "path": "scripts/pending/0047_community_chatbot.sql", "sha256": "48f19e5a5f9f7cec32f547b4f8b5e85306acac862e31d788b18441fea186c997"}, {"name": "0049_chatbot_overlay_alerts.sql", "path": "scripts/pending/0049_chatbot_overlay_alerts.sql", "sha256": "5f88f63b0d8baa0731aa21f5164bd22d8849275d3b3f8e5b017b1786ed27ac78"}, {"name": "0050_chatbot_chat_inbox.sql", "path": "scripts/pending/0050_chatbot_chat_inbox.sql", "sha256": "9ff3789e9eccd81fd77de4d6cd8953e9bf754e0ac576ccd5098df6b21ca852c4"}]) {
  const sql=readFileSync(resolve(root,entry.path),"utf8");
  if(migrations.includes(entry.name)||createHash("sha256").update(sql).digest("hex")!==entry.sha256||JSON.stringify(manualManifest.find(e=>e.name===entry.name))!==JSON.stringify(entry)||/\b(?:DROP\s+(?:TABLE|INDEX|TRIGGER)|ALTER\s+TABLE|DELETE\s+FROM|TRUNCATE)\b/i.test(sql))throw new Error("Chatbot advanced migration safety gate failed: "+entry.name);
 }

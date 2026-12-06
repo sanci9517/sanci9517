@@ -8,6 +8,8 @@ import {handleChatbotModeration} from "../../core/chatbot-moderation-runtime";
 import {acceptTwitchChatbotCommunityEvent} from "../../core/chatbot-community";
 import {awardVerifiedActivity} from "../../core/chatbot-runtime";
 import {startChatbotCommandFlows} from "../../core/chatbot-flow-dispatch";
+import {admitChatbotNotification,processChatbotInbox,inboxActivationMatches,type InboxProcessor} from "../../core/chatbot-ingress";
+import {handleChatbotViewerReward} from "../../core/chatbot-viewer-rewards";
 import type {Env} from "../../types/env";
 export async function twitchChatbotCallback(request:Request,env:Env,siteId:string){
  const user=await requireSiteAdminAccess(request,env,siteId);if(user instanceof Response)return user;
@@ -19,6 +21,21 @@ export async function twitchChatbotCallback(request:Request,env:Env,siteId:strin
   return Response.redirect(new URL("/admin/chatbot?connected=1",url).toString(),303);
  }catch{return Response.redirect(new URL("/admin/chatbot?connection_error=1",url).toString(),303);}
 }
+export const chatbotInboxProcessor=(env:Env):InboxProcessor=>async(event,verified,sub,revision)=>{
+ const current=()=>inboxActivationMatches(env,{siteId:event.siteId,sub,revision});
+ if(!await current())return "cancelled";
+ const observation=await handleChatbotModeration(env,event,verified.deliveryId,sub,Date.now(),revision);
+ if(observation.suppressDownstream)return "suppressed";
+ if(!await current())return "cancelled";
+ // All downstream operations are idempotent and fenced by the accepted revision.
+ await Promise.all([recordChatbotTimerActivity(env,event,sub,Date.now(),revision),acceptTwitchChatbotCommunityEvent(env,event.siteId,verified,Date.now(),revision),awardVerifiedActivity(env,event,sub,revision)]);
+ if(!await current())return "cancelled";
+ const viewer=await handleChatbotViewerReward(env,event,verified.deliveryId,sub,{suppressDownstream:false,expectedRevision:revision});
+ if(viewer.handled){if(viewer.send)await viewer.send();return "done";}
+ const send=await handleChatbotCommand(env,event,verified.deliveryId,sub,revision);
+ if(send)await Promise.all([send(),startChatbotCommandFlows(env,event,sub,revision)]);
+ return "done";
+};
 export async function twitchChatbotWebhook(request:Request,env:Env,siteId:string,ctx:ExecutionContext):Promise<Response>{
  if(request.method!=="POST")return new Response(null,{status:405});
  const secret=env.TWITCH_CHATBOT_EVENTSUB_SECRET||env.TWITCH_EVENTSUB_SECRET;if(!secret)return new Response(null,{status:503});
@@ -34,19 +51,15 @@ export async function twitchChatbotWebhook(request:Request,env:Env,siteId:string
    return result.meta.changes===1?new Response(projection.challenge,{headers:{"Content-Type":"text/plain","Cache-Control":"no-store"}}):new Response(null,{status:403});
   }
   if(projection.kind==="revocation"){
-   await env.DB.batch([env.DB.prepare("UPDATE chatbot_subscriptions SET status='revoked',updated_at=? WHERE site_id=? AND subscription_id=?").bind(Date.now(),siteId,subscriptionId),env.DB.prepare("UPDATE chatbot_configs SET paused=1,updated_at=? WHERE site_id=?").bind(Date.now(),siteId),env.DB.prepare("UPDATE chatbot_flow_runs SET status='cancelled',lease_token=NULL,lease_until=NULL WHERE site_id=? AND status='active'").bind(siteId)]);
+   await env.DB.batch([env.DB.prepare("UPDATE chatbot_subscriptions SET status='revoked',updated_at=? WHERE site_id=? AND subscription_id=?").bind(Date.now(),siteId,subscriptionId),env.DB.prepare("UPDATE chatbot_configs SET paused=1,updated_at=? WHERE site_id=?").bind(Date.now(),siteId),env.DB.prepare("UPDATE chatbot_flow_runs SET status='cancelled',lease_token=NULL,lease_until=NULL WHERE site_id=? AND status='active'").bind(siteId),env.DB.prepare("UPDATE chatbot_chat_inbox SET state='cancelled',lease_token=NULL,lease_until_ms=NULL,sealed_text=NULL,sealed_iv=NULL,finalized_at_ms=? WHERE site_id=? AND state IN ('queued','leased')").bind(Date.now(),siteId)]);
   }else if(projection.kind==="event"&&sub.status==="enabled"){
-   // A moderation write can require multiple bounded provider requests. ACK
-   // the signed/bound delivery promptly and use the Workers lifetime extension.
-   // A punished or uncertain message must not trigger rewards/commands.
-   const event=projection.event,deliveryId=projection.deliveryId;
-   ctx.waitUntil((async()=>{
-    const observation=await handleChatbotModeration(env,event,deliveryId,sub);
-    if(observation.suppressDownstream)return;
-    await Promise.all([recordChatbotTimerActivity(env,event,sub),acceptTwitchChatbotCommunityEvent(env,siteId,verified),awardVerifiedActivity(env,event,sub)]);
-    const send=await handleChatbotCommand(env,event,deliveryId,sub);
-    if(send)await Promise.all([send(),startChatbotCommandFlows(env,event,sub)]);
-   })().catch(()=>console.error("Chatbot event processing failed")));
+   // Only acknowledge actionable notifications after an atomic durable admission.
+   // Duplicate and intentionally capped/inactive messages receive a 2xx without
+   // invoking effects. Pending work can be recovered by the existing cron.
+   const accepted=await admitChatbotNotification(env,siteId,verified,sub);
+   if(accepted.status==="queued"||accepted.status==="duplicate"){
+    ctx.waitUntil(processChatbotInbox(env,siteId,accepted.messageId,chatbotInboxProcessor(env)).catch(()=>console.error("Chatbot inbox processing unavailable")));
+   }
   }
   return new Response(null,{status:204});
  }catch{return new Response(null,{status:503});}

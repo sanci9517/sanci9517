@@ -1,0 +1,192 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { chromium } from "playwright";
+
+const origin = "https://creator.test";
+const token = "cbov1_" + "b".repeat(64);
+const base = new URL("../../public/", import.meta.url);
+const defaults = { sound: "off", tts: false, muted: false, volume: 35, durationMs: 5000, locale: "hu-HU" };
+const config = { ...defaults, sound: "chime", tts: true, durationMs: 3000, volume: 40 };
+const mime = { "chatbot-overlay.html": "text/html", "chatbot-overlay.js": "text/javascript", "chatbot-overlay.css": "text/css" };
+const payload = (events, settings = defaults) => ({ ok: true, events, settings, pollAfterMs: 2000 });
+
+async function browserFixture(t) {
+  const browser = await chromium.launch({ headless: true, executablePath: process.env.CHROMIUM_EXECUTABLE_PATH || undefined, args: ["--no-sandbox"] });
+  t.after(() => browser.close());
+  const page = await browser.newPage({ viewport: { width: 320, height: 200 }, reducedMotion: "reduce" });
+  const errors = [], calls = [], others = [];
+  page.on("pageerror", e => errors.push(e.message));
+  // Chromium is real; hardware output, OBS CEF and local speech availability are
+  // intentionally mocked. This proves browser orchestration, not audible OBS.
+  await page.addInitScript(() => {
+    window.__speech = []; window.__chimes = []; window.__cancels = 0;
+    Object.defineProperty(window, "speechSynthesis", { configurable: true, value: {
+      getVoices: () => [{ lang: "hu-HU", localService: false, name: "remote forbidden" }, { lang: "hu-HU", localService: true, name: "local hu" }],
+      speak: utterance => window.__speech.push({ text: utterance.text, voice: utterance.voice.name, volume: utterance.volume }),
+      cancel: () => { window.__cancels++; }
+    } });
+    window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+    window.AudioContext = class {
+      state = "running"; currentTime = 0; destination = {};
+      createOscillator() {
+        return { frequency: { value: 0 }, connect() {}, disconnect() {}, start() { window.__chimes.push(this.frequency.value); }, stop() {} };
+      }
+      createGain() {
+        return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {}, disconnect() {} };
+      }
+      async close() {}
+    };
+  });
+  let handle = async () => ({ status: 200, json: payload([]) });
+  await page.route("**/*", async route => {
+    const req = route.request(), url = new URL(req.url());
+    if (url.origin !== origin) { others.push(req.url()); return route.abort(); }
+    if (url.pathname === "/api/public/chatbot-overlay") {
+      calls.push({ method: req.method(), url: req.url(), headers: req.headers() });
+      return route.fulfill(await handle(calls.length));
+    }
+    const filename = url.pathname === "/overlay/chatbot" ? "chatbot-overlay.html" : url.pathname.slice(1);
+    if (!mime[filename]) return route.fulfill({ status: 404, body: "not found" });
+    return route.fulfill({ status: 200, body: await readFile(new URL(filename, base), "utf8"), contentType: mime[filename],
+      headers: filename.endsWith(".html") ? { "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'" } : {} });
+  });
+  const navigate = suffix => page.goto(origin + "/overlay/chatbot" + (suffix ?? "#" + token));
+  return { page, errors, calls, others, navigate, respond: fn => { handle = fn; } };
+}
+const event = (kind, occurredAtMs, expiresAtMs, details) => ({ id: randomUUID(), kind, occurredAtMs, expiresAtMs, ...(details ? { details } : {}) });
+
+test("OBS browser source serializes alerts, skips expired and invalid IDs, filters unsafe markup, reconnects and deduplicates including reload", async t => {
+  const { page, errors, calls, others, navigate, respond } = await browserFixture(t);
+  const now = Date.now();
+  await page.clock.install({ time: new Date(now) });
+  const first = event("follow", now - 100, now + 60000, { text: "Köszönjük!", amount: 12 });
+  const second = event("raid", now - 80, now + 60000, { text: "<img src='https://evil.test/image' onerror=alert(1)>" });
+  const expiredBeforePlayback = event("cheer", now - 70, now + 1800);
+  const mixed = [second, first, expiredBeforePlayback, first, event("sub", now - 10000, now - 1), { ...event("custom", now - 50, now + 60000), id: "arbitrary" }];
+  const reconnect = event("resub", now - 10, now + 60000, { text: "Újra itt!" });
+  respond(async count => {
+    if (count === 1) return { status: 200, json: payload(mixed, config) };
+    if (count === 2) return { status: 503, json: { ok: false } };
+    return { status: 200, json: payload([first, second, reconnect], config) };
+  });
+  await navigate();
+  await page.locator("#alert").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#message").textContent(), "Új követés!");
+  assert.equal(await page.locator("#detail").textContent(), "Köszönjük!");
+  assert.equal(await page.locator("#amount").textContent(), "12");
+  await page.clock.runFor(450);
+  assert.deepEqual(await page.evaluate(() => window.__speech), [{ text: "Új követés! Köszönjük! 12", voice: "local hu", volume: 0.4 }]);
+  assert.deepEqual(await page.evaluate(() => window.__chimes), [660, 880]);
+  const unavailable = page.waitForResponse(r => r.url().endsWith("/api/public/chatbot-overlay") && r.status() === 503);
+  await page.clock.runFor(2900);
+  await unavailable; await page.waitForTimeout(30);
+  assert.equal(await page.locator("#message").textContent(), "Raid érkezett!");
+  assert.equal(await page.locator("#detail").isVisible(), false);
+  assert.equal(await page.locator("img,iframe,a,audio").count(), 0);
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await page.clock.runFor(3500);
+  await page.locator("#alert").waitFor({ state: "hidden" });
+  assert.equal(calls.length, 2);
+  assert.deepEqual((await page.evaluate(() => window.__speech)).map(x => x.text), ["Új követés! Köszönjük! 12", "Raid érkezett!"]);
+  const recovered = page.waitForResponse(r => r.url().endsWith("/api/public/chatbot-overlay") && r.status() === 200);
+  await page.clock.runFor(3500); await recovered;
+  await page.locator("#alert").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#message").textContent(), "Megújított feliratkozás!");
+  await page.clock.runFor(500);
+  assert.equal((await page.evaluate(() => window.__speech)).at(-1).text, "Megújított feliratkozás! Újra itt!");
+  const reload = page.waitForResponse(r => r.url().endsWith("/api/public/chatbot-overlay") && r.status() === 200);
+  await page.reload(); await reload; await page.waitForTimeout(30);
+  await page.clock.runFor(1200);
+  assert.equal(await page.locator("#alert").isVisible(), false);
+  assert.deepEqual(await page.evaluate(() => window.__speech), []);
+  const storage = await page.evaluate(() => JSON.stringify(sessionStorage));
+  assert.doesNotMatch(storage, /cbov1_|Köszönjük|Újra itt/);
+  for (const call of calls) {
+    assert.equal(call.method, "GET");
+    assert.equal(call.url, origin + "/api/public/chatbot-overlay");
+    assert.equal(call.headers.authorization, "Bearer " + token);
+    assert.equal(call.headers.cookie, undefined);
+  }
+  assert.deepEqual(others, []); assert.deepEqual(errors, []);
+});
+
+test("OBS audio is off by default, mute and local-only voice rules fail silent, 429 honors backoff, revoked token stops polling", async t => {
+  const { page, errors, calls, navigate, respond } = await browserFixture(t);
+  const now = Date.now();
+  await page.clock.install({ time: new Date(now) });
+  const first = event("custom", now - 100, now + 60000);
+  const second = event("online", now - 50, now + 60000);
+  const third = event("offline", now - 40, now + 60000);
+  respond(async n => {
+    if (n === 1) return { status: 200, json: payload([first], defaults) };
+    if (n === 2) return { status: 429, headers: { "Retry-After": "8" }, json: { ok: false } };
+    if (n === 3) return { status: 200, json: payload([second], { ...config, muted: true }) };
+    if (n === 4) return { status: 200, json: payload([third], { ...config, sound: "off", locale: "en-US", durationMs: 10000 }) };
+    return { status: 404, json: { ok: false } };
+  });
+  await navigate();
+  await page.locator("#alert").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#message").textContent(), "SANCI overlay teszt");
+  const limited = page.waitForResponse(r => r.url().endsWith("/api/public/chatbot-overlay") && r.status() === 429);
+  await page.clock.runFor(3100); await limited; await page.waitForTimeout(30);
+  await page.clock.runFor(5500);
+  assert.equal(calls.length, 2);
+  assert.equal(await page.locator("#alert").isVisible(), false);
+  const resumed = page.waitForResponse(r => r.url().endsWith("/api/public/chatbot-overlay") && r.status() === 200);
+  await page.clock.runFor(2900); await resumed;
+  await page.locator("#alert").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#message").textContent(), "Elindult a közvetítés!");
+  const english = page.waitForResponse(r => r.url().endsWith("/api/public/chatbot-overlay") && r.status() === 200);
+  await page.clock.runFor(3800); await english;
+  await page.locator("#alert").waitFor({ state: "visible" });
+  assert.equal(await page.locator("#message").textContent(), "Stream ended!");
+  // No matching local English voice: no fallback to remote/default service.
+  assert.deepEqual(await page.evaluate(() => window.__speech), []);
+  assert.deepEqual(await page.evaluate(() => window.__chimes), []);
+  const revoked = page.waitForResponse(r => r.url().endsWith("/api/public/chatbot-overlay") && r.status() === 404);
+  await page.clock.runFor(4000);
+  await revoked;
+  assert.equal(calls.length, 5);
+  await page.locator("#alert").waitFor({ state: "hidden" });
+  await page.clock.runFor(60000);
+  assert.equal(calls.length, 5);
+  assert.deepEqual(errors, []);
+});
+
+test("OBS source refuses tokens in query and invalid fragments without a network API call", async t => {
+  const { page, calls, navigate, errors } = await browserFixture(t);
+  await navigate("?token=" + token);
+  await page.waitForTimeout(100);
+  await navigate("#not-an-overlay-token");
+  await page.waitForTimeout(100);
+  await navigate("?secret=1#" + token);
+  await page.waitForTimeout(100);
+  assert.equal(calls.length, 0);
+  assert.equal(await page.locator("#alert").isVisible(), false);
+  assert.deepEqual(errors, []);
+});
+
+test("live mute cancels active speech and retained alerts do not restart audio", async t => {
+  const { page, calls, navigate, respond } = await browserFixture(t);
+  const now = Date.now();
+  await page.clock.install({ time: new Date(now) });
+  const a = event("sub", now - 100, now + 60000, { text: "Köszönjük!" });
+  const b = event("reward", now - 90, now + 60000);
+  respond(async n => ({ status: 200, json: payload([a, b], { ...config, durationMs: 10000, muted: n >= 2 }) }));
+  await navigate();
+  await page.locator("#alert").waitFor({ state: "visible" });
+  await page.clock.runFor(450);
+  assert.equal((await page.evaluate(() => window.__speech)).length, 1);
+  const cancels = await page.evaluate(() => window.__cancels);
+  const resp = page.waitForResponse(r => r.url().endsWith("/api/public/chatbot-overlay"));
+  await page.clock.runFor(3000); await resp;
+  await page.waitForFunction(count => window.__cancels > count, cancels);
+  assert.equal(await page.locator("#message").textContent(), "Feliratkozás!");
+  await page.clock.runFor(7000);
+  assert.equal(await page.locator("#message").textContent(), "Jutalom beváltva!");
+  assert.equal((await page.evaluate(() => window.__speech)).length, 1);
+  assert.equal((await page.evaluate(() => window.__chimes)).length, 2);
+  assert.ok(calls.length >= 2);
+});

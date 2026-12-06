@@ -5,7 +5,7 @@ import {compileChatbotFlow,type FlowCapability} from "./chatbot-flows";
 import {readSubscription,broadcasterGrant,type SubscriptionRow} from "./chatbot-runtime";
 import {ensureValidTwitchBotConnection,getTwitchBotAppToken} from "./twitch-chatbot-oauth";
 import {sendTwitchChatbotMessage} from "./twitch-chatbot-sender";
-import {createChatbotOverlayEvent} from "./chatbot-overlay";
+import {createChatbotOverlayEvent,chatbotOverlayDetailsStatement} from "./chatbot-overlay";
 import {providerEventFlowAuthorized} from "./chatbot-provider-events";
 import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
 import type {Env} from "../types/env";
@@ -23,15 +23,17 @@ const executor=(env:Env):ChatbotFlowExecutor=>({
   const now=Date.now();if(now>intent.expiresAtMs||!(await current(env,i)))return "failed";
   const action=intent.action;
   if(action.kind==="overlay.emit"){
-   if(action.overlayId!=="main"||action.text)return "failed";
-   const event=createChatbotOverlayEvent(action.event,now);if(!event)return "failed";
+   if(action.overlayId!=="main")return "failed";
+   const event=createChatbotOverlayEvent(action.event,now,undefined,action.text?{text:action.text}:undefined);if(!event)return "failed";
    try{
-    const insert=await env.DB.prepare(`INSERT INTO chatbot_overlay_events(site_id,overlay_id,event_id,kind,occurred_at_ms,expires_at_ms)
+    const insert=env.DB.prepare(`INSERT INTO chatbot_overlay_events(site_id,overlay_id,event_id,kind,occurred_at_ms,expires_at_ms)
     SELECT ?,'main',?,?,?,? WHERE EXISTS(${readySql})
      AND EXISTS(SELECT 1 FROM chatbot_flow_runs WHERE site_id=? AND run_id=? AND status='active' AND revision=?)
      AND EXISTS(SELECT 1 FROM chatbot_overlay_tokens WHERE site_id=? AND overlay_id='main' AND enabled=1 AND revoked_at_ms IS NULL AND expires_at_ms>?)
-     AND (SELECT count(*) FROM chatbot_overlay_events WHERE site_id=? AND overlay_id='main' AND occurred_at_ms>?)<10`).bind(i.siteId,event.id,event.kind,event.occurredAtMs,event.expiresAtMs,i.siteId,i.revision,i.channelId,i.botUserId,i.siteId,i.runId,i.revision,i.siteId,now,i.siteId,now-60000).run();
-    return insert.meta.changes===1?"succeeded":"failed";
+     AND (SELECT count(*) FROM chatbot_overlay_events WHERE site_id=? AND overlay_id='main' AND occurred_at_ms>?)<10`).bind(i.siteId,event.id,event.kind,event.occurredAtMs,event.expiresAtMs,i.siteId,i.revision,i.channelId,i.botUserId,i.siteId,i.runId,i.revision,i.siteId,now,i.siteId,now-60000);
+    const detail=chatbotOverlayDetailsStatement(env.DB,i.siteId,"main",event);
+    const written=await env.DB.batch([insert,...(detail?[detail]:[])]);
+    return written[0].meta.changes===1&&(!detail||written[1].meta.changes===1)?"succeeded":"failed";
    }catch{return "uncertain";}
   }
   if(action.kind!=="chat.reply"||action.text.startsWith("/")||!env.TWITCH_CLIENT_ID)return "failed";
@@ -58,8 +60,8 @@ const executor=(env:Env):ChatbotFlowExecutor=>({
  }
 });
 // Trigger only after a normal command has passed its durable reservation gate.
-export async function startChatbotCommandFlows(env:Env,evt:TwitchChatbotInboundEvent,sub:SubscriptionRow){
- const row=await readWorkspace(env,evt.siteId);if(!row||row.paused||!row.active_revision||!row.active_json)return;
+export async function startChatbotCommandFlows(env:Env,evt:TwitchChatbotInboundEvent,sub:SubscriptionRow,expectedRevision?:number){
+ const row=await readWorkspace(env,evt.siteId);if(!row||row.paused||!row.active_revision||!row.active_json||(expectedRevision!==undefined&&row.active_revision!==expectedRevision))return;
  const compiled=compileDraft(JSON.parse(row.active_json),{siteId:evt.siteId,channelId:evt.channelId,botUserId:sub.bot_id},row.active_revision);
  if(!compiled.ok)return;
  const parsed=parseChatbotCommand(evt.text,compiled.commands.prefix);if(!parsed)return;

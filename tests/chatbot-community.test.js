@@ -17,7 +17,7 @@ function setup(t) {
     INSERT INTO sites VALUES ('site-default'),('other');
     CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,broadcaster_id TEXT NOT NULL,status TEXT NOT NULL);
     INSERT INTO site_twitch_connections VALUES ('owner','site-default','400','connected'),('foreign','other','499','connected');`);
-  for (const migration of ["0041_community_participation.sql", "0043_chatbot_foundation.sql"])
+  for (const migration of ["0041_community_participation.sql", "0042_twitch_eventsub_delivery_log.sql", "0043_chatbot_foundation.sql", "0047_community_chatbot.sql"])
     sql.exec(readFileSync(new URL(`../scripts/pending/${migration}`, import.meta.url), "utf8"));
   sql.exec(`INSERT INTO chatbot_configs(site_id,draft_revision,draft_json,active_revision,active_json,paused,updated_at)
       VALUES ('site-default',1,'{}',1,'{}',0,0);
@@ -43,13 +43,13 @@ function setup(t) {
   const env = { DB:db, COMMUNITY_PARTICIPATION_ENABLED:"enabled", COMMUNITY_CHAT_INGRESS_READY:"enabled", COMMUNITY_TWITCH_BROADCASTER_ID:CHANNEL, COMMUNITY_GIVEAWAYS_ENABLED:"enabled" };
   return {sql,db,env,race:fn=>{beforeBatch=fn;}};
 }
-async function open(db, kind = "game", site=SITE, id=kind, rehearsal=false) {
-  await insertRound(db,site,id,"admin",kind,rehearsal,kind,"rules",NOW+60000,NOW-1000);
+async function open(db, kind = "game", site=SITE, id=kind, rehearsal=false,options=undefined) {
+  await insertRound(db,site,id,"admin",kind,rehearsal,kind,"rules",NOW+60000,NOW-1000,options);
   assert.equal(await openRound(db,site,id,NOW-500),true);
 }
-async function verified({ id="message-1", delivery="delivery-1", text="!kor", login="Canonical_Viewer", userId=USER, subscriptionId="sub-1", callback=CALLBACK, source=null, at=NOW }={}) {
+async function verified({ id="message-1", delivery="delivery-1", text="!kor", login="Canonical_Viewer", userId=USER, subscriptionId="sub-1", callback=CALLBACK, source=null, at=NOW,badges=["subscriber"] }={}) {
   const body=JSON.stringify({subscription:{id:subscriptionId,status:"enabled",type:"channel.chat.message",version:"1",condition:{broadcaster_user_id:CHANNEL,user_id:BOT},transport:{method:"webhook",callback}},
-    event:{broadcaster_user_id:CHANNEL,chatter_user_id:userId,chatter_user_name:"Display Név",chatter_user_login:login,message_id:id,message:{text},badges:[{set_id:"subscriber"}],source_broadcaster_user_id:source}});
+    event:{broadcaster_user_id:CHANNEL,chatter_user_id:userId,chatter_user_name:"Display Név",chatter_user_login:login,message_id:id,message:{text},badges:badges.map(set_id=>({set_id})),source_broadcaster_user_id:source}});
   const stamp=new Date(at).toISOString();
   const headers={"Twitch-Eventsub-Message-Id":delivery,"Twitch-Eventsub-Message-Timestamp":stamp,"Twitch-Eventsub-Message-Type":"notification","Twitch-Eventsub-Subscription-Type":"channel.chat.message","Twitch-Eventsub-Subscription-Version":"1","Twitch-Eventsub-Message-Signature":"sha256="+createHmac("sha256",SECRET).update(delivery+stamp+body).digest("hex")};
   return verifyTwitchChatbotEventSub(new Request(CALLBACK,{method:"POST",headers,body}),SECRET,NOW);
@@ -106,6 +106,7 @@ test("active revision, enabled subscription, valid bot and owner are rechecked a
     ["UPDATE chatbot_configs SET paused=1", "UPDATE chatbot_configs SET paused=0"],
     ["UPDATE chatbot_configs SET active_revision=2", "UPDATE chatbot_configs SET active_revision=1"],
     ["UPDATE chatbot_subscriptions SET status='revoked'", "UPDATE chatbot_subscriptions SET status='enabled'"],
+    ["UPDATE chatbot_subscriptions SET callback='https://other.invalid/callback'", "UPDATE chatbot_subscriptions SET callback='"+CALLBACK+"'"],
     ["UPDATE bot_connections SET status='reauthorization_required'", "UPDATE bot_connections SET status='connected'"],
     ["UPDATE site_twitch_connections SET status='revoked' WHERE site_id='site-default'", "UPDATE site_twitch_connections SET status='connected' WHERE site_id='site-default'"]
   ]){
@@ -126,4 +127,38 @@ test("domain capacity cap does not overbook a full round or write a second parti
   assert.equal(await apply(env,await verified({id:"overflow",delivery:"overflow-delivery",userId:"888"})),false);
   assert.equal((await fetchPublicState(db,SITE,"game",NOW)).count,500);
   assert.equal(sql.prepare("SELECT count(*) n FROM community_entries WHERE participant_id='888'").get().n,0);
+});
+
+test("signed role restrictions and active revision apply without static broadcaster ID; legacy cannot bypass",async t=>{
+ const {env,db,sql}=setup(t);await open(db,"game",SITE,"game",false,{capacity:2,required_role:"subscriber"});
+ const dynamic={...env,COMMUNITY_TWITCH_BROADCASTER_ID:undefined};
+ const incoming=await verified({badges:[]});
+ assert.equal(await apply(dynamic,incoming),false);
+ assert.equal(await acceptTwitchChatbotCommunityEvent(dynamic,SITE,await verified({id:"old-rev",delivery:"old-rev-id"}),NOW,2),false);
+ assert.equal(await apply(dynamic,await verified({id:"founder",delivery:"founder-id",badges:["founder"]})),true);
+ assert.equal(await apply(dynamic,await verified({id:"leave-role",delivery:"leave-role-id",text:"!kilep",at:NOW+1,badges:[]}),SITE,NOW+1),true);
+ assert.equal((await fetchPublicState(db,SITE,"game",NOW+1)).count,0);
+ assert.equal(await acceptTwitchChatbotCommunityEvent(dynamic,SITE,await verified({id:"sub",delivery:"sub-id",at:NOW+2}),NOW+2,1),true);
+ assert.equal(count(sql,"community_entries"),1);
+});
+
+test("known signed offline transition pauses game joins until newer online, old epochs do not block and leave remains allowed",async t=>{
+ const {db,env,sql}=setup(t);await open(db);
+ const transition=(id,kind,at,site=SITE,channel=CHANNEL)=>sql.prepare(`INSERT INTO twitch_eventsub_events
+  (site_id,message_id,event_type,broadcaster_id,occurred_at,received_at,expires_at,event_json)
+  VALUES (?,?,?,?,?,?,?, '{}')`).run(site,id,kind,channel,new Date(at).toISOString(),new Date(at).toISOString(),NOW+60000);
+ transition("old","stream.offline",NOW-1000);
+ assert.equal(await apply(env,await verified()),true);
+ transition("foreign-offline","stream.offline",NOW+1,"other",CHANNEL);
+ assert.equal((await fetchPublicState(db,SITE,"game",NOW+1,CHANNEL)).state,"open");
+ transition("offline","stream.offline",NOW+2);
+ assert.equal((await fetchPublicState(db,SITE,"game",NOW+2,CHANNEL)).state,"paused");
+ const blocked=await verified({id:"offline-join",delivery:"offline-join-id",userId:"999",at:NOW+3});
+ assert.equal(await apply(env,blocked,SITE,NOW+3),false);
+ assert.equal(await apply(env,await verified({id:"offline-leave",delivery:"offline-leave-id",text:"!kilep",at:NOW+4}),SITE,NOW+4),true);
+ transition("online","stream.online",NOW+5);
+ assert.equal((await fetchPublicState(db,SITE,"game",NOW+5,CHANNEL)).state,"open");
+ assert.equal(await apply(env,blocked,SITE,NOW+5),false,"replay denied at offline time remains consumed");
+ assert.equal(await apply(env,await verified({id:"delayed-offline",delivery:"delayed-offline-id",at:NOW+3}),SITE,NOW+5),false,"queued chat from offline time cannot join after newer stream.online");
+ assert.equal(await apply(env,await verified({id:"online-join",delivery:"online-join-id",at:NOW+6}),SITE,NOW+6),true);
 });

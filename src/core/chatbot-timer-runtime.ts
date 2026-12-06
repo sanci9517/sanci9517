@@ -67,19 +67,19 @@ export function chatbotTimerStateStatements(env: Env, siteId: string, revision: 
  * Daily cap intentionally fails closed under overload; stale data cannot make
  * a new connection eligible. Nothing is written if no active timer needs it.
  */
-export async function recordChatbotTimerActivity(env: Env, evt: TwitchChatbotInboundEvent, sub: SubscriptionRow, now = Date.now()): Promise<boolean> {
+export async function recordChatbotTimerActivity(env: Env, evt: TwitchChatbotInboundEvent, sub: SubscriptionRow, now = Date.now(), expectedRevision?:number): Promise<boolean> {
   if (evt.siteId !== getCanonicalSiteContext().siteId || !evt.verified || evt.platform !== "twitch" || sub.status !== "enabled" ||
     !sub.subscription_id || evt.channelId !== sub.broadcaster_id || evt.userId === sub.bot_id ||
     (evt.sourceChannelId !== null && evt.sourceChannelId !== evt.channelId) || !VALID_USER_ID.test(evt.userId) ||
     !VALID_MESSAGE_ID.test(evt.messageId) || !Number.isSafeInteger(evt.occurredAtMs) || evt.occurredAtMs < now - MINUTE || evt.occurredAtMs > now + 5000) return false;
   const result = await env.DB.prepare(`INSERT INTO chatbot_activity(site_id,message_id,user_id,subscription_id,received_at)
     SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM chatbot_configs c JOIN chatbot_subscriptions s USING(site_id) JOIN bot_connections b USING(site_id)
-      WHERE c.site_id=? AND c.paused=0 AND c.active_revision IS NOT NULL AND s.subscription_id=? AND s.status='enabled' AND s.broadcaster_id=? AND s.bot_id=?
+      WHERE c.site_id=? AND c.paused=0 AND c.active_revision IS NOT NULL AND (? IS NULL OR c.active_revision=?) AND s.subscription_id=? AND s.status='enabled' AND s.broadcaster_id=? AND s.bot_id=?
       AND b.status='connected' AND b.channel_id=s.broadcaster_id AND b.bot_user_id=s.bot_id
       AND EXISTS(SELECT 1 FROM json_each(c.active_json,'$.timers') t WHERE json_extract(t.value,'$.enabled')=1 AND json_type(t.value,'$.activity')='object'))
     AND (SELECT count(*) FROM chatbot_activity WHERE site_id=? AND received_at>=?)<?
     ON CONFLICT(site_id,message_id) DO NOTHING`)
-    .bind(evt.siteId, evt.messageId, evt.userId, sub.subscription_id, now, evt.siteId, sub.subscription_id, evt.channelId, sub.bot_id,
+    .bind(evt.siteId, evt.messageId, evt.userId, sub.subscription_id, now, evt.siteId, expectedRevision??null, expectedRevision??null, sub.subscription_id, evt.channelId, sub.bot_id,
       evt.siteId, now - DAY, ACTIVITY_CAP).run();
   return result.meta.changes === 1;
 }
