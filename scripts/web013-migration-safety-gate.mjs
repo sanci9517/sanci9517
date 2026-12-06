@@ -61,13 +61,14 @@ expectedNames.push(socialProviderName);expectedPaths.set(socialProviderName,soci
 expectedNames.push(twitchSiteName);expectedPaths.set(twitchSiteName,twitchSitePath);
 expectedNames.push(eventsubName);expectedPaths.set(eventsubName,eventsubPath);
 expectedNames.push("0043_chatbot_foundation.sql");expectedPaths.set("0043_chatbot_foundation.sql","scripts/pending/0043_chatbot_foundation.sql");
+expectedNames.push("0044_chatbot_automation.sql");expectedPaths.set("0044_chatbot_automation.sql","scripts/pending/0044_chatbot_automation.sql");
 if(candidateManifest.length!==0||
     createHash("sha256").update(readFileSync(resolve(root,eventsubPath))).digest("hex")!==eventsubSha256||
     createHash("sha256").update(readFileSync(resolve(root,componentRegistryPath))).digest("hex")!==componentRegistrySha256||
-    JSON.stringify(manualManifest[manualManifest.length-5])!==JSON.stringify(componentRegistryEntry)||
-    JSON.stringify(manualManifest[manualManifest.length-4])!==JSON.stringify(socialProviderEntry)||
-    JSON.stringify(manualManifest[manualManifest.length-3])!==JSON.stringify(twitchSiteEntry)||
-    JSON.stringify(manualManifest[manualManifest.length-2])!==JSON.stringify(eventsubEntry)){
+    JSON.stringify(manualManifest.find(e=>e.name===componentRegistryName))!==JSON.stringify(componentRegistryEntry)||
+    JSON.stringify(manualManifest.find(e=>e.name===socialProviderName))!==JSON.stringify(socialProviderEntry)||
+    JSON.stringify(manualManifest.find(e=>e.name===twitchSiteName))!==JSON.stringify(twitchSiteEntry)||
+    JSON.stringify(manualManifest.find(e=>e.name===eventsubName))!==JSON.stringify(eventsubEntry)){
   throw new Error("0034-0036 and 0042 applied manual migrations must stay exact and excluded from the review-only candidate ledger");
 }
 const formsUploadsName = "0033_forms_submission_uploads.sql";
@@ -90,7 +91,7 @@ for (const entry of manualManifest) {
 }
 const retention = readFileSync(resolve(root,"scripts/pending/media_retention_requests.sql"),"utf8");
 
-if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[23])[_-]/.test(name))) {
+if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[234])[_-]/.test(name))) {
   console.error("BLOCK: manually reviewed migrations 0025-0036 and 0042 must never auto-replay from deploy:safe.");
   process.exit(1);
 }
@@ -180,7 +181,7 @@ if (createHash("sha256").update(socialProviderCandidate).digest("hex")!==socialP
   throw new Error("0035 must remain an exact-hash-pinned, additive-only, site-scoped social OAuth migration outside automatic migrations");
 }
 if (createHash("sha256").update(twitchSiteCandidate).digest("hex")!==twitchSiteSha256 ||
-    JSON.stringify(manualManifest[manualManifest.length-3])!==JSON.stringify(twitchSiteEntry) ||
+    JSON.stringify(manualManifest.find(e=>e.name===twitchSiteName))!==JSON.stringify(twitchSiteEntry) ||
     !twitchSiteBody.includes("CREATE TABLE IF NOT EXISTS site_twitch_connections") ||
     !twitchSiteBody.includes("connected_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL") ||
     !twitchSiteBody.includes("UNIQUE(site_id)") ||
@@ -191,7 +192,7 @@ if (createHash("sha256").update(twitchSiteCandidate).digest("hex")!==twitchSiteS
     readdirSync(resolve(root,"migrations")).includes(twitchSiteName)) {
   throw new Error("0036 must remain exact-hash-pinned, additive-only in the applied manual ledger and excluded from automatic migrations");
 }
-if (JSON.stringify(manualManifest[manualManifest.length-2])!==JSON.stringify(eventsubEntry) || manualManifest[manualManifest.length-2]?.sha256!==eventsubSha256 || readdirSync(resolve(root,"migrations")).includes(eventsubName)) {
+if (JSON.stringify(manualManifest.find(e=>e.name===eventsubName))!==JSON.stringify(eventsubEntry) || manualManifest.find(e=>e.name===eventsubName)?.sha256!==eventsubSha256 || readdirSync(resolve(root,"migrations")).includes(eventsubName)) {
   throw new Error("0042 must remain exact-hash-pinned in the applied manual ledger and outside automatic migrations");
 }
 console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual 0025-0036 and 0042 stay hash-pinned and outside automatic migrations. Retention stays manual-only.");
@@ -199,5 +200,11 @@ console.log("PASS: deploy:safe runs the migration safety gate and never applies 
 const chatbotName="0043_chatbot_foundation.sql";
 const chatbotSql=readFileSync(resolve(root,"scripts/pending/"+chatbotName),"utf8");
 if(createHash("sha256").update(chatbotSql).digest("hex")!=="a1d7aea0bf426ee2afa6238ecce15b0bbd3c28c0a30890aface9641ec5e8f368" ||
-   migrations.includes(chatbotName) || manualManifest.at(-1)?.name!==chatbotName || manualManifest.at(-1)?.sha256!==createHash("sha256").update(chatbotSql).digest("hex") ||
+   migrations.includes(chatbotName) || manualManifest.find(e=>e.name===chatbotName)?.sha256!==createHash("sha256").update(chatbotSql).digest("hex") ||
    chatbotSql.split(";").map(s=>s.replace(/--[^\n]*/g,"").trim()).filter(Boolean).some(s=>!/^CREATE (TABLE|INDEX) IF NOT EXISTS\b/i.test(s)))throw new Error("Chatbot migration safety gate failed");
+// 0044 creates only new automation tables, indexes and scoped immutable-ledger triggers.
+const automationName="0044_chatbot_automation.sql";
+const automationSql=readFileSync(resolve(root,"scripts/pending/"+automationName),"utf8");
+if(createHash("sha256").update(automationSql).digest("hex")!=="dbd709759bc5cca055c4c9ab7224a70abbdbcc73e46aad0ab7aa1f6cfbc39014" ||
+ migrations.includes(automationName) || manualManifest.at(-1)?.name!==automationName || manualManifest.at(-1)?.sha256!==createHash("sha256").update(automationSql).digest("hex") ||
+ /\b(?:DROP\s+(?:TABLE|INDEX|TRIGGER)|ALTER\s+TABLE|DELETE\s+FROM)\b/i.test(automationSql))throw new Error("Chatbot automation migration safety gate failed");

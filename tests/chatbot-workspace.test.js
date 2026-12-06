@@ -8,8 +8,8 @@ const siteId="site-default",identity=syntheticIdentity(siteId);
 const draft={...emptyDraft,commands:[{id:"hello",trigger:"hello",template:"Szia, {{user.display_name}}!",enabled:true,globalCooldownSeconds:30,userCooldownSeconds:30}]};
 function fixture(t){
  const db=new DatabaseSync(":memory:");db.exec("CREATE TABLE sites(id TEXT PRIMARY KEY);INSERT INTO sites VALUES('site-default'),('other');");
- const migration=readFileSync(new URL("../scripts/pending/0043_chatbot_foundation.sql",import.meta.url),"utf8");db.exec(migration);db.exec(migration);t.after(()=>db.close());
- const env={DB:{prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return stmt.get(...params)??null;},async run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};},async batch(stmts){db.exec("BEGIN");try{const result=[];for(const stmt of stmts)result.push(await stmt.run());db.exec("COMMIT");return result;}catch(e){db.exec("ROLLBACK");throw e;}}}};
+ const migration=readFileSync(new URL("../scripts/pending/0043_chatbot_foundation.sql",import.meta.url),"utf8");db.exec(migration);db.exec(migration);db.exec(readFileSync(new URL("../scripts/pending/0044_chatbot_automation.sql",import.meta.url),"utf8"));t.after(()=>db.close());
+ const env={DB:{prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return stmt.get(...params)??null;},async run(){if(/RETURNING/i.test(sql)){const results=stmt.all(...params);return {results,meta:{changes:results.length}};}return {results:[],meta:{changes:Number(stmt.run(...params).changes)}};}};},async batch(stmts){db.exec("BEGIN");try{const result=[];for(const stmt of stmts)result.push(await stmt.run());db.exec("COMMIT");return result;}catch(e){db.exec("ROLLBACK");throw e;}}}};
  return {db,env};
 }
 test("draft validation, CAS, and simulation cannot activate or call Twitch",async t=>{
@@ -40,4 +40,18 @@ test("atomic idempotency, cooldown, pause and site binding before provider call"
  db.exec("UPDATE chatbot_configs SET paused=1");
  assert.equal(await handleChatbotCommand(env,{...evt,messageId:"message-d"},"delivery-d",sub),undefined);
  assert.equal(db.prepare("SELECT count(*) n FROM chatbot_outbox").get().n,1);
+});
+
+test("points command reserves its spend in the same SQL transaction and never double charges",async t=>{
+ const {db,env}=fixture(t);const compiled=compileDraft({...draft,loyalty:{enabled:true,award:1,dailyCap:50,minIntervalSeconds:60},commands:[{...draft.commands[0],pointsCost:3}]},identity,1);
+ assert.equal(compiled.ok,true);await saveDraft(env,siteId,0,compiled.draft);
+ const sub={subscription_id:"sub",broadcaster_id:"100",bot_id:"101",callback:"https://creator.test/api/integrations/twitch/chatbot/webhook",status:"enabled",updated_at:Date.now()};
+ db.prepare("INSERT INTO chatbot_subscriptions VALUES(?,?,?,?,?,?,?)").run(siteId,sub.subscription_id,sub.broadcaster_id,sub.bot_id,sub.callback,sub.status,sub.updated_at);
+ db.exec("UPDATE chatbot_configs SET active_revision=draft_revision,active_json=draft_json,paused=0");
+ db.prepare("INSERT INTO chatbot_loyalty_ledger(site_id,platform,user_id,source_key,kind,delta,balance_after,created_at_ms,actor_id,reason) VALUES(?,'twitch','102','adjust:seed','adjust',5,5,?,'admin','fixture')").run(siteId,Date.now());
+ const evt={verified:true,siteId,platform:"twitch",channelId:"100",messageId:"points-msg",userId:"102",text:"!hello",badges:[],sourceChannelId:null,displayName:"Viewer",occurredAtMs:Date.now()};
+ assert.equal(typeof await handleChatbotCommand(env,evt,"delivery-points",sub),"function");
+ assert.equal(db.prepare("SELECT balance FROM chatbot_loyalty_balances WHERE site_id=? AND user_id='102'").get(siteId).balance,2);
+ assert.equal(await handleChatbotCommand(env,evt,"delivery-points-dup",sub),undefined);
+ assert.equal(db.prepare("SELECT count(*) n FROM chatbot_loyalty_ledger WHERE kind='spend'").get().n,1);
 });

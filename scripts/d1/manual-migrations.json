@@ -68,5 +68,10 @@
     "name": "0043_chatbot_foundation.sql",
     "path": "scripts/pending/0043_chatbot_foundation.sql",
     "sha256": "a1d7aea0bf426ee2afa6238ecce15b0bbd3c28c0a30890aface9641ec5e8f368"
+  },
+  {
+    "name": "0044_chatbot_automation.sql",
+    "path": "scripts/pending/0044_chatbot_automation.sql",
+    "sha256": "dbd709759bc5cca055c4c9ab7224a70abbdbcc73e46aad0ab7aa1f6cfbc39014"
   }
 ]

@@ -12,6 +12,11 @@ import { authSessionRoute } from "./routes/auth/session";
 import { adminSettingsRoute } from "./routes/admin/settings";
 import { adminScheduleRoute } from "./routes/admin/schedule";
 import { adminScheduleMediaRoute } from "./routes/admin/schedule-media";
+import { runDueChatbotFlows } from "./core/chatbot-flow-dispatch";
+import { purgeExpiredChatbotFlowRuns } from "./core/chatbot-flow-runtime";
+import { runDueChatbotTimers,purgeChatbotTimerData } from "./core/chatbot-timer-runtime";
+import { purgeChatbotModerationData } from "./core/chatbot-moderation-runtime";
+import { readChatbotOverlay } from "./core/chatbot-overlay";
 import { twitchChatbotCallback,twitchChatbotWebhook } from "./routes/integrations/twitch-chatbot";
 import { validateDueTwitchBotConnections } from "./core/twitch-chatbot-oauth";
 import { purgeChatbotData } from "./core/chatbot-runtime";
@@ -58,8 +63,16 @@ import type { Env } from "./types/env";
 
 export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    if(_controller.cron==="* * * * *"){ctx.waitUntil(runDueChatbotTimers(env).catch(()=>console.error("Chatbot timer runner unavailable")));if(Math.floor(_controller.scheduledTime/60000)%5===0)ctx.waitUntil(purgeChatbotModerationData(env).catch(()=>console.error("Chatbot moderation retention unavailable")));return;}
+    if(_controller.cron==="*/2 * * * *"){ctx.waitUntil(runDueChatbotFlows(env).catch(()=>console.error("Chatbot flow runner unavailable")));return;}
     if(_controller.cron==="*/30 * * * *"){ctx.waitUntil(validateDueTwitchBotConnections(env).catch(()=>console.error("Chatbot token maintenance unavailable")));return;}
+    if(_controller.cron==="19 3 * * *"){
+    ctx.waitUntil(purgeExpiredChatbotFlowRuns(env.DB).catch(()=>console.error("Chatbot flow retention unavailable")));
+    ctx.waitUntil(purgeChatbotTimerData(env).catch(()=>console.error("Chatbot timer retention unavailable")));
+    ctx.waitUntil(purgeChatbotModerationData(env).catch(()=>console.error("Chatbot moderation retention unavailable")));
     ctx.waitUntil(purgeChatbotData(env).catch(()=>console.error("Chatbot retention unavailable")));
+    return;
+    }
     ctx.waitUntil(purgeExpiredFormData(env).then((summary) => {
       console.log("Forms retention purge completed", JSON.stringify(summary));
     }).catch((cause: unknown) => {
@@ -85,6 +98,8 @@ export default {
     try{site=await resolveRequestSite(request,env);}catch(cause){if(previewSurface)return previewFailure(new Response("Preview unavailable",{status:503,headers:{"Cache-Control":"no-store"}}));throw cause;}
     if (!site) return previewFailure(new Response("Unknown site", { status: 421, headers: { "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" } }));
     const { siteId } = site;
+    if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main");
+    if (pathname === "/overlay/chatbot") {const page=await env.ASSETS.fetch(assetRequest("/chatbot-overlay.html",request));const headers=new Headers(page.headers);headers.set("Cache-Control","no-store");headers.set("Referrer-Policy","no-referrer");headers.set("X-Robots-Tag","noindex, nofollow");headers.set("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'");return new Response(page.body,{status:page.status,headers});}
     if (pathname === "/api/integrations/twitch/chatbot/webhook" && siteId===getCanonicalSiteContext().siteId) return twitchChatbotWebhook(request,env,siteId,ctx);
     if (pathname === "/api/integrations/twitch/eventsub/webhook") return twitchEventSubWebhookRoute(request, env, siteId);
     if (siteId !== getCanonicalSiteContext().siteId &&

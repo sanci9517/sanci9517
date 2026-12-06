@@ -44,6 +44,7 @@ jobs:
       - name: Run Forms schema and route regressions
         run: |
           npm run test:integrations
+          node --test tests/browser/admin-chatbot.test.js
           npm run test:forms
           npm run test:creator-live
           npm run test:components

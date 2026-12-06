@@ -3,6 +3,11 @@ import {readSubscription,handleChatbotCommand} from "../../core/chatbot-runtime"
 import {exchangeTwitchBotAuthorizationCode,TWITCH_BOT_OAUTH_CALLBACK_PATH} from "../../core/twitch-chatbot-oauth";
 import {requireSiteAdminAccess} from "../../core/auth/schedule-editor-access";
 import {getOwnedTwitchConnection} from "../../core/twitch-site-ownership";
+import {recordChatbotTimerActivity} from "../../core/chatbot-timer-runtime";
+import {handleChatbotModeration} from "../../core/chatbot-moderation-runtime";
+import {acceptTwitchChatbotCommunityEvent} from "../../core/chatbot-community";
+import {awardVerifiedActivity} from "../../core/chatbot-runtime";
+import {startChatbotCommandFlows} from "../../core/chatbot-flow-dispatch";
 import type {Env} from "../../types/env";
 export async function twitchChatbotCallback(request:Request,env:Env,siteId:string){
  const user=await requireSiteAdminAccess(request,env,siteId);if(user instanceof Response)return user;
@@ -29,10 +34,11 @@ export async function twitchChatbotWebhook(request:Request,env:Env,siteId:string
    return result.meta.changes===1?new Response(projection.challenge,{headers:{"Content-Type":"text/plain","Cache-Control":"no-store"}}):new Response(null,{status:403});
   }
   if(projection.kind==="revocation"){
-   await env.DB.batch([env.DB.prepare("UPDATE chatbot_subscriptions SET status='revoked',updated_at=? WHERE site_id=? AND subscription_id=?").bind(Date.now(),siteId,subscriptionId),env.DB.prepare("UPDATE chatbot_configs SET paused=1 WHERE site_id=?").bind(siteId)]);
+   await env.DB.batch([env.DB.prepare("UPDATE chatbot_subscriptions SET status='revoked',updated_at=? WHERE site_id=? AND subscription_id=?").bind(Date.now(),siteId,subscriptionId),env.DB.prepare("UPDATE chatbot_configs SET paused=1,updated_at=? WHERE site_id=?").bind(Date.now(),siteId),env.DB.prepare("UPDATE chatbot_flow_runs SET status='cancelled',lease_token=NULL,lease_until=NULL WHERE site_id=? AND status='active'").bind(siteId)]);
   }else if(projection.kind==="event"&&sub.status==="enabled"){
+   await Promise.all([recordChatbotTimerActivity(env,projection.event,sub),handleChatbotModeration(env,projection.event,projection.deliveryId,sub),acceptTwitchChatbotCommunityEvent(env,siteId,verified),awardVerifiedActivity(env,projection.event,sub)]);
    const send=await handleChatbotCommand(env,projection.event,projection.deliveryId,sub);
-   if(send)ctx.waitUntil(send().catch(()=>console.error("Chatbot command processing failed")));
+   if(send){ctx.waitUntil(send().catch(()=>console.error("Chatbot command processing failed")));ctx.waitUntil(startChatbotCommandFlows(env,projection.event,sub).catch(()=>console.error("Chatbot flow creation unavailable")));}
   }
   return new Response(null,{status:204});
  }catch{return new Response(null,{status:503});}

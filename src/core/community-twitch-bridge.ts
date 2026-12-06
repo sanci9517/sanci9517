@@ -1,5 +1,5 @@
 import type {Env} from "../types/env";
-import {readCommand, receiveParticipant,commands} from "./community-participation";
+import {readCommand, receiveParticipant,commands,type ChatbotCommunityGuard} from "./community-participation";
 import {DEFAULT_SITE_ID} from "./site-context";
 
 // Server-only integration contract. The Twitch adapter MUST verify signature,
@@ -10,7 +10,7 @@ type IngressEnv=Env & {COMMUNITY_PARTICIPATION_ENABLED?:string;COMMUNITY_CHAT_IN
 export type VerifiedCommunityChatEvent={broadcasterId:unknown;chatterId:unknown;chatterLogin:unknown;
  messageId:unknown;text:unknown;occurredAt:unknown};
 
-export async function acceptVerifiedCommunityChat(env:IngressEnv,siteId:string,event:VerifiedCommunityChatEvent,now=Date.now()){
+export async function acceptVerifiedCommunityChat(env:IngressEnv,siteId:string,event:VerifiedCommunityChatEvent,now=Date.now(),chatbotGuard?:ChatbotCommunityGuard){
  const {broadcasterId,chatterId,chatterLogin,messageId,text,occurredAt}=event;
  if(siteId!==DEFAULT_SITE_ID||env.COMMUNITY_PARTICIPATION_ENABLED!=="enabled"||
    env.COMMUNITY_CHAT_INGRESS_READY!=="enabled"||typeof broadcasterId!=="string"||!/^\d{1,32}$/.test(broadcasterId)||
@@ -18,7 +18,8 @@ export async function acceptVerifiedCommunityChat(env:IngressEnv,siteId:string,e
    broadcasterId===chatterId||typeof chatterLogin!=="string"||!/^\w{1,25}$/.test(chatterLogin)||
    typeof messageId!=="string"||!/^[-a-zA-Z0-9_]{1,128}$/.test(messageId)||
    typeof occurredAt!=="number"||!Number.isSafeInteger(occurredAt)||occurredAt>now+5000||occurredAt<now-600000)return false;
+ if(chatbotGuard&&(chatbotGuard.channelId!==broadcasterId||chatbotGuard.botId===chatterId))return false;
  const command=readCommand(text);if(!command||(commands[command][0]==="giveaway"&&env.COMMUNITY_GIVEAWAYS_ENABLED!=="enabled"))return false;
  return receiveParticipant(env.DB,{site:siteId,command,id:chatterId,login:chatterLogin.toLowerCase(),at:occurredAt,now,
-  rehearsal:false,receipt:messageId});
+  rehearsal:false,receipt:messageId,chatbotGuard});
 }

@@ -34,6 +34,7 @@ type ChatbotNotification = Readonly<{
   badges: readonly string[];
   sourceChannelId: string | null;
   displayName: string;
+  login: string | null;
 }>;
 
 export type VerifiedTwitchChatbotEventSub = ChatbotEventSubIdentity & (
@@ -55,6 +56,8 @@ export type TwitchChatbotInboundEvent = {
   badges: string[];
   sourceChannelId: string | null;
   displayName: string;
+  /** Canonical Twitch login from authenticated payload; never inferred from display name. */
+  login?: string;
   occurredAtMs: number;
 };
 export type TwitchChatbotEventSubProjection = ChatbotEventSubIdentity & (
@@ -180,7 +183,8 @@ export async function verifyTwitchChatbotEventSub(request: Request, secret: stri
       text: boundedText(message.text, 500),
       badges: Object.freeze(badges),
       sourceChannelId,
-      displayName: boundedText(event.chatter_user_name, 128)
+      displayName: boundedText(event.chatter_user_name, 128),
+      login: event.chatter_user_login == null ? null : matched(event.chatter_user_login, /^[A-Za-z0-9_]{1,25}$/u)
     });
     envelope = { ...identity, kind: "notification", notification };
   }
@@ -206,7 +210,7 @@ export function projectTwitchChatbotEventSub(message: VerifiedTwitchChatbotEvent
     event: {
       verified: true, siteId: binding.siteId, platform: "twitch", channelId: binding.broadcasterId,
       messageId: n.messageId, userId: n.userId, text: n.text, badges: [...n.badges],
-      sourceChannelId: n.sourceChannelId, displayName: n.displayName, occurredAtMs: message.occurredAtMs
+      sourceChannelId: n.sourceChannelId, displayName: n.displayName, ...(n.login !== null ? { login: n.login } : {}), occurredAtMs: message.occurredAtMs
     }
   };
 }

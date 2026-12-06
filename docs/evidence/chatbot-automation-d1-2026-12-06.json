@@ -1,0 +1,1019 @@
+{
+  "date": "2026-12-06",
+  "requirement": "INT-011; original SANCI Fejlett Chatbot guide CB-03..CB-10",
+  "guideSha256": "ed1bc45ebf1947e28b1dc5caf487dc0e19825fa55ef118adb1413740dd203857",
+  "previousRelease": {
+    "runtimeCommit": "b776f5062d65013da5117f2dbbc777da38a4299b",
+    "testFixCommit": "63655cea5cbf02b3a44bde897ec7158537921171",
+    "productionSmoke": "success",
+    "fixCI": {
+      "twitch": 47627741235,
+      "f0": 47627741221,
+      "canonical": 47627741310,
+      "editor": {
+        "run": 47627741245,
+        "status": "failed forms cron test expected 1 waitUntil and got 2; isolate new retention cron from existing Forms; 88 local Forms tests pass after correction"
+      }
+    }
+  },
+  "migration": {
+    "name": "0044_chatbot_automation.sql",
+    "sha256": "dbd709759bc5cca055c4c9ab7224a70abbdbcc73e46aad0ab7aa1f6cfbc39014",
+    "preflight": {
+      "tables": [
+        "admin_audit_log",
+        "app_settings",
+        "audit_log",
+        "bot_connections",
+        "chatbot_configs",
+        "chatbot_outbox",
+        "chatbot_receipts",
+        "chatbot_subscriptions",
+        "d1_migrations",
+        "design_tokens",
+        "editor_components",
+        "editor_preferences",
+        "editor_revisions",
+        "form_revisions",
+        "form_submission_rate_limits",
+        "form_submission_uploads",
+        "form_submissions",
+        "forms",
+        "media",
+        "media_asset_tags",
+        "media_collection_assets",
+        "media_collections",
+        "media_folders",
+        "media_retention_requests",
+        "media_tags",
+        "page_slug_redirects",
+        "pages",
+        "schedule_items",
+        "schedule_sync_state",
+        "sessions",
+        "site_domains",
+        "site_memberships",
+        "site_navigation",
+        "site_scoped_settings",
+        "site_settings",
+        "site_twitch_connections",
+        "sites",
+        "social_accounts",
+        "social_provider_connections",
+        "social_provider_oauth_states",
+        "system_page_content",
+        "twitch_bot_oauth_states",
+        "twitch_connections",
+        "twitch_eventsub_events",
+        "twitch_oauth_states",
+        "twitch_oauth_tokens",
+        "users"
+      ],
+      "counts": {
+        "admin_audit_log": 0,
+        "app_settings": 0,
+        "audit_log": 840,
+        "bot_connections": 0,
+        "chatbot_configs": 0,
+        "chatbot_outbox": 0,
+        "chatbot_receipts": 0,
+        "chatbot_subscriptions": 0,
+        "d1_migrations": 41,
+        "design_tokens": 0,
+        "editor_components": 21,
+        "editor_preferences": 1,
+        "editor_revisions": 490,
+        "form_revisions": 1,
+        "form_submission_rate_limits": 0,
+        "form_submission_uploads": 0,
+        "form_submissions": 0,
+        "forms": 1,
+        "media": 30,
+        "media_asset_tags": 0,
+        "media_collection_assets": 0,
+        "media_collections": 0,
+        "media_folders": 0,
+        "media_retention_requests": 0,
+        "media_tags": 0,
+        "page_slug_redirects": 1,
+        "pages": 27,
+        "schedule_items": 7,
+        "schedule_sync_state": 1,
+        "sessions": 81,
+        "site_domains": 1,
+        "site_memberships": 1,
+        "site_navigation": 1,
+        "site_scoped_settings": 1,
+        "site_settings": 5,
+        "site_twitch_connections": 1,
+        "sites": 1,
+        "social_accounts": 0,
+        "social_provider_connections": 0,
+        "social_provider_oauth_states": 0,
+        "system_page_content": 3,
+        "twitch_bot_oauth_states": 0,
+        "twitch_connections": 1,
+        "twitch_eventsub_events": 0,
+        "twitch_oauth_states": 1,
+        "twitch_oauth_tokens": 0,
+        "users": 1
+      },
+      "meta": [
+        {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 2.6119
+          },
+          "duration": 2.6119,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": false,
+          "size_after": 8716288,
+          "rows_read": 840,
+          "rows_written": 0,
+          "total_attempts": 1
+        },
+        {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.5976
+          },
+          "duration": 0.5976,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": false,
+          "size_after": 8716288,
+          "rows_read": 554,
+          "rows_written": 0,
+          "total_attempts": 1
+        },
+        {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.9147
+          },
+          "duration": 0.9147,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": false,
+          "size_after": 8716288,
+          "rows_read": 31,
+          "rows_written": 0,
+          "total_attempts": 1
+        },
+        {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.9004
+          },
+          "duration": 0.9004,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": false,
+          "size_after": 8716288,
+          "rows_read": 119,
+          "rows_written": 0,
+          "total_attempts": 1
+        },
+        {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.8248
+          },
+          "duration": 0.8248,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": false,
+          "size_after": 8716288,
+          "rows_read": 9,
+          "rows_written": 0,
+          "total_attempts": 1
+        },
+        {
+          "served_by": "v3-prod",
+          "served_by_region": "EEUR",
+          "served_by_colo": "FRA",
+          "served_by_primary": true,
+          "timings": {
+            "sql_duration_ms": 0.346
+          },
+          "duration": 0.346,
+          "changes": 0,
+          "last_row_id": 0,
+          "changed_db": false,
+          "size_after": 8716288,
+          "rows_read": 6,
+          "rows_written": 0,
+          "total_attempts": 1
+        }
+      ],
+      "usage": {
+        "data": {
+          "viewer": {
+            "accounts": [
+              {
+                "d1AnalyticsAdaptiveGroups": [
+                  {
+                    "sum": {
+                      "rowsRead": 9390,
+                      "rowsWritten": 97
+                    }
+                  }
+                ],
+                "d1StorageAdaptiveGroups": [
+                  {
+                    "dimensions": {
+                      "databaseId": "9c0961f8-2352-4f8f-9131-d20cb4f92ab3"
+                    },
+                    "max": {
+                      "databaseSizeBytes": 3133440
+                    }
+                  },
+                  {
+                    "dimensions": {
+                      "databaseId": "5a4a5e96-fdad-421a-a33c-143daaf33e98"
+                    },
+                    "max": {
+                      "databaseSizeBytes": 8716288
+                    }
+                  },
+                  {
+                    "dimensions": {
+                      "databaseId": "10e15d26-4f28-4f6a-b8a6-8dc043095e48"
+                    },
+                    "max": {
+                      "databaseSizeBytes": 1839104
+                    }
+                  }
+                ],
+                "workersInvocationsAdaptive": [
+                  {
+                    "sum": {
+                      "errors": 0,
+                      "requests": 206,
+                      "subrequests": 204
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        "errors": null
+      },
+      "schema": []
+    },
+    "statementResults": [
+      {
+        "sql": "CREATE TABLE IF NOT EXISTS chatbot_timer_state (",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 1,
+            "write": 3,
+            "size": 8724480
+          }
+        ]
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_timer_due ON chatbot_timer_state(next_due_at,priority DESC,site_id,timer_id) WHERE next_due_at IS NOT NULL;",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8728576
+          }
+        ]
+      },
+      {
+        "sql": "CREATE TABLE IF NOT EXISTS chatbot_timer_runs (",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 1,
+            "write": 3,
+            "size": 8736768
+          }
+        ]
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_timer_runs_expiry ON chatbot_timer_runs(created_at);",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8740864
+          }
+        ]
+      },
+      {
+        "sql": "CREATE TABLE IF NOT EXISTS chatbot_activity (",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 1,
+            "write": 3,
+            "size": 8749056
+          }
+        ]
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_activity_window ON chatbot_activity(site_id,subscription_id,received_at,user_id);",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8753152
+          }
+        ]
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_activity_budget ON chatbot_activity(site_id,received_at);",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8757248
+          }
+        ]
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_activity_expiry ON chatbot_activity(received_at);",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8761344
+          }
+        ]
+      },
+      {
+        "sql": "CREATE TABLE IF NOT EXISTS chatbot_rate_limits (",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 1,
+            "write": 3,
+            "size": 8769536
+          }
+        ]
+      },
+      {
+        "sql": "CREATE TABLE IF NOT EXISTS chatbot_moderation_events (",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 1,
+            "write": 4,
+            "size": 8785920
+          }
+        ]
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_mod_history ON chatbot_moderation_events(site_id,user_key,received_at);",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8790016
+          }
+        ]
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_mod_budget ON chatbot_moderation_events(site_id,received_at);",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8794112
+          }
+        ]
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_mod_expiry ON chatbot_moderation_events(received_at);",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8798208
+          }
+        ]
+      },
+      {
+        "sql": "CREATE TABLE IF NOT EXISTS chatbot_flow_runs (",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 1,
+            "write": 4,
+            "size": 8810496
+          }
+        ]
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_flow_due_site ON chatbot_flow_runs(site_id,status,next_at);",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8814592
+          }
+        ]
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_flow_due ON chatbot_flow_runs(status,next_at);",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8818688
+          }
+        ]
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_flow_expiry ON chatbot_flow_runs(expires_at);",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8822784
+          }
+        ]
+      },
+      {
+        "sql": "CREATE TABLE IF NOT EXISTS chatbot_flow_effects (",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 1,
+            "write": 4,
+            "size": 8835072
+          }
+        ]
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_flow_effect_budget ON chatbot_flow_effects(site_id,created_at);",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8839168
+          }
+        ]
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_flow_effect_state ON chatbot_flow_effects(site_id,state,updated_at);",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8843264
+          }
+        ]
+      },
+      {
+        "sql": "CREATE TABLE IF NOT EXISTS chatbot_overlay_tokens (",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 1,
+            "write": 4,
+            "size": 8859648
+          }
+        ]
+      },
+      {
+        "sql": "CREATE TABLE IF NOT EXISTS chatbot_overlay_events (",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 1,
+            "write": 3,
+            "size": 8867840
+          }
+        ]
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_overlay_list ON chatbot_overlay_events(site_id,overlay_id,occurred_at_ms,event_id);",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8871936
+          }
+        ]
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_overlay_expiry ON chatbot_overlay_events(expires_at_ms);",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8876032
+          }
+        ]
+      },
+      {
+        "sql": "CREATE TABLE IF NOT EXISTS chatbot_loyalty_balances (",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 1,
+            "write": 3,
+            "size": 8884224
+          }
+        ]
+      },
+      {
+        "sql": "CREATE TABLE IF NOT EXISTS chatbot_loyalty_ledger (",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 1,
+            "write": 3,
+            "size": 8892416
+          }
+        ]
+      },
+      {
+        "sql": "CREATE UNIQUE INDEX IF NOT EXISTS chatbot_loyalty_single_refund ON chatbot_loyalty_ledger(site_id,platform,user_id,reversal_of) WHERE reversal_of IS NOT NULL;",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8896512
+          }
+        ]
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_loyalty_daily_budget ON chatbot_loyalty_ledger(site_id,platform,earn_day,kind);",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8900608
+          }
+        ]
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_loyalty_activity ON chatbot_loyalty_ledger(site_id,platform,user_id,earn_day,created_at_ms);",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8904704
+          }
+        ]
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_loyalty_history ON chatbot_loyalty_ledger(site_id,platform,user_id,created_at_ms,source_key);",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8908800
+          }
+        ]
+      },
+      {
+        "sql": "CREATE INDEX IF NOT EXISTS chatbot_loyalty_leaderboard ON chatbot_loyalty_balances(site_id,platform,balance DESC,user_id);",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 2,
+            "write": 1,
+            "size": 8916992
+          }
+        ]
+      },
+      {
+        "sql": "CREATE TRIGGER IF NOT EXISTS chatbot_loyalty_verify_insert BEFORE INSERT ON chatbot_loyalty_ledger BEGIN",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 0,
+            "write": 1,
+            "size": 8916992
+          }
+        ]
+      },
+      {
+        "sql": "CREATE TRIGGER IF NOT EXISTS chatbot_loyalty_apply_insert AFTER INSERT ON chatbot_loyalty_ledger BEGIN",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 0,
+            "write": 1,
+            "size": 8916992
+          }
+        ]
+      },
+      {
+        "sql": "CREATE TRIGGER IF NOT EXISTS chatbot_loyalty_no_update BEFORE UPDATE ON chatbot_loyalty_ledger BEGIN",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 0,
+            "write": 1,
+            "size": 8916992
+          }
+        ]
+      },
+      {
+        "sql": "CREATE TRIGGER IF NOT EXISTS chatbot_loyalty_no_delete BEFORE DELETE ON chatbot_loyalty_ledger WHEN EXISTS(SELECT 1 FROM sites WHERE id=OLD.site_id) BEGIN",
+        "success": true,
+        "meta": [
+          {
+            "changes": 0,
+            "read": 0,
+            "write": 1,
+            "size": 8916992
+          }
+        ]
+      }
+    ],
+    "postflight": {
+      "changes": [],
+      "created": [
+        {
+          "sql": "CREATE TABLE IF NOT EXISTS chatbot_timer_state (",
+          "name": "chatbot_timer_state",
+          "type": "table",
+          "count": 0
+        },
+        {
+          "sql": "CREATE INDEX IF NOT EXISTS chatbot_timer_due ON chatbot_timer_state(next_due_at,priority DESC,site_id,timer_id) WHERE next_due_at IS NOT NULL;",
+          "name": "chatbot_timer_due",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE TABLE IF NOT EXISTS chatbot_timer_runs (",
+          "name": "chatbot_timer_runs",
+          "type": "table",
+          "count": 0
+        },
+        {
+          "sql": "CREATE INDEX IF NOT EXISTS chatbot_timer_runs_expiry ON chatbot_timer_runs(created_at);",
+          "name": "chatbot_timer_runs_expiry",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE TABLE IF NOT EXISTS chatbot_activity (",
+          "name": "chatbot_activity",
+          "type": "table",
+          "count": 0
+        },
+        {
+          "sql": "CREATE INDEX IF NOT EXISTS chatbot_activity_window ON chatbot_activity(site_id,subscription_id,received_at,user_id);",
+          "name": "chatbot_activity_window",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE INDEX IF NOT EXISTS chatbot_activity_budget ON chatbot_activity(site_id,received_at);",
+          "name": "chatbot_activity_budget",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE INDEX IF NOT EXISTS chatbot_activity_expiry ON chatbot_activity(received_at);",
+          "name": "chatbot_activity_expiry",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE TABLE IF NOT EXISTS chatbot_rate_limits (",
+          "name": "chatbot_rate_limits",
+          "type": "table",
+          "count": 0
+        },
+        {
+          "sql": "CREATE TABLE IF NOT EXISTS chatbot_moderation_events (",
+          "name": "chatbot_moderation_events",
+          "type": "table",
+          "count": 0
+        },
+        {
+          "sql": "CREATE INDEX IF NOT EXISTS chatbot_mod_history ON chatbot_moderation_events(site_id,user_key,received_at);",
+          "name": "chatbot_mod_history",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE INDEX IF NOT EXISTS chatbot_mod_budget ON chatbot_moderation_events(site_id,received_at);",
+          "name": "chatbot_mod_budget",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE INDEX IF NOT EXISTS chatbot_mod_expiry ON chatbot_moderation_events(received_at);",
+          "name": "chatbot_mod_expiry",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE TABLE IF NOT EXISTS chatbot_flow_runs (",
+          "name": "chatbot_flow_runs",
+          "type": "table",
+          "count": 0
+        },
+        {
+          "sql": "CREATE INDEX IF NOT EXISTS chatbot_flow_due_site ON chatbot_flow_runs(site_id,status,next_at);",
+          "name": "chatbot_flow_due_site",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE INDEX IF NOT EXISTS chatbot_flow_due ON chatbot_flow_runs(status,next_at);",
+          "name": "chatbot_flow_due",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE INDEX IF NOT EXISTS chatbot_flow_expiry ON chatbot_flow_runs(expires_at);",
+          "name": "chatbot_flow_expiry",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE TABLE IF NOT EXISTS chatbot_flow_effects (",
+          "name": "chatbot_flow_effects",
+          "type": "table",
+          "count": 0
+        },
+        {
+          "sql": "CREATE INDEX IF NOT EXISTS chatbot_flow_effect_budget ON chatbot_flow_effects(site_id,created_at);",
+          "name": "chatbot_flow_effect_budget",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE INDEX IF NOT EXISTS chatbot_flow_effect_state ON chatbot_flow_effects(site_id,state,updated_at);",
+          "name": "chatbot_flow_effect_state",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE TABLE IF NOT EXISTS chatbot_overlay_tokens (",
+          "name": "chatbot_overlay_tokens",
+          "type": "table",
+          "count": 0
+        },
+        {
+          "sql": "CREATE TABLE IF NOT EXISTS chatbot_overlay_events (",
+          "name": "chatbot_overlay_events",
+          "type": "table",
+          "count": 0
+        },
+        {
+          "sql": "CREATE INDEX IF NOT EXISTS chatbot_overlay_list ON chatbot_overlay_events(site_id,overlay_id,occurred_at_ms,event_id);",
+          "name": "chatbot_overlay_list",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE INDEX IF NOT EXISTS chatbot_overlay_expiry ON chatbot_overlay_events(expires_at_ms);",
+          "name": "chatbot_overlay_expiry",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE TABLE IF NOT EXISTS chatbot_loyalty_balances (",
+          "name": "chatbot_loyalty_balances",
+          "type": "table",
+          "count": 0
+        },
+        {
+          "sql": "CREATE TABLE IF NOT EXISTS chatbot_loyalty_ledger (",
+          "name": "chatbot_loyalty_ledger",
+          "type": "table",
+          "count": 0
+        },
+        {
+          "sql": "CREATE UNIQUE INDEX IF NOT EXISTS chatbot_loyalty_single_refund ON chatbot_loyalty_ledger(site_id,platform,user_id,reversal_of) WHERE reversal_of IS NOT NULL;",
+          "name": "chatbot_loyalty_single_refund",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE INDEX IF NOT EXISTS chatbot_loyalty_daily_budget ON chatbot_loyalty_ledger(site_id,platform,earn_day,kind);",
+          "name": "chatbot_loyalty_daily_budget",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE INDEX IF NOT EXISTS chatbot_loyalty_activity ON chatbot_loyalty_ledger(site_id,platform,user_id,earn_day,created_at_ms);",
+          "name": "chatbot_loyalty_activity",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE INDEX IF NOT EXISTS chatbot_loyalty_history ON chatbot_loyalty_ledger(site_id,platform,user_id,created_at_ms,source_key);",
+          "name": "chatbot_loyalty_history",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE INDEX IF NOT EXISTS chatbot_loyalty_leaderboard ON chatbot_loyalty_balances(site_id,platform,balance DESC,user_id);",
+          "name": "chatbot_loyalty_leaderboard",
+          "type": "index"
+        },
+        {
+          "sql": "CREATE TRIGGER IF NOT EXISTS chatbot_loyalty_verify_insert BEFORE INSERT ON chatbot_loyalty_ledger BEGIN",
+          "name": "chatbot_loyalty_verify_insert",
+          "type": "trigger"
+        },
+        {
+          "sql": "CREATE TRIGGER IF NOT EXISTS chatbot_loyalty_apply_insert AFTER INSERT ON chatbot_loyalty_ledger BEGIN",
+          "name": "chatbot_loyalty_apply_insert",
+          "type": "trigger"
+        },
+        {
+          "sql": "CREATE TRIGGER IF NOT EXISTS chatbot_loyalty_no_update BEFORE UPDATE ON chatbot_loyalty_ledger BEGIN",
+          "name": "chatbot_loyalty_no_update",
+          "type": "trigger"
+        },
+        {
+          "sql": "CREATE TRIGGER IF NOT EXISTS chatbot_loyalty_no_delete BEFORE DELETE ON chatbot_loyalty_ledger WHEN EXISTS(SELECT 1 FROM sites WHERE id=OLD.site_id) BEGIN",
+          "name": "chatbot_loyalty_no_delete",
+          "type": "trigger"
+        }
+      ],
+      "schemaMatches": true,
+      "meta": [
+        {
+          "rows_read": 840,
+          "rows_written": 0,
+          "changes": 0,
+          "size": 8916992
+        },
+        {
+          "rows_read": 0,
+          "rows_written": 0,
+          "changes": 0,
+          "size": 8916992
+        },
+        {
+          "rows_read": 553,
+          "rows_written": 0,
+          "changes": 0,
+          "size": 8916992
+        },
+        {
+          "rows_read": 32,
+          "rows_written": 0,
+          "changes": 0,
+          "size": 8916992
+        },
+        {
+          "rows_read": 36,
+          "rows_written": 0,
+          "changes": 0,
+          "size": 8916992
+        },
+        {
+          "rows_read": 92,
+          "rows_written": 0,
+          "changes": 0,
+          "size": 8916992
+        },
+        {
+          "rows_read": 5,
+          "rows_written": 0,
+          "changes": 0,
+          "size": 8916992
+        },
+        {
+          "rows_read": 1,
+          "rows_written": 0,
+          "changes": 0,
+          "size": 8916992
+        }
+      ],
+      "ledger": 41
+    },
+    "ledger": {
+      "write": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1854
+        },
+        "duration": 0.1854,
+        "changes": 1,
+        "last_row_id": 42,
+        "changed_db": true,
+        "size_after": 8916992,
+        "rows_read": 2,
+        "rows_written": 3,
+        "total_attempts": 1
+      },
+      "read": [
+        {
+          "total": 42,
+          "exact": 1
+        }
+      ],
+      "meta": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1353
+        },
+        "duration": 0.1353,
+        "changes": 0,
+        "last_row_id": 42,
+        "changed_db": false,
+        "size_after": 8916992,
+        "rows_read": 42,
+        "rows_written": 0,
+        "total_attempts": 1
+      }
+    }
+  },
+  "cronPreflight": [
+    {
+      "script": "sanci9517-streamer-brand",
+      "schedules": {
+        "schedules": [
+          {
+            "cron": "17 3 * * *",
+            "created_on": "2026-11-25T22:57:51.989244Z",
+            "modified_on": "2026-11-25T22:57:51.989244Z"
+          },
+          {
+            "cron": "*/30 * * * *",
+            "created_on": "2026-12-06T08:22:51.702258Z",
+            "modified_on": "2026-12-06T08:22:51.702258Z"
+          }
+        ]
+      }
+    }
+  ],
+  "localTests": "139 targeted including chatbot and forms retention/site guards; 517 editor core; 88 Forms; exact 0044 full chain and double-apply local FK/integrity; TypeScript, migration safety, plan crosswalk, Wrangler dry run",
+  "safety": "No new paid services. Free account only current worker and two crons; candidate five total + ~2209 scheduled invocations/day, not including normal traffic. Fresh D1 usage 9390 reads / 97 writes, 61 migration schema writes. All new tables empty; existing table counts unchanged. Provider token/consent not created. Traffic-driven CPU and quotas still require observation in real use.",
+  "open": [
+    "Dedicated Twitch bot authorization/redirect registration and grant, no live message canary or provider event acceptance yet",
+    "OBS read-only test and flow alert; real follow/sub/raid events and TTS not wired",
+    "Moderation dry-run, warn/delete/timeout enforce disabled without scoped verified bot adapter; ban manual",
+    "Community bridge uses existing feature flags and domain; schema 0041 not installed, not active; no automatic draw or native poll integration",
+    "Flow live subset chat.command -> approved chat text or overlay; other trigger/action types compile/simulate; delayed raw chat intentionally not persisted",
+    "Timer live text; game filters fail closed without trusted current game ID. Virtual loyalty ledger has no watchtime approximation and needs a privacy/individual erasure workflow; no external AI or multi-platform",
+    "INT-011 remains OPEN / NOT CERTIFIED"
+  ]
+}

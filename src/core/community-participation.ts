@@ -98,14 +98,28 @@ export async function fetchPublicState(db:D1Database,site:string,kind:Kind,now:n
     count:Number((count.results[0] as {n?:number}|undefined)?.n??0),
     winner:kind==="giveaway"?(winner.results[0] as {login?:string}|undefined)?.login??null:null};
 }
-type EntryEvent={ site:string; command:Command; id:string; login:string; at:number; now:number; rehearsal:boolean; receipt:string; roundId?:string };
+/** Optional chatbot guard is used only by the verified chatbot adapter. It keeps
+ * the existing round/receipt transaction atomic with the active bot revision. */
+export type ChatbotCommunityGuard = { subscriptionId:string; channelId:string; botId:string; activeRevision:number; deliveryId:string };
+type EntryEvent={ site:string; command:Command; id:string; login:string; at:number; now:number; rehearsal:boolean; receipt:string; roundId?:string; chatbotGuard?:ChatbotCommunityGuard };
 export async function receiveParticipant(db:D1Database,v:EntryEvent){
   const [kind,join]=commands[v.command];
   // The target round, deadline and idempotence predicates are evaluated by D1, not the client.
+  // Legacy chat message IDs exclude ':', so the namespaced signed delivery receipt cannot collide.
+  const deliveryReceipt=v.chatbotGuard ? `delivery:${v.chatbotGuard.deliveryId}` : null;
   const gate=`r.site_id=? AND r.kind=? AND r.rehearsal=? AND r.status='open'
     AND r.opened_at<=? AND (r.deadline_at IS NULL OR r.deadline_at>?) AND (? IS NULL OR r.id=?)
-    AND NOT EXISTS(SELECT 1 FROM community_chat_receipts WHERE site_id=? AND message_id=?)`;
-  const args=[v.site,kind,+v.rehearsal,v.at,v.now,v.roundId??null,v.roundId??null,v.site,v.receipt];
+    AND NOT EXISTS(SELECT 1 FROM community_chat_receipts WHERE site_id=? AND message_id=?)${v.chatbotGuard ? `
+    AND NOT EXISTS(SELECT 1 FROM community_chat_receipts WHERE site_id=? AND message_id=?)
+    AND EXISTS(SELECT 1 FROM chatbot_configs c JOIN chatbot_subscriptions s ON s.site_id=c.site_id
+      JOIN bot_connections b ON b.site_id=s.site_id
+      JOIN site_twitch_connections t ON t.site_id=s.site_id AND t.broadcaster_id=s.broadcaster_id
+      WHERE c.site_id=r.site_id AND c.paused=0 AND c.active_revision=? AND c.active_json IS NOT NULL
+      AND s.subscription_id=? AND s.broadcaster_id=? AND s.bot_id=? AND s.status='enabled'
+      AND b.channel_id=s.broadcaster_id AND b.bot_user_id=s.bot_id AND b.status='connected'
+      AND t.status='connected')` : ""}`;
+  const args=[v.site,kind,+v.rehearsal,v.at,v.now,v.roundId??null,v.roundId??null,v.site,v.receipt,
+    ...(v.chatbotGuard ? [v.site,deliveryReceipt,v.chatbotGuard.activeRevision,v.chatbotGuard.subscriptionId,v.chatbotGuard.channelId,v.chatbotGuard.botId] : [])];
   const apply=join?db.prepare(`INSERT INTO community_entries(round_id,participant_id,login,status,joined_at,event_at)
     SELECT r.id,?,?,'waiting',?,? FROM community_rounds r WHERE ${gate}
     AND (SELECT COUNT(*) FROM community_entries WHERE round_id=r.id)<${roundLimit}
@@ -120,10 +134,14 @@ export async function receiveParticipant(db:D1Database,v:EntryEvent){
       ON CONFLICT(round_id,participant_id) DO UPDATE SET status='left',event_at=excluded.event_at
       WHERE community_entries.status<>'called' AND community_entries.event_at < excluded.event_at`)
       .bind(v.id,v.login,v.at,v.at,...args,v.id);
-  const [r]=await db.batch([apply,
-    db.prepare(`INSERT OR IGNORE INTO community_chat_receipts (site_id,message_id,expires_at)
+  const receiptStatement=deliveryReceipt===null ? db.prepare(`INSERT OR IGNORE INTO community_chat_receipts (site_id,message_id,expires_at)
       SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM community_rounds r WHERE ${gate})`)
-      .bind(v.site,v.receipt,v.now+60*60*1000,...args)]);
+      .bind(v.site,v.receipt,v.now+60*60*1000,...args) :
+    db.prepare(`INSERT OR IGNORE INTO community_chat_receipts (site_id,message_id,expires_at)
+      SELECT ?,ids.id,? FROM (SELECT ? AS id UNION ALL SELECT ?) ids
+      WHERE EXISTS(SELECT 1 FROM community_rounds r WHERE ${gate})`)
+      .bind(v.site,v.now+60*60*1000,v.receipt,deliveryReceipt,...args);
+  const [r]=await db.batch([apply,receiptStatement]);
   return r.meta.changes===1;
 }
 
