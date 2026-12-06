@@ -17,6 +17,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   let dismissNextDialog = false;
   const networkStub = `
     window.__integrationCalls = [];
+    window.__extraCalls = [];
     window.__clipCalls = 0;
     window.__scheduleWrites = [];
     window.__adsCalls = [];
@@ -75,6 +76,11 @@ test("the integrations admin center scopes actions, status and provider errors w
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
       ] } });
+      if (url.pathname === '/api/integrations/twitch/chat-actions') {
+        window.__extraCalls.push({method: init.method || 'GET', query:url.search, body:init.body ? JSON.parse(init.body) : null});
+        if (init.method === 'POST') return json({ok:false,error:{code:'TWITCH_EXTRA_RESULT_UNCONFIRMED'}},502);
+        return json({ok:true,data:url.searchParams.get('kind') === 'pinned' ? null : {sessionId:'<img src=extra onerror=alert(1)>', participantBroadcasterIds:['123']}});
+      }
       if (url.pathname === '/api/integrations/twitch/broadcast' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { channel: { title: 'Current title', categoryId: '509658', categoryName: 'Just Chatting', tags: ['Gaming', 'Árvíztűrő'] } } });
       if (url.pathname === '/api/integrations/twitch/chatters' && (init.method || 'GET') === 'GET') {
         window.__chattersCalls.push(url.search);
@@ -298,6 +304,29 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.locator('.unban-request-entry').first().waitFor();
 
   await page.locator("#twitch-module-chat-tab").click();
+  const extraRead = page.locator(".twitch-chat-extra-read");
+  const extraWrite = page.locator(".twitch-chat-extra-write");
+  await extraRead.waitFor();
+  assert.equal(await page.evaluate(() => window.__extraCalls.length),0,'expanded reads are never auto-polled');
+  await extraRead.getByRole("button",{name:"Lekérdezés"}).click();
+  await extraRead.getByText("Nincs elérhető adat.").waitFor();
+  await extraRead.locator("select").selectOption("shared-session");
+  await extraRead.getByRole("button",{name:"Lekérdezés"}).click();
+  await extraRead.getByText("<img src=extra onerror=alert(1)>",{exact:true}).waitFor();
+  assert.equal(await extraRead.locator(".extra-twitch-results img").count(),0);
+  await extraWrite.locator("select").selectOption("shoutout");
+  assert.equal(await extraWrite.getByRole("button",{name:"Végrehajtás"}).isDisabled(),true,"missing shoutout grant disables the operation");
+  await extraWrite.locator("select").selectOption("delete-message");
+  await extraWrite.locator("input").fill("message-123");
+  dismissNextDialog = true;
+  await extraWrite.getByRole("button",{name:"Végrehajtás"}).click();
+  assert.equal(await page.evaluate(() => window.__extraCalls.filter(c=>c.method==="POST").length),0);
+  await extraWrite.getByRole("button",{name:"Végrehajtás"}).click();
+  await page.waitForFunction(() => window.__extraCalls.some(c=>c.method==="POST"));
+  await extraWrite.getByText(/Bizonytalan eredmény/u).waitFor();
+  assert.equal(await extraWrite.getByRole("button",{name:"Végrehajtás"}).isDisabled(),true,"uncertain write cannot be repeated");
+  assert.deepEqual(await page.evaluate(() => window.__extraCalls.find(c=>c.method==="POST").body),{action:"delete-message",messageId:"message-123",confirmed:true});
+
   assert.equal(await page.getByRole("button", { name: "Chatlista lekérése" }).count(), 1);
   assert.equal(await page.evaluate(() => window.__chattersCalls.length), 0, "chatters load only after an explicit admin action");
   await page.getByRole("button", { name: "Chatlista lekérése" }).click();
@@ -329,7 +358,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   const chatWrite = await page.evaluate(() => window.__chatSettingsWrites.at(-1));
   assert.deepEqual(chatWrite.request, { emoteMode: true, followerMode: false, subscriberMode: false, slowMode: true, slowModeWaitTime: 30, uniqueChatMode: false, nonModeratorChatDelay: true, nonModeratorChatDelayDuration: 4 });
   assert.equal(chatWrite.origin, "https://creator.example.test", "chat settings write uses the same-origin CSRF guard");
-  const messageBox = page.getByRole("textbox", { name: "Üzenet" });
+  const messageBox = page.getByRole("textbox", { name: "Üzenet", exact: true });
   await messageBox.fill("Szia, chat!");
   await page.getByRole("button", { name: "Üzenet elküldése" }).click();
   await page.getByRole("status").filter({ hasText: "A Twitch visszaigazolta az üzenetet." }).waitFor();
@@ -901,13 +930,13 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.locator(".moderation-entry img").count(), 0, "provider usernames render as text, never HTML");
   const banUserId = page.locator(".twitch-moderation").getByLabel("Twitch felhasználóazonosító");
   await banUserId.fill("9002");
-  await page.getByLabel("Művelet").selectOption("ban");
+  await page.locator(".twitch-moderation").getByLabel("Művelet").selectOption("ban");
   await page.getByLabel("Indok (opcionális, legfeljebb 500 karakter)").fill("moderation rule");
   await page.getByRole("button", { name: "Tiltás alkalmazása" }).click();
   await page.waitForFunction(() => window.__moderationCalls.some(call => call.method === "POST"));
   assert.equal(dialogs.at(-1), "Biztosan alkalmazod a(z) végleges chattiltás műveletet a 9002 Twitch-felhasználóra?");
   assert.deepEqual(await page.evaluate(() => window.__moderationCalls.find(call => call.method === "POST").body), { action: "ban", ban: { userId: "9002", duration: null, reason: "moderation rule" }, confirmed: true });
-  await page.getByLabel("Művelet").selectOption("timeout");
+  await page.locator(".twitch-moderation").getByLabel("Művelet").selectOption("timeout");
   assert.equal(await page.getByLabel("Timeout hossza másodpercben (1–1 209 600)").isEnabled(), true, "selecting timeout enables its required duration field");
   await page.getByLabel("Timeout hossza másodpercben (1–1 209 600)").fill("300");
   await page.getByRole("button", { name: "Tiltás alkalmazása" }).click();

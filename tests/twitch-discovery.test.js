@@ -1,0 +1,213 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readTwitchDiscovery, TWITCH_DISCOVERY_SCOPES, isTwitchDiscoveryKind } from "../src/core/twitch-discovery.ts";
+
+const originalFetch = globalThis.fetch;
+const input = { clientId: "read-client", accessToken: "private-token", broadcasterId: "12345" };
+const date = "2026-12-05T19:03:00Z";
+const iso = "2026-12-05T19:03:00.000Z";
+const money = { value: 500, decimal_places: 2, currency: "EUR" };
+const mappedMoney = { value: 500, decimalPlaces: 2, currency: "EUR" };
+const emote = { id: "emotesv2_123abc", name: "sanciHi", format: ["static", "animated"], theme_mode: ["light", "dark"], scale: ["1.0", "2.0", "3.0"], tier: "1000", emote_type: "subscriptions", emote_set_id: "2", owner_id: "12345" };
+const photo = "https://static-cdn.jtvnw.net/badges/v1/ab-cd/2";
+const badge = { set_id: "subscriber", versions: [{ id: "12", title: "One year", image_url_2x: photo, click_url: "https://private.example" }] };
+const game = { id: "14", name: "Example", box_art_url: "https://static-cdn.jtvnw.net/ttv-boxart/14-{width}x{height}.jpg", igdb_id: "987" };
+const team = { broadcaster_id: "12345", id: "18", team_name: "sanci_team", team_display_name: "Sanci team", created_at: date, thumbnail_url: null, info: "<script>unsafe</script>" };
+const search = { id: "15", broadcaster_login: "sanci", display_name: "Sanci", game_id: "14", game_name: "Example", is_live: true, title: "Live show", started_at: date };
+
+function mock(t, data) {
+  const calls = [];
+  t.after(() => { globalThis.fetch = originalFetch; });
+  globalThis.fetch = async (target, options) => {
+    calls.push({url: new URL(String(target)), options});
+    return Response.json(data);
+  };
+  return calls;
+}
+function assertRequest(calls, path, params = {}) {
+  assert.equal(calls.length, 1);
+  const {url, options} = calls[0];
+  assert.equal(url.origin + url.pathname, `https://api.twitch.tv/helix${path}`);
+  assert.deepEqual(Object.fromEntries(url.searchParams), params);
+  assert.equal(options.method, "GET");
+  assert.equal(options.headers.Authorization, "Bearer private-token");
+  assert.equal(options.headers["Client-Id"], "read-client");
+  assert.equal(options.redirect, "manual");
+  assert.ok(options.signal instanceof AbortSignal);
+}
+
+test("capability allowlist and exact specialized user scope map", () => {
+  assert.equal(isTwitchDiscoveryKind("channel-editors"), true);
+  assert.equal(isTwitchDiscoveryKind("__proto__"), false);
+  assert.equal(isTwitchDiscoveryKind("constructor"), false);
+  assert.equal(TWITCH_DISCOVERY_SCOPES["channel-editors"], "channel:read:editors");
+  assert.equal(TWITCH_DISCOVERY_SCOPES["user-emotes"], "user:read:emotes");
+  assert.equal(TWITCH_DISCOVERY_SCOPES["charity"], "channel:read:charity");
+  assert.equal(TWITCH_DISCOVERY_SCOPES["charity-donations"], "channel:read:charity");
+  assert.equal(TWITCH_DISCOVERY_SCOPES["hype-train"], "channel:read:hype_train");
+  assert.equal(TWITCH_DISCOVERY_SCOPES["followed-channels"], "user:read:follows");
+  assert.equal(TWITCH_DISCOVERY_SCOPES["followed-streams"], "user:read:follows");
+  assert.equal(TWITCH_DISCOVERY_SCOPES["search-channels"], null);
+  assert.equal(TWITCH_DISCOVERY_SCOPES["bits-leaderboard"], "bits:read");
+  assert.equal(TWITCH_DISCOVERY_SCOPES["custom-power-ups"], "bits:read");
+  assert.equal(TWITCH_DISCOVERY_SCOPES["check-subscription"], "user:read:subscriptions");
+  for (const kind of ["cheermotes", "streams", "users", "content-labels"]) assert.equal(TWITCH_DISCOVERY_SCOPES[kind], null);
+});
+for (const [kind, path, query, params, data] of [
+  ["channel-emotes", "/chat/emotes", undefined, {broadcaster_id:"12345"}, emote],
+  ["global-emotes", "/chat/emotes/global", undefined, {}, emote],
+  ["user-emotes", "/chat/emotes/user", undefined, {user_id:"12345"}, emote],
+  ["emote-sets", "/chat/emotes/set", "2", {emote_set_id:"2"}, emote],
+  ["channel-badges", "/chat/badges", undefined, {broadcaster_id:"12345"}, badge],
+  ["global-badges", "/chat/badges/global", undefined, {}, badge],
+  ["chat-color", "/chat/color", undefined, {user_id:"12345"}, {user_id:"12345", user_name:"Sanci", color:"#9146FF"}],
+  ["charity", "/charity/campaigns", undefined, {broadcaster_id:"12345"}, {id:"c-1", broadcaster_id:"12345", charity_name:"Charity", current_amount:money, target_amount:money}],
+  ["charity-donations", "/charity/donations", undefined, {broadcaster_id:"12345", first:"20"}, {id:"d-1", campaign_id:"c-1", user_id:"999", user_name:"DONOR_PRIVATE", user_login:"donor_private", amount:money}],
+  ["hype-train", "/hypetrain/status", undefined, {broadcaster_id:"12345"}, {current:null, all_time_high:null, shared_all_time_high:null}],
+  ["channel-editors", "/channels/editors", undefined, {broadcaster_id:"12345"}, {user_id:"5", user_name:"Editor", created_at:date}],
+  ["top-games", "/games/top", undefined, {first:"20"}, game],
+  ["games", "/games", "14", {id:"14"}, game],
+  ["search-channels", "/search/channels", "sanci +", {query:"sanci +", first:"20"}, search],
+  ["channel-teams", "/teams/channel", undefined, {broadcaster_id:"12345"}, team],
+  ["team", "/teams", "18", {id:"18"}, team],
+  ["followed-channels", "/channels/followed", undefined, {user_id:"12345", first:"20"}, {broadcaster_id:"15", broadcaster_login:"friend", broadcaster_name:"Friend", followed_at:date}],
+  ["followed-streams", "/streams/followed", undefined, {user_id:"12345", first:"20"}, {id:"16", user_id:"15", user_login:"friend", user_name:"Friend", game_name:"Fortnite", title:"Live", viewer_count:8, started_at:date}]
+]) {
+  test(`${kind}: exact GET request and minimized response`, async t => {
+    const calls = mock(t, { data: [{...data, private_token:"UNSAFE_PRIVATE_FIELD"}] });
+    const result = await readTwitchDiscovery({...input, kind, query});
+    assertRequest(calls, path, params);
+    assert.equal(result.items.length, 1);
+    assert.equal(result.nextCursor, null);
+    const serialized = JSON.stringify(result);
+    assert.doesNotMatch(serialized, /UNSAFE_PRIVATE_FIELD|private-token|DONOR_PRIVATE|donor_private|unsafe|click_url|private.example/);
+    if (kind.endsWith("emotes") || kind === "emote-sets") assert.equal(result.items[0].imageUrl, "https://static-cdn.jtvnw.net/emoticons/v2/emotesv2_123abc/static/dark/2.0");
+    if (kind.endsWith("badges")) assert.deepEqual(result.items[0], {setId:"subscriber", versions:[{id:"12", title:"One year", imageUrl:photo}]});
+    if (kind === "charity-donations") assert.deepEqual(result.items[0], {id:"d-1", campaignId:"c-1", amount:mappedMoney});
+    if (kind === "channel-editors") assert.deepEqual(result.items[0], {id:"5", name:"Editor", createdAt:iso});
+    if (kind === "games" || kind === "top-games") assert.equal(result.items[0].imageUrl, "https://static-cdn.jtvnw.net/ttv-boxart/14-320x440.jpg");
+  });
+}
+
+test("only paginated endpoints accept bounded opaque cursors; IDs are repeated not concatenated", async t => {
+  const calls = mock(t, {data:[emote], pagination:{cursor:"after +/="}});
+  const page = await readTwitchDiscovery({...input, kind:"user-emotes", cursor:"opaque +/="});
+  assert.equal(page.nextCursor, "after +/=");
+  assertRequest(calls, "/chat/emotes/user", {user_id:"12345", after:"opaque +/="});
+  globalThis.fetch = async (target) => {
+    assert.deepEqual(new URL(String(target)).searchParams.getAll("emote_set_id"), ["2","3"]);
+    return Response.json({data:[emote]});
+  };
+  await readTwitchDiscovery({...input, kind:"emote-sets", query:"2,3"});
+});
+
+test("invalid requests are rejected without touching Twitch", async t => {
+  const calls = mock(t, {data:[]});
+  for (const options of [
+    {kind:"__proto__"}, {kind:"channel-editors", broadcasterId:"12345&user_id=9"},
+    {kind:"channel-editors", query:"9"}, {kind:"chat-color", cursor:"abc"}, {kind:"search-channels", query:"\nabc"},
+    {kind:"search-channels", query:"x"}, {kind:"team", query:"https://evil.example"}, {kind:"emote-sets", query:"2,2"},
+    {kind:"emote-sets", query:Array.from({length:26},(_,n)=>String(n)).join(",")}, {kind:"top-games", cursor:"x".repeat(4097)}
+  ]) await assert.rejects(readTwitchDiscovery({...input,...options}), {message:"TWITCH_DISCOVERY_INVALID_REQUEST"});
+  assert.equal(calls.length, 0);
+});
+
+test("malformed and cross-owner provider data fail closed, unsafe image URLs omitted", async t => {
+  t.after(() => { globalThis.fetch = originalFetch; });
+  for (const [kind, query, data] of [
+    ["charity", undefined, [{id:"c-1", broadcaster_id:"9", charity_name:"Other", current_amount:money, target_amount:money}]],
+    ["chat-color", undefined, [{user_id:"9", user_name:"Other", color:"#abcdef"}]],
+    ["channel-teams", undefined, [{...team,broadcaster_id:"9"}]],
+    ["games", "14", [{...game,id:"17"}]],
+    ["team", "18", [{...team,id:"17"}]],
+    ["emote-sets","3",[emote]],
+    ["channel-emotes",undefined,[{...emote,id:"a/b"}]],
+    ["charity-donations",undefined,[{id:"d",campaign_id:"c",amount:{...money,value:-1}}]],
+    ["top-games",undefined,Array.from({length:21},()=>game)]
+  ]) {
+    globalThis.fetch = async () => Response.json({data});
+    await assert.rejects(readTwitchDiscovery({...input,kind,query}), {message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});
+  }
+  globalThis.fetch = async () => Response.json({data:[{...game, box_art_url:"https://static-cdn.jtvnw.net.evil.example/a"}]});
+  const result = await readTwitchDiscovery({...input,kind:"top-games"});
+  assert.equal(result.items[0].imageUrl, null);
+  globalThis.fetch = async () => Response.json({data:[], pagination:{cursor:"unexpected"}});
+  await assert.rejects(readTwitchDiscovery({...input,kind:"channel-editors"}), {message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});
+});
+
+test("Hype Train projects active progress and aggregate record only, no contributor identities",async t=>{
+  const record={level:5,total:50,achieved_at:date};
+  const current={id:"train-1",broadcaster_user_id:"12345",level:2,total:20,progress:8,goal:15,started_at:date,expires_at:date,type:"regular",is_shared_train:false,top_contributions:[{user_id:"999",user_name:"DONOR_PRIVATE"}]};
+  mock(t,{data:[{current,all_time_high:record,shared_all_time_high:null}]});
+  const result=await readTwitchDiscovery({...input,kind:"hype-train"});
+  assert.deepEqual(result.items,[{current:{id:"train-1",level:2,total:20,progress:8,goal:15,startedAt:iso,expiresAt:iso,type:"regular",shared:false},allTimeHigh:{level:5,total:50,achievedAt:iso},sharedAllTimeHigh:null}]);
+});
+
+test("provider errors, null chat colour and oversized/malformed data are safely handled", async t => {
+  t.after(() => { globalThis.fetch = originalFetch; });
+  for (const [status, code] of [[400,"PROVIDER_REJECTED"],[401,"AUTHORIZATION_FAILED"],[403,"FORBIDDEN"],[404,"NOT_FOUND"],[429,"RATE_LIMITED"],[302,"UNAVAILABLE"],[503,"UNAVAILABLE"]]) {
+    globalThis.fetch = async () => new Response("provider token secret", {status});
+    await assert.rejects(readTwitchDiscovery({...input,kind:"top-games"}), {message:`TWITCH_DISCOVERY_${code}`});
+  }
+  globalThis.fetch = async () => { throw new Error("secret"); };
+  await assert.rejects(readTwitchDiscovery({...input,kind:"top-games"}), {message:"TWITCH_DISCOVERY_UNAVAILABLE"});
+  globalThis.fetch = async () => Response.json({data:null});
+  assert.deepEqual(await readTwitchDiscovery({...input,kind:"chat-color"}), {items:[], nextCursor:null});
+  globalThis.fetch = async () => new Response("x".repeat(4_194_305));
+  await assert.rejects(readTwitchDiscovery({...input,kind:"top-games"}), {message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});
+  globalThis.fetch = async () => new Response("not json");
+  await assert.rejects(readTwitchDiscovery({...input,kind:"top-games"}), {message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});
+});
+
+const stream = { id:"16", user_id:"15", user_login:"friend", user_name:"Friend", game_name:"Fortnite", title:"Live", viewer_count:8, started_at:date };
+const user = { id:"15", login:"friend", display_name:"Friend", broadcaster_type:"affiliate", created_at:date, profile_image_url:photo, email:"SECRET_EMAIL", view_count:1000 };
+const subscription = { broadcaster_id:"15", broadcaster_login:"friend", broadcaster_name:"Friend", tier:"1000", is_gift:true, gifter_id:"123", gifter_login:"SECRET_GIFTER", gifter_name:"SECRET_GIFTER" };
+const cheerImage = "https://d3aqoihi2n8ty8.cloudfront.net/actions/cheer/dark/static/1/2.png";
+const cheer = { prefix:"Cheer", type:"global_first_party", order:1, last_updated:date, is_charitable:false, tiers:[{id:"1", min_bits:1, color:"#9146ff", can_cheer:true, show_in_bits_card:true, images:{dark:{static:{"2":cheerImage}}}}] };
+const power = { broadcaster_id:"12345", id:"power-up-1", title:"Emote", prompt:"Say hi", bits:100, image:null, default_image:{url_2x:photo}, background_color:"#9146ff", is_enabled:true, is_user_input_required:true, max_per_stream_setting:{is_enabled:true,max_per_stream:8}, max_per_user_per_stream_setting:{is_enabled:false,max_per_user_per_stream:0}, global_cooldown_setting:{is_enabled:true,global_cooldown_seconds:120}, is_paused:false,is_in_stock:true,redemptions_redeemed_current_stream:null,cooldown_expires_at:null };
+for (const [kind,path,query,params,data,expected] of [
+  ["streams","/streams", "Friend",{user_login:"friend"},stream,{id:"16",userId:"15",login:"friend",name:"Friend",gameName:"Fortnite",title:"Live",viewerCount:8,startedAt:iso}],
+  ["streams","/streams", undefined,{user_id:"12345"},{...stream,user_id:"12345"},{id:"16",userId:"12345",login:"friend",name:"Friend",gameName:"Fortnite",title:"Live",viewerCount:8,startedAt:iso}],
+  ["users","/users","FRIEND",{login:"friend"},user,{id:"15",login:"friend",name:"Friend",broadcasterType:"affiliate",createdAt:iso,imageUrl:photo}],
+  ["check-subscription","/subscriptions/user","15",{broadcaster_id:"15",user_id:"12345"},subscription,{subscribed:true,broadcasterId:"15",login:"friend",name:"Friend",tier:"1000",isGift:true}],
+  ["content-labels","/content_classification_labels",undefined,{locale:"hu-HU"},{id:"MatureGame",name:"Játék",description:"Leírás\n második sor"},{id:"MatureGame",name:"Játék",description:"Leírás második sor"}],
+  ["bits-leaderboard","/bits/leaderboard",undefined,{count:"20",period:"all"},{rank:1,score:123,user_name:"Friend",user_login:"friend",user_id:"15"},{rank:1,score:123,name:"Friend",login:"friend"}],
+  ["cheermotes","/bits/cheermotes",undefined,{broadcaster_id:"12345"},cheer,{prefix:"Cheer",type:"global_first_party",order:1,lastUpdated:iso,isCharitable:false,tiers:[{id:"1",minBits:1,color:"#9146ff",canCheer:true,showInBitsCard:true,imageUrl:cheerImage}]}],
+  ["custom-power-ups","/bits/custom_power_ups",undefined,{broadcaster_id:"12345"},power,{id:"power-up-1",title:"Emote",prompt:"Say hi",bits:100,imageUrl:photo,backgroundColor:"#9146ff",enabled:true,userInputRequired:true,maxPerStream:8,maxPerUserPerStream:null,cooldownSeconds:120,paused:false,inStock:true,redeemedCurrentStream:null,cooldownExpiresAt:null}]
+]) test(`${kind}: bounded owner or explicit public lookup and minimized response (${query ?? "own/global"})`,async t => {
+  const calls = mock(t,{data:[{...data,private_token:"SECRET_TOKEN"}]});
+  const result = await readTwitchDiscovery({...input,kind,query});
+  assertRequest(calls,path,params);
+  assert.deepEqual(result,{items:[expected],nextCursor:null});
+});
+
+test("public lookups and subscription reject unsafe parameters or cross-query responses",async t=>{
+  const calls = mock(t,{data:[]});
+  for (const options of [{kind:"users"},{kind:"users",query:"https://example.com"},{kind:"streams",query:"friend&user_id=12"},{kind:"streams",query:"x".repeat(26)},{kind:"check-subscription"},{kind:"check-subscription",query:"friend"},{kind:"bits-leaderboard",query:"evil"},{kind:"content-labels",query:"en-US"},{kind:"custom-power-ups",query:"15"},{kind:"streams",cursor:"a"}]) await assert.rejects(readTwitchDiscovery({...input,...options}),{message:"TWITCH_DISCOVERY_INVALID_REQUEST"});
+  assert.equal(calls.length,0);
+  for (const [kind, query, data] of [["streams","enemy",[stream]],["streams",undefined,[stream]],["users","enemy",[user]],["check-subscription","16",[subscription]],["check-subscription","15",[]],["custom-power-ups",undefined,[{...power,broadcaster_id:"15"}]],["custom-power-ups",undefined,Array.from({length:51},()=>power)],["bits-leaderboard",undefined,Array.from({length:21},()=>({}))]]) {
+    globalThis.fetch=async()=>Response.json({data});
+    await assert.rejects(readTwitchDiscovery({...input,kind,query}),{message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});
+  }
+  globalThis.fetch=async()=>Response.json({data:[]});
+  for(const kind of ["streams","users"]) assert.deepEqual(await readTwitchDiscovery({...input,kind,query:"friend"}),{items:[],nextCursor:null});
+});
+
+test("subscription 404 is negative, forbidden and authorization failures remain errors",async t=>{
+  t.after(()=>{globalThis.fetch=originalFetch;});
+  const options={...input,kind:"check-subscription",query:"15"};
+  globalThis.fetch=async()=>new Response("provider message",{status:404});
+  assert.deepEqual(await readTwitchDiscovery(options),{items:[{subscribed:false}],nextCursor:null});
+  for(const [status, code] of [[401,"AUTHORIZATION_FAILED"],[403,"FORBIDDEN"],[429,"RATE_LIMITED"]]) {
+    globalThis.fetch=async()=>new Response("provider message",{status});
+    await assert.rejects(readTwitchDiscovery(options),{message:`TWITCH_DISCOVERY_${code}`});
+  }
+});
+
+test("Cheermotes omit internal entries and reject arbitrary CDN images",async t=>{
+  const bad={...cheer,tiers:[{...cheer.tiers[0],images:{dark:{static:{"2":"https://d3aqoihi2n8ty8.cloudfront.net.evil.example/actions/cheer.png"}}}}]};
+  mock(t,{data:[{type:"display_only"},bad]});
+  const result=await readTwitchDiscovery({...input,kind:"cheermotes"});
+  assert.equal(result.items.length,1);
+  assert.equal(result.items[0].tiers[0].imageUrl,null);
+});

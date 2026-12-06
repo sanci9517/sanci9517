@@ -1,0 +1,269 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import { hashSessionToken } from "../src/core/auth/session.ts";
+import { encryptTwitchToken } from "../src/core/twitch-crypto.ts";
+
+const SITE = "site-default";
+const CLIENT = "extra-route-client", SECRET = "extra-route-secret", ENCRYPTION = "extra-route-encryption", ACCESS = "extra-user-token";
+const BROADCASTER = "12345", TARGET = "90001", MSG = "message-private-123";
+const ORIGIN = "https://creator.test";
+const suspicious = { action: "suspicious-status", userId: TARGET, status: "RESTRICTED", confirmed: true };
+const deletion = { action: "delete-message", messageId: MSG, confirmed: true };
+
+async function fixture(t) {
+  const db = new DatabaseSync(":memory:"); t.after(() => db.close());
+  db.exec(`
+    CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
+    CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at TEXT);
+    CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT);
+    CREATE TABLE site_memberships(user_id TEXT,site_id TEXT,role TEXT,status TEXT);
+    CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,
+      access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,scopes_json TEXT,
+      access_token_expires_at TEXT,status TEXT,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT,refresh_lock_until TEXT);
+    CREATE TABLE audit_log(id TEXT PRIMARY KEY,user_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,metadata_json TEXT);
+    INSERT INTO users VALUES ('admin','admin@test','Admin','admin',1),('viewer','viewer@test','Viewer','viewer',1),('outsider','outside@test','Other Admin','admin',1);
+    INSERT INTO sites VALUES ('site-default','active'),('site-other','active');
+    INSERT INTO site_memberships VALUES ('admin','site-default','admin','active'),('viewer','site-default','viewer','active'),('outsider','site-other','admin','active');
+  `);
+  for (const user of ["admin", "viewer", "outsider"]) db.prepare("INSERT INTO sessions VALUES (?,?,?)").run(await hashSessionToken(`${user}-cookie`), user, "2999-01-01T00:00:00Z");
+  const encryptedAccess = await encryptTwitchToken(ENCRYPTION, ACCESS), encryptedRefresh = await encryptTwitchToken(ENCRYPTION, "extra-refresh");
+  const connect = (scopes = [], site = SITE, status = "connected") => db.prepare(`INSERT OR REPLACE INTO site_twitch_connections VALUES
+    ('extra-connection',?,'admin','12345','fixture',?,?,?,?,?,?,?, ?,CURRENT_TIMESTAMP,NULL,NULL)`)
+    .run(site, encryptedAccess.ciphertext, encryptedAccess.iv, encryptedRefresh.ciphertext, encryptedRefresh.iv, JSON.stringify(scopes), new Date(Date.now() + 3_600_000).toISOString(), status, new Date().toISOString());
+  connect();
+  let auditFailure = false;
+  const env = {
+    DB: {
+      prepare(sql) {
+        const statement = db.prepare(sql); let binds = [];
+        return { bind(...values) { binds = values; return this; }, async first() { return statement.get(...binds) ?? null; }, async run() { return statement.run(...binds); } };
+      },
+      async batch(statements) { if (auditFailure) throw new Error("private D1 audit failure"); return Promise.all(statements.map(statement => statement.run())); }
+    }, SITE_MEMBERSHIP_ENFORCEMENT: "enabled", TWITCH_CLIENT_ID: CLIENT, TWITCH_CLIENT_SECRET: SECRET, TWITCH_TOKEN_ENCRYPTION_KEY: ENCRYPTION
+  };
+  const calls = [];
+  let respond = (url, init) => {
+    switch (url.pathname) {
+      case "/helix/chat/pins": return init.method === "GET" ? Response.json({ data: [] }) : new Response(null, { status: 204 });
+      case "/helix/moderation/chat": return new Response(null, { status: 204 });
+      case "/helix/moderation/enforcements/status": return Response.json({ data: [{ msg_id: "1", is_permitted: false, private: "not projected" }] });
+      case "/helix/moderation/channels": return Response.json({ data: [{ broadcaster_id: TARGET, broadcaster_login: "fixture_channel", broadcaster_name: "Some Channel", private: "not projected" }], pagination: { cursor: "next/opaque==" } });
+      case "/helix/moderation/suspicious_users": return Response.json({ data: [{ broadcaster_id: BROADCASTER, moderator_id: BROADCASTER, user_id: TARGET, status: init.method === "DELETE" ? "NO_TREATMENT" : "RESTRICTED", types: ["DETECTED_BAN_EVADER"], private: "not projected" }] });
+      case "/helix/channels/editors": return Response.json({ data: [{ user_id: TARGET, user_name: "Editor", created_at: "2026-01-01T10:00:00Z", private: "not projected" }] });
+      case "/helix/users/blocks": return init.method === "GET" ? Response.json({ data: [{ user_id: TARGET, user_login: "fixture_user", display_name: "User", private: "not projected" }], pagination: {} }) : new Response(null, { status: 204 });
+      default: throw new Error("Unexpected Twitch request: " + url.pathname);
+    }
+  };
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async (target, init = {}) => {
+    const url = new URL(String(target)); calls.push({ url, init });
+    assert.equal(url.origin, "https://api.twitch.tv", "the route may not proxy arbitrary provider or tenant URLs");
+    assert.equal(init.redirect, "manual");
+    assert.equal(init.headers.Authorization, "Bearer " + ACCESS);
+    assert.equal(init.headers["Client-Id"], CLIENT);
+    return respond(url, init);
+  };
+  t.after(() => { globalThis.fetch = oldFetch; });
+  const { socialProviderRoute } = await import("../src/routes/integrations/social.ts");
+  function route(action, { user = "admin", method = "GET", query = "", body, origin = ORIGIN, raw, provider = "twitch" } = {}) {
+    const request = new Request(`${ORIGIN}/api/integrations/${provider}/${action}${query}`, {
+      method,
+      headers: { ...(user ? { Cookie: `sanci9517_session=${user}-cookie` } : {}), ...(origin ? { Origin: origin } : {}), ...(body !== undefined || raw !== undefined ? { "Content-Type": "application/json" } : {}) },
+      ...(body !== undefined || raw !== undefined ? { body: raw ?? JSON.stringify(body) } : {})
+    });
+    return socialProviderRoute(request, env, provider, action);
+  }
+  const audit = () => db.prepare("SELECT action,entity_id,metadata_json FROM audit_log ORDER BY rowid").all();
+  return { connect, calls, route, audit, setRespond(fn) { respond = fn; }, failAudit() { auditFailure = true; } };
+}
+
+async function expectStatus(response, status, code) {
+  const body = await response.json();
+  assert.equal(response.status, status, JSON.stringify(body));
+  if (code) assert.equal(body.error?.code, code);
+  return body;
+}
+
+test("extra Twitch routes fail closed for absent session, viewer and foreign global admin/site connection", async t => {
+  const { connect, calls, route, audit } = await fixture(t);
+  const scopes = ["moderator:manage:chat_messages", "moderator:manage:suspicious_users", "channel:read:editors", "user:read:blocked_users"];
+  connect(scopes);
+  for (const [action, query] of [["chat-actions", "?kind=pinned"], ["moderation-extra", "?kind=moderated-channels"], ["discovery", "?kind=channel-editors"], ["account-tools", "?kind=blocked-users"], ["guest-star","?kind=get-session"], ["channel-policy","?kind=settings"], ["user-extras","?kind=active-extensions"]]) {
+    await expectStatus(await route(action, { user: null, query }), 401);
+    await expectStatus(await route(action, { user: "viewer", query }), 403, "SITE_ACCESS_DENIED");
+    await expectStatus(await route(action, { user: "outsider", query }), 403, "SITE_ACCESS_DENIED");
+  }
+  for (const user of ["viewer", "outsider"]) {
+    await expectStatus(await route("chat-actions", { user, method: "POST", body: deletion }), 403);
+    await expectStatus(await route("moderation-extra", { user, method: "POST", body: suspicious }), 403);
+  }
+  connect(scopes, "site-other");
+  await expectStatus(await route("chat-actions", { query: "?kind=pinned" }), 404, "INTEGRATION_CONNECTION_NOT_FOUND");
+  await expectStatus(await route("moderation-extra", { method: "POST", body: suspicious }), 404, "INTEGRATION_CONNECTION_NOT_FOUND");
+  connect(scopes, SITE, "disconnected");
+  await expectStatus(await route("chat-actions", { method: "POST", body: deletion }), 404);
+  assert.equal(calls.length, 0);
+  assert.equal(audit().length, 0);
+});
+
+test("chat mutations require correct scopes, same origin, explicit boolean confirmation and a single message ID", async t => {
+  const f = await fixture(t);
+  const post = (body, options = {}) => f.route("chat-actions", { method: "POST", body, ...options });
+  f.connect(["moderator:read:chat_messages"]);
+  await expectStatus(await f.route("chat-actions", { query: "?kind=pinned" }), 200);
+  assert.equal(f.calls[0].url.searchParams.get("broadcaster_id"), BROADCASTER);
+  assert.equal(f.calls[0].url.searchParams.get("moderator_id"), BROADCASTER);
+  await expectStatus(await post(deletion), 403, "TWITCH_EXTRA_SCOPE_REQUIRED");
+  f.connect(["moderator:manage:chat_messages"]);
+  for (const origin of ["https://evil.test", null]) await expectStatus(await post(deletion, { origin }), 403, "CSRF_ORIGIN_INVALID");
+  for (const confirmed of [false, 1, "true", undefined]) await expectStatus(await post({ ...deletion, confirmed }), 400, "TWITCH_EXTRA_CONFIRMATION_REQUIRED");
+  for (const payload of [
+    { ...deletion, broadcasterId: "999" }, { ...deletion, moderator_id: "999" }, { ...deletion, messageId: "" },
+    { action: "delete-message", confirmed: true }, { ...deletion, messageId: "<script>" }, { ...deletion, messageId: ["msg"] }
+  ]) await expectStatus(await post(payload), 400, "TWITCH_EXTRA_INVALID_REQUEST");
+  await expectStatus(await post(deletion, { query: "?broadcaster_id=999" }), 400);
+  await expectStatus(await f.route("chat-actions", { query: "?kind=pinned&kind=shared-session" }), 400);
+  await expectStatus(await f.route("chat-actions", { query: "?kind=pinned&moderator_id=999" }), 400);
+  await expectStatus(await f.route("chat-actions", { method: "POST", raw: "{" }), 400, "INVALID_JSON");
+  await expectStatus(await f.route("chat-actions", { method: "POST", raw: "x".repeat(4097) }), 413, "REQUEST_TOO_LARGE");
+  await expectStatus(await f.route("chat-actions", { method: "DELETE" }), 405);
+  await expectStatus(await post({ action: "shoutout", targetBroadcasterId: TARGET, confirmed: true }), 403, "TWITCH_EXTRA_SCOPE_REQUIRED");
+  assert.equal(f.calls.length, 1, "only the authorized GET reached Helix");
+  assert.equal(f.audit().length, 0);
+  const response = await expectStatus(await post(deletion), 200);
+  assert.deepEqual(response.data, { ok: true });
+  const call = f.calls.at(-1);
+  assert.equal(call.url.pathname, "/helix/moderation/chat");
+  assert.equal(call.url.searchParams.get("broadcaster_id"), BROADCASTER);
+  assert.equal(call.url.searchParams.get("moderator_id"), BROADCASTER);
+  assert.equal(call.url.searchParams.get("message_id"), MSG);
+  assert.equal(call.init.method, "DELETE");
+  const [entry] = f.audit();
+  assert.equal(entry.action, "integration.twitch.chat.delete-message_requested");
+  assert.equal(entry.entity_id, SITE + ":" + BROADCASTER);
+  assert.deepEqual(JSON.parse(entry.metadata_json), {});
+  assert.doesNotMatch(JSON.stringify(entry), /message-private-123|extra-user-token|extra-route-secret/u);
+  f.setRespond(() => { throw new Error("private provider failure"); });
+  const uncertain = await expectStatus(await post(deletion), 502, "TWITCH_EXTRA_RESULT_UNCONFIRMED");
+  assert.doesNotMatch(JSON.stringify(uncertain), /private provider failure/u);
+  assert.equal(f.calls.length, 3, "uncertain writes are attempted only once");
+  f.failAudit();
+  await expectStatus(await post(deletion), 503, "TWITCH_EXTRA_AUDIT_UNAVAILABLE");
+  assert.equal(f.calls.length, 3, "audit failure blocks all provider mutation");
+});
+
+test("moderation simulation is read-only while suspicious status requires separate confirmed write permission", async t => {
+  const f = await fixture(t);
+  const post = (body, options = {}) => f.route("moderation-extra", { method: "POST", body, ...options });
+  const simulation = { action: "check-automod", message: "private simulation example" };
+  f.connect(["moderation:read"]);
+  await expectStatus(await post(simulation, { origin: "https://evil.test" }), 403);
+  await expectStatus(await post({ ...simulation, userId: "999" }), 400);
+  await expectStatus(await post(suspicious), 403, "TWITCH_EXTRA_SCOPE_REQUIRED");
+  const result = await expectStatus(await post(simulation), 200);
+  assert.deepEqual(result.data, { permitted: false });
+  assert.equal(f.calls[0].url.pathname, "/helix/moderation/enforcements/status");
+  assert.equal(f.calls[0].url.searchParams.get("broadcaster_id"), BROADCASTER);
+  assert.deepEqual(JSON.parse(f.calls[0].init.body), { data: [{ msg_id: "1", msg_text: simulation.message }] });
+  assert.equal(f.audit().length, 0, "a simulation should not create mutation audit entries");
+  f.connect(["moderator:manage:suspicious_users"]);
+  await expectStatus(await post(simulation), 403, "TWITCH_EXTRA_SCOPE_REQUIRED");
+  await expectStatus(await post({ ...suspicious, confirmed: false }), 400, "TWITCH_EXTRA_CONFIRMATION_REQUIRED");
+  await expectStatus(await post(suspicious, { origin: "https://evil.test" }), 403);
+  await expectStatus(await post({ ...suspicious, broadcasterId: "999" }), 400);
+  await expectStatus(await post({ ...suspicious, moderatorId: "999" }), 400);
+  await expectStatus(await post({ action: "manage-held-automod", messageId: "foreign-message", confirmed: true }), 400);
+  assert.equal(f.calls.length, 1);
+  const updated = await expectStatus(await post(suspicious), 200);
+  assert.deepEqual(updated.data, { status: "RESTRICTED" });
+  assert.equal(f.calls.at(-1).url.pathname, "/helix/moderation/suspicious_users");
+  assert.equal(f.calls.at(-1).url.searchParams.get("broadcaster_id"), BROADCASTER);
+  assert.equal(f.calls.at(-1).url.searchParams.get("moderator_id"), BROADCASTER);
+  assert.deepEqual(JSON.parse(f.calls.at(-1).init.body), { user_id: TARGET, status: "RESTRICTED" });
+  const removed = await expectStatus(await post({ ...suspicious, status: "NO_TREATMENT" }), 200);
+  assert.deepEqual(removed.data, { status: "NO_TREATMENT" });
+  assert.equal(f.calls.at(-1).init.method, "DELETE");
+  assert.equal(f.calls.at(-1).url.searchParams.get("user_id"), TARGET);
+  assert.equal(f.audit().length, 2);
+  for (const row of f.audit()) {
+    assert.equal(row.action, "integration.twitch.moderation.suspicious_status_requested");
+    assert.equal(row.entity_id, SITE + ":" + BROADCASTER);
+    assert.deepEqual(JSON.parse(row.metadata_json), {});
+  }
+  assert.doesNotMatch(JSON.stringify(f.audit()), /90001|private simulation|extra-user-token|DETECTED_BAN_EVADER/u);
+  await expectStatus(await f.route("moderation-extra", { query: "?kind=moderated-channels" }), 403);
+  f.connect(["user:read:moderated_channels"]);
+  const page = await expectStatus(await f.route("moderation-extra", { query: "?kind=moderated-channels&after=cursor%2F%2B" }), 200);
+  assert.deepEqual(page.data, { items: [{ id: TARGET, login: "fixture_channel", name: "Some Channel" }], nextCursor: "next/opaque==" });
+  assert.equal(f.calls.at(-1).url.searchParams.get("user_id"), BROADCASTER);
+  assert.equal(f.calls.at(-1).url.searchParams.get("after"), "cursor/+");
+  await expectStatus(await f.route("moderation-extra", { query: "?kind=moderated-channels&user_id=999" }), 400);
+});
+
+test("discovery/account reads keep site ownership and operation-specific scopes; read scope cannot block users", async t => {
+  const f = await fixture(t);
+  const editors = () => f.route("discovery", { query: "?kind=channel-editors" });
+  const blocked = () => f.route("account-tools", { query: "?kind=blocked-users" });
+  const block = body => f.route("account-tools", { method: "POST", body });
+  await expectStatus(await editors(), 403);
+  await expectStatus(await blocked(), 403);
+  assert.equal(f.calls.length, 0);
+  f.connect(["channel:read:editors", "user:read:blocked_users"]);
+  const editorPage = await expectStatus(await editors(), 200);
+  assert.deepEqual(editorPage.data, { items: [{ id: TARGET, name: "Editor", createdAt: "2026-01-01T10:00:00.000Z" }], nextCursor: null });
+  assert.equal(f.calls.at(-1).url.searchParams.get("broadcaster_id"), BROADCASTER);
+  const blockedPage = await expectStatus(await blocked(), 200);
+  assert.deepEqual(blockedPage.data, { items: [{ id: TARGET, login: "fixture_user", name: "User" }], nextCursor: null });
+  assert.equal(f.calls.at(-1).url.searchParams.get("broadcaster_id"), BROADCASTER);
+  const action = { action: "block-user", userId: TARGET, confirmed: true };
+  await expectStatus(await block(action), 403, "TWITCH_EXTRA_SCOPE_REQUIRED");
+  f.connect(["user:manage:blocked_users"]);
+  await expectStatus(await block({ ...action, broadcasterId: "999" }), 400);
+  await expectStatus(await block({ ...action, confirmed: false }), 400);
+  assert.equal(f.calls.length, 2);
+  await expectStatus(await block(action), 200);
+  assert.equal(f.calls.at(-1).init.method, "PUT");
+  assert.equal(f.calls.at(-1).url.searchParams.get("target_user_id"), TARGET);
+  const [entry] = f.audit();
+  assert.equal(entry.action, "integration.twitch.account.block-user_requested");
+  assert.deepEqual(JSON.parse(entry.metadata_json), {});
+  assert.doesNotMatch(JSON.stringify(entry), /90001|extra-user-token/u);
+  await expectStatus(await f.route("discovery", { query: "?kind=__proto__" }), 400);
+  await expectStatus(await f.route("account-tools", { query: "?kind=constructor" }), 400);
+});
+
+test("new channel policy, guest and whisper routes enforce grants, confirmation, ownership and safe result", async t => {
+  const f = await fixture(t);
+  const post = (route,body) => f.route(route,{method:"POST",body});
+  const policy={action:"set-language",language:"hu",confirmed:true};
+  const guest={action:"send-invite",sessionId:"session-123",guestId:TARGET,confirmed:true};
+  const whisper={action:"whisper",targetUserId:TARGET,message:"private whisper text",confirmed:true};
+  for (const [name,body] of [["channel-policy",policy],["guest-star",guest],["user-extras",whisper]]) {
+    await expectStatus(await post(name,body),403,"TWITCH_EXTRA_SCOPE_REQUIRED");
+  }
+  assert.equal(f.calls.length,0);
+  f.connect(["channel:manage:broadcast","channel:manage:guest_star","user:manage:whispers"]);
+  f.setRespond((url,init) => {
+    if (url.pathname === "/helix/channels" && init.method === "GET") return Response.json({data:[{broadcaster_id:BROADCASTER,broadcaster_language:"hu",delay:0,content_classification_labels:["MatureGame"],is_branded_content:false}]});
+    if (url.pathname === "/helix/channels" && init.method === "PATCH") return new Response(null,{status:204});
+    if (url.pathname === "/helix/guest_star/invites") return new Response(null,{status:204});
+    if (url.pathname === "/helix/whispers") return new Response(null,{status:204});
+    throw new Error("unexpected");
+  });
+  await expectStatus(await f.route("channel-policy",{query:"?kind=settings"}),200);
+  for (const [name,body] of [["channel-policy",policy],["guest-star",guest],["user-extras",whisper]]) {
+    await expectStatus(await post(name,{...body,confirmed:false}),400,"TWITCH_EXTRA_CONFIRMATION_REQUIRED");
+    await expectStatus(await post(name,{...body,broadcasterId:"999"}),400,"TWITCH_EXTRA_INVALID_REQUEST");
+  }
+  assert.equal(f.calls.length,1);
+  await expectStatus(await post("channel-policy",policy),200);
+  assert.equal(f.calls.at(-1).url.searchParams.get("broadcaster_id"),BROADCASTER);
+  await expectStatus(await post("guest-star",guest),200);
+  assert.equal(f.calls.at(-1).url.searchParams.get("broadcaster_id"),BROADCASTER);
+  assert.equal(f.calls.at(-1).url.searchParams.get("moderator_id"),BROADCASTER);
+  assert.deepEqual((await expectStatus(await post("user-extras",whisper),200)).data,{accepted:true,deliveryConfirmed:false});
+  assert.equal(f.calls.at(-1).url.searchParams.get("from_user_id"),BROADCASTER);
+  assert.equal(f.audit().length,3);
+  assert.doesNotMatch(JSON.stringify(f.audit()),/90001|private whisper text|session-123/);
+});

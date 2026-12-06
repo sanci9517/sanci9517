@@ -31,3 +31,5 @@ jobs:
         run: node --test tests/twitch-oauth.test.js
       - name: Run site ownership contract tests
         run: node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/site-ownership-contract.test.js
+      - name: Run expanded Twitch Helix regression tests
+        run: node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/twitch-chat-actions.test.js tests/twitch-moderation-extra.test.js tests/twitch-discovery.test.js tests/twitch-account-tools.test.js tests/twitch-channel-policy.test.js tests/twitch-guest-star.test.js tests/twitch-user-extras.test.js tests/twitch-extra-route.test.js

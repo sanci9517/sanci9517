@@ -228,6 +228,20 @@ for requirement in ['INT-003','INT-004','INT-005','INT-006','INT-007','INT-012',
 # INT-011 owns live channel-management and stream markers; INT-012 owns VOD and clip metadata/actions.
 EXACT_SOURCES['INT-011'] = list(dict.fromkeys(SOURCES['INT'] + SOCIAL_INTEGRATION_SOURCES))
 EXACT_TESTS['INT-011'] = SOCIAL_INTEGRATION_TESTS
+# 2026-12-06 expanded owner-facing Helix adapters. Source references are not
+# catalog-wide acceptance; EventSub and provider account eligibility stay OPEN.
+EXACT_SOURCES['INT-011'] += [
+    'src/core/twitch-account-tools.ts','src/core/twitch-channel-policy.ts',
+    'src/core/twitch-chat-actions.ts','src/core/twitch-discovery.ts',
+    'src/core/twitch-extra-scopes.ts','src/core/twitch-guest-star.ts',
+    'src/core/twitch-moderation-extra.ts','src/core/twitch-user-extras.ts',
+    'src/routes/integrations/twitch-extra.ts']
+EXACT_TESTS['INT-011'] = list(dict.fromkeys(EXACT_TESTS['INT-011'] + [
+    'tests/twitch-account-tools.test.js','tests/twitch-channel-policy.test.js',
+    'tests/twitch-chat-actions.test.js','tests/twitch-discovery.test.js',
+    'tests/twitch-guest-star.test.js','tests/twitch-moderation-extra.test.js',
+    'tests/twitch-user-extras.test.js','tests/twitch-extra-route.test.js',
+    'tests/browser/admin-integrations.test.js']))
 # 2026-12-05 Brand Studio partial source; existing capability IDs only.
 add_editor_scope(['EDT-039','EDT-040','EDT-034'],
     ['public/editor-v2/core/motion-keyframes.js','public/editor-v2/ui/motion-keyframes.js','public/editor-v2/motion-keyframes.css','public/editor-v2/core/state-styles.js','src/core/editor-validation.ts'],

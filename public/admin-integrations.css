@@ -49,3 +49,18 @@
 
 .twitch-chat-announcement{display:grid;gap:.7rem;min-width:0;margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line)}.twitch-chat-announcement>*{min-width:0}.twitch-chat-announcement h3{margin:0;font-size:1rem}.chat-announcement-status{margin:0;color:var(--muted)}.chat-announcement-form{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(10rem,1fr);gap:.65rem;min-width:0;padding:.85rem;border:1px solid var(--line);border-radius:12px;background:#101117}.chat-announcement-field{display:grid;gap:.35rem;min-width:0}.chat-announcement-field:first-child{grid-column:1/-1}.chat-announcement-input,.chat-announcement-color{width:100%;min-width:0;padding:.7rem 12px;color:var(--text);background:#0d0e14;border:1px solid var(--line);border-radius:10px;font:inherit}.chat-announcement-input{min-height:72px;resize:vertical}.chat-announcement-form>.card-help,.chat-announcement-form>.action{grid-column:1/-1;justify-self:start}.chat-announcement-input:focus-visible,.chat-announcement-color:focus-visible{outline:2px solid #d5b9ff;outline-offset:2px}.chat-announcement-input:disabled,.chat-announcement-color:disabled{opacity:.65}@media(max-width:520px){.chat-announcement-form{grid-template-columns:minmax(0,1fr)}.chat-announcement-field:first-child{grid-column:auto}}
 .twitch-eventsub{display:grid;gap:.7rem;min-width:0;margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line)}.twitch-eventsub>*{min-width:0}.twitch-eventsub h3{margin:0;font-size:1rem}.twitch-eventsub h4{margin:.5rem 0 0;font-size:.95rem}.eventsub-status{margin:0;color:var(--muted)}.eventsub-controls{display:flex;flex-wrap:wrap;gap:.5rem}.eventsub-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.6rem;min-width:0}.eventsub-entry{display:grid;gap:.35rem;min-width:0;padding:.8rem;border:1px solid var(--line);border-radius:12px;background:#101117}.eventsub-entry>*{min-width:0;overflow-wrap:anywhere}.eventsub-entry span{color:var(--muted);font-size:.9rem}.twitch-eventsub .action{justify-self:start}
+
+/* On-demand Helix tools: compact forms, bounded record cards, mobile-safe wrapping. */
+.twitch-extra-tools { display:grid; gap: .75rem; padding: 1rem; border: 1px solid var(--border, #363945); border-radius: 12px; min-width: 0; }
+.extra-twitch-form, .extra-twitch-inputs { display:grid; gap:.65rem; min-width:0; }
+.extra-twitch-form label, .extra-twitch-inputs label { display:grid; gap:.3rem; min-width:0; }
+.extra-twitch-form input, .extra-twitch-form select, .extra-twitch-form textarea { width:100%; min-width:0; max-width:100%; box-sizing:border-box; font:inherit; border:1px solid var(--border,#535866); background:var(--surface,#171a23); color:inherit; border-radius:6px; padding:.55rem; }
+.extra-twitch-form [hidden], .extra-twitch-form label[hidden] { display:none !important; }
+.extra-twitch-results { display:grid; gap:.6rem; max-height: 34rem; overflow:auto; overflow-wrap:anywhere; }
+.extra-twitch-record { padding:.65rem; border:1px solid var(--border,#363945); border-radius:8px; min-width:0; }
+.extra-twitch-fields { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2fr); gap:.3rem .6rem; margin:0; }
+.extra-twitch-fields dt { font-weight:600; }
+.extra-twitch-fields dd { margin:0; min-width:0; }
+.extra-twitch-image { max-width: 96px; max-height: 96px; object-fit:contain; }
+.extra-twitch-list { margin:0; padding-inline-start:1rem; }
+@media (max-width:620px) { .extra-twitch-fields { grid-template-columns:minmax(0,1fr); } .extra-twitch-fields dd { padding-bottom:.3rem; } }

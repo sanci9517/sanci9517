@@ -1,3 +1,4 @@
+import { TWITCH_EXTRA_REQUESTED_SCOPES } from "../../core/twitch-extra-scopes.ts";
 import { auditStatement } from "../../core/audit.ts";
 import { requireSiteAdminAccess } from "../../core/auth/schedule-editor-access.ts";
 import { getCanonicalSiteContext } from "../../core/site-context.ts";
@@ -23,6 +24,7 @@ import { mutateTwitchChannelRole, normalizeTwitchChannelRoleCursor, normalizeTwi
 import { addTwitchBlockedTerm, normalizeTwitchBlockedTerm, normalizeTwitchBlockedTermId, normalizeTwitchBlockedTermsCursor, readTwitchBlockedTerms, removeTwitchBlockedTerm, TWITCH_BLOCKED_TERMS_MANAGE_SCOPE, TWITCH_BLOCKED_TERMS_READ_SCOPE } from "../../core/twitch-moderation-blocked-terms.ts";
 import { normalizeTwitchUnbanRequestCursor, normalizeTwitchUnbanRequestId, normalizeTwitchUnbanResolution, normalizeTwitchUnbanResolutionText, readTwitchUnbanRequests, resolveTwitchUnbanRequest, TWITCH_UNBAN_REQUESTS_MANAGE_SCOPE, TWITCH_UNBAN_REQUESTS_READ_SCOPE, TWITCH_UNBAN_REQUEST_STATUSES } from "../../core/twitch-unban-requests.ts";
 import { createTwitchEventSubSubscription, deleteTwitchEventSubSubscription, normalizeTwitchEventSubType, readTwitchEventSubSubscriptions, TWITCH_EVENTSUB_CALLBACK_PATH } from "../../core/twitch-eventsub.ts";
+import { twitchExtraRoute, TWITCH_EXTRA_ROUTES, type TwitchExtraRoute } from "./twitch-extra.ts";
 import { error, ok } from "../../core/response.ts";
 import type { Env } from "../../types/env.ts";
 
@@ -82,7 +84,7 @@ export async function integrationsOverviewRoute(request: Request, env: Env): Pro
       ? await getTwitchConnection(env, access.user.id, access.siteId) : null;
     return ok({ schemaReady: social.schemaReady, providers: [
       { provider: "twitch", configured: Boolean(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET && env.TWITCH_TOKEN_ENCRYPTION_KEY),
-        requestedScopes: ["channel:manage:schedule", TWITCH_BROADCAST_MANAGE_SCOPE, TWITCH_COMMERCIAL_SCOPE, TWITCH_AD_SCHEDULE_READ_SCOPE, TWITCH_AD_SNOOZE_SCOPE, TWITCH_CLIP_EDIT_SCOPE, TWITCH_CLIP_FROM_VOD_SCOPE, TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_POLL_MANAGE_SCOPE, TWITCH_PREDICTION_MANAGE_SCOPE, TWITCH_REDEMPTIONS_MANAGE_SCOPE, TWITCH_CHAT_SETTINGS_READ_SCOPE, TWITCH_CHAT_SETTINGS_MANAGE_SCOPE, TWITCH_CHATTERS_READ_SCOPE, TWITCH_CHAT_WRITE_SCOPE, TWITCH_CHAT_PIN_SCOPE, TWITCH_CHAT_ANNOUNCEMENT_SCOPE, TWITCH_MODERATION_READ_SCOPE, TWITCH_MODERATION_MANAGE_BANS_SCOPE, TWITCH_AUTOMOD_READ_SCOPE, TWITCH_AUTOMOD_MANAGE_SCOPE, TWITCH_SHIELD_READ_SCOPE, TWITCH_SHIELD_MANAGE_SCOPE, TWITCH_WARNINGS_MANAGE_SCOPE, TWITCH_MODERATOR_MANAGE_SCOPE, TWITCH_VIP_READ_SCOPE, TWITCH_VIP_MANAGE_SCOPE, TWITCH_BLOCKED_TERMS_READ_SCOPE, TWITCH_BLOCKED_TERMS_MANAGE_SCOPE, TWITCH_UNBAN_REQUESTS_READ_SCOPE, TWITCH_UNBAN_REQUESTS_MANAGE_SCOPE], connection: twitch ? { id: twitch.id, provider: "twitch", connected: twitch.status === "connected", status: twitch.status,
+        requestedScopes: ["channel:manage:schedule", TWITCH_BROADCAST_MANAGE_SCOPE, TWITCH_COMMERCIAL_SCOPE, TWITCH_AD_SCHEDULE_READ_SCOPE, TWITCH_AD_SNOOZE_SCOPE, TWITCH_CLIP_EDIT_SCOPE, TWITCH_CLIP_FROM_VOD_SCOPE, TWITCH_FOLLOWER_READ_SCOPE, TWITCH_SUBSCRIPTION_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_POLL_MANAGE_SCOPE, TWITCH_PREDICTION_MANAGE_SCOPE, TWITCH_REDEMPTIONS_MANAGE_SCOPE, TWITCH_CHAT_SETTINGS_READ_SCOPE, TWITCH_CHAT_SETTINGS_MANAGE_SCOPE, TWITCH_CHATTERS_READ_SCOPE, TWITCH_CHAT_WRITE_SCOPE, TWITCH_CHAT_PIN_SCOPE, TWITCH_CHAT_ANNOUNCEMENT_SCOPE, TWITCH_MODERATION_READ_SCOPE, TWITCH_MODERATION_MANAGE_BANS_SCOPE, TWITCH_AUTOMOD_READ_SCOPE, TWITCH_AUTOMOD_MANAGE_SCOPE, TWITCH_SHIELD_READ_SCOPE, TWITCH_SHIELD_MANAGE_SCOPE, TWITCH_WARNINGS_MANAGE_SCOPE, TWITCH_MODERATOR_MANAGE_SCOPE, TWITCH_VIP_READ_SCOPE, TWITCH_VIP_MANAGE_SCOPE, TWITCH_BLOCKED_TERMS_READ_SCOPE, TWITCH_BLOCKED_TERMS_MANAGE_SCOPE, TWITCH_UNBAN_REQUESTS_READ_SCOPE, TWITCH_UNBAN_REQUESTS_MANAGE_SCOPE, ...TWITCH_EXTRA_REQUESTED_SCOPES], connection: twitch ? { id: twitch.id, provider: "twitch", connected: twitch.status === "connected", status: twitch.status,
           account: { id: twitch.broadcasterId, name: twitch.broadcasterLogin, avatarUrl: null },
           scopes: (() => { try { const parsed = JSON.parse(twitch.scopesJson); return Array.isArray(parsed) ? parsed : []; } catch { return []; } })(),
           accessTokenExpiresAt: twitch.accessTokenExpiresAt, lastValidatedAt: twitch.lastValidatedAt } : null },
@@ -99,6 +101,10 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
   const access = await authorize(request, env);
   if (access instanceof Response) return access;
   const { siteId } = access;
+  if ((TWITCH_EXTRA_ROUTES as readonly string[]).includes(action)) {
+    if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
+    return twitchExtraRoute(request, env, access, action as TwitchExtraRoute, readBoundedJson);
+  }
   if (action === "connect") {
     if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
     try {

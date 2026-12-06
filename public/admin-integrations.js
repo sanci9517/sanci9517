@@ -42,7 +42,7 @@
     let payload = {};
     try { payload = await response.json(); } catch {}
     if (!response.ok || payload?.ok === false) throw new Error(payload?.error?.code || `HTTP_${response.status}`);
-    return payload?.data ?? payload;
+    return payload && Object.hasOwn(payload, "data") ? payload.data : payload;
   };
 
   function renderProvider(provider, configured, schemaReady, connection, requestedScopes = []) {
@@ -163,6 +163,7 @@
       renderTwitchChannelPoints(card, granted.includes("channel:read:redemptions") || granted.includes("channel:manage:redemptions"), granted.includes("channel:manage:redemptions"));
       renderTwitchInsights(card, granted.includes("clips:edit"), granted.includes("channel:manage:clips"));
       renderTwitchEventSub(card);
+      renderTwitchExtraTools(card, granted);
     }
     if (provider === "twitch") renderTwitchManagementTabs(card, granted);
     return card;
@@ -172,7 +173,7 @@
     twitchModuleNavigationController?.abort();
     twitchModuleNavigationController = new AbortController();
     const movable = new Map();
-    for (const selector of [".account", ".scopes", ".card-actions", ".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-chat-announcement", ".twitch-moderation", ".twitch-moderation-controls", ".twitch-blocked-terms", ".twitch-unban-requests", ".twitch-channel-roles", ".twitch-broadcast", ".twitch-commercial", ".twitch-ads", ".twitch-schedule", ".twitch-polls", ".twitch-predictions", ".twitch-channel-points", ".twitch-insights", ".twitch-eventsub"]) {
+    for (const selector of [".account", ".scopes", ".card-actions", ".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-chat-announcement", ".twitch-moderation", ".twitch-moderation-controls", ".twitch-blocked-terms", ".twitch-unban-requests", ".twitch-channel-roles", ".twitch-broadcast", ".twitch-commercial", ".twitch-ads", ".twitch-schedule", ".twitch-polls", ".twitch-predictions", ".twitch-channel-points", ".twitch-insights", ".twitch-eventsub", ".twitch-chat-extra-read", ".twitch-chat-extra-write", ".twitch-chat-assets", ".twitch-moderation-extra-read", ".twitch-moderation-extra-write", ".twitch-discovery", ".twitch-account-extra-read", ".twitch-account-extra-write", ".twitch-channel-policy-read", ".twitch-channel-policy-write", ".twitch-guest-star-read", ".twitch-guest-star-write", ".twitch-user-extra-read", ".twitch-user-extra-write", ".twitch-whisper-write"]) {
       const node = card.querySelector(selector);
       if (node) movable.set(selector, node);
     }
@@ -183,16 +184,16 @@
     const panels = element("div", "twitch-module-panels");
     const definitions = [
       { id: "overview", label: "Áttekintés", title: "Twitch-kapcsolat és jogosultságok", selectors: [".account", ".scopes", ".card-actions"] },
-      { id: "stream", label: "Stream", title: "Élő adás kezelése", selectors: [".twitch-broadcast", ".twitch-commercial", ".twitch-ads"] },
-      { id: "content", label: "Tartalmak és analitika", title: "VOD-ok, klipek és csatornastatisztikák", selectors: [".twitch-insights"] },
-      { id: "chat", label: "Chat és chatbot", title: "Chat és chatbot", selectors: [".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-chat-announcement"], description: "A chatlista nem bizonyít nézést vagy nézési időt. A kézi kiemelt bejelentés külön, megerősített Helix-művelet; az EventSub és a saját botautomatizálás továbbra is külön fejlesztési pont." },
-      { id: "moderation", label: "Moderáció", title: "Moderációs központ", selectors: [".twitch-moderation", ".twitch-moderation-controls", ".twitch-blocked-terms", ".twitch-unban-requests", ".twitch-channel-roles"], description: "A tiltások, AutoMod, Shield Mode, figyelmeztetések, tiltott kifejezések, feloldási kérelmek és csatornaszerepkörök közvetlenül a Twitchre hatnak. Minden módosításhoz célzott scope és megerősítés kell; bizonytalan eredménynél frissíts, ne ismételd meg." },
+      { id: "stream", label: "Stream", title: "Élő adás kezelése", selectors: [".twitch-broadcast", ".twitch-commercial", ".twitch-ads", ".twitch-account-extra-write", ".twitch-channel-policy-read", ".twitch-channel-policy-write", ".twitch-guest-star-read", ".twitch-guest-star-write"] },
+      { id: "content", label: "Tartalmak és analitika", title: "VOD-ok, klipek és csatornastatisztikák", selectors: [".twitch-insights", ".twitch-discovery", ".twitch-account-extra-read"] },
+      { id: "chat", label: "Chat és chatbot", title: "Chat és chatbot", selectors: [".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-chat-announcement", ".twitch-chat-extra-read", ".twitch-chat-extra-write", ".twitch-chat-assets", ".twitch-whisper-write"], description: "A chatlista nem bizonyít nézést vagy nézési időt. A kézi kiemelt bejelentés külön, megerősített Helix-művelet; az EventSub és a saját botautomatizálás továbbra is külön fejlesztési pont." },
+      { id: "moderation", label: "Moderáció", title: "Moderációs központ", selectors: [".twitch-moderation", ".twitch-moderation-controls", ".twitch-blocked-terms", ".twitch-unban-requests", ".twitch-channel-roles", ".twitch-moderation-extra-read", ".twitch-moderation-extra-write"], description: "A tiltások, AutoMod, Shield Mode, figyelmeztetések, tiltott kifejezések, feloldási kérelmek és csatornaszerepkörök közvetlenül a Twitchre hatnak. Minden módosításhoz célzott scope és megerősítés kell; bizonytalan eredménynél frissíts, ne ismételd meg." },
       { id: "community", label: "Közösség és pontok", title: "Közösség és jutalmak", selectors: [".twitch-channel-points"], description: "A látható jutalmak a Twitch natív Channel Points rendszeréhez tartoznak. A saját hűségpont-nyilvántartás külön, első féltől származó rendszerként fejlesztendő; a két egyenleg nem keverhető." },
       { id: "interactions", label: "Interakciók", title: "Szavazások és előrejelzések", selectors: [".twitch-polls", ".twitch-predictions"] },
       { id: "games", label: "Játéktér és sorsolások", title: "Játéktér és nyereményjátékok", state: "open", description: "A közös játék, várólista és sorsolás, valamint a nyereményjátékok még külön platformmodulként fejlesztendők. Csatornafeltételt csak igazolható Twitch-jogosultság alapján szabad alkalmazni." },
       { id: "schedule", label: "Menetrend", title: "Twitch-menetrend", selectors: [".twitch-schedule"] },
       { id: "events", label: "Overlay és események", title: "Overlay és EventSub", selectors: [".twitch-eventsub"], state: "open", description: "A webhook lista, stream.online/stream.offline/channel.update feliratkozás, aláírt értesítésfeldolgozás és eseménynapló rendelkezésre áll. A chat-, feliratkozói és moderációs eseménytípusok, WebSocket transport és OBS-riasztás külön, jogosultságfüggő fejlesztési pont." },
-      { id: "advanced", label: "Haladó és API", title: "Hivatalos Twitch-fejlesztői dokumentáció", state: "info", description: "A Helix-műveletek API-hozzáférést, scope-ot, fiókszerepet, monetizációs jogosultságot vagy fejlesztői/béta-hozzáférést igényelhetnek. A támogatott műveletek csak a fiók tényleges képességeivel jelenhetnek meg." }
+      { id: "advanced", label: "Haladó és API", title: "Hivatalos Twitch-fejlesztői dokumentáció", selectors: [".twitch-user-extra-read", ".twitch-user-extra-write"], state: "info", description: "A Helix-műveletek API-hozzáférést, scope-ot, fiókszerepet, monetizációs jogosultságot vagy fejlesztői/béta-hozzáférést igényelhetnek. A támogatott műveletek csak a fiók tényleges képességeivel jelenhetnek meg." }
     ];
     const controls = [];
     const tabPanels = [];
@@ -215,8 +216,8 @@
         const node = movable.get(selector);
         if (node) panel.append(node);
       }
-      if (definition.selectors && definition.description) panel.append(element("p", "card-help", definition.description));
-      if (definition.selectors?.some((selector) => selector.startsWith(".twitch-")) && !panel.querySelector(".twitch-chatters, .twitch-chat-settings, .twitch-chat-message, .twitch-moderation, .twitch-moderation-controls, .twitch-blocked-terms, .twitch-unban-requests, .twitch-channel-roles, .twitch-broadcast, .twitch-commercial, .twitch-ads, .twitch-schedule, .twitch-polls, .twitch-predictions, .twitch-channel-points, .twitch-insights, .twitch-eventsub")) {
+      if (definition.selectors && definition.description && !definition.state) panel.append(element("p", "card-help", definition.description));
+      if (definition.selectors?.some((selector) => selector.startsWith(".twitch-")) && !panel.querySelector(".twitch-chatters, .twitch-chat-settings, .twitch-chat-message, .twitch-moderation, .twitch-moderation-controls, .twitch-blocked-terms, .twitch-unban-requests, .twitch-channel-roles, .twitch-broadcast, .twitch-commercial, .twitch-ads, .twitch-schedule, .twitch-polls, .twitch-predictions, .twitch-channel-points, .twitch-insights, .twitch-eventsub, .twitch-extra-tools")) {
         panel.append(element("p", "twitch-module-notice", "A Twitch-fiók csatlakoztatása és szükséges jogosultságainak jóváhagyása után jelennek meg az elérhető műveletek."));
       }
       if (definition.state) {
@@ -1004,6 +1005,196 @@
         send.disabled = !canAnnounce || uncertain;
       }
     });
+  }
+
+  // New read tools are user-initiated, not auto-polled, to preserve API and Worker quotas.
+  const extraApi = (route, kind, query, after) => {
+    const params = new URLSearchParams({ kind });
+    if (query) params.set("query", query);
+    if (after) params.set("after", after);
+    return api(`/api/integrations/twitch/${route}?${params}`);
+  };
+  const extraError = cause => {
+    const code = cause?.message || "";
+    if (code === "TWITCH_EXTRA_SCOPE_REQUIRED" || code === "TWITCH_REAUTHORIZATION_REQUIRED") return "Hiányzó Twitch-hozzáférés. Engedélyezd újra a kapcsolatot.";
+    if (code === "TWITCH_EXTRA_RATE_LIMITED") return "A Twitch ideiglenes kéréskorlátot jelzett. Próbáld meg később.";
+    if (code === "TWITCH_EXTRA_INVALID_REQUEST") return "Ellenőrizd az adatokat és az azonosítókat.";
+    if (code === "TWITCH_EXTRA_FORBIDDEN") return "A Twitch nem engedélyezi ezt a fiókkal vagy szerepkörrel.";
+    return "A Twitch-művelet nem igazolható. Ellenőrizd az állapotot a Twitch felületén.";
+  };
+  const EXTRA_FIELD_LABELS = { id:"Azonosító", name:"Név", login:"Felhasználónév", title:"Cím", text:"Üzenet", messageId:"Üzenetazonosító", senderName:"Küldő", pinnedByName:"Rögzítette", startsAt:"Kezdet", endsAt:"Lejárat", createdAt:"Létrehozva", updatedAt:"Frissítve", sessionId:"Munkamenet", hostBroadcasterId:"Házigazda", participantBroadcasterIds:"Résztvevő csatornák", description:"Leírás", positionSeconds:"Pozíció (mp)", videoId:"Videóazonosító", viewerCount:"Nézőszám", isLive:"Élő", language:"Nyelv", amount:"Összeg", imageUrl:"Kép", level:"Szint", permitted:"AutoMod engedélyezné", status:"Állapot", color:"Szín", displayName:"Megjelenített név", broadcasterId:"Csatornaazonosító", channelId:"Csatornaazonosító", teamName:"Csapat", versions:"Változatok", formats:"Formátumok", scales:"Méretek", themes:"Témák", nextCursor:"Következő oldal" };
+  function extraValue(parent, value, key = "") {
+    if (value === null || value === undefined) { parent.append(element("span", "", "–")); return; }
+    if (typeof value === "boolean") { parent.append(element("span", "", value ? "Igen" : "Nem")); return; }
+    if (typeof value === "string" && /downloadUrl$/i.test(key)) {
+      try { const url = new URL(value); if (url.protocol === "https:" && !url.username && !url.password && !url.port && !url.hash && ["production.assets.clips.twitchcdn.net","clips-media-assets2.twitch.tv"].includes(url.hostname)) { const a = element("a", "action", "Klip megnyitása / letöltése"); a.href = url.href; a.target = "_blank"; a.rel = "noopener noreferrer"; parent.append(a); return; } } catch {}
+    }
+    if (typeof value === "string" && key === "imageUrl") {
+      try { const url = new URL(value); if (url.protocol === "https:" && url.hostname === "static-cdn.jtvnw.net" && !url.username && !url.password) { const image = element("img", "extra-twitch-image"); image.src = url.href; image.alt = "Twitch grafika"; image.loading = "lazy"; parent.append(image); return; } } catch {}
+    }
+    if (Array.isArray(value)) { const list = element("ul", "extra-twitch-list"); for (const item of value.slice(0,100)) { const li = element("li"); extraValue(li,item); list.append(li); } parent.append(list); return; }
+    if (typeof value === "object") {
+      if (typeof value.calendar === "string" && value.calendar.length <= 524288 && /^twitch-schedule-\d{1,32}\.ics$/.test(value.filename || "")) {
+        const download = element("button","action","Menetrend letöltése (.ics)"); download.type = "button";
+        download.addEventListener("click", () => { const url = URL.createObjectURL(new Blob([value.calendar],{type:"text/calendar;charset=utf-8"})); const link = document.createElement("a"); link.href=url; link.download=value.filename; link.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); });
+        parent.append(download); return;
+      }
+      const fields = element("dl", "extra-twitch-fields");
+      for (const [field, content] of Object.entries(value)) { const dt = element("dt", "", EXTRA_FIELD_LABELS[field] || field); const dd = element("dd"); extraValue(dd,content,field); fields.append(dt,dd); }
+      parent.append(fields); return;
+    }
+    parent.append(element("span", "", String(value)));
+  }
+  function extraReadSection(card, className, title, route, choices, granted) {
+    const section = element("section", className + " twitch-extra-tools"); section.append(element("h3", "", title));
+    const form = element("form", "extra-twitch-form");
+    const selectLabel = element("label", "", "Lekérdezés"); const select = element("select"); select.setAttribute("aria-label", title + " – választás"); selectLabel.append(select);
+    for (const choice of choices) { const option = element("option", "", choice.label); option.value = choice.kind; select.append(option); }
+    const queryLabel = element("label", "", "Keresés / azonosító"); const query = element("input"); query.type = "text"; query.maxLength = 1000; queryLabel.append(query);
+    const read = element("button", "action", "Lekérdezés"); read.type = "submit";
+    const more = element("button", "action", "Következő oldal"); more.type = "button"; more.hidden = true;
+    const state = element("p", "card-help", "Válassz lekérdezést."); state.setAttribute("role", "status"); state.setAttribute("aria-live", "polite");
+    const result = element("div", "extra-twitch-results"); form.append(selectLabel, queryLabel, read, more); section.append(form,state,result); card.append(section);
+    let pending = false, cursor = null, lastKind = null, lastQuery = "";
+    const current = () => choices.find(item => item.kind === select.value);
+    const allowed = () => !current().scopes?.length || current().scopes.some(scope => granted.includes(scope));
+    function sync() { const selected = current(); queryLabel.hidden = !selected.query; query.required = !!selected.query && !selected.queryOptional; query.placeholder = selected.query || ""; query.disabled = !selected.query || pending; read.disabled = pending || !allowed(); select.disabled = pending; more.disabled = pending || !allowed(); if (!allowed()) state.textContent = `Szükséges jogosultság: ${selected.scopes.join(" vagy ")}. Engedélyezd újra a Twitch-kapcsolatot.`; }
+    select.addEventListener("change", () => { query.value = ""; cursor = null; more.hidden = true; result.replaceChildren(); state.textContent = "Lekérdezésre vár."; sync(); });
+    query.addEventListener("input", () => { cursor = null; more.hidden = true; });
+    async function load(next) {
+      if (pending || !allowed()) return;
+      const choice = current(), value = choice.query ? query.value.trim() : "";
+      if (choice.query && !choice.queryOptional && !value) return;
+      if (next && (!cursor || lastKind !== choice.kind || lastQuery !== value)) return;
+      pending = true; sync(); state.textContent = "Lekérdezés folyamatban…";
+      try {
+        const data = await extraApi(route,choice.kind,value,next ? cursor : null);
+        const items = data === null ? [] : Array.isArray(data?.items) ? data.items : [data];
+        result.replaceChildren(); for (const item of items.slice(0,200)) { const row = element("article", "extra-twitch-record"); extraValue(row,item); result.append(row); }
+        cursor = typeof data?.nextCursor === "string" && data.nextCursor ? data.nextCursor : null; lastKind = choice.kind; lastQuery = value; more.hidden = !cursor;
+        state.textContent = items.length ? `${items.length} találat ezen az oldalon.${items.length > 200 ? " Az első 200 jelenik meg." : ""}` : "Nincs elérhető adat.";
+      } catch (cause) { state.textContent = extraError(cause); cursor = null; more.hidden = true; }
+      finally { pending = false; sync(); }
+    }
+    form.addEventListener("submit", event => { event.preventDefault(); void load(false); }); more.addEventListener("click", () => { void load(true); }); sync();
+  }
+  function extraWriteSection(card, className, title, route, choices, granted) {
+    const section = element("section", className + " twitch-extra-tools"); section.append(element("h3", "", title));
+    const form = element("form", "extra-twitch-form"); const selectLabel = element("label", "", "Művelet"); const select = element("select"); select.setAttribute("aria-label", title + " – választás"); selectLabel.append(select);
+    for (const choice of choices) { const option = element("option", "", choice.label); option.value = choice.action; select.append(option); }
+    const fields = element("div", "extra-twitch-inputs"); const submit = element("button", "action primary", "Végrehajtás"); submit.type = "submit";
+    const state = element("p", "card-help", "Válassz műveletet."); state.setAttribute("role", "status"); state.setAttribute("aria-live", "polite"); const output = element("div", "extra-twitch-results");
+    form.append(selectLabel, fields, submit); section.append(form,state,output); card.append(section);
+    let pending = false, uncertain = false; let controls = [];
+    const current = () => choices.find(item => item.action === select.value);
+    const allowed = () => !current().scope || (Array.isArray(current().scope) ? current().scope.some(scope=>granted.includes(scope)) : granted.includes(current().scope));
+    function sync() { select.disabled = pending || uncertain; submit.disabled = pending || uncertain || !allowed(); for (const [, input] of controls) input.disabled = pending || uncertain || !allowed(); if (!allowed()) state.textContent = `Szükséges jogosultság: ${current().scope}. Engedélyezd újra a Twitch-kapcsolatot.`; }
+    function renderFields() {
+      fields.replaceChildren(); controls = [];
+      for (const field of current().fields || []) { const label = element("label", "", field.label); let input;
+        if (field.options) { input = element("select"); for (const [key,labelText] of field.options) { const opt = element("option", "", labelText); opt.value = key; input.append(opt); } }
+        else if (field.multiline) { input = element("textarea"); input.rows = 3; input.maxLength = field.maxLength || 500; }
+        else { input = element("input"); input.type = field.number ? "number" : "text"; if (field.number) { input.min = field.min; input.max = field.max; input.step = 1; } else input.maxLength = field.maxLength || 128; }
+        input.required = !field.optional; label.append(input); fields.append(label); controls.push([field,input]); }
+      state.textContent = current().note || "A művelet előtt megerősítés szükséges."; output.replaceChildren(); sync();
+    }
+    select.addEventListener("change",renderFields);
+    form.addEventListener("submit", async event => {
+      event.preventDefault(); if (pending || uncertain || !allowed()) return;
+      const choice = current(); let payload = {action:choice.action};
+      for (const [field,input] of controls) { if (field.optional && !field.includeEmpty && !input.value) continue; payload[field.key] = field.number ? Number(input.value) : field.boolean ? input.value === "true" : input.value; }
+      if (choice.transform) payload = choice.transform(payload);
+      if (payload.regenerateBrowserSources && !window.confirm("Az OBS böngészőforrások régi kulcsai érvénytelenné válnak. Biztosan újragenerálod őket?")) return;
+      if (!choice.simulate) { if (!window.confirm(`${choice.label}: biztosan végrehajtod a kapcsolt Twitch-fiókon?`)) return; payload.confirmed = true; }
+      pending = true; sync(); state.textContent = "Twitch-művelet folyamatban…"; output.replaceChildren();
+      try { const data = await api(`/api/integrations/twitch/${route}`, {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+        extraValue(output,data); state.textContent = choice.simulate ? "AutoMod-próba kész; a szöveget nem küldtük el a chatbe." : choice.action === "whisper" ? "A Twitch elfogadta a kérést; a privát üzenet kézbesítése nem igazolt." : "A Twitch visszaigazolta a műveletet. Frissítsd a kapcsolódó listát.";
+      } catch (cause) { uncertain = !choice.simulate && (!cause?.message?.startsWith("TWITCH_EXTRA_") || ["TWITCH_EXTRA_RESULT_UNCONFIRMED","TWITCH_EXTRA_INVALID_RESPONSE","TWITCH_EXTRA_UNAVAILABLE","TWITCH_EXTRA_TIMEOUT"].includes(cause.message)); state.textContent = uncertain ? "Bizonytalan eredmény. Ne ismételd meg a műveletet; ellenőrizd Twitchen, majd töltsd újra ezt az oldalt." : extraError(cause); }
+      finally { pending = false; sync(); }
+    }); renderFields();
+  }
+  function renderTwitchExtraTools(card, granted) {
+    const readablePins = ["moderator:read:chat_messages","moderator:manage:chat_messages"];
+    const message = {key:"messageId",label:"Twitch üzenetazonosító"};
+    const duration = {key:"durationSeconds",label:"Rögzítés időtartama (mp; üres = adás végéig)",number:true,min:30,max:1800,optional:true};
+    const target = {key:"targetBroadcasterId",label:"Célcsatorna Twitch ID-ja",maxLength:32}; const user = {key:"userId",label:"Twitch felhasználó ID-ja",maxLength:32};
+    extraReadSection(card,"twitch-chat-extra-read","Rögzített üzenet és Shared Chat", "chat-actions",[
+      {kind:"pinned",label:"Aktuális kiemelt üzenet",scopes:readablePins},{kind:"shared-session",label:"Shared Chat munkamenet"}
+    ],granted);
+    extraWriteSection(card,"twitch-chat-extra-write","Chatműveletek", "chat-actions",[
+      {action:"pin",label:"Üzenet rögzítése",scope:readablePins[1],fields:[message,duration]}, {action:"update-pin",label:"Rögzítés idejének módosítása",scope:readablePins[1],fields:[message,duration]},
+      {action:"unpin",label:"Rögzítés feloldása",scope:readablePins[1],fields:[message]}, {action:"delete-message",label:"Egy chatüzenet törlése",scope:readablePins[1],fields:[message]},
+      {action:"clear-chat",label:"TELJES CHAT ÜRÍTÉSE",scope:readablePins[1],note:"Az összes törölhető chatüzenetet eltávolítja. A megerősítéshez írd be: CHAT TÖRLÉSE",fields:[{key:"confirmation",label:"Írd be pontosan: CHAT TÖRLÉSE",maxLength:20}]},
+      {action:"shoutout",label:"Shoutout küldése",scope:"moderator:manage:shoutouts",fields:[target]}
+    ],granted);
+    extraReadSection(card,"twitch-moderation-extra-read","Moderált csatornák", "moderation-extra",[{kind:"moderated-channels",label:"Moderált csatornák",scopes:["user:read:moderated_channels"]}],granted);
+    extraWriteSection(card,"twitch-moderation-extra-write","AutoMod-próba és gyanús felhasználók", "moderation-extra",[
+      {action:"check-automod",label:"AutoMod szöveg kipróbálása",scope:"moderation:read",simulate:true,note:"Csak szimuláció: a szöveg nem jelenik meg a chatben.",fields:[{key:"message",label:"Próbaszöveg",multiline:true,maxLength:500}]},
+      {action:"suspicious-status",label:"Gyanús felhasználó állapota",scope:"moderator:manage:suspicious_users",fields:[user,{key:"status",label:"Twitch állapot",options:[["ACTIVE_MONITORING","Megfigyelés"],["RESTRICTED","Korlátozás"],["NO_TREATMENT","Feloldás"]]}]}
+    ],granted);
+    extraReadSection(card,"twitch-chat-assets","Emote, badge és chatszín", "discovery",[
+      {kind:"channel-emotes",label:"Csatorna emote-ok"},{kind:"global-emotes",label:"Globális emote-ok"},{kind:"user-emotes",label:"Fiók számára elérhető emote-ok",scopes:["user:read:emotes"]},
+      {kind:"emote-sets",label:"Emote-készletek",query:"Készletazonosítók, vesszővel"},{kind:"channel-badges",label:"Csatornajelvények"},{kind:"global-badges",label:"Globális jelvények"},{kind:"chat-color",label:"Saját chatszín"}, {kind:"cheermotes",label:"Bits Cheermote-ok"}
+    ],granted);
+    extraReadSection(card,"twitch-discovery","Csatornák, játékok, csapatok és közösségi adatok", "discovery",[
+      {kind:"search-channels",label:"Csatornakeresés",query:"Csatornanév"},{kind:"top-games",label:"Legnézettebb játékok"},{kind:"games",label:"Játékadatok",query:"Játékazonosító"},
+      {kind:"channel-teams",label:"Saját Twitch-csapatok"},{kind:"team",label:"Twitch-csapat",query:"Csapatazonosító"},{kind:"channel-editors",label:"Csatornaszerkesztők",scopes:["channel:read:editors"]},
+      {kind:"followed-channels",label:"Követett csatornák",scopes:["user:read:follows"]},{kind:"followed-streams",label:"Követett élő adások",scopes:["user:read:follows"]},
+      {kind:"charity",label:"Jótékonysági kampány",scopes:["channel:read:charity"]},{kind:"charity-donations",label:"Jótékonysági adományok",scopes:["channel:read:charity"]},
+      {kind:"hype-train",label:"Hype Train állapot",scopes:["channel:read:hype_train"]},
+      {kind:"bits-leaderboard",label:"Bits toplista",scopes:["bits:read"]}, {kind:"custom-power-ups",label:"Egyéni Power-up (béta)",scopes:["bits:read"]},
+      {kind:"streams",label:"Élő adás keresése",query:"Twitch felhasználónév (üres = saját)",queryOptional:true},{kind:"users",label:"Nyilvános Twitch-profil keresése",query:"Felhasználónév"},
+      {kind:"check-subscription",label:"Saját előfizetés ellenőrzése",query:"Célcsatorna Twitch ID-ja",scopes:["user:read:subscriptions"]},
+      {kind:"content-labels",label:"Tartalombesorolási címkék"}
+    ],granted);
+    extraReadSection(card,"twitch-account-extra-read","Markerek, klipletöltések, blokkolt felhasználók", "account-tools",[
+      {kind:"markers",label:"Adásmarkerek",query:"Saját videóazonosító (opcionális)",queryOptional:true,scopes:["channel:manage:broadcast","user:read:broadcast"]}, {kind:"clip-download",label:"Klip letöltési linkje",query:"Klipazonosító",scopes:["channel:manage:clips","editor:manage:clips"]},
+      {kind:"blocked-users",label:"Blokkolt felhasználók",scopes:["user:manage:blocked_users","user:read:blocked_users"]}, {kind:"icalendar",label:"Twitch-menetrend exportálása (.ics)"}
+    ],granted);
+    extraWriteSection(card,"twitch-account-extra-write","Fiók és csatornaműveletek", "account-tools",[
+      {action:"block-user",label:"Felhasználó blokkolása",scope:"user:manage:blocked_users",fields:[user]}, {action:"unblock-user",label:"Blokkolás feloldása",scope:"user:manage:blocked_users",fields:[user]},
+      {action:"chat-color",label:"Saját chatszín módosítása",scope:"user:manage:chat_color",fields:[{key:"color",label:"Twitch színnév vagy #RRGGBB",maxLength:32}]},
+      {action:"update-description",label:"Saját profil leírása",scope:"user:edit",fields:[{key:"description",label:"Új leírás (üres = törlés)",maxLength:300,optional:true,includeEmpty:true}]},
+      {action:"delete-video",label:"Saját VOD törlése (végleges)",scope:"channel:manage:videos",fields:[{key:"videoId",label:"Saját VOD azonosítója",maxLength:32}]},
+      {action:"start-raid",label:"Raid indítása",scope:"channel:manage:raids",fields:[target]},{action:"cancel-raid",label:"Függő raid megszakítása",scope:"channel:manage:raids"}
+    ],granted);
+    const policyScope = ["channel:manage:broadcast","user:edit:broadcast"];
+    const bool = (key,label,optional=false) => ({key,label,boolean:true,optional,options:[...(optional?[["","Változatlan"]]:[]),["true","Igen"],["false","Nem"]]});
+    const number = (key,label,min,max,optional=false) => ({key,label,number:true,min,max,optional});
+    extraReadSection(card,"twitch-channel-policy-read","Csatorna nyelve, késleltetése és tartalombesorolása","channel-policy",[{kind:"settings",label:"Jelenlegi beállítások"}],granted);
+    extraWriteSection(card,"twitch-channel-policy-write","Csatorna speciális beállításai","channel-policy",[
+      {action:"set-language",label:"Adás nyelve",scope:policyScope,fields:[{key:"language",label:"Kétbetűs nyelvkód vagy other",maxLength:5}]},
+      {action:"set-delay",label:"Adáskésleltetés (csak Partner)",scope:policyScope,fields:[number("delaySeconds","Késleltetés (másodperc)",0,900)]},
+      {action:"set-label",label:"Tartalombesorolási címke",scope:policyScope,note:"Mindig a tényleges tartalomnak megfelelő címkézést válaszd. A MatureGame címkét a Twitch állítja.",fields:[{key:"labelId",label:"Címke",options:[["DebatedSocialIssuesAndPolitics","Vitatott társadalmi és politikai témák"],["DrugsIntoxication","Drogok és intoxikáció"],["SexualThemes","Szexuális témák"],["ViolentGraphic","Grafikus erőszak"],["Gambling","Szerencsejáték"],["ProfanityVulgarity","Trágár beszéd"]]},bool("enabled","Címke aktív")]},
+      {action:"set-branded-content",label:"Márkázott tartalom jelölése",scope:policyScope,note:"Csak a valós szponzorált tartalomnak megfelelően állítsd be.",fields:[bool("enabled","Márkázott tartalom")]}
+    ],granted);
+    const guestScope="channel:manage:guest_star", guestRead=["channel:read:guest_star",guestScope];
+    const session={key:"sessionId",label:"Aktív vendégstream munkamenet azonosítója",maxLength:128}, guest={key:"guestId",label:"Vendég Twitch ID-ja",maxLength:32}, slot={key:"slotId",label:"Slot azonosító",maxLength:32};
+    extraReadSection(card,"twitch-guest-star-read","Stream Together / Guest Star (béta)","guest-star",[
+      {kind:"get-settings",label:"Vendégstream beállításai",scopes:guestRead},{kind:"get-session",label:"Aktív munkamenet",scopes:guestRead},{kind:"get-invites",label:"Függő meghívások",query:"Aktív munkamenet azonosítója",scopes:guestRead}
+    ],granted);
+    extraWriteSection(card,"twitch-guest-star-write","Vendégstream kezelése (béta)","guest-star",[
+      {action:"update-settings",label:"Vendégstream beállításainak módosítása",scope:guestScope,fields:[bool("isModeratorSendLiveEnabled","Moderátor élőbe kapcsolhat",true),number("slotCount","Slotok száma",1,6,true),bool("isBrowserSourceAudioEnabled","Böngészőforrás hangja",true),{key:"groupLayout",label:"Elrendezés",optional:true,options:[["","Változatlan"],["TILED","Rács"],["SCREENSHARE","Képernyőmegosztás"]]}, {key:"regenerateBrowserSources",label:"OBS-forráskulcsok újragenerálása (régi források érvénytelenek lesznek)",optional:true,boolean:true,options:[["","Nem változik"],["true","Újragenerálás"]]}]},
+      {action:"create-session",label:"Vendégstream indítása",scope:guestScope},{action:"end-session",label:"Vendégstream befejezése",scope:guestScope,fields:[session]},
+      {action:"send-invite",label:"Vendég meghívása",scope:guestScope,fields:[session,guest]},{action:"delete-invite",label:"Meghívás visszavonása",scope:guestScope,fields:[session,guest]},
+      {action:"assign-slot",label:"Vendég slothoz rendelése",scope:guestScope,fields:[session,guest,slot]},
+      {action:"move-slot",label:"Vendég áthelyezése",scope:guestScope,fields:[session,{key:"sourceSlotId",label:"Forrás slot",maxLength:32},{key:"destinationSlotId",label:"Cél slot",maxLength:32}]},
+      {action:"delete-slot",label:"Vendég eltávolítása a slotból",scope:guestScope,fields:[session,guest,slot,bool("shouldReinviteGuest","Vendég újrameghívása",true)]},
+      {action:"update-slot-settings",label:"Vendég hangja, videója és élő állapota",scope:guestScope,fields:[session,slot,bool("isAudioEnabled","Hang engedélyezése",true),bool("isVideoEnabled","Videó engedélyezése",true),bool("isLive","Élőbe kapcsolás",true)]}
+    ],granted);
+    const extensionScopes=["channel:manage:extensions","user:edit:broadcast"], extensionRead=[...extensionScopes,"user:read:broadcast"];
+    extraReadSection(card,"twitch-user-extra-read","Twitch Extensionök és OAuth-diagnosztika","user-extras",[
+      {kind:"authorization",label:"Saját alkalmazásengedélyek a Twitchen"},{kind:"installed-extensions",label:"Telepített Extensionök",scopes:extensionRead},{kind:"active-extensions",label:"Aktív Extension-slotok"}
+    ],granted);
+    const extFields=[{key:"kind",label:"Extension típusa",options:[["panel","Panel"],["overlay","Overlay"],["component","Component"]]},number("slot","Slot száma",1,3),{key:"expectedId",label:"Jelenleg aktív Extension ID-ja",maxLength:128},{key:"expectedVersion",label:"Jelenlegi verzió",maxLength:32},number("x","Component X pozíció (csak component)",0,2147483647,true),number("y","Component Y pozíció (csak component)",0,2147483647,true)];
+    const extensionRequest = (p) => ({action:"update-extension",update:{kind:p.kind,slot:p.slot,expected:{id:p.expectedId,version:p.expectedVersion,...(p.kind==="component"?{x:p.x,y:p.y}:{})},operation:p.action==="deactivate-extension"?{type:"deactivate"}:{type:"replace",id:p.newId,version:p.newVersion}}});
+    extraWriteSection(card,"twitch-user-extra-write","Aktív Extension-slot kezelése","user-extras",[
+      {action:"deactivate-extension",label:"Aktív Extension kikapcsolása",scope:extensionScopes,note:"Előbb olvasd be az aktív slotokat, majd add meg az aktuális azonosítót és verziót.",fields:extFields,transform:extensionRequest},
+      {action:"replace-extension",label:"Aktív Extension cseréje telepítettre",scope:extensionScopes,note:"Előbb listázd az aktív és telepített Extensionöket. A rendszer ellenőrzi a meglévő slotot és az új Extension jogosultságát.",fields:[...extFields,{key:"newId",label:"Telepített új Extension ID-ja",maxLength:128},{key:"newVersion",label:"Új Extension verziója",maxLength:32}],transform:extensionRequest}
+    ],granted);
+    extraWriteSection(card,"twitch-whisper-write","Privát Twitch-üzenet (Whisper)","user-extras",[
+      {action:"whisper",label:"Egyetlen privát üzenet küldése",scope:"user:manage:whispers",note:"Csak kézi, egyedi üzenet. Kézbesítést a Twitch válasza nem garantál.",fields:[{key:"targetUserId",label:"Címzett Twitch ID-ja",maxLength:32},{key:"message",label:"Privát üzenet",multiline:true,maxLength:500}]}
+    ],granted);
   }
 
   function renderTwitchChatSettings(card, canRead, canManage) {

@@ -1,0 +1,286 @@
+/** Read-only Helix resources for the connected broadcaster. No caller-supplied
+ * URL, token-derived identity, arbitrary path, or automatic pagination. Routes
+ * must verify site ownership and granted scope before using this dispatcher.
+ * Official contracts: https://dev.twitch.tv/docs/api/reference/{chat,charity,
+ * hype-train,channels,games,search,teams,streams,bits,users,subscriptions,ccls}
+ */
+const HELIX = "https://api.twitch.tv/helix";
+const ID = /^\d{1,32}$/u;
+const LOGIN = /^[a-zA-Z0-9_]{1,25}$/u;
+const OPAQUE_ID = /^[a-zA-Z0-9._:-]{1,128}$/u;
+const CONTROL = /[\u0000-\u001f\u007f]/u;
+const MAX_CURSOR = 4096;
+const FIRST = 20;
+const MAX_ROWS = 4096;
+const MAX_BODY_BYTES = 4_194_304;
+export const TWITCH_DISCOVERY_SCOPES = Object.freeze({
+  "channel-emotes": null,
+  "global-emotes": null,
+  "user-emotes": "user:read:emotes",
+  "emote-sets": null,
+  "channel-badges": null,
+  "global-badges": null,
+  "chat-color": null,
+  charity: "channel:read:charity",
+  "charity-donations": "channel:read:charity",
+  "hype-train": "channel:read:hype_train",
+  "channel-editors": "channel:read:editors",
+  "top-games": null,
+  games: null,
+  "search-channels": null,
+  "channel-teams": null,
+  team: null,
+  "followed-channels": "user:read:follows",
+  "followed-streams": "user:read:follows",
+  cheermotes: null,
+  "bits-leaderboard": "bits:read",
+  "custom-power-ups": "bits:read",
+  streams: null,
+  users: null,
+  "check-subscription": "user:read:subscriptions",
+  "content-labels": null
+} as const);
+export type TwitchDiscoveryKind = keyof typeof TWITCH_DISCOVERY_SCOPES;
+export type TwitchDiscoveryResult = { items: Record<string, unknown>[]; nextCursor: string | null };
+export function isTwitchDiscoveryKind(value: unknown): value is TwitchDiscoveryKind {
+  return typeof value === "string" && Object.hasOwn(TWITCH_DISCOVERY_SCOPES, value);
+}
+const PAGINATED = new Set<TwitchDiscoveryKind>(["user-emotes", "charity-donations", "top-games", "search-channels", "followed-channels", "followed-streams"]);
+const PATHS: Record<TwitchDiscoveryKind, string> = {
+  "channel-emotes": "/chat/emotes", "global-emotes": "/chat/emotes/global", "user-emotes": "/chat/emotes/user", "emote-sets": "/chat/emotes/set",
+  "channel-badges": "/chat/badges", "global-badges": "/chat/badges/global", "chat-color": "/chat/color", charity: "/charity/campaigns", "charity-donations": "/charity/donations", "hype-train": "/hypetrain/status", "channel-editors": "/channels/editors", "top-games": "/games/top", games: "/games", "search-channels": "/search/channels", "channel-teams": "/teams/channel", team: "/teams", "followed-channels": "/channels/followed", "followed-streams": "/streams/followed", cheermotes: "/bits/cheermotes", "bits-leaderboard": "/bits/leaderboard", "custom-power-ups": "/bits/custom_power_ups", streams: "/streams", users: "/users", "check-subscription": "/subscriptions/user", "content-labels": "/content_classification_labels"
+};
+function invalidRequest(): never { throw new Error("TWITCH_DISCOVERY_INVALID_REQUEST"); }
+function invalidResponse(): never { throw new Error("TWITCH_DISCOVERY_INVALID_RESPONSE"); }
+function cursor(value: unknown): string | null | undefined {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value !== "string" || value.length > MAX_CURSOR || CONTROL.test(value)) return undefined;
+  return value;
+}
+function record(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return invalidResponse();
+  return value as Record<string, unknown>;
+}
+function array(value: unknown, max = MAX_ROWS): unknown[] {
+  if (!Array.isArray(value) || value.length > max) return invalidResponse();
+  return value;
+}
+function str(value: unknown, max = 256, empty = false) {
+  if (typeof value !== "string" || value.length > max || (!empty && !value.trim()) || CONTROL.test(value)) return invalidResponse();
+  return value;
+}
+// Twitch's documented label descriptions may contain line breaks. Normalize
+// display whitespace before validating; other control characters still fail.
+function paragraph(value: unknown, max: number) {
+  if (typeof value !== "string" || value.length > max) return invalidResponse();
+  return str(value.replace(/[\r\n\t ]+/gu, " ").trim(), max, true);
+}
+function id(value: unknown, pattern = ID): string {
+  if (typeof value !== "string" || !pattern.test(value)) return invalidResponse();
+  return value;
+}
+function number(value: unknown, max = Number.MAX_SAFE_INTEGER): number {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0 || value > max) return invalidResponse();
+  return value;
+}
+function bool(value: unknown): boolean {
+  if (typeof value !== "boolean") return invalidResponse();
+  return value;
+}
+function date(value: unknown): string {
+  const text = str(value, 48);
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/u.test(text) || !Number.isFinite(Date.parse(text))) return invalidResponse();
+  return new Date(text).toISOString();
+}
+function optionalDate(value: unknown) { return value === "" || value === null ? null : date(value); }
+function textList(value: unknown, max = 20, length = 64) { return array(value, max).map(x => str(x, length)); }
+// Images are safe, display-only Twitch CDN resources. Never fetch a provider URL
+// from the Worker; do not project arbitrary external URLs, including team HTML.
+function image(value: unknown, template = false, cheer = false): string | null {
+  if (value === null || value === "") return null;
+  const src = str(value, 2048);
+  const candidate = template ? src.replaceAll("{width}", "320").replaceAll("{height}", "440") : src;
+  try {
+    const url = new URL(candidate);
+    if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash || (url.hostname !== "static-cdn.jtvnw.net" && !(cheer && url.hostname === "d3aqoihi2n8ty8.cloudfront.net" && url.pathname.startsWith("/actions/")))) return null;
+    return url.href;
+  } catch { return null; }
+}
+function own(value: unknown, broadcasterId: string) { if (value !== broadcasterId) invalidResponse(); }
+function emote(row: Record<string, unknown>, kind: TwitchDiscoveryKind) {
+  const emoteId = id(row.id, /^[A-Za-z0-9_-]{1,128}$/u);
+  const formats = textList(row.format, 2);
+  const themes = textList(row.theme_mode, 2);
+  const scales = textList(row.scale, 3);
+  if (!formats.length || !themes.length || !scales.length || formats.some(x => !["static", "animated"].includes(x)) || themes.some(x => !["dark", "light"].includes(x)) || scales.some(x => !["1.0", "2.0", "3.0"].includes(x))) return invalidResponse();
+  const format = formats.includes("static") ? "static" : "animated";
+  const theme = themes.includes("dark") ? "dark" : "light";
+  const scale = scales.includes("2.0") ? "2.0" : scales[0];
+  return { id: emoteId, name: str(row.name, 128), formats, themes, scales,
+    imageUrl: `https://static-cdn.jtvnw.net/emoticons/v2/${emoteId}/${format}/${theme}/${scale}`,
+    ...(kind === "global-emotes" ? {} : { emoteType: str(row.emote_type, 64, true), emoteSetId: row.emote_set_id === "" ? null : id(row.emote_set_id, OPAQUE_ID) }),
+    ...(row.tier === undefined ? {} : { tier: str(row.tier, 32, true) }),
+    ...(row.owner_id === undefined ? {} : { ownerId: row.owner_id === "" ? null : id(row.owner_id) }) };
+}
+function badge(row: Record<string, unknown>) {
+  return { setId: str(row.set_id, 128), versions: array(row.versions, MAX_ROWS).map(value => {
+    const v = record(value);
+    return { id: str(v.id, 128), title: str(v.title, 256, true), imageUrl: image(v.image_url_2x) };
+  }) };
+}
+function money(value: unknown) {
+  const row = record(value);
+  return { value: number(row.value), decimalPlaces: number(row.decimal_places, 9), currency: id(row.currency, /^[A-Z]{3}$/u) };
+}
+function hypeRecord(value: unknown) {
+  if (value === null) return null;
+  const row = record(value);
+  return { level: number(row.level), total: number(row.total), achievedAt: date(row.achieved_at) };
+}
+function hype(row: Record<string, unknown>, broadcasterId: string) {
+  let current = null;
+  if (row.current !== null) {
+    const c = record(row.current);
+    own(c.broadcaster_user_id, broadcasterId);
+    current = { id: id(c.id, OPAQUE_ID), level: number(c.level), total: number(c.total), progress: number(c.progress), goal: number(c.goal),
+      startedAt: date(c.started_at), expiresAt: date(c.expires_at), type: str(c.type, 64), shared: bool(c.is_shared_train) };
+  }
+  return { current, allTimeHigh: hypeRecord(row.all_time_high), sharedAllTimeHigh: hypeRecord(row.shared_all_time_high) };
+}
+function mapRow(kind: TwitchDiscoveryKind, value: unknown, broadcasterId: string, query: string): Record<string, unknown> {
+  const row = record(value);
+  switch (kind) {
+    case "emote-sets": {
+      if (!query.split(",").includes(String(row.emote_set_id))) return invalidResponse();
+      return emote(row, kind);
+    }
+    case "channel-emotes": case "global-emotes": case "user-emotes": return emote(row, kind);
+    case "channel-badges": case "global-badges": return badge(row);
+    case "chat-color": {
+      own(row.user_id, broadcasterId);
+      return { id: id(row.user_id), name: str(row.user_name, 100), color: row.color === "" ? null : id(row.color, /^#[0-9a-f]{6}$/iu) };
+    }
+    case "charity": {
+      own(row.broadcaster_id, broadcasterId);
+      return { id: id(row.id, OPAQUE_ID), name: str(row.charity_name, 256), currentAmount: money(row.current_amount), targetAmount: money(row.target_amount) };
+    }
+    case "charity-donations": return { id: id(row.id, OPAQUE_ID), campaignId: id(row.campaign_id, OPAQUE_ID), amount: money(row.amount) };
+    case "hype-train": return hype(row, broadcasterId);
+    case "channel-editors": return { id: id(row.user_id), name: str(row.user_name, 100), createdAt: date(row.created_at) };
+    case "games": case "top-games": {
+      if (kind === "games") own(row.id, query);
+      return { id: id(row.id), name: str(row.name, 256), imageUrl: image(row.box_art_url, true), igdbId: row.igdb_id === "" ? null : id(row.igdb_id) };
+    }
+    case "search-channels": return { id: id(row.id), login: id(row.broadcaster_login, /^\w{1,25}$/u), name: str(row.display_name, 100), gameId: row.game_id === "" ? null : id(row.game_id), gameName: str(row.game_name, 256, true), live: bool(row.is_live), title: str(row.title, 256, true), startedAt: optionalDate(row.started_at) };
+    case "channel-teams": case "team": {
+      if (kind === "channel-teams") own(row.broadcaster_id, broadcasterId);
+      else own(row.id, query);
+      return { id: id(row.id), name: str(row.team_name, 100), displayName: str(row.team_display_name, 256), createdAt: optionalDate(row.created_at), imageUrl: image(row.thumbnail_url) };
+    }
+    case "followed-channels": return { id: id(row.broadcaster_id), login: id(row.broadcaster_login, /^\w{1,25}$/u), name: str(row.broadcaster_name, 100), followedAt: date(row.followed_at) };
+    case "streams": {
+      if (query) own(id(row.user_login, LOGIN).toLowerCase(), query.toLowerCase());
+      else own(row.user_id, broadcasterId);
+      // Same public field projection as the connected user's followed streams.
+      return mapRow("followed-streams", row, broadcasterId, query);
+    }
+    case "users": {
+      own(id(row.login, LOGIN).toLowerCase(), query.toLowerCase());
+      return { id: id(row.id), login: id(row.login, LOGIN), name: str(row.display_name, 100), broadcasterType: str(row.broadcaster_type, 32, true), createdAt: date(row.created_at), imageUrl: image(row.profile_image_url) };
+    }
+    case "check-subscription": {
+      own(row.broadcaster_id, query);
+      return { subscribed: true, broadcasterId: id(row.broadcaster_id), login: id(row.broadcaster_login, LOGIN), name: str(row.broadcaster_name, 100), tier: id(row.tier, /^(1000|2000|3000)$/u), isGift: bool(row.is_gift) };
+    }
+    case "content-labels": return { id: id(row.id, OPAQUE_ID), name: str(row.name, 256), description: paragraph(row.description, 4096) };
+    case "bits-leaderboard": return { rank: number(row.rank, FIRST), score: number(row.score), name: str(row.user_name, 100), login: id(row.user_login, LOGIN) };
+    case "cheermotes": return { prefix: str(row.prefix, 128), type: str(row.type, 64), order: number(row.order), lastUpdated: date(row.last_updated), isCharitable: bool(row.is_charitable), tiers: array(row.tiers, 20).map(value => {
+      const tier = record(value);
+      const dark = record(record(tier.images).dark);
+      const staticImages = record(dark.static);
+      return { id: id(tier.id), minBits: number(tier.min_bits), color: id(tier.color, /^#[0-9a-f]{6}$/iu), canCheer: bool(tier.can_cheer), showInBitsCard: bool(tier.show_in_bits_card), imageUrl: image(staticImages["2"], false, true) };
+    }) };
+    case "custom-power-ups": {
+      own(row.broadcaster_id, broadcasterId);
+      const perStream = record(row.max_per_stream_setting), perUser = record(row.max_per_user_per_stream_setting), globalCooldown = record(row.global_cooldown_setting);
+      return { id: id(row.id, OPAQUE_ID), title: str(row.title, 256), prompt: paragraph(row.prompt, 1024), bits: number(row.bits), imageUrl: image(record(row.image ?? row.default_image).url_2x), backgroundColor: id(row.background_color, /^#[0-9a-f]{6}$/iu), enabled: bool(row.is_enabled), userInputRequired: bool(row.is_user_input_required),
+        maxPerStream: bool(perStream.is_enabled) ? number(perStream.max_per_stream) : null, maxPerUserPerStream: bool(perUser.is_enabled) ? number(perUser.max_per_user_per_stream) : null, cooldownSeconds: bool(globalCooldown.is_enabled) ? number(globalCooldown.global_cooldown_seconds) : null,
+        paused: bool(row.is_paused), inStock: bool(row.is_in_stock), redeemedCurrentStream: row.redemptions_redeemed_current_stream === null ? null : number(row.redemptions_redeemed_current_stream), cooldownExpiresAt: optionalDate(row.cooldown_expires_at) };
+    }
+    case "followed-streams": return { id: id(row.id), userId: id(row.user_id), login: id(row.user_login, /^\w{1,25}$/u), name: str(row.user_name, 100), gameName: str(row.game_name, 256, true), title: str(row.title, 256, true), viewerCount: number(row.viewer_count), startedAt: date(row.started_at) };
+  }
+}
+function errorCode(status: number): string {
+  if (status === 401) return "TWITCH_DISCOVERY_AUTHORIZATION_FAILED";
+  if (status === 403) return "TWITCH_DISCOVERY_FORBIDDEN";
+  if (status === 429) return "TWITCH_DISCOVERY_RATE_LIMITED";
+  if (status === 400) return "TWITCH_DISCOVERY_PROVIDER_REJECTED";
+  if (status === 404) return "TWITCH_DISCOVERY_NOT_FOUND";
+  return "TWITCH_DISCOVERY_UNAVAILABLE";
+}
+async function boundedBody(response: Response): Promise<unknown> {
+  const reader = response.body?.getReader();
+  if (!reader) return invalidResponse();
+  const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: false });
+  let size = 0, text = "";
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_BODY_BYTES) { await reader.cancel(); return invalidResponse(); }
+      text += decoder.decode(value, { stream: true });
+    }
+    return JSON.parse(text + decoder.decode()) as unknown;
+  } catch { return invalidResponse(); }
+}
+export async function readTwitchDiscovery(input: { clientId: string; accessToken: string; broadcasterId: string; kind: TwitchDiscoveryKind; query?: unknown; cursor?: unknown }): Promise<TwitchDiscoveryResult> {
+  const { broadcasterId, kind } = input;
+  if (!isTwitchDiscoveryKind(kind) || typeof broadcasterId !== "string" || !ID.test(broadcasterId)) return invalidRequest();
+  const after = cursor(input.cursor);
+  if (after === undefined || (after && !PAGINATED.has(kind))) return invalidRequest();
+  if (input.query != null && (typeof input.query !== "string" || input.query.length > 1024 || CONTROL.test(input.query))) return invalidRequest();
+  const query = typeof input.query === "string" ? input.query.trim() : "";
+  if (query.length > 1024 || CONTROL.test(query)) return invalidRequest();
+  const url = new URL(HELIX + PATHS[kind]);
+  switch (kind) {
+    case "search-channels": if (query.length < 2 || query.length > 80) return invalidRequest(); url.searchParams.set("query", query); break;
+    case "games": case "team": if (!ID.test(query)) return invalidRequest(); url.searchParams.set("id", query); break;
+    case "streams": case "users": {
+      if (!query && kind === "streams") url.searchParams.set("user_id", broadcasterId);
+      else {
+        if (!LOGIN.test(query)) return invalidRequest();
+        url.searchParams.set(kind === "streams" ? "user_login" : "login", query.toLowerCase());
+      }
+      break;
+    }
+    case "check-subscription": if (!ID.test(query)) return invalidRequest(); url.searchParams.set("broadcaster_id", query); break;
+    case "emote-sets": {
+      const ids = query.split(",");
+      if (ids.length > 25 || new Set(ids).size !== ids.length || ids.some(x => !ID.test(x))) return invalidRequest();
+      for (const setId of ids) url.searchParams.append("emote_set_id", setId);
+      break;
+    }
+    default: if (query !== "") return invalidRequest();
+  }
+  if (["channel-emotes", "channel-badges", "charity", "charity-donations", "hype-train", "channel-editors", "channel-teams", "cheermotes", "custom-power-ups"].includes(kind)) url.searchParams.set("broadcaster_id", broadcasterId);
+  if (["user-emotes", "chat-color", "followed-channels", "followed-streams", "check-subscription"].includes(kind)) url.searchParams.set("user_id", broadcasterId);
+  if (kind === "bits-leaderboard") { url.searchParams.set("count", String(FIRST)); url.searchParams.set("period", "all"); }
+  if (kind === "content-labels") url.searchParams.set("locale", "hu-HU");
+  if (PAGINATED.has(kind) && kind !== "user-emotes") url.searchParams.set("first", String(FIRST));
+  if (after) url.searchParams.set("after", after);
+  let response: Response;
+  try {
+    response = await fetch(url, { method: "GET", headers: { "Client-Id": input.clientId, Authorization: `Bearer ${input.accessToken}` }, redirect: "manual", signal: AbortSignal.timeout(4_000) });
+  } catch { throw new Error("TWITCH_DISCOVERY_UNAVAILABLE"); }
+  if (response.status === 404 && kind === "check-subscription") return { items: [{ subscribed: false }], nextCursor: null };
+  if (!response.ok) throw new Error(errorCode(response.status));
+  const body = record(await boundedBody(response));
+  const limit = ["chat-color", "charity", "hype-train", "games", "team", "streams", "users", "check-subscription"].includes(kind) ? 1 : kind === "custom-power-ups" ? 50 : kind === "bits-leaderboard" || PAGINATED.has(kind) && kind !== "user-emotes" ? FIRST : MAX_ROWS;
+  const data = body.data === null && kind === "chat-color" ? [] : array(body.data, limit);
+  const nextCursor = cursor(body.pagination === undefined ? undefined : record(body.pagination).cursor);
+  if (nextCursor === undefined || (nextCursor && !PAGINATED.has(kind))) return invalidResponse();
+  if (kind === "check-subscription" && data.length !== 1) return invalidResponse();
+  const visible = kind === "cheermotes" ? data.filter(row => record(row).type !== "display_only") : data;
+  return { items: visible.map(row => mapRow(kind, row, broadcasterId, query)), nextCursor };
+}

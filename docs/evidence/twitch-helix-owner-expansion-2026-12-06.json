@@ -1,0 +1,205 @@
+{
+  "schema_version": 1,
+  "plan_item": "INT-011 / 77.44.7.D (OPEN)",
+  "date": "2026-12-06",
+  "base_revision": "0082ca56c82948df217245dec52d25f145bac31e",
+  "branch": "v2/foundation",
+  "status": "PASS_LOCAL; RELEASE_BLOCKED_PENDING_EXPLICIT_OWNER_APPROVAL",
+  "summary": "Owner-facing expansion of Twitch Helix coverage; 7 site-admin API dispatchers with 39 user-initiated read choices and 31 explicit action choices, including AutoMod simulation, actual writes require confirmation. This is not a full catalog certification.",
+  "routes": [
+    "chat-actions",
+    "moderation-extra",
+    "discovery",
+    "account-tools",
+    "guest-star",
+    "channel-policy",
+    "user-extras"
+  ],
+  "admin_choices": {
+    "read": [
+      "pinned",
+      "shared-session",
+      "moderated-channels",
+      "channel-emotes",
+      "global-emotes",
+      "user-emotes",
+      "emote-sets",
+      "channel-badges",
+      "global-badges",
+      "chat-color",
+      "cheermotes",
+      "search-channels",
+      "top-games",
+      "games",
+      "channel-teams",
+      "team",
+      "channel-editors",
+      "followed-channels",
+      "followed-streams",
+      "charity",
+      "charity-donations",
+      "hype-train",
+      "bits-leaderboard",
+      "custom-power-ups",
+      "streams",
+      "users",
+      "check-subscription",
+      "content-labels",
+      "markers",
+      "clip-download",
+      "blocked-users",
+      "icalendar",
+      "settings",
+      "get-settings",
+      "get-session",
+      "get-invites",
+      "authorization",
+      "installed-extensions",
+      "active-extensions"
+    ],
+    "action": [
+      "pin",
+      "update-pin",
+      "unpin",
+      "delete-message",
+      "clear-chat",
+      "shoutout",
+      "check-automod",
+      "suspicious-status",
+      "block-user",
+      "unblock-user",
+      "chat-color",
+      "update-description",
+      "delete-video",
+      "start-raid",
+      "cancel-raid",
+      "set-language",
+      "set-delay",
+      "set-label",
+      "set-branded-content",
+      "update-settings",
+      "create-session",
+      "end-session",
+      "send-invite",
+      "delete-invite",
+      "assign-slot",
+      "move-slot",
+      "delete-slot",
+      "update-slot-settings",
+      "deactivate-extension",
+      "replace-extension",
+      "whisper"
+    ],
+    "total": 70
+  },
+  "official_references": [
+    "https://dev.twitch.tv/docs/api/reference/",
+    "https://dev.twitch.tv/docs/authentication/scopes/",
+    "https://dev.twitch.tv/docs/api/reference/guest-star",
+    "https://dev.twitch.tv/docs/eventsub/reference/"
+  ],
+  "security": [
+    "site-admin session and site-owned Twitch connection checked",
+    "server-owned actor identity and endpoint allowlist",
+    "per-operation scope OR where documented",
+    "bounded input, strict shape, minimized result and no-store API responses",
+    "exact-origin POST, explicit confirmation, additional typed confirmation for entire chat clear, intent-only audit with no target ID/message/token",
+    "no automatic retry of uncertain provider mutation",
+    "no stream key, OAuth token, extension secret or Guest Star browser tokens/URLs exposed",
+    "Whisper accepted is not delivery; extension updates only currently visible active slot with verified expected metadata"
+  ],
+  "limitations": [
+    "Actual Twitch authorization and account eligibility not tested with live credentials; owner must reconnect to approve new requested scopes",
+    "Guest Star and custom Power-up are beta, Twitch role/eligibility restrictions apply",
+    "Manage Held AutoMod Messages core adapter only; must bind a verified owner-specific EventSub hold event before exposing route",
+    "Only existing stream.online/offline/channel.update EventSub are enabled in current database schema; inbound chat automation, other EventSub events, WebSocket, conduit transport and OBS/loyalty not complete",
+    "Extension/game developer analytics, extension-specific credentials and configuration, Drops ownership/fulfillment, app-wide conduits and stream key remain out of owner-facing scope until approved architecture/credentials; no secret reveal",
+    "Existing aggregate follower/subscriber views remain aggregate; full roster workflow and generic pagination/filter coverage not certified",
+    "No automatic chat or private-message broadcast"
+  ],
+  "checks": {
+    "typecheck": "PASS",
+    "test:integrations_node": {
+      "pass": 272,
+      "fail": 0
+    },
+    "test:integrations_browser": {
+      "pass": 2,
+      "fail": 0,
+      "chromium": "temporary scratch-only npm-packaged Chromium; no repo dependency"
+    },
+    "test:editor_preferences": {
+      "pass": 15,
+      "fail": 0
+    },
+    "test:editor_core": {
+      "pass": 517,
+      "fail": 0
+    },
+    "test:schedule": {
+      "pass": 13,
+      "fail": 0
+    },
+    "test:web013:migration-gate": "PASS",
+    "wrangler_dry_run": {
+      "result": "PASS",
+      "assets": 463,
+      "gzip_kib": 299.15
+    },
+    "git_diff_check": "PASS",
+    "canonical_plan": "PASS after regenerating corrupt baseline JSON with the checked-in reproducible generator; traceability adds new INT-011 sources and tests",
+    "plan_contract": {
+      "pass": 17,
+      "fail": 0
+    },
+    "traceability": "396 source mappings; not acceptance"
+  },
+  "release_preflight": {
+    "sql": [
+      "SELECT COUNT(*) AS table_count FROM sqlite_master WHERE type='table'",
+      "SELECT COUNT(*) AS migration_count FROM d1_migrations"
+    ],
+    "tables": 43,
+    "migration_rows": 40,
+    "rows_read": 231,
+    "rows_written": 0,
+    "changes": 0,
+    "changed_db": false,
+    "daily_usage": {
+      "d1_read_rows": 2300,
+      "d1_write_rows": 21,
+      "workers_requests": 117,
+      "d1_storage_bytes": 13590528
+    },
+    "free_limits": {
+      "d1_read_rows_per_day": 5000000,
+      "d1_write_rows_per_day": 100000,
+      "d1_storage_gb": 5,
+      "workers_requests_per_day": 100000,
+      "build_minutes_limit_reached": false
+    },
+    "references": [
+      "https://developers.cloudflare.com/d1/platform/pricing/",
+      "https://developers.cloudflare.com/workers/platform/limits/",
+      "https://developers.cloudflare.com/workers/ci-cd/builds/limits-and-pricing/"
+    ],
+    "billing_invoice": "unavailable; analytics and non-paid Build quota observed, not an invoice assertion"
+  },
+  "new_dependencies": false,
+  "production_migration_or_r2_operation": false,
+  "real_twitch_mutations": false,
+  "asset_sha256": {
+    "public/admin-integrations.html": "77b825c63705df4e35cf3b18b8acbbde52f32dfd2341fc10118fec9ccbcdb5ee",
+    "public/admin-integrations.css": "e7bd8116193c147e13fc954596d11cd3269caddce781735a91ab4811259178b1",
+    "public/admin-integrations.js": "2c47af3b1ed69a08cd1a71488a1afd3723ae2cc058f89d71f6e6fd0798bea5ac"
+  },
+  "production": "UNCHANGED; push to production-linked branch blocked by release approval gate; no workaround attempted",
+  "hosted_ci": "NOT RUN for this SHA (not pushed)",
+  "baseline_repair": {
+    "file": "docs/evidence/feature-traceability.json",
+    "base_blob": "3abea34ca1747272acf83ba4c52d1a957e83000e",
+    "problem": "base blob began with tool truncation warning and was not valid JSON; regenerated from source generator, not copied from tool output"
+  },
+  "local_runtime_commit": "12a2d4b6f39d79ecd44dd4524b6b2b0e64533327",
+  "remote_head_read_only_verified": "0082ca56c82948df217245dec52d25f145bac31e"
+}

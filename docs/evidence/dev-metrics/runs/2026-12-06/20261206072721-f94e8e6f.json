@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261206072721-f94e8e6f",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-06T07:27:21.624Z",
+  "finished_at": "2026-12-06T07:43:09.722Z",
+  "wall_seconds": 948,
+  "paused_seconds": 0,
+  "measured_seconds": 948,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Twitch Helix owner-facing expansion: 70 UI options and 7 API groups; local regression passed; full INT-011 remains OPEN.",
+  "evidence": [
+    "docs/evidence/twitch-helix-owner-expansion-2026-12-06.json"
+  ],
+  "checks": "272+2 integration, 517 editor core, 15 preferences, 13 schedule, TypeScript, dry run and safety gate PASS; hosted pending",
+  "started_revision": "0082ca56c82948df217245dec52d25f145bac31e",
+  "finished_revision": "0082ca56c82948df217245dec52d25f145bac31e",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
