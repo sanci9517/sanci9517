@@ -1,0 +1,55 @@
+/* Scoped to the visual flow draft editor; never alter other admin controls. */
+#chatbot-flow-editor{--cb-surface:#10101c;--cb-line:#514b67;--cb-dim:#cac5df;--cb-accent:#a99ce8;--cb-good:#8ee9b7;--cb-warn:#ffce83;--cb-error:#ffb6c7;min-width:0;overflow-wrap:anywhere}
+#chatbot-flow-editor *{box-sizing:border-box;min-width:0}
+#chatbot-flow-editor h2,#chatbot-flow-editor h3,#chatbot-flow-editor h4{margin:0 0 .5rem;line-height:1.28}
+#chatbot-flow-editor h3{font-size:1.06rem}
+#chatbot-flow-editor h4{margin-top:1.1rem;font-size:.95rem}
+#chatbot-flow-editor p{margin:.5rem 0;line-height:1.55}
+#chatbot-flow-editor .cb-flow-hint{font-size:.875rem;color:var(--cb-dim);line-height:1.5}
+#chatbot-flow-editor .cb-flow-heading{margin-bottom:1.15rem}
+#chatbot-flow-editor .cb-flow-local-status{color:var(--cb-warn);min-height:1.5rem;font-size:.9rem}
+#chatbot-flow-editor .cb-flow-toolbar,#chatbot-flow-editor .cb-flow-selection,#chatbot-flow-editor .cb-flow-connect-controls,#chatbot-flow-editor .cb-flow-delete-row{display:flex;flex-wrap:wrap;align-items:end;gap:.65rem;margin:.75rem 0}
+#chatbot-flow-editor .cb-flow-field{display:block;flex:1 1 11rem;margin:.4rem 0;min-width:0}
+#chatbot-flow-editor .cb-flow-label{display:block;color:#ede8fa;font-size:.875rem;margin:0 0 .4rem;font-weight:600}
+#chatbot-flow-editor :is(input:not([type=checkbox]),textarea,select){width:100%;max-width:100%;font-size:1rem}
+#chatbot-flow-editor :is(button,input,select,textarea):focus-visible{outline:2px solid #d5c7ff;outline-offset:3px}
+#chatbot-flow-editor button{flex:0 1 auto;min-height:44px;max-width:100%;line-height:1.3}
+#chatbot-flow-editor button:disabled{opacity:.55}
+#chatbot-flow-editor .cb-flow-config{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12.5rem),1fr));align-items:center;gap:1rem;padding:1rem 0;margin-top:.5rem;border-block:1px solid var(--cb-line)}
+#chatbot-flow-editor .cb-flow-toggle{display:flex;align-items:center;gap:.7rem;line-height:1.4;margin:0;font-weight:650}
+#chatbot-flow-editor .cb-flow-toggle input{width:1.3rem;height:1.3rem;flex:none;accent-color:#927bdf;margin:0}
+#chatbot-flow-editor .cb-flow-empty,#chatbot-flow-editor .cb-flow-notice{border:1px solid var(--cb-line);border-radius:.7rem;padding:.9rem 1rem;margin:.8rem 0;background:#1b192a;font-size:.9rem}
+#chatbot-flow-editor .cb-flow-notice ul,#chatbot-flow-editor .cb-flow-trace-list{padding-left:1.35rem;margin:.55rem 0;line-height:1.5}
+#chatbot-flow-editor .cb-flow-ok{color:var(--cb-good)}
+#chatbot-flow-editor .cb-flow-warn{color:var(--cb-warn)}
+#chatbot-flow-editor .cb-flow-fail{color:var(--cb-error)}
+#chatbot-flow-editor .cb-flow-workspace{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:1rem;margin:1.1rem 0;align-items:start}
+#chatbot-flow-editor .cb-flow-stage,#chatbot-flow-editor .cb-flow-inspector{border:1px solid var(--cb-line);border-radius:.8rem;background:var(--cb-surface);padding:1rem;min-width:0}
+#chatbot-flow-editor .cb-flow-inspector-kicker{color:#d7caff;font-weight:700;font-size:.95rem}
+#chatbot-flow-editor .cb-flow-graph{position:relative;display:grid;gap:1.7rem;padding:1rem .25rem .25rem;background-image:radial-gradient(#493f62 1px,transparent 1px);background-size:15px 15px;border-radius:.65rem;isolation:isolate;overflow:hidden}
+#chatbot-flow-editor .cb-flow-trigger{position:relative;z-index:1;justify-self:center;max-width:100%;padding:.85rem 1.15rem;text-align:center;border:1px solid #a69ce4;border-radius:.65rem;background:#3a315a;box-shadow:0 4px 14px #0005;display:grid;gap:.25rem}
+#chatbot-flow-editor .cb-flow-kicker{font-size:.7rem;text-transform:uppercase;letter-spacing:.08em;color:#e3ddfa}
+#chatbot-flow-editor .cb-flow-entry-arrow{justify-self:center;font-size:.8rem;color:#cfc0ef;margin:-1.1rem 0;z-index:1;background:var(--cb-surface);padding:.15rem .4rem;border-radius:.25rem}
+#chatbot-flow-editor .cb-flow-layer{position:relative;z-index:1;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,9.5rem),1fr));gap:.8rem;align-items:start;width:100%}
+#chatbot-flow-editor .cb-flow-node{display:grid;gap:.45rem;min-width:0;border:1px solid #645b80;border-left:.3rem solid #a69ce4;border-radius:.55rem;padding:.65rem;background:#1d1b2b;box-shadow:0 .25rem .8rem #0005;position:relative;overflow-wrap:anywhere}
+#chatbot-flow-editor .cb-flow-node-condition{border-left-color:#e4ba70}
+#chatbot-flow-editor .cb-flow-node-chance{border-left-color:#edb4e5}
+#chatbot-flow-editor .cb-flow-node-delay{border-left-color:#8cd3f4}
+#chatbot-flow-editor .cb-flow-node-stop{border-left-color:#f59ba9}
+#chatbot-flow-editor .cb-flow-node.cb-flow-selected{outline:2px solid #bca9fb;outline-offset:2px;background:#28213d}
+#chatbot-flow-editor .cb-flow-node-select{font-size:.9rem;font-weight:700;text-align:left;background:#29243c;padding:.45rem .55rem;width:100%;white-space:normal}
+#chatbot-flow-editor .cb-flow-entry-tag{color:#b4f1cc;font-size:.78rem;font-weight:650}
+#chatbot-flow-editor .cb-flow-node-summary{font-size:.8rem;color:#dfdaee;line-height:1.4;margin:0;overflow-wrap:anywhere}
+#chatbot-flow-editor .cb-flow-branches{list-style:none;padding:0;margin:0;display:grid;gap:.35rem;color:#d4cbef;font-size:.78rem;line-height:1.45}
+#chatbot-flow-editor .cb-flow-branches li{background:#12111d;border:1px solid #514763;border-radius:.3rem;padding:.35rem .45rem}
+#chatbot-flow-editor .cb-flow-wires{position:absolute;inset:0;width:100%;height:100%;z-index:0;pointer-events:none;overflow:hidden;fill:none;stroke-width:1.7}
+#chatbot-flow-editor .cb-flow-wire-positive{stroke:#aa9de7}
+#chatbot-flow-editor .cb-flow-wire-negative{stroke:#f6bf7d;stroke-dasharray:4 4}
+#chatbot-flow-editor .cb-flow-connection-list{display:grid;gap:.55rem;margin:.5rem 0}
+#chatbot-flow-editor .cb-flow-connection{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem;justify-content:space-between;padding:.6rem;background:#1d1b2d;border:1px solid var(--cb-line);border-radius:.45rem;font-size:.8rem}
+#chatbot-flow-editor .cb-flow-connection span{flex:1 1 8rem}
+#chatbot-flow-editor .cb-flow-small{font-size:.78rem;padding:.45rem .55rem}
+#chatbot-flow-editor .cb-flow-delete-row{border-top:1px solid var(--cb-line);padding-top:.8rem;margin-top:1.1rem}
+#chatbot-flow-editor #cb-flow-inspector-title:focus{outline:none;text-decoration:underline;text-underline-offset:.3rem}
+@media(max-width:1020px){#chatbot-flow-editor .cb-flow-workspace{grid-template-columns:1fr}#chatbot-flow-editor .cb-flow-graph{gap:1.5rem}}
+@media(max-width:560px){#chatbot-flow-editor .cb-flow-stage,#chatbot-flow-editor .cb-flow-inspector{padding:.75rem}#chatbot-flow-editor .cb-flow-toolbar,#chatbot-flow-editor .cb-flow-selection,#chatbot-flow-editor .cb-flow-connect-controls,#chatbot-flow-editor .cb-flow-delete-row{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch}#chatbot-flow-editor .cb-flow-layer{grid-template-columns:minmax(0,1fr)}#chatbot-flow-editor .cb-flow-wires{display:none}#chatbot-flow-editor .cb-flow-connection{display:grid;grid-template-columns:minmax(0,1fr)}#chatbot-flow-editor .cb-flow-config{grid-template-columns:1fr;gap:.5rem}}

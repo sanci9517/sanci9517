@@ -35,6 +35,7 @@ type ChatbotNotification = Readonly<{
   sourceChannelId: string | null;
   displayName: string;
   login: string | null;
+  emoteCount?: number;
 }>;
 
 export type VerifiedTwitchChatbotEventSub = ChatbotEventSubIdentity & (
@@ -58,6 +59,8 @@ export type TwitchChatbotInboundEvent = {
   displayName: string;
   /** Canonical Twitch login from authenticated payload; never inferred from display name. */
   login?: string;
+  /** Count derived only from valid signed Twitch message fragments. */
+  emoteCount?: number;
   occurredAtMs: number;
 };
 export type TwitchChatbotEventSubProjection = ChatbotEventSubIdentity & (
@@ -73,6 +76,22 @@ export type TwitchChatbotEventSubProjection = ChatbotEventSubIdentity & (
 const trusted = new WeakSet<VerifiedTwitchChatbotEventSub>();
 
 function invalid(): never { throw new Error("TWITCH_CHATBOT_EVENTSUB_INVALID_MESSAGE"); }
+function verifiedEmoteCount(value:unknown,text:string):number|undefined{
+  if(!Array.isArray(value)||!value.length||value.length>500)return undefined;
+  let count=0,joined="";
+  for(const raw of value){
+    if(!raw||typeof raw!=="object"||Array.isArray(raw))return undefined;
+    const fragment=raw as Record<string,unknown>;
+    if(typeof fragment.text!=="string"||fragment.text.length>1000||!["text","cheermote","emote","mention"].includes(String(fragment.type)))return undefined;
+    joined+=fragment.text;if(joined.length>2000)return undefined;
+    if(fragment.type==="emote"){
+      const emote=fragment.emote as Record<string,unknown>|null;
+      if(!emote||typeof emote!=="object"||Array.isArray(emote)||typeof emote.id!=="string"||!ID.test(emote.id))return undefined;
+      count++;
+    }
+  }
+  return joined.normalize("NFC")===text?count:undefined;
+}
 function record(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) invalid();
   return value as Record<string, unknown>;
@@ -177,14 +196,16 @@ export async function verifyTwitchChatbotEventSub(request: Request, secret: stri
       matched(event.source_message_id, ID);
       if (sourceChannelId === null) invalid();
     }
+    const messageText=boundedText(message.text,500),emoteCount=verifiedEmoteCount(message.fragments,messageText);
     const notification = Object.freeze({
       userId: matched(event.chatter_user_id, USER_ID),
       messageId: matched(event.message_id, ID),
-      text: boundedText(message.text, 500),
+      text: messageText,
       badges: Object.freeze(badges),
       sourceChannelId,
       displayName: boundedText(event.chatter_user_name, 128),
-      login: event.chatter_user_login == null ? null : matched(event.chatter_user_login, /^[A-Za-z0-9_]{1,25}$/u)
+      login: event.chatter_user_login == null ? null : matched(event.chatter_user_login, /^[A-Za-z0-9_]{1,25}$/u),
+      ...(emoteCount===undefined?{}:{emoteCount})
     });
     envelope = { ...identity, kind: "notification", notification };
   }
@@ -210,7 +231,7 @@ export function projectTwitchChatbotEventSub(message: VerifiedTwitchChatbotEvent
     event: {
       verified: true, siteId: binding.siteId, platform: "twitch", channelId: binding.broadcasterId,
       messageId: n.messageId, userId: n.userId, text: n.text, badges: [...n.badges],
-      sourceChannelId: n.sourceChannelId, displayName: n.displayName, ...(n.login !== null ? { login: n.login } : {}), occurredAtMs: message.occurredAtMs
+      sourceChannelId: n.sourceChannelId, displayName: n.displayName, ...(n.login !== null ? { login: n.login } : {}), ...(n.emoteCount===undefined?{}:{emoteCount:n.emoteCount}), occurredAtMs: message.occurredAtMs
     }
   };
 }

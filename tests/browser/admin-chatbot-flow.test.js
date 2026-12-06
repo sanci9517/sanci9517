@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {execFileSync} from 'node:child_process';
+import {chromium} from 'playwright';
+const base=new URL('../../public/',import.meta.url);
+const repo=new URL('../../',import.meta.url);
+// Run the actual authoritative server compiler in a local child rather than
+// duplicate it in the fixture. The browser never contacts Twitch or D1.
+function server(action,body){
+ const command=`import {compileDraft,simulateDraft,syntheticIdentity} from './src/core/chatbot-workspace.ts';const raw=await Array.fromAsync(process.stdin);const {action,body}=JSON.parse(raw.join(''));const site='site-default';const revision=body.revision+1;const output=action==='save'?compileDraft(body.draft,syntheticIdentity(site),revision):simulateDraft(body.draft,site,revision,body.text,body.badges,body.liveStatus);process.stdout.write(JSON.stringify(output));`;
+ return JSON.parse(execFileSync(process.execPath,['--experimental-loader','./tests/ts-extension-loader.mjs','--input-type=module','-e',command],{cwd:repo,input:JSON.stringify({action,body}),stdio:['pipe','pipe','pipe']}));
+}
+async function fixture(t){
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:1280,height:900}}),calls=[],errors=[];
+ page.setDefaultTimeout(10000);page.on('pageerror',err=>errors.push(err.message));page.on('dialog',dialog=>dialog.accept());
+ let deferredSimulation=null;
+ let revision=0,draft={prefix:'!',commands:[{id:'hello',trigger:'hello',template:'Szia!',enabled:true,globalCooldownSeconds:10,userCooldownSeconds:30}],timers:[],moderation:{mode:'dry-run',allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}};
+ const files={'admin-chatbot.html':'text/html','admin-chatbot.js':'text/javascript','admin-chatbot.css':'text/css','admin-integrations.css':'text/css','admin-chatbot-flow.js':'text/javascript','admin-chatbot-flow.css':'text/css','admin-chatbot-controls.js':'text/javascript'};
+ await page.route('https://creator.test/**',async route=>{
+  const path=new URL(route.request().url()).pathname,action=path.split('/').at(-1);
+  if(path.startsWith('/api/admin/chatbot/')){
+   const body=route.request().method()==='POST'?route.request().postDataJSON():null;calls.push(action);
+   let data;
+   if(action==='status')data={draftRevision:revision,draft,activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[],oauthRedirect:'https://example.test/worker/deep/path/chatbot/callback',providerEventsAvailable:false};
+   else if(action==='save'||action==='simulate'){
+    if(action==='simulate'&&deferredSimulation){const gate=deferredSimulation;deferredSimulation=null;gate.started();await gate.released;}
+    const result=server(action,body);if(!result.ok)return route.fulfill({status:400,json:{ok:false,errors:result.errors}});
+    if(action==='save'){assert.equal(revision,body.revision);revision++;draft=result.draft;data={revision,draft};}else data=result;
+   }else if(action==='reward-list')data={catalog:[],redemptions:[]};
+   else throw Error('Unexpected request: '+action);
+   return route.fulfill({status:200,json:{ok:true,data}});
+  }
+  const file=path==='/admin/chatbot'?'admin-chatbot.html':path.slice(1);
+  if(!files[file])return route.fulfill({status:404,body:'Not found'});
+  return route.fulfill({status:200,body:await readFile(new URL(file,base),'utf8'),contentType:files[file]});
+ });
+ await page.goto('https://creator.test/admin/chatbot');await page.locator('#cb-flow-add').waitFor();
+ return {page,calls,errors,current:()=>draft,readDraft:()=>page.locator('#draft').evaluate(el=>JSON.parse(el.value)),deferNextSimulation(){let started,release;const sent=new Promise(r=>started=r),released=new Promise(r=>release=r);deferredSimulation={started,released};return {sent,release};}};
+}
+test('visual flow template, branches, typed fields, edit without activation and actual server compile/preview',async t=>{
+ const {page,calls,errors,current,readDraft}=await fixture(t);
+ const flow=page.locator('#chatbot-flow-editor');
+ await flow.locator('#cb-flow-template').selectOption('role');await flow.locator('#cb-flow-add').click();
+ assert.equal(await flow.locator('.cb-flow-node').count(),3);assert.equal((await readDraft()).flows[0].enabled,false);
+ assert.equal(await flow.locator('#cb-flow-variable').inputValue(),'role.moderator');
+ assert.equal(await flow.locator('#cb-flow-condition-value').inputValue(),'true');
+ // Add a delay to the success path, then an overlay cue and a merge link.
+ await flow.getByRole('button',{name:'2. Chatüzenet küldése',exact:true}).click();
+ await flow.locator('#cb-flow-text').fill('Helló, <img src=x onerror=alert(1)> {{user.id}}!');
+ await flow.locator('#cb-flow-new-node-kind').selectOption('delay');await flow.locator('#cb-flow-add-node').click();
+ await flow.locator('#cb-flow-seconds').fill('8');
+ await flow.locator('#cb-flow-new-node-kind').selectOption('action');await flow.locator('#cb-flow-add-node').click();
+ await flow.locator('#cb-flow-action').selectOption('overlay.emit');
+ assert.equal(await flow.locator('#cb-flow-overlay-id').inputValue(),'main');
+ await flow.locator('#cb-flow-overlay-event').selectOption('milestone');
+ assert.equal(await flow.locator('#cb-flow-existing-target option').count(),1); // only independent stop branch, not ancestors/self
+ await flow.locator('#cb-flow-connect-existing').click();
+ assert.equal(await flow.locator('.cb-flow-node').count(),5);assert.equal(await flow.locator('img').count(),0);
+ const draft=await readDraft();const f=draft.flows[0];assert.equal(f.nodes.filter(n=>n.kind==='action').length,2);assert.equal(f.nodes.find(n=>n.kind==='delay').seconds,8);assert.ok(f.edges.some(e=>e.from===f.nodes[4].id&&e.to===f.nodes[2].id));
+ assert.equal(calls.filter(x=>x==='save'||x==='simulate').length,0);
+ await flow.locator('#cb-flow-enabled').check();
+ assert.equal((await readDraft()).flows[0].enabled,true);
+ await page.locator('#role').selectOption('moderator');await flow.locator('#cb-flow-simulate').click();
+ await page.waitForFunction(()=>document.querySelector('#cb-flow-trace')?.textContent.includes('Szimulált'));
+ assert.match(await flow.locator('#cb-flow-trace').innerText(),/Igaz|TRUE/);
+ await flow.locator('#cb-flow-save').click();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('Piszkozat mentve: 1'));
+ assert.equal(current().flows[0].enabled,true);assert.ok(await page.locator('#activate').isDisabled());assert.ok(!calls.includes('activate'));
+ assert.deepEqual(calls.filter(x=>['save','simulate','activate','subscribe'].includes(x)),['simulate','save']);
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:900});const size=await page.evaluate(()=>({w:innerWidth,scroll:document.documentElement.scrollWidth}));assert.ok(size.scroll<=size.w+2,JSON.stringify(size));
+ }
+ assert.deepEqual(errors,[]);
+});
+test('flow template safety, blocked live combinations, duplicate/delete, invalid JSON preservation and load synchronization',async t=>{
+ const {page,calls,errors,readDraft}=await fixture(t);const flow=page.locator('#chatbot-flow-editor');
+ await flow.locator('#cb-flow-template').selectOption('raid');await flow.locator('#cb-flow-add').click();
+ assert.match(await flow.innerText(),/külön EventSub-előfizetés/);assert.equal((await readDraft()).flows[0].enabled,false);
+ await flow.locator('#cb-flow-trigger').selectOption('chat.keyword');assert.ok(await flow.locator('#cb-flow-enabled').isDisabled());assert.match(await flow.innerText(),/csak szimulációs típus/);
+ await flow.locator('#cb-flow-trigger').selectOption('chat.command');await flow.locator('#cb-flow-action').selectOption('twitch.shoutout');assert.ok(await flow.locator('#cb-flow-enabled').isDisabled());
+ await flow.locator('#cb-flow-duplicate').click();const copied=(await readDraft()).flows;assert.equal(copied.length,2);assert.notEqual(copied[0].id,copied[1].id);assert.equal(copied[1].enabled,false);
+ await flow.locator('#cb-flow-delete').click();assert.equal((await readDraft()).flows.length,1);
+ // Editing JSON/import uses the same source of truth; invalid data cannot be overwritten by the UI.
+ await page.locator('#draft').evaluate(el=>{el.value='{ invalid ';el.dispatchEvent(new Event('chatbot-draft-changed'));});
+ assert.match(await flow.innerText(),/JSON nem érvényes/);assert.equal(await page.locator('#draft').inputValue(),'{ invalid ');assert.equal(await flow.locator('#cb-flow-add').count(),0);
+ await page.locator('#reload').click();await flow.locator('#cb-flow-add').waitFor();assert.equal((await readDraft()).flows.length,0);
+ await flow.locator('#cb-flow-template').selectOption('blank');await flow.locator('#cb-flow-add').click();assert.equal(await flow.locator('#cb-flow-kind').inputValue(),'stop');
+ await flow.locator('#cb-flow-kind').selectOption('chance');await flow.locator('#cb-flow-percent').fill('63');await flow.locator('#cb-flow-new-node-kind').selectOption('stop');await flow.locator('#cb-flow-add-node').click();
+ const blank=(await readDraft()).flows[0];assert.equal(blank.nodes[0].percent,63);assert.equal(blank.edges[0].when,'true');assert.equal(blank.nodes[1].kind,'stop');
+ assert.equal(server('save',{revision:0,draft:await readDraft()}).ok,true);assert.ok(!calls.some(x=>['save','activate','subscribe'].includes(x)));assert.deepEqual(errors,[]);
+});
+
+test('in-flight dry run never labels a newer draft as simulated',async t=>{
+ const {page,deferNextSimulation,readDraft,errors}=await fixture(t);const flow=page.locator('#chatbot-flow-editor');
+ await flow.locator('#cb-flow-add').click();
+ const pending=deferNextSimulation();await flow.locator('#cb-flow-simulate').click();await pending.sent;
+ await flow.locator('#cb-flow-text').fill('Más szöveg az újabb piszkozatban.');
+ assert.match((await readDraft()).flows[0].nodes[0].action.text,/Más szöveg/);
+ pending.release();await page.waitForFunction(()=>document.getElementById('status').textContent.includes('Szimuláció kész'));
+ assert.match(await flow.locator('#cb-flow-trace').innerText(),/még nincs szimuláció/);
+ await flow.locator('#cb-flow-simulate').click();await page.waitForFunction(()=>document.querySelector('#cb-flow-trace')?.textContent.includes('Szimulált'));
+ assert.deepEqual(errors,[]);
+});

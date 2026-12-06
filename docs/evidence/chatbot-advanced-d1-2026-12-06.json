@@ -1,0 +1,402 @@
+{
+  "date": "2026-12-06",
+  "requirement": "INT-011; SANCI Fejlett Chatbot guide CB-04/05/06/09",
+  "guideSha256": "ed1bc45ebf1947e28b1dc5caf487dc0e19825fa55ef118adb1413740dd203857",
+  "previousBranchSHA": "b07334ab40d3e4dada1367294437acb05d0941cf",
+  "preflight": {
+    "schemaObjects": 173,
+    "countedTables": 58,
+    "counts": {
+      "admin_audit_log": 0,
+      "app_settings": 0,
+      "audit_log": 841,
+      "bot_connections": 0,
+      "chatbot_activity": 0,
+      "chatbot_configs": 0,
+      "chatbot_flow_effects": 0,
+      "chatbot_flow_runs": 0,
+      "chatbot_loyalty_balances": 0,
+      "chatbot_loyalty_ledger": 0,
+      "chatbot_moderation_events": 0,
+      "chatbot_outbox": 0,
+      "chatbot_overlay_events": 0,
+      "chatbot_overlay_tokens": 0,
+      "chatbot_rate_limits": 0,
+      "chatbot_receipts": 0,
+      "chatbot_subscriptions": 0,
+      "chatbot_timer_runs": 0,
+      "chatbot_timer_state": 0,
+      "d1_migrations": 42,
+      "design_tokens": 0,
+      "editor_components": 21,
+      "editor_preferences": 1,
+      "editor_revisions": 490,
+      "form_revisions": 1,
+      "form_submission_rate_limits": 0,
+      "form_submission_uploads": 0,
+      "form_submissions": 0,
+      "forms": 1,
+      "media": 30,
+      "media_asset_tags": 0,
+      "media_collection_assets": 0,
+      "media_collections": 0,
+      "media_folders": 0,
+      "media_retention_requests": 0,
+      "media_tags": 0,
+      "page_slug_redirects": 1,
+      "pages": 27,
+      "schedule_items": 7,
+      "schedule_sync_state": 1,
+      "sessions": 81,
+      "site_domains": 1,
+      "site_memberships": 1,
+      "site_navigation": 1,
+      "site_scoped_settings": 1,
+      "site_settings": 5,
+      "site_twitch_connections": 1,
+      "sites": 1,
+      "social_accounts": 0,
+      "social_provider_connections": 0,
+      "social_provider_oauth_states": 0,
+      "system_page_content": 3,
+      "twitch_bot_oauth_states": 1,
+      "twitch_connections": 1,
+      "twitch_eventsub_events": 0,
+      "twitch_oauth_states": 1,
+      "twitch_oauth_tokens": 0,
+      "users": 1
+    },
+    "ledgerCount": 42,
+    "existingChatbotData": "none"
+  },
+  "migration": [
+    {
+      "name": "0045_chatbot_rewards.sql",
+      "sha256": "2932fb03170e9e19c34b433299498f9aad540684d9bb15d108143ad30c21121f",
+      "statementResults": [
+        {
+          "name": "chatbot_reward_catalog",
+          "success": true,
+          "changes": 0,
+          "rows_written": 3
+        },
+        {
+          "name": "chatbot_reward_redemptions",
+          "success": true,
+          "changes": 0,
+          "rows_written": 3
+        },
+        {
+          "name": "chatbot_reward_stock",
+          "success": true,
+          "changes": 0,
+          "rows_written": 1
+        },
+        {
+          "name": "chatbot_reward_cooldown",
+          "success": true,
+          "changes": 0,
+          "rows_written": 1
+        },
+        {
+          "name": "chatbot_reward_recent",
+          "success": true,
+          "changes": 0,
+          "rows_written": 1
+        },
+        {
+          "name": "chatbot_reward_status_recent",
+          "success": true,
+          "changes": 0,
+          "rows_written": 1
+        },
+        {
+          "name": "chatbot_reward_history",
+          "success": true,
+          "changes": 0,
+          "rows_written": 3
+        },
+        {
+          "name": "chatbot_reward_reservation_guard",
+          "success": true,
+          "changes": 0,
+          "rows_written": 1
+        },
+        {
+          "name": "chatbot_reward_debit",
+          "success": true,
+          "changes": 0,
+          "rows_written": 1
+        },
+        {
+          "name": "chatbot_reward_transition_guard",
+          "success": true,
+          "changes": 0,
+          "rows_written": 1
+        },
+        {
+          "name": "chatbot_reward_transition_apply",
+          "success": true,
+          "changes": 0,
+          "rows_written": 1
+        },
+        {
+          "name": "chatbot_reward_ledger_guard",
+          "success": true,
+          "changes": 0,
+          "rows_written": 1
+        },
+        {
+          "name": "chatbot_reward_no_delete",
+          "success": true,
+          "changes": 0,
+          "rows_written": 1
+        },
+        {
+          "name": "chatbot_reward_history_guard",
+          "success": true,
+          "changes": 0,
+          "rows_written": 1
+        },
+        {
+          "name": "chatbot_reward_history_no_update",
+          "success": true,
+          "changes": 0,
+          "rows_written": 1
+        },
+        {
+          "name": "chatbot_reward_history_no_delete",
+          "success": true,
+          "changes": 0,
+          "rows_written": 1
+        }
+      ],
+      "newObjects": [
+        {
+          "name": "chatbot_reward_catalog",
+          "type": "table"
+        },
+        {
+          "name": "chatbot_reward_cooldown",
+          "type": "index"
+        },
+        {
+          "name": "chatbot_reward_debit",
+          "type": "trigger"
+        },
+        {
+          "name": "chatbot_reward_history",
+          "type": "table"
+        },
+        {
+          "name": "chatbot_reward_history_guard",
+          "type": "trigger"
+        },
+        {
+          "name": "chatbot_reward_history_no_delete",
+          "type": "trigger"
+        },
+        {
+          "name": "chatbot_reward_history_no_update",
+          "type": "trigger"
+        },
+        {
+          "name": "chatbot_reward_ledger_guard",
+          "type": "trigger"
+        },
+        {
+          "name": "chatbot_reward_no_delete",
+          "type": "trigger"
+        },
+        {
+          "name": "chatbot_reward_recent",
+          "type": "index"
+        },
+        {
+          "name": "chatbot_reward_redemptions",
+          "type": "table"
+        },
+        {
+          "name": "chatbot_reward_reservation_guard",
+          "type": "trigger"
+        },
+        {
+          "name": "chatbot_reward_status_recent",
+          "type": "index"
+        },
+        {
+          "name": "chatbot_reward_stock",
+          "type": "index"
+        },
+        {
+          "name": "chatbot_reward_transition_apply",
+          "type": "trigger"
+        },
+        {
+          "name": "chatbot_reward_transition_guard",
+          "type": "trigger"
+        }
+      ],
+      "sqlShape": "CREATE TABLE/INDEX/TRIGGER IF NOT EXISTS only",
+      "localSchemaReplay": "PASS twice; integrity_check ok against reconstructed production schema"
+    },
+    {
+      "name": "0046_chatbot_provider_events.sql",
+      "sha256": "8b25ecdb7edc3a9a32309ab04cf1ff0b0d4956bbedd8f463fcf205a300a397d0",
+      "statementResults": [
+        {
+          "name": "chatbot_provider_event_subscriptions",
+          "success": true,
+          "changes": 0,
+          "rows_written": 4
+        },
+        {
+          "name": "chatbot_provider_event_receipts",
+          "success": true,
+          "changes": 0,
+          "rows_written": 3
+        },
+        {
+          "name": "chatbot_provider_receipt_budget",
+          "success": true,
+          "changes": 0,
+          "rows_written": 1
+        },
+        {
+          "name": "chatbot_provider_receipt_expiry",
+          "success": true,
+          "changes": 0,
+          "rows_written": 1
+        },
+        {
+          "name": "chatbot_provider_flow_guard",
+          "success": true,
+          "changes": 0,
+          "rows_written": 1
+        },
+        {
+          "name": "chatbot_provider_flow_disable",
+          "success": true,
+          "changes": 0,
+          "rows_written": 1
+        },
+        {
+          "name": "chatbot_provider_flow_delete",
+          "success": true,
+          "changes": 0,
+          "rows_written": 1
+        }
+      ],
+      "newObjects": [
+        {
+          "name": "chatbot_provider_event_receipts",
+          "type": "table"
+        },
+        {
+          "name": "chatbot_provider_event_subscriptions",
+          "type": "table"
+        },
+        {
+          "name": "chatbot_provider_flow_delete",
+          "type": "trigger"
+        },
+        {
+          "name": "chatbot_provider_flow_disable",
+          "type": "trigger"
+        },
+        {
+          "name": "chatbot_provider_flow_guard",
+          "type": "trigger"
+        },
+        {
+          "name": "chatbot_provider_receipt_budget",
+          "type": "index"
+        },
+        {
+          "name": "chatbot_provider_receipt_expiry",
+          "type": "index"
+        }
+      ],
+      "sqlShape": "CREATE TABLE/INDEX/TRIGGER IF NOT EXISTS only",
+      "localSchemaReplay": "PASS twice; integrity_check ok against reconstructed production schema"
+    }
+  ],
+  "postflight": {
+    "schemaObjects": 196,
+    "exactSchemaMatch": true,
+    "existingCountsUnchanged": true,
+    "existingLedgerUnchanged": true,
+    "newTableCounts": {
+      "chatbot_provider_event_receipts": 0,
+      "chatbot_provider_event_subscriptions": 0,
+      "chatbot_reward_catalog": 0,
+      "chatbot_reward_history": 0,
+      "chatbot_reward_redemptions": 0
+    },
+    "newForeignKeyOrphans": {
+      "chatbot_reward_catalog": 0,
+      "chatbot_reward_redemptions": 0,
+      "chatbot_reward_history": 0,
+      "chatbot_provider_event_receipts": 0,
+      "chatbot_provider_event_subscriptions": 0
+    },
+    "pragmaIntegrityCheck": "UNAVAILABLE: API SELECT from pragma_integrity_check rejected SQLITE_AUTH; exact schema/row totals and read-only new-table anti-joins pass, local integrity passes.",
+    "ledgerUpdates": [
+      {
+        "name": "0045_chatbot_rewards.sql",
+        "success": true,
+        "changes": 1,
+        "rows_written": 3
+      },
+      {
+        "name": "0046_chatbot_provider_events.sql",
+        "success": true,
+        "changes": 1,
+        "rows_written": 3
+      }
+    ],
+    "ledgerCount": 44,
+    "ledgerTail": [
+      {
+        "id": 41,
+        "name": "0043_chatbot_foundation.sql",
+        "applied_at": "2026-12-06 08:18:20"
+      },
+      {
+        "id": 42,
+        "name": "0044_chatbot_automation.sql",
+        "applied_at": "2026-12-06 08:32:36"
+      },
+      {
+        "id": 43,
+        "name": "0045_chatbot_rewards.sql",
+        "applied_at": "2026-12-06 09:09:04"
+      },
+      {
+        "id": 44,
+        "name": "0046_chatbot_provider_events.sql",
+        "applied_at": "2026-12-06 09:09:04"
+      }
+    ]
+  },
+  "cost": {
+    "d1": {
+      "rowsRead": 16737,
+      "rowsWritten": 171
+    },
+    "storageBytes": 13889536,
+    "workers": {
+      "errors": 0,
+      "requests": 354,
+      "subrequests": 323
+    },
+    "ddlRowsWritten": 34,
+    "ledgerRowsWritten": 6,
+    "newPaidServices": 0,
+    "newCrons": 0,
+    "limits": "Daily free D1: 5M rows read, 100k rows written, 5GB storage; Workers free daily 100k requests. Not a guarantee for future traffic."
+  },
+  "open": [
+    "No live Twitch bot token, no new provider subscriptions, no actual provider mutations. Word guide is not fully accepted; INT-011 OPEN."
+  ]
+}

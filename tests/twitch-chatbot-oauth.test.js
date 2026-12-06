@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { hashTwitchOAuthState } from "../src/core/twitch-crypto.ts";
 import {
-  TWITCH_BOT_SCOPES, TWITCH_BOT_OAUTH_CALLBACK_PATH, TWITCH_BOT_EVENTSUB_CALLBACK_PATH,
+  TWITCH_BOT_SCOPES, TWITCH_BOT_MODERATION_SCOPES, getTwitchBotModerationToken, TWITCH_BOT_OAUTH_CALLBACK_PATH, TWITCH_BOT_EVENTSUB_CALLBACK_PATH,
   createTwitchBotAuthorizationUrl, exchangeTwitchBotAuthorizationCode, readTwitchBotConnection, ensureValidTwitchBotConnection,
   revokeTwitchBotConnection, validateDueTwitchBotConnections, createTwitchBotChatSubscription, readTwitchBotChatSubscription, deleteTwitchBotChatSubscription
 } from "../src/core/twitch-chatbot-oauth.ts";
@@ -221,4 +221,15 @@ test("delete cross-tenant / cross-bot subscription is rejected; exact missing su
   data = [];
   await deleteTwitchBotChatSubscription(input);
   assert.equal(deleted, 1);
+});
+
+ test("moderation scopes are explicit opt-in and a server-only token requires fresh exact grants",async t=>{
+ const {env,input}=makeEnv(t); const base=await start(input);assert.deepEqual(base.searchParams.get("scope").split(" "),[...TWITCH_BOT_SCOPES]);
+ const auth=await start({...input,moderation:true});assert.deepEqual(auth.searchParams.get("scope").split(" "),[...TWITCH_BOT_SCOPES,...TWITCH_BOT_MODERATION_SCOPES]);
+ let scopes=[...TWITCH_BOT_SCOPES,...TWITCH_BOT_MODERATION_SCOPES]; const calls=mockFetch(t,url=>url.pathname==="/oauth2/token"?token():validated({scopes}));
+ const connection=await finish(input,auth);assert.equal(connection.scopes.length,7);assert.doesNotMatch(JSON.stringify(connection),/test-access-token/);
+ const grant=await getTwitchBotModerationToken(env,SITE,"moderator:manage:warnings");assert.equal(grant.connection.id,connection.id);assert.equal(grant.accessToken,"test-access-token");assert.ok(calls.filter(c=>c.url.pathname==="/oauth2/validate").length>=2);
+ await assert.rejects(getTwitchBotModerationToken(env,SITE,"channel:manage:broadcast"),/TWITCH_BOT_SCOPE_REQUIRED/);
+ scopes=scopes.filter(x=>x!=="moderator:manage:warnings");await assert.rejects(getTwitchBotModerationToken(env,SITE,"moderator:manage:warnings"),/TWITCH_BOT_MODERATION_SCOPE_REQUIRED/);
+ await assert.rejects(getTwitchBotModerationToken(env,"other","user:read:moderated_channels"),/REAUTHORIZATION_REQUIRED/);
 });

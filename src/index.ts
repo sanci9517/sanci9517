@@ -20,6 +20,7 @@ import { readChatbotOverlay } from "./core/chatbot-overlay";
 import { twitchChatbotCallback,twitchChatbotWebhook } from "./routes/integrations/twitch-chatbot";
 import { validateDueTwitchBotConnections } from "./core/twitch-chatbot-oauth";
 import { purgeChatbotData } from "./core/chatbot-runtime";
+import {CHATBOT_PROVIDER_EVENT_CALLBACK_PATH,chatbotProviderEventsWebhook,purgeChatbotProviderEventReceipts} from "./core/chatbot-provider-events";
 import { adminChatbotRoute } from "./routes/admin/chatbot";
 import { adminTwitchScheduleSyncRoute } from "./routes/admin/twitch-schedule-sync";
 import { adminCommunityRoute, communityAdminAccess, communityEnabled, publicCommunityRoute } from "./routes/admin/community-participation";
@@ -71,6 +72,7 @@ export default {
     ctx.waitUntil(purgeChatbotTimerData(env).catch(()=>console.error("Chatbot timer retention unavailable")));
     ctx.waitUntil(purgeChatbotModerationData(env).catch(()=>console.error("Chatbot moderation retention unavailable")));
     ctx.waitUntil(purgeChatbotData(env).catch(()=>console.error("Chatbot retention unavailable")));
+    ctx.waitUntil(purgeChatbotProviderEventReceipts(env).catch(()=>console.error("Chatbot provider event retention unavailable")));
     return;
     }
     ctx.waitUntil(purgeExpiredFormData(env).then((summary) => {
@@ -101,6 +103,7 @@ export default {
     if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main");
     if (pathname === "/overlay/chatbot") {const page=await env.ASSETS.fetch(assetRequest("/chatbot-overlay.html",request));const headers=new Headers(page.headers);headers.set("Cache-Control","no-store");headers.set("Referrer-Policy","no-referrer");headers.set("X-Robots-Tag","noindex, nofollow");headers.set("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'");return new Response(page.body,{status:page.status,headers});}
     if (pathname === "/api/integrations/twitch/chatbot/webhook" && siteId===getCanonicalSiteContext().siteId) return twitchChatbotWebhook(request,env,siteId,ctx);
+    if(pathname===CHATBOT_PROVIDER_EVENT_CALLBACK_PATH)return siteId===getCanonicalSiteContext().siteId?chatbotProviderEventsWebhook(request,env,siteId):new Response(null,{status:404});
     if (pathname === "/api/integrations/twitch/eventsub/webhook") return twitchEventSubWebhookRoute(request, env, siteId);
     if (siteId !== getCanonicalSiteContext().siteId &&
       (pathname.startsWith("/api/admin/") || pathname.startsWith("/api/auth/") || pathname.startsWith("/api/integrations/") || pathname.startsWith("/admin") ||previewSurface)) {

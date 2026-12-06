@@ -150,3 +150,10 @@ test("classifies provider drops, 429, authentication, and uncertain results with
     assert.doesNotMatch(JSON.stringify(result), /secret-app-token|private-provider-text/);
   }
 });
+
+test("only complete signed typed fragments project emote counts, never fragment content offsets",async()=>{
+ const msg={text:"Kappa Kappa",fragments:[{type:"emote",text:"Kappa",emote:{id:"25"}},{type:"text",text:" "},{type:"emote",text:"Kappa",emote:{id:"25"}}]};
+ const good=await project(body({event:{message:msg}}));assert.equal(good.event.emoteCount,2);
+ const invalid=await project(body({event:{message:{...msg,fragments:[{type:"emote",text:"Kappa",emote:{id:"25"}}]}}}));assert.equal(invalid.event.emoteCount,undefined);
+ const malformed=await project(body({event:{message:{...msg,fragments:[{type:"emote",text:msg.text}]}}}));assert.equal(malformed.event.emoteCount,undefined);
+});

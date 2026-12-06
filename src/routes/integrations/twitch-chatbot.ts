@@ -36,9 +36,17 @@ export async function twitchChatbotWebhook(request:Request,env:Env,siteId:string
   if(projection.kind==="revocation"){
    await env.DB.batch([env.DB.prepare("UPDATE chatbot_subscriptions SET status='revoked',updated_at=? WHERE site_id=? AND subscription_id=?").bind(Date.now(),siteId,subscriptionId),env.DB.prepare("UPDATE chatbot_configs SET paused=1,updated_at=? WHERE site_id=?").bind(Date.now(),siteId),env.DB.prepare("UPDATE chatbot_flow_runs SET status='cancelled',lease_token=NULL,lease_until=NULL WHERE site_id=? AND status='active'").bind(siteId)]);
   }else if(projection.kind==="event"&&sub.status==="enabled"){
-   await Promise.all([recordChatbotTimerActivity(env,projection.event,sub),handleChatbotModeration(env,projection.event,projection.deliveryId,sub),acceptTwitchChatbotCommunityEvent(env,siteId,verified),awardVerifiedActivity(env,projection.event,sub)]);
-   const send=await handleChatbotCommand(env,projection.event,projection.deliveryId,sub);
-   if(send){ctx.waitUntil(send().catch(()=>console.error("Chatbot command processing failed")));ctx.waitUntil(startChatbotCommandFlows(env,projection.event,sub).catch(()=>console.error("Chatbot flow creation unavailable")));}
+   // A moderation write can require multiple bounded provider requests. ACK
+   // the signed/bound delivery promptly and use the Workers lifetime extension.
+   // A punished or uncertain message must not trigger rewards/commands.
+   const event=projection.event,deliveryId=projection.deliveryId;
+   ctx.waitUntil((async()=>{
+    const observation=await handleChatbotModeration(env,event,deliveryId,sub);
+    if(observation.suppressDownstream)return;
+    await Promise.all([recordChatbotTimerActivity(env,event,sub),acceptTwitchChatbotCommunityEvent(env,siteId,verified),awardVerifiedActivity(env,event,sub)]);
+    const send=await handleChatbotCommand(env,event,deliveryId,sub);
+    if(send)await Promise.all([send(),startChatbotCommandFlows(env,event,sub)]);
+   })().catch(()=>console.error("Chatbot event processing failed")));
   }
   return new Response(null,{status:204});
  }catch{return new Response(null,{status:503});}

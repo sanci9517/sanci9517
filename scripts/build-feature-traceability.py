@@ -247,6 +247,9 @@ EXACT_SOURCES['INT-011'] += ['src/core/chatbot-commands.ts','src/core/chatbot-ti
 EXACT_TESTS['INT-011'] += ['tests/chatbot-commands.test.js','tests/chatbot-timers.test.js','tests/chatbot-moderation.test.js','tests/chatbot-flows.test.js','tests/chatbot-workspace.test.js','tests/twitch-chatbot-transport.test.js','tests/twitch-chatbot-oauth.test.js']
 EXACT_SOURCES['INT-011'] += ['src/core/chatbot-timer-runtime.ts','src/core/chatbot-moderation-runtime.ts','src/core/chatbot-loyalty.ts','src/core/chatbot-flow-runtime.ts','src/core/chatbot-flow-dispatch.ts','src/core/chatbot-community.ts','src/core/chatbot-overlay.ts','public/chatbot-overlay.html','public/chatbot-overlay.js','public/chatbot-overlay.css','scripts/pending/0044_chatbot_automation.sql']
 EXACT_TESTS['INT-011'] += ['tests/chatbot-timer-runtime.test.js','tests/chatbot-moderation-runtime.test.js','tests/chatbot-loyalty.test.js','tests/chatbot-flow-runtime.test.js','tests/chatbot-community.test.js','tests/chatbot-overlay.test.js','tests/browser/admin-chatbot.test.js']
+EXACT_SOURCES['INT-011'] += ['src/core/chatbot-moderation-dispatch.ts','src/core/chatbot-rewards.ts','src/core/chatbot-provider-events.ts','public/admin-chatbot-controls.js','public/admin-chatbot-flow.js','public/admin-chatbot-flow.css','scripts/pending/0045_chatbot_rewards.sql','scripts/pending/0046_chatbot_provider_events.sql']
+EXACT_TESTS['INT-011'] += ['tests/chatbot-admin-advanced.test.js','tests/chatbot-moderation-dispatch.test.js','tests/chatbot-rewards.test.js','tests/chatbot-provider-events.test.js','tests/browser/admin-chatbot-flow.test.js']
+
 # 2026-12-05 Brand Studio partial source; existing capability IDs only.
 add_editor_scope(['EDT-039','EDT-040','EDT-034'],
     ['public/editor-v2/core/motion-keyframes.js','public/editor-v2/ui/motion-keyframes.js','public/editor-v2/motion-keyframes.css','public/editor-v2/core/state-styles.js','src/core/editor-validation.ts'],

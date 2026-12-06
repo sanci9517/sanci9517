@@ -5,6 +5,8 @@ import { decryptTwitchToken, encryptTwitchToken, hashTwitchOAuthState } from "./
 // Twitch's documented confidential-client PKCE exchange uses S256 + client_secret:
 // https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#pkce-enhanced-authorization-code-grant-flow
 export const TWITCH_BOT_SCOPES = ["user:read:chat", "user:write:chat", "user:bot"] as const;
+/** Additional grants requested only through the explicitly confirmed moderation connection. */
+export const TWITCH_BOT_MODERATION_SCOPES = ["user:read:moderated_channels", "moderator:manage:warnings", "moderator:manage:chat_messages", "moderator:manage:banned_users"] as const;
 export const TWITCH_BOT_OAUTH_CALLBACK_PATH = "/api/integrations/twitch/chatbot/callback";
 export const TWITCH_BOT_EVENTSUB_CALLBACK_PATH = "/api/integrations/twitch/chatbot/webhook";
 export const TWITCH_BOT_EVENTSUB_TYPE = "channel.chat.message";
@@ -23,6 +25,7 @@ const SCOPE = /^[a-z][a-z0-9_:.-]{1,100}$/u;
 const SCOPE_TTL_MS = 60 * 60 * 1000;
 const OAUTH_STATE_TTL_MS = 10 * 60 * 1000;
 const REFRESH_LOCK_MS = 60 * 1000;
+function utcTimestamp(value:string):number{return Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/u.test(value)?value.replace(" ","T")+"Z":value);}
 
 type BotEnv = Pick<Env, "DB" | "TWITCH_CLIENT_ID" | "TWITCH_CLIENT_SECRET" | "TWITCH_TOKEN_ENCRYPTION_KEY">;
 type AppEnv = Pick<Env, "TWITCH_CLIENT_ID" | "TWITCH_CLIENT_SECRET">;
@@ -122,7 +125,7 @@ async function validateUserToken(env: AppEnv, access: string): Promise<Identity>
 }
 
 type OAuthInput = { env: BotEnv; siteId: string; userId: string; redirectUri: string };
-export async function createTwitchBotAuthorizationUrl({ env, siteId, userId, redirectUri }: OAuthInput): Promise<string> {
+export async function createTwitchBotAuthorizationUrl({ env, siteId, userId, redirectUri, moderation = false }: OAuthInput & { moderation?: boolean }): Promise<string> {
   const { clientId } = config(env);
   const key = encryptionKey(env);
   const redirect = checkedUrl(redirectUri, TWITCH_BOT_OAUTH_CALLBACK_PATH);
@@ -140,7 +143,7 @@ export async function createTwitchBotAuthorizationUrl({ env, siteId, userId, red
   ]);
   const url = new URL("https://id.twitch.tv/oauth2/authorize");
   url.search = new URLSearchParams({ response_type: "code", client_id: clientId, redirect_uri: redirect,
-    scope: TWITCH_BOT_SCOPES.join(" "), state, code_challenge: challenge, code_challenge_method: "S256", force_verify: "true" }).toString();
+    scope: [...TWITCH_BOT_SCOPES, ...(moderation === true ? TWITCH_BOT_MODERATION_SCOPES : [])].join(" "), state, code_challenge: challenge, code_challenge_method: "S256", force_verify: "true" }).toString();
   return url.toString();
 }
 
@@ -229,7 +232,7 @@ export async function ensureValidTwitchBotConnection(env: BotEnv, siteId: string
   if (!row || row.status !== "connected") throw new Error("TWITCH_BOT_REAUTHORIZATION_REQUIRED");
   const safe = publicConnection(row), now = Date.now();
   if (!force && hasTwitchBotScopes(safe.scopes) && Date.parse(row.expiresAt) > now + 60_000 &&
-      row.lastValidatedAt && Date.parse(row.lastValidatedAt) > now - SCOPE_TTL_MS) return safe;
+      row.lastValidatedAt && utcTimestamp(row.lastValidatedAt) > now - SCOPE_TTL_MS) return safe;
   const key = encryptionKey(env), lock = await lockRow(env, row);
   try {
     let identity: Identity | undefined, refreshed: Token | undefined;
@@ -264,6 +267,21 @@ export async function ensureValidTwitchBotConnection(env: BotEnv, siteId: string
     }
     throw cause;
   } finally { await releaseLock(env, row, lock); }
+}
+
+/** Server-only access for one narrow moderator action; no token is exposed by admin routes.
+ * Force provider validation before every write and read the matching encrypted row again. */
+export async function getTwitchBotModerationToken(env: BotEnv, siteId: string, exactScope: string): Promise<{connection:TwitchBotConnection;accessToken:string}> {
+  if (!TWITCH_BOT_MODERATION_SCOPES.some(s=>s===exactScope)) throw new Error("TWITCH_BOT_SCOPE_REQUIRED");
+  const connection=await ensureValidTwitchBotConnection(env,siteId,true);
+  if(!connection.scopes.includes(exactScope)||!connection.scopes.includes("user:read:moderated_channels"))throw new Error("TWITCH_BOT_MODERATION_SCOPE_REQUIRED");
+  const row=await readRow(env,siteId);
+  if(!row||row.status!=="connected"||row.id!==connection.id||row.botUserId!==connection.botUserId||row.broadcasterId!==connection.broadcasterId||Date.parse(row.expiresAt)<=Date.now()+60_000)throw new Error("TWITCH_BOT_CONNECTION_BUSY");
+  const fresh=publicConnection(row);
+  if(!hasTwitchBotScopes(fresh.scopes)||!fresh.scopes.includes(exactScope)||!fresh.scopes.includes("user:read:moderated_channels"))throw new Error("TWITCH_BOT_MODERATION_SCOPE_REQUIRED");
+  const accessToken=await decryptTwitchToken(keyFor(encryptionKey(env),siteId,row.id,"access"),row.accessCiphertext,row.accessIv);
+  if(!OPAQUE.test(accessToken))throw new Error("TWITCH_BOT_INVALID_PROVIDER_RESPONSE");
+  return {connection:fresh,accessToken};
 }
 
 /** Scheduled maintenance: validate oldest eligible connections first. Bounded to ten

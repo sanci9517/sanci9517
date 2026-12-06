@@ -62,6 +62,8 @@ expectedNames.push(twitchSiteName);expectedPaths.set(twitchSiteName,twitchSitePa
 expectedNames.push(eventsubName);expectedPaths.set(eventsubName,eventsubPath);
 expectedNames.push("0043_chatbot_foundation.sql");expectedPaths.set("0043_chatbot_foundation.sql","scripts/pending/0043_chatbot_foundation.sql");
 expectedNames.push("0044_chatbot_automation.sql");expectedPaths.set("0044_chatbot_automation.sql","scripts/pending/0044_chatbot_automation.sql");
+expectedNames.push("0045_chatbot_rewards.sql");expectedPaths.set("0045_chatbot_rewards.sql","scripts/pending/0045_chatbot_rewards.sql");
+expectedNames.push("0046_chatbot_provider_events.sql");expectedPaths.set("0046_chatbot_provider_events.sql","scripts/pending/0046_chatbot_provider_events.sql");
 if(candidateManifest.length!==0||
     createHash("sha256").update(readFileSync(resolve(root,eventsubPath))).digest("hex")!==eventsubSha256||
     createHash("sha256").update(readFileSync(resolve(root,componentRegistryPath))).digest("hex")!==componentRegistrySha256||
@@ -91,7 +93,7 @@ for (const entry of manualManifest) {
 }
 const retention = readFileSync(resolve(root,"scripts/pending/media_retention_requests.sql"),"utf8");
 
-if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[234])[_-]/.test(name))) {
+if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[23456])[_-]/.test(name))) {
   console.error("BLOCK: manually reviewed migrations 0025-0036 and 0042 must never auto-replay from deploy:safe.");
   process.exit(1);
 }
@@ -206,5 +208,11 @@ if(createHash("sha256").update(chatbotSql).digest("hex")!=="a1d7aea0bf426ee2afa6
 const automationName="0044_chatbot_automation.sql";
 const automationSql=readFileSync(resolve(root,"scripts/pending/"+automationName),"utf8");
 if(createHash("sha256").update(automationSql).digest("hex")!=="dbd709759bc5cca055c4c9ab7224a70abbdbcc73e46aad0ab7aa1f6cfbc39014" ||
- migrations.includes(automationName) || manualManifest.at(-1)?.name!==automationName || manualManifest.at(-1)?.sha256!==createHash("sha256").update(automationSql).digest("hex") ||
+ migrations.includes(automationName) || manualManifest.find(e=>e.name===automationName)?.sha256!==createHash("sha256").update(automationSql).digest("hex") ||
  /\b(?:DROP\s+(?:TABLE|INDEX|TRIGGER)|ALTER\s+TABLE|DELETE\s+FROM)\b/i.test(automationSql))throw new Error("Chatbot automation migration safety gate failed");
+
+// Reviewed additive table/index/trigger DDL only; exact hashes pin trigger bodies.
+for(const entry of [{"name": "0045_chatbot_rewards.sql", "path": "scripts/pending/0045_chatbot_rewards.sql", "sha256": "2932fb03170e9e19c34b433299498f9aad540684d9bb15d108143ad30c21121f"}, {"name": "0046_chatbot_provider_events.sql", "path": "scripts/pending/0046_chatbot_provider_events.sql", "sha256": "8b25ecdb7edc3a9a32309ab04cf1ff0b0d4956bbedd8f463fcf205a300a397d0"}]) {
+ const sql=readFileSync(resolve(root,entry.path),"utf8");
+ if(migrations.includes(entry.name)||createHash("sha256").update(sql).digest("hex")!==entry.sha256||JSON.stringify(manualManifest.find(e=>e.name===entry.name))!==JSON.stringify(entry)||/\b(?:DROP\s+(?:TABLE|INDEX|TRIGGER)|ALTER\s+TABLE|DELETE\s+FROM|TRUNCATE)\b/i.test(sql))throw new Error("Chatbot advanced migration safety gate failed: "+entry.name);
+}

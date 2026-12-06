@@ -1,0 +1,399 @@
+/**
+ * CB-05/08: dedicated, site-bound EventSub trigger inbox. No provider payload,
+ * raw chat, resub message, or cheer message persists. Only published flows
+ * may receive a bounded typed snapshot from verified deliveries.
+ *
+ * Twitch EventSub API uses app tokens for webhook subscriptions; prior grant
+ * by the user in the condition is checked separately.
+ * https://dev.twitch.tv/docs/api/reference/eventsub/
+ * https://dev.twitch.tv/docs/eventsub/reference/channel/
+ * https://dev.twitch.tv/docs/eventsub/reference/stream/
+ * https://dev.twitch.tv/docs/eventsub/handling-webhook-events/
+ */
+import type { Env } from "../types/env";
+import {getValidTwitchAccessToken} from "./twitch-oauth";
+import {getTwitchBotAppToken,ensureValidTwitchBotConnection} from "./twitch-chatbot-oauth";
+import {createChatbotFlowRun,type FlowRuntimeIdentity} from "./chatbot-flow-runtime";
+import {compileChatbotFlow,type FlowVariable,type ChatbotFlowConfig} from "./chatbot-flows";
+
+export const CHATBOT_PROVIDER_EVENT_CALLBACK_PATH="/api/integrations/twitch/chatbot/events/webhook";
+export const CHATBOT_PROVIDER_EVENT_TYPES=["channel.raid","channel.follow","channel.subscribe","channel.subscription.message","channel.cheer","stream.online","stream.offline"] as const;
+export type ProviderEventType=typeof CHATBOT_PROVIDER_EVENT_TYPES[number];
+export const CHATBOT_PROVIDER_EVENT_MAX_FLOWS=4;
+const DEFINITIONS:Record<ProviderEventType,{version:string;requiredScope:string|null}>={
+ "channel.raid":{version:"1",requiredScope:null},
+ "channel.follow":{version:"2",requiredScope:"moderator:read:followers"},
+ "channel.subscribe":{version:"1",requiredScope:"channel:read:subscriptions"},
+ "channel.subscription.message":{version:"1",requiredScope:"channel:read:subscriptions"},
+ "channel.cheer":{version:"1",requiredScope:"bits:read"},
+ "stream.online":{version:"1",requiredScope:null},
+ "stream.offline":{version:"1",requiredScope:null},
+};
+const MAX_AGE=600_000,MAX_FUTURE=30_000,MAX_BODY=64*1024,REGISTRATION_TTL=120_000,DAY=86_400_000;
+const LIMIT_DAY=500,LIMIT_MINUTE=50,MAX_PAGES=5,HELIX="https://api.twitch.tv/helix/eventsub/subscriptions";
+const ID=/^[A-Za-z0-9_-]{1,128}$/u,USER_ID=/^[1-9]\d{0,31}$/u,HEX=/^[0-9a-f]{64}$/u,CONTROL=/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u;
+const REVOCATIONS=new Set(["webhook_callback_verification_failed","notification_failures_exceeded","authorization_revoked","moderator_removed","user_removed","chat_user_banned","version_removed","beta_maintenance"]);
+type Status="not_subscribed"|"registering"|"webhook_callback_verification_pending"|"enabled"|"revoked"|"deleting"|"uncertain";
+type StoredStatus=Exclude<Status,"not_subscribed">;
+type Row={site_id:string;event_type:ProviderEventType;provider_subscription_id:string|null;connection_id:string;broadcaster_id:string;callback:string;generation:string;status:StoredStatus;updated_at:number;enabled_at:number|null};
+type Owner={id:string;broadcaster_id:string;status:string;scopes_json:string};
+export type ProviderEventStatus={type:ProviderEventType;version:string;requiredScope:string|null;status:Status;scopeAvailable:boolean;updatedAt:number|null};
+type Obj=Record<string,unknown>;
+type Vars=Partial<Record<FlowVariable,string|number|boolean>>;
+type Envelope={deliveryId:string;occurredAtMs:number;fingerprint:string;type:ProviderEventType;providerSubscriptionId:string;broadcasterId:string;callback:string}&({kind:"challenge";challenge:string}|{kind:"revocation"}|{kind:"event";variables:Vars});
+const trusted=new WeakSet<Envelope>();
+function fail(suffix:string):never {throw new Error("CHATBOT_PROVIDER_EVENT_"+suffix);}
+function typeOf(value:unknown):ProviderEventType{if(typeof value!=="string"||!CHATBOT_PROVIDER_EVENT_TYPES.includes(value as ProviderEventType))fail("TYPE_UNSUPPORTED");return value as ProviderEventType;}
+function rec(v:unknown):Obj{if(!v||typeof v!=="object"||Array.isArray(v))fail("INVALID_PAYLOAD");return v as Obj;}
+function match(v:unknown,re:RegExp):string{if(typeof v!=="string"||!re.test(v))fail("INVALID_PAYLOAD");return v;}
+function count(v:unknown,max=Number.MAX_SAFE_INTEGER):number{if(typeof v!=="number"||!Number.isSafeInteger(v)||v<0||v>max)fail("INVALID_PAYLOAD");return v;}
+function display(v:unknown):string{if(typeof v!=="string"||!v||v.length>256||[...v].length>128||CONTROL.test(v))fail("INVALID_PAYLOAD");return v.normalize("NFC");}
+function callbackOf(v:unknown,withGeneration=false):string{
+ if(typeof v!=="string"||v.length>2048||CONTROL.test(v))fail("CALLBACK_INVALID");
+ let u:URL;try{u=new URL(v);}catch{fail("CALLBACK_INVALID");}
+ if(u.protocol!=="https:"||u.port||u.username||u.password||u.hash||u.pathname!==CHATBOT_PROVIDER_EVENT_CALLBACK_PATH||u.toString()!==v||(!withGeneration&&u.search)||(withGeneration&&(!/^[?]generation=[a-f0-9-]{36}$/.test(u.search))))fail("CALLBACK_INVALID");
+ return v;
+}
+function generatedCallback(base:string,generation:string):string{const u=new URL(base);u.searchParams.set("generation",generation);return callbackOf(u.toString(),true);}
+function scopeOf(owner:Owner|null,type:ProviderEventType):boolean{
+ if(!owner||owner.status!=="connected")return false;
+ const scope=DEFINITIONS[type].requiredScope;
+ if(scope===null)return true;
+ try{const scopes:unknown=JSON.parse(owner.scopes_json);return Array.isArray(scopes)&&scopes.every(x=>typeof x==="string")&&scopes.includes(scope);}
+ catch{return false;}
+}
+const ownerRow=(env:Env,siteId:string)=>env.DB.prepare("SELECT id,broadcaster_id,status,scopes_json FROM site_twitch_connections WHERE site_id=? LIMIT 1").bind(siteId).first<Owner>();
+const getRow=(env:Env,siteId:string,type:ProviderEventType)=>env.DB.prepare("SELECT * FROM chatbot_provider_event_subscriptions WHERE site_id=? AND event_type=?").bind(siteId,type).first<Row>();
+function publicStatus(type:ProviderEventType,row:Row|null,owner:Owner|null):ProviderEventStatus{
+ return {type,...DEFINITIONS[type],status:row?.status??"not_subscribed",scopeAvailable:scopeOf(owner,type),updatedAt:row?.updated_at??null};
+}
+export async function readChatbotProviderEvents(env:Env,siteId:string):Promise<ProviderEventStatus[]>{
+ if(!ID.test(siteId))fail("SITE_INVALID");
+ const [owner,{results}]=await Promise.all([ownerRow(env,siteId),env.DB.prepare("SELECT * FROM chatbot_provider_event_subscriptions WHERE site_id=? ORDER BY event_type").bind(siteId).all<Row>()]);
+ return CHATBOT_PROVIDER_EVENT_TYPES.map(type=>publicStatus(type,results.find(r=>r.event_type===type)??null,owner));
+}
+function condition(type:ProviderEventType,channel:string):Record<string,string>{
+ if(type==="channel.raid")return {to_broadcaster_user_id:channel};
+ if(type==="channel.follow")return {broadcaster_user_id:channel,moderator_user_id:channel};
+ return {broadcaster_user_id:channel};
+}
+function conditionChannel(type:ProviderEventType,input:unknown):string{
+ const got=rec(input),name=type==="channel.raid"?"to_broadcaster_user_id":"broadcaster_user_id";
+ const channel=match(got[name],USER_ID),expected=condition(type,channel);
+ if(Object.keys(got).length!==Object.keys(expected).length||Object.entries(expected).some(([k,v])=>got[k]!==v))fail("CONDITION_MISMATCH");
+ return channel;
+}
+function validateStatus(type:ProviderEventType,provider:unknown,channel:string,callback:string):{id:string;status:string}{
+ const r=rec(provider),transport=rec(r.transport);
+ const id=match(r.id,ID);const status=match(r.status,/^[a-z_]{1,64}$/u);
+ if(r.type!==type||r.version!==DEFINITIONS[type].version||conditionChannel(type,r.condition)!==channel||transport.method!=="webhook"||transport.callback!==callback)fail("PROVIDER_BINDING_MISMATCH");
+ return {id,status};
+}
+function hmacKey(secret:string):Promise<CryptoKey>{return crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign","verify"]);}
+const hex=(bytes:Uint8Array)=>Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");
+/** Separate secret per site, type and registration generation, derived from configured server secret.
+ * The native/command webhook secrets are never sent for these subscriptions. */
+export async function deriveChatbotProviderEventSecret(env:Pick<Env,"TWITCH_CHATBOT_EVENTSUB_SECRET"|"TWITCH_EVENTSUB_SECRET">,siteId:string,type:ProviderEventType,generation:string):Promise<string>{
+ const secret=env.TWITCH_CHATBOT_EVENTSUB_SECRET||env.TWITCH_EVENTSUB_SECRET;
+ if(!secret||!/^[\x21-\x7e]{10,100}$/u.test(secret)||!ID.test(siteId)||!/^[a-f0-9-]{36}$/.test(generation))fail("SECRET_UNAVAILABLE");
+ typeOf(type);
+ return hex(new Uint8Array(await crypto.subtle.sign("HMAC",await hmacKey(secret),new TextEncoder().encode("sanci/chatbot-provider-events/v1:"+siteId+":"+type+":"+generation))));
+}
+async function providerRequest(env:Env,url:URL,method:"POST"|"GET"|"DELETE",body?:unknown):Promise<Response>{
+ if(!env.TWITCH_CLIENT_ID)fail("CONFIG_UNAVAILABLE");
+ const token=await getTwitchBotAppToken(env);
+ let r:Response;try{r=await fetch(url,{method,headers:{"Client-Id":env.TWITCH_CLIENT_ID,Authorization:"Bearer "+token,...(body===undefined?{}:{"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)}),redirect:"error",signal:AbortSignal.timeout(4000)});}catch{fail("PROVIDER_UNAVAILABLE");}
+ if(r.status===429)fail("RATE_LIMITED");
+ if(r.status===401||r.status===403)fail("PROVIDER_AUTHORIZATION_REQUIRED");
+ return r;
+}
+async function owned(env:Env,siteId:string,connectionId:string):Promise<Owner>{
+ if(!ID.test(siteId)||!ID.test(connectionId))fail("CONNECTION_INVALID");
+ const owner=await ownerRow(env,siteId);
+ if(!owner||owner.id!==connectionId||!USER_ID.test(owner.broadcaster_id))fail("CONNECTION_MISMATCH");
+ return owner;
+}
+function assertRow(row:Row,owner:Owner,callback:string):void{
+ if(row.connection_id!==owner.id||row.broadcaster_id!==owner.broadcaster_id||row.callback!==generatedCallback(callback,row.generation))fail("CONNECTION_MISMATCH");
+}
+async function listExact(env:Env,type:ProviderEventType,channel:string,callback:string):Promise<{id:string;status:string}[]>{
+ let cursor:string|undefined;const seen=new Set<string>(),matches:{id:string;status:string}[]=[];
+ for(let page=0;page<MAX_PAGES;page++){
+  const url=new URL(HELIX);url.searchParams.set("type",type);if(cursor)url.searchParams.set("after",cursor);
+  const r=await providerRequest(env,url,"GET");if(r.status!==200)fail("PROVIDER_LIST_FAILED");
+  const body=rec(await r.json()),pagination=rec(body.pagination);
+  if(!Array.isArray(body.data)||body.data.length>100)fail("INVALID_PROVIDER_RESPONSE");
+  for(const item of body.data){
+   const row=rec(item),transport=rec(row.transport);
+   if(row.type!==type||row.version!==DEFINITIONS[type].version||transport.method!=="webhook"||transport.callback!==callback)continue;
+   let id:string;try{id=conditionChannel(type,row.condition);}catch{continue;}
+   if(id!==channel)continue;
+   matches.push(validateStatus(type,row,channel,callback));
+  }
+  if(pagination.cursor===undefined||pagination.cursor===null||pagination.cursor==="")return matches;
+  const next=match(pagination.cursor,/^[^\u0000-\u001f\u007f]{1,512}$/u);if(seen.has(next))fail("PROVIDER_LIST_INCOMPLETE");
+  seen.add(next);cursor=next;
+ }
+ return fail("PROVIDER_LIST_INCOMPLETE");
+}
+async function readExact(env:Env,row:Row):Promise<{id:string;status:string}|null>{
+ // For a stored ID query directly. Unknown creation outcomes need an exact,
+ // bounded full page search, and must never match another callback or tenant.
+ if(row.provider_subscription_id){
+  const url=new URL(HELIX);url.searchParams.set("subscription_id",row.provider_subscription_id);
+  const r=await providerRequest(env,url,"GET");
+  if(r.status!==200)fail("PROVIDER_LIST_FAILED");
+  const body=rec(await r.json());
+  if(!Array.isArray(body.data)||body.data.length>1||rec(body.pagination).cursor)fail("INVALID_PROVIDER_RESPONSE");
+  if(!body.data.length)return null;
+  const found=validateStatus(row.event_type,body.data[0],row.broadcaster_id,row.callback);
+  if(found.id!==row.provider_subscription_id)fail("PROVIDER_BINDING_MISMATCH");
+  return found;
+ }
+ const list=await listExact(env,row.event_type,row.broadcaster_id,row.callback);
+ if(list.length>1)fail("PROVIDER_MULTIPLE_MATCHES");
+ return list[0]??null;
+}
+export async function subscribeChatbotProviderEvent(env:Env,siteId:string,eventType:unknown,callbackInput:string,connectionId:string):Promise<ProviderEventStatus>{
+ const type=typeOf(eventType),baseCallback=callbackOf(callbackInput),owner=await owned(env,siteId,connectionId);
+ if(!scopeOf(owner,type))fail("SCOPE_REQUIRED");
+ if(await getRow(env,siteId,type))fail("SUBSCRIPTION_EXISTS");
+ // Freshly verify broadcaster and bot identities; no app-token grant is inferred
+ // from the bot's scopes or stale metadata.
+ await getValidTwitchAccessToken(env,siteId,"",owner.id,{forceValidation:true});
+ const fresh=await owned(env,siteId,connectionId);
+ if(fresh.broadcaster_id!==owner.broadcaster_id||!scopeOf(fresh,type))fail("SCOPE_REQUIRED");
+ const bot=await ensureValidTwitchBotConnection(env,siteId,true);
+ if(bot.channelId!==owner.broadcaster_id||bot.botUserId===owner.broadcaster_id)fail("BOT_CONNECTION_REQUIRED");
+ const chat=await env.DB.prepare("SELECT 1 FROM chatbot_subscriptions WHERE site_id=? AND broadcaster_id=? AND bot_id=? AND status='enabled'").bind(siteId,bot.channelId,bot.botUserId).first();
+ if(!chat)fail("BOT_SUBSCRIPTION_REQUIRED");
+ const generation=crypto.randomUUID(),callback=generatedCallback(baseCallback,generation),secret=await deriveChatbotProviderEventSecret(env,siteId,type,generation),now=Date.now();
+ const requiredScope=DEFINITIONS[type].requiredScope;
+ const claimed=await env.DB.prepare(`INSERT INTO chatbot_provider_event_subscriptions(site_id,event_type,connection_id,broadcaster_id,callback,generation,status,updated_at)
+  SELECT ?,?,?,?,?,?,'registering',?
+  WHERE EXISTS(SELECT 1 FROM site_twitch_connections t JOIN bot_connections b USING(site_id) JOIN chatbot_subscriptions s USING(site_id)
+    WHERE t.site_id=? AND t.id=? AND t.broadcaster_id=? AND t.status='connected'
+    AND b.status='connected' AND b.channel_id=t.broadcaster_id AND b.bot_user_id=? AND s.status='enabled'
+    AND s.broadcaster_id=b.channel_id AND s.bot_id=b.bot_user_id
+    AND (? IS NULL OR EXISTS(SELECT 1 FROM json_each(CASE WHEN json_valid(t.scopes_json) THEN t.scopes_json ELSE '[]' END) WHERE value=?)))
+  ON CONFLICT DO NOTHING`).bind(siteId,type,owner.id,owner.broadcaster_id,callback,generation,now,siteId,owner.id,owner.broadcaster_id,bot.botUserId,requiredScope,requiredScope).run();
+ if(claimed.meta.changes!==1)fail("SUBSCRIPTION_EXISTS");
+ try{
+  const r=await providerRequest(env,new URL(HELIX),"POST",{type,version:DEFINITIONS[type].version,condition:condition(type,owner.broadcaster_id),transport:{method:"webhook",callback,secret}});
+  if(r.status!==202)fail(r.status===409?"PROVIDER_CONFLICT":"PROVIDER_CREATE_FAILED");
+  const body=rec(await r.json());if(!Array.isArray(body.data)||body.data.length!==1)fail("INVALID_PROVIDER_RESPONSE");
+  const result=validateStatus(type,body.data[0],owner.broadcaster_id,callback);
+  if(result.status!=="webhook_callback_verification_pending"&&result.status!=="enabled")fail("INVALID_PROVIDER_RESPONSE");
+  const saved=await env.DB.prepare("UPDATE chatbot_provider_event_subscriptions SET provider_subscription_id=?,status=CASE WHEN status='enabled' THEN 'enabled' ELSE 'webhook_callback_verification_pending' END,updated_at=? WHERE site_id=? AND event_type=? AND generation=? AND (provider_subscription_id IS NULL OR provider_subscription_id=?) AND status IN ('registering','enabled')").bind(result.id,Date.now(),siteId,type,generation,result.id).run();
+  if(saved.meta.changes!==1)fail("SUBSCRIPTION_CONFLICT");
+ }catch(cause){
+  // A response loss could mean Twitch accepted the request. Never resend.
+  await env.DB.prepare("UPDATE chatbot_provider_event_subscriptions SET status='uncertain',updated_at=? WHERE site_id=? AND event_type=? AND generation=? AND status='registering'").bind(Date.now(),siteId,type,generation).run();
+  throw cause;
+ }
+ return publicStatus(type,await getRow(env,siteId,type),fresh);
+}
+export async function reconcileChatbotProviderEvent(env:Env,siteId:string,eventType:unknown,callbackInput:string,connectionId:string):Promise<ProviderEventStatus>{
+ const type=typeOf(eventType),callback=callbackOf(callbackInput),owner=await owned(env,siteId,connectionId),row=await getRow(env,siteId,type);
+ if(!row)return publicStatus(type,null,owner);
+ assertRow(row,owner,callback);
+ if((row.status==="registering"||row.status==="uncertain"||row.status==="deleting")&&Date.now()-row.updated_at<REGISTRATION_TTL)fail("RECONCILE_WAIT");
+ const found=await readExact(env,row);
+ if(!found){
+  await env.DB.prepare("DELETE FROM chatbot_provider_event_subscriptions WHERE site_id=? AND event_type=? AND generation=? AND status=? AND updated_at=?").bind(siteId,type,row.generation,row.status,row.updated_at).run();
+ }else{
+  // A revoke/delete state cannot be re-enabled by stale provider inventory.
+  const next:StoredStatus=row.status==="deleting"?"deleting":row.status==="revoked"||!scopeOf(owner,type)?"revoked":found.status==="enabled"?"enabled":found.status==="webhook_callback_verification_pending"?"webhook_callback_verification_pending":"revoked";
+  await env.DB.prepare("UPDATE chatbot_provider_event_subscriptions SET provider_subscription_id=?,status=?,enabled_at=CASE WHEN ?='enabled' THEN coalesce(enabled_at,?) ELSE enabled_at END,updated_at=? WHERE site_id=? AND event_type=? AND generation=? AND status=? AND updated_at=?").bind(found.id,next,next,Date.now(),Date.now(),siteId,type,row.generation,row.status,row.updated_at).run();
+ }
+ return publicStatus(type,await getRow(env,siteId,type),owner);
+}
+export async function unsubscribeChatbotProviderEvent(env:Env,siteId:string,eventType:unknown,callbackInput:string,connectionId:string):Promise<ProviderEventStatus>{
+ const type=typeOf(eventType),callback=callbackOf(callbackInput),owner=await owned(env,siteId,connectionId),row=await getRow(env,siteId,type);
+ if(!row)return publicStatus(type,null,owner);
+ assertRow(row,owner,callback);
+ if((row.status==="registering"||row.status==="uncertain"||row.status==="deleting")&&Date.now()-row.updated_at<REGISTRATION_TTL)fail("RECONCILE_WAIT");
+ const marked=await env.DB.prepare("UPDATE chatbot_provider_event_subscriptions SET status='deleting',updated_at=? WHERE site_id=? AND event_type=? AND generation=? AND status=? AND updated_at=?").bind(Date.now(),siteId,type,row.generation,row.status,row.updated_at).run();
+ if(marked.meta.changes!==1)fail("SUBSCRIPTION_CONFLICT");
+ const found=await readExact(env,row);
+ if(found){
+  const url=new URL(HELIX);url.searchParams.set("id",found.id);
+  const r=await providerRequest(env,url,"DELETE");
+  if(r.status!==204&&r.status!==404)fail("PROVIDER_DELETE_FAILED");
+ }
+ await env.DB.prepare("DELETE FROM chatbot_provider_event_subscriptions WHERE site_id=? AND event_type=? AND generation=? AND status='deleting'").bind(siteId,type,row.generation).run();
+ return publicStatus(type,await getRow(env,siteId,type),owner);
+}
+async function boundedBody(request:Request):Promise<Uint8Array<ArrayBuffer>>{
+ const len=request.headers.get("content-length");if(len!==null&&(!/^\d{1,6}$/u.test(len)||Number(len)>MAX_BODY))fail("BODY_TOO_LARGE");
+ if(!request.body)fail("INVALID_PAYLOAD");
+ const reader=request.body.getReader(),bytes=new Uint8Array(MAX_BODY);let n=0;
+ try{while(true){const {done,value}=await reader.read();if(done)break;if(n+value.byteLength>MAX_BODY){void reader.cancel().catch(()=>undefined);fail("BODY_TOO_LARGE");}bytes.set(value,n);n+=value.byteLength;}}finally{reader.releaseLock();}
+ return bytes.subarray(0,n);
+}
+function payloadVariables(type:ProviderEventType,event:Obj,channel:string):Vars{
+ const user=():Vars=>({"user.id":match(event.user_id,USER_ID),"user.display_name":display(event.user_name)});
+ if(type==="channel.raid"){
+  if(event.to_broadcaster_user_id!==channel)fail("BROADCASTER_MISMATCH");
+  const source=match(event.from_broadcaster_user_id,USER_ID);if(source===channel)fail("INVALID_PAYLOAD");
+  return {"event.source_channel_id":source,"event.source_user_id":source,"user.id":source,"user.display_name":display(event.from_broadcaster_user_name),"event.viewer_count":count(event.viewers)};
+ }
+ if(event.broadcaster_user_id!==channel)fail("BROADCASTER_MISMATCH");
+ switch(type){
+  case "channel.follow":return user();
+  case "channel.subscribe":return user();
+  case "channel.subscription.message":return {...user(),"event.amount":count(event.cumulative_months)};
+  case "channel.cheer":{
+   if(typeof event.is_anonymous!=="boolean")fail("INVALID_PAYLOAD");
+   return {"event.amount":count(event.bits),...(event.is_anonymous?{}:user())};
+  }
+  case "stream.online":return {"stream.live":true};
+  case "stream.offline":return {"stream.live":false};
+ }
+}
+/** Cryptographically verified projection; raw body is not returned or stored. */
+export async function verifyChatbotProviderEvent(request:Request,env:Env,siteId:string,now=Date.now()):Promise<Envelope>{
+ if(request.method!=="POST"||!Number.isSafeInteger(now)||now<0)fail("INVALID_PAYLOAD");
+ const head=(name:string)=>request.headers.get("Twitch-Eventsub-"+name);
+ const type=typeOf(head("Subscription-Type")),version=head("Subscription-Version"),deliveryId=match(head("Message-Id"),ID);
+ const rawTimestamp=head("Message-Timestamp")??"",timestamp=/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d{1,9}))?Z$/u.exec(rawTimestamp);
+ const matchSignature=/^sha256=([0-9a-f]{64})$/iu.exec(head("Message-Signature")??"");
+ const kind=head("Message-Type");
+ if(version!==DEFINITIONS[type].version||!timestamp||!matchSignature||!["webhook_callback_verification","notification","revocation"].includes(kind??""))fail("INVALID_PAYLOAD");
+ const truncated=timestamp[1]+"."+(timestamp[2]??"").padEnd(3,"0").slice(0,3)+"Z";
+ const occurredAtMs=Date.parse(truncated);
+ if(!Number.isFinite(occurredAtMs)||new Date(occurredAtMs).toISOString()!==truncated)fail("INVALID_PAYLOAD");
+ if(now-occurredAtMs>MAX_AGE||occurredAtMs-now>MAX_FUTURE)fail("STALE");
+ const fingerprint=matchSignature[1].toLowerCase();if(!HEX.test(fingerprint))fail("SIGNATURE_INVALID");
+ const raw=await boundedBody(request),prefix=new TextEncoder().encode(deliveryId+rawTimestamp),signed=new Uint8Array(prefix.length+raw.length);
+ signed.set(prefix);signed.set(raw,prefix.length);
+ const requestedCallback=callbackOf(new URL(request.url).toString(),true),generation=new URL(requestedCallback).searchParams.get("generation")!;
+ const secret=await deriveChatbotProviderEventSecret(env,siteId,type,generation);
+ const sig=Uint8Array.from(fingerprint.match(/../gu)!.map(x=>parseInt(x,16)));
+ if(!await crypto.subtle.verify("HMAC",await hmacKey(secret),sig,signed))fail("SIGNATURE_INVALID");
+ let body:Obj;try{body=rec(JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(raw)));}catch{fail("INVALID_PAYLOAD");}
+ const sub=rec(body.subscription),broadcasterId=conditionChannel(type,sub.condition),transport=rec(sub.transport),callback=callbackOf(transport.callback,true);
+ if(sub.type!==type||sub.version!==version||transport.method!=="webhook"||requestedCallback!==callback)fail("PROVIDER_BINDING_MISMATCH");
+ const providerSubscriptionId=match(sub.id,ID),base={deliveryId,occurredAtMs,fingerprint,type,providerSubscriptionId,broadcasterId,callback};
+ let envelope:Envelope;
+ if(kind==="webhook_callback_verification"){
+  if(sub.status!=="webhook_callback_verification_pending"||"event" in body)fail("INVALID_PAYLOAD");
+  envelope={...base,kind:"challenge",challenge:match(body.challenge,/^[\x21-\x7e]{1,256}$/u)};
+ }else if(kind==="revocation"){
+  if(!REVOCATIONS.has(String(sub.status))||"challenge" in body||"event" in body)fail("INVALID_PAYLOAD");
+  envelope={...base,kind:"revocation"};
+ }else{
+  if(sub.status!=="enabled"||"challenge" in body)fail("INVALID_PAYLOAD");
+  envelope={...base,kind:"event",variables:Object.freeze(payloadVariables(type,rec(body.event),broadcasterId))};
+ }
+ trusted.add(envelope);return Object.freeze(envelope);
+}
+
+const noStore={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"};
+const response=(status:number)=>new Response(null,{status,headers:noStore});
+type Admission={revision:number;bot_user_id:string;active_json:string;updated_at:number};
+/** Runtime gate for every provider-originated effect; ordinary command flow
+ * execution is unchanged. The caller supplies the identity of a durable run,
+ * not any browser input. Missing, revoked, reconnected or cross-tenant
+ * subscription/grant fails closed before dispatch. */
+export async function providerEventFlowAuthorized(env:Env,identity:FlowRuntimeIdentity):Promise<boolean>{
+ const found=await env.DB.prepare("SELECT trigger_json FROM chatbot_flow_runs WHERE site_id=? AND run_id=? AND flow_id=? AND occurrence_id=? AND revision=? AND channel_id=? AND bot_user_id=? AND status='active'").bind(identity.siteId,identity.runId,identity.flowId,identity.occurrenceId,identity.revision,identity.channelId,identity.botUserId).first<{trigger_json:string}>();
+ if(!found)return false;
+ let kind:unknown;try{kind=JSON.parse(found.trigger_json).kind;}catch{return false;}
+ if(!CHATBOT_PROVIDER_EVENT_TYPES.includes(kind as ProviderEventType))return true;
+ const type=typeOf(kind);
+ const current=await env.DB.prepare(`SELECT t.id,t.broadcaster_id,t.status,t.scopes_json
+  FROM chatbot_provider_event_receipts r JOIN chatbot_provider_event_subscriptions p ON p.site_id=r.site_id AND p.event_type=r.event_type AND p.provider_subscription_id=r.provider_subscription_id
+  JOIN site_twitch_connections t ON t.site_id=p.site_id AND t.id=p.connection_id AND t.broadcaster_id=p.broadcaster_id
+  JOIN chatbot_subscriptions s ON s.site_id=r.site_id AND s.broadcaster_id=r.broadcaster_id AND s.bot_id=r.bot_user_id
+  WHERE r.site_id=? AND r.delivery_id=? AND r.revision=? AND r.broadcaster_id=? AND r.bot_user_id=? AND r.event_type=? AND p.status='enabled' AND s.status='enabled'`)
+  .bind(identity.siteId,identity.occurrenceId,identity.revision,identity.channelId,identity.botUserId,type).first<Owner>();
+ return scopeOf(current,type);
+}
+async function ingest(env:Env,siteId:string,row:Row,evt:Extract<Envelope,{kind:"event"}>,now:number):Promise<void>{
+ if(!trusted.has(evt)||evt.occurredAtMs>now||row.status!=="enabled"||row.enabled_at===null||evt.occurredAtMs<row.enabled_at)return;
+ const active=await env.DB.prepare(`SELECT c.active_revision AS revision,c.active_json,c.updated_at,b.bot_user_id FROM chatbot_configs c
+  JOIN bot_connections b USING(site_id) JOIN chatbot_subscriptions s USING(site_id)
+  WHERE c.site_id=? AND c.paused=0 AND c.active_revision IS NOT NULL AND c.active_json IS NOT NULL
+    AND b.channel_id=? AND b.status='connected' AND b.bot_user_id<>b.channel_id
+    AND s.status='enabled' AND s.broadcaster_id=b.channel_id AND s.bot_id=b.bot_user_id`)
+  .bind(siteId,row.broadcaster_id).first<Admission>();
+ // Timestamp fence prevents a previously unconsumed paused/disabled event
+ // becoming actionable after a later activation. No backlog replay on enable.
+ if(!active||evt.occurredAtMs<active.updated_at)return;
+ let raw:Obj;try{raw=rec(JSON.parse(active.active_json));}catch{return;}
+ if(!Array.isArray(raw.flows)||raw.flows.length>20)return;
+ const matches:ChatbotFlowConfig[]=[];
+ for(const rawFlow of raw.flows){
+  if(!rawFlow||typeof rawFlow!=="object"||Array.isArray(rawFlow))continue;
+  const compiled=compileChatbotFlow({...rawFlow,siteId,channelId:row.broadcaster_id,platform:"twitch",revision:active.revision});
+  if(compiled.ok&&compiled.config.enabled&&compiled.config.trigger.kind===evt.type)matches.push(compiled.config);
+ }
+ if(!matches.length||matches.length>CHATBOT_PROVIDER_EVENT_MAX_FLOWS||new Set(matches.map(f=>f.id)).size!==matches.length)return;
+ const scope=DEFINITIONS[evt.type].requiredScope;
+ // Receipt records only immutable identity, revision and keyed signature.
+ // Re-delivery can safely finish missing reservations from the same revision.
+ await env.DB.prepare(`INSERT INTO chatbot_provider_event_receipts(site_id,delivery_id,provider_subscription_id,broadcaster_id,bot_user_id,event_type,revision,occurred_at,received_at,fingerprint)
+  SELECT ?,?,?,?,?,?,?,?,?,?
+  WHERE EXISTS(SELECT 1 FROM chatbot_configs c JOIN chatbot_provider_event_subscriptions p USING(site_id)
+   JOIN site_twitch_connections t ON t.site_id=p.site_id AND t.id=p.connection_id AND t.broadcaster_id=p.broadcaster_id
+   JOIN bot_connections b ON b.site_id=c.site_id AND b.channel_id=t.broadcaster_id
+   JOIN chatbot_subscriptions s ON s.site_id=c.site_id AND s.broadcaster_id=b.channel_id AND s.bot_id=b.bot_user_id
+   WHERE c.site_id=? AND c.active_revision=? AND c.active_json=? AND c.updated_at=? AND c.paused=0
+     AND p.event_type=? AND p.generation=? AND p.provider_subscription_id=? AND p.status='enabled'
+     AND t.status='connected' AND t.broadcaster_id=? AND b.status='connected' AND b.bot_user_id=? AND s.status='enabled'
+     AND (? IS NULL OR EXISTS(SELECT 1 FROM json_each(CASE WHEN json_valid(t.scopes_json) THEN t.scopes_json ELSE '[]' END) WHERE value=?)))
+  AND (SELECT count(*) FROM chatbot_provider_event_receipts WHERE site_id=? AND received_at>=?)<?
+  AND (SELECT count(*) FROM chatbot_provider_event_receipts WHERE site_id=? AND received_at>=?)<?
+  ON CONFLICT DO NOTHING`)
+  .bind(siteId,evt.deliveryId,evt.providerSubscriptionId,evt.broadcasterId,active.bot_user_id,evt.type,active.revision,evt.occurredAtMs,now,evt.fingerprint,
+  siteId,active.revision,active.active_json,active.updated_at,evt.type,row.generation,evt.providerSubscriptionId,evt.broadcasterId,active.bot_user_id,scope,scope,
+  siteId,now-DAY,LIMIT_DAY,siteId,now-60000,LIMIT_MINUTE).run();
+ const receipt=await env.DB.prepare(`SELECT 1 FROM chatbot_provider_event_receipts WHERE site_id=? AND delivery_id=? AND provider_subscription_id=? AND broadcaster_id=? AND bot_user_id=? AND event_type=? AND revision=? AND occurred_at=? AND fingerprint=?`)
+ .bind(siteId,evt.deliveryId,evt.providerSubscriptionId,evt.broadcasterId,active.bot_user_id,evt.type,active.revision,evt.occurredAtMs,evt.fingerprint).first();
+ if(!receipt)return;
+ for(const f of matches)await createChatbotFlowRun(env.DB,{siteId,channelId:evt.broadcasterId,flowId:f.id,verified:true,trigger:f.trigger,occurrenceId:evt.deliveryId,occurredAtMs:evt.occurredAtMs,variables:evt.variables},now);
+}
+/** Public canonical-site webhook; only a verified exact tenant binding grants
+ * challenge or event delivery. No provider API calls during ingress. */
+export async function chatbotProviderEventsWebhook(request:Request,env:Env,siteId:string,now=Date.now()):Promise<Response>{
+ if(request.method!=="POST")return response(405);
+ if(!ID.test(siteId))return response(403);
+ let evt:Envelope;
+ try{evt=await verifyChatbotProviderEvent(request,env,siteId,now);}catch(cause){
+  const code=cause instanceof Error?cause.message:"";
+  return response(code.endsWith("SECRET_UNAVAILABLE")?503:code.endsWith("BODY_TOO_LARGE")?413:403);
+ }
+ try{
+  const row=await getRow(env,siteId,evt.type);
+  if(!row||row.callback!==evt.callback||row.broadcaster_id!==evt.broadcasterId)return response(403);
+  const registering=(row.status==="registering"||row.status==="uncertain")&&now>=row.updated_at&&now-row.updated_at<=REGISTRATION_TTL;
+  const bound=row.provider_subscription_id===evt.providerSubscriptionId;
+  if(evt.kind==="challenge"){
+   if(!(registering&&(!row.provider_subscription_id||bound))&&!(bound&&(row.status==="webhook_callback_verification_pending"||row.status==="enabled")))return response(403);
+   const owner=await ownerRow(env,siteId);
+   if(!owner||owner.id!==row.connection_id||owner.broadcaster_id!==row.broadcaster_id||!scopeOf(owner,evt.type))return response(403);
+   const chat=await env.DB.prepare("SELECT 1 FROM bot_connections b JOIN chatbot_subscriptions s USING(site_id) WHERE b.site_id=? AND b.status='connected' AND b.channel_id=? AND s.broadcaster_id=b.channel_id AND s.bot_id=b.bot_user_id AND s.status='enabled'").bind(siteId,row.broadcaster_id).first();
+   if(!chat)return response(403);
+   const result=await env.DB.prepare("UPDATE chatbot_provider_event_subscriptions SET provider_subscription_id=?,status='enabled',enabled_at=coalesce(enabled_at,?),updated_at=? WHERE site_id=? AND event_type=? AND generation=? AND (provider_subscription_id IS NULL OR provider_subscription_id=?) AND status IN ('registering','uncertain','webhook_callback_verification_pending','enabled')").bind(evt.providerSubscriptionId,now,now,siteId,evt.type,row.generation,evt.providerSubscriptionId).run();
+   return result.meta.changes===1?new Response(evt.challenge,{status:200,headers:{...noStore,"Content-Type":"text/plain; charset=utf-8"}}):response(403);
+  }
+  if(!bound)return response(403);
+  if(evt.kind==="revocation"){
+   await env.DB.prepare("UPDATE chatbot_provider_event_subscriptions SET status=CASE WHEN status='deleting' THEN 'deleting' ELSE 'revoked' END,updated_at=? WHERE site_id=? AND event_type=? AND generation=? AND provider_subscription_id=?").bind(now,siteId,evt.type,row.generation,evt.providerSubscriptionId).run();
+   return response(204);
+  }
+  if(row.status!=="enabled")return response(204);
+  const owner=await ownerRow(env,siteId);
+  if(!owner||owner.id!==row.connection_id||owner.broadcaster_id!==row.broadcaster_id||!scopeOf(owner,evt.type))return response(204);
+  await ingest(env,siteId,row,evt,now);
+  return response(204);
+ }catch{return response(503);}
+}
+export async function purgeChatbotProviderEventReceipts(env:Env,now=Date.now()):Promise<number>{
+ if(!Number.isSafeInteger(now)||now<0)return 0;
+ // Flow run lifetime is one day; receipts stay beyond seven-day retention of
+ // results/dedup and contain no user payload. Limit each scheduled deletion.
+ const result=await env.DB.prepare("DELETE FROM chatbot_provider_event_receipts WHERE rowid IN (SELECT rowid FROM chatbot_provider_event_receipts WHERE received_at<? LIMIT 600)").bind(now-8*DAY).run();
+ return result.meta.changes;
+}

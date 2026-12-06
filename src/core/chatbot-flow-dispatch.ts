@@ -6,10 +6,11 @@ import {readSubscription,broadcasterGrant,type SubscriptionRow} from "./chatbot-
 import {ensureValidTwitchBotConnection,getTwitchBotAppToken} from "./twitch-chatbot-oauth";
 import {sendTwitchChatbotMessage} from "./twitch-chatbot-sender";
 import {createChatbotOverlayEvent} from "./chatbot-overlay";
+import {providerEventFlowAuthorized} from "./chatbot-provider-events";
 import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
 import type {Env} from "../types/env";
 const readySql="SELECT 1 FROM chatbot_configs c JOIN chatbot_subscriptions s USING(site_id) JOIN bot_connections b USING(site_id) WHERE c.site_id=? AND c.active_revision=? AND c.paused=0 AND s.status='enabled' AND s.broadcaster_id=? AND s.bot_id=? AND b.status='connected' AND b.channel_id=s.broadcaster_id AND b.bot_user_id=s.bot_id";
-const current=(env:Env,i:FlowRuntimeIdentity)=>env.DB.prepare(readySql+" AND EXISTS(SELECT 1 FROM chatbot_flow_runs r WHERE r.site_id=c.site_id AND r.run_id=? AND r.status='active' AND r.revision=c.active_revision)").bind(i.siteId,i.revision,i.channelId,i.botUserId,i.runId).first();
+const current=async(env:Env,i:FlowRuntimeIdentity)=>Boolean(await env.DB.prepare(readySql+" AND EXISTS(SELECT 1 FROM chatbot_flow_runs r WHERE r.site_id=c.site_id AND r.run_id=? AND r.status='active' AND r.revision=c.active_revision)").bind(i.siteId,i.revision,i.channelId,i.botUserId,i.runId).first())&&await providerEventFlowAuthorized(env,i);
 const executor=(env:Env):ChatbotFlowExecutor=>({
  async capabilities(i){
   if(!(await current(env,i)))return [];
@@ -27,8 +28,9 @@ const executor=(env:Env):ChatbotFlowExecutor=>({
    try{
     const insert=await env.DB.prepare(`INSERT INTO chatbot_overlay_events(site_id,overlay_id,event_id,kind,occurred_at_ms,expires_at_ms)
     SELECT ?,'main',?,?,?,? WHERE EXISTS(${readySql})
+     AND EXISTS(SELECT 1 FROM chatbot_flow_runs WHERE site_id=? AND run_id=? AND status='active' AND revision=?)
      AND EXISTS(SELECT 1 FROM chatbot_overlay_tokens WHERE site_id=? AND overlay_id='main' AND enabled=1 AND revoked_at_ms IS NULL AND expires_at_ms>?)
-     AND (SELECT count(*) FROM chatbot_overlay_events WHERE site_id=? AND overlay_id='main' AND occurred_at_ms>?)<10`).bind(i.siteId,event.id,event.kind,event.occurredAtMs,event.expiresAtMs,i.siteId,i.revision,i.channelId,i.botUserId,i.siteId,now,i.siteId,now-60000).run();
+     AND (SELECT count(*) FROM chatbot_overlay_events WHERE site_id=? AND overlay_id='main' AND occurred_at_ms>?)<10`).bind(i.siteId,event.id,event.kind,event.occurredAtMs,event.expiresAtMs,i.siteId,i.revision,i.channelId,i.botUserId,i.siteId,i.runId,i.revision,i.siteId,now,i.siteId,now-60000).run();
     return insert.meta.changes===1?"succeeded":"failed";
    }catch{return "uncertain";}
   }
@@ -69,7 +71,7 @@ export async function startChatbotCommandFlows(env:Env,evt:TwitchChatbotInboundE
   const r=compileChatbotFlow({...raw as object,siteId:evt.siteId,platform:"twitch",channelId:evt.channelId,revision:row.active_revision});
   if(!r.ok||!r.config.enabled||r.config.trigger.kind!=="chat.command"||r.config.trigger.reference!==command.id||count>=2)continue;
   count++;
-  await createChatbotFlowRun(env.DB,{siteId:evt.siteId,channelId:evt.channelId,flowId:r.config.id,verified:true,trigger:r.config.trigger,occurrenceId:evt.messageId,occurredAtMs:evt.occurredAtMs,variables:{"user.id":evt.userId,"role.owner":evt.userId===evt.channelId,"role.moderator":evt.badges.includes("moderator"),"role.vip":evt.badges.includes("vip"),"role.subscriber":evt.badges.includes("subscriber"),"role.regular":!evt.badges.length}});
+  await createChatbotFlowRun(env.DB,{siteId:evt.siteId,channelId:evt.channelId,flowId:r.config.id,verified:true,trigger:r.config.trigger,occurrenceId:evt.messageId,occurredAtMs:evt.occurredAtMs,variables:{"user.id":evt.userId,"role.owner":evt.userId===evt.channelId,"role.moderator":evt.badges.includes("moderator"),"role.vip":evt.badges.includes("vip"),"role.subscriber":evt.badges.includes("subscriber")||evt.badges.includes("founder")}});
  }
 }
 export async function runDueChatbotFlows(env:Env){

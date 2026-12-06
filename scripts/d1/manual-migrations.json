@@ -73,5 +73,15 @@
     "name": "0044_chatbot_automation.sql",
     "path": "scripts/pending/0044_chatbot_automation.sql",
     "sha256": "dbd709759bc5cca055c4c9ab7224a70abbdbcc73e46aad0ab7aa1f6cfbc39014"
+  },
+  {
+    "name": "0045_chatbot_rewards.sql",
+    "path": "scripts/pending/0045_chatbot_rewards.sql",
+    "sha256": "2932fb03170e9e19c34b433299498f9aad540684d9bb15d108143ad30c21121f"
+  },
+  {
+    "name": "0046_chatbot_provider_events.sql",
+    "path": "scripts/pending/0046_chatbot_provider_events.sql",
+    "sha256": "8b25ecdb7edc3a9a32309ab04cf1ff0b0d4956bbedd8f463fcf205a300a397d0"
   }
 ]
