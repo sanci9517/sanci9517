@@ -46,6 +46,13 @@
     "COMMUNITY_PARTICIPATION_ENABLED": "enabled",
     "COMMUNITY_CHAT_INGRESS_READY": "enabled",
     "COMMUNITY_GIVEAWAYS_ENABLED": "enabled",
-    "COMMUNITY_RETENTION_ENABLED": "enabled"
+    "COMMUNITY_RETENTION_ENABLED": "enabled",
+    // Central SanciCreatorBot: verified provider identity, staged only.
+    // OAuth, schema, registration, command and timer runtime gates remain off
+    // until the corresponding live checks and channel/bot consents pass.
+    "TWITCH_MANAGED_BOT_USER_ID": "1617359715",
+    "TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE": "d1",
+    "TWITCH_MANAGED_BOT_OPERATOR_REDIRECT_URI": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/integrations/twitch/managed-bot/operator/callback",
+    "TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/integrations/twitch/chatbot/webhook"
   }
 }
