@@ -178,8 +178,14 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     const explicitValidation = await socialProviderRoute(new Request('https://creator.test/api/integrations/twitch/validation', {
       method: 'POST', headers: { Cookie: 'sanci9517_session=admin-cookie', Origin: 'https://creator.test' }
     }), env, 'twitch', 'validation');
-    assert.equal(explicitValidation.status, 401,
-      'an explicit connection check stays strict when Twitch cannot validate the token');
+    assert.equal(explicitValidation.status, 503,
+      'an explicit connection check reports a temporary Twitch identity service outage, not an invalid credential');
+    const validationFailure = await explicitValidation.json();
+    assert.equal(validationFailure.ok, false);
+    assert.equal(validationFailure.error.code, 'TWITCH_TOKEN_VALIDATION_UNAVAILABLE');
+    assert.equal(db.prepare('SELECT status FROM site_twitch_connections WHERE id=?').get('twitch-relinked').status, 'connected',
+      'an identity service outage must not disconnect the existing broadcaster');
+    assert.doesNotMatch(JSON.stringify(validationFailure), /private Twitch network detail|stored-user-token|route-secret|server-app-token/);
 
     // Public streams/VODs/clips do not require the optional follower or
     // subscription scopes. The already-connected broadcaster token remains a
