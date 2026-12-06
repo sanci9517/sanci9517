@@ -118,9 +118,7 @@ test("pause is explicit and independent of current grants; reactivation requires
 test("unsupported enabled draft features fail before provider reconciliation; no implicit functionality",async t=>{
  const f=await ready(t),initial=f.calls.length;
  for(const raw of [
-  {...emptyDraft,commands:[command({availability:"live"})]},
   {...emptyDraft,commands:[command({template:"Points {{points.balance}}"})]},
-  {...emptyDraft,commands:[command({template:"Game {{stream.game}}"})]},
   {...emptyDraft,commands:[command({pointsCost:1})]},
   {...emptyDraft,commands:[command({actionRef:"future"})]},
   {...emptyDraft,commands:[command({replyMode:"none"})]},
@@ -240,13 +238,22 @@ test("timer-compatible draft is gated and command activation never creates timer
 
 test("managed draft readiness identifies every enabled blocker without disclosing templates or calling Twitch",async t=>{
  const f=await ready(t),before=f.calls.length;
- const raw={...emptyDraft,commands:[command({availability:"live",pointsCost:2,template:"SENSITIVE RESPONSE {{stream.game}}"})],loyalty:{...emptyDraft.loyalty,enabled:true}};
+ const raw={...emptyDraft,commands:[command({availability:"live",pointsCost:2,template:"SENSITIVE RESPONSE {{points.balance}}"})],loyalty:{...emptyDraft.loyalty,enabled:true}};
  draft(f.sqlite,raw);
  const result=await readManagedCommandActivationStatus(f.env,SITE,now+3000);
  assert.equal(result.eligibilityCode,"unsupported_draft");
- assert.deepEqual(result.issues,[{kind:"command",id:command().id,reasons:["availability","points_cost","unsupported_variable"]},{kind:"configuration",reasons:["loyalty_enabled"]}]);
- assert.doesNotMatch(JSON.stringify(result),/SENSITIVE RESPONSE|stream.game|app_access|tenant_access/);
+ assert.deepEqual(result.issues,[{kind:"command",id:command().id,reasons:["points_cost","unsupported_variable"]},{kind:"configuration",reasons:["loyalty_enabled"]}]);
+ assert.doesNotMatch(JSON.stringify(result),/SENSITIVE RESPONSE|points.balance|app_access|tenant_access/);
  assert.equal(result.canActivate,false);assert.equal(f.calls.length,before);
  const denied=await activateManagedCommands(f.env,SITE,1,0,now+3000);
  assert.deepEqual(denied.issues,result.issues);assert.equal(f.calls.length,before);
+});
+
+test("managed activation accepts explicit live/offline conditions and stream variables without runtime provider reads",async t=>{
+ const f=await ready(t);
+ draft(f.sqlite,{...emptyDraft,commands:[command({availability:"live",template:"{{stream.game}} · {{stream.uptime_human}}"}),command({id:"offline",trigger:"offline",availability:"offline",template:"Offline"})]});
+ const countBefore=f.calls.length,read=await readManagedCommandActivationStatus(f.env,SITE,now+3000);
+ assert.equal(read.canActivate,true);assert.deepEqual(read.issues,[]);assert.equal(f.calls.length,countBefore);
+ const a=await activate(f);assert.deepEqual(a.config.commands.map(x=>x.availability),["live","offline"]);
+ assert.equal(count(f.calls,"read"),1);
 });

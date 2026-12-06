@@ -1,6 +1,6 @@
 // 49.7.A: versioned catalog of existing requested scopes, not an authorization grant.
 // Targeted OAuth binds selection and connection generation to one-time state.
-export const TWITCH_PERMISSION_CATALOG_VERSION = 5;
+export const TWITCH_PERMISSION_CATALOG_VERSION = 6;
 export const TWITCH_PERMISSION_GROUPS = [
   {
     "id": "insights",
@@ -144,6 +144,18 @@ export const TWITCH_PERMISSION_GROUPS = [
       "channel:manage:guest_star",
       "channel:manage:extensions",
       "user:manage:whispers"
+    ]
+  },
+  {
+    "id": "read-tools",
+    "label": "Haladó eszközök · csak olvasás",
+    "description": "A rögzített chatüzenet, adásmarkerek és telepített Extensionök, blokkolt felhasználók és Guest Star adatai. Nem enged üzenettörlést, blokkolást, adás- vagy Extension-módosítást, vendégstream-indítást. Egyenként választható.",
+    "module": "advanced",
+    "scopes": [
+      "moderator:read:chat_messages",
+      "user:read:broadcast",
+      "user:read:blocked_users",
+      "channel:read:guest_star"
     ]
   }
 ] as const;

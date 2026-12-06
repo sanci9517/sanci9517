@@ -312,3 +312,42 @@ test("new channel policy, guest and whisper routes enforce grants, confirmation,
   assert.equal(f.audit().length,3);
   assert.doesNotMatch(JSON.stringify(f.audit()),/90001|private whisper text|session-123/);
 });
+
+test("least-privilege alternatives permit seven private reads, prohibit mutations, and fence changed grants", async t => {
+  const f = await fixture(t);
+  const cases = [
+    ["chat-actions","pinned","moderator:read:chat_messages","moderator:manage:chat_messages","/helix/chat/pins"],
+    ["account-tools","markers","user:read:broadcast","channel:manage:broadcast","/helix/streams/markers"],
+    ["account-tools","blocked-users","user:read:blocked_users","user:manage:blocked_users","/helix/users/blocks"],
+    ["guest-star","get-settings","channel:read:guest_star","channel:manage:guest_star","/helix/guest_star/channel_settings"],
+    ["guest-star","get-session","channel:read:guest_star","channel:manage:guest_star","/helix/guest_star/session"],
+    ["guest-star","get-invites&query=session-123","channel:read:guest_star","channel:manage:guest_star","/helix/guest_star/invites"],
+    ["user-extras","installed-extensions","user:read:broadcast","user:edit:broadcast","/helix/users/extensions/list"],
+    ["user-extras","installed-extensions","user:read:broadcast","channel:manage:extensions","/helix/users/extensions/list"]
+  ];
+  for (const [route,kind,readScope,manageScope,path] of cases) {
+    const read=()=>f.route(route,{query:"?kind="+kind});
+    const response=()=>Response.json({data:kind==="get-settings"?[{is_moderator_send_live_enabled:false,slot_count:4,is_browser_source_audio_enabled:true,group_layout:"TILED",browser_source_token:"not exposed"}]:[],pagination:{}});
+    for(const grant of [readScope,manageScope]) {
+      f.connect([grant]);
+      f.setRespond((url,init)=>{assert.equal(url.pathname,path);assert.equal(init.method,"GET");return response();});
+      assert.doesNotMatch(JSON.stringify(await expectStatus(await read(),200)),/not exposed/);
+    }
+    f.connect([readScope]);
+    f.setRespond(()=>{f.connect([]);return response();});
+    await expectStatus(await read(),403,"TWITCH_EXTRA_SCOPE_REQUIRED");
+    const count=f.calls.length;
+    await expectStatus(await read(),403,"TWITCH_EXTRA_SCOPE_REQUIRED");
+    assert.equal(f.calls.length,count);
+  }
+  f.connect(["moderator:read:chat_messages","user:read:broadcast","user:read:blocked_users","channel:read:guest_star"]);
+  const count=f.calls.length;
+  for(const [route,body] of [
+    ["chat-actions",deletion],
+    ["account-tools",{action:"block-user",userId:TARGET,confirmed:true}],
+    ["guest-star",{action:"create-session",confirmed:true}],
+    ["channel-policy",{action:"set-language",language:"hu",confirmed:true}]
+  ]) await expectStatus(await f.route(route,{method:"POST",body}),403,"TWITCH_EXTRA_SCOPE_REQUIRED");
+  assert.equal(f.calls.length,count);
+  assert.deepEqual(f.audit(),[]);
+});

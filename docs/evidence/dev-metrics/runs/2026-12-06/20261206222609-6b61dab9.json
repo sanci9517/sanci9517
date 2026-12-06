@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261206222609-6b61dab9",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-06T22:26:09.089Z",
+  "finished_at": "2026-12-06T22:33:29.265Z",
+  "wall_seconds": 440,
+  "paused_seconds": 0,
+  "measured_seconds": 440,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Stream-aware central commands, least-privilege v6 scopes, FAQ workspace; 854 integration/chatbot tests pass; overall INT-011 OPEN",
+  "evidence": [
+    "docs/evidence/2026-12-06-managed-stream-commands-v6-consent-faq.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "5b77d71a526d14331b6c8839784fb1fcf1eea693",
+  "finished_revision": "5b77d71a526d14331b6c8839784fb1fcf1eea693",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

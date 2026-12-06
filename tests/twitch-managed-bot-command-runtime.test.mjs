@@ -8,6 +8,7 @@ import {compileDraft,emptyDraft} from "../src/core/chatbot-workspace.ts";
 import {prepareManagedBotCommandNotification} from "../src/core/twitch-managed-bot-command-runtime.ts";
 import {readCurrentManagedRegistration} from "../src/core/twitch-managed-bot-registration-store.ts";
 import {deriveManagedTwitchEventSubSecret} from "../src/core/twitch-managed-bot-eventsub-correlation.ts";
+import {creatorLiveReader,createCreatorLiveReader} from "../src/core/creator-live.ts";
 const migration=n=>readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8");
 const migrations=["0054_twitch_managed_bot_registration","0055_twitch_managed_bot_operator_grant","0057_twitch_managed_bot_registration_correlation","0058_twitch_managed_chatbot_commands"].map(migration);
 const now=Date.parse("2030-01-01T00:00:00Z");
@@ -22,6 +23,7 @@ async function setup({active=true,command={}}={}){
     CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);INSERT INTO sites VALUES('site-default','Creator','active'),('site-other','Other','active');
     CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
     CREATE TABLE schedule_items(id TEXT,site_id TEXT,title TEXT,platform TEXT,starts_at TEXT,status TEXT);
+    CREATE TABLE twitch_eventsub_events(site_id TEXT,broadcaster_id TEXT,event_type TEXT,event_json TEXT,received_at TEXT,occurred_at TEXT);
     CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT NOT NULL UNIQUE REFERENCES sites(id),broadcaster_id TEXT NOT NULL,status TEXT NOT NULL,scopes_json TEXT NOT NULL,access_token_ciphertext TEXT NOT NULL,access_token_iv TEXT NOT NULL,refresh_token_ciphertext TEXT NOT NULL,refresh_token_iv TEXT NOT NULL,access_token_expires_at TEXT NOT NULL,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT);
     CREATE TABLE bot_connections(site_id TEXT PRIMARY KEY,status TEXT NOT NULL);
     CREATE TABLE chatbot_subscriptions(site_id TEXT PRIMARY KEY,status TEXT NOT NULL);
@@ -239,4 +241,45 @@ test("managed command.count storage failure after ACK cancels rather than invent
  env.DB={prepare(sql){if(sql.includes("SELECT count(*) AS total FROM ("))throw Error("count unavailable");return db.prepare(sql);}};
  const reserved=await prepareManagedBotCommandNotification(env,"site-default",await request(registration),now);assert.equal(reserved.code,"reserved");assert.equal(calls.length,0);
  await reserved.dispatch();assert.equal(receipts(sqlite)[0].state,"cancelled");assert.equal(sendCount(calls),0);
+});
+
+function streamReader(t,{live=true,wrongBroadcaster=false,unavailable=false}={}){
+ const calls=[],original=creatorLiveReader.read;
+ const reader=createCreatorLiveReader({now:()=>now,fetchImpl:async(url,input)=>{
+  const u=new URL(url);calls.push(u.pathname);assert.equal(input.redirect,"manual");
+  if(u.hostname==="id.twitch.tv")return Response.json({access_token:"stream-app-token",expires_in:3600,token_type:"bearer"});
+  assert.equal(u.pathname,"/helix/streams");assert.equal(u.searchParams.get("user_id"),"100");assert.equal(input.headers.Authorization,"Bearer stream-app-token");
+  if(unavailable)return new Response("private failure",{status:503});
+  return Response.json({data:live?[{user_id:wrongBroadcaster?"999":"100",type:"live",game_id:"123",game_name:"Fortnite",viewer_count:4,started_at:new Date(now-5400000).toISOString()}]:[]});
+ }});
+ creatorLiveReader.read=reader.read;t.after(()=>{creatorLiveReader.read=original;});return calls;
+}
+const addStreamEvent=(db,type,site="site-default",broadcaster="100",when=now,event={})=>db.prepare("INSERT INTO twitch_eventsub_events VALUES(?,?,?,?,?,?)").run(site,broadcaster,type,JSON.stringify(event),new Date(when).toISOString(),new Date(when).toISOString());
+test("managed live command reads bounded stream proof only after durable reservation and renders category + uptime",async t=>{
+ const {env,registration,sqlite}=await setup({command:{availability:"live",template:"{{stream.game}} · {{stream.uptime}} · {{stream.uptime_human}}",globalCooldownSeconds:0,userCooldownSeconds:0}});
+ const liveCalls=streamReader(t),calls=stub(t);
+ addStreamEvent(sqlite,"stream.offline","site-other");addStreamEvent(sqlite,"channel.update","site-default","999",now,{category_id:"456"});
+ const result=await prepareManagedBotCommandNotification(env,"site-default",await request(registration),now);assert.equal(result.code,"reserved");assert.deepEqual(liveCalls,[]);assert.deepEqual(calls,[]);
+ await result.dispatch();assert.deepEqual(liveCalls,["/oauth2/token","/helix/streams"]);assert.equal(receipts(sqlite)[0].state,"sent");assert.equal(calls.find(c=>c.kind==="send").body.message,"Fortnite · 5400 · 1 óra 30 perc");
+});
+test("stream-dependent pre-admission rejects unauthorized roles and missing args before budget or any provider lookup",async t=>{
+ const calls=streamReader(t),provider=stub(t);
+ const role=await setup({command:{availability:"live",template:"{{stream.game}}",roles:{anyOf:["moderator"],allOf:[],noneOf:[],ownerBypass:false}}});
+ const args=await setup({command:{availability:"live",template:"{{stream.game}} {{args[2]}}"}});
+ for(const row of [role,args]){assert.equal((await prepareManagedBotCommandNotification(row.env,"site-default",await request(row.registration),now)).code,"ignored");assert.equal(receipts(row.sqlite).length,0);}
+ assert.deepEqual(calls,[]);assert.deepEqual(provider,[]);
+});
+for(const [label,options,offlineProof,expected] of [["not listed without signed event",{live:false},false,"cancelled"],["recent same-broadcaster signed offline",{live:false},true,"sent"],["outage",{unavailable:true},false,"cancelled"],["foreign broadcaster result",{wrongBroadcaster:true},false,"cancelled"]]){
+ test("managed offline gate: "+label,async t=>{
+  const f=await setup({command:{availability:"offline",template:"Visszatérünk!"}});const liveCalls=streamReader(t,options),calls=stub(t);
+  if(offlineProof)addStreamEvent(f.sqlite,"stream.offline","site-default","100",now-1000);
+  else addStreamEvent(f.sqlite,"stream.offline","site-other","100",now-1000);
+  const r=await prepareManagedBotCommandNotification(f.env,"site-default",await request(f.registration),now);assert.equal(r.code,"reserved");assert.deepEqual(liveCalls,[]);await r.dispatch();assert.equal(receipts(f.sqlite)[0].state,expected);assert.equal(sendCount(calls),expected==="sent"?1:0);
+ });
+}
+test("stream change during exact final managed send claim cancels before Twitch chat POST",async t=>{
+ const f=await setup({command:{availability:"live",template:"{{stream.game}}"}}),live=streamReader(t),calls=stub(t);
+ const db=f.env.DB;
+ f.env.DB={prepare(sql){if(sql.startsWith("UPDATE twitch_managed_chatbot_command_receipts SET state='sending'")&&sql.includes("twitch_eventsub_events"))addStreamEvent(f.sqlite,"channel.update","site-default","100",now+1,{category_id:"456"});return db.prepare(sql);}};
+ const r=await prepareManagedBotCommandNotification(f.env,"site-default",await request(f.registration),now);assert.equal(r.code,"reserved");await r.dispatch();assert.equal(live.length,2);assert.equal(receipts(f.sqlite)[0].state,"cancelled");assert.equal(sendCount(calls),0);
 });

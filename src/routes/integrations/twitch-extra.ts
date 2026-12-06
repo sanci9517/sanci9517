@@ -188,14 +188,19 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     try { granted = JSON.parse(connection.scopesJson); } catch { granted = []; }
     if (scopes.length && (!Array.isArray(granted) || !scopes.some(scope => granted.includes(scope)))) return error('TWITCH_EXTRA_SCOPE_REQUIRED',403);
     const accessToken = await getValidTwitchAccessToken(env,siteId,user.id,connection.id);
-    const privateRead = route === 'audience' || route === 'developer-analytics' || route === 'content-library';
+    const privateRead = method === 'GET' && (
+      route === 'audience' || route === 'developer-analytics' || route === 'content-library' ||
+      (route === 'chat-actions' && kind === 'pinned') ||
+      (route === 'account-tools' && (kind === 'markers' || kind === 'blocked-users')) ||
+      route === 'guest-star' || (route === 'user-extras' && kind === 'installed-extensions')
+    );
     const checkCurrentConnection = async () => {
       // Token validation/refresh can change the stored grant or generation.
       const current = await getTwitchConnection(env,user.id,siteId);
       if (!current || current.id !== connection.id || current.status !== 'connected' || current.broadcasterId !== connection.broadcasterId) return expectedBroadcasterId !== undefined ? error('TWITCH_EXTRA_CONNECTION_CHANGED',409) : error('INTEGRATION_CONNECTION_NOT_FOUND',404);
       let currentGrants: unknown;
       try { currentGrants = JSON.parse(current.scopesJson); } catch { currentGrants = []; }
-      if (!Array.isArray(currentGrants) || !scopes.every(scope => currentGrants.includes(scope))) return error('TWITCH_EXTRA_SCOPE_REQUIRED',403);
+      if (!Array.isArray(currentGrants) || (scopes.length && !scopes.some(scope => currentGrants.includes(scope)))) return error('TWITCH_EXTRA_SCOPE_REQUIRED',403);
       return null;
     };
     if (privateRead || expectedBroadcasterId !== undefined) { const failure = await checkCurrentConnection(); if (failure) return failure; }

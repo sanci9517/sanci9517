@@ -152,3 +152,56 @@ test('pending revocation cannot expose Twitch tools even if a stale connected fl
  assert.equal(await page.locator('.card-head .pill').innerText(),'Leválasztás ellenőrzésre vár');
  assert.deepEqual(await page.evaluate(()=>window.calls),['/api/integrations']);
 });
+
+test('advanced read tools request only a least-privilege scope and navigate to the exact operation',async t=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:844}});
+ const html=(await readFile(resolve(root,'admin-integrations.html'),'utf8')).replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u,'').replace(/<link rel="stylesheet"[^>]*>/gu,'');
+ const catalog={version:TWITCH_PERMISSION_CATALOG_VERSION,groups:TWITCH_PERMISSION_GROUPS,presets:TWITCH_PERMISSION_PRESETS};
+ let scopes=['user:write:chat','channel:manage:guest_star'],calls=[],redirects=[];
+ await page.route('https://creator.example.test/**',async route=>{
+  const url=new URL(route.request().url());
+  if(url.pathname==='/api/integrations/twitch/connect'){redirects.push(url);return route.fulfill({status:200,body:'mock Twitch redirect'});}
+  if(url.pathname==='/api/integrations')return route.fulfill({json:{ok:true,data:{schemaReady:true,providers:[{provider:'twitch',configured:true,permissionCatalog:catalog,connection:{connected:true,account:{id:'123',name:'channel'},scopes,accessTokenExpiresAt:'2099-01-01'}}]}}});
+  if(url.pathname.startsWith('/api/')){calls.push({path:url.pathname,method:route.request().method()});return route.fulfill({status:404,json:{ok:false,error:{code:'NOT_FOUND'}}});}
+  return route.fulfill({status:200,contentType:'text/html',body:html});
+ });
+ async function load(path){await page.goto(new URL(path,'https://creator.example.test').href);await page.addStyleTag({path:resolve(root,'admin-integrations.css')});await page.addScriptTag({path:resolve(root,'admin-integrations.js')});}
+ const task=id=>page.locator(`[data-task-id="${id}"]`);
+ await load('/admin/twitch#twitch-stream');
+ await task('guest-invites').waitFor();
+ assert.equal(await task('guest-invites').locator('.pill').innerText(),'Scope rendben');
+ await task('guest-invites').getByRole('button',{name:/Eszközhöz/}).click();
+ assert.equal(await page.locator('.twitch-guest-star-read select').inputValue(),'get-invites');
+ assert.equal(await page.locator('.twitch-guest-star-read').getByRole('link',{name:'Olvasási engedély megadása'}).count(),0);
+ await page.locator('#twitch-module-content-tab').click();
+ await task('blocked-users-read').getByRole('button',{name:/Eszközhöz/}).click();
+ const accountRead=page.locator('.twitch-account-extra-read');
+ assert.equal(await accountRead.locator('select').inputValue(),'blocked-users');
+ assert.equal(await accountRead.getByRole('button',{name:'Lekérdezés',exact:true}).isEnabled(),false);
+ const permission=accountRead.getByRole('link',{name:'Olvasási engedély megadása'});
+ assert.equal(await permission.isVisible(),true);
+ const href=await permission.getAttribute('href');
+ assert.match(href,/permission=read-tools&task=blocked-users-read/);
+ assert.equal(redirects.length,0);
+ await load(href);
+ const picker=page.locator('.twitch-permission-picker');await picker.waitFor();
+ assert.ok(await picker.getByLabel('user:read:blocked_users',{exact:true}).isChecked());
+ assert.equal(await picker.getByLabel('user:manage:blocked_users',{exact:true}).isChecked(),false);
+ assert.equal(await picker.locator('input[type=checkbox]:checked').count(),3);
+ assert.equal(await picker.getByLabel('user:read:broadcast',{exact:true}).isChecked(),false);
+ page.once('dialog',d=>d.accept());await picker.getByRole('button',{name:'Jogosultságok újraengedélyezése'}).click();await page.waitForURL(/\/api\/integrations\/twitch\/connect\?/);
+ assert.deepEqual(redirects[0].searchParams.getAll('scope').sort(),['channel:manage:guest_star','user:read:blocked_users','user:write:chat']);
+ scopes=['user:read:blocked_users'];
+ await load('/admin/twitch#twitch-content');
+ await task('blocked-users-read').getByRole('button',{name:/Eszközhöz/}).click();
+ assert.equal(await task('blocked-users-read').locator('.pill').innerText(),'Scope rendben');
+ assert.equal(await accountRead.getByRole('button',{name:'Lekérdezés',exact:true}).isEnabled(),true);
+ assert.equal(await accountRead.getByRole('link',{name:'Olvasási engedély megadása'}).count(),0);
+ await accountRead.locator('select').selectOption('markers');
+ assert.equal(await accountRead.getByRole('button',{name:'Lekérdezés',exact:true}).isEnabled(),false);
+ assert.match(await permission.getAttribute('href'),/task=markers-read/);
+ assert.ok(calls.every(call=>call.method==='GET'));
+ assert.ok(!calls.some(call=>/account-tools|guest-star|chat-actions|user-extras/.test(call.path)));
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});

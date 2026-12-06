@@ -64,3 +64,24 @@
 #chatbot-flow-editor .cb-flow-quick-results li{padding:.25rem 0}
 @media(max-width:560px){#chatbot-flow-editor .cb-flow-quick{padding:.65rem}#chatbot-flow-editor .cb-flow-quick button{width:100%;white-space:normal}}
 #managed-operator-panel[hidden],#managed-operator-panel [hidden]{display:none!important}
+
+/* Keyword/FAQ workspace: responsive list and local-only matching preview. */
+#chatbot-flow-editor .cb-flow-faq{background:#171523;border:1px solid #625488;border-radius:.75rem;padding:1rem;margin:1rem 0}
+#chatbot-flow-editor .cb-flow-faq-list,#chatbot-flow-editor .cb-flow-faq-batch-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:.75rem}
+#chatbot-flow-editor .cb-flow-faq-card{display:flex;flex-direction:column;gap:.45rem;padding:.85rem;border:1px solid var(--cb-line);border-radius:.65rem;background:var(--cb-surface);overflow-wrap:anywhere;min-width:0}
+#chatbot-flow-editor .cb-flow-faq-card h4{margin:0;font-size:1rem}
+#chatbot-flow-editor .cb-flow-faq-card p{margin:0}
+#chatbot-flow-editor .cb-flow-faq-card .cb-flow-toolbar{margin-top:auto;margin-bottom:0}
+#chatbot-flow-editor .cb-flow-faq-card .cb-flow-toolbar button{flex:1 1 7rem}
+#chatbot-flow-editor .cb-flow-faq-card .cb-flow-ok,#chatbot-flow-editor .cb-flow-faq-card .cb-flow-hint{font-weight:650;font-size:.82rem}
+#chatbot-flow-editor .cb-flow-faq-sample,#chatbot-flow-editor .cb-flow-faq-batch{border-top:1px solid var(--cb-line);padding-top:1rem;margin-top:1rem}
+#chatbot-flow-editor .cb-flow-faq-sample h4{margin:0 0 .4rem}
+#chatbot-flow-editor .cb-flow-faq-batch summary{cursor:pointer;font-weight:650;min-height:44px;line-height:1.6}
+#chatbot-flow-editor .cb-flow-faq-batch summary:focus-visible{outline:2px solid #d5c7ff;outline-offset:3px}
+#chatbot-flow-editor #cb-flow-faq-status:focus{outline:2px solid #d5c7ff;outline-offset:3px}
+@media(max-width:560px){
+  #chatbot-flow-editor .cb-flow-faq{padding:.75rem}
+  #chatbot-flow-editor .cb-flow-faq-list,#chatbot-flow-editor .cb-flow-faq-batch-fields{grid-template-columns:minmax(0,1fr)}
+  #chatbot-flow-editor .cb-flow-faq-card .cb-flow-toolbar{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #chatbot-flow-editor .cb-flow-faq-card .cb-flow-toolbar button{min-width:0;padding:.6rem;white-space:normal}
+}

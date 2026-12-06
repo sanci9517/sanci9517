@@ -1,11 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { TWITCH_PERMISSION_GROUPS, TWITCH_PERMISSION_SCOPES, resolveTwitchPermissionSelection, describeTwitchPermissionCoverage } from "../src/core/twitch-permission-catalog.ts";
+const readScopes = ["moderator:read:chat_messages","user:read:broadcast","user:read:blocked_users","channel:read:guest_star"];
 const legacyScopes = ["channel:manage:schedule","channel:manage:broadcast","channel:edit:commercial","channel:read:ads","channel:manage:ads","clips:edit","channel:manage:clips","moderator:read:followers","moderator:read:chatters","user:write:chat","moderator:manage:chat_messages","moderator:manage:announcements","moderation:read","moderator:manage:banned_users","moderator:read:automod_settings","moderator:manage:automod_settings","moderator:read:shield_mode","moderator:manage:shield_mode","moderator:manage:warnings","channel:manage:moderators","channel:read:vips","channel:manage:vips","moderator:read:blocked_terms","moderator:manage:blocked_terms","moderator:read:unban_requests","moderator:manage:unban_requests","channel:read:subscriptions","channel:read:goals","channel:manage:polls","channel:manage:predictions","channel:manage:redemptions","moderator:read:chat_settings","moderator:manage:chat_settings","moderator:manage:automod","moderator:manage:shoutouts","moderator:manage:suspicious_users","user:read:moderated_channels","user:read:emotes","channel:read:charity","channel:read:hype_train","channel:read:editors","user:read:follows","user:manage:blocked_users","user:manage:chat_color","user:edit","channel:manage:videos","channel:manage:raids","bits:read","user:read:subscriptions","channel:manage:guest_star","channel:manage:extensions","user:manage:whispers"];
 test("catalog covers every existing OAuth scope exactly once", () => {
   assert.equal(new Set(TWITCH_PERMISSION_SCOPES).size, TWITCH_PERMISSION_SCOPES.length);
-  assert.deepEqual([...TWITCH_PERMISSION_SCOPES].sort(), [...legacyScopes, "channel:bot", "analytics:read:extensions", "analytics:read:games", "channel:read:redemptions", "channel:read:polls", "channel:read:predictions"].sort());
-  assert.equal(TWITCH_PERMISSION_GROUPS.length, 12);
+  assert.deepEqual([...TWITCH_PERMISSION_SCOPES].sort(), [...legacyScopes, "channel:bot", "analytics:read:extensions", "analytics:read:games", "channel:read:redemptions", "channel:read:polls", "channel:read:predictions", ...readScopes].sort());
+  assert.equal(TWITCH_PERMISSION_GROUPS.length, 13);
 });
 test("presets are bounded and avoid unrelated sensitive account permissions", () => {
   assert.deepEqual(resolveTwitchPermissionSelection({preset:"minimal"}), []);
@@ -20,6 +21,15 @@ test("presets are bounded and avoid unrelated sensitive account permissions", ()
   assert.ok(moderator.includes("moderator:manage:banned_users"));
   assert.ok(!moderator.includes("channel:manage:ads"));
   assert.ok(resolveTwitchPermissionSelection({preset:"insights"}).every(scope => scope.includes(":read") || scope==="bits:read"));
+});
+test("read tools are explicitly opt-in and never require management grants", () => {
+  const group = TWITCH_PERMISSION_GROUPS.find(group => group.id === "read-tools");
+  assert.deepEqual(group.scopes, readScopes);
+  for(const scope of readScopes) {
+    assert.deepEqual(resolveTwitchPermissionSelection({preset:"custom",scopes:[scope]}),[scope]);
+    for(const preset of ["minimal","streamer","moderator","insights"]) assert.ok(!resolveTwitchPermissionSelection({preset}).includes(scope));
+  }
+  assert.deepEqual(resolveTwitchPermissionSelection({preset:"custom",scopes:[...readScopes].reverse()}), readScopes);
 });
 test("custom selections reject arbitrary scopes, duplicates, malicious keys and ambiguous inputs", () => {
   assert.deepEqual(resolveTwitchPermissionSelection({preset:"custom",scopes:["user:write:chat"]}), ["user:write:chat"]);

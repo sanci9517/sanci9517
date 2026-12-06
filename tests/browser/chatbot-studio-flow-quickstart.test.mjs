@@ -49,3 +49,76 @@ test("flow quick start reports capacity and does not replace existing flows",asy
  const existing=Array.from({length:20},(_,i)=>({schemaVersion:1,id:"flow"+i,enabled:false,trigger:{kind:"chat.keyword",reference:"keyword"+i},entry:"node"+i,nodes:[{id:"node"+i,kind:"stop"}],edges:[]}));
  const {page,calls,errors}=await launch(t,existing);await page.locator("#cb-flow-quick-preview").click();assert.match(await page.locator("#cb-flow-quick-status").textContent(),/20 folyamat korlátját/);assert.ok(await page.locator("#cb-flow-quick-apply").isDisabled());assert.deepEqual(JSON.parse(await page.locator("#draft").inputValue()).flows,existing);assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });
+
+const keywordFlow=(id,word,enabled,text)=>({schemaVersion:1,id,enabled,trigger:{kind:"chat.keyword",reference:word},entry:"node-"+id,nodes:[{id:"node-"+id,kind:"action",action:{kind:"chat.reply",text}}],edges:[]});
+test("FAQ inventory matches whole NFC words, shows configuration priority, preserves unrelated flows, and edits only the draft",async t=>{
+ const schedule=keywordFlow("schedule","menetrend",true,"A következő adásról információ a weboldalon.");
+ const event={...keywordFlow("stream","placeholder",false,"Üdv a streamen!"),trigger:{kind:"stream.online"}};
+ const flood=keywordFlow("flood","árvíz",true,"Első válasz.");
+ const disabled=keywordFlow("later","árvíz",false,"Másik válasz.");
+ const {page,calls,errors}=await launch(t,[schedule,event,flood,disabled]);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
+ const faq=page.locator("#cb-flow-faq"),list=faq.locator("#cb-flow-faq-list"),match=faq.locator("#cb-flow-faq-match");
+ assert.match(await faq.textContent(),/központi bothoz tartsd kikapcsolva/i);
+ assert.match(await faq.locator("#cb-flow-faq-count").textContent(),/3 \/ 3.*2 engedélyezve/);
+ assert.equal(await list.locator("article").count(),3);assert.match(await list.locator('[data-flow-id="later"]').textContent(),/Azonos kulcsszó/);
+ await faq.locator("#cb-flow-faq-search").fill("másik");assert.equal(await list.locator("article").count(),1);
+ assert.equal(await list.locator("article").getAttribute("data-flow-id"),"later");
+ await faq.locator("#cb-flow-faq-search").fill("");await faq.locator("#cb-flow-faq-filter").selectOption("enabled");assert.equal(await list.locator("article").count(),2);await faq.locator("#cb-flow-faq-filter").selectOption("all");
+ const testMessage=async value=>{await faq.locator("#cb-flow-faq-sample").fill(value);await faq.locator("#cb-flow-faq-test").click();return match.textContent();};
+ assert.match(await testMessage("A\u0301RVI\u0301Z 🧩 menetrend."),/Első illeszkedő engedélyezett folyamat: menetrend/);
+ assert.match(await match.textContent(),/Alacsonyabb prioritású találatok: árvíz/);
+ assert.match(await testMessage("arviz és árvíz-info"),/Nincs engedélyezett találat/);
+ assert.match(await testMessage("  !árvíz menetrend"),/Parancsüzenet: nincs kulcsszóindítás/);
+ await list.locator('[data-flow-id="flood"]').getByRole("button",{name:"árvíz · előrébb"}).click();
+ assert.deepEqual((await parse()).flows.map(f=>f.id),["flood","stream","schedule","later"]);assert.deepEqual((await parse()).flows[1],event);
+ assert.match(await match.textContent(),/indíts helyi illeszkedési próbát/);
+ assert.match(await testMessage("menetrend, ÁRVÍZ!"),/Első illeszkedő engedélyezett folyamat: árvíz/);
+ assert.match(await match.textContent(),/Első válasz/);
+ await list.locator('[data-flow-id="flood"]').getByRole("button",{name:"Kikapcsolás a piszkozatban"}).click();
+ assert.equal((await parse()).flows[0].enabled,false);
+ assert.match(await testMessage("árvíz"),/Nincs engedélyezett találat/);
+ await list.locator('[data-flow-id="later"]').getByRole("button",{name:"Engedélyezés a piszkozatban"}).click();
+ assert.match(await testMessage("árvíz"),/Másik válasz/);
+ // Graph edits on input must immediately update the FAQ projection, without
+ // replacing the underlying graph model or waiting for the server.
+ await list.locator('[data-flow-id="later"]').getByRole("button",{name:"Szerkesztés a folyamatábrán"}).click();
+ await page.locator("#cb-flow-text").fill("Átdolgozott válasz.");
+ assert.match(await list.locator('[data-flow-id="later"]').textContent(),/Átdolgozott válasz/);
+ assert.match(await testMessage("árvíz"),/Átdolgozott válasz/);
+ assert.equal((await parse()).flows[3].nodes[0].action.text,"Átdolgozott válasz.");
+ assert.equal(compile(await parse()).ok,true);
+ for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
+ assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});
+test("FAQ batch preview is all-or-nothing, collision and stale checked, and creates disabled compiler-valid flows",async t=>{
+ const existing=keywordFlow("existing","árvíz",false,"Meglévő válasz.");
+ const {page,calls,errors}=await launch(t,[existing]);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
+ const faq=page.locator("#cb-flow-faq"),batch=faq.locator("#cb-flow-faq-batch"),preview=batch.locator("#cb-flow-faq-batch-preview"),apply=batch.locator("#cb-flow-faq-batch-apply"),status=batch.locator("#cb-flow-faq-batch-status");
+ await batch.locator("summary").click();
+ await batch.locator("#cb-flow-faq-key-0").fill("A\u0301rvíz");await batch.locator("#cb-flow-faq-reply-0").fill("Ütköző válasz.");
+ await preview.click();assert.match(await status.textContent(),/már szerepel/);assert.ok(await apply.isDisabled());assert.deepEqual((await parse()).flows,[existing]);
+ await batch.locator("#cb-flow-faq-key-0").fill("Discord");await batch.locator("#cb-flow-faq-reply-0").fill("A közösség elérhetősége a weboldalon.");
+ await batch.locator("#cb-flow-faq-batch-add").click();await batch.locator("#cb-flow-faq-key-1").fill("discord");await batch.locator("#cb-flow-faq-reply-1").fill("Második.");
+ await preview.click();assert.match(await status.textContent(),/2. sor.*már szerepel/);assert.ok(await apply.isDisabled());
+ await batch.locator("#cb-flow-faq-key-1").fill("játék");await batch.locator("#cb-flow-faq-reply-1").fill("/ban valaki");await preview.click();assert.ok(await apply.isDisabled());assert.match(await status.textContent(),/2. sor/);
+ await batch.locator("#cb-flow-faq-reply-1").fill("Szia {{user.display_name}}!");await preview.click();assert.ok(await apply.isDisabled());assert.match(await status.textContent(),/változója/);
+ await batch.locator("#cb-flow-faq-reply-1").fill("A közös játék szabályai a leírásban vannak.");
+ await preview.click();assert.ok(await apply.isEnabled());assert.match(await batch.locator("#cb-flow-faq-batch-preview-result").textContent(),/2 kikapcsolt folyamat/);assert.deepEqual((await parse()).flows,[existing]);
+ await page.locator("#draft").evaluate(el=>{el.value+=" ";el.dispatchEvent(new Event("input"));});
+ assert.ok(await apply.isDisabled());await faq.locator("#cb-flow-faq-refresh").click();
+ await preview.click();assert.ok(await apply.isEnabled());await apply.click();
+ const result=await parse();assert.equal(result.flows.length,3);assert.deepEqual(result.flows[0],existing);
+ assert.deepEqual(result.flows.slice(1).map(f=>f.trigger.reference),["discord","játék"]);assert.ok(result.flows.slice(1).every(f=>!f.enabled));
+ assert.equal(compile(result).ok,true);assert.match(await faq.locator("#cb-flow-faq-status").textContent(),/2 kikapcsolt GYIK-folyamat/);
+ assert.match(await faq.locator("#cb-flow-faq-count").textContent(),/3 \/ 3/);
+ assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});
+test("FAQ batch capacity prevents partial additions",async t=>{
+ const existing=Array.from({length:19},(_,i)=>keywordFlow("flow"+i,"word"+i,false,"Eredeti."));
+ const {page,calls,errors}=await launch(t,existing);const batch=page.locator("#cb-flow-faq-batch");
+ await batch.locator("summary").click();await batch.locator("#cb-flow-faq-key-0").fill("közösség");await batch.locator("#cb-flow-faq-reply-0").fill("Első.");
+ await batch.locator("#cb-flow-faq-batch-add").click();await batch.locator("#cb-flow-faq-key-1").fill("játék");await batch.locator("#cb-flow-faq-reply-1").fill("Második.");
+ await batch.locator("#cb-flow-faq-batch-preview").click();assert.ok(await batch.locator("#cb-flow-faq-batch-apply").isDisabled());
+ assert.match(await batch.locator("#cb-flow-faq-batch-status").textContent(),/1 szabad folyamathely/);
+ assert.deepEqual(JSON.parse(await page.locator("#draft").inputValue()).flows,existing);assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});

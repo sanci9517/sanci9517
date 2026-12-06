@@ -32,7 +32,7 @@ jobs:
       - name: Run site ownership contract tests
         run: node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/site-ownership-contract.test.js
       - name: Run expanded Twitch Helix regression tests
-        run: node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/twitch-chat-actions.test.js tests/twitch-moderation-extra.test.js tests/twitch-discovery.test.js tests/twitch-account-tools.test.js tests/twitch-channel-policy.test.js tests/twitch-guest-star.test.js tests/twitch-user-extras.test.js tests/twitch-extra-route.test.js
+        run: node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/twitch-chat-actions.test.js tests/twitch-moderation-extra.test.js tests/twitch-discovery.test.js tests/twitch-account-tools.test.js tests/twitch-channel-policy.test.js tests/twitch-guest-star.test.js tests/twitch-user-extras.test.js tests/twitch-extra-route.test.js tests/twitch-permission-catalog.test.mjs tests/twitch-permission-state.test.mjs
 
       - name: Run chatbot foundation and storage tests
         run: node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/chatbot-*.test.js tests/twitch-chatbot-*.test.js tests/twitch-automod-review.test.js tests/community-participation.test.js tests/twitch-managed-bot-moderator.test.mjs tests/twitch-managed-bot-command-activation.test.mjs tests/twitch-managed-bot-command-runtime.test.mjs tests/twitch-managed-bot-command-runtime-route.test.mjs
@@ -42,7 +42,7 @@ jobs:
           npx playwright install chromium
           export CHROMIUM_PATH="$(node --input-type=module -e 'import {chromium} from "playwright"; console.log(chromium.executablePath())')"
           export CHROMIUM_EXECUTABLE_PATH="$CHROMIUM_PATH"
-          node --test --test-concurrency=1 tests/browser/twitch-permission-picker.test.mjs tests/browser/chatbot-managed-registration.test.mjs tests/browser/chatbot-managed-command-runtime.test.mjs tests/browser/chatbot-studio-onboarding.test.mjs
+          node --test --test-concurrency=1 tests/browser/twitch-permission-picker.test.mjs tests/browser/chatbot-managed-registration.test.mjs tests/browser/chatbot-managed-command-runtime.test.mjs tests/browser/chatbot-studio-onboarding.test.mjs tests/browser/chatbot-studio-flow-quickstart.test.mjs tests/browser/admin-chatbot-flow.test.js
 
       - name: Run real community Worker and D1 integration
         run: |

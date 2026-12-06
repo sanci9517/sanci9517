@@ -85,7 +85,7 @@ async function readNextTwitchSchedule(env:Env,siteId:string,now:number):Promise<
 }
 /** Resolve only dependencies present in a compiled response, with the shared
  * bounded live reader and exact-scope stored evidence. No arbitrary URL fetch. */
-export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInboundEvent,sub:SubscriptionRow,command:ChatbotCommand,revision:number,options:{now?:()=>number;read?:typeof creatorLiveReader.read;parsed?:ChatbotParsedCommand;commandCount?:()=>Promise<number|undefined>}={}){
+export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInboundEvent,sub:SubscriptionRow,command:ChatbotCommand,revision:number,options:{now?:()=>number;read?:typeof creatorLiveReader.read;parsed?:ChatbotParsedCommand;commandCount?:()=>Promise<number|undefined>;deferStream?:boolean}={}){
  const clock=options.now??Date.now,read=options.read??creatorLiveReader.read,names=chatbotTemplateVariableNames(command.template);
  const variables:ChatbotTemplateVariables={};
  let liveStatus:ChatbotDecisionContext["liveStatus"]="unknown",liveEvidence:ChatbotStreamContext|undefined,sample:LiveReading|undefined;
@@ -94,7 +94,7 @@ export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInbound
  if(options.parsed&&(options.parsed.trigger===command.trigger||command.aliases.includes(options.parsed.trigger)))Object.assign(variables,sampleChatbotEntertainmentVariables(options.parsed,names));
  const requiresUptime=names.has("stream.uptime")||names.has("stream.uptime_human");
  const requiresStream=command.availability!=="always"||names.has("stream.game")||requiresUptime;
- if(requiresStream){
+ if(requiresStream&&!options.deferStream){
   liveEvidence=await readChatbotStreamContext(env,evt.siteId,sub.broadcaster_id,{now:clock,verifyCategory:true,read:async(...args)=>{sample=await read(...args);return sample;}});
   liveStatus=liveEvidence.liveState;
   if(liveStatus==="live"&&isFreshChatbotStreamContext(liveEvidence,clock())){
@@ -121,7 +121,7 @@ export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInbound
   if(names.has("site.url")&&await readCommandSiteUrl(env,evt.siteId,sub.callback)!==variables["site.url"])return false;
   return true;
  };
- return {variables,liveStatus,names,stillValid,readyFresh:()=>!requiresStream||!!liveEvidence&&isFreshChatbotStreamContext(liveEvidence,clock())};
+ return {variables,liveStatus,names,streamEvidence:liveEvidence,stillValid,readyFresh:()=>!requiresStream||!!liveEvidence&&isFreshChatbotStreamContext(liveEvidence,clock())};
 }
 // Receipts and send reservations are atomic, with rolling minute/day budgets.
 // No chat text or access token is persisted. An ambiguous send is never retried.

@@ -36,11 +36,17 @@
     ["commercial","stream","Reklám indítása",".twitch-commercial","stream",[["channel:edit:commercial"]],"write"],
     ["ads-read","stream","Reklámütemezés megtekintése",".twitch-ads","stream",[["channel:read:ads"]],"read"],
     ["ads-snooze","stream","Reklám halasztása",".twitch-ads","stream",[["channel:read:ads"],["channel:manage:ads"]],"write"],
+    ["guest-settings","stream","Vendégstream beállításainak megtekintése",".twitch-guest-star-read","read-tools",[["channel:read:guest_star","channel:manage:guest_star"]],"read","get-settings"],
+    ["guest-session","stream","Vendégstream munkamenet megtekintése",".twitch-guest-star-read","read-tools",[["channel:read:guest_star","channel:manage:guest_star"]],"read","get-session"],
+    ["guest-invites","stream","Vendégstream függő meghívásainak megtekintése",".twitch-guest-star-read","read-tools",[["channel:read:guest_star","channel:manage:guest_star"]],"read","get-invites"],
     ["raid","stream","Raid indítása vagy megszakítása",".twitch-account-extra-write","stream",[["channel:manage:raids"]],"write"],
     ["library","content","Videók és klipek keresése",".twitch-content-library",null,[],"read"],
     ["create-clip","content","Klipkészítés élő adásból",".twitch-insights","content",[["clips:edit"]],"write"],
     ["vod-clip","content","Klipkészítés archív adásból",".twitch-insights","content",[["channel:manage:clips"]],"write"],
+    ["markers-read","content","Adásmarkerek megtekintése",".twitch-account-extra-read","read-tools",[["user:read:broadcast","channel:manage:broadcast"]],"read","markers"],
+    ["blocked-users-read","content","Blokkolt felhasználók listája",".twitch-account-extra-read","read-tools",[["user:read:blocked_users","user:manage:blocked_users"]],"read","blocked-users"],
     ["creator-goals","content","Creator Goals megtekintése",".twitch-insights","insights",[["channel:read:goals"]],"read"],
+    ["chat-pinned-read","chat","Rögzített chatüzenet megtekintése",".twitch-chat-extra-read","read-tools",[["moderator:read:chat_messages","moderator:manage:chat_messages"]],"read","pinned"],
     ["chatters","chat","Chat résztvevőinek listája",".twitch-chatters","chat",[["moderator:read:chatters"]],"read"],
     ["chat-send","chat","Nyilvános üzenet küldése",".twitch-chat-message","chat",[["user:write:chat"]],"write"],
     ["chat-pin","chat","Üzenet küldése és rögzítése",".twitch-chat-message","chat",[["user:write:chat"],["moderator:manage:chat_messages"]],"write"],
@@ -72,9 +78,10 @@
     ["predictions-write","interactions","Előrejelzések kezelése",".twitch-predictions","interactions",[["channel:manage:predictions"]],"write"],
     ["schedule-read","schedule","Twitch-menetrend megtekintése",".twitch-schedule",null,[],"read"],
     ["schedule-write","schedule","Twitch-menetrend módosítása",".twitch-schedule","stream",[["channel:manage:schedule"]],"write"],
+    ["installed-extensions-read","advanced","Telepített Extensionök megtekintése",".twitch-user-extra-read","read-tools",[["user:read:broadcast","user:edit:broadcast","channel:manage:extensions"]],"read","installed-extensions"],
     ["extension-report","advanced","Saját Extension analitika",".twitch-developer-analytics","developer-analytics",[["analytics:read:extensions"]],"read"],
     ["game-report","advanced","Saját fejlesztői játék analitika",".twitch-developer-analytics","developer-analytics",[["analytics:read:games"]],"read"]
-  ].map(([id,module,title,selector,group,requirements,kind])=>({id,module,title,selector,group,requirements,kind}));
+  ].map(([id,module,title,selector,group,requirements,kind,readKind])=>({id,module,title,selector,group,requirements,kind,readKind}));
   const missingTaskScopes = (task, granted) => task.requirements.filter(options=>!options.some(scope=>granted.includes(scope))).map(options=>options[0]);
   const taskPermissionHref = (task) => "/admin/integrations?"+new URLSearchParams({provider:"twitch",permission:task.group,task:task.id})+"#twitch-permission-title";
   const taskById = (id) => workspaceTasks.find(task=>task.id===id);
@@ -163,7 +170,7 @@
     card.append(scopes);
 
     const actions = element("div", "card-actions");
-    const selectable = !pending && provider === "twitch" && !isTwitchAdmin && configured && schemaReady && [1, 2, 3, 4, 5].includes(permissionCatalog?.version) && Array.isArray(permissionCatalog.groups);
+    const selectable = !pending && provider === "twitch" && !isTwitchAdmin && configured && schemaReady && [1, 2, 3, 4, 5, 6].includes(permissionCatalog?.version) && Array.isArray(permissionCatalog.groups);
     if (selectable) {
       if (permissionCatalog.groups.some(group => group.id === "managed-bot" && group.scopes?.includes("channel:bot"))) {
         const channel = element("div", "account");
@@ -472,7 +479,7 @@
           }
           if(target){
             const jump=element("button","action","Eszközhöz");jump.type="button";jump.setAttribute("aria-label",`Eszközhöz: ${task.title}`);
-            jump.onclick=()=>{const heading=target.querySelector("h3,h4")||target;heading.tabIndex=-1;heading.focus({preventScroll:true});heading.scrollIntoView({block:"start"});};
+            jump.onclick=()=>{if(task.readKind){const select=target.querySelector("select");if(select&&!select.disabled&&Array.from(select.options).some(option=>option.value===task.readKind)){select.value=task.readKind;select.dispatchEvent(new Event("change"));}}const heading=target.querySelector("h3,h4")||target;heading.tabIndex=-1;heading.focus({preventScroll:true});heading.scrollIntoView({block:"start"});};
             actions.append(jump);
           }
           row.append(actions);list.append(row);
@@ -1434,11 +1441,12 @@
     const read = element("button", "action", "Lekérdezés"); read.type = "submit";
     const more = element("button", "action", "Következő oldal"); more.type = "button"; more.hidden = true;
     const state = element("p", "card-help", "Válassz lekérdezést."); state.setAttribute("role", "status"); state.setAttribute("aria-live", "polite");
-    const result = element("div", "extra-twitch-results"); form.append(selectLabel, queryLabel, read, more); section.append(form,state,result); card.append(section);
+    const permission=element("a","action","Olvasási engedély megadása");permission.hidden=true;
+    const result = element("div", "extra-twitch-results"); form.append(selectLabel, queryLabel, permission, read, more); section.append(form,state,result); card.append(section);
     let pending = false, cursor = null, lastKind = null, lastQuery = "";
     const current = () => choices.find(item => item.kind === select.value);
     const allowed = () => !current().scopes?.length || current().scopes.some(scope => granted.includes(scope));
-    function sync() { const selected = current(); queryLabel.hidden = !selected.query; query.required = !!selected.query && !selected.queryOptional; query.placeholder = selected.query || ""; query.disabled = !selected.query || pending; read.disabled = pending || !allowed(); select.disabled = pending; more.disabled = pending || !allowed(); if (!allowed()) state.textContent = `Szükséges jogosultság: ${selected.scopes.join(" vagy ")}. Engedélyezd újra a Twitch-kapcsolatot.`; }
+    function sync() { const selected = current(); queryLabel.hidden = !selected.query; query.required = !!selected.query && !selected.queryOptional; query.placeholder = selected.query || ""; query.disabled = !selected.query || pending; read.disabled = pending || !allowed(); select.disabled = pending; more.disabled = pending || !allowed(); const task=workspaceTasks.find(item=>item.selector==="."+className&&item.readKind===selected.kind);permission.hidden=allowed()||!task;if(!permission.hidden)permission.href=taskPermissionHref(task);else permission.removeAttribute("href");if (!allowed()) state.textContent = `Szükséges jogosultság: ${selected.scopes.join(" vagy ")}. Engedélyezd újra a Twitch-kapcsolatot.`; }
     select.addEventListener("change", () => { query.value = ""; cursor = null; more.hidden = true; result.replaceChildren(); state.textContent = "Lekérdezésre vár."; sync(); });
     query.addEventListener("input", () => { cursor = null; more.hidden = true; });
     async function load(next) {

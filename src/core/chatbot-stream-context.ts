@@ -4,6 +4,7 @@
  * name, an old event, or an app-token response that omits the stream.
  */
 import type { Env } from "../types/env";
+import {chatbotTemplateVariableNames,type ChatbotCommand} from "./chatbot-commands";
 import { creatorLiveReader, LIVE_FRESH_MS } from "./creator-live";
 import { safeLiveDetailText, safeLiveStartedAt } from "../../public/editor-v2/core/authored-live-content.js";
 
@@ -39,6 +40,33 @@ export function chatbotCategoryFinalFence(context: ChatbotStreamContext, siteId:
     sql: `NOT EXISTS(SELECT 1 FROM twitch_eventsub_events WHERE site_id=? AND broadcaster_id=? AND received_at>=? AND occurred_at>=?
       AND (event_type IN ('stream.online','stream.offline') OR (${CATEGORY_CHANGED})))`,
     args: [siteId, broadcasterId, new Date(now - LIVE_FRESH_MS).toISOString(), new Date(context.observedAt).toISOString(), context.gameId],
+  };
+}
+
+/** Recheck signed transitions in the very same SQL claim as a managed chat
+ * send. Empty Get Streams alone is never offline proof. */
+export function chatbotCommandStreamFinalFence(context: ChatbotStreamContext|undefined, command: ChatbotCommand, siteId: string, broadcasterId: string, now: number): {sql:string;args:string[]} {
+  const deny={sql:"0",args:[]};
+  if(!context||context.observedAt===null||!isFreshChatbotStreamContext(context,now))return deny;
+  const names=chatbotTemplateVariableNames(command.template);
+  const requiresUptime=names.has("stream.uptime")||names.has("stream.uptime_human");
+  if(command.availability!=="always"&&context.liveState!==command.availability)return deny;
+  if(requiresUptime&&(context.liveState!=="live"||!context.startedAt||!safeLiveStartedAt(context.startedAt,context.observedAt)))return deny;
+  if(names.has("stream.game")){
+    if(!context.gameName)return deny;
+    return chatbotCategoryFinalFence(context,siteId,broadcasterId,now);
+  }
+  if(context.liveState!=="live"&&context.liveState!=="offline")return deny;
+  // The offline proof itself must still exist. Any contradictory online
+  // event including an ambiguous timestamp tie blocks it.
+  const cutoff=new Date(now-LIVE_FRESH_MS).toISOString(),observed=new Date(context.observedAt).toISOString(),until=new Date(now).toISOString();
+  if(context.liveState==="offline")return {
+    sql:"EXISTS(SELECT 1 FROM twitch_eventsub_events WHERE site_id=? AND broadcaster_id=? AND event_type='stream.offline' AND received_at>=? AND received_at<=? AND occurred_at>=? AND occurred_at<=?) AND NOT EXISTS(SELECT 1 FROM twitch_eventsub_events WHERE site_id=? AND broadcaster_id=? AND event_type='stream.online' AND received_at>=? AND occurred_at>=?)",
+    args:[siteId,broadcasterId,observed,until,observed,until,siteId,broadcasterId,cutoff,observed]
+  };
+  return {
+    sql:"NOT EXISTS(SELECT 1 FROM twitch_eventsub_events WHERE site_id=? AND broadcaster_id=? AND received_at>=? AND occurred_at>=? AND event_type IN ('stream.online','stream.offline'))",
+    args:[siteId,broadcasterId,cutoff,observed]
   };
 }
 

@@ -9,6 +9,7 @@ import {managedRegistrationAvailability,reconcileManagedBotRegistration,type Man
 import {readCurrentManagedRegistration,isManagedRegistrationCorrelationComplete} from "./twitch-managed-bot-registration-store.ts";
 import type {ManagedRegistrationRecord} from "./twitch-managed-bot-registration.ts";
 import {managedTimerFeatureReady,managedTimerSupported,type ManagedTimerFlags} from "./twitch-managed-bot-timer-capability";
+import {chatbotCommandStreamFinalFence,type ChatbotStreamContext} from "./chatbot-stream-context";
 type DB=Env["DB"];
 export type ManagedCommandEnv=ManagedRegistrationServiceEnv & ManagedTimerFlags;
 const SITE=/^[A-Za-z0-9_-]{1,128}$/u, ID=/^[A-Za-z0-9_-]{1,128}$/u, USER=/^\d{1,32}$/u;
@@ -19,23 +20,25 @@ const version=(value:unknown,minimum=1):value is number=>typeof value==="number"
 export function managedCommandRuntimeAvailability(env:ManagedCommandEnv):"ready"|"disabled"|"configuration_invalid" {
  return env.TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY!=="enabled"?"disabled":managedRegistrationAvailability(env);
 }
-/** One allowlist for activation, durable decoding and dispatch; these
- * variables use only the event or site-owned local read evidence. No Helix
- * stream lookups on the webhook acknowledgement path and no private ledger. */
-const MANAGED_LOCAL_VARIABLES=new Set(["user.display_name","args.text","random.dice","random.choice","channel.name","site.url","schedule.next","command.count"]);
+/** One allowlist for activation, durable decoding and dispatch. Stream
+ * evidence is resolved only after durable admission and fenced before send. */
+const MANAGED_COMMAND_VARIABLES=new Set(["user.display_name","args.text","random.dice","random.choice","channel.name","site.url","schedule.next","command.count","stream.game","stream.uptime","stream.uptime_human"]);
 export type ManagedDraftIssue=Readonly<{kind:"command"|"timer"|"flow"|"configuration";id?:string;reasons:readonly string[]}>;
 function commandReasons(command:ChatbotCommand):string[]{
  if(!command.enabled)return [];
  const reasons:string[]=[];
- if(command.availability!=="always")reasons.push("availability");
  if(command.pointsCost!==0)reasons.push("points_cost");
  if(command.actionRef!==null)reasons.push("special_action");
  if(command.replyMode!=="chat"&&command.replyMode!=="reply")reasons.push("reply_mode");
  if(command.template===null)reasons.push("missing_template");
- else if([...chatbotTemplateVariableNames(command.template)].some(name=>!MANAGED_LOCAL_VARIABLES.has(name)&&!/^args\[[0-9]\]$/u.test(name)))reasons.push("unsupported_variable");
+ else if([...chatbotTemplateVariableNames(command.template)].some(name=>!MANAGED_COMMAND_VARIABLES.has(name)&&!/^args\[[0-9]\]$/u.test(name)))reasons.push("unsupported_variable");
  return reasons;
 }
 export function managedCommandSupported(command:ChatbotCommand):boolean{return commandReasons(command).length===0;}
+export function managedCommandNeedsStream(command:ChatbotCommand):boolean{
+ const names=chatbotTemplateVariableNames(command.template);
+ return command.availability!=="always"||names.has("stream.game")||names.has("stream.uptime")||names.has("stream.uptime_human");
+}
 /** One shared policy for the read-only compatibility report and the write gate.
  * Return only draft item IDs and fixed reason codes, never response text, tokens
  * or provider payloads. Disabled draft features do not block activation. */
@@ -292,11 +295,14 @@ const exactReservation=`site_id=? AND channel_user_id=? AND message_id=? AND del
 const reservationValues=(r:ManagedCommandSendReservation)=>[r.siteId,r.channelUserId,r.messageId,r.deliveryId,r.attemptId,r.activationVersion,r.draftRevision,r.commandId,r.userId,r.nonce,r.reservedAtMs,r.leaseUntilMs] as const;
 /** Claim exactly once, immediately before dispatch. A crash after claim
  * leaves a terminally ambiguous receipt; no lease takeover/retry. */
-export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandActivation,r:ManagedCommandSendReservation,now=Date.now()):Promise<boolean>{
+export async function confirmManagedCommandSendCurrent(db:DB,a:ManagedCommandActivation,r:ManagedCommandSendReservation,now=Date.now(),stream?:ChatbotStreamContext):Promise<boolean>{
  if(!trusted.has(a)||reservations.get(r)!==a||!clock(now)||now<r.reservedAtMs||now>=r.leaseUntilMs)return false;
  try{
-  const result=await db.prepare("UPDATE twitch_managed_chatbot_command_receipts SET state='sending' WHERE "+exactReservation+" AND state='reserved' AND lease_until_ms>? AND "+exactActivation)
-   .bind(...reservationValues(r),now,...exactActivationValues(a,now)).run();
+  const command=a.config.commands.find(c=>c.id===r.commandId);
+  if(!command)return false;
+  const fence=managedCommandNeedsStream(command)?chatbotCommandStreamFinalFence(stream,command,a.registration.siteId,a.registration.channelUserId,now):{sql:"1",args:[]};
+  const result=await db.prepare("UPDATE twitch_managed_chatbot_command_receipts SET state='sending' WHERE "+exactReservation+" AND state='reserved' AND lease_until_ms>? AND "+exactActivation+" AND "+fence.sql)
+   .bind(...reservationValues(r),now,...exactActivationValues(a,now),...fence.args).run();
   return result.meta.changes===1;
  }catch{return false;}
 }
