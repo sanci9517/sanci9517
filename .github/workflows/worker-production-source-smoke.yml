@@ -46,13 +46,15 @@ jobs:
           git cat-file -e "$PUSH_BASE_SHA^{commit}"
           mapfile -t changed_public_sources < <(git diff --diff-filter=AM --name-only "$PUSH_BASE_SHA" "$GITHUB_SHA" -- public/)
           verify_public_shell=0
+          guarded_admin_assets=()
           for file in "${changed_public_sources[@]}"; do
             # This template is personalized with site-owned data, so verify its exact release asset keys instead.
             if [[ "$file" == "public/visual-page.html" ]]; then
               verify_public_shell=1
-            elif [[ "$file" =~ ^public/admin-(forms|home|integrations|schedule|chatbot)\.html$ ]]; then
+            elif [[ "$file" =~ ^public/admin-(forms|home|integrations|schedule|chatbot|community)\.html$ ]]; then
               # These backing assets are intentionally denied at their public paths; verify their authenticated route behavior separately.
-              printf 'Skipping unauthenticated hash fetch for auth-gated Admin HTML: %s\n' "$file"
+              guarded_admin_assets+=("$file")
+              printf 'Verify 410 for auth-gated Admin HTML: %s\n' "$file"
             else
               source_files+=("$file")
             fi
@@ -76,7 +78,9 @@ jobs:
                 if [[ "$file" == "public/editor-v2/index.html" ]]; then
                   relative_path="editor-v2/"
                 fi
-                if [[ "$file" == "public/_sanci-v3-pages/home.page" ]]; then
+                if [[ "$file" == "public/chatbot-overlay.html" ]]; then
+                  relative_path="overlay/chatbot"
+                elif [[ "$file" == "public/_sanci-v3-pages/home.page" ]]; then
                   # Backing edition assets are deliberately hidden. Match the bytes at their public routes.
                   relative_path=""
                 elif [[ "$file" == public/_sanci-v3-pages/*.page ]]; then
@@ -93,6 +97,13 @@ jobs:
                   fi
                 else
                   printf 'Attempt %s: cannot fetch live %s\n' "$attempt" "$file"
+                  matched=0
+                fi
+              done
+              for file in "${guarded_admin_assets[@]}"; do
+                protected_status="$(curl --connect-timeout 5 --max-time 10 -sS -H 'Cache-Control: no-cache' -o /dev/null -w '%{http_code}' "$WORKER_ORIGIN/${file#public/}?release=$GITHUB_SHA" 2>/dev/null || true)"
+                if [[ "$protected_status" != "410" ]]; then
+                  printf 'Attempt %s: protected backing asset %s returned %s, expected 410\n' "$attempt" "$file" "$protected_status"
                   matched=0
                 fi
               done

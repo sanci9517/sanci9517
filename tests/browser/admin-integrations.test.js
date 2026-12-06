@@ -950,9 +950,12 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.locator(".twitch-channel-roles").getByRole("button", { name: "Lista frissítése" }).click();
   await page.getByText("Moderator User", { exact: true }).waitFor();
   await page.getByLabel("Twitch felhasználóazonosító moderátorhoz").fill("7002");
+  const moderatorReadCount=await page.evaluate(()=>window.__channelRoleCalls.filter(call=>call.method==="GET"&&call.query.includes("kind=moderators")).length);
   await page.getByRole("button", { name: "Moderátor hozzáadása" }).click();
   await page.waitForFunction(() => window.__channelRoleCalls.some(call => call.method === "POST"));
+  await page.waitForFunction(count=>window.__channelRoleCalls.filter(call=>call.method==="GET"&&call.query.includes("kind=moderators")).length>count,moderatorReadCount);
   await page.getByText("Moderator User", { exact: true }).waitFor();
+  await page.waitForFunction(()=>{const list=document.querySelector(".channel-roles-list");return list?.querySelectorAll(".moderation-entry button:enabled").length===1;});
   assert.equal(dialogs.at(-1), "Biztosan hozzáadod a 7002 Twitch-felhasználót moderátornak? Ez a változás azonnal érvénybe lép a csatornán.");
   assert.deepEqual(await page.evaluate(() => window.__channelRoleCalls.find(call => call.method === "POST").body), { kind: "moderators", userId: "7002", confirmed: true });
   assert.equal(await page.locator(".channel-roles-list .moderation-entry button").count(), 1, "the broadcaster can remove a listed moderator with its manage scope");
@@ -964,9 +967,12 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByText("VIP User", { exact: true }).waitFor();
   assert.equal(await page.locator(".channel-roles-list img").count(), 0, "moderator and VIP names render as text rather than HTML");
   await page.getByLabel("Twitch felhasználóazonosító VIP-hez").fill("7003");
+  const vipReadCount=await page.evaluate(()=>window.__channelRoleCalls.filter(call=>call.method==="GET"&&call.query.includes("kind=vips")).length);
   await page.getByRole("button", { name: "VIP hozzáadása" }).click();
   await page.waitForFunction(() => window.__channelRoleCalls.filter(call => call.method === "POST").length === 2);
+  await page.waitForFunction(count=>window.__channelRoleCalls.filter(call=>call.method==="GET"&&call.query.includes("kind=vips")).length>count,vipReadCount);
   await page.getByText("VIP User", { exact: true }).waitFor();
+  await page.waitForFunction(()=>{const list=document.querySelector(".channel-roles-list");return list?.querySelectorAll(".moderation-entry button:enabled").length===1;});
   assert.deepEqual(await page.evaluate(() => window.__channelRoleCalls.filter(call => call.method === "POST")[1].body), { kind: "vips", userId: "7003", confirmed: true });
   assert.equal(await page.locator(".channel-roles-list .moderation-entry button").count(), 1, "VIP removal is shown only when the VIP manage scope is granted");
   await page.locator(".channel-roles-list .moderation-entry button").click();

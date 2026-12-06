@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261206092029-2d66306d",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-06T09:20:29.143Z",
+  "finished_at": "2026-12-06T09:42:11.903Z",
+  "wall_seconds": 1303,
+  "paused_seconds": 0,
+  "measured_seconds": 1303,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "INT-011: durable signed ingress, viewer reward commands, audited community, OBS alerts, diagnostics shipped; remaining function scope and actual Twitch/OBS acceptance OPEN",
+  "evidence": [
+    "docs/evidence/chatbot-completion-release-2026-12-06.json"
+  ],
+  "checks": "195 chatbot/community + 12 Chromium + real Worker D1 + 517 editor + 101 WEB013 + 88 forms + 274 integration tests; production 100% and changed assets exact; independent CI status recorded",
+  "started_revision": "29a1f49b19c953407adf57580fbcb72b6f5026a2",
+  "finished_revision": "7ccda0852a94241acacbc79536991a7f459d6728",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

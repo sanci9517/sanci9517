@@ -1,0 +1,699 @@
+{
+  "date": "2026-12-06",
+  "plan": "INT-011",
+  "status": "OPEN",
+  "runtimeCommit": "c869b5665a199b974f027b41be978d38aac8127d",
+  "tree": "809a3ef716cf5b3b29395473b6865f28a8e4b550",
+  "runtimeParent": "903ef904eb1202ba4c182cd478b019210044beea",
+  "cloudflare": {
+    "build": {
+      "id": "fdd30175-2d10-482a-a4c3-d7cc1e294481",
+      "status": "stopped",
+      "outcome": "success",
+      "stopped": "2026-12-06T09:38:35.497Z",
+      "commit": "c869b5665a199b974f027b41be978d38aac8127d"
+    },
+    "deployment": {
+      "id": "7cec2e85-c8d0-4831-b7d0-7adaf1f6b67d",
+      "versions": [
+        {
+          "version_id": "c7266041-a109-4e32-a446-ad077303e0db",
+          "percentage": 100
+        }
+      ],
+      "created": "2026-12-06T09:38:32.952508Z"
+    }
+  },
+  "productionReadback": [
+    {
+      "path": "/admin-chatbot-enhancements.js",
+      "status": 200,
+      "hash": "1d02b6e50b9b2b2a71ff055b8005a6db94c3c8207a586ba1b4190580fb76a93c",
+      "expected": "1d02b6e50b9b2b2a71ff055b8005a6db94c3c8207a586ba1b4190580fb76a93c",
+      "match": true
+    },
+    {
+      "path": "/admin-chatbot-flow.js",
+      "status": 200,
+      "hash": "040d9597acfeab6fe0433861c12552fc88bd9d6700c1acc1e19c14fa4e708dc0",
+      "expected": "040d9597acfeab6fe0433861c12552fc88bd9d6700c1acc1e19c14fa4e708dc0",
+      "match": true
+    },
+    {
+      "path": "/admin-chatbot-health.js",
+      "status": 200,
+      "hash": "784a469931e60c4a60852452a509e9352b3da4a06273ba8c461b4c15bc312f29",
+      "expected": "784a469931e60c4a60852452a509e9352b3da4a06273ba8c461b4c15bc312f29",
+      "match": true
+    },
+    {
+      "path": "/admin-chatbot.js",
+      "status": 200,
+      "hash": "330e5dcdecf0a54b6e8d94193ddce0a3570ca7292e195cd60693ebb7b0463c26",
+      "expected": "330e5dcdecf0a54b6e8d94193ddce0a3570ca7292e195cd60693ebb7b0463c26",
+      "match": true
+    },
+    {
+      "path": "/assets/admin-community.js",
+      "status": 200,
+      "hash": "1d8e9a0bbc779029108f7f2d35551889f9b84c9ae0f48ec8be91184d0207ee70",
+      "expected": "1d8e9a0bbc779029108f7f2d35551889f9b84c9ae0f48ec8be91184d0207ee70",
+      "match": true
+    },
+    {
+      "path": "/assets/sanci-v3/community-participation.js",
+      "status": 200,
+      "hash": "f4819fe034d4eb93826b57f7e9924de64cce35f5643c71223a15b0c64c4fb32b",
+      "expected": "f4819fe034d4eb93826b57f7e9924de64cce35f5643c71223a15b0c64c4fb32b",
+      "match": true
+    },
+    {
+      "path": "/chatbot-overlay.css",
+      "status": 200,
+      "hash": "a8b41b4ff2fc56814e77747799f9a0c49c64aec1c639a2f5e79ffcb84350ec0a",
+      "expected": "a8b41b4ff2fc56814e77747799f9a0c49c64aec1c639a2f5e79ffcb84350ec0a",
+      "match": true
+    },
+    {
+      "path": "/chatbot-overlay.js",
+      "status": 200,
+      "hash": "f00b870212985661e1354614469d7b84a803a8898775decbcb8037564fa35493",
+      "expected": "f00b870212985661e1354614469d7b84a803a8898775decbcb8037564fa35493",
+      "match": true
+    },
+    {
+      "path": "/api/health",
+      "status": 200,
+      "body": "{\"ok\":true,\"service\":\"sanci9517-streamer-brand\",\"version\":\"2.0.0\",\"server\":\"cloudflare-worker\"}"
+    },
+    {
+      "path": "/admin/chatbot",
+      "status": 302
+    },
+    {
+      "path": "/admin-chatbot.html",
+      "status": 410
+    },
+    {
+      "path": "/api/admin/chatbot/health",
+      "status": 401,
+      "body": "{\"ok\":false,\"error\":{\"code\":\"UNAUTHORIZED\",\"message\":\"Authentication required\"}}"
+    },
+    {
+      "path": "/admin/community",
+      "status": 302
+    },
+    {
+      "path": "/admin-community.html",
+      "status": 410
+    },
+    {
+      "path": "/api/public/community-participation?kind=game",
+      "status": 200,
+      "body": "{\"ok\":true,\"data\":null}"
+    },
+    {
+      "path": "/api/public/community-participation?kind=giveaway",
+      "status": 200,
+      "body": "{\"ok\":true,\"data\":null}"
+    },
+    {
+      "path": "/jatekter/",
+      "status": 200,
+      "newScript": true
+    },
+    {
+      "path": "/nyeremenyjatek/",
+      "status": 200,
+      "newScript": true
+    },
+    {
+      "path": "/overlay/chatbot",
+      "status": 200
+    }
+  ],
+  "correctedSmoke": {
+    "status": "PASS local read-only equivalent",
+    "checks": 62,
+    "passed": 62,
+    "results": [
+      {
+        "file": "public/_sanci-v3-pages/jatekter.page",
+        "path": "jatekter/",
+        "status": "200",
+        "expected": "8d60f4429e963dd80b16d4c29ce865f8cb2f0ec1ab70e353b4e0b49263027b67",
+        "actual": "8d60f4429e963dd80b16d4c29ce865f8cb2f0ec1ab70e353b4e0b49263027b67",
+        "pass_": true
+      },
+      {
+        "file": "public/_sanci-v3-pages/nyeremenyjatek.page",
+        "path": "nyeremenyjatek/",
+        "status": "200",
+        "expected": "2672eca73edeae5ccae5029d316a5c2588e248ada9d42f8543b183bc579e0bc5",
+        "actual": "2672eca73edeae5ccae5029d316a5c2588e248ada9d42f8543b183bc579e0bc5",
+        "pass_": true
+      },
+      {
+        "file": "public/admin-chatbot-enhancements.js",
+        "path": "admin-chatbot-enhancements.js",
+        "status": "200",
+        "expected": "1d02b6e50b9b2b2a71ff055b8005a6db94c3c8207a586ba1b4190580fb76a93c",
+        "actual": "1d02b6e50b9b2b2a71ff055b8005a6db94c3c8207a586ba1b4190580fb76a93c",
+        "pass_": true
+      },
+      {
+        "file": "public/admin-chatbot-flow.js",
+        "path": "admin-chatbot-flow.js",
+        "status": "200",
+        "expected": "040d9597acfeab6fe0433861c12552fc88bd9d6700c1acc1e19c14fa4e708dc0",
+        "actual": "040d9597acfeab6fe0433861c12552fc88bd9d6700c1acc1e19c14fa4e708dc0",
+        "pass_": true
+      },
+      {
+        "file": "public/admin-chatbot-health.js",
+        "path": "admin-chatbot-health.js",
+        "status": "200",
+        "expected": "784a469931e60c4a60852452a509e9352b3da4a06273ba8c461b4c15bc312f29",
+        "actual": "784a469931e60c4a60852452a509e9352b3da4a06273ba8c461b4c15bc312f29",
+        "pass_": true
+      },
+      {
+        "file": "public/admin-chatbot.html",
+        "path": "admin-chatbot.html",
+        "status": "410",
+        "expected": null,
+        "actual": null,
+        "pass_": true
+      },
+      {
+        "file": "public/admin-chatbot.js",
+        "path": "admin-chatbot.js",
+        "status": "200",
+        "expected": "330e5dcdecf0a54b6e8d94193ddce0a3570ca7292e195cd60693ebb7b0463c26",
+        "actual": "330e5dcdecf0a54b6e8d94193ddce0a3570ca7292e195cd60693ebb7b0463c26",
+        "pass_": true
+      },
+      {
+        "file": "public/admin-community.html",
+        "path": "admin-community.html",
+        "status": "410",
+        "expected": null,
+        "actual": null,
+        "pass_": true
+      },
+      {
+        "file": "public/assets/admin-community.js",
+        "path": "assets/admin-community.js",
+        "status": "200",
+        "expected": "1d8e9a0bbc779029108f7f2d35551889f9b84c9ae0f48ec8be91184d0207ee70",
+        "actual": "1d8e9a0bbc779029108f7f2d35551889f9b84c9ae0f48ec8be91184d0207ee70",
+        "pass_": true
+      },
+      {
+        "file": "public/assets/admin-forms.js",
+        "path": "assets/admin-forms.js",
+        "status": "200",
+        "expected": "61ef1bda0e71aa70d0475fb8610a1a3eddbcc38987ae4063fc9c95e154faa598",
+        "actual": "61ef1bda0e71aa70d0475fb8610a1a3eddbcc38987ae4063fc9c95e154faa598",
+        "pass_": true
+      },
+      {
+        "file": "public/assets/page-renderer.js",
+        "path": "assets/page-renderer.js",
+        "status": "200",
+        "expected": "57ee089bd4cc1e7504ff768d622e1fd05508a868990517c9131f4c4d9433f4e2",
+        "actual": "57ee089bd4cc1e7504ff768d622e1fd05508a868990517c9131f4c4d9433f4e2",
+        "pass_": true
+      },
+      {
+        "file": "public/assets/sanci-v3/community-participation.js",
+        "path": "assets/sanci-v3/community-participation.js",
+        "status": "200",
+        "expected": "f4819fe034d4eb93826b57f7e9924de64cce35f5643c71223a15b0c64c4fb32b",
+        "actual": "f4819fe034d4eb93826b57f7e9924de64cce35f5643c71223a15b0c64c4fb32b",
+        "pass_": true
+      },
+      {
+        "file": "public/chatbot-overlay.css",
+        "path": "chatbot-overlay.css",
+        "status": "200",
+        "expected": "a8b41b4ff2fc56814e77747799f9a0c49c64aec1c639a2f5e79ffcb84350ec0a",
+        "actual": "a8b41b4ff2fc56814e77747799f9a0c49c64aec1c639a2f5e79ffcb84350ec0a",
+        "pass_": true
+      },
+      {
+        "file": "public/chatbot-overlay.html",
+        "path": "overlay/chatbot",
+        "status": "200",
+        "expected": "63008ccbbecd1c7cbec79ba931f4ac27a269400e8bbd80b3a963c3d8ac53eef3",
+        "actual": "63008ccbbecd1c7cbec79ba931f4ac27a269400e8bbd80b3a963c3d8ac53eef3",
+        "pass_": true
+      },
+      {
+        "file": "public/chatbot-overlay.js",
+        "path": "chatbot-overlay.js",
+        "status": "200",
+        "expected": "f00b870212985661e1354614469d7b84a803a8898775decbcb8037564fa35493",
+        "actual": "f00b870212985661e1354614469d7b84a803a8898775decbcb8037564fa35493",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/app.js",
+        "path": "editor-v2/app.js",
+        "status": "200",
+        "expected": "a41a76d988230ef9d530d1ac702aad7d7e859b529049e6b8163e611ee1c45739",
+        "actual": "a41a76d988230ef9d530d1ac702aad7d7e859b529049e6b8163e611ee1c45739",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/command-palette.css",
+        "path": "editor-v2/command-palette.css",
+        "status": "200",
+        "expected": "62286dbc220113b58edcc703c3b50f8d244ed113fb5cdc87ce26ca811706dcfc",
+        "actual": "62286dbc220113b58edcc703c3b50f8d244ed113fb5cdc87ce26ca811706dcfc",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/authored-content.js",
+        "path": "editor-v2/core/authored-content.js",
+        "status": "200",
+        "expected": "5492067121dfef69ff1b3b378086bf5a9d3b8a17a4a6c8b2a6153834f21edfef",
+        "actual": "5492067121dfef69ff1b3b378086bf5a9d3b8a17a4a6c8b2a6153834f21edfef",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/canvas-engine.js",
+        "path": "editor-v2/core/canvas-engine.js",
+        "status": "200",
+        "expected": "c3a8042883dd8512fc44618341f23ce8b3ddbf83981b00bea85fd171f56c2b20",
+        "actual": "c3a8042883dd8512fc44618341f23ce8b3ddbf83981b00bea85fd171f56c2b20",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/capability-matrix.js",
+        "path": "editor-v2/core/capability-matrix.js",
+        "status": "200",
+        "expected": "2085b4cc71f4a320e348f9e50fc20648c159d571d246b08067655671f3645513",
+        "actual": "2085b4cc71f4a320e348f9e50fc20648c159d571d246b08067655671f3645513",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/commands.js",
+        "path": "editor-v2/core/commands.js",
+        "status": "200",
+        "expected": "b8ba198d0ab29f845431f029a8342880325c9cf1eae69f8efc812e4eeb4987ac",
+        "actual": "b8ba198d0ab29f845431f029a8342880325c9cf1eae69f8efc812e4eeb4987ac",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/content-profiles.js",
+        "path": "editor-v2/core/content-profiles.js",
+        "status": "200",
+        "expected": "80624b93ed0ef5b4300eef47ec88bf2f2c27f59fcc1d131fc7957e635c09374f",
+        "actual": "80624b93ed0ef5b4300eef47ec88bf2f2c27f59fcc1d131fc7957e635c09374f",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/design-system/template-catalog.js",
+        "path": "editor-v2/core/design-system/template-catalog.js",
+        "status": "200",
+        "expected": "3caf1c13ced80528ab138b43a6e3f3e768a947373d1f0f81f1e7f5b784a571f7",
+        "actual": "3caf1c13ced80528ab138b43a6e3f3e768a947373d1f0f81f1e7f5b784a571f7",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/editor-templates.js",
+        "path": "editor-v2/core/editor-templates.js",
+        "status": "200",
+        "expected": "6ba97554d7033d82746e35af98b42a0ba2c3c37957955f37a0e68466dca1beee",
+        "actual": "6ba97554d7033d82746e35af98b42a0ba2c3c37957955f37a0e68466dca1beee",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/element-content.js",
+        "path": "editor-v2/core/element-content.js",
+        "status": "200",
+        "expected": "4f493452ab9c11211cbb3569d69ebd1668cf61380cd2dbcf4075ebfc3e0abbcd",
+        "actual": "4f493452ab9c11211cbb3569d69ebd1668cf61380cd2dbcf4075ebfc3e0abbcd",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/inspector-style-contract.js",
+        "path": "editor-v2/core/inspector-style-contract.js",
+        "status": "200",
+        "expected": "da7b29ac7b36091a8b21571854fc87952f543a099b263501f697ffb27c6d8fc8",
+        "actual": "da7b29ac7b36091a8b21571854fc87952f543a099b263501f697ffb27c6d8fc8",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/legacy-media-source.js",
+        "path": "editor-v2/core/legacy-media-source.js",
+        "status": "200",
+        "expected": "e997d8793905c000ed425a712d1b0cc1b9bf705a7fae6f88280fe54dff7e87da",
+        "actual": "e997d8793905c000ed425a712d1b0cc1b9bf705a7fae6f88280fe54dff7e87da",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/motion-style.js",
+        "path": "editor-v2/core/motion-style.js",
+        "status": "200",
+        "expected": "b882a922471be40504163d42bf40ea24f381c2bbb2d3bec2b8d305a07f05fc76",
+        "actual": "b882a922471be40504163d42bf40ea24f381c2bbb2d3bec2b8d305a07f05fc76",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/node-clipboard.js",
+        "path": "editor-v2/core/node-clipboard.js",
+        "status": "200",
+        "expected": "c7dcc5656668c9c0d27fe9b08e3b964be8aa989880ef0a84b819ae441ebe29bc",
+        "actual": "c7dcc5656668c9c0d27fe9b08e3b964be8aa989880ef0a84b819ae441ebe29bc",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/page-interactions.js",
+        "path": "editor-v2/core/page-interactions.js",
+        "status": "200",
+        "expected": "2f1149fe67a522435308344d9e2c385bb719aa9d202f8788fbf9c50f63e20a8d",
+        "actual": "2f1149fe67a522435308344d9e2c385bb719aa9d202f8788fbf9c50f63e20a8d",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/property-registry.js",
+        "path": "editor-v2/core/property-registry.js",
+        "status": "200",
+        "expected": "cbd7a2ad2cdf91a5c1c9dba9f60daae95140d62f2467a03024a9e36e1429eb97",
+        "actual": "cbd7a2ad2cdf91a5c1c9dba9f60daae95140d62f2467a03024a9e36e1429eb97",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/property-values.js",
+        "path": "editor-v2/core/property-values.js",
+        "status": "200",
+        "expected": "9060dba14b11da679eb73772f232896dc9822befe0c8c7ca44c791944e4c5a48",
+        "actual": "9060dba14b11da679eb73772f232896dc9822befe0c8c7ca44c791944e4c5a48",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/richtext-engine.js",
+        "path": "editor-v2/core/richtext-engine.js",
+        "status": "200",
+        "expected": "c5ebf3c234fa45619e40c1ba8e32de2da9b25443326bcb5b4e2ef82509d2998c",
+        "actual": "c5ebf3c234fa45619e40c1ba8e32de2da9b25443326bcb5b4e2ef82509d2998c",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/richtext-import.js",
+        "path": "editor-v2/core/richtext-import.js",
+        "status": "200",
+        "expected": "ee06f18cba8e3f38d4250cc2335ce0a77e58c00ae8198aa939f13af2ce869909",
+        "actual": "ee06f18cba8e3f38d4250cc2335ce0a77e58c00ae8198aa939f13af2ce869909",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/richtext-paste.js",
+        "path": "editor-v2/core/richtext-paste.js",
+        "status": "200",
+        "expected": "9d8670524a73cc61239cc92011eb775c3f822412af59c97f5d006a8111673a8c",
+        "actual": "9d8670524a73cc61239cc92011eb775c3f822412af59c97f5d006a8111673a8c",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/schema.js",
+        "path": "editor-v2/core/schema.js",
+        "status": "200",
+        "expected": "d7d4b9a4bdf1d42efa6cfebd5e653e6b3972a873a5636c5f224e6d94d914423a",
+        "actual": "d7d4b9a4bdf1d42efa6cfebd5e653e6b3972a873a5636c5f224e6d94d914423a",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/state-styles.js",
+        "path": "editor-v2/core/state-styles.js",
+        "status": "200",
+        "expected": "5c36965730e229f91a72483ca2fe067d750647f97daccb66c4f17e20182e27ae",
+        "actual": "5c36965730e229f91a72483ca2fe067d750647f97daccb66c4f17e20182e27ae",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/state.js",
+        "path": "editor-v2/core/state.js",
+        "status": "200",
+        "expected": "c1f0b14621ec84558712654fe109f0f25c404ea9df6c299b577cb9aedd11718e",
+        "actual": "c1f0b14621ec84558712654fe109f0f25c404ea9df6c299b577cb9aedd11718e",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/validation.js",
+        "path": "editor-v2/core/validation.js",
+        "status": "200",
+        "expected": "599fdd350c802535efbe1b2fd0986b78ab5788dd9ec4981afdc6dfd455434431",
+        "actual": "599fdd350c802535efbe1b2fd0986b78ab5788dd9ec4981afdc6dfd455434431",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/core/visibility.js",
+        "path": "editor-v2/core/visibility.js",
+        "status": "200",
+        "expected": "29738baaa5af08b6364209ca03d955dffdcf8f6df773ef32d9e7efffe1436e7d",
+        "actual": "29738baaa5af08b6364209ca03d955dffdcf8f6df773ef32d9e7efffe1436e7d",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/diagnostics.js",
+        "path": "editor-v2/diagnostics.js",
+        "status": "200",
+        "expected": "1acc11bcd0e3286c5b81527a9b6f71f1eb9b7c356eb4ad0546b53c3578ce2539",
+        "actual": "1acc11bcd0e3286c5b81527a9b6f71f1eb9b7c356eb4ad0546b53c3578ce2539",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/editor-motion.css",
+        "path": "editor-v2/editor-motion.css",
+        "status": "200",
+        "expected": "2627b978db8ffb784e8c4f7ca4e716c1f03a895f4bf004db3ea69e9e744d285a",
+        "actual": "2627b978db8ffb784e8c4f7ca4e716c1f03a895f4bf004db3ea69e9e744d285a",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/editor-refresh.css",
+        "path": "editor-v2/editor-refresh.css",
+        "status": "200",
+        "expected": "3df8afd80cf4757ca361b56256cb9a42f667b25c0bb9dacbcd6cd3fb8638925c",
+        "actual": "3df8afd80cf4757ca361b56256cb9a42f667b25c0bb9dacbcd6cd3fb8638925c",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/editor-templates.css",
+        "path": "editor-v2/editor-templates.css",
+        "status": "200",
+        "expected": "9d424f65b5e74714fe69934af56ef388a47984f387bb4ef0b66030503a7a7a85",
+        "actual": "9d424f65b5e74714fe69934af56ef388a47984f387bb4ef0b66030503a7a7a85",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/index.html",
+        "path": "editor-v2/",
+        "status": "200",
+        "expected": "6abe2b20659e2f89db6a6cec2a0a19756b1f25f68cb6c3060bb5f72074d6b1d9",
+        "actual": "6abe2b20659e2f89db6a6cec2a0a19756b1f25f68cb6c3060bb5f72074d6b1d9",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/tests/capability-contract.test.js",
+        "path": "editor-v2/tests/capability-contract.test.js",
+        "status": "200",
+        "expected": "b35ecb329c091f014420942c7916b4488da325285220a0ac8d62f912062bc5b5",
+        "actual": "b35ecb329c091f014420942c7916b4488da325285220a0ac8d62f912062bc5b5",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/tests/core.test.js",
+        "path": "editor-v2/tests/core.test.js",
+        "status": "200",
+        "expected": "643597883a97cb46aab5e5b6e6f465a33092e8f3bb202019ff46720311fd0768",
+        "actual": "643597883a97cb46aab5e5b6e6f465a33092e8f3bb202019ff46720311fd0768",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/tests/element-content.test.js",
+        "path": "editor-v2/tests/element-content.test.js",
+        "status": "200",
+        "expected": "33c9f4e8b4edefb1f639e207f1b82ababc88073b94f16d822cc4b3416365992f",
+        "actual": "33c9f4e8b4edefb1f639e207f1b82ababc88073b94f16d822cc4b3416365992f",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/tests/inspector-richtext.test.js",
+        "path": "editor-v2/tests/inspector-richtext.test.js",
+        "status": "200",
+        "expected": "78b22cf4c660bde84818e2ae87db64bc5212e92b40f6151f2858ce1a0b11b652",
+        "actual": "78b22cf4c660bde84818e2ae87db64bc5212e92b40f6151f2858ce1a0b11b652",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/ui/accessibility-fields.js",
+        "path": "editor-v2/ui/accessibility-fields.js",
+        "status": "200",
+        "expected": "2a4f00a1444fdd40281b7295084bb5c2fb06ab33828cdb56138915f5f8d111a2",
+        "actual": "2a4f00a1444fdd40281b7295084bb5c2fb06ab33828cdb56138915f5f8d111a2",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/ui/action-catalog.js",
+        "path": "editor-v2/ui/action-catalog.js",
+        "status": "200",
+        "expected": "da66b8690dbc484f6ef19a0f6a3add75c1abf1df88c65ec8e3f89be9805ee9ee",
+        "actual": "da66b8690dbc484f6ef19a0f6a3add75c1abf1df88c65ec8e3f89be9805ee9ee",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/ui/action-icons.js",
+        "path": "editor-v2/ui/action-icons.js",
+        "status": "200",
+        "expected": "ed21a665a7375dd1cef84b90462b5b35dee510f9b5a187bb31365b67f43d515d",
+        "actual": "ed21a665a7375dd1cef84b90462b5b35dee510f9b5a187bb31365b67f43d515d",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/ui/canvas-pan.js",
+        "path": "editor-v2/ui/canvas-pan.js",
+        "status": "200",
+        "expected": "a65e44dac3e5e569f1908de0c229a1d4088b7f396bcc1ea88a78f9b8f6e39916",
+        "actual": "a65e44dac3e5e569f1908de0c229a1d4088b7f396bcc1ea88a78f9b8f6e39916",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/ui/command-palette.js",
+        "path": "editor-v2/ui/command-palette.js",
+        "status": "200",
+        "expected": "61ce74a905af9b29af9aadf66f4d8caaeec05020bb30d049f02d72f4e0ff2e67",
+        "actual": "61ce74a905af9b29af9aadf66f4d8caaeec05020bb30d049f02d72f4e0ff2e67",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/ui/element-content-controls.js",
+        "path": "editor-v2/ui/element-content-controls.js",
+        "status": "200",
+        "expected": "13636c0d8946bc86a6f71f7f7bdc17f214ea8c4cddb779b253d45d470e086777",
+        "actual": "13636c0d8946bc86a6f71f7f7bdc17f214ea8c4cddb779b253d45d470e086777",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/ui/forms-inspector.js",
+        "path": "editor-v2/ui/forms-inspector.js",
+        "status": "200",
+        "expected": "272101e3acb65a5816e0215e4b4e29589d3e8dfae9ef207fbfc1fb59b1a69acd",
+        "actual": "272101e3acb65a5816e0215e4b4e29589d3e8dfae9ef207fbfc1fb59b1a69acd",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/ui/geometry-presets.js",
+        "path": "editor-v2/ui/geometry-presets.js",
+        "status": "200",
+        "expected": "5e8079a96a9a7aea35a43835bdf8945f14fe922c79f7132c10a3cbbf242061ad",
+        "actual": "5e8079a96a9a7aea35a43835bdf8945f14fe922c79f7132c10a3cbbf242061ad",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/ui/legacy-media-inspector.js",
+        "path": "editor-v2/ui/legacy-media-inspector.js",
+        "status": "200",
+        "expected": "ef2fe8f8dff0d82e3cca3f11509f8bfba938994cd063d771daa8b7b5925dfe8e",
+        "actual": "ef2fe8f8dff0d82e3cca3f11509f8bfba938994cd063d771daa8b7b5925dfe8e",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/ui/page-interaction-controls.js",
+        "path": "editor-v2/ui/page-interaction-controls.js",
+        "status": "200",
+        "expected": "647876ef28da8727855f8729c11d95ac0acf6cc89d4cb2d9d0c9c6ee725323e8",
+        "actual": "647876ef28da8727855f8729c11d95ac0acf6cc89d4cb2d9d0c9c6ee725323e8",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/ui/shell.js",
+        "path": "editor-v2/ui/shell.js",
+        "status": "200",
+        "expected": "2532743daa5ab7d526aae3db5cbe43b6765ae3bc94f2ace67f609da8d0945bad",
+        "actual": "2532743daa5ab7d526aae3db5cbe43b6765ae3bc94f2ace67f609da8d0945bad",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/ui/structured-inspector.js",
+        "path": "editor-v2/ui/structured-inspector.js",
+        "status": "200",
+        "expected": "100d757cd3050f48dcd2e299ce373a9158d1b09becd6feba7044f0bfb80e6249",
+        "actual": "100d757cd3050f48dcd2e299ce373a9158d1b09becd6feba7044f0bfb80e6249",
+        "pass_": true
+      },
+      {
+        "file": "public/editor-v2/ui/workspace-appearance.js",
+        "path": "editor-v2/ui/workspace-appearance.js",
+        "status": "200",
+        "expected": "3935b8e7735a8a8b736219ad7b287076ab8f935008e972be9f47f3339bbc09e0",
+        "actual": "3935b8e7735a8a8b736219ad7b287076ab8f935008e972be9f47f3339bbc09e0",
+        "pass_": true
+      }
+    ]
+  },
+  "ci": [
+    {
+      "id": 47634154776,
+      "name": "Production Worker source smoke",
+      "status": "in_progress",
+      "conclusion": null
+    },
+    {
+      "id": 47634154869,
+      "name": "Canonical Plan Active Point Audit",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 47634154769,
+      "name": "Canonical Creator Platform Plan",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 47634154878,
+      "name": "Twitch Integration Check",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 47634154820,
+      "name": "F0 baseline checks",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "id": 47634154833,
+      "name": "Editor Core Test",
+      "status": "in_progress",
+      "conclusion": null
+    }
+  ],
+  "ciCaveat": "Original Editor Core CI failed on pre-existing moderator-list post-write refresh race, required exact-SHA failed job retry requested once; corrected test passed twice locally. Original production source smoke still running at snapshot and does not handle newly auth-gated admin-community.html as 410, corrected workflow and 7 local contract tests pass, independent direct equivalent smoke 62/62. Do not equate local with remote CI pass; test/evidence-only follow-up deliberately no Worker deployment.",
+  "productionActivity": {
+    "activity": [
+      {
+        "configs": 0,
+        "bots": 0,
+        "subscriptions": 0,
+        "inbox": 0,
+        "outbox": 0,
+        "rounds": 0,
+        "draws": 0,
+        "overlays": 0
+      }
+    ],
+    "ledger": [
+      {
+        "count": 48
+      }
+    ]
+  },
+  "operationalLimits": "No actual bot connected, no live subscription/round/draw/overlay token, no actual provider send or TTS voice canary. Twitch consent and physical OBS validation remain outstanding.",
+  "remaining": "Further chatbot guide features remain OPEN: timer command/action references, more graph triggers/actions, native reward event mapping, community chat responses/games, privacy export/deletion, overlay community state and broader account-dependent Helix coverage. Only then complete original unified admin redesign.",
+  "cost": "No new paid service; schema applied under observed free quota; exact-SHA standard public GitHub CI only."
+}
