@@ -11,7 +11,7 @@ const manual = JSON.parse(readFileSync(new URL("../scripts/d1/manual-migrations.
 
 test("0042 EventSub schema remains exact-hash-pinned, additive and applied manually only", () => {
   const expected = { name: "0042_twitch_eventsub_delivery_log.sql", path: "scripts/pending/0042_twitch_eventsub_delivery_log.sql", sha256: createHash("sha256").update(migration).digest("hex") };
-  assert.deepEqual(candidates, []);
+  assert.equal(candidates.some(e=>e.name===expected.name),false,"applied 0042 is excluded from the review-only ledger");
   assert.deepEqual(manual.find(e=>e.name===expected.name), expected, "the exact hash-pinned manual migration is recorded after the production D1 apply");
   assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(expected.name), false);
   assert.doesNotMatch(migration, /\b(?:DROP\s+(?:TABLE|TRIGGER|INDEX)|DELETE\s+FROM|INSERT\s+INTO|UPDATE\s+[a-z_]+\s+SET|ALTER\s+TABLE)\b/i);

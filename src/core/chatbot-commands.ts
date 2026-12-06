@@ -83,7 +83,7 @@ export type ChatbotCommandEvent = {
 
 type ProvidedVariableName =
   | "channel.name" | "stream.game" | "stream.uptime" | "site.url"
-  | "command.count" | "schedule.next" | "random.choice";
+  | "command.count" | "schedule.next" | "random.choice" | "random.dice";
 export type ChatbotTemplateVariables = Partial<Record<ProvidedVariableName, string | number>>;
 
 export type ChatbotDecisionContext = {
@@ -121,7 +121,7 @@ const ROLES = new Set<ChatbotRole>(["viewer", "owner", "moderator", "subscriber"
 const BADGE_ROLES = new Set<ChatbotRole>(["moderator", "subscriber", "vip", "founder"]);
 const KNOWN_VARIABLES = new Set([
   "user.display_name", "channel.name", "args.text", "stream.game", "stream.uptime", "stream.uptime_human",
-  "site.url", "points.balance", "command.count", "schedule.next", "random.choice"
+  "site.url", "points.balance", "command.count", "schedule.next", "random.choice", "random.dice"
 ]);
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -208,6 +208,29 @@ export function chatbotTemplateVariableNames(template: string | null): ReadonlyS
   return new Set(parts?.flatMap(part => "variable" in part ? [part.variable] : []) ?? []);
 }
 
+/** Viewer-supplied choice list, not executable expression syntax. Reject
+ * empty, duplicate, overlong and unsafe choices rather than silently biasing
+ * the sample. The runtime samples only once and reuses the result per intent. */
+export function chatbotChoiceOptions(argsText:unknown):readonly string[]|null {
+  if(typeof argsText!=="string"||safeText(argsText,1,MAX_MESSAGE_CODEPOINTS)===null)return null;
+  const items=argsText.split("|").map(s=>s.trim().normalize("NFC"));
+  if(items.length<2||items.length>10||items.some(s=>safeText(s,1,120)===null||s.startsWith("/")))return null;
+  if(new Set(items.map(s=>s.toLowerCase())).size!==items.length)return null;
+  return Object.freeze(items);
+}
+export function sampleChatbotEntertainmentVariables(parsed:ChatbotParsedCommand,names:ReadonlySet<string>,randomWord:()=>number=()=>crypto.getRandomValues(new Uint32Array(1))[0]):ChatbotTemplateVariables {
+  const values:ChatbotTemplateVariables={};
+  // Rejection sampling avoids modulo bias, bounded even if RNG is broken.
+  function sample(size:number):number|undefined {
+    const limit=2**32-(2**32%size);
+    for(let i=0;i<16;i++){const n=randomWord();if(!Number.isSafeInteger(n)||n<0||n>=2**32)return;if(n<limit)return n%size;}
+  }
+  try{
+    if(names.has("random.choice")){const options=chatbotChoiceOptions(parsed.argsText);if(options){const i=sample(options.length);if(i!==undefined)values["random.choice"]=options[i];}}
+    if(names.has("random.dice")){const i=sample(6);if(i!==undefined)values["random.dice"]=i+1;}
+  }catch{return {};}
+  return values;
+}
 /** A deterministic, explicitly synthetic preview. Never pass these examples to live commands. */
 export function simulationChatbotVariables(liveStatus: ChatbotDecisionContext["liveStatus"]): ChatbotTemplateVariables {
   return { "channel.name": "TesztCsatorna", "site.url": "https://example.test/", "command.count": 3, "schedule.next": "2030. 01. 05. 18:00 (Budapest) · Tesztadás",
@@ -381,6 +404,7 @@ function templateValue(name: string, event: ChatbotCommandEvent, parsed: Chatbot
     return [hours?hours+" óra":"",minutes?minutes+" perc":"",seconds||!hours&&!minutes?seconds+" mp":""].filter(Boolean).join(" ");
   }
   const value = variables && Object.hasOwn(variables, name) ? variables[name as ProvidedVariableName] : undefined;
+  if (name === "random.dice") return intInRange(value,1,6) ? String(value) : null;
   if (name === "command.count" || name === "stream.uptime") {
     return intInRange(value, 0, Number.MAX_SAFE_INTEGER) ? String(value) : null;
   }

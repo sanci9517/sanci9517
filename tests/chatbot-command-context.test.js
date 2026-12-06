@@ -107,3 +107,14 @@ test('next scheduled Twitch stream is site-scoped, time-zone aware and rechecked
  f.db.exec("UPDATE schedule_items SET status='cancelled' WHERE id='later'");
  assert.match(evaluate(c,await read(f,c)).intent.message,/Nincs meghirdetett/);
 });
+test('live entertainment uses parsed command, verified event and no provider or DB reads',async t=>{
+ const f=fixture(t),c=config('{{random.choice}} {{random.dice}}'),text='!hello pizza | burger';
+ const parsed={trigger:'hello',args:['pizza','|','burger'],argsText:'pizza | burger'};
+ const event={...evt,text};
+ const noRead=()=>assert.fail('entertainment needs no provider read');
+ const before=f.statements(),ctx=await readChatbotCommandContext(f.env,event,sub,c.commands[0],1,{parsed,read:noRead,now:()=>fixed});
+ const out=evaluateChatbotCommand(c,event,{nowMs:fixed,remainingMessageBudget:1,...ctx});
+ assert.match(out.intent.message,/^(pizza|burger) [1-6]$/);assert.equal(await ctx.stillValid(),true);assert.equal(f.statements(),before);
+ const rejected=await readChatbotCommandContext(f.env,{...event,verified:false},sub,c.commands[0],1,{parsed,read:noRead,now:()=>fixed});
+ assert.deepEqual(rejected.variables,{});
+});

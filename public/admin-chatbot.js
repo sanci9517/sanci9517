@@ -267,7 +267,9 @@ load();
   ["uptime","Adás hossza","Az adás hossza: {{stream.uptime_human}}.","Adás","live"],
   ["web","Weboldal","További információ: {{site.url}}","Csatorna"],
   ["csatorna","Csatorna neve","Üdv a(z) {{channel.name}} csatornán!","Csatorna"],
-  ["menetrend","Következő tervezett adás","Következő tervezett adás: {{schedule.next}}","Adás"]
+  ["menetrend","Következő tervezett adás","Következő tervezett adás: {{schedule.next}}","Adás"],
+  ["valassz","Véletlen választás","A választásom: {{random.choice}}","Játékok"],
+  ["kocka","Dobókocka","A dobás eredménye: {{random.dice}}","Játékok"]
  ];
  const validatedDraft=()=>{const d=getDraft();if(!d||!Array.isArray(d.commands)||typeof d.prefix!=="string"||! /^[!?.#$%&*+:-]$/.test(d.prefix)||d.commands.some(c=>!c||typeof c.trigger!=="string"||(c.aliases!==undefined&&(!Array.isArray(c.aliases)||c.aliases.some(a=>typeof a!=="string")))))throw Error("Érvénytelen piszkozat.");return d;};
  const occupied=d=>new Set(d.commands.flatMap(c=>[c.trigger,...(c.aliases||[])].map(x=>{x=x.trim().toLowerCase();return x.startsWith(d.prefix)?x.slice(d.prefix.length):x;})));
@@ -275,7 +277,8 @@ load();
  const kits=[
   ["community","Közösségi alapcsomag","Üdvözlés és szabályok minden adásállapotban.",["szia","szabaly","csatorna"]],
   ["live","Élő adás csomag","Adásinformációk, menetrend, valamint a csatorna bemutatása.",["jatek","uptime","csatorna","menetrend"]],
-  ["complete","Teljes kezdőcsomag","Mind a hét alapvető közösségi, adás- és csatornaparancs.",presets.map(p=>p[0])]
+  ["games","Nézői mini-játékok","Véletlen választás és hatoldalú dobókocka.",["valassz","kocka"]],
+  ["complete","Teljes kezdőcsomag","Mind a kilenc alapvető közösségi, adás-, játék- és csatornaparancs.",presets.map(p=>p[0])]
  ];
  const kit=make("section","","setup-kit");kit.append(make("h3","Gyors beállítás · parancscsomagok"),make("p","Válassz csomagot, nézd át a válaszokat, majd add hozzá a kijelölt parancsokat. A meglévő parancsok és aliasok változatlanok maradnak; az új elemek kikapcsolt állapotban kerülnek a piszkozatba.","note"));
  const kitSelect=make("select");kitSelect.id="bot-kit-select";const kitLabel=make("label","Parancscsomag");kitLabel.htmlFor=kitSelect.id;
@@ -292,7 +295,7 @@ load();
  const kitActions=make("div","","bot-actions");kitActions.append(kitPreview,kitApply);kit.append(kitLabel,kitSelect,kitDescription,kitActions,kitStatus,kitResults);starter.append(kit);
  const presetGrid=make("div","","beginner-preset-grid");const presetButtons=[];
  for(const [trigger,title,template,category,availability] of presets){const b=button(title,()=>{try{if(!loaded)return;const d=validatedDraft(),used=occupied(d);if(d.commands.length>=200||used.has(trigger))return notice("Ez a parancsnév már foglalt, vagy elérted a 200 parancsos korlátot.");d.commands.push(createPreset([trigger,title,template,category,availability],true));setDraft(d);notice("Sablon hozzáadva: "+d.prefix+trigger+" · még nincs mentve.");}catch{notice("Érvénytelen JSON.");}});b.append(make("small","!"+trigger));b.dataset.trigger=trigger;b.disabled=true;presetButtons.push(b);presetGrid.append(b);}starter.append(presetGrid);
- const cheats=make("details","","beginner-details");cheats.append(make("summary","Mit jelentenek a változók?"),make("p","{{user.display_name}} – a kérdező neve. {{stream.game}} – az aktuális, frissen igazolt kategória; {{stream.uptime}} – az adás hossza másodpercben. {{stream.uptime_human}} – az adás hossza olvasható formában. {{schedule.next}} – következő tervezett Twitch-adás budapesti idő szerint; ha nincs igazolható menetrend, a bot biztonságos tájékoztatást ad. {{channel.name}} – a frissen ellenőrzött csatornanév. {{site.url}} – az igazolt webhelycím. {{command.count}} – az aktív kiadásból az utóbbi 7 napban igazolt korábbi küldések száma. Ha az adat nem igazolható, a bot nem talál ki értéket.","note"));starter.append(cheats);$("commands").before(starter);
+ const cheats=make("details","","beginner-details");cheats.append(make("summary","Mit jelentenek a változók?"),make("p","{{user.display_name}} – a kérdező neve. {{stream.game}} – az aktuális, frissen igazolt kategória; {{stream.uptime}} – az adás hossza másodpercben. {{stream.uptime_human}} – az adás hossza olvasható formában. {{schedule.next}} – következő tervezett Twitch-adás budapesti idő szerint; ha nincs igazolható menetrend, a bot biztonságos tájékoztatást ad. {{channel.name}} – a frissen ellenőrzött csatornanév. {{site.url}} – az igazolt webhelycím. {{random.choice}} – véletlen választás 2–10, | jellel elválasztott lehetőségből (például !valassz pizza | burger; használd a saját kezdőjeledet). {{random.dice}} – hatoldalú dobókocka (1–6). A szimuláció mintát mutat, az éles választás véletlen. {{command.count}} – az aktív kiadásból az utóbbi 7 napban igazolt korábbi küldések száma. Ha az adat nem igazolható, a bot nem talál ki értéket.","note"));starter.append(cheats);$("commands").before(starter);
 
  // Local-only file import, explicit format and preview. No third-party HTTP.
  const importer=make("details","","beginner-details");importer.id="command-migration";importer.append(make("summary","Parancsok áthozása Nightbotból vagy StreamElementsből"),make("p","Csak saját JSON-fájl. A Nightbot dokumentált egyéni parancslistája vagy az alább ismertetett helyi StreamElements JSON-formátum. Az import előnézete nem küld adatot a szolgáltatóknak.","note"));

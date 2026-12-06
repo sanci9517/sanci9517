@@ -1,5 +1,5 @@
 import {compileDraft,readWorkspace} from "./chatbot-workspace";
-import {chatbotTemplateVariableNames,evaluateChatbotCommand,parseChatbotCommand,type ChatbotCommand,type ChatbotTemplateVariables,type ChatbotDecisionContext} from "./chatbot-commands";
+import {chatbotTemplateVariableNames,evaluateChatbotCommand,parseChatbotCommand,sampleChatbotEntertainmentVariables,type ChatbotCommand,type ChatbotTemplateVariables,type ChatbotDecisionContext,type ChatbotParsedCommand} from "./chatbot-commands";
 import {ensureValidTwitchBotConnection,getTwitchBotAppToken,TWITCH_BOT_EVENTSUB_CALLBACK_PATH} from "./twitch-chatbot-oauth";
 import {getValidTwitchAccessToken} from "./twitch-oauth";
 import {sendTwitchChatbotMessage} from "./twitch-chatbot-sender";
@@ -85,12 +85,13 @@ async function readNextTwitchSchedule(env:Env,siteId:string,now:number):Promise<
 }
 /** Resolve only dependencies present in a compiled response, with the shared
  * bounded live reader and exact-scope stored evidence. No arbitrary URL fetch. */
-export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInboundEvent,sub:SubscriptionRow,command:ChatbotCommand,revision:number,options:{now?:()=>number;read?:typeof creatorLiveReader.read}={}){
+export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInboundEvent,sub:SubscriptionRow,command:ChatbotCommand,revision:number,options:{now?:()=>number;read?:typeof creatorLiveReader.read;parsed?:ChatbotParsedCommand}={}){
  const clock=options.now??Date.now,read=options.read??creatorLiveReader.read,names=chatbotTemplateVariableNames(command.template);
  const variables:ChatbotTemplateVariables={};
  let liveStatus:ChatbotDecisionContext["liveStatus"]="unknown",liveEvidence:ChatbotStreamContext|undefined,sample:LiveReading|undefined;
  if(evt.verified!==true||evt.channelId!==sub.broadcaster_id||sub.status!=="enabled"||!command.enabled||!sub.subscription_id||
    (evt.sourceChannelId!=null&&evt.sourceChannelId!==evt.channelId)||evt.userId===sub.bot_id)return {variables,liveStatus,names};
+ if(options.parsed&&(options.parsed.trigger===command.trigger||command.aliases.includes(options.parsed.trigger)))Object.assign(variables,sampleChatbotEntertainmentVariables(options.parsed,names));
  const requiresUptime=names.has("stream.uptime")||names.has("stream.uptime_human");
  const requiresStream=command.availability!=="always"||names.has("stream.game")||requiresUptime;
  if(requiresStream){
@@ -136,7 +137,7 @@ export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent
  if(command.pointsCost>0&&!compiled.draft.loyalty.enabled)return;
  // A named points.balance dependency must reflect the actual server balance,
  // even for a free command. Disabled virtual points must remain unavailable.
- const context=await readChatbotCommandContext(env,evt,sub,command,row.active_revision);
+ const context=await readChatbotCommandContext(env,evt,sub,command,row.active_revision,{parsed});
  const balance=compiled.draft.loyalty.enabled&&(command.pointsCost>0||context.names.has("points.balance"))?await readChatbotPoints(env.DB,account):undefined;
  const now=Date.now();
  const decision=evaluateChatbotCommand(compiled.commands,evt,{nowMs:now,liveStatus:context.liveStatus,variables:context.variables,remainingMessageBudget:1,pointsBalance:balance??undefined});

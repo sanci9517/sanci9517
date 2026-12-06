@@ -20,8 +20,11 @@ test('versioned scope state is bounded and reversible, legacy unaffected',()=>{
  assert.throws(()=>encodeTwitchPermissionState(nonce,['*']));
  assert.throws(()=>encodeTwitchPermissionState(nonce,[]));
  const snapshot='b'.repeat(43), all=encodeTwitchPermissionState(nonce,TWITCH_PERMISSION_SCOPES,snapshot);
- assert.ok(all.length<128);assert.equal(parseTwitchPermissionState(all).snapshot,snapshot);assert.deepEqual(decodeTwitchPermissionState(all).sort(),[...TWITCH_PERMISSION_SCOPES].sort());assert.throws(()=>encodeTwitchPermissionState(nonce,['channel:bot']));
- for(const invalid of ['p3.'+nonce+'.0000000000001', 'p2.'+nonce+'.0000000000001.'+snapshot, 'p1.'+nonce+'.0000000000001.'+snapshot, 'p2.'+nonce+'.80000000000000.'+snapshot]) assert.throws(()=>decodeTwitchPermissionState(invalid));
+ assert.ok(all.startsWith('p3.'));assert.ok(all.length<128);assert.equal(parseTwitchPermissionState(all).snapshot,snapshot);assert.deepEqual(decodeTwitchPermissionState(all).sort(),[...TWITCH_PERMISSION_SCOPES].sort());assert.throws(()=>encodeTwitchPermissionState(nonce,['channel:bot']));
+ assert.deepEqual(decodeTwitchPermissionState('p2.'+nonce+'.10000000000000.'+snapshot),['channel:bot']);
+ assert.throws(()=>decodeTwitchPermissionState('p2.'+nonce+'.20000000000000.'+snapshot));
+ assert.deepEqual(decodeTwitchPermissionState(encodeTwitchPermissionState(nonce,['analytics:read:games'],snapshot)),['analytics:read:games']);
+ for(const invalid of ['p4.'+nonce+'.0000000000001', 'p2.'+nonce+'.0000000000001.'+snapshot, 'p1.'+nonce+'.0000000000001.'+snapshot, 'p2.'+nonce+'.80000000000000.'+snapshot]) assert.throws(()=>decodeTwitchPermissionState(invalid));
 });
 test('validated grant must equal selection: missing, extra, duplicate, null fail closed',()=>{
  assert.doesNotThrow(()=>assertTwitchPermissionGrant(scope,scope));

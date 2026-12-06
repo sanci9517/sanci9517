@@ -1,6 +1,6 @@
 // 49.7.A: versioned catalog of existing requested scopes, not an authorization grant.
 // Targeted OAuth binds selection and connection generation to one-time state.
-export const TWITCH_PERMISSION_CATALOG_VERSION = 2;
+export const TWITCH_PERMISSION_CATALOG_VERSION = 3;
 export const TWITCH_PERMISSION_GROUPS = [
   {
     "id": "insights",
@@ -108,6 +108,13 @@ export const TWITCH_PERMISSION_GROUPS = [
     "description": "Külön választható csatornaengedély a központi bothoz; önmagában nem aktivál chatbotot és nem biztosít botfiók-jogosultságot.",
     "module": "chat",
     "scopes": ["channel:bot"]
+  },
+  {
+    "id": "developer-analytics",
+    "label": "Fejlesztői analitika",
+    "description": "Csak a kapcsolt fejlesztői fiók tulajdonában levő játékok és Twitch Extensionök CSV-riportjai. Nem csatornaanalitika; külön választható.",
+    "module": "advanced",
+    "scopes": ["analytics:read:extensions", "analytics:read:games"]
   },
   {
     "id": "account",

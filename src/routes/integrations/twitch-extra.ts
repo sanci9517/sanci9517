@@ -1,3 +1,4 @@
+import { normalizeTwitchDeveloperAnalyticsQuery, readTwitchDeveloperAnalytics, TWITCH_DEVELOPER_ANALYTICS_SCOPES } from "../../core/twitch-developer-analytics.ts";
 import { normalizeTwitchAudienceQuery, readTwitchAudience, TWITCH_AUDIENCE_SCOPES } from "../../core/twitch-audience.ts";
 import { readTwitchInstalledExtensions, readTwitchActiveExtensions, readTwitchUserAuthorization, normalizeTwitchUserExtraAction, updateTwitchUserExtension, sendTwitchWhisper, TWITCH_EXTENSIONS_READ_SCOPE_OPTIONS, TWITCH_EXTENSIONS_WRITE_SCOPE_OPTIONS, TWITCH_WHISPERS_SCOPE } from '../../core/twitch-user-extras.ts';
 import { normalizeTwitchGuestStarAction, isTwitchGuestStarReadAction, executeTwitchGuestStarAction, TWITCH_GUEST_STAR_READ_SCOPE, TWITCH_GUEST_STAR_MANAGE_SCOPE } from '../../core/twitch-guest-star.ts';
@@ -13,7 +14,7 @@ import { readTwitchChannelICalendar, readTwitchAccountTools, executeTwitchAccoun
 import type { Env } from '../../types/env.ts';
 
 // Called only by socialProviderRoute AFTER its site-admin/session gate.
-export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'moderation-extra', 'discovery', 'account-tools', 'guest-star', 'channel-policy', 'user-extras', 'audience'] as const;
+export const TWITCH_EXTRA_ROUTES = ['chat-actions', 'moderation-extra', 'discovery', 'account-tools', 'guest-star', 'channel-policy', 'user-extras', 'audience', 'developer-analytics'] as const;
 export type TwitchExtraRoute = typeof TWITCH_EXTRA_ROUTES[number];
 const hasOwn = (value: object, key: string): boolean => Object.hasOwn(value, key);
 const record = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -35,7 +36,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     if (url.searchParams.size) return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
   }
   if (method === 'GET') {
-    for (const key of url.searchParams.keys()) if (!['kind','query','after'].includes(key) || url.searchParams.getAll(key).length !== 1) return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
+    for (const key of url.searchParams.keys()) if (!(route === 'developer-analytics' ? ['kind','query','after','start','end'] : ['kind','query','after']).includes(key) || url.searchParams.getAll(key).length !== 1) return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
   }
   const kind = url.searchParams.get('kind') ?? '';
   const query = url.searchParams.get('query') ?? undefined;
@@ -80,6 +81,12 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     const selected = kind as keyof typeof TWITCH_DISCOVERY_SCOPES;
     scopes = required(TWITCH_DISCOVERY_SCOPES[selected]);
     invoke = ctx => readTwitchDiscovery({...ctx,kind:selected,query,cursor});
+  } else if (route === 'developer-analytics') {
+    if (method !== 'GET') return error('METHOD_NOT_ALLOWED', 405);
+    const selected = normalizeTwitchDeveloperAnalyticsQuery({kind,query,cursor,start:url.searchParams.get('start')??undefined,end:url.searchParams.get('end')??undefined});
+    if (!selected) return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
+    scopes = [TWITCH_DEVELOPER_ANALYTICS_SCOPES[selected.kind]];
+    invoke = ctx => readTwitchDeveloperAnalytics({...ctx,...selected});
   } else if (route === 'audience') {
     if (method !== 'GET') return error('METHOD_NOT_ALLOWED', 405);
     const selected = normalizeTwitchAudienceQuery({kind,query,cursor});
@@ -163,24 +170,31 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     try { granted = JSON.parse(connection.scopesJson); } catch { granted = []; }
     if (scopes.length && (!Array.isArray(granted) || !scopes.some(scope => granted.includes(scope)))) return error('TWITCH_EXTRA_SCOPE_REQUIRED',403);
     const accessToken = await getValidTwitchAccessToken(env,siteId,user.id,connection.id);
-    if (route === 'audience') {
+    const privateRead = route === 'audience' || route === 'developer-analytics';
+    const checkCurrentPrivateConnection = async () => {
       // Token validation/refresh can change the stored grant or generation.
       const current = await getTwitchConnection(env,user.id,siteId);
       if (!current || current.id !== connection.id || current.status !== 'connected' || current.broadcasterId !== connection.broadcasterId) return error('INTEGRATION_CONNECTION_NOT_FOUND',404);
       let currentGrants: unknown;
       try { currentGrants = JSON.parse(current.scopesJson); } catch { currentGrants = []; }
       if (!Array.isArray(currentGrants) || !scopes.every(scope => currentGrants.includes(scope))) return error('TWITCH_EXTRA_SCOPE_REQUIRED',403);
-    }
+      return null;
+    };
+    if (privateRead) { const failure = await checkCurrentPrivateConnection(); if (failure) return failure; }
     if (intent) {
       try { await env.DB.batch([auditStatement(env,user.id,`integration.twitch.${intent}_requested`,'twitch_channel',`${siteId}:${connection.broadcasterId}`,{})]); }
       catch { return error('TWITCH_EXTRA_AUDIT_UNAVAILABLE',503); }
     }
-    return ok(await invoke({clientId:env.TWITCH_CLIENT_ID ?? '',accessToken,broadcasterId:connection.broadcasterId}));
+    const result = await invoke({clientId:env.TWITCH_CLIENT_ID ?? '',accessToken,broadcasterId:connection.broadcasterId});
+    // Do not release private provider data if the link/grant changed while
+    // the provider request was in flight.
+    if (privateRead) { const failure = await checkCurrentPrivateConnection(); if (failure) return failure; }
+    return ok(result);
   } catch (cause) {
     const code = cause instanceof Error ? cause.message : '';
     if (['TWITCH_CONNECTION_NOT_FOUND','INTEGRATION_CONNECTION_NOT_FOUND'].includes(code)) return error('INTEGRATION_CONNECTION_NOT_FOUND',404);
     if (['TWITCH_ACCESS_TOKEN_INVALID','TWITCH_REAUTHORIZATION_REQUIRED'].includes(code) || /^TWITCH_[A-Z_]+_AUTHORIZATION_FAILED$/.test(code)) return error('TWITCH_REAUTHORIZATION_REQUIRED',401);
-    const normalized = /^TWITCH_(?:CHAT_ACTIONS|MODERATION_EXTRA|DISCOVERY|ACCOUNT_TOOLS|GUEST_STAR|CHANNEL_POLICY|USER_EXTRAS|AUDIENCE)_([A-Z_]+)$/.exec(code)?.[1];
+    const normalized = /^TWITCH_(?:CHAT_ACTIONS|MODERATION_EXTRA|DISCOVERY|ACCOUNT_TOOLS|GUEST_STAR|CHANNEL_POLICY|USER_EXTRAS|AUDIENCE|DEVELOPER_ANALYTICS)_([A-Z_]+)$/.exec(code)?.[1];
     const statuses: Record<string,number> = {INVALID_REQUEST:400,PROVIDER_REJECTED:400,FORBIDDEN:403,NOT_FOUND:404,CONFLICT:409,RATE_LIMITED:429,RESULT_UNCONFIRMED:502,INVALID_RESPONSE:502,UNAVAILABLE:502,TIMEOUT:504};
     // Never echo arbitrary provider or database exception strings.
     if (normalized && Object.hasOwn(statuses,normalized)) return error(`TWITCH_EXTRA_${normalized}`,statuses[normalized]);

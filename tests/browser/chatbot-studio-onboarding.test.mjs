@@ -52,9 +52,9 @@ test("starter kits preview actual prefix, preserve aliases, support selection, r
  const saved=async()=>JSON.parse(await page.locator("#draft").inputValue());
  await page.locator("#bot-commands-tab").click();await page.locator("#bot-kit-select").selectOption("complete");await page.locator("#bot-kit-preview").click();
  const greeting=page.getByRole("checkbox",{name:"Köszönés · ?szia"});assert.ok(await greeting.isDisabled());
- assert.match(await page.locator("#bot-kit-status").textContent(),/6 kijelölve/);
+ assert.match(await page.locator("#bot-kit-status").textContent(),/8 kijelölve/);
  await page.getByRole("checkbox",{name:"Weboldal · ?web"}).uncheck();await page.locator("#bot-kit-apply").click();
- let d=await saved();assert.equal(d.commands.length,6);assert.deepEqual(d.commands[0],fixture().draft.commands[0]);assert.ok(d.commands.slice(1).every(c=>!c.enabled));assert.equal(d.commands.find(c=>c.trigger==="uptime").template,"Az adás hossza: {{stream.uptime_human}}.");assert.equal(d.commands.find(c=>c.trigger==="menetrend").template,"Következő tervezett adás: {{schedule.next}}");assert.ok(!d.commands.some(c=>c.trigger==="web"));
+ let d=await saved();assert.equal(d.commands.length,8);assert.deepEqual(d.commands[0],fixture().draft.commands[0]);assert.ok(d.commands.slice(1).every(c=>!c.enabled));assert.equal(d.commands.find(c=>c.trigger==="uptime").template,"Az adás hossza: {{stream.uptime_human}}.");assert.equal(d.commands.find(c=>c.trigger==="menetrend").template,"Következő tervezett adás: {{schedule.next}}");assert.equal(d.commands.find(c=>c.trigger==="valassz").template,"A választásom: {{random.choice}}");assert.equal(d.commands.find(c=>c.trigger==="kocka").template,"A dobás eredménye: {{random.dice}}");assert.ok(!d.commands.some(c=>c.trigger==="web"));
  await page.locator("#bot-kit-preview").click();assert.match(await page.locator("#bot-kit-status").textContent(),/1 kijelölve/);
  await page.locator("#add").click();assert.ok(await page.locator("#bot-kit-apply").isDisabled());assert.match(await page.locator("#bot-kit-status").textContent(),/új előnézetet/);
  await page.locator("#bot-kit-preview").click();await page.locator("#bot-kit-apply").click();await page.locator("#bot-kit-preview").click();assert.ok(await page.locator("#bot-kit-apply").isDisabled());

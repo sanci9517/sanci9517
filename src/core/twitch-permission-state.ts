@@ -3,7 +3,8 @@ import { resolveTwitchPermissionSelection } from "./twitch-permission-catalog.ts
 // v1 index order is frozen; future versions must keep their own decoder.
 const V1_SCOPES: readonly string[] = Object.freeze(["bits:read","channel:edit:commercial","channel:manage:ads","channel:manage:broadcast","channel:manage:clips","channel:manage:extensions","channel:manage:guest_star","channel:manage:moderators","channel:manage:polls","channel:manage:predictions","channel:manage:raids","channel:manage:redemptions","channel:manage:schedule","channel:manage:videos","channel:manage:vips","channel:read:ads","channel:read:charity","channel:read:editors","channel:read:goals","channel:read:hype_train","channel:read:subscriptions","channel:read:vips","clips:edit","moderation:read","moderator:manage:announcements","moderator:manage:automod","moderator:manage:automod_settings","moderator:manage:banned_users","moderator:manage:blocked_terms","moderator:manage:chat_messages","moderator:manage:chat_settings","moderator:manage:shield_mode","moderator:manage:shoutouts","moderator:manage:suspicious_users","moderator:manage:unban_requests","moderator:manage:warnings","moderator:read:automod_settings","moderator:read:blocked_terms","moderator:read:chat_settings","moderator:read:chatters","moderator:read:followers","moderator:read:shield_mode","moderator:read:unban_requests","user:edit","user:manage:blocked_users","user:manage:chat_color","user:manage:whispers","user:read:emotes","user:read:follows","user:read:moderated_channels","user:read:subscriptions","user:write:chat"]);
 const V2_SCOPES: readonly string[] = Object.freeze([...V1_SCOPES, "channel:bot"]);
-const STATE_PATTERN = /^p([12])\.([A-Za-z0-9_-]{43})\.([0-9a-f]{13,14})(?:\.([A-Za-z0-9_-]{43}))?$/u;
+const V3_SCOPES: readonly string[] = Object.freeze([...V2_SCOPES, "analytics:read:extensions", "analytics:read:games"]);
+const STATE_PATTERN = /^p([123])\.([A-Za-z0-9_-]{43})\.([0-9a-f]{13,14})(?:\.([A-Za-z0-9_-]{43}))?$/u;
 const invalid = () => new Error("TWITCH_PERMISSION_SELECTION_INVALID");
 
 export function readTwitchPermissionQuery(url: URL): string[] | null {
@@ -20,7 +21,7 @@ export function readTwitchPermissionQuery(url: URL): string[] | null {
 
 export function encodeTwitchPermissionState(random: string, requested: readonly string[], snapshot?: string): string {
   if (!/^[A-Za-z0-9_-]{43}$/u.test(random) || !requested.length || new Set(requested).size !== requested.length) throw invalid();
-  const indexScopes = snapshot === undefined ? V1_SCOPES : V2_SCOPES;
+  const indexScopes = snapshot === undefined ? V1_SCOPES : V3_SCOPES;
   let mask = 0n;
   for (const scope of requested) {
     const index = indexScopes.indexOf(scope);
@@ -30,15 +31,15 @@ export function encodeTwitchPermissionState(random: string, requested: readonly 
   const encoded = mask.toString(16).padStart(snapshot === undefined ? 13 : 14, "0");
   if (snapshot === undefined) return `p1.${random}.${encoded}`;
   if (!/^[A-Za-z0-9_-]{43}$/u.test(snapshot)) throw invalid();
-  return `p2.${random}.${encoded}.${snapshot}`;
+  return `p3.${random}.${encoded}.${snapshot}`;
 }
 
 // Only call after the existing actor/site-bound state hash was matched and claimed.
 export function parseTwitchPermissionState(state: string): { scopes: string[]; snapshot: string | null } | null {
   if (!/^p[0-9]+\./u.test(state)) return null;
   const match = STATE_PATTERN.exec(state);
-  if (!match || (match[1] === "2") !== Boolean(match[4]) || match[3].length !== (match[1] === "2" ? 14 : 13)) throw invalid();
-  const indexScopes = match[1] === "2" ? V2_SCOPES : V1_SCOPES;
+  if (!match || (match[1] !== "1") !== Boolean(match[4]) || match[3].length !== (match[1] === "1" ? 13 : 14)) throw invalid();
+  const indexScopes = match[1] === "3" ? V3_SCOPES : match[1] === "2" ? V2_SCOPES : V1_SCOPES;
   const mask = BigInt(`0x${match[3]}`);
   if (mask === 0n || mask >> BigInt(indexScopes.length)) throw invalid();
   return { scopes: indexScopes.filter((_, i) => (mask & (1n << BigInt(i))) !== 0n), snapshot: match[4] ?? null };

@@ -30,7 +30,7 @@ test("0036 and 0042 stay exact-hash-pinned applied manual migrations", () => {
   const expected = { name: "0036_site_twitch_connections.sql", path: migrationPath, sha256 };
   const eventsub = { name: "0042_twitch_eventsub_delivery_log.sql", path: "scripts/pending/0042_twitch_eventsub_delivery_log.sql", sha256: "d4695e09a366aa7b955fb608a16c984eddf7d0059743696fd87b9c502aee6578" };
   assert.equal(sha256, "27da07eaa7850575b466d928ca1ab90328e2cb33d441128f71a1f366981be011");
-  assert.deepEqual(reviewOnly, []);
+  assert.equal(reviewOnly.some(e=>e.name===expected.name||e.name===eventsub.name),false,"applied 0036 and 0042 are excluded from the review-only ledger");
   assert.deepEqual(manual.find(e=>e.name===expected.name), expected);
   assert.deepEqual(manual.find(e=>e.name===eventsub.name), eventsub);
   assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(expected.name), false);

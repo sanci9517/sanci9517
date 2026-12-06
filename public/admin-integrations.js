@@ -289,7 +289,7 @@
     twitchModuleNavigationController?.abort();
     twitchModuleNavigationController = new AbortController();
     const movable = new Map();
-    for (const selector of [".account", ".scopes", ".card-actions", ".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-chat-announcement", ".twitch-moderation", ".twitch-moderation-controls", ".twitch-blocked-terms", ".twitch-unban-requests", ".twitch-channel-roles", ".twitch-broadcast", ".twitch-commercial", ".twitch-ads", ".twitch-schedule", ".twitch-polls", ".twitch-predictions", ".twitch-channel-points", ".twitch-audience", ".twitch-insights", ".twitch-eventsub", ".twitch-chat-extra-read", ".twitch-chat-extra-write", ".twitch-chat-assets", ".twitch-moderation-extra-read", ".twitch-moderation-extra-write", ".twitch-automod-review", ".twitch-discovery", ".twitch-account-extra-read", ".twitch-account-extra-write", ".twitch-channel-policy-read", ".twitch-channel-policy-write", ".twitch-guest-star-read", ".twitch-guest-star-write", ".twitch-user-extra-read", ".twitch-user-extra-write", ".twitch-whisper-write"]) {
+    for (const selector of [".account", ".scopes", ".card-actions", ".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-chat-announcement", ".twitch-moderation", ".twitch-moderation-controls", ".twitch-blocked-terms", ".twitch-unban-requests", ".twitch-channel-roles", ".twitch-broadcast", ".twitch-commercial", ".twitch-ads", ".twitch-schedule", ".twitch-polls", ".twitch-predictions", ".twitch-channel-points", ".twitch-audience", ".twitch-insights", ".twitch-eventsub", ".twitch-chat-extra-read", ".twitch-chat-extra-write", ".twitch-chat-assets", ".twitch-moderation-extra-read", ".twitch-moderation-extra-write", ".twitch-automod-review", ".twitch-discovery", ".twitch-account-extra-read", ".twitch-account-extra-write", ".twitch-channel-policy-read", ".twitch-channel-policy-write", ".twitch-guest-star-read", ".twitch-guest-star-write", ".twitch-user-extra-read", ".twitch-user-extra-write", ".twitch-whisper-write", ".twitch-developer-analytics"]) {
       const node = card.querySelector(selector);
       if (node) movable.set(selector, node);
     }
@@ -309,7 +309,7 @@
       { id: "games", label: "Játéktér és sorsolások", title: "Játéktér és nyereményjátékok", description: "A SANCI közösségi játéktér, jelentkezés, várólista és nyereményjáték külön kezelőfelületen érhető el. Csatornafeltétel csak igazolható jogosultsággal alkalmazható." },
       { id: "schedule", label: "Menetrend", title: "Twitch-menetrend", selectors: [".twitch-schedule"] },
       { id: "events", label: "Overlay és események", title: "Overlay és EventSub", selectors: [".twitch-eventsub"], description: "A natív webhookok és a chatbot eseménykapcsolatai külön kezelhetők. Az OBS böngészőforrás és az eseményindított automatizációk a Chatbot munkaterületen találhatók." },
-      { id: "advanced", label: "Haladó és API", title: "Hivatalos Twitch-fejlesztői dokumentáció", selectors: [".twitch-user-extra-read", ".twitch-user-extra-write"], state: "info", description: "A Helix-műveletek API-hozzáférést, scope-ot, fiókszerepet, monetizációs jogosultságot vagy fejlesztői/béta-hozzáférést igényelhetnek. A támogatott műveletek csak a fiók tényleges képességeivel jelenhetnek meg." }
+      { id: "advanced", label: "Haladó és API", title: "Hivatalos Twitch-fejlesztői dokumentáció", selectors: [".twitch-developer-analytics", ".twitch-user-extra-read", ".twitch-user-extra-write"], state: "info", description: "A Helix-műveletek API-hozzáférést, scope-ot, fiókszerepet, monetizációs jogosultságot vagy fejlesztői/béta-hozzáférést igényelhetnek. A támogatott műveletek csak a fiók tényleges képességeivel jelenhetnek meg." }
     ];
     const controls = [];
     const tabPanels = [];
@@ -1277,6 +1277,60 @@
       finally { pending = false; sync(); }
     }); renderFields();
   }
+  function renderTwitchDeveloperAnalytics(card, granted) {
+    const section = element("section", "twitch-developer-analytics twitch-extra-tools");
+    section.append(element("h3", "", "Fejlesztői CSV-riportok"), element("p", "card-help", "Saját fejlesztői tulajdonú játékok és Twitch Extensionök analitikája, nem általános csatornastatisztika. A Twitch az elérhető riportokat és a tulajdonosi hozzáférést ellenőrzi. Az adatok 1–2 napos késéssel érkezhetnek; játékriporthoz a Twitch legalább 5 órányi közvetítést ír elő az időszakban."));
+    const choices = {extensions:{label:"Saját Twitch Extensionök",scope:"analytics:read:extensions"}, games:{label:"Saját regisztrált játékok",scope:"analytics:read:games"}};
+    const form=element("form","extra-twitch-form"), kindLabel=element("label","","Riport típusa"), kind=element("select");
+    for(const [key,choice] of Object.entries(choices)){const option=element("option","",choice.label);option.value=key;kind.append(option);} kindLabel.append(kind);
+    const resourceLabel=element("label","","Fejlesztői erőforrás ID (opcionális)"), resource=element("input");resource.type="text"; resource.maxLength=128;resourceLabel.append(resource);
+    const startLabel=element("label","","Időszak kezdete (UTC)"), start=element("input");start.type="date";startLabel.append(start);
+    const endLabel=element("label","","Időszak vége (UTC)"), end=element("input");end.type="date";endLabel.append(end);
+    const quick=element("div","permission-presets");quick.setAttribute("role","group");quick.setAttribute("aria-label","Riport időszakának gyorsbeállítása");
+    const day = offset => new Date(Date.now() - offset*86400000).toISOString().slice(0,10);
+    for(const [label,days] of [["Elérhető időszak",0],["7 nap",7],["30 nap",30],["90 nap",90]]){
+      const b=element("button","action",label);b.type="button";b.onclick=()=>{start.value=days?day(days+1):"";end.value=days?day(2):"";clear();};quick.append(b);
+    }
+    const read=element("button","action primary","Riportok betöltése");read.type="submit";
+    const more=element("button","action","Következő oldal");more.type="button";more.hidden=true;
+    const state=element("p","card-help","Válassz riporttípust és időszakot.");state.setAttribute("role","status");state.setAttribute("aria-live","polite");
+    const results=element("div","extra-twitch-results");
+    const permissions=element("a","action","Fejlesztői analitika jogosultságai");permissions.href="/admin/integrations?provider=twitch&permission=developer-analytics#twitch-permission-title";
+    const help=element("a","action","Twitch fejlesztői konzol");help.href="https://dev.twitch.tv/console";help.target="_blank";help.rel="noopener noreferrer";help.referrerPolicy="no-referrer";
+    form.append(kindLabel,resourceLabel,startLabel,endLabel,quick,read,more);section.append(form,permissions,help,state,results);card.append(section);
+    let busy=false,cursor=null,previous="",timers=[];
+    const grantedHere=()=>granted.includes(choices[kind.value].scope);
+    function sync(){
+      const game=kind.value==="games";resource.pattern=game?"[0-9]{1,32}":"[A-Za-z0-9_-]{1,128}";resource.placeholder=game?"Játékazonosító vagy üres":"Extension ID vagy üres";resource.maxLength=game?32:128;
+      start.min=game?day(365):"2018-01-31";start.max=day(1);end.min=start.min;end.max=day(1);
+      const invalid=Boolean(start.value)!==Boolean(end.value)||Boolean(start.value&&end.value&&start.value>end.value);
+      kind.disabled=busy;resource.disabled=busy;start.disabled=busy;end.disabled=busy;read.disabled=busy||!grantedHere()||invalid;more.disabled=busy||!grantedHere()||invalid;for(const b of quick.children)b.disabled=busy;
+      permissions.hidden=grantedHere();if(!grantedHere())state.textContent="A külön fejlesztői jogosultság hiányzik: "+choices[kind.value].scope;else if(invalid)state.textContent="Mindkét dátumot add meg megfelelő sorrendben, vagy hagyd üresen mindkettőt.";
+    }
+    function clearResults(){for(const timer of timers)clearTimeout(timer);timers=[];results.replaceChildren();}
+    function clear(){cursor=null;more.hidden=true;clearResults();state.textContent="Lekérdezésre vár.";sync();}
+    function safeReportLink(item,selected){
+      try{const u=new URL(item.reportUrl);const valid=u.protocol==="https:"&&u.hostname==="twitch-piper-reports.s3-us-west-2.amazonaws.com"&&!u.username&&!u.password&&!u.port&&!u.hash&&u.pathname.startsWith(selected==="games"?"/games/":"/dynamic/");const ttl=Date.parse(item.linkExpiresAt)-Date.now();if(!valid||!Number.isFinite(ttl)||ttl<=0||ttl>240000)return null;return {url:u.href,ttl};}catch{return null;}
+    }
+    async function load(next){
+      if(busy||!grantedHere()||!form.checkValidity()||Boolean(start.value)!==Boolean(end.value)||start.value&&end.value&&start.value>end.value)return;
+      const selected=kind.value,params=new URLSearchParams({kind:selected});if(resource.value)params.set("query",resource.value);if(start.value){params.set("start",start.value);params.set("end",end.value);}const signature=params.toString();
+      if(next&&(!cursor||signature!==previous))return;if(next)params.set("after",cursor);
+      busy=true;sync();clearResults();state.textContent="Riportok betöltése…";
+      try{
+        const data=await api("/api/integrations/twitch/developer-analytics?"+params);const items=Array.isArray(data?.items)?data.items:[];
+        for(const item of items){const row=element("article","extra-twitch-record");row.append(element("strong","",item.resourceId),element("p","card-help",item.startedAt+" – "+item.endedAt+" (UTC)"));
+          const safe=safeReportLink(item,selected);if(safe){const link=element("a","action","CSV-riport megnyitása / letöltése");link.href=safe.url;link.target="_blank";link.rel="noopener noreferrer";link.referrerPolicy="no-referrer";const note=element("p","card-help","Rövid ideig érvényes privát link. Ne oszd meg.");row.append(link,note);timers.push(setTimeout(()=>{link.removeAttribute("href");link.remove();note.textContent="A privát link lejárt. Kérd le újból a riportot.";},safe.ttl));}
+          else row.append(element("p","card-help","Biztonságosan használható letöltési link nem érhető el. Ellenőrizd a riportot a Twitch fejlesztői konzolján."));
+          results.append(row);}
+        previous=signature;cursor=typeof data?.nextCursor==="string"&&data.nextCursor&&!resource.value?data.nextCursor:null;more.hidden=!cursor;state.textContent=items.length?items.length+" elérhető riport ezen az oldalon.":cursor?"Ez az oldal üres; további oldalak elérhetők.":"Nincs elérhető riport ehhez a fiókhoz és időszakhoz.";
+      }catch(cause){cursor=null;more.hidden=true;state.textContent=extraError(cause);}finally{busy=false;sync();}
+    }
+    kind.addEventListener("change",()=>{resource.value="";start.value="";end.value="";clear();});
+    for(const input of [resource,start,end])input.addEventListener("input",clear);
+    form.addEventListener("submit",event=>{event.preventDefault();void load(false);});more.addEventListener("click",()=>void load(true));
+    if(!granted.includes(choices.extensions.scope)&&granted.includes(choices.games.scope))kind.value="games";sync();
+  }
   function renderTwitchAudience(card, granted) {
     const section = element("section", "twitch-audience twitch-extra-tools");
     section.append(element("h3", "", "Követők és feliratkozók"), element("p", "card-help", "A kapcsolt csatorna Twitch-közönsége, csak adminisztrátori használatra. Az adatok aktuális Twitch-lekérdezésből érkeznek, itt nincs automatikus mentés vagy export."));
@@ -1336,6 +1390,7 @@
   }
   function renderTwitchExtraTools(card, granted) {
     renderTwitchAudience(card, granted);
+    renderTwitchDeveloperAnalytics(card, granted);
     const readablePins = ["moderator:read:chat_messages","moderator:manage:chat_messages"];
     const message = {key:"messageId",label:"Twitch üzenetazonosító"};
     const duration = {key:"durationSeconds",label:"Rögzítés időtartama (mp; üres = adás végéig)",number:true,min:30,max:1800,optional:true};

@@ -1,1 +1,12 @@
-[]
+[
+  {
+    "name": "0054_twitch_managed_bot_registration.sql",
+    "path": "scripts/pending/0054_twitch_managed_bot_registration.sql",
+    "sha256": "a32b750797b5a0ada591926fadde5352840ef88fc72010d9e54149cc154f1017"
+  },
+  {
+    "name": "0055_twitch_managed_bot_operator_grant.sql",
+    "path": "scripts/pending/0055_twitch_managed_bot_operator_grant.sql",
+    "sha256": "ff5e362b1acdeb65f24e0b8f021106b770f82a29414eb3cb320226593849b953"
+  }
+]
