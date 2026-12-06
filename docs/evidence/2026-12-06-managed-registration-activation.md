@@ -1,0 +1,3 @@
+# Managed bot registration gate
+INT-011 / 49.7.A / 77.44.7.D OPEN / NOT CERTIFIED.
+SELECT-only preflight: sanci9517 connected, 58 scopes including channel:bot, operator grant generation 1 revision 1 ready, one channel generation, zero registration rows, 61 migration markers and no FK violations. Account D1 daily usage 92,186 reads, 795 writes, within included quotas. Only global managed and registration readiness flags enabled; command and timer runtime gates remain off. No schema migration, user token changes or provider writes. Local typecheck, 163 managed/activation tests, 4 real browser tests, 17 plan contract tests and dry-run PASS; exact production/CI confirmation pending.

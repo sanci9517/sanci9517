@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261206205856-a6cde9d1",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-06T20:58:56.407Z",
+  "finished_at": "2026-12-06T20:59:28.937Z",
+  "wall_seconds": 33,
+  "paused_seconds": 0,
+  "measured_seconds": 33,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Registration-only flags and local gates; production release and provider consent pending",
+  "evidence": [
+    "docs/evidence/2026-12-06-managed-registration-activation.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "33798a9fcf90a4b0a3e777494ae1b6fa010ff0f2",
+  "finished_revision": "33798a9fcf90a4b0a3e777494ae1b6fa010ff0f2",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
