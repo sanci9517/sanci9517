@@ -3,16 +3,46 @@
  */
 import type { Env } from "../types/env.ts";
 import { isManagedBotGrantRow } from "./twitch-managed-bot-renewal.ts";
-import type { ManagedBotGrantStore,ManagedBotGrantRow } from "./twitch-managed-bot-renewal.ts";
+import type { ManagedBotGrantMaintenanceStore,ManagedBotGrantRow } from "./twitch-managed-bot-renewal.ts";
 
 const COLUMN_ALIASES="generation,revision,status,client_id AS clientId,bot_user_id AS botUserId,verified_at AS verifiedAt,expires_at AS expiresAt,next_validation_due_at AS nextValidationDueAt,ciphertext,iv";
 const TABLE="twitch_managed_bot_operator_grant";
-export function createManagedBotOperatorGrantStore(db:Env["DB"]):ManagedBotGrantStore {
+export function createManagedBotOperatorGrantStore(db:Env["DB"]):ManagedBotGrantMaintenanceStore {
   return {
     async read(){
       const row=await db.prepare(`SELECT ${COLUMN_ALIASES} FROM ${TABLE} WHERE id=1`).first<ManagedBotGrantRow>();
       if(row!==null&&!isManagedBotGrantRow(row))throw Error("INVALID_MANAGED_BOT_GRANT");
       return row;
+    },
+    async compareAndSwapExact(expected,replacement){
+      const e=expected,r=replacement;
+      if(!isManagedBotGrantRow(e)||!isManagedBotGrantRow(r))throw Error("INVALID_MANAGED_BOT_GRANT");
+      if(r.revision!==e.revision+1||r.clientId!==e.clientId||r.botUserId!==e.botUserId)return false;
+      const sameGeneration=r.generation===e.generation;
+      const samePayload=r.verifiedAt===e.verifiedAt&&r.expiresAt===e.expiresAt&&r.nextValidationDueAt===e.nextValidationDueAt&&r.ciphertext===e.ciphertext&&r.iv===e.iv;
+      // Exact-row maintenance is deliberately separate from the generic
+      // operator candidate CAS. A successful periodic validation may reseal
+      // the same pair/metadata only from ready; no stale-lock takeover.
+      const permitted=
+        (e.status==="ready"&&sameGeneration&&(
+          (r.status==="ready"&&((r.verifiedAt>e.verifiedAt)||(r.verifiedAt===e.verifiedAt&&r.expiresAt===e.expiresAt&&r.nextValidationDueAt<e.nextValidationDueAt))&&r.ciphertext!==e.ciphertext)||
+          (samePayload&&(r.status==="refreshing"||r.status==="reauthorization_required"))
+        ))||
+        (e.status==="refreshing"&&(
+          (sameGeneration&&samePayload&&(r.status==="uncertain"||r.status==="reauthorization_required"))||
+          (r.generation===e.generation+1&&r.status==="ready"&&r.verifiedAt>=e.verifiedAt&&r.ciphertext!==e.ciphertext)
+        ))||
+        // Explicit re-consent of a frozen failed grant, never a refreshing
+        // lock takeover. Caller must independently verify a new token pair.
+        ((e.status==="uncertain"||e.status==="reauthorization_required")&&
+          r.generation===e.generation+1&&r.status==="ready"&&r.verifiedAt>=e.verifiedAt&&r.ciphertext!==e.ciphertext);
+      if(!permitted)return false;
+      const result=await db.prepare(`UPDATE ${TABLE} SET generation=?,revision=?,status=?,client_id=?,bot_user_id=?,verified_at=?,expires_at=?,next_validation_due_at=?,ciphertext=?,iv=?
+        WHERE id=1 AND generation=? AND revision=? AND status=? AND client_id=? AND bot_user_id=? AND verified_at=? AND expires_at=? AND next_validation_due_at=? AND ciphertext=? AND iv=?`)
+        .bind(r.generation,r.revision,r.status,r.clientId,r.botUserId,r.verifiedAt,r.expiresAt,r.nextValidationDueAt,r.ciphertext,r.iv,
+          e.generation,e.revision,e.status,e.clientId,e.botUserId,e.verifiedAt,e.expiresAt,e.nextValidationDueAt,e.ciphertext,e.iv).run();
+      if(!result.success)throw Error("MANAGED_BOT_STORAGE_UNCERTAIN");
+      return result.meta.changes===1;
     },
     async compareAndSwap(expectedRevision,replacement){
       const r=replacement;

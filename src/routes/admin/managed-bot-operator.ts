@@ -1,8 +1,7 @@
 import type { Env } from "../../types/env.ts";
 import { requireSiteAdminAccess } from "../../core/auth/schedule-editor-access.ts";
-import { createManagedBotOperatorGrantStore } from "../../core/twitch-managed-bot-operator-store.ts";
 import { getCanonicalSiteContext } from "../../core/site-context.ts";
-import { beginManagedOperatorOAuth,completeManagedOperatorOAuth,operatorOAuthConfig,MANAGED_OPERATOR_CONNECT,MANAGED_OPERATOR_CALLBACK } from "../../core/twitch-managed-bot-operator-oauth.ts";
+import { beginManagedOperatorOAuth,completeManagedOperatorOAuth,operatorOAuthConfig,readManagedOperatorState,MANAGED_OPERATOR_CONNECT,MANAGED_OPERATOR_CALLBACK } from "../../core/twitch-managed-bot-operator-oauth.ts";
 const headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow"};
 const reject=(status=404)=>new Response(null,{status,headers});
 export async function managedBotOperatorRoute(request:Request,env:Env,siteId:string):Promise<Response>{
@@ -14,8 +13,7 @@ export async function managedBotOperatorRoute(request:Request,env:Env,siteId:str
     if(actor instanceof Response||actor.id!==config.actor)return reject();
     if(url.pathname===MANAGED_OPERATOR_CONNECT){
       if(request.method==="GET"){
-        const grant=await createManagedBotOperatorGrantStore(env.DB).read();
-        return Response.json({configured:!!grant},{headers});
+        return Response.json(await readManagedOperatorState(env),{headers});
       }
       if(request.method!=="POST")return reject(405);
       if(request.headers.get("Origin")!==config.origin||request.headers.get("Sec-Fetch-Site")==="cross-site"||
@@ -25,8 +23,10 @@ export async function managedBotOperatorRoute(request:Request,env:Env,siteId:str
       const reader=request.body.getReader(),bytes=new Uint8Array(128);let size=0;
       try{for(;;){const {done,value}=await reader.read();if(done)break;if(value.length>bytes.length-size){void reader.cancel().catch(()=>undefined);return reject(400);}bytes.set(value,size);size+=value.length;}}finally{reader.releaseLock();}
       const body=new TextDecoder().decode(bytes.subarray(0,size));
-      if(body.length>128||!/^\s*\{\s*"confirm"\s*:\s*true\s*\}\s*$/u.test(body))return reject(400);
-      const result=await beginManagedOperatorOAuth(env,actor.id);
+      const initial=/^\s*\{\s*"confirm"\s*:\s*true\s*\}\s*$/u.test(body);
+      const recovery=/^\s*\{\s*"confirm"\s*:\s*true\s*,\s*"mode"\s*:\s*"reauthorize"\s*\}\s*$/u.test(body);
+      if(body.length>128||(!initial&&!recovery))return reject(400);
+      const result=await beginManagedOperatorOAuth(env,actor.id,Date.now(),recovery?"reauthorize":"initial");
       return Response.json(result,{status:result.code==="authorization_required"?200:result.code==="unavailable"?503:409,headers});
     }
     if(url.pathname===MANAGED_OPERATOR_CALLBACK){

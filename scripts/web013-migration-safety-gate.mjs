@@ -71,9 +71,9 @@ expectedNames.push("0050_chatbot_chat_inbox.sql");expectedPaths.set("0050_chatbo
 expectedNames.push("0051_chatbot_provider_redemptions.sql");expectedPaths.set("0051_chatbot_provider_redemptions.sql","scripts/pending/0051_chatbot_provider_redemptions.sql");
 expectedNames.push("0052_twitch_automod_review.sql");expectedPaths.set("0052_twitch_automod_review.sql","scripts/pending/0052_twitch_automod_review.sql");
 expectedNames.push("0053_chatbot_provider_aggregates.sql");expectedPaths.set("0053_chatbot_provider_aggregates.sql","scripts/pending/0053_chatbot_provider_aggregates.sql");
-// 0054/0055/0056 are review-only. They must never be treated as applied, nor
+// 0054/0055/0056/0057 are review-only. They must never be treated as applied, nor
 // included in the automatic Wrangler migration directory. Keep exact hashes.
-const managedCandidateNames=["0054_twitch_managed_bot_registration.sql","0055_twitch_managed_bot_operator_grant.sql","0056_twitch_managed_bot_operator_oauth.sql"];
+const managedCandidateNames=["0054_twitch_managed_bot_registration.sql","0055_twitch_managed_bot_operator_grant.sql","0056_twitch_managed_bot_operator_oauth.sql","0057_twitch_managed_bot_registration_correlation.sql"];
 if(JSON.stringify(candidateManifest.map(e=>e.name))!==JSON.stringify(managedCandidateNames)||
     candidateManifest.some(e=>e.path!=="scripts/pending/"+e.name||
       !/^[0-9a-f]{64}$/.test(e.sha256)||
@@ -110,7 +110,7 @@ for (const entry of manualManifest) {
 }
 const retention = readFileSync(resolve(root,"scripts/pending/media_retention_requests.sql"),"utf8");
 
-if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|005[0-6])[_-]/.test(name))) {
+if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|005[0-7])[_-]/.test(name))) {
   console.error("BLOCK: manually reviewed migrations 0025-0036 and 0042 must never auto-replay from deploy:safe.");
   process.exit(1);
 }

@@ -28,6 +28,8 @@ export type ManagedBotCredentialReport = Readonly<{
   code: ManagedBotCredentialCode;
   purpose: "configured" | "rotation_candidate";
   active: false;
+  /** True only for an actual HTTP 401 from the fixed Twitch validate endpoint. */
+  providerUnauthorized:boolean;
   verifiedAt: number | null;
   expiresAt: number | null;
   nextValidationDueAt: number | null;
@@ -35,9 +37,9 @@ export type ManagedBotCredentialReport = Readonly<{
   // Count rather than expose arbitrary provider-controlled scope strings.
   unexpectedScopeCount: number;
 }>;
-type Details = Partial<Pick<ManagedBotCredentialReport,"verifiedAt"|"expiresAt"|"nextValidationDueAt"|"missingScopes"|"unexpectedScopeCount">>;
+type Details = Partial<Pick<ManagedBotCredentialReport,"verifiedAt"|"expiresAt"|"nextValidationDueAt"|"missingScopes"|"unexpectedScopeCount"|"providerUnauthorized">>;
 function report(purpose:ManagedBotCredentialReport["purpose"],code:ManagedBotCredentialCode,details:Details={}):ManagedBotCredentialReport {
-  return Object.freeze({purpose,code,active:false,verifiedAt:null,expiresAt:null,nextValidationDueAt:null,missingScopes:Object.freeze([]),unexpectedScopeCount:0,...details});
+  return Object.freeze({purpose,code,active:false,providerUnauthorized:false,verifiedAt:null,expiresAt:null,nextValidationDueAt:null,missingScopes:Object.freeze([]),unexpectedScopeCount:0,...details});
 }
 function isConfig(env:ManagedBotCredentialBindings):boolean {
   return typeof env.TWITCH_CLIENT_ID==="string" && CLIENT.test(env.TWITCH_CLIENT_ID) &&
@@ -71,7 +73,7 @@ async function check(env:ManagedBotCredentialBindings,token:unknown,purpose:Mana
   if(purpose==="rotation_candidate"&&token===env.TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN)return status("candidate_unchanged");
   try{
     const response=await fetcher(VALIDATE,{method:"GET",headers:{Authorization:`OAuth ${token}`},redirect:"manual",signal:AbortSignal.timeout(4000)});
-    if(response.status===401||response.status===403){rejectBody(response);return status("credential_invalid");}
+    if(response.status===401||response.status===403){rejectBody(response);return status("credential_invalid",{providerUnauthorized:response.status===401});}
     if(response.status===429){rejectBody(response);return status("provider_rate_limited");}
     if(response.status!==200){rejectBody(response);return status("provider_unavailable");}
     const body=await readBoundedJSON(response);

@@ -68,6 +68,11 @@ function normalizeCursor(value: unknown): string | null {
   return value;
 }
 
+export function normalizeTwitchRedemptionIds(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_PAGE_SIZE || value.some(id => typeof id !== "string" || !PROVIDER_ID.test(id)) || new Set(value).size !== value.length) return null;
+  return [...value] as string[];
+}
+
 function normalizeId(value: unknown, code = "TWITCH_REDEMPTIONS_INVALID_REQUEST"): string {
   if (typeof value !== "string" || !PROVIDER_ID.test(value)) throw new Error(code);
   return value;
@@ -120,7 +125,7 @@ function normalizeReward(value: unknown, broadcasterId: string, manageable: bool
   const cooldown = row.global_cooldown_setting as Record<string, unknown> | null;
   const currentCount = row.redemptions_redeemed_current_stream;
   const cooldownExpires = row.cooldown_expires_at;
-  if (row.broadcaster_id !== broadcasterId || !PROVIDER_ID.test(String(row.id ?? "")) || !validText(row.title, 45) ||
+  if (row.broadcaster_id !== broadcasterId || (typeof row.id !== "string" || !PROVIDER_ID.test(row.id)) || !validText(row.title, 45) ||
       !Number.isSafeInteger(row.cost) || Number(row.cost) < 1 || Number(row.cost) > 1_000_000_000 ||
       typeof row.prompt !== "string" || [...row.prompt].length > 2000 || CONTROL.test(row.prompt) ||
       typeof row.background_color !== "string" || !/^#[0-9a-f]{6}$/iu.test(row.background_color) ||
@@ -151,8 +156,8 @@ function normalizeRedemption(value: unknown, broadcasterId: string, rewardId: st
   const reward = row.reward;
   if (!reward || typeof reward !== "object" || Array.isArray(reward)) return null;
   const rewardRow = reward as Record<string, unknown>;
-  if (row.broadcaster_id !== broadcasterId || !PROVIDER_ID.test(String(row.id ?? "")) ||
-      !PROVIDER_ID.test(String(row.user_id ?? "")) || !validText(row.user_name, 100) || !validText(row.user_login, 100) ||
+  if (row.broadcaster_id !== broadcasterId || (typeof row.id !== "string" || !PROVIDER_ID.test(row.id)) ||
+      (typeof row.user_id !== "string" || !PROVIDER_ID.test(row.user_id)) || !validText(row.user_name, 100) || !validText(row.user_login, 100) ||
       typeof row.user_input !== "string" || [...row.user_input].length > 2000 || CONTROL.test(row.user_input) ||
       !REDEMPTION_STATUSES.has(String(row.status)) || typeof row.redeemed_at !== "string" || !Number.isFinite(Date.parse(row.redeemed_at)) ||
       rewardRow.id !== rewardId || !validText(rewardRow.title, 45) || typeof rewardRow.prompt !== "string" ||
@@ -239,7 +244,7 @@ async function ensureManageable(input: { clientId: string; accessToken: string; 
   const body = await readJson(response);
   if (!Array.isArray(body.data) || body.data.length !== 1) throw new Error("TWITCH_REDEMPTIONS_NOT_MANAGEABLE");
   const reward = normalizeReward(body.data[0], input.broadcasterId, true);
-  if (!reward) throw new Error("TWITCH_REDEMPTIONS_INVALID_RESPONSE");
+  if (!reward || reward.id !== rewardId) throw new Error("TWITCH_REDEMPTIONS_INVALID_RESPONSE");
   return reward;
 }
 
@@ -283,10 +288,12 @@ export async function readTwitchRewardRedemptions(input: {
   const body = await readJson(response);
   if (!Array.isArray(body.data) || body.data.length > MAX_PAGE_SIZE) throw new Error("TWITCH_REDEMPTIONS_INVALID_RESPONSE");
   const items = body.data.map(value => normalizeRedemption(value, input.broadcasterId, rewardId));
-  if (items.some(value => value === null)) throw new Error("TWITCH_REDEMPTIONS_INVALID_RESPONSE");
+  if (items.some(value => value === null || value.status !== input.status) || new Set(items.map(item=>item?.id)).size!==items.length) throw new Error("TWITCH_REDEMPTIONS_INVALID_RESPONSE");
   const pagination = body.pagination === undefined ? null : body.pagination as Record<string, unknown> | null;
   if (pagination && (typeof pagination !== "object" || Array.isArray(pagination))) throw new Error("TWITCH_REDEMPTIONS_INVALID_RESPONSE");
-  return { items: items as TwitchRedemption[], cursor: normalizeCursor(pagination?.cursor) };
+  const cursor = normalizeCursor(pagination?.cursor);
+  if (after && cursor===after) throw new Error("TWITCH_REDEMPTIONS_INVALID_RESPONSE");
+  return { items: items as TwitchRedemption[], cursor };
 }
 
 export async function updateTwitchRedemptionStatus(input: {
@@ -304,7 +311,7 @@ export async function updateTwitchRedemptionStatus(input: {
   const currentBody = await readJson(currentResponse);
   if (!Array.isArray(currentBody.data) || currentBody.data.length !== 1) throw new Error("TWITCH_REDEMPTIONS_NOT_FOUND");
   const current = normalizeRedemption(currentBody.data[0], input.broadcasterId, rewardId);
-  if (!current) throw new Error("TWITCH_REDEMPTIONS_INVALID_RESPONSE");
+  if (!current || current.id !== redemptionId) throw new Error("TWITCH_REDEMPTIONS_INVALID_RESPONSE");
   if (current.status !== "UNFULFILLED") throw new Error("TWITCH_REDEMPTION_NOT_PENDING");
 
   const url = new URL(`${HELIX}/channel_points/custom_rewards/redemptions`);
@@ -317,7 +324,39 @@ export async function updateTwitchRedemptionStatus(input: {
   const body = await readJson(response);
   if (!Array.isArray(body.data) || body.data.length !== 1) throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");
   const updated = normalizeRedemption(body.data[0], input.broadcasterId, rewardId);
-  if (!updated || updated.status !== input.status) throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");
+  if (!updated || updated.id !== redemptionId || updated.status !== input.status) throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");
   return updated;
 }
 
+
+/** Official Helix permits up to 50 repeated id values for one reward. Confirm
+ * every exact pending ID first; a partial PATCH response is never retried. */
+export async function updateTwitchRedemptionsBulk(input: {
+  clientId:string;accessToken:string;broadcasterId:string;rewardId:string;redemptionIds:unknown;status:"FULFILLED"|"CANCELED";beforeWrite?:()=>Promise<void>
+}):Promise<{updatedIds:string[];unconfirmedIds:string[];complete:boolean}> {
+  const rewardId=normalizeId(input.rewardId),ids=normalizeTwitchRedemptionIds(input.redemptionIds);
+  if(!ids || (input.status!=="FULFILLED"&&input.status!=="CANCELED"))throw new Error("TWITCH_REDEMPTIONS_INVALID_REQUEST");
+  await ensureManageable(input,rewardId);
+  const url=new URL(`${HELIX}/channel_points/custom_rewards/redemptions`);
+  url.searchParams.set("broadcaster_id",input.broadcasterId);url.searchParams.set("reward_id",rewardId);for(const id of ids)url.searchParams.append("id",id);
+  const requested=new Set(ids);
+  const preflight=await helix(input,url);if(!preflight.ok)throw safeError(preflight);
+  const before=await readJson(preflight);
+  if(!Array.isArray(before.data)||before.data.length>ids.length)throw new Error("TWITCH_REDEMPTIONS_INVALID_RESPONSE");
+  const pending=new Set<string>();
+  for(const raw of before.data){const row=normalizeRedemption(raw,input.broadcasterId,rewardId);
+    if(!row||!requested.has(row.id)||pending.has(row.id))throw new Error("TWITCH_REDEMPTIONS_INVALID_RESPONSE");
+    if(row.status!=="UNFULFILLED")throw new Error("TWITCH_REDEMPTION_NOT_PENDING");pending.add(row.id);
+  }
+  if(pending.size!==ids.length)throw new Error("TWITCH_REDEMPTION_NOT_PENDING");
+  await input.beforeWrite?.();
+  let response:Response;try{response=await helix(input,url,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:input.status})});}
+  catch{throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");}
+  if((response.status>=300&&response.status<400)||response.status>=500)throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");
+  if(!response.ok)throw safeError(response);
+  let body:Record<string,unknown>;try{body=await readJson(response);}catch{throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");}
+  if(!Array.isArray(body.data)||body.data.length>ids.length)throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");
+  const confirmed=new Set<string>();
+  for(const raw of body.data){const row=normalizeRedemption(raw,input.broadcasterId,rewardId);if(!row||!requested.has(row.id)||confirmed.has(row.id)||row.status!==input.status)throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");confirmed.add(row.id);}
+  return {updatedIds:ids.filter(id=>confirmed.has(id)),unconfirmedIds:ids.filter(id=>!confirmed.has(id)),complete:confirmed.size===ids.length};
+}

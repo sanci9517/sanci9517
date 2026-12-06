@@ -12,7 +12,7 @@ import { TWITCH_FOLLOWER_READ_SCOPE, TWITCH_GOALS_READ_SCOPE, TWITCH_SUBSCRIPTIO
 import { createTwitchScheduleSegment, deleteTwitchScheduleSegment, isValidTwitchScheduleSegmentId, normalizeTwitchScheduleCreate, normalizeTwitchScheduleUpdate, normalizeTwitchScheduleVacation, readTwitchChannelSchedule, TWITCH_SCHEDULE_MANAGE_SCOPE, updateTwitchScheduleSegment, updateTwitchScheduleVacation } from "../../core/twitch-channel-schedule.ts";
 import { createTwitchPoll, endTwitchPoll, normalizeTwitchPollCreate, normalizeTwitchPollEnd, readTwitchPolls, TWITCH_POLL_MANAGE_SCOPE } from "../../core/twitch-polls.ts";
 import { createTwitchPrediction, endTwitchPrediction, normalizeTwitchPredictionCreate, normalizeTwitchPredictionEnd, readTwitchPredictions, TWITCH_PREDICTION_MANAGE_SCOPE } from "../../core/twitch-predictions.ts";
-import { createTwitchCustomReward, deleteTwitchCustomReward, normalizeTwitchRewardSettings, normalizeTwitchRedemptionStatus, readTwitchChannelPoints, readTwitchRewardRedemptions, updateTwitchCustomReward, updateTwitchRedemptionStatus, TWITCH_REDEMPTIONS_MANAGE_SCOPE, TWITCH_REDEMPTIONS_READ_SCOPE } from "../../core/twitch-channel-points.ts";
+import { createTwitchCustomReward, deleteTwitchCustomReward, normalizeTwitchRewardSettings, normalizeTwitchRedemptionStatus, normalizeTwitchRedemptionIds, readTwitchChannelPoints, readTwitchRewardRedemptions, updateTwitchCustomReward, updateTwitchRedemptionStatus, updateTwitchRedemptionsBulk, TWITCH_REDEMPTIONS_MANAGE_SCOPE, TWITCH_REDEMPTIONS_READ_SCOPE } from "../../core/twitch-channel-points.ts";
 import { normalizeTwitchChatSettingsUpdate, readTwitchChatSettings, updateTwitchChatSettings, TWITCH_CHAT_SETTINGS_MANAGE_SCOPE, TWITCH_CHAT_SETTINGS_READ_SCOPE } from "../../core/twitch-chat-settings.ts";
 import { normalizeTwitchChattersCursor, readTwitchChatters, TWITCH_CHATTERS_READ_SCOPE } from "../../core/twitch-chatters.ts";
 import { normalizeTwitchChatMessage, sendTwitchChatMessage, TWITCH_CHAT_PIN_SCOPE, TWITCH_CHAT_WRITE_SCOPE } from "../../core/twitch-chat-message.ts";
@@ -763,8 +763,10 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
 
       if (request.method === "GET") {
         const query = new URL(request.url).searchParams;
+        for(const key of query.keys())if(!["rewardId","status","after","sort"].includes(key)||query.getAll(key).length!==1)return error("TWITCH_REDEMPTIONS_INVALID_REQUEST",400);
         const rewardId = query.get("rewardId");
-        if (!rewardId) return ok(await readTwitchChannelPoints(apiInput));
+        if (!rewardId) { if(query.size)return error("TWITCH_REDEMPTIONS_INVALID_REQUEST",400); return ok(await readTwitchChannelPoints(apiInput)); }
+        if(!normalizeTwitchRedemptionIds([rewardId])||(query.has("sort")&&!["OLDEST","NEWEST"].includes(query.get("sort")??"")))return error("TWITCH_REDEMPTIONS_INVALID_REQUEST",400);
         const redemptionStatus = normalizeTwitchRedemptionStatus(query.get("status") ?? "UNFULFILLED");
         if (!redemptionStatus) return error("TWITCH_REDEMPTIONS_INVALID_REQUEST", 400);
         return ok({ redemptions: await readTwitchRewardRedemptions({ ...apiInput, rewardId, status: redemptionStatus,
@@ -796,6 +798,18 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         return ok({ deleted: true });
       }
 
+      if (body?.action === "redemption-bulk-status") {
+        const status=body.status,ids=normalizeTwitchRedemptionIds(body.redemptionIds),rewardId=body.rewardId;
+        if(typeof rewardId!=="string"||!normalizeTwitchRedemptionIds([rewardId])||!ids||(status!=="FULFILLED"&&status!=="CANCELED")||body.confirm!==true||Object.keys(body).some(key=>!["action","rewardId","redemptionIds","status","confirm"].includes(key)))return error("TWITCH_REDEMPTIONS_INVALID_REQUEST",400);
+        const beforeWrite=async()=>{
+          const latest=await getTwitchConnection(env,access.user.id,siteId);
+          if(!latest||latest.id!==connection.id||latest.status!=="connected"||latest.broadcasterId!==connection.broadcasterId||!(await assertTwitchConnectionOwnership(env,siteId,access.user.id,latest.id)))throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
+          if(!safeScopes(latest.scopesJson).includes(TWITCH_REDEMPTIONS_MANAGE_SCOPE))throw new Error("TWITCH_REDEMPTIONS_SCOPE_REQUIRED");
+          if(await getValidTwitchAccessToken(env,siteId,access.user.id,latest.id)!==accessToken)throw new Error("TWITCH_REDEMPTIONS_PROVIDER_REJECTED");
+          await env.DB.batch([auditStatement(env,access.user.id,"integration.twitch.redemption.bulk_status_requested","twitch_channel",`${siteId}:${connection.broadcasterId}`,{status,count:ids.length})]);
+        };
+        return ok({bulk:await updateTwitchRedemptionsBulk({...apiInput,rewardId,redemptionIds:ids,status,beforeWrite})});
+      }
       if (body?.action === "redemption-status") {
         const status = body.status;
         if (typeof body.rewardId !== "string" || typeof body.redemptionId !== "string" || (status !== "FULFILLED" && status !== "CANCELED") || body.confirm !== true ||

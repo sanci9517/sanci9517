@@ -10,6 +10,7 @@ import {
   type ManagedRegistrationRecord, type ManagedRegistrationSnapshot, type ManagedRegistrationGrant,
   type ManagedRegistrationObservation, type ManagedRegistrationSubmit, type ManagedRegistrationChallenge
 } from "./twitch-managed-bot-registration.ts";
+import {isCorrelatedManagedChallenge,isCorrelatedManagedRevocation,managedTwitchChallengeResponse,type CorrelatedManagedChallenge,type CorrelatedManagedRevocation} from "./twitch-managed-bot-eventsub-correlation.ts";
 import type { VerifiedTwitchChatbotEventSub } from "./twitch-chatbot-eventsub.ts";
 
 type DB=Env["DB"];
@@ -132,4 +133,144 @@ export async function cancelExpiredManagedReservation(db:DB,r:ManagedRegistratio
   if(now<r.expiresAtMs)return bad("stale");
   const next:ManagedRegistrationRecord=Object.freeze({schema:1,attemptId:r.attemptId,siteId:r.siteId,channelConnectionId:r.channelConnectionId,channelUserId:r.channelUserId,channelGeneration:r.channelGeneration,operatorGeneration:r.operatorGeneration,botUserId:r.botUserId,clientId:r.clientId,callback:r.callback,createdAtMs:r.createdAtMs,expiresAtMs:r.expiresAtMs,subscriptionId:null,state:"cancelled",version:r.version+1,updatedAtMs:now});
   return mutate(db,r,next,false);
+}
+
+// Candidate 0057 correlation ledger. Proof insertion is fenced against the
+// complete registration record and live grants; immutable proof identity is
+// independent of whether the create response or webhook arrives first.
+const EXACT_RECORD=`EXISTS(SELECT 1 FROM twitch_managed_bot_registrations r
+  WHERE r.site_id=? AND r.attempt_id=? AND r.version=? AND r.state=? AND r.subscription_id IS ?
+    AND r.channel_connection_id=? AND r.channel_user_id=? AND r.channel_generation=? AND r.operator_generation=?
+    AND r.bot_user_id=? AND r.client_id=? AND r.callback=? AND r.created_at_ms=? AND r.expires_at_ms=? AND r.updated_at_ms=?)`;
+function exactRecordValues(r:ManagedRegistrationRecord){
+ return [r.siteId,r.attemptId,r.version,r.state,r.subscriptionId,r.channelConnectionId,r.channelUserId,r.channelGeneration,r.operatorGeneration,r.botUserId,r.clientId,r.callback,r.createdAtMs,r.expiresAtMs,r.updatedAtMs] as const;
+}
+type Evidence=Readonly<{challengeSubscriptionId:string|null;revoked:boolean;conflict:boolean}>;
+type EvidenceResult=Readonly<{ok:true;evidence:Evidence|null}>|Readonly<{ok:false;code:"invalid"|"storage_unavailable"}>;
+export async function readManagedRegistrationCorrelation(db:DB,siteId:string,attemptId:string):Promise<EvidenceResult>{
+ if(!VALID_SITE(siteId)||!safeId(attemptId,ATTEMPT))return bad("invalid");
+ try{
+  const result=await db.prepare(`SELECT p.subscription_id AS challengeSubscriptionId,CASE WHEN v.attempt_id IS NULL THEN 0 ELSE 1 END AS revoked,CASE WHEN c.attempt_id IS NULL THEN 0 ELSE 1 END AS conflict
+    FROM twitch_managed_bot_registrations r
+    LEFT JOIN twitch_managed_registration_challenge_proofs p ON p.attempt_id=r.attempt_id AND p.site_id=r.site_id
+    LEFT JOIN twitch_managed_registration_revocation_proofs v ON v.attempt_id=r.attempt_id AND v.site_id=r.site_id
+    LEFT JOIN twitch_managed_registration_conflicts c ON c.attempt_id=r.attempt_id AND c.site_id=r.site_id
+    WHERE r.site_id=? AND r.attempt_id=?`).bind(siteId,attemptId).first<{challengeSubscriptionId:string|null;revoked:number;conflict:number}>();
+  return Object.freeze({ok:true,evidence:result===null?null:Object.freeze({challengeSubscriptionId:result.challengeSubscriptionId,revoked:result.revoked!==0,conflict:result.conflict!==0})});
+ }catch{return bad("storage_unavailable");}
+}
+function copiedRecord(r:ManagedRegistrationRecord,state:ManagedRegistrationRecord["state"],version:number,updatedAtMs:number):ManagedRegistrationRecord{
+ return Object.freeze({schema:1,attemptId:r.attemptId,siteId:r.siteId,channelConnectionId:r.channelConnectionId,channelUserId:r.channelUserId,channelGeneration:r.channelGeneration,operatorGeneration:r.operatorGeneration,botUserId:r.botUserId,clientId:r.clientId,callback:r.callback,createdAtMs:r.createdAtMs,expiresAtMs:r.expiresAtMs,subscriptionId:r.subscriptionId,state,version,updatedAtMs});
+}
+/** Promote only if both proofs are durably present. The 0057 trigger also
+ * enforces this for every other writer. Still not activation: an exact live
+ * provider GET reporting enabled and runtime grant checks are separate. */
+export async function finalizeManagedCorrelation(db:DB,r:ManagedRegistrationRecord,now=Date.now()):Promise<Outcome>{
+ if(r.state!=="pending_verification"||r.subscriptionId===null||!validPersisted(r)||!safeMs(now)||now<r.updatedAtMs||now>=r.expiresAtMs||now>Number.MAX_SAFE_INTEGER-60000)return bad("state_conflict");
+ const evidence=await readManagedRegistrationCorrelation(db,r.siteId,r.attemptId);
+ if(!evidence.ok)return evidence;
+ if(!evidence.evidence||evidence.evidence.revoked||evidence.evidence.conflict)return bad("storage_conflict");
+ if(evidence.evidence.challengeSubscriptionId===null)return Object.freeze({ok:true,record:r});
+ if(evidence.evidence.challengeSubscriptionId!==r.subscriptionId)return bad("provider_mismatch");
+ return mutate(db,r,copiedRecord(r,"verified",r.version+1,now),true);
+}
+
+/** Preserve a mismatch even if another isolate already advanced the base
+ * version. The attempt identity is immutable, and the original proof is
+ * checked durably. A stale record cannot mark another attempt/site. */
+async function recordManagedCorrelationConflict(db:DB,r:ManagedRegistrationRecord,expected:string,observed:string,source:"challenge"|"create",now:number):Promise<boolean>{
+ try{
+  const result=await db.prepare(`INSERT INTO twitch_managed_registration_conflicts(attempt_id,site_id,expected_subscription_id,observed_subscription_id,source,recorded_at_ms)
+    SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM twitch_managed_bot_registrations x WHERE x.attempt_id=? AND x.site_id=?
+    AND x.channel_connection_id=? AND x.channel_user_id=? AND x.channel_generation=? AND x.operator_generation=? AND x.bot_user_id=? AND x.client_id=? AND x.callback=? AND x.created_at_ms=? AND x.expires_at_ms=?)
+    AND EXISTS(SELECT 1 FROM twitch_managed_registration_challenge_proofs p WHERE p.attempt_id=? AND p.site_id=? AND p.subscription_id=? AND p.recorded_at_ms<=?)
+    ON CONFLICT(attempt_id) DO NOTHING`)
+    .bind(r.attemptId,r.siteId,expected,observed,source,now,r.attemptId,r.siteId,r.channelConnectionId,r.channelUserId,r.channelGeneration,r.operatorGeneration,r.botUserId,r.clientId,r.callback,r.createdAtMs,r.expiresAtMs,r.attemptId,r.siteId,expected,now).run();
+  if(result.meta.changes===1)return true;
+  const evidence=await readManagedRegistrationCorrelation(db,r.siteId,r.attemptId);
+  return evidence.ok&&evidence.evidence?.conflict===true;
+ }catch{return false;}
+}
+
+/** A late create response must match the early HMAC proof. If it disagrees,
+ * preserve the submitted attempt as uncertain and never replay the POST. */
+export async function persistCorrelatedManagedRegistrationObservation(db:DB,r:ManagedRegistrationRecord,s:ManagedRegistrationSnapshot,o:ManagedRegistrationObservation,now=Date.now()):Promise<Outcome>{
+ const plan=recordManagedRegistrationObservation(r,s,o,now);if(!plan.ok)return plan;
+ const stored=await mutate(db,r,plan.record,true);
+ if(!stored.ok){
+  const evidence=await readManagedRegistrationCorrelation(db,r.siteId,r.attemptId);
+  if(evidence.ok&&evidence.evidence?.challengeSubscriptionId&&evidence.evidence.challengeSubscriptionId!==o.id){
+   const marked=await recordManagedCorrelationConflict(db,r,evidence.evidence.challengeSubscriptionId,o.id,"create",now);
+   await freezeManagedRegistration(db,r,now);
+   return bad(marked?"provider_mismatch":"storage_unavailable");
+  }
+  return stored;
+ }
+ return finalizeManagedCorrelation(db,stored.record,now);
+}
+/** The early challenge only persists evidence; it never binds the provider
+ * ID to the registration before the independently decoded create response.
+ * A retry can only acknowledge the identical attempt/provider subscription. */
+export async function persistCorrelatedManagedRegistrationChallenge(db:DB,r:ManagedRegistrationRecord,proof:CorrelatedManagedChallenge,now=Date.now()):Promise<StoreChallenge>{
+ if(!validPersisted(r)||!safeMs(now)||now<r.updatedAtMs||now>=r.expiresAtMs||now>Number.MAX_SAFE_INTEGER-60000||!isCorrelatedManagedChallenge(proof,r)||!["submitted","pending_verification","verified"].includes(r.state)||proof.occurredAtMs>now||now-proof.occurredAtMs>120000)return bad("invalid");
+ try{
+  const inserted=await db.prepare(`INSERT INTO twitch_managed_registration_challenge_proofs(attempt_id,site_id,subscription_id,delivery_id,record_version,occurred_at_ms,recorded_at_ms)
+    SELECT ?,?,?,?,?,?,? WHERE `+EXACT_RECORD+" AND "+LIVE_FENCE+` AND NOT EXISTS(SELECT 1 FROM twitch_managed_registration_revocation_proofs WHERE attempt_id=?)
+    AND NOT EXISTS(SELECT 1 FROM twitch_managed_registration_conflicts WHERE attempt_id=?)
+    ON CONFLICT(attempt_id) DO UPDATE SET attempt_id=excluded.attempt_id
+    WHERE twitch_managed_registration_challenge_proofs.subscription_id=excluded.subscription_id AND twitch_managed_registration_challenge_proofs.site_id=excluded.site_id`)
+    .bind(r.attemptId,r.siteId,proof.subscriptionId,proof.deliveryId,r.version,proof.occurredAtMs,now,...exactRecordValues(r),...liveValues(r,now),r.attemptId,r.attemptId).run();
+  if(inserted.meta.changes!==1){
+   // Two authenticated IDs under one attempt secret are an ambiguous
+   // provider effect. Keep the original proof and freeze the attempt.
+   const evidence=await readManagedRegistrationCorrelation(db,r.siteId,r.attemptId);
+   if(evidence.ok&&evidence.evidence?.challengeSubscriptionId&&evidence.evidence.challengeSubscriptionId!==proof.subscriptionId){
+    const marked=await recordManagedCorrelationConflict(db,r,evidence.evidence.challengeSubscriptionId,proof.subscriptionId,"challenge",now);
+    await freezeManagedRegistration(db,r,now);
+    return bad(marked?"provider_mismatch":"storage_unavailable");
+   }
+   return bad("storage_conflict");
+  }
+  let current:ManagedRegistrationRecord=r;
+  if(r.state==="pending_verification"){
+   const confirmed=await finalizeManagedCorrelation(db,r,now);if(!confirmed.ok)return confirmed;
+   if(confirmed.record.state!=="verified")return bad("storage_conflict");
+   current=confirmed.record;
+  }
+  return Object.freeze({ok:true,record:current,challenge:managedTwitchChallengeResponse(proof,r)});
+ }catch{return bad("storage_unavailable");}
+}
+/** Signed revocation gets a durable terminal marker even after credential
+ * expiry, generation drift, or the setup lease. It never removes uniqueness
+ * or claims the provider subscription was deleted. */
+export async function persistCorrelatedManagedRegistrationRevocation(db:DB,r:ManagedRegistrationRecord,proof:CorrelatedManagedRevocation,now=Date.now()):Promise<Outcome>{
+ if(!validPersisted(r)||!safeMs(now)||now<r.updatedAtMs||!isCorrelatedManagedRevocation(proof,r)||proof.occurredAtMs>now||now-proof.occurredAtMs>120000||!["submitted","pending_verification","verified","uncertain"].includes(r.state))return bad("invalid");
+ try{
+  const inserted=await db.prepare(`INSERT INTO twitch_managed_registration_revocation_proofs(attempt_id,site_id,subscription_id,delivery_id,record_version,occurred_at_ms,recorded_at_ms)
+    SELECT ?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM twitch_managed_bot_registrations r
+    WHERE r.site_id=? AND r.attempt_id=? AND r.version>=? AND r.channel_connection_id=? AND r.channel_user_id=? AND r.channel_generation=? AND r.operator_generation=?
+    AND r.bot_user_id=? AND r.client_id=? AND r.callback=? AND r.created_at_ms=? AND r.expires_at_ms=? AND r.updated_at_ms<=?
+    AND r.state IN ('submitted','pending_verification','verified','uncertain'))
+    AND (EXISTS(SELECT 1 FROM twitch_managed_bot_registrations WHERE attempt_id=? AND subscription_id=?)
+      OR EXISTS(SELECT 1 FROM twitch_managed_registration_challenge_proofs WHERE attempt_id=? AND site_id=? AND subscription_id=?))
+    ON CONFLICT(attempt_id) DO UPDATE SET attempt_id=excluded.attempt_id
+    WHERE twitch_managed_registration_revocation_proofs.subscription_id=excluded.subscription_id AND twitch_managed_registration_revocation_proofs.site_id=excluded.site_id`)
+    .bind(r.attemptId,r.siteId,proof.subscriptionId,proof.deliveryId,r.version,proof.occurredAtMs,now,r.siteId,r.attemptId,r.version,r.channelConnectionId,r.channelUserId,r.channelGeneration,r.operatorGeneration,r.botUserId,r.clientId,r.callback,r.createdAtMs,r.expiresAtMs,now,r.attemptId,proof.subscriptionId,r.attemptId,r.siteId,proof.subscriptionId).run();
+  if(inserted.meta.changes!==1)return bad("storage_conflict");
+  const current=await readManagedRegistrationAttempt(db,r.siteId,r.attemptId);
+  return current.ok&&current.record?Object.freeze({ok:true,record:current.record}):bad("storage_unavailable");
+ }catch{return bad("storage_unavailable");}
+}
+/** Correlation readiness is fail-closed and site/record/identity/epoch
+ * specific. Require both proofs and no revocation, independent of status
+ * cached by a previous caller. Not a dispatch or automation gate on its own. */
+export async function isManagedRegistrationCorrelationComplete(db:DB,r:ManagedRegistrationRecord,now=Date.now()):Promise<boolean>{
+ if(!validPersisted(r)||!safeMs(now)||now<r.updatedAtMs||now>Number.MAX_SAFE_INTEGER-60000||r.state!=="verified"||!r.subscriptionId)return false;
+ try{
+  const result=await db.prepare("SELECT 1 AS complete WHERE "+EXACT_RECORD+" AND "+LIVE_FENCE+` AND EXISTS(SELECT 1 FROM twitch_managed_registration_challenge_proofs WHERE attempt_id=? AND site_id=? AND subscription_id=?)
+    AND NOT EXISTS(SELECT 1 FROM twitch_managed_registration_revocation_proofs WHERE attempt_id=?)
+    AND NOT EXISTS(SELECT 1 FROM twitch_managed_registration_conflicts WHERE attempt_id=?)`)
+    .bind(...exactRecordValues(r),...liveValues(r,now),r.attemptId,r.siteId,r.subscriptionId,r.attemptId,r.attemptId).first();
+  return result!==null;
+ }catch{return false;}
 }

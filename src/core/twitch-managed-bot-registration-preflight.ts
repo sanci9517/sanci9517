@@ -1,0 +1,145 @@
+/** Server-internal managed registration proof assembly, no provider writes,
+ * D1 writes or runtime activation. Caller must authorize the site admin and
+ * atomically reserve/submit with the registration store before any effect.
+ * The callback comes exclusively from the operator-configured binding.
+ */
+import type { Env } from "../types/env.ts";
+import { decryptTwitchToken } from "./twitch-crypto.ts";
+import { TWITCH_BOT_EVENTSUB_CALLBACK_PATH } from "./twitch-chatbot-oauth.ts";
+import { TWITCH_CHATBOT_CHANNEL_SCOPE } from "./twitch-chatbot-sender.ts";
+import { readManagedRegistrationChannel } from "./twitch-managed-bot-registration-store.ts";
+import { createManagedBotOperatorGrantStore } from "./twitch-managed-bot-operator-store.ts";
+import { verifyStoredManagedBotGrant } from "./twitch-managed-bot-renewal.ts";
+import type { ManagedRegistrationSnapshot, ManagedRegistrationGrant } from "./twitch-managed-bot-registration.ts";
+
+export type ManagedRegistrationPreflightEnv = Pick<Env,"DB"|"TWITCH_CLIENT_ID"|"TWITCH_CLIENT_SECRET"|"TWITCH_TOKEN_ENCRYPTION_KEY"|"TWITCH_MANAGED_BOT_ENABLED"|"TWITCH_MANAGED_BOT_SCHEMA_READY"|"TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE"|"TWITCH_MANAGED_BOT_USER_ID"|"TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY"> & {
+  TWITCH_MANAGED_BOT_REGISTRATION_READY?:string;
+  TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL?:string;
+};
+type FailureCode="disabled"|"configuration_invalid"|"channel_disconnected"|"channel_conflict"|"channel_grant_invalid"|"operator_grant_invalid"|"provider_unavailable"|"storage_unavailable"|"connection_changed";
+export type ManagedRegistrationPreflightResult = Readonly<{ok:false;code:FailureCode}> | Readonly<{ok:true;active:false;snapshot:ManagedRegistrationSnapshot;grant:ManagedRegistrationGrant}>;
+const failure=(code:FailureCode):ManagedRegistrationPreflightResult=>Object.freeze({ok:false,code});
+const SITE=/^[A-Za-z0-9_-]{1,128}$/u,USER=/^\d{1,32}$/u,EPOCH=/^[0-9a-f]{32}$/u;
+const TOKEN=/^[A-Za-z0-9_.~-]{1,2048}$/u,LOGIN=/^[A-Za-z0-9_]{1,25}$/u,SCOPE=/^[a-z][a-z0-9_:.-]{1,100}$/u,B64=/^[A-Za-z0-9_-]+$/u;
+const MAX_TTL_SECONDS=365*24*60*60,MAX_JSON=16*1024,MIN_VALID=60000,PROOF_TTL=60000;
+type CredentialRow=Readonly<{
+  connectionId:string;channelUserId:string;generation:string;status:string;
+  scopesJson:string;expiresAt:string;ciphertext:string;iv:string;refreshLock:string|null;
+}>;
+const id=(v:unknown,re:RegExp):v is string=>typeof v==="string"&&re.test(v);
+const clock=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0&&v<=Number.MAX_SAFE_INTEGER-MAX_TTL_SECONDS*1000;
+function callback(value:unknown):value is string {
+  if(typeof value!=="string"||value.length>2048)return false;
+  try{const u=new URL(value);return u.protocol==="https:"&&u.pathname===TWITCH_BOT_EVENTSUB_CALLBACK_PATH&&!u.username&&!u.password&&!u.port&&!u.search&&!u.hash&&u.toString()===value;}catch{return false;}
+}
+function scopes(value:unknown):string[]|null {
+  if(!Array.isArray(value)||value.length>256||!Array.from(value).every(s=>id(s,SCOPE)))return null;
+  return Array.from(new Set<string>(value)).sort();
+}
+function localScopes(value:unknown):string[]|null {
+  if(typeof value!=="string"||value.length>32768)return null;
+  try{return scopes(JSON.parse(value));}catch{return null;}
+}
+function expiry(value:unknown):number {
+  if(typeof value!=="string"||value.length>64)return NaN;
+  // Match SQLite strftime's supported UTC formats and avoid local timezone.
+  if(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/u.test(value))return Date.parse(value.replace(" ","T")+"Z");
+  if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/u.test(value))return Date.parse(value);
+  return NaN;
+}
+async function readCredential(env:ManagedRegistrationPreflightEnv,siteId:string,connectionId:string):Promise<CredentialRow|null>{
+  return env.DB.prepare(`SELECT t.id AS connectionId,t.broadcaster_id AS channelUserId,g.generation,t.status,
+    t.scopes_json AS scopesJson,t.access_token_expires_at AS expiresAt,t.access_token_ciphertext AS ciphertext,
+    t.access_token_iv AS iv,t.refresh_lock_token AS refreshLock
+    FROM site_twitch_connections t JOIN twitch_managed_channel_generations g ON g.site_id=t.site_id AND g.connection_id=t.id
+    WHERE t.site_id=? AND t.id=?`).bind(siteId,connectionId).first<CredentialRow>();
+}
+function validTenant(r:CredentialRow,now:number):boolean {
+  return r.status==="connected"&&r.refreshLock===null&&localScopes(r.scopesJson)?.includes(TWITCH_CHATBOT_CHANNEL_SCOPE)===true&&
+    expiry(r.expiresAt)>now+MIN_VALID&&typeof r.ciphertext==="string"&&r.ciphertext.length>0&&r.ciphertext.length<=4096&&B64.test(r.ciphertext)&&
+    typeof r.iv==="string"&&r.iv.length===16&&B64.test(r.iv);
+}
+function rowEquals(a:CredentialRow,b:CredentialRow):boolean {
+  return a.connectionId===b.connectionId&&a.channelUserId===b.channelUserId&&a.generation===b.generation&&a.status===b.status&&
+    a.scopesJson===b.scopesJson&&a.expiresAt===b.expiresAt&&a.ciphertext===b.ciphertext&&a.iv===b.iv&&a.refreshLock===b.refreshLock;
+}
+async function boundedJSON(response:Response):Promise<unknown>{
+  const size=response.headers.get("content-length");
+  if(size!==null&&(!/^\d{1,6}$/u.test(size)||Number(size)>MAX_JSON)){void response.body?.cancel().catch(()=>undefined);throw Error("INVALID_RESPONSE");}
+  if(!response.body)throw Error("INVALID_RESPONSE");
+  const reader=response.body.getReader(),data=new Uint8Array(MAX_JSON);let length=0;
+  try{for(;;){const {done,value}=await reader.read();if(done)break;if(length+value.length>MAX_JSON){void reader.cancel().catch(()=>undefined);throw Error("INVALID_RESPONSE");}data.set(value,length);length+=value.length;}}
+  finally{reader.releaseLock();}
+  return JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(data.subarray(0,length)));
+}
+type TenantValidation={code:"verified";scopes:readonly string[];expiresAt:number}|{code:"channel_grant_invalid"|"provider_unavailable"};
+async function validateTenant(token:string,clientId:string,channelId:string,fetcher:typeof fetch,now:number):Promise<TenantValidation>{
+  if(!TOKEN.test(token))return {code:"channel_grant_invalid"};
+  try{
+    const response=await fetcher("https://id.twitch.tv/oauth2/validate",{method:"GET",headers:{Authorization:`OAuth ${token}`},redirect:"manual",signal:AbortSignal.timeout(4000)});
+    if(response.status!==200){void response.body?.cancel().catch(()=>undefined);return {code:response.status===401||response.status===403?"channel_grant_invalid":"provider_unavailable"};}
+    const raw=await boundedJSON(response);
+    if(!raw||typeof raw!=="object"||Array.isArray(raw))return {code:"provider_unavailable"};
+    const p=raw as Record<string,unknown>,grants=scopes(p.scopes);
+    if(p.client_id!==clientId||p.user_id!==channelId||!id(p.login,LOGIN)||!grants?.includes(TWITCH_CHATBOT_CHANNEL_SCOPE)||
+      typeof p.expires_in!=="number"||!Number.isSafeInteger(p.expires_in)||p.expires_in<=60||p.expires_in>MAX_TTL_SECONDS)return {code:"channel_grant_invalid"};
+    // Only the relevant granted scope goes into this registration proof;
+    // unrelated channel permissions are not required or copied.
+    return {code:"verified",scopes:Object.freeze([TWITCH_CHATBOT_CHANNEL_SCOPE]),expiresAt:now+p.expires_in*1000};
+  }catch{return {code:"provider_unavailable"};}
+}
+/** Snapshot + short-lived provider proof for the current trusted generations.
+ * Both operator and broadcaster token checks are independent fixed GETs.
+ * No browser-provided origin, identity, generation, token or scope is used.
+ */
+export async function readManagedRegistrationPreflight(env:ManagedRegistrationPreflightEnv,siteId:string,fetcher:typeof fetch=fetch,now=Date.now()):Promise<ManagedRegistrationPreflightResult>{
+  const started=Date.now(),actualNow=()=>now+Math.max(0,Date.now()-started);
+  if(env.TWITCH_MANAGED_BOT_ENABLED!=="enabled"||env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled"||env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE!=="d1"||env.TWITCH_MANAGED_BOT_REGISTRATION_READY!=="enabled")return failure("disabled");
+  if(!clock(now)||!id(siteId,SITE)||!id(env.TWITCH_CLIENT_ID,SITE)||!id(env.TWITCH_CLIENT_SECRET,TOKEN)||!id(env.TWITCH_MANAGED_BOT_USER_ID,USER)||
+    typeof env.TWITCH_TOKEN_ENCRYPTION_KEY!=="string"||env.TWITCH_TOKEN_ENCRYPTION_KEY.length===0||
+    typeof env.TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY!=="string"||env.TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY.length<32||env.TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY.length>2048||
+    !callback(env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL))return failure("configuration_invalid");
+  // Copy trusted immutable settings before asynchronous operations.
+  const clientId=env.TWITCH_CLIENT_ID,botUserId=env.TWITCH_MANAGED_BOT_USER_ID,canonicalCallback=env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL;
+  const first=await readManagedRegistrationChannel(env.DB,siteId);
+  if(!first.ok)return failure("storage_unavailable");
+  const channel=first.channel;
+  if(!channel||channel.status!=="connected"||!id(channel.connectionId,SITE)||!id(channel.channelUserId,USER)||!id(channel.generation,EPOCH))return failure("channel_disconnected");
+  if(channel.conflict!==0||channel.channelUserId===botUserId)return failure("channel_conflict");
+  let row:CredentialRow|null;
+  try{row=await readCredential(env,siteId,channel.connectionId);}catch{return failure("storage_unavailable");}
+  if(!row||row.connectionId!==channel.connectionId||row.channelUserId!==channel.channelUserId||row.generation!==channel.generation)return failure("connection_changed");
+  row=Object.freeze({...row});
+  if(!validTenant(row,actualNow()))return failure("channel_grant_invalid");
+  let tenantToken:string;
+  try{tenantToken=await decryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,row.ciphertext,row.iv);}catch{return failure("channel_grant_invalid");}
+  if(!TOKEN.test(tenantToken))return failure("channel_grant_invalid");
+  const operator=await verifyStoredManagedBotGrant(env,createManagedBotOperatorGrantStore(env.DB),fetcher,now);
+  if(operator.code!=="verified"||!operator.verifiedGrant||!operator.checkCurrent){
+    if(operator.code==="storage_unavailable")return failure("storage_unavailable");
+    if(operator.code==="provider_unavailable")return failure("provider_unavailable");
+    if(operator.code==="grant_changed")return failure("connection_changed");
+    return failure("operator_grant_invalid");
+  }
+  const op=operator.verifiedGrant;
+  if(op.clientId!==clientId||op.botUserId!==botUserId)return failure("operator_grant_invalid");
+  const tenant=await validateTenant(tenantToken,clientId,channel.channelUserId,fetcher,now);
+  if(tenant.code!=="verified")return failure(tenant.code);
+  // Re-read both generations and credentials after both GETs; this is a
+  // conservative proof snapshot only. The registration CAS must still
+  // enforce the durable generation and live grant predicates atomically.
+  let latestCredential:CredentialRow|null;
+  try{latestCredential=await readCredential(env,siteId,channel.connectionId);}catch{return failure("storage_unavailable");}
+  const latest=await readManagedRegistrationChannel(env.DB,siteId);
+  if(!latest.ok)return failure("storage_unavailable");
+  const currentOperator=await operator.checkCurrent();
+  if(currentOperator==="unavailable")return failure("storage_unavailable");
+  const current=latest.channel,finished=actualNow();
+  if(currentOperator!=="current"||!current||current.connectionId!==channel.connectionId||current.channelUserId!==channel.channelUserId||current.generation!==channel.generation||current.status!=="connected"||current.conflict!==0||!latestCredential||!rowEquals(row,latestCredential)||!validTenant(latestCredential,finished))return failure("connection_changed");
+  const expiresAtMs=Math.min(expiry(row.expiresAt),tenant.expiresAt,op.expiresAtMs),validatedAtMs=Math.min(now,op.validatedAtMs);
+  if(!clock(finished)||finished-validatedAtMs>PROOF_TTL||expiresAtMs<=finished+MIN_VALID)return failure("operator_grant_invalid");
+  const fence=Object.freeze({siteId,channelConnectionId:channel.connectionId,channelUserId:channel.channelUserId,channelGeneration:channel.generation,operatorGeneration:op.generation,botUserId,clientId,callback:canonicalCallback});
+  const snapshot:ManagedRegistrationSnapshot=Object.freeze({...fence,enabled:true,channelConnected:true,conflict:false});
+  const grant:ManagedRegistrationGrant=Object.freeze({...fence,validatedAtMs,expiresAtMs,channelScopes:tenant.scopes,botScopes:op.botScopes});
+  return Object.freeze({ok:true,active:false,snapshot,grant});
+}

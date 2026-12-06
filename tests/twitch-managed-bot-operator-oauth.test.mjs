@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { createManagedBotOperatorGrantStore } from "../src/core/twitch-managed-bot-operator-store.ts";
-import { beginManagedOperatorOAuth,completeManagedOperatorOAuth,operatorOAuthConfig,MANAGED_OPERATOR_CALLBACK,MANAGED_OPERATOR_CONNECT } from "../src/core/twitch-managed-bot-operator-oauth.ts";
+import { beginManagedOperatorOAuth,completeManagedOperatorOAuth,operatorOAuthConfig,readManagedOperatorState,MANAGED_OPERATOR_CALLBACK,MANAGED_OPERATOR_CONNECT } from "../src/core/twitch-managed-bot-operator-oauth.ts";
 import { managedBotOperatorRoute } from "../src/routes/admin/managed-bot-operator.ts";
+import { prepareInitialManagedBotGrant,prepareReplacementManagedBotGrant } from "../src/core/twitch-managed-bot-renewal.ts";
 import { hashTwitchOAuthState } from "../src/core/twitch-crypto.ts";
 const actor="operator-123",origin="https://example.test",redirect=origin+MANAGED_OPERATOR_CALLBACK,now=Date.parse("2030-01-01T00:00:00Z");
 const base={TWITCH_CLIENT_ID:"testclient",TWITCH_CLIENT_SECRET:"test_secret",TWITCH_MANAGED_BOT_USER_ID:"1234567",TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY:"test_operator_separate_encryption_key_1234",TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:"d1",TWITCH_MANAGED_BOT_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_OPERATOR_USER_ID:actor,TWITCH_MANAGED_BOT_OPERATOR_REDIRECT_URI:redirect,TWITCH_MANAGED_BOT_OPERATOR_OAUTH_READY:"enabled"};
@@ -89,11 +90,88 @@ test("operator route requires matching authenticated admin, same-origin explicit
   }
   const route=(id,method="GET",body,extra={})=>managedBotOperatorRoute(new Request(origin+MANAGED_OPERATOR_CONNECT,{method,headers:{Cookie:"sanci9517_session="+id+"-session",Origin:origin,"Content-Type":"application/json",...extra},...(body===undefined?{}:{body})}),env,"site-default");
   assert.equal((await route("tenant")).status,404);assert.equal((await route("editor")).status,404);
-  assert.deepEqual(await (await route(actor)).json(),{configured:false});
+  assert.deepEqual(await (await route(actor)).json(),{configured:false,state:"missing",maintenanceEnabled:false});
   assert.equal((await route(actor,"POST",'{"confirm":true}',{Origin:"https://evil.test"})).status,403);
   assert.equal((await route(actor,"POST",'{"confirm":true}',{"Sec-Fetch-Site":"cross-site"})).status,403);
   for(const body of ['{"confirm":false}','{"confirm":true,"actor":"tenant"}'," ".repeat(129)+'{"confirm":true}'])assert.equal((await route(actor,"POST",body)).status,400);
+  assert.equal((await route(actor,"POST",'{"confirm":true,"mode":"reauthorize"}')).status,409);
   const started=await route(actor,"POST",'{"confirm":true}');assert.equal(started.status,200);assert.equal((await started.json()).code,"authorization_required");
   assert.equal(started.headers.get("Cache-Control"),"no-store");assert.equal(started.headers.get("Referrer-Policy"),"no-referrer");
   assert.equal((await route(actor,"POST",'{"confirm":true}')).status,409);
+});
+
+const validProvider=async()=>Response.json({client_id:"testclient",user_id:"1234567",login:"sanci_bot",scopes,expires_in:7200});
+async function failedGrant(env,store,status="uncertain"){
+  const prepared=await prepareInitialManagedBotGrant(env,"old_access","old_refresh",validProvider,now);
+  assert.equal(prepared.code,"prepared");assert.equal(await store.compareAndSwap(null,prepared.row),true);
+  if(status==="ready")return prepared.row;
+  const claiming={...prepared.row,revision:2,status:"refreshing"};
+  assert.equal(await store.compareAndSwap(1,claiming),true);
+  if(status==="refreshing")return claiming;
+  const failed={...claiming,revision:3,status};assert.equal(await store.compareAndSwap(2,failed),true);return failed;
+}
+test("explicit recovery only from frozen uncertain or reauthorization-required; stored exact generation advances",async()=>{
+  for(const status of ["uncertain","reauthorization_required"]){
+    const {env,store,sqlite}=setup(),old=await failedGrant(env,store,status),t=now+1000;
+    assert.deepEqual(await readManagedOperatorState(env,t),{configured:true,state:status,maintenanceEnabled:false});
+    assert.equal((await beginManagedOperatorOAuth(env,actor,t)).code,"already_configured");
+    const result=await beginManagedOperatorOAuth(env,actor,t,"reauthorize");assert.equal(result.code,"authorization_required");
+    assert.equal((await beginManagedOperatorOAuth(env,actor,t,"reauthorize")).code,"attempt_pending");
+    const params=new URL(result.authorizeUrl).searchParams;
+    const {calls,fetcher}=provider(params);
+    assert.equal(await completeManagedOperatorOAuth(env,actor,params.get("state"),"testcode",fetcher,t),"configured");
+    const updated=await store.read();assert.equal(updated.generation,old.generation+1);assert.equal(updated.revision,old.revision+1);assert.equal(updated.status,"ready");
+    assert.notEqual(updated.ciphertext,old.ciphertext);assert.doesNotMatch(JSON.stringify(sqlite.prepare("SELECT * FROM twitch_managed_bot_operator_oauth").get()),/old_(access|refresh)|access_token_abc|refresh_token_abc/);
+    assert.equal(await completeManagedOperatorOAuth(env,actor,params.get("state"),"testcode",fetcher,t),"failed");
+    assert.equal(calls.length,2);
+    assert.equal((await readManagedOperatorState({...env,TWITCH_MANAGED_BOT_ENABLED:"enabled"},t)).maintenanceEnabled,true);
+    assert.equal((await readManagedOperatorState(env,updated.nextValidationDueAt)).state,"validation_due");
+  }
+});
+test("ready, refreshing, missing and changed-identity grants cannot be recovered via operator OAuth",async()=>{
+  for(const status of ["ready","refreshing","missing"]){
+    const {env,store,sqlite}=setup();if(status!=="missing")await failedGrant(env,store,status);
+    assert.equal((await beginManagedOperatorOAuth(env,actor,now,"reauthorize")).code,"recovery_not_allowed");
+    assert.equal(sqlite.prepare("SELECT count(*) n FROM twitch_managed_bot_operator_oauth").get().n,0);
+  }
+  const {env,store}=setup();await failedGrant(env,store);
+  const mismatch={...env,TWITCH_MANAGED_BOT_USER_ID:"9999"};
+  assert.equal((await readManagedOperatorState(mismatch,now)).state,"configuration_mismatch");
+  assert.equal((await beginManagedOperatorOAuth(mismatch,actor,now,"reauthorize")).code,"recovery_not_allowed");
+});
+test("a stale recovery attempt is consumed without provider request and never replaces an intervening generation",async()=>{
+  const {env,store}=setup(),old=await failedGrant(env,store),t=now+1000;
+  const started=await beginManagedOperatorOAuth(env,actor,t,"reauthorize");assert.equal(started.code,"authorization_required");
+  const pending=new URL(started.authorizeUrl).searchParams;
+  const replacement=await prepareReplacementManagedBotGrant(env,old,"other_access","other_refresh",validProvider,t);
+  assert.equal(replacement.code,"prepared");assert.equal(await store.compareAndSwap(old.revision,replacement.row),true);
+  const {calls,fetcher}=provider(pending);
+  assert.equal(await completeManagedOperatorOAuth(env,actor,pending.get("state"),"testcode",fetcher,t),"failed");
+  assert.equal(calls.length,0);assert.deepEqual({...await store.read()},replacement.row);
+});
+test("invalid recovery token leaves failed grant untouched, with no replay",async()=>{
+  const {env,store}=setup(),old=await failedGrant(env,store),t=now+1000;
+  const started=await beginManagedOperatorOAuth(env,actor,t,"reauthorize");assert.equal(started.code,"authorization_required");const p=new URL(started.authorizeUrl).searchParams;
+  const {calls,fetcher}=provider(p,{validation:{user_id:"5678"}});
+  assert.equal(await completeManagedOperatorOAuth(env,actor,p.get("state"),"testcode",fetcher,t),"failed");
+  assert.deepEqual({...await store.read()},old);
+  assert.equal(await completeManagedOperatorOAuth(env,actor,p.get("state"),"testcode",fetcher,t),"failed");assert.equal(calls.length,2);
+});
+test("an out-of-band same-revision row mutation cannot authenticate a frozen recovery attempt",async()=>{
+  const {env,store,sqlite}=setup();await failedGrant(env,store);const t=now+1000;
+  const started=await beginManagedOperatorOAuth(env,actor,t,"reauthorize");assert.equal(started.code,"authorization_required");
+  sqlite.exec("UPDATE twitch_managed_bot_operator_grant SET status='reauthorization_required' WHERE id=1");
+  const p=new URL(started.authorizeUrl).searchParams,{calls,fetcher}=provider(p);
+  assert.equal(await completeManagedOperatorOAuth(env,actor,p.get("state"),"testcode",fetcher,t),"failed");assert.equal(calls.length,0);
+  assert.equal((await store.read()).status,"reauthorization_required");
+});
+test("an intervening exact grant replacement during token exchange is never overwritten",async()=>{
+  const {env,store}=setup(),old=await failedGrant(env,store),t=now+1000;
+  const started=await beginManagedOperatorOAuth(env,actor,t,"reauthorize");assert.equal(started.code,"authorization_required");
+  const p=new URL(started.authorizeUrl).searchParams,{calls,fetcher}=provider(p);
+  const replacement=await prepareReplacementManagedBotGrant(env,old,"other_access","other_refresh",validProvider,t);
+  assert.equal(replacement.code,"prepared");
+  const interleaved=async(url,init)=>{if(url.endsWith("/token"))assert.equal(await store.compareAndSwapExact(old,replacement.row),true);return fetcher(url,init);};
+  assert.equal(await completeManagedOperatorOAuth(env,actor,p.get("state"),"testcode",interleaved,t),"failed");
+  assert.deepEqual({...await store.read()},replacement.row);assert.equal(calls.length,2);
 });

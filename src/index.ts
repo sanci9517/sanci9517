@@ -1,3 +1,4 @@
+import { runScheduledManagedOperatorMaintenance } from "./core/twitch-managed-bot-maintenance-runner";
 import { managedBotOperatorRoute } from "./routes/admin/managed-bot-operator";
 import { MANAGED_OPERATOR_CONNECT, MANAGED_OPERATOR_CALLBACK } from "./core/twitch-managed-bot-operator-oauth";
 import { sanciBrandEdition } from "./routes/public/sanci-brand";
@@ -70,7 +71,7 @@ import type { Env } from "./types/env";
 
 export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    if(_controller.cron==="* * * * *"){ctx.waitUntil((async()=>{const recovered=await maintainChatbotInbox(env,getCanonicalSiteContext().siteId,chatbotInboxProcessor(env)).catch(()=>false);if(!recovered)await runDueChatbotTimers(env);})().catch(()=>console.error("Chatbot minute runner unavailable")));if(Math.floor(_controller.scheduledTime/60000)%5===0)ctx.waitUntil(purgeChatbotModerationData(env).catch(()=>console.error("Chatbot moderation retention unavailable")));return;}
+    if(_controller.cron==="* * * * *"){ctx.waitUntil((async()=>{const recovered=await maintainChatbotInbox(env,getCanonicalSiteContext().siteId,chatbotInboxProcessor(env)).catch(()=>false);if(!recovered)await runDueChatbotTimers(env);})().catch(()=>console.error("Chatbot minute runner unavailable")));if(Math.floor(_controller.scheduledTime/60000)%5===0){ctx.waitUntil(purgeChatbotModerationData(env).catch(()=>console.error("Chatbot moderation retention unavailable")));if(env.TWITCH_MANAGED_BOT_ENABLED==="enabled"&&env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled"&&env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE==="d1")ctx.waitUntil(runScheduledManagedOperatorMaintenance(env,_controller.scheduledTime).then(code=>{if(["storage_uncertain","storage_unavailable","provider_uncertain","reauthorization_required","operator_recovery_required"].includes(code))console.warn("Managed operator maintenance requires attention:",code);}).catch(()=>console.error("Managed operator maintenance unavailable")));}return;}
     if(_controller.cron==="*/2 * * * *"){ctx.waitUntil(runDueChatbotFlows(env).catch(()=>console.error("Chatbot flow runner unavailable")));return;}
     if(_controller.cron==="*/30 * * * *"){ctx.waitUntil(validateDueTwitchBotConnections(env).catch(()=>console.error("Chatbot token maintenance unavailable")));return;}
     if(_controller.cron==="19 3 * * *"){

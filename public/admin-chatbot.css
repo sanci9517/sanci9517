@@ -67,3 +67,13 @@
 .moderation-preset-results{display:grid;gap:8px}.moderation-preset-row{padding:10px;border:1px solid #4d4568;border-radius:8px;background:#11111b;min-width:0}
 .moderation-preset-row p{margin:4px 0;overflow-wrap:anywhere}.moderation-preset-row .bot-check{min-height:32px}
 @media(max-width:640px){.moderation-library{padding:10px}.moderation-library .bot-actions button{width:100%;white-space:normal}}
+
+/* Context-aware command variable picker and clearly marked local examples. */
+.command-variables{grid-column:1/-1;padding:10px;border:1px solid #625488;border-radius:10px;background:#171523;min-width:0}
+.command-variables summary{cursor:pointer;font-weight:650;min-height:32px}
+.command-variable-controls{display:grid;grid-template-columns:minmax(0,1.3fr) auto minmax(0,1fr);gap:10px;align-items:end;margin:10px 0}
+.command-variable-controls button,.command-variable-controls select{min-height:44px;width:100%}.command-variable-controls label{min-width:0;margin:0}
+.command-variable-example{padding:10px;background:#11111b;border:1px solid #4d4568;border-radius:8px;overflow-wrap:anywhere;white-space:pre-wrap}
+.command-variable-example p{margin:8px 0 0}.command-variables p.note{overflow-wrap:anywhere}
+#command-enabled-filter{min-height:44px;max-width:100%}#command-search-count{margin:6px 0 12px}
+@media(max-width:640px){.command-variable-controls{grid-template-columns:minmax(0,1fr)}}

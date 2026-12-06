@@ -27,6 +27,14 @@ export interface ManagedBotGrantStore {
   read():Promise<ManagedBotGrantRow|null>;
   compareAndSwap(expectedRevision:number|null,replacement:ManagedBotGrantRow):Promise<boolean>;
 }
+export interface ManagedBotGrantMaintenanceStore extends ManagedBotGrantStore {
+  compareAndSwapExact(expected:ManagedBotGrantRow,replacement:ManagedBotGrantRow):Promise<boolean>;
+}
+export type ManagedBotMaintenanceEnv = ManagedBotRenewalEnv & {
+  TWITCH_MANAGED_BOT_ENABLED?:string;
+  TWITCH_MANAGED_BOT_SCHEMA_READY?:string;
+  TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE?:string;
+};
 type Tokens = {accessToken:string;refreshToken:string;verifiedAt:number;expiresAt:number;nextValidationDueAt:number};
 type Configuration = {clientId:string;clientSecret:string;botId:string;key:string};
 const CLIENT = /^[A-Za-z0-9_-]{1,128}$/u;
@@ -82,14 +90,17 @@ async function open(c:Configuration,row:ManagedBotGrantRow):Promise<Tokens>{
 export type ManagedBotStoredCredentialCode = "configuration_invalid"|"missing_grant"|"credential_invalid"|"operator_recovery_required"|"validation_due"|"storage_unavailable"|"grant_changed"|"verification_required"|"provider_unavailable"|"verified";
 type ReadOnlyGrantStore = Pick<ManagedBotGrantStore,"read">;
 type CurrentFence = () => Promise<"current"|"changed"|"unavailable">;
+type StoredVerifiedGrant = Readonly<{generation:string;clientId:string;botUserId:string;validatedAtMs:number;expiresAtMs:number;botScopes:readonly string[]}>;
 export type ManagedBotStoredCredentialReport = Readonly<{
   code:ManagedBotStoredCredentialCode;active:false;liveProvider:boolean;
   // Server-only closure captures the original encrypted row. No token, row,
   // ciphertext or reusable authorization proof is returned to the caller.
   checkCurrent?:CurrentFence;
+  /** Internal provider evidence, never expose as public readiness or activation. */
+  verifiedGrant?:StoredVerifiedGrant;
 }>;
-const storedReport=(code:ManagedBotStoredCredentialCode,liveProvider=false,checkCurrent?:CurrentFence):ManagedBotStoredCredentialReport=>
-  Object.freeze({code,active:false,liveProvider,...(checkCurrent?{checkCurrent}:{})});
+const storedReport=(code:ManagedBotStoredCredentialCode,liveProvider=false,checkCurrent?:CurrentFence,verifiedGrant?:StoredVerifiedGrant):ManagedBotStoredCredentialReport=>
+  Object.freeze({code,active:false,liveProvider,...(checkCurrent?{checkCurrent}:{}),...(verifiedGrant?{verifiedGrant}:{})});
 type StoredCredential = {row:ManagedBotGrantRow;tokens:Tokens};
 type StoredRead = {code:"verification_required";credential:StoredCredential} | {code:Exclude<ManagedBotStoredCredentialCode,"verification_required"|"verified"|"provider_unavailable"|"grant_changed">};
 function freshStoredRow(row:ManagedBotGrantRow,now:number):boolean {
@@ -147,7 +158,7 @@ export async function verifyStoredManagedBotGrant(env:ManagedBotRenewalEnv,store
   };
   const stillCurrent=await checkCurrent();
   if(stillCurrent!=="current")return storedReport(stillCurrent==="unavailable"?"storage_unavailable":"grant_changed",true);
-  return storedReport("verified",true,checkCurrent);
+  return storedReport("verified",true,checkCurrent,Object.freeze({generation:String(row.generation),clientId:row.clientId,botUserId:row.botUserId,validatedAtMs:now,expiresAtMs:Math.min(row.expiresAt,row.nextValidationDueAt,live.expiresAt),botScopes:Object.freeze([...TWITCH_BOT_SCOPES])}));
 }
 export type ManagedBotPreparedGrant = {code:"prepared";row:ManagedBotGrantRow} | {code:"configuration_invalid"|"credential_invalid"|"storage_unavailable"|ManagedBotCredentialCode;row?:never};
 /** Prepare an encrypted first-generation grant from a trusted operator OAuth
@@ -196,6 +207,12 @@ async function readBoundedJSON(r:Response):Promise<unknown>{
   return JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(data.subarray(0,length)));
 }
 type RefreshResponse = {kind:"success";accessToken:string;refreshToken:string;expiresIn:number} | {kind:"reauthorization_required"} | {kind:"provider_uncertain"};
+function exactRefreshScopes(value:unknown):boolean{
+  // Twitch documents scope arrays and a single-scope string. Accept only the
+  // exact required set, including canonical space-delimited OAuth strings.
+  const scopes=typeof value==="string"?value.split(" "):value;
+  return Array.isArray(scopes)&&scopes.length===TWITCH_BOT_SCOPES.length&&TWITCH_BOT_SCOPES.every(s=>scopes.includes(s));
+}
 async function exchange(c:Configuration,refreshToken:string,fetcher:typeof fetch):Promise<RefreshResponse>{
   try{
     const response=await fetcher(PROVIDER,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({grant_type:"refresh_token",refresh_token:refreshToken,client_id:c.clientId,client_secret:c.clientSecret}),redirect:"manual",signal:AbortSignal.timeout(4000)});
@@ -209,7 +226,7 @@ async function exchange(c:Configuration,refreshToken:string,fetcher:typeof fetch
     if(!credential(r.access_token,ACCESS)||!credential(r.refresh_token,REFRESH)||r.access_token===r.refresh_token||
       typeof r.token_type!=="string"||r.token_type.toLowerCase()!=="bearer"||
       typeof r.expires_in!=="number"||!Number.isSafeInteger(r.expires_in)||r.expires_in<=60||r.expires_in>MAX_TTL_SECONDS||
-      !Array.isArray(r.scope)||r.scope.length>256||!r.scope.every(s=>TWITCH_BOT_SCOPES.some(required=>required===s))||!TWITCH_BOT_SCOPES.every(s=>(r.scope as unknown[]).includes(s)))return {kind:"provider_uncertain"};
+      !exactRefreshScopes(r.scope))return {kind:"provider_uncertain"};
     return {kind:"success",accessToken:r.access_token,refreshToken:r.refresh_token,expiresIn:r.expires_in};
   }catch{return {kind:"provider_uncertain"};}
 }
@@ -228,15 +245,24 @@ export async function renewManagedBotGrantAfter401(env:ManagedBotRenewalEnv,stor
   if(!isManagedBotGrantRow(row)||row.revision>Number.MAX_SAFE_INTEGER-2||row.generation>=Number.MAX_SAFE_INTEGER)return report("credential_invalid");
   if(row.generation!==expectedGeneration)return report("generation_changed",row.generation);
   if(row.status!=="ready")return report("operator_recovery_required",row.generation);
+  row=Object.freeze({...row});
   let tokens:Tokens;
   try{tokens=await open(c,row);}catch{return report("credential_invalid",row.generation);}
   if(now<tokens.verifiedAt)return report("configuration_invalid",row.generation);
+  // Durable adapters support full-row fencing; preserve the older abstract
+  // revision-CAS contract only for explicitly provided legacy adapters.
+  const exact=(store as Partial<ManagedBotGrantMaintenanceStore>).compareAndSwapExact;
+  return renewFromRow(c,row,tokens,fetcher,now,typeof exact==="function"?(expected,next)=>exact.call(store,expected,next):(expected,next)=>store.compareAndSwap(expected.revision,next));
+}
+type ExactMutator=(expected:ManagedBotGrantRow,replacement:ManagedBotGrantRow)=>Promise<boolean>;
+async function renewFromRow(c:Configuration,row:ManagedBotGrantRow,tokens:Tokens,fetcher:typeof fetch,now:number,mutate:ExactMutator):Promise<ManagedBotRenewalReport>{
+  if(row.revision>Number.MAX_SAFE_INTEGER-2||row.generation>=Number.MAX_SAFE_INTEGER)return report("credential_invalid",row.generation);
   const claim:ManagedBotGrantRow=Object.freeze({...row,revision:row.revision+1,status:"refreshing"});
-  try{if(!await store.compareAndSwap(row.revision,claim))return report("storage_conflict",row.generation);}
+  try{if(!await mutate(row,claim))return report("storage_conflict",row.generation);}
   catch{return report("storage_uncertain",row.generation);}
   const finalize=async(next:ManagedBotGrantRow,code:ManagedBotRenewalCode):Promise<ManagedBotRenewalReport>=>{
     // On ambiguous final CAS do not try a second CAS: it may have committed.
-    try{if(!await store.compareAndSwap(claim.revision,next))return report("storage_uncertain",row!.generation);}
+    try{if(!await mutate(claim,next))return report("storage_uncertain",row!.generation);}
     catch{return report("storage_uncertain",row!.generation);}
     return report(code,next.generation);
   };
@@ -254,4 +280,62 @@ export async function renewManagedBotGrantAfter401(env:ManagedBotRenewalEnv,stor
   try{next=await seal(c,row.generation+1,claim.revision+1,{accessToken:refreshed.accessToken,refreshToken:refreshed.refreshToken,verifiedAt:now,expiresAt,nextValidationDueAt:Math.min(verified.nextValidationDueAt,expiresAt-60000)});}
   catch{return failed("uncertain","provider_uncertain");}
   return finalize(next,"renewed");
+}
+
+export type ManagedBotMaintenanceCode = ManagedBotRenewalCode | "disabled"|"not_due"|"validated"|"validation_due"|"provider_unavailable"|"provider_rate_limited";
+export type ManagedBotMaintenanceReport = Readonly<{code:ManagedBotMaintenanceCode;active:false;generation:number|null}>;
+const maintenanceReport=(code:ManagedBotMaintenanceCode,generation:number|null=null):ManagedBotMaintenanceReport=>Object.freeze({code,active:false,generation});
+const VALIDATION_LEAD_MS=5*60*1000;
+/** Bounded scheduler-only maintenance of the operator-owned singleton.
+ * Requires explicit D1 source, schema and feature opt-in. GET at most once
+ * per invocation, plus one refresh POST and validation GET only on trusted
+ * HTTP 401 for the exact original row. GET concurrency is harmless; exact
+ * CAS fences all state changes and allows at most one mutating refresh.
+ * No stale lock takeover, no storage/POST retry, no tenant credential data.
+ */
+export async function maintainStoredManagedBotGrant(env:ManagedBotMaintenanceEnv,store:ManagedBotGrantMaintenanceStore,fetcher:typeof fetch=fetch,now=Date.now()):Promise<ManagedBotMaintenanceReport>{
+  if(env.TWITCH_MANAGED_BOT_ENABLED!=="enabled"||env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled"||env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE!=="d1")return maintenanceReport("disabled");
+  const c=config(env);
+  if(!c||!clock(now))return maintenanceReport("configuration_invalid");
+  let row:ManagedBotGrantRow|null;
+  try{row=await store.read();}catch{return maintenanceReport("storage_unavailable");}
+  if(!row)return maintenanceReport("missing_grant");
+  if(!isManagedBotGrantRow(row)||row.clientId!==c.clientId||row.botUserId!==c.botId||row.revision>=Number.MAX_SAFE_INTEGER)return maintenanceReport("credential_invalid");
+  row=Object.freeze({...row});
+  if(row.status!=="ready")return maintenanceReport("operator_recovery_required",row.generation);
+  if(now<row.verifiedAt)return maintenanceReport("configuration_invalid",row.generation);
+  if(now===row.verifiedAt||now+VALIDATION_LEAD_MS<row.nextValidationDueAt)return maintenanceReport("not_due",row.generation);
+  let tokens:Tokens;
+  try{tokens=await open(c,row);}catch{return maintenanceReport("credential_invalid",row.generation);}
+  const mutate:ExactMutator=(expected,next)=>store.compareAndSwapExact(expected,next);
+  const commit=async(next:ManagedBotGrantRow,code:ManagedBotMaintenanceCode):Promise<ManagedBotMaintenanceReport>=>{
+    try{if(!await mutate(row!,next))return maintenanceReport("storage_conflict",row!.generation);}
+    catch{return maintenanceReport("storage_uncertain",row!.generation);}
+    return maintenanceReport(code,next.generation);
+  };
+  const live=await verifyConfiguredManagedBotCredential({TWITCH_CLIENT_ID:c.clientId,TWITCH_MANAGED_BOT_USER_ID:c.botId,TWITCH_MANAGED_BOT_USER_ACCESS_TOKEN:tokens.accessToken},fetcher,now);
+  if(live.providerUnauthorized)return renewFromRow(c,row,tokens,fetcher,now,mutate);
+  if(live.code==="provider_unavailable"||live.code==="provider_rate_limited")return maintenanceReport(live.code,row.generation);
+  if(live.code==="expires_soon"){
+    // Provider confirmed a valid but almost expired token. Never refresh
+    // proactively; if early validation detected this, expire the durable
+    // readiness immediately while preserving the previous verification time.
+    // The next actual 401 may renew the same still-ready generation.
+    if(now>=row.nextValidationDueAt)return maintenanceReport("validation_due",row.generation);
+    try{
+      const next=await seal(c,row.generation,row.revision+1,{...tokens,nextValidationDueAt:now});
+      return commit(next,"validation_due");
+    }catch{return maintenanceReport("storage_unavailable",row.generation);}
+  }
+  if(live.code!=="verified"||live.expiresAt===null||live.nextValidationDueAt===null){
+    // Definitive wrong account/scope or forbidden token must fail closed;
+    // a new explicit operator authorization is required, not token refresh.
+    return commit(Object.freeze({...row,revision:row.revision+1,status:"reauthorization_required"}),"reauthorization_required");
+  }
+  // Same credentials, same generation, fresh encrypted timestamps.
+  // Never update a newer revision even if the generation did not change.
+  let next:ManagedBotGrantRow;
+  try{next=await seal(c,row.generation,row.revision+1,{...tokens,verifiedAt:now,expiresAt:live.expiresAt,nextValidationDueAt:live.nextValidationDueAt});}
+  catch{return maintenanceReport("storage_unavailable",row.generation);}
+  return commit(next,"validated");
 }

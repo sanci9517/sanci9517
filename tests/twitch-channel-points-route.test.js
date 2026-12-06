@@ -49,7 +49,7 @@ test("channel points routes require the site admin, owned connection, granted sc
     }, SITE_MEMBERSHIP_ENFORCEMENT: "disabled", TWITCH_CLIENT_ID: CLIENT, TWITCH_CLIENT_SECRET: SECRET, TWITCH_TOKEN_ENCRYPTION_KEY: ENCRYPTION
   };
   const apiCalls = [];
-  let currentRedemption = providerRedemption();
+  let currentRedemption = providerRedemption(), bulkRows = null, revokeDuringPreflight = false;
   const oldFetch = globalThis.fetch;
   globalThis.fetch = async (target, init = {}) => {
     const url = new URL(String(target)); apiCalls.push({ url, init });
@@ -61,7 +61,7 @@ test("channel points routes require the site admin, owned connection, granted sc
     }
     if (init.method === "POST") return Response.json({ data: [providerReward()] });
     if (init.method === "PATCH") return Response.json({ data: [providerReward()] });
-    if (url.pathname.endsWith("/redemptions")) return Response.json({ data: [currentRedemption], pagination: { cursor: "opaque" } });
+    if (url.pathname.endsWith("/redemptions")) { if(revokeDuringPreflight){scopes=["channel:read:redemptions"];insertConnection();} return Response.json({ data: bulkRows ?? [currentRedemption], pagination: { cursor: "opaque" } }); }
     const manageable = url.searchParams.get("only_manageable_rewards") === "true";
     if (url.searchParams.has("id") && manageable && url.searchParams.get("id") !== REWARD) return Response.json({ data: [] });
     return Response.json({ data: url.searchParams.get("only_manageable_rewards") === "false" ? [providerReward()] : [providerReward()] });
@@ -118,4 +118,28 @@ test("channel points routes require the site admin, owned connection, granted sc
   assert.equal(change.status, 200);
   assert.equal(JSON.parse(apiCalls.at(-1).init.body).status, "CANCELED");
   assert.equal(apiCalls.at(-1).url.searchParams.get("broadcaster_id"), "12345", "the client cannot choose a broadcaster ID");
+  const bulkRequest = { action:"redemption-bulk-status",rewardId:REWARD,redemptionIds:["987654321","987654322"],status:"FULFILLED",confirm:true };
+  const beforeBulk=apiCalls.length;
+  for(const invalid of [{...bulkRequest,confirm:false},{...bulkRequest,redemptionIds:["987654321","987654321"]},{...bulkRequest,broadcasterId:"other"}]){
+    assert.equal((await socialProviderRoute(makeRequest(ADMIN,"POST",invalid),env,"twitch","channel-points")).status,400);
+  }
+  scopes=["channel:read:redemptions"];insertConnection();
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN,"POST",bulkRequest),env,"twitch","channel-points")).status,403);
+  scopes=["channel:manage:redemptions"];insertConnection();
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN,"POST",bulkRequest,"https://evil.test"),env,"twitch","channel-points")).status,403);
+  assert.equal(apiCalls.length,beforeBulk);
+  bulkRows=[providerRedemption(),{...providerRedemption(),id:"987654322"}];
+  const partial=await socialProviderRoute(makeRequest(ADMIN,"POST",bulkRequest),env,"twitch","channel-points");
+  assert.equal(partial.status,200);
+  assert.deepEqual((await partial.json()).data.bulk,{updatedIds:["987654321"],unconfirmedIds:["987654322"],complete:false});
+  assert.deepEqual(apiCalls.at(-1).url.searchParams.getAll("id"),bulkRequest.redemptionIds);
+  const bulkAudit=db.prepare("SELECT action,metadata_json FROM audit_log ORDER BY rowid DESC LIMIT 1").get();
+  assert.equal(bulkAudit.action,"integration.twitch.redemption.bulk_status_requested");
+  assert.deepEqual(JSON.parse(bulkAudit.metadata_json),{status:"FULFILLED",count:2});
+
+  revokeDuringPreflight=true;
+  const beforeRevocation=apiCalls.filter(x=>x.init.method==="PATCH").length;
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN,"POST",bulkRequest),env,"twitch","channel-points")).status,403);
+  assert.equal(apiCalls.filter(x=>x.init.method==="PATCH").length,beforeRevocation,"scope loss during pending-ID preflight blocks the write");
+
 });

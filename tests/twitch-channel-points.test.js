@@ -9,6 +9,8 @@ import {
   readTwitchRewardRedemptions,
   updateTwitchCustomReward,
   updateTwitchRedemptionStatus,
+  updateTwitchRedemptionsBulk,
+  normalizeTwitchRedemptionIds,
   TWITCH_REDEMPTIONS_MANAGE_SCOPE,
   TWITCH_REDEMPTIONS_READ_SCOPE
 } from "../src/core/twitch-channel-points.ts";
@@ -146,4 +148,34 @@ test("redemption status only changes a freshly read pending redemption", async t
     return Response.json({ data: [redemption({ status: "FULFILLED" })] });
   };
   await assert.rejects(updateTwitchRedemptionStatus({ ...input, rewardId, redemptionId: "987654321", status: "CANCELED" }), { message: "TWITCH_REDEMPTION_NOT_PENDING" });
+});
+
+test("bulk redemptions use explicit repeated IDs, bounded preflight and honest partial results", async t => {
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const ids = ["987654321", "987654322"], calls = [];
+  assert.deepEqual(normalizeTwitchRedemptionIds(ids), ids);
+  for (const invalid of [[], [ids[0], ids[0]], ["../bad"], [123], Array.from({length:51},(_,i)=>String(i))]) assert.equal(normalizeTwitchRedemptionIds(invalid),null);
+  const items = ids.map(id => redemption({id}));
+  let beforeWrite = 0;
+  globalThis.fetch = async (target,init={}) => {
+    const url=new URL(String(target));calls.push({url,init});
+    if(url.pathname.endsWith("/custom_rewards"))return Response.json({data:[reward()]});
+    if(init.method==="PATCH"){assert.equal(beforeWrite,1);return Response.json({data:[redemption({status:"FULFILLED"})]});}
+    return Response.json({data:items});
+  };
+  const args={...input,rewardId,redemptionIds:ids,status:"FULFILLED",beforeWrite:async()=>{beforeWrite++;}};
+  assert.deepEqual(await updateTwitchRedemptionsBulk(args),{updatedIds:[ids[0]],unconfirmedIds:[ids[1]],complete:false});
+  assert.equal(calls.length,3);
+  assert.deepEqual(calls.slice(1).map(x=>x.url.searchParams.getAll("id")),[ids,ids]);
+  for(const call of calls.slice(1))assert.equal(call.url.searchParams.has("status"),false);
+  assert.deepEqual(JSON.parse(calls[2].init.body),{status:"FULFILLED"});
+  for(const result of [[items[0]], [items[0],redemption({id:ids[1],status:"CANCELED"})], [items[0],redemption({id:"111"})]]) {
+    let patch=0;
+    globalThis.fetch=async (target,init={})=>{if(init.method==="PATCH")patch++;return Response.json({data:new URL(String(target)).pathname.endsWith("/custom_rewards")?[reward()]:result});};
+    await assert.rejects(updateTwitchRedemptionsBulk(args));assert.equal(patch,0);
+  }
+  let patch=0;
+  globalThis.fetch=async (target,init={})=>{if(init.method==="PATCH"){patch++;throw new Error("Network");}return Response.json({data:new URL(String(target)).pathname.endsWith("/custom_rewards")?[reward()]:items});};
+  await assert.rejects(updateTwitchRedemptionsBulk({...args,beforeWrite:async()=>{throw new Error("revoked");}}),{message:"revoked"});assert.equal(patch,0);
+  await assert.rejects(updateTwitchRedemptionsBulk(args),{message:"TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED"});assert.equal(patch,1);
 });

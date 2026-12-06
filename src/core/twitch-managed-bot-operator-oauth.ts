@@ -1,11 +1,11 @@
-/** Platform-only first authorization, deliberately not an activation or a
+/** Platform-only first authorization and explicit recovery, deliberately not an activation or a
  * tenant consent flow. Requires reviewed 0055/0056 and explicit operator setup.
  * https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/
  */
 import type { Env } from "../types/env.ts";
 import { hashTwitchOAuthState,encryptTwitchToken,decryptTwitchToken } from "./twitch-crypto.ts";
 import { TWITCH_BOT_SCOPES } from "./twitch-chatbot-oauth.ts";
-import { prepareInitialManagedBotGrant } from "./twitch-managed-bot-renewal.ts";
+import { prepareInitialManagedBotGrant,prepareReplacementManagedBotGrant,type ManagedBotGrantRow } from "./twitch-managed-bot-renewal.ts";
 import { createManagedBotOperatorGrantStore } from "./twitch-managed-bot-operator-store.ts";
 export const MANAGED_OPERATOR_CALLBACK="/api/integrations/twitch/managed-bot/operator/callback";
 export const MANAGED_OPERATOR_CONNECT="/api/admin/managed-bot-operator/connect";
@@ -29,22 +29,52 @@ export function operatorOAuthConfig(env:OperatorEnv):Config|null{
   }catch{return null;}
 }
 const random=()=>{const bytes=crypto.getRandomValues(new Uint8Array(32));return btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");};
-const stateKey=(c:Config,hash:string)=>JSON.stringify(["managed-twitch-bot-operator-oauth/v1",c.key,c.actor,c.redirect,c.client,c.bot,hash]);
+const stateKey=(c:Config,hash:string)=>JSON.stringify(["managed-twitch-bot-operator-oauth/v2",c.key,c.actor,c.redirect,c.client,c.bot,hash]);
 const validNow=(now:number)=>Number.isSafeInteger(now)&&now>=0&&now<=Number.MAX_SAFE_INTEGER-TTL;
-export type StartResult={code:"authorization_required";authorizeUrl:string}|{code:"unavailable"|"already_configured"|"attempt_pending"};
-export async function beginManagedOperatorOAuth(env:OperatorEnv,actor:string,now=Date.now()):Promise<StartResult>{
-  const c=operatorOAuthConfig(env);
-  if(!c||actor!==c.actor||!validNow(now))return {code:"unavailable"};
+export type ManagedOperatorOAuthMode="initial"|"reauthorize";
+export type ManagedOperatorState="missing"|"ready"|"validation_due"|"reauthorization_required"|"uncertain"|"refreshing"|"configuration_mismatch";
+function matchesConfiguration(c:Config,row:ManagedBotGrantRow):boolean{return row.clientId===c.client&&row.botUserId===c.bot;}
+const recoverable=(row:ManagedBotGrantRow)=>row.status==="uncertain"||row.status==="reauthorization_required";
+type Attempt={verifier:string;mode:ManagedOperatorOAuthMode;revision:number|null;generation:number|null;fingerprint:string|null};
+const rowFingerprint=(r:ManagedBotGrantRow)=>hashTwitchOAuthState(JSON.stringify([r.generation,r.revision,r.status,r.clientId,r.botUserId,r.verifiedAt,r.expiresAt,r.nextValidationDueAt,r.ciphertext,r.iv]));
+function parseAttempt(value:string):Attempt|null{
   try{
-    if(await createManagedBotOperatorGrantStore(env.DB).read())return {code:"already_configured"};
+    const p=JSON.parse(value);
+    if(!p||typeof p!=="object"||Array.isArray(p)||typeof p.verifier!=="string"||!STATE.test(p.verifier))return null;
+    if(p.mode==="initial"&&p.revision===null&&p.generation===null&&p.fingerprint===null)return p;
+    if(p.mode==="reauthorize"&&Number.isSafeInteger(p.revision)&&Number.isSafeInteger(p.generation)&&p.generation>0&&p.revision>=p.generation&&typeof p.fingerprint==="string"&&STATE.test(p.fingerprint))return p;
+  }catch{/* malformed sealed attempt */}
+  return null;
+}
+async function matchesAttempt(c:Config,p:Attempt,row:ManagedBotGrantRow|null):Promise<boolean>{
+  return p.mode==="initial"?row===null:!!row&&recoverable(row)&&matchesConfiguration(c,row)&&row.revision===p.revision&&row.generation===p.generation&&await rowFingerprint(row)===p.fingerprint;
+}
+export async function readManagedOperatorState(env:OperatorEnv,now=Date.now()):Promise<{configured:boolean;state:ManagedOperatorState;maintenanceEnabled:boolean}>{
+  const c=operatorOAuthConfig(env);if(!c||!validNow(now))throw Error("MANAGED_OPERATOR_UNAVAILABLE");
+  const row=await createManagedBotOperatorGrantStore(env.DB).read();
+  const state:ManagedOperatorState=!row?"missing":!matchesConfiguration(c,row)?"configuration_mismatch":row.status!=="ready"?row.status:
+    now<row.verifiedAt||now>=row.nextValidationDueAt||now>=row.expiresAt-60000?"validation_due":"ready";
+  return {configured:!!row,state,maintenanceEnabled:env.TWITCH_MANAGED_BOT_ENABLED==="enabled"};
+}
+export type StartResult={code:"authorization_required";authorizeUrl:string}|{code:"unavailable"|"already_configured"|"attempt_pending"|"recovery_not_allowed"};
+export async function beginManagedOperatorOAuth(env:OperatorEnv,actor:string,now=Date.now(),mode:ManagedOperatorOAuthMode="initial"):Promise<StartResult>{
+  const c=operatorOAuthConfig(env);
+  if(!c||actor!==c.actor||!validNow(now)||(mode!=="initial"&&mode!=="reauthorize"))return {code:"unavailable"};
+  try{
+    const store=createManagedBotOperatorGrantStore(env.DB),previous=await store.read();
+    if(mode==="initial"&&previous)return {code:"already_configured"};
+    if(mode==="reauthorize"&&(!previous||!recoverable(previous)||!matchesConfiguration(c,previous)||now<previous.verifiedAt||previous.revision>=Number.MAX_SAFE_INTEGER||previous.generation>=Number.MAX_SAFE_INTEGER))return {code:"recovery_not_allowed"};
     const state=random(),verifier=random(),hash=await hashTwitchOAuthState(state),challenge=await hashTwitchOAuthState(verifier);
-    const sealed=await encryptTwitchToken(stateKey(c,hash),verifier);
-    // Keep an attempt reserved even after consumption, until expiry. A lost
-    // provider response must not trigger concurrent repeat token exchanges.
+    const attempt:Attempt={verifier,mode,revision:previous?.revision??null,generation:previous?.generation??null,fingerprint:previous?await rowFingerprint(previous):null};
+    const sealed=await encryptTwitchToken(stateKey(c,hash),JSON.stringify(attempt));
+    // Reserve the exact frozen failed generation. No takeover of a refreshing
+    // grant or replacement of a ready grant; no retry of its old refresh token.
+    const predicate=mode==="initial"?"NOT EXISTS (SELECT 1 FROM twitch_managed_bot_operator_grant WHERE id=1)":
+      "EXISTS (SELECT 1 FROM twitch_managed_bot_operator_grant WHERE id=1 AND revision=? AND generation=? AND client_id=? AND bot_user_id=? AND status IN ('uncertain','reauthorization_required') AND status=? AND verified_at=? AND expires_at=? AND next_validation_due_at=? AND ciphertext=? AND iv=?)";
     const r=await env.DB.prepare(`INSERT INTO ${TABLE}(id,state_hash,actor_id,redirect_uri,ciphertext,iv,issued_at,expires_at,consumed_at)
-      SELECT 1,?,?,?,?,?,?,?,NULL WHERE NOT EXISTS (SELECT 1 FROM twitch_managed_bot_operator_grant WHERE id=1)
+      SELECT 1,?,?,?,?,?,?,?,NULL WHERE ${predicate}
       ON CONFLICT(id) DO UPDATE SET state_hash=excluded.state_hash,actor_id=excluded.actor_id,redirect_uri=excluded.redirect_uri,ciphertext=excluded.ciphertext,iv=excluded.iv,issued_at=excluded.issued_at,expires_at=excluded.expires_at,consumed_at=NULL
-      WHERE ${TABLE}.expires_at<=excluded.issued_at`).bind(hash,c.actor,c.redirect,sealed.ciphertext,sealed.iv,now,now+TTL).run();
+      WHERE ${TABLE}.expires_at<=excluded.issued_at`).bind(hash,c.actor,c.redirect,sealed.ciphertext,sealed.iv,now,now+TTL,...(previous?[previous.revision,previous.generation,c.client,c.bot,previous.status,previous.verifiedAt,previous.expiresAt,previous.nextValidationDueAt,previous.ciphertext,previous.iv]:[])).run();
     if(!r.success)return {code:"unavailable"};
     if(r.meta.changes!==1)return {code:"attempt_pending"};
     const query=new URLSearchParams({client_id:c.client,redirect_uri:c.redirect,response_type:"code",scope:TWITCH_BOT_SCOPES.join(" "),state,code_challenge:challenge,code_challenge_method:"S256",force_verify:"true"});
@@ -66,19 +96,18 @@ export async function completeManagedOperatorOAuth(env:OperatorEnv,actor:string,
   if(!c||actor!==c.actor||!validNow(now)||!STATE.test(state)||!CODE.test(code))return "failed";
   try{
     const store=createManagedBotOperatorGrantStore(env.DB);
-    if(await store.read())return "failed";
     const hash=await hashTwitchOAuthState(state);
     // Atomic single-use claim, before contacting Twitch. No retry on failure.
     const row=await env.DB.prepare(`UPDATE ${TABLE} SET consumed_at=? WHERE id=1 AND state_hash=? AND actor_id=? AND redirect_uri=? AND consumed_at IS NULL AND issued_at<=? AND expires_at>? RETURNING ciphertext,iv`).bind(now,hash,actor,c.redirect,now,now).first<{ciphertext:string;iv:string}>();
     if(!row)return "failed";
-    const verifier=await decryptTwitchToken(stateKey(c,hash),row.ciphertext,row.iv);
-    if(!STATE.test(verifier)||await store.read())return "failed";
-    const body=new URLSearchParams({client_id:c.client,client_secret:c.secret,code,grant_type:"authorization_code",redirect_uri:c.redirect,code_verifier:verifier});
+    const attempt=parseAttempt(await decryptTwitchToken(stateKey(c,hash),row.ciphertext,row.iv));
+    const previous=await store.read();if(!attempt||!await matchesAttempt(c,attempt,previous))return "failed";
+    const body=new URLSearchParams({client_id:c.client,client_secret:c.secret,code,grant_type:"authorization_code",redirect_uri:c.redirect,code_verifier:attempt.verifier});
     const response=await fetcher("https://id.twitch.tv/oauth2/token",{method:"POST",body,redirect:"manual",signal:AbortSignal.timeout(4000)});
     const pair=await readTokenResponse(response);
     if(!pair)return "failed";
-    const prepared=await prepareInitialManagedBotGrant(env,pair.access_token,pair.refresh_token,fetcher,now);
+    const prepared=previous?await prepareReplacementManagedBotGrant(env,previous,pair.access_token,pair.refresh_token,fetcher,now):await prepareInitialManagedBotGrant(env,pair.access_token,pair.refresh_token,fetcher,now);
     if(prepared.code!=="prepared")return "failed";
-    return await store.compareAndSwap(null,prepared.row)?"configured":"failed";
+    return (previous?await store.compareAndSwapExact(previous,prepared.row):await store.compareAndSwap(null,prepared.row))?"configured":"failed";
   }catch{return "failed";}
 }

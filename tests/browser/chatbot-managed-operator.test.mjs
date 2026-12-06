@@ -5,13 +5,13 @@ import { chromium } from "playwright";
 const base=new URL("../../public/",import.meta.url);
 test("operator setup hidden for ordinary tenant, explicit confirmation before operator OAuth",async t=>{
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
-  const page=await browser.newPage({viewport:{width:390,height:900}});let allowed=false,configured=false,posts=0;
+  const page=await browser.newPage({viewport:{width:390,height:900}});let allowed=false,state="missing",posts=[];
   await page.route("https://creator.test/**",async route=>{
     const path=new URL(route.request().url()).pathname;
     if(path==="/api/admin/managed-bot-operator/connect"){
       if(!allowed)return route.fulfill({status:404});
-      if(route.request().method()==="POST"){posts++;assert.deepEqual(route.request().postDataJSON(),{confirm:true});return route.fulfill({status:409,json:{code:"attempt_pending"}});}
-      return route.fulfill({status:200,json:{configured}});
+      if(route.request().method()==="POST"){posts.push(route.request().postDataJSON());return route.fulfill({status:409,json:{code:"attempt_pending"}});}
+      return route.fulfill({status:200,json:{configured:state!=="missing",state,maintenanceEnabled:true}});
     }
     const file=path==="/admin/chatbot"?"admin-chatbot.html":path.slice(1);
     if(!/^admin-(?:chatbot(?:-[\w-]+)?|managed-bot-operator|integrations|stream-workspace)\.(?:html|css|js)$/.test(file))return route.fulfill({status:404});
@@ -23,8 +23,19 @@ test("operator setup hidden for ordinary tenant, explicit confirmation before op
   assert.equal(await page.locator("#managed-operator-connect").isDisabled(),true);
   await page.locator("#managed-operator-confirm").check();assert.equal(await page.locator("#managed-operator-connect").isEnabled(),true);
   await page.locator("#managed-operator-connect").click();await page.waitForFunction(()=>document.getElementById("managed-operator-status").textContent.includes("10 perc"));
-  assert.equal(posts,1);
-  configured=true;await navigate();await page.locator("#managed-operator-panel").waitFor({state:"visible"});
+  assert.deepEqual(posts,[{confirm:true}]);
+  state="ready";await navigate();await page.locator("#managed-operator-panel").waitFor({state:"visible"});
   assert.equal(await page.locator("#managed-operator-connect").isVisible(),false);assert.equal(await page.locator("#managed-operator-confirm").isVisible(),false);
   assert.match(await page.locator("#managed-operator-status").textContent(),/tárolva/);
+  const refresh=page.getByRole("button",{name:"Jogosultság állapotának frissítése"});
+  state="uncertain";await refresh.click();await page.locator("#managed-operator-connect").waitFor({state:"visible"});
+  assert.match(await page.locator("#managed-operator-status").textContent(),/bizonytalan/);
+  assert.equal(await page.locator("#managed-operator-connect").isDisabled(),true);
+  await page.locator("#managed-operator-confirm").check();await page.locator("#managed-operator-connect").click();
+  await page.waitForFunction(()=>document.getElementById("managed-operator-status").textContent.includes("10 perc"));
+  assert.deepEqual(posts,[{confirm:true},{confirm:true,mode:"reauthorize"}]);
+  for(const s of ["refreshing","configuration_mismatch","validation_due"]){
+    state=s;await refresh.click();await page.locator("#managed-operator-connect").waitFor({state:"hidden"});
+    assert.equal(await page.locator("#managed-operator-confirm").isVisible(),false);
+  }
 });

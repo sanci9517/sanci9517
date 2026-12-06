@@ -13,5 +13,10 @@
     "name": "0056_twitch_managed_bot_operator_oauth.sql",
     "path": "scripts/pending/0056_twitch_managed_bot_operator_oauth.sql",
     "sha256": "17f2057dab388dd888cf5ac368c5e11dbbb7ce8748a137e83b6623c725119927"
+  },
+  {
+    "name": "0057_twitch_managed_bot_registration_correlation.sql",
+    "path": "scripts/pending/0057_twitch_managed_bot_registration_correlation.sql",
+    "sha256": "f0f62c2b8f71f26aab5df6a0bc19fd0f651b77ab7ce80ab6271110331046e622"
   }
 ]
