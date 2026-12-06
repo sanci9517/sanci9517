@@ -1,0 +1,388 @@
+{
+  "date_utc": "2026-12-06",
+  "requirement": "INT-011",
+  "scope": "0052+0053 additive production D1 only, no Twitch provider mutation",
+  "source_hashes": [
+    {
+      "file": "0052_twitch_automod_review.sql",
+      "sha256": "d7b617090a8e88b29181e37a6f7bd6a85fab4458ee0af62d0719a66f99528cb4"
+    },
+    {
+      "file": "0053_chatbot_provider_aggregates.sql",
+      "sha256": "414a67c887f193c3b4a2e15dfc38d8ef32960183f5afd4bc007a265902f88969"
+    }
+  ],
+  "preflight": {
+    "object_count": 224,
+    "ledger": 49,
+    "counts": {
+      "configs": 0,
+      "bot": 0,
+      "chat": 0,
+      "provider_old": 0,
+      "rounds": 0,
+      "overlays": 0,
+      "outbox": 0,
+      "sites": 1,
+      "owner_connections": 1
+    },
+    "foreign_key": [],
+    "quick_check": [
+      {
+        "quick_check": "ok"
+      }
+    ],
+    "reads": 4143,
+    "writes": 0
+  },
+  "quota": {
+    "official": "https://developers.cloudflare.com/d1/platform/pricing/",
+    "rows_read": 29035,
+    "rows_written": 310,
+    "storage_total": 14163968,
+    "free_daily_reads": 5000000,
+    "free_daily_writes": 100000,
+    "free_storage_bytes": 5000000000,
+    "workers": {
+      "errors": 0,
+      "requests": 982,
+      "subrequests": 723
+    }
+  },
+  "execution": [
+    {
+      "file": "0052_twitch_automod_review.sql",
+      "ddl": [
+        {
+          "name": "twitch_automod_review_subscriptions",
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.4438
+            },
+            "duration": 0.4438,
+            "changes": 0,
+            "last_row_id": 0,
+            "changed_db": true,
+            "size_after": 9211904,
+            "rows_read": 1,
+            "rows_written": 5,
+            "total_attempts": 1
+          }
+        },
+        {
+          "name": "twitch_automod_review_inbox",
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.6565
+            },
+            "duration": 0.6565,
+            "changes": 0,
+            "last_row_id": 0,
+            "changed_db": true,
+            "size_after": 9232384,
+            "rows_read": 1,
+            "rows_written": 6,
+            "total_attempts": 1
+          }
+        },
+        {
+          "name": "twitch_automod_review_created",
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.2619
+            },
+            "duration": 0.2619,
+            "changes": 0,
+            "last_row_id": 0,
+            "changed_db": true,
+            "size_after": 9236480,
+            "rows_read": 2,
+            "rows_written": 1,
+            "total_attempts": 1
+          }
+        },
+        {
+          "name": "twitch_automod_review_pending",
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.2849
+            },
+            "duration": 0.2849,
+            "changes": 0,
+            "last_row_id": 0,
+            "changed_db": true,
+            "size_after": 9240576,
+            "rows_read": 2,
+            "rows_written": 1,
+            "total_attempts": 1
+          }
+        },
+        {
+          "name": "twitch_automod_review_expiry",
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.5427
+            },
+            "duration": 0.5427,
+            "changes": 0,
+            "last_row_id": 0,
+            "changed_db": true,
+            "size_after": 9244672,
+            "rows_read": 2,
+            "rows_written": 1,
+            "total_attempts": 1
+          }
+        },
+        {
+          "name": "twitch_automod_review_retention",
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.3385
+            },
+            "duration": 0.3385,
+            "changes": 0,
+            "last_row_id": 0,
+            "changed_db": true,
+            "size_after": 9248768,
+            "rows_read": 2,
+            "rows_written": 1,
+            "total_attempts": 1
+          }
+        },
+        {
+          "name": "twitch_automod_review_dispatch",
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.3109
+            },
+            "duration": 0.3109,
+            "changes": 0,
+            "last_row_id": 0,
+            "changed_db": true,
+            "size_after": 9252864,
+            "rows_read": 2,
+            "rows_written": 1,
+            "total_attempts": 1
+          }
+        }
+      ],
+      "confirmed": true,
+      "ledger": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1462
+        },
+        "duration": 0.1462,
+        "changes": 1,
+        "last_row_id": 50,
+        "changed_db": true,
+        "size_after": 9252864,
+        "rows_read": 1,
+        "rows_written": 3,
+        "total_attempts": 1
+      }
+    },
+    {
+      "file": "0053_chatbot_provider_aggregates.sql",
+      "ddl": [
+        {
+          "name": "chatbot_provider_aggregate_subscriptions",
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.3776
+            },
+            "duration": 0.3776,
+            "changes": 0,
+            "last_row_id": 50,
+            "changed_db": true,
+            "size_after": 9269248,
+            "rows_read": 1,
+            "rows_written": 4,
+            "total_attempts": 1
+          }
+        },
+        {
+          "name": "chatbot_provider_event_subscriptions_v2",
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.3576
+            },
+            "duration": 0.3576,
+            "changes": 0,
+            "last_row_id": 50,
+            "changed_db": false,
+            "size_after": 9269248,
+            "rows_read": 1,
+            "rows_written": 2,
+            "total_attempts": 1
+          }
+        },
+        {
+          "name": "chatbot_provider_aggregate_receipts",
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.3842
+            },
+            "duration": 0.3842,
+            "changes": 0,
+            "last_row_id": 50,
+            "changed_db": true,
+            "size_after": 9281536,
+            "rows_read": 1,
+            "rows_written": 4,
+            "total_attempts": 1
+          }
+        },
+        {
+          "name": "chatbot_provider_aggregate_flow_guard",
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.4145
+            },
+            "duration": 0.4145,
+            "changes": 0,
+            "last_row_id": 50,
+            "changed_db": true,
+            "size_after": 9285632,
+            "rows_read": 0,
+            "rows_written": 1,
+            "total_attempts": 1
+          }
+        },
+        {
+          "name": "chatbot_provider_aggregate_flow_disable",
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.3101
+            },
+            "duration": 0.3101,
+            "changes": 0,
+            "last_row_id": 50,
+            "changed_db": false,
+            "size_after": 9285632,
+            "rows_read": 0,
+            "rows_written": 1,
+            "total_attempts": 1
+          }
+        },
+        {
+          "name": "chatbot_provider_aggregate_flow_delete",
+          "meta": {
+            "served_by": "v3-prod",
+            "served_by_region": "EEUR",
+            "served_by_colo": "FRA",
+            "served_by_primary": true,
+            "timings": {
+              "sql_duration_ms": 0.3132
+            },
+            "duration": 0.3132,
+            "changes": 0,
+            "last_row_id": 50,
+            "changed_db": false,
+            "size_after": 9285632,
+            "rows_read": 0,
+            "rows_written": 1,
+            "total_attempts": 1
+          }
+        }
+      ],
+      "confirmed": true,
+      "ledger": {
+        "served_by": "v3-prod",
+        "served_by_region": "EEUR",
+        "served_by_colo": "FRA",
+        "served_by_primary": true,
+        "timings": {
+          "sql_duration_ms": 0.1658
+        },
+        "duration": 0.1658,
+        "changes": 1,
+        "last_row_id": 51,
+        "changed_db": true,
+        "size_after": 9285632,
+        "rows_read": 1,
+        "rows_written": 3,
+        "total_attempts": 1
+      }
+    }
+  ],
+  "postflight": {
+    "object_count": 237,
+    "ledger": 51,
+    "existing_object_definitions_unchanged": 224,
+    "counts": {
+      "configs": 0,
+      "bot": 0,
+      "chat": 0,
+      "provider_old": 0,
+      "rounds": 0,
+      "overlays": 0,
+      "outbox": 0,
+      "sites": 1,
+      "owner_connections": 1,
+      "review_subs": 0,
+      "review_inbox": 0,
+      "aggregate_subs": 0,
+      "aggregate_receipts": 0
+    },
+    "foreign_key": [],
+    "quick_check": [
+      {
+        "quick_check": "ok"
+      }
+    ],
+    "reads": 4216,
+    "writes": 0
+  }
+}

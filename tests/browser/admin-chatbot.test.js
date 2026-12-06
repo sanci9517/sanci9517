@@ -7,7 +7,7 @@ test("chatbot workspace saves a draft and simulates separately, keeps activation
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:390,height:844}});
  const calls=[];let revision=0,draft={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}};
- const files={"admin-chatbot.html":"text/html","admin-chatbot.js":"text/javascript","admin-chatbot.css":"text/css","admin-chatbot-flow.js":"text/javascript","admin-chatbot-flow.css":"text/css","admin-chatbot-controls.js":"text/javascript","admin-chatbot-enhancements.js":"text/javascript","admin-chatbot-health.js":"text/javascript","admin-integrations.css":"text/css","admin-stream-workspace.css":"text/css"};
+ const files={"admin-chatbot.html":"text/html","admin-chatbot.js":"text/javascript","admin-chatbot-import.js":"text/javascript","admin-chatbot.css":"text/css","admin-chatbot-flow.js":"text/javascript","admin-chatbot-flow.css":"text/css","admin-chatbot-controls.js":"text/javascript","admin-chatbot-enhancements.js":"text/javascript","admin-chatbot-health.js":"text/javascript","admin-integrations.css":"text/css","admin-stream-workspace.css":"text/css"};
  await page.route("https://creator.test/**",async route=>{
   const url=new URL(route.request().url()),path=url.pathname,action=path.split("/").at(-1);
   if(path.startsWith("/api/admin/chatbot/")){
@@ -24,13 +24,14 @@ test("chatbot workspace saves a draft and simulates separately, keeps activation
   return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:files[file]});
  });
  await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);
+ assert.match(await page.locator("#bot-getting-started").innerText(),/még nem fut élesben/);assert.equal(await page.locator(".beginner-step").count(),4);
  assert.ok(await page.locator("#activate").isDisabled());
  await page.locator("#bot-commands-tab").click();await page.locator("#add").click();await page.locator(".command-card input").first().fill("hello");await page.locator(".command-card input").first().blur();
  await page.locator("#save").click();await page.waitForFunction(()=>document.getElementById("status").textContent.includes("Piszkozat mentve: 1"));
  await page.locator("#bot-automation-tab").click();await page.locator("#simulate").click();await page.waitForFunction(()=>document.getElementById("result").textContent.includes("Szia!"));
  assert.deepEqual(calls,["status","save","simulate"]);assert.equal(draft.commands[0].trigger,"hello");
  assert.ok(await page.locator("#activate").isDisabled());
- await page.locator("#bot-commands-tab").click();await page.locator("#bot-commands-panel .bot-panel > details summary").click();
+ await page.locator("#bot-commands-tab").click();await page.getByText("Haladó konfiguráció – parancsok, időzítők, moderáció, folyamatok",{exact:true}).click();
  for(const width of [320,390,1280]){
   await page.setViewportSize({width,height:900});
   const overflow=await page.evaluate(()=>({width:innerWidth,scrollWidth:document.documentElement.scrollWidth,elements:[...document.querySelectorAll("body *")].filter(el=>el.getBoundingClientRect().right>innerWidth+2).map(el=>el.tagName+"#"+el.id+"."+el.className).slice(0,20)}));assert.ok(overflow.scrollWidth<=overflow.width+2,JSON.stringify(overflow));
@@ -50,7 +51,7 @@ test("moderation edits are draft-only and reward and provider actions require ex
  const page=await browser.newPage({viewport:{width:390,height:844}});
  const calls=[];let reward=null,redemption=null,connected=false;
  const draft={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}};
- const files={"admin-chatbot.html":"text/html","admin-chatbot.js":"text/javascript","admin-chatbot.css":"text/css","admin-chatbot-flow.js":"text/javascript","admin-chatbot-flow.css":"text/css","admin-chatbot-controls.js":"text/javascript","admin-chatbot-enhancements.js":"text/javascript","admin-chatbot-health.js":"text/javascript","admin-integrations.css":"text/css","admin-stream-workspace.css":"text/css"};
+ const files={"admin-chatbot.html":"text/html","admin-chatbot.js":"text/javascript","admin-chatbot-import.js":"text/javascript","admin-chatbot.css":"text/css","admin-chatbot-flow.js":"text/javascript","admin-chatbot-flow.css":"text/css","admin-chatbot-controls.js":"text/javascript","admin-chatbot-enhancements.js":"text/javascript","admin-chatbot-health.js":"text/javascript","admin-integrations.css":"text/css","admin-stream-workspace.css":"text/css"};
  await page.route("https://creator.test/**",async route=>{
   const path=new URL(route.request().url()).pathname, action=path.split("/").at(-1);
   if(path.startsWith("/api/admin/chatbot/")){
@@ -120,4 +121,26 @@ test("viewer rewards stay draft-only, health refresh is manual, and OBS settings
  await page.locator("#overlayTestKind").selectOption("raid");await page.locator("#overlayTestText").fill("Próba");await page.locator("#overlayTestDetails").click();await page.waitForFunction(()=>document.getElementById("status").textContent.includes("Tesztjelzés létrejött"));
  assert.deepEqual(calls.map(x=>x.action),["status","health","overlay-settings","overlay-settings-save","overlay-test"]);
  for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
+});
+
+test("beginner onboarding, safe migration preview and reusable command templates are draft-only",async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:360,height:800}}),calls=[],errors=[];page.on("pageerror",e=>errors.push(e.message));page.on("dialog",d=>d.dismiss());
+ const draft={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}};
+ const files={"admin-chatbot.html":"text/html","admin-chatbot.js":"text/javascript","admin-chatbot-import.js":"text/javascript","admin-chatbot.css":"text/css","admin-chatbot-flow.js":"text/javascript","admin-chatbot-flow.css":"text/css","admin-chatbot-controls.js":"text/javascript","admin-chatbot-enhancements.js":"text/javascript","admin-chatbot-health.js":"text/javascript","admin-integrations.css":"text/css","admin-stream-workspace.css":"text/css"};
+ await page.route("https://creator.test/**",async route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path==="/api/admin/chatbot/status"){calls.push(path);return route.fulfill({status:200,json:{ok:true,data:{draftRevision:1,draft,activeRevision:1,paused:false,broadcaster:{id:"100",login:"creator",status:"connected"},bot:{channel_id:"100",bot_login:"creatorbot",status:"connected"},subscription:{status:"enabled"},connectionAvailable:true,inboxConfigured:true,activationAvailable:true,overlay:null,metrics:[],timerStates:[],providerEventsAvailable:false}}});}
+  const file=path==="/admin/chatbot"?"admin-chatbot.html":path.slice(1);return files[file]?route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:files[file]}):route.fulfill({status:404,body:"not found"});
+ });
+ await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);
+ assert.ok(await page.locator("#activate").isEnabled());assert.equal(await page.locator(".beginner-step[data-done=true]").count(),4);
+ await page.locator("#bot-commands-tab").click();await page.getByRole("button",{name:"Köszönés !szia"}).click();
+ assert.match(await page.locator("#draft-indicator").textContent(),/Nincs mentve/);assert.ok(await page.locator("#activate").isDisabled());
+ await page.locator("#command-migration summary").first().click();await page.locator("#bot-import-file").setInputFiles({name:"nightbot.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({status:200,commands:[{name:"!hello",message:"Hi $(user)",coolDown:10,userLevel:"everyone"},{name:"!szia",message:"duplicate",coolDown:10,userLevel:"everyone"},{name:"!bad",message:"$(eval 1+1)",coolDown:10,userLevel:"everyone"}]}))});await page.locator("#bot-import-preview").click();await page.waitForFunction(()=>document.querySelector("#bot-import-results").textContent.includes("1 átvehető"));
+ assert.ok(await page.locator("#bot-import-apply").isEnabled());await page.locator("#bot-import-apply").click();await page.waitForFunction(()=>document.querySelector("#bot-import-results").textContent.includes("1 kikapcsolt"));
+ const result=await page.locator("#draft").evaluate(el=>JSON.parse(el.value));assert.equal(result.commands.length,2);assert.equal(result.commands.find(c=>c.trigger==="hello").enabled,false);assert.equal(result.commands.find(c=>c.trigger==="hello").template,"Hi {{user.display_name}}");
+ await page.getByRole("button",{name:"Kipróbálás",exact:true}).first().click();assert.equal(await page.locator("#message").inputValue(),"!szia");
+ await page.locator("#reload").click();assert.equal(await page.locator("#draft").evaluate(el=>JSON.parse(el.value).commands.length),2);
+ assert.deepEqual(calls,["/api/admin/chatbot/status"]);assert.deepEqual(errors,[]);
 });

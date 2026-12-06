@@ -77,7 +77,7 @@ test('flow template safety, blocked live combinations, duplicate/delete, invalid
  const {page,calls,errors,readDraft}=await fixture(t);const flow=page.locator('#chatbot-flow-editor');
  await flow.locator('#cb-flow-template').selectOption('raid');await flow.locator('#cb-flow-add').click();
  assert.match(await flow.innerText(),/külön EventSub-előfizetés/);assert.equal((await readDraft()).flows[0].enabled,false);
- await flow.locator('#cb-flow-trigger').selectOption('chat.keyword');assert.ok(await flow.locator('#cb-flow-enabled').isDisabled());assert.match(await flow.innerText(),/csak szimulációs típus/);
+ await flow.locator('#cb-flow-trigger').selectOption('chat.keyword');assert.ok(await flow.locator('#cb-flow-enabled').isEnabled());assert.match(await flow.innerText(),/Kulcsszó/);await flow.locator('#cb-flow-reference').fill('Árvíz');await flow.locator('#cb-flow-reference').blur();assert.ok(await flow.locator('#cb-flow-enabled').isEnabled());
  await flow.locator('#cb-flow-trigger').selectOption('chat.command');await flow.locator('#cb-flow-action').selectOption('twitch.shoutout');assert.ok(await flow.locator('#cb-flow-enabled').isDisabled());
  await flow.locator('#cb-flow-duplicate').click();const copied=(await readDraft()).flows;assert.equal(copied.length,2);assert.notEqual(copied[0].id,copied[1].id);assert.equal(copied[1].enabled,false);
  await flow.locator('#cb-flow-delete').click();assert.equal((await readDraft()).flows.length,1);

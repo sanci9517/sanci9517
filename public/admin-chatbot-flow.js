@@ -13,6 +13,7 @@
     'stream.online': 'Adás indul', 'stream.offline': 'Adás véget ér', 'channel.follow': 'Követés',
     'channel.subscribe': 'Feliratkozás', 'channel.subscription.message': 'Feliratkozási üzenet',
     'channel.raid': 'Raid fogadása', 'channel.cheer': 'Cheer',
+    'channel.subscription.gift':'Ajándék feliratkozás', 'channel.hype_train.begin':'Hype Train indul', 'channel.hype_train.end':'Hype Train véget ér',
     'channel.channel_points_custom_reward_redemption.add': 'Twitch csatornapont-beváltás',
     'community.queue.join': 'Jelentkezés közös játékra', 'community.giveaway.close': 'Nyereményjáték lezárása',
     'admin.manual': 'Kézi próba',
@@ -30,21 +31,23 @@
     'args.text':'string','stream.game':'string','stream.category_id':'string','stream.uptime_seconds':'number',
     'stream.live':'boolean','site.url':'string','points.balance':'number','command.count':'number',
     'schedule.next':'string','event.viewer_count':'number','event.source_channel_id':'string','event.source_user_id':'string',
-    'event.reward_id':'string','event.amount':'number','message.text':'string','clock.minute':'number',
+    'event.reward_id':'string','event.amount':'number','event.level':'number','message.text':'string','clock.minute':'number',
     'role.owner':'boolean','role.moderator':'boolean','role.vip':'boolean','role.subscriber':'boolean',
     'role.regular':'boolean','cooldown.ready':'boolean',platform:'string',
   };
-  const providerTriggers = new Set(['channel.raid','channel.follow','channel.subscribe','channel.subscription.message','stream.online','stream.offline','channel.cheer','channel.channel_points_custom_reward_redemption.add']);
+  const providerTriggers = new Set(['channel.raid','channel.follow','channel.subscribe','channel.subscription.message','stream.online','stream.offline','channel.cheer','channel.subscription.gift','channel.hype_train.begin','channel.hype_train.end','channel.channel_points_custom_reward_redemption.add']);
   const commonVariables = ['channel.id','platform'];
   const eventVariables = {
+    'chat.keyword':['user.id','role.owner','role.moderator','role.vip','role.subscriber'],
     'chat.command':['user.id','role.owner','role.moderator','role.vip','role.subscriber'],
     'channel.raid':['event.source_channel_id','event.source_user_id','event.viewer_count','user.id','user.display_name'],
     'channel.follow':['user.id','user.display_name'], 'channel.subscribe':['user.id','user.display_name'],
     'channel.subscription.message':['user.id','user.display_name','event.amount'],
-    'channel.cheer':['event.amount'], 'channel.channel_points_custom_reward_redemption.add':['event.reward_id','event.amount'], 'stream.online':['stream.live'], 'stream.offline':['stream.live'],
+    'channel.cheer':['event.amount'], 'channel.subscription.gift':['event.amount'], 'channel.hype_train.begin':['event.amount','event.level'], 'channel.hype_train.end':['event.amount','event.level'], 'channel.channel_points_custom_reward_redemption.add':['event.reward_id','event.amount'], 'stream.online':['stream.live'], 'stream.offline':['stream.live'],
   };
   const liveVariables = trigger => new Set([...commonVariables,...(Object.hasOwn(eventVariables,trigger)?eventVariables[trigger]:[])]);
-  const triggerLabel = kind => (Object.hasOwn(triggers,kind)?triggers[kind]:'Ismeretlen esemény')+(kind==='chat.command'?'':providerTriggers.has(kind)?' · külön EventSub szükséges':' · csak szimuláció');
+  const keywordOk=v=>typeof v==='string'&&[...v.trim().normalize('NFC')].length<=40&&/^[\p{L}\p{N}][\p{L}\p{N}\p{M}_-]*$/u.test(v.trim().normalize('NFC'))&&!/[_-]$/u.test(v.trim());
+  const triggerLabel = kind => (Object.hasOwn(triggers,kind)?triggers[kind]:'Ismeretlen esemény')+((kind==='chat.command'||kind==='chat.keyword')?'':providerTriggers.has(kind)?' · külön EventSub szükséges':' · csak szimuláció');
   const twitchIds = new Set(['user.id','channel.id','event.source_channel_id','event.source_user_id','stream.category_id']);
   const operators = {eq:'Egyenlő',neq:'Nem egyenlő',lt:'Kisebb',lte:'Legfeljebb',gt:'Nagyobb',gte:'Legalább',contains:'Tartalmazza'};
   const overlayEvents = {custom:'Egyedi',raid:'Raid',follow:'Követés',sub:'Feliratkozás',resub:'Újrafeliratkozás',cheer:'Cheer',online:'Adás indul',offline:'Adás véget ér',reward:'Jutalom',milestone:'Mérföldkő'};
@@ -210,7 +213,7 @@
     if(!flowShape(f))return ['A folyamat szerkezete nem szerkeszthető biztonságosan. A haladó JSON-ban javítható.'];
     if(f.schemaVersion!==1||typeof f.enabled!=='boolean'||d.flows.filter(x=>x?.id===f.id).length>1)errors.push('Érvénytelen folyamat-azonosító, ütközés vagy sémaverzió.');
     if(!own(triggers,f.trigger.kind))errors.push('Ismeretlen indítóesemény.');
-    if(requiredReferences.has(f.trigger.kind)&&!idOk(f.trigger.reference))errors.push('Az eseményhez érvényes hivatkozás szükséges.');
+    if(requiredReferences.has(f.trigger.kind)&&!(f.trigger.kind==='chat.keyword'?keywordOk(f.trigger.reference):idOk(f.trigger.reference)))errors.push('Az eseményhez érvényes hivatkozás szükséges.');
     if(f.trigger.kind==='chat.command'&&!d.commands.some(c=>isObject(c)&&c.id===f.trigger.reference&&c.enabled!==false))errors.push('Válassz létező és engedélyezett chatparancsot.');
     if(f.trigger.kind==='timer'&&!d.timers.some(t=>t?.id===f.trigger.reference))errors.push('Válassz létező időzítőt.');
     if(own(f.trigger,'reference')&&!requiredReferences.has(f.trigger.kind)&&(!optionalReferences.has(f.trigger.kind)||!idOk(f.trigger.reference)))errors.push('Érvénytelen opcionális hivatkozás.');
@@ -230,7 +233,7 @@
   function runtimeReasons(f){
     if(!flowShape(f))return ['Érvénytelen folyamat'];
     const reasons=[];
-    if(f.trigger.kind!=='chat.command'&&!providerTriggers.has(f.trigger.kind))reasons.push('Ez az indítóesemény egyelőre csak szimulációs típus.');
+    if(f.trigger.kind!=='chat.command'&&f.trigger.kind!=='chat.keyword'&&!providerTriggers.has(f.trigger.kind))reasons.push('Ez az indítóesemény egyelőre csak szimulációs típus.');
     const available=liveVariables(f.trigger.kind);
     for(const n of f.nodes){
       if(n.kind==='condition'&&!available.has(n.variable))reasons.push('A feltétel változója a kiválasztott éles eseményből nem érhető el.');
@@ -389,7 +392,7 @@
       const refs=f.trigger.kind==='chat.command'?d.commands:d.timers,options=refs.filter(r=>idOk(r?.id)).map(r=>[r.id,(f.trigger.kind==='chat.command'?safeString(d.prefix??'!')+safeString(r.trigger??r.id):safeString(r.name??r.id))+(r.enabled===false?' · kikapcsolva':'')]);
       config.append(selectField('cb-flow-reference',f.trigger.kind==='chat.command'?'Chatparancs':'Időzítő',options,f.trigger.reference,v=>manipulateFlow(ff=>{ff.trigger.reference=v;}),{disabled:!options.length}));
       if(!options.length)config.append(element('p','cb-flow-warn','Nincs megfelelő hivatkozás a piszkozatban. Előbb hozz létre parancsot vagy válassz szimulációs indítóeseményt.'));
-    } else if(requiredReferences.has(f.trigger.kind)||optionalReferences.has(f.trigger.kind))config.append(inputField('cb-flow-reference','Hivatkozás'+(optionalReferences.has(f.trigger.kind)?' (opcionális)':''),f.trigger.reference,v=>manipulateFlow(ff=>{if(v||requiredReferences.has(ff.trigger.kind))ff.trigger.reference=v;else delete ff.trigger.reference;},false),{maxLength:128}));
+    } else if(requiredReferences.has(f.trigger.kind)||optionalReferences.has(f.trigger.kind))config.append(inputField('cb-flow-reference',(f.trigger.kind==='chat.keyword'?'Kulcsszó (teljes szó, 60 mp szünet)':'Hivatkozás')+(optionalReferences.has(f.trigger.kind)?' (opcionális)':''),f.trigger.reference,v=>manipulateFlow(ff=>{if(v||requiredReferences.has(ff.trigger.kind))ff.trigger.reference=v;else delete ff.trigger.reference;},false),{maxLength:128}));
     root.append(config);
     eligibility=element('div','cb-flow-notice');checkList=element('div','cb-flow-notice');root.append(eligibility,checkList);
     const workspace=element('div','cb-flow-workspace');const stage=element('div','cb-flow-stage');stage.append(element('h3','','Folyamatábra'),element('p','cb-flow-hint','A csomópontok gombjai billentyűzettel is kiválaszthatók. Kimenetek: igaz/hamis, siker/hiba vagy tovább.'));addGraph(f,stage);workspace.append(stage);

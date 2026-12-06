@@ -6,7 +6,8 @@ import { broadcasterGrant, type SubscriptionRow } from "./chatbot-runtime";
 import { ensureValidTwitchBotConnection, getTwitchBotAppToken } from "./twitch-chatbot-oauth";
 import { hasTwitchChatbotGrant, sendTwitchChatbotMessage, type TwitchChatbotSendResult } from "./twitch-chatbot-sender";
 import type { TwitchChatbotInboundEvent } from "./twitch-chatbot-eventsub";
-import { creatorLiveReader, LIVE_FRESH_MS } from "./creator-live";
+import { creatorLiveReader } from "./creator-live";
+import { chatbotCategoryFinalFence, isFreshChatbotStreamContext, readChatbotStreamContext, unknownChatbotStreamContext } from "./chatbot-stream-context";
 import { getCanonicalSiteContext } from "./site-context";
 
 const MAX_BATCH = 3;
@@ -93,26 +94,6 @@ const messageId = (row: State, scheduledAt: number) => `timer:${row.timer_id}:${
 // Command IDs require an alphanumeric first character, so the reserved prefix
 // cannot collide with user-created command cooldown identifiers.
 const timerCommandId = (row: State) => `!timer:${row.timer_id}`;
-
-async function liveState(env: Env, row: State, ports: ChatbotTimerRuntimePorts): Promise<ChatbotTimerRunContext["liveState"]> {
-  try {
-    const reading = await ports.liveReader(env, row.site_id, row.broadcaster_id), now = ports.now();
-    if (reading.state !== "fresh" || !reading.observedAt) return "unknown";
-    const observedAt = Date.parse(reading.observedAt);
-    if (!Number.isFinite(observedAt) || observedAt > now || now - observedAt >= LIVE_FRESH_MS) return "unknown";
-    if (reading.streamStatus === "live") return "live";
-    if (reading.streamStatus !== "not_listed") return "unknown";
-    // An empty app-token Get Streams result is NOT proof of being offline.
-    // Only a freshly verified signed offline notification for this same
-    // connected broadcaster, newer than any other recent stream transition.
-    const event = await env.DB.prepare(`SELECT event_type,occurred_at,received_at FROM twitch_eventsub_events
-      WHERE site_id=? AND broadcaster_id=? AND received_at>=? AND received_at<=? AND occurred_at>=? AND occurred_at<=?
-      AND event_type IN ('stream.online','stream.offline') ORDER BY occurred_at DESC,CASE event_type WHEN 'stream.online' THEN 0 ELSE 1 END LIMIT 1`)
-      .bind(row.site_id, row.broadcaster_id, new Date(now - LIVE_FRESH_MS).toISOString(), new Date(now).toISOString(),
-        new Date(now - LIVE_FRESH_MS).toISOString(), new Date(now).toISOString()).first<{ event_type: string }>();
-    return event?.event_type === "stream.offline" ? "offline" : "unknown";
-  } catch { return "unknown"; }
-}
 
 async function budget(env: Env, row: State, now: number, excludeId = ""): Promise<{ remainingMessages: number; rateLimitUntil: number | null }> {
   const info = await env.DB.prepare(`SELECT count(*) AS day_count,coalesce(sum(CASE WHEN created_at>=? THEN 1 ELSE 0 END),0) AS minute_count,
@@ -234,17 +215,26 @@ async function processTimer(env: Env, row: State, ports: ChatbotTimerRuntimePort
   // Deterministic stale/quiet/conditions checks should not send or ask for
   // provider grants. Unknown live state is never considered offline.
   const random = ports.random();
+  const needsStream = t.livePolicy !== "always" || t.gameIds.length > 0;
+  const readStream = () => readChatbotStreamContext(env, row.site_id, row.broadcaster_id,
+    { now: ports.now, read: ports.liveReader, verifyCategory: t.gameIds.length > 0 });
+  let stream = unknownChatbotStreamContext();
+  const withEvidence = (context: ChatbotTimerRunContext): ChatbotTimerRunContext => {
+    const now = ports.now(), current = isFreshChatbotStreamContext(stream, now) ? stream : unknownChatbotStreamContext();
+    return { ...context, now, liveState: current.liveState, gameId: current.gameId };
+  };
   const buildContext = async (now: number, excluded = ""): Promise<ChatbotTimerRunContext> => ({
     now, activeRevision: row.revision, killSwitch: false, channelId: row.broadcaster_id, liveState: "unknown", gameId: null,
     activity: await activity(env, row, t, now), lastProcessedScheduledAt: row.last_processed_at,
     lastSuccessAt: row.last_success_at, ...(await budget(env, row, now, excluded)), rotationState: stateRotation(row), random,
   });
-  let ctx = await buildContext(now);
+  let ctx = withEvidence(await buildContext(now));
   let decision = decideChatbotTimerRun(t, ctx);
-  if ((decision.decision === "skip" && (decision.reason === "live-required" || decision.reason === "offline-required")) && ports.now() < deadline) {
-    const live = await liveState(env, row, ports);
-    now = ports.now(); ctx = { ...await buildContext(now), liveState: live }; decision = decideChatbotTimerRun(t, ctx);
+  if ((decision.decision === "skip" && (decision.reason === "live-required" || decision.reason === "offline-required" || decision.reason === "game-unavailable")) && ports.now() < deadline) {
+    stream = await readStream();
+    ctx = withEvidence(await buildContext(ports.now())); decision = decideChatbotTimerRun(t, ctx);
   }
+  now = ctx.now;
   if (!decision.occurrence || decision.occurrence.scheduledAt < row.next_due_at ||
     (row.last_processed_at !== null && row.last_processed_at >= decision.occurrence.scheduledAt)) {
     await advanceOnly(env, row, decision.nextDueAt, now); return "skipped";
@@ -269,16 +259,24 @@ async function processTimer(env: Env, row: State, ports: ChatbotTimerRuntimePort
     // Recheck local-time, chat activity, live sample age and the exact rotation
     // occurrence after potentially slow provider authorization. Exclude our own
     // outbox reservation from the still-bounded shared budget.
-    if (t.livePolicy !== "always") { ctx.liveState = await liveState(env, row, ports); }
-    now = ports.now();
-    const recheck = decideChatbotTimerRun(t, { ...await buildContext(now, messageId(row, scheduledAt)), liveState: ctx.liveState });
+    if (needsStream) { stream = await readStream(); }
+    const finalContext = withEvidence(await buildContext(ports.now(), messageId(row, scheduledAt)));
+    now = finalContext.now;
+    const recheck = decideChatbotTimerRun(t, finalContext);
     if (recheck.decision !== "run" || recheck.occurrence.occurrenceKey !== occurrenceKey || recheck.message.id !== decision.message.id) { finishReason = recheck.decision === "skip" ? recheck.reason : "occurrence-changed"; return "skipped"; }
-    const ready = await env.DB.prepare(`SELECT 1 FROM chatbot_timer_state st JOIN chatbot_outbox a ON a.site_id=st.site_id AND a.message_id=?
+    const categoryFence = t.gameIds.length ? chatbotCategoryFinalFence(stream, row.site_id, row.broadcaster_id, now) : { sql: "1", args: [] };
+    const ready = await env.DB.prepare(`SELECT ${categoryFence.sql} AS category_ready FROM chatbot_timer_state st JOIN chatbot_outbox a ON a.site_id=st.site_id AND a.message_id=?
       WHERE st.site_id=? AND st.timer_id=? AND st.revision=? AND st.lease_token=? AND st.lease_until>? AND a.status='reserved'
       AND ${READY_JOIN} AND NOT EXISTS(SELECT 1 FROM chatbot_rate_limits WHERE site_id=? AND until_at>?)
       AND NOT EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND status='rate_limited' AND created_at>=?)`)
-      .bind(messageId(row, scheduledAt), row.site_id, row.timer_id, row.revision, leaseToken, now, ...readyArgs(row), row.site_id, now, row.site_id, now - MINUTE).first();
+      .bind(...categoryFence.args, messageId(row, scheduledAt), row.site_id, row.timer_id, row.revision, leaseToken, now, ...readyArgs(row), row.site_id, now, row.site_id, now - MINUTE).first<{ category_ready: number }>();
     if (!ready || ports.now() >= deadline || ports.now() - scheduledAt > t.maxLatenessSeconds * 1000) { finishReason = "final-gate"; return "skipped"; }
+    // The local D1 readiness/budget read may itself take time. Do not send
+    // on an observation that expired during the final gate.
+    if (ready.category_ready !== 1 || (needsStream && !isFreshChatbotStreamContext(stream, ports.now()))) {
+      finishReason = t.gameIds.length ? "game-unavailable" : t.livePolicy === "live-only" ? "live-required" : "offline-required";
+      return "skipped";
+    }
     status = "uncertain"; finishReason = "provider-unconfirmed";
     // Exactly one call. Even a 429 conservatively consumes this occurrence;
     // subsequent scheduled messages respect the durable Retry-After gate.

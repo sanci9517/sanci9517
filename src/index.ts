@@ -24,6 +24,7 @@ import { twitchChatbotCallback,twitchChatbotWebhook } from "./routes/integration
 import { validateDueTwitchBotConnections } from "./core/twitch-chatbot-oauth";
 import { purgeChatbotData } from "./core/chatbot-runtime";
 import {CHATBOT_PROVIDER_EVENT_CALLBACK_PATH,chatbotProviderEventsWebhook,purgeChatbotProviderEventReceipts} from "./core/chatbot-provider-events";
+import {adminTwitchAutoModReviewRoute,twitchAutoModReviewWebhookRoute,purgeTwitchAutoModReview} from "./routes/integrations/twitch-automod-review";
 import { adminChatbotRoute } from "./routes/admin/chatbot";
 import { adminTwitchScheduleSyncRoute } from "./routes/admin/twitch-schedule-sync";
 import { adminCommunityRoute, communityAdminAccess, communityEnabled, publicCommunityRoute } from "./routes/admin/community-participation";
@@ -76,6 +77,7 @@ export default {
     ctx.waitUntil(purgeChatbotModerationData(env).catch(()=>console.error("Chatbot moderation retention unavailable")));
     ctx.waitUntil(purgeChatbotInbox(env).catch(()=>console.error("Chatbot inbox retention unavailable")));
     ctx.waitUntil(purgeChatbotData(env).catch(()=>console.error("Chatbot retention unavailable")));
+    ctx.waitUntil(purgeTwitchAutoModReview(env).catch(()=>console.error("Twitch AutoMod review retention unavailable")));
     ctx.waitUntil(purgeChatbotProviderEventReceipts(env).catch(()=>console.error("Chatbot provider event retention unavailable")));
     return;
     }
@@ -107,6 +109,7 @@ export default {
     if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main",Date.now(),()=>readChatbotCommunityOverlay(env,siteId));
     if (pathname === "/overlay/chatbot") {const page=await env.ASSETS.fetch(assetRequest("/chatbot-overlay.html",request));const headers=new Headers(page.headers);headers.set("Cache-Control","no-store");headers.set("Referrer-Policy","no-referrer");headers.set("X-Robots-Tag","noindex, nofollow");headers.set("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'");return new Response(page.body,{status:page.status,headers});}
     if (pathname === "/api/integrations/twitch/chatbot/webhook" && siteId===getCanonicalSiteContext().siteId) return twitchChatbotWebhook(request,env,siteId,ctx);
+    if(pathname==="/api/integrations/twitch/automod-review/webhook")return siteId===getCanonicalSiteContext().siteId?twitchAutoModReviewWebhookRoute(request,env,siteId):new Response(null,{status:404});
     if(pathname===CHATBOT_PROVIDER_EVENT_CALLBACK_PATH)return siteId===getCanonicalSiteContext().siteId?chatbotProviderEventsWebhook(request,env,siteId):new Response(null,{status:404});
     if (pathname === "/api/integrations/twitch/eventsub/webhook") return twitchEventSubWebhookRoute(request, env, siteId);
     if (siteId !== getCanonicalSiteContext().siteId &&
@@ -131,6 +134,7 @@ export default {
     if (pathname === "/api/admin/form-uploads") return adminFormUploadRoute(request, env, siteId);
     if (pathname === "/api/admin/schedule") return adminScheduleRoute(request, env);
     if (pathname === "/api/admin/schedule/media") return adminScheduleMediaRoute(request, env);
+    if(pathname==="/api/integrations/twitch/automod-review")return siteId===getCanonicalSiteContext().siteId?adminTwitchAutoModReviewRoute(request,env,siteId):new Response(null,{status:404});
     if (pathname.startsWith("/api/admin/chatbot/")) return adminChatbotRoute(request, env, siteId, pathname.slice("/api/admin/chatbot/".length));
     if (pathname === "/api/admin/twitch/schedule-sync") return adminTwitchScheduleSyncRoute(request, env);
     if (pathname === "/api/admin/community-participation") return adminCommunityRoute(request, env, siteId);

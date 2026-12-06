@@ -1,11 +1,13 @@
 import {compileDraft,readWorkspace} from "./chatbot-workspace";
-import {evaluateChatbotCommand,parseChatbotCommand} from "./chatbot-commands";
-import {ensureValidTwitchBotConnection,getTwitchBotAppToken} from "./twitch-chatbot-oauth";
+import {chatbotTemplateVariableNames,evaluateChatbotCommand,parseChatbotCommand,type ChatbotCommand,type ChatbotTemplateVariables,type ChatbotDecisionContext} from "./chatbot-commands";
+import {ensureValidTwitchBotConnection,getTwitchBotAppToken,TWITCH_BOT_EVENTSUB_CALLBACK_PATH} from "./twitch-chatbot-oauth";
 import {getValidTwitchAccessToken} from "./twitch-oauth";
 import {sendTwitchChatbotMessage} from "./twitch-chatbot-sender";
 import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
 import {readChatbotPoints,prepareChatbotCommandSpend,refundChatbotPoints,awardChatbotActivity} from "./chatbot-loyalty";
-import {creatorLiveReader} from "./creator-live";
+import {creatorLiveReader,type LiveReading} from "./creator-live";
+import {readChatbotStreamContext,isFreshChatbotStreamContext,type ChatbotStreamContext} from "./chatbot-stream-context";
+import {resolveRequestSite} from "./site-domain";
 import type {Env} from "../types/env";
 export type SubscriptionRow={subscription_id:string|null;broadcaster_id:string;bot_id:string;callback:string;status:string;updated_at:number};
 export const readSubscription=(env:Env,siteId:string)=>env.DB.prepare("SELECT subscription_id,broadcaster_id,bot_id,callback,status,updated_at FROM chatbot_subscriptions WHERE site_id=?").bind(siteId).first<SubscriptionRow>();
@@ -24,6 +26,80 @@ export async function broadcasterGrant(env:Env,siteId:string,broadcasterId:strin
  const data=await response.json() as {data?:{user_id?:string}[]};if(!Array.isArray(data.data)||!data.data.some(x=>x.user_id===botId))throw Error("CHATBOT_CHANNEL_GRANT_REQUIRED");
  return {broadcasterScopes:scopes as string[],botIsModerator:true};
 }
+const COMMAND_COUNT_DAYS=7, COMMAND_COUNT_MAX=4000;
+const LOGIN_VALIDATION_MS=3600000;
+/** The stored subscription is not itself a public-origin proof. Revalidate it
+ * against today's deployed host binding and the tenant's verified domain. */
+async function readCommandSiteUrl(env:Env,siteId:string,callback:string):Promise<string|undefined>{
+ try{
+  const url=new URL(callback);
+  if(url.protocol!=="https:"||url.username||url.password||url.port||url.search||url.hash||url.pathname!==TWITCH_BOT_EVENTSUB_CALLBACK_PATH||
+    !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(url.hostname))return;
+  const resolved=await resolveRequestSite(new Request(url.origin),env);
+  if(resolved?.siteId!==siteId)return;
+  if(!await env.DB.prepare("SELECT 1 FROM site_domains WHERE site_id=? AND hostname=? AND status='verified' AND verified_at IS NOT NULL").bind(siteId,url.hostname).first())return;
+  return url.origin+"/";
+ }catch{return;}
+}
+async function readCommandChannelName(env:Env,siteId:string,broadcasterId:string,now:number):Promise<string|undefined>{
+ try{
+  const row=await env.DB.prepare("SELECT broadcaster_login,last_validated_at FROM site_twitch_connections WHERE site_id=? AND broadcaster_id=? AND status='connected'").bind(siteId,broadcasterId).first<{broadcaster_login:string;last_validated_at:string|null}>();
+  if(!row||!row.last_validated_at||!(/^[a-z0-9_]{1,25}$/u.test(row.broadcaster_login)))return;
+  // SQLite CURRENT_TIMESTAMP is UTC, but lacks the zone designator.
+  const validated=Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/u.test(row.last_validated_at)?row.last_validated_at.replace(" ","T")+"Z":row.last_validated_at);
+  if(!Number.isFinite(validated)||validated>now||now-validated>=LOGIN_VALIDATION_MS)return;
+  return row.broadcaster_login;
+ }catch{return;}
+}
+/** Count actually confirmed prior chat sends in this revision only. Outbox and
+ * receipt retention is seven days; a lifetime counter would be misleading.
+ * Internal action/flow/timer IDs cannot be attributed to a custom command. */
+async function readCommandCount(env:Env,siteId:string,commandId:string,revision:number,now:number):Promise<number|undefined>{
+ if(/^(?:builtin-|flow:|timer:)/u.test(commandId))return;
+ try{
+  const result=await env.DB.prepare(`SELECT count(*) AS total FROM (
+    SELECT o.message_id FROM chatbot_outbox o JOIN chatbot_receipts r ON r.site_id=o.site_id AND r.message_id=o.message_id AND r.received_at=o.created_at
+    WHERE o.site_id=? AND o.command_id=? AND o.revision=? AND o.status='sent' AND o.created_at>=? AND o.created_at<=?
+      AND instr(o.message_id,':')=0 LIMIT ${COMMAND_COUNT_MAX+1})`).bind(siteId,commandId,revision,now-COMMAND_COUNT_DAYS*86400000,now).first<{total:number}>();
+  return result&&Number.isSafeInteger(result.total)&&result.total>=0&&result.total<=COMMAND_COUNT_MAX?result.total:undefined;
+ }catch{return;}
+}
+/** Resolve only dependencies present in a compiled response, with the shared
+ * bounded live reader and exact-scope stored evidence. No arbitrary URL fetch. */
+export async function readChatbotCommandContext(env:Env,evt:TwitchChatbotInboundEvent,sub:SubscriptionRow,command:ChatbotCommand,revision:number,options:{now?:()=>number;read?:typeof creatorLiveReader.read}={}){
+ const clock=options.now??Date.now,read=options.read??creatorLiveReader.read,names=chatbotTemplateVariableNames(command.template);
+ const variables:ChatbotTemplateVariables={};
+ let liveStatus:ChatbotDecisionContext["liveStatus"]="unknown",liveEvidence:ChatbotStreamContext|undefined,sample:LiveReading|undefined;
+ if(evt.verified!==true||evt.channelId!==sub.broadcaster_id||sub.status!=="enabled"||!command.enabled||!sub.subscription_id||
+   (evt.sourceChannelId!=null&&evt.sourceChannelId!==evt.channelId)||evt.userId===sub.bot_id)return {variables,liveStatus,names};
+ const requiresStream=command.availability!=="always"||names.has("stream.game")||names.has("stream.uptime");
+ if(requiresStream){
+  liveEvidence=await readChatbotStreamContext(env,evt.siteId,sub.broadcaster_id,{now:clock,verifyCategory:true,read:async(...args)=>{sample=await read(...args);return sample;}});
+  liveStatus=liveEvidence.liveState;
+  if(liveStatus==="live"&&isFreshChatbotStreamContext(liveEvidence,clock())){
+   if(names.has("stream.game")&&liveEvidence.gameName)variables["stream.game"]=liveEvidence.gameName;
+   if(names.has("stream.uptime")&&liveEvidence.startedAt){const seconds=Math.floor((clock()-Date.parse(liveEvidence.startedAt))/1000);if(Number.isSafeInteger(seconds)&&seconds>=0)variables["stream.uptime"]=seconds;}
+  }
+ }
+ if(names.has("channel.name")){const name=await readCommandChannelName(env,evt.siteId,sub.broadcaster_id,clock());if(name!==undefined)variables["channel.name"]=name;}
+ if(names.has("site.url")){const url=await readCommandSiteUrl(env,evt.siteId,sub.callback);if(url!==undefined)variables["site.url"]=url;}
+ if(names.has("command.count")){const count=await readCommandCount(env,evt.siteId,command.id,revision,clock());if(count!==undefined)variables["command.count"]=count;}
+ // Before sending, check live evidence again against newly arrived signed
+ // events (not another Helix request) and URL/name evidence against D1.
+ const stillValid=async()=>{
+  if(requiresStream){
+   if(!sample||!liveEvidence||!isFreshChatbotStreamContext(liveEvidence,clock()))return false;
+   const fresh=await readChatbotStreamContext(env,evt.siteId,sub.broadcaster_id,{now:clock,verifyCategory:true,read:async()=>sample!});
+   if(fresh.liveState!==liveEvidence.liveState||!isFreshChatbotStreamContext(fresh,clock())||
+     (names.has("stream.game")&&fresh.gameName!==liveEvidence.gameName)||
+     (names.has("stream.uptime")&&fresh.startedAt!==liveEvidence.startedAt))return false;
+  }
+  if(names.has("channel.name")&&await readCommandChannelName(env,evt.siteId,sub.broadcaster_id,clock())!==variables["channel.name"])return false;
+  if(names.has("site.url")&&await readCommandSiteUrl(env,evt.siteId,sub.callback)!==variables["site.url"])return false;
+  return true;
+ };
+ return {variables,liveStatus,names,stillValid,readyFresh:()=>!requiresStream||!!liveEvidence&&isFreshChatbotStreamContext(liveEvidence,clock())};
+}
 // Receipts and send reservations are atomic, with rolling minute/day budgets.
 // No chat text or access token is persisted. An ambiguous send is never retried.
 export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent,deliveryId:string,sub:SubscriptionRow,expectedRevision?:number){
@@ -33,17 +109,15 @@ export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent
  if(!compiled.ok)return;
  const parsed=parseChatbotCommand(evt.text,compiled.commands.prefix);if(!parsed)return;
  const command=compiled.commands.commands.find(c=>c.trigger===parsed.trigger||c.aliases.includes(parsed.trigger));if(!command)return;
- const now=Date.now(),nonce=crypto.randomUUID();
+ const nonce=crypto.randomUUID();
  const account={siteId:evt.siteId,platform:"twitch" as const,userId:evt.userId};
  if(command.pointsCost>0&&!compiled.draft.loyalty.enabled)return;
- const balance=command.pointsCost>0?await readChatbotPoints(env.DB,account):0;
- let liveStatus:"live"|"offline"|"unknown"="unknown";
- if(command.availability!=="always"){
-  const reading=await creatorLiveReader.read(env,evt.siteId,sub.broadcaster_id);
-  if(reading.state==="fresh"&&reading.streamStatus==="live")liveStatus="live";
-  else{const last=await env.DB.prepare("SELECT event_type,occurred_at,received_at FROM twitch_eventsub_events WHERE site_id=? AND broadcaster_id=? AND event_type IN ('stream.online','stream.offline') ORDER BY received_at DESC LIMIT 1").bind(evt.siteId,sub.broadcaster_id).first<{event_type:string;occurred_at:string;received_at:string}>();if(last?.event_type==="stream.offline"&&Date.parse(last.received_at)>=now-30000&&Date.parse(last.occurred_at)>=now-30000)liveStatus="offline";}
- }
- const decision=evaluateChatbotCommand(compiled.commands,evt,{nowMs:now,liveStatus,remainingMessageBudget:1,pointsBalance:balance??undefined});
+ // A named points.balance dependency must reflect the actual server balance,
+ // even for a free command. Disabled virtual points must remain unavailable.
+ const context=await readChatbotCommandContext(env,evt,sub,command,row.active_revision);
+ const balance=compiled.draft.loyalty.enabled&&(command.pointsCost>0||context.names.has("points.balance"))?await readChatbotPoints(env.DB,account):undefined;
+ const now=Date.now();
+ const decision=evaluateChatbotCommand(compiled.commands,evt,{nowMs:now,liveStatus:context.liveStatus,variables:context.variables,remainingMessageBudget:1,pointsBalance:balance??undefined});
  if(decision.status!=="ready"||!decision.intent.message||decision.intent.actionRef)return;
  const {intent}=decision;
  const spend=intent.pointsCost>0?prepareChatbotCommandSpend(env.DB,account,{sourceId:evt.messageId,amount:intent.pointsCost,nowMs:now,revision:intent.revision,commandId:intent.commandId}):null;
@@ -54,7 +128,7 @@ export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent
     SELECT ?,?,?,?,?,?,'reserved'
     WHERE EXISTS(SELECT 1 FROM chatbot_receipts WHERE site_id=? AND message_id=? AND nonce=?)
       AND EXISTS(SELECT 1 FROM chatbot_configs WHERE site_id=? AND active_revision=? AND paused=0 AND updated_at=?)
-      AND EXISTS(SELECT 1 FROM chatbot_subscriptions WHERE site_id=? AND subscription_id=? AND status='enabled')
+      AND EXISTS(SELECT 1 FROM chatbot_subscriptions WHERE site_id=? AND subscription_id=? AND broadcaster_id=? AND bot_id=? AND callback=? AND status='enabled')
       AND (SELECT count(*) FROM chatbot_outbox WHERE site_id=? AND created_at>=?)<10
       AND (SELECT count(*) FROM chatbot_outbox WHERE site_id=? AND created_at>=?)<500
       AND NOT EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND command_id=? AND created_at>?)
@@ -63,7 +137,7 @@ export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent
       AND NOT EXISTS(SELECT 1 FROM chatbot_rate_limits WHERE site_id=? AND until_at>?)
       AND (?=0 OR EXISTS(SELECT 1 FROM chatbot_loyalty_balances WHERE site_id=? AND platform='twitch' AND user_id=? AND balance>=?))
     ON CONFLICT DO NOTHING`).bind(evt.siteId,evt.messageId,intent.revision,intent.commandId,evt.userId,now,
-    evt.siteId,evt.messageId,nonce,evt.siteId,intent.revision,row.updated_at,evt.siteId,sub.subscription_id,
+    evt.siteId,evt.messageId,nonce,evt.siteId,intent.revision,row.updated_at,evt.siteId,sub.subscription_id,sub.broadcaster_id,sub.bot_id,sub.callback,
     evt.siteId,now-60000,evt.siteId,now-86400000,
     evt.siteId,intent.commandId,now-intent.globalCooldownSeconds*1000,
     evt.siteId,intent.commandId,evt.userId,now-intent.userCooldownSeconds*1000,evt.siteId,now-60000,evt.siteId,now,intent.pointsCost,evt.siteId,evt.userId,intent.pointsCost),
@@ -78,8 +152,9 @@ export async function handleChatbotCommand(env:Env,evt:TwitchChatbotInboundEvent
   if(bot.botUserId!==sub.bot_id||bot.channelId!==sub.broadcaster_id)return;
   const grant=await broadcasterGrant(env,evt.siteId,sub.broadcaster_id,sub.bot_id);
   const appToken=await getTwitchBotAppToken(env);
-  const ready=await env.DB.prepare("SELECT 1 FROM chatbot_configs c JOIN chatbot_subscriptions s USING(site_id) JOIN bot_connections b USING(site_id) WHERE c.site_id=? AND c.active_revision=? AND c.paused=0 AND c.updated_at=? AND s.subscription_id=? AND s.status='enabled' AND b.status='connected' AND b.bot_user_id=s.bot_id AND b.channel_id=s.broadcaster_id").bind(evt.siteId,intent.revision,row.updated_at,sub.subscription_id).first();
-  if(!ready||!env.TWITCH_CLIENT_ID)return;
+  if(context.stillValid&&!await context.stillValid())return;
+  const ready=await env.DB.prepare("SELECT 1 FROM chatbot_configs c JOIN chatbot_subscriptions s USING(site_id) JOIN bot_connections b USING(site_id) WHERE c.site_id=? AND c.active_revision=? AND c.paused=0 AND c.updated_at=? AND s.subscription_id=? AND s.broadcaster_id=? AND s.bot_id=? AND s.callback=? AND s.status='enabled' AND b.status='connected' AND b.bot_user_id=s.bot_id AND b.channel_id=s.broadcaster_id").bind(evt.siteId,intent.revision,row.updated_at,sub.subscription_id,sub.broadcaster_id,sub.bot_id,sub.callback).first();
+  if(!ready||!env.TWITCH_CLIENT_ID||(context.readyFresh&&!context.readyFresh()))return;
   status="uncertain";
   const sent=await sendTwitchChatbotMessage({clientId:env.TWITCH_CLIENT_ID,accessToken:appToken,broadcasterId:sub.broadcaster_id,botId:sub.bot_id,botScopes:bot.scopes,...grant,message:intent.message!,...(intent.replyMode==="reply"?{replyParentMessageId:evt.messageId}:{})});
   status=sent.status;

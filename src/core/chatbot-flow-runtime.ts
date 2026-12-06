@@ -8,6 +8,7 @@ import {
   type ChatbotFlowConfig, type FlowCapability, type FlowIntent, type FlowRunContext,
   type FlowVariable, type FlowCheckpoint,
 } from "./chatbot-flows";
+import { CHATBOT_KEYWORD_COOLDOWN_MS, normalizeChatbotKeyword } from "./chatbot-keywords";
 
 export const CHATBOT_FLOW_RUNTIME_LIMITS = Object.freeze({
   eventAgeMs: 600_000, leaseMs: 60_000, staleReservationMs: 120_000,
@@ -31,6 +32,8 @@ export type ChatbotFlowRunEvent = {
   siteId: string; channelId: string; flowId: string; verified: boolean;
   trigger: FlowRunContext["trigger"]; occurrenceId: string; occurredAtMs: number;
   variables?: FlowRunContext["variables"];
+  expectedRevision?: number;
+  keywordInbox?: Readonly<{ deliveryId: string; subscriptionId: string }>;
 };
 export type FlowRuntimeIdentity = Readonly<{
   siteId: string; runId: string; flowId: string; revision: number; channelId: string;
@@ -99,9 +102,13 @@ export async function createChatbotFlowRun(db: D1Database, event: ChatbotFlowRun
   if (!event || event.verified !== true || !id(event.siteId) || !channel(event.channelId) || !id(event.flowId) ||
       !id(event.occurrenceId) || !time(event.occurredAtMs) || !time(now) || event.occurredAtMs > now ||
       now - event.occurredAtMs > CHATBOT_FLOW_RUNTIME_LIMITS.eventAgeMs) return block("INVALID_OR_UNVERIFIED_EVENT");
+  if (event.expectedRevision!==undefined&&(!time(event.expectedRevision)||event.expectedRevision<1)) return block("INVALID_EXPECTED_REVISION");
+  const keyword = event.trigger?.kind === "chat.keyword";
+  if (keyword && (!event.keywordInbox || !id(event.keywordInbox.deliveryId) || !id(event.keywordInbox.subscriptionId) || event.expectedRevision===undefined || normalizeChatbotKeyword(event.trigger.reference)!==event.trigger.reference)) return block("KEYWORD_INBOX_REQUIRED");
   const row = await active(db, event.siteId, event.channelId);
   const config = row && publishedFlow(row, event.siteId, event.flowId);
   if (!row || !config) return block("NO_ACTIVE_FLOW");
+  if(event.expectedRevision!==undefined&&event.expectedRevision!==row.active_revision) return block("REVISION_CHANGED");
   const refs = references(config);
   // Raw chat/argument retention is not authorized by this runtime. Such graphs
   // can still be simulated; a later privacy-reviewed strategy can support them.
@@ -136,10 +143,20 @@ export async function createChatbotFlowRun(db: D1Database, event: ChatbotFlowRun
       WHERE c.site_id=? AND c.active_revision=? AND c.active_json=? AND c.paused=0
         AND b.status='connected' AND b.channel_id=? AND b.bot_user_id=?)
     AND (SELECT count(*) FROM chatbot_flow_runs WHERE site_id=? AND created_at>=?)<?
+    ${keyword?`AND EXISTS(SELECT 1 FROM chatbot_chat_inbox x
+      JOIN chatbot_subscriptions s USING(site_id) JOIN bot_connections q USING(site_id) JOIN site_twitch_connections t USING(site_id)
+      WHERE x.site_id=? AND x.message_id=? AND x.delivery_id=? AND x.subscription_id=? AND x.revision=? AND x.broadcaster_id=? AND x.bot_id=?
+        AND x.state='processing' AND x.lease_until_ms>? AND x.expires_at_ms>? AND x.accepted_at_ms<=?
+        AND s.status='enabled' AND s.subscription_id=x.subscription_id AND s.broadcaster_id=x.broadcaster_id AND s.bot_id=x.bot_id AND s.callback=x.callback
+        AND q.status='connected' AND q.id=x.bot_connection_id AND q.channel_id=x.broadcaster_id AND q.bot_user_id=x.bot_id
+        AND t.status='connected' AND t.id=x.channel_connection_id AND t.broadcaster_id=x.broadcaster_id)
+      AND NOT EXISTS(SELECT 1 FROM chatbot_flow_runs r WHERE r.site_id=? AND r.flow_id=? AND r.created_at>?)
+      AND NOT EXISTS(SELECT 1 FROM chatbot_flow_runs r WHERE r.site_id=? AND r.occurrence_id=? AND json_extract(r.trigger_json,'$.kind')='chat.keyword')`:""}
     ON CONFLICT DO NOTHING`).bind(
     event.siteId, runId, event.flowId, row.active_revision, event.channelId, row.bot_user_id, event.occurrenceId, triggerJson, flowJson, variablesJson,
     event.occurredAtMs, now, expiresAt, now, event.siteId, row.active_revision, row.active_json, event.channelId, row.bot_user_id,
     event.siteId, now - DAY, CHATBOT_FLOW_RUNTIME_LIMITS.runsPerSiteDay,
+    ...(keyword?[event.siteId,event.occurrenceId,event.keywordInbox!.deliveryId,event.keywordInbox!.subscriptionId,row.active_revision,event.channelId,row.bot_user_id,now,now,now,event.siteId,event.flowId,now-CHATBOT_KEYWORD_COOLDOWN_MS,event.siteId,event.occurrenceId]:[]),
   ).run();
   if (result.meta.changes === 1) return { status: "created", runId };
   const duplicate = await db.prepare("SELECT 1 FROM chatbot_flow_runs WHERE site_id=? AND flow_id=? AND occurrence_id=?")

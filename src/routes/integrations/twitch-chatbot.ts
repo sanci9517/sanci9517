@@ -7,7 +7,7 @@ import {recordChatbotTimerActivity} from "../../core/chatbot-timer-runtime";
 import {handleChatbotModeration} from "../../core/chatbot-moderation-runtime";
 import {handleTwitchChatbotCommunityEvent} from "../../core/chatbot-community";
 import {awardVerifiedActivity} from "../../core/chatbot-runtime";
-import {startChatbotCommandFlows} from "../../core/chatbot-flow-dispatch";
+import {startChatbotCommandFlows,startChatbotKeywordFlows} from "../../core/chatbot-flow-dispatch";
 import {admitChatbotNotification,processChatbotInbox,inboxActivationMatches,type InboxProcessor} from "../../core/chatbot-ingress";
 import {handleChatbotViewerReward} from "../../core/chatbot-viewer-rewards";
 import type {Env} from "../../types/env";
@@ -35,6 +35,7 @@ export const chatbotInboxProcessor=(env:Env):InboxProcessor=>async(event,verifie
  if(viewer.handled){if(viewer.send)await viewer.send();return "done";}
  const send=await handleChatbotCommand(env,event,verified.deliveryId,sub,revision);
  if(send)await Promise.all([send(),startChatbotCommandFlows(env,event,sub,revision)]);
+ else await startChatbotKeywordFlows(env,event,sub,revision,verified);
  return "done";
 };
 export async function twitchChatbotWebhook(request:Request,env:Env,siteId:string,ctx:ExecutionContext):Promise<Response>{

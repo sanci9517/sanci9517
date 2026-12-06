@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { compileDraft, emptyDraft } from '../src/core/chatbot-workspace.ts';
 import { chatbotTimerStateStatements, recordChatbotTimerActivity, runDueChatbotTimers, purgeChatbotTimerData } from '../src/core/chatbot-timer-runtime.ts';
 import { handleChatbotCommand } from '../src/core/chatbot-runtime.ts';
+import { createCreatorLiveReader, LIVE_FRESH_MS } from '../src/core/creator-live.ts';
 
 const SITE = 'site-default', CHANNEL = '100', BOT = '101';
 const BASE = Date.parse('2026-12-06T08:00:00Z');
@@ -270,7 +271,118 @@ test('CB03 runtime fails closed on stale or unknown current stream evidence, off
   current=BASE+5*MIN; f.move(current); await f.run({liveReader:notListed}); assert.equal(f.runs()[4].reason,'offline-required');
 });
 
-test('CB03 runtime quiet hours, stale occurrence, unsupported action/game and deadline never send', async t => {
+test('INT-011 game/category ID conditions reuse one bounded Helix sample, even for an always-policy timer and send recheck',async t=>{
+  const f=fixture(t);
+  f.env.TWITCH_CLIENT_SECRET='secret';
+  const calls=[];
+  const reader=createCreatorLiveReader({now:f.ports.now,fetchImpl:async(url)=>{
+    const u=new URL(url); calls.push(u);
+    if(u.hostname==='id.twitch.tv')return Response.json({access_token:'app-token',expires_in:3600,token_type:'bearer'});
+    assert.equal(u.pathname,'/helix/streams');assert.equal(u.searchParams.get('user_id'),CHANNEL);
+    return Response.json({data:[{user_id:CHANNEL,type:'live',viewer_count:0,game_id:'494131',game_name:'Little Nightmares'}]});
+  }});
+  const scopes=[];
+  await f.activate([mkTimer({id:'matching',gameIds:['99','494131'],priority:10}),mkTimer({id:'different',gameIds:['99']})]);
+  f.move(BASE+MIN);
+  await f.run({liveReader:async (env,site,broadcaster)=>{scopes.push([site,broadcaster]);return reader.read(env,site,broadcaster)}});
+  assert.equal(f.sends.length,1);assert.equal(f.outbox().length,1);assert.equal(f.runs().find(r=>r.timer_id==='matching').status,'sent');
+  assert.equal(f.runs().find(r=>r.timer_id==='different').reason,'game-mismatch');
+  assert.deepEqual(scopes,[[SITE,CHANNEL],[SITE,CHANNEL],[SITE,CHANNEL]]);
+  assert.equal(calls.length,2,'one token request and one Get Streams; no per-timer or recheck provider polls');
+});
+
+test('INT-011 category filtering never trusts stale, unknown, future, offline, absent or malformed game IDs',async t=>{
+  const f=fixture(t);
+  await f.activate([mkTimer({gameIds:['494131']})]);
+  const cases=[
+    [{state:'stale',streamGameId:'494131'},'game-unavailable'],
+    [{state:'fresh',streamGameId:'494131'},'game-unavailable',-LIVE_FRESH_MS],
+    [{state:'fresh',streamGameId:'494131'},'game-unavailable',1],
+    [{state:'fresh',streamStatus:'not_listed',streamGameId:'494131'},'game-unavailable'],
+    [{state:'fresh',streamGameId:undefined,streamCategory:'Little Nightmares'},'game-unavailable'],
+    [{state:'fresh',streamGameId:494131},'game-unavailable'],
+    [{state:'fresh',streamGameId:'0494131'},'game-unavailable'],
+    [{state:'fresh',streamGameId:'99'},'game-mismatch'],
+  ];
+  for(let i=0;i<cases.length;i++){
+    const now=BASE+(i+1)*MIN, [changes,reason,offset=0]=cases[i]; f.move(now);
+    await f.run({liveReader:async()=>({state:'fresh',streamStatus:'live',observedAt:new Date(now+offset).toISOString(),viewerCount:5,...changes})});
+    assert.equal(f.runs().at(-1).reason,reason,JSON.stringify(changes));
+  }
+  assert.equal(f.grants.length,0); assert.equal(f.outbox().length,0);assert.equal(f.sends.length,0);
+  // Contradictory offline configuration must fail closed even if stored by
+  // bypassing the activation validator; no provider observation needed.
+  await f.activate([mkTimer({livePolicy:'offline-only',gameIds:['494131']})],2,BASE+cases.length*MIN);
+  f.move(BASE+(cases.length+1)*MIN);
+  await f.run({liveReader:async()=>{assert.fail('offline game conflict must not poll')}});
+  assert.equal(f.runs().at(-1).reason,'game-offline-conflict');
+});
+
+test('INT-011 newer verified category or stream transitions invalidate cached evidence before send; other tenant and channel events do not',async t=>{
+  const f=fixture(t);
+  await f.activate([mkTimer({gameIds:['494131']})]);
+  let now=BASE+MIN;
+  const gameRead=async()=>({state:'fresh',streamStatus:'live',observedAt:new Date(now-2000).toISOString(),viewerCount:5,streamGameId:'494131'});
+  const insert=(site,id,type,channel,json,occurredAt=now-1000)=>f.db.prepare('INSERT INTO twitch_eventsub_events VALUES(?,?,?,?,?,?,?,?)')
+    .run(site,id,type,channel,new Date(occurredAt).toISOString(),new Date(now-1000).toISOString(),now+MIN,JSON.stringify(json));
+  f.move(now);
+  await f.run({liveReader:gameRead,channelGrant:async(...a)=>{insert(SITE,'update','channel.update',CHANNEL,{category_id:'99'});return f.ports.channelGrant(...a);}});
+  assert.equal(f.runs().at(-1).status,'cancelled');assert.equal(f.runs().at(-1).reason,'game-unavailable');
+  assert.equal(f.sends.length,0); assert.equal(f.state().rotation_json,null);
+  now+=MIN;f.move(now);
+  await f.run({liveReader:gameRead,channelGrant:async(...a)=>{insert(SITE,'offline','stream.offline',CHANNEL,{});return f.ports.channelGrant(...a);}});
+  assert.equal(f.runs().at(-1).status,'cancelled');assert.equal(f.runs().at(-1).reason,'game-unavailable');
+  assert.equal(f.sends.length,0);
+  now+=MIN;f.move(now);
+  insert('other','other-update','channel.update',CHANNEL,{category_id:'99'});
+  insert(SITE,'wrong-channel','stream.offline','999',{});
+  insert(SITE,'same-category','channel.update',CHANNEL,{category_id:'494131'});
+  insert(SITE,'older-update','channel.update',CHANNEL,{category_id:'99'},now-3000);
+  await f.run({liveReader:gameRead});
+  assert.equal(f.sends.length,1);assert.equal(f.runs().at(-1).status,'sent');
+});
+
+test('INT-011 fresher mismatching category and expired evidence at final D1 gate never send or advance rotation',async t=>{
+  const f=fixture(t);await f.activate([mkTimer({gameIds:['494131']})]);
+  let now=BASE+MIN;f.move(now);
+  let reads=0;
+  await f.run({liveReader:async()=>({state:'fresh',streamStatus:'live',observedAt:new Date(now).toISOString(),viewerCount:5,streamGameId:++reads===1?'494131':'99'})});
+  assert.equal(f.runs().at(-1).status,'cancelled');assert.equal(f.runs().at(-1).reason,'game-mismatch');
+  assert.equal(f.sends.length,0);assert.equal(f.state().rotation_json,null);
+  now+=MIN;f.move(now);
+  const original=f.env.DB.prepare;
+  f.env.DB.prepare=(sql)=>{
+    const stmt=original(sql);
+    if(sql.includes('FROM chatbot_timer_state st JOIN chatbot_outbox')){
+      const first=stmt.first;
+      stmt.first=async()=>{const result=await first.call(stmt); f.move(now+2000);return result};
+    }
+    return stmt;
+  };
+  await f.run({liveReader:async()=>({state:'fresh',streamStatus:'live',observedAt:new Date(now-LIVE_FRESH_MS+1000).toISOString(),viewerCount:5,streamGameId:'494131'})});
+  assert.equal(f.runs().at(-1).status,'cancelled');assert.equal(f.runs().at(-1).reason,'game-unavailable');
+  assert.equal(f.sends.length,0);assert.equal(f.state().rotation_json,null);
+  // A signed conflicting event arriving only after the final recheck must
+  // also be seen by the existing D1 readiness SELECT, without another poll.
+  now+=MIN;f.move(now);
+  f.env.DB.prepare=(sql)=>{
+    const stmt=original(sql);
+    if(sql.includes('FROM chatbot_timer_state st JOIN chatbot_outbox')){
+      const first=stmt.first;
+      stmt.first=async()=>{
+        f.db.prepare('INSERT INTO twitch_eventsub_events VALUES(?,?,?,?,?,?,?,?)')
+          .run(SITE,'late-category','channel.update',CHANNEL,new Date(now).toISOString(),new Date(now).toISOString(),now+MIN,'{"category_id":"99"}');
+        return first.call(stmt);
+      };
+    }
+    return stmt;
+  };
+  await f.run({liveReader:async()=>({state:'fresh',streamStatus:'live',observedAt:new Date(now-1000).toISOString(),viewerCount:5,streamGameId:'494131'})});
+  assert.equal(f.runs().at(-1).status,'cancelled');assert.equal(f.runs().at(-1).reason,'game-unavailable');
+  assert.equal(f.sends.length,0);assert.equal(f.state().rotation_json,null);
+});
+
+test('CB03 runtime quiet hours, stale occurrence, unsupported action, unavailable game and deadline never send', async t => {
   const f=fixture(t); await f.activate([
     mkTimer({id:'quiet',quietHours:{startMinute:9*60,endMinute:10*60},priority:100}),
     mkTimer({id:'stale',maxLatenessSeconds:0,priority:99}),
@@ -278,7 +390,7 @@ test('CB03 runtime quiet hours, stale occurrence, unsupported action/game and de
     mkTimer({id:'unsupported',rotation:{mode:'sequential',items:[{id:'action',kind:'action',value:'send'}]},priority:97}),
   ]);
   f.move(BASE+MIN+1000); assert.equal((await f.run()).remaining,true);
-  assert.deepEqual(Object.fromEntries(f.runs().map(r=>[r.timer_id,r.reason])), {game:'game-mismatch',quiet:'quiet-hours',stale:'stale-occurrence'});
+  assert.deepEqual(Object.fromEntries(f.runs().map(r=>[r.timer_id,r.reason])), {game:'game-unavailable',quiet:'quiet-hours',stale:'stale-occurrence'});
   await f.run(); assert.equal(f.runs().find(r=>r.timer_id==='unsupported').reason,'unsupported-message-kind');
   assert.equal(f.sends.length,0); assert.equal(f.grants.length,0);
   await f.activate([mkTimer()],2,BASE+MIN+1000); f.move(BASE+2*MIN);

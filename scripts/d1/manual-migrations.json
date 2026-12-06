@@ -108,5 +108,15 @@
     "name": "0051_chatbot_provider_redemptions.sql",
     "path": "scripts/pending/0051_chatbot_provider_redemptions.sql",
     "sha256": "ba536ab33e7d6dd4b7066273d10bc906af681c8a3e1d0ef95372836841b68835"
+  },
+  {
+    "name": "0052_twitch_automod_review.sql",
+    "path": "scripts/pending/0052_twitch_automod_review.sql",
+    "sha256": "d7b617090a8e88b29181e37a6f7bd6a85fab4458ee0af62d0719a66f99528cb4"
+  },
+  {
+    "name": "0053_chatbot_provider_aggregates.sql",
+    "path": "scripts/pending/0053_chatbot_provider_aggregates.sql",
+    "sha256": "414a67c887f193c3b4a2e15dfc38d8ef32960183f5afd4bc007a265902f88969"
   }
 ]

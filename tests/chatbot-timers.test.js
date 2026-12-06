@@ -54,6 +54,9 @@ test('INT-011 timer reference validation matches exact compiled IDs and revision
   assert.deepEqual(validateChatbotTimerRuntimeReferences([ref(commandId,{channelId:'99999'})],commands.config),
     {ok:false,timerId:'my-timer',itemId:'ref',reason:'command-config-mismatch'});
   assert.deepEqual(validateChatbotTimerRuntimeReferences([ref('never', {enabled:false})],commands.config),{ok:true});
+  assert.deepEqual(validateChatbotTimerRuntimeReferences([ref(commandId,{gameIds:['494131'],livePolicy:'offline-only'})],commands.config),
+    {ok:false,timerId:'my-timer',itemId:'ref',reason:'game-offline-conflict'});
+  assert.deepEqual(validateChatbotTimerRuntimeReferences([ref(commandId,{gameIds:['494131'],livePolicy:'always'})],commands.config),{ok:true});
   assert.deepEqual(validateChatbotTimerRuntimeReferences([timer({rotation:{mode:'sequential',items:[{id:'ref',kind:'action',value:'timeout'}]}})],commands.config),
     {ok:false,timerId:'my-timer',itemId:'ref',reason:'unsupported-message-kind'});
   assert.deepEqual(validateChatbotTimerRuntimeReferences([timer({rotation:{mode:'sequential',items:[{id:'ref',kind:'text',value:' /ban victim'}]}})],commands.config),
@@ -174,7 +177,11 @@ test('CB-03 configured live state, game and local quiet hours fail closed', () =
   skip('live-required', { livePolicy: 'live-only' }, { liveState: 'unknown' });
   skip('offline-required', { livePolicy: 'offline-only' }, { liveState: 'live' });
   assert.equal(decision({ livePolicy: 'offline-only' }, { liveState: 'offline' }).decision, 'run');
-  skip('game-mismatch', { gameIds: ['123'] }, { gameId: null });
+  skip('game-unavailable', { gameIds: ['123'] }, { gameId: null });
+  skip('game-unavailable', { gameIds: ['123'] }, { gameId: '123', liveState: 'unknown' });
+  skip('game-unavailable', { gameIds: ['123'] }, { gameId: '123', liveState: 'offline' });
+  skip('game-offline-conflict', { gameIds: ['123'], livePolicy: 'offline-only' }, { gameId: '123', liveState: 'offline' });
+  skip('game-mismatch', { gameIds: ['123'] }, { gameId: '456' });
   assert.equal(decision({ gameIds: ['123'] }, { gameId: '123' }).decision, 'run');
   const night = utc('2026-12-06T22:30:00Z'); // 23:30 Budapest
   const overnight = { schedule: { kind: 'interval', anchorAt: night, intervalSeconds: 300 }, quietHours: { startMinute: 22 * 60, endMinute: 7 * 60 } };

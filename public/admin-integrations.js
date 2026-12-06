@@ -152,6 +152,7 @@
       renderTwitchChatAnnouncement(card, granted.includes("moderator:manage:announcements"));
       renderTwitchModeration(card, granted.includes("moderation:read") || granted.includes("moderator:manage:banned_users"), granted.includes("moderator:manage:banned_users"));
       renderTwitchModerationControls(card, granted);
+      renderAutoModReview(card, granted.includes("moderator:manage:automod"));
       renderTwitchBlockedTerms(card, granted.includes("moderator:read:blocked_terms") || granted.includes("moderator:manage:blocked_terms"), granted.includes("moderator:manage:blocked_terms"));
       renderTwitchUnbanRequests(card, granted.includes("moderator:read:unban_requests") || granted.includes("moderator:manage:unban_requests"), granted.includes("moderator:manage:unban_requests"));
       renderTwitchChannelRoles(card, granted.includes("moderation:read") || granted.includes("channel:manage:moderators"), granted.includes("channel:read:vips") || granted.includes("channel:manage:vips"), granted.includes("channel:manage:moderators"), granted.includes("channel:manage:vips"));
@@ -166,15 +167,41 @@
       renderTwitchEventSub(card);
       renderTwitchExtraTools(card, granted);
     }
-    if (provider === "twitch") renderTwitchManagementTabs(card, granted);
+    if (provider === "twitch") renderTwitchManagementTabs(card, granted, active, missingTwitchScopes.length);
     return card;
   }
 
-  function renderTwitchManagementTabs(card, grantedScopes) {
+  function renderAutoModReview(card, hasScope) {
+    const section=element("section","twitch-automod-review twitch-extra-tools");
+    section.append(element("h3","","AutoMod · visszatartott üzenetek"),element("p","card-help","A Twitch által visszatartott üzenetek rövid ideig, titkosítva érhetők el. A döntés kézi; ez nem automatikus tiltás. Csak az aláírt, ehhez a csatornához tartozó eseményekből lehet döntést hozni."));
+    const status=element("p","card-help",hasScope?"Állapot még nincs lekérve.":"Engedélyezd újra a Twitch-fiókot az AutoMod üzenetek kezeléséhez (moderator:manage:automod).");status.setAttribute("role","status");
+    const refresh=element("button","action","AutoMod állapot és függő üzenetek");refresh.type="button";refresh.disabled=!hasScope;const rows=element("div","automod-review-rows");
+    let busy=false,reviewError="";
+    const stateLabel={not_registered:"nincs kapcsolat",enabled:"engedélyezett",registering:"regisztrálás",webhook_callback_verification_pending:"Twitch ellenőrzésre vár",revoked:"visszavonva",uncertain:"bizonytalan",deleting:"leválasztás",held:"függőben",allowed:"engedélyezve",denied:"elutasítva",pending:"függőben",expired:"lejárt",deciding:"feldolgozás",resolved:"lezárva"};
+    const label=v=>Object.hasOwn(stateLabel,v)?stateLabel[v]:v;
+    const endpoint="/api/integrations/twitch/automod-review";
+    const action=async(payload,confirmText)=>{if(busy||!window.confirm(confirmText))return;busy=true;refresh.disabled=true;rows.querySelectorAll("button").forEach(b=>b.disabled=true);try{await api(endpoint,{method:"POST",headers:{"Content-Type":"application/json","Origin":location.origin},body:JSON.stringify({...payload,confirmed:true})});reviewError="";status.textContent="A kérés feldolgozva; ellenőrizzük a tárolt állapotot.";}catch(e){reviewError="A művelet nem igazolt. Ne ismételd meg vakon: "+e.message;}finally{busy=false;await loadReview();}};
+    async function loadReview(){if(busy||!hasScope)return;busy=true;refresh.disabled=true;rows.querySelectorAll("button").forEach(b=>b.disabled=true);try{
+      const data=await api(endpoint);rows.replaceChildren();if(!data.configured){status.textContent="A szolgáltatás még nincs beállítva.";return;}
+      status.textContent=data.canReview?"Kézi döntésre kész. Frissíts a legutóbbi üzenetekhez.":data.scopeAvailable?"Előbb engedélyezd és igazold mindkét eseménykapcsolatot.":"A Twitch hozzáférés hiányzik; újraengedélyezés kell.";if(reviewError){status.textContent=reviewError+" · "+status.textContent;reviewError="";}
+      for(const [type,title] of [["automod.message.hold","Visszatartás érkezése"],["automod.message.update","Moderációs döntés frissítése"]]){
+        const rec=data.subscriptions?.find(x=>x.type===type),line=element("div","automod-review-item");line.append(element("strong","",title+" · "+label(rec?.status||"not_registered")));
+        for(const [op,title] of (rec&&rec.status!=="not_registered"?[["reconcile","Állapot ellenőrzése"],["unsubscribe","Leválasztás"]]:[["subscribe","Csatlakoztatás"]])){
+          const b=element("button","action",title);b.type="button";b.disabled=!data.scopeAvailable;b.onclick=()=>action({action:op,type},"Megerősíted: "+type+" – "+title+"?");line.append(b);
+        }rows.append(line);
+      }
+      const items=Array.isArray(data.items)?data.items:[];if(!items.length)rows.append(element("p","card-help","Nincs megjeleníthető visszatartott üzenet."));
+      for(const item of items){const line=element("article","automod-review-item");const content=element("p","",item.text||"A szöveg lejárt vagy már nem érhető el.");line.append(element("strong","",label(item.status)),content,element("p","card-help",[item.reason,item.category,item.level!==undefined?"Szint: "+item.level:null].filter(Boolean).join(" · ")));
+        if(item.canDecide&&data.canReview&&item.expiresAtMs>Date.now())for(const [decision,label] of [["ALLOW","Engedélyezés"],["DENY","Elutasítás"]]){const b=element("button","action",label);b.type="button";b.onclick=()=>action({action:"decide",reviewId:item.reviewId,decision},"Valódi Twitch AutoMod-döntés: "+label+"?");line.append(b);}rows.append(line);if(item.text&&Number.isFinite(item.expiresAtMs))setTimeout(()=>{content.textContent="A szöveg lejárt.";line.querySelectorAll("button").forEach(b=>b.remove());},Math.max(0,Math.min(120000,item.expiresAtMs-Date.now())));}
+    }catch(e){status.textContent="Az állapot nem olvasható: "+e.message;}finally{busy=false;refresh.disabled=!hasScope;}}
+    refresh.onclick=loadReview;section.append(refresh,status,rows);card.append(section);
+  }
+
+  function renderTwitchManagementTabs(card, grantedScopes, active, missingScopes) {
     twitchModuleNavigationController?.abort();
     twitchModuleNavigationController = new AbortController();
     const movable = new Map();
-    for (const selector of [".account", ".scopes", ".card-actions", ".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-chat-announcement", ".twitch-moderation", ".twitch-moderation-controls", ".twitch-blocked-terms", ".twitch-unban-requests", ".twitch-channel-roles", ".twitch-broadcast", ".twitch-commercial", ".twitch-ads", ".twitch-schedule", ".twitch-polls", ".twitch-predictions", ".twitch-channel-points", ".twitch-insights", ".twitch-eventsub", ".twitch-chat-extra-read", ".twitch-chat-extra-write", ".twitch-chat-assets", ".twitch-moderation-extra-read", ".twitch-moderation-extra-write", ".twitch-discovery", ".twitch-account-extra-read", ".twitch-account-extra-write", ".twitch-channel-policy-read", ".twitch-channel-policy-write", ".twitch-guest-star-read", ".twitch-guest-star-write", ".twitch-user-extra-read", ".twitch-user-extra-write", ".twitch-whisper-write"]) {
+    for (const selector of [".account", ".scopes", ".card-actions", ".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-chat-announcement", ".twitch-moderation", ".twitch-moderation-controls", ".twitch-blocked-terms", ".twitch-unban-requests", ".twitch-channel-roles", ".twitch-broadcast", ".twitch-commercial", ".twitch-ads", ".twitch-schedule", ".twitch-polls", ".twitch-predictions", ".twitch-channel-points", ".twitch-insights", ".twitch-eventsub", ".twitch-chat-extra-read", ".twitch-chat-extra-write", ".twitch-chat-assets", ".twitch-moderation-extra-read", ".twitch-moderation-extra-write", ".twitch-automod-review", ".twitch-discovery", ".twitch-account-extra-read", ".twitch-account-extra-write", ".twitch-channel-policy-read", ".twitch-channel-policy-write", ".twitch-guest-star-read", ".twitch-guest-star-write", ".twitch-user-extra-read", ".twitch-user-extra-write", ".twitch-whisper-write"]) {
       const node = card.querySelector(selector);
       if (node) movable.set(selector, node);
     }
@@ -188,7 +215,7 @@
       { id: "stream", label: "Stream", title: "Élő adás kezelése", selectors: [".twitch-broadcast", ".twitch-commercial", ".twitch-ads", ".twitch-account-extra-write", ".twitch-channel-policy-read", ".twitch-channel-policy-write", ".twitch-guest-star-read", ".twitch-guest-star-write"] },
       { id: "content", label: "Tartalmak és analitika", title: "VOD-ok, klipek és csatornastatisztikák", selectors: [".twitch-insights", ".twitch-discovery", ".twitch-account-extra-read"] },
       { id: "chat", label: "Chat és chatbot", title: "Chat és chatbot", selectors: [".twitch-chatters", ".twitch-chat-settings", ".twitch-chat-message", ".twitch-chat-announcement", ".twitch-chat-extra-read", ".twitch-chat-extra-write", ".twitch-chat-assets", ".twitch-whisper-write"], description: "A chatlista nem bizonyít nézést vagy nézési időt. A kézi Twitch-műveletek és a külön botfiók automatizációi külön jogosultságokat használnak. A bot parancsai és időzítői a Chatbot munkaterületen szerkeszthetők." },
-      { id: "moderation", label: "Moderáció", title: "Moderációs központ", selectors: [".twitch-moderation", ".twitch-moderation-controls", ".twitch-blocked-terms", ".twitch-unban-requests", ".twitch-channel-roles", ".twitch-moderation-extra-read", ".twitch-moderation-extra-write"], description: "A tiltások, AutoMod, Shield Mode, figyelmeztetések, tiltott kifejezések, feloldási kérelmek és csatornaszerepkörök közvetlenül a Twitchre hatnak. Minden módosításhoz célzott scope és megerősítés kell; bizonytalan eredménynél frissíts, ne ismételd meg." },
+      { id: "moderation", label: "Moderáció", title: "Moderációs központ", selectors: [".twitch-moderation", ".twitch-moderation-controls", ".twitch-blocked-terms", ".twitch-unban-requests", ".twitch-channel-roles", ".twitch-moderation-extra-read", ".twitch-moderation-extra-write", ".twitch-automod-review"], description: "A tiltások, AutoMod, Shield Mode, figyelmeztetések, tiltott kifejezések, feloldási kérelmek és csatornaszerepkörök közvetlenül a Twitchre hatnak. Minden módosításhoz célzott scope és megerősítés kell; bizonytalan eredménynél frissíts, ne ismételd meg." },
       { id: "community", label: "Közösség és pontok", title: "Közösség és jutalmak", selectors: [".twitch-channel-points"], description: "A látható jutalmak a Twitch natív Channel Points rendszeréhez tartoznak. A saját SANCI hűségpontok és jutalombolt a Chatbot munkaterületen kezelhetők; a két egyenleg nem keverhető." },
       { id: "interactions", label: "Interakciók", title: "Szavazások és előrejelzések", selectors: [".twitch-polls", ".twitch-predictions"] },
       { id: "games", label: "Játéktér és sorsolások", title: "Játéktér és nyereményjátékok", description: "A SANCI közösségi játéktér, jelentkezés, várólista és nyereményjáték külön kezelőfelületen érhető el. Csatornafeltétel csak igazolható jogosultsággal alkalmazható." },
@@ -213,6 +240,15 @@
       panel.tabIndex = 0;
       panel.hidden = true;
       panel.append(element("h3", "twitch-module-heading", definition.title));
+      const firstSteps={overview:"Először csatlakoztasd a saját Twitch-csatornádat. Ezután válassz feladatot; az eszközök csak a jóváhagyott hozzáférésekkel működnek.",stream:"Itt módosíthatod a stream címét, kategóriáját és adásbeállításait. A reklámfunkciók fiókjogosultságot igényelnek.",content:"Keresd ki a játékot vagy kategóriát név alapján; a klipek, videók és statisztikák a saját Twitch-fiókod adatai.",chat:"A kézi chatüzenetek itt küldhetők. Automatikus válaszhoz a külön chatbot beüzemelése szükséges.",moderation:"Kezdd a beállítások ellenőrzésével. Valós tiltást vagy AutoMod-döntést csak külön megerősítés után küldünk.",community:"A Twitch csatornapontok nem azonosak a SANCI saját hűségpontjaival.",interactions:"Szavazás vagy előrejelzés indítása előtt ellenőrizd a jogosultságot és az aktív kört.",games:"A várólista és a nyereményjáték a közösségi munkaterületen található.",schedule:"Itt a Twitch saját menetrendjét szerkesztheted.",events:"Az automatizációt a Chatbot munkaterületén próbáld ki, az eseménykapcsolatot külön engedélyezd.",advanced:"A speciális API-eszközök tapasztalt felhasználóknak készültek."};
+      if(firstSteps[definition.id])panel.append(element("p","twitch-first-step",firstSteps[definition.id]));
+      if(definition.id==="overview"){
+        const start=element("div","twitch-start-card");
+        start.append(element("strong","",active?"Twitch-fiók kapcsolva":"1. Csatlakoztasd a Twitch-fiókodat"),element("p","card-help",active?missingScopes?missingScopes+" opcionális vagy új hozzáférés hiányzik. Az érintett modul mutatja a pontos feltételt.":"A kért hozzáférések tárolt állapota rendben van.":"A kapcsolat nélkül a Twitch-fiók módosításai nem elérhetők."));
+        const chatbot=element("a","action primary","2. Chatbot beüzemelése");chatbot.href="/admin/chatbot#bot-overview";
+        const community=element("a","action","3. Közösségi játéktér");community.href="/admin/community";
+        start.append(chatbot,community);panel.append(start);
+      }
       if (definition.selectors) for (const selector of definition.selectors) {
         const node = movable.get(selector);
         if (node) panel.append(node);
@@ -226,7 +262,7 @@
         notice.setAttribute("role", "status");
         panel.append(notice);
         if (definition.id === "advanced") {
-          const inventory = element("p", "card-help", "A 2026. decemberi forrásaudit 147 dokumentált Helix-műveletből 124-hez talált célzott adminútvonalat. Ez nem teljes paraméterlefedettség vagy éles provider-hitelesítés. A fejlesztői tulajdonhoz, app-szintű transporthoz és érzékeny adathoz kötött műveletek nem kapnak általános kezelőgombot. A bot EventSub-automatizáció nyolc eseménytípust támogat.");
+          const inventory = element("p", "card-help", "A 2026. decemberi forrásaudit 147 dokumentált Helix-műveletből 124-hez talált célzott adminútvonalat. Ez nem teljes paraméterlefedettség vagy éles provider-hitelesítés. A fejlesztői tulajdonhoz, app-szintű transporthoz és érzékeny adathoz kötött műveletek nem kapnak általános kezelőgombot. A bot EventSub-automatizáció tizenegy eseménytípust támogat.");
           panel.append(inventory);
           const scopeSummary = element("p", "card-help", grantedScopes.length ? `A Twitch-fiók ${grantedScopes.length} visszaigazolt jogosultsággal kapcsolódik.` : "Nincs visszaigazolt Twitch-jogosultság.");
           panel.append(scopeSummary);

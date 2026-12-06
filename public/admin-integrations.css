@@ -64,3 +64,5 @@
 .extra-twitch-image { max-width: 96px; max-height: 96px; object-fit:contain; }
 .extra-twitch-list { margin:0; padding-inline-start:1rem; }
 @media (max-width:620px) { .extra-twitch-fields { grid-template-columns:minmax(0,1fr); } .extra-twitch-fields dd { padding-bottom:.3rem; } }
+
+.twitch-first-step,.twitch-start-card{border:1px solid #625486;border-radius:12px;padding:14px;background:#1a182a;line-height:1.55}.twitch-start-card{margin:12px 0}.twitch-start-card a{display:inline-flex;margin:5px 8px 0 0}.automod-review-rows{display:grid;gap:10px}.automod-review-item{min-width:0;overflow-wrap:anywhere;border:1px solid var(--line);border-radius:8px;padding:12px}.automod-review-item button{margin:6px 6px 0 0}

@@ -202,6 +202,18 @@ function parseTemplate(template: string): TemplatePart[] | null {
   return staticSize <= MAX_MESSAGE_CODEPOINTS ? parts : null;
 }
 
+/** Extract variable dependencies with the very same bounded parser used by the renderer. */
+export function chatbotTemplateVariableNames(template: string | null): ReadonlySet<string> {
+  const parts = template === null ? null : parseTemplate(template);
+  return new Set(parts?.flatMap(part => "variable" in part ? [part.variable] : []) ?? []);
+}
+
+/** A deterministic, explicitly synthetic preview. Never pass these examples to live commands. */
+export function simulationChatbotVariables(liveStatus: ChatbotDecisionContext["liveStatus"]): ChatbotTemplateVariables {
+  return { "channel.name": "TesztCsatorna", "site.url": "https://example.test/", "command.count": 3,
+    ...(liveStatus === "live" ? { "stream.game": "Tesztjáték", "stream.uptime": 5400 } : {}) };
+}
+
 function readRoleList(value: unknown): ChatbotRole[] | null {
   if (value === undefined) return [];
   if (!Array.isArray(value) || value.length > ROLES.size || value.some(role => typeof role !== "string" || !ROLES.has(role as ChatbotRole))) return null;

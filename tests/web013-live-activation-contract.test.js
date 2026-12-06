@@ -24,7 +24,7 @@ test("production tenant flags are enabled only for existing server-side guards",
 
 test("manual schema migrations stay out of the auto-applied folder and secrets do not enter config", () => {
   const config = JSON.parse(read("../wrangler.jsonc"));
-  assert.deepEqual(Object.keys(config.vars).sort(), ["COMMUNITY_CHAT_INGRESS_READY", "COMMUNITY_GIVEAWAYS_ENABLED", "COMMUNITY_PARTICIPATION_ENABLED", "COMMUNITY_RETENTION_ENABLED", "SITE_MEMBERSHIP_ENFORCEMENT", "SITE_SCOPED_SETTINGS_ENABLED", "TWITCH_EVENTSUB_DELIVERY_READY"]);
+  assert.deepEqual(Object.keys(config.vars).sort(), ["COMMUNITY_CHAT_INGRESS_READY", "COMMUNITY_GIVEAWAYS_ENABLED", "COMMUNITY_PARTICIPATION_ENABLED", "COMMUNITY_RETENTION_ENABLED", "SITE_MEMBERSHIP_ENFORCEMENT", "SITE_SCOPED_SETTINGS_ENABLED", "TWITCH_AUTOMOD_REVIEW_ENABLED", "TWITCH_EVENTSUB_DELIVERY_READY"]);
   assert.equal(config.vars.TWITCH_EVENTSUB_DELIVERY_READY, "enabled");
   for (const file of ["0026_site_memberships.sql", "0027_site_scoped_settings.sql"]) {
     const text = read("../scripts/pending/" + file);
@@ -34,7 +34,7 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
   const manual = JSON.parse(read("../scripts/d1/manual-migrations.json"));
   const latestManualMigration = manual.at(-1)?.name.match(/^(\d{4})_/)?.[1];
   assert.ok(latestManualMigration, "the exact-hash manual migration ledger has a latest numbered migration");
-  assert.equal(latestManualMigration, "0051");
+  assert.equal(latestManualMigration, "0053");
   assert.match(migrationGate, /Production received manual migrations 0025-0036 and 0042 through reviewed, hash-pinned releases/);
   const uploadName = "0033_forms_submission_uploads.sql";
   const uploadPath = "scripts/pending/0033_forms_submission_uploads.sql";

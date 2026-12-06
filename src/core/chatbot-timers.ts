@@ -69,7 +69,7 @@ export type ChatbotTimerRunContext = {
 export type ChatbotTimerSkipReason =
   | "invalid-context" | "disabled" | "paused" | "revision-mismatch" | "channel-mismatch"
   | "before-start" | "ended" | "not-due" | "already-processed" | "stale-occurrence"
-  | "quiet-hours" | "live-required" | "offline-required" | "game-mismatch"
+  | "quiet-hours" | "live-required" | "offline-required" | "game-offline-conflict" | "game-unavailable" | "game-mismatch"
   | "activity-unavailable" | "insufficient-messages" | "insufficient-contributors"
   | "cooldown" | "rate-limited" | "budget-unavailable" | "budget-exhausted" | "invalid-rotation";
 export type ChatbotTimerDecision = {
@@ -127,6 +127,9 @@ export function validateChatbotTimerRuntimeReferences(timers: readonly ChatbotTi
   { ok: true } | { ok: false; timerId: string; itemId: string; reason: string } {
   for (const timer of timers) {
     if (!timer.enabled) continue;
+    if (timer.gameIds.length && timer.livePolicy === "offline-only") {
+      return { ok: false, timerId: timer.id, itemId: timer.rotation.items[0].id, reason: "game-offline-conflict" };
+    }
     for (const item of timer.rotation.items) {
       const result = resolveChatbotTimerMessage(timer, item, commands);
       if (!result.ok) return { ok: false, timerId: timer.id, itemId: item.id, reason: result.reason };
@@ -448,9 +451,13 @@ export function decideChatbotTimerRun(timer: ChatbotTimer, ctx: ChatbotTimerRunC
   }
   if (info.latenessSeconds === null || ctx.now - due.scheduledAt > t.maxLatenessSeconds * 1000) return skip("stale-occurrence");
   if (inQuietHours(t, ctx.now) || inQuietHours(t, due.scheduledAt)) return skip("quiet-hours");
+  if (t.gameIds.length && t.livePolicy === "offline-only") return skip("game-offline-conflict");
   if (t.livePolicy === "live-only" && ctx.liveState !== "live") return skip("live-required");
   if (t.livePolicy === "offline-only" && ctx.liveState !== "offline") return skip("offline-required");
-  if (t.gameIds.length && (!twitchId(ctx.gameId) || !t.gameIds.includes(ctx.gameId))) return skip("game-mismatch");
+  if (t.gameIds.length) {
+    if (ctx.liveState !== "live" || !twitchId(ctx.gameId)) return skip("game-unavailable");
+    if (!t.gameIds.includes(ctx.gameId)) return skip("game-mismatch");
+  }
   if (t.activity) {
     const a = ctx.activity;
     if (!record(a) || !timestamp(a.observedAt) || a.observedAt > ctx.now ||

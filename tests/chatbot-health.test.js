@@ -11,7 +11,7 @@ const schema=name=>readFileSync(new URL(`../scripts/pending/${name}.sql`,import.
 function fixture(t,optional=true){
  const db=new DatabaseSync(":memory:");db.exec(`CREATE TABLE sites(id TEXT PRIMARY KEY);INSERT INTO sites VALUES('${site}'),('${other}');
  CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,broadcaster_id TEXT,status TEXT,scopes_json TEXT,last_validated_at TEXT,access_token_expires_at TEXT);`);
- for(const name of ["0043_chatbot_foundation","0044_chatbot_automation",...(optional?["0046_chatbot_provider_events","0050_chatbot_chat_inbox","0051_chatbot_provider_redemptions"]:[])])db.exec(schema(name));
+ for(const name of ["0043_chatbot_foundation","0044_chatbot_automation",...(optional?["0046_chatbot_provider_events","0050_chatbot_chat_inbox","0051_chatbot_provider_redemptions","0053_chatbot_provider_aggregates"]:[])])db.exec(schema(name));
  t.after(()=>db.close());const queries=[];const env={TWITCH_CLIENT_ID:sentinel,TWITCH_CLIENT_SECRET:sentinel,TWITCH_TOKEN_ENCRYPTION_KEY:sentinel,TWITCH_CHATBOT_EVENTSUB_SECRET:sentinel,DB:{prepare(sql){assert.match(sql,/^\s*SELECT\b/);assert.doesNotMatch(sql,/sealed_text|sealed_iv|access_token_ciphertext|refresh_token_ciphertext|SELECT\s+\*/i);queries.push(sql);let params=[];return {bind(...args){params=args;assert.ok(params.includes(site)||params.includes(other));return this;},async first(){return db.prepare(sql).get(...params)??null;},async all(){return {results:db.prepare(sql).all(...params)};}};}}};
  return {db,env,queries};
 }
