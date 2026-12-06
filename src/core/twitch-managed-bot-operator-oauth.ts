@@ -63,7 +63,7 @@ export async function readManagedOperatorState(env:OperatorEnv,now=Date.now()):P
   const row=await createManagedBotOperatorGrantStore(env.DB).read();
   const state:ManagedOperatorState=!row?"missing":!matchesConfiguration(c,row)?"configuration_mismatch":row.status!=="ready"?row.status:
     now<row.verifiedAt||now>=row.nextValidationDueAt||now>=row.expiresAt-60000?"validation_due":"ready";
-  return {configured:!!row,state,maintenanceEnabled:env.TWITCH_MANAGED_BOT_ENABLED==="enabled"};
+  return {configured:!!row,state,maintenanceEnabled:env.TWITCH_MANAGED_BOT_MAINTENANCE_READY==="enabled"};
 }
 export type StartResult={code:"authorization_required";authorizeUrl:string}|{code:"unavailable"|"already_configured"|"attempt_pending"|"recovery_not_allowed"};
 export async function beginManagedOperatorOAuth(env:OperatorEnv,actor:string,now=Date.now(),mode:ManagedOperatorOAuthMode="initial"):Promise<StartResult>{

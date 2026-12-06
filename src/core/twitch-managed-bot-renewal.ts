@@ -31,7 +31,7 @@ export interface ManagedBotGrantMaintenanceStore extends ManagedBotGrantStore {
   compareAndSwapExact(expected:ManagedBotGrantRow,replacement:ManagedBotGrantRow):Promise<boolean>;
 }
 export type ManagedBotMaintenanceEnv = ManagedBotRenewalEnv & {
-  TWITCH_MANAGED_BOT_ENABLED?:string;
+  TWITCH_MANAGED_BOT_MAINTENANCE_READY?:string;
   TWITCH_MANAGED_BOT_SCHEMA_READY?:string;
   TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE?:string;
 };
@@ -294,7 +294,7 @@ const VALIDATION_LEAD_MS=5*60*1000;
  * No stale lock takeover, no storage/POST retry, no tenant credential data.
  */
 export async function maintainStoredManagedBotGrant(env:ManagedBotMaintenanceEnv,store:ManagedBotGrantMaintenanceStore,fetcher:typeof fetch=fetch,now=Date.now()):Promise<ManagedBotMaintenanceReport>{
-  if(env.TWITCH_MANAGED_BOT_ENABLED!=="enabled"||env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled"||env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE!=="d1")return maintenanceReport("disabled");
+  if(env.TWITCH_MANAGED_BOT_MAINTENANCE_READY!=="enabled"||env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled"||env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE!=="d1")return maintenanceReport("disabled");
   const c=config(env);
   if(!c||!clock(now))return maintenanceReport("configuration_invalid");
   let row:ManagedBotGrantRow|null;

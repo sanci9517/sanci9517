@@ -146,7 +146,7 @@ test("explicit recovery only from frozen uncertain or reauthorization-required; 
     assert.notEqual(updated.ciphertext,old.ciphertext);assert.doesNotMatch(JSON.stringify(sqlite.prepare("SELECT * FROM twitch_managed_bot_operator_oauth").get()),/old_(access|refresh)|access_token_abc|refresh_token_abc/);
     assert.equal(await completeManagedOperatorOAuth(env,actor,params.get("state"),"testcode",fetcher,t),"failed");
     assert.equal(calls.length,2);
-    assert.equal((await readManagedOperatorState({...env,TWITCH_MANAGED_BOT_ENABLED:"enabled"},t)).maintenanceEnabled,true);
+    assert.equal((await readManagedOperatorState({...env,TWITCH_MANAGED_BOT_MAINTENANCE_READY:"enabled"},t)).maintenanceEnabled,true);
     assert.equal((await readManagedOperatorState(env,updated.nextValidationDueAt)).state,"validation_due");
   }
 });

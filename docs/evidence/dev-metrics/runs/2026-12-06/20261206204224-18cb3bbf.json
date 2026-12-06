@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261206204224-18cb3bbf",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-06T20:42:24.398Z",
+  "finished_at": "2026-12-06T20:43:18.571Z",
+  "wall_seconds": 54,
+  "paused_seconds": 0,
+  "measured_seconds": 54,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Independent managed operator maintenance gate; 163 targeted and 101 WEB013 tests passed; release pending",
+  "evidence": [
+    "docs/evidence/2026-12-06-managed-operator-maintenance-gate.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "b271777daa5c7415d53acac9ce66d692b329e517",
+  "finished_revision": "b271777daa5c7415d53acac9ce66d692b329e517",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

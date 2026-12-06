@@ -1,0 +1,6 @@
+# Independent managed operator token maintenance gate
+INT-011 / 49.7.A / 77.44.7.D remain OPEN / NOT CERTIFIED.
+Production SELECT-only preflight: one operator grant generation 1 revision 1 ready, exact configured bot ID, 61 migration markers, zero FK violations and writes. Existing operator OAuth and schema gates enabled; execution/registration gates absent. D1 daily account usage 90,901 reads and 709 writes; existing five-minute cron adds at most 288 singleton reads/day plus bounded CAS updates, well below documented free limits (5M reads, 100k writes). No new cron or paid resource.
+Separate exact MAINTENANCE_READY flag now gates scheduler, maintenance helper, and operator status; global execution flag alone no longer starts maintenance. Registration, commands, timers, and global execution remain disabled. No provider consent or message sent. No migrations or public asset changes.
+Local typecheck PASS; managed bot and activation contract 163/163 PASS; WEB013 101/101 PASS; deploy:safe --dry-run PASS. Production and exact-SHA CI pending at commit preparation.
+References: https://dev.twitch.tv/docs/authentication/validate-tokens/ and https://developers.cloudflare.com/d1/platform/pricing/.

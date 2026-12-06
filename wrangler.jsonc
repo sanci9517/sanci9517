@@ -50,6 +50,7 @@
     "TWITCH_MANAGED_BOT_USER_ID": "1617359715",
     "TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE": "d1",
     "TWITCH_MANAGED_BOT_SCHEMA_READY": "enabled",
+    "TWITCH_MANAGED_BOT_MAINTENANCE_READY": "enabled",
     "TWITCH_MANAGED_BOT_OPERATOR_OAUTH_READY": "enabled",
     "TWITCH_MANAGED_BOT_OPERATOR_REDIRECT_URI": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/integrations/twitch/managed-bot/operator/callback",
     "TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL": "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/integrations/twitch/chatbot/webhook"

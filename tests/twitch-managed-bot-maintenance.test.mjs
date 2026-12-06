@@ -5,7 +5,7 @@ import {readFileSync} from "node:fs";
 import {createManagedBotOperatorGrantStore} from "../src/core/twitch-managed-bot-operator-store.ts";
 import {prepareInitialManagedBotGrant,maintainStoredManagedBotGrant,inspectStoredManagedBotGrant,verifyStoredManagedBotGrant} from "../src/core/twitch-managed-bot-renewal.ts";
 const migration=readFileSync(new URL("../scripts/pending/0055_twitch_managed_bot_operator_grant.sql",import.meta.url),"utf8");
-const env={TWITCH_CLIENT_ID:"testclient",TWITCH_CLIENT_SECRET:"test_secret",TWITCH_MANAGED_BOT_USER_ID:"1234567",TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY:"test_operator_separate_encryption_key_1234",TWITCH_MANAGED_BOT_ENABLED:"enabled",TWITCH_MANAGED_BOT_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:"d1"};
+const env={TWITCH_CLIENT_ID:"testclient",TWITCH_CLIENT_SECRET:"test_secret",TWITCH_MANAGED_BOT_USER_ID:"1234567",TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY:"test_operator_separate_encryption_key_1234",TWITCH_MANAGED_BOT_MAINTENANCE_READY:"enabled",TWITCH_MANAGED_BOT_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:"d1"};
 const now=Date.parse("2030-01-01T00:00:00Z");
 const due=now+3600000,early=due-300000;
 const scopes=["user:read:chat","user:write:chat","user:bot"];
@@ -35,7 +35,7 @@ async function setup(){
 test("explicit three-way opt-in and valid clock gate zero store/provider calls",async()=>{
   const forbidden={async read(){throw Error("unexpected read");},async compareAndSwap(){throw Error("unexpected write");},async compareAndSwapExact(){throw Error("unexpected write");}};
   const p=provider();
-  for(const key of ["TWITCH_MANAGED_BOT_ENABLED","TWITCH_MANAGED_BOT_SCHEMA_READY","TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE"]){
+  for(const key of ["TWITCH_MANAGED_BOT_MAINTENANCE_READY","TWITCH_MANAGED_BOT_SCHEMA_READY","TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE"]){
     assert.equal((await maintainStoredManagedBotGrant({...env,[key]:undefined},forbidden,p.fetcher,due)).code,"disabled");
   }
   assert.equal((await maintainStoredManagedBotGrant(env,forbidden,p.fetcher,NaN)).code,"configuration_invalid");
