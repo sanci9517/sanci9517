@@ -110,8 +110,27 @@
     card.append(scopes);
 
     const actions = element("div", "card-actions");
-    const selectable = !pending && provider === "twitch" && !isTwitchAdmin && configured && schemaReady && [1, 2].includes(permissionCatalog?.version) && Array.isArray(permissionCatalog.groups);
-    if (selectable) renderTwitchPermissionPicker(card, permissionCatalog, granted, connected);
+    const selectable = !pending && provider === "twitch" && !isTwitchAdmin && configured && schemaReady && [1, 2, 3, 4, 5].includes(permissionCatalog?.version) && Array.isArray(permissionCatalog.groups);
+    if (selectable) {
+      if (permissionCatalog.groups.some(group => group.id === "managed-bot" && group.scopes?.includes("channel:bot"))) {
+        const channel = element("div", "account");
+        channel.append(element("strong", "", "Központi chatbot · csatornaengedély"), element("p", "card-help", granted.includes("channel:bot") ? "A channel:bot engedély már meg van adva." : "A saját streamerfiókoddal engedélyezd a központi botot. A botfiók külön hitelesítése nem helyettesíti ezt."));
+        if (!granted.includes("channel:bot")) {
+          const grant = element("button", "action primary", "Chatbot csatornaengedély megadása"); grant.type = "button";
+          grant.onclick = () => {
+            const group = card.querySelector('[data-permission-group="managed-bot"]');
+            if (!group) return;
+            group.open = true;
+            group.querySelector('button')?.click();
+            const submit = card.querySelector('.twitch-permission-picker > button');
+            if (submit) { submit.scrollIntoView({block:"center"}); submit.focus(); }
+          };
+          channel.append(grant);
+        }
+        card.insertBefore(channel, scopes);
+      }
+      renderTwitchPermissionPicker(card, permissionCatalog, granted, connected);
+    }
     if (!pending && !selectable && !isTwitchAdmin && configured && schemaReady && !active) {
       const connect = element("a", "action primary", tokenExpired ? "Twitch-kapcsolat újraengedélyezése" : "Fiók csatlakoztatása");
       connect.href = `/api/integrations/${provider}/connect`;
@@ -140,7 +159,19 @@
       validate.addEventListener("click", async () => {
         validate.disabled = true;
         try { await api(`/api/integrations/${provider}/validation`, { method: "POST", headers: { "Origin": location.origin } }); showNotice(`${definition.name}: a kapcsolat ellenőrzése sikeres.`); await load(); }
-        catch { showNotice(`${definition.name}: az ellenőrzés nem sikerült. A kapcsolat ettől nem lett automatikusan leválasztva.`); }
+        catch (cause) {
+          const details = {
+            TWITCH_TOKEN_VALIDATION_TIMEOUT: "A Twitch ellenőrzése időtúllépés miatt nem válaszolt. Próbáld később.",
+            TWITCH_TOKEN_VALIDATION_UNAVAILABLE: "A Twitch ellenőrző szolgáltatása átmenetileg nem elérhető.",
+            TWITCH_ACCESS_TOKEN_INVALID: "A hozzáférés már nem érvényes. Engedélyezd újra a kapcsolatot.",
+            TWITCH_REFRESH_FAILED: "A token megújítása nem sikerült. Ellenőrizd a jogosultságokat.",
+            TWITCH_REFRESH_CONCURRENCY_TIMEOUT: "Másik tokenfrissítés folyamatban van. Próbáld meg később.",
+            TWITCH_TOKEN_IDENTITY_MISMATCH: "A tokenhez tartozó fiók nem egyezik a kapcsolt csatornával.",
+            TWITCH_CONNECTION_CHANGED: "A kapcsolat állapota közben megváltozott. Töltsd újra az oldalt.",
+            CSRF_ORIGIN_INVALID: "Az oldal munkamenete vagy eredete nem igazolható. Töltsd újra az oldalt.",
+          };
+          showNotice(`${definition.name}: ${Object.hasOwn(details,cause.message) ? details[cause.message] : "Az ellenőrzés nem sikerült; a pontos ok nem igazolható."} A kapcsolat ettől nem lett automatikusan leválasztva.`);
+        }
         finally { validate.disabled = false; }
       });
       actions.append(validate);

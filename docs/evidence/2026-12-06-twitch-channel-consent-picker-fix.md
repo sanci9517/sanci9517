@@ -1,0 +1,5 @@
+# Twitch channel consent picker regression
+INT-011 / 49.7.A / 77.44.7.D remain OPEN / NOT CERTIFIED.
+Authenticated production browser reproduced the missing picker with connected sanci9517; server catalog version 5, UI accepted only 1/2. Current catalog supported; prominent managed channel CTA selects only channel:bot in addition to existing grants, explicit consent remains required; chatbot overview links while runtime disabled. Validation response distinguishes known bounded failure codes, no raw provider errors.
+Subsequent SELECT-only D1 check showed streamer status revoked (cause not established), channel:bot absent, central grant ready; 61 migration markers and zero FK violations. No provider consent, user token or connection modified by this implementation.
+Local typecheck PASS, 6/6 real browser tests, 21/21 focused server/contract, 101/101 WEB013, 17/17 plan-contract, canonical/source crosswalk PASS; deploy:safe dry-run PASS. No schema changes or new paid resources. Runtime release and exact SHA CI pending.

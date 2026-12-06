@@ -64,3 +64,10 @@ test("starter kits preview actual prefix, preserve aliases, support selection, r
  await page.locator("#bot-overview-tab").click();for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
  assert.deepEqual(errors,[]);
 });
+test("managed channel consent remains discoverable while the runtime is disabled",async t=>{
+ const data=fixture();data.managedBot={mode:"managed",code:"disabled",active:false,verification:"not_checked"};
+ const {page,calls}=await launch(t,data);
+ const link=page.locator("#bot-managed-readiness").getByRole("link",{name:"Chatbot csatornaengedély megadása"});
+ assert.equal(await link.getAttribute("href"),"/admin/integrations?provider=twitch&permission=managed-bot#twitch-permission-title");
+ assert.deepEqual(calls.map(x=>x.action),["status"]);
+});

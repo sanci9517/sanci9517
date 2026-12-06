@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261206205032-5c511ec5",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-06T20:50:32.220Z",
+  "finished_at": "2026-12-06T20:52:22.074Z",
+  "wall_seconds": 110,
+  "paused_seconds": 0,
+  "measured_seconds": 110,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Fix permission picker v5, direct channel scope CTA, validation diagnostics; local tests passed; release pending",
+  "evidence": [
+    "docs/evidence/2026-12-06-twitch-channel-consent-picker-fix.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "6633b49cb410972aa70a6a621617cc1860498064",
+  "finished_revision": "6633b49cb410972aa70a6a621617cc1860498064",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

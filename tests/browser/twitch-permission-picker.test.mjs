@@ -3,12 +3,12 @@ import test from 'node:test';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {chromium} from 'playwright';
-import {TWITCH_PERMISSION_GROUPS,TWITCH_PERMISSION_PRESETS} from '../../src/core/twitch-permission-catalog.ts';
+import {TWITCH_PERMISSION_GROUPS,TWITCH_PERMISSION_PRESETS,TWITCH_PERMISSION_CATALOG_VERSION} from '../../src/core/twitch-permission-catalog.ts';
 const root=resolve(import.meta.dirname,'../../public');
 test('permission picker preserves existing grants, supports presets and individually confirmed selections',async t=>{
  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:390,height:844}});const html=(await readFile(resolve(root,'admin-integrations.html'),'utf8')).replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u,'').replace(/<link rel="stylesheet"[^>]*>/gu,'');
- const catalog={version:2,groups:TWITCH_PERMISSION_GROUPS,presets:TWITCH_PERMISSION_PRESETS};let redirected=null;
+ const catalog={version:TWITCH_PERMISSION_CATALOG_VERSION,groups:TWITCH_PERMISSION_GROUPS,presets:TWITCH_PERMISSION_PRESETS};let redirected=null;
  await page.route('https://creator.example.test/**',async route=>{const url=new URL(route.request().url());if(url.pathname==='/api/integrations/twitch/connect'){redirected=url;return route.fulfill({status:200,body:'mock Twitch redirect'});}return route.fulfill({status:200,contentType:'text/html',body:html})});
  await page.goto('https://creator.example.test/admin/integrations?provider=twitch&permission=chat#twitch-permission-title');
  await page.evaluate(catalog=>{window.fetch=async()=>new Response(JSON.stringify({ok:true,data:{schemaReady:true,providers:[{provider:'twitch',configured:true,permissionCatalog:catalog,requestedScopes:catalog.groups.flatMap(g=>g.scopes),connection:{connected:true,account:{name:'channel'},scopes:['user:write:chat'],accessTokenExpiresAt:'2099-01-01'}}]}}),{headers:{'Content-Type':'application/json'}})},catalog);
@@ -30,7 +30,7 @@ test('pending Twitch disconnect exposes only explicit local reconciliation, not 
  let writes=[];await page.route('https://creator.example.test/**',async route=>route.fulfill({status:200,contentType:'text/html',body:html}));
  await page.goto('https://creator.example.test/admin/integrations?provider=twitch');
  await page.exposeFunction('recordWrite',body=>writes.push(body));
- await page.evaluate(catalog=>{window.fetch=async(url,options)=>{if(String(url).includes('disconnect-reconcile')){await window.recordWrite(JSON.parse(options.body));return new Response(JSON.stringify({ok:true,data:{localDisconnected:true,providerRevocationVerified:false}}))}return new Response(JSON.stringify({ok:true,data:{schemaReady:true,providers:[{provider:'twitch',configured:true,permissionCatalog:catalog,connection:{id:'generation',connected:false,status:'revocation_pending',account:{name:'channel'},scopes:[]}}]}}),{headers:{'Content-Type':'application/json'}})}},{version:2,groups:TWITCH_PERMISSION_GROUPS,presets:TWITCH_PERMISSION_PRESETS});
+ await page.evaluate(catalog=>{window.fetch=async(url,options)=>{if(String(url).includes('disconnect-reconcile')){await window.recordWrite(JSON.parse(options.body));return new Response(JSON.stringify({ok:true,data:{localDisconnected:true,providerRevocationVerified:false}}))}return new Response(JSON.stringify({ok:true,data:{schemaReady:true,providers:[{provider:'twitch',configured:true,permissionCatalog:catalog,connection:{id:'generation',connected:false,status:'revocation_pending',account:{name:'channel'},scopes:[]}}]}}),{headers:{'Content-Type':'application/json'}})}},{version:TWITCH_PERMISSION_CATALOG_VERSION,groups:TWITCH_PERMISSION_GROUPS,presets:TWITCH_PERMISSION_PRESETS});
  await page.addScriptTag({path:resolve(root,'admin-integrations.js')});
  const finish=page.getByRole('button',{name:'Helyi leválasztás lezárása'});await finish.waitFor();
  assert.equal(await page.locator('.twitch-permission-picker').count(),0);
@@ -38,4 +38,18 @@ test('pending Twitch disconnect exposes only explicit local reconciliation, not 
  page.once('dialog',d=>d.dismiss());await finish.click();assert.equal(writes.length,0);
  page.once('dialog',d=>d.accept());await finish.click();await page.waitForFunction(()=>document.body.textContent.includes('A helyi kapcsolat törölve'));
  assert.deepEqual(writes,[{confirmedProviderRemoval:true,connectionId:'generation'}]);
+});
+test('current catalog exposes a one-click managed channel permission and reports safe validation errors',async t=>{
+ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:844}});
+ const html=(await readFile(resolve(root,'admin-integrations.html'),'utf8')).replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u,'').replace(/<link rel="stylesheet"[^>]*>/gu,'');
+ let redirected=null;
+ await page.route('https://creator.example.test/**',async route=>{const url=new URL(route.request().url());if(url.pathname==='/api/integrations/twitch/connect'){redirected=url;return route.fulfill({status:200,body:'mock Twitch redirect'});}return route.fulfill({status:200,contentType:'text/html',body:html})});
+ await page.goto('https://creator.example.test/admin/integrations?provider=twitch&permission=managed-bot#twitch-permission-title');
+ await page.evaluate(catalog=>{window.fetch=async url=>String(url).endsWith('/validation')?new Response(JSON.stringify({ok:false,error:{code:'TWITCH_TOKEN_VALIDATION_TIMEOUT'}}),{status:504}):new Response(JSON.stringify({ok:true,data:{schemaReady:true,providers:[{provider:'twitch',configured:true,permissionCatalog:catalog,connection:{connected:true,account:{name:'channel'},scopes:['user:write:chat'],accessTokenExpiresAt:'2099-01-01'}}]}}))},{version:TWITCH_PERMISSION_CATALOG_VERSION,groups:TWITCH_PERMISSION_GROUPS,presets:TWITCH_PERMISSION_PRESETS});
+ await page.addStyleTag({path:resolve(root,'admin-integrations.css')});await page.addScriptTag({path:resolve(root,'admin-integrations.js')});
+ await page.getByRole('button',{name:'Kapcsolat ellenőrzése'}).click();await page.getByText(/időtúllépés miatt nem válaszolt/).waitFor();
+ const action=page.getByRole('button',{name:'Chatbot csatornaengedély megadása'});await action.click();
+ const picker=page.locator('.twitch-permission-picker');assert.ok(await picker.getByLabel('channel:bot',{exact:true}).isChecked());assert.ok(await picker.getByLabel('user:write:chat · már megadva').isChecked());assert.equal(redirected,null);
+ const submit=picker.getByRole('button',{name:'Jogosultságok újraengedélyezése'});page.once('dialog',d=>d.accept());await submit.click();await page.waitForURL(/\/api\/integrations\/twitch\/connect\?/);assert.deepEqual(redirected.searchParams.getAll('scope').sort(),['channel:bot','user:write:chat']);
 });

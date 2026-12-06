@@ -1274,9 +1274,9 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       await env.DB.batch([auditStatement(env, access.user.id, `integration.${provider}.validate`, `${provider}_connection`, `${siteId}:${provider}`, {})]);
       return ok({ provider, valid: true });
     } catch (cause) {
-      const code = cause instanceof Error && ["INTEGRATION_NOT_CONFIGURED", "INTEGRATION_CONNECTION_NOT_FOUND", "INTEGRATION_REAUTHORIZATION_REQUIRED", "INTEGRATION_SCOPES_INSUFFICIENT", "INTEGRATION_REFRESH_BUSY", "TWITCH_CONNECTION_NOT_FOUND", "TWITCH_ACCESS_TOKEN_INVALID", "TWITCH_REFRESH_FAILED"].includes(cause.message)
+      const code = cause instanceof Error && ["INTEGRATION_NOT_CONFIGURED", "INTEGRATION_CONNECTION_NOT_FOUND", "INTEGRATION_REAUTHORIZATION_REQUIRED", "INTEGRATION_SCOPES_INSUFFICIENT", "INTEGRATION_REFRESH_BUSY", "TWITCH_CONNECTION_NOT_FOUND", "TWITCH_ACCESS_TOKEN_INVALID", "TWITCH_REFRESH_FAILED", "TWITCH_TOKEN_VALIDATION_TIMEOUT", "TWITCH_TOKEN_VALIDATION_UNAVAILABLE", "TWITCH_REFRESH_CONCURRENCY_TIMEOUT", "TWITCH_CONNECTION_CHANGED", "TWITCH_TOKEN_IDENTITY_MISMATCH"].includes(cause.message)
         ? cause.message : "INTEGRATION_VALIDATION_FAILED";
-      const status = code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND" ? 404 : code === "INTEGRATION_NOT_CONFIGURED" ? 503 : 401;
+      const status = code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND" ? 404 : ["INTEGRATION_NOT_CONFIGURED", "TWITCH_TOKEN_VALIDATION_UNAVAILABLE"].includes(code) ? 503 : code === "TWITCH_TOKEN_VALIDATION_TIMEOUT" ? 504 : ["TWITCH_CONNECTION_CHANGED", "TWITCH_REFRESH_CONCURRENCY_TIMEOUT"].includes(code) ? 409 : 401;
       return error(code, status);
     }
   }
