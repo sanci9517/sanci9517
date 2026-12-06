@@ -153,6 +153,51 @@ test("chat mutations require correct scopes, same origin, explicit boolean confi
   assert.equal(f.calls.length, 3, "audit failure blocks all provider mutation");
 });
 
+test("raid and shoutout stale-page assertions never control the actor; exact target discovery remains read-only",async t=>{
+  const f=await fixture(t);
+  const post=(route,body)=>f.route(route,{method:"POST",body});
+  const shoutout={action:"shoutout",targetBroadcasterId:TARGET,expectedBroadcasterId:BROADCASTER,confirmed:true};
+  const raid={...shoutout,action:"start-raid"};
+  f.connect([]);
+  f.setRespond((url,init)=>{
+    if(url.pathname==="/helix/users")return Response.json({data:[{id:TARGET,login:"target",display_name:"Target",broadcaster_type:"",created_at:"2026-01-01T10:00:00Z",profile_image_url:null,email:"secret@test"}]});
+    if(url.pathname==="/helix/streams")return Response.json({data:[]});
+    if(url.pathname==="/helix/chat/shoutouts")return new Response(null,{status:204});
+    if(url.pathname==="/helix/raids"&&init.method==="POST")return Response.json({data:[{created_at:"2026-01-01T10:00:00Z",is_mature:false}]});
+    if(url.pathname==="/helix/raids"&&init.method==="DELETE")return new Response(null,{status:204});
+    throw new Error("Unexpected request");
+  });
+  for(const kind of ["users-by-id","streams-by-id"]){
+    const query=`?kind=${kind}&query=${TARGET}`;
+    await expectStatus(await f.route("discovery",{query,user:"viewer"}),403);
+    await expectStatus(await f.route("discovery",{query,user:"outsider"}),403);
+    await expectStatus(await f.route("discovery",{query:query+"&broadcaster_id=999"}),400);
+    const read=await expectStatus(await f.route("discovery",{query}),200);
+    assert.doesNotMatch(JSON.stringify(read),/secret@test/u);
+    assert.equal(f.calls.at(-1).init.method,"GET");
+    assert.deepEqual(Object.fromEntries(f.calls.at(-1).url.searchParams),{[kind==="users-by-id"?"id":"user_id"]:TARGET});
+  }
+  await expectStatus(await post("chat-actions",shoutout),403,"TWITCH_EXTRA_SCOPE_REQUIRED");
+  await expectStatus(await post("account-tools",raid),403,"TWITCH_EXTRA_SCOPE_REQUIRED");
+  f.connect(["moderator:manage:shoutouts","channel:manage:raids"]);
+  for (const [route,payload] of [["chat-actions",shoutout],["account-tools",raid],["account-tools",{action:"cancel-raid",expectedBroadcasterId:BROADCASTER,confirmed:true}]]) {
+    await expectStatus(await post(route,{...payload,expectedBroadcasterId:"999"}),409,"TWITCH_EXTRA_CONNECTION_CHANGED");
+    await expectStatus(await post(route,{...payload,expectedBroadcasterId:12345}),400,"TWITCH_EXTRA_INVALID_REQUEST");
+    await expectStatus(await post(route,{...payload,broadcasterId:"999"}),400,"TWITCH_EXTRA_INVALID_REQUEST");
+    await expectStatus(await post(route,{...payload,confirmed:false}),400,"TWITCH_EXTRA_CONFIRMATION_REQUIRED");
+  }
+  await expectStatus(await post("chat-actions",{...deletion,expectedBroadcasterId:BROADCASTER}),400,"TWITCH_EXTRA_INVALID_REQUEST");
+  assert.equal(f.calls.length,2);assert.equal(f.audit().length,0);
+  assert.deepEqual((await expectStatus(await post("chat-actions",shoutout),200)).data,{ok:true});
+  assert.equal(f.calls.at(-1).url.pathname,"/helix/chat/shoutouts");
+  assert.deepEqual(Object.fromEntries(f.calls.at(-1).url.searchParams),{from_broadcaster_id:BROADCASTER,to_broadcaster_id:TARGET,moderator_id:BROADCASTER});
+  assert.equal((await expectStatus(await post("account-tools",raid),200)).data.status,"pending");
+  assert.deepEqual(Object.fromEntries(f.calls.at(-1).url.searchParams),{from_broadcaster_id:BROADCASTER,to_broadcaster_id:TARGET});
+  assert.equal((await expectStatus(await post("account-tools",{action:"cancel-raid",expectedBroadcasterId:BROADCASTER,confirmed:true}),200)).data.status,"canceled");
+  assert.deepEqual(Object.fromEntries(f.calls.at(-1).url.searchParams),{broadcaster_id:BROADCASTER});
+  assert.equal(f.audit().length,3); assert.equal(f.calls.length,5);
+});
+
 test("moderation simulation is read-only while suspicious status requires separate confirmed write permission", async t => {
   const f = await fixture(t);
   const post = (body, options = {}) => f.route("moderation-extra", { method: "POST", body, ...options });

@@ -46,6 +46,15 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
   let invoke: (ctx: Context) => Promise<unknown>;
   let scopes: readonly string[] = [];
   let intent: string | null = null;
+  // This is a stale-page guard, never a caller-controlled source identity.
+  let expectedBroadcasterId: string | undefined;
+  function removeExpectedBroadcaster(input: Record<string, unknown>, actions: string[]): boolean {
+    if (!hasOwn(input, 'expectedBroadcasterId')) return true;
+    if (typeof input.action !== 'string' || !actions.includes(input.action) || typeof input.expectedBroadcasterId !== 'string' || !/^\d{1,32}$/u.test(input.expectedBroadcasterId)) return false;
+    expectedBroadcasterId = input.expectedBroadcasterId;
+    delete input.expectedBroadcasterId;
+    return true;
+  }
   if (route === 'chat-actions') {
     if (method === 'GET') {
       if (query !== undefined || cursor !== undefined) return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
@@ -55,6 +64,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     } else {
       if (body!.confirmed !== true) return error('TWITCH_EXTRA_CONFIRMATION_REQUIRED', 400);
       const {confirmed: _confirmed, ...input} = body!;
+      if (!removeExpectedBroadcaster(input, ['shoutout'])) return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
       const action = normalizeTwitchChatAction(input);
       if (!action) return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
       scopes = [action.action === 'shoutout' ? TWITCH_SHOUTOUT_SCOPE : TWITCH_CHAT_ACTIONS_MANAGE_SCOPE];
@@ -113,6 +123,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     } else {
       if (body!.confirmed !== true) return error('TWITCH_EXTRA_CONFIRMATION_REQUIRED', 400);
       const {confirmed: _confirmed, ...input} = body!;
+      if (!removeExpectedBroadcaster(input, ['start-raid','cancel-raid'])) return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
       const action = normalizeTwitchAccountAction(input);
       if (!action) return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
       scopes = [TWITCH_ACCOUNT_WRITE_SCOPES[action.action]]; intent = `account.${action.action}`;
@@ -172,21 +183,22 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     if (!owned || owned.status !== 'connected' || !await assertTwitchConnectionOwnership(env,siteId,user.id,owned.id)) return error('INTEGRATION_CONNECTION_NOT_FOUND',404);
     const connection = await getTwitchConnection(env,user.id,siteId);
     if (!connection || connection.id !== owned.id || connection.status !== 'connected') return error('INTEGRATION_CONNECTION_NOT_FOUND',404);
+    if (expectedBroadcasterId !== undefined && connection.broadcasterId !== expectedBroadcasterId) return error('TWITCH_EXTRA_CONNECTION_CHANGED',409);
     let granted: unknown;
     try { granted = JSON.parse(connection.scopesJson); } catch { granted = []; }
     if (scopes.length && (!Array.isArray(granted) || !scopes.some(scope => granted.includes(scope)))) return error('TWITCH_EXTRA_SCOPE_REQUIRED',403);
     const accessToken = await getValidTwitchAccessToken(env,siteId,user.id,connection.id);
     const privateRead = route === 'audience' || route === 'developer-analytics' || route === 'content-library';
-    const checkCurrentPrivateConnection = async () => {
+    const checkCurrentConnection = async () => {
       // Token validation/refresh can change the stored grant or generation.
       const current = await getTwitchConnection(env,user.id,siteId);
-      if (!current || current.id !== connection.id || current.status !== 'connected' || current.broadcasterId !== connection.broadcasterId) return error('INTEGRATION_CONNECTION_NOT_FOUND',404);
+      if (!current || current.id !== connection.id || current.status !== 'connected' || current.broadcasterId !== connection.broadcasterId) return expectedBroadcasterId !== undefined ? error('TWITCH_EXTRA_CONNECTION_CHANGED',409) : error('INTEGRATION_CONNECTION_NOT_FOUND',404);
       let currentGrants: unknown;
       try { currentGrants = JSON.parse(current.scopesJson); } catch { currentGrants = []; }
       if (!Array.isArray(currentGrants) || !scopes.every(scope => currentGrants.includes(scope))) return error('TWITCH_EXTRA_SCOPE_REQUIRED',403);
       return null;
     };
-    if (privateRead) { const failure = await checkCurrentPrivateConnection(); if (failure) return failure; }
+    if (privateRead || expectedBroadcasterId !== undefined) { const failure = await checkCurrentConnection(); if (failure) return failure; }
     if (intent) {
       try { await env.DB.batch([auditStatement(env,user.id,`integration.twitch.${intent}_requested`,'twitch_channel',`${siteId}:${connection.broadcasterId}`,{})]); }
       catch { return error('TWITCH_EXTRA_AUDIT_UNAVAILABLE',503); }
@@ -194,7 +206,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     const result = await invoke({clientId:env.TWITCH_CLIENT_ID ?? '',accessToken,broadcasterId:connection.broadcasterId});
     // Do not release private provider data if the link/grant changed while
     // the provider request was in flight.
-    if (privateRead) { const failure = await checkCurrentPrivateConnection(); if (failure) return failure; }
+    if (privateRead) { const failure = await checkCurrentConnection(); if (failure) return failure; }
     return ok(result);
   } catch (cause) {
     const code = cause instanceof Error ? cause.message : '';

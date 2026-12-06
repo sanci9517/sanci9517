@@ -8,8 +8,9 @@ import {compileChatbotConfig,chatbotTemplateVariableNames,type ChatbotConfig,typ
 import {managedRegistrationAvailability,reconcileManagedBotRegistration,type ManagedRegistrationServiceEnv} from "./twitch-managed-bot-registration-service.ts";
 import {readCurrentManagedRegistration,isManagedRegistrationCorrelationComplete} from "./twitch-managed-bot-registration-store.ts";
 import type {ManagedRegistrationRecord} from "./twitch-managed-bot-registration.ts";
+import {managedTimerFeatureReady,managedTimerSupported,type ManagedTimerFlags} from "./twitch-managed-bot-timer-capability";
 type DB=Env["DB"];
-export type ManagedCommandEnv=ManagedRegistrationServiceEnv & {TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY?:string};
+export type ManagedCommandEnv=ManagedRegistrationServiceEnv & ManagedTimerFlags;
 const SITE=/^[A-Za-z0-9_-]{1,128}$/u, ID=/^[A-Za-z0-9_-]{1,128}$/u, USER=/^\d{1,32}$/u;
 const MINUTE=60000,DAY=86400000,RETENTION=2*DAY,LEASE=30000;
 const id=(value:unknown,re=ID):value is string=>typeof value==="string"&&re.test(value);
@@ -28,13 +29,14 @@ export function managedCommandSupported(command:ChatbotCommand):boolean{
   (command.replyMode==="chat"||command.replyMode==="reply")&&command.template!==null&&
   [...chatbotTemplateVariableNames(command.template)].every(name=>MANAGED_LOCAL_VARIABLES.has(name)||/^args\[[0-9]\]$/u.test(name));
 }
-function commandConfig(raw:unknown,r:ManagedRegistrationRecord,revision:number):ChatbotConfig|null{
+function commandConfig(raw:unknown,r:ManagedRegistrationRecord,revision:number,env:ManagedCommandEnv):ChatbotConfig|null{
  const compiled=compileDraft(raw,{siteId:r.siteId,channelId:r.channelUserId,botUserId:r.botUserId},revision);
  if(!compiled.ok)return null;
  const d=compiled.draft;
- // Disabled modules remain editable in the shared draft but are not copied
- // into this independent activation. No silent enabling of unsupported work.
- if(d.timers.some(t=>t.enabled)||d.flows.some(f=>!f||typeof f!=="object"||(f as {enabled?:boolean}).enabled===true)||
+ // Supported timers may coexist only when the separate timer feature
+ // is configured; they still require their own explicit activation.
+ // No timer snapshot or automatic scheduling is produced here.
+ if(d.timers.some(t=>t.enabled&&(!managedTimerFeatureReady(env)||!managedTimerSupported(t)))||d.flows.some(f=>!f||typeof f!=="object"||(f as {enabled?:boolean}).enabled===true)||
     d.moderation.mode==="enforce"||d.loyalty.enabled||d.viewerRewards.enabled||
     compiled.commands.commands.some(c=>!managedCommandSupported(c)))return null;
  return compiled.commands;
@@ -127,7 +129,7 @@ export async function readManagedCommandActivationStatus(env:ManagedCommandEnv,s
   let reason="registration_not_ready";
   if(!d||!version(d.draftRevision))reason="no_draft";
   else if(r?.state==="verified"&&r.callback===env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL&&await isManagedRegistrationCorrelationComplete(env.DB,r,now)){
-   try{reason=commandConfig(JSON.parse(d.draftJson),r,d.draftRevision)!==null?"ready":"unsupported_draft";}catch{reason="unsupported_draft";}
+   try{reason=commandConfig(JSON.parse(d.draftJson),r,d.draftRevision,env)!==null?"ready":"unsupported_draft";}catch{reason="unsupported_draft";}
   }
   const eligible=reason==="ready";
   if(!a)return status(eligible?"not_activated":reason,d,null,false,eligible,reason);
@@ -149,7 +151,7 @@ export async function activateManagedCommands(env:ManagedCommandEnv,siteId:strin
   const r=current.record;
   if(!r||r.state!=="verified"||!r.subscriptionId||r.callback!==env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL)return status("registration_not_ready",d,previous);
   let raw:unknown;try{raw=JSON.parse(d.draftJson);}catch{return status("unsupported_draft",d,previous);}
-  const config=commandConfig(raw,r,d.draftRevision);
+  const config=commandConfig(raw,r,d.draftRevision,env);
   if(!config)return status("unsupported_draft",d,previous);
   const configJson=JSON.stringify(config);
   if(configJson.length>65536)return status("unsupported_draft",d,previous);
@@ -208,6 +210,14 @@ const exactActivation=`EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_activ
 function exactActivationValues(a:ManagedCommandActivation,now:number){
  return [a.registration.siteId,a.activationVersion,a.draftRevision,a.activatedAtMs,a.updatedAtMs,trusted.get(a)!,...registrationValues(a.registration),...live(now)] as const;
 }
+/** Site-internal exact parent activation fence shared by independent managed
+ * timer storage. Only an immutable verified snapshot from our own reader may
+ * build this predicate; a fabricated caller object always fails closed. */
+export function managedCommandActivationFence(a:ManagedCommandActivation,now:number){
+ if(!trusted.has(a)||!clock(now)||a.registration.siteId!==getCanonicalSiteContext().siteId)return {sql:"0",values:[] as readonly unknown[]};
+ return {sql:exactActivation,values:exactActivationValues(a,now)};
+}
+
 function eventValid(a:ManagedCommandActivation,e:EventMeta,now:number){
  return trusted.has(a)&&clock(now)&&!!e&&id(e.messageId)&&id(e.deliveryId)&&id(e.userId,USER)&&e.userId!==a.registration.botUserId&&clock(e.occurredAtMs)&&e.occurredAtMs>=a.activatedAtMs&&e.occurredAtMs<=now&&now-e.occurredAtMs<=MINUTE;
 }

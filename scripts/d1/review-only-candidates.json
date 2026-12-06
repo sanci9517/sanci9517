@@ -23,5 +23,10 @@
     "name": "0058_twitch_managed_chatbot_commands.sql",
     "path": "scripts/pending/0058_twitch_managed_chatbot_commands.sql",
     "sha256": "19796f1c2a0c7dbacabee4fcc816b4ce4708a80297be64cd1f2b1f3011c1a835"
+  },
+  {
+    "name": "0059_twitch_managed_chatbot_timers.sql",
+    "path": "scripts/pending/0059_twitch_managed_chatbot_timers.sql",
+    "sha256": "80125e2274a8d110dfce9ec3d104e1a90dcfed663ebd5898a2ad86dc4e0695bc"
   }
 ]

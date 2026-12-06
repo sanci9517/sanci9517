@@ -38,7 +38,9 @@ export const TWITCH_DISCOVERY_SCOPES = Object.freeze({
   "bits-leaderboard": "bits:read",
   "custom-power-ups": "bits:read",
   streams: null,
+  "streams-by-id": null,
   users: null,
+  "users-by-id": null,
   "check-subscription": "user:read:subscriptions",
   "content-labels": null,
   "released-extension": null,
@@ -52,7 +54,7 @@ export function isTwitchDiscoveryKind(value: unknown): value is TwitchDiscoveryK
 const PAGINATED = new Set<TwitchDiscoveryKind>(["user-emotes", "charity-donations", "top-games", "search-channels", "followed-channels", "followed-streams", "extension-live-channels"]);
 const PATHS: Record<TwitchDiscoveryKind, string> = {
   "channel-emotes": "/chat/emotes", "global-emotes": "/chat/emotes/global", "user-emotes": "/chat/emotes/user", "emote-sets": "/chat/emotes/set",
-  "channel-badges": "/chat/badges", "global-badges": "/chat/badges/global", "chat-color": "/chat/color", charity: "/charity/campaigns", "charity-donations": "/charity/donations", "hype-train": "/hypetrain/status", "channel-editors": "/channels/editors", "top-games": "/games/top", games: "/games", "search-channels": "/search/channels", "channel-teams": "/teams/channel", team: "/teams", "followed-channels": "/channels/followed", "followed-streams": "/streams/followed", cheermotes: "/bits/cheermotes", "bits-leaderboard": "/bits/leaderboard", "custom-power-ups": "/bits/custom_power_ups", streams: "/streams", users: "/users", "check-subscription": "/subscriptions/user", "content-labels": "/content_classification_labels", "released-extension": "/extensions/released", "extension-live-channels": "/extensions/live"
+  "channel-badges": "/chat/badges", "global-badges": "/chat/badges/global", "chat-color": "/chat/color", charity: "/charity/campaigns", "charity-donations": "/charity/donations", "hype-train": "/hypetrain/status", "channel-editors": "/channels/editors", "top-games": "/games/top", games: "/games", "search-channels": "/search/channels", "channel-teams": "/teams/channel", team: "/teams", "followed-channels": "/channels/followed", "followed-streams": "/streams/followed", cheermotes: "/bits/cheermotes", "bits-leaderboard": "/bits/leaderboard", "custom-power-ups": "/bits/custom_power_ups", streams: "/streams", "streams-by-id": "/streams", users: "/users", "users-by-id": "/users", "check-subscription": "/subscriptions/user", "content-labels": "/content_classification_labels", "released-extension": "/extensions/released", "extension-live-channels": "/extensions/live"
 };
 function invalidRequest(): never { throw new Error("TWITCH_DISCOVERY_INVALID_REQUEST"); }
 function invalidResponse(): never { throw new Error("TWITCH_DISCOVERY_INVALID_RESPONSE"); }
@@ -182,14 +184,16 @@ function mapRow(kind: TwitchDiscoveryKind, value: unknown, broadcasterId: string
       return { id: id(row.id), name: str(row.team_name, 100), displayName: str(row.team_display_name, 256), createdAt: optionalDate(row.created_at), imageUrl: image(row.thumbnail_url) };
     }
     case "followed-channels": return { id: id(row.broadcaster_id), login: id(row.broadcaster_login, /^\w{1,25}$/u), name: str(row.broadcaster_name, 100), followedAt: date(row.followed_at) };
-    case "streams": {
-      if (query) own(id(row.user_login, LOGIN).toLowerCase(), query.toLowerCase());
+    case "streams": case "streams-by-id": {
+      if (kind === "streams-by-id") own(row.user_id, query);
+      else if (query) own(id(row.user_login, LOGIN).toLowerCase(), query.toLowerCase());
       else own(row.user_id, broadcasterId);
       // Same public field projection as the connected user's followed streams.
       return mapRow("followed-streams", row, broadcasterId, query);
     }
-    case "users": {
-      own(id(row.login, LOGIN).toLowerCase(), query.toLowerCase());
+    case "users": case "users-by-id": {
+      if (kind === "users-by-id") own(row.id, query);
+      else own(id(row.login, LOGIN).toLowerCase(), query.toLowerCase());
       return { id: id(row.id), login: id(row.login, LOGIN), name: str(row.display_name, 100), broadcasterType: str(row.broadcaster_type, 32, true), createdAt: date(row.created_at), imageUrl: image(row.profile_image_url) };
     }
     case "check-subscription": {
@@ -260,6 +264,7 @@ export async function readTwitchDiscovery(input: { clientId: string; accessToken
   switch (kind) {
     case "search-channels": if (query.length < 2 || query.length > 80) return invalidRequest(); url.searchParams.set("query", query); break;
     case "games": case "team": if (!ID.test(query)) return invalidRequest(); url.searchParams.set("id", query); break;
+    case "streams-by-id": case "users-by-id": if (!ID.test(query)) return invalidRequest(); url.searchParams.set(kind === "streams-by-id" ? "user_id" : "id", query); break;
     case "streams": case "users": {
       if (!query && kind === "streams") url.searchParams.set("user_id", broadcasterId);
       else {
@@ -291,7 +296,7 @@ export async function readTwitchDiscovery(input: { clientId: string; accessToken
   if (response.status === 404 && kind === "check-subscription") return { items: [{ subscribed: false }], nextCursor: null };
   if (!response.ok) throw new Error(errorCode(response.status));
   const body = record(await boundedBody(response));
-  const limit = ["chat-color", "charity", "hype-train", "games", "team", "streams", "users", "check-subscription", "released-extension"].includes(kind) ? 1 : kind === "custom-power-ups" ? 50 : kind === "bits-leaderboard" || PAGINATED.has(kind) && kind !== "user-emotes" ? FIRST : MAX_ROWS;
+  const limit = ["chat-color", "charity", "hype-train", "games", "team", "streams", "users", "streams-by-id", "users-by-id", "check-subscription", "released-extension"].includes(kind) ? 1 : kind === "custom-power-ups" ? 50 : kind === "bits-leaderboard" || PAGINATED.has(kind) && kind !== "user-emotes" ? FIRST : MAX_ROWS;
   const data = body.data === null && kind === "chat-color" ? [] : array(body.data, limit);
   // Extension Live Channels is a documented Helix pagination exception:
   // the top-level pagination field is an opaque string, not {cursor: ...}.

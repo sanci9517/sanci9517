@@ -135,3 +135,20 @@ test("admin route enforces HTTPS canonical site, exact path/no query, GET-only a
  const disabled=await f.call();assert.equal(disabled.status,200);assert.equal((await disabled.json()).code,"disabled");
  const missing=await setup(t,false);const failed=await missing.call();assert.equal(failed.status,503);assert.equal((await failed.json()).code,"storage_unavailable");
 });
+test("timer ledger shares exact rolling quota without altering command history; schema failure closes",async t=>{
+ const f=await setup(t);f.db.exec(readFileSync(new URL("../scripts/pending/0059_twitch_managed_chatbot_timers.sql",import.meta.url),"utf8"));
+ const a=f.activation();
+ f.receipt({state:"sent",at:NOW-120000});
+ f.db.prepare("INSERT INTO twitch_managed_chatbot_timer_activations VALUES(?,?,?,?,?,?,?,?,?,?)").run(SITE,a.version,1,1,a.attempt,a.channel,JSON.stringify([{id:"secret-timer",enabled:true}]),0,NOW-DAY,NOW-DAY);
+ const at=NOW-1000,nonce="f".repeat(64);
+ f.db.prepare("INSERT INTO twitch_managed_chatbot_timer_receipts VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").run(SITE,a.channel,"secret-timer",at-100,"secret-occurrence",a.attempt,a.version,1,1,nonce,"reserved",null,at,at+20000,at+2*DAY,null,"{}");
+ f.db.prepare("UPDATE twitch_managed_chatbot_timer_receipts SET state='sending' WHERE nonce=?").run(nonce);
+ f.db.prepare("UPDATE twitch_managed_chatbot_timer_receipts SET state='rate_limited',finalized_at_ms=? WHERE nonce=?").run(at+1,nonce);
+ f.env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY="enabled";
+ const d=await readManagedCommandDiagnostics(f.env,SITE,NOW);
+ assert.equal(d.code,"ready");assert.equal(d.windows.last24h.total,1);
+ assert.equal(d.quotas.scope,"commands_and_timers");assert.equal(d.quotas.receipts24h.used,1);
+ assert.equal(d.quotas.sends24h.used,2);assert.equal(d.quotas.sendsMinute.used,1);assert.equal(d.quotas.rateLimitedLastMinute,true);
+ assert.doesNotMatch(JSON.stringify(d),/secret-|123456789|site-default/);
+ assert.equal(f.queries.length,2);
+});

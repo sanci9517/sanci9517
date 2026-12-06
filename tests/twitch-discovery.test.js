@@ -169,6 +169,8 @@ for (const [kind,path,query,params,data,expected] of [
   ["streams","/streams", "Friend",{user_login:"friend"},stream,{id:"16",userId:"15",login:"friend",name:"Friend",gameName:"Fortnite",title:"Live",viewerCount:8,startedAt:iso}],
   ["streams","/streams", undefined,{user_id:"12345"},{...stream,user_id:"12345"},{id:"16",userId:"12345",login:"friend",name:"Friend",gameName:"Fortnite",title:"Live",viewerCount:8,startedAt:iso}],
   ["users","/users","FRIEND",{login:"friend"},user,{id:"15",login:"friend",name:"Friend",broadcasterType:"affiliate",createdAt:iso,imageUrl:photo}],
+  ["streams-by-id","/streams","15",{user_id:"15"},stream,{id:"16",userId:"15",login:"friend",name:"Friend",gameName:"Fortnite",title:"Live",viewerCount:8,startedAt:iso}],
+  ["users-by-id","/users","15",{id:"15"},user,{id:"15",login:"friend",name:"Friend",broadcasterType:"affiliate",createdAt:iso,imageUrl:photo}],
   ["check-subscription","/subscriptions/user","15",{broadcaster_id:"15",user_id:"12345"},subscription,{subscribed:true,broadcasterId:"15",login:"friend",name:"Friend",tier:"1000",isGift:true}],
   ["content-labels","/content_classification_labels",undefined,{locale:"hu-HU"},{id:"MatureGame",name:"Játék",description:"Leírás\n második sor"},{id:"MatureGame",name:"Játék",description:"Leírás második sor"}],
   ["bits-leaderboard","/bits/leaderboard",undefined,{count:"20",period:"all"},{rank:1,score:123,user_name:"Friend",user_login:"friend",user_id:"15"},{rank:1,score:123,name:"Friend",login:"friend"}],
@@ -191,6 +193,26 @@ test("public lookups and subscription reject unsafe parameters or cross-query re
   }
   globalThis.fetch=async()=>Response.json({data:[]});
   for(const kind of ["streams","users"]) assert.deepEqual(await readTwitchDiscovery({...input,kind,query:"friend"}),{items:[],nextCursor:null});
+});
+
+test("numeric target discovery requires exact public ID, single result and no cursor",async t=>{
+  const calls = mock(t,{data:[]});
+  for (const kind of ["users-by-id","streams-by-id"]) {
+    assert.equal(TWITCH_DISCOVERY_SCOPES[kind],null);
+    for (const query of [undefined,"","friend","15&user_id=16","1".repeat(33)]) await assert.rejects(readTwitchDiscovery({...input,kind,query}),{message:"TWITCH_DISCOVERY_INVALID_REQUEST"});
+    await assert.rejects(readTwitchDiscovery({...input,kind,query:"15",cursor:"more"}),{message:"TWITCH_DISCOVERY_INVALID_REQUEST"});
+  }
+  assert.equal(calls.length,0);
+  for (const [kind,row] of [["users-by-id",user],["streams-by-id",stream]]) {
+    globalThis.fetch=async()=>Response.json({data:[row]});
+    await assert.rejects(readTwitchDiscovery({...input,kind,query:"16"}),{message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});
+    globalThis.fetch=async()=>Response.json({data:[row,row]});
+    await assert.rejects(readTwitchDiscovery({...input,kind,query:"15"}),{message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});
+    globalThis.fetch=async()=>Response.json({data:[row],pagination:{cursor:"more"}});
+    await assert.rejects(readTwitchDiscovery({...input,kind,query:"15"}),{message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});
+    globalThis.fetch=async()=>Response.json({data:[]});
+    assert.deepEqual(await readTwitchDiscovery({...input,kind,query:"15"}),{items:[],nextCursor:null});
+  }
 });
 
 test("subscription 404 is negative, forbidden and authorization failures remain errors",async t=>{

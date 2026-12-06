@@ -191,7 +191,7 @@
       renderTwitchChannelPoints(card, granted.includes("channel:read:redemptions") || granted.includes("channel:manage:redemptions"), granted.includes("channel:manage:redemptions"));
       renderTwitchInsights(card, granted.includes("clips:edit"), granted.includes("channel:manage:clips"));
       renderTwitchEventSub(card);
-      renderTwitchExtraTools(card, granted);
+      renderTwitchExtraTools(card, granted, connection.account);
     }
     if (isTwitchAdmin && provider === "twitch") renderTwitchManagementTabs(card, granted, active, missingTwitchScopes.length);
     return card;
@@ -1241,6 +1241,8 @@
     if (code === "TWITCH_EXTRA_RATE_LIMITED") return "A Twitch ideiglenes kéréskorlátot jelzett. Próbáld meg később.";
     if (code === "TWITCH_EXTRA_INVALID_REQUEST") return "Ellenőrizd az adatokat és az azonosítókat.";
     if (code === "TWITCH_EXTRA_FORBIDDEN") return "A Twitch nem engedélyezi ezt a fiókkal vagy szerepkörrel.";
+    if (code === "TWITCH_EXTRA_CONNECTION_CHANGED") return "A kapcsolt Twitch-fiók megváltozott. Töltsd újra az oldalt; a művelet nem indult el.";
+    if (code === "TWITCH_EXTRA_CONFLICT") return "A Twitch ütközést jelzett, például már van függő raid. Ellenőrizd a Twitch állapotát.";
     return "A Twitch-művelet nem igazolható. Ellenőrizd az állapotot a Twitch felületén.";
   };
   const EXTRA_FIELD_LABELS = { id:"Azonosító", name:"Név", login:"Felhasználónév", title:"Cím", text:"Üzenet", messageId:"Üzenetazonosító", senderName:"Küldő", pinnedByName:"Rögzítette", startsAt:"Kezdet", endsAt:"Lejárat", createdAt:"Létrehozva", updatedAt:"Frissítve", sessionId:"Munkamenet", hostBroadcasterId:"Házigazda", participantBroadcasterIds:"Résztvevő csatornák", description:"Leírás", positionSeconds:"Pozíció (mp)", videoId:"Videóazonosító", viewerCount:"Nézőszám", isLive:"Élő", language:"Nyelv", amount:"Összeg", imageUrl:"Kép", level:"Szint", permitted:"AutoMod engedélyezné", status:"Állapot", color:"Szín", displayName:"Megjelenített név", broadcasterId:"Csatornaazonosító", channelId:"Csatornaazonosító", teamName:"Csapat", versions:"Változatok", formats:"Formátumok", scales:"Méretek", themes:"Témák", nextCursor:"Következő oldal" };
@@ -1304,20 +1306,83 @@
       select.value=detail.kind;select.dispatchEvent(new Event("change"));query.value=detail.id;query.dispatchEvent(new Event("input"));state.textContent="A tartalom kiválasztva. Indítsd el a lekérdezést.";section.scrollIntoView({block:"start"});read.focus({preventScroll:true});
     });
   }
-  function extraWriteSection(card, className, title, route, choices, granted) {
+  // Exact public target identity, not a fuzzy match or an unverified copied ID.
+  // Only a deliberate lookup performs reads; it never triggers the write.
+  function renderTwitchChannelTarget(parent, sourceId, onChange) {
+    const panel = element("div", "extra-twitch-record extra-twitch-inputs twitch-channel-target");
+    const label = element("label", "", "Célcsatorna @felhasználóneve vagy Twitch ID-ja");
+    const input = element("input"); input.type = "text"; input.maxLength = 32; input.autocomplete = "off"; input.spellcheck = false; input.placeholder = "@csatornanev vagy 123456"; label.append(input);
+    const search = element("button", "action", "Célcsatorna ellenőrzése"); search.type = "button";
+    const status = element("p", "card-help", "Keresd meg a pontos csatornát. Számjegyekből álló felhasználónévhez használd a @ előtagot."); status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
+    const profile = element("div", "extra-twitch-results"); panel.append(label, search, status, profile); parent.append(panel);
+    let revision = 0, checking = false, disabled = false, verified = null;
+    const query = () => {
+      const value = input.value.trim();
+      if (/^\d{1,32}$/u.test(value)) return {kind:"users-by-id", value};
+      const login = value.replace(/^@/u, "");
+      return /^[A-Za-z0-9_]{1,25}$/u.test(login) ? {kind:"users", value:login.toLowerCase()} : null;
+    };
+    const signature = selected => selected ? selected.kind + ":" + selected.value : "";
+    const sync = () => { input.disabled = disabled; search.disabled = disabled || checking || !query(); };
+    const isCurrent = (generation, key) => panel.isConnected && generation === revision && key === signature(query());
+    function clear() {
+      revision++; checking = false; verified = null; profile.replaceChildren();
+      status.textContent = "A megadott pontos csatornát először ellenőrizd."; sync(); onChange();
+    }
+    async function lookup() {
+      const selected = query(); if (!selected || disabled || checking) return;
+      const generation = ++revision, key = signature(selected); checking = true; verified = null; profile.replaceChildren();
+      status.textContent = "Twitch-profil ellenőrzése…"; sync(); onChange();
+      try {
+        const data = await extraApi("discovery", selected.kind, selected.value);
+        if (!isCurrent(generation, key)) return;
+        if (!Array.isArray(data?.items) || data.items.length > 1 || data.nextCursor != null) throw new Error("TWITCH_EXTRA_INVALID_RESPONSE");
+        const user = data.items[0];
+        if (!user) { status.textContent = "Nincs ilyen pontos Twitch-fiók."; return; }
+        if (!/^\d{1,32}$/u.test(user.id) || typeof user.id !== "string" || typeof user.login !== "string" || !/^[A-Za-z0-9_]{1,25}$/u.test(user.login) || typeof user.name !== "string" || !user.name.trim() || user.name.length > 100 || (selected.kind === "users-by-id" ? selected.value !== user.id : selected.value !== user.login.toLowerCase())) throw new Error("TWITCH_EXTRA_INVALID_RESPONSE");
+        if (user.id === sourceId) { status.textContent = "A saját csatornádat nem választhatod célcsatornának."; return; }
+        profile.append(element("strong", "", user.name), element("p", "card-help", "@" + user.login + " · Twitch ID: " + user.id));
+        if (typeof user.imageUrl === "string") extraValue(profile, user.imageUrl, "imageUrl");
+        const link = element("a", "action", "Célcsatorna megnyitása Twitchen"); link.href = "https://www.twitch.tv/" + user.login.toLowerCase(); link.target = "_blank"; link.rel = "noopener noreferrer"; profile.append(link);
+        const live = element("p", "card-help", "Élő adás ellenőrzése…"); profile.append(live);
+        try {
+          const stream = await extraApi("discovery", "streams-by-id", user.id);
+          if (!isCurrent(generation, key)) return;
+          if (!Array.isArray(stream?.items) || stream.items.length > 1 || stream.nextCursor != null) throw new Error("invalid");
+          const row = stream.items[0];
+          if (!row) live.textContent = "Nincs jelenleg elérhető nyilvános élő adás. Ez nem igazolja, hogy a csatorna offline.";
+          else {
+            if (row.userId !== user.id || !Number.isSafeInteger(row.viewerCount) || row.viewerCount < 0 || typeof row.title !== "string" || typeof row.gameName !== "string") throw new Error("invalid");
+            live.textContent = "ÉLŐ · " + row.viewerCount.toLocaleString("hu-HU") + " néző az ellenőrzéskor" + (row.gameName ? " · " + row.gameName : "") + (row.title ? " · " + row.title : "");
+          }
+        } catch { if (!isCurrent(generation, key)) return; live.textContent = "Az élő adás állapota most nem ellenőrizhető; a profil azonosítása sikerült."; }
+        if (!isCurrent(generation, key)) return;
+        verified = {id:user.id, login:user.login, key}; status.textContent = "A pontos célcsatorna ellenőrizve. A végrehajtáshoz külön megerősítés kell.";
+      } catch (cause) { if (isCurrent(generation,key)) status.textContent = extraError(cause); }
+      finally { if (isCurrent(generation,key)) { checking = false; sync(); onChange(); } }
+    }
+    input.addEventListener("input", clear); search.addEventListener("click", () => void lookup());
+    input.addEventListener("keydown", event => { if (event.key === "Enter") { event.preventDefault(); void lookup(); } }); sync();
+    return {input, setDisabled(value) { disabled = value; sync(); }, selected() { return !checking && verified && verified.key === signature(query()) ? verified : null; }, consume() { verified = null; status.textContent = "Új művelethez ellenőrizd ismét a célcsatornát."; sync(); }};
+  }
+  function extraWriteSection(card, className, title, route, choices, granted, source) {
     const section = element("section", className + " twitch-extra-tools"); section.append(element("h3", "", title));
     const form = element("form", "extra-twitch-form"); const selectLabel = element("label", "", "Művelet"); const select = element("select"); select.setAttribute("aria-label", title + " – választás"); selectLabel.append(select);
     for (const choice of choices) { const option = element("option", "", choice.label); option.value = choice.action; select.append(option); }
     const fields = element("div", "extra-twitch-inputs"); const submit = element("button", "action primary", "Végrehajtás"); submit.type = "submit";
     const state = element("p", "card-help", "Válassz műveletet."); state.setAttribute("role", "status"); state.setAttribute("aria-live", "polite"); const output = element("div", "extra-twitch-results");
-    form.append(selectLabel, fields, submit); section.append(form,state,output); card.append(section);
+    const permissions = element("a", "action", "A szükséges Twitch-jogosultság engedélyezése"); permissions.hidden = true;
+    form.append(selectLabel, fields, submit, permissions); section.append(form,state,output); card.append(section);
     let pending = false, uncertain = false; let controls = [];
     const current = () => choices.find(item => item.action === select.value);
     const allowed = () => !current().scope || (Array.isArray(current().scope) ? current().scope.some(scope=>granted.includes(scope)) : granted.includes(current().scope));
-    function sync() { select.disabled = pending || uncertain; submit.disabled = pending || uncertain || !allowed(); for (const [, input] of controls) input.disabled = pending || uncertain || !allowed(); if (!allowed()) state.textContent = `Szükséges jogosultság: ${current().scope}. Engedélyezd újra a Twitch-kapcsolatot.`; }
+    const sourceBound = () => ["shoutout", "start-raid", "cancel-raid"].includes(current().action);
+    const sourceKnown = () => typeof source?.id === "string" && /^\d{1,32}$/u.test(source.id);
+    const targetControl = () => controls.find(([field]) => field.channelTarget)?.[2];
+    function sync() { const unavailable = pending || uncertain || !allowed() || (sourceBound() && !sourceKnown()); select.disabled = pending || uncertain; submit.disabled = unavailable || Boolean(targetControl() && !targetControl().selected()); for (const [, input, picker] of controls) { if (picker) picker.setDisabled(unavailable); else input.disabled = unavailable; } permissions.hidden = !sourceBound() || allowed(); if (!permissions.hidden) permissions.href = "/admin/integrations?provider=twitch&permission="+(current().action==="shoutout"?"chat":"stream")+"#twitch-permission-title"; if (!allowed()) state.textContent = `Szükséges jogosultság: ${current().scope}. Engedélyezd újra a Twitch-kapcsolatot.`; else if (sourceBound() && !sourceKnown()) state.textContent = "A kapcsolt Twitch-fiók azonosítója nem érhető el. Töltsd újra az oldalt."; }
     function renderFields() {
       fields.replaceChildren(); controls = [];
-      for (const field of current().fields || []) { const label = element("label", "", field.label); let input;
+      for (const field of current().fields || []) { if (field.channelTarget) { const picker = renderTwitchChannelTarget(fields, source?.id, sync); controls.push([field,picker.input,picker]); continue; } const label = element("label", "", field.label); let input;
         if (field.options) { input = element("select"); for (const [key,labelText] of field.options) { const opt = element("option", "", labelText); opt.value = key; input.append(opt); } }
         else if (field.multiline) { input = element("textarea"); input.rows = 3; input.maxLength = field.maxLength || 500; }
         else { input = element("input"); input.type = field.number ? "number" : "text"; if (field.number) { input.min = field.min; input.max = field.max; input.step = 1; } else input.maxLength = field.maxLength || 128; }
@@ -1326,16 +1391,23 @@
     }
     select.addEventListener("change",renderFields);
     form.addEventListener("submit", async event => {
-      event.preventDefault(); if (pending || uncertain || !allowed()) return;
+      event.preventDefault(); if (pending || uncertain || !allowed() || (sourceBound() && !sourceKnown())) return;
       const choice = current(); let payload = {action:choice.action};
-      for (const [field,input] of controls) { if (field.optional && !field.includeEmpty && !input.value) continue; payload[field.key] = field.number ? Number(input.value) : field.boolean ? input.value === "true" : input.value; }
+      const picker = targetControl(), target = picker?.selected(); if (picker && !target) return;
+      for (const [field,input] of controls) { if (field.channelTarget) { payload[field.key] = target.id; continue; } if (field.optional && !field.includeEmpty && !input.value) continue; payload[field.key] = field.number ? Number(input.value) : field.boolean ? input.value === "true" : input.value; }
       if (choice.transform) payload = choice.transform(payload);
+      if (sourceBound()) payload.expectedBroadcasterId = source.id;
       if (payload.regenerateBrowserSources && !window.confirm("Az OBS böngészőforrások régi kulcsai érvénytelenné válnak. Biztosan újragenerálod őket?")) return;
-      if (!choice.simulate) { if (!window.confirm(`${choice.label}: biztosan végrehajtod a kapcsolt Twitch-fiókon?`)) return; payload.confirmed = true; }
+      if (!choice.simulate) { const account = sourceBound() ? `a kapcsolt Twitch-fiókon (Twitch ID: ${source.id})` : "a kapcsolt Twitch-fiókon"; if (!window.confirm(target ? `${choice.label}: @${target.login} (Twitch ID: ${target.id}) – biztosan végrehajtod ${account}?` : `${choice.label}: biztosan végrehajtod ${account}?`)) return; payload.confirmed = true; }
       pending = true; sync(); state.textContent = "Twitch-művelet folyamatban…"; output.replaceChildren();
       try { const data = await api(`/api/integrations/twitch/${route}`, {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+        if (sourceBound() && (data?.ok !== true || (choice.action === "start-raid" && data.status !== "pending") || (choice.action === "cancel-raid" && data.status !== "canceled"))) throw new Error("TWITCH_EXTRA_RESULT_UNCONFIRMED");
         extraValue(output,data); state.textContent = choice.simulate ? "AutoMod-próba kész; a szöveget nem küldtük el a chatbe." : choice.action === "whisper" ? "A Twitch elfogadta a kérést; a privát üzenet kézbesítése nem igazolt." : "A Twitch visszaigazolta a műveletet. Frissítsd a kapcsolódó listát.";
-      } catch (cause) { uncertain = !choice.simulate && (!cause?.message?.startsWith("TWITCH_EXTRA_") || ["TWITCH_EXTRA_RESULT_UNCONFIRMED","TWITCH_EXTRA_INVALID_RESPONSE","TWITCH_EXTRA_UNAVAILABLE","TWITCH_EXTRA_TIMEOUT"].includes(cause.message)); state.textContent = uncertain ? "Bizonytalan eredmény. Ne ismételd meg a műveletet; ellenőrizd Twitchen, majd töltsd újra ezt az oldalt." : extraError(cause); }
+        if (choice.action === "start-raid") { state.textContent = `A Twitch elfogadta a raid indítási kérését @${target.login} felé. A raid még függőben van: a Twitch-chatben indítható azonnal, vagy a 90 másodperces visszaszámlálás végén. A nézők átirányítása még nem igazolt.`; const cancel=element("button","action","Függő raid megszakításának előkészítése"); cancel.type="button"; cancel.onclick=()=>{if(pending||uncertain)return; select.value="cancel-raid"; renderFields(); submit.focus();}; output.append(cancel); }
+        if (choice.action === "cancel-raid") state.textContent = "A Twitch visszaigazolta a függő raid megszakítását.";
+        if (choice.action === "shoutout") state.textContent = `A Twitch visszaigazolta a shoutoutot @${target.login} felé. Új shoutout előtt tartsd be a Twitch várakozási idejét.`;
+        if (picker) picker.consume();
+      } catch (cause) { const stale = cause?.message === "TWITCH_EXTRA_CONNECTION_CHANGED"; uncertain = !choice.simulate && (stale || (!cause?.message?.startsWith("TWITCH_EXTRA_") || ["TWITCH_EXTRA_RESULT_UNCONFIRMED","TWITCH_EXTRA_INVALID_RESPONSE","TWITCH_EXTRA_UNAVAILABLE","TWITCH_EXTRA_TIMEOUT"].includes(cause.message))); state.textContent = uncertain && !stale ? "Bizonytalan eredmény. Ne ismételd meg a műveletet; ellenőrizd Twitchen, majd töltsd újra ezt az oldalt." : extraError(cause); }
       finally { pending = false; sync(); }
     }); renderFields();
   }
@@ -1511,14 +1583,14 @@
     if (!granted.includes(choices.followers.scope) && granted.includes(choices.subscribers.scope)) kind.value = "subscribers";
     sync();
   }
-  function renderTwitchExtraTools(card, granted) {
+  function renderTwitchExtraTools(card, granted, source) {
     renderTwitchContentLibrary(card, granted);
     renderTwitchAudience(card, granted);
     renderTwitchDeveloperAnalytics(card, granted);
     const readablePins = ["moderator:read:chat_messages","moderator:manage:chat_messages"];
     const message = {key:"messageId",label:"Twitch üzenetazonosító"};
     const duration = {key:"durationSeconds",label:"Rögzítés időtartama (mp; üres = adás végéig)",number:true,min:30,max:1800,optional:true};
-    const target = {key:"targetBroadcasterId",label:"Célcsatorna Twitch ID-ja",maxLength:32}; const user = {key:"userId",label:"Twitch felhasználó ID-ja",maxLength:32};
+    const target = {key:"targetBroadcasterId",channelTarget:true}; const user = {key:"userId",label:"Twitch felhasználó ID-ja",maxLength:32};
     extraReadSection(card,"twitch-chat-extra-read","Rögzített üzenet és Shared Chat", "chat-actions",[
       {kind:"pinned",label:"Aktuális kiemelt üzenet",scopes:readablePins},{kind:"shared-session",label:"Shared Chat munkamenet"}
     ],granted);
@@ -1526,8 +1598,8 @@
       {action:"pin",label:"Üzenet rögzítése",scope:readablePins[1],fields:[message,duration]}, {action:"update-pin",label:"Rögzítés idejének módosítása",scope:readablePins[1],fields:[message,duration]},
       {action:"unpin",label:"Rögzítés feloldása",scope:readablePins[1],fields:[message]}, {action:"delete-message",label:"Egy chatüzenet törlése",scope:readablePins[1],fields:[message]},
       {action:"clear-chat",label:"TELJES CHAT ÜRÍTÉSE",scope:readablePins[1],note:"Az összes törölhető chatüzenetet eltávolítja. A megerősítéshez írd be: CHAT TÖRLÉSE",fields:[{key:"confirmation",label:"Írd be pontosan: CHAT TÖRLÉSE",maxLength:20}]},
-      {action:"shoutout",label:"Shoutout küldése",scope:"moderator:manage:shoutouts",fields:[target]}
-    ],granted);
+      {action:"shoutout",label:"Shoutout küldése",scope:"moderator:manage:shoutouts",note:"A saját csatornának élőben kell lennie. A Twitch 2 percenként, ugyanannak a célcsatornának 60 percenként enged új shoutoutot.",fields:[target]}
+    ],granted,source);
     extraReadSection(card,"twitch-moderation-extra-read","Moderált csatornák", "moderation-extra",[{kind:"moderated-channels",label:"Moderált csatornák",scopes:["user:read:moderated_channels"]}],granted);
     extraWriteSection(card,"twitch-moderation-extra-write","AutoMod-próba és gyanús felhasználók", "moderation-extra",[
       {action:"check-automod",label:"AutoMod szöveg kipróbálása",scope:"moderation:read",simulate:true,note:"Csak szimuláció: a szöveg nem jelenik meg a chatben.",fields:[{key:"message",label:"Próbaszöveg",multiline:true,maxLength:500}]},
@@ -1557,8 +1629,8 @@
       {action:"chat-color",label:"Saját chatszín módosítása",scope:"user:manage:chat_color",fields:[{key:"color",label:"Twitch színnév vagy #RRGGBB",maxLength:32}]},
       {action:"update-description",label:"Saját profil leírása",scope:"user:edit",fields:[{key:"description",label:"Új leírás (üres = törlés)",maxLength:300,optional:true,includeEmpty:true}]},
       {action:"delete-video",label:"Saját VOD törlése (végleges)",scope:"channel:manage:videos",fields:[{key:"videoId",label:"Saját VOD azonosítója",maxLength:32}]},
-      {action:"start-raid",label:"Raid indítása",scope:"channel:manage:raids",fields:[target]},{action:"cancel-raid",label:"Függő raid megszakítása",scope:"channel:manage:raids"}
-    ],granted);
+      {action:"start-raid",label:"Raid indítása",scope:"channel:manage:raids",note:"A célcsatorna nyilvános élő állapota csak tájékoztató jellegű; a Twitch ellenőrzi, fogadhat-e raidet. A kérés a Twitch felületén elindítja a 90 másodperces visszaszámlálást.",fields:[target]},{action:"cancel-raid",label:"Függő raid megszakítása",scope:"channel:manage:raids",note:"Csak a még függőben lévő Twitch-raidet szakítja meg; a már lezajlott raidet nem vonja vissza."}
+    ],granted,source);
     const policyScope = ["channel:manage:broadcast","user:edit:broadcast"];
     const bool = (key,label,optional=false) => ({key,label,boolean:true,optional,options:[...(optional?[["","Változatlan"]]:[]),["true","Igen"],["false","Nem"]]});
     const number = (key,label,min,max,optional=false) => ({key,label,number:true,min,max,optional});

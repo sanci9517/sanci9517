@@ -1,0 +1,114 @@
+/** Managed timer dispatch. The durable managed timer claim must precede all
+ * provider reads/writes; this scheduler never creates or uses a private bot
+ * row. A claimed occurrence is not retried, even when dispatch is uncertain.
+ */
+import type { Env } from "../types/env.ts";
+import { getCanonicalSiteContext } from "./site-context.ts";
+import { decideChatbotTimerRun, resolveChatbotTimerMessage } from "./chatbot-timers.ts";
+import { managedTimerFeatureReady, managedTimerSupported } from "./twitch-managed-bot-timer-capability.ts";
+import { managedRegistrationAvailability } from "./twitch-managed-bot-registration-service.ts";
+import { isManagedRegistrationVerified } from "./twitch-managed-bot-registration.ts";
+import { readManagedRegistrationPreflight } from "./twitch-managed-bot-registration-preflight.ts";
+import { getTwitchBotAppToken, readTwitchBotChatSubscription } from "./twitch-chatbot-oauth.ts";
+import { sendTwitchChatbotMessage } from "./twitch-chatbot-sender.ts";
+import {
+  readDueManagedTimers, reserveManagedTimerRun, confirmManagedTimerSendCurrent, finalizeManagedTimerSend,
+  type ManagedDueTimer,
+} from "./twitch-managed-bot-timer-store.ts";
+
+const MAX_BATCH = 3;
+const MAX_RUN_MS = 20_000;
+const SITE = /^[A-Za-z0-9_-]{1,128}$/u;
+const clock = (value: number): boolean => Number.isSafeInteger(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER - 86_400_000;
+const enabled = (env: Env): boolean => managedTimerFeatureReady(env) && managedRegistrationAvailability(env) === "ready";
+type Outcome = "sent" | "skipped" | "failed";
+type SendStatus = "sent" | "dropped" | "rejected" | "rate_limited" | "uncertain" | "cancelled";
+export type ManagedTimerRunSummary = Readonly<{ considered: number; sent: number; skipped: number; failed: number; remaining: boolean }>;
+
+async function processTimer(env: Env, siteId: string, row: ManagedDueTimer, actualNow: () => number, deadline: number): Promise<Outcome> {
+  const registration = row.activation.registration;
+  const fresh = () => enabled(env) && actualNow() < deadline && !!env.TWITCH_CLIENT_ID &&
+    registration.siteId === siteId && registration.clientId === env.TWITCH_CLIENT_ID &&
+    registration.botUserId === env.TWITCH_MANAGED_BOT_USER_ID && registration.callback === env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL;
+  if (!fresh() || registration.state !== "verified" || !registration.subscriptionId || !managedTimerSupported(row.timer)) return "skipped";
+  // Use one random sample throughout (including post-authorization recheck).
+  const random = Math.random();
+  const claim = await reserveManagedTimerRun(env, row, actualNow(), random);
+  if (!claim.claimed || !claim.reservation) return "skipped";
+  const reservation = claim.reservation;
+  let status: SendStatus = "cancelled";
+  try {
+    const ready = () => fresh() && actualNow() < reservation.leaseUntilMs;
+    if (!ready() || !claim.message) return "skipped";
+    // The store consumes both misses and legitimate claims, but a successful
+    // claim alone isn't permission to send after time/quiet hours/rotation drift.
+    const currentMessage = () => {
+      const decision = decideChatbotTimerRun(row.timer, {
+        now: actualNow(), activeRevision: row.activation.draftRevision, killSwitch: false,
+        channelId: registration.channelUserId, liveState: "unknown", lastProcessedScheduledAt: row.lastProcessedAt,
+        lastSuccessAt: row.lastSuccessAt, remainingMessages: 1, rotationState: row.rotationState, random,
+      });
+      if (decision.decision !== "run" || decision.occurrence.scheduledAt !== reservation.scheduledAt || decision.occurrence.occurrenceKey !== reservation.occurrenceKey || decision.message.kind !== "text") return null;
+      const resolved = resolveChatbotTimerMessage(row.timer, decision.message, row.activation.config);
+      return resolved.ok && resolved.commandId === null && resolved.globalCooldownSeconds === 0 && resolved.message === claim.message ? resolved.message : null;
+    };
+    if (!currentMessage()) return "skipped";
+    // Give preflight and the final POST the same monotonic scheduler deadline.
+    // The shared OAuth helpers have their own bounded request timeouts; if one
+    // finishes too late the checks below prevent any subsequent chat effect.
+    const boundedFetch: typeof fetch = (input, init) => {
+      const remaining = Math.min(deadline, reservation.leaseUntilMs) - actualNow();
+      if (!ready() || remaining <= 0) throw new Error("MANAGED_TIMER_DEADLINE");
+      const hardLimit = AbortSignal.timeout(Math.max(1, remaining));
+      return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, hardLimit]) : hardLimit });
+    };
+    const proof = await readManagedRegistrationPreflight(env, siteId, boundedFetch, actualNow());
+    if (!proof.ok || !ready() || !isManagedRegistrationVerified(registration, proof.snapshot, proof.grant, actualNow())) return "skipped";
+    const appToken = await getTwitchBotAppToken(env);
+    if (!ready()) return "skipped";
+    const provider = await readTwitchBotChatSubscription({ env, broadcasterId: registration.channelUserId, botUserId: registration.botUserId,
+      callback: registration.callback, subscriptionId: registration.subscriptionId });
+    if (provider?.status !== "enabled" || !ready() || !currentMessage()) return "skipped";
+    if (!isManagedRegistrationVerified(registration, proof.snapshot, proof.grant, actualNow()) ||
+      !await confirmManagedTimerSendCurrent(env, row, reservation, actualNow()) || !ready() ||
+      !isManagedRegistrationVerified(registration, proof.snapshot, proof.grant, actualNow())) return "skipped";
+    const message = currentMessage();
+    if (!message || !ready()) return "skipped";
+    // One source-channel-only POST (sender sets for_source_only). Never replay
+    // uncertainty, never interpret timer text as an action/command/reply.
+    status = "uncertain";
+    const result = await sendTwitchChatbotMessage({ clientId: registration.clientId, accessToken: appToken,
+      broadcasterId: registration.channelUserId, botId: registration.botUserId, botScopes: proof.grant.botScopes,
+      broadcasterScopes: proof.grant.channelScopes, message }, boundedFetch);
+    status = result.status;
+    return status === "sent" ? "sent" : "failed";
+  } catch {
+    // Do not leak credentials, provider payloads or timer message text.
+    return status === "uncertain" ? "failed" : "skipped";
+  } finally {
+    try { await finalizeManagedTimerSend(env, row, reservation, status, actualNow()); }
+    catch { /* irreversible claim remains a dedup fence */ }
+  }
+}
+
+/** A bounded batch for one explicitly selected site, never a global scan.
+ * Disabled or missing migration gates must return before even a DB read.
+ */
+export async function runDueManagedChatbotTimers(env: Env, siteId: string, now = Date.now()): Promise<ManagedTimerRunSummary> {
+  const summary = { considered: 0, sent: 0, skipped: 0, failed: 0, remaining: false };
+  if (!enabled(env) || typeof siteId !== "string" || !SITE.test(siteId) || siteId !== getCanonicalSiteContext().siteId || !clock(now)) return summary;
+  const wallStart = Date.now(), monotonicStart = performance.now();
+  const actualNow = () => now + Math.max(0, Date.now() - wallStart, Math.floor(performance.now() - monotonicStart));
+  const deadline = now + MAX_RUN_MS;
+  try {
+    const due = await readDueManagedTimers(env, siteId, actualNow(), MAX_BATCH);
+    summary.remaining = due.length >= MAX_BATCH;
+    for (const row of due.slice(0, MAX_BATCH)) {
+      if (!enabled(env) || actualNow() >= deadline) { summary.remaining = true; break; }
+      summary.considered++;
+      try { summary[await processTimer(env, siteId, row, actualNow, deadline)]++; }
+      catch { summary.failed++; }
+    }
+  } catch { summary.failed++; }
+  return summary;
+}

@@ -71,9 +71,9 @@ expectedNames.push("0050_chatbot_chat_inbox.sql");expectedPaths.set("0050_chatbo
 expectedNames.push("0051_chatbot_provider_redemptions.sql");expectedPaths.set("0051_chatbot_provider_redemptions.sql","scripts/pending/0051_chatbot_provider_redemptions.sql");
 expectedNames.push("0052_twitch_automod_review.sql");expectedPaths.set("0052_twitch_automod_review.sql","scripts/pending/0052_twitch_automod_review.sql");
 expectedNames.push("0053_chatbot_provider_aggregates.sql");expectedPaths.set("0053_chatbot_provider_aggregates.sql","scripts/pending/0053_chatbot_provider_aggregates.sql");
-// 0054/0055/0056/0057/0058 are review-only. They must never be treated as applied, nor
+// 0054/0055/0056/0057/0058/0059 are review-only. They must never be treated as applied, nor
 // included in the automatic Wrangler migration directory. Keep exact hashes.
-const managedCandidateNames=["0054_twitch_managed_bot_registration.sql","0055_twitch_managed_bot_operator_grant.sql","0056_twitch_managed_bot_operator_oauth.sql","0057_twitch_managed_bot_registration_correlation.sql","0058_twitch_managed_chatbot_commands.sql"];
+const managedCandidateNames=["0054_twitch_managed_bot_registration.sql","0055_twitch_managed_bot_operator_grant.sql","0056_twitch_managed_bot_operator_oauth.sql","0057_twitch_managed_bot_registration_correlation.sql","0058_twitch_managed_chatbot_commands.sql","0059_twitch_managed_chatbot_timers.sql"];
 if(JSON.stringify(candidateManifest.map(e=>e.name))!==JSON.stringify(managedCandidateNames)||
     candidateManifest.some(e=>e.path!=="scripts/pending/"+e.name||
       !/^[0-9a-f]{64}$/.test(e.sha256)||

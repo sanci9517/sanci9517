@@ -219,3 +219,22 @@ test("activation supports verified local site context without live or private de
  const a=await activate(f);
  assert.equal(a.config.commands[0].template,"{{channel.name}} {{site.url}} {{schedule.next}}");
 });
+
+test("timer-compatible draft is gated and command activation never creates timer state",async t=>{
+ const f=await ready(t);
+ const timer={id:"welcome",revision:1,enabled:true,timezone:"Europe/Budapest",schedule:{kind:"interval",anchorAt:now,intervalSeconds:600},rotation:{mode:"sequential",items:[{id:"a",kind:"text",value:"Welcome!"}]}};
+ draft(f.sqlite,{...emptyDraft,commands:[command()],timers:[timer]});
+ assert.equal((await readManagedCommandActivationStatus(f.env,SITE,now+3000)).eligibilityCode,"unsupported_draft");
+ f.env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY="enabled";
+ assert.equal((await readManagedCommandActivationStatus(f.env,SITE,now+3000)).eligibilityCode,"unsupported_draft");
+ f.env.TWITCH_MANAGED_BOT_TIMER_RUNTIME_READY="enabled";
+ for(const changed of [{livePolicy:"live-only"},{gameIds:["33214"]},{activity:{windowSeconds:60,minMessages:1,minContributors:0}},{rotation:{mode:"sequential",items:[{id:"a",kind:"command",value:"hello"}]}},{rotation:{mode:"sequential",items:[{id:"a",kind:"text",value:"{{channel.name}}"}]}}]){
+   draft(f.sqlite,{...emptyDraft,commands:[command()],timers:[{...timer,...changed}]});
+   assert.equal((await readManagedCommandActivationStatus(f.env,SITE,now+3000)).eligibilityCode,"unsupported_draft");
+ }
+ draft(f.sqlite,{...emptyDraft,commands:[command()],timers:[timer]});
+ assert.equal((await readManagedCommandActivationStatus(f.env,SITE,now+3000)).canActivate,true);
+ await activate(f);
+ assert.ok(!f.sqlite.prepare("SELECT name FROM sqlite_master WHERE name='twitch_managed_chatbot_timer_activations'").get());
+ assert.equal(f.sqlite.prepare("SELECT active_revision FROM chatbot_configs").get().active_revision,7);
+});
