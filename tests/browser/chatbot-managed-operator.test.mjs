@@ -23,6 +23,7 @@ test("operator setup hidden for ordinary tenant, explicit confirmation before op
   await navigate();assert.equal(await page.locator("#managed-operator-panel").isVisible(),false);
   allowed=true;state="setup_staged";await navigate();await page.locator("#managed-operator-panel").waitFor({state:"visible"});
   assert.equal(await page.locator("#managed-operator-setup").isVisible(),true);
+  assert.equal(await page.locator("#managed-operator-setup .beginner-step").count(),3);
   assert.equal(await page.locator("#managed-operator-bot-id").textContent(),"1234567");
   assert.equal(await page.locator("#managed-operator-redirect").inputValue(),"https://creator.test/api/integrations/twitch/managed-bot/operator/callback");
   assert.equal(await page.locator("#managed-operator-connect").isVisible(),false);assert.equal(await page.locator("#managed-operator-confirm").isVisible(),false);

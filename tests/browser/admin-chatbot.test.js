@@ -24,7 +24,7 @@ test("chatbot workspace saves a draft and simulates separately, keeps activation
   return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:files[file]});
  });
  await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);
- assert.match(await page.locator("#bot-getting-started").innerText(),/még nem fut élesben/);assert.equal(await page.locator(".beginner-step").count(),4);
+ assert.match(await page.locator("#bot-getting-started").innerText(),/még nem fut élesben/);assert.equal(await page.locator("#bot-getting-started .beginner-step").count(),4);
  assert.ok(await page.locator("#activate").isDisabled());
  await page.locator("#bot-commands-tab").click();await page.locator("#add").click();await page.locator(".command-card input").first().fill("hello");await page.locator(".command-card input").first().blur();
  await page.locator("#save").click();await page.waitForFunction(()=>document.getElementById("status").textContent.includes("Piszkozat mentve: 1"));
@@ -134,7 +134,7 @@ test("beginner onboarding, safe migration preview and reusable command templates
   const file=path==="/admin/chatbot"?"admin-chatbot.html":path.slice(1);return files[file]?route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:files[file]}):route.fulfill({status:404,body:"not found"});
  });
  await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);
- assert.ok(await page.locator("#activate").isEnabled());assert.equal(await page.locator(".beginner-step[data-done=true]").count(),4);
+ assert.ok(await page.locator("#activate").isEnabled());assert.equal(await page.locator("#bot-getting-started .beginner-step[data-done=true]").count(),4);
  await page.locator("#bot-commands-tab").click();await page.getByRole("button",{name:"Köszönés !szia"}).click();
  assert.match(await page.locator("#draft-indicator").textContent(),/Nincs mentve/);assert.ok(await page.locator("#activate").isDisabled());
  await page.locator("#command-migration summary").first().click();await page.locator("#bot-import-file").setInputFiles({name:"nightbot.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify({status:200,commands:[{name:"!hello",message:"Hi $(user)",coolDown:10,userLevel:"everyone"},{name:"!szia",message:"duplicate",coolDown:10,userLevel:"everyone"},{name:"!bad",message:"$(eval 1+1)",coolDown:10,userLevel:"everyone"}]}))});await page.locator("#bot-import-preview").click();await page.waitForFunction(()=>document.querySelector("#bot-import-results").textContent.includes("1 átvehető"));
