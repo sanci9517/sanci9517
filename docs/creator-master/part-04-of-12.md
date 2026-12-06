@@ -164,7 +164,7 @@ A 24. fejezetben **396 egyedi funkció-ID** szerepel; a 49. fejezet **22 főmodu
 
 **Kritikus különbség:** mind a 396 ID specifikációja, roadmapja és megőrzése a kész *termékterv* része; a 396 ID teljes, különálló végrehajtási kártyájának előzetes, azonos mélységű kidolgozása **nem** teszi automatikusan biztonságosabbá az F0 indulását. A teljes 17 mezős kártya **kötelező az érintett munka aktiválásakor**, nem kell a F10/F11 jövőbeli API-ját úgy előre részletezni, mintha ma ismert lenne. A már meglévő EDT-vázlatok és mély kártyák bizonyítékai megőrzendők, nem törölhetők. A 63.39–63.50 régebbi számadatai és „következő lépései” az adott ellenőrzés történeti pillanatképét jelentik; a **jelenlegi** végrehajtási szabály a 0., 25.–26. és e 63.21 szakasz együttese.
 
-**Állapot:** A kapu IN PROGRESS / NOT PASS (elsősorban történeti forrás- és szemantikai audit); B kapu csak a konkrét aktív funkciónál, külön bizonyítható. F0 még nem aktív. A meglevő kód újraírása tilos igazolt hiány/hiba nélkül.
+**Állapot:** A tervteljességi A kapu IN PROGRESS / NOT PASS (történeti forrás- és szemantikai hiányok maradtak); B kapu a konkrét aktív funkciónál, külön bizonyítandó. Ez a globális kapu nem aktív cursor és nem blokkolja a 0.5.-ben kijelölt munkát. A meglévő kód újraírása tilos igazolt hiány/hiba nélkül.
 
 ### 63.22. Meglévő kód újrahasználati audit — első core szelet, 2026-10-14
 
@@ -869,13 +869,13 @@ A kanonikus terv legutóbbi GitHub-változatán végzett statikus szöveg-/azono
 | 24. fejezet ID-k → 63.38 fázis-mátrix | **396 / 396 lefedve** | Az ellenőrzés először két hiányt talált: WEB-019 és OPS-011; a 63.38 táblázat javítva lett, majd az ellenőrzés mind a 396 ID-t lefedettnek találta. |
 | Főfejezetek számozása | **64 főfejezet, duplikált szám nélkül** | A főfejezet-címek egyediek. |
 | 63. alfejezetek számozása az akkori ellenőrzéskor | **39 alfejezet, duplikált ID nélkül** | Ez történeti pillanatkép; az újabb 63.40+ szakaszok később kerültek hozzá. |
-| Aktív tervpont | **egy kanonikus azonosító** | A fő aktív pont minden irányadó helyen PLAN-CAPABILITY-COMPLETENESS-AND-CONSISTENCY; F0 nincs aktívként megjelölve. |
+| Aktív tervpont | **egy kanonikus azonosító** | Az akkori, 2026-10-14-i auditban PLAN-CAPABILITY-COMPLETENESS-AND-CONSISTENCY szerepelt; ez történeti állapot, a mai kurzort a dokumentum eleje és a 0.5. fejezet adja. |
 
 **Mit nem bizonyít ez az ellenőrzés:** nem igazolja a 396 funkció teljes szemantikai specifikációját, az egyes dependency-k technikai helyességét, a teljes történeti források egyeztetését, a valódi böngészős/Worker runtime viselkedést vagy bármelyik funkció PASS állapotát. A 63.38 csoportos fázis-hozzárendelést ad; a 25/26. fejezet szerinti, minden ID-ra kiterjedő kártya mezőszintű kitöltése továbbra sincs kész. A funkciókártyákban külön meg kell adni a pontos al-fázist, blokkoló függőségeket, permission/scope, API/schema, pozitív és negatív teszteket, rollbacket és bizonyítékot.
 
-**Aktuális aktív pont:** PLAN-CAPABILITY-COMPLETENESS-AND-CONSISTENCY.
+**Az auditkori aktív pont (2026-10-14):** PLAN-CAPABILITY-COMPLETENESS-AND-CONSISTENCY. Történeti bejegyzés; a jelenlegi kurzort a dokumentum eleje és a 0.5. fejezet határozza meg.
 
-**Állapot: IN PROGRESS / NOT PASS.** A 63.40 gépi lefedettségi auditja megállapította, hogy a 396/396 ID-s mátrix nem helyettesíti a 26.1 szerinti teljes funkciókártyát. Az EDT-001–044 első bővített kártyavázlatai a 63.41–63.46 fejezetben elkészültek; a 63.47 mezőminőségi audit szerint még nem teljesítik a 25. fejezet minden státuszmezőjét és a 26.1 minden külön mezőjét. Következő lépés: a 44 EDT-kártya teljes mezőnormalizálása, utána azonos eljárás a WEB ID-kkal. Ez dokumentációs munka, nem implementációindítás. A végső PASS csak a teljes történeti és szemantikai audit, a funkciókártya-kapu és a 63.1–63.3 feltételek bizonyítása után adható meg.
+**Az auditkori állapot: IN PROGRESS / NOT PASS (2026-10-14).** A 63.40 gépi lefedettségi auditja megállapította, hogy a 396/396 ID-s mátrix nem helyettesíti a 26.1 szerinti teljes funkciókártyát. Az EDT-001–044 kártyavázlatok minőségi hiányai és az akkori következő lépés történeti megállapítások, nem jelenlegi munkasor. Teljes kártya az érintett funkció aktiválásakor szükséges; mind a 396 előzetes normalizálása nem általános belépési feltétel. A globális PASS továbbra is csak bizonyíték alapján mondható ki.
 
 ### 63.40. Funkciókártya-mezők gépi lefedettségi auditja — 396 ID, 2026-10-14 (történeti pillanatkép)
 

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261206142231-7f875b78",
+  "task": "PLAN-CURSOR-CONFLICT-BRANCH-RECONCILIATION",
+  "trigger": "manual",
+  "started_at": "2026-12-06T14:22:31.112Z",
+  "finished_at": "2026-12-06T14:26:05.070Z",
+  "wall_seconds": 214,
+  "paused_seconds": 0,
+  "measured_seconds": 214,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Fetched and preserved the concurrent 49.7.A plan update; reconciled only the current cursor paragraph and revalidated.",
+  "evidence": [
+    "docs/evidence/plan-cursor-conflict-audit-2026-12-06.md"
+  ],
+  "checks": "canonical-plan,plan-contract,active-point,traceability,diff-check",
+  "started_revision": "1dac4ae25ef6cfb2c650f8822a7092319e7124c1",
+  "finished_revision": "1dac4ae25ef6cfb2c650f8822a7092319e7124c1",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

@@ -15,19 +15,19 @@
 
 **Tételes haladás:** 54.1 **8/8** sorhoz van explicit meglévő ID, modul és pozitív/negatív szerződéshatár; a teljes 54. fejezetből **8/156 első körben feltérképezett**, **148/156 még nem tételesen feldolgozott**. A fázis, az 5./63.20 domain tulajdonosok tételes ellenőrzése és a tényleges implementációs bizonyíték külön nyitott; ezért a 8 sor sem teljes, minden mezőre kiterjedő audit-PASS. Az 54.2–54.16 további feldolgozása ugyanebben a MASTER-ben történik.
 
-### 63.50.40. Kötelező frissállapot-feloldás és beszélgetések közötti folytatási protokoll (2026-10-14)
+### 63.50.40. Kötelező frissállapot-feloldás és beszélgetések közötti folytatási protokoll — történeti snapshot (2026-10-14; a jelenlegi kurzorra nem irányadó)
 
 **Egyetlen kanonikus munkaforrás:** a `sanci9517/sanci9517` repository `v2/foundation` ágán a `docs/SANCI9517-CREATOR-PLATFORM-PLAN.md`. Régi MASTER, csevegés, memória, archivált checkpoint, korábbi commit és munkaközi összefoglaló **nem írhatja felül** az aktuális ág HEAD-jén található dokumentumot.
 
 **Minden új beszélgetés és minden új írás előtt kötelező:**
 1. Lekérni a `v2/foundation` ág aktuális HEAD commitját, majd a kanonikus fájlt **kifejezetten ezen az ágon**; nem elegendő a korábbi beszélgetésből ismert SHA, fájlnév vagy állapot.
-2. Kiolvasni a dokumentum elején az **aktív tervpontazonosítót és státuszt**, valamint a legutolsó, legmagasabb sorszámú **63.50.x** végrehajtási bejegyzést és a 63.54 történeti nyitott kapukat. A legutóbbi bejegyzés nem helyettesíti a fejlécet: eltérés esetén **STOP / CONSISTENCY CONFLICT**, nem visszaugrás.
+2. Kiolvasni a dokumentum elején az **aktuális aktív tervpontazonosítót és státuszt**. Ez a 2026-10-14-i snapshot történetileg a 63.50.x/63.54 bejegyzéseket is vizsgáltatta; ezek ma már történeti bizonyítékok, nem kurzorforrások. Eltéréskor a friss fejlécet és a 0.5. fejezetet kell összehangolni, nem visszaugrani.
 3. Ellenőrizni, hogy a tervezett új munka **nincs-e már végrehajtva** a HEAD-ben; csak ténylegesen hiányzó részre dolgozni. A korábbi bejegyzés tévesen „következő”-nek nevezett pontja nem élvez elsőbbséget a frissebb bizonyítékkal szemben.
 4. Íráskor a teljes fájl aktuális blob SHA-ját használni, ütközés esetén frissen olvasni és újraegyeztetni; **tilos régi fájlverzióval felülírni a későbbi módosításokat**.
 5. Minden sikeres audit-commit után a fejléc folytatási állapotát és a legutolsó bejegyzést egyeztetni; a következő munka **egyértelmű azonosítóval**, a még nyitott részhalmazzal és a PASS/NOT PASS határral legyen megadva. A commit SHA csak a GitHub által visszaadott tényleges eredmény alapján közölhető.
 6. Nem létező vagy nem visszanyert történeti forrást nem lehet rekonstruáltnak nevezni; a 396 ID, 22 modul, 156 review és 271 történeti H-ID számlálása nem runtime teszt. A fejlesztési fagyasztás az aktív kapu PASS-áig változatlan.
 
-**Jelenlegi folytatási kurzor:** `PLAN-CAPABILITY-COMPLETENESS-AND-CONSISTENCY / 63.50.75 ARCHIVE SOURCE FIELD EXTRACTION / NEXT ITEM GAP CLASSIFICATION`. A 54.1–54.4 további domain/fázis/bizonyíték-kiegészítése külön nyitott; 54.7–54.16 következik, nem a már lezárt 63.50.38 újraírása. **Globális kapu: IN PROGRESS / NOT PASS.**
+**A 2026-10-14-i folytatási kurzor történeti snapshot:** `PLAN-CAPABILITY-COMPLETENESS-AND-CONSISTENCY / 63.50.75`; nem ez a jelenlegi feladat. A globális tervteljességi kapu IN PROGRESS / NOT PASS; az aktuális cursor kizárólag a friss fejléc és a 0.5. pont szerint olvasandó.
 
 ### 63.50.41. 54.2 Saját weboldal és Visual Editor: 15 checklist-tétel első körös routingja (2026-10-14)
 
@@ -116,13 +116,13 @@
 
 **Státusz:** 11/11 első körös routing, nem domain/fázis/evidence vagy runtime PASS; a megjelölt GAP CANDIDATE nem automatikusan új ID.
 
-### 63.50.46. Forráskód-audit: ellenőrzött prioritás és végrehajtási zárolás (2026-10-14)
+### 63.50.46. Forráskód-audit: ellenőrzött prioritás és végrehajtási zárolás — történeti megállapítások (2026-10-14)
 
-**Miért ez a következő döntési kapu:** a 63.50.20–63.50.33 már valódi forráskód-auditot tartalmaz; a 63.50.39–63.50.45 később hozzáadott 56 checklist-routing sora nem bizonyít kódjavítást és nem írhatja felül a korábban azonosított HIGH publikálási kockázatot. Ez a bejegyzés **nem új auditkezdés**, hanem az eddigi eredmények összeolvasása az aktuális HEAD-del.
+**Az audit akkori indoka (2026-10-14):** a 63.50.20–63.50.33 forráskód-megállapításait vetette össze az akkori HEAD-del. Az itt jelzett kockázat megőrzendő bizonyíték, de a régi bejegyzés nem jelölheti ki a jelenlegi kurzort; egy későbbi javítás vagy nyitott állapot csak friss forrásbizonyítékkal állítható.
 
 **Frissen újraolvasott, tényleges források a `v2/foundation` ágon:** `src/routes/admin/pages.ts`, `src/routes/admin/editor.ts`, `migrations/0005_canonical_page_storage.sql`.
 
-1. A `0005` migráció kifejezetten az **utolsó explicit publikált snapshotként** definiálja a `pages.published_content_json` mezőt. Az Editor POST csak `body.publish===true` mellett hívja a `validatePublishDocument` függvényt és módosítja a published snapshotot; a PUT rollback draft-only. **Szerződés: EXPLICIT PUBLISH.**
+1. A `0005` migráció az akkori audit szerint az **utolsó explicit publikált snapshotként** definiálta a `pages.published_content_json` mezőt. Az Editor POST csak `body.publish===true` mellett hívja a `validatePublishDocument` függvényt és módosítja a published snapshotot; a PUT rollback draft-only. **Szerződés: EXPLICIT PUBLISH.**
 2. Az Admin Pages PATCH `contentChanged && existing.is_published` ágában viszont `UPDATE pages SET published_content_json=?,published_revision_id=?` fut a frissen módosított `contentJson` értékkel, **explicit publish és `validatePublishDocument` nélkül**. A PATCH egyszerre írja a közös `title/slug/description` oszlopokat is. **A forráskódbeli szerződésütközés az aktuális HEAD-ben továbbra is fennáll.**
 3. A PATCH válasz `serialize(...)` része `published_revision_id` értékét szintén az új revízióra állítja publikált oldal esetén, így a kliens számára is publikálásként látszhat a metaadat-művelet. Az Editor explicit publish API-val azonos szemantika **nem bizonyított**.
 4. A jelenlegi publikus URL-feloldás a közös `pages.slug` mezőt használja (lásd 63.50.22–63.50.33). A teljes megoldás ezért nem lehet kizárólag a fenti egy SQL-sor törlése: azzal a draft/published **metaadat és URL** még mindig összekeveredhetne. A meglévő `pages` / `editor_revisions` ownership és revision history megtartandó.
@@ -133,7 +133,7 @@
 - **C — a tervkapu PASS és felhasználói funkció-review után:** minimális, tesztekkel védett kódjavítás; published v1 → draft v2 → PATCH metadata → public v1; explicit publish → v2; slug redirect és valódi HTTP 404; preview noindex; rollback draft-only; role/site/revision negatív tesztek. Remote D1 módosítás előtt read-only leltár és backup.
 - **D — a kódjavítás után:** célzott typecheck/test/CI/böngésző/production evidence külön naplózva. **Ezeket ebben a körben nem futtattuk**, ezért nincs runtime PASS.
 
-**Aktuális tényállás:** `PUBLICATION CONTRACT CONFLICT / SOURCE CONFIRMED / NOT FIXED`; `54.1–54.6 FIRST-PASS ROUTING 56/156`; `HISTORICAL SEMANTICS OPEN`; `PLAN-CAPABILITY-COMPLETENESS-AND-CONSISTENCY IN PROGRESS / NOT PASS`. Következő dokumentációs auditpont: **54.7#1–#12**, majd 54.8–54.16; a publikálási konfliktus **HIGH blokkoló**, nem archiválható és nem tekinthető javítottnak a routing előrehaladásával.
+**Auditkori tényállás (2026-10-14, történeti):** `PUBLICATION CONTRACT CONFLICT / SOURCE CONFIRMED / NOT FIXED`; `54.1–54.6 FIRST-PASS ROUTING 56/156`; `HISTORICAL SEMANTICS OPEN`; a tervkapu `IN PROGRESS / NOT PASS`. Az akkori javasolt következő dokumentációs auditpont **54.7#1–#12**, majd 54.8–54.16 volt. Ez nem mai munkasor; a publikálási konfliktus státusza csak friss kódellenőrzéssel frissíthető.
 
 ### 63.50.47. 54.7 checklist-szintű első routing (2026-10-14)
 

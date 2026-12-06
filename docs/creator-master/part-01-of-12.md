@@ -1,7 +1,7 @@
 # SANCI9517 — CREATOR PLATFORM: TERMÉK-, ARCHITEKTÚRA- ÉS FEJLESZTÉSI MASTER-TERV
 
 **Tervazonosító:** S9517-CREATOR-PLATFORM-MASTER  
-**Verzió:** 4.4.0 — végrehajtási rend és aktív kurzor összehangolva
+**Verzió:** 4.4.1 — történeti aktívpont-ütközések feloldva
 **Dátum:** 2026-12-06
 **Állapot:** KANONIKUS TERMÉK- ÉS FEJLESZTÉSI MASTER — az aktív scope `77.44 / WEB-011`, következő blokkja `77.44.7.D`; D-06, a teljes D és a Visual Editor OPEN / NOT CERTIFIED. F0.2/F0.3 korábbi PASS-jai történetiek, nem a jelenlegi kurzor. A terv teljessége nem bizonyít implementációs vagy felhasználói elfogadást.
 **Aktív tervpontazonosító:** `77.44 / WEB-011`
@@ -56,7 +56,7 @@ Ezek az alapelvek a teljes projektre, minden fázisra, modulra, integrációra �
 
 ### 0.4. Kötelező munkamenet minden fejlesztési feladatnál
 
-1. **Egyetlen kurzor:** a kanonikus terv `AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT` szakasza az egyetlen aktív végrehajtási forrás. Minden megkezdett blokk előtt ellenőrizni kell a GitHub `v2/foundation` pontos fejét, a munkafát, az aktuális kurzort és a közvetlen függőségeket. A tervrészek fejlécét ezzel szinkronban kell tartani; történeti bejegyzés, CI-eredmény vagy egy korábbi beszélgetés nem írhatja át a kurzort.
+1. **Egyetlen kurzor:** a kanonikus terv `AKTUÁLIS VÉGREHAJTÁSI ÁLLAPOT` szakasza és a 0.5. fejezet egyetlen aktív végrehajtási forrás. Minden megkezdett blokk előtt ellenőrizni kell a GitHub `v2/foundation` pontos fejét, a munkafát, az aktuális kurzort és a közvetlen függőségeket. A dátumozott állapotok, auditok és „következő lépés” bejegyzések a rögzítésük időpontjának történeti pillanatképei; nem nyitnak új work queue-t, nem írják felül a kurzort. Eltérés esetén a friss aktuális állapotot és a 0.5. fejezetet kell összhangba hozni, nem régi feladatot újraindítani.
 2. **Egy munkacsomag, egy adatgazda:** a felhasználói eredményt, a meglévő stabil feature ID-t, a tulajdonosmodult, a fogyasztófelületeket, a függőségeket és a pozitív/negatív acceptance-feltételeket egy helyen kell kijelölni. A részletes bizonyíték külön `docs/evidence/` fájlba kerül; a MASTER csak a döntést, összesített eredményt, státuszt és hivatkozást tartalmazza.
 3. **Bizonyítékos hiányleltár:** a meglévő kód, útvonal, adatmodell, teszt, jogosultság és release állapot vizsgálata után külön kell választani a valódi hiányt az elavult vagy ismétlődő tervbejegyzéstől. A 396-os source crosswalk forrásleltár, nem funkcionális acceptance; minden részletes, még ID nélküli új elvárást implementáció előtt a meglévő követelményhez kell kötni, vagy indokoltan új ID-val és traceability-vel felvenni.
 4. **Összefüggő, de nem vegyes batch:** egy batchbe csak olyan azonos doménű feladatok kerülhetnek, amelyek közös szerződést, érintett forrásokat vagy integrált acceptance-mátrixot osztanak. Nem szabad különböző funkciókat pusztán azért összevonni, mert ugyanahhoz a nagy blokkhoz tartoznak. A batch elfogadási feltétele és a várt kimenet legyen előre rögzített.
@@ -1158,9 +1158,9 @@ Az egyes tételek státusza csak az adott ellenőrzés tényleges lefutása utá
 
 ## 19. Következő fejlesztési pont
 
-**Következő implementációs fókusz a tervlezárás UTÁN: F0 — Admin → Visual Editor → mentés → előnézet → publikálás → publikus weboldal.** A jelenlegi aktív munka nem F0 implementáció, hanem a MASTER teljességének, belső konzisztenciájának és fejlesztéskövetési szabályainak lezárása. F0 nem indulhat el a 63. fejezet lezárási feltételeinek teljesülése előtt.
+**Aktuális implementációs fókusz: a 0.5. fejezetben kijelölt `77.44 / WEB-011` → `77.44.7.D`.** Az F0–F11 lista végrehajtási roadmap, nem külön aktív feladatsor; a terv teljességi kapuja `IN PROGRESS / NOT PASS`, de önmagában nem blokkolja a már kijelölt, scope-olt pontot. Új, a jelenlegi scope-on kívüli munkát csak a szükséges tervkapu és besorolás után lehet aktiválni.
 
-**Következő konkrét ellenőrzési pont: EDT-SAVE-RELOAD → EDT-PUBLISH-SNAPSHOT.** A repositoryban lévő Editor-tesztek között a mentési útvonal több ellenőrzése forrásszöveg-szerződést (statikus mintákat) vizsgál; ez önmagában nem bizonyít valódi böngészős, D1-es mentés/újratöltés/publikálás round-tripet. Először a meglévő teszteket és futó környezetet kell ellenőrizni, majd valódi draft mentés → újratöltés → preview → explicit publish → publikus oldal ellenőrzést végigvinni, a hibákat reprodukálhatóvá tenni és csak ezután módosítani a kódot. Új, nagyobb termékmodul nem kerülhet e core ellenőrzés elé.
+**A következő konkrét implementációs/ellenőrzési részfeladatot kizárólag a 0.5. pont nyitott acceptance- és függőségi mátrixa jelöli ki:** jelenleg `77.44.7.D`. Az EDT-SAVE-RELOAD → EDT-PUBLISH-SNAPSHOT régi útmutató történeti; csak akkor válik aktívvá, ha a friss kurzor és bizonyítékok ezt kifejezetten kiválasztják. A teljes Visual Editor és a teljes D-blokk továbbra OPEN / NOT CERTIFIED.
 
 Ez a fókusz nem a teljes Creator Platform scope-jának szűkítése: csak a végrehajtás sorrendjét határozza meg. A statikus teszt, a valódi runtime/böngészős ellenőrzés és a felhasználói elfogadás külön bizonyítéktípus; egyik nem helyettesíti automatikusan a másikat.
 

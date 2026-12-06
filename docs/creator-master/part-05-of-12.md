@@ -520,7 +520,7 @@ A 63.41–63.46 fejezetekben elkészült 44 Editor-kártyán gépi ellenőrzés 
 | 26.1 összes mezője külön kitöltve | NEM IGAZOLT | A mezőket szét kell választani és ID-nként explicit módon rögzíteni. |
 | Teljes funkciókártya PASS | 0/44 bizonyított | Minden kártya IN PROGRESS / UNVERIFIED marad a szükséges evidence-ig. |
 
-**Kötelező következő lépés:** előbb normalizálni kell a meglévő 44 EDT-kártyát a teljes, külön mezős sablonra, és csak utána bővíteni a WEB modult. Ez elkerüli, hogy 396 funkción keresztül ugyanazt a mezőhiányt másoljuk tovább. A kanonikus aktív pont továbbra is PLAN-CAPABILITY-COMPLETENESS-AND-CONSISTENCY; F0 implementációs kapu nem nyílt meg.
+**Az eredeti audit következő lépése (2026-10-14, történeti):** a 44 EDT-kártya teljes mezős normalizálása és utána a WEB-bővítés volt javasolt. Ez nem írja felül a jelenlegi 0.5. kurzort. A 26.1 szerinti teljes kártya az adott funkció aktiválásakor kötelező, nem mind a 396 kártya előzetes adminisztrációjaként. A globális tervteljességi kapu továbbra IN PROGRESS / NOT PASS.
 
 ### 63.48. Teljes mezős normalizálás — EDT-001–006 első szelet
 

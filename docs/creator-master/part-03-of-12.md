@@ -567,8 +567,8 @@ A következő fejlesztési pont csak akkor indítható, ha:
 ### 63.4. Átadás a tervből a megvalósításba
 - [ ] Először a MASTER belső egységességét és a szükséges történeti követelmények megőrzését kell ellenőrizni; ez nem külön termékterv és nem párhuzamos auditprojekt.
 - [ ] A nyitott tervbeli kérdéseket a megfelelő modulban kell megoldani; a kész specifikációt nem kell minden fázisnál újra feltalálni.
-- [ ] A terv lezárási kritériumainak teljesülése után az egyetlen aktív implementációs pont az F0 meglévő core workflow-ja marad, kivéve ha a repository aktuális, ellenőrzött állapota indokolt változtatást követel.
-- [ ] F0 után kizárólag az elfogadott függőségi sorrendben haladunk; párhuzamos, egymástól független feature-szálak nem indulnak.
+- [ ] Az aktív implementációs pontot minden blokk előtt a 0.5. fejezet aktuális kurzora adja; az F0–F11 sorrend roadmap, nem önálló cursor. A tervlezárási kritériumok PASS állapota új scope felvételéhez és a terv lezártnak nyilvánításához kell, nem a már kijelölt pont újranyitásához.
+- [ ] Az elfogadott függőségi sorrend kötelező. Független review, tesztelés, dokumentáció vagy eltérő fájlkörű fejlesztés csak a 0.4.5. párhuzamosítási szabály szerint végezhető; közös szerződésű írásnak egy kijelölt tulajdonosa van.
 - [ ] Minden lezárt pont után a MASTER státusza, a bizonyíték, az ismert korlát és a következő aktív pont frissül.
 - [ ] A terv lezárását és a kód készültségét külön kell kommunikálni: a terv lehet teljes, miközben a termék funkcióinak többsége még fejlesztésre vár.
 
@@ -607,7 +607,7 @@ A fenti leképezés nem engedélyezi a függőségek átugrását. Ha egy munkac
 - [ ] A 19. fejezet F0 fókusza a terv lezárása UTÁNI implementációs cél, nem a jelenlegi aktív pont. Nem bizonyíték arra, hogy F0 minden acceptance-feladata nyitott vagy kész; a konkrét státuszt ellenőrzött teszt/runtime eredmény adja.
 - [ ] Korábbi checkpointok vagy elavult állapotjelzések nem írhatják felül automatikusan a jelenlegi termék-roadmapet. Csak az aktuális termékfunkcióhoz szükséges, bizonyítékkal alátámasztott hiány vagy regresszió határozhatja meg a következő munkát.
 - [ ] Ha egy státusz vagy roadmap-sorrend más fejezetben eltér, először ezt a kanonikus térképet és a legfrissebb igazolt repository/runtime állapotot kell alkalmazni; az eltérést a MASTER-ben egy helyen kell javítani.
-- [ ] A dokumentum végső konzisztencia-ellenőrzése és a 63. fejezet lezárási kapujának PASS állapota UTÁN a következő munka a 19. fejezet szerinti legkorábbi, reprodukálható F0 acceptance-feladat ellenőrzése/implementációja. E feltételek teljesüléséig az aktív pont a terv teljességének és belső összhangjának lezárása.
+- [ ] A végső konzisztencia-ellenőrzés és a 63. fejezet PASS állapota szükséges a terv lezárásához és új scope aktiválásához. Az aktuálisan kijelölt munka addig is a dokumentum eleji állapot/0.5. pont szerint folytatódik; a dátumozott történeti bejegyzések önmagukban nem változtatják meg a kurzort.
 
 ### 63.7. Az eddigi dokumentumszerkezeti ellenőrzés eredménye — 2026-10-14
 Az ellenőrzés a MASTER aktuális repository-változatára vonatkozik; nem jelent teljes szemantikai, runtime- vagy funkcionális PASS-t.
@@ -624,7 +624,7 @@ Az ellenőrzés a MASTER aktuális repository-változatára vonatkozik; nem jele
 - [x] Ugyanezen a commiton a `Twitch Integration Check` is sikeres: TypeScript typecheck, Editor core regresszió, schedule source, Twitch OAuth és site ownership contract tesztek mind PASS. Futás: https://github.com/sanci9517/sanci9517/actions/runs/38602119661.
 - [ ] Valódi böngészős smoke, éles Worker/D1 mentés–újratöltés–preview–publish–publikus oldal end-to-end ellenőrzés továbbra sincs igazolva; a CI tesztek ezt nem helyettesítik.
 
-**Státusz:** a dokumentumszerkezet és a fő roadmap-ütközések részben rendezettek; a MASTER lezárása még nincs kimondva, és az F0 PASS állapota sincs igazolva. **Aktív tervpont:** `PLAN-CAPABILITY-COMPLETENESS-AND-CONSISTENCY` — a fennmaradó szemantikai, függőségi, forrásmegőrzési és követésbeli ellenőrzések lezárása. A korábbi P0/P0.2 checkpoint nem válik új aktív munkafolyamattá. F0 csak a MASTER lezárási kapujának bizonyított PASS állapota után következhet.
+**Auditkori státusz (2026-10-14, történeti snapshot):** a dokumentumszerkezet és fő roadmap-ütközések részben rendezettek voltak; a globális MASTER kapu IN PROGRESS / NOT PASS maradt. Az akkori `PLAN-CAPABILITY-COMPLETENESS-AND-CONSISTENCY` jelölés nem jelenlegi aktív tervpont. A jelenlegi kurzort a terv eleje és a 0.5. fejezet határozza meg; a felülvizsgálatkor `77.44 / WEB-011` → `77.44.7.D`. F0 korábbi PASS-ja nem igazolja a teljes F1 készültségét.
 
 ### 63.8. Fejlesztéskövetési szerződés — egyetlen aktív pont
 

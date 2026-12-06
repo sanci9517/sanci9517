@@ -751,7 +751,7 @@ Ezek a meglévő alapok nem jelentik azt, hogy minden kapcsolódó felhasználó
 
 ### 41.2. Következő megvalósítási sorrend
 
-**Fontos státuszkülönbség:** az alábbi F0–F11 lista a kanonikus végrehajtási sorrend, nem az aktuálisan futó munka állapotjelentése. Jelenleg a 0.5. fejezet szerinti `PLAN-CAPABILITY-COMPLETENESS-AND-CONSISTENCY` aktív; F0 csak a MASTER lezárási feltételeinek teljesülése után válhat aktívvá.
+**Fontos státuszkülönbség:** az alábbi F0–F11 lista a kanonikus végrehajtási sorrend, nem az aktuális munkasor. Az egyetlen aktív kurzor a 0.5. fejezet és a dokumentum eleji állapot; a felülvizsgálatkor `77.44 / WEB-011` → `77.44.7.D`. A 63. fejezet teljességi kapuja `IN PROGRESS / NOT PASS` marad, és új scope aktiválását/tervlezárás kimondását szabályozza; nem hoz létre második munkasort és nem blokkolja a már kijelölt, scope-olt pontot.
 
 1. **F0 — Core megbízhatóság:** Admin → Visual Editor → mentés/újratöltés → preview → publish → publikus oldal; a meglévő runtime- és acceptance-hibák tényleges lezárása.
 2. **F1 — Alaprendszer és modulhatárok:** közös Admin shell, navigáció, routing, permission model, egységes loading/empty/error/stale state, szerveroldali domain-szerződések és közös API/command útvonal.

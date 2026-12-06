@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261206141039-6d58573e",
+  "task": "PLAN-CAPABILITY-COMPLETENESS-AND-CONSISTENCY",
+  "trigger": "manual",
+  "started_at": "2026-12-06T14:10:39.681Z",
+  "finished_at": "2026-12-06T14:19:47.643Z",
+  "wall_seconds": 548,
+  "paused_seconds": 0,
+  "measured_seconds": 548,
+  "status": "partial",
+  "kind": "docs",
+  "summary": "Resolved conflicting historical active-cursor instructions in the canonical plan; Editor/D-06 remain OPEN.",
+  "evidence": [
+    "docs/evidence/plan-cursor-conflict-audit-2026-12-06.md"
+  ],
+  "checks": "canonical-plan,plan-contract,active-point,traceability,diff-check",
+  "started_revision": "1dac4ae25ef6cfb2c650f8822a7092319e7124c1",
+  "finished_revision": "1dac4ae25ef6cfb2c650f8822a7092319e7124c1",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
