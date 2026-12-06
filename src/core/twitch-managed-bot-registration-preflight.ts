@@ -6,6 +6,7 @@
 import type { Env } from "../types/env.ts";
 import { decryptTwitchToken } from "./twitch-crypto.ts";
 import { TWITCH_BOT_EVENTSUB_CALLBACK_PATH } from "./twitch-chatbot-oauth.ts";
+import { TWITCH_MODERATOR_MANAGE_SCOPE,TWITCH_MODERATOR_READ_SCOPE } from "./twitch-channel-roles.ts";
 import { TWITCH_CHATBOT_CHANNEL_SCOPE } from "./twitch-chatbot-sender.ts";
 import { readManagedRegistrationChannel } from "./twitch-managed-bot-registration-store.ts";
 import { createManagedBotOperatorGrantStore } from "./twitch-managed-bot-operator-store.ts";
@@ -72,7 +73,7 @@ async function boundedJSON(response:Response):Promise<unknown>{
   finally{reader.releaseLock();}
   return JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(data.subarray(0,length)));
 }
-type TenantValidation={code:"verified";scopes:readonly string[];expiresAt:number}|{code:"channel_grant_invalid"|"provider_unavailable"};
+type TenantValidation={code:"verified";scopes:readonly string[];roleScopes:readonly string[];expiresAt:number}|{code:"channel_grant_invalid"|"provider_unavailable"};
 async function validateTenant(token:string,clientId:string,channelId:string,fetcher:typeof fetch,now:number):Promise<TenantValidation>{
   if(!TOKEN.test(token))return {code:"channel_grant_invalid"};
   try{
@@ -85,14 +86,15 @@ async function validateTenant(token:string,clientId:string,channelId:string,fetc
       typeof p.expires_in!=="number"||!Number.isSafeInteger(p.expires_in)||p.expires_in<=60||p.expires_in>MAX_TTL_SECONDS)return {code:"channel_grant_invalid"};
     // Only the relevant granted scope goes into this registration proof;
     // unrelated channel permissions are not required or copied.
-    return {code:"verified",scopes:Object.freeze([TWITCH_CHATBOT_CHANNEL_SCOPE]),expiresAt:now+p.expires_in*1000};
+    return {code:"verified",scopes:Object.freeze([TWITCH_CHATBOT_CHANNEL_SCOPE]),roleScopes:Object.freeze(grants.filter(s=>s===TWITCH_MODERATOR_MANAGE_SCOPE||s===TWITCH_MODERATOR_READ_SCOPE)),expiresAt:now+p.expires_in*1000};
   }catch{return {code:"provider_unavailable"};}
 }
 /** Snapshot + short-lived provider proof for the current trusted generations.
  * Both operator and broadcaster token checks are independent fixed GETs.
  * No browser-provided origin, identity, generation, token or scope is used.
  */
-export async function readManagedRegistrationPreflight(env:ManagedRegistrationPreflightEnv,siteId:string,fetcher:typeof fetch=fetch,now=Date.now()):Promise<ManagedRegistrationPreflightResult>{
+type ManagedModeratorProof=Readonly<{clientId:string;channelId:string;botId:string;accessToken:string;canRead:boolean;canGrant:boolean;stillCurrent:()=>Promise<boolean>}>;
+async function assembleManagedRegistrationPreflight(env:ManagedRegistrationPreflightEnv,siteId:string,fetcher:typeof fetch,now:number,onModeratorProof?:(proof:ManagedModeratorProof)=>void):Promise<ManagedRegistrationPreflightResult>{
   const started=Date.now(),actualNow=()=>now+Math.max(0,Date.now()-started);
   if(env.TWITCH_MANAGED_BOT_ENABLED!=="enabled"||env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled"||env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE!=="d1"||env.TWITCH_MANAGED_BOT_REGISTRATION_READY!=="enabled")return failure("disabled");
   if(!clock(now)||!id(siteId,SITE)||!id(env.TWITCH_CLIENT_ID,SITE)||!id(env.TWITCH_CLIENT_SECRET,TOKEN)||!id(env.TWITCH_MANAGED_BOT_USER_ID,USER)||
@@ -141,5 +143,37 @@ export async function readManagedRegistrationPreflight(env:ManagedRegistrationPr
   const fence=Object.freeze({siteId,channelConnectionId:channel.connectionId,channelUserId:channel.channelUserId,channelGeneration:channel.generation,operatorGeneration:op.generation,botUserId,clientId,callback:canonicalCallback});
   const snapshot:ManagedRegistrationSnapshot=Object.freeze({...fence,enabled:true,channelConnected:true,conflict:false});
   const grant:ManagedRegistrationGrant=Object.freeze({...fence,validatedAtMs,expiresAtMs,channelScopes:tenant.scopes,botScopes:op.botScopes});
+  if(onModeratorProof){
+    const checkOperatorCurrent=operator.checkCurrent;
+    const local=localScopes(row.scopesJson)??[];
+    const has=(scope:string)=>local.includes(scope)&&tenant.roleScopes.includes(scope);
+    const canGrant=has(TWITCH_MODERATOR_MANAGE_SCOPE),canRead=canGrant||has(TWITCH_MODERATOR_READ_SCOPE);
+    const stillCurrent=async()=>{
+      try{
+        const at=actualNow();
+        if(at-validatedAtMs>PROOF_TTL||expiresAtMs<=at+MIN_VALID)return false;
+        const latestRow=await readCredential(env,siteId,channel.connectionId),latestChannel=await readManagedRegistrationChannel(env.DB,siteId);
+        const c=latestChannel.ok?latestChannel.channel:null;
+        return Boolean(latestRow&&rowEquals(row,latestRow)&&validTenant(latestRow,at)&&c&&
+          c.connectionId===channel.connectionId&&c.channelUserId===channel.channelUserId&&c.generation===channel.generation&&
+          c.status==="connected"&&c.conflict===0&&await checkOperatorCurrent()==="current");
+      }catch{return false;}
+    };
+    onModeratorProof(Object.freeze({clientId,channelId:channel.channelUserId,botId:botUserId,accessToken:tenantToken,canRead,canGrant,stillCurrent}));
+  }
   return Object.freeze({ok:true,active:false,snapshot,grant});
+}
+
+
+// Existing runtime callers never receive credentials or extra channel scopes.
+export async function readManagedRegistrationPreflight(env:ManagedRegistrationPreflightEnv,siteId:string,fetcher:typeof fetch=fetch,now=Date.now()):Promise<ManagedRegistrationPreflightResult>{
+  return assembleManagedRegistrationPreflight(env,siteId,fetcher,now);
+}
+
+/** Server-only, short-lived, exact tenant/managed-bot proof. Never serialize. */
+export async function readManagedModeratorProof(env:ManagedRegistrationPreflightEnv,siteId:string,fetcher:typeof fetch=fetch,now=Date.now()):Promise<Readonly<{ok:false;code:FailureCode}>|Readonly<{ok:true;proof:ManagedModeratorProof}>>{
+  let proof:ManagedModeratorProof|undefined;
+  const result=await assembleManagedRegistrationPreflight(env,siteId,fetcher,now,value=>{proof=value;});
+  if(!result.ok)return result;
+  return proof?Object.freeze({ok:true,proof}):Object.freeze({ok:false,code:"storage_unavailable"});
 }

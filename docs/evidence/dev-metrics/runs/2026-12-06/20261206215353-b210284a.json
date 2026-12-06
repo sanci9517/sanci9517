@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261206215353-b210284a",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-06T21:53:53.157Z",
+  "finished_at": "2026-12-06T22:01:22.415Z",
+  "wall_seconds": 449,
+  "paused_seconds": 0,
+  "measured_seconds": 449,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Managed moderator onboarding with site/role proof, explicit grant and pre/post read; live release pending",
+  "evidence": [
+    "docs/evidence/2026-12-06-managed-moderator-onboarding.md"
+  ],
+  "checks": "441 server, 9 browser, 17 plan, typecheck, canonical, traceability, deploy dry-run PASS",
+  "started_revision": "5b77d71a526d14331b6c8839784fb1fcf1eea693",
+  "finished_revision": "5b77d71a526d14331b6c8839784fb1fcf1eea693",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

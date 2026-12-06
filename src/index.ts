@@ -8,6 +8,7 @@ import { managedBotCommandRuntimeRoute, MANAGED_COMMAND_RUNTIME_ADMIN_PATH } fro
 import { managedBotCommandDiagnosticsRoute, MANAGED_COMMAND_DIAGNOSTICS_ADMIN_PATH } from "./routes/admin/managed-bot-command-diagnostics";
 import { managedBotTimerRuntimeRoute, MANAGED_TIMER_RUNTIME_ADMIN_PATH } from "./routes/admin/managed-bot-timer-runtime";
 import { managedBotRegistrationRoute, MANAGED_REGISTRATION_ADMIN_PATH } from "./routes/admin/managed-bot-registration";
+import { managedBotModeratorRoute, MANAGED_MODERATOR_ADMIN_PATH } from "./routes/admin/managed-bot-moderator";
 import { managedBotOperatorRoute } from "./routes/admin/managed-bot-operator";
 import { MANAGED_OPERATOR_CONNECT, MANAGED_OPERATOR_CALLBACK } from "./core/twitch-managed-bot-operator-oauth";
 import { sanciBrandEdition } from "./routes/public/sanci-brand";
@@ -153,6 +154,7 @@ export default {
     if(pathname===MANAGED_COMMAND_DIAGNOSTICS_ADMIN_PATH)return managedBotCommandDiagnosticsRoute(request,env,siteId);
     if(pathname===MANAGED_TIMER_RUNTIME_ADMIN_PATH)return managedBotTimerRuntimeRoute(request,env,siteId);
     if(pathname===MANAGED_REGISTRATION_ADMIN_PATH)return managedBotRegistrationRoute(request,env,siteId);
+    if(pathname===MANAGED_MODERATOR_ADMIN_PATH)return managedBotModeratorRoute(request,env,siteId);
     if (pathname.startsWith("/api/admin/chatbot/")) return adminChatbotRoute(request, env, siteId, pathname.slice("/api/admin/chatbot/".length));
     if (pathname === "/api/admin/twitch/schedule-sync") return adminTwitchScheduleSyncRoute(request, env);
     if (pathname === "/api/admin/community-participation") return adminCommunityRoute(request, env, siteId);

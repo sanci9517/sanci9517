@@ -53,3 +53,21 @@ test('current catalog exposes a one-click managed channel permission and reports
  const picker=page.locator('.twitch-permission-picker');assert.ok(await picker.getByLabel('channel:bot',{exact:true}).isChecked());assert.ok(await picker.getByLabel('user:write:chat · már megadva').isChecked());assert.equal(redirected,null);
  const submit=picker.getByRole('button',{name:'Jogosultságok újraengedélyezése'});page.once('dialog',d=>d.accept());await submit.click();await page.waitForURL(/\/api\/integrations\/twitch\/connect\?/);assert.deepEqual(redirected.searchParams.getAll('scope').sort(),['channel:bot','user:write:chat']);
 });
+
+test("managed moderator setup preselects only the two required scopes in addition to existing grants",async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:900}});
+ const html=(await readFile(resolve(root,"admin-integrations.html"),"utf8")).replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u,"").replace(/<link rel="stylesheet"[^>]*>/gu,"");
+ let redirected=null;
+ await page.route("https://creator.example.test/**",async route=>{const url=new URL(route.request().url());if(url.pathname==="/api/integrations/twitch/connect"){redirected=url;return route.fulfill({status:200,body:"mock Twitch redirect"});}return route.fulfill({status:200,contentType:"text/html",body:html});});
+ await page.goto("https://creator.example.test/admin/integrations?provider=twitch&permission=roles&setup=managed-bot-moderator#twitch-permission-title");
+ await page.evaluate(catalog=>{window.fetch=async()=>new Response(JSON.stringify({ok:true,data:{schemaReady:true,providers:[{provider:"twitch",configured:true,permissionCatalog:catalog,connection:{connected:true,account:{name:"channel"},scopes:["user:write:chat"],accessTokenExpiresAt:"2099-01-01"}}]}}));},{version:TWITCH_PERMISSION_CATALOG_VERSION,groups:TWITCH_PERMISSION_GROUPS,presets:TWITCH_PERMISSION_PRESETS});
+ await page.addStyleTag({path:resolve(root,"admin-integrations.css")});await page.addScriptTag({path:resolve(root,"admin-integrations.js")});
+ const picker=page.locator(".twitch-permission-picker");
+ assert.ok(await picker.getByLabel("channel:manage:moderators",{exact:true}).isChecked());
+ assert.ok(await picker.getByLabel("channel:bot",{exact:true}).isChecked());
+ assert.ok(await picker.getByLabel("user:write:chat · már megadva",{exact:true}).isChecked());
+ assert.equal(await picker.locator("input[type=checkbox]:checked").count(),3);assert.equal(redirected,null);
+ const submit=picker.getByRole("button",{name:"Jogosultságok újraengedélyezése"});
+ page.once("dialog",d=>d.accept());await submit.click();await page.waitForURL(/\/api\/integrations\/twitch\/connect\?/);assert.deepEqual(redirected.searchParams.getAll("scope").sort(),["channel:bot","channel:manage:moderators","user:write:chat"]);
+});

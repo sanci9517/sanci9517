@@ -127,6 +127,9 @@
           };
           channel.append(grant);
         }
+        if(granted.includes("channel:bot")){
+          const setup=element("a","action","Központi bot moderátori beüzemelése");setup.href="/admin/chatbot#managed-moderator-panel";channel.append(setup);
+        }
         card.insertBefore(channel, scopes);
       }
       renderTwitchPermissionPicker(card, permissionCatalog, granted, connected);
@@ -235,6 +238,11 @@
     section.append(title, element("p", "card-help", connected ? "A meglévő engedélyek megmaradnak. Bővítéshez válassz csomagot vagy egyéni jogosultságokat; a szűkítés külön visszavonást igényel." : "Csak a használni kívánt funkciókhoz adj hozzáférést. A Twitch engedélyezőoldalán hagyhatod jóvá a választást."));
     const grantedSet = new Set(granted), controls = new Map(), chosen = new Set(granted), groupRows = [];
     const requestedGroup = new URLSearchParams(location.search).get("permission");
+    const managedModeratorSetup=new URLSearchParams(location.search).get("setup")==="managed-bot-moderator";
+    if(managedModeratorSetup){
+      const instructions=element("p","card-help","Központi bot beüzemelése: a csatornaengedélyt és a moderátori szerepkör megadásához szükséges API-engedélyt választottuk ki. A meglévő engedélyeid megmaradnak. A Twitch jóváhagyás után a Chatbot oldalon engedélyezheted a bot moderátori szerepkörét.");
+      const back=element("a","action","Vissza a chatbot beüzemeléséhez");back.href="/admin/chatbot#managed-moderator-panel";section.append(instructions,back);
+    }
     const quick = element("div", "permission-presets"); quick.setAttribute("role", "group"); quick.setAttribute("aria-label", "Gyorsbeállítások");
     const status = element("p", "card-help"); status.setAttribute("role", "status"); status.setAttribute("aria-live", "polite");
     const connect = element("button", "action primary", connected ? "Jogosultságok újraengedélyezése" : "Folytatás a Twitch engedélyezéséhez"); connect.type = "button";
@@ -280,6 +288,7 @@
     }
     const noMatches=element("p","card-help","Nincs a keresésnek megfelelő jogosultságcsoport.");noMatches.hidden=true;
     search.addEventListener("input",()=>{const query=search.value.trim().toLocaleLowerCase("hu");let visible=0;for(const row of groupRows){row.detail.hidden=Boolean(query&&!row.searchText.includes(query));if(!row.detail.hidden){visible++;if(query)row.detail.open=true;}}noMatches.hidden=visible!==0;});
+    if(managedModeratorSetup)for(const scope of ["channel:bot","channel:manage:moderators"])if(controls.has(scope))chosen.add(scope);
     section.append(groups, noMatches, status, connect); card.append(section); update();
     connect.addEventListener("click", () => {
       if (connect.disabled) return;

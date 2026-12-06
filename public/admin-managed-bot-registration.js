@@ -38,7 +38,42 @@
   actions.append(action,refresh,permissions);
   panel.append(heading,make("p","A platform közös botját ezen a csatornán használhatod, külön saját botfiók nélkül. A kapcsolat regisztrációja nem kapcsolja be az üzenetküldést vagy az automatizációt.","note"),phase,status,confirmRow,actions);
   const parent=document.getElementById("bot-overview-panel")||document.querySelector("main");if(!parent)return;parent.append(panel);
-  let busy=false,current=null;
+  const roleEndpoint="/api/admin/chatbot/managed-moderator";
+  const roleMessages={
+    moderator_verified:"A Twitch igazolta: a központi bot moderátor ezen a csatornán.",
+    moderator_missing:"A bot még nem moderátor. Jóváhagyás után az alkalmazás automatikusan megadja a szerepkört.",
+    moderator_scope_required:"A moderátori API-jogosultság hiányzik. Engedélyezd a channel:manage:moderators scope-ot, majd térj vissza.",
+    role_result_unconfirmed:"A művelet eredménye nem igazolt. Először ellenőrizd a Twitch-állapotot; ne ismételd automatikusan.",
+    provider_rejected:"A Twitch elutasította a szerepkör megadását. Ellenőrizd az engedélyeket, tiltásokat és VIP-szerepet; nem módosítjuk automatikusan ezeket.",
+    connection_changed:"A csatorna vagy bot kapcsolata megváltozott. Ellenőrizd újra az állapotot.",
+    channel_disconnected:"Csatlakoztasd a saját streamerfiókodat.",channel_conflict:"A csatorna vagy az egyéni bot kapcsolata ütközik.",
+    channel_grant_invalid:"A csatorna Twitch-engedélyét ellenőrizni vagy megújítani kell.",operator_grant_invalid:"A közös bot üzemeltetői engedélye nem érvényes.",
+    storage_unavailable:"Az állapottároló nem elérhető.",provider_unavailable:"A Twitch-ellenőrzés nem sikerült.",configuration_invalid:"Az üzemeltetői konfiguráció hiányos.",disabled:"A közös bot még nincs engedélyezve."
+  };
+  const rolePanel=make("section","","bot-panel");rolePanel.id="managed-moderator-panel";rolePanel.hidden=true;rolePanel.setAttribute("aria-labelledby","managed-moderator-title");
+  const roleHeading=make("h2","Közös bot · moderátori jogosultság");roleHeading.id="managed-moderator-title";
+  const roleStatus=make("p","Még nincs ellenőrizve. A moderátor botnak nem kell követnie a csatornát.");roleStatus.id="managed-moderator-status";roleStatus.setAttribute("role","status");roleStatus.setAttribute("aria-live","polite");
+  const roleConfirmRow=make("label","","bot-check"),roleConfirm=make("input");roleConfirm.type="checkbox";roleConfirm.id="managed-moderator-confirm";
+  roleConfirmRow.append(roleConfirm,make("span"," Engedélyezem, hogy a központi bot normál Twitch-moderátor legyen a saját csatornámon. A szerepkört a Twitch-en később visszavonhatom."));
+  const roleActions=make("div","","bot-actions"),roleGrant=make("button","Moderátori jogosultság megadása"),roleCheck=make("button","Moderátori állapot ellenőrzése");
+  roleGrant.type=roleCheck.type="button";roleGrant.id="managed-moderator-grant";roleCheck.id="managed-moderator-check";
+  const rolePermissions=make("a","Szükséges Twitch-engedély megadása","action");rolePermissions.href="/admin/integrations?provider=twitch&permission=roles&setup=managed-bot-moderator#twitch-permission-title";
+  roleActions.append(roleGrant,roleCheck,rolePermissions);
+  rolePanel.append(roleHeading,make("p","Ajánlott beállítás: a Twitch moderátorai mentesülnek a követő- és feliratkozói chatkorlátozás alól. Egyéni botfiók vagy kézi /mod parancs nem szükséges. A szerepkör megadása önmagában nem aktivál üzenetküldést vagy moderációs automatizációt.","note"),roleStatus,roleConfirmRow,roleActions);
+  parent.insertBefore(rolePanel,panel);
+  let busy=false,current=null,roleVerified=false,roleUncertain=false;
+  async function performRole(roleAction){
+    roleStatus.textContent=roleAction==="grant"?"Moderátori jogosultság beállítása és ellenőrzése…":"Twitch-szerepkör ellenőrzése…";
+    try{
+      const response=await fetch(roleEndpoint,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirm:true,action:roleAction})});
+      const data=await response.json();
+      if(!data||typeof data.canGrant!=="boolean"||!Object.hasOwn(roleMessages,data.code))throw Error("invalid");
+      roleVerified=response.ok&&data.code==="moderator_verified";
+      roleUncertain=["role_result_unconfirmed","connection_changed","provider_unavailable","storage_unavailable"].includes(data.code);
+      if(roleAction==="check"&&response.ok)roleUncertain=false;
+      roleStatus.textContent=roleMessages[data.code];return roleVerified;
+    }catch{roleVerified=false;roleUncertain=true;roleStatus.textContent="A Twitch-állapot nem igazolt. Ellenőrizd a szerepkört, mielőtt újra megadnád.";return false;}
+  }
   function next(){
     if(!current)return null;
     if(["not_registered","cancelled"].includes(current.code)&&["none","cancelled"].includes(current.phase))return "register";
@@ -48,7 +83,11 @@
   }
   function update(){
     const mode=next();action.hidden=confirmRow.hidden=!mode;action.disabled=busy||!mode||!confirm.checked;refresh.disabled=busy;confirm.disabled=busy;
-    action.textContent=mode==="register"?"Csatornakapcsolat létrehozása":"Twitch-állapot ellenőrzése";
+    action.textContent=mode==="register"?(roleConfirm.checked?"Csatlakoztatás moderátorként":"Csatornakapcsolat létrehozása"):"Twitch-állapot ellenőrzése";
+    rolePanel.hidden=panel.hidden||!current;
+    roleCheck.disabled=busy||!current;roleConfirm.disabled=busy||roleVerified||roleUncertain||!current;
+    roleGrant.disabled=busy||roleVerified||roleUncertain||!roleConfirm.checked||!current;
+    if(mode==="register"&&roleConfirm.checked&&roleUncertain)action.disabled=true;
     confirmText.textContent=mode==="register"?" Engedélyezem az egyszeri EventSub regisztrációt ehhez a csatornához.":" Kérem az előző regisztráció állapotának ellenőrzését.";
   }
   function render(data){
@@ -56,7 +95,7 @@
     current=data;panel.hidden=false;phase.textContent=phases[data.phase];status.textContent=messages[data.code];confirm.checked=false;update();
   }
   async function load(){
-    if(busy)return;busy=true;update();
+    if(busy)return;busy=true;roleVerified=false;roleConfirm.checked=false;roleStatus.textContent="Még nincs ellenőrizve. Ellenőrizd a Twitch szerepkört.";update();
     try{
       const response=await fetch(endpoint,{credentials:"same-origin",cache:"no-store"});
       if(!response.ok){current=null;if(panel.hidden||response.status===404||response.status===401||response.status===403)panel.hidden=true;else status.textContent="Az állapot nem frissíthető. Művelet nem indítható.";return;}
@@ -64,15 +103,22 @@
     }catch{current=null;if(!panel.hidden)status.textContent="Az állapot nem frissíthető. Művelet nem indítható.";}
     finally{busy=false;update();}
   }
-  refresh.addEventListener("click",load);confirm.addEventListener("change",update);
+  refresh.addEventListener("click",load);confirm.addEventListener("change",update);roleConfirm.addEventListener("change",update);
+  for(const [button,mode] of [[roleGrant,"grant"],[roleCheck,"check"]])button.addEventListener("click",async()=>{
+    if(busy||!current||(mode==="grant"&&(!roleConfirm.checked||roleUncertain||roleVerified)))return;
+    busy=true;update();try{await performRole(mode);}finally{busy=false;roleConfirm.checked=false;update();}
+  });
   action.addEventListener("click",async()=>{
     const mode=next();if(busy||!mode||!confirm.checked)return;
+    const withModerator=mode==="register"&&roleConfirm.checked&&!roleVerified;
+    if(withModerator&&roleUncertain)return;
     busy=true;update();status.textContent=mode==="register"?"Biztonságos regisztráció indítása…":"Twitch-állapot ellenőrzése…";
     try{
+      if(withModerator&&!await performRole("grant")){status.textContent="A moderátori beüzemelés nem igazolt; a csatornaregisztráció még nem indult.";return;}
       const response=await fetch(endpoint,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirm:true,action:mode})});
       render(await response.json());
     }catch{current=null;status.textContent="A művelet eredménye nem igazolt. Frissítsd a helyi állapotot. Ne ismételd meg automatikusan.";}
-    finally{busy=false;confirm.checked=false;update();}
+    finally{busy=false;confirm.checked=false;roleConfirm.checked=false;update();}
   });
   update();void load();
 })();
