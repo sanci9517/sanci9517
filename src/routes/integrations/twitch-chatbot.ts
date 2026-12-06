@@ -44,7 +44,7 @@ export async function twitchChatbotWebhook(request:Request,env:Env,siteId:string
  if(request.method!=="POST")return new Response(null,{status:405});
  // Select the durable managed binding before reading the request body or
  // trying a legacy signature. Never fall back after selecting managed.
- const managed=await routeManagedTwitchChatbotWebhook(request,env,siteId);if(managed)return managed;
+ const managed=await routeManagedTwitchChatbotWebhook(request,env,siteId,ctx);if(managed)return managed;
  const secret=env.TWITCH_CHATBOT_EVENTSUB_SECRET||env.TWITCH_EVENTSUB_SECRET;if(!secret)return new Response(null,{status:503});
  let verified;try{verified=await verifyTwitchChatbotEventSub(request,secret);}catch{return new Response(null,{status:403});}
  try{

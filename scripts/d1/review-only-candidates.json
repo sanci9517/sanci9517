@@ -18,5 +18,10 @@
     "name": "0057_twitch_managed_bot_registration_correlation.sql",
     "path": "scripts/pending/0057_twitch_managed_bot_registration_correlation.sql",
     "sha256": "f0f62c2b8f71f26aab5df6a0bc19fd0f651b77ab7ce80ab6271110331046e622"
+  },
+  {
+    "name": "0058_twitch_managed_chatbot_commands.sql",
+    "path": "scripts/pending/0058_twitch_managed_chatbot_commands.sql",
+    "sha256": "19796f1c2a0c7dbacabee4fcc816b4ce4708a80297be64cd1f2b1f3011c1a835"
   }
 ]

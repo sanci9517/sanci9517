@@ -1,6 +1,6 @@
 const BANNED = "https://api.twitch.tv/helix/moderation/banned";
 const BANS = "https://api.twitch.tv/helix/moderation/bans";
-const USER_ID = /^\d{1,32}$/u;
+const USER_ID = /^[1-9]\d{0,31}$/u;
 const LOGIN = /^[A-Za-z0-9_]{1,25}$/u;
 const CONTROL = /[\u0000-\u001f\u007f]/u;
 const MAX_CURSOR_LENGTH = 4096;
@@ -18,6 +18,12 @@ export type TwitchBanResult = { userId: string; createdAt: string; endTime: stri
 export function normalizeTwitchModerationCursor(value: unknown): string | null | undefined {
   if (value === undefined || value === null || value === "") return null;
   if (typeof value !== "string" || value.length > MAX_CURSOR_LENGTH || CONTROL.test(value)) return undefined;
+  return value;
+}
+
+/** Helix exact user lookup for banned users, moderators and VIPs. */
+export function normalizeTwitchModerationUserIds(value: unknown): string[] | null {
+  if(!Array.isArray(value)||!value.length||value.length>100||value.some(id=>typeof id!=="string"||!USER_ID.test(id))||new Set(value).size!==value.length)return null;
   return value;
 }
 
@@ -57,10 +63,10 @@ function parsePage(value: unknown): TwitchBanPage {
         typeof row.user_login !== "string" || !LOGIN.test(row.user_login) ||
         typeof row.user_name !== "string" || row.user_name.length < 1 || row.user_name.length > 100 || CONTROL.test(row.user_name) ||
         typeof row.created_at !== "string" || !Number.isFinite(Date.parse(row.created_at)) ||
-        (row.expires_at !== null && (typeof row.expires_at !== "string" || !Number.isFinite(Date.parse(row.expires_at))))) {
+        (row.expires_at !== null && row.expires_at!=="" && (typeof row.expires_at !== "string" || !Number.isFinite(Date.parse(row.expires_at))))) {
       throw new Error("TWITCH_MODERATION_INVALID_RESPONSE");
     }
-    items.push({ id: row.user_id, login: row.user_login, name: row.user_name, createdAt: row.created_at, expiresAt: row.expires_at as string | null });
+    items.push({ id: row.user_id, login: row.user_login, name: row.user_name, createdAt: row.created_at, expiresAt: row.expires_at === "" ? null : row.expires_at as string | null });
   }
   if (body.pagination !== undefined && (!body.pagination || typeof body.pagination !== "object" || Array.isArray(body.pagination))) throw new Error("TWITCH_MODERATION_INVALID_RESPONSE");
   const nextCursor = normalizeTwitchModerationCursor((body.pagination as Record<string, unknown> | undefined)?.cursor);
@@ -68,19 +74,23 @@ function parsePage(value: unknown): TwitchBanPage {
   return { items, nextCursor };
 }
 
-export async function readTwitchBans(input: { clientId: string; accessToken: string; broadcasterId: string; cursor?: unknown }): Promise<TwitchBanPage> {
+export async function readTwitchBans(input: { clientId: string; accessToken: string; broadcasterId: string; cursor?: unknown; userIds?:unknown; first?:unknown }): Promise<TwitchBanPage> {
   if (!USER_ID.test(input.broadcasterId)) throw new Error("TWITCH_MODERATION_INVALID_REQUEST");
   const cursor = normalizeTwitchModerationCursor(input.cursor);
-  if (cursor === undefined) throw new Error("TWITCH_MODERATION_INVALID_REQUEST");
+  const userIds=input.userIds===undefined?undefined:normalizeTwitchModerationUserIds(input.userIds);
+  const first=input.first??TWITCH_MODERATION_PAGE_SIZE;
+  if (cursor === undefined || userIds===null || (userIds&&(cursor||input.first!==undefined))|| !Number.isInteger(first)||Number(first)<1||Number(first)>100) throw new Error("TWITCH_MODERATION_INVALID_REQUEST");
   const url = new URL(BANNED);
   url.searchParams.set("broadcaster_id", input.broadcasterId);
-  url.searchParams.set("first", String(TWITCH_MODERATION_PAGE_SIZE));
-  if (cursor) url.searchParams.set("after", cursor);
+  if(userIds){for(const id of userIds)url.searchParams.append("user_id",id);}
+  else{url.searchParams.set("first",String(first));if(cursor)url.searchParams.set("after",cursor);}
   const response = await request(url, input.clientId, input.accessToken, "GET");
   if (!response.ok) throw safeError(response.status);
   let body: unknown;
   try { body = await response.json(); } catch { throw new Error("TWITCH_MODERATION_INVALID_RESPONSE"); }
-  return parsePage(body);
+  const page=parsePage(body);
+  if(new Set(page.items.map(row=>row.id)).size!==page.items.length|| (userIds?(page.nextCursor!==null||page.items.some(row=>!userIds.includes(row.id))):page.items.length>Number(first)) || (page.nextCursor&&page.nextCursor===cursor))throw new Error("TWITCH_MODERATION_INVALID_RESPONSE");
+  return page;
 }
 
 export async function banTwitchUser(input: { clientId: string; accessToken: string; broadcasterId: string; moderatorId: string; ban: TwitchBanInput }): Promise<TwitchBanResult> {
@@ -92,26 +102,26 @@ export async function banTwitchUser(input: { clientId: string; accessToken: stri
   const response = await request(url, input.clientId, input.accessToken, "POST", {
     data: { user_id: ban.userId, ...(ban.duration === null ? {} : { duration: ban.duration }), ...(ban.reason ? { reason: ban.reason } : {}) }
   });
-  if (!response.ok) throw response.status >= 500 ? new Error("TWITCH_MODERATION_RESULT_UNCONFIRMED") : safeError(response.status);
+  if (!response.ok) throw (response.status >= 500 || (response.status>=300&&response.status<400)) ? new Error("TWITCH_MODERATION_RESULT_UNCONFIRMED") : safeError(response.status);
   let body: unknown;
   try { body = await response.json(); } catch { throw new Error("TWITCH_MODERATION_RESULT_UNCONFIRMED"); }
   if (!body || typeof body !== "object" || Array.isArray(body) || !Array.isArray((body as Record<string, unknown>).data) || (body as {data: unknown[]}).data.length !== 1) throw new Error("TWITCH_MODERATION_RESULT_UNCONFIRMED");
   const row = (body as { data: unknown[] }).data[0];
   if (!row || typeof row !== "object" || Array.isArray(row)) throw new Error("TWITCH_MODERATION_RESULT_UNCONFIRMED");
   const result = row as Record<string, unknown>;
-  if (result.user_id !== ban.userId || typeof result.created_at !== "string" || !Number.isFinite(Date.parse(result.created_at)) ||
+  if ((result.broadcaster_id!==undefined&&result.broadcaster_id!==input.broadcasterId)||(result.moderator_id!==undefined&&result.moderator_id!==input.moderatorId)||result.user_id !== ban.userId || typeof result.created_at !== "string" || !Number.isFinite(Date.parse(result.created_at)) ||
       (result.end_time !== null && (typeof result.end_time !== "string" || !Number.isFinite(Date.parse(result.end_time))))) throw new Error("TWITCH_MODERATION_RESULT_UNCONFIRMED");
   return { userId: result.user_id, createdAt: result.created_at, endTime: result.end_time as string | null };
 }
 
 export async function unbanTwitchUser(input: { clientId: string; accessToken: string; broadcasterId: string; moderatorId: string; userId: string }): Promise<void> {
-  if (!USER_ID.test(input.broadcasterId) || input.moderatorId !== input.broadcasterId || !USER_ID.test(input.userId)) throw new Error("TWITCH_MODERATION_INVALID_REQUEST");
+  if (!USER_ID.test(input.broadcasterId) || input.moderatorId !== input.broadcasterId || !USER_ID.test(input.userId)||input.userId===input.broadcasterId) throw new Error("TWITCH_MODERATION_INVALID_REQUEST");
   const url = new URL(BANS);
   url.searchParams.set("broadcaster_id", input.broadcasterId);
   url.searchParams.set("moderator_id", input.moderatorId);
   url.searchParams.set("user_id", input.userId);
   const response = await request(url, input.clientId, input.accessToken, "DELETE");
-  if (!response.ok) throw response.status >= 500 ? new Error("TWITCH_MODERATION_RESULT_UNCONFIRMED") : safeError(response.status);
+  if (!response.ok) throw (response.status >= 500 || (response.status>=300&&response.status<400)) ? new Error("TWITCH_MODERATION_RESULT_UNCONFIRMED") : safeError(response.status);
 }
 
 async function request(url: URL, clientId: string, accessToken: string, method: "GET" | "POST" | "DELETE", body?: unknown): Promise<Response> {

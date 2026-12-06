@@ -34,7 +34,7 @@ test("Twitch bans route is tenant/admin/scope/origin gated and ignores client ch
     if (url.pathname.endsWith("/moderation/shield_mode") && init.method === "GET") return Response.json({ data:[{ is_active:false,last_activated_at:"" }] });
     if (url.pathname.endsWith("/moderation/warnings")) return Response.json({ data:[{ user_id:"9009",moderator_id:"12345",reason:"private" }] });
     if (url.pathname.endsWith("/moderation/automod/settings") || url.pathname.endsWith("/moderation/shield_mode")) return new Response(null,{status:204});
-    if (url.pathname.endsWith("/moderation/banned")) return Response.json({ data:[{user_id:"9001",user_login:"viewer_one",user_name:"<img src=x>",created_at:"2026-12-01T10:00:00Z",expires_at:null}], pagination:{cursor:"next=="} });
+    if (url.pathname.endsWith("/moderation/banned")) return Response.json({ data:[{user_id:"9001",user_login:"viewer_one",user_name:"<img src=x>",created_at:"2026-12-01T10:00:00Z",expires_at:""}], pagination:url.searchParams.has("user_id")?{}:{cursor:"next=="} });
     if (url.pathname.endsWith("/moderation/moderators") || url.pathname.endsWith("/channels/vips")) return Response.json({ data:[{user_id:"7001",user_login:"role_user",user_name:"Role User",broadcaster_id:"12345",created_at:"2026-12-01T10:00:00Z"}], pagination:{cursor:null} });
     if (init.method === "DELETE") return new Response(null,{status:204});
     return Response.json({ data:[{user_id:"9001",created_at:"2026-12-01T10:00:00Z",end_time:"2026-12-01T10:10:00Z"}] });
@@ -63,6 +63,11 @@ test("Twitch bans route is tenant/admin/scope/origin gated and ignores client ch
   assert.equal(vips.status,200);
   assert.equal(calls.at(-1).url.pathname,"/helix/channels/vips");
   assert.equal((await socialProviderRoute(roleRequest("invalid"),env,"twitch","channel-roles")).status,400);
+  const exactRole=await socialProviderRoute(roleRequest("moderators","&user_id=7001&user_id=7002"),env,"twitch","channel-roles");
+  assert.equal(exactRole.status,200);assert.deepEqual(calls.at(-1).url.searchParams.getAll("user_id"),["7001","7002"]);
+  assert.equal(calls.at(-1).url.searchParams.has("first"),false);
+  assert.equal((await socialProviderRoute(roleRequest("vips","&user_id=7001&first=1"),env,"twitch","channel-roles")).status,400);
+
   const roleMutationRequest = (kind, method, body, origin = "https://creator.test") => new Request("https://creator.test/api/integrations/twitch/channel-roles", { method, headers:{Cookie:"sanci9517_session=admin-cookie",Origin:origin,"Content-Type":"application/json"}, body:JSON.stringify({kind,userId:"9009",confirmed:true,...body}) });
   calls.length=0;
   scopes=["moderation:read","channel:read:vips"]; insertConnection();
@@ -90,11 +95,17 @@ test("Twitch bans route is tenant/admin/scope/origin gated and ignores client ch
   assert.equal(read.status,200);
   assert.deepEqual((await read.json()).data,{items:[{id:"9001",login:"viewer_one",name:"<img src=x>",createdAt:"2026-12-01T10:00:00Z",expiresAt:null}],nextCursor:"next=="});
   assert.equal(calls[0].url.searchParams.get("broadcaster_id"),"12345");
-  assert.equal(calls[0].url.searchParams.get("first"),"100");
+  assert.equal(calls[0].url.searchParams.get("first"),"1");
   assert.equal(calls[0].url.searchParams.get("after"),"cursor/one");
   assert.equal((await socialProviderRoute(request(ADMIN,"POST",{action:"ban",confirmed:true,ban:{userId:"9001",duration:null}}),env,"twitch","moderation-bans")).status,403,"read scope cannot mutate moderation");
   assert.equal((await socialProviderRoute(request(ADMIN,"POST",{action:"ban",confirmed:true,ban:{userId:"9001",duration:null}},"https://evil.test"),env,"twitch","moderation-bans")).status,403);
   assert.equal(calls.length,1);
+  const exactBan=await socialProviderRoute(request(ADMIN,"GET",null,"https://creator.test","?user_id=9001"),env,"twitch","moderation-bans");
+  assert.equal(exactBan.status,200);assert.equal((await exactBan.json()).data.items[0].expiresAt,null);
+  assert.equal(calls.at(-1).url.searchParams.has("first"),false);
+  assert.equal((await socialProviderRoute(request(ADMIN,"GET",null,"https://creator.test","?user_id=9001&after=cursor"),env,"twitch","moderation-bans")).status,400);
+  assert.equal(calls.length,2);
+  calls.pop();
   scopes=["moderator:manage:banned_users"]; insertConnection();
   assert.equal((await socialProviderRoute(request(ADMIN,"POST",{action:"ban",confirmed:true,ban:{userId:"9001",duration:1_209_601}}),env,"twitch","moderation-bans")).status,400);
   assert.equal((await socialProviderRoute(request(ADMIN,"POST",{action:"ban",confirmed:true,ban:{userId:"12345",duration:null}}),env,"twitch","moderation-bans")).status,400,"the owner cannot accidentally ban their connected broadcaster account");

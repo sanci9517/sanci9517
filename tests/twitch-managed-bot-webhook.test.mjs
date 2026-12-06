@@ -40,9 +40,9 @@ async function submitted(f,siteId=SITE){
  return {record:submit.record,snapshot};
 }
 const observation={attemptId:ATTEMPT,id:SUB,type:"channel.chat.message",version:"1",broadcasterId:"100",botId:"200",callback:CALLBACK,status:"webhook_callback_verification_pending"};
-function request(secret,{kind="challenge",id=SUB,delivery="delivery-proof",time=Date.now()-20,url=CALLBACK,bodyCallback=CALLBACK,channel="100",bot="200",invalid=false}={}){
+function request(secret,{kind="challenge",id=SUB,delivery="delivery-proof",time=Date.now()-20,url=CALLBACK,bodyCallback=CALLBACK,channel="100",bot="200",invalid=false,completeNotification=false}={}){
  const status=kind==="challenge"?"webhook_callback_verification_pending":kind==="revocation"?"authorization_revoked":"enabled";
- const body=JSON.stringify({...kind==="challenge"?{challenge:"signed-challenge-text"}:kind==="notification"?{event:{broadcaster_user_id:channel,chatter_user_id:"999",message:{text:"confidential private payload"}}}:{},subscription:{id,status,type:"channel.chat.message",version:"1",condition:{broadcaster_user_id:channel,user_id:bot},transport:{method:"webhook",callback:bodyCallback}}});
+ const body=JSON.stringify({...kind==="challenge"?{challenge:"signed-challenge-text"}:kind==="notification"?{event:{broadcaster_user_id:channel,chatter_user_id:"999",message:{text:"confidential private payload"},...(completeNotification?{message_id:"event-message",chatter_user_name:"Viewer",badges:[]}: {})}}:{},subscription:{id,status,type:"channel.chat.message",version:"1",condition:{broadcaster_user_id:channel,user_id:bot},transport:{method:"webhook",callback:bodyCallback}}});
  const stamp=new Date(time).toISOString(),sig=createHmac("sha256",secret).update(delivery+stamp+body).digest("hex");
  return new Request(url,{method:"POST",headers:{"Twitch-Eventsub-Message-Id":delivery,"Twitch-Eventsub-Message-Timestamp":stamp,"Twitch-Eventsub-Message-Signature":"sha256="+(invalid?"0".repeat(64):sig),"Twitch-Eventsub-Message-Type":kind==="challenge"?"webhook_callback_verification":kind,"Twitch-Eventsub-Subscription-Type":"channel.chat.message","Twitch-Eventsub-Subscription-Version":"1"},body});
 }
@@ -59,6 +59,12 @@ test("gated real webhook persists early per-attempt challenge before acknowledge
  const late=await persistCorrelatedManagedRegistrationObservation(f.DB,current,snapshot,observation,Date.now());assert.equal(late.record.state,"verified");
  assert.equal(await isManagedRegistrationCorrelationComplete(f.DB,late.record,Date.now()),true);
  await assertEmpty(await f.call(request(secret,{kind:"notification"})),403);
+ // Valid subscriptions may receive notifications before the runtime is
+ // enabled. Acknowledge only exact authenticated messages, with no effects.
+ await assertEmpty(await f.call(request(secret,{kind:"notification",completeNotification:true})),204);
+ await assertEmpty(await f.call(request(secret,{kind:"notification",completeNotification:true,invalid:true})),403);
+ await assertEmpty(await f.call(request(PRIVATE,{kind:"notification",completeNotification:true})),403);
+ await assertEmpty(await f.call(request(secret,{kind:"notification",completeNotification:true,id:"wrong-sub"})),403);
  assert.equal(f.dispatch(),0);assert.equal(f.db.prepare("SELECT count(*) n FROM chatbot_subscriptions").get().n,0);
  assert.doesNotMatch(JSON.stringify(f.db.prepare("SELECT * FROM twitch_managed_registration_challenge_proofs").all()),/signed-challenge-text|test-only/);
 });

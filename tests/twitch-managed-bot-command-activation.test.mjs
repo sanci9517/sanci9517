@@ -1,0 +1,212 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {encryptTwitchToken} from "../src/core/twitch-crypto.ts";
+import {prepareInitialManagedBotGrant} from "../src/core/twitch-managed-bot-renewal.ts";
+import {readManagedRegistrationPreflight} from "../src/core/twitch-managed-bot-registration-preflight.ts";
+import {managedRegistrationAvailability,readManagedBotRegistrationStatus,startManagedBotRegistration,reconcileManagedBotRegistration} from "../src/core/twitch-managed-bot-registration-service.ts";
+import {readCurrentManagedRegistration,reserveManagedRegistration,persistCorrelatedManagedRegistrationChallenge} from "../src/core/twitch-managed-bot-registration-store.ts";
+import {deriveManagedTwitchEventSubSecret,verifyManagedTwitchRegistrationChallenge} from "../src/core/twitch-managed-bot-eventsub-correlation.ts";
+const migration=n=>readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8");
+const migrations=["0054_twitch_managed_bot_registration","0055_twitch_managed_bot_operator_grant","0057_twitch_managed_bot_registration_correlation","0058_twitch_managed_chatbot_commands"].map(migration);
+const now=Date.parse("2030-01-01T00:00:00Z");
+const callback="https://example.test/api/integrations/twitch/chatbot/webhook",root="test_managed_webhook_root_secret_1234567890";
+const operator={client_id:"client",user_id:"200",login:"managedbot",scopes:["user:read:chat","user:write:chat","user:bot"],expires_in:7200};
+const tenant={client_id:"client",user_id:"100",login:"creator",scopes:["channel:bot"],expires_in:7200};
+let seedCounter=0;
+async function setup({correlation=true,activation=true}={}){
+  const sqlite=new DatabaseSync(":memory:");sqlite.exec(`PRAGMA foreign_keys=ON;
+    CREATE TABLE sites(id TEXT PRIMARY KEY);INSERT INTO sites VALUES('site-default'),('other');
+    CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT NOT NULL UNIQUE REFERENCES sites(id),broadcaster_id TEXT NOT NULL,status TEXT NOT NULL,scopes_json TEXT NOT NULL,access_token_ciphertext TEXT NOT NULL,access_token_iv TEXT NOT NULL,refresh_token_ciphertext TEXT NOT NULL,refresh_token_iv TEXT NOT NULL,access_token_expires_at TEXT NOT NULL,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT);
+    CREATE TABLE bot_connections(site_id TEXT PRIMARY KEY,status TEXT NOT NULL);
+    CREATE TABLE chatbot_subscriptions(site_id TEXT PRIMARY KEY,status TEXT NOT NULL);
+    CREATE TABLE chatbot_configs(site_id TEXT PRIMARY KEY,draft_revision INTEGER NOT NULL,draft_json TEXT NOT NULL,active_revision INTEGER,active_json TEXT,paused INTEGER NOT NULL DEFAULT 1,updated_at INTEGER NOT NULL);`);
+  const reads=[],writes=[];
+  const DB={prepare(sql){
+    const stmt=sqlite.prepare(sql),query=args=>({first:async()=>{reads.push(sql);return stmt.get(...args)??null;},run:async()=>{writes.push(sql);return {success:true,meta:{changes:Number(stmt.run(...args).changes)}};}});
+    return {...query([]),bind:(...args)=>query(args)};
+  }};
+  const env={DB,TWITCH_CLIENT_ID:"client",TWITCH_CLIENT_SECRET:"test_secret_"+(++seedCounter),TWITCH_TOKEN_ENCRYPTION_KEY:"tenant_encryption_key",TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY:"operator_separate_encryption_key_1234",TWITCH_MANAGED_BOT_ENABLED:"enabled",TWITCH_MANAGED_BOT_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:"d1",TWITCH_MANAGED_BOT_REGISTRATION_READY:"enabled",TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL:callback,TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET:root,TWITCH_MANAGED_BOT_USER_ID:"200",TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY:"enabled"};
+  const ciphertext=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,"tenant_access");
+  sqlite.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run("connection-a","site-default","100","connected",'["channel:bot"]',ciphertext.ciphertext,ciphertext.iv,"refresh-placeholder","iv-placeholder","2030-01-01T02:00:00.000Z",null,null,null);
+  sqlite.exec(migrations[0]);sqlite.exec(migrations[1]);if(correlation)sqlite.exec(migrations[2]);if(activation)sqlite.exec(migrations[3]);
+  const initial=await prepareInitialManagedBotGrant(env,"operator_access","operator_refresh",async()=>Response.json(operator),now);
+  assert.equal(initial.code,"prepared");const r=initial.row;
+  sqlite.prepare("INSERT INTO twitch_managed_bot_operator_grant VALUES(1,?,?,?,?,?,?,?,?,?,?)").run(r.generation,r.revision,r.status,r.clientId,r.botUserId,r.verifiedAt,r.expiresAt,r.nextValidationDueAt,r.ciphertext,r.iv);
+  return {sqlite,env,reads,writes};
+}
+const subscription=(status="webhook_callback_verification_pending",overrides={})=>({id:"sub-1",status,type:"channel.chat.message",version:"1",condition:{broadcaster_user_id:"100",user_id:"200"},transport:{method:"webhook",callback},...overrides});
+const created=(status,overrides)=>Response.json({data:[subscription(status,overrides)]},{status:202});
+function stub(t,{onCreate=()=>created(),onGet=()=>Response.json({data:[subscription("enabled")]})}={}){
+  const calls=[];
+  const old=globalThis.fetch;
+  globalThis.fetch=async(url,input)=>{
+    const target=new URL(url),method=input.method;assert.equal(input.redirect,"manual");assert.ok(input.signal);
+    if(target.origin==="https://id.twitch.tv"&&target.pathname==="/oauth2/validate"){
+      const token=input.headers.Authorization;calls.push({kind:"validate",token});assert.equal(method,"GET");return Response.json(token==="OAuth operator_access"?operator:tenant);
+    }
+    if(target.origin==="https://id.twitch.tv"&&target.pathname==="/oauth2/token"){
+      calls.push({kind:"app-token"});assert.equal(method,"POST");assert.equal(new URLSearchParams(input.body).get("grant_type"),"client_credentials");return Response.json({access_token:"app_access",expires_in:7200,token_type:"bearer"});
+    }
+    assert.equal(target.origin,"https://api.twitch.tv");assert.equal(target.pathname,"/helix/eventsub/subscriptions");assert.equal(input.headers.Authorization,"Bearer app_access");
+    if(method==="POST"){const body=JSON.parse(input.body);calls.push({kind:"create",body});return onCreate(body);}
+    assert.equal(method,"GET");assert.equal(target.searchParams.get("subscription_id"),"sub-1");calls.push({kind:"read"});return onGet();
+  };
+  t.after(()=>{globalThis.fetch=old;});return calls;
+}
+async function signAndPersist(env,record,when){
+  const secret=await deriveManagedTwitchEventSubSecret(root,record),timestamp=new Date(when).toISOString(),delivery="delivery-"+record.attemptId.slice(0,8);
+  const body=JSON.stringify({challenge:"challenge-value",subscription:subscription()});
+  const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const sig=Buffer.from(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(delivery+timestamp+body))).toString("hex");
+  const request=new Request(callback,{method:"POST",headers:{"Twitch-Eventsub-Message-Id":delivery,"Twitch-Eventsub-Message-Timestamp":timestamp,"Twitch-Eventsub-Message-Signature":"sha256="+sig,"Twitch-Eventsub-Message-Type":"webhook_callback_verification","Twitch-Eventsub-Subscription-Type":"channel.chat.message","Twitch-Eventsub-Subscription-Version":"1"},body});
+  const proof=await verifyManagedTwitchRegistrationChallenge(request,root,record,when);
+  return persistCorrelatedManagedRegistrationChallenge(env.DB,record,proof,when);
+}
+const current=async env=>(await readCurrentManagedRegistration(env.DB,"site-default")).record;
+const count=(calls,kind)=>calls.filter(c=>c.kind===kind).length;
+function redacted(result){assert.deepEqual(Object.keys(result).sort(),["active","code","phase"]);assert.equal(result.active,false);assert.doesNotMatch(JSON.stringify(result),/sub-1|operator_access|app_access|tenant_access|root_secret|connection-a/);}
+import {emptyDraft} from "../src/core/chatbot-workspace.ts";
+import {activateManagedCommands,pauseManagedCommands,readManagedCommandActivationStatus,readManagedCommandActivation,
+ reserveManagedCommandSend,confirmManagedCommandSendCurrent,finalizeManagedCommandSend,recordManagedCommandReceipt,purgeManagedCommandReceipts} from "../src/core/twitch-managed-bot-command-activation.ts";
+const SITE="site-default";
+const command=(overrides={})=>({id:"hello",trigger:"hello",enabled:true,template:"Hello {{user.display_name}}",globalCooldownSeconds:0,userCooldownSeconds:0,...overrides});
+function draft(sqlite,raw={...emptyDraft,commands:[command()]},revision=1){
+ sqlite.prepare("INSERT INTO chatbot_configs VALUES(?,?,?,7,'private-untouched',0,?) ON CONFLICT(site_id) DO UPDATE SET draft_revision=excluded.draft_revision,draft_json=excluded.draft_json").run(SITE,revision,JSON.stringify(raw),now);
+}
+async function ready(t,options={}){
+ const f=await setup(options);const calls=stub(t,options);draft(f.sqlite);
+ const started=await startManagedBotRegistration(f.env,SITE,now);assert.equal(started.phase,"pending_verification");
+ const proof=await signAndPersist(f.env,await current(f.env),now+2000);assert.equal(proof.ok,true);assert.equal(proof.record.state,"verified");
+ return {...f,calls};
+}
+async function activate(f,revision=1,expected=0,at=now+3000){
+ const a=await activateManagedCommands(f.env,SITE,revision,expected,at);
+ assert.equal(a.code,"active",JSON.stringify(a));assert.equal(a.active,true);
+ const active=await readManagedCommandActivation(f.env.DB,SITE,at+100);
+ assert.ok(active);return active;
+}
+const evt=(a,n=1,userId="300",time=a.activatedAtMs+1)=>({messageId:"message-"+n,deliveryId:"delivery-"+n,userId,occurredAtMs:time});
+const cmd=(a)=>({commandId:a.config.commands[0].id,globalCooldownSeconds:a.config.commands[0].globalCooldownSeconds,userCooldownSeconds:a.config.commands[0].userCooldownSeconds});
+test("local readiness redacted; exact provider-enabled GET + expected draft/activation CAS creates only managed snapshot",async t=>{
+ const f=await ready(t);const beforeCalls=f.calls.length;
+ const local=await readManagedCommandActivationStatus(f.env,SITE,now+3000);
+ assert.equal(local.canActivate,true);assert.equal(local.active,false);assert.equal(local.activationVersion,0);assert.equal(f.calls.length,beforeCalls);
+ const a=await activate(f);assert.equal(a.draftRevision,1);assert.equal(a.registration.subscriptionId,"sub-1");assert.equal(a.activationVersion,1);
+ assert.equal(count(f.calls,"read"),1);assert.equal(count(f.calls,"create"),1);
+ const privateRow=f.sqlite.prepare("SELECT active_revision,active_json,paused FROM chatbot_configs").get();
+ assert.deepEqual({...privateRow},{active_revision:7,active_json:"private-untouched",paused:0});
+ const status=await readManagedCommandActivationStatus(f.env,SITE,now+4000);
+ assert.equal(status.status,"active");assert.ok(status.active);assert.equal(status.activeRevision,1);
+ assert.doesNotMatch(JSON.stringify(status),/site-default|sub-1|operator_access|tenant_access|Hello/);
+ assert.equal((await activateManagedCommands(f.env,SITE,1,0,now+4000)).code,"revision_conflict");
+});
+test("pause is explicit and independent of current grants; reactivation requires new provider check and expected versions",async t=>{
+ const f=await ready(t),a=await activate(f);
+ f.env.TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY="disabled";
+ const before=f.calls.length;
+ const paused=await pauseManagedCommands(f.env,SITE,1,now+5000);assert.equal(paused.code,"paused");assert.equal(paused.activationVersion,2);assert.equal(paused.active,false);assert.equal(paused.paused,true);
+ assert.equal(f.calls.length,before);assert.equal(await readManagedCommandActivation(f.env.DB,SITE,now+5001),null);
+ assert.equal((await pauseManagedCommands(f.env,SITE,1,now+5100)).code,"revision_conflict");
+ f.env.TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY="enabled";draft(f.sqlite,{...emptyDraft,commands:[command({template:"Upgraded message"})]},2);
+ const updated=await activate(f,2,2,now+6000);
+ assert.equal(updated.activationVersion,3);assert.equal(updated.config.commands[0].template,"Upgraded message");
+ assert.equal((await reserveManagedCommandSend(f.env.DB,a,evt(a),cmd(a),now+6100)).ok,false);
+ assert.equal(count(f.calls,"read"),2);
+});
+test("unsupported enabled draft features fail before provider reconciliation; no implicit functionality",async t=>{
+ const f=await ready(t),initial=f.calls.length;
+ for(const raw of [
+  {...emptyDraft,commands:[command({availability:"live"})]},
+  {...emptyDraft,commands:[command({template:"Points {{points.balance}}"})]},
+  {...emptyDraft,commands:[command({pointsCost:1})]},
+  {...emptyDraft,commands:[command({actionRef:"future"})]},
+  {...emptyDraft,commands:[command({replyMode:"none"})]},
+  {...emptyDraft,commands:[command()],moderation:{...emptyDraft.moderation,mode:"enforce"}},
+  {...emptyDraft,commands:[command()],loyalty:{...emptyDraft.loyalty,enabled:true}}
+ ]){
+  draft(f.sqlite,raw);const s=await activateManagedCommands(f.env,SITE,1,0,now+3000);
+  assert.equal(s.code,"unsupported_draft",JSON.stringify(raw));
+ }
+ assert.equal(f.calls.length,initial);
+ assert.equal(f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_activations").get().n,0);
+});
+test("activation provider pending/mismatched response and draft change during GET cannot persist activation",async t=>{
+ let mode="pending";let fixture;
+ const f=await ready(t,{onGet:()=>{
+  if(mode==="pending")return Response.json({data:[subscription()]});
+  if(mode==="mismatch")return Response.json({data:[subscription("enabled",{id:"different"})]});
+  draft(fixture.sqlite,{...emptyDraft,commands:[command()]},2);
+  return Response.json({data:[subscription("enabled")]});
+ }});fixture=f;
+ assert.equal((await activateManagedCommands(f.env,SITE,1,0,now+3000)).code,"provider_not_enabled");
+ mode="mismatch";assert.equal((await activateManagedCommands(f.env,SITE,1,0,now+3100)).code,"provider_unavailable");
+ mode="draft";assert.equal((await activateManagedCommands(f.env,SITE,1,0,now+3200)).code,"revision_conflict");
+ assert.equal(f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_activations").get().n,0);
+});
+test("durable send receipt deduplicates message and delivery; one-shot claim and exact finalization",async t=>{
+ const f=await ready(t),a=await activate(f),at=a.activatedAtMs+2;
+ const event=evt(a),meta=cmd(a);
+ const results=await Promise.all([reserveManagedCommandSend(f.env.DB,a,event,meta,at),reserveManagedCommandSend(f.env.DB,a,event,meta,at)]);
+ assert.equal(results.filter(r=>r.ok).length,1);const reserved=results.find(r=>r.ok).reservation;
+ assert.equal((await reserveManagedCommandSend(f.env.DB,a,{...event,messageId:"other"},meta,at+1)).ok,false);
+ assert.equal((await reserveManagedCommandSend(f.env.DB,a,{...event,deliveryId:"other"},meta,at+1)).ok,false);
+ assert.equal(await confirmManagedCommandSendCurrent(f.env.DB,{...a},reserved,at+1),false);
+ assert.equal(await confirmManagedCommandSendCurrent(f.env.DB,a,{...reserved},at+1),false);
+ const claims=await Promise.all([confirmManagedCommandSendCurrent(f.env.DB,a,reserved,at+1),confirmManagedCommandSendCurrent(f.env.DB,a,reserved,at+1)]);
+ assert.equal(claims.filter(Boolean).length,1);
+ assert.equal(await finalizeManagedCommandSend(f.env.DB,reserved,"sent",at+2),true);
+ assert.equal(await finalizeManagedCommandSend(f.env.DB,reserved,"sent",at+3),false);
+ assert.equal(f.sqlite.prepare("SELECT state FROM twitch_managed_chatbot_command_receipts").get().state,"sent");
+ assert.doesNotMatch(JSON.stringify(f.sqlite.prepare("SELECT * FROM twitch_managed_chatbot_command_receipts").all()),/Hello|operator_access|tenant_access/);
+});
+test("global/user cooldown, min/day budgets and ignored dedup are atomic and conservative",async t=>{
+ const f=await ready(t);draft(f.sqlite,{...emptyDraft,commands:[command({globalCooldownSeconds:2,userCooldownSeconds:5})]});
+ let a=await activate(f),at=a.activatedAtMs+10;
+ const r=await reserveManagedCommandSend(f.env.DB,a,evt(a,1),cmd(a),at);assert.equal(r.ok,true);
+ assert.equal((await reserveManagedCommandSend(f.env.DB,a,evt(a,2,"301",at+1),cmd(a),at+1)).ok,false);
+ assert.equal((await reserveManagedCommandSend(f.env.DB,a,evt(a,3,"300",at+2100),cmd(a),at+2100)).ok,false);
+ assert.equal((await reserveManagedCommandSend(f.env.DB,a,evt(a,4,"301",at+2100),cmd(a),at+2100)).ok,true);
+ const ignored=evt(a,5,"301",at+2200);assert.equal(await recordManagedCommandReceipt(f.env.DB,a,ignored,at+2200),true);
+ assert.equal(await recordManagedCommandReceipt(f.env.DB,a,ignored,at+2201),false);
+ draft(f.sqlite,{...emptyDraft,commands:[command()]},2);a=await activate(f,2,1,at+10000);
+ for(let i=0;i<8;i++){assert.equal((await reserveManagedCommandSend(f.env.DB,a,evt(a,10+i,"400",a.activatedAtMs+1),cmd(a),a.activatedAtMs+2)).ok,true);}
+ assert.equal((await reserveManagedCommandSend(f.env.DB,a,evt(a,18,"400",a.activatedAtMs+1),cmd(a),a.activatedAtMs+2)).ok,false);
+ assert.equal(f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_receipts WHERE command_id IS NOT NULL").get().n,10);
+ assert.equal(f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_receipts WHERE state='ignored'").get().n,4);
+});
+test("pause, generation drift, stale event, lease expiry and retention never enable a send",async t=>{
+ const f=await ready(t),a=await activate(f),at=a.activatedAtMs+10;
+ assert.equal((await reserveManagedCommandSend(f.env.DB,a,evt(a,1,"200"),cmd(a),at)).ok,false);
+ assert.equal((await reserveManagedCommandSend(f.env.DB,a,evt(a,2,"300",a.activatedAtMs-1),cmd(a),at)).ok,false);
+ const r=await reserveManagedCommandSend(f.env.DB,a,evt(a,3),cmd(a),at);assert.equal(r.ok,true);
+ assert.equal(await confirmManagedCommandSendCurrent(f.env.DB,a,r.reservation,at+30000),false);
+ const r2=await reserveManagedCommandSend(f.env.DB,a,evt(a,4),cmd(a),at+1);assert.equal(r2.ok,true);
+ f.sqlite.exec("UPDATE twitch_managed_bot_operator_grant SET generation=2,revision=2");
+ assert.equal(await confirmManagedCommandSendCurrent(f.env.DB,a,r2.reservation,at+2),false);
+ const status=await readManagedCommandActivationStatus(f.env,SITE,at+2);
+ assert.equal(status.active,false);assert.equal(status.paused,false);assert.equal(status.activationVersion,1);
+ assert.equal((await pauseManagedCommands(f.env,SITE,1,at+3)).code,"paused");
+ assert.equal(await finalizeManagedCommandSend(f.env.DB,r2.reservation,"cancelled",at+4),true);
+ assert.equal(await purgeManagedCommandReceipts(f.env.DB,SITE,at+86400000),0);
+ assert.equal(await purgeManagedCommandReceipts(f.env.DB,SITE,at+172800001),2);
+ assert.equal(await readManagedCommandActivation(f.env.DB,"other",at+2),null);
+});
+test("status distinguishes missing schema/draft/registration, unsupported new draft from old active snapshot",async t=>{
+ const missing=await setup({activation:false});draft(missing.sqlite);
+ assert.equal((await readManagedCommandActivationStatus(missing.env,SITE,now)).code,"storage_unavailable");
+ const incomplete=await setup();draft(incomplete.sqlite);
+ assert.equal((await readManagedCommandActivationStatus(incomplete.env,SITE,now)).code,"registration_not_ready");
+ incomplete.sqlite.exec("DELETE FROM chatbot_configs");
+ assert.equal((await readManagedCommandActivationStatus(incomplete.env,SITE,now)).code,"no_draft");
+ const f=await ready(t);const active=await activate(f);
+ let s=await readManagedCommandActivationStatus(f.env,SITE,now+4000);
+ assert.equal(s.canActivate,false);assert.equal(s.eligibilityCode,"already_active");
+ draft(f.sqlite,{...emptyDraft,commands:[command({template:"{{points.balance}}"})]},2);
+ s=await readManagedCommandActivationStatus(f.env,SITE,now+4000);
+ assert.equal(s.active,true);assert.equal(s.activeRevision,active.draftRevision);assert.equal(s.draftRevision,2);assert.equal(s.canActivate,false);assert.equal(s.eligibilityCode,"unsupported_draft");
+ assert.equal((await pauseManagedCommands(f.env,SITE,1,now+5000)).code,"paused");
+ s=await readManagedCommandActivationStatus(f.env,SITE,now+5100);
+ assert.equal(s.status,"paused");assert.equal(s.code,"unsupported_draft");assert.equal(s.active,false);assert.equal(s.paused,true);
+});

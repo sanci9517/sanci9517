@@ -1,0 +1,142 @@
+/** Gated, command-only managed chatbot runtime.
+ * Admission authenticates the exact managed EventSub notification and
+ * reserves deduplication/budget/cooldown durably before returning a callback
+ * suitable for waitUntil. No provider requests occur on the webhook ACK path.
+ * At-most-once deliberately means a crash before or during dispatch may
+ * lose a reply; no raw message inbox, private bot row or automatic replay.
+ */
+import type { Env } from "../types/env.ts";
+import { managedRegistrationAvailability } from "./twitch-managed-bot-registration-service.ts";
+import { readCurrentManagedRegistration } from "./twitch-managed-bot-registration-store.ts";
+import { deriveManagedTwitchEventSubSecret } from "./twitch-managed-bot-eventsub-correlation.ts";
+import { verifyTwitchChatbotEventSub,projectTwitchChatbotEventSub } from "./twitch-chatbot-eventsub.ts";
+import type { ManagedRegistrationRecord } from "./twitch-managed-bot-registration.ts";
+import { isManagedRegistrationVerified } from "./twitch-managed-bot-registration.ts";
+import { compileChatbotConfig,parseChatbotCommand,evaluateChatbotCommand,chatbotTemplateVariableNames } from "./chatbot-commands.ts";
+import type { ChatbotCommand } from "./chatbot-commands.ts";
+import { readChatbotCommandContext } from "./chatbot-runtime.ts";
+import type { SubscriptionRow } from "./chatbot-runtime.ts";
+import { readManagedRegistrationPreflight } from "./twitch-managed-bot-registration-preflight.ts";
+import { getTwitchBotAppToken,readTwitchBotChatSubscription } from "./twitch-chatbot-oauth.ts";
+import { sendTwitchChatbotMessage } from "./twitch-chatbot-sender.ts";
+import {
+  readManagedCommandActivation,reserveManagedCommandSend,confirmManagedCommandSendCurrent,finalizeManagedCommandSend
+} from "./twitch-managed-bot-command-activation.ts";
+
+export type ManagedCommandAdmissionCode="disabled"|"inactive"|"invalid"|"ignored"|"duplicate_or_capped"|"storage_unavailable";
+export type ManagedCommandAdmission=Readonly<{code:ManagedCommandAdmissionCode}>|Readonly<{code:"reserved";dispatch:()=>Promise<void>}>;
+const blocked=(code:ManagedCommandAdmissionCode):ManagedCommandAdmission=>Object.freeze({code});
+const SITE=/^[A-Za-z0-9_-]{1,128}$/u;
+const LOCAL_VARIABLES=new Set(["user.display_name","args.text","random.choice","random.dice"]);
+const DISPATCH_WINDOW_MS=30000;
+const clock=(value:unknown):value is number=>typeof value==="number"&&Number.isSafeInteger(value)&&value>=0&&value<=Number.MAX_SAFE_INTEGER-86400000;
+function enabled(env:Env):boolean {
+  return env.TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY==="enabled"&&managedRegistrationAvailability(env)==="ready";
+}
+function exactRegistration(a:ManagedRegistrationRecord,b:ManagedRegistrationRecord):boolean {
+  return a.schema===b.schema&&a.attemptId===b.attemptId&&a.siteId===b.siteId&&a.channelConnectionId===b.channelConnectionId&&a.channelUserId===b.channelUserId&&a.channelGeneration===b.channelGeneration&&
+    a.operatorGeneration===b.operatorGeneration&&a.botUserId===b.botUserId&&a.clientId===b.clientId&&a.callback===b.callback&&a.createdAtMs===b.createdAtMs&&a.expiresAtMs===b.expiresAtMs&&
+    a.version===b.version&&a.state===b.state&&a.subscriptionId===b.subscriptionId&&a.updatedAtMs===b.updatedAtMs;
+}
+function supported(command:ChatbotCommand):boolean {
+  return command.enabled&&command.availability==="always"&&command.pointsCost===0&&command.actionRef===null&&command.template!==null&&(command.replyMode==="chat"||command.replyMode==="reply")&&
+    [...chatbotTemplateVariableNames(command.template)].every(name=>LOCAL_VARIABLES.has(name)||/^args\[[0-9]\]$/u.test(name));
+}
+/** Prepare one managed command dispatch after authenticating the unconsumed
+ * request. Even an inactive activation returns inactive only after HMAC and
+ * exact subscription/site/channel/bot projection. Caller must acknowledge
+ * reserved/ignored/inactive valid notifications promptly, then waitUntil the
+ * one-shot callback. Never serialize the callback or event to an API.
+ */
+export async function prepareManagedBotCommandNotification(env:Env,siteId:string,request:Request,now=Date.now()):Promise<ManagedCommandAdmission>{
+  if(!enabled(env))return blocked("disabled");
+  if(typeof siteId!=="string"||!SITE.test(siteId)||!clock(now)||request.method!=="POST"||request.url!==env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL)return blocked("invalid");
+  const started=Date.now(),actualNow=()=>now+Math.max(0,Date.now()-started);
+  const current=await readCurrentManagedRegistration(env.DB,siteId);
+  if(!current.ok)return blocked("storage_unavailable");
+  const registration=current.record;
+  if(!registration||!registration.subscriptionId||registration.siteId!==siteId||registration.callback!==request.url)return blocked("invalid");
+  let projected:ReturnType<typeof projectTwitchChatbotEventSub>;
+  try{
+    const secret=await deriveManagedTwitchEventSubSecret(env.TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET!,registration);
+    const signed=await verifyTwitchChatbotEventSub(request,secret,actualNow());
+    if(signed.kind!=="notification")return blocked("invalid");
+    projected=projectTwitchChatbotEventSub(signed,{siteId,subscriptionId:registration.subscriptionId,broadcasterId:registration.channelUserId,botId:registration.botUserId,callback:registration.callback});
+  }catch{return blocked("invalid");}
+  if(projected.kind==="ignored")return blocked("ignored");
+  if(projected.kind!=="event")return blocked("invalid");
+  if(registration.state!=="verified")return blocked("inactive");
+  const event=projected.event,deliveryId=projected.deliveryId;
+  let activation:Awaited<ReturnType<typeof readManagedCommandActivation>>;
+  try{activation=await readManagedCommandActivation(env.DB,siteId,actualNow());}catch{return blocked("storage_unavailable");}
+  if(!activation||!exactRegistration(registration,activation.registration))return blocked("inactive");
+  const active=activation;
+  if(!clock(active.activatedAtMs)||event.occurredAtMs<active.activatedAtMs||event.occurredAtMs>actualNow())return blocked("ignored");
+  const compiled=compileChatbotConfig(active.config);
+  if(!compiled.ok)return blocked("inactive");
+  const config=compiled.config;
+  if(!config.enabled||config.siteId!==siteId||config.platform!=="twitch"||config.channelId!==registration.channelUserId||config.botUserId!==registration.botUserId||config.revision!==active.draftRevision)return blocked("inactive");
+  if(event.userId===registration.botUserId||config.automationUserIds.includes(event.userId))return blocked("ignored");
+  const parsed=parseChatbotCommand(event.text,config.prefix);
+  if(!parsed)return blocked("ignored");
+  const command=config.commands.find(c=>c.trigger===parsed.trigger||c.aliases.includes(parsed.trigger));
+  if(!command||!supported(command))return blocked("ignored");
+  // This adapter is only the existing read-only context function's identity
+  // input; it is derived from the verified managed binding, not a private
+  // bot_connections/chatbot_subscriptions record, and is never persisted.
+  const contextBinding:SubscriptionRow={subscription_id:registration.subscriptionId,broadcaster_id:registration.channelUserId,bot_id:registration.botUserId,callback:registration.callback,status:"enabled",updated_at:registration.updatedAtMs};
+  // This initial mode allows only local variables, so the reused context and
+  // evaluator can reject denied roles/missing arguments without either
+  // provider I/O or exhausting a viewer's durable send budget. Random
+  // choices are sampled once and reused after admission, never redrawn.
+  let context:Awaited<ReturnType<typeof readChatbotCommandContext>>;
+  try{
+    context=await readChatbotCommandContext(env,event,contextBinding,command,active.draftRevision,{parsed,now:actualNow});
+    const preliminary=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:context.liveStatus,variables:context.variables,remainingMessageBudget:1});
+    if(preliminary.status!=="ready"||!preliminary.intent.message||preliminary.intent.actionRef||preliminary.intent.pointsCost!==0)return blocked("ignored");
+  }catch{return blocked("ignored");}
+  const reservedAt=actualNow();
+  let reserved:Awaited<ReturnType<typeof reserveManagedCommandSend>>;
+  try{
+    reserved=await reserveManagedCommandSend(env.DB,active,{messageId:event.messageId,deliveryId,userId:event.userId,occurredAtMs:event.occurredAtMs},
+      {commandId:command.id,globalCooldownSeconds:command.globalCooldownSeconds,userCooldownSeconds:command.userCooldownSeconds},reservedAt);
+  }catch{return blocked("storage_unavailable");}
+  if(!reserved.ok)return blocked(reserved.code==="storage_unavailable"?"storage_unavailable":"duplicate_or_capped");
+  const reservation=reserved.reservation;
+  let used=false;
+  const dispatch=async():Promise<void>=>{
+    // Defense in depth if an internal caller invokes this closure twice.
+    // The durable receipt already excludes any second webhook/admission.
+    if(used)return;used=true;
+    let status:"sent"|"dropped"|"rejected"|"rate_limited"|"uncertain"|"cancelled"="cancelled";
+    try{
+      const fresh=()=>enabled(env)&&actualNow()<reservedAt+DISPATCH_WINDOW_MS;
+      if(!fresh())return;
+      // Re-evaluate the exact in-memory local context after admission.
+      const decision=evaluateChatbotCommand(config,event,{nowMs:actualNow(),liveStatus:context.liveStatus,variables:context.variables,remainingMessageBudget:1});
+      if(decision.status!=="ready"||!decision.intent.message||decision.intent.actionRef||decision.intent.pointsCost!==0||decision.intent.commandId!==command.id)return;
+      const intent=decision.intent,message=decision.intent.message;
+      // No app token, provider validation or chat send on admission. The
+      // exact current operator and tenant grants are checked after ACK.
+      const proof=await readManagedRegistrationPreflight(env,siteId,fetch,actualNow());
+      if(!proof.ok||!isManagedRegistrationVerified(registration,proof.snapshot,proof.grant,actualNow())||!fresh())return;
+      const appToken=await getTwitchBotAppToken(env);
+      const provider=await readTwitchBotChatSubscription({env,broadcasterId:registration.channelUserId,botUserId:registration.botUserId,callback:registration.callback,subscriptionId:registration.subscriptionId!});
+      if(provider?.status!=="enabled"||!fresh())return;
+      if(context.stillValid&&!await context.stillValid())return;
+      // Exact activation/revision, lineage, live grants, receipt and
+      // deadline fence immediately before the single provider effect.
+      if(!isManagedRegistrationVerified(registration,proof.snapshot,proof.grant,actualNow())||!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow())||!fresh()||!env.TWITCH_CLIENT_ID||(context.readyFresh&&!context.readyFresh()))return;
+      status="uncertain";
+      const sent=await sendTwitchChatbotMessage({clientId:env.TWITCH_CLIENT_ID,accessToken:appToken,broadcasterId:registration.channelUserId,botId:registration.botUserId,
+        botScopes:proof.grant.botScopes,broadcasterScopes:proof.grant.channelScopes,message,...(intent.replyMode==="reply"?{replyParentMessageId:event.messageId}:{})});
+      status=sent.status;
+    }catch{
+      // An exception before POST remains cancelled, after POST uncertain.
+      // No raw provider response, token, message text or args are logged.
+    }finally{
+      try{await finalizeManagedCommandSend(env.DB,reservation,status,actualNow());}catch{/* reserved remains an irreversible dedup blocker */}
+    }
+  };
+  return Object.freeze({code:"reserved",dispatch});
+}

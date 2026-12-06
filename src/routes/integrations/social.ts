@@ -19,7 +19,7 @@ import { normalizeTwitchChatMessage, sendTwitchChatMessage, TWITCH_CHAT_PIN_SCOP
 import { normalizeTwitchChatAnnouncement, sendTwitchChatAnnouncement, TWITCH_CHAT_ANNOUNCEMENT_SCOPE } from "../../core/twitch-chat-announcement.ts";
 import { normalizeTwitchCommercialInput, startTwitchCommercial, TWITCH_COMMERCIAL_SCOPE } from "../../core/twitch-commercial.ts";
 import { readTwitchAdSchedule, snoozeTwitchNextAd, TWITCH_AD_SCHEDULE_READ_SCOPE, TWITCH_AD_SNOOZE_SCOPE } from "../../core/twitch-ads.ts";
-import { banTwitchUser, normalizeTwitchBanInput, normalizeTwitchModerationCursor, readTwitchBans, TWITCH_MODERATION_MANAGE_BANS_SCOPE, TWITCH_MODERATION_READ_SCOPE, unbanTwitchUser } from "../../core/twitch-moderation.ts";
+import { banTwitchUser, normalizeTwitchBanInput, normalizeTwitchModerationCursor, normalizeTwitchModerationUserIds, readTwitchBans, TWITCH_MODERATION_MANAGE_BANS_SCOPE, TWITCH_MODERATION_READ_SCOPE, unbanTwitchUser } from "../../core/twitch-moderation.ts";
 import { normalizeTwitchAutoModUpdate, normalizeTwitchWarning, readTwitchAutoModSettings, readTwitchShieldMode, TWITCH_AUTOMOD_MANAGE_SCOPE, TWITCH_AUTOMOD_READ_SCOPE, TWITCH_SHIELD_MANAGE_SCOPE, TWITCH_SHIELD_READ_SCOPE, TWITCH_WARNINGS_MANAGE_SCOPE, updateTwitchAutoModSettings, updateTwitchShieldMode, warnTwitchUser } from "../../core/twitch-moderation-controls.ts";
 import { mutateTwitchChannelRole, normalizeTwitchChannelRoleCursor, normalizeTwitchChannelRoleMutation, readTwitchChannelRoles, TWITCH_MODERATOR_MANAGE_SCOPE, TWITCH_MODERATOR_READ_SCOPE, TWITCH_VIP_MANAGE_SCOPE, TWITCH_VIP_READ_SCOPE } from "../../core/twitch-channel-roles.ts";
 import { addTwitchBlockedTerm, normalizeTwitchBlockedTerm, normalizeTwitchBlockedTermId, normalizeTwitchBlockedTermsCursor, readTwitchBlockedTerms, removeTwitchBlockedTerm, TWITCH_BLOCKED_TERMS_MANAGE_SCOPE, TWITCH_BLOCKED_TERMS_READ_SCOPE } from "../../core/twitch-moderation-blocked-terms.ts";
@@ -393,11 +393,15 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
     if (request.method === "POST" && !sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
     let body: Record<string, unknown> | null = null;
     let cursor: string | null = null;
+    let userIds:string[]|undefined,first:number|undefined;
     if (request.method === "GET") {
       const url = new URL(request.url), cursors = url.searchParams.getAll("after");
       const parsed = normalizeTwitchModerationCursor(cursors.length === 1 ? cursors[0] : null);
       if (cursors.length > 1 || parsed === undefined) return error("TWITCH_MODERATION_INVALID_REQUEST", 400);
       cursor = parsed;
+      const ids=url.searchParams.getAll("user_id"),pageSize=url.searchParams.getAll("first");
+      if(ids.length){const selected=normalizeTwitchModerationUserIds(ids);if(!selected||cursors.length||pageSize.length)return error("TWITCH_MODERATION_INVALID_REQUEST",400);userIds=selected;}
+      if(pageSize.length){if(pageSize.length!==1||!/^\d{1,3}$/u.test(pageSize[0])||Number(pageSize[0])<1||Number(pageSize[0])>100)return error("TWITCH_MODERATION_INVALID_REQUEST",400);first=Number(pageSize[0]);}
     } else {
       const parsed = await readBoundedJson(request);
       if (!parsed.ok) return parsed.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
@@ -418,7 +422,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       if (request.method === "GET" ? !canRead : !canManage) return error("TWITCH_MODERATION_SCOPE_REQUIRED", 403);
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
       const apiInput = { clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId };
-      if (request.method === "GET") return ok(await readTwitchBans({ ...apiInput, cursor }));
+      if (request.method === "GET") return ok(await readTwitchBans({ ...apiInput, cursor,userIds,first }));
       if (body!.action === "ban") {
         const ban = normalizeTwitchBanInput(body!.ban)!;
         if (ban.userId === connection.broadcasterId) return error("TWITCH_MODERATION_INVALID_REQUEST", 400);
@@ -614,6 +618,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
     if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
     if (request.method !== "GET" && request.method !== "POST" && request.method !== "DELETE") return error("METHOD_NOT_ALLOWED", 405);
     let kind: "moderators" | "vips" | null = null, cursor: string | null = null, mutation: ReturnType<typeof normalizeTwitchChannelRoleMutation> = null;
+    let userIds:string[]|undefined,first:number|undefined;
     if (request.method === "GET") {
       const url = new URL(request.url);
       const kinds = url.searchParams.getAll("kind"), cursors = url.searchParams.getAll("after");
@@ -621,6 +626,9 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const parsedCursor = normalizeTwitchChannelRoleCursor(cursors.length === 1 ? cursors[0] : null);
       cursor = parsedCursor ?? null;
       if (!kind || kinds.length !== 1 || cursors.length > 1 || parsedCursor === undefined) return error("TWITCH_CHANNEL_ROLES_INVALID_REQUEST", 400);
+      const ids=url.searchParams.getAll("user_id"),pageSize=url.searchParams.getAll("first");
+      if(ids.length){const selected=normalizeTwitchModerationUserIds(ids);if(!selected||cursors.length||pageSize.length)return error("TWITCH_CHANNEL_ROLES_INVALID_REQUEST",400);userIds=selected;}
+      if(pageSize.length){if(pageSize.length!==1||!/^\d{1,3}$/u.test(pageSize[0])||Number(pageSize[0])<1||Number(pageSize[0])>100)return error("TWITCH_CHANNEL_ROLES_INVALID_REQUEST",400);first=Number(pageSize[0]);}
     } else {
       if (!sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
       const parsed = await readBoundedJson(request);
@@ -644,7 +652,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       if (request.method === "GET" ? !canRead : !canManage) return error("TWITCH_CHANNEL_ROLES_SCOPE_REQUIRED", 403);
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
       const apiInput = { clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId };
-      if (request.method === "GET") return ok(await readTwitchChannelRoles({ ...apiInput, kind: kind!, cursor }));
+      if (request.method === "GET") return ok(await readTwitchChannelRoles({ ...apiInput, kind: kind!, cursor,userIds,first }));
       if (mutation!.userId === connection.broadcasterId) return error("TWITCH_CHANNEL_ROLES_INVALID_REQUEST", 400);
       await env.DB.batch([auditStatement(env, access.user.id, `integration.twitch.channel_role.${mutation!.kind}.${mutation!.operation}_requested`, "twitch_channel", `${siteId}:${connection.broadcasterId}`, { kind: mutation!.kind, operation: mutation!.operation })]);
       await mutateTwitchChannelRole({ ...apiInput, ...mutation! });

@@ -21,7 +21,7 @@ test("moderation scopes, opaque cursors and ban inputs obey Twitch bounds", () =
 test("banned users read uses only fixed Twitch Helix identity and projects safe fields", async t => {
   t.after(() => { globalThis.fetch = originalFetch; });
   const calls = [];
-  globalThis.fetch = async (target, init) => { calls.push({ url: new URL(String(target)), init }); return Response.json({ data: [{ user_id: "9001", user_login: "sample", user_name: "<script>bad</script>", created_at: "2026-12-01T10:00:00Z", expires_at: null }], pagination: { cursor: "next==" } }); };
+  globalThis.fetch = async (target, init) => { calls.push({ url: new URL(String(target)), init }); return Response.json({ data: [{ user_id: "9001", user_login: "sample", user_name: "<script>bad</script>", created_at: "2026-12-01T10:00:00Z", expires_at: "" }], pagination: { cursor: "next==" } }); };
   const page = await readTwitchBans({ ...input, cursor: "cursor/one" });
   assert.deepEqual(page, { items: [{ id: "9001", login: "sample", name: "<script>bad</script>", createdAt: "2026-12-01T10:00:00Z", expiresAt: null }], nextCursor: "next==" });
   assert.equal(calls.length, 1);
@@ -69,4 +69,17 @@ test("provider failures stay categorized and malformed pages never leak", async 
   await assert.rejects(banTwitchUser({ ...input, ban: { userId:"9001", duration:null, reason:null } }), { message:"TWITCH_MODERATION_RESULT_UNCONFIRMED" });
   globalThis.fetch = async () => Response.json({ data:[{user_id:"9001",user_login:"bad space",user_name:"Viewer",created_at:"bad",expires_at:null}] });
   await assert.rejects(readTwitchBans(input), { message:"TWITCH_MODERATION_INVALID_RESPONSE" });
+});
+
+test("exact moderation identity filters accept permanent empty expiry and reject unintended provider rows",async t=>{
+  t.after(()=>globalThis.fetch=originalFetch);
+  const calls=[],row={user_id:"9001",user_login:"viewer",user_name:"Viewer",created_at:"2026-12-01T10:00:00Z",expires_at:""};
+  globalThis.fetch=async target=>{calls.push(new URL(String(target)));return Response.json({data:[row],pagination:{}});};
+  assert.deepEqual(await readTwitchBans({...input,userIds:["9001","9002"]}),{items:[{id:"9001",login:"viewer",name:"Viewer",createdAt:row.created_at,expiresAt:null}],nextCursor:null});
+  assert.deepEqual(calls[0].searchParams.getAll("user_id"),["9001","9002"]);assert.equal(calls[0].searchParams.has("first"),false);
+  for(const params of [{userIds:["0"]},{userIds:["9001","9001"]},{userIds:["9001"],cursor:"next"},{userIds:["9001"],first:1},{first:101},{first:0},{userIds:Array.from({length:101},(_,i)=>String(i+1))}])await assert.rejects(readTwitchBans({...input,...params}),{message:"TWITCH_MODERATION_INVALID_REQUEST"});
+  assert.equal(calls.length,1);
+  await assert.rejects(readTwitchBans({...input,userIds:["9002"]}),{message:"TWITCH_MODERATION_INVALID_RESPONSE"});
+  globalThis.fetch=async()=>Response.json({data:[row],pagination:{cursor:"unexpected"}});
+  await assert.rejects(readTwitchBans({...input,userIds:["9001"]}),{message:"TWITCH_MODERATION_INVALID_RESPONSE"});
 });

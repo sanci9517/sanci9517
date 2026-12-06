@@ -58,3 +58,15 @@ test("role add and remove use scoped official Helix endpoints without automatic 
   await assert.rejects(mutateTwitchChannelRole({ ...input, kind: "moderators", operation: "remove", userId: "9001" }), { message: "TWITCH_CHANNEL_ROLES_RESULT_UNCONFIRMED" });
   assert.equal(attempts, 1, "an ambiguous provider response never triggers a duplicate role mutation");
 });
+
+test("exact moderator and VIP membership queries omit pagination and reject unintended rows",async t=>{
+  t.after(()=>globalThis.fetch=originalFetch);
+  const calls=[],row={user_id:"9001",user_login:"viewer",user_name:"Viewer"};
+  globalThis.fetch=async target=>{calls.push(new URL(String(target)));return Response.json({data:[row],pagination:{}});};
+  for(const kind of ["moderators","vips"]){
+    assert.equal((await readTwitchChannelRoles({...input,kind,userIds:["9001","9002"]})).items[0].id,"9001");
+    assert.deepEqual(calls.at(-1).searchParams.getAll("user_id"),["9001","9002"]);assert.equal(calls.at(-1).searchParams.has("first"),false);
+    await assert.rejects(readTwitchChannelRoles({...input,kind,userIds:["9002"]}),{message:"TWITCH_CHANNEL_ROLES_INVALID_RESPONSE"});
+    for(const params of [{userIds:["9001","9001"]},{userIds:["9001"],cursor:"next"},{first:101},{first:0}])await assert.rejects(readTwitchChannelRoles({...input,kind,...params}),{message:"TWITCH_CHANNEL_ROLES_INVALID_REQUEST"});
+  }
+});

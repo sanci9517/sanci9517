@@ -2,13 +2,16 @@
  * Gated managed EventSub handshake/revocation routing. The site is resolved
  * by the canonical host router before reaching this function; no request
  * header/body/ID can choose a target or derived secret. Notifications are
- * intentionally NOT dispatched to the private bot or any automation.
+ * never dispatched to the private bot. Managed command execution has its own
+ * independent, explicit activation gate and durable at-most-once admission.
  */
 import type {Env} from "../../types/env.ts";
 import {getCanonicalSiteContext} from "../../core/site-context";
 import {managedRegistrationAvailability} from "../../core/twitch-managed-bot-registration-service.ts";
 import {readCurrentManagedRegistration,readManagedRegistrationCorrelation,persistCorrelatedManagedRegistrationChallenge,persistCorrelatedManagedRegistrationRevocation} from "../../core/twitch-managed-bot-registration-store.ts";
-import {verifyManagedTwitchRegistrationChallenge,verifyManagedTwitchRegistrationRevocation} from "../../core/twitch-managed-bot-eventsub-correlation.ts";
+import {verifyTwitchChatbotEventSub,projectTwitchChatbotEventSub} from "../../core/twitch-chatbot-eventsub.ts";
+import {prepareManagedBotCommandNotification} from "../../core/twitch-managed-bot-command-runtime.ts";
+import {deriveManagedTwitchEventSubSecret,verifyManagedTwitchRegistrationChallenge,verifyManagedTwitchRegistrationRevocation} from "../../core/twitch-managed-bot-eventsub-correlation.ts";
 
 type WebhookEnv=Env & {TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET?:string};
 const empty=(status:number)=>new Response(null,{status,headers:{"Cache-Control":"no-store"}});
@@ -21,7 +24,7 @@ function denied(code:string):Response {
  * managed row is observed, all failures terminate this request; never retry
  * with the legacy shared secret. The schema flag is intentionally separate
  * from feature enablement so pausing the feature does not erase its fence. */
-export async function routeManagedTwitchChatbotWebhook(request:Request,env:WebhookEnv,siteId:string):Promise<Response|null>{
+export async function routeManagedTwitchChatbotWebhook(request:Request,env:WebhookEnv,siteId:string,ctx?:ExecutionContext):Promise<Response|null>{
  if(env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled")return null;
  if(siteId!==getCanonicalSiteContext().siteId)return empty(403);
  if(request.method!=="POST")return empty(405);
@@ -36,6 +39,33 @@ export async function routeManagedTwitchChatbotWebhook(request:Request,env:Webho
  // Header type only chooses the appropriate signature-verified parser.
  // The selected registration is already fixed by trusted site storage.
  const kind=request.headers.get("Twitch-Eventsub-Message-Type");
+ if(kind==="notification"){
+  if(r.state!=="verified"||!r.subscriptionId)return empty(403);
+  if(env.TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY==="enabled"){
+   if(!ctx)return empty(503);
+   try{
+    const admission=await prepareManagedBotCommandNotification(env,siteId,request);
+    if(admission.code==="reserved"){
+     // No provider calls before the durable admission. Only one dispatch
+     // capability is returned, and a crash never replays an uncertain send.
+     ctx.waitUntil(admission.dispatch().catch(()=>console.error("Managed chatbot command dispatch unavailable")));
+     return empty(204);
+    }
+    if(admission.code==="invalid")return empty(403);
+    if(admission.code==="storage_unavailable")return empty(503);
+    return empty(204);
+   }catch{return empty(503);}
+  }
+  // An installed subscription can receive notifications before command mode
+  // is enabled. Authenticate exact binding then discard; never invoke private
+  // automation or cause Twitch to revoke a healthy idle subscription.
+  try{
+   const verified=await verifyTwitchChatbotEventSub(request,await deriveManagedTwitchEventSubSecret(root,r));
+   if(verified.kind!=="notification")return empty(403);
+   const projection=projectTwitchChatbotEventSub(verified,{siteId,subscriptionId:r.subscriptionId,broadcasterId:r.channelUserId,botId:r.botUserId,callback:r.callback});
+   return projection.kind==="event"||projection.kind==="ignored"?empty(204):empty(403);
+  }catch{return empty(403);}
+ }
  if(kind!=="webhook_callback_verification"&&kind!=="revocation")return empty(403);
  const now=Date.now();
  if(kind==="webhook_callback_verification"){

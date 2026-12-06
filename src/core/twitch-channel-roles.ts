@@ -1,3 +1,4 @@
+import { normalizeTwitchModerationUserIds } from "./twitch-moderation.ts";
 const MODERATORS = "https://api.twitch.tv/helix/moderation/moderators";
 const VIPS = "https://api.twitch.tv/helix/channels/vips";
 const USER_ID = /^[1-9]\d{0,31}$/u;
@@ -48,14 +49,16 @@ function parsePage(value: unknown): TwitchChannelRolePage {
   return { items, nextCursor: cursor };
 }
 
-export async function readTwitchChannelRoles(input: { clientId: string; accessToken: string; broadcasterId: string; kind: TwitchChannelRoleKind; cursor?: unknown }): Promise<TwitchChannelRolePage> {
+export async function readTwitchChannelRoles(input: { clientId: string; accessToken: string; broadcasterId: string; kind: TwitchChannelRoleKind; cursor?: unknown; userIds?:unknown; first?:unknown }): Promise<TwitchChannelRolePage> {
   if (!USER_ID.test(input.broadcasterId) || (input.kind !== "moderators" && input.kind !== "vips")) throw new Error("TWITCH_CHANNEL_ROLES_INVALID_REQUEST");
   const cursor = normalizeTwitchChannelRoleCursor(input.cursor);
-  if (cursor === undefined) throw new Error("TWITCH_CHANNEL_ROLES_INVALID_REQUEST");
+  const userIds=input.userIds===undefined?undefined:normalizeTwitchModerationUserIds(input.userIds);
+  const first=input.first??PAGE_SIZE;
+  if (cursor === undefined||userIds===null||(userIds&&(cursor||input.first!==undefined))|| !Number.isInteger(first)||Number(first)<1||Number(first)>100) throw new Error("TWITCH_CHANNEL_ROLES_INVALID_REQUEST");
   const url = new URL(input.kind === "moderators" ? MODERATORS : VIPS);
   url.searchParams.set("broadcaster_id", input.broadcasterId);
-  url.searchParams.set("first", String(PAGE_SIZE));
-  if (cursor) url.searchParams.set("after", cursor);
+  if(userIds){for(const id of userIds)url.searchParams.append("user_id",id);}
+  else{url.searchParams.set("first",String(first));if(cursor)url.searchParams.set("after",cursor);}
   let response: Response;
   try {
     response = await fetch(url, { headers: { "Client-Id": input.clientId, Authorization: `Bearer ${input.accessToken}` }, redirect: "manual", signal: AbortSignal.timeout(4_000) });
@@ -67,7 +70,9 @@ export async function readTwitchChannelRoles(input: { clientId: string; accessTo
   if (!response.ok) throw new Error("TWITCH_CHANNEL_ROLES_UNAVAILABLE");
   let body: unknown;
   try { body = await response.json(); } catch { throw new Error("TWITCH_CHANNEL_ROLES_INVALID_RESPONSE"); }
-  return parsePage(body);
+  const page=parsePage(body);
+  if(new Set(page.items.map(row=>row.id)).size!==page.items.length||(userIds?(page.nextCursor!==null||page.items.some(row=>!userIds.includes(row.id))):page.items.length>Number(first))||(page.nextCursor&&page.nextCursor===cursor))throw new Error("TWITCH_CHANNEL_ROLES_INVALID_RESPONSE");
+  return page;
 }
 
 export async function mutateTwitchChannelRole(input: { clientId: string; accessToken: string; broadcasterId: string; kind: TwitchChannelRoleKind; operation: TwitchChannelRoleOperation; userId: string }): Promise<void> {

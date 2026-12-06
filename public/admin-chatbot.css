@@ -84,3 +84,16 @@
 .config-compare-card summary{cursor:pointer;font-weight:650;min-height:28px}.config-compare-card ul{margin:8px 0 0;padding-left:1.55rem}.config-compare-card li{padding:.35rem 0}.config-compare-card li small{display:block;color:#cecae1}
 .config-compare-summary{font-weight:650}
 @media(max-width:640px){.config-compare .bot-actions button{width:100%;white-space:normal}}
+
+/* Timer agenda: actual dry-run schedule outputs, no client-side recurrence engine. */
+.timer-agenda select{max-width:28rem}.timer-agenda>button{margin:8px 0}
+.timer-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:7px;min-width:0}
+.timer-day,.timer-agenda-other{border:1px solid #554b76;border-radius:8px;background:#14121f;padding:8px;min-width:0;overflow-wrap:anywhere}
+.timer-day h4,.timer-agenda-other h4{margin:0 0 8px}.timer-day-items{display:grid;gap:8px;min-width:0}
+.timer-agenda-item{border:1px solid #51466c;border-radius:6px;padding:8px;background:#1f1b34;min-width:0}
+.timer-agenda-item p{margin:6px 0}.timer-agenda-item button{width:100%;min-height:44px;white-space:normal}
+.timer-agenda-other{margin-top:8px}.timer-agenda-other .timer-day-items{grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr))}
+.timer-weekday-picker{grid-column:1/-1}.timer-weekday-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,105px),1fr));gap:6px}
+.timer-weekday-grid label{min-height:36px;margin:0}
+@media(max-width:1250px){.timer-week{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.timer-week{grid-template-columns:minmax(0,1fr)}.timer-agenda>button{width:100%}}

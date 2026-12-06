@@ -620,6 +620,49 @@
     more.addEventListener("click", () => { void loadPage(false); });
   }
 
+  function renderModerationIdentityLookup(section, config) {
+    const panel=element("section","moderation-composer");panel.setAttribute("aria-label",config.label);
+    panel.append(element("h4","",config.title),element("p","card-help","Pontos Twitch-fiók ellenőrzése a teljes lista áttöltése nélkül. A keresés nem módosít jogosultságot és nem tilt senkit."));
+    const mode=element("select","broadcast-category");mode.setAttribute("aria-label",config.label+" keresési mód");
+    for(const [value,title] of [["login","Twitch bejelentkezési név"],["id","Numerikus Twitch-azonosító"]]){const option=element("option","",title);option.value=value;mode.append(option);}
+    const query=element("input","broadcast-title");query.type="text";query.maxLength=32;query.autocomplete="off";query.placeholder="@felhasználónév";query.setAttribute("aria-label",config.label+" keresett fiók");
+    const button=element("button","action","Fiók ellenőrzése");button.type="button";
+    const result=element("p","card-help");result.setAttribute("role","status");result.setAttribute("aria-live","polite");
+    const prepare=element("button","action","Azonosító átvitele a szerkesztőbe");prepare.type="button";prepare.hidden=true;
+    const controls=element("div","moderation-actions");controls.append(button,prepare);panel.append(mode,query,controls,result);section.append(panel);
+    let nonce=0, selected=null;
+    const invalidate=()=>{nonce++;selected=null;result.textContent="";prepare.hidden=true;button.disabled=!config.canRead();};
+    query.oninput=invalidate;mode.onchange=()=>{query.value="";query.placeholder=mode.value==="login"?"@felhasználónév":"123456789";invalidate();};
+    prepare.onclick=()=>{if(selected&&config.canManage()&&config.canPrepare())config.prepare(selected);};
+    button.onclick=async()=>{
+      if(!config.canRead()||button.disabled)return;
+      const selection=++nonce;selected=null;prepare.hidden=true;button.disabled=true;
+      const raw=query.value.trim(),login=mode.value==="login"?raw.replace(/^@/,"").toLowerCase():null;
+      if(login!==null?!/^[a-z0-9_]{1,25}$/u.test(login):! /^[1-9][0-9]{0,31}$/u.test(raw)){result.textContent="Adj meg pontos Twitch-nevet vagy numerikus azonosítót.";button.disabled=false;return;}
+      result.textContent="Fiók ellenőrzése…";
+      try{
+        let id=raw,display=raw;
+        if(login!==null){
+          const lookup=await api("/api/integrations/twitch/discovery?"+new URLSearchParams({kind:"users",query:login}));
+          if(selection!==nonce)return;
+          if(!Array.isArray(lookup?.items)||lookup.items.length>1)throw new Error("invalid");
+          if(!lookup.items.length){result.textContent="Nincs ilyen pontos Twitch-bejelentkezési név.";return;}
+          const user=lookup.items[0];
+          if(typeof user.id!=="string"||! /^[1-9][0-9]{0,31}$/u.test(user.id)||String(user.login).toLowerCase()!==login)throw new Error("invalid");
+          id=user.id;display="@"+login+" ("+id+")";
+        }
+        const data=await config.lookup(id);
+        if(selection!==nonce)return;
+        if(!Array.isArray(data?.items)||data.items.length>1||data.items.some(row=>row.id!==id)||data.nextCursor!==null)throw new Error("invalid");
+        const row=data.items[0];selected=id;
+        result.textContent=(row?"@"+row.login+" ("+id+")":display)+" · "+config.describe(row);
+        prepare.hidden=!config.canManage()||!config.canPrepare();
+      }catch{if(selection===nonce)result.textContent="A Twitch-fiók állapota nem igazolható. Nem készítünk elő műveletet.";}
+      finally{if(selection===nonce)button.disabled=!config.canRead();}
+    };
+    return invalidate;
+  }
+
   function renderTwitchModeration(card, canRead, canManage) {
     const section = element("section", "twitch-moderation");
     section.setAttribute("aria-labelledby", "twitch-moderation-title");
@@ -650,8 +693,12 @@
     const reasonLabel = element("label", "broadcast-label", "Indok (opcionális, legfeljebb 500 karakter)");
     const reason = element("textarea", "broadcast-tags"); reason.rows = 3; reason.maxLength = 500; reason.disabled = !canManage; reasonLabel.append(reason);
     const submit = element("button", "action danger", "Tiltás alkalmazása"); submit.type = "submit"; submit.disabled = !canManage;
-    const composerHelp = element("p", "card-help", "A beküldés előtt a rendszer megerősítést kér. A Twitch API csak felhasználóazonosítót fogad; névből nem keresünk és nem találgatunk fiókot.");
-    form.append(userLabel, modeLabel, durationLabel, reasonLabel, composerHelp, submit);
+    const composerHelp = element("p", "card-help", "Beküldés előtt megerősítést kérünk. Pontos Twitch-bejelentkezési névből az ellenőrző eszköz előkészítheti az azonosítót; sosem választ automatikusan fiókot.");
+    const presets=element("div","permission-presets");presets.setAttribute("role","group");presets.setAttribute("aria-label","Timeout gyorsbeállítások");
+    for(const [labelText,seconds] of [["1 perc",60],["10 perc",600],["1 óra",3600],["1 nap",86400]]){
+      const button=element("button","action",labelText);button.type="button";button.onclick=()=>{if(!canManage||loading||writing||uncertain)return;mode.value="timeout";duration.value=String(seconds);durationLabel.hidden=false;duration.required=true;writeControls();};presets.append(button);
+    }
+    form.append(userLabel, modeLabel, durationLabel, presets,reasonLabel, composerHelp, submit);
     if (!canManage) {
       status.textContent = "A tiltások módosításához moderator:manage:banned_users szükséges. A broadcaster a Twitch-fiók újraengedélyezésekor adhatja meg.";
       const reconnect = element("a", "action primary", "Moderációs műveletek engedélyezése"); reconnect.href = "/admin/integrations?provider=twitch&permission=moderation#twitch-permission-title"; form.append(reconnect);
@@ -660,12 +707,13 @@
     card.append(section);
 
     let cursor = null, loading = false, writing = false, uncertain = false;
-    const writeControls = () => { reload.disabled = loading; more.disabled = loading || writing; submit.disabled = !canManage || loading || writing || uncertain; userId.disabled = !canManage || loading || writing || uncertain; mode.disabled = !canManage || loading || writing || uncertain; duration.disabled = !canManage || loading || writing || uncertain || mode.value !== "timeout"; reason.disabled = !canManage || loading || writing || uncertain; };
+    const rowButtons=[];
+    const writeControls = () => { reload.disabled = loading; more.disabled = loading || writing; submit.disabled = !canManage || loading || writing || uncertain; userId.disabled = !canManage || loading || writing || uncertain; mode.disabled = !canManage || loading || writing || uncertain; duration.disabled = !canManage || loading || writing || uncertain || mode.value !== "timeout"; reason.disabled = !canManage || loading || writing || uncertain; for(const button of [...presets.querySelectorAll("button"),...rowButtons])button.disabled=!canManage||loading||writing||uncertain; };
     mode.addEventListener("change", () => { durationLabel.hidden = mode.value !== "timeout"; duration.required = mode.value === "timeout"; writeControls(); });
     const loadPage = async (append = false) => {
       if (loading || writing) return;
       loading = true; reload.disabled = true; more.disabled = true; status.textContent = "A Twitch tiltáslista lekérése…";
-      if (!append) { cursor = null; list.replaceChildren(); }
+      if (!append) { cursor = null; list.replaceChildren();rowButtons.length=0; }
       try {
         const query = append && cursor ? `?${new URLSearchParams({ after: cursor })}` : "";
         const result = await api(`/api/integrations/twitch/moderation-bans${query}`);
@@ -676,7 +724,7 @@
           article.append(element("strong", "", ban.name), element("span", "card-help", `@${ban.login} · ${ban.expiresAt ? `timeout eddig: ${ban.expiresAt}` : "végleges tiltás"}`));
           const created = element("time", "card-help", `Módosítva: ${ban.createdAt}`); article.append(created);
           if (canManage) {
-            const unban = element("button", "action", "Feloldás"); unban.type = "button";
+            const unban = element("button", "action", "Feloldás"); unban.type = "button";rowButtons.push(unban);
             unban.addEventListener("click", async () => {
               if (!window.confirm(`Feloldod @${ban.login} Twitch-chattiltását vagy timeoutját?`)) return;
               await write({ action: "unban", userId: ban.id }, "A Twitch elfogadta a feloldást.");
@@ -684,14 +732,14 @@
           }
           list.append(article);
         }
-        cursor = result.nextCursor; more.hidden = !cursor; uncertain = false;
+        cursor = result.nextCursor; more.hidden = !cursor; if(!append)uncertain = false;
         status.textContent = list.childElementCount ? "A Twitch tiltáslistája frissült. Az esetleges párhuzamos moderátori módosítások miatt a művelet előtt frissíts." : "A Twitch jelenleg nem adott vissza tiltást vagy timeoutot.";
       } catch {
         cursor = null; more.hidden = true; status.textContent = "A Twitch tiltáslistája nem érhető el. Ellenőrizd a jogosultságot és próbáld később.";
       } finally { loading = false; writeControls(); }
     };
     const write = async (payload, success) => {
-      if (writing || uncertain || !canManage) return;
+      if (loading || writing || uncertain || !canManage) return;
       writing = true; writeControls(); status.textContent = "A Twitch moderációs művelet feldolgozása…";
       try {
         await api("/api/integrations/twitch/moderation-bans", { method: "POST", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ ...payload, confirmed: true }) });
@@ -703,7 +751,7 @@
     };
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      if (!canManage || uncertain) return;
+      if (!canManage || loading || writing || uncertain) return;
       const id = userId.value.trim(), timeoutSeconds = Number(duration.value), isTimeout = mode.value === "timeout";
       if (!/^[0-9]{1,32}$/u.test(id) || (isTimeout && (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 1_209_600))) { status.textContent = "Adj meg érvényes Twitch-felhasználóazonosítót és a megadott időtartományba eső timeoutot."; return; }
       const label = isTimeout ? `${timeoutSeconds} másodperces timeout` : "végleges chattiltás";
@@ -712,6 +760,10 @@
     });
     reload.addEventListener("click", () => { void loadPage(false); });
     more.addEventListener("click", () => { void loadPage(true); });
+    renderModerationIdentityLookup(section,{label:"Tiltásellenőrzés",title:"Pontos tiltásellenőrzés",canRead:()=>canRead,canManage:()=>canManage,canPrepare:()=>!loading&&!writing&&!uncertain,
+      lookup:id=>api("/api/integrations/twitch/moderation-bans?"+new URLSearchParams({user_id:id})),
+      describe:row=>row?(row.expiresAt?"Timeout lejárata: "+row.expiresAt:"Végleges tiltás"):"Nincs aktuális tiltás vagy timeout a Twitch válaszában.",
+      prepare:id=>{userId.value=id;userId.focus();}});
     writeControls();
   }
 
@@ -918,7 +970,7 @@
     const heading = element("h3", "", "Moderátorok és VIP-ek"); heading.id = "twitch-channel-roles-title";
     const note = element("p", "card-help", "A Twitch aktuális csatornaszerepköreit jeleníti meg és a jóváhagyott jogosultság szerint módosítja. VIP helyek száma korlátozott; moderátort előbb el kell távolítani, mielőtt VIP lesz.");
     const label = element("label", "broadcast-label", "Lista");
-    const kind = element("select", "broadcast-category");
+    const kind = element("select", "broadcast-category");kind.setAttribute("aria-label","Lista");
     for (const [value, text, enabled] of [["moderators", "Moderátorok", canReadModerators], ["vips", "VIP-ek", canReadVips]]) {
       const option = element("option", "", enabled ? text : `${text} — hiányzó jogosultság`); option.value = value; option.disabled = !enabled; kind.append(option);
     }
@@ -933,7 +985,7 @@
     const userLabel = element("label", "broadcast-label", "Twitch felhasználóazonosító");
     const userId = element("input", "broadcast-title"); userId.inputMode = "numeric"; userId.pattern = "[0-9]{1,32}"; userId.maxLength = 32; userId.required = true; userId.autocomplete = "off"; userLabel.append(userId);
     const add = element("button", "action primary", "Hozzáadás a listához"); add.type = "submit";
-    const formHelp = element("p", "card-help", "A Twitch azonosítót fogad, felhasználónévből nem keresünk. A művelet a csatornán azonnal hat és megerősítést kér.");
+    const formHelp = element("p", "card-help", "Az ellenőrző eszköz pontos Twitch-bejelentkezési névből előkészítheti a szerkesztőt. A művelet a csatornán azonnal hat és megerősítést kér.");
     form.append(userLabel, formHelp, add);
     if (!canManageModerators && !canManageVips) form.hidden = true;
     section.append(heading, note, label, status, list, actions, form);
@@ -977,7 +1029,7 @@
           }
           list.append(article);
         }
-        cursor = result.nextCursor; more.hidden = !cursor; uncertain = false;
+        cursor = result.nextCursor; more.hidden = !cursor; if(!append)uncertain = false;
         status.textContent = list.childElementCount ? "A Twitch szerepkörlistája frissült." : "A Twitch nem adott vissza szerepkört ebben a listában.";
       } catch (error) {
         cursor = null; more.hidden = true;
@@ -1005,7 +1057,12 @@
       if (!window.confirm(`Biztosan hozzáadod a ${targetUserId} Twitch-felhasználót ${role}? Ez a változás azonnal érvénybe lép a csatornán.`)) return;
       await changeRole("add", targetUserId);
     });
-    kind.addEventListener("change", () => { void loadPage(false); });
+    const resetLookup=renderModerationIdentityLookup(section,{label:"Szerepkörellenőrzés",title:"Pontos szerepkörellenőrzés",canRead:scopeForKind,canManage:manageForKind,canPrepare:()=>!loading&&!writing&&!uncertain,
+      lookup:id=>api("/api/integrations/twitch/channel-roles?"+new URLSearchParams({kind:kind.value,user_id:id})),
+      describe:row=>row?(kind.value==="moderators"?"Jelenleg moderátor":"Jelenleg VIP"):"A keresett fiók nincs a kiválasztott Twitch-szerepkörlistában.",
+      prepare:id=>{userId.value=id;userId.focus();}});
+    if(!canReadModerators&&!canReadVips)resetLookup();
+    kind.addEventListener("change", () => { resetLookup();void loadPage(false); });
     reload.addEventListener("click", () => { void loadPage(false); });
     more.addEventListener("click", () => { void loadPage(true); });
     updateForm();
