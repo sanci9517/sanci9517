@@ -383,3 +383,29 @@ test("Bits leaderboard is account- and scope-bound, strict about duplicate/forei
   assert.equal(f.calls.length,2);
   assert.deepEqual(f.audit(),[]);
 });
+
+test("live directory is a scope-free connected admin read with strict discovery-only filter allowlist and connection fence",async t=>{
+  const f=await fixture(t);
+  const read=(query="?kind=live-directory&logins=first%2Csecond&gameIds=10%2C11&languages=hu%2Cen&first=1&before=opaque%2F%3D")=>f.route("discovery",{query});
+  for(const q of [
+    "?kind=live-directory&broadcaster_id=999","?kind=live-directory&query=foo","?kind=live-directory&after=abc&before=def",
+    "?kind=live-directory&first=1&first=2","?kind=live-directory&logins=user%26user_id%3D99","?kind=users&query=first&languages=hu"
+  ])await expectStatus(await read(q),400,"TWITCH_EXTRA_INVALID_REQUEST");
+  await expectStatus(await f.route("discovery",{user:"viewer",query:"?kind=live-directory"}),403,"SITE_ACCESS_DENIED");
+  assert.equal(f.calls.length,0);
+  f.connect([]);
+  const payload={data:[{id:"42",user_id:"7",user_login:"first",user_name:"First",type:"live",game_id:"10",game_name:"Example",title:"Live",viewer_count:10,started_at:"2026-12-01T10:00:00Z",language:"hu",tags:null}],pagination:{cursor:"next"}};
+  f.setRespond((url,init)=>{
+    assert.equal(url.pathname,"/helix/streams");assert.equal(init.method,"GET");
+    assert.deepEqual(url.searchParams.getAll("user_login"),["first","second"]);
+    assert.deepEqual(url.searchParams.getAll("game_id"),["10","11"]);
+    assert.deepEqual(url.searchParams.getAll("language"),["hu","en"]);
+    assert.equal(url.searchParams.get("first"),"1");assert.equal(url.searchParams.get("before"),"opaque/=");
+    return Response.json(payload);
+  });
+  const result=await expectStatus(await read(),200);
+  assert.equal(result.data.items[0].login,"first");assert.equal(result.data.nextCursor,"next");
+  f.setRespond(()=>{f.connect([],SITE,"disconnected");return Response.json(payload);});
+  await expectStatus(await read(),404,"INTEGRATION_CONNECTION_NOT_FOUND");
+  assert.equal(f.calls.length,2);assert.deepEqual(f.audit(),[]);
+});

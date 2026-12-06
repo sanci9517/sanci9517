@@ -7,7 +7,7 @@ import { getCanonicalSiteContext } from "./site-context.ts";
 import { decideChatbotTimerRun, resolveChatbotTimerMessage } from "./chatbot-timers.ts";
 import { managedTimerFeatureReady, managedTimerSupported } from "./twitch-managed-bot-timer-capability.ts";
 import { managedRegistrationAvailability } from "./twitch-managed-bot-registration-service.ts";
-import { isManagedRegistrationVerified } from "./twitch-managed-bot-registration.ts";
+import { verifyManagedRegistrationCurrentGrant } from "./twitch-managed-bot-registration-recovery.ts";
 import { readManagedRegistrationPreflight } from "./twitch-managed-bot-registration-preflight.ts";
 import { getTwitchBotAppToken, readTwitchBotChatSubscription } from "./twitch-chatbot-oauth.ts";
 import { sendTwitchChatbotMessage } from "./twitch-chatbot-sender.ts";
@@ -63,15 +63,15 @@ async function processTimer(env: Env, siteId: string, row: ManagedDueTimer, actu
       return fetch(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, hardLimit]) : hardLimit });
     };
     const proof = await readManagedRegistrationPreflight(env, siteId, boundedFetch, actualNow());
-    if (!proof.ok || !ready() || !isManagedRegistrationVerified(registration, proof.snapshot, proof.grant, actualNow())) return "skipped";
+    if (!proof.ok || !ready() || !await verifyManagedRegistrationCurrentGrant(env.DB, registration, proof.snapshot, proof.grant, actualNow())) return "skipped";
     const appToken = await getTwitchBotAppToken(env);
     if (!ready()) return "skipped";
     const provider = await readTwitchBotChatSubscription({ env, broadcasterId: registration.channelUserId, botUserId: registration.botUserId,
       callback: registration.callback, subscriptionId: registration.subscriptionId });
     if (provider?.status !== "enabled" || !ready() || !currentMessage()) return "skipped";
-    if (!isManagedRegistrationVerified(registration, proof.snapshot, proof.grant, actualNow()) ||
+    if (!await verifyManagedRegistrationCurrentGrant(env.DB, registration, proof.snapshot, proof.grant, actualNow()) ||
       !await confirmManagedTimerSendCurrent(env, row, reservation, actualNow()) || !ready() ||
-      !isManagedRegistrationVerified(registration, proof.snapshot, proof.grant, actualNow())) return "skipped";
+      !await verifyManagedRegistrationCurrentGrant(env.DB, registration, proof.snapshot, proof.grant, actualNow())) return "skipped";
     const message = currentMessage();
     if (!message || !ready()) return "skipped";
     // One source-channel-only POST (sender sets for_source_only). Never replay

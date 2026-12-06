@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readTwitchDiscovery, TWITCH_DISCOVERY_SCOPES, isTwitchDiscoveryKind } from "../src/core/twitch-discovery.ts";
+import { readTwitchDiscovery, readTwitchLiveDirectory, TWITCH_DISCOVERY_SCOPES, isTwitchDiscoveryKind } from "../src/core/twitch-discovery.ts";
 
 const originalFetch = globalThis.fetch;
 const input = { clientId: "read-client", accessToken: "private-token", broadcasterId: "12345" };
@@ -306,4 +306,65 @@ test("detailed Bits leaderboard validates every query filter before provider I/O
   assert.deepEqual((await readTwitchDiscovery({...input,kind:"bits-leaderboard",leaderboard:{count:"1"}})).leaderboard,{period:"all",windowStart:null,windowEnd:null,returnedCount:1});
   globalThis.fetch=async()=>Response.json({data:[],date_range:{started_at:"",ended_at:""},total:0});
   assert.deepEqual(await readTwitchDiscovery({...input,kind:"bits-leaderboard",leaderboard:{userId:"77"}}),{items:[],nextCursor:null,leaderboard:{period:"all",windowStart:null,windowEnd:null,returnedCount:0}});
+});
+
+const directoryStream={id:"42",user_id:"7",user_login:"test_user",user_name:"Test User",type:"live",game_id:"10",game_name:"Example",title:"Live show",viewer_count:42,started_at:date,language:"hu",tags:["Élő magyar adás"],privateToken:"not projected",thumbnail_url:"https://evil.example/secret"};
+test("live directory supports repeated Twitch filters, targeted results beyond first, and both opaque pagination directions",async t=>{
+  const second={...directoryStream,id:"43",user_id:"8",user_login:"another",game_id:"11",language:"en",tags:null};
+  const calls=mock(t,{data:[directoryStream,second],pagination:{cursor:"next/opaque=="},extra:"hidden"});
+  const filters={userIds:"7, 8",logins:"@Another, TEST_USER",gameIds:"10,11",languages:"HU,en",first:"1",type:"all",before:"previous%/opaque=="};
+  const result=await readTwitchLiveDirectory({...input,filters});
+  const {url,options}=calls[0];
+  assert.equal(url.origin+url.pathname,"https://api.twitch.tv/helix/streams");
+  assert.deepEqual(url.searchParams.getAll("user_id"),["7","8"]);
+  assert.deepEqual(url.searchParams.getAll("user_login"),["another","test_user"]);
+  assert.deepEqual(url.searchParams.getAll("game_id"),["10","11"]);
+  assert.deepEqual(url.searchParams.getAll("language"),["hu","en"]);
+  assert.equal(url.searchParams.get("type"),"all");assert.equal(url.searchParams.get("first"),"1");
+  assert.equal(url.searchParams.get("before"),"previous%/opaque==");assert.equal(url.searchParams.has("after"),false);
+  assert.equal(options.method,"GET");assert.equal(options.redirect,"manual");
+  assert.equal(options.headers.Authorization,"Bearer private-token");
+  assert.deepEqual(result,{items:[
+    {id:"42",userId:"7",login:"test_user",name:"Test User",gameId:"10",gameName:"Example",title:"Live show",viewerCount:42,startedAt:iso,language:"hu",tags:["Élő magyar adás"]},
+    {id:"43",userId:"8",login:"another",name:"Test User",gameId:"11",gameName:"Example",title:"Live show",viewerCount:42,startedAt:iso,language:"en",tags:[]}
+  ],nextCursor:"next/opaque=="});
+  assert.doesNotMatch(JSON.stringify(result),/not projected|evil\.example|hidden/);
+  calls.length=0;
+  await readTwitchLiveDirectory({...input,filters:{after:"next/opaque==",first:"100"}});
+  assertRequest(calls,"/streams",{type:"live",first:"100",after:"next/opaque=="});
+});
+
+test("live directory fails closed on malformed filters, oversized and mismatching provider pages",async t=>{
+  const calls=mock(t,{data:[]});
+  for(const filters of [null,[],{broadcasterId:"99"},{userIds:"7,"},{userIds:"7,7"},{logins:"@Test,test"},{logins:"a&foo=evil"},{gameIds:"https://evil.example"},{languages:"hun"},{languages:"HU,hu"},{first:"101"},{first:"0"},{first:10},{type:"offline"},{type:""},{after:"a",before:"b"},{after:""},{after:"x".repeat(4097)},{logins:Array.from({length:101},(_,i)=>"u"+i).join(",")}]) {
+    await assert.rejects(readTwitchLiveDirectory({...input,filters}),{message:"TWITCH_DISCOVERY_INVALID_REQUEST"});
+  }
+  assert.equal(calls.length,0);
+  for(const [filters,rows] of [
+    [{userIds:"8"},[directoryStream]],
+    [{logins:"friend"},[directoryStream]],
+    [{gameIds:"11"},[directoryStream]],
+    [{languages:"en"},[directoryStream]],
+    [{first:"1"},[directoryStream,{...directoryStream,id:"43",user_id:"8"}]],
+    [{},[directoryStream,{...directoryStream,id:"43"}]],
+    [{},[{...directoryStream,type:"offline"}]],
+    [{},[{...directoryStream,language:"hun"}]],
+    [{},[{...directoryStream,tags:[42]}]],
+    [{},[{...directoryStream,viewer_count:-1}]]
+  ]) {
+    globalThis.fetch=async()=>Response.json({data:rows,pagination:{}});
+    await assert.rejects(readTwitchLiveDirectory({...input,filters}),{message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});
+  }
+  globalThis.fetch=async()=>Response.json({data:[],pagination:{cursor:"valid-following-page"}});
+  assert.deepEqual(await readTwitchLiveDirectory({...input,filters:{}}),{items:[],nextCursor:"valid-following-page"});
+});
+
+test("live directory permits the official per-filter maximum without unbounded provider results",async t=>{
+  const calls=mock(t,{data:[],pagination:{}});
+  const ids=Array.from({length:100},(_,i)=>String(i+10));
+  const names=Array.from({length:100},(_,i)=>"channel"+i);
+  const languages=Array.from({length:100},(_,i)=>String.fromCharCode(97+Math.floor(i/26),97+(i%26)));
+  await readTwitchLiveDirectory({...input,filters:{userIds:ids.join(","),logins:names.join(","),gameIds:ids.join(","),languages:languages.join(","),first:"100"}});
+  assert.equal(calls.length,1);const url=calls[0].url;
+  for(const [key,expected] of [["user_id",ids],["user_login",names],["game_id",ids],["language",languages]])assert.deepEqual(url.searchParams.getAll(key),expected);
 });

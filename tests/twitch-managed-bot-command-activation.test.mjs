@@ -5,11 +5,11 @@ import {readFileSync} from "node:fs";
 import {encryptTwitchToken} from "../src/core/twitch-crypto.ts";
 import {prepareInitialManagedBotGrant} from "../src/core/twitch-managed-bot-renewal.ts";
 import {readManagedRegistrationPreflight} from "../src/core/twitch-managed-bot-registration-preflight.ts";
-import {managedRegistrationAvailability,readManagedBotRegistrationStatus,startManagedBotRegistration,reconcileManagedBotRegistration} from "../src/core/twitch-managed-bot-registration-service.ts";
+import {managedRegistrationAvailability,readManagedBotRegistrationStatus,startManagedBotRegistration,reconcileManagedBotRegistration,recoverManagedBotRegistration} from "../src/core/twitch-managed-bot-registration-service.ts";
 import {readCurrentManagedRegistration,reserveManagedRegistration,persistCorrelatedManagedRegistrationChallenge} from "../src/core/twitch-managed-bot-registration-store.ts";
 import {deriveManagedTwitchEventSubSecret,verifyManagedTwitchRegistrationChallenge} from "../src/core/twitch-managed-bot-eventsub-correlation.ts";
 const migration=n=>readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8");
-const migrations=["0054_twitch_managed_bot_registration","0055_twitch_managed_bot_operator_grant","0057_twitch_managed_bot_registration_correlation","0058_twitch_managed_chatbot_commands"].map(migration);
+const migrations=["0054_twitch_managed_bot_registration","0055_twitch_managed_bot_operator_grant","0057_twitch_managed_bot_registration_correlation","0058_twitch_managed_chatbot_commands","0060_twitch_managed_registration_recovery"].map(migration);
 const now=Date.parse("2030-01-01T00:00:00Z");
 const callback="https://example.test/api/integrations/twitch/chatbot/webhook",root="test_managed_webhook_root_secret_1234567890";
 const operator={client_id:"client",user_id:"200",login:"managedbot",scopes:["user:read:chat","user:write:chat","user:bot"],expires_in:7200};
@@ -30,7 +30,7 @@ async function setup({correlation=true,activation=true}={}){
   const env={DB,TWITCH_CLIENT_ID:"client",TWITCH_CLIENT_SECRET:"test_secret_"+(++seedCounter),TWITCH_TOKEN_ENCRYPTION_KEY:"tenant_encryption_key",TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY:"operator_separate_encryption_key_1234",TWITCH_MANAGED_BOT_ENABLED:"enabled",TWITCH_MANAGED_BOT_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:"d1",TWITCH_MANAGED_BOT_REGISTRATION_READY:"enabled",TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL:callback,TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET:root,TWITCH_MANAGED_BOT_USER_ID:"200",TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY:"enabled"};
   const ciphertext=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,"tenant_access");
   sqlite.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run("connection-a","site-default","100","connected",'["channel:bot"]',ciphertext.ciphertext,ciphertext.iv,"refresh-placeholder","iv-placeholder","2030-01-01T02:00:00.000Z",null,null,null);
-  sqlite.exec(migrations[0]);sqlite.exec(migrations[1]);if(correlation)sqlite.exec(migrations[2]);if(activation)sqlite.exec(migrations[3]);
+  sqlite.exec(migrations[0]);sqlite.exec(migrations[1]);if(correlation)sqlite.exec(migrations[2]);if(activation){sqlite.exec(migrations[3]);if(correlation)sqlite.exec(migrations[4]);}
   const initial=await prepareInitialManagedBotGrant(env,"operator_access","operator_refresh",async()=>Response.json(operator),now);
   assert.equal(initial.code,"prepared");const r=initial.row;
   sqlite.prepare("INSERT INTO twitch_managed_bot_operator_grant VALUES(1,?,?,?,?,?,?,?,?,?,?)").run(r.generation,r.revision,r.status,r.clientId,r.botUserId,r.verifiedAt,r.expiresAt,r.nextValidationDueAt,r.ciphertext,r.iv);
@@ -256,4 +256,27 @@ test("managed activation accepts explicit live/offline conditions and stream var
  assert.equal(read.canActivate,true);assert.deepEqual(read.issues,[]);assert.equal(f.calls.length,countBefore);
  const a=await activate(f);assert.deepEqual(a.config.commands.map(x=>x.availability),["live","offline"]);
  assert.equal(count(f.calls,"read"),1);
+});
+
+test("0060 concurrent recovered generation after exact provider check fences even an initial command activation",async t=>{
+ const f=await ready(t),baseDB=f.env.DB;let injected=false,recoveryResult=null;
+ // Interleave after the provider read + its exact-record recheck, before the
+ // activation computes its SQL timestamp and final INSERT with expected=0.
+ f.env.DB={prepare(sql){
+  const stmt=baseDB.prepare(sql);
+  if(!sql.includes("FROM twitch_managed_bot_registrations WHERE site_id=? AND state NOT IN"))return stmt;
+  return {...stmt,bind(...args){const bound=stmt.bind(...args);return {...bound,first:async()=>{
+   if(!injected&&count(f.calls,"read")===1){injected=true;
+    f.sqlite.exec("UPDATE site_twitch_connections SET access_token_expires_at='2030-01-01T03:00:00Z' WHERE site_id='site-default'");
+    recoveryResult=await recoverManagedBotRegistration(f.env,SITE,now+3000);
+   }
+   return bound.first();
+  }};}};
+ }};
+ const conflicted=await activateManagedCommands(f.env,SITE,1,0,now+3000);
+ assert.equal(injected,true);assert.equal(recoveryResult.code,"recovered",JSON.stringify(recoveryResult));
+ assert.equal(conflicted.code,"revision_conflict",JSON.stringify(conflicted));assert.equal(conflicted.active,false);assert.equal(f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_activations").get().n,0);
+ assert.equal(f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_registration_recovery_proofs").get().n,1);
+ assert.equal(count(f.calls,"create"),1);assert.equal(count(f.calls,"read"),2);
+ f.env.DB=baseDB;const fresh=await activate(f,1,0,now+4000);assert.equal(fresh.activationVersion,1);assert.equal(count(f.calls,"read"),3);assert.equal(count(f.calls,"create"),1);
 });

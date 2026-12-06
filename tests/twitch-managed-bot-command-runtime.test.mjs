@@ -7,10 +7,12 @@ import {prepareInitialManagedBotGrant} from "../src/core/twitch-managed-bot-rene
 import {compileDraft,emptyDraft} from "../src/core/chatbot-workspace.ts";
 import {prepareManagedBotCommandNotification} from "../src/core/twitch-managed-bot-command-runtime.ts";
 import {readCurrentManagedRegistration} from "../src/core/twitch-managed-bot-registration-store.ts";
+import {recoverManagedBotRegistration} from "../src/core/twitch-managed-bot-registration-service.ts";
+import {activateManagedCommands} from "../src/core/twitch-managed-bot-command-activation.ts";
 import {deriveManagedTwitchEventSubSecret} from "../src/core/twitch-managed-bot-eventsub-correlation.ts";
 import {creatorLiveReader,createCreatorLiveReader} from "../src/core/creator-live.ts";
 const migration=n=>readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8");
-const migrations=["0054_twitch_managed_bot_registration","0055_twitch_managed_bot_operator_grant","0057_twitch_managed_bot_registration_correlation","0058_twitch_managed_chatbot_commands"].map(migration);
+const migrations=["0054_twitch_managed_bot_registration","0055_twitch_managed_bot_operator_grant","0057_twitch_managed_bot_registration_correlation","0058_twitch_managed_chatbot_commands","0060_twitch_managed_registration_recovery"].map(migration);
 const now=Date.parse("2030-01-01T00:00:00Z");
 const callback="https://example.test/api/integrations/twitch/chatbot/webhook",root="test_managed_webhook_root_secret_1234567890";
 const attemptId="a".repeat(32),activatedAt=now-1000,baseTime=now-5000;
@@ -282,4 +284,20 @@ test("stream change during exact final managed send claim cancels before Twitch 
  const db=f.env.DB;
  f.env.DB={prepare(sql){if(sql.startsWith("UPDATE twitch_managed_chatbot_command_receipts SET state='sending'")&&sql.includes("twitch_eventsub_events"))addStreamEvent(f.sqlite,"channel.update","site-default","100",now+1,{category_id:"456"});return db.prepare(sql);}};
  const r=await prepareManagedBotCommandNotification(f.env,"site-default",await request(f.registration),now);assert.equal(r.code,"reserved");await r.dispatch();assert.equal(live.length,2);assert.equal(receipts(f.sqlite)[0].state,"cancelled");assert.equal(sendCount(calls),0);
+});
+
+test("0060 original per-attempt HMAC still authenticates after recovery, but only a new explicit activation may dispatch",async t=>{
+ const {env,registration,sqlite}=await setup(),calls=stub(t);
+ const old=await prepareManagedBotCommandNotification(env,"site-default",await request(registration),now);assert.equal(old.code,"reserved");
+ sqlite.exec("UPDATE site_twitch_connections SET access_token_expires_at='2030-01-01T03:00:00Z' WHERE site_id='site-default'");
+ assert.equal((await recoverManagedBotRegistration(env,"site-default",now+100)).code,"recovered");
+ await old.dispatch();assert.equal(sendCount(calls),0);assert.equal(receipts(sqlite)[0].state,"cancelled");
+ assert.equal((await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{messageId:"msg-blocked",deliveryId:"delivery-blocked",when:now+200}),now+200)).code,"inactive");
+ assert.equal((await activateManagedCommands(env,"site-default",1,2,now+300)).active,true);
+ const fresh=await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{messageId:"msg-new",deliveryId:"delivery-new",when:now+1000}),now+1000);
+ assert.equal(fresh.code,"reserved");await fresh.dispatch();assert.equal(sendCount(calls),1);assert.equal(receipts(sqlite).find(r=>r.message_id==="msg-new").state,"sent");
+ assert.equal((await readCurrentManagedRegistration(env.DB,"site-default")).record.channelGeneration,registration.channelGeneration);
+ const later=await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{messageId:"msg-drift",deliveryId:"delivery-drift",when:now+1500}),now+1500);assert.equal(later.code,"reserved");
+ sqlite.exec("UPDATE site_twitch_connections SET access_token_expires_at='2030-01-01T04:00:00Z' WHERE site_id='site-default'");
+ await later.dispatch();assert.equal(sendCount(calls),1);assert.equal(receipts(sqlite).find(r=>r.message_id==="msg-drift").state,"cancelled");
 });

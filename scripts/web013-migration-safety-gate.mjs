@@ -104,6 +104,11 @@ const appliedManagedMigrations = [
     "name": "0059_twitch_managed_chatbot_timers.sql",
     "path": "scripts/pending/0059_twitch_managed_chatbot_timers.sql",
     "sha256": "80125e2274a8d110dfce9ec3d104e1a90dcfed663ebd5898a2ad86dc4e0695bc"
+  },
+  {
+    "name": "0060_twitch_managed_registration_recovery.sql",
+    "path": "scripts/pending/0060_twitch_managed_registration_recovery.sql",
+    "sha256": "9091909699f6f7b6ba6eea1063580c5bc2495f5507b5b8217129baf8387b29fc"
   }
 ];
 for(const entry of appliedManagedMigrations){

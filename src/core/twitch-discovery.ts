@@ -355,3 +355,63 @@ export async function readTwitchDiscovery(input: { clientId: string; accessToken
   }
   return { items, nextCursor };
 }
+
+// Advanced public Get Streams discovery. Existing exact target and own-stream
+// reads above intentionally retain their narrower contracts.
+export type TwitchLiveDirectoryFilters = {
+  userIds: string[]; logins: string[]; gameIds: string[]; languages: string[];
+  first: string; type: "all" | "live"; after: string | null; before: string | null;
+};
+function streamFilterList(value: unknown, pattern: RegExp, normalize: (value: string)=>string = value=>value): string[] | null {
+  if (value === undefined) return [];
+  if (typeof value !== "string" || value.length > 3600 || CONTROL.test(value)) return null;
+  const list=value.split(",").map(value=>normalize(value.trim()));
+  if (!list.length || list.length>100 || list.some(value=>!pattern.test(value)) || new Set(list).size!==list.length) return null;
+  return list;
+}
+const STREAM_LANGUAGE=/^(?:[a-z]{2}|other)$/u;
+export function normalizeTwitchLiveDirectoryQuery(value: unknown): TwitchLiveDirectoryFilters | null {
+  if (!value || typeof value!=="object" || Array.isArray(value)) return null;
+  const row=value as Record<string,unknown>;
+  if(Object.keys(row).some(key=>!["userIds","logins","gameIds","languages","first","type","after","before"].includes(key)))return null;
+  const userIds=streamFilterList(row.userIds,ID), logins=streamFilterList(row.logins,LOGIN,value=>value.replace(/^@/u,"").toLowerCase());
+  const gameIds=streamFilterList(row.gameIds,ID),languages=streamFilterList(row.languages,STREAM_LANGUAGE,value=>value.toLowerCase());
+  const first=row.first===undefined?String(FIRST):row.first,type=row.type===undefined?"live":row.type;
+  // A Twitch page cursor is opaque, and never permit both directions.
+  const after=cursor(row.after),before=cursor(row.before);
+  if(!userIds||!logins||!gameIds||!languages||typeof first!=="string"||!/^(?:[1-9]|[1-9]\d|100)$/u.test(first)||
+    (type!=="all"&&type!=="live")||after===undefined||before===undefined||
+    (row.after!==undefined&&!after)||(row.before!==undefined&&!before)||(after&&before))return null;
+  return {userIds,logins,gameIds,languages,first,type,after,before};
+}
+export async function readTwitchLiveDirectory(input: {clientId:string;accessToken:string;broadcasterId:string;filters:unknown}): Promise<TwitchDiscoveryResult> {
+  const {broadcasterId}=input,filters=normalizeTwitchLiveDirectoryQuery(input.filters);
+  if(typeof broadcasterId!=="string"||!ID.test(broadcasterId)||!filters)return invalidRequest();
+  const url=new URL(HELIX+"/streams");
+  for(const [key,values] of [["user_id",filters.userIds],["user_login",filters.logins],["game_id",filters.gameIds],["language",filters.languages]] as const)for(const value of values)url.searchParams.append(key,value);
+  url.searchParams.set("type",filters.type);url.searchParams.set("first",filters.first);
+  if(filters.after)url.searchParams.set("after",filters.after);
+  if(filters.before)url.searchParams.set("before",filters.before);
+  let response:Response;
+  try { response=await fetch(url,{method:"GET",headers:{"Client-Id":input.clientId,Authorization:`Bearer ${input.accessToken}`},redirect:"manual",signal:AbortSignal.timeout(4_000)}); }
+  catch { throw new Error("TWITCH_DISCOVERY_UNAVAILABLE"); }
+  if(!response.ok)throw new Error(errorCode(response.status));
+  const body=record(await boundedBody(response));
+  // Twitch explicitly ignores first for targeted user_ids/user_logins.
+  const targeted=filters.userIds.length+filters.logins.length;
+  const data=array(body.data,targeted||Number(filters.first));
+  const nextCursor=cursor(body.pagination===undefined?undefined:record(body.pagination).cursor);
+  if(nextCursor===undefined)return invalidResponse();
+  const seen=new Set<string>();
+  const items=data.map(value=>{
+    const row=record(value),userId=id(row.user_id),login=id(row.user_login,LOGIN),gameId=row.game_id===""?null:id(row.game_id);
+    const language=id(row.language,STREAM_LANGUAGE);
+    if(row.type!=="live"||seen.has(userId)||(targeted&&!filters.userIds.includes(userId)&&!filters.logins.includes(login.toLowerCase()))||
+      (filters.gameIds.length&&(!gameId||!filters.gameIds.includes(gameId)))||
+      (filters.languages.length&&!filters.languages.includes(language)))return invalidResponse();
+    seen.add(userId);
+    return {...mapRow("followed-streams",row,broadcasterId,""),gameId,language,tags:row.tags===null?[]:textList(row.tags,50,100)};
+  });
+  // Response is a current page, not evidence that omitted channels are offline.
+  return {items,nextCursor};
+}

@@ -1,3 +1,4 @@
+import { MANAGED_VERIFIED_EPOCH_MATCH } from "./twitch-managed-bot-registration-recovery.ts";
 /** Review-only 0058 managed command-mode activation and durable send fence.
  * No private active fields, Twitch chat writes, provider retries or runtime
  * dispatch here. Server-internal calls must already be site-authorized. */
@@ -5,7 +6,7 @@ import type {Env} from "../types/env";
 import {getCanonicalSiteContext} from "./site-context";
 import {compileDraft} from "./chatbot-workspace";
 import {compileChatbotConfig,chatbotTemplateVariableNames,type ChatbotConfig,type ChatbotCommand} from "./chatbot-commands";
-import {managedRegistrationAvailability,reconcileManagedBotRegistration,type ManagedRegistrationServiceEnv} from "./twitch-managed-bot-registration-service.ts";
+import {managedRegistrationAvailability,reconcileManagedBotRegistration,managedReconciledEpoch,type ManagedRegistrationServiceEnv} from "./twitch-managed-bot-registration-service.ts";
 import {readCurrentManagedRegistration,isManagedRegistrationCorrelationComplete} from "./twitch-managed-bot-registration-store.ts";
 import type {ManagedRegistrationRecord} from "./twitch-managed-bot-registration.ts";
 import {managedTimerFeatureReady,managedTimerSupported,type ManagedTimerFlags} from "./twitch-managed-bot-timer-capability";
@@ -63,7 +64,7 @@ const LIVE=`r.state='verified' AND r.subscription_id IS NOT NULL
  AND NOT EXISTS(SELECT 1 FROM twitch_managed_registration_revocation_proofs p WHERE p.attempt_id=r.attempt_id)
  AND NOT EXISTS(SELECT 1 FROM twitch_managed_registration_conflicts p WHERE p.attempt_id=r.attempt_id)
  AND EXISTS(SELECT 1 FROM site_twitch_connections t JOIN twitch_managed_channel_generations g ON g.site_id=t.site_id AND g.connection_id=t.id
- WHERE t.site_id=r.site_id AND t.id=r.channel_connection_id AND t.broadcaster_id=r.channel_user_id AND g.generation=r.channel_generation
+ WHERE t.site_id=r.site_id AND t.id=r.channel_connection_id AND t.broadcaster_id=r.channel_user_id AND ${MANAGED_VERIFIED_EPOCH_MATCH}
  AND t.status='connected' AND t.refresh_lock_token IS NULL AND length(t.access_token_ciphertext)>0 AND length(t.access_token_iv)>0
  AND CAST(strftime('%s',t.access_token_expires_at) AS INTEGER)>?
  AND EXISTS(SELECT 1 FROM json_each(CASE WHEN json_valid(t.scopes_json) THEN t.scopes_json ELSE '[]' END) WHERE type='text' AND value='channel:bot')
@@ -71,7 +72,7 @@ const LIVE=`r.state='verified' AND r.subscription_id IS NOT NULL
  AND NOT EXISTS(SELECT 1 FROM chatbot_subscriptions s WHERE s.site_id=t.site_id))
  AND EXISTS(SELECT 1 FROM twitch_managed_bot_operator_grant o WHERE o.id=1 AND o.generation=CAST(r.operator_generation AS INTEGER)
  AND o.client_id=r.client_id AND o.bot_user_id=r.bot_user_id AND o.status='ready' AND o.verified_at<=? AND o.next_validation_due_at>? AND o.expires_at>?)`;
-const live=(now:number)=>[Math.ceil((now+60000)/1000),now,now,now+60000] as const;
+const live=(now:number)=>[now,Math.ceil((now+60000)/1000),now,now,now+60000] as const;
 const EXACT_REG=`r.site_id=? AND r.attempt_id=? AND r.subscription_id=? AND r.version=? AND r.channel_connection_id=? AND r.channel_user_id=?
  AND r.channel_generation=? AND r.operator_generation=? AND r.bot_user_id=? AND r.client_id=? AND r.callback=? AND r.created_at_ms=? AND r.expires_at_ms=? AND r.updated_at_ms=?`;
 const registrationValues=(r:ManagedRegistrationRecord)=>[r.siteId,r.attemptId,r.subscriptionId,r.version,r.channelConnectionId,r.channelUserId,r.channelGeneration,r.operatorGeneration,r.botUserId,r.clientId,r.callback,r.createdAtMs,r.expiresAtMs,r.updatedAtMs] as const;
@@ -173,13 +174,14 @@ export async function activateManagedCommands(env:ManagedCommandEnv,siteId:strin
   // validated grants are independently checked by the registration service.
   const verified=await reconcileManagedBotRegistration(env,siteId,actualNow());
   if(verified.code!=="provider_enabled")return status(verified.code,d,previous);
+  const verifiedEpoch=managedReconciledEpoch(verified);if(!verifiedEpoch)return status("connection_changed",d,previous);
   const latest=await readCurrentManagedRegistration(env.DB,siteId);
   if(!latest.ok)return status("storage_unavailable",d,previous);
   if(!latest.record||!sameRegistration(r,latest.record))return status("connection_changed",d,previous);
   const at=actualNow();if(!clock(at))return status("invalid",d,previous);
   const newVersion=expectedActivationVersion+1;
   const insert=await env.DB.prepare(`INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms)
-   SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,? WHERE EXISTS(SELECT 1 FROM twitch_managed_bot_registrations r WHERE ${EXACT_REG} AND ${LIVE})
+   SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,? WHERE EXISTS(SELECT 1 FROM twitch_managed_bot_registrations r WHERE ${EXACT_REG} AND ${LIVE} AND EXISTS(SELECT 1 FROM twitch_managed_channel_generations g WHERE g.site_id=r.site_id AND g.connection_id=r.channel_connection_id AND g.generation=?))
    AND EXISTS(SELECT 1 FROM chatbot_configs WHERE site_id=? AND draft_revision=? AND draft_json=?)
    AND ((?=0 AND NOT EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_activations WHERE site_id=?))
     OR EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_activations WHERE site_id=? AND activation_version=?))
@@ -189,7 +191,7 @@ export async function activateManagedCommands(env:ManagedCommandEnv,siteId:strin
    compiled_commands_json=excluded.compiled_commands_json,paused=0,activated_at_ms=excluded.activated_at_ms,updated_at_ms=excluded.updated_at_ms
    WHERE twitch_managed_chatbot_command_activations.activation_version=?`)
    .bind(siteId,r.attemptId,r.subscriptionId,r.version,newVersion,d.draftRevision,r.channelConnectionId,r.channelUserId,r.channelGeneration,r.operatorGeneration,r.botUserId,r.clientId,r.callback,configJson,at,at,
-    ...registrationValues(r),...live(at),siteId,d.draftRevision,d.draftJson,expectedActivationVersion,siteId,siteId,expectedActivationVersion,expectedActivationVersion).run();
+    ...registrationValues(r),...live(at),verifiedEpoch,siteId,d.draftRevision,d.draftJson,expectedActivationVersion,siteId,siteId,expectedActivationVersion,expectedActivationVersion).run();
   if(insert.meta.changes!==1)return status("revision_conflict",await draftRead(env.DB,siteId),await rawRead(env.DB,siteId));
   return readManagedCommandActivationStatus(env,siteId,actualNow());
  }catch{return status("storage_unavailable");}

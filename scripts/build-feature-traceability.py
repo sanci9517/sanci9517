@@ -256,6 +256,7 @@ EXACT_SOURCES['INT-011'] += ['public/admin-chatbot-import.js','src/core/chatbot-
 EXACT_TESTS['INT-011'] += ['tests/chatbot-command-import.test.js','tests/chatbot-command-context.test.js','tests/chatbot-keywords.test.js','tests/twitch-automod-review.test.js']
 EXACT_TESTS['INT-011'] += ['tests/twitch-extension-discovery-route.test.js']
 # Managed moderator onboarding: scoped source mapping, not provider acceptance.
+EXACT_SOURCES['INT-011'] += ['src/core/twitch-managed-bot-registration-recovery.ts','scripts/pending/0060_twitch_managed_registration_recovery.sql']
 EXACT_SOURCES['INT-011'] += ['src/core/twitch-managed-bot-moderator.ts','src/core/twitch-managed-bot-registration-preflight.ts','src/routes/admin/managed-bot-moderator.ts','public/admin-managed-bot-registration.js']
 EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-moderator.test.mjs','tests/twitch-managed-bot-registration-preflight.test.mjs','tests/browser/chatbot-managed-registration.test.mjs','tests/browser/twitch-permission-picker.test.mjs']
 

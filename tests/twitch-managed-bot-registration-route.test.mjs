@@ -29,7 +29,7 @@ test("site-admin authentication, strict confirmation, same origin and bounded in
  assert.equal((await managedBotRegistrationRoute(request("DELETE"),env,site)).status,405);
  for(const headers of [{Origin:"https://evil.test"},{"Sec-Fetch-Site":"cross-site"},{"Content-Type":"text/plain"}])
  assert.equal((await managedBotRegistrationRoute(request("POST",'{"confirm":true,"action":"register"}',headers),env,site)).status,403);
- for(const body of ['{"confirm":false,"action":"register"}','{"confirm":true,"action":"activate"}','{"confirm":true,"action":"register","botId":"123"}','{"confirm":true,"confirm":true,"action":"register"}'," ".repeat(129)+'{"confirm":true,"action":"register"}']){
+ for(const body of ['{"confirm":false,"action":"recover"}','{"confirm":true,"action":"recover","subscriptionId":"forged"}','{"confirm":false,"action":"register"}','{"confirm":true,"action":"activate"}','{"confirm":true,"action":"register","botId":"123"}','{"confirm":true,"confirm":true,"action":"register"}'," ".repeat(129)+'{"confirm":true,"action":"register"}']){
  const before=reads();assert.equal((await managedBotRegistrationRoute(request("POST",body),env,site)).status,400);assert.equal(reads(),before+1);
  }
 });
@@ -40,6 +40,7 @@ test("GET redacts status, never calls Twitch or changes registration; explicit r
  assert.deepEqual(await response.json(),{code:"not_registered",phase:"none",active:false});
  const reconcile=await managedBotRegistrationRoute(request("POST",'{"confirm":true,"action":"reconcile"}'),env,site);
  assert.equal(reconcile.status,409);assert.deepEqual(await reconcile.json(),{code:"not_registered",phase:"none",active:false});
+ const recover=await managedBotRegistrationRoute(request("POST",'{"confirm":true,"action":"recover"}'),env,site);assert.equal(recover.status,409);assert.deepEqual(await recover.json(),{code:"not_registered",phase:"none",active:false});
  const unavailable=await managedBotRegistrationRoute(request(),setup("admin",true).env,site);
  assert.deepEqual(await unavailable.json(),{code:"storage_unavailable",phase:"none",active:false});
  assert.equal(calls,0);

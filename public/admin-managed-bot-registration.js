@@ -12,6 +12,8 @@
     storage_unavailable:"Az állapottároló nem elérhető. A kapcsolat nem indítható biztonságosan.",
     storage_conflict:"Az állapot közben megváltozott. Frissítsd, mielőtt újra műveletet indítasz.",
     connection_changed:"A csatorna vagy a bot engedélye megváltozott. Üzemeltetői ellenőrzés szükséges.",
+    recovery_required:"A korábban ellenőrzött csatornakapcsolat az új engedélyekkel helyreállítható. A kapcsolat helyreállítása külön jóváhagyást igényel; az üzenetküldés nem indul el automatikusan.",
+    recovered:"A meglévő csatornakapcsolat helyreállt. A helyreállítás nem aktiválta a parancsmódot. Következő lépés: frissítsd a parancsmód állapotát, ellenőrizd a mentett kiadást, majd szükség esetén külön aktiváld.",
     channel_disconnected:"Csatlakoztasd a Twitch streamerfiókodat az Integrációkban.",
     channel_conflict:"A csatorna kapcsolata nem egyértelmű. Üzemeltetői ellenőrzés szükséges.",
     channel_grant_invalid:"A csatorna megfelelő Twitch-engedélye hiányzik vagy újraellenőrzést igényel.",
@@ -62,7 +64,7 @@
   const roleHint=make("p","","note");roleHint.id="managed-moderator-next-step";
   rolePanel.append(roleHeading,make("p","A Twitch moderátorai mentesülnek a követő- és feliratkozói chatkorlátozás alól. Egyéni botfiók vagy kézi /mod parancs nem szükséges. Ha nem szeretnél moderátori jogot adni, a csatornaengedélyes módot is választhatod. A szerepkör megadása nem kapcsolja be az üzenetküldést.","note"),roleStatus,roleConfirmRow,roleHint,roleActions);
   parent.insertBefore(rolePanel,panel);
-  let busy=false,current=null,roleVerified=false,roleUncertain=false,roleCanGrant=null,roleCode=null,roleAvailable=false;
+  let busy=false,current=null,recoveryNeedsRefresh=false,roleVerified=false,roleUncertain=false,roleCanGrant=null,roleCode=null,roleAvailable=false;
   // Share only the coarse, validated UI state. No provider IDs, tokens, or arbitrary payloads.
   function emitRegistration(){
     document.dispatchEvent(new CustomEvent("managed-registration-state",{detail:{phase:current?.phase??null,code:current?.code??null,available:!!current&&!panel.hidden}}));
@@ -108,55 +110,63 @@
     }
   }
   function next(){
-    if(!current)return null;
+    if(!current||recoveryNeedsRefresh)return null;
+    if(current.code==="recovery_required")return current.phase==="verified"?"recover":null;
     if(["not_registered","cancelled"].includes(current.code)&&["none","cancelled"].includes(current.phase))return "register";
     if(["reserved","submitted","pending_verification","uncertain","verified"].includes(current.phase)&&
       !["storage_unavailable","storage_conflict","connection_changed","channel_conflict","channel_disconnected","configuration_invalid","operator_grant_invalid","channel_grant_invalid","operator_recovery_required"].includes(current.code))return "reconcile";
     return null;
   }
-  const grantAllowed=()=>!!current&&!roleVerified&&!roleUncertain&&roleCanGrant!==false&&
-    !["storage_unavailable","storage_conflict","connection_changed","channel_conflict","channel_disconnected","configuration_invalid","operator_grant_invalid","channel_grant_invalid","operator_recovery_required","provider_unavailable"].includes(current.code);
+  const grantAllowed=()=>!!current&&!recoveryNeedsRefresh&&!roleVerified&&!roleUncertain&&roleCanGrant!==false&&
+    !["storage_unavailable","storage_conflict","connection_changed","channel_conflict","channel_disconnected","configuration_invalid","operator_grant_invalid","channel_grant_invalid","operator_recovery_required","provider_unavailable","recovery_required"].includes(current.code);
   function update(){
     const mode=next(),withRole=mode==="register"&&roleConfirm.checked;
     action.hidden=confirmRow.hidden=!mode;action.disabled=busy||!mode||!confirm.checked||withRole&&!grantAllowed();
     refresh.disabled=busy;confirm.disabled=busy||!mode;
-    action.textContent=mode==="register"?(withRole||roleVerified?"Csatlakoztatás moderátorként":"Csatornakapcsolat létrehozása"):"Twitch-állapot ellenőrzése";
+    action.textContent=mode==="register"?(withRole||roleVerified?"Csatlakoztatás moderátorként":"Csatornakapcsolat létrehozása"):mode==="recover"?"Meglévő kapcsolat helyreállítása":"Twitch-állapot ellenőrzése";
     rolePanel.hidden=panel.hidden||!current;
     roleCheck.disabled=busy||!current;
     roleConfirmRow.hidden=roleVerified;
     roleConfirm.disabled=busy||!grantAllowed();
     // In a fresh setup there is one primary combined action, not two competing
     // grant buttons. Existing connections retain the independent moderator grant.
-    roleGrant.hidden=mode==="register"||roleVerified;
+    roleGrant.hidden=mode==="register"||mode==="recover"||roleVerified;
     roleGrant.disabled=busy||roleGrant.hidden||!grantAllowed()||!roleConfirm.checked;
     rolePermissions.hidden=roleVerified;
     roleHint.textContent=roleVerified?"A szerepkör ellenőrzése kész. A bot parancsmódja ettől független."
       :roleCode==="moderator_scope_required"||roleCode==="moderator_missing"&&roleCanGrant===false?"A szükséges hozzáférést az Integrációkban adhatod meg, majd ellenőrizd újra a szerepkört."
       :roleUncertain?"Előbb ellenőrizd a szerepkört. Bizonytalan műveletet nem ismétlünk automatikusan."
       :roleCanGrant===false?"A szükséges hozzáférést az Integrációkban adhatod meg, majd ellenőrizd újra a szerepkört."
+      :mode==="recover"?"Előbb állítsd helyre a meglévő kapcsolatot. A szerepkört külön ellenőrizheted."
       :mode==="register"?"Jelöld be az engedélyt, ha a következő lépésben a csatornával együtt szeretnéd megadni a moderátori jogot."
       :"Már létező csatornakapcsolatnál külön is megadhatod a moderátori jogosultságot.";
-    heading.textContent=mode==="register"?"2. Csatorna összekapcsolása":"2. Csatornakapcsolat";
+    heading.textContent=mode==="register"?"2. Csatorna összekapcsolása":mode==="recover"?"2. Csatornakapcsolat helyreállítása":"2. Csatornakapcsolat";
     confirmText.textContent=mode==="register"
       ?" Engedélyezem az egyszeri csatorna- (EventSub) regisztrációt. Ez nem küld Twitch-üzenetet."
+      :mode==="recover"?" Jóváhagyom a meglévő csatornakapcsolat helyreállítását az aktuális Twitch-engedélyekkel. Az éles parancsmód és az időzítők ettől nem indulnak el."
       :current?.phase==="verified"?" Kérem a meglévő kapcsolat aktuális Twitch-állapotának ellenőrzését.":" Kérem az előző regisztráció állapotának ellenőrzését.";
     panel.setAttribute("aria-busy",String(busy));rolePanel.setAttribute("aria-busy",String(busy));
   }
-  function render(data,{provider=false,httpOK=true}={}){
+  function render(data,{provider=false,httpOK=true,mode=null}={}){
     if(!data||data.active!==false||!Object.hasOwn(messages,data.code)||!Object.hasOwn(phases,data.phase)||data.code==="disabled")throw Error("invalid");
-    if(provider&&!httpOK&&["registration_pending","provider_enabled","provider_not_enabled","cancelled"].includes(data.code))throw Error("invalid");
+    if(provider&&!httpOK&&["registration_pending","provider_enabled","cancelled","recovered",...(mode==="recover"?[]:["provider_not_enabled"])].includes(data.code))throw Error("invalid");
+    if(mode==="recover"&&["registration_pending","provider_enabled","cancelled"].includes(data.code))throw Error("invalid");
+    if(["recovery_required","recovered"].includes(data.code)&&data.phase!=="verified"||data.code==="recovered"&&(!httpOK||mode!=="recover"))throw Error("invalid");
+    if(mode==="recover")recoveryNeedsRefresh=data.code!=="recovered";
+    else if(!provider)recoveryNeedsRefresh=false;
     current=Object.freeze({code:data.code,phase:data.phase});panel.hidden=false;phase.hidden=false;
     phase.textContent=phases[data.phase];
     // GET reads stored HMAC/correlation evidence; it does not verify the
     // current Twitch subscription. Do not portray a valid record as a failure.
-    phase.className=data.phase==="verified"&&["reconcile_required","provider_enabled"].includes(data.code)?"bot-pill good":"bot-pill";
-    status.textContent=messages[data.code];
-    if(data.phase==="verified")phase.textContent=data.code==="provider_enabled"?phases.verified
+    phase.className=data.phase==="verified"&&["reconcile_required","provider_enabled","recovered"].includes(data.code)?"bot-pill good":"bot-pill";
+    status.textContent=messages[data.code]+(recoveryNeedsRefresh?" Újabb művelet előtt frissítsd a rögzített állapotot.":"");
+    if(data.phase==="verified")phase.textContent=data.code==="recovered"?"Helyreállított kapcsolat":data.code==="provider_enabled"?phases.verified
       :data.code==="reconcile_required"?"Ellenőrzött kapcsolat (rögzített állapot)":"Korábban ellenőrzött kapcsolat · új ellenőrzés szükséges";
-    if(data.code==="connection_changed"||data.code==="storage_unavailable"||data.code==="operator_recovery_required"||data.code==="provider_not_enabled"||data.code==="provider_unavailable"){
+    if(recoveryNeedsRefresh||["connection_changed","storage_unavailable","storage_conflict","operator_recovery_required","provider_not_enabled","provider_unavailable","recovery_required","channel_grant_invalid","operator_grant_invalid","channel_disconnected","channel_conflict"].includes(data.code)){
       status.className="warn";
       if(roleVerified){clearRoleProof();emitRole();}
     }else status.className="";
+    if(data.code==="recovered"){clearRoleProof();emitRole();}
     confirm.checked=false;update();emitRegistration();
   }
   function invalidate(message,hide=false){
@@ -185,13 +195,15 @@
     const mode=next();if(busy||!mode||!confirm.checked||action.disabled)return;
     const withModerator=mode==="register"&&roleConfirm.checked&&!roleVerified;
     if(withModerator&&!grantAllowed())return;
-    busy=true;update();status.textContent=mode==="register"?"Biztonságos csatornacsatlakoztatás…":"Twitch-állapot ellenőrzése…";
+    busy=true;if(mode==="recover")recoveryNeedsRefresh=true;
+    update();status.textContent=mode==="register"?"Biztonságos csatornacsatlakoztatás…":mode==="recover"?"A meglévő kapcsolat biztonságos helyreállítása…":"Twitch-állapot ellenőrzése…";
+    if(mode==="recover")document.dispatchEvent(new CustomEvent("managed-registration-recovery-started"));
     try{
       if(withModerator&&!await performRole("grant")){status.textContent="A moderátori beüzemelés nem igazolt; a csatornaregisztráció még nem indult.";status.className="warn";return;}
       const response=await fetch(endpoint,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirm:true,action:mode})});
-      render(await response.json(),{provider:true,httpOK:response.ok});
+      render(await response.json(),{provider:true,httpOK:response.ok,mode});
     }catch{invalidate("A művelet eredménye nem igazolt. Frissítsd a rögzített állapotot. Ne ismételd meg automatikusan.");}
-    finally{busy=false;confirm.checked=false;roleConfirm.checked=false;update();}
+    finally{busy=false;confirm.checked=false;roleConfirm.checked=false;update();if(mode==="recover")document.dispatchEvent(new CustomEvent("managed-registration-recovery-finished"));}
   });
   update();void load();
 })();
@@ -212,7 +224,7 @@
   for(const [b,id] of [[activate,"managed-command-activate"],[pause,"managed-command-pause"],[refresh,"managed-command-refresh"],[edit,"managed-command-edit"]]){b.type="button";b.id=id;}
   actions.append(activate,pause,refresh,edit);panel.append(heading,details,snapshot,status,note,actions);
   const parent=document.getElementById("bot-overview-panel")||document.querySelector("main");if(!parent)return;
-  parent.append(panel);let current=null,busy=false,localRevision=null,refreshPending=false;
+  parent.append(panel);let current=null,busy=false,localRevision=null,refreshPending=false,recoveryBusy=false,recoveryRequired=false;
   const messages={
     active:"A parancsmód helyben engedélyezett. A Twitch-jogosultság és a csatornakapcsolat minden tényleges küldés előtt újra ellenőrzésre kerül.",
     activated:"A mentett parancsmód engedélyezve. Twitch-üzenet nem került elküldésre az aktiválás során.",
@@ -249,15 +261,15 @@
     // locally modified draft. Pausing must not depend on editor state.
     const mismatch=localRevision!==null&&current&&localRevision!==current.draftRevision;
     const eligible=current&&current.canActivate===true&&integer(current.draftRevision,1);
-    activate.disabled=busy||!eligible||localDirty()||localBusy()||mismatch||localRevision===null;
+    activate.disabled=busy||recoveryBusy||recoveryRequired||!eligible||localDirty()||localBusy()||mismatch||localRevision===null;
     pause.disabled=busy||!current||current.paused!==false||!integer(current.activationVersion,1);
     refresh.disabled=busy;edit.disabled=busy;
-    note.textContent=localDirty()?"Mentetlen helyi változtatások vannak. Mentsd vagy exportáld a piszkozatot az aktiválás előtt.":mismatch?"A mentett kiadás változott. Frissítsd a parancsmód állapotát.":current&&current.active&&current.draftRevision!==current.activeRevision&&!current.canActivate?"Az új mentett kiadás nem aktiválható. "+(Object.hasOwn(messages,current.eligibilityCode)?messages[current.eligibilityCode]:"Ellenőrizd a támogatott funkciókat."):"";
+    note.textContent=recoveryBusy||recoveryRequired?"Előbb állítsd helyre a közös bot meglévő csatornakapcsolatát.":localDirty()?"Mentetlen helyi változtatások vannak. Mentsd vagy exportáld a piszkozatot az aktiválás előtt.":mismatch?"A mentett kiadás változott. Frissítsd a parancsmód állapotát.":current&&current.active&&current.draftRevision!==current.activeRevision&&!current.canActivate?"Az új mentett kiadás nem aktiválható. "+(Object.hasOwn(messages,current.eligibilityCode)?messages[current.eligibilityCode]:"Ellenőrizd a támogatott funkciókat."):"";
   }
   function emitCommand(){
     const available=!!current&&!panel.hidden;
     document.dispatchEvent(new CustomEvent("managed-command-state",{detail:{
-      activationVersion:available?current.activationVersion:null,active:available&&current.active,status:available?current.status:null,
+      activationVersion:available?current.activationVersion:null,active:available&&current.active&&!recoveryBusy&&!recoveryRequired,status:available?(recoveryBusy||recoveryRequired?"unavailable":current.status):null,
       paused:available?current.paused:null,draftRevision:available?current.draftRevision:null,activeRevision:available?current.activeRevision:null,
       code:available?current.code:null,eligibilityCode:available?current.eligibilityCode:null,
       issues:available?current.issues:[],available
@@ -319,6 +331,18 @@
   if(typeof revision!=="undefined"&&typeof loaded!=="undefined"&&loaded&&integer(revision))localRevision=revision;
   const indicator=document.getElementById("draft-indicator");if(indicator)new MutationObserver(update).observe(indicator,{attributes:true,attributeFilter:["data-dirty"]});
   const save=document.getElementById("save");if(save)new MutationObserver(update).observe(save,{attributes:true,attributeFilter:["disabled"]});
+  document.addEventListener("managed-registration-state",event=>{
+    const d=event.detail;
+    if(d?.available&&d.code==="recovery_required"){recoveryRequired=true;update();emitCommand();}
+    else if(d?.available&&["recovered","reconcile_required","provider_enabled"].includes(d.code)&&d.phase==="verified"){recoveryRequired=false;update();}
+  });
+  document.addEventListener("managed-registration-recovery-started",()=>{recoveryBusy=true;recoveryRequired=true;update();emitCommand();});
+  document.addEventListener("managed-registration-recovery-finished",()=>{
+    recoveryBusy=false;update();
+    // Only re-read the local command eligibility after the explicitly approved
+    // registration write. This never performs a second write or Twitch call.
+    if(busy)refreshPending=true;else void load();
+  });
   refresh.addEventListener("click",load);activate.addEventListener("click",()=>post("activate"));pause.addEventListener("click",()=>post("pause"));edit.addEventListener("click",()=>document.getElementById("bot-commands-tab")?.click());
   update();void load();
 })();
@@ -434,14 +458,14 @@
     connection_changed:"A csatorna vagy a bot engedélye megváltozott."
   };
   const integer=(n,min=0)=>Number.isSafeInteger(n)&&n>=min&&n<=2147483647;
-  let current=null,busy=false,localRevision=null,stale=false,epoch=0;
+  let current=null,busy=false,localRevision=null,stale=false,epoch=0,recoveryBusy=false,recoveryRequired=false;
   function update(){
     const dirty=document.getElementById("draft-indicator")?.dataset.dirty==="true",saving=document.getElementById("save")?.disabled===true;
     const mismatch=current&&localRevision!==current.draftRevision;
-    activate.disabled=busy||stale||!current||!current.canActivate||!integer(current.commandActivationVersion,1)||dirty||saving||mismatch||localRevision===null;
+    activate.disabled=busy||recoveryBusy||recoveryRequired||stale||!current||!current.canActivate||!integer(current.commandActivationVersion,1)||dirty||saving||mismatch||localRevision===null;
     pause.disabled=busy||!current||current.paused!==false||!integer(current.timerActivationVersion,1);
     refresh.disabled=busy;
-    note.textContent=dirty?"Mentetlen helyi változtatások vannak. Aktiválás előtt mentsd a piszkozatot.":stale||mismatch?"A kiadás változott. Ellenőrizd újra az időzítőállapotot.":current&&!current.canActivate&&Object.hasOwn(messages,current.eligibilityCode)?messages[current.eligibilityCode]:"";
+    note.textContent=recoveryBusy||recoveryRequired?"Előbb állítsd helyre a közös bot meglévő csatornakapcsolatát.":dirty?"Mentetlen helyi változtatások vannak. Aktiválás előtt mentsd a piszkozatot.":stale||mismatch?"A kiadás változott. Ellenőrizd újra az időzítőállapotot.":current&&!current.canActivate&&Object.hasOwn(messages,current.eligibilityCode)?messages[current.eligibilityCode]:"";
   }
   function render(data){
     if(!data||!["active","paused","unavailable"].includes(data.status)||typeof data.active!=="boolean"||typeof data.paused!=="boolean"||typeof data.canActivate!=="boolean"||!integer(data.timerActivationVersion)||!integer(data.commandActivationVersion)||!integer(data.draftRevision)||!(data.activeRevision===null||integer(data.activeRevision,1))||!integer(data.timerCount)||typeof data.code!=="string"||typeof data.eligibilityCode!=="string")throw Error("invalid");
@@ -480,6 +504,14 @@
   document.addEventListener("chatbot-status",event=>{if(integer(event.detail?.draftRevision))localRevision=event.detail.draftRevision;update();});
   document.addEventListener("managed-command-state",event=>{if(current&&(current.commandActivationVersion!==event.detail?.activationVersion||!event.detail?.active)){epoch++;stale=true;list.replaceChildren();status.textContent="A parancskiadás változott. Ellenőrizd újra az időzítők állapotát.";update();}});
   document.addEventListener("managed-command-state-changed",()=>{epoch++;if(current){stale=true;list.replaceChildren();status.textContent="A parancskiadás változott. Ellenőrizd újra az időzítők állapotát.";update();}});
+  document.addEventListener("managed-registration-state",event=>{
+    const d=event.detail;
+    if(d?.available&&d.code==="recovery_required"){recoveryRequired=true;update();}
+    else if(d?.available&&["recovered","reconcile_required","provider_enabled"].includes(d.code)&&d.phase==="verified"){recoveryRequired=false;update();}
+  });
+  const invalidateRecovery=()=>{epoch++;stale=true;list.replaceChildren();snapshot.textContent="";status.textContent="A csatornakapcsolat helyreállítási művelete után ellenőrizd újra az időzítők állapotát.";update();};
+  document.addEventListener("managed-registration-recovery-started",()=>{recoveryBusy=true;recoveryRequired=true;invalidateRecovery();});
+  document.addEventListener("managed-registration-recovery-finished",()=>{recoveryBusy=false;invalidateRecovery();});
   if(typeof revision!=="undefined"&&typeof loaded!=="undefined"&&loaded&&integer(revision))localRevision=revision;
   const indicator=document.getElementById("draft-indicator");if(indicator)new MutationObserver(update).observe(indicator,{attributes:true,attributeFilter:["data-dirty"]});
   const save=document.getElementById("save");if(save)new MutationObserver(update).observe(save,{attributes:true,attributeFilter:["disabled"]});

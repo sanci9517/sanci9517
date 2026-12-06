@@ -3,7 +3,7 @@ import { requireSiteAdminAccess } from "../../core/auth/schedule-editor-access.t
 import { getCanonicalSiteContext } from "../../core/site-context.ts";
 import {
   managedRegistrationAvailability, readManagedBotRegistrationStatus,
-  startManagedBotRegistration, reconcileManagedBotRegistration
+  startManagedBotRegistration, reconcileManagedBotRegistration, recoverManagedBotRegistration
 } from "../../core/twitch-managed-bot-registration-service.ts";
 
 export const MANAGED_REGISTRATION_ADMIN_PATH="/api/admin/chatbot/managed-registration";
@@ -12,7 +12,7 @@ const reject=(status=404)=>new Response(null,{status,headers});
 
 // The only input permitted is the explicit action and confirmation. No caller
 // can select a bot, channel, callback, provider ID, token or proof.
-async function readAction(request:Request):Promise<"register"|"reconcile"|null>{
+async function readAction(request:Request):Promise<"register"|"reconcile"|"recover"|null>{
   if(!request.body)return null;
   const reader=request.body.getReader(),bytes=new Uint8Array(128);let size=0;
   try{
@@ -24,8 +24,8 @@ async function readAction(request:Request):Promise<"register"|"reconcile"|null>{
   }finally{reader.releaseLock();}
   const raw=new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(bytes.subarray(0,size));
   // Exact grammar also rejects duplicate keys, arbitrary fields and arrays.
-  const match=/^\s*\{\s*"confirm"\s*:\s*true\s*,\s*"action"\s*:\s*"(register|reconcile)"\s*\}\s*$/u.exec(raw);
-  return match?match[1] as "register"|"reconcile":null;
+  const match=/^\s*\{\s*"confirm"\s*:\s*true\s*,\s*"action"\s*:\s*"(register|reconcile|recover)"\s*\}\s*$/u.exec(raw);
+  return match?match[1] as "register"|"reconcile"|"recover":null;
 }
 
 export async function managedBotRegistrationRoute(request:Request,env:Env,siteId:string):Promise<Response>{
@@ -42,8 +42,8 @@ export async function managedBotRegistrationRoute(request:Request,env:Env,siteId
     let action:Awaited<ReturnType<typeof readAction>>;
     try{action=await readAction(request);}catch{return reject(400);}
     if(!action)return reject(400);
-    const result=await (action==="register"?startManagedBotRegistration(env,siteId):reconcileManagedBotRegistration(env,siteId));
-    const status=["registration_pending","provider_enabled","provider_not_enabled","cancelled"].includes(result.code)?200:
+    const result=await (action==="register"?startManagedBotRegistration(env,siteId):action==="recover"?recoverManagedBotRegistration(env,siteId):reconcileManagedBotRegistration(env,siteId));
+    const status=["registration_pending","provider_enabled","provider_not_enabled","recovered","cancelled"].includes(result.code)?200:
       ["storage_unavailable","provider_unavailable"].includes(result.code)?503:409;
     return Response.json(result,{status,headers});
   }catch{return reject(503);}

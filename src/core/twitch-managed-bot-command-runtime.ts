@@ -11,7 +11,7 @@ import { readCurrentManagedRegistration } from "./twitch-managed-bot-registratio
 import { deriveManagedTwitchEventSubSecret } from "./twitch-managed-bot-eventsub-correlation.ts";
 import { verifyTwitchChatbotEventSub,projectTwitchChatbotEventSub } from "./twitch-chatbot-eventsub.ts";
 import type { ManagedRegistrationRecord } from "./twitch-managed-bot-registration.ts";
-import { isManagedRegistrationVerified } from "./twitch-managed-bot-registration.ts";
+import { verifyManagedRegistrationCurrentGrant } from "./twitch-managed-bot-registration-recovery.ts";
 import { compileChatbotConfig,parseChatbotCommand,evaluateChatbotCommand } from "./chatbot-commands.ts";
 import { readChatbotCommandContext } from "./chatbot-runtime.ts";
 import type { SubscriptionRow } from "./chatbot-runtime.ts";
@@ -130,14 +130,14 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
       // No app token, provider validation or chat send on admission. The
       // exact current operator and tenant grants are checked after ACK.
       const proof=await readManagedRegistrationPreflight(env,siteId,fetch,actualNow());
-      if(!proof.ok||!isManagedRegistrationVerified(registration,proof.snapshot,proof.grant,actualNow())||!fresh())return;
+      if(!proof.ok||!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!fresh())return;
       const appToken=await getTwitchBotAppToken(env);
       const provider=await readTwitchBotChatSubscription({env,broadcasterId:registration.channelUserId,botUserId:registration.botUserId,callback:registration.callback,subscriptionId:registration.subscriptionId!});
       if(provider?.status!=="enabled"||!fresh())return;
       if(verifiedContext.stillValid&&!await verifiedContext.stillValid())return;
       // Exact activation/revision, lineage, live grants, receipt and
       // deadline fence immediately before the single provider effect.
-      if(!isManagedRegistrationVerified(registration,proof.snapshot,proof.grant,actualNow())||!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence)||!fresh()||!env.TWITCH_CLIENT_ID||(verifiedContext.readyFresh&&!verifiedContext.readyFresh()))return;
+      if(!await verifyManagedRegistrationCurrentGrant(env.DB,registration,proof.snapshot,proof.grant,actualNow())||!await confirmManagedCommandSendCurrent(env.DB,active,reservation,actualNow(),verifiedContext.streamEvidence)||!fresh()||!env.TWITCH_CLIENT_ID||(verifiedContext.readyFresh&&!verifiedContext.readyFresh()))return;
       status="uncertain";
       const sent=await sendTwitchChatbotMessage({clientId:env.TWITCH_CLIENT_ID,accessToken:appToken,broadcasterId:registration.channelUserId,botId:registration.botUserId,
         botScopes:proof.grant.botScopes,broadcasterScopes:proof.grant.channelScopes,message,...(intent.replyMode==="reply"?{replyParentMessageId:event.messageId}:{})});

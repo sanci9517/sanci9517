@@ -1,3 +1,4 @@
+import { readManagedRecoveredEpoch } from "./twitch-managed-bot-registration-recovery.ts";
 /**
  * Manual-only candidate 0054/0055. D1 storage for the managed bot registration
  * planner, not a route or live registration transport. All callers must be
@@ -271,6 +272,6 @@ export async function isManagedRegistrationCorrelationComplete(db:DB,r:ManagedRe
     AND NOT EXISTS(SELECT 1 FROM twitch_managed_registration_revocation_proofs WHERE attempt_id=?)
     AND NOT EXISTS(SELECT 1 FROM twitch_managed_registration_conflicts WHERE attempt_id=?)`)
     .bind(...exactRecordValues(r),...liveValues(r,now),r.attemptId,r.siteId,r.subscriptionId,r.attemptId,r.attemptId).first();
-  return result!==null;
+  return result!==null||await readManagedRecoveredEpoch(db,r,now)!==null;
  }catch{return false;}
 }

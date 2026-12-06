@@ -7,9 +7,12 @@ import {prepareInitialManagedBotGrant} from "../src/core/twitch-managed-bot-rene
 import {compileDraft,emptyDraft} from "../src/core/chatbot-workspace.ts";
 import {runDueManagedChatbotTimers} from "../src/core/twitch-managed-bot-timer-runtime.ts";
 import {readCurrentManagedRegistration} from "../src/core/twitch-managed-bot-registration-store.ts";
+import {recoverManagedBotRegistration} from "../src/core/twitch-managed-bot-registration-service.ts";
+import {activateManagedCommands} from "../src/core/twitch-managed-bot-command-activation.ts";
+import {activateManagedTimers} from "../src/core/twitch-managed-bot-timer-store.ts";
 
 const migration=n=>readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8");
-const migrations=["0054_twitch_managed_bot_registration","0055_twitch_managed_bot_operator_grant","0057_twitch_managed_bot_registration_correlation","0058_twitch_managed_chatbot_commands","0059_twitch_managed_chatbot_timers"].map(migration);
+const migrations=["0054_twitch_managed_bot_registration","0055_twitch_managed_bot_operator_grant","0057_twitch_managed_bot_registration_correlation","0058_twitch_managed_chatbot_commands","0059_twitch_managed_chatbot_timers","0060_twitch_managed_registration_recovery"].map(migration);
 const SITE="site-default";
 const now=Date.parse("2030-01-01T00:00:00Z");
 const callback="https://example.test/api/integrations/twitch/chatbot/webhook",root="test_managed_webhook_root_secret_1234567890";
@@ -177,4 +180,17 @@ test("one cron considers at most three due timers and shared 50 second timer gap
   const {env,sqlite}=await setup(t,{timers:[0,1,2,3,4].map(priority=>mkTimer({id:`timer-${priority}`,priority}))});const calls=stub(t);
   const result=await run(env);assert.equal(result.considered,3);assert.equal(result.sent,1);assert.equal(sendCount(calls),1);assert.ok(result.remaining);
   assert.equal((await run(env)).sent,0);assert.equal(sendCount(calls),1);
+});
+
+test("0060 recovered connection requires separate current command and timer release before one scheduled send",async t=>{
+ const {env,sqlite}=await setup(t),calls=stub(t);
+ sqlite.exec("UPDATE site_twitch_connections SET access_token_expires_at='2030-01-01T03:00:00Z' WHERE site_id='site-default'");
+ assert.equal((await run(env,now)).sent,0);assert.deepEqual(calls,[]);
+ assert.equal((await recoverManagedBotRegistration(env,SITE,now+100)).code,"recovered");assert.equal(sendCount(calls),0);
+ assert.equal((await run(env,now+200)).sent,0);
+ assert.equal((await activateManagedCommands(env,SITE,1,2,now+300)).active,true);
+ assert.equal((await run(env,now+400)).sent,0);
+ const a=await activateManagedTimers(env,SITE,1,3,1,now+500);assert.equal(a.active,true,JSON.stringify(a));assert.equal(sendCount(calls),0);
+ assert.equal((await run(env,now+60000)).sent,1);assert.deepEqual(messages(calls),["Szia!"]);assert.equal(receipts(sqlite)[0].state,"sent");
+ assert.equal((await run(env,now+60000)).sent,0);assert.equal(sendCount(calls),1);noPrivateRows(sqlite);
 });

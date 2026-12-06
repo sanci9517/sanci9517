@@ -57,3 +57,57 @@ test("content library filters pages and prepares existing creator tools without 
   assert.match((await page.evaluate(()=>window.__library))[2],/featured=true&start=.*&end=/);
   assert.equal(await page.evaluate(()=>window.__tools.length),0);assert.equal(await page.evaluate(()=>window.__writes.length),0);
 });
+
+test("live directory offers scope-free explicit category lookup, filtered pages, and safe public links",async t=>{
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]});t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812}});
+  const html=(await readFile(resolve(root,"admin-integrations.html"),"utf8")).replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u,"").replace(/<link rel="stylesheet"[^>]*>/gu,"");
+  const calls=[];
+  await page.route("https://live-directory.test/**",r=>{
+    const url=new URL(r.request().url());
+    if(url.pathname==="/api/integrations")return r.fulfill({json:{ok:true,data:{schemaReady:true,providers:[{provider:"twitch",configured:true,connection:{connected:true,status:"connected",account:{id:"123",name:"Test Channel"},scopes:[],accessTokenExpiresAt:"2099-01-01"}}]}}});
+    if(url.pathname==="/api/integrations/twitch/categories"){
+      calls.push({type:"category",method:r.request().method(),params:Object.fromEntries(url.searchParams)});
+      return r.fulfill({json:{ok:true,data:{broadcasterId:"123",items:[{id:"509658",name:"Just Chatting"}]}}});
+    }
+    if(url.pathname==="/api/integrations/twitch/discovery"&&url.searchParams.get("kind")==="live-directory"){
+      calls.push({type:"streams",method:r.request().method(),params:Object.fromEntries(url.searchParams)});
+      if(url.searchParams.has("after"))return r.fulfill({json:{ok:true,data:{items:[],nextCursor:null}}});
+      return r.fulfill({json:{ok:true,data:{items:[{id:"42",userId:"7",login:"first",name:"<img src=x onerror=alert(1)>",gameId:"509658",gameName:"Just Chatting",title:"Live show",viewerCount:125,language:"hu",tags:["Élő magyar adás"],startedAt:"2026-12-01T10:00:00Z"}],nextCursor:"next/opaque=="}}});
+    }
+    if(url.pathname.startsWith("/api/"))return r.fulfill({status:404,json:{ok:false,error:{code:"NOT_FOUND"}}});
+    return r.fulfill({status:200,contentType:"text/html",body:html});
+  });
+  await page.goto("https://live-directory.test/admin/twitch#twitch-content");await page.addStyleTag({path:resolve(root,"admin-integrations.css")});await page.addScriptTag({path:resolve(root,"admin-integrations.js")});
+  const section=page.locator(".twitch-live-directory");
+  const submit=section.getByRole("button",{name:"Élő adások lekérdezése"});
+  await section.getByRole("heading",{name:"Élő adások böngészése"}).waitFor();
+  assert.ok(await submit.isEnabled());assert.deepEqual(calls,[]);
+  await section.getByLabel("Kategória neve").fill("Just Chatting");
+  await section.getByRole("button",{name:"Kategóriák keresése"}).click();
+  await section.getByRole("button",{name:"Just Chatting · 509658 hozzáadása"}).click();
+  const game=section.getByLabel("Játék / kategória ID-k (vesszővel)",{exact:true});
+  assert.equal(await game.inputValue(),"509658");
+  assert.deepEqual(calls,[{type:"category",method:"GET",params:{q:"Just Chatting"}}]);
+  const login=section.getByLabel("Csatornanevek (vesszővel elválasztva)",{exact:true});
+  await login.fill("first,@First");assert.ok(await submit.isDisabled());
+  await login.fill("first, @Second");
+  await section.getByLabel("Adás nyelve (kétbetűs kód, vagy other; vesszővel)",{exact:true}).fill("HU, EN");
+  await section.getByLabel("Oldalméret (1–100)").fill("0");assert.ok(await submit.isDisabled());
+  await section.getByLabel("Oldalméret (1–100)").fill("100");assert.ok(await submit.isEnabled());
+  await submit.click();
+  await section.getByText("<img src=x onerror=alert(1)> · @first",{exact:true}).waitFor();assert.equal(await section.locator("img").count(),0);
+  assert.equal(await section.getByRole("link",{name:"Csatorna megnyitása Twitch-en"}).getAttribute("href"),"https://www.twitch.tv/first");
+  const params={kind:"live-directory",first:"100",type:"live",logins:"first,second",gameIds:"509658",languages:"hu,en"};
+  assert.deepEqual(calls[1],{type:"streams",method:"GET",params});
+  await section.getByRole("button",{name:"Következő lap"}).click();
+  await section.getByText("Nincs találat a Twitch aktuális válaszában.",{exact:true}).waitFor();
+  assert.deepEqual(calls[2],{type:"streams",method:"GET",params:{...params,after:"next/opaque=="}});
+  await section.getByRole("button",{name:"Előző lap újralekérése"}).click();
+  await section.getByText("<img src=x onerror=alert(1)> · @first",{exact:true}).waitFor();
+  assert.deepEqual(calls[3],{type:"streams",method:"GET",params});
+  await game.fill("10");
+  assert.equal(await section.locator(".extra-twitch-record").count(),0);
+  assert.equal(await section.getByRole("button",{name:"Következő lap"}).isVisible(),false);
+  assert.equal(calls.length,4);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});

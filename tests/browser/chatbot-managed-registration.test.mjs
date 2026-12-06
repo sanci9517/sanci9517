@@ -137,3 +137,50 @@ test("existing recorded connection exposes independent role check/grant, not a s
  assert.deepEqual(posts,[{confirm:true,action:"check"},{confirm:true,action:"check"},{confirm:true,action:"check"},{confirm:true,action:"grant"}]);
  for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
 });
+
+test("stale verified registration can be recovered only with explicit consent and never implicitly activates a release",async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:320,height:900}}),commandPath="/api/admin/chatbot/managed-command-runtime",timerPath="/api/admin/chatbot/managed-timer-runtime";
+ const recovery={code:"recovery_required",phase:"verified",active:false};
+ let current={code:"connection_changed",phase:"verified",active:false},outcome={status:503,data:{code:"provider_unavailable",phase:"verified",active:false}},requests=[],commandReads=0,recovered=false;
+ await page.addInitScript(()=>{window.registrationStates=[];document.addEventListener("managed-registration-state",e=>window.registrationStates.push(e.detail));});
+ await page.route("https://creator.test/**",async route=>{
+  const pathname=new URL(route.request().url()).pathname,method=route.request().method();
+  if(method==="POST")requests.push([pathname,route.request().postDataJSON()]);
+  if(pathname===path){
+   if(method==="POST"){
+    if(outcome.data.code==="recovered"&&outcome.status===200){recovered=true;current={code:"reconcile_required",phase:"verified",active:false};}
+    return route.fulfill({status:outcome.status,json:outcome.data});
+   }
+   return route.fulfill({status:200,json:current});
+  }
+  if(pathname===commandPath){commandReads++;return route.fulfill({status:200,json:{status:"paused",code:"ready",eligibilityCode:"ready",active:false,paused:true,activationVersion:2,draftRevision:1,activeRevision:1,canActivate:true}});}
+  if(pathname===timerPath)return route.fulfill({status:200,json:{status:"paused",code:recovered?"command_activation_required":"ready",eligibilityCode:recovered?"command_activation_required":"ready",active:false,paused:true,timerActivationVersion:1,commandActivationVersion:2,draftRevision:1,activeRevision:1,canActivate:!recovered,timerCount:1,timers:[]}});
+  if(pathname==="/api/admin/chatbot/status")return route.fulfill({status:200,json:{ok:true,data:{draftRevision:1,draft:{prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}},activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,inboxConfigured:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[]}}});
+  const file=pathname==="/admin/chatbot"?"admin-chatbot.html":pathname.slice(1);
+  if(!/^admin-(?:chatbot(?:-[\w-]+)?|managed-bot-(?:registration|operator)|integrations|stream-workspace)\.(?:html|css|js)$/.test(file))return route.fulfill({status:404});
+  return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
+ });
+ await page.goto("https://creator.test/admin/chatbot");
+ const panel=page.locator("#managed-registration-panel"),action=page.locator("#managed-registration-action"),confirm=page.locator("#managed-registration-confirm"),refresh=page.locator("#managed-registration-refresh"),status=page.locator("#managed-registration-status"),activate=page.locator("#managed-command-activate");
+ await panel.waitFor({state:"visible"});assert.ok(await action.isHidden());assert.match(await status.textContent(),/Üzemeltetői ellenőrzés/);assert.deepEqual(requests,[]);
+ // Only the exact fresh recovery_required status is allowed to expose recovery.
+ current=recovery;await refresh.click();await page.waitForFunction(()=>document.querySelector("#managed-registration-action").textContent==="Meglévő kapcsolat helyreállítása");
+ assert.ok(await action.isDisabled());assert.ok(await activate.isDisabled());assert.ok(await page.locator("#managed-moderator-grant").isHidden());assert.match(await panel.locator("label:has(#managed-registration-confirm)").textContent(),/helyreállítását.*időzítők ettől nem indulnak/);
+ await page.locator("#bot-timers-tab").click();await page.locator("#managed-timer-refresh").click();await page.waitForFunction(()=>!document.querySelector("#managed-timer-refresh").disabled);assert.ok(await page.locator("#managed-timer-activate").isDisabled());
+ await page.locator("#bot-overview-tab").click();assert.deepEqual(requests,[]);
+ await confirm.check();await action.click();await page.waitForFunction(()=>document.querySelector("#managed-registration-status").textContent.includes("Újabb művelet előtt frissítsd"));
+ assert.match(await status.textContent(),/Twitch jelenleg nem elérhető/);assert.ok(await action.isHidden());assert.ok(await activate.isDisabled());assert.deepEqual(requests,[[path,{confirm:true,action:"recover"}]]);
+ // A refresh is read-only and requires a new checkbox approval.
+ await refresh.click();await action.waitFor({state:"visible"});assert.ok(await action.isDisabled());assert.equal(await confirm.isChecked(),false);assert.equal(requests.length,1);
+ outcome={status:200,data:{code:"recovered",phase:"verified",active:false}};await confirm.check();await action.click();
+ await page.waitForFunction(()=>document.querySelector("#managed-registration-phase").textContent==="Helyreállított kapcsolat");assert.match(await status.textContent(),/nem aktiválta a parancsmódot.*külön aktiváld/);
+ assert.equal(await action.textContent(),"Twitch-állapot ellenőrzése");assert.ok(await action.isDisabled());assert.equal(await confirm.isChecked(),false);
+ await page.waitForFunction(()=>!document.querySelector("#managed-command-activate").disabled);assert.ok(commandReads>=3);assert.deepEqual(requests,[[path,{confirm:true,action:"recover"}],[path,{confirm:true,action:"recover"}]]);
+ assert.deepEqual(await page.evaluate(()=>window.registrationStates.at(-1)),{phase:"verified",code:"recovered",available:true});
+ await page.locator("#bot-timers-tab").click();assert.ok(await page.locator("#managed-timer-activate").isDisabled());await page.locator("#managed-timer-refresh").click();await page.waitForFunction(()=>!document.querySelector("#managed-timer-refresh").disabled);assert.ok(await page.locator("#managed-timer-activate").isDisabled());assert.equal(requests.length,2);
+ // A malformed phase or HTTP failure cannot certify a recovered registration.
+ await page.locator("#bot-overview-tab").click();current={...recovery,phase:"pending_verification"};await refresh.click();await page.waitForFunction(()=>document.querySelector("#managed-registration-status").textContent.includes("nem frissíthető"));assert.ok(await action.isHidden());
+ current=recovery;await refresh.click();await action.waitFor({state:"visible"});outcome={status:503,data:{code:"recovered",phase:"verified",active:false}};await confirm.check();await action.click();await page.waitForFunction(()=>document.querySelector("#managed-registration-status").textContent.includes("eredménye nem igazolt"));assert.ok(await action.isHidden());assert.ok(await activate.isDisabled());assert.equal(requests.length,3);assert.deepEqual(await page.evaluate(()=>window.registrationStates.at(-1)),{phase:null,code:null,available:false});
+ for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
+});

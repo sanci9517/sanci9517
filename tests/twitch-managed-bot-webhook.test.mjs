@@ -20,7 +20,7 @@ function fixture(t,{managedSchema=true,correlation=true}={}){
  migration("0043_chatbot_foundation.sql");
  if(managedSchema){
   migration("0054_twitch_managed_bot_registration.sql");migration("0055_twitch_managed_bot_operator_grant.sql");
-  if(correlation)migration("0057_twitch_managed_bot_registration_correlation.sql");
+  if(correlation){migration("0057_twitch_managed_bot_registration_correlation.sql");migration("0058_twitch_managed_chatbot_commands.sql");migration("0060_twitch_managed_registration_recovery.sql");}
  }
  const start=Date.now()-2000;
  if(managedSchema)db.prepare("INSERT INTO twitch_managed_bot_operator_grant VALUES(1,1,1,'ready','client','200',?,?,?,?,?)").run(start-1000,start+3600000,start+600000,"fake-operator","a".repeat(16));
