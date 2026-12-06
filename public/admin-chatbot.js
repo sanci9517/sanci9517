@@ -68,7 +68,99 @@ function updateCommandSelection(){
  for(const row of $("commands").children){const checkbox=row.querySelector(".command-select-item");if(checkbox)checkbox.checked=commandSelection.has(row.dataset.commandId);}
  const all=$("command-select-visible"),selectCount=$("command-selected-count"),selected=visible.filter(row=>commandSelection.has(row.dataset.commandId));if(all){all.disabled=!loaded||saving||loading||!visible.length;all.checked=!!visible.length&&selected.length===visible.length;all.indeterminate=selected.length>0&&selected.length<visible.length;}
  if(selectCount)selectCount.textContent=selected.length+" kijelölve a látható "+visible.length+" parancsból.";
- const enable=$("command-bulk-enable"),disable=$("command-bulk-disable"),clear=$("command-selection-clear"),blocked=!loaded||saving||loading;if(enable)enable.disabled=blocked||!selected.some(row=>row.dataset.enabled==="false");if(disable)disable.disabled=blocked||!selected.some(row=>row.dataset.enabled==="true");if(clear)clear.disabled=!selected.length;const metadata=$("command-bulk-metadata-apply");if(metadata)metadata.disabled=blocked||!selected.length;for(const btn of $("commands").querySelectorAll(".command-duplicate"))btn.disabled=blocked||$("commands").children.length>=200;
+ const enable=$("command-bulk-enable"),disable=$("command-bulk-disable"),clear=$("command-selection-clear"),blocked=!loaded||saving||loading;if(enable)enable.disabled=blocked||!selected.some(row=>row.dataset.enabled==="false");if(disable)disable.disabled=blocked||!selected.some(row=>row.dataset.enabled==="true");if(clear)clear.disabled=!selected.length;const metadata=$("command-bulk-metadata-apply");if(metadata)metadata.disabled=blocked||!selected.length;for(const btn of $("commands").querySelectorAll(".command-duplicate"))btn.disabled=blocked||$("commands").children.length>=200;updateCommandPolicy();
+}
+/* Preview a selected policy patch without changing command order, roles, points,
+ * templates, aliases, referenced timers or the published revision. */
+const commandPolicyFields=[
+ ["availability","Elérhetőség","select","always",[["","Ne változzon"],["always","Mindig"],["live","Élő adásban"],["offline","Offline"]]],
+ ["globalCooldownSeconds","Globális várakozási idő (mp)","number",0],
+ ["userCooldownSeconds","Nézőnkénti várakozási idő (mp)","number",0],
+ ["replyMode","Válasz módja","select","chat",[["","Ne változzon"],["chat","Chat"],["reply","Válasz az üzenetre"]]]
+];
+let commandPolicyPreview=null;
+function commandPolicyInputs(){return commandPolicyFields.map(([key])=>$("command-policy-"+key));}
+function commandPolicyVisible(){return commandVisibleRows().filter(row=>commandSelection.has(row.dataset.commandId));}
+function commandPolicySignature(){return JSON.stringify([commandPolicyVisible().map(row=>row.dataset.commandId).sort(),commandPolicyInputs().map(el=>el.value)]);}
+function resetCommandPolicy(message=""){
+ commandPolicyPreview=null;const result=$("command-policy-result");if(!result)return;result.replaceChildren();$("command-policy-apply").disabled=true;$("command-policy-status").textContent=message;
+}
+function updateCommandPolicy(){
+ const button=$("command-policy-preview");if(!button)return;
+ const blocked=!loaded||saving||loading||!commandPolicyVisible().length;
+ button.disabled=blocked||commandPolicyInputs().every(el=>el.value==="");
+ if(commandPolicyPreview&&(blocked||commandPolicyPreview.snapshot!==$("draft").value||commandPolicyPreview.signature!==commandPolicySignature()))resetCommandPolicy("Az előnézet már nem aktuális. Kérj újat.");
+}
+function buildCommandPolicyPreview(){
+ resetCommandPolicy();
+ const status=$("command-policy-status");
+ try{
+  if(!loaded||loading||saving)return;
+  const snapshot=$("draft").value,d=libraryDraft(),commands=currentLibraryRows(d,commandPolicyVisible()),signature=commandPolicySignature();
+  if(!commands.length)return;
+  const patch={};
+  for(const [key,label,kind,,options] of commandPolicyFields){
+   const el=$("command-policy-"+key),raw=el.value;
+   if(!el.validity.valid)throw Error(label+": 0 és 86400 közötti egész szám szükséges.");
+   if(raw==="")continue;
+   if(kind==="number"){if(!/^\d+$/.test(raw)||!Number.isInteger(Number(raw))||Number(raw)>86400)throw Error(label+": 0 és 86400 közötti egész szám szükséges.");patch[key]=Number(raw);}
+   else {if(!options.some(([value])=>value&&value===raw))throw Error("Érvénytelen választás: "+label);patch[key]=raw;}
+  }
+  const changes=[],warnings=[];
+  const describe=(key,value)=>{const [,label,kind,fallback,options]=commandPolicyFields.find(f=>f[0]===key),v=value??fallback;return label+": "+(kind==="number"?String(v)+" mp":options.find(([x])=>x===v)?.[1]??(v==="none"?"Nincs válasz":String(v)));};
+  for(const c of commands){
+   const fields=Object.entries(patch).filter(([key,value])=>value!==(c[key]??commandPolicyFields.find(f=>f[0]===key)[3]));
+   if(!fields.length)continue;
+   if(fields.some(([key])=>key==="replyMode")&&(typeof c.template!=="string"||!c.template.trim()))throw Error(String(c.trigger)+": nincs szöveges válasz. Előbb egyenként állítsd be; semmi sem módosult.");
+   const next={...c,...Object.fromEntries(fields)};
+   // A referenced own-bot timer cannot use viewer cooldown or a reply-to-message mode,
+   // and its own live policy must be compatible. Preview consequences; never rewrite timers.
+   for(const t of Array.isArray(d.timers)?d.timers:[]){
+    if(!Array.isArray(t?.rotation?.items)||!t.rotation.items.some(i=>i?.kind==="command"&&i.value===c.id))continue;
+    const reasons=[];
+    if(fields.some(([k])=>k==="userCooldownSeconds")&&next.userCooldownSeconds!==0)reasons.push("nézőnkénti várakozás");
+    if(fields.some(([k])=>k==="replyMode")&&next.replyMode!=="chat")reasons.push("üzenetre válaszolás");
+    if(fields.some(([k])=>k==="availability")&&next.availability!=="always"&&t.livePolicy!==(next.availability==="live"?"live-only":"offline-only"))reasons.push("eltérő adásállapot");
+    if(reasons.length)warnings.push(String(c.trigger)+" → "+String(t.id)+": "+reasons.join(", ")+(t.enabled===true?" (engedélyezett időzítő)":" (kikapcsolt időzítő)"));
+   }
+   changes.push({id:c.id,trigger:c.trigger,fields:fields.map(([key,value])=>describe(key,c[key])+" → "+describe(key,value))});
+   Object.assign(c,Object.fromEntries(fields));
+  }
+  if(!changes.length){status.textContent="A kijelölt parancsokban nincs tényleges változás.";return;}
+  if(JSON.stringify(d).length>65536)throw Error("A módosított piszkozat túl nagy. Egyetlen parancs sem módosult.");
+  const result=$("command-policy-result"),make=(tag,msg)=>{const el=document.createElement(tag);el.textContent=msg;return el;};
+  result.append(make("strong",changes.length+" parancs változna a "+commands.length+" kijelöltből."));
+  const list=make("ul","");for(const change of changes){const item=make("li","");item.append(make("strong",String(change.trigger)),make("p",change.fields.join(" · ")));list.append(item);}result.append(list);
+  if(warnings.length){const warning=make("p","Ütközés hivatkozott időzítővel: futtatás előtt ellenőrizd az időzítőt. Az időzítők nem változnak.");warning.className="warn";result.append(warning);const list=make("ul","");for(const warning of warnings)list.append(make("li",warning));result.append(list);}
+  commandPolicyPreview={snapshot,signature,draft:d,count:changes.length};$("command-policy-apply").disabled=false;
+  status.textContent="Ellenőrizd a módosításokat. Ez nem teljes futtatási vagy aktiválási ellenőrzés.";
+ }catch(e){status.textContent=e.message;}
+}
+function applyCommandPolicy(){
+ const pending=commandPolicyPreview;if(!pending)return;
+ if(!loaded||saving||loading||pending.snapshot!==$("draft").value||pending.signature!==commandPolicySignature()){
+  resetCommandPolicy("Az előnézet már nem aktuális. Kérj újat.");return;
+ }
+ resetCommandPolicy();commandSelection.clear();setDraft(pending.draft);
+ const message=pending.count+" parancs feltételei módosítva a piszkozatban. Még nincs mentve.";
+ $("command-policy-status").textContent=message;$("command-policy-status").tabIndex=-1;$("command-policy-status").focus();notice(message);
+}
+function commandPolicyPanel(){
+ const make=(tag,msg)=>{const n=document.createElement(tag);if(msg!==undefined)n.textContent=msg;return n;},panel=make("details");panel.className="command-bulk-policy";
+ panel.append(make("summary","Feltételek és várakozási idők kötegelt beállítása"),make("p","Csak a kitöltött mezők módosulnak. A 0 másodperc kikapcsolja az adott várakozást; az üres mező megtartja az eltérő jelenlegi értékeket."));
+ const fields=make("div");fields.className="bot-fields";
+ for(const [key,title,kind,,options] of commandPolicyFields){
+  const label=make("label",title),el=make(kind==="number"?"input":"select");el.id="command-policy-"+key;
+  if(kind==="number"){el.type="number";el.min="0";el.max="86400";el.step="1";el.placeholder="Ne változzon";}else for(const [v,t] of options){const opt=make("option",t);opt.value=v;el.append(opt);}
+  label.htmlFor=el.id;label.append(el);fields.append(label);el.addEventListener("input",()=>{updateCommandPolicy();});el.addEventListener("change",()=>{updateCommandPolicy();});
+ }
+ panel.append(fields);const actions=make("div");actions.className="bot-actions";
+ for(const [id,title,action] of [["command-policy-preview","Változások előnézete",buildCommandPolicyPreview],["command-policy-apply","Előnézet alkalmazása a piszkozatban",applyCommandPolicy]]){
+  const btn=make("button",title);btn.id=id;btn.type="button";btn.disabled=true;btn.onclick=action;actions.append(btn);
+ }
+ const status=make("p");status.id="command-policy-status";status.className="note";status.setAttribute("role","status");
+ const result=make("div");result.id="command-policy-result";result.className="command-policy-result";panel.append(actions,status,result);
+ return panel;
 }
 function commandFacetOptions(select,rows,kind){
  if(!select)return;const labels=new Map();for(const row of rows){const values=kind==="group"?[row.dataset.groupLabel||""]:JSON.parse(row.dataset.tags||"[]");for(const value of values){const key=commandFold(value);if(!labels.has(key))labels.set(key,value||"Nincs csoport");}}
@@ -244,7 +336,7 @@ load();
  const facetGrid=make("div","bot-fields command-facets");for(const [id,title] of [["command-group-filter","Csoport szűrése"],["command-tag-filter","Címke szűrése"]]){const l=make("label","",title),sel=make("select","");sel.id=id;l.htmlFor=id;l.append(sel);sel.onchange=filterCommandCards;facetGrid.append(l);}
  const sortLabel=make("label","","Megjelenítési sorrend"),sort=make("select","");sort.id="command-sort";sortLabel.htmlFor=sort.id;for(const [v,t] of [["draft","Piszkozat sorrendje"],["trigger","Parancsnév (A–Z)"],["group","Csoport, majd parancsnév"],["enabled","Engedélyezettek elöl"]]){const option=make("option","",t);option.value=v;sort.append(option);}sort.onchange=filterCommandCards;sortLabel.append(sort);facetGrid.append(sortLabel);
  const libraryLinks=make("nav","command-library-links");libraryLinks.setAttribute("aria-label","Parancstár kapcsolódó eszközei");for(const [title,hash] of [["Sablonok és kezdőcsomagok","#command-starter"],["Parancsimportálás","#command-migration"],["Szimulátor","#bot-simulator"]]){const a=make("a","",title);a.href=hash;libraryLinks.append(a);}
- const bulk=make("section","command-bulk");bulk.id="command-bulk";bulk.append(make("h3","","Kötegelt parancskezelés"),make("p","note","Csak a jelenleg látható és kijelölt parancsokat módosítjuk. A szűrésből kikerült elemek kijelölése törlődik. Mentés és aktiválás külön történik."));const selectVisibleLabel=make("label","bot-check"),selectVisible=make("input","");selectVisible.id="command-select-visible";selectVisible.type="checkbox";selectVisibleLabel.append(selectVisible,document.createTextNode("Összes látható kijelölése"));selectVisible.onchange=()=>{for(const row of commandVisibleRows()){if(selectVisible.checked)commandSelection.add(row.dataset.commandId);else commandSelection.delete(row.dataset.commandId);}updateCommandSelection();};const selectedCount=make("p","note");selectedCount.id="command-selected-count";selectedCount.setAttribute("role","status");const bulkActions=make("div","bot-actions");for(const [id,title,action] of [["command-bulk-enable","Kijelöltek engedélyezése",()=>applyCommandBulk(true)],["command-bulk-disable","Kijelöltek kikapcsolása",()=>applyCommandBulk(false)],["command-selection-clear","Kijelölés törlése",()=>{commandSelection.clear();updateCommandSelection();}]]){const b=make("button","",title);b.id=id;b.type="button";b.onclick=action;b.disabled=true;bulkActions.append(b);}const bulkStatus=make("p","note");bulkStatus.id="command-bulk-status";bulkStatus.setAttribute("role","status");const metadata=make("details","command-bulk-metadata");metadata.append(make("summary","","Csoportok és címkék kötegelt rendezése"));const metadataFields=make("div","bot-fields"),metadataModeLabel=make("label","","Művelet"),metadataMode=make("select","");metadataMode.id="command-bulk-metadata-mode";metadataModeLabel.htmlFor=metadataMode.id;for(const [v,t] of [["category","Csoport beállítása / cseréje"],["category-clear","Csoport törlése"],["tag-add","Egy címke hozzáadása"],["tag-remove","Egy címke eltávolítása"]]){const option=make("option","",t);option.value=v;metadataMode.append(option);}metadataModeLabel.append(metadataMode);const metadataValueLabel=make("label","","Csoport vagy címke neve"),metadataValue=make("input","");metadataValue.id="command-bulk-metadata-value";metadataValue.type="text";metadataValueLabel.htmlFor=metadataValue.id;metadataValueLabel.append(metadataValue);metadataFields.append(metadataModeLabel,metadataValueLabel);metadataMode.onchange=()=>{metadataValue.disabled=metadataMode.value==="category-clear";metadataValue.placeholder=metadataMode.value.startsWith("tag")?"pl. információ":"pl. Közösség";};metadataMode.onchange();const metadataApply=make("button","","Rendezés a piszkozatban");metadataApply.id="command-bulk-metadata-apply";metadataApply.type="button";metadataApply.disabled=true;metadataApply.onclick=applyCommandMetadata;metadataValue.onkeydown=e=>{if(e.key==="Enter"&&!metadataApply.disabled){e.preventDefault();applyCommandMetadata();}};metadata.append(metadataFields,make("p","note","Címke hozzáadásakor a többi címke megmarad. Egy parancson legfeljebb 8 címke lehet; túllépés esetén egyik kijelölt parancs sem módosul."),metadataApply);bulk.append(selectVisibleLabel,selectedCount,bulkActions,metadata,bulkStatus);panels[1].querySelector("#commands").before(libraryLinks,facetGrid,bulk);
+ const bulk=make("section","command-bulk");bulk.id="command-bulk";bulk.append(make("h3","","Kötegelt parancskezelés"),make("p","note","Csak a jelenleg látható és kijelölt parancsokat módosítjuk. A szűrésből kikerült elemek kijelölése törlődik. Mentés és aktiválás külön történik."));const selectVisibleLabel=make("label","bot-check"),selectVisible=make("input","");selectVisible.id="command-select-visible";selectVisible.type="checkbox";selectVisibleLabel.append(selectVisible,document.createTextNode("Összes látható kijelölése"));selectVisible.onchange=()=>{for(const row of commandVisibleRows()){if(selectVisible.checked)commandSelection.add(row.dataset.commandId);else commandSelection.delete(row.dataset.commandId);}updateCommandSelection();};const selectedCount=make("p","note");selectedCount.id="command-selected-count";selectedCount.setAttribute("role","status");const bulkActions=make("div","bot-actions");for(const [id,title,action] of [["command-bulk-enable","Kijelöltek engedélyezése",()=>applyCommandBulk(true)],["command-bulk-disable","Kijelöltek kikapcsolása",()=>applyCommandBulk(false)],["command-selection-clear","Kijelölés törlése",()=>{commandSelection.clear();updateCommandSelection();}]]){const b=make("button","",title);b.id=id;b.type="button";b.onclick=action;b.disabled=true;bulkActions.append(b);}const bulkStatus=make("p","note");bulkStatus.id="command-bulk-status";bulkStatus.setAttribute("role","status");const metadata=make("details","command-bulk-metadata");metadata.append(make("summary","","Csoportok és címkék kötegelt rendezése"));const metadataFields=make("div","bot-fields"),metadataModeLabel=make("label","","Művelet"),metadataMode=make("select","");metadataMode.id="command-bulk-metadata-mode";metadataModeLabel.htmlFor=metadataMode.id;for(const [v,t] of [["category","Csoport beállítása / cseréje"],["category-clear","Csoport törlése"],["tag-add","Egy címke hozzáadása"],["tag-remove","Egy címke eltávolítása"]]){const option=make("option","",t);option.value=v;metadataMode.append(option);}metadataModeLabel.append(metadataMode);const metadataValueLabel=make("label","","Csoport vagy címke neve"),metadataValue=make("input","");metadataValue.id="command-bulk-metadata-value";metadataValue.type="text";metadataValueLabel.htmlFor=metadataValue.id;metadataValueLabel.append(metadataValue);metadataFields.append(metadataModeLabel,metadataValueLabel);metadataMode.onchange=()=>{metadataValue.disabled=metadataMode.value==="category-clear";metadataValue.placeholder=metadataMode.value.startsWith("tag")?"pl. információ":"pl. Közösség";};metadataMode.onchange();const metadataApply=make("button","","Rendezés a piszkozatban");metadataApply.id="command-bulk-metadata-apply";metadataApply.type="button";metadataApply.disabled=true;metadataApply.onclick=applyCommandMetadata;metadataValue.onkeydown=e=>{if(e.key==="Enter"&&!metadataApply.disabled){e.preventDefault();applyCommandMetadata();}};metadata.append(metadataFields,make("p","note","Címke hozzáadásakor a többi címke megmarad. Egy parancson legfeljebb 8 címke lehet; túllépés esetén egyik kijelölt parancs sem módosul."),metadataApply);bulk.append(selectVisibleLabel,selectedCount,bulkActions,metadata,commandPolicyPanel(),bulkStatus);panels[1].querySelector("#commands").before(libraryLinks,facetGrid,bulk);
  
  const quick=make("div","stream-quick-grid");
  for(const [label,desc,i] of [["Parancstár","Egyéni válaszok és aliasok",1],["Időzítők","Automatikus üzenetek",2],["Automatizáció","Folyamatok és szimuláció",4],["Diagnosztika","Biztonságos állapotlekérés",8]]){
@@ -252,7 +344,7 @@ load();
  }
  for(const [label,desc,href] of [["Twitch Management","Natív Helix eszközök","/admin/twitch"],["Közösségi játéktér","Várólista és nyereményjáték","/admin/community"]]){const a=make("a","stream-quick");a.href=href;a.append(make("strong","",label),make("small","",desc));quick.append(a);}
  panels[0].insertBefore(quick,panels[0].children[1]||null);
- shell.append(rail,content);main.append(shell);$("draft").addEventListener("input",()=>{commandSelection.clear();updateCommandSelection();});document.addEventListener("chatbot-status",()=>filterCommandCards());new MutationObserver(updateCommandSelection).observe($("save"),{attributes:true,attributeFilter:["disabled"]});filterCommandCards();
+ shell.append(rail,content);main.append(shell);$("draft").addEventListener("input",()=>{commandSelection.clear();updateCommandSelection();});$("draft").addEventListener("chatbot-draft-changed",updateCommandPolicy);document.addEventListener("chatbot-status",()=>filterCommandCards());new MutationObserver(updateCommandSelection).observe($("save"),{attributes:true,attributeFilter:["disabled"]});filterCommandCards();
  function activate(i,focus=false,historyChange=false){buttons.forEach((b,j)=>{b.setAttribute("aria-selected",String(i===j));b.tabIndex=i===j?0:-1;panels[j].hidden=i!==j;});if(historyChange&&location.hash!=="#bot-"+groups[i][0])history.pushState(null,"","#bot-"+groups[i][0]);if(focus)buttons[i].focus();}
  const fromHash=()=>{const hash=location.hash.slice(1);let i=groups.findIndex(g=>"bot-"+g[0]===hash);if(i<0){const target=document.getElementById(hash);i=panels.findIndex(p=>target&&p.contains(target));}if(hash==="bot-simulator")i=4;activate(i<0?0:i);};
  buttons.forEach((b,i)=>{b.onclick=()=>activate(i,false,true);b.onkeydown=e=>{let j;if(["ArrowRight","ArrowDown"].includes(e.key))j=(i+1)%buttons.length;else if(["ArrowLeft","ArrowUp"].includes(e.key))j=(i+buttons.length-1)%buttons.length;else if(e.key==="Home")j=0;else if(e.key==="End")j=buttons.length-1;else return;e.preventDefault();activate(j,true,true);};});

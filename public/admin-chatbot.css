@@ -137,3 +137,15 @@
 .managed-issue-list li{padding:10px;border:1px solid #66517a;border-left:3px solid #e6b968;background:#1f1b34;border-radius:8px;overflow-wrap:anywhere}
 .managed-issue-list li p{margin:.35rem 0}
 #bot-private-setup>.bot-panel{margin:.6rem 0 0;border-color:#49425f}
+
+/* Draft-only command policy preview. */
+.command-bulk-policy{border-top:1px solid #504761;margin:12px 0;padding-top:12px}
+.command-bulk-policy summary{cursor:pointer;min-height:44px;font-weight:650}
+.command-bulk-policy summary:focus-visible{outline:2px solid #d5b9ff;outline-offset:3px}
+.command-bulk-policy label{min-width:0;margin:6px 0}
+.command-bulk-policy input,.command-bulk-policy select,.command-bulk-policy button{min-height:44px}
+.command-policy-result{max-height:22rem;overflow:auto;overflow-wrap:anywhere}
+.command-policy-result:empty{display:none}
+.command-policy-result li p{margin:4px 0 8px}
+.command-policy-result ul{padding-inline-start:24px}
+@media(max-width:640px){.command-bulk-policy button{width:100%;white-space:normal}}

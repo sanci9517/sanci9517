@@ -46,3 +46,58 @@ test("audience UI is opt-in, scope-aware, paginated and renders provider values 
   assert.match(await section.getByRole("link",{name:"Twitch-jogosultságok kezelése"}).getAttribute("href"),/permission=insights/);
   assert.equal(await section.locator(".extra-twitch-record").count(),0);
 });
+
+test("Bits leaderboard is scope-aware, provider-date bounded, on-demand, and supports all reporting filters",async t=>{
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]});t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812}});
+  const html=(await readFile(resolve(root,"admin-integrations.html"),"utf8")).replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u,"").replace(/<link rel="stylesheet"[^>]*>/gu,"");
+  let scopes=[],requests=[];
+  await page.route("https://leaderboard.test/**",r=>{
+    const url=new URL(r.request().url());
+    if(url.pathname==="/api/integrations")return r.fulfill({json:{ok:true,data:{schemaReady:true,providers:[{provider:"twitch",configured:true,connection:{connected:true,status:"connected",account:{id:"123",name:"Test Channel"},scopes,accessTokenExpiresAt:"2099-01-01"}}]}}});
+    if(url.pathname==="/api/integrations/twitch/discovery"){
+      requests.push({method:r.request().method(),params:Object.fromEntries(url.searchParams)});
+      const period=url.searchParams.get("period");
+      if(period==="all")return r.fulfill({json:{ok:true,data:{items:[],nextCursor:null,leaderboard:{period:"all",windowStart:null,windowEnd:null,returnedCount:0}}}});
+      return r.fulfill({json:{ok:true,data:{items:[{rank:80,score:1234,name:"<img src=x onerror=alert(1)>",login:"target_user"}],nextCursor:null,leaderboard:{period,windowStart:"2026-11-30T08:00:00.000Z",windowEnd:"2026-12-07T08:00:00.000Z",returnedCount:1}}}});
+    }
+    if(url.pathname.startsWith("/api/"))return r.fulfill({status:404,json:{ok:false,error:{code:"NOT_FOUND"}}});
+    return r.fulfill({status:200,contentType:"text/html",body:html});
+  });
+  async function load(){await page.goto("https://leaderboard.test/admin/twitch#twitch-community");await page.addStyleTag({path:resolve(root,"admin-integrations.css")});await page.addScriptTag({path:resolve(root,"admin-integrations.js")});}
+  const section=page.locator(".twitch-bits-leaderboard");
+  const submit=section.getByRole("button",{name:"Bits toplista betöltése"});
+  await load();
+  await section.getByRole("heading",{name:"Bits toplista"}).waitFor();
+  assert.ok(await submit.isDisabled());
+  assert.match(await section.getByRole("link",{name:"Bits olvasási engedély megadása"}).getAttribute("href"),/permission=insights&task=bits-leaderboard/);
+  assert.deepEqual(requests,[]);
+  scopes=["bits:read"];
+  await load();
+  await section.getByRole("heading",{name:"Bits toplista"}).waitFor();
+  assert.ok(await submit.isEnabled());
+  assert.equal(await section.getByRole("link",{name:"Bits olvasási engedély megadása"}).count(),0);
+  assert.equal(await section.getByLabel("Az időszak egy napja (Twitch PST)").isVisible(),false);
+  await section.getByLabel("Időszak",{exact:true}).selectOption("week");
+  assert.ok(await submit.isDisabled());
+  await section.getByLabel("Az időszak egy napja (Twitch PST)").fill("2026-11-30");
+  await section.getByLabel("Megjelenítendő helyezések (1–100)").fill("101");
+  assert.ok(await submit.isDisabled());
+  await section.getByLabel("Megjelenítendő helyezések (1–100)").fill("100");
+  const user=section.getByLabel("Twitch felhasználó ID-ja (opcionális)");
+  await user.fill("wrong");assert.ok(await submit.isDisabled());await user.fill("42");
+  assert.ok(await submit.isEnabled());assert.deepEqual(requests,[]);
+  await submit.click();
+  await section.getByText("80. <img src=x onerror=alert(1)>",{exact:true}).waitFor();
+  assert.equal(await section.locator("img").count(),0);
+  await section.getByText(/Twitch riportablak \(UTC\)/).waitFor();
+  await section.getByText("Megjelenített helyezések: 1.",{exact:true}).waitFor();
+  assert.deepEqual(requests,[{method:"GET",params:{kind:"bits-leaderboard",period:"week",count:"100",start:"2026-11-30",userId:"42"}}]);
+  await section.getByLabel("Időszak",{exact:true}).selectOption("all");
+  assert.equal(await section.locator(".extra-twitch-record").count(),0);
+  assert.equal(await section.getByLabel("Az időszak egy napja (Twitch PST)").isVisible(),false);
+  await user.fill("");await submit.click();
+  await section.getByText("A Twitch nem adott vissza rangsorolt támogatót ehhez a szűrőhöz.",{exact:true}).waitFor();
+  assert.deepEqual(requests[1],{method:"GET",params:{kind:"bits-leaderboard",period:"all",count:"100"}});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+});

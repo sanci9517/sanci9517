@@ -47,7 +47,29 @@ export const TWITCH_DISCOVERY_SCOPES = Object.freeze({
   "extension-live-channels": null
 } as const);
 export type TwitchDiscoveryKind = keyof typeof TWITCH_DISCOVERY_SCOPES;
-export type TwitchDiscoveryResult = { items: Record<string, unknown>[]; nextCursor: string | null };
+const BITS_PERIODS = ["all", "day", "week", "month", "year"] as const;
+type BitsPeriod = typeof BITS_PERIODS[number];
+type BitsLeaderboardQuery = { period: BitsPeriod; count: string; start?: string; userId?: string };
+type BitsLeaderboardSummary = { period: BitsPeriod; windowStart: string | null; windowEnd: string | null; returnedCount: number };
+export type TwitchDiscoveryResult = { items: Record<string, unknown>[]; nextCursor: string | null; leaderboard?: BitsLeaderboardSummary };
+// Twitch's documented Get Bits Leaderboard filters. Date-only inputs are
+// Twitch reporting dates (PST), not the browser/server's local timezone.
+export function normalizeTwitchLeaderboardQuery(value: unknown): BitsLeaderboardQuery | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const row = value as Record<string, unknown>;
+  if (Object.keys(row).some(key => !["period","count","start","userId"].includes(key))) return null;
+  const period = row.period === undefined ? "all" : row.period;
+  const count = row.count === undefined ? String(FIRST) : row.count;
+  if (typeof period !== "string" || !BITS_PERIODS.includes(period as BitsPeriod) ||
+    typeof count !== "string" || !/^(?:[1-9]|[1-9]\d|100)$/u.test(count)) return null;
+  if (period === "all" ? row.start !== undefined : typeof row.start !== "string" || !/^\d{4}-\d{2}-\d{2}$/u.test(row.start)) return null;
+  if (typeof row.start === "string") {
+    const timestamp = new Date(row.start + "T08:00:00Z");
+    if (!Number.isFinite(timestamp.getTime()) || timestamp.toISOString().slice(0,10) !== row.start) return null;
+  }
+  if (row.userId !== undefined && (typeof row.userId !== "string" || !ID.test(row.userId))) return null;
+  return {period:period as BitsPeriod,count,...(typeof row.start === "string" ? {start:row.start} : {}),...(typeof row.userId === "string" ? {userId:row.userId} : {})};
+}
 export function isTwitchDiscoveryKind(value: unknown): value is TwitchDiscoveryKind {
   return typeof value === "string" && Object.hasOwn(TWITCH_DISCOVERY_SCOPES, value);
 }
@@ -211,7 +233,7 @@ function mapRow(kind: TwitchDiscoveryKind, value: unknown, broadcasterId: string
     }
     case "extension-live-channels": return { id: id(row.broadcaster_id), name: str(row.broadcaster_name, 100), gameId: row.game_id === "" ? null : id(row.game_id), gameName: paragraph(row.game_name, 256), title: paragraph(row.title, 256) };
     case "content-labels": return { id: id(row.id, OPAQUE_ID), name: str(row.name, 256), description: paragraph(row.description, 4096) };
-    case "bits-leaderboard": return { rank: number(row.rank, FIRST), score: number(row.score), name: str(row.user_name, 100), login: id(row.user_login, LOGIN) };
+    case "bits-leaderboard": return { rank: number(row.rank), score: number(row.score), name: str(row.user_name, 100), login: id(row.user_login, LOGIN) };
     case "cheermotes": return { prefix: str(row.prefix, 128), type: str(row.type, 64), order: number(row.order), lastUpdated: date(row.last_updated), isCharitable: bool(row.is_charitable), tiers: array(row.tiers, 20).map(value => {
       const tier = record(value);
       const dark = record(record(tier.images).dark);
@@ -252,9 +274,11 @@ async function boundedBody(response: Response): Promise<unknown> {
     return JSON.parse(text + decoder.decode()) as unknown;
   } catch { return invalidResponse(); }
 }
-export async function readTwitchDiscovery(input: { clientId: string; accessToken: string; broadcasterId: string; kind: TwitchDiscoveryKind; query?: unknown; cursor?: unknown }): Promise<TwitchDiscoveryResult> {
+export async function readTwitchDiscovery(input: { clientId: string; accessToken: string; broadcasterId: string; kind: TwitchDiscoveryKind; query?: unknown; cursor?: unknown; leaderboard?: unknown }): Promise<TwitchDiscoveryResult> {
   const { broadcasterId, kind } = input;
   if (!isTwitchDiscoveryKind(kind) || typeof broadcasterId !== "string" || !ID.test(broadcasterId)) return invalidRequest();
+  const leaderboard = input.leaderboard === undefined ? undefined : normalizeTwitchLeaderboardQuery(input.leaderboard);
+  if (input.leaderboard !== undefined && (kind !== "bits-leaderboard" || !leaderboard || input.query !== undefined || input.cursor !== undefined)) return invalidRequest();
   const after = cursor(input.cursor);
   if (after === undefined || (after && !PAGINATED.has(kind))) return invalidRequest();
   if (input.query != null && (typeof input.query !== "string" || input.query.length > 1024 || CONTROL.test(input.query))) return invalidRequest();
@@ -285,7 +309,11 @@ export async function readTwitchDiscovery(input: { clientId: string; accessToken
   }
   if (["channel-emotes", "channel-badges", "charity", "charity-donations", "hype-train", "channel-editors", "channel-teams", "cheermotes", "custom-power-ups"].includes(kind)) url.searchParams.set("broadcaster_id", broadcasterId);
   if (["user-emotes", "chat-color", "followed-channels", "followed-streams", "check-subscription"].includes(kind)) url.searchParams.set("user_id", broadcasterId);
-  if (kind === "bits-leaderboard") { url.searchParams.set("count", String(FIRST)); url.searchParams.set("period", "all"); }
+  if (kind === "bits-leaderboard") {
+    url.searchParams.set("count", leaderboard?.count ?? String(FIRST)); url.searchParams.set("period", leaderboard?.period ?? "all");
+    if (leaderboard?.start) url.searchParams.set("started_at", leaderboard.start + "T08:00:00Z");
+    if (leaderboard?.userId) url.searchParams.set("user_id", leaderboard.userId);
+  }
   if (kind === "content-labels") url.searchParams.set("locale", "hu-HU");
   if (PAGINATED.has(kind) && kind !== "user-emotes") url.searchParams.set("first", String(FIRST));
   if (after) url.searchParams.set("after", after);
@@ -296,7 +324,7 @@ export async function readTwitchDiscovery(input: { clientId: string; accessToken
   if (response.status === 404 && kind === "check-subscription") return { items: [{ subscribed: false }], nextCursor: null };
   if (!response.ok) throw new Error(errorCode(response.status));
   const body = record(await boundedBody(response));
-  const limit = ["chat-color", "charity", "hype-train", "games", "team", "streams", "users", "streams-by-id", "users-by-id", "check-subscription", "released-extension"].includes(kind) ? 1 : kind === "custom-power-ups" ? 50 : kind === "bits-leaderboard" || PAGINATED.has(kind) && kind !== "user-emotes" ? FIRST : MAX_ROWS;
+  const limit = ["chat-color", "charity", "hype-train", "games", "team", "streams", "users", "streams-by-id", "users-by-id", "check-subscription", "released-extension"].includes(kind) ? 1 : kind === "custom-power-ups" ? 50 : kind === "bits-leaderboard" ? Number(leaderboard?.count ?? FIRST) : PAGINATED.has(kind) && kind !== "user-emotes" ? FIRST : MAX_ROWS;
   const data = body.data === null && kind === "chat-color" ? [] : array(body.data, limit);
   // Extension Live Channels is a documented Helix pagination exception:
   // the top-level pagination field is an opaque string, not {cursor: ...}.
@@ -306,5 +334,24 @@ export async function readTwitchDiscovery(input: { clientId: string; accessToken
   if ((kind === "check-subscription" || kind === "released-extension") && data.length !== 1) return invalidResponse();
   if (kind === "extension-live-channels" && new Set(data.map(row => id(record(row).broadcaster_id))).size !== data.length) return invalidResponse();
   const visible = kind === "cheermotes" ? data.filter(row => record(row).type !== "display_only") : data;
-  return { items: visible.map(row => mapRow(kind, row, broadcasterId, query)), nextCursor };
+  const items = visible.map(row => mapRow(kind, row, broadcasterId, query));
+  if (kind === "bits-leaderboard") {
+    // Rank is not row index: user-targeted results can be hundreds of places
+    // into the leaderboard. Verify provider ordering and exact target locally,
+    // but do not expose donor IDs or extra provider fields.
+    const ranks = items.map(item => item.rank as number);
+    if (ranks.some((rank,index) => rank < 1 || (!leaderboard?.userId && rank > limit) || (index > 0 && rank < ranks[index-1]))) return invalidResponse();
+    if (leaderboard) {
+      const ids = data.map(row => id(record(row).user_id));
+      if (new Set(ids).size !== ids.length || (leaderboard.userId && ids.length && !ids.includes(leaderboard.userId))) return invalidResponse();
+      const returnedCount = number(body.total, Number(leaderboard.count));
+      if (returnedCount !== items.length) return invalidResponse();
+      const range = record(body.date_range);
+      const windowStart = optionalDate(range.started_at), windowEnd = optionalDate(range.ended_at);
+      if (leaderboard.period === "all" ? windowStart !== null || windowEnd !== null :
+          !windowStart || !windowEnd || Date.parse(windowStart) >= Date.parse(windowEnd)) return invalidResponse();
+      return {items,nextCursor:null,leaderboard:{period:leaderboard.period,windowStart,windowEnd,returnedCount}};
+    }
+  }
+  return { items, nextCursor };
 }

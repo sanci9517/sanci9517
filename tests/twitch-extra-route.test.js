@@ -351,3 +351,35 @@ test("least-privilege alternatives permit seven private reads, prohibit mutation
   assert.equal(f.calls.length,count);
   assert.deepEqual(f.audit(),[]);
 });
+
+test("Bits leaderboard is account- and scope-bound, strict about duplicate/foreign params, and fenced against grant changes", async t => {
+  const f=await fixture(t);
+  const read=(query="?kind=bits-leaderboard&period=week&count=30&start=2026-11-30&userId=42",user="admin")=>f.route("discovery",{query,user});
+  await expectStatus(await read(),403,"TWITCH_EXTRA_SCOPE_REQUIRED");
+  assert.equal(f.calls.length,0);
+  f.connect(["bits:read"]);
+  for(const q of [
+    "?kind=bits-leaderboard&period=week&count=30",
+    "?kind=bits-leaderboard&period=all&start=2026-11-30",
+    "?kind=bits-leaderboard&period=all&count=101",
+    "?kind=bits-leaderboard&count=10&count=20",
+    "?kind=bits-leaderboard&broadcaster_id=999",
+    "?kind=bits-leaderboard&after=cursor",
+    "?kind=users&query=foo&count=5"
+  ]) await expectStatus(await read(q),400,"TWITCH_EXTRA_INVALID_REQUEST");
+  await expectStatus(await read(undefined,"viewer"),403,"SITE_ACCESS_DENIED");
+  assert.equal(f.calls.length,0);
+  const payload={data:[{user_id:"42",user_name:"Two",user_login:"two",rank:50,score:100}],date_range:{started_at:"2026-11-30T08:00:00Z",ended_at:"2026-12-07T08:00:00Z"},total:1};
+  f.setRespond((url,init)=>{
+    assert.equal(url.pathname,"/helix/bits/leaderboard");
+    assert.equal(init.method,"GET");assert.deepEqual(Object.fromEntries(url.searchParams),{period:"week",count:"30",started_at:"2026-11-30T08:00:00Z",user_id:"42"});
+    return Response.json(payload);
+  });
+  const result=await expectStatus(await read(),200);
+  assert.equal(result.data.items[0].rank,50);assert.equal(result.data.leaderboard.returnedCount,1);
+  assert.doesNotMatch(JSON.stringify(result.data),/user_id|userId/);
+  f.setRespond(()=>{f.connect([]);return Response.json(payload);});
+  await expectStatus(await read(),403,"TWITCH_EXTRA_SCOPE_REQUIRED");
+  assert.equal(f.calls.length,2);
+  assert.deepEqual(f.audit(),[]);
+});

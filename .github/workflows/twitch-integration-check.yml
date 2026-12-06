@@ -28,7 +28,7 @@ jobs:
       - name: Run schedule source regression tests
         run: npm run test:schedule
       - name: Run Twitch OAuth regression tests
-        run: node --test tests/twitch-oauth.test.js
+        run: node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/twitch-oauth.test.js tests/twitch-oauth-lifecycle.test.mjs
       - name: Run site ownership contract tests
         run: node --experimental-loader ./tests/ts-extension-loader.mjs --test tests/site-ownership-contract.test.js
       - name: Run expanded Twitch Helix regression tests
@@ -42,7 +42,7 @@ jobs:
           npx playwright install chromium
           export CHROMIUM_PATH="$(node --input-type=module -e 'import {chromium} from "playwright"; console.log(chromium.executablePath())')"
           export CHROMIUM_EXECUTABLE_PATH="$CHROMIUM_PATH"
-          node --test --test-concurrency=1 tests/browser/twitch-permission-picker.test.mjs tests/browser/chatbot-managed-registration.test.mjs tests/browser/chatbot-managed-command-runtime.test.mjs tests/browser/chatbot-studio-onboarding.test.mjs tests/browser/chatbot-studio-flow-quickstart.test.mjs tests/browser/admin-chatbot-flow.test.js
+          node --test --test-concurrency=1 tests/browser/twitch-permission-picker.test.mjs tests/browser/chatbot-managed-registration.test.mjs tests/browser/chatbot-managed-command-runtime.test.mjs tests/browser/chatbot-studio-onboarding.test.mjs tests/browser/chatbot-studio-flow-quickstart.test.mjs tests/browser/admin-chatbot-flow.test.js tests/browser/chatbot-studio-command-organization.test.mjs tests/browser/twitch-audience.test.mjs
 
       - name: Run real community Worker and D1 integration
         run: |

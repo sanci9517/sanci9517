@@ -9,7 +9,7 @@ const initial=[
  {id:"three",trigger:"szabaly",template:"Tisztelet.",category:"Közösség",tags:["Szabály","a","b","c","d","e","f","g"],enabled:true},
  {id:"four",trigger:"info",template:"{{args[9]}}",enabled:false}
 ];
-async function launch(t){
+async function launch(t,{commands=initial,timers=[]}={}){
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:390,height:900}}),calls=[],errors=[],dialogs=[];page.on("pageerror",error=>errors.push(error.message));let approve=false;page.on("dialog",d=>{dialogs.push(d.message());approve?d.accept():d.dismiss();});
  const allowed=/^(admin-chatbot(?:-[\w-]+)?\.(?:html|css|js)|admin-integrations\.css|admin-stream-workspace\.css)$/;
@@ -17,7 +17,7 @@ async function launch(t){
   const path=new URL(route.request().url()).pathname;
   if(path.startsWith("/api/admin/chatbot/")){
    calls.push(path.split("/").at(-1));
-   if(path.endsWith("/status"))return route.fulfill({status:200,json:{ok:true,data:{draftRevision:1,draft:{prefix:"?",commands:initial,timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}},activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,inboxConfigured:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[]}}});
+   if(path.endsWith("/status"))return route.fulfill({status:200,json:{ok:true,data:{draftRevision:1,draft:{prefix:"?",commands,timers,moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}},activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,inboxConfigured:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[]}}});
    return route.fulfill({status:500,json:{ok:false,error:"unexpected"}});
   }
   const file=path==="/admin/chatbot"?"admin-chatbot.html":path.slice(1);
@@ -85,4 +85,39 @@ test("preset locale changes only the template library, invalidates previews, and
  const result=JSON.parse(await draft.inputValue());assert.deepEqual(result.commands.slice(0,4),initial);assert.equal(result.commands.length,11);assert.ok(result.commands.slice(4).every(c=>!c.enabled));assert.equal(result.commands.find(c=>c.trigger==="game").template,"We are playing {{stream.game}}.");assert.equal(result.commands.find(c=>c.trigger==="game").availability,"live");
  await locale.selectOption("hu");assert.ok(await page.getByRole("button",{name:"Köszönés ?szia"}).isDisabled());assert.equal(await draft.inputValue(),JSON.stringify(result,null,2));
  assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});
+
+test("policy preview updates only selected fields and surfaces linked timer consequences",async t=>{
+ const timer={id:"linked-timer",enabled:true,livePolicy:"always",rotation:{mode:"sequential",items:[{id:"line",kind:"command",value:"one",weight:1}]}};
+ const {page,calls,errors}=await launch(t,{timers:[timer]}),draft=page.locator("#draft"),before=await draft.inputValue(),parse=async()=>JSON.parse(await draft.inputValue());
+ const panel=page.locator(".command-bulk-policy"),preview=page.locator("#command-policy-preview"),apply=page.locator("#command-policy-apply"),result=page.locator("#command-policy-result"),status=page.locator("#command-policy-status");
+ await panel.locator("summary").click();assert.ok(await preview.isDisabled());assert.ok(await apply.isDisabled());
+ await page.locator("#command-group-filter").selectOption("value:közösség");await page.locator("#command-select-visible").check();assert.ok(await preview.isDisabled());
+ await page.locator("#command-policy-availability").selectOption("live");await page.locator("#command-policy-globalCooldownSeconds").fill("0");await page.locator("#command-policy-userCooldownSeconds").fill("90");await page.locator("#command-policy-replyMode").selectOption("reply");
+ await preview.click();assert.equal(await draft.inputValue(),before);assert.ok(await apply.isEnabled());assert.match(await result.textContent(),/2 parancs változna a 2 kijelöltből/);assert.match(await result.textContent(),/18 mp.*0 mp/);assert.match(await result.textContent(),/szia → linked-timer: nézőnkénti várakozás, üzenetre válaszolás, eltérő adásállapot/);
+ await apply.click();let d=await parse();assert.deepEqual(d.commands,[{...initial[0],availability:"live",globalCooldownSeconds:0,userCooldownSeconds:90,replyMode:"reply"},initial[1],{...initial[2],availability:"live",userCooldownSeconds:90,replyMode:"reply"},initial[3]]);
+ assert.deepEqual(d.timers,[timer]);assert.match(await status.textContent(),/2 parancs.*Még nincs mentve/);assert.ok(await apply.isDisabled());assert.match(await page.locator("#draft-indicator").textContent(),/Nincs mentve/);
+ await page.locator("#command-select-visible").check();await preview.click();assert.match(await status.textContent(),/nincs tényleges változás/);assert.ok(await apply.isDisabled());
+ for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),`horizontal overflow at ${width}px`);}
+ assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});
+test("policy previews expire on filter, edit and raw draft changes and reject invalid bounds",async t=>{
+ const {page,calls,errors}=await launch(t),draft=page.locator("#draft"),before=await draft.inputValue(),panel=page.locator(".command-bulk-policy"),preview=page.locator("#command-policy-preview"),apply=page.locator("#command-policy-apply"),status=page.locator("#command-policy-status"),cooldown=page.locator("#command-policy-globalCooldownSeconds"),all=page.locator("#command-select-visible");
+ await panel.locator("summary").click();await all.check();
+ for(const invalid of ["-1","86401","1.5"]){await cooldown.fill(invalid);await preview.click();assert.match(await status.textContent(),/86400/);assert.ok(await apply.isDisabled());assert.equal(await draft.inputValue(),before);}
+ await cooldown.fill("86400");await preview.click();assert.ok(await apply.isEnabled());
+ await page.locator("#command-search").fill("szia");assert.ok(await apply.isDisabled());assert.match(await status.textContent(),/már nem aktuális/);
+ await preview.click();assert.ok(await apply.isEnabled());await cooldown.fill("300");assert.ok(await apply.isDisabled());await preview.click();assert.ok(await apply.isEnabled());
+ await draft.evaluate(el=>{const d=JSON.parse(el.value);d.commands[0].template="Másik szerkesztés";el.value=JSON.stringify(d,null,2);});
+ const changed=await draft.inputValue();await apply.click();assert.equal(await draft.inputValue(),changed);assert.match(await status.textContent(),/már nem aktuális/);assert.ok(await apply.isDisabled());
+ await preview.click();assert.match(await status.textContent(),/parancstár változott/);assert.equal(await draft.inputValue(),changed);
+ assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});
+test("bulk reply mode never silently converts an action-only command",async t=>{
+ const action={id:"action",trigger:"special",template:null,actionRef:"special-action",replyMode:"none",enabled:false};
+ const {page,calls,errors}=await launch(t,{commands:[...initial,action]}),draft=page.locator("#draft"),before=await draft.inputValue(),preview=page.locator("#command-policy-preview"),apply=page.locator("#command-policy-apply"),status=page.locator("#command-policy-status");
+ await page.locator(".command-bulk-policy summary").click();await page.locator("#command-select-visible").check();await page.locator("#command-policy-replyMode").selectOption("reply");await preview.click();
+ assert.match(await status.textContent(),/special: nincs szöveges válasz/);assert.equal(await draft.inputValue(),before);assert.ok(await apply.isDisabled());
+ await page.locator("#command-policy-replyMode").selectOption("");await page.locator("#command-policy-globalCooldownSeconds").fill("30");await preview.click();await apply.click();
+ const result=JSON.parse(await draft.inputValue());assert.deepEqual(result.commands.at(-1),{...action,globalCooldownSeconds:30});assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });

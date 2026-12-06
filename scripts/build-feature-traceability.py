@@ -226,7 +226,7 @@ for requirement in ['INT-003','INT-004','INT-005','INT-006','INT-007','INT-012',
     EXACT_SOURCES[requirement] = list(dict.fromkeys(SOURCES['INT'] + SOCIAL_INTEGRATION_SOURCES))
     EXACT_TESTS[requirement] = SOCIAL_INTEGRATION_TESTS
 # INT-011 owns live channel-management and stream markers; INT-012 owns VOD and clip metadata/actions.
-EXACT_SOURCES['INT-011'] = list(dict.fromkeys(SOURCES['INT'] + SOCIAL_INTEGRATION_SOURCES))
+EXACT_SOURCES['INT-011'] = list(dict.fromkeys(SOURCES['INT'] + SOCIAL_INTEGRATION_SOURCES + ['src/core/twitch-channel-grant-renewal.ts']))
 EXACT_TESTS['INT-011'] = SOCIAL_INTEGRATION_TESTS
 # 2026-12-06 expanded owner-facing Helix adapters. Source references are not
 # catalog-wide acceptance; EventSub and provider account eligibility stay OPEN.

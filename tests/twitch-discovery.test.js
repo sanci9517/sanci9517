@@ -266,3 +266,44 @@ test("extension discovery rejects arbitrary paths/credentials, unreleased or mis
     globalThis.fetch=async()=>new Response("private diagnostics",{status});await assert.rejects(readTwitchDiscovery({...input,kind:"released-extension",query:extensionId}),{message:`TWITCH_DISCOVERY_${code}`});
   }
 });
+
+test("detailed Bits leaderboard supports historical PST dates, count, targeted rank and window metadata without donor IDs", async t => {
+  const data = [
+    {user_id:"41",user_name:"One",user_login:"one",rank:124,score:400},
+    {user_id:"42",user_name:"Two",user_login:"two",rank:125,score:300},
+    {user_id:"43",user_name:"Three",user_login:"three",rank:126,score:200}
+  ];
+  const calls = mock(t,{data,date_range:{started_at:"2026-02-01T08:00:00Z",ended_at:"2026-03-01T08:00:00Z"},total:3,token:"never project"});
+  const result=await readTwitchDiscovery({...input,kind:"bits-leaderboard",leaderboard:{period:"month",count:"100",start:"2026-02-14",userId:"42"}});
+  assertRequest(calls,"/bits/leaderboard",{count:"100",period:"month",started_at:"2026-02-14T08:00:00Z",user_id:"42"});
+  assert.deepEqual(result,{items:data.map(({rank,score,user_name,user_login})=>({rank,score,name:user_name,login:user_login})),nextCursor:null,leaderboard:{period:"month",windowStart:"2026-02-01T08:00:00.000Z",windowEnd:"2026-03-01T08:00:00.000Z",returnedCount:3}});
+  assert.doesNotMatch(JSON.stringify(result),/user_id|userId|never project/);
+});
+
+test("detailed Bits leaderboard validates every query filter before provider I/O and fails closed on malformed results", async t => {
+  const calls=mock(t,{data:[]});
+  for(const leaderboard of [
+    null,[],{period:"today"},{period:"day"},{period:"day",start:"2026-02-29"},{period:"day",start:"2026-01-01T08:00:00Z"},
+    {period:"all",start:"2026-01-01"},{count:"0"},{count:"101"},{count:"01"},{count:"1.2"},{count:20},{userId:"123&foo=1"},{userId:""},
+    {broadcasterId:"99"}, {period:"month",start:"2026-13-01"}
+  ]) await assert.rejects(readTwitchDiscovery({...input,kind:"bits-leaderboard",leaderboard}),{message:"TWITCH_DISCOVERY_INVALID_REQUEST"});
+  for(const extra of [{kind:"users",query:"friend",leaderboard:{}},{kind:"bits-leaderboard",query:"42",leaderboard:{}},{kind:"bits-leaderboard",cursor:"opaque",leaderboard:{}}]) {
+    await assert.rejects(readTwitchDiscovery({...input,...extra}),{message:"TWITCH_DISCOVERY_INVALID_REQUEST"});
+  }
+  assert.equal(calls.length,0);
+  const a={user_id:"42",user_name:"A",user_login:"a",rank:1,score:500},ok={data:[a],date_range:{started_at:"",ended_at:""},total:1};
+  for(const response of [
+    {...ok,total:2}, {...ok,date_range:{}}, {...ok,date_range:{started_at:"2026-01-01T08:00:00Z",ended_at:""}},
+    {...ok,data:[{...a,rank:0}]}, {...ok,data:[{...a,rank:21}]}, {...ok,data:[{...a,user_id:"x"}]}, {...ok,data:[a,a],total:2},
+    {...ok,data:[{...a,rank:2},{...a,user_id:"43",rank:1}],total:2}, {...ok,pagination:{cursor:"not applicable"}}
+  ]) {
+    globalThis.fetch=async()=>Response.json(response);
+    await assert.rejects(readTwitchDiscovery({...input,kind:"bits-leaderboard",leaderboard:{period:"all",count:"20"}}),{message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});
+  }
+  globalThis.fetch=async()=>Response.json(ok);
+  await assert.rejects(readTwitchDiscovery({...input,kind:"bits-leaderboard",leaderboard:{userId:"77"}}),{message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});
+  await assert.rejects(readTwitchDiscovery({...input,kind:"bits-leaderboard",leaderboard:{period:"day",start:"2026-01-01"}}),{message:"TWITCH_DISCOVERY_INVALID_RESPONSE"});
+  assert.deepEqual((await readTwitchDiscovery({...input,kind:"bits-leaderboard",leaderboard:{count:"1"}})).leaderboard,{period:"all",windowStart:null,windowEnd:null,returnedCount:1});
+  globalThis.fetch=async()=>Response.json({data:[],date_range:{started_at:"",ended_at:""},total:0});
+  assert.deepEqual(await readTwitchDiscovery({...input,kind:"bits-leaderboard",leaderboard:{userId:"77"}}),{items:[],nextCursor:null,leaderboard:{period:"all",windowStart:null,windowEnd:null,returnedCount:0}});
+});

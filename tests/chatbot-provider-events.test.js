@@ -180,7 +180,8 @@ test("reconcile and deletion operate only on exact subscription_id, callback, te
 test("subscription POST uses verified owner scope, distinct bot, exact condition, unique callback secret; duplicate blocked",async t=>{
  const f=fixture(t);f.seed("site-a","100","200",[flow("follow","channel.follow")],[]);
  const cipher=await encryptTwitchToken(f.env.TWITCH_TOKEN_ENCRYPTION_KEY,"owner-access");
- f.sql.prepare("UPDATE site_twitch_connections SET access_token_ciphertext=?,access_token_iv=?,access_token_expires_at=?").run(cipher.ciphertext,cipher.iv,new Date(Date.now()+3600000).toISOString());
+ // Match the production NOT NULL credential columns; validation now fences the complete observed credential.
+ f.sql.prepare("UPDATE site_twitch_connections SET access_token_ciphertext=?,access_token_iv=?,refresh_token_ciphertext=?,refresh_token_iv=?,access_token_expires_at=?").run(cipher.ciphertext,cipher.iv,cipher.ciphertext,cipher.iv,new Date(Date.now()+3600000).toISOString());
  f.sql.exec("DELETE FROM bot_connections");
  let createBody,ownerGrant=scopes;
  const calls=mockFetch(t,(url,init)=>{

@@ -1,6 +1,7 @@
 import { readTwitchPermissionQuery, encodeTwitchPermissionState, parseTwitchPermissionState, assertTwitchPermissionGrant } from "./twitch-permission-state.ts";
 import { TWITCH_EXTRA_REQUESTED_SCOPES } from "./twitch-extra-scopes.ts";
 import type { Env } from "../types/env.ts";
+import { hasManagedChannelGrant, sameManagedChannelGrant, readChannelRenewalGeneration, persistValidatedChannelRenewal } from "./twitch-channel-grant-renewal.ts";
 import { decryptTwitchToken, encryptTwitchToken, hashTwitchOAuthState } from "./twitch-crypto.ts";
 import { TWITCH_BROADCAST_MANAGE_SCOPE } from "./twitch-broadcast.ts";
 import { TWITCH_CLIP_EDIT_SCOPE, TWITCH_CLIP_FROM_VOD_SCOPE } from "./twitch-clips.ts";
@@ -112,24 +113,41 @@ async function readConnection(
 }
 
 async function updateValidation(
-  env: Env,
-  siteId: string,
-  _userId: string,
-  connectionId: string,
-  observedCiphertext: string,
-  validation: ValidateResponse
+  env: Env, siteId: string, row: TwitchConnectionRow,
+  validation: ValidateResponse, generation: string|null
 ): Promise<void> {
+  const expiry = new Date(Date.now() + requireExpiresIn(validation.expires_in, "TWITCH_TOKEN_VALIDATION_INVALID") * 1000).toISOString();
+  if (generation && sameManagedChannelGrant(row, validation.scopes)) {
+    await persistValidatedChannelRenewal(env.DB, siteId, row, generation, {
+      accessCiphertext:row.accessCiphertext,accessIv:row.accessIv,refreshCiphertext:row.refreshCiphertext,refreshIv:row.refreshIv,
+      expiresAt:expiry,login:validation.login
+    },validation.scopes,null);
+    return;
+  }
   const saved = await env.DB.prepare(
     "UPDATE site_twitch_connections SET broadcaster_login=?,scopes_json=?,access_token_expires_at=?," +
     "last_validated_at=CURRENT_TIMESTAMP,status='connected',updated_at=CURRENT_TIMESTAMP " +
-    "WHERE id=? AND site_id=? AND status='connected' AND access_token_ciphertext=?"
-  ).bind(
-    validation.login,
-    JSON.stringify(Array.isArray(validation.scopes) ? validation.scopes : []),
-    new Date(Date.now() + validation.expires_in * 1000).toISOString(),
-    connectionId, siteId, observedCiphertext
+    "WHERE id=? AND site_id=? AND status='connected' AND access_token_ciphertext=? " +
+    "AND broadcaster_id=? AND access_token_iv=? AND scopes_json=? AND refresh_token_ciphertext=? AND refresh_token_iv=? AND access_token_expires_at=? " +
+    "AND (refresh_lock_token IS NULL OR julianday(refresh_lock_until)<=julianday('now'))"
+  ).bind(validation.login, JSON.stringify(Array.isArray(validation.scopes) ? validation.scopes : []),expiry,
+    row.id,siteId,row.accessCiphertext,row.broadcasterId,row.accessIv,row.scopesJson,row.refreshCiphertext,row.refreshIv,row.accessTokenExpiresAt
   ).run();
-  if (saved.meta.changes !== 1) throw new Error("TWITCH_CONNECTION_CHANGED");
+  // D1 metadata may include trigger side effects; the unique tenant/connection
+  // CAS is the direct row boundary, not the aggregated write count.
+  if (saved.meta.changes < 1) throw new Error("TWITCH_CONNECTION_CHANGED");
+}
+
+async function rejectManagedIdentityMismatch(env:Env,siteId:string,row:TwitchConnectionRow):Promise<never>{
+  if(hasManagedChannelGrant(row)){
+    const saved=await env.DB.prepare("UPDATE site_twitch_connections SET status='reauthorization_required',updated_at=CURRENT_TIMESTAMP " +
+      "WHERE id=? AND site_id=? AND status='connected' AND broadcaster_id=? AND access_token_ciphertext=? AND access_token_iv=? " +
+      "AND refresh_token_ciphertext=? AND refresh_token_iv=? AND scopes_json=? AND access_token_expires_at=? " +
+      "AND (refresh_lock_token IS NULL OR julianday(refresh_lock_until)<=julianday('now'))")
+      .bind(row.id,siteId,row.broadcasterId,row.accessCiphertext,row.accessIv,row.refreshCiphertext,row.refreshIv,row.scopesJson,row.accessTokenExpiresAt).run();
+    if(saved.meta.changes<1)throw Error("TWITCH_CONNECTION_CHANGED");
+  }
+  throw Error("TWITCH_TOKEN_IDENTITY_MISMATCH");
 }
 
 type PermissionConnection = Awaited<ReturnType<typeof getTwitchConnection>>;
@@ -383,6 +401,7 @@ export async function refreshTwitchConnection(
           return decryptTwitchToken(encryptionKey, row.accessCiphertext, row.accessIv);
         }
 
+        const generation = await readChannelRenewalGeneration(env.DB, siteId, row);
         const refreshToken = await decryptTwitchToken(encryptionKey, row.refreshCiphertext, row.refreshIv);
         const response = await fetch(TOKEN_URL, {
           method: "POST",
@@ -411,18 +430,47 @@ export async function refreshTwitchConnection(
         const access = await encryptTwitchToken(encryptionKey, token.access_token);
         const refresh = await encryptTwitchToken(encryptionKey, token.refresh_token);
 
+        // A managed renewal must prove the freshly returned token belongs to
+        // the same app, broadcaster and full grant before retaining the epoch.
+        // On unavailable validation, persist the new encrypted refresh token
+        // without granting continuity; the next read must validate it again.
+        let validation:ValidateResponse|null=null, validationFailure:unknown=null;
+        if (hasManagedChannelGrant(row)) {
+          try {
+            validation=await validateAccessToken(env,token.access_token);
+            if(validation.client_id!==clientId||validation.user_id!==row.broadcasterId)throw Error("TWITCH_TOKEN_IDENTITY_MISMATCH");
+            requireExpiresIn(validation.expires_in,"TWITCH_TOKEN_VALIDATION_INVALID");
+          } catch(error) {
+            validation=null;validationFailure=error;
+            if(error instanceof Error&&!["TWITCH_TOKEN_VALIDATION_UNAVAILABLE","TWITCH_TOKEN_VALIDATION_TIMEOUT"].includes(error.message)){
+              const invalidated=await env.DB.prepare("UPDATE site_twitch_connections SET status='reauthorization_required',updated_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=? AND refresh_lock_token=? AND status='connected' AND access_token_ciphertext=?")
+                .bind(connectionId,siteId,lockToken,row.accessCiphertext).run();
+              if(invalidated.meta.changes<1)throw Error("TWITCH_CONNECTION_CHANGED");
+              throw error;
+            }
+          }
+        }
+        const expiry=new Date(Date.now() + Math.min(expiresIn,validation?.expires_in??expiresIn) * 1000).toISOString();
+        if(generation&&validation&&sameManagedChannelGrant(row,validation.scopes)){
+          await persistValidatedChannelRenewal(env.DB,siteId,row,generation,{
+            accessCiphertext:access.ciphertext,accessIv:access.iv,refreshCiphertext:refresh.ciphertext,refreshIv:refresh.iv,expiresAt:expiry,login:validation.login
+          },validation.scopes,lockToken);
+          return token.access_token;
+        }
         const saved = await env.DB.prepare(
           "UPDATE site_twitch_connections SET access_token_ciphertext=?,access_token_iv=?," +
           "refresh_token_ciphertext=?,refresh_token_iv=?,scopes_json=?,access_token_expires_at=?," +
-          "status='connected',updated_at=CURRENT_TIMESTAMP,refresh_lock_token=NULL,refresh_lock_until=NULL " +
-          "WHERE id=? AND site_id=? AND refresh_lock_token=? AND status='connected' AND access_token_ciphertext=?"
+          "status='connected',updated_at=CURRENT_TIMESTAMP,refresh_lock_token=NULL,refresh_lock_until=NULL,last_validated_at=NULL " +
+          "WHERE id=? AND site_id=? AND refresh_lock_token=? AND status='connected' AND access_token_ciphertext=? " +
+          "AND broadcaster_id=? AND access_token_iv=? AND scopes_json=? AND refresh_token_ciphertext=? AND refresh_token_iv=? AND access_token_expires_at=? AND julianday(refresh_lock_until)>julianday('now')"
         ).bind(
           access.ciphertext, access.iv, refresh.ciphertext, refresh.iv,
-          JSON.stringify(Array.isArray(token.scope) ? token.scope : []),
-          new Date(Date.now() + expiresIn * 1000).toISOString(),
-          connectionId, siteId, lockToken, row.accessCiphertext
+          JSON.stringify(validation ? (validation.scopes??[]) : validationFailure ? [] : (Array.isArray(token.scope) ? token.scope : [])),
+          expiry, connectionId, siteId, lockToken, row.accessCiphertext,
+          row.broadcasterId,row.accessIv,row.scopesJson,row.refreshCiphertext,row.refreshIv,row.accessTokenExpiresAt
         ).run();
-        if (saved.meta.changes !== 1) throw new Error("TWITCH_CONNECTION_CHANGED");
+        if (saved.meta.changes < 1) throw new Error("TWITCH_CONNECTION_CHANGED");
+        if (validationFailure) throw validationFailure;
 
         return token.access_token;
       } finally {
@@ -460,11 +508,12 @@ export async function getValidTwitchAccessToken(
 
   try {
     try {
+      const generation = await readChannelRenewalGeneration(env.DB, siteId, row);
       const validation = await validateAccessToken(env, accessToken);
       if (validation.client_id !== clientId || validation.user_id !== row.broadcasterId) {
-        throw new Error("TWITCH_TOKEN_IDENTITY_MISMATCH");
+        return await rejectManagedIdentityMismatch(env,siteId,row);
       }
-      await updateValidation(env, siteId, userId, connectionId, row.accessCiphertext, validation);
+      await updateValidation(env, siteId, row, validation, generation);
       return accessToken;
     } catch (cause) {
       const transientValidationFailure = cause instanceof Error &&
@@ -491,11 +540,12 @@ export async function getValidTwitchAccessToken(
     if (!row || row.status !== "connected") throw new Error("TWITCH_CONNECTION_NOT_FOUND");
     if (await decryptTwitchToken(encryptionKey, row.accessCiphertext, row.accessIv) !== accessToken) throw new Error("TWITCH_CONNECTION_CHANGED");
 
+    const generation = await readChannelRenewalGeneration(env.DB, siteId, row);
     const validation = await validateAccessToken(env, accessToken);
     if (validation.client_id !== clientId || validation.user_id !== row.broadcasterId) {
-      throw new Error("TWITCH_TOKEN_IDENTITY_MISMATCH");
+      return await rejectManagedIdentityMismatch(env,siteId,row);
     }
-    await updateValidation(env, siteId, userId, connectionId, row.accessCiphertext, validation);
+    await updateValidation(env, siteId, row, validation, generation);
     return accessToken;
   }
 }
