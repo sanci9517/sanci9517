@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261206080624-3626c9ed",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-06T08:06:24.370Z",
+  "finished_at": "2026-12-06T08:43:47.687Z",
+  "wall_seconds": 2243,
+  "paused_seconds": 0,
+  "measured_seconds": 2243,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Twitch Helix expansion and chatbot foundation, timers, moderation preview, loyalty, flows and overlay deployed; provider consent and remaining acceptance open.",
+  "evidence": [
+    "docs/evidence/chatbot-foundation-release-2026-12-06.json",
+    "docs/evidence/chatbot-automation-d1-2026-12-06.json",
+    "docs/evidence/chatbot-automation-release-2026-12-06.json"
+  ],
+  "checks": "Helix, F0, prod health/assets PASS; 139 targeted, 272 Twitch, 517 editor, 88 Forms, browser mobile and plan 17 PASS locally; Editor full CI in progress; provider live acceptance OPEN.",
+  "started_revision": "d4308d3df7e19c9e2a6ae9aca9fa2126ae2f0152",
+  "finished_revision": "1210be3582c466203ffb2894ff1d91ddcc3d268a",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

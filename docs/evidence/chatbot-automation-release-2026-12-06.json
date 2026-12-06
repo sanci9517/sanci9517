@@ -158,5 +158,126 @@
     ],
     "ledgerCount": 42
   },
-  "activation": "Bot OAuth, subscription and active config absent; bot, moderation and flow/loyalty provider acceptance not complete. No live chat message or sanctions sent. 0041 community integration remains disabled. No paid services configured."
+  "activation": "Bot OAuth, subscription and active config absent; bot, moderation and flow/loyalty provider acceptance not complete. No live chat message or sanctions sent. 0041 community integration remains disabled. No paid services configured.",
+  "mobileFix": {
+    "remoteCommit": "7ae24ef7e0781e81f68fdb30a2f7a6dc08d18271",
+    "remoteTree": "87d774913a9313a46ab916ecb5f2ba2003aeb577",
+    "productionDeployment": {
+      "id": "df6df614-bab9-4e54-93a9-8fe0c64d43cc",
+      "source": "wrangler",
+      "strategy": "percentage",
+      "author_email": "sandor.bogadi95@gmail.com",
+      "annotations": {
+        "workers/triggered_by": "deployment"
+      },
+      "versions": [
+        {
+          "version_id": "057f9f0b-151f-44c7-bf26-6eaabc2af0af",
+          "percentage": 100
+        }
+      ],
+      "created_on": "2026-12-06T08:41:52.272618Z"
+    },
+    "sourceSmoke": {
+      "run": 47629171111,
+      "conclusion": "success"
+    },
+    "localBrowser": {
+      "chromium": "158.0.8127.0",
+      "widths": [
+        320,
+        390,
+        1280
+      ],
+      "result": "PASS",
+      "expandedAdvancedConfig": true
+    },
+    "ci": [
+      {
+        "name": "Editor Core Test",
+        "id": 47629171162,
+        "status": "in_progress",
+        "conclusion": null
+      },
+      {
+        "name": "Canonical Creator Platform Plan",
+        "id": 47629171191,
+        "status": "completed",
+        "conclusion": "failure"
+      },
+      {
+        "name": "Twitch Integration Check",
+        "id": 47629171134,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "F0 baseline checks",
+        "id": 47629171101,
+        "status": "completed",
+        "conclusion": "success"
+      },
+      {
+        "name": "Production Worker source smoke",
+        "id": 47629171111,
+        "status": "completed",
+        "conclusion": "success"
+      }
+    ],
+    "editorRelevantSteps": [
+      {
+        "name": "Run TypeScript typecheck",
+        "status": "completed",
+        "conclusion": "success",
+        "number": 6
+      },
+      {
+        "name": "Run editor core tests",
+        "status": "completed",
+        "conclusion": "success",
+        "number": 8
+      },
+      {
+        "name": "Run Forms schema and route regressions",
+        "status": "completed",
+        "conclusion": "success",
+        "number": 10
+      }
+    ],
+    "canonicalRepair": {
+      "cause": "Source crosswalk fingerprints of HTML/CSS stale after mobile fix",
+      "fix": "Regenerated only two reviewed source hashes; 396 IDs retained",
+      "tests": "17/17 plan-contract PASS; builder --check PASS; check-canonical-plan PASS",
+      "remoteRetest": "Not launched for documentation-only commit, per AGENTS.md"
+    },
+    "postflight": {
+      "bot_connections": 0,
+      "chatbot_configs": 0,
+      "chatbot_subscriptions": 0,
+      "chatbot_outbox": 0,
+      "chatbot_timer_state": 0,
+      "chatbot_timer_runs": 0,
+      "chatbot_flow_runs": 0,
+      "chatbot_moderation_events": 0,
+      "chatbot_loyalty_ledger": 0,
+      "chatbot_overlay_tokens": 0,
+      "d1_migrations": 42,
+      "twitch_connections": 1,
+      "site_twitch_connections": 1
+    }
+  },
+  "remainingAcceptance": [
+    "CB-01: actual bot OAuth, EventSub delivery and live response with authorized bot identity",
+    "CB-03: broader action references and measured provider send",
+    "CB-04: production sanction adapter, real scope and false-positive acceptance; preview only",
+    "CB-05: visual graph editor and additional provider triggers/actions",
+    "CB-06: redemption UI, perks and level lifecycle; own virtual ledger implemented",
+    "CB-07: community module schema 0041 and runtime flag not active; bridge only",
+    "CB-08: verified provider follow/sub/raid events and TTS; test and flow overlays only",
+    "CB-09: guided templates and broader admin UX",
+    "CB-10: real revocation/rate-limit and quota/load acceptance",
+    "CB-11: opt-in external/AI/multi-platform adapters not delivered; no paid services",
+    "CB-12: full rollback and live acceptance not certified"
+  ],
+  "authoritativeStatus": "INT-011 OPEN/PARTIAL; existing Twitch Management retained and upgraded; no live bot message, moderation sanction, or other broadcaster content mutation performed."
 }
