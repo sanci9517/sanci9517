@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261207215938-ef3c26c8",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-07T21:59:38.245Z",
+  "finished_at": "2026-12-07T22:13:15.393Z",
+  "wall_seconds": 817,
+  "paused_seconds": 0,
+  "measured_seconds": 817,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Tenant poll/prediction/reward UI, FAQ and loyalty draft, exact authorization fences, verified production release.",
+  "evidence": [
+    "docs/evidence/2026-12-07-twitch-chatbot-tenant-interactions-and-authorization.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "64f3b9f81770f36b8266aba659622aed44d75c49",
+  "finished_revision": "64f3b9f81770f36b8266aba659622aed44d75c49",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
