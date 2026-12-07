@@ -264,7 +264,7 @@ test("partial native EventSub list displays observations but blocks all mutation
       const u=new URL(typeof input==="string"?input:input.url,location.origin);
       if(init.method==="POST"||init.method==="DELETE")window.__writes++;
       if(u.pathname==="/api/integrations")return respond({schemaReady:true,providers:[{provider:"twitch",configured:true,requestedScopes:[],connection:{connected:true,status:"connected",account:{id:"123",name:"Test Channel"},scopes:[],accessTokenExpiresAt:new Date(Date.now()+3600000).toISOString()}}]});
-      if(u.pathname==="/api/integrations/twitch/eventsub")return respond({transportScope:"app_webhook_conduit",total:1,totalCost:1,truncated:true,webhookConfigured:true,supportedTypes:["stream.online","stream.offline","channel.update"],events:[],subscriptions:[{id:"evt-id",type:"stream.online",version:"1",status:"webhook_callback_verification_pending",transportMethod:"webhook",managedByThisSite:true,createdAt:"2026-01-01T10:00:00Z",cost:1}]});
+      if(u.pathname==="/api/integrations/twitch/eventsub")return respond({transportScope:"app_webhook_conduit",total:1,totalCost:1,blockedByOtherCallbackTypes:[],truncated:true,webhookConfigured:true,supportedTypes:["stream.online","stream.offline","channel.update"],events:[],subscriptions:[{id:"evt-id",type:"stream.online",version:"1",status:"webhook_callback_verification_pending",transportMethod:"webhook",managedByThisSite:true,createdAt:"2026-01-01T10:00:00Z",cost:1}]});
       return Response.json({ok:false,error:{code:"NOT_FOUND"}},{status:404});
     };
   });
