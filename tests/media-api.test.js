@@ -47,6 +47,7 @@ async function fixture(t) {
   }
   const files = new Map();
   const mediaReads = { count: 0, headCount: 0 };
+  let beforeRun = null;
   const bucket = {
     async put(key,bytes) { files.set(key,Uint8Array.from(bytes)); },
     async get(key) { mediaReads.count++; const bytes=files.get(key); return bytes ? {body:new Blob([bytes]).stream()} : null; },
@@ -67,7 +68,10 @@ async function fixture(t) {
         bind(...values) { args=values;return this; },
         async first() { return stmt.get(...args)||null; },
         async all() { return { results:stmt.all(...args) }; },
-        async run() { return {meta:{changes:stmt.run(...args).changes}}; }
+        async run() {
+          if (beforeRun) { const hook=beforeRun; beforeRun=null; await hook(sql,args); }
+          return {meta:{changes:stmt.run(...args).changes}};
+        }
       };
     },
     async batch(statements) {
@@ -107,7 +111,7 @@ async function fixture(t) {
     if(method==="POST"||method==="PATCH"||method==="DELETE") { headers.set("Origin",opts.origin||url.origin);headers.set("Content-Type",opts.contentType||(method==="PATCH"||method==="DELETE"||opts.organization||opts.collectionId?"application/json":"image/png")); }
     return adminMediaRoute(new Request(url,{method,headers,...(body!==null?{body:typeof body==="string"?body:body instanceof Uint8Array?body:JSON.stringify(body)}: {})}),env,opts.site||"site-default");
   };
-  return {db,env,files,mediaReads,call};
+  return {db,env,files,mediaReads,call,setBeforeRun(hook){beforeRun=hook;}};
 }
 
 test("authenticated image upload produces private asset and site-scoped listing",async t=>{
@@ -126,6 +130,106 @@ test("authenticated image upload produces private asset and site-scoped listing"
   assert.equal(blob.headers.get("Cache-Control"),"private, no-store");
   assert.deepEqual(new Uint8Array(await blob.arrayBuffer()),png);
   assert.equal((await f.call("GET","editor",null,{id:asset.id,site:"other"})).status,403);
+});
+
+test("Media writes recheck the active editor membership at mutation time",async t=>{
+  const downgrade=f=>f.db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id='site-default' AND user_id='editor'").run();
+  {
+    const f=await fixture(t);
+    f.setBeforeRun(()=>downgrade(f));
+    const response=await f.call("POST","editor",png,{name:"revoked-upload.png"});
+    assert.equal(response.status,403,"upload authorization is fenced inside the media INSERT");
+    assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM media").get().n,0);
+    assert.equal(f.files.size,0,"the request-owned R2 object is removed after a denied D1 insert");
+  }
+  {
+    const f=await fixture(t);
+    const asset=(await (await f.call("POST","editor",png,{name:"revoked-alt.png"})).json()).data;
+    f.setBeforeRun(()=>downgrade(f));
+    const response=await f.call("PATCH","editor",{altText:"should not persist"},{id:asset.id});
+    assert.equal(response.status,403);
+    assert.equal(f.db.prepare("SELECT alt_text FROM media WHERE id=?").get(asset.id).alt_text,"");
+  }
+  {
+    const f=await fixture(t);
+    const asset=(await (await f.call("POST","editor",png,{name:"revoked-folder.png"})).json()).data;
+    const folder=(await (await f.call("POST","editor",{kind:"folder",name:"Assets"},{organization:true})).json()).data;
+    f.setBeforeRun(()=>downgrade(f));
+    const response=await f.call("PATCH","editor",{folderId:folder.id},{id:asset.id});
+    assert.equal(response.status,403);
+    assert.equal(f.db.prepare("SELECT folder_id FROM media WHERE id=?").get(asset.id).folder_id,null);
+  }
+  {
+    const f=await fixture(t);
+    const asset=(await (await f.call("POST","editor",png,{name:"revoked-archive.png"})).json()).data;
+    f.setBeforeRun(()=>downgrade(f));
+    const response=await f.call("PATCH","editor",{archived:true},{id:asset.id});
+    assert.equal(response.status,403);
+    assert.equal(f.db.prepare("SELECT archived_at FROM media WHERE id=?").get(asset.id).archived_at,null);
+  }
+  {
+    const f=await fixture(t);
+    const folder=(await (await f.call("POST","editor",{kind:"folder",name:"Before"},{organization:true})).json()).data;
+    f.setBeforeRun(()=>downgrade(f));
+    const response=await f.call("PATCH","editor",{kind:"folder",id:folder.id,name:"After"},{organization:true});
+    assert.equal(response.status,403);
+    assert.equal(f.db.prepare("SELECT name FROM media_folders WHERE id=?").get(folder.id).name,"Before");
+  }
+  {
+    const f=await fixture(t);
+    const folder=(await (await f.call("POST","editor",{kind:"folder",name:"Keep"},{organization:true})).json()).data;
+    f.setBeforeRun(()=>downgrade(f));
+    const response=await f.call("DELETE","editor",null,{organization:true,id:folder.id,kind:"folder"});
+    assert.equal(response.status,403);
+    assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM media_folders WHERE id=?").get(folder.id).n,1);
+  }
+  {
+    const f=await fixture(t);
+    const asset=(await (await f.call("POST","editor",png,{name:"revoked-tag.png"})).json()).data;
+    const tag=(await (await f.call("POST","editor",{kind:"tag",name:"Audience"},{organization:true})).json()).data;
+    f.setBeforeRun(()=>downgrade(f));
+    const response=await f.call("PATCH","editor",{tagIds:[tag.id]},{id:asset.id});
+    assert.equal(response.status,403);
+    assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM media_asset_tags WHERE asset_id=?").get(asset.id).n,0);
+  }
+  {
+    const f=await fixture(t);
+    const asset=(await (await f.call("POST","editor",png,{name:"revoked-retention.png"})).json()).data;
+    await f.call("PATCH","editor",{archived:true},{id:asset.id});
+    f.setBeforeRun(()=>downgrade(f));
+    const response=await f.call("POST","editor",null,{id:asset.id,retentionRequest:true});
+    assert.equal(response.status,403);
+    assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM media_retention_requests WHERE asset_id=?").get(asset.id).n,0);
+    assert.equal(f.files.size,1,"retention requests never delete the private binary");
+  }
+  {
+    const f=await fixture(t);
+    const asset=(await (await f.call("POST","editor",png,{name:"revoked-cancel.png"})).json()).data;
+    await f.call("PATCH","editor",{archived:true},{id:asset.id});
+    const request=(await (await f.call("POST","editor",null,{id:asset.id,retentionRequest:true})).json()).data;
+    f.setBeforeRun(()=>downgrade(f));
+    const response=await f.call("DELETE","editor",null,{retentionRequest:true,rawQuery:"requestId="+request.id});
+    assert.equal(response.status,403);
+    assert.equal(f.db.prepare("SELECT state FROM media_retention_requests WHERE id=?").get(request.id).state,"requested");
+  }
+  {
+    const f=await fixture(t);
+    const asset=(await (await f.call("POST","editor",png,{name:"revoked-restore.png"})).json()).data;
+    await f.call("PATCH","editor",{archived:true},{id:asset.id});
+    f.setBeforeRun(()=>downgrade(f));
+    const response=await f.call("PATCH","editor",{archived:false},{id:asset.id});
+    assert.equal(response.status,403);
+    assert.notEqual(f.db.prepare("SELECT archived_at FROM media WHERE id=?").get(asset.id).archived_at,null);
+  }
+  {
+    const f=await fixture(t);
+    const asset=(await (await f.call("POST","editor",png,{name:"revoked-collection.png"})).json()).data;
+    const collection=(await (await f.call("POST","editor",{kind:"collection",name:"Highlights"},{organization:true})).json()).data;
+    f.setBeforeRun(()=>downgrade(f));
+    const response=await f.call("POST","editor",{assetId:asset.id,included:true},{collectionId:collection.id});
+    assert.equal(response.status,403);
+    assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM media_collection_assets WHERE collection_id=? AND asset_id=?").get(collection.id,asset.id).n,0);
+  }
 });
 
 test("RES-006 organization APIs persist site-scoped folders, tags and collections with safe delete behavior",async t=>{

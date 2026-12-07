@@ -1,6 +1,7 @@
 import { error, ok } from "../../core/response";
-import { getAuthenticatedUser, hasRole } from "../../core/auth/require-auth";
+import { getAuthenticatedUser, hasRole, type AuthUser } from "../../core/auth/require-auth";
 import { requireSiteGrant } from "../../core/auth/site-access";
+import { tenantMutationFence } from "../../core/auth/tenant-mutation-fence";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
 import type { Env } from "../../types/env";
 import { normalizeCardContent } from "../../../public/editor-v2/core/card-content.js";
@@ -148,7 +149,8 @@ function mediaIds(value: unknown): string[] | null {
   return ids;
 }
 
-async function mediaOrganization(request: Request, env: Env, siteId: string, url: URL): Promise<Response> {
+async function mediaOrganization(request: Request, env: Env, siteId: string, url: URL,
+  writeFence: { sql: string; args: string[] }, membershipDeniedAfterRace: () => Promise<Response | null>): Promise<Response> {
   const flag = url.searchParams.getAll("organization");
   if (flag.length !== 1 || flag[0] !== "1") return error("INVALID_MEDIA_ORGANIZATION", 400);
   if (request.method !== "GET" && (request.headers.get("Origin") !== url.origin || request.headers.get("Sec-Fetch-Site") === "cross-site")) return error("INVALID_ORIGIN", 403);
@@ -169,8 +171,10 @@ async function mediaOrganization(request: Request, env: Env, siteId: string, url
       const kind = organizationKind(record.kind), normalized = organizationName(record.name);
       if (!kind || !normalized) return error("INVALID_MEDIA_ORGANIZATION",400);
       const id = crypto.randomUUID();
-      await env.DB.prepare(`INSERT INTO ${ORGANIZATION_KINDS[kind]}(id,site_id,name,name_key) VALUES(?,?,?,?)`)
-        .bind(id,siteId,normalized.name,normalized.key).run();
+      const saved=await env.DB.prepare(`INSERT INTO ${ORGANIZATION_KINDS[kind]}(id,site_id,name,name_key)
+        SELECT ?,?,?,? WHERE ${writeFence.sql}`)
+        .bind(id,siteId,normalized.name,normalized.key,...writeFence.args).run();
+      if(Number(saved.meta?.changes??0)!==1){const denied=await membershipDeniedAfterRace();if(denied)return denied;return error("MEDIA_ORGANIZATION_UNAVAILABLE",503);}
       return Response.json({ok:true,data:{id,kind,name:normalized.name,assetCount:0}},{status:201,headers:{"Cache-Control":"no-store"}});
     }
     if (request.method === "PATCH") {
@@ -180,16 +184,16 @@ async function mediaOrganization(request: Request, env: Env, siteId: string, url
       const record = body as Record<string,unknown>;
       const kind = organizationKind(record.kind), normalized = organizationName(record.name);
       if (!kind || typeof record.id !== "string" || !MEDIA_ASSET_ID.test(record.id) || !normalized) return error("INVALID_MEDIA_ORGANIZATION",400);
-      const result = await env.DB.prepare(`UPDATE ${ORGANIZATION_KINDS[kind]} SET name=?,name_key=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=?`)
-        .bind(normalized.name,normalized.key,record.id.toLowerCase(),siteId).run();
-      if (Number(result.meta?.changes ?? 0) !== 1) return error("MEDIA_ORGANIZATION_NOT_FOUND",404);
+      const result = await env.DB.prepare(`UPDATE ${ORGANIZATION_KINDS[kind]} SET name=?,name_key=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=? AND ${writeFence.sql}`)
+        .bind(normalized.name,normalized.key,record.id.toLowerCase(),siteId,...writeFence.args).run();
+      if (Number(result.meta?.changes ?? 0) !== 1) {const denied=await membershipDeniedAfterRace();if(denied)return denied;return error("MEDIA_ORGANIZATION_NOT_FOUND",404);}
       return ok({id:record.id.toLowerCase(),kind,name:normalized.name});
     }
     if (request.method === "DELETE") {
       const kind = organizationKind(url.searchParams.get("kind")), id = url.searchParams.get("id") || "";
       if (!kind || !MEDIA_ASSET_ID.test(id)) return error("INVALID_MEDIA_ORGANIZATION",400);
-      const result = await env.DB.prepare(`DELETE FROM ${ORGANIZATION_KINDS[kind]} WHERE id=? AND site_id=?`).bind(id.toLowerCase(),siteId).run();
-      if (Number(result.meta?.changes ?? 0) !== 1) return error("MEDIA_ORGANIZATION_NOT_FOUND",404);
+      const result = await env.DB.prepare(`DELETE FROM ${ORGANIZATION_KINDS[kind]} WHERE id=? AND site_id=? AND ${writeFence.sql}`).bind(id.toLowerCase(),siteId,...writeFence.args).run();
+      if (Number(result.meta?.changes ?? 0) !== 1) {const denied=await membershipDeniedAfterRace();if(denied)return denied;return error("MEDIA_ORGANIZATION_NOT_FOUND",404);}
       return ok({id:id.toLowerCase(),kind,deleted:true});
     }
     return error("METHOD_NOT_ALLOWED",405);
@@ -533,15 +537,15 @@ async function mediaUsage(request: Request, env: Env, siteId: string, assetId: s
   return ok({ assetId, references, complete });
 }
 
-async function grantEditor(request: Request, env: Env, siteId: string): Promise<Response | null> {
+async function grantEditor(request: Request, env: Env, siteId: string): Promise<AuthUser | Response> {
   if (env.SITE_MEMBERSHIP_ENFORCEMENT === "enabled") {
     const grant = await requireSiteGrant(request, env, siteId, "editor");
-    return grant instanceof Response ? grant : null;
+    return grant instanceof Response ? grant : grant.user;
   }
   if (siteId !== DEFAULT_SITE_ID) return error("SITE_ACCESS_DENIED", 403);
   const user = await getAuthenticatedUser(request, env);
   if (!user) return error("UNAUTHORIZED", 401);
-  return hasRole(user, "editor") ? null : error("FORBIDDEN", 403);
+  return hasRole(user, "editor") ? user : error("FORBIDDEN", 403);
 }
 
 async function removeOrphan(env: Env, key: string): Promise<void> {
@@ -551,11 +555,18 @@ async function removeOrphan(env: Env, key: string): Promise<void> {
 
 /** Private image storage API. Publication and asset-picker integration are separate gates. */
 export async function adminMediaRoute(request: Request, env: Env, siteId: string): Promise<Response> {
-  const denied = await grantEditor(request, env, siteId);
-  if (denied) return denied;
+  const grant = await grantEditor(request, env, siteId);
+  if (grant instanceof Response) return grant;
+  const membershipEnforced=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled";
+  const writeFence=tenantMutationFence(siteId,grant.id,"editor",membershipEnforced);
+  const membershipDeniedAfterRace=async():Promise<Response|null>=>{
+    if(!membershipEnforced)return null;
+    const current=await requireSiteGrant(request,env,siteId,"editor");
+    return current instanceof Response?current:null;
+  };
   if (!env.MEDIA) return error("MEDIA_STORAGE_UNAVAILABLE", 503);
   const url = new URL(request.url);
-  if (url.searchParams.has("organization")) return mediaOrganization(request,env,siteId,url);
+  if (url.searchParams.has("organization")) return mediaOrganization(request,env,siteId,url,writeFence,membershipDeniedAfterRace);
   const retentionFlag = url.searchParams.getAll("retentionRequest");
   const retentionStatusFlag = url.searchParams.getAll("retentionStatus");
   if (retentionFlag.length && (retentionFlag.length !== 1 || retentionFlag[0] !== "1")) return error("INVALID_RETENTION_REQUEST",400);
@@ -576,8 +587,8 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
       const existing=await env.DB.prepare(retentionQueries.getByAsset).bind(id,siteId).first<{id:string;state:string;not_before:string}>();
       if (existing) return ok({id:existing.id,assetId:id,state:existing.state,notBefore:existing.not_before,created:false,permanentDeletionAuthorized:false});
       const requestId=crypto.randomUUID();
-      const saved=await env.DB.prepare(retentionQueries.request).bind(requestId,prepared.value.notBefore,id,siteId).run();
-      if (Number(saved.meta?.changes??0)!==1) return error("RETENTION_PRECONDITION_CHANGED",409);
+      const saved=await env.DB.prepare(`${retentionQueries.request} AND ${writeFence.sql}`).bind(requestId,prepared.value.notBefore,id,siteId,...writeFence.args).run();
+      if (Number(saved.meta?.changes??0)!==1) {const denied=await membershipDeniedAfterRace();if(denied)return denied;return error("RETENTION_PRECONDITION_CHANGED",409);}
       return Response.json({ok:true,data:{id:requestId,assetId:id,state:"requested",notBefore:prepared.value.notBefore,created:true,permanentDeletionAuthorized:false}},{status:201,headers:{"Cache-Control":"no-store"}});
     } catch { return error("RETENTION_MIGRATION_NOT_ACTIVE",503); }
   }
@@ -591,8 +602,8 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
       if (existing.state === "cancelled") return ok({id:existing.id,state:"cancelled",changed:false,permanentDeletionAuthorized:false});
       const prepared=prepareRetentionCancellation(existing);
       if (!prepared.ok) return error(prepared.reason,409);
-      const cancelled=await env.DB.prepare(retentionQueries.cancel).bind(requestId,siteId).run();
-      if (Number(cancelled.meta?.changes??0)!==1) return error("RETENTION_STATE_CONFLICT",409);
+      const cancelled=await env.DB.prepare(`${retentionQueries.cancel} AND ${writeFence.sql}`).bind(requestId,siteId,...writeFence.args).run();
+      if (Number(cancelled.meta?.changes??0)!==1) {const denied=await membershipDeniedAfterRace();if(denied)return denied;return error("RETENTION_STATE_CONFLICT",409);}
       return ok({id:requestId,state:"cancelled",changed:true,permanentDeletionAuthorized:false});
     } catch { return error("RETENTION_MIGRATION_NOT_ACTIVE",503); }
   }
@@ -877,7 +888,8 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
       const normalizedFolder=folderId===null?null:(folderId as string).toLowerCase();
       if(normalizedFolder!==null&&!await env.DB.prepare("SELECT id FROM media_folders WHERE id=? AND site_id=? LIMIT 1").bind(normalizedFolder,siteId).first())return error("MEDIA_ORGANIZATION_NOT_FOUND",404);
       try{
-        await env.DB.prepare("UPDATE media SET folder_id=? WHERE id=? AND site_id=?").bind(normalizedFolder,normalizedId,siteId).run();
+        const changed=await env.DB.prepare(`UPDATE media SET folder_id=? WHERE id=? AND site_id=? AND ${writeFence.sql}`).bind(normalizedFolder,normalizedId,siteId,...writeFence.args).run();
+        if(Number(changed.meta?.changes??0)!==1){const denied=await membershipDeniedAfterRace();if(denied)return denied;return error("MEDIA_NOT_FOUND",404);}
         return ok({id:normalizedId,folderId:normalizedFolder});
       }catch{return error("MEDIA_ORGANIZATION_UNAVAILABLE",503);}
     }
@@ -890,10 +902,11 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
       const matches=ids.length?await env.DB.prepare(`SELECT id FROM ${targetTable} WHERE site_id=? AND id IN (${ids.map(()=>"?").join(",")})`).bind(siteId,...ids).all<{id:string}>():{results:[]};
       if(matches.results.length!==ids.length)return error("MEDIA_ORGANIZATION_NOT_FOUND",404);
       try{
-        const statements=[env.DB.prepare(`DELETE FROM ${joinTable} WHERE site_id=? AND asset_id=?`).bind(siteId,normalizedId),...ids.map((groupId,index)=>kind==="tag"
-          ?env.DB.prepare("INSERT INTO media_asset_tags(site_id,asset_id,tag_id) VALUES(?,?,?)").bind(siteId,normalizedId,groupId)
-          :env.DB.prepare("INSERT INTO media_collection_assets(site_id,collection_id,asset_id,position) VALUES(?,?,?,?)").bind(siteId,groupId,normalizedId,index))];
+        const statements=[env.DB.prepare(`DELETE FROM ${joinTable} WHERE site_id=? AND asset_id=? AND ${writeFence.sql}`).bind(siteId,normalizedId,...writeFence.args),...ids.map((groupId,index)=>kind==="tag"
+          ?env.DB.prepare(`INSERT INTO media_asset_tags(site_id,asset_id,tag_id) SELECT ?,?,? WHERE ${writeFence.sql}`).bind(siteId,normalizedId,groupId,...writeFence.args)
+          :env.DB.prepare(`INSERT INTO media_collection_assets(site_id,collection_id,asset_id,position) SELECT ?,?,?,? WHERE ${writeFence.sql}`).bind(siteId,groupId,normalizedId,index,...writeFence.args))];
         await env.DB.batch(statements);
+        const denied=await membershipDeniedAfterRace();if(denied)return denied;
         return ok({id:normalizedId,[key]:ids});
       }catch{return error("MEDIA_ORGANIZATION_UNAVAILABLE",503);}
     }
@@ -916,26 +929,26 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
         const changed=await env.DB.prepare(
           "UPDATE media SET archived_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=? AND archived_at IS NULL "+
           "AND NOT EXISTS (SELECT 1 FROM pages p WHERE p.site_id=? AND ("+mediaReferenceSql("p.content_json","?")+" OR "+mediaReferenceSql("p.published_content_json","?")+")) "+
-          "AND NOT EXISTS (SELECT 1 FROM editor_revisions er JOIN pages p ON p.id=er.page_id WHERE p.site_id=? AND "+mediaReferenceSql("er.document_json","?")+")"+SCHEDULE_ARTWORK_ARCHIVE_GUARD
-        ).bind(id,siteId,siteId,id,id,id,id,siteId,id,id).run();
-        if (Number(changed.meta?.changes??0)!==1) return error('MEDIA_ASSET_IN_USE',409);
+          "AND NOT EXISTS (SELECT 1 FROM editor_revisions er JOIN pages p ON p.id=er.page_id WHERE p.site_id=? AND "+mediaReferenceSql("er.document_json","?")+")"+SCHEDULE_ARTWORK_ARCHIVE_GUARD+` AND ${writeFence.sql}`
+        ).bind(id,siteId,siteId,id,id,id,id,siteId,id,id,...writeFence.args).run();
+        if (Number(changed.meta?.changes??0)!==1) {const denied=await membershipDeniedAfterRace();if(denied)return denied;return error('MEDIA_ASSET_IN_USE',409);}
       } else {
         let present:unknown;
         try { present=await env.MEDIA.get(existing.object_key); }
         catch { return error('MEDIA_STORAGE_FAILED',503); }
         if (!present) return error('MEDIA_OBJECT_MISSING',409);
         const changed=await env.DB.prepare(
-          'UPDATE media SET archived_at=NULL WHERE id=? AND site_id=? AND archived_at IS NOT NULL'
-        ).bind(id,siteId).run();
-        if (Number(changed.meta?.changes??0)!==1) return error('MEDIA_ARCHIVE_CONFLICT',409);
+          `UPDATE media SET archived_at=NULL WHERE id=? AND site_id=? AND archived_at IS NOT NULL AND ${writeFence.sql}`
+        ).bind(id,siteId,...writeFence.args).run();
+        if (Number(changed.meta?.changes??0)!==1) {const denied=await membershipDeniedAfterRace();if(denied)return denied;return error('MEDIA_ARCHIVE_CONFLICT',409);}
       }
       return ok({id,archived,changed:true});
     }
     if (Object.keys(body as object)[0] !== 'altText') return error('INVALID_MEDIA_METADATA',400);
     const altText = (body as { altText?: unknown }).altText;
     if (typeof altText !== "string" || altText.length > 500 || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(altText)) return error("INVALID_ALT_TEXT", 400);
-    const result = await env.DB.prepare("UPDATE media SET alt_text=? WHERE id=? AND site_id=?").bind(altText.trim(), id, siteId).run();
-    if (Number(result.meta?.changes ?? 0) !== 1) return error("MEDIA_NOT_FOUND", 404);
+    const result = await env.DB.prepare(`UPDATE media SET alt_text=? WHERE id=? AND site_id=? AND ${writeFence.sql}`).bind(altText.trim(), id, siteId,...writeFence.args).run();
+    if (Number(result.meta?.changes ?? 0) !== 1) {const denied=await membershipDeniedAfterRace();if(denied)return denied;return error("MEDIA_NOT_FOUND", 404);}
     return ok({ id, altText: altText.trim() });
   }
   if(request.method==="POST"&&url.searchParams.has("collectionId")){
@@ -955,9 +968,12 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
     if(!collection||!asset)return error("MEDIA_ORGANIZATION_NOT_FOUND",404);
     try{
       if(record.included){
-        await env.DB.prepare("INSERT INTO media_collection_assets(site_id,collection_id,asset_id,position) SELECT ?,?,?,COALESCE(MAX(position)+1,0) FROM media_collection_assets WHERE site_id=? AND collection_id=? ON CONFLICT(site_id,collection_id,asset_id) DO NOTHING")
-          .bind(siteId,normalizedCollection,normalizedAsset,siteId,normalizedCollection).run();
-      }else await env.DB.prepare("DELETE FROM media_collection_assets WHERE site_id=? AND collection_id=? AND asset_id=?").bind(siteId,normalizedCollection,normalizedAsset).run();
+        // HAVING is intentional: this SELECT is aggregate-only, so a failed
+        // authorization predicate in WHERE would still produce one row.
+        await env.DB.prepare(`INSERT INTO media_collection_assets(site_id,collection_id,asset_id,position) SELECT ?,?,?,COALESCE(MAX(position)+1,0) FROM media_collection_assets WHERE site_id=? AND collection_id=? HAVING ${writeFence.sql} ON CONFLICT(site_id,collection_id,asset_id) DO NOTHING`)
+          .bind(siteId,normalizedCollection,normalizedAsset,siteId,normalizedCollection,...writeFence.args).run();
+      }else await env.DB.prepare(`DELETE FROM media_collection_assets WHERE site_id=? AND collection_id=? AND asset_id=? AND ${writeFence.sql}`).bind(siteId,normalizedCollection,normalizedAsset,...writeFence.args).run();
+      const denied=await membershipDeniedAfterRace();if(denied)return denied;
       return ok({collectionId:normalizedCollection,assetId:normalizedAsset,included:record.included});
     }catch{return error("MEDIA_ORGANIZATION_UNAVAILABLE",503);}
   }
@@ -999,14 +1015,16 @@ export async function adminMediaRoute(request: Request, env: Env, siteId: string
     const saved = await env.DB.prepare(
       "INSERT INTO media(id,object_key,original_name,mime_type,size_bytes,alt_text,site_id) " +
       "SELECT ?,?,?,?,?,?,? WHERE " +
-      "(SELECT COALESCE(SUM(size_bytes),0) FROM media WHERE site_id=?) + ? <= ?"
-    ).bind(id,key,filename,mime,bytes.byteLength,"",siteId,siteId,bytes.byteLength,SITE_MEDIA_LIMIT_BYTES).run();
+      "(SELECT COALESCE(SUM(size_bytes),0) FROM media WHERE site_id=?) + ? <= ? AND " + writeFence.sql
+    ).bind(id,key,filename,mime,bytes.byteLength,"",siteId,siteId,bytes.byteLength,SITE_MEDIA_LIMIT_BYTES,...writeFence.args).run();
     inserted = Number(saved.meta?.changes ?? 0) === 1;
   } catch {
     // A concurrent upload may have committed the same content. In either
     // case our randomly named R2 object is not owned by the winning row.
   }
   if (!inserted) {
+    const denied=await membershipDeniedAfterRace();
+    if(denied){await removeOrphan(env,key);return denied;}
     let existing: MediaRow | null = null;
     try {
       existing = await env.DB.prepare(
