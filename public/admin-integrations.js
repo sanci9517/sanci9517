@@ -46,6 +46,7 @@
     ["create-clip","content","Klipkészítés élő adásból",".twitch-insights","content",[["clips:edit"]],"write"],
     ["vod-clip","content","Klipkészítés archív adásból",".twitch-insights","content",[["channel:manage:clips"]],"write"],
     ["markers-read","content","Adásmarkerek megtekintése",".twitch-account-extra-read","read-tools",[["user:read:broadcast","channel:manage:broadcast"]],"read","markers"],
+    ["clip-downloads","content","Saját klipek letöltési linkjei",".twitch-account-extra-read","content",[["channel:manage:clips","editor:manage:clips"]],"read","clip-download-batch"],
     ["blocked-users-read","content","Blokkolt felhasználók listája",".twitch-account-extra-read","read-tools",[["user:read:blocked_users","user:manage:blocked_users"]],"read","blocked-users"],
     ["creator-goals","content","Creator Goals megtekintése",".twitch-insights","insights",[["channel:read:goals"]],"read"],
     ["chat-pinned-read","chat","Rögzített chatüzenet megtekintése",".twitch-chat-extra-read","read-tools",[["moderator:read:chat_messages","moderator:manage:chat_messages"]],"read","pinned"],
@@ -468,7 +469,7 @@
       }
       const tasks=workspaceTasks.filter(task=>task.module===definition.id);
       if(tasks.length){
-        const directory=element("details","twitch-task-directory");directory.open=definition.id==="chat"||tasks.length<=8;
+        const directory=element("details","twitch-task-directory");directory.open=["chat","content"].includes(definition.id)||tasks.length<=8;
         directory.append(element("summary","",`Feladatok és engedélyek · ${tasks.length} művelet`),element("p","card-help","A jelzések a tárolt OAuth-jogosultságokra vonatkoznak. A Twitch külön ellenőrzi a fiókszerepet, a csatorna állapotát és az egyéb feltételeket. A navigáció nem indít Twitch-műveletet."));
         const list=element("ul","twitch-task-list");
         for(const task of tasks){
@@ -1441,12 +1442,37 @@
     }
     parent.append(element("span", "", String(value)));
   }
+  function renderTwitchClipDownload(row, item) {
+    row.append(element("strong", "", "Klip: " + item.clipId));
+    for (const [field,label] of [["landscapeDownloadUrl","Fekvő változat letöltése"],["portraitDownloadUrl","Álló változat letöltése"]]) {
+      let safe = null;
+      try { const u=new URL(item[field]);if(u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&!u.hash&&["production.assets.clips.twitchcdn.net","clips-media-assets2.twitch.tv"].includes(u.hostname))safe=u.href; } catch {}
+      if (safe) { const a=element("a","action",label); a.href=safe;a.target="_blank";a.rel="noopener noreferrer";a.referrerPolicy="no-referrer"; row.append(a); }
+      else row.append(element("p","card-help",label+": nem érhető el."));
+    }
+    row.append(element("p","card-help","Ideiglenes, nem megosztandó Twitch-linkek. Lejárat után kérd le újra."));
+  }
+  function renderTwitchMarker(row, item, card, granted) {
+    const seconds=item.positionSeconds;
+    const time=[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(n=>String(n).padStart(2,"0")).join(":");
+    row.append(element("strong","","Jelölő · "+time),element("p","card-help",item.description||"Leírás nélkül"),element("p","card-help","Videó ID: "+item.videoId));
+    const a=element("a","action","VOD megnyitása a jelölőnél");a.href="https://www.twitch.tv/videos/"+item.videoId+"?t="+seconds+"s";a.target="_blank";a.rel="noopener noreferrer";row.append(a);
+    if(granted.includes("channel:manage:clips")){
+      const prepare=element("button","action","VOD-klip előkészítése a jelölőből");prepare.type="button";
+      const note=element("p","card-help");note.setAttribute("role","status");row.append(prepare,note);
+      prepare.onclick=async()=>{if(prepare.disabled)return;prepare.disabled=true;note.textContent="A VOD ellenőrzése…";
+        try{const data=await extraApi("content-library","videos",item.videoId);const vod=data?.items?.length===1?data.items[0]:null;if(!row.isConnected)return;if(vod?.id!==item.videoId||vod.type!=="archive"||!Number.isSafeInteger(vod.durationSeconds)||vod.durationSeconds<5||seconds>vod.durationSeconds)throw Error("TWITCH_EXTRA_INVALID_RESPONSE");
+          const accepted=!card.dispatchEvent(new CustomEvent("twitch-prepare-vod",{cancelable:true,detail:{...vod,markerSeconds:seconds}}));note.textContent=accepted?"A VOD és jelölő előkészítve, a klipkérést külön indíthatod.":"A VOD-klip szerkesztője most nem fogad új előkészítést. Ellenőrizd a korábbi műveletet.";
+        }catch(cause){if(row.isConnected)note.textContent=extraError(cause);}finally{prepare.disabled=false;}
+      };
+    }
+  }
   function extraReadSection(card, className, title, route, choices, granted) {
     const section = element("section", className + " twitch-extra-tools"); section.append(element("h3", "", title));
     const form = element("form", "extra-twitch-form");
     const selectLabel = element("label", "", "Lekérdezés"); const select = element("select"); select.setAttribute("aria-label", title + " – választás"); selectLabel.append(select);
     for (const choice of choices) { const option = element("option", "", choice.label); option.value = choice.kind; select.append(option); }
-    const queryLabel = element("label", "", "Keresés / azonosító"); const query = element("input"); query.type = "text"; query.maxLength = 1000; queryLabel.append(query);
+    const queryLabel = element("label", "", "Keresés / azonosító"); const query = element("input"); query.type = "text"; query.maxLength = 1209; queryLabel.append(query);
     const read = element("button", "action", "Lekérdezés"); read.type = "submit";
     const more = element("button", "action", "Következő oldal"); more.type = "button"; more.hidden = true;
     const state = element("p", "card-help", "Válassz lekérdezést."); state.setAttribute("role", "status"); state.setAttribute("aria-live", "polite");
@@ -1455,27 +1481,34 @@
     let pending = false, cursor = null, lastKind = null, lastQuery = "";
     const current = () => choices.find(item => item.kind === select.value);
     const allowed = () => !current().scopes?.length || current().scopes.some(scope => granted.includes(scope));
-    function sync() { const selected = current(); queryLabel.hidden = !selected.query; query.required = !!selected.query && !selected.queryOptional; query.placeholder = selected.query || ""; query.disabled = !selected.query || pending; read.disabled = pending || !allowed(); select.disabled = pending; more.disabled = pending || !allowed(); const task=workspaceTasks.find(item=>item.selector==="."+className&&item.readKind===selected.kind);permission.hidden=allowed()||!task;if(!permission.hidden)permission.href=taskPermissionHref(task);else permission.removeAttribute("href");if (!allowed()) state.textContent = `Szükséges jogosultság: ${selected.scopes.join(" vagy ")}. Engedélyezd újra a Twitch-kapcsolatot.`; }
+    function sync() { const selected = current(); queryLabel.hidden = !selected.query; query.required = !!selected.query && !selected.queryOptional; query.placeholder = selected.query || ""; query.disabled = !selected.query || pending; read.disabled = pending || !allowed(); select.disabled = pending; more.disabled = pending || !allowed(); const task=workspaceTasks.find(item=>item.selector==="."+className&&(item.readKind===selected.kind||selected.kind==="clip-download"&&item.readKind==="clip-download-batch"));permission.hidden=allowed()||!task;if(!permission.hidden)permission.href=taskPermissionHref(task);else permission.removeAttribute("href");if (!allowed()) state.textContent = `Szükséges jogosultság: ${selected.scopes.join(" vagy ")}. Engedélyezd újra a Twitch-kapcsolatot.`; }
     select.addEventListener("change", () => { query.value = ""; cursor = null; more.hidden = true; result.replaceChildren(); state.textContent = "Lekérdezésre vár."; sync(); });
-    query.addEventListener("input", () => { cursor = null; more.hidden = true; });
+    query.addEventListener("input", () => { cursor = null; more.hidden = true; result.replaceChildren(); });
     async function load(next) {
       if (pending || !allowed()) return;
       const choice = current(), value = choice.query ? query.value.trim() : "";
+      const downloads=route==="account-tools"&&["clip-download","clip-download-batch"].includes(choice.kind);
+      const ids=downloads?(choice.kind==="clip-download-batch"?value.split(","):[value]):[];
+      if(downloads&&(ids.length<1||ids.length>10||new Set(ids).size!==ids.length||ids.some(id=>!(/^[A-Za-z0-9_-]{1,120}$/u.test(id))))){state.textContent="Adj meg 1–10 különböző érvényes klipazonosítót, vesszővel elválasztva, szóköz nélkül.";return;}
       if (choice.query && !choice.queryOptional && !value) return;
       if (next && (!cursor || lastKind !== choice.kind || lastQuery !== value)) return;
-      pending = true; sync(); state.textContent = "Lekérdezés folyamatban…";
+      pending = true; sync(); result.replaceChildren(); state.textContent = "Lekérdezés folyamatban…";
       try {
         const data = await extraApi(route,choice.kind,value,next ? cursor : null);
         const items = data === null ? [] : Array.isArray(data?.items) ? data.items : [data];
-        result.replaceChildren(); for (const item of items.slice(0,200)) { const row = element("article", "extra-twitch-record"); extraValue(row,item); result.append(row); }
+        if(downloads&&(items.length>ids.length||items.some(item=>!ids.includes(item?.clipId))||new Set(items.map(item=>item.clipId)).size!==items.length))throw Error("TWITCH_EXTRA_INVALID_RESPONSE");
+        result.replaceChildren(); for (const item of items.slice(0,200)) { const row = element("article", "extra-twitch-record");
+          if(downloads)renderTwitchClipDownload(row,item);
+          else if(route==="account-tools"&&choice.kind==="markers"){if(!/^\d{1,32}$/u.test(item?.videoId)||!Number.isSafeInteger(item.positionSeconds)||item.positionSeconds<0)throw Error("TWITCH_EXTRA_INVALID_RESPONSE");renderTwitchMarker(row,item,card,granted);}
+          else extraValue(row,item); result.append(row); }
         cursor = typeof data?.nextCursor === "string" && data.nextCursor ? data.nextCursor : null; lastKind = choice.kind; lastQuery = value; more.hidden = !cursor;
-        state.textContent = items.length ? `${items.length} találat ezen az oldalon.${items.length > 200 ? " Az első 200 jelenik meg." : ""}` : "Nincs elérhető adat.";
-      } catch (cause) { state.textContent = extraError(cause); cursor = null; more.hidden = true; }
+        state.textContent = downloads ? `${items.length}/${ids.length} klip elérhető. ${ids.length-items.length ? "A hiányzó klipek nem találhatók vagy nem hozzáférhetők." : "A Twitch-linkek ideiglenesek."}` : items.length ? `${items.length} találat ezen az oldalon.${items.length > 200 ? " Az első 200 jelenik meg." : ""}` : "Nincs elérhető adat.";
+      } catch (cause) { state.textContent = extraError(cause); result.replaceChildren(); cursor = null; more.hidden = true; }
       finally { pending = false; sync(); }
     }
     form.addEventListener("submit", event => { event.preventDefault(); void load(false); }); more.addEventListener("click", () => { void load(true); }); sync();
     if(route==="account-tools")card.addEventListener("twitch-prepare-content-tool",event=>{
-      const detail=event.detail;if(pending||!detail||!["markers","clip-download"].includes(detail.kind)||typeof detail.id!=="string")return;
+      const detail=event.detail;if(pending||!detail||!["markers","clip-download","clip-download-batch"].includes(detail.kind)||typeof detail.id!=="string")return;
       const option=choices.find(choice=>choice.kind===detail.kind);if(!option||!option.scopes?.some(scope=>granted.includes(scope)))return;
       select.value=detail.kind;select.dispatchEvent(new Event("change"));query.value=detail.id;query.dispatchEvent(new Event("input"));state.textContent="A tartalom kiválasztva. Indítsd el a lekérdezést.";section.scrollIntoView({block:"start"});read.focus({preventScroll:true});
     });
@@ -1604,8 +1637,12 @@
     const read=element("button","action primary","Tartalmak betöltése");read.type="submit";
     const more=element("button","action","Következő oldal");more.type="button";more.hidden=true;
     const state=element("p","card-help","Válassz tartalomtípust és szűrőt.");state.setAttribute("role","status");state.setAttribute("aria-live","polite");const results=element("div","extra-twitch-results");
+    const batch=element("button","action","Kijelölt klipek letöltésének előkészítése (0/10)");batch.type="button";batch.hidden=true;batch.disabled=true;
+    const selectedClips=new Set();
+    const syncBatch=()=>{batch.textContent="Kijelölt klipek letöltésének előkészítése ("+selectedClips.size+"/10)";batch.disabled=busy||!selectedClips.size;for(const check of results.querySelectorAll(".twitch-clip-selection"))check.disabled=busy||(!check.checked&&selectedClips.size>=10);};
+    batch.onclick=()=>{if(!batch.disabled)card.dispatchEvent(new CustomEvent("twitch-prepare-content-tool",{detail:{kind:"clip-download-batch",id:[...selectedClips].join(",")}}));};
     const toolLinks=element("p","card-help","A kiválasztott tartalomból előkészíthető a klip, marker vagy letöltés. A műveletet a megfelelő meglévő eszközben kell külön elindítani.");
-    form.append(kindLabel,idLabel,typeLabel,periodLabel,sortLabel,featuredLabel,startLabel,endLabel,quick,read,more);section.append(form,state,results,toolLinks);card.append(section);
+    form.append(kindLabel,idLabel,typeLabel,periodLabel,sortLabel,featuredLabel,startLabel,endLabel,quick,read,more);section.append(form,state,batch,results,toolLinks);card.append(section);
     let busy=false,cursor=null,previous="",page=1;
     const canVod=granted.includes("channel:manage:clips"),canMarkers=granted.some(s=>["channel:manage:broadcast","user:read:broadcast"].includes(s)),canDownload=granted.some(s=>["channel:manage:clips","editor:manage:clips"].includes(s));
     function sync(){
@@ -1617,7 +1654,7 @@
       read.disabled=busy||invalid;more.disabled=busy||invalid;kind.disabled=busy;idInput.disabled=busy;
       if(invalid)state.textContent="A klip időszak mindkét dátumát add meg, legfeljebb 366 napos tartományban.";
     }
-    function clear(){cursor=null;more.hidden=true;page=1;results.replaceChildren();state.textContent="Lekérdezésre vár.";sync();}
+    function clear(){cursor=null;more.hidden=true;page=1;selectedClips.clear();batch.hidden=true;results.replaceChildren();state.textContent="Lekérdezésre vár.";sync();syncBatch();}
     function action(row,label,fn){const b=element("button","action",label);b.type="button";b.onclick=fn;row.append(b);}
     async function load(next){
       if(busy||read.disabled||!form.checkValidity())return;
@@ -1625,7 +1662,7 @@
       else if(selected==="videos"){params.set("type",type.value);params.set("period",period.value);params.set("sort",sort.value);}
       else{if(featured.value)params.set("featured",featured.value);if(start.value&&end.value){params.set("start",start.value);params.set("end",end.value);}}
       const signature=params.toString();if(next&&(!cursor||signature!==previous))return;if(next)params.set("after",cursor);
-      busy=true;sync();results.replaceChildren();state.textContent="Twitch tartalmak betöltése…";
+      busy=true;selectedClips.clear();batch.hidden=true;sync();syncBatch();results.replaceChildren();state.textContent="Twitch tartalmak betöltése…";
       try{
         const data=await api("/api/integrations/twitch/content-library?"+params);const items=Array.isArray(data?.items)?data.items:[];
         for(const item of items){const row=element("article","extra-twitch-record");
@@ -1636,12 +1673,16 @@
           if(selected==="videos"){row.append(element("p","card-help",({archive:"Archív adás",highlight:"Kiemelés",upload:"Feltöltés",past_premiere:"Korábbi premier",premiere_upload:"Premier feltöltés"})[item.type]||item.type));
             if(validId&&item.type==="archive"&&canVod&&Number.isSafeInteger(item.durationSeconds)&&item.durationSeconds>=5)action(row,"VOD-klip előkészítése",()=>card.dispatchEvent(new CustomEvent("twitch-prepare-vod",{detail:item})));
             if(validId&&item.type==="archive"&&canMarkers)action(row,"Adásmarkerek előkészítése",()=>card.dispatchEvent(new CustomEvent("twitch-prepare-content-tool",{detail:{kind:"markers",id:item.id}})));
-          }else{row.append(element("p","card-help",item.featured?"Kiemelt klip":"Nem kiemelt klip"));if(validId&&canDownload)action(row,"Klipletöltés előkészítése",()=>card.dispatchEvent(new CustomEvent("twitch-prepare-content-tool",{detail:{kind:"clip-download",id:item.id}})));
+           }else{row.append(element("p","card-help",item.featured?"Kiemelt klip":"Nem kiemelt klip"));if(validId&&canDownload){
+              action(row,"Klipletöltés előkészítése",()=>card.dispatchEvent(new CustomEvent("twitch-prepare-content-tool",{detail:{kind:"clip-download",id:item.id}})));
+              const label=element("label","", "Kijelölés letöltéshez");const check=element("input","twitch-clip-selection");check.type="checkbox";check.setAttribute("aria-label","Klip kijelölése letöltéshez: "+item.id);label.prepend(check);row.append(label);
+              check.onchange=()=>{if(check.checked&&selectedClips.size<10)selectedClips.add(item.id);else{check.checked=false;selectedClips.delete(item.id);}syncBatch();};batch.hidden=false;
+            }
             if(item.vodId&&/^\d{1,32}$/.test(item.vodId)&&Number.isSafeInteger(item.vodOffset)&&item.vodOffset>=0){const vod=element("a","action","Eredeti VOD megnyitása");vod.href="https://www.twitch.tv/videos/"+item.vodId+"?t="+item.vodOffset+"s";vod.target="_blank";vod.rel="noopener noreferrer";row.append(vod);}}
           results.append(row);
         }
         page=next?page+1:1;previous=signature;cursor=typeof data?.nextCursor==="string"&&data.nextCursor&&!idInput.value?data.nextCursor:null;more.hidden=!cursor;state.textContent=items.length?page+". oldal · "+items.length+" találat.":cursor?"Üres oldal, van következő oldal.":"Nincs találat a kiválasztott szűrőkkel.";
-      }catch(cause){cursor=null;more.hidden=true;state.textContent=extraError(cause);}finally{busy=false;sync();}
+      }catch(cause){cursor=null;more.hidden=true;state.textContent=extraError(cause);}finally{busy=false;sync();syncBatch();}
     }
     kind.addEventListener("change",()=>{idInput.value="";clear();});for(const input of [idInput,type,period,sort,featured,start,end])input.addEventListener("input",clear);
     form.addEventListener("submit",event=>{event.preventDefault();void load(false);});more.addEventListener("click",()=>void load(true));sync();
@@ -2068,6 +2109,7 @@
     ],granted);
     extraReadSection(card,"twitch-account-extra-read","Markerek, klipletöltések, blokkolt felhasználók", "account-tools",[
       {kind:"markers",label:"Adásmarkerek",query:"Saját videóazonosító (opcionális)",queryOptional:true,scopes:["channel:manage:broadcast","user:read:broadcast"]}, {kind:"clip-download",label:"Klip letöltési linkje",query:"Klipazonosító",scopes:["channel:manage:clips","editor:manage:clips"]},
+      {kind:"clip-download-batch",label:"Több klip letöltési linkje (max. 10)",query:"1–10 klipazonosító, vesszővel elválasztva",scopes:["channel:manage:clips","editor:manage:clips"]},
       {kind:"blocked-users",label:"Blokkolt felhasználók",scopes:["user:manage:blocked_users","user:read:blocked_users"]}, {kind:"icalendar",label:"Twitch-menetrend exportálása (.ics)"}
     ],granted);
     extraWriteSection(card,"twitch-account-extra-write","Fiók és csatornaműveletek", "account-tools",[
@@ -2900,7 +2942,7 @@
     const reload = element("button", "action eventsub-refresh", "EventSub-állapot frissítése"); reload.type = "button";
     const note = element("p", "card-help", "A kezelhető eseménytípusok: élő adás indul/leáll és csatornaadat frissül. A webhook HMAC-aláírást, időbélyeget, csatornatulajdonost és ismétlődő üzenetazonosítót ellenőriz. A chat-, feliratkozói, moderációs és WebSocket események külön jogosultsági modulok.");
     section.append(heading, status, controls, list, eventHeading, events, reload, note); card.append(section);
-    let loading = false, lastRequestedAt = 0, cooldownTimer = 0, webhookConfigured = false;
+    let loading = false, lastRequestedAt = 0, cooldownTimer = 0, webhookConfigured = false, incomplete = true, writeFence = false;
     function updateReloadButton() {
       clearTimeout(cooldownTimer);
       const remaining = Math.max(0, 15_000 - (Date.now() - lastRequestedAt));
@@ -2911,7 +2953,7 @@
     reload.addEventListener("click", () => { void load(); });
     async function load() {
       if (loading || Date.now() - lastRequestedAt < 15_000) return;
-      loading = true; lastRequestedAt = Date.now(); updateReloadButton(); status.textContent = "Az EventSub állapot frissül…";
+      loading = true; lastRequestedAt = Date.now(); controls.querySelectorAll("button").forEach(button=>button.disabled=true); updateReloadButton(); status.textContent = "Az EventSub állapot frissül…";
       try {
         const result = await api("/api/integrations/twitch/eventsub");
         const rows = result?.subscriptions;
@@ -2928,18 +2970,19 @@
         list.replaceChildren();
         controls.replaceChildren();
         webhookConfigured = result.webhookConfigured === true;
+        incomplete = result.truncated;
         const supported = Array.isArray(result.supportedTypes) ? result.supportedTypes.filter(type => ["stream.online", "stream.offline", "channel.update"].includes(type)) : [];
         for (const type of supported) {
-          const candidates = rows.filter(item => item.type === type && item.transportMethod === "webhook" && item.status !== "webhook_callback_verification_failed");
+          const candidates = rows.filter(item => item.type === type && item.version === (type==="channel.update"?"2":"1") && item.transportMethod === "webhook" && ["enabled","webhook_callback_verification_pending"].includes(item.status));
           const existing = candidates.find(item => item.managedByThisSite === true);
           const exists = Boolean(existing);
           const ownedElsewhere = !exists && candidates.some(item => !item.managedByThisSite);
           const action = element("button", "action", exists ? `${type} webhook leállítása` : ownedElsewhere ? `${type} másik végponthoz tartozik` : `${type} webhook bekapcsolása`); action.type = "button";
-          action.disabled = !webhookConfigured || ownedElsewhere;
+          action.disabled = !webhookConfigured || ownedElsewhere || incomplete || writeFence;
           action.dataset.foreignCallback = ownedElsewhere ? "true" : "false";
           action.setAttribute("aria-label", `${type} webhook ${exists ? "leállítása" : ownedElsewhere ? "másik végponthoz tartozik" : "bekapcsolása"}`);
           action.addEventListener("click", async () => {
-            if (loading) return;
+            if (loading || action.disabled || writeFence || incomplete) return;
             const managedExisting = exists ? existing : null;
             if (exists && (!managedExisting || typeof managedExisting.id !== "string")) { status.textContent = "Az előfizetés azonosítója nem ellenőrizhető; nem történt módosítás."; return; }
             const prompt = exists
@@ -2953,14 +2996,17 @@
               status.textContent = `${type}: a Twitch feldolgozta a webhook-előfizetési kérelmet.`;
               lastRequestedAt = 0; loading = false; updateReloadButton(); await load();
             } catch (cause) {
-              status.textContent = cause?.message === "TWITCH_EVENTSUB_NOT_CONFIGURED" ? "A webhook titkos kulcsa nincs beállítva a szerveren; előfizetés nem jött létre." : cause?.message === "TWITCH_EVENTSUB_CALLBACK_CONFLICT" ? "Ehhez az eseménytípushoz már más webhook-végpont tartozik. Előbb ellenőrizd azt a Twitch alkalmazás kezelőfelületén." : "A Twitch nem fogadta el a webhook-műveletet. Ellenőrizd az előfizetés állapotát, majd próbáld újra.";
-            } finally { loading = false; controls.querySelectorAll("button").forEach(button => { button.disabled = !webhookConfigured || button.dataset.foreignCallback === "true"; }); updateReloadButton(); }
+              if(["TWITCH_EVENTSUB_WRITE_UNCERTAIN","TWITCH_EVENTSUB_ALREADY_EXISTS","TWITCH_EVENTSUB_CONNECTION_CHANGED"].includes(cause?.message)){
+                writeFence=true;
+                status.textContent=cause.message==="TWITCH_EVENTSUB_WRITE_UNCERTAIN"?"A Twitch webhook-művelet eredménye bizonytalan. Ne ismételd meg: ellenőrizd a Twitch előfizetést és frissítsd az állapotot. Új művelethez töltsd újra az oldalt.":cause.message==="TWITCH_EVENTSUB_ALREADY_EXISTS"?"Az előfizetés már létezik. Ellenőrizd a Twitch állapotát és töltsd újra az oldalt.":"A kapcsolt Twitch-fiók megváltozott. Töltsd újra az oldalt.";
+              }else status.textContent = cause?.message === "TWITCH_EVENTSUB_NOT_CONFIGURED" ? "A webhook titkos kulcsa nincs beállítva a szerveren; előfizetés nem jött létre." : cause?.message === "TWITCH_EVENTSUB_CALLBACK_CONFLICT" ? "Ehhez az eseménytípushoz már más webhook-végpont tartozik. Előbb ellenőrizd azt a Twitch alkalmazás kezelőfelületén." : "A Twitch nem fogadta el a webhook-műveletet. Ellenőrizd az előfizetés állapotát, majd próbáld újra.";
+            } finally { loading = false; controls.querySelectorAll("button").forEach(button => { button.disabled = !webhookConfigured || incomplete || writeFence || button.dataset.foreignCallback === "true"; }); updateReloadButton(); }
           });
           controls.append(action);
         }
         for (const item of rows) {
           const entry = element("article", "eventsub-entry");
-          entry.append(element("strong", "", item.type), element("span", "", `v${item.version} · ${item.transportMethod} · ${item.status} · ${item.managedByThisSite ? "az oldal kezeli" : "másik callback"}`),
+          entry.append(element("strong", "", item.type), element("span", "", `v${item.version} · ${item.transportMethod} · ${item.status} · ${item.managedByThisSite ? "az oldal kezeli" : "nem ez a modul kezeli"}`),
             element("span", "", `Költség: ${Number(item.cost)} · Létrehozva: ${new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.createdAt))}`));
           list.append(entry);
         }
@@ -2974,9 +3020,13 @@
           events.append(entry);
         }
         status.textContent = result.truncated ? `Az első ${result.total} előfizetés látható; a Twitch oldaljelzője miatt a lista részleges.` : rows.length ? `${rows.length} előfizetés (${rows.filter(item => item.status === "enabled").length} aktív).` : "A Twitch alkalmazáshoz nem található EventSub-előfizetés ehhez a csatornához.";
+        if(writeFence)status.textContent+=" Korábbi bizonytalan vagy elavult művelet miatt a módosítás tiltva; ellenőrizd a Twitch felületét, majd töltsd újra az oldalt.";
+        if (result.truncated) status.textContent+=" A módosítás részleges listából nem engedélyezett.";
         if (!result.webhookConfigured) status.textContent += " A webhooktitok még nincs beállítva, ezért az előfizetésgombok tiltva vannak.";
         if (!eventRows.length) events.append(element("p", "card-help", "Még nincs rögzített csatornaesemény."));
       } catch (cause) {
+        incomplete=true;
+        controls.querySelectorAll("button").forEach(button=>button.disabled=true);
         const message = cause?.message;
         status.textContent = message === "UNAUTHORIZED" ? "A munkamenet lejárt. Jelentkezz be újra." : message === "TWITCH_EVENTSUB_AUTHORIZATION_FAILED" ? "A Twitch alkalmazáshitelesítése nem sikerült. Ellenőrizd a Twitch API-kapcsolatot." : message === "TWITCH_EVENTSUB_RATE_LIMITED" ? "A Twitch API ideiglenes kéréskorlátot jelzett; próbáld meg később." : "Az EventSub állapota most nem kérdezhető le. Próbáld meg később.";
       } finally { loading = false; updateReloadButton(); }
@@ -3935,6 +3985,17 @@
       finally { refresh.disabled = false; }
     };
     refresh.addEventListener("click", () => refreshData(true));
+    function appendClipVerification(box,clip){
+      const verify=element("button","action","Klip elkészültének ellenőrzése");verify.type="button";
+      const note=element("p","card-help","A klipkérés visszaigazolása nem bizonyítja, hogy a klip már elkészült.");note.setAttribute("role","status");
+      const received=Date.now();box.append(verify,note);
+      verify.onclick=async()=>{if(verify.disabled)return;verify.disabled=true;note.textContent="A Twitch kliplistájának ellenőrzése…";
+        try{const data=await extraApi("content-library","clips",clip.id);if(!verify.isConnected)return;const items=data?.items;if(!Array.isArray(items)||items.length>1||items.some(i=>i?.id!==clip.id))throw Error("TWITCH_EXTRA_INVALID_RESPONSE");
+          if(items.length===1){note.textContent="A klip létezését a Twitch adatlistája igazolta.";return;}
+          note.textContent=Date.now()-received>=60000?"60 másodperc után sincs igazolt klip. Ellenőrizd a Twitch klipjeit; ne ismételd meg a kérést automatikusan.":"A klip még nem szerepel a Twitch listájában. Később ellenőrizd újra.";
+        }catch(cause){if(verify.isConnected)note.textContent=extraError(cause);}finally{verify.disabled=false;}
+      };
+    }
     let clipResultUnknown = false;
     createClip.addEventListener("click", async () => {
       if (createClip.disabled || clipResultUnknown) return;
@@ -3967,13 +4028,15 @@
         if (!/^[A-Za-z0-9_-]{1,120}$/.test(String(clip?.id || "")) || clip?.url !== `https://clips.twitch.tv/${encodeURIComponent(clip.id)}` || clip?.duration !== duration) {
           throw new Error("TWITCH_CLIP_RESULT_UNCONFIRMED");
         }
-        const editUrl = typeof clip.editUrl === "string" && /^https:\/\/clips\.twitch\.tv\/[A-Za-z0-9_-]{1,120}\/edit$/u.test(clip.editUrl) ? clip.editUrl : clip.url;
+        let editUrl=clip.url;
+        try{const u=new URL(clip.editUrl);if(u.protocol==="https:"&&!u.username&&!u.password&&!u.port&&!u.search&&!u.hash&&((u.hostname==="clips.twitch.tv"&&u.pathname===`/${clip.id}/edit`)||(u.hostname==="www.twitch.tv"&&u.pathname.endsWith("/clip/"+clip.id)&&/^\/[A-Za-z0-9_]{1,25}\/clip\/[A-Za-z0-9_-]{1,120}$/u.test(u.pathname))))editUrl=u.href;}catch{}
         const link = element("a", "action", editUrl === clip.url ? "Klip megnyitása Twitch-en" : "Klip megnyitása és véglegesítése");
         link.href = editUrl;
         link.target = "_blank";
         link.rel = "noopener noreferrer";
         link.referrerPolicy = "no-referrer";
         clipResult.replaceChildren(element("p", "card-help", "A Twitch elfogadta a klipkérést. A feldolgozás aszinkron; az edit hivatkozás legfeljebb 24 óráig vagy a klip közzétételéig érvényes."), link);
+        appendClipVerification(clipResult,clip);
         clipTitle.value = "";
       } catch (cause) {
         if (cause?.message === "TWITCH_CLIP_RESULT_UNCONFIRMED") {
@@ -3999,9 +4062,12 @@
     });
     card.addEventListener("twitch-prepare-vod",event=>{
       const item=event.detail;if(!canCreateVodClips||vodClipBusy||vodClipResultUnknown||item?.type!=="archive"||!/^\d{1,32}$/.test(item.id)||!Number.isSafeInteger(item.durationSeconds)||item.durationSeconds<5)return;
+      event.preventDefault();
       preparedVod={id:item.id,title:item.title,durationSeconds:item.durationSeconds,duration:item.durationSeconds+" mp"};
       if(![...vodSelector.options].some(option=>option.value===preparedVod.id)){const option=element("option","",item.title+" · "+item.durationSeconds+" mp");option.value=item.id;option.dataset.durationSeconds=String(item.durationSeconds);vodSelector.append(option);}
-      vodSelector.value=item.id;vodSelector.dispatchEvent(new Event("change"));vodClipComposer.hidden=false;createVodClip.disabled=false;vodClipResult.textContent="A VOD kiválasztva. Módosítsd a klip beállításait és indítsd el külön.";vodClipComposer.scrollIntoView({block:"start"});vodClipTitle.focus({preventScroll:true});
+      vodSelector.value=item.id;vodSelector.dispatchEvent(new Event("change"));
+      if(Number.isSafeInteger(item.markerSeconds)&&item.markerSeconds>=0&&item.markerSeconds<=item.durationSeconds){const d=Math.min(30,item.durationSeconds);vodClipDuration.value=String(d);vodOffset.value=String(Math.min(item.durationSeconds,Math.max(d,item.markerSeconds+Math.ceil(d/2))));vodOffset.dispatchEvent(new Event("input"));}
+      vodClipComposer.hidden=false;createVodClip.disabled=false;vodClipResult.textContent="A VOD kiválasztva. Módosítsd a klip beállításait és indítsd el külön.";vodClipComposer.scrollIntoView({block:"start"});vodClipTitle.focus({preventScroll:true});
     });
     vodSelector.addEventListener("change", () => {
       const maximum = Number(vodSelector.selectedOptions[0]?.dataset.durationSeconds || 0);
@@ -4043,6 +4109,7 @@
         const link = element("a", "action", "VOD-klip megnyitása Twitch-en");
         link.href = editUrlOkay ? clip.editUrl : clip.url; link.target = "_blank"; link.rel = "noopener noreferrer"; link.referrerPolicy = "no-referrer";
         vodClipResult.replaceChildren(element("p", "card-help", "A Twitch elfogadta a VOD-klipkérést. A feldolgozás aszinkron; az eredményt a Twitch klipjei között is ellenőrizheted."), link);
+        appendClipVerification(vodClipResult,clip);
         vodClipTitle.value = "";
       } catch (cause) {
         if (cause?.message === "TWITCH_VOD_CLIP_RESULT_UNCONFIRMED") {

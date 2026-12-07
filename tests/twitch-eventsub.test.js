@@ -206,3 +206,122 @@ test("EventSub Admin route is site-admin-only and cannot select a different broa
   assert.equal(foreignDelete.status, 404, "the route refuses to delete a Twitch subscription with another callback URL");
   assert.equal(calls.filter(call => call.init.method === "DELETE").length, beforeForeignDelete);
 });
+
+test("EventSub app user filter does not expose a foreign channel's moderator, recipient or arbitrary condition values", async t => {
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async (input) => {
+    const url = new URL(String(input));
+    if (url.hostname === "id.twitch.tv") return Response.json({ access_token: "eventsub-owner-app-token", expires_in: 3600, token_type: "bearer" });
+    return Response.json({ data: [
+      subscription("owned-channel", TARGET, { transport: { method: "webhook", callback: CALLBACK } }),
+      subscription("owned-user", TARGET, { type: "user.update", condition: { user_id: TARGET }, transport: { method: "webhook", callback: CALLBACK } }),
+      subscription("owned-raid", TARGET, { type: "channel.raid", condition: { to_broadcaster_user_id: TARGET } }),
+      subscription("owned-nonlocal-type", TARGET, { type: "channel.follow", version: "2", condition: { broadcaster_user_id: TARGET, moderator_user_id: "999" }, transport: { method: "webhook", callback: CALLBACK } }),
+      subscription("owned-invalid-managed-condition", TARGET, { condition: { broadcaster_user_id: TARGET, moderator_user_id: "999" }, transport: { method: "webhook", callback: CALLBACK } }),
+      subscription("foreign-moderator", "999", { type: "channel.follow", version: "2", condition: { broadcaster_user_id: "999", moderator_user_id: TARGET } }),
+      subscription("foreign-chat-recipient", "999", { type: "channel.chat.message", condition: { broadcaster_user_id: "999", user_id: TARGET } }),
+      subscription("foreign-value", "999", { type: "conduit.shard.disabled", condition: { conduit_id: TARGET } }),
+      subscription("foreign-ambiguous-raid", "999", { type: "channel.raid", condition: { from_broadcaster_user_id: TARGET, to_broadcaster_user_id: "999" } })
+    ], pagination: {} });
+  };
+  t.after(() => { globalThis.fetch = oldFetch; });
+  const result = await readTwitchEventSubSubscriptions({ TWITCH_CLIENT_ID: "eventsub-owner-client", TWITCH_CLIENT_SECRET: "secret", broadcasterId: TARGET, callbackUrl: CALLBACK });
+  assert.deepEqual(result.subscriptions.map(item => item.id), ["owned-channel", "owned-invalid-managed-condition", "owned-nonlocal-type", "owned-raid", "owned-user"]);
+  assert.deepEqual(result.subscriptions.filter(item => item.managedByThisSite).map(item => item.id), ["owned-channel"], "even the exact callback does not grant management of unsupported types or conditions");
+  assert.doesNotMatch(JSON.stringify(result), /foreign-|conduit_id|moderator_user_id|user_id/u);
+});
+
+test("EventSub DELETE proves the exact ID and current callback/condition before audit or provider effect", async t => {
+  const oldFetch = globalThis.fetch;
+  const calls = [];
+  let response = [];
+  globalThis.fetch = async (input, init = {}) => {
+    const url = new URL(String(input)); calls.push({url, method: init.method});
+    if (url.hostname === "id.twitch.tv") return Response.json({ access_token: "eventsub-exact-delete-token", expires_in: 3600, token_type: "bearer" });
+    if (init.method === "GET") return Response.json({ data: response, pagination: {} });
+    return new Response(null, {status:204});
+  };
+  t.after(() => { globalThis.fetch = oldFetch; });
+  let fenceCalls=0;
+  const input={ TWITCH_CLIENT_ID: "eventsub-exact-delete-client", TWITCH_CLIENT_SECRET: "secret", broadcasterId: TARGET, subscriptionId:"expected", callbackUrl: CALLBACK, beforeWrite:async()=>{fenceCalls++;} };
+  const owned = subscription("expected", TARGET, { transport:{method:"webhook",callback:CALLBACK} });
+  for (const other of [
+    [], [{...owned,id:"wrong-id"}], [{...owned,condition:{broadcaster_user_id:"999",moderator_user_id:TARGET}}],
+    [{...owned,condition:{broadcaster_user_id:TARGET,moderator_user_id:TARGET}}], [{...owned,type:"channel.chat.message"}],
+    [{...owned,transport:{method:"webhook",callback:"https://other.invalid/api/integrations/twitch/eventsub/webhook"}}],
+    [{...owned,is_batching_enabled:true}]
+  ]) {
+    response = other;
+    await assert.rejects(deleteTwitchEventSubSubscription(input), { message:"TWITCH_EVENTSUB_SUBSCRIPTION_NOT_FOUND" });
+  }
+  response = [owned, owned];
+  await assert.rejects(deleteTwitchEventSubSubscription(input), { message:"TWITCH_EVENTSUB_INVALID_RESPONSE" });
+  assert.equal(fenceCalls,0);
+  assert.equal(calls.filter(call=>call.method==="DELETE").length,0);
+  response = [owned];
+  await assert.rejects(deleteTwitchEventSubSubscription({...input,beforeWrite:async()=>{throw new Error("stale-owner");}}), {message:"stale-owner"});
+  assert.equal(calls.filter(call=>call.method==="DELETE").length,0);
+  await deleteTwitchEventSubSubscription(input);
+  assert.equal(fenceCalls,1);
+  const gets = calls.filter(call=>call.method==="GET");
+  assert.ok(gets.length>=8);
+  assert.ok(gets.every(call=>call.url.searchParams.get("subscription_id")==="expected"&&!call.url.searchParams.has("user_id")&&!call.url.searchParams.has("id")), "GET uses the documented subscription_id rather than the DELETE id parameter");
+  assert.equal(calls.find(call=>call.method==="DELETE").url.searchParams.get("id"),"expected");
+});
+
+test("EventSub reads renew a rejected cached app token once; an uncertain provider write is never retried", async t => {
+  const oldFetch = globalThis.fetch;
+  let tokenCalls=0, reads=0, writes=0, mode="read";
+  const owned = subscription("exact", TARGET, { transport:{method:"webhook",callback:CALLBACK} });
+  globalThis.fetch=async (input,init={})=>{
+    const url=new URL(String(input));
+    if(url.hostname==="id.twitch.tv") return Response.json({access_token:`eventsub-rotation-token-${++tokenCalls}`,expires_in:3600,token_type:"bearer"});
+    if(init.method==="GET") {
+      reads++;
+      if(mode==="read"&&reads===1)return new Response(null,{status:401});
+      assert.equal(init.headers.Authorization,`Bearer eventsub-rotation-token-${tokenCalls}`);
+      return Response.json({data:[owned],pagination:{}});
+    }
+    writes++;
+    if(mode==="lost")throw new Error("provider connection dropped");
+    if(mode==="malformed")return Response.json({data:[{...owned,status:"authorization_revoked"}]},{status:202});
+    if(mode==="wrong-status")return Response.json({data:[owned]},{status:200});
+    if(mode==="rejected")return new Response(null,{status:401});
+    throw new Error("unexpected mode");
+  };
+  t.after(()=>{globalThis.fetch=oldFetch;});
+  const env={TWITCH_CLIENT_ID:"eventsub-rotation-client",TWITCH_CLIENT_SECRET:"secret",broadcasterId:TARGET,callbackUrl:CALLBACK};
+  await readTwitchEventSubSubscriptions(env);
+  assert.equal(tokenCalls,2);
+  assert.equal(reads,2);
+  for (const next of ["lost","wrong-status","malformed"]) {
+    mode=next;
+    await assert.rejects(createTwitchEventSubSubscription({...env,type:"stream.online",callback:CALLBACK,secret:"0123456789abcdef"}),{message:"TWITCH_EVENTSUB_WRITE_UNCERTAIN"});
+  }
+  assert.equal(writes,3);
+  mode="wrong-status";
+  await assert.rejects(deleteTwitchEventSubSubscription({...env,subscriptionId:"exact"}),{message:"TWITCH_EVENTSUB_WRITE_UNCERTAIN"});
+  assert.equal(writes,4);
+  mode="rejected";
+  await assert.rejects(createTwitchEventSubSubscription({...env,type:"stream.online",callback:CALLBACK,secret:"0123456789abcdef"}),{message:"TWITCH_EVENTSUB_AUTHORIZATION_FAILED"});
+  assert.equal(writes,5);
+  assert.equal(tokenCalls,2,"no token POST or repeated mutation after rejected/uncertain write");
+  mode="read";
+  await readTwitchEventSubSubscriptions(env);
+  assert.equal(tokenCalls,3,"the next independent read renews the invalid cached app token");
+});
+
+test("EventSub app-token rejection consumes only one renewal budget across all pages",async t=>{
+  const oldFetch=globalThis.fetch;let tokenCalls=0,reads=0;
+  globalThis.fetch=async input=>{
+    const url=new URL(String(input));
+    if(url.hostname==="id.twitch.tv")return Response.json({access_token:`eventsub-retry-budget-${++tokenCalls}`,expires_in:3600,token_type:"bearer"});
+    reads++;
+    if(reads===1||url.searchParams.has("after"))return new Response(null,{status:401});
+    return Response.json({data:[subscription("page-one",TARGET)],pagination:{cursor:"next-page"}});
+  };
+  t.after(()=>{globalThis.fetch=oldFetch;});
+  await assert.rejects(readTwitchEventSubSubscriptions({TWITCH_CLIENT_ID:"eventsub-retry-budget-client",TWITCH_CLIENT_SECRET:"secret",broadcasterId:TARGET,callbackUrl:CALLBACK}),{message:"TWITCH_EVENTSUB_AUTHORIZATION_FAILED"});
+  assert.equal(tokenCalls,2);
+  assert.equal(reads,3);
+});

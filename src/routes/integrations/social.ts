@@ -24,7 +24,7 @@ import { normalizeTwitchAutoModUpdate, normalizeTwitchWarning, readTwitchAutoMod
 import { mutateTwitchChannelRole, normalizeTwitchChannelRoleCursor, normalizeTwitchChannelRoleMutation, readTwitchChannelRoles, TWITCH_MODERATOR_MANAGE_SCOPE, TWITCH_MODERATOR_READ_SCOPE, TWITCH_VIP_MANAGE_SCOPE, TWITCH_VIP_READ_SCOPE } from "../../core/twitch-channel-roles.ts";
 import { addTwitchBlockedTerm, normalizeTwitchBlockedTerm, normalizeTwitchBlockedTermId, normalizeTwitchBlockedTermsCursor, readTwitchBlockedTerms, removeTwitchBlockedTerm, TWITCH_BLOCKED_TERMS_MANAGE_SCOPE, TWITCH_BLOCKED_TERMS_READ_SCOPE } from "../../core/twitch-moderation-blocked-terms.ts";
 import { normalizeTwitchUnbanRequestCursor, normalizeTwitchUnbanRequestId, normalizeTwitchUnbanResolution, normalizeTwitchUnbanResolutionText, readTwitchUnbanRequests, resolveTwitchUnbanRequest, TWITCH_UNBAN_REQUESTS_MANAGE_SCOPE, TWITCH_UNBAN_REQUESTS_READ_SCOPE, TWITCH_UNBAN_REQUEST_STATUSES } from "../../core/twitch-unban-requests.ts";
-import { createTwitchEventSubSubscription, deleteTwitchEventSubSubscription, normalizeTwitchEventSubType, readTwitchEventSubSubscriptions, TWITCH_EVENTSUB_CALLBACK_PATH } from "../../core/twitch-eventsub.ts";
+import { createTwitchEventSubSubscription, deleteTwitchEventSubSubscription, normalizeTwitchEventSubType, readTwitchEventSubSubscriptions, TWITCH_EVENTSUB_CALLBACK_PATH, TWITCH_EVENTSUB_LIVE_STATUSES, TWITCH_EVENTSUB_TYPES, TWITCH_EVENTSUB_VERSIONS } from "../../core/twitch-eventsub.ts";
 import { twitchExtraRoute, TWITCH_EXTRA_ROUTES, type TwitchExtraRoute } from "./twitch-extra.ts";
 import { error, ok } from "../../core/response.ts";
 import type { Env } from "../../types/env.ts";
@@ -130,12 +130,28 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      // A local site connection can be replaced while a provider GET is in
+      // flight. Recheck the actor and exact channel binding immediately before
+      // write effects and before exposing any provider/stored account data.
+      const assertCurrent = async () => {
+        const actor = await requireSiteAdminAccess(request, env, siteId);
+        if (actor instanceof Response || actor.id !== access.user.id) throw new Error("TWITCH_EVENTSUB_CONNECTION_CHANGED");
+        const current = await getOwnedTwitchConnection(env, siteId, actor.id);
+        if (!current || current.id !== connection.id || current.status !== "connected" || current.broadcasterId !== connection.broadcasterId)
+          throw new Error("TWITCH_EVENTSUB_CONNECTION_CHANGED");
+      };
       const credentials = {
         TWITCH_CLIENT_ID: env.TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET: env.TWITCH_CLIENT_SECRET,
         broadcasterId: connection.broadcasterId
       };
       const callbackUrl = new URL(TWITCH_EVENTSUB_CALLBACK_PATH, new URL(request.url).origin).toString();
+      const auditWrite = async (action: string, metadata: Record<string, unknown>) => {
+        await assertCurrent();
+        try { await env.DB.batch([auditStatement(env, access.user.id, action, "twitch_channel", `${siteId}:${connection.broadcasterId}`, metadata)]); }
+        catch { throw new Error("TWITCH_EVENTSUB_AUDIT_UNAVAILABLE"); }
+        await assertCurrent();
+      };
       if (request.method === "POST") {
         const parsed = await readBoundedJson(request);
         if (!parsed.ok) return error(parsed.status === 413 ? "REQUEST_TOO_LARGE" : "INVALID_JSON", parsed.status);
@@ -144,16 +160,34 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         const type = normalizeTwitchEventSubType(input?.type);
         if (!type) return error("TWITCH_EVENTSUB_UNSUPPORTED_MESSAGE", 400);
         if (env.TWITCH_EVENTSUB_DELIVERY_READY !== "enabled" || !env.TWITCH_EVENTSUB_SECRET) return error("TWITCH_EVENTSUB_NOT_CONFIGURED", 503);
-        const current = await readTwitchEventSubSubscriptions({ ...credentials, callbackUrl });
-        if (current.truncated) return error("TWITCH_EVENTSUB_LIST_INCOMPLETE", 503);
-        const candidates = current.subscriptions.filter(item => item.type === type && item.transportMethod === "webhook" && item.status !== "webhook_callback_verification_failed");
-        const existing = candidates.find(item => item.managedByThisSite);
+        const inspect = async () => {
+          const current = await readTwitchEventSubSubscriptions({ ...credentials, callbackUrl });
+          await assertCurrent();
+          if (current.truncated) throw new Error("TWITCH_EVENTSUB_LIST_INCOMPLETE");
+          const candidates = current.subscriptions.filter(item => item.type === type && item.version === TWITCH_EVENTSUB_VERSIONS[type] &&
+            item.transportMethod === "webhook" && TWITCH_EVENTSUB_LIVE_STATUSES.has(item.status));
+          const owned = candidates.filter(item => item.managedByThisSite);
+          if (owned.length > 1) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
+          if (!owned.length && candidates.length) throw new Error("TWITCH_EVENTSUB_CALLBACK_CONFLICT");
+          return owned[0] ?? null;
+        };
+        await assertCurrent();
+        const existing = await inspect();
         if (existing) return ok({ created: false, subscription: existing });
-        if (candidates.length) return error("TWITCH_EVENTSUB_CALLBACK_CONFLICT", 409);
-        try { await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.eventsub.subscription_create_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { type })]); }
-        catch { return error("TWITCH_EVENTSUB_AUDIT_UNAVAILABLE", 503); }
-        const subscription = await createTwitchEventSubSubscription({ ...credentials, type, callback: callbackUrl, secret: env.TWITCH_EVENTSUB_SECRET });
-        return ok({ created: true, subscription });
+        try {
+          const subscription = await createTwitchEventSubSubscription({ ...credentials, type, callback: callbackUrl, secret: env.TWITCH_EVENTSUB_SECRET,
+            beforeWrite: () => auditWrite("integration.twitch.eventsub.subscription_create_requested", { type }) });
+          await assertCurrent();
+          return ok({ created: true, subscription });
+        } catch (cause) {
+          // HTTP 409 is a definitive duplicate response. A concurrent create
+          // can be reconciled via one read-only inventory, never a repeated
+          // POST and never a guessed ID parsed from provider error text.
+          if (!(cause instanceof Error) || cause.message !== "TWITCH_EVENTSUB_ALREADY_EXISTS") throw cause;
+          const matched = await inspect();
+          if (!matched) throw cause;
+          return ok({ created: false, subscription: matched });
+        }
       }
       if (request.method === "DELETE") {
         const parsed = await readBoundedJson(request);
@@ -161,18 +195,21 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         const input = parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value) ? parsed.value as Record<string, unknown> : null;
         if (input?.confirmed !== true) return error("TWITCH_EVENTSUB_CONFIRMATION_REQUIRED", 400);
         if (typeof input?.id !== "string" || !/^[A-Za-z0-9-]{1,80}$/u.test(input.id)) return error("TWITCH_EVENTSUB_INVALID_REQUEST", 400);
-        try { await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.eventsub.subscription_delete_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, {})]); }
-        catch { return error("TWITCH_EVENTSUB_AUDIT_UNAVAILABLE", 503); }
-        await deleteTwitchEventSubSubscription({ ...credentials, subscriptionId: input.id, callbackUrl });
+        await assertCurrent();
+        await deleteTwitchEventSubSubscription({ ...credentials, subscriptionId: input.id, callbackUrl,
+          beforeWrite: () => auditWrite("integration.twitch.eventsub.subscription_delete_requested", {}) });
+        await assertCurrent();
         return ok({ deleted: true });
       }
       const subscriptions = await readTwitchEventSubSubscriptions({ ...credentials, callbackUrl });
+      await assertCurrent();
       const events = env.TWITCH_EVENTSUB_DELIVERY_READY === "enabled" && Boolean(env.TWITCH_EVENTSUB_SECRET)
         ? await env.DB.prepare(`SELECT message_id,event_type,occurred_at,received_at,event_json
-          FROM twitch_eventsub_events WHERE site_id=? AND expires_at>? ORDER BY received_at DESC,message_id DESC LIMIT 50`)
-          .bind(siteId, Date.now()).all<{ message_id: string; event_type: string; occurred_at: string; received_at: string; event_json: string }>()
+          FROM twitch_eventsub_events WHERE site_id=? AND broadcaster_id=? AND expires_at>? ORDER BY received_at DESC,message_id DESC LIMIT 50`)
+          .bind(siteId, connection.broadcasterId, Date.now()).all<{ message_id: string; event_type: string; occurred_at: string; received_at: string; event_json: string }>()
         : { results: [] as Array<{ message_id: string; event_type: string; occurred_at: string; received_at: string; event_json: string }> };
-      return ok({ ...subscriptions, supportedTypes: ["stream.online", "stream.offline", "channel.update"],
+      await assertCurrent();
+      return ok({ ...subscriptions, supportedTypes: [...TWITCH_EVENTSUB_TYPES],
         webhookConfigured: env.TWITCH_EVENTSUB_DELIVERY_READY === "enabled" && Boolean(env.TWITCH_EVENTSUB_SECRET),
         events: (events.results ?? []).map(row => {
           let event: unknown = {};
@@ -185,8 +222,9 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       if (code === "TWITCH_EVENTSUB_INVALID_REQUEST") return error(code, 400);
       if (code === "TWITCH_EVENTSUB_UNSUPPORTED_MESSAGE") return error(code, 400);
       if (code === "TWITCH_EVENTSUB_SUBSCRIPTION_NOT_FOUND") return error(code, 404);
-      if (code === "TWITCH_EVENTSUB_CALLBACK_CONFLICT") return error(code, 409);
-      if (code === "TWITCH_EVENTSUB_NOT_CONFIGURED") return error(code, 503);
+      if (["TWITCH_EVENTSUB_CALLBACK_CONFLICT", "TWITCH_EVENTSUB_CONNECTION_CHANGED", "TWITCH_EVENTSUB_ALREADY_EXISTS"].includes(code)) return error(code, 409);
+      if (["TWITCH_EVENTSUB_NOT_CONFIGURED", "TWITCH_EVENTSUB_LIST_INCOMPLETE", "TWITCH_EVENTSUB_AUDIT_UNAVAILABLE"].includes(code)) return error(code, 503);
+      if (code === "TWITCH_EVENTSUB_WRITE_UNCERTAIN") return error(code, 502);
       if (code === "TWITCH_EVENTSUB_AUTHORIZATION_FAILED") return error(code, 401);
       if (code === "TWITCH_EVENTSUB_FORBIDDEN") return error(code, 403);
       if (code === "TWITCH_EVENTSUB_RATE_LIMITED") return error(code, 429);
@@ -997,7 +1035,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       // Keep only bounded intent metadata. Titles and Twitch's temporary edit
       // URL are not persisted in audit logs.
       await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.clip.create_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { titleProvided: Boolean(clipInput.title), duration: clipInput.duration })]);
-      const clip = await createTwitchClip({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, clip: clipInput });
+      const clip = await createTwitchClip({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, broadcasterLogin: connection.broadcasterLogin, clip: clipInput });
       return ok({ clip });
     } catch (cause) {
       const code = cause instanceof Error ? cause.message : "TWITCH_CLIP_UNAVAILABLE";

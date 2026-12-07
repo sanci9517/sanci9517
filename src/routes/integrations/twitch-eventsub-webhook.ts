@@ -19,10 +19,14 @@ export async function twitchEventSubWebhookRoute(request: Request, env: Env, sit
     if (code === "TWITCH_EVENTSUB_SIGNATURE_INVALID") return error(code, 403);
     return error("TWITCH_EVENTSUB_INVALID_MESSAGE", 400);
   }
+  // A verified, callback-bound revocation is advisory. Acknowledge it even
+  // after disconnect; never change the OAuth connection, registrations or
+  // stored history in response to a generic EventSub revocation.
+  if (message.messageType === "revocation") return new Response(null, { status: 204, headers: NO_STORE });
   try {
-    const connection = await env.DB.prepare("SELECT broadcaster_id FROM site_twitch_connections WHERE site_id=? AND status='connected' LIMIT 1")
-      .bind(siteId).first<{ broadcaster_id: string }>();
-    if (!connection || !/^\d{1,32}$/u.test(connection.broadcaster_id)) return error("TWITCH_EVENTSUB_CONNECTION_NOT_FOUND", 404);
+    const connection = await env.DB.prepare("SELECT id,broadcaster_id FROM site_twitch_connections WHERE site_id=? AND status='connected' LIMIT 1")
+      .bind(siteId).first<{ id: string; broadcaster_id: string }>();
+    if (!connection || typeof connection.id !== "string" || !connection.id || !/^\d{1,32}$/u.test(connection.broadcaster_id)) return error("TWITCH_EVENTSUB_CONNECTION_NOT_FOUND", 404);
     const envelope = message.body.subscription as Record<string, unknown>;
     const condition = envelope.condition && typeof envelope.condition === "object" && !Array.isArray(envelope.condition)
       ? envelope.condition as Record<string, unknown> : null;
@@ -32,20 +36,27 @@ export async function twitchEventSubWebhookRoute(request: Request, env: Env, sit
       if (typeof challenge !== "string" || challenge.length < 1 || challenge.length > 2048 || /[\r\n\u0000]/u.test(challenge)) return error("TWITCH_EVENTSUB_INVALID_MESSAGE", 400);
       return new Response(challenge, { status: 200, headers: { ...NO_STORE, "Content-Type": "text/plain; charset=utf-8", "Content-Length": String(new TextEncoder().encode(challenge).byteLength) } });
     }
-    if (message.messageType === "revocation") {
-      // Revocations are authenticated but do not mutate connection state until the Admin explicitly reconciles it.
-      return new Response(null, { status: 204, headers: NO_STORE });
-    }
     const projection = projectTwitchEventSubNotification(message, connection.broadcaster_id);
-    const insert = await env.DB.prepare(`INSERT OR IGNORE INTO twitch_eventsub_events
+    // The local broadcaster may be replaced during HMAC/SQL admission. Make
+    // exact current ownership part of the insertion predicate, rather than a
+    // separate precheck. Suppress only the unique message-ID collision, not
+    // other invalid constraints/errors a generic INSERT OR IGNORE can hide.
+    const insert = await env.DB.prepare(`INSERT INTO twitch_eventsub_events
       (site_id,message_id,event_type,broadcaster_id,occurred_at,received_at,expires_at,event_json)
-      VALUES (?,?,?,?,?,?,?,?)`)
+      SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM site_twitch_connections WHERE site_id=? AND id=? AND broadcaster_id=? AND status='connected')
+      ON CONFLICT(site_id,message_id) DO NOTHING`)
       .bind(siteId, message.messageId, projection.eventType, projection.broadcasterId, projection.occurredAt,
-        new Date(now).toISOString(), now + 30 * 24 * 60 * 60 * 1000, JSON.stringify(projection.event)).run();
-    // A duplicate Twitch delivery is successful and cannot create a second event row.
+        new Date(now).toISOString(), now + 30 * 24 * 60 * 60 * 1000, JSON.stringify(projection.event),
+        siteId, connection.id, connection.broadcaster_id).run();
     const changes = insert.meta?.changes;
-    if (Number.isSafeInteger(changes) && (changes === 1 || changes === 0)) {
-      return new Response(null, { status: 204, headers: NO_STORE });
+    if (changes === 1) return new Response(null, { status: 204, headers: NO_STORE });
+    if (changes === 0) {
+      const existing = await env.DB.prepare(`SELECT 1 AS accepted FROM twitch_eventsub_events e
+        JOIN site_twitch_connections c ON c.site_id=e.site_id AND c.broadcaster_id=e.broadcaster_id
+        WHERE e.site_id=? AND e.message_id=? AND e.event_type=? AND e.broadcaster_id=? AND c.id=? AND c.status='connected' LIMIT 1`)
+        .bind(siteId, message.messageId, projection.eventType, projection.broadcasterId, connection.id).first<{ accepted: number }>();
+      if (existing?.accepted === 1) return new Response(null, { status: 204, headers: NO_STORE });
+      return error("TWITCH_EVENTSUB_BROADCASTER_MISMATCH", 403);
     }
     return error("TWITCH_EVENTSUB_STORAGE_UNAVAILABLE", 503);
   } catch (cause) {

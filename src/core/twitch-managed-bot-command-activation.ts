@@ -10,7 +10,7 @@ import {chatbotTemplateVariableNames,type ChatbotConfig,type ChatbotCommand} fro
 import {managedRegistrationAvailability,reconcileManagedBotRegistration,managedReconciledEpoch,type ManagedRegistrationServiceEnv} from "./twitch-managed-bot-registration-service.ts";
 import {readCurrentManagedRegistration,isManagedRegistrationCorrelationComplete} from "./twitch-managed-bot-registration-store.ts";
 import type {ManagedRegistrationRecord} from "./twitch-managed-bot-registration.ts";
-import {managedTimerFeatureReady,managedTimerSupported,type ManagedTimerFlags} from "./twitch-managed-bot-timer-capability";
+import {managedTimerFeatureReady,managedTimerActivityReady,managedTimerSupported,type ManagedTimerFlags} from "./twitch-managed-bot-timer-capability";
 import {chatbotCommandStreamFinalFence,type ChatbotStreamContext} from "./chatbot-stream-context";
 import type {ChatbotModerationPolicy} from "./chatbot-moderation";
 type DB=Env["DB"];
@@ -50,7 +50,7 @@ function inspectCommandConfig(raw:unknown,r:ManagedRegistrationRecord,revision:n
  if(!compiled.ok)return {config:null,keywordReplies:[],moderation:null,issues:[{kind:"configuration",reasons:["invalid_draft"]}]};
  const d=compiled.draft,issues:ManagedDraftIssue[]=[];
  for(const c of compiled.commands.commands){const reasons=commandReasons(c);if(reasons.length)issues.push({kind:"command",id:c.id,reasons});}
- for(const t of d.timers)if(t.enabled&&(!managedTimerFeatureReady(env)||!managedTimerSupported(t,compiled.commands)))issues.push({kind:"timer",id:t.id,reasons:[!managedTimerFeatureReady(env)?"timer_not_ready":"unsupported_timer"]});
+ for(const t of d.timers)if(t.enabled&&(!managedTimerFeatureReady(env)||!managedTimerSupported(t,compiled.commands,managedTimerActivityReady(env))))issues.push({kind:"timer",id:t.id,reasons:[!managedTimerFeatureReady(env)?"timer_not_ready":t.activity&&!managedTimerActivityReady(env)?"timer_activity_not_ready":"unsupported_timer"]});
  const keywordReplies:ManagedKeywordReply[]=[];
  for(const f of d.flows){if(!f||typeof f!=="object"||(f as {enabled?:boolean}).enabled===true){
   const flowId=(f as {id?:unknown}|null)?.id,reply=managedKeywordReplyFromFlow(f);

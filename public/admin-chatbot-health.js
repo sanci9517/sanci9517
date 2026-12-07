@@ -39,4 +39,49 @@
   catch{summary.replaceChildren();status.textContent="A diagnosztika most nem érhető el. Ellenőrizd a bejelentkezést, vagy próbáld később újra.";}
   finally{refresh.disabled=false;content.removeAttribute("aria-busy");}
  });
+
+ // The central bot has a separate, provenance-tagged stored sample. A quota
+ // is a local shared sampling limit, not a Twitch read or sanction count.
+ const managed=element("section",undefined,"bot-panel");managed.id="managed-moderation-diagnostics";
+ const managedTitle=element("h2","Közös bot · moderációs próba megfigyelése");managedTitle.id="managed-moderation-diagnostics-title";managed.setAttribute("aria-labelledby",managedTitle.id);
+ const managedRefresh=element("button","Központi minta frissítése");managedRefresh.type="button";managedRefresh.id="managed-moderation-diagnostics-refresh";
+ const managedStatus=element("p","Még nincs lekérés.");managedStatus.id="managed-moderation-diagnostics-status";managedStatus.setAttribute("role","status");managedStatus.setAttribute("aria-live","polite");
+ const managedResults=element("div",undefined,"bot-cards");managedResults.id="managed-moderation-diagnostics-results";
+ managed.append(managedTitle,element("p","Kizárólag helyi, korlátozott próbaminta; a közös bot éles figyelmeztetése, üzenettörlése, időkorlátja és tiltása nem támogatott. A javaslatok számából nem következik tényleges Twitch-szankció. A korábbi, eredetjelölés nélküli nyugtákat nem tulajdonítjuk a közös botnak.","note"),managedRefresh,managedStatus,managedResults);host.after(managed);
+ const kinds={link:"Link",phrase:"Kifejezés",caps:"Nagybetűk",repetition:"Ismétlés",symbol:"Szimbólumok",emote:"Emote",flood:"Üzenetáradat",duplicate:"Duplikált üzenet",long:"Hosszú üzenet"};
+ const gates={ready:"Helyi üzemeltetői kapu elérhető",disabled:"Üzemeltetői kapu zárva",configuration_invalid:"Szerverkonfiguráció érvénytelen"};
+ const uint=v=>Number.isSafeInteger(v)&&v>=0;
+ const allowScope=s=>["user:read:moderated_channels","moderator:manage:warnings","moderator:manage:chat_messages","moderator:manage:banned_users"].includes(s);
+ const validCounts=c=>c&&["total","allow","dryRun","cancelled","pendingRecent","pendingStale"].every(k=>uint(c[k]))&&["warn","delete","timeout","ban"].every(k=>uint(c.proposals?.[k]))&&c.total===c.allow+c.dryRun+c.cancelled+c.pendingRecent+c.pendingStale&&c.dryRun===c.proposals.warn+c.proposals.delete+c.proposals.timeout+c.proposals.ban;
+ const countRows=c=>[["Összes közös nyugta",fmt(c.total)],["Engedélyezett minta",fmt(c.allow)],["Próbajavaslat",fmt(c.dryRun)],["Megszakított",fmt(c.cancelled)],["Függő (friss)",fmt(c.pendingRecent)],["Függő (régi)",fmt(c.pendingStale)],["Javasolt figyelmeztetés",fmt(c.proposals.warn)],["Javasolt üzenettörlés",fmt(c.proposals.delete)],["Javasolt időkorlát",fmt(c.proposals.timeout)],["Javasolt tiltás",fmt(c.proposals.ban)]];
+ const validVersion=n=>uint(n)&&n>0;
+ function renderManaged(d){
+  managedResults.replaceChildren();
+  if(d?.source!=="stored_managed_moderation_sample"||!["ready","disabled"].includes(d.code)||!Object.hasOwn(gates,d.runtimeGate)||d.enforcement?.available!==false||d.enforcement?.code!=="managed_dry_run_only"||d.enforcement?.automaticBanAvailable!==false)throw Error("unavailable");
+  const cards=[card("Közös moderáció elérhetősége",[["Üzemeltetői állapot",gates[d.runtimeGate]],["Éles moderáció","Nem érhető el"],["Automatikus tiltás","Nem érhető el"],["Hiányzó üzemeltetői scope-ok (konfiguráció)",Array.isArray(d.enforcement.missingOperatorScopes)?d.enforcement.missingOperatorScopes.filter(allowScope).join(", ")||"Nem állapítható meg":"Nem állapítható meg"]],["Ez nem friss Twitch-token- vagy moderátori szerepkörellenőrzés."]) ];
+  if(d.code==="disabled"){managedResults.append(...cards);managedStatus.textContent="A tárolt központi minta szolgáltatása még nincs engedélyezve.";return;}
+  if(typeof d.complete!=="boolean"||!uint(d.sampledRows)||!uint(d.futureRows)||!uint(d.unclassifiedRows)||!validCounts(d.windows?.last24h)||!validCounts(d.windows?.last48h))throw Error("unavailable");
+  cards.push(card("Minta határai", [["Lekért nyugták",fmt(d.sampledRows)],["Eredetjelölés nélküli / saját bot nyugták",fmt(d.unclassifiedRows)],["Jövőbeli időbélyeggel elvetett nyugták",fmt(d.futureRows)],["Korlátozott helyi lekérdezés teljes",yes(d.complete)]],[d.complete?"A helyi lekérdezés a vizsgált, tárolt nyugtákon belül teljes. A teljes Twitch-chatforgalomról nem ad információt.":"A minta hiányos vagy időbélyeghibás. A számlálók nem bizonyítják a teljes megfigyelt forgalmat; a fennmaradó mintakeret ismeretlen."]));
+  cards.push(card("Utolsó 24 óra · közös minta",countRows(d.windows.last24h)),card("Utolsó 48 óra · közös minta",countRows(d.windows.last48h)));
+  const a=d.storedActivation;
+  if(a===null)cards.push(card("Rögzített parancskiadás",[["Mentett aktiválás","Nincs"]]));
+  else{
+   if(!a||!validVersion(a.activationVersion)||!validVersion(a.draftRevision)||typeof a.paused!=="boolean"||!["dry-run","none"].includes(a.policyMode)||!Array.isArray(a.rules)||a.rules.length>32)throw Error("unavailable");
+   const rows=[["Aktiválási verzió",fmt(a.activationVersion)],["Piszkozatverzió",fmt(a.draftRevision)],["Szünetel",yes(a.paused)],["Rögzített moderáció",a.policyMode==="dry-run"?"Próbaüzem":"Nincs"]];
+   cards.push(card("Rögzített parancskiadás",rows,["A rögzített állapot nem jelent élő kapcsolatot."]));
+   const ruleRows=[];for(const r of a.rules){if(!r||!Object.hasOwn(kinds,r.kind)||typeof r.id!=="string"||! /^[A-Za-z0-9_.:-]{1,64}$/.test(r.id)||!uint(r.selectedLast24h)||!uint(r.selectedLast48h))continue;ruleRows.push([kinds[r.kind]+" · "+r.id,fmt(r.selectedLast24h)+" / "+fmt(r.selectedLast48h)]);}
+   cards.push(card("Kiválasztott legerősebb szabály · 24 / 48 óra",ruleRows.length?ruleRows:[["Engedélyezett szabály","Nincs"]],["Csak a kiválasztott próbaművelet szabályának számlálója; nem az összes egyezés."]));
+  }
+  const quota=d.sharedSamplingQuota,quotaRows=[];
+  for(const [key,label] of [["lastMinute","Utolsó perc"],["last24h","Utolsó 24 óra"]]){const q=quota?.[key];quotaRows.push([label,fmt(q?.used)+" / "+fmt(q?.limit)+" · maradt: "+(d.complete?fmt(q?.remaining):"Ismeretlen")]);}
+  cards.push(card("Megosztott helyi mintavételi keret",quotaRows,["A saját és közös bot helyi mintavételi nyugtáit együtt számolja; nem Twitch- vagy Cloudflare-kvóta."]));
+  if(Array.isArray(d.releases)&&d.releases.length<=20&&uint(d.omittedReleases)){const rows=[];for(const r of d.releases)if(validVersion(r?.activationVersion)&&validVersion(r?.draftRevision)&&validCounts(r?.windows?.last24h)&&validCounts(r?.windows?.last48h))rows.push(["Aktiválás "+fmt(r.activationVersion)+" · piszkozat "+fmt(r.draftRevision),fmt(r.windows.last24h.total)+" / "+fmt(r.windows.last48h.total)]);cards.push(card("Kiadásonkénti közös nyugták · 24 / 48 óra",rows.length?rows:[["Nyugta","Nincs"]],["További, kihagyott kiadások: "+fmt(d.omittedReleases)]));}
+  managedResults.append(...cards);managedStatus.textContent=d.complete?"Helyi próbaminta lekérve. Frissítés csak a gomb megnyomásával.":"Korlátozott helyi próbaminta lekérve. Nincs teljes megfigyelési bizonyíték.";
+ }
+ managedRefresh.onclick=async()=>{
+  if(managedRefresh.disabled)return;managedRefresh.disabled=true;managedResults.replaceChildren();managedResults.setAttribute("aria-busy","true");managedStatus.textContent="Központi próbaminta lekérése…";
+  try{const response=await fetch("/api/admin/chatbot/managed-moderation-diagnostics",{credentials:"same-origin",cache:"no-store"});if(!response.ok)throw Error("unavailable");renderManaged(await response.json());}
+  catch{managedResults.replaceChildren();managedStatus.textContent="A központi moderációs minta most nem érhető el. Ellenőrizd a bejelentkezést, vagy próbáld később újra.";}
+  finally{managedRefresh.disabled=false;managedResults.removeAttribute("aria-busy");}
+ };
 })();

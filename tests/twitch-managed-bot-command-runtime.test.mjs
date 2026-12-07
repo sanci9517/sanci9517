@@ -22,7 +22,7 @@ const operator={client_id:"client",user_id:"200",login:"managedbot",scopes:["use
 const tenant={client_id:"client",user_id:"100",login:"creator",scopes:["channel:bot"],expires_in:7200};
 const subscription={id:"sub-1",status:"enabled",type:"channel.chat.message",version:"1",condition:{broadcaster_user_id:"100",user_id:"200"},transport:{method:"webhook",callback}};
 let seedCounter=0;
-async function setup({active=true,command={},moderation=emptyDraft.moderation}={}){
+async function setup({active=true,command={},moderation=emptyDraft.moderation,timers=[]}={}){
   const sqlite=new DatabaseSync(":memory:");sqlite.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);INSERT INTO sites VALUES('site-default','Creator','active'),('site-other','Other','active');
     CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
@@ -56,7 +56,7 @@ async function setup({active=true,command={},moderation=emptyDraft.moderation}={
   sqlite.prepare("INSERT INTO twitch_managed_registration_challenge_proofs VALUES(?,?,?,?,?,?,?)").run(attemptId,"site-default","sub-1","challenge-delivery",2,baseTime+2,baseTime+2);
   sqlite.prepare("UPDATE twitch_managed_bot_registrations SET version=3,state='pending_verification',subscription_id='sub-1',updated_at_ms=? WHERE attempt_id=?").run(baseTime+3,attemptId);
   sqlite.prepare("UPDATE twitch_managed_bot_registrations SET version=4,state='verified',updated_at_ms=? WHERE attempt_id=?").run(baseTime+4,attemptId);
-  const compiled=compileDraft({...emptyDraft,moderation,commands:[{id:"greet",trigger:"hello",aliases:["hi"],template:"Hello {{user.display_name}} {{args[0]}}",replyMode:"reply",...command}]},{siteId:"site-default",channelId:"100",botUserId:"200"},1);
+  const compiled=compileDraft({...emptyDraft,moderation,timers,commands:[{id:"greet",trigger:"hello",aliases:["hi"],template:"Hello {{user.display_name}} {{args[0]}}",replyMode:"reply",...command}]},{siteId:"site-default",channelId:"100",botUserId:"200"},1);
   assert.equal(compiled.ok,true);
   sqlite.prepare("INSERT INTO chatbot_configs VALUES(?,1,?,NULL,NULL,1,?)").run("site-default",JSON.stringify(compiled.draft),baseTime);
   if(active)sqlite.prepare("INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms) VALUES(?,?,?,4,1,1,?,?,?,?,?,?,?, ?,0,?,?)").run("site-default",attemptId,"sub-1","connection-a","100",generation,"1","200","client",callback,serializeManagedCommandConfig(compiled.commands,[],compiled.moderation.rules.some(r=>r.enabled)?compiled.moderation:null),activatedAt,activatedAt);
@@ -100,6 +100,27 @@ test("gates off zero I/O; invalid HMAC cannot be authenticated inactive",async t
   assert.equal((await prepareManagedBotCommandNotification(env,"site-default",await request(registration),now)).code,"inactive");
   assert.equal((await prepareManagedBotCommandNotification(env,"site-other",await request(registration),now)).code,"invalid");
   assert.deepEqual(calls,[]);assert.deepEqual(writes,[]);
+});
+test("managed timer activity accepts signed unique local chat only; commands remain independent of activity storage",async t=>{
+  const timer={id:"activity",revision:1,enabled:true,timezone:"UTC",schedule:{kind:"interval",anchorAt:now,intervalSeconds:60},rotation:{mode:"sequential",items:[{id:"a",kind:"text",value:"Activity timer"}]},activity:{windowSeconds:300,minMessages:1,minContributors:1}};
+  const {env,registration,sqlite}=await setup({timers:[timer]});t.after(()=>sqlite.close());
+  const calls=stub(t);
+  sqlite.exec(migration("0059_twitch_managed_chatbot_timers"));sqlite.exec(migration("0064_twitch_managed_chatbot_timer_activity_v2"));
+  const normalized=JSON.parse(sqlite.prepare("SELECT draft_json FROM chatbot_configs WHERE site_id='site-default'").get().draft_json).timers;
+  sqlite.prepare(`INSERT INTO twitch_managed_chatbot_timer_activations(site_id,command_activation_version,timer_activation_version,draft_revision,attempt_id,channel_user_id,timers_json,paused,activated_at_ms,updated_at_ms) VALUES('site-default',1,1,1,?,'100',?,0,?,?)`).run(attemptId,JSON.stringify(normalized.map(x=>({...x,channelId:"100"}))),activatedAt,activatedAt);
+  env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY="enabled";env.TWITCH_MANAGED_BOT_TIMER_RUNTIME_READY="enabled";
+  const count=()=>sqlite.prepare("SELECT count(*) AS n FROM twitch_managed_chatbot_timer_activity_v2").get().n;
+  const notify=async options=>prepareManagedBotCommandNotification(env,"site-default",await request(registration,options),now);
+  assert.equal((await notify({text:"Ordinary chat",messageId:"before-gate"})).code,"ignored");assert.equal(count(),0);
+  env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY="enabled";
+  for(const [options,code] of [[{secretOverride:"wrong-secret"},"invalid"],[{userId:"200"},"ignored"],[{sourceChannelId:"999"},"ignored"],[{when:activatedAt-1},"ignored"]]){assert.equal((await notify(options)).code,code);assert.equal(count(),0);}
+  assert.equal((await notify({text:"Ordinary chat",messageId:"private-message",deliveryId:"private-delivery",userId:"987654321"})).code,"ignored");assert.equal(count(),1);
+  assert.equal((await notify({text:"Ordinary chat",messageId:"private-message",deliveryId:"another-id",userId:"987654321"})).code,"ignored");assert.equal(count(),1);
+  assert.equal((await notify({text:"Ordinary chat",messageId:"another-message",deliveryId:"private-delivery",userId:"987654321"})).code,"ignored");assert.equal(count(),1);
+  assert.doesNotMatch(JSON.stringify(sqlite.prepare("SELECT * FROM twitch_managed_chatbot_timer_activity_v2").all()),/private-message|private-delivery|987654321|Ordinary chat/);
+  assert.deepEqual(calls,[]);
+  sqlite.exec("DROP TABLE twitch_managed_chatbot_timer_activity_v2");
+  const reply=await notify({messageId:"command-message",deliveryId:"command-delivery"});assert.equal(reply.code,"reserved");assert.deepEqual(calls,[]);
 });
 test("signed exact command reserves before ACK, then one app-token send, no private table writes",async t=>{
   const {env,registration,sqlite,writes}=await setup();

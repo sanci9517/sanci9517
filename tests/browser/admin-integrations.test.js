@@ -227,22 +227,29 @@ test("the integrations admin center scopes actions, status and provider errors w
         return json({ ok: true, data: { schedule: window.__ads } });
       }
       if (url.pathname === '/api/integrations/twitch/eventsub') {
-        if ((init.method || 'GET') !== 'GET') { window.__eventsubWrites.push({ method: init.method, body: init.body ? JSON.parse(init.body) : null }); return json({ ok: true, data: { created: true } }); }
+        if ((init.method || 'GET') !== 'GET') { window.__eventsubWrites.push({ method: init.method, body: init.body ? JSON.parse(init.body) : null }); if(window.__eventsubUncertain)return json({ok:false,error:{code:"TWITCH_EVENTSUB_WRITE_UNCERTAIN"}},502); return json({ ok: true, data: { created: true } }); }
         window.__eventsubCalls++;
-        return json({ ok: true, data: { transportScope: 'app_webhook_conduit', total: 2, totalCost: 2, truncated: false, webhookConfigured: true, supportedTypes: ['stream.online','stream.offline','channel.update'], events: [], subscriptions: [
+        return json({ ok: true, data: { transportScope: 'app_webhook_conduit', total: 4, totalCost: 2, truncated: false, webhookConfigured: true, supportedTypes: ['stream.online','stream.offline','channel.update'], events: [], subscriptions: [
           { id: 'eventsub-browser-id', type: 'stream.online', version: '1', status: 'enabled', transportMethod: 'webhook', managedByThisSite: true, createdAt: '2026-12-05T18:00:00.000Z', cost: 1, batchingEnabled: false },
-          { id: 'eventsub-foreign-id', type: 'stream.offline', version: '1', status: 'enabled', transportMethod: 'webhook', managedByThisSite: false, createdAt: '2026-12-05T18:01:00.000Z', cost: 1, batchingEnabled: false }
+          { id: 'eventsub-foreign-id', type: 'stream.offline', version: '1', status: 'enabled', transportMethod: 'webhook', managedByThisSite: false, createdAt: '2026-12-05T18:01:00.000Z', cost: 1, batchingEnabled: false },
+          { id: 'eventsub-old-version', type: 'channel.update', version: '1', status: 'enabled', transportMethod: 'webhook', managedByThisSite: false, createdAt: '2026-12-05T18:01:00.000Z', cost: 0 },
+          { id: 'eventsub-revoked', type: 'channel.update', version: '2', status: 'authorization_revoked', transportMethod: 'webhook', managedByThisSite: false, createdAt: '2026-12-05T18:01:00.000Z', cost: 0 }
         ] } });
       }
       if (url.pathname === '/api/integrations/twitch/markers' && init.method === 'POST') {
         if (window.__holdMarker) await new Promise(resolve => { window.__resolveMarker = resolve; });
         return json({ ok: true, data: { marker: { id: 'marker-123', createdAt: '2026-12-04T11:00:00.000Z', positionSeconds: 321, description: JSON.parse(init.body).description || '' } } });
       }
+      if (url.pathname === '/api/integrations/twitch/content-library') {
+        const id=url.searchParams.get('query');
+        if(url.searchParams.get('kind')==='clips' && ['FreshClip-123','ArchiveMoment-123'].includes(id))return json({ok:true,data:{items:window.__verifiedClip?[{id}]:[],nextCursor:null}});
+        return json({ok:true,data:{items:[],nextCursor:null}});
+      }
       if (url.pathname === '/api/integrations/twitch/clips' && init.method === 'POST') {
         window.__clipCalls++;
         if (window.__holdClip) await new Promise(resolve => { window.__resolveClip = resolve; });
         if (window.__failClip) return json({ ok: false, error: { code: 'TWITCH_CLIP_RESULT_UNCONFIRMED' } }, 502);
-        return json({ ok: true, data: { clip: { id: 'FreshClip-123', url: 'https://clips.twitch.tv/FreshClip-123', editUrl: 'https://clips.twitch.tv/FreshClip-123/edit', duration: Number(JSON.parse(init.body).duration) } } });
+        return json({ ok: true, data: { clip: { id: 'FreshClip-123', url: 'https://clips.twitch.tv/FreshClip-123', editUrl: 'https://www.twitch.tv/sanci9517/clip/FreshClip-123', duration: Number(JSON.parse(init.body).duration) } } });
       }
       if (url.pathname === '/api/integrations/twitch/vod-clips' && init.method === 'POST') {
         window.__vodClipCalls = (window.__vodClipCalls || 0) + 1;
@@ -737,8 +744,17 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(dialogs.filter(message => message.includes("Klipkérést küldesz" )).length, 1, "clip creation is an explicit confirmation");
   await page.evaluate(() => { window.__holdClip = false; window.__resolveClip(); });
   await page.getByRole("link", { name: "Klip megnyitása és véglegesítése" }).waitFor();
-  assert.equal(await page.locator(".clip-result a").getAttribute("href"), "https://clips.twitch.tv/FreshClip-123/edit");
+  assert.equal(await page.locator(".clip-result a").getAttribute("href"), "https://www.twitch.tv/sanci9517/clip/FreshClip-123");
   assert.equal(await page.locator(".clip-result a").getAttribute("rel"), "noopener noreferrer");
+  assert.equal(await page.evaluate(()=>window.__integrationCalls.filter(c=>c.path==="/api/integrations/twitch/content-library").length),0,"clip reconciliation never polls automatically");
+  const verifyClip=page.locator(".clip-composer").filter({has:page.getByRole("button",{name:"Élő klip készítése"})}).getByRole("button",{name:"Klip elkészültének ellenőrzése"});
+  await verifyClip.click();
+  await page.getByText(/A klip még nem szerepel a Twitch listájában/u).waitFor();
+  await page.evaluate(()=>{window.__verifiedClip=true;});
+  await verifyClip.click();
+  await page.getByText("A klip létezését a Twitch adatlistája igazolta.").waitFor();
+  assert.equal(await page.evaluate(()=>window.__clipCalls),1,"reconciliation performs read only");
+
   assert.equal(await page.getByRole("combobox", { name: "Archív adás kiválasztása kliphez" }).locator("option").count(), 1);
   assert.equal(await page.getByRole("spinbutton", { name: "VOD-klip végpontja másodpercben" }).inputValue(), "3720");
   await page.getByRole("textbox", { name: "Új VOD-klip címe" }).fill("VOD highlight");
@@ -1017,7 +1033,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.match(await page.locator("#twitch-module-chat-panel").innerText(), /A kézi Twitch-műveletek és a külön botfiók automatizációi külön jogosultságokat használnak/u, "unfinished EventSub and bot automation are not presented as implemented");
   await page.locator("#twitch-module-events-tab").click();
   await page.getByText("stream.online", { exact: true }).waitFor();
-  assert.equal(await page.locator(".eventsub-entry").count(), 2, "the Twitch EventSub tab displays safe subscription status");
+  assert.equal(await page.locator(".eventsub-entry").count(), 4, "the Twitch EventSub tab displays safe subscription status");
   assert.match(await page.locator("#twitch-module-events-panel").innerText(), /stream\.offline másik végponthoz tartozik/u, "subscriptions owned by a different callback are identified");
   const foreignEventSubAction = page.getByRole("button", { name: "stream.offline webhook másik végponthoz tartozik" });
   assert.equal(await foreignEventSubAction.isDisabled(), true, "a webhook pointing elsewhere cannot be stopped or duplicated from this site");
@@ -1036,6 +1052,12 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.deepEqual(await page.evaluate(() => window.__eventsubWrites[1]), { method: "DELETE", body: { id: "eventsub-browser-id", confirmed: true } });
   await page.waitForFunction(() => window.__eventsubCalls === 3);
   assert.equal(await page.evaluate(() => window.__eventsubCalls), 3, "successful EventSub changes refresh subscription and recent-event state");
+  await page.evaluate(()=>{window.__eventsubUncertain=true;});
+  await page.getByRole("button",{name:"channel.update webhook bekapcsolása"}).click();
+  await page.getByText(/A Twitch webhook-művelet eredménye bizonytalan/u).waitFor();
+  assert.equal(await page.locator(".eventsub-controls button:disabled").count(),3,"uncertain EventSub mutation fences subsequent writes");
+  await page.getByRole("button",{name:"channel.update webhook bekapcsolása"}).evaluate(b=>b.dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  assert.equal(await page.evaluate(()=>window.__eventsubWrites.length),3,"uncertain writes are never retried, even by synthetic click");
   assert.equal(await foreignEventSubAction.isDisabled(), true, "a completed action cannot re-enable a foreign-callback control");
   assert.equal(await page.locator(".eventsub-entry img").count(), 0, "provider-controlled subscription fields render as text");
   await page.locator("#twitch-module-stream-tab").click();

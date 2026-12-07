@@ -16,7 +16,7 @@ const callback="https://example.test/api/integrations/twitch/chatbot/webhook",ro
 const operator={client_id:"client",user_id:"200",login:"managedbot",scopes:["user:read:chat","user:write:chat","user:bot"],expires_in:7200};
 const tenant={client_id:"client",user_id:"100",login:"creator",scopes:["channel:bot"],expires_in:7200};
 let seedCounter=0;
-async function setup({correlation=true,activation=true}={}){
+async function setup({correlation=true,activation=true,activity=false}={}){
   const sqlite=new DatabaseSync(":memory:");sqlite.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE sites(id TEXT PRIMARY KEY);INSERT INTO sites VALUES('site-default'),('other');
     CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT NOT NULL UNIQUE REFERENCES sites(id),broadcaster_id TEXT NOT NULL,status TEXT NOT NULL,scopes_json TEXT NOT NULL,access_token_ciphertext TEXT NOT NULL,access_token_iv TEXT NOT NULL,refresh_token_ciphertext TEXT NOT NULL,refresh_token_iv TEXT NOT NULL,access_token_expires_at TEXT NOT NULL,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT);
@@ -27,12 +27,13 @@ async function setup({correlation=true,activation=true}={}){
   const reads=[],writes=[];
   const DB={prepare(sql){
     const stmt=sqlite.prepare(sql),query=args=>({first:async()=>{reads.push(sql);return stmt.get(...args)??null;},all:async()=>{reads.push(sql);return {success:true,results:stmt.all(...args)}} ,run:async()=>{writes.push(sql);return {success:true,meta:{changes:Number(stmt.run(...args).changes)}};}});
-    return {...query([]),bind:(...args)=>query(args)};
+    return {...query([]),bind:(...args)=>{assert.ok(args.length<=100,"D1 bound parameter limit: "+args.length);return query(args);}};
   }};
   const env={DB,TWITCH_CLIENT_ID:"client",TWITCH_CLIENT_SECRET:"test_secret_"+(++seedCounter),TWITCH_TOKEN_ENCRYPTION_KEY:"tenant_encryption_key",TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY:"operator_separate_encryption_key_1234",TWITCH_MANAGED_BOT_ENABLED:"enabled",TWITCH_MANAGED_BOT_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:"d1",TWITCH_MANAGED_BOT_REGISTRATION_READY:"enabled",TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL:callback,TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET:root,TWITCH_MANAGED_BOT_USER_ID:"200",TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY:"enabled",TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_TIMER_RUNTIME_READY:"enabled"};
   const ciphertext=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,"tenant_access");
   sqlite.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run("connection-a","site-default","100","connected",'["channel:bot"]',ciphertext.ciphertext,ciphertext.iv,"refresh-placeholder","iv-placeholder","2030-01-01T02:00:00.000Z",null,null,null);
   sqlite.exec(migrations[0]);sqlite.exec(migrations[1]);if(correlation)sqlite.exec(migrations[2]);if(activation){sqlite.exec(migrations[3]);sqlite.exec(migrations[4]);if(correlation){sqlite.exec(migrations[5]);sqlite.exec(migrations[6]);}}
+  if(activity){sqlite.exec(migration("0064_twitch_managed_chatbot_timer_activity_v2"));env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY="enabled";}
   const initial=await prepareInitialManagedBotGrant(env,"operator_access","operator_refresh",async()=>Response.json(operator),now);
   assert.equal(initial.code,"prepared");const r=initial.row;
   sqlite.prepare("INSERT INTO twitch_managed_bot_operator_grant VALUES(1,?,?,?,?,?,?,?,?,?,?)").run(r.generation,r.revision,r.status,r.clientId,r.botUserId,r.verifiedAt,r.expiresAt,r.nextValidationDueAt,r.ciphertext,r.iv);
@@ -98,7 +99,7 @@ async function activate(f,revision=1,expected=0,at=now+3000){
 }
 const evt=(a,n=1,userId="300",time=a.activatedAtMs+1)=>({messageId:"message-"+n,deliveryId:"delivery-"+n,userId,occurredAtMs:time});
 const cmd=(a)=>({commandId:a.config.commands[0].id,globalCooldownSeconds:a.config.commands[0].globalCooldownSeconds,userCooldownSeconds:a.config.commands[0].userCooldownSeconds});
-import {readManagedTimerStatus,activateManagedTimers,pauseManagedTimers,readDueManagedTimers,reserveManagedTimerRun,confirmManagedTimerSendCurrent,finalizeManagedTimerSend,purgeManagedTimerReceipts} from "../src/core/twitch-managed-bot-timer-store.ts";
+import {readManagedTimerStatus,activateManagedTimers,pauseManagedTimers,readDueManagedTimers,reserveManagedTimerRun,confirmManagedTimerSendCurrent,finalizeManagedTimerSend,purgeManagedTimerReceipts,recordManagedTimerActivity,purgeManagedTimerActivity} from "../src/core/twitch-managed-bot-timer-store.ts";
 
 function timer(overrides={}){return {id:"notice",enabled:true,revision:1,timezone:"UTC",schedule:{kind:"interval",anchorAt:now,intervalSeconds:60},rotation:{mode:"sequential",items:[{id:"one",kind:"text",value:"First notice",weight:1},{id:"two",kind:"text",value:"Second notice",weight:1}]},...overrides};}
 async function activated(t,options={}){
@@ -358,4 +359,100 @@ test("0061 paired recovery atomically fences old commands and timers; after expl
  const timerActive=await activateManagedTimers(f.env,SITE,1,3,1,at+400);assert.equal(timerActive.active,true,JSON.stringify(timerActive));
  const nextRun=await reserve(f,at+60000);assert.ok(nextRun.reservation,JSON.stringify(nextRun));
  assert.equal(count(f.calls,"create"),1);
+});
+
+
+const activityTimer=(policy={windowSeconds:60,minMessages:3,minContributors:2})=>timer({activity:policy});
+const activityEvent=(id,userId,when,overrides={})=>({verified:true,siteId:SITE,platform:"twitch",channelId:"100",sourceChannelId:null,userId,messageId:"msg-"+id,occurredAtMs:when,text:"PRIVATE-CHAT-MESSAGE",displayName:"PRIVATE-DISPLAY-NAME",badges:[],...overrides});
+const activityRows=f=>f.sqlite.prepare("SELECT * FROM twitch_managed_chatbot_timer_activity_v2 ORDER BY occurred_at_ms,message_hash").all();
+const record=(f,a,id,userId,when,overrides={},delivery="delivery-"+id)=>recordManagedTimerActivity(f.env,a,activityEvent(id,userId,when,overrides),delivery,when);
+
+test("managed activity schema is separate and counts only local verified non-bot unique events for current activation",async t=>{
+ const f=await activated(t,{activity:true,timers:[activityTimer()]}),at=now+60000;
+ const a=await readManagedCommandActivation(f.env.DB,SITE,at-10000);
+ assert.ok(a);
+ const time=at-10000;
+ for(const overrides of [{verified:false},{siteId:"other"},{channelId:"999"},{sourceChannelId:"999"},{userId:"200"},{occurredAtMs:now},{occurredAtMs:time+1}])assert.equal(await record(f,a,"bad","300",time,overrides),false,JSON.stringify(overrides));
+ assert.equal(await record(f,{...a},"untrusted","300",time),false);
+ f.env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY="disabled";const reads=f.reads.length,writes=f.writes.length;
+ assert.equal(await record(f,a,"off","300",time),false);assert.equal(f.reads.length,reads);assert.equal(f.writes.length,writes);
+ f.env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY="enabled";
+ assert.equal(await record(f,a,"one","300",time),true);
+ assert.equal(await record(f,a,"one","301",time+1),false);
+ assert.equal(await record(f,a,"three","301",time+2,{},"delivery-one"),false);
+ assert.equal(await record(f,a,"two","300",time+3),true);
+ assert.equal(await record(f,a,"three","301",time+4),true);
+ const rows=activityRows(f);assert.equal(rows.length,3);assert.equal(new Set(rows.map(r=>r.contributor_hash)).size,2);assert.equal(new Set(rows.map(r=>r.scope_hash)).size,1);
+ for(const r of rows)for(const h of [r.scope_hash,r.message_hash,r.delivery_hash,r.contributor_hash])assert.match(h,/^[0-9a-f]{64}$/);
+ assert.doesNotMatch(JSON.stringify(rows),/PRIVATE-CHAT-MESSAGE|PRIVATE-DISPLAY-NAME|msg-one|delivery-one|root_secret/);
+ assert.deepEqual({...f.sqlite.prepare("SELECT accepted_count,retained_count FROM twitch_managed_chatbot_timer_activity_v2_limits WHERE site_id=?").get(SITE)},{accepted_count:3,retained_count:3});
+ const dueRow=(await due(f,at))[0],claim=await reserve(f,at,dueRow);assert.ok(claim.reservation,JSON.stringify(claim));
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,dueRow,claim.reservation,at+1),true);
+ assert.equal(await finalizeManagedTimerSend(f.env,dueRow,claim.reservation,"sent",at+2),true);
+ assert.equal(await purgeManagedTimerActivity(f.env.DB,"other",time+90000004),0);
+ assert.equal(await purgeManagedTimerActivity(f.env.DB,SITE,time+89999999),0);
+ assert.equal(await purgeManagedTimerActivity(f.env.DB,SITE,time+90000004),3);
+ assert.equal(f.sqlite.prepare("SELECT retained_count FROM twitch_managed_chatbot_timer_activity_v2_limits WHERE site_id=?").get(SITE).retained_count,0);
+ assert.equal(f.sqlite.prepare("SELECT accepted_count FROM twitch_managed_chatbot_timer_activity_v2_limits WHERE site_id=?").get(SITE).accepted_count,3);
+});
+
+test("activity thresholds produce durable skipped receipts, duplicates never inflate distinct contributors",async t=>{
+ const f=await activated(t,{activity:true,timers:[activityTimer()]}),at=now+60000;
+ let a=await readManagedCommandActivation(f.env.DB,SITE,at);
+ assert.equal(await record(f,a,"one","300",at-10000),true);
+ let row=(await due(f,at))[0],claim=await reserve(f,at,row);
+ assert.equal(claim.reason,"insufficient-messages");assert.equal(claim.claimed,true);assert.equal(claim.reservation,undefined);
+ const next=at+60000;
+ a=await readManagedCommandActivation(f.env.DB,SITE,next);
+ for(let i=0;i<3;i++)assert.equal(await record(f,a,"again"+i,"300",next-10000+i),true);
+ assert.equal(await record(f,a,"future","301",next-9999,{occurredAtMs:next+100}),false);
+ row=(await due(f,next))[0];claim=await reserve(f,next,row);assert.equal(claim.reason,"insufficient-contributors");assert.equal(claim.claimed,true);
+ assert.equal(f.sqlite.prepare("SELECT last_success_ms FROM twitch_managed_chatbot_timer_states WHERE site_id=?").get(SITE).last_success_ms,null);
+});
+
+test("activity must survive final lease horizon, gate/revision drift and new activation never inherit prior evidence",async t=>{
+ const f=await activated(t,{activity:true,timers:[activityTimer({windowSeconds:60,minMessages:1,minContributors:1})]}),at=now+60000;
+ let a=await readManagedCommandActivation(f.env.DB,SITE,at);
+ assert.equal(await record(f,a,"early","300",at-50000),true);
+ const row=(await due(f,at))[0],claim=await reserve(f,at,row);assert.ok(claim.reservation,JSON.stringify(claim));
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,row,claim.reservation,at+1),false,"activity could age out before the actual provider POST");
+ assert.equal(await record(f,a,"fresh","301",at+2),true);
+ f.env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY="disabled";assert.equal(await confirmManagedTimerSendCurrent(f.env,row,claim.reservation,at+3),false);
+ f.env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY="enabled";
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,row,claim.reservation,at+3),true);
+ assert.equal(await finalizeManagedTimerSend(f.env,row,claim.reservation,"sent",at+4),true);
+ const previous=activityRows(f).find(r=>r.occurred_at_ms===at+2);
+ const paused=await pauseManagedTimers(f.env,SITE,1,at+10);assert.equal(paused.code,"paused");
+ assert.equal(await record(f,a,"paused","315",at+11),false);
+ const restarted=await activateManagedTimers(f.env,SITE,1,1,2,at+12);assert.equal(restarted.code,"active");
+ const actualActivation=f.sqlite.prepare("SELECT activated_at_ms FROM twitch_managed_chatbot_timer_activations WHERE site_id=?").get(SITE).activated_at_ms;
+ const afterActivation=actualActivation+1;
+ // A provider reconciliation can take longer than the synthetic fixed
+ // offset under concurrent test load; use the actual persisted activation.
+ assert.equal(await record(f,a,"fresh","301",actualActivation-1),false,"pre-activation delivery rejected");
+ a=await readManagedCommandActivation(f.env.DB,SITE,afterActivation);
+ assert.equal(await record(f,a,"fresh","301",afterActivation),true,"new activation has isolated digest namespace");
+ const current=activityRows(f).find(r=>r.occurred_at_ms===afterActivation);assert.notEqual(current.scope_hash,previous.scope_hash);assert.notEqual(current.contributor_hash,previous.contributor_hash);assert.notEqual(current.message_hash,previous.message_hash);
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,row,claim.reservation,afterActivation+1),false);
+});
+
+test("activity migration caps admission by UTC day with immutable bounded retention counters",async t=>{
+ const f=await activated(t,{activity:true,timers:[activityTimer()]}),at=now+60000;
+ const a=await readManagedCommandActivation(f.env.DB,SITE,at);
+ // The trigger is independent of the application guard and the counters are
+ // updated only by successful inserts/deletes. Simulate prior daily budget.
+ assert.equal(await record(f,a,"first","301",at-50),true);
+ f.sqlite.prepare("UPDATE twitch_managed_chatbot_timer_activity_v2_limits SET accepted_count=2000 WHERE site_id=?").run(SITE);
+ const readBefore=f.reads.length,writeBefore=f.writes.length;
+ assert.equal(await record(f,a,"capped","302",at-40),false);assert.equal(f.writes.length,writeBefore);assert.equal(f.reads.length-readBefore,1);
+ const sample=activityRows(f)[0];
+ const direct=f.sqlite.prepare("INSERT INTO twitch_managed_chatbot_timer_activity_v2 VALUES(?,?,?,?,?,?,?,?,?,?,?,?)");
+ assert.throws(()=>direct.run(sample.site_id,sample.attempt_id,sample.command_activation_version,sample.timer_activation_version,sample.draft_revision,sample.scope_hash,"b".repeat(64),"c".repeat(64),sample.contributor_hash,at,at,at+90000000),/invalid_managed_timer_activity/);
+ assert.throws(()=>f.sqlite.exec("UPDATE twitch_managed_chatbot_timer_activity_v2 SET contributor_hash='"+"a".repeat(64)+"'"),/immutable_managed_timer_activity/);
+ f.sqlite.prepare("UPDATE twitch_managed_chatbot_timer_activity_v2_limits SET utc_day=utc_day-1 WHERE site_id=?").run(SITE);
+ assert.equal(await record(f,a,"new-day","301",at-30),true);
+ assert.equal(f.sqlite.prepare("SELECT accepted_count FROM twitch_managed_chatbot_timer_activity_v2_limits WHERE site_id=?").get(SITE).accepted_count,1);
+ f.sqlite.exec("DROP TABLE twitch_managed_chatbot_timer_activity_v2;");
+ assert.equal(await record(f,a,"unavailable","301",at-20),false);
+ const dueRow=(await due(f,at))[0],claim=await reserve(f,at,dueRow);assert.equal(claim.claimed,false);assert.equal(claim.reason,"storage-unavailable");
 });

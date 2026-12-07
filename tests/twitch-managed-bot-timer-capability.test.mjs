@@ -57,3 +57,12 @@ test("managed timer references never bypass native command permissions, cooldown
   ...["{{user.display_name}}","{{args.text}}","{{channel.name}}","{{command.count}}","{{random.dice}}","/moderation"].map(template=>({template})),
  ])assert.equal(managedTimerSupported(t,config(changes)),false,JSON.stringify(changes));
 });
+
+
+test("managed activity timer capability has an independent schema gate and bounded thresholds",()=>{
+ const t=timer({activity:{windowSeconds:120,minMessages:3,minContributors:2}});
+ assert.equal(managedTimerSupported(t),false);
+ assert.equal(managedTimerSupported(t,undefined,true),true);
+ assert.equal(managedTimerSupported(timer({activity:{windowSeconds:120,minMessages:2001,minContributors:1}}),undefined,true),false);
+ assert.equal(managedTimerSupported(timer({activity:{windowSeconds:120,minMessages:1,minContributors:2001}}),undefined,true),false);
+});

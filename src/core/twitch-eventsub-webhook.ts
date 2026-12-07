@@ -1,8 +1,14 @@
+import { isExactTwitchEventSubCondition, normalizeTwitchEventSubCallbackUrl, normalizeTwitchEventSubType, parseTwitchEventSubTimestamp, TWITCH_EVENTSUB_VERSIONS } from "./twitch-eventsub.ts";
+
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_AGE_MS = 10 * 60 * 1000;
-const SUPPORTED_TYPES = new Set(["stream.online", "stream.offline", "channel.update"]);
-const SUPPORTED_VERSIONS: Record<string, string> = { "stream.online": "1", "stream.offline": "1", "channel.update": "2" };
-const MESSAGE_ID = /^[A-Za-z0-9-]{1,128}$/u;
+// Twitch message IDs are opaque and need not be UUIDs. Bound printable
+// header-safe ASCII (no whitespace or joined duplicate header commas).
+const MESSAGE_ID = /^[\x21-\x2b\x2d-\x7e]{1,128}$/u;
+const SUBSCRIPTION_ID = /^[A-Za-z0-9-]{1,80}$/u;
+const REVOKED_STATUSES = new Set(["authorization_revoked", "user_removed", "notification_failures_exceeded", "version_removed", "beta_maintenance", "webhook_callback_verification_failed"]);
+const STREAM_TYPES = new Set(["live", "playlist", "watch_party", "premiere", "rerun"]);
+const CONTENT_LABEL = /^[A-Za-z0-9_-]{1,64}$/u;
 const SIGNATURE = /^sha256=[0-9a-f]{64}$/iu;
 const BROADCASTER_ID = /^\d{1,32}$/u;
 
@@ -54,17 +60,14 @@ export async function verifyTwitchEventSubMessage(request: Request, secret: stri
   const messageType = request.headers.get("Twitch-Eventsub-Message-Type") ?? "";
   const subscriptionType = request.headers.get("Twitch-Eventsub-Subscription-Type") ?? "";
   const subscriptionVersion = request.headers.get("Twitch-Eventsub-Subscription-Version") ?? "";
-  const timestampMatch = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?Z$/u.exec(timestamp);
+  // Strict RFC3339 UTC parsing; truncate nanoseconds without accepting an
+  // impossible calendar date silently normalized by Date.parse.
+  const sentAt = parseTwitchEventSubTimestamp(timestamp);
   if (!MESSAGE_ID.test(messageId) || !SIGNATURE.test(signature) ||
-      !timestampMatch ||
+      sentAt === null || !Number.isSafeInteger(now) ||
       !["webhook_callback_verification", "notification", "revocation"].includes(messageType) ||
       !/^[a-z][a-z0-9_.]{0,100}$/u.test(subscriptionType) || !/^\d{1,4}$/u.test(subscriptionVersion)) throw new Error("TWITCH_EVENTSUB_INVALID_MESSAGE");
-  // Twitch sends RFC3339 timestamps with up to nanosecond precision. The
-  // Worker clock is millisecond based, so truncate (never round) the fraction
-  // when calculating replay freshness while preserving the signed raw header.
-  const milliseconds = (timestampMatch[2] ?? "").padEnd(3, "0").slice(0, 3);
-  const sentAt = Date.parse(`${timestampMatch[1]}.${milliseconds}Z`);
-  if (!Number.isFinite(sentAt) || Math.abs(now - sentAt) > MAX_AGE_MS) throw new Error("TWITCH_EVENTSUB_STALE_MESSAGE");
+  if (Math.abs(now - sentAt) > MAX_AGE_MS) throw new Error("TWITCH_EVENTSUB_STALE_MESSAGE");
   const declaredLength = request.headers.get("Content-Length");
   if (declaredLength && (!/^\d{1,6}$/u.test(declaredLength) || Number(declaredLength) > MAX_BODY_BYTES)) throw new Error("TWITCH_EVENTSUB_BODY_TOO_LARGE");
   const raw = await boundedBody(request);
@@ -82,8 +85,27 @@ export async function verifyTwitchEventSubMessage(request: Request, secret: stri
   catch { throw new Error("TWITCH_EVENTSUB_INVALID_MESSAGE"); }
   if (!body) throw new Error("TWITCH_EVENTSUB_INVALID_MESSAGE");
   const subscription = record(body.subscription);
-  if (!subscription || subscription.type !== subscriptionType || subscription.version !== SUPPORTED_VERSIONS[subscriptionType] || subscription.version !== subscriptionVersion) throw new Error("TWITCH_EVENTSUB_INVALID_MESSAGE");
-  if ((messageType === "notification" || messageType === "revocation") && !SUPPORTED_TYPES.has(subscriptionType)) throw new Error("TWITCH_EVENTSUB_UNSUPPORTED_MESSAGE");
+  const type = normalizeTwitchEventSubType(subscriptionType);
+  const condition = record(subscription?.condition), transport = record(subscription?.transport);
+  const requestCallback = normalizeTwitchEventSubCallbackUrl(request.url);
+  // Header metadata is not included in Twitch's HMAC. Verify it against
+  // the signed body, including exact status, transport and callback to stop
+  // a captured challenge/revocation from being relabelled as a notification.
+  if (!subscription || !type || subscription.type !== type || subscription.version !== subscriptionVersion ||
+      (messageType !== "revocation" && subscription.version !== TWITCH_EVENTSUB_VERSIONS[type]) ||
+      typeof subscription.id !== "string" || !SUBSCRIPTION_ID.test(subscription.id) ||
+      !condition || typeof condition.broadcaster_user_id !== "string" || !BROADCASTER_ID.test(condition.broadcaster_user_id) ||
+      !isExactTwitchEventSubCondition(condition, condition.broadcaster_user_id) ||
+      !requestCallback || !transport || transport.method !== "webhook" || typeof transport.callback !== "string" ||
+      normalizeTwitchEventSubCallbackUrl(transport.callback) !== requestCallback) throw new Error("TWITCH_EVENTSUB_INVALID_MESSAGE");
+  if (messageType === "notification") {
+    if (subscription.status !== "enabled" || !record(body.event) || Object.hasOwn(body, "challenge")) throw new Error("TWITCH_EVENTSUB_INVALID_MESSAGE");
+  } else if (messageType === "webhook_callback_verification") {
+    if (subscription.status !== "webhook_callback_verification_pending" || Object.hasOwn(body, "event") ||
+        typeof body.challenge !== "string" || body.challenge.length < 1 || body.challenge.length > 2048 || /[\r\n\u0000]/u.test(body.challenge))
+      throw new Error("TWITCH_EVENTSUB_INVALID_MESSAGE");
+  } else if (typeof subscription.status !== "string" || !REVOKED_STATUSES.has(subscription.status) ||
+      Object.hasOwn(body, "event") || Object.hasOwn(body, "challenge")) throw new Error("TWITCH_EVENTSUB_INVALID_MESSAGE");
   return { messageId, messageType: messageType as VerifiedTwitchEventSubMessage["messageType"], subscriptionType, sentAt: new Date(sentAt).toISOString(), body, rawBody };
 }
 
@@ -91,33 +113,43 @@ export type TwitchEventSubProjection = {
   eventType: "stream.online" | "stream.offline" | "channel.update";
   broadcasterId: string;
   occurredAt: string;
-  event: Record<string, string | number | boolean | null>;
+  event: Record<string, string | number | boolean | null | string[]>;
 };
 
 export function projectTwitchEventSubNotification(message: VerifiedTwitchEventSubMessage, expectedBroadcasterId: string): TwitchEventSubProjection {
-  if (message.messageType !== "notification" || !SUPPORTED_TYPES.has(message.subscriptionType) || !BROADCASTER_ID.test(expectedBroadcasterId)) throw new Error("TWITCH_EVENTSUB_UNSUPPORTED_MESSAGE");
+  if (message.messageType !== "notification" || !normalizeTwitchEventSubType(message.subscriptionType) || !BROADCASTER_ID.test(expectedBroadcasterId)) throw new Error("TWITCH_EVENTSUB_UNSUPPORTED_MESSAGE");
   const subscription = record(message.body.subscription)!;
   const condition = record(subscription.condition);
   const event = record(message.body.event);
-  if (!condition || condition.broadcaster_user_id !== expectedBroadcasterId || !event || event.broadcaster_user_id !== expectedBroadcasterId) throw new Error("TWITCH_EVENTSUB_BROADCASTER_MISMATCH");
+  if (!isExactTwitchEventSubCondition(condition, expectedBroadcasterId) || !event || event.broadcaster_user_id !== expectedBroadcasterId) throw new Error("TWITCH_EVENTSUB_BROADCASTER_MISMATCH");
   const broadcasterLogin = typeof event.broadcaster_user_login === "string" && /^[A-Za-z0-9_]{1,25}$/u.test(event.broadcaster_user_login) ? event.broadcaster_user_login.toLowerCase() : "";
   const broadcasterName = typeof event.broadcaster_user_name === "string" ? event.broadcaster_user_name.slice(0, 50) : "";
   const projection: TwitchEventSubProjection["event"] = { broadcasterId: expectedBroadcasterId, broadcasterLogin, broadcasterName };
   if (message.subscriptionType === "stream.online") {
-    if (typeof event.id !== "string" || event.id.length > 128 || typeof event.type !== "string" || event.type.length > 32 ||
-        typeof event.started_at !== "string" || !Number.isFinite(Date.parse(event.started_at))) throw new Error("TWITCH_EVENTSUB_INVALID_MESSAGE");
-    projection.streamId = event.id; projection.streamType = event.type; projection.startedAt = new Date(Date.parse(event.started_at)).toISOString();
+    const started = parseTwitchEventSubTimestamp(event.started_at);
+    if (typeof event.id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/u.test(event.id) ||
+        typeof event.type !== "string" || !STREAM_TYPES.has(event.type) || started === null || started > Date.parse(message.sentAt))
+      throw new Error("TWITCH_EVENTSUB_INVALID_MESSAGE");
+    projection.streamId = event.id; projection.streamType = event.type; projection.startedAt = new Date(started).toISOString();
   } else if (message.subscriptionType === "channel.update") {
     for (const key of ["title", "language", "category_id", "category_name"] as const) {
       const value = event[key];
-      if (value !== undefined && (typeof value !== "string" || value.length > 300)) throw new Error("TWITCH_EVENTSUB_INVALID_MESSAGE");
+      if (value !== undefined && (typeof value !== "string" || value.length > 300 || /[\x00-\x1f\x7f]/u.test(value))) throw new Error("TWITCH_EVENTSUB_INVALID_MESSAGE");
       if (typeof value === "string") projection[key] = value;
     }
     if (event.is_branded_content !== undefined && typeof event.is_branded_content !== "boolean") throw new Error("TWITCH_EVENTSUB_INVALID_MESSAGE");
     if (typeof event.is_branded_content === "boolean") projection.is_branded_content = event.is_branded_content;
+    // channel.update v2 publishes content classification label IDs (not free
+    // text). Preserve a small validated array, never the original payload.
+    const labels = event.content_classification_labels;
+    if (labels !== undefined) {
+      if (!Array.isArray(labels) || labels.length > 16 || labels.some(label => typeof label !== "string" || !CONTENT_LABEL.test(label)) || new Set(labels).size !== labels.length)
+        throw new Error("TWITCH_EVENTSUB_INVALID_MESSAGE");
+      projection.content_classification_labels = labels.slice() as string[];
+    }
   }
-  const occurredCandidate = message.subscriptionType === "stream.online" ? event.started_at : message.sentAt;
-  const occurredAt = typeof occurredCandidate === "string" && Number.isFinite(Date.parse(occurredCandidate)) ? new Date(Date.parse(occurredCandidate)).toISOString() : message.sentAt;
+  if (JSON.stringify(projection).length > 4096) throw new Error("TWITCH_EVENTSUB_INVALID_MESSAGE");
+  const occurredAt = message.subscriptionType === "stream.online" ? String(projection.startedAt) : message.sentAt;
   return { eventType: message.subscriptionType as TwitchEventSubProjection["eventType"], broadcasterId: expectedBroadcasterId, occurredAt, event: projection };
 }
 

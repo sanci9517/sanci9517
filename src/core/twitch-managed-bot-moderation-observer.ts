@@ -6,6 +6,7 @@ import type {Env} from "../types/env";
 import {evaluateChatbotModeration,normalizeChatbotModerationText,type ChatbotModerationEvent,type ChatbotModerationRole} from "./chatbot-moderation";
 import {managedCommandActivationFence,type ManagedCommandActivation} from "./twitch-managed-bot-command-activation";
 import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
+import {managedModerationReceiptNonce,MANAGED_MODERATION_SAMPLE_MINUTE,MANAGED_MODERATION_SAMPLE_DAY} from "./twitch-managed-bot-moderation-receipts";
 const WINDOW=300_000,DAY=86_400_000,ID=/^[A-Za-z0-9_-]{1,128}$/u,USER=/^[1-9]\d{0,31}$/u,HEX=/^[a-f0-9]{64}$/u;
 type Digest={userKey:string;bodyDigest:string|null};
 type HistoryRow={message_id:string;user_key:string;body_digest:string|null;received_at:number};
@@ -39,24 +40,25 @@ export async function observeManagedModeration(env:Env,a:ManagedCommandActivatio
  // chat stream or used for actual enforcement. Existing retention scrubs
  // hashes after 5 minutes, removes observations after 7 days.
  const duplicate=p.rules.some(x=>x.enabled&&x.kind==="duplicate"),historyEnabled=duplicate||p.rules.some(x=>x.enabled&&x.kind==="flood");
+ let nonce:string|null=null,finalized=false;
  try{
  const secret=env.TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET;
  if(historyEnabled&&(!secret||secret.length>2048))return;
  const keys=historyEnabled?await digests(secret!,a,e,normalized,duplicate):null;
  const fence=managedCommandActivationFence(a,actualNow());if(fence.sql==="0")return;
- const nonce=crypto.randomUUID();
+ nonce=managedModerationReceiptNonce(a.activationVersion);
  const result=await env.DB.prepare(`INSERT INTO chatbot_moderation_events(site_id,message_id,delivery_id,revision,user_key,body_digest,received_at,rule_id,match_count,proposed_action,status,nonce)
  SELECT ?,?,?,?,?,?,?,NULL,0,NULL,'pending',? WHERE ${fence.sql}
- AND (SELECT count(*) FROM chatbot_moderation_events WHERE site_id=? AND received_at>=?)<100
- AND (SELECT count(*) FROM chatbot_moderation_events WHERE site_id=? AND received_at>=?)<600
+ AND (SELECT count(*) FROM chatbot_moderation_events WHERE site_id=? AND received_at>=?)<${MANAGED_MODERATION_SAMPLE_MINUTE}
+ AND (SELECT count(*) FROM chatbot_moderation_events WHERE site_id=? AND received_at>=?)<${MANAGED_MODERATION_SAMPLE_DAY}
  ON CONFLICT DO NOTHING`).bind(r.siteId,evt.messageId,deliveryId,p.revision,keys?.[0].userKey??null,keys?.[0].bodyDigest??null,now,nonce,...fence.values,r.siteId,now-60_000,r.siteId,now-DAY).run();
- if(result.meta.changes!==1)return;
+ if(result.meta.changes!==1){nonce=null;return;}
  const history:ChatbotModerationEvent[]=[];
  if(keys){
   const rows=await env.DB.prepare(`SELECT h.message_id,h.user_key,h.body_digest,h.received_at FROM chatbot_moderation_events h
  JOIN chatbot_moderation_events current ON current.site_id=h.site_id
  WHERE current.site_id=? AND current.message_id=? AND current.nonce=? AND h.rowid<current.rowid AND h.revision=current.revision
- AND h.user_key IN (?,?) AND h.received_at BETWEEN ? AND ? ORDER BY h.received_at DESC,h.rowid DESC LIMIT 100`)
+ AND h.status IN ('allow','dry_run') AND h.user_key IN (?,?) AND h.received_at BETWEEN ? AND ? ORDER BY h.received_at DESC,h.rowid DESC LIMIT 100`)
   .bind(r.siteId,evt.messageId,nonce,keys[0].userKey,keys[1].userKey,now-WINDOW,now).all<HistoryRow>();
   const different=normalized.toLowerCase()==="•"?"x":"•";
   for(const row of rows.results??[]){
@@ -68,8 +70,20 @@ export async function observeManagedModeration(env:Env,a:ManagedCommandActivatio
  }
  const decision=evaluateChatbotModeration({policy:p,event:e,history,priorConfirmedViolations:0,enforcementEnabled:false});
  const finish=managedCommandActivationFence(a,actualNow());
- await env.DB.prepare(`UPDATE chatbot_moderation_events SET status=?,rule_id=?,match_count=?,proposed_action=?
+ const status=decision.status==="skip"?"cancelled":decision.proposedAction?"dry_run":"allow";
+ const committed=await env.DB.prepare(`UPDATE chatbot_moderation_events SET status=?,rule_id=?,match_count=?,proposed_action=?,
+ user_key=CASE WHEN ?='cancelled' THEN NULL ELSE user_key END,body_digest=CASE WHEN ?='cancelled' THEN NULL ELSE body_digest END
  WHERE site_id=? AND message_id=? AND nonce=? AND status='pending' AND ${finish.sql}`)
- .bind(decision.status==="skip"?"cancelled":decision.proposedAction?"dry_run":"allow",decision.selectedRuleId,decision.matches.length,decision.proposedAction?.kind??null,r.siteId,evt.messageId,nonce,...finish.values).run();
+ .bind(status,decision.selectedRuleId,decision.matches.length,decision.proposedAction?.kind??null,status,status,r.siteId,evt.messageId,nonce,...finish.values).run();
+ finalized=committed.meta.changes===1;
  }catch{/* No content or provider effect; observation may be lost. */}
+ finally{
+  // An activation race or failed history/finalization must not leave the
+  // event as usable history. This cancellation touches only our exact claim
+  // and cannot overwrite a successful (even ambiguously committed) decision.
+  if(nonce!==null&&!finalized){
+   try{await env.DB.prepare(`UPDATE chatbot_moderation_events SET status='cancelled',user_key=NULL,body_digest=NULL
+    WHERE site_id=? AND message_id=? AND nonce=? AND status='pending'`).bind(r.siteId,evt.messageId,nonce).run();}catch{/* Unknown/pending receipt stays diagnostic only. */}
+  }
+ }
 }

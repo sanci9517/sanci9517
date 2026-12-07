@@ -68,6 +68,7 @@ export async function createTwitchClip(input: {
   clientId: string;
   accessToken: string;
   broadcasterId: string;
+  broadcasterLogin?: string;
   clip: TwitchClipInput;
 }): Promise<TwitchCreatedClip> {
   const clip = normalizeTwitchClipInput(input.clip);
@@ -99,8 +100,11 @@ export async function createTwitchClip(input: {
     if (typeof row.edit_url === "string") {
       try {
         const candidate = new URL(row.edit_url);
-        if (candidate.protocol === "https:" && candidate.hostname === "clips.twitch.tv" && candidate.pathname === `/${row.id}/edit` &&
-            !candidate.username && !candidate.password && !candidate.search && !candidate.hash) {
+        const legacy = candidate.hostname === "clips.twitch.tv" && candidate.pathname === `/${row.id}/edit`;
+        const current = typeof input.broadcasterLogin === "string" && /^[A-Za-z0-9_]{1,25}$/u.test(input.broadcasterLogin) &&
+          candidate.hostname === "www.twitch.tv" && candidate.pathname === `/${input.broadcasterLogin}/clip/${row.id}`;
+        if (candidate.protocol === "https:" && (legacy || current) &&
+            !candidate.username && !candidate.password && !candidate.port && !candidate.search && !candidate.hash) {
           editUrl = candidate.href;
         }
       } catch { /* The public clip URL remains safe and can still be opened. */ }
@@ -184,7 +188,7 @@ export async function createTwitchVodClip(input: {
         const candidate = new URL(row.edit_url);
         if (candidate.protocol === "https:" && candidate.hostname === "www.twitch.tv" &&
             candidate.pathname === `/${input.broadcasterLogin}/clip/${row.id}` &&
-            !candidate.username && !candidate.password && !candidate.search && !candidate.hash) editUrl = candidate.href;
+            !candidate.username && !candidate.password && !candidate.port && !candidate.search && !candidate.hash) editUrl = candidate.href;
       } catch { /* The public Twitch URL remains safe. */ }
     }
     return { id: row.id, url: publicUrl, editUrl, duration: vodClip.duration, vodId: vodClip.vodId, vodOffset: vodClip.vodOffset };

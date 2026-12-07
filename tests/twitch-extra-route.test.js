@@ -446,3 +446,28 @@ test("public catalog uses connected site-owned token, strict route filters, no w
   f.setRespond(()=>{f.connect([],SITE,"disconnected");return Response.json(payload);});
   await expectStatus(await read("?kind=public-catalog&resource=channels"),404,"INTEGRATION_CONNECTION_NOT_FOUND");assert.equal(f.calls.length,3);assert.deepEqual(f.audit(),[]);
 });
+
+test("batch clip downloads are scope-gated, private and one bounded GET",async t=>{
+  const f=await fixture(t);
+  const request=(query,user="admin")=>f.route("account-tools",{query:"?kind=clip-download-batch&"+new URLSearchParams({query}),user});
+  await expectStatus(await request("a,b"),403,"TWITCH_EXTRA_SCOPE_REQUIRED");
+  f.connect(["editor:manage:clips"]);
+  await expectStatus(await request("a,b","viewer"),403);
+  for(const input of ["a,a","a, b","a,",Array.from({length:11},(_,i)=>"id"+i).join(",")])await expectStatus(await request(input),400,"TWITCH_EXTRA_INVALID_REQUEST");
+  assert.equal(f.calls.length,0);
+  f.setRespond((u,init)=>{
+    assert.equal(u.pathname,"/helix/clips/downloads");
+    assert.equal(u.searchParams.get("broadcaster_id"),BROADCASTER);
+    assert.deepEqual(u.searchParams.getAll("clip_id"),["a","b"]);
+    assert.equal(init.method,"GET");
+    return Response.json({data:[{clip_id:"a",landscape_download_url:null,portrait_download_url:null,private:"not projected"}]});
+  });
+  const result=await request("a,b");
+  assert.match(result.headers.get("cache-control"),/no-store/);
+  const envelope=await expectStatus(result,200);
+  assert.deepEqual(envelope.data,{items:[{clipId:"a",landscapeDownloadUrl:null,portraitDownloadUrl:null}],nextCursor:null});
+  assert.equal(f.calls.length,1);assert.equal(f.audit().length,0);
+  f.setRespond(()=>{f.connect([]);return Response.json({data:[{clip_id:"a",landscape_download_url:"https://production.assets.clips.twitchcdn.net/sensitive",portrait_download_url:null}]});});
+  const revoked=await expectStatus(await request("a,b"),403,"TWITCH_EXTRA_SCOPE_REQUIRED");
+  assert.doesNotMatch(JSON.stringify(revoked),/sensitive/);
+});

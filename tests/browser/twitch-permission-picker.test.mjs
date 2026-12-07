@@ -175,6 +175,9 @@ test('advanced read tools request only a least-privilege scope and navigate to t
  assert.equal(await page.locator('.twitch-guest-star-read select').inputValue(),'get-invites');
  assert.equal(await page.locator('.twitch-guest-star-read').getByRole('link',{name:'Olvasási engedély megadása'}).count(),0);
  await page.locator('#twitch-module-content-tab').click();
+ await task('clip-downloads').getByRole('button',{name:/Eszközhöz/}).click();
+ assert.equal(await page.locator('.twitch-account-extra-read select').inputValue(),'clip-download-batch');
+ assert.match(await page.locator('.twitch-account-extra-read').getByRole('link',{name:'Olvasási engedély megadása'}).getAttribute('href'),/permission=content&task=clip-downloads/);
  await task('blocked-users-read').getByRole('button',{name:/Eszközhöz/}).click();
  const accountRead=page.locator('.twitch-account-extra-read');
  assert.equal(await accountRead.locator('select').inputValue(),'blocked-users');

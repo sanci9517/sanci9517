@@ -12,6 +12,7 @@ const COLORS = new Set(["blue", "blue_violet", "cadet_blue", "chocolate", "coral
 export const TWITCH_ACCOUNT_READ_SCOPES = {
   markers: ["user:read:broadcast", "channel:manage:broadcast"],
   "clip-download": ["channel:manage:clips", "editor:manage:clips"],
+  "clip-download-batch": ["channel:manage:clips", "editor:manage:clips"],
   "blocked-users": ["user:read:blocked_users", "user:manage:blocked_users"]
 } as const;
 export const TWITCH_ACCOUNT_WRITE_SCOPES = {
@@ -96,9 +97,12 @@ function safeError(status: number, method: Method): Error {
   if (status === 400 || status === 422) return new Error("TWITCH_ACCOUNT_TOOLS_PROVIDER_REJECTED");
   return new Error(method === "GET" ? "TWITCH_ACCOUNT_TOOLS_UNAVAILABLE" : "TWITCH_ACCOUNT_TOOLS_RESULT_UNCONFIRMED");
 }
-async function request(input: Context, path: string, method: Method, query: Record<string, string>, expected: number): Promise<Response> {
+async function request(input: Context, path: string, method: Method, query: Record<string, string | string[]>, expected: number): Promise<Response> {
   const url = new URL(`${HELIX}/${path}`);
-  for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
+  for (const [key, value] of Object.entries(query)) {
+    if (Array.isArray(value)) for (const item of value) url.searchParams.append(key, item);
+    else url.searchParams.set(key, value);
+  }
   let response: Response;
   try { response = await fetch(url, { method, headers: { "Client-Id": input.clientId, Authorization: `Bearer ${input.accessToken}` }, redirect: "manual", signal: AbortSignal.timeout(4_000) }); }
   catch { throw new Error(method === "GET" ? "TWITCH_ACCOUNT_TOOLS_UNAVAILABLE" : "TWITCH_ACCOUNT_TOOLS_RESULT_UNCONFIRMED"); }
@@ -134,6 +138,13 @@ function downloadUrl(value: unknown): string | null {
   return malformed();
 }
 
+/** Exact clip ID batch, limited to Twitch's documented 10 IDs. */
+export function normalizeTwitchClipDownloadIds(kind: unknown, query: unknown): string[] | null {
+  if (typeof query !== "string" || query.length > 1209) return null;
+  const ids = kind === "clip-download-batch" ? query.split(",") : [query];
+  return ids.length >= 1 && ids.length <= 10 && ids.every(id => CLIP_ID.test(id)) && new Set(ids).size === ids.length ? ids : null;
+}
+
 export async function readTwitchAccountTools(input: Context & { kind: unknown; query?: unknown; cursor?: unknown }): Promise<TwitchAccountPage> {
   validateContext(input);
   const after = cursor(input.cursor);
@@ -149,13 +160,19 @@ export async function readTwitchAccountTools(input: Context & { kind: unknown; q
     });
     return { items, nextCursor: next(body) };
   }
-  if (input.kind === "clip-download") {
-    if (after || typeof query !== "string" || !CLIP_ID.test(query)) invalid();
-    const { rows } = await bodyData(await request(input, "clips/downloads", "GET", { broadcaster_id: input.broadcasterId, editor_id: input.broadcasterId, clip_id: query }, 200), 1);
-    if (!rows.length) return { items: [], nextCursor: null };
-    const row = record(rows[0]);
-    if (!row || row.clip_id !== query) malformed();
-    return { items: [{ clipId: row.clip_id, landscapeDownloadUrl: downloadUrl(row.landscape_download_url), portraitDownloadUrl: downloadUrl(row.portrait_download_url) }], nextCursor: null };
+  if (input.kind === "clip-download" || input.kind === "clip-download-batch") {
+    const ids = normalizeTwitchClipDownloadIds(input.kind, query);
+    if (after || !ids) invalid();
+    // Twitch omits inaccessible, missing and foreign-broadcaster clips.
+    // Accept only distinct requested IDs and never fetch the signed URLs.
+    const { rows } = await bodyData(await request(input, "clips/downloads", "GET", { broadcaster_id: input.broadcasterId, editor_id: input.broadcasterId, clip_id: ids }, 200), ids.length);
+    const found = new Map<string, Record<string, unknown>>();
+    for (const value of rows) {
+      const row = record(value);
+      if (!row || typeof row.clip_id !== "string" || !ids.includes(row.clip_id) || found.has(row.clip_id)) malformed();
+      found.set(row.clip_id, { clipId: row.clip_id, landscapeDownloadUrl: downloadUrl(row.landscape_download_url), portraitDownloadUrl: downloadUrl(row.portrait_download_url) });
+    }
+    return { items: ids.flatMap(id => found.has(id) ? [found.get(id)!] : []), nextCursor: null };
   }
   if (input.kind === "markers") {
     if (query !== null && !id(query)) invalid();
@@ -163,18 +180,24 @@ export async function readTwitchAccountTools(input: Context & { kind: unknown; q
     const filter: Record<string, string> = query === null ? { user_id: input.broadcasterId } : { video_id: query };
     const { body, rows } = await bodyData(await request(input, "streams/markers", "GET", { ...filter, ...page }, 200), PAGE_SIZE);
     const items: Array<Record<string, unknown>> = [];
+    const seen = new Set<string>();
+    let pageVideoId: string | null = null;
     for (const raw of rows) {
       const user = record(raw);
       if (!user || !id(user.user_id) || !Array.isArray(user.videos) || user.videos.length !== 1) malformed();
       const video = record(user.videos[0]);
-      if (!video || !id(video.video_id) || (query !== null && video.video_id !== query) || !Array.isArray(video.markers)) malformed();
+      if (!video || !id(video.video_id) || (query !== null && video.video_id !== query) || (pageVideoId !== null && pageVideoId !== video.video_id) || !Array.isArray(video.markers)) malformed();
+      pageVideoId = video.video_id;
       for (const item of video.markers) {
         const mark = record(item);
-        if (!mark || typeof mark.id !== "string" || !/^[A-Za-z0-9_-]{1,120}$/u.test(mark.id) || !stamp(mark.created_at) || !string(mark.description, 512) || typeof mark.position_seconds !== "number" || !Number.isSafeInteger(mark.position_seconds) || mark.position_seconds < 0 || items.length >= 1000) malformed();
+        if (!mark || typeof mark.id !== "string" || !/^[A-Za-z0-9_-]{1,120}$/u.test(mark.id) || !stamp(mark.created_at) || !string(mark.description, 512) || typeof mark.position_seconds !== "number" || !Number.isSafeInteger(mark.position_seconds) || mark.position_seconds < 0 || items.length >= 1000 || seen.has(mark.id)) malformed();
+        seen.add(mark.id);
         items.push({ id: mark.id, videoId: video.video_id, positionSeconds: mark.position_seconds, description: mark.description, createdAt: mark.created_at });
       }
     }
-    return { items, nextCursor: next(body) };
+    const nextCursor = next(body);
+    if (nextCursor !== null && nextCursor === after) malformed();
+    return { items: items.sort((a,b) => Number(a.positionSeconds)-Number(b.positionSeconds)), nextCursor };
   }
   return invalid();
 }

@@ -41,6 +41,7 @@ test("scope maps are explicit, with alternate scopes represented as OR choices",
   assert.deepEqual(TWITCH_ACCOUNT_READ_SCOPES, {
     markers: ["user:read:broadcast", "channel:manage:broadcast"],
     "clip-download": ["channel:manage:clips", "editor:manage:clips"],
+    "clip-download-batch": ["channel:manage:clips", "editor:manage:clips"],
     "blocked-users": ["user:read:blocked_users", "user:manage:blocked_users"]
   });
   assert.deepEqual(TWITCH_ACCOUNT_WRITE_SCOPES, {
@@ -281,4 +282,47 @@ test("iCalendar invalid identities, redirects, malformed bodies, excessive respo
   globalThis.fetch = async () => { calls++; return new Response(Uint8Array.from([0xff])); };
   await assert.rejects(read(), error("INVALID_RESPONSE"));
   assert.equal(calls, bad.length + 2);
+});
+
+test("clip download batch uses repeated IDs, provider filtering, stable order and no URL fetch", async t => {
+  const calls=[];
+  t.after(()=>{globalThis.fetch=originalFetch;});
+  let response=body([
+    {clip_id:"c",landscape_download_url:null,portrait_download_url:"https://production.assets.clips.twitchcdn.net/clip.mp4?sig=temporary"},
+    {clip_id:"a",landscape_download_url:null,portrait_download_url:null,token:"never returned"}
+  ]);
+  globalThis.fetch=async (target,init)=>{
+    const u=new URL(String(target));calls.push(u);
+    assert.equal(u.pathname,"/helix/clips/downloads");assert.equal(u.origin,"https://api.twitch.tv");
+    assert.equal(u.searchParams.get("broadcaster_id"),ctx.broadcasterId);assert.equal(u.searchParams.get("editor_id"),ctx.broadcasterId);
+    assert.equal(init.method,"GET");assert.equal(init.redirect,"manual");
+    assert.deepEqual(u.searchParams.getAll("clip_id"),["a","b","c"]);
+    return response;
+  };
+  const read=()=>readTwitchAccountTools({...ctx,kind:"clip-download-batch",query:"a,b,c"});
+  const result=await read();
+  assert.deepEqual(result.items.map(x=>x.clipId),["a","c"]);assert.equal(result.nextCursor,null);assert.doesNotMatch(JSON.stringify(result),/never returned/);
+  response=body([{clip_id:"a",landscape_download_url:null,portrait_download_url:null},{clip_id:"a",landscape_download_url:null,portrait_download_url:null}]);
+  await assert.rejects(read(),error("INVALID_RESPONSE"));
+  response=body([{clip_id:"foreign",landscape_download_url:null,portrait_download_url:null}]);
+  await assert.rejects(read(),error("INVALID_RESPONSE"));
+  for(const query of ["","a,a","a, b","a,",Array.from({length:11},(_,i)=>"id"+i).join(","),"a&clip_id=b"])
+    await assert.rejects(readTwitchAccountTools({...ctx,kind:"clip-download-batch",query}),error("INVALID_REQUEST"));
+  await assert.rejects(readTwitchAccountTools({...ctx,kind:"clip-download-batch",query:"a,b,c",cursor:"not-allowed"}),error("INVALID_REQUEST"));
+  assert.equal(calls.length,3);
+});
+
+test("marker page sorts across editor groups, rejects duplicates, mixed video and looping cursor",async t=>{
+  const group=(user,videoId,marks)=>({user_id:user,videos:[{video_id:videoId,markers:marks}]});
+  const first={...marker,id:"first",position_seconds:3};
+  const calls=mock(t,body([group("1",video.id,[marker]),group("2",video.id,[first])]),
+    body([group("1",video.id,[marker]),group("2",video.id,[marker])]),
+    body([group("1",video.id,[marker]),group("2","999",[first])]),
+    Response.json({data:[],pagination:{cursor:"same"}}));
+  const read=cursor=>readTwitchAccountTools({...ctx,kind:"markers",cursor});
+  assert.deepEqual((await read()).items.map(x=>x.id),["first",marker.id]);
+  await assert.rejects(read(),error("INVALID_RESPONSE"));
+  await assert.rejects(read(),error("INVALID_RESPONSE"));
+  await assert.rejects(read("same"),error("INVALID_RESPONSE"));
+  assert.equal(calls.length,4);
 });

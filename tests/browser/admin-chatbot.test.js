@@ -144,3 +144,34 @@ test("beginner onboarding, safe migration preview and reusable command templates
  await page.locator("#reload").click();assert.equal(await page.locator("#draft").evaluate(el=>JSON.parse(el.value).commands.length),2);
  assert.deepEqual(calls,["/api/admin/chatbot/status"]);assert.deepEqual(errors,[]);
 });
+
+test("managed moderation diagnostics are manual, provenance-scoped, bounded, and clear stale or untrusted results",async t=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
+ const page=await browser.newPage({viewport:{width:390,height:900}}),calls=[],errors=[];page.on("pageerror",error=>errors.push(error.message));
+ const counts=(allow,dryRun,cancelled,pendingRecent,pendingStale)=>({total:allow+dryRun+cancelled+pendingRecent+pendingStale,allow,dryRun,cancelled,pendingRecent,pendingStale,proposals:{warn:dryRun,delete:0,timeout:0,ban:0}});
+ const makeWindows=()=>({last24h:counts(3,2,1,1,0),last48h:counts(6,4,1,1,1)});
+ let failure=false,result={source:"stored_managed_moderation_sample",code:"ready",runtimeGate:"disabled",complete:true,sampledRows:22,futureRows:0,unclassifiedRows:9,windows:makeWindows(),storedActivation:{activationVersion:4,draftRevision:8,paused:true,policyMode:"dry-run",rules:[{id:"rule-01",kind:"link",selectedLast24h:2,selectedLast48h:4}]},releases:[{activationVersion:4,draftRevision:8,windows:makeWindows()}],omittedReleases:0,sharedSamplingQuota:{lastMinute:{used:4,limit:100,remaining:96},last24h:{used:14,limit:600,remaining:586}},enforcement:{available:false,code:"managed_dry_run_only",missingOperatorScopes:["moderator:manage:warnings","PRIVATE_TOKEN_SHOULD_NOT_RENDER"],automaticBanAvailable:false},untrustedContent:"RAW_CHAT_SHOULD_NOT_RENDER"};
+ const config={prefix:"!",commands:[],timers:[],moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60},viewerRewards:{enabled:false}};
+ const allowed=/^(admin-chatbot(?:-[\w-]+)?\.(?:html|css|js)|admin-integrations\.css|admin-stream-workspace\.css)$/;
+ await page.route("https://creator.test/**",async route=>{
+  const path=new URL(route.request().url()).pathname;
+  if(path.startsWith("/api/admin/chatbot/")){
+   calls.push([path.split("/").at(-1),route.request().method()]);
+   if(path.endsWith("/status"))return route.fulfill({status:200,json:{ok:true,data:{draftRevision:1,draft:config,activeRevision:null,paused:true,connectionAvailable:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[]}}});
+   if(path.endsWith("/managed-moderation-diagnostics"))return route.fulfill({status:failure?503:200,json:result});
+   return route.fulfill({status:404});
+  }
+  const file=path==="/admin/chatbot"?"admin-chatbot.html":path.slice(1);if(!allowed.test(file))return route.fulfill({status:404});
+  return route.fulfill({status:200,body:await readFile(new URL(file,base),"utf8"),contentType:file.endsWith(".js")?"text/javascript":file.endsWith(".css")?"text/css":"text/html"});
+ });
+ await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);await page.locator("#bot-health-tab").click();
+ const panel=page.locator("#managed-moderation-diagnostics"),refresh=panel.getByRole("button",{name:"Központi minta frissítése"}),status=panel.locator("#managed-moderation-diagnostics-status"),results=panel.locator("#managed-moderation-diagnostics-results"),draft=page.locator("#draft"),snapshot=await draft.inputValue();
+ assert.deepEqual(calls,[["status","GET"]]);assert.match(await panel.textContent(),/tényleges Twitch-szankció/);await refresh.click();await page.waitForFunction(()=>document.getElementById("managed-moderation-diagnostics-status").textContent.includes("Helyi próbaminta lekérve"));
+ const text=await results.textContent();assert.match(text,/Üzemeltetői kapu zárva/);assert.match(text,/Éles moderáció: Nem érhető el/);assert.match(text,/Link · rule-01: 2 \/ 4/);assert.match(text,/Kiválasztott legerősebb szabály/);assert.match(text,/Eredetjelölés nélküli \/ saját bot nyugták: 9/);assert.match(text,/maradt: 96/);assert.match(text,/nem Twitch- vagy Cloudflare-kvóta/);assert.match(text,/teljes Twitch-chatforgalomról nem ad információt/);assert.doesNotMatch(text,/PRIVATE_TOKEN|RAW_CHAT/);
+ result={...result,complete:false,sharedSamplingQuota:{...result.sharedSamplingQuota,lastMinute:{used:4,limit:100,remaining:96}}};await refresh.click();await page.waitForFunction(()=>document.getElementById("managed-moderation-diagnostics-status").textContent.includes("Korlátozott helyi próbaminta"));assert.match(await results.textContent(),/maradt: Ismeretlen/);assert.doesNotMatch(await results.textContent(),/maradt: 96/);
+ failure=true;await refresh.click();await page.waitForFunction(()=>document.getElementById("managed-moderation-diagnostics-status").textContent.includes("nem érhető el"));assert.equal(await results.textContent(),"");
+ failure=false;result={...result,code:"disabled",windows:null,storedActivation:null};await refresh.click();await page.waitForFunction(()=>document.getElementById("managed-moderation-diagnostics-status").textContent.includes("nincs engedélyezve"));assert.doesNotMatch(await results.textContent(),/Utolsó 24 óra · közös minta/);
+ result={...result,code:"ready",source:"untrusted"};await refresh.click();await page.waitForFunction(()=>document.getElementById("managed-moderation-diagnostics-status").textContent.includes("nem érhető el"));assert.equal(await results.textContent(),"");
+ assert.equal(await draft.inputValue(),snapshot);assert.deepEqual(calls,[["status","GET"],...Array.from({length:5},()=>["managed-moderation-diagnostics","GET"])]);assert.deepEqual(errors,[]);
+ for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
+});

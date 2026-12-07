@@ -24,7 +24,7 @@ test("production tenant flags are enabled only for existing server-side guards",
 
 test("manual schema migrations stay out of the auto-applied folder and secrets do not enter config", () => {
   const config = JSON.parse(read("../wrangler.jsonc"));
-  assert.deepEqual(Object.keys(config.vars).sort(), ["COMMUNITY_CHAT_INGRESS_READY", "COMMUNITY_GIVEAWAYS_ENABLED", "COMMUNITY_PARTICIPATION_ENABLED", "COMMUNITY_RETENTION_ENABLED", "SITE_MEMBERSHIP_ENFORCEMENT", "SITE_SCOPED_SETTINGS_ENABLED", "TWITCH_AUTOMOD_REVIEW_ENABLED", "TWITCH_EVENTSUB_DELIVERY_READY", "TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY", "TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE", "TWITCH_MANAGED_BOT_ENABLED", "TWITCH_MANAGED_BOT_MAINTENANCE_READY", "TWITCH_MANAGED_BOT_OPERATOR_OAUTH_READY", "TWITCH_MANAGED_BOT_OPERATOR_REDIRECT_URI", "TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL", "TWITCH_MANAGED_BOT_REGISTRATION_READY", "TWITCH_MANAGED_BOT_SCHEMA_READY", "TWITCH_MANAGED_BOT_TIMER_RUNTIME_READY", "TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY", "TWITCH_MANAGED_BOT_USER_ID"]);
+  assert.deepEqual(Object.keys(config.vars).sort(), ["COMMUNITY_CHAT_INGRESS_READY", "COMMUNITY_GIVEAWAYS_ENABLED", "COMMUNITY_PARTICIPATION_ENABLED", "COMMUNITY_RETENTION_ENABLED", "SITE_MEMBERSHIP_ENFORCEMENT", "SITE_SCOPED_SETTINGS_ENABLED", "TWITCH_AUTOMOD_REVIEW_ENABLED", "TWITCH_EVENTSUB_DELIVERY_READY", "TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY", "TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE", "TWITCH_MANAGED_BOT_ENABLED", "TWITCH_MANAGED_BOT_MAINTENANCE_READY", "TWITCH_MANAGED_BOT_OPERATOR_OAUTH_READY", "TWITCH_MANAGED_BOT_OPERATOR_REDIRECT_URI", "TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL", "TWITCH_MANAGED_BOT_REGISTRATION_READY", "TWITCH_MANAGED_BOT_SCHEMA_READY", "TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY", "TWITCH_MANAGED_BOT_TIMER_RUNTIME_READY", "TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY", "TWITCH_MANAGED_BOT_USER_ID"]);
   assert.equal(config.vars.TWITCH_MANAGED_BOT_USER_ID, "1617359715");
   assert.equal(config.vars.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE, "d1");
   assert.equal(config.vars.TWITCH_MANAGED_BOT_OPERATOR_REDIRECT_URI, "https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/integrations/twitch/managed-bot/operator/callback");
@@ -35,7 +35,7 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
   assert.equal(config.vars.TWITCH_MANAGED_BOT_ENABLED, "enabled");
   assert.equal(config.vars.TWITCH_MANAGED_BOT_REGISTRATION_READY, "enabled");
   assert.equal(config.vars.TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY, "enabled");
-  for (const flag of [ "TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY", "TWITCH_MANAGED_BOT_TIMER_RUNTIME_READY"]) assert.equal(config.vars[flag], "enabled", `timer capability release must enable ${flag}`);
+  for (const flag of [ "TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY", "TWITCH_MANAGED_BOT_TIMER_RUNTIME_READY", "TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY"]) assert.equal(config.vars[flag], "enabled", `timer capability release must enable ${flag}`);
   assert.equal(config.vars.TWITCH_EVENTSUB_DELIVERY_READY, "enabled");
   for (const file of ["0026_site_memberships.sql", "0027_site_scoped_settings.sql"]) {
     const text = read("../scripts/pending/" + file);
@@ -45,11 +45,15 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
   const manual = JSON.parse(read("../scripts/d1/manual-migrations.json"));
   const latestManualMigration = manual.at(-1)?.name.match(/^(\d{4})_/)?.[1];
   assert.ok(latestManualMigration, "the exact-hash manual migration ledger has a latest numbered migration");
-  assert.equal(latestManualMigration, "0061");
+  assert.equal(latestManualMigration, "0064");
   const recoverName = "0061_twitch_managed_registration_paired_recovery.sql";
   const recoverPath = "scripts/pending/" + recoverName;
-  assert.deepEqual(manual.at(-1), { name: recoverName, path: recoverPath, sha256: createHash("sha256").update(read("../" + recoverPath)).digest("hex") });
+  assert.deepEqual(manual.find(e=>e.name===recoverName), { name: recoverName, path: recoverPath, sha256: createHash("sha256").update(read("../" + recoverPath)).digest("hex") });
   assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(recoverName), false);
+  const activityName = "0064_twitch_managed_chatbot_timer_activity_v2.sql";
+  const activityPath = "scripts/pending/"+activityName;
+  assert.deepEqual(manual.at(-1), {name:activityName,path:activityPath,sha256:createHash("sha256").update(read("../"+activityPath)).digest("hex")});
+  assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(activityName), false);
   assert.equal(JSON.parse(read("../scripts/d1/review-only-candidates.json")).some(entry=>entry.name===recoverName), false);
   assert.match(migrationGate, /Production received manual migrations 0025-0036 and 0042 through reviewed, hash-pinned releases/);
   const uploadName = "0033_forms_submission_uploads.sql";

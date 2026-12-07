@@ -124,7 +124,19 @@ for(const entry of appliedManagedMigrations){
   throw new Error("Managed bot applied manual migration path/hash or release isolation mismatch");
  }
 }
-if(candidateManifest.length!==0)throw new Error("Unexpected unreviewed migration candidate");
+// 0064 is additive and manually verified before enabling its Worker gate.
+const timerActivityMigration = {
+  "name": "0064_twitch_managed_chatbot_timer_activity_v2.sql",
+  "path": "scripts/pending/0064_twitch_managed_chatbot_timer_activity_v2.sql",
+  "sha256": "3c96a8a6bd6c1017aef0e720d9335e08aa3f43b78be01e5a0ae36108940a4652"
+};
+const activityApplied=manualManifest.some(e=>e.name===timerActivityMigration.name);
+const activityConfig=JSON.parse(readFileSync(resolve(root,"wrangler.jsonc"),"utf8"));
+if(createHash("sha256").update(readFileSync(resolve(root,timerActivityMigration.path))).digest("hex")!==timerActivityMigration.sha256||migrations.includes(timerActivityMigration.name))throw new Error("0064 exact hash or migration isolation mismatch");
+if(activityApplied){
+ expectedNames.push(timerActivityMigration.name);expectedPaths.set(timerActivityMigration.name,timerActivityMigration.path);
+ if(candidateManifest.length!==0||JSON.stringify(manualManifest.find(e=>e.name===timerActivityMigration.name))!==JSON.stringify(timerActivityMigration))throw new Error("0064 manual ledger mismatch");
+}else if(JSON.stringify(candidateManifest)!==JSON.stringify([timerActivityMigration])||activityConfig.vars?.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY==="enabled")throw new Error("0064 must remain review-only and runtime-gated until verified manual apply");
 if(
     createHash("sha256").update(readFileSync(resolve(root,eventsubPath))).digest("hex")!==eventsubSha256||
     createHash("sha256").update(readFileSync(resolve(root,componentRegistryPath))).digest("hex")!==componentRegistrySha256||
@@ -154,7 +166,7 @@ for (const entry of manualManifest) {
 }
 const retention = readFileSync(resolve(root,"scripts/pending/media_retention_requests.sql"),"utf8");
 
-if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|005[0-9])[_-]/.test(name))) {
+if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|005[0-9]|006[0-4])[_-]/.test(name))) {
   console.error("BLOCK: manually reviewed migrations 0025-0036 and 0042 must never auto-replay from deploy:safe.");
   process.exit(1);
 }

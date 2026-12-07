@@ -37,7 +37,7 @@ test("bulk selection is scoped to visible filtered commands, confirms changes, a
 });
 test("tags and group search are editable; keyboard selection and quick test use real supported sample inputs",async t=>{
  const {page,calls,errors}=await launch(t);const parse=async()=>JSON.parse(await page.locator("#draft").inputValue());
- const one=page.locator('[data-command-id="one"]'),extras=one.locator(".command-extras");await extras.locator("summary").click();const tags=extras.getByLabel("Címkék (vesszővel, legfeljebb 8)");
+ const one=page.locator('[data-command-id="one"]'),extras=one.locator(".command-extras");await extras.locator(":scope > summary").click();const tags=extras.getByLabel("Címkék (vesszővel, legfeljebb 8)");
  await tags.fill("Kezdők, KEZDŐK");await tags.blur();assert.deepEqual((await parse()).commands[0].tags,initial[0].tags);
  await tags.fill("Új, Információ");await tags.blur();assert.deepEqual((await parse()).commands[0].tags,["Új","Információ"]);assert.match(await one.locator(".command-library-chips").textContent(),/Információ/);
  await page.locator("#command-search").fill("információ");assert.match(await page.locator("#command-search-count").textContent(),/1 \/ 4/);

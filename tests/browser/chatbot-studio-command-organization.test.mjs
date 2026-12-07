@@ -9,7 +9,7 @@ const initial=[
  {id:"three",trigger:"szabaly",template:"Tisztelet.",category:"Közösség",tags:["Szabály","a","b","c","d","e","f","g"],enabled:true},
  {id:"four",trigger:"info",template:"{{args[9]}}",enabled:false}
 ];
-async function launch(t,{commands=initial,timers=[]}={}){
+async function launch(t,{commands=initial,timers=[],flows=[]}={}){
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
  const page=await browser.newPage({viewport:{width:390,height:900}}),calls=[],errors=[],dialogs=[];page.on("pageerror",error=>errors.push(error.message));let approve=false;page.on("dialog",d=>{dialogs.push(d.message());approve?d.accept():d.dismiss();});
  const allowed=/^(admin-chatbot(?:-[\w-]+)?\.(?:html|css|js)|admin-integrations\.css|admin-stream-workspace\.css)$/;
@@ -17,7 +17,7 @@ async function launch(t,{commands=initial,timers=[]}={}){
   const path=new URL(route.request().url()).pathname;
   if(path.startsWith("/api/admin/chatbot/")){
    calls.push(path.split("/").at(-1));
-   if(path.endsWith("/status"))return route.fulfill({status:200,json:{ok:true,data:{draftRevision:1,draft:{prefix:"?",commands,timers,moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}},activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,inboxConfigured:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[]}}});
+   if(path.endsWith("/status"))return route.fulfill({status:200,json:{ok:true,data:{draftRevision:1,draft:{prefix:"?",commands,timers,moderation:{mode:"dry-run",allowUserIds:[],rules:[]},flows,loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60}},activeRevision:null,paused:true,broadcaster:null,bot:null,subscription:null,connectionAvailable:false,inboxConfigured:false,activationAvailable:false,overlay:null,metrics:[],timerStates:[]}}});
    return route.fulfill({status:500,json:{ok:false,error:"unexpected"}});
   }
   const file=path==="/admin/chatbot"?"admin-chatbot.html":path.slice(1);
@@ -120,4 +120,43 @@ test("bulk reply mode never silently converts an action-only command",async t=>{
  assert.match(await status.textContent(),/special: nincs szöveges válasz/);assert.equal(await draft.inputValue(),before);assert.ok(await apply.isDisabled());
  await page.locator("#command-policy-replyMode").selectOption("");await page.locator("#command-policy-globalCooldownSeconds").fill("30");await preview.click();await apply.click();
  const result=JSON.parse(await draft.inputValue());assert.deepEqual(result.commands.at(-1),{...action,globalCooldownSeconds:30});assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});
+
+const linkedTimer={id:"linked-timer",revision:1,enabled:false,timezone:"Europe/Budapest",schedule:{kind:"interval",anchorAt:1893456000000,intervalSeconds:600},startAt:null,endAt:null,livePolicy:"always",channelId:null,gameIds:[],quietHours:null,activity:null,cooldownSeconds:60,maxLatenessSeconds:180,priority:0,rotation:{mode:"sequential",items:[{id:"timer-line",kind:"command",value:"one",weight:1}]}};
+const linkedFlow=(id,kind,reference)=>({schemaVersion:1,id,enabled:false,trigger:{kind,reference},entry:"node",nodes:[{id:"node",kind:"action",action:{kind:"chat.send",text:"Teszt"}}],edges:[]});
+test("structured command role predicates preserve all groups, preview exact sample semantics, and reject contradictions and stale role edits",async t=>{
+ const commands=[{...initial[0],roles:{anyOf:["moderator","subscriber"],allOf:["viewer"],noneOf:["vip"],ownerBypass:false}},...initial.slice(1)];
+ const {page,calls,errors}=await launch(t,{commands,timers:[linkedTimer]}),draft=page.locator("#draft"),snapshot=await draft.inputValue(),parse=async()=>JSON.parse(await draft.inputValue());
+ const card=page.locator('[data-command-id="one"]'),editor=card.locator(".command-roles"),preview=editor.locator(".command-role-preview"),apply=editor.locator(".command-role-apply");
+ await card.locator(".command-extras > summary").click();await editor.locator("summary").click();
+ const byRole=(label)=>editor.getByRole("checkbox",{name:label,exact:true});
+ assert.ok(await byRole("Legalább egy (VAGY): Moderátor").isChecked());assert.ok(await byRole("Mind szükséges (ÉS): Néző").isChecked());assert.ok(await byRole("Egyik sem lehet (kizárás): VIP").isChecked());
+ assert.match(await preview.textContent(),/Néző · Nem felel meg/);assert.match(await preview.textContent(),/Moderátor · Megfelel/);assert.match(await preview.textContent(),/Csatornatulajdonos · Nem felel meg/);assert.match(await preview.textContent(),/hivatkozott időzítő/);assert.ok(await apply.isDisabled());
+ await byRole("Mind szükséges (ÉS): VIP").check();assert.ok(await apply.isDisabled());assert.match(await preview.textContent(),/egyszerre kötelező és kizárt/);assert.equal(await draft.inputValue(),snapshot);
+ await byRole("Mind szükséges (ÉS): VIP").uncheck();await byRole("Legalább egy (VAGY): Moderátor").uncheck();await byRole("Egyik sem lehet (kizárás): Feliratkozó").check();assert.ok(await apply.isDisabled());assert.match(await preview.textContent(),/Minden választható szerepkör/);
+ await editor.getByRole("button",{name:"Beállítás visszaállítása"}).click();assert.ok(await apply.isDisabled());
+ await byRole("Legalább egy (VAGY): Moderátor").uncheck();await byRole("Mind szükséges (ÉS): Feliratkozó").check();await editor.getByRole("checkbox",{name:"A csatornatulajdonos felülírhatja ezeket a szerepkörfeltételeket"}).check();
+ assert.equal(await draft.inputValue(),snapshot);assert.match(await preview.textContent(),/Csatornatulajdonos · Megfelel/);assert.ok(await apply.isEnabled());
+ await apply.click();let d=await parse();assert.deepEqual(d.commands[0].roles,{anyOf:["subscriber"],allOf:["viewer","subscriber"],noneOf:["vip"],ownerBypass:true});assert.deepEqual(d.commands.slice(1),commands.slice(1));assert.deepEqual(d.timers,[linkedTimer]);assert.match(await page.locator("#draft-indicator").textContent(),/Nincs mentve/);assert.ok(await apply.isDisabled());
+ await byRole("Egyik sem lehet (kizárás): Néző").check();assert.ok(await apply.isDisabled());await byRole("Mind szükséges (ÉS): Néző").uncheck();assert.ok(await apply.isEnabled());assert.match(await preview.textContent(),/minden chatelőt kizár/);
+ await draft.evaluate(el=>{const d=JSON.parse(el.value);d.commands[0].roles.ownerBypass=false;el.value=JSON.stringify(d,null,2);});
+ const stale=await draft.inputValue();await apply.click();assert.equal(await draft.inputValue(),stale);assert.match(await editor.locator(".command-role-status").textContent(),/megváltoztak/);
+ for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
+ assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
+});
+test("command and timer reference safeguards block disabled references and navigate exact consumers, with explicit confirmation and stale-ID safety",async t=>{
+ const flows=[linkedFlow("command-flow","chat.command","one"),linkedFlow("timer-flow","timer","linked-timer")];
+ const {page,calls,errors,confirm,dismiss,dialogs}=await launch(t,{timers:[linkedTimer],flows}),draft=page.locator("#draft"),snapshot=await draft.inputValue(),parse=async()=>JSON.parse(await draft.inputValue());
+ const cmd=page.locator('[data-command-id="one"]');
+ await cmd.getByRole("button",{name:"Törlés",exact:true}).click();assert.equal(await draft.inputValue(),snapshot);assert.match(await page.locator("#status").textContent(),/2 kapcsolódó elem/);assert.deepEqual(dialogs,[]);
+ await cmd.locator(".command-references summary").click();assert.match(await cmd.locator(".command-references").textContent(),/Kikapcsolt a piszkozatban/);
+ await cmd.getByRole("button",{name:"Megnyitás: Időzítő · linked-timer"}).click();const timer=page.locator('[data-timer-id="linked-timer"]');assert.ok(await timer.evaluate(el=>el.open));assert.ok(await timer.isVisible());
+ await timer.getByRole("button",{name:"Időzítő törlése piszkozatból"}).click();assert.equal(await draft.inputValue(),snapshot);assert.match(await page.locator("#status").textContent(),/1 kapcsolódó elem/);assert.deepEqual(dialogs,[]);
+ await timer.locator(".timer-references summary").click();await timer.getByRole("button",{name:"Megnyitás: Automatizáció · timer-flow"}).click();assert.equal(await page.locator("#cb-flow-picker").inputValue(),"1");
+ await page.locator("#bot-commands-tab").click();await cmd.getByRole("button",{name:"Megnyitás: Automatizáció · command-flow"}).click();assert.equal(await page.locator("#cb-flow-picker").inputValue(),"0");
+ await page.locator("#bot-commands-tab").click();const unreferenced=page.locator('[data-command-id="two"]');
+ await unreferenced.getByRole("button",{name:"Törlés",exact:true}).click();assert.equal(await draft.inputValue(),snapshot);assert.match(dialogs[0],/mentett és aktív kiadás nem változik/);
+ confirm();await draft.evaluate(el=>{const d=JSON.parse(el.value);d.commands.reverse();el.value=JSON.stringify(d,null,2);});
+ await unreferenced.getByRole("button",{name:"Törlés",exact:true}).click();assert.deepEqual((await parse()).commands.map(c=>c.id),["four","three","one"]);assert.deepEqual((await parse()).timers,[linkedTimer]);assert.deepEqual((await parse()).flows,flows);
+ dismiss();assert.equal(dialogs.length,2);assert.deepEqual(calls,["status"]);assert.deepEqual(errors,[]);
 });

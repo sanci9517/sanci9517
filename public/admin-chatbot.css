@@ -149,3 +149,17 @@
 .command-policy-result li p{margin:4px 0 8px}
 .command-policy-result ul{padding-inline-start:24px}
 @media(max-width:640px){.command-bulk-policy button{width:100%;white-space:normal}}
+
+/* Structured role predicates and exact draft-reference navigation. */
+.command-roles,.command-references,.timer-references{grid-column:1/-1;border:1px solid #625488;border-radius:10px;padding:12px;min-width:0;background:#14121f}
+.command-roles summary,.command-references summary,.timer-references summary{font-weight:650;cursor:pointer;min-height:44px}
+.command-role-groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:8px}
+.command-role-groups fieldset{margin:0;padding:8px}
+.command-role-groups label.bot-check,.command-roles>label.bot-check{min-height:44px; margin:4px 0}
+.command-role-groups input[type=checkbox],.command-roles>label input[type=checkbox]{flex-shrink:0}
+.command-role-preview ul,.chatbot-reference-body ul{list-style:none;padding:0;display:grid;gap:6px;margin:10px 0}
+.command-role-preview li{padding:7px;border:1px solid #433a5c;border-radius:8px;overflow-wrap:anywhere}
+.chatbot-reference-body li{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.chatbot-reference-body button,.command-roles button{min-height:44px;white-space:normal}
+.chatbot-reference-body small{color:#ccc2e8}
+@media(max-width:640px){.chatbot-reference-body li button,.command-roles .bot-actions button{width:100%;flex-basis:100%}}

@@ -9,8 +9,8 @@ import {compileDraft,emptyDraft} from "../src/core/chatbot-workspace.ts";
 import {runDueManagedChatbotTimers} from "../src/core/twitch-managed-bot-timer-runtime.ts";
 import {readCurrentManagedRegistration} from "../src/core/twitch-managed-bot-registration-store.ts";
 import {recoverManagedBotRegistration} from "../src/core/twitch-managed-bot-registration-service.ts";
-import {activateManagedCommands} from "../src/core/twitch-managed-bot-command-activation.ts";
-import {activateManagedTimers} from "../src/core/twitch-managed-bot-timer-store.ts";
+import {activateManagedCommands,readManagedCommandActivation} from "../src/core/twitch-managed-bot-command-activation.ts";
+import {activateManagedTimers,recordManagedTimerActivity} from "../src/core/twitch-managed-bot-timer-store.ts";
 import {creatorLiveReader,createCreatorLiveReader} from "../src/core/creator-live.ts";
 
 const migration=n=>readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8");
@@ -24,7 +24,7 @@ const tenant={client_id:"client",user_id:"100",login:"creator",scopes:["channel:
 const subscription={id:"sub-1",status:"enabled",type:"channel.chat.message",version:"1",condition:{broadcaster_user_id:"100",user_id:"200"},transport:{method:"webhook",callback}};
 let seedCounter=0;
 const mkTimer=(overrides={})=>({id:"welcome",revision:1,enabled:true,timezone:"UTC",schedule:{kind:"interval",anchorAt:now,intervalSeconds:60},rotation:{mode:"sequential",items:[{id:"a",kind:"text",value:"Szia!"},{id:"b",kind:"text",value:"Hello!"}]},...overrides});
-async function setup(t,{active=true,timers=[mkTimer()],commands=[]}={}){
+async function setup(t,{active=true,timers=[mkTimer()],commands=[],activity=false}={}){
   const sqlite=new DatabaseSync(":memory:");sqlite.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);INSERT INTO sites VALUES('site-default','Creator','active'),('site-other','Other','active');
     CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
@@ -38,7 +38,7 @@ async function setup(t,{active=true,timers=[mkTimer()],commands=[]}={}){
   const reads=[],writes=[];
   const DB={prepare(sql){
     const stmt=sqlite.prepare(sql),query=args=>({first:async()=>{reads.push(sql);return stmt.get(...args)??null;},all:async()=>{reads.push(sql);return {success:true,results:stmt.all(...args)};},runSync:()=>{writes.push(sql);return {success:true,meta:{changes:Number(stmt.run(...args).changes)}};},run:async()=>{writes.push(sql);return {success:true,meta:{changes:Number(stmt.run(...args).changes)}};}});
-    return {...query([]),bind:(...args)=>query(args)};
+    return {...query([]),bind:(...args)=>{assert.ok(args.length<=100,"D1 bound parameter limit: "+args.length);return query(args);}};
   },async batch(stmts){sqlite.exec("BEGIN IMMEDIATE");try{const result=stmts.map(stmt=>stmt.runSync());sqlite.exec("COMMIT");return result;}catch(e){sqlite.exec("ROLLBACK");throw e;}}};
   const env={DB,TWITCH_CLIENT_ID:"client",TWITCH_CLIENT_SECRET:"runtime_secret_"+(++seedCounter),TWITCH_TOKEN_ENCRYPTION_KEY:"tenant_encryption_key",TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY:"operator_separate_encryption_key_1234",TWITCH_MANAGED_BOT_ENABLED:"enabled",TWITCH_MANAGED_BOT_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:"d1",TWITCH_MANAGED_BOT_REGISTRATION_READY:"enabled",TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL:callback,TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET:root,TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY:"enabled",TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_TIMER_RUNTIME_READY:"enabled",TWITCH_MANAGED_BOT_USER_ID:"200"};
   const ciphertext=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,"tenant_access");
@@ -49,6 +49,7 @@ async function setup(t,{active=true,timers=[mkTimer()],commands=[]}={}){
   sqlite.prepare("INSERT INTO site_domains VALUES(?,?,?,?)").run("other.test","site-other","verified",new Date(baseTime).toISOString());
   env.SITE_HOST_BINDINGS=JSON.stringify({"example.test":"site-default","other.test":"site-other"});
   for(const sql of migrations)sqlite.exec(sql);
+  if(activity){sqlite.exec(migration("0064_twitch_managed_chatbot_timer_activity_v2"));env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY="enabled";}
   const initial=await prepareInitialManagedBotGrant(env,"operator_access","operator_refresh",async()=>Response.json(operator),baseTime);
   assert.equal(initial.code,"prepared");const r=initial.row;
   sqlite.prepare("INSERT INTO twitch_managed_bot_operator_grant VALUES(1,?,?,?,?,?,?,?,?,?,?)").run(r.generation,r.revision,r.status,r.clientId,r.botUserId,r.verifiedAt,r.expiresAt,r.nextValidationDueAt,r.ciphertext,r.iv);
@@ -307,4 +308,38 @@ test("managed scheduled timer keeps activation and rotation through verified ope
  assert.equal(receipts(sqlite).length,2);assert.equal((await run(env,when+100)).sent,0);
  assert.ok(calls.some(c=>c.kind==="validate"&&c.token==="OAuth operator_access_rotated"));
  noPrivateRows(sqlite);
+});
+
+
+test("managed activity timer blocks provider reads until durable message and contributor thresholds pass",async t=>{
+ const {env,sqlite}=await setup(t,{activity:true,timers:[mkTimer({activity:{windowSeconds:60,minMessages:2,minContributors:2}})]});
+ const calls=stub(t),a=await readManagedCommandActivation(env.DB,SITE,now);
+ // The first timer occurrence is at `now`, and the active revision was
+ // activated one second before. Only its own fresh source events count.
+ const record=async(id,userId,when)=>recordManagedTimerActivity(env,a,{verified:true,siteId:SITE,platform:"twitch",channelId:"100",sourceChannelId:null,userId,messageId:"msg-"+id,occurredAtMs:when,text:"discarded chat",displayName:"discarded user",badges:[]},"delivery-"+id,when);
+ assert.equal(await record("one","300",now-500),true);
+ assert.equal((await run(env)).sent,0);assert.deepEqual(calls,[]);
+ assert.equal(receipts(sqlite)[0].reason,"insufficient-messages");
+ const at=now+60000;
+ assert.equal(await record("two","300",at-500),true);assert.equal(await record("three","301",at-450),true);
+ const summary=await run(env,at);assert.equal(summary.sent,1,JSON.stringify(summary));
+ assert.equal(sendCount(calls),1);assert.deepEqual(messages(calls),["Szia!"]);assert.equal(receipts(sqlite)[1].state,"sent");
+ assert.equal((await run(env,at)).sent,0);assert.equal(sendCount(calls),1);
+});
+
+test("activity evidence removed before final SQL prevents all provider chat writes",async t=>{
+ const {env,sqlite}=await setup(t,{activity:true,timers:[mkTimer({activity:{windowSeconds:60,minMessages:1,minContributors:1}})]});
+ const a=await readManagedCommandActivation(env.DB,SITE,now);
+ assert.equal(await recordManagedTimerActivity(env,a,{verified:true,siteId:SITE,platform:"twitch",channelId:"100",sourceChannelId:null,userId:"302",messageId:"message-one",occurredAtMs:now-500,text:"discarded",displayName:"discarded",badges:[]},"delivery-one",now-500),true);
+ const calls=stub(t,{onRead:()=>{sqlite.exec("DELETE FROM twitch_managed_chatbot_timer_activity_v2");return Response.json({data:[subscription]});}});
+ assert.equal((await run(env)).sent,0);assert.equal(sendCount(calls),0);assert.equal(receipts(sqlite)[0].state,"cancelled");
+});
+
+
+test("managed activity and live category policy combine within D1 parameter bound",async t=>{
+ const {env,sqlite}=await setup(t,{activity:true,timers:[mkTimer({livePolicy:"live-only",gameIds:["123"],activity:{windowSeconds:60,minMessages:1,minContributors:1},rotation:{mode:"sequential",items:[{id:"a",kind:"text",value:"{{stream.game}}"}]}})]});
+ const a=await readManagedCommandActivation(env.DB,SITE,now);
+ assert.equal(await recordManagedTimerActivity(env,a,{verified:true,siteId:SITE,platform:"twitch",channelId:"100",sourceChannelId:null,userId:"302",messageId:"message-one",occurredAtMs:now-500,text:"discarded",displayName:"discarded",badges:[]},"delivery-one",now-500),true);
+ const live=timerStreamReader(t,sqlite),calls=stub(t);
+ const result=await run(env);assert.equal(result.sent,1,JSON.stringify(result));assert.deepEqual(messages(calls),["Fortnite"]);assert.equal(live.length,2);
 });

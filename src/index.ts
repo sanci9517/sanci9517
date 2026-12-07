@@ -1,4 +1,4 @@
-import { purgeManagedTimerReceipts } from "./core/twitch-managed-bot-timer-store";
+import { purgeManagedTimerReceipts, purgeManagedTimerActivity } from "./core/twitch-managed-bot-timer-store";
 import { runDueManagedChatbotTimers } from "./core/twitch-managed-bot-timer-runtime";
 import { managedTimerFeatureReady } from "./core/twitch-managed-bot-timer-capability";
 import { purgeManagedCommandReceipts } from "./core/twitch-managed-bot-command-activation";
@@ -6,6 +6,7 @@ import { runScheduledManagedOperatorMaintenance } from "./core/twitch-managed-bo
 import { adminChatbotHistoryRoute } from "./routes/admin/chatbot-history";
 import { managedBotCommandRuntimeRoute, MANAGED_COMMAND_RUNTIME_ADMIN_PATH } from "./routes/admin/managed-bot-command-runtime";
 import { managedBotCommandDiagnosticsRoute, MANAGED_COMMAND_DIAGNOSTICS_ADMIN_PATH } from "./routes/admin/managed-bot-command-diagnostics";
+import { managedBotModerationDiagnosticsRoute, MANAGED_MODERATION_DIAGNOSTICS_ADMIN_PATH } from "./routes/admin/managed-bot-moderation-diagnostics";
 import { managedBotTimerRuntimeRoute, MANAGED_TIMER_RUNTIME_ADMIN_PATH } from "./routes/admin/managed-bot-timer-runtime";
 import { managedBotRegistrationRoute, MANAGED_REGISTRATION_ADMIN_PATH } from "./routes/admin/managed-bot-registration";
 import { managedBotModeratorRoute, MANAGED_MODERATOR_ADMIN_PATH } from "./routes/admin/managed-bot-moderator";
@@ -84,7 +85,7 @@ export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     if(_controller.cron==="* * * * *"){if(managedTimerFeatureReady(env))ctx.waitUntil(runDueManagedChatbotTimers(env,getCanonicalSiteContext().siteId).catch(()=>console.error("Managed timer runner unavailable")));ctx.waitUntil((async()=>{const recovered=await maintainChatbotInbox(env,getCanonicalSiteContext().siteId,chatbotInboxProcessor(env)).catch(()=>false);if(!recovered)await runDueChatbotTimers(env);})().catch(()=>console.error("Chatbot minute runner unavailable")));if(Math.floor(_controller.scheduledTime/60000)%5===0){ctx.waitUntil(purgeChatbotModerationData(env).catch(()=>console.error("Chatbot moderation retention unavailable")));if(env.TWITCH_MANAGED_BOT_MAINTENANCE_READY==="enabled"&&env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled"&&env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE==="d1")ctx.waitUntil(runScheduledManagedOperatorMaintenance(env,_controller.scheduledTime).then(code=>{if(["storage_uncertain","storage_unavailable","provider_uncertain","reauthorization_required","operator_recovery_required"].includes(code))console.warn("Managed operator maintenance requires attention:",code);}).catch(()=>console.error("Managed operator maintenance unavailable")));}return;}
     if(_controller.cron==="*/2 * * * *"){ctx.waitUntil(runDueChatbotFlows(env).catch(()=>console.error("Chatbot flow runner unavailable")));return;}
-    if(_controller.cron==="*/30 * * * *"){if(env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY==="enabled")ctx.waitUntil(purgeManagedTimerReceipts(env.DB,getCanonicalSiteContext().siteId,_controller.scheduledTime));ctx.waitUntil(validateDueTwitchBotConnections(env).catch(()=>console.error("Chatbot token maintenance unavailable")));ctx.waitUntil(validateDueTwitchChannelConnections(env,_controller.scheduledTime).then(result=>{if(result.failed||result.remaining)console.warn("Twitch channel maintenance needs attention",result.failed,result.remaining);}).catch(()=>console.error("Twitch channel maintenance unavailable")));if(env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled")ctx.waitUntil(purgeManagedCommandReceipts(env.DB,getCanonicalSiteContext().siteId,_controller.scheduledTime));return;}
+    if(_controller.cron==="*/30 * * * *"){if(env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY==="enabled")ctx.waitUntil(purgeManagedTimerReceipts(env.DB,getCanonicalSiteContext().siteId,_controller.scheduledTime));if(env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY==="enabled")ctx.waitUntil(purgeManagedTimerActivity(env.DB,getCanonicalSiteContext().siteId,_controller.scheduledTime).catch(()=>console.error("Managed timer activity retention unavailable")));ctx.waitUntil(validateDueTwitchBotConnections(env).catch(()=>console.error("Chatbot token maintenance unavailable")));ctx.waitUntil(validateDueTwitchChannelConnections(env,_controller.scheduledTime).then(result=>{if(result.failed||result.remaining)console.warn("Twitch channel maintenance needs attention",result.failed,result.remaining);}).catch(()=>console.error("Twitch channel maintenance unavailable")));if(env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled")ctx.waitUntil(purgeManagedCommandReceipts(env.DB,getCanonicalSiteContext().siteId,_controller.scheduledTime));return;}
     if(_controller.cron==="19 3 * * *"){
     ctx.waitUntil(purgeExpiredChatbotFlowRuns(env.DB).catch(()=>console.error("Chatbot flow retention unavailable")));
     ctx.waitUntil(purgeChatbotTimerData(env).catch(()=>console.error("Chatbot timer retention unavailable")));
@@ -153,6 +154,7 @@ export default {
     if(pathname==="/api/admin/chatbot/config-diff"||pathname==="/api/admin/chatbot/restore-active")return adminChatbotHistoryRoute(request,env,siteId,pathname.slice("/api/admin/chatbot/".length));
     if(pathname===MANAGED_COMMAND_RUNTIME_ADMIN_PATH)return managedBotCommandRuntimeRoute(request,env,siteId);
     if(pathname===MANAGED_COMMAND_DIAGNOSTICS_ADMIN_PATH)return managedBotCommandDiagnosticsRoute(request,env,siteId);
+    if(pathname===MANAGED_MODERATION_DIAGNOSTICS_ADMIN_PATH)return managedBotModerationDiagnosticsRoute(request,env,siteId);
     if(pathname===MANAGED_TIMER_RUNTIME_ADMIN_PATH)return managedBotTimerRuntimeRoute(request,env,siteId);
     if(pathname===MANAGED_REGISTRATION_ADMIN_PATH)return managedBotRegistrationRoute(request,env,siteId);
     if(pathname===MANAGED_MODERATOR_ADMIN_PATH)return managedBotModeratorRoute(request,env,siteId);

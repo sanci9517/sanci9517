@@ -5,6 +5,7 @@ import { projectTwitchEventSubNotification, verifyTwitchEventSubMessage } from "
 import { twitchEventSubWebhookRoute } from "../src/routes/integrations/twitch-eventsub-webhook.ts";
 import worker from "../src/index.ts";
 
+const CALLBACK = "https://creator.test/api/integrations/twitch/eventsub/webhook";
 const SECRET = "0123456789abcdef0123456789abcdef";
 const BROADCASTER = "123456789";
 const NOW = Date.parse("2026-12-05T20:00:00.000Z");
@@ -16,7 +17,7 @@ async function signedRequest(type, body, options = {}) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const signed = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(id + timestamp + raw));
   const signature = "sha256=" + Array.from(new Uint8Array(signed), byte => byte.toString(16).padStart(2, "0")).join("");
-  return new Request("https://creator.test/api/integrations/twitch/eventsub/webhook", {
+  return new Request(options.callback ?? CALLBACK, {
     method: "POST", headers: {
       "Twitch-Eventsub-Message-Id": id, "Twitch-Eventsub-Message-Timestamp": timestamp,
       "Twitch-Eventsub-Message-Signature": options.signature ?? signature,
@@ -29,7 +30,7 @@ async function signedRequest(type, body, options = {}) {
 
 function delivery(type = "stream.online", overrides = {}) {
   const version = type === "channel.update" ? "2" : "1";
-  return { subscription: { id: "sub-1", status: "enabled", type, version, condition: { broadcaster_user_id: BROADCASTER }, transport: { method: "webhook" } },
+  return { subscription: { id: "sub-1", status: "enabled", type, version, condition: { broadcaster_user_id: BROADCASTER }, transport: { method: "webhook", callback: "https://creator.test/api/integrations/twitch/eventsub/webhook" } },
     event: { broadcaster_user_id: BROADCASTER, broadcaster_user_login: "sanci9517", broadcaster_user_name: "Sanci9517", id: "stream-id", type: "live", started_at: "2026-12-05T19:59:00Z", ...overrides } };
 }
 
@@ -56,22 +57,22 @@ test("EventSub HMAC accepts a fresh Twitch-shaped request and rejects forged or 
 
 test("callback challenge returns exact raw text only for the connected broadcaster", async () => {
   const challenge = "challenge-raw/Case+value=";
-  const body = { subscription: { type: "stream.online", version: "1", condition: { broadcaster_user_id: BROADCASTER } }, challenge };
+  const body = { subscription: { ...delivery().subscription, status: "webhook_callback_verification_pending" }, challenge };
   const request = await signedRequest("webhook_callback_verification", body);
-  const response = await twitchEventSubWebhookRoute(request, { TWITCH_EVENTSUB_SECRET: SECRET, TWITCH_EVENTSUB_DELIVERY_READY: "enabled", DB: { prepare() { return { bind() { return this; }, async first() { return { broadcaster_id: BROADCASTER }; } }; } } }, "site-default", NOW);
+  const response = await twitchEventSubWebhookRoute(request, { TWITCH_EVENTSUB_SECRET: SECRET, TWITCH_EVENTSUB_DELIVERY_READY: "enabled", DB: { prepare() { return { bind() { return this; }, async first() { return { id: "connection-1", broadcaster_id: BROADCASTER }; } }; } } }, "site-default", NOW);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("content-type"), "text/plain; charset=utf-8");
   assert.equal(response.headers.get("content-length"), String(new TextEncoder().encode(challenge).length));
   assert.equal(await response.text(), challenge);
-  const wrongBody = { subscription: { type: "stream.online", version: "1", condition: { broadcaster_user_id: "999999" } }, challenge };
-  const rejected = await twitchEventSubWebhookRoute(await signedRequest("webhook_callback_verification", wrongBody), { TWITCH_EVENTSUB_SECRET: SECRET, TWITCH_EVENTSUB_DELIVERY_READY: "enabled", DB: { prepare() { return { bind() { return this; }, async first() { return { broadcaster_id: BROADCASTER }; } }; } } }, "site-default", NOW);
+  const wrongBody = { subscription: { ...body.subscription, condition: { broadcaster_user_id: "999999" } }, challenge };
+  const rejected = await twitchEventSubWebhookRoute(await signedRequest("webhook_callback_verification", wrongBody), { TWITCH_EVENTSUB_SECRET: SECRET, TWITCH_EVENTSUB_DELIVERY_READY: "enabled", DB: { prepare() { return { bind() { return this; }, async first() { return { id: "connection-1", broadcaster_id: BROADCASTER }; } }; } } }, "site-default", NOW);
   assert.equal(rejected.status, 403);
 });
 
 test("notification is narrowly projected, broadcaster-bound and stored idempotently", async t => {
   const db = new DatabaseSync(":memory:"); t.after(() => db.close());
-  db.exec(`CREATE TABLE site_twitch_connections(site_id TEXT,status TEXT,broadcaster_id TEXT);
-    INSERT INTO site_twitch_connections VALUES ('site-default','connected','${BROADCASTER}');
+  db.exec(`CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,status TEXT,broadcaster_id TEXT);
+    INSERT INTO site_twitch_connections VALUES ('connection-1','site-default','connected','${BROADCASTER}');
     CREATE TABLE twitch_eventsub_events(site_id TEXT,message_id TEXT,event_type TEXT,broadcaster_id TEXT,occurred_at TEXT,received_at TEXT,expires_at INTEGER,event_json TEXT,PRIMARY KEY(site_id,message_id));`);
   const env = { TWITCH_EVENTSUB_SECRET: SECRET, TWITCH_EVENTSUB_DELIVERY_READY: "enabled", DB: { prepare(sql) {
     const statement = db.prepare(sql); let params = [];
@@ -115,4 +116,78 @@ test("scheduled EventSub expiry cleanup waits for the explicitly enabled storage
   await worker.scheduled({}, { ...env, TWITCH_EVENTSUB_DELIVERY_READY: "enabled" }, { waitUntil(task) { tasks.push(task); } });
   assert.equal(sql.some(query => query.includes("DELETE FROM twitch_eventsub_events")), true, "the expiry sweep starts after migration-backed storage is enabled");
   await Promise.all(tasks);
+});
+
+test("EventSub signed envelope binds callback, exact channel condition and status to unsigned message metadata",async()=>{
+  const body=delivery();
+  const changed=overrides=>({...body,subscription:{...body.subscription,...overrides}});
+  for(const candidate of [
+    changed({id:""}), changed({status:"webhook_callback_verification_pending"}),changed({status:"authorization_revoked"}),
+    changed({condition:{broadcaster_user_id:BROADCASTER,moderator_user_id:BROADCASTER}}),
+    changed({transport:{method:"websocket",session_id:"private-session"}}),
+    changed({transport:{method:"webhook",callback:"https://other.invalid/api/integrations/twitch/eventsub/webhook"}}),
+    changed({transport:{method:"webhook"}}), {...body,challenge:"inject"}
+  ])await assert.rejects(verifyTwitchEventSubMessage(await signedRequest("notification",candidate),SECRET,NOW),{message:"TWITCH_EVENTSUB_INVALID_MESSAGE"});
+  await assert.rejects(verifyTwitchEventSubMessage(await signedRequest("notification",body,{callback:"https://other.invalid/api/integrations/twitch/eventsub/webhook"}),SECRET,NOW),{message:"TWITCH_EVENTSUB_INVALID_MESSAGE"});
+  const challenge={subscription:{...body.subscription,status:"webhook_callback_verification_pending"},challenge:"signed-test-challenge"};
+  await assert.rejects(verifyTwitchEventSubMessage(await signedRequest("notification",challenge),SECRET,NOW),{message:"TWITCH_EVENTSUB_INVALID_MESSAGE"});
+  await assert.rejects(verifyTwitchEventSubMessage(await signedRequest("revocation",body),SECRET,NOW),{message:"TWITCH_EVENTSUB_INVALID_MESSAGE"});
+  const opaque="opaque.delivery_abc+/=";
+  assert.equal((await verifyTwitchEventSubMessage(await signedRequest("notification",body,{id:opaque}),SECRET,NOW)).messageId,opaque);
+  await assert.rejects(verifyTwitchEventSubMessage(await signedRequest("notification",body,{id:"one, two"}),SECRET,NOW),{message:"TWITCH_EVENTSUB_INVALID_MESSAGE"});
+  // 31 November silently normalizes to 1 December in Date.parse. A signed
+  // impossible timestamp must not be accepted as evidence within the window.
+  await assert.rejects(verifyTwitchEventSubMessage(await signedRequest("notification",body,{timestamp:"2026-11-31T00:00:00Z"}),SECRET,Date.parse("2026-12-01T00:00:00Z")),{message:"TWITCH_EVENTSUB_INVALID_MESSAGE"});
+});
+
+test("EventSub current and obsolete signed revocations are acknowledged without touching a disconnected database",async()=>{
+  const env={TWITCH_EVENTSUB_SECRET:SECRET,TWITCH_EVENTSUB_DELIVERY_READY:"enabled",DB:{prepare(){assert.fail("revocation is advisory only");}}};
+  const revoked={subscription:{...delivery().subscription,status:"authorization_revoked"}};
+  assert.equal((await twitchEventSubWebhookRoute(await signedRequest("revocation",revoked),env,"site-default",NOW)).status,204);
+  const obsolete={subscription:{...delivery("channel.update").subscription,version:"1",status:"version_removed"}};
+  const response=await twitchEventSubWebhookRoute(await signedRequest("revocation",obsolete,{subscriptionType:"channel.update",subscriptionVersion:"1"}),env,"site-default",NOW);
+  assert.equal(response.status,204);
+  assert.equal(response.headers.get("cache-control"),"no-store");
+});
+
+test("EventSub projection preserves bounded content classification label IDs and rejects invalid/future stream evidence",async()=>{
+  const body=delivery("channel.update",{title:"New title",language:"hu",category_id:"42",category_name:"Game",content_classification_labels:["MatureGame","StrongLanguage"],viewer_email:"never-store"});
+  const options={subscriptionType:"channel.update",subscriptionVersion:"2"};
+  const verified=await verifyTwitchEventSubMessage(await signedRequest("notification",body,options),SECRET,NOW);
+  const projected=projectTwitchEventSubNotification(verified,BROADCASTER);
+  assert.deepEqual(projected.event.content_classification_labels,["MatureGame","StrongLanguage"]);
+  assert.equal(projected.event.category_id,"42");
+  assert.doesNotMatch(JSON.stringify(projected),/viewer_email|never-store/);
+  for(const labels of [["same","same"],["<html>"],Array.from({length:17},(_,index)=>`label${index}`),[123],"not-array"]){
+    const invalid=delivery("channel.update",{content_classification_labels:labels});
+    const message=await verifyTwitchEventSubMessage(await signedRequest("notification",invalid,options),SECRET,NOW);
+    assert.throws(()=>projectTwitchEventSubNotification(message,BROADCASTER),{message:"TWITCH_EVENTSUB_INVALID_MESSAGE"});
+  }
+  for(const changed of [{started_at:"2026-12-05T20:01:00Z"},{started_at:"2026-11-31T00:00:00Z"},{type:"not-stream-type"}]){
+    const message=await verifyTwitchEventSubMessage(await signedRequest("notification",delivery("stream.online",changed)),SECRET,NOW);
+    assert.throws(()=>projectTwitchEventSubNotification(message,BROADCASTER),{message:"TWITCH_EVENTSUB_INVALID_MESSAGE"});
+  }
+});
+
+test("EventSub notification insert atomically rejects changed local connection and cross-type receipt collisions",async t=>{
+  const db=new DatabaseSync(":memory:");t.after(()=>db.close());
+  db.exec(`CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,status TEXT,broadcaster_id TEXT);
+    INSERT INTO site_twitch_connections VALUES ('connection-original','site-default','connected','${BROADCASTER}');
+    CREATE TABLE twitch_eventsub_events(site_id TEXT,message_id TEXT,event_type TEXT,broadcaster_id TEXT,occurred_at TEXT,received_at TEXT,expires_at INTEGER,event_json TEXT,PRIMARY KEY(site_id,message_id));`);
+  let race=true;
+  const env={TWITCH_EVENTSUB_SECRET:SECRET,TWITCH_EVENTSUB_DELIVERY_READY:"enabled",DB:{prepare(sql){const statement=db.prepare(sql);let params=[];return{
+    bind(...values){params=values;return this;},async first(){return statement.get(...params)??null;},async run(){
+      if(race&&sql.includes("INSERT INTO twitch_eventsub_events")) {race=false;db.prepare("UPDATE site_twitch_connections SET id='connection-replaced'").run();}
+      return {meta:{changes:statement.run(...params).changes}};
+    }
+  }}}};
+  const request=async(type="stream.online")=>signedRequest("notification",delivery(type),{id:"same-opaque/message",subscriptionType:type});
+  const changed=await twitchEventSubWebhookRoute(await request(),env,"site-default",NOW);
+  assert.equal(changed.status,403);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM twitch_eventsub_events").get().n,0,"no receipt is inserted into a replaced connection");
+  assert.equal((await twitchEventSubWebhookRoute(await request(),env,"site-default",NOW)).status,204);
+  assert.equal((await twitchEventSubWebhookRoute(await request(),env,"site-default",NOW)).status,204,"exact retry stays idempotent");
+  assert.equal((await twitchEventSubWebhookRoute(await request("stream.offline"),env,"site-default",NOW)).status,403,"cross-type ID collision must not be acknowledged as a retry");
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM twitch_eventsub_events").get().n,1);
+  assert.equal(db.prepare("SELECT event_type FROM twitch_eventsub_events").get().event_type,"stream.online");
 });

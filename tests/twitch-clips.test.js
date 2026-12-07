@@ -128,3 +128,19 @@ test('VOD clip rejects foreign VODs, offsets beyond duration, and uncertain writ
   await assert.rejects(createTwitchVodClip(input), { message: 'TWITCH_VOD_CLIP_RESULT_UNCONFIRMED' });
   assert.equal(calls, 2, 'the uncertain one-shot write is never retried');
 });
+
+test('live clip accepts the current Twitch edit URL only for the connected login and exact clip ID', async t => {
+  t.after(() => { globalThis.fetch = originalFetch; });
+  const input={clientId:'client-id',accessToken:'user-token',broadcasterId:'1144260301',broadcasterLogin:'sanci9517',clip:{duration:30}};
+  for (const [url,expected] of [
+    ['https://www.twitch.tv/sanci9517/clip/ClipSlug','https://www.twitch.tv/sanci9517/clip/ClipSlug'],
+    ['https://www.twitch.tv/elsewhere/clip/ClipSlug',null],
+    ['https://www.twitch.tv/sanci9517/clip/Foreign',null],
+    ['https://www.twitch.tv:8443/sanci9517/clip/ClipSlug',null],
+    ['https://clips.twitch.tv:8443/ClipSlug/edit',null],
+    ['https://www.twitch.tv/sanci9517/clip/ClipSlug?secret=x',null]
+  ]) {
+    globalThis.fetch=async()=>Response.json({data:[{id:'ClipSlug',edit_url:url}]},{status:202});
+    assert.equal((await createTwitchClip(input)).editUrl,expected);
+  }
+});

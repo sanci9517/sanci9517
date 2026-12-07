@@ -6,6 +6,7 @@
  * lose a reply; no raw message inbox, private bot row or automatic replay.
  */
 import {observeManagedModeration} from "./twitch-managed-bot-moderation-observer";
+import {recordManagedTimerActivity} from "./twitch-managed-bot-timer-store.ts";
 import type { Env } from "../types/env.ts";
 import { managedRegistrationAvailability } from "./twitch-managed-bot-registration-service.ts";
 import { readCurrentManagedRegistration } from "./twitch-managed-bot-registration-store.ts";
@@ -74,6 +75,9 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   const config=compiled.config;
   if(!config.enabled||config.siteId!==siteId||config.platform!=="twitch"||config.channelId!==registration.channelUserId||config.botUserId!==registration.botUserId||config.revision!==active.draftRevision)return blocked("inactive");
   if(event.userId===registration.botUserId||config.automationUserIds.includes(event.userId))return blocked("ignored");
+  if(env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY==="enabled"){
+    try{await recordManagedTimerActivity(env,active,event,deliveryId,actualNow());}catch{/* Activity observation must never block command handling. */}
+  }
   if(active.moderation){
     try{await observeManagedModeration(env,active,event,deliveryId,actualNow);}catch{/* Advisory moderation must never block command handling. */}
   }

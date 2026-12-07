@@ -20,11 +20,16 @@ test("content library filters pages and prepares existing creator tools without 
       if(url.pathname==="/api/integrations/twitch/content-library"){
         window.__library.push(url.search);
         if(url.searchParams.has("after"))return respond({items:[],nextCursor:null});
-        if(url.searchParams.get("kind")==="clips")return respond({items:[{id:"ClipSlug",title:"Clip",viewCount:2,durationSeconds:30,createdAt:"2026-01-01T10:00:00Z",featured:true,vodId:"234",vodOffset:12}],nextCursor:null});
+        if(url.searchParams.get("kind")==="clips")return respond({items:[{id:"ClipSlug",title:"Clip",viewCount:2,durationSeconds:30,createdAt:"2026-01-01T10:00:00Z",featured:true,vodId:"234",vodOffset:12},{id:"SecondClip",title:"Second clip",viewCount:1,durationSeconds:10,createdAt:"2026-01-02T10:00:00Z",featured:true,vodId:null,vodOffset:null}],nextCursor:null});
         return respond({items:[{id:"234",title:"<img src=x onerror=alert(1)>",type:"archive",viewCount:4,durationSeconds:120,createdAt:"2026-01-01T10:00:00Z",thumbnailUrl:"https://evil.test/image"}],nextCursor:"next"});
       }
       if(url.pathname==="/api/integrations/twitch/insights")return respond({videos:{items:[]},clips:{items:[]},live:{status:"not_listed"}});
-      if(url.pathname==="/api/integrations/twitch/account-tools"){window.__tools.push(url.search);return respond({items:[],nextCursor:null});}
+      if(url.pathname==="/api/integrations/twitch/account-tools"){
+        window.__tools.push(url.search);
+        if(url.searchParams.get("kind")==="markers")return respond({items:[{id:"mark",videoId:"234",positionSeconds:42,description:"<img src=x onerror=alert(1)> marker",createdAt:"2026-01-01T10:00:00Z"}],nextCursor:null});
+        if(url.searchParams.get("kind")==="clip-download-batch")return respond({items:[{clipId:"ClipSlug",landscapeDownloadUrl:"https://production.assets.clips.twitchcdn.net/clip.mp4?sig=temporary",portraitDownloadUrl:"https://evil.test/signed-secret"}],nextCursor:null});
+        return respond({items:[],nextCursor:null});
+      }
       return Response.json({ok:false,error:{code:"NOT_FOUND"}},{status:404});
     };
   });
@@ -44,18 +49,44 @@ test("content library filters pages and prepares existing creator tools without 
   const tools=page.locator(".twitch-account-extra-read");
   assert.equal(await tools.getByRole("combobox").inputValue(),"markers");assert.equal(await tools.getByRole("textbox").inputValue(),"234");
   assert.equal(await page.evaluate(()=>window.__tools.length),0);assert.equal(await page.evaluate(()=>window.__writes.length),0);
+  await tools.getByRole("button",{name:"Lekérdezés",exact:true}).click();
+  await tools.getByText("Jelölő · 00:00:42",{exact:true}).waitFor();
+  assert.equal(await tools.getByRole("link",{name:"VOD megnyitása a jelölőnél"}).getAttribute("href"),"https://www.twitch.tv/videos/234?t=42s");
+  assert.equal(await tools.locator("img").count(),0);
+  await tools.getByRole("button",{name:"VOD-klip előkészítése a jelölőből"}).click();
+  await tools.getByText(/A VOD és jelölő előkészítve/u).waitFor();
+  assert.equal(await page.getByLabel("VOD-klip végpontja másodpercben").inputValue(),"57");
+  assert.equal(await page.getByRole("spinbutton",{name:"VOD-klip hossza másodpercben",exact:true}).inputValue(),"30");
+  assert.equal(await page.evaluate(()=>window.__writes.length),0);
   await section.getByRole("button",{name:"Következő oldal"}).click();
   await section.getByText("Nincs találat a kiválasztott szűrőkkel.").waitFor();
   await section.getByLabel("Tartalomtípus").selectOption("clips");
   await section.getByRole("button",{name:"7 nap",exact:true}).click();
   await section.getByLabel("Klipek kiemelése").selectOption("true");
   await section.getByRole("button",{name:"Tartalmak betöltése"}).click();
-  await section.getByText("Kiemelt klip",{exact:true}).waitFor();
-  await section.getByRole("button",{name:"Klipletöltés előkészítése"}).click();
+  await section.getByText("Kiemelt klip",{exact:true}).first().waitFor();
+  await section.getByRole("button",{name:"Klipletöltés előkészítése"}).first().click();
   assert.equal(await tools.getByRole("combobox").inputValue(),"clip-download");assert.equal(await tools.getByRole("textbox").inputValue(),"ClipSlug");
   assert.equal(await section.getByRole("link",{name:"Eredeti VOD megnyitása"}).getAttribute("href"),"https://www.twitch.tv/videos/234?t=12s");
-  assert.match((await page.evaluate(()=>window.__library))[2],/featured=true&start=.*&end=/);
-  assert.equal(await page.evaluate(()=>window.__tools.length),0);assert.equal(await page.evaluate(()=>window.__writes.length),0);
+  assert.match((await page.evaluate(()=>window.__library)).at(-1),/featured=true&start=.*&end=/);
+  await section.getByRole("checkbox",{name:"Klip kijelölése letöltéshez: ClipSlug"}).check();
+  await section.getByRole("checkbox",{name:"Klip kijelölése letöltéshez: SecondClip"}).check();
+  await section.getByRole("button",{name:"Kijelölt klipek letöltésének előkészítése (2/10)"}).click();
+  assert.equal(await tools.getByRole("combobox").inputValue(),"clip-download-batch");
+  assert.equal(await tools.getByRole("textbox").inputValue(),"ClipSlug,SecondClip");
+  assert.equal(await page.evaluate(()=>window.__tools.length),1);
+  await tools.getByRole("button",{name:"Lekérdezés",exact:true}).click();
+  await tools.getByText(/1\/2 klip elérhető/u).waitFor();
+  assert.equal(await tools.getByRole("link",{name:"Fekvő változat letöltése"}).getAttribute("referrerpolicy"),"no-referrer");
+  assert.equal(await tools.getByRole("link",{name:"Álló változat letöltése"}).count(),0);
+  assert.doesNotMatch(await tools.innerText(),/signed-secret|sig=temporary/u);
+  assert.equal(await page.evaluate(()=>window.__tools.length),2);assert.equal(await page.evaluate(()=>window.__writes.length),0);
+  const query=tools.getByRole("textbox");
+  await query.fill("ClipSlug,ClipSlug");
+  await tools.getByRole("button",{name:"Lekérdezés",exact:true}).click();
+  await tools.getByText(/Adj meg 1–10 különböző érvényes/u).waitFor();
+  assert.equal(await tools.getByRole("link",{name:"Fekvő változat letöltése"}).count(),0);
+  assert.equal(await page.evaluate(()=>window.__tools.length),2);
 });
 
 test("live directory offers scope-free explicit category lookup, filtered pages, and safe public links",async t=>{
@@ -218,4 +249,32 @@ test("public catalog exposes native resource filters and safe team member pagina
   await section.getByRole("button",{name:"Katalógus betöltése"}).click();await section.getByText("Example",{exact:true}).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.__catalog[4]),{kind:"public-catalog",resource:"users",ids:"71",logins:"sanci9517, twitch"});
   assert.equal(await page.evaluate(()=>window.__writes.length),0);
+});
+
+test("partial native EventSub list displays observations but blocks all mutations",async t=>{
+  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||"/usr/bin/chromium",args:["--no-sandbox"]});t.after(()=>browser.close());
+  const page=await browser.newPage({viewport:{width:375,height:812}});
+  const html=(await readFile(resolve(root,"admin-integrations.html"),"utf8")).replace(/<script[^>]*admin-integrations\.js[^>]*><\/script>/u,"").replace(/<link rel="stylesheet"[^>]*>/gu,"");
+  await page.route("https://eventsub-partial.test/**",r=>r.fulfill({status:200,contentType:"text/html",body:html}));
+  await page.goto("https://eventsub-partial.test/admin/twitch");
+  await page.evaluate(()=>{
+    window.__writes=0;
+    const respond=data=>Response.json({ok:true,data});
+    window.fetch=async (input,init={})=>{
+      const u=new URL(typeof input==="string"?input:input.url,location.origin);
+      if(init.method==="POST"||init.method==="DELETE")window.__writes++;
+      if(u.pathname==="/api/integrations")return respond({schemaReady:true,providers:[{provider:"twitch",configured:true,requestedScopes:[],connection:{connected:true,status:"connected",account:{id:"123",name:"Test Channel"},scopes:[],accessTokenExpiresAt:new Date(Date.now()+3600000).toISOString()}}]});
+      if(u.pathname==="/api/integrations/twitch/eventsub")return respond({transportScope:"app_webhook_conduit",total:1,totalCost:1,truncated:true,webhookConfigured:true,supportedTypes:["stream.online","stream.offline","channel.update"],events:[],subscriptions:[{id:"evt-id",type:"stream.online",version:"1",status:"webhook_callback_verification_pending",transportMethod:"webhook",managedByThisSite:true,createdAt:"2026-01-01T10:00:00Z",cost:1}]});
+      return Response.json({ok:false,error:{code:"NOT_FOUND"}},{status:404});
+    };
+  });
+  await page.addScriptTag({path:resolve(root,"admin-integrations.js")});
+  await page.getByRole("tab",{name:"Overlay és események"}).click();
+  const section=page.locator(".twitch-eventsub");
+  await section.getByText(/A módosítás részleges listából nem engedélyezett/u).waitFor();
+  assert.equal(await section.locator(".eventsub-controls button:disabled").count(),3);
+  const stop=section.getByRole("button",{name:"stream.online webhook leállítása"});
+  assert.equal(await stop.isDisabled(),true);
+  await stop.evaluate(b=>b.dispatchEvent(new MouseEvent("click",{bubbles:true})));
+  assert.equal(await page.evaluate(()=>window.__writes),0);
 });

@@ -5,7 +5,7 @@
 import type { Env } from "../types/env.ts";
 import { getCanonicalSiteContext } from "./site-context.ts";
 import { decideChatbotTimerRun } from "./chatbot-timers.ts";
-import { managedTimerFeatureReady, managedTimerSupported, managedTimerProvisionalPolicy, managedTimerNeedsStream, renderManagedTimerText, resolveManagedTimerRotationItem } from "./twitch-managed-bot-timer-capability.ts";
+import { managedTimerFeatureReady, managedTimerSupported, managedTimerActivityReady, managedTimerLocalPolicy, managedTimerProvisionalPolicy, managedTimerNeedsStream, renderManagedTimerText, resolveManagedTimerRotationItem } from "./twitch-managed-bot-timer-capability.ts";
 import { readChatbotStreamContext, isFreshChatbotStreamContext, type ChatbotStreamContext } from "./chatbot-stream-context.ts";
 import { managedRegistrationAvailability } from "./twitch-managed-bot-registration-service.ts";
 import { verifyManagedRegistrationCurrentGrant } from "./twitch-managed-bot-registration-recovery.ts";
@@ -28,10 +28,10 @@ export type ManagedTimerRunSummary = Readonly<{ considered: number; sent: number
 
 async function processTimer(env: Env, siteId: string, row: ManagedDueTimer, actualNow: () => number, deadline: number): Promise<Outcome> {
   const registration = row.activation.registration;
-  const fresh = () => enabled(env) && actualNow() < deadline && !!env.TWITCH_CLIENT_ID &&
+  const fresh = () => enabled(env) && (!row.timer.activity||managedTimerActivityReady(env)) && actualNow() < deadline && !!env.TWITCH_CLIENT_ID &&
     registration.siteId === siteId && registration.clientId === env.TWITCH_CLIENT_ID &&
     registration.botUserId === env.TWITCH_MANAGED_BOT_USER_ID && registration.callback === env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL;
-  if (!fresh() || registration.state !== "verified" || !registration.subscriptionId || !managedTimerSupported(row.timer,row.activation.config)) return "skipped";
+  if (!fresh() || registration.state !== "verified" || !registration.subscriptionId || !managedTimerSupported(row.timer,row.activation.config,managedTimerActivityReady(env))) return "skipped";
   // Use one random sample throughout (including post-authorization recheck).
   const random = Math.random();
   const claim = await reserveManagedTimerRun(env, row, actualNow(), random);
@@ -45,7 +45,7 @@ async function processTimer(env: Env, siteId: string, row: ManagedDueTimer, actu
     // claim alone isn't permission to send after time/quiet hours/rotation drift.
     const currentTemplate = (stream?:ChatbotStreamContext, provisional=false) => {
       const now=actualNow(),evidence=stream&&isFreshChatbotStreamContext(stream,now)?stream:undefined;
-      const decision = decideChatbotTimerRun(provisional?managedTimerProvisionalPolicy(row.timer):row.timer, {
+      const decision = decideChatbotTimerRun(provisional?managedTimerProvisionalPolicy(row.timer):managedTimerLocalPolicy(row.timer), {
         now, activeRevision: row.activation.draftRevision, killSwitch: false,
         channelId: registration.channelUserId, liveState: evidence?.liveState??"unknown",gameId:evidence?.gameId??null, lastProcessedScheduledAt: row.lastProcessedAt,
         lastSuccessAt: row.lastSuccessAt, remainingMessages: 1, rotationState: row.rotationState, random,

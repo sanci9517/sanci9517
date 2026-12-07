@@ -158,5 +158,10 @@
     "name": "0061_twitch_managed_registration_paired_recovery.sql",
     "path": "scripts/pending/0061_twitch_managed_registration_paired_recovery.sql",
     "sha256": "01486d97ed481ed6e6dca1bbc3b539585caa3047a534a540115160ea22c7d0e8"
+  },
+  {
+    "name": "0064_twitch_managed_chatbot_timer_activity_v2.sql",
+    "path": "scripts/pending/0064_twitch_managed_chatbot_timer_activity_v2.sql",
+    "sha256": "3c96a8a6bd6c1017aef0e720d9335e08aa3f43b78be01e5a0ae36108940a4652"
   }
 ]

@@ -139,6 +139,18 @@ test("unsupported enabled draft features fail before provider reconciliation; no
  assert.equal(f.calls.length,initial);
  assert.equal(f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_activations").get().n,0);
 });
+test("activity timer compatibility requires independent schema readiness and bounded thresholds",async t=>{
+ const f=await ready(t);const timer={id:"activity",revision:1,enabled:true,timezone:"UTC",schedule:{kind:"interval",anchorAt:now,intervalSeconds:60},rotation:{mode:"sequential",items:[{id:"a",kind:"text",value:"Activity timer"}]},activity:{windowSeconds:300,minMessages:5,minContributors:2}};
+ const save=timer=>draft(f.sqlite,{...emptyDraft,commands:[command()],timers:[timer]});save(timer);
+ const before=f.calls.length;const status=()=>readManagedCommandActivationStatus(f.env,SITE,now+3000);
+ assert.deepEqual((await status()).issues,[{kind:"timer",id:"activity",reasons:["timer_not_ready"]}]);
+ f.env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY="enabled";f.env.TWITCH_MANAGED_BOT_TIMER_RUNTIME_READY="enabled";
+ assert.deepEqual((await status()).issues,[{kind:"timer",id:"activity",reasons:["timer_activity_not_ready"]}]);
+ f.env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY="enabled";
+ const eligible=await status();assert.equal(eligible.canActivate,true);assert.deepEqual(eligible.issues,[]);
+ save({...timer,activity:{...timer.activity,minMessages:2001}});assert.deepEqual((await status()).issues,[{kind:"timer",id:"activity",reasons:["unsupported_timer"]}]);
+ assert.equal(f.calls.length,before);
+});
 test("activation provider pending/mismatched response and draft change during GET cannot persist activation",async t=>{
  let mode="pending";let fixture;
  const f=await ready(t,{onGet:()=>{

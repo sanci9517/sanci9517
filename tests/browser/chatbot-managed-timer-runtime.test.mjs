@@ -25,7 +25,7 @@ test("separately confirmed managed timer activation, stale draft protection and 
  });
  await page.goto("https://creator.test/admin/chatbot");await page.waitForFunction(()=>!document.getElementById("save").disabled);
  await page.locator("#bot-timers-tab").click();const panel=page.locator("#managed-timer-runtime-panel"),activate=panel.locator("#managed-timer-activate"),pause=panel.locator("#managed-timer-pause"),refresh=panel.locator("#managed-timer-refresh"),status=panel.locator("#managed-timer-runtime-status");
- assert.match(await panel.textContent(),/csak élő adásban vagy csak offline.*stream.game.*stream.uptime/);assert.match(await panel.textContent(),/parancshivatkozásként.*pont- és várakozási idő nélküli.*Chataktivitás, egyéb változók és műveletek még nem támogatottak/);
+ assert.match(await panel.textContent(),/csak élő adásban vagy csak offline.*stream.game.*stream.uptime/);assert.match(await panel.textContent(),/parancshivatkozásként.*pont- és várakozási idő nélküli.*chataktivitási feltételhez külön szolgáltatási kapu.*UTC-naponta legfeljebb 2000 megfigyelt üzenetet.*nem teljes Twitch-forgalom/);
  await panel.waitFor({state:"visible"});assert.equal(reads,0);assert.ok(await activate.isDisabled());
  await refresh.click();await page.waitForFunction(()=>document.querySelector("#managed-timer-runtime-status").textContent.includes("nincs engedélyezve"));
  allowed=true;await refresh.click();await page.waitForFunction(()=>!document.querySelector("#managed-timer-activate").disabled);

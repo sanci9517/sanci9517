@@ -11,7 +11,7 @@ import { getTwitchConnection, getValidTwitchAccessToken } from '../../core/twitc
 import { executeTwitchChatAction, normalizeTwitchChatAction, readTwitchPinnedChatMessage, readTwitchSharedChatSession, TWITCH_CHAT_ACTIONS_READ_SCOPE, TWITCH_CHAT_ACTIONS_MANAGE_SCOPE, TWITCH_SHOUTOUT_SCOPE } from '../../core/twitch-chat-actions.ts';
 import { normalizeTwitchAutoModMessage, normalizeTwitchSuspiciousStatus, normalizeTwitchSuspiciousUserId, normalizeTwitchModeratedChannelsCursor, checkTwitchAutoModStatus, readTwitchModeratedChannels, setTwitchSuspiciousStatus, TWITCH_AUTOMOD_CHECK_SCOPE, TWITCH_MODERATED_CHANNELS_READ_SCOPE, TWITCH_SUSPICIOUS_USERS_MANAGE_SCOPE } from '../../core/twitch-moderation-extra.ts';
 import { readTwitchDiscovery, normalizeTwitchLeaderboardQuery, readTwitchLiveDirectory, normalizeTwitchLiveDirectoryQuery, readTwitchChatCatalog, readTwitchPublicCatalog, normalizeTwitchPublicCatalogQuery, normalizeTwitchChatCatalogQuery, TWITCH_DISCOVERY_SCOPES } from '../../core/twitch-discovery.ts';
-import { readTwitchChannelICalendar, readTwitchAccountTools, executeTwitchAccountAction, normalizeTwitchAccountAction, TWITCH_ACCOUNT_READ_SCOPES, TWITCH_ACCOUNT_WRITE_SCOPES } from '../../core/twitch-account-tools.ts';
+import { readTwitchChannelICalendar, readTwitchAccountTools, executeTwitchAccountAction, normalizeTwitchAccountAction, normalizeTwitchClipDownloadIds, TWITCH_ACCOUNT_READ_SCOPES, TWITCH_ACCOUNT_WRITE_SCOPES } from '../../core/twitch-account-tools.ts';
 import type { Env } from '../../types/env.ts';
 
 // Called only by socialProviderRoute AFTER its site-admin/session gate.
@@ -148,6 +148,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
       if (!hasOwn(TWITCH_ACCOUNT_READ_SCOPES,kind)) return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
       const selected = kind as keyof typeof TWITCH_ACCOUNT_READ_SCOPES;
       scopes = TWITCH_ACCOUNT_READ_SCOPES[selected];
+      if ((selected === 'clip-download' || selected === 'clip-download-batch') && (cursor !== undefined || !normalizeTwitchClipDownloadIds(selected, query))) return error('TWITCH_EXTRA_INVALID_REQUEST',400);
       invoke = ctx => readTwitchAccountTools({...ctx,kind:selected,query,cursor});
       }
     } else {
@@ -222,7 +223,7 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
       route === 'audience' || route === 'developer-analytics' || route === 'content-library' ||
       (route === 'chat-actions' && kind === 'pinned') ||
       (route === 'discovery' && (kind === 'bits-leaderboard' || kind === 'live-directory' || kind === 'chat-catalog' || kind === 'public-catalog' || kind === 'user-emotes')) ||
-      (route === 'account-tools' && (kind === 'markers' || kind === 'blocked-users')) ||
+      (route === 'account-tools' && (kind === 'markers' || kind === 'blocked-users' || kind === 'clip-download' || kind === 'clip-download-batch')) ||
       route === 'guest-star' || (route === 'user-extras' && kind === 'installed-extensions')
     );
     const checkCurrentConnection = async () => {

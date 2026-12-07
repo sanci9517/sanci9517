@@ -86,3 +86,7 @@
 .twitch-launcher-card{min-height:94px;min-width:0;display:grid!important;align-content:start;gap:.4rem;overflow-wrap:anywhere}.twitch-launcher-card .twitch-launcher-meta{display:block;color:var(--muted);margin-top:.25rem}
 .twitch-task-directory summary:focus-visible,.scope-disclosure summary:focus-visible,.twitch-task-info strong:focus-visible{outline:2px solid #ff939e;outline-offset:3px}
 @media(max-width:680px){.twitch-task-row{grid-template-columns:minmax(0,1fr) auto;align-items:start}.twitch-task-actions{grid-column:1/-1;justify-content:flex-start}.twitch-task-actions .action{flex:1 1 8rem}}
+
+/* Bounded content selection: do not let the generic input width enlarge a checkbox. */
+.twitch-content-library .extra-twitch-record label { display: flex; align-items: center; gap: .45rem; margin-block: .45rem; overflow-wrap: anywhere; }
+.twitch-content-library .twitch-clip-selection { flex: 0 0 auto; width: auto; min-width: 1.15rem; min-height: 1.15rem; margin: 0; accent-color: var(--accent, #8b5cf6); }

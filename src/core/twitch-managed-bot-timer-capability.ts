@@ -10,12 +10,19 @@ import {safeLiveStartedAt} from "../../public/editor-v2/core/authored-live-conte
 export type ManagedTimerFlags={
  TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY?:string;
  TWITCH_MANAGED_BOT_TIMER_RUNTIME_READY?:string;
+ TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY?:string;
  TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY?:string;
 };
 export function managedTimerFeatureReady(env:ManagedTimerFlags):boolean{
  return env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY==="enabled"&&
   env.TWITCH_MANAGED_BOT_TIMER_RUNTIME_READY==="enabled"&&
   env.TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY==="enabled";
+}
+// The optional additive activity schema is independently admitted. Keep the
+// existing timers working without the new table or flag.
+export const MANAGED_TIMER_ACTIVITY_DAILY_CAP=2000;
+export function managedTimerActivityReady(env:ManagedTimerFlags):boolean{
+ return managedTimerFeatureReady(env)&&env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY==="enabled";
 }
 const STREAM_VARIABLES=new Set(["stream.game","stream.uptime","stream.uptime_human"]);
 const DELIMITERS=/\{\{|\}\}/u;
@@ -57,9 +64,10 @@ export function resolveManagedTimerRotationItem(timer:ChatbotTimer,item:ChatbotT
 }
 /** All stream conditions and actual substitutions are checked after a durable
  * occurrence claim; unsupported modes never send. */
-export function managedTimerSupported(timer:ChatbotTimer,config?:ChatbotConfig):boolean{
+export function managedTimerSupported(timer:ChatbotTimer,config?:ChatbotConfig,activityReady=false):boolean{
  return timer.enabled===true&&!(timer.livePolicy==="offline-only"&&timer.gameIds.length>0)&&
-  timer.gameIds.every(id=>/^[1-9]\d{0,31}$/u.test(id))&&timer.activity===null&&timer.rotation.items.length>0&&
+  timer.gameIds.every(id=>/^[1-9]\d{0,31}$/u.test(id))&&
+  (timer.activity===null||(activityReady&&timer.activity.minMessages<=MANAGED_TIMER_ACTIVITY_DAILY_CAP&&timer.activity.minContributors<=MANAGED_TIMER_ACTIVITY_DAILY_CAP))&&timer.rotation.items.length>0&&
   timer.rotation.items.every(item=>resolveManagedTimerRotationItem(timer,item,config)!==null);
 }
 export function managedTimerNeedsStream(timer:ChatbotTimer,template:string):boolean{
@@ -68,7 +76,13 @@ export function managedTimerNeedsStream(timer:ChatbotTimer,template:string):bool
 /** Only the provisional calendar/quiet-hours/rotation decision is neutralized.
  * This reserves budget and the occurrence, never permission to send. */
 export function managedTimerProvisionalPolicy(timer:ChatbotTimer):ChatbotTimer{
- return {...timer,livePolicy:"always",gameIds:[]};
+ return {...timer,livePolicy:"always",gameIds:[],activity:null};
+}
+/** Activity is checked atomically in the SQL reservation and again in the
+ * transition to sending. This local decision still checks every other policy;
+ * it cannot independently authorize any provider effect. */
+export function managedTimerLocalPolicy(timer:ChatbotTimer):ChatbotTimer{
+ return {...timer,activity:null};
 }
 /** A single-pass fixed variable substitution using only freshly verified
  * stream evidence. Uptime is measured at the sample's timestamp, so a

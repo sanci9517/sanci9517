@@ -25,13 +25,15 @@ const STATUS = new Set([
   "websocket_network_timeout", "websocket_network_error", "websocket_failed_to_reconnect", "conduit_deleted"
 ]);
 
+export const TWITCH_EVENTSUB_LIVE_STATUSES: ReadonlySet<string> = new Set(["enabled", "webhook_callback_verification_pending"]);
+
 export type TwitchEventSubSubscription = {
   id: string;
   status: string;
   type: string;
   version: string;
   transportMethod: "webhook" | "websocket" | "conduit";
-  /** True only when the webhook points to this deployment's site callback. */
+  /** True only for a locally supported, exact channel-condition webhook pointing to this site callback. */
   managedByThisSite: boolean;
   createdAt: string;
   cost: number;
@@ -93,7 +95,7 @@ async function appToken(clientId: string, clientSecret: string): Promise<string>
   finally { if (tokenFlights.get(clientId) === flight) tokenFlights.delete(clientId); }
 }
 
-function normalizeCallbackUrl(value: string): string | null {
+export function normalizeTwitchEventSubCallbackUrl(value: string): string | null {
   try {
     const callback = new URL(value);
     if (callback.protocol !== "https:" || callback.username || callback.password || callback.port ||
@@ -102,30 +104,111 @@ function normalizeCallbackUrl(value: string): string | null {
   } catch { return null; }
 }
 
+/** Twitch's user_id listing filter matches any user in a subscription condition,
+ * including another channel's moderator or chat recipient. Never use arbitrary
+ * condition values as ownership evidence. A direct user-only subscription is
+ * visible only for explicitly known user-owned types. */
+function isBroadcasterOwned(value: unknown, broadcasterId: string): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const row = value as Record<string, unknown>;
+  const condition = row.condition;
+  if (!condition || typeof condition !== "object" || Array.isArray(condition)) return false;
+  const c = condition as Record<string, unknown>;
+  if (Object.hasOwn(c, "broadcaster_user_id")) return c.broadcaster_user_id === broadcasterId;
+  if (row.type === "channel.raid") {
+    // Twitch defines exactly one of these two directional conditions.
+    return (Object.hasOwn(c, "from_broadcaster_user_id") !== Object.hasOwn(c, "to_broadcaster_user_id")) &&
+      (c.from_broadcaster_user_id === broadcasterId || c.to_broadcaster_user_id === broadcasterId);
+  }
+  return (row.type === "user.update" || row.type === "user.whisper.message") &&
+    Object.keys(c).length === 1 && c.user_id === broadcasterId;
+}
+
+/** Only the three generic-delivery types accept the exact channel-only
+ * condition. A callback match on an unrelated product's subscription does not
+ * grant management authority. */
+export function isExactTwitchEventSubCondition(value: unknown, broadcasterId: string): boolean {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const condition = value as Record<string, unknown>;
+  return Object.keys(condition).length === 1 && condition.broadcaster_user_id === broadcasterId;
+}
+
+/** Twitch sends RFC3339 UTC with up to 9 fractional digits. Truncate to
+ * Worker precision and reject dates silently normalized by Date.parse. */
+export function parseTwitchEventSubTimestamp(value: unknown): number | null {
+  if (typeof value !== "string") return null;
+  const match = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?(?:Z|\+00:00)$/u.exec(value);
+  if (!match) return null;
+  const milliseconds = (match[2] ?? "").padEnd(3, "0").slice(0, 3);
+  const normalized = `${match[1]}.${milliseconds}Z`;
+  const stamp = Date.parse(normalized);
+  return Number.isFinite(stamp) && new Date(stamp).toISOString() === normalized ? stamp : null;
+}
+
 function normalizeSubscription(value: unknown, broadcasterId: string, callbackUrl: string): TwitchEventSubSubscription | null {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const row = value as Record<string, unknown>;
   const condition = row.condition;
   const transport = row.transport;
-  if (!condition || typeof condition !== "object" || Array.isArray(condition) ||
-      !Object.values(condition as Record<string, unknown>).some(item => item === broadcasterId) ||
+  if (!isBroadcasterOwned(row, broadcasterId) ||
       !transport || typeof transport !== "object" || Array.isArray(transport)) return null;
   const transportMethod = (transport as Record<string, unknown>).method;
   const callback = (transport as Record<string, unknown>).callback;
   if (typeof row.id !== "string" || !SUBSCRIPTION_ID.test(row.id) || typeof row.status !== "string" || !STATUS.has(row.status) ||
       typeof row.type !== "string" || !TYPE.test(row.type) || typeof row.version !== "string" || !VERSION.test(row.version) ||
-      !["webhook", "websocket", "conduit"].includes(String(transportMethod)) || typeof row.created_at !== "string" ||
-      !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,9})?(?:Z|\+00:00)$/u.test(row.created_at) ||
+      typeof transportMethod !== "string" || !["webhook", "websocket", "conduit"].includes(transportMethod) ||
       !Number.isSafeInteger(row.cost) || Number(row.cost) < 0 || Number(row.cost) > 10_000 ||
       (row.is_batching_enabled !== undefined && typeof row.is_batching_enabled !== "boolean")) return null;
-  const created = Date.parse(row.created_at);
-  if (!Number.isFinite(created)) return null;
+  const created = parseTwitchEventSubTimestamp(row.created_at);
+  if (created === null) return null;
   return {
     id: row.id, status: row.status, type: row.type, version: row.version,
     transportMethod: transportMethod as TwitchEventSubSubscription["transportMethod"],
-    managedByThisSite: transportMethod === "webhook" && typeof callback === "string" && normalizeCallbackUrl(callback) === callbackUrl,
+    managedByThisSite: transportMethod === "webhook" && typeof callback === "string" &&
+      normalizeTwitchEventSubCallbackUrl(callback) === callbackUrl && normalizeTwitchEventSubType(row.type) !== null &&
+      isExactTwitchEventSubCondition(condition, broadcasterId) && row.is_batching_enabled !== true,
     createdAt: new Date(created).toISOString(), cost: Number(row.cost), batchingEnabled: row.is_batching_enabled === true
   };
+}
+
+function invalidateAppToken(clientId: string, value: string): void {
+  if (tokens.get(clientId)?.value === value) tokens.delete(clientId);
+}
+
+type EventSubCredentials = Pick<Env, "TWITCH_CLIENT_ID" | "TWITCH_CLIENT_SECRET">;
+function eventSubCredentials(input: EventSubCredentials): {clientId: string; clientSecret: string} {
+  const clientId = input.TWITCH_CLIENT_ID ?? "", clientSecret = input.TWITCH_CLIENT_SECRET ?? "";
+  if (!CREDENTIAL.test(clientId) || !CREDENTIAL.test(clientSecret)) throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST");
+  return { clientId, clientSecret };
+}
+
+/** A bounded read-only GET may renew the cached app token once after a 401.
+ * Mutations never use this retry path. */
+async function readSubscriptionPage(clientId: string, clientSecret: string, url: URL,
+  renewalBudget = {remaining:1}): Promise<{data:unknown[]; cursor:unknown}> {
+  let response:Response;
+  for(;;) {
+    const token = await appToken(clientId, clientSecret);
+    try {
+      response = await fetch(url, { method: "GET", redirect: "manual", headers: { "Client-Id": clientId, Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(4_000) });
+    } catch { throw new Error("TWITCH_EVENTSUB_UNAVAILABLE"); }
+    if(response.status !== 401) break;
+    invalidateAppToken(clientId, token);
+    if(renewalBudget.remaining <= 0) throw new Error("TWITCH_EVENTSUB_AUTHORIZATION_FAILED");
+    renewalBudget.remaining--;
+  }
+  if (response.status !== 200) {
+    if (response.status === 403) throw new Error("TWITCH_EVENTSUB_FORBIDDEN");
+    if (response.status === 429) throw new Error("TWITCH_EVENTSUB_RATE_LIMITED");
+    throw new Error("TWITCH_EVENTSUB_UNAVAILABLE");
+  }
+  let body:unknown;
+  try { body = await response.json(); } catch { throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE"); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
+  const data = (body as Record<string,unknown>).data;
+  const pagination = (body as Record<string,unknown>).pagination;
+  if (!Array.isArray(data) || data.length > 100 || !pagination || typeof pagination !== "object" || Array.isArray(pagination)) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
+  return {data, cursor:(pagination as Record<string,unknown>).cursor};
 }
 
 /** Read only this connected broadcaster's subscriptions created by this Twitch client.
@@ -133,44 +216,26 @@ function normalizeSubscription(value: unknown, broadcasterId: string, callbackUr
  * are intentionally never returned to the tenant-facing Admin UI.
  */
 export async function readTwitchEventSubSubscriptions(input: Pick<Env, "TWITCH_CLIENT_ID" | "TWITCH_CLIENT_SECRET"> & { broadcasterId: string; callbackUrl: string }): Promise<TwitchEventSubResult> {
-  const clientId = input.TWITCH_CLIENT_ID ?? "", clientSecret = input.TWITCH_CLIENT_SECRET ?? "";
-  const callbackUrl = normalizeCallbackUrl(input.callbackUrl);
-  if (!CREDENTIAL.test(clientId) || !CREDENTIAL.test(clientSecret) || !USER_ID.test(input.broadcasterId) || !callbackUrl) throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST");
-  const accessToken = await appToken(clientId, clientSecret);
+  const {clientId, clientSecret} = eventSubCredentials(input);
+  const callbackUrl = normalizeTwitchEventSubCallbackUrl(input.callbackUrl);
+  if (!USER_ID.test(input.broadcasterId) || !callbackUrl) throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST");
   const subscriptions: TwitchEventSubSubscription[] = [];
-  const seenCursors = new Set<string>();
+  const seenCursors = new Set<string>(), seenIds = new Set<string>();
+  const renewalBudget = {remaining:1};
   let cursor: string | null = null;
   let truncated = false;
   for (let page = 0; page < MAX_PAGES; page++) {
     const url = new URL(SUBSCRIPTIONS_URL);
     url.searchParams.set("user_id", input.broadcasterId);
     if (cursor) url.searchParams.set("after", cursor);
-    let response: Response;
-    try {
-      response = await fetch(url, { method: "GET", redirect: "manual", headers: { "Client-Id": clientId, Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(4_000) });
-    } catch { throw new Error("TWITCH_EVENTSUB_UNAVAILABLE"); }
-    if (!response.ok) {
-      if (response.status === 401) throw new Error("TWITCH_EVENTSUB_AUTHORIZATION_FAILED");
-      if (response.status === 403) throw new Error("TWITCH_EVENTSUB_FORBIDDEN");
-      if (response.status === 429) throw new Error("TWITCH_EVENTSUB_RATE_LIMITED");
-      throw new Error("TWITCH_EVENTSUB_UNAVAILABLE");
+    const {data,cursor:next} = await readSubscriptionPage(clientId, clientSecret, url, renewalBudget);
+    for (const item of data) {
+      if (!isBroadcasterOwned(item, input.broadcasterId)) continue;
+      const normalized = normalizeSubscription(item, input.broadcasterId, callbackUrl);
+      if (!normalized || seenIds.has(normalized.id)) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
+      seenIds.add(normalized.id);
+      subscriptions.push(normalized);
     }
-    let body: unknown;
-    try { body = await response.json(); } catch { throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE"); }
-    if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
-    const data = (body as Record<string, unknown>).data;
-    const pagination = (body as Record<string, unknown>).pagination;
-    if (!Array.isArray(data) || data.length > 100 || !pagination || typeof pagination !== "object" || Array.isArray(pagination)) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
-    const matching = data.filter(item => {
-      if (!item || typeof item !== "object" || Array.isArray(item)) return false;
-      const condition = (item as Record<string, unknown>).condition;
-      return Boolean(condition && typeof condition === "object" && !Array.isArray(condition) &&
-        Object.values(condition as Record<string, unknown>).some(value => value === input.broadcasterId));
-    });
-    const normalized = matching.map(item => normalizeSubscription(item, input.broadcasterId, callbackUrl));
-    if (normalized.some(item => item === null)) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
-    subscriptions.push(...normalized as TwitchEventSubSubscription[]);
-    const next = (pagination as Record<string, unknown>).cursor;
     if (next === undefined || next === null || next === "") break;
     if (!validCursor(next) || seenCursors.has(next)) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
     seenCursors.add(next);
@@ -184,53 +249,76 @@ export async function readTwitchEventSubSubscriptions(input: Pick<Env, "TWITCH_C
   };
 }
 
-export async function createTwitchEventSubSubscription(input: Pick<Env, "TWITCH_CLIENT_ID" | "TWITCH_CLIENT_SECRET"> & {
-  broadcasterId: string; type: typeof TWITCH_EVENTSUB_TYPES[number]; callback: string; secret: string;
+type OwnershipFence = () => Promise<void>;
+
+/** Explicit provider receipt only; no automatic retry on an uncertain POST. */
+export async function createTwitchEventSubSubscription(input: EventSubCredentials & {
+  broadcasterId: string; type: typeof TWITCH_EVENTSUB_TYPES[number]; callback: string; secret: string; beforeWrite?: OwnershipFence;
 }): Promise<TwitchEventSubSubscription> {
-  const clientId = input.TWITCH_CLIENT_ID ?? "", clientSecret = input.TWITCH_CLIENT_SECRET ?? "";
-  let callback: URL;
-  try { callback = new URL(input.callback); } catch { throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST"); }
-  if (!CREDENTIAL.test(clientId) || !CREDENTIAL.test(clientSecret) || !USER_ID.test(input.broadcasterId) ||
-      !normalizeTwitchEventSubType(input.type) || callback.protocol !== "https:" || callback.username || callback.password || callback.port ||
-      callback.pathname !== TWITCH_EVENTSUB_CALLBACK_PATH || callback.search || callback.hash ||
+  const {clientId, clientSecret} = eventSubCredentials(input);
+  const callback = normalizeTwitchEventSubCallbackUrl(input.callback);
+  if (!USER_ID.test(input.broadcasterId) || !normalizeTwitchEventSubType(input.type) || !callback ||
       !/^[\x21-\x7e]{10,100}$/u.test(input.secret)) throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST");
   const accessToken = await appToken(clientId, clientSecret);
+  await input.beforeWrite?.();
   let response: Response;
   try {
     response = await fetch(SUBSCRIPTIONS_URL, {
       method: "POST", redirect: "manual", headers: { "Client-Id": clientId, Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ type: input.type, version: TWITCH_EVENTSUB_VERSIONS[input.type], condition: { broadcaster_user_id: input.broadcasterId }, transport: { method: "webhook", callback: callback.toString(), secret: input.secret } }),
+      body: JSON.stringify({ type: input.type, version: TWITCH_EVENTSUB_VERSIONS[input.type], condition: { broadcaster_user_id: input.broadcasterId }, transport: { method: "webhook", callback, secret: input.secret } }),
       signal: AbortSignal.timeout(4_000)
     });
-  } catch { throw new Error("TWITCH_EVENTSUB_UNAVAILABLE"); }
+  } catch { throw new Error("TWITCH_EVENTSUB_WRITE_UNCERTAIN"); }
   if (response.status === 429) throw new Error("TWITCH_EVENTSUB_RATE_LIMITED");
-  if (response.status === 401) throw new Error("TWITCH_EVENTSUB_AUTHORIZATION_FAILED");
+  if (response.status === 401) { invalidateAppToken(clientId, accessToken); throw new Error("TWITCH_EVENTSUB_AUTHORIZATION_FAILED"); }
   if (response.status === 403) throw new Error("TWITCH_EVENTSUB_FORBIDDEN");
-  if (response.status !== 202 && !response.ok) throw new Error("TWITCH_EVENTSUB_UNAVAILABLE");
-  let body: unknown;
-  try { body = await response.json(); } catch { throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE"); }
-  const row = recordValue((body as Record<string, unknown> | null)?.data);
-  if (!Array.isArray(row) || row.length !== 1) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
-  const created = normalizeSubscription(row[0], input.broadcasterId, callback.toString());
-  if (!created || !created.managedByThisSite || created.type !== input.type || created.version !== TWITCH_EVENTSUB_VERSIONS[input.type] || created.transportMethod !== "webhook") throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
+  if (response.status === 409) throw new Error("TWITCH_EVENTSUB_ALREADY_EXISTS");
+  if (response.status === 400 || response.status === 410) throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST");
+  if (response.status !== 202) throw new Error("TWITCH_EVENTSUB_WRITE_UNCERTAIN");
+  let body:unknown;
+  try { body = await response.json(); } catch { throw new Error("TWITCH_EVENTSUB_WRITE_UNCERTAIN"); }
+  const data = (body as Record<string,unknown> | null)?.data;
+  if (!Array.isArray(data) || data.length !== 1) throw new Error("TWITCH_EVENTSUB_WRITE_UNCERTAIN");
+  const created = normalizeSubscription(data[0], input.broadcasterId, callback);
+  if (!created || !created.managedByThisSite || created.type !== input.type || created.version !== TWITCH_EVENTSUB_VERSIONS[input.type] ||
+      created.transportMethod !== "webhook" || !TWITCH_EVENTSUB_LIVE_STATUSES.has(created.status)) throw new Error("TWITCH_EVENTSUB_WRITE_UNCERTAIN");
   return created;
 }
 
-export async function deleteTwitchEventSubSubscription(input: Pick<Env, "TWITCH_CLIENT_ID" | "TWITCH_CLIENT_SECRET"> & { broadcasterId: string; subscriptionId: string; callbackUrl: string }): Promise<void> {
-  if (!USER_ID.test(input.broadcasterId) || !SUBSCRIPTION_ID.test(input.subscriptionId) || !normalizeCallbackUrl(input.callbackUrl)) throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST");
-  const listing = await readTwitchEventSubSubscriptions(input);
-  const target = listing.subscriptions.find(item => item.id === input.subscriptionId);
-  if (!target || !target.managedByThisSite || target.transportMethod !== "webhook" || !normalizeTwitchEventSubType(target.type)) throw new Error("TWITCH_EVENTSUB_SUBSCRIPTION_NOT_FOUND");
-  const clientId = input.TWITCH_CLIENT_ID ?? "";
-  const accessToken = await appToken(clientId, input.TWITCH_CLIENT_SECRET ?? "");
-  const url = new URL(SUBSCRIPTIONS_URL); url.searchParams.set("id", target.id);
-  let response: Response;
-  try { response = await fetch(url, { method: "DELETE", redirect: "manual", headers: { "Client-Id": clientId, Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(4_000) }); }
-  catch { throw new Error("TWITCH_EVENTSUB_UNAVAILABLE"); }
-  if (response.status === 429) throw new Error("TWITCH_EVENTSUB_RATE_LIMITED");
-  if (response.status === 401) throw new Error("TWITCH_EVENTSUB_AUTHORIZATION_FAILED");
-  if (response.status === 403) throw new Error("TWITCH_EVENTSUB_FORBIDDEN");
-  if (!response.ok) throw new Error("TWITCH_EVENTSUB_UNAVAILABLE");
+/** Resolve deletion with the documented exact subscription_id GET filter.
+ * Never delete merely because a broad app-token list contains the same ID. */
+export async function readOwnedTwitchEventSubSubscription(input: EventSubCredentials & {
+  broadcasterId: string; subscriptionId: string; callbackUrl: string;
+}): Promise<TwitchEventSubSubscription> {
+  const {clientId, clientSecret} = eventSubCredentials(input);
+  const callbackUrl = normalizeTwitchEventSubCallbackUrl(input.callbackUrl);
+  if (!USER_ID.test(input.broadcasterId) || !SUBSCRIPTION_ID.test(input.subscriptionId) || !callbackUrl) throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST");
+  const url = new URL(SUBSCRIPTIONS_URL);
+  url.searchParams.set("subscription_id", input.subscriptionId);
+  const {data,cursor} = await readSubscriptionPage(clientId, clientSecret, url);
+  if (data.length > 1 || (cursor !== undefined && cursor !== null && cursor !== "")) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
+  const target = normalizeSubscription(data[0], input.broadcasterId, callbackUrl);
+  // Missing, unrelated callback, foreign channel and non-managed subscription
+  // are intentionally indistinguishable to the administrator.
+  if (!target || target.id !== input.subscriptionId || !target.managedByThisSite) throw new Error("TWITCH_EVENTSUB_SUBSCRIPTION_NOT_FOUND");
+  return target;
 }
 
-function recordValue(value: unknown): unknown[] | null { return Array.isArray(value) ? value : null; }
+export async function deleteTwitchEventSubSubscription(input: EventSubCredentials & {
+  broadcasterId: string; subscriptionId: string; callbackUrl: string; beforeWrite?: OwnershipFence;
+}): Promise<void> {
+  const target = await readOwnedTwitchEventSubSubscription(input);
+  const {clientId, clientSecret} = eventSubCredentials(input);
+  const accessToken = await appToken(clientId, clientSecret);
+  await input.beforeWrite?.();
+  const url = new URL(SUBSCRIPTIONS_URL); url.searchParams.set("id", target.id);
+  let response:Response;
+  try { response = await fetch(url, { method: "DELETE", redirect: "manual", headers: { "Client-Id": clientId, Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(4_000) }); }
+  catch { throw new Error("TWITCH_EVENTSUB_WRITE_UNCERTAIN"); }
+  if (response.status === 429) throw new Error("TWITCH_EVENTSUB_RATE_LIMITED");
+  if (response.status === 401) { invalidateAppToken(clientId, accessToken); throw new Error("TWITCH_EVENTSUB_AUTHORIZATION_FAILED"); }
+  if (response.status === 403) throw new Error("TWITCH_EVENTSUB_FORBIDDEN");
+  if (response.status === 404) throw new Error("TWITCH_EVENTSUB_SUBSCRIPTION_NOT_FOUND");
+  if (response.status === 400) throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST");
+  if (response.status !== 204) throw new Error("TWITCH_EVENTSUB_WRITE_UNCERTAIN");
+}

@@ -247,8 +247,98 @@ function addVariablePicker(row,reply,command){
  insert.onclick=()=>{const token="{{"+select.value+"}}",value=reply.value;const a=Math.min(start,value.length),b=Math.min(end,value.length),next=value.slice(0,a)+token+value.slice(b);if(next.length>reply.maxLength){status.textContent="A mező elérte a megengedett hosszt.";return;}if((next.match(/{{/g)||[]).length>24){status.textContent="Legfeljebb 24 változó használható.";return;}try{const current=getDraft(),stored=current.commands.find(c=>c.id===command.id);if(!stored||(stored.template??"")!==value){status.textContent="A piszkozat időközben változott. Ellenőrizd a válaszszöveget.";return;}reply.value=next;reply.dispatchEvent(new Event("change"));if(getDraft().commands.find(c=>c.id===command.id)?.template!==next){reply.value=value;status.textContent="A piszkozat időközben változott. A beillesztés nem történt meg.";return;}reply.focus();reply.setSelectionRange(a+token.length,a+token.length);remember();status.textContent="Adat beillesztve a piszkozatba.";draw();}catch{status.textContent="Érvénytelen piszkozat; a beillesztés nem történt meg.";}};
  select.onchange=updateDescription;live.onchange=draw;reply.addEventListener("input",draw);reply.addEventListener("change",draw);panel.append(fields,description,status,example);row.append(panel);updateDescription();draw();
 }
+/* The role predicate mirrors the existing backend schema only. Local examples
+ * never confer a role, query Twitch, or imply actual runtime eligibility. */
+const commandRoleOptions=[["viewer","Néző"],["owner","Csatornatulajdonos"],["moderator","Moderátor"],["subscriber","Feliratkozó"],["vip","VIP"],["founder","Alapító"]];
+const commandRoleGroups=[["anyOf","Legalább egy (VAGY)"],["allOf","Mind szükséges (ÉS)"],["noneOf","Egyik sem lehet (kizárás)"]];
+function readCommandRoles(raw){
+ if(raw===undefined)raw={};
+ if(!raw||typeof raw!=="object"||Array.isArray(raw)||Object.keys(raw).some(k=>!["anyOf","allOf","noneOf","ownerBypass"].includes(k))||raw.ownerBypass!==undefined&&typeof raw.ownerBypass!=="boolean")throw Error("A szerepkörszabály formátuma érvénytelen.");
+ const out={anyOf:[],allOf:[],noneOf:[],ownerBypass:raw.ownerBypass===true};
+ for(const [key] of commandRoleGroups){const roles=raw[key]===undefined?[]:raw[key];if(!Array.isArray(roles)||roles.some(r=>!commandRoleOptions.some(([v])=>v===r))||new Set(roles).size!==roles.length)throw Error("Ismeretlen vagy ismétlődő szerepkör. Javítsd a haladó JSON-ban.");out[key]=commandRoleOptions.map(([v])=>v).filter(v=>roles.includes(v));}
+ return out;
+}
+function commandRoleConflict(r){return r.allOf.some(v=>r.noneOf.includes(v))?"Ugyanaz a szerepkör egyszerre kötelező és kizárt.":r.anyOf.length&&r.anyOf.every(v=>r.noneOf.includes(v))?"Minden választható szerepkör ki van zárva.":"";}
+function commandRoleMatches(r,roles){return r.ownerBypass&&roles.includes("owner")||r.allOf.every(v=>roles.includes(v))&&(!r.anyOf.length||r.anyOf.some(v=>roles.includes(v)))&&r.noneOf.every(v=>!roles.includes(v));}
+/* References are resolved by exact immutable IDs in the current draft; even
+ * disabled entries are retained until their owners explicitly remove/rebind them. */
+function chatbotDraftReferences(d,kind,id){
+ if(!Array.isArray(d?.commands)||!Array.isArray(d?.timers)||!Array.isArray(d?.flows))throw Error("Érvénytelen piszkozat; a hivatkozások nem ellenőrizhetők.");
+ const refs=d.flows.filter(f=>f?.trigger?.kind===(kind==="command"?"chat.command":"timer")&&f.trigger.reference===id).map(f=>({kind:"flow",id:f.id,label:"Automatizáció · "+String(f.id),enabled:f.enabled===true}));
+ if(kind==="command")for(const t of d.timers)if(Array.isArray(t?.rotation?.items)&&t.rotation.items.some(i=>i?.kind==="command"&&i.value===id))refs.push({kind:"timer",id:t.id,label:"Időzítő · "+String(t.name||t.id),enabled:t.enabled===true});
+ return refs;
+}
+function chatbotEditorElement(tag,text="",cls=""){const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el;}
+function openChatbotReference(ref){
+ try{
+  const d=getDraft(),entries=ref.kind==="flow"?d.flows:d.timers;
+  const index=entries.findIndex(x=>x?.id===ref.id);
+  if(index<0||entries.filter(x=>x?.id===ref.id).length!==1)return notice("A hivatkozás már nem található egyértelműen. Frissítsd a nézetet.");
+  if(ref.kind==="timer"){
+   $("bot-timers-tab").click();const row=[...document.querySelectorAll(".timer-editor-row")].find(x=>x.dataset.timerId===ref.id);if(!row)return notice("Az időzítő szerkesztőjében ellenőrizd a hivatkozást.");row.open=true;row.scrollIntoView({block:"start"});row.querySelector("summary")?.focus();
+  }else{
+   $("bot-automation-tab").click();const picker=$("cb-flow-picker");if(!picker)return notice("A folyamat szerkesztőjében ellenőrizd a hivatkozást.");picker.value=String(index);picker.dispatchEvent(new Event("change",{bubbles:true}));$("cb-flow-picker")?.scrollIntoView({block:"center"});$("cb-flow-picker")?.focus();
+  }
+ }catch(e){notice(e.message||"A hivatkozás nem nyitható meg.");}
+}
+function chatbotReferencePanel(panel,d,kind,id){
+ panel.replaceChildren();
+ let refs;try{refs=chatbotDraftReferences(d,kind,id);}catch(e){panel.append(chatbotEditorElement("p",e.message,"warn"));return;}
+ if(!refs.length){panel.append(chatbotEditorElement("p","Nincs kapcsolódó időzítő vagy folyamat.","note"));return;}
+ panel.append(chatbotEditorElement("p",refs.length+" kapcsolódó elem. Törlés előtt állítsd át vagy távolítsd el a hivatkozásokat (a kikapcsolt elemeket is).","warn"));
+ const list=chatbotEditorElement("ul");
+ for(const ref of refs){const li=chatbotEditorElement("li"),button=chatbotEditorElement("button","Megnyitás: "+ref.label);button.type="button";button.onclick=()=>openChatbotReference(ref);li.append(button,chatbotEditorElement("small",ref.enabled?"Engedélyezett a piszkozatban":"Kikapcsolt a piszkozatban"));list.append(li);}panel.append(list);
+}
+function removeChatbotDraftItem(kind,id){
+ if(!loaded||loading||saving)return notice("Várd meg a piszkozat betöltését vagy mentését.");
+ try{
+  const d=getDraft(),key=kind==="command"?"commands":"timers",entries=d[key],refs=chatbotDraftReferences(d,kind,id);
+  if(entries.filter(x=>x?.id===id).length!==1)throw Error("A kiválasztott elem már nem található egyértelműen. Frissítsd a nézetet.");
+  if(refs.length)throw Error("A törlés blokkolva: "+refs.length+" kapcsolódó elem hivatkozik rá. Előbb szüntesd meg ezeket a hivatkozásokat.");
+  const item=entries.find(x=>x.id===id),label=kind==="command"?String(d.prefix)+String(item.trigger):String(item.name||item.id);
+  if(!confirm("Törlöd a(z) "+label+" elemet a piszkozatból? A mentett és aktív kiadás nem változik."))return;
+  d[key]=entries.filter(x=>x.id!==id);setDraft(d);notice("Az elem törölve a piszkozatból. Mentés és aktiválás külön történik.");
+ }catch(e){notice(e.message||"Érvénytelen piszkozat.");}
+}
+function commandRoleEditor(c,open){
+ const editor=chatbotEditorElement("details","","command-roles");editor.open=!!open;
+ const summary=chatbotEditorElement("summary","Szerepkörök és jogosultsági próba");editor.append(summary,chatbotEditorElement("p","A nézői szerepkörök a hitelesített Twitch-eseményből származnak. Minden chatelő néző; a tulajdonost a tényleges csatornaazonosító határozza meg. Korlátozás nélkül minden néző megfelel. A beállításokat külön alkalmazd a piszkozathoz.","note"));
+ let original;
+ try{original=readCommandRoles(c.roles);}catch(e){editor.append(chatbotEditorElement("p",e.message,"warn"));return editor;}
+ const controls=new Map(),groups=chatbotEditorElement("div","","command-role-groups");
+ for(const [key,title] of commandRoleGroups){const group=chatbotEditorElement("fieldset");group.append(chatbotEditorElement("legend",title));const checks=new Map();for(const [v,label] of commandRoleOptions){const l=chatbotEditorElement("label","","bot-check"),input=chatbotEditorElement("input");input.type="checkbox";input.value=v;input.checked=original[key].includes(v);input.setAttribute("aria-label",title+": "+label);l.append(input,document.createTextNode(label));checks.set(v,input);group.append(l);}controls.set(key,checks);groups.append(group);}
+ const ownerLabel=chatbotEditorElement("label","","bot-check"),owner=chatbotEditorElement("input");owner.type="checkbox";owner.checked=original.ownerBypass;ownerLabel.append(owner,document.createTextNode("A csatornatulajdonos felülírhatja ezeket a szerepkörfeltételeket"));
+ const result=chatbotEditorElement("div","","command-role-preview"),status=chatbotEditorElement("p","","note command-role-status");status.setAttribute("role","status");
+ const apply=chatbotEditorElement("button","Szerepkörfeltételek alkalmazása a piszkozatban","command-role-apply"),reset=chatbotEditorElement("button","Beállítás visszaállítása");apply.type=reset.type="button";
+ const read=()=>({...Object.fromEntries([...controls].map(([key,checks])=>[key,[...checks].filter(([,el])=>el.checked).map(([v])=>v)])),ownerBypass:owner.checked});
+ function refresh(){
+  const r=read(),conflict=commandRoleConflict(r),changed=JSON.stringify(r)!==JSON.stringify(original),refs=(()=>{try{return chatbotDraftReferences(getDraft(),"command",c.id);}catch{return [];}})();
+  result.replaceChildren();if(conflict){result.append(chatbotEditorElement("p",conflict,"warn"));}else{
+   result.append(chatbotEditorElement("p","Példák: kizárólag szerepkör szerinti helyi próba (nem tényleges Twitch-jogosultság és nem futtatás).","note"));
+   const samples=[["Néző",["viewer"]],["Moderátor",["viewer","moderator"]],["Feliratkozó",["viewer","subscriber"]],["VIP",["viewer","vip"]],["Alapító",["viewer","founder"]],["Alapító + feliratkozó",["viewer","founder","subscriber"]],["Moderátor + feliratkozó",["viewer","moderator","subscriber"]],["Csatornatulajdonos",["viewer","owner"]]],list=chatbotEditorElement("ul");
+   for(const [label,roles] of samples){const allowed=commandRoleMatches(r,roles),li=chatbotEditorElement("li",label+" · "+(allowed?"Megfelel":"Nem felel meg"),allowed?"good":"warn");list.append(li);}result.append(list);
+   if(r.noneOf.includes("viewer"))result.append(chatbotEditorElement("p","A néző szerepkör kizárása minden chatelőt kizár (kivéve az explicit tulajdonosi felülírást).","warn"));
+   if(refs.some(ref=>ref.kind==="timer")&&(r.ownerBypass||r.anyOf.length||r.allOf.length||r.noneOf.length))result.append(chatbotEditorElement("p","A hivatkozott időzítő csak nézői szerepkörkorlátozás nélküli parancsot futtathat. Ellenőrizd a kapcsolódó elemeket.","warn"));
+  }
+  apply.disabled=!!conflict||!changed;reset.disabled=!changed;status.textContent=conflict?"A szabály nem alkalmazható.":changed?"A szerepkörmódosítás még nincs a piszkozatban.":"A piszkozat jelenlegi szerepkörfeltételei.";
+ }
+ groups.addEventListener("change",refresh);owner.onchange=refresh;
+ reset.onclick=()=>{for(const [key,checks] of controls)for(const [v,input] of checks)input.checked=original[key].includes(v);owner.checked=original.ownerBypass;refresh();};
+ apply.onclick=()=>{
+  if(!loaded||loading||saving){status.textContent="A piszkozat szerkesztése átmenetileg nem elérhető.";return;}
+  try{
+   const next=read(),conflict=commandRoleConflict(next);if(conflict)throw Error(conflict);
+   const d=getDraft(),rows=d.commands.filter(x=>x?.id===c.id);
+   if(rows.length!==1||JSON.stringify(readCommandRoles(rows[0].roles))!==JSON.stringify(original))throw Error("A parancs szerepkörfeltételei megváltoztak. Nyisd meg újra a friss piszkozatot.");
+   if(JSON.stringify(next)===JSON.stringify(original))return;
+   rows[0].roles=next;setDraft(d);notice("A szerepkörfeltételek alkalmazva a piszkozatban. Még nincs mentve.");
+   const row=[...$("commands").children].find(x=>x.dataset.commandId===c.id);row?.querySelector(".command-roles summary")?.focus();
+  }catch(e){status.textContent=e.message||"A szerepkörfeltételek nem módosíthatók.";}
+ };
+ const actions=chatbotEditorElement("div","","bot-actions");actions.append(apply,reset);editor.append(groups,ownerLabel,result,status,actions);refresh();return editor;
+}
 function renderCommands(){
- const list=$("commands"),expanded=new Map([...list.children].map(row=>[row.dataset.commandId,{variables:row.querySelector(".command-variables")?.open,extras:row.querySelector(".command-extras")?.open}]));list.replaceChildren();let d;try{d=getDraft();if(!Array.isArray(d.commands)){filterCommandCards();return;}}catch{filterCommandCards();return;}
+ const list=$("commands"),expanded=new Map([...list.children].map(row=>[row.dataset.commandId,{variables:row.querySelector(".command-variables")?.open,extras:row.querySelector(".command-extras")?.open,roles:row.querySelector(".command-roles")?.open}]));list.replaceChildren();let d;try{d=getDraft();if(!Array.isArray(d.commands)){filterCommandCards();return;}}catch{filterCommandCards();return;}
  d.commands.forEach((c,i)=>{
   if(!c||typeof c.id!=="string")return;const row=document.createElement("div");row.className="command-card";row.dataset.order=String(i);const chips=document.createElement("div");chips.className="command-library-chips";row.append(chips);commandCardIndex(row,c);
   function input(label,key,value){const l=document.createElement("label"),el=document.createElement("input");l.textContent=label;el.value=value??"";if(key==="template")el.maxLength=2000;el.addEventListener("change",()=>{try{const current=getDraft();if(current.commands[i]?.id!==c.id)return;current.commands[i][key]=el.value;commandCardIndex(row,current.commands[i]);$("draft").value=JSON.stringify(current,null,2);$("draft").dispatchEvent(new Event("chatbot-draft-changed"));filterCommandCards();}catch{notice("Érvénytelen JSON.");}});l.append(el);row.append(l);return el;}
@@ -265,10 +355,9 @@ function renderCommands(){
   field("Elérhetőség","availability",c.availability||"always","select",[["always","Mindig"],["live","Élő adásban"],["offline","Offline"]]);
   field("Globális cooldown (mp)","globalCooldownSeconds",c.globalCooldownSeconds||0,"number");field("Nézőnkénti cooldown (mp)","userCooldownSeconds",c.userCooldownSeconds||0,"number");field("SANCI pontköltség","pointsCost",c.pointsCost||0,"number");
   field("Válasz módja","replyMode",c.replyMode||"chat","select",[["chat","Chat"],["reply","Válasz az üzenetre"],["none","Nincs válasz"]]);
-  const roleLabel=document.createElement("label");roleLabel.textContent="Legalább egy szerepkör (opcionális)";const roleInput=document.createElement("input");roleInput.value=(c.roles?.anyOf||[]).join(", ");roleInput.placeholder="moderator, subscriber, vip";roleInput.onchange=()=>update("roles",{anyOf:roleInput.value.split(",").map(v=>v.trim()).filter(Boolean),allOf:c.roles?.allOf||[],noneOf:c.roles?.noneOf||[],ownerBypass:c.roles?.ownerBypass||false});roleLabel.append(roleInput);fields.append(roleLabel);
-  row.append(extras);
-
-  const remove=document.createElement("button");remove.textContent="Törlés";remove.className="remove";remove.addEventListener("click",()=>{try{const current=getDraft();current.commands.splice(i,1);setDraft(current);}catch{notice("Érvénytelen JSON.");}});row.append(remove);list.append(row);
+  extras.append(commandRoleEditor(c,expanded.get(c.id)?.roles));row.append(extras);
+  const related=chatbotEditorElement("details","","command-references");related.append(chatbotEditorElement("summary","Kapcsolódó elemek"));const relatedBody=chatbotEditorElement("div","","chatbot-reference-body");related.append(relatedBody);related.ontoggle=()=>{if(related.open){try{chatbotReferencePanel(relatedBody,getDraft(),"command",c.id);}catch{relatedBody.textContent="A piszkozat érvénytelen.";} }};chatbotReferencePanel(relatedBody,d,"command",c.id);row.append(related);
+  const remove=document.createElement("button");remove.type="button";remove.textContent="Törlés";remove.className="remove";remove.addEventListener("click",()=>removeChatbotDraftItem("command",c.id));row.append(remove);list.append(row);
  });
  filterCommandCards();
 }
@@ -278,6 +367,7 @@ async function load(discard=false){if(loading||saving)return;loading=true;syncDr
  if(keep&&incoming.draftRevision!==revision){notice(explain("REVISION_CONFLICT"));return;}
  state=incoming;revision=state.draftRevision;savedDraftSnapshot=JSON.stringify(state.draft,null,2);loaded=true;if(!keep)setDraft(state.draft);savedModeration=state.draft?.moderation?.mode==="enforce"&&state.draft.moderation.rules.some(r=>r.enabled);notice("Piszkozat: "+revision+" · Kapcsolati állapot betöltve");$("connection").textContent="Csatorna: "+(state.broadcaster?.login??"nincs")+" · Bot: "+(state.bot?.bot_login??"nincs")+" · EventSub: "+(state.subscription?.status??"nincs");["save","simulate","export","pause"].forEach(x=>$(x).disabled=false);const canConnect=Boolean(state.broadcaster&&state.broadcaster.status!=="revoked"&&state.connectionAvailable&&!state.subscription&&(!state.bot||["revoked","reauthorization_required"].includes(state.bot.status)));$("connect").disabled=!canConnect;$("connectModeration").disabled=!canConnect;$("subscribe").disabled=state.bot?.status!=="connected"||!state.connectionAvailable||Boolean(state.subscription);$("activate").disabled=!state.activationAvailable;$("disconnect").disabled=!state.bot;$("overlayStatus").textContent=state.overlay?.enabled&&state.overlay.expires_at_ms>Date.now()?"Aktív · lejár: "+new Date(state.overlay.expires_at_ms).toLocaleString("hu-HU"):"Nem aktív";$("overlayCreate").disabled=false;$("overlayRevoke").disabled=!state.overlay?.enabled;$("overlayTest").disabled=!state.overlay?.enabled;$("metrics").textContent=JSON.stringify(state.metrics??[],null,2);$("timerStates").textContent=JSON.stringify(state.timerStates??[],null,2);$("pointsRead").disabled=false;$("pointsAdjust").disabled=false;$("pointsRank").disabled=false;$("redirect").textContent="Twitch OAuth redirect URI: "+state.oauthRedirect+". A botfiók legyen moderátor a csatornán, vagy rendelkezzen channel:bot engedéllyel.";document.dispatchEvent(new CustomEvent("chatbot-status",{detail:state}));}catch(e){notice(e.message);}finally{loading=false;syncDraftState();}}
 async function run(action,body,after){try{const data=await api(action,body);if(after)after(data);else notice("Sikeres művelet.");}catch(e){notice(e.message);}}
+$("draft").addEventListener("chatbot-draft-changed",()=>{let d;try{d=getDraft();}catch{}for(const row of $("commands").children){const panel=row.querySelector(".chatbot-reference-body");if(panel)chatbotReferencePanel(panel,d,"command",row.dataset.commandId);}});
 $("draft").addEventListener("change",renderCommands);$("draft").addEventListener("input",syncDraftState);$("draft").addEventListener("chatbot-draft-changed",syncDraftState);$("reload").onclick=()=>{if(!dirty()||confirm("A még nem mentett módosításaid elvesznek. Újratöltöd a mentett piszkozatot?"))load(true);};
 $("add").onclick=()=>{try{const d=loaded?getDraft():empty();if(!loaded||d.commands.length>=200)return notice("Töltsd be a piszkozatot. Legfeljebb 200 parancs lehet.");d.commands.push({id:crypto.randomUUID(),trigger:"hello"+(d.commands.length+1),template:"Szia, {{user.display_name}}!",enabled:true,globalCooldownSeconds:10,userCooldownSeconds:30});setDraft(d);}catch{notice("Érvénytelen JSON.");}};
 $("save").onclick=async()=>{if(!loaded||saving||loading)return;try{const body={revision,draft:getDraft()},snapshot=$("draft").value;saving=true;syncDraftState();const d=await api("save",body);revision=d.revision;state.draftRevision=revision;state.draft=d.draft;savedDraftSnapshot=JSON.stringify(d.draft,null,2);if(snapshot===$("draft").value)setDraft(d.draft);savedModeration=d.draft?.moderation?.mode==="enforce"&&d.draft.moderation.rules.some(r=>r.enabled);state.activationAvailable=Boolean(state?.broadcaster?.status==="connected"&&state.broadcaster.id===state.bot?.channel_id&&state.connectionAvailable&&state.inboxConfigured===true&&state.bot?.status==="connected"&&state.subscription?.status==="enabled");document.dispatchEvent(new CustomEvent("chatbot-status",{detail:state}));notice("Piszkozat mentve: "+revision+(dirty()?" · további módosítások még nincsenek mentve":""));}catch(e){notice(e.message);}finally{saving=false;syncDraftState();}};
@@ -435,7 +525,7 @@ load();
    field(fields,"Legnagyobb késés (mp)","number",t.maxLatenessSeconds,v=>update(t.id,x=>x.maxLatenessSeconds=v),[],0,3600);
    field(fields,"Prioritás","number",t.priority,v=>update(t.id,x=>x.priority=v),[],0,100);
    field(fields,"Chat aktivitási feltétel","checkbox",!!t.activity,v=>update(t.id,x=>x.activity=v?{windowSeconds:300,minMessages:5,minContributors:2}:null));
-   if(t.activity){for(const [key,label,min,max] of [["windowSeconds","Aktivitásablak (mp)",60,3600],["minMessages","Min. üzenet",0,10000],["minContributors","Min. külön chatelő",0,10000]])field(fields,label,"number",t.activity[key],v=>update(t.id,x=>x.activity[key]=v),[],min,max);}
+   if(t.activity){fields.append(make("p","Közös botnál külön aktivitási szolgáltatási kapu és mindkét küszöbre legfeljebb 2000 szükséges. UTC-naponta legfeljebb 2000 megfigyelt üzenet számít a mintába; ez nem nézési idő vagy teljes chatforgalom. A saját bot külön korlátai változatlanok.","note"));for(const [key,label,min,max] of [["windowSeconds","Aktivitásablak (mp)",60,3600],["minMessages","Min. üzenet",0,10000],["minContributors","Min. külön chatelő",0,10000]])field(fields,label,"number",t.activity[key],v=>update(t.id,x=>x.activity[key]=v),[],min,max);}
    field(fields,"Forgatás","select",t.rotation.mode,v=>update(t.id,x=>{x.rotation.mode=v;if(v!=="weighted")x.rotation.items.forEach(i=>i.weight=1);}),[["sequential","Sorrendben"],["random","Véletlen"],["weighted","Súlyozott"]]);
    const rotation=make("fieldset");rotation.append(make("legend","Üzenetrotáció"));box.append(rotation);
    for(const r of t.rotation.items){const rbox=make("div","","bot-card"),change=(key,v)=>update(t.id,x=>{const row=x.rotation.items.find(i=>i.id===r.id);if(row)row[key]=v;});
@@ -446,7 +536,8 @@ load();
     const remove=make("button","Üzenet törlése");remove.type="button";remove.disabled=t.rotation.items.length<=1;remove.onclick=()=>update(t.id,x=>x.rotation.items=x.rotation.items.filter(i=>i.id!==r.id));rbox.append(remove);rotation.append(rbox);
    }
    const addItem=make("button","Üzenet hozzáadása");addItem.type="button";addItem.disabled=t.rotation.items.length>=20;addItem.onclick=()=>update(t.id,x=>x.rotation.items.push(item()));rotation.append(addItem);
-   const remove=make("button","Időzítő törlése piszkozatból","danger");remove.type="button";remove.onclick=()=>{try{const d=getDraft();d.timers=d.timers.filter(x=>x.id!==t.id);setDraft(d);}catch{notice("Érvénytelen JSON.");}};box.append(remove);rows.append(box);
+   const related=make("details","","timer-references");related.append(make("summary","Kapcsolódó automatizációk"));const relatedBody=make("div","","chatbot-reference-body");related.append(relatedBody);chatbotReferencePanel(relatedBody,d,"timer",t.id);box.append(related);
+   const remove=make("button","Időzítő törlése piszkozatból","danger");remove.type="button";remove.onclick=()=>removeChatbotDraftItem("timer",t.id);box.append(remove);rows.append(box);
   }
  }
  $("draft").addEventListener("chatbot-draft-changed",()=>{if(pending)invalidate();invalidateCalendar();render();});$("draft").addEventListener("input",()=>{if(pending)invalidate();invalidateCalendar();});$("draft").addEventListener("change",render);render();
@@ -465,7 +556,7 @@ load();
  const steps=make("ol","","beginner-steps"),summary=make("p","Állapot betöltése…","beginner-status");const checks=make("div","","setup-checks");checks.id="bot-setup-checks";const managed=make("section","","setup-managed");managed.id="bot-managed-readiness";let verifyingManaged=false,privateChoiceMade=false,registrationState=null,moderatorState=null,commandState=null;const privateSetup=make("details","","setup-private");privateSetup.id="bot-private-setup";privateSetup.append(make("summary","Saját botfiók · haladó lehetőség"),make("p","A külön Twitch-fiókot csak akkor kell létrehoznod, ha a saját botnevedet szeretnéd használni. A központi bot alternatívája; csak akkor használd, ha saját botidentitást szeretnél.","note"),steps,checks);privateSetup.addEventListener("toggle",()=>{if(loaded&&state)privateChoiceMade=true;});guide.append(managed,privateSetup);privateSetup.append(summary);
  const privateConnection=$("connection").closest(".bot-panel");privateConnection.before(guide);privateSetup.append(privateConnection);privateConnection.querySelector("h2").textContent="Saját bot · kapcsolat és biztonság";
  const compatibility=make("section","","bot-panel managed-compatibility");compatibility.id="managed-draft-compatibility";compatibility.hidden=true;$( "commands" ).closest(".bot-panel").before(compatibility);
- const reasonLabels={availability:"Az adásállapot feltétele nem ellenőrizhető.",points_cost:"Pontköltség még nem támogatott.",special_action:"Speciális művelet még nem támogatott.",reply_mode:"Válasz nélküli mód még nem támogatott.",missing_template:"Hiányzik a válasz.",unsupported_variable:"Legalább egy változó még nem használható közös botnál.",timer_not_ready:"A közös bot időzítőszolgáltatása nem elérhető.",unsupported_timer:"Az időzítő élő állapota, aktivitásfeltétele vagy válaszforrása nem támogatott.",flow_not_supported:"Közös botnál csak egylépéses, statikus kulcsszóválasz támogatott; ellenőrizd a folyamat és a parancs azonosítóit is.",moderation_enforce:"Éles moderáció még nem támogatott.",loyalty_enabled:"Pontszerzés még nem támogatott.",viewer_rewards_enabled:"Nézői jutalmak még nem támogatottak.",config_too_large:"A fordított parancskiadás túl nagy.",invalid_draft:"A mentett piszkozat érvénytelen."};
+ const reasonLabels={availability:"Az adásállapot feltétele nem ellenőrizhető.",points_cost:"Pontköltség még nem támogatott.",special_action:"Speciális művelet még nem támogatott.",reply_mode:"Válasz nélküli mód még nem támogatott.",missing_template:"Hiányzik a válasz.",unsupported_variable:"Legalább egy változó még nem használható közös botnál.",timer_not_ready:"A közös bot időzítőszolgáltatása nem elérhető.",timer_activity_not_ready:"A közös bot chataktivitási adatgyűjtése még nem elérhető; a feltételhez külön szolgáltatási kapu szükséges.",unsupported_timer:"Az időzítő adásfeltétele, a chataktivitási küszöbe (közös botnál legfeljebb 2000 üzenet és 2000 chatelő) vagy válaszforrása nem támogatott.",flow_not_supported:"Közös botnál csak egylépéses, statikus kulcsszóválasz támogatott; ellenőrizd a folyamat és a parancs azonosítóit is.",moderation_enforce:"Éles moderáció még nem támogatott.",loyalty_enabled:"Pontszerzés még nem támogatott.",viewer_rewards_enabled:"Nézői jutalmak még nem támogatottak.",config_too_large:"A fordított parancskiadás túl nagy.",invalid_draft:"A mentett piszkozat érvénytelen."};
  function renderCompatibility(){
   compatibility.replaceChildren();compatibility.hidden=commandState?.available!==true;if(compatibility.hidden)return;
   compatibility.append(make("h2","Központi bot · kiadási ellenőrzés"));
