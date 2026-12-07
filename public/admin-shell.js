@@ -1,0 +1,166 @@
+(() => {
+  "use strict";
+
+  // The dashboard already owns a complete shell. Specialized editor canvases
+  // stay focused; this shell is for the authenticated Admin sub-workspaces.
+  if (document.querySelector(".app-shell > .sidebar") || document.body.classList.contains("admin-shell-ready")) return;
+
+  const main = document.querySelector("main");
+  if (!main) return;
+
+  const groups = [
+    { title: "Kezdőlap", links: [["Vezérlőpult", "/admin"]] },
+    { title: "Weboldal", links: [["Visual Editor", "/admin/editor"], ["Brand Kit", "/admin/design"], ["Médiatár", "/admin/media"], ["Űrlapok", "/admin/forms"]] },
+    { title: "Élő tartalom", links: [["Adásrend", "/admin/schedule"], ["Twitch Management", "/admin/twitch"], ["Chatbot Studio", "/admin/chatbot"]] },
+    { title: "Közösség és kapcsolatok", links: [["Közösség", "/admin/community"], ["Integrációk", "/admin/integrations"]] },
+  ];
+  const path = location.pathname.replace(/\/$/u, "") || "/";
+  const activePath = path === "/admin/integrations" && new URLSearchParams(location.search).get("provider") === "twitch" ? "/admin/twitch" : path;
+  const label = activePath === "/admin/twitch"
+    ? "Twitch Management"
+    : main.querySelector("h1")?.textContent?.trim() || document.title.split(/[·|]/u)[0].trim() || "Admin";
+  const role = main.dataset.siteRole || "";
+  const items = role === "viewer"
+    ? new Set(["/admin"])
+    : role === "editor"
+      ? new Set(["/admin", "/admin/editor", "/admin/schedule", "/admin/media", "/admin/forms"])
+      : null;
+
+  const skip = document.querySelector('a.skip-link, a.skip, a[href="#main"]') || (() => {
+    const node = document.createElement("a");
+    node.href = "#main";
+    node.className = "admin-skip-link";
+    node.textContent = "Ugrás a fő tartalomra";
+    document.body.prepend(node);
+    return node;
+  })();
+  skip.classList.add("admin-skip-link");
+  if (!main.id) main.id = "main";
+
+  const aside = document.createElement("aside");
+  aside.className = "admin-sidebar";
+  aside.id = "adminSidebar";
+  aside.setAttribute("aria-label", "Creator Platform navigáció");
+  const brand = document.createElement("a");
+  brand.className = "admin-brand";
+  brand.href = "/admin";
+  brand.setAttribute("aria-label", "Creator Platform – vezérlőpult");
+  const brandMark = document.createElement("span");
+  brandMark.className = "admin-brand-mark";
+  brandMark.setAttribute("aria-hidden", "true");
+  brandMark.textContent = "S";
+  const brandCopy = document.createElement("span");
+  const brandName = document.createElement("strong");
+  brandName.textContent = "Creator Platform";
+  const brandCaption = document.createElement("small");
+  brandCaption.textContent = "Alkotói munkaterület";
+  brandCopy.append(brandName, brandCaption);
+  brand.append(brandMark, brandCopy);
+  aside.append(brand);
+
+  const nav = document.createElement("nav");
+  nav.className = "admin-nav";
+  nav.setAttribute("aria-label", "Admin főmenü");
+  for (const group of groups) {
+    const section = document.createElement("section");
+    section.className = "admin-nav-group";
+    const heading = document.createElement("h2");
+    heading.textContent = group.title;
+    section.append(heading);
+    for (const [title, href] of group.links) {
+      if (items && !items.has(href)) continue;
+      const link = document.createElement("a");
+      link.href = href;
+      link.textContent = title;
+      if (href === activePath) {
+        link.setAttribute("aria-current", "page");
+      }
+      section.append(link);
+    }
+    if (section.querySelector("a")) nav.append(section);
+  }
+  aside.append(nav);
+  const publicLink = document.createElement("a");
+  publicLink.className = "admin-public-link";
+  publicLink.href = "/";
+  publicLink.target = "_blank";
+  publicLink.rel = "noopener noreferrer";
+  publicLink.textContent = "Publikus webhely megtekintése ↗";
+  aside.append(publicLink);
+
+  const backdrop = document.createElement("button");
+  backdrop.className = "admin-backdrop";
+  backdrop.type = "button";
+  backdrop.tabIndex = -1;
+  backdrop.setAttribute("aria-label", "Navigáció bezárása");
+
+  const bar = document.createElement("header");
+  bar.className = "admin-shell-bar";
+  const menuButton = document.createElement("button");
+  menuButton.className = "admin-menu-toggle";
+  menuButton.type = "button";
+  menuButton.textContent = "☰";
+  menuButton.setAttribute("aria-label", "Navigáció megnyitása");
+  menuButton.setAttribute("aria-controls", aside.id);
+  menuButton.setAttribute("aria-expanded", "false");
+  const breadcrumb = document.createElement("div");
+  breadcrumb.className = "admin-breadcrumb";
+  const crumbRoot = document.createElement("span");
+  crumbRoot.textContent = "Creator Platform";
+  const crumbCurrent = document.createElement("strong");
+  crumbCurrent.textContent = label;
+  crumbCurrent.setAttribute("aria-current", "page");
+  breadcrumb.append(crumbRoot, crumbCurrent);
+  const actions = document.createElement("div");
+  actions.className = "admin-shell-actions";
+  bar.append(menuButton, breadcrumb, actions);
+
+  // Preserve actual controls (and their existing listeners) while replacing
+  // only the inconsistent legacy page headers/navigation.
+  for (const oldHeader of [...document.querySelectorAll("body > header")]) {
+    const candidates = [...oldHeader.querySelectorAll("button, [data-admin-shell-action], a[target='_blank']")];
+    for (const node of candidates) actions.append(node);
+    oldHeader.remove();
+  }
+  document.body.prepend(aside, backdrop, bar);
+  document.body.classList.add("admin-shell-ready");
+
+  const setOpen = (open) => {
+    aside.classList.toggle("is-open", open);
+    backdrop.classList.toggle("is-visible", open);
+    menuButton.setAttribute("aria-expanded", String(open));
+    menuButton.setAttribute("aria-label", open ? "Navigáció bezárása" : "Navigáció megnyitása");
+    document.body.classList.toggle("admin-nav-open", open);
+    aside.inert = window.matchMedia("(max-width: 900px)").matches && !open;
+  };
+  menuButton.addEventListener("click", () => {
+    const open = menuButton.getAttribute("aria-expanded") !== "true";
+    setOpen(open);
+    if (open) aside.querySelector("a")?.focus();
+  });
+  backdrop.addEventListener("click", () => { setOpen(false); menuButton.focus(); });
+  aside.addEventListener("click", (event) => {
+    if (event.target.closest("a")) setOpen(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    const open = menuButton.getAttribute("aria-expanded") === "true";
+    const mobile = window.matchMedia("(max-width: 900px)").matches;
+    if (event.key === "Escape" && open) {
+      setOpen(false);
+      menuButton.focus();
+    } else if (event.key === "Tab" && open && mobile) {
+      const focusable = [...aside.querySelectorAll("a[href], button:not(:disabled)")].filter((node) => !node.hidden);
+      const first = focusable[0];
+      const last = focusable.at(-1);
+      if (event.shiftKey && (document.activeElement === first || !aside.contains(document.activeElement))) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !aside.contains(document.activeElement))) {
+        event.preventDefault();
+        first?.focus();
+      }
+    }
+  });
+  window.addEventListener("resize", () => setOpen(false), {passive:true});
+  setOpen(false);
+})();

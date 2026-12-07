@@ -90,7 +90,7 @@ jobs:
         run: npm run test:design
 
       - name: Run Admin home contract tests
-        run: npm run test:admin-home
+        run: npm run test:admin-home && npm run test:admin-shell
 
       - name: Upload Editor layout screenshots
         if: failure()

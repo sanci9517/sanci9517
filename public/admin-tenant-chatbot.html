@@ -10,10 +10,10 @@
   <script defer src="/assets/admin-tenant-chatbot.js?v=5"></script>
   <script defer src="/admin-managed-bot-registration.js?v=12"></script>
   <script defer src="/admin-chatbot-health.js?v=4"></script>
-</head>
+<link rel="stylesheet" href="/admin-shell.css?v=20261207-admin-shell-v1"></head>
 <body data-tenant-managed-chatbot="true">
 <header><div class="wrap top"><a href="/admin" class="brand">Creator Platform</a><a href="/admin">Saját munkaterület</a></div></header>
-<main class="wrap" id="main">
+<main data-site-role="admin" class="wrap" id="main">
   <p class="eyebrow">AUTOMATIZÁCIÓ · CHATBOT</p><h1>Saját chatbot</h1>
   <p>A központi bot a saját Twitch-csatornádon használható. A mentett beállítások, az éles kiadások és az állapotjelentések ehhez a munkaterülethez tartoznak.</p>
   <nav class="tenant-bot-nav" aria-label="Chatbot funkciók"><a href="#bot-overview-panel" id="bot-overview-tab">Kapcsolat</a><a href="#bot-commands-panel" id="bot-commands-tab">Parancsok</a><a href="#bot-faq-panel" id="bot-faq-tab">GYIK</a><a href="#bot-timers-panel" id="bot-timers-tab">Időzítők</a><a href="#bot-moderation-panel" id="bot-moderation-tab">Próbamoderáció</a><a href="#bot-loyalty-panel" id="bot-loyalty-tab">Hűségpontok</a><a href="#bot-health-panel" id="bot-health-tab">Diagnosztika</a></nav>
@@ -119,5 +119,6 @@
   <div id="bot-health-panel" aria-label="Közös bot diagnosztikája"><section id="chatbot-health" hidden></section></div>
   <noscript>A chatbot kezelőfelületéhez JavaScript szükséges. A bot állapota ettől még nem változik.</noscript>
 </main>
-</body>
+<script src="/admin-shell.js?v=20261207-admin-shell-v1" defer></script></body>
 </html>
+

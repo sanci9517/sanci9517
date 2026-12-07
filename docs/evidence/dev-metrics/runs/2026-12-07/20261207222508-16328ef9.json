@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261207222508-16328ef9",
+  "task": "54.1",
+  "trigger": "manual",
+  "started_at": "2026-12-07T22:25:08.453Z",
+  "finished_at": "2026-12-07T22:50:56.367Z",
+  "wall_seconds": 1548,
+  "paused_seconds": 0,
+  "measured_seconds": 1548,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Admin aloldalak kozos navigacios kerete; a helyi browser tesztet a sandbox blokkolta",
+  "evidence": [
+    "tests/admin-shell-contract.test.js:PASS",
+    "docs/evidence/admin-shell-design-2026-12-07.md"
+  ],
+  "checks": "contract,typecheck,admin-home,admin-access,design,integration-contract,wrangler-dry-run:PASS; local-browser:BLOCKED",
+  "started_revision": "2715c3915282e69e9e52beddab1b8e14515105b9",
+  "finished_revision": "2715c3915282e69e9e52beddab1b8e14515105b9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

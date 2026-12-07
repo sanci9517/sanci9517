@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261207225421-04b540a8",
+  "task": "54.1",
+  "trigger": "manual",
+  "started_at": "2026-12-07T22:54:21.312Z",
+  "finished_at": "2026-12-07T22:55:49.665Z",
+  "wall_seconds": 88,
+  "paused_seconds": 0,
+  "measured_seconds": 88,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Tenant Twitch/chatbot oldalak is bekerultek a kozos admin keretbe; hosted browser gate pending",
+  "evidence": [
+    "tests/admin-shell-contract.test.js:PASS",
+    "public/admin-shell.js",
+    "docs/evidence/admin-shell-design-2026-12-07.md"
+  ],
+  "checks": "JS syntax,contract,Admin Home/access,design,integration,typecheck,deploy-safe dry-run:PASS; local browser:BLOCKED by Chromium sandbox; remote CI:pending",
+  "started_revision": "2715c3915282e69e9e52beddab1b8e14515105b9",
+  "finished_revision": "2715c3915282e69e9e52beddab1b8e14515105b9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
