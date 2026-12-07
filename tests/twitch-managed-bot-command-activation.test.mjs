@@ -84,7 +84,8 @@ async function ready(t,options={}){
 async function activate(f,revision=1,expected=0,at=now+3000){
  const a=await activateManagedCommands(f.env,SITE,revision,expected,at);
  assert.equal(a.code,"active",JSON.stringify(a));assert.equal(a.active,true);
- const active=await readManagedCommandActivation(f.env.DB,SITE,at+100);
+ const storedAt=f.sqlite.prepare("SELECT activated_at_ms FROM twitch_managed_chatbot_command_activations WHERE site_id=?").get(SITE).activated_at_ms;
+ const active=await readManagedCommandActivation(f.env.DB,SITE,storedAt+1);
  assert.ok(active);return active;
 }
 const evt=(a,n=1,userId="300",time=a.activatedAtMs+1)=>({messageId:"message-"+n,deliveryId:"delivery-"+n,userId,occurredAtMs:time});
@@ -314,4 +315,20 @@ test("managed keyword activation rejects variables, slash actions, graph expansi
  draft(f.sqlite,{...emptyDraft,commands:[command({id:"flow:faq"})],flows:[keywordFlow("faq")]});
  assert.equal((await readManagedCommandActivationStatus(f.env,SITE,now+3000)).canActivate,false);
  assert.equal(f.calls.length,before);
+});
+
+
+test("managed release preserves exact dry-run policy and admits viewer-free timer reference",async t=>{
+ const f=await ready(t);
+ f.env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY="enabled";f.env.TWITCH_MANAGED_BOT_TIMER_RUNTIME_READY="enabled";
+ const moderation={mode:"dry-run",rules:[{id:"rule1",kind:"phrase",terms:["sensitive"],action:{kind:"warn"}}]};
+ const timer={id:"welcome",revision:1,enabled:true,timezone:"Europe/Budapest",schedule:{kind:"interval",anchorAt:now,intervalSeconds:600},rotation:{mode:"sequential",items:[{id:"a",kind:"command",value:"hello"}]}};
+ draft(f.sqlite,{...emptyDraft,commands:[command({template:"Welcome!"})],timers:[timer],moderation});
+ assert.equal((await readManagedCommandActivationStatus(f.env,SITE,now+3000)).canActivate,true);
+ const a=await activate(f);
+ assert.equal(a.moderation.mode,"dry-run");assert.equal(a.moderation.rules[0].id,"rule1");assert.equal(a.moderation.revision,1);
+ assert.ok(Object.isFrozen(a.moderation.rules[0]));
+ draft(f.sqlite,{...emptyDraft,commands:[command()],moderation:{...moderation,mode:"enforce"}},2);
+ assert.equal((await readManagedCommandActivationStatus(f.env,SITE,now+4000)).eligibilityCode,"unsupported_draft");
+ assert.equal((await readManagedCommandActivation(f.env.DB,SITE,now+4000)).moderation.mode,"dry-run");
 });

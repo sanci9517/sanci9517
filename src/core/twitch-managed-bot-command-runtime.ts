@@ -5,6 +5,7 @@
  * At-most-once deliberately means a crash before or during dispatch may
  * lose a reply; no raw message inbox, private bot row or automatic replay.
  */
+import {observeManagedModeration} from "./twitch-managed-bot-moderation-observer";
 import type { Env } from "../types/env.ts";
 import { managedRegistrationAvailability } from "./twitch-managed-bot-registration-service.ts";
 import { readCurrentManagedRegistration } from "./twitch-managed-bot-registration-store.ts";
@@ -73,6 +74,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
   const config=compiled.config;
   if(!config.enabled||config.siteId!==siteId||config.platform!=="twitch"||config.channelId!==registration.channelUserId||config.botUserId!==registration.botUserId||config.revision!==active.draftRevision)return blocked("inactive");
   if(event.userId===registration.botUserId||config.automationUserIds.includes(event.userId))return blocked("ignored");
+  if(active.moderation)await observeManagedModeration(env,active,event,deliveryId,actualNow);
   const parsed=parseChatbotCommand(event.text,config.prefix);
   if(!parsed){
     const reply=selectManagedKeywordReply(active.keywordReplies,config.prefix,event.text);

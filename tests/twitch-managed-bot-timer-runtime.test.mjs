@@ -23,7 +23,7 @@ const tenant={client_id:"client",user_id:"100",login:"creator",scopes:["channel:
 const subscription={id:"sub-1",status:"enabled",type:"channel.chat.message",version:"1",condition:{broadcaster_user_id:"100",user_id:"200"},transport:{method:"webhook",callback}};
 let seedCounter=0;
 const mkTimer=(overrides={})=>({id:"welcome",revision:1,enabled:true,timezone:"UTC",schedule:{kind:"interval",anchorAt:now,intervalSeconds:60},rotation:{mode:"sequential",items:[{id:"a",kind:"text",value:"Szia!"},{id:"b",kind:"text",value:"Hello!"}]},...overrides});
-async function setup(t,{active=true,timers=[mkTimer()]}={}){
+async function setup(t,{active=true,timers=[mkTimer()],commands=[]}={}){
   const sqlite=new DatabaseSync(":memory:");sqlite.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);INSERT INTO sites VALUES('site-default','Creator','active'),('site-other','Other','active');
     CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
@@ -57,7 +57,7 @@ async function setup(t,{active=true,timers=[mkTimer()]}={}){
   sqlite.prepare("INSERT INTO twitch_managed_registration_challenge_proofs VALUES(?,?,?,?,?,?,?)").run(attemptId,"site-default","sub-1","challenge-delivery",2,baseTime+2,baseTime+2);
   sqlite.prepare("UPDATE twitch_managed_bot_registrations SET version=3,state='pending_verification',subscription_id='sub-1',updated_at_ms=? WHERE attempt_id=?").run(baseTime+3,attemptId);
   sqlite.prepare("UPDATE twitch_managed_bot_registrations SET version=4,state='verified',updated_at_ms=? WHERE attempt_id=?").run(baseTime+4,attemptId);
-  const compiled=compileDraft({...emptyDraft,timers},{siteId:SITE,channelId:"100",botUserId:"200"},1);
+  const compiled=compileDraft({...emptyDraft,timers,commands},{siteId:SITE,channelId:"100",botUserId:"200"},1);
   assert.equal(compiled.ok,true);
   sqlite.prepare("INSERT INTO chatbot_configs VALUES(?,1,?,NULL,NULL,1,?)").run("site-default",JSON.stringify(compiled.draft),baseTime);
   if(active)sqlite.prepare("INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms) VALUES(?,?,?,4,1,1,?,?,?,?,?,?,?, ?,0,?,?)").run("site-default",attemptId,"sub-1","connection-a","100",generation,"1","200","client",callback,JSON.stringify(compiled.commands),activatedAt,activatedAt);
@@ -261,4 +261,30 @@ test("stream proof aging during the final timer SQL claim blocks send despite a 
  const realNow=Date.now.bind(Date);let offset=0;Date.now=()=>realNow()+offset;t.after(()=>{Date.now=realNow;});
  f.env.DB={...db,prepare(sql){const stmt=db.prepare(sql);if(!sql.startsWith("UPDATE twitch_managed_chatbot_timer_receipts SET state='sending'"))return stmt;return {...stmt,bind(...args){const bound=stmt.bind(...args);return {...bound,run:async()=>{const r=await bound.run();offset=4000;return r;}};}};}};
  assert.equal((await run(f.env)).sent,0);assert.equal(offset,4000);assert.deepEqual(live,["/oauth2/token","/helix/streams"]);assert.equal(receipts(f.sqlite)[0].state,"cancelled");assert.equal(sendCount(calls),0);
+});
+
+test("managed timer rotates a verified command reference with ordinary text, without a synthetic command event",async t=>{
+ const timer=mkTimer({rotation:{mode:"sequential",items:[{id:"reference",kind:"command",value:"hello-id"},{id:"text",kind:"text",value:"Literal notice"}]}});
+ const {env,sqlite}=await setup(t,{timers:[timer],commands:[{id:"hello-id",trigger:"hello",template:"Reusable verified answer"}]}),calls=stub(t);
+ const results=await Promise.all([run(env),run(env),run(env)]);
+ assert.equal(results.reduce((sum,r)=>sum+r.sent,0),1);
+ assert.deepEqual(messages(calls),["Reusable verified answer"]);
+ assert.equal((await run(env,now+60000)).sent,1);assert.deepEqual(messages(calls),["Reusable verified answer","Literal notice"]);
+ assert.equal((await run(env,now+120000)).sent,1);assert.deepEqual(messages(calls),["Reusable verified answer","Literal notice","Reusable verified answer"]);
+ assert.equal(sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_receipts").get().n,0);
+ assert.doesNotMatch(JSON.stringify(receipts(sqlite)),/Reusable verified answer|Literal notice/);
+ noPrivateRows(sqlite);
+});
+test("live command reference uses fresh category and stream evidence only after reservation",async t=>{
+ const timer=mkTimer({livePolicy:"live-only",gameIds:["123"],rotation:{mode:"sequential",items:[{id:"reference",kind:"command",value:"current-game"}]}});
+ const {env,sqlite}=await setup(t,{timers:[timer],commands:[{id:"current-game",trigger:"game",availability:"live",template:"Playing {{stream.game}} for {{stream.uptime_human}}"}]});
+ const live=timerStreamReader(t,sqlite),calls=stub(t);
+ assert.equal((await run(env)).sent,1);assert.deepEqual(messages(calls),["Playing Fortnite for 1 óra 30 perc"]);assert.deepEqual(live,["/oauth2/token","/helix/streams"]);
+ assert.equal(receipts(sqlite)[0].state,"sent");
+ assert.equal(sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_receipts").get().n,0);
+});
+test("durable decoder rejects unsupported command reference even if snapshot was restored out of band",async t=>{
+ const timer=mkTimer({rotation:{mode:"sequential",items:[{id:"reference",kind:"command",value:"hello-id"}]}});
+ const {env,sqlite}=await setup(t,{timers:[timer],commands:[{id:"hello-id",trigger:"hello",template:"Moderators only",roles:{anyOf:["moderator"]}}]}),calls=stub(t);
+ assert.equal((await run(env)).sent,0);assert.equal(calls.length,0);assert.equal(receipts(sqlite).length,0);
 });

@@ -3,11 +3,12 @@
  * site-authorized server-internal operations. */
 import type {Env} from "../types/env";
 import {getCanonicalSiteContext} from "./site-context";
+import type {ChatbotConfig} from "./chatbot-commands";
 import {compileDraft} from "./chatbot-workspace";
-import {normalizeChatbotTimer,latestChatbotTimerOccurrence,nextChatbotTimerOccurrence,decideChatbotTimerRun,resolveChatbotTimerMessage,type ChatbotTimer,type ChatbotTimerRotationState} from "./chatbot-timers";
+import {normalizeChatbotTimer,latestChatbotTimerOccurrence,nextChatbotTimerOccurrence,decideChatbotTimerRun,type ChatbotTimer,type ChatbotTimerRotationState} from "./chatbot-timers";
 import {managedCommandRuntimeAvailability,readManagedCommandActivation,managedCommandActivationFence,type ManagedCommandActivation,type ManagedCommandEnv} from "./twitch-managed-bot-command-activation";
 import {reconcileManagedBotRegistration} from "./twitch-managed-bot-registration-service";
-import {managedTimerSupported,managedTimerFeatureReady,managedTimerProvisionalPolicy,managedTimerStreamFinalFence,renderManagedTimerText} from "./twitch-managed-bot-timer-capability";
+import {managedTimerSupported,managedTimerFeatureReady,managedTimerProvisionalPolicy,managedTimerStreamFinalFence,renderManagedTimerText,resolveManagedTimerRotationItem} from "./twitch-managed-bot-timer-capability";
 import {isFreshChatbotStreamContext,type ChatbotStreamContext} from "./chatbot-stream-context";
 
 const MINUTE=60000,DAY=86400000,RETENTION=2*DAY,LEASE=20000,MAX_TIMERS=30;
@@ -26,13 +27,13 @@ const draftRead=(db:DB,siteId:string)=>db.prepare("SELECT draft_revision AS draf
 const rawRead=(db:DB,siteId:string)=>db.prepare("SELECT "+COLS+" FROM twitch_managed_chatbot_timer_activations WHERE site_id=?").bind(siteId).first<TimerRow>();
 const matchesEnv=(env:TimerEnv,a:ManagedCommandActivation)=>a.registration.callback===env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL&&a.registration.clientId===env.TWITCH_CLIENT_ID&&a.registration.botUserId===env.TWITCH_MANAGED_BOT_USER_ID;
 const bound=(t:TimerRow,a:ManagedCommandActivation,now:number)=>t.paused===0&&t.siteId===a.registration.siteId&&t.attemptId===a.registration.attemptId&&t.channelUserId===a.registration.channelUserId&&t.commandActivationVersion===a.activationVersion&&t.draftRevision===a.draftRevision&&t.activatedAtMs>=a.activatedAtMs&&t.activatedAtMs<=now&&t.activatedAtMs===t.updatedAtMs&&version(t.timerActivationVersion);
-function decode(t:TimerRow):ChatbotTimer[]|null{
+function decode(t:TimerRow,config:ChatbotConfig):ChatbotTimer[]|null{
  try{
   if(typeof t.timersJson!=="string"||t.timersJson.length>65536)return null;
   const raw:unknown=JSON.parse(t.timersJson);
   if(!Array.isArray(raw)||raw.length<1||raw.length>MAX_TIMERS)return null;
   const timers=raw.map(normalizeChatbotTimer);
-  if(timers.some(x=>!x||!managedTimerSupported(x)||x.channelId!==t.channelUserId||x.revision!==t.draftRevision)||new Set(timers.map(x=>x?.id)).size!==timers.length)return null;
+  if(timers.some(x=>!x||!managedTimerSupported(x,config)||x.channelId!==t.channelUserId||x.revision!==t.draftRevision)||new Set(timers.map(x=>x?.id)).size!==timers.length)return null;
   return timers as ChatbotTimer[];
  }catch{return null;}
 }
@@ -45,7 +46,7 @@ function candidate(d:DraftRow|null,a:ManagedCommandActivation|null):{code:string
   const enabled=c.draft.timers.filter(t=>t.enabled);
   if(!enabled.length)return {code:"no_timers",timers:[]};
   const timers=enabled.map(t=>normalizeChatbotTimer({...t,channelId:a.registration.channelUserId}));
-  if(timers.some(t=>!t||!managedTimerSupported(t))||JSON.stringify(timers).length>65536)return {code:"unsupported_draft",timers:[]};
+  if(timers.some(t=>!t||!managedTimerSupported(t,c.commands))||JSON.stringify(timers).length>65536)return {code:"unsupported_draft",timers:[]};
   return {code:"ready",timers:timers as ChatbotTimer[]};
  }catch{return {code:"unsupported_draft",timers:[]};}
 }
@@ -68,7 +69,7 @@ export async function readManagedTimerStatus(env:TimerEnv,siteId:string,now=Date
   if(ready!=="ready")return status(ready,d,t);
   const a=await readManagedCommandActivation(env.DB,siteId,now);
   const valid=a&&matchesEnv(env,a)?a:null,c=candidate(d,valid);
-  const timers=t?decode(t):null;
+  const timers=t&&valid?decode(t,valid.config):null;
   const active=!!(t&&valid&&bound(t,valid,now)&&timers),eligible=c.code==="ready",canActivate=eligible&&(!active||t?.draftRevision!==d?.draftRevision);
   const rows=active&&t?await states(env.DB,t,true):[];
   const items=active&&timers?timers.map(timer=>{
@@ -89,7 +90,7 @@ export async function activateManagedTimers(env:TimerEnv,siteId:string,expectedD
   if(!a||!matchesEnv(env,a)||a.draftRevision!==expectedDraftRevision)return status("command_activation_required",d,t,a?.activationVersion??0);
   if(a.activationVersion!==expectedCommandActivationVersion)return status("revision_conflict",d,t,a.activationVersion);
   const c=candidate(d,a);
-  if(t&&bound(t,a,actualNow())&&decode(t)){const current=await readManagedTimerStatus(env,siteId,actualNow());return current.active&&current.timerActivationVersion===expectedTimerActivationVersion?freeze({...current,code:"already_active"}):status("revision_conflict",d,t,a.activationVersion);}
+  if(t&&bound(t,a,actualNow())&&decode(t,a.config)){const current=await readManagedTimerStatus(env,siteId,actualNow());return current.active&&current.timerActivationVersion===expectedTimerActivationVersion?freeze({...current,code:"already_active"}):status("revision_conflict",d,t,a.activationVersion);}
   if(c.code!=="ready")return status(c.code,d,t,a.activationVersion);
   const reconciled=await reconcileManagedBotRegistration(env,siteId,actualNow());
   if(reconciled.code!=="provider_enabled")return status(reconciled.code,d,t,a.activationVersion);
@@ -133,7 +134,7 @@ export async function readDueManagedTimers(env:TimerEnv,siteId:string,now:number
  const a=await readManagedCommandActivation(env.DB,siteId,now);
  if(!a||!matchesEnv(env,a))return [];
  const t=await rawRead(env.DB,siteId);if(!t||!bound(t,a,now))return [];
- const timers=decode(t);if(!timers)return [];
+ const timers=decode(t,a.config);if(!timers)return [];
  const stored=await states(env.DB,t);
  const rows:ManagedDueTimer[]=[];
  for(const timer of timers){
@@ -156,8 +157,8 @@ function decision(row:ManagedDueTimer,now:number,random:number,stream?:ChatbotSt
 }
 const nonce=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");
 export type ManagedTimerReservation=Readonly<{siteId:string;channelUserId:string;attemptId:string;commandActivationVersion:number;timerActivationVersion:number;draftRevision:number;timerId:string;scheduledAt:number;occurrenceKey:string;nonce:string;reservedAtMs:number;leaseUntilMs:number}>;
-const reservations=new WeakMap<ManagedTimerReservation,{row:ManagedDueTimer;random:number;message:string}>();
-type Claim=Readonly<{claimed:boolean;reservation?:ManagedTimerReservation;message?:string;reason?:string}>;
+const reservations=new WeakMap<ManagedTimerReservation,{row:ManagedDueTimer;random:number;message:string;commandId:string|null;itemId:string}>();
+type Claim=Readonly<{claimed:boolean;reservation?:ManagedTimerReservation;message?:string;commandId?:string|null;itemId?:string;reason?:string}>;
 const denied=(reason:string):Claim=>Object.freeze({claimed:false,reason});
 const exactReceipt="site_id=? AND channel_user_id=? AND attempt_id=? AND command_activation_version=? AND timer_activation_version=? AND draft_revision=? AND timer_id=? AND scheduled_at_ms=? AND occurrence_key=? AND nonce=? AND reserved_at_ms=? AND lease_until_ms=?";
 const receiptValues=(r:ManagedTimerReservation)=>[r.siteId,r.channelUserId,r.attemptId,r.commandActivationVersion,r.timerActivationVersion,r.draftRevision,r.timerId,r.scheduledAt,r.occurrenceKey,r.nonce,r.reservedAtMs,r.leaseUntilMs];
@@ -167,8 +168,8 @@ export async function reserveManagedTimerRun(env:TimerEnv,row:ManagedDueTimer,no
  const {snapshot:t,state:s}=trusted,a=row.activation,f=managedCommandActivationFence(a,now),tf=timerFence(t);
  const d=decision(row,now,random,undefined,true);
  if(!d.occurrence||d.occurrence.scheduledAt!==row.scheduledAt||d.occurrence.occurrenceKey!==row.occurrenceKey)return denied("occurrence-changed");
- const resolved=d.decision==="run"?resolveChatbotTimerMessage(row.timer,d.message,a.config):null;
- const intent=d.decision==="run"&&resolved?.ok&&resolved.commandId===null&&resolved.globalCooldownSeconds===0&&managedTimerSupported(row.timer)?{message:resolved.message,rotation:JSON.stringify(d.nextRotationState)}:null;
+ const resolved=d.decision==="run"?resolveManagedTimerRotationItem(row.timer,d.message,a.config):null;
+ const intent=d.decision==="run"&&resolved&&managedTimerSupported(row.timer,a.config)?{...resolved,rotation:JSON.stringify(d.nextRotationState)}:null;
  const reason=d.decision==="skip"?d.reason:intent?null:"unsupported-message";
  const key=nonce();
  // One atomic statement, including prior marker equality and shared cross-
@@ -200,7 +201,8 @@ export async function reserveManagedTimerRun(env:TimerEnv,row:ManagedDueTimer,no
   const inserted=await env.DB.prepare("SELECT state,reason FROM twitch_managed_chatbot_timer_receipts WHERE site_id=? AND nonce=?").bind(t.siteId,key).first<{state:string;reason:string|null}>();
   if(inserted?.state!=="reserved"||!intent)return Object.freeze({claimed:true,reason:inserted?.reason??"blocked"});
   const reservation=freeze({siteId:t.siteId,channelUserId:t.channelUserId,attemptId:t.attemptId,commandActivationVersion:t.commandActivationVersion,timerActivationVersion:t.timerActivationVersion,draftRevision:t.draftRevision,timerId:row.timer.id,scheduledAt:row.scheduledAt,occurrenceKey:row.occurrenceKey,nonce:key,reservedAtMs:now,leaseUntilMs:now+LEASE});
-  reservations.set(reservation,{row,random,message:intent.message});return Object.freeze({claimed:true,reservation,message:intent.message});
+  const {message,commandId,itemId}=intent;
+  reservations.set(reservation,{row,random,message,commandId,itemId});return Object.freeze({claimed:true,reservation,message,commandId,itemId});
  }catch{return denied("storage-unavailable");}
 }
 export async function confirmManagedTimerSendCurrent(env:TimerEnv,row:ManagedDueTimer,reservation:ManagedTimerReservation,now:number,stream?:ChatbotStreamContext):Promise<boolean>{
@@ -208,8 +210,8 @@ export async function confirmManagedTimerSendCurrent(env:TimerEnv,row:ManagedDue
  if(!trusted||claim?.row!==row||!site(reservation.siteId)||!clock(now)||now<reservation.reservedAtMs||now>=reservation.leaseUntilMs||gate(env)!=="ready"||!matchesEnv(env,row.activation))return false;
  const d=decision(row,now,claim.random,stream);
  if(d.decision!=="run"||d.occurrence.scheduledAt!==reservation.scheduledAt||d.occurrence.occurrenceKey!==reservation.occurrenceKey)return false;
- const m=resolveChatbotTimerMessage(row.timer,d.message,row.activation.config);
- if(!m.ok||m.commandId!==null||m.message!==claim.message||!renderManagedTimerText(m.message,stream,now))return false;
+ const m=resolveManagedTimerRotationItem(row.timer,d.message,row.activation.config);
+ if(!m||m.commandId!==claim.commandId||m.itemId!==claim.itemId||m.message!==claim.message||!renderManagedTimerText(m.message,stream,now))return false;
  const f=managedCommandActivationFence(row.activation,now),tf=timerFence(trusted.snapshot),sf=managedTimerStreamFinalFence(row.timer,m.message,stream,reservation.siteId,reservation.channelUserId,now);
  try{
   const result=await env.DB.prepare(`UPDATE twitch_managed_chatbot_timer_receipts SET state='sending' WHERE ${exactReceipt} AND state='reserved' AND lease_until_ms>? AND ${f.sql} AND ${tf.sql} AND ${sf.sql}

@@ -77,7 +77,7 @@ function draft(sqlite,raw={...emptyDraft,commands:[command()]},revision=1){
  sqlite.prepare("INSERT INTO chatbot_configs VALUES(?,?,?,7,'private-untouched',0,?) ON CONFLICT(site_id) DO UPDATE SET draft_revision=excluded.draft_revision,draft_json=excluded.draft_json").run(SITE,revision,JSON.stringify(raw),now);
 }
 async function ready(t,options={}){
- const f=await setup(options);const calls=stub(t,options);draft(f.sqlite,{...emptyDraft,commands:[command()],timers:options.timers??[timer()]});
+ const f=await setup(options);const calls=stub(t,options);draft(f.sqlite,{...emptyDraft,commands:options.commands??[command()],timers:options.timers??[timer()]});
  const started=await startManagedBotRegistration(f.env,SITE,now);assert.equal(started.phase,"pending_verification");
  const proof=await signAndPersist(f.env,await current(f.env),now+2000);assert.equal(proof.ok,true);assert.equal(proof.record.state,"verified");
  return {...f,calls};
@@ -285,4 +285,29 @@ test("conditional managed timer activates separately, reserves provisional budge
  assert.equal(await finalizeManagedTimerSend(f.env,row,claim.reservation,"sent",at+2),true);
  assert.equal(f.calls.length,before);
  assert.doesNotMatch(JSON.stringify(f.sqlite.prepare("SELECT * FROM twitch_managed_chatbot_timer_receipts").all()),/Fortnite|Playing/);
+});
+
+test("command-reference activation resolves from immutable active snapshot, consumes one occurrence and no native command receipt",async t=>{
+ const referencedTimer=timer({rotation:{mode:"sequential",items:[{id:"reference",kind:"command",value:"hello"},{id:"text",kind:"text",value:"Second notice"}]}});
+ const f=await activated(t,{commands:[command({template:"Verified reference"})],timers:[referencedTimer]});
+ const at=now+60000,r=(await due(f,at))[0],claim=await reserve(f,at,r);
+ assert.ok(claim.reservation,JSON.stringify(claim));assert.equal(claim.message,"Verified reference");assert.equal(claim.itemId,"reference");assert.equal(claim.commandId,"hello");
+ draft(f.sqlite,{...emptyDraft,commands:[command({template:"Unsaved active revision replacement"})],timers:[referencedTimer]},2);
+ assert.equal((await reserve(f,at,r)).claimed,false);
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,r,claim.reservation,at+1),true);
+ assert.equal(await finalizeManagedTimerSend(f.env,r,claim.reservation,"sent",at+2),true);
+ assert.equal(f.sqlite.prepare("SELECT count(*) n FROM twitch_managed_chatbot_command_receipts").get().n,0);
+ assert.doesNotMatch(JSON.stringify(f.sqlite.prepare("SELECT * FROM twitch_managed_chatbot_timer_receipts").all()),/Verified reference|Unsaved active revision replacement/);
+ const at2=at+60000,r2=(await due(f,at2))[0],claim2=await reserve(f,at2,r2);
+ assert.equal(claim2.message,"Second notice");assert.equal(claim2.commandId,null);assert.equal(claim2.itemId,"text");
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,r2,claim2.reservation,at2+1),true);
+ assert.equal(await finalizeManagedTimerSend(f.env,r2,claim2.reservation,"sent",at2+2),true);
+ const at3=at2+60000,r3=(await due(f,at3))[0],claim3=await reserve(f,at3,r3);
+ assert.equal(claim3.message,"Verified reference");
+ await activate(f,2,1,at3+1);
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,r3,claim3.reservation,at3+100),false);
+ assert.equal((await readManagedTimerStatus(f.env,SITE,at3+100)).active,false);
+ assert.equal((await activateManagedTimers(f.env,SITE,2,2,1,at3+100)).active,true);
+ const next=at3+60000,r4=(await due(f,next))[0],claim4=await reserve(f,next,r4);
+ assert.equal(claim4.message,"Unsaved active revision replacement");
 });

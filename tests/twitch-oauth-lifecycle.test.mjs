@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {encryptTwitchToken} from '../src/core/twitch-crypto.ts';
-import {getValidTwitchAccessToken,refreshTwitchConnection,revokeTwitchConnection} from '../src/core/twitch-oauth.ts';
+import {getValidTwitchAccessToken,refreshTwitchConnection,revokeTwitchConnection,validateDueTwitchChannelConnections} from '../src/core/twitch-oauth.ts';
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json'}});
 async function fixture(t,managed=false){
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
@@ -17,6 +17,7 @@ async function fixture(t,managed=false){
  const DB={prepare(sql){const stmt=db.prepare(sql);let params=[];return{
   bind(...values){params=values;return this},
   async first(){return stmt.get(...params)??null},
+  async all(){return {results:stmt.all(...params)}},
   async run(){return{success:true,meta:{changes:Number(stmt.run(...params).changes)}}},
   syncAll(){return{success:true,results:stmt.all(...params)}}
  }},async batch(statements){
@@ -190,4 +191,32 @@ test('0054 actual local D1 batch preserves current epoch; failed CAS never resur
  };
  await assert.rejects(()=>getValidTwitchAccessToken(env,'site','actor','id',{forceValidation:true}),/TWITCH_CONNECTION_CHANGED/);
  assert.notEqual(rotated,old);assert.equal(await epoch(),rotated);
+});
+
+test('scheduled channel token maintenance renews an expiring grant and preserves exact managed generation',async t=>{
+ const f=await fixture(t,true),other=f.epoch('other'),now=Date.now();
+ f.db.prepare("UPDATE site_twitch_connections SET access_token_expires_at=?,last_validated_at=? WHERE site_id='site'").run(new Date(now+60_000).toISOString(),new Date(now-3600000).toISOString());
+ f.db.prepare("UPDATE site_twitch_connections SET status='revocation_pending' WHERE site_id='other'").run();
+ const epoch=f.epoch(),otherBefore=f.epoch('other'),calls=[];
+ globalThis.fetch=async (url,init)=>{
+  calls.push([String(url),init.method??"GET"]);
+  if(String(url).endsWith('/token'))return json({access_token:'new-access',refresh_token:'new-refresh',expires_in:7200,scope:['channel:bot','channel:read:subscriptions']});
+  return json({client_id:'client',user_id:'123',login:'owner',scopes:['channel:bot','channel:read:subscriptions'],expires_in:init.headers.Authorization==='OAuth old-access'?60:7200});
+ };
+ const report=await validateDueTwitchChannelConnections(f.env,now);
+ assert.deepEqual(report,{attempted:1,success:1,failed:0,remaining:false});
+ assert.ok(calls.some(([url,method])=>url.endsWith('/token')&&method==='POST'));
+ assert.equal(f.epoch(),epoch);assert.equal(f.epoch('other'),otherBefore);assert.notEqual(other,otherBefore);
+ assert.equal(f.read().status,'connected');assert.ok(Date.parse(f.read().access_token_expires_at)>now+3600000);
+ assert.equal(f.read().refresh_lock_token,null);
+ assert.deepEqual(await validateDueTwitchChannelConnections(f.env,now+1),{attempted:0,success:0,failed:0,remaining:false});
+});
+
+test('temporary token service failures do not falsely invalidate consent or rotate managed generation',async t=>{
+ const f=await fixture(t,true),epoch=f.epoch(),initial=f.read();
+ for(const status of [429,503,302]){
+  globalThis.fetch=async()=>json({},status);
+  await assert.rejects(()=>refreshTwitchConnection(f.env,'site','actor','id'),/TWITCH_TOKEN_VALIDATION_UNAVAILABLE/);
+  const row=f.read();assert.equal(row.status,'connected');assert.equal(row.access_token_ciphertext,initial.access_token_ciphertext);assert.equal(row.refresh_lock_token,null);assert.equal(f.epoch(),epoch);
+ }
 });

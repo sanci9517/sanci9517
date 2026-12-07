@@ -4,8 +4,8 @@
  */
 import type { Env } from "../types/env.ts";
 import { getCanonicalSiteContext } from "./site-context.ts";
-import { decideChatbotTimerRun, resolveChatbotTimerMessage } from "./chatbot-timers.ts";
-import { managedTimerFeatureReady, managedTimerSupported, managedTimerProvisionalPolicy, managedTimerNeedsStream, renderManagedTimerText } from "./twitch-managed-bot-timer-capability.ts";
+import { decideChatbotTimerRun } from "./chatbot-timers.ts";
+import { managedTimerFeatureReady, managedTimerSupported, managedTimerProvisionalPolicy, managedTimerNeedsStream, renderManagedTimerText, resolveManagedTimerRotationItem } from "./twitch-managed-bot-timer-capability.ts";
 import { readChatbotStreamContext, isFreshChatbotStreamContext, type ChatbotStreamContext } from "./chatbot-stream-context.ts";
 import { managedRegistrationAvailability } from "./twitch-managed-bot-registration-service.ts";
 import { verifyManagedRegistrationCurrentGrant } from "./twitch-managed-bot-registration-recovery.ts";
@@ -31,7 +31,7 @@ async function processTimer(env: Env, siteId: string, row: ManagedDueTimer, actu
   const fresh = () => enabled(env) && actualNow() < deadline && !!env.TWITCH_CLIENT_ID &&
     registration.siteId === siteId && registration.clientId === env.TWITCH_CLIENT_ID &&
     registration.botUserId === env.TWITCH_MANAGED_BOT_USER_ID && registration.callback === env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL;
-  if (!fresh() || registration.state !== "verified" || !registration.subscriptionId || !managedTimerSupported(row.timer)) return "skipped";
+  if (!fresh() || registration.state !== "verified" || !registration.subscriptionId || !managedTimerSupported(row.timer,row.activation.config)) return "skipped";
   // Use one random sample throughout (including post-authorization recheck).
   const random = Math.random();
   const claim = await reserveManagedTimerRun(env, row, actualNow(), random);
@@ -50,9 +50,9 @@ async function processTimer(env: Env, siteId: string, row: ManagedDueTimer, actu
         channelId: registration.channelUserId, liveState: evidence?.liveState??"unknown",gameId:evidence?.gameId??null, lastProcessedScheduledAt: row.lastProcessedAt,
         lastSuccessAt: row.lastSuccessAt, remainingMessages: 1, rotationState: row.rotationState, random,
       });
-      if (decision.decision !== "run" || decision.occurrence.scheduledAt !== reservation.scheduledAt || decision.occurrence.occurrenceKey !== reservation.occurrenceKey || decision.message.kind !== "text") return null;
-      const resolved = resolveChatbotTimerMessage(row.timer, decision.message, row.activation.config);
-      return resolved.ok && resolved.commandId === null && resolved.globalCooldownSeconds === 0 && resolved.message === claim.message ? resolved.message : null;
+      if (decision.decision !== "run" || decision.occurrence.scheduledAt !== reservation.scheduledAt || decision.occurrence.occurrenceKey !== reservation.occurrenceKey) return null;
+      const resolved = resolveManagedTimerRotationItem(row.timer, decision.message, row.activation.config);
+      return resolved && resolved.commandId === claim.commandId && resolved.itemId === claim.itemId && resolved.message === claim.message ? resolved.message : null;
     };
     if (!currentTemplate(undefined,true)) return "skipped";
     // Give preflight and the final POST the same monotonic scheduler deadline.

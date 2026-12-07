@@ -403,22 +403,26 @@ export async function refreshTwitchConnection(
 
         const generation = await readChannelRenewalGeneration(env.DB, siteId, row);
         const refreshToken = await decryptTwitchToken(encryptionKey, row.refreshCiphertext, row.refreshIv);
-        const response = await fetch(TOKEN_URL, {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({
-            client_id: clientId,
-            client_secret: clientSecret,
-            grant_type: "refresh_token",
-            refresh_token: refreshToken
-          })
-        });
-
+        let response:Response;
+        try {
+          response=await fetch(TOKEN_URL,{
+            method:"POST",redirect:"manual",signal:AbortSignal.timeout(4_000),
+            headers:{"Content-Type":"application/x-www-form-urlencoded"},
+            body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,grant_type:"refresh_token",refresh_token:refreshToken})
+          });
+        } catch(cause) {
+          throw Error(cause instanceof Error&&cause.name==="TimeoutError"?"TWITCH_TOKEN_VALIDATION_TIMEOUT":"TWITCH_TOKEN_VALIDATION_UNAVAILABLE");
+        }
+        // An unavailable or rate-limited token service is not evidence that
+        // the viewer revoked consent. Preserve the connected credential and
+        // do not retry in this invocation (rotation may be uncertain).
         if (!response.ok) {
-          await env.DB.prepare(
+          if(response.status!==400&&response.status!==401&&response.status!==403)throw Error("TWITCH_TOKEN_VALIDATION_UNAVAILABLE");
+          const changed=await env.DB.prepare(
             "UPDATE site_twitch_connections SET status='reauthorization_required',updated_at=CURRENT_TIMESTAMP " +
-            "WHERE id=? AND site_id=? AND refresh_lock_token=? AND status='connected'"
-          ).bind(connectionId, siteId, lockToken).run();
+            "WHERE id=? AND site_id=? AND refresh_lock_token=? AND status='connected' AND access_token_ciphertext=?"
+          ).bind(connectionId,siteId,lockToken,row.accessCiphertext).run();
+          if(changed.meta.changes<1)throw Error("TWITCH_CONNECTION_CHANGED");
           throw new Error("TWITCH_REFRESH_FAILED");
         }
 
@@ -548,6 +552,41 @@ export async function getValidTwitchAccessToken(
     await updateValidation(env, siteId, row, validation, generation);
     return accessToken;
   }
+}
+
+/**
+ * Bounded, site-owned broadcaster OAuth maintenance. The existing grant is
+ * validated at most hourly (30-min schedule/threshold), and expiring grants
+ * are refreshed proactively after validation. No scope expansion, OAuth
+ * consent, registration recovery or provider channel mutation. Every refresh
+ * uses the existing per-row lock/CAS and preserves a verified identical
+ * managed channel generation. The scheduler has no user-supplied target.
+ */
+export async function validateDueTwitchChannelConnections(env:Env,now=Date.now()):Promise<{attempted:number;success:number;failed:number;remaining:boolean}>{
+ const empty={attempted:0,success:0,failed:0,remaining:false};
+ if(!env.TWITCH_CLIENT_ID||!env.TWITCH_CLIENT_SECRET||!env.TWITCH_TOKEN_ENCRYPTION_KEY||!Number.isSafeInteger(now)||now<0)return empty;
+ const validationCutoff=new Date(Math.max(0,now-30*60_000)).toISOString(),expiryCutoff=new Date(now+35*60_000).toISOString();
+ const {results}=await env.DB.prepare(`SELECT site_id,id FROM site_twitch_connections WHERE status='connected'
+ AND (refresh_lock_token IS NULL OR julianday(refresh_lock_until)<=julianday(?))
+ AND (last_validated_at IS NULL OR julianday(last_validated_at) IS NULL OR julianday(last_validated_at)<=julianday(?)
+ OR julianday(access_token_expires_at) IS NULL OR julianday(access_token_expires_at)<=julianday(?))
+ ORDER BY CASE WHEN julianday(access_token_expires_at)<=julianday(?) THEN 0 ELSE 1 END,last_validated_at,site_id LIMIT 6`)
+ .bind(new Date(now).toISOString(),validationCutoff,expiryCutoff,expiryCutoff).all<{site_id:string;id:string}>();
+ const due=results.slice(0,5);let success=0;
+ for(const row of due){
+  if(typeof row.site_id!=="string"||!row.site_id||typeof row.id!=="string"||!row.id)continue;
+  try{
+   await getValidTwitchAccessToken(env,row.site_id,"scheduled",row.id,{forceValidation:true});
+   const fresh=await readConnection(env,row.site_id,"scheduled",row.id);
+   if(!fresh||fresh.status!=="connected")continue;
+   if(Date.parse(fresh.accessTokenExpiresAt)<=Date.now()+35*60_000){
+    await refreshTwitchConnection(env,row.site_id,"scheduled",row.id,fresh.accessCiphertext);
+    await getValidTwitchAccessToken(env,row.site_id,"scheduled",row.id,{forceValidation:true});
+   }
+   success++;
+  }catch{/* No raw token, site identity or provider content in diagnostics. */}
+ }
+ return {attempted:due.length,success,failed:due.length-success,remaining:results.length>due.length};
 }
 
 export async function revokeTwitchConnection(

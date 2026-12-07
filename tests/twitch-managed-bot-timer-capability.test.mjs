@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {compileChatbotConfig} from "../src/core/chatbot-commands.ts";
 import {normalizeChatbotTimer} from "../src/core/chatbot-timers.ts";
-import {managedTimerSupported,managedTimerNeedsStream,renderManagedTimerText,managedTimerStreamFinalFence} from "../src/core/twitch-managed-bot-timer-capability.ts";
+import {managedTimerSupported,resolveManagedTimerRotationItem,managedTimerNeedsStream,renderManagedTimerText,managedTimerStreamFinalFence} from "../src/core/twitch-managed-bot-timer-capability.ts";
 const now=Date.parse("2030-01-01T00:00:00Z");
 const base={id:"test-timer",enabled:true,revision:1,timezone:"UTC",schedule:{kind:"interval",anchorAt:now,intervalSeconds:60},rotation:{mode:"sequential",items:[{id:"one",kind:"text",value:"Hello!"}]}};
 const timer=(overrides={})=>{const t=normalizeChatbotTimer({...base,...overrides});assert.ok(t);return t;};
@@ -24,4 +25,35 @@ test("managed fixed stream substitutions fail closed and use a single sample wit
  assert.equal(renderManagedTimerText("Hello!",undefined,now), "Hello!");
  assert.equal(managedTimerStreamFinalFence(timer({gameIds:["999"]}),"Hello!",stream,"site-default","100",now).sql,"0");
  assert.equal(managedTimerStreamFinalFence(timer({livePolicy:"live-only"}),"Hello!",undefined,"site-default","100",now).sql,"0");
+});
+
+
+const reference=(id="command-id",overrides={})=>timer({channelId:"100",rotation:{mode:"sequential",items:[{id:"rotation-id",kind:"command",value:id}]},...overrides});
+const config=(changes={},overrides={})=>{
+ const result=compileChatbotConfig({siteId:"site-default",platform:"twitch",channelId:"100",botUserId:"200",revision:1,enabled:true,prefix:"!",commands:[{id:"command-id",trigger:"hello",aliases:["hi"],template:"Reusable answer!",...changes}],...overrides});
+ assert.equal(result.ok,true,JSON.stringify(result));return result.config;
+};
+test("timer command references resolve exact ID and revision, with only compatible stream policies",()=>{
+ const c=config(),t=reference(),item=t.rotation.items[0];
+ assert.equal(managedTimerSupported(t,c),true);
+ assert.deepEqual(resolveManagedTimerRotationItem(t,item,c),{itemId:"rotation-id",commandId:"command-id",message:"Reusable answer!"});
+ for(const id of ["hello","hi","unknown"])assert.equal(managedTimerSupported(reference(id),c),false);
+ for(const overrides of [{revision:2},{channelId:"999"},{enabled:false},{commands:[]}])assert.equal(managedTimerSupported(t,config({},overrides)),false);
+ for(const [availability,livePolicy,expected] of [
+  ["always","live-only",true],["always","offline-only",true],["live","live-only",true],["offline","offline-only",true],
+  ["live","always",false],["live","offline-only",false],["offline","always",false],["offline","live-only",false],
+ ])assert.equal(managedTimerSupported(reference("command-id",{livePolicy}),config({availability})),expected);
+ const dynamic=config({availability:"live",template:"Currently {{stream.game}} · {{stream.uptime}}" }),live=reference("command-id",{livePolicy:"live-only"});
+ assert.equal(managedTimerSupported(live,dynamic),true);
+ const resolved=resolveManagedTimerRotationItem(live,live.rotation.items[0],dynamic);
+ assert.equal(renderManagedTimerText(resolved.message,stream,now+1),"Currently Fortnite · 5401");
+ assert.equal(managedTimerSupported(reference("command-id",{livePolicy:"offline-only"}),config({template:"{{stream.game}}"})),false);
+});
+test("managed timer references never bypass native command permissions, cooldowns or contextual requirements",()=>{
+ const t=reference();
+ for(const changes of [
+  {enabled:false},{roles:{anyOf:["moderator"]}},{roles:{allOf:["subscriber"]}},{roles:{noneOf:["vip"]}},{roles:{ownerBypass:true}},
+  {pointsCost:1},{globalCooldownSeconds:1},{userCooldownSeconds:1},{actionRef:"special"},{replyMode:"reply"},{replyMode:"none",template:null,actionRef:"special"},
+  ...["{{user.display_name}}","{{args.text}}","{{channel.name}}","{{command.count}}","{{random.dice}}","/moderation"].map(template=>({template})),
+ ])assert.equal(managedTimerSupported(t,config(changes)),false,JSON.stringify(changes));
 });

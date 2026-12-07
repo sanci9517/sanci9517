@@ -515,3 +515,86 @@ export async function readTwitchChatCatalog(input:{clientId:string;accessToken:s
   }
   return {resource,targetId,items,nextCursor};
 }
+
+// Public creator catalog: documented Get Channel Information, Get Games,
+// Get Top Games, Search Categories/Channels, and Get Teams/Channel Teams.
+// A separate lane preserves the narrower legacy discovery contracts.
+const PUBLIC_CATALOG_PATHS = Object.freeze({channels:"/channels",games:"/games","top-games":"/games/top","search-categories":"/search/categories","search-channels":"/search/channels",team:"/teams","channel-teams":"/teams/channel"} as const);
+type PublicCatalogResource = keyof typeof PUBLIC_CATALOG_PATHS;
+type PublicCatalogQuery = {resource:PublicCatalogResource; ids:string[]; igdbIds:string[]; names:string[]; query:string|null; target:string|null; teamName:string|null; first:string; liveOnly:boolean; after:string|null};
+export function normalizeTwitchPublicCatalogQuery(value:unknown):PublicCatalogQuery|null {
+  if(!value||typeof value!=="object"||Array.isArray(value))return null;
+  const row=value as Record<string,unknown>,resource=row.resource;
+  if(typeof resource!=="string"||!Object.hasOwn(PUBLIC_CATALOG_PATHS,resource))return null;
+  const allowed:Record<PublicCatalogResource,string[]>={channels:["ids"],games:["ids","igdbIds","names"],"top-games":["first","after"],"search-categories":["query","first","after"],"search-channels":["query","first","after","liveOnly"],team:["target","teamName"],"channel-teams":["target"]};
+  if(Object.keys(row).some(key=>key!=="resource"&&!allowed[resource as PublicCatalogResource].includes(key)))return null;
+  const ids=streamFilterList(row.ids,ID),igdbIds=streamFilterList(row.igdbIds,ID);
+  if(!ids||!igdbIds)return null;
+  let names:string[]=[];
+  // Newline delimiter allows exact names containing a comma. Other control
+  // characters are prohibited. The entire URL and aggregate count are bounded.
+  if(row.names!==undefined){
+    if(typeof row.names!=="string"||row.names.length>4096)return null;
+    names=row.names.split("\n").map(name=>name.trim());
+    if(!names.length||names.some(name=>!name||name.length>256||CONTROL.test(name))||new Set(names.map(x=>x.toLowerCase())).size!==names.length)return null;
+  }
+  if(ids.length+igdbIds.length+names.length>100)return null;
+  if(resource==="games"&&ids.length+igdbIds.length+names.length===0)return null;
+  const query=row.query===undefined?null:typeof row.query==="string"&&!CONTROL.test(row.query)&&row.query.trim().length>0&&row.query.length<=256?row.query.trim():null;
+  if((resource==="search-categories"||resource==="search-channels")&&!query)return null;
+  const target=row.target===undefined?null:typeof row.target==="string"&&ID.test(row.target)?row.target:null;
+  const teamName=row.teamName===undefined?null:typeof row.teamName==="string"&&/^[A-Za-z0-9_-]{1,100}$/u.test(row.teamName)?row.teamName.toLowerCase():null;
+  if((row.target!==undefined&&!target)||(row.teamName!==undefined&&!teamName)||(resource==="team"&&Boolean(target)===Boolean(teamName)))return null;
+  const first=row.first===undefined?String(FIRST):row.first,after=cursor(row.after);
+  if(typeof first!=="string"||!/^(?:[1-9]|[1-9]\d|100)$/u.test(first)||after===undefined||(row.after!==undefined&&!after)||(row.liveOnly!==undefined&&row.liveOnly!=="true"&&row.liveOnly!=="false"))return null;
+  return {resource:resource as PublicCatalogResource,ids,igdbIds,names,query,target,teamName,first,liveOnly:row.liveOnly==="true",after};
+}
+export async function readTwitchPublicCatalog(input:{clientId:string;accessToken:string;broadcasterId:string;filters:unknown}):Promise<TwitchDiscoveryResult & {resource:PublicCatalogResource}> {
+  const filters=normalizeTwitchPublicCatalogQuery(input.filters);
+  if(!filters||!ID.test(input.broadcasterId))return invalidRequest();
+  const {resource,ids,igdbIds,names,query,target,teamName,first,liveOnly,after}=filters;
+  const url=new URL(HELIX+PUBLIC_CATALOG_PATHS[resource]);
+  const channelIds=ids.length?ids:[input.broadcasterId],channelTarget=target??input.broadcasterId;
+  const paginated=["top-games","search-categories","search-channels"].includes(resource);
+  if(resource==="channels")for(const channelId of channelIds)url.searchParams.append("broadcaster_id",channelId);
+  if(resource==="games")for(const [key,values] of [["id",ids],["igdb_id",igdbIds],["name",names]] as const)for(const value of values)url.searchParams.append(key,value);
+  if(resource==="channel-teams")url.searchParams.set("broadcaster_id",channelTarget);
+  if(resource==="team")url.searchParams.set(teamName?"name":"id",teamName??target!);
+  if(query)url.searchParams.set("query",query);
+  if(resource==="search-channels")url.searchParams.set("live_only",String(liveOnly));
+  if(paginated){url.searchParams.set("first",first);if(after)url.searchParams.set("after",after);}
+  let response:Response;
+  try{response=await fetch(url,{method:"GET",headers:{"Client-Id":input.clientId,Authorization:`Bearer ${input.accessToken}`},redirect:"manual",signal:AbortSignal.timeout(4_000)});}catch{throw new Error("TWITCH_DISCOVERY_UNAVAILABLE");}
+  if(!response.ok)throw new Error(errorCode(response.status));
+  const body=record(await boundedBody(response));
+  const limit=resource==="channels"?channelIds.length:resource==="games"?ids.length+igdbIds.length+names.length:resource==="team"?1:paginated?Number(first):MAX_ROWS;
+  const data=array(body.data,limit),nextCursor=cursor(body.pagination===undefined?undefined:record(body.pagination).cursor);
+  if(nextCursor===undefined||(!paginated&&nextCursor))return invalidResponse();
+  const items:Record<string,unknown>[]=[],seen=new Set<string>();
+  const append=(key:string,item:Record<string,unknown>)=>{if(items.length>=MAX_ROWS||seen.has(key))return invalidResponse();seen.add(key);items.push(item);};
+  for(const raw of data){
+    const row=record(raw);
+    if(resource==="channels"){
+      const channelId=id(row.broadcaster_id);
+      if(!channelIds.includes(channelId))return invalidResponse();
+      append(channelId,{id:channelId,login:id(row.broadcaster_login,LOGIN),name:str(row.broadcaster_name,100),language:str(row.broadcaster_language,32,true),gameId:row.game_id===""?null:id(row.game_id),gameName:str(row.game_name,256,true),title:paragraph(row.title,512),tags:textList(row.tags,100,128),contentClassificationLabels:textList(row.content_classification_labels,100,128),isBrandedContent:bool(row.is_branded_content)});
+    }else if(resource==="games"||resource==="top-games"||resource==="search-categories"){
+      const gameId=id(row.id),name=str(row.name,256),igdbId=resource==="search-categories"||row.igdb_id===""?null:id(row.igdb_id);
+      if(resource==="games"&&!ids.includes(gameId)&&!igdbIds.includes(igdbId??"")&&!names.some(value=>value.toLowerCase()===name.toLowerCase()))return invalidResponse();
+      append(gameId,{id:gameId,name,igdbId,imageUrl:image(row.box_art_url,true)});
+    }else if(resource==="search-channels"){
+      const channel=mapRow("search-channels",row,input.broadcasterId,query??"");
+      if(liveOnly&&!channel.live)return invalidResponse();
+      append(String(channel.id),{...channel,language:str(row.broadcaster_language,32,true),tags:textList(row.tags,100,128),imageUrl:image(row.thumbnail_url)});
+    }else{
+      const teamId=id(row.id),name=str(row.team_name,100);
+      if(resource==="channel-teams")own(row.broadcaster_id,channelTarget);
+      else if(teamName?name.toLowerCase()!==teamName:teamId!==target)return invalidResponse();
+      const members=resource==="team"?(row.users===undefined?[]:array(row.users,MAX_ROWS-1)):null;
+      append("team:"+teamId,{id:teamId,teamName:name,displayName:str(row.team_display_name,256),createdAt:optionalDate(row.created_at),updatedAt:optionalDate(row.updated_at),imageUrl:image(row.thumbnail_url),...(members?{memberCount:members.length}:{broadcasterId:channelTarget})});
+      // Team description can be HTML; omit it rather than render unsafe markup.
+      if(members)for(const rawMember of members){const member=record(rawMember),memberId=id(member.user_id);append("member:"+memberId,{id:memberId,login:id(member.user_login,LOGIN),name:str(member.user_name,100),teamName:name});}
+    }
+  }
+  return {resource,items,nextCursor};
+}

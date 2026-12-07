@@ -187,7 +187,7 @@ test("the integrations center is a protected admin entry with all provider actio
 test("the admin surface discloses requested and granted scopes without rendering or requesting token values", () => {
   assert.match(page, /<link rel="stylesheet" href="\/admin-integrations\.css\?v=20261206-twitch-management-9">/,
     "the Twitch Management UI must bypass the prior stylesheet cache key");
-  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261206-stream-control-19" defer><\/script>/,
+  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261206-stream-control-20" defer><\/script>/,
     "the Twitch Management UI must bypass the prior Admin script cache key");
   assert.match(page, /id="providerTabs" class="provider-tabs" role="tablist" aria-label="Platformintegrációk"/);
   assert.match(ui, /setAttribute\("aria-selected", String\(selected\)\)/);
@@ -246,7 +246,7 @@ test("admin navigation and Editor command palette open one separate integration-
   assert.match(home, /href="\/admin\/integrations"[^>]*>.*Integrációk/s);
   assert.match(editorApp, /renderPalette\(\);Promise\.all\(\[loadPages\(\),loadPaletteFavorites\(\)\]\)/);
   assert.doesNotMatch(editorApp, /loadTwitchConnection|api\('\/api\/integrations\//);
-  assert.match(editor, /app\.js\?v=20261206-image-figure-v1/);
+  assert.match(editor, /app\.js\?v=20261207-editor-fix-batch-v1/);
   for (const file of ["ui/shell.js", "ui/action-help.js", "ui/command-palette.js"]) {
     const source = readFileSync(new URL(`../public/editor-v2/${file}`, import.meta.url), "utf8");
     assert.match(source, /action-catalog\.js\?v=20261205-public-parity-v1/, `${file} requests the refreshed Editor action`);
