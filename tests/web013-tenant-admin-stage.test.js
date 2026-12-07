@@ -97,7 +97,7 @@ test('site settings, schedule CRUD, artwork and report are independently scoped,
  assert.equal((await data(await fetch(a,'/api/admin/settings','alice','PUT',payload))).siteName,'Alice updated');
  assert.equal((await data(await fetch(b,'/api/admin/settings','bob'))).siteName,'Bob-only');
  env.DB.beforeBatch=()=>db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-a' AND user_id='alice'");
- assert.equal((await fetch(a,'/api/admin/settings','alice','PUT',{siteName:'must not write'})).status,409);
+ assert.equal((await fetch(a,'/api/admin/settings','alice','PUT',{siteName:'must not write'})).status,403,'revoked membership is denied after the write fence recheck');
  db.exec("UPDATE site_memberships SET status='active' WHERE site_id='site-a' AND user_id='alice'");
  assert.equal((await data(await fetch(a,'/api/admin/settings','alice'))).siteName,'Alice updated');
  const s=await data(await fetch(a,'/api/admin/schedule','editor'));assert.deepEqual(s.map(x=>x.title),['Alice stream','A cover']);
