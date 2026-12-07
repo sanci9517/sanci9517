@@ -8,7 +8,7 @@ import { TWITCH_BOT_EVENTSUB_CALLBACK_PATH,createTwitchBotChatSubscription,readT
 import { deriveManagedTwitchEventSubSecret } from "./twitch-managed-bot-eventsub-correlation.ts";
 import { readManagedRegistrationPreflight } from "./twitch-managed-bot-registration-preflight.ts";
 import type { ManagedRegistrationPreflightEnv } from "./twitch-managed-bot-registration-preflight.ts";
-import { readManagedRegistrationRecoveryCandidate,validManagedRecoveryGrant,verifyManagedRegistrationCurrentGrant,attestManagedRegistrationRecovery } from "./twitch-managed-bot-registration-recovery.ts";
+import { readManagedRegistrationRecoveryCandidate,validManagedRecoveryGrant,verifyManagedRegistrationCurrentGrant,attestManagedRegistrationRecovery,sameManagedEpochPair,type ManagedRegistrationEpochPair } from "./twitch-managed-bot-registration-recovery.ts";
 import type { ManagedRegistrationRecord } from "./twitch-managed-bot-registration.ts";
 import {
   readCurrentManagedRegistration,readManagedRegistrationAttempt,readManagedRegistrationCorrelation,reserveManagedRegistration,
@@ -29,7 +29,7 @@ export type ManagedRegistrationServiceCode = Exclude<Availability,"ready">|"not_
 export type ManagedRegistrationServiceResult = Readonly<{code:ManagedRegistrationServiceCode;phase:ManagedRegistrationPhase;active:false}>;
 const result=(code:ManagedRegistrationServiceCode,phase:ManagedRegistrationPhase="none"):ManagedRegistrationServiceResult=>Object.freeze({code,phase,active:false});
 // Internal-only provider-validated epoch; never serialized to the admin UI.
-const reconciledEpochs=new WeakMap<ManagedRegistrationServiceResult,string>();
+const reconciledEpochs=new WeakMap<ManagedRegistrationServiceResult,ManagedRegistrationEpochPair>();
 export const managedReconciledEpoch=(r:ManagedRegistrationServiceResult)=>reconciledEpochs.get(r);
 const SITE=/^[A-Za-z0-9_-]{1,128}$/u,ROOT=/^[\x21-\x7e]{32,2048}$/u;
 const time=(v:unknown):v is number=>typeof v==="number"&&Number.isSafeInteger(v)&&v>=0&&v<=Number.MAX_SAFE_INTEGER-120000;
@@ -74,7 +74,7 @@ async function statusForRecord(env:ManagedRegistrationServiceEnv,r:ManagedRegist
     // Local HMAC proof is not a provider enabled check or bot activation.
     if(await isManagedRegistrationCorrelationComplete(env.DB,r,now))return result("reconcile_required","verified");
     const candidate=await readManagedRegistrationRecoveryCandidate(env.DB,r,now);
-    return candidate.ok&&candidate.generation?result("recovery_required","verified"):result(candidate.ok?"connection_changed":"storage_unavailable","verified");
+    return candidate.ok&&candidate.pair?result("recovery_required","verified"):result(candidate.ok?"connection_changed":"storage_unavailable","verified");
   }
   if(now>=r.expiresAtMs)return result(r.state==="reserved"?"existing_attempt":"operator_recovery_required",r.state);
   return result("registration_pending",r.state);
@@ -188,7 +188,7 @@ export async function reconcileManagedBotRegistration(env:ManagedRegistrationSer
     if(!latest.ok)return result("storage_unavailable","verified");
     if(!latest.record||!exactRecord(record,latest.record)||!await verifyManagedRegistrationCurrentGrant(env.DB,latest.record,proof.snapshot,proof.grant,actualNow())||!await isManagedRegistrationCorrelationComplete(env.DB,latest.record,actualNow()))return result("connection_changed","verified");
     const checked=result(provider?.status==="enabled"?"provider_enabled":"provider_not_enabled","verified");
-    if(checked.code==="provider_enabled")reconciledEpochs.set(checked,proof.snapshot.channelGeneration);
+    if(checked.code==="provider_enabled")reconciledEpochs.set(checked,Object.freeze({channelGeneration:proof.snapshot.channelGeneration,operatorGeneration:proof.snapshot.operatorGeneration}));
     return checked;
   }catch{return result("provider_unavailable","verified");}
 }
@@ -206,10 +206,10 @@ export async function recoverManagedBotRegistration(env:ManagedRegistrationServi
  if(status.code!=="recovery_required"||r.state!=="verified"||!r.subscriptionId)return status;
  const candidate=await readManagedRegistrationRecoveryCandidate(env.DB,r,actualNow());
  if(!candidate.ok)return result("storage_unavailable",r.state);
- if(!candidate.generation)return result("connection_changed",r.state);
+ if(!candidate.pair)return result("connection_changed",r.state);
  const proof=await readManagedRegistrationPreflight(env,siteId,fetch,actualNow());
  if(!proof.ok)return result(proof.code,r.state);
- if(proof.snapshot.channelGeneration!==candidate.generation||!validManagedRecoveryGrant(r,proof.snapshot,proof.grant,actualNow()))return result("connection_changed",r.state);
+ if(!sameManagedEpochPair(proof.snapshot,candidate.pair)||!validManagedRecoveryGrant(r,proof.snapshot,proof.grant,actualNow()))return result("connection_changed",r.state);
  try{
   const provider=await readTwitchBotChatSubscription({env,broadcasterId:r.channelUserId,botUserId:r.botUserId,callback:r.callback,subscriptionId:r.subscriptionId});
   if(provider?.status!=="enabled")return result("provider_not_enabled",r.state);

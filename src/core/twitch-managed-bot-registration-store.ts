@@ -1,4 +1,4 @@
-import { readManagedRecoveredEpoch } from "./twitch-managed-bot-registration-recovery.ts";
+import { readManagedVerifiedEpochPair } from "./twitch-managed-bot-registration-recovery.ts";
 /**
  * Manual-only candidate 0054/0055. D1 storage for the managed bot registration
  * planner, not a route or live registration transport. All callers must be
@@ -267,11 +267,5 @@ export async function persistCorrelatedManagedRegistrationRevocation(db:DB,r:Man
  * cached by a previous caller. Not a dispatch or automation gate on its own. */
 export async function isManagedRegistrationCorrelationComplete(db:DB,r:ManagedRegistrationRecord,now=Date.now()):Promise<boolean>{
  if(!validPersisted(r)||!safeMs(now)||now<r.updatedAtMs||now>Number.MAX_SAFE_INTEGER-60000||r.state!=="verified"||!r.subscriptionId)return false;
- try{
-  const result=await db.prepare("SELECT 1 AS complete WHERE "+EXACT_RECORD+" AND "+LIVE_FENCE+` AND EXISTS(SELECT 1 FROM twitch_managed_registration_challenge_proofs WHERE attempt_id=? AND site_id=? AND subscription_id=?)
-    AND NOT EXISTS(SELECT 1 FROM twitch_managed_registration_revocation_proofs WHERE attempt_id=?)
-    AND NOT EXISTS(SELECT 1 FROM twitch_managed_registration_conflicts WHERE attempt_id=?)`)
-    .bind(...exactRecordValues(r),...liveValues(r,now),r.attemptId,r.siteId,r.subscriptionId,r.attemptId,r.attemptId).first();
-  return result!==null||await readManagedRecoveredEpoch(db,r,now)!==null;
- }catch{return false;}
+ return await readManagedVerifiedEpochPair(db,r,now)!==null;
 }

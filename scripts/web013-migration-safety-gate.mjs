@@ -109,6 +109,11 @@ const appliedManagedMigrations = [
     "name": "0060_twitch_managed_registration_recovery.sql",
     "path": "scripts/pending/0060_twitch_managed_registration_recovery.sql",
     "sha256": "9091909699f6f7b6ba6eea1063580c5bc2495f5507b5b8217129baf8387b29fc"
+  },
+  {
+    "name": "0061_twitch_managed_registration_paired_recovery.sql",
+    "path": "scripts/pending/0061_twitch_managed_registration_paired_recovery.sql",
+    "sha256": "01486d97ed481ed6e6dca1bbc3b539585caa3047a534a540115160ea22c7d0e8"
   }
 ];
 for(const entry of appliedManagedMigrations){

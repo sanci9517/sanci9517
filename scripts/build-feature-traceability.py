@@ -274,6 +274,11 @@ EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-timer-capability.test.mjs',
 EXACT_SOURCES['INT-011'] += ['src/core/twitch-managed-bot-moderation-observer.ts','src/core/twitch-oauth.ts','src/core/twitch-discovery.ts','src/core/twitch-managed-bot-keyword-replies.ts']
 EXACT_TESTS['INT-011'] += ['tests/twitch-oauth-lifecycle.test.mjs','tests/twitch-discovery.test.js','tests/browser/twitch-permission-picker.test.mjs','tests/browser/twitch-content-library.test.mjs']
 
+
+# Paired-generation managed registration restoration (immutable, explicit).
+EXACT_SOURCES['INT-011'] += ['scripts/pending/0061_twitch_managed_registration_paired_recovery.sql','src/core/twitch-managed-bot-registration-recovery.ts','src/core/twitch-managed-bot-registration-service.ts','src/core/twitch-managed-bot-registration-store.ts','src/core/twitch-managed-bot-command-activation.ts']
+EXACT_TESTS['INT-011'] += ['tests/twitch-managed-bot-registration-service.test.mjs','tests/twitch-managed-bot-registration-store.test.mjs','tests/twitch-managed-bot-command-activation.test.mjs','tests/twitch-managed-bot-command-runtime.test.mjs','tests/twitch-managed-bot-timer-store.test.mjs','tests/twitch-managed-bot-timer-runtime.test.mjs','tests/twitch-managed-bot-migration-candidates.test.mjs']
+
 # 2026-12-05 Brand Studio partial source; existing capability IDs only.
 add_editor_scope(['EDT-039','EDT-040','EDT-034'],
     ['public/editor-v2/core/motion-keyframes.js','public/editor-v2/ui/motion-keyframes.js','public/editor-v2/motion-keyframes.css','public/editor-v2/core/state-styles.js','src/core/editor-validation.ts'],

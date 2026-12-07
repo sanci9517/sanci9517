@@ -45,8 +45,8 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
   const manual = JSON.parse(read("../scripts/d1/manual-migrations.json"));
   const latestManualMigration = manual.at(-1)?.name.match(/^(\d{4})_/)?.[1];
   assert.ok(latestManualMigration, "the exact-hash manual migration ledger has a latest numbered migration");
-  assert.equal(latestManualMigration, "0060");
-  const recoverName = "0060_twitch_managed_registration_recovery.sql";
+  assert.equal(latestManualMigration, "0061");
+  const recoverName = "0061_twitch_managed_registration_paired_recovery.sql";
   const recoverPath = "scripts/pending/" + recoverName;
   assert.deepEqual(manual.at(-1), { name: recoverName, path: recoverPath, sha256: createHash("sha256").update(read("../" + recoverPath)).digest("hex") });
   assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(recoverName), false);
