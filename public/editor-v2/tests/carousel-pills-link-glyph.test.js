@@ -156,7 +156,9 @@ test('link and button glyph fields use only static decorative first-party SVG as
  assert.match(css,/\.creator-link-glyph\{[^}]*width:1em;[^}]*height:1em/);
  assert.match(css,/\.creator-carousel-pills\[data-carousel-pills\]\{[^}]*flex-wrap:wrap/);
  assert.match(css,/\[data-carousel-pill-index\]\[aria-current=true\]/);
- assert.match(css,/\[data-stretched-link\]:focus-visible::after/);
+ assert.match(css,/\.creator-node\[data-stretched-link\]:focus-visible::after/);
+ assert.match(css,/\.creator-node\[data-stretched-link\]\{position:static!important\}/,'the native anchor remains the full-card overlay pseudo-element containing block');
+ assert.match(css,/\.creator-node\[data-stretched-link\]::after\{content:'';position:absolute;inset:0;z-index:2;pointer-events:auto\}/);
 });
 
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from '../core/canvas-interaction-state.js';

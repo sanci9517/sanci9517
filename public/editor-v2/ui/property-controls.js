@@ -473,7 +473,7 @@ export function renderPropertyInput(property, label, current, onChange, {
     if(contract.fluidFunctions){
       const details=document.createElement('details');details.className='typed-fluid-controls';
       const summary=document.createElement('summary');summary.textContent='Folyékony méret (clamp / min / max)';details.append(summary);
-      const explanation=document.createElement('small');explanation.className='content-field-help';explanation.textContent='A méret automatikusan alkalmazkodik. A clamp minimuma és maximuma azonos egységű legyen. A vw a nézet szélességének 1%-a; a betűmérethez rem alapot és korlátokat javaslunk.';details.append(explanation);
+      const explanation=document.createElement('small');explanation.className='content-field-help';explanation.textContent='A méret automatikusan alkalmazkodik. A clamp minimuma és maximuma azonos egységű legyen. A vw a nézet szélességének 1%-a; az alap és a korlátok igazodjanak az elem szerepéhez.';details.append(explanation);
       const modeBar=document.createElement('div');modeBar.className='property-presets';modeBar.setAttribute('role','group');modeBar.setAttribute('aria-label',label+' folyékony mód');details.append(modeBar);
       const fields=document.createElement('div');details.append(fields);
       const active=parseInspectorFluidDimension(property,currentText);

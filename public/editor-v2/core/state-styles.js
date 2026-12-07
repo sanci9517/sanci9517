@@ -116,7 +116,7 @@ export function hasStateStyles(node,state,device='desktop'){
 // The two Canvas hosts are explicit and cannot match arbitrary descendants.
 function actualSelector(selector,node,state){
   const base=`${selector}:not([data-editor-state])`;
-  if(state==='active')return `${base}:where(button:not(:disabled),a[href]):active`;
+  if(state==='active')return `${base}:where(button:not(:disabled),a[href]):active:where(:not([data-creator-touch-input]))`;
   if(state==='expanded'){
     if(node.type==='modal')return `${base}:has(> :where(.creator-modal) > :where(dialog.creator-modal-dialog)[open])`;
     const group=node.metadata?.contentVersion===1?'.creator-accordion':'.visual-structured-accordion';
@@ -148,6 +148,13 @@ export function buildStateStyles(page,device='desktop'){
         // A browser without :has can still render the explicit preview rule.
         if(visual)css+=`${preview}{${visual}}${actual}{${visual}}`;
         if(motion)css+=`@media (prefers-reduced-motion: no-preference){${preview}{${motion}}${actual}{${motion}}}`;
+      }else if(state==='active'){
+        const pointer=`${selector}:where([data-creator-pointer-active="1"]):where(:not([data-editor-state]))`;
+        // Mobile browsers may keep :active matched after a tap. Track the
+        // transient pointer press explicitly on touch, then suppress that
+        // browser pseudo-state for the rest of the document lifetime.
+        if(visual)css+=`${actual},${preview},${pointer}{${visual}}`;
+        if(motion)css+=`@media (prefers-reduced-motion: no-preference){${actual},${preview},${pointer}{${motion}}}`;
       }else{
         if(visual)css+=`${actual},${preview}{${visual}}`;
         if(motion)css+=`@media (prefers-reduced-motion: no-preference){${actual},${preview}{${motion}}}`;

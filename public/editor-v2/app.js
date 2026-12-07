@@ -25,7 +25,7 @@ import {plainTextToRichText,renderRichTextEditor,richTextEditorToDocument,restor
 import {renderSchedulePreview} from './core/schedule-preview.js?v=20261205-runtime-parity-v1';
 import {normalizeScheduleConfig,SCHEDULE_MODES,SCHEDULE_ORDERS,SCHEDULE_STATUSES,SCHEDULE_STATUS_LABELS,SCHEDULE_WEEK_VIEWS,SCHEDULE_EMPTY_TEXT_MAX,SCHEDULE_LIMIT_MAX} from './core/schedule-schema.js?v=20261205-runtime-parity-v1';
 import {listPropertyGroups,listProperties,getProperty} from './core/property-registry.js?v=20261205-runtime-parity-v1';
-import {renderPropertyInput} from './ui/property-controls.js?v=20261205-runtime-parity-v1';
+import {renderPropertyInput} from './ui/property-controls.js?v=20261207-editor-fix-batch-v1';
 import {renderSelectionBreadcrumb,selectionBreadcrumbModel} from './ui/selection-breadcrumb.js?v=20261205-runtime-parity-v1';
 import {createDesignAuditPanel} from './ui/design-audit.js?v=20261205-runtime-parity-v1';
 import {mountCommandPalette} from './ui/command-palette.js?v=20261205-public-parity-v1';
@@ -72,9 +72,9 @@ import {readRichTextSelectionFormatting,readRichTextLinkTarget,readRichTextLinkH
 import {renderAccessibilityFields} from './ui/accessibility-fields.js?v=20261205-runtime-parity-v1';
 import {createCompositionInputs} from './ui/composition-inputs.js?v=20261202-editor-feature-batch-v1';
 import {opaqueContrast} from './core/accessibility.js?v=20261203-editor-functional-batch-v1';
-import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-styles.js?v=20261205-runtime-parity-v1';
+import {listStateProperties,listNodeStates,applyStateStyles} from './core/state-styles.js?v=20261207-editor-fix-batch-v1';
 import {defaultTokens,applyTokenVariables} from './core/design-tokens.js';
-import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261206-image-figure-v1';
+import {CONTENT_TYPES,CONTENT_FIELDS,STRUCTURAL_TYPES,validatePageForPublication,isAuthoredContent,authoredNodeHtml,contentAttributes,initContentInteractions,contentTag} from './core/authored-content.js?v=20261207-editor-fix-batch-v1';
 import {captureCanvasInteractionState,restoreCanvasInteractionState} from './core/canvas-interaction-state.js?v=20261205-runtime-parity-v1';
 import {renderElementContentControls,pageLinkPicker} from './ui/element-content-controls.js?v=20261206-image-figure-v1';
 import {renderPageInteractionControls} from './ui/page-interaction-controls.js?v=20261203-editor-pro-authoring-v1';
@@ -745,7 +745,7 @@ function renderBlockLibrary(root,query){
  for(const item of [{id:'all',label:'Minden szekció'},...listEditorBlockCategories()]){const opt=document.createElement('option');opt.value=item.id;opt.textContent=item.label;category.append(opt)}
  category.value=editorBlockCategory;category.onchange=()=>{editorBlockCategory=category.value;editorBlockLibraryExpanded=true;renderPalette($('#elementSearch')?.value||'');$('#editorBlockCategory')?.focus({preventScroll:true})};
  filter.append(category);body.append(filter);
- const count=document.createElement('p');count.className='element-palette-status';count.setAttribute('role','status');count.textContent=entries.length?`${entries.length} szekció`:'Ebben a kategóriában nincs találat.';body.append(count);
+ const count=document.createElement('p');count.className='element-palette-status';if(!entries.length)count.setAttribute('role','status');count.textContent=entries.length?`${entries.length} szekció`:'Ebben a kategóriában nincs találat.';body.append(count);
  for(const block of entries){
   const button=document.createElement('button');button.type='button';button.className='block-template';button.dataset.editorBlockTemplate=block.id;button.dataset.blockCategory=block.category;button.title=block.description;
   const label=document.createElement('strong');label.textContent=block.label;
@@ -2072,11 +2072,23 @@ function renderLayoutInspector(node){
 }
 function filterInspector(){
   const normalizedSearchText=value=>String(value??'').replace(/\s+/g,' ').trim().toLocaleLowerCase('hu');
+  const visibleSearchText=item=>{
+    const walker=document.createTreeWalker(item,NodeFilter.SHOW_TEXT);let node,text='';
+    while((node=walker.nextNode())){
+      let ancestor=node.parentElement,hidden=false;
+      while(ancestor&&ancestor!==item){
+        if(ancestor.hidden||ancestor.matches('details:not([open])')){hidden=true;break}
+        ancestor=ancestor.parentElement;
+      }
+      if(!hidden)text+=' '+node.nodeValue;
+    }
+    return text;
+  };
   const query=normalizedSearchText(inspectorQuery);
   const fields=[...inspector.querySelectorAll('.field,.typed-inspector-field,.richtext-editor,.typography-role,.layout-preset')];
   let matches=0;
   for(const item of new Set(fields)){
-    const text=(item.dataset.propertyId||'')+' '+item.textContent+' '+(item.title||'');
+    const text=(item.dataset.propertyId||'')+' '+visibleSearchText(item)+' '+(item.title||'');
     const visible=!query||normalizedSearchText(text).includes(query);
     item.hidden=!visible;
     if(visible)matches++;

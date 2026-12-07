@@ -465,8 +465,8 @@ test('typed Inspector controls and link selection work with real browser DOM at 
 function getSupportedUnitsForProperty(id){
   const units={
     'transform.rotate':['deg'],
-    'size.width':['auto','px','%','vw','rem'],'size.height':['auto','px','%','vh','rem'],
-    'size.minWidth':['px','%','vw','rem'],'size.maxWidth':['px','%','vw','rem'],
+    'size.width':['auto','px','%','vw','rem','min-content','max-content','fit-content'],'size.height':['auto','px','%','vh','rem'],
+    'size.minWidth':['px','%','vw','rem','min-content','max-content','fit-content'],'size.maxWidth':['px','%','vw','rem','min-content','max-content','fit-content','none'],
     'size.minHeight':['px','%','vh','rem'],'size.maxHeight':['px','%','vh','rem'],
     'position.x':['px','%','vw','rem'],'position.y':['px','%','vh','rem'],
     'typography.fontSize':['px','rem','em','vw'],'typography.letterSpacing':['px','rem','em'],

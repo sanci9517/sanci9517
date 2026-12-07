@@ -380,6 +380,23 @@ export function authoredNodeHtml(node,{childrenHtml='',device='desktop',editor=f
 }
 
 const refreshPageActions=new WeakMap();
+const nativePointerPresses=new WeakMap();
+function nativePointerPressRegistry(document){
+  let registry=nativePointerPresses.get(document);if(registry)return registry;
+  const owners=new Map();
+  registry={owners};nativePointerPresses.set(document,registry);
+  if(typeof document?.addEventListener!=='function')return registry;
+  const clear=event=>{
+    const owner=owners.get(event.pointerId);if(!owner)return;
+    owners.delete(event.pointerId);
+    if(![...owners.values()].includes(owner))owner.removeAttribute('data-creator-pointer-active');
+  };
+  const clearAll=()=>{for(const owner of new Set(owners.values()))owner.removeAttribute('data-creator-pointer-active');owners.clear()};
+  document.addEventListener('pointerup',clear,true);document.addEventListener('pointercancel',clear,true);
+  document.defaultView?.addEventListener('blur',clearAll);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')clearAll()});
+  return registry;
+}
 export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
   activateCreatorWidgets(root);
   activateCatalogFilters(root);
@@ -392,6 +409,7 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
   root.dataset.contentInteractions='1';
   const view=root.ownerDocument?.defaultView,tabQueryKey='creator-tab',maxTabQueryEntries=40;
   const editorCanvas=Boolean(root.closest?.('.node-content'));
+  const pointerPresses=nativePointerPressRegistry(root.ownerDocument);
   const pendingTimers=new Map();
   const cancelTimer=targetId=>{const entry=pendingTimers.get(targetId);if(!entry)return;view?.clearTimeout?.(entry.timer);pendingTimers.delete(targetId)};
   const cancelTimers=()=>{for(const targetId of pendingTimers.keys())cancelTimer(targetId)};
@@ -662,7 +680,16 @@ export function initContentInteractions(root,{refresh=false,reconcile=null}={}){
     if(actionSource&&root.contains(actionSource)&&actionSource.dataset.pageActionEvent==='submit')runPageAction(actionSource);
   });
   root.addEventListener('focusout',event=>{scheduleTooltipPosition(event.target?.closest?.('.creator-tooltip'));if(event.target?.closest?.('.creator-tabs'))resetManualTabFocus(event)});
-  root.addEventListener('pointerdown',cancelTimerForEvent);
+  root.addEventListener('pointerdown',event=>{
+    cancelTimerForEvent(event);
+    const control=event.target?.closest?.('button:not(:disabled),a[href]');
+    if(!control||!root.contains(control))return;
+    const owner=control.closest('.creator-state-enabled[data-node-id]');if(!owner)return;
+    if(event.pointerType==='touch')owner.dataset.creatorTouchInput='1';
+    const prior=pointerPresses.owners.get(event.pointerId);
+    if(prior&&prior!==owner&&!([...pointerPresses.owners].some(([id,value])=>id!==event.pointerId&&value===prior)))prior.removeAttribute('data-creator-pointer-active');
+    pointerPresses.owners.set(event.pointerId,owner);owner.dataset.creatorPointerActive='1';
+  });
   root.addEventListener('pointerover',event=>{
     const tooltip=event.target?.closest?.('.creator-tooltip');
     if(tooltip&&root.contains(tooltip)&&(event.pointerType==='mouse'||event.pointerType==='pen')&&(!event.relatedTarget||!tooltip.contains(event.relatedTarget)))scheduleTooltipPosition(tooltip);

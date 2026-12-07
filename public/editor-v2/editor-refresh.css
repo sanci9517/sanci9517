@@ -549,7 +549,8 @@ button:focus-visible, summary:focus-visible, .rail-btn:focus-visible { outline: 
 .layout-preset-preview { width:100%; height:30px; gap:4px; overflow:hidden; }
 .layout-preset-preview > span { display:block; min-width:8px; min-height:5px; flex:1; border-radius:3px; background:#b59bdb; opacity:.85; }
 .layout-warning { margin:12px 0 0; border-left:3px solid #e9af50; padding:9px; background:#382b19; color:#ffe0b1; font-size:12px; line-height:1.6; }
-.node:hover > .canvas-edit-text,.node.selected > .canvas-edit-text { opacity:1; pointer-events:auto; }
+.node:hover > .canvas-edit-text { opacity:1; pointer-events:none; }
+.node.selected > .canvas-edit-text { opacity:1; pointer-events:auto; }
 .plain-text-inline-surface { min-height:1.5em!important; outline:2px solid #8b79bd; outline-offset:3px; cursor:text; }
 @media(max-width:430px) {
   .style-copy-actions button { padding:8px 6px; font-size:11px; }

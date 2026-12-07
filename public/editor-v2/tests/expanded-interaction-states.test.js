@@ -38,7 +38,8 @@ test('active and expanded use strictly typed responsive state styles, and malfor
   style(state,accordion,'expanded','tablet',{backgroundColor:'#654789'});
   const page=()=>activePage(state),btn=()=>page().nodes[button],acc=()=>page().nodes[accordion];
   const css=buildStateStyles(page(),'mobile');
-  assert.match(css,/:where\(button:not\(:disabled\),a\[href\]\):active/);
+  assert.match(css,/:where\(button:not\(:disabled\),a\[href\]\):active:where\(:not\(\[data-creator-touch-input\]\)\)/);
+  assert.match(css,/:where\(\[data-creator-pointer-active="1"\]\):where\(:not\(\[data-editor-state\]\)\)/,'touch press state is transient and independent from Page Model state');
   assert.match(css,/:has\(> :where\(\.creator-accordion\) > :where\(details\)\[open\]/);
   assert.match(css,/\[data-editor-state="active"\]/);assert.match(css,/\[data-editor-state="expanded"\]/);
   assert.match(css,/background-color:#654321!important/);assert.match(css,/background-color:#654789!important/);
