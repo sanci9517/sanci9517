@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261207201518-9544e0c0",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-07T20:15:18.852Z",
+  "finished_at": "2026-12-07T20:33:16.635Z",
+  "wall_seconds": 1078,
+  "paused_seconds": 0,
+  "measured_seconds": 1078,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Managed chatbot tenant runtime, global budget and staged admin released; live two-tenant consent/onboarding remains open",
+  "evidence": [
+    "docs/evidence/2026-12-07-managed-chatbot-tenant-runtime.md; https://github.com/sanci9517/sanci9517/commit/719680824c19358b11351aaf2f03c5cd07ad2c65"
+  ],
+  "checks": "317 managed; 266 legacy; 117 WEB-013; 17 plan; 396 trace; TypeScript/dry-run; exact Twitch CI success; Worker deployed 100%",
+  "started_revision": "64f3b9f81770f36b8266aba659622aed44d75c49",
+  "finished_revision": "64f3b9f81770f36b8266aba659622aed44d75c49",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
