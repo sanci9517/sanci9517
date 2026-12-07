@@ -743,4 +743,194 @@ test('revision preconditions reject missing, coercible, fractional and stale tok
 });
 
 test('draft Save and Create reject structurally invalid hierarchy and additional page records without mutating state',async t=>{
- cons
+ const f=await fixture(t),before=f.state();
+ const mutations=[
+  d=>d.pages[d.activePageId].nodes.root.children.push('missing'),
+  d=>{const nodes=d.pages[d.activePageId].nodes;nodes.root.children=['child','child'];nodes.child={id:'child',type:'text',parentId:'root',children:[]}},
+  d=>{d.pages[d.activePageId].nodes.child={id:'child',type:'text',parentId:'root',children:[]}},
+  d=>{const nodes=d.pages[d.activePageId].nodes;nodes.root.children=['child'];nodes.child={id:'child',type:'text',parentId:'root',children:['root']}},
+  d=>{d.pages[d.activePageId].nodes.root.type='text'},
+  d=>{d.pages[d.activePageId].nodes.root.children={length:0}},
+  d=>{d.pages.foreign={...d.pages[d.activePageId],id:'foreign'}}
+ ];
+ for(const mutate of mutations){
+  const saved=f.document('bad');mutate(saved);
+  assert.equal((await f.edit({pageId:'p',document:saved,expectedVersion:1})).status,400);
+  assert.equal((await f.edit({pageId:'p',document:saved,expectedVersion:1,publish:true})).status,409);
+  const document=f.document('bad','new-page');mutate(document);
+  const create=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'new-page',slug:'new-page',title:'New page',document})}),f.env);
+  assert.equal(create.status,400);
+  assert.deepEqual(f.state(),before);
+ }
+ const invalid=f.document('bad');invalid.pages.p.nodes.root.children=['missing'];
+ f.db.prepare('INSERT INTO editor_revisions(id,page_id,version,document_json) VALUES(?,?,?,?)').run('bad-revision','p',2,JSON.stringify(invalid));
+ const beforeRollback=f.state();assert.equal((await f.edit({pageId:'p',version:2,expectedVersion:2},'PUT')).status,400);
+ assert.deepEqual(f.state(),beforeRollback);
+});
+
+test('Save, Create and Rollback enforce the actual UTF-8 byte limit while preserving public data',async t=>{
+ const f=await fixture(t),before=f.state();
+ const large='é'.repeat(91000),document=f.document(large);
+ assert.ok(JSON.stringify(document).length<180000);assert.ok(Buffer.byteLength(JSON.stringify(document))>180000);
+ assert.equal((await f.edit({pageId:'p',expectedVersion:1,document,publish:false})).status,400);
+ const newDoc=f.document(large,'new-page');
+ assert.equal((await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'new-page',slug:'new-page',title:'New page',document:newDoc})}),f.env)).status,400);
+ assert.deepEqual(f.state(),before);
+ f.db.prepare('INSERT INTO editor_revisions(id,page_id,version,document_json) VALUES(?,?,?,?)').run('large-revision','p',2,JSON.stringify(document));
+ const beforeRollback=f.state();assert.equal((await f.edit({pageId:'p',version:2,expectedVersion:2},'PUT')).status,400);
+ assert.deepEqual(f.state(),beforeRollback);
+});
+
+test('initial publication and Editor publication share form binding, site scope, and draft-only semantics',async t=>{
+ const f=await fixture(t);f.db.exec('CREATE TABLE forms (id TEXT PRIMARY KEY,site_id TEXT,status TEXT,published_version INTEGER)');
+ const formId='33333333-3333-4333-8333-333333333333';
+ const doc=(id)=>{const d=f.document('with form',id),nodes=d.pages[id].nodes;nodes.root.children=['form'];nodes.form={id:'form',type:'form',parentId:'root',children:[],metadata:{contentVersion:1},props:{formId,formBindingVersion:1,ariaLabel:'Kapcsolat'}};return d};
+ const create=(document,isPublished=true)=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:document.activePageId,title:'New page',slug:document.activePageId,document,isPublished})}),f.env);
+ const before=f.state(),forged=doc('new-page');forged.siteId='other-site';
+ assert.equal((await create(forged,false)).status,403);assert.deepEqual(f.state(),before);
+ for(const [site,status,version] of [['site-default','draft',null],['other-site','published',1],['site-default','archived',1]]){
+  f.db.prepare('INSERT OR REPLACE INTO forms VALUES (?,?,?,?)').run(formId,site,status,version);
+  for(const response of [await create(doc('new-page')),await f.edit({pageId:'p',expectedVersion:1,document:doc('p'),publish:true})]){
+   assert.equal(response.status,409);assert.equal((await response.json()).error.code,'FORM_NOT_PUBLISHED');
+  }
+  assert.deepEqual(f.state(),before);
+ }
+ const draft=await create(doc('new-page'),false);assert.equal(draft.status,200);const saved=(await draft.json()).data;assert.equal(saved.content.siteId,'site-default');assert.equal(saved.isPublished,false);
+ f.db.prepare('INSERT OR REPLACE INTO forms VALUES (?,?,?,?)').run(formId,'site-default','published',1);
+ assert.equal((await create(doc('published-page'))).status,200);
+ assert.equal((await f.edit({pageId:'p',expectedVersion:1,document:doc('p'),publish:true})).status,200);
+});
+
+test('concurrent form archival at the publication transaction boundary blocks initial and existing page publication', async t=>{
+ const f=await fixture(t);f.db.exec('CREATE TABLE forms (id TEXT PRIMARY KEY,site_id TEXT,status TEXT,published_version INTEGER)');
+ const id='33333333-3333-4333-8333-333333333333';
+ const model=pageId=>{const d=f.document('race fixture',pageId),nodes=d.pages[pageId].nodes;nodes.root.children=['form'];nodes.form={id:'form',type:'form',parentId:'root',children:[],metadata:{contentVersion:1},props:{formId:id,formBindingVersion:1,ariaLabel:'Kapcsolat'}};return d};
+ const create=()=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'new-form-page',title:'New form page',slug:'new-form-page',document:model('new-form-page'),isPublished:true})}),f.env);
+ const publish=()=>f.edit({pageId:'p',expectedVersion:1,document:model('p'),publish:true});
+ const baseline=f.state();
+ for(const request of [create,publish]){
+  f.db.prepare('INSERT OR REPLACE INTO forms VALUES (?,?,?,?)').run(id,'site-default','published',1);
+  // Archive AFTER route-level preflight, immediately before the D1 write batch.
+  f.env.DB.beforeBatch=()=>{f.db.prepare("UPDATE forms SET status='archived' WHERE id=?").run(id);};
+  const response=await request(); assert.equal(response.status,409);
+  assert.equal((await response.json()).error.code,'FORM_NOT_PUBLISHED');
+  assert.deepEqual(f.state(),baseline,'no page, draft revision, public snapshot or audit write survives a failed form guard');
+ }
+ // A deliberate later request with the associated form published succeeds.
+ f.db.prepare("UPDATE forms SET status='published' WHERE id=?").run(id);
+ assert.equal((await create()).status,200);
+ assert.equal((await publish()).status,200);
+});
+
+test('loaded account binding rejects an authenticated account switch without saving or publishing another account draft',async t=>{
+ const f=await fixture(t);
+ f.db.prepare('INSERT INTO users VALUES (?,?,?,?,1)').run('other-editor','other@example.test','Other editor','editor');
+ f.db.prepare('INSERT INTO sessions VALUES (?,?,?)').run(await hashSessionToken('other-editor'),'other-editor','2999-01-01');
+ const baseline=f.state(),document=f.document('local owner draft');
+ for(const [method,body] of [['POST',{pageId:'p',expectedVersion:1,expectedOwnerUserId:'editor',document,publish:false}],['POST',{pageId:'p',expectedVersion:1,expectedOwnerUserId:'editor',document,publish:true}],['POST',{pageId:'p',expectedVersion:1,expectedOwnerUserId:'editor',action:'unpublish'}],['PUT',{pageId:'p',version:1,expectedVersion:1,expectedOwnerUserId:'editor'}]]){
+  const response=await f.edit(body,method,'other-editor');assert.equal(response.status,409);
+  assert.equal((await response.json()).error.code,'EDITOR_ACCOUNT_CHANGED');assert.deepEqual(f.state(),baseline);
+ }
+ const save=await f.edit({pageId:'p',expectedVersion:1,expectedOwnerUserId:'editor',document,publish:false});
+ assert.equal(save.status,200);assert.equal((await save.json()).data.ownerUserId,'editor');
+});
+
+
+test('all current creator templates and styled, responsive, visible, rich-text fields survive a DB-backed create/save/reload/rollback round-trip', async t => {
+ const f=await fixture(t);
+ const create=(document,title,slug)=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:document.activePageId,title,slug,document})}),f.env);
+ const get=async id=>{const response=await adminEditorRoute(new Request(`https://example.test/api/admin/editor?pageId=${encodeURIComponent(id)}`,{headers:{Cookie:'sanci9517_session=editor'}}),f.env);assert.equal(response.status,200);return (await response.json()).data;};
+ const persisted=(document,version)=>{const copy=structuredClone(document);copy.siteId='site-default';copy.revision=version;copy.pages[copy.activePageId].revision=version;return copy};
+ const templates=listEditorTemplates();assert.ok(templates.length>=9);
+ for(const template of templates){
+  const slug='db-round-trip-'+template.id,title='Teszt '+template.label,id=slug;
+  const document=instantiateEditorTemplate(template.id,{id,title,slug,siteId:'site-default'});
+  const initial=await create(document,title,slug);assert.equal(initial.status,200);
+  const expected=persisted(document,1),loaded=await get(id);assert.equal(loaded.page.version,1);assert.deepEqual(loaded.page.document,expected);
+  assert.deepEqual(JSON.parse(f.db.prepare('SELECT document_json FROM editor_revisions WHERE page_id=? AND version=1').get(id).document_json),expected);
+  assert.equal(loaded.page.isPublished,false);
+  const state=createEditorState(loaded.page.document);
+  const rootId=activePage(state).rootId;
+  execute(state,{type:'element.add',payload:{type:'richtext',parentId:rootId,authored:true}});const nodeId=state.selection.primaryId;
+  execute(state,{type:'richtext.content.set',payload:{nodeId,document:{schemaVersion:1,type:'richtext-document',blocks:[{type:'paragraph',children:[{type:'text',text:'Árvíztűrő tükörfúrógép',marks:['bold']}]}]}}});
+  execute(state,{type:'style.set',payload:{nodeId,patch:{padding:'12px',color:'#abcdef'}}});
+  execute(state,{type:'responsive.set',payload:{nodeId,device:'mobile',patch:{fontSize:'18px',width:'100%'}}});
+  execute(state,{type:'element.visibility.set',payload:{nodeId,device:'tablet',visible:false}});
+  execute(state,{type:'element.lock.set',payload:{nodeId,locked:true}});
+  const savedDocument=persisted(state.document,2);
+  const saved=await f.edit({pageId:id,expectedVersion:1,document:state.document,publish:false});assert.equal(saved.status,200);
+  assert.deepEqual((await get(id)).page.document,savedDocument);
+  const rollback=await f.edit({pageId:id,version:1,expectedVersion:2},'PUT');assert.equal(rollback.status,200);
+  assert.deepEqual((await get(id)).page.document,persisted(expected,3));
+  const row=f.db.prepare('SELECT is_published,published_content_json FROM pages WHERE id=?').get(id);assert.equal(row.is_published,0);assert.equal(row.published_content_json,null);
+ }
+});
+
+test('page duplication remaps internal page-action targets and permits repairable draft content without publishing', async t => {
+ const f=await fixture(t),candidate=f.document('source'),nodes=candidate.pages.p.nodes;
+ nodes.root.children=['source','target','incomplete'];
+ nodes.source={id:'source',type:'button',parentId:'root',children:[],metadata:{contentVersion:1},props:{text:'Ugrás',href:''},interactions:[{schemaVersion:1,event:'click',action:'scroll-to',targetId:'target'}]};
+ nodes.target={id:'target',type:'section',parentId:'root',children:[]};
+ nodes.incomplete={id:'incomplete',type:'heading',parentId:'root',children:[],metadata:{contentVersion:1},props:{text:''}};
+ const save=await f.edit({pageId:'p',expectedVersion:1,document:candidate,publish:false});assert.equal(save.status,200);
+ const before=f.db.prepare("SELECT content_json,published_content_json FROM pages WHERE id='p'").get();
+ const duplicate=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({sourcePageId:'p',title:'Copy',slug:'copy'})}),f.env);
+ assert.equal(duplicate.status,200);const payload=(await duplicate.json()).data;
+ const page=payload.content.pages[payload.id],copied=Object.values(page.nodes),button=copied.find(n=>n.type==='button'),section=copied.find(n=>n.type==='section');
+ assert.notEqual(button.id,'source');assert.notEqual(section.id,'target');assert.equal(button.interactions[0].targetId,section.id);assert.equal(copied.find(n=>n.type==='heading').props.text,'');
+ assert.equal(payload.isPublished,false);assert.equal(payload.content.siteId,'site-default');
+ const rejected=await f.edit({pageId:payload.id,expectedVersion:1,document:payload.content,publish:true});assert.equal(rejected.status,409,'incomplete duplicate still needs explicit repairs before publication');
+ assert.deepEqual(f.db.prepare("SELECT content_json,published_content_json FROM pages WHERE id='p'").get(),before);
+});
+
+test('archive cannot clear a page when a concurrent draft save wins the observed revision race', async t => {
+ const f=await fixture(t);
+ const q=JSON.stringify(f.document('second','q'));f.db.prepare('INSERT INTO pages(id,site_id,slug,title,description,content_json,is_published,sort_order) VALUES(?,?,?,?,?,?,0,1)').run('q','site-default','q','Second','',q);
+ f.env.DB.beforeBatch=async()=>assert.equal((await f.edit({...f.publish('concurrent draft'),publish:false})).status,200);
+ const archive=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'PATCH',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id:'p',action:'archive',expectedVersion:1})}),f.env);
+ assert.equal(archive.status,409);
+ const row=f.db.prepare("SELECT archived_at,is_published,content_json FROM pages WHERE id='p'").get();
+ assert.equal(row.archived_at,null);assert.equal(row.is_published,1);assert.match(row.content_json,/concurrent draft/);
+ assert.deepEqual(f.state().audit,[]);
+});
+
+test('concurrent permanent deletes cannot remove the last active page or create false audit and sort changes', async t => {
+ const f=await fixture(t);
+ const q=JSON.stringify(f.document('second','q'));f.db.prepare('INSERT INTO pages(id,site_id,slug,title,description,content_json,is_published,sort_order) VALUES(?,?,?,?,?,?,0,1)').run('q','site-default','q','Second','',q);
+ const del=(id)=>adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'DELETE',headers:{Cookie:'sanci9517_session=editor'},body:JSON.stringify({id})}),f.env);
+ f.env.DB.beforeBatch=async()=>assert.equal((await del('q')).status,200);
+ const stale=await del('p');assert.equal(stale.status,409);assert.equal((await stale.json()).error.code,'LAST_PAGE');
+ const active=f.db.prepare("SELECT id,sort_order FROM pages WHERE site_id='site-default' AND archived_at IS NULL").all();assert.deepEqual(active.map(row=>({...row})),[{id:'p',sort_order:0}]);
+ assert.deepEqual(f.state().audit.map(a=>[a.action,a.entity_id]),[['page.delete','q']]);
+});
+
+test('bound SANCI pages and shared shell round-trip through real draft and publication APIs',async t=>{
+ const f=await fixture(t);
+ const headers={Cookie:'sanci9517_session=editor','Content-Type':'application/json'};
+ const realShell=readFileSync(new URL('../public/visual-page.html',import.meta.url),'utf8');
+ f.env.ASSETS={fetch:async req=>new Response(new URL(req.url).pathname==='/visual-page.html'?realShell:'STATIC ORIGINAL',{headers:{'Content-Type':'text/html'}})};
+ const visit=path=>worker.fetch(new Request('https://example.test'+path),f.env,{});
+ const list=async(meta=false)=>{const r=await adminPagesRoute(new Request('https://example.test/api/admin/pages'+(meta?'?meta=1':''),{headers}),f.env);assert.equal(r.status,200);return (await r.json()).data;};
+ const create=async(templateId,slug,id)=>{const document=instantiateEditorTemplate(templateId,{id,title:'Public test',slug,siteId:'site-default',bindPublicRoute:true});const r=await adminPagesRoute(new Request('https://example.test/api/admin/pages',{method:'POST',headers,body:JSON.stringify({id,title:'Public test',slug,document})}),f.env);assert.equal(r.status,200,await r.clone().text());return (await r.json()).data;};
+ const route=await create('sanci-native-about','sanci-route-about','bound-about');
+ const shell=await create('sanci-native-site-shell','sanci-site-shell','bound-shell');
+ assert.equal(route.isPublished,false);assert.equal(shell.isPublished,false);
+ assert.equal((await visit('/rolam/')).headers.get('X-SANCI-Edition'),'dark-depth-v3');
+ const drafts=await list();assert.equal(drafts.find(p=>p.id===route.id).draftPublicRoute,'/rolam/');assert.equal(drafts.find(p=>p.id===shell.id).draftSiteShell,true);
+ const wrong=structuredClone(route.content);wrong.pages[route.id].metadata.sanciPublicRoute='/shop/';
+ const rejected=await f.edit({pageId:route.id,document:wrong,expectedVersion:1,publish:true});assert.equal(rejected.status,409);
+ const saved=await f.edit({pageId:route.id,document:route.content,expectedVersion:1,publish:false});assert.equal(saved.status,200);
+ assert.equal((await visit('/rolam/')).headers.get('X-SANCI-Edition'),'dark-depth-v3');
+ const published=await f.edit({pageId:route.id,document:route.content,expectedVersion:2,publish:true});assert.equal(published.status,200,await published.clone().text());
+ assert.equal((await visit('/rolam/')).headers.get('X-SANCI-Edition'),'visual-editor-v2');
+ assert.equal((await list(true)).find(p=>p.id===route.id).publishedPublicRoute,'/rolam/');
+ const readPage=async()=>{const r=await f.read('?slug=sanci-route-about&siteShell=1');assert.equal(r.status,200);return (await r.json()).data;};
+ assert.equal((await readPage()).siteShell,undefined);
+ const shellPublished=await f.edit({pageId:shell.id,document:shell.content,expectedVersion:1,publish:true});assert.equal(shellPublished.status,200,await shellPublished.clone().text());
+ assert.equal((await readPage()).siteShell.slug,'sanci-site-shell');
+ assert.equal((await list(true)).find(p=>p.id===shell.id).publishedSiteShell,true);
+ assert.equal((await f.edit({pageId:shell.id,action:'unpublish',expectedVersion:2})).status,200);
+ assert.equal((await readPage()).siteShell,undefined);
+ assert.equal((await f.edit({pageId:route.id,action:'unpublish',expectedVersion:3})).status,200);
+ assert.equal((await visit('/rolam/')).headers.get('X-SANCI-Edition'),'dark-depth-v3');
+});

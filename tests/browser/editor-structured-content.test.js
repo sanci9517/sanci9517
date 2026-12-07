@@ -955,4 +955,310 @@ test('structured Inspector editing survives Save, Publish and public interaction
  });
  for(const result of structuredRecovery)for(const key of ['rejected','escaped','fresh','unchanged','lockedSafe'])assert.equal(result[key],true,JSON.stringify(result));
  const invalidStructuredRecovery=await editor.evaluate(async()=>{
-  const {renderStructuredInspector}=await import('/editor-v2/ui/struct
+  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js?v=20261203-editor-components-responsive-v2');
+  const node={id:'invalid-structured-table',type:'table',props:{contentModel:{version:1,rows:[['Fejléc','Megmaradó adat'],['Rövid sor']]}}};
+  const original=structuredClone(node.props);let recovered=null;
+  const panel=renderStructuredInspector(node,next=>{recovered=structuredClone(next);return true;});
+  document.querySelector('#inspectorBody').append(panel);
+  const warning=panel.querySelector('[role="alert"]');
+  const editControls=panel.querySelectorAll('.structured-input input,.structured-input textarea,[data-structured-action]:not([data-structured-action="reset-invalid"])');
+  const reset=panel.querySelector('[data-structured-action="reset-invalid"]');
+  const readOnly=Boolean(warning)&&editControls.length===0&&JSON.stringify(node.props)===JSON.stringify(original);
+  reset?.click();
+  const result={readOnly,warning:warning?.textContent||'',resetAvailable:Boolean(reset),recovered,recoveredOnlyAfterExplicitAction:Boolean(recovered)};
+  panel.remove();return result;
+ });
+ assert.equal(invalidStructuredRecovery.readOnly,true,'malformed saved rows must not appear editable as default content or be overwritten by a later field edit');
+ assert.match(invalidStructuredRecovery.warning,/hibás|sérült|formátum/i);
+ assert.equal(invalidStructuredRecovery.resetAvailable,true,'a destructive recovery remains explicit and user controlled');
+ assert.equal(invalidStructuredRecovery.recoveredOnlyAfterExplicitAction,true);
+ assert.deepEqual(invalidStructuredRecovery.recovered,{version:1,rows:[['Oszlop 1','Oszlop 2'],['Adat 1','Adat 2']]});
+ const focusGuards=await editor.evaluate(async()=>{
+  const {renderStructuredInspector}=await import('/editor-v2/ui/structured-inspector.js?v=20261203-editor-components-responsive-v2');
+  const {createElementContent}=await import('/editor-v2/core/element-content.js?v=20261203-editor-components-responsive-v2');
+  const host=document.createElement('div');document.querySelector('#inspectorBody').append(host);
+  const outside=document.createElement('button');outside.textContent='Másik vezérlő';document.body.append(outside);
+  const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+  const make=(id,model=createElementContent('list'),type='list',locked=false)=>({id,type,locked,props:{contentModel:model}});
+  const button=kind=>host.querySelector(`[data-structured-action="${kind}"]`);
+  const mount=(node,apply)=>{host.replaceChildren(renderStructuredInspector(node,apply));};
+  const checks={};let calls=0;
+  mount(make('rejected-focus'),()=>{calls++;return false;});button('add').focus();const rejected=button('add');rejected.click();await frame();
+  checks.rejected=calls===1&&document.activeElement===rejected&&host.querySelectorAll('.structured-item').length===3;
+  const initial=make('focus-fixture');
+  const apply=next=>{mount(make(initial.id,next),apply);return true;};
+  mount(initial,apply);button('add').focus();button('add').click();outside.focus();await frame();checks.newerFocus=document.activeElement===outside;
+  mount(initial,apply);button('add').focus();button('add').click();mount(make('different-node'),()=>true);await frame();checks.differentNode=document.activeElement===document.body;
+  mount(initial,apply);button('add').focus();button('add').click();mount(initial,apply);await frame();checks.sameNodeNewRender=document.activeElement===document.body;
+  const dock=document.querySelector('#rightDock'),wasClosed=dock.classList.contains('closed');
+  mount(initial,apply);button('add').focus();button('add').click();dock.classList.add('closed');await frame();checks.closedPanel=document.activeElement===document.body;dock.classList.toggle('closed',wasClosed);
+  mount(initial,apply);outside.focus();button('add').click();await frame();checks.programmatic=document.activeElement===outside;
+  mount(initial,apply);button('add').focus();button('add').click();button('add').focus();button('add').click();await frame();
+  const last=host.querySelector('.structured-item:last-of-type .structured-input textarea');checks.newestAction=host.querySelectorAll('.structured-item').length===5&&document.activeElement===last;
+  calls=0;
+  for(const node of [make('locked-focus',undefined,'list',true),make('minimum-list',{version:1,ordered:false,items:['One']}),make('maximum-list',{version:1,ordered:false,items:Array(40).fill('One')}),make('minimum-table',{version:1,rows:[['Header']]},'table'),make('maximum-table',{version:1,rows:[Array(12).fill('Header')]},'table')]){
+   mount(node,()=>{calls++;return true;});for(const disabled of host.querySelectorAll('button:disabled'))disabled.click();
+  }
+  checks.disabled=calls===0;
+  const capRows={version:1,rows:Array.from({length:40},(_,i)=>[i===0?'Fejléc':'Sor '+i])};
+  mount(make('max-table-rows',capRows,'table'),()=>{calls++;return true;});
+  checks.tableRowLimit=button('add-row')?.disabled===true&&
+    [...host.querySelectorAll('[data-structured-action="insert-row"]')].length===40&&
+    [...host.querySelectorAll('[data-structured-action="insert-row"]')].every(el=>el.disabled);
+  host.remove();outside.remove();return checks;
+ });
+ assert.deepEqual(focusGuards,{rejected:true,newerFocus:true,differentNode:true,sameNodeNewRender:true,closedPanel:true,programmatic:true,newestAction:true,disabled:true,tableRowLimit:true});
+ // Simulate an older persisted document with a row shape that the tolerant
+ // legacy renderer can display but the Inspector must not silently coerce.
+ // Exercise the real draft endpoint and keep Save distinct from Publish.
+ draft.pages[pageId].nodes[ids.legacyList].props.contentModel.items[1]=null;
+ await editor.reload();
+ const postsBeforeInspection=posts.length;
+ for(const width of [1366,390]){
+  await editor.setViewportSize({width,height:900});await select(ids.legacyList);
+  const inspector=editor.locator('.structured-inspector'),warning=inspector.getByRole('alert');
+  await warning.waitFor();
+  assert.match(await warning.textContent(),/2\. sora/);
+  assert.equal(await inspector.locator('.structured-input').count(),0,'malformed legacy rows do not expose lossy normal inputs at '+width+'px');
+  const repair=inspector.getByRole('button',{name:'Hibás sorok cseréje alapértékre'});
+  assert.equal(await repair.isEnabled(),true);
+  assert.equal(posts.length,postsBeforeInspection,'opening recovery never writes or publishes at '+width+'px');
+  assert.deepEqual(draft.pages[pageId].nodes[ids.legacyList].props.contentModel.items,
+   ['Megőrzendő első sor',null,'Megőrzendő harmadik sor'],'the malformed row remains persisted until explicit repair');
+ }
+ await select(ids.badge);
+ await editor.locator('.basic-content-inspector').getByRole('textbox',{name:'Címke szövege',exact:true}).fill('Nem kapcsolódó mentett módosítás');
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
+ assert.equal(posts.at(-1).publish,false,'an unrelated Save remains draft-only');
+ assert.deepEqual(draft.pages[pageId].nodes[ids.legacyList].props.contentModel.items,
+  ['Megőrzendő első sor',null,'Megőrzendő harmadik sor'],'saving another node must preserve the untouched malformed row exactly');
+ await editor.reload();await select(ids.legacyList);
+ await editor.locator('.structured-inspector').getByRole('alert').waitFor();
+ const postsBeforeRepair=posts.length;
+ await editor.locator('.structured-inspector').getByRole('button',{name:'Hibás sorok cseréje alapértékre'}).click();
+ assert.equal(await editor.locator('.structured-inspector .structured-item textarea').nth(1).inputValue(),'');
+ assert.equal(posts.length,postsBeforeRepair,'explicit recovery is still a local draft edit');
+ await editor.keyboard.press('Control+z');
+ await editor.locator('.structured-inspector').getByRole('alert').waitFor();
+ assert.equal(posts.length,postsBeforeRepair,'Undo restores the malformed draft without persisting it');
+ await editor.keyboard.press('Control+Shift+z');
+ assert.equal(await editor.locator('.structured-inspector .structured-item textarea').nth(1).inputValue(),'','Redo restores only the explicit repair');
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
+ assert.equal(posts.at(-1).publish,false,'recovered legacy content is saved as a draft first');
+ assert.deepEqual(draft.pages[pageId].nodes[ids.legacyList].props.contentModel.items,
+  ['Megőrzendő első sor','','Megőrzendő harmadik sor'],'only the malformed row is replaced');
+ await editor.reload();await select(ids.legacyList);
+ assert.deepEqual(await editor.locator('.structured-inspector .structured-item textarea').evaluateAll(fields=>fields.map(field=>field.value)),
+  ['Megőrzendő első sor','','Megőrzendő harmadik sor'],'explicit recovery survives draft reload');
+ await viewer.reload();
+ const publicLegacy=viewer.locator('.visual-editor-node[data-node-id="'+ids.legacyList+'"]');
+ assert.deepEqual(await publicLegacy.locator('li').allTextContents(),
+  ['Megőrzendő első sor','Sérült sor helyőrzője','Megőrzendő harmadik sor'],'Save alone leaves the previous published list intact');
+ await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Publikálva'));
+ assert.equal(posts.at(-1).publish,true,'Publish is the separate publication operation');
+ await viewer.reload();
+ assert.deepEqual(await viewer.locator('.visual-editor-node[data-node-id="'+ids.legacyList+'"]').locator('li').allTextContents(),
+  ['Megőrzendő első sor','','Megőrzendő harmadik sor'],'the repaired model appears publicly only after Publish');
+ // A malformed structured table needs the same end-to-end recovery guarantees
+ // as the legacy list: opening and unrelated edits cannot coerce stored rows.
+ const malformedTable={version:1,rows:[['Fejléc','Megmaradó adat'],[{legacy:{value:'nem szöveg cella'}},'Második sor']]};
+ const previousPublishedTable=structuredClone(published.pages[pageId].nodes[ids.table].props.contentModel);
+ draft.pages[pageId].nodes[ids.table].props.contentModel=structuredClone(malformedTable);
+ await editor.reload();
+ const postsBeforeTableInspection=posts.length;
+ for(const width of [1366,390]){
+  await editor.setViewportSize({width,height:900});await select(ids.table);
+  const inspector=editor.locator('.structured-inspector'),warning=inspector.getByRole('alert');
+  await warning.waitFor();
+  assert.match(await warning.textContent(),/hibás|nem támogatott.*formátum/i,
+   'the malformed table warns instead of silently normalizing at '+width+'px');
+  assert.equal(await inspector.locator('.structured-input').count(),0,
+   'object-valued table cells stay read-only until an explicit repair at '+width+'px');
+  assert.deepEqual(draft.pages[pageId].nodes[ids.table].props.contentModel,malformedTable,
+   'opening the table Inspector preserves the exact persisted object-valued cells at '+width+'px');
+  assert.equal(posts.length,postsBeforeTableInspection,
+   'opening table recovery never Saves or Publishes at '+width+'px');
+ }
+ await select(ids.badge);
+ await editor.locator('.basic-content-inspector').getByRole('textbox',{name:'Címke szövege',exact:true}).fill('Táblázat-helyreállítási izolációs mentés');
+ const postsBeforeTableUnrelatedSave=posts.length;
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
+ assert.equal(posts.length,postsBeforeTableUnrelatedSave+1);
+ assert.equal(posts.at(-1).publish,false,'an unrelated Save remains draft-only during table recovery');
+ assert.deepEqual(draft.pages[pageId].nodes[ids.table].props.contentModel,malformedTable,
+  'saving another element preserves the malformed table exactly');
+ assert.deepEqual(published.pages[pageId].nodes[ids.table].props.contentModel,previousPublishedTable,
+  'an unrelated Save leaves the previously published table untouched');
+ await editor.reload();await select(ids.table);
+ const recoveryTableInspector=editor.locator('.structured-inspector');
+ await recoveryTableInspector.getByRole('alert').waitFor();
+ const postsBeforeTableRepair=posts.length;
+ const repairTableButton=recoveryTableInspector.getByRole('button',{name:'Hibás sorok cseréje alapértékre'});
+ await repairTableButton.focus();
+ await editor.keyboard.press('Enter');
+ await editor.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));
+ assert.equal(await editor.evaluate(()=>document.activeElement?.getAttribute('aria-label')),'Oszlop 1',
+  'keyboard recovery moves focus to the first repaired table cell instead of losing the active Inspector position');
+ const repairedTable={version:1,rows:[['Fejléc','Megmaradó adat'],['Oszlop 1','Oszlop 2']]};
+ const editorTable=editor.locator('.node[data-node-id="'+ids.table+'"]');
+ assert.equal(await editorTable.locator('thead th[scope="col"]').count(),2,
+  'explicit recovery restores a valid two-column header on the Canvas');
+ assert.deepEqual(draft.pages[pageId].nodes[ids.table].props.contentModel,malformedTable,
+  'explicit recovery remains local until Save');
+ assert.equal(posts.length,postsBeforeTableRepair,'repair never autosaves or publishes the table');
+ await editor.keyboard.press('Control+z');await recoveryTableInspector.getByRole('alert').waitFor();
+ assert.deepEqual(draft.pages[pageId].nodes[ids.table].props.contentModel,malformedTable,
+  'Undo restores the malformed local table without changing the server draft');
+ assert.equal(posts.length,postsBeforeTableRepair,'Undo and recovery remain local');
+ await editor.keyboard.press('Control+Shift+z');
+ assert.equal(await editorTable.locator('thead th[scope="col"]').count(),2,
+  'Redo restores the explicit table repair');
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Mentve'));
+ assert.equal(posts.at(-1).publish,false,'the repaired table is first persisted by Save');
+ assert.deepEqual(posts.at(-1).document.pages[pageId].nodes[ids.table].props.contentModel,repairedTable,
+  'Save stores only the explicit malformed-row replacement and preserves valid table rows');
+ assert.deepEqual(published.pages[pageId].nodes[ids.table].props.contentModel,previousPublishedTable,
+  'draft Save keeps the previous public table snapshot intact');
+ await editor.reload();await select(ids.table);
+ assert.deepEqual(await editor.locator('.structured-item').evaluateAll(rows=>rows.map(row=>Array.from(row.querySelectorAll('.structured-input input,.structured-input textarea'),field=>field.value))),
+  repairedTable.rows,'table recovery survives a full Editor reload');
+ await viewer.reload();
+ const unchangedPublicTable=viewer.locator('.visual-editor-node[data-node-id="'+ids.table+'"] .visual-structured-table');
+ assert.deepEqual(await unchangedPublicTable.locator('thead th').allTextContents(),previousPublishedTable.rows[0],
+  'draft Save keeps the original public table headings');
+ assert.deepEqual(await unchangedPublicTable.locator('tbody tr').evaluateAll(rows=>rows.map(row=>Array.from(row.querySelectorAll('td'),cell=>cell.textContent))),
+  previousPublishedTable.rows.slice(1),'draft Save keeps every previous public table data row');
+ const postsBeforeTablePublish=posts.length;
+ await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus').textContent.startsWith('Publikálva'));
+ assert.equal(posts.length,postsBeforeTablePublish+1);
+ assert.equal(posts.at(-1).publish,true,'only explicit Publish exposes the recovered table');
+ await viewer.reload();
+ const publicRepairedTable=viewer.locator('.visual-editor-node[data-node-id="'+ids.table+'"] .visual-structured-table');
+ assert.deepEqual(await publicRepairedTable.locator('thead th[scope="col"]').allTextContents(),repairedTable.rows[0],
+  'separate Publish exposes exactly the recovered accessible headings');
+ assert.deepEqual(await publicRepairedTable.locator('tbody tr').evaluateAll(rows=>rows.map(row=>Array.from(row.querySelectorAll('td'),cell=>cell.textContent))),
+  repairedTable.rows.slice(1),'separate Publish exposes repaired data cells in order');
+ const postsBeforeMalformedReset=posts.length,publishedGallery=structuredClone(published.pages[pageId].nodes[ids.gallery].props.contentModel);
+ draft.pages[pageId].nodes[ids.gallery].props.contentModel={version:1,items:'invalid'};
+ await editor.reload();await select(ids.gallery);
+ const resetInspector=editor.locator('.structured-inspector');await resetInspector.getByRole('alert').waitFor();
+ const resetButton=resetInspector.getByRole('button',{name:'Alapértelmezett tartalom visszaállítása'});
+ await resetButton.focus();await editor.keyboard.press('Enter');
+ await editor.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>resolve())));
+ assert.equal(await editor.evaluate(()=>document.activeElement?.getAttribute('aria-label')),'Kép URL',
+  'keyboard reset of a wholly malformed model returns focus to the first default field');
+ assert.equal(posts.length,postsBeforeMalformedReset,'malformed-content reset remains a local draft edit');
+ assert.deepEqual(published.pages[pageId].nodes[ids.gallery].props.contentModel,publishedGallery,
+  'local reset never changes the separately published gallery');
+ assert.deepEqual(errors,[]);
+});
+
+test('EDT-019 modern and legacy component options survive draft Save and Publish and use isolated accessible interactions',async t=>{
+ const state=createEditorState(createDocument()),pageId=state.document.activePageId,root=activePage(state).rootId;
+ const ids={};
+ const tableRows=[['Név','Pont'],['A','10'],['B','2'],['C','2']];
+ const add=(name,type,authored,props,parentId=root)=>{
+  execute(state,{type:'element.add',payload:{type,parentId,name,authored,props}});ids[name]=state.selection.primaryId;return ids[name];
+ };
+ // A container's Page Model ID must not take ownership of its descendant tabs.
+ const section=add('section','section',true,{});
+ for(const legacy of [false,true]){
+  const prefix=legacy?'legacy':'modern';
+  add(prefix+'Table','table',!legacy,legacy?{contentModel:{version:1,rows:tableRows}}:{header:true,rows:tableRows});
+  add(prefix+'Tabs','tabs',!legacy,legacy?{contentModel:{version:1,items:[{label:'Első',content:'Első tartalom'},{label:'Második',content:'Második tartalom'}]}}:{items:[{title:'Első',text:'Első tartalom'},{title:'Második',text:'Második tartalom'}]},legacy?root:section);
+  add(prefix+'Carousel','carousel',!legacy,legacy?{contentModel:{version:1,items:[{label:'Első',content:'Első tartalom',src:'',alt:''},{label:'Második',content:'Második tartalom',src:'',alt:''},{label:'Harmadik',content:'Harmadik tartalom',src:'',alt:''}]}}:{items:[{src:'/first.jpg',alt:'Első'},{src:'/second.jpg',alt:'Második'},{src:'/third.jpg',alt:'Harmadik'}]});
+ }
+ let draft=structuredClone(state.document),published=structuredClone(state.document),version=1;
+ const posts=[],rootDir=resolve(import.meta.dirname,'../../public');
+ const server=createServer(async(req,res)=>{
+  const url=new URL(req.url,'http://localhost');const json=data=>{res.setHeader('content-type','application/json');return res.end(JSON.stringify(data));};
+  if(url.pathname==='/api/admin/pages')return json({ok:true,data:url.searchParams.get('archived')==='1'?[]:[{id:pageId,slug:'test',title:'Test',content:draft,revision:version,isPublished:true}]});
+  if(url.pathname==='/api/admin/editor'){
+   if(req.method==='GET')return json({ok:true,data:{page:{id:pageId,document:draft,publishedRevisionId:'published'},revisions:[{id:'revision-'+version,version}]}});
+   let body='';for await(const chunk of req)body+=chunk;
+   const request=JSON.parse(body);posts.push(request);draft=structuredClone(request.document);version++;
+   if(request.publish)published=structuredClone(draft);
+   return json({ok:true,data:{pageId,version,revisionId:'revision-'+version,published:Boolean(request.publish)}});
+  }
+  if(url.pathname==='/api/public/pages')return json({ok:true,data:{id:pageId,slug:'test',title:'Test',description:'',content:published.pages[pageId]}});
+  if(url.pathname==='/api/public/navigation')return json({ok:true,data:{items:[]}});
+  if(url.pathname==='/api/integrations/twitch/connection')return json({ok:true,data:{connected:false}});
+  if(url.pathname.startsWith('/api/'))return json({ok:true,data:{siteName:'Test'}});
+  const path=url.pathname==='/p/test'?'/visual-page.html':url.pathname,file=resolve(rootDir,'.'+path);
+  if(!file.startsWith(rootDir+'/'))return res.writeHead(403).end();
+  try{res.setHeader('content-type',{'.html':'text/html','.js':'text/javascript','.css':'text/css'}[extname(file)]||'application/octet-stream');return res.end(await readFile(file))}catch{return res.writeHead(404).end()}
+ });
+ await new Promise(done=>server.listen(0,'127.0.0.1',done));
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+ t.after(async()=>{server.closeAllConnections();await browser.close();await new Promise(done=>server.close(done));});
+ const base='http://127.0.0.1:'+server.address().port,editor=await browser.newPage({viewport:{width:1366,height:900}}),live=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+ await live.emulateMedia({reducedMotion:'reduce'});
+ const errors=[];editor.on('pageerror',error=>errors.push('editor: '+error.message));live.on('pageerror',error=>errors.push('live: '+error.message));
+ await editor.goto(base+'/editor-v2/index.html');
+ const select=async name=>{
+  await editor.locator(`.node[data-node-id="${ids[name]}"]`).evaluate(el=>el.click());
+  if(await editor.locator('#rightDock').evaluate(el=>el.classList.contains('closed')))await editor.locator('#openInspector').click();
+  await editor.locator('.inspector-tabs button').filter({hasText:'Tartalom'}).click();
+ };
+ const modernField=key=>editor.locator(`.content-schema-field[data-content-key="${key}"]`);
+ const legacyField=key=>editor.locator(`.structured-inspector [data-inspector-key="props.contentModel.${key}"]`);
+ for(const profile of ['modern','legacy']){
+  const field=profile==='modern'?modernField:legacyField;
+  await select(profile+'Table');
+  await field('rowHeader').locator('input').check();await field('sortable').locator('input').check();await field('caption').locator('input').fill(profile+' adat');
+  await select(profile+'Tabs');await field('tabActivation').locator('select').selectOption('manual');
+  await select(profile+'Carousel');await field('slidePicker').locator('input').check();
+  const wrap=field('wrapNavigation').locator('input');if(profile==='modern')await wrap.check();else await wrap.uncheck();
+ }
+ assert.equal(posts.length,0,'component configuration edits never save or publish automatically');
+ await editor.locator('#save').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Mentve'));
+ assert.equal(posts.at(-1).publish,false);
+ const saved=(profile,name)=>{const props=draft.pages[pageId].nodes[ids[profile+name]].props;return profile==='legacy'?props.contentModel:props};
+ for(const profile of ['modern','legacy']){
+  assert.equal(saved(profile,'Table').rowHeader,true);assert.equal(saved(profile,'Table').sortable,true);assert.equal(saved(profile,'Table').caption,profile+' adat');
+  assert.equal(saved(profile,'Tabs').tabActivation,'manual');assert.equal(saved(profile,'Carousel').slidePicker,true);assert.equal(saved(profile,'Carousel').wrapNavigation,profile==='modern');
+ }
+ await live.goto(base+'/p/test');await live.locator('[data-node-id="'+ids.modernTable+'"]').waitFor();
+ assert.equal(await live.locator('[data-content-sort-column]').count(),0,'draft Save leaves public table interactivity unchanged');
+ assert.equal(await live.locator('[data-tab-activation="manual"]').count(),0,'draft Save leaves public tab mode unchanged');
+ await editor.reload();await select('modernTabs');assert.equal(await modernField('tabActivation').locator('select').inputValue(),'manual','reopening the draft shows the persisted options');
+ await editor.locator('#publish').click();await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.startsWith('Publikálva'));
+ assert.equal(posts.at(-1).publish,true);
+ await live.reload();
+ const liveNode=name=>live.locator(`[data-node-id="${ids[name]}"]`);
+ for(const profile of ['modern','legacy']){
+  const table=liveNode(profile+'Table').locator('table');await table.waitFor();
+  assert.equal(await table.locator('caption').textContent(),profile+' adat');
+  const sort=table.getByRole('button',{name:'Rendezés: Pont'}),heading=sort.locator('..');
+  const rowNames=()=>table.locator('tbody th[scope="row"]').allTextContents();
+  assert.deepEqual(await rowNames(),['A','B','C']);
+  await sort.focus();await sort.press('Enter');assert.equal(await heading.getAttribute('aria-sort'),'ascending');assert.deepEqual(await rowNames(),['B','C','A'],'numeric values sort naturally and equal values retain authorial order');
+  await sort.press('Space');assert.equal(await heading.getAttribute('aria-sort'),'descending');assert.deepEqual(await rowNames(),['A','B','C']);
+  await sort.tap();assert.equal(await heading.getAttribute('aria-sort'),null);assert.deepEqual(await rowNames(),['A','B','C'],'the third activation restores the original authored order');
+  const tabs=liveNode(profile+'Tabs').getByRole('tab');const first=tabs.first(),second=tabs.nth(1);
+  await first.focus();await first.press('ArrowRight');assert.equal(await second.evaluate(el=>document.activeElement===el),true);
+  assert.equal(await first.getAttribute('aria-selected'),'true','manual tabs move focus without changing the selected content');
+  assert.equal(await second.getAttribute('tabindex'),'0');
+  await second.press('Enter');assert.equal(await second.getAttribute('aria-selected'),'true');
+  await second.press('Home');assert.equal(await first.evaluate(el=>document.activeElement===el),true);assert.equal(await second.getAttribute('aria-selected'),'true');
+  await first.press('Space');assert.equal(await first.getAttribute('aria-selected'),'true');
+  // Native combobox keys stay local; all other navigation updates the same selection.
+  const carousel=liveNode(profile+'Carousel'),picker=carousel.getByRole('combobox');await picker.selectOption('2');
+  const counter=carousel.locator(profile==='modern'?'[data-carousel-status]':'.visual-carousel-count');
+  await live.waitForFunction(({id,selector})=>document.querySelector(`[data-node-id="${id}"] ${selector}`)?.textContent==='3 / 3',{id:ids[profile+'Carousel'],selector:profile==='modern'?'[data-carousel-status]':'.visual-carousel-count'});
+  const next=carousel.getByRole('button',{name:profile==='modern'?'Következő kép':'Következő dia'});
+  if(profile==='modern'){
+   await next.tap();await live.waitForFunction(id=>document.querySelector(`[data-node-id="${id}"] [data-carousel-status]`)?.textContent==='1 / 3',ids.modernCarousel);
+   assert.equal(await picker.inputValue(),'0','wrapped pointer navigation synchronizes the direct slide picker');
+  }else{
+   assert.equal(await next.getAttribute('aria-disabled'),'true','a bounded legacy carousel advertises its end');
+   assert.equal(await picker.inputValue(),'2');
+   await carousel.locator('[data-structured-carousel]').press('Home');assert.equal(await counter.textContent(),'1 / 3');assert.equal(await picker.inputValue(),'0');
+  }
+ }
+ // Deep link for the containing section must not override its descendant tab.
+ await live.goto(base+'/p/test?creator-tab='+encodeURIComponent(ids.modernTabs+':1')+'&creator-tab='+encodeURIComponent(ids.section+':0'));
+ assert.equal(await liveNode('modernTabs').getByRole('tab').nth(1).getAttribute('aria-selected'),'true');
+ assert.equal(await liveNode('legacyTabs').getByRole('tab').first().getAttribute('aria-selected'),'true');
+ assert.deepEqual(errors,[]);
+});

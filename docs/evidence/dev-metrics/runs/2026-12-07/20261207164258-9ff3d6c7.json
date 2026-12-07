@@ -17,4 +17,9 @@
     "tests/integrations-admin-contract.test.js",
     "tests/browser/editor-structured-content.test.js"
   ],
-  "checks": "Editor unit 61/61 files; focused F0/admin integration 2/2; browser structured content 9/9; typecheck/migration gate/plan contract 17/17; production smoke PASS; CI initial exact-SHA had test-only failures su
+  "checks": "Editor unit 61/61 files; focused F0/admin integration 2/2; browser structured content 9/9; typecheck/migration gate/plan contract 17/17; production smoke PASS; CI initial exact-SHA had test-only failures subsequently corrected locally",
+  "started_revision": "4a32dfd36fafedf4b2526ead7a30bf6fb08ca626",
+  "finished_revision": "3536965445e274433b23565f62a3c5896ad3b5bd",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

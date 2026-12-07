@@ -195,3 +195,69 @@ test("the admin surface discloses requested and granted scopes without rendering
   assert.match(ui, /setAttribute\("aria-orientation", compactTabs\.matches \? "vertical" : "horizontal"\)/);
   assert.match(ui, /renderTwitchPolls\(card, granted\.includes\("channel:read:polls"\) \|\| granted\.includes\("channel:manage:polls"\), granted\.includes\("channel:manage:polls"\)\)/);
   assert.match(ui, /Twitch-szavazások frissítése/);
+  assert.match(ui, /eredmény megjelenítése/u);
+  assert.match(ui, /writeUnknown/);
+  assert.match(ui, /scopes\.includes\("channel:manage:polls"\)/);
+  assert.match(ui, /renderTwitchPredictions\(card, granted\.includes\("channel:read:predictions"\) \|\| granted\.includes\("channel:manage:predictions"\), granted\.includes\("channel:manage:predictions"\)\)/);
+  assert.match(ui, /granted\.includes\("channel:manage:predictions"\)/);
+  assert.match(ui, /Twitch-előrejelzések frissítése/);
+  assert.match(ui, /Előrejelzés indítása a Twitchen/);
+  assert.match(ui, /renderTwitchChannelPoints\(card, granted\.includes\("channel:read:redemptions"\) \|\| granted\.includes\("channel:manage:redemptions"\), granted\.includes\("channel:manage:redemptions"\)\)/);
+  assert.match(ui, /channel:manage:redemptions/);
+  assert.match(ui, /Twitch-csatornapont-jutalmak és beváltások/u);
+  assert.match(ui, /window\.confirm\(`Törlöd a Twitch/u);
+  assert.match(ui, /Ne küldd el újra/u);
+  assert.match(ui, /nyertesként kijelölése/);
+  assert.match(ui, /szavazási, előrejelzési, csatornapont-jutalom-, klipkészítési/);
+  assert.match(ui, /moderator:read:automod_settings/);
+  assert.match(ui, /moderator:manage:automod_settings/);
+  assert.match(ui, /moderator:read:shield_mode/);
+  assert.match(ui, /moderator:manage:shield_mode/);
+  assert.match(ui, /moderator:manage:warnings/);
+  for (const id of ["twitch", "youtube", "tiktok"]) assert.match(page, new RegExp(`id="${id}Redirect"`));
+  assert.match(page, /TWITCH_CLIENT_SECRET/);
+  assert.match(page, /YOUTUBE_CLIENT_SECRET/);
+  assert.match(page, /TIKTOK_CLIENT_SECRET/);
+  assert.match(page, /INTEGRATIONS_TOKEN_ENCRYPTION_KEY/);
+  assert.match(ui, /requestedScopes/);
+  assert.match(ui, /accessTokenExpiresAt/);
+  assert.match(ui, /Újraengedélyezés szükséges/);
+  assert.match(ui, /Twitch hozzáférési token lejárt/);
+  assert.match(ui, /publicDataTokenSource === "connected_account"/);
+  assert.match(ui, /providerFailureMessages\[detail\]/);
+  assert.match(ui, /detail === "app_token_refresh_failed"/,
+    "app-token renewal failures are attributed to OAuth instead of Helix transport");
+  assert.match(ui, /request_budget_exhausted/);
+  assert.match(ui, /Engedélyezett hozzáférés/);
+  assert.match(ui, /Kért OAuth-jogosultságok/);
+  assert.match(ui, /A tokenértékeket a felület nem kapja meg/);
+  assert.match(ui, /node\.textContent/);
+  assert.doesNotMatch(ui, /\.innerHTML\s*=|insertAdjacentHTML\s*\(/);
+  assert.doesNotMatch(ui, /\b(?:access_token|refresh_token|client_secret)\s*:/);
+  assert.match(ui, /provider === "twitch" \|\| overview\.schemaReady !== false/);
+  assert.match(ui, /configured && schemaReady && !active/);
+  assert.match(ui, /video\.list/);
+});
+
+test("admin navigation and Editor command palette open one separate integration-management destination", () => {
+  assert.match(home, /href="\/admin\/integrations"[^>]*>.*Integrációk/s);
+  assert.doesNotMatch(editor, /twitchConnection|Integrációk kezelése/);
+  assert.doesNotMatch(actionCatalog, /Integrációk kezelése/);
+  assert.match(home, /href="\/admin\/integrations"[^>]*>.*Integrációk/s);
+  assert.match(editorApp, /renderPalette\(\);Promise\.all\(\[loadPages\(\),loadPaletteFavorites\(\)\]\)/);
+  assert.doesNotMatch(editorApp, /loadTwitchConnection|api\('\/api\/integrations\//);
+  assert.match(editor, /app\.js\?v=20261207-template-site-scope-v1/);
+  for (const file of ["ui/shell.js", "ui/action-help.js", "ui/command-palette.js"]) {
+    const source = readFileSync(new URL(`../public/editor-v2/${file}`, import.meta.url), "utf8");
+    assert.match(source, /action-catalog\.js\?v=20261205-public-parity-v1/, `${file} requests the refreshed Editor action`);
+  }
+});
+
+test("Twitch Management keeps project rules for permission-gated, auditable and non-retrying provider actions", () => {
+  assert.match(agents, /## Twitch Management implementation principles/u);
+  assert.match(agents, /exact granted OAuth scope/u);
+  assert.match(agents, /same-origin writes and explicit confirmation/u);
+  assert.match(agents, /never retry a write with an uncertain result/u);
+  assert.match(agents, /open-source implementation only after checking its license/u);
+  assert.match(agents, /Do not mark the overall Twitch Management requirement/u);
+});
