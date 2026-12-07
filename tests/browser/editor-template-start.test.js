@@ -25,6 +25,7 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   const pages = new Map([[originalId, { id: originalId, slug: 'existing-home', title: 'Meglévő oldal', revision: 1, isPublished: true, publishedRevisionVersion: 1 }]]);
   const pageCreates = [], pageDeletes = [], editorWrites = [], templateWrites = [];
   const savedTemplates = new Map(), savedTemplateDocuments = new Map();
+  let failArchivedTemplateList=false;
   let blockNextEditorWrite = false, releaseEditorWrite = null, onEditorWriteCaptured = null;
   let blockNextPageCreate = false, releasePageCreate = null, onPageCreateCaptured = null;
   const root = resolve(import.meta.dirname, '../../public');
@@ -36,11 +37,20 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
       if(url.searchParams.get('expectedOwnerId')!=='alice'||url.searchParams.get('expectedSiteId')!=='site-default')return json({ok:false,error:{code:'SITE_ACCESS_DENIED',message:'wrong scope'}},403);
       const id=url.searchParams.get('id');
       if(id){const item=savedTemplates.get(id),document=savedTemplateDocuments.get(id);return item&&document?json({ok:true,data:{...item,document}}):json({ok:false,error:{code:'TEMPLATE_NOT_FOUND',message:'not found'}},404)}
-      return json({ok:true,data:{items:[...savedTemplates.values()]}});
+      const archived=url.searchParams.get('archived')==='1';if(archived&&failArchivedTemplateList)return json({ok:false,error:{code:'TEMPORARY_UNAVAILABLE',message:'Az archív sablonok most nem érhetők el.'}},503);return json({ok:true,data:{items:[...savedTemplates.values()].filter(item=>Boolean(item.archivedAt)===archived)}});
     }
     if (url.pathname === '/api/admin/editor-templates' && req.method === 'POST') {
       let raw='';for await(const chunk of req)raw+=chunk;const body=JSON.parse(raw);templateWrites.push(body);
       if(body.expectedOwnerId!=='alice'||body.expectedSiteId!=='site-default')return json({ok:false,error:{code:'SITE_ACCESS_DENIED'}},403);
+      if(body.action!=='create'){
+        const item=savedTemplates.get(body.id);if(!item)return json({ok:false,error:{code:'TEMPLATE_NOT_FOUND'}},404);
+        if(item.revision!==body.expectedRevision)return json({ok:false,error:{code:'TEMPLATE_REVISION_CONFLICT',message:'stale'}},409);
+        item.revision++;
+        if(body.action==='rename')item.name=body.name;
+        if(body.action==='archive')item.archivedAt=new Date().toISOString();
+        if(body.action==='restore')item.archivedAt=null;
+        item.updatedAt=new Date().toISOString();return json({ok:true,data:{id:item.id,siteId:item.siteId,name:item.name,revision:item.revision,updatedAt:item.updatedAt,archivedAt:item.archivedAt}});
+      }
       const source=documents.get(body.sourcePageId);if(!source)return json({ok:false,error:{code:'TEMPLATE_SOURCE_NOT_FOUND'}},404);
       const id='a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3',item={id,siteId:'site-default',visibilityScope:body.visibilityScope,name:body.name,description:body.description,category:body.category,templateVersion:1,revision:1,schemaVersion:source.schemaVersion,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),archivedAt:null};
       savedTemplates.set(id,item);savedTemplateDocuments.set(id,structuredClone(source));return json({ok:true,data:item});
@@ -270,6 +280,34 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   const savedCard=editor.locator('[data-template-id="saved:a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3"]');
   await savedCard.waitFor({state:'visible'});
   assert.match(await savedCard.innerText(),/Közös creator sablon/);
+  await editor.locator('#manageSavedEditorTemplates').click();
+  failArchivedTemplateList=true;
+  await editor.locator('#toggleArchivedEditorTemplates').click();
+  await editor.locator('#editorTemplateManagementError').waitFor({state:'visible'});
+  assert.doesNotMatch(await editor.locator('#editorTemplateManagementStatus').innerText(),/folyamatban/,'an archive-list failure clears the loading state');
+  assert.match(await editor.locator('#editorTemplateManagementError').innerText(),/nem érhetők el/);
+  failArchivedTemplateList=false;
+  await editor.locator('#toggleArchivedEditorTemplates').click();
+  await editor.waitForFunction(()=>document.querySelector('#editorTemplateManagementStatus')?.textContent==='Nincs archivált sablon.');
+  assert.equal(await editor.locator('#editorTemplateManagementError').isVisible(),false,'retry clears the previous archive error');
+  await editor.locator('#toggleArchivedEditorTemplates').click();
+  const managedTemplate=editor.locator('#editorTemplateManagementList li');
+  assert.match(await managedTemplate.innerText(),/Webhelyi megosztás/);
+  await managedTemplate.getByRole('button',{name:'Közös creator sablon átnevezése'}).click();
+  await managedTemplate.locator('.editor-template-rename-form input').fill('Creator indulósablon');
+  await managedTemplate.getByRole('button',{name:'Név mentése'}).click();
+  await editor.waitForFunction(()=>document.querySelector('#editorTemplateManagementStatus')?.textContent.includes('A sablon neve elmentve'));
+  assert.deepEqual({action:templateWrites[1].action,revision:templateWrites[1].expectedRevision,owner:templateWrites[1].expectedOwnerId,site:templateWrites[1].expectedSiteId,name:templateWrites[1].name},{action:'rename',revision:1,owner:'alice',site:'site-default',name:'Creator indulósablon'});
+  editor.on('dialog',async dialog=>{assert.equal(dialog.type(),'confirm');await dialog.accept()});
+  await managedTemplate.getByRole('button',{name:'Creator indulósablon archiválása'}).click();
+  await editor.waitForFunction(()=>document.querySelector('#editorTemplateManagementStatus')?.textContent.includes('archívumba került'));
+  await editor.locator('#toggleArchivedEditorTemplates').click();
+  assert.match(await managedTemplate.innerText(),/Creator indulósablon/);
+  assert.equal(await managedTemplate.getByRole('button',{name:'Creator indulósablon visszaállítása'}).count(),1);
+  await managedTemplate.getByRole('button',{name:'Creator indulósablon visszaállítása'}).click();
+  await editor.waitForFunction(()=>document.querySelector('#editorTemplateManagementStatus')?.textContent.includes('visszaállt az aktív könyvtárba'));
+  await editor.locator('#toggleArchivedEditorTemplates').click();
+  assert.match(await editor.locator('#newPageTemplates').innerText(),/Creator indulósablon/);
   await savedCard.click();
   await editor.locator('#newPageName').fill('Sablonból létrehozott oldal');
   await editor.locator('#newPageSlug').fill('sablonbol-letrehozott-oldal');

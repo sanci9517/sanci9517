@@ -47,8 +47,8 @@ test('the Editor and public renderer release tokens bust the structured accessib
   const recoveryVersion='20261205-runtime-parity-v1';
   const editorEntryVersion='20261205-runtime-parity-v1';
   const editorScriptVersion='20261205-runtime-parity-v1';
-  const editorAppToken='20261207-template-library-v1';
-  const editorDocumentAppToken='20261207-template-library-v1';
+  const editorAppToken='20261207-template-management-v1';
+  const editorDocumentAppToken='20261207-template-management-v1';
   const formInspectorVersion='20261202-editor-advanced-v1';
   const authoredContentVersion='20261206-image-figure-v1';
   const authoredContentSourceVersion='20261207-editor-fix-batch-v1';
@@ -167,7 +167,7 @@ test('the EDT-040 in-view trigger refreshes both renderers and the shared motion
   const domIdVersion='20261125-d06-authored-carousel-slide-semantics-v1';
   const editorEntryVersion='20261205-runtime-parity-v1';
   const editorScriptVersion='20261205-runtime-parity-v1';
-  const editorAppToken='20261207-template-library-v1';
+  const editorAppToken='20261207-template-management-v1';
   const mediaPlaybackVersion='20261203-editor-components-responsive-v2';
   const publicRendererVersion='20261207-tenant-brand-v1';
   assert.match(editorHtml,new RegExp(`editor-motion\\.css\\?v=${motionCssVersion}`));
@@ -228,7 +228,7 @@ test('save recovery, account viewport, mobile workspace and motion share the exa
   readFile(resolve(root,'../assets/page-renderer.js'),'utf8'),readFile(resolve(root,'core/commands.js'),'utf8')
  ]);
  const unchangedToken='20261203-editor-save-workspace-v1';
- assert.ok(html.includes('app.js?v=20261207-template-library-v1'),'Editor app cache key includes explicit template site scope');
+ assert.ok(html.includes('app.js?v=20261207-template-management-v1'),'Editor app cache key includes template management UI');
  assert.ok(html.includes('editor-motion.css?v=20261205-motion-components-v1'));
  for(const asset of ['element-content.css','component-library.css'])assert.ok(html.includes(asset+'?v='+(asset==='element-content.css'?'20261207-editor-fix-batch-v1':token)),asset);
  for(const asset of ['ui/shell.js','mobile-workspace.css'])assert.ok(html.includes(asset+'?v='+(asset==='ui/shell.js'?'20261205-public-parity-v1':unchangedToken)),asset);
@@ -322,7 +322,7 @@ test('canonical route and site shell use the same release keys in both entrypoin
  const v='20261205-route-shell-v1';
  for(const source of [files[1],files[2],files[3],files[4],files[6]])assert.ok(source.includes('sanci-brand-routes.js?v='+v));
  for(const source of [files[1],files[2],files[6]])assert.ok(source.includes('sanci-site-shell.js?v=20261205-runtime-parity-v1'));
- assert.ok(files[0].includes('editor-templates.css?v=20261207-template-library-v1'));assert.ok(files[5].includes('sanci-native-route.css?v='+v));assert.ok(files[5].includes('sanci-site-shell.css?v=20261205-runtime-parity-v1'));
+ assert.ok(files[0].includes('editor-templates.css?v=20261207-template-management-v1'));assert.ok(files[5].includes('sanci-native-route.css?v='+v));assert.ok(files[5].includes('sanci-site-shell.css?v=20261205-runtime-parity-v1'));
 });
 
 test('visual fidelity assets and static site shell have consistent cache keys',async()=>{

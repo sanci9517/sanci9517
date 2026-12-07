@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="/editor-v2/text-presentation.css?v=20261018-layout">
 <link rel="stylesheet" href="/editor-v2/element-content.css?v=20261207-editor-fix-batch-v1">
 <link rel="stylesheet" href="/editor-v2/navigation-content.css?v=20261202-editor-widgets-v1"><link rel="stylesheet" href="/editor-v2/modal-content.css?v=20261202-editor-widgets-v1"><link rel="stylesheet" href="/editor-v2/creator-widgets.css?v=20261205-public-parity-v1"><link rel="stylesheet" href="/editor-v2/form-appearance.css?v=20261202-editor-advanced-v1"><link rel="stylesheet" href="/editor-v2/live-content.css?v=20261202-persistent-components-v1">
-<link rel="stylesheet" href="/editor-v2/editor-templates.css?v=20261207-template-library-v1"><link rel="stylesheet" href="/editor-v2/selection-breadcrumb.css?v=20261202-editor-feature-batch-v1">
+<link rel="stylesheet" href="/editor-v2/editor-templates.css?v=20261207-template-management-v1"><link rel="stylesheet" href="/editor-v2/selection-breadcrumb.css?v=20261202-editor-feature-batch-v1">
 <link rel="stylesheet" href="/editor-v2/component-library.css?v=20261203-editor-pro-authoring-v1">
 </head>
 <body>
@@ -52,6 +52,13 @@
       <p id="newPageTemplateResults" class="new-page-template-status" role="status" aria-live="polite"></p>
       <div id="newPageTemplates" class="new-page-templates" role="radiogroup" aria-label="Kezdősablon"></div>
       <p id="newPageTemplateStatus" class="new-page-template-status" role="status" aria-live="polite"></p>
+      <button id="manageSavedEditorTemplates" class="subtle-btn" type="button" aria-expanded="false">Mentett sablonok kezelése</button>
+      <section id="editorTemplateManagement" class="editor-template-management" aria-labelledby="editorTemplateManagementTitle" hidden>
+        <header><div><h3 id="editorTemplateManagementTitle">Saját sablonkönyvtár</h3><p>A privát sablonokat csak te, a webhelyi sablonokat az aktív szerkesztők kezelhetik. Archiváláskor a sablon nem törlődik.</p></div><button id="toggleArchivedEditorTemplates" type="button" aria-expanded="false">Archív sablonok megjelenítése</button></header>
+        <p id="editorTemplateManagementStatus" role="status" aria-live="polite"></p>
+        <p id="editorTemplateManagementError" role="alert" hidden></p>
+        <ul id="editorTemplateManagementList" aria-label="Mentett oldalsablonok"></ul>
+      </section>
       <section class="new-page-preview" aria-labelledby="newPagePreviewTitle"><div><p class="new-page-eyebrow">ELŐNÉZET</p><h3 id="newPagePreviewTitle">Üres oldal</h3></div><ul id="newPagePreviewContent"></ul></section>
       <div class="new-page-fields"><label for="newPageName">Oldal neve<input id="newPageName" name="title" maxlength="160" autocomplete="off" required></label><label for="newPageSlug">Piszkozat URL-része<input id="newPageSlug" name="slug" maxlength="80" pattern="[a-z0-9]+(?:-[a-z0-9]+)*" autocomplete="off" required aria-describedby="newPageSlugHelp"><small id="newPageSlugHelp">Élő URL csak külön publikálás után jön létre.</small></label></div>
       <div id="newPageRouteChoice" class="new-page-route-choice" hidden><label><input id="newPageBindRoute" type="checkbox" aria-describedby="newPageRouteHelp"> <strong id="newPageRouteLabel">Publikus útvonalhoz kapcsolás</strong></label><p id="newPageRouteHelp"></p></div>
@@ -107,7 +114,7 @@
   <footer class="statusbar"><span id="selection">Kijelölés: —</span><span id="revision">Mentés verziója: 0</span><span id="engine">Oldal szerkesztése</span><span class="status-hint">Ctrl+S Mentés · Ctrl+Z Visszavonás</span></footer>
 </div>
 <script src="/editor-v2/boot.js?v=20261119-edt042-preboot-redaction-v3"></script>
-<script type="module" src="/editor-v2/app.js?v=20261207-template-library-v1"></script>
+<script type="module" src="/editor-v2/app.js?v=20261207-template-management-v1"></script>
 <script type="module" src="/editor-v2/ui/shell.js?v=20261205-public-parity-v1"></script>
 <script type="module" src="/editor-v2/ui/canvas-pan.js?v=20261127-edt007-interactive-pan-target-v1"></script>
 <script type="module" src="/editor-v2/ui/inspector-groups.js?v=20261030-search-group-state"></script>
