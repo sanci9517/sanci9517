@@ -75,7 +75,7 @@ export async function readTwitchChannelRoles(input: { clientId: string; accessTo
   return page;
 }
 
-export async function mutateTwitchChannelRole(input: { clientId: string; accessToken: string; broadcasterId: string; kind: TwitchChannelRoleKind; operation: TwitchChannelRoleOperation; userId: string }): Promise<void> {
+export async function mutateTwitchChannelRole(input: { clientId: string; accessToken: string; broadcasterId: string; kind: TwitchChannelRoleKind; operation: TwitchChannelRoleOperation; userId: string;beforeWrite?:()=>Promise<void> }): Promise<void> {
   if (!USER_ID.test(input.broadcasterId) || !USER_ID.test(input.userId) || input.userId === input.broadcasterId ||
       (input.kind !== "moderators" && input.kind !== "vips") || (input.operation !== "add" && input.operation !== "remove")) {
     throw new Error("TWITCH_CHANNEL_ROLES_INVALID_REQUEST");
@@ -83,6 +83,7 @@ export async function mutateTwitchChannelRole(input: { clientId: string; accessT
   const url = new URL(input.kind === "moderators" ? MODERATORS : VIPS);
   url.searchParams.set("broadcaster_id", input.broadcasterId);
   url.searchParams.set("user_id", input.userId);
+  await input.beforeWrite?.();
   let response: Response;
   try {
     response = await fetch(url, {

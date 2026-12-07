@@ -143,7 +143,7 @@ test("all native interactive writes are blocked by revoked membership at final a
  const f=await fixture(t);
  for(const [action,body] of edits){
   f.db.exec("UPDATE site_memberships SET status='active' WHERE user_id='b'");
-  f.auditHook(()=>f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='b'"));
+  f.auditHook(()=>f.atEpoch(()=>f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='b'")));
   await payload(await f.route(action,body),403,"SITE_ACCESS_DENIED");assert.equal(f.mutations().length,0);
  }
  assert.equal(f.audit().length,edits.length);

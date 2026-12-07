@@ -4,7 +4,8 @@ import { normalizeTwitchAudienceQuery, readTwitchAudience, TWITCH_AUDIENCE_SCOPE
 import { readTwitchInstalledExtensions, readTwitchActiveExtensions, readTwitchUserAuthorization, normalizeTwitchUserExtraAction, updateTwitchUserExtension, sendTwitchWhisper, TWITCH_EXTENSIONS_READ_SCOPE_OPTIONS, TWITCH_EXTENSIONS_WRITE_SCOPE_OPTIONS, TWITCH_WHISPERS_SCOPE } from '../../core/twitch-user-extras.ts';
 import { normalizeTwitchGuestStarAction, isTwitchGuestStarReadAction, executeTwitchGuestStarAction, TWITCH_GUEST_STAR_READ_SCOPE, TWITCH_GUEST_STAR_MANAGE_SCOPE } from '../../core/twitch-guest-star.ts';
 import { readTwitchChannelPolicy, normalizeTwitchChannelPolicyAction, executeTwitchChannelPolicyAction, TWITCH_CHANNEL_POLICY_WRITE_SCOPES } from '../../core/twitch-channel-policy.ts';
-import { requireSiteAdminAccess } from '../../core/auth/schedule-editor-access.ts';
+import { managedLifecycleActor, managedLifecycleActorFence } from '../../core/twitch-managed-bot-admin-authorization.ts';
+import { DEFAULT_SITE_ID } from '../../core/site-context.ts';
 import { auditStatement } from '../../core/audit.ts';
 import { error, ok } from '../../core/response.ts';
 import { getOwnedTwitchConnection, assertTwitchConnectionOwnership } from '../../core/twitch-site-ownership.ts';
@@ -27,7 +28,7 @@ const required = (scope: string | null | readonly string[]): readonly string[] =
 type ReadConnection = NonNullable<Awaited<ReturnType<typeof getTwitchConnection>>>;
 type ReadAccess = {siteId:string;user:{id:string}};
 type ReadEpoch = {
-  id:string;broadcasterId:string;status:string;scopesJson:string;
+  sessionValid:number;grantValid:number;id:string;broadcasterId:string;status:string;scopesJson:string;
   accessCiphertext:string;accessIv:string;refreshCiphertext:string;refreshIv:string;
   expiresAt:string;refreshLock:string|null;
 };
@@ -48,17 +49,37 @@ async function captureTwitchExtraEpoch(
  const expected=expectedScopes?[...new Set(expectedScopes)].sort():strictScopes(connection.scopesJson);
  if(!expected)return error("TWITCH_CONNECTION_CHANGED",409);
  const changed=()=>error(expectedBroadcasterId!==undefined?"TWITCH_EXTRA_CONNECTION_CHANGED":"TWITCH_CONNECTION_CHANGED",409);
+ const membership=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled";
+ if(!membership&&siteId!==DEFAULT_SITE_ID)return error("SITE_ACCESS_DENIED",403);
+ let actor:Awaited<ReturnType<typeof managedLifecycleActor>>;
+ try{actor=await managedLifecycleActor(request,env,siteId,user.id);}
+ catch{return error("SITE_ACCESS_UNAVAILABLE",503);}
+ if(!actor)return error("UNAUTHORIZED",401);
  const readEpoch=async():Promise<ReadEpoch|Response>=>{
-   const actor=await requireSiteAdminAccess(request,env,siteId);
-   if(actor instanceof Response)return actor;
-   if(actor.id!==user.id)return error("SITE_ACCESS_DENIED",403);
-   const current=await env.DB.prepare(
-     "SELECT id,broadcaster_id AS broadcasterId,status,scopes_json AS scopesJson,"+
-     "access_token_ciphertext AS accessCiphertext,access_token_iv AS accessIv,refresh_token_ciphertext AS refreshCiphertext,"+
-     "refresh_token_iv AS refreshIv,access_token_expires_at AS expiresAt,refresh_lock_token AS refreshLock "+
-     "FROM site_twitch_connections WHERE id=? AND site_id=? LIMIT 1"
-   ).bind(connection.id,siteId).first<ReadEpoch>();
-   if(!current||current.id!==connection.id||current.broadcasterId!==connection.broadcasterId||current.status!=="connected")
+   const now=Date.now(),expiresAfter=new Date(now).toISOString();
+   const grant=membership?managedLifecycleActorFence(siteId,actor,now):{
+     sql:`EXISTS(SELECT 1 FROM sessions sess JOIN users u ON u.id=sess.user_id AND u.is_active=1 AND u.role='admin'
+       JOIN sites s ON s.id=? AND s.status='active' WHERE sess.token_hash=? AND sess.user_id=? AND sess.expires_at>?)`,
+     values:[siteId,actor.sessionHash,actor.userId,expiresAfter]
+   };
+   // Session validity, the exact site's live admin grant and the credential
+   // epoch share one SQLite snapshot. A role read followed by a connection
+   // read would admit a grant revoked in that asynchronous gap. The LEFT JOIN
+   // allows independent access-denied and missing-connection classifications.
+   let current:ReadEpoch|null;
+   try{current=await env.DB.prepare(
+     `SELECT c.id,c.broadcaster_id AS broadcasterId,c.status,c.scopes_json AS scopesJson,
+       c.access_token_ciphertext AS accessCiphertext,c.access_token_iv AS accessIv,c.refresh_token_ciphertext AS refreshCiphertext,
+       c.refresh_token_iv AS refreshIv,c.access_token_expires_at AS expiresAt,c.refresh_lock_token AS refreshLock,
+       EXISTS(SELECT 1 FROM sessions sess JOIN users u ON u.id=sess.user_id AND u.is_active=1
+         WHERE sess.token_hash=? AND sess.user_id=? AND sess.expires_at>?) AS sessionValid,
+       (${grant.sql}) AS grantValid
+       FROM (SELECT 1) AS snapshot LEFT JOIN site_twitch_connections c ON c.id=? AND c.site_id=? LIMIT 1`
+   ).bind(actor.sessionHash,actor.userId,expiresAfter,...grant.values,connection.id,siteId).first<ReadEpoch>();}
+   catch{return error("SITE_ACCESS_UNAVAILABLE",503);}
+   if(!current||current.sessionValid!==1)return error("UNAUTHORIZED",401);
+   if(current.grantValid!==1)return error(membership?"SITE_ACCESS_DENIED":"FORBIDDEN",403);
+   if(current.id!==connection.id||current.broadcasterId!==connection.broadcasterId||current.status!=="connected")
      return expectedBroadcasterId!==undefined?changed():error("INTEGRATION_CONNECTION_NOT_FOUND",404);
    const scopes=strictScopes(current.scopesJson);
    if(requiredExtraScopes?.length&&(!scopes||!requiredExtraScopes.some(scope=>scopes.includes(scope))))return error("TWITCH_EXTRA_SCOPE_REQUIRED",403);

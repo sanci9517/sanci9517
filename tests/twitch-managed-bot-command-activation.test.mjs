@@ -543,6 +543,32 @@ test("managed command HTTP CAS rechecks the exact host-bound session across gran
  const statuses=await Promise.all([readManagedCommandActivationStatus(f.env,SITE,at),readManagedCommandActivationStatus(f.env,"other",at)]);
  assert.deepEqual(statuses.map(s=>[s.active,s.activationVersion]),[[true,1],[true,1]]);
  assert.equal((await readManagedCommandActivation(f.env.DB,"other",at)).config.commands[0].template,"Only second tenant");
+ // A GET may finish reading private activation details before the initiating
+ // cookie expires or the site admin is demoted. Another session for the
+ // same user must not make the in-flight response authorized.
+ setSession("second-http","admin-b",secondHash);setSession("second-alternate","admin-b",alternateHash);
+ const get=(token,origin,siteId)=>managedBotCommandRuntimeRoute(new Request(origin+MANAGED_COMMAND_RUNTIME_ADMIN_PATH,{headers:{Cookie:"sanci9517_session="+token}}),f.env,siteId);
+ const hookRead=effect=>{f.env.DB={prepare(sql){const stmt=rawDB.prepare(sql);if(!sql.includes("FROM twitch_managed_chatbot_command_activations a JOIN sites"))return stmt;
+  return {...stmt,bind(...args){const bound=stmt.bind(...args);return {...bound,first:async()=>{const row=await bound.first();effect();return row;}};}};
+ }}};
+ hookRead(()=>f.sqlite.prepare("DELETE FROM sessions WHERE token_hash=?").run(secondHash));
+ response=await get(secondToken,secondOrigin,"other");assert.equal(response.status,403);assert.equal(await response.text(),"");f.env.DB=rawDB;
+ assert.equal((await get(alternateToken,secondOrigin,"other")).status,200);
+ setSession("second-http","admin-b",secondHash);
+ hookRead(()=>f.sqlite.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='other'"));
+ response=await get(secondToken,secondOrigin,"other");assert.equal(response.status,403);assert.equal(await response.text(),"");f.env.DB=rawDB;
+ f.sqlite.exec("UPDATE site_memberships SET role='admin' WHERE site_id='other'");
+ assert.equal((await get(firstToken,firstOrigin,SITE)).status,200);
+ // If the CAS committed while authorized, later logout must not roll it
+ // back or report the now-private release metadata to that old browser.
+ f.env.DB={prepare(sql){const stmt=rawDB.prepare(sql);if(!sql.startsWith("UPDATE twitch_managed_chatbot_command_activations SET paused=1"))return stmt;
+  return {...stmt,bind(...args){const bound=stmt.bind(...args);return {...bound,run:async()=>{const result=await bound.run();f.sqlite.prepare("DELETE FROM sessions WHERE token_hash=?").run(secondHash);return result;}};}};
+ }};
+ at+=1000;response=await request(secondOrigin,"other",secondToken,{confirm:true,action:"pause",expectedActivationVersion:1});
+ assert.equal(response.status,403);assert.deepEqual(await response.json(),{code:"authorization_changed"});f.env.DB=rawDB;
+ assert.equal((await readManagedCommandActivationStatus(f.env,"other",at)).paused,true);
+ assert.equal((await readManagedCommandActivationStatus(f.env,SITE,at)).active,true);
+ assert.equal((await get(alternateToken,secondOrigin,"other")).status,200);
 });
 
 test("activation and idempotent pause cannot report success for a newer concurrent release",async t=>{

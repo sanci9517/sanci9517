@@ -268,6 +268,54 @@ test("native settings stage scopes only schedule and chat writes, OAuth consent 
  assert.equal((await fetch(b,"/admin/twitch","bob")).status,200);
 });
 
+test("interactions and points stages are independent, exact POST paths and scope consent",async t=>{
+ const {env,fetch,db}=await fixture(t);
+ const base=["SITE_TENANT_ADMIN_ENABLED","SITE_MEMBERSHIP_ENFORCEMENT","SITE_SCOPED_SETTINGS_ENABLED","TWITCH_TENANT_MANAGEMENT_READ_READY","TWITCH_TENANT_MANAGEMENT_WRITE_READY"];
+ for(const flag of base)env[flag]="enabled";
+ const prefix="/api/integrations/twitch/";
+ const groups=[
+  {flag:"TWITCH_TENANT_MANAGEMENT_INTERACTIONS_WRITE_READY",marker:"data-twitch-interactions-write-ready",paths:["polls","predictions"],scopes:["channel:manage:polls","channel:manage:predictions"]},
+  {flag:"TWITCH_TENANT_MANAGEMENT_POINTS_WRITE_READY",marker:"data-twitch-points-write-ready",paths:["channel-points"],scopes:["channel:manage:redemptions"]}
+ ];
+ for(const group of groups){
+  assert.match(await (await fetch(a,"/admin/twitch","alice")).text(),new RegExp(group.marker+'="disabled"'));
+  for(const path of group.paths){
+   assert.equal(tenantAdministrationAllowed(env,"site-a",prefix+path,"POST"),false);
+   assert.equal(tenantAdministrationAllowed(env,"site-a",prefix+path,"GET"),true);
+  }
+  env[group.flag]="enabled";
+  assert.match(await (await fetch(a,"/admin/twitch","alice")).text(),new RegExp(group.marker+'="enabled"'));
+  assert.match(await (await fetch(b,"/admin/twitch","bob")).text(),new RegExp(group.marker+'="enabled"'));
+  for(const path of group.paths){
+   const route=prefix+path;
+   assert.equal(tenantAdministrationAllowed(env,"site-a",route,"POST"),true);
+   assert.equal(tenantAdministrationAllowed(env,"site-a",route,"POST",true),false);
+   for(const flag of [...base,group.flag])assert.equal(tenantAdministrationAllowed({...env,[flag]:"disabled"},"site-a",route,"POST"),false,flag);
+   for(const method of ["PATCH","PUT","DELETE","HEAD","OPTIONS"])assert.equal(tenantAdministrationAllowed(env,"site-a",route,method),false);
+   assert.equal((await fetch(a,route,"reader","POST",{})).status,403);
+   assert.equal((await fetch(a,route,"editor","POST",{})).status,403);
+   assert.equal((await fetch(a,route,"bob","POST",{})).status,401);
+   assert.equal((await fetch(a,route,"alice","POST",{},{Origin:b})).status,403);
+  }
+  const other=groups.find(g=>g!==group);
+  for(const path of [...other.paths,"chat-message","moderation-bans","eventsub","polls/foreign","predictions/foreign","channel-points/foreign"])assert.equal(tenantAdministrationAllowed(env,"site-a",prefix+path,"POST"),false,path);
+  for(const scope of group.scopes){
+   assert.equal(tenantTwitchOAuthScopesAllowed(env,"site-a",[scope],true),false);
+   const oauth={...env,TWITCH_TENANT_MANAGEMENT_OAUTH_READY:"enabled"};
+   assert.equal(tenantTwitchOAuthScopesAllowed(oauth,"site-a",[scope],true),true);
+   assert.equal(tenantTwitchOAuthScopesAllowed(oauth,"site-a",[scope,"channel:read:polls"],true),true);
+   assert.equal(tenantTwitchOAuthScopesAllowed(oauth,"site-a",[scope],false),false);
+   for(const flag of [...base,group.flag,"TWITCH_TENANT_MANAGEMENT_OAUTH_READY"])assert.equal(tenantTwitchOAuthScopesAllowed({...oauth,[flag]:"disabled"},"site-a",[scope],true),false,flag);
+   for(const denied of [...other.scopes,"user:write:chat","channel:manage:schedule"])assert.equal(tenantTwitchOAuthScopesAllowed(oauth,"site-a",[scope,denied],true),false,denied);
+  }
+  env[group.flag]="disabled";
+ }
+ for(const group of groups)env[group.flag]="enabled";
+ db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-a' AND user_id='alice'");
+ for(const group of groups)for(const path of group.paths)assert.equal((await fetch(a,prefix+path,"alice","POST",{})).status,403);
+ assert.equal((await fetch(b,"/admin/twitch","bob")).status,200);
+});
+
 test("secondary OAuth is optional, exact callback, targeted scope and initiating browser session bound",async t=>{
  const {env,fetch,db,tokens}=await fixture(t);
  db.exec(`CREATE TABLE twitch_oauth_states(id TEXT PRIMARY KEY,user_id TEXT,site_id TEXT,state_hash TEXT UNIQUE,expires_at TEXT,used_at TEXT);
@@ -309,6 +357,18 @@ test("secondary OAuth is optional, exact callback, targeted scope and initiating
   const blockedSettingsCallback=await fetch(a,callback(settingsConsentURL.searchParams.get('state')),'alice');
   assert.match(blockedSettingsCallback.headers.get('Location'),/status=error/);assert.equal(calls,0,'stage revoked before exchange');
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM site_twitch_connections WHERE site_id='site-a'").get().n,0);
+  for(const [scope,flag] of [['channel%3Amanage%3Apolls','TWITCH_TENANT_MANAGEMENT_INTERACTIONS_WRITE_READY'],['channel%3Amanage%3Apredictions','TWITCH_TENANT_MANAGEMENT_INTERACTIONS_WRITE_READY'],['channel%3Amanage%3Aredemptions','TWITCH_TENANT_MANAGEMENT_POINTS_WRITE_READY']]){
+   const stagedStart=startPath.replace('channel%3Aread%3Apolls',scope);
+   env[flag]='disabled';
+   assert.equal((await fetch(a,stagedStart,'alice')).status,400);
+   env[flag]='enabled';
+   const stagedConsent=await fetch(a,stagedStart,'alice');assert.equal(stagedConsent.status,302);
+   const stagedUrl=new URL(stagedConsent.headers.get('Location'));
+   assert.equal(stagedUrl.searchParams.get('scope'),decodeURIComponent(scope));
+   env[flag]='disabled';
+   assert.match((await fetch(a,callback(stagedUrl.searchParams.get('state')),'alice')).headers.get('Location'),/status=error/);
+   assert.equal(calls,0,'revoked interaction/points stage before exchange');
+  }
   const state=await start();assert.equal(db.prepare("SELECT COUNT(*) AS n FROM twitch_oauth_states WHERE id='expired-other'").get().n,1);
   assert.equal(calls,0);
   const wrong=await fetch(a,callback(state),'alice','GET',undefined,{Cookie:'sanci9517_session='+other});assert.match(wrong.headers.get('Location'),/status=invalid/);

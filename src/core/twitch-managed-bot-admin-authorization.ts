@@ -1,6 +1,8 @@
 import type {Env} from "../types/env";
 import {getSessionToken} from "./auth/session";
 import {sessionLookupHash} from "./auth/require-auth";
+import {DEFAULT_SITE_ID} from "./site-context";
+import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
 
 /** Only construct from an authenticated, already host-resolved admin request.
  * Never accept actor/session identifiers from a browser JSON body. Internal
@@ -20,4 +22,17 @@ export function managedLifecycleActorFence(siteId:string,actor:ManagedLifecycleA
  JOIN users u ON u.id=m.user_id AND u.is_active=1 JOIN sessions sess ON sess.user_id=u.id
  WHERE m.site_id=? AND m.user_id=? AND m.role='admin' AND m.status='active' AND sess.token_hash=? AND sess.expires_at>?)`,
  values:[siteId,actor.userId,actor.sessionHash,new Date(now).toISOString()]};
+}
+
+/** Before serializing private status or diagnostics, prove the exact browser
+ * session and active site/admin role in one statement. The initial route
+ * grant is not enough: logout or demotion may race any intervening read.
+ * Legacy first-site compatibility still requires the live admin session. */
+export async function managedLifecycleReadAllowed(env:Env,siteId:string,actor:ManagedLifecycleActor,now=Date.now()):Promise<boolean>{
+ if(!managedTenantRuntimeAllowed(env,siteId))return false;
+ const membership=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled";
+ if(!membership&&siteId!==DEFAULT_SITE_ID)return false;
+ const fence=membership?managedLifecycleActorFence(siteId,actor,now):{sql:`EXISTS(SELECT 1 FROM sessions sess JOIN users u ON u.id=sess.user_id AND u.is_active=1 AND u.role='admin'
+ JOIN sites s ON s.id=? AND s.status='active' WHERE sess.token_hash=? AND sess.user_id=? AND sess.expires_at>?)`,values:[siteId,actor.sessionHash,actor.userId,new Date(now).toISOString()]};
+ return !!await env.DB.prepare("SELECT 1 AS authorized WHERE "+fence.sql).bind(...fence.values).first();
 }

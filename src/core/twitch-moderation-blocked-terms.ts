@@ -48,7 +48,7 @@ async function request(url: URL, clientId: string, accessToken: string, method: 
       method,
       headers: { "Client-Id": clientId, Authorization: `Bearer ${accessToken}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-      ...(method === "GET" ? { redirect: "manual" as const } : {}),
+      redirect: "manual",
       signal: AbortSignal.timeout(6_000)
     });
   } catch (cause) {
@@ -100,27 +100,31 @@ export async function readTwitchBlockedTerms(input: { clientId: string; accessTo
   return parsePage(body);
 }
 
-export async function addTwitchBlockedTerm(input: { clientId: string; accessToken: string; broadcasterId: string; moderatorId: string; text: unknown }): Promise<{ id: string }> {
+export async function addTwitchBlockedTerm(input: { clientId: string; accessToken: string; broadcasterId: string; moderatorId: string; text: unknown;beforeWrite?:()=>Promise<void> }): Promise<{ id: string }> {
   const text = normalizeTwitchBlockedTerm(input.text);
   if (!text) throw new Error("TWITCH_BLOCKED_TERMS_INVALID_REQUEST");
+  await input.beforeWrite?.();
   const response = await request(baseUrl(input), input.clientId, input.accessToken, "POST", { text });
-  if (!response.ok) throw response.status >= 500 ? new Error("TWITCH_BLOCKED_TERMS_RESULT_UNCONFIRMED") : safeError(response.status);
+  if (!response.ok) throw (response.status >= 500 || (response.status>=300&&response.status<400)) ? new Error("TWITCH_BLOCKED_TERMS_RESULT_UNCONFIRMED") : safeError(response.status);
   let body: unknown;
   try { body = await response.json(); } catch { throw new Error("TWITCH_BLOCKED_TERMS_RESULT_UNCONFIRMED"); }
-  const row = body && typeof body === "object" && !Array.isArray(body) && Array.isArray((body as Record<string, unknown>).data)
+  const row = body && typeof body === "object" && !Array.isArray(body) && Array.isArray((body as Record<string, unknown>).data) && ((body as Record<string,unknown>).data as unknown[]).length===1
     ? ((body as Record<string, unknown>).data as unknown[])[0] : null;
   if (!row || typeof row !== "object" || Array.isArray(row) || typeof (row as Record<string, unknown>).id !== "string" || !TERM_ID.test((row as Record<string, unknown>).id as string)) {
     throw new Error("TWITCH_BLOCKED_TERMS_RESULT_UNCONFIRMED");
   }
-  return { id: (row as Record<string, string>).id };
+  const result=row as Record<string,unknown>;
+  if((result.broadcaster_id!==undefined&&result.broadcaster_id!==input.broadcasterId)||(result.moderator_id!==undefined&&result.moderator_id!==input.moderatorId))throw new Error("TWITCH_BLOCKED_TERMS_RESULT_UNCONFIRMED");
+  return { id: result.id as string };
 }
 
-export async function removeTwitchBlockedTerm(input: { clientId: string; accessToken: string; broadcasterId: string; moderatorId: string; id: unknown }): Promise<void> {
+export async function removeTwitchBlockedTerm(input: { clientId: string; accessToken: string; broadcasterId: string; moderatorId: string; id: unknown;beforeWrite?:()=>Promise<void> }): Promise<void> {
   const id = normalizeTwitchBlockedTermId(input.id);
   if (!id) throw new Error("TWITCH_BLOCKED_TERMS_INVALID_REQUEST");
   const url = baseUrl(input);
   url.searchParams.set("id", id);
+  await input.beforeWrite?.();
   const response = await request(url, input.clientId, input.accessToken, "DELETE");
   if (response.status === 204) return;
-  if (!response.ok) throw response.status >= 500 ? new Error("TWITCH_BLOCKED_TERMS_RESULT_UNCONFIRMED") : safeError(response.status);
+  if (!response.ok) throw (response.status >= 500 || (response.status>=300&&response.status<400)) ? new Error("TWITCH_BLOCKED_TERMS_RESULT_UNCONFIRMED") : safeError(response.status);
 }

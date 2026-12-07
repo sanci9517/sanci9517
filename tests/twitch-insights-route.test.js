@@ -16,6 +16,8 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
   db.exec(`
     CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
     CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at TEXT);
+    CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT NOT NULL);
+    INSERT INTO sites VALUES ('site-default','active');
     CREATE TABLE site_twitch_connections(
       id TEXT PRIMARY KEY,site_id TEXT,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,
       access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,

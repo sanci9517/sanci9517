@@ -9,6 +9,15 @@ const CALLBACK = "https://creator.test/api/integrations/twitch/eventsub/webhook"
 const SECRET = "0123456789abcdef0123456789abcdef";
 const BROADCASTER = "123456789";
 const NOW = Date.parse("2026-12-05T20:00:00.000Z");
+const HOST_BINDINGS=JSON.stringify({"creator.test":"site-default","other.test":"site-other"});
+const HOST_SCHEMA=`
+CREATE TABLE sites (id TEXT PRIMARY KEY,status TEXT NOT NULL);
+CREATE TABLE site_domains (hostname TEXT PRIMARY KEY,site_id TEXT NOT NULL,status TEXT NOT NULL,verified_at TEXT);
+INSERT INTO sites VALUES ('site-default','active'),('site-other','active');
+INSERT INTO site_domains VALUES ('creator.test','site-default','verified','2026-12-01T00:00:00Z'),
+    ('other.test','site-other','verified','2026-12-01T00:00:00Z');
+`;
+
 
 async function signedRequest(type, body, options = {}) {
   const id = options.id ?? "message-123";
@@ -59,22 +68,22 @@ test("callback challenge returns exact raw text only for the connected broadcast
   const challenge = "challenge-raw/Case+value=";
   const body = { subscription: { ...delivery().subscription, status: "webhook_callback_verification_pending" }, challenge };
   const request = await signedRequest("webhook_callback_verification", body);
-  const response = await twitchEventSubWebhookRoute(request, { TWITCH_EVENTSUB_SECRET: SECRET, TWITCH_EVENTSUB_DELIVERY_READY: "enabled", DB: { prepare() { return { bind() { return this; }, async first() { return { id: "connection-1", broadcaster_id: BROADCASTER }; } }; } } }, "site-default", NOW);
+  const response = await twitchEventSubWebhookRoute(request, { TWITCH_EVENTSUB_SECRET: SECRET, TWITCH_EVENTSUB_DELIVERY_READY: "enabled", SITE_HOST_BINDINGS:HOST_BINDINGS, DB: { prepare() { return { bind() { return this; }, async first() { return { id: "connection-1", broadcaster_id: BROADCASTER }; } }; } } }, "site-default", NOW);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("content-type"), "text/plain; charset=utf-8");
   assert.equal(response.headers.get("content-length"), String(new TextEncoder().encode(challenge).length));
   assert.equal(await response.text(), challenge);
   const wrongBody = { subscription: { ...body.subscription, condition: { broadcaster_user_id: "999999" } }, challenge };
-  const rejected = await twitchEventSubWebhookRoute(await signedRequest("webhook_callback_verification", wrongBody), { TWITCH_EVENTSUB_SECRET: SECRET, TWITCH_EVENTSUB_DELIVERY_READY: "enabled", DB: { prepare() { return { bind() { return this; }, async first() { return { id: "connection-1", broadcaster_id: BROADCASTER }; } }; } } }, "site-default", NOW);
+  const rejected = await twitchEventSubWebhookRoute(await signedRequest("webhook_callback_verification", wrongBody), { TWITCH_EVENTSUB_SECRET: SECRET, TWITCH_EVENTSUB_DELIVERY_READY: "enabled", SITE_HOST_BINDINGS:HOST_BINDINGS, DB: { prepare() { return { bind() { return this; }, async first() { return { id: "connection-1", broadcaster_id: BROADCASTER }; } }; } } }, "site-default", NOW);
   assert.equal(rejected.status, 403);
 });
 
 test("notification is narrowly projected, broadcaster-bound and stored idempotently", async t => {
   const db = new DatabaseSync(":memory:"); t.after(() => db.close());
-  db.exec(`CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,status TEXT,broadcaster_id TEXT);
+  db.exec(`${HOST_SCHEMA}CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,status TEXT,broadcaster_id TEXT);
     INSERT INTO site_twitch_connections VALUES ('connection-1','site-default','connected','${BROADCASTER}');
     CREATE TABLE twitch_eventsub_events(site_id TEXT,message_id TEXT,event_type TEXT,broadcaster_id TEXT,occurred_at TEXT,received_at TEXT,expires_at INTEGER,event_json TEXT,PRIMARY KEY(site_id,message_id));`);
-  const env = { TWITCH_EVENTSUB_SECRET: SECRET, TWITCH_EVENTSUB_DELIVERY_READY: "enabled", DB: { prepare(sql) {
+  const env = { TWITCH_EVENTSUB_SECRET: SECRET, TWITCH_EVENTSUB_DELIVERY_READY: "enabled", SITE_HOST_BINDINGS:HOST_BINDINGS, DB: { prepare(sql) {
     const statement = db.prepare(sql); let params = [];
     return { bind(...values) { params = values; return this; }, async first() { return statement.get(...params) ?? null; }, async run() { const result = statement.run(...params); return { meta: { changes: result.changes } }; } };
   } } };
@@ -95,7 +104,7 @@ test("notification is narrowly projected, broadcaster-bound and stored idempoten
 test("EventSub webhook fails closed when secret or migration-backed storage is unavailable", async () => {
   const missingSecret = await twitchEventSubWebhookRoute(await signedRequest("notification", delivery()), { DB: {} }, "site-default", NOW);
   assert.equal(missingSecret.status, 503);
-  const missingStore = await twitchEventSubWebhookRoute(await signedRequest("notification", delivery()), { TWITCH_EVENTSUB_SECRET: SECRET, TWITCH_EVENTSUB_DELIVERY_READY: "enabled", DB: { prepare() { throw new Error("no schema"); } } }, "site-default", NOW);
+  const missingStore = await twitchEventSubWebhookRoute(await signedRequest("notification", delivery()), { TWITCH_EVENTSUB_SECRET: SECRET, TWITCH_EVENTSUB_DELIVERY_READY: "enabled", SITE_HOST_BINDINGS:HOST_BINDINGS, DB: { prepare() { throw new Error("no schema"); } } }, "site-default", NOW);
   assert.equal(missingStore.status, 503);
   const disabled = await twitchEventSubWebhookRoute(await signedRequest("notification", delivery()), { TWITCH_EVENTSUB_SECRET: SECRET, DB: {} }, "site-default", NOW);
   assert.equal(disabled.status, 503);
@@ -141,7 +150,7 @@ test("EventSub signed envelope binds callback, exact channel condition and statu
 });
 
 test("EventSub current and obsolete signed revocations are acknowledged without touching a disconnected database",async()=>{
-  const env={TWITCH_EVENTSUB_SECRET:SECRET,TWITCH_EVENTSUB_DELIVERY_READY:"enabled",DB:{prepare(){assert.fail("revocation is advisory only");}}};
+  const env={TWITCH_EVENTSUB_SECRET:SECRET,TWITCH_EVENTSUB_DELIVERY_READY:"enabled",SITE_HOST_BINDINGS:HOST_BINDINGS,DB:{prepare(){assert.fail("revocation is advisory only");}}};
   const revoked={subscription:{...delivery().subscription,status:"authorization_revoked"}};
   assert.equal((await twitchEventSubWebhookRoute(await signedRequest("revocation",revoked),env,"site-default",NOW)).status,204);
   const obsolete={subscription:{...delivery("channel.update").subscription,version:"1",status:"version_removed"}};
@@ -171,11 +180,11 @@ test("EventSub projection preserves bounded content classification label IDs and
 
 test("EventSub notification insert atomically rejects changed local connection and cross-type receipt collisions",async t=>{
   const db=new DatabaseSync(":memory:");t.after(()=>db.close());
-  db.exec(`CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,status TEXT,broadcaster_id TEXT);
+  db.exec(`${HOST_SCHEMA}CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,status TEXT,broadcaster_id TEXT);
     INSERT INTO site_twitch_connections VALUES ('connection-original','site-default','connected','${BROADCASTER}');
     CREATE TABLE twitch_eventsub_events(site_id TEXT,message_id TEXT,event_type TEXT,broadcaster_id TEXT,occurred_at TEXT,received_at TEXT,expires_at INTEGER,event_json TEXT,PRIMARY KEY(site_id,message_id));`);
   let race=true;
-  const env={TWITCH_EVENTSUB_SECRET:SECRET,TWITCH_EVENTSUB_DELIVERY_READY:"enabled",DB:{prepare(sql){const statement=db.prepare(sql);let params=[];return{
+  const env={TWITCH_EVENTSUB_SECRET:SECRET,TWITCH_EVENTSUB_DELIVERY_READY:"enabled",SITE_HOST_BINDINGS:HOST_BINDINGS,DB:{prepare(sql){const statement=db.prepare(sql);let params=[];return{
     bind(...values){params=values;return this;},async first(){return statement.get(...params)??null;},async run(){
       if(race&&sql.includes("INSERT INTO twitch_eventsub_events")) {race=false;db.prepare("UPDATE site_twitch_connections SET id='connection-replaced'").run();}
       return {meta:{changes:statement.run(...params).changes}};
@@ -190,4 +199,72 @@ test("EventSub notification insert atomically rejects changed local connection a
   assert.equal((await twitchEventSubWebhookRoute(await request("stream.offline"),env,"site-default",NOW)).status,403,"cross-type ID collision must not be acknowledged as a retry");
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM twitch_eventsub_events").get().n,1);
   assert.equal(db.prepare("SELECT event_type FROM twitch_eventsub_events").get().event_type,"stream.online");
+});
+
+test("native EventSub ingress binds HMAC to two distinct verified tenant hosts and exact projected receipt",async t=>{
+  const db=new DatabaseSync(":memory:");t.after(()=>db.close());
+  const otherBroadcaster="999992",otherCallback="https://other.test/api/integrations/twitch/eventsub/webhook";
+  db.exec(`${HOST_SCHEMA}
+    CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,status TEXT,broadcaster_id TEXT);
+    INSERT INTO site_twitch_connections VALUES ('connection-a','site-default','connected','${BROADCASTER}'),
+      ('connection-b','site-other','connected','${otherBroadcaster}');
+    CREATE TABLE twitch_eventsub_events(site_id TEXT,message_id TEXT,event_type TEXT,broadcaster_id TEXT,occurred_at TEXT,received_at TEXT,expires_at INTEGER,event_json TEXT,PRIMARY KEY(site_id,message_id));`);
+  let beforeInsert=null;
+  const env={TWITCH_EVENTSUB_SECRET:SECRET,TWITCH_EVENTSUB_DELIVERY_READY:"enabled",SITE_HOST_BINDINGS:HOST_BINDINGS,
+    DB:{prepare(sql){const statement=db.prepare(sql);let params=[];return{
+      bind(...values){params=values;return this;},
+      async first(){return statement.get(...params)??null;},
+      async run(){if(beforeInsert&&sql.includes("INSERT INTO twitch_eventsub_events")){const fn=beforeInsert;beforeInsert=null;fn();}
+        return {meta:{changes:statement.run(...params).changes}};}
+    };}}};
+  const firstBody=delivery();
+  const secondBody={subscription:{...firstBody.subscription,id:"sub-other",condition:{broadcaster_user_id:otherBroadcaster},
+      transport:{method:"webhook",callback:otherCallback}},
+    event:{...firstBody.event,broadcaster_user_id:otherBroadcaster,broadcaster_user_login:"othercreator",broadcaster_user_name:"Other"}};
+  const first=(id="shared-message-id",body=firstBody)=>signedRequest("notification",body,{id});
+  const second=(id="shared-message-id",body=secondBody)=>signedRequest("notification",body,{id,callback:otherCallback});
+  const count=()=>db.prepare("SELECT COUNT(*) AS n FROM twitch_eventsub_events").get().n;
+  // The host comes from the signed callback and configured binding, not any
+  // caller-provided site argument (even if both tenants used the same channel).
+  assert.equal((await twitchEventSubWebhookRoute(await first(),env,"site-other",NOW)).status,403);
+  assert.equal((await twitchEventSubWebhookRoute(await second(),env,"site-default",NOW)).status,403);
+  assert.equal((await twitchEventSubWebhookRoute(await signedRequest("notification",firstBody,{callback:otherCallback}),env,"site-other",NOW)).status,400);
+  const peerClaimsHost={...secondBody,subscription:{...secondBody.subscription,transport:{method:"webhook",callback:CALLBACK}}};
+  assert.equal((await twitchEventSubWebhookRoute(await first("foreign-channel",peerClaimsHost),env,"site-default",NOW)).status,403);
+  assert.equal(count(),0);
+
+  assert.equal((await twitchEventSubWebhookRoute(await first(),env,"site-default",NOW)).status,204);
+  assert.equal((await twitchEventSubWebhookRoute(await second(),env,"site-other",NOW)).status,204);
+  assert.equal(count(),2,"same provider message ID in separate site receipts is isolated");
+  assert.equal((await twitchEventSubWebhookRoute(await first(),env,"site-default",NOW)).status,204);
+  const changedProjection={...firstBody,event:{...firstBody.event,id:"distinct-stream"}};
+  assert.equal((await twitchEventSubWebhookRoute(await first("shared-message-id",changedProjection),env,"site-default",NOW)).status,403);
+  const changedTime={...firstBody,event:{...firstBody.event,started_at:"2026-12-05T19:58:00Z"}};
+  assert.equal((await twitchEventSubWebhookRoute(await first("shared-message-id",changedTime),env,"site-default",NOW)).status,403);
+  assert.equal(count(),2);
+  assert.equal(JSON.parse(db.prepare("SELECT event_json FROM twitch_eventsub_events WHERE site_id='site-default'").get().event_json).streamId,"stream-id");
+  assert.equal(JSON.parse(db.prepare("SELECT event_json FROM twitch_eventsub_events WHERE site_id='site-other'").get().event_json).broadcasterId,otherBroadcaster);
+
+  beforeInsert=()=>db.prepare("UPDATE site_domains SET verified_at=NULL WHERE hostname='other.test'").run();
+  assert.equal((await twitchEventSubWebhookRoute(await second("host-revoked-in-flight"),env,"site-other",NOW)).status,403);
+  assert.equal(count(),2,"host proof revoked before INSERT denies storage");
+  const challenge={subscription:{...secondBody.subscription,status:"webhook_callback_verification_pending"},challenge:"peer-proof"};
+  const requestChallenge=()=>signedRequest("webhook_callback_verification",challenge,{callback:otherCallback});
+  assert.equal((await twitchEventSubWebhookRoute(await requestChallenge(),env,"site-other",NOW)).status,404);
+  db.prepare("UPDATE site_domains SET verified_at='2026-12-01T00:00:00Z' WHERE hostname='other.test'").run();
+  assert.equal((await twitchEventSubWebhookRoute(await requestChallenge(),env,"site-other",NOW)).status,200);
+
+  beforeInsert=()=>db.prepare("UPDATE sites SET status='archived' WHERE id='site-other'").run();
+  assert.equal((await twitchEventSubWebhookRoute(await second("archived-in-flight"),env,"site-other",NOW)).status,403);
+  assert.equal(count(),2);
+  assert.equal((await twitchEventSubWebhookRoute(await requestChallenge(),env,"site-other",NOW)).status,404);
+  assert.equal((await twitchEventSubWebhookRoute(await first("first-still-active"),env,"site-default",NOW)).status,204);
+  assert.equal(count(),3,"peer archive cannot inhibit active first tenant");
+
+  const bootstrap="https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/api/integrations/twitch/eventsub/webhook";
+  const bootstrapBody={...firstBody,subscription:{...firstBody.subscription,transport:{method:"webhook",callback:bootstrap}}};
+  const legacy=()=>signedRequest("notification",bootstrapBody,{callback:bootstrap,id:"bootstrap"});
+  assert.equal((await twitchEventSubWebhookRoute(await legacy(),{...env,SITE_HOST_BINDINGS:undefined},"site-default",NOW)).status,204);
+  assert.equal((await twitchEventSubWebhookRoute(await legacy(),{...env,SITE_HOST_BINDINGS:JSON.stringify({[new URL(bootstrap).hostname]:"site-other"})},"site-other",NOW)).status,403);
+  assert.equal((await twitchEventSubWebhookRoute(await legacy(),{...env,SITE_HOST_BINDINGS:JSON.stringify({[new URL(bootstrap).hostname]:"site-default"})},"site-default",NOW)).status,404,"explicit alias binding requires verified domain like any ordinary host");
 });

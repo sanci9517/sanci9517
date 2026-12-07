@@ -187,7 +187,7 @@ test("the integrations center is a protected admin entry with all provider actio
 test("the admin surface discloses requested and granted scopes without rendering or requesting token values", () => {
   assert.match(page, /<link rel="stylesheet" href="\/admin-integrations\.css\?v=20261207-twitch-management-10">/,
     "the Twitch Management UI must bypass the prior stylesheet cache key");
-  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261207-stream-control-24" defer><\/script>/,
+  assert.match(page, /<script src="\/admin-integrations\.js\?v=20261207-stream-control-25" defer><\/script>/,
     "the Twitch Management UI must bypass the prior Admin script cache key");
   assert.match(page, /id="providerTabs" class="provider-tabs" role="tablist" aria-label="Platformintegrációk"/);
   assert.match(ui, /setAttribute\("aria-selected", String\(selected\)\)/);

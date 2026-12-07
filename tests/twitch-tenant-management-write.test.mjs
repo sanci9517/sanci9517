@@ -196,3 +196,44 @@ test("uncertain write dispatch never retries; late revocation suppresses respons
  await payload(await f.route("chat-settings","PATCH",{emoteMode:true}),502,"TWITCH_CHAT_SETTINGS_RESULT_UNCONFIRMED");
  await payload(await f.route("schedule","POST",segmentBody()),502,"TWITCH_SCHEDULE_RESULT_UNCONFIRMED");
 });
+
+test("single final epoch SELECT observes revocation of exact actor's session, site and grant",async t=>{
+ const f=await fixture(t);
+ // The hook runs inside the final connection SELECT's first(), after the
+ // previous authorization query would already have succeeded. These changes
+ // must be observed in the SAME snapshot as the credential epoch.
+ for(const [action,method,body] of edits){
+  f.auditHook(()=>f.atEpoch(()=>f.db.exec("UPDATE site_memberships SET role='viewer' WHERE user_id='b'")));
+  await payload(await f.route(action,method,body),403,"SITE_ACCESS_DENIED");
+  f.db.exec("UPDATE site_memberships SET role='admin' WHERE user_id='b'");
+  f.auditHook(()=>f.atEpoch(()=>f.db.exec("UPDATE sites SET status='inactive' WHERE id='site-other'")));
+  await payload(await f.route(action,method,body),403,"SITE_ACCESS_DENIED");
+  f.db.exec("UPDATE sites SET status='active' WHERE id='site-other'");
+  assert.equal(f.mutations().length,0);
+ }
+ const original=f.db.prepare("SELECT token_hash AS hash FROM sessions WHERE user_id='b'").get().hash;
+ const second=await hashTenantSessionToken(generateTenantSessionToken(),B,new Request(ORIGIN_B));
+ f.db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(second,"b","2999-01-01T00:00:00Z");
+ f.auditHook(()=>f.atEpoch(()=>f.db.prepare("DELETE FROM sessions WHERE token_hash=?").run(original)));
+ await payload(await f.route("broadcast","POST",{title:"My title"}),401);
+ assert.equal(f.mutations().length,0,"another valid session for the same actor cannot authorize the initiating request");
+ f.db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(original,"b","2999-01-01T00:00:00Z");
+ f.writeHook(()=>f.atEpoch(()=>f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='b'")));
+ await payload(await f.route("broadcast","POST",{title:"My title"}),409,"TWITCH_WRITE_RESULT_ACCESS_CHANGED");
+ assert.equal(f.mutations().length,1,"result is withheld, not retried, if the completed write's final snapshot detects revocation");
+});
+test("compatibility write keeps exact session and global admin only on active original site when membership is disabled",async t=>{
+ const f=await fixture(t),body={title:"Legacy title"},legacy={site:A,actor:"a",confirm:false};
+ f.env.SITE_MEMBERSHIP_ENFORCEMENT="disabled";f.db.exec("UPDATE users SET role='admin' WHERE id='a'");
+ await payload(await f.route("broadcast","POST",body,legacy),200);
+ await payload(await f.route("broadcast","POST",body),403);
+ f.auditHook(()=>f.atEpoch(()=>f.db.exec("UPDATE users SET role='viewer' WHERE id='a'")));
+ await payload(await f.route("broadcast","POST",body,legacy),403,"FORBIDDEN");
+ f.db.exec("UPDATE users SET role='admin' WHERE id='a'");
+ f.auditHook(()=>f.atEpoch(()=>f.db.exec("UPDATE sites SET status='inactive' WHERE id='site-default'")));
+ await payload(await f.route("broadcast","POST",body,legacy),403,"FORBIDDEN");
+ f.db.exec("UPDATE sites SET status='active' WHERE id='site-default'");
+ f.auditHook(()=>f.atEpoch(()=>f.db.exec("DELETE FROM sessions WHERE user_id='a'")));
+ await payload(await f.route("broadcast","POST",body,legacy),401);
+ assert.equal(f.mutations().length,1);
+});

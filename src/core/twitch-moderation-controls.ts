@@ -64,13 +64,15 @@ export async function readTwitchAutoModSettings(input: { clientId: string; acces
   return { overallLevel: row.overall_level as number | null, categories };
 }
 
-export async function updateTwitchAutoModSettings(input: { clientId: string; accessToken: string; broadcasterId: string; update: unknown }): Promise<void> {
+export async function updateTwitchAutoModSettings(input: { clientId: string; accessToken: string; broadcasterId: string; update: unknown;beforeWrite?:()=>Promise<void> }): Promise<void> {
   const update = normalizeTwitchAutoModUpdate(input.update);
   if (!USER_ID.test(input.broadcasterId) || !update) throw new Error("TWITCH_MODERATION_CONTROLS_INVALID_REQUEST");
   const url = new URL(AUTOMOD); url.searchParams.set("broadcaster_id", input.broadcasterId); url.searchParams.set("moderator_id", input.broadcasterId);
   const body = "overallLevel" in update ? { overall_level: update.overallLevel } : update.categories;
+  await input.beforeWrite?.();
   const response = await request(url, input.clientId, input.accessToken, "PUT", body);
-  if (!response.ok) throw response.status >= 500 ? new Error("TWITCH_MODERATION_CONTROLS_RESULT_UNCONFIRMED") : safeError(response.status);
+  if (!response.ok) throw (response.status >= 500 || (response.status>=300&&response.status<400)) ? new Error("TWITCH_MODERATION_CONTROLS_RESULT_UNCONFIRMED") : safeError(response.status);
+  await verifyControlWrite(response,input.broadcasterId,undefined);
 }
 
 export async function readTwitchShieldMode(input: { clientId: string; accessToken: string; broadcasterId: string }): Promise<{ active: boolean; lastActivatedAt: string | null }> {
@@ -85,19 +87,37 @@ export async function readTwitchShieldMode(input: { clientId: string; accessToke
   return { active: row.is_active, lastActivatedAt: row.last_activated_at ? row.last_activated_at as string : null };
 }
 
-export async function updateTwitchShieldMode(input: { clientId: string; accessToken: string; broadcasterId: string; active: unknown }): Promise<void> {
+export async function updateTwitchShieldMode(input: { clientId: string; accessToken: string; broadcasterId: string; active: unknown;beforeWrite?:()=>Promise<void> }): Promise<void> {
   if (!USER_ID.test(input.broadcasterId) || typeof input.active !== "boolean") throw new Error("TWITCH_MODERATION_CONTROLS_INVALID_REQUEST");
   const url = new URL(SHIELD); url.searchParams.set("broadcaster_id", input.broadcasterId); url.searchParams.set("moderator_id", input.broadcasterId);
+  await input.beforeWrite?.();
   const response = await request(url, input.clientId, input.accessToken, "PUT", { is_active: input.active });
-  if (!response.ok) throw response.status >= 500 ? new Error("TWITCH_MODERATION_CONTROLS_RESULT_UNCONFIRMED") : safeError(response.status);
+  if (!response.ok) throw (response.status >= 500 || (response.status>=300&&response.status<400)) ? new Error("TWITCH_MODERATION_CONTROLS_RESULT_UNCONFIRMED") : safeError(response.status);
+  await verifyControlWrite(response,input.broadcasterId,{is_active:input.active});
 }
 
-export async function warnTwitchUser(input: { clientId: string; accessToken: string; broadcasterId: string; warning: unknown }): Promise<void> {
+export async function warnTwitchUser(input: { clientId: string; accessToken: string; broadcasterId: string; warning: unknown;beforeWrite?:()=>Promise<void> }): Promise<void> {
   const warning = normalizeTwitchWarning(input.warning);
   if (!USER_ID.test(input.broadcasterId) || !warning || warning.userId === input.broadcasterId) throw new Error("TWITCH_MODERATION_CONTROLS_INVALID_REQUEST");
   const url = new URL(WARNINGS); url.searchParams.set("broadcaster_id", input.broadcasterId); url.searchParams.set("moderator_id", input.broadcasterId);
+  await input.beforeWrite?.();
   const response = await request(url, input.clientId, input.accessToken, "POST", { data: { user_id: warning.userId, reason: warning.reason } });
-  if (!response.ok) throw response.status >= 500 ? new Error("TWITCH_MODERATION_CONTROLS_RESULT_UNCONFIRMED") : safeError(response.status);
+  if (!response.ok) throw (response.status >= 500 || (response.status>=300&&response.status<400)) ? new Error("TWITCH_MODERATION_CONTROLS_RESULT_UNCONFIRMED") : safeError(response.status);
+  await verifyControlWrite(response,input.broadcasterId,{user_id:warning.userId});
+}
+
+/** Success snapshots, when present, must not contradict the requested channel
+ * or target. Keep the existing no-content success contract. A foreign or
+ * malformed snapshot is an unconfirmed effect and must not be blindly retried. */
+async function verifyControlWrite(response:Response,broadcasterId:string,expected?:Record<string,unknown>):Promise<void>{
+  if(response.status===204)return;
+  try{
+    const body=await readBody(response);
+    if(!Array.isArray(body.data)||body.data.length!==1||!body.data[0]||typeof body.data[0]!=="object"||Array.isArray(body.data[0]))throw Error();
+    const row=body.data[0] as Record<string,unknown>;
+    if((row.broadcaster_id!==undefined&&row.broadcaster_id!==broadcasterId)||(row.moderator_id!==undefined&&row.moderator_id!==broadcasterId))throw Error();
+    if(expected&&Object.entries(expected).some(([key,value])=>row[key]!==undefined&&row[key]!==value))throw Error();
+  }catch{throw new Error("TWITCH_MODERATION_CONTROLS_RESULT_UNCONFIRMED");}
 }
 
 async function readBody(response: Response): Promise<Record<string, unknown>> {

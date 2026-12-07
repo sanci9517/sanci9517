@@ -114,7 +114,7 @@
     return payload && Object.hasOwn(payload, "data") ? payload.data : payload;
   };
 
-  const twitchWriteAccessChanged = cause => ["TWITCH_CONNECTION_CHANGED","TWITCH_EXTRA_CONNECTION_CHANGED","TWITCH_WRITE_RESULT_ACCESS_CHANGED","SITE_ACCESS_DENIED","FORBIDDEN","UNAUTHORIZED","HTTP_401","HTTP_403","TWITCH_REAUTHORIZATION_REQUIRED","TWITCH_EXTRA_SCOPE_REQUIRED","TWITCH_POLL_SCOPE_REQUIRED","TWITCH_PREDICTION_SCOPE_REQUIRED","TWITCH_REDEMPTIONS_SCOPE_REQUIRED"].includes(cause?.message);
+  const twitchWriteAccessChanged = cause => ["TWITCH_CONNECTION_CHANGED","TWITCH_EXTRA_CONNECTION_CHANGED","TWITCH_WRITE_RESULT_ACCESS_CHANGED","SITE_ACCESS_DENIED","FORBIDDEN","UNAUTHORIZED","HTTP_401","HTTP_403","TWITCH_REAUTHORIZATION_REQUIRED","TWITCH_EXTRA_SCOPE_REQUIRED","TWITCH_POLL_SCOPE_REQUIRED","TWITCH_PREDICTION_SCOPE_REQUIRED","TWITCH_REDEMPTIONS_SCOPE_REQUIRED","TWITCH_MODERATION_SCOPE_REQUIRED","TWITCH_MODERATION_CONTROLS_SCOPE_REQUIRED","TWITCH_BLOCKED_TERMS_SCOPE_REQUIRED","TWITCH_UNBAN_REQUESTS_SCOPE_REQUIRED","TWITCH_CHANNEL_ROLES_SCOPE_REQUIRED"].includes(cause?.message);
   const twitchWriteAccessMessage = cause => cause?.message === "TWITCH_WRITE_RESULT_ACCESS_CHANGED" ?
     "A művelet eredménye nem igazolható. Ne ismételd meg; ellenőrizd a Twitch állapotát és töltsd újra az oldalt." :
     "A Twitch-hozzáférés vagy a kapcsolt fiók megváltozott; töltsd újra az oldalt.";
@@ -286,12 +286,12 @@
       renderTwitchChatSettings(card, granted.includes("moderator:read:chat_settings") || granted.includes("moderator:manage:chat_settings"), granted.includes("moderator:manage:chat_settings"));
       renderTwitchChatMessage(card, granted.includes("user:write:chat"), granted.includes("moderator:manage:chat_messages"));
       renderTwitchChatAnnouncement(card, granted.includes("moderator:manage:announcements"));
-      renderTwitchModeration(card, granted.includes("moderation:read") || granted.includes("moderator:manage:banned_users"), granted.includes("moderator:manage:banned_users"));
-      renderTwitchModerationControls(card, granted);
+      renderTwitchModeration(card, granted.includes("moderation:read") || granted.includes("moderator:manage:banned_users"), granted.includes("moderator:manage:banned_users"), connection.account);
+      renderTwitchModerationControls(card, granted, connection.account);
       renderAutoModReview(card, granted.includes("moderator:manage:automod"));
-      renderTwitchBlockedTerms(card, granted.includes("moderator:read:blocked_terms") || granted.includes("moderator:manage:blocked_terms"), granted.includes("moderator:manage:blocked_terms"));
-      renderTwitchUnbanRequests(card, granted.includes("moderator:read:unban_requests") || granted.includes("moderator:manage:unban_requests"), granted.includes("moderator:manage:unban_requests"));
-      renderTwitchChannelRoles(card, granted.includes("moderation:read") || granted.includes("channel:manage:moderators"), granted.includes("channel:read:vips") || granted.includes("channel:manage:vips"), granted.includes("channel:manage:moderators"), granted.includes("channel:manage:vips"));
+      renderTwitchBlockedTerms(card, granted.includes("moderator:read:blocked_terms") || granted.includes("moderator:manage:blocked_terms"), granted.includes("moderator:manage:blocked_terms"), connection.account);
+      renderTwitchUnbanRequests(card, granted.includes("moderator:read:unban_requests") || granted.includes("moderator:manage:unban_requests"), granted.includes("moderator:manage:unban_requests"), connection.account);
+      renderTwitchChannelRoles(card, granted.includes("moderation:read") || granted.includes("channel:manage:moderators"), granted.includes("channel:read:vips") || granted.includes("channel:manage:vips"), granted.includes("channel:manage:moderators"), granted.includes("channel:manage:vips"), connection.account);
       renderTwitchSchedule(card, granted.includes("channel:manage:schedule"));
       renderTwitchBroadcast(card, granted.includes("channel:manage:broadcast"));
       renderTwitchCommercial(card, granted.includes("channel:edit:commercial"));
@@ -843,7 +843,10 @@
     return invalidate;
   }
 
-  function renderTwitchModeration(card, canRead, canManage) {
+  function renderTwitchModeration(card, canRead, canManage, source) {
+    const sourceId=typeof source?.id==="string"&&/^\d{1,32}$/u.test(source.id)?source.id:null;
+    canManage = canManage && !!sourceId;
+    let sourceChanged=false;
     const section = element("section", "twitch-moderation");
     section.setAttribute("aria-labelledby", "twitch-moderation-title");
     const heading = element("h3", "", "Tiltások és timeoutok"); heading.id = "twitch-moderation-title";
@@ -888,10 +891,10 @@
 
     let cursor = null, loading = false, writing = false, uncertain = false;
     const rowButtons=[];
-    const writeControls = () => { reload.disabled = loading; more.disabled = loading || writing; submit.disabled = !canManage || loading || writing || uncertain; userId.disabled = !canManage || loading || writing || uncertain; mode.disabled = !canManage || loading || writing || uncertain; duration.disabled = !canManage || loading || writing || uncertain || mode.value !== "timeout"; reason.disabled = !canManage || loading || writing || uncertain; for(const button of [...presets.querySelectorAll("button"),...rowButtons])button.disabled=!canManage||loading||writing||uncertain; };
+    const writeControls = () => { reload.disabled = sourceChanged || loading; more.disabled = sourceChanged || loading || writing; submit.disabled = !canManage || loading || writing || uncertain; userId.disabled = !canManage || loading || writing || uncertain; mode.disabled = !canManage || loading || writing || uncertain; duration.disabled = !canManage || loading || writing || uncertain || mode.value !== "timeout"; reason.disabled = !canManage || loading || writing || uncertain; for(const button of [...presets.querySelectorAll("button"),...rowButtons])button.disabled=!canManage||loading||writing||uncertain; };
     mode.addEventListener("change", () => { durationLabel.hidden = mode.value !== "timeout"; duration.required = mode.value === "timeout"; writeControls(); });
     const loadPage = async (append = false) => {
-      if (loading || writing) return;
+      if (sourceChanged || loading || writing) return;
       loading = true; reload.disabled = true; more.disabled = true; status.textContent = "A Twitch tiltáslista lekérése…";
       if (!append) { cursor = null; list.replaceChildren();rowButtons.length=0; }
       try {
@@ -922,16 +925,17 @@
       if (loading || writing || uncertain || !canManage) return;
       writing = true; writeControls(); status.textContent = "A Twitch moderációs művelet feldolgozása…";
       try {
-        await api("/api/integrations/twitch/moderation-bans", { method: "POST", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ ...payload, confirmed: true }) });
+        await api("/api/integrations/twitch/moderation-bans", { method: "POST", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ ...payload, confirmed: true, expectedBroadcasterId:sourceId }) });
         writing = false; writeControls(); status.textContent = success; await loadPage(false);
       } catch (error) {
-        if (error?.message === "TWITCH_MODERATION_RESULT_UNCONFIRMED" || error?.message === "TWITCH_MODERATION_UNAVAILABLE") uncertain = true;
+        if(twitchWriteAccessChanged(error)){sourceChanged=true;uncertain=true;list.replaceChildren();rowButtons.length=0;userId.value="";reason.value="";more.hidden=true;resetLookup(); status.textContent=twitchWriteAccessMessage(error);return;}
+        if (error instanceof TypeError || error?.message === "TWITCH_MODERATION_RESULT_UNCONFIRMED" || error?.message === "TWITCH_MODERATION_UNAVAILABLE") uncertain = true;
         status.textContent = uncertain ? "A Twitch nem erősítette meg a művelet eredményét. Ne ismételd meg: frissítsd előbb a tiltáslistát." : error?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-engedély lejárt vagy hiányzik. Engedélyezd újra a kapcsolatot." : "A Twitch elutasította vagy korlátozta a műveletet. Frissítsd a listát, majd ellenőrizd a Twitch kezelőfelületét.";
       } finally { writing = false; writeControls(); }
     };
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      if (!canManage || loading || writing || uncertain) return;
+      if (!canManage || loading || writing || uncertain || sourceChanged) return;
       const id = userId.value.trim(), timeoutSeconds = Number(duration.value), isTimeout = mode.value === "timeout";
       if (!/^[0-9]{1,32}$/u.test(id) || (isTimeout && (!Number.isSafeInteger(timeoutSeconds) || timeoutSeconds < 1 || timeoutSeconds > 1_209_600))) { status.textContent = "Adj meg érvényes Twitch-felhasználóazonosítót és a megadott időtartományba eső timeoutot."; return; }
       const label = isTimeout ? `${timeoutSeconds} másodperces timeout` : "végleges chattiltás";
@@ -940,14 +944,16 @@
     });
     reload.addEventListener("click", () => { void loadPage(false); });
     more.addEventListener("click", () => { void loadPage(true); });
-    renderModerationIdentityLookup(section,{label:"Tiltásellenőrzés",title:"Pontos tiltásellenőrzés",canRead:()=>canRead,canManage:()=>canManage,canPrepare:()=>!loading&&!writing&&!uncertain,
+    const resetLookup=renderModerationIdentityLookup(section,{label:"Tiltásellenőrzés",title:"Pontos tiltásellenőrzés",canRead:()=>canRead&&!sourceChanged,canManage:()=>canManage&&!sourceChanged,canPrepare:()=>!loading&&!writing&&!uncertain,
       lookup:id=>api("/api/integrations/twitch/moderation-bans?"+new URLSearchParams({user_id:id})),
       describe:row=>row?(row.expiresAt?"Timeout lejárata: "+row.expiresAt:"Végleges tiltás"):"Nincs aktuális tiltás vagy timeout a Twitch válaszában.",
       prepare:id=>{userId.value=id;userId.focus();}});
     writeControls();
   }
 
-  function renderTwitchModerationControls(card, granted) {
+  function renderTwitchModerationControls(card, granted, source) {
+    const sourceId=typeof source?.id==="string"&&/^\d{1,32}$/u.test(source.id)?source.id:null;
+    let sourceChanged=false;
     const section = element("section", "twitch-moderation-controls");
     section.setAttribute("aria-labelledby", "twitch-moderation-controls-title");
     const heading = element("h3", "", "AutoMod, Shield Mode és figyelmeztetések"); heading.id = "twitch-moderation-controls-title";
@@ -955,10 +961,10 @@
     const refresh = element("button", "action", "Moderációs állapot frissítése"); refresh.type = "button";
     const scopes = {
       automodRead: granted.includes("moderator:read:automod_settings") || granted.includes("moderator:manage:automod_settings"),
-      automodManage: granted.includes("moderator:manage:automod_settings"),
+      automodManage: !!sourceId && granted.includes("moderator:manage:automod_settings"),
       shieldRead: granted.includes("moderator:read:shield_mode") || granted.includes("moderator:manage:shield_mode"),
-      shieldManage: granted.includes("moderator:manage:shield_mode"),
-      warn: granted.includes("moderator:manage:warnings")
+      shieldManage: !!sourceId && granted.includes("moderator:manage:shield_mode"),
+      warn: !!sourceId && granted.includes("moderator:manage:warnings")
     };
     const consent = (label,task) => { const link = element("a", "action primary", label); link.href = taskPermissionHref(taskById(task)); return link; };
 
@@ -1006,9 +1012,9 @@
     card.append(section);
 
     let loading = false, writing = false, uncertain = false, currentShield = null;
-    const setBusy = () => { refresh.disabled = loading || writing; mode.disabled = loading || writing || uncertain || !scopes.automodManage; overall.disabled = loading || writing || uncertain || !scopes.automodManage; for (const select of categories.values()) select.disabled = loading || writing || uncertain || !scopes.automodManage; saveAutoMod.disabled = loading || writing || uncertain || !scopes.automodManage; shieldToggle.disabled = loading || writing || uncertain || !scopes.shieldManage || currentShield === null; userId.disabled = loading || writing || uncertain || !scopes.warn; reason.disabled = loading || writing || uncertain || !scopes.warn; warn.disabled = loading || writing || uncertain || !scopes.warn; };
+    const setBusy = () => { refresh.disabled = sourceChanged || loading || writing; mode.disabled = loading || writing || uncertain || !scopes.automodManage; overall.disabled = loading || writing || uncertain || !scopes.automodManage; for (const select of categories.values()) select.disabled = loading || writing || uncertain || !scopes.automodManage; saveAutoMod.disabled = loading || writing || uncertain || !scopes.automodManage; shieldToggle.disabled = loading || writing || uncertain || !scopes.shieldManage || currentShield === null; userId.disabled = loading || writing || uncertain || !scopes.warn; reason.disabled = loading || writing || uncertain || !scopes.warn; warn.disabled = loading || writing || uncertain || !scopes.warn; };
     const load = async () => {
-      if (loading || writing) return;
+      if (sourceChanged || loading || writing) return;
       loading = true; status.textContent = "A Twitch moderációs beállításainak lekérése…"; setBusy();
       try {
         const result = await api("/api/integrations/twitch/moderation-controls");
@@ -1022,23 +1028,28 @@
       finally { loading = false; setBusy(); }
     };
     const write = async (payload, success) => {
-      if (writing || loading || uncertain) return;
+      if (writing || loading || uncertain || sourceChanged) return;
       writing = true; setBusy(); status.textContent = "A Twitch moderációs módosítás feldolgozása…";
-      try { await api("/api/integrations/twitch/moderation-controls", { method: "POST", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ ...payload, confirmed: true }) }); status.textContent = success; writing = false; await load(); }
-      catch (error) { uncertain = error?.message === "TWITCH_MODERATION_CONTROLS_RESULT_UNCONFIRMED" || error?.message === "TWITCH_MODERATION_CONTROLS_UNAVAILABLE"; status.textContent = uncertain ? "A Twitch nem erősítette meg a módosítás eredményét. Ne ismételd meg; frissítsd előbb az állapotot." : error?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-engedély hiányzik vagy lejárt. Engedélyezd újra a kapcsolatot." : "A Twitch elutasította vagy korlátozta a módosítást."; }
+      try { await api("/api/integrations/twitch/moderation-controls", { method: "POST", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ ...payload, confirmed: true, expectedBroadcasterId:sourceId }) }); status.textContent = success; writing = false; await load(); }
+      catch (error) {
+        if(twitchWriteAccessChanged(error)){sourceChanged=true;uncertain=true;currentShield=null;shieldState.textContent="A kapcsolat megváltozott.";userId.value="";reason.value=""; status.textContent=twitchWriteAccessMessage(error);return;}
+         uncertain = error instanceof TypeError || error?.message === "TWITCH_MODERATION_CONTROLS_RESULT_UNCONFIRMED" || error?.message === "TWITCH_MODERATION_CONTROLS_UNAVAILABLE"; status.textContent = uncertain ? "A Twitch nem erősítette meg a módosítás eredményét. Ne ismételd meg; frissítsd előbb az állapotot." : error?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-engedély hiányzik vagy lejárt. Engedélyezd újra a kapcsolatot." : "A Twitch elutasította vagy korlátozta a módosítást."; }
       finally { writing = false; setBusy(); }
     };
     mode.addEventListener("change", () => { overallLabel.hidden = mode.value !== "overall"; categoryFields.hidden = mode.value !== "custom"; });
-    automodForm.addEventListener("submit", async event => { event.preventDefault(); if (!scopes.automodManage || uncertain) return; const settings = mode.value === "overall" ? { overallLevel: Number(overall.value) } : { categories: Object.fromEntries([...categories].map(([key, select]) => [key, Number(select.value)])) }; if (!window.confirm("Mentsem a Twitch AutoMod összes megjelenített érzékenységi beállítását? Ez azonnal módosítja a Twitch csatornát.")) return; await write({ action: "automod-settings", settings }, "A Twitch elfogadta az AutoMod-beállításokat."); });
-    shieldToggle.addEventListener("click", async () => { if (!scopes.shieldManage || currentShield === null || uncertain) return; const active = !currentShield; if (!window.confirm(active ? "Bekapcsolod a Shield Mode-ot a Twitch-csatornán?" : "Kikapcsolod a Shield Mode-ot a Twitch-csatornán?")) return; await write({ action: "shield-mode", active }, "A Twitch elfogadta a Shield Mode módosítását."); });
-    warningForm.addEventListener("submit", async event => { event.preventDefault(); if (!scopes.warn || uncertain) return; const target = userId.value.trim(), text = reason.value.trim(); if (!/^[0-9]{1,32}$/u.test(target) || !text || [...text].length > 500) { status.textContent = "Adj meg érvényes Twitch-felhasználóazonosítót és 1–500 karakteres indokot."; return; } if (!window.confirm(`Figyelmezteted a ${target} Twitch-felhasználót? Ez megakadályozza a chatelését, amíg vissza nem igazolja, és felülírhat egy korábbi figyelmeztetést.`)) return; await write({ action: "warn", warning: { userId: target, reason: text } }, "A Twitch elfogadta a felhasználói figyelmeztetést."); });
+    automodForm.addEventListener("submit", async event => { event.preventDefault(); if (!scopes.automodManage || uncertain || sourceChanged) return; const settings = mode.value === "overall" ? { overallLevel: Number(overall.value) } : { categories: Object.fromEntries([...categories].map(([key, select]) => [key, Number(select.value)])) }; if (!window.confirm("Mentsem a Twitch AutoMod összes megjelenített érzékenységi beállítását? Ez azonnal módosítja a Twitch csatornát.")) return; await write({ action: "automod-settings", settings }, "A Twitch elfogadta az AutoMod-beállításokat."); });
+    shieldToggle.addEventListener("click", async () => { if (!scopes.shieldManage || currentShield === null || uncertain || sourceChanged) return; const active = !currentShield; if (!window.confirm(active ? "Bekapcsolod a Shield Mode-ot a Twitch-csatornán?" : "Kikapcsolod a Shield Mode-ot a Twitch-csatornán?")) return; await write({ action: "shield-mode", active }, "A Twitch elfogadta a Shield Mode módosítását."); });
+    warningForm.addEventListener("submit", async event => { event.preventDefault(); if (!scopes.warn || uncertain || sourceChanged) return; const target = userId.value.trim(), text = reason.value.trim(); if (!/^[0-9]{1,32}$/u.test(target) || !text || [...text].length > 500) { status.textContent = "Adj meg érvényes Twitch-felhasználóazonosítót és 1–500 karakteres indokot."; return; } if (!window.confirm(`Figyelmezteted a ${target} Twitch-felhasználót? Ez megakadályozza a chatelését, amíg vissza nem igazolja, és felülírhat egy korábbi figyelmeztetést.`)) return; await write({ action: "warn", warning: { userId: target, reason: text } }, "A Twitch elfogadta a felhasználói figyelmeztetést."); });
     refresh.addEventListener("click", () => { void load(); });
     mode.dispatchEvent(new Event("change")); setBusy(); if (scopes.automodRead || scopes.shieldRead) void load();
   }
 
   function addAutoModLevels(select) { for (let level = 0; level <= 4; level++) { const option = element("option", "", `${level}${level === 0 ? " — Ki" : level === 1 ? " — Alacsony" : level === 4 ? " — Legmagasabb" : ""}`); option.value = String(level); select.append(option); } }
 
-  function renderTwitchBlockedTerms(card, canRead, canManage) {
+  function renderTwitchBlockedTerms(card, canRead, canManage, source) {
+    const sourceId=typeof source?.id==="string"&&/^\d{1,32}$/u.test(source.id)?source.id:null;
+    canManage = canManage && !!sourceId;
+    let sourceChanged=false;
     const section = element("section", "twitch-blocked-terms");
     section.setAttribute("aria-labelledby", "twitch-blocked-terms-title");
     const heading = element("h3", "", "Tiltott kifejezések"); heading.id = "twitch-blocked-terms-title";
@@ -1055,9 +1066,9 @@
     if (!canRead) { const consent = element("a", "action primary", "Tiltott kifejezések megtekintésének engedélyezése"); consent.href = taskPermissionHref(taskById("terms-read")); actions.append(consent); }
     section.append(heading, element("p", "card-help", "A Twitch chatmoderációjának tiltott kifejezéseit kezeli. A módosítás azonnal hat a Twitch-csatornán."), status, list, actions, form); card.append(section);
     let cursor = null, loading = false, writing = false, uncertain = false;
-    const setBusy = () => { refresh.disabled = !canRead || loading || writing; more.disabled = loading || writing || uncertain; input.disabled = !canManage || loading || writing || uncertain; add.disabled = !canManage || loading || writing || uncertain; for (const button of list.querySelectorAll("button")) button.disabled = loading || writing || uncertain; };
+    const setBusy = () => { refresh.disabled = !canRead || sourceChanged || loading || writing; more.disabled = loading || writing || uncertain; input.disabled = !canManage || loading || writing || uncertain; add.disabled = !canManage || loading || writing || uncertain; for (const button of list.querySelectorAll("button")) button.disabled = loading || writing || uncertain; };
     const loadPage = async (append = false) => {
-      if (!canRead || loading || writing) return;
+      if (sourceChanged || !canRead || loading || writing) return;
       loading = true; if (!append) { cursor = null; list.replaceChildren(); } setBusy(); status.textContent = "A Twitch tiltott kifejezéseinek lekérése…";
       try {
         const query = new URLSearchParams(); if (append && cursor) query.set("after", cursor);
@@ -1074,24 +1085,29 @@
       finally { loading = false; setBusy(); }
     };
     const mutate = async (payload, method) => {
-      if (!canManage || loading || writing || uncertain) return;
+      if (!canManage || loading || writing || uncertain || sourceChanged) return;
       writing = true; setBusy(); status.textContent = "A Twitch tiltólistájának módosítása folyamatban…";
-      try { await api("/api/integrations/twitch/moderation-blocked-terms", { method, headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify(payload) }); status.textContent = "A Twitch elfogadta a tiltólista módosítását."; writing = false; await loadPage(false); }
-      catch (error) { uncertain = error?.message === "TWITCH_BLOCKED_TERMS_RESULT_UNCONFIRMED" || error?.message === "TWITCH_BLOCKED_TERMS_UNAVAILABLE"; status.textContent = uncertain ? "A Twitch nem erősítette meg a művelet eredményét. Ne ismételd meg; frissítsd előbb a listát." : error?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-engedély hiányzik vagy lejárt. Engedélyezd újra a kapcsolatot." : "A Twitch elutasította vagy korlátozta a módosítást."; }
+      try { await api("/api/integrations/twitch/moderation-blocked-terms", { method, headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify({...payload,expectedBroadcasterId:sourceId}) }); status.textContent = "A Twitch elfogadta a tiltólista módosítását."; writing = false; await loadPage(false); }
+      catch (error) {
+        if(twitchWriteAccessChanged(error)){sourceChanged=true;uncertain=true;list.replaceChildren();input.value="";more.hidden=true; status.textContent=twitchWriteAccessMessage(error);return;}
+         uncertain = error instanceof TypeError || error?.message === "TWITCH_BLOCKED_TERMS_RESULT_UNCONFIRMED" || error?.message === "TWITCH_BLOCKED_TERMS_UNAVAILABLE"; status.textContent = uncertain ? "A Twitch nem erősítette meg a művelet eredményét. Ne ismételd meg; frissítsd előbb a listát." : error?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-engedély hiányzik vagy lejárt. Engedélyezd újra a kapcsolatot." : "A Twitch elutasította vagy korlátozta a módosítást."; }
       finally { writing = false; setBusy(); }
     };
     form.addEventListener("submit", async event => {
-      event.preventDefault(); if (!canManage || uncertain) return;
+      event.preventDefault(); if (!canManage || uncertain || sourceChanged) return;
       const text = input.value.normalize("NFC").trim(), stars = [...text].filter(character => character === "*").length;
       const meaningfulLength = [...text].filter(character => character !== "*" && !/\s/u.test(character)).length;
       if (!text || [...text].length > 500 || /[\u0000-\u001f\u007f]/u.test(text) || stars > 1 || (stars === 1 && !text.startsWith("*") && !text.endsWith("*")) || meaningfulLength < (stars ? 3 : 2)) { status.textContent = stars ? "A helyettesítőkarakter csak egyszer, a kifejezés elején vagy végén használható; legalább 3 másik karakter kell." : "Adj meg legalább 2 érvényes, legfeljebb 500 karakteres kifejezést."; return; }
       if (!window.confirm("Hozzáadod a „" + text + "” kifejezést a Twitch tiltólistájához?")) return;
       await mutate({ text, confirmed: true }, "POST");
     });
-    refresh.addEventListener("click", () => { uncertain = false; void loadPage(false); }); more.addEventListener("click", () => { void loadPage(true); }); setBusy(); if (canRead) void loadPage(false);
+    refresh.addEventListener("click", () => { if(!sourceChanged)void loadPage(false); }); more.addEventListener("click", () => { void loadPage(true); }); setBusy(); if (canRead) void loadPage(false);
   }
 
-  function renderTwitchUnbanRequests(card, canRead, canManage) {
+  function renderTwitchUnbanRequests(card, canRead, canManage, source) {
+    const sourceId=typeof source?.id==="string"&&/^\d{1,32}$/u.test(source.id)?source.id:null;
+    canManage = canManage && !!sourceId;
+    let sourceChanged=false;
     const section = element("section", "twitch-unban-requests"); section.setAttribute("aria-labelledby", "twitch-unban-requests-title");
     const heading = element("h3", "", "Feloldási kérelmek"); heading.id = "twitch-unban-requests-title";
     const note = element("p", "card-help", "A Twitch chattiltás-feloldási kérelmeit jeleníti meg és a függő kérelmek jóváhagyását vagy elutasítását kezeli. A Twitch jóváhagyás után is függő állapotot adhat vissza, ha a feloldás nem sikerült.");
@@ -1103,9 +1119,9 @@
     if (!canRead) { const consent = element("a", "action primary", "Feloldási kérelmek engedélyezése"); consent.href = taskPermissionHref(taskById("unbans-read")); actions.append(consent); }
     section.append(heading, note, filterLabel, status, list, actions); card.append(section);
     let cursor = null, loading = false, writing = false, uncertain = false;
-    const setBusy = () => { filter.disabled = !canRead || loading || writing || uncertain; refresh.disabled = !canRead || loading || writing; more.disabled = loading || writing || uncertain; for (const button of list.querySelectorAll("button")) button.disabled = loading || writing || uncertain; };
+    const setBusy = () => { filter.disabled = !canRead || loading || writing || uncertain; refresh.disabled = !canRead || sourceChanged || loading || writing; more.disabled = loading || writing || uncertain; for (const button of list.querySelectorAll("button")) button.disabled = loading || writing || uncertain; };
     const loadPage = async (append = false) => {
-      if (!canRead || loading || writing) return;
+      if (sourceChanged || !canRead || loading || writing) return;
       loading = true; if (!append) { cursor = null; list.replaceChildren(); } setBusy(); status.textContent = "A Twitch feloldási kérelmeinek lekérése…";
       try {
         const query = new URLSearchParams({ status: filter.value }); if (append && cursor) query.set("after", cursor);
@@ -1135,16 +1151,21 @@
       finally { loading = false; setBusy(); }
     };
     const resolve = async payload => {
-      if (!canManage || loading || writing || uncertain) return;
+      if (!canManage || loading || writing || uncertain || sourceChanged) return;
       writing = true; setBusy(); status.textContent = "A Twitch kérelem módosítása folyamatban…";
-      try { const result = await api("/api/integrations/twitch/unban-requests", { method: "PATCH", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify(payload) }); const stillPending = result?.result?.status === "pending"; writing = false; await loadPage(false); if (stillPending) status.textContent = "A Twitch nem tudta még feloldani a tiltást; a kérelem függőben maradt. Frissítsd az állapotot."; }
-      catch (error) { uncertain = error?.message === "TWITCH_UNBAN_REQUESTS_RESULT_UNCONFIRMED" || error?.message === "TWITCH_UNBAN_REQUESTS_UNAVAILABLE"; status.textContent = uncertain ? "A Twitch nem erősítette meg a művelet eredményét. Ne ismételd meg; frissítsd előbb a kérelmeket." : error?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-engedély hiányzik vagy lejárt. Engedélyezd újra a kapcsolatot." : "A Twitch elutasította vagy korlátozta a kérelmet."; }
+      try { const result = await api("/api/integrations/twitch/unban-requests", { method: "PATCH", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify({...payload,expectedBroadcasterId:sourceId}) }); const stillPending = result?.result?.status === "pending"; writing = false; await loadPage(false); if (stillPending) status.textContent = "A Twitch nem tudta még feloldani a tiltást; a kérelem függőben maradt. Frissítsd az állapotot."; }
+      catch (error) {
+        if(twitchWriteAccessChanged(error)){sourceChanged=true;uncertain=true;list.replaceChildren();more.hidden=true; status.textContent=twitchWriteAccessMessage(error);return;}
+         uncertain = error instanceof TypeError || error?.message === "TWITCH_UNBAN_REQUESTS_RESULT_UNCONFIRMED" || error?.message === "TWITCH_UNBAN_REQUESTS_UNAVAILABLE"; status.textContent = uncertain ? "A Twitch nem erősítette meg a művelet eredményét. Ne ismételd meg; frissítsd előbb a kérelmeket." : error?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-engedély hiányzik vagy lejárt. Engedélyezd újra a kapcsolatot." : "A Twitch elutasította vagy korlátozta a kérelmet."; }
       finally { writing = false; setBusy(); }
     };
-    filter.addEventListener("change", () => { void loadPage(false); }); refresh.addEventListener("click", () => { uncertain = false; void loadPage(false); }); more.addEventListener("click", () => { void loadPage(true); }); setBusy(); if (canRead) void loadPage(false);
+    filter.addEventListener("change", () => { void loadPage(false); }); refresh.addEventListener("click", () => { if(!sourceChanged)void loadPage(false); }); more.addEventListener("click", () => { void loadPage(true); }); setBusy(); if (canRead) void loadPage(false);
   }
 
-  function renderTwitchChannelRoles(card, canReadModerators, canReadVips, canManageModerators, canManageVips) {
+  function renderTwitchChannelRoles(card, canReadModerators, canReadVips, canManageModerators, canManageVips, source) {
+    const sourceId=typeof source?.id==="string"&&/^\d{1,32}$/u.test(source.id)?source.id:null;
+    canManageModerators=canManageModerators&&!!sourceId;canManageVips=canManageVips&&!!sourceId;
+    let sourceChanged=false;
     const section = element("section", "twitch-channel-roles");
     section.setAttribute("aria-labelledby", "twitch-channel-roles-title");
     const heading = element("h3", "", "Moderátorok és VIP-ek"); heading.id = "twitch-channel-roles-title";
@@ -1173,19 +1194,19 @@
     let cursor = null, loading = false, writing = false, uncertain = false;
     const roleMutationButtons = [];
     const manageForKind = () => kind.value === "moderators" ? canManageModerators : canManageVips;
-    const scopeForKind = () => kind.value === "moderators" ? canReadModerators : canReadVips;
+    const scopeForKind = () => !sourceChanged && (kind.value === "moderators" ? canReadModerators : canReadVips);
     const updateForm = () => {
       userLabel.firstChild.textContent = kind.value === "moderators" ? "Twitch felhasználóazonosító moderátorhoz" : "Twitch felhasználóazonosító VIP-hez";
       add.textContent = kind.value === "moderators" ? "Moderátor hozzáadása" : "VIP hozzáadása";
       add.disabled = !manageForKind() || loading || writing || uncertain;
       userId.disabled = !manageForKind() || loading || writing || uncertain;
       for (const button of roleMutationButtons) button.disabled = !manageForKind() || loading || writing || uncertain;
-      reload.disabled = loading || writing;
-      more.disabled = loading || writing;
-      kind.disabled = loading || writing;
+      reload.disabled = sourceChanged || loading || writing;
+      more.disabled = sourceChanged || loading || writing;
+      kind.disabled = sourceChanged || loading || writing;
     };
     const loadPage = async (append = false) => {
-      if (loading || writing || !scopeForKind()) return;
+      if (sourceChanged || loading || writing || !scopeForKind()) return;
       loading = true; updateForm(); status.textContent = "A Twitch szerepkörlistájának lekérése…";
       if (!append) { cursor = null; list.replaceChildren(); roleMutationButtons.length = 0; }
       try {
@@ -1220,17 +1241,18 @@
       if (writing || loading || uncertain || !manageForKind()) return;
       writing = true; updateForm(); status.textContent = "A Twitch szerepkör-módosítás feldolgozása…";
       try {
-        await api("/api/integrations/twitch/channel-roles", { method: operation === "add" ? "POST" : "DELETE", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ kind: kind.value, userId: targetUserId, confirmed: true }) });
+        await api("/api/integrations/twitch/channel-roles", { method: operation === "add" ? "POST" : "DELETE", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ kind: kind.value, userId: targetUserId, confirmed: true, expectedBroadcasterId:sourceId }) });
         status.textContent = operation === "add" ? "A Twitch elfogadta a szerepkör hozzáadását." : "A Twitch elfogadta a szerepkör eltávolítását.";
         writing = false; updateForm(); await loadPage(false);
       } catch (error) {
-        uncertain = error?.message === "TWITCH_CHANNEL_ROLES_RESULT_UNCONFIRMED" || error?.message === "TWITCH_CHANNEL_ROLES_UNAVAILABLE";
+        if(twitchWriteAccessChanged(error)){sourceChanged=true;uncertain=true;list.replaceChildren();roleMutationButtons.length=0;userId.value="";more.hidden=true;resetLookup(); status.textContent=twitchWriteAccessMessage(error);return;}
+        uncertain = error instanceof TypeError || error?.message === "TWITCH_CHANNEL_ROLES_RESULT_UNCONFIRMED" || error?.message === "TWITCH_CHANNEL_ROLES_UNAVAILABLE";
         status.textContent = error?.message === "TWITCH_REAUTHORIZATION_REQUIRED" ? "A Twitch-engedély hiányzik vagy lejárt. Engedélyezd újra a kapcsolatot." : error?.message === "TWITCH_CHANNEL_ROLES_CONFLICT" ? (kind.value === "moderators" ? "A Twitch nem fogadta el a moderátori módosítást. Új moderátor esetén ellenőrizd, hogy VIP-e (előbb távolítsd el VIP-ként), illetve nem érte-e el a csatorna a moderátori korlátot." : "A Twitch nem fogadta el a VIP-módosítást. Ellenőrizd, hogy a felhasználó nem moderátor-e (előbb távolítsd el moderátorként), és maradt-e VIP-hely a csatornán.") : error?.message === "TWITCH_CHANNEL_ROLES_RATE_LIMITED" ? "A Twitch műveleti korlátja elérte a határt. Várj, majd frissítsd a listát." : uncertain ? "A Twitch nem erősítette meg a művelet eredményét. Ne ismételd meg: előbb frissítsd a szerepkörlistát." : "A Twitch elutasította a szerepkör-módosítást. Ellenőrizd a Twitch kezelőfelületét és a jogosultságokat.";
       } finally { writing = false; updateForm(); }
     };
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      if (!manageForKind() || uncertain) return;
+      if (!manageForKind() || uncertain || sourceChanged) return;
       const targetUserId = userId.value.trim();
       if (!/^[0-9]{1,32}$/u.test(targetUserId)) { status.textContent = "Adj meg érvényes numerikus Twitch-felhasználóazonosítót."; return; }
       const role = kind.value === "moderators" ? "moderátornak" : "VIP-nek";
@@ -3437,7 +3459,6 @@
       const button=element("button","action",name+" sablon");button.type="button";button.onclick=()=>{
         if(loading||writing||writeUnknown)return;
         title.value=question.trim();outcomes.replaceChildren(...options.map((value,i)=>{const control=makeOutcome(i);control.value=value;return control;})); duration.value=String(seconds);
-        
         writeControls();title.focus();
       };presetRow.append(button);
     }

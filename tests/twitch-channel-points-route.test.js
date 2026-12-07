@@ -22,6 +22,8 @@ function providerRedemption(status = "UNFULFILLED") {
 test("channel points routes require the site admin, owned connection, granted scope and same-origin writes", async t => {
   const db = new DatabaseSync(":memory:"); t.after(() => db.close());
   db.exec(`
+    CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT);
+    INSERT INTO sites VALUES('site-default','active');
     CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
     CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at TEXT);
     CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,

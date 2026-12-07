@@ -506,6 +506,20 @@ test("timer release and pause recheck the initiating session, not a second sessi
  mutation="none";assert.equal((await call(b3,originB,siteB,activate2)).status,200);
  assert.equal(row(siteB).timer_activation_version,3);assert.equal(row(siteB).paused,0);
  assert.equal(calls.filter(c=>c.kind==="read").length,3);
+ // After the complete active timer state read, an expired initiating
+ // cookie or revoked role must suppress the timer IDs and last outcomes.
+ const originalDB=env.DB;
+ const hookStateRead=effect=>{env.DB={...originalDB,prepare(sql){const stmt=originalDB.prepare(sql);if(!sql.includes("FROM twitch_managed_chatbot_timer_states s"))return stmt;
+  return {...stmt,bind(...args){const bound=stmt.bind(...args);return {...bound,all:async()=>{const result=await bound.all();effect();return result;}};}};
+ }}};
+ hookStateRead(()=>sqlite.prepare("UPDATE sessions SET expires_at=? WHERE token_hash=?").run(new Date(now).toISOString(),hashes.get(b3)));
+ let get=await call(b3,originB,siteB);assert.equal(get.status,403);assert.equal(await get.text(),"");env.DB=originalDB;
+ assert.equal((await call(b4,originB,siteB)).status,200);assert.equal((await call(a,originA,siteA)).status,200);
+ sqlite.prepare("UPDATE sessions SET expires_at='2999-01-01T00:00:00Z' WHERE token_hash=?").run(hashes.get(b3));
+ hookStateRead(()=>sqlite.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-other'"));
+ get=await call(b3,originB,siteB);assert.equal(get.status,403);assert.equal(await get.text(),"");env.DB=originalDB;
+ sqlite.exec("UPDATE site_memberships SET status='active' WHERE site_id='site-other'");
+ assert.equal((await call(b4,originB,siteB)).status,200);
  // Logout immediately before execution of the atomic pause UPDATE. The
  // active membership and b4 session deliberately remain unchanged.
  const db=env.DB;

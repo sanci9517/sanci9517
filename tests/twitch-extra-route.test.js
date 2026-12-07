@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
-import { hashSessionToken } from "../src/core/auth/session.ts";
+import { hashSessionToken, generateTenantSessionToken, hashTenantSessionToken } from "../src/core/auth/session.ts";
 import { encryptTwitchToken } from "../src/core/twitch-crypto.ts";
 
 const SITE = "site-default";
@@ -35,12 +35,12 @@ async function fixture(t) {
     ('extra-connection',?,'admin','12345','fixture',?,?,?,?,?,?,?, ?,CURRENT_TIMESTAMP,NULL,NULL)`)
     .run(site, encryptedAccess.ciphertext, encryptedAccess.iv, encryptedRefresh.ciphertext, encryptedRefresh.iv, JSON.stringify(scopes), new Date(Date.now() + 3_600_000).toISOString(), status, new Date().toISOString());
   connect();
-  let auditFailure = false;
+  let auditFailure = false, epochHook=null, epochCountdown=0;
   const env = {
     DB: {
       prepare(sql) {
         const statement = db.prepare(sql); let binds = [];
-        return { bind(...values) { binds = values; return this; }, async first() { return statement.get(...binds) ?? null; }, async all(){return {results:statement.all(...binds)}}, async run() { return {meta:{changes:Number(statement.run(...binds).changes)}}; } };
+        return { bind(...values) { binds = values; return this; }, async first() { if(epochHook&&sql.includes("AS sessionValid")&&--epochCountdown===0){const hook=epochHook;epochHook=null;hook();}return statement.get(...binds) ?? null; }, async all(){return {results:statement.all(...binds)}}, async run() { return {meta:{changes:Number(statement.run(...binds).changes)}}; } };
       },
       async batch(statements) { if (auditFailure) throw new Error("private D1 audit failure"); return Promise.all(statements.map(statement => statement.run())); }
     }, SITE_MEMBERSHIP_ENFORCEMENT: "enabled", TWITCH_CLIENT_ID: CLIENT, TWITCH_CLIENT_SECRET: SECRET, TWITCH_TOKEN_ENCRYPTION_KEY: ENCRYPTION
@@ -70,16 +70,16 @@ async function fixture(t) {
   };
   t.after(() => { globalThis.fetch = oldFetch; });
   const { socialProviderRoute,integrationsOverviewRoute } = await import("../src/routes/integrations/social.ts");
-  function route(action, { user = "admin", method = "GET", query = "", body, origin = ORIGIN, raw, provider = "twitch", siteId=SITE, spoofSite, secFetchSite } = {}) {
-    const request = new Request(`${ORIGIN}/api/integrations/${provider}/${action}${query}`, {
+  function route(action, { user = "admin", method = "GET", query = "", body, origin = ORIGIN, raw, provider = "twitch", siteId=SITE, spoofSite, secFetchSite, sessionToken, requestOrigin=ORIGIN } = {}) {
+    const request = new Request(`${requestOrigin}/api/integrations/${provider}/${action}${query}`, {
       method,
-      headers: { ...(user ? { Cookie: `sanci9517_session=${user}-cookie` } : {}), ...(origin ? { Origin: origin } : {}), ...(spoofSite?{"X-Site-ID":spoofSite}:{}),...(secFetchSite?{"Sec-Fetch-Site":secFetchSite}:{}), ...(body !== undefined || raw !== undefined ? { "Content-Type": "application/json" } : {}) },
+      headers: { ...(user ? { Cookie: `sanci9517_session=${sessionToken ?? user+"-cookie"}` } : {}), ...(origin ? { Origin: origin } : {}), ...(spoofSite?{"X-Site-ID":spoofSite}:{}),...(secFetchSite?{"Sec-Fetch-Site":secFetchSite}:{}), ...(body !== undefined || raw !== undefined ? { "Content-Type": "application/json" } : {}) },
       ...(body !== undefined || raw !== undefined ? { body: raw ?? JSON.stringify(body) } : {})
     });
     return socialProviderRoute(request, env, provider, action, siteId);
   }
   const audit = () => db.prepare("SELECT action,entity_id,metadata_json FROM audit_log ORDER BY rowid").all();
-  return {db,env,connect,calls,route,audit,overview:(user,siteId)=>integrationsOverviewRoute(new Request(ORIGIN+"/api/integrations",{headers:{Cookie:`sanci9517_session=${user}-cookie`}}),env,siteId),setAccess(token){expectedAccess=token}, setRespond(fn) { respond = fn; }, failAudit() { auditFailure = true; } };
+  return {db,env,connect,calls,route,audit,overview:(user,siteId)=>integrationsOverviewRoute(new Request(ORIGIN+"/api/integrations",{headers:{Cookie:`sanci9517_session=${user}-cookie`}}),env,siteId),setAccess(token){expectedAccess=token}, setRespond(fn) { respond = fn; }, failAudit() { auditFailure = true; }, onEpoch(fn,nth=1){epochHook=fn;epochCountdown=nth;} };
 }
 
 async function expectStatus(response, status, code) {
@@ -651,4 +651,43 @@ test("post-effect membership loss returns uncertain without releasing provider d
  });
  const blocked=await expectStatus(await f.route("moderation-extra",{method:"POST",body:{action:"check-automod",message:"private",expectedBroadcasterId:BROADCASTER}}),409,"TWITCH_CONNECTION_CHANGED");
  assert.equal(blocked.data,undefined);assert.equal(f.audit().length,1);assert.equal(f.calls.length,2);
+});
+
+test("atomic extra epoch rejects demotion and logout at the credential SELECT without affecting peer tenant",async t=>{
+ const f=await fixture(t);f.connect(["moderator:manage:chat_messages"]);
+ const second=await encryptTwitchToken(ENCRYPTION,"peer-epoch-token");
+ f.db.prepare(`INSERT INTO site_twitch_connections SELECT 'peer-epoch-link','site-other','outsider','98765','other_login',?,?,refresh_token_ciphertext,refresh_token_iv,
+   scopes_json,access_token_expires_at,status,last_validated_at,updated_at,refresh_lock_token,refresh_lock_until FROM site_twitch_connections WHERE site_id=?`).run(second.ciphertext,second.iv,SITE);
+ const secondOrigin="https://other.example.test",token=generateTenantSessionToken(),peerHash=await hashTenantSessionToken(token,"site-other",new Request(secondOrigin));
+ const insertSession=()=>f.db.prepare("INSERT INTO sessions VALUES (?,?,?)").run(peerHash,"outsider","2999-01-01T00:00:00Z");
+ insertSession();
+ const peer={siteId:"site-other",user:"outsider",requestOrigin:secondOrigin,origin:secondOrigin,sessionToken:token};
+ const peerPost=()=>f.route("chat-actions",{...peer,method:"POST",body:{...deletion,expectedBroadcasterId:"98765"}});
+ const peerRead=()=>f.route("chat-actions",{...peer,query:"?kind=pinned"});
+ f.setAccess("peer-epoch-token");
+ f.onEpoch(()=>f.db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id='site-other' AND user_id='outsider'").run(),2);
+ await expectStatus(await peerRead(),403,"SITE_ACCESS_DENIED");
+ assert.equal(f.calls.length,0,"demotion at final read admission must precede all Helix traffic");
+ f.db.exec("UPDATE site_memberships SET role='admin' WHERE site_id='site-other' AND user_id='outsider'");
+ f.onEpoch(()=>f.db.prepare("DELETE FROM sessions WHERE token_hash=?").run(peerHash),4);
+ await expectStatus(await peerPost(),401,"UNAUTHORIZED");
+ assert.equal(f.calls.length,0,"logout during final epoch query blocks provider effect even after intent audit");
+ assert.deepEqual(f.audit().map(row=>row.entity_id),["site-other:98765"]);
+ insertSession();
+ await expectStatus(await peerPost(),200);
+ assert.equal(f.calls[0].url.searchParams.get("broadcaster_id"),"98765");
+ f.setAccess(ACCESS);
+ await expectStatus(await f.route("chat-actions",{method:"POST",body:{...deletion,expectedBroadcasterId:BROADCASTER}}),200);
+ assert.equal(f.calls[1].url.searchParams.get("broadcaster_id"),BROADCASTER);
+
+ // Existing first-site compatibility keeps its live legacy role and session
+ // in the same snapshot; no global role can authorize a secondary tenant.
+ f.env.SITE_MEMBERSHIP_ENFORCEMENT="disabled";
+ f.onEpoch(()=>f.db.exec("UPDATE users SET role='viewer' WHERE id='admin'"),2);
+ await expectStatus(await f.route("chat-actions",{query:"?kind=pinned"}),403,"FORBIDDEN");
+ assert.equal(f.calls.length,2);
+ await expectStatus(await peerRead(),403,"SITE_ACCESS_DENIED");
+ f.db.exec("UPDATE users SET role='admin' WHERE id='admin'");
+ await expectStatus(await f.route("chat-actions",{query:"?kind=pinned"}),200);
+ assert.equal(f.calls.length,3);
 });

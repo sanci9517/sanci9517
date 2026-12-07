@@ -54,7 +54,7 @@ function baseUrl(input: { broadcasterId: string; moderatorId: string }): URL {
 
 async function request(url: URL, clientId: string, accessToken: string, method: string): Promise<Response> {
   try {
-    return await fetch(url, { method, headers: { "Client-Id": clientId, Authorization: `Bearer ${accessToken}` }, ...(method === "GET" ? { redirect: "manual" as const } : {}), signal: AbortSignal.timeout(6_000) });
+    return await fetch(url, { method, headers: { "Client-Id": clientId, Authorization: `Bearer ${accessToken}` }, redirect: "manual", signal: AbortSignal.timeout(6_000) });
   } catch (cause) {
     if (method !== "GET") throw new Error("TWITCH_UNBAN_REQUESTS_RESULT_UNCONFIRMED");
     throw new Error(cause instanceof Error && cause.name === "TimeoutError" ? "TWITCH_UNBAN_REQUESTS_TIMEOUT" : "TWITCH_UNBAN_REQUESTS_UNAVAILABLE");
@@ -98,20 +98,23 @@ export async function readTwitchUnbanRequests(input: { clientId: string; accessT
   return parsePage(body);
 }
 
-export async function resolveTwitchUnbanRequest(input: { clientId: string; accessToken: string; broadcasterId: string; moderatorId: string; id: unknown; status: unknown; resolutionText?: unknown }): Promise<{ id: string; status: "pending" | "approved" | "denied" }> {
+export async function resolveTwitchUnbanRequest(input: { clientId: string; accessToken: string; broadcasterId: string; moderatorId: string; id: unknown; status: unknown; resolutionText?: unknown;beforeWrite?:()=>Promise<void> }): Promise<{ id: string; status: "pending" | "approved" | "denied" }> {
   const id = normalizeTwitchUnbanRequestId(input.id), status = normalizeTwitchUnbanResolution(input.status), resolutionText = normalizeTwitchUnbanResolutionText(input.resolutionText);
   if (!id || !status || resolutionText === undefined) throw new Error("TWITCH_UNBAN_REQUESTS_INVALID_REQUEST");
   const url = baseUrl(input);
   url.searchParams.set("unban_request_id", id);
   url.searchParams.set("status", status);
   if (resolutionText) url.searchParams.set("resolution_text", resolutionText);
+  await input.beforeWrite?.();
   const response = await request(url, input.clientId, input.accessToken, "PATCH");
-  if (!response.ok) throw response.status >= 500 ? new Error("TWITCH_UNBAN_REQUESTS_RESULT_UNCONFIRMED") : safeError(response.status);
+  if (!response.ok) throw (response.status >= 500 || (response.status>=300&&response.status<400)) ? new Error("TWITCH_UNBAN_REQUESTS_RESULT_UNCONFIRMED") : safeError(response.status);
   let body: unknown;
   try { body = await response.json(); } catch { throw new Error("TWITCH_UNBAN_REQUESTS_RESULT_UNCONFIRMED"); }
   const rows = body && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>).data : null;
-  const row = Array.isArray(rows) ? rows[0] : null;
+  const row = Array.isArray(rows)&&rows.length===1 ? rows[0] : null;
   if (!row || typeof row !== "object" || Array.isArray(row) || (row as Record<string, unknown>).id !== id ||
-      !["pending", "approved", "denied"].includes(String((row as Record<string, unknown>).status))) throw new Error("TWITCH_UNBAN_REQUESTS_RESULT_UNCONFIRMED");
-  return { id, status: (row as Record<string, "pending" | "approved" | "denied">).status };
+      !["pending", status].includes(String((row as Record<string, unknown>).status))) throw new Error("TWITCH_UNBAN_REQUESTS_RESULT_UNCONFIRMED");
+  const result=row as Record<string,unknown>;
+  if((result.broadcaster_id!==undefined&&result.broadcaster_id!==input.broadcasterId)||(result.moderator_id!==undefined&&result.moderator_id!==input.moderatorId))throw new Error("TWITCH_UNBAN_REQUESTS_RESULT_UNCONFIRMED");
+  return { id, status: result.status as "pending"|"approved"|"denied" };
 }

@@ -14,6 +14,8 @@ test('Twitch broadcast management is admin/site/scope/origin-bound and never ret
   const rawDb = new DatabaseSync(':memory:');
   t.after(() => rawDb.close());
   rawDb.exec(`
+    CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT);
+    INSERT INTO sites VALUES('site-default','active');
     CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
     CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at TEXT);
     CREATE TABLE site_twitch_connections(

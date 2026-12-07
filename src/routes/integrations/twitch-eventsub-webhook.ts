@@ -1,4 +1,5 @@
 import { error } from "../../core/response.ts";
+import { requestHostSiteBinding } from "../../core/site-domain.ts";
 import { projectTwitchEventSubNotification, verifyTwitchEventSubMessage } from "../../core/twitch-eventsub-webhook.ts";
 import type { Env } from "../../types/env.ts";
 
@@ -24,8 +25,18 @@ export async function twitchEventSubWebhookRoute(request: Request, env: Env, sit
   // stored history in response to a generic EventSub revocation.
   if (message.messageType === "revocation") return new Response(null, { status: 204, headers: NO_STORE });
   try {
-    const connection = await env.DB.prepare("SELECT id,broadcaster_id FROM site_twitch_connections WHERE site_id=? AND status='connected' LIMIT 1")
-      .bind(siteId).first<{ id: string; broadcaster_id: string }>();
+    // The signed provider callback includes the exact host; host routing
+    // must still match the deployment binding and active verified domain.
+    // In particular, a host reassigned/deactivated after Worker ingress
+    // resolution must not admit another event into its former tenant.
+    const host=requestHostSiteBinding(request,env);
+    if(!host||host.siteId!==siteId)return error("TWITCH_EVENTSUB_BROADCASTER_MISMATCH",403);
+    const hostFence = `s.status='active' AND (?=0 OR EXISTS (
+      SELECT 1 FROM site_domains d WHERE d.site_id=s.id AND d.hostname=? AND d.status='verified' AND d.verified_at IS NOT NULL))`;
+    const hostParams = [host.requiresVerifiedDomain?1:0,host.hostname] as const;
+    const connection = await env.DB.prepare(`SELECT c.id,c.broadcaster_id FROM site_twitch_connections c
+      JOIN sites s ON s.id=c.site_id WHERE c.site_id=? AND c.status='connected' AND ${hostFence} LIMIT 1`)
+      .bind(siteId,...hostParams).first<{ id: string; broadcaster_id: string }>();
     if (!connection || typeof connection.id !== "string" || !connection.id || !/^\d{1,32}$/u.test(connection.broadcaster_id)) return error("TWITCH_EVENTSUB_CONNECTION_NOT_FOUND", 404);
     const envelope = message.body.subscription as Record<string, unknown>;
     const condition = envelope.condition && typeof envelope.condition === "object" && !Array.isArray(envelope.condition)
@@ -41,20 +52,25 @@ export async function twitchEventSubWebhookRoute(request: Request, env: Env, sit
     // exact current ownership part of the insertion predicate, rather than a
     // separate precheck. Suppress only the unique message-ID collision, not
     // other invalid constraints/errors a generic INSERT OR IGNORE can hide.
+    const eventJson=JSON.stringify(projection.event);
     const insert = await env.DB.prepare(`INSERT INTO twitch_eventsub_events
       (site_id,message_id,event_type,broadcaster_id,occurred_at,received_at,expires_at,event_json)
-      SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM site_twitch_connections WHERE site_id=? AND id=? AND broadcaster_id=? AND status='connected')
+      SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM site_twitch_connections c JOIN sites s ON s.id=c.site_id
+        WHERE c.site_id=? AND c.id=? AND c.broadcaster_id=? AND c.status='connected' AND ${hostFence})
       ON CONFLICT(site_id,message_id) DO NOTHING`)
       .bind(siteId, message.messageId, projection.eventType, projection.broadcasterId, projection.occurredAt,
-        new Date(now).toISOString(), now + 30 * 24 * 60 * 60 * 1000, JSON.stringify(projection.event),
-        siteId, connection.id, connection.broadcaster_id).run();
+        new Date(now).toISOString(), now + 30 * 24 * 60 * 60 * 1000, eventJson,
+        siteId, connection.id, connection.broadcaster_id,...hostParams).run();
     const changes = insert.meta?.changes;
     if (changes === 1) return new Response(null, { status: 204, headers: NO_STORE });
     if (changes === 0) {
       const existing = await env.DB.prepare(`SELECT 1 AS accepted FROM twitch_eventsub_events e
         JOIN site_twitch_connections c ON c.site_id=e.site_id AND c.broadcaster_id=e.broadcaster_id
-        WHERE e.site_id=? AND e.message_id=? AND e.event_type=? AND e.broadcaster_id=? AND c.id=? AND c.status='connected' LIMIT 1`)
-        .bind(siteId, message.messageId, projection.eventType, projection.broadcasterId, connection.id).first<{ accepted: number }>();
+        JOIN sites s ON s.id=c.site_id
+        WHERE e.site_id=? AND e.message_id=? AND e.event_type=? AND e.broadcaster_id=? AND e.occurred_at=? AND e.event_json=?
+          AND c.id=? AND c.status='connected' AND ${hostFence} LIMIT 1`)
+        .bind(siteId, message.messageId, projection.eventType, projection.broadcasterId, projection.occurredAt,eventJson,
+          connection.id,...hostParams).first<{ accepted: number }>();
       if (existing?.accepted === 1) return new Response(null, { status: 204, headers: NO_STORE });
       return error("TWITCH_EVENTSUB_BROADCASTER_MISMATCH", 403);
     }

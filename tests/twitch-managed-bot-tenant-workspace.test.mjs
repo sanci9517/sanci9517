@@ -4,6 +4,8 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {adminChatbotRoute} from '../src/routes/admin/chatbot.ts';
 import {emptyDraft,readWorkspace,saveDraft} from '../src/core/chatbot-workspace.ts';
+import {managedKeywordReplyFromFlow,selectManagedKeywordReply} from '../src/core/twitch-managed-bot-keyword-replies.ts';
+import {normalizeManagedLoyaltyPolicy} from '../src/core/twitch-managed-bot-loyalty-capability.ts';
 import {generateTenantSessionToken,hashTenantSessionToken,hashSessionToken} from '../src/core/auth/session.ts';
 const file=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const hosts={a:'https://a.example.test',b:'https://b.example.test',first:'https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev'};
@@ -81,4 +83,29 @@ test('tenant assets reuse managed-only controls and withhold the onboarding affo
  assert.match(js,/tenantOAuthRedirectConfigured===true/);assert.match(js,/tenantOAuthRedirect===channelRedirect/);assert.match(js,/credentials:'same-origin',cache:'no-store'/);assert.doesNotMatch(js,/localStorage\.|sessionStorage\.|document\.cookie|innerHTML\s*=/);
  assert.match(shared,/dataset\.tenantManagedChatbot==="true"\?"#tenant-channel"/);assert.match(shared,/Külön platformszintű biztonsági korlát/);assert.match(shared,/más munkaterületek használata itt nem jelenik meg/);
  assert.match(home,/data-managed-chatbot="disabled"/);assert.match(home,/id="chatbot-panel" hidden/);assert.match(homeJS,/role==="admin"/);assert.match(homeJS,/main\.dataset\.managedChatbot!=="enabled"/);
+});
+
+
+test('simple FAQ and chat-activity loyalty edits use canonical draft validators, preserve advanced flows and isolate all tenants',async t=>{
+ const {db,env,request}=await fixture(t);const oldFetch=globalThis.fetch;globalThis.fetch=()=>{throw Error('UNEXPECTED_TWITCH_IO')};t.after(()=>globalThis.fetch=oldFetch);
+ const faq=(text,reference='KE\u0301RDE\u0301S')=>({schemaVersion:1,id:'same-faq',enabled:true,trigger:{kind:'chat.keyword',reference},entry:'same-leaf',nodes:[{id:'same-leaf',kind:'action',action:{kind:'chat.reply',text}}],edges:[]});
+ const advanced={schemaVersion:1,id:'advanced-flow',enabled:false,trigger:{kind:'chat.keyword',reference:'halado'},entry:'advanced-stop',nodes:[{id:'advanced-stop',kind:'stop'}],edges:[]};
+ const build=(text,award)=>({...createDraft('unchanged command'),flows:[advanced,faq(text)],loyalty:{enabled:true,award,dailyCap:50,minIntervalSeconds:60}});
+ for(const [host,actor,siteId,text,award] of [['a','alice','site-a','A private FAQ',3],['b','bob','site-b','B private FAQ',7],['first','first','site-default','First private FAQ',9]]){
+  const saved=await data(await request(host,actor,'save',{revision:0,draft:build(text,award)}));
+  assert.equal(saved.revision,1);assert.deepEqual(saved.draft.flows.map(f=>f.id),['advanced-flow','same-faq']);assert.deepEqual(saved.draft.flows[0],{...advanced,revision:1});
+  assert.equal(saved.draft.flows[1].trigger.reference,'kérdés');const rule=managedKeywordReplyFromFlow(saved.draft.flows[1]);
+  assert.deepEqual(rule,{id:'flow:same-faq',keyword:'kérdés',message:text});assert.equal(selectManagedKeywordReply([rule],'!','KÉRDÉS?').message,text);assert.equal(selectManagedKeywordReply([rule],'!','kérdések'),undefined);assert.equal(selectManagedKeywordReply([rule],'!','! kérdés'),undefined);
+  assert.deepEqual(normalizeManagedLoyaltyPolicy(saved.draft.loyalty),{enabled:true,award,dailyCap:50,minIntervalSeconds:60});
+  assert.equal((await readWorkspace(env,siteId)).active_revision,null);
+ }
+ const originalB=await readWorkspace(env,'site-b'),originalFirst=await readWorkspace(env,'site-default'),currentA=await readWorkspace(env,'site-a');
+ const badPolicy={...build('ignored',60),loyalty:{enabled:true,award:60,dailyCap:30,minIntervalSeconds:60}};
+ assert.equal((await request('a','alice','save',{revision:1,draft:badPolicy})).status,400);
+ const badKeyword=build('ignored',3);badKeyword.flows[1]=faq('ignored','two words');assert.equal((await request('a','alice','save',{revision:1,draft:badKeyword})).status,400);
+ assert.deepEqual(await readWorkspace(env,'site-a'),currentA);
+ const next=build('A updated FAQ',4);next.flows[1].enabled=false;
+ const result=await data(await request('a','alice','save',{revision:1,draft:next}));assert.equal(result.revision,2);assert.equal(result.draft.flows[1].enabled,false);assert.equal(managedKeywordReplyFromFlow(result.draft.flows[1]),null);
+ assert.deepEqual(result.draft.flows[0],{...advanced,revision:2});assert.deepEqual(await readWorkspace(env,'site-b'),originalB);assert.deepEqual(await readWorkspace(env,'site-default'),originalFirst);
+ assert.equal(db.prepare('SELECT count(*) n FROM chatbot_outbox').get().n,0);assert.equal(db.prepare('SELECT count(*) n FROM chatbot_configs WHERE active_revision IS NOT NULL OR paused<>1').get().n,0);
 });

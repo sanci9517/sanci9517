@@ -1,7 +1,6 @@
 import type {Env} from "../../types/env";
 import {managedTenantRuntimeAllowed} from "../../core/twitch-managed-bot-tenant-policy";
-import {getSessionToken} from "../../core/auth/session";
-import {sessionLookupHash} from "../../core/auth/require-auth";
+import {managedLifecycleActor,managedLifecycleReadAllowed} from "../../core/twitch-managed-bot-admin-authorization";
 import {requireSiteAdminAccess} from "../../core/auth/schedule-editor-access";
 import {readManagedTimerStatus,activateManagedTimers,pauseManagedTimers} from "../../core/twitch-managed-bot-timer-store";
 export const MANAGED_TIMER_RUNTIME_ADMIN_PATH="/api/admin/chatbot/managed-timer-runtime";
@@ -34,19 +33,27 @@ export async function managedBotTimerRuntimeRoute(request:Request,env:Env,siteId
     url.protocol!=="https:"||url.pathname!==MANAGED_TIMER_RUNTIME_ADMIN_PATH||url.search)return reject();
   const actor=await requireSiteAdminAccess(request,env,siteId);
   if(actor instanceof Response)return reject(actor.status);
-  if(request.method==="GET")return Response.json(await readManagedTimerStatus(env,siteId),{headers});
+  if(request.method==="GET"){
+   const proof=await managedLifecycleActor(request,env,siteId,actor.id);if(!proof)return reject(403);
+   const result=await readManagedTimerStatus(env,siteId);
+   if(!await managedLifecycleReadAllowed(env,siteId,proof))return reject(403);
+   return Response.json(result,{headers});
+  }
   if(request.method!=="POST")return reject(405);
   if(request.headers.get("Origin")!==url.origin||![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site"))||
     !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")??""))return reject(403);
   let action:Action|null;try{action=await readAction(request);}catch{return reject(400);}
   if(!action)return reject(400);
-  const enforce=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled",token=getSessionToken(request);
-  const sessionHash=enforce&&token?await sessionLookupHash(request,env,token,siteId):null;
-  if(enforce&&!sessionHash)return reject(403);
-  const authorization=sessionHash?{userId:actor.id,sessionHash}:undefined,now=Date.now();
+  const proof=await managedLifecycleActor(request,env,siteId,actor.id);if(!proof)return reject(403);
+  const authorization=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"?proof:undefined;
+  const now=Date.now();
   const result=await (action.action==="activate"
    ?activateManagedTimers(env,siteId,action.expectedDraftRevision,action.expectedCommandActivationVersion,action.expectedTimerActivationVersion,now,authorization)
    :pauseManagedTimers(env,siteId,action.expectedTimerActivationVersion,now,authorization));
+  // Authorization failures from the core carry only a neutral status. Other
+  // results may contain revisions, timer IDs or draft issues; never disclose
+  // them if the initiating session or tenant role changed during the action.
+  if(result.code!=="authorization_changed"&&!await managedLifecycleReadAllowed(env,siteId,proof))return Response.json({code:"authorization_changed"},{status:403,headers});
   const success=action.action==="activate"?result.active:result.code==="paused";
   return Response.json(result,{status:success?200:result.code==="authorization_changed"?403:["storage_unavailable","provider_unavailable"].includes(result.code)?503:409,headers});
  }catch{return reject(503);}

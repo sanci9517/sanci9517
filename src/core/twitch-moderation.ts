@@ -93,12 +93,13 @@ export async function readTwitchBans(input: { clientId: string; accessToken: str
   return page;
 }
 
-export async function banTwitchUser(input: { clientId: string; accessToken: string; broadcasterId: string; moderatorId: string; ban: TwitchBanInput }): Promise<TwitchBanResult> {
+export async function banTwitchUser(input: { clientId: string; accessToken: string; broadcasterId: string; moderatorId: string; ban: TwitchBanInput;beforeWrite?:()=>Promise<void> }): Promise<TwitchBanResult> {
   const ban = normalizeTwitchBanInput(input.ban);
   if (!USER_ID.test(input.broadcasterId) || input.moderatorId !== input.broadcasterId || !ban || ban.userId === input.broadcasterId) throw new Error("TWITCH_MODERATION_INVALID_REQUEST");
   const url = new URL(BANS);
   url.searchParams.set("broadcaster_id", input.broadcasterId);
   url.searchParams.set("moderator_id", input.moderatorId);
+  await input.beforeWrite?.();
   const response = await request(url, input.clientId, input.accessToken, "POST", {
     data: { user_id: ban.userId, ...(ban.duration === null ? {} : { duration: ban.duration }), ...(ban.reason ? { reason: ban.reason } : {}) }
   });
@@ -114,12 +115,13 @@ export async function banTwitchUser(input: { clientId: string; accessToken: stri
   return { userId: result.user_id, createdAt: result.created_at, endTime: result.end_time as string | null };
 }
 
-export async function unbanTwitchUser(input: { clientId: string; accessToken: string; broadcasterId: string; moderatorId: string; userId: string }): Promise<void> {
+export async function unbanTwitchUser(input: { clientId: string; accessToken: string; broadcasterId: string; moderatorId: string; userId: string;beforeWrite?:()=>Promise<void> }): Promise<void> {
   if (!USER_ID.test(input.broadcasterId) || input.moderatorId !== input.broadcasterId || !USER_ID.test(input.userId)||input.userId===input.broadcasterId) throw new Error("TWITCH_MODERATION_INVALID_REQUEST");
   const url = new URL(BANS);
   url.searchParams.set("broadcaster_id", input.broadcasterId);
   url.searchParams.set("moderator_id", input.moderatorId);
   url.searchParams.set("user_id", input.userId);
+  await input.beforeWrite?.();
   const response = await request(url, input.clientId, input.accessToken, "DELETE");
   if (!response.ok) throw (response.status >= 500 || (response.status>=300&&response.status<400)) ? new Error("TWITCH_MODERATION_RESULT_UNCONFIRMED") : safeError(response.status);
 }

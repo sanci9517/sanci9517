@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const base=new URL('../../public/',import.meta.url);
-const draft=template=>({prefix:'!',commands:[{id:'colliding-logical-id',trigger:'hello',template,enabled:true}],timers:[],moderation:{mode:'dry-run',allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false},viewerRewards:{enabled:false}});
+const draft=template=>({prefix:'!',commands:[{id:'colliding-logical-id',trigger:'hello',template,enabled:true}],timers:[],moderation:{mode:'dry-run',allowUserIds:[],rules:[]},flows:[{schemaVersion:1,id:'advanced-flow',enabled:false,trigger:{kind:'chat.keyword',reference:'halado'},entry:'leaf',nodes:[{id:'leaf',kind:'stop'}],edges:[]}],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60},viewerRewards:{enabled:false}});
 test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and activates only saved revisions',async t=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
  let requests=[],errors=[];const a={host:'https://tenant-a.test',draft:draft('Alice private'),revision:1,oauth:true,pointsReady:true,points:20,activationVersion:1,release:draft('Alice old release')},b={host:'https://tenant-b.test',draft:draft('Bob private'),revision:1,oauth:false,pointsReady:true,points:43,activationVersion:0};
@@ -14,6 +14,7 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
    assert.equal(url.origin,state.host,'all network requests use the current tenant origin');
    if(path.startsWith('/api/')){
     const action=path.split('/').at(-1);requests.push({origin:url.origin,action,method,body:method==='POST'?route.request().postDataJSON():null});
+    if(action==='status'&&state.revoked)return route.fulfill({status:403,json:{ok:false,error:{code:'SITE_ACCESS_DENIED'}}});
     if(action==='status')return route.fulfill({status:200,json:{ok:true,data:{draftRevision:state.revision,draft:state.draft,broadcaster:null,managedBot:{code:'tenant_disconnected'},tenantOAuthRedirectConfigured:state.oauth,tenantOAuthRedirect:state.host+'/api/integrations/twitch/callback',tenantOAuthScopeExpansionSupported:true,managedPointsReadAvailable:state.pointsReady,channelBotScopeRecorded:false,moderatorScopeRecorded:false}}});
     if(action==='managed-registration')return route.fulfill({status:200,json:{code:'not_registered',phase:'none',active:false}});
     if(action==='managed-command-runtime')return route.fulfill({status:200,json:{status:'paused',code:'ready',eligibilityCode:'ready',active:false,paused:true,activationVersion:state.activationVersion,draftRevision:state.revision,activeRevision:null,canActivate:true}});
@@ -53,8 +54,19 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  await pageA.waitForFunction(()=>document.getElementById('draft-indicator').dataset.dirty==='true'&&document.getElementById('managed-command-activate').disabled);
  await pageA.locator('#tenant-timer-message').fill('Timer A');await pageA.locator('#tenant-add-timer').click();
  assert.match(await pageA.locator('#tenant-timer-list').textContent(),/Timer A/);
+ assert.match(await pageA.locator('#tenant-faq-list').textContent(),/Haladó folyamat/);assert.equal(await pageA.locator('#tenant-faq-list button').count(),0);
+ await pageA.locator('#tenant-faq-keyword').fill('KE\u0301RDE\u0301S');await pageA.locator('#tenant-faq-message').fill('A private FAQ');await pageA.locator('#tenant-faq-apply').click();
+ const faqCard=pageA.locator('#tenant-faq-list article').last();assert.match(await faqCard.textContent(),/kérdés.*A private FAQ.*Letiltva/);assert.equal(a.draft.flows.length,1);
+ await faqCard.getByRole('button',{name:'Szerkesztés'}).click();await pageA.locator('#tenant-faq-message').fill('A updated FAQ');await pageA.locator('#tenant-faq-enabled').selectOption('true');await pageA.locator('#tenant-faq-apply').click();
+ assert.match(await faqCard.textContent(),/A updated FAQ.*Engedélyezett/);assert.doesNotMatch(await pageB.locator('#tenant-faq-list').textContent(),/A updated FAQ/);
+ await pageA.locator('#tenant-faq-keyword').fill('kérdés');await pageA.locator('#tenant-faq-message').fill('Duplicate');await pageA.locator('#tenant-faq-enabled').selectOption('true');await pageA.locator('#tenant-faq-apply').click();
+ assert.match(await pageA.locator('#status').textContent(),/Már van engedélyezett folyamat/);assert.equal(await pageA.locator('#tenant-faq-list article').count(),2);
+ await pageA.locator('#tenant-faq-keyword').fill('másik');await pageA.locator('#tenant-faq-message').fill('/ban someone');await pageA.locator('#tenant-faq-apply').click();assert.equal(await pageA.locator('#tenant-faq-list article').count(),2);
+ await pageA.locator('#tenant-loyalty-enabled').selectOption('true');await pageA.locator('#tenant-loyalty-award').fill('60');await pageA.locator('#tenant-loyalty-cap').fill('50');await pageA.locator('#tenant-loyalty-apply').click();assert.match(await pageA.locator('#status').textContent(),/nem lehet nagyobb/);
+ await pageA.locator('#tenant-loyalty-award').fill('3');await pageA.locator('#tenant-loyalty-interval').fill('90');await pageA.locator('#tenant-loyalty-apply').click();
+ assert.match(await pageA.locator('#tenant-loyalty-summary').textContent(),/engedélyezve/);assert.equal(a.draft.loyalty.enabled,false);assert.match(await pageB.locator('#tenant-loyalty-summary').textContent(),/letiltva/);
  await pageA.locator('#save').click();await pageA.waitForFunction(()=>document.getElementById('draft-indicator').dataset.dirty==='false'&&document.getElementById('draft-indicator').textContent.includes('2.'));
- assert.equal(a.revision,2);assert.equal(b.revision,1);assert.equal(a.draft.commands.length,2);assert.equal(b.draft.commands.length,1);assert.equal(a.draft.timers.length,1);assert.equal(b.draft.timers.length,0);
+ assert.equal(a.revision,2);assert.equal(b.revision,1);assert.equal(a.draft.commands.length,2);assert.equal(b.draft.commands.length,1);assert.equal(a.draft.timers.length,1);assert.equal(b.draft.timers.length,0);assert.deepEqual(a.draft.loyalty,{enabled:true,award:3,dailyCap:50,minIntervalSeconds:90});assert.equal(b.draft.loyalty.enabled,false);assert.equal(a.draft.flows.length,2);assert.equal(b.draft.flows.length,1);assert.deepEqual(a.draft.flows[0],b.draft.flows[0]);assert.equal(a.draft.flows[1].trigger.reference,'kérdés');assert.equal(a.draft.flows[1].nodes[0].action.text,'A updated FAQ');assert.equal(a.draft.flows[1].enabled,true);
  await pageA.locator('#tenant-simulate').click();await pageA.waitForFunction(()=>document.getElementById('tenant-sim-result').textContent.includes('A new response'));
  await pageA.locator('#tenant-compare-commands').click();
  await pageA.waitForFunction(()=>!document.getElementById('tenant-restore-commands').disabled);
@@ -71,7 +83,7 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  await pageA.waitForFunction(()=>!document.getElementById('tenant-restore-commands').disabled);
  await pageA.locator('#tenant-restore-commands').click();
  await pageA.waitForFunction(()=>document.getElementById('draft-indicator').textContent.includes('3.'));
- assert.equal(a.revision,3);assert.equal(a.draft.commands.length,1);assert.equal(a.draft.commands[0].template,'Alice old release');assert.equal(a.draft.timers.length,1);
+ assert.equal(a.revision,3);assert.equal(a.draft.commands.length,1);assert.equal(a.draft.commands[0].template,'Alice old release');assert.equal(a.draft.timers.length,1);assert.equal(a.draft.loyalty.enabled,true);assert.equal(a.draft.flows[1].nodes[0].action.text,'A updated FAQ');
  assert.match(await pageA.locator('#tenant-timer-list').textContent(),/Timer A/);
  assert.equal(b.revision,1);assert.equal(b.draft.commands[0].template,'Bob private');
  await pageA.locator('#tenant-compare-commands').click();await pageA.getByText('A parancsok és a parancselőtag tartalma azonos.').waitFor();
@@ -89,5 +101,11 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  b.pointsReady=false;await pageB.locator('#reload').click();await pageB.getByText('A saját pontnapló lekérése még nem érhető el.').waitFor();
  assert.equal(await pageB.locator('#tenant-points-form').isVisible(),false);assert.equal(await pageB.locator('#tenant-points-results').textContent(),'');assert.equal(await pageB.locator('#tenant-points-user').inputValue(),'');
  assert.deepEqual(requests.filter(r=>r.method==='POST').map(r=>[r.origin,r.action]),[[a.host,'save'],[a.host,'simulate'],[a.host,'restore-managed-commands'],[a.host,'managed-points-read'],[b.host,'managed-points-read']]);
+ // A revoked site can no longer display the old draft, including newly
+ // added FAQ and loyalty forms; the other tenant's workspace stays usable.
+ a.revoked=true;await pageA.locator('#reload').click();await pageA.getByText('Nincs ellenőrzött mentett állapot.').waitFor();
+ for(const id of ['tenant-command-list','tenant-timer-list','tenant-faq-list'])assert.equal(await pageA.locator('#'+id).textContent(),'');
+ assert.equal(await pageA.locator('#draft').inputValue(),'');assert.equal(await pageA.locator('#tenant-loyalty-apply').isDisabled(),true);
+ assert.equal(await pageA.locator('#tenant-faq-apply').isDisabled(),true);assert.match(await pageB.locator('#tenant-command-list').textContent(),/Bob private/);
  assert.equal(await pageA.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.equal(await pageB.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(errors,[]);
 });
