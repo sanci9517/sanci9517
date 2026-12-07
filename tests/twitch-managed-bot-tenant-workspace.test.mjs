@@ -6,6 +6,7 @@ import {adminChatbotRoute} from '../src/routes/admin/chatbot.ts';
 import {emptyDraft,readWorkspace,saveDraft} from '../src/core/chatbot-workspace.ts';
 import {managedKeywordReplyFromFlow,selectManagedKeywordReply} from '../src/core/twitch-managed-bot-keyword-replies.ts';
 import {normalizeManagedLoyaltyPolicy} from '../src/core/twitch-managed-bot-loyalty-capability.ts';
+import {normalizeChatbotModerationPolicy,evaluateChatbotModeration} from '../src/core/chatbot-moderation.ts';
 import {generateTenantSessionToken,hashTenantSessionToken,hashSessionToken} from '../src/core/auth/session.ts';
 const file=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const hosts={a:'https://a.example.test',b:'https://b.example.test',first:'https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev'};
@@ -107,5 +108,31 @@ test('simple FAQ and chat-activity loyalty edits use canonical draft validators,
  const next=build('A updated FAQ',4);next.flows[1].enabled=false;
  const result=await data(await request('a','alice','save',{revision:1,draft:next}));assert.equal(result.revision,2);assert.equal(result.draft.flows[1].enabled,false);assert.equal(managedKeywordReplyFromFlow(result.draft.flows[1]),null);
  assert.deepEqual(result.draft.flows[0],{...advanced,revision:2});assert.deepEqual(await readWorkspace(env,'site-b'),originalB);assert.deepEqual(await readWorkspace(env,'site-default'),originalFirst);
+ assert.equal(db.prepare('SELECT count(*) n FROM chatbot_outbox').get().n,0);assert.equal(db.prepare('SELECT count(*) n FROM chatbot_configs WHERE active_revision IS NOT NULL OR paused<>1').get().n,0);
+});
+
+
+test('dry-run moderation editor saves only its own validated draft and never sanctions chat; stale revision/session races fail closed',async t=>{
+ const {db,env,request}=await fixture(t);const oldFetch=globalThis.fetch;globalThis.fetch=()=>{throw Error('UNEXPECTED_TWITCH_IO')};t.after(()=>globalThis.fetch=oldFetch);
+ const advanced={id:'advanced-rule',kind:'phrase',enabled:false,exemptRoles:['vip'],action:{kind:'ban'},steps:[],terms:['unusual phrase'],exceptions:[],ignoreDiacritics:false};
+ const build=(letters,allowId,domain)=>({...createDraft('unchanged'),moderation:{mode:'dry-run',allowUserIds:[allowId],rules:[advanced,{id:'same-caps',kind:'caps',enabled:true,exemptRoles:['subscriber'],action:{kind:'warn'},steps:[],minLetters:letters,minPercent:90},{id:'same-link',kind:'link',enabled:false,exemptRoles:[],action:{kind:'warn'},steps:[],allowDomains:[domain],allowSubdomains:false,minLinks:1}]}});
+ const fixtures=[['a','alice','site-a',3,'12345','alpha.test'],['b','bob','site-b',20,'98765','beta.test'],['first','first','site-default',8,'54321','first.test']];
+ const event={broadcasterId:'100',botUserId:'101',userId:'789',messageId:'same-message',text:'HELLO',receivedAt:Date.UTC(2026,0,1),roles:['regular']};
+ for(const [host,actor,siteId,letters,allowId,domain] of fixtures){
+  const saved=await data(await request(host,actor,'save',{revision:0,draft:build(letters,allowId,domain)}));assert.equal(saved.revision,1);assert.deepEqual(saved.draft.moderation.rules[0],advanced);assert.deepEqual(saved.draft.moderation.allowUserIds,[allowId]);assert.equal(saved.draft.moderation.rules[1].minLetters,letters);
+  const policy=normalizeChatbotModerationPolicy({...saved.draft.moderation,siteId,broadcasterId:'100',revision:1});assert.ok(policy);const actual=evaluateChatbotModeration({policy,event:{...event,siteId},enforcementEnabled:true,grantedActions:['warn','delete','timeout','ban']});
+  assert.equal(actual.eligibleAction,null,'dry-run never produces an eligible action even with capabilities');assert.equal(actual.reason,letters<=5?'dry_run':'no_match');
+  const exempt=evaluateChatbotModeration({policy,event:{...event,siteId,userId:allowId}});assert.equal(exempt.reason,'allowlisted_user');
+ }
+ const originalB=await readWorkspace(env,'site-b'),originalA=await readWorkspace(env,'site-a'),originalFirst=await readWorkspace(env,'site-default');
+ const invalid=build(2,'12345','alpha.test');assert.equal((await request('a','alice','save',{revision:1,draft:invalid})).status,400);
+ const badLink=build(5,'12345','https://foreign.test/path');assert.equal((await request('a','alice','save',{revision:1,draft:badLink})).status,400);
+ const badId=build(5,'012345','alpha.test');assert.equal((await request('a','alice','save',{revision:1,draft:badId})).status,400);
+ assert.equal((await request('a','alice','save',{revision:0,draft:build(4,'12345','alpha.test')})).status,409);
+ assert.deepEqual(await readWorkspace(env,'site-a'),originalA);
+ const next=build(12,'12345','alpha.test');next.moderation.rules[1].enabled=false;
+ const result=await data(await request('a','alice','save',{revision:1,draft:next}));assert.equal(result.revision,2);assert.equal(result.draft.moderation.rules[1].minLetters,12);assert.deepEqual(result.draft.moderation.rules[0],advanced);
+ const savedA=await readWorkspace(env,'site-a');env.DB.beforeWrite=()=>db.exec("DELETE FROM sessions WHERE user_id='alice'");
+ assert.equal((await request('a','alice','save',{revision:2,draft:build(6,'12345','alpha.test')})).status,409);assert.deepEqual(await readWorkspace(env,'site-a'),savedA);assert.deepEqual(await readWorkspace(env,'site-b'),originalB);assert.deepEqual(await readWorkspace(env,'site-default'),originalFirst);
  assert.equal(db.prepare('SELECT count(*) n FROM chatbot_outbox').get().n,0);assert.equal(db.prepare('SELECT count(*) n FROM chatbot_configs WHERE active_revision IS NOT NULL OR paused<>1').get().n,0);
 });

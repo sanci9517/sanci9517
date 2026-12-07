@@ -24,15 +24,19 @@ export function managedLifecycleActorFence(siteId:string,actor:ManagedLifecycleA
  values:[siteId,actor.userId,actor.sessionHash,new Date(now).toISOString()]};
 }
 
+/** Exact admin request fence usable in the same statement as a protected
+ * platform operation, including the documented first-site legacy session. */
+export function managedLifecycleRequestFence(env:Env,siteId:string,actor:ManagedLifecycleActor,now:number){
+ if(!managedTenantRuntimeAllowed(env,siteId))return {sql:"0=1",values:[] as string[]};
+ const membership=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled";
+ if(!membership&&siteId!==DEFAULT_SITE_ID)return {sql:"0=1",values:[] as string[]};
+ return membership?managedLifecycleActorFence(siteId,actor,now):{sql:`EXISTS(SELECT 1 FROM sessions sess JOIN users u ON u.id=sess.user_id AND u.is_active=1 AND u.role='admin'
+ JOIN sites s ON s.id=? AND s.status='active' WHERE sess.token_hash=? AND sess.user_id=? AND sess.expires_at>?)`,values:[siteId,actor.sessionHash,actor.userId,new Date(now).toISOString()]};
+}
 /** Before serializing private status or diagnostics, prove the exact browser
  * session and active site/admin role in one statement. The initial route
- * grant is not enough: logout or demotion may race any intervening read.
- * Legacy first-site compatibility still requires the live admin session. */
+ * grant is not enough: logout or demotion may race any intervening read. */
 export async function managedLifecycleReadAllowed(env:Env,siteId:string,actor:ManagedLifecycleActor,now=Date.now()):Promise<boolean>{
- if(!managedTenantRuntimeAllowed(env,siteId))return false;
- const membership=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled";
- if(!membership&&siteId!==DEFAULT_SITE_ID)return false;
- const fence=membership?managedLifecycleActorFence(siteId,actor,now):{sql:`EXISTS(SELECT 1 FROM sessions sess JOIN users u ON u.id=sess.user_id AND u.is_active=1 AND u.role='admin'
- JOIN sites s ON s.id=? AND s.status='active' WHERE sess.token_hash=? AND sess.user_id=? AND sess.expires_at>?)`,values:[siteId,actor.sessionHash,actor.userId,new Date(now).toISOString()]};
+ const fence=managedLifecycleRequestFence(env,siteId,actor,now);
  return !!await env.DB.prepare("SELECT 1 AS authorized WHERE "+fence.sql).bind(...fence.values).first();
 }

@@ -1,5 +1,6 @@
 import { error, ok } from "../../core/response";
 import {DEFAULT_SITE_ID} from "../../core/site-context";
+import { managedLifecycleActor, managedLifecycleActorFence } from "../../core/twitch-managed-bot-admin-authorization.ts";
 import { requireSiteAdminAccess } from "../../core/auth/schedule-editor-access";
 import { auditStatement } from "../../core/audit";
 import {
@@ -93,17 +94,46 @@ export async function twitchCallbackRoute(request: Request, env: Env, siteId: st
   }
 }
 
+type ConnectionProjection={id:string;broadcasterId:string;broadcasterLogin:string;status:string;scopesJson:string;accessTokenExpiresAt:string;lastValidatedAt:string|null};
+/** The final private disclosure uses one snapshot of the exact request
+ * session, active local administrator grant, site and its connection. This
+ * intentionally never selects either encrypted token or refresh lock data. */
+export async function readTwitchConnectionProjection(request:Request,env:Env,siteId:string,userId:string):Promise<ConnectionProjection|null|Response>{
+  const actor=await managedLifecycleActor(request,env,siteId,userId);
+  if(!actor)return error("UNAUTHORIZED",401);
+  const membership=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled";
+  if(!membership&&siteId!==DEFAULT_SITE_ID)return error("SITE_ACCESS_DENIED",403);
+  const now=Date.now(),expiresAfter=new Date(now).toISOString();
+  const grant=membership?managedLifecycleActorFence(siteId,actor,now):{
+    sql:`EXISTS(SELECT 1 FROM sessions sess JOIN users u ON u.id=sess.user_id AND u.is_active=1 AND u.role='admin'
+         JOIN sites s ON s.id=? AND s.status='active' WHERE sess.token_hash=? AND sess.user_id=? AND sess.expires_at>?)`,
+    values:[siteId,actor.sessionHash,actor.userId,expiresAfter]
+  };
+  try{
+    const row=await env.DB.prepare(`SELECT c.id,c.broadcaster_id AS broadcasterId,c.broadcaster_login AS broadcasterLogin,c.status,
+      c.scopes_json AS scopesJson,c.access_token_expires_at AS accessTokenExpiresAt,c.last_validated_at AS lastValidatedAt,
+      EXISTS(SELECT 1 FROM sessions sess JOIN users u ON u.id=sess.user_id AND u.is_active=1
+        WHERE sess.token_hash=? AND sess.user_id=? AND sess.expires_at>?) AS sessionValid,(${grant.sql}) AS grantValid
+      FROM (SELECT 1) AS snapshot LEFT JOIN (SELECT id,broadcaster_id,broadcaster_login,status,scopes_json,access_token_expires_at,last_validated_at
+        FROM site_twitch_connections WHERE site_id=? AND id IS NOT NULL ORDER BY updated_at DESC LIMIT 1) c ON 1=1`)
+      .bind(actor.sessionHash,actor.userId,expiresAfter,...grant.values,siteId).first<ConnectionProjection&{sessionValid:number;grantValid:number}>();
+    if(!row||row.sessionValid!==1)return error("UNAUTHORIZED",401);
+    if(row.grantValid!==1)return error(membership?"SITE_ACCESS_DENIED":"FORBIDDEN",403);
+    if(!row.id)return null;
+    const {sessionValid:_,grantValid:__,...projection}=row;return projection;
+  }catch{return error("INTEGRATION_CONNECTION_UNAVAILABLE",503);}
+}
+
 export async function twitchConnectionRoute(request: Request, env: Env, siteId: string): Promise<Response> {
   if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
   const auth = await requireSiteAdminAccess(request, env, siteId);
   if (auth instanceof Response) return auth;
 
-  const owned = await getOwnedTwitchConnection(env, siteId, auth.id);
-  if (!owned) return ok({ connected: false });
-  const connection = await getTwitchConnection(env, auth.id, siteId);
-  if (!connection || connection.id !== owned.id) return ok({ connected: false });
-  let scopes: string[] = [];
-  try { scopes = JSON.parse(connection.scopesJson); } catch {}
+  const connection=await readTwitchConnectionProjection(request,env,siteId,auth.id);
+  if(connection instanceof Response)return connection;
+  if(!connection)return ok({connected:false});
+  let scopes:string[]=[];
+  try{const parsed=JSON.parse(connection.scopesJson);if(Array.isArray(parsed))scopes=parsed.filter((item):item is string=>typeof item==="string");}catch{}
   return ok({
     connected: connection.status === "connected",
     status: connection.status,
@@ -127,10 +157,10 @@ export async function twitchValidationRoute(request: Request, env: Env, siteId: 
   try {
     if (!(await assertTwitchConnectionOwnership(env, siteId, auth.id, connection.id))) return error("TWITCH_CONNECTION_NOT_FOUND", 404);
     await getValidTwitchAccessToken(env, siteId, auth.id, connection.id, { forceValidation: true });
-    const refreshedOwned = await getOwnedTwitchConnection(env, siteId, auth.id);
-    const refreshed = refreshedOwned ? await getTwitchConnection(env, auth.id, siteId) : null;
-    if (refreshed && refreshed.id !== refreshedOwned?.id) return error("TWITCH_CONNECTION_NOT_FOUND", 404);
-    if (!refreshed) return error("TWITCH_CONNECTION_NOT_FOUND", 404);
+    const refreshed=await readTwitchConnectionProjection(request,env,siteId,auth.id);
+    if(refreshed instanceof Response)return refreshed;
+    if(!refreshed)return error("TWITCH_CONNECTION_NOT_FOUND",404);
+    if(refreshed.id!==connection.id||refreshed.broadcasterId!==connection.broadcasterId||refreshed.status!=="connected")return error("TWITCH_CONNECTION_CHANGED",409);
 
     return ok({
       valid: true,

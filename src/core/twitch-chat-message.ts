@@ -26,13 +26,14 @@ function safeError(status: number): Error {
   return new Error("TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED");
 }
 
-function normalizeResult(value: unknown): TwitchChatMessageResult {
+function normalizeResult(value: unknown,broadcasterId:string,senderId:string): TwitchChatMessageResult {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("TWITCH_CHAT_MESSAGE_INVALID_RESPONSE");
   const payload = value as Record<string, unknown>;
   if (!Array.isArray(payload.data) || payload.data.length !== 1) throw new Error("TWITCH_CHAT_MESSAGE_INVALID_RESPONSE");
   const row = payload.data[0];
   if (!row || typeof row !== "object" || Array.isArray(row)) throw new Error("TWITCH_CHAT_MESSAGE_INVALID_RESPONSE");
   const result = row as Record<string, unknown>;
+  if((result.broadcaster_id!==undefined&&result.broadcaster_id!==broadcasterId)||(result.sender_id!==undefined&&result.sender_id!==senderId))throw new Error("TWITCH_CHAT_MESSAGE_INVALID_RESPONSE");
   if (typeof result.is_sent !== "boolean") throw new Error("TWITCH_CHAT_MESSAGE_INVALID_RESPONSE");
   if (result.is_sent) {
     if (typeof result.message_id !== "string" || !result.message_id || result.message_id.length > 128 || CONTROL.test(result.message_id)) {
@@ -46,11 +47,12 @@ function normalizeResult(value: unknown): TwitchChatMessageResult {
   return { sent: false, messageId: null, dropCode: typeof drop === "string" && DROP_CODES.has(drop) ? drop : "msg_rejected", pinned: false };
 }
 
-export async function sendTwitchChatMessage(input: { clientId: string; accessToken: string; broadcasterId: string; senderId: string; message: string; pin?: boolean }): Promise<TwitchChatMessageResult> {
+export async function sendTwitchChatMessage(input: { clientId: string; accessToken: string; broadcasterId: string; senderId: string; message: string; pin?: boolean;beforeWrite?:()=>Promise<void> }): Promise<TwitchChatMessageResult> {
   if (!PROVIDER_ID.test(input.broadcasterId) || input.senderId !== input.broadcasterId) throw new Error("TWITCH_CHAT_MESSAGE_INVALID_REQUEST");
   if (input.pin !== undefined && typeof input.pin !== "boolean") throw new Error("TWITCH_CHAT_MESSAGE_INVALID_REQUEST");
   const message = normalizeTwitchChatMessage(input.message);
   if (!message) throw new Error("TWITCH_CHAT_MESSAGE_INVALID_REQUEST");
+  await input.beforeWrite?.();
   let response: Response;
   try {
     response = await fetch(HELIX, {
@@ -70,7 +72,7 @@ export async function sendTwitchChatMessage(input: { clientId: string; accessTok
   try { body = await response.json(); }
   catch { throw new Error("TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED"); }
   try {
-    const result = normalizeResult(body);
+    const result = normalizeResult(body,input.broadcasterId,input.senderId);
     return { ...result, pinned: result.sent && input.pin === true };
   }
   catch { throw new Error("TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED"); }

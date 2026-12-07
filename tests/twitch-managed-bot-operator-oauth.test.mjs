@@ -87,7 +87,7 @@ test("incorrect account, excessive scopes or provider failure never writes a gra
 });
 test("operator route requires matching authenticated admin, same-origin explicit confirmation and bounded body",async()=>{
   const {env,sqlite}=setup();
-  sqlite.exec("CREATE TABLE users(id TEXT,email TEXT,display_name TEXT,role TEXT,is_active INTEGER); CREATE TABLE sessions(user_id TEXT,token_hash TEXT,expires_at TEXT)");
+  sqlite.exec("CREATE TABLE users(id TEXT,email TEXT,display_name TEXT,role TEXT,is_active INTEGER); CREATE TABLE sessions(user_id TEXT,token_hash TEXT,expires_at TEXT); CREATE TABLE sites(id TEXT,status TEXT); INSERT INTO sites VALUES ('site-default','active')");
   for(const [id,role] of [[actor,"admin"],["tenant","admin"],["editor","editor"]]){
     sqlite.prepare("INSERT INTO users VALUES (?,?,?,?,1)").run(id,id+"@test.invalid",id,role);
     sqlite.prepare("INSERT INTO sessions VALUES (?,?,?)").run(id,await hashTwitchOAuthState(id+"-session"),"2099-01-01T00:00:00Z");
@@ -330,7 +330,7 @@ test('profile-changing candidate requires exact module-issued CAS, no generic re
  assert.deepEqual({...await f.store.read()},old);assert.equal(await f.store.compareAndSwapExact(previous,prepared.row),true);
 });
 test('moderator profile POST is exact operator-only same-origin consent; browser cannot supply arbitrary scopes or identity',async t=>{
- const f=setup();t.after(()=>f.sqlite.close());f.sqlite.exec('CREATE TABLE users(id TEXT,email TEXT,display_name TEXT,role TEXT,is_active INTEGER); CREATE TABLE sessions(user_id TEXT,token_hash TEXT,expires_at TEXT)');
+ const f=setup();t.after(()=>f.sqlite.close());f.sqlite.exec(`CREATE TABLE users(id TEXT,email TEXT,display_name TEXT,role TEXT,is_active INTEGER); CREATE TABLE sessions(user_id TEXT,token_hash TEXT,expires_at TEXT); CREATE TABLE sites(id TEXT,status TEXT); INSERT INTO sites VALUES ('site-default','active')`);
  for(const id of [actor,'tenant']){
   f.sqlite.prepare('INSERT INTO users VALUES (?,?,?,?,1)').run(id,id+'@test.invalid',id,'admin');
   f.sqlite.prepare('INSERT INTO sessions VALUES (?,?,?)').run(id,await hashTwitchOAuthState(id+'-session'),'2099-01-01T00:00:00Z');
@@ -392,4 +392,79 @@ test("legacy refresh quarantine route denies other tenants, wrong origin, stale 
   const first=await route();assert.equal(first.status,200);assert.deepEqual(await first.json(),{code:"quarantined"});
   assert.equal((await route()).status,409);assert.equal((await store.read()).status,"uncertain");
   assert.equal(sqlite.prepare("SELECT count(*) n FROM audit_log").get().n,1);
+});
+
+import {generateTenantSessionToken,hashTenantSessionToken} from '../src/core/auth/session.ts';
+async function sessionFixture(t){
+ const f=setup();t.after(()=>f.sqlite.close());
+ const otherOrigin='https://other.test',site='site-default',otherSite='site-other';
+ f.sqlite.exec(`CREATE TABLE users(id TEXT,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
+  CREATE TABLE sessions(user_id TEXT,token_hash TEXT,expires_at TEXT);
+  CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);
+  INSERT INTO sites VALUES ('site-default','First','active'),('site-other','Other','active');
+  CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
+  INSERT INTO site_domains VALUES ('example.test','site-default','verified','2029-01-01'),('other.test','site-other','verified','2029-01-01');
+  CREATE TABLE site_memberships(user_id TEXT,site_id TEXT,role TEXT,status TEXT);
+  INSERT INTO site_memberships VALUES ('operator-123','site-default','admin','active'),('tenant','site-other','admin','active');
+  INSERT INTO users VALUES ('operator-123','o@test.invalid','Operator','admin',1),('tenant','t@test.invalid','Tenant','admin',1);`);
+ Object.assign(f.env,{SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'enabled',SITE_HOST_BINDINGS:JSON.stringify({'example.test':site,'other.test':otherSite})});
+ const first=generateTenantSessionToken(),alternate=generateTenantSessionToken(),other=generateTenantSessionToken();
+ const hashes=new Map();
+ for(const [token,id,host,target] of [[first,actor,origin,site],[alternate,actor,origin,site],[other,'tenant',otherOrigin,otherSite]]){
+  const hash=await hashTenantSessionToken(token,target,new Request(host));hashes.set(token,hash);
+  f.sqlite.prepare('INSERT INTO sessions VALUES (?,?,?)').run(id,hash,'2999-01-01T00:00:00Z');
+ }
+ const original=f.env.DB;
+ const route=(token,path=MANAGED_OPERATOR_CONNECT,method='GET',host=origin,target=site,body='{"confirm":true}')=>managedBotOperatorRoute(new Request(host+path,{method,headers:{Cookie:'sanci9517_session='+token,Origin:host,'Content-Type':'application/json'},...(method==='POST'?{body}:{})}),f.env,target);
+ const begin=token=>route(token,MANAGED_OPERATOR_CONNECT,'POST');
+ const callback=(token,p,host=origin,target=site)=>route(token,MANAGED_OPERATOR_CALLBACK+'?state='+p.get('state')+'&code=testcode','GET',host,target);
+ const attempt=()=>f.sqlite.prepare('SELECT consumed_at FROM twitch_managed_bot_operator_oauth').get();
+ const logout=token=>f.sqlite.prepare('DELETE FROM sessions WHERE token_hash=?').run(hashes.get(token));
+ const login=token=>f.sqlite.prepare('INSERT INTO sessions VALUES (?,?,?)').run(actor,hashes.get(token),'2999-01-01T00:00:00Z');
+ function race(match,method,effect,after=false){let hit=false;f.env.DB={prepare(sql){const stmt=original.prepare(sql);if(!match(sql))return stmt;const wrap=bound=>({...bound,[method]:async()=>{if(!after){effect();hit=true;}const result=await bound[method]();if(after){effect();hit=true;}return result;}});return {...wrap(stmt),bind(...args){return wrap(stmt.bind(...args));}};}};return ()=>{f.env.DB=original;assert.equal(hit,true,'injected race reached SQL boundary');};}
+ return {...f,first,alternate,other,site,otherSite,otherOrigin,hashes,route,begin,callback,attempt,logout,login,race};
+}
+
+test('platform operator HTTP attempt binds exact host session, denies old unbound or copied callback and fences claim before any provider I/O',async t=>{
+ const f=await sessionFixture(t);let clock=now;const realNow=Date.now,realFetch=globalThis.fetch;Date.now=()=>clock;t.after(()=>{Date.now=realNow;globalThis.fetch=realFetch;});
+ let providerCalls=0;globalThis.fetch=async()=>{providerCalls++;throw Error('unexpected provider');};
+ const old=await start(f.env);
+ const denied=await f.callback(f.first,old);assert.equal(denied.status,303);assert.match(denied.headers.get('Location'),/managed_operator=failed$/);assert.equal(f.attempt().consumed_at,null);assert.equal(providerCalls,0);
+ clock+=600001;
+ const endReserve=f.race(sql=>sql.startsWith('INSERT INTO twitch_managed_bot_operator_oauth'),'run',()=>f.logout(f.first));
+ let r=await f.begin(f.first);endReserve();assert.equal(r.status,404);assert.equal(await r.text(),'');assert.equal(f.attempt().consumed_at,null);
+ f.login(f.first);r=await f.begin(f.first);assert.equal(r.status,200,await r.clone().text());const p=new URL((await r.json()).authorizeUrl).searchParams;
+ assert.equal((await f.callback(f.other,p, f.otherOrigin,f.otherSite)).status,404);
+ assert.equal((await f.callback(f.other,p)).status,404);
+ r=await f.callback(f.alternate,p);assert.equal(r.status,303);assert.match(r.headers.get('Location'),/managed_operator=failed$/);assert.equal(f.attempt().consumed_at,null);assert.equal(providerCalls,0);
+ const endClaim=f.race(sql=>sql.startsWith('UPDATE twitch_managed_bot_operator_oauth SET consumed_at='),'first',()=>f.logout(f.first));
+ r=await f.callback(f.first,p);endClaim();assert.equal(r.status,404);assert.equal(f.attempt().consumed_at,null);assert.equal(providerCalls,0);
+ f.login(f.first);const {calls,fetcher}=provider(p);globalThis.fetch=fetcher;
+ r=await f.callback(f.first,p);assert.equal(r.status,303);assert.match(r.headers.get('Location'),/managed_operator=configured$/);assert.equal(calls.length,2);assert.ok(f.attempt().consumed_at!==null);assert.equal((await f.store.read()).status,'ready');
+ assert.equal((await f.route(f.other,MANAGED_OPERATOR_CONNECT,'GET',f.otherOrigin,f.otherSite)).status,404);
+ // Revoke the local role after reading the private shared grant status.
+ const endRead=f.race(sql=>sql.startsWith('SELECT generation,revision,status,client_id AS clientId'),'first',()=>f.sqlite.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-default'"),true);
+ r=await f.route(f.first);endRead();assert.equal(r.status,404);assert.equal(await r.text(),'');
+ f.sqlite.exec("UPDATE site_memberships SET role='admin' WHERE site_id='site-default'");assert.equal((await f.route(f.alternate)).status,200);
+});
+
+test('operator initial grant and quarantine CAS fence session loss, while validation in progress and at exact database write',async t=>{
+ const f=await sessionFixture(t);let clock=now;const realNow=Date.now,realFetch=globalThis.fetch;Date.now=()=>clock;t.after(()=>{Date.now=realNow;globalThis.fetch=realFetch;});
+ let r=await f.begin(f.first);assert.equal(r.status,200);let p=new URL((await r.json()).authorizeUrl).searchParams;
+ let v=provider(p);globalThis.fetch=async(url,init)=>{const response=await v.fetcher(url,init);if(init.method==='GET')f.logout(f.first);return response;};
+ r=await f.callback(f.first,p);assert.equal(r.status,404);assert.equal(v.calls.length,2);assert.equal(await f.store.read(),null);assert.ok(f.attempt().consumed_at!==null);
+ f.login(f.first);clock+=600001;r=await f.begin(f.first);assert.equal(r.status,200);p=new URL((await r.json()).authorizeUrl).searchParams;
+ v=provider(p);globalThis.fetch=v.fetcher;
+ const endCommit=f.race(sql=>sql.startsWith('INSERT INTO twitch_managed_bot_operator_grant('),'run',()=>f.sqlite.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-default'"));
+ r=await f.callback(f.first,p);endCommit();assert.equal(r.status,404);assert.equal(v.calls.length,2);assert.equal(await f.store.read(),null);
+ f.sqlite.exec("UPDATE site_memberships SET status='active' WHERE site_id='site-default'");assert.equal((await f.route(f.alternate)).status,200);
+ // An already-authorized audit intent cannot authorize a quarantine CAS
+ // after the exact initiating browser logs out.
+ const claim=await failedGrant(f.env,f.store,'refreshing',clock-3*3600000);
+ const proof=(await readManagedOperatorState(f.env,clock)).refreshQuarantineProof;
+ const body=JSON.stringify({confirm:true,mode:'quarantine_refresh',proof});
+ const endQuarantine=f.race(sql=>sql.startsWith('UPDATE twitch_managed_bot_operator_grant SET generation='),'run',()=>f.logout(f.first));
+ r=await f.route(f.first,MANAGED_OPERATOR_CONNECT,'POST',origin,f.site,body);endQuarantine();assert.equal(r.status,404);assert.deepEqual({...await f.store.read()},{...claim});
+ assert.equal(f.sqlite.prepare('SELECT count(*) n FROM audit_log').get().n,1);
+ assert.equal((await f.route(f.alternate,MANAGED_OPERATOR_CONNECT,'POST',origin,f.site,body)).status,200);assert.equal((await f.store.read()).status,'uncertain');
 });

@@ -1,4 +1,4 @@
-import {twitchTenantManagementNativeSettingsWriteAllowed,twitchTenantManagementInteractionsWriteAllowed,twitchTenantManagementPointsWriteAllowed,twitchTenantManagementOAuthAllowed,type TenantManagementFlags} from "./tenant-admin-boundary";
+import {twitchTenantManagementNativeSettingsWriteAllowed,twitchTenantManagementInteractionsWriteAllowed,twitchTenantManagementPointsWriteAllowed,twitchTenantManagementModerationWriteAllowed,twitchTenantManagementOAuthAllowed,type TenantManagementFlags} from "./tenant-admin-boundary";
 import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
 import {readTwitchPermissionQuery} from "./twitch-permission-state";
 
@@ -9,6 +9,7 @@ const MANAGEMENT_SCOPES=new Set(["channel:manage:broadcast","moderator:read:foll
 const NATIVE_SETTINGS_SCOPES=new Set(["channel:manage:schedule","moderator:manage:chat_settings"]);
 const INTERACTION_SCOPES=new Set(["channel:manage:polls","channel:manage:predictions"]);
 const POINTS_SCOPES=new Set(["channel:manage:redemptions"]);
+const MODERATION_SCOPES=new Set(["moderator:manage:banned_users","moderator:manage:automod_settings","moderator:manage:shield_mode","moderator:manage:warnings","moderator:manage:blocked_terms","moderator:manage:unban_requests","channel:manage:moderators","channel:manage:vips"]);
 const MANAGED_SCOPES=new Set(["channel:bot","channel:manage:moderators"]);
 export function tenantTwitchOAuthScopesAllowed(env:TenantManagementFlags,siteId:string,scopes:readonly string[],management:boolean):boolean{
  if(!scopes.length||new Set(scopes).size!==scopes.length)return false;
@@ -18,7 +19,8 @@ export function tenantTwitchOAuthScopesAllowed(env:TenantManagementFlags,siteId:
   twitchTenantManagementNativeSettingsWriteAllowed(env,siteId)&&NATIVE_SETTINGS_SCOPES.has(scope)||
   twitchTenantManagementInteractionsWriteAllowed(env,siteId)&&INTERACTION_SCOPES.has(scope)||
   twitchTenantManagementPointsWriteAllowed(env,siteId)&&POINTS_SCOPES.has(scope)||
-  managed&&MANAGED_SCOPES.has(scope));
+  twitchTenantManagementModerationWriteAllowed(env,siteId)&&MODERATION_SCOPES.has(scope)||
+  managed&&scopes.includes("channel:bot")&&MANAGED_SCOPES.has(scope));
 }
 export function tenantTwitchOAuthSelectionAllowed(env:TenantManagementFlags,siteId:string,url:URL):boolean{
  try{
@@ -28,4 +30,6 @@ export function tenantTwitchOAuthSelectionAllowed(env:TenantManagementFlags,site
   return !!scopes&&url.searchParams.getAll("scope").length===scopes.length&&tenantTwitchOAuthScopesAllowed(env,siteId,scopes,purpose.length===1);
  }catch{return false;}
 }
-export function isManagementOAuthScopeSelection(scopes:readonly string[]):boolean{return scopes.some(scope=>!MANAGED_SCOPES.has(scope));}
+// Moderator-management alone is native management, whereas the old managed
+// bot consent remains unambiguously identified by channel:bot.
+export function isManagementOAuthScopeSelection(scopes:readonly string[]):boolean{return scopes.some(scope=>!MANAGED_SCOPES.has(scope))||scopes.includes("channel:manage:moderators")&&!scopes.includes("channel:bot");}

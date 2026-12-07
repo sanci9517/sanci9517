@@ -70,14 +70,17 @@ export async function readTwitchAdSchedule(input: { clientId: string; accessToke
 }
 
 /** Snoozes the next auto mid-roll by five minutes; never retry a dispatched write. */
-export async function snoozeTwitchNextAd(input: { clientId: string; accessToken: string; broadcasterId: string; confirmed: boolean }): Promise<Pick<TwitchAdSchedule, "snoozeCount" | "snoozeRefreshAt" | "nextAdAt">> {
+export async function snoozeTwitchNextAd(input: { clientId: string; accessToken: string; broadcasterId: string; confirmed: boolean;beforeWrite?:()=>Promise<void> }): Promise<Pick<TwitchAdSchedule, "snoozeCount" | "snoozeRefreshAt" | "nextAdAt">> {
   if (!input.clientId || !validCredential(input.accessToken) || !validId(input.broadcasterId) || input.confirmed !== true) throw new Error("TWITCH_AD_SNOOZE_INVALID_REQUEST");
   const url = new URL(`${HELIX}/channels/ads/schedule/snooze`);
   url.searchParams.set("broadcaster_id", input.broadcasterId);
+  await input.beforeWrite?.();
   const body = await requestJson(url, input.clientId, input.accessToken, "POST") as { data?: unknown };
   if (!Array.isArray(body?.data) || body.data.length !== 1) throw new Error("TWITCH_AD_SNOOZE_RESULT_UNCONFIRMED");
   try {
-    const row = parseScheduleRow({ ...body.data[0] as Record<string, unknown>, duration: 0, last_ad_at: 0, preroll_free_time: 0 });
+    const raw=body.data[0] as Record<string,unknown>;
+    if(!raw||(raw.broadcaster_id!==undefined&&raw.broadcaster_id!==input.broadcasterId))throw Error();
+    const row = parseScheduleRow({ ...raw, duration: 0, last_ad_at: 0, preroll_free_time: 0 });
     return { snoozeCount: row.snoozeCount, snoozeRefreshAt: row.snoozeRefreshAt, nextAdAt: row.nextAdAt };
   } catch { throw new Error("TWITCH_AD_SNOOZE_RESULT_UNCONFIRMED"); }
 }

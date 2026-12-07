@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { hashSessionToken } from "../src/core/auth/session.ts";
+import { hashSessionToken, generateTenantSessionToken, hashTenantSessionToken } from "../src/core/auth/session.ts";
 
 const CLIENT = "eventsub-admin-route-client";
 const CLIENT_SECRET = "eventsub-admin-route-client-secret";
@@ -34,6 +34,10 @@ async function fixture(t) {
   db.exec(`
     CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
     CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at TEXT);
+    CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT NOT NULL,status TEXT NOT NULL);
+    CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT NOT NULL,status TEXT NOT NULL,verified_at TEXT);
+    INSERT INTO sites VALUES ('site-default','First creator','active');
+    INSERT INTO site_domains VALUES ('creator.test','site-default','verified','2026-12-01T00:00:00Z');
     CREATE TABLE site_twitch_connections(
       id TEXT PRIMARY KEY,site_id TEXT,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,
       access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,
@@ -51,7 +55,7 @@ async function fixture(t) {
   db.prepare("INSERT INTO sessions VALUES (?,?,?)").run(await hashSessionToken(SESSION), "admin", "2999-01-01T00:00:00Z");
   const calls = [];
   const env = {
-    DB: d1(db), SITE_MEMBERSHIP_ENFORCEMENT: "disabled",
+    DB: d1(db), SITE_MEMBERSHIP_ENFORCEMENT: "disabled", SITE_HOST_BINDINGS: JSON.stringify({"creator.test":"site-default"}),
     TWITCH_CLIENT_ID: CLIENT, TWITCH_CLIENT_SECRET: CLIENT_SECRET,
     TWITCH_TOKEN_ENCRYPTION_KEY: "test-eventsub-encryption-key-material",
     TWITCH_EVENTSUB_DELIVERY_READY: "enabled",
@@ -63,7 +67,7 @@ async function fixture(t) {
     body: method === "GET" ? undefined : JSON.stringify(body)
   });
   const { socialProviderRoute } = await import("../src/routes/integrations/social.ts");
-  return { db, calls, env, request, route: (method, body, origin) => socialProviderRoute(request(method, body, origin), env, "twitch", "eventsub", "site-default") };
+  return { db, calls, env, request, router:socialProviderRoute, route: (method, body, origin) => socialProviderRoute(request(method, body, origin), env, "twitch", "eventsub", "site-default") };
 }
 
 test("EventSub create and delete reject requests without explicit boolean confirmation before Twitch or D1 writes", async t => {
@@ -219,4 +223,135 @@ test("EventSub uncertain create/delete responses surface a safe error instead of
   assert.equal(calls.filter(call=>call.url.hostname==="api.twitch.tv"&&call.init.method==="POST").length,1);
   assert.equal(calls.filter(call=>call.url.hostname==="api.twitch.tv"&&call.init.method==="DELETE").length,1);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,2);
+});
+
+test("native EventSub administration isolates exact callback host, initiating v2 actor and overlapping broadcaster inventory",async t=>{
+  const {db,calls,env,router}=await fixture(t);
+  const firstSite="site-default",secondSite="site-peer",firstOrigin="https://creator.test",secondOrigin="https://peer.test";
+  const peerCallback=secondOrigin+"/api/integrations/twitch/eventsub/webhook";
+  db.exec(`
+    CREATE TABLE site_memberships(user_id TEXT,site_id TEXT,role TEXT,status TEXT);
+    INSERT INTO sites VALUES ('site-peer','Peer creator','active');
+    INSERT INTO site_domains VALUES ('peer.test','site-peer','verified','2026-12-01T00:00:00Z');
+    UPDATE users SET role='viewer' WHERE id='admin';
+    INSERT INTO users VALUES ('peer','peer@test','Peer','viewer',1);
+    INSERT INTO site_memberships VALUES ('admin','site-default','admin','active'),('peer','site-peer','admin','active');
+    INSERT INTO site_twitch_connections SELECT 'connection-peer','site-peer','peer','12345','peer','peer-cipher','peer-iv',
+      'peer-refresh','peer-refresh-iv',scopes_json,access_token_expires_at,status,last_validated_at,updated_at,refresh_lock_token,refresh_lock_until
+      FROM site_twitch_connections WHERE site_id='site-default';
+  `);
+  const firstToken=generateTenantSessionToken(),peerToken=generateTenantSessionToken();
+  const firstHash=await hashTenantSessionToken(firstToken,firstSite,new Request(firstOrigin)),peerHash=await hashTenantSessionToken(peerToken,secondSite,new Request(secondOrigin));
+  db.prepare("INSERT INTO sessions VALUES (?,?,?)").run(firstHash,"admin","2999-01-01T00:00:00Z");
+  const peerSession=()=>db.prepare("INSERT INTO sessions VALUES (?,?,?)").run(peerHash,"peer","2999-01-01T00:00:00Z");
+  peerSession();
+  Object.assign(env,{SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_TENANT_ADMIN_ENABLED:"enabled",
+    SITE_HOST_BINDINGS:JSON.stringify({"creator.test":firstSite,"peer.test":secondSite}),TWITCH_CLIENT_ID:"eventsub-tenant-two-app"});
+  const route=(site,method="GET",body,token=site===firstSite?firstToken:peerToken,origin=site===firstSite?firstOrigin:secondOrigin,extraHeaders={})=>
+    router(new Request(origin+"/api/integrations/twitch/eventsub",{method,headers:{Cookie:"sanci9517_session="+token,Origin:origin,
+      "Content-Type":"application/json","X-Site-ID":site===firstSite?secondSite:firstSite,...extraHeaders},
+      ...(method==="GET"?{}:{body:JSON.stringify(body)})}),env,"twitch","eventsub",site);
+  const firstSub=providerSubscription({id:"private-first-id"});
+  let peerSub=providerSubscription({id:"private-peer-id",type:"stream.offline",transport:{method:"webhook",callback:peerCallback}});
+  let mode="normal",secondPage=false;
+  const oldFetch=globalThis.fetch;
+  globalThis.fetch=async (target,init={})=>{
+    const url=new URL(String(target));calls.push({url,init});
+    if(url.hostname==="id.twitch.tv")return providerToken();
+    if(init.method==="GET"){
+      if(url.searchParams.has("subscription_id")){
+        return Response.json({data:[url.searchParams.get("subscription_id")===firstSub.id?firstSub:peerSub],pagination:{}});
+      }
+      if(mode==="revoke-page"){
+        mode="normal";db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id=?").run(secondSite);
+        return Response.json({data:[peerSub],pagination:{cursor:"unconsumed-peer-cursor"}});
+      }
+      if(url.searchParams.has("after"))secondPage=true;
+      return Response.json({data:[firstSub,peerSub],pagination:{}});
+    }
+    if(init.method==="DELETE"){
+      assert.equal(url.searchParams.get("id"),peerSub.id);
+      if(mode==="logout-after-write"){db.prepare("DELETE FROM sessions WHERE token_hash=?").run(peerHash);}
+      return new Response(null,{status:204});
+    }
+    throw new Error("unexpected mutation");
+  };
+  t.after(()=>{globalThis.fetch=oldFetch;});
+  const expect=async(response,status,code)=>{const body=await response.json();assert.equal(response.status,status,JSON.stringify(body));if(code)assert.equal(body.error?.code,code);return body;};
+  await expect(await route(secondSite,"GET",undefined,firstToken),401);
+  assert.equal(calls.length,0);
+  const first=await expect(await route(firstSite),200),second=await expect(await route(secondSite),200);
+  assert.deepEqual(first.data.subscriptions.map(item=>item.id),[firstSub.id]);
+  assert.deepEqual(first.data.blockedByOtherCallbackTypes,["stream.offline"]);
+  assert.deepEqual(second.data.subscriptions.map(item=>item.id),[peerSub.id]);
+  assert.deepEqual(second.data.blockedByOtherCallbackTypes,["stream.online"]);
+  assert.doesNotMatch(JSON.stringify(first),/private-peer-id|peer\.test/);
+  assert.doesNotMatch(JSON.stringify(second),/private-first-id|creator\.test/);
+  await expect(await route(firstSite,"DELETE",{id:peerSub.id,confirmed:true,expectedBroadcasterId:"12345"}),404,"TWITCH_EVENTSUB_SUBSCRIPTION_NOT_FOUND");
+  await expect(await route(secondSite,"DELETE",{id:firstSub.id,confirmed:true,expectedBroadcasterId:"12345"}),404,"TWITCH_EVENTSUB_SUBSCRIPTION_NOT_FOUND");
+  await expect(await route(secondSite,"POST",{type:"stream.online",confirmed:true,expectedBroadcasterId:"12345"}),409,"TWITCH_EVENTSUB_CALLBACK_CONFLICT");
+  await expect(await route(secondSite,"POST",{type:"stream.online",confirmed:true}),400,"TWITCH_EVENTSUB_INVALID_REQUEST");
+  await expect(await route(secondSite,"DELETE",{id:peerSub.id,confirmed:true,expectedBroadcasterId:"98765"}),409,"TWITCH_EVENTSUB_CONNECTION_CHANGED");
+  await expect(await route(secondSite,"DELETE",{id:peerSub.id,confirmed:true,expectedBroadcasterId:"12345"},peerToken,secondOrigin,{"Sec-Fetch-Site":"same-site"}),403,"CSRF_ORIGIN_INVALID");
+  assert.equal(calls.filter(call=>call.url.hostname==="api.twitch.tv"&&call.init.method!=="GET").length,0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,0);
+  // A role revocation during page one cannot start an additional app-token
+  // inventory read, nor disclose the already collected subscriptions.
+  mode="revoke-page";
+  const staleList=await expect(await route(secondSite),409,"TWITCH_EVENTSUB_CONNECTION_CHANGED");
+  assert.doesNotMatch(JSON.stringify(staleList),/private-peer-id/);
+  assert.equal(secondPage,false);
+  db.prepare("UPDATE site_memberships SET status='active' WHERE site_id=?").run(secondSite);
+
+  // Reassigning/revoking the callback domain during the requested-intent
+  // audit prevents the real write despite an exact provider ownership GET.
+  const originalBatch=env.DB.batch;
+  env.DB.batch=async statements=>{const result=await originalBatch(statements);db.prepare("UPDATE site_domains SET verified_at=NULL WHERE hostname='peer.test'").run();return result;};
+  await expect(await route(secondSite,"DELETE",{id:peerSub.id,confirmed:true,expectedBroadcasterId:"12345"}),409,"TWITCH_EVENTSUB_CONNECTION_CHANGED");
+  assert.equal(calls.filter(call=>call.init.method==="DELETE").length,0);
+  env.DB.batch=originalBatch;
+  db.prepare("UPDATE site_domains SET verified_at='2026-12-01T00:00:00Z' WHERE hostname='peer.test'").run();
+
+  // Distinct broadcaster/channel now belongs to the peer after relink.
+  db.prepare("UPDATE site_twitch_connections SET id='connection-peer-new',broadcaster_id='98765' WHERE site_id=?").run(secondSite);
+  peerSub={...peerSub,condition:{broadcaster_user_id:"98765"}};
+  await expect(await route(secondSite,"DELETE",{id:peerSub.id,confirmed:true,expectedBroadcasterId:"12345"}),409,"TWITCH_EVENTSUB_CONNECTION_CHANGED");
+  mode="logout-after-write";
+  const unknown=await expect(await route(secondSite,"DELETE",{id:peerSub.id,confirmed:true,expectedBroadcasterId:"98765"}),502,"TWITCH_EVENTSUB_WRITE_UNCERTAIN");
+  assert.doesNotMatch(JSON.stringify(unknown),/private-peer-id/);
+  assert.equal(calls.filter(call=>call.init.method==="DELETE").length,1,"uncertain deletion never retried");
+  await expect(await route(secondSite),401);
+  const stillActive=await expect(await route(firstSite),200);
+  assert.deepEqual(stillActive.data.subscriptions.map(item=>item.id),[firstSub.id]);
+  assert.deepEqual(db.prepare("SELECT entity_id FROM audit_log ORDER BY rowid").all().map(row=>row.entity_id),["site-peer:12345","site-peer:98765"]);
+});
+
+test("native EventSub credential rotation at app-token exchange and during write audit never reaches stale Helix effect",async t=>{
+  const {db,calls,env,route}=await fixture(t);
+  env.TWITCH_CLIENT_ID="eventsub-credential-race-unique";
+  const originalSecret=env.TWITCH_CLIENT_SECRET;
+  const oldFetch=globalThis.fetch;
+  let mode="app-rotate";
+  globalThis.fetch=async (target,init={})=>{
+    const url=new URL(String(target));calls.push({url,init});
+    if(url.hostname==="id.twitch.tv"){
+      if(mode==="app-rotate")env.TWITCH_CLIENT_SECRET="rotated-app-secret";
+      return providerToken();
+    }
+    if(init.method==="GET")return Response.json({data:[],pagination:{}});
+    throw new Error("a stale write must not reach Twitch");
+  };
+  t.after(()=>{globalThis.fetch=oldFetch;});
+  const first=await route("POST",{type:"stream.online",confirmed:true,expectedBroadcasterId:"12345"});
+  assert.equal(first.status,409);
+  assert.equal((await first.json()).error.code,"TWITCH_EVENTSUB_CONNECTION_CHANGED");
+  assert.equal(calls.filter(call=>call.url.hostname==="api.twitch.tv").length,0);
+  env.TWITCH_CLIENT_SECRET=originalSecret;mode="token-race";
+  const originalBatch=env.DB.batch;
+  env.DB.batch=async statements=>{const result=await originalBatch(statements);db.exec("UPDATE site_twitch_connections SET access_token_ciphertext='rotated-cipher'");return result;};
+  const blocked=await route("POST",{type:"stream.online",confirmed:true,expectedBroadcasterId:"12345"});
+  assert.equal(blocked.status,409);
+  assert.equal((await blocked.json()).error.code,"TWITCH_EVENTSUB_CONNECTION_CHANGED");
+  assert.equal(calls.filter(call=>call.url.hostname==="api.twitch.tv"&&call.init.method==="POST").length,0);
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,1);
 });

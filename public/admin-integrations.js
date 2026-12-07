@@ -114,7 +114,8 @@
     return payload && Object.hasOwn(payload, "data") ? payload.data : payload;
   };
 
-  const twitchWriteAccessChanged = cause => ["TWITCH_CONNECTION_CHANGED","TWITCH_EXTRA_CONNECTION_CHANGED","TWITCH_WRITE_RESULT_ACCESS_CHANGED","SITE_ACCESS_DENIED","FORBIDDEN","UNAUTHORIZED","HTTP_401","HTTP_403","TWITCH_REAUTHORIZATION_REQUIRED","TWITCH_EXTRA_SCOPE_REQUIRED","TWITCH_POLL_SCOPE_REQUIRED","TWITCH_PREDICTION_SCOPE_REQUIRED","TWITCH_REDEMPTIONS_SCOPE_REQUIRED","TWITCH_MODERATION_SCOPE_REQUIRED","TWITCH_MODERATION_CONTROLS_SCOPE_REQUIRED","TWITCH_BLOCKED_TERMS_SCOPE_REQUIRED","TWITCH_UNBAN_REQUESTS_SCOPE_REQUIRED","TWITCH_CHANNEL_ROLES_SCOPE_REQUIRED"].includes(cause?.message);
+  const verifiedNativeSource = source => typeof source?.id==="string"&&/^\d{1,32}$/u.test(source.id)?source.id:null;
+  const twitchWriteAccessChanged = cause => ["TWITCH_CONNECTION_CHANGED","TWITCH_EXTRA_CONNECTION_CHANGED","TWITCH_WRITE_RESULT_ACCESS_CHANGED","SITE_ACCESS_DENIED","FORBIDDEN","UNAUTHORIZED","HTTP_401","HTTP_403","TWITCH_REAUTHORIZATION_REQUIRED","TWITCH_EXTRA_SCOPE_REQUIRED","TWITCH_POLL_SCOPE_REQUIRED","TWITCH_PREDICTION_SCOPE_REQUIRED","TWITCH_REDEMPTIONS_SCOPE_REQUIRED","TWITCH_MODERATION_SCOPE_REQUIRED","TWITCH_MODERATION_CONTROLS_SCOPE_REQUIRED","TWITCH_BLOCKED_TERMS_SCOPE_REQUIRED","TWITCH_UNBAN_REQUESTS_SCOPE_REQUIRED","TWITCH_CHANNEL_ROLES_SCOPE_REQUIRED","TWITCH_CHAT_MESSAGE_SCOPE_REQUIRED","TWITCH_CHAT_PIN_SCOPE_REQUIRED","TWITCH_CHAT_ANNOUNCEMENT_SCOPE_REQUIRED","TWITCH_COMMERCIAL_SCOPE_REQUIRED","TWITCH_ADS_SCOPE_REQUIRED","TWITCH_CLIP_SCOPE_REQUIRED","TWITCH_VOD_CLIP_SCOPE_REQUIRED","TWITCH_BROADCAST_SCOPE_REQUIRED","TWITCH_EVENTSUB_CONNECTION_CHANGED"].includes(cause?.message);
   const twitchWriteAccessMessage = cause => cause?.message === "TWITCH_WRITE_RESULT_ACCESS_CHANGED" ?
     "A művelet eredménye nem igazolható. Ne ismételd meg; ellenőrizd a Twitch állapotát és töltsd újra az oldalt." :
     "A Twitch-hozzáférés vagy a kapcsolt fiók megváltozott; töltsd újra az oldalt.";
@@ -284,8 +285,8 @@
     if (isTwitchAdmin && provider === "twitch" && active) {
       renderTwitchChatters(card, granted.includes("moderator:read:chatters"));
       renderTwitchChatSettings(card, granted.includes("moderator:read:chat_settings") || granted.includes("moderator:manage:chat_settings"), granted.includes("moderator:manage:chat_settings"));
-      renderTwitchChatMessage(card, granted.includes("user:write:chat"), granted.includes("moderator:manage:chat_messages"));
-      renderTwitchChatAnnouncement(card, granted.includes("moderator:manage:announcements"));
+      renderTwitchChatMessage(card, granted.includes("user:write:chat"), granted.includes("moderator:manage:chat_messages"), connection.account);
+      renderTwitchChatAnnouncement(card, granted.includes("moderator:manage:announcements"), connection.account);
       renderTwitchModeration(card, granted.includes("moderation:read") || granted.includes("moderator:manage:banned_users"), granted.includes("moderator:manage:banned_users"), connection.account);
       renderTwitchModerationControls(card, granted, connection.account);
       renderAutoModReview(card, granted.includes("moderator:manage:automod"));
@@ -293,14 +294,14 @@
       renderTwitchUnbanRequests(card, granted.includes("moderator:read:unban_requests") || granted.includes("moderator:manage:unban_requests"), granted.includes("moderator:manage:unban_requests"), connection.account);
       renderTwitchChannelRoles(card, granted.includes("moderation:read") || granted.includes("channel:manage:moderators"), granted.includes("channel:read:vips") || granted.includes("channel:manage:vips"), granted.includes("channel:manage:moderators"), granted.includes("channel:manage:vips"), connection.account);
       renderTwitchSchedule(card, granted.includes("channel:manage:schedule"));
-      renderTwitchBroadcast(card, granted.includes("channel:manage:broadcast"));
-      renderTwitchCommercial(card, granted.includes("channel:edit:commercial"));
-      renderTwitchAds(card, granted.includes("channel:read:ads"), granted.includes("channel:manage:ads"));
+      renderTwitchBroadcast(card, granted.includes("channel:manage:broadcast"), connection.account);
+      renderTwitchCommercial(card, granted.includes("channel:edit:commercial"), connection.account);
+      renderTwitchAds(card, granted.includes("channel:read:ads"), granted.includes("channel:manage:ads"), connection.account);
       renderTwitchPolls(card, granted.includes("channel:read:polls") || granted.includes("channel:manage:polls"), granted.includes("channel:manage:polls"), connection.account);
       renderTwitchPredictions(card, granted.includes("channel:read:predictions") || granted.includes("channel:manage:predictions"), granted.includes("channel:manage:predictions"), connection.account);
       renderTwitchChannelPoints(card, granted.includes("channel:read:redemptions") || granted.includes("channel:manage:redemptions"), granted.includes("channel:manage:redemptions"), connection.account);
-      renderTwitchInsights(card, granted.includes("clips:edit"), granted.includes("channel:manage:clips"));
-      renderTwitchEventSub(card);
+      renderTwitchInsights(card, granted.includes("clips:edit"), granted.includes("channel:manage:clips"), connection.account);
+      renderTwitchEventSub(card, connection.account);
       renderTwitchExtraTools(card, granted, connection.account);
     }
     if (isTwitchAdmin && provider === "twitch") renderTwitchManagementTabs(card, granted, active, missingTwitchScopes.length);
@@ -1276,7 +1277,8 @@
     }
   }
 
-  function renderTwitchChatMessage(card, canSend, canPin) {
+  function renderTwitchChatMessage(card, canSend, canPin, source) {
+    const sourceId=verifiedNativeSource(source);canSend=canSend&&!!sourceId;canPin=canPin&&!!sourceId;
     const section = element("section", "twitch-chat-message");
     section.setAttribute("aria-labelledby", "twitch-chat-message-title");
     const heading = element("h3", "", "Üzenet küldése a Twitch-chatbe");
@@ -1321,11 +1323,11 @@
       const pin = pinInput.checked;
       if (!canSend || pending || uncertain || !message.trim()) return;
       if (pin && !canPin) return;
-      if (pin && !window.confirm("Elküldöd ezt a nyilvános Twitch-chatüzenetet, és rögzíted 20 percre? A korábbi rögzítést lecserélheti.")) return;
+      if (!window.confirm(pin ? `Elküldöd ezt a nyilvános Twitch-chatüzenetet, és rögzíted 20 percre? A korábbi rögzítést lecserélheti. (Twitch ID: ${sourceId})` : `Elküldöd ezt a nyilvános Twitch-chatüzenetet? (Twitch ID: ${sourceId})`)) return;
       pending = true; send.disabled = true; input.disabled = true; pinInput.disabled = true;
       status.textContent = "Üzenet küldése a Twitchnek…";
       try {
-        const result = await api("/api/integrations/twitch/chat-message", { method: "POST", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ message, ...(pin ? { pin: true } : {}) }) });
+        const result = await api("/api/integrations/twitch/chat-message", { method: "POST", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ message, ...(pin ? { pin: true } : {}), confirmed:true, expectedBroadcasterId:sourceId }) });
         if (result.sent === true) {
           input.value = "";
           pinInput.checked = false;
@@ -1334,7 +1336,8 @@
           status.textContent = "A Twitch nem küldte el az üzenetet; ellenőrizd a chatbeállításokat és a moderációs jelzést.";
         }
       } catch (cause) {
-        if (cause.message === "TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED") {
+        if (twitchWriteAccessChanged(cause)) { uncertain=true;input.value="";pinInput.checked=false;status.textContent=twitchWriteAccessMessage(cause);
+        } else if (cause instanceof TypeError || cause.message === "TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED") {
           uncertain = true;
           status.textContent = "Nem tudjuk, hogy a Twitch megkapta-e az üzenetet. Ne küldd el újra automatikusan; ellenőrizd a chatet, majd töltsd újra az oldalt.";
         } else if (cause.message === "TWITCH_CHAT_MESSAGE_SCOPE_REQUIRED" || cause.message === "TWITCH_CHAT_PIN_SCOPE_REQUIRED" || cause.message === "TWITCH_REAUTHORIZATION_REQUIRED") {
@@ -1355,7 +1358,8 @@
     });
   }
 
-  function renderTwitchChatAnnouncement(card, canAnnounce) {
+  function renderTwitchChatAnnouncement(card, canAnnounce, source) {
+    const sourceId=verifiedNativeSource(source);canAnnounce=canAnnounce&&!!sourceId;
     const section = element("section", "twitch-chat-announcement");
     section.setAttribute("aria-labelledby", "twitch-chat-announcement-title");
     const heading = element("h3", "", "Kiemelt bejelentés küldése");
@@ -1402,7 +1406,7 @@
       try {
         const result = await api("/api/integrations/twitch/chat-announcement", {
           method: "POST", headers: { Origin: location.origin, "Content-Type": "application/json" },
-          body: JSON.stringify({ message: message.value, color: color.value })
+          body: JSON.stringify({ message: message.value, color: color.value, confirmed:true, expectedBroadcasterId:sourceId })
         });
         if (result.sent === true) {
           message.value = "";
@@ -1411,7 +1415,8 @@
           status.textContent = "A Twitch nem erősítette meg a bejelentést. Ellenőrizd a chatet, mielőtt újra próbálkozol.";
         }
       } catch (cause) {
-        if (cause.message === "TWITCH_CHAT_ANNOUNCEMENT_RESULT_UNCONFIRMED") {
+        if (twitchWriteAccessChanged(cause)) { uncertain=true;message.value="";status.textContent=twitchWriteAccessMessage(cause);
+        } else if (cause instanceof TypeError || cause.message === "TWITCH_CHAT_ANNOUNCEMENT_RESULT_UNCONFIRMED") {
           uncertain = true;
           status.textContent = "Nem tudjuk, hogy a Twitch megkapta-e a bejelentést. Ne küldd el újra automatikusan; ellenőrizd a chatet, majd töltsd újra az oldalt.";
         } else if (cause.message === "TWITCH_CHAT_ANNOUNCEMENT_SCOPE_REQUIRED" || cause.message === "TWITCH_REAUTHORIZATION_REQUIRED") {
@@ -2731,7 +2736,8 @@
     void refreshSchedule();
   }
 
-  function renderTwitchBroadcast(card, canManageBroadcast) {
+  function renderTwitchBroadcast(card, canManageBroadcast, source) {
+    const sourceId=verifiedNativeSource(source);canManageBroadcast=canManageBroadcast&&!!sourceId;
     const section = element("section", "twitch-broadcast");
     section.setAttribute("aria-labelledby", "twitch-broadcast-title");
     const heading = element("h3", "", "Élő adás beállításai");
@@ -2886,13 +2892,13 @@
       } finally { saveTags.disabled = false; }
     });
     createMarker.addEventListener("click", async () => {
-      if (createMarker.disabled || markerResultUnknown) return;
+      if (createMarker.disabled || markerResultUnknown || !window.confirm(`Létrehozod a streamjelölőt a Twitch-adásban? (Twitch ID: ${sourceId})`)) return;
       createMarker.disabled = true;
       try {
         const result = await api("/api/integrations/twitch/markers", {
           method: "POST",
           headers: { "Origin": location.origin, "Content-Type": "application/json" },
-          body: JSON.stringify(markerDescription.value ? { description: markerDescription.value } : {})
+          body: JSON.stringify({...(markerDescription.value ? { description: markerDescription.value } : {}), confirmed:true, expectedBroadcasterId:sourceId})
         });
         const seconds = Number(result?.marker?.positionSeconds);
         if (!Number.isSafeInteger(seconds) || seconds < 0) throw new Error("TWITCH_MARKER_RESULT_UNCONFIRMED");
@@ -2900,7 +2906,8 @@
         statusText.textContent = `A Twitch streamjelölő létrejött az adás ${time} időpontjánál.`;
         markerDescription.value = "";
       } catch (cause) {
-        if (cause?.message === "TWITCH_MARKER_RESULT_UNCONFIRMED") {
+        if (twitchWriteAccessChanged(cause)) { markerResultUnknown=true;markerDescription.value="";markerDescription.disabled=true;statusText.textContent=twitchWriteAccessMessage(cause);
+        } else if (cause instanceof TypeError || cause?.message === "TWITCH_MARKER_RESULT_UNCONFIRMED") {
           markerResultUnknown = true;
           createMarker.disabled = true;
           statusText.textContent = "A Twitch-jelölő létrehozásának eredménye nem igazolható. Ne ismételd meg: előbb ellenőrizd az adás VOD-jában, hogy létrejött-e.";
@@ -2921,7 +2928,8 @@
     void loadBroadcast();
   }
 
-  function renderTwitchCommercial(card, canStartCommercial) {
+  function renderTwitchCommercial(card, canStartCommercial, source) {
+    const sourceId=verifiedNativeSource(source);canStartCommercial=canStartCommercial&&!!sourceId;
     const section = element("section", "twitch-commercial");
     section.setAttribute("aria-labelledby", "twitch-commercial-title");
     const heading = element("h3", "", "Twitch-hirdetés indítása");
@@ -2967,7 +2975,7 @@
         const result = await api("/api/integrations/twitch/commercial", {
           method: "POST",
           headers: { "Origin": location.origin, "Content-Type": "application/json" },
-          body: JSON.stringify({ length: requestedLength, confirmed: true })
+          body: JSON.stringify({ length: requestedLength, confirmed: true, expectedBroadcasterId:sourceId })
         });
         const commercial = result?.commercial;
         if (!commercial || ![30, 60, 90, 120, 150, 180].includes(Number(commercial.length)) || !Number.isSafeInteger(Number(commercial.retryAfter)) || Number(commercial.retryAfter) < 0) throw new Error("TWITCH_COMMERCIAL_RESULT_UNCONFIRMED");
@@ -2975,7 +2983,8 @@
         status.textContent = `A Twitch elfogadta a ${commercial.length} másodperces hirdetésindítási kérést. Nem feltétlenül minden néző kap hirdetést. Következő indítás legkorábban ${commercial.retryAfter} másodperc múlva.${providerMessage}`;
         confirmation.checked = false;
       } catch (cause) {
-        if (cause?.message === "TWITCH_COMMERCIAL_RESULT_UNCONFIRMED") {
+        if (twitchWriteAccessChanged(cause)) { resultUnknown=true;length.disabled=true;confirmation.disabled=true;confirmation.checked=false;status.textContent=twitchWriteAccessMessage(cause);
+        } else if (cause instanceof TypeError || cause?.message === "TWITCH_COMMERCIAL_RESULT_UNCONFIRMED") {
           resultUnknown = true;
           length.disabled = true;
           confirmation.disabled = true;
@@ -2996,7 +3005,8 @@
     card.append(section);
   }
 
-  function renderTwitchAds(card, canReadAds, canSnoozeAds) {
+  function renderTwitchAds(card, canReadAds, canSnoozeAds, source) {
+    const sourceId=verifiedNativeSource(source);canSnoozeAds=canSnoozeAds&&!!sourceId;
     const section = element("section", "twitch-ads");
     section.setAttribute("aria-labelledby", "twitch-ads-title");
     const heading = element("h3", "", "Reklámütemezés és halasztás");
@@ -3026,9 +3036,9 @@
       snoozeForm.append(element("p", "card-help", "A halasztáshoz külön channel:manage:ads engedély szükséges."), reconnect);
     }
     section.append(snoozeForm);
-    let schedule = null, pending = false, resultUnknown = false;
+    let schedule = null, pending = false, resultUnknown = false, sourceChanged = false;
     const fmt = seconds => Number(seconds) > 0 ? new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(Number(seconds) * 1000)) : "Nincs ütemezve";
-    const sync = () => { snooze.disabled = !canSnoozeAds || !schedule || pending || resultUnknown || !confirm.checked || schedule.snoozeCount < 1 || schedule.nextAdAt < 1; reload.disabled = pending; };
+    const sync = () => { snooze.disabled = !canSnoozeAds || !schedule || pending || sourceChanged || resultUnknown || !confirm.checked || schedule.snoozeCount < 1 || schedule.nextAdAt < 1; reload.disabled = pending || sourceChanged; };
     const render = value => {
       schedule = value;
       facts.replaceChildren();
@@ -3044,7 +3054,7 @@
       sync();
     };
     const load = async () => {
-      if (!canReadAds || pending) return;
+      if (!canReadAds || pending || sourceChanged) return;
       pending = true; sync(); status.textContent = "A Twitch reklámütemezése frissül…";
       try {
         const result = await api("/api/integrations/twitch/ads");
@@ -3054,6 +3064,8 @@
         if (verifiedSnooze) resultUnknown = false;
         render(next);
       } catch (cause) {
+        if(twitchWriteAccessChanged(cause)){sourceChanged=true;schedule=null;facts.replaceChildren();confirm.checked=false;status.textContent=twitchWriteAccessMessage(cause);return;}
+        schedule=null;facts.replaceChildren();confirm.checked=false;
         status.textContent = cause?.message === "TWITCH_REAUTHORIZATION_REQUIRED" || cause?.message === "TWITCH_ADS_SCOPE_REQUIRED"
           ? "A Twitch channel:read:ads engedélyét újraengedélyezéskor jóvá kell hagynod."
           : "A Twitch reklámütemezése most nem kérdezhető le. Próbáld meg később.";
@@ -3066,13 +3078,14 @@
       const previous = schedule;
       pending = true; sync(); status.textContent = "A Twitch a reklám halasztását dolgozza fel…";
       try {
-        const result = await api("/api/integrations/twitch/ads", { method: "POST", headers: { "Origin": location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ confirmed: true }) });
+        const result = await api("/api/integrations/twitch/ads", { method: "POST", headers: { "Origin": location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ confirmed: true, expectedBroadcasterId:sourceId }) });
         const next = result?.snooze;
         if (!next || !Number.isSafeInteger(Number(next.snoozeCount)) || !Number.isSafeInteger(Number(next.nextAdAt))) throw new Error("TWITCH_AD_SNOOZE_RESULT_UNCONFIRMED");
         resultUnknown = false; render({ ...previous, snoozeCount: Number(next.snoozeCount), snoozeRefreshAt: Number(next.snoozeRefreshAt), nextAdAt: Number(next.nextAdAt) });
         confirm.checked = false; sync(); status.textContent = "A Twitch visszaigazolta a következő reklám halasztását.";
       } catch (cause) {
-        if (cause?.message === "TWITCH_AD_SNOOZE_RESULT_UNCONFIRMED") { resultUnknown = true; confirm.checked = false; }
+        if(twitchWriteAccessChanged(cause)){sourceChanged=true;schedule=null;facts.replaceChildren();confirm.checked=false;status.textContent=twitchWriteAccessMessage(cause);return;}
+        if (cause instanceof TypeError || cause?.message === "TWITCH_AD_SNOOZE_RESULT_UNCONFIRMED") { resultUnknown = true; confirm.checked = false; }
         status.textContent = resultUnknown ? "A halasztás válasza bizonytalan. Ne küldd el újra; frissítsd az ütemezést és ellenőrizd a Twitch kezelőfelületét." : cause?.message === "TWITCH_ADS_RATE_LIMITED" ? "Nincs most elérhető halasztás, vagy egy reklámművelet még feldolgozás alatt van." : cause?.message === "TWITCH_ADS_NOT_AVAILABLE" ? "A csatorna nem élő, vagy nincs halasztható reklám." : cause?.message === "TWITCH_ADS_SCOPE_REQUIRED" ? "A Twitch channel:manage:ads engedélyét újraengedélyezéskor jóvá kell hagynod." : "A Twitch nem fogadta el a halasztást. Ellenőrizd az élő adást és a rendelkezésre álló halasztásokat.";
       } finally { pending = false; sync(); }
     });
@@ -3080,7 +3093,8 @@
     void load();
   }
 
-  function renderTwitchEventSub(card) {
+  function renderTwitchEventSub(card, source) {
+    const sourceId=verifiedNativeSource(source);
     const section = element("section", "twitch-eventsub");
     section.setAttribute("aria-labelledby", "twitch-eventsub-title");
     const heading = element("h3", "", "EventSub-események és webhookok"); heading.id = "twitch-eventsub-title";
@@ -3108,6 +3122,8 @@
       try {
         const result = await api("/api/integrations/twitch/eventsub");
         const rows = result?.subscriptions;
+        const blockedTypes=result?.blockedByOtherCallbackTypes;
+        if (!Array.isArray(blockedTypes)||blockedTypes.length>3||new Set(blockedTypes).size!==blockedTypes.length||blockedTypes.some(type=>!["stream.online","stream.offline","channel.update"].includes(type)))throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
         if (!Array.isArray(rows) || rows.length > 2_000 || Number(result.total) !== rows.length ||
             !Number.isSafeInteger(Number(result.totalCost)) || Number(result.totalCost) < 0 || typeof result.truncated !== "boolean" ||
             result.transportScope !== "app_webhook_conduit") throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
@@ -3116,7 +3132,7 @@
           if (!item || typeof item !== "object" || typeof item.id !== "string" || !/^[A-Za-z0-9-]{1,80}$/u.test(item.id) ||
               !allowedStatus.has(item.status) || typeof item.type !== "string" || !/^[a-z][a-z0-9_.]{0,100}$/u.test(item.type) ||
               typeof item.version !== "string" || !/^\d{1,4}$/u.test(item.version) || !["webhook", "websocket", "conduit"].includes(item.transportMethod) ||
-              typeof item.managedByThisSite !== "boolean" || !Number.isSafeInteger(Number(item.cost)) || Number(item.cost) < 0 || typeof item.createdAt !== "string" || !Number.isFinite(Date.parse(item.createdAt))) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
+              item.managedByThisSite !== true || !Number.isSafeInteger(Number(item.cost)) || Number(item.cost) < 0 || typeof item.createdAt !== "string" || !Number.isFinite(Date.parse(item.createdAt))) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
         }
         list.replaceChildren();
         controls.replaceChildren();
@@ -3127,9 +3143,9 @@
           const candidates = rows.filter(item => item.type === type && item.version === (type==="channel.update"?"2":"1") && item.transportMethod === "webhook" && ["enabled","webhook_callback_verification_pending"].includes(item.status));
           const existing = candidates.find(item => item.managedByThisSite === true);
           const exists = Boolean(existing);
-          const ownedElsewhere = !exists && candidates.some(item => !item.managedByThisSite);
+          const ownedElsewhere = !exists && blockedTypes.includes(type);
           const action = element("button", "action", exists ? `${type} webhook leállítása` : ownedElsewhere ? `${type} másik végponthoz tartozik` : `${type} webhook bekapcsolása`); action.type = "button";
-          action.disabled = !webhookConfigured || ownedElsewhere || incomplete || writeFence;
+          action.disabled = !sourceId || !webhookConfigured || ownedElsewhere || incomplete || writeFence;
           action.dataset.foreignCallback = ownedElsewhere ? "true" : "false";
           action.setAttribute("aria-label", `${type} webhook ${exists ? "leállítása" : ownedElsewhere ? "másik végponthoz tartozik" : "bekapcsolása"}`);
           action.addEventListener("click", async () => {
@@ -3142,16 +3158,17 @@
             if (!window.confirm(prompt)) return;
             loading = true; controls.querySelectorAll("button").forEach(button => { button.disabled = true; }); status.textContent = `${type} EventSub-művelet folyamatban…`;
             try {
-              if (exists) await api("/api/integrations/twitch/eventsub", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: managedExisting.id, confirmed: true }) });
-              else await api("/api/integrations/twitch/eventsub", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, confirmed: true }) });
+              if (exists) await api("/api/integrations/twitch/eventsub", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id: managedExisting.id, confirmed: true, expectedBroadcasterId:sourceId }) });
+              else await api("/api/integrations/twitch/eventsub", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, confirmed: true, expectedBroadcasterId:sourceId }) });
               status.textContent = `${type}: a Twitch feldolgozta a webhook-előfizetési kérelmet.`;
               lastRequestedAt = 0; loading = false; updateReloadButton(); await load();
             } catch (cause) {
-              if(["TWITCH_EVENTSUB_WRITE_UNCERTAIN","TWITCH_EVENTSUB_ALREADY_EXISTS","TWITCH_EVENTSUB_CONNECTION_CHANGED"].includes(cause?.message)){
+              if(twitchWriteAccessChanged(cause)){writeFence=true;list.replaceChildren();events.replaceChildren();status.textContent=twitchWriteAccessMessage(cause);
+              }else if(cause instanceof TypeError||["TWITCH_EVENTSUB_WRITE_UNCERTAIN","TWITCH_EVENTSUB_ALREADY_EXISTS","TWITCH_EVENTSUB_CONNECTION_CHANGED"].includes(cause?.message)){
                 writeFence=true;
                 status.textContent=cause.message==="TWITCH_EVENTSUB_WRITE_UNCERTAIN"?"A Twitch webhook-művelet eredménye bizonytalan. Ne ismételd meg: ellenőrizd a Twitch előfizetést és frissítsd az állapotot. Új művelethez töltsd újra az oldalt.":cause.message==="TWITCH_EVENTSUB_ALREADY_EXISTS"?"Az előfizetés már létezik. Ellenőrizd a Twitch állapotát és töltsd újra az oldalt.":"A kapcsolt Twitch-fiók megváltozott. Töltsd újra az oldalt.";
               }else status.textContent = cause?.message === "TWITCH_EVENTSUB_NOT_CONFIGURED" ? "A webhook titkos kulcsa nincs beállítva a szerveren; előfizetés nem jött létre." : cause?.message === "TWITCH_EVENTSUB_CALLBACK_CONFLICT" ? "Ehhez az eseménytípushoz már más webhook-végpont tartozik. Előbb ellenőrizd azt a Twitch alkalmazás kezelőfelületén." : "A Twitch nem fogadta el a webhook-műveletet. Ellenőrizd az előfizetés állapotát, majd próbáld újra.";
-            } finally { loading = false; controls.querySelectorAll("button").forEach(button => { button.disabled = !webhookConfigured || incomplete || writeFence || button.dataset.foreignCallback === "true"; }); updateReloadButton(); }
+            } finally { loading = false; controls.querySelectorAll("button").forEach(button => { button.disabled = !sourceId || !webhookConfigured || incomplete || writeFence || button.dataset.foreignCallback === "true"; }); updateReloadButton(); }
           });
           controls.append(action);
         }
@@ -3170,13 +3187,14 @@
           entry.append(element("strong", "", item.type), element("span", "", `${typeof detail.title === "string" ? detail.title : typeof detail.category_name === "string" ? detail.category_name : "Csatornaesemény"} · ${new Intl.DateTimeFormat("hu-HU", { dateStyle: "medium", timeStyle: "short" }).format(new Date(item.receivedAt))}`));
           events.append(entry);
         }
-        status.textContent = result.truncated ? `Az első ${result.total} előfizetés látható; a Twitch oldaljelzője miatt a lista részleges.` : rows.length ? `${rows.length} előfizetés (${rows.filter(item => item.status === "enabled").length} aktív).` : "A Twitch alkalmazáshoz nem található EventSub-előfizetés ehhez a csatornához.";
+        status.textContent = result.truncated ? `Az első ${result.total} előfizetés látható; a Twitch oldaljelzője miatt a lista részleges.` : rows.length ? `Ezen a webhelyen ${rows.length} előfizetés (${rows.filter(item => item.status === "enabled").length} aktív).` : "Ezen a webhelyen nem található saját EventSub-előfizetés ehhez a csatornához.";
         if(writeFence)status.textContent+=" Korábbi bizonytalan vagy elavult művelet miatt a módosítás tiltva; ellenőrizd a Twitch felületét, majd töltsd újra az oldalt.";
         if (result.truncated) status.textContent+=" A módosítás részleges listából nem engedélyezett.";
         if (!result.webhookConfigured) status.textContent += " A webhooktitok még nincs beállítva, ezért az előfizetésgombok tiltva vannak.";
         if (!eventRows.length) events.append(element("p", "card-help", "Még nincs rögzített csatornaesemény."));
       } catch (cause) {
-        incomplete=true;
+        incomplete=true;list.replaceChildren();events.replaceChildren();
+        if(twitchWriteAccessChanged(cause))writeFence=true;
         controls.querySelectorAll("button").forEach(button=>button.disabled=true);
         const message = cause?.message;
         status.textContent = message === "UNAUTHORIZED" ? "A munkamenet lejárt. Jelentkezz be újra." : message === "TWITCH_EVENTSUB_AUTHORIZATION_FAILED" ? "A Twitch alkalmazáshitelesítése nem sikerült. Ellenőrizd a Twitch API-kapcsolatot." : message === "TWITCH_EVENTSUB_RATE_LIMITED" ? "A Twitch API ideiglenes kéréskorlátot jelzett; próbáld meg később." : "Az EventSub állapota most nem kérdezhető le. Próbáld meg később.";
@@ -3835,7 +3853,8 @@
     if (canReadRedemptions) loadRewards();
   }
 
-  function renderTwitchInsights(card, canCreateClips, canCreateVodClips) {
+  function renderTwitchInsights(card, canCreateClips, canCreateVodClips, source) {
+    const sourceId=verifiedNativeSource(source);canCreateClips=canCreateClips&&!!sourceId;canCreateVodClips=canCreateVodClips&&!!sourceId;
     const section = element("section", "twitch-insights");
     section.setAttribute("aria-labelledby", "twitch-insights-title");
     const title = element("h3", "", "Twitch-csatorna statisztikái, VOD-ok és klipek");
@@ -4189,7 +4208,7 @@
         return;
       }
       clipResult.textContent = "A Twitch klipkérés feldolgozás alatt…";
-      const payload = { duration, ...(titleValue ? { title: titleValue } : {}) };
+      const payload = { duration, ...(titleValue ? { title: titleValue } : {}), confirmed:true, expectedBroadcasterId:sourceId };
       try {
         const result = await api("/api/integrations/twitch/clips", {
           method: "POST",
@@ -4211,7 +4230,8 @@
         appendClipVerification(clipResult,clip);
         clipTitle.value = "";
       } catch (cause) {
-        if (cause?.message === "TWITCH_CLIP_RESULT_UNCONFIRMED") {
+        if(twitchWriteAccessChanged(cause)){clipResultUnknown=true;clipTitle.value="";clipResult.textContent=twitchWriteAccessMessage(cause);
+        } else if (cause instanceof TypeError || cause?.message === "TWITCH_CLIP_RESULT_UNCONFIRMED") {
           clipResultUnknown = true;
           createClip.disabled = true;
           clipResult.textContent = "A Twitch klipkérésének eredménye nem igazolható. Ne ismételd meg: előbb ellenőrizd a Twitch klipjeit; a klipkérés nem idempotens.";
@@ -4274,7 +4294,7 @@
       createVodClip.disabled = true;vodClipBusy=true;
       vodClipResult.textContent = "A Twitch VOD-klipkérés feldolgozás alatt…";
       try {
-        const result = await api("/api/integrations/twitch/vod-clips", { method: "POST", headers: { "Origin": location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ vodId: videoId, title: titleValue, duration, vodOffset: offset }) });
+        const result = await api("/api/integrations/twitch/vod-clips", { method: "POST", headers: { "Origin": location.origin, "Content-Type": "application/json" }, body: JSON.stringify({ vodId: videoId, title: titleValue, duration, vodOffset: offset, confirmed:true, expectedBroadcasterId:sourceId }) });
         const clip = result?.clip;
         const editUrlOkay = typeof clip?.editUrl === "string" && /^https:\/\/www\.twitch\.tv\/[A-Za-z0-9_]{1,25}\/clip\/[A-Za-z0-9_-]{1,120}$/u.test(clip.editUrl);
         if (!/^[A-Za-z0-9_-]{1,120}$/.test(String(clip?.id || "")) || !/^https:\/\/www\.twitch\.tv\/[A-Za-z0-9_]{1,25}\/clip\/[A-Za-z0-9_-]{1,120}$/u.test(String(clip?.url || "")) || clip?.vodId !== videoId || clip?.duration !== duration || clip?.vodOffset !== offset) throw new Error("TWITCH_VOD_CLIP_RESULT_UNCONFIRMED");
@@ -4284,7 +4304,8 @@
         appendClipVerification(vodClipResult,clip);
         vodClipTitle.value = "";
       } catch (cause) {
-        if (cause?.message === "TWITCH_VOD_CLIP_RESULT_UNCONFIRMED") {
+        if(twitchWriteAccessChanged(cause)){vodClipResultUnknown=true;vodClipTitle.value="";vodSelector.replaceChildren();vodClipResult.textContent=twitchWriteAccessMessage(cause);
+        } else if (cause instanceof TypeError || cause?.message === "TWITCH_VOD_CLIP_RESULT_UNCONFIRMED") {
           vodClipResultUnknown = true; createVodClip.disabled = true;
           vodClipResult.textContent = "A VOD-klipkérés eredménye nem igazolható. Ne ismételd meg: előbb ellenőrizd a Twitch klipjeit.";
         } else if (cause?.message === "TWITCH_VOD_CLIP_SCOPE_REQUIRED") vodClipResult.textContent = "A kapcsolt fiók nem adott channel:manage:clips jogosultságot. Engedélyezd újra a Twitch-kapcsolatot.";

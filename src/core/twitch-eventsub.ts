@@ -60,10 +60,18 @@ function validCursor(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value.length <= MAX_CURSOR && !/[\u0000-\u001f\u007f]/u.test(value);
 }
 
+// Cache/flight identity includes the secret generation. A new app secret
+// must never borrow a cached token or pending exchange from the old secret.
+async function appCredentialKey(clientId:string,clientSecret:string):Promise<string>{
+  const bytes=new TextEncoder().encode(JSON.stringify([clientId,clientSecret]));
+  const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+  return Array.from(digest,byte=>byte.toString(16).padStart(2,"0")).join("");
+}
 async function appToken(clientId: string, clientSecret: string): Promise<string> {
-  const cached = tokens.get(clientId);
+  const key=await appCredentialKey(clientId,clientSecret);
+  const cached = tokens.get(key);
   if (cached && cached.expiresAt > Date.now()) return cached.value;
-  const pending = tokenFlights.get(clientId);
+  const pending = tokenFlights.get(key);
   if (pending) return pending;
   const flight = (async () => {
     let response: Response;
@@ -87,12 +95,12 @@ async function appToken(clientId: string, clientSecret: string): Promise<string>
         typeof row.expires_in !== "number" || !Number.isSafeInteger(row.expires_in) || row.expires_in < 1 ||
         typeof row.token_type !== "string" || row.token_type.toLowerCase() !== "bearer") throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
     const expiresAt = Date.now() + Math.max(0, Math.min(3_600_000, row.expires_in * 1000 - 60_000));
-    tokens.set(clientId, { value: row.access_token, expiresAt });
+    tokens.set(key, { value: row.access_token, expiresAt });
     return row.access_token;
   })();
-  tokenFlights.set(clientId, flight);
+  tokenFlights.set(key, flight);
   try { return await flight; }
-  finally { if (tokenFlights.get(clientId) === flight) tokenFlights.delete(clientId); }
+  finally { if (tokenFlights.get(key) === flight) tokenFlights.delete(key); }
 }
 
 export function normalizeTwitchEventSubCallbackUrl(value: string): string | null {
@@ -171,8 +179,9 @@ function normalizeSubscription(value: unknown, broadcasterId: string, callbackUr
   };
 }
 
-function invalidateAppToken(clientId: string, value: string): void {
-  if (tokens.get(clientId)?.value === value) tokens.delete(clientId);
+async function invalidateAppToken(clientId:string,clientSecret:string,value:string):Promise<void>{
+  const key=await appCredentialKey(clientId,clientSecret);
+  if(tokens.get(key)?.value===value)tokens.delete(key);
 }
 
 type EventSubCredentials = Pick<Env, "TWITCH_CLIENT_ID" | "TWITCH_CLIENT_SECRET">;
@@ -185,15 +194,19 @@ function eventSubCredentials(input: EventSubCredentials): {clientId: string; cli
 /** A bounded read-only GET may renew the cached app token once after a 401.
  * Mutations never use this retry path. */
 async function readSubscriptionPage(clientId: string, clientSecret: string, url: URL,
-  renewalBudget = {remaining:1}): Promise<{data:unknown[]; cursor:unknown}> {
+  renewalBudget = {remaining:1},beforeRead?:OwnershipFence): Promise<{data:unknown[]; cursor:unknown}> {
   let response:Response;
   for(;;) {
+    await beforeRead?.();
     const token = await appToken(clientId, clientSecret);
+    // The app exchange itself may have crossed a session/site/credential
+    // change. Re-fence the actual Helix call, outside the transport catch.
+    await beforeRead?.();
     try {
       response = await fetch(url, { method: "GET", redirect: "manual", headers: { "Client-Id": clientId, Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(4_000) });
     } catch { throw new Error("TWITCH_EVENTSUB_UNAVAILABLE"); }
     if(response.status !== 401) break;
-    invalidateAppToken(clientId, token);
+    await invalidateAppToken(clientId,clientSecret,token);
     if(renewalBudget.remaining <= 0) throw new Error("TWITCH_EVENTSUB_AUTHORIZATION_FAILED");
     renewalBudget.remaining--;
   }
@@ -215,7 +228,7 @@ async function readSubscriptionPage(clientId: string, clientSecret: string, url:
  * App tokens list webhook/conduit subscriptions; callbacks, session IDs and conditions
  * are intentionally never returned to the tenant-facing Admin UI.
  */
-export async function readTwitchEventSubSubscriptions(input: Pick<Env, "TWITCH_CLIENT_ID" | "TWITCH_CLIENT_SECRET"> & { broadcasterId: string; callbackUrl: string }): Promise<TwitchEventSubResult> {
+export async function readTwitchEventSubSubscriptions(input: Pick<Env, "TWITCH_CLIENT_ID" | "TWITCH_CLIENT_SECRET"> & { broadcasterId: string; callbackUrl: string; beforeRead?:OwnershipFence }): Promise<TwitchEventSubResult> {
   const {clientId, clientSecret} = eventSubCredentials(input);
   const callbackUrl = normalizeTwitchEventSubCallbackUrl(input.callbackUrl);
   if (!USER_ID.test(input.broadcasterId) || !callbackUrl) throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST");
@@ -228,7 +241,7 @@ export async function readTwitchEventSubSubscriptions(input: Pick<Env, "TWITCH_C
     const url = new URL(SUBSCRIPTIONS_URL);
     url.searchParams.set("user_id", input.broadcasterId);
     if (cursor) url.searchParams.set("after", cursor);
-    const {data,cursor:next} = await readSubscriptionPage(clientId, clientSecret, url, renewalBudget);
+    const {data,cursor:next} = await readSubscriptionPage(clientId, clientSecret, url, renewalBudget,input.beforeRead);
     for (const item of data) {
       if (!isBroadcasterOwned(item, input.broadcasterId)) continue;
       const normalized = normalizeSubscription(item, input.broadcasterId, callbackUrl);
@@ -253,12 +266,13 @@ type OwnershipFence = () => Promise<void>;
 
 /** Explicit provider receipt only; no automatic retry on an uncertain POST. */
 export async function createTwitchEventSubSubscription(input: EventSubCredentials & {
-  broadcasterId: string; type: typeof TWITCH_EVENTSUB_TYPES[number]; callback: string; secret: string; beforeWrite?: OwnershipFence;
+  broadcasterId: string; type: typeof TWITCH_EVENTSUB_TYPES[number]; callback: string; secret: string; beforeRead?: OwnershipFence; beforeWrite?: OwnershipFence;
 }): Promise<TwitchEventSubSubscription> {
   const {clientId, clientSecret} = eventSubCredentials(input);
   const callback = normalizeTwitchEventSubCallbackUrl(input.callback);
   if (!USER_ID.test(input.broadcasterId) || !normalizeTwitchEventSubType(input.type) || !callback ||
       !/^[\x21-\x7e]{10,100}$/u.test(input.secret)) throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST");
+  await input.beforeRead?.();
   const accessToken = await appToken(clientId, clientSecret);
   await input.beforeWrite?.();
   let response: Response;
@@ -270,7 +284,7 @@ export async function createTwitchEventSubSubscription(input: EventSubCredential
     });
   } catch { throw new Error("TWITCH_EVENTSUB_WRITE_UNCERTAIN"); }
   if (response.status === 429) throw new Error("TWITCH_EVENTSUB_RATE_LIMITED");
-  if (response.status === 401) { invalidateAppToken(clientId, accessToken); throw new Error("TWITCH_EVENTSUB_AUTHORIZATION_FAILED"); }
+  if (response.status === 401) { await invalidateAppToken(clientId,clientSecret,accessToken); throw new Error("TWITCH_EVENTSUB_AUTHORIZATION_FAILED"); }
   if (response.status === 403) throw new Error("TWITCH_EVENTSUB_FORBIDDEN");
   if (response.status === 409) throw new Error("TWITCH_EVENTSUB_ALREADY_EXISTS");
   if (response.status === 400 || response.status === 410) throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST");
@@ -288,14 +302,14 @@ export async function createTwitchEventSubSubscription(input: EventSubCredential
 /** Resolve deletion with the documented exact subscription_id GET filter.
  * Never delete merely because a broad app-token list contains the same ID. */
 export async function readOwnedTwitchEventSubSubscription(input: EventSubCredentials & {
-  broadcasterId: string; subscriptionId: string; callbackUrl: string;
+  broadcasterId: string; subscriptionId: string; callbackUrl: string; beforeRead?:OwnershipFence;
 }): Promise<TwitchEventSubSubscription> {
   const {clientId, clientSecret} = eventSubCredentials(input);
   const callbackUrl = normalizeTwitchEventSubCallbackUrl(input.callbackUrl);
   if (!USER_ID.test(input.broadcasterId) || !SUBSCRIPTION_ID.test(input.subscriptionId) || !callbackUrl) throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST");
   const url = new URL(SUBSCRIPTIONS_URL);
   url.searchParams.set("subscription_id", input.subscriptionId);
-  const {data,cursor} = await readSubscriptionPage(clientId, clientSecret, url);
+  const {data,cursor} = await readSubscriptionPage(clientId, clientSecret, url,undefined,input.beforeRead);
   if (data.length > 1 || (cursor !== undefined && cursor !== null && cursor !== "")) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
   const target = normalizeSubscription(data[0], input.broadcasterId, callbackUrl);
   // Missing, unrelated callback, foreign channel and non-managed subscription
@@ -305,10 +319,11 @@ export async function readOwnedTwitchEventSubSubscription(input: EventSubCredent
 }
 
 export async function deleteTwitchEventSubSubscription(input: EventSubCredentials & {
-  broadcasterId: string; subscriptionId: string; callbackUrl: string; beforeWrite?: OwnershipFence;
+  broadcasterId: string; subscriptionId: string; callbackUrl: string; beforeRead?:OwnershipFence; beforeWrite?: OwnershipFence;
 }): Promise<void> {
   const target = await readOwnedTwitchEventSubSubscription(input);
   const {clientId, clientSecret} = eventSubCredentials(input);
+  await input.beforeRead?.();
   const accessToken = await appToken(clientId, clientSecret);
   await input.beforeWrite?.();
   const url = new URL(SUBSCRIPTIONS_URL); url.searchParams.set("id", target.id);
@@ -316,7 +331,7 @@ export async function deleteTwitchEventSubSubscription(input: EventSubCredential
   try { response = await fetch(url, { method: "DELETE", redirect: "manual", headers: { "Client-Id": clientId, Authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(4_000) }); }
   catch { throw new Error("TWITCH_EVENTSUB_WRITE_UNCERTAIN"); }
   if (response.status === 429) throw new Error("TWITCH_EVENTSUB_RATE_LIMITED");
-  if (response.status === 401) { invalidateAppToken(clientId, accessToken); throw new Error("TWITCH_EVENTSUB_AUTHORIZATION_FAILED"); }
+  if (response.status === 401) { await invalidateAppToken(clientId,clientSecret,accessToken); throw new Error("TWITCH_EVENTSUB_AUTHORIZATION_FAILED"); }
   if (response.status === 403) throw new Error("TWITCH_EVENTSUB_FORBIDDEN");
   if (response.status === 404) throw new Error("TWITCH_EVENTSUB_SUBSCRIPTION_NOT_FOUND");
   if (response.status === 400) throw new Error("TWITCH_EVENTSUB_INVALID_REQUEST");

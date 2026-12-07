@@ -230,11 +230,8 @@ test("the integrations admin center scopes actions, status and provider errors w
       if (url.pathname === '/api/integrations/twitch/eventsub') {
         if ((init.method || 'GET') !== 'GET') { window.__eventsubWrites.push({ method: init.method, body: init.body ? JSON.parse(init.body) : null }); if(window.__eventsubUncertain)return json({ok:false,error:{code:"TWITCH_EVENTSUB_WRITE_UNCERTAIN"}},502); return json({ ok: true, data: { created: true } }); }
         window.__eventsubCalls++;
-        return json({ ok: true, data: { transportScope: 'app_webhook_conduit', total: 4, totalCost: 2, truncated: false, webhookConfigured: true, supportedTypes: ['stream.online','stream.offline','channel.update'], events: [], subscriptions: [
+        return json({ ok: true, data: { transportScope: 'app_webhook_conduit', total: 1, totalCost: 1, blockedByOtherCallbackTypes:["stream.offline"], truncated: false, webhookConfigured: true, supportedTypes: ['stream.online','stream.offline','channel.update'], events: [], subscriptions: [
           { id: 'eventsub-browser-id', type: 'stream.online', version: '1', status: 'enabled', transportMethod: 'webhook', managedByThisSite: true, createdAt: '2026-12-05T18:00:00.000Z', cost: 1, batchingEnabled: false },
-          { id: 'eventsub-foreign-id', type: 'stream.offline', version: '1', status: 'enabled', transportMethod: 'webhook', managedByThisSite: false, createdAt: '2026-12-05T18:01:00.000Z', cost: 1, batchingEnabled: false },
-          { id: 'eventsub-old-version', type: 'channel.update', version: '1', status: 'enabled', transportMethod: 'webhook', managedByThisSite: false, createdAt: '2026-12-05T18:01:00.000Z', cost: 0 },
-          { id: 'eventsub-revoked', type: 'channel.update', version: '2', status: 'authorization_revoked', transportMethod: 'webhook', managedByThisSite: false, createdAt: '2026-12-05T18:01:00.000Z', cost: 0 }
         ] } });
       }
       if (url.pathname === '/api/integrations/twitch/markers' && init.method === 'POST') {
@@ -433,7 +430,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByRole("button", { name: "Üzenet elküldése" }).click();
   await page.getByRole("status").filter({ hasText: "A Twitch visszaigazolta az üzenetet." }).waitFor();
   const sentChatMessage = await page.evaluate(() => window.__chatMessageCalls.at(-1));
-  assert.deepEqual(sentChatMessage.body, { message: "Szia, chat!" });
+  assert.deepEqual(sentChatMessage.body, { message: "Szia, chat!", confirmed:true, expectedBroadcasterId:"12345" });
   assert.equal(sentChatMessage.origin, "https://creator.example.test", "chat send is same-origin");
   const pinControl = page.getByRole("checkbox", { name: "Üzenet küldése és rögzítése 20 percre" });
   await pinControl.check();
@@ -442,7 +439,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByRole("status").filter({ hasText: "A Twitch visszaigazolta az üzenetet és a 20 perces rögzítést." }).waitFor();
   assert.match(dialogs.at(-1), /20 percre/u);
   const pinnedChatMessage = await page.evaluate(() => window.__chatMessageCalls.at(-1));
-  assert.deepEqual(pinnedChatMessage.body, { message: "Szia, chat!", pin: true });
+  assert.deepEqual(pinnedChatMessage.body, { message: "Szia, chat!", pin: true, confirmed:true, expectedBroadcasterId:"12345" });
   await pinControl.check();
   await messageBox.fill("Ne rögzítsd");
   dismissNextDialog = true;
@@ -467,7 +464,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByRole("button", { name: "Kiemelt bejelentés küldése", exact: true }).click();
   await page.getByRole("status").filter({ hasText: "A Twitch elfogadta a bejelentést" }).waitFor();
   const sentAnnouncement = await page.evaluate(() => window.__announcementCalls.at(-1));
-  assert.deepEqual(sentAnnouncement.body, { message: "Öt perc múlva indulunk!", color: "purple" });
+  assert.deepEqual(sentAnnouncement.body, { message: "Öt perc múlva indulunk!", color: "purple", confirmed:true, expectedBroadcasterId:"12345" });
   assert.equal(sentAnnouncement.origin, "https://creator.example.test", "announcement send is same-origin");
   assert.ok(dialogs.some(message => /nyilvánosan megjelenhet/u.test(message)), "the irreversible public announcement is explicitly confirmed");
   await announcement.fill("Kimenetele bizonytalan");
@@ -687,7 +684,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   });
   const markerWrites = await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/markers" && call.method === "POST"));
   assert.equal(markerWrites.length, 1, "a pending marker operation cannot be double-submitted");
-  assert.deepEqual(JSON.parse(markerWrites[0].body), { description: "  Highlight  " });
+  assert.deepEqual(JSON.parse(markerWrites[0].body), { description: "  Highlight  ", confirmed:true, expectedBroadcasterId:"12345" });
   assert.equal(markerWrites[0].origin, "https://creator.example.test");
   await page.evaluate(() => { window.__holdMarker = false; window.__resolveMarker(); });
   await page.getByText("A Twitch streamjelölő létrejött az adás 05:21 időpontjánál.").waitFor();
@@ -701,7 +698,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await commercialButton.click();
   await page.getByText(/A Twitch elfogadta a 60 másodperces hirdetésindítási kérést.*Nem feltétlenül minden néző kap hirdetést/u).waitFor();
   const firstCommercial = await page.evaluate(() => window.__commercialCalls[0]);
-  assert.deepEqual(firstCommercial.body, { length: 60, confirmed: true });
+  assert.deepEqual(firstCommercial.body, { length: 60, confirmed: true, expectedBroadcasterId:"12345" });
   assert.equal(firstCommercial.origin, "https://creator.example.test");
   await page.evaluate(() => { window.__commercialUnconfirmed = true; });
   await commercialConfirm.check();
@@ -720,7 +717,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await adSnoozeButton.click();
   await page.getByText("A Twitch visszaigazolta a következő reklám halasztását.").waitFor();
   const adSnoozeCall = await page.evaluate(() => window.__adsCalls.find(call => call.method === "POST"));
-  assert.deepEqual(adSnoozeCall.body, { confirmed: true });
+  assert.deepEqual(adSnoozeCall.body, { confirmed: true, expectedBroadcasterId:"12345" });
   assert.equal(adSnoozeCall.origin, "https://creator.example.test");
   await page.evaluate(() => { window.__adsUnconfirmed = true; });
   await adSnoozeConfirm.check();
@@ -742,7 +739,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.waitForFunction(() => window.__resolveClip);
   const clipWrites = await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/clips" && call.method === "POST"));
   assert.equal(clipWrites.length, 1, "the live clip control cannot submit the same pending action twice");
-  assert.deepEqual(JSON.parse(clipWrites[0].body), { duration: 45.5, title: "Kiemelt pillanat" });
+  assert.deepEqual(JSON.parse(clipWrites[0].body), { duration: 45.5, title: "Kiemelt pillanat", confirmed:true, expectedBroadcasterId:"12345" });
   assert.equal(clipWrites[0].origin, "https://creator.example.test");
   assert.equal(dialogs.filter(message => message.includes("Klipkérést küldesz" )).length, 1, "clip creation is an explicit confirmation");
   await page.evaluate(() => { window.__holdClip = false; window.__resolveClip(); });
@@ -765,7 +762,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByRole("link", { name: "VOD-klip megnyitása Twitch-en" }).waitFor();
   const vodClipWrites = await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/vod-clips" && call.method === "POST"));
   assert.equal(vodClipWrites.length, 1);
-  assert.deepEqual(JSON.parse(vodClipWrites[0].body), { vodId: "123456789", title: "VOD highlight", duration: 30, vodOffset: 3720 });
+  assert.deepEqual(JSON.parse(vodClipWrites[0].body), { vodId: "123456789", title: "VOD highlight", duration: 30, vodOffset: 3720, confirmed:true, expectedBroadcasterId:"12345" });
   assert.equal(vodClipWrites[0].origin, "https://creator.example.test");
   assert.equal(await page.locator(".clip-result a").filter({ hasText: "VOD-klip" }).getAttribute("href"), "https://www.twitch.tv/sanci9517/clip/ArchiveMoment-123");
   assert.equal(dialogs.filter(message => message.includes("Klipkérést küldesz a kiválasztott archív adásból")).length, 1,
@@ -1046,7 +1043,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.match(await page.locator("#twitch-module-chat-panel").innerText(), /A kézi Twitch-műveletek és a külön botfiók automatizációi külön jogosultságokat használnak/u, "unfinished EventSub and bot automation are not presented as implemented");
   await page.locator("#twitch-module-events-tab").click();
   await page.getByText("stream.online", { exact: true }).waitFor();
-  assert.equal(await page.locator(".eventsub-entry").count(), 4, "the Twitch EventSub tab displays safe subscription status");
+  assert.equal(await page.locator(".eventsub-entry").count(), 1, "the Twitch EventSub tab displays only its own subscription status");
   assert.match(await page.locator("#twitch-module-events-panel").innerText(), /stream\.offline másik végponthoz tartozik/u, "subscriptions owned by a different callback are identified");
   const foreignEventSubAction = page.getByRole("button", { name: "stream.offline webhook másik végponthoz tartozik" });
   assert.equal(await foreignEventSubAction.isDisabled(), true, "a webhook pointing elsewhere cannot be stopped or duplicated from this site");
@@ -1058,11 +1055,11 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByRole("button", { name: "channel.update webhook bekapcsolása" }).click();
   assert.match(dialogs.at(-1), /Bekapcsolod a channel\.update Twitch-webhook előfizetést/u, "EventSub subscribe is explicitly confirmed");
   await page.waitForFunction(() => window.__eventsubWrites.length === 1);
-  assert.deepEqual(await page.evaluate(() => window.__eventsubWrites[0]), { method: "POST", body: { type: "channel.update", confirmed: true } });
+  assert.deepEqual(await page.evaluate(() => window.__eventsubWrites[0]), { method: "POST", body: { type: "channel.update", confirmed: true, expectedBroadcasterId:"12345" } });
   await page.getByRole("button", { name: "stream.online webhook leállítása" }).click();
   assert.match(dialogs.at(-1), /Leállítod a stream\.online Twitch-webhook előfizetést/u, "EventSub unsubscribe is explicitly confirmed");
   await page.waitForFunction(() => window.__eventsubWrites.length === 2);
-  assert.deepEqual(await page.evaluate(() => window.__eventsubWrites[1]), { method: "DELETE", body: { id: "eventsub-browser-id", confirmed: true } });
+  assert.deepEqual(await page.evaluate(() => window.__eventsubWrites[1]), { method: "DELETE", body: { id: "eventsub-browser-id", confirmed: true, expectedBroadcasterId:"12345" } });
   await page.waitForFunction(() => window.__eventsubCalls === 3);
   assert.equal(await page.evaluate(() => window.__eventsubCalls), 3, "successful EventSub changes refresh subscription and recent-event state");
   await page.evaluate(()=>{window.__eventsubUncertain=true;});

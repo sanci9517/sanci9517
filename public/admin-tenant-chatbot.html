@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
   <link rel="stylesheet" href="/admin-chatbot.css?v=18">
   <link rel="stylesheet" href="/assets/admin-tenant-chatbot.css?v=1">
-  <script defer src="/assets/admin-tenant-chatbot.js?v=4"></script>
+  <script defer src="/assets/admin-tenant-chatbot.js?v=5"></script>
   <script defer src="/admin-managed-bot-registration.js?v=12"></script>
   <script defer src="/admin-chatbot-health.js?v=4"></script>
 </head>
@@ -16,7 +16,7 @@
 <main class="wrap" id="main">
   <p class="eyebrow">AUTOMATIZÁCIÓ · CHATBOT</p><h1>Saját chatbot</h1>
   <p>A központi bot a saját Twitch-csatornádon használható. A mentett beállítások, az éles kiadások és az állapotjelentések ehhez a munkaterülethez tartoznak.</p>
-  <nav class="tenant-bot-nav" aria-label="Chatbot funkciók"><a href="#bot-overview-panel" id="bot-overview-tab">Kapcsolat</a><a href="#bot-commands-panel" id="bot-commands-tab">Parancsok</a><a href="#bot-faq-panel" id="bot-faq-tab">GYIK</a><a href="#bot-timers-panel" id="bot-timers-tab">Időzítők</a><a href="#bot-loyalty-panel" id="bot-loyalty-tab">Hűségpontok</a><a href="#bot-health-panel" id="bot-health-tab">Diagnosztika</a></nav>
+  <nav class="tenant-bot-nav" aria-label="Chatbot funkciók"><a href="#bot-overview-panel" id="bot-overview-tab">Kapcsolat</a><a href="#bot-commands-panel" id="bot-commands-tab">Parancsok</a><a href="#bot-faq-panel" id="bot-faq-tab">GYIK</a><a href="#bot-timers-panel" id="bot-timers-tab">Időzítők</a><a href="#bot-moderation-panel" id="bot-moderation-tab">Próbamoderáció</a><a href="#bot-loyalty-panel" id="bot-loyalty-tab">Hűségpontok</a><a href="#bot-health-panel" id="bot-health-tab">Diagnosztika</a></nav>
   <p id="status" role="status" aria-live="polite">Állapot betöltése…</p>
   <div id="bot-overview-panel">
     <section class="bot-panel" id="tenant-channel" aria-labelledby="tenant-channel-title">
@@ -77,6 +77,27 @@
       </form>
     </section>
   </div>
+  <section class="bot-panel" id="bot-moderation-panel" aria-labelledby="tenant-mod-title">
+    <h2 id="tenant-mod-title">Moderáció · próbaüzemű megfigyelés</h2>
+    <p class="note">A közös bot csak megfigyel és helyi javaslatot rögzít az igazolt saját csatornán. Nem figyelmeztet élő chatben, nem töröl üzenetet, nem némít és nem tilt ki. A mintavétel korlátozott, ezért az áradat és az ismétlődő üzenetek eredménye nem a teljes Twitch-chatforgalom. A csatornatulajdonos, a moderátorok és a bot saját üzenetei védettek.</p>
+    <p id="tenant-mod-summary" role="status" aria-live="polite">A moderációs piszkozat betöltése…</p>
+    <button type="button" id="tenant-mod-dry-run" hidden disabled>Átváltás próbaüzemre a piszkozatban</button>
+    <p class="note">A mentés és a közös bot kiadásának aktiválása külön lépés. A megfigyelések összesítése a <a href="#bot-health-panel">Diagnosztika</a> részen kérhető le.</p>
+    <div id="tenant-mod-list" class="bot-cards" aria-live="polite"></div>
+    <form id="tenant-mod-form" class="tenant-edit-form">
+      <h3 id="tenant-mod-form-title">Új egyszerű megfigyelési szabály</h3>
+      <p class="note">Az új szabály csak helyi figyelmeztetési javaslatot adhat, alapból letiltott. A haladó kifejezések, szankciót javasló vagy fokozatos szabályok ezzel az egyszerű szerkesztővel nem módosíthatók.</p>
+      <label for="tenant-mod-kind">Megfigyelés típusa</label><select id="tenant-mod-kind" disabled><option value="caps">Nagybetűs üzenet</option><option value="repetition">Ismétlődő karakterek</option><option value="symbol">Szimbólumok</option><option value="long">Hosszú üzenet</option><option value="emote">Igazolt emote-ok</option><option value="flood">Üzenetáradat</option><option value="duplicate">Azonos üzenetek</option><option value="link">Nem engedélyezett linkek</option></select>
+      <div class="fields"><div><label for="tenant-mod-threshold" id="tenant-mod-threshold-label">Küszöbérték</label><input id="tenant-mod-threshold" type="number" step="1" required disabled></div><div id="tenant-mod-secondary-wrap" hidden><label for="tenant-mod-secondary" id="tenant-mod-secondary-label">Második küszöbérték</label><input id="tenant-mod-secondary" type="number" step="1" disabled></div></div>
+      <div id="tenant-mod-links" hidden><label for="tenant-mod-domains">Megengedett hostnevek (soronként egy, nem URL)</label><textarea id="tenant-mod-domains" rows="3" maxlength="16320" disabled placeholder="example.com"></textarea><label for="tenant-mod-subdomains">A megengedett hostnevek aldomainjei</label><select id="tenant-mod-subdomains" disabled><option value="false">Nem engedélyezettek</option><option value="true">Engedélyezettek</option></select><p class="note">Üres listánál minden felismert link jelezhet. A szabály nem végez külső webes ellenőrzést.</p></div>
+      <label for="tenant-mod-enabled">Állapot a piszkozatban</label><select id="tenant-mod-enabled" disabled><option value="false">Letiltva</option><option value="true">Engedélyezve</option></select>
+      <div class="bot-actions"><button type="submit" id="tenant-mod-apply" disabled>Hozzáadás a piszkozathoz</button><button type="button" id="tenant-mod-cancel" hidden disabled>Mégse</button></div>
+    </form>
+    <form id="tenant-mod-allow-form" class="tenant-edit-form">
+      <h3>Teljes megfigyelési kivételek</h3><p class="note">Legfeljebb 200 pontos Twitch-felhasználóazonosító, soronként egy. Csak a saját piszkozatból kizárt felhasználók listáját módosítja, nem kér le fiókot és nem változtat Twitch-jogosultságot.</p>
+      <label for="tenant-mod-allow-users">Felhasználóazonosítók, amelyekre a szabályok nem vonatkoznak</label><textarea id="tenant-mod-allow-users" rows="4" maxlength="6600" autocomplete="off" disabled></textarea><button type="submit" id="tenant-mod-allow-apply" disabled>Kivételek alkalmazása a piszkozatban</button>
+    </form>
+  </section>
   <section class="bot-panel" id="bot-loyalty-panel" aria-labelledby="tenant-points-title">
     <h2 id="tenant-points-title">Virtuális hűségpontok · saját munkaterület</h2>
     <form id="tenant-loyalty-form" class="tenant-edit-form">

@@ -142,7 +142,7 @@ test("two verified tenants with site-bound sessions grant only their own channel
 test("membership revocation between moderator proof and provider mutation stops the write",async t=>{
  const f=await fixture(t,{onRead:({db})=>{db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-default' AND user_id='admin'");}});
  const response=await f.route("grant");
- assert.equal(response.status,409);
+ assert.equal(response.status,403);
  assert.deepEqual(await response.json(),{code:"connection_changed",canGrant:false});
  assert.deepEqual(effects(f),[{kind:"read",broadcaster:"100"}]);
  assert.deepEqual(f.writes,[]);
@@ -166,7 +166,7 @@ test("logout at moderator audit CAS denies exact initiating session despite anot
   }};}};
  }};
  const peerOpts={user:second,url:otherPath,headers:{Origin:"https://other.test"}};
- const denied=await f.route("grant",peerOpts);assert.equal(raced,true);assert.equal(denied.status,409);assert.deepEqual(await denied.json(),{code:"connection_changed",canGrant:false});
+ const denied=await f.route("grant",peerOpts);assert.equal(raced,true);assert.equal(denied.status,403);assert.deepEqual(await denied.json(),{code:"connection_changed",canGrant:false});
  assert.deepEqual(effects(f),[{kind:"read",broadcaster:"300"}]);assert.equal(f.audit().length,0);
  assert.equal(f.mods.size,0);
  f.env.DB=rawDB;

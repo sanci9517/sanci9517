@@ -70,6 +70,7 @@ export async function createTwitchClip(input: {
   broadcasterId: string;
   broadcasterLogin?: string;
   clip: TwitchClipInput;
+  beforeWrite?:()=>Promise<void>;
 }): Promise<TwitchCreatedClip> {
   const clip = normalizeTwitchClipInput(input.clip);
   if (!input.clientId || !/^[A-Za-z0-9_.-]{1,2048}$/u.test(input.accessToken) || !/^\d{1,32}$/u.test(input.broadcasterId) || !clip) {
@@ -79,6 +80,7 @@ export async function createTwitchClip(input: {
   url.searchParams.set("broadcaster_id", input.broadcasterId);
   url.searchParams.set("duration", String(clip.duration));
   if (clip.title) url.searchParams.set("title", clip.title);
+  await input.beforeWrite?.();
   let response: Response;
   try {
     response = await fetch(url, {
@@ -95,7 +97,7 @@ export async function createTwitchClip(input: {
     const body = await response.json() as { data?: unknown };
     if (!Array.isArray(body.data) || body.data.length !== 1) throw new Error("invalid");
     const row = body.data[0] as Record<string, unknown>;
-    if (!row || typeof row.id !== "string" || !/^[A-Za-z0-9_-]{1,120}$/u.test(row.id)) throw new Error("invalid");
+    if (!row || (row.broadcaster_id!==undefined&&row.broadcaster_id!==input.broadcasterId) || typeof row.id !== "string" || !/^[A-Za-z0-9_-]{1,120}$/u.test(row.id)) throw new Error("invalid");
     let editUrl: string | null = null;
     if (typeof row.edit_url === "string") {
       try {
@@ -129,6 +131,8 @@ export async function createTwitchVodClip(input: {
   broadcasterId: string;
   broadcasterLogin: string;
   vodClip: TwitchVodClipInput;
+  beforeRead?:()=>Promise<void>;
+  beforeWrite?:()=>Promise<void>;
 }): Promise<TwitchCreatedClip & { vodId: string; vodOffset: number }> {
   const vodClip = normalizeTwitchVodClipInput(input.vodClip);
   if (!input.clientId || !/^[A-Za-z0-9_.-]{1,2048}$/u.test(input.accessToken) || !/^\d{1,32}$/u.test(input.broadcasterId) ||
@@ -138,6 +142,7 @@ export async function createTwitchVodClip(input: {
   const headers = { "Client-Id": input.clientId, Authorization: `Bearer ${input.accessToken}` };
   const videoUrl = new URL(`${HELIX}/videos`);
   videoUrl.searchParams.set("id", vodClip.vodId);
+  await input.beforeRead?.();
   let videoResponse: Response;
   try {
     videoResponse = await fetch(videoUrl, { headers, redirect: "manual", signal: AbortSignal.timeout(4_000) });
@@ -169,6 +174,7 @@ export async function createTwitchVodClip(input: {
   createUrl.searchParams.set("vod_offset", String(vodClip.vodOffset));
   createUrl.searchParams.set("duration", String(vodClip.duration));
   createUrl.searchParams.set("title", vodClip.title);
+  await input.beforeWrite?.();
   let response: Response;
   try {
     response = await fetch(createUrl, { method: "POST", headers, redirect: "manual", signal: AbortSignal.timeout(4_000) });
@@ -180,7 +186,7 @@ export async function createTwitchVodClip(input: {
     const body = await response.json() as { data?: unknown };
     if (!Array.isArray(body.data) || body.data.length !== 1) throw new Error("invalid");
     const row = body.data[0] as Record<string, unknown>;
-    if (!row || typeof row.id !== "string" || !/^[A-Za-z0-9_-]{1,120}$/u.test(row.id)) throw new Error("invalid");
+    if (!row || (row.broadcaster_id!==undefined&&row.broadcaster_id!==input.broadcasterId) || (row.editor_id!==undefined&&row.editor_id!==input.broadcasterId) || (row.vod_id!==undefined&&row.vod_id!==vodClip.vodId) || typeof row.id !== "string" || !/^[A-Za-z0-9_-]{1,120}$/u.test(row.id)) throw new Error("invalid");
     let editUrl: string | null = null;
     const publicUrl = `https://www.twitch.tv/${encodeURIComponent(input.broadcasterLogin)}/clip/${encodeURIComponent(row.id)}`;
     if (typeof row.edit_url === "string") {

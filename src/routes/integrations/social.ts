@@ -3,6 +3,7 @@ import { TWITCH_EXTRA_REQUESTED_SCOPES } from "../../core/twitch-extra-scopes.ts
 import { auditStatement } from "../../core/audit.ts";
 import { requireSiteAdminAccess } from "../../core/auth/schedule-editor-access.ts";
 import { DEFAULT_SITE_ID } from "../../core/site-context.ts";
+import { readTwitchConnectionProjection } from "./twitch.ts";
 import { managedLifecycleActor, managedLifecycleActorFence } from "../../core/twitch-managed-bot-admin-authorization.ts";
 import { decryptTwitchToken } from "../../core/twitch-crypto.ts";
 import { completeSocialAuthorization, createSocialAuthorizationUrl, getSocialIntegrationsOverview, getSocialProviderConfig, getSocialProviderConnection, getValidSocialProviderAccessToken, isSocialProvider, revokeSocialProviderConnection } from "../../core/social-integrations.ts";
@@ -26,7 +27,7 @@ import { normalizeTwitchAutoModUpdate, normalizeTwitchWarning, readTwitchAutoMod
 import { mutateTwitchChannelRole, normalizeTwitchChannelRoleCursor, normalizeTwitchChannelRoleMutation, readTwitchChannelRoles, TWITCH_MODERATOR_MANAGE_SCOPE, TWITCH_MODERATOR_READ_SCOPE, TWITCH_VIP_MANAGE_SCOPE, TWITCH_VIP_READ_SCOPE } from "../../core/twitch-channel-roles.ts";
 import { addTwitchBlockedTerm, normalizeTwitchBlockedTerm, normalizeTwitchBlockedTermId, normalizeTwitchBlockedTermsCursor, readTwitchBlockedTerms, removeTwitchBlockedTerm, TWITCH_BLOCKED_TERMS_MANAGE_SCOPE, TWITCH_BLOCKED_TERMS_READ_SCOPE } from "../../core/twitch-moderation-blocked-terms.ts";
 import { normalizeTwitchUnbanRequestCursor, normalizeTwitchUnbanRequestId, normalizeTwitchUnbanResolution, normalizeTwitchUnbanResolutionText, readTwitchUnbanRequests, resolveTwitchUnbanRequest, TWITCH_UNBAN_REQUESTS_MANAGE_SCOPE, TWITCH_UNBAN_REQUESTS_READ_SCOPE, TWITCH_UNBAN_REQUEST_STATUSES } from "../../core/twitch-unban-requests.ts";
-import { createTwitchEventSubSubscription, deleteTwitchEventSubSubscription, normalizeTwitchEventSubType, readTwitchEventSubSubscriptions, TWITCH_EVENTSUB_CALLBACK_PATH, TWITCH_EVENTSUB_LIVE_STATUSES, TWITCH_EVENTSUB_TYPES, TWITCH_EVENTSUB_VERSIONS } from "../../core/twitch-eventsub.ts";
+import { twitchEventSubAdminRoute } from "./twitch-eventsub-admin.ts";
 import { fencedTwitchRead, twitchExtraRoute, TWITCH_EXTRA_ROUTES, type TwitchExtraRoute } from "./twitch-extra.ts";
 import { error, ok } from "../../core/response.ts";
 import type { Env } from "../../types/env.ts";
@@ -229,114 +230,8 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
     }
   }
   if (action === "eventsub") {
-    if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
-    if (!["GET", "POST", "DELETE"].includes(request.method)) return error("METHOD_NOT_ALLOWED", 405);
-    if (request.method !== "GET" && !sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
-    try {
-      const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
-      if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
-      const connection = await getTwitchConnection(env, access.user.id, siteId);
-      if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
-      // A local site connection can be replaced while a provider GET is in
-      // flight. Recheck the actor and exact channel binding immediately before
-      // write effects and before exposing any provider/stored account data.
-      const assertCurrent = async () => {
-        const actor = await requireSiteAdminAccess(request, env, siteId);
-        if (actor instanceof Response || actor.id !== access.user.id) throw new Error("TWITCH_EVENTSUB_CONNECTION_CHANGED");
-        const current = await getOwnedTwitchConnection(env, siteId, actor.id);
-        if (!current || current.id !== connection.id || current.status !== "connected" || current.broadcasterId !== connection.broadcasterId)
-          throw new Error("TWITCH_EVENTSUB_CONNECTION_CHANGED");
-      };
-      const credentials = {
-        TWITCH_CLIENT_ID: env.TWITCH_CLIENT_ID, TWITCH_CLIENT_SECRET: env.TWITCH_CLIENT_SECRET,
-        broadcasterId: connection.broadcasterId
-      };
-      const callbackUrl = new URL(TWITCH_EVENTSUB_CALLBACK_PATH, new URL(request.url).origin).toString();
-      const auditWrite = async (action: string, metadata: Record<string, unknown>) => {
-        await assertCurrent();
-        try { await env.DB.batch([auditStatement(env, access.user.id, action, "twitch_channel", `${siteId}:${connection.broadcasterId}`, metadata)]); }
-        catch { throw new Error("TWITCH_EVENTSUB_AUDIT_UNAVAILABLE"); }
-        await assertCurrent();
-      };
-      if (request.method === "POST") {
-        const parsed = await readBoundedJson(request);
-        if (!parsed.ok) return error(parsed.status === 413 ? "REQUEST_TOO_LARGE" : "INVALID_JSON", parsed.status);
-        const input = parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value) ? parsed.value as Record<string, unknown> : null;
-        if (input?.confirmed !== true) return error("TWITCH_EVENTSUB_CONFIRMATION_REQUIRED", 400);
-        const type = normalizeTwitchEventSubType(input?.type);
-        if (!type) return error("TWITCH_EVENTSUB_UNSUPPORTED_MESSAGE", 400);
-        if (env.TWITCH_EVENTSUB_DELIVERY_READY !== "enabled" || !env.TWITCH_EVENTSUB_SECRET) return error("TWITCH_EVENTSUB_NOT_CONFIGURED", 503);
-        const inspect = async () => {
-          const current = await readTwitchEventSubSubscriptions({ ...credentials, callbackUrl });
-          await assertCurrent();
-          if (current.truncated) throw new Error("TWITCH_EVENTSUB_LIST_INCOMPLETE");
-          const candidates = current.subscriptions.filter(item => item.type === type && item.version === TWITCH_EVENTSUB_VERSIONS[type] &&
-            item.transportMethod === "webhook" && TWITCH_EVENTSUB_LIVE_STATUSES.has(item.status));
-          const owned = candidates.filter(item => item.managedByThisSite);
-          if (owned.length > 1) throw new Error("TWITCH_EVENTSUB_INVALID_RESPONSE");
-          if (!owned.length && candidates.length) throw new Error("TWITCH_EVENTSUB_CALLBACK_CONFLICT");
-          return owned[0] ?? null;
-        };
-        await assertCurrent();
-        const existing = await inspect();
-        if (existing) return ok({ created: false, subscription: existing });
-        try {
-          const subscription = await createTwitchEventSubSubscription({ ...credentials, type, callback: callbackUrl, secret: env.TWITCH_EVENTSUB_SECRET,
-            beforeWrite: () => auditWrite("integration.twitch.eventsub.subscription_create_requested", { type }) });
-          await assertCurrent();
-          return ok({ created: true, subscription });
-        } catch (cause) {
-          // HTTP 409 is a definitive duplicate response. A concurrent create
-          // can be reconciled via one read-only inventory, never a repeated
-          // POST and never a guessed ID parsed from provider error text.
-          if (!(cause instanceof Error) || cause.message !== "TWITCH_EVENTSUB_ALREADY_EXISTS") throw cause;
-          const matched = await inspect();
-          if (!matched) throw cause;
-          return ok({ created: false, subscription: matched });
-        }
-      }
-      if (request.method === "DELETE") {
-        const parsed = await readBoundedJson(request);
-        if (!parsed.ok) return error(parsed.status === 413 ? "REQUEST_TOO_LARGE" : "INVALID_JSON", parsed.status);
-        const input = parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value) ? parsed.value as Record<string, unknown> : null;
-        if (input?.confirmed !== true) return error("TWITCH_EVENTSUB_CONFIRMATION_REQUIRED", 400);
-        if (typeof input?.id !== "string" || !/^[A-Za-z0-9-]{1,80}$/u.test(input.id)) return error("TWITCH_EVENTSUB_INVALID_REQUEST", 400);
-        await assertCurrent();
-        await deleteTwitchEventSubSubscription({ ...credentials, subscriptionId: input.id, callbackUrl,
-          beforeWrite: () => auditWrite("integration.twitch.eventsub.subscription_delete_requested", {}) });
-        await assertCurrent();
-        return ok({ deleted: true });
-      }
-      const subscriptions = await readTwitchEventSubSubscriptions({ ...credentials, callbackUrl });
-      await assertCurrent();
-      const events = env.TWITCH_EVENTSUB_DELIVERY_READY === "enabled" && Boolean(env.TWITCH_EVENTSUB_SECRET)
-        ? await env.DB.prepare(`SELECT message_id,event_type,occurred_at,received_at,event_json
-          FROM twitch_eventsub_events WHERE site_id=? AND broadcaster_id=? AND expires_at>? ORDER BY received_at DESC,message_id DESC LIMIT 50`)
-          .bind(siteId, connection.broadcasterId, Date.now()).all<{ message_id: string; event_type: string; occurred_at: string; received_at: string; event_json: string }>()
-        : { results: [] as Array<{ message_id: string; event_type: string; occurred_at: string; received_at: string; event_json: string }> };
-      await assertCurrent();
-      return ok({ ...subscriptions, supportedTypes: [...TWITCH_EVENTSUB_TYPES],
-        webhookConfigured: env.TWITCH_EVENTSUB_DELIVERY_READY === "enabled" && Boolean(env.TWITCH_EVENTSUB_SECRET),
-        events: (events.results ?? []).map(row => {
-          let event: unknown = {};
-          try { event = JSON.parse(row.event_json); } catch { /* malformed rows are not exposed */ }
-          return { id: row.message_id, type: row.event_type, occurredAt: row.occurred_at, receivedAt: row.received_at, event };
-        }) });
-    } catch (cause) {
-      const code = cause instanceof Error ? cause.message : "TWITCH_EVENTSUB_UNAVAILABLE";
-      if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
-      if (code === "TWITCH_EVENTSUB_INVALID_REQUEST") return error(code, 400);
-      if (code === "TWITCH_EVENTSUB_UNSUPPORTED_MESSAGE") return error(code, 400);
-      if (code === "TWITCH_EVENTSUB_SUBSCRIPTION_NOT_FOUND") return error(code, 404);
-      if (["TWITCH_EVENTSUB_CALLBACK_CONFLICT", "TWITCH_EVENTSUB_CONNECTION_CHANGED", "TWITCH_EVENTSUB_ALREADY_EXISTS"].includes(code)) return error(code, 409);
-      if (["TWITCH_EVENTSUB_NOT_CONFIGURED", "TWITCH_EVENTSUB_LIST_INCOMPLETE", "TWITCH_EVENTSUB_AUDIT_UNAVAILABLE"].includes(code)) return error(code, 503);
-      if (code === "TWITCH_EVENTSUB_WRITE_UNCERTAIN") return error(code, 502);
-      if (code === "TWITCH_EVENTSUB_AUTHORIZATION_FAILED") return error(code, 401);
-      if (code === "TWITCH_EVENTSUB_FORBIDDEN") return error(code, 403);
-      if (code === "TWITCH_EVENTSUB_RATE_LIMITED") return error(code, 429);
-      if (code === "TWITCH_EVENTSUB_INVALID_RESPONSE") return error(code, 502);
-      return error("TWITCH_EVENTSUB_UNAVAILABLE", 502);
-    }
+    if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND",404);
+    return twitchEventSubAdminRoute(request,env,access,readBoundedJson);
   }
   if (action === "callback") {
     if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
@@ -368,15 +263,8 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
     if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
     try {
       if (provider === "twitch") {
-        const row = await getOwnedTwitchConnection(env, siteId, access.user.id);
-        const candidate = row && await assertTwitchConnectionOwnership(env, siteId, access.user.id, row.id)
-          ? await getTwitchConnection(env, access.user.id, siteId) : null;
-        const connection = candidate?.id===row?.id && candidate?.broadcasterId===row?.broadcasterId ? candidate : null;
-        const actor = await requireSiteAdminAccess(request,env,siteId);
-        if(actor instanceof Response)return actor;
-        if(actor.id!==access.user.id)return error("SITE_ACCESS_DENIED",403);
-        const current=await getTwitchConnection(env,actor.id,siteId);
-        if(JSON.stringify(connection)!==JSON.stringify(current))return error("TWITCH_CONNECTION_CHANGED",409);
+        const connection=await readTwitchConnectionProjection(request,env,siteId,access.user.id);
+        if(connection instanceof Response)return connection;
         return ok({ provider, configured: Boolean(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET && env.TWITCH_TOKEN_ENCRYPTION_KEY),
           connection: connection ? { connected: connection.status === "connected", status: connection.status,
             account: { id: connection.broadcasterId, name: connection.broadcasterLogin }, scopes: safeScopes(connection.scopesJson),
@@ -510,15 +398,17 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
   }
   if (action === "ads") {
     if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
-    const authorizeAds = async (requiredScope: string) => {
+    const authorizeAds = async (requiredScope: string,expectedBroadcasterId?:string) => {
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
       const connection = await getTwitchConnection(env, access.user.id, siteId);
       if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
+      matchExpectedNativeChannel(connection,expectedBroadcasterId);
       if (!safeScopes(connection.scopesJson).includes(requiredScope)) throw new Error("TWITCH_ADS_SCOPE_REQUIRED");
       return { connection, accessToken: await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id) };
     };
     const mapAdsFailure = (cause: unknown): Response => {
+      if(cause instanceof NativeTwitchWriteDenied)return cause.response;
       const code = cause instanceof Error ? cause.message : "TWITCH_ADS_UNAVAILABLE";
       if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       if (code === "TWITCH_ADS_SCOPE_REQUIRED") return error(code, 403);
@@ -541,15 +431,15 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       if (!sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
       const parsedBody = await readBoundedJson(request);
       if (!parsedBody.ok) return parsedBody.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
-      if (!parsedBody.value || typeof parsedBody.value !== "object" || Array.isArray(parsedBody.value) ||
-          Object.keys(parsedBody.value).some(key => key !== "confirmed") || (parsedBody.value as Record<string, unknown>).confirmed !== true) {
-        return error("TWITCH_AD_SNOOZE_INVALID_REQUEST", 400);
-      }
+      if(siteId===DEFAULT_SITE_ID&&(!parsedBody.value||typeof parsedBody.value!=="object"||Array.isArray(parsedBody.value)||(parsedBody.value as Record<string,unknown>).confirmed!==true))return error("TWITCH_AD_SNOOZE_INVALID_REQUEST",400);
+      const confirmation=confirmedNativeWrite(request,siteId,parsedBody.value);if(confirmation instanceof Response)return confirmation;
+      if(Object.keys(confirmation.body).length)return error("TWITCH_AD_SNOOZE_INVALID_REQUEST",400);
       try {
-        const { connection, accessToken } = await authorizeAds(TWITCH_AD_SNOOZE_SCOPE);
-        await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.ads.snooze_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, {})]);
-        const snooze = await snoozeTwitchNextAd({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, confirmed: true });
-        return ok({ snooze });
+        const { connection, accessToken } = await authorizeAds(TWITCH_AD_SNOOZE_SCOPE,confirmation.expectedBroadcasterId);
+        const guard=await nativeTwitchWriteGuard(request,env,access,connection,accessToken,TWITCH_AD_SNOOZE_SCOPE,"TWITCH_ADS_SCOPE_REQUIRED");
+        const snooze=await snoozeTwitchNextAd({clientId:env.TWITCH_CLIENT_ID??"",accessToken,broadcasterId:connection.broadcasterId,confirmed:true,
+          beforeWrite:guard.beforeWrite("integration.twitch.ads.snooze_requested",{})});
+        await guard.afterWrite();return ok({snooze});
       } catch (cause) { return mapAdsFailure(cause); }
     }
     return error("METHOD_NOT_ALLOWED", 405);
@@ -885,10 +775,9 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
     if (!sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
     const parsed = await readBoundedJson(request);
     if (!parsed.ok) return parsed.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
-    const input = parsed.value && typeof parsed.value === "object" && !Array.isArray(parsed.value)
-      ? normalizeTwitchChatMessage((parsed.value as Record<string, unknown>).message) : null;
-    if (!input) return error("TWITCH_CHAT_MESSAGE_INVALID_REQUEST", 400);
-    const body = parsed.value as Record<string, unknown>;
+    const confirmation=confirmedNativeWrite(request,siteId,parsed.value);if(confirmation instanceof Response)return confirmation;
+    const body=confirmation.body,input=normalizeTwitchChatMessage(body.message);
+    if(!input||(siteId!==DEFAULT_SITE_ID&&Object.keys(body).some(key=>!["message","pin"].includes(key))))return error("TWITCH_CHAT_MESSAGE_INVALID_REQUEST",400);
     if (body.pin !== undefined && typeof body.pin !== "boolean") return error("TWITCH_CHAT_MESSAGE_INVALID_REQUEST", 400);
     const pin = body.pin === true;
     try {
@@ -896,15 +785,18 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
       if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      matchExpectedNativeChannel(connection,confirmation.expectedBroadcasterId);
       const scopes = safeScopes(connection.scopesJson);
       if (!scopes.includes(TWITCH_CHAT_WRITE_SCOPE)) return error("TWITCH_CHAT_MESSAGE_SCOPE_REQUIRED", 403);
       if (pin && !scopes.includes(TWITCH_CHAT_PIN_SCOPE)) return error("TWITCH_CHAT_PIN_SCOPE_REQUIRED", 403);
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
       // Audit intent without storing message content; do not retry an uncertain provider write.
-      await env.DB.batch([auditStatement(env, access.user.id, pin ? "integration.twitch.chat_message.send_and_pin_requested" : "integration.twitch.chat_message.send_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { messageLength: [...input].length, pinRequested: pin })]);
-      return ok(await sendTwitchChatMessage({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken,
-        broadcasterId: connection.broadcasterId, senderId: connection.broadcasterId, message: input, pin }));
+      const guard=await nativeTwitchWriteGuard(request,env,access,connection,accessToken,TWITCH_CHAT_WRITE_SCOPE,"TWITCH_CHAT_MESSAGE_SCOPE_REQUIRED");
+      const result=await sendTwitchChatMessage({clientId:env.TWITCH_CLIENT_ID??"",accessToken,broadcasterId:connection.broadcasterId,senderId:connection.broadcasterId,message:input,pin,
+        beforeWrite:guard.beforeWrite(pin?"integration.twitch.chat_message.send_and_pin_requested":"integration.twitch.chat_message.send_requested",{messageLength:[...input].length,pinRequested:pin})});
+      await guard.afterWrite();return ok(result);
     } catch (cause) {
+      if(cause instanceof NativeTwitchWriteDenied)return cause.response;
       const code = cause instanceof Error ? cause.message : "TWITCH_CHAT_MESSAGE_UNAVAILABLE";
       if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       if (code === "TWITCH_CHAT_MESSAGE_INVALID_REQUEST") return error(code, 400);
@@ -925,20 +817,24 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
     if (!sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
     const parsed = await readBoundedJson(request);
     if (!parsed.ok) return parsed.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
-    const input = normalizeTwitchChatAnnouncement(parsed.value);
+    const confirmation=confirmedNativeWrite(request,siteId,parsed.value);if(confirmation instanceof Response)return confirmation;
+    const input = normalizeTwitchChatAnnouncement(confirmation.body);
     if (!input) return error("TWITCH_CHAT_ANNOUNCEMENT_INVALID_REQUEST", 400);
     try {
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
       if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      matchExpectedNativeChannel(connection,confirmation.expectedBroadcasterId);
       if (!safeScopes(connection.scopesJson).includes(TWITCH_CHAT_ANNOUNCEMENT_SCOPE)) return error("TWITCH_CHAT_ANNOUNCEMENT_SCOPE_REQUIRED", 403);
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
       // Keep an intent-only audit: announcement text and tokens must never enter logs.
-      await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.chat_announcement.send_requested", "twitch_channel", siteId + ":" + connection.broadcasterId, { messageLength: [...input.message].length, color: input.color })]);
-      return ok(await sendTwitchChatAnnouncement({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken,
-        broadcasterId: connection.broadcasterId, moderatorId: connection.broadcasterId, ...input }));
+      const guard=await nativeTwitchWriteGuard(request,env,access,connection,accessToken,TWITCH_CHAT_ANNOUNCEMENT_SCOPE,"TWITCH_CHAT_ANNOUNCEMENT_SCOPE_REQUIRED");
+      const result=await sendTwitchChatAnnouncement({clientId:env.TWITCH_CLIENT_ID??"",accessToken,broadcasterId:connection.broadcasterId,moderatorId:connection.broadcasterId,...input,
+        beforeWrite:guard.beforeWrite("integration.twitch.chat_announcement.send_requested",{messageLength:[...input.message].length,color:input.color})});
+      await guard.afterWrite();return ok(result);
     } catch (cause) {
+      if(cause instanceof NativeTwitchWriteDenied)return cause.response;
       const code = cause instanceof Error ? cause.message : "TWITCH_CHAT_ANNOUNCEMENT_UNAVAILABLE";
       if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       if (code === "TWITCH_CHAT_ANNOUNCEMENT_INVALID_REQUEST") return error(code, 400);
@@ -1200,23 +1096,27 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
     if (!sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
     const parsedBody = await readBoundedJson(request);
     if (!parsedBody.ok) return parsedBody.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
-    const clipInput = normalizeTwitchClipInput(parsedBody.value);
+    const confirmation=confirmedNativeWrite(request,siteId,parsedBody.value);if(confirmation instanceof Response)return confirmation;
+    const clipInput = normalizeTwitchClipInput(confirmation.body);
     if (!clipInput) return error("TWITCH_CLIP_INVALID_REQUEST", 400);
     try {
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
       if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      matchExpectedNativeChannel(connection,confirmation.expectedBroadcasterId);
       if (!safeScopes(connection.scopesJson).includes(TWITCH_CLIP_EDIT_SCOPE)) return error("TWITCH_CLIP_SCOPE_REQUIRED", 403);
       // Unlike the read-only insights fallback, creating a clip requires a
       // freshly validated user token and never an app token.
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
       // Keep only bounded intent metadata. Titles and Twitch's temporary edit
       // URL are not persisted in audit logs.
-      await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.clip.create_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { titleProvided: Boolean(clipInput.title), duration: clipInput.duration })]);
-      const clip = await createTwitchClip({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, broadcasterLogin: connection.broadcasterLogin, clip: clipInput });
-      return ok({ clip });
+      const guard=await nativeTwitchWriteGuard(request,env,access,connection,accessToken,TWITCH_CLIP_EDIT_SCOPE,"TWITCH_CLIP_SCOPE_REQUIRED");
+      const clip=await createTwitchClip({clientId:env.TWITCH_CLIENT_ID??"",accessToken,broadcasterId:connection.broadcasterId,broadcasterLogin:connection.broadcasterLogin,clip:clipInput,
+        beforeWrite:guard.beforeWrite("integration.twitch.clip.create_requested",{titleProvided:Boolean(clipInput.title),duration:clipInput.duration})});
+      await guard.afterWrite();return ok({clip});
     } catch (cause) {
+      if(cause instanceof NativeTwitchWriteDenied)return cause.response;
       const code = cause instanceof Error ? cause.message : "TWITCH_CLIP_UNAVAILABLE";
       if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       if (code === "TWITCH_CLIP_SCOPE_REQUIRED") return error(code, 403);
@@ -1235,19 +1135,23 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
     if (!sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
     const parsedBody = await readBoundedJson(request);
     if (!parsedBody.ok) return parsedBody.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
-    const clipInput = normalizeTwitchVodClipInput(parsedBody.value);
+    const confirmation=confirmedNativeWrite(request,siteId,parsedBody.value);if(confirmation instanceof Response)return confirmation;
+    const clipInput = normalizeTwitchVodClipInput(confirmation.body);
     if (!clipInput) return error("TWITCH_VOD_CLIP_INVALID_REQUEST", 400);
     try {
       const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
       if (!owned || owned.status !== "connected" || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
       if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+      matchExpectedNativeChannel(connection,confirmation.expectedBroadcasterId);
       if (!safeScopes(connection.scopesJson).includes(TWITCH_CLIP_FROM_VOD_SCOPE)) return error("TWITCH_VOD_CLIP_SCOPE_REQUIRED", 403);
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
-      await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.vod_clip.create_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { duration: clipInput.duration, vodOffset: clipInput.vodOffset })]);
-      const clip = await createTwitchVodClip({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, broadcasterLogin: connection.broadcasterLogin, vodClip: clipInput });
-      return ok({ clip });
+      const guard=await nativeTwitchWriteGuard(request,env,access,connection,accessToken,TWITCH_CLIP_FROM_VOD_SCOPE,"TWITCH_VOD_CLIP_SCOPE_REQUIRED");
+      const clip=await createTwitchVodClip({clientId:env.TWITCH_CLIENT_ID??"",accessToken,broadcasterId:connection.broadcasterId,broadcasterLogin:connection.broadcasterLogin,vodClip:clipInput,beforeRead:guard.check,
+        beforeWrite:guard.beforeWrite("integration.twitch.vod_clip.create_requested",{duration:clipInput.duration,vodOffset:clipInput.vodOffset})});
+      await guard.afterWrite();return ok({clip});
     } catch (cause) {
+      if(cause instanceof NativeTwitchWriteDenied)return cause.response;
       const code = cause instanceof Error ? cause.message : "TWITCH_VOD_CLIP_UNAVAILABLE";
       if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       if (code === "TWITCH_VOD_CLIP_SCOPE_REQUIRED") return error(code, 403);
@@ -1395,7 +1299,9 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         if (!sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
         const parsedBody = await readBoundedJson(request);
         if (!parsedBody.ok) return parsedBody.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
-        const commercial = normalizeTwitchCommercialInput(parsedBody.value);
+        if(siteId===DEFAULT_SITE_ID&&(!parsedBody.value||typeof parsedBody.value!=="object"||Array.isArray(parsedBody.value)||(parsedBody.value as Record<string,unknown>).confirmed!==true))return error("TWITCH_COMMERCIAL_CONFIRMATION_OR_LENGTH_REQUIRED",400);
+        const confirmation=confirmedNativeWrite(request,siteId,parsedBody.value);if(confirmation instanceof Response)return confirmation;
+        const commercial=normalizeTwitchCommercialInput({...confirmation.body,confirmed:true});
         if (!commercial) return error("TWITCH_COMMERCIAL_CONFIRMATION_OR_LENGTH_REQUIRED", 400);
         try {
           const owned = await getOwnedTwitchConnection(env, siteId, access.user.id);
@@ -1404,13 +1310,16 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
           }
           const connection = await getTwitchConnection(env, access.user.id, siteId);
           if (!connection || connection.id !== owned.id || connection.broadcasterId !== owned.broadcasterId || connection.status !== "connected") throw new Error("INTEGRATION_CONNECTION_NOT_FOUND");
+          matchExpectedNativeChannel(connection,confirmation.expectedBroadcasterId);
           if (!safeScopes(connection.scopesJson).includes(TWITCH_COMMERCIAL_SCOPE)) throw new Error("TWITCH_COMMERCIAL_SCOPE_REQUIRED");
           const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
           // Record the bounded explicit intent before a visible, non-idempotent write.
-          await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.commercial.start_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { length: commercial.length })]);
-          const result = await startTwitchCommercial({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, length: commercial.length });
-          return ok({ commercial: result });
+          const guard=await nativeTwitchWriteGuard(request,env,access,connection,accessToken,TWITCH_COMMERCIAL_SCOPE,"TWITCH_COMMERCIAL_SCOPE_REQUIRED");
+          const result=await startTwitchCommercial({clientId:env.TWITCH_CLIENT_ID??"",accessToken,broadcasterId:connection.broadcasterId,length:commercial.length,
+            beforeWrite:guard.beforeWrite("integration.twitch.commercial.start_requested",{length:commercial.length})});
+          await guard.afterWrite();return ok({commercial:result});
         } catch (cause) {
+          if(cause instanceof NativeTwitchWriteDenied)return cause.response;
           const code = cause instanceof Error ? cause.message : "TWITCH_COMMERCIAL_UNAVAILABLE";
           if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
           if (code === "TWITCH_COMMERCIAL_SCOPE_REQUIRED") return error(code, 403);
@@ -1426,16 +1335,19 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       if (!sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
       const parsedBody = await readBoundedJson(request);
       if (!parsedBody.ok) return parsedBody.status === 413 ? error("REQUEST_TOO_LARGE", 413) : error("INVALID_JSON", 400);
-      const markerInput = normalizeTwitchStreamMarkerInput(parsedBody.value);
+      const confirmation=confirmedNativeWrite(request,siteId,parsedBody.value);if(confirmation instanceof Response)return confirmation;
+      const markerInput=normalizeTwitchStreamMarkerInput(confirmation.body);
       if (!markerInput) return error("TWITCH_MARKER_INVALID_REQUEST", 400);
       try {
-        const { connection, accessToken } = await authorizeBroadcast();
+        const { connection, accessToken } = await authorizeBroadcast(confirmation.expectedBroadcasterId);
         // Keep only the explicit intent in the audit row; never persist the
         // marker description, token, or Twitch response body.
-        await env.DB.batch([auditStatement(env, access.user.id, "integration.twitch.marker.create_requested", "twitch_channel", `${siteId}:${connection.broadcasterId}`, { descriptionProvided: Boolean(markerInput.description) })]);
-        const marker = await createTwitchStreamMarker({ clientId: env.TWITCH_CLIENT_ID ?? "", accessToken, broadcasterId: connection.broadcasterId, description: markerInput.description });
-        return ok({ marker });
+        const guard=await nativeTwitchWriteGuard(request,env,access,connection,accessToken,TWITCH_BROADCAST_MANAGE_SCOPE,"TWITCH_BROADCAST_SCOPE_REQUIRED");
+        const marker=await createTwitchStreamMarker({clientId:env.TWITCH_CLIENT_ID??"",accessToken,broadcasterId:connection.broadcasterId,description:markerInput.description,
+          beforeWrite:guard.beforeWrite("integration.twitch.marker.create_requested",{descriptionProvided:Boolean(markerInput.description)})});
+        await guard.afterWrite();return ok({marker});
       } catch (cause) {
+        if(cause instanceof NativeTwitchWriteDenied)return cause.response;
         const code = cause instanceof Error ? cause.message : "TWITCH_MARKER_UNAVAILABLE";
         if (code === "INTEGRATION_CONNECTION_NOT_FOUND" || code === "TWITCH_CONNECTION_NOT_FOUND") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
         if (code === "TWITCH_BROADCAST_SCOPE_REQUIRED") return error(code, 403);
@@ -1496,14 +1408,21 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
     if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
     if (!sameOrigin(request)) return error("CSRF_ORIGIN_INVALID", 403);
     try {
+      let expectedTwitch:{id:string;broadcasterId:string}|null=null;
       if (provider === "twitch") {
         const connection = await getOwnedTwitchConnection(env, siteId, access.user.id);
         if (!connection || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, connection.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
+        expectedTwitch={id:connection.id,broadcasterId:connection.broadcasterId};
         await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id, { forceValidation: true });
       } else {
         await getValidSocialProviderAccessToken(env, provider, siteId);
       }
       await env.DB.batch([auditStatement(env, access.user.id, `integration.${provider}.validate`, `${provider}_connection`, `${siteId}:${provider}`, {})]);
+      if(expectedTwitch){
+        const current=await readTwitchConnectionProjection(request,env,siteId,access.user.id);
+        if(current instanceof Response)return current;
+        if(!current||current.id!==expectedTwitch.id||current.broadcasterId!==expectedTwitch.broadcasterId||current.status!=="connected")return error("TWITCH_CONNECTION_CHANGED",409);
+      }
       return ok({ provider, valid: true });
     } catch (cause) {
       const code = cause instanceof Error && ["INTEGRATION_NOT_CONFIGURED", "INTEGRATION_CONNECTION_NOT_FOUND", "INTEGRATION_REAUTHORIZATION_REQUIRED", "INTEGRATION_SCOPES_INSUFFICIENT", "INTEGRATION_REFRESH_BUSY", "TWITCH_CONNECTION_NOT_FOUND", "TWITCH_ACCESS_TOKEN_INVALID", "TWITCH_REFRESH_FAILED", "TWITCH_TOKEN_VALIDATION_TIMEOUT", "TWITCH_TOKEN_VALIDATION_UNAVAILABLE", "TWITCH_REFRESH_CONCURRENCY_TIMEOUT", "TWITCH_CONNECTION_CHANGED", "TWITCH_TOKEN_IDENTITY_MISMATCH"].includes(cause.message)

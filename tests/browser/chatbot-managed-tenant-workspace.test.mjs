@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 const base=new URL('../../public/',import.meta.url);
-const draft=template=>({prefix:'!',commands:[{id:'colliding-logical-id',trigger:'hello',template,enabled:true}],timers:[],moderation:{mode:'dry-run',allowUserIds:[],rules:[]},flows:[{schemaVersion:1,id:'advanced-flow',enabled:false,trigger:{kind:'chat.keyword',reference:'halado'},entry:'leaf',nodes:[{id:'leaf',kind:'stop'}],edges:[]}],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60},viewerRewards:{enabled:false}});
+const draft=template=>({prefix:'!',commands:[{id:'colliding-logical-id',trigger:'hello',template,enabled:true}],timers:[],moderation:{mode:'dry-run',allowUserIds:[],rules:[{id:'advanced-mod',kind:'phrase',enabled:false,exemptRoles:['vip'],action:{kind:'ban'},steps:[],terms:['unusual phrase'],exceptions:[],ignoreDiacritics:false}]},flows:[{schemaVersion:1,id:'advanced-flow',enabled:false,trigger:{kind:'chat.keyword',reference:'halado'},entry:'leaf',nodes:[{id:'leaf',kind:'stop'}],edges:[]}],loyalty:{enabled:false,award:1,dailyCap:50,minIntervalSeconds:60},viewerRewards:{enabled:false}});
 test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and activates only saved revisions',async t=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
  let requests=[],errors=[];const a={host:'https://tenant-a.test',draft:draft('Alice private'),revision:1,oauth:true,pointsReady:true,points:20,activationVersion:1,release:draft('Alice old release')},b={host:'https://tenant-b.test',draft:draft('Bob private'),revision:1,oauth:false,pointsReady:true,points:43,activationVersion:0};
+ b.draft.moderation.mode='enforce';
  async function open(state){
   const page=await browser.newPage({viewport:{width:375,height:900}});page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.route('**/*',async route=>{
@@ -65,8 +66,27 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  await pageA.locator('#tenant-loyalty-enabled').selectOption('true');await pageA.locator('#tenant-loyalty-award').fill('60');await pageA.locator('#tenant-loyalty-cap').fill('50');await pageA.locator('#tenant-loyalty-apply').click();assert.match(await pageA.locator('#status').textContent(),/nem lehet nagyobb/);
  await pageA.locator('#tenant-loyalty-award').fill('3');await pageA.locator('#tenant-loyalty-interval').fill('90');await pageA.locator('#tenant-loyalty-apply').click();
  assert.match(await pageA.locator('#tenant-loyalty-summary').textContent(),/engedélyezve/);assert.equal(a.draft.loyalty.enabled,false);assert.match(await pageB.locator('#tenant-loyalty-summary').textContent(),/letiltva/);
+ // Independent moderation policies: advanced rule is preserved, and an
+ // existing enforce-mode draft cannot be changed through the simple editor
+ // until explicitly switched to dry-run locally.
+ assert.equal(await pageA.locator('#tenant-mod-list article').count(),1);assert.equal(await pageA.locator('#tenant-mod-list button').count(),0);
+ assert.equal(await pageB.locator('#tenant-mod-apply').isDisabled(),true);assert.equal(await pageB.locator('#tenant-mod-dry-run').isVisible(),true);
+ await pageB.locator('#tenant-mod-dry-run').click();assert.equal(await pageB.locator('#tenant-mod-apply').isDisabled(),false);assert.equal(b.draft.moderation.mode,'enforce');
+ await pageA.locator('#tenant-mod-threshold').fill('15');await pageA.locator('#tenant-mod-secondary').fill('90');await pageA.locator('#tenant-mod-apply').click();
+ const capsCard=pageA.locator('#tenant-mod-list article').last();assert.match(await capsCard.textContent(),/Letiltva/);assert.equal(a.draft.moderation.rules.length,1);
+ await capsCard.getByRole('button',{name:'Szerkesztés'}).click();await pageA.locator('#tenant-mod-threshold').fill('18');await pageA.locator('#tenant-mod-enabled').selectOption('true');await pageA.locator('#tenant-mod-apply').click();assert.match(await capsCard.textContent(),/Engedélyezett.*18/);
+ // Editing JSON while a structured edit is open invalidates the old edit
+ // selection instead of overwriting newer values.
+ await capsCard.getByRole('button',{name:'Szerkesztés'}).click();await pageA.locator('summary').filter({hasText:'Teljes konfiguráció'}).click();
+ const modChange=JSON.parse(await pageA.locator('#draft').inputValue());modChange.moderation.rules[1].minLetters=19;await pageA.locator('#draft').fill(JSON.stringify(modChange,null,2));
+ assert.equal(await pageA.locator('#tenant-mod-cancel').isVisible(),false);assert.match(await capsCard.textContent(),/19/);
+ await pageA.locator('#tenant-mod-kind').selectOption('link');await pageA.locator('#tenant-mod-domains').fill('https://bad.example/path');await pageA.locator('#tenant-mod-apply').click();assert.match(await pageA.locator('#status').textContent(),/érvényes hostnév/);assert.equal(await pageA.locator('#tenant-mod-list article').count(),2);
+ await pageA.locator('#tenant-mod-domains').fill('EXAMPLE.COM\nbücher.de');await pageA.locator('#tenant-mod-subdomains').selectOption('true');await pageA.locator('#tenant-mod-apply').click();
+ assert.match(await pageA.locator('#tenant-mod-list article').last().textContent(),/example.com, xn--bcher-kva.de/);assert.equal(await pageB.locator('#tenant-mod-list article').count(),1);
+ await pageA.locator('#tenant-mod-allow-users').fill('11111\n11111');await pageA.locator('#tenant-mod-allow-apply').click();assert.match(await pageA.locator('#status').textContent(),/különböző/);
+ await pageA.locator('#tenant-mod-allow-users').fill('11111\n22222');await pageA.locator('#tenant-mod-allow-apply').click();assert.equal(await pageB.locator('#tenant-mod-allow-users').inputValue(),'');
  await pageA.locator('#save').click();await pageA.waitForFunction(()=>document.getElementById('draft-indicator').dataset.dirty==='false'&&document.getElementById('draft-indicator').textContent.includes('2.'));
- assert.equal(a.revision,2);assert.equal(b.revision,1);assert.equal(a.draft.commands.length,2);assert.equal(b.draft.commands.length,1);assert.equal(a.draft.timers.length,1);assert.equal(b.draft.timers.length,0);assert.deepEqual(a.draft.loyalty,{enabled:true,award:3,dailyCap:50,minIntervalSeconds:90});assert.equal(b.draft.loyalty.enabled,false);assert.equal(a.draft.flows.length,2);assert.equal(b.draft.flows.length,1);assert.deepEqual(a.draft.flows[0],b.draft.flows[0]);assert.equal(a.draft.flows[1].trigger.reference,'kérdés');assert.equal(a.draft.flows[1].nodes[0].action.text,'A updated FAQ');assert.equal(a.draft.flows[1].enabled,true);
+ assert.equal(a.revision,2);assert.equal(b.revision,1);assert.equal(a.draft.commands.length,2);assert.equal(b.draft.commands.length,1);assert.equal(a.draft.timers.length,1);assert.equal(b.draft.timers.length,0);assert.deepEqual(a.draft.loyalty,{enabled:true,award:3,dailyCap:50,minIntervalSeconds:90});assert.equal(b.draft.loyalty.enabled,false);assert.equal(a.draft.flows.length,2);assert.equal(b.draft.flows.length,1);assert.deepEqual(a.draft.flows[0],b.draft.flows[0]);assert.equal(a.draft.flows[1].trigger.reference,'kérdés');assert.equal(a.draft.flows[1].nodes[0].action.text,'A updated FAQ');assert.equal(a.draft.flows[1].enabled,true);assert.equal(a.draft.moderation.mode,'dry-run');assert.deepEqual(a.draft.moderation.allowUserIds,['11111','22222']);assert.equal(a.draft.moderation.rules.length,3);assert.deepEqual(a.draft.moderation.rules[0],b.draft.moderation.rules[0]);assert.equal(a.draft.moderation.rules[1].minLetters,19);assert.equal(a.draft.moderation.rules[1].action.kind,'warn');assert.deepEqual(a.draft.moderation.rules[2].allowDomains,['example.com','xn--bcher-kva.de']);assert.equal(a.draft.moderation.rules[2].enabled,false);assert.equal(b.draft.moderation.mode,'enforce');
  await pageA.locator('#tenant-simulate').click();await pageA.waitForFunction(()=>document.getElementById('tenant-sim-result').textContent.includes('A new response'));
  await pageA.locator('#tenant-compare-commands').click();
  await pageA.waitForFunction(()=>!document.getElementById('tenant-restore-commands').disabled);
@@ -83,7 +103,7 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  await pageA.waitForFunction(()=>!document.getElementById('tenant-restore-commands').disabled);
  await pageA.locator('#tenant-restore-commands').click();
  await pageA.waitForFunction(()=>document.getElementById('draft-indicator').textContent.includes('3.'));
- assert.equal(a.revision,3);assert.equal(a.draft.commands.length,1);assert.equal(a.draft.commands[0].template,'Alice old release');assert.equal(a.draft.timers.length,1);assert.equal(a.draft.loyalty.enabled,true);assert.equal(a.draft.flows[1].nodes[0].action.text,'A updated FAQ');
+ assert.equal(a.revision,3);assert.equal(a.draft.commands.length,1);assert.equal(a.draft.commands[0].template,'Alice old release');assert.equal(a.draft.timers.length,1);assert.equal(a.draft.loyalty.enabled,true);assert.equal(a.draft.flows[1].nodes[0].action.text,'A updated FAQ');assert.equal(a.draft.moderation.rules[1].minLetters,19);assert.deepEqual(a.draft.moderation.allowUserIds,['11111','22222']);
  assert.match(await pageA.locator('#tenant-timer-list').textContent(),/Timer A/);
  assert.equal(b.revision,1);assert.equal(b.draft.commands[0].template,'Bob private');
  await pageA.locator('#tenant-compare-commands').click();await pageA.getByText('A parancsok és a parancselőtag tartalma azonos.').waitFor();
@@ -104,8 +124,8 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  // A revoked site can no longer display the old draft, including newly
  // added FAQ and loyalty forms; the other tenant's workspace stays usable.
  a.revoked=true;await pageA.locator('#reload').click();await pageA.getByText('Nincs ellenőrzött mentett állapot.').waitFor();
- for(const id of ['tenant-command-list','tenant-timer-list','tenant-faq-list'])assert.equal(await pageA.locator('#'+id).textContent(),'');
+ for(const id of ['tenant-command-list','tenant-timer-list','tenant-faq-list','tenant-mod-list'])assert.equal(await pageA.locator('#'+id).textContent(),'');
  assert.equal(await pageA.locator('#draft').inputValue(),'');assert.equal(await pageA.locator('#tenant-loyalty-apply').isDisabled(),true);
- assert.equal(await pageA.locator('#tenant-faq-apply').isDisabled(),true);assert.match(await pageB.locator('#tenant-command-list').textContent(),/Bob private/);
+ assert.equal(await pageA.locator('#tenant-faq-apply').isDisabled(),true);assert.equal(await pageA.locator('#tenant-mod-apply').isDisabled(),true);assert.equal(await pageA.locator('#tenant-mod-allow-users').inputValue(),'');assert.match(await pageB.locator('#tenant-command-list').textContent(),/Bob private/);
  assert.equal(await pageA.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.equal(await pageB.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(errors,[]);
 });

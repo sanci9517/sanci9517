@@ -127,6 +127,10 @@ test("EventSub Admin route is site-admin-only and cannot select a different broa
   db.exec(`
     CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
     CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at TEXT);
+    CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT NOT NULL,status TEXT NOT NULL);
+    CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT NOT NULL,status TEXT NOT NULL,verified_at TEXT);
+    INSERT INTO sites VALUES ('site-default','First creator','active');
+    INSERT INTO site_domains VALUES ('creator.test','site-default','verified','2026-12-01T00:00:00Z');
     CREATE TABLE audit_log(id TEXT PRIMARY KEY,user_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,metadata_json TEXT);
     CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,
       access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,scopes_json TEXT,
@@ -161,7 +165,7 @@ test("EventSub Admin route is site-admin-only and cannot select a different broa
   t.after(() => { globalThis.fetch = oldFetch; });
   const env = {
     DB: { prepare(sql) { const statement = db.prepare(sql); let binds = []; return { bind(...values) { binds = values; return this; }, get values() { return binds; }, async first() { return statement.get(...binds) ?? null; }, async all() { return { results: statement.all(...binds) }; }, async run() { return statement.run(...binds); } }; }, async batch(statements) { timeline.push("audit:" + statements[0].values[2]); return []; } },
-    SITE_MEMBERSHIP_ENFORCEMENT: "disabled", TWITCH_CLIENT_ID: "eventsub-route-client", TWITCH_CLIENT_SECRET: "eventsub-route-secret", TWITCH_TOKEN_ENCRYPTION_KEY: "eventsub-encryption-key", TWITCH_EVENTSUB_SECRET: "0123456789abcdef", TWITCH_EVENTSUB_DELIVERY_READY: "enabled"
+    SITE_MEMBERSHIP_ENFORCEMENT: "disabled", SITE_HOST_BINDINGS: JSON.stringify({"creator.test":"site-default"}), TWITCH_CLIENT_ID: "eventsub-route-client", TWITCH_CLIENT_SECRET: "eventsub-route-secret", TWITCH_TOKEN_ENCRYPTION_KEY: "eventsub-encryption-key", TWITCH_EVENTSUB_SECRET: "0123456789abcdef", TWITCH_EVENTSUB_DELIVERY_READY: "enabled"
   };
   const { socialProviderRoute } = await import("../src/routes/integrations/social.ts");
   const request = user => new Request("https://creator.test/api/integrations/twitch/eventsub?user_id=999999999", { headers: { Cookie: `sanci9517_session=eventsub-${user}-cookie` } });
@@ -324,4 +328,26 @@ test("EventSub app-token rejection consumes only one renewal budget across all p
   await assert.rejects(readTwitchEventSubSubscriptions({TWITCH_CLIENT_ID:"eventsub-retry-budget-client",TWITCH_CLIENT_SECRET:"secret",broadcasterId:TARGET,callbackUrl:CALLBACK}),{message:"TWITCH_EVENTSUB_AUTHORIZATION_FAILED"});
   assert.equal(tokenCalls,2);
   assert.equal(reads,3);
+});
+
+test("EventSub app token cache does not cross a rotated app secret for the same client ID",async t=>{
+  const oldFetch=globalThis.fetch;
+  const tokenCalls=[],bearers=[];
+  globalThis.fetch=async(input,init={})=>{
+    const url=new URL(String(input));
+    if(url.hostname==="id.twitch.tv"){
+      const secret=init.body.get("client_secret");
+      tokenCalls.push(secret);
+      return Response.json({access_token:secret==="old-secret"?"old-app-token":"new-app-token",expires_in:3600,token_type:"bearer"});
+    }
+    bearers.push(init.headers.Authorization);
+    return Response.json({data:[],pagination:{}});
+  };
+  t.after(()=>{globalThis.fetch=oldFetch;});
+  const params={TWITCH_CLIENT_ID:"rotation-client",broadcasterId:TARGET,callbackUrl:CALLBACK};
+  await readTwitchEventSubSubscriptions({...params,TWITCH_CLIENT_SECRET:"old-secret"});
+  await readTwitchEventSubSubscriptions({...params,TWITCH_CLIENT_SECRET:"new-secret"});
+  await readTwitchEventSubSubscriptions({...params,TWITCH_CLIENT_SECRET:"new-secret"});
+  assert.deepEqual(tokenCalls,["old-secret","new-secret"]);
+  assert.deepEqual(bearers,["Bearer old-app-token","Bearer new-app-token","Bearer new-app-token"]);
 });

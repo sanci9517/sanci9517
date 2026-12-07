@@ -1,5 +1,5 @@
 import type {Env} from "../../types/env.ts";
-import {managedLifecycleActor} from "../../core/twitch-managed-bot-admin-authorization";
+import {managedLifecycleActor,managedLifecycleReadAllowed} from "../../core/twitch-managed-bot-admin-authorization";
 import {requireSiteAdminAccess} from "../../core/auth/schedule-editor-access.ts";
 import {resolvedRequestSite,resolveRequestSite} from "../../core/site-domain.ts";
 import {managedTenantRuntimeAllowed} from "../../core/twitch-managed-bot-tenant-policy.ts";
@@ -33,10 +33,14 @@ export async function managedBotModeratorRoute(request:Request,env:Env,siteId:st
     let action:Awaited<ReturnType<typeof readAction>>;
     try{action=await readAction(request);}catch{return reject(400);}
     if(!action)return reject(400);
-    const authorization=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"?await managedLifecycleActor(request,env,siteId,actor.id):undefined;
-    if(authorization===null)return reject(403);
-    const stillAuthorized=async()=>{const fresh=await requireSiteAdminAccess(request,env,siteId);return !(fresh instanceof Response)&&fresh.id===actor.id;};
+    const proof=await managedLifecycleActor(request,env,siteId,actor.id);if(!proof)return reject(403);
+    const authorization=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"?proof:undefined;
+    const stillAuthorized=()=>managedLifecycleReadAllowed(env,siteId,proof);
+    if(!await stillAuthorized())return reject(403);
     const result=await manageCentralBotModerator(env,siteId,actor.id,action,stillAuthorized,authorization);
+    // Already-issued provider evidence must remain durable, but a revoked
+    // browser is no longer entitled to receive its resulting private status.
+    if(!await stillAuthorized())return Response.json({code:"connection_changed",canGrant:false},{status:403,headers});
     const status=["moderator_verified","moderator_missing"].includes(result.code)?200:result.code==="moderator_scope_required"?403:
       ["provider_unavailable","storage_unavailable","role_result_unconfirmed"].includes(result.code)?503:409;
     return Response.json(result,{status,headers});

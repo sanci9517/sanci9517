@@ -18,7 +18,7 @@ test('Twitch commercial starts exactly one broadcaster-bound request and returns
   const calls = [];
   globalThis.fetch = async (target, init) => {
     calls.push({ url: new URL(String(target)), init });
-    return Response.json({ data: [{ length: 60, message: 'Commercial break started', retry_after: 300, broadcaster_id: 'private', access_token: 'secret' }] });
+    return Response.json({ data: [{ length: 60, message: 'Commercial break started', retry_after: 300, broadcaster_id: '1144260301', access_token: 'secret' }] });
   };
   const result = await startTwitchCommercial({ clientId: 'client-id', accessToken: 'user-token', broadcasterId: '1144260301', length: 60 });
   assert.deepEqual(result, { length: 60, message: 'Commercial break started', retryAfter: 300 });
@@ -29,7 +29,7 @@ test('Twitch commercial starts exactly one broadcaster-bound request and returns
   assert.deepEqual(JSON.parse(calls[0].init.body), { broadcaster_id: '1144260301', length: 60 });
   assert.equal(calls[0].init.headers.Authorization, 'Bearer user-token');
   assert.equal(calls[0].init.headers['Client-Id'], 'client-id');
-  assert.doesNotMatch(JSON.stringify(result), /private|secret|user-token/u);
+  assert.doesNotMatch(JSON.stringify(result), /broadcaster_id|1144260301|secret|user-token/u);
 });
 
 test('Twitch commercial rejects unsafe values and never retries uncertain writes', async t => {

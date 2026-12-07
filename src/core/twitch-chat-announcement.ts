@@ -28,7 +28,7 @@ function safeError(status: number): Error {
 }
 
 export async function sendTwitchChatAnnouncement(input: {
-  clientId: string; accessToken: string; broadcasterId: string; moderatorId: string; message: string; color: TwitchChatAnnouncementColor;
+  clientId: string; accessToken: string; broadcasterId: string; moderatorId: string; message: string; color: TwitchChatAnnouncementColor;beforeWrite?:()=>Promise<void>;
 }): Promise<{ sent: true; color: TwitchChatAnnouncementColor }> {
   if (!PROVIDER_ID.test(input.broadcasterId) || input.moderatorId !== input.broadcasterId) {
     throw new Error("TWITCH_CHAT_ANNOUNCEMENT_INVALID_REQUEST");
@@ -36,11 +36,12 @@ export async function sendTwitchChatAnnouncement(input: {
   const normalized = normalizeTwitchChatAnnouncement({ message: input.message, color: input.color });
   if (!normalized) throw new Error("TWITCH_CHAT_ANNOUNCEMENT_INVALID_REQUEST");
 
+  const url = new URL(HELIX);
+  url.searchParams.set("broadcaster_id", input.broadcasterId);
+  url.searchParams.set("moderator_id", input.moderatorId);
+  await input.beforeWrite?.();
   let response: Response;
   try {
-    const url = new URL(HELIX);
-    url.searchParams.set("broadcaster_id", input.broadcasterId);
-    url.searchParams.set("moderator_id", input.moderatorId);
     response = await fetch(url, {
       method: "POST",
       headers: { "Client-Id": input.clientId, Authorization: "Bearer " + input.accessToken, "Content-Type": "application/json" },

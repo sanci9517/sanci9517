@@ -369,14 +369,16 @@ test("two verified tenant hosts use their own actor/channel but the same configu
   if(logoutOnProviderCreate&&broadcaster==="300")logout(b);
   return created("webhook_callback_verification_pending",{id:broadcaster==="100"?"sub-1":"sub-b",condition:body.condition});}});
  const baseDB=env.DB;
- const raceWrite=(predicate,callback,kind="run")=>{
+ const raceWrite=(predicate,callback,kind="run",after=false)=>{
   let raced=false;
   env.DB={prepare(sql){
    const stmt=baseDB.prepare(sql);
    if(!predicate(sql))return stmt;
    return {...stmt,bind(...args){const bound=stmt.bind(...args);return {...bound,[kind]:async()=>{
-    if(!raced){raced=true;callback();}
-    return bound[kind]();
+    if(!after&&!raced){raced=true;callback();}
+    const result=await bound[kind]();
+    if(after&&!raced){raced=true;callback();}
+    return result;
    }};}};
   }};
   return ()=>{env.DB=baseDB;assert.equal(raced,true,"the injected race reached the exact SQL operation");};
@@ -391,7 +393,7 @@ test("two verified tenant hosts use their own actor/channel but the same configu
  // initiating session is revoked at the actual atomic SQL write.
  let endRace=raceWrite(sql=>sql.startsWith("INSERT INTO twitch_managed_bot_registrations("),()=>logout(b));
  let response=await managedBotRegistrationRoute(req(b),env,b.siteId);
- endRace();assert.equal(response.status,409);assert.equal((await response.json()).code,"connection_changed");
+ endRace();assert.equal(response.status,403);assert.deepEqual(await response.json(),{code:"connection_changed",phase:"none",active:false});
  assert.equal((await readCurrentManagedRegistration(env.DB,b.siteId)).record,null);
  assert.ok(sqlite.prepare("SELECT 1 FROM sessions WHERE token_hash=?").get(alt.hash));
  assert.equal(count(calls,"create"),1);
@@ -399,7 +401,7 @@ test("two verified tenant hosts use their own actor/channel but the same configu
  // Now revoke the initiating session at the durable reserved -> submitted CAS.
  endRace=raceWrite(sql=>sql.startsWith("UPDATE twitch_managed_bot_registrations SET version="),()=>logout(b));
  response=await managedBotRegistrationRoute(req(b),env,b.siteId);
- endRace();assert.equal(response.status,409);assert.equal((await response.json()).code,"connection_changed");
+ endRace();assert.equal(response.status,403);assert.deepEqual(await response.json(),{code:"connection_changed",phase:"none",active:false});
  const reserved=(await readCurrentManagedRegistration(env.DB,b.siteId)).record;assert.equal(reserved.state,"reserved");assert.equal(count(calls,"create"),1);
  // Expire only this pre-dispatch reservation; a new explicit register remains
  // necessary. Reconciliation CAS must not cancel as a logged-out administrator.
@@ -407,7 +409,7 @@ test("two verified tenant hosts use their own actor/channel but the same configu
  t.after(()=>Date.now=realNow);
  endRace=raceWrite(sql=>sql.startsWith("UPDATE twitch_managed_bot_registrations SET version="),()=>logout(alt));
  response=await managedBotRegistrationRoute(req(b,alt,"POST",b.origin,"reconcile"),env,b.siteId);
- endRace();assert.equal(response.status,409);
+ endRace();assert.equal(response.status,403);
  assert.equal((await readCurrentManagedRegistration(env.DB,b.siteId)).record.state,"reserved");
  restoreSession(b);
  response=await managedBotRegistrationRoute(req(b,b,"POST",b.origin,"reconcile"),env,b.siteId);
@@ -416,8 +418,8 @@ test("two verified tenant hosts use their own actor/channel but the same configu
  // still be saved even if the initiating session disappears before return.
  restoreSession(alt);logoutOnProviderCreate=true;
  response=await managedBotRegistrationRoute(req(b),env,b.siteId);
- assert.equal(response.status,200);
- assert.equal((await response.json()).phase,"pending_verification");
+ assert.equal(response.status,403);
+ assert.deepEqual(await response.json(),{code:"connection_changed",phase:"none",active:false});
  assert.equal((await readCurrentManagedRegistration(env.DB,b.siteId)).record.subscriptionId,"sub-b");
  assert.equal((await managedBotRegistrationRoute(req(b,b,"GET"),env,b.siteId)).status,401);
  restoreSession(b);Date.now=realNow;
@@ -431,7 +433,7 @@ test("two verified tenant hosts use their own actor/channel but the same configu
  sqlite.exec("UPDATE site_twitch_connections SET id='connection-a-reconnect' WHERE site_id='site-a'");
  endRace=raceWrite(sql=>sql.startsWith("INSERT INTO twitch_managed_registration_reconnect_recovery_proofs("),()=>logout(a),"first");
  response=await managedBotRegistrationRoute(req(a,a,"POST",a.origin,"recover"),env,a.siteId);
- endRace();assert.equal(response.status,409);assert.equal((await response.json()).code,"connection_changed");
+ endRace();assert.equal(response.status,403);assert.deepEqual(await response.json(),{code:"connection_changed",phase:"none",active:false});
  assert.equal(sqlite.prepare("SELECT count(*) n FROM twitch_managed_registration_reconnect_recovery_proofs").get().n,0);
  restoreSession(a);
  response=await managedBotRegistrationRoute(req(a,a,"POST",a.origin,"recover"),env,a.siteId);
@@ -439,6 +441,15 @@ test("two verified tenant hosts use their own actor/channel but the same configu
  assert.equal(sqlite.prepare("SELECT count(*) n FROM twitch_managed_registration_reconnect_recovery_proofs WHERE site_id='site-a'").get().n,1);
  assert.equal(sqlite.prepare("SELECT count(*) n FROM twitch_managed_registration_reconnect_recovery_proofs WHERE site_id='site-other'").get().n,0);
  assert.equal(count(calls,"create"),2);
+ // The registration status is private after its initial grant succeeds:
+ // exact session loss at the completed local status read withholds phase.
+ endRace=raceWrite(sql=>sql.includes("FROM twitch_managed_bot_registrations WHERE site_id=? AND state NOT IN"),()=>logout(b),"first",true);
+ response=await managedBotRegistrationRoute(req(b,b,"GET"),env,b.siteId);
+ endRace();assert.equal(response.status,403);assert.equal(await response.text(),"");restoreSession(b);
+ assert.equal((await managedBotRegistrationRoute(req(b,alt,"GET"),env,b.siteId)).status,200);
+ endRace=raceWrite(sql=>sql.includes("FROM twitch_managed_bot_registrations WHERE site_id=? AND state NOT IN"),()=>sqlite.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-other'"),"first",true);
+ response=await managedBotRegistrationRoute(req(b,b,"GET"),env,b.siteId);
+ endRace();assert.equal(response.status,403);assert.equal(await response.text(),"");
  sqlite.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-other'");
  assert.equal((await managedBotRegistrationRoute(req(b,b,"GET"),env,b.siteId)).status,403);
  assert.equal((await managedBotRegistrationRoute(req(a,a,"GET"),env,a.siteId)).status,200);

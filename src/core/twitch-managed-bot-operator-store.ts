@@ -7,7 +7,9 @@ import type { ManagedBotGrantMaintenanceStore,ManagedBotGrantRow } from "./twitc
 
 const COLUMN_ALIASES="generation,revision,status,client_id AS clientId,bot_user_id AS botUserId,verified_at AS verifiedAt,expires_at AS expiresAt,next_validation_due_at AS nextValidationDueAt,ciphertext,iv";
 const TABLE="twitch_managed_bot_operator_grant";
-export function createManagedBotOperatorGrantStore(db:Env["DB"]):ManagedBotGrantMaintenanceStore {
+type AuthorizationFence=()=>Readonly<{sql:string;values:readonly string[]}>;
+export function createManagedBotOperatorGrantStore(db:Env["DB"],authorize?:AuthorizationFence):ManagedBotGrantMaintenanceStore {
+  const fence=()=>authorize?.()??{sql:"1=1",values:[]};
   return {
     async read(){
       const row=await db.prepare(`SELECT ${COLUMN_ALIASES} FROM ${TABLE} WHERE id=1`).first<ManagedBotGrantRow>();
@@ -45,10 +47,11 @@ export function createManagedBotOperatorGrantStore(db:Env["DB"]):ManagedBotGrant
         ((e.status==="uncertain"||e.status==="reauthorization_required")&&
           r.generation===e.generation+1&&r.status==="ready"&&r.verifiedAt>=e.verifiedAt&&r.ciphertext!==e.ciphertext&&isVerifiedManagedBotReadyCandidate(r,e));
       if(!permitted)return false;
+      const authorization=fence();
       const result=await db.prepare(`UPDATE ${TABLE} SET generation=?,revision=?,status=?,client_id=?,bot_user_id=?,verified_at=?,expires_at=?,next_validation_due_at=?,ciphertext=?,iv=?
-        WHERE id=1 AND generation=? AND revision=? AND status=? AND client_id=? AND bot_user_id=? AND verified_at=? AND expires_at=? AND next_validation_due_at=? AND ciphertext=? AND iv=?`)
+        WHERE id=1 AND generation=? AND revision=? AND status=? AND client_id=? AND bot_user_id=? AND verified_at=? AND expires_at=? AND next_validation_due_at=? AND ciphertext=? AND iv=? AND (${authorization.sql})`)
         .bind(r.generation,r.revision,r.status,r.clientId,r.botUserId,r.verifiedAt,r.expiresAt,r.nextValidationDueAt,r.ciphertext,r.iv,
-          e.generation,e.revision,e.status,e.clientId,e.botUserId,e.verifiedAt,e.expiresAt,e.nextValidationDueAt,e.ciphertext,e.iv).run();
+          e.generation,e.revision,e.status,e.clientId,e.botUserId,e.verifiedAt,e.expiresAt,e.nextValidationDueAt,e.ciphertext,e.iv,...authorization.values).run();
       if(!result.success)throw Error("MANAGED_BOT_STORAGE_UNCERTAIN");
       return result.meta.changes===1;
     },
@@ -59,7 +62,8 @@ export function createManagedBotOperatorGrantStore(db:Env["DB"]):ManagedBotGrant
       const values=[r.generation,r.revision,r.status,r.clientId,r.botUserId,r.verifiedAt,r.expiresAt,r.nextValidationDueAt,r.ciphertext,r.iv] as const;
       if(expectedRevision===null){
         if(r.generation!==1||r.revision!==1||r.status!=="ready")return false;
-        const result=await db.prepare(`INSERT INTO ${TABLE}(id,generation,revision,status,client_id,bot_user_id,verified_at,expires_at,next_validation_due_at,ciphertext,iv) VALUES (1,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING`).bind(...values).run();
+        const authorization=fence();
+        const result=await db.prepare(`INSERT INTO ${TABLE}(id,generation,revision,status,client_id,bot_user_id,verified_at,expires_at,next_validation_due_at,ciphertext,iv) SELECT 1,?,?,?,?,?,?,?,?,?,? WHERE ${authorization.sql} ON CONFLICT(id) DO NOTHING`).bind(...values,...authorization.values).run();
         if(!result.success)throw Error("MANAGED_BOT_STORAGE_UNCERTAIN");
         return result.meta.changes===1;
       }
@@ -67,12 +71,13 @@ export function createManagedBotOperatorGrantStore(db:Env["DB"]):ManagedBotGrant
       // Generation rollover is the only path replacing ciphertext. Same
       // generation transitions keep the exact verified account and pair.
       // No automatic refreshing->ready rollback to the old generation.
+      const authorization=fence();
       const result=await db.prepare(`UPDATE ${TABLE} SET generation=?,revision=?,status=?,client_id=?,bot_user_id=?,verified_at=?,expires_at=?,next_validation_due_at=?,ciphertext=?,iv=?
         WHERE id=1 AND revision=? AND client_id=? AND bot_user_id=? AND (
           (generation=? AND verified_at=? AND expires_at=? AND next_validation_due_at=? AND ciphertext=? AND iv=?
             AND ((status='ready' AND ?='refreshing') OR (status='refreshing' AND ? IN ('uncertain','reauthorization_required'))))
           OR (generation=?-1 AND ?='ready' AND verified_at<=? AND status IN ('ready','refreshing','uncertain','reauthorization_required'))
-        )`).bind(...values,expectedRevision,r.clientId,r.botUserId,r.generation,r.verifiedAt,r.expiresAt,r.nextValidationDueAt,r.ciphertext,r.iv,r.status,r.status,r.generation,r.status,r.verifiedAt).run();
+        ) AND (${authorization.sql})`).bind(...values,expectedRevision,r.clientId,r.botUserId,r.generation,r.verifiedAt,r.expiresAt,r.nextValidationDueAt,r.ciphertext,r.iv,r.status,r.status,r.generation,r.status,r.verifiedAt,...authorization.values).run();
       if(!result.success)throw Error("MANAGED_BOT_STORAGE_UNCERTAIN");
       return result.meta.changes===1;
     }

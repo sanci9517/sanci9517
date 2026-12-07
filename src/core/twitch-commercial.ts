@@ -34,12 +34,14 @@ export async function startTwitchCommercial(input: {
   accessToken: string;
   broadcasterId: string;
   length: number;
+  beforeWrite?:()=>Promise<void>;
 }): Promise<TwitchCommercialResult> {
   if (!input.clientId || !/^[A-Za-z0-9_.-]{1,2048}$/u.test(input.accessToken) ||
       !/^\d{1,32}$/u.test(input.broadcasterId) || !TWITCH_COMMERCIAL_LENGTHS.includes(input.length as typeof TWITCH_COMMERCIAL_LENGTHS[number])) {
     throw new Error("TWITCH_COMMERCIAL_INVALID_REQUEST");
   }
   const url = new URL(`${HELIX}/channels/commercial`);
+  await input.beforeWrite?.();
   let response: Response;
   try {
     response = await fetch(url, {
@@ -66,7 +68,7 @@ export async function startTwitchCommercial(input: {
     const body = await response.json() as { data?: unknown };
     if (!Array.isArray(body.data) || body.data.length !== 1) throw new Error("invalid");
     const row = body.data[0] as Record<string, unknown>;
-    if (!Number.isSafeInteger(row.length) || !TWITCH_COMMERCIAL_LENGTHS.includes(row.length as typeof TWITCH_COMMERCIAL_LENGTHS[number]) ||
+    if (!row||(row.broadcaster_id!==undefined&&row.broadcaster_id!==input.broadcasterId)||!Number.isSafeInteger(row.length) || !TWITCH_COMMERCIAL_LENGTHS.includes(row.length as typeof TWITCH_COMMERCIAL_LENGTHS[number]) ||
         typeof row.message !== "string" || row.message.length > 250 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(row.message) ||
         !Number.isSafeInteger(row.retry_after) || (row.retry_after as number) < 0 || (row.retry_after as number) > 86_400) throw new Error("invalid");
     return { length: row.length as number, message: row.message, retryAfter: row.retry_after as number };

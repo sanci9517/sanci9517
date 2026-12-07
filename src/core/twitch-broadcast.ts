@@ -184,6 +184,7 @@ export async function createTwitchStreamMarker(input: {
   accessToken: string;
   broadcasterId: string;
   description?: string;
+  beforeWrite?:()=>Promise<void>;
 }): Promise<TwitchStreamMarker> {
   if (!/^\d{1,32}$/u.test(input.broadcasterId) || !input.clientId || !/^[A-Za-z0-9_.-]{1,2048}$/u.test(input.accessToken) ||
       (input.description !== undefined && (input.description.length > 140 || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/u.test(input.description)))) {
@@ -192,6 +193,7 @@ export async function createTwitchStreamMarker(input: {
   const url = new URL(`${HELIX}/streams/markers`);
   const body: Record<string, string> = { user_id: input.broadcasterId };
   if (input.description) body.description = input.description;
+  await input.beforeWrite?.();
   let response: Response;
   try {
     response = await fetch(url, {
@@ -210,7 +212,7 @@ export async function createTwitchStreamMarker(input: {
     if (!Array.isArray(body.data) || body.data.length !== 1) throw new Error("invalid");
     const row = body.data[0] as Record<string, unknown>;
     const createdAt = typeof row.created_at === "string" && Number.isFinite(Date.parse(row.created_at)) ? new Date(row.created_at).toISOString() : null;
-    if (!row || typeof row.id !== "string" || !/^[A-Za-z0-9._:-]{1,120}$/u.test(row.id) || !createdAt ||
+    if (!row || (row.user_id!==undefined&&row.user_id!==input.broadcasterId) || typeof row.id !== "string" || !/^[A-Za-z0-9._:-]{1,120}$/u.test(row.id) || !createdAt ||
         !Number.isSafeInteger(row.position_seconds) || (row.position_seconds as number) < 0) throw new Error("invalid");
     return { id: row.id, createdAt, positionSeconds: row.position_seconds as number, description: input.description ?? "" };
   } catch {

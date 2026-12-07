@@ -1,5 +1,5 @@
 import type { Env } from "../../types/env.ts";
-import {managedLifecycleActor} from "../../core/twitch-managed-bot-admin-authorization";
+import {managedLifecycleActor,managedLifecycleReadAllowed} from "../../core/twitch-managed-bot-admin-authorization";
 import { requireSiteAdminAccess } from "../../core/auth/schedule-editor-access.ts";
 import {resolvedRequestSite,resolveRequestSite} from "../../core/site-domain.ts";
 import {managedTenantRuntimeAllowed} from "../../core/twitch-managed-bot-tenant-policy.ts";
@@ -39,17 +39,26 @@ export async function managedBotRegistrationRoute(request:Request,env:Env,siteId
     if(!tenant||tenant.siteId!==siteId)return reject();
     const actor=await requireSiteAdminAccess(request,env,siteId);
     if(actor instanceof Response)return reject(actor.status);
-    if(request.method==="GET")return Response.json(await readManagedBotRegistrationStatus(env,siteId),{headers});
+    if(request.method==="GET"){
+      const proof=await managedLifecycleActor(request,env,siteId,actor.id);if(!proof)return reject(403);
+      const result=await readManagedBotRegistrationStatus(env,siteId);
+      if(!await managedLifecycleReadAllowed(env,siteId,proof))return reject(403);
+      return Response.json(result,{headers});
+    }
     if(request.method!=="POST")return reject(405);
     if(request.headers.get("Origin")!==origin||![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site"))||
       !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")??""))return reject(403);
     let action:Awaited<ReturnType<typeof readAction>>;
     try{action=await readAction(request);}catch{return reject(400);}
     if(!action)return reject(400);
-    const authorization=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"?await managedLifecycleActor(request,env,siteId,actor.id):undefined;
-    if(authorization===null)return reject(403);
-    const stillAuthorized=async()=>{const fresh=await requireSiteAdminAccess(request,env,siteId);return !(fresh instanceof Response)&&fresh.id===actor.id;};
+    const proof=await managedLifecycleActor(request,env,siteId,actor.id);if(!proof)return reject(403);
+    const authorization=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"?proof:undefined;
+    const stillAuthorized=()=>managedLifecycleReadAllowed(env,siteId,proof);
+    if(!await stillAuthorized())return reject(403);
     const result=await (action==="register"?startManagedBotRegistration(env,siteId,Date.now(),stillAuthorized,authorization):action==="recover"?recoverManagedBotRegistration(env,siteId,Date.now(),stillAuthorized,authorization):reconcileManagedBotRegistration(env,siteId,Date.now(),stillAuthorized,authorization));
+    // Already-issued provider evidence must remain durable, but a revoked
+    // browser is no longer entitled to receive its resulting private status.
+    if(!await stillAuthorized())return Response.json({code:"connection_changed",phase:"none",active:false},{status:403,headers});
     const status=["registration_pending","provider_enabled","provider_not_enabled","recovered","cancelled"].includes(result.code)?200:
       ["storage_unavailable","provider_unavailable"].includes(result.code)?503:409;
     return Response.json(result,{status,headers});

@@ -8,7 +8,7 @@ import {managedTenantRuntimeAllowed,type ManagedTenantFlags} from "./twitch-mana
  * non-default site until its storage, UI, auth and negative tests are proven.
  * SITE_TENANT_ADMIN_ENABLED is independent from provisioning a tenant.
  */
-export type TenantManagementFlags=ManagedTenantFlags & {TWITCH_TENANT_MANAGEMENT_READ_READY?:string; TWITCH_TENANT_MANAGEMENT_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_INTERACTIONS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_POINTS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_OAUTH_READY?:string};
+export type TenantManagementFlags=ManagedTenantFlags & {TWITCH_TENANT_MANAGEMENT_READ_READY?:string; TWITCH_TENANT_MANAGEMENT_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_INTERACTIONS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_POINTS_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_MODERATION_WRITE_READY?:string; TWITCH_TENANT_MANAGEMENT_OAUTH_READY?:string};
 type Flags=TenantManagementFlags;
 // Independent from managed bot execution. Read-only Twitch management never
 // grants OAuth, provider mutations, other providers, or platform operation.
@@ -37,6 +37,9 @@ export function twitchTenantManagementInteractionsWriteAllowed(env:Flags,siteId:
 export function twitchTenantManagementPointsWriteAllowed(env:Flags,siteId:string):boolean{
  return twitchTenantManagementWriteAllowed(env,siteId)&&env.TWITCH_TENANT_MANAGEMENT_POINTS_WRITE_READY==="enabled";
 }
+export function twitchTenantManagementModerationWriteAllowed(env:Flags,siteId:string):boolean{
+ return twitchTenantManagementWriteAllowed(env,siteId)&&env.TWITCH_TENANT_MANAGEMENT_MODERATION_WRITE_READY==="enabled";
+}
 export function twitchTenantManagementOAuthAllowed(env:Flags,siteId:string):boolean{
  return twitchTenantManagementReadAllowed(env,siteId)&&env.TWITCH_TENANT_MANAGEMENT_OAUTH_READY==="enabled";
 }
@@ -54,6 +57,14 @@ const TWITCH_MANAGEMENT_NATIVE_SETTINGS_WRITE=new Map<string,readonly string[]>(
 // independent, so reward/redemption management can be disabled separately.
 const TWITCH_MANAGEMENT_INTERACTIONS_WRITE=new Set(["/api/integrations/twitch/polls","/api/integrations/twitch/predictions"]);
 const TWITCH_MANAGEMENT_POINTS_WRITE=new Set(["/api/integrations/twitch/channel-points"]);
+// Only exact native moderation and channel-role mutation methods.
+const TWITCH_MANAGEMENT_MODERATION_WRITE=new Map<string,readonly string[]>([
+ ["/api/integrations/twitch/moderation-bans",["POST"]],
+ ["/api/integrations/twitch/moderation-controls",["POST"]],
+ ["/api/integrations/twitch/moderation-blocked-terms",["POST","DELETE"]],
+ ["/api/integrations/twitch/unban-requests",["PATCH"]],
+ ["/api/integrations/twitch/channel-roles",["POST","DELETE"]]
+]);
 const TWITCH_MANAGEMENT_OAUTH=new Set(["/api/integrations/twitch/connect","/api/integrations/twitch/callback"]);
 const BOOTSTRAP_SAFE=new Map<string,readonly string[]>([
  ["/admin/login",["GET"]],["/admin",["GET"]],
@@ -104,5 +115,6 @@ export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:str
   twitchTenantManagementNativeSettingsWriteAllowed(env,siteId)&&!!TWITCH_MANAGEMENT_NATIVE_SETTINGS_WRITE.get(pathname)?.includes(method)||
   twitchTenantManagementInteractionsWriteAllowed(env,siteId)&&method==="POST"&&TWITCH_MANAGEMENT_INTERACTIONS_WRITE.has(pathname)||
   twitchTenantManagementPointsWriteAllowed(env,siteId)&&method==="POST"&&TWITCH_MANAGEMENT_POINTS_WRITE.has(pathname)||
+  twitchTenantManagementModerationWriteAllowed(env,siteId)&&!!TWITCH_MANAGEMENT_MODERATION_WRITE.get(pathname)?.includes(method)||
   twitchTenantManagementOAuthAllowed(env,siteId)&&method==="GET"&&TWITCH_MANAGEMENT_OAUTH.has(pathname));
 }
