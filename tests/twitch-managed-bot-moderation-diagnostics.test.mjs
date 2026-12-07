@@ -15,7 +15,7 @@ import {managedModerationReceiptNonce} from "../src/core/twitch-managed-bot-mode
 import {managedBotModerationDiagnosticsRoute,MANAGED_MODERATION_DIAGNOSTICS_ADMIN_PATH} from "../src/routes/admin/managed-bot-moderation-diagnostics.ts";
 import {hashSessionToken} from "../src/core/auth/session.ts";
 const migration=n=>readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8");
-const migrations=["0054_twitch_managed_bot_registration","0055_twitch_managed_bot_operator_grant","0057_twitch_managed_bot_registration_correlation","0058_twitch_managed_chatbot_commands","0060_twitch_managed_registration_recovery","0061_twitch_managed_registration_paired_recovery"].map(migration);
+const migrations=["0054_twitch_managed_bot_registration","0055_twitch_managed_bot_operator_grant","0057_twitch_managed_bot_registration_correlation","0058_twitch_managed_chatbot_commands","0060_twitch_managed_registration_recovery","0061_twitch_managed_registration_paired_recovery","0067_twitch_managed_registration_reconnect_recovery"].map(migration);
 const now=Date.parse("2030-01-01T00:00:00Z");
 const callback="https://example.test/api/integrations/twitch/chatbot/webhook",root="test_managed_webhook_root_secret_1234567890";
 const attemptId="a".repeat(32),activatedAt=now-1000,baseTime=now-5000;

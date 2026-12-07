@@ -77,18 +77,18 @@ const LIVE=`r.state='verified' AND r.subscription_id IS NOT NULL
  AND NOT EXISTS(SELECT 1 FROM twitch_managed_registration_conflicts p WHERE p.attempt_id=r.attempt_id)
  AND EXISTS(SELECT 1 FROM site_twitch_connections t JOIN twitch_managed_channel_generations g ON g.site_id=t.site_id AND g.connection_id=t.id
  JOIN twitch_managed_bot_operator_grant o ON o.id=1 AND o.client_id=r.client_id AND o.bot_user_id=r.bot_user_id
- WHERE t.site_id=r.site_id AND t.id=r.channel_connection_id AND t.broadcaster_id=r.channel_user_id AND ${MANAGED_VERIFIED_EPOCH_MATCH}
+ WHERE t.site_id=r.site_id AND t.broadcaster_id=r.channel_user_id AND ${MANAGED_VERIFIED_EPOCH_MATCH}
  AND t.status='connected' AND t.refresh_lock_token IS NULL AND length(t.access_token_ciphertext)>0 AND length(t.access_token_iv)>0
  AND CAST(strftime('%s',t.access_token_expires_at) AS INTEGER)>?
  AND EXISTS(SELECT 1 FROM json_each(CASE WHEN json_valid(t.scopes_json) THEN t.scopes_json ELSE '[]' END) WHERE type='text' AND value='channel:bot')
  AND NOT EXISTS(SELECT 1 FROM bot_connections b WHERE b.site_id=t.site_id AND b.status<>'revoked')
  AND NOT EXISTS(SELECT 1 FROM chatbot_subscriptions s WHERE s.site_id=t.site_id)
  AND o.status='ready' AND o.verified_at<=? AND o.next_validation_due_at>? AND o.expires_at>?)`;
-const live=(now:number)=>[now,now,Math.ceil((now+60000)/1000),now,now,now+60000] as const;
+const live=(now:number)=>[now,now,now,Math.ceil((now+60000)/1000),now,now,now+60000] as const;
 // Exact current pair, used in the activation write after reconciled GET and
 // every subsequent runtime fence against the epoch pair read with the release.
 const EXACT_CURRENT_PAIR=`EXISTS(SELECT 1 FROM twitch_managed_channel_generations g JOIN twitch_managed_bot_operator_grant o ON o.id=1
- WHERE g.site_id=r.site_id AND g.connection_id=r.channel_connection_id AND g.generation=? AND o.generation=?
+ WHERE g.site_id=r.site_id AND g.generation=? AND o.generation=?
  AND o.client_id=r.client_id AND o.bot_user_id=r.bot_user_id)`;
 const pairValues=(p:ManagedRegistrationEpochPair)=>[p.channelGeneration,Number(p.operatorGeneration)] as const;
 const EXACT_REG=`r.site_id=? AND r.attempt_id=? AND r.subscription_id=? AND r.version=? AND r.channel_connection_id=? AND r.channel_user_id=?
@@ -124,7 +124,7 @@ function decodeActive(a:ActiveRow):ManagedCommandActivation|null{
  * No API/provider calls or writes in lookup. */
 async function lookupManagedCommandActivation(db:DB,siteId:string,now:number):Promise<ManagedCommandActivation|null>{
  const row=await db.prepare(`SELECT ${COLS},r.created_at_ms AS createdAtMs,r.expires_at_ms AS expiresAtMs,r.updated_at_ms AS registrationUpdatedAtMs,
-   (SELECT g.generation FROM twitch_managed_channel_generations g WHERE g.site_id=r.site_id AND g.connection_id=r.channel_connection_id) AS currentChannelGeneration,
+   (SELECT g.generation FROM twitch_managed_channel_generations g WHERE g.site_id=r.site_id) AS currentChannelGeneration,
    (SELECT CAST(o.generation AS TEXT) FROM twitch_managed_bot_operator_grant o WHERE o.id=1) AS currentOperatorGeneration
    FROM twitch_managed_chatbot_command_activations a ${JOIN} WHERE a.site_id=? AND a.paused=0 AND a.activated_at_ms<=? AND ${LIVE}`)
    .bind(siteId,now,...live(now)).first<ActiveRow>();

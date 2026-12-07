@@ -173,5 +173,10 @@
     "name": "0066_editor_site_template_library.sql",
     "path": "scripts/pending/0066_editor_site_template_library.sql",
     "sha256": "b92d3324410fc546f4c5e8efe80c66d178dbb8abbfca076f291bfa185efcb987"
+  },
+  {
+    "name": "0067_twitch_managed_registration_reconnect_recovery.sql",
+    "path": "scripts/pending/0067_twitch_managed_registration_reconnect_recovery.sql",
+    "sha256": "f8026edf3bb877b3164e34eff4087524bcbefddde0f48796dcbbe12fa2063c1a"
   }
 ]

@@ -31,7 +31,7 @@ function setup(withCorrelation=false){
     CREATE TABLE twitch_managed_bot_operator_grant(id INTEGER PRIMARY KEY,generation INTEGER NOT NULL,client_id TEXT NOT NULL,bot_user_id TEXT NOT NULL,status TEXT NOT NULL,verified_at INTEGER NOT NULL,expires_at INTEGER NOT NULL,next_validation_due_at INTEGER NOT NULL,ciphertext TEXT,iv TEXT);
     INSERT INTO twitch_managed_bot_operator_grant VALUES(1,1,'client','200','ready',${NOW},${NOW+3600000},${NOW+600000},'encrypted-central','operator-iv');`);
   const original=db.prepare("SELECT * FROM site_twitch_connections ORDER BY id").all();
-  db.exec(candidate);if(withCorrelation){db.exec(correlation);for(const n of ["0058_twitch_managed_chatbot_commands","0060_twitch_managed_registration_recovery","0061_twitch_managed_registration_paired_recovery"])db.exec(readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8"));}assert.deepEqual(db.prepare("SELECT * FROM site_twitch_connections ORDER BY id").all(),original);
+  db.exec(candidate);if(withCorrelation){db.exec(correlation);for(const n of ["0058_twitch_managed_chatbot_commands","0060_twitch_managed_registration_recovery","0061_twitch_managed_registration_paired_recovery","0067_twitch_managed_registration_reconnect_recovery"])db.exec(readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8"));}assert.deepEqual(db.prepare("SELECT * FROM site_twitch_connections ORDER BY id").all(),original);
   return {db,DB:adapter(db)};
 }
 async function proof(DB,siteId="site-a",now=NOW){

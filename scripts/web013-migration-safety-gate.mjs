@@ -161,7 +161,15 @@ if(editorTemplatesApplied){
  expectedNames.push(editorTemplatesMigration.name);expectedPaths.set(editorTemplatesMigration.name,editorTemplatesMigration.path);
  if(candidateManifest.some(e=>e.name===editorTemplatesMigration.name)||JSON.stringify(manualManifest.find(e=>e.name===editorTemplatesMigration.name))!==JSON.stringify(editorTemplatesMigration))throw new Error("0066 applied ledger mismatch");
 }else if(JSON.stringify(candidateManifest.find(e=>e.name===editorTemplatesMigration.name))!==JSON.stringify(editorTemplatesMigration))throw new Error("0066 must remain review-only until verified manual apply");
-const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[])];
+// The new table is additive; deploy the referencing runtime only after verified manual application.
+const reconnectMigration={"name": "0067_twitch_managed_registration_reconnect_recovery.sql", "path": "scripts/pending/0067_twitch_managed_registration_reconnect_recovery.sql", "sha256": "f8026edf3bb877b3164e34eff4087524bcbefddde0f48796dcbbe12fa2063c1a"};
+if(createHash("sha256").update(readFileSync(resolve(root,reconnectMigration.path))).digest("hex")!==reconnectMigration.sha256||migrations.includes(reconnectMigration.name))throw new Error("0067 exact hash or migration isolation mismatch");
+const reconnectApplied=manualManifest.some(e=>e.name===reconnectMigration.name);
+if(reconnectApplied){
+ expectedNames.push(reconnectMigration.name);expectedPaths.set(reconnectMigration.name,reconnectMigration.path);
+ if(candidateManifest.some(e=>e.name===reconnectMigration.name)||JSON.stringify(manualManifest.find(e=>e.name===reconnectMigration.name))!==JSON.stringify(reconnectMigration))throw new Error("0067 applied ledger mismatch");
+}else if(JSON.stringify(candidateManifest.find(e=>e.name===reconnectMigration.name))!==JSON.stringify(reconnectMigration))throw new Error("0067 must remain review-only until verified manual apply");
+const expectedCandidates=[...(!activityApplied?[timerActivityMigration]:[]),...(!loyaltyApplied?[loyaltyMigration]:[]),...(!editorTemplatesApplied?[editorTemplatesMigration]:[]),...(!reconnectApplied?[reconnectMigration]:[])];
 if(JSON.stringify(candidateManifest)!==JSON.stringify(expectedCandidates))throw new Error("Unexpected review-only migration ledger");
 if(
     createHash("sha256").update(readFileSync(resolve(root,eventsubPath))).digest("hex")!==eventsubSha256||
@@ -193,7 +201,7 @@ for (const entry of manualManifest) {
 const retention = readFileSync(resolve(root,"scripts/pending/media_retention_requests.sql"),"utf8");
 
 if (migrations.some((name) => /^(?:002[5-9]|003[0-6]|004[1-9]|005[0-9]|006[0-9])[_-]/.test(name))) {
-  console.error("BLOCK: manually reviewed migrations 0025-0036, 0042-0066 and other reviewed schema changes must never auto-replay from deploy:safe.");
+  console.error("BLOCK: manually reviewed migrations 0025-0036, 0042-0067 and other reviewed schema changes must never auto-replay from deploy:safe.");
   process.exit(1);
 }
 if (readdirSync(resolve(root,"migrations")).includes(formsUploadsName)) {
@@ -296,7 +304,7 @@ if (createHash("sha256").update(twitchSiteCandidate).digest("hex")!==twitchSiteS
 if (JSON.stringify(manualManifest.find(e=>e.name===eventsubName))!==JSON.stringify(eventsubEntry) || manualManifest.find(e=>e.name===eventsubName)?.sha256!==eventsubSha256 || readdirSync(resolve(root,"migrations")).includes(eventsubName)) {
   throw new Error("0042 must remain exact-hash-pinned in the applied manual ledger and outside automatic migrations");
 }
-console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0066 stay hash-pinned and outside automatic replay. Retention stays manual-only.");
+console.log("PASS: deploy:safe runs the migration safety gate and never applies D1 migrations; applied manual migrations including 0067 stay hash-pinned and outside automatic replay. Retention stays manual-only.");
 // Chatbot schema is additive and manually installed; deploy:safe never replays it.
 const chatbotName="0043_chatbot_foundation.sql";
 const chatbotSql=readFileSync(resolve(root,"scripts/pending/"+chatbotName),"utf8");

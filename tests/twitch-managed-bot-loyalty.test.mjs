@@ -13,7 +13,7 @@ import {deriveManagedTwitchEventSubSecret} from "../src/core/twitch-managed-bot-
 import {awardManagedBotLoyaltyActivity,readManagedLoyaltyBalance,purgeManagedLoyaltyReceipts} from "../src/core/twitch-managed-bot-loyalty.ts";
 import {readChatbotPoints,readChatbotPointsHistory,readChatbotPointsLeaderboard} from "../src/core/chatbot-loyalty.ts";
 const migration=n=>readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8");
-const migrations=["0044_chatbot_automation","0045_chatbot_rewards","0054_twitch_managed_bot_registration","0055_twitch_managed_bot_operator_grant","0057_twitch_managed_bot_registration_correlation","0058_twitch_managed_chatbot_commands","0060_twitch_managed_registration_recovery","0061_twitch_managed_registration_paired_recovery","0065_twitch_managed_chatbot_loyalty"].map(migration);
+const migrations=["0044_chatbot_automation","0045_chatbot_rewards","0054_twitch_managed_bot_registration","0055_twitch_managed_bot_operator_grant","0057_twitch_managed_bot_registration_correlation","0058_twitch_managed_chatbot_commands","0060_twitch_managed_registration_recovery","0061_twitch_managed_registration_paired_recovery","0067_twitch_managed_registration_reconnect_recovery","0065_twitch_managed_chatbot_loyalty"].map(migration);
 const now=Date.parse("2030-01-01T00:00:00Z");
 const callback="https://example.test/api/integrations/twitch/chatbot/webhook",root="test_managed_webhook_root_secret_1234567890";
 const attemptId="a".repeat(32),activatedAt=now-1000,baseTime=now-5000;

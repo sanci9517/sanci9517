@@ -14,7 +14,7 @@ import {activateManagedCommands} from "../src/core/twitch-managed-bot-command-ac
 import {deriveManagedTwitchEventSubSecret} from "../src/core/twitch-managed-bot-eventsub-correlation.ts";
 import {creatorLiveReader,createCreatorLiveReader} from "../src/core/creator-live.ts";
 const migration=n=>readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8");
-const migrations=["0054_twitch_managed_bot_registration","0055_twitch_managed_bot_operator_grant","0057_twitch_managed_bot_registration_correlation","0058_twitch_managed_chatbot_commands","0060_twitch_managed_registration_recovery","0061_twitch_managed_registration_paired_recovery"].map(migration);
+const migrations=["0054_twitch_managed_bot_registration","0055_twitch_managed_bot_operator_grant","0057_twitch_managed_bot_registration_correlation","0058_twitch_managed_chatbot_commands","0060_twitch_managed_registration_recovery","0061_twitch_managed_registration_paired_recovery","0067_twitch_managed_registration_reconnect_recovery"].map(migration);
 const now=Date.parse("2030-01-01T00:00:00Z");
 const callback="https://example.test/api/integrations/twitch/chatbot/webhook",root="test_managed_webhook_root_secret_1234567890";
 const attemptId="a".repeat(32),activatedAt=now-1000,baseTime=now-5000;
@@ -443,4 +443,22 @@ test("managed keyword graph executes only signed branch decision and uses shared
  assert.equal(sendCount(calls),1);assert.equal(calls.find(c=>c.kind==="send").body.message,"Szia Viewer!");
  assert.equal(receipts(sqlite)[0].command_id,"flow:subscriber");
  assert.equal((await handle({messageId:"subscriber",deliveryId:"subscriber-delivery",badges:["founder"]})).code,"duplicate_or_capped");
+});
+
+test("same-account OAuth reconnect fences prior dispatch, pauses release, requires explicit activation, and sends only with exact current proof",async t=>{
+ const {env,sqlite,registration}=await setup();const calls=stub(t);
+ const old=await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{messageId:"old-reconnect",deliveryId:"old-reconnect-delivery"}),now);
+ assert.equal(old.code,"reserved");
+ sqlite.exec("UPDATE site_twitch_connections SET id='new-connection-id' WHERE site_id='site-default'");
+ await old.dispatch();assert.equal(sendCount(calls),0);
+ assert.equal((await recoverManagedBotRegistration(env,"site-default",now+100)).code,"recovered");
+ assert.equal(sqlite.prepare("SELECT paused FROM twitch_managed_chatbot_command_activations").get().paused,1);
+ assert.equal((await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{messageId:"blocked-reconnect",deliveryId:"blocked-reconnect-delivery",when:now+200}),now+200)).code,"inactive");
+ assert.equal((await activateManagedCommands(env,"site-default",1,2,now+300)).active,true);
+ const fresh=await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{messageId:"fresh-reconnect",deliveryId:"fresh-reconnect-delivery",when:now+1000}),now+1000);
+ assert.equal(fresh.code,"reserved");await fresh.dispatch();assert.equal(sendCount(calls),1);
+ const later=await prepareManagedBotCommandNotification(env,"site-default",await request(registration,{messageId:"raced-reconnect",deliveryId:"raced-reconnect-delivery",when:now+1500}),now+1500);
+ assert.equal(later.code,"reserved");sqlite.exec("UPDATE site_twitch_connections SET id='newer-connection-id' WHERE site_id='site-default'");
+ await later.dispatch();assert.equal(sendCount(calls),1);
+ assert.deepEqual((await readCurrentManagedRegistration(env.DB,"site-default")).record,registration);
 });
