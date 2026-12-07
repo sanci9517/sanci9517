@@ -19,7 +19,7 @@ export const TWITCH_EXTENSIONS_READ_SCOPE_OPTIONS = ["user:read:broadcast", "use
 export const TWITCH_EXTENSIONS_WRITE_SCOPE_OPTIONS = ["user:edit:broadcast", "channel:manage:extensions"] as const;
 export const TWITCH_WHISPERS_SCOPE = "user:manage:whispers";
 
-type Context = { clientId: string; accessToken: string; broadcasterId: string; beforeProviderWrite?:()=>Promise<void> };
+type Context = { clientId: string; accessToken: string; broadcasterId: string; beforeProviderRead?:()=>Promise<void>; beforeProviderWrite?:()=>Promise<void> };
 export type TwitchExtensionKind = typeof KINDS[number];
 export type TwitchInstalledExtension = { id: string; version: string; name: string; canActivate: boolean; types: (typeof INSTALL_TYPES[number])[] };
 type ExpectedExtension = { id: string; version: string; x?: number; y?: number };
@@ -55,7 +55,8 @@ function safeError(status: number, write: boolean) {
 async function request(input: Context, path: string, method: Method, query: Record<string, string>, expected: number, body?: unknown): Promise<Response> {
   const url = new URL(`${HELIX}/${path}`);
   for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
-  if(method!=="GET"&&input.beforeProviderWrite)await input.beforeProviderWrite();
+  if(method==="GET")await input.beforeProviderRead?.();
+  else await input.beforeProviderWrite?.();
   let response: Response;
   try { response = await fetch(url, {
     method, redirect: "manual", signal: AbortSignal.timeout(4_000),
@@ -186,8 +187,9 @@ export async function sendTwitchWhisper(input: Context & { targetUserId: unknown
 // Read app authorization only for the already-verified owner ID, using server
 // app credentials. This is diagnostic information, NOT authorization to bypass
 // the existing site-owned user-token grant checks for mutations.
-export async function readTwitchUserAuthorization(input: { clientId: string; clientSecret: string; broadcasterId: string }): Promise<TwitchUserAuthorization> {
+export async function readTwitchUserAuthorization(input: { clientId: string; clientSecret: string; broadcasterId: string; beforeProviderRead?:()=>Promise<void>; siteScopes?:readonly string[] }): Promise<TwitchUserAuthorization> {
   if (!credential(input.clientId) || !credential(input.clientSecret) || !userId(input.broadcasterId)) throw invalid();
+  await input.beforeProviderRead?.();
   let response: Response;
   try { response = await fetch(TOKEN_URL, { method: "POST", redirect: "manual", signal: AbortSignal.timeout(4_000),
     headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: input.clientId, client_secret: input.clientSecret, grant_type: "client_credentials" }) }); }
@@ -198,12 +200,15 @@ export async function readTwitchUserAuthorization(input: { clientId: string; cli
   }
   const token = await json(response);
   if (!credential(token.access_token) || typeof token.expires_in !== "number" || !Number.isSafeInteger(token.expires_in) || token.expires_in < 1 || typeof token.token_type !== "string" || token.token_type.toLowerCase() !== "bearer") throw malformed();
-  const context = { clientId: input.clientId, accessToken: token.access_token, broadcasterId: input.broadcasterId };
+  const context = { clientId: input.clientId, accessToken: token.access_token, broadcasterId: input.broadcasterId, beforeProviderRead:input.beforeProviderRead };
   const body = await json(await request(context, "authorization/users", "GET", { user_id: input.broadcasterId }, 200));
   if (!Array.isArray(body.data) || body.data.length !== 1) throw malformed();
   const row = record(body.data[0]);
   if (!row || row.user_id !== input.broadcasterId || typeof row.has_authorized !== "boolean" || !Array.isArray(row.scopes) || row.scopes.length > 256 || row.scopes.some(scope => typeof scope !== "string" || !/^[a-z0-9_]+(?::[a-z0-9_]+){1,3}$/u.test(scope) || scope.length > 128) || (!row.has_authorized && row.scopes.length)) throw malformed();
-  return { hasAuthorized: row.has_authorized, scopes: [...new Set<string>(row.scopes)] };
+  // Twitch's application authorization is app-wide. A tenant-facing
+  // diagnostic may show only scopes belonging to its exact local grant.
+  const scopes=[...new Set<string>(row.scopes)];
+  return { hasAuthorized: row.has_authorized, scopes: input.siteScopes===undefined?scopes:scopes.filter(scope=>input.siteScopes!.includes(scope)) };
 }
 
 export type TwitchUserExtraAction = ({ action: "whisper" } & { targetUserId: string; message: string }) | { action: "update-extension"; update: TwitchExtensionUpdate };

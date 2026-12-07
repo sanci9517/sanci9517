@@ -62,5 +62,5 @@ test("schedule filters preserve pagination, nullable native data and explicit re
   await manage.getByRole("button",{name:"Menetrend elem mentése"}).click();
   await manage.getByText("A Twitch-menetrend frissült.",{exact:true}).waitFor();
   const writes=(await manager.evaluate(()=>window.__scheduleCalendar)).filter(c=>c.method==="PATCH");
-  assert.deepEqual(writes.map(x=>x.body),[{segmentId:"weekly+",duration:60,confirmRecurringSeriesEdit:true}]);
+  assert.deepEqual(writes.map(x=>x.body),[{segmentId:"weekly+",duration:60,confirmRecurringSeriesEdit:true,confirmed:true,expectedBroadcasterId:"123"}]);
 });

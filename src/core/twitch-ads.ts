@@ -65,7 +65,11 @@ export async function readTwitchAdSchedule(input: { clientId: string; accessToke
   url.searchParams.set("broadcaster_id", input.broadcasterId);
   const body = await requestJson(url, input.clientId, input.accessToken, "GET") as { data?: unknown };
   if (!Array.isArray(body?.data) || body.data.length !== 1) throw new Error("TWITCH_ADS_INVALID_RESPONSE");
-  try { return parseScheduleRow(body.data[0]); }
+  try {
+    const raw=body.data[0] as Record<string,unknown>;
+    if(!raw||(raw.broadcaster_id!==undefined&&raw.broadcaster_id!==input.broadcasterId))throw Error();
+    return parseScheduleRow(raw);
+  }
   catch { throw new Error("TWITCH_ADS_INVALID_RESPONSE"); }
 }
 

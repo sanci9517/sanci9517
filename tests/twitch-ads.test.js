@@ -54,6 +54,8 @@ test("Twitch ad API rejects malformed channel/token and schedule data", async t 
   await assert.rejects(readTwitchAdSchedule({ ...input, accessToken: "bad token" }), { message: "TWITCH_ADS_INVALID_REQUEST" });
   globalThis.fetch = async () => Response.json({ data: [{ snooze_count: -1, snooze_refresh_at: 0, next_ad_at: 0, duration: 0, last_ad_at: 0, preroll_free_time: 0 }] });
   await assert.rejects(readTwitchAdSchedule(input), { message: "TWITCH_ADS_INVALID_RESPONSE" });
+  globalThis.fetch = async () => Response.json({ data: [{ broadcaster_id:"999", snooze_count:2,snooze_refresh_at:0,next_ad_at:0,duration:90,last_ad_at:0,preroll_free_time:0 }] });
+  await assert.rejects(readTwitchAdSchedule(input), { message: "TWITCH_ADS_INVALID_RESPONSE" });
   globalThis.fetch = async () => Response.json({ data: [] });
   await assert.rejects(readTwitchAdSchedule(input), { message: "TWITCH_ADS_INVALID_RESPONSE" });
 });

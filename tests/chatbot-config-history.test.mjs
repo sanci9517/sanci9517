@@ -15,15 +15,15 @@ function normalized(rev,commands,mode="dry-run"){
 }
 async function fixture(t){
  const db=new DatabaseSync(":memory:");t.after(()=>db.close());
- db.exec(`PRAGMA foreign_keys=ON;CREATE TABLE sites(id TEXT PRIMARY KEY);INSERT INTO sites VALUES('site-default'),('other');CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);INSERT INTO users VALUES('admin','admin@test','Admin','admin',1),('viewer','viewer@test','Viewer','viewer',1);CREATE TABLE sessions(token_hash TEXT,user_id TEXT,expires_at TEXT);`);
+ db.exec(`PRAGMA foreign_keys=ON;CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT NOT NULL DEFAULT 'active');INSERT INTO sites(id) VALUES('site-default'),('other');CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);INSERT INTO users VALUES('admin','admin@test','Admin','admin',1),('viewer','viewer@test','Viewer','viewer',1);CREATE TABLE sessions(token_hash TEXT,user_id TEXT,expires_at TEXT);`);
  db.exec(readFileSync(new URL("../scripts/pending/0043_chatbot_foundation.sql",import.meta.url),"utf8"));
  for(const user of ["admin","viewer"])db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(await hashSessionToken(user),user,"2999-01-01T00:00:00Z");
- let race=null;
- const env={DB:{prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return stmt.get(...params)??null;},async run(){if(race&&sql.startsWith("UPDATE chatbot_configs")){const fn=race;race=null;fn();}return {success:true,meta:{changes:Number(stmt.run(...params).changes)}};}};}}};
+ let race=null,readRace=null,afterWrite=false;
+ const env={DB:{prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){const result=stmt.get(...params)??null;if(readRace&&sql.includes("FROM chatbot_configs WHERE site_id=?")){const fn=readRace;readRace=null;fn();}return result;},async run(){if(race&&!afterWrite&&sql.startsWith("UPDATE chatbot_configs")){const fn=race;race=null;fn();}const result={success:true,meta:{changes:Number(stmt.run(...params).changes)}};if(race&&afterWrite&&sql.startsWith("UPDATE chatbot_configs")){const fn=race;race=null;fn();}return result;}};}}};
  const call=(action,body,session="admin",opOrigin=origin,siteId=site)=>adminChatbotHistoryRoute(new Request(origin+"/api/admin/chatbot/"+action,{method:body===undefined?"GET":"POST",headers:{...(session?{Cookie:"sanci9517_session="+session}:{}),...(body===undefined?{}:{Origin:opOrigin,"Content-Type":"application/json"})},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,siteId,action);
  const row=()=>db.prepare("SELECT * FROM chatbot_configs WHERE site_id=?").get(site);
  const insert=()=>{const active=normalized(1,[cmd("keep"),cmd("edit","Secret active text"),cmd("removed")]),draft=normalized(2,[cmd("edit","Secret draft text"),cmd("keep"),cmd("added")],"enforce");db.prepare("INSERT INTO chatbot_configs VALUES(?,2,?,1,?,0,123)").run(site,JSON.stringify(draft),JSON.stringify(active));return {active,draft};};
- return {db,call,row,insert,setRace(fn){race=fn;}};
+ return {db,env,call,row,insert,setRace(fn,after=false){race=fn;afterWrite=after;},setReadRace(fn){readRace=fn;}};
 }
 test("diff addresses only site-owned active and saved snapshots, detects field/order changes, hides raw templates, ignores generated revisions",async t=>{
  const {call,db,insert,row}=await fixture(t);assert.equal((await call("config-diff",undefined,"")).status,401);assert.equal((await call("config-diff",undefined,"viewer")).status,403);assert.equal((await call("config-diff",undefined,"admin",origin,"other")).status,403);
@@ -42,4 +42,29 @@ test("restore requires exact revisions, same-origin confirmation, validates acti
  setRace(()=>db.prepare("UPDATE chatbot_configs SET active_revision=3,active_json=draft_json WHERE site_id=?").run(site));assert.equal((await call("restore-active",raceBody)).status,409);assert.equal(row().draft_revision,3);assert.equal(row().active_revision,3);
  setRace(()=>db.prepare("UPDATE chatbot_configs SET draft_revision=4 WHERE site_id=?").run(site));assert.equal((await call("restore-active",{...raceBody,expectedActiveRevision:3})).status,409);assert.equal(row().draft_revision,4);
  db.prepare("UPDATE chatbot_configs SET active_json='{}' WHERE site_id=?").run(site);assert.equal((await call("restore-active",{expectedDraftRevision:4,expectedActiveRevision:3,confirm:true})).status,409);assert.equal(row().draft_revision,4);
+});
+
+
+test('legacy history cannot expose a secondary private snapshot and fences exact session and draft bytes across read and restore',async t=>{
+ const {db,env,call,insert,row,setRace,setReadRace}=await fixture(t);const {draft,active}=insert();
+ db.exec(`CREATE TABLE site_memberships(user_id TEXT,site_id TEXT,role TEXT,status TEXT);
+  INSERT INTO site_memberships VALUES('admin','site-default','admin','active'),('viewer','other','admin','active');`);
+ db.prepare('INSERT INTO chatbot_configs VALUES(?,2,?,1,?,0,123)').run('other',JSON.stringify({...draft,prefix:'?'}),JSON.stringify(active));
+ const alternate=await hashSessionToken('admin-alt'),initial=await hashSessionToken('admin');
+ db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(alternate,'admin','2999-01-01T00:00:00Z');
+ const restore={expectedDraftRevision:2,expectedActiveRevision:1,confirm:true};
+ const login=()=>db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(initial,'admin','2999-01-01T00:00:00Z');
+ const logout=()=>db.prepare('DELETE FROM sessions WHERE token_hash=?').run(initial);
+ const denied=async response=>{assert.equal(response.status,403,await response.clone().text());assert.equal((await response.json()).data,undefined);};
+ env.SITE_MEMBERSHIP_ENFORCEMENT='enabled';
+ await denied(await call('config-diff',undefined,'viewer',origin,'other'));await denied(await call('restore-active',restore,'viewer',origin,'other'));
+ setReadRace(logout);await denied(await call('config-diff'));assert.equal((await call('config-diff',undefined,'admin-alt')).status,200);login();
+ setRace(()=>db.prepare('UPDATE site_memberships SET role=? WHERE user_id=? AND site_id=?').run('viewer','admin',site));await denied(await call('restore-active',restore));assert.equal(row().draft_revision,2);
+ db.prepare('UPDATE site_memberships SET role=? WHERE user_id=? AND site_id=?').run('admin','admin',site);
+ setRace(()=>db.prepare('UPDATE chatbot_configs SET draft_json=? WHERE site_id=?').run(JSON.stringify({...draft,prefix:'?'}),site));assert.equal((await call('restore-active',restore)).status,409);assert.equal(row().draft_revision,2);
+ // The old first-site compatibility role also requires the exact cookie at CAS.
+ env.SITE_MEMBERSHIP_ENFORCEMENT='disabled';setRace(logout);await denied(await call('restore-active',restore));assert.equal(row().draft_revision,2);login();
+ setRace(logout,true);await denied(await call('restore-active',restore));assert.equal(row().draft_revision,3,'authorized write committed before logout');
+ assert.equal((await call('config-diff',undefined,'admin-alt')).status,200);
+ assert.equal(db.prepare("SELECT draft_revision FROM chatbot_configs WHERE site_id='other'").get().draft_revision,2);
 });

@@ -1,8 +1,11 @@
 import { requireSiteAdminAccess } from "../../core/auth/schedule-editor-access";
 import { error, ok } from "../../core/response";
+import { managedLifecycleActor } from "../../core/twitch-managed-bot-admin-authorization";
+import { requestHostSiteBinding } from "../../core/site-domain";
+import { DEFAULT_SITE_ID } from "../../core/site-context";
 import { autoModReviewEnabled, acceptVerifiedAutoModReview, readAutoModReview, mutateAutoModReviewSubscription,
  decideAutoModReview, type AutoModReviewEnv, type AutoModReviewPorts } from "../../core/twitch-automod-review";
-import { eventType, GENERATION, boundedReviewBytes, parseReviewJson, verifyTwitchAutoModReviewEvent } from "../../core/twitch-automod-review-eventsub";
+import { eventType, USER_ID, GENERATION, boundedReviewBytes, parseReviewJson, verifyTwitchAutoModReviewEvent } from "../../core/twitch-automod-review-eventsub";
 export { purgeTwitchAutoModReview } from "../../core/twitch-automod-review";
 
 const PATH="/api/integrations/twitch/automod-review";
@@ -24,19 +27,24 @@ export async function adminTwitchAutoModReviewRoute(request:Request,env:AutoModR
  // existing site-admin gate protects every operation, not just mutations.
  const user=await requireSiteAdminAccess(request,env,siteId);if(user instanceof Response)return user;
  try{
-  if(request.method==="GET")return ok(await readAutoModReview(env,siteId,ports.now?.()??Date.now()));
+  const identity=await managedLifecycleActor(request,env,siteId,user.id),host=requestHostSiteBinding(request,env);
+  if(!identity||host&&host.siteId!==siteId||siteId!==DEFAULT_SITE_ID&&!host)return fail("AUTHORIZATION_FAILED",403);
+  const actor={...identity,...(host?.requiresVerifiedDomain?{verifiedHostname:host.hostname}:{})};
+  if(request.method==="GET"){const clock=ports.now??Date.now;return ok(await readAutoModReview(env,siteId,actor,clock(),clock));}
   if(!autoModReviewEnabled(env))return fail("NOT_CONFIGURED",503);
   if(url.protocol!=="https:"||request.headers.get("Origin")!==url.origin||
     request.headers.get("Sec-Fetch-Site")&&request.headers.get("Sec-Fetch-Site")!=="same-origin")return fail("ORIGIN_FORBIDDEN",403);
   if(request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase()!=="application/json")return fail("INVALID_REQUEST",400);
   const body=parseReviewJson(await boundedReviewBytes(request,8192));
-  if(body.confirmed!==true||Object.keys(body).length!== (body.action==="decide"?4:3))return fail("INVALID_REQUEST",400);
+  const expected=body.expectedBroadcasterId;
+  if((expected!==undefined||siteId!==DEFAULT_SITE_ID)&&(typeof expected!=="string"||!USER_ID.test(expected)))return fail("INVALID_REQUEST",400);
+  if(body.confirmed!==true||Object.keys(body).length!==(body.action==="decide"?4:3)+(expected===undefined?0:1))return fail("INVALID_REQUEST",400);
   if(body.action==="decide"){
    if(typeof body.reviewId!=="string"||!GENERATION.test(body.reviewId)||(body.decision!=="ALLOW"&&body.decision!=="DENY"))return fail("INVALID_REQUEST",400);
-   return ok(await decideAutoModReview(env,siteId,user.id,body.reviewId,body.decision,ports));
+   return ok(await decideAutoModReview(env,siteId,actor,body.reviewId,body.decision,ports,expected as string|undefined));
   }
   if((body.action==="subscribe"||body.action==="reconcile"||body.action==="unsubscribe")&&eventType(body.type)){
-   return ok(await mutateAutoModReviewSubscription(env,siteId,user.id,url.origin,body.action,body.type,ports));
+   return ok(await mutateAutoModReviewSubscription(env,siteId,actor,url.origin,body.action,body.type,ports,expected as string|undefined));
   }
   return fail("INVALID_REQUEST",400);
  }catch(cause){return staticError(cause);}

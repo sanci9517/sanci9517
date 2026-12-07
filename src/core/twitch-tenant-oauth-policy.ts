@@ -1,4 +1,4 @@
-import {twitchTenantManagementNativeSettingsWriteAllowed,twitchTenantManagementInteractionsWriteAllowed,twitchTenantManagementPointsWriteAllowed,twitchTenantManagementModerationWriteAllowed,twitchTenantManagementOAuthAllowed,type TenantManagementFlags} from "./tenant-admin-boundary";
+import {twitchTenantManagementNativeSettingsWriteAllowed,twitchTenantManagementInteractionsWriteAllowed,twitchTenantManagementPointsWriteAllowed,twitchTenantManagementModerationWriteAllowed,twitchTenantManagementChatWriteAllowed,twitchTenantManagementMediaWriteAllowed,twitchTenantManagementOAuthAllowed,type TenantManagementFlags} from "./tenant-admin-boundary";
 import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
 import {readTwitchPermissionQuery} from "./twitch-permission-state";
 
@@ -10,6 +10,8 @@ const NATIVE_SETTINGS_SCOPES=new Set(["channel:manage:schedule","moderator:manag
 const INTERACTION_SCOPES=new Set(["channel:manage:polls","channel:manage:predictions"]);
 const POINTS_SCOPES=new Set(["channel:manage:redemptions"]);
 const MODERATION_SCOPES=new Set(["moderator:manage:banned_users","moderator:manage:automod_settings","moderator:manage:shield_mode","moderator:manage:warnings","moderator:manage:blocked_terms","moderator:manage:unban_requests","channel:manage:moderators","channel:manage:vips"]);
+const CHAT_SCOPES=new Set(["user:write:chat","moderator:manage:chat_messages","moderator:manage:announcements"]);
+const MEDIA_SCOPES=new Set(["channel:manage:ads","channel:edit:commercial","clips:edit","channel:manage:clips"]);
 const MANAGED_SCOPES=new Set(["channel:bot","channel:manage:moderators"]);
 export function tenantTwitchOAuthScopesAllowed(env:TenantManagementFlags,siteId:string,scopes:readonly string[],management:boolean):boolean{
  if(!scopes.length||new Set(scopes).size!==scopes.length)return false;
@@ -20,6 +22,8 @@ export function tenantTwitchOAuthScopesAllowed(env:TenantManagementFlags,siteId:
   twitchTenantManagementInteractionsWriteAllowed(env,siteId)&&INTERACTION_SCOPES.has(scope)||
   twitchTenantManagementPointsWriteAllowed(env,siteId)&&POINTS_SCOPES.has(scope)||
   twitchTenantManagementModerationWriteAllowed(env,siteId)&&MODERATION_SCOPES.has(scope)||
+  twitchTenantManagementChatWriteAllowed(env,siteId)&&CHAT_SCOPES.has(scope)||
+  twitchTenantManagementMediaWriteAllowed(env,siteId)&&MEDIA_SCOPES.has(scope)||
   managed&&scopes.includes("channel:bot")&&MANAGED_SCOPES.has(scope));
 }
 export function tenantTwitchOAuthSelectionAllowed(env:TenantManagementFlags,siteId:string,url:URL):boolean{

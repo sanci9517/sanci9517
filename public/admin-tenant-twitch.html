@@ -5,12 +5,12 @@
   <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark">
   <title>Creator Platform — Twitch Management</title>
   <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
-  <link rel="stylesheet" href="/assets/admin-tenant-twitch.css?v=5">
-  <script defer src="/assets/admin-tenant-twitch.js?v=5"></script>
+  <link rel="stylesheet" href="/assets/admin-tenant-twitch.css?v=6">
+  <script defer src="/assets/admin-tenant-twitch.js?v=6"></script>
 <link rel="stylesheet" href="/admin-shell.css?v=20261207-admin-shell-v1"></head>
 <body>
 <header><div class="wrap top"><a href="/admin" class="brand">Creator Platform</a><a href="/admin">Saját munkaterület</a></div></header>
-<main data-site-role="admin" class="wrap" id="twitch-management" data-managed-chatbot="disabled" data-twitch-write-ready="disabled" data-twitch-native-settings-write-ready="disabled" data-twitch-interactions-write-ready="disabled" data-twitch-points-write-ready="disabled" data-twitch-moderation-write-ready="disabled" data-twitch-oauth-ready="disabled">
+<main data-site-role="admin" class="wrap" id="twitch-management" data-managed-chatbot="disabled" data-twitch-write-ready="disabled" data-twitch-native-settings-write-ready="disabled" data-twitch-interactions-write-ready="disabled" data-twitch-points-write-ready="disabled" data-twitch-moderation-write-ready="disabled" data-twitch-chat-write-ready="disabled" data-twitch-media-write-ready="disabled" data-twitch-oauth-ready="disabled">
   <p class="eyebrow">INTEGRÁCIÓK · TWITCH</p>
   <h1>Twitch Management</h1>
   <p class="workspace">Munkaterület: <strong>__TENANT_SITE_NAME__</strong></p>
@@ -50,6 +50,11 @@
       <p class="panel-state" id="broadcast-write-state" role="status">Előbb kérj friss adásbeállításokat.</p>
     </div>
     <h3>Élő adás</h3><p id="live-state" class="panel-state" role="status">Még nincs lekérés.</p><dl id="live-details" class="data-grid"></dl>
+    <div id="media-live-panel" class="tool-panel" hidden><h3>Élő adás jelölője és klipje</h3>
+      <p class="note">Csak a saját csatorna öt percen belüli, élő adást jelző mintája alapján indítható. A Twitch az aktuális élő állapotot, VOD-mentést és az egyéb jogosultságokat külön ellenőrzi. Az elfogadott klipkérés még nem bizonyít elkészült vagy közzétett klipet.</p><p id="media-live-state" class="panel-state" role="status">Előbb kérj friss áttekintést.</p>
+      <form id="marker-form"><fieldset id="marker-fields" class="native-fields" disabled><legend>Adásjelölő létrehozása</legend><label>Leírás (nem kötelező, max. 140 karakter)<input id="marker-description" maxlength="140"></label><button id="marker-submit" type="submit" disabled>Jelölő létrehozása</button></fieldset></form><p id="marker-write-state" class="panel-state" role="status">Friss élő adat és megfelelő Twitch-engedély szükséges.</p>
+      <form id="live-clip-form"><fieldset id="live-clip-fields" class="native-fields" disabled><legend>Klip az élő adásból</legend><div class="native-grid"><label>Cím (nem kötelező)<input id="live-clip-title" maxlength="140"></label><label>Időtartam (5–60 másodperc)<input id="live-clip-duration" type="number" min="5" max="60" step="0.1" value="30" required></label></div><button id="live-clip-submit" type="submit" disabled>Klipkérés indítása</button></fieldset></form><p id="live-clip-write-state" class="panel-state" role="status">Friss élő adat és megfelelő Twitch-engedély szükséges.</p>
+    </div>
   </section>
   <section id="schedule-panel" role="tabpanel" aria-labelledby="schedule-tab" tabindex="0" hidden>
     <h2>Twitch-műsorrend</h2><p id="schedule-state" class="panel-state" role="status">Még nincs lekérés.</p><p id="schedule-vacation" class="note"></p><div id="schedule-items" class="item-list"></div>
@@ -74,6 +79,9 @@
     <dl id="insight-metrics" class="data-grid"></dl>
     <h3>Aktív Twitch-célok</h3><div id="insight-goals" class="item-list"></div>
     <h3>Legutóbbi archív adások</h3><div id="insight-videos" class="item-list"></div>
+    <div id="vod-clip-panel" class="tool-panel" hidden><h3>Klip saját archív adásból</h3><p class="note">Csak a saját csatorna frissen lekért archív adása választható. Az időpont a klip <strong>vége</strong> az archív adás kezdetétől számítva. A Twitch a létrehozáskor újra ellenőrzi az adás tulajdonosát és elérhetőségét.</p>
+      <form id="vod-clip-form"><fieldset id="vod-clip-fields" class="native-fields" disabled><legend>VOD-klip kérése</legend><label>Archív adás<select id="vod-clip-select"><option value="">Válassz saját archív adást</option></select></label><p class="note" id="vod-clip-selection">Nincs kiválasztva.</p><div class="native-grid"><label>Klip címe<input id="vod-clip-title" maxlength="140" required></label><label>Időtartam (5–60 másodperc)<input id="vod-clip-duration" type="number" min="5" max="60" step="0.1" value="30" required></label><label>Zárópozíció (másodperc)<input id="vod-clip-offset" type="number" min="5" max="172800" step="1" required></label></div><button id="vod-clip-submit" type="submit" disabled>VOD-klipkérés indítása</button></fieldset></form><p id="vod-clip-state" class="panel-state" role="status">Előbb kérj friss archív adáslistát.</p><p id="vod-clip-write-state" class="panel-state" role="status">Friss archív adatok és megfelelő Twitch-engedély szükséges.</p>
+    </div>
     <h3>Kiemelt Twitch-klipek</h3><div id="insight-clips" class="item-list"></div>
     <p class="note">A listák legfeljebb öt-öt Twitch által visszaadott elemet tartalmaznak. A mutatók csak visszaigazolt értéket jelenítenek meg; jogosultsághiány vagy szolgáltatói hiba esetén nem helyettesítjük nullával.</p>
   </section>
@@ -101,14 +109,23 @@
       </div></div>
   </section>
   <section id="chat-tools-panel" role="tabpanel" aria-labelledby="chat-tools-tab" tabindex="0" hidden>
-    <h2>Chat és reklám</h2><p class="note">Külön engedélyhez kötött állapotok; nincs chatküldés vagy reklámindítás. A chatbeállítás módosítása csak külön engedélyezett munkaterületen érhető el.</p>
+    <h2>Chat és reklám</h2><p class="note">Külön engedélyhez kötött állapotok. A chatküldés, a reklámműveletek és a chatbeállítások módosítása csak külön engedélyezett munkaterületen érhető el.</p>
     <div class="tool-panel"><div class="tool-head"><h3>Chatbeállítások</h3><button type="button" id="chat-settings-refresh">Lekérés</button></div><p id="chat-settings-state" class="panel-state" role="status">Még nincs lekérés.</p><div id="chat-settings-items" class="item-list"></div>
       <div id="chat-settings-write-panel" hidden class="tool-panel"><h3>Chatbeállítás módosítása</h3><p class="note">Egyszerre csak a kiválasztott módot módosítjuk. A többi érték változatlan marad. Minden módosításhoz külön jóváhagyás szükséges.</p>
         <form id="chat-settings-write-form"><fieldset id="chat-settings-write-fields" class="native-fields" disabled><legend>Mód beállítása</legend><div class="native-grid"><label>Mód<select id="chat-settings-mode"><option value="emoteMode">Csak emote</option><option value="followerMode">Csak követők</option><option value="subscriberMode">Csak feliratkozók</option><option value="slowMode">Lassú mód</option><option value="uniqueChatMode">Egyedi üzenetek</option><option value="nonModeratorChatDelay">Nem moderátorok késleltetése</option></select></label><label>Állapot<select id="chat-settings-enabled"><option value="true">Bekapcsolva</option><option value="false">Kikapcsolva</option></select></label><label id="chat-settings-duration-label" hidden><span id="chat-settings-duration-title">Időtartam</span><input id="chat-settings-duration" type="number" step="1" disabled></label></div><p id="chat-settings-current" class="note">Még nincs friss adat.</p><button id="chat-settings-write-submit" type="submit" disabled>Mód módosítása</button></fieldset></form>
         <p id="chat-settings-write-state" class="panel-state" role="status">Előbb kérj friss chatbeállításokat és megfelelő Twitch-engedélyt.</p></div>
     </div>
+    <div id="chat-write-panel" class="tool-panel" hidden><h3>Chatüzenet és bejelentés</h3>
+      <p class="note">Az üzenetek a kapcsolt Twitch-fiók nevében küldhetők. Megosztott chatben (Shared Chat) más csatornák is láthatnák őket, ezért az aktív vagy nem igazolható megosztott chat esetén a küldést blokkoljuk. A szolgáltatói állapot az ellenőrzés után is megváltozhat. Az elfogadott üzenetet az automatikus moderáció visszatarthatja. Sikertelen vagy bizonytalan küldést nem ismétlünk automatikusan.</p>
+      <form id="chat-message-form"><fieldset id="chat-message-fields" class="native-fields" disabled><legend>Chatüzenet</legend><label>Üzenet (1–500 karakter)<input id="chat-message-text" maxlength="500" required></label><label class="native-checkbox"><input type="checkbox" id="chat-message-pin" disabled> Az új üzenet kitűzése is (külön Twitch-engedély kell)</label><button id="chat-message-submit" type="submit" disabled>Üzenet küldése</button></fieldset></form><p id="chat-message-write-state" class="panel-state" role="status">Előbb kérj friss kapcsolatellenőrzést és megfelelő Twitch-engedélyt.</p>
+      <form id="chat-announcement-form"><fieldset id="chat-announcement-fields" class="native-fields" disabled><legend>Színes bejelentés</legend><div class="native-grid"><label>Üzenet (1–500 karakter)<input id="chat-announcement-text" maxlength="500" required></label><label>Szín<select id="chat-announcement-color"><option value="primary">Csatorna alapértelmezett</option><option value="blue">Kék</option><option value="green">Zöld</option><option value="orange">Narancs</option><option value="purple">Lila</option></select></label></div><button id="chat-announcement-submit" type="submit" disabled>Bejelentés küldése</button></fieldset></form><p id="chat-announcement-write-state" class="panel-state" role="status">Előbb kérj friss kapcsolatellenőrzést és megfelelő Twitch-engedélyt.</p>
+    </div>
     <div class="tool-panel"><div class="tool-head"><h3>Chat résztvevői</h3><button type="button" id="chatters-refresh">Lekérés</button></div><p id="chatters-state" class="panel-state" role="status">Még nincs lekérés.</p><div id="chatters-items" class="item-list"></div></div>
-    <div class="tool-panel"><div class="tool-head"><h3>Reklámütemezés</h3><button type="button" id="ads-refresh">Lekérés</button></div><p id="ads-state" class="panel-state" role="status">Még nincs lekérés.</p><div id="ads-items" class="item-list"></div></div>
+    <div class="tool-panel"><div class="tool-head"><h3>Reklámütemezés</h3><button type="button" id="ads-refresh">Lekérés</button></div><p id="ads-state" class="panel-state" role="status">Még nincs lekérés.</p><div id="ads-items" class="item-list"></div>
+      <div id="ads-write-panel" class="tool-panel" hidden><h3>Reklámműveletek</h3><p class="note">Előbb kérj áttekintést, majd friss reklámütemezést. A Twitch dönti el az Affiliate/Partner jogosultságot, az aktuális élő állapotot, a halasztások elérhetőségét és a reklámindítás várakozási idejét. A jogosultság önmagában nem bizonyítja, hogy a reklám indítható. A reklámindítás a nézőket érinti.</p>
+        <button id="ads-snooze-submit" type="button" disabled>Következő ütemezett reklám halasztása 5 perccel</button><p id="ads-write-state" class="panel-state" role="status">Friss reklámütemezés és megfelelő Twitch-engedély szükséges.</p>
+        <form id="commercial-form"><fieldset id="commercial-fields" class="native-fields" disabled><legend>Reklám indítása</legend><label>Időtartam (másodperc)<select id="commercial-length"><option value="30">30</option><option value="60">60</option><option value="90">90</option><option value="120">120</option><option value="150">150</option><option value="180">180</option></select></label><button id="commercial-submit" type="submit" disabled>Reklám indítása</button></fieldset></form><p id="commercial-write-state" class="panel-state" role="status">Friss élő adat, reklámütemezés és megfelelő Twitch-engedély szükséges.</p>
+      </div></div>
   </section>
   <section id="moderation-panel" role="tabpanel" aria-labelledby="moderation-tab" tabindex="0" hidden>
     <h2>Moderáció</h2><p class="note">Kizárólag a saját kapcsolt csatornához tartozó adatok. A moderációs módosítások csak külön engedélyezett munkaterületen, friss lekérés és jóváhagyás után érhetők el. A feloldási kérelem szövege csak a jogosult, kiválasztott kérelem kezelésekor jelenik meg.</p>

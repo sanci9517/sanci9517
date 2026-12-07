@@ -34,7 +34,7 @@ export type TwitchAccountAction =
   | { action: "start-raid"; targetBroadcasterId: string }
   | { action: "cancel-raid" };
 export type TwitchAccountPage = { items: Array<Record<string, unknown>>; nextCursor: string | null };
-type Context = { clientId: string; accessToken: string; broadcasterId: string; beforeProviderWrite?:()=>Promise<void> };
+type Context = { clientId: string; accessToken: string; broadcasterId: string; beforeProviderRead?:()=>Promise<void>; beforeProviderWrite?:()=>Promise<void> };
 type Method = "GET" | "PUT" | "POST" | "DELETE";
 
 function record(value: unknown): Record<string, unknown> | null { return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null; }
@@ -103,7 +103,8 @@ async function request(input: Context, path: string, method: Method, query: Reco
     if (Array.isArray(value)) for (const item of value) url.searchParams.append(key, item);
     else url.searchParams.set(key, value);
   }
-  if(method!=="GET"&&input.beforeProviderWrite)await input.beforeProviderWrite();
+  if(method==="GET")await input.beforeProviderRead?.();
+  else await input.beforeProviderWrite?.();
   let response: Response;
   try { response = await fetch(url, { method, headers: { "Client-Id": input.clientId, Authorization: `Bearer ${input.accessToken}` }, redirect: "manual", signal: AbortSignal.timeout(4_000) }); }
   catch { throw new Error(method === "GET" ? "TWITCH_ACCOUNT_TOOLS_UNAVAILABLE" : "TWITCH_ACCOUNT_TOOLS_RESULT_UNCONFIRMED"); }
@@ -164,13 +165,25 @@ export async function readTwitchAccountTools(input: Context & { kind: unknown; q
   if (input.kind === "clip-download" || input.kind === "clip-download-batch") {
     const ids = normalizeTwitchClipDownloadIds(input.kind, query);
     if (after || !ids) invalid();
-    // Twitch omits inaccessible, missing and foreign-broadcaster clips.
-    // Accept only distinct requested IDs and never fetch the signed URLs.
-    const { rows } = await bodyData(await request(input, "clips/downloads", "GET", { broadcaster_id: input.broadcasterId, editor_id: input.broadcasterId, clip_id: ids }, 200), ids.length);
+    // The download response contains clip IDs/temporary URLs, not their
+    // broadcaster. Look up only the explicit bounded IDs and prove ownership
+    // before ever asking Twitch to mint download links. Missing/foreign clips
+    // remain indistinguishable and are omitted. Never fetch signed URLs.
+    const {rows:ownershipRows}=await bodyData(await request(input,"clips","GET",{id:ids},200),ids.length);
+    const seen=new Set<string>(),owned=new Set<string>();
+    for(const value of ownershipRows){
+      const row=record(value);
+      if(!row||typeof row.id!=="string"||!ids.includes(row.id)||seen.has(row.id)||!id(row.broadcaster_id))malformed();
+      seen.add(row.id);
+      if(row.broadcaster_id===input.broadcasterId)owned.add(row.id);
+    }
+    const ownedIds=ids.filter(id=>owned.has(id));
+    if(!ownedIds.length)return {items:[],nextCursor:null};
+    const { rows } = await bodyData(await request(input, "clips/downloads", "GET", { broadcaster_id: input.broadcasterId, editor_id: input.broadcasterId, clip_id: ownedIds }, 200), ownedIds.length);
     const found = new Map<string, Record<string, unknown>>();
     for (const value of rows) {
       const row = record(value);
-      if (!row || typeof row.clip_id !== "string" || !ids.includes(row.clip_id) || found.has(row.clip_id)) malformed();
+      if (!row || typeof row.clip_id !== "string" || !owned.has(row.clip_id) || found.has(row.clip_id)) malformed();
       found.set(row.clip_id, { clipId: row.clip_id, landscapeDownloadUrl: downloadUrl(row.landscape_download_url), portraitDownloadUrl: downloadUrl(row.portrait_download_url) });
     }
     return { items: ids.flatMap(id => found.has(id) ? [found.get(id)!] : []), nextCursor: null };
@@ -198,6 +211,10 @@ export async function readTwitchAccountTools(input: Context & { kind: unknown; q
     }
     const nextCursor = next(body);
     if (nextCursor !== null && nextCursor === after) malformed();
+    // Marker user_id is the marker author/editor, not reliable VOD owner
+    // proof. An implicit latest-video lookup must prove the returned video
+    // belongs to this broadcaster before releasing marker descriptions.
+    if(query===null&&pageVideoId!==null)await requireOwnVideo(input,pageVideoId);
     return { items: items.sort((a,b) => Number(a.positionSeconds)-Number(b.positionSeconds)), nextCursor };
   }
   return invalid();
@@ -328,11 +345,12 @@ function foldCalendarLine(line: string): string {
  * arbitrary components. Return for a user-initiated download, not inline HTML.
  * This documented endpoint takes no Authorization or Client-Id header.
  */
-export async function readTwitchChannelICalendar(input: { broadcasterId: unknown }): Promise<{ filename: string; calendar: string }> {
+export async function readTwitchChannelICalendar(input: { broadcasterId: unknown; beforeProviderRead?:()=>Promise<void> }): Promise<{ filename: string; calendar: string }> {
   if (!id(input.broadcasterId)) invalid();
   const broadcasterId = input.broadcasterId;
   const url = new URL(`${HELIX}/schedule/icalendar`);
   url.searchParams.set("broadcaster_id", broadcasterId);
+  await input.beforeProviderRead?.();
   let response: Response;
   try {
     response = await fetch(url, { method: "GET", headers: { Accept: "text/calendar" }, redirect: "manual", signal: AbortSignal.timeout(4_000) });

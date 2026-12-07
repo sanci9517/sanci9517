@@ -126,7 +126,7 @@ test("the integrations admin center scopes actions, status and provider errors w
       }
       if (url.pathname === '/api/integrations/twitch/automod-review') {
         if (init.method === 'POST') { window.__reviewDecision=JSON.parse(init.body); return json({ok:true,data:{status:'allowed'}}); }
-        return json({ok:true,data:{configured:true,scopeAvailable:true,canReview:true,subscriptions:[{type:'automod.message.hold',status:'enabled'},{type:'automod.message.update',status:'enabled'}],items:window.__reviewDecision?[]:[{reviewId:'c3dddddd-dddd-4ddd-8ddd-dddddddddddd',status:'pending',text:'<img src=x onerror=alert(1)>',reason:'automod',category:'aggression',level:2,canDecide:true,expiresAtMs:Date.now()+120000}]}});
+        return json({ok:true,data:{configured:true,broadcasterId:window.__reviewSource||"12345",scopeAvailable:true,canReview:true,subscriptions:[{type:'automod.message.hold',status:'enabled'},{type:'automod.message.update',status:'enabled'}],items:window.__reviewDecision?[]:[{reviewId:'c3dddddd-dddd-4ddd-8ddd-dddddddddddd',status:'pending',text:'<img src=x onerror=alert(1)>',reason:'automod',category:'aggression',level:2,canDecide:true,expiresAtMs:Date.now()+120000}]}});
       }
       if (url.pathname === '/api/integrations/twitch/moderation-controls' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { automod: { overallLevel: 2, categories: { aggression: 1, bullying: 2, disability: 2, misogyny: 2, race_ethnicity_or_religion: 2, sex_based_terms: 2, sexuality_sex_or_gender: 2, swearing: 1 } }, shield: { active: false, lastActivatedAt: null } } });
       if (url.pathname === '/api/integrations/twitch/moderation-controls' && init.method === 'POST') {
@@ -423,7 +423,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByRole("button", { name: "Chatbeállítások mentése" }).click();
   await page.getByRole("status").filter({ hasText: "A Twitch visszaigazolta a chatbeállítások mentését." }).waitFor();
   const chatWrite = await page.evaluate(() => window.__chatSettingsWrites.at(-1));
-  assert.deepEqual(chatWrite.request, { emoteMode: true, followerMode: false, subscriberMode: false, slowMode: true, slowModeWaitTime: 30, uniqueChatMode: false, nonModeratorChatDelay: true, nonModeratorChatDelayDuration: 4 });
+  assert.deepEqual(chatWrite.request, { emoteMode: true, followerMode: false, subscriberMode: false, slowMode: true, slowModeWaitTime: 30, uniqueChatMode: false, nonModeratorChatDelay: true, nonModeratorChatDelayDuration: 4, confirmed:true, expectedBroadcasterId:"12345" });
   assert.equal(chatWrite.origin, "https://creator.example.test", "chat settings write uses the same-origin CSRF guard");
   const messageBox = page.getByRole("textbox", { name: "Üzenet", exact: true });
   await messageBox.fill("Szia, chat!");
@@ -587,7 +587,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByText("A menetrend elemet elküldtük a Twitchnek.").waitFor();
   const createdSchedule = await page.evaluate(() => window.__scheduleWrites.find(item => item.method === "POST"));
   assert.equal(createdSchedule.origin, "https://creator.example.test");
-  assert.deepEqual({ ...createdSchedule.request, startAt: "future" }, { startAt: "future", timezone: await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Budapest"), duration: 120, isRecurring: false, title: "Következő stream", categoryId: "509658" });
+  assert.deepEqual({ ...createdSchedule.request, startAt: "future" }, { startAt: "future", timezone: await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Budapest"), duration: 120, isRecurring: false, title: "Következő stream", categoryId: "509658", confirmed:true, expectedBroadcasterId:"12345" });
   assert.doesNotMatch(JSON.stringify(createdSchedule), /broadcasterId|broadcaster_id|accessToken/u);
   await page.getByRole("textbox", { name: "Menetrend adáscímének módosítása" }).first().fill("Heti stream frissítve");
   await page.getByRole("textbox", { name: "Menetrend Twitch-kategóriájának módosítása" }).first().fill("12345");
@@ -613,7 +613,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.ok(reschedule.request.timezone, "the one-off reschedule sends the browser's IANA timezone");
   await page.getByRole("button", { name: "Következő heti alkalom lemondása" }).first().click();
   const cancel = await page.evaluate(() => window.__scheduleWrites.filter(item => item.method === "PATCH").at(-1));
-  assert.deepEqual(cancel.request, { segmentId: "weekly-123", isCanceled: true, confirmNextOccurrenceCancellation: true });
+  assert.deepEqual(cancel.request, { segmentId: "weekly-123", isCanceled: true, confirmNextOccurrenceCancellation: true, confirmed:true, expectedBroadcasterId:"12345" });
   assert.ok(dialogs.some(message => /következő esedékes alkalmat mondja le/u.test(message)), "the UI explains Twitch's recurring-occurrence behavior before cancellation");
   await page.getByText("A Twitch-menetrend alkalmat lemondtuk.", { exact: true }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Következő heti alkalom lemondása" }).first().isDisabled(), true,
@@ -625,14 +625,14 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByRole("button", { name: "Menetrend elem törlése" }).first().click();
   assert.ok(dialogs.some(message => /teljes heti ismétlődő sorozatot törli/u.test(message)), "deleting a recurring Twitch segment explains whole-series deletion");
   const deleteSchedule = await page.evaluate(() => window.__scheduleWrites.find(item => item.method === "DELETE"));
-  assert.deepEqual(deleteSchedule.request, { segmentId: "weekly-123", confirmSeriesDeletion: true });
+  assert.deepEqual(deleteSchedule.request, { segmentId: "weekly-123", confirmSeriesDeletion: true, confirmed:true, expectedBroadcasterId:"12345" });
   await page.getByRole("button", { name: "Távollét beállítása" }).click();
   await page.getByText(/Távollét aktív/u).waitFor();
   await page.getByRole("button", { name: "Távollét törlése" }).click();
   const vacationWrites = await page.evaluate(() => window.__scheduleWrites.filter(item => item.method === "VACATION"));
   assert.equal(vacationWrites.length, 2);
   assert.equal(vacationWrites[0].request.enabled, true);
-  assert.deepEqual(vacationWrites[1].request, { enabled: false });
+  assert.deepEqual(vacationWrites[1].request, { enabled: false, confirmed:true, expectedBroadcasterId:"12345" });
   await page.evaluate(() => { window.__failScheduleWrite = true; });
   await page.getByRole("button", { name: "Menetrend elem létrehozása" }).click();
   await page.getByText(/Nem ismételjük meg automatikusan/u).waitFor();
@@ -673,7 +673,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(dialogs.at(-1), "Eltávolítod az összes saját Twitch streamcímkét?");
   await page.getByText("A Twitch streamcímkéi eltávolítva.").waitFor();
   const broadcastWrites = await page.evaluate(() => window.__integrationCalls.filter(call => call.path === "/api/integrations/twitch/broadcast" && call.method === "POST"));
-  assert.deepEqual(broadcastWrites.map(call => JSON.parse(call.body)), [{ title: "Current title" }, { categoryId: "509658" }, { categoryId: "0" }, { tags: ["Gaming", "Árvíztűrő"] }, { tags: [] }]);
+  assert.deepEqual(broadcastWrites.map(call => JSON.parse(call.body)), [{ title: "Current title" }, { categoryId: "509658" }, { categoryId: "0" }, { tags: ["Gaming", "Árvíztűrő"] }, { tags: [] }].map(body=>({...body,confirmed:true,expectedBroadcasterId:"12345"})));
   assert.match(await page.getByText(/Csak élő adás közben/u).textContent(), /VOD-mentés/u);
   await page.getByRole("textbox", { name: "Streamjelölő leírása" }).fill("  Highlight  ");
   await page.evaluate(() => {
@@ -1092,8 +1092,15 @@ test("the integrations admin center scopes actions, status and provider errors w
   await review.getByText("<img src=x onerror=alert(1)>",{exact:true}).waitFor();assert.equal(await review.locator("img").count(),0);
   dismissNextDialog=true;await review.getByRole("button",{name:"Engedélyezés",exact:true}).click();assert.equal(await page.evaluate(()=>window.__reviewDecision),undefined);
   await review.getByRole("button",{name:"Engedélyezés",exact:true}).click();await page.waitForFunction(()=>window.__reviewDecision);
-  assert.deepEqual(await page.evaluate(()=>window.__reviewDecision),{action:"decide",reviewId:"c3dddddd-dddd-4ddd-8ddd-dddddddddddd",decision:"ALLOW",confirmed:true});
+  assert.deepEqual(await page.evaluate(()=>window.__reviewDecision),{action:"decide",reviewId:"c3dddddd-dddd-4ddd-8ddd-dddddddddddd",decision:"ALLOW",confirmed:true,expectedBroadcasterId:"12345"});
   await review.getByText("Nincs megjeleníthető visszatartott üzenet.",{exact:true}).waitFor();
+  await page.evaluate(()=>{window.__reviewSource="777";window.__reviewDecision=null;});
+  await review.getByRole("button",{name:"AutoMod állapot és függő üzenetek"}).click();
+  await review.getByText(/kapcsolt Twitch-fiók megváltozott/u).waitFor();
+  assert.equal(await review.getByText("<img src=x onerror=alert(1)>",{exact:true}).count(),0);
+  assert.equal(await review.getByRole("button",{name:"Engedélyezés",exact:true}).count(),0);
+  assert.equal(await review.getByRole("button",{name:"AutoMod állapot és függő üzenetek"}).isDisabled(),true);
+
 
 
 });

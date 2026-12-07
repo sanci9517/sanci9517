@@ -10,8 +10,7 @@ import {createTwitchBotAuthorizationUrl,ensureValidTwitchBotConnection,createTwi
 import {verifyChatbotModeratorRole} from "../../core/chatbot-moderation-dispatch";
 import {getCanonicalSiteContext} from "../../core/site-context";
 import {resolveRequestSite,resolvedRequestSite} from "../../core/site-domain";
-import {getSessionToken} from "../../core/auth/session";
-import {sessionLookupHash} from "../../core/auth/require-auth";
+import {managedLifecycleActor,managedLifecycleReadAllowed,type ManagedLifecycleActor} from "../../core/twitch-managed-bot-admin-authorization";
 import {managedTenantOAuthRedirectConfigured,managedTenantRuntimeAllowed} from "../../core/twitch-managed-bot-tenant-policy";
 import {CHATBOT_PROVIDER_EVENT_CALLBACK_PATH,CHATBOT_PROVIDER_EVENT_TYPES,readChatbotProviderEvents,subscribeChatbotProviderEvent,reconcileChatbotProviderEvent,unsubscribeChatbotProviderEvent} from "../../core/chatbot-provider-events";
 import {compileChatbotFlow} from "../../core/chatbot-flows";
@@ -22,7 +21,7 @@ import {readChatbotPoints,readChatbotPointsHistory,readChatbotPointsLeaderboard,
 import {listChatbotRewards,saveChatbotReward,reserveChatbotReward,resolveChatbotReward,listChatbotRedemptions,readChatbotRewardHistory,readChatbotLoyaltyLevel,type RewardDecision} from "../../core/chatbot-rewards";
 import type {Env} from "../../types/env";
 export async function readChatbotBody(request:Request):Promise<Record<string,unknown>|null>{
- if(request.headers.get("origin")!==new URL(request.url).origin||!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")||!request.body)return null;
+ if(request.headers.get("origin")!==new URL(request.url).origin||!/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")??"")||![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site"))||!request.body)return null;
  const reader=request.body.getReader(),decoder=new TextDecoder();let size=0,body="";
  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>65536){await reader.cancel();return null;}body+=decoder.decode(value,{stream:true});}body+=decoder.decode();const parsed=JSON.parse(body);return parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed:null;}catch{return null;}
 }
@@ -62,36 +61,38 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
   if(request.method==="POST"&&![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site")))return error("INVALID_ORIGIN_OR_JSON",400);
  }
  const user=await requireSiteAdminAccess(request,env,siteId);if(user instanceof Response)return user;
+ let proof:ManagedLifecycleActor|null=null;
+ const stillAuthorized=async()=>proof!==null&&await managedLifecycleReadAllowed(env,siteId,proof);
+ const protectedOk=async(data:unknown)=>await stillAuthorized()?ok(data):error("SITE_ACCESS_DENIED",403);
  try{
+  proof=await managedLifecycleActor(request,env,siteId,user.id,true);
+  if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
   if(action==="managed-points-read"){
    const url=new URL(request.url);
    if(url.protocol!=="https:"||url.pathname!=="/api/admin/chatbot/managed-points-read"||url.search||!managedPointsReadAvailable(env,siteId))return error("SITE_FEATURE_UNAVAILABLE",403);
    if(request.method!=="POST")return error("METHOD_NOT_ALLOWED",405);
    const site=resolvedRequestSite(request,env)??await resolveRequestSite(request,env);if(site?.siteId!==siteId)return error("SITE_ACCESS_DENIED",403);
-   const session=getSessionToken(request),sessionHash=session?await sessionLookupHash(request,env,session,siteId):null;
-   if(!sessionHash)return error("SITE_ACCESS_DENIED",403);
    const id=await readManagedPointsBody(request);if(!id)return error("INVALID_VIEWER_OR_ORIGIN",400);
-   return ok(await readManagedPointsAccount(env,siteId,id,{userId:user.id,sessionHash}));
+   if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
+   return await protectedOk(await readManagedPointsAccount(env,siteId,id,proof!));
   }
   if(action==="managed-config-diff"||action==="restore-managed-commands"){
    const url=new URL(request.url),compare=action==="managed-config-diff";
    if(url.protocol!=="https:"||url.pathname!=="/api/admin/chatbot/"+action||url.search||!managedTenantRuntimeAllowed(env,siteId)||env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled")return error("SITE_FEATURE_UNAVAILABLE",403);
    if(request.method!==(compare?"GET":"POST"))return error("METHOD_NOT_ALLOWED",405);
-   const enforce=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled",session=getSessionToken(request);
-   const sessionHash=enforce&&session?await sessionLookupHash(request,env,session,siteId):null;
-   if(enforce&&!sessionHash)return error("SITE_ACCESS_DENIED",403);
-   const actor=sessionHash?{userId:user.id,sessionHash}:undefined;
-   if(compare)return ok(await readManagedConfigDiff(env,siteId,actor));
+   if(compare)return await protectedOk(await readManagedConfigDiff(env,siteId,proof!));
    const selection=await readManagedRestoreBody(request);
    if(!selection)return error("INVALID_REVISION_OR_CONFIRM",400);
-   return ok(await restoreManagedCommandsToDraft(env,siteId,selection,actor));
+   if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
+   return await protectedOk(await restoreManagedCommandsToDraft(env,siteId,selection,proof!));
   }
-  if(action==="health"&&request.method==="GET")return ok(await readChatbotHealth(env,siteId));
+  if(action==="health"&&request.method==="GET")return await protectedOk(await readChatbotHealth(env,siteId));
   if(action==="managed-bot-verify"){
    if(request.method!=="POST")return error("METHOD_NOT_ALLOWED",405);
    const body=await readChatbotBody(request);if(!body)return error("INVALID_ORIGIN_OR_JSON",400);
    if(body.confirm!==true)return error("CONFIRM_REQUIRED",400);
-   return ok(await verifyManagedTwitchBotReadiness(env,siteId));
+   if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
+   return await protectedOk(await verifyManagedTwitchBotReadiness(env,siteId));
   }
   const row=await readWorkspace(env,siteId);
   if(action==="status"&&request.method==="GET"){
@@ -101,7 +102,7 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
     const scopes:unknown=connection?JSON.parse(connection.scopes_json):[];
     const known=Array.isArray(scopes)&&scopes.every(x=>typeof x==="string");
     const narrow=known&&scopes.every(x=>["channel:bot","channel:manage:moderators"].includes(x));
-    return ok({managedBot:await readManagedTwitchBotReadiness(env,siteId),draftRevision:row?.draft_revision??0,draft:row?JSON.parse(row.draft_json):emptyDraft,
+    return await protectedOk({managedBot:await readManagedTwitchBotReadiness(env,siteId),draftRevision:row?.draft_revision??0,draft:row?JSON.parse(row.draft_json):emptyDraft,
      broadcaster:broadcaster?{id:broadcaster.broadcasterId,login:broadcaster.broadcasterLogin,status:broadcaster.status}:null,
      tenantOAuthRedirectConfigured:managedTenantOAuthRedirectConfigured(env,request),tenantOAuthRedirect:new URL("/api/integrations/twitch/callback",request.url).toString(),
      managedPointsReadAvailable:managedPointsReadAvailable(env,siteId),tenantOAuthScopeExpansionSupported:!connection||narrow,channelBotScopeRecorded:known&&scopes.includes("channel:bot"),moderatorScopeRecorded:known&&scopes.includes("channel:manage:moderators")});
@@ -119,54 +120,55 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    const timerStates=await env.DB.prepare("SELECT s.timer_id,s.revision,s.next_due_at,s.last_processed_at,s.last_success_at,s.priority,(SELECT r.reason FROM chatbot_timer_runs r WHERE r.site_id=s.site_id AND r.timer_id=s.timer_id AND r.revision=s.revision ORDER BY r.created_at DESC LIMIT 1) AS last_reason FROM chatbot_timer_state s WHERE s.site_id=? ORDER BY s.timer_id").bind(siteId).all();
    const metrics=await env.DB.prepare("SELECT status,count(*) AS count FROM chatbot_outbox WHERE site_id=? AND created_at>=? GROUP BY status").bind(siteId,Date.now()-86400000).all();
    const moderationMetrics=await env.DB.prepare("SELECT status,count(*) AS count FROM chatbot_moderation_events WHERE site_id=? AND received_at>=? GROUP BY status").bind(siteId,Date.now()-86400000).all();
-   return ok({managedBot:await readManagedTwitchBotReadiness(env,siteId),overlay,timerStates:timerStates.results,metrics:metrics.results,moderationMetrics:moderationMetrics.results,moderationScopes,privateModeBlocked,providerEventsAvailable:siteId===getCanonicalSiteContext().siteId,connectionAvailable,inboxConfigured,activationAvailable:Boolean(broadcaster?.status==="connected"&&broadcaster.broadcasterId===bot?.channel_id&&connectionAvailable&&inboxConfigured&&bot?.status==="connected"&&subscription?.status==="enabled"&&row?.draft_revision),oauthRedirect:new URL(TWITCH_BOT_OAUTH_CALLBACK_PATH,request.url).toString(),draftRevision:row?.draft_revision??0,activeRevision:row?.active_revision??null,paused:row?.paused!==0,draft:row?JSON.parse(row.draft_json):emptyDraft,broadcaster:broadcaster?{id:broadcaster.broadcasterId,login:broadcaster.broadcasterLogin,status:broadcaster.status}:null,bot:safeBot,subscription,capabilities:{commands:"live-after-activation",timers:"live-text",moderation:"opt-in-verified-moderator",flows:"chat-command-keyword-provider-events-text-overlay",loyalty:"virtual-ledger",overlay:"read-only-alerts",viewerRewards:"opt-in-virtual"}});
+   return await protectedOk({managedBot:await readManagedTwitchBotReadiness(env,siteId),overlay,timerStates:timerStates.results,metrics:metrics.results,moderationMetrics:moderationMetrics.results,moderationScopes,privateModeBlocked,providerEventsAvailable:siteId===getCanonicalSiteContext().siteId,connectionAvailable,inboxConfigured,activationAvailable:Boolean(broadcaster?.status==="connected"&&broadcaster.broadcasterId===bot?.channel_id&&connectionAvailable&&inboxConfigured&&bot?.status==="connected"&&subscription?.status==="enabled"&&row?.draft_revision),oauthRedirect:new URL(TWITCH_BOT_OAUTH_CALLBACK_PATH,request.url).toString(),draftRevision:row?.draft_revision??0,activeRevision:row?.active_revision??null,paused:row?.paused!==0,draft:row?JSON.parse(row.draft_json):emptyDraft,broadcaster:broadcaster?{id:broadcaster.broadcasterId,login:broadcaster.broadcasterLogin,status:broadcaster.status}:null,bot:safeBot,subscription,capabilities:{commands:"live-after-activation",timers:"live-text",moderation:"opt-in-verified-moderator",flows:"chat-command-keyword-provider-events-text-overlay",loyalty:"virtual-ledger",overlay:"read-only-alerts",viewerRewards:"opt-in-virtual"}});
   }
   if(request.method!=="POST")return error("METHOD_NOT_ALLOWED",405);
   const body=await readChatbotBody(request);if(!body)return error("INVALID_ORIGIN_OR_JSON",400);
+  if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
   if(action==="pause"){
-   await env.DB.batch([env.DB.prepare("UPDATE chatbot_configs SET paused=1,updated_at=? WHERE site_id=?").bind(Date.now(),siteId),env.DB.prepare("UPDATE chatbot_flow_runs SET status='cancelled',lease_token=NULL,lease_until=NULL WHERE site_id=? AND status='active'").bind(siteId),env.DB.prepare("UPDATE chatbot_chat_inbox SET state='cancelled',lease_token=NULL,lease_until_ms=NULL,sealed_text=NULL,sealed_iv=NULL,finalized_at_ms=? WHERE site_id=? AND state IN ('queued','leased')").bind(Date.now(),siteId)]);return ok({paused:true});
+   await env.DB.batch([env.DB.prepare("UPDATE chatbot_configs SET paused=1,updated_at=? WHERE site_id=?").bind(Date.now(),siteId),env.DB.prepare("UPDATE chatbot_flow_runs SET status='cancelled',lease_token=NULL,lease_until=NULL WHERE site_id=? AND status='active'").bind(siteId),env.DB.prepare("UPDATE chatbot_chat_inbox SET state='cancelled',lease_token=NULL,lease_until_ms=NULL,sealed_text=NULL,sealed_iv=NULL,finalized_at_ms=? WHERE site_id=? AND state IN ('queued','leased')").bind(Date.now(),siteId)]);return await protectedOk({paused:true});
   }
-  if(action==="reward-list")return ok({catalog:await listChatbotRewards(env.DB,{siteId}),redemptions:await listChatbotRedemptions(env.DB,{siteId},{limit:50}),pointsKind:"sanci_virtual"});
+  if(action==="reward-list")return await protectedOk({catalog:await listChatbotRewards(env.DB,{siteId}),redemptions:await listChatbotRedemptions(env.DB,{siteId},{limit:50}),pointsKind:"sanci_virtual"});
   if(action==="reward-history"){
    if(typeof body.redemptionId!=="string")return error("INVALID_REDEMPTION",400);
    const history=await readChatbotRewardHistory(env.DB,{siteId},body.redemptionId);
-   return history?ok({history}):error("INVALID_REDEMPTION",400);
+   return history?await protectedOk({history}):error("INVALID_REDEMPTION",400);
   }
   if(action==="reward-save"||action==="reward-reserve"||action==="reward-resolve"){
    if(body.confirm!==true)return error("CONFIRM_REQUIRED",400);
    const actorId=user.id,nowMs=Date.now();
    const result=action==="reward-save"?await saveChatbotReward(env.DB,{siteId},{rewardId:body.rewardId as string,expectedRevision:body.expectedRevision as number,title:body.title as string,description:body.description as string,cost:body.cost as number,enabled:body.enabled as boolean,stock:body.stock as number|null,cooldownSeconds:body.cooldownSeconds as number,startsAtMs:body.startsAtMs as number|null,endsAtMs:body.endsAtMs as number|null,actorId,nowMs}):action==="reward-reserve"?await reserveChatbotReward(env.DB,{siteId,platform:"twitch",userId:body.userId as string},{rewardId:body.rewardId as string,expectedRewardRevision:body.expectedRewardRevision as number,redemptionId:body.redemptionId as string,actorId,nowMs}):await resolveChatbotReward(env.DB,{siteId},{redemptionId:body.redemptionId as string,expectedStatus:body.expectedStatus as "reserved"|"review_required",decision:body.decision as RewardDecision,reason:body.reason as string,actorId,nowMs});
-   return result.status==="blocked"?error(result.reason,409):ok(result);
+   return result.status==="blocked"?error(result.reason,409):await protectedOk(result);
   }
   if(action==="points-read"||action==="points-adjust"||action==="points-leaderboard"){
-   if(action==="points-leaderboard")return ok({entries:await readChatbotPointsLeaderboard(env.DB,{siteId,platform:"twitch"},50),pointsKind:"sanci_virtual"});
+   if(action==="points-leaderboard")return await protectedOk({entries:await readChatbotPointsLeaderboard(env.DB,{siteId,platform:"twitch"},50),pointsKind:"sanci_virtual"});
    if(typeof body.userId!=="string"||!/^\d{1,32}$/.test(body.userId))return error("INVALID_USER_ID",400);
    const account={siteId,platform:"twitch" as const,userId:body.userId};
-   if(action==="points-read")return ok({balance:await readChatbotPoints(env.DB,account),history:await readChatbotPointsHistory(env.DB,account,{limit:30}),level:await readChatbotLoyaltyLevel(env.DB,account),pointsKind:"sanci_virtual"});
+   if(action==="points-read")return await protectedOk({balance:await readChatbotPoints(env.DB,account),history:await readChatbotPointsHistory(env.DB,account,{limit:30}),level:await readChatbotLoyaltyLevel(env.DB,account),pointsKind:"sanci_virtual"});
    if(body.confirm!==true||typeof body.delta!=="number"||typeof body.reason!=="string"||typeof body.sourceId!=="string")return error("INVALID_ADJUSTMENT",400);
    const result=await adjustChatbotPoints(env.DB,account,{sourceId:body.sourceId,delta:body.delta,actorId:user.id,reason:body.reason,nowMs:Date.now()});
-   return result.status==="blocked"?error(result.reason,409):ok(result);
+   return result.status==="blocked"?error(result.reason,409):await protectedOk(result);
   }
   if(action==="overlay-settings"){
-   return ok({settings:await readChatbotOverlaySettings(env.DB,siteId,"main")});
+   return await protectedOk({settings:await readChatbotOverlaySettings(env.DB,siteId,"main")});
   }
   if(action==="overlay-settings-save"){
    if(body.confirm!==true||!normalizeChatbotOverlaySettings(body.settings))return error("INVALID_OVERLAY_SETTINGS",400);
    const token=await env.DB.prepare("SELECT 1 FROM chatbot_overlay_tokens WHERE site_id=? AND overlay_id='main' AND enabled=1 AND revoked_at_ms IS NULL AND expires_at_ms>?").bind(siteId,Date.now()).first();
    if(!token)return error("OVERLAY_DISABLED",409);
-   return ok({settings:await writeChatbotOverlaySettings(env.DB,siteId,"main",body.settings)});
+   return await protectedOk({settings:await writeChatbotOverlaySettings(env.DB,siteId,"main",body.settings)});
   }
   if(action==="overlay-create"){
    if(body.confirm!==true)return error("CONFIRM_REQUIRED",400);
    const grant=await createChatbotOverlayToken();
    // Only one overlay per site; rotate immediately and return the new token once.
    await env.DB.prepare("INSERT INTO chatbot_overlay_tokens(site_id,overlay_id,token_hash,enabled,expires_at_ms) VALUES(?,'main',?,1,?) ON CONFLICT(site_id,overlay_id) DO UPDATE SET token_hash=excluded.token_hash,enabled=1,expires_at_ms=excluded.expires_at_ms,revoked_at_ms=NULL,rate_window_start_ms=0,rate_count=0").bind(siteId,grant.tokenHash,grant.expiresAtMs).run();
-   return ok({url:new URL("/overlay/chatbot#"+grant.token,request.url).toString(),expiresAtMs:grant.expiresAtMs});
+   return await protectedOk({url:new URL("/overlay/chatbot#"+grant.token,request.url).toString(),expiresAtMs:grant.expiresAtMs});
   }
   if(action==="overlay-revoke"){
    if(body.confirm!==true)return error("CONFIRM_REQUIRED",400);
    await env.DB.prepare("UPDATE chatbot_overlay_tokens SET enabled=0,revoked_at_ms=? WHERE site_id=? AND overlay_id='main'").bind(Date.now(),siteId).run();
-   return ok({revoked:true});
+   return await protectedOk({revoked:true});
   }
   if(action==="overlay-test"){
    const kind=body.kind??"custom";
@@ -177,16 +179,16 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    const insert=env.DB.prepare("INSERT INTO chatbot_overlay_events(site_id,overlay_id,event_id,kind,occurred_at_ms,expires_at_ms) SELECT ?,'main',?,?,?,? WHERE EXISTS(SELECT 1 FROM chatbot_overlay_tokens WHERE site_id=? AND overlay_id='main' AND enabled=1 AND revoked_at_ms IS NULL AND expires_at_ms>?) AND (SELECT count(*) FROM chatbot_overlay_events WHERE site_id=? AND overlay_id='main' AND occurred_at_ms>?)<10").bind(siteId,event.id,event.kind,event.occurredAtMs,event.expiresAtMs,siteId,event.occurredAtMs,siteId,event.occurredAtMs-60000);
    const detail=chatbotOverlayDetailsStatement(env.DB,siteId,"main",event);
    const result=await env.DB.batch([insert,...(detail?[detail]:[])]);
-   return result[0].meta.changes===1&&(!detail||result[1].meta.changes===1)?ok({test:true}):error("OVERLAY_DISABLED_OR_RATE_LIMIT",409);
+   return result[0].meta.changes===1&&(!detail||result[1].meta.changes===1)?await protectedOk({test:true}):error("OVERLAY_DISABLED_OR_RATE_LIMIT",409);
   }
   if(action==="provider-events-list"||action==="provider-events-subscribe"||action==="provider-events-reconcile"||action==="provider-events-unsubscribe"){
    if(siteId!==getCanonicalSiteContext().siteId)return error("CHATBOT_PROVIDER_EVENT_SITE_NOT_SUPPORTED",403);
-   if(action==="provider-events-list")return ok({events:await readChatbotProviderEvents(env,siteId)});
+   if(action==="provider-events-list")return await protectedOk({events:await readChatbotProviderEvents(env,siteId)});
    if(body.confirm!==true||typeof body.type!=="string")return error("CONFIRM_REQUIRED",400);
    const owner=await getOwnedTwitchConnection(env,siteId,user.id);if(!owner)return error("CHATBOT_CHANNEL_GRANT_REQUIRED",409);
    const callback=new URL(CHATBOT_PROVIDER_EVENT_CALLBACK_PATH,request.url).toString();
    const fn=action==="provider-events-subscribe"?subscribeChatbotProviderEvent:action==="provider-events-reconcile"?reconcileChatbotProviderEvent:unsubscribeChatbotProviderEvent;
-   return ok(await fn(env,siteId,body.type,callback,owner.id));
+   return await protectedOk(await fn(env,siteId,body.type,callback,owner.id));
   }
   if(action==="connect"||action==="connect-moderation"){
    await assertPrivateTwitchBotAllowed(env,siteId);
@@ -195,7 +197,7 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    const existingBot=await env.DB.prepare("SELECT status FROM bot_connections WHERE site_id=?").bind(siteId).first<{status:string}>();
    if(!owner||owner.status!=="connected"||await readSubscription(env,siteId)||(existingBot&&!['revoked','reauthorization_required'].includes(existingBot.status)))return error("CHATBOT_CONNECTION_NOT_READY",409);
    const authorizationUrl=await createTwitchBotAuthorizationUrl({env,siteId,userId:user.id,redirectUri:new URL(TWITCH_BOT_OAUTH_CALLBACK_PATH,request.url).toString(),moderation:action==="connect-moderation"});
-   return ok({authorizationUrl});
+   return await protectedOk({authorizationUrl});
   }
   if(action==="subscribe"){
    await assertPrivateTwitchBotAllowed(env,siteId);
@@ -213,7 +215,7 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    const sub=await createTwitchBotChatSubscription({env,broadcasterId:bot.channelId,botUserId:bot.botUserId,callback,secret});
    const saved=await env.DB.prepare("UPDATE chatbot_subscriptions SET subscription_id=?,status=CASE WHEN status='enabled' THEN 'enabled' ELSE ? END,updated_at=? WHERE site_id=? AND broadcaster_id=? AND bot_id=? AND callback=? AND (subscription_id IS NULL OR subscription_id=?) AND status IN ('registering','enabled')").bind(sub.id,sub.status,Date.now(),siteId,bot.channelId,bot.botUserId,callback,sub.id).run();
    if(saved.meta.changes!==1)return error("CHATBOT_SUBSCRIPTION_CONFLICT",409);
-   return ok({status:sub.status});
+   return await protectedOk({status:sub.status});
   }
   if(action==="disconnect"){
    if(body.confirm!==true)return error("CONFIRM_REQUIRED",400);
@@ -226,7 +228,7 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
     await env.DB.prepare("DELETE FROM chatbot_subscriptions WHERE site_id=? AND subscription_id=?").bind(siteId,sub.subscription_id).run();
    }
    await revokeTwitchBotConnection(env,siteId);
-   return ok({paused:true,disconnected:true});
+   return await protectedOk({paused:true,disconnected:true});
   }
   if(action==="activate"){
    await assertPrivateTwitchBotAllowed(env,siteId);
@@ -268,7 +270,7 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    const activatedAt=Date.now();
    const saved=await env.DB.batch([env.DB.prepare("UPDATE chatbot_configs SET active_revision=draft_revision,active_json=draft_json,paused=0,updated_at=? WHERE site_id=? AND draft_revision=? AND EXISTS(SELECT 1 FROM chatbot_subscriptions WHERE site_id=? AND subscription_id=? AND status='enabled') AND EXISTS(SELECT 1 FROM bot_connections WHERE site_id=? AND bot_user_id=? AND status='connected')"+(fence.predicate?" AND "+fence.predicate:"")).bind(activatedAt,siteId,row.draft_revision,siteId,sub.subscription_id,siteId,bot.botUserId,...fence.bindings),...chatbotTimerStateStatements(env,siteId,row.draft_revision,compiled.draft.timers,activatedAt)]);
    if(saved[0].meta.changes!==1)await assertPrivateTwitchBotAllowed(env,siteId);
-   return saved[0].meta.changes===1?ok({activeRevision:row.draft_revision,paused:false}):error("REVISION_CONFLICT",409);
+   return saved[0].meta.changes===1?await protectedOk({activeRevision:row.draft_revision,paused:false}):error("REVISION_CONFLICT",409);
   }
   if(action==="save"||action==="simulate"){
    const rev=body.revision;if(typeof rev!=="number"||!Number.isSafeInteger(rev)||rev<0)return error("INVALID_REVISION",400);
@@ -276,12 +278,11 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
    if(!result.ok)return json(result,400);
    if(action==="simulate"){
     if(typeof body.text!=="string"||body.text.length>2000||!Array.isArray(body.badges)||body.badges.some(x=>typeof x!=="string")||!["live","offline","unknown"].includes(String(body.liveStatus)))return error("INVALID_SIMULATION",400);
-    return ok(simulateDraft(result.draft,siteId,rev+1,body.text,body.badges as string[],body.liveStatus as "live"|"offline"|"unknown"));
+    return await protectedOk(simulateDraft(result.draft,siteId,rev+1,body.text,body.badges as string[],body.liveStatus as "live"|"offline"|"unknown"));
    }
-   const session=getSessionToken(request),sessionHash=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"&&session?await sessionLookupHash(request,env,session,siteId):null;
-   if(!await saveDraft(env,siteId,rev,result.draft,sessionHash?{userId:user.id,sessionHash}:undefined))return error("REVISION_CONFLICT",409,"Reload the saved draft before editing");
-   return ok({revision:rev+1,draft:result.draft});
+   if(!await saveDraft(env,siteId,rev,result.draft,proof!))return !await stillAuthorized()?error("SITE_ACCESS_DENIED",403):error("REVISION_CONFLICT",409,"Reload the saved draft before editing");
+   return await protectedOk({revision:rev+1,draft:result.draft});
   }
   return error("NOT_FOUND",404);
- }catch(cause){const code=cause instanceof Error?cause.message:"";return ["CHATBOT_MANAGED_HISTORY_DENIED","CHATBOT_MANAGED_POINTS_DENIED"].includes(code)?error(code,403):code==="CHATBOT_MANAGED_POINTS_UNAVAILABLE"?error(code,503):code==="TWITCH_BOT_MANAGED_BINDING_UNAVAILABLE"?error(code,503):/^(TWITCH_BOT_|CHATBOT_)[A-Z_]+$/.test(code)?error(code,409):error("CHATBOT_STORAGE_UNAVAILABLE",503,"Chatbot storage or configuration unavailable");}
+ }catch(cause){try{if(proof&&!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);}catch{return error("SITE_ACCESS_UNAVAILABLE",503);}const code=cause instanceof Error?cause.message:"";return ["CHATBOT_MANAGED_HISTORY_DENIED","CHATBOT_MANAGED_POINTS_DENIED"].includes(code)?error(code,403):code==="CHATBOT_MANAGED_POINTS_UNAVAILABLE"?error(code,503):code==="TWITCH_BOT_MANAGED_BINDING_UNAVAILABLE"?error(code,503):/^(TWITCH_BOT_|CHATBOT_)[A-Z_]+$/.test(code)?error(code,409):error("CHATBOT_STORAGE_UNAVAILABLE",503,"Chatbot storage or configuration unavailable");}
 }

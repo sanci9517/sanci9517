@@ -3,6 +3,7 @@ import { TWITCH_EXTRA_REQUESTED_SCOPES } from "../../core/twitch-extra-scopes.ts
 import { auditStatement } from "../../core/audit.ts";
 import { requireSiteAdminAccess } from "../../core/auth/schedule-editor-access.ts";
 import { DEFAULT_SITE_ID } from "../../core/site-context.ts";
+import { requestHostSiteBinding,resolvedRequestSite } from "../../core/site-domain.ts";
 import { readTwitchConnectionProjection } from "./twitch.ts";
 import { managedLifecycleActor, managedLifecycleActorFence } from "../../core/twitch-managed-bot-admin-authorization.ts";
 import { decryptTwitchToken } from "../../core/twitch-crypto.ts";
@@ -19,6 +20,7 @@ import { createTwitchCustomReward, deleteTwitchCustomReward, normalizeTwitchRewa
 import { normalizeTwitchChatSettingsUpdate, readTwitchChatSettings, updateTwitchChatSettings, TWITCH_CHAT_SETTINGS_MANAGE_SCOPE, TWITCH_CHAT_SETTINGS_READ_SCOPE } from "../../core/twitch-chat-settings.ts";
 import { normalizeTwitchChattersCursor, readTwitchChatters, TWITCH_CHATTERS_READ_SCOPE } from "../../core/twitch-chatters.ts";
 import { normalizeTwitchChatMessage, sendTwitchChatMessage, TWITCH_CHAT_PIN_SCOPE, TWITCH_CHAT_WRITE_SCOPE } from "../../core/twitch-chat-message.ts";
+import { readTwitchSharedChatSession } from "../../core/twitch-chat-actions.ts";
 import { normalizeTwitchChatAnnouncement, sendTwitchChatAnnouncement, TWITCH_CHAT_ANNOUNCEMENT_SCOPE } from "../../core/twitch-chat-announcement.ts";
 import { normalizeTwitchCommercialInput, startTwitchCommercial, TWITCH_COMMERCIAL_SCOPE } from "../../core/twitch-commercial.ts";
 import { readTwitchAdSchedule, snoozeTwitchNextAd, TWITCH_AD_SCHEDULE_READ_SCOPE, TWITCH_AD_SNOOZE_SCOPE } from "../../core/twitch-ads.ts";
@@ -92,13 +94,32 @@ function confirmedNativeWrite(request:Request,siteId:string,value:unknown):{body
   return {body,...(typeof expectedBroadcasterId==="string"?{expectedBroadcasterId}:{})};
 }
 
+// Twitch user-access-token messages and announcements fan out to all Shared
+// Chat channels. The API cannot limit this token type to its source channel.
+// Refuse a confirmed shared session or an inconclusive provider observation;
+// do not disclose the participant IDs. This is a conservative check for
+// every tenant, not an atomic guarantee against a provider-side session
+// beginning between the read and send.
+async function assertNativeChatNotShared(env:Env,connection:NativeWriteConnection,accessToken:string,check:()=>Promise<void>):Promise<void>{
+  await check();
+  let active;
+  try {
+    active=await readTwitchSharedChatSession({clientId:env.TWITCH_CLIENT_ID??"",accessToken,broadcasterId:connection.broadcasterId});
+  } catch {
+    await check();
+    denyNativeWrite("TWITCH_SHARED_CHAT_UNVERIFIED",502);
+  }
+  await check();
+  if(active!==null)denyNativeWrite("TWITCH_SHARED_CHAT_ACTIVE",409);
+}
+
 class NativeTwitchWriteDenied extends Error {
   readonly response:Response;
   constructor(response:Response){super("TWITCH_NATIVE_WRITE_DENIED");this.response=response;}
 }
 function denyNativeWrite(code:string,status:number):never{throw new NativeTwitchWriteDenied(error(code,status));}
 type NativeWriteConnection=NonNullable<Awaited<ReturnType<typeof getTwitchConnection>>>;
-type NativeWriteEpoch={sessionValid:number;grantValid:number;id:string;broadcasterId:string;status:string;scopesJson:string;accessCiphertext:string;accessIv:string;refreshCiphertext:string;refreshIv:string;expiresAt:string;refreshLock:string|null;};
+type NativeWriteEpoch={sessionValid:number;grantValid:number;hostValid:number;id:string;broadcasterId:string;status:string;scopesJson:string;accessCiphertext:string;accessIv:string;refreshCiphertext:string;refreshIv:string;expiresAt:string;refreshLock:string|null;};
 function exactScopeSet(value:string):string|null {
   try{const parsed:unknown=JSON.parse(value);return Array.isArray(parsed)&&parsed.every(x=>typeof x==="string")?JSON.stringify([...new Set(parsed)].sort()):null;}catch{return null;}
 }
@@ -118,7 +139,23 @@ async function nativeTwitchWriteGuard(request:Request,env:Env,access:{siteId:str
   if(!actor)denyNativeWrite("UNAUTHORIZED",401);
   const membership=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled";
   if(!membership&&siteId!==DEFAULT_SITE_ID)denyNativeWrite("SITE_ACCESS_DENIED",403);
+  const actualHost=resolvedRequestSite(request,env),host=requestHostSiteBinding(request,env);
+  // Production ingress always resolves host. Only older direct first-site
+  // test/invocation compatibility lacks configured host information.
+  const requireHost=Boolean(actualHost||env.SITE_HOST_BINDINGS!==undefined||siteId!==DEFAULT_SITE_ID||env.SITE_TENANT_ADMIN_ENABLED==="enabled"&&membership);
+  if(requireHost&&(!host||host.siteId!==siteId||actualHost&&actualHost.siteId!==siteId))denyNativeWrite("SITE_ACCESS_DENIED",403);
+  const appId=env.TWITCH_CLIENT_ID,appSecret=env.TWITCH_CLIENT_SECRET;
+  const sameContext=()=>{
+    if(env.TWITCH_CLIENT_ID!==appId||env.TWITCH_CLIENT_SECRET!==appSecret||(env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled")!==membership)return false;
+    if(!requireHost)return true;
+    const current=requestHostSiteBinding(request,env);
+    return !!host&&!!current&&current.hostname===host.hostname&&current.siteId===siteId&&current.requiresVerifiedDomain===host.requiresVerifiedDomain;
+  };
+  const hostFence=host?.requiresVerifiedDomain&&requireHost?`EXISTS(SELECT 1 FROM site_domains d JOIN sites s ON s.id=d.site_id AND s.status='active'
+    WHERE d.hostname=? AND d.site_id=? AND d.status='verified' AND d.verified_at IS NOT NULL)`:"1";
+  const hostValues=host?.requiresVerifiedDomain&&requireHost?[host.hostname,siteId]:[];
   const readEpoch=async():Promise<NativeWriteEpoch>=>{
+    if(!sameContext())denyNativeWrite("TWITCH_CONNECTION_CHANGED",409);
     const now=Date.now(),expiresAfter=new Date(now).toISOString();
     const grant=membership?managedLifecycleActorFence(siteId,actor,now):{
       sql:`EXISTS(SELECT 1 FROM sessions sess JOIN users u ON u.id=sess.user_id AND u.is_active=1 AND u.role='admin'
@@ -138,12 +175,14 @@ async function nativeTwitchWriteGuard(request:Request,env:Env,access:{siteId:str
           c.refresh_token_iv AS refreshIv,c.access_token_expires_at AS expiresAt,c.refresh_lock_token AS refreshLock,
           EXISTS(SELECT 1 FROM sessions sess JOIN users u ON u.id=sess.user_id AND u.is_active=1
             WHERE sess.token_hash=? AND sess.user_id=? AND sess.expires_at>?) AS sessionValid,
-          (${grant.sql}) AS grantValid
+          (${grant.sql}) AS grantValid,(${hostFence}) AS hostValid
           FROM (SELECT 1) AS snapshot LEFT JOIN site_twitch_connections c ON c.id=? AND c.site_id=? LIMIT 1`
-      ).bind(actor.sessionHash,actor.userId,expiresAfter,...grant.values,connection.id,siteId).first<NativeWriteEpoch>();
+      ).bind(actor.sessionHash,actor.userId,expiresAfter,...grant.values,...hostValues,connection.id,siteId).first<NativeWriteEpoch>();
     }catch{denyNativeWrite("SITE_ACCESS_UNAVAILABLE",503);}
+    if(!sameContext())denyNativeWrite("TWITCH_CONNECTION_CHANGED",409);
     if(!current||current.sessionValid!==1)denyNativeWrite("UNAUTHORIZED",401);
     if(current.grantValid!==1)denyNativeWrite(membership?"SITE_ACCESS_DENIED":"FORBIDDEN",403);
+    if(current.hostValid!==1)denyNativeWrite("SITE_ACCESS_DENIED",403);
     if(!current||current.id!==connection.id||current.broadcasterId!==connection.broadcasterId||current.status!=="connected")
       denyNativeWrite("TWITCH_CONNECTION_CHANGED",409);
     if(!safeScopes(current.scopesJson).includes(scope))denyNativeWrite(scopeCode,403);
@@ -792,6 +831,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
       // Audit intent without storing message content; do not retry an uncertain provider write.
       const guard=await nativeTwitchWriteGuard(request,env,access,connection,accessToken,TWITCH_CHAT_WRITE_SCOPE,"TWITCH_CHAT_MESSAGE_SCOPE_REQUIRED");
+      await assertNativeChatNotShared(env,connection,accessToken,guard.check);
       const result=await sendTwitchChatMessage({clientId:env.TWITCH_CLIENT_ID??"",accessToken,broadcasterId:connection.broadcasterId,senderId:connection.broadcasterId,message:input,pin,
         beforeWrite:guard.beforeWrite(pin?"integration.twitch.chat_message.send_and_pin_requested":"integration.twitch.chat_message.send_requested",{messageLength:[...input].length,pinRequested:pin})});
       await guard.afterWrite();return ok(result);
@@ -830,6 +870,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       const accessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id);
       // Keep an intent-only audit: announcement text and tokens must never enter logs.
       const guard=await nativeTwitchWriteGuard(request,env,access,connection,accessToken,TWITCH_CHAT_ANNOUNCEMENT_SCOPE,"TWITCH_CHAT_ANNOUNCEMENT_SCOPE_REQUIRED");
+      await assertNativeChatNotShared(env,connection,accessToken,guard.check);
       const result=await sendTwitchChatAnnouncement({clientId:env.TWITCH_CLIENT_ID??"",accessToken,broadcasterId:connection.broadcasterId,moderatorId:connection.broadcasterId,...input,
         beforeWrite:guard.beforeWrite("integration.twitch.chat_announcement.send_requested",{messageLength:[...input.message].length,color:input.color})});
       await guard.afterWrite();return ok(result);

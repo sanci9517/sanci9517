@@ -1,4 +1,6 @@
 import { requireSiteAdminAccess } from "../../core/auth/schedule-editor-access";
+import {DEFAULT_SITE_ID} from "../../core/site-context";
+import {managedLifecycleActor,managedLifecycleReadAllowed,managedLifecycleRequestFence,type ManagedLifecycleActor} from "../../core/twitch-managed-bot-admin-authorization";
 import { error, ok } from "../../core/response";
 import { compileDraft, readWorkspace, syntheticIdentity, type Draft } from "../../core/chatbot-workspace";
 import type { Env } from "../../types/env";
@@ -69,17 +71,26 @@ function compiledSnapshot(raw: string, siteId: string, revision: number): Draft 
   return result.draft;
 }
 export async function adminChatbotHistoryRoute(request: Request, env: Env, siteId: string, action: string): Promise<Response> {
+  // The legacy private-runtime snapshot is not the managed command release.
+  // Secondary tenants use only managed-config-diff / restore-managed-commands.
+  if(siteId!==DEFAULT_SITE_ID)return error("SITE_FEATURE_UNAVAILABLE",403);
   const user=await requireSiteAdminAccess(request,env,siteId);if(user instanceof Response)return user;
+  let proof:ManagedLifecycleActor|null=null;
+  const stillAuthorized=async()=>proof!==null&&await managedLifecycleReadAllowed(env,siteId,proof);
+  const protectedOk=async(data:unknown)=>await stillAuthorized()?ok(data):error("SITE_ACCESS_DENIED",403);
   try {
+    proof=await managedLifecycleActor(request,env,siteId,user.id,true);
+    if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
     if(action==="config-diff"){
       if(request.method!=="GET")return error("METHOD_NOT_ALLOWED",405);
       const row=await readWorkspace(env,siteId);
+      if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
       const draftRevision=row?.draft_revision??0,activeRevision=row?.active_revision??null;
-      if(activeRevision===null)return ok({draftRevision,activeRevision,paused:row?.paused!==0,available:false,sections:[],settings:[],identical:null});
+      if(activeRevision===null)return await protectedOk({draftRevision,activeRevision,paused:row?.paused!==0,available:false,sections:[],settings:[],identical:null});
       if(!row||!positiveRevision(draftRevision)||!positiveRevision(activeRevision)||activeRevision>draftRevision||row.active_json===null)return error("CHATBOT_CONFIG_SNAPSHOT_INVALID",409);
       // Compile at a common revision; derived timer/flow revision metadata is not a content change.
       const draft=compiledSnapshot(row.draft_json,siteId,1),active=compiledSnapshot(row.active_json,siteId,1);
-      return ok({draftRevision,activeRevision,paused:row.paused!==0,available:true,...compareChatbotDrafts(draft,active)});
+      return await protectedOk({draftRevision,activeRevision,paused:row.paused!==0,available:true,...compareChatbotDrafts(draft,active)});
     }
     if(action!=="restore-active")return error("NOT_FOUND",404);
     if(request.method!=="POST")return error("METHOD_NOT_ALLOWED",405);
@@ -87,11 +98,14 @@ export async function adminChatbotHistoryRoute(request: Request, env: Env, siteI
     if(Object.keys(body).some(k=>!["expectedDraftRevision","expectedActiveRevision","confirm"].includes(k))||body.confirm!==true||!positiveRevision(body.expectedDraftRevision)||!positiveRevision(body.expectedActiveRevision))return error("INVALID_REVISION_OR_CONFIRM",400);
     const expectedDraft=body.expectedDraftRevision,expectedActive=body.expectedActiveRevision;
     if(expectedDraft>=2_147_483_647)return error("CHATBOT_REVISION_LIMIT",409);
+    if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
     const row=await readWorkspace(env,siteId);
+    if(!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);
     if(!row||row.draft_revision!==expectedDraft||row.active_revision!==expectedActive||row.active_json===null||expectedActive>expectedDraft)return error("REVISION_CONFLICT",409);
     const draft=compiledSnapshot(row.active_json,siteId,expectedDraft+1);
-    const result=await env.DB.prepare("UPDATE chatbot_configs SET draft_revision=draft_revision+1,draft_json=?,updated_at=? WHERE site_id=? AND draft_revision=? AND active_revision=? AND active_json=?").bind(JSON.stringify(draft),Date.now(),siteId,expectedDraft,expectedActive,row.active_json).run();
-    if(result.meta.changes!==1)return error("REVISION_CONFLICT",409);
-    return ok({revision:expectedDraft+1,activeRevision:expectedActive,draft});
-  }catch(cause){return cause instanceof Error&&cause.message==="INVALID_CONFIG_SNAPSHOT"?error("CHATBOT_CONFIG_SNAPSHOT_INVALID",409):error("CHATBOT_STORAGE_UNAVAILABLE",503);}
+    const now=Date.now(),fence=managedLifecycleRequestFence(env,siteId,proof!,now);
+    const result=await env.DB.prepare("UPDATE chatbot_configs SET draft_revision=draft_revision+1,draft_json=?,updated_at=? WHERE site_id=? AND draft_revision=? AND active_revision=? AND active_json=? AND draft_json=? AND ("+fence.sql+")").bind(JSON.stringify(draft),now,siteId,expectedDraft,expectedActive,row.active_json,row.draft_json,...fence.values).run();
+    if(result.meta.changes!==1)return !await stillAuthorized()?error("SITE_ACCESS_DENIED",403):error("REVISION_CONFLICT",409);
+    return await protectedOk({revision:expectedDraft+1,activeRevision:expectedActive,draft});
+  }catch(cause){try{if(proof&&!await stillAuthorized())return error("SITE_ACCESS_DENIED",403);}catch{return error("SITE_ACCESS_UNAVAILABLE",503);}return cause instanceof Error&&cause.message==="INVALID_CONFIG_SNAPSHOT"?error("CHATBOT_CONFIG_SNAPSHOT_INVALID",409):error("CHATBOT_STORAGE_UNAVAILABLE",503);}
 }

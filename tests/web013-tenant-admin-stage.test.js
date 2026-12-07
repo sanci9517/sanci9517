@@ -314,6 +314,55 @@ test("native moderation stage only permits exact methods, scoped consent and sit
  assert.equal((await fetch(b,"/admin/twitch","bob")).status,200);
 });
 
+test("chat and media stages independently allow only the confirmed POST routes and exact consent",async t=>{
+ const {env,fetch,db}=await fixture(t);
+ const base=["SITE_TENANT_ADMIN_ENABLED","SITE_MEMBERSHIP_ENFORCEMENT","SITE_SCOPED_SETTINGS_ENABLED","TWITCH_TENANT_MANAGEMENT_READ_READY","TWITCH_TENANT_MANAGEMENT_WRITE_READY"];
+ for(const flag of base)env[flag]="enabled";
+ const prefix="/api/integrations/twitch/";
+ const groups=[
+  {flag:"TWITCH_TENANT_MANAGEMENT_CHAT_WRITE_READY",marker:"data-twitch-chat-write-ready",paths:["chat-message","chat-announcement"],scopes:["user:write:chat","moderator:manage:chat_messages","moderator:manage:announcements"]},
+  {flag:"TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY",marker:"data-twitch-media-write-ready",paths:["ads","commercial","markers","clips","vod-clips"],scopes:["channel:manage:ads","channel:edit:commercial","clips:edit","channel:manage:clips"]}
+ ];
+ for(const group of groups){
+  const other=groups.find(g=>g!==group);
+  assert.match(await (await fetch(a,"/admin/twitch","alice")).text(),new RegExp(group.marker+'="disabled"'));
+  for(const path of group.paths)assert.equal(tenantAdministrationAllowed(env,"site-a",prefix+path,"POST"),false);
+  env[group.flag]="enabled";
+  for(const [origin,actor] of [[a,"alice"],[b,"bob"]])assert.match(await (await fetch(origin,"/admin/twitch",actor)).text(),new RegExp(group.marker+'="enabled"'));
+  for(const path of group.paths){
+   const route=prefix+path;
+   assert.equal(tenantAdministrationAllowed(env,"site-a",route,"POST"),true);
+   assert.equal(tenantAdministrationAllowed(env,"site-a",route,"GET"),path==="ads");
+   assert.equal(tenantAdministrationAllowed(env,"site-a",route,"POST",true),false);
+   for(const f of [...base,group.flag])assert.equal(tenantAdministrationAllowed({...env,[f]:"disabled"},"site-a",route,"POST"),false,f);
+   for(const method of ["PATCH","PUT","DELETE","HEAD","OPTIONS"])assert.equal(tenantAdministrationAllowed(env,"site-a",route,method),false);
+   for(const deny of [route+"/foreign",route+"/snooze"])assert.equal(tenantAdministrationAllowed(env,"site-a",deny,"POST"),false);
+   assert.equal((await fetch(a,route,"reader","POST",{})).status,403);
+   assert.equal((await fetch(a,route,"editor","POST",{})).status,403);
+   assert.equal((await fetch(a,route,"bob","POST",{})).status,401);
+   assert.equal((await fetch(a,route,"alice","POST",{},{Origin:b})).status,403);
+   const unconfirmed=await fetch(a,route,"alice","POST",{});
+   assert.equal(unconfirmed.status,400);
+   assert.equal((await unconfirmed.json()).error.code,"TWITCH_WRITE_CONFIRMATION_REQUIRED");
+  }
+  for(const path of [...other.paths,"chat-actions","channel-points","moderation-bans","eventsub","disconnect","content-library"])assert.equal(tenantAdministrationAllowed(env,"site-a",prefix+path,"POST"),false,path);
+  for(const scope of group.scopes){
+   assert.equal(tenantTwitchOAuthScopesAllowed(env,"site-a",[scope],true),false);
+   const oauth={...env,TWITCH_TENANT_MANAGEMENT_OAUTH_READY:"enabled"};
+   assert.equal(tenantTwitchOAuthScopesAllowed(oauth,"site-a",[scope],true),true);
+   assert.equal(tenantTwitchOAuthScopesAllowed(oauth,"site-b",[scope,"channel:read:ads"],true),true);
+   assert.equal(tenantTwitchOAuthScopesAllowed(oauth,"site-a",[scope],false),false);
+   for(const f of [...base,group.flag,"TWITCH_TENANT_MANAGEMENT_OAUTH_READY"])assert.equal(tenantTwitchOAuthScopesAllowed({...oauth,[f]:"disabled"},"site-a",[scope],true),false,f);
+   for(const deniedScope of [...other.scopes,"user:manage:whispers","channel:manage:videos","moderator:manage:shoutouts"])assert.equal(tenantTwitchOAuthScopesAllowed(oauth,"site-a",[scope,deniedScope],true),false,deniedScope);
+  }
+  env[group.flag]="disabled";
+ }
+ for(const group of groups)env[group.flag]="enabled";
+ db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-a' AND user_id='alice'");
+ for(const group of groups)for(const path of group.paths)assert.equal((await fetch(a,prefix+path,"alice","POST",{})).status,403);
+ assert.equal((await fetch(b,"/admin/twitch","bob")).status,200);
+});
+
 test("interactions and points stages are independent, exact POST paths and scope consent",async t=>{
  const {env,fetch,db}=await fixture(t);
  const base=["SITE_TENANT_ADMIN_ENABLED","SITE_MEMBERSHIP_ENFORCEMENT","SITE_SCOPED_SETTINGS_ENABLED","TWITCH_TENANT_MANAGEMENT_READ_READY","TWITCH_TENANT_MANAGEMENT_WRITE_READY"];
@@ -403,7 +452,7 @@ test("secondary OAuth is optional, exact callback, targeted scope and initiating
   const blockedSettingsCallback=await fetch(a,callback(settingsConsentURL.searchParams.get('state')),'alice');
   assert.match(blockedSettingsCallback.headers.get('Location'),/status=error/);assert.equal(calls,0,'stage revoked before exchange');
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM site_twitch_connections WHERE site_id='site-a'").get().n,0);
-  for(const [scope,flag] of [['channel%3Amanage%3Apolls','TWITCH_TENANT_MANAGEMENT_INTERACTIONS_WRITE_READY'],['channel%3Amanage%3Apredictions','TWITCH_TENANT_MANAGEMENT_INTERACTIONS_WRITE_READY'],['channel%3Amanage%3Aredemptions','TWITCH_TENANT_MANAGEMENT_POINTS_WRITE_READY'],...['moderator%3Amanage%3Abanned_users','moderator%3Amanage%3Aautomod_settings','moderator%3Amanage%3Ashield_mode','moderator%3Amanage%3Awarnings','moderator%3Amanage%3Ablocked_terms','moderator%3Amanage%3Aunban_requests','channel%3Amanage%3Amoderators','channel%3Amanage%3Avips'].map(scope=>[scope,'TWITCH_TENANT_MANAGEMENT_MODERATION_WRITE_READY'])]){
+  for(const [scope,flag] of [['channel%3Amanage%3Apolls','TWITCH_TENANT_MANAGEMENT_INTERACTIONS_WRITE_READY'],['channel%3Amanage%3Apredictions','TWITCH_TENANT_MANAGEMENT_INTERACTIONS_WRITE_READY'],['channel%3Amanage%3Aredemptions','TWITCH_TENANT_MANAGEMENT_POINTS_WRITE_READY'],...['user:write:chat','moderator:manage:chat_messages','moderator:manage:announcements'].map(scope=>[encodeURIComponent(scope),'TWITCH_TENANT_MANAGEMENT_CHAT_WRITE_READY']),...['channel:manage:ads','channel:edit:commercial','clips:edit','channel:manage:clips'].map(scope=>[encodeURIComponent(scope),'TWITCH_TENANT_MANAGEMENT_MEDIA_WRITE_READY']),...['moderator%3Amanage%3Abanned_users','moderator%3Amanage%3Aautomod_settings','moderator%3Amanage%3Ashield_mode','moderator%3Amanage%3Awarnings','moderator%3Amanage%3Ablocked_terms','moderator%3Amanage%3Aunban_requests','channel%3Amanage%3Amoderators','channel%3Amanage%3Avips'].map(scope=>[scope,'TWITCH_TENANT_MANAGEMENT_MODERATION_WRITE_READY'])]){
    const stagedStart=startPath.replace('channel%3Aread%3Apolls',scope);
    env[flag]='disabled';
    assert.equal((await fetch(a,stagedStart,'alice')).status,400);

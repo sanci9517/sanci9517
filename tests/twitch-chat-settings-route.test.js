@@ -60,6 +60,7 @@ test("chat settings routes enforce site admin, owned broadcaster, scopes, origin
     const url = new URL(String(target));
     if (url.origin !== "https://api.twitch.tv") throw new Error("Unexpected Twitch origin");
     if (url.pathname.endsWith("/chat/chatters")) { chatterCalls.push({ url, init }); return Response.json(chattersPage); }
+    if (url.pathname.endsWith("/shared_chat/session")) { assert.equal(url.searchParams.get("broadcaster_id"), "12345"); return Response.json({data:[]}); }
     if (url.pathname.endsWith("/chat/messages")) { chatMessageCalls.push({ url, init }); return chatMessageResponse(); }
     if (url.pathname.endsWith("/chat/announcements")) { announcementCalls.push({ url, init }); return announcementResponse(); }
     calls.push({ url, init });

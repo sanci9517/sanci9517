@@ -102,12 +102,12 @@ test("markers include editor-created markers but omit editor identities and nest
   const calls = mock(t, Response.json({
     data: [{ user_id: "777", user_name: "private editor", videos: [{ video_id: "23456", markers: [marker] }] }],
     pagination: { cursor: "next" }
-  }));
+  }),body([video]));
   assert.deepEqual(await readTwitchAccountTools({ ...ctx, kind: "markers" }), {
     items: [{ id: "98765", videoId: "23456", positionSeconds: 321, description: marker.description, createdAt: timestamp }],
     nextCursor: "next"
   });
-  assert.deepEqual(calls, [{ method: "GET", path: "/helix/streams/markers", params: { user_id: "12345", first: "50" } }]);
+  assert.deepEqual(calls, [{ method: "GET", path: "/helix/streams/markers", params: { user_id: "12345", first: "50" } },{method:"GET",path:"/helix/videos",params:{id:video.id}}]);
 });
 
 test("video marker query verifies owner and uses only the documented exclusive video_id filter", async t => {
@@ -121,11 +121,11 @@ test("video marker query verifies owner and uses only the documented exclusive v
 
 test("clip download accepts only the own broadcaster/editor and a single clip ID; temporary URLs are not fetched", async t => {
   const download = "https://production.assets.clips.twitchcdn.net/A/B.mp4?token=short-term&sig=x";
-  const calls = mock(t, body([{ clip_id: "HappyClip-abc", landscape_download_url: download, portrait_download_url: null, private: "ignored" }]));
+  const calls = mock(t, body([{id:"HappyClip-abc",broadcaster_id:ctx.broadcasterId}]), body([{ clip_id: "HappyClip-abc", landscape_download_url: download, portrait_download_url: null, private: "ignored" }]));
   assert.deepEqual(await readTwitchAccountTools({ ...ctx, kind: "clip-download", query: "HappyClip-abc" }), {
     items: [{ clipId: "HappyClip-abc", landscapeDownloadUrl: download, portraitDownloadUrl: null }], nextCursor: null
   });
-  assert.deepEqual(calls, [{ method: "GET", path: "/helix/clips/downloads", params: { broadcaster_id: "12345", editor_id: "12345", clip_id: "HappyClip-abc" } }]);
+  assert.deepEqual(calls, [{method:"GET",path:"/helix/clips",params:{id:"HappyClip-abc"}},{ method: "GET", path: "/helix/clips/downloads", params: { broadcaster_id: "12345", editor_id: "12345", clip_id: "HappyClip-abc" } }]);
 });
 
 test("reject malformed read responses, unsafe CDN impersonation and mismatched clip IDs", async t => {
@@ -136,8 +136,9 @@ test("reject malformed read responses, unsafe CDN impersonation and mismatched c
     "http://production.assets.clips.twitchcdn.net/f.mp4",
     "javascript:alert(1)"
   ];
-  const calls = mock(t, ...unsafe.map(url => body([{ clip_id: "clip", landscape_download_url: url, portrait_download_url: null }])),
-    body([{ clip_id: "other", landscape_download_url: null, portrait_download_url: null }]),
+  const ownedClip=()=>body([{id:"clip",broadcaster_id:ctx.broadcasterId}]);
+  const calls = mock(t, ...unsafe.flatMap(url => [ownedClip(),body([{ clip_id: "clip", landscape_download_url: url, portrait_download_url: null }])]),
+    ownedClip(),body([{ clip_id: "other", landscape_download_url: null, portrait_download_url: null }]),
     body([{ user_id: "44", user_login: "x\u0000", display_name: "name" }]),
     body([{ user_id: "44", videos: [{ video_id: "23456", markers: [{ ...marker, position_seconds: -1 }] }] }]),
     Response.json({ data: [], pagination: { cursor: 9 } })
@@ -146,7 +147,7 @@ test("reject malformed read responses, unsafe CDN impersonation and mismatched c
   await assert.rejects(readTwitchAccountTools({ ...ctx, kind: "blocked-users" }), error("INVALID_RESPONSE"));
   await assert.rejects(readTwitchAccountTools({ ...ctx, kind: "markers" }), error("INVALID_RESPONSE"));
   await assert.rejects(readTwitchAccountTools({ ...ctx, kind: "blocked-users" }), error("INVALID_RESPONSE"));
-  assert.equal(calls.length, unsafe.length + 4);
+  assert.equal(calls.length, (unsafe.length + 1)*2+3);
 });
 
 test("only fixed mutation endpoints and own identity; URL encoding preserves intended description", async t => {
@@ -293,10 +294,15 @@ test("clip download batch uses repeated IDs, provider filtering, stable order an
   ]);
   globalThis.fetch=async (target,init)=>{
     const u=new URL(String(target));calls.push(u);
-    assert.equal(u.pathname,"/helix/clips/downloads");assert.equal(u.origin,"https://api.twitch.tv");
+    assert.equal(u.origin,"https://api.twitch.tv");
+    if(u.pathname==="/helix/clips"){
+      assert.deepEqual(u.searchParams.getAll("id"),["a","b","c"]);
+      return body([{id:"a",broadcaster_id:ctx.broadcasterId},{id:"b",broadcaster_id:"999"},{id:"c",broadcaster_id:ctx.broadcasterId}]);
+    }
+    assert.equal(u.pathname,"/helix/clips/downloads");
     assert.equal(u.searchParams.get("broadcaster_id"),ctx.broadcasterId);assert.equal(u.searchParams.get("editor_id"),ctx.broadcasterId);
     assert.equal(init.method,"GET");assert.equal(init.redirect,"manual");
-    assert.deepEqual(u.searchParams.getAll("clip_id"),["a","b","c"]);
+    assert.deepEqual(u.searchParams.getAll("clip_id"),["a","c"],"never request temporary URLs for peer clips");
     return response;
   };
   const read=()=>readTwitchAccountTools({...ctx,kind:"clip-download-batch",query:"a,b,c"});
@@ -309,13 +315,13 @@ test("clip download batch uses repeated IDs, provider filtering, stable order an
   for(const query of ["","a,a","a, b","a,",Array.from({length:11},(_,i)=>"id"+i).join(","),"a&clip_id=b"])
     await assert.rejects(readTwitchAccountTools({...ctx,kind:"clip-download-batch",query}),error("INVALID_REQUEST"));
   await assert.rejects(readTwitchAccountTools({...ctx,kind:"clip-download-batch",query:"a,b,c",cursor:"not-allowed"}),error("INVALID_REQUEST"));
-  assert.equal(calls.length,3);
+  assert.equal(calls.length,6);
 });
 
 test("marker page sorts across editor groups, rejects duplicates, mixed video and looping cursor",async t=>{
   const group=(user,videoId,marks)=>({user_id:user,videos:[{video_id:videoId,markers:marks}]});
   const first={...marker,id:"first",position_seconds:3};
-  const calls=mock(t,body([group("1",video.id,[marker]),group("2",video.id,[first])]),
+  const calls=mock(t,body([group("1",video.id,[marker]),group("2",video.id,[first])]),body([video]),
     body([group("1",video.id,[marker]),group("2",video.id,[marker])]),
     body([group("1",video.id,[marker]),group("2","999",[first])]),
     Response.json({data:[],pagination:{cursor:"same"}}));
@@ -324,5 +330,5 @@ test("marker page sorts across editor groups, rejects duplicates, mixed video an
   await assert.rejects(read(),error("INVALID_RESPONSE"));
   await assert.rejects(read(),error("INVALID_RESPONSE"));
   await assert.rejects(read("same"),error("INVALID_RESPONSE"));
-  assert.equal(calls.length,4);
+  assert.equal(calls.length,5);
 });

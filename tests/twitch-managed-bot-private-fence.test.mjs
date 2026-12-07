@@ -12,7 +12,7 @@ const site="site-default", origin="https://creator.test", callback=origin+"/api/
 const secret="test-eventsub-secret", redirect=origin+TWITCH_BOT_OAUTH_CALLBACK_PATH;
 async function setup(t,withSchema=true){
  const db=new DatabaseSync(":memory:");t.after(()=>db.close());
- db.exec(`PRAGMA foreign_keys=ON;CREATE TABLE sites(id TEXT PRIMARY KEY);INSERT INTO sites VALUES('site-default'),('other');
+ db.exec(`PRAGMA foreign_keys=ON;CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT NOT NULL DEFAULT 'active');INSERT INTO sites(id) VALUES('site-default'),('other');
  CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);INSERT INTO users VALUES('admin','admin@test','Admin','admin',1);
  CREATE TABLE sessions(token_hash TEXT,user_id TEXT,expires_at TEXT);
  CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,status TEXT,scopes_json TEXT,updated_at TEXT);

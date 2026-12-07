@@ -32,14 +32,14 @@ async function fixture(t){
  }
  log.run(A,'twitch','98765','private-zero-user','adjust',1,1,at+30,null,null,'PRIVATE_ACTOR','PRIVATE_REASON');
  log.run(A,'twitch','98765','private-zero-user-2','adjust',-1,0,at+31,null,null,'PRIVATE_ACTOR','PRIVATE_REASON');
- let race=null;const privateQueries=[],otherQueries=[];
+ let race=null,afterRace=false;const privateQueries=[],otherQueries=[];
  const env={SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'enabled',TWITCH_MANAGED_BOT_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY:'enabled',
   SITE_HOST_BINDINGS:JSON.stringify({'tenant-a.test':A,'tenant-b.test':B}),DB:{prepare(sql){
    assert.match(sql,/^\s*SELECT/i,'only SELECT is permitted');const stmt=db.prepare(sql);
    const query=args=>({first:async()=>{
-    if(sql.includes('chatbot_loyalty_balances')){privateQueries.push({sql,args});if(race){const fn=race;race=null;fn();}}
+    if(sql.includes('chatbot_loyalty_balances')){privateQueries.push({sql,args});if(race&&!afterRace){const fn=race;race=null;fn();}}
     else otherQueries.push(sql);
-    return stmt.get(...args)??null;
+    const result=stmt.get(...args)??null;if(sql.includes('chatbot_loyalty_balances')&&race&&afterRace){const fn=race;race=null;fn();}return result;
    }});return {...query([]),bind:(...args)=>{assert.ok(args.length<=100);return query(args);}};
   }}};
  const fetchBefore=globalThis.fetch;globalThis.fetch=()=>{throw Error('UNEXPECTED_TWITCH_IO')};t.after(()=>globalThis.fetch=fetchBefore);
@@ -48,7 +48,7 @@ async function fixture(t){
   ...((options.method??'POST')==='POST'?{body:typeof body==='string'?body:JSON.stringify(body)}:{})
  }),env,site,'managed-points-read');
  const snapshot=()=>[db.prepare('SELECT * FROM chatbot_loyalty_balances ORDER BY site_id,user_id').all(),db.prepare('SELECT * FROM chatbot_loyalty_ledger ORDER BY site_id,user_id,source_key').all()];
- return {db,env,tokens,hashes,call,privateQueries,otherQueries,snapshot,setRace(fn){race=fn;}};
+ return {db,env,tokens,hashes,call,privateQueries,otherQueries,snapshot,setRace(fn,after=false){race=fn;afterRace=after;}};
 }
 test('private exact viewer lookup is site-scoped, bounded, and redacts identifiers and reasons on the shared virtual ledger',async t=>{
  const f=await fixture(t),before=f.snapshot();
@@ -88,4 +88,12 @@ test('the same-user alternate session cannot substitute for logout or expiry; at
  f.setRace(()=>f.db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='a'").run(A));assert.equal((await f.call(A,'a2')).status,403);
  f.setRace(()=>f.db.prepare("UPDATE sites SET status='inactive' WHERE id=?").run(B));assert.equal((await f.call(B,'b2')).status,403);
  assert.deepEqual(f.snapshot(),before);
+});
+
+
+test('completed managed points projection is withheld after exact session loss despite an alternate login',async t=>{
+ const f=await fixture(t),before=f.snapshot();
+ f.setRace(()=>f.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(f.hashes.a),true);
+ const r=await f.call(A,'a');assert.equal(r.status,403);assert.equal((await r.json()).data,undefined);
+ assert.equal((await f.call(A,'a2')).status,200);assert.equal((await f.call(B,'b')).status,200);assert.deepEqual(f.snapshot(),before);
 });

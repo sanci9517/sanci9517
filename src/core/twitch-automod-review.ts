@@ -2,6 +2,8 @@
 // retried after reservation, including known provider rejection.
 import type { Env } from "../types/env";
 import { getValidTwitchAccessToken } from "./twitch-oauth";
+import { decryptTwitchToken } from "./twitch-crypto";
+import { managedLifecycleRequestFence,type ManagedLifecycleActor } from "./twitch-managed-bot-admin-authorization";
 import { getTwitchBotAppToken } from "./twitch-chatbot-oauth";
 import { manageTwitchHeldAutoModMessage, TWITCH_AUTOMOD_HELD_MANAGE_SCOPE as SCOPE } from "./twitch-moderation-extra";
 import { TWITCH_AUTOMOD_REVIEW_TYPES, type AutoModEventType, type VerifiedAutoModReviewEnvelope, isVerifiedReviewEnvelope,
@@ -50,14 +52,55 @@ function pair(rows:Sub[],o:Owner|null,now:number):Pair|null{
  if(!h||!u||!same(o,h)||!same(o,u)||[h,u].some(s=>s.status!=="enabled"||!s.provider_subscription_id||s.enabled_at_ms===null||s.blocked_until_ms>now))return null;
  return {hold:h,update:u};
 }
-async function freshOwner(env:Env,site:string,user:string,o:Owner,ports:AutoModReviewPorts){
+// Browser operations share the exact initiating-session fence. Signed provider
+// events and post-dispatch evidence completion deliberately do not use it.
+export type AutoModReviewActor=ManagedLifecycleActor & {verifiedHostname?:string};
+type CredentialEpoch=Owner & {access_token_ciphertext:string;access_token_iv:string;refresh_token_ciphertext:string;refresh_token_iv:string;access_token_expires_at:string;refresh_lock_token:string|null};
+const epochColumns="id,broadcaster_id,status,scopes_json,access_token_ciphertext,access_token_iv,refresh_token_ciphertext,refresh_token_iv,access_token_expires_at,refresh_lock_token";
+const actorGate=(env:Env,site:string,actor:AutoModReviewActor)=>{
+ const a=managedLifecycleRequestFence(env,site,actor,Date.now());
+ return actor.verifiedHostname?{sql:`(${a.sql}) AND EXISTS(SELECT 1 FROM site_domains WHERE hostname=? AND site_id=? AND status='verified' AND verified_at IS NOT NULL)`,values:[...a.values,actor.verifiedHostname,site]}:a;
+};
+const epochGate=(env:Env,site:string,actor:AutoModReviewActor,e:CredentialEpoch)=>{
+ const a=actorGate(env,site,actor);
+ return {sql:`(${a.sql}) AND ${ownerGate} AND EXISTS(SELECT 1 FROM site_twitch_connections WHERE site_id=? AND id=? AND broadcaster_id=? AND status='connected'
+ AND scopes_json=? AND access_token_ciphertext=? AND access_token_iv=? AND refresh_token_ciphertext=? AND refresh_token_iv=? AND access_token_expires_at=? AND julianday(access_token_expires_at)>julianday(?) AND refresh_lock_token IS NULL)`,
+ values:[...a.values,...ownerArgs(site,e),...ownerArgs(site,e),e.scopes_json,e.access_token_ciphertext,e.access_token_iv,e.refresh_token_ciphertext,e.refresh_token_iv,e.access_token_expires_at,new Date().toISOString()]};
+};
+async function authorizedOwner(env:Env,site:string,actor:AutoModReviewActor){
+ const a=actorGate(env,site,actor);
+ const result=await stmt(env,`SELECT ${epochColumns} FROM site_twitch_connections WHERE site_id=? AND (${a.sql})`,site,...a.values).first<CredentialEpoch>();
+ if(!result)throw err("AUTHORIZATION_FAILED");
+ return result;
+}
+function scopeSet(raw:string):string|null{
+ try{const parsed=JSON.parse(raw);return Array.isArray(parsed)&&parsed.every(x=>typeof x==="string")?JSON.stringify([...new Set(parsed)].sort()):null;}catch{return null;}
+}
+function expectedOwner(o:Owner,expected?:string){if(expected!==undefined&&o.broadcaster_id!==expected)throw err("CONFLICT");}
+async function freshOwner(env:Env,site:string,actor:AutoModReviewActor,o:Owner,ports:AutoModReviewPorts){
  if(!allowed(o))throw err("SCOPE_REQUIRED");
+ const before=await authorizedOwner(env,site,actor);
+ if(!allowed(before)||before.id!==o.id||before.broadcaster_id!==o.broadcaster_id)throw err("AUTHORIZATION_FAILED");
  let token:string;
- try{token=await (ports.ownerToken??((e,s,u,c)=>getValidTwitchAccessToken(e,s,u,c,{forceValidation:true})))(env,site,user,o.id);}
+ try{token=await (ports.ownerToken??((e,s,u,c)=>getValidTwitchAccessToken(e,s,u,c,{forceValidation:true})))(env,site,actor.userId,o.id);}
  catch{throw err("AUTHORIZATION_FAILED");}
- const current=await owner(env,site);
- if(!allowed(current)||current.id!==o.id||current.broadcaster_id!==o.broadcaster_id||!token)throw err("AUTHORIZATION_FAILED");
- return token;
+ const current=await authorizedOwner(env,site,actor);
+ if(!allowed(current)||current.id!==o.id||current.broadcaster_id!==o.broadcaster_id||!scopeSet(o.scopes_json)||scopeSet(current.scopes_json)!==scopeSet(o.scopes_json)||!token||
+ current.refresh_lock_token!==null||!Number.isFinite(Date.parse(current.access_token_expires_at))||Date.parse(current.access_token_expires_at)<=Date.now())throw err("AUTHORIZATION_FAILED");
+ // OAuth refresh may legitimately rotate the token while validating it, but
+ // never replace that validated token with a subsequently rebound credential.
+ try{if(await decryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY!,current.access_token_ciphertext,current.access_token_iv)!==token)throw Error();}
+ catch{throw err("AUTHORIZATION_FAILED");}
+ return {token,epoch:current};
+}
+async function assertEpoch(env:Env,site:string,actor:AutoModReviewActor,e:CredentialEpoch,extra="1=1",values:unknown[]=[]){
+ const gate=epochGate(env,site,actor,e);
+ if(!await stmt(env,`SELECT 1 AS authorized WHERE ${gate.sql} AND (${extra})`,...gate.values,...values).first())throw err("AUTHORIZATION_FAILED");
+}
+const exactSub=(s:Sub)=>({sql:`EXISTS(SELECT 1 FROM ${SUBS} WHERE site_id=? AND event_type=? AND connection_id=? AND broadcaster_id=? AND generation=? AND callback=? AND status=? AND provider_subscription_id IS ? AND updated_at_ms=?)`,
+ values:[s.site_id,s.event_type,s.connection_id,s.broadcaster_id,s.generation,s.callback,s.status,s.provider_subscription_id,s.updated_at_ms]});
+async function assertSub(env:Env,site:string,actor:AutoModReviewActor,e:CredentialEpoch,s:Sub){
+ const exact=exactSub(s);await assertEpoch(env,site,actor,e,exact.sql,exact.values);
 }
 const isCurrent=(s:Sub,e:VerifiedAutoModReviewEnvelope)=>s.site_id===e.siteId&&s.event_type===e.type&&s.generation===e.generation&&
  s.broadcaster_id===e.broadcasterId&&s.callback===e.callback&&(s.provider_subscription_id===e.subscriptionId||
@@ -159,15 +202,15 @@ async function providerList(response:Response){
  return {data:body.data as unknown[],cursor:cursor as string|undefined};
 }
 function providerStatus(status:string){return status==="enabled"?"enabled":status==="webhook_callback_verification_pending"?status:"revoked";}
-async function findProvider(env:Env,s:Sub,ports:AutoModReviewPorts,token:string){
+async function findProvider(env:Env,s:Sub,ports:AutoModReviewPorts,token:string,guard:()=>Promise<void>){
  let cursor:string|undefined,seen=new Set<string>(),exact:{id:string;status:string}|null=null;
  for(let i=0;i<5;i++){
   const url=new URL(helix);
   if(s.provider_subscription_id)url.searchParams.set("subscription_id",s.provider_subscription_id);
   else url.searchParams.set("type",s.event_type);
   if(cursor)url.searchParams.set("after",cursor);
-  const response=await provider(env,ports,token,"GET",url);if(response.status!==200)throw err("PROVIDER_UNCONFIRMED");
-  const result=await providerList(response);
+  await guard();const response=await provider(env,ports,token,"GET",url);if(response.status!==200)throw err("PROVIDER_UNCONFIRMED");
+  const result=await providerList(response);await guard();
   for(const entry of result.data){
    const raw=obj(entry);
    // Exact ID mismatches fail closed. For list search, callback uniquely
@@ -183,22 +226,40 @@ async function findProvider(env:Env,s:Sub,ports:AutoModReviewPorts,token:string)
  }
  throw err("PROVIDER_UNCONFIRMED");
 }
-async function removeLocal(env:Env,s:Sub){
- await env.DB.batch([scrub(env,s,`EXISTS(SELECT 1 FROM ${SUBS} WHERE site_id=? AND generation=? AND status=? AND updated_at_ms=?)`,s.site_id,s.generation,s.status,s.updated_at_ms),
- stmt(env,`DELETE FROM ${SUBS} WHERE site_id=? AND generation=? AND status=? AND updated_at_ms=?`,s.site_id,s.generation,s.status,s.updated_at_ms)]);
+async function removeLocal(env:Env,s:Sub,gate={sql:"1=1",values:[] as unknown[]}){
+ const exact=exactSub(s);
+ const result=await env.DB.batch([scrub(env,s,`(${exact.sql}) AND (${gate.sql})`,...exact.values,...gate.values),
+ stmt(env,`DELETE FROM ${SUBS} WHERE site_id=? AND generation=? AND (${exact.sql}) AND (${gate.sql})`,s.site_id,s.generation,...exact.values,...gate.values)]);
+ return changes(result[1])===1;
 }
-export async function mutateAutoModReviewSubscription(env:AutoModReviewEnv,site:string,user:string,origin:string,action:"subscribe"|"reconcile"|"unsubscribe",type:AutoModEventType,ports:AutoModReviewPorts={}){
- requireEnabled(env,site);const now=nowOf(ports),s=await sub(env,site,type);
+export async function mutateAutoModReviewSubscription(env:AutoModReviewEnv,site:string,actor:AutoModReviewActor,origin:string,action:"subscribe"|"reconcile"|"unsubscribe",type:AutoModEventType,ports:AutoModReviewPorts={},expectedBroadcasterId?:string){
+ requireEnabled(env,site);const user=actor.userId,now=nowOf(ports),o=await authorizedOwner(env,site,actor);
+ expectedOwner(o,expectedBroadcasterId);
+ if(!allowed(o))throw err("SCOPE_REQUIRED");
+ const s=await sub(env,site,type);
+ if(s&&!same(o,s))throw err("CONFLICT");
+ const {epoch}=await freshOwner(env,site,actor,o,ports);
+ const token=await app(env,ports);
+ const safeStatus=async(generation:string|null,fallback:string)=>{
+  // Serialize only an exact site/credential/session and registration snapshot.
+  const finalGate=epochGate(env,site,actor,epoch);
+  const result=await stmt(env,`SELECT (SELECT status FROM ${SUBS} WHERE site_id=? AND event_type=? AND connection_id=? AND broadcaster_id=? AND generation=?) AS status,
+  EXISTS(SELECT 1 FROM ${SUBS} WHERE site_id=? AND event_type=? AND (connection_id<>? OR broadcaster_id<>? OR generation<>?)) AS replaced
+  WHERE ${finalGate.sql}`,site,type,o.id,o.broadcaster_id,generation,site,type,o.id,o.broadcaster_id,generation,...finalGate.values).first<{status:string|null;replaced:number}>();
+  if(!result)throw err("AUTHORIZATION_FAILED");
+  if(result.replaced)throw err("CONFLICT");
+  return {type,status:result.status??fallback};
+ };
  if(action==="subscribe"){
   if(s)throw err("SUBSCRIPTION_EXISTS");
-  const o=await owner(env,site);if(!allowed(o))throw err("SCOPE_REQUIRED");
-  await freshOwner(env,site,user,o,ports);const token=await app(env,ports);
   const generation=crypto.randomUUID(),callback=reviewCallback(origin,generation),secret=await deriveTwitchAutoModReviewSecret(env,site,type,generation);
+  const gate=epochGate(env,site,actor,epoch);
   const reserved=await env.DB.batch([stmt(env,`INSERT INTO ${SUBS}(site_id,event_type,connection_id,broadcaster_id,generation,callback,status,updated_at_ms)
- SELECT ?,?,?,?,?,?,'registering',? WHERE ${ownerGate} ON CONFLICT DO NOTHING`,site,type,o.id,o.broadcaster_id,generation,callback,now,...ownerArgs(site,o)),
+ SELECT ?,?,?,?,?,?,'registering',? WHERE ${gate.sql} ON CONFLICT DO NOTHING`,site,type,o.id,o.broadcaster_id,generation,callback,now,...gate.values),
   stmt(env,`INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,'twitch.automod_review.subscribe','twitch_automod_review_subscription',?,?
    WHERE EXISTS(SELECT 1 FROM ${SUBS} WHERE site_id=? AND generation=? AND status='registering')`,crypto.randomUUID(),user,generation,JSON.stringify({type}),site,generation)]);
   if(changes(reserved[0])!==1||changes(reserved[1])!==1)throw err("SUBSCRIPTION_EXISTS");
+  await assertEpoch(env,site,actor,epoch,`EXISTS(SELECT 1 FROM ${SUBS} WHERE site_id=? AND event_type=? AND connection_id=? AND broadcaster_id=? AND generation=? AND callback=? AND status='registering' AND provider_subscription_id IS NULL)`,[site,type,o.id,o.broadcaster_id,generation,callback]);
   try{
    const response=await provider(env,ports,token,"POST",new URL(helix),{type,version:"2",condition:{broadcaster_user_id:o.broadcaster_id,moderator_user_id:o.broadcaster_id},transport:{method:"webhook",callback,secret}});
    if(response.status!==202)throw err("PROVIDER_UNCONFIRMED");
@@ -210,86 +271,124 @@ export async function mutateAutoModReviewSubscription(env:AutoModReviewEnv,site:
    await stmt(env,`UPDATE ${SUBS} SET provider_subscription_id=?,status=CASE WHEN status='enabled' THEN 'enabled' ELSE ? END,updated_at_ms=?,enabled_at_ms=CASE WHEN ?='enabled' THEN COALESCE(enabled_at_ms,?) ELSE enabled_at_ms END
  WHERE site_id=? AND generation=? AND status IN ('registering','webhook_callback_verification_pending','enabled') AND (provider_subscription_id IS NULL OR provider_subscription_id=?)`,
  received.id,status,nowOf(ports),status,nowOf(ports),site,generation,received.id).run();
-   return {type,status:(await sub(env,site,type))?.status??"uncertain"};
   }catch{
    await stmt(env,`UPDATE ${SUBS} SET status='uncertain',updated_at_ms=? WHERE site_id=? AND generation=? AND status='registering'`,nowOf(ports),site,generation).run();
-   return {type,status:(await sub(env,site,type))?.status??"uncertain"};
   }
+  return safeStatus(generation,"uncertain");
  }
  if(!s)throw err("SUBSCRIPTION_NOT_FOUND");
  if(reviewCallback(origin,s.generation)!==s.callback)throw err("INVALID_EVENT");
  if(["registering","deleting","uncertain"].includes(s.status)&&now-s.updated_at_ms<RECONCILE_DELAY)throw err("RECONCILE_LATER");
- const token=await app(env,ports),remote=await findProvider(env,s,ports,token);
+ const remote=await findProvider(env,s,ports,token,()=>assertSub(env,site,actor,epoch,s));
  if(action==="reconcile"){
-  if(!remote){await removeLocal(env,s);return {type,status:"not_registered"};}
+  if(!remote){if(!await removeLocal(env,s,epochGate(env,site,actor,epoch)))throw err("CONFLICT");return safeStatus(s.generation,"not_registered");}
   const status=s.status==="deleting"||s.status==="revoked"?"revoked":providerStatus(remote.status);
   // A GET is authoritative for exact registration, but cannot undo a revocation
   // or interrupted deletion; that row remains locked until deliberate cleanup.
-  await env.DB.batch([stmt(env,`UPDATE ${SUBS} SET provider_subscription_id=?,status=?,updated_at_ms=?,enabled_at_ms=CASE WHEN ?='enabled' THEN COALESCE(enabled_at_ms,?) ELSE enabled_at_ms END WHERE site_id=? AND generation=? AND status=? AND updated_at_ms=?`,
-  remote.id,status,now,status,now,site,s.generation,s.status,s.updated_at_ms),
-  scrub(env,s,`EXISTS(SELECT 1 FROM ${SUBS} WHERE site_id=? AND generation=? AND status='revoked')`,site,s.generation)]);
-  return {type,status:(await sub(env,site,type))?.status??"not_registered"};
+  const currentGate=epochGate(env,site,actor,epoch),exact=exactSub(s);
+  const result=await env.DB.batch([stmt(env,`UPDATE ${SUBS} SET provider_subscription_id=?,status=?,updated_at_ms=?,enabled_at_ms=CASE WHEN ?='enabled' THEN COALESCE(enabled_at_ms,?) ELSE enabled_at_ms END WHERE site_id=? AND generation=? AND (${exact.sql}) AND (${currentGate.sql})`,
+  remote.id,status,now,status,now,site,s.generation,...exact.values,...currentGate.values),
+  scrub(env,s,`changes()=1 AND EXISTS(SELECT 1 FROM ${SUBS} WHERE site_id=? AND generation=? AND status='revoked')`,site,s.generation)]);
+  if(changes(result[0])!==1)throw err("CONFLICT");
+  return safeStatus(s.generation,"not_registered");
  }
  // Do not retry an uncertain DELETE. A second explicit action is permitted
  // only after an exact provider GET proves the same registration still exists.
- const claimed=await env.DB.batch([stmt(env,`UPDATE ${SUBS} SET provider_subscription_id=COALESCE(provider_subscription_id,?),status='deleting',updated_at_ms=? WHERE site_id=? AND generation=? AND status=? AND updated_at_ms=?`,remote?.id??null,now,site,s.generation,s.status,s.updated_at_ms),
+ const claimGate=epochGate(env,site,actor,epoch),exact=exactSub(s);
+ const claimed=await env.DB.batch([stmt(env,`UPDATE ${SUBS} SET provider_subscription_id=COALESCE(provider_subscription_id,?),status='deleting',updated_at_ms=? WHERE site_id=? AND generation=? AND (${exact.sql}) AND (${claimGate.sql})`,remote?.id??null,now,site,s.generation,...exact.values,...claimGate.values),
  stmt(env,`INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,'twitch.automod_review.unsubscribe','twitch_automod_review_subscription',?,?
  WHERE changes()=1 AND EXISTS(SELECT 1 FROM ${SUBS} WHERE site_id=? AND generation=? AND status='deleting' AND updated_at_ms=?)`,
  crypto.randomUUID(),user,s.generation,JSON.stringify({type}),site,s.generation,now),
- scrub(env,s,`EXISTS(SELECT 1 FROM ${SUBS} WHERE site_id=? AND generation=? AND status='deleting')`,site,s.generation)]);
+ scrub(env,s,`changes()=1 AND EXISTS(SELECT 1 FROM ${SUBS} WHERE site_id=? AND generation=? AND status='deleting')`,site,s.generation)]);
  if(changes(claimed[0])!==1||changes(claimed[1])!==1)throw err("CONFLICT");
- const deleting={...s,status:"deleting",updated_at_ms:now};
+ const deleting={...s,provider_subscription_id:s.provider_subscription_id??remote?.id??null,status:"deleting",updated_at_ms:now};
+ await assertSub(env,site,actor,epoch,deleting);
  try{
   if(remote){const url=new URL(helix);url.searchParams.set("id",remote.id);const r=await provider(env,ports,token,"DELETE",url);if(r.status!==204&&r.status!==404)throw err("PROVIDER_UNCONFIRMED");}
-  await removeLocal(env,deleting);return {type,status:"not_registered"};
- }catch{return {type,status:"deleting"};}
+  // Completion of the dispatched provider effect is internal evidence, not
+  // a second discretionary administrator mutation.
+  if(!await removeLocal(env,deleting,remote?undefined:epochGate(env,site,actor,epoch)))throw err("PROVIDER_UNCONFIRMED");
+ }catch{return safeStatus(s.generation,"deleting");}
+ return safeStatus(s.generation,"not_registered");
 }
 
-export async function readAutoModReview(env:AutoModReviewEnv,site:string,now=Date.now()){
+// Two equivalent bounded SQLite snapshots bracket asynchronous decryption.
+ // The final query proves the same session, current connection, subscription
+ // generations and exact held rows; no stale plaintext survives logout, a
+ // signed update, a scope change or reconnect during decryption.
+const jsonRow=(fields:string)=>`json_object(${fields.split(",").map(f=>"'"+f+"',"+f).join(",")})`;
+const subFields="site_id,event_type,connection_id,broadcaster_id,provider_subscription_id,generation,callback,status,updated_at_ms,enabled_at_ms,blocked_until_ms";
+const inboxFields="site_id,review_id,connection_id,broadcaster_id,provider_message_id,hold_generation,update_generation,held_at_ms,review_expires_at_ms,state,reason,category,level,sealed_text,sealed_iv,decision_action,decision_started_at_ms,decision_nonce";
+async function readSnapshot(env:Env,site:string,actor:AutoModReviewActor,now:number){
+ const a=actorGate(env,site,actor);
+ const result=await stmt(env,`WITH c AS (SELECT ${epochColumns} FROM site_twitch_connections WHERE site_id=?),
+ s AS (SELECT ${subFields} FROM ${SUBS} WHERE site_id=? ORDER BY event_type),
+ i AS (SELECT ${inboxFields} FROM ${INBOX} WHERE site_id=? AND connection_id=(SELECT id FROM c)
+ AND broadcaster_id=(SELECT broadcaster_id FROM c) AND retain_until_ms>? ORDER BY (state='pending' AND review_expires_at_ms>?) DESC,created_at_ms DESC,review_id LIMIT 50)
+ SELECT (SELECT ${jsonRow(epochColumns)} FROM c) AS ownerJson,
+ (SELECT json_group_array(${jsonRow(subFields)}) FROM s) AS subJson,
+ (SELECT json_group_array(${jsonRow(inboxFields)}) FROM i) AS inboxJson WHERE ${a.sql}`,site,site,site,now,now,...a.values)
+ .first<{ownerJson:string|null;subJson:string;inboxJson:string}>();
+ if(!result)throw err("AUTHORIZATION_FAILED");
+ return result;
+}
+export async function readAutoModReview(env:AutoModReviewEnv,site:string,actor:AutoModReviewActor,now=Date.now(),clock=()=>now){
  const configured=autoModReviewEnabled(env)&&SAFE_SITE.test(site);
- if(!configured)return {configured:false,scopeAvailable:false,canReview:false,blockedUntilMs:0,subscriptions:[],items:[]};
- const o=await owner(env,site),rows=await subs(env,site),p=pair(rows,o,now),scopeAvailable=allowed(o);
+ if(!configured){
+  const a=actorGate(env,site,actor);
+  if(!await stmt(env,"SELECT 1 WHERE "+a.sql,...a.values).first())throw err("AUTHORIZATION_FAILED");
+  return {configured:false,broadcasterId:null,scopeAvailable:false,canReview:false,blockedUntilMs:0,subscriptions:[],items:[]};
+ }
+ const snapshot=await readSnapshot(env,site,actor,now),verify=async()=>{
+  const latest=await readSnapshot(env,site,actor,clock());
+  if(latest.ownerJson!==snapshot.ownerJson||latest.subJson!==snapshot.subJson||latest.inboxJson!==snapshot.inboxJson)throw err("CONFLICT");
+ };
+ const o=snapshot.ownerJson?JSON.parse(snapshot.ownerJson) as Owner:null,rows=JSON.parse(snapshot.subJson) as Sub[],p=pair(rows,o,now),scopeAvailable=allowed(o);
  const subscriptions=TWITCH_AUTOMOD_REVIEW_TYPES.map(type=>{const s=rows.find(x=>x.event_type===type);return {type,status:s?.status??"not_registered",updatedAtMs:s?.updated_at_ms??null};});
  const blockedUntilMs=Math.max(0,...rows.map(x=>x.blocked_until_ms));
- if(!scopeAvailable)return {configured,scopeAvailable,canReview:false,blockedUntilMs,subscriptions,items:[]};
- const result=await stmt(env,`SELECT * FROM ${INBOX} WHERE site_id=? AND connection_id=? AND broadcaster_id=? AND retain_until_ms>? ORDER BY (state='pending' AND review_expires_at_ms>?) DESC,created_at_ms DESC LIMIT 50`,site,o.id,o.broadcaster_id,now,now).all<Inbox>();
- const items=await Promise.all(result.results.map(async i=>{
+ const broadcasterId=o?.status==="connected"&&USER_ID.test(o.broadcaster_id)?o.broadcaster_id:null;
+ if(!scopeAvailable){await verify();return {configured,broadcasterId,scopeAvailable,canReview:false,blockedUntilMs,subscriptions,items:[]};}
+ const items=await Promise.all((JSON.parse(snapshot.inboxJson) as Inbox[]).map(async i=>{
   const status=i.state==="pending"&&(i.review_expires_at_ms<=now||!p||!belongs(i,o,p))?"expired":i.state==="dispatching"&&(i.decision_started_at_ms??0)<now-30000?"uncertain":i.state;
   let text:string|undefined;
   if(status==="pending"&&i.sealed_text&&i.sealed_iv)try{text=await openReviewText(env.TWITCH_TOKEN_ENCRYPTION_KEY!,binding(i),i.sealed_text,i.sealed_iv);}catch{/* integrity failure: never expose or dispatch */}
   return {reviewId:i.review_id,status,heldAtMs:i.held_at_ms,expiresAtMs:i.review_expires_at_ms,reason:i.reason,category:i.category,level:i.level,canDecide:text!==undefined,
   ...(text===undefined?{}:{text}),...(i.decision_action?{decision:i.decision_action}:{})};
  }));
- return {configured,scopeAvailable,canReview:!!p,blockedUntilMs,subscriptions,items};
+ if(items.some(i=>i.text!==undefined&&i.expiresAtMs<=clock()))throw err("CONFLICT");
+ await verify();return {configured,broadcasterId,scopeAvailable,canReview:!!p,blockedUntilMs,subscriptions,items};
 }
 async function inbox(env:Env,site:string,id:string){return stmt(env,`SELECT * FROM ${INBOX} WHERE site_id=? AND review_id=?`,site,id).first<Inbox>();}
-export async function decideAutoModReview(env:AutoModReviewEnv,site:string,user:string,reviewId:string,decision:"ALLOW"|"DENY",ports:AutoModReviewPorts={}){
- requireEnabled(env,site);if(!GENERATION.test(reviewId)||!["ALLOW","DENY"].includes(decision))throw err("INVALID_REQUEST");
- const o=await owner(env,site);if(!allowed(o))throw err("SCOPE_REQUIRED");
+export async function decideAutoModReview(env:AutoModReviewEnv,site:string,actor:AutoModReviewActor,reviewId:string,decision:"ALLOW"|"DENY",ports:AutoModReviewPorts={},expectedBroadcasterId?:string){
+ const user=actor.userId;requireEnabled(env,site);if(!GENERATION.test(reviewId)||!["ALLOW","DENY"].includes(decision))throw err("INVALID_REQUEST");
+ const o=await authorizedOwner(env,site,actor);expectedOwner(o,expectedBroadcasterId);if(!allowed(o))throw err("SCOPE_REQUIRED");
  let now=nowOf(ports),p=pair(await subs(env,site),o,now),i=await inbox(env,site,reviewId);
  if(!p||!i||!belongs(i,o,p)||i.state!=="pending"||i.review_expires_at_ms<=now||!i.sealed_text||!i.sealed_iv)throw err("CONFLICT");
  try{await openReviewText(env.TWITCH_TOKEN_ENCRYPTION_KEY!,binding(i),i.sealed_text,i.sealed_iv);}catch{throw err("CONFLICT");}
- const token=await freshOwner(env,site,user,o,ports);now=nowOf(ports);
+ const {token,epoch}=await freshOwner(env,site,actor,o,ports);now=nowOf(ports);const gate=epochGate(env,site,actor,epoch);
  const nonce=crypto.randomUUID();
  const claimed=await env.DB.batch([stmt(env,`UPDATE ${INBOX} SET state='dispatching',sealed_text=NULL,sealed_iv=NULL,decision_action=?,decision_actor_id=?,decision_started_at_ms=?,decision_nonce=?
  WHERE site_id=? AND review_id=? AND connection_id=? AND broadcaster_id=? AND hold_generation=? AND update_generation=? AND state='pending' AND review_expires_at_ms>?
- AND sealed_text=? AND sealed_iv=? AND ${ownerGate} AND ${pairGate}`,decision,user,now,nonce,site,reviewId,o.id,o.broadcaster_id,p.hold.generation,p.update.generation,
- now,i.sealed_text,i.sealed_iv,...ownerArgs(site,o),...pairArgs(site,o,p,now)),
+ AND sealed_text=? AND sealed_iv=? AND ${gate.sql} AND ${pairGate}`,decision,user,now,nonce,site,reviewId,o.id,o.broadcaster_id,p.hold.generation,p.update.generation,
+ now,i.sealed_text,i.sealed_iv,...gate.values,...pairArgs(site,o,p,now)),
  stmt(env,`INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,'twitch.automod_review.decide','twitch_automod_review',?,?
  WHERE EXISTS(SELECT 1 FROM ${INBOX} WHERE site_id=? AND review_id=? AND decision_nonce=? AND state='dispatching')`,crypto.randomUUID(),user,reviewId,JSON.stringify({decision}),site,reviewId,nonce)]);
  if(changes(claimed[0])!==1||changes(claimed[1])!==1)throw err("CONFLICT");
  let status="rejected";
  // Recheck local grant, both generations, freshness and signed update race
  // immediately before the one-shot provider call.
- now=nowOf(ports);const ready=await stmt(env,`SELECT provider_message_id FROM ${INBOX} WHERE site_id=? AND review_id=? AND decision_nonce=? AND state='dispatching' AND review_expires_at_ms>?
- AND ${ownerGate} AND ${pairGate}`,site,reviewId,nonce,now,...ownerArgs(site,o),...pairArgs(site,o,p,now)).first<{provider_message_id:string}>();
+ now=nowOf(ports);const dispatchGate=epochGate(env,site,actor,epoch);const ready=await stmt(env,`SELECT provider_message_id FROM ${INBOX} WHERE site_id=? AND review_id=? AND decision_nonce=? AND state='dispatching' AND review_expires_at_ms>?
+ AND ${dispatchGate.sql} AND ${pairGate}`,site,reviewId,nonce,now,...dispatchGate.values,...pairArgs(site,o,p,now)).first<{provider_message_id:string}>();
  if(ready&&ready.provider_message_id===i.provider_message_id&&AUTO_MOD_ID.test(ready.provider_message_id)){
   try{await (ports.manage??manageTwitchHeldAutoModMessage)({clientId:env.TWITCH_CLIENT_ID!,accessToken:token,broadcasterId:o.broadcaster_id,moderatorId:o.broadcaster_id,
    held:{broadcasterId:o.broadcaster_id,moderatorId:o.broadcaster_id,messageId:i.provider_message_id},action:decision});status=decision==="ALLOW"?"approved":"denied";}
   catch(cause){const code=cause instanceof Error?cause.message:"";status=/^TWITCH_MODERATION_EXTRA_(AUTHORIZATION_FAILED|FORBIDDEN|NOT_FOUND|CONFLICT|RATE_LIMITED|PROVIDER_REJECTED|INVALID_REQUEST)$/.test(code)?"rejected":"uncertain";}
  }
  await stmt(env,`UPDATE ${INBOX} SET state=?,decided_at_ms=? WHERE site_id=? AND review_id=? AND decision_nonce=? AND state='dispatching'`,status,nowOf(ports),site,reviewId,nonce).run();
- return {reviewId,status:(await inbox(env,site,reviewId))?.state??"uncertain"};
+ const finalGate=epochGate(env,site,actor,epoch);
+ const result=await stmt(env,`SELECT state FROM ${INBOX} WHERE site_id=? AND review_id=? AND decision_nonce=? AND (${finalGate.sql})`,site,reviewId,nonce,...finalGate.values).first<{state:string}>();
+ if(!result)throw err("AUTHORIZATION_FAILED");
+ return {reviewId,status:result.state};
 }
 export async function purgeTwitchAutoModReview(env:AutoModReviewEnv,now=Date.now()){
  // Cleanup still runs after a feature pause; retention is independent of

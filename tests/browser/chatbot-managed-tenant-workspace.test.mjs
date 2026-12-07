@@ -63,6 +63,22 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  await pageA.locator('#tenant-faq-keyword').fill('kérdés');await pageA.locator('#tenant-faq-message').fill('Duplicate');await pageA.locator('#tenant-faq-enabled').selectOption('true');await pageA.locator('#tenant-faq-apply').click();
  assert.match(await pageA.locator('#status').textContent(),/Már van engedélyezett folyamat/);assert.equal(await pageA.locator('#tenant-faq-list article').count(),2);
  await pageA.locator('#tenant-faq-keyword').fill('másik');await pageA.locator('#tenant-faq-message').fill('/ban someone');await pageA.locator('#tenant-faq-apply').click();assert.equal(await pageA.locator('#tenant-faq-list article').count(),2);
+ // Role and chance are exact terminal two-branch keyword graphs. A stop
+ // leaf is not a second action; unsupported advanced flow stays untouched.
+ await pageA.locator('#tenant-faq-kind').selectOption('role');await pageA.locator('#tenant-faq-keyword').fill('kedvezmény');await pageA.locator('#tenant-faq-role').selectOption('role.vip');
+ await pageA.locator('#tenant-faq-yes-message').fill('A VIP reply');await pageA.locator('#tenant-faq-enabled').selectOption('true');await pageA.locator('#tenant-faq-apply').click();
+ const roleCard=pageA.locator('#tenant-faq-list article').last();assert.match(await roleCard.textContent(),/Szerepkör: VIP.*A VIP reply.*Leállítás/);
+ const graphBefore=JSON.parse(await pageA.locator('#draft').inputValue()).flows[2];assert.equal(graphBefore.nodes.length,3);assert.equal(graphBefore.edges.length,2);
+ await roleCard.getByRole('button',{name:'Szerkesztés'}).click();assert.equal(await pageA.locator('#tenant-faq-kind').isDisabled(),true);
+ await pageA.locator('#tenant-faq-role-value').selectOption('false');await pageA.locator('#tenant-faq-no-kind').selectOption('reply');await pageA.locator('#tenant-faq-no-message').fill('A alternative');await pageA.locator('#tenant-faq-apply').click();
+ const graphAfter=JSON.parse(await pageA.locator('#draft').inputValue()).flows[2];assert.deepEqual(graphAfter.nodes.map(n=>n.id),graphBefore.nodes.map(n=>n.id));assert.deepEqual(graphAfter.edges,graphBefore.edges);assert.equal(graphAfter.nodes[0].value,false);
+ await pageA.locator('#tenant-faq-kind').selectOption('chance');await pageA.locator('#tenant-faq-keyword').fill('szerencse');await pageA.locator('#tenant-faq-chance').fill('0');
+ await pageA.locator('#tenant-faq-yes-kind').selectOption('stop');await pageA.locator('#tenant-faq-apply').click();assert.match(await pageA.locator('#status').textContent(),/Legalább az egyik ág/);
+ await pageA.locator('#tenant-faq-no-kind').selectOption('reply');await pageA.locator('#tenant-faq-no-message').fill('/ban someone');await pageA.locator('#tenant-faq-apply').click();assert.equal(await pageA.locator('#tenant-faq-list article').count(),3);
+ await pageA.locator('#tenant-faq-no-message').fill('A chance reply');await pageA.locator('#tenant-faq-enabled').selectOption('true');await pageA.locator('#tenant-faq-apply').click();
+ assert.match(await pageA.locator('#tenant-faq-list article').last().textContent(),/0%.*Leállítás.*A chance reply/);
+ await pageB.locator('#tenant-faq-kind').selectOption('role');await pageB.locator('#tenant-faq-keyword').fill('kedvezmény');await pageB.locator('#tenant-faq-role').selectOption('role.subscriber');await pageB.locator('#tenant-faq-yes-message').fill('B own graph');await pageB.locator('#tenant-faq-apply').click();
+ assert.match(await pageB.locator('#tenant-faq-list article').last().textContent(),/B own graph/);assert.doesNotMatch(await pageA.locator('#tenant-faq-list').textContent(),/B own graph/);assert.doesNotMatch(await pageB.locator('#tenant-faq-list').textContent(),/A VIP reply|A chance reply/);
  await pageA.locator('#tenant-loyalty-enabled').selectOption('true');await pageA.locator('#tenant-loyalty-award').fill('60');await pageA.locator('#tenant-loyalty-cap').fill('50');await pageA.locator('#tenant-loyalty-apply').click();assert.match(await pageA.locator('#status').textContent(),/nem lehet nagyobb/);
  await pageA.locator('#tenant-loyalty-award').fill('3');await pageA.locator('#tenant-loyalty-interval').fill('90');await pageA.locator('#tenant-loyalty-apply').click();
  assert.match(await pageA.locator('#tenant-loyalty-summary').textContent(),/engedélyezve/);assert.equal(a.draft.loyalty.enabled,false);assert.match(await pageB.locator('#tenant-loyalty-summary').textContent(),/letiltva/);
@@ -86,7 +102,7 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  await pageA.locator('#tenant-mod-allow-users').fill('11111\n11111');await pageA.locator('#tenant-mod-allow-apply').click();assert.match(await pageA.locator('#status').textContent(),/különböző/);
  await pageA.locator('#tenant-mod-allow-users').fill('11111\n22222');await pageA.locator('#tenant-mod-allow-apply').click();assert.equal(await pageB.locator('#tenant-mod-allow-users').inputValue(),'');
  await pageA.locator('#save').click();await pageA.waitForFunction(()=>document.getElementById('draft-indicator').dataset.dirty==='false'&&document.getElementById('draft-indicator').textContent.includes('2.'));
- assert.equal(a.revision,2);assert.equal(b.revision,1);assert.equal(a.draft.commands.length,2);assert.equal(b.draft.commands.length,1);assert.equal(a.draft.timers.length,1);assert.equal(b.draft.timers.length,0);assert.deepEqual(a.draft.loyalty,{enabled:true,award:3,dailyCap:50,minIntervalSeconds:90});assert.equal(b.draft.loyalty.enabled,false);assert.equal(a.draft.flows.length,2);assert.equal(b.draft.flows.length,1);assert.deepEqual(a.draft.flows[0],b.draft.flows[0]);assert.equal(a.draft.flows[1].trigger.reference,'kérdés');assert.equal(a.draft.flows[1].nodes[0].action.text,'A updated FAQ');assert.equal(a.draft.flows[1].enabled,true);assert.equal(a.draft.moderation.mode,'dry-run');assert.deepEqual(a.draft.moderation.allowUserIds,['11111','22222']);assert.equal(a.draft.moderation.rules.length,3);assert.deepEqual(a.draft.moderation.rules[0],b.draft.moderation.rules[0]);assert.equal(a.draft.moderation.rules[1].minLetters,19);assert.equal(a.draft.moderation.rules[1].action.kind,'warn');assert.deepEqual(a.draft.moderation.rules[2].allowDomains,['example.com','xn--bcher-kva.de']);assert.equal(a.draft.moderation.rules[2].enabled,false);assert.equal(b.draft.moderation.mode,'enforce');
+ assert.equal(a.revision,2);assert.equal(b.revision,1);assert.equal(a.draft.commands.length,2);assert.equal(b.draft.commands.length,1);assert.equal(a.draft.timers.length,1);assert.equal(b.draft.timers.length,0);assert.deepEqual(a.draft.loyalty,{enabled:true,award:3,dailyCap:50,minIntervalSeconds:90});assert.equal(b.draft.loyalty.enabled,false);assert.equal(a.draft.flows.length,4);assert.equal(b.draft.flows.length,1);assert.deepEqual(a.draft.flows[0],b.draft.flows[0]);assert.equal(a.draft.flows[1].trigger.reference,'kérdés');assert.equal(a.draft.flows[1].nodes[0].action.text,'A updated FAQ');assert.equal(a.draft.flows[1].enabled,true);assert.equal(a.draft.flows[2].nodes[0].kind,'condition');assert.equal(a.draft.flows[2].nodes[0].variable,'role.vip');assert.equal(a.draft.flows[2].nodes[0].value,false);assert.equal(a.draft.flows[3].nodes[0].percent,0);assert.equal(a.draft.flows[3].nodes[1].kind,'stop');assert.equal(a.draft.flows[3].nodes[2].action.text,'A chance reply');assert.equal(a.draft.moderation.mode,'dry-run');assert.deepEqual(a.draft.moderation.allowUserIds,['11111','22222']);assert.equal(a.draft.moderation.rules.length,3);assert.deepEqual(a.draft.moderation.rules[0],b.draft.moderation.rules[0]);assert.equal(a.draft.moderation.rules[1].minLetters,19);assert.equal(a.draft.moderation.rules[1].action.kind,'warn');assert.deepEqual(a.draft.moderation.rules[2].allowDomains,['example.com','xn--bcher-kva.de']);assert.equal(a.draft.moderation.rules[2].enabled,false);assert.equal(b.draft.moderation.mode,'enforce');
  await pageA.locator('#tenant-simulate').click();await pageA.waitForFunction(()=>document.getElementById('tenant-sim-result').textContent.includes('A new response'));
  await pageA.locator('#tenant-compare-commands').click();
  await pageA.waitForFunction(()=>!document.getElementById('tenant-restore-commands').disabled);
@@ -103,7 +119,7 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  await pageA.waitForFunction(()=>!document.getElementById('tenant-restore-commands').disabled);
  await pageA.locator('#tenant-restore-commands').click();
  await pageA.waitForFunction(()=>document.getElementById('draft-indicator').textContent.includes('3.'));
- assert.equal(a.revision,3);assert.equal(a.draft.commands.length,1);assert.equal(a.draft.commands[0].template,'Alice old release');assert.equal(a.draft.timers.length,1);assert.equal(a.draft.loyalty.enabled,true);assert.equal(a.draft.flows[1].nodes[0].action.text,'A updated FAQ');assert.equal(a.draft.moderation.rules[1].minLetters,19);assert.deepEqual(a.draft.moderation.allowUserIds,['11111','22222']);
+ assert.equal(a.revision,3);assert.equal(a.draft.commands.length,1);assert.equal(a.draft.commands[0].template,'Alice old release');assert.equal(a.draft.timers.length,1);assert.equal(a.draft.loyalty.enabled,true);assert.equal(a.draft.flows[1].nodes[0].action.text,'A updated FAQ');assert.equal(a.draft.flows[3].nodes[0].percent,0);assert.equal(a.draft.moderation.rules[1].minLetters,19);assert.deepEqual(a.draft.moderation.allowUserIds,['11111','22222']);
  assert.match(await pageA.locator('#tenant-timer-list').textContent(),/Timer A/);
  assert.equal(b.revision,1);assert.equal(b.draft.commands[0].template,'Bob private');
  await pageA.locator('#tenant-compare-commands').click();await pageA.getByText('A parancsok és a parancselőtag tartalma azonos.').waitFor();
@@ -126,6 +142,81 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  a.revoked=true;await pageA.locator('#reload').click();await pageA.getByText('Nincs ellenőrzött mentett állapot.').waitFor();
  for(const id of ['tenant-command-list','tenant-timer-list','tenant-faq-list','tenant-mod-list'])assert.equal(await pageA.locator('#'+id).textContent(),'');
  assert.equal(await pageA.locator('#draft').inputValue(),'');assert.equal(await pageA.locator('#tenant-loyalty-apply').isDisabled(),true);
- assert.equal(await pageA.locator('#tenant-faq-apply').isDisabled(),true);assert.equal(await pageA.locator('#tenant-mod-apply').isDisabled(),true);assert.equal(await pageA.locator('#tenant-mod-allow-users').inputValue(),'');assert.match(await pageB.locator('#tenant-command-list').textContent(),/Bob private/);
+ assert.equal(await pageA.locator('#tenant-faq-apply').isDisabled(),true);assert.equal(await pageA.locator('#tenant-faq-yes-message').inputValue(),'');assert.equal(await pageA.locator('#tenant-faq-kind').isDisabled(),true);assert.equal(await pageA.locator('#tenant-mod-apply').isDisabled(),true);assert.equal(await pageA.locator('#tenant-mod-allow-users').inputValue(),'');assert.match(await pageB.locator('#tenant-command-list').textContent(),/Bob private/);
  assert.equal(await pageA.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.equal(await pageB.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(errors,[]);
+});
+
+// A deterministic DOM-event contract test, independent of Playwright's browser
+// binary. It executes the real tenant script, uses IDs/options read from the
+// real HTML, and checks its saved projection with the canonical server compiler.
+// This is not a replacement for the mobile/native browser test above.
+test('tenant beginner graph DOM contract uses verified compiler shape, isolated drafts and stale/scope fences',async()=>{
+ const {runInNewContext}=await import('node:vm');
+ const {register}=await import('node:module');
+ register(new URL('../ts-extension-loader.mjs',import.meta.url));
+ const {compileDraft,syntheticIdentity}=await import('../../src/core/chatbot-workspace.ts');
+ const {compileManagedKeywordGraph}=await import('../../src/core/twitch-managed-bot-keyword-flow.ts');
+ const html=await readFile(new URL('admin-tenant-chatbot.html',base),'utf8'),source=await readFile(new URL('assets/admin-tenant-chatbot.js',base),'utf8');
+ class Node {
+  constructor(tag='div',value=''){this.tag=tag;this.defaultValue=this.value=value;this.disabled=false;this.hidden=false;this.required=false;this.dataset={};this.children=[];this.handlers={};this.text='';}
+  get textContent(){return this.text+this.children.map(n=>n.textContent).join('');}
+  set textContent(value){this.text=String(value);this.children=[];}
+  append(...nodes){this.children.push(...nodes);}
+  replaceChildren(...nodes){this.text='';this.children=nodes;}
+  addEventListener(type,fn){(this.handlers[type]??=[]).push(fn);}
+  async fire(type){for(const fn of this.handlers[type]??[])await fn({preventDefault(){},target:this});}
+  focus(){} select(){} setAttribute(){} before(){}
+ }
+ function fixture(siteId){
+  const nodes=new Map();for(const m of html.matchAll(/<([a-z][\w-]*)\b[^>]*\bid="([^"]+)"[^>]*>/gu)){
+   const [,tag,id]=m;let value=/\bvalue="([^"]*)"/u.exec(m[0])?.[1]??'';
+   if(tag==='select'){const body=html.slice(m.index+m[0].length).split('</select>')[0];value=/<option\b[^>]*value="([^"]*)"/u.exec(body)?.[1]??'';}
+   const n=new Node(tag,value);n.disabled=/\bdisabled\b/u.test(m[0]);n.hidden=/\bhidden\b/u.test(m[0]);nodes.set(id,n);
+  }
+  const $=id=>{assert.ok(nodes.has(id),'DOM ID '+id+' exists in real HTML');return nodes.get(id);};
+  for(const match of html.matchAll(/<form\b[^>]*id="([^"]+)"[^>]*>([\s\S]*?)<\/form>/gu)){
+   const form=$(match[1]),ids=[...match[2].matchAll(/\bid="([^"]+)"/gu)].map(x=>x[1]);form.reset=()=>{for(const id of ids){const n=$(id);if(['input','textarea','select'].includes(n.tag))n.value=n.defaultValue;}};
+  }
+  const state={siteId,revision:1,draft:draft(siteId+' private'),revoked:false,calls:[]};let nextId=0;
+  const fetch=async(path,options)=>{
+   assert.match(path,/^\/api\/admin\/chatbot\/(status|save)$/u);assert.equal(options.credentials,'same-origin');assert.equal(options.cache,'no-store');state.calls.push(path.split('/').at(-1));
+   const response=(status,j)=>({status,ok:status===200,json:async()=>structuredClone(j)});
+   if(state.revoked)return response(403,{ok:false,error:{code:'SITE_ACCESS_DENIED'}});
+   if(path.endsWith('/status'))return response(200,{ok:true,data:{draftRevision:state.revision,draft:state.draft,tenantOAuthRedirectConfigured:false,managedPointsReadAvailable:false}});
+   const body=JSON.parse(options.body);assert.deepEqual(Object.keys(body),['revision','draft']);if(body.revision!==state.revision)return response(409,{ok:false,error:{code:'REVISION_CONFLICT'}});
+   const compiled=compileDraft(body.draft,syntheticIdentity(siteId),state.revision+1);assert.equal(compiled.ok,true,JSON.stringify(compiled));state.draft=compiled.draft;state.revision++;return response(200,{ok:true,data:{revision:state.revision,draft:state.draft}});
+  };
+  runInNewContext(source,{document:{getElementById:$,createElement:tag=>new Node(tag),querySelectorAll:()=>[],dispatchEvent(){}},window:{confirm:()=>true,addEventListener(){}},location:{origin:'https://'+siteId+'.test',href:'https://'+siteId+'.test/admin/chatbot',replace(){},assign(){}},history:{replaceState(){}},CustomEvent:class{},URL,fetch,crypto:{randomUUID:()=>`12345678-1234-4123-a123-${String(++nextId).padStart(12,'0')}`},navigator:{},console});
+  const set=async(id,value,event)=>{$(id).value=value;if(event)await $(id).fire(event);};
+  const read=()=>JSON.parse($('draft').value);
+  const card=i=>$('tenant-faq-list').children[i];
+  const edit=async i=>{const walk=n=>[n,...n.children.flatMap(walk)];const b=walk(card(i)).find(n=>n.tag==='button'&&n.textContent==='Szerkesztés');assert.ok(b);await b.fire('click');};
+  return {state,$,set,read,card,edit,submit:()=> $('tenant-faq-form').fire('submit')};
+ }
+ const a=fixture('site-a'),b=fixture('site-b');await new Promise(setImmediate);assert.equal(a.$('save').disabled,false);assert.equal(b.$('save').disabled,false);
+ const advancedA=structuredClone(a.state.draft.flows[0]),advancedB=structuredClone(b.state.draft.flows[0]);
+ for(const [f,mode,message] of [[a,'role','A private reply'],[b,'chance','B private reply']]){
+  await f.set('tenant-faq-kind',mode,'change');await f.set('tenant-faq-keyword','KÉRDÉS');await f.set('tenant-faq-yes-message',message);await f.set('tenant-faq-enabled','true');
+  assert.equal(f.$('tenant-faq-message').disabled,true);assert.equal(f.$('tenant-faq-branches').hidden,false);
+  if(mode==='role'){await f.set('tenant-faq-role','role.vip');await f.set('tenant-faq-role-value','false');}else await f.set('tenant-faq-chance','100');
+  await f.submit();assert.equal(f.read().flows.length,2);assert.equal(f.state.draft.flows.length,1);assert.equal(f.read().flows[1].trigger.reference,'kérdés');assert.equal(f.read().flows[1].nodes[2].kind,'stop');
+ }
+ // Deliberately colliding IDs in both tenants cannot alias data/edits.
+ assert.equal(a.read().flows[1].id,b.read().flows[1].id);assert.doesNotMatch(a.$('tenant-faq-list').textContent,/B private reply/);assert.doesNotMatch(b.$('tenant-faq-list').textContent,/A private reply/);
+ const before=a.read().flows[1];await a.edit(1);assert.equal(a.$('tenant-faq-kind').disabled,true);await a.set('tenant-faq-no-kind','reply','change');await a.set('tenant-faq-no-message','A alternative');await a.submit();
+ assert.deepEqual(a.read().flows[1].nodes.map(n=>n.id),before.nodes.map(n=>n.id));assert.deepEqual(a.read().flows[1].edges,before.edges);
+ // No all-stop graph, no slash or arbitrary token in a reply leaf.
+ const savedLocal=a.$('draft').value;await a.set('tenant-faq-kind','chance','change');await a.set('tenant-faq-keyword','másik');await a.set('tenant-faq-yes-kind','stop','change');await a.submit();assert.match(a.$('status').textContent,/Legalább az egyik ág/);assert.equal(a.$('draft').value,savedLocal);
+ await a.set('tenant-faq-no-kind','reply','change');await a.set('tenant-faq-no-message','{{user.id}}');await a.submit();assert.equal(a.$('draft').value,savedLocal);
+ // Raw JSON edits invalidate stale form selection and preserve the later edit.
+ await a.edit(1);const edited=a.read();edited.flows[1].nodes[0].value=true;await a.set('draft',JSON.stringify(edited,null,2),'input');assert.equal(a.$('tenant-faq-cancel').hidden,true);assert.equal(a.read().flows[1].nodes[0].value,true);
+ for(const [f,old] of [[a,advancedA],[b,advancedB]]){
+  await f.$('save').fire('click');assert.equal(f.state.revision,2);assert.equal(f.$('draft-indicator').dataset.dirty,'false');assert.deepEqual(f.state.draft.flows[0],{...old,revision:2});
+  const flow=f.state.draft.flows[1],compiled=compileManagedKeywordGraph(flow,{siteId:f.state.siteId,channelId:'100',revision:2});assert.ok(compiled);assert.equal(compiled.flow.siteId,f.state.siteId);assert.equal(compiled.flow.edges.length,2);assert.equal(compiled.flow.nodes[1].action.text,f===a?'A private reply':'B private reply');
+ }
+ // Server revision conflict leaves the local draft intact but cannot overwrite
+ // the later saved state. Explicit scope loss clears all private form data.
+ await a.edit(1);await a.set('tenant-faq-yes-message','A stale local edit');await a.submit();const stale=a.$('draft').value;const remote=structuredClone(a.state.draft);a.state.revision=3;await a.$('save').fire('click');assert.equal(a.$('draft').value,stale);assert.deepEqual(a.state.draft,remote);assert.match(a.$('status').textContent,/időközben változott/);
+ a.state.revoked=true;await a.$('reload').fire('click');assert.equal(a.$('draft').value,'');assert.equal(a.$('tenant-faq-yes-message').value,'');assert.equal(a.$('tenant-faq-kind').disabled,true);assert.equal(a.$('tenant-faq-list').children.length,0);assert.match(b.$('tenant-faq-list').textContent,/B private reply/);
+ assert.deepEqual(a.state.calls,['status','save','save','status']);assert.deepEqual(b.state.calls,['status','save']);
 });

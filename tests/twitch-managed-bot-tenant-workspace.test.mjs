@@ -32,7 +32,7 @@ async function fixture(t){
   const hash=who==='first'?await hashSessionToken(tokens[who]):await hashTenantSessionToken(tokens[who],site[host],new Request(hosts[host]));
   db.prepare('INSERT INTO sessions VALUES (?,?,?,?)').run(who,who,hash,'2999-01-01');
  }
- const env={SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'enabled',TWITCH_MANAGED_BOT_TENANT_OAUTH_REDIRECTS:JSON.stringify([hosts.a+'/api/integrations/twitch/callback']),SITE_HOST_BINDINGS:JSON.stringify({'a.example.test':'site-a','b.example.test':'site-b'}),DB:{beforeWrite:null,prepare(sql){const stmt=db.prepare(sql);let params=[];return{bind(...args){params=args;return this;},async first(){return stmt.get(...params)??null;},async all(){return {results:stmt.all(...params)};},async run(){if(env.DB.beforeWrite&&/^(INSERT INTO chatbot_configs|UPDATE chatbot_configs)/.test(sql)){const cb=env.DB.beforeWrite;env.DB.beforeWrite=null;cb();}return {meta:{changes:Number(stmt.run(...params).changes)}};}};}}};
+ const env={SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'enabled',TWITCH_MANAGED_BOT_TENANT_OAUTH_REDIRECTS:JSON.stringify([hosts.a+'/api/integrations/twitch/callback']),SITE_HOST_BINDINGS:JSON.stringify({'a.example.test':'site-a','b.example.test':'site-b'}),DB:{beforeWrite:null,afterRead:null,prepare(sql){const stmt=db.prepare(sql);let params=[];return{bind(...args){params=args;return this;},async first(){const result=stmt.get(...params)??null;if(env.DB.afterRead){const [match,cb]=env.DB.afterRead;if(match(sql)){env.DB.afterRead=null;cb();}}return result;},async all(){return {results:stmt.all(...params)};},async run(){if(env.DB.beforeWrite&&/^(INSERT INTO chatbot_configs|UPDATE chatbot_configs)/.test(sql)){const cb=env.DB.beforeWrite;env.DB.beforeWrite=null;cb();}return {meta:{changes:Number(stmt.run(...params).changes)}};}};}}};
  const request=(host,who,action,body,options={})=>adminChatbotRoute(new Request(hosts[host]+'/api/admin/chatbot/'+action,{method:options.method??(body===undefined?'GET':'POST'),headers:{Cookie:'sanci9517_session='+tokens[who],...(body===undefined?{}:{Origin:hosts[host],'Content-Type':'application/json'}),...options.headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,options.siteId??site[host],action);
  return{db,env,tokens,request};
 }
@@ -61,15 +61,15 @@ test('secondary and first tenant draft CAS fails closed on copied cookies, role 
  assert.equal((await request('a','alice','save',{revision:0,draft},{headers:{Origin:hosts.b}})).status,400);
  assert.equal((await request('a','alice','save',{revision:0,draft},{headers:{'Sec-Fetch-Site':'same-site'}})).status,400);
  env.DB.beforeWrite=()=>db.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-a' AND user_id='alice'");
- assert.equal((await request('a','alice','save',{revision:0,draft})).status,409);assert.equal(await readWorkspace(env,'site-a'),null);
+ assert.equal((await request('a','alice','save',{revision:0,draft})).status,403);assert.equal(await readWorkspace(env,'site-a'),null);
  db.exec("UPDATE site_memberships SET role='admin' WHERE site_id='site-a' AND user_id='alice'");
  assert.equal((await request('a','alice','save',{revision:0,draft})).status,200);
  env.DB.beforeWrite=()=>db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-a' AND user_id='alice'");
- assert.equal((await request('a','alice','save',{revision:1,draft:createDraft('revoked edit')})).status,409);assert.equal((await readWorkspace(env,'site-a')).draft_revision,1);
+ assert.equal((await request('a','alice','save',{revision:1,draft:createDraft('revoked edit')})).status,403);assert.equal((await readWorkspace(env,'site-a')).draft_revision,1);
  env.DB.beforeWrite=()=>db.exec("DELETE FROM sessions WHERE user_id='bob'");
- assert.equal((await request('b','bob','save',{revision:0,draft})).status,409);assert.equal(await readWorkspace(env,'site-b'),null);
+ assert.equal((await request('b','bob','save',{revision:0,draft})).status,403);assert.equal(await readWorkspace(env,'site-b'),null);
  env.DB.beforeWrite=()=>db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-default' AND user_id='first'");
- assert.equal((await request('first','first','save',{revision:0,draft})).status,409);assert.equal(await readWorkspace(env,'site-default'),null);
+ assert.equal((await request('first','first','save',{revision:0,draft})).status,403);assert.equal(await readWorkspace(env,'site-default'),null);
  assert.equal(await saveDraft(env,'site-a',1,draft),false,'strict internal helper requires an actor/session fence');
 });
 test('secondary direct route rejects unsupported methods/private operations and runtime gate off',async t=>{
@@ -133,6 +133,58 @@ test('dry-run moderation editor saves only its own validated draft and never san
  const next=build(12,'12345','alpha.test');next.moderation.rules[1].enabled=false;
  const result=await data(await request('a','alice','save',{revision:1,draft:next}));assert.equal(result.revision,2);assert.equal(result.draft.moderation.rules[1].minLetters,12);assert.deepEqual(result.draft.moderation.rules[0],advanced);
  const savedA=await readWorkspace(env,'site-a');env.DB.beforeWrite=()=>db.exec("DELETE FROM sessions WHERE user_id='alice'");
- assert.equal((await request('a','alice','save',{revision:2,draft:build(6,'12345','alpha.test')})).status,409);assert.deepEqual(await readWorkspace(env,'site-a'),savedA);assert.deepEqual(await readWorkspace(env,'site-b'),originalB);assert.deepEqual(await readWorkspace(env,'site-default'),originalFirst);
+ assert.equal((await request('a','alice','save',{revision:2,draft:build(6,'12345','alpha.test')})).status,403);assert.deepEqual(await readWorkspace(env,'site-a'),savedA);assert.deepEqual(await readWorkspace(env,'site-b'),originalB);assert.deepEqual(await readWorkspace(env,'site-default'),originalFirst);
  assert.equal(db.prepare('SELECT count(*) n FROM chatbot_outbox').get().n,0);assert.equal(db.prepare('SELECT count(*) n FROM chatbot_configs WHERE active_revision IS NOT NULL OR paused<>1').get().n,0);
+});
+
+
+test('private status and simulation withhold results after exact initiating logout, health role loss, and legacy save CAS',async t=>{
+ const {db,env,tokens,request}=await fixture(t);
+ const aDraft=createDraft('Alice private data'),bDraft=createDraft('Bob private data');
+ await data(await request('a','alice','save',{revision:0,draft:aDraft}));await data(await request('b','bob','save',{revision:0,draft:bDraft}));
+ tokens.alice2=generateTenantSessionToken();const a2Hash=await hashTenantSessionToken(tokens.alice2,site.a,new Request(hosts.a)),aHash=await hashTenantSessionToken(tokens.alice,site.a,new Request(hosts.a));
+ const login=()=>db.prepare('INSERT INTO sessions VALUES (?,?,?,?)').run('alice','alice',aHash,'2999-01-01');
+ const logout=()=>db.prepare('DELETE FROM sessions WHERE token_hash=?').run(aHash);
+ db.prepare('INSERT INTO sessions VALUES (?,?,?,?)').run('alice2','alice',a2Hash,'2999-01-01');
+ const denied=async response=>{assert.equal(response.status,403,await response.clone().text());const d=await response.json();assert.equal(d.ok,false);assert.equal(d.data,undefined);};
+ env.DB.afterRead=[sql=>sql.includes('FROM chatbot_configs WHERE site_id=?'),logout];
+ await denied(await request('a','alice','status'));assert.equal(env.DB.afterRead,null);
+ assert.equal((await data(await request('a','alice2','status'))).draft.commands[0].template,'Alice private data');
+ assert.equal((await data(await request('b','bob','status'))).draft.commands[0].template,'Bob private data');login();
+ // The health rollup may span independent table reads. Revocation after an
+ // actual site's outbox aggregate must suppress the completed projection.
+ env.DB.afterRead=[sql=>sql.includes('FROM chatbot_outbox'),()=>db.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-a' AND user_id='alice'")];
+ await denied(await request('a','alice','health'));assert.equal(env.DB.afterRead,null);
+ db.exec("UPDATE site_memberships SET role='admin' WHERE site_id='site-a' AND user_id='alice'");
+ assert.equal((await request('b','bob','health')).status,200);
+ // Revoke precisely when the input stream is being read, not before request auth.
+ let pulled=false;const body={revision:1,draft:aDraft,text:'!hello',badges:[],liveStatus:'unknown'};
+ const stream=new ReadableStream({pull(controller){pulled=true;logout();controller.enqueue(new TextEncoder().encode(JSON.stringify(body)));controller.close();}},{highWaterMark:0});
+ const simulation=await adminChatbotRoute(new Request(hosts.a+'/api/admin/chatbot/simulate',{method:'POST',headers:{Cookie:'sanci9517_session='+tokens.alice,Origin:hosts.a,'Content-Type':'application/json'},body:stream,duplex:'half'}),env,site.a,'simulate');
+ assert.equal(pulled,true);await denied(simulation);assert.equal((await request('a','alice2','simulate',body)).status,200);
+ // Legacy first-site browser is still session-fenced at the actual draft CAS.
+ env.SITE_MEMBERSHIP_ENFORCEMENT='disabled';
+ const firstHash=await hashSessionToken(tokens.first);env.DB.beforeWrite=()=>db.prepare('DELETE FROM sessions WHERE token_hash=?').run(firstHash);
+ await denied(await request('first','first','save',{revision:0,draft:createDraft('Legacy draft')}));assert.equal(await readWorkspace(env,site.first),null);
+ assert.equal((await readWorkspace(env,site.b)).draft_revision,1);
+});
+
+test('current verified domain and deployment host mapping fence status and draft CAS in two tenants',async t=>{
+ const {db,env,request}=await fixture(t);const oldBindings=env.SITE_HOST_BINDINGS;
+ await data(await request('a','alice','save',{revision:0,draft:createDraft('A domain-private reply')}));
+ await data(await request('b','bob','save',{revision:0,draft:createDraft('B domain-private reply')}));
+ const beforeA=await readWorkspace(env,site.a),beforeB=await readWorkspace(env,site.b);
+ const denied=async res=>{assert.equal(res.status,403,await res.clone().text());assert.equal((await res.json()).data,undefined);};
+ const revoke=()=>db.exec("UPDATE site_domains SET status='revoked' WHERE hostname='a.example.test'");
+ const restore=()=>db.exec("UPDATE site_domains SET status='verified',verified_at='2026-01-01' WHERE hostname='a.example.test'");
+ env.DB.afterRead=[sql=>sql.includes('FROM chatbot_configs WHERE site_id=?'),revoke];
+ await denied(await request('a','alice','status'));assert.equal(env.DB.afterRead,null);
+ assert.equal((await data(await request('b','bob','status'))).draft.commands[0].template,'B domain-private reply');restore();
+ // The exact authorized save was assembled before this domain revocation;
+ // its SQL must include the domain proof alongside session and role.
+ env.DB.beforeWrite=revoke;await denied(await request('a','alice','save',{revision:1,draft:createDraft('Denied draft')}));
+ assert.deepEqual(await readWorkspace(env,site.a),beforeA);restore();
+ env.DB.afterRead=[sql=>sql.includes('FROM chatbot_configs WHERE site_id=?'),()=>{env.SITE_HOST_BINDINGS=JSON.stringify({'a.example.test':site.b,'b.example.test':site.b});}];
+ await denied(await request('a','alice','status'));assert.equal(env.DB.afterRead,null);env.SITE_HOST_BINDINGS=oldBindings;
+ assert.equal((await request('a','alice','status')).status,200);assert.deepEqual(await readWorkspace(env,site.b),beforeB);
 });

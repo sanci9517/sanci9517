@@ -2,16 +2,26 @@ import type {Env} from "../types/env";
 import {getSessionToken} from "./auth/session";
 import {sessionLookupHash} from "./auth/require-auth";
 import {DEFAULT_SITE_ID} from "./site-context";
+import {requestHostSiteBinding,resolvedRequestSite} from "./site-domain";
 import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
 
 /** Only construct from an authenticated, already host-resolved admin request.
  * Never accept actor/session identifiers from a browser JSON body. Internal
  * signed-provider evidence completion is not an administrator operation. */
-export type ManagedLifecycleActor=Readonly<{userId:string;sessionHash:string}>;
-export async function managedLifecycleActor(request:Request,env:Env,siteId:string,userId:string):Promise<ManagedLifecycleActor|null>{
+type ManagedHostProof=Readonly<{origin:string;hostname:string;siteId:string;requiresVerifiedDomain:boolean}>;
+export type ManagedLifecycleActor=Readonly<{userId:string;sessionHash:string;host?:ManagedHostProof}>;
+export async function managedLifecycleActor(request:Request,env:Env,siteId:string,userId:string,hostAware=false):Promise<ManagedLifecycleActor|null>{
  const token=getSessionToken(request);
  const sessionHash=token?await sessionLookupHash(request,env,token,siteId):null;
- return sessionHash?Object.freeze({userId,sessionHash}):null;
+ if(!sessionHash)return null;
+ if(!hostAware)return Object.freeze({userId,sessionHash});
+ const bound=requestHostSiteBinding(request,env),resolved=resolvedRequestSite(request,env);
+ // The Worker already resolved its request host; every secondary route
+ // requires that same binding. Only old direct first-site helper fixtures
+ // without any resolved/bound origin retain their prior compatibility.
+ if(!bound){return resolved||siteId!==DEFAULT_SITE_ID?null:Object.freeze({userId,sessionHash});}
+ if(bound.siteId!==siteId||resolved&&resolved.siteId!==siteId)return null;
+ return Object.freeze({userId,sessionHash,host:Object.freeze({...bound,origin:new URL(request.url).origin})});
 }
 /** Re-check the exact initiating session in the same SQL statement as a
  * user-requested write. The legacy compatibility path (membership feature
@@ -30,8 +40,14 @@ export function managedLifecycleRequestFence(env:Env,siteId:string,actor:Managed
  if(!managedTenantRuntimeAllowed(env,siteId))return {sql:"0=1",values:[] as string[]};
  const membership=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled";
  if(!membership&&siteId!==DEFAULT_SITE_ID)return {sql:"0=1",values:[] as string[]};
- return membership?managedLifecycleActorFence(siteId,actor,now):{sql:`EXISTS(SELECT 1 FROM sessions sess JOIN users u ON u.id=sess.user_id AND u.is_active=1 AND u.role='admin'
+ const fence=membership?managedLifecycleActorFence(siteId,actor,now):{sql:`EXISTS(SELECT 1 FROM sessions sess JOIN users u ON u.id=sess.user_id AND u.is_active=1 AND u.role='admin'
  JOIN sites s ON s.id=? AND s.status='active' WHERE sess.token_hash=? AND sess.user_id=? AND sess.expires_at>?)`,values:[siteId,actor.sessionHash,actor.userId,new Date(now).toISOString()]};
+ const host=actor.host;if(!host)return fence;
+ const current=requestHostSiteBinding(new Request(host.origin),env);
+ if(!current||host.siteId!==siteId||current.siteId!==siteId||current.hostname!==host.hostname||current.requiresVerifiedDomain!==host.requiresVerifiedDomain)return {sql:"0=1",values:[] as string[]};
+ // The current verified persisted domain and membership/session must hold
+ // in the very same read or mutation statement, not a second query.
+ return host.requiresVerifiedDomain?{sql:fence.sql+" AND EXISTS(SELECT 1 FROM site_domains WHERE hostname=? AND site_id=? AND status='verified' AND verified_at IS NOT NULL)",values:[...fence.values,host.hostname,siteId]}:fence;
 }
 /** Before serializing private status or diagnostics, prove the exact browser
  * session and active site/admin role in one statement. The initial route

@@ -451,7 +451,7 @@ test("public catalog uses connected site-owned token, strict route filters, no w
   await expectStatus(await read("?kind=public-catalog&resource=channels"),404,"INTEGRATION_CONNECTION_NOT_FOUND");assert.equal(f.calls.length,3);assert.deepEqual(f.audit(),[]);
 });
 
-test("batch clip downloads are scope-gated, private and one bounded GET",async t=>{
+test("batch clip downloads are scope-gated, private with bounded ownership and download GETs",async t=>{
   const f=await fixture(t);
   const request=(query,user="admin")=>f.route("account-tools",{query:"?kind=clip-download-batch&"+new URLSearchParams({query}),user});
   await expectStatus(await request("a,b"),403,"TWITCH_EXTRA_SCOPE_REQUIRED");
@@ -460,9 +460,13 @@ test("batch clip downloads are scope-gated, private and one bounded GET",async t
   for(const input of ["a,a","a, b","a,",Array.from({length:11},(_,i)=>"id"+i).join(",")])await expectStatus(await request(input),400,"TWITCH_EXTRA_INVALID_REQUEST");
   assert.equal(f.calls.length,0);
   f.setRespond((u,init)=>{
+    if(u.pathname==="/helix/clips"){
+      assert.deepEqual(u.searchParams.getAll("id"),["a","b"]);
+      return Response.json({data:[{id:"a",broadcaster_id:BROADCASTER},{id:"b",broadcaster_id:"98765"}]});
+    }
     assert.equal(u.pathname,"/helix/clips/downloads");
     assert.equal(u.searchParams.get("broadcaster_id"),BROADCASTER);
-    assert.deepEqual(u.searchParams.getAll("clip_id"),["a","b"]);
+    assert.deepEqual(u.searchParams.getAll("clip_id"),["a"]);
     assert.equal(init.method,"GET");
     return Response.json({data:[{clip_id:"a",landscape_download_url:null,portrait_download_url:null,private:"not projected"}]});
   });
@@ -470,8 +474,9 @@ test("batch clip downloads are scope-gated, private and one bounded GET",async t
   assert.match(result.headers.get("cache-control"),/no-store/);
   const envelope=await expectStatus(result,200);
   assert.deepEqual(envelope.data,{items:[{clipId:"a",landscapeDownloadUrl:null,portraitDownloadUrl:null}],nextCursor:null});
-  assert.equal(f.calls.length,1);assert.equal(f.audit().length,0);
-  f.setRespond(()=>{f.connect([]);return Response.json({data:[{clip_id:"a",landscape_download_url:"https://production.assets.clips.twitchcdn.net/sensitive",portrait_download_url:null}]});});
+  assert.equal(f.calls.length,2);assert.equal(f.audit().length,0);
+  f.setRespond((u)=>{if(u.pathname==="/helix/clips")return Response.json({data:[{id:"a",broadcaster_id:BROADCASTER}]});
+    f.connect([]);return Response.json({data:[{clip_id:"a",landscape_download_url:"https://production.assets.clips.twitchcdn.net/sensitive",portrait_download_url:null}]});});
   const revoked=await expectStatus(await request("a,b"),403,"TWITCH_EXTRA_SCOPE_REQUIRED");
   assert.doesNotMatch(JSON.stringify(revoked),/sensitive/);
 });
@@ -690,4 +695,111 @@ test("atomic extra epoch rejects demotion and logout at the credential SELECT wi
  f.db.exec("UPDATE users SET role='admin' WHERE id='admin'");
  await expectStatus(await f.route("chat-actions",{query:"?kind=pinned"}),200);
  assert.equal(f.calls.length,3);
+});
+
+test("advanced media and app diagnostics are own-channel, own-host and per-hop grant fenced for two v2 tenants",async t=>{
+  const f=await fixture(t),peerSite="site-other",peerOrigin="https://other.example.test",peerId="98765",peerAccess="peer-extra-media-token";
+  f.connect(["channel:manage:clips","user:read:broadcast","user:edit:broadcast"]);
+  const second=await encryptTwitchToken(ENCRYPTION,peerAccess);
+  f.db.prepare(`INSERT INTO site_twitch_connections SELECT 'peer-media-link','site-other','outsider','98765','other_login',?,?,refresh_token_ciphertext,refresh_token_iv,
+    ?,access_token_expires_at,status,last_validated_at,updated_at,refresh_lock_token,refresh_lock_until FROM site_twitch_connections WHERE site_id=?`)
+    .run(second.ciphertext,second.iv,JSON.stringify(["editor:manage:clips","user:read:broadcast","user:edit:broadcast"]),SITE);
+  f.db.exec(`ALTER TABLE sites ADD COLUMN name TEXT DEFAULT 'Fixture creator';
+    CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT NOT NULL,status TEXT NOT NULL,verified_at TEXT);
+    INSERT INTO site_domains VALUES ('creator.test','site-default','verified','2026-12-01T00:00:00Z'),
+      ('other.example.test','site-other','verified','2026-12-01T00:00:00Z');`);
+  Object.assign(f.env,{SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_HOST_BINDINGS:JSON.stringify({"creator.test":SITE,"other.example.test":peerSite})});
+  const firstToken=generateTenantSessionToken(),peerToken=generateTenantSessionToken();
+  const firstHash=await hashTenantSessionToken(firstToken,SITE,new Request(ORIGIN)),peerHash=await hashTenantSessionToken(peerToken,peerSite,new Request(peerOrigin));
+  f.db.prepare("INSERT INTO sessions VALUES (?,?,?)").run(firstHash,"admin","2999-01-01T00:00:00Z");
+  const addPeerSession=()=>f.db.prepare("INSERT INTO sessions VALUES (?,?,?)").run(peerHash,"outsider","2999-01-01T00:00:00Z");
+  addPeerSession();
+  const first={sessionToken:firstToken},peer={siteId:peerSite,user:"outsider",requestOrigin:peerOrigin,origin:peerOrigin,sessionToken:peerToken,spoofSite:SITE};
+  const query=(ids,options=first)=>f.route("account-tools",{query:"?kind=clip-download-batch&"+new URLSearchParams({query:ids}),...options});
+  const auth=options=>f.route("user-extras",{query:"?kind=authorization",...options});
+  let mode="normal",activeChannel=BROADCASTER;
+  const calls=[];
+  const oldFetch=globalThis.fetch;
+  globalThis.fetch=async (target,init={})=>{
+    const url=new URL(String(target));calls.push({url,init});
+    assert.equal(init.redirect,"manual");
+    if(url.hostname==="id.twitch.tv"){
+      assert.equal(url.pathname,"/oauth2/token");assert.equal(init.body.get("client_secret"),SECRET);
+      if(mode==="logout-during-app")f.db.prepare("DELETE FROM sessions WHERE token_hash=?").run(peerHash);
+      if(mode==="rotate-app")f.env.TWITCH_CLIENT_SECRET="rotated-app-secret";
+      return Response.json({access_token:"app-diag-token",expires_in:3600,token_type:"bearer"});
+    }
+    assert.equal(url.hostname,"api.twitch.tv");assert.equal(init.headers["Client-Id"],CLIENT);
+    if(url.pathname==="/helix/authorization/users"){
+      assert.equal(init.headers.Authorization,"Bearer app-diag-token");assert.equal(url.searchParams.get("user_id"),activeChannel);
+      return Response.json({data:[{user_id:activeChannel,has_authorized:true,scopes:["channel:manage:clips","editor:manage:clips","user:read:broadcast","user:edit:broadcast","user:manage:whispers"]}]});
+    }
+    assert.equal(init.headers.Authorization,"Bearer "+(activeChannel===BROADCASTER?ACCESS:peerAccess));
+    if(url.pathname==="/helix/clips"){
+      const ids=url.searchParams.getAll("id");
+      if(mode==="revoke-host")f.db.exec("UPDATE site_domains SET verified_at=NULL WHERE hostname='other.example.test'");
+      return Response.json({data:ids.filter(id=>["FirstClip","PeerClip"].includes(id)).map(id=>({id,broadcaster_id:id==="FirstClip"?BROADCASTER:peerId}))});
+    }
+    if(url.pathname==="/helix/clips/downloads"){
+      assert.equal(url.searchParams.get("broadcaster_id"),activeChannel);
+      assert.equal(url.searchParams.get("editor_id"),activeChannel);
+      const id=activeChannel===BROADCASTER?"FirstClip":"PeerClip";
+      assert.deepEqual(url.searchParams.getAll("clip_id"),[id]);
+      return Response.json({data:[{clip_id:id,landscape_download_url:"https://production.assets.clips.twitchcdn.net/"+id+"?sig=private",portrait_download_url:null}]});
+    }
+    if(url.pathname==="/helix/streams/markers"){
+      assert.equal(url.searchParams.get("user_id"),activeChannel);
+      return Response.json({data:[{user_id:"44444",videos:[{video_id:"23456",markers:[{id:"peer-marker",description:"PRIVATE PEER MARKER",position_seconds:3,created_at:"2026-12-06T08:13:52Z"}]}]}]});
+    }
+    if(url.pathname==="/helix/videos")return Response.json({data:[{id:"23456",user_id:peerId,type:"archive"}]});
+    if(url.pathname==="/helix/users/extensions"&&init.method==="GET"){
+      if(mode==="demote-extension")f.db.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-other' AND user_id='outsider'");
+      return Response.json({data:{panel:{"1":{active:true,id:"old-ext",version:"1",name:"Old"},"2":{active:false},"3":{active:false}},overlay:{"1":{active:false}},component:{"1":{active:false},"2":{active:false}}}});
+    }
+    throw Error("Unexpected or unfenced provider hop: "+url.pathname);
+  };
+  try{
+    await expectStatus(await query("FirstClip,PeerClip",{...peer,sessionToken:firstToken}),401);
+    assert.equal(calls.length,0);
+    const firstLinks=await expectStatus(await query("FirstClip,PeerClip"),200);
+    assert.deepEqual(firstLinks.data.items.map(x=>x.clipId),["FirstClip"]);
+    assert.doesNotMatch(JSON.stringify(firstLinks),/PeerClip/);
+    const beforeForeign=calls.length;
+    const foreign=await expectStatus(await query("PeerClip"),200);
+    assert.deepEqual(foreign.data.items,[]);
+    assert.deepEqual(calls.slice(beforeForeign).map(x=>x.url.pathname),["/helix/clips"],"no signed URL request for foreign clip");
+    const wrongMarkers=await expectStatus(await f.route("account-tools",{query:"?kind=markers",...first}),403,"TWITCH_EXTRA_FORBIDDEN");
+    assert.doesNotMatch(JSON.stringify(wrongMarkers),/PRIVATE PEER MARKER/);
+    const firstAuth=await expectStatus(await auth(first),200);
+    assert.deepEqual(firstAuth.data.scopes,["channel:manage:clips","user:read:broadcast","user:edit:broadcast"]);
+    activeChannel=peerId;
+    const peerLinks=await expectStatus(await query("FirstClip,PeerClip",peer),200);
+    assert.deepEqual(peerLinks.data.items.map(x=>x.clipId),["PeerClip"]);
+    assert.doesNotMatch(JSON.stringify(peerLinks),/FirstClip/);
+    const peerMarkers=await expectStatus(await f.route("account-tools",{query:"?kind=markers",...peer}),200);
+    assert.equal(peerMarkers.data.items[0].description,"PRIVATE PEER MARKER");
+    const peerAuth=await expectStatus(await auth(peer),200);
+    assert.deepEqual(peerAuth.data.scopes,["editor:manage:clips","user:read:broadcast","user:edit:broadcast"]);
+    assert.doesNotMatch(JSON.stringify(peerAuth),/channel:manage:clips|user:manage:whispers/);
+
+    mode="revoke-host";const beforeHost=calls.length;
+    await expectStatus(await query("PeerClip",peer),403,"SITE_ACCESS_DENIED");
+    assert.deepEqual(calls.slice(beforeHost).map(x=>x.url.pathname),["/helix/clips"],"host proof lost before signed-URL request");
+    f.db.exec("UPDATE site_domains SET verified_at='2026-12-01T00:00:00Z' WHERE hostname='other.example.test'");
+    mode="logout-during-app";const beforeLogout=calls.length;
+    await expectStatus(await auth(peer),401,"UNAUTHORIZED");
+    assert.deepEqual(calls.slice(beforeLogout).map(x=>x.url.pathname),["/oauth2/token"],"logout during app exchange prevents diagnostic request");
+    addPeerSession();
+    mode="rotate-app";const beforeRotate=calls.length;
+    await expectStatus(await auth(peer),409,"TWITCH_CONNECTION_CHANGED");
+    assert.deepEqual(calls.slice(beforeRotate).map(x=>x.url.pathname),["/oauth2/token"]);
+    f.env.TWITCH_CLIENT_SECRET=SECRET;
+    mode="demote-extension";const beforeExtension=calls.length;
+    await expectStatus(await f.route("user-extras",{...peer,method:"POST",body:{action:"update-extension",confirmed:true,expectedBroadcasterId:peerId,
+      update:{kind:"panel",slot:1,expected:{id:"old-ext",version:"1"},operation:{type:"replace",id:"new-ext",version:"2"}}}}),403,"SITE_ACCESS_DENIED");
+    assert.deepEqual(calls.slice(beforeExtension).map(x=>x.url.pathname),["/helix/users/extensions"],"demotion stops second extension read and PUT");
+    assert.equal(f.audit().length,0);
+    mode="normal";activeChannel=BROADCASTER;
+    await expectStatus(await query("FirstClip"),200);
+  }finally{globalThis.fetch=oldFetch;}
 });

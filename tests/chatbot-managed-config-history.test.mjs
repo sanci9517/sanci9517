@@ -46,11 +46,11 @@ async function fixture(t){
   return {active:active.draft,draft:draft.draft};
  };
  const a=seed(A,"ALPHA_PRIVATE_TEMPLATE","100","attempt-a"),b=seed(B,"BETA_PRIVATE_TEMPLATE","101","attempt-b");
- let writeRace=null,readRace=null;const reads=[],writes=[];
+ let writeRace=null,readRace=null,afterReadRace=false,afterWriteRace=false;const reads=[],writes=[];
  const env={SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled",TWITCH_MANAGED_BOT_SCHEMA_READY:"enabled",
   SITE_HOST_BINDINGS:JSON.stringify({"alpha.test":A,"beta.test":B}),DB:{prepare(sql){
-   const stmt=db.prepare(sql),query=args=>({first:async()=>{reads.push(sql);if(readRace&&sql.includes("LEFT JOIN twitch_managed_chatbot_command_activations")){const fn=readRace;readRace=null;fn();}return stmt.get(...args)??null;},
-   run:async()=>{writes.push(sql);if(writeRace&&sql.startsWith("UPDATE chatbot_configs")){const fn=writeRace;writeRace=null;fn();}return {success:true,meta:{changes:Number(stmt.run(...args).changes)}};}});
+   const stmt=db.prepare(sql),query=args=>({first:async()=>{reads.push(sql);if(readRace&&!afterReadRace&&sql.includes("LEFT JOIN twitch_managed_chatbot_command_activations")){const fn=readRace;readRace=null;fn();}const result=stmt.get(...args)??null;if(readRace&&afterReadRace&&sql.includes("LEFT JOIN twitch_managed_chatbot_command_activations")){const fn=readRace;readRace=null;fn();}return result;},
+   run:async()=>{writes.push(sql);if(writeRace&&!afterWriteRace&&sql.startsWith("UPDATE chatbot_configs")){const fn=writeRace;writeRace=null;fn();}const result={success:true,meta:{changes:Number(stmt.run(...args).changes)}};if(writeRace&&afterWriteRace&&sql.startsWith("UPDATE chatbot_configs")){const fn=writeRace;writeRace=null;fn();}return result;}});
    return {...query([]),bind:(...args)=>{assert.ok(args.length<=100);return query(args);}};
   }}};
  const original=globalThis.fetch;globalThis.fetch=()=>{throw Error("UNEXPECTED_PROVIDER_CALL")};t.after(()=>globalThis.fetch=original);
@@ -60,7 +60,7 @@ async function fixture(t){
  }),env,site,action);
  const row=site=>db.prepare("SELECT * FROM chatbot_configs WHERE site_id=?").get(site);
  const release=site=>db.prepare("SELECT * FROM twitch_managed_chatbot_command_activations WHERE site_id=?").get(site);
- return {db,env,tokens,hashes,call,row,release,a,b,reads,writes,setWriteRace(fn){writeRace=fn;},setReadRace(fn){readRace=fn;}};
+ return {db,env,tokens,hashes,call,row,release,a,b,reads,writes,setWriteRace(fn,after=false){writeRace=fn;afterWriteRace=after;},setReadRace(fn,after=false){readRace=fn;afterReadRace=after;}};
 }
 const diff=(f,site=A,actor="a",options)=>f.call("managed-config-diff",site,actor,undefined,options);
 const restore=(f,site=A,actor="a",body=confirmed(),options)=>f.call("restore-managed-commands",site,actor,body,options);
@@ -126,16 +126,36 @@ test("managed restore fences exact draft and release versions/bytes and initiati
  f.setWriteRace(()=>f.db.prepare("UPDATE chatbot_configs SET draft_json=? WHERE site_id=?").run(JSON.stringify({...f.a.draft,prefix:"!"}),A));
  assert.equal((await restore(f,A,"a",usePaused)).status,409);assert.equal(f.row(A).draft_revision,2);
  f.setWriteRace(()=>f.db.prepare("DELETE FROM sessions WHERE token_hash=?").run(f.hashes.a));
- assert.equal((await restore(f,A,"a",usePaused)).status,409);assert.equal(f.row(A).draft_revision,2);
+ assert.equal((await restore(f,A,"a",usePaused)).status,403);assert.equal(f.row(A).draft_revision,2);
  // A second browser for the same user must not substitute for the logged-out one.
  assert.equal((await restore(f,A,"a",usePaused)).status,401);
  assert.equal((await diff(f,A,"a2")).status,200);
  f.setWriteRace(()=>f.db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id=?").run(A));
- assert.equal((await restore(f,A,"a2",usePaused)).status,409);assert.equal(f.row(A).draft_revision,2);
+ assert.equal((await restore(f,A,"a2",usePaused)).status,403);assert.equal(f.row(A).draft_revision,2);
  f.db.prepare("UPDATE site_memberships SET status='active' WHERE site_id=?").run(A);
  f.setWriteRace(()=>f.db.prepare("UPDATE sessions SET expires_at='2001-01-01T00:00:00Z' WHERE token_hash=?").run(f.hashes.a2));
- assert.equal((await restore(f,A,"a2",usePaused)).status,409);assert.equal(f.row(A).draft_revision,2);
+ assert.equal((await restore(f,A,"a2",usePaused)).status,403);assert.equal(f.row(A).draft_revision,2);
  f.db.prepare("UPDATE sessions SET expires_at='2999-01-01T00:00:00Z' WHERE token_hash=?").run(f.hashes.a2);
  f.setReadRace(()=>f.db.prepare("DELETE FROM sessions WHERE token_hash=?").run(f.hashes.a2));
  assert.equal((await diff(f,A,"a2")).status,403);assert.deepEqual(f.row(B),b);assert.equal(f.release(A).paused,1);
+});
+
+
+test('managed history withholds an already-read diff and an authorized committed restore result after session loss',async t=>{
+ const f=await fixture(t),b=f.row(B),releaseA=f.release(A),releaseB=f.release(B);
+ f.setReadRace(()=>f.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(f.hashes.a),true);
+ let result=await diff(f,A,'a');assert.equal(result.status,403);assert.equal((await result.json()).data,undefined);
+ assert.equal((await diff(f,A,'a2')).status,200);assert.equal((await diff(f,B,'b')).status,200);
+ f.setWriteRace(()=>f.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(f.hashes.a2),true);
+ result=await restore(f,A,'a2');assert.equal(result.status,403);assert.equal((await result.json()).data,undefined);
+ assert.equal(f.row(A).draft_revision,3,'authorized CAS persisted before logout');
+ assert.deepEqual(f.row(B),b);assert.deepEqual(f.release(A),releaseA);assert.deepEqual(f.release(B),releaseB);
+});
+
+test('managed restore CAS requires the same verified request domain even after an authorized release read',async t=>{
+ const f=await fixture(t),a=f.row(A),b=f.row(B);
+ const hostname=new URL(origins[A]).hostname;
+ f.setWriteRace(()=>f.db.prepare("UPDATE site_domains SET verified_at=NULL WHERE hostname=?").run(hostname));
+ const r=await restore(f,A,'a');assert.equal(r.status,403);assert.equal((await r.json()).data,undefined);
+ assert.deepEqual(f.row(A),a);assert.deepEqual(f.row(B),b);assert.equal((await diff(f,B,'b')).status,200);
 });

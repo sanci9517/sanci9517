@@ -49,7 +49,7 @@ async function fixture(t){
     "link-"+channel,site,actor,channel,"creator_"+channel,access.ciphertext,access.iv,refresh.ciphertext,refresh.iv,JSON.stringify(SCOPES),expires,new Date().toISOString());
   }
  }
- const calls=[];let beforeEpoch,afterAudit,onRead,onWrite,failAudit=false,expectedChannel,foreign=false,missing=false,writeFailure=null;const effects=[];
+ const calls=[];let beforeEpoch,afterAudit,onRead,onWrite,failAudit=false,expectedChannel,foreign=false,missing=false,writeFailure=null,sharedMode="none";const effects=[];
  const DB={prepare(sql){const stmt=db.prepare(sql);let params=[];return{
   bind(...v){params=v;return this;},
   async first(){
@@ -69,6 +69,15 @@ async function fixture(t){
   const u=new URL(String(target)),method=init.method??"GET",body=init.body?JSON.parse(init.body):null;
   calls.push({u,method,body});assert.equal(u.origin,"https://api.twitch.tv");assert.equal(init.redirect,"manual");
   assert.equal(init.headers.Authorization,"Bearer token-"+expectedChannel);
+  if(method==="GET"&&u.pathname==="/helix/shared_chat/session"){
+   assert.equal(u.searchParams.get("broadcaster_id"),expectedChannel);
+   const hook=onRead;onRead=undefined;hook?.();
+   if(sharedMode==="network")throw TypeError("private shared read failure");
+   if(sharedMode==="status")return new Response(null,{status:503});
+   if(sharedMode==="malformed")return Response.json({data:[{private:"foreign participant"}]});
+   if(sharedMode==="active")return Response.json({data:[{session_id:"shared-session",host_broadcaster_id:expectedChannel,participants:[{broadcaster_id:expectedChannel},{broadcaster_id:"888"}],created_at:date,updated_at:date}]});
+   return Response.json({data:[]});
+  }
   if(method==="GET"){
    assert.equal(u.pathname,"/helix/videos");const hook=onRead;onRead=undefined;hook?.();
    const id=u.searchParams.get("id");
@@ -102,7 +111,7 @@ async function fixture(t){
  }
  return {db,env,tokens,calls,effects,route,mutations:()=>calls.filter(c=>c.method!=="GET"),audit:()=>db.prepare("SELECT user_id,action,entity_id,metadata_json FROM audit_log ORDER BY rowid").all(),
   atEpoch(fn){beforeEpoch=fn;},auditHook(fn){afterAudit=fn;},readHook(fn){onRead=fn;},writeHook(fn){onWrite=fn;},
-  failAudit(value){failAudit=value;},foreign(value){foreign=value;},writeFailure(value){writeFailure=value;} ,missing(value){missing=value;}};
+  failAudit(value){failAudit=value;},foreign(value){foreign=value;},writeFailure(value){writeFailure=value;} ,missing(value){missing=value;},shared(value){sharedMode=value;}};
 }
 const payload=async(r,status,code)=>{const body=await r.json();assert.equal(r.status,status,JSON.stringify(body));if(code)assert.equal(body.error?.code,code);assert.equal(r.headers.get("Cache-Control"),"no-store");return body;};
 test("eight native viewer-visible media and ads mutations are exact tenant/channel bound",async t=>{
@@ -172,4 +181,40 @@ test("uncertain or foreign responses never retry and late revocation suppresses 
    f.writeHook(()=>f.foreign(true));await payload(await f.route(action,body),502);f.foreign(false);
   }
  }
+});
+
+test("chat and announcements refuse active, malformed or unavailable Shared Chat for both tenants without disclosing participants or dispatching",async t=>{
+ const f=await fixture(t);
+ for(const [site,actor] of [[A,"a"],[B,"b"]]){
+  for(const [action,body] of edits.slice(0,3)){
+   for(const [mode,status,code] of [["active",409,"TWITCH_SHARED_CHAT_ACTIVE"],["network",502,"TWITCH_SHARED_CHAT_UNVERIFIED"],["status",502,"TWITCH_SHARED_CHAT_UNVERIFIED"],["malformed",502,"TWITCH_SHARED_CHAT_UNVERIFIED"]]){
+    f.shared(mode);
+    const r=await payload(await f.route(action,body,{site,actor}),status,code);
+    assert.doesNotMatch(JSON.stringify(r),/888|shared-session|foreign participant|private shared/);
+   }
+  }
+ }
+ assert.equal(f.mutations().length,0);assert.equal(f.audit().length,0);
+ f.shared("none");f.readHook(()=>f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='b'"));
+ await payload(await f.route("chat-message",edits[0][1]),403,"SITE_ACCESS_DENIED");
+ assert.equal(f.mutations().length,0);assert.equal(f.audit().length,0);
+ f.db.exec("UPDATE site_memberships SET status='active' WHERE user_id='b'");
+ f.readHook(()=>f.db.exec("DELETE FROM sessions WHERE user_id='b'"));
+ await payload(await f.route("chat-announcement",edits[2][1]),401,"UNAUTHORIZED");
+ assert.equal(f.mutations().length,0);assert.equal(f.audit().length,0);
+});
+
+test("verified host and app credential changes fence every native media mutation, including first tenant",async t=>{
+ const f=await fixture(t);
+ for(const [site,actor,hostname] of [[A,"a","creator.test"],[B,"b","other.test"]]){
+  for(const [action,body] of edits){
+   f.auditHook(()=>f.db.prepare("UPDATE site_domains SET status='pending' WHERE hostname=?").run(hostname));
+   await payload(await f.route(action,body,{site,actor}),403,"SITE_ACCESS_DENIED");
+   f.db.prepare("UPDATE site_domains SET status='verified' WHERE hostname=?").run(hostname);
+   f.auditHook(()=>{f.env.TWITCH_CLIENT_SECRET="changed-secret";});
+   await payload(await f.route(action,body,{site,actor}),409,"TWITCH_CONNECTION_CHANGED");
+   f.env.TWITCH_CLIENT_SECRET=SECRET;
+  }
+ }
+ assert.equal(f.mutations().length,0);
 });
