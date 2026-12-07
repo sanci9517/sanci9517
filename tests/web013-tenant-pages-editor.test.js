@@ -45,14 +45,15 @@ async function fixture(t, enabled=true) {
       VALUES(?,?,?,?,?,?,?,?,1,?,?,?)`).run(id,site,id,'Title','Description',json,json,`r-${id}`,id,'Title','Description');
     db.prepare('INSERT INTO editor_revisions(id,page_id,version,document_json) VALUES(?,?,1,?)').run(`r-${id}`,id,json);
   }
+  let beforeBatch=null;
   const env={...(enabled?{SITE_MEMBERSHIP_ENFORCEMENT:'enabled'}:{}),DB:{
     prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...values){params=values;return this;},async first(){return stmt.get(...params)??null;},async all(){return {results:stmt.all(...params)};},run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};},
-    async batch(statements){db.exec('BEGIN');try{const result=statements.map(s=>s.run());db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}}
+    async batch(statements){const hook=beforeBatch;beforeBatch=null;if(hook)hook();db.exec('BEGIN');try{const result=statements.map(s=>s.run());db.exec('COMMIT');return result;}catch(e){db.exec('ROLLBACK');throw e;}}
   }};
   const call=(route,user,site,method='GET',body,query='')=>route(new Request(`https://example.test/api/admin/${route===adminPagesRoute?'pages':'editor'}${query||(route===adminEditorRoute&&method==='GET'?`?pageId=${site==='site-default'?'a':'b'}`:'')}`,{
     method,headers:user?{Cookie:`sanci9517_session=${user}`}:{},...(body!==undefined?{body:JSON.stringify(body)}:{})
   }),env,site);
-  return {db,env,document,pages:(...args)=>call(adminPagesRoute,...args),editor:(...args)=>call(adminEditorRoute,...args)};
+  return {db,env,document,setBeforeBatch(hook){beforeBatch=hook;},pages:(...args)=>call(adminPagesRoute,...args),editor:(...args)=>call(adminEditorRoute,...args)};
 }
 
 test('Pages and Editor enforce tenant membership before reads and writes',async t=>{
@@ -103,6 +104,61 @@ test('an already-open tenant Editor cannot Save or Publish after its active role
     before.revisionCount,'a denied Publish creates no revision');
   assert.equal(f.db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n,
     before.auditCount,'a denied Publish creates no audit event');
+});
+
+test('default-site page mutations recheck membership and role inside the write batch',async t=>{
+  const f=await fixture(t);
+  const snapshot=()=>({
+    pages:f.db.prepare('SELECT id,site_id,slug,title,archived_at FROM pages ORDER BY id').all(),
+    revisions:f.db.prepare('SELECT page_id,version FROM editor_revisions ORDER BY page_id,version').all(),
+    audits:f.db.prepare('SELECT action,entity_id FROM audit_log ORDER BY action,entity_id').all()
+  });
+  const before=snapshot();
+  f.setBeforeBatch(()=>f.db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id='site-default' AND user_id='admin'").run());
+  const deniedCreate=await f.pages('admin','site-default','POST',{id:'race-create',slug:'race-create',title:'Race create',description:'',document:f.document('race-create')});
+  assert.equal(deniedCreate.status,403,'a revocation after preflight but before the atomic page insert denies create');
+  assert.deepEqual(snapshot(),before,'denied create writes no page, revision, or audit event');
+
+  f.db.prepare("UPDATE site_memberships SET status='active',role='admin' WHERE site_id='site-default' AND user_id='admin'").run();
+  f.setBeforeBatch(()=>f.db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id='site-default' AND user_id='admin'").run());
+  const deniedEdit=await f.pages('admin','site-default','PATCH',{id:'a',title:'Race edit',expectedVersion:1});
+  assert.equal(deniedEdit.status,403,'a role downgrade after preflight but before the atomic page revision denies edit');
+  assert.deepEqual(snapshot(),before,'denied edit writes no draft, revision, or audit event');
+
+  f.db.prepare("UPDATE site_memberships SET status='active',role='admin' WHERE site_id='site-default' AND user_id='admin'").run();
+  f.setBeforeBatch(()=>f.db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id='site-default' AND user_id='admin'").run());
+  const deniedArchive=await f.pages('admin','site-default','PATCH',{id:'a',action:'archive',expectedVersion:1});
+  assert.equal(deniedArchive.status,403,'a revocation before archive prevents the state transition');
+  assert.deepEqual(snapshot(),before,'denied archive preserves page, revision, and audit state');
+
+  f.db.prepare("UPDATE site_memberships SET status='active',role='admin' WHERE site_id='site-default' AND user_id='admin'").run();
+  f.setBeforeBatch(()=>f.db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id='site-default' AND user_id='admin'").run());
+  const deniedDuplicate=await f.pages('admin','site-default','POST',{sourcePageId:'a',slug:'race-copy',title:'Race copy'});
+  assert.equal(deniedDuplicate.status,403,'a role downgrade before duplicate insert prevents the copy');
+  assert.deepEqual(snapshot(),before,'denied duplicate creates no page, revision, or audit event');
+
+  f.db.prepare("UPDATE site_memberships SET status='active',role='admin' WHERE site_id='site-default' AND user_id='admin'").run();
+  const created=await f.pages('admin','site-default','POST',{sourcePageId:'a',slug:'race-copy',title:'Race copy'});
+  assert.equal(created.status,200,'fixture creates a second active page for parent, sort, and delete race checks');
+  const copyId=(await created.json()).data.id;
+  const withCopy=snapshot();
+
+  f.setBeforeBatch(()=>f.db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id='site-default' AND user_id='admin'").run());
+  const deniedParent=await f.pages('admin','site-default','PATCH',{id:'a',action:'setParent',parentPageId:copyId,expectedParentPageId:null});
+  assert.equal(deniedParent.status,403,'revocation before parent update prevents the hierarchy change');
+  assert.deepEqual(snapshot(),withCopy,'denied parent update creates no audit event or data change');
+
+  f.db.prepare("UPDATE site_memberships SET status='active',role='admin' WHERE site_id='site-default' AND user_id='admin'").run();
+  f.setBeforeBatch(()=>f.db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id='site-default' AND user_id='admin'").run());
+  const deniedSort=await f.pages('admin','site-default','PATCH',{id:'a',sortOrder:1});
+  assert.equal(deniedSort.status,403,'a role downgrade before reorder prevents the sort change');
+  assert.deepEqual(snapshot(),withCopy,'denied reorder preserves page order, revisions, and audit state');
+
+  f.db.prepare("UPDATE site_memberships SET status='active',role='admin' WHERE site_id='site-default' AND user_id='admin'").run();
+  f.setBeforeBatch(()=>f.db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id='site-default' AND user_id='admin'").run());
+  const deniedDelete=await f.pages('admin','site-default','DELETE',{id:copyId,expectedVersion:1});
+  assert.equal(deniedDelete.status,403,'revocation before delete prevents page removal');
+  assert.deepEqual(snapshot(),withCopy,'denied delete preserves page, revision, and audit state');
 });
 
 test('site editor saves, publishes and rolls back only own page; revocation fails closed',async t=>{
