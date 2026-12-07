@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261207210413-ef331971",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-07T21:04:13.309Z",
+  "finished_at": "2026-12-07T21:20:51.211Z",
+  "wall_seconds": 998,
+  "paused_seconds": 0,
+  "measured_seconds": 998,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "INT-011: parallel Twitch native management and managed chatbot lifecycle; deployed guarded runtime; live two-account acceptance remains open",
+  "evidence": [
+    "docs/evidence/2026-12-07-twitch-chatbot-tenant-native-management.md"
+  ],
+  "checks": "typecheck PASS; integration 732/732; chatbot 270/270; WEB013 120/120; schedule 59/59; hosted Twitch Integration incl Chromium PASS; production smoke PASS; Editor Core in progress",
+  "started_revision": "64f3b9f81770f36b8266aba659622aed44d75c49",
+  "finished_revision": "64f3b9f81770f36b8266aba659622aed44d75c49",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
