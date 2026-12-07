@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {adminChatbotRoute} from '../src/routes/admin/chatbot.ts';
+import {generateTenantSessionToken,hashTenantSessionToken} from '../src/core/auth/session.ts';
+const A='site-default',B='site-other',origin={[A]:'https://tenant-a.test',[B]:'https://tenant-b.test'},url='/api/admin/chatbot/managed-points-read';
+const SCHEMA=readFileSync(new URL('../scripts/pending/0044_chatbot_automation.sql',import.meta.url),'utf8');
+async function fixture(t){
+ const db=new DatabaseSync(':memory:');t.after(()=>db.close());
+ db.exec(`PRAGMA foreign_keys=ON;
+ CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);
+ INSERT INTO sites VALUES('${A}','Alpha','active'),('${B}','Beta','active');
+ CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
+ INSERT INTO site_domains VALUES('tenant-a.test','${A}','verified','2026-01-01'),('tenant-b.test','${B}','verified','2026-01-01');
+ CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
+ INSERT INTO users VALUES('a','a@test','A','viewer',1),('b','b@test','B','viewer',1),('viewer','v@test','V','admin',1),('editor','e@test','E','admin',1);
+ CREATE TABLE sessions(user_id TEXT,token_hash TEXT,expires_at TEXT);
+ CREATE TABLE site_memberships(user_id TEXT,site_id TEXT,role TEXT,status TEXT);
+ INSERT INTO site_memberships VALUES('a','${A}','admin','active'),('b','${B}','admin','active'),('viewer','${A}','viewer','active'),('editor','${B}','editor','active');`);
+ db.exec(SCHEMA);
+ const tokens={},hashes={},addSession=async(name,user,site)=>{
+  const token=generateTenantSessionToken(),hash=await hashTenantSessionToken(token,site,new Request(origin[site]+url));
+  tokens[name]=token;hashes[name]=hash;db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(user,hash,'2999-01-01T00:00:00Z');
+ };
+ await addSession('a','a',A);await addSession('a2','a',A);await addSession('b','b',B);await addSession('b2','b',B);await addSession('viewer','viewer',A);await addSession('editor','editor',B);
+ const log=db.prepare('INSERT INTO chatbot_loyalty_ledger VALUES(?,?,?,?,?,?,?,?,?,?,?,?)');
+ const at=Date.UTC(2025,0,1),day=Math.floor(at/86400000);
+ for(const [site,step,reason] of [[A,1,'ALPHA_PRIVATE_REASON'],[B,2,'BETA_PRIVATE_REASON']]){
+  for(let i=1;i<=23;i++)log.run(site,'twitch','12345','activity:PRIVATE_MSG_'+i,'earn',step,i*step,at+i,day,null,null,null);
+  log.run(site,'twitch','12345','adjust:PRIVATE_SOURCE','adjust',-3,23*step-3,at+24,null,null,'PRIVATE_ACTOR',reason);
+ }
+ log.run(A,'twitch','98765','private-zero-user','adjust',1,1,at+30,null,null,'PRIVATE_ACTOR','PRIVATE_REASON');
+ log.run(A,'twitch','98765','private-zero-user-2','adjust',-1,0,at+31,null,null,'PRIVATE_ACTOR','PRIVATE_REASON');
+ let race=null;const privateQueries=[],otherQueries=[];
+ const env={SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:'enabled',TWITCH_MANAGED_BOT_SCHEMA_READY:'enabled',TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY:'enabled',
+  SITE_HOST_BINDINGS:JSON.stringify({'tenant-a.test':A,'tenant-b.test':B}),DB:{prepare(sql){
+   assert.match(sql,/^\s*SELECT/i,'only SELECT is permitted');const stmt=db.prepare(sql);
+   const query=args=>({first:async()=>{
+    if(sql.includes('chatbot_loyalty_balances')){privateQueries.push({sql,args});if(race){const fn=race;race=null;fn();}}
+    else otherQueries.push(sql);
+    return stmt.get(...args)??null;
+   }});return {...query([]),bind:(...args)=>{assert.ok(args.length<=100);return query(args);}};
+  }}};
+ const fetchBefore=globalThis.fetch;globalThis.fetch=()=>{throw Error('UNEXPECTED_TWITCH_IO')};t.after(()=>globalThis.fetch=fetchBefore);
+ const call=(site=A,actor='a',body={userId:'12345'},options={})=>adminChatbotRoute(new Request((options.host??origin[site])+url+(options.query??''),{
+  method:options.method??'POST',headers:{...(tokens[actor]?{Cookie:'sanci9517_session='+tokens[actor]}:{}),Origin:options.origin??origin[site],'Content-Type':'application/json',...(options.headers??{})},
+  ...((options.method??'POST')==='POST'?{body:typeof body==='string'?body:JSON.stringify(body)}:{})
+ }),env,site,'managed-points-read');
+ const snapshot=()=>[db.prepare('SELECT * FROM chatbot_loyalty_balances ORDER BY site_id,user_id').all(),db.prepare('SELECT * FROM chatbot_loyalty_ledger ORDER BY site_id,user_id,source_key').all()];
+ return {db,env,tokens,hashes,call,privateQueries,otherQueries,snapshot,setRace(fn){race=fn;}};
+}
+test('private exact viewer lookup is site-scoped, bounded, and redacts identifiers and reasons on the shared virtual ledger',async t=>{
+ const f=await fixture(t),before=f.snapshot();
+ for(const [site,actor,balance] of [[A,'a',20],[B,'b',43]]){
+  const r=await f.call(site,actor);assert.equal(r.status,200);assert.equal(r.headers.get('Cache-Control'),'no-store');const d=(await r.json()).data;
+  assert.equal(d.scope,'site-community-virtual-ledger');assert.equal(d.pointsKind,'sanci_virtual');assert.equal(d.known,true);assert.equal(d.balance,balance);assert.equal(d.recent.length,20);assert.equal(d.hasMore,true);
+  assert.deepEqual(d.recent[0],{kind:'adjust',delta:-3,balanceAfter:balance,createdAtMs:Date.UTC(2025,0,1)+24});
+  assert.ok(d.recent.slice(1).every(row=>row.kind==='earn'&&row.delta===(site===A?1:2)));
+  assert.doesNotMatch(JSON.stringify(d),/PRIVATE|source_key|actor_id|reason|12345|site-default|site-other/);
+ }
+ const missing=(await (await f.call(B,'b',{userId:'98765'})).json()).data;
+ assert.deepEqual(missing,{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',known:false,balance:null,recent:[],hasMore:false});
+ const zero=(await (await f.call(A,'a',{userId:'98765'})).json()).data;assert.equal(zero.known,true);assert.equal(zero.balance,0);assert.equal(zero.recent.length,2);assert.equal(zero.hasMore,false);
+ assert.deepEqual(f.snapshot(),before);
+ const {sql,args}=f.privateQueries[0],plan=f.db.prepare('EXPLAIN QUERY PLAN '+sql).all(...args).map(r=>r.detail).join('\n');
+ assert.match(plan,/SEARCH b USING INDEX sqlite_autoindex_chatbot_loyalty_balances_1/);assert.match(plan,/SEARCH e USING INDEX chatbot_loyalty_history/);assert.doesNotMatch(plan,/SCAN [be]($|\n)/);
+});
+test('all tenants need the exact active site-admin session, strict input, CSRF and stage readiness before private lookup',async t=>{
+ const f=await fixture(t);
+ assert.equal((await f.call(A,'')).status,401);assert.equal((await f.call(A,'viewer')).status,403);assert.equal((await f.call(B,'editor')).status,403);
+ assert.equal((await f.call(A,'b')).status,401);assert.equal((await f.call(B,'a')).status,401);
+ assert.equal((await f.call(A,'a',{userId:'12345'},{host:origin[B]})).status,401);assert.equal((await f.call(B,'b',{userId:'12345'},{host:origin[A]})).status,403);
+ for(const body of [{userId:12345},{userId:'012345'},{userId:'0'},{userId:'12345',siteId:B},{userId:'12345',reason:'unneeded'},{userId:'9'.repeat(33)},'{"userId":"1","userId":"12345"}', ' '.repeat(129)+'{"userId":"12345"}'])assert.equal((await f.call(A,'a',body)).status,400);
+ assert.equal((await f.call(A,'a',{userId:'12345'},{origin:origin[B]})).status,400);assert.equal((await f.call(A,'a',{userId:'12345'},{headers:{'Sec-Fetch-Site':'cross-site'}})).status,400);
+ assert.equal((await f.call(A,'a',{userId:'12345'},{method:'GET'})).status,405);assert.equal((await f.call(A,'a',{userId:'12345'},{query:'?siteId='+B})).status,403);
+ f.env.TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY='disabled';assert.equal((await f.call(A,'a')).status,403);assert.equal((await f.call(B,'b')).status,403);
+ f.env.TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY='enabled';f.env.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY='disabled';assert.equal((await f.call(B,'b')).status,403);
+ f.env.SITE_MEMBERSHIP_ENFORCEMENT='disabled';assert.equal((await f.call(A,'a')).status,403);
+ assert.equal(f.privateQueries.length,0);
+});
+test('the same-user alternate session cannot substitute for logout or expiry; atomic membership and active-site fences deny sensitive data',async t=>{
+ const f=await fixture(t),before=f.snapshot();
+ f.setRace(()=>f.db.prepare('DELETE FROM sessions WHERE token_hash=?').run(f.hashes.a));assert.equal((await f.call(A,'a')).status,403);
+ assert.equal((await f.call(A,'a2')).status,200);
+ f.setRace(()=>f.db.prepare("UPDATE sessions SET expires_at='2001-01-01T00:00:00Z' WHERE token_hash=?").run(f.hashes.b));assert.equal((await f.call(B,'b')).status,403);
+ assert.equal((await f.call(B,'b2')).status,200);
+ f.setRace(()=>f.db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id='a'").run(A));assert.equal((await f.call(A,'a2')).status,403);
+ f.setRace(()=>f.db.prepare("UPDATE sites SET status='inactive' WHERE id=?").run(B));assert.equal((await f.call(B,'b2')).status,403);
+ assert.deepEqual(f.snapshot(),before);
+});

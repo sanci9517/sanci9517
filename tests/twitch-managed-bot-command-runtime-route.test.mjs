@@ -24,7 +24,7 @@ test("runtime activation and pause syntax reject forged origin, missing confirma
  const {env,reads}=setup();let calls=0;const original=globalThis.fetch;globalThis.fetch=async()=>{calls++;throw Error("unexpected provider")};
  try{
   const valid='{"confirm":true,"action":"activate","expectedDraftRevision":1,"expectedActivationVersion":0}';
-  for(const headers of [{Origin:"https://evil.test"},{"Sec-Fetch-Site":"cross-site"},{"Content-Type":"text/plain"}])
+  for(const headers of [{Origin:"https://evil.test"},{"Sec-Fetch-Site":"cross-site"},{"Sec-Fetch-Site":"same-site"},{"Content-Type":"text/plain"}])
    assert.equal((await managedBotCommandRuntimeRoute(request("POST",valid,headers),env,site)).status,403);
   for(const invalid of ['{"confirm":false,"action":"activate","expectedDraftRevision":1,"expectedActivationVersion":0}','{"confirm":true,"action":"activate","expectedDraftRevision":0,"expectedActivationVersion":0}','{"confirm":true,"action":"activate","expectedDraftRevision":2147483648,"expectedActivationVersion":0}','{"confirm":true,"action":"activate","expectedDraftRevision":1,"expectedActivationVersion":0,"botId":"123"}','{"confirm":true,"action":"pause","expectedActivationVersion":0}','{"confirm":true,"action":"pause","expectedActivationVersion":1,"confirm":true}'," ".repeat(257)+valid]){
    const before=reads();assert.equal((await managedBotCommandRuntimeRoute(request("POST",invalid),env,site)).status,400);assert.equal(reads(),before+1);

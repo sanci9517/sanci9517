@@ -50,7 +50,7 @@ test("channel points templates, exact selected bulk write and read-only queue",a
   page.once("dialog",dialog=>dialog.accept());
   await section.getByRole("button",{name:"Kijelöltek teljesítése"}).click();
   await section.getByText(/1 beváltást igazolt a Twitch, 1 állapotát nem/).waitFor();
-  assert.deepEqual(await page.evaluate(()=>window.__pointsWrites),[{action:"redemption-bulk-status",rewardId:"reward",redemptionIds:["111","222"],status:"FULFILLED",confirm:true}]);
+  assert.deepEqual(await page.evaluate(()=>window.__pointsWrites),[{action:"redemption-bulk-status",rewardId:"reward",redemptionIds:["111","222"],status:"FULFILLED",confirm:true,confirmed:true,expectedBroadcasterId:"123"}]);
   assert.equal(await section.getByRole("button",{name:"Kijelöltek teljesítése"}).isDisabled(),true);
   await section.getByRole("button",{name:"Twitch-jutalmak frissítése"}).click();
   await section.getByText(/Állapot frissítve/).waitFor();

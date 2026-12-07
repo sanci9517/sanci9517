@@ -456,3 +456,16 @@ test("activity migration caps admission by UTC day with immutable bounded retent
  assert.equal(await record(f,a,"unavailable","301",at-20),false);
  const dueRow=(await due(f,at))[0],claim=await reserve(f,at,dueRow);assert.equal(claim.claimed,false);assert.equal(claim.reason,"storage-unavailable");
 });
+
+test("repeat exact already-live command activation is a no-op preserving its timer snapshot and pending receipt",async t=>{
+ const f=await activated(t),at=now+60000,row=(await due(f,at))[0];
+ const claim=await reserve(f,at,row);assert.ok(claim.reservation);
+ const before=f.calls.length;
+ const repeated=await activateManagedCommands(f.env,SITE,1,1,at+1);
+ assert.equal(repeated.code,"already_active");assert.equal(repeated.activationVersion,1);assert.equal(repeated.active,true);
+ assert.equal(f.calls.length,before);
+ const timerStatus=await readManagedTimerStatus(f.env,SITE,at+2);
+ assert.equal(timerStatus.active,true);assert.equal(timerStatus.timerActivationVersion,1);assert.equal(timerStatus.commandActivationVersion,1);
+ assert.equal(await confirmManagedTimerSendCurrent(f.env,row,claim.reservation,at+3),true);
+ assert.equal(await finalizeManagedTimerSend(f.env,row,claim.reservation,"sent",at+4),true);
+});

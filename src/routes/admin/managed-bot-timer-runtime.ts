@@ -36,7 +36,7 @@ export async function managedBotTimerRuntimeRoute(request:Request,env:Env,siteId
   if(actor instanceof Response)return reject(actor.status);
   if(request.method==="GET")return Response.json(await readManagedTimerStatus(env,siteId),{headers});
   if(request.method!=="POST")return reject(405);
-  if(request.headers.get("Origin")!==url.origin||request.headers.get("Sec-Fetch-Site")==="cross-site"||
+  if(request.headers.get("Origin")!==url.origin||![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site"))||
     !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")??""))return reject(403);
   let action:Action|null;try{action=await readAction(request);}catch{return reject(400);}
   if(!action)return reject(400);

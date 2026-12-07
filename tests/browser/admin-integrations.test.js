@@ -71,7 +71,7 @@ test("the integrations admin center scopes actions, status and provider errors w
       const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
       if (url.pathname === '/api/integrations' && (init.method || 'GET') === 'GET') return json({ ok: true, data: { schemaReady: false, providers: [
         { provider: "twitch", configured: true, requestedScopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:edit:commercial", "channel:read:ads", "channel:manage:ads", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "user:write:chat", "moderator:manage:chat_messages", "moderator:read:followers", "channel:read:subscriptions", "channel:read:goals", "moderation:read", "moderator:manage:banned_users", "moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:manage:automod", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings", "moderator:read:blocked_terms", "moderator:manage:blocked_terms", "moderator:read:unban_requests", "moderator:manage:unban_requests", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], connection: {
-          connected: true, status: "connected", account: { id: "channel", name: "<img src=x onerror=alert(1)>" },
+          connected: true, status: "connected", account: { id: "12345", name: "<img src=x onerror=alert(1)>" },
           scopes: ["channel:manage:schedule", "channel:manage:broadcast", "channel:edit:commercial", "channel:read:ads", "channel:manage:ads", "channel:manage:polls", "channel:manage:predictions", "channel:manage:redemptions", "clips:edit", "channel:manage:clips", "moderator:read:chatters", "user:write:chat", "moderator:manage:chat_messages", "moderator:manage:announcements", "moderator:read:chat_settings", "moderator:manage:chat_settings", "moderation:read", "moderator:manage:banned_users", "moderator:read:automod_settings", "moderator:manage:automod_settings", "moderator:manage:automod", "moderator:read:shield_mode", "moderator:manage:shield_mode", "moderator:manage:warnings", "moderator:read:blocked_terms", "moderator:manage:blocked_terms", "moderator:read:unban_requests", "moderator:manage:unban_requests", "channel:manage:moderators", "channel:read:vips", "channel:manage:vips"], lastValidatedAt: "2026-12-03T03:00:00.000Z", accessTokenExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString() } },
         { provider: "youtube", configured: false, requestedScopes: ["https://www.googleapis.com/auth/youtube.readonly"], connection: null },
         { provider: "tiktok", configured: true, requestedScopes: ["user.info.basic"], connection: null }
@@ -394,7 +394,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.waitForFunction(() => window.__extraCalls.some(c=>c.method==="POST"));
   await extraWrite.getByText(/Bizonytalan eredmény/u).waitFor();
   assert.equal(await extraWrite.getByRole("button",{name:"Végrehajtás"}).isDisabled(),true,"uncertain write cannot be repeated");
-  assert.deepEqual(await page.evaluate(() => window.__extraCalls.find(c=>c.method==="POST").body),{action:"delete-message",messageId:"message-123",confirmed:true});
+  assert.deepEqual(await page.evaluate(() => window.__extraCalls.find(c=>c.method==="POST").body),{action:"delete-message",messageId:"message-123",confirmed:true,expectedBroadcasterId:"12345"});
 
   assert.equal(await page.getByRole("button", { name: "Chatlista lekérése" }).count(), 1);
   assert.equal(await page.evaluate(() => window.__chattersCalls.length), 0, "chatters load only after an explicit admin action");
@@ -501,13 +501,14 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByText("Hidratálás", { exact: true }).waitFor();
   const rewardUpdate = await page.evaluate(() => window.__pointWrites.at(-1));
   assert.equal(rewardUpdate.request.action, "update");
+  assert.equal(rewardUpdate.request.confirmed,true);assert.equal(rewardUpdate.request.expectedBroadcasterId,"12345");
   assert.equal(rewardUpdate.request.settings.title, "Hidratálás");
   assert.equal(rewardUpdate.request.settings.cost, 1500);
   assert.equal(rewardUpdate.origin, "https://creator.example.test");
   await page.locator(".points-redemption").getByRole("button", { name: "Beváltás teljesítése" }).click();
   assert.match(dialogs.at(-1), /Teljesítettnek jelölöd/u);
   const redemptionWrite = await page.evaluate(() => window.__pointWrites.at(-1));
-  assert.deepEqual(redemptionWrite.request, { action: "redemption-status", rewardId: "1a2b3c4d-1234-5678-9abc-123456789abc", redemptionId: "987654321", status: "FULFILLED", confirm: true });
+  assert.deepEqual(redemptionWrite.request, { action: "redemption-status", rewardId: "1a2b3c4d-1234-5678-9abc-123456789abc", redemptionId: "987654321", status: "FULFILLED", confirm: true, confirmed:true, expectedBroadcasterId:"12345" });
   assert.equal(redemptionWrite.origin, "https://creator.example.test");
   await page.getByRole("textbox", { name: "Jutalom neve" }).fill("Közösségi ötlet");
   await page.getByRole("spinbutton", { name: "Jutalom csatornapont-költsége" }).fill("2000");
@@ -515,6 +516,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByText("Közösségi ötlet", { exact: true }).waitFor();
   const rewardCreate = await page.evaluate(() => window.__pointWrites.at(-1));
   assert.equal(rewardCreate.request.action, "create");
+  assert.equal(rewardCreate.request.confirmed,true);assert.equal(rewardCreate.request.expectedBroadcasterId,"12345");
   assert.equal(rewardCreate.request.settings.title, "Közösségi ötlet");
   assert.equal(rewardCreate.request.settings.cost, 2000);
   await page.evaluate(() => { window.__pointRewards = Array.from({ length: 50 }, (_, index) => ({ ...window.__pointReward, id: `reward-${index}`, title: `Reward ${index}` })); });
@@ -531,9 +533,9 @@ test("the integrations admin center scopes actions, status and provider errors w
   assert.equal(await page.getByRole("button", { name: "Előrejelzés indítása a Twitchen" }).isDisabled(), true, "a creator cannot start a second prediction while Twitch reports one active");
   await page.getByRole("button", { name: "Fogadások lezárása" }).click();
   assert.match(dialogs.at(-1), /Lezárod a fogadásokat/u);
-  assert.deepEqual(await page.evaluate(() => window.__predictionWrites.at(-1)), { request: { action: "end", id: "d6676d5c-e302-42d2-bfc4-100fb48f0656", status: "LOCKED" }, origin: "https://creator.example.test" });
+  assert.deepEqual(await page.evaluate(() => window.__predictionWrites.at(-1)), { request: { action: "end", id: "d6676d5c-e302-42d2-bfc4-100fb48f0656", status: "LOCKED", confirmed:true, expectedBroadcasterId:"12345" }, origin: "https://creator.example.test" });
   await page.getByRole("button", { name: "Igen nyertesként kijelölése" }).click();
-  assert.deepEqual(await page.evaluate(() => window.__predictionWrites.at(-1).request), { action: "end", id: "d6676d5c-e302-42d2-bfc4-100fb48f0656", status: "RESOLVED", winningOutcomeId: "021e9234-5893-49b4-982e-cfe9a0aaddd9" });
+  assert.deepEqual(await page.evaluate(() => window.__predictionWrites.at(-1).request), { action: "end", id: "d6676d5c-e302-42d2-bfc4-100fb48f0656", status: "RESOLVED", winningOutcomeId: "021e9234-5893-49b4-982e-cfe9a0aaddd9", confirmed:true, expectedBroadcasterId:"12345" });
   await page.locator(".prediction-entry").getByText("Eredmény kihirdetve", { exact: true }).waitFor();
   assert.match(await page.locator(".prediction-entry").innerText(), /Eredmény kihirdetve/u);
   await page.getByRole("textbox", { name: "Twitch-előrejelzés kérdése" }).fill("Sikerül ez a teszt?");
@@ -541,15 +543,15 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByRole("textbox", { name: "Twitch-előrejelzés kimenete 2" }).fill("Nem");
   await page.getByRole("spinbutton", { name: "Twitch-előrejelzés időtartama másodpercben" }).fill("120");
   await page.getByRole("button", { name: "Előrejelzés indítása a Twitchen" }).click();
-  assert.deepEqual(await page.evaluate(() => window.__predictionWrites.at(-1)), { request: { action: "create", title: "Sikerül ez a teszt?", outcomes: [{ title: "Igen" }, { title: "Nem" }], window: 120 }, origin: "https://creator.example.test" });
+  assert.deepEqual(await page.evaluate(() => window.__predictionWrites.at(-1)), { request: { action: "create", title: "Sikerül ez a teszt?", outcomes: [{ title: "Igen" }, { title: "Nem" }], window: 120, confirmed:true, expectedBroadcasterId:"12345" }, origin: "https://creator.example.test" });
   await page.getByText("Sikerül ez a teszt?", { exact: true }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Előrejelzés indítása a Twitchen" }).isDisabled(), true);
   await page.getByRole("button", { name: "Előrejelzés megszakítása és visszatérítés" }).click();
   assert.match(dialogs.at(-1), /visszatéríti/u);
-  assert.deepEqual(await page.evaluate(() => window.__predictionWrites.at(-1).request), { action: "end", id: "a49c13d7-05ea-4af4-8e44-11a1b76a8c91", status: "CANCELED" });
+  assert.deepEqual(await page.evaluate(() => window.__predictionWrites.at(-1).request), { action: "end", id: "a49c13d7-05ea-4af4-8e44-11a1b76a8c91", status: "CANCELED", confirmed:true, expectedBroadcasterId:"12345" });
   await page.getByRole("button", { name: "Lezárás és eredmény megjelenítése" }).click();
   assert.deepEqual(dialogs.at(-1), "Lezárod ezt a Twitch-szavazást és megjeleníted az eredményt a chatben?");
-  assert.deepEqual(await page.evaluate(() => window.__pollWrites.at(-1)), { request: { action: "end", id: "ed961efd-8a3f-4cf5-a9d0-e616c590cd2a", status: "TERMINATED" }, origin: "https://creator.example.test" });
+  assert.deepEqual(await page.evaluate(() => window.__pollWrites.at(-1)), { request: { action: "end", id: "ed961efd-8a3f-4cf5-a9d0-e616c590cd2a", status: "TERMINATED", confirmed:true, expectedBroadcasterId:"12345" }, origin: "https://creator.example.test" });
   await page.getByRole("button", { name: "Szavazás indítása a Twitchen" }).and(page.locator("button:enabled")).waitFor();
   assert.equal(await page.getByRole("button", { name: "Szavazás indítása a Twitchen" }).isDisabled(), false);
   await page.getByRole("textbox", { name: "Twitch-szavazás kérdése" }).fill("Indítsunk egy új kört?");
@@ -559,7 +561,7 @@ test("the integrations admin center scopes actions, status and provider errors w
   await page.getByRole("checkbox", { name: "Csatornapontos extra szavazás engedélyezése" }).check();
   await page.getByRole("spinbutton", { name: "Többletszavazat csatornapontköltsége" }).fill("500");
   await page.getByRole("button", { name: "Szavazás indítása a Twitchen" }).click();
-  assert.deepEqual(await page.evaluate(() => window.__pollWrites.at(-1)), { request: { action: "create", title: "Indítsunk egy új kört?", choices: [{ title: "Igen" }, { title: "Nem" }], duration: 600, channelPointsVotingEnabled: true, channelPointsPerVote: 500 }, origin: "https://creator.example.test" });
+  assert.deepEqual(await page.evaluate(() => window.__pollWrites.at(-1)), { request: { action: "create", title: "Indítsunk egy új kört?", choices: [{ title: "Igen" }, { title: "Nem" }], duration: 600, channelPointsVotingEnabled: true, channelPointsPerVote: 500, confirmed:true, expectedBroadcasterId:"12345" }, origin: "https://creator.example.test" });
   await page.getByText("Indítsunk egy új kört?", { exact: true }).waitFor();
   assert.equal(await page.getByRole("button", { name: "Szavazás indítása a Twitchen" }).isDisabled(), true);
   await page.evaluate(() => { window.__failPollWrite = true; });

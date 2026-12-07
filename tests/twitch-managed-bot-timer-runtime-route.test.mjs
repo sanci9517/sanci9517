@@ -24,7 +24,7 @@ test("managed timer route requires exact tenant HTTPS, schema, admin and GET or 
 test("timer activation rejects origin, wrong parent revision and duplicate or injected body fields before storage",async()=>{
  const {env,reads}=setup();let calls=0;const original=globalThis.fetch;globalThis.fetch=async()=>{calls++;throw Error("unexpected provider")};
  try{
-  for(const headers of [{Origin:"https://evil.test"},{"Sec-Fetch-Site":"cross-site"},{"Content-Type":"text/plain"}])
+  for(const headers of [{Origin:"https://evil.test"},{"Sec-Fetch-Site":"cross-site"},{"Sec-Fetch-Site":"same-site"},{"Content-Type":"text/plain"}])
    assert.equal((await managedBotTimerRuntimeRoute(request("POST",activation,headers),env,site)).status,403);
   for(const invalid of [activation.replace('"confirm":true','"confirm":false'),activation.replace('"expectedDraftRevision":1','"expectedDraftRevision":0'),activation.replace('"expectedCommandActivationVersion":1','"expectedCommandActivationVersion":0'),activation.replace('"expectedTimerActivationVersion":0','"expectedTimerActivationVersion":2147483648'),activation.slice(0,-1)+',"timerId":"x"}','{"confirm":true,"action":"pause","expectedTimerActivationVersion":0}','{"confirm":true,"action":"pause","expectedTimerActivationVersion":1,"confirm":true}'," ".repeat(385)+activation]){
    const before=reads();assert.equal((await managedBotTimerRuntimeRoute(request("POST",invalid),env,site)).status,400);assert.equal(reads(),before+1);

@@ -120,7 +120,9 @@ export async function activateManagedTimers(env:TimerEnv,siteId:string,expectedD
    return current.active&&current.timerActivationVersion===expectedTimerActivationVersion&&current.activeRevision===expectedDraftRevision&&current.commandActivationVersion===expectedCommandActivationVersion?freeze({...current,code:"already_active"}):status("revision_conflict",d,t,a.activationVersion);
   }
   if(c.code!=="ready")return status(c.code,d,t,a.activationVersion);
-  const reconciled=await reconcileManagedBotRegistration(env,siteId,actualNow());
+  const stillAuthorized=actor?()=>adminStillAllowed(env,siteId,actor,actualNow()):undefined;
+  const reconciled=await reconcileManagedBotRegistration(env,siteId,actualNow(),stillAuthorized,actor);
+  if(!await adminStillAllowed(env,siteId,actor,actualNow()))return status("authorization_changed");
   if(reconciled.code!=="provider_enabled")return status(reconciled.code,d,t,a.activationVersion);
   const at=actualNow(),f=managedCommandActivationFence(a,at);
   if(!clock(at)||!managedTenantRuntimeAllowed(env,siteId)||gate(env)!=="ready"||!matchesEnv(env,a))return status("connection_changed",d,t,a.activationVersion);

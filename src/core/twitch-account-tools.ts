@@ -34,7 +34,7 @@ export type TwitchAccountAction =
   | { action: "start-raid"; targetBroadcasterId: string }
   | { action: "cancel-raid" };
 export type TwitchAccountPage = { items: Array<Record<string, unknown>>; nextCursor: string | null };
-type Context = { clientId: string; accessToken: string; broadcasterId: string };
+type Context = { clientId: string; accessToken: string; broadcasterId: string; beforeProviderWrite?:()=>Promise<void> };
 type Method = "GET" | "PUT" | "POST" | "DELETE";
 
 function record(value: unknown): Record<string, unknown> | null { return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null; }
@@ -103,6 +103,7 @@ async function request(input: Context, path: string, method: Method, query: Reco
     if (Array.isArray(value)) for (const item of value) url.searchParams.append(key, item);
     else url.searchParams.set(key, value);
   }
+  if(method!=="GET"&&input.beforeProviderWrite)await input.beforeProviderWrite();
   let response: Response;
   try { response = await fetch(url, { method, headers: { "Client-Id": input.clientId, Authorization: `Bearer ${input.accessToken}` }, redirect: "manual", signal: AbortSignal.timeout(4_000) }); }
   catch { throw new Error(method === "GET" ? "TWITCH_ACCOUNT_TOOLS_UNAVAILABLE" : "TWITCH_ACCOUNT_TOOLS_RESULT_UNCONFIRMED"); }

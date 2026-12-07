@@ -22,7 +22,12 @@ test("poll and prediction read-only history, accurate vote counts, exact lookup 
         const respond=data=>Response.json({ok:true,data});
         if(url.pathname==="/api/integrations")return respond({schemaReady:true,providers:[{provider:"twitch",configured:true,requestedScopes:scopes,connection:{connected:true,status:"connected",account:{id:"123",name:"Test Channel"},scopes,accessTokenExpiresAt:new Date(Date.now()+3600000).toISOString()}}]});
         if(url.pathname.endsWith("/polls")||url.pathname.endsWith("/predictions")){
-          window.__interactionCalls.push({url:url.pathname+url.search,method:init.method||"GET"});
+          window.__interactionCalls.push({url:url.pathname+url.search,method:init.method||"GET",body:init.body?JSON.parse(init.body):null});
+          if(init.method==="POST"){
+            if(window.__writeError==="network")throw new TypeError("disconnected");
+            const code=window.__writeError||"TWITCH_CONNECTION_CHANGED";
+            return Response.json({ok:false,error:{code}},{status:code==="TWITCH_CONNECTION_CHANGED"?409:403});
+          }
           return respond({items:[url.pathname.endsWith("/polls")?poll:prediction],cursor:null});
         }
         return Response.json({ok:false,error:{code:"NOT_FOUND"}},{status:404});
@@ -53,4 +58,30 @@ test("poll and prediction read-only history, accurate vote counts, exact lookup 
   assert.equal(await manager.getByLabel("Csatornapontos extra szavazás engedélyezése").isChecked(),false);
   assert.equal(await manager.getByRole("button",{name:"Előrejelzés indítása a Twitchen"}).isDisabled(),true,"locked unresolved prediction prevents creation");
   assert.equal((await manager.evaluate(()=>window.__interactionCalls)).filter(x=>x.method==="POST").length,0);
+  manager.once("dialog",dialog=>dialog.dismiss());
+  await manager.getByRole("button",{name:"Szavazás indítása a Twitchen"}).click();
+  assert.equal((await manager.evaluate(()=>window.__interactionCalls)).filter(x=>x.method==="POST").length,0);
+  manager.once("dialog",dialog=>dialog.accept());
+  await manager.getByRole("button",{name:"Szavazás indítása a Twitchen"}).click();
+  await manager.getByText(/kapcsolt Twitch-fiók megváltozott; töltsd újra/u).waitFor();
+  const writes=(await manager.evaluate(()=>window.__interactionCalls)).filter(x=>x.method==="POST");
+  assert.equal(writes.length,1);assert.equal(writes[0].body.expectedBroadcasterId,"123");assert.equal(writes[0].body.confirmed,true);
+  await manager.getByRole("button",{name:"Twitch-szavazások frissítése"}).click();
+  await manager.getByText(/Twitch-szavazás betöltve/u).waitFor();
+  assert.equal(await manager.getByRole("button",{name:"Szavazás indítása a Twitchen"}).isDisabled(),true,"stale account lock survives list refresh");
+  for(const mode of ["network","SITE_ACCESS_DENIED","FORBIDDEN","UNAUTHORIZED"]){
+    const denied=await setup(true);
+    await denied.evaluate(mode=>{window.__writeError=mode;},mode);
+    await denied.getByRole("button",{name:"Gyors döntés sablon"}).click();
+    denied.once("dialog",dialog=>dialog.accept());
+    const create=denied.getByRole("button",{name:"Szavazás indítása a Twitchen"});
+    await create.click();
+    await denied.getByText(mode==="network"?/művelet eredménye nem igazolható/u:/Twitch-hozzáférés vagy a kapcsolt fiók megváltozott/u).waitFor();
+    assert.equal(await create.isDisabled(),true);
+    assert.equal((await denied.evaluate(()=>window.__interactionCalls)).filter(x=>x.method==="POST").length,1,"no automatic retry");
+    await denied.getByRole("button",{name:"Twitch-szavazások frissítése"}).click();
+    await denied.getByText(/Twitch-szavazás betöltve/u).waitFor();
+    assert.equal(await create.isDisabled(),mode!=="network","access loss persists until page reload");
+    await denied.close();
+  }
 });

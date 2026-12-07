@@ -2,7 +2,7 @@ import {compileChatbotConfig,evaluateChatbotCommand,parseChatbotCommand,simulati
 import {normalizeChatbotTimer,decideChatbotTimerRun,type ChatbotTimer} from "./chatbot-timers";
 import {normalizeChatbotModerationPolicy,evaluateChatbotModeration,type ChatbotModerationPolicy} from "./chatbot-moderation";
 import {compileChatbotFlow,planChatbotFlow} from "./chatbot-flows";
-import {normalizeChatbotLoyaltyPolicy,disabledChatbotLoyaltyPolicy,type ChatbotLoyaltyPolicy} from "./chatbot-loyalty";
+import {normalizeChatbotLoyaltyPolicy,disabledChatbotLoyaltyPolicy,CHATBOT_POINTS_BALANCE_LIMIT,CHATBOT_POINTS_KIND,type ChatbotLoyaltyPolicy} from "./chatbot-loyalty";
 import {normalizeChatbotViewerRewardsPolicy,disabledChatbotViewerRewardsPolicy,CHATBOT_VIEWER_REWARD_TRIGGERS,type ChatbotViewerRewardsPolicy} from "./chatbot-viewer-rewards";
 import type {Env} from "../types/env";
 import {DEFAULT_SITE_ID,isSiteId} from "./site-context";
@@ -191,4 +191,42 @@ export async function restoreManagedCommandsToDraft(env:Env,siteId:string,choice
   AND ${gate.sql}`).bind(JSON.stringify(restored),now,siteId,row.draftRevision,row.draftJson,row.activationVersion,row.releaseDraftRevision,row.releaseJson,row.releaseAttempt,row.releaseChannel,row.releaseBot,row.releasePaused,row.releaseUpdated,...gate.args).run();
  if(result.meta.changes!==1)throw Error("CHATBOT_MANAGED_REVISION_CONFLICT");
  return {scope:managedHistoryScope.scope,revision,activationVersion:row.activationVersion,releaseDraftRevision:row.releaseDraftRevision,draft:restored};
+}
+
+/** The canonical Community virtual ledger survives bot-mode changes. This
+ * read-only administrator lookup is neither a managed-only earning report
+ * nor a Twitch viewer directory. Deliberately omit raw source/reversal IDs,
+ * actor IDs and adjustment reason text. No write/provider credentials. */
+const managedPointsHistoryLimit=20;
+export const validManagedPointsViewerId=(value:unknown):value is string=>typeof value==="string"&&/^[1-9]\d{0,31}$/.test(value);
+export function managedPointsReadAvailable(env:Env,siteId:string):boolean{
+ return supportedManagedHistory(env,siteId)&&env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"&&env.TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY==="enabled";
+}
+type ManagedPointsEntry={kind:"earn"|"spend"|"refund"|"adjust";delta:number;balanceAfter:number;createdAtMs:number};
+const pointBalance=(value:unknown):value is number=>typeof value==="number"&&Number.isSafeInteger(value)&&value>=0&&value<=CHATBOT_POINTS_BALANCE_LIMIT;
+function validManagedPointsEntry(value:unknown,now:number):value is ManagedPointsEntry{
+ return record(value)&&Object.keys(value).length===4&&["earn","spend","refund","adjust"].includes(String(value.kind))&&
+  typeof value.kind==="string"&&typeof value.delta==="number"&&Number.isSafeInteger(value.delta)&&value.delta!==0&&Math.abs(value.delta)<=CHATBOT_POINTS_BALANCE_LIMIT&&
+  (value.kind==="earn"?value.delta>=1&&value.delta<=100:value.kind==="spend"?value.delta<0:value.kind==="refund"?value.delta>0:true)&&
+  pointBalance(value.balanceAfter)&&pointBalance(value.balanceAfter-value.delta)&&typeof value.createdAtMs==="number"&&Number.isSafeInteger(value.createdAtMs)&&value.createdAtMs>=0&&value.createdAtMs<=now;
+}
+export async function readManagedPointsAccount(env:Env,siteId:string,userId:string,actor:DraftActor|undefined){
+ const now=Date.now(),gate=draftAuthorization(env,siteId,actor,now);
+ if(!managedPointsReadAvailable(env,siteId)||!gate||!actor||!validManagedPointsViewerId(userId))throw Error("CHATBOT_MANAGED_POINTS_DENIED");
+ // The outer SELECT must return an active authorized site row before any
+ // private projection. A bounded indexed subquery gives one consistent read
+ // of the exact viewer's latest 20 entries plus a truncation sentinel. No
+ // other viewer or other site's balance/history is inspected.
+ const row=await env.DB.prepare(`SELECT (SELECT b.balance FROM chatbot_loyalty_balances b
+    WHERE b.site_id=s.id AND b.platform='twitch' AND b.user_id=?) AS balance,
+   (SELECT json_group_array(json_object('kind',h.kind,'delta',h.delta,'balanceAfter',h.balance_after,'createdAtMs',h.created_at_ms))
+    FROM (SELECT e.kind,e.delta,e.balance_after,e.created_at_ms FROM chatbot_loyalty_ledger e
+      WHERE e.site_id=s.id AND e.platform='twitch' AND e.user_id=? ORDER BY e.created_at_ms DESC,e.source_key DESC LIMIT 21) h) AS recent_json
+   FROM sites s WHERE s.id=? AND s.status='active' AND ${gate.sql}`).bind(userId,userId,siteId,...gate.args).first<{balance:number|null;recent_json:string}>();
+ if(!row)throw Error("CHATBOT_MANAGED_POINTS_DENIED");
+ const known=row.balance!==null;
+ if(known&&!pointBalance(row.balance)||typeof row.recent_json!=="string"||row.recent_json.length>8192)throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
+ let recent:unknown;try{recent=JSON.parse(row.recent_json);}catch{throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");}
+ if(!Array.isArray(recent)||recent.length>managedPointsHistoryLimit+1||!recent.every(x=>validManagedPointsEntry(x,now))||known!==(recent.length>0))throw Error("CHATBOT_MANAGED_POINTS_UNAVAILABLE");
+ return {scope:"site-community-virtual-ledger",pointsKind:CHATBOT_POINTS_KIND,known,balance:row.balance,recent:recent.slice(0,managedPointsHistoryLimit),hasMore:recent.length>managedPointsHistoryLimit};
 }

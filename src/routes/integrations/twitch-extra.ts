@@ -37,52 +37,70 @@ function strictScopes(value:string):string[]|null {
     return Array.isArray(parsed)&&parsed.every(x=>typeof x==="string")?[...new Set(parsed)].sort():null;
   } catch { return null; }
 }
-/** Read-only provider boundary. The actor/host/site are server-derived. Check
- * membership, current channel, exact stored grant and the validated access
- * token before I/O, then recheck the same epoch before releasing private data.
- * No plaintext token or encrypted fields enter a response or cache key. */
+/** Capture the validated connection's exact durable credential epoch.
+ * Re-authenticate the initiating session for every boundary; neither a global
+ * role nor a previously checked OAuth link grants authority after drift. */
+async function captureTwitchExtraEpoch(
+ request:Request,env:Env,access:ReadAccess,connection:ReadConnection,accessToken:string|null,
+ expectedScopes?:readonly string[],requiredExtraScopes?:readonly string[],expectedBroadcasterId?:string
+):Promise<Response|{check:()=>Promise<Response|null>}>{
+ const {siteId,user}=access;
+ const expected=expectedScopes?[...new Set(expectedScopes)].sort():strictScopes(connection.scopesJson);
+ if(!expected)return error("TWITCH_CONNECTION_CHANGED",409);
+ const changed=()=>error(expectedBroadcasterId!==undefined?"TWITCH_EXTRA_CONNECTION_CHANGED":"TWITCH_CONNECTION_CHANGED",409);
+ const readEpoch=async():Promise<ReadEpoch|Response>=>{
+   const actor=await requireSiteAdminAccess(request,env,siteId);
+   if(actor instanceof Response)return actor;
+   if(actor.id!==user.id)return error("SITE_ACCESS_DENIED",403);
+   const current=await env.DB.prepare(
+     "SELECT id,broadcaster_id AS broadcasterId,status,scopes_json AS scopesJson,"+
+     "access_token_ciphertext AS accessCiphertext,access_token_iv AS accessIv,refresh_token_ciphertext AS refreshCiphertext,"+
+     "refresh_token_iv AS refreshIv,access_token_expires_at AS expiresAt,refresh_lock_token AS refreshLock "+
+     "FROM site_twitch_connections WHERE id=? AND site_id=? LIMIT 1"
+   ).bind(connection.id,siteId).first<ReadEpoch>();
+   if(!current||current.id!==connection.id||current.broadcasterId!==connection.broadcasterId||current.status!=="connected")
+     return expectedBroadcasterId!==undefined?changed():error("INTEGRATION_CONNECTION_NOT_FOUND",404);
+   const scopes=strictScopes(current.scopesJson);
+   if(requiredExtraScopes?.length&&(!scopes||!requiredExtraScopes.some(scope=>scopes.includes(scope))))return error("TWITCH_EXTRA_SCOPE_REQUIRED",403);
+   if(!scopes||JSON.stringify(scopes)!==JSON.stringify(expected)||current.refreshLock!==null||
+      typeof current.accessCiphertext!=="string"||!current.accessCiphertext||typeof current.accessIv!=="string"||!current.accessIv||
+      !Number.isFinite(Date.parse(current.expiresAt))||Date.parse(current.expiresAt)<=Date.now())
+     return changed();
+   return current;
+ };
+ const before=await readEpoch();if(before instanceof Response)return before;
+ if(accessToken!==null&&(!env.TWITCH_TOKEN_ENCRYPTION_KEY||await decryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,before.accessCiphertext,before.accessIv)!==accessToken))return changed();
+ return {check:async()=>{
+   const current=await readEpoch();if(current instanceof Response)return current;
+   if(current.accessCiphertext!==before.accessCiphertext||current.accessIv!==before.accessIv||current.refreshCiphertext!==before.refreshCiphertext||
+      current.refreshIv!==before.refreshIv||current.expiresAt!==before.expiresAt)return changed();
+   return null;
+ }};
+}
+class ExtraWriteDenied extends Error{
+ readonly response:Response;
+ constructor(response:Response){super("TWITCH_EXTRA_WRITE_DENIED");this.response=response;}
+}
+/** Read-only provider boundary, including POST-only simulations. No private
+ * result is released after session, scope or exact credential epoch changes. */
 export async function fencedTwitchRead(
-  request:Request,env:Env,access:ReadAccess,connection:ReadConnection,accessToken:string|null,
-  invoke:()=>Promise<unknown>,expectedScopes?:readonly string[],requiredExtraScopes?:readonly string[]
+ request:Request,env:Env,access:ReadAccess,connection:ReadConnection,accessToken:string|null,
+ invoke:()=>Promise<unknown>,expectedScopes?:readonly string[],requiredExtraScopes?:readonly string[]
 ):Promise<Response>{
-  const {siteId,user}=access;
-  const expected=expectedScopes?[...new Set(expectedScopes)].sort():strictScopes(connection.scopesJson);
-  if(!expected)return error("TWITCH_CONNECTION_CHANGED",409);
-  const readEpoch=async():Promise<ReadEpoch|Response>=>{
-    const actor=await requireSiteAdminAccess(request,env,siteId);
-    if(actor instanceof Response)return actor;
-    if(actor.id!==user.id)return error("SITE_ACCESS_DENIED",403);
-    const current=await env.DB.prepare(
-      "SELECT id,broadcaster_id AS broadcasterId,status,scopes_json AS scopesJson,"+
-      "access_token_ciphertext AS accessCiphertext,access_token_iv AS accessIv,refresh_token_ciphertext AS refreshCiphertext,"+
-      "refresh_token_iv AS refreshIv,access_token_expires_at AS expiresAt,refresh_lock_token AS refreshLock "+
-      "FROM site_twitch_connections WHERE id=? AND site_id=? LIMIT 1"
-    ).bind(connection.id,siteId).first<ReadEpoch>();
-    if(!current||current.id!==connection.id||current.broadcasterId!==connection.broadcasterId||current.status!=="connected")
-      return error("INTEGRATION_CONNECTION_NOT_FOUND",404);
-    const scopes=strictScopes(current.scopesJson);
-    if(requiredExtraScopes?.length&&(!scopes||!requiredExtraScopes.some(scope=>scopes.includes(scope))))return error("TWITCH_EXTRA_SCOPE_REQUIRED",403);
-    if(!scopes||JSON.stringify(scopes)!==JSON.stringify(expected)||current.refreshLock!==null||
-       typeof current.accessCiphertext!=="string"||!current.accessCiphertext||typeof current.accessIv!=="string"||!current.accessIv)
-      return error("TWITCH_CONNECTION_CHANGED",409);
-    return current;
-  };
-  const before=await readEpoch();if(before instanceof Response)return before;
-  if(accessToken!==null&&(!env.TWITCH_TOKEN_ENCRYPTION_KEY||await decryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,before.accessCiphertext,before.accessIv)!==accessToken))
-    return error("TWITCH_CONNECTION_CHANGED",409);
-  const result=await invoke();
-  const after=await readEpoch();if(after instanceof Response)return after;
-  if(after.accessCiphertext!==before.accessCiphertext||after.accessIv!==before.accessIv||after.refreshCiphertext!==before.refreshCiphertext||
-     after.refreshIv!==before.refreshIv||after.expiresAt!==before.expiresAt)
-    return error("TWITCH_CONNECTION_CHANGED",409);
-  return ok(result);
+ const fence=await captureTwitchExtraEpoch(request,env,access,connection,accessToken,expectedScopes,requiredExtraScopes);
+ if(fence instanceof Response)return fence;
+ const before=await fence.check();if(before)return before;
+ const result=await invoke();
+ const after=await fence.check();if(after)return after;
+ return ok(result);
 }
 
 // Only endpoint-specific inputs are accepted; the server controls all actor IDs.
 export async function twitchExtraRoute(request: Request, env: Env, access: { siteId: string; user: { id: string } }, route: TwitchExtraRoute, readJson: (request: Request) => Promise<{ok:true;value:unknown}|{ok:false;status:400|413}>): Promise<Response> {
   const method = request.method;
   if (method !== 'GET' && method !== 'POST') return error('METHOD_NOT_ALLOWED', 405);
-  if (method === 'POST' && request.headers.get('origin') !== new URL(request.url).origin) return error('CSRF_ORIGIN_INVALID', 403);
+  if (method === 'POST' && (request.headers.get('origin') !== new URL(request.url).origin ||
+      ![null,'same-origin','none'].includes(request.headers.get('Sec-Fetch-Site')))) return error('CSRF_ORIGIN_INVALID', 403);
   const url = new URL(request.url);
   let body: Record<string, unknown> | null = null;
   if (method === 'POST') {
@@ -109,19 +127,20 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
   }
   const query = url.searchParams.get('query') ?? undefined;
   const cursor = url.searchParams.get('after') ?? undefined;
-  type Context = { clientId: string; accessToken: string; broadcasterId: string };
+  type Context = { clientId: string; accessToken: string; broadcasterId: string; beforeProviderWrite?:()=>Promise<void> };
   let invoke: (ctx: Context) => Promise<unknown>;
   let scopes: readonly string[] = [];
   let intent: string | null = null;
   // This is a stale-page guard, never a caller-controlled source identity.
   let expectedBroadcasterId: string | undefined;
-  function removeExpectedBroadcaster(input: Record<string, unknown>, actions: string[]): boolean {
+  function removeExpectedBroadcaster(input: Record<string, unknown>): boolean {
     if (!hasOwn(input, 'expectedBroadcasterId')) return true;
-    if (typeof input.action !== 'string' || !actions.includes(input.action) || typeof input.expectedBroadcasterId !== 'string' || !/^\d{1,32}$/u.test(input.expectedBroadcasterId)) return false;
+    if (typeof input.action !== 'string'  || typeof input.expectedBroadcasterId !== 'string' || !/^\d{1,32}$/u.test(input.expectedBroadcasterId)) return false;
     expectedBroadcasterId = input.expectedBroadcasterId;
     delete input.expectedBroadcasterId;
     return true;
   }
+  if(body&&!removeExpectedBroadcaster(body))return error('TWITCH_EXTRA_INVALID_REQUEST',400);
   if (route === 'chat-actions') {
     if (method === 'GET') {
       if (query !== undefined || cursor !== undefined) return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
@@ -131,7 +150,6 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     } else {
       if (body!.confirmed !== true) return error('TWITCH_EXTRA_CONFIRMATION_REQUIRED', 400);
       const {confirmed: _confirmed, ...input} = body!;
-      if (!removeExpectedBroadcaster(input, ['shoutout'])) return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
       const action = normalizeTwitchChatAction(input);
       if (!action) return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
       scopes = [action.action === 'shoutout' ? TWITCH_SHOUTOUT_SCOPE : TWITCH_CHAT_ACTIONS_MANAGE_SCOPE];
@@ -215,7 +233,6 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     } else {
       if (body!.confirmed !== true) return error('TWITCH_EXTRA_CONFIRMATION_REQUIRED', 400);
       const {confirmed: _confirmed, ...input} = body!;
-      if (!removeExpectedBroadcaster(input, ['start-raid','cancel-raid'])) return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
       const action = normalizeTwitchAccountAction(input);
       if (!action) return error('TWITCH_EXTRA_INVALID_REQUEST', 400);
       scopes = [TWITCH_ACCOUNT_WRITE_SCOPES[action.action]]; intent = `account.${action.action}`;
@@ -280,36 +297,33 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     try { granted = JSON.parse(connection.scopesJson); } catch { granted = []; }
     if (scopes.length && (!Array.isArray(granted) || !scopes.some(scope => granted.includes(scope)))) return error('TWITCH_EXTRA_SCOPE_REQUIRED',403);
     const accessToken = await getValidTwitchAccessToken(env,siteId,user.id,connection.id);
-    // Every read is fenced, including app-authorized account metadata and
-    // the POST-only AutoMod simulation. No per-endpoint allowlist may forget
-    // a newly added private read.
-    const privateRead = !intent;
-    const checkCurrentConnection = async () => {
-      // Token validation/refresh can change the stored grant or generation.
-      const actor = await requireSiteAdminAccess(request,env,siteId);
-      if (actor instanceof Response) return actor;
-      if (actor.id !== user.id) return error("SITE_ACCESS_DENIED",403);
-      const current = await getTwitchConnection(env,user.id,siteId);
-      if (!current || current.id !== connection.id || current.status !== 'connected' || current.broadcasterId !== connection.broadcasterId) return expectedBroadcasterId !== undefined ? error('TWITCH_EXTRA_CONNECTION_CHANGED',409) : error('INTEGRATION_CONNECTION_NOT_FOUND',404);
-      let currentGrants: unknown;
-      try { currentGrants = JSON.parse(current.scopesJson); } catch { currentGrants = []; }
-      if (!Array.isArray(currentGrants) || (scopes.length && !scopes.some(scope => currentGrants.includes(scope)))) return error('TWITCH_EXTRA_SCOPE_REQUIRED',403);
-      return null;
+    const context={clientId:env.TWITCH_CLIENT_ID ?? '',accessToken,broadcasterId:connection.broadcasterId};
+    if(!intent)return await fencedTwitchRead(request,env,access,connection,accessToken,()=>invoke(context),undefined,scopes);
+    // Capture the exact post-validation grant. Provider helpers must request
+    // this capability at their final mutation boundary (after any pre-read),
+    // not merely once at HTTP route entry.
+    const fence=await captureTwitchExtraEpoch(request,env,access,connection,accessToken,undefined,scopes,expectedBroadcasterId);
+    if(fence instanceof Response)return fence;
+    const before=await fence.check();if(before)return before;
+    let effectStarted=false;
+    const beforeProviderWrite=async()=>{
+      if(effectStarted)throw new ExtraWriteDenied(error('TWITCH_EXTRA_RESULT_UNCONFIRMED',502));
+      let failure=await fence.check();if(failure)throw new ExtraWriteDenied(failure);
+      try{await env.DB.batch([auditStatement(env,user.id,`integration.twitch.${intent}_requested`,'twitch_channel',`${siteId}:${connection.broadcasterId}`,{})]);}
+      catch{throw new ExtraWriteDenied(error('TWITCH_EXTRA_AUDIT_UNAVAILABLE',503));}
+      failure=await fence.check();if(failure)throw new ExtraWriteDenied(failure);
+      effectStarted=true;
     };
-    { const failure = await checkCurrentConnection(); if (failure) return failure; }
-    if (intent) {
-      try { await env.DB.batch([auditStatement(env,user.id,`integration.twitch.${intent}_requested`,'twitch_channel',`${siteId}:${connection.broadcasterId}`,{})]); }
-      catch { return error('TWITCH_EXTRA_AUDIT_UNAVAILABLE',503); }
-      const failure = await checkCurrentConnection(); if (failure) return failure;
-    }
-    if(method==='GET')return await fencedTwitchRead(request,env,access,connection,accessToken,()=>invoke({clientId:env.TWITCH_CLIENT_ID ?? '',accessToken,broadcasterId:connection.broadcasterId}),undefined,scopes);
-    const result = await invoke({clientId:env.TWITCH_CLIENT_ID ?? '',accessToken,broadcasterId:connection.broadcasterId});
-    // Do not release private provider data if the link/grant changed while
-    // the provider request was in flight.
-    if (privateRead) { const failure = await checkCurrentConnection(); if (failure) return failure; }
+    const result=await invoke({...context,beforeProviderWrite});
+    // A provider effect may already have occurred. A changed actor/grant
+    // must not receive the old result or be told it is safe to repeat.
+    try{if(!effectStarted||await fence.check())return error('TWITCH_EXTRA_RESULT_UNCONFIRMED',502);}
+    catch{return error('TWITCH_EXTRA_RESULT_UNCONFIRMED',502);}
     return ok(result);
   } catch (cause) {
+    if(cause instanceof ExtraWriteDenied)return cause.response;
     const code = cause instanceof Error ? cause.message : '';
+    if(code==='TWITCH_CONNECTION_CHANGED')return error('TWITCH_CONNECTION_CHANGED',409);
     if (['TWITCH_CONNECTION_NOT_FOUND','INTEGRATION_CONNECTION_NOT_FOUND'].includes(code)) return error('INTEGRATION_CONNECTION_NOT_FOUND',404);
     if (['TWITCH_ACCESS_TOKEN_INVALID','TWITCH_REAUTHORIZATION_REQUIRED'].includes(code) || /^TWITCH_[A-Z_]+_AUTHORIZATION_FAILED$/.test(code)) return error('TWITCH_REAUTHORIZATION_REQUIRED',401);
     const normalized = /^TWITCH_(?:CHAT_ACTIONS|MODERATION_EXTRA|DISCOVERY|ACCOUNT_TOOLS|GUEST_STAR|CHANNEL_POLICY|USER_EXTRAS|AUDIENCE|DEVELOPER_ANALYTICS|CONTENT_LIBRARY)_([A-Z_]+)$/.exec(code)?.[1];

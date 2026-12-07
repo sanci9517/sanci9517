@@ -437,6 +437,22 @@ test("two connected tenants share no activation, draft, cooldown, deduplication,
  f.sqlite.exec("UPDATE site_memberships SET status='active' WHERE user_id='admin-b'");
  assert.equal((await activateManagedCommands(f.env,"other",1,0,now+4200,{userId:"admin-b",sessionHash:"hash-b"})).active,true);
  const b=await readManagedCommandActivation(f.env.DB,"other",now+5000);
+ const providerCalls=f.calls.length;
+ // Even correctly correlated durable registrations cannot remain eligible
+ // when the deployed shared app or bot has changed.
+ for(const change of [{TWITCH_CLIENT_ID:"retired-client"},{TWITCH_MANAGED_BOT_USER_ID:"999"}]){
+  const mismatched={...f.env,...change};
+  for(const [tenant,actor] of [[SITE,{userId:"admin-a",sessionHash:"hash-a"}],["other",{userId:"admin-b",sessionHash:"hash-b"}]]){
+   const current=await readManagedCommandActivationStatus(mismatched,tenant,now+5000);
+   assert.equal(current.active,false);assert.equal(current.canActivate,false);assert.equal(current.code,"connection_changed");
+   assert.equal((await activateManagedCommands(mismatched,tenant,1,1,now+5000,actor)).code,"registration_not_ready");
+  }
+ }
+ // Repeating the current second tenant revision is a local no-op. No
+ // provider re-read or generation bump occurs in either tenant.
+ const repeated=await activateManagedCommands(f.env,"other",1,1,now+5000,{userId:"admin-b",sessionHash:"hash-b"});
+ assert.equal(repeated.code,"already_active");assert.equal(repeated.active,true);assert.equal(repeated.activationVersion,1);
+ assert.equal(f.calls.length,providerCalls);
  assert.equal(b.config.commands[0].id,a.config.commands[0].id);
  assert.notEqual(b.config.commands[0].template,a.config.commands[0].template);
  const at=now+6000,event=evt(a,777,"300",at);

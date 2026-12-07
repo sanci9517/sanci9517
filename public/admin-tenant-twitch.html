@@ -5,12 +5,12 @@
   <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark">
   <title>Creator Platform — Twitch Management</title>
   <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
-  <link rel="stylesheet" href="/assets/admin-tenant-twitch.css?v=2">
-  <script defer src="/assets/admin-tenant-twitch.js?v=2"></script>
+  <link rel="stylesheet" href="/assets/admin-tenant-twitch.css?v=3">
+  <script defer src="/assets/admin-tenant-twitch.js?v=3"></script>
 </head>
 <body>
 <header><div class="wrap top"><a href="/admin" class="brand">Creator Platform</a><a href="/admin">Saját munkaterület</a></div></header>
-<main class="wrap" id="twitch-management" data-managed-chatbot="disabled" data-twitch-write-ready="disabled" data-twitch-oauth-ready="disabled">
+<main class="wrap" id="twitch-management" data-managed-chatbot="disabled" data-twitch-write-ready="disabled" data-twitch-native-settings-write-ready="disabled" data-twitch-oauth-ready="disabled">
   <p class="eyebrow">INTEGRÁCIÓK · TWITCH</p>
   <h1>Twitch Management</h1>
   <p class="workspace">Munkaterület: <strong>__TENANT_SITE_NAME__</strong></p>
@@ -54,6 +54,20 @@
   <section id="schedule-panel" role="tabpanel" aria-labelledby="schedule-tab" tabindex="0" hidden>
     <h2>Twitch-műsorrend</h2><p id="schedule-state" class="panel-state" role="status">Még nincs lekérés.</p><p id="schedule-vacation" class="note"></p><div id="schedule-items" class="item-list"></div>
     <p class="note">A Twitch saját műsorrendjének első, legfeljebb 10 elemét mutatjuk. A lista nem a webhely helyi menetrendjének szerkesztője.</p>
+    <div id="schedule-write-panel" class="tool-panel" hidden>
+      <h3>Twitch-műsorrend módosítása</h3>
+      <p class="note">Külön megerősítés kell minden módosításhoz. A dátummezők UTC időpontot jelentenek (nem helyi időt); az időzóna a Twitch ismétlődési szabályához tartozik, például Europe/Budapest. A Twitch az egyszeri adást csak jogosult csatornán engedélyezi.</p>
+      <form id="schedule-create-form"><fieldset id="schedule-create-fields" class="native-fields" disabled><legend>Új adás</legend>
+        <div class="native-grid"><label>Cím<input id="schedule-create-title" maxlength="140" required></label><label>Kezdés (UTC)<input id="schedule-create-start" type="datetime-local" required></label><label>Időzóna (IANA)<input id="schedule-create-zone" value="UTC" maxlength="80" required></label><label>Időtartam (perc, 30–1380)<input id="schedule-create-duration" type="number" min="30" max="1380" value="120" required></label><label class="native-checkbox"><input type="checkbox" id="schedule-create-recurring"> Hetente ismétlődik</label></div>
+        <button type="submit" id="schedule-create-submit">Új adás létrehozása</button>
+      </fieldset></form>
+      <fieldset id="schedule-edit-fields" class="native-fields" disabled><legend>Meglévő adás kiválasztása</legend><label>Csak a most lekért saját adások közül<select id="schedule-segment-select"><option value="">Válassz adást</option></select></label><p class="note" id="schedule-segment-summary">Nincs kiválasztott adás.</p>
+        <form id="schedule-edit-form"><div class="native-grid"><label>Új cím (üresen: változatlan)<input id="schedule-edit-title" maxlength="140"></label><label>Új időtartam, perc (üresen: változatlan)<input id="schedule-edit-duration" type="number" min="30" max="1380"></label><label>Új kezdés (UTC, csak későbbi egyszeri adás)<input id="schedule-edit-start" type="datetime-local" disabled></label><label>Időzóna az új kezdéshez (IANA)<input id="schedule-edit-zone" value="UTC" maxlength="80" disabled></label></div><button id="schedule-edit-submit" type="submit" disabled>Adás módosítása</button></form>
+        <div class="native-actions"><button id="schedule-cancel-submit" type="button" disabled>Következő alkalom lemondása</button><button id="schedule-delete-submit" type="button" class="danger-action" disabled>Adás / teljes ismétlődő sorozat törlése</button></div>
+      </fieldset>
+      <form id="schedule-vacation-form"><fieldset id="schedule-vacation-fields" class="native-fields" disabled><legend>Távolléti időszak</legend><div class="native-grid"><label>Kezdés (UTC)<input id="schedule-vacation-start" type="datetime-local" required></label><label>Befejezés (UTC, legfeljebb 90 nap)<input id="schedule-vacation-end" type="datetime-local" required></label><label>Időzóna (IANA)<input id="schedule-vacation-zone" value="UTC" maxlength="80" required></label></div><div class="native-actions"><button id="schedule-vacation-submit" type="submit">Távollét beállítása</button><button id="schedule-vacation-disable" type="button" disabled>Távollét megszüntetése</button></div></fieldset></form>
+      <p id="schedule-write-state" class="panel-state" role="status">Előbb kérj friss műsorrendet és megfelelő Twitch-engedélyt.</p>
+    </div>
   </section>
   <section id="insights-panel" role="tabpanel" aria-labelledby="insights-tab" tabindex="0" hidden>
     <h2>Statisztika és tartalom</h2><p id="insights-state" class="panel-state" role="status">Még nincs lekérés.</p>
@@ -70,8 +84,12 @@
     <div class="tool-panel"><div class="tool-head"><h3>Csatornapontos jutalmak</h3><button type="button" id="channel-points-refresh">Lekérés</button></div><p id="channel-points-state" class="panel-state" role="status">Még nincs lekérés.</p><div id="channel-points-items" class="item-list"></div></div>
   </section>
   <section id="chat-tools-panel" role="tabpanel" aria-labelledby="chat-tools-tab" tabindex="0" hidden>
-    <h2>Chat és reklám</h2><p class="note">Külön engedélyhez kötött állapotok; nincs chatküldés, reklámindítás vagy beállításmódosítás.</p>
-    <div class="tool-panel"><div class="tool-head"><h3>Chatbeállítások</h3><button type="button" id="chat-settings-refresh">Lekérés</button></div><p id="chat-settings-state" class="panel-state" role="status">Még nincs lekérés.</p><div id="chat-settings-items" class="item-list"></div></div>
+    <h2>Chat és reklám</h2><p class="note">Külön engedélyhez kötött állapotok; nincs chatküldés vagy reklámindítás. A chatbeállítás módosítása csak külön engedélyezett munkaterületen érhető el.</p>
+    <div class="tool-panel"><div class="tool-head"><h3>Chatbeállítások</h3><button type="button" id="chat-settings-refresh">Lekérés</button></div><p id="chat-settings-state" class="panel-state" role="status">Még nincs lekérés.</p><div id="chat-settings-items" class="item-list"></div>
+      <div id="chat-settings-write-panel" hidden class="tool-panel"><h3>Chatbeállítás módosítása</h3><p class="note">Egyszerre csak a kiválasztott módot módosítjuk. A többi érték változatlan marad. Minden módosításhoz külön jóváhagyás szükséges.</p>
+        <form id="chat-settings-write-form"><fieldset id="chat-settings-write-fields" class="native-fields" disabled><legend>Mód beállítása</legend><div class="native-grid"><label>Mód<select id="chat-settings-mode"><option value="emoteMode">Csak emote</option><option value="followerMode">Csak követők</option><option value="subscriberMode">Csak feliratkozók</option><option value="slowMode">Lassú mód</option><option value="uniqueChatMode">Egyedi üzenetek</option><option value="nonModeratorChatDelay">Nem moderátorok késleltetése</option></select></label><label>Állapot<select id="chat-settings-enabled"><option value="true">Bekapcsolva</option><option value="false">Kikapcsolva</option></select></label><label id="chat-settings-duration-label" hidden><span id="chat-settings-duration-title">Időtartam</span><input id="chat-settings-duration" type="number" step="1" disabled></label></div><p id="chat-settings-current" class="note">Még nincs friss adat.</p><button id="chat-settings-write-submit" type="submit" disabled>Mód módosítása</button></fieldset></form>
+        <p id="chat-settings-write-state" class="panel-state" role="status">Előbb kérj friss chatbeállításokat és megfelelő Twitch-engedélyt.</p></div>
+    </div>
     <div class="tool-panel"><div class="tool-head"><h3>Chat résztvevői</h3><button type="button" id="chatters-refresh">Lekérés</button></div><p id="chatters-state" class="panel-state" role="status">Még nincs lekérés.</p><div id="chatters-items" class="item-list"></div></div>
     <div class="tool-panel"><div class="tool-head"><h3>Reklámütemezés</h3><button type="button" id="ads-refresh">Lekérés</button></div><p id="ads-state" class="panel-state" role="status">Még nincs lekérés.</p><div id="ads-items" class="item-list"></div></div>
   </section>

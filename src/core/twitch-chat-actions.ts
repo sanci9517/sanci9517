@@ -41,7 +41,7 @@ export type TwitchSharedChatSession = {
 // The caller must derive broadcasterId and credentials from the authenticated
 // site-owned connection. For mutations it must require same-origin writes,
 // explicit confirmation and the exact operation's granted OAuth scope.
-type TwitchChatContext = { clientId: string; accessToken: string; broadcasterId: string };
+type TwitchChatContext = { clientId: string; accessToken: string; broadcasterId: string; beforeProviderWrite?:()=>Promise<void> };
 
 function record(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
@@ -118,6 +118,7 @@ function ownedUrl(path: "/chat/pins" | "/moderation/chat" | "/shared_chat/sessio
 
 async function request(url: URL, input: TwitchChatContext, method: "GET" | "PUT" | "PATCH" | "POST" | "DELETE"): Promise<Response> {
   const mutation = method !== "GET";
+  if(mutation&&input.beforeProviderWrite)await input.beforeProviderWrite();
   let response: Response;
   try {
     response = await fetch(url, {

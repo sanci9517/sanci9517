@@ -180,7 +180,7 @@ export async function readTwitchPolls(input: { clientId: string; accessToken: st
   }
 }
 
-export async function createTwitchPoll(input: { clientId: string; accessToken: string; broadcasterId: string; poll: TwitchPollCreate }): Promise<TwitchPoll> {
+export async function createTwitchPoll(input: { clientId: string; accessToken: string; broadcasterId: string; poll: TwitchPollCreate; beforeWrite?:()=>Promise<void> }): Promise<TwitchPoll> {
   const url = new URL(`${HELIX}/polls`);
   const body = {
     broadcaster_id: input.broadcasterId,
@@ -190,6 +190,7 @@ export async function createTwitchPoll(input: { clientId: string; accessToken: s
     channel_points_voting_enabled: input.poll.channelPointsVotingEnabled,
     ...(input.poll.channelPointsVotingEnabled ? {channel_points_per_vote:input.poll.channelPointsPerVote} : {})
   };
+  await input.beforeWrite?.();
   const response = await helix(input, url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if ((response.status >= 300 && response.status < 400) || response.status >= 500) throw new Error("TWITCH_POLL_RESULT_UNCONFIRMED");
   if (!response.ok) throw safeError(response);
@@ -206,10 +207,11 @@ export async function createTwitchPoll(input: { clientId: string; accessToken: s
   }
 }
 
-export async function endTwitchPoll(input: { clientId: string; accessToken: string; broadcasterId: string; poll: TwitchPollEnd }): Promise<TwitchPoll> {
+export async function endTwitchPoll(input: { clientId: string; accessToken: string; broadcasterId: string; poll: TwitchPollEnd; beforeWrite?:()=>Promise<void>; beforeRead?:()=>Promise<void> }): Promise<TwitchPoll> {
   const lookup = new URL(`${HELIX}/polls`);
   lookup.searchParams.set("broadcaster_id", input.broadcasterId);
   lookup.searchParams.set("id", input.poll.id);
+  await input.beforeRead?.();
   const currentResponse = await helix(input, lookup);
   if (!currentResponse.ok) throw safeError(currentResponse);
   let current: TwitchPoll;
@@ -225,6 +227,7 @@ export async function endTwitchPoll(input: { clientId: string; accessToken: stri
   if (input.poll.status==="TERMINATED" ? current.status!=="ACTIVE" : !["ACTIVE","COMPLETED","TERMINATED"].includes(current.status)) throw new Error("TWITCH_POLL_NOT_ACTIVE");
 
   const url = new URL(`${HELIX}/polls`);
+  await input.beforeWrite?.();
   const response = await helix(input, url, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },

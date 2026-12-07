@@ -19,7 +19,7 @@ export const TWITCH_EXTENSIONS_READ_SCOPE_OPTIONS = ["user:read:broadcast", "use
 export const TWITCH_EXTENSIONS_WRITE_SCOPE_OPTIONS = ["user:edit:broadcast", "channel:manage:extensions"] as const;
 export const TWITCH_WHISPERS_SCOPE = "user:manage:whispers";
 
-type Context = { clientId: string; accessToken: string; broadcasterId: string };
+type Context = { clientId: string; accessToken: string; broadcasterId: string; beforeProviderWrite?:()=>Promise<void> };
 export type TwitchExtensionKind = typeof KINDS[number];
 export type TwitchInstalledExtension = { id: string; version: string; name: string; canActivate: boolean; types: (typeof INSTALL_TYPES[number])[] };
 type ExpectedExtension = { id: string; version: string; x?: number; y?: number };
@@ -55,6 +55,7 @@ function safeError(status: number, write: boolean) {
 async function request(input: Context, path: string, method: Method, query: Record<string, string>, expected: number, body?: unknown): Promise<Response> {
   const url = new URL(`${HELIX}/${path}`);
   for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
+  if(method!=="GET"&&input.beforeProviderWrite)await input.beforeProviderWrite();
   let response: Response;
   try { response = await fetch(url, {
     method, redirect: "manual", signal: AbortSignal.timeout(4_000),

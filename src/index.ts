@@ -1,4 +1,4 @@
-import {isManagedChatbotStatic,tenantAdministrationAllowed,isTenantAdministrationSurface,twitchTenantManagementWriteAllowed,twitchTenantManagementOAuthAllowed} from "./core/tenant-admin-boundary";
+import {isManagedChatbotStatic,tenantAdministrationAllowed,isTenantAdministrationSurface,twitchTenantManagementWriteAllowed,twitchTenantManagementNativeSettingsWriteAllowed,twitchTenantManagementOAuthAllowed} from "./core/tenant-admin-boundary";
 import {requireSiteGrant} from "./core/auth/site-access";
 import {runManagedTenantTimers,maintainManagedTenantRetention} from "./core/twitch-managed-bot-tenant-cron";
 import {tenantTwitchOAuthSelectionAllowed} from "./core/twitch-tenant-oauth-policy";
@@ -285,7 +285,7 @@ export default {
       if (access instanceof Response) return access.status === 401 ? Response.redirect(new URL("/admin/login", request.url).toString(), 302) : access;
       if(siteId!==getCanonicalSiteContext().siteId){
         const page=await tenantAdminAsset(request,env,"/admin-tenant-twitch.html");
-        return tenantAdminHtml(page,html=>html.replace("__TENANT_SITE_NAME__",escapeHtml(site.siteName)).replace('data-managed-chatbot="disabled"',tenantAdministrationAllowed(env,siteId,"/admin/chatbot","GET")?'data-managed-chatbot="enabled"':'data-managed-chatbot="disabled"').replace('data-twitch-write-ready="disabled"',twitchTenantManagementWriteAllowed(env,siteId)?'data-twitch-write-ready="enabled"':'data-twitch-write-ready="disabled"').replace('data-twitch-oauth-ready="disabled"',twitchTenantManagementOAuthAllowed(env,siteId)&&managedTenantOAuthRedirectConfigured(env,request)?'data-twitch-oauth-ready="enabled"':'data-twitch-oauth-ready="disabled"'));
+        return tenantAdminHtml(page,html=>html.replace("__TENANT_SITE_NAME__",escapeHtml(site.siteName)).replace('data-managed-chatbot="disabled"',tenantAdministrationAllowed(env,siteId,"/admin/chatbot","GET")?'data-managed-chatbot="enabled"':'data-managed-chatbot="disabled"').replace('data-twitch-write-ready="disabled"',twitchTenantManagementWriteAllowed(env,siteId)?'data-twitch-write-ready="enabled"':'data-twitch-write-ready="disabled"').replace('data-twitch-native-settings-write-ready="disabled"',twitchTenantManagementNativeSettingsWriteAllowed(env,siteId)?'data-twitch-native-settings-write-ready="enabled"':'data-twitch-native-settings-write-ready="disabled"').replace('data-twitch-oauth-ready="disabled"',twitchTenantManagementOAuthAllowed(env,siteId)&&managedTenantOAuthRedirectConfigured(env,request)?'data-twitch-oauth-ready="enabled"':'data-twitch-oauth-ready="disabled"'));
       }
       const page = await env.ASSETS.fetch(assetRequest("/admin-integrations.html", request));
       const headers = new Headers(page.headers);

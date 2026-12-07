@@ -5,6 +5,7 @@ import {DatabaseSync} from 'node:sqlite';
 import worker from '../src/index.ts';
 import {generateTenantSessionToken,hashTenantSessionToken,hashSessionToken} from '../src/core/auth/session.ts';
 import {tenantAdministrationAllowed} from '../src/core/tenant-admin-boundary.ts';
+import {tenantTwitchOAuthScopesAllowed} from '../src/core/twitch-tenant-oauth-policy.ts';
 
 const first='https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev',a='https://a.example.test',b='https://b.example.test';
 const file=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
@@ -222,12 +223,49 @@ test("Twitch native write and managed restore stage allow only explicit paths an
  assert.match(await (await fetch(a,"/admin/twitch","alice")).text(),/data-twitch-oauth-ready="disabled"/);
  assert.equal((await fetch(a,target,"reader","POST",{})).status,403);
  assert.equal((await fetch(a,target,"alice","POST",{},{Origin:b})).status,403);
- for(const [path,method] of [["managed-config-diff","GET"],["restore-managed-commands","POST"]]){
+ for(const [path,method] of [["managed-config-diff","GET"],["restore-managed-commands","POST"],["managed-points-read","POST"]]){
   const route="/api/admin/chatbot/"+path;
   assert.equal(tenantAdministrationAllowed(env,"site-a",route,method),false);
   assert.equal(tenantAdministrationAllowed({...env,TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled"},"site-a",route,method),true);
   assert.equal(tenantAdministrationAllowed({...env,TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled"},"site-a",route,method==="POST"?"GET":"POST"),false);
  }
+});
+
+test("native settings stage scopes only schedule and chat writes, OAuth consent is separately gated",async t=>{
+ const {env,fetch,db}=await fixture(t);
+ const prefix='/api/integrations/twitch/';
+ const allowed=new Map([["schedule",["POST","PATCH","DELETE"]],["schedule-vacation",["POST"]],["chat-settings",["PATCH"]]]);
+ const flags=["SITE_TENANT_ADMIN_ENABLED","SITE_MEMBERSHIP_ENFORCEMENT","SITE_SCOPED_SETTINGS_ENABLED","TWITCH_TENANT_MANAGEMENT_READ_READY","TWITCH_TENANT_MANAGEMENT_WRITE_READY","TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY"];
+ for(const flag of flags.slice(0,-1))env[flag]='enabled';
+ for(const [path,methods] of allowed)for(const method of methods)assert.equal(tenantAdministrationAllowed(env,"site-a",prefix+path,method),false);
+ assert.match(await (await fetch(a,"/admin/twitch","alice")).text(),/data-twitch-native-settings-write-ready="disabled"/);
+ env.TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY='enabled';
+ for(const [path,methods] of allowed)for(const method of ["POST","PATCH","DELETE","PUT","OPTIONS","HEAD"]){
+  const target=prefix+path;
+  assert.equal(tenantAdministrationAllowed(env,"site-a",target,method),methods.includes(method));
+  assert.equal(tenantAdministrationAllowed(env,"site-a",target,method,true),false);
+  for(const flag of flags)assert.equal(tenantAdministrationAllowed({...env,[flag]:"disabled"},"site-a",target,method),false,flag);
+  if(methods.includes(method)){
+   assert.equal((await fetch(a,target,"reader",method,{})).status,403);
+   assert.equal((await fetch(a,target,"editor",method,{})).status,403);
+   assert.equal((await fetch(a,target,"bob",method,{})).status,401);
+   assert.equal((await fetch(a,target,"alice",method,{},{Origin:b})).status,403);
+  }
+ }
+ assert.match(await (await fetch(a,"/admin/twitch","alice")).text(),/data-twitch-native-settings-write-ready="enabled"/);
+ assert.match(await (await fetch(b,"/admin/twitch","bob")).text(),/data-twitch-native-settings-write-ready="enabled"/);
+ for(const path of ["polls","predictions","channel-points","chat-message","eventsub","disconnect","moderation-bans","schedule/foreign","chat-settings/other"])for(const method of ["POST","PATCH","DELETE"])assert.equal(tenantAdministrationAllowed(env,"site-a",prefix+path,method),false);
+ for(const scope of ["channel:manage:schedule","moderator:manage:chat_settings"]){
+  assert.equal(tenantTwitchOAuthScopesAllowed(env,"site-a",[scope],true),false);
+  const oauth={...env,TWITCH_TENANT_MANAGEMENT_OAUTH_READY:'enabled'};
+  assert.equal(tenantTwitchOAuthScopesAllowed(oauth,"site-a",[scope],true),true);
+  for(const flag of flags)assert.equal(tenantTwitchOAuthScopesAllowed({...oauth,[flag]:'disabled'},"site-a",[scope],true),false,flag);
+  assert.equal(tenantTwitchOAuthScopesAllowed(oauth,"site-a",[scope],false),false);
+  assert.equal(tenantTwitchOAuthScopesAllowed(oauth,"site-a",[scope,"user:write:chat"],true),false);
+ }
+ db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-a' AND user_id='alice'");
+ for(const [path,methods] of allowed)for(const method of methods)assert.equal((await fetch(a,prefix+path,"alice",method,{})).status,403);
+ assert.equal((await fetch(b,"/admin/twitch","bob")).status,200);
 });
 
 test("secondary OAuth is optional, exact callback, targeted scope and initiating browser session bound",async t=>{
@@ -262,6 +300,15 @@ test("secondary OAuth is optional, exact callback, targeted scope and initiating
  };
  try{
   async function start(){const result=await fetch(a,startPath,'alice');assert.equal(result.status,302,await result.clone().text());const url=new URL(result.headers.get('Location'));assert.equal(url.hostname,'id.twitch.tv');assert.equal(url.searchParams.get('scope'),'channel:read:polls');assert.equal(url.searchParams.get('force_verify'),'true');return url.searchParams.get('state');}
+  const settingsStart=startPath.replace('channel%3Aread%3Apolls','channel%3Amanage%3Aschedule');
+  assert.equal((await fetch(a,settingsStart,'alice')).status,400);
+  env.TWITCH_TENANT_MANAGEMENT_WRITE_READY='enabled';env.TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY='enabled';
+  const settingsConsent=await fetch(a,settingsStart,'alice');assert.equal(settingsConsent.status,302);
+  const settingsConsentURL=new URL(settingsConsent.headers.get('Location'));assert.equal(settingsConsentURL.searchParams.get('scope'),'channel:manage:schedule');
+  env.TWITCH_TENANT_MANAGEMENT_NATIVE_SETTINGS_WRITE_READY='disabled';
+  const blockedSettingsCallback=await fetch(a,callback(settingsConsentURL.searchParams.get('state')),'alice');
+  assert.match(blockedSettingsCallback.headers.get('Location'),/status=error/);assert.equal(calls,0,'stage revoked before exchange');
+  assert.equal(db.prepare("SELECT COUNT(*) AS n FROM site_twitch_connections WHERE site_id='site-a'").get().n,0);
   const state=await start();assert.equal(db.prepare("SELECT COUNT(*) AS n FROM twitch_oauth_states WHERE id='expired-other'").get().n,1);
   assert.equal(calls,0);
   const wrong=await fetch(a,callback(state),'alice','GET',undefined,{Cookie:'sanci9517_session='+other});assert.match(wrong.headers.get('Location'),/status=invalid/);

@@ -6,7 +6,7 @@ const base=new URL('../../public/',import.meta.url);
 const draft=template=>({prefix:'!',commands:[{id:'colliding-logical-id',trigger:'hello',template,enabled:true}],timers:[],moderation:{mode:'dry-run',allowUserIds:[],rules:[]},flows:[],loyalty:{enabled:false},viewerRewards:{enabled:false}});
 test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and activates only saved revisions',async t=>{
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});t.after(()=>browser.close());
- let requests=[],errors=[];const a={host:'https://tenant-a.test',draft:draft('Alice private'),revision:1,oauth:true,activationVersion:1,release:draft('Alice old release')},b={host:'https://tenant-b.test',draft:draft('Bob private'),revision:1,oauth:false,activationVersion:0};
+ let requests=[],errors=[];const a={host:'https://tenant-a.test',draft:draft('Alice private'),revision:1,oauth:true,pointsReady:true,points:20,activationVersion:1,release:draft('Alice old release')},b={host:'https://tenant-b.test',draft:draft('Bob private'),revision:1,oauth:false,pointsReady:true,points:43,activationVersion:0};
  async function open(state){
   const page=await browser.newPage({viewport:{width:375,height:900}});page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
   await page.route('**/*',async route=>{
@@ -14,7 +14,7 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
    assert.equal(url.origin,state.host,'all network requests use the current tenant origin');
    if(path.startsWith('/api/')){
     const action=path.split('/').at(-1);requests.push({origin:url.origin,action,method,body:method==='POST'?route.request().postDataJSON():null});
-    if(action==='status')return route.fulfill({status:200,json:{ok:true,data:{draftRevision:state.revision,draft:state.draft,broadcaster:null,managedBot:{code:'tenant_disconnected'},tenantOAuthRedirectConfigured:state.oauth,tenantOAuthRedirect:state.host+'/api/integrations/twitch/callback',tenantOAuthScopeExpansionSupported:true,channelBotScopeRecorded:false,moderatorScopeRecorded:false}}});
+    if(action==='status')return route.fulfill({status:200,json:{ok:true,data:{draftRevision:state.revision,draft:state.draft,broadcaster:null,managedBot:{code:'tenant_disconnected'},tenantOAuthRedirectConfigured:state.oauth,tenantOAuthRedirect:state.host+'/api/integrations/twitch/callback',tenantOAuthScopeExpansionSupported:true,managedPointsReadAvailable:state.pointsReady,channelBotScopeRecorded:false,moderatorScopeRecorded:false}}});
     if(action==='managed-registration')return route.fulfill({status:200,json:{code:'not_registered',phase:'none',active:false}});
     if(action==='managed-command-runtime')return route.fulfill({status:200,json:{status:'paused',code:'ready',eligibilityCode:'ready',active:false,paused:true,activationVersion:state.activationVersion,draftRevision:state.revision,activeRevision:null,canActivate:true}});
     if(action==='save'){const body=route.request().postDataJSON();assert.equal(body.revision,state.revision);assert.equal(Object.hasOwn(body,'siteId'),false);state.draft=body.draft;state.revision++;return route.fulfill({status:200,json:{ok:true,data:{revision:state.revision,draft:state.draft}}});}
@@ -29,6 +29,10 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
      assert.deepEqual(route.request().postDataJSON(),{confirm:true,expectedDraftRevision:state.revision,expectedActivationVersion:1,expectedReleaseDraftRevision:1});
      state.draft={...state.draft,prefix:state.release.prefix,commands:structuredClone(state.release.commands)};state.revision++;
      return route.fulfill({status:200,json:{ok:true,data:{scope:'managed-command-release',revision:state.revision,activationVersion:1,releaseDraftRevision:1,draft:state.draft}}});
+    }
+    if(action==='managed-points-read'){
+     assert.equal(method,'POST');assert.equal(url.search,'');assert.equal(state.pointsReady,true);assert.deepEqual(route.request().postDataJSON(),{userId:'12345'});
+     return route.fulfill({status:200,json:{ok:true,data:{scope:'site-community-virtual-ledger',pointsKind:'sanci_virtual',known:true,balance:state.points,recent:[{kind:'earn',delta:1,balanceAfter:state.points,createdAtMs:Date.UTC(2025,0,1)}],hasMore:false}}});
     }
     if(action==='simulate')return route.fulfill({status:200,json:{ok:true,data:{simulationOnly:true,command:{status:'ready',intent:{message:state.draft.commands.at(-1).template}}}}});
     return route.fulfill({status:404});
@@ -72,6 +76,18 @@ test('tenant chatbot browser uses only same-origin managed APIs, gates OAuth and
  assert.equal(b.revision,1);assert.equal(b.draft.commands[0].template,'Bob private');
  await pageA.locator('#tenant-compare-commands').click();await pageA.getByText('A parancsok és a parancselőtag tartalma azonos.').waitFor();
  assert.equal(await pageA.locator('#tenant-restore-commands').isDisabled(),true);
- assert.deepEqual(requests.filter(r=>r.method==='POST').map(r=>[r.origin,r.action]),[[a.host,'save'],[a.host,'simulate'],[a.host,'restore-managed-commands']]);
+ // Same exact viewer ID has independent virtual balance/history at each site.
+ for(const [page,balance] of [[pageA,20],[pageB,43]]){
+  await page.locator('#tenant-points-user').fill('12345');await page.locator('#tenant-points-read').click();
+  await page.getByText('Tárolt egyenleg: '+balance+' virtuális pont.').waitFor();
+  assert.match(await page.locator('#tenant-points-results').textContent(),/Jóváírás/);
+ }
+ assert.doesNotMatch(await pageA.locator('#tenant-points-summary').textContent(),/43 virtuális/);assert.doesNotMatch(await pageB.locator('#tenant-points-summary').textContent(),/20 virtuális/);
+ await pageA.locator('#tenant-points-user').fill('99999');assert.equal(await pageA.locator('#tenant-points-results').textContent(),'');
+ await pageA.locator('#tenant-points-clear').click();assert.equal(await pageA.locator('#tenant-points-user').inputValue(),'');
+ // The readiness flag must hide the capability and clear selected private data on reload.
+ b.pointsReady=false;await pageB.locator('#reload').click();await pageB.getByText('A saját pontnapló lekérése még nem érhető el.').waitFor();
+ assert.equal(await pageB.locator('#tenant-points-form').isVisible(),false);assert.equal(await pageB.locator('#tenant-points-results').textContent(),'');assert.equal(await pageB.locator('#tenant-points-user').inputValue(),'');
+ assert.deepEqual(requests.filter(r=>r.method==='POST').map(r=>[r.origin,r.action]),[[a.host,'save'],[a.host,'simulate'],[a.host,'restore-managed-commands'],[a.host,'managed-points-read'],[b.host,'managed-points-read']]);
  assert.equal(await pageA.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.equal(await pageB.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);assert.deepEqual(errors,[]);
 });

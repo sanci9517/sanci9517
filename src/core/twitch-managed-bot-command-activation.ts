@@ -27,6 +27,11 @@ const version=(value:unknown,minimum=1):value is number=>typeof value==="number"
 export function managedCommandRuntimeAvailability(env:ManagedCommandEnv):"ready"|"disabled"|"configuration_invalid" {
  return env.TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY!=="enabled"?"disabled":managedRegistrationAvailability(env);
 }
+/** A retired platform app/bot must never be shown as eligible or dispatched
+ * from an otherwise valid historical local provider binding. */
+export function managedCommandBindingMatches(env:ManagedCommandEnv,r:Pick<ManagedRegistrationRecord,"clientId"|"botUserId"|"callback">):boolean{
+ return r.clientId===env.TWITCH_CLIENT_ID&&r.botUserId===env.TWITCH_MANAGED_BOT_USER_ID&&r.callback===env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL;
+}
 /** One allowlist for activation, durable decoding and dispatch. Stream
  * evidence is resolved only after durable admission and fenced before send. */
 const MANAGED_COMMAND_VARIABLES=new Set(["user.display_name","args.text","random.dice","random.choice","channel.name","site.url","schedule.next","command.count","stream.game","stream.uptime","stream.uptime_human"]);
@@ -199,13 +204,13 @@ export async function readManagedCommandActivationStatus(env:ManagedCommandEnv,s
   const r=current.record;
   let reason="registration_not_ready",issues:ManagedDraftIssue[]=[];
   if(!d||!version(d.draftRevision))reason="no_draft";
-  else if(r?.state==="verified"&&r.callback===env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL&&await isManagedRegistrationCorrelationComplete(env.DB,r,now)){
+  else if(r?.state==="verified"&&managedCommandBindingMatches(env,r)&&await isManagedRegistrationCorrelationComplete(env.DB,r,now)){
    try{const inspected=inspectCommandConfig(JSON.parse(d.draftJson),r,d.draftRevision,env);issues=inspected.issues;reason=inspected.config!==null?"ready":"unsupported_draft";}catch{reason="unsupported_draft";issues=[{kind:"configuration",reasons:["invalid_draft"]}];}
   }
   const eligible=reason==="ready";
   if(!a)return status(eligible?"not_activated":reason,d,null,false,eligible,reason,issues);
   if(a.paused===1)return status(eligible?"paused":reason,d,a,false,eligible,reason,issues);
-  if(a.callback!==env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL)return status("connection_changed",d,a,false,eligible,reason,issues);
+  if(!managedCommandBindingMatches(env,a))return status("connection_changed",d,a,false,eligible,reason,issues);
   const active=!!exact&&exact.activationVersion===a.activationVersion&&exact.draftRevision===a.draftRevision;
   return status(active?"active":"connection_changed",d,a,active,eligible&&(!active||a.draftRevision!==d?.draftRevision),active&&a.draftRevision===d?.draftRevision&&eligible?"already_active":reason,issues);
  }catch{return status("storage_unavailable");}
@@ -223,21 +228,35 @@ export async function activateManagedCommands(env:ManagedCommandEnv,siteId:strin
   const current=await readCurrentManagedRegistration(env.DB,siteId);
   if(!current.ok)return status("storage_unavailable",d,previous);
   const r=current.record;
-  if(!r||r.state!=="verified"||!r.subscriptionId||r.callback!==env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL)return status("registration_not_ready",d,previous);
+  if(!r||r.state!=="verified"||!r.subscriptionId||!managedCommandBindingMatches(env,r))return status("registration_not_ready",d,previous);
   let raw:unknown;try{raw=JSON.parse(d.draftJson);}catch{return status("unsupported_draft",d,previous);}
   const inspected=inspectCommandConfig(raw,r,d.draftRevision,env),config=inspected.config;
   if(!config)return status("unsupported_draft",d,previous,false,false,"unsupported_draft",inspected.issues);
   const configJson=serializeManagedCommandConfig(config,inspected.keywordReplies,inspected.moderation,inspected.loyalty);
   if(configJson.length>65536)return status("unsupported_draft",d,previous);
+  // Repeating the exact already-active revision is an idempotent no-op.
+  // Advancing its version without a change would invalidate live timers
+  // and pending commands for the same draft even though nothing was edited.
+  if(previous?.paused===0&&previous.draftRevision===expectedDraftRevision){
+   const current=await readManagedCommandActivationStatus(env,siteId,actualNow());
+   if(!await adminStillAllowed(env,siteId,actor,actualNow()))return status("authorization_changed");
+   if(current.activationVersion!==expectedActivationVersion||current.draftRevision!==expectedDraftRevision)
+    return status("revision_conflict",await draftRead(env.DB,siteId),await rawRead(env.DB,siteId));
+   if(current.active&&current.activeRevision===expectedDraftRevision&&current.eligibilityCode==="already_active")
+    return Object.freeze({...current,code:"already_active"});
+  }
   // No provider subscription mutation: exact fresh provider GET and both
   // validated grants are independently checked by the registration service.
-  const verified=await reconcileManagedBotRegistration(env,siteId,actualNow());
+  const stillAuthorized=actor?()=>adminStillAllowed(env,siteId,actor,actualNow()):undefined;
+  const verified=await reconcileManagedBotRegistration(env,siteId,actualNow(),stillAuthorized,actor);
+  if(!await adminStillAllowed(env,siteId,actor,actualNow()))return status("authorization_changed");
   if(verified.code!=="provider_enabled")return status(verified.code,d,previous);
   const verifiedEpoch=managedReconciledEpoch(verified);if(!verifiedEpoch)return status("connection_changed",d,previous);
   const latest=await readCurrentManagedRegistration(env.DB,siteId);
   if(!latest.ok)return status("storage_unavailable",d,previous);
   if(!latest.record||!sameRegistration(r,latest.record))return status("connection_changed",d,previous);
   const at=actualNow();if(!clock(at))return status("invalid",d,previous);
+  if(!managedTenantRuntimeAllowed(env,siteId)||managedCommandRuntimeAvailability(env)!=="ready"||!managedCommandBindingMatches(env,r))return status("connection_changed",d,previous);
   const authorization=adminFence(siteId,actor,at),newVersion=expectedActivationVersion+1;
   const insert=await env.DB.prepare(`INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms)
    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,? WHERE EXISTS(SELECT 1 FROM twitch_managed_bot_registrations r WHERE ${EXACT_REG} AND ${EXACT_CURRENT_PAIR}) AND ${LIVE_REGISTRATION_CHECK}
@@ -272,6 +291,7 @@ export async function pauseManagedCommands(env:ManagedCommandEnv,siteId:string,e
   if(!a||a.activationVersion!==expectedActivationVersion||now<a.updatedAtMs)return status("revision_conflict",d,a);
   if(a.paused===1){
    const read=await readManagedCommandActivationStatus(env,siteId,now);
+   if(!await adminStillAllowed(env,siteId,actor,actualNow()))return status("authorization_changed");
    // Idempotence is tied to the requested paused version; a newer active
    // version created between reads is NOT the paused snapshot.
    return read.paused&&read.activationVersion===expectedActivationVersion

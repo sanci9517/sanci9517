@@ -7,7 +7,7 @@
   const scope={broadcast:'channel:manage:broadcast',followers:'moderator:read:followers',subscriptions:'channel:read:subscriptions',goals:'channel:read:goals'};
   const formatCount=new Intl.NumberFormat('hu-HU');
   const dateFormat=new Intl.DateTimeFormat('hu-HU',{dateStyle:'medium',timeStyle:'short'});
-  let busy=false,epoch=0,verifiedRecord=null,broadcastSnapshot=null,consentRecord=null;
+  let busy=false,epoch=0,verifiedRecord=null,broadcastSnapshot=null,consentRecord=null,scheduleSnapshot=null,chatSnapshot=null;
   const alternatives=(prefix,suffix)=>[prefix+':read:'+suffix,prefix+':manage:'+suffix];
   const autoModScopes=alternatives('moderator','automod_settings'),shieldScopes=alternatives('moderator','shield_mode');
   const tools={
@@ -20,12 +20,13 @@
     'blocked-terms':['moderation-blocked-terms',alternatives('moderator','blocked_terms')],'unban-requests':['unban-requests?status=pending',alternatives('moderator','unban_requests')]
   };
   const hasScope=(scopes,required)=>required.some(s=>scopes.includes(s));
-  const writeEnabled=main.dataset.twitchWriteReady==='enabled',oauthEnabled=main.dataset.twitchOauthReady==='enabled';
+  const writeEnabled=main.dataset.twitchWriteReady==='enabled',oauthEnabled=main.dataset.twitchOauthReady==='enabled',nativeSettingsEnabled=main.dataset.twitchNativeSettingsWriteReady==='enabled';
+  const scheduleScope='channel:manage:schedule',chatSettingsScope='moderator:manage:chat_settings',snapshotAgeMs=5*60_000;
   const writeControls=['broadcast-title-input','broadcast-tags-input','broadcast-title-submit','broadcast-tags-submit'];
   function syncControls(){refresh.disabled=busy;for(const key of Object.keys(tools))$(key+'-refresh').disabled=busy;
     for(const id of writeControls)$(id).disabled=busy||!writeEnabled||!broadcastSnapshot||!verifiedRecord;
     $('twitch-oauth-fields').disabled=busy||!oauthEnabled||!consentRecord;$('twitch-oauth-submit').disabled=busy||!oauthEnabled||!consentRecord;
-    if(busy)main.setAttribute('aria-busy','true');else main.removeAttribute('aria-busy');
+    syncNativeControls();if(busy)main.setAttribute('aria-busy','true');else main.removeAttribute('aria-busy');
   }
   function begin(){busy=true;syncControls();return ++epoch;}
   function finish(observedEpoch){if(observedEpoch===epoch){busy=false;syncControls();}}
@@ -69,7 +70,7 @@
   const emptyHosts=['connection-details','connection-scopes','broadcast-details','live-details','schedule-items','insight-metrics','insight-goals','insight-videos','insight-clips'];
   function clear(){for(const id of emptyHosts)$(id).replaceChildren();$('schedule-vacation').textContent='';
     for(const key of Object.keys(tools)){$(key+'-items').replaceChildren();setState(key+'-state','Még nincs lekérés.');}
-    verifiedRecord=null;broadcastSnapshot=null;consentRecord=null;$('twitch-oauth-options').replaceChildren();$('broadcast-title-input').value='';$('broadcast-tags-input').value='';setState('broadcast-write-state','Előbb kérj friss adásbeállításokat.');setState('twitch-oauth-state','Előbb ellenőrizd a saját kapcsolatot.');syncControls();}
+    verifiedRecord=null;broadcastSnapshot=null;consentRecord=null;resetSchedule();resetChatSettings();$('twitch-oauth-options').replaceChildren();$('broadcast-title-input').value='';$('broadcast-tags-input').value='';setState('broadcast-write-state','Előbb kérj friss adásbeállításokat.');setState('twitch-oauth-state','Előbb ellenőrizd a saját kapcsolatot.');syncControls();}
 
   function noData(message,kind='warning'){for(const id of ['broadcast-state','live-state','schedule-state','insights-state'])setState(id,message,kind);}
   function normalizeConnection(data){
@@ -111,7 +112,7 @@
     }
     if(!s.segments.length)note(host,'A Twitch nem listáz műsorrendi elemet ebben a lekérésben.');
     $('schedule-vacation').textContent=s.vacation?'Twitch távollét: '+date(s.vacation.startAt)+' – '+date(s.vacation.endAt)+(s.vacation.timezone?' · '+text(s.vacation.timezone,80):''):'Nincs rögzített Twitch távolléti időszak.';
-    setState('schedule-state',s.hasMore?'Az első '+s.segments.length+' elem látható; további elemek is lehetnek a Twitch-en.':'Twitch-műsorrend lekérve.','ready');
+    setState('schedule-state',s.hasMore?'Az első '+s.segments.length+' elem látható; további elemek is lehetnek a Twitch-en.':'Twitch-műsorrend lekérve.','ready');prepareSchedule(s);
   }
   const metricFailures={permission_required:'Hiányzó Twitch-engedély',user_token_unavailable:'A saját Twitch-engedély nem elérhető',authorization_failed:'Twitch-hitelesítés sikertelen',access_denied:'A Twitch megtagadta a hozzáférést',rate_limited:'Átmeneti API-korlátozás',invalid_response:'A Twitch-válasz nem igazolható',unavailable:'Jelenleg nem elérhető'};
   function metricReason(status){return Object.hasOwn(metricFailures,status)?metricFailures[status]:'Nem igazolt';}
@@ -162,7 +163,7 @@
   }
   function panelFailure(key,message){
     if(key==='broadcast'){$('broadcast-details').replaceChildren();broadcastSnapshot=null;$('broadcast-title-input').value='';$('broadcast-tags-input').value='';setState('broadcast-write-state','Friss adásbeállítás nélkül nem módosítható.');}
-    if(key==='schedule'){$('schedule-items').replaceChildren();$('schedule-vacation').textContent='';}
+    if(key==='schedule'){$('schedule-items').replaceChildren();$('schedule-vacation').textContent='';resetSchedule();}
     if(key==='insights'){for(const id of ['insight-metrics','insight-goals','insight-videos','insight-clips','live-details'])$(id).replaceChildren();setState('live-state',message,'error');}
     setState(key+'-state',message,'error');
   }
@@ -224,7 +225,7 @@
       case 'chat-settings':{
         const s=data?.settings;if(!s||!['emoteMode','followerMode','subscriberMode','slowMode','uniqueChatMode'].every(k=>typeof s[k]==='boolean')||!(s.nonModeratorChatDelay===null||typeof s.nonModeratorChatDelay==='boolean'))invalid();
         const modes=[['Csak emote',s.emoteMode],['Csak követők',s.followerMode,s.followerModeDuration,'perc'],['Csak feliratkozók',s.subscriberMode],['Lassú mód',s.slowMode,s.slowModeWaitTime,'másodperc'],['Egyedi üzenetek',s.uniqueChatMode],['Nem moderátorok üzeneteinek késleltetése',s.nonModeratorChatDelay,s.nonModeratorChatDelayDuration,'másodperc']];
-        for(const [label,on,duration,unit] of modes)card(host,label,[flag(on),...(on&&unit?[count(duration)+' '+unit]:[])]);break;
+        for(const [label,on,duration,unit] of modes)card(host,label,[flag(on),...(on&&unit?[count(duration)+' '+unit]:[])]);prepareChatSettings(s);break;
       }
       case 'chatters':{
         if(!validCount(data?.total)||!Array.isArray(data.items)||data.total<data.items.length)invalid();
@@ -255,7 +256,7 @@
   }
   function invalidateView(message){clear();setState('connection-state',message,'error');noData('Az adat nem jeleníthető meg ellenőrzött kapcsolat nélkül.','error');setState('twitch-status',message,'error');}
   async function readTool(key){
-    if(busy||!Object.hasOwn(tools,key))return;const observedEpoch=begin();const host=$(key+'-items');host.replaceChildren();setState(key+'-state','A saját kapcsolat ellenőrzése folyamatban…');
+    if(busy||!Object.hasOwn(tools,key))return;const observedEpoch=begin();const host=$(key+'-items');if(key==='chat-settings')resetChatSettings();host.replaceChildren();setState(key+'-state','A saját kapcsolat ellenőrzése folyamatban…');
     try{
       const before=normalizeConnection(await get('connection'));if(observedEpoch!==epoch)return;
       if(verifiedRecord&&!sameAccount(verifiedRecord,before)){invalidateView('A kapcsolat vagy az engedély időközben megváltozott. Kérj új lekérést.');setState(key+'-state','A korábbi adat nem jeleníthető meg. Kérj új lekérést.','error');return;}
@@ -267,7 +268,7 @@
       if(!sameAccount(before,after)){invalidateView('A kapcsolat vagy az engedély időközben megváltozott. Kérj új lekérést.');setState(key+'-state','A korábbi adat nem jeleníthető meg. Kérj új lekérést.','error');return;}
       renderConnection(after);verifiedRecord=after;prepareConsent(after);
       if(problem){setState(key+'-state',problem,'error');return;}
-      try{renderTool(key,data,after.scopes);}catch(e){host.replaceChildren();setState(key+'-state',e instanceof Error?e.message:'A lekérés nem igazolható.','error');}
+      try{renderTool(key,data,after.scopes);}catch(e){if(key==='chat-settings')resetChatSettings();host.replaceChildren();setState(key+'-state',e instanceof Error?e.message:'A lekérés nem igazolható.','error');}
     }catch(e){if(observedEpoch!==epoch)return;const message=e instanceof Error?e.message:'A kapcsolat nem igazolható.';invalidateView(message);setState(key+'-state',message,'error');}
     finally{finish(observedEpoch);}
   }
@@ -286,7 +287,118 @@
     }catch{if(observedEpoch!==epoch)return;setState('broadcast-write-state','A módosítás eredménye nem igazolható. Ne ismételd meg automatikusan; ellenőrizd a friss Twitch-állapotot.','error');setState('twitch-status','A módosítás eredménye nem igazolható. Kérj új lekérést.','error');}
     finally{finish(observedEpoch);}
   }
+  // Native writes, independently staged. Only exact fields and snapshot-selected
+  // resources are sent. The server independently fences ownership, roles and grants.
+  const scheduleInitial='Előbb kérj friss műsorrendet és megfelelő Twitch-engedélyt.',chatInitial='Előbb kérj friss chatbeállításokat és megfelelő Twitch-engedélyt.';
+  const validSegmentId=id=>typeof id==='string'&&/^[A-Za-z0-9_+/-]{1,256}={0,2}$/u.test(id);
+  function validScheduleSegment(s){return !!s&&validSegmentId(s.id)&&typeof s.title==='string'&&s.title.length<=140&&typeof s.startAt==='string'&&Number.isFinite(Date.parse(s.startAt))&&typeof s.isRecurring==='boolean'&&(s.endAt===null||typeof s.endAt==='string'&&Date.parse(s.endAt)>Date.parse(s.startAt));}
+  function nativeAvailable(snapshot,required){return nativeSettingsEnabled&&snapshot!==null&&verifiedRecord!==null&&sameAccount(snapshot.record,verifiedRecord)&&verifiedRecord.scopes.includes(required)&&Date.now()-snapshot.at>=0&&Date.now()-snapshot.at<=snapshotAgeMs;}
+  function selectedSegment(){const raw=$('schedule-segment-select').value;if(!scheduleSnapshot||!/^\d{1,2}$/u.test(raw))return null;return scheduleSnapshot.segments[Number(raw)]??null;}
+  function futureSegment(s){return !!s&&!s.isRecurring&&Date.parse(s.startAt)>Date.now();}
+  function syncNativeControls(){
+    const scheduleOk=!busy&&nativeAvailable(scheduleSnapshot,scheduleScope),segment=selectedSegment(),editOk=scheduleOk&&!!segment;
+    for(const id of ['schedule-create-fields','schedule-edit-fields','schedule-vacation-fields','schedule-create-submit','schedule-vacation-submit','schedule-segment-select'])$(id).disabled=!scheduleOk;
+    for(const id of ['schedule-edit-submit','schedule-cancel-submit','schedule-delete-submit','schedule-edit-title','schedule-edit-duration'])$(id).disabled=!editOk;
+    $('schedule-edit-start').disabled=!editOk||!futureSegment(segment);$('schedule-edit-zone').disabled=!editOk||!futureSegment(segment);$('schedule-vacation-disable').disabled=!scheduleOk||scheduleSnapshot.vacation===null;
+    const chatOk=!busy&&nativeAvailable(chatSnapshot,chatSettingsScope),mode=$('chat-settings-mode').value,field=chatModes[mode];
+    const modeOk=chatOk&&Object.hasOwn(chatModes,mode)&&typeof chatSnapshot.settings[mode]==='boolean',needsDuration=!!field?.duration&&$('chat-settings-enabled').value==='true';
+    $('chat-settings-write-fields').disabled=!chatOk;$('chat-settings-mode').disabled=!chatOk;$('chat-settings-enabled').disabled=!modeOk;$('chat-settings-write-submit').disabled=!modeOk;
+    $('chat-settings-duration-label').hidden=!needsDuration;$('chat-settings-duration').disabled=!modeOk||!needsDuration;
+  }
+  function resetSchedule(){
+    scheduleSnapshot=null;const selector=$('schedule-segment-select');const placeholder=node('option','Válassz adást');placeholder.value='';selector.replaceChildren(placeholder);selector.value='';
+    for(const id of ['schedule-create-title','schedule-create-start','schedule-edit-title','schedule-edit-start','schedule-edit-duration','schedule-vacation-start','schedule-vacation-end'])$(id).value='';
+    for(const id of ['schedule-create-zone','schedule-edit-zone','schedule-vacation-zone'])$(id).value='UTC';$('schedule-create-duration').value='120';$('schedule-create-recurring').checked=false;
+    $('schedule-segment-summary').textContent='Nincs kiválasztott adás.';setState('schedule-write-state',scheduleInitial);
+  }
+  function prepareSchedule(s){
+    if(!nativeSettingsEnabled)return;resetSchedule();
+    if(!verifiedRecord?.scopes.includes(scheduleScope)){setState('schedule-write-state','Hiányzó Twitch-engedély: '+scheduleScope);return;}
+    if(!s.segments.every(validScheduleSegment)||new Set(s.segments.map(item=>item.id)).size!==s.segments.length||!(s.vacation===null||typeof s.vacation?.startAt==='string'&&typeof s.vacation?.endAt==='string'&&Date.parse(s.vacation.endAt)>Date.parse(s.vacation.startAt))){setState('schedule-write-state','A műsorrend szerkeszthető adatai nem igazolhatók.','error');return;}
+    scheduleSnapshot={record:verifiedRecord,at:Date.now(),segments:s.segments.map(item=>({...item})),vacation:s.vacation?{...s.vacation}:null};
+    for(const [i,segment] of scheduleSnapshot.segments.entries()){const option=node('option',text(segment.title,140)+' · '+date(segment.startAt)+(segment.isRecurring?' · ismétlődő':''));option.value=String(i);$('schedule-segment-select').append(option);}
+    setState('schedule-write-state','Friss műsorrend. A módosítás előtt külön jóváhagyást kérünk. Öt perc után új lekérés szükséges.','ready');
+  }
+  function onScheduleSelect(){
+    for(const id of ['schedule-edit-title','schedule-edit-duration','schedule-edit-start'])$(id).value='';$('schedule-edit-zone').value='UTC';
+    const s=selectedSegment();$('schedule-segment-summary').textContent=s?text(s.title,140)+' · '+date(s.startAt)+' · '+new Date(s.startAt).toISOString()+' · '+(s.isRecurring?'Ismétlődő sorozat: cím és időtartam módosítása a teljes sorozatra hathat.':'Egyszeri adás.'):'Nincs kiválasztott adás.';syncNativeControls();
+  }
+  const cleanTitle=s=>typeof s==='string'&&s.trim()&&[...s.trim()].length<=140&&!/[\u0000-\u001f\u007f]/u.test(s)?s.trim():null;
+  function integer(raw,min,max){return typeof raw==='string'&&/^\d+$/u.test(raw)&&Number.isSafeInteger(Number(raw))&&Number(raw)>=min&&Number(raw)<=max?Number(raw):null;}
+  function futureUtc(raw){if(typeof raw!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/u.test(raw))return null;const t=Date.parse(raw+':00Z'),now=Date.now();if(!Number.isFinite(t)||t<=now+5*60_000||t>now+366*24*60*60_000)return null;const iso=new Date(t).toISOString();return iso.slice(0,16)===raw?iso:null;}
+  function zone(raw){if(typeof raw!=='string'||!raw.trim()||raw.length>80)return null;const name=raw.trim();try{new Intl.DateTimeFormat('en',{timeZone:name});return name;}catch{return null;}}
+  const chatModes={emoteMode:{label:'Csak emote'},followerMode:{label:'Csak követők',duration:'followerModeDuration',min:0,max:129600,unit:'perc'},subscriberMode:{label:'Csak feliratkozók'},slowMode:{label:'Lassú mód',duration:'slowModeWaitTime',min:3,max:120,unit:'másodperc'},uniqueChatMode:{label:'Egyedi üzenetek'},nonModeratorChatDelay:{label:'Nem moderátorok késleltetése',duration:'nonModeratorChatDelayDuration',min:2,max:6,unit:'másodperc',allowed:[2,4,6]}};
+  function validChatSettings(s){return !!s&&Object.entries(chatModes).every(([key,mode])=>{
+    const enabled=s[key];if(typeof enabled!=='boolean'&&!(key==='nonModeratorChatDelay'&&enabled===null))return false;
+    if(!mode.duration)return true;const n=s[mode.duration];return enabled===true?Number.isSafeInteger(n)&&n>=mode.min&&n<=mode.max&&(!mode.allowed||mode.allowed.includes(n)):n===null;
+  });}
+  function resetChatSettings(){chatSnapshot=null;$('chat-settings-mode').value='emoteMode';$('chat-settings-enabled').value='false';$('chat-settings-duration').value='';$('chat-settings-current').textContent='Még nincs friss adat.';setState('chat-settings-write-state',chatInitial);}
+  function prepareChatSettings(s){if(!nativeSettingsEnabled)return;resetChatSettings();if(!verifiedRecord?.scopes.includes(chatSettingsScope)){setState('chat-settings-write-state','Hiányzó Twitch-engedély: '+chatSettingsScope);return;}
+    if(!validChatSettings(s)){setState('chat-settings-write-state','A módosításhoz szükséges chatadat nem igazolható.','error');return;}
+    chatSnapshot={at:Date.now(),record:verifiedRecord,settings:{...s}};onChatMode();setState('chat-settings-write-state','Friss chatbeállítások. Öt perc után új lekérés szükséges.','ready');
+  }
+  function onChatMode(){const key=$('chat-settings-mode').value;if(!chatSnapshot||!Object.hasOwn(chatModes,key))return;const field=chatModes[key],value=chatSnapshot.settings[key];$('chat-settings-enabled').value=value===true?'true':'false';$('chat-settings-current').textContent='Jelenlegi állapot: '+flag(value)+(value===true&&field.duration?' · '+chatSnapshot.settings[field.duration]+' '+field.unit:'')+(value===null?' · Ez a mód nem módosítható ellenőrzött adat nélkül.':'');
+    $('chat-settings-duration').value=value===true&&field.duration?String(chatSnapshot.settings[field.duration]):'';
+    if(field.duration){$('chat-settings-duration').setAttribute('min',String(field.min));$('chat-settings-duration').setAttribute('max',String(field.max));$('chat-settings-duration-title').textContent='Időtartam ('+(field.allowed?field.allowed.join(', '):field.min+'–'+field.max)+' '+field.unit+')';}syncNativeControls();
+  }
+  const exactFields=(actual,expected)=>Array.isArray(actual)&&actual.length===expected.length&&new Set(actual).size===expected.length&&expected.every(f=>actual.includes(f));
+  async function mutateNative(action,method,payload,summary,validate,snapshot,required,statusId){
+    if(busy||!nativeAvailable(snapshot,required)){setState(statusId,'A szükséges friss adat vagy Twitch-engedély hiányzik. Kérj új lekérést.','error');syncNativeControls();return;}
+    const allowed={'schedule':['POST','PATCH','DELETE'],'schedule-vacation':['POST'],'chat-settings':['PATCH']};if(!Object.hasOwn(allowed,action)||!allowed[action].includes(method))return;
+    const record=verifiedRecord,expectedBroadcasterId=record.connection.account.id;
+    if(!window.confirm(summary+'\nSaját csatorna: '+record.connection.account.name+'\nBiztosan jóváhagyod?'))return;
+    const observedEpoch=begin();clear();noData('A módosítás után új lekérés szükséges.');setState('connection-state','A kapcsolat újraellenőrzése folyamatban.');setState('twitch-status','Módosítás előtti ellenőrzés…');setState(statusId,'Módosítás előtti ellenőrzés…');
+    let sent=false;
+    try{
+      const current=normalizeConnection(await get('connection'));if(observedEpoch!==epoch)return;
+      if(!sameAccount(record,current)||!current.scopes.includes(required)||Date.now()-snapshot.at>snapshotAgeMs)throw Error('changed');
+      setState(statusId,'Módosítás folyamatban…');sent=true;
+      const response=await fetch('/api/integrations/twitch/'+action,{method,credentials:'same-origin',cache:'no-store',redirect:'error',headers:{Accept:'application/json','Content-Type':'application/json'},body:JSON.stringify({confirmed:true,expectedBroadcasterId,...payload}),signal:AbortSignal.timeout(14000)});
+      const answer=await response.json().catch(()=>null);if(observedEpoch!==epoch)return;if(!response.ok||answer?.ok!==true||!validate(answer.data))throw Error('unconfirmed');
+      setState(statusId,'A Twitch visszaigazolta a módosítást. Kérj új lekérést az aktuális állapothoz.','ready');setState('twitch-status','Módosítás visszaigazolva. Kérj új lekérést.','ready');setState('connection-state','Kérj új kapcsolatellenőrzést.');
+    }catch{if(observedEpoch!==epoch)return;const message=sent?'A módosítás eredménye nem igazolható. Ne ismételd meg automatikusan; ellenőrizd a friss Twitch-állapotot.':'A saját kapcsolat vagy engedély újraellenőrzése nem sikerült. A módosítást nem küldtük el.';setState(statusId,message,'error');setState('twitch-status',message,'error');setState('connection-state','Kérj új kapcsolatellenőrzést.','error');}
+    finally{finish(observedEpoch);}
+  }
+  const scheduleError=message=>setState('schedule-write-state',message,'error');
+  const scheduleWrite=(action,method,payload,summary,validate)=>mutateNative(action,method,payload,summary,validate,scheduleSnapshot,scheduleScope,'schedule-write-state');
+  function scheduleCreate(){const title=cleanTitle($('schedule-create-title').value),startAt=futureUtc($('schedule-create-start').value),timezone=zone($('schedule-create-zone').value),duration=integer($('schedule-create-duration').value,30,1380),isRecurring=$('schedule-create-recurring').checked===true;
+    if(!title||!startAt||!timezone||duration===null){scheduleError('Adj meg címet, érvényes időzónát, 30–1380 perces időtartamot és legalább 5 perccel későbbi UTC-kezdést (legfeljebb 366 nap).');return;}
+    return scheduleWrite('schedule','POST',{title,startAt,timezone,duration,isRecurring},'Új '+(isRecurring?'hetente ismétlődő':'egyszeri')+' adás: '+title+' · '+startAt+' · időzóna: '+timezone+' · '+duration+' perc',data=>validScheduleSegment(data?.segment));
+  }
+  function scheduleEdit(){const segment=selectedSegment();if(!segment){scheduleError('Válassz frissen lekért saját adást.');return;}const body={segmentId:segment.id},details=[];
+    const rawTitle=$('schedule-edit-title').value,rawDuration=$('schedule-edit-duration').value,rawStart=$('schedule-edit-start').value;
+    if(rawTitle){const title=cleanTitle(rawTitle);if(!title){scheduleError('Érvénytelen adáscím.');return;}if(title!==segment.title){body.title=title;details.push('Új cím: '+title);}}
+    if(rawDuration){const duration=integer(rawDuration,30,1380);if(duration===null){scheduleError('Az időtartam 30–1380 perc lehet.');return;}body.duration=duration;details.push('Új időtartam: '+duration+' perc');}
+    if(rawStart){const startAt=futureUtc(rawStart),timezone=zone($('schedule-edit-zone').value);if(!futureSegment(segment)||!startAt||!timezone){scheduleError('Csak jövőbeli, egyszeri adás kezdése állítható át. Adj meg érvényes UTC-időt és időzónát.');return;}body.startAt=startAt;body.timezone=timezone;details.push('Új kezdés: '+startAt+' · '+timezone);}
+    const fields=['title','duration','startAt'].filter(k=>Object.hasOwn(body,k));if(!fields.length){scheduleError('Adj meg legalább egy módosítandó értéket.');return;}
+    if(segment.isRecurring&&(Object.hasOwn(body,'title')||Object.hasOwn(body,'duration')))body.confirmRecurringSeriesEdit=true;
+    return scheduleWrite('schedule','PATCH',body,'Adás: '+text(segment.title,140)+' · '+segment.startAt+'\n'+details.join('\n')+(segment.isRecurring?'\nFIGYELEM: az ismétlődő sorozat egészét érintheti.':''),data=>exactFields(data?.updated,fields));
+  }
+  function scheduleCancel(){const s=selectedSegment();if(!s){scheduleError('Válassz frissen lekért saját adást.');return;}
+    return scheduleWrite('schedule','PATCH',{segmentId:s.id,isCanceled:true,...(s.isRecurring?{confirmNextOccurrenceCancellation:true}:{})},'A '+(s.isRecurring?'következő ismétlődő alkalom':'kiválasztott egyszeri adás')+' lemondása: '+text(s.title,140)+' · '+s.startAt,data=>exactFields(data?.updated,['isCanceled']));
+  }
+  function scheduleDelete(){const s=selectedSegment();if(!s){scheduleError('Válassz frissen lekért saját adást.');return;}
+    return scheduleWrite('schedule','DELETE',{segmentId:s.id,confirmSeriesDeletion:true},'Végleges törlés a Twitch-műsorrendből: '+text(s.title,140)+' · '+s.startAt+(s.isRecurring?'\nFIGYELEM: a TELJES ismétlődő sorozat törlődhet.':''),data=>data?.deleted===true);
+  }
+  function scheduleVacation(enabled){if(!enabled){if(!scheduleSnapshot?.vacation){scheduleError('Nincs friss, rögzített távollét.');return;}return scheduleWrite('schedule-vacation','POST',{enabled:false},'A jelenlegi Twitch-távollét megszüntetése.',data=>data?.vacationUpdated===false);}
+    const startAt=futureUtc($('schedule-vacation-start').value),endAt=futureUtc($('schedule-vacation-end').value),timezone=zone($('schedule-vacation-zone').value);
+    if(!startAt||!endAt||!timezone||Date.parse(endAt)<=Date.parse(startAt)||Date.parse(endAt)-Date.parse(startAt)>90*24*60*60_000){scheduleError('Érvényes jövőbeli UTC-kezdés, későbbi UTC-befejezés (legfeljebb 90 nap) és időzóna szükséges.');return;}
+    return scheduleWrite('schedule-vacation','POST',{enabled:true,startAt,endAt,timezone},'A Twitch-távollét beállítása / cseréje: '+startAt+' – '+endAt+' · '+timezone,data=>data?.vacationUpdated===true);
+  }
+  function chatSettingsWrite(){const key=$('chat-settings-mode').value;if(!chatSnapshot||!Object.hasOwn(chatModes,key)||typeof chatSnapshot.settings[key]!=='boolean'){setState('chat-settings-write-state','A kiválasztott mód állapota nem igazolható.','error');return;}
+    const raw=$('chat-settings-enabled').value,field=chatModes[key];if(raw!=='true'&&raw!=='false')return;const enabled=raw==='true',body={[key]:enabled};
+    if(enabled&&field.duration){const n=integer($('chat-settings-duration').value,field.min,field.max);if(n===null||field.allowed&&!field.allowed.includes(n)){setState('chat-settings-write-state','Érvényes időtartam szükséges: '+(field.allowed?field.allowed.join(', '):field.min+'–'+field.max)+' '+field.unit+'.','error');return;}body[field.duration]=n;}
+    if(Object.entries(body).every(([k,v])=>chatSnapshot.settings[k]===v)){setState('chat-settings-write-state','A kiválasztott érték már be van állítva.');return;}
+    return mutateNative('chat-settings','PATCH',body,'A chatmód módosítása: '+field.label+' · '+flag(enabled)+(enabled&&field.duration?' · '+body[field.duration]+' '+field.unit:''),data=>validChatSettings(data?.settings)&&Object.entries(body).every(([k,v])=>data.settings[k]===v),chatSnapshot,chatSettingsScope,'chat-settings-write-state');
+  }
+  function bindNativeSettings(){
+    const handler=(id,fn)=>$(id).addEventListener('submit',event=>{event.preventDefault();return fn();});
+    handler('schedule-create-form',scheduleCreate);handler('schedule-edit-form',scheduleEdit);handler('schedule-vacation-form',()=>scheduleVacation(true));handler('chat-settings-write-form',chatSettingsWrite);
+    $('schedule-segment-select').addEventListener('change',onScheduleSelect);$('schedule-cancel-submit').addEventListener('click',scheduleCancel);$('schedule-delete-submit').addEventListener('click',scheduleDelete);$('schedule-vacation-disable').addEventListener('click',()=>scheduleVacation(false));
+    $('chat-settings-mode').addEventListener('change',onChatMode);$('chat-settings-enabled').addEventListener('change',syncNativeControls);
+  }
   const consentOptions=[['channel:manage:broadcast','Adásbeállítások (írási jogosultságot is biztosít)'],['moderator:read:followers','Követők'],['channel:read:subscriptions','Feliratkozók'],['channel:read:goals','Célok'],['channel:read:ads','Reklámütemezés'],['channel:read:polls','Szavazások'],['channel:read:predictions','Tippek'],['channel:read:redemptions','Csatornapontos jutalmak'],['moderator:read:chat_settings','Chatbeállítások'],['moderator:read:chatters','Chat résztvevői'],['moderator:read:automod_settings','AutoMod'],['moderator:read:shield_mode','Shield Mode'],['moderation:read','Moderátorok és tiltások'],['moderator:read:blocked_terms','Letiltott kifejezések'],['moderator:read:unban_requests','Feloldási kérelmek'],['channel:read:vips','VIP-tagok']];
+  if(nativeSettingsEnabled)consentOptions.push([scheduleScope,'Műsorrend módosítása (írási jogosultság)'],[chatSettingsScope,'Chatbeállítás módosítása (írási jogosultság)']);
   if(main.dataset.managedChatbot==='enabled')consentOptions.push(['channel:bot','Saját chatbot'],['channel:manage:moderators','Moderátorok kezelése (írási jogosultság)']);
   const consentInputs=new Map();
   function prepareConsent(record){
@@ -310,10 +422,11 @@
   function select(index,focus=false){tabs.forEach((tab,i)=>{const current=i===index;tab.setAttribute('aria-selected',String(current));tab.tabIndex=current?0:-1;$(tab.getAttribute('aria-controls')).hidden=!current;});if(focus)tabs[index].focus();}
   tabs.forEach((tab,i)=>{tab.addEventListener('click',()=>select(i));tab.addEventListener('keydown',e=>{let next;if(e.key==='ArrowRight')next=(i+1)%tabs.length;else if(e.key==='ArrowLeft')next=(i-1+tabs.length)%tabs.length;else if(e.key==='Home')next=0;else if(e.key==='End')next=tabs.length-1;else return;e.preventDefault();select(next,true);});});
   $('chatbot-link').hidden=main.dataset.managedChatbot!=='enabled';
+  $('schedule-write-panel').hidden=!nativeSettingsEnabled;$('chat-settings-write-panel').hidden=!nativeSettingsEnabled;
   $('broadcast-write-panel').hidden=!writeEnabled;$('twitch-oauth-panel').hidden=!oauthEnabled;$('twitch-oauth-unavailable').hidden=oauthEnabled;
   for(const key of Object.keys(tools))$(key+'-refresh').addEventListener('click',()=>readTool(key));
   for(const field of ['title','tags'])$('broadcast-'+field+'-form').addEventListener('submit',e=>{e.preventDefault();return writeBroadcast(field);});
-  $('twitch-oauth-form').addEventListener('submit',e=>{e.preventDefault();return startConsent();});syncControls();
+  $('twitch-oauth-form').addEventListener('submit',e=>{e.preventDefault();return startConsent();});bindNativeSettings();syncControls();
   refresh.addEventListener('click',load);
   window.addEventListener('pageshow',event=>{if(!event.persisted)return;epoch++;busy=false;clear();setState('connection-state','A munkamenetet új lekéréssel ellenőrizd.');noData('Az előző munkamenet adatai nem jeleníthetők meg.');setState('twitch-status','Kérj új lekérést a saját kapcsolat ellenőrzéséhez.');});
   // Deliberately no load() here: every provider read starts from explicit UI action.

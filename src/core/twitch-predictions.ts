@@ -149,8 +149,9 @@ export async function readTwitchPredictions(input: { clientId: string; accessTok
   }
 }
 
-export async function createTwitchPrediction(input: { clientId: string; accessToken: string; broadcasterId: string; prediction: TwitchPredictionCreate }): Promise<TwitchPrediction> {
+export async function createTwitchPrediction(input: { clientId: string; accessToken: string; broadcasterId: string; prediction: TwitchPredictionCreate; beforeWrite?:()=>Promise<void> }): Promise<TwitchPrediction> {
   const url = new URL(`${HELIX}/predictions`);
+  await input.beforeWrite?.();
   const response = await helix(input, url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
     broadcaster_id: input.broadcasterId, title: input.prediction.title, outcomes: input.prediction.outcomes, prediction_window: input.prediction.window
   }) });
@@ -165,10 +166,11 @@ export async function createTwitchPrediction(input: { clientId: string; accessTo
   } catch { throw new Error("TWITCH_PREDICTION_RESULT_UNCONFIRMED"); }
 }
 
-export async function endTwitchPrediction(input: { clientId: string; accessToken: string; broadcasterId: string; prediction: TwitchPredictionEnd }): Promise<TwitchPrediction> {
+export async function endTwitchPrediction(input: { clientId: string; accessToken: string; broadcasterId: string; prediction: TwitchPredictionEnd; beforeWrite?:()=>Promise<void>; beforeRead?:()=>Promise<void> }): Promise<TwitchPrediction> {
   const lookup = new URL(`${HELIX}/predictions`);
   lookup.searchParams.set("broadcaster_id", input.broadcasterId);
   lookup.searchParams.set("id", input.prediction.id);
+  await input.beforeRead?.();
   const currentResponse = await helix(input, lookup);
   if (!currentResponse.ok) throw safeError(currentResponse);
   let current: TwitchPrediction;
@@ -188,6 +190,7 @@ export async function endTwitchPrediction(input: { clientId: string; accessToken
     if (!current.outcomes.some(outcome => outcome.id === requested.winningOutcomeId)) throw new Error("TWITCH_PREDICTION_OUTCOME_NOT_FOUND");
   }
   const url = new URL(`${HELIX}/predictions`);
+  await input.beforeWrite?.();
   const response = await helix(input, url, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
     broadcaster_id: input.broadcasterId, id: requested.id, status: requested.status,
     ...(requested.status === "RESOLVED" ? { winning_outcome_id: requested.winningOutcomeId } : {})

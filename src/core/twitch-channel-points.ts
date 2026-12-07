@@ -225,20 +225,22 @@ function rewardUrl(input: { broadcasterId: string }, id?: string): URL {
   return url;
 }
 
-export async function createTwitchCustomReward(input: { clientId: string; accessToken: string; broadcasterId: string; settings: TwitchRewardSettings }): Promise<TwitchReward> {
+export async function createTwitchCustomReward(input: { clientId: string; accessToken: string; broadcasterId: string; settings: TwitchRewardSettings;beforeWrite?:()=>Promise<void> }): Promise<TwitchReward> {
+  await input.beforeWrite?.();
   const response = await helix(input, rewardUrl(input), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(rewardBody(input.settings, true)) });
   if ((response.status >= 300 && response.status < 400) || response.status >= 500) throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");
   if (!response.ok) throw safeError(response);
-  const body = await readJson(response);
+  let body:Record<string,unknown>;try{body=await readJson(response);}catch{throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");}
   if (!Array.isArray(body.data) || body.data.length !== 1) throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");
   const reward = normalizeReward(body.data[0], input.broadcasterId, true);
   if (!reward) throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");
   return reward;
 }
 
-async function ensureManageable(input: { clientId: string; accessToken: string; broadcasterId: string }, rewardId: string): Promise<TwitchReward> {
+async function ensureManageable(input: { clientId: string; accessToken: string; broadcasterId: string;beforeRead?:()=>Promise<void> }, rewardId: string): Promise<TwitchReward> {
   const url = rewardUrl(input, rewardId);
   url.searchParams.set("only_manageable_rewards", "true");
+  await input.beforeRead?.();
   const response = await helix(input, url);
   if (!response.ok) throw safeError(response);
   const body = await readJson(response);
@@ -248,22 +250,24 @@ async function ensureManageable(input: { clientId: string; accessToken: string; 
   return reward;
 }
 
-export async function updateTwitchCustomReward(input: { clientId: string; accessToken: string; broadcasterId: string; rewardId: string; settings: TwitchRewardSettings }): Promise<TwitchReward> {
+export async function updateTwitchCustomReward(input: { clientId: string; accessToken: string; broadcasterId: string; rewardId: string; settings: TwitchRewardSettings;beforeRead?:()=>Promise<void>;beforeWrite?:()=>Promise<void> }): Promise<TwitchReward> {
   const rewardId = normalizeId(input.rewardId);
   await ensureManageable(input, rewardId);
+  await input.beforeWrite?.();
   const response = await helix(input, rewardUrl(input, rewardId), { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(rewardBody(input.settings, false)) });
   if ((response.status >= 300 && response.status < 400) || response.status >= 500) throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");
   if (!response.ok) throw safeError(response);
-  const body = await readJson(response);
+  let body:Record<string,unknown>;try{body=await readJson(response);}catch{throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");}
   if (!Array.isArray(body.data) || body.data.length !== 1) throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");
   const reward = normalizeReward(body.data[0], input.broadcasterId, true);
-  if (!reward) throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");
+  if (!reward || reward.id!==rewardId) throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");
   return reward;
 }
 
-export async function deleteTwitchCustomReward(input: { clientId: string; accessToken: string; broadcasterId: string; rewardId: string }): Promise<void> {
+export async function deleteTwitchCustomReward(input: { clientId: string; accessToken: string; broadcasterId: string; rewardId: string;beforeRead?:()=>Promise<void>;beforeWrite?:()=>Promise<void> }): Promise<void> {
   const rewardId = normalizeId(input.rewardId);
   await ensureManageable(input, rewardId);
+  await input.beforeWrite?.();
   const response = await helix(input, rewardUrl(input, rewardId), { method: "DELETE" });
   if ((response.status >= 300 && response.status < 400) || response.status >= 500) throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");
   if (!response.ok) throw safeError(response);
@@ -297,7 +301,7 @@ export async function readTwitchRewardRedemptions(input: {
 }
 
 export async function updateTwitchRedemptionStatus(input: {
-  clientId: string; accessToken: string; broadcasterId: string; rewardId: string; redemptionId: string; status: "FULFILLED" | "CANCELED";
+  clientId: string; accessToken: string; broadcasterId: string; rewardId: string; redemptionId: string; status: "FULFILLED" | "CANCELED";beforeRead?:()=>Promise<void>;beforeWrite?:()=>Promise<void>;
 }): Promise<TwitchRedemption> {
   const rewardId = normalizeId(input.rewardId), redemptionId = normalizeId(input.redemptionId);
   if (input.status !== "FULFILLED" && input.status !== "CANCELED") throw new Error("TWITCH_REDEMPTIONS_INVALID_REQUEST");
@@ -306,6 +310,7 @@ export async function updateTwitchRedemptionStatus(input: {
   lookup.searchParams.set("broadcaster_id", input.broadcasterId);
   lookup.searchParams.set("reward_id", rewardId);
   lookup.searchParams.set("id", redemptionId);
+  await input.beforeRead?.();
   const currentResponse = await helix(input, lookup);
   if (!currentResponse.ok) throw safeError(currentResponse);
   const currentBody = await readJson(currentResponse);
@@ -318,10 +323,11 @@ export async function updateTwitchRedemptionStatus(input: {
   url.searchParams.set("broadcaster_id", input.broadcasterId);
   url.searchParams.set("reward_id", rewardId);
   url.searchParams.set("id", redemptionId);
+  await input.beforeWrite?.();
   const response = await helix(input, url, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: input.status }) });
   if ((response.status >= 300 && response.status < 400) || response.status >= 500) throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");
   if (!response.ok) throw safeError(response);
-  const body = await readJson(response);
+  let body:Record<string,unknown>;try{body=await readJson(response);}catch{throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");}
   if (!Array.isArray(body.data) || body.data.length !== 1) throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");
   const updated = normalizeRedemption(body.data[0], input.broadcasterId, rewardId);
   if (!updated || updated.id !== redemptionId || updated.status !== input.status) throw new Error("TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED");
@@ -332,7 +338,7 @@ export async function updateTwitchRedemptionStatus(input: {
 /** Official Helix permits up to 50 repeated id values for one reward. Confirm
  * every exact pending ID first; a partial PATCH response is never retried. */
 export async function updateTwitchRedemptionsBulk(input: {
-  clientId:string;accessToken:string;broadcasterId:string;rewardId:string;redemptionIds:unknown;status:"FULFILLED"|"CANCELED";beforeWrite?:()=>Promise<void>
+  clientId:string;accessToken:string;broadcasterId:string;rewardId:string;redemptionIds:unknown;status:"FULFILLED"|"CANCELED";beforeRead?:()=>Promise<void>;beforeWrite?:()=>Promise<void>
 }):Promise<{updatedIds:string[];unconfirmedIds:string[];complete:boolean}> {
   const rewardId=normalizeId(input.rewardId),ids=normalizeTwitchRedemptionIds(input.redemptionIds);
   if(!ids || (input.status!=="FULFILLED"&&input.status!=="CANCELED"))throw new Error("TWITCH_REDEMPTIONS_INVALID_REQUEST");
@@ -340,6 +346,7 @@ export async function updateTwitchRedemptionsBulk(input: {
   const url=new URL(`${HELIX}/channel_points/custom_rewards/redemptions`);
   url.searchParams.set("broadcaster_id",input.broadcasterId);url.searchParams.set("reward_id",rewardId);for(const id of ids)url.searchParams.append("id",id);
   const requested=new Set(ids);
+  await input.beforeRead?.();
   const preflight=await helix(input,url);if(!preflight.ok)throw safeError(preflight);
   const before=await readJson(preflight);
   if(!Array.isArray(before.data)||before.data.length>ids.length)throw new Error("TWITCH_REDEMPTIONS_INVALID_RESPONSE");

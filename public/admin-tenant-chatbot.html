@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
   <link rel="stylesheet" href="/admin-chatbot.css?v=18">
   <link rel="stylesheet" href="/assets/admin-tenant-chatbot.css?v=1">
-  <script defer src="/assets/admin-tenant-chatbot.js?v=2"></script>
+  <script defer src="/assets/admin-tenant-chatbot.js?v=3"></script>
   <script defer src="/admin-managed-bot-registration.js?v=12"></script>
   <script defer src="/admin-chatbot-health.js?v=4"></script>
 </head>
@@ -16,7 +16,7 @@
 <main class="wrap" id="main">
   <p class="eyebrow">AUTOMATIZÁCIÓ · CHATBOT</p><h1>Saját chatbot</h1>
   <p>A központi bot a saját Twitch-csatornádon használható. A mentett beállítások, az éles kiadások és az állapotjelentések ehhez a munkaterülethez tartoznak.</p>
-  <nav class="tenant-bot-nav" aria-label="Chatbot funkciók"><a href="#bot-overview-panel" id="bot-overview-tab">Kapcsolat</a><a href="#bot-commands-panel" id="bot-commands-tab">Parancsok</a><a href="#bot-timers-panel" id="bot-timers-tab">Időzítők</a><a href="#bot-health-panel" id="bot-health-tab">Diagnosztika</a></nav>
+  <nav class="tenant-bot-nav" aria-label="Chatbot funkciók"><a href="#bot-overview-panel" id="bot-overview-tab">Kapcsolat</a><a href="#bot-commands-panel" id="bot-commands-tab">Parancsok</a><a href="#bot-timers-panel" id="bot-timers-tab">Időzítők</a><a href="#bot-loyalty-panel" id="bot-loyalty-tab">Hűségpontok</a><a href="#bot-health-panel" id="bot-health-tab">Diagnosztika</a></nav>
   <p id="status" role="status" aria-live="polite">Állapot betöltése…</p>
   <div id="bot-overview-panel">
     <section class="bot-panel" id="tenant-channel" aria-labelledby="tenant-channel-title">
@@ -65,6 +65,16 @@
       </form>
     </section>
   </div>
+  <section class="bot-panel" id="bot-loyalty-panel" aria-labelledby="tenant-points-title">
+    <h2 id="tenant-points-title">Virtuális hűségpontok · saját munkaterület</h2>
+    <p class="note">A helyi SANCI közösségi pontok nem Twitch Channel Points és nem nézésidő. Ez a kezelői nézet a saját munkaterületed tárolt pontnaplóját mutatja, beleértve a korábbi saját bot egyenlegét is. Nem igazolja az élő pontszerzés működését, és nincs pontmódosítás vagy jutalombeváltás.</p>
+    <form id="tenant-points-form" class="tenant-edit-form" hidden>
+      <label for="tenant-points-user">Pontos Twitch-felhasználóazonosító (nem felhasználónév)</label><input id="tenant-points-user" type="text" inputmode="numeric" maxlength="32" pattern="[1-9][0-9]{0,31}" autocomplete="off" required disabled>
+      <div class="bot-actions"><button type="submit" id="tenant-points-read" disabled>Egyenleg és utolsó pontmozgások lekérése</button><button type="button" id="tenant-points-clear" disabled>Adatok törlése a nézetből</button></div>
+    </form>
+    <p id="tenant-points-summary" role="status" aria-live="polite">A pontnapló elérhetőségének ellenőrzése…</p>
+    <div id="tenant-points-results" class="bot-cards"></div>
+  </section>
   <div id="bot-health-panel" aria-label="Közös bot diagnosztikája"><section id="chatbot-health" hidden></section></div>
   <noscript>A chatbot kezelőfelületéhez JavaScript szükséges. A bot állapota ettől még nem változik.</noscript>
 </main>

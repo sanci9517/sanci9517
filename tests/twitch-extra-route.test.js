@@ -70,10 +70,10 @@ async function fixture(t) {
   };
   t.after(() => { globalThis.fetch = oldFetch; });
   const { socialProviderRoute,integrationsOverviewRoute } = await import("../src/routes/integrations/social.ts");
-  function route(action, { user = "admin", method = "GET", query = "", body, origin = ORIGIN, raw, provider = "twitch", siteId=SITE, spoofSite } = {}) {
+  function route(action, { user = "admin", method = "GET", query = "", body, origin = ORIGIN, raw, provider = "twitch", siteId=SITE, spoofSite, secFetchSite } = {}) {
     const request = new Request(`${ORIGIN}/api/integrations/${provider}/${action}${query}`, {
       method,
-      headers: { ...(user ? { Cookie: `sanci9517_session=${user}-cookie` } : {}), ...(origin ? { Origin: origin } : {}), ...(spoofSite?{"X-Site-ID":spoofSite}:{}), ...(body !== undefined || raw !== undefined ? { "Content-Type": "application/json" } : {}) },
+      headers: { ...(user ? { Cookie: `sanci9517_session=${user}-cookie` } : {}), ...(origin ? { Origin: origin } : {}), ...(spoofSite?{"X-Site-ID":spoofSite}:{}),...(secFetchSite?{"Sec-Fetch-Site":secFetchSite}:{}), ...(body !== undefined || raw !== undefined ? { "Content-Type": "application/json" } : {}) },
       ...(body !== undefined || raw !== undefined ? { body: raw ?? JSON.stringify(body) } : {})
     });
     return socialProviderRoute(request, env, provider, action, siteId);
@@ -190,7 +190,7 @@ test("raid and shoutout stale-page assertions never control the actor; exact tar
     await expectStatus(await post(route,{...payload,broadcasterId:"999"}),400,"TWITCH_EXTRA_INVALID_REQUEST");
     await expectStatus(await post(route,{...payload,confirmed:false}),400,"TWITCH_EXTRA_CONFIRMATION_REQUIRED");
   }
-  await expectStatus(await post("chat-actions",{...deletion,expectedBroadcasterId:BROADCASTER}),400,"TWITCH_EXTRA_INVALID_REQUEST");
+  await expectStatus(await post("chat-actions",{...deletion,expectedBroadcasterId:BROADCASTER}),403,"TWITCH_EXTRA_SCOPE_REQUIRED");
   assert.equal(f.calls.length,2);assert.equal(f.audit().length,0);
   assert.deepEqual((await expectStatus(await post("chat-actions",shoutout),200)).data,{ok:true});
   assert.equal(f.calls.at(-1).url.pathname,"/helix/chat/shoutouts");
@@ -585,4 +585,70 @@ test("atomic OAuth credential storage refuses late tenant admin grant loss for T
     assert.equal(row.site_id,"site-other");assert.equal(row.account_id,"channel-b");assert.notEqual(row.access_token_ciphertext,"youtube-access");
     assert.equal(f.db.prepare("SELECT broadcaster_id FROM site_twitch_connections WHERE site_id=?").get(SITE).broadcaster_id,BROADCASTER);
   }finally{globalThis.fetch=originalFetch}
+});
+
+test("two tenant native chat writes use exact active actor, channel and credential despite a colliding message ID",async t=>{
+ const f=await fixture(t);f.connect(["moderator:manage:chat_messages"]);
+ const second=await encryptTwitchToken(ENCRYPTION,"peer-write-token");
+ f.db.prepare(`INSERT INTO site_twitch_connections SELECT 'peer-link','site-other','outsider','98765','other_login',?,?,refresh_token_ciphertext,refresh_token_iv,
+   scopes_json,access_token_expires_at,status,last_validated_at,updated_at,refresh_lock_token,refresh_lock_until FROM site_twitch_connections WHERE site_id=?`).run(second.ciphertext,second.iv,SITE);
+ const a={...deletion,expectedBroadcasterId:BROADCASTER},b={...deletion,expectedBroadcasterId:"98765"};
+ const post=(body,over={})=>f.route("chat-actions",{method:"POST",body,...over});
+ const peer={siteId:"site-other",user:"outsider",spoofSite:SITE};
+ await expectStatus(await post(b),409,"TWITCH_EXTRA_CONNECTION_CHANGED");
+ await expectStatus(await post(a,peer),409,"TWITCH_EXTRA_CONNECTION_CHANGED");
+ await expectStatus(await post(b,{...peer,user:"admin"}),403,"SITE_ACCESS_DENIED");
+ await expectStatus(await post(a,{secFetchSite:"same-site"}),403,"CSRF_ORIGIN_INVALID");
+ assert.equal(f.calls.length,0);assert.equal(f.audit().length,0);
+ await expectStatus(await post(a),200);
+ f.setAccess("peer-write-token");
+ await expectStatus(await post(b,peer),200);
+ assert.deepEqual(f.calls.map(x=>Object.fromEntries(x.url.searchParams)),[
+  {broadcaster_id:BROADCASTER,moderator_id:BROADCASTER,message_id:MSG},
+  {broadcaster_id:"98765",moderator_id:"98765",message_id:MSG}
+ ]);
+ assert.deepEqual(f.audit().map(x=>x.entity_id),["site-default:"+BROADCASTER,"site-other:98765"]);
+ f.db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-other' AND user_id='outsider'");
+ await expectStatus(await post(b,peer),403,"SITE_ACCESS_DENIED");
+ assert.equal(f.calls.length,2);
+});
+test("same-broadcaster token rotation during the audit blocks a native write",async t=>{
+ const f=await fixture(t);f.connect(["moderator:manage:chat_messages"]);
+ const sealed=await encryptTwitchToken(ENCRYPTION,"new-token-after-audit"),originalBatch=f.env.DB.batch;
+ f.env.DB.batch=async stmts=>{
+  const result=await originalBatch(stmts);
+  f.db.prepare("UPDATE site_twitch_connections SET access_token_ciphertext=?,access_token_iv=? WHERE site_id=?").run(sealed.ciphertext,sealed.iv,SITE);
+  return result;
+ };
+ await expectStatus(await f.route("chat-actions",{method:"POST",body:{...deletion,expectedBroadcasterId:BROADCASTER}}),409,"TWITCH_EXTRA_CONNECTION_CHANGED");
+ assert.equal(f.calls.length,0);assert.equal(f.audit().length,1);
+ assert.doesNotMatch(JSON.stringify(f.audit()),/new-token-after-audit|message-private/);
+});
+test("role revocation during a VOD ownership pre-read stops DELETE and suppresses audit intent",async t=>{
+ const f=await fixture(t);f.connect(["channel:manage:videos"]);
+ f.setRespond((url,init)=>{
+  assert.equal(init.method,"GET");assert.equal(url.pathname,"/helix/videos");
+  f.db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-default' AND user_id='admin'");
+  return Response.json({data:[{id:"42",user_id:BROADCASTER,type:"archive"}]});
+ });
+ await expectStatus(await f.route("account-tools",{method:"POST",body:{action:"delete-video",videoId:"42",confirmed:true,expectedBroadcasterId:BROADCASTER}}),403,"SITE_ACCESS_DENIED");
+ assert.equal(f.calls.length,1);assert.equal(f.audit().length,0);
+});
+test("post-effect membership loss returns uncertain without releasing provider data; simulation has an exact read fence",async t=>{
+ const f=await fixture(t);f.connect(["user:edit"]);
+ f.setRespond((url,init)=>{
+  assert.equal(init.method,"PUT");
+  f.db.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-default' AND user_id='admin'");
+  return Response.json({data:[{id:BROADCASTER,description:"private-result-after-revocation"}]});
+ });
+ const uncertain=await expectStatus(await f.route("account-tools",{method:"POST",body:{action:"update-description",description:"new",confirmed:true,expectedBroadcasterId:BROADCASTER}}),502,"TWITCH_EXTRA_RESULT_UNCONFIRMED");
+ assert.doesNotMatch(JSON.stringify(uncertain),/private-result/);assert.equal(f.calls.length,1);assert.equal(f.audit().length,1);
+ f.db.exec("UPDATE site_memberships SET role='admin' WHERE site_id='site-default' AND user_id='admin'");
+ f.connect(["moderation:read"]);const sealed=await encryptTwitchToken(ENCRYPTION,"changed-after-simulation");
+ f.setRespond(()=>{
+  f.db.prepare("UPDATE site_twitch_connections SET access_token_ciphertext=?,access_token_iv=? WHERE site_id=?").run(sealed.ciphertext,sealed.iv,SITE);
+  return Response.json({data:[{msg_id:"1",is_permitted:true}]});
+ });
+ const blocked=await expectStatus(await f.route("moderation-extra",{method:"POST",body:{action:"check-automod",message:"private",expectedBroadcasterId:BROADCASTER}}),409,"TWITCH_CONNECTION_CHANGED");
+ assert.equal(blocked.data,undefined);assert.equal(f.audit().length,1);assert.equal(f.calls.length,2);
 });

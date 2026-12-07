@@ -35,6 +35,9 @@
     for(const id of ['save','tenant-prefix','draft','tenant-add-command','tenant-add-timer','tenant-simulate'])$(id).disabled=!loaded||busy;
     $('reload').disabled=busy;
     $('tenant-compare-commands').disabled=!loaded||busy;
+    const pointsAvailable=loaded&&state?.managedPointsReadAvailable===true;
+    $('tenant-points-form').hidden=!pointsAvailable;
+    for(const id of ['tenant-points-user','tenant-points-read','tenant-points-clear'])$(id).disabled=!pointsAvailable||busy;
     $('tenant-restore-commands').disabled=!loaded||busy||dirty()||comparison?.canRestore!==true||comparison.draftRevision!==revision;
     const verified=loaded&&state?.tenantOAuthRedirectConfigured===true&&state?.tenantOAuthRedirect===channelRedirect;
     const expansion=verified&&state?.tenantOAuthScopeExpansionSupported===true;
@@ -47,6 +50,26 @@
   }
   const element=(tag,content)=>{const n=document.createElement(tag);if(content!==undefined)n.textContent=content;return n;};
   const button=(label,fn)=>{const b=element('button',label);b.type='button';b.addEventListener('click',()=>{if(busy||!loaded)return;try{fn();}catch(e){notice(e.message,true);}});return b;};
+  const pointsPrompt='Írd be a saját munkaterületeden vizsgálandó néző Twitch-azonosítóját.';
+  function clearPoints(message=pointsPrompt,clearInput=false){
+    $('tenant-points-results').replaceChildren();$('tenant-points-summary').textContent=message;
+    if(clearInput)$('tenant-points-user').value='';
+  }
+  function showPoints(data){
+    const point=v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000;
+    const kinds={earn:'Jóváírás',spend:'Költés',refund:'Visszatérítés',adjust:'Helyi korrekció'};
+    if(data?.scope!=='site-community-virtual-ledger'||data.pointsKind!=='sanci_virtual'||typeof data.known!=='boolean'||typeof data.hasMore!=='boolean'||!Array.isArray(data.recent)||data.recent.length>20||data.hasMore&&data.recent.length!==20||data.known&&(!point(data.balance)||!data.recent.length)||!data.known&&(data.balance!==null||data.recent.length||data.hasMore))throw Error('A pontnapló válasza nem ellenőrizhető.');
+    const rows=data.recent.map(entry=>{
+      if(!entry||!Object.hasOwn(kinds,entry.kind)||!Number.isSafeInteger(entry.delta)||entry.delta===0||Math.abs(entry.delta)>1000000||!point(entry.balanceAfter)||!point(entry.balanceAfter-entry.delta)||!Number.isSafeInteger(entry.createdAtMs)||entry.createdAtMs<0||entry.createdAtMs>8640000000000000)throw Error('A pontnapló válasza nem ellenőrizhető.');
+      const p=element('p',new Date(entry.createdAtMs).toLocaleString('hu-HU')+' · '+kinds[entry.kind]+' · '+(entry.delta>0?'+':'')+entry.delta+' pont · akkori egyenleg: '+entry.balanceAfter);
+      return p;
+    });
+    clearPoints(data.known?'Tárolt egyenleg: '+data.balance+' virtuális pont.':'Nincs tárolt pontegyenleg ennél a nézőnél ebben a munkaterületben.');
+    if(!data.known)return;
+    const card=element('article');card.className='bot-card';card.append(element('strong','Utolsó '+rows.length+' pontmozgás'),...rows);
+    if(data.hasMore)card.append(element('p','További régebbi bejegyzések is vannak; ez a nézet az utolsó 20-at mutatja.'));
+    $('tenant-points-results').append(card);
+  }
   function clearHistory(message='Még nincs összehasonlítás.'){
     comparison=null;$('tenant-history-results').replaceChildren();$('tenant-history-summary').textContent=message;
   }
@@ -112,9 +135,9 @@
   }
   async function load(){
     if(busy)return;if(loaded&&dirty()&&!window.confirm('A helyi, nem mentett változtatások elvesznek. Újratöltöd a mentett piszkozatot?'))return;
-    clearHistory();busy=true;sync();notice('A saját munkaterület állapotának lekérése…');
-    try{const d=await api('status');if(!d||!integer(d.draftRevision)||!d.draft||typeof d.tenantOAuthRedirectConfigured!=='boolean')throw Error('A munkaterület állapota nem igazolható.');revision=d.draftRevision;state=d;snapshot=format(d.draft);editor.value=snapshot;readDraft();loaded=true;clearEdit();render();renderConnection();emit();notice('A saját munkaterület mentett állapota betöltve.');}
-    catch(e){loaded=false;state=null;renderConnection();notice(e.message,true);}
+    clearHistory();clearPoints('A pontnapló elérhetőségének ellenőrzése…',true);busy=true;sync();notice('A saját munkaterület állapotának lekérése…');
+    try{const d=await api('status');if(!d||!integer(d.draftRevision)||!d.draft||typeof d.tenantOAuthRedirectConfigured!=='boolean')throw Error('A munkaterület állapota nem igazolható.');revision=d.draftRevision;state=d;clearPoints(d.managedPointsReadAvailable===true?pointsPrompt:'A saját pontnapló lekérése még nem érhető el.');snapshot=format(d.draft);editor.value=snapshot;readDraft();loaded=true;clearEdit();render();renderConnection();emit();notice('A saját munkaterület mentett állapota betöltve.');}
+    catch(e){loaded=false;state=null;clearPoints('A jogosultság nem igazolható.',true);renderConnection();notice(e.message,true);}
     finally{busy=false;sync();}
   }
   $('tenant-redirect').value=channelRedirect;
@@ -134,6 +157,19 @@
   $('tenant-timer-form').addEventListener('submit',e=>{e.preventDefault();if(busy||!loaded)return;try{const d=readDraft(),minutes=Number($('tenant-timer-minutes').value);if(d.timers.length>=30||!Number.isInteger(minutes)||minutes<1||minutes>10080)throw Error('Az időzítő vagy az ismétlési idő meghaladja a korlátot.');d.timers.push({id:crypto.randomUUID(),enabled:true,timezone:'UTC',schedule:{kind:'interval',anchorAt:Date.now(),intervalSeconds:minutes*60},livePolicy:$('tenant-timer-live').value,rotation:{mode:'sequential',items:[{id:crypto.randomUUID(),kind:'text',value:$('tenant-timer-message').value,weight:1}]}});$('tenant-timer-form').reset();updateDraft(d);notice('Időzítő a helyi piszkozatban. Még nem küld üzenetet.');}catch(e){notice(e.message,true);}});
   $('reload').addEventListener('click',load);
   $('save').addEventListener('click',async()=>{if(busy||!loaded)return;if(!dirty()){notice('Nincs mentetlen módosítás.');return;}let draft;try{draft=readDraft();}catch(e){notice(e.message,true);return;}busy=true;sync();try{const r=await api('save',{revision,draft});if(!r?.draft||r.revision!==revision+1)throw Error('A mentés eredménye nem igazolható. Töltsd újra az állapotot.');revision=r.revision;snapshot=format(r.draft);editor.value=snapshot;state={...state,draftRevision:revision,draft:r.draft};clearHistory('A mentett piszkozat megváltozott. Kérj új összehasonlítást.');clearEdit();render();emit();notice('Piszkozat mentve: '+revision+'. Az éles kiadás változatlan.');}catch(e){notice(e.message,true);}finally{busy=false;sync();}});
+  $('tenant-points-user').addEventListener('input',()=>clearPoints());
+  $('tenant-points-clear').addEventListener('click',()=>clearPoints(pointsPrompt,true));
+  $('tenant-points-form').addEventListener('submit',async e=>{
+    e.preventDefault();if(busy||!loaded||state?.managedPointsReadAvailable!==true)return;
+    const id=$('tenant-points-user').value;
+    if(!/^[1-9]\d{0,31}$/.test(id)){clearPoints('Pontos, pozitív Twitch-felhasználóazonosító szükséges.');return;}
+    busy=true;sync();clearPoints('A saját munkaterület pontnaplójának lekérése…');
+    try{const data=await api('managed-points-read',{userId:id});if($('tenant-points-user').value===id)showPoints(data);}
+    catch(e){clearPoints('A pontnapló nem érhető el. Ellenőrizd a jogosultságot és próbáld később újra.');}
+    finally{busy=false;sync();}
+  });
+  // No selected viewer or result should survive navigation/back-forward cache.
+  window.addEventListener('pagehide',()=>clearPoints(pointsPrompt,true));
   $('tenant-compare-commands').addEventListener('click',async()=>{
     if(!loaded||busy)return;clearHistory('Összehasonlítás lekérése…');busy=true;sync();
     try{showComparison(await api('managed-config-diff'));}catch(e){clearHistory(e.message);notice(e.message,true);}finally{busy=false;sync();}

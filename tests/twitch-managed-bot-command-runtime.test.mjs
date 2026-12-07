@@ -499,3 +499,22 @@ test("two verified tenants admit colliding logical message/delivery/command IDs,
  assert.equal(sqlite.prepare("SELECT state FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND message_id='archive-msg'").get(site).state,"cancelled");
  assert.equal((await prepareManagedBotCommandNotification(env,site,await request(other,{messageId:"new",deliveryId:"new",when:now+61000}),now+61000)).code,"inactive");
 });
+
+test("stale deployed app/bot binding rejects otherwise signed notification before a new receipt",async t=>{
+ const {env,registration,sqlite}=await setup();const calls=stub(t);
+ for(const changed of [{TWITCH_CLIENT_ID:"retired-client"},{TWITCH_MANAGED_BOT_USER_ID:"999"}]){
+  const admission=await prepareManagedBotCommandNotification({...env,...changed},"site-default",await request(registration),now);
+  assert.equal(admission.code,"inactive");
+  assert.equal(receipts(sqlite).length,0);
+ }
+ assert.equal(calls.length,0);
+});
+test("app binding changes during provider verification after ACK cannot send using stale app-token proof",async t=>{
+ const {env,registration,sqlite}=await setup();const calls=stub(t,{onRead:()=>{
+  env.TWITCH_CLIENT_ID="changed-client";
+  return Response.json({data:[subscription]});
+ }});
+ const admitted=await prepareManagedBotCommandNotification(env,"site-default",await request(registration),now);
+ assert.equal(admitted.code,"reserved");await admitted.dispatch();
+ assert.equal(sendCount(calls),0);assert.equal(receipts(sqlite)[0].state,"cancelled");
+});

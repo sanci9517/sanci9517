@@ -114,6 +114,11 @@
     return payload && Object.hasOwn(payload, "data") ? payload.data : payload;
   };
 
+  const twitchWriteAccessChanged = cause => ["TWITCH_CONNECTION_CHANGED","TWITCH_EXTRA_CONNECTION_CHANGED","TWITCH_WRITE_RESULT_ACCESS_CHANGED","SITE_ACCESS_DENIED","FORBIDDEN","UNAUTHORIZED","HTTP_401","HTTP_403","TWITCH_REAUTHORIZATION_REQUIRED","TWITCH_EXTRA_SCOPE_REQUIRED","TWITCH_POLL_SCOPE_REQUIRED","TWITCH_PREDICTION_SCOPE_REQUIRED","TWITCH_REDEMPTIONS_SCOPE_REQUIRED"].includes(cause?.message);
+  const twitchWriteAccessMessage = cause => cause?.message === "TWITCH_WRITE_RESULT_ACCESS_CHANGED" ?
+    "A művelet eredménye nem igazolható. Ne ismételd meg; ellenőrizd a Twitch állapotát és töltsd újra az oldalt." :
+    "A Twitch-hozzáférés vagy a kapcsolt fiók megváltozott; töltsd újra az oldalt.";
+
   function renderProvider(provider, configured, schemaReady, connection, requestedScopes = [], permissionCatalog = null) {
     const definition = labels[provider];
     const card = element("article", "provider-card");
@@ -291,9 +296,9 @@
       renderTwitchBroadcast(card, granted.includes("channel:manage:broadcast"));
       renderTwitchCommercial(card, granted.includes("channel:edit:commercial"));
       renderTwitchAds(card, granted.includes("channel:read:ads"), granted.includes("channel:manage:ads"));
-      renderTwitchPolls(card, granted.includes("channel:read:polls") || granted.includes("channel:manage:polls"), granted.includes("channel:manage:polls"));
-      renderTwitchPredictions(card, granted.includes("channel:read:predictions") || granted.includes("channel:manage:predictions"), granted.includes("channel:manage:predictions"));
-      renderTwitchChannelPoints(card, granted.includes("channel:read:redemptions") || granted.includes("channel:manage:redemptions"), granted.includes("channel:manage:redemptions"));
+      renderTwitchPolls(card, granted.includes("channel:read:polls") || granted.includes("channel:manage:polls"), granted.includes("channel:manage:polls"), connection.account);
+      renderTwitchPredictions(card, granted.includes("channel:read:predictions") || granted.includes("channel:manage:predictions"), granted.includes("channel:manage:predictions"), connection.account);
+      renderTwitchChannelPoints(card, granted.includes("channel:read:redemptions") || granted.includes("channel:manage:redemptions"), granted.includes("channel:manage:redemptions"), connection.account);
       renderTwitchInsights(card, granted.includes("clips:edit"), granted.includes("channel:manage:clips"));
       renderTwitchEventSub(card);
       renderTwitchExtraTools(card, granted, connection.account);
@@ -1584,10 +1589,10 @@
     let pending = false, uncertain = false; let controls = [];
     const current = () => choices.find(item => item.action === select.value);
     const allowed = () => !current().scope || (Array.isArray(current().scope) ? current().scope.some(scope=>granted.includes(scope)) : granted.includes(current().scope));
-    const sourceBound = () => ["shoutout", "start-raid", "cancel-raid"].includes(current().action);
+    const targetAction = () => ["shoutout", "start-raid", "cancel-raid"].includes(current().action);
     const sourceKnown = () => typeof source?.id === "string" && /^\d{1,32}$/u.test(source.id);
     const targetControl = () => controls.find(([field]) => field.channelTarget)?.[2];
-    function sync() { const unavailable = pending || uncertain || !allowed() || (sourceBound() && !sourceKnown()); select.disabled = pending || uncertain; submit.disabled = unavailable || Boolean(targetControl() && !targetControl().selected()); for (const [, input, picker] of controls) { if (picker) picker.setDisabled(unavailable); else input.disabled = unavailable; } permissions.hidden = !sourceBound() || allowed(); if (!permissions.hidden) permissions.href = "/admin/integrations?provider=twitch&permission="+(current().action==="shoutout"?"chat":"stream")+"#twitch-permission-title"; if (!allowed()) state.textContent = `Szükséges jogosultság: ${current().scope}. Engedélyezd újra a Twitch-kapcsolatot.`; else if (sourceBound() && !sourceKnown()) state.textContent = "A kapcsolt Twitch-fiók azonosítója nem érhető el. Töltsd újra az oldalt."; }
+    function sync() { const unavailable = pending || uncertain || !allowed() || !sourceKnown(); select.disabled = pending || uncertain; submit.disabled = unavailable || Boolean(targetControl() && !targetControl().selected()); for (const [, input, picker] of controls) { if (picker) picker.setDisabled(unavailable); else input.disabled = unavailable; } permissions.hidden = !targetAction() || allowed(); if (!permissions.hidden) permissions.href = "/admin/integrations?provider=twitch&permission="+(current().action==="shoutout"?"chat":"stream")+"#twitch-permission-title"; if (!allowed()) state.textContent = `Szükséges jogosultság: ${current().scope}. Engedélyezd újra a Twitch-kapcsolatot.`; else if (!sourceKnown()) state.textContent = "A kapcsolt Twitch-fiók azonosítója nem érhető el. Töltsd újra az oldalt."; }
     function renderFields() {
       fields.replaceChildren(); controls = [];
       for (const field of current().fields || []) { if (field.channelTarget) { const picker = renderTwitchChannelTarget(fields, source?.id, sync); controls.push([field,picker.input,picker]); continue; } const label = element("label", "", field.label); let input;
@@ -1599,23 +1604,23 @@
     }
     select.addEventListener("change",renderFields);
     form.addEventListener("submit", async event => {
-      event.preventDefault(); if (pending || uncertain || !allowed() || (sourceBound() && !sourceKnown())) return;
+      event.preventDefault(); if (pending || uncertain || !allowed() || !sourceKnown()) return;
       const choice = current(); let payload = {action:choice.action};
       const picker = targetControl(), target = picker?.selected(); if (picker && !target) return;
       for (const [field,input] of controls) { if (field.channelTarget) { payload[field.key] = target.id; continue; } if (field.optional && !field.includeEmpty && !input.value) continue; payload[field.key] = field.number ? Number(input.value) : field.boolean ? input.value === "true" : input.value; }
       if (choice.transform) payload = choice.transform(payload);
-      if (sourceBound()) payload.expectedBroadcasterId = source.id;
+      payload.expectedBroadcasterId = source.id;
       if (payload.regenerateBrowserSources && !window.confirm("Az OBS böngészőforrások régi kulcsai érvénytelenné válnak. Biztosan újragenerálod őket?")) return;
-      if (!choice.simulate) { const account = sourceBound() ? `a kapcsolt Twitch-fiókon (Twitch ID: ${source.id})` : "a kapcsolt Twitch-fiókon"; if (!window.confirm(target ? `${choice.label}: @${target.login} (Twitch ID: ${target.id}) – biztosan végrehajtod ${account}?` : `${choice.label}: biztosan végrehajtod ${account}?`)) return; payload.confirmed = true; }
+      if (!choice.simulate) { const account = `a kapcsolt Twitch-fiókon (Twitch ID: ${source.id})`; if (!window.confirm(target ? `${choice.label}: @${target.login} (Twitch ID: ${target.id}) – biztosan végrehajtod ${account}?` : `${choice.label}: biztosan végrehajtod ${account}?`)) return; payload.confirmed = true; }
       pending = true; sync(); state.textContent = "Twitch-művelet folyamatban…"; output.replaceChildren();
       try { const data = await api(`/api/integrations/twitch/${route}`, {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
-        if (sourceBound() && (data?.ok !== true || (choice.action === "start-raid" && data.status !== "pending") || (choice.action === "cancel-raid" && data.status !== "canceled"))) throw new Error("TWITCH_EXTRA_RESULT_UNCONFIRMED");
+        if (targetAction() && (data?.ok !== true || (choice.action === "start-raid" && data.status !== "pending") || (choice.action === "cancel-raid" && data.status !== "canceled"))) throw new Error("TWITCH_EXTRA_RESULT_UNCONFIRMED");
         extraValue(output,data); state.textContent = choice.simulate ? "AutoMod-próba kész; a szöveget nem küldtük el a chatbe." : choice.action === "whisper" ? "A Twitch elfogadta a kérést; a privát üzenet kézbesítése nem igazolt." : "A Twitch visszaigazolta a műveletet. Frissítsd a kapcsolódó listát.";
         if (choice.action === "start-raid") { state.textContent = `A Twitch elfogadta a raid indítási kérését @${target.login} felé. A raid még függőben van: a Twitch-chatben indítható azonnal, vagy a 90 másodperces visszaszámlálás végén. A nézők átirányítása még nem igazolt.`; const cancel=element("button","action","Függő raid megszakításának előkészítése"); cancel.type="button"; cancel.onclick=()=>{if(pending||uncertain)return; select.value="cancel-raid"; renderFields(); submit.focus();}; output.append(cancel); }
         if (choice.action === "cancel-raid") state.textContent = "A Twitch visszaigazolta a függő raid megszakítását.";
         if (choice.action === "shoutout") state.textContent = `A Twitch visszaigazolta a shoutoutot @${target.login} felé. Új shoutout előtt tartsd be a Twitch várakozási idejét.`;
         if (picker) picker.consume();
-      } catch (cause) { const stale = cause?.message === "TWITCH_EXTRA_CONNECTION_CHANGED"; uncertain = !choice.simulate && (stale || (!cause?.message?.startsWith("TWITCH_EXTRA_") || ["TWITCH_EXTRA_RESULT_UNCONFIRMED","TWITCH_EXTRA_INVALID_RESPONSE","TWITCH_EXTRA_UNAVAILABLE","TWITCH_EXTRA_TIMEOUT"].includes(cause.message))); state.textContent = uncertain && !stale ? "Bizonytalan eredmény. Ne ismételd meg a műveletet; ellenőrizd Twitchen, majd töltsd újra ezt az oldalt." : extraError(cause); }
+      } catch (cause) { const stale = twitchWriteAccessChanged(cause); uncertain = stale || (!choice.simulate && (!cause?.message?.startsWith("TWITCH_EXTRA_") || ["TWITCH_EXTRA_RESULT_UNCONFIRMED","TWITCH_EXTRA_INVALID_RESPONSE","TWITCH_EXTRA_UNAVAILABLE","TWITCH_EXTRA_TIMEOUT"].includes(cause.message))); state.textContent = uncertain && !stale ? "Bizonytalan eredmény. Ne ismételd meg a műveletet; ellenőrizd Twitchen, majd töltsd újra ezt az oldalt." : stale && cause?.message !== "TWITCH_EXTRA_CONNECTION_CHANGED" ? twitchWriteAccessMessage(cause) : extraError(cause); }
       finally { pending = false; sync(); }
     }); renderFields();
   }
@@ -2218,7 +2223,7 @@
     extraWriteSection(card,"twitch-moderation-extra-write","AutoMod-próba és gyanús felhasználók", "moderation-extra",[
       {action:"check-automod",label:"AutoMod szöveg kipróbálása",scope:"moderation:read",simulate:true,note:"Csak szimuláció: a szöveg nem jelenik meg a chatben.",fields:[{key:"message",label:"Próbaszöveg",multiline:true,maxLength:500}]},
       {action:"suspicious-status",label:"Gyanús felhasználó állapota",scope:"moderator:manage:suspicious_users",fields:[user,{key:"status",label:"Twitch állapot",options:[["ACTIVE_MONITORING","Megfigyelés"],["RESTRICTED","Korlátozás"],["NO_TREATMENT","Feloldás"]]}]}
-    ],granted);
+    ],granted,source);
     renderTwitchChatCatalog(card,granted,source);
     extraReadSection(card,"twitch-discovery","Csatornák, játékok, csapatok és közösségi adatok", "discovery",[
       {kind:"search-channels",label:"Csatornakeresés",query:"Csatornanév"},{kind:"top-games",label:"Legnézettebb játékok"},{kind:"games",label:"Játékadatok",query:"Játékazonosító"},
@@ -2252,7 +2257,7 @@
       {action:"set-delay",label:"Adáskésleltetés (csak Partner)",scope:policyScope,fields:[number("delaySeconds","Késleltetés (másodperc)",0,900)]},
       {action:"set-label",label:"Tartalombesorolási címke",scope:policyScope,note:"Mindig a tényleges tartalomnak megfelelő címkézést válaszd. A MatureGame címkét a Twitch állítja.",fields:[{key:"labelId",label:"Címke",options:[["DebatedSocialIssuesAndPolitics","Vitatott társadalmi és politikai témák"],["DrugsIntoxication","Drogok és intoxikáció"],["SexualThemes","Szexuális témák"],["ViolentGraphic","Grafikus erőszak"],["Gambling","Szerencsejáték"],["ProfanityVulgarity","Trágár beszéd"]]},bool("enabled","Címke aktív")]},
       {action:"set-branded-content",label:"Márkázott tartalom jelölése",scope:policyScope,note:"Csak a valós szponzorált tartalomnak megfelelően állítsd be.",fields:[bool("enabled","Márkázott tartalom")]}
-    ],granted);
+    ],granted,source);
     const guestScope="channel:manage:guest_star", guestRead=["channel:read:guest_star",guestScope];
     const session={key:"sessionId",label:"Aktív vendégstream munkamenet azonosítója",maxLength:128}, guest={key:"guestId",label:"Vendég Twitch ID-ja",maxLength:32}, slot={key:"slotId",label:"Slot azonosító",maxLength:32};
     extraReadSection(card,"twitch-guest-star-read","Stream Together / Guest Star (béta)","guest-star",[
@@ -2266,7 +2271,7 @@
       {action:"move-slot",label:"Vendég áthelyezése",scope:guestScope,fields:[session,{key:"sourceSlotId",label:"Forrás slot",maxLength:32},{key:"destinationSlotId",label:"Cél slot",maxLength:32}]},
       {action:"delete-slot",label:"Vendég eltávolítása a slotból",scope:guestScope,fields:[session,guest,slot,bool("shouldReinviteGuest","Vendég újrameghívása",true)]},
       {action:"update-slot-settings",label:"Vendég hangja, videója és élő állapota",scope:guestScope,fields:[session,slot,bool("isAudioEnabled","Hang engedélyezése",true),bool("isVideoEnabled","Videó engedélyezése",true),bool("isLive","Élőbe kapcsolás",true)]}
-    ],granted);
+    ],granted,source);
     const extensionScopes=["channel:manage:extensions","user:edit:broadcast"], extensionRead=[...extensionScopes,"user:read:broadcast"];
     extraReadSection(card,"twitch-user-extra-read","Twitch Extensionök és OAuth-diagnosztika","user-extras",[
       {kind:"authorization",label:"Saját alkalmazásengedélyek a Twitchen"},{kind:"installed-extensions",label:"Telepített Extensionök",scopes:extensionRead},{kind:"active-extensions",label:"Aktív Extension-slotok"}
@@ -2276,10 +2281,10 @@
     extraWriteSection(card,"twitch-user-extra-write","Aktív Extension-slot kezelése","user-extras",[
       {action:"deactivate-extension",label:"Aktív Extension kikapcsolása",scope:extensionScopes,note:"Előbb olvasd be az aktív slotokat, majd add meg az aktuális azonosítót és verziót.",fields:extFields,transform:extensionRequest},
       {action:"replace-extension",label:"Aktív Extension cseréje telepítettre",scope:extensionScopes,note:"Előbb listázd az aktív és telepített Extensionöket. A rendszer ellenőrzi a meglévő slotot és az új Extension jogosultságát.",fields:[...extFields,{key:"newId",label:"Telepített új Extension ID-ja",maxLength:128},{key:"newVersion",label:"Új Extension verziója",maxLength:32}],transform:extensionRequest}
-    ],granted);
+    ],granted,source);
     extraWriteSection(card,"twitch-whisper-write","Privát Twitch-üzenet (Whisper)","user-extras",[
       {action:"whisper",label:"Egyetlen privát üzenet küldése",scope:"user:manage:whispers",note:"Csak kézi, egyedi üzenet. Kézbesítést a Twitch válasza nem garantál.",fields:[{key:"targetUserId",label:"Címzett Twitch ID-ja",maxLength:32},{key:"message",label:"Privát üzenet",multiline:true,maxLength:500}]}
-    ],granted);
+    ],granted,source);
   }
 
   function renderTwitchChatSettings(card, canRead, canManage) {
@@ -3158,7 +3163,9 @@
     void load();
   }
 
-  function renderTwitchPolls(card, canReadPolls, canManagePolls) {
+  function renderTwitchPolls(card, canReadPolls, canManagePolls, source) {
+    const sourceId=typeof source?.id==="string"&&/^\d{1,32}$/u.test(source.id)?source.id:null;
+    canManagePolls=canManagePolls&&!!sourceId;
     const section = element("section", "twitch-polls");
     section.setAttribute("aria-labelledby", "twitch-polls-title");
     const heading = element("h3", "", "Twitch-szavazások");
@@ -3236,7 +3243,7 @@
     }
     if(canManagePolls)form.prepend(presetRow);
 
-    let cursor = null, loading = false, writing = false, writeUnknown = false, readReady=false;
+    let cursor = null, loading = false, writing = false, writeUnknown = false, sourceChanged=false, readReady=false;
     const known = new Map();
     const writeControls = () => {
       for(const b of presetRow.querySelectorAll("button"))b.disabled=loading||writing||writeUnknown;
@@ -3249,6 +3256,8 @@
       more.disabled = loading;
     };
     const explain = (cause) => ({
+      TWITCH_CONNECTION_CHANGED:"A kapcsolt Twitch-fiók megváltozott; töltsd újra az oldalt.",
+      TWITCH_WRITE_RESULT_ACCESS_CHANGED:"A művelet eredménye nem igazolható. Ne ismételd meg; ellenőrizd a Twitch állapotát és töltsd újra az oldalt.",
       TWITCH_POLL_SCOPE_REQUIRED: "A Twitch-kapcsolat nem kapta meg a szükséges channel:read:polls vagy channel:manage:polls engedélyt.",
       TWITCH_REAUTHORIZATION_REQUIRED: "A Twitch-kapcsolat lejárt vagy az ellenőrzése nem sikerült. Csatlakozz újra, majd frissíts.",
       TWITCH_POLL_RATE_LIMITED: "A Twitch korlátozta a kéréseket. Próbáld meg később.",
@@ -3264,7 +3273,7 @@
       if(!canManagePolls||writing||writeUnknown||!readReady)return;
       writing = true; writeControls();
       try {
-        const result = await api(path, { method: "POST", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const result = await api(path, { method: "POST", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify({...body,confirmed:true,expectedBroadcasterId:sourceId}) });
         if (result?.poll?.id) {
           known.set(result.poll.id, result.poll);
           renderRows();
@@ -3272,8 +3281,9 @@
         message.textContent = successText;
         await load(false);
       } catch (cause) {
-        if (cause?.message === "TWITCH_POLL_RESULT_UNCONFIRMED" || cause?.message === "TWITCH_POLL_TIMEOUT" || cause?.message === "TWITCH_POLL_UNAVAILABLE") writeUnknown = true;
-        message.textContent = explain(cause);
+        if(twitchWriteAccessChanged(cause)){sourceChanged=true;writeUnknown=true;}
+        if (cause?.message === "TWITCH_POLL_RESULT_UNCONFIRMED" || cause?.message === "TWITCH_POLL_TIMEOUT" || cause?.message === "TWITCH_POLL_UNAVAILABLE" || cause instanceof TypeError) writeUnknown = true;
+        message.textContent = cause instanceof TypeError ? "A művelet eredménye nem igazolható. Ne ismételd meg; ellenőrizd a Twitch állapotát." : twitchWriteAccessChanged(cause) && cause?.message !== "TWITCH_CONNECTION_CHANGED" ? twitchWriteAccessMessage(cause) : explain(cause);
       } finally { writing = false; writeControls(); }
     };
     const renderRows = () => {
@@ -3332,11 +3342,12 @@
         }
         cursor = result.cursor;
         more.hidden = !cursor;
-        if(!append){writeUnknown=false;readReady=true;}
+        if(!append){writeUnknown=sourceChanged;readReady=true;}
         renderRows();
         message.textContent = known.size ? `${known.size} Twitch-szavazás betöltve.` : "Még nincs Twitch-szavazás a csatornán.";
       } catch (cause) {
-        message.textContent = explain(cause);
+        if(twitchWriteAccessChanged(cause)){sourceChanged=true;writeUnknown=true;}
+        message.textContent = twitchWriteAccessChanged(cause) ? twitchWriteAccessMessage(cause) : explain(cause);
       } finally { loading = false; writeControls(); }
     };
     addChoice.addEventListener("click", () => { if (choices.children.length < 5) { choices.append(makeChoice(choices.children.length)); writeControls(); } });
@@ -3349,6 +3360,7 @@
           (points.checked && (!Number.isInteger(pointsValue) || pointsValue < 1 || pointsValue > 1_000_000))) {
         message.textContent = explain({ message: "TWITCH_POLL_INVALID_REQUEST" }); return;
       }
+      if(!sourceId||!window.confirm(`Elindítod ezt a Twitch-szavazást a kapcsolt Twitch-fiókon (Twitch ID: ${sourceId})?`))return;
       await write("/api/integrations/twitch/polls", { action: "create", title: title.value, choices: entries, duration: durationValue, channelPointsVotingEnabled: points.checked, channelPointsPerVote: pointsValue }, "A Twitch-szavazás elindult.");
     });
     filter.addEventListener("input",renderRows);statusFilter.addEventListener("change",renderRows);
@@ -3357,7 +3369,9 @@
     if (canReadPolls) load(false);
   }
 
-  function renderTwitchPredictions(card, canReadPredictions, canManagePredictions) {
+  function renderTwitchPredictions(card, canReadPredictions, canManagePredictions, source) {
+    const sourceId=typeof source?.id==="string"&&/^\d{1,32}$/u.test(source.id)?source.id:null;
+    canManagePredictions=canManagePredictions&&!!sourceId;
     const section = element("section", "twitch-predictions");
     section.setAttribute("aria-labelledby", "twitch-predictions-title");
     const heading = element("h3", "", "Twitch-előrejelzések"); heading.id = "twitch-predictions-title";
@@ -3429,7 +3443,7 @@
     }
     if(canManagePredictions)form.prepend(presetRow);
 
-    let cursor = null, loading = false, writing = false, writeUnknown = false, readReady=false;
+    let cursor = null, loading = false, writing = false, writeUnknown = false, sourceChanged=false, readReady=false;
     const known = new Map();
     const writeControls = () => {
       for(const b of presetRow.querySelectorAll("button"))b.disabled=loading||writing||writeUnknown;
@@ -3441,6 +3455,8 @@
       reload.disabled = loading || !canReadPredictions; more.disabled = loading;
     };
     const explain = cause => ({
+      TWITCH_CONNECTION_CHANGED:"A kapcsolt Twitch-fiók megváltozott; töltsd újra az oldalt.",
+      TWITCH_WRITE_RESULT_ACCESS_CHANGED:"A művelet eredménye nem igazolható. Ne ismételd meg; ellenőrizd a Twitch állapotát és töltsd újra az oldalt.",
       TWITCH_PREDICTION_SCOPE_REQUIRED: "A kapcsolt Twitch-fiók nem kapta meg a szükséges channel:read:predictions vagy channel:manage:predictions engedélyt.",
       TWITCH_REAUTHORIZATION_REQUIRED: "A Twitch-hozzáférés lejárt vagy újraengedélyezés szükséges. Csatlakozz újra, majd frissíts.",
       TWITCH_PREDICTION_RATE_LIMITED: "A Twitch korlátozta az előrejelzés kéréseit. Próbáld később.",
@@ -3457,13 +3473,14 @@
       if (!canManagePredictions || writing || writeUnknown || !readReady) return;
       writing = true; writeControls();
       try {
-        const result = await api("/api/integrations/twitch/predictions", { method: "POST", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+        const result = await api("/api/integrations/twitch/predictions", { method: "POST", headers: { Origin: location.origin, "Content-Type": "application/json" }, body: JSON.stringify({...body,confirmed:true,expectedBroadcasterId:sourceId}) });
         if (result?.prediction?.id) { known.set(result.prediction.id, result.prediction); renderRows(); }
         message.textContent = successText;
         await load(false);
       } catch (cause) {
+        if(twitchWriteAccessChanged(cause)){sourceChanged=true;writeUnknown=true;}
         if (["TWITCH_PREDICTION_RESULT_UNCONFIRMED", "TWITCH_PREDICTION_TIMEOUT", "TWITCH_PREDICTION_UNAVAILABLE"].includes(cause?.message) || cause instanceof TypeError) writeUnknown = true;
-        message.textContent = explain(cause);
+        message.textContent = cause instanceof TypeError ? "A művelet eredménye nem igazolható. Ne ismételd meg; ellenőrizd a Twitch állapotát." : twitchWriteAccessChanged(cause) && cause?.message !== "TWITCH_CONNECTION_CHANGED" ? twitchWriteAccessMessage(cause) : explain(cause);
       } finally { writing = false; writeControls(); }
     };
     const renderRows = () => {
@@ -3523,10 +3540,12 @@
         if (!Array.isArray(result?.items) || (result.cursor !== null && typeof result.cursor !== "string")) throw new Error("TWITCH_PREDICTION_INVALID_RESPONSE");
         if (!append) known.clear();
         for (const item of result.items) if (/^[0-9a-f-]{36}$/iu.test(String(item?.id || "")) && Array.isArray(item?.outcomes) && item.outcomes.length >= 2 && item.outcomes.length <= 10) known.set(item.id, item);
-        cursor = result.cursor; more.hidden = !cursor; if(!append){writeUnknown=false;readReady=true;} renderRows();
+        cursor = result.cursor; more.hidden = !cursor; if(!append){writeUnknown=sourceChanged;readReady=true;} renderRows();
         message.textContent = known.size ? `${known.size} Twitch-előrejelzés betöltve.` : "Még nincs Twitch-előrejelzés a csatornán.";
-      } catch (cause) { message.textContent = explain(cause); }
-      finally { loading = false; writeControls(); }
+      } catch (cause) {
+        if(twitchWriteAccessChanged(cause)){sourceChanged=true;writeUnknown=true;}
+        message.textContent = twitchWriteAccessChanged(cause) ? twitchWriteAccessMessage(cause) : explain(cause);
+      } finally { loading = false; writeControls(); }
     };
     addOutcome.addEventListener("click", () => { if (outcomes.children.length < 10) { outcomes.append(makeOutcome(outcomes.children.length)); writeControls(); } });
     removeOutcome.addEventListener("click", () => { if (outcomes.children.length > 2) { outcomes.lastElementChild.remove(); writeControls(); } });
@@ -3536,6 +3555,7 @@
       if (!title.value.trim() || rows.length < 2 || rows.some(outcome => !outcome.title) || !Number.isInteger(windowSeconds) || windowSeconds < 1 || windowSeconds > 1800) {
         message.textContent = explain({ message: "TWITCH_PREDICTION_INVALID_REQUEST" }); return;
       }
+      if(!sourceId||!window.confirm(`Elindítod ezt a Twitch-előrejelzést a kapcsolt Twitch-fiókon (Twitch ID: ${sourceId})?`))return;
       await write({ action: "create", title: title.value, outcomes: rows, window: windowSeconds }, "A Twitch-előrejelzés elindult.");
     });
     filter.addEventListener("input",renderRows);statusFilter.addEventListener("change",renderRows);
@@ -3543,7 +3563,9 @@
     if (canReadPredictions) load(false);
   }
 
-  function renderTwitchChannelPoints(card, canReadRedemptions, canManageRedemptions) {
+  function renderTwitchChannelPoints(card, canReadRedemptions, canManageRedemptions, source) {
+    const sourceId=typeof source?.id==="string"&&/^\d{1,32}$/u.test(source.id)?source.id:null;
+    canManageRedemptions=canManageRedemptions&&!!sourceId;
     const section = element("section", "twitch-channel-points");
     section.setAttribute("aria-labelledby", "twitch-channel-points-title");
     const heading = element("h3", "", "Twitch-csatornapont-jutalmak és beváltások"); heading.id = "twitch-channel-points-title";
@@ -3622,7 +3644,7 @@
     let activeRewardId = "";
     let editingRewardId = null;
     let redemptionCursor = null;
-    let writesLocked = false;
+    let writesLocked = false, sourceChanged=false;
     let rewardLimitReached = false, writesBusy=false, queueBusy=false, queueGeneration=0;
     const selectedIds=new Set(),pendingEntries=new Map();
     const syncBulk=()=>{bulk.hidden=!canManageRedemptions||queueStatus.value!=="UNFULFILLED"||!activeRewardId;bulkCount.textContent=selectedIds.size+" kijelölve (max. 50)";const blocked=writesLocked||writesBusy||queueBusy;selectVisible.disabled=blocked||!pendingEntries.size;clearSelection.disabled=blocked||!selectedIds.size;fulfillSelected.disabled=refundSelected.disabled=blocked||!selectedIds.size;for(const [id,checkbox] of pendingEntries){checkbox.checked=selectedIds.has(id);checkbox.disabled=blocked||(!checkbox.checked&&selectedIds.size>=50);}};
@@ -3634,7 +3656,11 @@
       presets.hidden=editingRewardId!==null;queueStatus.disabled=queueSort.disabled=writesBusy;syncBulk();
     };
     const setStatus = value => { message.textContent = value; };
-    const request = async (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json", "Origin": location.origin }, body: JSON.stringify(body) });
+    const request = async (path, body) => {
+      if(!sourceId||sourceChanged)throw new Error("TWITCH_CONNECTION_CHANGED");
+      try{return await api(path,{method:"POST",headers:{"Content-Type":"application/json","Origin":location.origin},body:JSON.stringify({...body,confirmed:true,expectedBroadcasterId:sourceId})});}
+      catch(cause){if(twitchWriteAccessChanged(cause)){sourceChanged=true;writesLocked=true;}else if(cause instanceof TypeError)writesLocked=true;throw cause;}
+    };
     const resetEditor = () => {
       formHeading.textContent = "Új jutalom"; save.textContent = "Jutalom létrehozása"; cancelEdit.hidden = true; paused.disabled = true;
       form.reset(); color.value = "#9147ff"; cost.value = "1000"; maxStream.value = "1"; maxUser.value = "1"; cooldown.value = "60"; enabled.checked = true;
@@ -3672,7 +3698,7 @@
                 if (!window.confirm(status === "CANCELED" ? "Visszatéríted a beváltást? A Twitch visszaadja a nézőnek a pontjait." : "Teljesítettnek jelölöd ezt a beváltást?")) return;
                 writesBusy=true;writeControls();
                 try { await request("/api/integrations/twitch/channel-points", { action: "redemption-status", rewardId: requestedReward, redemptionId: item.id, status, confirm: true }); setStatus("A Twitch elfogadta a beváltás frissítését."); await loadQueue(false); }
-                catch (error) { if (["TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED", "TWITCH_REDEMPTIONS_TIMEOUT", "TWITCH_REDEMPTIONS_UNAVAILABLE"].includes(error.message)) writesLocked = true; setStatus(writesLocked ? "A beváltás eredménye nem igazolható. Ne ismételd meg; frissítsd az állapotot, majd ellenőrizd a Twitch kezelőfelületét." : "A beváltást a Twitch nem fogadta el."); writeControls(); }
+                catch (error) { if (["TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED", "TWITCH_REDEMPTIONS_TIMEOUT", "TWITCH_REDEMPTIONS_UNAVAILABLE"].includes(error.message)) writesLocked = true; setStatus(sourceChanged ? twitchWriteAccessMessage(error) : writesLocked ? "A beváltás eredménye nem igazolható. Ne ismételd meg; frissítsd az állapotot, majd ellenőrizd a Twitch kezelőfelületét." : "A beváltást a Twitch nem fogadta el."); writeControls(); }
                 finally{writesBusy=false;writeControls();}
               }); actions.append(button);
             }
@@ -3684,7 +3710,7 @@
         queueMore.hidden = !redemptionCursor || queueList.querySelectorAll("article").length>=250;
         setStatus(`A Twitch-jutalmak betöltve. ${rewardItems.length} jutalom látható.`);
         return true;
-      } catch { if(generation===queueGeneration)setStatus("A Twitch-beváltások nem érhetők el. Próbáld meg frissíteni a listát.");return false; }
+      } catch (cause) { if(generation===queueGeneration){if(twitchWriteAccessChanged(cause)){sourceChanged=true;writesLocked=true;setStatus(twitchWriteAccessMessage(cause));}else setStatus("A Twitch-beváltások nem érhetők el. Próbáld meg frissíteni a listát.");}return false; }
       finally{if(generation===queueGeneration){queueBusy=false;queueMore.disabled=false;writeControls();}}
     };
     selectVisible.onclick=()=>{if(writesLocked||writesBusy||queueBusy)return;for(const id of pendingEntries.keys()){if(selectedIds.size>=50)break;selectedIds.add(id);}syncBulk();};
@@ -3704,7 +3730,7 @@
         else{queueNotice.textContent=`${updated.size} beváltás állapotát a Twitch visszaigazolta.`;if(activeRewardId===rewardId)await loadQueue(false);}
       }catch(error){
         if(!["TWITCH_REDEMPTION_NOT_PENDING","TWITCH_REDEMPTIONS_NOT_FOUND","TWITCH_REDEMPTIONS_NOT_MANAGEABLE","TWITCH_REDEMPTIONS_SCOPE_REQUIRED","TWITCH_REDEMPTIONS_PROVIDER_REJECTED","TWITCH_REDEMPTIONS_RATE_LIMITED"].includes(error.message))writesLocked=true;
-        queueNotice.textContent=writesLocked?"A csoportművelet eredménye nem igazolható. Ne ismételd meg; ellenőrizd a Twitch felületét és frissíts.":"A csoportműveletet a Twitch nem fogadta el vagy a kijelölt beváltások állapota megváltozott. Frissítsd a sort.";
+        queueNotice.textContent=sourceChanged?twitchWriteAccessMessage(error):writesLocked?"A csoportművelet eredménye nem igazolható. Ne ismételd meg; ellenőrizd a Twitch felületét és frissíts.":"A csoportműveletet a Twitch nem fogadta el vagy a kijelölt beváltások állapota megváltozott. Frissítsd a sort.";
       }finally{writesBusy=false;writeControls();}
     }
     fulfillSelected.onclick=()=>void applyBulk("FULFILLED");refundSelected.onclick=()=>void applyBulk("CANCELED");
@@ -3747,7 +3773,7 @@
               if (!window.confirm(`Törlöd a Twitch „${item.title}” jutalmat? Ez a Twitch-fiókban végleges művelet. A függő beváltások aszinkron teljesítését is elindíthatja.`)) return;
               writesBusy=true;writeControls();
               try { await request("/api/integrations/twitch/channel-points", { action: "delete", rewardId: item.id, confirm: true }); setStatus("A Twitch jutalmat törölte."); resetEditor(); activeRewardId = ""; queue.hidden = true; await loadRewards(); }
-              catch (error) { if (["TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED", "TWITCH_REDEMPTIONS_TIMEOUT", "TWITCH_REDEMPTIONS_UNAVAILABLE"].includes(error.message)) writesLocked = true; setStatus(writesLocked ? "A törlés eredménye nem igazolható. Ne ismételd meg; frissítsd a listát és ellenőrizd a Twitch kezelőfelületét." : "A Twitch nem fogadta el a jutalom törlését."); writeControls(); }
+              catch (error) { if (["TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED", "TWITCH_REDEMPTIONS_TIMEOUT", "TWITCH_REDEMPTIONS_UNAVAILABLE"].includes(error.message)) writesLocked = true; setStatus(sourceChanged ? twitchWriteAccessMessage(error) : writesLocked ? "A törlés eredménye nem igazolható. Ne ismételd meg; frissítsd a listát és ellenőrizd a Twitch kezelőfelületét." : "A Twitch nem fogadta el a jutalom törlését."); writeControls(); }
               finally{writesBusy=false;writeControls();}
             });
             actions.append(edit, openQueue, remove); entry.append(actions);
@@ -3756,7 +3782,7 @@
         }
         setStatus(rewardLimitReached ? "A Twitch-jutalmak betöltve. A csatorna elérte az 50 jutalmas API-korlátot; meglévő, saját alkalmazású jutalom továbbra is szerkeszthető." : `A Twitch-jutalmak betöltve. ${result.total} jutalom látható.`);
         writeControls();return true;
-      } catch { setStatus("A Twitch-jutalmak most nem érhetők el. Ellenőrizd a kapcsolatot és a jogosultságokat.");return false; }
+      } catch (cause) { if(twitchWriteAccessChanged(cause)){sourceChanged=true;writesLocked=true;setStatus(twitchWriteAccessMessage(cause));writeControls();}else setStatus("A Twitch-jutalmak most nem érhetők el. Ellenőrizd a kapcsolatot és a jogosultságokat.");return false; }
       finally { reload.disabled = false; }
     };
     form.addEventListener("submit", async event => {
@@ -3767,19 +3793,20 @@
         maxPerUserPerStreamEnabled: maxUserEnabled.checked, maxPerUserPerStream: Number(maxUser.value), globalCooldownEnabled: cooldownEnabled.checked,
         globalCooldownSeconds: Number(cooldown.value), paused: paused.checked, skipRequestQueue: skipQueue.checked };
       const editingId = editingRewardId;
+      if(!sourceId||!window.confirm(`Biztosan ${editingId?"módosítod":"létrehozod"} ezt a jutalmat a kapcsolt Twitch-fiókon (Twitch ID: ${sourceId})?`))return;
       writesBusy=true;writeControls();
       try {
         await request("/api/integrations/twitch/channel-points", editingId ? { action: "update", rewardId: editingId, settings } : { action: "create", settings: { ...settings, paused: false } });
         setStatus(editingId ? "A Twitch-jutalom frissült." : "A Twitch-jutalom létrejött."); resetEditor(); await loadRewards();
       } catch (error) {
         if (["TWITCH_REDEMPTIONS_RESULT_UNCONFIRMED", "TWITCH_REDEMPTIONS_TIMEOUT", "TWITCH_REDEMPTIONS_UNAVAILABLE"].includes(error.message)) writesLocked = true;
-        setStatus(writesLocked ? "A módosítás eredménye nem igazolható. Ne küldd el újra; frissítsd a jutalmakat, és ellenőrizd a Twitch kezelőfelületét." : error.message === "TWITCH_REDEMPTIONS_NOT_MANAGEABLE" ? "Ezt a Twitch-jutalmat ez az alkalmazás nem kezelheti." : "A Twitch nem fogadta el a jutalom beállításait."); writeControls();
+        setStatus(sourceChanged ? twitchWriteAccessMessage(error) : writesLocked ? "A módosítás eredménye nem igazolható. Ne küldd el újra; frissítsd a jutalmakat, és ellenőrizd a Twitch kezelőfelületét." : error.message === "TWITCH_REDEMPTIONS_NOT_MANAGEABLE" ? "Ezt a Twitch-jutalmat ez az alkalmazás nem kezelheti." : "A Twitch nem fogadta el a jutalom beállításait."); writeControls();
       } finally { writesBusy=false;writeControls(); }
     });
     cancelEdit.addEventListener("click", () => { resetEditor(); title.focus(); });
     reload.addEventListener("click", async () => {
       if(writesBusy)return;const wasLocked=writesLocked;const rewardsOk=await loadRewards();const queueOk=!activeRewardId||await loadQueue(false);
-      if(wasLocked&&rewardsOk&&queueOk){writesLocked=false;queueNotice.textContent="Állapot frissítve. Új írás előtt ellenőrizd a beváltásokat a Twitch kezelőfelületén is.";writeControls();}
+      if(wasLocked&&!sourceChanged&&rewardsOk&&queueOk){writesLocked=false;queueNotice.textContent="Állapot frissítve. Új írás előtt ellenőrizd a beváltásokat a Twitch kezelőfelületén is.";writeControls();}
     });
     queueStatus.addEventListener("change", () => loadQueue(false));
     queueSort.addEventListener("change", () => loadQueue(false));
