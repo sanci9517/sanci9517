@@ -1349,6 +1349,7 @@
         "tests/web013-site-scoped-settings.test.js",
         "tests/web013-admin-tenant-gate.test.js",
         "tests/web013-tenant-auth-lifecycle.test.mjs",
+        "tests/web013-tenant-native-d1.test.mjs",
         "tests/web013-tenant-admin-stage.test.js",
         "tests/web013-tenant-pages-editor.test.js",
         "tests/web013-tenant-navigation.test.js",

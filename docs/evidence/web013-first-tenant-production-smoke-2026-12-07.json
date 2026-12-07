@@ -1,0 +1,141 @@
+[
+  {
+    "path": "assets/admin-tenant-home.css",
+    "status": "200",
+    "match": true,
+    "sha256": "657731c3662589029428f14488b3466ad554eb3af71eddf78517a9f4b5e810b3"
+  },
+  {
+    "path": "assets/admin-tenant-home.js",
+    "status": "200",
+    "match": true,
+    "sha256": "ac5a1e52c917e7e8de3b01371b07d895bf8e8cb7be2e717c91ba436ba4f09f45"
+  },
+  {
+    "path": "assets/page-renderer.js",
+    "status": "200",
+    "match": true,
+    "sha256": "b2588c9e52f1a5b3d3a92079b925b5739dfb0513e8618e87b22803dcae74a319"
+  },
+  {
+    "path": "assets/site.js",
+    "status": "200",
+    "match": true,
+    "sha256": "f82b5ed62cc8c9455923a8dbe5040e4ddbd3fb681bed3d23006c00449f36bf12"
+  },
+  {
+    "path": "editor-v2/app.js",
+    "status": "200",
+    "match": true,
+    "sha256": "b8c4d0878f0f37523e51ad180309dfe4ad79ecbd1404fa6c449799af3ba19470"
+  },
+  {
+    "path": "editor-v2/core/editor-templates.js",
+    "status": "200",
+    "match": true,
+    "sha256": "97abde33876d631cc2cdf4966397d0fd74f669375fda6de9ee689845388868bb"
+  },
+  {
+    "path": "editor-v2/tests/editor-templates.test.js",
+    "status": "200",
+    "match": true,
+    "sha256": "da84632b827afe4685bc78bc48e45d3df75853586b0554837c2c63b8e675e195"
+  },
+  {
+    "path": "visual-page.html",
+    "status": "200",
+    "match": true,
+    "sha256": "4e99349a48fa1b100b197dfd6625a9a670680f9093e9557ba178fe1d559c8857"
+  },
+  {
+    "path": "/api/health",
+    "status": "200",
+    "expected": 200,
+    "pass": true,
+    "body": "{\"ok\":true,\"service\":\"sanci9517-streamer-brand\",\"version\":\"2.0.0\",\"server\":\"cloudflare-worker\"}"
+  },
+  {
+    "path": "/admin/login",
+    "status": "200",
+    "expected": 200,
+    "pass": true,
+    "body": null
+  },
+  {
+    "path": "/admin",
+    "status": "302",
+    "expected": 302,
+    "pass": true,
+    "body": null
+  },
+  {
+    "path": "/api/admin/settings",
+    "status": "401",
+    "expected": 401,
+    "pass": true,
+    "body": null
+  },
+  {
+    "path": "/api/admin/schedule",
+    "status": "401",
+    "expected": 401,
+    "pass": true,
+    "body": null
+  },
+  {
+    "path": "/api/integrations",
+    "status": "401",
+    "expected": 401,
+    "pass": true,
+    "body": null
+  },
+  {
+    "path": "/api/auth/session",
+    "status": "200",
+    "expected": 200,
+    "pass": true,
+    "body": "{\"ok\":true,\"data\":{\"authenticated\":false,\"user\":null,\"reason\":\"COOKIE_MISSING\"}}"
+  },
+  {
+    "path": "/admin-tenant-home",
+    "status": "410",
+    "expected": 410,
+    "pass": true,
+    "body": null
+  },
+  {
+    "path": "/admin-tenant-home/",
+    "status": "410",
+    "expected": 410,
+    "pass": true,
+    "body": null
+  },
+  {
+    "path": "/admin-tenant-home.html",
+    "status": "410",
+    "expected": 410,
+    "pass": true,
+    "body": null
+  },
+  {
+    "path": "/admin-tenant-home.html/",
+    "status": "410",
+    "expected": 410,
+    "pass": true,
+    "body": null
+  },
+  {
+    "path": "/admin-tenant%2Dhome",
+    "status": "410",
+    "expected": 410,
+    "pass": true,
+    "body": null
+  },
+  {
+    "path": "/editor-v2/index.html",
+    "status": "410",
+    "expected": 410,
+    "pass": true,
+    "body": null
+  }
+]

@@ -137,3 +137,6 @@ test('versioned session namespace validates exact site and https origin without 
  assert.equal(await hashTenantSessionToken(token,B,req('http://second.test')),null);assert.equal(await hashTenantSessionToken('v2.invalid',A,req(O1)),null);
  assert.equal(await hashTenantSessionToken(token,'bad\nsite',req(O1)),null);assert.ok(await hashTenantSessionToken(token,A,req('http://127.0.0.1:8080')));
 });
+
+// Native local D1 check is included in the existing WEB-013 route suite.
+import './web013-tenant-native-d1.test.mjs';

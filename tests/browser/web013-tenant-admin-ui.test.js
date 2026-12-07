@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {readFileSync} from 'node:fs';
+import {readFileSync,existsSync} from 'node:fs';
 import {chromium} from 'playwright';
 const origin='https://tenant.example.test';
 const file=path=>readFileSync(new URL('../../public'+path,import.meta.url),'utf8');
 
 test('tenant dashboard edits only relative APIs, respects the site role and fits mobile',async t=>{
- const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{})});
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||process.env.CHROMIUM_EXECUTABLE_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
  t.after(()=>browser.close());
  const context=await browser.newContext({timezoneId:'Europe/Budapest',viewport:{width:390,height:900}});
  const page=await context.newPage();const calls=[];let role='admin',name='Own creator',rows=[];
@@ -17,6 +17,7 @@ test('tenant dashboard edits only relative APIs, respects the site role and fits
   if(path==='/assets/admin-tenant-home.js')return route.fulfill({contentType:'application/javascript',body:file(path)});
   if(path==='/assets/admin-tenant-home.css')return route.fulfill({contentType:'text/css',body:file(path)});
   if(path==='/admin/login')return route.fulfill({contentType:'text/html',body:'Logged out'});
+  if(!path.startsWith('/api/'))return route.fulfill({status:404});
   const body=req.postDataJSON();calls.push({path,method,body});
   if(path==='/api/auth/session')return success({authenticated:true,user:{displayName:'Creator',role}});
   if(path==='/api/auth/logout')return success({loggedOut:true});

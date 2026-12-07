@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "id": "20261207102647-5204e94d",
+  "task": "WEB-013",
+  "trigger": "manual",
+  "started_at": "2026-12-07T10:26:47.499Z",
+  "finished_at": "2026-12-07T10:52:01.049Z",
+  "wall_seconds": 1514,
+  "paused_seconds": 0,
+  "measured_seconds": 1514,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "First creator tenant isolation code, plan, parallel API/bot/editor/auth hardening, two staged releases; production smoke PASS, full multi-tenant onboarding and Editor acceptance OPEN",
+  "evidence": [
+    "https://github.com/sanci9517/sanci9517/commit/c3b9b9be4ee1d21d4ff598def713bb4c084e7b28",
+    "docs/evidence/web013-first-tenant-foundation-2026-12-07.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "ebb86e29f40d17a8bd93a06e305d36c91314d9e1",
+  "finished_revision": "d28d472c5512e00e9d57d507a6cbed8098cb2c56",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

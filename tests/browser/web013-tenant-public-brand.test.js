@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { resolve, extname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { chromium } from 'playwright';
@@ -60,7 +61,7 @@ test('two verified hosts render only their own published page and navigation bra
   const server=createServer(async(req,res)=>{try{const result=await worker.fetch(new Request(site.origin+req.url,{headers:req.headers}),env,{});res.writeHead(result.status,Object.fromEntries(result.headers));res.end(Buffer.from(await result.arrayBuffer()))}catch(error){res.writeHead(500).end(String(error))}});
   await new Promise(done=>server.listen(0,'127.0.0.1',done));servers.push(server);
  }
- browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
+ browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||process.env.CHROMIUM_EXECUTABLE_PATH||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
  const tab=await browser.newPage({viewport:{width:1280,height:800}});
  for(let i=0;i<sites.length;i++){
   const site=sites[i],foreign=sites[1-i],base='http://127.0.0.1:'+servers[i].address().port;
