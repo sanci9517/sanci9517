@@ -9,6 +9,8 @@ import { assertValidEditorDocument } from '../../public/editor-v2/core/validatio
 
 test('EDT-041 previews and cancels safely, then creates a remapped draft without publishing', async t => {
   const original = createDocument();
+  // The real authenticated Editor route returns this server-verified scope.
+  original.siteId = 'site-default';
   const originalId = original.activePageId;
   const originalPage = original.pages[originalId];
   const rootNode = originalPage.nodes[originalPage.rootId];
@@ -131,7 +133,8 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.equal(JSON.stringify(documents.get(originalId)), originalPublishedBytes, 'cancel leaves the current page and published bytes untouched');
 
   await editor.locator('#newPage').click();
-  assert.equal(await editor.locator('#newPageTemplates [role="radio"]').count(), 12);
+  assert.equal(await editor.locator('#newPageTemplates [role="radio"]').count(), 42,
+    'the first creator keeps the 12 shared starters and its 30 site-specific native templates');
   await editor.locator('#newPageTemplateCategory').selectOption('full');
   assert.equal(await editor.locator('#newPageTemplates [role="radio"]:visible').count(),9);
   assert.equal(await editor.locator('#createNewPage').isDisabled(),true,'hidden selection cannot create a draft');

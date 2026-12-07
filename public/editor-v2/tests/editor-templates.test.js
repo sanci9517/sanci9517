@@ -1,7 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listEditorTemplates, instantiateEditorTemplate, filterEditorTemplates } from '../core/editor-templates.js?v=20261205-route-shell-v1';
+import { listEditorTemplates, instantiateEditorTemplate as instantiateEditorTemplateForSite, filterEditorTemplates } from '../core/editor-templates.js?v=20261207-template-site-scope-v1';
 import { assertValidEditorDocument } from '../core/validation.js?v=20261205-studio-tools-v1';
+
+const instantiateEditorTemplate=(templateId,options={})=>instantiateEditorTemplateForSite(templateId,{siteId:'site-default',...options});
+
+test('EDT-041 shared template catalogs require an explicit site before creating a tenant-owned draft',()=>{
+  for(const siteId of [undefined,null,'','   ',' site-a','site-a ']){
+    assert.throws(()=>instantiateEditorTemplateForSite('creator-home',{siteId,title:'Saját oldal',slug:'sajat-oldal'}),/aktív webhely/i);
+  }
+  const document=instantiateEditorTemplateForSite('creator-home',{siteId:'site-a',title:'Saját oldal',slug:'sajat-oldal'});
+  assert.equal(document.siteId,'site-a');
+  assert.equal(document.pages[document.activePageId].status,'draft');
+});
 
 test('EDT-041 catalog returns versioned, non-executable preview metadata', () => {
   const first = listEditorTemplates();
@@ -124,7 +135,7 @@ test('SANCI templates are listed and instantiated only for the SANCI site scope'
  assert.ok(filterEditorTemplates('adasrend','sanci',scope).some(item=>item.id==='sanci-native-schedule'));
  for(const other of [{}, {siteId:'not-sanci'},{siteId:'site-default '}]){
   assert.deepEqual(filterEditorTemplates('', 'sanci', other),[]);
-  assert.throws(()=>instantiateEditorTemplate('sanci-native-home',{...other,title:'Másik oldal',slug:'masik-oldal'}));
+  assert.throws(()=>instantiateEditorTemplateForSite('sanci-native-home',{...other,title:'Másik oldal',slug:'masik-oldal'}));
  }
  for(const entry of entries){
   const doc=instantiateEditorTemplate(entry.id,{...scope,title:'Próbaoldal',slug:'probaoldal'});

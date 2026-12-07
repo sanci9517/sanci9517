@@ -32,6 +32,13 @@ export function listEditorTemplates({siteId}={}) {
 }
 
 export function instantiateEditorTemplate(templateId, { id, title, slug, siteId, bindPublicRoute=false } = {}) {
+  // Built-in templates are shared read-only sources, but every installation is
+  // a tenant-owned draft. Never create an ownerless document when the active
+  // site context has not loaded yet; the server will independently verify the
+  // authenticated membership when the draft is saved.
+  if (typeof siteId !== 'string' || !siteId.trim() || siteId !== siteId.trim()) {
+    throw new Error('Az aktív webhely nem érhető el. Töltsd újra az oldalt, mielőtt sablont alkalmazol.');
+  }
   const sanci = siteId===SANCI_TEMPLATE_SITE ? SANCI_TEMPLATE_CATALOG.find(item=>item.id===templateId) : null;
   const shell=siteId===SANCI_TEMPLATE_SITE&&templateId===SANCI_SITE_SHELL_TEMPLATE.id;
   const template = sanci ?? (shell?SANCI_SITE_SHELL_TEMPLATE:TEMPLATE_BY_ID.get(templateId));
@@ -55,7 +62,7 @@ export function instantiateEditorTemplate(templateId, { id, title, slug, siteId,
   const page = createPage({ id, name: cleanTitle, slug: cleanSlug });
   page.settings.templateId = template.id;
   const document = createDocument(page, { modern: true });
-  document.siteId=siteId??null;
+  document.siteId=siteId;
   const targetPage = document.pages[page.id];
   if (Array.isArray(template.blocks)) {
     const root = targetPage.nodes[targetPage.rootId];
