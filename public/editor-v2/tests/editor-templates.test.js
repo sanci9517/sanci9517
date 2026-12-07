@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listEditorTemplates, instantiateEditorTemplate as instantiateEditorTemplateForSite, filterEditorTemplates } from '../core/editor-templates.js?v=20261207-template-site-scope-v1';
+import { listEditorTemplates, instantiateEditorTemplate as instantiateEditorTemplateForSite, instantiateSavedPageTemplate, filterEditorTemplates } from '../core/editor-templates.js?v=20261207-template-library-v1';
 import { assertValidEditorDocument } from '../core/validation.js?v=20261205-studio-tools-v1';
 
 const instantiateEditorTemplate=(templateId,options={})=>instantiateEditorTemplateForSite(templateId,{siteId:'site-default',...options});
@@ -220,4 +220,25 @@ test('creator starter preview and draft are scoped to the current tenant, withou
  }
  assert.equal(filterEditorTemplates('SANCI9517','all',scopeB).length,0);
  assert.equal(listEditorTemplates(scopeB).some(t=>t.category==='sanci'),false);
+});
+
+
+test('EDT-041 saved page templates stay site-scoped and instantiate as detached, unpublished copies',()=>{
+ const source=instantiateEditorTemplate('creator-home',{siteId:'site-default',title:'Forrásoldal',slug:'forras-oldal'});
+ const sourcePage=source.pages[source.activePageId];
+ sourcePage.metadata.sanciPublicRoute='/';sourcePage.metadata.sanciSiteShell=true;
+ const template={id:'a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3',siteId:'site-default',schemaVersion:source.schemaVersion,templateVersion:3,description:'Saját kezdő sablon',document:source};
+ const first=instantiateSavedPageTemplate(template,{title:'Első másolat',slug:'elso-masolat',siteId:'site-default'});
+ const second=instantiateSavedPageTemplate(template,{title:'Második másolat',slug:'masodik-masolat',siteId:'site-default'});
+ const page=first.pages[first.activePageId],other=second.pages[second.activePageId];
+ assert.equal(first.siteId,'site-default');assert.equal(page.status,'draft');assert.equal(page.metadata.title,'Első másolat');
+ assert.equal(page.metadata.description,'Saját kezdő sablon');assert.equal(page.metadata.sanciPublicRoute,undefined);assert.equal(page.metadata.sanciSiteShell,undefined);
+ assert.equal(page.settings.templateId,`saved:${template.id}@3`);
+ assert.ok(Object.keys(page.nodes).every(nodeId=>!Object.hasOwn(sourcePage.nodes,nodeId)));
+ assert.ok(Object.keys(page.nodes).every(nodeId=>!Object.hasOwn(other.nodes,nodeId)));
+ assert.doesNotThrow(()=>assertValidEditorDocument(first));
+ assert.throws(()=>instantiateSavedPageTemplate(template,{title:'Másik oldal',slug:'masik-oldal',siteId:'site-b'}),/nem ehhez a webhelyhez/);
+ const listed=listEditorTemplates({siteId:'site-default',customTemplates:[{id:template.id,siteId:'site-default',name:'Saját',templateVersion:3,schemaVersion:source.schemaVersion,visibilityScope:'user'}]});
+ assert.equal(listed.find(item=>item.id===`saved:${template.id}`).scope,'user');
+ assert.ok(!listEditorTemplates({siteId:'site-b',customTemplates:[{id:template.id,siteId:'site-default',name:'Saját',templateVersion:3,schemaVersion:source.schemaVersion,visibilityScope:'user'}]}).some(item=>item.id===`saved:${template.id}`));
 });

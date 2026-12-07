@@ -23,13 +23,28 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   const originalPublishedBytes = JSON.stringify(original);
   const documents = new Map([[originalId, original]]);
   const pages = new Map([[originalId, { id: originalId, slug: 'existing-home', title: 'Meglévő oldal', revision: 1, isPublished: true, publishedRevisionVersion: 1 }]]);
-  const pageCreates = [], pageDeletes = [], editorWrites = [];
+  const pageCreates = [], pageDeletes = [], editorWrites = [], templateWrites = [];
+  const savedTemplates = new Map(), savedTemplateDocuments = new Map();
   let blockNextEditorWrite = false, releaseEditorWrite = null, onEditorWriteCaptured = null;
   let blockNextPageCreate = false, releasePageCreate = null, onPageCreateCaptured = null;
   const root = resolve(import.meta.dirname, '../../public');
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     const json = (data, status = 200) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(data)); };
+    if (url.pathname === '/api/auth/session') return json({ok:true,data:{authenticated:true,user:{id:'alice'}}});
+    if (url.pathname === '/api/admin/editor-templates' && req.method === 'GET') {
+      if(url.searchParams.get('expectedOwnerId')!=='alice'||url.searchParams.get('expectedSiteId')!=='site-default')return json({ok:false,error:{code:'SITE_ACCESS_DENIED',message:'wrong scope'}},403);
+      const id=url.searchParams.get('id');
+      if(id){const item=savedTemplates.get(id),document=savedTemplateDocuments.get(id);return item&&document?json({ok:true,data:{...item,document}}):json({ok:false,error:{code:'TEMPLATE_NOT_FOUND',message:'not found'}},404)}
+      return json({ok:true,data:{items:[...savedTemplates.values()]}});
+    }
+    if (url.pathname === '/api/admin/editor-templates' && req.method === 'POST') {
+      let raw='';for await(const chunk of req)raw+=chunk;const body=JSON.parse(raw);templateWrites.push(body);
+      if(body.expectedOwnerId!=='alice'||body.expectedSiteId!=='site-default')return json({ok:false,error:{code:'SITE_ACCESS_DENIED'}},403);
+      const source=documents.get(body.sourcePageId);if(!source)return json({ok:false,error:{code:'TEMPLATE_SOURCE_NOT_FOUND'}},404);
+      const id='a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3',item={id,siteId:'site-default',visibilityScope:body.visibilityScope,name:body.name,description:body.description,category:body.category,templateVersion:1,revision:1,schemaVersion:source.schemaVersion,createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),archivedAt:null};
+      savedTemplates.set(id,item);savedTemplateDocuments.set(id,structuredClone(source));return json({ok:true,data:item});
+    }
     if (url.pathname === '/api/admin/pages' && req.method === 'GET') {
       return json({ ok: true, data: url.searchParams.get('archived') === '1' ? [] : [...pages.values()] });
     }
@@ -233,5 +248,41 @@ test('EDT-041 previews and cancels safely, then creates a remapped draft without
   assert.equal(pages.get(portal.id).isPublished,false);
   assert.equal(editorWrites.length,0);
   assert.equal(JSON.stringify(documents.get(originalId)),originalPublishedBytes);
+
+  // Save the current server-saved page as site-shared, then apply it through
+  // the chooser as a detached draft. This exercises the real app JS in Chromium.
+  await editor.locator('#pageSelect').selectOption(originalId);
+  await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent==='Mentve');
+  await ensurePagesPanelVisible();
+  await editor.locator('#savePageAsTemplate').click();
+  const saveTemplateDialog=editor.locator('#saveEditorTemplateDialog');
+  assert.equal(await saveTemplateDialog.evaluate(element=>element.open),true);
+  await editor.locator('#saveEditorTemplateName').fill('Közös creator sablon');
+  await editor.locator('#saveEditorTemplateDescription').fill('Webhelyi, leválasztott induló oldal.');
+  await editor.locator('#saveEditorTemplateScope').selectOption('site');
+  await editor.locator('#createEditorTemplate').click();
+  await saveTemplateDialog.waitFor({state:'hidden'});
+  assert.equal(templateWrites.length,1);
+  assert.deepEqual({action:templateWrites[0].action,owner:templateWrites[0].expectedOwnerId,site:templateWrites[0].expectedSiteId,source:templateWrites[0].sourcePageId,scope:templateWrites[0].visibilityScope},
+    {action:'create',owner:'alice',site:'site-default',source:originalId,scope:'site'});
+  await editor.locator('#newPage').click();
+  await editor.locator('#newPageTemplateCategory').selectOption('custom');
+  const savedCard=editor.locator('[data-template-id="saved:a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3"]');
+  await savedCard.waitFor({state:'visible'});
+  assert.match(await savedCard.innerText(),/Közös creator sablon/);
+  await savedCard.click();
+  await editor.locator('#newPageName').fill('Sablonból létrehozott oldal');
+  await editor.locator('#newPageSlug').fill('sablonbol-letrehozott-oldal');
+  await editor.locator('#createNewPage').click();
+  await editor.waitForFunction(()=>document.querySelector('#saveStatus')?.textContent.includes('Új piszkozat megnyitva'));
+  assert.equal(pageCreates.length,4);
+  const detached=pageCreates[3],detachedPage=detached.document.pages[detached.id];
+  assert.equal(detached.document.siteId,'site-default');assert.equal(detached.isPublished,false);assert.equal(detachedPage.status,'draft');
+  assert.equal(detachedPage.name,'Sablonból létrehozott oldal');
+  assert.equal(detachedPage.settings.templateId,'saved:a4bf0e8a-b2d0-41fb-b3d4-0b2f3dd093e3@1');
+  const sourceIds=new Set(Object.keys(originalPage.nodes));
+  assert.ok(Object.keys(detachedPage.nodes).every(id=>!sourceIds.has(id)),'saved templates remap every node into an independent draft');
+  assert.equal(editorWrites.length,0,'template saving and application never Save or Publish the source page');
+  assert.equal(JSON.stringify(documents.get(originalId)),originalPublishedBytes,'the source published page remains byte-for-byte unchanged');
   assert.deepEqual(errors, [], `no browser errors: ${errors.join('; ')}`);
 });

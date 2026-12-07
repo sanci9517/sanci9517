@@ -168,5 +168,10 @@
     "name": "0065_twitch_managed_chatbot_loyalty.sql",
     "path": "scripts/pending/0065_twitch_managed_chatbot_loyalty.sql",
     "sha256": "9a7e9c572321a04bfb3ebf0bbf568c082cab1b4ddacd88dc89e64fe6670d084e"
+  },
+  {
+    "name": "0066_editor_site_template_library.sql",
+    "path": "scripts/pending/0066_editor_site_template_library.sql",
+    "sha256": "b92d3324410fc546f4c5e8efe80c66d178dbb8abbfca076f291bfa185efcb987"
   }
 ]

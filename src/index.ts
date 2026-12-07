@@ -51,6 +51,7 @@ import { adminPagesRoute } from "./routes/admin/pages";
 import { adminEditorRoute } from "./routes/admin/editor";
 import { editorPreferencesRoute } from "./routes/admin/editor-preferences";
 import { adminEditorComponentsRoute } from "./routes/admin/editor-components";
+import { adminEditorTemplatesRoute } from "./routes/admin/editor-templates";
 import { adminMediaRoute, publishedMediaRoute } from "./routes/admin/media";
 import { publicSiteSettingsRoute } from "./routes/public/site-settings";
 import { adminFormsRoute } from "./routes/admin/forms";
@@ -171,6 +172,7 @@ export default {
     if (pathname === "/api/admin/pages") return adminPagesRoute(request, env, siteId);
     if (pathname === "/api/admin/navigation") return adminNavigationRoute(request, env, siteId);
     if (pathname === "/api/admin/editor-components") return adminEditorComponentsRoute(request, env, siteId);
+    if (pathname === "/api/admin/editor-templates") return adminEditorTemplatesRoute(request, env, siteId);
     if (pathname === "/api/admin/editor/preferences") return editorPreferencesRoute(request, env, siteId);
     if (pathname === "/api/admin/editor") return adminEditorRoute(request, env, siteId);
     if (pathname === "/api/admin/media") return adminMediaRoute(request, env, siteId);

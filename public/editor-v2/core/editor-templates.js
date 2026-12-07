@@ -6,6 +6,7 @@ import { EDITOR_TEMPLATE_CATALOG as TEMPLATES } from './design-system/template-c
 
 import { SANCI_TEMPLATE_CATALOG, SANCI_TEMPLATE_SITE, instantiateSanciTemplate } from './sanci-native-templates.js?v=20261205-runtime-parity-v1';
 import { instantiateEditorBlock } from './editor-blocks.js?v=20261205-runtime-parity-v1';
+import { isLinkedComponentInstance } from './component-instances.js?v=20261205-runtime-parity-v1';
 
 // Shared starter examples must not claim the canonical creator's identity.
 const scopedTemplateText = (text,siteId) => siteId===SANCI_TEMPLATE_SITE || text!=='SANCI9517 · STREAMER & CREATOR' ? text : 'SAJÁT MÁRKA · STREAMER & CREATOR';
@@ -15,20 +16,28 @@ const TEMPLATE_NODE_TYPES = new Set([NODE_TYPES.SECTION, NODE_TYPES.CONTAINER, N
 
 // Accent-insensitive multiword search, matching the existing palette convention.
 const fold = value => String(value ?? '').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase('hu-HU').trim();
-export function filterEditorTemplates(query = '', category = 'all', {siteId} = {}) {
+export function filterEditorTemplates(query = '', category = 'all', options = {}) {
+  const {siteId,customTemplates=[]}=options;
   const tokens = fold(query).split(/\s+/).filter(Boolean);
-  return listEditorTemplates({siteId}).filter(template => {
+  return listEditorTemplates({siteId,customTemplates}).filter(template => {
     if (category !== 'all' && template.category !== category) return false;
     const haystack = fold([template.label, template.description, template.publicPath, ...template.preview].join(' '));
     return tokens.every(token => haystack.includes(token));
   });
 }
 
-export function listEditorTemplates({siteId}={}) {
+export function listEditorTemplates({siteId,customTemplates=[]}={}) {
   const shared=TEMPLATES.map(({ id, version, schemaVersion, label, description, preview, blocks }) => ({
-    id, version, schemaVersion, label, description, preview: preview.map(text=>scopedTemplateText(text,siteId)), category: Array.isArray(blocks) ? "full" : "starter", sectionCount: Array.isArray(blocks) ? blocks.length : null
+    id, version, schemaVersion, label, description, preview: preview.map(text=>scopedTemplateText(text,siteId)), category: Array.isArray(blocks) ? "full" : "starter", scope:'factory', sectionCount: Array.isArray(blocks) ? blocks.length : null
   }));
-  return siteId===SANCI_TEMPLATE_SITE ? [...shared,...SANCI_TEMPLATE_CATALOG.map(({key,...item})=>({...item,preview:[...item.preview]})),{...SANCI_SITE_SHELL_TEMPLATE,preview:[...SANCI_SITE_SHELL_TEMPLATE.preview]}] : shared;
+  const saved=Array.isArray(customTemplates)?customTemplates.filter(item=>item&&item.siteId===siteId&&typeof item.id==='string').map(item=>({
+    id:`saved:${item.id}`, sourceTemplateId:item.id, version:item.templateVersion, schemaVersion:item.schemaVersion,
+    label:item.name, description:item.description||'Saját, ezen a webhelyen mentett oldalindító sablon.',
+    preview:[item.category==='creator'?'Saját creator sablon':'Saját oldal sablon',item.description||'Új, önálló piszkozatként alkalmazható.',`Sablonverzió ${item.templateVersion}`],
+    category:'custom', scope:item.visibilityScope==='site'?'site':'user', sectionCount:null
+  })):[];
+  const brand=siteId===SANCI_TEMPLATE_SITE ? [...SANCI_TEMPLATE_CATALOG.map(({key,...item})=>({...item,preview:[...item.preview]})),{...SANCI_SITE_SHELL_TEMPLATE,preview:[...SANCI_SITE_SHELL_TEMPLATE.preview]}] : [];
+  return [...shared,...saved,...brand];
 }
 
 export function instantiateEditorTemplate(templateId, { id, title, slug, siteId, bindPublicRoute=false } = {}) {
@@ -121,6 +130,56 @@ export function instantiateEditorTemplate(templateId, { id, title, slug, siteId,
     if (!parent) throw new Error('A sablonban árva elem nem engedélyezett.');
     node.parentId = parent.id;
   }
+  assertValidEditorDocument(document);
+  return document;
+}
+
+
+/**
+ * Apply a saved, site-local page template as an independent draft. Saved
+ * templates are snapshots: this intentionally remaps every node and internal
+ * interaction target and never creates a live link to the source page.
+ */
+export function instantiateSavedPageTemplate(template, { id, title, slug, siteId } = {}) {
+  if (!template || typeof template !== 'object' || template.siteId !== siteId ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(template.id || '')) ||
+      template.schemaVersion !== SCHEMA_VERSION || !Number.isSafeInteger(template.templateVersion) || template.templateVersion < 1) {
+    throw new Error('A mentett sablon nem ehhez a webhelyhez vagy Editor-sémához tartozik.');
+  }
+  const cleanTitle = typeof title === 'string' ? title.trim() : '';
+  const cleanSlug = typeof slug === 'string' ? slug.trim().toLowerCase() : '';
+  if (!cleanTitle || cleanTitle.length > 160) throw new Error('Az oldal neve 1–160 karakter legyen.');
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(cleanSlug) || cleanSlug.length > 80) throw new Error('A slug csak kisbetűt, számot és kötőjelet tartalmazhat.');
+  const source = template.document;
+  if (!source || source.type !== 'sanci-page-document' || source.schemaVersion !== SCHEMA_VERSION ||
+      source.siteId !== siteId || typeof source.activePageId !== 'string' ||
+      !source.pages || Object.keys(source.pages).length !== 1 || !source.pages[source.activePageId]) {
+    throw new Error('A sablon tartalma hiányos vagy érvénytelen.');
+  }
+  assertValidEditorDocument(source);
+  const original = source.pages[source.activePageId];
+  const nodeIds = new Map(Object.keys(original.nodes).map(oldId => [oldId, crypto.randomUUID()]));
+  const nodes = {};
+  for (const [oldId, node] of Object.entries(original.nodes)) {
+    const nextId = nodeIds.get(oldId);
+    const copy = { ...structuredClone(node), id: nextId,
+      parentId: node.parentId ? nodeIds.get(node.parentId) ?? null : null,
+      children: node.children.map(childId => nodeIds.get(childId)) };
+    if (Array.isArray(copy.interactions)) copy.interactions = copy.interactions.map(action =>
+      action && typeof action === 'object' && nodeIds.has(action.targetId)
+        ? { ...action, targetId: nodeIds.get(action.targetId) } : action);
+    if (isLinkedComponentInstance(copy)) copy.component = null;
+    nodes[nextId] = copy;
+  }
+  const pageId = id || crypto.randomUUID();
+  const page = { ...structuredClone(original), id: pageId, name: cleanTitle, slug: cleanSlug,
+    status: 'draft', rootId: nodeIds.get(original.rootId), nodes, revision: 1,
+    settings: { ...structuredClone(original.settings || {}), templateId: `saved:${template.id}@${template.templateVersion}` },
+    metadata: { ...structuredClone(original.metadata || {}), title: cleanTitle,
+      description: typeof template.description === 'string' ? template.description : '', canonical: '' } };
+  delete page.metadata.sanciPublicRoute;
+  delete page.metadata.sanciSiteShell;
+  const document = { ...structuredClone(source), siteId, activePageId: pageId, revision: 1, pages: { [pageId]: page } };
   assertValidEditorDocument(document);
   return document;
 }

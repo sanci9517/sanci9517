@@ -6,7 +6,7 @@ import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './cor
 import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261205-runtime-parity-v1';
 import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261205-runtime-parity-v1';
 import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261205-runtime-parity-v1';
-import {instantiateEditorTemplate,listEditorTemplates,filterEditorTemplates} from './core/editor-templates.js?v=20261207-template-site-scope-v1';
+import {instantiateEditorTemplate,instantiateSavedPageTemplate,listEditorTemplates,filterEditorTemplates} from './core/editor-templates.js?v=20261207-template-library-v1';
 import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261205-runtime-parity-v1';
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
 import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261205-runtime-parity-v1';
@@ -98,7 +98,7 @@ const touchedLayerTreePages=new Set();
 function flushLayerRename(){return pendingLayerRename?.()!==false}
 let inspectorCategory='all';let richTextSelectionCleanup=null;let richTextToolTab='character';
 
-let state=null;let pages=[];let archivedPages=[];let revisionHistory=[];let pageLoadRequestSequence=0;let zoom=1;let inspectorTab='design';let inspectorQuery='';let flushRichTextDraft=null;let inlineEditingId=null;let richTextBookmark=null;let copiedStyleSnapshot=null;let nodeClipboard=null;let canvasDrag=null;let canvasResize=null;let canvasTool='select';let canvasPan=null;let canvasPanClickTimer=null;let suppressCanvasPanClick=false;let pageStartTemplate='blank-page';let pageCreateBusy=false;let mobileTouch={active:false,timer:null,downId:null,startX:0,startY:0,snapshot:[],snapshotPrimary:null,suppressClick:false,longPressTriggered:false};let hierarchyDrag={nodeId:null,overId:null};let mobileHierarchyDrag={active:false,timer:null,nodeId:null,overId:null,placement:null,pointerId:null,startX:0,startY:0,suppressClick:false};let layerKeyboardRangeAnchorId=null;
+let state=null;let pages=[];let archivedPages=[];let revisionHistory=[];let pageLoadRequestSequence=0;let zoom=1;let inspectorTab='design';let inspectorQuery='';let flushRichTextDraft=null;let inlineEditingId=null;let richTextBookmark=null;let copiedStyleSnapshot=null;let nodeClipboard=null;let canvasDrag=null;let canvasResize=null;let canvasTool='select';let canvasPan=null;let canvasPanClickTimer=null;let suppressCanvasPanClick=false;let pageStartTemplate='blank-page';let pageCreateBusy=false;let savedEditorTemplates=[];let savedEditorTemplatesScope='';let savedEditorTemplatesOwnerId='';let savedEditorTemplatesLoadFailed=false;let mobileTouch={active:false,timer:null,downId:null,startX:0,startY:0,snapshot:[],snapshotPrimary:null,suppressClick:false,longPressTriggered:false};let hierarchyDrag={nodeId:null,overId:null};let mobileHierarchyDrag={active:false,timer:null,nodeId:null,overId:null,placement:null,pointerId:null,startX:0,startY:0,suppressClick:false};let layerKeyboardRangeAnchorId=null;
 let canvasAlignmentPreferences={...CANVAS_ALIGNMENT_DEFAULTS};
 let canvasAspectRatioLocked=false;
 const PALETTE_RECENT_LIMIT=6;let paletteRecentTypes=[];
@@ -3562,7 +3562,25 @@ async function rollbackToRevision(version){
  }catch(e){finishPersistence(rollbackState);if(state===rollbackState)showWriteRecovery(e,current.id,'rollback')}
 }
 function pageSlugFromTitle(value){return String(value||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80).replace(/-+$/g,'')}
-function pageStartScope(){return {siteId:state?.document?.siteId}}
+function pageStartScope(){return {siteId:state?.document?.siteId,customTemplates:savedEditorTemplates}}
+async function loadSavedPageTemplates(){
+ const ownerUserId=paletteFavoritesUserId,siteId=state?.document?.siteId;
+ const scope=ownerUserId&&siteId?`${ownerUserId}:${siteId}`:'';
+ if(!scope){savedEditorTemplates=[];savedEditorTemplatesScope='';savedEditorTemplatesOwnerId='';savedEditorTemplatesLoadFailed=false;return false}
+ if(savedEditorTemplatesScope!==scope){savedEditorTemplates=[];savedEditorTemplatesScope=scope;savedEditorTemplatesOwnerId=ownerUserId;savedEditorTemplatesLoadFailed=false}
+ try{
+  const query=new URLSearchParams({expectedOwnerId:ownerUserId,expectedSiteId:siteId});
+  const response=await api('/api/admin/editor-templates?'+query.toString());
+  if(paletteFavoritesUserId!==ownerUserId||state?.document?.siteId!==siteId)return false;
+  const items=response?.data?.items;
+  if(!Array.isArray(items)||items.some(item=>!item||typeof item.id!=='string'||item.siteId!==siteId||!['user','site'].includes(item.visibilityScope)))throw new Error('A sablonkönyvtár válasza nem érvényes.');
+  savedEditorTemplatesLoadFailed=false;savedEditorTemplates=items.map(item=>({...item,siteId,version:item.templateVersion,preview:[item.visibilityScope==='site'?'Webhelyi sablon':'Saját sablon',item.description||'Leválasztott piszkozatként alkalmazható.',`Sablonverzió ${item.templateVersion}`],category:'custom'}));
+  return true;
+ }catch(error){
+  if(paletteFavoritesUserId===ownerUserId&&state?.document?.siteId===siteId){savedEditorTemplates=[];savedEditorTemplatesLoadFailed=true;$('#newPageTemplateStatus').textContent='A saját sablonkönyvtár most nem érhető el. A gyári sablonok továbbra is használhatók.';}
+  return false;
+ }
+}
 let previousUnboundSlug='';
 function currentTemplateRouteTarget(){
  if(pageStartScope().siteId!=='site-default')return null;
@@ -3589,9 +3607,9 @@ function syncPageStartFilter(){
     card.disabled=pageCreateBusy;
     card.tabIndex=!card.hidden&&(selectedVisible?card.dataset.templateId===pageStartTemplate:card===visible[0])?0:-1;
   }
-  $('#newPageTemplateResults').textContent=visible.length
+  $('#newPageTemplateResults').textContent=(visible.length
     ? `${visible.length} / ${buttons.length} sablon${selectedVisible?'':' · Válassz egy látható sablont a létrehozáshoz.'}`
-    : 'Nincs találat. Módosítsd a keresést vagy a típust.';
+    : 'Nincs találat. Módosítsd a keresést vagy a típust.')+(savedEditorTemplatesLoadFailed?' · A saját könyvtár jelenleg nem elérhető.':'');
   $('#createNewPage').disabled=pageCreateBusy||!selectedVisible;
   search.disabled=pageCreateBusy;category.disabled=pageCreateBusy;
   $('#cancelNewPage').disabled=pageCreateBusy;$('#cancelNewPageClose').disabled=pageCreateBusy;syncNewPageRouteChoice();
@@ -3612,6 +3630,7 @@ function renderPageStartCards(){
   const templates=listEditorTemplates(pageStartScope());
   const brandOption=category.querySelector('option[value="sanci"]');
   if(templates.some(item=>item.category==='sanci')){if(!brandOption)category.add(new Option('SANCI márka','sanci'))}else brandOption?.remove();
+  const customOption=category.querySelector('option[value="custom"]');if(templates.some(item=>item.category==='custom')){if(!customOption)category.add(new Option('Saját sablonok','custom'))}else customOption?.remove();
   cards.replaceChildren();for(const template of templates){
     const card=document.createElement('button');card.type='button';card.className='new-page-template';card.dataset.templateId=template.id;card.setAttribute('role','radio');card.setAttribute('aria-checked','false');card.tabIndex=-1;
     const name=document.createElement('strong');name.textContent=template.label;const description=document.createElement('span');description.textContent=template.description;const version=document.createElement('small');version.textContent=`Sablon ${template.version} · ${template.sectionCount===null?"Egyszerű indítás":template.sectionCount+" szekció"}`;card.append(name,description,version);card.onclick=()=>renderPageStartTemplate(template.id);cards.append(card);
@@ -3636,7 +3655,16 @@ function initializePageStartDialog(){
     if(state?.persistence?.dirty){error.textContent='Előbb mentsd az aktuális módosításokat. A helyi változtatások megmaradnak.';error.hidden=false;return}
     let createdId=null;pageCreateBusy=true;syncPageStartFilter();button.disabled=true;title.disabled=true;slug.disabled=true;cards.setAttribute('aria-busy','true');$('#newPageTemplateStatus').textContent='A sablon előkészítése…';
     try{
-      const document=instantiateEditorTemplate(pageStartTemplate,{title:cleanTitle,slug:cleanSlug,bindPublicRoute:$('#newPageBindRoute').checked,...pageStartScope()});const id=document.activePageId;
+      const scope=pageStartScope();let document;
+      if(pageStartTemplate.startsWith('saved:')){
+        const source=savedEditorTemplates.find(item=>`saved:${item.id}`===pageStartTemplate);
+        if(!source||source.siteId!==scope.siteId||paletteFavoritesUserId!==savedEditorTemplatesOwnerId)throw new Error('A sablon vagy a bejelentkezett fiók megváltozott. Frissítsd a listát.');
+        const query=new URLSearchParams({id:source.id,expectedOwnerId:paletteFavoritesUserId,expectedSiteId:scope.siteId});
+        const detail=await api('/api/admin/editor-templates?'+query.toString());
+        if(detail?.data?.siteId!==scope.siteId||detail?.data?.id!==source.id)throw new Error('A sablon webhelye megváltozott. Nem készült oldal.');
+        document=instantiateSavedPageTemplate(detail.data,{title:cleanTitle,slug:cleanSlug,siteId:scope.siteId});
+      }else document=instantiateEditorTemplate(pageStartTemplate,{title:cleanTitle,slug:cleanSlug,bindPublicRoute:$('#newPageBindRoute').checked,...pageStartScope()});
+      const id=document.activePageId;
       const result=await api('/api/admin/pages',{method:'POST',body:JSON.stringify({id,title:cleanTitle,slug:cleanSlug,description:document.pages[id].metadata.description||'',isPublished:false,document})});
       if(result?.data?.id!==id||result?.data?.isPublished===true)throw new Error('A szerver nem igazolta vissza az új piszkozatot. Ellenőrizd az oldallistát, mielőtt újra próbálkozol.');
       createdId=id;dialog.close();setStatus('Új oldal piszkozatként létrehozva');await loadPages();await loadPage(id);setStatus('Új piszkozat megnyitva — mentés és publikálás külön történik.');
@@ -3644,7 +3672,35 @@ function initializePageStartDialog(){
     finally{pageCreateBusy=false;title.disabled=false;slug.disabled=false;cards.removeAttribute('aria-busy');syncPageStartFilter()}
   });
 }
-async function createNew(){if(pageCreateBusy||persistenceBlocked()){setStatus(persistenceStatus());return}if(!flushLayerRename()||flushRichTextDraft?.()===false)return;if(state?.persistence?.saving){setStatus('Várd meg az aktuális mentés végét az új oldalhoz.');return}if(state?.persistence?.dirty){setStatus('Előbb mentsd az aktuális módosításokat; a helyi munka megmarad.');return}const dialog=$('#newPageDialog');if(!dialog)return;renderPageStartCards();syncNewPageRouteChoice({reset:true});pageStartTemplate='blank-page';$('#newPageTemplateSearch').value='';$('#newPageTemplateCategory').value='all';$('#newPageName').value='Új oldal';$('#newPageSlug').value='uj-oldal';$('#newPageSlug').dataset.touched='false';$('#newPageError').hidden=true;renderPageStartTemplate('blank-page');if(!dialog.open)dialog.showModal();$('#newPageName').focus()}
+function openSaveTemplateDialog(){
+ const current=page(),dialog=$('#saveEditorTemplateDialog');
+ if(!current||!current.id||!state?.document?.siteId||!paletteFavoritesUserId){setStatus('A sablon mentéséhez válassz egy mentett oldalt és ellenőrzött fiókot.');return}
+ if(state.persistence?.saving||state.persistence?.dirty||persistenceBlocked()){setStatus('Előbb mentsd az aktuális oldal módosításait; a sablon csak a szerver által mentett változatból készül.');return}
+ $('#saveEditorTemplateName').value=(current.name||'Új sablon').slice(0,160);
+ $('#saveEditorTemplateDescription').value='';$('#saveEditorTemplateError').hidden=true;$('#saveEditorTemplateStatus').textContent='A sablon a szerveren mentett oldalból készül, és alapértelmezésben csak a fiókod számára lesz látható.';
+ if(!dialog.open)dialog.showModal();$('#saveEditorTemplateName').focus();
+}
+function initializeSaveTemplateDialog(){
+ const form=$('#saveEditorTemplateForm'),dialog=$('#saveEditorTemplateDialog');if(!form||!dialog)return;
+ $('#savePageAsTemplate')?.addEventListener('click',openSaveTemplateDialog);
+ $('#cancelSaveEditorTemplate')?.addEventListener('click',()=>dialog.close());$('#cancelSaveEditorTemplateFooter')?.addEventListener('click',()=>dialog.close());
+ form.addEventListener('submit',async event=>{
+  event.preventDefault();const current=page(),ownerUserId=paletteFavoritesUserId,siteId=state?.document?.siteId,name=$('#saveEditorTemplateName').value.trim(),description=$('#saveEditorTemplateDescription').value.trim(),visibilityScope=$('#saveEditorTemplateScope').value,error=$('#saveEditorTemplateError'),button=$('#createEditorTemplate');
+  error.hidden=true;error.textContent='';
+  if(!current?.id||!ownerUserId||!siteId){error.textContent='A fiók vagy az oldal nem ellenőrizhető.';error.hidden=false;return}
+  if(state.persistence?.saving||state.persistence?.dirty||persistenceBlocked()){error.textContent='Mentsd az oldalt, mielőtt sablont készítesz belőle.';error.hidden=false;return}
+  if(!name||name.length>160||description.length>500||!['user','site'].includes(visibilityScope)){error.textContent='Ellenőrizd a sablon nevét, leírását és megosztási módját.';error.hidden=false;return}
+  button.disabled=true;$('#saveEditorTemplateStatus').textContent='Sablon mentése…';
+  try{
+   const response=await api('/api/admin/editor-templates',{method:'POST',body:JSON.stringify({action:'create',expectedOwnerId:ownerUserId,expectedSiteId:siteId,sourcePageId:current.id,name,description,category:'page',visibilityScope})});
+   if(paletteFavoritesUserId!==ownerUserId||state?.document?.siteId!==siteId)throw new Error('A fiók vagy a webhely időközben megváltozott. Frissítsd az Editort.');
+   if(response?.data?.siteId!==siteId||response?.data?.name!==name||!['user','site'].includes(response.data.visibilityScope))throw new Error('A szerver nem igazolta vissza a sablon webhelyét és láthatóságát.');
+   await loadSavedPageTemplates();dialog.close();setStatus(visibilityScope==='site'?'Sablon mentve és megosztva ezen a webhelyen.':'Sablon személyesen mentve; más fiók nem látja.');
+  }catch(cause){error.textContent=cause instanceof Error?cause.message:String(cause);error.hidden=false;$('#saveEditorTemplateStatus').textContent='Nem készült sablon. A mentett oldal nem változott.'}
+  finally{button.disabled=false}
+ });
+}
+async function createNew(){if(pageCreateBusy||persistenceBlocked()){setStatus(persistenceStatus());return}if(!flushLayerRename()||flushRichTextDraft?.()===false)return;if(state?.persistence?.saving){setStatus('Várd meg az aktuális mentés végét az új oldalhoz.');return}if(state?.persistence?.dirty){setStatus('Előbb mentsd az aktuális módosításokat; a helyi munka megmarad.');return}const dialog=$('#newPageDialog');if(!dialog)return;await loadSavedPageTemplates();renderPageStartCards();syncNewPageRouteChoice({reset:true});pageStartTemplate='blank-page';$('#newPageTemplateSearch').value='';$('#newPageTemplateCategory').value='all';$('#newPageName').value='Új oldal';$('#newPageSlug').value='uj-oldal';$('#newPageSlug').dataset.touched='false';$('#newPageError').hidden=true;renderPageStartTemplate('blank-page');if(!dialog.open)dialog.showModal();$('#newPageName').focus()}
 function commitActiveInspectorControl(){
   const input=document.activeElement;if(!state||!input||!inspector.contains(input)||!input.matches('input,textarea,select'))return true;
   if(typeof input.onchange==='function'&&input.dataset.focusValue!==String(input.type==='checkbox'?input.checked:input.value)){
@@ -3816,7 +3872,7 @@ document.addEventListener('DOMContentLoaded',()=>{
  categoryControl.onchange=()=>renderPalette($('#elementSearch').value);$('#elementHidePlanned').onchange=()=>renderPalette($('#elementSearch').value);
  $('#clearElementFilters').onclick=()=>{$('#elementSearch').value='';categoryControl.value='all';$('#elementHidePlanned').checked=false;renderPalette('');$('#elementSearch').focus()};
  $('#scheduleSelectNode').onclick=()=>focusScheduleNode();
- initializePageStartDialog();$('#newPage').onclick=()=>createNew().catch(showError);$('#newPagePanel').onclick=()=>createNew().catch(showError);
+ initializePageStartDialog();initializeSaveTemplateDialog();$('#newPage').onclick=()=>createNew().catch(showError);$('#newPagePanel').onclick=()=>createNew().catch(showError);
  $('#pageSelect').onchange=e=>loadPage(e.target.value).catch(error=>{renderPageList();render();showError(error)});
  $('#exportConflictDraft').onclick=()=>exportConflictDraft();$('#reloadConflictPage').onclick=()=>reloadLatestAfterConflict();if($('#retrySaveRecovery'))$('#retrySaveRecovery').onclick=()=>retrySaveRecovery();
  $('#save').onclick=()=>save(false);$('#publish').onclick=()=>save(true);$('#unpublish').onclick=()=>unpublishPage().catch(showError);$('#mobilePublish').onclick=()=>save(true);$('#mobileUnpublish').onclick=()=>unpublishPage().catch(showError);

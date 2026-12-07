@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261207173059-32c3c40a",
+  "task": "77.44.7.F",
+  "trigger": "manual",
+  "started_at": "2026-12-07T17:30:59.792Z",
+  "abandoned_at": "2026-12-07T17:43:50.188Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Canonical active cursor is 77.44.7.D; work was started under 77.44.7.F by mistake before checking the plan cursor.",
+  "started_revision": "d75be556fe391ca54a494743f234969e57bbfa89",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}
