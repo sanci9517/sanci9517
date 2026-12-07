@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261207134317-d89f94e3",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-07T13:43:17.116Z",
+  "finished_at": "2026-12-07T13:59:02.141Z",
+  "wall_seconds": 945,
+  "paused_seconds": 0,
+  "measured_seconds": 945,
+  "status": "pass",
+  "kind": "code",
+  "summary": "Media tenant-mutation fences for all admin writes; race tests also caught/fixed aggregate collection insert bypass.",
+  "evidence": [
+    "https://github.com/sanci9517/sanci9517/commit/46e9c95e43e34a5dd34818828d4b87d3a751f526"
+  ],
+  "checks": "test:media 69/69 files/tests pass; targeted race test pass; typecheck pass; Wrangler deploy dry-run pass; F0, Twitch, Worker smoke exact-SHA pass; Editor Core pending",
+  "started_revision": "b98a908abc23b57b56afc4917f08619dea42a744",
+  "finished_revision": "b98a908abc23b57b56afc4917f08619dea42a744",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
