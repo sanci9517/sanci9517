@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261207152340-f4323494",
+  "task": "77.44.7.D",
+  "trigger": "manual",
+  "started_at": "2026-12-07T15:23:40.144Z",
+  "finished_at": "2026-12-07T15:36:20.266Z",
+  "wall_seconds": 760,
+  "paused_seconds": 0,
+  "measured_seconds": 760,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "Audited latest remote multi-tenant boundary and production feature flags; fixed a membership-revocation race in the local, unreleased template route and verified focused tests. Template API/UI are absent from v2/foundation; runtime change could not be reconciled or released because shell Git fetch is blocked by proxy.",
+  "evidence": [
+    "docs/evidence/multi-user-tenant-audit-2026-12-07.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "b98a908abc23b57b56afc4917f08619dea42a744",
+  "finished_revision": "b98a908abc23b57b56afc4917f08619dea42a744",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
