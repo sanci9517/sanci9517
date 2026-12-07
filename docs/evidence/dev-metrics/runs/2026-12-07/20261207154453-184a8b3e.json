@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261207154453-184a8b3e",
+  "task": "77.44.7.D-multi-tenant-review",
+  "trigger": "manual",
+  "started_at": "2026-12-07T15:44:53.123Z",
+  "finished_at": "2026-12-07T15:52:21.249Z",
+  "wall_seconds": 448,
+  "paused_seconds": 0,
+  "measured_seconds": 448,
+  "status": "partial",
+  "kind": "test",
+  "summary": "Reviewed the current local editor diff and remote multi-tenant contract; tenant route regression suite passes, but browser testing is blocked by sandbox Chromium SIGTRAP and this stale worktree is not releasable.",
+  "evidence": [
+    "docs/evidence/multi-user-tenant-audit-2026-12-07.md"
+  ],
+  "checks": "4 tenant tests PASS (local stale tree); Chromium launch SIGTRAP; remote v2/foundation 4267f0e; no runtime release",
+  "started_revision": "0cfe7f41d1f566c998d57fffdfb4a61a927b1116",
+  "finished_revision": "0cfe7f41d1f566c998d57fffdfb4a61a927b1116",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
