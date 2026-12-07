@@ -7,6 +7,9 @@ import { EDITOR_TEMPLATE_CATALOG as TEMPLATES } from './design-system/template-c
 import { SANCI_TEMPLATE_CATALOG, SANCI_TEMPLATE_SITE, instantiateSanciTemplate } from './sanci-native-templates.js?v=20261205-runtime-parity-v1';
 import { instantiateEditorBlock } from './editor-blocks.js?v=20261205-runtime-parity-v1';
 
+// Shared starter examples must not claim the canonical creator's identity.
+const scopedTemplateText = (text,siteId) => siteId===SANCI_TEMPLATE_SITE || text!=='SANCI9517 · STREAMER & CREATOR' ? text : 'SAJÁT MÁRKA · STREAMER & CREATOR';
+
 const TEMPLATE_BY_ID = new Map(TEMPLATES.map(template => [template.id, template]));
 const TEMPLATE_NODE_TYPES = new Set([NODE_TYPES.SECTION, NODE_TYPES.CONTAINER, NODE_TYPES.HEADING, NODE_TYPES.TEXT, NODE_TYPES.BUTTON]);
 
@@ -23,7 +26,7 @@ export function filterEditorTemplates(query = '', category = 'all', {siteId} = {
 
 export function listEditorTemplates({siteId}={}) {
   const shared=TEMPLATES.map(({ id, version, schemaVersion, label, description, preview, blocks }) => ({
-    id, version, schemaVersion, label, description, preview: [...preview], category: Array.isArray(blocks) ? "full" : "starter", sectionCount: Array.isArray(blocks) ? blocks.length : null
+    id, version, schemaVersion, label, description, preview: preview.map(text=>scopedTemplateText(text,siteId)), category: Array.isArray(blocks) ? "full" : "starter", sectionCount: Array.isArray(blocks) ? blocks.length : null
   }));
   return siteId===SANCI_TEMPLATE_SITE ? [...shared,...SANCI_TEMPLATE_CATALOG.map(({key,...item})=>({...item,preview:[...item.preview]})),{...SANCI_SITE_SHELL_TEMPLATE,preview:[...SANCI_SITE_SHELL_TEMPLATE.preview]}] : shared;
 }
@@ -52,6 +55,7 @@ export function instantiateEditorTemplate(templateId, { id, title, slug, siteId,
   const page = createPage({ id, name: cleanTitle, slug: cleanSlug });
   page.settings.templateId = template.id;
   const document = createDocument(page, { modern: true });
+  document.siteId=siteId??null;
   const targetPage = document.pages[page.id];
   if (Array.isArray(template.blocks)) {
     const root = targetPage.nodes[targetPage.rootId];
@@ -76,9 +80,11 @@ export function instantiateEditorTemplate(templateId, { id, title, slug, siteId,
   const nodesByKey = new Map();
   for (const spec of template.nodes) {
     if (!spec || typeof spec.key !== 'string' || !spec.key || nodesByKey.has(spec.key) || !TEMPLATE_NODE_TYPES.has(spec.type)) throw new Error('A sablon node listája érvénytelen.');
+    const props=structuredClone(spec.props || {});
+    if(typeof props.text==='string')props.text=scopedTemplateText(props.text,siteId);
     const node = createNode(spec.type, {
       name: spec.name,
-      props: structuredClone(spec.props || {}),
+      props,
       style: structuredClone(spec.style || {}),
       metadata: { templateVersion: template.version }
     });

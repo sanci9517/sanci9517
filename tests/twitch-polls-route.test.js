@@ -63,27 +63,27 @@ test("poll routes are site-admin, Twitch-owner and granted-scope bound; writes a
     ...(body ? { body: JSON.stringify(body) } : {})
   });
 
-  assert.equal((await socialProviderRoute(makeRequest(VIEWER), env, "twitch", "polls")).status, 403);
+  assert.equal((await socialProviderRoute(makeRequest(VIEWER), env, "twitch", "polls", "site-default")).status, 403);
   assert.equal(apiCalls.length, 0, "viewer cannot initiate provider reads");
   scopes = []; insertConnection();
-  assert.equal((await socialProviderRoute(makeRequest(ADMIN), env, "twitch", "polls")).status, 403);
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN), env, "twitch", "polls", "site-default")).status, 403);
   assert.equal(apiCalls.length, 0, "a missing permission is checked before Helix");
   scopes = ["channel:read:polls"]; insertConnection();
-  assert.equal((await socialProviderRoute(makeRequest(ADMIN),env,"twitch","polls")).status,200);
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN),env,"twitch","polls", "site-default")).status,200);
   assert.equal(apiCalls.length,1);
-  assert.equal((await socialProviderRoute(makeRequest(ADMIN,"POST",{action:"create"}),env,"twitch","polls")).status,403);
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN,"POST",{action:"create"}),env,"twitch","polls", "site-default")).status,403);
   const invalidQuery=new Request(makeRequest(ADMIN).url+"?first=100&broadcaster_id=999",{headers:makeRequest(ADMIN).headers});
-  assert.equal((await socialProviderRoute(invalidQuery,env,"twitch","polls")).status,400);
+  assert.equal((await socialProviderRoute(invalidQuery,env,"twitch","polls", "site-default")).status,400);
   assert.equal(apiCalls.length,1);
   const lookup=new Request(makeRequest(ADMIN).url+"?id="+ID+"&first=1",{headers:makeRequest(ADMIN).headers});
-  assert.equal((await socialProviderRoute(lookup,env,"twitch","polls")).status,200);
+  assert.equal((await socialProviderRoute(lookup,env,"twitch","polls", "site-default")).status,200);
   assert.deepEqual(apiCalls.at(-1).url.searchParams.getAll("id"),[ID]);
   assert.equal(apiCalls.at(-1).url.searchParams.get("first"),"1");
   scopes = ["channel:manage:polls"]; insertConnection();
 
-  const noOrigin = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "create", title: "x" }, null), env, "twitch", "polls");
+  const noOrigin = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "create", title: "x" }, null), env, "twitch", "polls", "site-default");
   assert.equal(noOrigin.status, 403);
-  const loaded = await socialProviderRoute(makeRequest(ADMIN), env, "twitch", "polls");
+  const loaded = await socialProviderRoute(makeRequest(ADMIN), env, "twitch", "polls", "site-default");
   assert.equal(loaded.status, 200);
   const payload = await loaded.json();
   assert.deepEqual(payload.data.items[0].choices, [
@@ -93,9 +93,9 @@ test("poll routes are site-admin, Twitch-owner and granted-scope bound; writes a
   assert.equal(apiCalls.at(-1).init.headers.Authorization, `Bearer ${ACCESS}`);
   assert.equal(apiCalls.at(-1).url.searchParams.get("broadcaster_id"), "12345", "broadcaster identity comes only from the site-owned OAuth connection");
 
-  const invalid = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "create", title: "x", broadcasterId: "999" }), env, "twitch", "polls");
+  const invalid = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "create", title: "x", broadcasterId: "999" }), env, "twitch", "polls", "site-default");
   assert.equal(invalid.status, 400);
-  const create = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "create", title: "Private poll title", choices: [{ title: "A" }, { title: "B" }], duration: 300, channelPointsVotingEnabled: false, channelPointsPerVote: 0 }), env, "twitch", "polls");
+  const create = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "create", title: "Private poll title", choices: [{ title: "A" }, { title: "B" }], duration: 300, channelPointsVotingEnabled: false, channelPointsPerVote: 0 }), env, "twitch", "polls", "site-default");
   assert.equal(create.status, 200);
   assert.equal(apiCalls.at(-1).init.method, "POST");
   assert.equal(apiCalls.at(-1).init.redirect, "manual");
@@ -103,7 +103,7 @@ test("poll routes are site-admin, Twitch-owner and granted-scope bound; writes a
   assert.equal(audit.action, "integration.twitch.poll.create_requested");
   assert.doesNotMatch(audit.metadata_json, /Private poll title|"A"|"B"/u, "audit records intent shape but not user-written poll text");
 
-  const end = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "end", id: ID, status: "TERMINATED" }), env, "twitch", "polls");
+  const end = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "end", id: ID, status: "TERMINATED" }), env, "twitch", "polls", "site-default");
   assert.equal(end.status, 200);
   assert.deepEqual(apiCalls.slice(-2).map(call => call.init.method ?? "GET"), ["GET", "PATCH"], "the provider state is re-read before the end mutation");
   assert.equal(apiCalls.at(-1).url.href, "https://api.twitch.tv/helix/polls");

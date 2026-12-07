@@ -1241,13 +1241,13 @@ A `scripts/pending/0028_media_archive.sql` új, nullable `media.archived_at` mez
 - **Biztonságos bővítmény-életciklus:** permission review, izolált futtatás/sandbox, kompatibilitási teszt, supply-chain ellenőrzés, rollback és hozzáférés-visszavonás.
 - **Marketplace üzleti modell:** díjazás/revenue-share és szerzői jogi/licencfeltételek csak külön jogi és pénzügyi felülvizsgálat után.
 
-### 49.22. Csapat, több site és SaaS — későbbi fázis
+### 49.22. Csapat, több site és SaaS — tenant-alap most, fokozatos szolgáltatásindítás később
 **Tulajdonosi határ:** A csapat és SaaS modul a workspace/site, tagság, meghívás, tenant-elválasztás, csomag és szervezeti jogosultság életciklusának gazdája. A felhasználói identitás, session és alapbiztonsági policy a 49.19-ben marad; a modul csak az ezekhez kötött workspace-hozzáférést kezeli.
 - Több creator/site/workspace kezelése egy fiókból, egyértelmű aktív workspace választással.
 - Meghívás, csapattagok, szerepek, projekt- és ügyfélhozzáférés, jóváhagyási folyamat.
 - Agency/studio mód több creatorhoz, közös sablonok és ügyfél-specifikus brand.
 - Előfizetés, csomagok, usage/kvóta, billing, számlázás, lemondás és adat-export.
-- Tenant-izoláció, migráció, adatrezidencia és skálázási stratégia; csak az egyfelhasználós alapok stabilizálása után.
+- Tenant-izoláció, migráció, adatrezidencia és skálázási stratégia a jelenlegi fejlesztés kötelező alapja; a további alkotók éles felvétele csak igazolt biztonsági kapuk után történhet.
 - **Munkaterület- és site-életciklus:** workspace/site választó, tulajdonos, alapértelmezett site, archiválás, átadás, domainhez kötött public URL és visszaállítás.
 - **Csapattagság és biztonság:** meghívó lejárat/visszavonás, szerepkör és egyedi hozzáférés, aktivitásnapló, időszakos permission review; a session/auth továbbra is a 49.19 biztonsági szolgáltatása.
 - **Kollaboráció:** revision conflict, szerkesztési jelenlét, review/approval, feladatok és értesítések ugyanazon Page Model és workflow domain fölött.
@@ -1902,7 +1902,7 @@ A vizuális szerkesztő és a személyre szabás akkor is használható maradjon
 
 ## 61. Termékcsomagok, korlátok és későbbi többfelhasználós szolgáltatás
 
-A hosszú távú cél lehet több alkotót kiszolgáló Creator Platform, de ezt fokozatosan, világos csomag- és adat-határokkal kell bevezetni.
+A termék több alkotót kiszolgáló Creator Platform. SANCI9517 az első alkotó és első tenant (site-default), nem minden későbbi alkotó identitása vagy globális adathozzáférési kivétel. A tenant-elválasztást most kell minden meglévő és új modulban biztosítani; az éles többalkotós bevezetés fokozatos, világos csomag-, jogosultság- és adathatárokkal történik.
 
 ### 61.1. Csomagok és funkciókorlátok
 - [ ] A későbbi csomagokhoz mérhető korlátok tartozzanak: site-ok, tárhely, médiafeldolgozás, AI-használat, integrációk, csapattagok és automatizmusok.
@@ -1916,7 +1916,11 @@ A hosszú távú cél lehet több alkotót kiszolgáló Creator Platform, de ezt
 - [ ] A szolgáltatói admin ne kapjon automatikus, korlátlan betekintést a privát tartalmakba; a támogatási hozzáférés legyen indokolt, korlátozott és naplózott.
 - [ ] Meghívás, szerepváltozás, tulajdonosváltás, kilépés, fióktörlés és workspace-megszüntetés külön folyamatot kapjon.
 - [ ] Egy felhasználó több site-ja csak explicit megosztással használjon közös erőforrásokat.
-- [ ] A több-bérlős (multi-tenant) modell előtt külön biztonsági és adatizolációs tesztek szükségesek.
+- [ ] A több-bérlős (multi-tenant) modell minden szeletéhez két külön aktív site, egymástól független felhasználó, külön provider-identitás, valamint egymás azonosítóit, cookie-ját és URL-jét használó negatív teszt szükséges. A tenantot a hitelesített host-kötés és tagság határozza meg, nem a kérésben beküldött siteId.
+- [ ] Minden alkotó külön beállításokat, brandet, szerkesztett/publikált tartalmat, médiát, menetrendet, chatbot-konfigurációt, OAuth-kapcsolatot, közösségi állapotot, analitikát és naplókat kezel. A személyes fiókpreferencia ettől elkülönül; csak explicit közös sablon vagy auditált megosztás vihető át. A platformoperátor jogosultsága nem tenant-tagság.
+- [ ] Közös infrastruktúra/bot használható, de csak hitelesített esemény-/regisztráció-/csatornaazonossággal, tenantonkénti végrehajtási és kvótakerettel, idempotenciával és ütközésvédelemmel. Idegen csatornára sem parancs, sem timer, sem pontjóváírás nem kerülhet.
+- [ ] Aktiválási kapu: WEB-013 fokozatosan engedélyezett pontos route+metódus allowlist; hiteles hosthoz és site-hoz kötött session, aktív helyi szerep, azonos-origin írás, helyi beállítások és menetrend. Nem nyitjuk ki egyszerre a teljes Admin/Editor/API felületet. A meglévő első tenant és adatai megőrzendők.
+- [ ] További kapuk: Editor és médiatár (R2/cache/preview/asset útvonalak), űrlapok és közösség, külön OAuth-visszahívási host/engedély, megosztott bot provider-pár ütközés és fair-use, site-szintű menetrend-import kulcsok és sync lock, meghívás/tenant létrehozás/domain verifikáció/archiválás/export. Önkiszolgáló regisztráció és billing csak a saját kapujuk után. E felsorolás követelmény, nem kész állapot; a kanonikus fázis- és Editor-cursor nem változik.
 
 ### 61.3. Megvalósítási elv
 - [ ] SaaS, piactér, csapatkezelés és fizetős csomagok a teljes célkép részei, de csak a függőségek, üzleti döntések és tesztek teljesülésekor aktiválhatók.

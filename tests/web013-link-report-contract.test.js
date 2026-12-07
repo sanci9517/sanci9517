@@ -8,8 +8,8 @@ const ui = readFileSync(new URL("../public/assets/admin-link-report.js", import.
 const dashboard = readFileSync(new URL("../public/admin-home.html", import.meta.url), "utf8");
 
 test("WEB-013 link report requires editor authorization and never caches private results", () => {
-  assert.match(route, /getAuthenticatedUser\(request, env\)/);
-  assert.match(route, /hasRole\(user, "editor"\)/);
+  assert.match(route, /requireScheduleEditorAccess\(request,env,siteId\)/);
+  assert.match(route, /WHERE site_id=\?/);
   assert.match(route, /Cache-Control", "private, no-store"/);
 });
 

@@ -1,17 +1,17 @@
 import { error,ok } from "../../core/response";
+import { tenantMutationFence } from "../../core/auth/tenant-mutation-fence";
 import { requireScheduleEditorAccess } from "../../core/auth/schedule-editor-access";
 
-import { getCanonicalSiteContext } from "../../core/site-context";
 import { scheduleArtworkJSON,scheduleArtworkKey,validScheduleArtworkId,SCHEDULE_ARTWORK_ACTIVE_IMAGE_RECHECK,SCHEDULE_ARTWORK_COMMIT_AUDIT_GUARD,SCHEDULE_ARTWORK_CLEAR_AUDIT_GUARD } from "../../core/schedule-artwork.ts";
 import type { Env } from "../../types/env";
 
 type Payload = { itemId?: unknown; assetId?: unknown };
 
-export async function adminScheduleMediaRoute(request:Request,env:Env):Promise<Response> {
-  const {siteId}=getCanonicalSiteContext();
+export async function adminScheduleMediaRoute(request:Request,env:Env,siteId:string):Promise<Response> {
   const access=await requireScheduleEditorAccess(request,env,siteId);
   if(access instanceof Response)return access;
   const user=access;
+  const fence=tenantMutationFence(siteId,user.id,"editor");
   if(request.method!=="PUT")return error("METHOD_NOT_ALLOWED",405);
   const url=new URL(request.url);
   if(request.headers.get("Origin")!==url.origin||request.headers.get("Sec-Fetch-Site")==="cross-site")
@@ -36,10 +36,10 @@ export async function adminScheduleMediaRoute(request:Request,env:Env):Promise<R
   const key=scheduleArtworkKey(siteId,scheduleId),statement=normalizedAssetId?
     env.DB.prepare(`INSERT INTO site_settings (key,value_json,updated_at)
       SELECT ?,?,CURRENT_TIMESTAMP WHERE EXISTS (SELECT 1 FROM schedule_items WHERE id=? AND site_id=?)
-      ${SCHEDULE_ARTWORK_ACTIVE_IMAGE_RECHECK}
+      ${SCHEDULE_ARTWORK_ACTIVE_IMAGE_RECHECK} AND ${fence.sql}
       ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=CURRENT_TIMESTAMP`)
-      .bind(key,scheduleArtworkJSON(normalizedAssetId),scheduleId,siteId,normalizedAssetId,siteId):
-    env.DB.prepare("DELETE FROM site_settings WHERE key=?").bind(key);
+      .bind(key,scheduleArtworkJSON(normalizedAssetId),scheduleId,siteId,normalizedAssetId,siteId,...fence.args):
+    env.DB.prepare(`DELETE FROM site_settings WHERE key=? AND ${fence.sql}`).bind(key,...fence.args);
   // The batch is transactional: audit is committed only if the event still
   // exists and, when attaching an image, the actual sidecar and active image
   // satisfy the same commit-time preconditions as the UPSERT. An advisory
@@ -49,9 +49,9 @@ export async function adminScheduleMediaRoute(request:Request,env:Env):Promise<R
     [normalizedAssetId,scheduleId,siteId,scheduleArtworkJSON(normalizedAssetId)]:
     [scheduleId,siteId];
   const audit=env.DB.prepare(`INSERT INTO audit_log (id,user_id,action,entity_type,entity_id,metadata_json)
-    SELECT ?,?,?,?,?,? WHERE ${auditWhere}`)
+    SELECT ?,?,?,?,?,? WHERE ${auditWhere} AND ${fence.sql}`)
     .bind(crypto.randomUUID(),user.id,"schedule.artwork.update","schedule_item",scheduleId,
-      JSON.stringify({siteId,assetId:normalizedAssetId}),...auditBind);
+      JSON.stringify({siteId,assetId:normalizedAssetId}),...auditBind,...fence.args);
   const results=await env.DB.batch([statement,audit]);
   // A vanished event or archived image produces no association and no false
   // audit entry. A cleared-but-already-absent sidecar is an idempotent success

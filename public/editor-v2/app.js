@@ -6,7 +6,7 @@ import {getNode,getChildren,NODE_TYPES,canContain,normalizeRichText} from './cor
 import {layerDropIntent,resolveLayerDrop,resolveLayerMove} from './core/layer-drop.js?v=20261205-runtime-parity-v1';
 import {layerSelectionPlan,planBulkLayerChange} from './core/layer-selection.js?v=20261205-runtime-parity-v1';
 import {planPageTextReplace,TEXT_REPLACE_LIMITS} from './core/page-text-replace.js?v=20261205-runtime-parity-v1';
-import {instantiateEditorTemplate,listEditorTemplates,filterEditorTemplates} from './core/editor-templates.js?v=20261205-runtime-parity-v1';
+import {instantiateEditorTemplate,listEditorTemplates,filterEditorTemplates} from './core/editor-templates.js?v=20261207-tenant-brand-v1';
 import {localDraftScope,sameLocalDraftScope,localDraftContentKey,listLocalDrafts,readLocalDraft,writeLocalDraft,removeLocalDraft,localDraftMatchesBase} from './core/local-draft-recovery.js?v=20261205-runtime-parity-v1';
 import {editorSnapshotVersion,verifySaveResponse,failedWriteKind,withPersistenceDeadline,persistenceError} from './core/persistence-recovery.js?v=20261203-editor-save-workspace-v1';
 import {createEditorState,activePage,selectedNodes,setSelection,markSaved} from './core/state.js?v=20261205-runtime-parity-v1';

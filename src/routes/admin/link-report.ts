@@ -1,6 +1,5 @@
 import { error, ok } from "../../core/response";
-import { getAuthenticatedUser, hasRole } from "../../core/auth/require-auth";
-import { getCanonicalSiteContext } from "../../core/site-context";
+import { requireScheduleEditorAccess } from "../../core/auth/schedule-editor-access";
 import { decodeHTMLAttribute } from "entities/decode";
 import { scanHtmlAnchorHrefs } from "../../core/html-hrefs";
 import type { Env } from "../../types/env";
@@ -20,12 +19,10 @@ function internalPageSlug(href: string, origin: string): string | null {
   } catch { return null; }
 }
 
-export async function adminLinkReportRoute(request: Request, env: Env): Promise<Response> {
+export async function adminLinkReportRoute(request: Request, env: Env,siteId:string): Promise<Response> {
   if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
-  const user = await getAuthenticatedUser(request, env);
-  if (!user) return error("UNAUTHORIZED", 401, "Authentication required");
-  if (!hasRole(user, "editor")) return error("FORBIDDEN", 403, "Editor role required");
-  const { siteId } = getCanonicalSiteContext();
+  const access=await requireScheduleEditorAccess(request,env,siteId);
+  if(access instanceof Response)return access;
   const origin = new URL(request.url).origin;
   const navigation = await env.DB.prepare("SELECT published_json FROM site_navigation WHERE site_id=? LIMIT 1").bind(siteId).first<{ published_json: string }>();
   const pages = await env.DB.prepare("SELECT id,published_slug,is_published,archived_at,published_content_json FROM pages WHERE site_id=?").bind(siteId).all<PageRow>();

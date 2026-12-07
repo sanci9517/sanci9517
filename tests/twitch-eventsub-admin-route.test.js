@@ -63,7 +63,7 @@ async function fixture(t) {
     body: method === "GET" ? undefined : JSON.stringify(body)
   });
   const { socialProviderRoute } = await import("../src/routes/integrations/social.ts");
-  return { db, calls, env, request, route: (method, body, origin) => socialProviderRoute(request(method, body, origin), env, "twitch", "eventsub") };
+  return { db, calls, env, request, route: (method, body, origin) => socialProviderRoute(request(method, body, origin), env, "twitch", "eventsub", "site-default") };
 }
 
 test("EventSub create and delete reject requests without explicit boolean confirmation before Twitch or D1 writes", async t => {

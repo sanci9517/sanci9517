@@ -54,7 +54,7 @@ async function fixture(t, { installed = true, enabled = true } = {}) {
   const get = (id='admin',siteId='site-default',siteName='Sanci9517') => adminSettingsRoute(new Request('https://example.test/api/admin/settings',
     { headers: id ? { Cookie:`sanci9517_session=${id}` } : {} }),env,siteId,siteName);
   const put = (settings,id='admin',siteId='site-default',siteName='Sanci9517') => adminSettingsRoute(new Request('https://example.test/api/admin/settings',
-    { method:'PUT',headers:{'Content-Type':'application/json',...(id?{Cookie:`sanci9517_session=${id}`}:{})},body:JSON.stringify(settings) }),env,siteId,siteName);
+    { method:'PUT',headers:{'Content-Type':'application/json',Origin:'https://example.test',...(id?{Cookie:`sanci9517_session=${id}`}:{})},body:JSON.stringify(settings) }),env,siteId,siteName);
   return {db,env,get,put};
 }
 

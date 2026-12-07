@@ -13,15 +13,16 @@ function fixture(t,initialNow=fixed){
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
  db.exec(`CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);INSERT INTO sites VALUES('site-default','Sanci','active'),('other','Other','active');
  CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
- CREATE TABLE site_twitch_connections(site_id TEXT PRIMARY KEY,broadcaster_id TEXT,broadcaster_login TEXT,status TEXT,last_validated_at TEXT);
+ CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,broadcaster_id TEXT,broadcaster_login TEXT,status TEXT,last_validated_at TEXT);
  CREATE TABLE schedule_items(id TEXT,site_id TEXT,title TEXT,platform TEXT,starts_at TEXT,status TEXT);
  CREATE TABLE twitch_eventsub_events(site_id TEXT,broadcaster_id TEXT,event_type TEXT,event_json TEXT,occurred_at TEXT,received_at TEXT);`);
  db.exec(readFileSync(new URL('../scripts/pending/0043_chatbot_foundation.sql',import.meta.url),'utf8'));
  db.exec(readFileSync(new URL('../scripts/pending/0044_chatbot_automation.sql',import.meta.url),'utf8'));
  db.prepare('INSERT INTO site_domains VALUES(?,?,?,?)').run('example.test',siteId,'verified',iso(initialNow));
  db.prepare('INSERT INTO site_domains VALUES(?,?,?,?)').run('other.test','other','verified',iso(initialNow));
- db.prepare('INSERT INTO site_twitch_connections VALUES(?,?,?,?,?)').run(siteId,'100','sanci9517','connected',iso(initialNow-1000));
- db.prepare('INSERT INTO site_twitch_connections VALUES(?,?,?,?,?)').run('other','200','otheruser','connected',iso(initialNow-1000));
+ db.prepare('INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?)').run('channel-site-default',siteId,'100','sanci9517','connected',iso(initialNow-1000));
+ db.prepare('INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?)').run('channel-other','other','200','otheruser','connected',iso(initialNow-1000));
+ db.exec("INSERT INTO bot_connections(id,site_id,connected_by_user_id,channel_id,bot_user_id,bot_login,access_token_ciphertext,access_token_iv,refresh_token_ciphertext,refresh_token_iv,scopes_json,access_token_expires_at,status,updated_at) VALUES('bot-site-default','site-default','admin','100','101','fixture','fake','fake','fake','fake','[]','2999-01-01','connected','2026-01-01')");
  db.prepare('INSERT INTO chatbot_subscriptions VALUES(?,?,?,?,?,?,?)').run(siteId,sub.subscription_id,sub.broadcaster_id,sub.bot_id,sub.callback,sub.status,initialNow);
  let statements=0;
  const env={SITE_HOST_BINDINGS:JSON.stringify({'example.test':siteId,'other.test':'other'}),DB:{prepare(sql){statements++;const s=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return s.get(...params)??null;},async all(){return {results:s.all(...params)};},async run(){if(/RETURNING/i.test(sql)){const results=s.all(...params);return {results,meta:{changes:results.length}};}return {results:[],meta:{changes:Number(s.run(...params).changes)}};}};},async batch(stmts){db.exec('BEGIN');try{const results=[];for(const stmt of stmts)results.push(await stmt.run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}}}};
@@ -79,10 +80,10 @@ test('actual reservation uses variable context, and explicit free points balance
  const now=Date.now(),f=fixture(t,now),draft={...emptyDraft,commands:[{id:'hello',trigger:'hello',template:'{{channel.name}}: {{points.balance}}',enabled:true}],loyalty:{enabled:true,award:1,dailyCap:50,minIntervalSeconds:60}};
  const compiled=compileDraft(draft,syntheticIdentity(siteId),1);assert.equal(compiled.ok,true);await saveDraft(f.env,siteId,0,compiled.draft);f.db.exec('UPDATE chatbot_configs SET active_revision=draft_revision,active_json=draft_json,paused=0');
  f.db.prepare("INSERT INTO chatbot_loyalty_ledger(site_id,platform,user_id,source_key,kind,delta,balance_after,created_at_ms,actor_id,reason) VALUES(?,'twitch','102','adjust:seed','adjust',5,5,?,'admin','fixture')").run(siteId,now);
- assert.equal(typeof await handleChatbotCommand(f.env,{...evt,occurredAtMs:now},'delivery-new',sub),'function');
+ assert.equal(typeof await handleChatbotCommand(f.env,{...evt,occurredAtMs:now},'delivery-new',{...sub,updated_at:now}),'function');
  assert.equal(f.db.prepare('SELECT count(*) n FROM chatbot_outbox').get().n,1);
  const disabled=compileDraft({...draft,loyalty:emptyDraft.loyalty},syntheticIdentity(siteId),2);assert.equal(disabled.ok,true);await saveDraft(f.env,siteId,1,disabled.draft);f.db.exec('UPDATE chatbot_configs SET active_revision=draft_revision,active_json=draft_json,paused=0');
- assert.equal(await handleChatbotCommand(f.env,{...evt,occurredAtMs:now,messageId:'disabled'},'delivery-disabled',sub),undefined);
+ assert.equal(await handleChatbotCommand(f.env,{...evt,occurredAtMs:now,messageId:'disabled'},'delivery-disabled',{...sub,updated_at:now}),undefined);
  assert.equal(f.db.prepare('SELECT count(*) n FROM chatbot_outbox').get().n,1);
 });
 

@@ -7,8 +7,9 @@ import {handleChatbotCommand} from "../src/core/chatbot-runtime.ts";
 const siteId="site-default",identity=syntheticIdentity(siteId);
 const draft={...emptyDraft,commands:[{id:"hello",trigger:"hello",template:"Szia, {{user.display_name}}!",enabled:true,globalCooldownSeconds:30,userCooldownSeconds:30}]};
 function fixture(t){
- const db=new DatabaseSync(":memory:");db.exec("CREATE TABLE sites(id TEXT PRIMARY KEY);INSERT INTO sites VALUES('site-default'),('other');");
- const migration=readFileSync(new URL("../scripts/pending/0043_chatbot_foundation.sql",import.meta.url),"utf8");db.exec(migration);db.exec(migration);db.exec(readFileSync(new URL("../scripts/pending/0044_chatbot_automation.sql",import.meta.url),"utf8"));t.after(()=>db.close());
+ const db=new DatabaseSync(":memory:");db.exec("CREATE TABLE sites(id TEXT PRIMARY KEY);INSERT INTO sites VALUES('site-default'),('other');CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,broadcaster_id TEXT,status TEXT);INSERT INTO site_twitch_connections VALUES('channel-site-default','site-default','100','connected');");
+ const migration=readFileSync(new URL("../scripts/pending/0043_chatbot_foundation.sql",import.meta.url),"utf8");db.exec(migration);db.exec(migration);db.exec(readFileSync(new URL("../scripts/pending/0044_chatbot_automation.sql",import.meta.url),"utf8"));
+ db.exec("INSERT INTO bot_connections(id,site_id,connected_by_user_id,channel_id,bot_user_id,bot_login,access_token_ciphertext,access_token_iv,refresh_token_ciphertext,refresh_token_iv,scopes_json,access_token_expires_at,status,updated_at) VALUES('bot-site-default','site-default','admin','100','101','fixture','fake','fake','fake','fake','[]','2999-01-01','connected','2026-01-01')");t.after(()=>db.close());
  const env={DB:{prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return stmt.get(...params)??null;},async run(){if(/RETURNING/i.test(sql)){const results=stmt.all(...params);return {results,meta:{changes:results.length}};}return {results:[],meta:{changes:Number(stmt.run(...params).changes)}};}};},async batch(stmts){db.exec("BEGIN");try{const result=[];for(const stmt of stmts)result.push(await stmt.run());db.exec("COMMIT");return result;}catch(e){db.exec("ROLLBACK");throw e;}}}};
  return {db,env};
 }
@@ -61,4 +62,78 @@ test("viewer commands require enabled virtual points and cannot shadow reserved 
  assert.equal(compileDraft({...draft,loyalty,viewerRewards},identity,1).ok,true);
  assert.equal(compileDraft({...draft,loyalty,viewerRewards,commands:[{...draft.commands[0],trigger:"pont"}]},identity,1).ok,false);
  assert.equal(compileDraft({...draft,loyalty,viewerRewards:{enabled:true,unknown:true}},identity,1).ok,false);
+});
+
+import {awardVerifiedActivity,readSubscription} from "../src/core/chatbot-runtime.ts";
+import {readChatbotPoints} from "../src/core/chatbot-loyalty.ts";
+function tenantBindings(db,at){
+ // Deliberately identical Twitch identities but different sites, exact
+ // subscriptions/callbacks, and connection row IDs. The grant belongs to the
+ // site, not to a broadcaster ID that another workspace may also contain.
+ db.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?)").run("channel-other","other","100","connected");
+ db.exec("INSERT INTO bot_connections(id,site_id,connected_by_user_id,channel_id,bot_user_id,bot_login,access_token_ciphertext,access_token_iv,refresh_token_ciphertext,refresh_token_iv,scopes_json,access_token_expires_at,status,updated_at) VALUES('bot-other','other','admin','100','101','fixture','fake','fake','fake','fake','[]','2999-01-01','connected','2026-01-01')");
+ for(const site of [siteId,"other"]){
+  const config=compileDraft({...draft,loyalty:{enabled:true,award:site===siteId?2:7,dailyCap:50,minIntervalSeconds:60}},{siteId:site,channelId:"100",botUserId:"101"},1);assert.equal(config.ok,true);
+  db.prepare("INSERT INTO chatbot_configs VALUES(?,1,?,1,?,0,?)").run(site,JSON.stringify(config.draft),JSON.stringify(config.draft),at);
+  db.prepare("INSERT INTO chatbot_subscriptions VALUES(?,?,?,?,?,?,?)").run(site,"sub-"+site,"100","101",`https://${site}.test/api/integrations/twitch/chatbot/webhook`,"enabled",at);
+ }
+}
+const tenantEvent=(site,messageId)=>({verified:true,siteId:site,platform:"twitch",channelId:"100",messageId,userId:"102",text:"!hello",badges:[],sourceChannelId:null,displayName:"Viewer",occurredAtMs:Date.now()});
+const tenantPoints=(env,site)=>readChatbotPoints(env.DB,{siteId:site,platform:"twitch",userId:"102"});
+
+test("same Twitch identities in two workspaces cannot mint foreign receipts, sends or loyalty awards",async t=>{
+ const {db,env}=fixture(t),at=Date.now();tenantBindings(db,at);
+ const a=await readSubscription(env,siteId),b=await readSubscription(env,"other");assert.notEqual(a.subscription_id,b.subscription_id);
+ const foreign=tenantEvent("other","same-message");
+ assert.equal(await handleChatbotCommand(env,foreign,"same-delivery",a,1),undefined);
+ // Even a copied adapter that omits its site label cannot use a foreign
+ // subscription ID/callback to consume the recipient workspace's budget.
+ const {site_id:_site,...unlabelled}=a;
+ assert.equal(await handleChatbotCommand(env,foreign,"same-delivery",unlabelled,1),undefined);
+ await awardVerifiedActivity(env,foreign,unlabelled,1);
+ assert.equal(db.prepare("SELECT count(*) n FROM chatbot_receipts").get().n,0);assert.equal(db.prepare("SELECT count(*) n FROM chatbot_outbox").get().n,0);
+ assert.equal(await tenantPoints(env,"other"),0);
+ await awardVerifiedActivity(env,foreign,b,1);await awardVerifiedActivity(env,tenantEvent(siteId,"same-message"),a,1);
+ assert.equal(await tenantPoints(env,"other"),7);assert.equal(await tenantPoints(env,siteId),2);
+ const reservations=[await handleChatbotCommand(env,foreign,"same-delivery",b,1),await handleChatbotCommand(env,tenantEvent(siteId,"same-message"),"same-delivery",a,1)];
+ assert.ok(reservations.every(send=>typeof send==="function"));
+ assert.deepEqual(db.prepare("SELECT site_id FROM chatbot_receipts ORDER BY site_id").all().map(row=>row.site_id),["other",siteId]);
+ assert.deepEqual(db.prepare("SELECT site_id FROM chatbot_outbox ORDER BY site_id").all().map(row=>row.site_id),["other",siteId]);
+});
+
+test("private admission and loyalty INSERT recheck exact subscription and reciprocal managed mode atomically",async t=>{
+ const {db,env}=fixture(t),at=Date.now();tenantBindings(db,at);
+ let sub=await readSubscription(env,siteId),prepare=env.DB.prepare.bind(env.DB),swapped=false;
+ env.DB.prepare=sql=>{
+  if(!swapped&&sql.includes("INSERT INTO chatbot_receipts")){swapped=true;db.prepare("UPDATE chatbot_subscriptions SET updated_at=?,callback=? WHERE site_id=?").run(at+1,"https://moved.test/api/integrations/twitch/chatbot/webhook",siteId);}
+  return prepare(sql);
+ };
+ assert.equal(await handleChatbotCommand(env,tenantEvent(siteId,"race"),"race-delivery",sub,1),undefined);assert.equal(swapped,true);
+ assert.equal(db.prepare("SELECT count(*) n FROM chatbot_receipts").get().n,0);assert.equal(db.prepare("SELECT count(*) n FROM chatbot_outbox").get().n,0);
+ sub=await readSubscription(env,siteId);swapped=false;
+ env.DB.prepare=sql=>{
+  if(!swapped&&sql.includes("INSERT INTO chatbot_loyalty_ledger")){swapped=true;db.prepare("UPDATE chatbot_subscriptions SET updated_at=? WHERE site_id=?").run(at+2,siteId);}
+  return prepare(sql);
+ };
+ await awardVerifiedActivity(env,tenantEvent(siteId,"raced-award"),sub,1);assert.equal(swapped,true);assert.equal(await tenantPoints(env,siteId),0);
+ env.DB.prepare=prepare;
+ // A managed binding in one workspace does not suppress private execution in
+ // a different tenant, and disabling managed runtime is not an escape hatch.
+ db.exec("CREATE TABLE twitch_managed_bot_registrations(site_id TEXT PRIMARY KEY,state TEXT);INSERT INTO twitch_managed_bot_registrations VALUES('site-default','verified')");
+ env.TWITCH_MANAGED_BOT_SCHEMA_READY="enabled";env.TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY="disabled";
+ const own=await readSubscription(env,siteId),other=await readSubscription(env,"other");
+ assert.equal(await handleChatbotCommand(env,tenantEvent(siteId,"blocked"),"blocked",own,1),undefined);await awardVerifiedActivity(env,tenantEvent(siteId,"blocked"),own,1);assert.equal(await tenantPoints(env,siteId),0);
+ assert.equal(typeof await handleChatbotCommand(env,tenantEvent("other","allowed"),"allowed",other,1),"function");await awardVerifiedActivity(env,tenantEvent("other","allowed"),other,1);assert.equal(await tenantPoints(env,"other"),7);
+});
+
+test("queued private command loses exact channel connection and is cancelled without touching other tenant/provider",async t=>{
+ const {db,env}=fixture(t),at=Date.now();tenantBindings(db,at);
+ const a=await readSubscription(env,siteId),b=await readSubscription(env,"other");
+ const send=await handleChatbotCommand(env,tenantEvent(siteId,"pending"),"pending",a,1);
+ const other=await handleChatbotCommand(env,tenantEvent("other","pending"),"pending",b,1);assert.equal(typeof other,"function");assert.equal(typeof send,"function");
+ db.prepare("UPDATE site_twitch_connections SET id=? WHERE site_id=?").run("replacement-channel",siteId);
+ const old=globalThis.fetch;let provider=0;globalThis.fetch=async()=>{provider++;throw Error("unexpected provider");};t.after(()=>globalThis.fetch=old);
+ await send();await send();assert.equal(provider,0);
+ assert.equal(db.prepare("SELECT status FROM chatbot_outbox WHERE site_id=? AND message_id='pending'").get(siteId).status,"cancelled");
+ assert.equal(db.prepare("SELECT status FROM chatbot_outbox WHERE site_id=? AND message_id='pending'").get("other").status,"reserved");
 });

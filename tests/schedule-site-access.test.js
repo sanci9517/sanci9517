@@ -69,9 +69,9 @@ async function fixture(t){
       },
       ...(method==='PUT'?{body:JSON.stringify(payload)}:{})
     });
-  const schedule=(who)=>adminScheduleRoute(request(who),env);
+  const schedule=(who)=>adminScheduleRoute(request(who),env,'site-default');
   const artwork=(who,assetId=null)=>adminScheduleMediaRoute(request(who,'/api/admin/schedule/media','PUT',
-    {itemId:'1d084f6e-12f2-45f7-9154-007bdb0b1833',assetId}),env);
+    {itemId:'1d084f6e-12f2-45f7-9154-007bdb0b1833',assetId}),env,'site-default');
   return {db,env,request,schedule,artwork};
 }
 

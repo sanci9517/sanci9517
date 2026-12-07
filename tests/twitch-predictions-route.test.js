@@ -58,25 +58,25 @@ test("prediction route enforces site admin, connected owner, grant and exact ori
     method, headers: { Cookie: `sanci9517_session=${user}-cookie`, ...(origin ? { Origin: origin } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {})
   });
-  assert.equal((await socialProviderRoute(makeRequest(VIEWER), env, "twitch", "predictions")).status, 403);
+  assert.equal((await socialProviderRoute(makeRequest(VIEWER), env, "twitch", "predictions", "site-default")).status, 403);
   assert.equal(calls.length, 0);
   scopes = []; insertConnection();
-  assert.equal((await socialProviderRoute(makeRequest(ADMIN), env, "twitch", "predictions")).status, 403);
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN), env, "twitch", "predictions", "site-default")).status, 403);
   assert.equal(calls.length, 0, "scope is checked before Helix");
   scopes = ["channel:read:predictions"]; insertConnection();
-  assert.equal((await socialProviderRoute(makeRequest(ADMIN),env,"twitch","predictions")).status,200);
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN),env,"twitch","predictions", "site-default")).status,200);
   assert.equal(calls.length,1);
-  assert.equal((await socialProviderRoute(makeRequest(ADMIN,"POST",{action:"create"}),env,"twitch","predictions")).status,403);
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN,"POST",{action:"create"}),env,"twitch","predictions", "site-default")).status,403);
   const invalidQuery=new Request(makeRequest(ADMIN).url+"?first=100&broadcaster_id=999",{headers:makeRequest(ADMIN).headers});
-  assert.equal((await socialProviderRoute(invalidQuery,env,"twitch","predictions")).status,400);
+  assert.equal((await socialProviderRoute(invalidQuery,env,"twitch","predictions", "site-default")).status,400);
   assert.equal(calls.length,1);
   const lookup=new Request(makeRequest(ADMIN).url+"?id="+ID+"&first=1",{headers:makeRequest(ADMIN).headers});
-  assert.equal((await socialProviderRoute(lookup,env,"twitch","predictions")).status,200);
+  assert.equal((await socialProviderRoute(lookup,env,"twitch","predictions", "site-default")).status,200);
   assert.deepEqual(calls.at(-1).url.searchParams.getAll("id"),[ID]);
   assert.equal(calls.at(-1).url.searchParams.get("first"),"1");
   scopes = ["channel:manage:predictions"]; insertConnection();
-  assert.equal((await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "create", title: "x" }, null), env, "twitch", "predictions")).status, 403);
-  const loaded = await socialProviderRoute(makeRequest(ADMIN), env, "twitch", "predictions");
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "create", title: "x" }, null), env, "twitch", "predictions", "site-default")).status, 403);
+  const loaded = await socialProviderRoute(makeRequest(ADMIN), env, "twitch", "predictions", "site-default");
   assert.equal(loaded.status, 200);
   const payload = await loaded.json();
   assert.equal(payload.data.items[0].status, "LOCKED");
@@ -84,16 +84,16 @@ test("prediction route enforces site admin, connected owner, grant and exact ori
   assert.equal(calls.at(-1).url.searchParams.get("broadcaster_id"), "12345");
   assert.equal(calls.at(-1).init.headers.Authorization, `Bearer ${ACCESS}`);
 
-  const invalid = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "create", title: "bad", broadcasterId: "999" }), env, "twitch", "predictions");
+  const invalid = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "create", title: "bad", broadcasterId: "999" }), env, "twitch", "predictions", "site-default");
   assert.equal(invalid.status, 400);
-  const create = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "create", title: "Private question text", outcomes: [{ title: "Private Yes" }, { title: "Private No" }], window: 300 }), env, "twitch", "predictions");
+  const create = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "create", title: "Private question text", outcomes: [{ title: "Private Yes" }, { title: "Private No" }], window: 300 }), env, "twitch", "predictions", "site-default");
   assert.equal(create.status, 200);
   const audit = db.prepare("SELECT action,metadata_json FROM audit_log ORDER BY rowid DESC LIMIT 1").get();
   assert.equal(audit.action, "integration.twitch.prediction.create_requested");
   assert.doesNotMatch(audit.metadata_json, /Private question text|Private Yes|Private No/u);
 
   current = prediction("LOCKED");
-  const resolved = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "end", id: ID, status: "RESOLVED", winningOutcomeId: YES }), env, "twitch", "predictions");
+  const resolved = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "end", id: ID, status: "RESOLVED", winningOutcomeId: YES }), env, "twitch", "predictions", "site-default");
   assert.equal(resolved.status, 200);
   assert.deepEqual(calls.slice(-2).map(call => call.init.method ?? "GET"), ["GET", "PATCH"]);
   assert.deepEqual(JSON.parse(calls.at(-1).init.body), { broadcaster_id: "12345", id: ID, status: "RESOLVED", winning_outcome_id: YES });

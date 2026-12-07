@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
 import { hashSessionToken } from "../src/core/auth/session.ts";
 import { encryptTwitchToken } from "../src/core/twitch-crypto.ts";
 
@@ -18,14 +19,16 @@ async function fixture(t) {
     CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at TEXT);
     CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT);
     CREATE TABLE site_memberships(user_id TEXT,site_id TEXT,role TEXT,status TEXT);
-    CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,
+    CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,connected_by_user_id TEXT,broadcaster_id TEXT,broadcaster_login TEXT,
       access_token_ciphertext TEXT,access_token_iv TEXT,refresh_token_ciphertext TEXT,refresh_token_iv TEXT,scopes_json TEXT,
       access_token_expires_at TEXT,status TEXT,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT,refresh_lock_until TEXT);
     CREATE TABLE audit_log(id TEXT PRIMARY KEY,user_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,metadata_json TEXT);
+    CREATE TABLE twitch_oauth_states(id TEXT PRIMARY KEY,user_id TEXT,site_id TEXT,state_hash TEXT,expires_at TEXT,used_at TEXT);
     INSERT INTO users VALUES ('admin','admin@test','Admin','admin',1),('viewer','viewer@test','Viewer','viewer',1),('outsider','outside@test','Other Admin','admin',1);
     INSERT INTO sites VALUES ('site-default','active'),('site-other','active');
     INSERT INTO site_memberships VALUES ('admin','site-default','admin','active'),('viewer','site-default','viewer','active'),('outsider','site-other','admin','active');
   `);
+  db.exec(readFileSync(new URL("../scripts/pending/0035_social_provider_integrations.sql",import.meta.url),"utf8"));
   for (const user of ["admin", "viewer", "outsider"]) db.prepare("INSERT INTO sessions VALUES (?,?,?)").run(await hashSessionToken(`${user}-cookie`), user, "2999-01-01T00:00:00Z");
   const encryptedAccess = await encryptTwitchToken(ENCRYPTION, ACCESS), encryptedRefresh = await encryptTwitchToken(ENCRYPTION, "extra-refresh");
   const connect = (scopes = [], site = SITE, status = "connected") => db.prepare(`INSERT OR REPLACE INTO site_twitch_connections VALUES
@@ -37,12 +40,13 @@ async function fixture(t) {
     DB: {
       prepare(sql) {
         const statement = db.prepare(sql); let binds = [];
-        return { bind(...values) { binds = values; return this; }, async first() { return statement.get(...binds) ?? null; }, async run() { return statement.run(...binds); } };
+        return { bind(...values) { binds = values; return this; }, async first() { return statement.get(...binds) ?? null; }, async all(){return {results:statement.all(...binds)}}, async run() { return {meta:{changes:Number(statement.run(...binds).changes)}}; } };
       },
       async batch(statements) { if (auditFailure) throw new Error("private D1 audit failure"); return Promise.all(statements.map(statement => statement.run())); }
     }, SITE_MEMBERSHIP_ENFORCEMENT: "enabled", TWITCH_CLIENT_ID: CLIENT, TWITCH_CLIENT_SECRET: SECRET, TWITCH_TOKEN_ENCRYPTION_KEY: ENCRYPTION
   };
   const calls = [];
+  let expectedAccess=ACCESS;
   let respond = (url, init) => {
     switch (url.pathname) {
       case "/helix/chat/pins": return init.method === "GET" ? Response.json({ data: [] }) : new Response(null, { status: 204 });
@@ -60,22 +64,22 @@ async function fixture(t) {
     const url = new URL(String(target)); calls.push({ url, init });
     assert.equal(url.origin, "https://api.twitch.tv", "the route may not proxy arbitrary provider or tenant URLs");
     assert.equal(init.redirect, "manual");
-    assert.equal(init.headers.Authorization, "Bearer " + ACCESS);
+    assert.equal(init.headers.Authorization, "Bearer " + expectedAccess);
     assert.equal(init.headers["Client-Id"], CLIENT);
     return respond(url, init);
   };
   t.after(() => { globalThis.fetch = oldFetch; });
-  const { socialProviderRoute } = await import("../src/routes/integrations/social.ts");
-  function route(action, { user = "admin", method = "GET", query = "", body, origin = ORIGIN, raw, provider = "twitch" } = {}) {
+  const { socialProviderRoute,integrationsOverviewRoute } = await import("../src/routes/integrations/social.ts");
+  function route(action, { user = "admin", method = "GET", query = "", body, origin = ORIGIN, raw, provider = "twitch", siteId=SITE, spoofSite } = {}) {
     const request = new Request(`${ORIGIN}/api/integrations/${provider}/${action}${query}`, {
       method,
-      headers: { ...(user ? { Cookie: `sanci9517_session=${user}-cookie` } : {}), ...(origin ? { Origin: origin } : {}), ...(body !== undefined || raw !== undefined ? { "Content-Type": "application/json" } : {}) },
+      headers: { ...(user ? { Cookie: `sanci9517_session=${user}-cookie` } : {}), ...(origin ? { Origin: origin } : {}), ...(spoofSite?{"X-Site-ID":spoofSite}:{}), ...(body !== undefined || raw !== undefined ? { "Content-Type": "application/json" } : {}) },
       ...(body !== undefined || raw !== undefined ? { body: raw ?? JSON.stringify(body) } : {})
     });
-    return socialProviderRoute(request, env, provider, action);
+    return socialProviderRoute(request, env, provider, action, siteId);
   }
   const audit = () => db.prepare("SELECT action,entity_id,metadata_json FROM audit_log ORDER BY rowid").all();
-  return { connect, calls, route, audit, setRespond(fn) { respond = fn; }, failAudit() { auditFailure = true; } };
+  return {db,env,connect,calls,route,audit,overview:(user,siteId)=>integrationsOverviewRoute(new Request(ORIGIN+"/api/integrations",{headers:{Cookie:`sanci9517_session=${user}-cookie`}}),env,siteId),setAccess(token){expectedAccess=token}, setRespond(fn) { respond = fn; }, failAudit() { auditFailure = true; } };
 }
 
 async function expectStatus(response, status, code) {
@@ -470,4 +474,115 @@ test("batch clip downloads are scope-gated, private and one bounded GET",async t
   f.setRespond(()=>{f.connect([]);return Response.json({data:[{clip_id:"a",landscape_download_url:"https://production.assets.clips.twitchcdn.net/sensitive",portrait_download_url:null}]});});
   const revoked=await expectStatus(await request("a,b"),403,"TWITCH_EXTRA_SCOPE_REQUIRED");
   assert.doesNotMatch(JSON.stringify(revoked),/sensitive/);
+});
+
+test("tenant integration overview, account metadata and Helix resolve only the server-selected site grant/credentials",async t=>{
+  const f=await fixture(t);f.connect(["user:read:blocked_users"]);
+  const second=await encryptTwitchToken(ENCRYPTION,"other-site-token");
+  f.db.prepare(`INSERT INTO site_twitch_connections SELECT 'other-link','site-other','outsider','98765','other_login',?,?,refresh_token_ciphertext,refresh_token_iv,
+    scopes_json,access_token_expires_at,status,last_validated_at,updated_at,refresh_lock_token,refresh_lock_until FROM site_twitch_connections WHERE site_id=?`).run(second.ciphertext,second.iv,SITE);
+  f.db.exec(`UPDATE users SET role='viewer' WHERE id='outsider';
+    INSERT INTO social_provider_connections(id,site_id,provider,account_id,account_name,access_token_ciphertext,access_token_iv,refresh_token_ciphertext,refresh_token_iv,access_token_expires_at) VALUES('youtube-a','site-default','youtube','account-a','Brand A','a','iv','r','iv','2999-01-01'),
+    ('youtube-b','site-other','youtube','account-b','Brand B','b','iv','r','iv','2999-01-01')`);
+  await expectStatus(await f.overview("admin","site-other"),403,"SITE_ACCESS_DENIED");
+  await expectStatus(await f.overview("outsider",SITE),403,"SITE_ACCESS_DENIED");
+  const overview=await expectStatus(await f.overview("outsider","site-other"),200);
+  assert.equal(overview.data.providers.find(row=>row.provider==="twitch").connection.account.id,"98765");
+  assert.equal(overview.data.providers.find(row=>row.provider==="youtube").connection.account.id,"account-b");
+  assert.doesNotMatch(JSON.stringify(overview),/Brand A|fixture|extra-user-token|other-site-token|Ciphertext|"12345"/);
+  const own=await expectStatus(await f.route("connection",{siteId:"site-other",user:"outsider",spoofSite:SITE,query:"?siteId=site-default"}),200);
+  assert.equal(own.data.connection.account.id,"98765");
+  const youtube=await expectStatus(await f.route("connection",{siteId:"site-other",provider:"youtube",user:"outsider",spoofSite:SITE}),200);
+  assert.equal(youtube.data.connection.account.id,"account-b");
+  await expectStatus(await f.route("account-tools",{siteId:"site-other",user:"admin",query:"?kind=blocked-users"}),403);
+  f.setAccess("other-site-token");f.setRespond((u,i)=>{
+    assert.equal(u.pathname,"/helix/users/blocks");assert.equal(u.searchParams.get("broadcaster_id"),"98765");
+    return Response.json({data:[{user_id:TARGET,user_login:"private_other",display_name:"Other Site User"}],pagination:{}});
+  });
+  const result=await expectStatus(await f.route("account-tools",{siteId:"site-other",user:"outsider",query:"?kind=blocked-users",spoofSite:SITE}),200);
+  assert.match(JSON.stringify(result),/Other Site User/);assert.equal(f.calls.length,1);
+  // A membership revocation while Helix is in flight must not disclose its private result.
+  f.setRespond(()=>{f.db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id='site-other' AND user_id='outsider'").run();return Response.json({data:[{user_id:TARGET,user_login:"private_other",display_name:"Do not reveal"}],pagination:{}});});
+  const late=await expectStatus(await f.route("account-tools",{siteId:"site-other",user:"outsider",query:"?kind=blocked-users"}),403,"SITE_ACCESS_DENIED");
+  assert.doesNotMatch(JSON.stringify(late),/Do not reveal/);
+  f.env.SITE_MEMBERSHIP_ENFORCEMENT="disabled";
+  await expectStatus(await f.route("connection",{siteId:"site-other",user:"admin"}),403);
+  await expectStatus(await f.route("connection",{siteId:SITE,user:"admin"}),200);
+  assert.equal(f.calls.length,2);
+});
+
+test("Twitch OAuth routes bind callback state to exact tenant and current actor, with atomic membership recheck",async t=>{
+  const f=await fixture(t);f.connect([]);
+  // One admin legitimately belongs to both sites; state must still not cross.
+  f.db.exec("INSERT INTO site_memberships VALUES ('admin','site-other','admin','active')");
+  const start=await f.route("connect",{siteId:"site-other",query:"?preset=custom&scope=user%3Awrite%3Achat",spoofSite:SITE});
+  assert.equal(start.status,302);
+  const state=new URL(start.headers.get("location")).searchParams.get("state");
+  assert.equal(f.db.prepare("SELECT site_id FROM twitch_oauth_states").get().site_id,"site-other");
+  const callback=(siteId,user="admin",value=state)=>f.route("callback",{siteId,user,query:"?code=authorization-code&state="+encodeURIComponent(value),spoofSite:SITE});
+  const wrong=await callback(SITE);
+  assert.equal(wrong.status,303);assert.match(wrong.headers.get("location"),/status=invalid/);
+  assert.equal(f.db.prepare("SELECT used_at FROM twitch_oauth_states").get().used_at,null);
+  assert.equal(f.calls.length,0);
+  const originalFetch=globalThis.fetch;let calls=0,revoke=true;
+  globalThis.fetch=async (target,init)=>{
+    ++calls;const url=new URL(String(target));
+    if(url.pathname==="/oauth2/token"){
+      assert.equal(init.redirect,"manual");assert.equal(init.body.get("redirect_uri"),ORIGIN+"/api/integrations/twitch/callback");
+      return Response.json({access_token:"new-other-access",refresh_token:"new-other-refresh",expires_in:3600});
+    }
+    assert.equal(url.pathname,"/oauth2/validate");
+    if(revoke)f.db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-other' AND user_id='admin'");
+    return Response.json({client_id:CLIENT,user_id:"98765",login:"other_login",scopes:["user:write:chat"],expires_in:3600});
+  };
+  try{
+    const late=await callback("site-other");
+    assert.equal(late.status,303);assert.match(late.headers.get("location"),/status=invalid/);
+    assert.equal(f.db.prepare("SELECT count(*) AS n FROM site_twitch_connections WHERE site_id='site-other'").get().n,0);
+    assert.equal(f.db.prepare("SELECT broadcaster_id FROM site_twitch_connections WHERE site_id=?").get(SITE).broadcaster_id,BROADCASTER);
+    assert.equal(calls,2);
+    f.db.exec("UPDATE site_memberships SET status='active' WHERE site_id='site-other' AND user_id='admin'");
+    revoke=false;
+    const second=await f.route("connect",{siteId:"site-other",query:"?preset=custom&scope=user%3Awrite%3Achat"});
+    const secondState=new URL(second.headers.get("location")).searchParams.get("state");
+    const accepted=await callback("site-other","admin",secondState);
+    assert.equal(accepted.status,303);assert.match(accepted.headers.get("location"),/status=connected/);
+    assert.equal(f.db.prepare("SELECT broadcaster_id FROM site_twitch_connections WHERE site_id='site-other'").get().broadcaster_id,"98765");
+    assert.equal(f.db.prepare("SELECT broadcaster_id FROM site_twitch_connections WHERE site_id=?").get(SITE).broadcaster_id,BROADCASTER);
+    assert.equal(calls,4);
+    const replay=await callback("site-other","admin",secondState);
+    assert.match(replay.headers.get("location"),/status=invalid/);assert.equal(calls,4);
+  }finally{globalThis.fetch=originalFetch}
+});
+
+test("atomic OAuth credential storage refuses late tenant admin grant loss for Twitch and YouTube",async t=>{
+  const f=await fixture(t);f.connect([]);
+  const {createTwitchAuthorizationUrl,exchangeTwitchCode}=await import("../src/core/twitch-oauth.ts");
+  const {createSocialAuthorizationUrl,completeSocialAuthorization}=await import("../src/core/social-integrations.ts");
+  Object.assign(f.env,{YOUTUBE_CLIENT_ID:"youtube-client",YOUTUBE_CLIENT_SECRET:"youtube-secret",INTEGRATIONS_TOKEN_ENCRYPTION_KEY:"local-fixture-key-32-long-only-tests"});
+  const req=(provider,suffix="")=>new Request(ORIGIN+"/api/integrations/"+provider+"/callback"+suffix);
+  const grant=(status)=>f.db.prepare("UPDATE site_memberships SET status=? WHERE user_id='outsider' AND site_id='site-other'").run(status);
+  const originalFetch=globalThis.fetch;
+  globalThis.fetch=async (target,init)=>{
+    const u=new URL(String(target));
+    if(u.hostname==="id.twitch.tv"&&u.pathname.endsWith("/token"))return Response.json({access_token:"new-other-access",refresh_token:"new-other-refresh",expires_in:3600});
+    if(u.hostname==="id.twitch.tv"&&u.pathname.endsWith("/validate"))return Response.json({client_id:CLIENT,user_id:"98765",login:"other_login",scopes:["user:write:chat"],expires_in:3600});
+    if(u.hostname==="oauth2.googleapis.com"){assert.equal(init.redirect,"manual");return Response.json({access_token:"youtube-access",refresh_token:"youtube-refresh",scope:"https://www.googleapis.com/auth/youtube.readonly",expires_in:3600});}
+    if(u.hostname==="www.googleapis.com"){assert.equal(init.redirect,"manual");return Response.json({items:[{id:"channel-b",snippet:{title:"Owned channel B"}}]});}
+    throw Error("Unexpected test provider");
+  };
+  try{
+    const tw=async()=>new URL(await createTwitchAuthorizationUrl(req("twitch","?preset=custom&scope=user%3Awrite%3Achat"),f.env,"outsider","site-other")).searchParams.get("state");
+    await assert.rejects(()=>tw().then(state=>exchangeTwitchCode(req("twitch"),f.env,"code",state,"outsider","site-other",async()=>{grant("revoked")})),/ACCOUNT_MISMATCH/);
+    assert.equal(f.db.prepare("SELECT count(*) AS n FROM site_twitch_connections WHERE site_id='site-other'").get().n,0);
+    grant("active");
+    const yt=async()=>new URL(await createSocialAuthorizationUrl(req("youtube"),f.env,"youtube","outsider","site-other")).searchParams.get("state");
+    await assert.rejects(()=>yt().then(state=>completeSocialAuthorization(req("youtube"),f.env,"youtube","code",state,"outsider","site-other",async()=>{grant("revoked")})),/OAUTH_STATE_INVALID/);
+    assert.equal(f.db.prepare("SELECT count(*) AS n FROM social_provider_connections WHERE site_id='site-other'").get().n,0);
+    grant("active");
+    await completeSocialAuthorization(req("youtube"),f.env,"youtube","code",await yt(),"outsider","site-other",async()=>{});
+    const row=f.db.prepare("SELECT site_id,account_id,access_token_ciphertext FROM social_provider_connections").get();
+    assert.equal(row.site_id,"site-other");assert.equal(row.account_id,"channel-b");assert.notEqual(row.access_token_ciphertext,"youtube-access");
+    assert.equal(f.db.prepare("SELECT broadcaster_id FROM site_twitch_connections WHERE site_id=?").get(SITE).broadcaster_id,BROADCASTER);
+  }finally{globalThis.fetch=originalFetch}
 });

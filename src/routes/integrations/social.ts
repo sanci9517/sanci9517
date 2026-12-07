@@ -2,7 +2,6 @@ import { TWITCH_PERMISSION_CATALOG_VERSION, TWITCH_PERMISSION_GROUPS, TWITCH_PER
 import { TWITCH_EXTRA_REQUESTED_SCOPES } from "../../core/twitch-extra-scopes.ts";
 import { auditStatement } from "../../core/audit.ts";
 import { requireSiteAdminAccess } from "../../core/auth/schedule-editor-access.ts";
-import { getCanonicalSiteContext } from "../../core/site-context.ts";
 import { completeSocialAuthorization, createSocialAuthorizationUrl, getSocialIntegrationsOverview, getSocialProviderConfig, getSocialProviderConnection, getValidSocialProviderAccessToken, isSocialProvider, revokeSocialProviderConnection } from "../../core/social-integrations.ts";
 import { getOwnedTwitchConnection, assertTwitchConnectionOwnership } from "../../core/twitch-site-ownership.ts";
 import { getTwitchConnection, getValidTwitchAccessToken, revokeTwitchConnection, finalizePendingTwitchDisconnect } from "../../core/twitch-oauth.ts";
@@ -68,21 +67,25 @@ function callbackRedirect(request: Request, provider: Provider, result: "connect
   return new Response(null, { status: 303, headers: { Location: target.toString(), "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
 }
 
-async function authorize(request: Request, env: Env) {
-  const siteId = getCanonicalSiteContext().siteId;
+/** siteId is the server-resolved request site, never a request parameter. */
+async function authorize(request: Request, env: Env, siteId: string) {
   const user = await requireSiteAdminAccess(request, env, siteId);
   return user instanceof Response ? user : { user, siteId };
 }
 
-export async function integrationsOverviewRoute(request: Request, env: Env): Promise<Response> {
+export async function integrationsOverviewRoute(request: Request, env: Env, siteId: string): Promise<Response> {
   if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
-  const access = await authorize(request, env);
+  const access = await authorize(request, env, siteId);
   if (access instanceof Response) return access;
   try {
     const social = await getSocialIntegrationsOverview(env, access.siteId);
     const twitchOwned = await getOwnedTwitchConnection(env, access.siteId, access.user.id);
-    const twitch = twitchOwned && await assertTwitchConnectionOwnership(env, access.siteId, access.user.id, twitchOwned.id)
+    const candidate = twitchOwned && await assertTwitchConnectionOwnership(env, access.siteId, access.user.id, twitchOwned.id)
       ? await getTwitchConnection(env, access.user.id, access.siteId) : null;
+    const twitch = candidate?.id===twitchOwned?.id && candidate?.broadcasterId===twitchOwned?.broadcasterId ? candidate : null;
+    const actor = await requireSiteAdminAccess(request,env,siteId);
+    if(actor instanceof Response)return actor;
+    if(actor.id!==access.user.id)return error("SITE_ACCESS_DENIED",403);
     return ok({ schemaReady: social.schemaReady, providers: [
       { provider: "twitch", configured: Boolean(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET && env.TWITCH_TOKEN_ENCRYPTION_KEY),
         permissionCatalog: { version: TWITCH_PERMISSION_CATALOG_VERSION, groups: TWITCH_PERMISSION_GROUPS, presets: TWITCH_PERMISSION_PRESETS },
@@ -97,12 +100,11 @@ export async function integrationsOverviewRoute(request: Request, env: Env): Pro
   }
 }
 
-export async function socialProviderRoute(request: Request, env: Env, providerParam: string, action: string): Promise<Response> {
+export async function socialProviderRoute(request: Request, env: Env, providerParam: string, action: string, siteId: string): Promise<Response> {
   if (!isProvider(providerParam)) return error("INTEGRATION_PROVIDER_NOT_FOUND", 404);
   const provider = providerParam;
-  const access = await authorize(request, env);
+  const access = await authorize(request, env, siteId);
   if (access instanceof Response) return access;
-  const { siteId } = access;
   if ((TWITCH_EXTRA_ROUTES as readonly string[]).includes(action)) {
     if (provider !== "twitch") return error("INTEGRATION_ACTION_NOT_FOUND", 404);
     return twitchExtraRoute(request, env, access, action as TwitchExtraRoute, readBoundedJson);
@@ -241,10 +243,13 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
     try {
       if (provider === "twitch") {
         const { twitchCallbackRoute } = await import("./twitch.ts");
-        return twitchCallbackRoute(request, env);
+        return twitchCallbackRoute(request, env, siteId);
       }
       try {
-        await completeSocialAuthorization(request, env, provider, code, state, access.user.id, siteId);
+        await completeSocialAuthorization(request, env, provider, code, state, access.user.id, siteId, async()=>{
+          const actor=await requireSiteAdminAccess(request,env,siteId);
+          if(actor instanceof Response||actor.id!==access.user.id)throw Error("INTEGRATION_OAUTH_STATE_INVALID");
+        });
       } catch (cause) {
         if (cause instanceof Error && cause.message === "INTEGRATION_SCOPES_INSUFFICIENT") return callbackRedirect(request, provider, "scope");
         throw cause;
@@ -260,8 +265,12 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
     try {
       if (provider === "twitch") {
         const row = await getOwnedTwitchConnection(env, siteId, access.user.id);
-        const connection = row && await assertTwitchConnectionOwnership(env, siteId, access.user.id, row.id)
+        const candidate = row && await assertTwitchConnectionOwnership(env, siteId, access.user.id, row.id)
           ? await getTwitchConnection(env, access.user.id, siteId) : null;
+        const connection = candidate?.id===row?.id && candidate?.broadcasterId===row?.broadcasterId ? candidate : null;
+        const actor = await requireSiteAdminAccess(request,env,siteId);
+        if(actor instanceof Response)return actor;
+        if(actor.id!==access.user.id)return error("SITE_ACCESS_DENIED",403);
         return ok({ provider, configured: Boolean(env.TWITCH_CLIENT_ID && env.TWITCH_CLIENT_SECRET && env.TWITCH_TOKEN_ENCRYPTION_KEY),
           connection: connection ? { connected: connection.status === "connected", status: connection.status,
             account: { id: connection.broadcasterId, name: connection.broadcasterLogin }, scopes: safeScopes(connection.scopesJson),
@@ -269,6 +278,9 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       }
       const connection = await getSocialProviderConnection(env, provider, siteId);
       const config = getSocialProviderConfig(env, provider);
+      const actor=await requireSiteAdminAccess(request,env,siteId);
+      if(actor instanceof Response)return actor;
+      if(actor.id!==access.user.id)return error("SITE_ACCESS_DENIED",403);
       return ok({ provider, configured: config.configured, connection });
     } catch {
       return error("INTEGRATION_CONNECTION_UNAVAILABLE", 503);
@@ -282,7 +294,7 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
       if (!owned || !(await assertTwitchConnectionOwnership(env, siteId, access.user.id, owned.id))) return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
       const connection = await getTwitchConnection(env, access.user.id, siteId);
       if (!connection || connection.id !== owned.id || connection.status !== "connected") return error("INTEGRATION_CONNECTION_NOT_FOUND", 404);
-      const scopes = safeScopes(connection.scopesJson);
+      let scopes = safeScopes(connection.scopesJson);
       let followerAccess: OptionalScopeAccess = { status: "permission_required" };
       let subscriptionAccess: OptionalScopeAccess = { status: "permission_required" };
       let goalsAccess: OptionalScopeAccess = { status: "permission_required" };
@@ -294,19 +306,35 @@ export async function socialProviderRoute(request: Request, env: Env, providerPa
         connectedAccountAccessToken = await getValidTwitchAccessToken(env, siteId, access.user.id, connection.id, {
           allowUnexpiredTokenOnValidationNetworkFailure: true
         });
+        const actual=await getTwitchConnection(env,access.user.id,siteId);
+        if(!actual || actual.id!==connection.id || actual.broadcasterId!==connection.broadcasterId || actual.status!=="connected")throw Error("TWITCH_CONNECTION_CHANGED");
+        scopes=safeScopes(actual.scopesJson);
         if (scopes.includes(TWITCH_FOLLOWER_READ_SCOPE)) followerAccess = { status: "available", accessToken: connectedAccountAccessToken };
         if (scopes.includes(TWITCH_SUBSCRIPTION_READ_SCOPE)) subscriptionAccess = { status: "available", accessToken: connectedAccountAccessToken };
         if (scopes.includes(TWITCH_GOALS_READ_SCOPE)) goalsAccess = { status: "available", accessToken: connectedAccountAccessToken };
       } catch {
+        connectedAccountAccessToken=null;
         if (scopes.includes(TWITCH_FOLLOWER_READ_SCOPE)) followerAccess = { status: "unavailable" };
         if (scopes.includes(TWITCH_SUBSCRIPTION_READ_SCOPE)) subscriptionAccess = { status: "unavailable" };
         if (scopes.includes(TWITCH_GOALS_READ_SCOPE)) goalsAccess = { status: "unavailable" };
       }
-      return ok(await twitchInsightsReader.read({
+      const fence=async()=>{
+        const actor=await requireSiteAdminAccess(request,env,siteId);
+        if(actor instanceof Response)return actor;
+        if(actor.id!==access.user.id)return error("SITE_ACCESS_DENIED",403);
+        const now=await getTwitchConnection(env,actor.id,siteId);
+        if(!now||now.id!==connection.id||now.broadcasterId!==connection.broadcasterId||now.status!=="connected")return error("INTEGRATION_CONNECTION_NOT_FOUND",404);
+        const grant=safeScopes(now.scopesJson);
+        if(grant.length!==scopes.length||!scopes.every(scope=>grant.includes(scope)))return error("TWITCH_CONNECTION_CHANGED",409);
+        return null;
+      };
+      const before=await fence();if(before)return before;
+      const result=await twitchInsightsReader.read({
         clientId: env.TWITCH_CLIENT_ID ?? "", clientSecret: env.TWITCH_CLIENT_SECRET ?? "", siteId, connectionId: connection.id,
         broadcasterId: connection.broadcasterId, connectedAccountAccessToken, followerAccess, subscriptionAccess, goalsAccess,
         forceRefresh: new URL(request.url).searchParams.get("refresh") === "1"
-      }));
+      });
+      const after=await fence();return after??ok(result);
     } catch { return error("TWITCH_INSIGHTS_UNAVAILABLE", 503); }
   }
   if (action === "chat-settings") {

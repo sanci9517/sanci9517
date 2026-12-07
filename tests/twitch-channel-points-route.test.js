@@ -72,23 +72,23 @@ test("channel points routes require the site admin, owned connection, granted sc
     method, headers: { Cookie: `sanci9517_session=${user}-cookie`, ...(origin ? { Origin: origin } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
     ...(body ? { body: JSON.stringify(body) } : {})
   });
-  assert.equal((await socialProviderRoute(makeRequest(VIEWER), env, "twitch", "channel-points")).status, 403);
+  assert.equal((await socialProviderRoute(makeRequest(VIEWER), env, "twitch", "channel-points", "site-default")).status, 403);
   assert.equal(apiCalls.length, 0, "viewers cannot initiate Twitch reward reads");
   scopes = []; insertConnection();
-  assert.equal((await socialProviderRoute(makeRequest(ADMIN), env, "twitch", "channel-points")).status, 403);
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN), env, "twitch", "channel-points", "site-default")).status, 403);
   assert.equal(apiCalls.length, 0, "the returned scope is checked before Helix");
   scopes = ["channel:read:redemptions"]; insertConnection();
-  const readOnly = await socialProviderRoute(makeRequest(ADMIN), env, "twitch", "channel-points");
+  const readOnly = await socialProviderRoute(makeRequest(ADMIN), env, "twitch", "channel-points", "site-default");
   assert.equal(readOnly.status, 200, "Twitch read-only consent can inspect rewards and redemptions");
   assert.equal(apiCalls.length, 2);
-  const readOnlyWrite = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "create", settings: {} }), env, "twitch", "channel-points");
+  const readOnlyWrite = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "create", settings: {} }), env, "twitch", "channel-points", "site-default");
   assert.equal(readOnlyWrite.status, 403, "read-only OAuth never enables writes");
   assert.equal(apiCalls.length, 2);
   scopes = ["channel:manage:redemptions"]; insertConnection();
-  assert.equal((await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "delete", rewardId: REWARD, confirm: true }, "https://evil.test"), env, "twitch", "channel-points")).status, 403);
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "delete", rewardId: REWARD, confirm: true }, "https://evil.test"), env, "twitch", "channel-points", "site-default")).status, 403);
   assert.equal(apiCalls.length, 2);
 
-  const loaded = await socialProviderRoute(makeRequest(ADMIN), env, "twitch", "channel-points");
+  const loaded = await socialProviderRoute(makeRequest(ADMIN), env, "twitch", "channel-points", "site-default");
   assert.equal(loaded.status, 200);
   const payload = await loaded.json();
   assert.equal(payload.data.rewards[0].manageable, true);
@@ -96,14 +96,14 @@ test("channel points routes require the site admin, owned connection, granted sc
   assert.equal(apiCalls[0].init.headers.Authorization, `Bearer ${ACCESS}`);
   assert.doesNotMatch(JSON.stringify(payload), /broadcaster_id|user_id|points-user-token|points-route-secret/u);
 
-  const noConfirm = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "delete", rewardId: REWARD }), env, "twitch", "channel-points");
+  const noConfirm = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "delete", rewardId: REWARD }), env, "twitch", "channel-points", "site-default");
   assert.equal(noConfirm.status, 400, "reward deletion is always explicit");
   assert.equal(apiCalls.some(call => call.init.method === "DELETE"), false);
   const create = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "create", settings: {
     title: "Private reward", cost: 500, prompt: "", backgroundColor: "#9147FF", enabled: true, userInputRequired: false,
     maxPerStreamEnabled: false, maxPerStream: 0, maxPerUserPerStreamEnabled: false, maxPerUserPerStream: 0,
     globalCooldownEnabled: false, globalCooldownSeconds: 0, paused: false, skipRequestQueue: false
-  } }), env, "twitch", "channel-points");
+  } }), env, "twitch", "channel-points", "site-default");
   assert.equal(create.status, 200);
   assert.equal(apiCalls.at(-1).init.method, "POST");
   assert.equal(JSON.parse(apiCalls.at(-1).init.body).max_per_stream, 0);
@@ -111,25 +111,25 @@ test("channel points routes require the site admin, owned connection, granted sc
   assert.equal(audit.action, "integration.twitch.reward.create_requested");
   assert.doesNotMatch(audit.metadata_json, /Private reward/u, "audit does not store user-entered reward text");
 
-  const redemptions = await socialProviderRoute(makeRequest(ADMIN, "GET", null, "https://creator.test", `?rewardId=${REWARD}&status=UNFULFILLED`), env, "twitch", "channel-points");
+  const redemptions = await socialProviderRoute(makeRequest(ADMIN, "GET", null, "https://creator.test", `?rewardId=${REWARD}&status=UNFULFILLED`), env, "twitch", "channel-points", "site-default");
   assert.equal(redemptions.status, 200);
   assert.equal((await redemptions.json()).data.redemptions.items[0].userLogin, "viewer", "real Twitch user IDs are opaque numeric strings, not UUIDs");
-  const change = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "redemption-status", rewardId: REWARD, redemptionId: "987654321", status: "CANCELED", confirm: true }), env, "twitch", "channel-points");
+  const change = await socialProviderRoute(makeRequest(ADMIN, "POST", { action: "redemption-status", rewardId: REWARD, redemptionId: "987654321", status: "CANCELED", confirm: true }), env, "twitch", "channel-points", "site-default");
   assert.equal(change.status, 200);
   assert.equal(JSON.parse(apiCalls.at(-1).init.body).status, "CANCELED");
   assert.equal(apiCalls.at(-1).url.searchParams.get("broadcaster_id"), "12345", "the client cannot choose a broadcaster ID");
   const bulkRequest = { action:"redemption-bulk-status",rewardId:REWARD,redemptionIds:["987654321","987654322"],status:"FULFILLED",confirm:true };
   const beforeBulk=apiCalls.length;
   for(const invalid of [{...bulkRequest,confirm:false},{...bulkRequest,redemptionIds:["987654321","987654321"]},{...bulkRequest,broadcasterId:"other"}]){
-    assert.equal((await socialProviderRoute(makeRequest(ADMIN,"POST",invalid),env,"twitch","channel-points")).status,400);
+    assert.equal((await socialProviderRoute(makeRequest(ADMIN,"POST",invalid),env,"twitch","channel-points", "site-default")).status,400);
   }
   scopes=["channel:read:redemptions"];insertConnection();
-  assert.equal((await socialProviderRoute(makeRequest(ADMIN,"POST",bulkRequest),env,"twitch","channel-points")).status,403);
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN,"POST",bulkRequest),env,"twitch","channel-points", "site-default")).status,403);
   scopes=["channel:manage:redemptions"];insertConnection();
-  assert.equal((await socialProviderRoute(makeRequest(ADMIN,"POST",bulkRequest,"https://evil.test"),env,"twitch","channel-points")).status,403);
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN,"POST",bulkRequest,"https://evil.test"),env,"twitch","channel-points", "site-default")).status,403);
   assert.equal(apiCalls.length,beforeBulk);
   bulkRows=[providerRedemption(),{...providerRedemption(),id:"987654322"}];
-  const partial=await socialProviderRoute(makeRequest(ADMIN,"POST",bulkRequest),env,"twitch","channel-points");
+  const partial=await socialProviderRoute(makeRequest(ADMIN,"POST",bulkRequest),env,"twitch","channel-points", "site-default");
   assert.equal(partial.status,200);
   assert.deepEqual((await partial.json()).data.bulk,{updatedIds:["987654321"],unconfirmedIds:["987654322"],complete:false});
   assert.deepEqual(apiCalls.at(-1).url.searchParams.getAll("id"),bulkRequest.redemptionIds);
@@ -139,7 +139,7 @@ test("channel points routes require the site admin, owned connection, granted sc
 
   revokeDuringPreflight=true;
   const beforeRevocation=apiCalls.filter(x=>x.init.method==="PATCH").length;
-  assert.equal((await socialProviderRoute(makeRequest(ADMIN,"POST",bulkRequest),env,"twitch","channel-points")).status,403);
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN,"POST",bulkRequest),env,"twitch","channel-points", "site-default")).status,403);
   assert.equal(apiCalls.filter(x=>x.init.method==="PATCH").length,beforeRevocation,"scope loss during pending-ID preflight blocks the write");
 
 });

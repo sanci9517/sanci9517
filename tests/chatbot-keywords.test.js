@@ -20,21 +20,21 @@ function flow(id,action={kind:"overlay.emit",overlayId:"main",event:"custom"}){
  return {schemaVersion:1,id,revision:1,enabled:true,trigger:{kind:"chat.keyword",reference:"KULCSSZÓ"},entry:"act",nodes:[{id:"act",kind:"action",action}],edges:[]};
 }
 function fixture(t,action){
- const now=Date.now(),db=new DatabaseSync(":memory:");t.after(()=>db.close());
+ const now=Date.now(),activation=now-120000,db=new DatabaseSync(":memory:");t.after(()=>db.close());
  db.exec("PRAGMA foreign_keys=ON;CREATE TABLE sites(id TEXT PRIMARY KEY);INSERT INTO sites VALUES('site-default'),('other');CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT,broadcaster_id TEXT,status TEXT,scopes_json TEXT);INSERT INTO site_twitch_connections VALUES('channel-a','site-default','100','connected','[]');");
  for(const n of ["0043_chatbot_foundation.sql","0044_chatbot_automation.sql","0050_chatbot_chat_inbox.sql"])db.exec(readFileSync(new URL("../scripts/pending/"+n,import.meta.url),"utf8"));
  const draft=compileDraft({...emptyDraft,flows:[flow("first",action),flow("second",action)]},{siteId:site,channelId:"100",botUserId:"101"},1);
  assert.equal(draft.ok,true,JSON.stringify(draft));
  assert.equal(draft.draft.flows[0].trigger.reference,hit);
- db.prepare("INSERT INTO chatbot_configs VALUES(?,1,?,1,?,0,?)").run(site,JSON.stringify(draft.draft),JSON.stringify(draft.draft),now);
- db.prepare("INSERT INTO chatbot_subscriptions VALUES(?,?,?,?,?,?,?)").run(site,sub.subscription_id,sub.broadcaster_id,sub.bot_id,sub.callback,sub.status,now);
+ db.prepare("INSERT INTO chatbot_configs VALUES(?,1,?,1,?,0,?)").run(site,JSON.stringify(draft.draft),JSON.stringify(draft.draft),activation);
+ db.prepare("INSERT INTO chatbot_subscriptions VALUES(?,?,?,?,?,?,?)").run(site,sub.subscription_id,sub.broadcaster_id,sub.bot_id,sub.callback,sub.status,activation);
  db.prepare("INSERT INTO bot_connections(id,site_id,connected_by_user_id,channel_id,bot_user_id,bot_login,access_token_ciphertext,access_token_iv,refresh_token_ciphertext,refresh_token_iv,scopes_json,access_token_expires_at,status,updated_at) VALUES('bot-a',?,'admin','100','101','fixture','fake','fake','fake','fake','[]','2999-01-01','connected','2026-01-01')").run(site);
  db.prepare("INSERT INTO chatbot_overlay_tokens(site_id,overlay_id,token_hash,enabled,expires_at_ms) VALUES(?, 'main', 'fixture-hash', 1, ?)").run(site,now+86400000);
  let hook=null,insertHook=null;
  const env={TWITCH_TOKEN_ENCRYPTION_KEY:key,TWITCH_CHATBOT_EVENTSUB_SECRET:secret,DB:{prepare(sql){
    const stmt=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return stmt.get(...params)??null;},async all(){return {success:true,results:stmt.all(...params)};},async run(){if(hook&&sql.includes("INSERT INTO chatbot_flow_runs")){const call=hook;hook=null;call();}if(insertHook&&sql.includes("INSERT INTO chatbot_outbox")){const call=insertHook;insertHook=null;call();}return {success:true,meta:{changes:Number(stmt.run(...params).changes)}};}};
   },async batch(stmts){db.exec("BEGIN");try{const results=[];for(const stmt of stmts)results.push(await stmt.run());db.exec("COMMIT");return results;}catch(e){db.exec("ROLLBACK");throw e;}}}};
- return {db,env,hook:fn=>hook=fn,sendHook:fn=>insertHook=fn,runs:()=>db.prepare("SELECT * FROM chatbot_flow_runs ORDER BY created_at").all(),inbox:()=>db.prepare("SELECT * FROM chatbot_chat_inbox ORDER BY message_id").all()};
+ return {db,env,sub:{...sub,site_id:site,updated_at:activation},hook:fn=>hook=fn,sendHook:fn=>insertHook=fn,runs:()=>db.prepare("SELECT * FROM chatbot_flow_runs ORDER BY created_at").all(),inbox:()=>db.prepare("SELECT * FROM chatbot_chat_inbox ORDER BY message_id").all()};
 }
 function request(now,id,text,user="102",extra={}){
  const stamp=new Date(now).toISOString(),delivery="delivery-"+id;
@@ -45,7 +45,7 @@ function request(now,id,text,user="102",extra={}){
 const verified=(now,id,text,user,extra)=>verifyTwitchChatbotEventSub(request(now,id,text,user,extra),secret,now);
 async function accept(f,now,id,text,processor){
  const v=await verified(now,id,text);
- assert.equal((await admitChatbotNotification(f.env,site,v,sub,now)).status,"queued");
+ assert.equal((await admitChatbotNotification(f.env,site,v,f.sub,now)).status,"queued");
  let result,called=false;
  assert.equal(await processChatbotInbox(f.env,site,id,async(evt,signed,s,rev)=>{
   called=true;
@@ -71,7 +71,7 @@ test("only exact verified processing inbox occurrence can admit the first matchi
  const projected=projectTwitchChatbotEventSub(v,{siteId:site,subscriptionId:sub.subscription_id,broadcasterId:"100",botId:"101",callback});
  assert.equal(projected.kind,"event");
  assert.equal(await startChatbotKeywordFlows(f.env,projected.event,sub,1,v,now),false);
- assert.equal((await admitChatbotNotification(f.env,site,v,sub,now)).status,"queued");
+ assert.equal((await admitChatbotNotification(f.env,site,v,f.sub,now)).status,"queued");
  assert.equal(await startChatbotKeywordFlows(f.env,projected.event,sub,1,v,now),false);
  let claimed=false;
  await processChatbotInbox(f.env,site,id,async(evt,signed,s,rev)=>{
@@ -88,7 +88,7 @@ test("only exact verified processing inbox occurrence can admit the first matchi
  assert.deepEqual(JSON.parse(f.runs()[0].variables_json),{});
  assert.equal(f.inbox()[0].sealed_text,null);
  assert.ok(!JSON.stringify([...f.runs(),...f.inbox()]).includes(confidential));
- assert.equal((await admitChatbotNotification(f.env,site,v,sub,now)).status,"duplicate");
+ assert.equal((await admitChatbotNotification(f.env,site,v,f.sub,now)).status,"duplicate");
  assert.equal(await startChatbotKeywordFlows(f.env,projected.event,sub,1,v,now),false);
  assert.equal((await createChatbotFlowRun(f.env.DB,{siteId:site,channelId:"100",flowId:"second",verified:true,trigger:{kind:"chat.keyword",reference:hit},occurrenceId:id,occurredAtMs:now},now)).reason,"KEYWORD_INBOX_REQUIRED");
 });

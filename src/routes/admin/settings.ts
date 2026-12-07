@@ -4,6 +4,7 @@ import { requireSiteGrant } from "../../core/auth/site-access";
 import type { Env } from "../../types/env";
 import { auditStatement } from "../../core/audit";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
+import { readAuthJson } from "../../core/auth/auth-route-context";
 import { loadScopedSiteSettings, scopedSettingsUpsert } from "../../core/site-scoped-settings";
 
 type SettingsBody = {
@@ -70,12 +71,14 @@ export async function adminSettingsRoute(
   if (request.method !== "PUT") return error("METHOD_NOT_ALLOWED", 405);
 
   let body: SettingsBody;
+  if(siteId!==DEFAULT_SITE_ID&&(request.headers.get("Origin")!==new URL(request.url).origin||![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site"))))return error("INVALID_ORIGIN",403);
   try {
-    body = (await request.json()) as SettingsBody;
+    body = (siteId!==DEFAULT_SITE_ID?await readAuthJson(request):await request.json()) as SettingsBody;
   } catch {
     return error("INVALID_JSON", 400);
   }
 
+  if(!body||typeof body!=="object"||Array.isArray(body))return error("INVALID_SETTINGS",400);
   const siteName = typeof body.siteName === "string" ? body.siteName.trim() : "";
   const tagline = typeof body.tagline === "string" ? body.tagline.trim() : "";
 
@@ -85,6 +88,21 @@ export async function adminSettingsRoute(
 
   if (env.SITE_SCOPED_SETTINGS_ENABLED === "enabled") {
     try {
+      if(siteId!==DEFAULT_SITE_ID){
+        // Recheck the membership at commit time, so revocation between the
+        // advisory grant and mutation cannot modify this tenant's settings.
+        const result=await env.DB.batch([
+          env.DB.prepare(`INSERT INTO site_scoped_settings(site_id,key,value_json,updated_at)
+            SELECT ?,'site',?,CURRENT_TIMESTAMP WHERE EXISTS(SELECT 1 FROM site_memberships m JOIN sites s ON s.id=m.site_id JOIN users u ON u.id=m.user_id
+            WHERE m.site_id=? AND m.user_id=? AND m.role='admin' AND m.status='active' AND s.status='active' AND u.is_active=1)
+            ON CONFLICT(site_id,key) DO UPDATE SET value_json=excluded.value_json,updated_at=CURRENT_TIMESTAMP`)
+            .bind(siteId,JSON.stringify({siteName,tagline}),siteId,user.id),
+          env.DB.prepare("INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1")
+            .bind(crypto.randomUUID(),user.id,"settings.update","site_scoped_settings",siteId,JSON.stringify({siteId,siteName,tagline}))
+        ]);
+        if(result[0]?.meta.changes!==1||result[1]?.meta.changes!==1)return error("SITE_ACCESS_CHANGED",409);
+        return ok({siteName,tagline});
+      }
       await env.DB.batch([
         scopedSettingsUpsert(env, siteId, { siteName, tagline }),
         auditStatement(env, user.id, "settings.update", "site_scoped_settings", siteId, { siteName, tagline })

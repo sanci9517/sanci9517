@@ -239,7 +239,8 @@ export async function exchangeTwitchCode(
   code: string,
   state: string,
   userId: string,
-  siteId: string
+  siteId: string,
+  beforeSave?: () => Promise<void>
 ): Promise<string> {
   const { clientId, clientSecret, encryptionKey } = requireConfig(env);
   const stateHash = await hashTwitchOAuthState(state);
@@ -274,7 +275,7 @@ export async function exchangeTwitchCode(
   }
 
   const response = await fetch(TOKEN_URL, {
-    method: "POST",
+    method: "POST", redirect: "manual", signal: AbortSignal.timeout(6000),
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       client_id: clientId,
@@ -311,14 +312,21 @@ export async function exchangeTwitchCode(
   // are conditional on the old ID and cannot overwrite the newly granted token.
   // The new ID also gives the isolate-local insights cache a new generation key.
   const id = crypto.randomUUID();
+  await beforeSave?.();
+  // A membership may be revoked while the provider exchanges the code.
+  // Keep the site-admin grant inside the same SQL statement as token storage.
+  const enforceMembership=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled";
+  const grantGuard="EXISTS (SELECT 1 FROM site_memberships m JOIN sites s ON s.id=m.site_id JOIN users u ON u.id=m.user_id WHERE m.user_id=? AND m.site_id=? AND m.role='admin' AND m.status='active' AND s.status='active' AND u.is_active=1)";
+  const snapshotGuard="(? IS NULL OR EXISTS (SELECT 1 FROM site_twitch_connections WHERE site_id=? AND id=? AND broadcaster_id=? AND status=? AND scopes_json=?))";
+  const predicate=[...(selected?[snapshotGuard]:[]),...(enforceMembership?[grantGuard]:[])].join(" AND ");
 
   const saved = await env.DB.prepare(
     "INSERT INTO site_twitch_connections " +
     "(id,site_id,connected_by_user_id,broadcaster_id,broadcaster_login,access_token_ciphertext,access_token_iv," +
     "refresh_token_ciphertext,refresh_token_iv,scopes_json,access_token_expires_at,status," +
     "last_validated_at,updated_at,refresh_lock_token,refresh_lock_until) " +
-    (selected
-      ? "SELECT ?,?,?,?,?,?,?,?,?,?,?,'connected',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,NULL,NULL WHERE ? IS NULL OR EXISTS (SELECT 1 FROM site_twitch_connections WHERE site_id=? AND id=? AND broadcaster_id=? AND status=? AND scopes_json=?) "
+    (predicate
+      ? "SELECT ?,?,?,?,?,?,?,?,?,?,?,'connected',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,NULL,NULL WHERE " + predicate + " "
       : "VALUES (?,?,?,?,?,?,?,?,?,?,?,'connected',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,NULL,NULL) ") +
     "ON CONFLICT(site_id) DO UPDATE SET " +
     "id=excluded.id," +
@@ -334,7 +342,9 @@ export async function exchangeTwitchCode(
     access.ciphertext, access.iv, refresh.ciphertext, refresh.iv,
     JSON.stringify(scopes),
     new Date(Date.now() + (selected ? Math.min(expiresIn, identity.expires_in) : expiresIn) * 1000).toISOString(),
-    ...(selected ? [existing?.id ?? null, siteId, existing?.id ?? null, existing?.broadcasterId ?? null, existing?.status ?? null, existing?.scopesJson ?? null, existing?.id ?? null, existing?.broadcasterId ?? null, existing?.status ?? null, existing?.scopesJson ?? null] : [])
+    ...(selected ? [existing?.id ?? null, siteId, existing?.id ?? null, existing?.broadcasterId ?? null, existing?.status ?? null, existing?.scopesJson ?? null] : []),
+    ...(enforceMembership ? [userId,siteId] : []),
+    ...(selected ? [existing?.id ?? null, existing?.broadcasterId ?? null, existing?.status ?? null, existing?.scopesJson ?? null] : [])
   ).run();
   if (saved.meta.changes !== 1) throw new Error("TWITCH_PERMISSION_ACCOUNT_MISMATCH");
   return id;

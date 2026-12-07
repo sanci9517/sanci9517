@@ -6,6 +6,9 @@ import {createHmac} from "node:crypto";
 import {twitchChatbotWebhook} from "../src/routes/integrations/twitch-chatbot.ts";
 import {readManagedRegistrationChannel,reserveManagedRegistration,submitManagedRegistration,persistCorrelatedManagedRegistrationObservation,readCurrentManagedRegistration,readManagedRegistrationCorrelation,isManagedRegistrationCorrelationComplete} from "../src/core/twitch-managed-bot-registration-store.ts";
 import {deriveManagedTwitchEventSubSecret} from "../src/core/twitch-managed-bot-eventsub-correlation.ts";
+import {resolveManagedWebhookIngress} from "../src/core/twitch-managed-bot-webhook-routing.ts";
+import {verifyManagedTwitchRegistrationChallenge,verifyManagedTwitchRegistrationRevocation} from "../src/core/twitch-managed-bot-eventsub-correlation.ts";
+import {persistCorrelatedManagedRegistrationChallenge,persistCorrelatedManagedRegistrationRevocation} from "../src/core/twitch-managed-bot-registration-store.ts";
 
 const SITE="site-default",CALLBACK="https://creator.test/api/integrations/twitch/chatbot/webhook";
 const ROOT="test-only-managed-eventsub-root-secret-not-production",PRIVATE="test-private-signature-secret";
@@ -31,11 +34,11 @@ function fixture(t,{managedSchema=true,correlation=true}={}){
  const legacy=()=>db.prepare("INSERT INTO chatbot_subscriptions VALUES(?,?,?,?,?,?,?)").run(SITE,null,"100","200",CALLBACK,"registering",Date.now());
  return {db,DB,env,start,call,legacy,sqlLog,hook:fn=>{onWrite=fn},dispatch:()=>dispatch};
 }
-async function submitted(f,siteId=SITE){
+async function submitted(f,siteId=SITE,attempt=ATTEMPT){
  const c=await readManagedRegistrationChannel(f.DB,siteId);assert.equal(c.ok,true);
  const identity={siteId,channelConnectionId:c.channel.connectionId,channelUserId:c.channel.channelUserId,channelGeneration:c.channel.generation,operatorGeneration:"1",botUserId:"200",clientId:"client",callback:CALLBACK};
  const snapshot={...identity,enabled:true,channelConnected:true,conflict:false},grant={...identity,validatedAtMs:f.start,expiresAtMs:f.start+3600000,channelScopes:["channel:bot"],botScopes:["user:bot","user:read:chat","user:write:chat"]};
- const reserve=await reserveManagedRegistration(f.DB,snapshot,grant,ATTEMPT,f.start);assert.equal(reserve.ok,true);
+ const reserve=await reserveManagedRegistration(f.DB,snapshot,grant,attempt,f.start);assert.equal(reserve.ok,true);
  const submit=await submitManagedRegistration(f.DB,reserve.record,snapshot,grant,f.start+1);assert.equal(submit.ok,true);
  return {record:submit.record,snapshot};
 }
@@ -141,4 +144,63 @@ test("managed webhook needs no legacy secret; early signed revocation blocks lat
  assert.equal(await isManagedRegistrationCorrelationComplete(f.DB,current,Date.now()),false);
  await assertEmpty(await f.call(request(secret,{delivery:"after-revocation"})),503);
  assert.equal(f.dispatch(),0);
+});
+
+test("read-only shared callback resolver authenticates two tenants and never selects a tenant from unsigned data",async t=>{
+ const f=fixture(t),a=await submitted(f),b=await submitted(f,"other","b".repeat(32));
+ const env={...f.env,TWITCH_CLIENT_ID:"client",TWITCH_MANAGED_BOT_USER_ID:"200"};
+ const sa=await deriveManagedTwitchEventSubSecret(ROOT,a.record),sb=await deriveManagedTwitchEventSubSecret(ROOT,b.record);
+ assert.notEqual(sa,sb);
+ const start=f.sqlLog.length;f.hook(()=>{throw Error("routing must never write")});
+ const r1=await resolveManagedWebhookIngress(request(sa),env),r2=await resolveManagedWebhookIngress(request(sb,{channel:"101",id:"provider-b",delivery:"delivery-b"}),env);
+ assert.equal(r1.kind,"authenticated");assert.equal(r1.record.siteId,SITE);assert.equal(r1.messageKind,"challenge");
+ assert.equal(r2.kind,"authenticated");assert.equal(r2.record.siteId,"other");assert.equal(r2.messageKind,"challenge");
+ assert.ok(Object.isFrozen(r2.record));assert.equal(r2.request.bodyUsed,false);
+ // The returned bytes authenticate independently, not merely a selected ID.
+ const proof=await verifyManagedTwitchRegistrationChallenge(r2.request,ROOT,b.record);assert.equal(proof.subscriptionId,"provider-b");
+ for(const req of [request(sa,{channel:"101",id:"provider-b"}),request(sb,{channel:"100"}),request(PRIVATE,{channel:"101",id:"provider-b"}),request(sb,{channel:"102"}),request(sb,{channel:"101",bot:"201"}),request(sb,{channel:"101",invalid:true}),request(sb,{channel:"101",bodyCallback:CALLBACK+"?foreign=1"}),request(sb,{channel:"101",url:CALLBACK.replace("creator.test","other.test")})]){
+  const denied=await resolveManagedWebhookIngress(req,env);assert.equal(denied.kind,"denied");assert.equal(denied.code,"invalid");assert.equal(Object.hasOwn(denied,"record"),false);assert.equal(Object.hasOwn(denied,"request"),false);
+ }
+ assert.equal(f.db.prepare("SELECT count(*) n FROM twitch_managed_registration_challenge_proofs").get().n,0);
+ const lookups=f.sqlLog.slice(start).filter(sql=>sql.includes("WHERE client_id=? AND channel_user_id=?"));assert.ok(lookups.length);assert.ok(lookups.every(sql=>sql.includes("LIMIT 2")));assert.ok(!f.sqlLog.slice(start).some(sql=>/^(?:UPDATE|INSERT|DELETE)/i.test(sql.trim())));
+});
+
+test("signed shared-callback notification/revocation require exact durable subscription lineage",async t=>{
+ const f=fixture(t),a=await submitted(f),b=await submitted(f,"other","b".repeat(32));
+ const env={...f.env,TWITCH_CLIENT_ID:"client",TWITCH_MANAGED_BOT_USER_ID:"200"};
+ const sb=await deriveManagedTwitchEventSubSecret(ROOT,b.record),sa=await deriveManagedTwitchEventSubSecret(ROOT,a.record),id="provider-b";
+ const bRequest=(kind,extra={})=>request(sb,{kind,channel:"101",id,delivery:"delivery-b",completeNotification:true,...extra});
+ const unsupported=await resolveManagedWebhookIngress(bRequest("revocation"),env);assert.equal(unsupported.kind,"denied");
+ const challenge=await resolveManagedWebhookIngress(bRequest("challenge"),env);assert.equal(challenge.kind,"authenticated");
+ const cproof=await verifyManagedTwitchRegistrationChallenge(challenge.request,ROOT,b.record);
+ assert.equal((await persistCorrelatedManagedRegistrationChallenge(f.DB,b.record,cproof,Date.now())).ok,true);
+ // An early revocation is attributable to B, not A; no persistence here.
+ const early=await resolveManagedWebhookIngress(bRequest("revocation",{delivery:"revoke-b"}),env);assert.equal(early.kind,"authenticated");assert.equal(early.record.siteId,"other");
+ assert.equal((await resolveManagedWebhookIngress(bRequest("notification"),env)).kind,"denied");
+ const complete=await persistCorrelatedManagedRegistrationObservation(f.DB,b.record,b.snapshot,{...observation,attemptId:b.record.attemptId,broadcasterId:"101",id},Date.now());assert.equal(complete.record.state,"verified");
+ const note=await resolveManagedWebhookIngress(bRequest("notification"),env);assert.equal(note.kind,"authenticated");assert.equal(note.record.siteId,"other");assert.equal(note.messageKind,"notification");
+ for(const req of [bRequest("notification",{id:SUB}),request(sa,{kind:"notification",channel:"101",id,completeNotification:true}),bRequest("revocation",{id:SUB})])assert.equal((await resolveManagedWebhookIngress(req,env)).kind,"denied");
+ // Revocation proof is valid after grants drift (no live grant needed), but
+ // subsequent notifications cannot route as a live correlated subscription.
+ f.db.exec("UPDATE site_twitch_connections SET status='revoked' WHERE site_id='other'");
+ const revoked=await resolveManagedWebhookIngress(bRequest("revocation",{delivery:"revoke-b"}),env);assert.equal(revoked.kind,"authenticated");
+ const revokeProof=await verifyManagedTwitchRegistrationRevocation(revoked.request,ROOT,revoked.record,id);
+ assert.equal((await persistCorrelatedManagedRegistrationRevocation(f.DB,revoked.record,revokeProof,Date.now())).ok,true);
+ assert.equal((await resolveManagedWebhookIngress(bRequest("notification"),env)).kind,"denied");
+ assert.equal((await readManagedRegistrationCorrelation(f.DB,SITE,a.record.attemptId)).evidence.revoked,false);
+ assert.equal((await readManagedRegistrationCorrelation(f.DB,"other",b.record.attemptId)).evidence.revoked,true);
+});
+
+test("shared callback routing rejects oversize and missing schema without fallback",async t=>{
+ const f=fixture(t),{record}=await submitted(f),secret=await deriveManagedTwitchEventSubSecret(ROOT,record),env={...f.env,TWITCH_CLIENT_ID:"client",TWITCH_MANAGED_BOT_USER_ID:"200"};
+ const original=request(secret),headers=original.headers;
+ const before=f.sqlLog.length;
+ const huge=new Request(CALLBACK,{method:"POST",headers,body:"x".repeat(65537)});
+ assert.deepEqual(await resolveManagedWebhookIngress(huge,env),{kind:"denied",code:"invalid"});assert.equal(f.sqlLog.length,before);
+ assert.deepEqual(await resolveManagedWebhookIngress(request(secret),{...env,TWITCH_MANAGED_BOT_SCHEMA_READY:"disabled"}),{kind:"denied",code:"disabled"});assert.equal(f.sqlLog.length,before);
+ const absent=fixture(t,{managedSchema:false});assert.deepEqual(await resolveManagedWebhookIngress(request(secret),{...env,DB:absent.DB}),{kind:"denied",code:"storage_unavailable"});
+ // Return an exact candidate but race the current record lookup. Routing is
+ // not authority after concurrent version changes.
+ const changed={...env,DB:{prepare(sql){const stmt=f.DB.prepare(sql);if(!sql.includes("WHERE site_id=? AND state NOT IN"))return stmt;return {bind(...args){const bound=stmt.bind(...args);return {...bound,first:async()=>({...await bound.first(),version:record.version+1})};}};}}};
+ assert.deepEqual(await resolveManagedWebhookIngress(request(secret),changed),{kind:"denied",code:"registration_changed"});
 });

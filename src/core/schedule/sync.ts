@@ -42,7 +42,7 @@ async function finishSync(
 }
 
 async function upsert(db: D1Database, item: ReturnType<typeof mapTwitchScheduleSegment>): Promise<void> {
-  await db.prepare(
+  const result=await db.prepare(
     "INSERT INTO schedule_items " +
     "(id,site_id,title,platform,starts_at,ends_at,status,url,notes,source,source_id,source_account_id," +
     "source_presence,source_synced_at,source_missing_at,is_recurring,source_category_id,source_category_name,updated_at) " +
@@ -51,12 +51,13 @@ async function upsert(db: D1Database, item: ReturnType<typeof mapTwitchScheduleS
     "title=excluded.title,platform=excluded.platform,starts_at=excluded.starts_at,ends_at=excluded.ends_at," +
     "status=excluded.status,url=excluded.url,source_presence='present',source_synced_at=excluded.source_synced_at," +
     "source_missing_at=NULL,is_recurring=excluded.is_recurring,source_category_id=excluded.source_category_id," +
-    "source_category_name=excluded.source_category_name,updated_at=CURRENT_TIMESTAMP"
+    "source_category_name=excluded.source_category_name,updated_at=CURRENT_TIMESTAMP WHERE schedule_items.site_id=excluded.site_id"
   ).bind(
     crypto.randomUUID(), item.siteId, item.title, item.platform, item.startsAt, item.endsAt, item.status,
     item.url, item.notes, item.source, item.sourceId, item.sourceAccountId, item.sourcePresence,
     item.sourceSyncedAt, item.isRecurring ? 1 : 0, item.sourceCategoryId, item.sourceCategoryName
   ).run();
+  if(Number(result.meta.changes)!==1)throw new Error("SCHEDULE_SOURCE_SITE_CONFLICT");
 }
 
 async function reconcileMissing(
@@ -71,8 +72,8 @@ async function reconcileMissing(
   const statements = rows.results
     .filter(row => row.sourceId && !seenIds.has(row.sourceId))
     .map(row => db.prepare(
-      "UPDATE schedule_items SET source_presence='missing',source_missing_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=?"
-    ).bind(row.id));
+      "UPDATE schedule_items SET source_presence='missing',source_missing_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=? AND source=? AND source_account_id=?"
+    ).bind(row.id,siteId,SOURCE,accountId));
 
   if (statements.length) await db.batch(statements);
   return statements.length;
@@ -81,6 +82,9 @@ async function reconcileMissing(
 export async function syncCanonicalTwitchSchedule(
   db: D1Database, window: ScheduleSyncWindow, fetcher: ScheduleSyncFetcher, accountId?: string, siteId = "site-default"
 ): Promise<CanonicalScheduleSyncResult> {
+  // Legacy unique source keys and sync locks are global. Do not let a new
+  // tenant reuse a first-site lock until the schema is safely migrated.
+  if(siteId!=="site-default")throw new Error("SCHEDULE_SYNC_TENANT_NOT_READY");
   const normalized = normalizeScheduleSyncWindow(window);
   let syncAccountId = accountId ?? "";
   let snapshot: TwitchScheduleSnapshot | null = null;
@@ -89,6 +93,7 @@ export async function syncCanonicalTwitchSchedule(
 
   try {
     snapshot = await fetcher(normalized);
+    if(accountId&&snapshot.broadcasterId!==accountId)throw new Error("SCHEDULE_SOURCE_IDENTITY_MISMATCH");
     syncAccountId = snapshot.broadcasterId;
 
     if (!accountId) await beginSync(db, syncAccountId, normalized);

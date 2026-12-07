@@ -29,12 +29,12 @@ function fixture(t,now=Date.now()){
 const verify=(now,id,delivery,opts)=>verifyTwitchChatbotEventSub(request(now,id,delivery,opts),secret,now);
 test("durable admission deduplicates both IDs and stores only a 90s encrypted projection",async t=>{
  const now=Date.now(),{env,db,rows}=fixture(t,now),v=await verify(now);
- assert.equal((await admitChatbotNotification(env,site,v,sub,now)).status,"queued");
+ assert.equal((await admitChatbotNotification(env,site,v,{...sub,updated_at:now},now)).status,"queued");
  assert.equal(rows()[0].state,"queued");assert.equal(rows()[0].expires_at_ms,now+90000);
  assert.ok(!JSON.stringify(rows()).includes("confidential example chat"));assert.equal(rows()[0].sealed_iv.length,16);
- assert.equal((await admitChatbotNotification(env,site,await verify(now,"message-a","delivery-b"),sub,now)).status,"duplicate");
- assert.equal((await admitChatbotNotification(env,site,await verify(now,"message-b","delivery-a"),sub,now)).status,"limited");
- assert.equal((await admitChatbotNotification(env,"other",v,sub,now)).status,"inactive");
+ assert.equal((await admitChatbotNotification(env,site,await verify(now,"message-a","delivery-b"),{...sub,updated_at:now},now)).status,"duplicate");
+ assert.equal((await admitChatbotNotification(env,site,await verify(now,"message-b","delivery-a"),{...sub,updated_at:now},now)).status,"limited");
+ assert.equal((await admitChatbotNotification(env,"other",v,{...sub,updated_at:now},now)).status,"inactive");
  assert.equal(rows().length,1);assert.deepEqual(db.prepare("PRAGMA integrity_check").all().map(x=>x.integrity_check),["ok"]);
 });
 test("sealed projection cannot be forged, rebound, modified or opened after expiry",async()=>{
@@ -49,7 +49,7 @@ test("sealed projection cannot be forged, rebound, modified or opened after expi
 });
 test("recover only queued/expired lease; erase ciphertext before effects and never retry uncertain processing",async t=>{
  const now=Date.now(),{env,db,rows}=fixture(t,now),v=await verify(now);
- await admitChatbotNotification(env,site,v,sub,now);
+ await admitChatbotNotification(env,site,v,{...sub,updated_at:now},now);
  db.prepare("UPDATE chatbot_chat_inbox SET state='leased',lease_token='lost',lease_until_ms=?").run(now+15000);
  let calls=0;const p=async(evt,verified,s,revision)=>{calls++;assert.equal(revision,1);assert.equal(evt.messageId,"message-a");assert.equal(rows()[0].sealed_text,null);assert.equal(rows()[0].state,"processing");throw Error("uncertain effect");};
  assert.equal(await processChatbotInbox(env,site,"message-a",p,()=>now+10000),false);
@@ -59,25 +59,50 @@ test("recover only queued/expired lease; erase ciphertext before effects and nev
 });
 test("revision, pause and expiration cancel queued actions without effects",async t=>{
  const now=Date.now(),{env,db,rows}=fixture(t,now);let calls=0;const p=async()=>{calls++;return "done";};
- await admitChatbotNotification(env,site,await verify(now),sub,now);
+ await admitChatbotNotification(env,site,await verify(now),{...sub,updated_at:now},now);
  db.exec("UPDATE chatbot_configs SET active_revision=2");
  await processChatbotInbox(env,site,"message-a",p,()=>now+1);assert.equal(rows()[0].state,"cancelled");assert.equal(rows()[0].sealed_text,null);
- await admitChatbotNotification(env,site,await verify(now,"message-b","delivery-b"),sub,now);
+ await admitChatbotNotification(env,site,await verify(now,"message-b","delivery-b"),{...sub,updated_at:now},now);
  db.exec("UPDATE chatbot_configs SET paused=1");
  await processChatbotInbox(env,site,"message-b",p,()=>now+1);assert.equal(rows()[1].state,"cancelled");
  db.exec("UPDATE chatbot_configs SET paused=0");
- await admitChatbotNotification(env,site,await verify(now,"message-c","delivery-c"),sub,now);
+ await admitChatbotNotification(env,site,await verify(now,"message-c","delivery-c"),{...sub,updated_at:now},now);
  await maintainChatbotInbox(env,site,p,now+90000);assert.equal(rows()[2].state,"expired");assert.equal(rows()[2].sealed_text,null);assert.equal(calls,0);
 });
 test("minute cap is atomic and never stores ignored bot echoes",async t=>{
  const now=Date.now(),{env,rows}=fixture(t,now);
- for(let i=0;i<60;i++)assert.equal((await admitChatbotNotification(env,site,await verify(now,"msg-"+i,"d-"+i),sub,now)).status,"queued");
- assert.equal((await admitChatbotNotification(env,site,await verify(now,"msg-over","d-over"),sub,now)).status,"limited");
- assert.equal((await admitChatbotNotification(env,site,await verify(now,"bot-msg","d-bot",{user:"101"}),sub,now)).status,"inactive");assert.equal(rows().length,60);
+ for(let i=0;i<60;i++)assert.equal((await admitChatbotNotification(env,site,await verify(now,"msg-"+i,"d-"+i),{...sub,updated_at:now},now)).status,"queued");
+ assert.equal((await admitChatbotNotification(env,site,await verify(now,"msg-over","d-over"),{...sub,updated_at:now},now)).status,"limited");
+ assert.equal((await admitChatbotNotification(env,site,await verify(now,"bot-msg","d-bot",{user:"101"}),{...sub,updated_at:now},now)).status,"inactive");assert.equal(rows().length,60);
 });
 test("real webhook returns 503 when admission fails and 204 only after durable row; no unauthenticated writes",async t=>{
  const now=Date.now(),{env,rows,setFail}=fixture(t,now);let pending=[];const ctx={waitUntil(p){pending.push(p);}};
  setFail(true);assert.equal((await twitchChatbotWebhook(request(now),env,site,ctx)).status,503);assert.equal(rows().length,0);assert.equal(pending.length,0);
  setFail(false);assert.equal((await twitchChatbotWebhook(request(now,"bad","bad",{bad:true}),env,site,ctx)).status,403);
  assert.equal((await twitchChatbotWebhook(request(now),env,site,ctx)).status,204);assert.equal(rows().length,1);assert.equal(pending.length,1);await Promise.all(pending);assert.equal(rows()[0].state,"done");assert.equal(rows()[0].sealed_text,null);
+});
+
+test("signed inbox acceptance cannot be rebound across sites sharing the same Twitch identities; same-revision reactivation cancels queued effects",async t=>{
+ const now=Date.now(),{env,db,rows}=fixture(t,now),v=await verify(now);
+ db.prepare("INSERT INTO site_twitch_connections VALUES('other-channel','other','100','connected','[]')").run();
+ db.prepare("INSERT INTO chatbot_configs VALUES('other',1,?,1,?,0,?)").run(JSON.stringify(emptyDraft),JSON.stringify(emptyDraft),now);
+ db.prepare("INSERT INTO chatbot_subscriptions VALUES('other','other-sub','100','101','https://other.test/api/integrations/twitch/chatbot/webhook','enabled',?)").run(now);
+ db.exec("INSERT INTO bot_connections(id,site_id,connected_by_user_id,channel_id,bot_user_id,bot_login,access_token_ciphertext,access_token_iv,refresh_token_ciphertext,refresh_token_iv,scopes_json,access_token_expires_at,status,updated_at) VALUES('other-bot','other','admin','100','101','fixture','fake','fake','fake','fake','[]','2999-01-01','connected','2026-01-01')");
+ assert.equal((await admitChatbotNotification(env,"other",v,{...sub,updated_at:now},now)).status,"inactive");assert.equal(rows().length,0);
+ assert.equal((await admitChatbotNotification(env,site,v,{...sub,updated_at:now},now)).status,"queued");
+ // Same numeric active revision can be paused/released again, but cannot
+ // inherit an older accepted encrypted chat occurrence.
+ db.prepare("UPDATE chatbot_configs SET updated_at=? WHERE site_id=?").run(now+1,site);
+ let calls=0;const processor=async()=>{calls++;return "done";};
+ assert.equal(await processChatbotInbox(env,site,"message-a",processor,()=>now+2),true);assert.equal(calls,0);assert.equal(rows()[0].state,"cancelled");assert.equal(rows()[0].sealed_text,null);
+});
+
+test("private inbox queued recovery refuses newly unresolved managed binding and schema gate fails closed",async t=>{
+ const now=Date.now(),{env,db,rows}=fixture(t,now),v=await verify(now);
+ assert.equal((await admitChatbotNotification(env,site,v,{...sub,updated_at:now},now)).status,"queued");
+ db.exec("CREATE TABLE twitch_managed_bot_registrations(site_id TEXT PRIMARY KEY,state TEXT);INSERT INTO twitch_managed_bot_registrations VALUES('site-default','verified')");
+ env.TWITCH_MANAGED_BOT_SCHEMA_READY="enabled";env.TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY="disabled";
+ let calls=0;const processor=async()=>{calls++;return "done";};
+ assert.equal(await processChatbotInbox(env,site,"message-a",processor,()=>now+2),true);assert.equal(calls,0);assert.equal(rows()[0].state,"cancelled");
+ assert.equal((await admitChatbotNotification(env,site,await verify(now,"new","new"),{...sub,updated_at:now},now)).status,"inactive");assert.equal(rows().length,1);
 });

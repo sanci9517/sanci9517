@@ -9,6 +9,8 @@ import type { TwitchChatbotInboundEvent } from "./twitch-chatbot-eventsub";
 import { creatorLiveReader } from "./creator-live";
 import { chatbotCategoryFinalFence, isFreshChatbotStreamContext, readChatbotStreamContext, unknownChatbotStreamContext } from "./chatbot-stream-context";
 import { getCanonicalSiteContext } from "./site-context";
+import {privateTwitchBotFence} from "./twitch-managed-bot-private-fence";
+import {privateInboxExecutionScope,subscriptionMatchesChatEvent} from "./chatbot-private-execution-fence";
 
 const MAX_BATCH = 3;
 const MAX_RUN_MS = 20_000;
@@ -29,7 +31,7 @@ const VALID_MESSAGE_ID = /^[A-Za-z0-9_-]{1,128}$/u;
 type State = {
   site_id: string; timer_id: string; revision: number; next_due_at: number; priority: number;
   last_processed_at: number | null; last_success_at: number | null; rotation_json: string | null;
-  subscription_id: string; broadcaster_id: string; bot_id: string; bot_connection_id: string; active_json: string; config_updated_at: number;
+  subscription_id: string; broadcaster_id: string; bot_id: string; bot_connection_id: string; channel_connection_id:string; callback:string; subscription_updated_at:number; active_json: string; config_updated_at: number;
 };
 type RunStatus = "reserved" | "sent" | "dropped" | "rate_limited" | "rejected" | "uncertain" | "cancelled" | "skipped";
 type Summary = { considered: number; sent: number; skipped: number; failed: number; remaining: boolean };
@@ -74,27 +76,33 @@ export function chatbotTimerStateStatements(env: Env, siteId: string, revision: 
  * a new connection eligible. Nothing is written if no active timer needs it.
  */
 export async function recordChatbotTimerActivity(env: Env, evt: TwitchChatbotInboundEvent, sub: SubscriptionRow, now = Date.now(), expectedRevision?:number): Promise<boolean> {
-  if (evt.siteId !== getCanonicalSiteContext().siteId || !evt.verified || evt.platform !== "twitch" || sub.status !== "enabled" ||
-    !sub.subscription_id || evt.channelId !== sub.broadcaster_id || evt.userId === sub.bot_id ||
+  if (evt.siteId !== getCanonicalSiteContext().siteId || !subscriptionMatchesChatEvent(evt,sub)||!Number.isSafeInteger(now)||now<0||now>Number.MAX_SAFE_INTEGER-DAY||
     (evt.sourceChannelId !== null && evt.sourceChannelId !== evt.channelId) || !VALID_USER_ID.test(evt.userId) ||
     !VALID_MESSAGE_ID.test(evt.messageId) || !Number.isSafeInteger(evt.occurredAtMs) || evt.occurredAtMs < now - MINUTE || evt.occurredAtMs > now + 5000) return false;
+  const accepted=privateInboxExecutionScope(sub),managed=privateTwitchBotFence(env,evt.siteId);
+  if(accepted&&(accepted.siteId!==evt.siteId||accepted.revision!==expectedRevision||sub.updated_at>accepted.acceptedAtMs))return false;
+  const original=accepted?" AND c.updated_at<=? AND b.id=? AND o.id=?":"";
   const result = await env.DB.prepare(`INSERT INTO chatbot_activity(site_id,message_id,user_id,subscription_id,received_at)
     SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM chatbot_configs c JOIN chatbot_subscriptions s USING(site_id) JOIN bot_connections b USING(site_id)
-      WHERE c.site_id=? AND c.paused=0 AND c.active_revision IS NOT NULL AND (? IS NULL OR c.active_revision=?) AND s.subscription_id=? AND s.status='enabled' AND s.broadcaster_id=? AND s.bot_id=?
+      JOIN site_twitch_connections o ON o.site_id=c.site_id AND o.broadcaster_id=s.broadcaster_id AND o.status='connected'
+      WHERE c.site_id=? AND c.paused=0 AND c.active_revision IS NOT NULL AND (? IS NULL OR c.active_revision=?) AND s.subscription_id=? AND s.status='enabled' AND s.broadcaster_id=? AND s.bot_id=? AND s.callback=? AND s.updated_at=?
       AND b.status='connected' AND b.channel_id=s.broadcaster_id AND b.bot_user_id=s.bot_id
-      AND EXISTS(SELECT 1 FROM json_each(c.active_json,'$.timers') t WHERE json_extract(t.value,'$.enabled')=1 AND json_type(t.value,'$.activity')='object'))
+      AND EXISTS(SELECT 1 FROM json_each(c.active_json,'$.timers') t WHERE json_extract(t.value,'$.enabled')=1 AND json_type(t.value,'$.activity')='object')${original})${managed.predicate?" AND "+managed.predicate:""}
     AND (SELECT count(*) FROM chatbot_activity WHERE site_id=? AND received_at>=?)<?
     ON CONFLICT(site_id,message_id) DO NOTHING`)
-    .bind(evt.siteId, evt.messageId, evt.userId, sub.subscription_id, now, evt.siteId, expectedRevision??null, expectedRevision??null, sub.subscription_id, evt.channelId, sub.bot_id,
+    .bind(evt.siteId, evt.messageId, evt.userId, sub.subscription_id, now, evt.siteId, expectedRevision??null, expectedRevision??null, sub.subscription_id, evt.channelId, sub.bot_id,sub.callback,sub.updated_at,...(accepted?[accepted.acceptedAtMs,accepted.botConnectionId,accepted.channelConnectionId]:[]),...managed.bindings,
       evt.siteId, now - DAY, ACTIVITY_CAP).run();
   return result.meta.changes === 1;
 }
 
 const READY_JOIN = `EXISTS(SELECT 1 FROM chatbot_configs c JOIN chatbot_subscriptions s USING(site_id) JOIN bot_connections b USING(site_id)
     JOIN site_twitch_connections o ON o.site_id=c.site_id AND o.broadcaster_id=s.broadcaster_id AND o.status='connected'
-    WHERE c.site_id=? AND c.active_revision=? AND c.updated_at=? AND c.paused=0 AND s.subscription_id=? AND s.status='enabled'
-    AND s.broadcaster_id=? AND s.bot_id=? AND b.id=? AND b.status='connected' AND b.channel_id=s.broadcaster_id AND b.bot_user_id=s.bot_id)`;
-const readyArgs = (row: State) => [row.site_id, row.revision, row.config_updated_at, row.subscription_id, row.broadcaster_id, row.bot_id, row.bot_connection_id];
+    WHERE c.site_id=? AND c.active_revision=? AND c.updated_at=? AND c.active_json=? AND c.paused=0 AND s.subscription_id=? AND s.status='enabled'
+    AND s.broadcaster_id=? AND s.bot_id=? AND s.callback=? AND s.updated_at=? AND b.id=? AND o.id=? AND b.status='connected' AND b.channel_id=s.broadcaster_id AND b.bot_user_id=s.bot_id)`;
+function readyFence(env:Env,row:State){
+ const managed=privateTwitchBotFence(env,row.site_id);
+ return {sql:READY_JOIN+(managed.predicate?" AND "+managed.predicate:""),args:[row.site_id,row.revision,row.config_updated_at,row.active_json,row.subscription_id,row.broadcaster_id,row.bot_id,row.callback,row.subscription_updated_at,row.bot_connection_id,row.channel_connection_id,...managed.bindings]};
+}
 const messageId = (row: State, scheduledAt: number) => `timer:${row.timer_id}:${scheduledAt}`;
 // Command IDs require an alphanumeric first character, so the reserved prefix
 // cannot collide with user-created command cooldown identifiers.
@@ -114,7 +122,7 @@ async function activity(env: Env, row: State, timer: ChatbotTimer, now: number):
   const { windowSeconds } = timer.activity;
   const sample = await env.DB.prepare(`SELECT count(*) AS messageCount,count(DISTINCT user_id) AS distinctContributors
     FROM chatbot_activity WHERE site_id=? AND subscription_id=? AND received_at>? AND received_at<=?`)
-    .bind(row.site_id, row.subscription_id, now - windowSeconds * 1000, now).first<{ messageCount: number; distinctContributors: number }>();
+    .bind(row.site_id, row.subscription_id, Math.max(now - windowSeconds * 1000,row.config_updated_at-1,row.subscription_updated_at-1), now).first<{ messageCount: number; distinctContributors: number }>();
   return sample ? { ...sample, windowSeconds, observedAt: now } : undefined;
 }
 function stateRotation(row: State): ChatbotTimerRotationState | null {
@@ -129,11 +137,11 @@ function stateRotation(row: State): ChatbotTimerRotationState | null {
 async function claim(env: Env, row: State, timer: ChatbotTimer, scheduledAt: number, occurrenceKey: string, nextDueAt: number | null,
   now: number, leaseToken: string, reason: string | null, intent: ChatbotTimerSendIntent | null): Promise<{ claimed: boolean; reserved: boolean }> {
   if (reason === null && intent === null) reason = "unsupported-message-kind";
-  const key = messageId(row, scheduledAt);
+  const key = messageId(row, scheduledAt),fence=readyFence(env,row);
   const statements: D1PreparedStatement[] = [env.DB.prepare(`UPDATE chatbot_timer_state SET next_due_at=?,last_processed_at=?,lease_token=?,lease_until=?
     WHERE site_id=? AND timer_id=? AND revision=? AND next_due_at=? AND (last_processed_at IS NULL OR last_processed_at<?)
-      AND (lease_until IS NULL OR lease_until<=?) AND ${READY_JOIN}`)
-    .bind(nextDueAt, scheduledAt, leaseToken, now + LEASE_MS, row.site_id, row.timer_id, row.revision, row.next_due_at, scheduledAt, now, ...readyArgs(row))];
+      AND (lease_until IS NULL OR lease_until<=?) AND ${fence.sql}`)
+    .bind(nextDueAt, scheduledAt, leaseToken, now + LEASE_MS, row.site_id, row.timer_id, row.revision, row.next_due_at, scheduledAt, now, ...fence.args)];
   const owned = "EXISTS(SELECT 1 FROM chatbot_timer_state WHERE site_id=? AND timer_id=? AND lease_token=? AND last_processed_at=?)";
   const ownership = [row.site_id, row.timer_id, leaseToken, scheduledAt];
   // The timer occurrence key remains stable across revisions, while command
@@ -193,8 +201,9 @@ async function claim(env: Env, row: State, timer: ChatbotTimer, scheduledAt: num
 }
 
 async function advanceOnly(env: Env, row: State, nextDueAt: number | null, now: number): Promise<void> {
+  const fence=readyFence(env,row);
   await env.DB.prepare(`UPDATE chatbot_timer_state SET next_due_at=? WHERE site_id=? AND timer_id=? AND revision=? AND next_due_at=?
-    AND (lease_until IS NULL OR lease_until<=?) AND ${READY_JOIN}`).bind(nextDueAt, row.site_id, row.timer_id, row.revision, row.next_due_at, now, ...readyArgs(row)).run();
+    AND (lease_until IS NULL OR lease_until<=?) AND ${fence.sql}`).bind(nextDueAt, row.site_id, row.timer_id, row.revision, row.next_due_at, now, ...fence.args).run();
 }
 
 async function finish(env: Env, row: State, scheduledAt: number, occurrenceKey: string, leaseToken: string,
@@ -218,6 +227,8 @@ async function finish(env: Env, row: State, scheduledAt: number, occurrenceKey: 
 }
 
 async function processTimer(env: Env, row: State, ports: ChatbotTimerRuntimePorts, deadline: number): Promise<"sent" | "skipped" | "failed"> {
+  const initial=readyFence(env,row);
+  if(!await env.DB.prepare(`SELECT 1 WHERE ${initial.sql}`).bind(...initial.args).first())return "skipped";
   let compiled;
   try { compiled = compileDraft(JSON.parse(row.active_json), { siteId: row.site_id, channelId: row.broadcaster_id, botUserId: row.bot_id }, row.revision); }
   catch { compiled = null; }
@@ -282,11 +293,12 @@ async function processTimer(env: Env, row: State, ports: ChatbotTimerRuntimePort
     const recheck = decideChatbotTimerRun(t, finalContext);
     if (recheck.decision !== "run" || recheck.occurrence.occurrenceKey !== occurrenceKey || recheck.message.id !== decision.message.id) { finishReason = recheck.decision === "skip" ? recheck.reason : "occurrence-changed"; return "skipped"; }
     const categoryFence = t.gameIds.length ? chatbotCategoryFinalFence(stream, row.site_id, row.broadcaster_id, now) : { sql: "1", args: [] };
+    const fence=readyFence(env,row);
     const ready = await env.DB.prepare(`SELECT ${categoryFence.sql} AS category_ready FROM chatbot_timer_state st JOIN chatbot_outbox a ON a.site_id=st.site_id AND a.message_id=?
       WHERE st.site_id=? AND st.timer_id=? AND st.revision=? AND st.lease_token=? AND st.lease_until>? AND a.status='reserved'
-      AND ${READY_JOIN} AND NOT EXISTS(SELECT 1 FROM chatbot_rate_limits WHERE site_id=? AND until_at>?)
+      AND ${fence.sql} AND NOT EXISTS(SELECT 1 FROM chatbot_rate_limits WHERE site_id=? AND until_at>?)
       AND NOT EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND status='rate_limited' AND created_at>=?)`)
-      .bind(...categoryFence.args, messageId(row, scheduledAt), row.site_id, row.timer_id, row.revision, leaseToken, now, ...readyArgs(row), row.site_id, now, row.site_id, now - MINUTE).first<{ category_ready: number }>();
+      .bind(...categoryFence.args, messageId(row, scheduledAt), row.site_id, row.timer_id, row.revision, leaseToken, now, ...fence.args, row.site_id, now, row.site_id, now - MINUTE).first<{ category_ready: number }>();
     if (!ready || ports.now() >= deadline || ports.now() - scheduledAt > t.maxLatenessSeconds * 1000) { finishReason = "final-gate"; return "skipped"; }
     // The local D1 readiness/budget read may itself take time. Do not send
     // on an observation that expired during the final gate.
@@ -311,15 +323,16 @@ async function processTimer(env: Env, row: State, ports: ChatbotTimerRuntimePort
  */
 export async function runDueChatbotTimers(env: Env, overrides: Partial<ChatbotTimerRuntimePorts> = {}): Promise<Summary> {
   const ports = { ...defaults, ...overrides }, now = ports.now(), deadline = now + MAX_RUN_MS;
-  const site = getCanonicalSiteContext().siteId;
+  const site = getCanonicalSiteContext().siteId,managed=privateTwitchBotFence(env,site);
   const { results } = await env.DB.prepare(`SELECT st.site_id,st.timer_id,st.revision,st.next_due_at,st.priority,st.last_processed_at,st.last_success_at,st.rotation_json,
-    s.subscription_id,s.broadcaster_id,s.bot_id,b.id AS bot_connection_id,c.active_json,c.updated_at AS config_updated_at
+    s.subscription_id,s.broadcaster_id,s.bot_id,s.callback,s.updated_at AS subscription_updated_at,b.id AS bot_connection_id,o.id AS channel_connection_id,c.active_json,c.updated_at AS config_updated_at
     FROM chatbot_timer_state st JOIN chatbot_configs c USING(site_id) JOIN chatbot_subscriptions s USING(site_id) JOIN bot_connections b USING(site_id)
+    JOIN site_twitch_connections o ON o.site_id=st.site_id AND o.broadcaster_id=s.broadcaster_id AND o.status='connected'
     WHERE st.site_id=? AND st.next_due_at IS NOT NULL AND st.next_due_at<=? AND (st.lease_until IS NULL OR st.lease_until<=?)
     AND st.revision=c.active_revision AND c.paused=0 AND s.status='enabled' AND s.subscription_id IS NOT NULL
     AND b.status='connected' AND b.bot_user_id=s.bot_id AND b.channel_id=s.broadcaster_id
-    AND EXISTS(SELECT 1 FROM site_twitch_connections o WHERE o.site_id=st.site_id AND o.broadcaster_id=s.broadcaster_id AND o.status='connected')
-    ORDER BY st.next_due_at,st.priority DESC,st.timer_id LIMIT ?`).bind(site, now, now, MAX_BATCH + 1).all<State>();
+    ${managed.predicate?" AND "+managed.predicate:""}
+    ORDER BY st.next_due_at,st.priority DESC,st.timer_id LIMIT ?`).bind(site, now, now,...managed.bindings, MAX_BATCH + 1).all<State>();
   const summary: Summary = { considered: 0, sent: 0, skipped: 0, failed: 0, remaining: results.length > MAX_BATCH };
   for (const row of results.slice(0, MAX_BATCH).sort((a, b) => b.priority - a.priority || a.next_due_at - b.next_due_at)) {
     if (ports.now() >= deadline) { summary.remaining = true; break; }

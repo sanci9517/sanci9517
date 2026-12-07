@@ -1,3 +1,4 @@
+import { privateExecutionFence, type PrivateChatbotExecutionBinding } from "./chatbot-private-execution-fence.ts";
 export type Kind = "game" | "giveaway";
 export type RequiredRole = "all"|"subscriber"|"vip"|"moderator";
 export const isRequiredRole=(v:unknown):v is RequiredRole=>v==="all"||v==="subscriber"||v==="vip"||v==="moderator";
@@ -297,13 +298,16 @@ export async function readCommunitySlotProjection(db:D1Database,site:string,chan
 }
 /** Optional chatbot guard is used only by the verified chatbot adapter. It keeps
  * the existing round/receipt transaction atomic with the active bot revision. */
-export type ChatbotCommunityGuard = { subscriptionId:string; channelId:string; botId:string; activeRevision:number; deliveryId:string; callback:string; workspaceUpdatedAt?:number; botConnectionId?:string; channelConnectionId?:string };
+export type ChatbotCommunityGuard = { subscriptionId:string; channelId:string; botId:string; activeRevision:number; deliveryId:string; callback:string; workspaceUpdatedAt?:number; botConnectionId?:string; channelConnectionId?:string; execution?:PrivateChatbotExecutionBinding };
 type EntryEvent={ site:string; command:Command; id:string; login:string; at:number; now:number; rehearsal:boolean; receipt:string; roundId?:string; chatbotGuard?:ChatbotCommunityGuard; verifiedRoleMask?:number; verifiedBroadcasterId?:string };
 export async function receiveParticipant(db:D1Database,v:EntryEvent){
   const [kind,join]=commands[v.command];
   // The target round, deadline and idempotence predicates are evaluated by D1, not the client.
   // Legacy chat message IDs exclude ':', so the namespaced signed delivery receipt cannot collide.
   const deliveryReceipt=v.chatbotGuard ? `delivery:${v.chatbotGuard.deliveryId}` : null;
+  const execution=v.chatbotGuard?.execution;
+  if(execution&&(execution.siteId!==v.site||execution.subscriptionId!==v.chatbotGuard?.subscriptionId||execution.broadcasterId!==v.chatbotGuard?.channelId||execution.botId!==v.chatbotGuard?.botId||execution.revision!==v.chatbotGuard?.activeRevision))return false;
+  const fence=execution?privateExecutionFence(execution):null;
   const gate=`r.site_id=? AND r.kind=? AND r.rehearsal=? AND r.status='open'
     AND r.opened_at<=? AND (r.deadline_at IS NULL OR r.deadline_at>?) AND (? IS NULL OR r.id=?)
     AND NOT EXISTS(SELECT 1 FROM community_chat_receipts WHERE site_id=? AND message_id=?)${v.chatbotGuard ? `
@@ -314,10 +318,10 @@ export async function receiveParticipant(db:D1Database,v:EntryEvent){
       WHERE c.site_id=r.site_id AND c.paused=0 AND c.active_revision=? AND c.active_json IS NOT NULL
       AND s.subscription_id=? AND s.broadcaster_id=? AND s.bot_id=? AND s.callback=? AND s.status='enabled'
       AND b.channel_id=s.broadcaster_id AND b.bot_user_id=s.bot_id AND b.status='connected'
-      AND t.status='connected'${v.chatbotGuard.workspaceUpdatedAt!==undefined?" AND c.updated_at=? AND b.id=? AND t.id=?":""})` : ""}`;
+      AND t.status='connected'${v.chatbotGuard.workspaceUpdatedAt!==undefined?" AND c.updated_at=? AND b.id=? AND t.id=?":""})${fence?" AND "+fence.sql:""}` : ""}`;
   const args=[v.site,kind,+v.rehearsal,v.at,v.now,v.roundId??null,v.roundId??null,v.site,v.receipt,
     ...(v.chatbotGuard ? [v.site,deliveryReceipt,v.chatbotGuard.activeRevision,v.chatbotGuard.subscriptionId,v.chatbotGuard.channelId,v.chatbotGuard.botId,v.chatbotGuard.callback,
-      ...(v.chatbotGuard.workspaceUpdatedAt!==undefined?[v.chatbotGuard.workspaceUpdatedAt,v.chatbotGuard.botConnectionId??null,v.chatbotGuard.channelConnectionId??null]:[])] : [])];
+      ...(v.chatbotGuard.workspaceUpdatedAt!==undefined?[v.chatbotGuard.workspaceUpdatedAt,v.chatbotGuard.botConnectionId??null,v.chatbotGuard.channelConnectionId??null]:[]),...(fence?.args??[])] : [])];
   const liveChannel=!v.rehearsal&&kind==="game"?(v.chatbotGuard?.channelId??v.verifiedBroadcasterId):undefined;
   const streamGate=liveChannel?`AND COALESCE((${latestStreamSql}),'unknown')<>'stream.offline'
     AND COALESCE((${latestStreamSql}),'unknown')<>'stream.offline'`:"";

@@ -65,7 +65,7 @@ async function fixture(t) {
       headers: { ...(user ? { Cookie: `sanci9517_session=${user}-cookie` } : {}), ...(origin ? { Origin: origin } : {}), ...(body !== undefined || raw !== undefined ? { "Content-Type": "application/json" } : {}) },
       ...(body !== undefined || raw !== undefined ? { body: raw ?? JSON.stringify(body) } : {})
     });
-    return socialProviderRoute(request, env, provider, action);
+    return socialProviderRoute(request, env, provider, action, "site-default");
   }
   const audit = () => db.prepare("SELECT action,entity_id,metadata_json FROM audit_log ORDER BY rowid").all();
   return { connect, calls, route, audit, setRespond(fn) { respond = fn; }, failAudit() { auditFailure = true; } };

@@ -1,5 +1,7 @@
 import type { Env } from "../types/env.ts";
 import { DEFAULT_SITE_ID } from "./site-context.ts";
+import { privateExecutionFence, readPrivateChatbotExecutionBinding, type PrivateChatbotExecutionBinding } from "./chatbot-private-execution-fence.ts";
+import type { SubscriptionRow } from "./chatbot-runtime.ts";
 import { commands, readCommand, readCommunityViewerState, readCommunitySlotProjection, type Command, type Kind, type CommunitySlotProjection } from "./community-participation.ts";
 import { acceptVerifiedCommunityChat } from "./community-twitch-bridge.ts";
 import { projectTwitchChatbotEventSub, type VerifiedTwitchChatbotEventSub, type TwitchChatbotInboundEvent } from "./twitch-chatbot-eventsub.ts";
@@ -16,6 +18,7 @@ type BoundLiveBot = {
   subscriptionId: string; broadcasterId: string; botId: string;
   callback: string; activeRevision: number; workspaceUpdatedAt:number;
   botConnectionId:string; channelConnectionId:string;
+  subscriptionUpdatedAt:number; activeJson:string; execution:PrivateChatbotExecutionBinding;
 };
 const ID=/^[A-Za-z0-9_-]{1,128}$/u,USER_ID=/^\d{1,32}$/u;
 const DAY=86400000,REPLY_MAX_AGE_MS=120000;
@@ -31,27 +34,28 @@ const LIVE=`FROM chatbot_configs c JOIN chatbot_subscriptions s ON s.site_id=c.s
     WHERE c.site_id=? AND s.status='enabled' AND c.paused=0 AND c.active_revision IS NOT NULL AND c.active_json IS NOT NULL
     AND b.bot_user_id=s.bot_id AND b.channel_id=s.broadcaster_id AND b.status='connected' AND s.bot_id<>s.broadcaster_id
     AND t.status='connected'`;
-const EXACT=`SELECT 1 ${LIVE} AND s.subscription_id=? AND s.broadcaster_id=? AND s.bot_id=? AND s.callback=?
-  AND c.active_revision=? AND c.updated_at=? AND b.id=? AND t.id=?`;
-const exactValues=(siteId:string,b:BoundLiveBot)=>[siteId,b.subscriptionId,b.broadcasterId,b.botId,b.callback,b.activeRevision,b.workspaceUpdatedAt,b.botConnectionId,b.channelConnectionId];
-async function liveBinding(env:CommunityEnv,siteId:string,subscriptionId:string|null):Promise<BoundLiveBot|null>{
+async function liveBinding(env:CommunityEnv,siteId:string,subscriptionId:string|null,acceptedSub?:SubscriptionRow):Promise<BoundLiveBot|null>{
   const binding=await env.DB.prepare(`SELECT s.subscription_id AS subscriptionId,s.broadcaster_id AS broadcasterId,
       s.bot_id AS botId,s.callback,c.active_revision AS activeRevision,c.updated_at AS workspaceUpdatedAt,
-      b.id AS botConnectionId,t.id AS channelConnectionId ${LIVE} AND (? IS NULL OR s.subscription_id=?) LIMIT 1`)
-    .bind(siteId,subscriptionId,subscriptionId).first<BoundLiveBot>();
+      b.id AS botConnectionId,t.id AS channelConnectionId,s.updated_at AS subscriptionUpdatedAt,c.active_json AS activeJson ${LIVE} AND (? IS NULL OR s.subscription_id=?) LIMIT 1`)
+    .bind(siteId,subscriptionId,subscriptionId).first<Omit<BoundLiveBot,"execution">>();
   if(!binding||typeof binding.subscriptionId!=="string"||!ID.test(binding.subscriptionId)||
     typeof binding.broadcasterId!=="string"||!USER_ID.test(binding.broadcasterId)||typeof binding.botId!=="string"||!USER_ID.test(binding.botId)||
     binding.botId===binding.broadcasterId||typeof binding.callback!=="string"||!binding.callback.startsWith("https://")||binding.callback.length>2048||
     !Number.isSafeInteger(binding.activeRevision)||binding.activeRevision<1||!Number.isSafeInteger(binding.workspaceUpdatedAt)||binding.workspaceUpdatedAt<0||
     typeof binding.botConnectionId!=="string"||!binding.botConnectionId||typeof binding.channelConnectionId!=="string"||!binding.channelConnectionId||
     (env.COMMUNITY_TWITCH_BROADCASTER_ID!==undefined&&env.COMMUNITY_TWITCH_BROADCASTER_ID!==binding.broadcasterId))return null;
-  return binding;
+  const execution=await readPrivateChatbotExecutionBinding(env,siteId,acceptedSub??{site_id:siteId,subscription_id:binding.subscriptionId,
+    broadcaster_id:binding.broadcasterId,bot_id:binding.botId,callback:binding.callback,updated_at:binding.subscriptionUpdatedAt,status:"enabled"},
+    binding.activeRevision,binding.workspaceUpdatedAt,binding.activeJson);
+  if(!execution||execution.subscriptionId!==binding.subscriptionId||execution.botConnectionId!==binding.botConnectionId||execution.channelConnectionId!==binding.channelConnectionId)return null;
+  return {...binding,execution};
 }
 type Resolved={binding:BoundLiveBot;event:TwitchChatbotInboundEvent;deliveryId:string};
-async function resolveEvent(env:CommunityEnv,siteId:string,verified:VerifiedTwitchChatbotEventSub,now:number,expectedRevision?:number):Promise<Resolved|null>{
+async function resolveEvent(env:CommunityEnv,siteId:string,verified:VerifiedTwitchChatbotEventSub,now:number,expectedRevision?:number,acceptedSub?:SubscriptionRow):Promise<Resolved|null>{
   if(!verified||verified.kind!=="notification"||typeof verified.subscriptionId!=="string"||!ID.test(verified.subscriptionId)||
     !Number.isSafeInteger(now)||now<0||now>Number.MAX_SAFE_INTEGER-DAY)return null;
-  const binding=await liveBinding(env,siteId,verified.subscriptionId);
+  const binding=await liveBinding(env,siteId,verified.subscriptionId,acceptedSub);
   if(!binding||(expectedRevision!==undefined&&expectedRevision!==binding.activeRevision))return null;
   let projection;
   try { projection=projectTwitchChatbotEventSub(verified,{siteId,...binding}); }
@@ -70,7 +74,7 @@ async function applyParticipation(env:CommunityEnv,resolved:Resolved,now:number)
   },now,{
     activeRevision:binding.activeRevision,subscriptionId:binding.subscriptionId,channelId:binding.broadcasterId,botId:binding.botId,
     deliveryId,callback:binding.callback,workspaceUpdatedAt:binding.workspaceUpdatedAt,
-    botConnectionId:binding.botConnectionId,channelConnectionId:binding.channelConnectionId
+    botConnectionId:binding.botConnectionId,channelConnectionId:binding.channelConnectionId,execution:binding.execution
   });
 }
 /** Server-only compatibility adapter. Receipts and exact active D1 binding are
@@ -100,7 +104,7 @@ async function authorizeReply(env:CommunityEnv,event:TwitchChatbotInboundEvent,b
   return message=>sendTwitchChatbotMessage({clientId,accessToken:token,broadcasterId:binding.broadcasterId,botId:binding.botId,
     botScopes:bot.scopes,...grant,message,replyParentMessageId:event.messageId});
 }
-type CommunityReplyPorts={now?:()=>number;authorizeReply?:typeof authorizeReply};
+type CommunityReplyPorts={now?:()=>number;authorizeReply?:typeof authorizeReply;acceptedSub?:SubscriptionRow};
 export type CommunityReplyResult={handled:boolean;send?:()=>Promise<void>};
 type ViewerState=Awaited<ReturnType<typeof readCommunityViewerState>>;
 function formatStatus(command:CommunityCommand,row:ViewerState):string{
@@ -134,18 +138,18 @@ export async function handleTwitchChatbotCommunityEvent(env:CommunityEnv,siteId:
   if(!command||!commandAllowed(env,siteId,command))return {handled:false};
   const handled={handled:true};
   const clock=ports.now??Date.now,now=clock();
-  const resolved=await resolveEvent(env,siteId,verified,now,expectedRevision);
+  const resolved=await resolveEvent(env,siteId,verified,now,expectedRevision,ports.acceptedSub);
   if(!resolved)return handled;
   const {event,binding,deliveryId}=resolved;
   if(command!=="!sor")await applyParticipation(env,resolved,now);
   if(!replyFresh(event,now))return handled;
-  const id=COMMAND_IDS[command],nonce=crypto.randomUUID();
+  const id=COMMAND_IDS[command],nonce=crypto.randomUUID(),fence=privateExecutionFence(binding.execution);
   const result=await env.DB.batch([
     env.DB.prepare(`INSERT INTO chatbot_receipts(site_id,message_id,delivery_id,nonce,received_at) SELECT ?,?,?,?,?
-      WHERE EXISTS(${EXACT}) AND (SELECT count(*) FROM chatbot_receipts WHERE site_id=? AND received_at>=?)<2000
-      ON CONFLICT DO NOTHING`).bind(siteId,event.messageId,deliveryId,nonce,now,...exactValues(siteId,binding),siteId,now-DAY),
+      WHERE ${fence.sql} AND (SELECT count(*) FROM chatbot_receipts WHERE site_id=? AND received_at>=?)<2000
+      ON CONFLICT DO NOTHING`).bind(siteId,event.messageId,deliveryId,nonce,now,...fence.args,siteId,now-DAY),
     env.DB.prepare(`INSERT INTO chatbot_outbox(site_id,message_id,revision,command_id,user_id,created_at,status)
-      SELECT ?,?,?,?,?,?,'reserved' WHERE EXISTS(${EXACT})
+      SELECT ?,?,?,?,?,?,'reserved' WHERE ${fence.sql}
       AND EXISTS(SELECT 1 FROM chatbot_receipts WHERE site_id=? AND message_id=? AND delivery_id=? AND nonce=? AND received_at=?)
       AND (SELECT count(*) FROM chatbot_outbox WHERE site_id=? AND created_at>=?)<10
       AND (SELECT count(*) FROM chatbot_outbox WHERE site_id=? AND created_at>=?)<500
@@ -154,7 +158,7 @@ export async function handleTwitchChatbotCommunityEvent(env:CommunityEnv,siteId:
       AND NOT EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND user_id=? AND command_id IN (${COMMUNITY_IDS}) AND created_at>?)
       AND NOT EXISTS(SELECT 1 FROM chatbot_outbox WHERE site_id=? AND status='rate_limited' AND created_at>=?)
       AND NOT EXISTS(SELECT 1 FROM chatbot_rate_limits WHERE site_id=? AND until_at>?) ON CONFLICT DO NOTHING`)
-      .bind(siteId,event.messageId,binding.activeRevision,id,event.userId,now,...exactValues(siteId,binding),siteId,event.messageId,deliveryId,nonce,now,
+      .bind(siteId,event.messageId,binding.activeRevision,id,event.userId,now,...fence.args,siteId,event.messageId,deliveryId,nonce,now,
         siteId,now-60000,siteId,now-DAY,siteId,now-DAY,siteId,id,now-2000,siteId,event.userId,now-5000,siteId,now-60000,siteId,now)
   ]);
   if(result[1].meta.changes!==1)return handled;
@@ -162,12 +166,12 @@ export async function handleTwitchChatbotCommunityEvent(env:CommunityEnv,siteId:
     AND command_id=? AND user_id=? AND created_at=? AND status='reserved'`).bind(status,siteId,event.messageId,binding.activeRevision,id,event.userId,now).run();
   const ready=async()=>{
     const at=clock();
-    return commandAllowed(env,siteId,command)&&replyFresh(event,at)&&!!await env.DB.prepare(`${EXACT}
-      AND EXISTS(SELECT 1 FROM chatbot_outbox o WHERE o.site_id=c.site_id AND o.message_id=? AND o.revision=c.active_revision
+    return commandAllowed(env,siteId,command)&&replyFresh(event,at)&&!!await env.DB.prepare(`SELECT 1 WHERE ${privateExecutionFence(binding.execution).sql}
+      AND EXISTS(SELECT 1 FROM chatbot_outbox o WHERE o.site_id=? AND o.message_id=? AND o.revision=?
         AND o.command_id=? AND o.user_id=? AND o.created_at=? AND o.status='reserved')
-      AND NOT EXISTS(SELECT 1 FROM chatbot_rate_limits rl WHERE rl.site_id=c.site_id AND rl.until_at>?)
-      AND NOT EXISTS(SELECT 1 FROM chatbot_outbox rl WHERE rl.site_id=c.site_id AND rl.status='rate_limited' AND rl.created_at>=?)`)
-      .bind(...exactValues(siteId,binding),event.messageId,id,event.userId,now,at,at-60000).first();
+      AND NOT EXISTS(SELECT 1 FROM chatbot_rate_limits rl WHERE rl.site_id=? AND rl.until_at>?)
+      AND NOT EXISTS(SELECT 1 FROM chatbot_outbox rl WHERE rl.site_id=? AND rl.status='rate_limited' AND rl.created_at>=?)`)
+      .bind(...privateExecutionFence(binding.execution).args,siteId,event.messageId,binding.activeRevision,id,event.userId,now,siteId,at,siteId,at-60000).first();
   };
   let attempted=false;
   return {handled:true,send:async()=>{

@@ -1,3 +1,5 @@
+import {tenantAdministrationAllowed,isTenantAdministrationSurface} from "./core/tenant-admin-boundary";
+import {requireSiteGrant} from "./core/auth/site-access";
 import { purgeManagedLoyaltyReceipts } from "./core/twitch-managed-bot-loyalty";
 import { purgeManagedTimerReceipts, purgeManagedTimerActivity } from "./core/twitch-managed-bot-timer-store";
 import { runDueManagedChatbotTimers } from "./core/twitch-managed-bot-timer-runtime";
@@ -128,28 +130,31 @@ export default {
     if(pathname==="/api/integrations/twitch/automod-review/webhook")return siteId===getCanonicalSiteContext().siteId?twitchAutoModReviewWebhookRoute(request,env,siteId):new Response(null,{status:404});
     if(pathname===CHATBOT_PROVIDER_EVENT_CALLBACK_PATH)return siteId===getCanonicalSiteContext().siteId?chatbotProviderEventsWebhook(request,env,siteId):new Response(null,{status:404});
     if (pathname === "/api/integrations/twitch/eventsub/webhook") return twitchEventSubWebhookRoute(request, env, siteId);
-    if (siteId !== getCanonicalSiteContext().siteId &&
-      (pathname.startsWith("/api/admin/") || pathname.startsWith("/api/auth/") || pathname.startsWith("/api/integrations/") || pathname.startsWith("/admin") ||previewSurface)) {
-      return previewFailure(new Response("Site administration unavailable", { status: 403, headers: { "Cache-Control": "no-store" } }));
+    if(!tenantAdministrationAllowed(env,siteId,pathname,request.method,previewSurface)){
+      return previewFailure(new Response("Site feature not yet available", {status:403,headers:{"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}}));
     }
+    // A verified secondary host is not a CSRF trust relationship with any
+    // other host, including sibling subdomains of the same workspace.
+    if(siteId!==getCanonicalSiteContext().siteId&&isTenantAdministrationSurface(pathname,previewSurface)&&!["GET","HEAD"].includes(request.method)&&
+      (request.headers.get("Origin")!==url.origin||![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site"))))return new Response("Invalid origin",{status:403,headers:{"Cache-Control":"no-store"}});
     let tenantDenial:Response|null;
     try{tenantDenial=await enforceAdminTenantGate(request, env, siteId, pathname);}catch(cause){if(previewSurface)return previewFailure(new Response("Preview unavailable",{status:503}));throw cause;}
     if (tenantDenial) return previewFailure(tenantDenial);
     if (pathname === "/sitemap.xml") return sitemapRoute(request, env, siteId);
     if (pathname === "/robots.txt") return robotsRoute(request);
     if (pathname === "/api/db-health") return dbHealthRoute(env);
-    if (pathname === "/api/auth/bootstrap") return authBootstrapRoute(request, env);
-    if (pathname === "/api/auth/login") return authLoginRoute(request, env);
-    if (pathname === "/api/auth/logout") return authLogoutRoute(request, env);
-    if (pathname === "/api/auth/session") return authSessionRoute(request, env);
+    if (pathname === "/api/auth/bootstrap") return authBootstrapRoute(request, env, siteId);
+    if (pathname === "/api/auth/login") return authLoginRoute(request, env, siteId);
+    if (pathname === "/api/auth/logout") return authLogoutRoute(request, env, siteId);
+    if (pathname === "/api/auth/session") return authSessionRoute(request, env, siteId);
     if (pathname === "/api/admin/presentation") return adminPresentationRoute(request, env, siteId);
     if (pathname === "/api/public/presentation") return publicPresentationRoute(request, env, siteId);
     if (pathname === "/admin/design") { const user=await presentationAccess(request,env,siteId);if(user instanceof Response)return user.status===401?Response.redirect(new URL("/admin/login",request.url).toString(),302):user;return env.ASSETS.fetch(assetRequest("/admin-design.html",request)); }
     if (pathname === "/api/admin/settings") return adminSettingsRoute(request, env, siteId, site.siteName);
     if (pathname === "/api/admin/forms") return adminFormsRoute(request, env, siteId);
     if (pathname === "/api/admin/form-uploads") return adminFormUploadRoute(request, env, siteId);
-    if (pathname === "/api/admin/schedule") return adminScheduleRoute(request, env);
-    if (pathname === "/api/admin/schedule/media") return adminScheduleMediaRoute(request, env);
+    if (pathname === "/api/admin/schedule") return adminScheduleRoute(request, env, siteId);
+    if (pathname === "/api/admin/schedule/media") return adminScheduleMediaRoute(request, env, siteId);
     if(pathname==="/api/integrations/twitch/automod-review")return siteId===getCanonicalSiteContext().siteId?adminTwitchAutoModReviewRoute(request,env,siteId):new Response(null,{status:404});
     if(pathname===MANAGED_OPERATOR_CONNECT||pathname===MANAGED_OPERATOR_CALLBACK)return managedBotOperatorRoute(request,env,siteId);
     if(pathname==="/api/admin/chatbot/config-diff"||pathname==="/api/admin/chatbot/restore-active")return adminChatbotHistoryRoute(request,env,siteId,pathname.slice("/api/admin/chatbot/".length));
@@ -160,9 +165,9 @@ export default {
     if(pathname===MANAGED_REGISTRATION_ADMIN_PATH)return managedBotRegistrationRoute(request,env,siteId);
     if(pathname===MANAGED_MODERATOR_ADMIN_PATH)return managedBotModeratorRoute(request,env,siteId);
     if (pathname.startsWith("/api/admin/chatbot/")) return adminChatbotRoute(request, env, siteId, pathname.slice("/api/admin/chatbot/".length));
-    if (pathname === "/api/admin/twitch/schedule-sync") return adminTwitchScheduleSyncRoute(request, env);
+    if (pathname === "/api/admin/twitch/schedule-sync") return adminTwitchScheduleSyncRoute(request, env, siteId);
     if (pathname === "/api/admin/community-participation") return adminCommunityRoute(request, env, siteId);
-    if (pathname === "/api/admin/link-report") return adminLinkReportRoute(request, env);
+    if (pathname === "/api/admin/link-report") return adminLinkReportRoute(request, env, siteId);
     if (pathname === "/api/admin/pages") return adminPagesRoute(request, env, siteId);
     if (pathname === "/api/admin/navigation") return adminNavigationRoute(request, env, siteId);
     if (pathname === "/api/admin/editor-components") return adminEditorComponentsRoute(request, env, siteId);
@@ -179,14 +184,26 @@ export default {
     if (pathname === "/api/public/community-participation") return publicCommunityRoute(request, env, siteId);
     if (pathname === "/api/public/schedule") return publicScheduleRoute(request, env, siteId);
     if (pathname === "/api/integrations/twitch/chatbot/callback") return twitchChatbotCallback(request,env,siteId);
-    if (pathname === "/api/integrations/twitch/diagnostic") return twitchConfigDiagnosticRoute(request, env);
-    if (pathname === "/api/integrations") return integrationsOverviewRoute(request, env);
+    if (pathname === "/api/integrations/twitch/diagnostic") return twitchConfigDiagnosticRoute(request, env, siteId);
+    if (pathname === "/api/integrations") return integrationsOverviewRoute(request, env, siteId);
     const integrationRoute = pathname.match(/^\/api\/integrations\/(twitch|youtube|tiktok)\/(connect|callback|connection|validation|disconnect|disconnect-reconcile|insights|broadcast|categories|markers|commercial|ads|clips|vod-clips|schedule|schedule-vacation|polls|predictions|channel-points|chat-settings|chatters|chat-message|chat-announcement|moderation-bans|moderation-controls|moderation-blocked-terms|unban-requests|channel-roles|eventsub|chat-actions|moderation-extra|discovery|account-tools|guest-star|channel-policy|user-extras|audience)$/);
-    if (integrationRoute) return socialProviderRoute(request, env, integrationRoute[1], integrationRoute[2]);
+    if (integrationRoute) return socialProviderRoute(request, env, integrationRoute[1], integrationRoute[2],siteId);
     if (pathname === "/api/public/pages") return publicPagesRoute(request, env, siteId);
     if (pathname === "/api/public/navigation") return publicNavigationRoute(env, siteId);
-    if (pathname === "/admin/login") return env.ASSETS.fetch(assetRequest("/admin-login.html", request));
+    if (pathname === "/admin/login") {
+      const page=siteId===getCanonicalSiteContext().siteId?await env.ASSETS.fetch(assetRequest("/admin-login.html",request)):await tenantAdminAsset(request,env,"/admin-login.html");
+      if(siteId===getCanonicalSiteContext().siteId)return page;
+      return tenantAdminHtml(page,html=>html.replace("<title>Sanci9517 — Admin belépés</title>","<title>Creator Platform — Belépés</title>").replace("<p>Sanci9517 vezérlőfelület</p>","<p>Belépés a saját webhelyedhez</p>"));
+    }
     if (pathname === "/admin") {
+      if(siteId!==getCanonicalSiteContext().siteId){
+        const grant=await requireSiteGrant(request,env,siteId,"viewer");
+        if(grant instanceof Response)return grant.status===401?Response.redirect(new URL("/admin/login",request.url).toString(),302):grant;
+        // A separate minimal, honest tenant landing exposes only audited
+        // modules. Never render the first creator's content or integrations.
+        const page=await tenantAdminAsset(request,env,"/admin-tenant-home.html");
+        return tenantAdminHtml(page,html=>html.replace("__TENANT_SITE_NAME__",escapeHtml(site.siteName)).replace("__TENANT_ROLE__",escapeHtml(grant.role)));
+      }
       const user = await getAuthenticatedUser(request, env);
       if (!user) return Response.redirect(new URL("/admin/login", request.url).toString(), 302);
       if (!communityEnabled(env,siteId) || await communityAdminAccess(request,env,siteId) instanceof Response) {
@@ -255,7 +272,7 @@ export default {
       return env.ASSETS.fetch(assetRequest("/editor-v2/index.html", request));
     }
     // Retired entry points must not expose the backing HTML assets directly.
-    if (["/admin-media", "/admin-schedule", "/admin-design", "/admin-login", "/admin-home", "/admin-integrations", "/admin-media.html", "/admin-schedule.html", "/admin-forms.html", "/admin-design.html", "/admin-login.html", "/admin-home.html", "/admin-integrations.html", "/admin.html", "/admin/home", "/editor-v2", "/editor-v2/index.html", "/about.html", "/community.html", "/contact.html", "/schedule.html", "/tiktok.html", "/twitch.html", "/vod.html", "/youtube.html"].includes(pathname)) {
+    if (["/admin-media", "/admin-schedule", "/admin-design", "/admin-login", "/admin-home", "/admin-integrations", "/admin-media.html", "/admin-schedule.html", "/admin-forms.html", "/admin-design.html", "/admin-login.html", "/admin-home.html", "/admin-tenant-home.html", "/admin-integrations.html", "/admin.html", "/admin/home", "/editor-v2", "/editor-v2/index.html", "/about.html", "/community.html", "/contact.html", "/schedule.html", "/tiktok.html", "/twitch.html", "/vod.html", "/youtube.html"].includes(pathname)) {
       return new Response("Gone", { status: 410 });
     }
     if (pathname === "/admin-chatbot.html" || pathname === "/admin-chatbot") return new Response("Gone",{status:410});
@@ -342,6 +359,21 @@ const SANCI_HEADER_SIGNATURE = `<span class="sanci-public-signature" aria-hidden
  </svg>
 </span>`;
 
+async function tenantAdminAsset(request:Request,env:Env,path:string):Promise<Response>{
+  const asset=assetRequest(path,request),headers=new Headers(asset.headers);
+  for(const field of ['If-None-Match','If-Modified-Since','If-Match','If-Unmodified-Since','If-Range','Range','Cookie','Authorization'])headers.delete(field);
+  return env.ASSETS.fetch(new Request(asset,{headers}));
+}
+
+async function tenantAdminHtml(asset:Response,transform:(html:string)=>string):Promise<Response>{
+  if(!asset.ok)return asset;
+  const html=transform(await asset.text()),headers=new Headers(asset.headers);
+  for(const key of ["Content-Length","Content-Encoding","ETag","Last-Modified","Age","Expires","Content-Range","Accept-Ranges"])headers.delete(key);
+  headers.set("Content-Type","text/html; charset=utf-8");headers.set("Cache-Control","private, no-store");
+  headers.set("X-Robots-Tag","noindex, nofollow");headers.set("Referrer-Policy","same-origin");
+  return new Response(html,{status:asset.status,headers});
+}
+
 async function publicPageHtml(request: Request, env: Env, canonicalPath: string | null, noIndex = false, seo?: PublicPageSeo, siteId = getCanonicalSiteContext().siteId, canonicalPageSlug?:string): Promise<Response> {
   const draft=isDraftPreviewRequested(new URL(request.url));
   const staticRequest=assetRequest("/visual-page.html",request),staticHeaders=new Headers(staticRequest.headers);
@@ -351,7 +383,7 @@ async function publicPageHtml(request: Request, env: Env, canonicalPath: string 
   const asset = await env.ASSETS.fetch(new Request(staticRequest,{headers:staticHeaders}));
   if (!asset.ok) return draft?draftPreviewErrorHtml(503):asset;
   const canonicalUrl = canonicalPath && !noIndex ? new URL(canonicalPath, request.url).toString() : null;
-  const title = seo?.title?.trim() || "Sanci9517";
+  const title = seo?.title?.trim() || (siteId===getCanonicalSiteContext().siteId?"Sanci9517":"Webhely");
   const description = seo?.description?.trim() || "";
   let html = (await asset.text()).replace("<title>Sanci9517</title>", `<title>${escapeHtml(title)}</title>`)
     .replace('<meta name="robots" content="index,follow">', noIndex ? '<meta name="robots" content="noindex,nofollow">' : '<meta name="robots" content="index,follow">');
@@ -376,7 +408,7 @@ async function publicPageHtml(request: Request, env: Env, canonicalPath: string 
   if (!canonicalBrand) {
     // The shared public template must not display SANCI channels or legal
     // claims on future independent creator sites, even while nav is loading.
-    html = html.replace('Sanci9517 • Tartalom', 'Tartalom')
+    html = html.replace('Sanci9517 • Tartalom', 'Tartalom').replace('<span data-site-name class="brand-fallback">Sanci9517</span>','<span data-site-name class="brand-fallback">Webhely</span>')
       .replace('<small>SANCI DARK DEPTH</small>', '')
       .replace(/<nav class="desktop-primary-nav"[\s\S]*?<\/nav>/, '')
       .replace('<span class="public-header-status">JÁTÉK <span aria-hidden="true">·</span> KÖZÖSSÉG</span>', '')

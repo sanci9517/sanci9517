@@ -4,6 +4,7 @@ import { createHmac } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync } from "node:fs";
 import { acceptTwitchChatbotCommunityEvent, handleTwitchChatbotCommunityEvent, readChatbotCommunityOverlay } from "../src/core/chatbot-community.ts";
+import { bindPrivateInboxExecutionScope } from "../src/core/chatbot-private-execution-fence.ts";
 import { verifyTwitchChatbotEventSub } from "../src/core/twitch-chatbot-eventsub.ts";
 import { insertRound, openRound, closeRound, fetchPublicState } from "../src/core/community-participation.ts";
 
@@ -109,6 +110,8 @@ test("active revision, enabled subscription, valid bot and owner are rechecked a
     ["UPDATE chatbot_configs SET paused=1", "UPDATE chatbot_configs SET paused=0"],
     ["UPDATE chatbot_configs SET active_revision=2", "UPDATE chatbot_configs SET active_revision=1"],
     ["UPDATE chatbot_configs SET updated_at=1", "UPDATE chatbot_configs SET updated_at=0"],
+    ["UPDATE chatbot_configs SET active_json='{} '", "UPDATE chatbot_configs SET active_json='{}'"],
+    ["UPDATE chatbot_subscriptions SET updated_at=1", "UPDATE chatbot_subscriptions SET updated_at=0"],
     ["UPDATE bot_connections SET id='other-bot-conn'", "UPDATE bot_connections SET id='bot-conn'"],
     ["UPDATE site_twitch_connections SET id='other-owner' WHERE site_id='site-default'", "UPDATE site_twitch_connections SET id='owner' WHERE site_id='site-default'"],
     ["UPDATE chatbot_subscriptions SET status='revoked'", "UPDATE chatbot_subscriptions SET status='enabled'"],
@@ -332,4 +335,26 @@ test("overlay projection matches known offline and immutable giveaway closed cou
   VALUES (?,?,?,?,?,?,?, '{}')`).run(SITE,"offline","stream.offline",CHANNEL,new Date(NOW+2).toISOString(),new Date(NOW+2).toISOString(),NOW+60000);
  const projection=await readChatbotCommunityOverlay(env,SITE,NOW+3);
  assert.equal(projection.game.state,"paused");assert.deepEqual(projection.giveaway,{state:"closed",count:1});
+});
+
+
+test("accepted inbox community activation stays exact and a managed binding cannot consume private participation or reply reservations",async t=>{
+ const {db,env,sql,race}=setup(t);await open(db);await open(db,"game","other","other-game");
+ const sub={site_id:SITE,subscription_id:"sub-1",broadcaster_id:CHANNEL,bot_id:BOT,callback:CALLBACK,status:"enabled",updated_at:0};
+ const accepted=bindPrivateInboxExecutionScope(sub,{siteId:SITE,revision:1,acceptedAtMs:NOW,botConnectionId:"bot-conn",channelConnectionId:"owner"});
+ const f=replyFixture(env),event=await verified({id:"accepted-old",delivery:"accepted-old-d"});
+ sql.exec(`UPDATE chatbot_configs SET updated_at=${NOW+1}`);
+ assert.deepEqual(await handleTwitchChatbotCommunityEvent(env,SITE,event,1,{...f.ports,acceptedSub:accepted}),{handled:true});
+ assert.equal(count(sql,"community_entries"),0);assert.equal(count(sql,"chatbot_receipts"),0);assert.equal(count(sql,"chatbot_outbox"),0);
+ sql.exec(`UPDATE chatbot_configs SET updated_at=0; CREATE TABLE twitch_managed_bot_registrations(site_id TEXT PRIMARY KEY,state TEXT);INSERT INTO twitch_managed_bot_registrations VALUES('other','verified')`);
+ env.TWITCH_MANAGED_BOT_SCHEMA_READY="enabled";env.TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY="disabled";
+ race(()=>sql.exec("INSERT INTO twitch_managed_bot_registrations VALUES('site-default','verified')"));
+ assert.deepEqual(await handleTwitchChatbotCommunityEvent(env,SITE,event,1,{...f.ports,acceptedSub:accepted}),{handled:true});
+ assert.equal(count(sql,"community_entries"),0);assert.equal(count(sql,"community_chat_receipts"),0);assert.equal(count(sql,"chatbot_receipts"),0);assert.equal(count(sql,"chatbot_outbox"),0);
+ sql.exec("UPDATE twitch_managed_bot_registrations SET state='cancelled' WHERE site_id='site-default'");
+ const valid=await handleTwitchChatbotCommunityEvent(env,SITE,event,1,{...f.ports,acceptedSub:accepted});
+ assert.ok(valid.send);assert.equal(count(sql,"community_entries"),1);
+ f.onAuthorize(()=>sql.exec("UPDATE twitch_managed_bot_registrations SET state='verified' WHERE site_id='site-default'"));
+ await valid.send();assert.equal(f.messages.length,0);assert.equal(sql.prepare("SELECT status FROM chatbot_outbox WHERE site_id='site-default'").get().status,"cancelled");
+ assert.equal((await fetchPublicState(db,"other","game",NOW)).count,0);
 });

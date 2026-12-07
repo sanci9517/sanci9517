@@ -30,7 +30,7 @@ export const chatbotInboxProcessor=(env:Env):InboxProcessor=>async(event,verifie
  if(observation.suppressDownstream)return "suppressed";
  if(!await current())return "cancelled";
  // All downstream operations are idempotent and fenced by the accepted revision.
- const [,community]=await Promise.all([recordChatbotTimerActivity(env,event,sub,Date.now(),revision),handleTwitchChatbotCommunityEvent(env,event.siteId,verified,revision),awardVerifiedActivity(env,event,sub,revision)]);
+ const [,community]=await Promise.all([recordChatbotTimerActivity(env,event,sub,Date.now(),revision),handleTwitchChatbotCommunityEvent(env,event.siteId,verified,revision,{acceptedSub:sub}),awardVerifiedActivity(env,event,sub,revision)]);
  if(!await current())return "cancelled";
  if(community.handled){if(community.send)await community.send();return "done";}
  const viewer=await handleChatbotViewerReward(env,event,verified.deliveryId,sub,{suppressDownstream:false,expectedRevision:revision});

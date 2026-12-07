@@ -80,7 +80,7 @@ export async function createSocialAuthorizationUrl(request: Request, env: Env, p
 }
 
 async function postForm(url: string, body: URLSearchParams): Promise<Response> {
-  return fetch(url, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "cache-control": "no-store" }, body, signal: AbortSignal.timeout(10_000) });
+  return fetch(url, { method: "POST", redirect:"manual", headers: { "content-type": "application/x-www-form-urlencoded", "cache-control": "no-store" }, body, signal: AbortSignal.timeout(10_000) });
 }
 
 async function exchangeCode(request: Request, env: Env, provider: SocialProvider, code: string): Promise<OAuthTokens> {
@@ -101,8 +101,8 @@ async function exchangeCode(request: Request, env: Env, provider: SocialProvider
 
 async function fetchProfile(provider: SocialProvider, accessToken: string): Promise<ProviderProfile> {
   const response = provider === "youtube"
-    ? await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", { headers: { authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(10_000) })
-    : await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url", { headers: { authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(10_000) });
+    ? await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", { redirect:"manual", headers: { authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(10_000) })
+    : await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url", { redirect:"manual", headers: { authorization: `Bearer ${accessToken}` }, signal: AbortSignal.timeout(10_000) });
   if (!response.ok) throw new Error("INTEGRATION_PROFILE_LOOKUP_FAILED");
   const result = await response.json() as unknown;
   if (!isRecord(result)) throw new Error("INTEGRATION_PROFILE_LOOKUP_FAILED");
@@ -146,7 +146,7 @@ function safeAvatar(value: unknown): string | null {
   try { const url = new URL(value); return url.protocol === "https:" ? url.toString().slice(0, 2048) : null; } catch { return null; }
 }
 
-export async function completeSocialAuthorization(request: Request, env: Env, provider: SocialProvider, code: string, state: string, userId: string, siteId: string): Promise<void> {
+export async function completeSocialAuthorization(request: Request, env: Env, provider: SocialProvider, code: string, state: string, userId: string, siteId: string, beforeSave?: () => Promise<void>): Promise<void> {
   if (!isSocialProviderConfigured(provider, env)) throw new Error("INTEGRATION_NOT_CONFIGURED");
   const stateHash = await hashIntegrationOAuthState(state);
   const stateRow = await env.DB.prepare("SELECT id FROM social_provider_oauth_states WHERE state_hash=? AND provider=? AND user_id=? AND site_id=? AND julianday(expires_at)>julianday('now') AND used_at IS NULL LIMIT 1")
@@ -167,9 +167,11 @@ export async function completeSocialAuthorization(request: Request, env: Env, pr
   const expiry = new Date(Date.now() + Number(tokens.expires_in) * 1000).toISOString();
   const refreshExpiry = Number.isFinite(tokens.refresh_expires_in) && Number(tokens.refresh_expires_in) > 0
     ? new Date(Date.now() + Number(tokens.refresh_expires_in) * 1000).toISOString() : null;
-  await env.DB.prepare(`INSERT INTO social_provider_connections
+  await beforeSave?.();
+  const enforceMembership = env.SITE_MEMBERSHIP_ENFORCEMENT === "enabled";
+  const saved = await env.DB.prepare(`INSERT INTO social_provider_connections
     (id,site_id,connected_by_user_id,provider,account_id,account_name,avatar_url,access_token_ciphertext,access_token_iv,refresh_token_ciphertext,refresh_token_iv,scopes_json,access_token_expires_at,refresh_token_expires_at,status,last_error_code,last_validated_at)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'connected',NULL,CURRENT_TIMESTAMP)
+    ${enforceMembership ? "SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,'connected',NULL,CURRENT_TIMESTAMP WHERE EXISTS (SELECT 1 FROM site_memberships m JOIN sites s ON s.id=m.site_id JOIN users u ON u.id=m.user_id WHERE m.user_id=? AND m.site_id=? AND m.role='admin' AND m.status='active' AND s.status='active' AND u.is_active=1)" : "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'connected',NULL,CURRENT_TIMESTAMP)"}
     ON CONFLICT(site_id,provider) DO UPDATE SET id=excluded.id,connected_by_user_id=excluded.connected_by_user_id,account_id=excluded.account_id,account_name=excluded.account_name,avatar_url=excluded.avatar_url,
       access_token_ciphertext=excluded.access_token_ciphertext,access_token_iv=excluded.access_token_iv,
       refresh_token_ciphertext=excluded.refresh_token_ciphertext,refresh_token_iv=excluded.refresh_token_iv,
@@ -177,7 +179,8 @@ export async function completeSocialAuthorization(request: Request, env: Env, pr
       refresh_token_expires_at=excluded.refresh_token_expires_at,status='connected',last_error_code=NULL,
       refresh_lock_token=NULL,refresh_lock_until=NULL,last_validated_at=CURRENT_TIMESTAMP,updated_at=CURRENT_TIMESTAMP`)
     .bind(crypto.randomUUID(), siteId, userId, provider, profile.id, profile.name, profile.avatarUrl,
-      access.ciphertext, access.iv, refresh.ciphertext, refresh.iv, JSON.stringify(scopes), expiry, refreshExpiry).run();
+      access.ciphertext, access.iv, refresh.ciphertext, refresh.iv, JSON.stringify(scopes), expiry, refreshExpiry, ...(enforceMembership?[userId,siteId]:[])).run();
+  if (saved.meta.changes!==1) throw Error("INTEGRATION_OAUTH_STATE_INVALID");
 }
 
 function mapConnection(row: ConnectionSummaryRow | null): Record<string, unknown> | null {

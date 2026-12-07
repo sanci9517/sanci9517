@@ -1,5 +1,4 @@
 import { error, ok } from "../../core/response";
-import { getAuthenticatedUser } from "../../core/auth/require-auth";
 import { requireSiteAdminAccess } from "../../core/auth/schedule-editor-access";
 import { auditStatement } from "../../core/audit";
 import {
@@ -10,7 +9,6 @@ import {
   revokeTwitchConnection
 } from "../../core/twitch-oauth";
 import type { Env } from "../../types/env";
-import { getCanonicalSiteContext } from "../../core/site-context.ts";
 import { hashTwitchOAuthState } from "../../core/twitch-crypto.ts";
 import { assertTwitchConnectionOwnership, getOwnedTwitchConnection } from "../../core/twitch-site-ownership.ts";
 
@@ -21,9 +19,9 @@ function redirect(request: Request, status: string): Response {
   return new Response(null, { status: 303, headers: { Location: url.toString(), "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
 }
 
-export async function twitchConfigDiagnosticRoute(request: Request, env: Env): Promise<Response> {
+export async function twitchConfigDiagnosticRoute(request: Request, env: Env, siteId: string): Promise<Response> {
   if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
-  const auth = await requireSiteAdminAccess(request, env, getCanonicalSiteContext().siteId);
+  const auth = await requireSiteAdminAccess(request, env, siteId);
   if (auth instanceof Response) return auth;
   return ok({
     TWITCH_CLIENT_ID: Boolean(env.TWITCH_CLIENT_ID),
@@ -32,14 +30,13 @@ export async function twitchConfigDiagnosticRoute(request: Request, env: Env): P
   });
 }
 
-export async function twitchConnectRoute(request: Request, env: Env): Promise<Response> {
+export async function twitchConnectRoute(request: Request, env: Env, siteId: string): Promise<Response> {
   if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
-  const access = await requireSiteAdminAccess(request, env, getCanonicalSiteContext().siteId);
+  const access = await requireSiteAdminAccess(request, env, siteId);
   if (access instanceof Response) return access.status === 401 ? Response.redirect(new URL("/admin/login", request.url).toString(), 302) : access;
   const user = access;
 
   try {
-    const { siteId } = getCanonicalSiteContext();
     const target = await createTwitchAuthorizationUrl(request, env, user.id, siteId);
     return new Response(null, { status: 302, headers: { Location: target, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
   } catch (err) {
@@ -52,9 +49,9 @@ export async function twitchConnectRoute(request: Request, env: Env): Promise<Re
   }
 }
 
-export async function twitchCallbackRoute(request: Request, env: Env): Promise<Response> {
+export async function twitchCallbackRoute(request: Request, env: Env, siteId: string): Promise<Response> {
   if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
-  const access = await requireSiteAdminAccess(request, env, getCanonicalSiteContext().siteId);
+  const access = await requireSiteAdminAccess(request, env, siteId);
   if (access instanceof Response) return access.status === 401 ? Response.redirect(new URL("/admin/login", request.url).toString(), 302) : access;
   const user = access;
 
@@ -64,9 +61,8 @@ export async function twitchCallbackRoute(request: Request, env: Env): Promise<R
   const oauthError = url.searchParams.get("error");
 
   if (oauthError) return redirect(request, "denied");
-  if (!code || !state) return redirect(request, "invalid");
+  if (!code || !state || code.length>4096 || state.length>128) return redirect(request, "invalid");
 
-  const { siteId } = getCanonicalSiteContext();
   try {
     const stateHash = await hashTwitchOAuthState(state);
     const stateOwnership = await env.DB.prepare(
@@ -74,7 +70,10 @@ export async function twitchCallbackRoute(request: Request, env: Env): Promise<R
       "AND julianday(expires_at)>julianday('now') AND used_at IS NULL LIMIT 1"
     ).bind(stateHash, user.id, siteId).first<{ id: string }>();
     if (!stateOwnership) throw new Error("TWITCH_OAUTH_STATE_INVALID");
-    const connectionId = await exchangeTwitchCode(request, env, code, state, user.id, siteId);
+    const connectionId = await exchangeTwitchCode(request, env, code, state, user.id, siteId, async () => {
+      const current = await requireSiteAdminAccess(request,env,siteId);
+      if (current instanceof Response || current.id!==user.id) throw Error("TWITCH_OAUTH_STATE_INVALID");
+    });
     if (!(await assertTwitchConnectionOwnership(env, siteId, user.id, connectionId))) {
       throw new Error("TWITCH_CONNECTION_SITE_BIND_FAILED");
     }
@@ -92,12 +91,11 @@ export async function twitchCallbackRoute(request: Request, env: Env): Promise<R
   }
 }
 
-export async function twitchConnectionRoute(request: Request, env: Env): Promise<Response> {
+export async function twitchConnectionRoute(request: Request, env: Env, siteId: string): Promise<Response> {
   if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
-  const auth = await requireSiteAdminAccess(request, env, getCanonicalSiteContext().siteId);
+  const auth = await requireSiteAdminAccess(request, env, siteId);
   if (auth instanceof Response) return auth;
 
-  const { siteId } = getCanonicalSiteContext();
   const owned = await getOwnedTwitchConnection(env, siteId, auth.id);
   if (!owned) return ok({ connected: false });
   const connection = await getTwitchConnection(env, auth.id, siteId);
@@ -114,12 +112,11 @@ export async function twitchConnectionRoute(request: Request, env: Env): Promise
   });
 }
 
-export async function twitchValidationRoute(request: Request, env: Env): Promise<Response> {
+export async function twitchValidationRoute(request: Request, env: Env, siteId: string): Promise<Response> {
   if (request.method !== "GET") return error("METHOD_NOT_ALLOWED", 405);
-  const auth = await requireSiteAdminAccess(request, env, getCanonicalSiteContext().siteId);
+  const auth = await requireSiteAdminAccess(request, env, siteId);
   if (auth instanceof Response) return auth;
 
-  const { siteId } = getCanonicalSiteContext();
   const owned = await getOwnedTwitchConnection(env, siteId, auth.id);
   if (!owned) return error("TWITCH_CONNECTION_NOT_FOUND", 404);
   const connection = await getTwitchConnection(env, auth.id, siteId);
@@ -159,12 +156,12 @@ export async function twitchValidationRoute(request: Request, env: Env): Promise
   }
 }
 
-export async function twitchDisconnectRoute(request: Request, env: Env): Promise<Response> {
+export async function twitchDisconnectRoute(request: Request, env: Env, siteId: string): Promise<Response> {
   if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
-  const auth = await requireSiteAdminAccess(request, env, getCanonicalSiteContext().siteId);
+  if (request.headers.get("origin") !== new URL(request.url).origin) return error("CSRF_ORIGIN_INVALID", 403);
+  const auth = await requireSiteAdminAccess(request, env, siteId);
   if (auth instanceof Response) return auth;
 
-  const { siteId } = getCanonicalSiteContext();
   const connection = await getOwnedTwitchConnection(env, siteId, auth.id);
   if (!connection) return ok({ disconnected: true });
 

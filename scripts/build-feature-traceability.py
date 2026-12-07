@@ -225,9 +225,14 @@ add_editor_scope(['EDT-043'],
 for requirement in ['INT-003','INT-004','INT-005','INT-006','INT-007','INT-012','INT-013','INT-014','INT-019','INT-020']:
     EXACT_SOURCES[requirement] = list(dict.fromkeys(SOURCES['INT'] + SOCIAL_INTEGRATION_SOURCES))
     EXACT_TESTS[requirement] = SOCIAL_INTEGRATION_TESTS
+# First tenant boundary: evidence of staged source, not a SaaS acceptance certificate.
+EXACT_SOURCES['WEB-013'] = SOURCES['WEB'] + ['src/core/site-domain.ts','src/core/tenant-admin-boundary.ts','src/core/auth/require-auth.ts','src/core/auth/session.ts','src/core/auth/site-access.ts','src/core/auth/auth-route-context.ts','src/core/auth/admin-tenant-gate.ts','src/core/auth/tenant-mutation-fence.ts','src/routes/auth/login.ts','src/routes/auth/logout.ts','src/routes/auth/session.ts','src/routes/admin/settings.ts','src/routes/admin/schedule.ts','src/routes/admin/schedule-media.ts','src/routes/admin/link-report.ts','public/admin-tenant-home.html','public/assets/admin-tenant-home.js','public/assets/admin-tenant-home.css','public/assets/site.js','public/assets/page-renderer.js','public/editor-v2/core/editor-templates.js']
+EXACT_TESTS['WEB-013'] = ['tests/web013-runtime.test.js','tests/web013-site-membership.test.js','tests/web013-site-scoped-settings.test.js','tests/web013-admin-tenant-gate.test.js','tests/web013-tenant-auth-lifecycle.test.mjs','tests/web013-tenant-admin-stage.test.js','tests/web013-tenant-pages-editor.test.js','tests/web013-tenant-navigation.test.js','tests/web013-tenant-preview.test.js','tests/browser/web013-tenant-public-brand.test.js','tests/browser/web013-tenant-admin-ui.test.js','tests/schedule-sync-tenant-fence.test.js']
 # INT-011 owns live channel-management and stream markers; INT-012 owns VOD and clip metadata/actions.
 EXACT_SOURCES['INT-011'] = list(dict.fromkeys(SOURCES['INT'] + SOCIAL_INTEGRATION_SOURCES + ['src/core/twitch-channel-grant-renewal.ts']))
 EXACT_TESTS['INT-011'] = SOCIAL_INTEGRATION_TESTS
+EXACT_SOURCES['INT-011'] += ['src/core/twitch-managed-bot-webhook-routing.ts','src/core/chatbot-private-execution-fence.ts','src/core/tenant-admin-boundary.ts']
+
 # 2026-12-06 expanded owner-facing Helix adapters. Source references are not
 # catalog-wide acceptance; EventSub and provider account eligibility stay OPEN.
 EXACT_SOURCES['INT-011'] += [

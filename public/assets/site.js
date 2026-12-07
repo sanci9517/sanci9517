@@ -42,7 +42,8 @@ const PAGE_ICON=Object.freeze({home:'home',twitch:'twitch',youtube:'youtube',tik
 const PAGE_CONTEXT=Object.freeze({home:'A SANCI világa',twitch:'Élő közvetítés',youtube:'Videók, Shorts és teljes adások',tiktok:'Rövid klipek',schedule:'Heti adásnaptár',community:'Discord közösség',hirek:'Játék és klipvágás',about:'A márka mögött',partnerek:'Közös adás és videó',contact:'Üzenet és együttműködés'});
 function menuIdentity(item){
   const slug=typeof item.slug==='string'?item.slug:(item.href==='/'?'home':typeof item.href==='string'&&/^\/p\/[a-z0-9-]+$/.test(item.href)?item.href.slice(3):'');
-  if(Object.hasOwn(PAGE_ICON,slug))return {name:PAGE_ICON[slug],description:PAGE_CONTEXT[slug]};
+  if(isSanciNav&&Object.hasOwn(PAGE_ICON,slug))return {name:PAGE_ICON[slug],description:PAGE_CONTEXT[slug]};
+  if(slug==='home')return{name:'home',description:''};
   // External links may be displayed in user-configured navigation.
   try{const u=new URL(item.href,location.href);if(u.protocol==='https:'){
     const host=u.hostname.toLowerCase();

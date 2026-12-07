@@ -9,7 +9,8 @@ test('EDT-041 catalog returns versioned, non-executable preview metadata', () =>
   assert.ok(first.every(item => item.version === 1 && item.schemaVersion === 1));
   assert.ok(first.every(item => item.preview.every(line => typeof line === 'string')));
   first[1].preview[0] = '<img src=x onerror=alert(1)>';
-  assert.match(listEditorTemplates()[1].preview[0], /^SANCI9517/);
+  assert.match(listEditorTemplates()[1].preview[0], /^SAJÁT MÁRKA/);
+  assert.match(listEditorTemplates({siteId:'site-default'})[1].preview[0], /^SANCI9517/);
   assert.match(listEditorTemplates()[2].preview[0], /^Következő adások$/);
   assert.ok(first.every(item => !('html' in item) && !('script' in item) && !('customCode' in item)));
 });
@@ -191,4 +192,21 @@ test('original SANCI editorial pages retain native editable pictures, disclosure
  assert.ok(schedule.some(n=>n.accessibility?.id==='heti-menetrend'));
  assert.ok(schedule.some(n=>n.type==='schedule'&&n.props.schedule.mode==='week'));
  for(const text of ['Mi lesz a kihívás?','A közös kör','A pillanat, ami megmarad','Legyen egyértelmű, mi fizetett.'])assert.ok(partnership.some(n=>n.props.text===text));
+});
+
+
+test('creator starter preview and draft are scoped to the current tenant, without an implicit canonical identity',()=>{
+ const scopeA={siteId:'site-default'},scopeB={siteId:'site-b'};
+ for(const scope of [scopeA,scopeB]){
+   const template=listEditorTemplates(scope).find(t=>t.id==='creator-home');
+   const doc=instantiateEditorTemplate(template.id,{...scope,title:'Saját kezdőlap',slug:'sajat-kezdolap'});
+   assert.equal(doc.siteId,scope.siteId);
+   assert.equal(doc.pages[doc.activePageId].status,'draft');
+   assert.ok(Object.values(doc.pages[doc.activePageId].nodes).some(n=>n.props?.text===template.preview[0]));
+   const branded=scope===scopeA;
+   assert.equal(JSON.stringify(template).includes('SANCI9517'),branded);
+   assert.equal(JSON.stringify(doc).includes('SANCI9517'),branded);
+ }
+ assert.equal(filterEditorTemplates('SANCI9517','all',scopeB).length,0);
+ assert.equal(listEditorTemplates(scopeB).some(t=>t.category==='sanci'),false);
 });

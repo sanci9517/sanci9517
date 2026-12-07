@@ -20,7 +20,7 @@ const mkTimer = (overrides = {}) => ({
 function fixture(t) {
   const db = new DatabaseSync(':memory:');
   db.exec(`PRAGMA foreign_keys=ON;CREATE TABLE sites(id TEXT PRIMARY KEY);INSERT INTO sites VALUES('${SITE}'),('other');
-    CREATE TABLE site_twitch_connections(site_id TEXT PRIMARY KEY,broadcaster_id TEXT,status TEXT);INSERT INTO site_twitch_connections VALUES('${SITE}','${CHANNEL}','connected'),('other','200','connected');`);
+    CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT UNIQUE,broadcaster_id TEXT,status TEXT);INSERT INTO site_twitch_connections VALUES('channel-${SITE}','${SITE}','${CHANNEL}','connected'),('channel-other','other','200','connected');`);
   for (const migration of ['0042_twitch_eventsub_delivery_log.sql', '0043_chatbot_foundation.sql', '0044_chatbot_automation.sql']) {
     const sql = readFileSync(new URL('../scripts/pending/' + migration, import.meta.url), 'utf8'); db.exec(sql); db.exec(sql);
   }
@@ -495,4 +495,26 @@ test('INT-011 outstanding timer blocks overlap even after ordinary spacing; stal
   assert.equal(f.runs()[0].reason,'shared-timer-spacing');
   f.move(BASE+3*MIN);assert.equal((await f.run()).sent,1);
   assert.equal(f.sends.length,1);
+});
+
+test('private scheduled timer callback/channel connection drift and managed-mode exclusion fail closed without lifting canonical gate',async t=>{
+ const f=fixture(t);await f.activate([mkTimer()]);f.move(BASE+MIN);
+ f.db.exec("CREATE TABLE twitch_managed_bot_registrations(site_id TEXT PRIMARY KEY,state TEXT);INSERT INTO twitch_managed_bot_registrations VALUES('other','verified')");
+ f.env.TWITCH_MANAGED_BOT_SCHEMA_READY='enabled';
+ const result=await f.run({channelGrant:async(_env,...args)=>{f.grants.push(args);f.db.prepare('UPDATE site_twitch_connections SET id=? WHERE site_id=?').run('replacement-channel',SITE);return {broadcasterScopes:['channel:bot'],botIsModerator:false};}});
+ assert.equal(result.sent,0);assert.equal(f.grants.length,1);assert.equal(f.sends.length,0);assert.equal(f.outbox()[0].status,'cancelled');
+ f.db.exec("INSERT INTO twitch_managed_bot_registrations VALUES('site-default','uncertain')");f.move(BASE+2*MIN);
+ assert.equal((await f.run()).considered,0);assert.equal(f.grants.length,1);assert.equal(f.sends.length,0);
+});
+
+test('private timer activity does not survive reactivation/revision or changed subscription callback',async t=>{
+ const f=fixture(t),active=mkTimer({activity:{windowSeconds:120,minMessages:1,minContributors:1}});
+ await f.activate([active]);f.move(BASE+1000);
+ assert.equal(await f.record(f.evt('old','104')),true);
+ assert.equal(await f.record(f.evt('foreign-callback','105'),{...sub,callback:'https://other.test/api/integrations/twitch/chatbot/webhook'}),false);
+ f.move(BASE+2000);await f.activate([active],2,BASE+2000);f.move(BASE+MIN);
+ const result=await f.run();assert.equal(result.sent,0);assert.equal(f.sends.length,0);assert.ok(f.runs().every(row=>row.status==='skipped'));
+ assert.equal(f.runs()[0].reason,'insufficient-messages');
+ f.move(BASE+MIN+1000);assert.equal(await f.record(f.evt('fresh','104')),true);f.move(BASE+2*MIN);
+ assert.equal((await f.run()).sent,1);assert.equal(f.sends.length,1);
 });

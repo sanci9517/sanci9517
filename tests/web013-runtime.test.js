@@ -322,8 +322,8 @@ test('Worker serves only verified host/site pairs and isolates overlapping publi
   assert.equal((await worker.fetch(new Request('https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/p/youtube'), bootstrapEnv, {})).status, 200,
     'current Worker hostname keeps the existing single-site route before the pending migration');
   const attemptedBootstrapRemap = { ...env, SITE_HOST_BINDINGS: JSON.stringify({ 'sanci9517-streamer-brand.sandor-bogadi95.workers.dev': 'other-site' }) };
-  assert.match(await (await worker.fetch(new Request('https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/p/youtube'), attemptedBootstrapRemap, {})).text(),
-    /Live &amp; &lt;Now&gt;/, 'bootstrap hostname cannot be reassigned by a binding');
+  assert.equal((await worker.fetch(new Request('https://sanci9517-streamer-brand.sandor-bogadi95.workers.dev/p/youtube'), attemptedBootstrapRemap, {})).status,421,
+    'an explicit conflicting bootstrap binding fails closed instead of silently choosing a tenant');
   assert.match(await (await fetch('/p/youtube')).text(), /Live &amp; &lt;Now&gt;/);
   const foreign = await worker.fetch(new Request('https://other.example.test/p/youtube'), env, {});
   assert.equal(foreign.status, 200);

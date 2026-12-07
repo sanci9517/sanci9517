@@ -39,6 +39,13 @@ When this review reveals a useful capability that the product needs but does not
 
 This principle never overrides higher-priority safety, security, repository, release, or data-protection instructions. Preserve all existing work and follow the release workflow above.
 
+## First creator and multi-tenant development invariant
+
+- SANCI9517 is the first tenant, not a platform-wide identity or authorization bypass. Preserve the existing first-site data and legacy compatibility paths only where explicitly documented; never use its identifier, branding, credentials, data or global role as a fallback for another tenant.
+- Every new or refactored tenant route must resolve a verified host/site on the server and enforce an active site membership with the minimum local role. Bind sessions, OAuth state/grants, provider identities, D1/R2/cache keys, jobs, webhooks, audit/export/restore and quotas to explicit ownership; distinguish personal account preferences, deliberately shared templates and isolated private tenant state. Platform operation does not confer private-content access.
+- Prove each slice with two independently populated tenants and negative cross-site ID, copied session, role revocation, forged host and provider-identity tests. No blanket opening of Admin/Editor/API paths; use a fail-closed, method-specific eligibility gate until each module has its own integration/UI and safety evidence. No automatic production tenant provisioning, provider permission activation or paid infrastructure as a side effect of testing.
+- Tenant isolation is required now, before onboarding a second creator; self-service tenant lifecycle and billing remain staged product capabilities in the one canonical plan (49.22/61). Keep the Editor acceptance cursor and feature IDs unchanged unless their actual requirements pass.
+
 ## Visual Editor manual acceptance timing
 
 For the SANCI9517 Creator Platform, defer user-facing manual acceptance and physical-device acceptance of the Visual Editor until the complete Visual Editor scope in the canonical plan is implemented. Do not ask the owner to manually test partial feature slices. Continue automated unit, integration, real-browser, regression, and authorized read-only release checks during development. Once the full editor reaches its planned acceptance gate, conduct one consolidated manual acceptance pass and record the result; a deferred manual check is neither a pass nor a failure.

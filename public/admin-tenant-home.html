@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark">
+  <title>Creator Platform — Saját munkaterület</title>
+  <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
+</head>
+<body>
+<header><div class="wrap top"><a href="/admin" class="brand">Creator Platform</a><a href="/">Saját publikus webhely</a><button type="button" id="logout">Kilépés</button></div></header>
+<main class="wrap" data-site-role="__TENANT_ROLE__">
+  <p class="eyebrow">ÖNÁLLÓ ALKOTÓI MUNKATERÜLET</p>
+  <h1 id="site-name">__TENANT_SITE_NAME__</h1>
+  <p>Ennek a webhelynek a beállításait és adásait kezeled. Más alkotók tartalma nem jelenik meg itt.</p>
+  <p id="identity" aria-live="polite"></p>
+  <p id="notice" role="status" aria-live="polite"></p>
+  <section id="settings-panel" hidden aria-labelledby="settings-heading">
+    <h2 id="settings-heading">Webhely beállításai</h2>
+    <form id="settings-form">
+      <label for="name">Megjelenített név</label><input id="name" name="siteName" maxlength="120" required>
+      <label for="tagline">Rövid leírás</label><textarea id="tagline" name="tagline" maxlength="240" rows="2"></textarea>
+      <button id="save-settings" type="submit" disabled>Beállítások mentése</button>
+    </form>
+  </section>
+  <section id="schedule-panel" hidden aria-labelledby="schedule-heading">
+    <h2 id="schedule-heading">Saját menetrend</h2>
+    <p>Az időpontokat a böngésződ helyi időzónájában adhatod meg; az időzóna: <strong id="zone"></strong>.</p>
+    <form id="schedule-form">
+      <h3 id="schedule-form-heading">Új adás</h3>
+      <label for="event-title">Cím</label><input id="event-title" maxlength="160" required>
+      <label for="event-platform">Platform</label><input id="event-platform" maxlength="40" placeholder="Twitch, YouTube, Kick…" required>
+      <div class="fields"><div><label for="event-start">Kezdés</label><input id="event-start" type="datetime-local" required></div><div><label for="event-end">Befejezés (opcionális)</label><input id="event-end" type="datetime-local"></div></div>
+      <label for="event-status">Állapot</label><select id="event-status"><option value="scheduled">Tervezett</option><option value="live">Élő</option><option value="completed">Lezajlott</option><option value="cancelled">Elmarad</option></select>
+      <label for="event-url">Adás linkje (opcionális)</label><input id="event-url" type="url" maxlength="500">
+      <label for="event-notes">Megjegyzés</label><textarea id="event-notes" maxlength="500" rows="2"></textarea>
+      <div class="actions"><button type="submit" id="save-event" disabled>Adás mentése</button><button type="button" id="cancel-edit" hidden>Mégse</button></div>
+    </form>
+    <h3>Rögzített adások</h3><div id="events" aria-live="polite"></div>
+  </section>
+  <section aria-labelledby="availability-heading">
+    <h2 id="availability-heading">Funkcióelérhetőség</h2>
+    <p>A munkaterület fokozatosan bővül. A többi modul csak saját webhelyre és jogosultságra ellenőrzött működés után lesz engedélyezve.</p>
+    <ul class="availability"><li>Webhelybeállítások — admin szerepkörrel</li><li>Kézi menetrend — szerkesztő vagy admin szerepkörrel</li><li>Visual Editor, médiatár, integrációk, bot és sablonmegosztás — további többfelhasználós ellenőrzés szükséges</li></ul>
+  </section>
+</main>
+<script src="/assets/admin-tenant-home.js?v=1" defer></script>
+</body></html>

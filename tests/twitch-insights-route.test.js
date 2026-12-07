@@ -67,13 +67,13 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
   try {
     const { socialProviderRoute } = await import('../src/routes/integrations/social.ts');
     const makeRequest = (user, refresh = false) => new Request(`https://creator.test/api/integrations/twitch/insights${refresh ? '?refresh=1' : ''}`, { headers: { Cookie: `sanci9517_session=${user}-cookie` } });
-    const denied = await socialProviderRoute(makeRequest('viewer'), env, 'twitch', 'insights');
+    const denied = await socialProviderRoute(makeRequest('viewer'), env, 'twitch', 'insights', 'site-default');
     assert.equal(denied.status, 403);
     assert.equal(requests.length, 0, 'non-admin users cannot trigger provider API work');
-    assert.equal((await socialProviderRoute(makeRequest('viewer', true), env, 'twitch', 'insights')).status, 403);
+    assert.equal((await socialProviderRoute(makeRequest('viewer', true), env, 'twitch', 'insights', 'site-default')).status, 403);
     assert.equal(requests.length, 0, 'non-admin users cannot bypass the snapshot cache or trigger a forced provider refresh');
 
-    const withoutScope = await socialProviderRoute(makeRequest('admin'), env, 'twitch', 'insights');
+    const withoutScope = await socialProviderRoute(makeRequest('admin'), env, 'twitch', 'insights', 'site-default');
     assert.equal(withoutScope.status, 200);
     let payload = await withoutScope.json();
     assert.ok(payload.data.diagnostics, 'the admin-only response carries safe per-endpoint diagnostics');
@@ -88,7 +88,7 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
 
     row.scopes = ['channel:manage:schedule', 'moderator:read:followers'];
     db.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE id=?').run(JSON.stringify(row.scopes), 'twitch-1');
-    const followerOnly = await socialProviderRoute(makeRequest('admin'), env, 'twitch', 'insights');
+    const followerOnly = await socialProviderRoute(makeRequest('admin'), env, 'twitch', 'insights', 'site-default');
     assert.equal(followerOnly.status, 200);
     payload = await followerOnly.json();
     assert.deepEqual(payload.data.followers, { status: 'available', total: 14 });
@@ -101,7 +101,7 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
 
     row.scopes = ['channel:manage:schedule', 'moderator:read:followers', 'channel:read:subscriptions', 'channel:read:goals'];
     db.prepare('UPDATE site_twitch_connections SET scopes_json=? WHERE id=?').run(JSON.stringify(row.scopes), 'twitch-1');
-    const withScope = await socialProviderRoute(makeRequest('admin'), env, 'twitch', 'insights');
+    const withScope = await socialProviderRoute(makeRequest('admin'), env, 'twitch', 'insights', 'site-default');
     assert.equal(withScope.status, 200);
     payload = await withScope.json();
     assert.deepEqual(payload.data.followers, { status: 'available', total: 14 });
@@ -133,7 +133,7 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
 
     subscriptionDenied = false;
     db.prepare('UPDATE site_twitch_connections SET id=? WHERE id=?').run('twitch-relinked', 'twitch-1');
-    const afterRelink = await socialProviderRoute(makeRequest('admin'), env, 'twitch', 'insights');
+    const afterRelink = await socialProviderRoute(makeRequest('admin'), env, 'twitch', 'insights', 'site-default');
     payload = await afterRelink.json();
     assert.deepEqual(payload.data.subscriptions, { status: 'available', total: 3 },
       'reauthorizing the same broadcaster with the same scopes must invalidate cached provider denial');
@@ -141,10 +141,10 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     assert.equal(requests.filter(call => call.url.pathname.endsWith('/subscriptions')).length, 2);
     const providerCallsAfterRelink = requests.length;
     subscriptionTotal = 4;
-    const cachedRead = await socialProviderRoute(makeRequest('admin'), env, 'twitch', 'insights');
+    const cachedRead = await socialProviderRoute(makeRequest('admin'), env, 'twitch', 'insights', 'site-default');
     assert.equal((await cachedRead.json()).data.subscriptions.total, 3);
     assert.equal(requests.length, providerCallsAfterRelink, 'normal reads retain the site-scoped fresh cache');
-    const forcedRead = await socialProviderRoute(makeRequest('admin', true), env, 'twitch', 'insights');
+    const forcedRead = await socialProviderRoute(makeRequest('admin', true), env, 'twitch', 'insights', 'site-default');
     payload = await forcedRead.json();
     assert.equal(payload.data.subscriptions.total, 4, 'site admins can explicitly bypass the cache and see updated Twitch data');
     assert.equal(requests.length, providerCallsAfterRelink + 6, 'forced refresh repeats three public and three scope-authorized Helix reads using cached credentials');
@@ -159,7 +159,7 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     env.TWITCH_CLIENT_ID = 'route-client-during-oauth-outage';
     simulateTwitchIdentityOutage = true;
     const callsBeforeOutage = requests.length;
-    const duringIdentityOutage = await socialProviderRoute(makeRequest('admin', true), env, 'twitch', 'insights');
+    const duringIdentityOutage = await socialProviderRoute(makeRequest('admin', true), env, 'twitch', 'insights', 'site-default');
     assert.equal(duringIdentityOutage.status, 200);
     payload = await duringIdentityOutage.json();
     assert.equal(payload.data.diagnostics.appAuth, 'unavailable');
@@ -177,7 +177,7 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     assert.doesNotMatch(JSON.stringify(payload), /private Twitch network detail|stored-user-token|route-secret|server-app-token/);
     const explicitValidation = await socialProviderRoute(new Request('https://creator.test/api/integrations/twitch/validation', {
       method: 'POST', headers: { Cookie: 'sanci9517_session=admin-cookie', Origin: 'https://creator.test' }
-    }), env, 'twitch', 'validation');
+    }), env, 'twitch', 'validation', 'site-default');
     assert.equal(explicitValidation.status, 503,
       'an explicit connection check reports a temporary Twitch identity service outage, not an invalid credential');
     const validationFailure = await explicitValidation.json();
@@ -195,7 +195,7 @@ test('Twitch insights route is site-admin-only and uses follower OAuth only when
     db.prepare('UPDATE site_twitch_connections SET last_validated_at=? WHERE id=?')
       .run(new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(), 'twitch-relinked');
     const callsBeforePublicOnlyOutage = requests.length;
-    const publicOnlyDuringOutage = await socialProviderRoute(makeRequest('admin', true), env, 'twitch', 'insights');
+    const publicOnlyDuringOutage = await socialProviderRoute(makeRequest('admin', true), env, 'twitch', 'insights', 'site-default');
     assert.equal(publicOnlyDuringOutage.status, 200);
     payload = await publicOnlyDuringOutage.json();
     assert.equal(payload.data.diagnostics.appAuth, 'unavailable');
@@ -219,5 +219,5 @@ test('Twitch insights denies unsupported provider actions and non-GET access', a
   const { socialProviderRoute } = await import('../src/routes/integrations/social.ts');
   const env = { DB: { prepare() { throw new Error('Authentication must not reach Twitch without valid input'); } } };
   const anonymous = new Request('https://creator.test/api/integrations/youtube/insights');
-  assert.equal((await socialProviderRoute(anonymous, env, 'youtube', 'insights')).status, 401);
+  assert.equal((await socialProviderRoute(anonymous, env, 'youtube', 'insights', 'site-default')).status, 401);
 });

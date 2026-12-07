@@ -4,6 +4,7 @@ import { normalizeTwitchAudienceQuery, readTwitchAudience, TWITCH_AUDIENCE_SCOPE
 import { readTwitchInstalledExtensions, readTwitchActiveExtensions, readTwitchUserAuthorization, normalizeTwitchUserExtraAction, updateTwitchUserExtension, sendTwitchWhisper, TWITCH_EXTENSIONS_READ_SCOPE_OPTIONS, TWITCH_EXTENSIONS_WRITE_SCOPE_OPTIONS, TWITCH_WHISPERS_SCOPE } from '../../core/twitch-user-extras.ts';
 import { normalizeTwitchGuestStarAction, isTwitchGuestStarReadAction, executeTwitchGuestStarAction, TWITCH_GUEST_STAR_READ_SCOPE, TWITCH_GUEST_STAR_MANAGE_SCOPE } from '../../core/twitch-guest-star.ts';
 import { readTwitchChannelPolicy, normalizeTwitchChannelPolicyAction, executeTwitchChannelPolicyAction, TWITCH_CHANNEL_POLICY_WRITE_SCOPES } from '../../core/twitch-channel-policy.ts';
+import { requireSiteAdminAccess } from '../../core/auth/schedule-editor-access.ts';
 import { auditStatement } from '../../core/audit.ts';
 import { error, ok } from '../../core/response.ts';
 import { getOwnedTwitchConnection, assertTwitchConnectionOwnership } from '../../core/twitch-site-ownership.ts';
@@ -224,15 +225,15 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
     try { granted = JSON.parse(connection.scopesJson); } catch { granted = []; }
     if (scopes.length && (!Array.isArray(granted) || !scopes.some(scope => granted.includes(scope)))) return error('TWITCH_EXTRA_SCOPE_REQUIRED',403);
     const accessToken = await getValidTwitchAccessToken(env,siteId,user.id,connection.id);
-    const privateRead = method === 'GET' && (
-      route === 'audience' || route === 'developer-analytics' || route === 'content-library' ||
-      (route === 'chat-actions' && kind === 'pinned') ||
-      (route === 'discovery' && (kind === 'bits-leaderboard' || kind === 'live-directory' || kind === 'chat-catalog' || kind === 'public-catalog' || kind === 'public-media' || kind === 'user-emotes')) ||
-      (route === 'account-tools' && (kind === 'markers' || kind === 'blocked-users' || kind === 'clip-download' || kind === 'clip-download-batch')) ||
-      route === 'guest-star' || (route === 'user-extras' && kind === 'installed-extensions')
-    );
+    // Every read is fenced, including app-authorized account metadata and
+    // the POST-only AutoMod simulation. No per-endpoint allowlist may forget
+    // a newly added private read.
+    const privateRead = !intent;
     const checkCurrentConnection = async () => {
       // Token validation/refresh can change the stored grant or generation.
+      const actor = await requireSiteAdminAccess(request,env,siteId);
+      if (actor instanceof Response) return actor;
+      if (actor.id !== user.id) return error("SITE_ACCESS_DENIED",403);
       const current = await getTwitchConnection(env,user.id,siteId);
       if (!current || current.id !== connection.id || current.status !== 'connected' || current.broadcasterId !== connection.broadcasterId) return expectedBroadcasterId !== undefined ? error('TWITCH_EXTRA_CONNECTION_CHANGED',409) : error('INTEGRATION_CONNECTION_NOT_FOUND',404);
       let currentGrants: unknown;
@@ -240,10 +241,11 @@ export async function twitchExtraRoute(request: Request, env: Env, access: { sit
       if (!Array.isArray(currentGrants) || (scopes.length && !scopes.some(scope => currentGrants.includes(scope)))) return error('TWITCH_EXTRA_SCOPE_REQUIRED',403);
       return null;
     };
-    if (privateRead || expectedBroadcasterId !== undefined) { const failure = await checkCurrentConnection(); if (failure) return failure; }
+    { const failure = await checkCurrentConnection(); if (failure) return failure; }
     if (intent) {
       try { await env.DB.batch([auditStatement(env,user.id,`integration.twitch.${intent}_requested`,'twitch_channel',`${siteId}:${connection.broadcasterId}`,{})]); }
       catch { return error('TWITCH_EXTRA_AUDIT_UNAVAILABLE',503); }
+      const failure = await checkCurrentConnection(); if (failure) return failure;
     }
     const result = await invoke({clientId:env.TWITCH_CLIENT_ID ?? '',accessToken,broadcasterId:connection.broadcasterId});
     // Do not release private provider data if the link/grant changed while

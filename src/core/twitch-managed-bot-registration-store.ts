@@ -45,6 +45,24 @@ export async function readCurrentManagedRegistration(db:DB,siteId:string):Promis
     return readResult(r);
   }catch{return bad("storage_unavailable");}
 }
+/** Internal ingress candidate, NOT tenant authorization. 0054's partial
+ * unique pair index bounds the read, even when every site uses one callback
+ * and shared bot. Never try other tenants/secrets if the candidate is absent,
+ * ambiguous or fails signature verification. The caller must authenticate
+ * the exact tuple and retain all existing mutation/dispatch fences. */
+export async function readManagedRegistrationIngressCandidate(db:DB,input:{clientId:string;channelUserId:string;botUserId:string;callback:string}):Promise<ReadResult>{
+  if(!input||!safeId(input.clientId)||!safeId(input.channelUserId,/^\d{1,32}$/u)||!safeId(input.botUserId,/^\d{1,32}$/u)||
+    input.channelUserId===input.botUserId||typeof input.callback!=="string"||input.callback.length>2048)return bad("invalid");
+  try{
+    const rows=await db.prepare("SELECT "+RECORD_COLUMNS+" FROM twitch_managed_bot_registrations WHERE client_id=? AND channel_user_id=? AND bot_user_id=? AND state NOT IN ('cancelled','revoked') LIMIT 2")
+      .bind(input.clientId,input.channelUserId,input.botUserId).all<ManagedRegistrationRecord>();
+    if(!Array.isArray(rows.results)||rows.results.length>1)return bad("storage_unavailable");
+    const r=rows.results[0];
+    if(!r)return readResult(null);
+    if(!validPersisted(r)||r.clientId!==input.clientId||r.channelUserId!==input.channelUserId||r.botUserId!==input.botUserId||r.callback!==input.callback||r.state==="cancelled"||r.state==="revoked")return bad("invalid");
+    return readResult(r);
+  }catch{return bad("storage_unavailable");}
+}
 type ChannelSnapshot=Readonly<{connectionId:string;channelUserId:string;generation:string;status:string;conflict:number}>;
 /** Read-only, credential-free channel state. The operator generation and
  * provider grants are obtained from trusted operator/validation services. */

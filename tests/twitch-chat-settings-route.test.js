@@ -89,16 +89,16 @@ test("chat settings routes enforce site admin, owned broadcaster, scopes, origin
     method: "POST", headers: { Cookie: `sanci9517_session=${user}-cookie`, ...(origin ? { Origin: origin } : {}), "Content-Type": "application/json" }, body: JSON.stringify(body)
   });
 
-  assert.equal((await socialProviderRoute(makeRequest(VIEWER), env, "twitch", "chat-settings")).status, 403);
+  assert.equal((await socialProviderRoute(makeRequest(VIEWER), env, "twitch", "chat-settings", "site-default")).status, 403);
   assert.equal(calls.length, 0, "non-admin site members cannot read channel settings");
   scopes = []; insertConnection();
-  assert.equal((await socialProviderRoute(makeRequest(ADMIN), env, "twitch", "chat-settings")).status, 403);
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN), env, "twitch", "chat-settings", "site-default")).status, 403);
   assert.equal(calls.length, 0, "missing OAuth scope is denied before token use or Helix");
-  assert.equal((await socialProviderRoute(makeChattersRequest(VIEWER), env, "twitch", "chatters")).status, 403);
-  assert.equal((await socialProviderRoute(makeChattersRequest(ADMIN), env, "twitch", "chatters")).status, 403);
+  assert.equal((await socialProviderRoute(makeChattersRequest(VIEWER), env, "twitch", "chatters", "site-default")).status, 403);
+  assert.equal((await socialProviderRoute(makeChattersRequest(ADMIN), env, "twitch", "chatters", "site-default")).status, 403);
   assert.equal(chatterCalls.length, 0, "chatters access requires both site admin and the provider granted read scope");
   scopes = ["moderator:read:chatters"]; insertConnection();
-  const chatters = await socialProviderRoute(makeChattersRequest(ADMIN, "GET", "?broadcaster_id=999&moderator_id=888&first=999&after=page%20one%2F%2B"), env, "twitch", "chatters");
+  const chatters = await socialProviderRoute(makeChattersRequest(ADMIN, "GET", "?broadcaster_id=999&moderator_id=888&first=999&after=page%20one%2F%2B"), env, "twitch", "chatters", "site-default");
   assert.equal(chatters.status, 200);
   const chattersPayload = await chatters.json();
   assert.deepEqual(chattersPayload.data, {
@@ -111,22 +111,22 @@ test("chat settings routes enforce site admin, owned broadcaster, scopes, origin
   assert.equal(chatterCalls[0].url.searchParams.get("after"), "page one/+");
   assert.equal(chatterCalls[0].init.headers.Authorization, `Bearer ${ACCESS}`);
   assert.doesNotMatch(JSON.stringify(chattersPayload), /broadcaster_id|moderator_id|chat-user-token|chat-route-secret/u);
-  assert.equal((await socialProviderRoute(makeChattersRequest(ADMIN, "GET", "?after=one&after=two"), env, "twitch", "chatters")).status, 400);
-  assert.equal((await socialProviderRoute(makeChattersRequest(ADMIN, "POST"), env, "twitch", "chatters")).status, 405);
+  assert.equal((await socialProviderRoute(makeChattersRequest(ADMIN, "GET", "?after=one&after=two"), env, "twitch", "chatters", "site-default")).status, 400);
+  assert.equal((await socialProviderRoute(makeChattersRequest(ADMIN, "POST"), env, "twitch", "chatters", "site-default")).status, 405);
   assert.equal(chatterCalls.length, 1, "invalid and write requests never reach Helix");
 
   scopes = []; insertConnection();
-  assert.equal((await socialProviderRoute(makeChatMessageRequest(VIEWER, { message: "hello" }), env, "twitch", "chat-message")).status, 403);
-  assert.equal((await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "hello" }), env, "twitch", "chat-message")).status, 403);
+  assert.equal((await socialProviderRoute(makeChatMessageRequest(VIEWER, { message: "hello" }), env, "twitch", "chat-message", "site-default")).status, 403);
+  assert.equal((await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "hello" }), env, "twitch", "chat-message", "site-default")).status, 403);
   assert.equal(chatMessageCalls.length, 0, "chat sending requires site admin and the actually granted user:write:chat scope");
   scopes = ["user:write:chat"]; insertConnection();
-  assert.equal((await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "hello", pin: true }), env, "twitch", "chat-message")).status, 403);
+  assert.equal((await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "hello", pin: true }), env, "twitch", "chat-message", "site-default")).status, 403);
   assert.equal(chatMessageCalls.length, 0, "pinning requires the separate Twitch chat-message management scope before token use/Helix");
-  assert.equal((await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: " hello\n", broadcaster_id: "999", sender_id: "888" }, "https://evil.test"), env, "twitch", "chat-message")).status, 403);
-  assert.equal((await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "\n" }), env, "twitch", "chat-message")).status, 400);
-  assert.equal((await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "hello", pin: "true" }), env, "twitch", "chat-message")).status, 400);
+  assert.equal((await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: " hello\n", broadcaster_id: "999", sender_id: "888" }, "https://evil.test"), env, "twitch", "chat-message", "site-default")).status, 403);
+  assert.equal((await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "\n" }), env, "twitch", "chat-message", "site-default")).status, 400);
+  assert.equal((await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "hello", pin: "true" }), env, "twitch", "chat-message", "site-default")).status, 400);
   assert.equal(chatMessageCalls.length, 0, "wrong-origin and invalid writes do not reach Twitch");
-  const sent = await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "  Sziasztok!  ", broadcaster_id: "999", sender_id: "888" }), env, "twitch", "chat-message");
+  const sent = await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "  Sziasztok!  ", broadcaster_id: "999", sender_id: "888" }), env, "twitch", "chat-message", "site-default");
   assert.equal(sent.status, 200);
   assert.deepEqual((await sent.json()).data, { sent: true, messageId: "m-123", dropCode: null, pinned: false });
   assert.deepEqual(JSON.parse(chatMessageCalls[0].init.body), { broadcaster_id: "12345", sender_id: "12345", message: "Sziasztok!" });
@@ -136,7 +136,7 @@ test("chat settings routes enforce site admin, owned broadcaster, scopes, origin
   assert.deepEqual(JSON.parse(sendAudit.metadata_json), { messageLength: 10, pinRequested: false });
   assert.doesNotMatch(sendAudit.metadata_json, /Sziasztok|private content|chat-user-token/u);
   scopes = ["user:write:chat", "moderator:manage:chat_messages"]; insertConnection();
-  const pinned = await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "Kiemelt üzenet", pin: true }), env, "twitch", "chat-message");
+  const pinned = await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "Kiemelt üzenet", pin: true }), env, "twitch", "chat-message", "site-default");
   assert.equal(pinned.status, 200);
   assert.deepEqual((await pinned.json()).data, { sent: true, messageId: "m-123", dropCode: null, pinned: true });
   assert.deepEqual(JSON.parse(chatMessageCalls[1].init.body), { broadcaster_id: "12345", sender_id: "12345", message: "Kiemelt üzenet", pin: true });
@@ -145,12 +145,12 @@ test("chat settings routes enforce site admin, owned broadcaster, scopes, origin
   assert.deepEqual(JSON.parse(pinAudit.metadata_json), { messageLength: 14, pinRequested: true });
   assert.doesNotMatch(pinAudit.metadata_json, /Kiemelt üzenet|chat-user-token/u);
   chatMessageResponse = () => Response.json({ data: [{ is_sent: false, drop_reason: { code: "automod_held", message: "private Twitch detail" } }] });
-  const held = await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "possible hold" }), env, "twitch", "chat-message");
+  const held = await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "possible hold" }), env, "twitch", "chat-message", "site-default");
   const heldPayload = await held.json();
   assert.deepEqual(heldPayload.data, { sent: false, messageId: null, dropCode: "automod_held", pinned: false });
   assert.doesNotMatch(JSON.stringify(heldPayload), /private Twitch detail/u);
   chatMessageResponse = () => { throw new Error("connection lost after possible provider acceptance"); };
-  const uncertain = await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "uncertain once" }), env, "twitch", "chat-message");
+  const uncertain = await socialProviderRoute(makeChatMessageRequest(ADMIN, { message: "uncertain once" }), env, "twitch", "chat-message", "site-default");
   assert.equal(uncertain.status, 502);
   assert.equal((await uncertain.json()).error.code, "TWITCH_CHAT_MESSAGE_RESULT_UNCONFIRMED");
   assert.equal(chatMessageCalls.length, 4, "a network-ambiguous write is sent exactly once with no automatic retry");
@@ -159,16 +159,16 @@ test("chat settings routes enforce site admin, owned broadcaster, scopes, origin
     method: "POST", headers: { Cookie: "sanci9517_session=" + user + "-cookie", ...(origin ? { Origin: origin } : {}), "Content-Type": "application/json" }, body: JSON.stringify(body)
   });
   scopes = []; insertConnection();
-  assert.equal((await socialProviderRoute(makeAnnouncementRequest(VIEWER, { message: "hello" }), env, "twitch", "chat-announcement")).status, 403);
-  assert.equal((await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "hello" }), env, "twitch", "chat-announcement")).status, 403);
+  assert.equal((await socialProviderRoute(makeAnnouncementRequest(VIEWER, { message: "hello" }), env, "twitch", "chat-announcement", "site-default")).status, 403);
+  assert.equal((await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "hello" }), env, "twitch", "chat-announcement", "site-default")).status, 403);
   assert.equal(announcementCalls.length, 0, "announcements require both site-admin and the Twitch-granted announcement scope");
   scopes = ["moderator:manage:announcements"]; insertConnection();
-  assert.equal((await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "hello" }, "https://evil.test"), env, "twitch", "chat-announcement")).status, 403);
-  assert.equal((await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "", color: "purple" }), env, "twitch", "chat-announcement")).status, 400);
-  assert.equal((await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "hello", color: "red" }), env, "twitch", "chat-announcement")).status, 400);
-  assert.equal((await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "hello", moderator_id: "999" }), env, "twitch", "chat-announcement")).status, 400);
+  assert.equal((await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "hello" }, "https://evil.test"), env, "twitch", "chat-announcement", "site-default")).status, 403);
+  assert.equal((await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "", color: "purple" }), env, "twitch", "chat-announcement", "site-default")).status, 400);
+  assert.equal((await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "hello", color: "red" }), env, "twitch", "chat-announcement", "site-default")).status, 400);
+  assert.equal((await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "hello", moderator_id: "999" }), env, "twitch", "chat-announcement", "site-default")).status, 400);
   assert.equal(announcementCalls.length, 0, "wrong origin and invalid or client-targeted input never reach Twitch");
-  const announcement = await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "  indulunk!  ", color: "purple" }), env, "twitch", "chat-announcement");
+  const announcement = await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "  indulunk!  ", color: "purple" }), env, "twitch", "chat-announcement", "site-default");
   assert.equal(announcement.status, 200);
   assert.deepEqual((await announcement.json()).data, { sent: true, color: "purple" });
   assert.equal(announcementCalls.length, 1);
@@ -182,15 +182,15 @@ test("chat settings routes enforce site admin, owned broadcaster, scopes, origin
   assert.deepEqual(JSON.parse(announcementAudit.metadata_json), { messageLength: 9, color: "purple" });
   assert.doesNotMatch(announcementAudit.metadata_json, /indulunk|chat-user-token/u);
   announcementResponse = () => new Response(null, { status: 429 });
-  assert.equal((await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "rate limited" }), env, "twitch", "chat-announcement")).status, 429);
+  assert.equal((await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "rate limited" }), env, "twitch", "chat-announcement", "site-default")).status, 429);
   announcementResponse = () => { throw new Error("connection lost after possible provider acceptance"); };
-  const ambiguousAnnouncement = await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "send once" }), env, "twitch", "chat-announcement");
+  const ambiguousAnnouncement = await socialProviderRoute(makeAnnouncementRequest(ADMIN, { message: "send once" }), env, "twitch", "chat-announcement", "site-default");
   assert.equal(ambiguousAnnouncement.status, 502);
   assert.equal((await ambiguousAnnouncement.json()).error.code, "TWITCH_CHAT_ANNOUNCEMENT_RESULT_UNCONFIRMED");
   assert.equal(announcementCalls.length, 3, "uncertain announcements are never retried automatically");
 
   scopes = ["moderator:read:chat_settings"]; insertConnection();
-  const read = await socialProviderRoute(makeRequest(ADMIN, "GET", null, "https://creator.test", "?broadcaster_id=999"), env, "twitch", "chat-settings");
+  const read = await socialProviderRoute(makeRequest(ADMIN, "GET", null, "https://creator.test", "?broadcaster_id=999"), env, "twitch", "chat-settings", "site-default");
   assert.equal(read.status, 200);
   const payload = await read.json();
   assert.equal(payload.data.settings.followerMode, true);
@@ -200,20 +200,20 @@ test("chat settings routes enforce site admin, owned broadcaster, scopes, origin
   assert.equal(calls[0].init.headers.Authorization, `Bearer ${ACCESS}`);
   assert.doesNotMatch(JSON.stringify(payload), /broadcaster_id|moderator_id|chat-user-token|chat-route-secret/u);
 
-  assert.equal((await socialProviderRoute(makeRequest(ADMIN, "POST", {}), env, "twitch", "chat-settings")).status, 405);
-  assert.equal((await socialProviderRoute(makeRequest(ADMIN, "PATCH", { emoteMode: true }, "https://evil.test"), env, "twitch", "chat-settings")).status, 403);
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN, "POST", {}), env, "twitch", "chat-settings", "site-default")).status, 405);
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN, "PATCH", { emoteMode: true }, "https://evil.test"), env, "twitch", "chat-settings", "site-default")).status, 403);
   assert.equal(calls.length, 1, "wrong-origin write never calls Twitch");
-  assert.equal((await socialProviderRoute(makeRequest(ADMIN, "PATCH", { emoteMode: true }), env, "twitch", "chat-settings")).status, 403);
+  assert.equal((await socialProviderRoute(makeRequest(ADMIN, "PATCH", { emoteMode: true }), env, "twitch", "chat-settings", "site-default")).status, 403);
   assert.equal(calls.length, 1, "read-only OAuth never enables writes");
 
   scopes = ["moderator:manage:chat_settings"]; insertConnection();
-  const invalid = await socialProviderRoute(makeRequest(ADMIN, "PATCH", { slowMode: true, slowModeWaitTime: 121 }), env, "twitch", "chat-settings");
+  const invalid = await socialProviderRoute(makeRequest(ADMIN, "PATCH", { slowMode: true, slowModeWaitTime: 121 }), env, "twitch", "chat-settings", "site-default");
   assert.equal(invalid.status, 400);
   assert.equal(calls.length, 1, "invalid setting values never call Helix");
 
-  const write = await socialProviderRoute(makeRequest(ADMIN, "PATCH", { emoteMode: true, slowMode: false, privateMessageText: "must not be audited" }), env, "twitch", "chat-settings");
+  const write = await socialProviderRoute(makeRequest(ADMIN, "PATCH", { emoteMode: true, slowMode: false, privateMessageText: "must not be audited" }), env, "twitch", "chat-settings", "site-default");
   assert.equal(write.status, 400, "unrecognized fields are rejected as a whole");
-  const successfulWrite = await socialProviderRoute(makeRequest(ADMIN, "PATCH", { emoteMode: true, slowMode: false }), env, "twitch", "chat-settings");
+  const successfulWrite = await socialProviderRoute(makeRequest(ADMIN, "PATCH", { emoteMode: true, slowMode: false }), env, "twitch", "chat-settings", "site-default");
   assert.equal(successfulWrite.status, 200);
   assert.deepEqual(JSON.parse(calls.at(-1).init.body), { emote_mode: true, slow_mode: false });
   const audit = db.prepare("SELECT action,metadata_json FROM audit_log ORDER BY rowid DESC LIMIT 1").get();

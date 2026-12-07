@@ -39,5 +39,6 @@ export interface Env {
   TIKTOK_VIDEO_LIST_APPROVED?: string;
   SITE_HOST_BINDINGS?: string;
   SITE_MEMBERSHIP_ENFORCEMENT?: string;
+  SITE_TENANT_ADMIN_ENABLED?: string;
   SITE_SCOPED_SETTINGS_ENABLED?: string;
 }

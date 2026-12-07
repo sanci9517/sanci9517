@@ -1,8 +1,9 @@
 import { error, ok } from "../../core/response";
 import { requireScheduleEditorAccess } from "../../core/auth/schedule-editor-access";
 import type { Env } from "../../types/env";
-import { auditStatement } from "../../core/audit";
-import { getCanonicalSiteContext } from "../../core/site-context";
+import { tenantMutationFence } from "../../core/auth/tenant-mutation-fence";
+import { readAuthJson } from "../../core/auth/auth-route-context";
+import { DEFAULT_SITE_ID } from "../../core/site-context";
 import { scheduleArtworkKey, SCHEDULE_ARTWORK_JOIN, SCHEDULE_ARTWORK_SELECT, validScheduleArtworkId } from "../../core/schedule-artwork.ts";
 
 type ScheduleBody = { id?: unknown; title?: unknown; platform?: unknown; startsAt?: unknown; endsAt?: unknown; status?: unknown; url?: unknown; notes?: unknown };
@@ -20,6 +21,7 @@ function normalize(body: ScheduleBody) {
 
   if (!title || title.length > 160 || !platform || platform.length > 40 || !startsAt || startsAt.length > 40 || !STATUSES.has(status) || (url && url.length > 500) || notes.length > 500) return null;
 
+  if(url){try{const link=new URL(url);if(!["http:","https:"].includes(link.protocol)||link.username||link.password)return null;}catch{return null;}}
   const startMs = Date.parse(startsAt);
   const endMs = endsAt ? Date.parse(endsAt) : null;
   if (!Number.isFinite(startMs)) return null;
@@ -35,11 +37,13 @@ function normalize(body: ScheduleBody) {
 }
 function mapRow(row: ScheduleRow) { return { id: row.id, title: row.title, platform: row.platform, startsAt: row.starts_at, endsAt: row.ends_at, status: row.status, url: row.url, notes: row.notes, imageAssetId: validScheduleArtworkId(row.image_asset_id) ? row.image_asset_id.toLowerCase() : null }; }
 
-export async function adminScheduleRoute(request: Request, env: Env): Promise<Response> {
-  const { siteId } = getCanonicalSiteContext();
+export async function adminScheduleRoute(request: Request, env: Env, siteId: string): Promise<Response> {
   const access=await requireScheduleEditorAccess(request,env,siteId);
   if(access instanceof Response)return access;
   const user=access;
+  const fence=tenantMutationFence(siteId,user.id,"editor");
+  const audit=(action:string,id:string,metadata:unknown)=>env.DB.prepare("INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json) SELECT ?,?,?,?,?,? WHERE changes()=1").bind(crypto.randomUUID(),user.id,action,"schedule_item",id,JSON.stringify(metadata));
+  const committed=(results:D1Result[])=>results[0]?.meta.changes===1&&results[1]?.meta.changes===1;
   if (request.method === "GET") {
     const rows = await env.DB.prepare(`SELECT e.id,e.title,e.platform,e.starts_at,e.ends_at,e.status,e.url,e.notes,${SCHEDULE_ARTWORK_SELECT} FROM schedule_items e${SCHEDULE_ARTWORK_JOIN} WHERE e.site_id=? ORDER BY e.starts_at ASC LIMIT 500`).bind(siteId).all<ScheduleRow>();
     return ok(rows.results.map(mapRow));
@@ -49,14 +53,16 @@ export async function adminScheduleRoute(request: Request, env: Env): Promise<Re
   if(!/^application\/json(?:\s*;|\s*$)/i.test(request.headers.get("Content-Type")||""))
     return error("INVALID_CONTENT_TYPE",415);
   let body: ScheduleBody;
-  try { body = (await request.json()) as ScheduleBody; } catch { return error("INVALID_JSON", 400); }
+  try { body = (siteId===DEFAULT_SITE_ID?await request.json():await readAuthJson(request)) as ScheduleBody; } catch { return error("INVALID_JSON", 400); }
+  if(!body||typeof body!=="object"||Array.isArray(body))return error("INVALID_SCHEDULE_ITEM",400);
   if (request.method === "POST") {
     const data = normalize(body); if (!data) return error("INVALID_SCHEDULE_ITEM", 400);
     const id = crypto.randomUUID();
-    await env.DB.batch([
-      env.DB.prepare(`INSERT INTO schedule_items (id,site_id,title,platform,starts_at,ends_at,status,url,notes) VALUES (?,?,?,?,?,?,?,?,?)`).bind(id, siteId, data.title, data.platform, data.startsAt, data.endsAt, data.status, data.url, data.notes),
-      auditStatement(env, user.id, "schedule.create", "schedule_item", id, data)
+    const results=await env.DB.batch([
+      env.DB.prepare(`INSERT INTO schedule_items (id,site_id,title,platform,starts_at,ends_at,status,url,notes) SELECT ?,?,?,?,?,?,?,?,? WHERE ${fence.sql}`).bind(id, siteId, data.title, data.platform, data.startsAt, data.endsAt, data.status, data.url, data.notes,...fence.args),
+      audit("schedule.create",id,{siteId})
     ]);
+    if(!committed(results))return error("SCHEDULE_WRITE_CONFLICT",409);
     return ok({ id, ...data });
   }
   if (request.method === "PUT") {
@@ -64,21 +70,23 @@ export async function adminScheduleRoute(request: Request, env: Env): Promise<Re
     if (!id || !data) return error("INVALID_SCHEDULE_ITEM", 400);
     const result = await env.DB.prepare(`SELECT id FROM schedule_items WHERE id=? AND site_id=? LIMIT 1`).bind(id,siteId).first<{id:string}>();
     if (!result) return error("NOT_FOUND", 404, "Schedule item not found");
-    await env.DB.batch([
-      env.DB.prepare(`UPDATE schedule_items SET title=?,platform=?,starts_at=?,ends_at=?,status=?,url=?,notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=?`).bind(data.title, data.platform, data.startsAt, data.endsAt, data.status, data.url, data.notes, id, siteId),
-      auditStatement(env, user.id, "schedule.update", "schedule_item", id, data)
+    const results=await env.DB.batch([
+      env.DB.prepare(`UPDATE schedule_items SET title=?,platform=?,starts_at=?,ends_at=?,status=?,url=?,notes=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=? AND ${fence.sql}`).bind(data.title,data.platform,data.startsAt,data.endsAt,data.status,data.url,data.notes,id,siteId,...fence.args),
+      audit("schedule.update",id,{siteId})
     ]);
+    if(!committed(results))return error("SCHEDULE_WRITE_CONFLICT",409);
     return ok({ id, ...data });
   }
   if (request.method === "DELETE") {
     const id = typeof body.id === "string" ? body.id.trim() : ""; if (!id) return error("INVALID_SCHEDULE_ITEM", 400);
     const result = await env.DB.prepare("SELECT id FROM schedule_items WHERE id=? AND site_id=? LIMIT 1").bind(id, siteId).first<{id:string}>();
     if (!result) return error("NOT_FOUND", 404, "Schedule item not found");
-    await env.DB.batch([
-      env.DB.prepare("DELETE FROM site_settings WHERE key=?").bind(scheduleArtworkKey(siteId,id)),
-      env.DB.prepare("DELETE FROM schedule_items WHERE id=? AND site_id=?").bind(id,siteId),
-      auditStatement(env, user.id, "schedule.delete", "schedule_item", id, {})
+    const results=await env.DB.batch([
+      env.DB.prepare(`DELETE FROM schedule_items WHERE id=? AND site_id=? AND ${fence.sql}`).bind(id,siteId,...fence.args),
+      audit("schedule.delete",id,{siteId}),
+      env.DB.prepare("DELETE FROM site_settings WHERE key=? AND changes()=1").bind(scheduleArtworkKey(siteId,id))
     ]);
+    if(!committed(results))return error("SCHEDULE_WRITE_CONFLICT",409);
     return ok({ id, deleted: true });
   }
   return error("METHOD_NOT_ALLOWED", 405);

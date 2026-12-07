@@ -23,8 +23,8 @@ test("the integrations center is a protected admin entry with all provider actio
   assert.match(worker, /pathname === "\/api\/integrations"/);
   assert.match(worker, /twitch\|youtube\|tiktok/);
   assert.match(worker, /connect\|callback\|connection\|validation\|disconnect\|disconnect-reconcile\|insights\|broadcast\|categories\|markers\|commercial\|ads\|clips\|vod-clips\|schedule\|schedule-vacation\|polls\|predictions\|channel-points\|chat-settings\|chatters\|chat-message\|chat-announcement\|moderation-bans\|moderation-controls\|moderation-blocked-terms\|unban-requests\|channel-roles/);
-  assert.match(gate, /pathname === "\/admin\/integrations" \|\| pathname === "\/admin\/twitch"\) return "admin"/);
-  assert.match(gate, /pathname === "\/admin\/integrations" \|\| pathname === "\/admin\/twitch"\) return "admin"/);
+  assert.match(gate, /\["\/admin\/integrations","\/admin\/twitch","\/admin\/design","\/admin\/community"\]\.includes\(pathname\)\) return "admin"/);
+  assert.match(gate, /\["\/admin\/integrations","\/admin\/twitch","\/admin\/design","\/admin\/community"\]\.includes\(pathname\)\) return "admin"/);
   assert.match(gate, /pathname === "\/api\/integrations" \|\| pathname\.startsWith\("\/api\/integrations\/"\)\) return "admin"/);
   assert.match(route, /const sameOrigin = \(request: Request\): boolean => request\.headers\.get\("origin"\) === new URL\(request\.url\)\.origin/u);
   assert.equal((route.match(/if \(!sameOrigin\(request\)\) return error\("CSRF_ORIGIN_INVALID", 403\)/g) || []).length, 15,
@@ -246,7 +246,7 @@ test("admin navigation and Editor command palette open one separate integration-
   assert.match(home, /href="\/admin\/integrations"[^>]*>.*Integrációk/s);
   assert.match(editorApp, /renderPalette\(\);Promise\.all\(\[loadPages\(\),loadPaletteFavorites\(\)\]\)/);
   assert.doesNotMatch(editorApp, /loadTwitchConnection|api\('\/api\/integrations\//);
-  assert.match(editor, /app\.js\?v=20261207-editor-fix-batch-v1/);
+  assert.match(editor, /app\.js\?v=20261207-tenant-brand-v1/);
   for (const file of ["ui/shell.js", "ui/action-help.js", "ui/command-palette.js"]) {
     const source = readFileSync(new URL(`../public/editor-v2/${file}`, import.meta.url), "utf8");
     assert.match(source, /action-catalog\.js\?v=20261205-public-parity-v1/, `${file} requests the refreshed Editor action`);

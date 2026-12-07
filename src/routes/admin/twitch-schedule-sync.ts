@@ -1,5 +1,5 @@
 import { error, ok } from "../../core/response";
-import { getAuthenticatedUser, hasRole } from "../../core/auth/require-auth";
+import { requireSiteAdminAccess } from "../../core/auth/schedule-editor-access";
 import { syncTwitchSchedule } from "../../core/schedule/twitch-sync";
 import type { Env } from "../../types/env";
 import { getCanonicalSiteContext } from "../../core/site-context";
@@ -21,16 +21,18 @@ function normalize(body: Body) {
   return { connectionId, startAt, endAt };
 }
 
-export async function adminTwitchScheduleSyncRoute(request: Request, env: Env): Promise<Response> {
-  const { siteId } = getCanonicalSiteContext();
-  const user = await getAuthenticatedUser(request, env);
-  if (!user) return error("UNAUTHORIZED", 401, "Authentication required");
-  if (!hasRole(user, "editor")) return error("FORBIDDEN", 403, "Editor role required");
+export async function adminTwitchScheduleSyncRoute(request: Request, env: Env,siteId:string): Promise<Response> {
+  const user=await requireSiteAdminAccess(request,env,siteId);
+  if(user instanceof Response)return user;
+  // The legacy imported schedule source uniqueness and sync lock are not yet
+  // tenant-aware. Never silently attach another creator's imported rows.
+  if(siteId!==getCanonicalSiteContext().siteId)return error("SCHEDULE_SYNC_TENANT_NOT_READY",403);
   if (request.method !== "POST") return error("METHOD_NOT_ALLOWED", 405);
+  if(request.headers.get("Origin")!==new URL(request.url).origin||request.headers.get("Sec-Fetch-Site")==="cross-site")return error("INVALID_ORIGIN",403);
 
   let body: Body;
   try { body = await request.json() as Body; } catch { return error("INVALID_JSON", 400); }
-  const data = normalize(body);
+  const data = body&&typeof body==="object"&&!Array.isArray(body)?normalize(body):null;
   if (!data) return error("INVALID_SCHEDULE_SYNC_REQUEST", 400);
 
   try {
