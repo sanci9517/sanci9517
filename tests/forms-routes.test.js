@@ -35,6 +35,7 @@ function makeDb({ applyUploadsMigration = true } = {}) {
     CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'active');
     CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT NOT NULL,display_name TEXT NOT NULL,role TEXT NOT NULL,is_active INTEGER NOT NULL);
     CREATE TABLE sessions(id TEXT PRIMARY KEY,user_id TEXT NOT NULL,token_hash TEXT NOT NULL,expires_at TEXT NOT NULL);
+    CREATE TABLE site_memberships(site_id TEXT NOT NULL,user_id TEXT NOT NULL,role TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'active',PRIMARY KEY(site_id,user_id));
     CREATE TABLE pages(id TEXT PRIMARY KEY,site_id TEXT NOT NULL,is_published INTEGER NOT NULL DEFAULT 0,archived_at TEXT,
       published_revision_id TEXT,published_content_json TEXT);
     CREATE TABLE audit_log(id TEXT PRIMARY KEY,user_id TEXT,action TEXT NOT NULL,entity_type TEXT NOT NULL,entity_id TEXT,metadata_json TEXT NOT NULL);
@@ -42,6 +43,8 @@ function makeDb({ applyUploadsMigration = true } = {}) {
     INSERT INTO sites(id,name) VALUES ('site-default','SANCI9517');
     INSERT INTO users(id,email,display_name,role,is_active) VALUES
       ('editor','editor@example.test','Editor','editor',1),('admin','admin@example.test','Admin','admin',1);
+    INSERT INTO site_memberships(site_id,user_id,role,status) VALUES
+      ('site-default','editor','editor','active'),('site-default','admin','admin','active');
   `);
   db.exec(migration);
   if (applyUploadsMigration) {
@@ -51,6 +54,8 @@ function makeDb({ applyUploadsMigration = true } = {}) {
   const binding = {
     afterVersionRead: null,
     afterSubmissionRead: null,
+    afterSubmissionExportRead: null,
+    beforeBatch: null,
     prepare(query) {
       const statement = db.prepare(query);
       let args = [];
@@ -71,13 +76,24 @@ function makeDb({ applyUploadsMigration = true } = {}) {
           }
           return result;
         },
-        async all() { return { results: statement.all(...args) }; },
+        async all() {
+          const results = statement.all(...args);
+          if (query.includes("s.form_version AS formVersion") && binding.afterSubmissionExportRead) {
+            const race = binding.afterSubmissionExportRead;
+            binding.afterSubmissionExportRead = null;
+            race();
+          }
+          return { results };
+        },
         async run() { const result = statement.run(...args); return { meta: { changes: Number(result.changes) } }; },
         _runForTest() { const result = statement.run(...args); return { meta: { changes: Number(result.changes) } }; }
       };
       return bound;
     },
     async batch(statements) {
+      const race = binding.beforeBatch;
+      binding.beforeBatch = null;
+      if (race) race();
       const results = [];
       for (const statement of statements) {
         // D1 batches execute statements in order. The test adapter uses the
@@ -94,6 +110,14 @@ function makeDb({ applyUploadsMigration = true } = {}) {
 async function addSession(db, token, userId) {
   db.prepare("INSERT INTO sessions(id,user_id,token_hash,expires_at) VALUES(?,?,?,?)")
     .run(crypto.randomUUID(), userId, await hashSessionToken(token), "2999-01-01T00:00:00.000Z");
+}
+
+function adminJsonRequest(token, method, body, pathname = "/api/admin/forms") {
+  return new Request(`https://creator.test${pathname}`, {
+    method,
+    headers: { Cookie: `sanci9517_session=${token}`, Origin: "https://creator.test", "Content-Type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) })
+  });
 }
 
 function bindPublishedForm(db, {
@@ -755,6 +779,108 @@ test("a concurrent form edit makes save conflict without replacing the winning r
   assert.deepEqual(db.prepare("SELECT version FROM form_revisions WHERE form_id=? ORDER BY version").all(created.id).map(row => row.version), [1, 2]);
   assert.deepEqual(db.prepare("SELECT action FROM audit_log ORDER BY rowid").all().map(row => row.action), ["form.create"],
     "a stale form save does not append an audit event");
+});
+
+test("active site membership is rechecked in every admin Forms write after authorization", async t => {
+  await t.test("create inserts no form, revision, or audit after editor membership is revoked", async t => {
+    const { db, env } = makeDb();
+    t.after(() => db.close());
+    await addSession(db, editorToken, "editor");
+    env.SITE_MEMBERSHIP_ENFORCEMENT = "enabled";
+    env.DB.beforeBatch = () => db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id=? AND user_id=?")
+      .run(siteId, "editor");
+    const response = await adminFormsRoute(adminJsonRequest(editorToken, "POST", { action: "create", definition: definition() }), env, siteId);
+    assert.equal(response.status, 403);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM forms").get().n, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_revisions").get().n, 0);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n, 0);
+  });
+
+  for (const action of ["save", "publish", "archive"]) {
+    await t.test(`${action} leaves form state, revisions, and audit unchanged after role downgrade`, async t => {
+      const { db, env } = makeDb();
+      t.after(() => db.close());
+      await addSession(db, editorToken, "editor");
+      const created = await adminFormsRoute(adminJsonRequest(editorToken, "POST", { action: "create", definition: definition() }), env, siteId);
+      assert.equal(created.status, 200);
+      const createdForm = (await created.json()).data;
+      const previousAuditCount = db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n;
+      env.SITE_MEMBERSHIP_ENFORCEMENT = "enabled";
+      env.DB.beforeBatch = () => db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id=?")
+        .run(siteId, "editor");
+      const body = action === "save"
+        ? { action, formId: createdForm.id, expectedVersion: 1, definition: definition(2, "stale-save") }
+        : { action, formId: createdForm.id, expectedVersion: 1 };
+      const response = await adminFormsRoute(adminJsonRequest(editorToken, "POST", body), env, siteId);
+      assert.equal(response.status, 403);
+      assert.deepEqual({ ...db.prepare("SELECT name,status,current_version,published_version,retention_days FROM forms WHERE id=?").get(createdForm.id) }, {
+        name: "contact-v1", status: "draft", current_version: 1, published_version: null, retention_days: 30
+      });
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_revisions WHERE form_id=?").get(createdForm.id).n, 1);
+      assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log").get().n, previousAuditCount);
+    });
+  }
+
+  await t.test("submission status transition is denied after editor role downgrade", async t => {
+    const { db, env } = makeDb();
+    t.after(() => db.close());
+    await addSession(db, editorToken, "editor");
+    bindPublishedForm(db);
+    const submission = await publicFormRoute(publicRequest("POST", validSubmission(), {
+      headers: { "CF-Connecting-IP": "198.51.100.91" }
+    }), env, siteId);
+    assert.equal(submission.status, 200);
+    const submissionId = db.prepare("SELECT id FROM form_submissions").get().id;
+    env.SITE_MEMBERSHIP_ENFORCEMENT = "enabled";
+    env.DB.beforeBatch = () => db.prepare("UPDATE site_memberships SET role='viewer' WHERE site_id=? AND user_id=?")
+      .run(siteId, "editor");
+    const response = await adminFormsRoute(adminJsonRequest(editorToken, "PATCH", { formId, submissionId, status: "reviewed" }), env, siteId);
+    assert.equal(response.status, 403);
+    assert.equal(db.prepare("SELECT status FROM form_submissions WHERE id=?").get(submissionId).status, "new");
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.status'").get().n, 0);
+  });
+
+  await t.test("submission delete does not detach uploads or delete data after admin revocation", async t => {
+    const { db, env } = makeDb();
+    t.after(() => db.close());
+    await addSession(db, adminToken, "admin");
+    bindPublishedForm(db);
+    const submitted = await publicFormRoute(publicRequest("POST", validSubmission(), {
+      headers: { "CF-Connecting-IP": "198.51.100.92" }
+    }), env, siteId);
+    assert.equal(submitted.status, 200);
+    const submissionId = db.prepare("SELECT id FROM form_submissions").get().id;
+    const uploadId = "77777777-7777-4777-8777-777777777777";
+    db.prepare(`INSERT INTO form_submission_uploads(id,token_hash,site_id,form_id,form_version,page_id,field_id,object_key,
+      original_name,mime_type,size_bytes,submission_id,expires_at) VALUES(?,?,?,?,1,?,'file','form-uploads/test','file.pdf','application/pdf',12,?,?)`)
+      .run(uploadId, "a".repeat(64), siteId, formId, pageId, submissionId, "2999-01-01 00:00:00");
+    env.SITE_MEMBERSHIP_ENFORCEMENT = "enabled";
+    env.DB.beforeBatch = () => db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id=? AND user_id=?")
+      .run(siteId, "admin");
+    const response = await adminFormsRoute(adminJsonRequest(adminToken, "DELETE", { formId, submissionId }), env, siteId);
+    assert.equal(response.status, 403);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM form_submissions WHERE id=?").get(submissionId).n, 1);
+    assert.equal(db.prepare("SELECT submission_id FROM form_submission_uploads WHERE id=?").get(uploadId).submission_id, submissionId);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.delete'").get().n, 0);
+  });
+
+  await t.test("export returns no CSV when admin membership is revoked after its rows are read", async t => {
+    const { db, env } = makeDb();
+    t.after(() => db.close());
+    await addSession(db, adminToken, "admin");
+    bindPublishedForm(db);
+    const submitted = await publicFormRoute(publicRequest("POST", validSubmission(), {
+      headers: { "CF-Connecting-IP": "198.51.100.93" }
+    }), env, siteId);
+    assert.equal(submitted.status, 200);
+    env.SITE_MEMBERSHIP_ENFORCEMENT = "enabled";
+    env.DB.afterSubmissionExportRead = () => db.prepare("UPDATE site_memberships SET status='revoked' WHERE site_id=? AND user_id=?")
+      .run(siteId, "admin");
+    const response = await adminFormsRoute(adminJsonRequest(adminToken, "POST", { action: "export", formId, query: "" }), env, siteId);
+    assert.equal(response.status, 403);
+    assert.equal(await response.text().then(text => text.includes("creator@example.test")), false);
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM audit_log WHERE action='form.submission.export'").get().n, 0);
+  });
 });
 
 test("an unpublished, archived, unbound, or foreign-site form is never public", async t => {

@@ -1,6 +1,7 @@
 import { error, ok } from "../../core/response";
 import { getAuthenticatedUser, hasRole, type AuthUser } from "../../core/auth/require-auth";
 import { requireSiteGrant } from "../../core/auth/site-access";
+import { tenantMutationFence } from "../../core/auth/tenant-mutation-fence";
 import { DEFAULT_SITE_ID } from "../../core/site-context";
 import { getFormUploadSchemaState } from "../../core/forms-upload-schema";
 import { MAX_FORM_FIELDS, normalizeFormDefinition, normalizeFormSubmission, type FormDefinition } from "../../core/forms-contract";
@@ -99,13 +100,14 @@ async function readJson(request: Request, maximumBytes: number): Promise<Record<
 }
 
 function isResponse(value: unknown): value is Response { return value instanceof Response; }
-function auditAfterChange(env: Env, userId: string, action: string, entityType: string, entityId: string, metadata: unknown) {
+function auditAfterChange(env: Env, userId: string, action: string, entityType: string, entityId: string, metadata: unknown,
+  fence?: { sql: string; args: string[] }) {
   // D1 batches execute in order. `changes()` binds this record to the
   // immediately preceding conditional write, so a stale/no-op mutation never
   // leaves an audit entry that claims it succeeded.
   return env.DB.prepare(`INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json)
-    SELECT ?,?,?,?,?,? WHERE changes()=1`)
-    .bind(crypto.randomUUID(), userId, action, entityType, entityId, JSON.stringify(metadata));
+    SELECT ?,?,?,?,?,? WHERE changes()=1${fence ? ` AND ${fence.sql}` : ""}`)
+    .bind(crypto.randomUUID(), userId, action, entityType, entityId, JSON.stringify(metadata), ...(fence?.args ?? []));
 }
 function requiredString(value: unknown, maximum: number): value is string {
   return typeof value === "string" && value.trim().length > 0 && value.trim().length <= maximum;
@@ -179,7 +181,8 @@ function csvCell(value: unknown): string {
 
 const SUBMISSION_STATUSES = new Set(["new", "reviewed", "archived"]);
 
-async function exportSubmissions(env: Env, siteId: string, formId: string, query: string, status: string, userId: string): Promise<Response> {
+async function exportSubmissions(env: Env, siteId: string, formId: string, query: string, status: string, userId: string,
+  fence: { sql: string; args: string[] }): Promise<Response> {
   if (!/^[0-9a-f-]{36}$/i.test(formId)) return error("INVALID_FORM_ID", 400);
   if (query.length > 100) return error("INVALID_SEARCH", 400);
   if (status && !SUBMISSION_STATUSES.has(status)) return error("INVALID_SUBMISSION_STATUS_FILTER", 400);
@@ -263,9 +266,10 @@ async function exportSubmissions(env: Env, siteId: string, formId: string, query
   const csv = `\uFEFF${lines.join("\r\n")}\r\n`;
   const filenameBase = form.name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
     .replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "urlap";
-  await env.DB.prepare(`INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json)
-    VALUES(?,?,'form.submission.export','form',?,?)`)
-    .bind(crypto.randomUUID(), userId, formId, JSON.stringify({ rows: entries.length, filtered: Boolean(query || status), status: status || null, format: "csv" })).run();
+  const audit = await env.DB.prepare(`INSERT INTO audit_log(id,user_id,action,entity_type,entity_id,metadata_json)
+    SELECT ?,?,'form.submission.export','form',?,? WHERE ${fence.sql}`)
+    .bind(crypto.randomUUID(), userId, formId, JSON.stringify({ rows: entries.length, filtered: Boolean(query || status), status: status || null, format: "csv" }), ...fence.args).run();
+  if (Number(audit.meta?.changes ?? 0) !== 1) return error("SITE_ACCESS_DENIED", 403, "Nincs megfelelő jogosultság ezen a webhelyen.");
   return new Response(csv, { status: 200, headers: {
     "Content-Type": "text/csv; charset=utf-8",
     "Content-Disposition": `attachment; filename="${filenameBase}-${formId.slice(-8)}.csv"`,
@@ -367,6 +371,14 @@ async function countNewSubmissions(env: Env, siteId: string, formId: string): Pr
 export async function adminFormsRoute(request: Request, env: Env, siteId: string): Promise<Response> {
   const grant = await authorize(request, env, siteId);
   if (grant instanceof Response) return grant;
+  const membershipEnforced = env.SITE_MEMBERSHIP_ENFORCEMENT === "enabled";
+  const writeFence = tenantMutationFence(siteId, grant.id, "editor", membershipEnforced);
+  const adminWriteFence = tenantMutationFence(siteId, grant.id, "admin", membershipEnforced);
+  const membershipDeniedAfterRace = async (requiredRole: "editor" | "admin"): Promise<Response | null> => {
+    if (!membershipEnforced) return null;
+    const current = await requireSiteGrant(request, env, siteId, requiredRole);
+    return current instanceof Response ? current : null;
+  };
   try {
     if (request.method === "GET") {
       const url = new URL(request.url);
@@ -411,7 +423,7 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
         if (body.query !== undefined && typeof body.query !== "string") return error("INVALID_SEARCH", 400);
         const status = typeof body.status === "string" ? body.status.trim() : "";
         if (body.status !== undefined && typeof body.status !== "string") return error("INVALID_SUBMISSION_STATUS_FILTER", 400);
-        return await exportSubmissions(env, siteId, formId, query, status, admin.id);
+        return await exportSubmissions(env, siteId, formId, query, status, admin.id, adminWriteFence);
       }
       if (action === "create") {
         if (!hasOnlyKeys(body, ["action", "name", "definition"])) return error("INVALID_FORM_ACTION", 400);
@@ -423,13 +435,17 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
         const nowVersion = 1;
         const insert = await env.DB.batch([
           env.DB.prepare(`INSERT INTO forms(id,site_id,name,status,current_version,published_version,retention_days,created_by,updated_by)
-            VALUES(?,?,?,'draft',?,NULL,?,?,?)`).bind(id, siteId, name, nowVersion, definition.value.retentionDays, grant.id, grant.id),
+            SELECT ?,?,?, 'draft',?,NULL,?,?,? WHERE ${writeFence.sql}`).bind(id, siteId, name, nowVersion, definition.value.retentionDays, grant.id, grant.id, ...writeFence.args),
           env.DB.prepare(`INSERT INTO form_revisions(site_id,form_id,version,definition_json,created_by)
-            SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM forms WHERE id=? AND site_id=?)`)
-            .bind(siteId, id, nowVersion, JSON.stringify(definition.value), grant.id, id, siteId),
-          auditAfterChange(env, grant.id, "form.create", "form", id, { version: nowVersion })
+            SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM forms WHERE id=? AND site_id=?) AND ${writeFence.sql}`)
+            .bind(siteId, id, nowVersion, JSON.stringify(definition.value), grant.id, id, siteId, ...writeFence.args),
+          auditAfterChange(env, grant.id, "form.create", "form", id, { version: nowVersion }, writeFence)
         ]);
-        if (Number(insert[0]?.meta?.changes || 0) !== 1 || Number(insert[1]?.meta?.changes || 0) !== 1) return error("FORM_SAVE_FAILED", 503);
+        if (Number(insert[0]?.meta?.changes || 0) !== 1 || Number(insert[1]?.meta?.changes || 0) !== 1) {
+          const denied = await membershipDeniedAfterRace("editor");
+          if (denied) return denied;
+          return error("FORM_SAVE_FAILED", 503);
+        }
         return ok({ id, name, status: "draft", currentVersion: nowVersion, publishedVersion: null });
       }
       if (action === "save") {
@@ -449,14 +465,19 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
         const name = requiredString(body.name, 100) ? body.name.trim() : definition.value.name;
         const saved = await env.DB.batch([
           env.DB.prepare(`INSERT INTO form_revisions(site_id,form_id,version,definition_json,created_by)
-            SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM forms WHERE id=? AND site_id=? AND current_version=? AND status<>'archived')`)
-            .bind(siteId, formId, version, JSON.stringify(definition.value), grant.id, formId, siteId, expectedVersion),
+            SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM forms WHERE id=? AND site_id=? AND current_version=? AND status<>'archived')
+              AND ${writeFence.sql}`)
+            .bind(siteId, formId, version, JSON.stringify(definition.value), grant.id, formId, siteId, expectedVersion, ...writeFence.args),
           env.DB.prepare(`UPDATE forms SET name=?,current_version=?,retention_days=?,updated_by=?,updated_at=CURRENT_TIMESTAMP
-            WHERE id=? AND site_id=? AND current_version=? AND EXISTS(SELECT 1 FROM form_revisions WHERE site_id=? AND form_id=? AND version=?)`)
-            .bind(name, version, definition.value.retentionDays, grant.id, formId, siteId, expectedVersion, siteId, formId, version),
-          auditAfterChange(env, grant.id, "form.save", "form", formId, { version })
+            WHERE id=? AND site_id=? AND current_version=? AND EXISTS(SELECT 1 FROM form_revisions WHERE site_id=? AND form_id=? AND version=?) AND ${writeFence.sql}`)
+            .bind(name, version, definition.value.retentionDays, grant.id, formId, siteId, expectedVersion, siteId, formId, version, ...writeFence.args),
+          auditAfterChange(env, grant.id, "form.save", "form", formId, { version }, writeFence)
         ]);
-        if (Number(saved[0]?.meta?.changes || 0) !== 1 || Number(saved[1]?.meta?.changes || 0) !== 1) return error("FORM_REVISION_CONFLICT", 409);
+        if (Number(saved[0]?.meta?.changes || 0) !== 1 || Number(saved[1]?.meta?.changes || 0) !== 1) {
+          const denied = await membershipDeniedAfterRace("editor");
+          if (denied) return denied;
+          return error("FORM_REVISION_CONFLICT", 409);
+        }
         return ok({ id: formId, name, status: current.status, currentVersion: version });
       }
       if (action === "publish" || action === "archive") {
@@ -483,19 +504,27 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
             env.DB.prepare(`UPDATE forms SET status='published',published_version=current_version,updated_by=?,updated_at=CURRENT_TIMESTAMP
               WHERE id=? AND site_id=? AND status<>'archived'
                 AND current_version=?
-                AND EXISTS(SELECT 1 FROM form_revisions WHERE site_id=? AND form_id=? AND version=?)`)
-              .bind(grant.id, formId, siteId, expectedVersion, siteId, formId, expectedVersion),
-            auditAfterChange(env, grant.id, "form.publish", "form", formId, { version: current.version })
+                AND EXISTS(SELECT 1 FROM form_revisions WHERE site_id=? AND form_id=? AND version=?) AND ${writeFence.sql}`)
+              .bind(grant.id, formId, siteId, expectedVersion, siteId, formId, expectedVersion, ...writeFence.args),
+            auditAfterChange(env, grant.id, "form.publish", "form", formId, { version: current.version }, writeFence)
           ]);
-          if (Number(changed[0]?.meta?.changes || 0) !== 1) return error("FORM_REVISION_CONFLICT", 409);
+          if (Number(changed[0]?.meta?.changes || 0) !== 1) {
+            const denied = await membershipDeniedAfterRace("editor");
+            if (denied) return denied;
+            return error("FORM_REVISION_CONFLICT", 409);
+          }
           return ok({ id: formId, status: "published", publishedVersion: current.version });
         }
         const changed = await env.DB.batch([
-          env.DB.prepare("UPDATE forms SET status='archived',updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=? AND current_version=? AND status<>'archived'")
-            .bind(grant.id, formId, siteId, expectedVersion),
-          auditAfterChange(env, grant.id, "form.archive", "form", formId, {})
+          env.DB.prepare(`UPDATE forms SET status='archived',updated_by=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND site_id=? AND current_version=? AND status<>'archived' AND ${writeFence.sql}`)
+            .bind(grant.id, formId, siteId, expectedVersion, ...writeFence.args),
+          auditAfterChange(env, grant.id, "form.archive", "form", formId, {}, writeFence)
         ]);
-        if (Number(changed[0]?.meta?.changes || 0) !== 1) return error("FORM_REVISION_CONFLICT", 409);
+        if (Number(changed[0]?.meta?.changes || 0) !== 1) {
+          const denied = await membershipDeniedAfterRace("editor");
+          if (denied) return denied;
+          return error("FORM_REVISION_CONFLICT", 409);
+        }
         return ok({ id: formId, status: "archived" });
       }
       return error("INVALID_FORM_ACTION", 400);
@@ -515,16 +544,23 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
         const hasUploadTable = (await getFormUploadSchemaState(env)).tableExists;
         const deleteStatements = hasUploadTable ? [
           env.DB.prepare(`UPDATE form_submission_uploads SET submission_id=NULL,expires_at=CURRENT_TIMESTAMP
-            WHERE submission_id=? AND form_id=? AND site_id=?`).bind(submissionId, formId, siteId),
-          env.DB.prepare("DELETE FROM form_submissions WHERE id=? AND form_id=? AND site_id=?").bind(submissionId, formId, siteId),
-          auditAfterChange(env, admin.id, "form.submission.delete", "form_submission", submissionId, { formId })
+            WHERE submission_id=? AND form_id=? AND site_id=? AND EXISTS(SELECT 1 FROM form_submissions s WHERE s.id=? AND s.form_id=? AND s.site_id=? AND ${adminWriteFence.sql})`)
+            .bind(submissionId, formId, siteId, submissionId, formId, siteId, ...adminWriteFence.args),
+          env.DB.prepare(`DELETE FROM form_submissions WHERE id=? AND form_id=? AND site_id=? AND ${adminWriteFence.sql}`)
+            .bind(submissionId, formId, siteId, ...adminWriteFence.args),
+          auditAfterChange(env, admin.id, "form.submission.delete", "form_submission", submissionId, { formId }, adminWriteFence)
         ] : [
-          env.DB.prepare("DELETE FROM form_submissions WHERE id=? AND form_id=? AND site_id=?").bind(submissionId, formId, siteId),
-          auditAfterChange(env, admin.id, "form.submission.delete", "form_submission", submissionId, { formId })
+          env.DB.prepare(`DELETE FROM form_submissions WHERE id=? AND form_id=? AND site_id=? AND ${adminWriteFence.sql}`)
+            .bind(submissionId, formId, siteId, ...adminWriteFence.args),
+          auditAfterChange(env, admin.id, "form.submission.delete", "form_submission", submissionId, { formId }, adminWriteFence)
         ];
         const removed = await env.DB.batch(deleteStatements);
         const deleteIndex = hasUploadTable ? 1 : 0;
-        if (Number(removed[deleteIndex]?.meta?.changes || 0) !== 1) return error("FORM_SUBMISSION_NOT_FOUND", 404);
+        if (Number(removed[deleteIndex]?.meta?.changes || 0) !== 1) {
+          const denied = await membershipDeniedAfterRace("admin");
+          if (denied) return denied;
+          return error("FORM_SUBMISSION_NOT_FOUND", 404);
+        }
         return ok({ id: submissionId, deleted: true });
       }
       if (!(["new", "reviewed", "archived"] as unknown[]).includes(body.status)) return error("INVALID_FORM_SUBMISSION_STATUS", 400);
@@ -532,11 +568,15 @@ export async function adminFormsRoute(request: Request, env: Env, siteId: string
         env.DB.prepare(`UPDATE form_submissions SET status=?,
           reviewed_by=CASE WHEN ?='reviewed' THEN ? ELSE NULL END,
           reviewed_at=CASE WHEN ?='reviewed' THEN CURRENT_TIMESTAMP ELSE NULL END
-          WHERE id=? AND form_id=? AND site_id=? AND status=?`)
-          .bind(body.status, body.status, grant.id, body.status, submissionId, formId, siteId, existing.status),
-        auditAfterChange(env, grant.id, "form.submission.status", "form_submission", submissionId, { formId, status: body.status })
+          WHERE id=? AND form_id=? AND site_id=? AND status=? AND ${writeFence.sql}`)
+          .bind(body.status, body.status, grant.id, body.status, submissionId, formId, siteId, existing.status, ...writeFence.args),
+        auditAfterChange(env, grant.id, "form.submission.status", "form_submission", submissionId, { formId, status: body.status }, writeFence)
       ]);
-      if (Number(changed[0]?.meta?.changes || 0) !== 1) return error("FORM_SUBMISSION_CONFLICT", 409);
+      if (Number(changed[0]?.meta?.changes || 0) !== 1) {
+        const denied = await membershipDeniedAfterRace("editor");
+        if (denied) return denied;
+        return error("FORM_SUBMISSION_CONFLICT", 409);
+      }
       return ok({ id: submissionId, status: body.status });
     }
 
