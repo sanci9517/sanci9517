@@ -45,7 +45,7 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
   const manual = JSON.parse(read("../scripts/d1/manual-migrations.json"));
   const latestManualMigration = manual.at(-1)?.name.match(/^(\d{4})_/)?.[1];
   assert.ok(latestManualMigration, "the exact-hash manual migration ledger has a latest numbered migration");
-  assert.equal(latestManualMigration, "0065");
+  assert.equal(latestManualMigration, "0066");
   assert.equal(config.vars.TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY,"enabled");
   const recoverName = "0061_twitch_managed_registration_paired_recovery.sql";
   const recoverPath = "scripts/pending/" + recoverName;
@@ -55,7 +55,9 @@ test("manual schema migrations stay out of the auto-applied folder and secrets d
   const activityPath = "scripts/pending/"+activityName;
   assert.deepEqual(manual.find(e=>e.name===activityName), {name:activityName,path:activityPath,sha256:createHash("sha256").update(read("../"+activityPath)).digest("hex")});
   const loyaltyName="0065_twitch_managed_chatbot_loyalty.sql",loyaltyPath="scripts/pending/"+loyaltyName;
-  assert.deepEqual(manual.at(-1),{name:loyaltyName,path:loyaltyPath,sha256:createHash("sha256").update(read("../"+loyaltyPath)).digest("hex")});
+  assert.deepEqual(manual.find(e=>e.name===loyaltyName),{name:loyaltyName,path:loyaltyPath,sha256:createHash("sha256").update(read("../"+loyaltyPath)).digest("hex")});
+  const templatesName="0066_editor_site_template_library.sql",templatesPath="scripts/pending/"+templatesName;
+  assert.deepEqual(manual.at(-1),{name:templatesName,path:templatesPath,sha256:createHash("sha256").update(read("../"+templatesPath)).digest("hex")});
   assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(loyaltyName),false);
   assert.equal(readdirSync(new URL("../migrations/", import.meta.url)).includes(activityName), false);
   assert.equal(JSON.parse(read("../scripts/d1/review-only-candidates.json")).some(entry=>entry.name===recoverName), false);
