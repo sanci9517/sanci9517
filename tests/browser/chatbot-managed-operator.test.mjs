@@ -5,15 +5,15 @@ import { chromium } from "playwright";
 const base=new URL("../../public/",import.meta.url);
 test("operator setup hidden for ordinary tenant, explicit confirmation before operator OAuth",async t=>{
   const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH||undefined,args:["--no-sandbox"]});t.after(()=>browser.close());
-  const page=await browser.newPage({viewport:{width:390,height:900}});let allowed=false,state="missing",posts=[];
+  const page=await browser.newPage({viewport:{width:390,height:900}});let allowed=false,state="missing",posts=[],quarantineProof=null;
   await page.addInitScript(()=>{Object.defineProperty(navigator,"clipboard",{value:{writeText:async(value)=>{window.__copiedRedirect=value;}}});});
   await page.route("https://creator.test/**",async route=>{
     const path=new URL(route.request().url()).pathname;
     if(path==="/api/admin/managed-bot-operator/connect"){
       if(!allowed)return route.fulfill({status:404});
-      if(route.request().method()==="POST"){posts.push(route.request().postDataJSON());return route.fulfill({status:409,json:{code:"attempt_pending"}});}
+      if(route.request().method()==="POST"){const data=route.request().postDataJSON();posts.push(data);if(data.mode==="quarantine_refresh"){state="uncertain";quarantineProof=null;return route.fulfill({status:200,json:{code:"quarantined"}});}return route.fulfill({status:409,json:{code:"attempt_pending"}});}
       if(state==="setup_staged"||state==="malformed_staged")return route.fulfill({status:200,json:{state:"setup_staged",oauthEnabled:false,botUserId:"1234567",redirectUri:(state==="setup_staged"?"https://creator.test":"https://evil.test")+"/api/integrations/twitch/managed-bot/operator/callback"}});
-      return route.fulfill({status:200,json:{configured:state!=="missing",state,maintenanceEnabled:true}});
+      return route.fulfill({status:200,json:{configured:state!=="missing",state,maintenanceEnabled:true,...(quarantineProof?{refreshQuarantineProof:quarantineProof}:{})}});
     }
     const file=path==="/admin/chatbot"?"admin-chatbot.html":path.slice(1);
     if(!/^admin-(?:chatbot(?:-[\w-]+)?|managed-bot-operator|integrations|stream-workspace)\.(?:html|css|js)$/.test(file))return route.fulfill({status:404});
@@ -51,6 +51,12 @@ test("operator setup hidden for ordinary tenant, explicit confirmation before op
     state=s;await refresh.click();await page.locator("#managed-operator-connect").waitFor({state:"hidden"});
     assert.equal(await page.locator("#managed-operator-confirm").isVisible(),false);
   }
+  state="refreshing";quarantineProof="a".repeat(43);await refresh.click();
+  const quarantine=page.locator("#managed-refresh-quarantine"),quarantineConfirm=page.locator("#managed-refresh-quarantine-confirm");
+  await quarantine.waitFor({state:"visible"});assert.ok(await quarantine.isDisabled());assert.equal(await page.locator("#managed-operator-connect").isVisible(),false);
+  await quarantineConfirm.check();assert.ok(await quarantine.isEnabled());await quarantine.click();await page.locator("#managed-operator-connect").waitFor({state:"visible"});
+  assert.deepEqual(posts.at(-1),{confirm:true,mode:"quarantine_refresh",proof:"a".repeat(43)});assert.equal(await quarantine.isVisible(),false);
+  assert.ok(await page.locator("#managed-operator-connect").isDisabled());assert.equal(posts.length,3);
 });
 
 test("moderation profile switch is operator-only, exact scope and confirmation gated, never automatically activates",async t=>{

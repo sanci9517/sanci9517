@@ -19,8 +19,8 @@ export type ManagedBotGrantRow = Readonly<{
 }>;
 /** A single operator-owned row. CAS must atomically match the exact revision;
  * null means absent, and no delete/reset/revision reuse is permitted.
- * Never automatically reclaim a refreshing row: a crashed POST may already
- * have rotated the provider token, making its result unknowable.
+ * Never reuse a refreshing row: a crashed POST may already have rotated
+ * the provider token. A timed-out claim can only be quarantined, not retried.
  */
 export interface ManagedBotGrantStore {
   read():Promise<ManagedBotGrantRow|null>;
@@ -34,7 +34,9 @@ export type ManagedBotMaintenanceEnv = ManagedBotRenewalEnv & {
   TWITCH_MANAGED_BOT_SCHEMA_READY?:string;
   TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE?:string;
 };
-type Tokens = {accessToken:string;refreshToken:string;verifiedAt:number;expiresAt:number;nextValidationDueAt:number;profile:ManagedBotGrantProfile};
+type Tokens = {accessToken:string;refreshToken:string;verifiedAt:number;expiresAt:number;nextValidationDueAt:number;profile:ManagedBotGrantProfile;refreshClaim?:{revision:number;startedAt:number}};
+// Bound well beyond the scheduled Worker and provider request timeouts.
+export const MANAGED_REFRESH_QUARANTINE_MS=20*60*1000;
 type Configuration = {clientId:string;clientSecret:string;botId:string;key:string};
 const CLIENT = /^[A-Za-z0-9_-]{1,128}$/u;
 const ACCESS = /^[A-Za-z0-9_.~-]{1,2048}$/u;
@@ -69,7 +71,8 @@ function tokenPairValid(access:unknown,refresh:unknown):boolean {
 function importedTokensValid(value:unknown):value is Omit<Tokens,"profile"> & {profile?:ManagedBotGrantProfile} {
   if(!value||typeof value!=="object"||Array.isArray(value))return false;
   const v=value as Tokens;
-  return (v.profile===undefined||isManagedBotGrantProfile(v.profile))&&tokenPairValid(v.accessToken,v.refreshToken)&&clock(v.verifiedAt)&&clock(v.expiresAt)&&clock(v.nextValidationDueAt)&&
+  return (v.refreshClaim===undefined||(!!v.refreshClaim&&typeof v.refreshClaim==="object"&&finiteRevision(v.refreshClaim.revision)&&clock(v.refreshClaim.startedAt)&&v.refreshClaim.startedAt>=v.verifiedAt))&&
+    (v.profile===undefined||isManagedBotGrantProfile(v.profile))&&tokenPairValid(v.accessToken,v.refreshToken)&&clock(v.verifiedAt)&&clock(v.expiresAt)&&clock(v.nextValidationDueAt)&&
     v.expiresAt>v.verifiedAt+60000&&v.nextValidationDueAt>v.verifiedAt&&v.nextValidationDueAt<=Math.min(v.verifiedAt+3600000,v.expiresAt-60000);
 }
 const keyFor=(c:Configuration,generation:number)=>JSON.stringify(["managed-twitch-bot-operator/v1",c.key,c.clientId,c.botId,generation]);
@@ -84,6 +87,8 @@ async function open(c:Configuration,row:ManagedBotGrantRow):Promise<Tokens>{
   if(!isManagedBotGrantRow(row)||row.clientId!==c.clientId||row.botUserId!==c.botId)throw Error("INVALID_MANAGED_BOT_GRANT");
   const payload:unknown=JSON.parse(await decryptTwitchToken(keyFor(c,row.generation),row.ciphertext,row.iv));
   if(!importedTokensValid(payload)||payload.verifiedAt!==row.verifiedAt||payload.expiresAt!==row.expiresAt||payload.nextValidationDueAt!==row.nextValidationDueAt)throw Error("INVALID_MANAGED_BOT_GRANT");
+  const claim=payload.refreshClaim;
+  if(claim&&(row.status==="ready"||row.revision!==(row.status==="refreshing"?claim.revision:claim.revision+1)))throw Error("INVALID_MANAGED_BOT_REFRESH_CLAIM");
   // Legacy 0055 payloads omitted the profile. Never infer an upgraded
   // profile from live scope responses or accept unknown sealed versions.
   return Object.freeze({...payload,profile:payload.profile??"chat"});
@@ -300,14 +305,36 @@ type ExactMutator=(expected:ManagedBotGrantRow,replacement:ManagedBotGrantRow)=>
 // exact frozen objects bind a single verified result to the original durable
 // claim; no generic CAS, OAuth re-consent or crashed refresh may reuse it.
 const verifiedRefreshClaims=new WeakMap<ManagedBotGrantRow,ManagedBotGrantRow>();
+const verifiedRefreshStarts=new WeakMap<ManagedBotGrantRow,ManagedBotGrantRow>();
+export function isVerifiedManagedBotRefreshStart(expected:ManagedBotGrantRow,replacement:ManagedBotGrantRow):boolean{
+  return verifiedRefreshStarts.get(replacement)===expected;
+}
+/** Legacy rows have no authenticated claim clock. Only explicit operator
+ * abandonment may quarantine one long after credential expiry; expiry is
+ * an eligibility bound, not proof of when the remote request began. */
+export async function inspectManagedBotRefreshQuarantine(env:ManagedBotRenewalEnv,row:ManagedBotGrantRow|null,now=Date.now()):Promise<"stamped"|"legacy"|null>{
+  const c=config(env);if(!c||!clock(now)||!row||row.status!=="refreshing"||row.revision>=Number.MAX_SAFE_INTEGER)return null;
+  try{const tokens=await open(c,row);
+    if(tokens.refreshClaim)return now-tokens.refreshClaim.startedAt>=MANAGED_REFRESH_QUARANTINE_MS?"stamped":null;
+    return now-row.expiresAt>=MANAGED_REFRESH_QUARANTINE_MS?"legacy":null;
+  }catch{return null;}
+}
 export function isVerifiedScheduledManagedRefresh(claim:ManagedBotGrantRow,replacement:ManagedBotGrantRow):boolean{
   return verifiedRefreshClaims.get(replacement)===claim;
 }
 async function renewFromRow(c:Configuration,row:ManagedBotGrantRow,tokens:Tokens,fetcher:typeof fetch,now:number,mutate:ExactMutator,preserveAuthorization=false):Promise<ManagedBotRenewalReport>{
   if(row.revision>Number.MAX_SAFE_INTEGER-2||(!preserveAuthorization&&row.generation>=Number.MAX_SAFE_INTEGER))return report("credential_invalid",row.generation);
-  const claim:ManagedBotGrantRow=Object.freeze({...row,revision:row.revision+1,status:"refreshing"});
+  let claim:ManagedBotGrantRow;
+  try{
+    // Scheduled claims persist their actual start time inside the encrypted
+    // grant. No separate schema or untrusted browser clock is needed.
+    const stamp=preserveAuthorization?await encryptTwitchToken(keyFor(c,row.generation),JSON.stringify({...tokens,refreshClaim:{revision:row.revision+1,startedAt:now}})):{};
+    claim=Object.freeze({...row,...stamp,revision:row.revision+1,status:"refreshing"});
+    if(preserveAuthorization)verifiedRefreshStarts.set(claim,row);
+  }catch{return report("storage_unavailable",row.generation);}
   try{if(!await mutate(row,claim))return report("storage_conflict",row.generation);}
   catch{return report("storage_uncertain",row.generation);}
+  finally{verifiedRefreshStarts.delete(claim);}
   const finalize=async(next:ManagedBotGrantRow,code:ManagedBotRenewalCode):Promise<ManagedBotRenewalReport>=>{
     // On ambiguous final CAS do not try a second CAS: it may have committed.
     try{if(!await mutate(claim,next))return report("storage_uncertain",row!.generation);}
@@ -348,7 +375,8 @@ const VALIDATION_LEAD_MS=5*60*1000;
  * per invocation, plus one refresh POST and validation GET only on trusted
  * HTTP 401 for the exact original row. GET concurrency is harmless; exact
  * CAS fences all state changes and allows at most one mutating refresh.
- * No stale lock takeover, no storage/POST retry, no tenant credential data.
+ * No stale lock takeover or provider retry; aged stamped claims can only
+ * be quarantined for explicit re-consent. No tenant credential data.
  */
 export async function maintainStoredManagedBotGrant(env:ManagedBotMaintenanceEnv,store:ManagedBotGrantMaintenanceStore,fetcher:typeof fetch=fetch,now=Date.now()):Promise<ManagedBotMaintenanceReport>{
   if(env.TWITCH_MANAGED_BOT_MAINTENANCE_READY!=="enabled"||env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled"||env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE!=="d1")return maintenanceReport("disabled");
@@ -359,7 +387,16 @@ export async function maintainStoredManagedBotGrant(env:ManagedBotMaintenanceEnv
   if(!row)return maintenanceReport("missing_grant");
   if(!isManagedBotGrantRow(row)||row.clientId!==c.clientId||row.botUserId!==c.botId||row.revision>=Number.MAX_SAFE_INTEGER)return maintenanceReport("credential_invalid");
   row=Object.freeze({...row});
-  if(row.status!=="ready")return maintenanceReport("operator_recovery_required",row.generation);
+  if(row.status!=="ready"){
+    // A stamped, abandoned claim may be quarantined after its durable age
+    // bound. Never retry its POST, revive its tokens, or mark it ready.
+    // Legacy claims require explicit operator reconciliation instead.
+    if(row.status==="refreshing"&&await inspectManagedBotRefreshQuarantine(env,row,now)==="stamped"){
+      try{if(!await store.compareAndSwapExact(row,Object.freeze({...row,revision:row.revision+1,status:"uncertain"})))return maintenanceReport("storage_conflict",row.generation);}
+      catch{return maintenanceReport("storage_uncertain",row.generation);}
+    }
+    return maintenanceReport("operator_recovery_required",row.generation);
+  }
   if(now<row.verifiedAt)return maintenanceReport("configuration_invalid",row.generation);
   if(now===row.verifiedAt||now+VALIDATION_LEAD_MS<row.nextValidationDueAt)return maintenanceReport("not_due",row.generation);
   let tokens:Tokens;

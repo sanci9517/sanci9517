@@ -1,7 +1,7 @@
 import type { Env } from "../../types/env.ts";
 import { requireSiteAdminAccess } from "../../core/auth/schedule-editor-access.ts";
 import { getCanonicalSiteContext } from "../../core/site-context.ts";
-import { beginManagedOperatorOAuth,completeManagedOperatorOAuth,operatorOAuthConfig,operatorSetupDetails,readManagedOperatorState,MANAGED_OPERATOR_CONNECT,MANAGED_OPERATOR_CALLBACK } from "../../core/twitch-managed-bot-operator-oauth.ts";
+import { beginManagedOperatorOAuth,completeManagedOperatorOAuth,operatorOAuthConfig,operatorSetupDetails,readManagedOperatorState,quarantineManagedOperatorRefresh,MANAGED_OPERATOR_CONNECT,MANAGED_OPERATOR_CALLBACK } from "../../core/twitch-managed-bot-operator-oauth.ts";
 const headers={"Cache-Control":"no-store","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow"};
 const reject=(status=404)=>new Response(null,{status,headers});
 export async function managedBotOperatorRoute(request:Request,env:Env,siteId:string):Promise<Response>{
@@ -31,7 +31,12 @@ export async function managedBotOperatorRoute(request:Request,env:Env,siteId:str
       const recovery=/^\s*\{\s*"confirm"\s*:\s*true\s*,\s*"mode"\s*:\s*"reauthorize"\s*\}\s*$/u.test(body);
       const enable=/^\s*\{\s*"confirm"\s*:\s*true\s*,\s*"mode"\s*:\s*"enable_moderation"\s*\}\s*$/u.test(body);
       const disable=/^\s*\{\s*"confirm"\s*:\s*true\s*,\s*"mode"\s*:\s*"disable_moderation"\s*\}\s*$/u.test(body);
-      if(body.length>128||(!initial&&!recovery&&!enable&&!disable))return reject(400);
+      const quarantine=/^\s*\{\s*"confirm"\s*:\s*true\s*,\s*"mode"\s*:\s*"quarantine_refresh"\s*,\s*"proof"\s*:\s*"([A-Za-z0-9_-]{43})"\s*\}\s*$/u.exec(body);
+      if(body.length>128||(!initial&&!recovery&&!enable&&!disable&&!quarantine))return reject(400);
+      if(quarantine){
+        const result=await quarantineManagedOperatorRefresh(env,actor.id,quarantine[1]);
+        return Response.json(result,{status:result.code==="quarantined"?200:result.code==="unavailable"?503:409,headers});
+      }
       const result=await beginManagedOperatorOAuth(env,actor.id,Date.now(),enable?"enable_moderation":disable?"disable_moderation":recovery?"reauthorize":"initial");
       return Response.json(result,{status:result.code==="authorization_required"?200:result.code==="unavailable"?503:409,headers});
     }

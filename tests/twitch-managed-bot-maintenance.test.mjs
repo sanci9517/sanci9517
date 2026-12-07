@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {createManagedBotOperatorGrantStore} from "../src/core/twitch-managed-bot-operator-store.ts";
-import {prepareInitialManagedBotGrant,maintainStoredManagedBotGrant,inspectStoredManagedBotGrant,verifyStoredManagedBotGrant} from "../src/core/twitch-managed-bot-renewal.ts";
+import {prepareInitialManagedBotGrant,maintainStoredManagedBotGrant,inspectStoredManagedBotGrant,verifyStoredManagedBotGrant,MANAGED_REFRESH_QUARANTINE_MS} from "../src/core/twitch-managed-bot-renewal.ts";
 const migration=readFileSync(new URL("../scripts/pending/0055_twitch_managed_bot_operator_grant.sql",import.meta.url),"utf8");
 const env={TWITCH_CLIENT_ID:"testclient",TWITCH_CLIENT_SECRET:"test_secret",TWITCH_MANAGED_BOT_USER_ID:"1234567",TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY:"test_operator_separate_encryption_key_1234",TWITCH_MANAGED_BOT_MAINTENANCE_READY:"enabled",TWITCH_MANAGED_BOT_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:"d1"};
 const now=Date.parse("2030-01-01T00:00:00Z");
@@ -105,7 +105,7 @@ test("two simultaneous 401 checks can only submit one refresh POST and never rec
   const first=maintainStoredManagedBotGrant(env,store,p.fetcher,due);
   await started;
   assert.equal((await store.read()).status,"refreshing");
-  assert.equal((await maintainStoredManagedBotGrant(env,store,p.fetcher,due+86400000)).code,"operator_recovery_required");
+  assert.equal((await maintainStoredManagedBotGrant(env,store,p.fetcher,due+MANAGED_REFRESH_QUARANTINE_MS-1)).code,"operator_recovery_required");
   release();assert.equal((await first).code,"renewed");assert.equal(p.calls.filter(c=>c.method==="POST").length,1);
 });
 test("401 racing a successful same-generation validation cannot refresh stale row",async()=>{
@@ -170,4 +170,29 @@ test("scheduled exchange with mismatched live refreshed identity or invalid refr
     const current=await store.read();assert.equal(current.generation,1);assert.equal(current.status,status);
     assert.equal((await maintainStoredManagedBotGrant(env,store,p.fetcher,due+60000)).code,"operator_recovery_required");
   }
+});
+
+
+test("aged stamped refresh is quarantined, late completion cannot reactivate it, and old token is never retried",async()=>{
+  const {store}=await setup();let release,entered;const gate=new Promise(resolve=>{release=resolve;}),started=new Promise(resolve=>{entered=resolve;});
+  const p=provider(auth=>auth==="OAuth old_access"?new Response("expired",{status:401}):Response.json(validation),async()=>{entered();await gate;return Response.json(refresh);});
+  const first=maintainStoredManagedBotGrant(env,store,p.fetcher,due);
+  await started;const claim=await store.read();assert.equal(claim.status,"refreshing");assert.equal(claim.revision,2);
+  // In-progress claim is untouched, even by concurrent maintenance.
+  assert.equal((await maintainStoredManagedBotGrant(env,store,p.fetcher,due+MANAGED_REFRESH_QUARANTINE_MS-1)).code,"operator_recovery_required");
+  assert.deepEqual({...await store.read()},{...claim});
+  assert.equal((await maintainStoredManagedBotGrant(env,store,p.fetcher,due+MANAGED_REFRESH_QUARANTINE_MS)).code,"operator_recovery_required");
+  const quarantined=await store.read();assert.equal(quarantined.status,"uncertain");assert.equal(quarantined.revision,claim.revision+1);assert.equal(quarantined.generation,claim.generation);
+  assert.equal(quarantined.ciphertext,claim.ciphertext);
+  release();assert.equal((await first).code,"storage_uncertain");
+  assert.deepEqual({...await store.read()},{...quarantined});
+  assert.equal((await maintainStoredManagedBotGrant(env,store,p.fetcher,due+86400000)).code,"operator_recovery_required");
+  assert.equal(p.calls.filter(c=>c.method==="POST").length,1);
+});
+test("legacy refreshing row is not automatically abandoned merely because the access token expired",async()=>{
+  const {store,initial}=await setup(),claim={...initial,status:"refreshing",revision:2};
+  assert.equal(await store.compareAndSwapExact(await store.read(),claim),true);
+  const p=provider();
+  assert.equal((await maintainStoredManagedBotGrant(env,store,p.fetcher,now+86400000)).code,"operator_recovery_required");
+  assert.deepEqual({...await store.read()},{...claim});assert.deepEqual(p.calls,[]);
 });

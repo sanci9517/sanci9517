@@ -24,15 +24,20 @@
   const enable=add("button","Moderációs scope-ok engedélyezése","managed-operator-enable-moderation"),disable=add("button","Visszaváltás csak chatengedélyre","managed-operator-disable-moderation");enable.type=disable.type="button";
   const actions=add("div","");actions.className="bot-actions";actions.append(enable,disable);
   profile.append(profileTitle,profileStatus,description,scopes,profileConfirmLabel,actions);panel.append(profile);
-  let busy=false,state=null,canEnable=false,canDisable=false;
+  const quarantineRow=add("label", "", "managed-refresh-quarantine-row");quarantineRow.className="bot-check";quarantineRow.hidden=true;
+  const quarantineConfirm=add("input","","managed-refresh-quarantine-confirm");quarantineConfirm.type="checkbox";
+  quarantineRow.append(quarantineConfirm,document.createTextNode("Lezárom a megszakadt megújítást. A régi tokenek nem használhatók újra; ezután a botfiók új Twitch-hitelesítése szükséges."));
+  const quarantineButton=add("button","Megszakadt megújítás lezárása","managed-refresh-quarantine");quarantineButton.type="button";quarantineButton.hidden=true;
+  status.after(quarantineRow,quarantineButton);
+  let busy=false,state=null,canEnable=false,canDisable=false,quarantineProof=null;
   const canStart=()=>["missing","uncertain","reauthorization_required"].includes(state);
-  const update=()=>{button.disabled=busy||!canStart()||!confirm.checked;refresh.disabled=busy;enable.disabled=busy||!canEnable||!profileConfirm.checked;disable.disabled=busy||!canDisable||!profileConfirm.checked;profileConfirm.disabled=busy||(!canEnable&&!canDisable);enable.hidden=!canEnable;disable.hidden=!canDisable;profileConfirmLabel.hidden=!canEnable&&!canDisable;};
+  const update=()=>{quarantineRow.hidden=quarantineButton.hidden=!quarantineProof;quarantineConfirm.disabled=busy||!quarantineProof;quarantineButton.disabled=busy||!quarantineProof||!quarantineConfirm.checked;button.disabled=busy||!canStart()||!confirm.checked;refresh.disabled=busy;enable.disabled=busy||!canEnable||!profileConfirm.checked;disable.disabled=busy||!canDisable||!profileConfirm.checked;profileConfirm.disabled=busy||(!canEnable&&!canDisable);enable.hidden=!canEnable;disable.hidden=!canDisable;profileConfirmLabel.hidden=!canEnable&&!canDisable;};
   const refresh=document.createElement("button");refresh.type="button";refresh.textContent="Jogosultság állapotának frissítése";button.parentElement.append(refresh);
   const clear=()=>{confirm.checked=false;row.hidden=!canStart();button.hidden=!canStart();button.textContent=state==="missing"?"Üzemeltetői összekapcsolás":"Botfiók újrahitelesítése";update();};
   confirm.addEventListener("change",update);profileConfirm.addEventListener("change",()=>{confirm.checked=false;update();});confirm.addEventListener("change",()=>{profileConfirm.checked=false;update();});
   const resetSetup=()=>{setup.hidden=true;botId.textContent="";redirect.value="";copyStatus.textContent="";};
   const resetProfile=()=>{canEnable=canDisable=false;profile.hidden=true;profileConfirm.checked=false;profileStatus.textContent="";};
-  const hide=()=>{panel.hidden=true;state=null;resetSetup();resetProfile();clear();};
+  const hide=()=>{panel.hidden=true;state=null;quarantineProof=null;quarantineConfirm.checked=false;resetSetup();resetProfile();clear();};
   function renderProfile(data){
     resetProfile();
     if(data.state==="setup_staged")return;
@@ -61,15 +66,29 @@
       const data=await response.json();resetSetup();
       if(data?.state==="setup_staged"){if(!stage(data)){hide();return;}}
       else if(typeof data?.configured!=="boolean"||!Object.hasOwn(messages,data.state)||typeof data.maintenanceEnabled!=="boolean"){hide();return;}
-      state=data.state;renderProfile(data);const overview=document.getElementById("bot-overview-panel");if(overview)overview.append(panel);panel.hidden=false;
+      state=data.state;quarantineProof=state==="refreshing"&&typeof data.refreshQuarantineProof==="string"&&/^[A-Za-z0-9_-]{43}$/.test(data.refreshQuarantineProof)?data.refreshQuarantineProof:null;
+      quarantineConfirm.checked=false;renderProfile(data);const overview=document.getElementById("bot-overview-panel");if(overview)overview.append(panel);panel.hidden=false;
       const outcome=new URL(location.href).searchParams.get("managed_operator");
       status.textContent=messages[state]+(state==="setup_staged"||data.maintenanceEnabled?"":" Az ütemezett karbantartás jelenleg nincs engedélyezve.")+(outcome==="failed"?" A legutóbbi hitelesítés sikertelen; ismételt próbálkozás előtt várd meg a 10 perces kísérlet lejártát.":"");
+      if(quarantineProof)status.textContent+=" A lejárt kapcsolati kísérlet biztonságosan lezárható; az eredményét nem ismételjük meg.";
       if(outcome){const url=new URL(location.href);url.searchParams.delete("managed_operator");history.replaceState(null,"",url);}
       clear();
     }catch{hide();}
     finally{busy=false;update();}
   }
   refresh.addEventListener("click",load);
+  quarantineConfirm.addEventListener("change",update);
+  quarantineButton.addEventListener("click",async()=>{
+    if(busy||!quarantineProof||!quarantineConfirm.checked)return;
+    busy=true;update();status.textContent="A megszakadt megújítás biztonságos lezárása…";
+    try{
+      const response=await fetch(endpoint,{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({confirm:true,mode:"quarantine_refresh",proof:quarantineProof})});
+      const data=await response.json();
+      if(response.ok&&data.code==="quarantined"){busy=false;await load();return;}
+      status.textContent="A lezárás állapota nem igazolt. Frissítsd a jogosultság állapotát újabb próbálkozás előtt.";
+    }catch{status.textContent="A lezárás eredménye bizonytalan. Frissítsd a jogosultság állapotát.";}
+    busy=false;quarantineProof=null;quarantineConfirm.checked=false;update();
+  });
   async function beginAuthorization(mode){
     busy=true;update();status.textContent="Biztonságos Twitch-hitelesítés előkészítése…";
     try{

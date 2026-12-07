@@ -2,7 +2,7 @@
  * No table creation, migration, tenant API or activation from runtime.
  */
 import type { Env } from "../types/env.ts";
-import { isManagedBotGrantRow,isVerifiedScheduledManagedRefresh,isVerifiedManagedBotProfileChange,isVerifiedManagedBotReadyCandidate,isVerifiedManagedBotRevisionCandidate,isVerifiedManagedBotValidationUpdate } from "./twitch-managed-bot-renewal.ts";
+import { isManagedBotGrantRow,isVerifiedScheduledManagedRefresh,isVerifiedManagedBotRefreshStart,isVerifiedManagedBotProfileChange,isVerifiedManagedBotReadyCandidate,isVerifiedManagedBotRevisionCandidate,isVerifiedManagedBotValidationUpdate } from "./twitch-managed-bot-renewal.ts";
 import type { ManagedBotGrantMaintenanceStore,ManagedBotGrantRow } from "./twitch-managed-bot-renewal.ts";
 
 const COLUMN_ALIASES="generation,revision,status,client_id AS clientId,bot_user_id AS botUserId,verified_at AS verifiedAt,expires_at AS expiresAt,next_validation_due_at AS nextValidationDueAt,ciphertext,iv";
@@ -26,7 +26,8 @@ export function createManagedBotOperatorGrantStore(db:Env["DB"]):ManagedBotGrant
       const permitted=
         (e.status==="ready"&&sameGeneration&&(
           (r.status==="ready"&&((r.verifiedAt>e.verifiedAt)||(r.verifiedAt===e.verifiedAt&&r.expiresAt===e.expiresAt&&r.nextValidationDueAt<e.nextValidationDueAt))&&r.ciphertext!==e.ciphertext&&isVerifiedManagedBotValidationUpdate(e,r))||
-          (samePayload&&(r.status==="refreshing"||r.status==="reauthorization_required"))
+          (samePayload&&(r.status==="refreshing"||r.status==="reauthorization_required"))||
+          (r.status==="refreshing"&&r.verifiedAt===e.verifiedAt&&r.expiresAt===e.expiresAt&&r.nextValidationDueAt===e.nextValidationDueAt&&r.ciphertext!==e.ciphertext&&isVerifiedManagedBotRefreshStart(e,r))
         ))||
         // A ready grant can be replaced only by the explicit independently
         // validated profile-change consent candidate, advancing its epoch.

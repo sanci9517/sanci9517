@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { createManagedBotOperatorGrantStore } from "../src/core/twitch-managed-bot-operator-store.ts";
-import { beginManagedOperatorOAuth,completeManagedOperatorOAuth,operatorOAuthConfig,readManagedOperatorState,MANAGED_OPERATOR_CALLBACK,MANAGED_OPERATOR_CONNECT } from "../src/core/twitch-managed-bot-operator-oauth.ts";
+import { beginManagedOperatorOAuth,completeManagedOperatorOAuth,operatorOAuthConfig,readManagedOperatorState,quarantineManagedOperatorRefresh,MANAGED_OPERATOR_CALLBACK,MANAGED_OPERATOR_CONNECT } from "../src/core/twitch-managed-bot-operator-oauth.ts";
 import { managedBotOperatorRoute } from "../src/routes/admin/managed-bot-operator.ts";
 import { prepareInitialManagedBotGrant,prepareReplacementManagedBotGrant,verifyStoredManagedBotGrant,inspectManagedBotGrantProfile,maintainStoredManagedBotGrant } from "../src/core/twitch-managed-bot-renewal.ts";
 import { hashTwitchOAuthState,encryptTwitchToken } from "../src/core/twitch-crypto.ts";
@@ -18,6 +18,7 @@ function setup(){
   for(const name of ["0055_twitch_managed_bot_operator_grant.sql","0056_twitch_managed_bot_operator_oauth.sql"]){
     const migration=readFileSync(new URL("../scripts/pending/"+name,import.meta.url),"utf8");sqlite.exec(migration);sqlite.exec(migration);
   }
+  sqlite.exec("CREATE TABLE audit_log (id TEXT PRIMARY KEY,user_id TEXT,action TEXT,entity_type TEXT,entity_id TEXT,metadata_json TEXT)");
   const DB={prepare(sql){const stmt=sqlite.prepare(sql);const query=args=>({first:async()=>stmt.get(...args)??null,run:async()=>({success:true,meta:{changes:Number(stmt.run(...args).changes)}})});return {...query([]),bind:(...args)=>query(args)};}};
   return {sqlite,env:{...base,DB},store:createManagedBotOperatorGrantStore(DB)};
 }
@@ -126,8 +127,8 @@ test("staged setup is operator-only, redacted, GET-only and leaves all grants un
 });
 
 const validProvider=async()=>Response.json({client_id:"testclient",user_id:"1234567",login:"sanci_bot",scopes,expires_in:7200});
-async function failedGrant(env,store,status="uncertain"){
-  const prepared=await prepareInitialManagedBotGrant(env,"old_access","old_refresh",validProvider,now);
+async function failedGrant(env,store,status="uncertain",verifiedAt=now){
+  const prepared=await prepareInitialManagedBotGrant(env,"old_access","old_refresh",validProvider,verifiedAt);
   assert.equal(prepared.code,"prepared");assert.equal(await store.compareAndSwap(null,prepared.row),true);
   if(status==="ready")return prepared.row;
   const claiming={...prepared.row,revision:2,status:"refreshing"};
@@ -351,4 +352,44 @@ test('scope upgrade callback cannot overwrite a concurrently claimed grant durin
  };
  assert.equal(await completeManagedOperatorOAuth(f.env,actor,p.get('state'),'testcode',interleave,now+1000),'failed');
  assert.deepEqual({...await f.store.read()},claim);assert.equal(provider.calls.length,2);
+});
+
+
+test("operator can explicitly quarantine the exact expired legacy claim then reauthorize, never reuse or silently upgrade scopes",async()=>{
+  const {env,store,sqlite}=setup(),claim=await failedGrant(env,store,"refreshing"),t=claim.expiresAt+20*60*1000;
+  assert.equal((await readManagedOperatorState(env,t-1)).refreshQuarantineProof,undefined);
+  const proof=(await readManagedOperatorState(env,t)).refreshQuarantineProof;assert.match(proof,/^[A-Za-z0-9_-]{43}$/);
+  assert.equal((await quarantineManagedOperatorRefresh(env,"tenant",proof,t)).code,"unavailable");
+  assert.equal((await quarantineManagedOperatorRefresh(env,actor,proof,t-1)).code,"recovery_not_allowed");
+  assert.equal((await quarantineManagedOperatorRefresh(env,actor,"a".repeat(43),t)).code,"recovery_not_allowed");
+  assert.deepEqual({...await store.read()},{...claim});
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM audit_log").get().n,0);
+  const results=await Promise.all([quarantineManagedOperatorRefresh(env,actor,proof,t),quarantineManagedOperatorRefresh(env,actor,proof,t)]);
+  assert.deepEqual(results.map(r=>r.code).sort(),["quarantined","recovery_not_allowed"]);
+  const quarantined=await store.read();assert.equal(quarantined.status,"uncertain");assert.equal(quarantined.revision,claim.revision+1);assert.equal(quarantined.generation,claim.generation);assert.equal(quarantined.ciphertext,claim.ciphertext);
+  assert.equal((await quarantineManagedOperatorRefresh(env,actor,proof,t)).code,"recovery_not_allowed");
+  assert.equal((await readManagedOperatorState(env,t)).refreshQuarantineProof,undefined);
+  const logs=sqlite.prepare("SELECT user_id,action,metadata_json FROM audit_log").all();assert.ok(logs.length>=1&&logs.length<=2);for(const log of logs){assert.equal(log.user_id,actor);assert.equal(log.action,"integration.twitch.managed_bot.refresh_quarantine_requested");assert.deepEqual(JSON.parse(log.metadata_json),{generation:claim.generation,revision:claim.revision,kind:"legacy"});}
+  const result=await beginManagedOperatorOAuth(env,actor,t,"reauthorize");assert.equal(result.code,"authorization_required");const params=new URL(result.authorizeUrl).searchParams;assert.equal(params.get("scope"),scopes.join(" "));
+  const {calls,fetcher}=provider(params);assert.equal(await completeManagedOperatorOAuth(env,actor,params.get("state"),"testcode",fetcher,t),"configured");assert.equal(calls.length,2);
+  const recovered=await store.read();assert.equal(recovered.status,"ready");assert.equal(recovered.generation,claim.generation+1);assert.notEqual(recovered.ciphertext,quarantined.ciphertext);
+});
+test("legacy refresh quarantine route denies other tenants, wrong origin, stale proof, revoked membership and unaudited writes",async()=>{
+  const {env,store,sqlite}=setup();env.SITE_MEMBERSHIP_ENFORCEMENT="enabled";
+  const claim=await failedGrant(env,store,"refreshing",Date.now()-3*3600000);const realNow=Date.now();
+  sqlite.exec("CREATE TABLE users(id TEXT,email TEXT,display_name TEXT,role TEXT,is_active INTEGER); CREATE TABLE sessions(user_id TEXT,token_hash TEXT,expires_at TEXT); CREATE TABLE sites(id TEXT,status TEXT); CREATE TABLE site_memberships(user_id TEXT,site_id TEXT,role TEXT,status TEXT); INSERT INTO sites VALUES ('site-default','active'),('site-other','active')");
+  for(const id of [actor,"tenant"]){sqlite.prepare("INSERT INTO users VALUES (?,?,?,?,1)").run(id,id+"@test.invalid",id,"admin");sqlite.prepare("INSERT INTO sessions VALUES (?,?,?)").run(id,await hashTwitchOAuthState(id+"-session"),"2099-01-01T00:00:00Z");sqlite.prepare("INSERT INTO site_memberships VALUES (?,?,?,?)").run(id,id===actor?"site-default":"site-other","admin","active");}
+  const proof=(await readManagedOperatorState(env,realNow)).refreshQuarantineProof;
+  const body=JSON.stringify({confirm:true,mode:"quarantine_refresh",proof});
+  const route=(id=actor,site="site-default",headerOrigin=origin,payload=body)=>managedBotOperatorRoute(new Request(origin+MANAGED_OPERATOR_CONNECT,{method:"POST",headers:{Cookie:"sanci9517_session="+id+"-session",Origin:headerOrigin,"Content-Type":"application/json"},body:payload}),env,site);
+  assert.equal((await route("tenant","site-other")).status,404);assert.equal((await route("tenant")).status,404);
+  assert.equal((await route(actor,"site-default","https://evil.test")).status,403);
+  assert.equal((await route(actor,"site-default",origin,JSON.stringify({confirm:false,mode:"quarantine_refresh",proof}))).status,400);
+  sqlite.prepare("UPDATE site_memberships SET status='revoked' WHERE user_id=?").run(actor);
+  assert.equal((await route()).status,404);sqlite.prepare("UPDATE site_memberships SET status='active' WHERE user_id=?").run(actor);
+  sqlite.exec("ALTER TABLE audit_log RENAME TO audit_log_unavailable");assert.equal((await route()).status,503);assert.deepEqual({...await store.read()},{...claim});
+  sqlite.exec("ALTER TABLE audit_log_unavailable RENAME TO audit_log");
+  const first=await route();assert.equal(first.status,200);assert.deepEqual(await first.json(),{code:"quarantined"});
+  assert.equal((await route()).status,409);assert.equal((await store.read()).status,"uncertain");
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM audit_log").get().n,1);
 });

@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "20261207190335-a7229d85",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-07T19:03:35.199Z",
+  "finished_at": "2026-12-07T19:10:06.594Z",
+  "wall_seconds": 391,
+  "paused_seconds": 0,
+  "measured_seconds": 391,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "INT-011: interrupted refresh quarantine implemented and 296 server + 2 browser + 116 WEB013 tests passed; release blocked pending informed approval",
+  "evidence": [
+    "docs/evidence/2026-12-07-managed-operator-interrupted-refresh.md"
+  ],
+  "checks": "NOT_RECORDED",
+  "started_revision": "2715c3915282e69e9e52beddab1b8e14515105b9",
+  "finished_revision": "2715c3915282e69e9e52beddab1b8e14515105b9",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}

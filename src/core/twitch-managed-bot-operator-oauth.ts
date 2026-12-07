@@ -5,8 +5,9 @@
 import type { Env } from "../types/env.ts";
 import { hashTwitchOAuthState,encryptTwitchToken,decryptTwitchToken } from "./twitch-crypto.ts";
 import { TWITCH_BOT_MODERATION_SCOPES } from "./twitch-chatbot-oauth.ts";
-import { prepareInitialManagedBotGrant,prepareReplacementManagedBotGrant,inspectManagedBotGrantProfile,type ManagedBotGrantRow } from "./twitch-managed-bot-renewal.ts";
+import { prepareInitialManagedBotGrant,prepareReplacementManagedBotGrant,inspectManagedBotGrantProfile,inspectManagedBotRefreshQuarantine,type ManagedBotGrantRow } from "./twitch-managed-bot-renewal.ts";
 import { managedBotGrantProfileScopes,isManagedBotGrantProfile,type ManagedBotGrantProfile } from "./twitch-managed-bot-credentials.ts";
+import { auditStatement } from "./audit.ts";
 import { createManagedBotOperatorGrantStore } from "./twitch-managed-bot-operator-store.ts";
 export const MANAGED_OPERATOR_CALLBACK="/api/integrations/twitch/managed-bot/operator/callback";
 export const MANAGED_OPERATOR_CONNECT="/api/admin/managed-bot-operator/connect";
@@ -72,14 +73,31 @@ async function matchesAttempt(env:OperatorEnv,c:Config,p:Attempt,row:ManagedBotG
   return profile!==null&&targetProfile(p.mode,profile)===p.profile;
 }
 export async function readManagedOperatorState(env:OperatorEnv,now=Date.now()):Promise<{configured:boolean;state:ManagedOperatorState;maintenanceEnabled:boolean;
- grantProfile:ManagedBotGrantProfile|null;moderationGrantReady:boolean;canEnableModeration:boolean;canDisableModeration:boolean;moderationRequiredScopes:readonly string[]}>{
+ grantProfile:ManagedBotGrantProfile|null;moderationGrantReady:boolean;canEnableModeration:boolean;canDisableModeration:boolean;moderationRequiredScopes:readonly string[];refreshQuarantineProof?:string}>{
   const c=operatorOAuthConfig(env);if(!c||!validNow(now))throw Error("MANAGED_OPERATOR_UNAVAILABLE");
   const row=await createManagedBotOperatorGrantStore(env.DB).read();
   const {profile,ready}=await inspectManagedBotGrantProfile(env,row,now);
   const state:ManagedOperatorState=!row?"missing":!matchesConfiguration(c,row)||profile===null?"configuration_mismatch":row.status!=="ready"?row.status:!ready?"validation_due":"ready";
   const canChange=!!row&&profile!==null&&matchesConfiguration(c,row)&&priorEligible(row,now);
-  return {configured:!!row,state,maintenanceEnabled:env.TWITCH_MANAGED_BOT_MAINTENANCE_READY==="enabled",grantProfile:profile,moderationGrantReady:ready&&profile==="moderation",
+  const canQuarantine=state==="refreshing"&&row&&await inspectManagedBotRefreshQuarantine(env,row,now)!==null;
+  return {configured:!!row,state,...(canQuarantine?{refreshQuarantineProof:await rowFingerprint(row)}:{}),maintenanceEnabled:env.TWITCH_MANAGED_BOT_MAINTENANCE_READY==="enabled",grantProfile:profile,moderationGrantReady:ready&&profile==="moderation",
     canEnableModeration:!row||canChange&&profile==="chat",canDisableModeration:canChange&&profile==="moderation",moderationRequiredScopes:[...TWITCH_BOT_MODERATION_SCOPES]};
+}
+/** Operator-only explicit abandonment of an exact old/expired refresh claim.
+ * Audit intent before the CAS; no request to Twitch and no credential reuse.
+ * A concurrent real completion wins or loses the exact CAS without replay. */
+export async function quarantineManagedOperatorRefresh(env:OperatorEnv,actor:string,proof:string,now=Date.now()):Promise<{code:"quarantined"|"recovery_not_allowed"|"unavailable"}>{
+  const c=operatorOAuthConfig(env);
+  if(!c||actor!==c.actor||!STATE.test(proof)||!validNow(now))return {code:"unavailable"};
+  try{
+    const store=createManagedBotOperatorGrantStore(env.DB),row=await store.read();
+    if(!row||!matchesConfiguration(c,row)||await rowFingerprint(row)!==proof)return {code:"recovery_not_allowed"};
+    const kind=await inspectManagedBotRefreshQuarantine(env,row,now);
+    if(!kind)return {code:"recovery_not_allowed"};
+    const logged=await auditStatement(env,actor,"integration.twitch.managed_bot.refresh_quarantine_requested","managed_bot_operator","platform",{generation:row.generation,revision:row.revision,kind}).run();
+    if(!logged.success||logged.meta.changes!==1)return {code:"unavailable"};
+    return {code:await store.compareAndSwapExact(row,Object.freeze({...row,revision:row.revision+1,status:"uncertain"}))?"quarantined":"recovery_not_allowed"};
+  }catch{return {code:"unavailable"};}
 }
 export type StartResult={code:"authorization_required";authorizeUrl:string}|{code:"unavailable"|"already_configured"|"attempt_pending"|"recovery_not_allowed"|"profile_change_not_allowed"};
 export async function beginManagedOperatorOAuth(env:OperatorEnv,actor:string,now=Date.now(),mode:ManagedOperatorOAuthMode="initial"):Promise<StartResult>{
