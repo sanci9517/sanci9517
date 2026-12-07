@@ -390,3 +390,15 @@ test("managed loyalty readiness is opt-in and immutable; viewer rewards still re
  draft(f.sqlite,{...emptyDraft,commands:[command()],loyalty,viewerRewards:{enabled:true}},3);
  assert.deepEqual((await readManagedCommandActivationStatus(f.env,SITE,now+5000)).issues,[{kind:"configuration",reasons:["viewer_rewards_enabled"]}]);
 });
+
+test("activation and send fences materialize the independent live proof to stay within production D1 expression limits",async t=>{
+ const f=await ready(t);const a=await activate(f);
+ const at=a.activatedAtMs+10;
+ const r=await reserveManagedCommandSend(f.env.DB,a,evt(a,777,"300",at),cmd(a),at);
+ assert.equal(r.ok,true);
+ assert.equal(await confirmManagedCommandSendCurrent(f.env.DB,a,r.reservation,at+1),true);
+ for(const sql of f.writes.filter(s=>s.includes("INSERT INTO twitch_managed_chatbot_command_activations")||s.includes("INSERT INTO twitch_managed_chatbot_command_receipts")||s.includes("SET state='sending'"))){
+  assert.match(sql,/EXISTS\(WITH live_ready AS MATERIALIZED\(SELECT r\.attempt_id FROM twitch_managed_bot_registrations r WHERE r\.site_id=\? AND r\.attempt_id=\?/);
+ }
+ assert.equal(f.writes.filter(s=>s.includes("WITH live_ready AS MATERIALIZED")).length,3);
+});

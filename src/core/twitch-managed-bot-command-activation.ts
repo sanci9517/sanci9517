@@ -91,6 +91,16 @@ const EXACT_CURRENT_PAIR=`EXISTS(SELECT 1 FROM twitch_managed_channel_generation
  WHERE g.site_id=r.site_id AND g.generation=? AND o.generation=?
  AND o.client_id=r.client_id AND o.bot_user_id=r.bot_user_id)`;
 const pairValues=(p:ManagedRegistrationEpochPair)=>[p.channelGeneration,Number(p.operatorGeneration)] as const;
+// D1 enforces SQLITE_LIMIT_EXPR_DEPTH=100. Combining all immutable fields,
+// nested grant proofs and current pair into one correlated EXISTS exceeded
+// that production limit after 0067. Keep two independent checks in the SAME
+// atomic statement, joined by the exact unique registration/site identity.
+// MATERIALIZED isolates the live query from the outer expression tree, even
+// when the fence is embedded inside timer/moderation/loyalty statements.
+// This changes query shape, not the live or compare-and-swap predicates.
+const LIVE_REGISTRATION_CHECK=`EXISTS(WITH live_ready AS MATERIALIZED(SELECT r.attempt_id FROM twitch_managed_bot_registrations r WHERE r.site_id=? AND r.attempt_id=? AND ${LIVE}) SELECT 1 FROM live_ready)`;
+const liveRegistrationValues=(r:ManagedRegistrationRecord,now:number)=>[r.siteId,r.attemptId,...live(now)] as const;
+
 const EXACT_REG=`r.site_id=? AND r.attempt_id=? AND r.subscription_id=? AND r.version=? AND r.channel_connection_id=? AND r.channel_user_id=?
  AND r.channel_generation=? AND r.operator_generation=? AND r.bot_user_id=? AND r.client_id=? AND r.callback=? AND r.created_at_ms=? AND r.expires_at_ms=? AND r.updated_at_ms=?`;
 const registrationValues=(r:ManagedRegistrationRecord)=>[r.siteId,r.attemptId,r.subscriptionId,r.version,r.channelConnectionId,r.channelUserId,r.channelGeneration,r.operatorGeneration,r.botUserId,r.clientId,r.callback,r.createdAtMs,r.expiresAtMs,r.updatedAtMs] as const;
@@ -203,7 +213,7 @@ export async function activateManagedCommands(env:ManagedCommandEnv,siteId:strin
   const at=actualNow();if(!clock(at))return status("invalid",d,previous);
   const newVersion=expectedActivationVersion+1;
   const insert=await env.DB.prepare(`INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms)
-   SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,? WHERE EXISTS(SELECT 1 FROM twitch_managed_bot_registrations r WHERE ${EXACT_REG} AND ${LIVE} AND ${EXACT_CURRENT_PAIR})
+   SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,? WHERE EXISTS(SELECT 1 FROM twitch_managed_bot_registrations r WHERE ${EXACT_REG} AND ${EXACT_CURRENT_PAIR}) AND ${LIVE_REGISTRATION_CHECK}
    AND EXISTS(SELECT 1 FROM chatbot_configs WHERE site_id=? AND draft_revision=? AND draft_json=?)
    AND ((?=0 AND NOT EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_activations WHERE site_id=?))
     OR EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_activations WHERE site_id=? AND activation_version=?))
@@ -213,7 +223,7 @@ export async function activateManagedCommands(env:ManagedCommandEnv,siteId:strin
    compiled_commands_json=excluded.compiled_commands_json,paused=0,activated_at_ms=excluded.activated_at_ms,updated_at_ms=excluded.updated_at_ms
    WHERE twitch_managed_chatbot_command_activations.activation_version=?`)
    .bind(siteId,r.attemptId,r.subscriptionId,r.version,newVersion,d.draftRevision,r.channelConnectionId,r.channelUserId,r.channelGeneration,r.operatorGeneration,r.botUserId,r.clientId,r.callback,configJson,at,at,
-    ...registrationValues(r),...live(at),...pairValues(verifiedEpoch),siteId,d.draftRevision,d.draftJson,expectedActivationVersion,siteId,siteId,expectedActivationVersion,expectedActivationVersion).run();
+    ...registrationValues(r),...pairValues(verifiedEpoch),...liveRegistrationValues(r,at),siteId,d.draftRevision,d.draftJson,expectedActivationVersion,siteId,siteId,expectedActivationVersion,expectedActivationVersion).run();
   if(insert.meta.changes!==1)return status("revision_conflict",await draftRead(env.DB,siteId),await rawRead(env.DB,siteId));
   return readManagedCommandActivationStatus(env,siteId,actualNow());
  }catch{return status("storage_unavailable");}
@@ -256,11 +266,11 @@ export type ManagedCommandSendReservation=Readonly<{siteId:string;channelUserId:
 type ReserveResult=Readonly<{ok:true;reservation:ManagedCommandSendReservation}>|Readonly<{ok:false;code:string}>;
 const reservations=new WeakMap<ManagedCommandSendReservation,ManagedCommandActivation>();
 const deny=(code:string):ReserveResult=>Object.freeze({ok:false,code});
-const exactActivation=`EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_activations a ${JOIN} WHERE a.site_id=? AND a.activation_version=? AND a.draft_revision=? AND a.paused=0
- AND a.activated_at_ms=? AND a.updated_at_ms=? AND a.compiled_commands_json=? AND ${EXACT_REG} AND ${LIVE} AND ${EXACT_CURRENT_PAIR})`;
+const exactActivation=`(EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_activations a ${JOIN} WHERE a.site_id=? AND a.activation_version=? AND a.draft_revision=? AND a.paused=0
+ AND a.activated_at_ms=? AND a.updated_at_ms=? AND a.compiled_commands_json=? AND ${EXACT_REG} AND ${EXACT_CURRENT_PAIR}) AND ${LIVE_REGISTRATION_CHECK})`;
 function exactActivationValues(a:ManagedCommandActivation,now:number){
  const proof=trusted.get(a)!;
- return [a.registration.siteId,a.activationVersion,a.draftRevision,a.activatedAtMs,a.updatedAtMs,proof.json,...registrationValues(a.registration),...live(now),...pairValues(proof.pair)] as const;
+ return [a.registration.siteId,a.activationVersion,a.draftRevision,a.activatedAtMs,a.updatedAtMs,proof.json,...registrationValues(a.registration),...pairValues(proof.pair),...liveRegistrationValues(a.registration,now)] as const;
 }
 /** Site-internal exact parent activation fence shared by independent managed
  * timer storage. Only an immutable verified snapshot from our own reader may
