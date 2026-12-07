@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "20261207120804-4b4ea84c",
+  "task": "77.44.7.F",
+  "trigger": "manual",
+  "started_at": "2026-12-07T12:08:04.063Z",
+  "abandoned_at": "2026-12-07T12:34:25.217Z",
+  "measured_seconds": null,
+  "status": "interrupted",
+  "reason": "Runtime fix was developed and verified in a detached remote-source mirror; started measurement referenced a stale local checkout and cannot represent exact deployed source or valid elapsed scope.",
+  "started_revision": "b98a908abc23b57b56afc4917f08619dea42a744",
+  "measurement": "missing end time; excluded from elapsed time and ETA"
+}
