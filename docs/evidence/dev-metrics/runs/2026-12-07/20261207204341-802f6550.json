@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "id": "20261207204341-802f6550",
+  "task": "INT-011",
+  "trigger": "manual",
+  "started_at": "2026-12-07T20:43:41.797Z",
+  "finished_at": "2026-12-07T20:57:38.878Z",
+  "wall_seconds": 837,
+  "paused_seconds": 0,
+  "measured_seconds": 837,
+  "status": "partial",
+  "kind": "mixed",
+  "summary": "INT-011 scoped tenant Twitch GET management and exact session-fenced chatbot command/timer activation implemented and released; first-site readback and corrected source smoke PASS; full tenant/provider and Editor acceptance OPEN.",
+  "evidence": [
+    "docs/evidence/2026-12-07-twitch-tenant-read-and-session-fences.md",
+    "7b6384f0f03f388b00e14a36585260341535c269",
+    "94d013728881039a49b7922e85876fa441b1ac25"
+  ],
+  "checks": "integrations 726/726,legacy chatbot 266/266,WEB013 118/118,plan 17/17,trace 396/396,Chromium CI success,source smoke success,100% rollout",
+  "started_revision": "64f3b9f81770f36b8266aba659622aed44d75c49",
+  "finished_revision": "64f3b9f81770f36b8266aba659622aed44d75c49",
+  "measurement": "start-to-finish wall time excluding explicit pauses; not Codex token/compute time",
+  "verification": "agent-reported; references are not independently checked by this script"
+}
