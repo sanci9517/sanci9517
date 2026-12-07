@@ -363,9 +363,10 @@ async function appToken(env: AppEnv): Promise<string> {
 }
 /** Server-side Helix caller only: never serialize this credential to an admin response. */
 export async function getTwitchBotAppToken(env: AppEnv): Promise<string> { return appToken(env); }
-async function subscriptionRequest(env: AppEnv, url: URL, init: RequestInit): Promise<Response> {
+async function subscriptionRequest(env: AppEnv, url: URL, init: RequestInit, beforeProviderRequest?:()=>Promise<boolean>): Promise<Response> {
   const { clientId, clientSecret } = config(env);
   const headers = { ...init.headers, "Client-Id": clientId, Authorization: `Bearer ${await appToken(env)}` };
+  if(beforeProviderRequest&&!await beforeProviderRequest())throw new Error("TWITCH_BOT_EVENTSUB_AUTHORIZATION_CHANGED");
   const response = await providerFetch(url, { ...init, headers });
   if (response.status === 401) {
     appTokens.delete(await hashTwitchOAuthState(`${clientId}:${clientSecret}`));
@@ -384,12 +385,12 @@ function normalizeSubscription(value: unknown, input: SubscriptionInput, callbac
   return { id: row.id, status: row.status, type: TWITCH_BOT_EVENTSUB_TYPE, version: TWITCH_BOT_EVENTSUB_VERSION,
     condition: { broadcaster_user_id: input.broadcasterId, user_id: input.botUserId } };
 }
-export async function createTwitchBotChatSubscription(input: SubscriptionInput & { secret: string }): Promise<TwitchBotChatSubscription> {
+export async function createTwitchBotChatSubscription(input: SubscriptionInput & { secret: string; beforeProviderRequest?:()=>Promise<boolean> }): Promise<TwitchBotChatSubscription> {
   const callback = subscriptionCallback(input);
   if (!/^[\x21-\x7e]{10,100}$/u.test(input.secret)) throw new Error("TWITCH_BOT_INVALID_SUBSCRIPTION");
   const response = await subscriptionRequest(input.env, new URL(SUBSCRIPTIONS_URL), { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ type: TWITCH_BOT_EVENTSUB_TYPE, version: TWITCH_BOT_EVENTSUB_VERSION,
-      condition: { broadcaster_user_id: input.broadcasterId, user_id: input.botUserId }, transport: { method: "webhook", callback, secret: input.secret } }) });
+      condition: { broadcaster_user_id: input.broadcasterId, user_id: input.botUserId }, transport: { method: "webhook", callback, secret: input.secret } }) },input.beforeProviderRequest);
   if (response.status === 409) throw new Error("TWITCH_BOT_SUBSCRIPTION_ALREADY_EXISTS");
   if (response.status !== 202) throw new Error("TWITCH_BOT_EVENTSUB_CREATE_FAILED");
   const body = await json(response);
@@ -400,11 +401,11 @@ export async function createTwitchBotChatSubscription(input: SubscriptionInput &
 }
 
 /** Exact provider-ID lookup verifies ownership and both identity conditions, not just broadcaster ID. */
-export async function readTwitchBotChatSubscription(input: SubscriptionInput & { subscriptionId: string }): Promise<TwitchBotChatSubscription | null> {
+export async function readTwitchBotChatSubscription(input: SubscriptionInput & { subscriptionId: string; beforeProviderRequest?:()=>Promise<boolean> }): Promise<TwitchBotChatSubscription | null> {
   const callback = subscriptionCallback(input);
   if (!SUBSCRIPTION_ID.test(input.subscriptionId)) throw new Error("TWITCH_BOT_INVALID_SUBSCRIPTION");
   const url = new URL(SUBSCRIPTIONS_URL); url.searchParams.set("subscription_id", input.subscriptionId);
-  const response = await subscriptionRequest(input.env, url, { method: "GET" });
+  const response = await subscriptionRequest(input.env, url, { method: "GET" },input.beforeProviderRequest);
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("TWITCH_BOT_EVENTSUB_READ_FAILED");
   const body = await json(response);

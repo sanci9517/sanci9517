@@ -5,8 +5,8 @@ const origin="https://creator.test",site="site-default",path=origin+MANAGED_REGI
 const gates={TWITCH_MANAGED_BOT_ENABLED:"enabled",TWITCH_MANAGED_BOT_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:"d1",TWITCH_MANAGED_BOT_REGISTRATION_READY:"enabled",TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL:origin+"/api/integrations/twitch/chatbot/webhook",TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET:"a-distinct-managed-eventsub-root-secret"};
 function setup(role="admin",unavailable=false){
  let reads=0;
- const DB={prepare(sql){reads++;if(sql.includes("FROM sessions"))return {bind(){return {first:async()=>({id:"admin",email:"admin@test.invalid",displayName:"Admin",role})}}};if(unavailable)throw new Error("storage");return {bind(){return {first:async()=>null,all:async()=>({results:[]})}}};}};
- return {env:{...gates,DB},reads:()=>reads};
+ const DB={prepare(sql){if(sql.includes("FROM site_domains d"))return {bind(_host,id){return {first:async()=>({siteId:id,siteName:"Creator"})}}};reads++;if(sql.includes("FROM sessions"))return {bind(){return {first:async()=>({id:"admin",email:"admin@test.invalid",displayName:"Admin",role})}}};if(unavailable)throw new Error("storage");return {bind(){return {first:async()=>null,all:async()=>({results:[]})}}};}};
+ return {env:{...gates,SITE_HOST_BINDINGS:JSON.stringify({"creator.test":site}),DB},reads:()=>reads};
 }
 function request(method="GET",body,extra={},url=path){
  return new Request(url,{method,headers:{Cookie:"sanci9517_session=fixture",Origin:origin,"Content-Type":"application/json",...extra},...(body===undefined?{}:{body})});
@@ -27,7 +27,7 @@ test("site-admin authentication, strict confirmation, same origin and bounded in
  assert.equal((await managedBotRegistrationRoute(new Request(path),env,site)).status,401);
  assert.equal((await managedBotRegistrationRoute(request(),setup("editor").env,site)).status,403);
  assert.equal((await managedBotRegistrationRoute(request("DELETE"),env,site)).status,405);
- for(const headers of [{Origin:"https://evil.test"},{"Sec-Fetch-Site":"cross-site"},{"Content-Type":"text/plain"}])
+ for(const headers of [{Origin:"https://evil.test"},{"Sec-Fetch-Site":"cross-site"},{"Sec-Fetch-Site":"same-site"},{"Content-Type":"text/plain"}])
  assert.equal((await managedBotRegistrationRoute(request("POST",'{"confirm":true,"action":"register"}',headers),env,site)).status,403);
  for(const body of ['{"confirm":false,"action":"recover"}','{"confirm":true,"action":"recover","subscriptionId":"forged"}','{"confirm":false,"action":"register"}','{"confirm":true,"action":"activate"}','{"confirm":true,"action":"register","botId":"123"}','{"confirm":true,"confirm":true,"action":"register"}'," ".repeat(129)+'{"confirm":true,"action":"register"}']){
  const before=reads();assert.equal((await managedBotRegistrationRoute(request("POST",body),env,site)).status,400);assert.equal(reads(),before+1);

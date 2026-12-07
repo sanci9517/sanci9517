@@ -3,7 +3,7 @@
  * Provenance tags distinguish new managed receipts from the legacy/private
  * ledger; rule-level counts refer to the selected (strongest) proposal only. */
 import type {Env} from '../types/env';
-import {getCanonicalSiteContext} from './site-context';
+import {managedTenantRuntimeAllowed} from './twitch-managed-bot-tenant-policy';
 import {managedCommandRuntimeAvailability} from './twitch-managed-bot-command-activation';
 import {decodeManagedCommandConfig} from './twitch-managed-bot-keyword-replies';
 import {CHATBOT_MODERATION_ACTIONS,type ChatbotModerationActionKind,type ChatbotModerationRuleKind} from './chatbot-moderation';
@@ -46,7 +46,7 @@ type Row={activationVersion:number|null;revision:number|null;bucket:string;ruleI
 // configured ID may cross this SQL boundary; no receipt or viewer identity.
 const ROLLUP=`WITH recent AS MATERIALIZED(
  SELECT ${MANAGED_MODERATION_RECEIPT_VERSION_SQL} AS activationVersion,revision,status,rule_id,proposed_action,match_count,received_at
- FROM chatbot_moderation_events INDEXED BY chatbot_mod_budget WHERE site_id=? AND received_at>=?
+ FROM chatbot_moderation_events INDEXED BY chatbot_mod_budget WHERE site_id=? AND received_at>=? AND EXISTS(SELECT 1 FROM sites WHERE sites.id=chatbot_moderation_events.site_id AND status='active')
  ORDER BY received_at DESC LIMIT ${MAX_ROWS}
 ), bucketed AS(
  SELECT CASE WHEN received_at>? THEN NULL ELSE activationVersion END AS activationVersion,
@@ -70,9 +70,10 @@ function add(w:Windows,state:State,r:Row,action:ChatbotModerationActionKind|null
 const quota=(used:number,limit:number,complete:boolean):Quota=>({used,limit,remaining:complete?Math.max(0,limit-used):null});
 export async function readManagedModerationDiagnostics(env:Env,siteId:string,now=Date.now()):Promise<ManagedModerationDiagnostics>{
  const runtimeGate=managedCommandRuntimeAvailability(env);
- if(siteId!==getCanonicalSiteContext().siteId||!safeInt(now,0,Number.MAX_SAFE_INTEGER-2*DAY))return failure('invalid',runtimeGate);
+ if(!managedTenantRuntimeAllowed(env,siteId)||!safeInt(now,0,Number.MAX_SAFE_INTEGER-2*DAY))return failure('invalid',runtimeGate);
  if(env.TWITCH_MANAGED_BOT_SCHEMA_READY!=='enabled')return failure('disabled',runtimeGate);
  try{
+  if(!await env.DB.prepare("SELECT id FROM sites WHERE id=? AND status='active'").bind(siteId).first<{id:string}>())return failure('invalid',runtimeGate);
   let operatorProfile:ManagedBotGrantProfile|null=null,operatorReady=false;
   if(env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE==='d1'){
    try{const p=await inspectManagedBotGrantProfile(env,await createManagedBotOperatorGrantStore(env.DB).read(),now);operatorProfile=p.profile;operatorReady=p.ready&&p.profile==='moderation';}catch{/* Unknown profile, no claims. */}
@@ -82,7 +83,7 @@ export async function readManagedModerationDiagnostics(env:Env,siteId:string,now
   }
   const row=await env.DB.prepare(`SELECT activation_version AS activationVersion,draft_revision AS draftRevision,paused,
    compiled_commands_json AS json,channel_user_id AS channel,bot_user_id AS bot
-   FROM twitch_managed_chatbot_command_activations WHERE site_id=?`).bind(siteId).first<ActivationRow>();
+   FROM twitch_managed_chatbot_command_activations WHERE site_id=? AND EXISTS(SELECT 1 FROM sites WHERE sites.id=twitch_managed_chatbot_command_activations.site_id AND status='active')`).bind(siteId).first<ActivationRow>();
   let storedActivation:Snapshot|null=null;
   if(row){
    if(!safeInt(row.activationVersion,1)||!safeInt(row.draftRevision,1)||(row.paused!==0&&row.paused!==1)||typeof row.json!=='string'||row.json.length>65536)return failure('storage_unavailable',runtimeGate);

@@ -37,7 +37,7 @@
    // UI hints do not authorize any API; role mismatch fails closed.
    const role=session.user?.role;if(role!==main.dataset.siteRole||!["viewer","editor","admin"].includes(role))throw Error("A munkaterület jogosultsága megváltozott; töltsd újra.");
    $("identity").textContent=(session.user.displayName||"Felhasználó")+" · "+({viewer:"Megtekintő",editor:"Szerkesztő",admin:"Admin"}[role]);
-   if(role==="admin"){$("settings-panel").hidden=false;try{const d=await api("/api/admin/settings");$("site-name").textContent=d.siteName;$("name").value=d.siteName;$("tagline").value=d.tagline;settingsReady=true;}catch(e){notice(e.message,true);}}
+   if(role==="admin"){$("settings-panel").hidden=false;$("chatbot-panel").hidden=main.dataset.managedChatbot!=="enabled";try{const d=await api("/api/admin/settings");$("site-name").textContent=d.siteName;$("name").value=d.siteName;$("tagline").value=d.tagline;settingsReady=true;}catch(e){notice(e.message,true);}}
    if(role==="admin"||role==="editor"){$("schedule-panel").hidden=false;try{await refresh();scheduleReady=true;}catch(e){notice(e.message,true);}}
   }catch(e){notice(e.message,true);}finally{buttons();}
  })();

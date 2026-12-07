@@ -1,5 +1,5 @@
 import type {Env} from "../../types/env";
-import {getCanonicalSiteContext} from "../../core/site-context";
+import {managedTenantRuntimeAllowed} from "../../core/twitch-managed-bot-tenant-policy";
 import {requireSiteAdminAccess} from "../../core/auth/schedule-editor-access";
 import {readManagedTimerStatus,activateManagedTimers,pauseManagedTimers} from "../../core/twitch-managed-bot-timer-store";
 export const MANAGED_TIMER_RUNTIME_ADMIN_PATH="/api/admin/chatbot/managed-timer-runtime";
@@ -28,7 +28,7 @@ async function readAction(request:Request):Promise<Action|null>{
 export async function managedBotTimerRuntimeRoute(request:Request,env:Env,siteId:string):Promise<Response>{
  try{
   const url=new URL(request.url);
-  if(siteId!==getCanonicalSiteContext().siteId||env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY!=="enabled"||
+  if(!managedTenantRuntimeAllowed(env,siteId)||env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY!=="enabled"||
     url.protocol!=="https:"||url.pathname!==MANAGED_TIMER_RUNTIME_ADMIN_PATH||url.search)return reject();
   const actor=await requireSiteAdminAccess(request,env,siteId);
   if(actor instanceof Response)return reject(actor.status);
@@ -38,9 +38,10 @@ export async function managedBotTimerRuntimeRoute(request:Request,env:Env,siteId
     !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")??""))return reject(403);
   let action:Action|null;try{action=await readAction(request);}catch{return reject(400);}
   if(!action)return reject(400);
+  const actorId=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"?actor.id:undefined,now=Date.now();
   const result=await (action.action==="activate"
-   ?activateManagedTimers(env,siteId,action.expectedDraftRevision,action.expectedCommandActivationVersion,action.expectedTimerActivationVersion)
-   :pauseManagedTimers(env,siteId,action.expectedTimerActivationVersion));
+   ?activateManagedTimers(env,siteId,action.expectedDraftRevision,action.expectedCommandActivationVersion,action.expectedTimerActivationVersion,now,actorId)
+   :pauseManagedTimers(env,siteId,action.expectedTimerActivationVersion,now,actorId));
   const success=action.action==="activate"?result.active:result.code==="paused";
   return Response.json(result,{status:success?200:["storage_unavailable","provider_unavailable"].includes(result.code)?503:409,headers});
  }catch{return reject(503);}

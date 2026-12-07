@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
+import {managedBotRegistrationRoute,MANAGED_REGISTRATION_ADMIN_PATH} from "../src/routes/admin/managed-bot-registration.ts";
+import {hashTenantSessionToken,generateTenantSessionToken} from "../src/core/auth/session.ts";
 import {encryptTwitchToken} from "../src/core/twitch-crypto.ts";
 import {createManagedBotOperatorGrantStore} from "../src/core/twitch-managed-bot-operator-store.ts";
 import {prepareInitialManagedBotGrant,prepareReplacementManagedBotGrant} from "../src/core/twitch-managed-bot-renewal.ts";
@@ -16,9 +18,9 @@ const callback="https://example.test/api/integrations/twitch/chatbot/webhook",ro
 const operator={client_id:"client",user_id:"200",login:"managedbot",scopes:["user:read:chat","user:write:chat","user:bot"],expires_in:7200};
 const tenant={client_id:"client",user_id:"100",login:"creator",scopes:["channel:bot"],expires_in:7200};
 let seedCounter=0;
-async function setup({correlation=true}={}){
+async function setup({correlation=true,clock=now}={}){
   const sqlite=new DatabaseSync(":memory:");sqlite.exec(`PRAGMA foreign_keys=ON;
-    CREATE TABLE sites(id TEXT PRIMARY KEY);INSERT INTO sites VALUES('site-a'),('site-other');
+    CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT NOT NULL DEFAULT 'active');INSERT INTO sites(id) VALUES('site-a'),('site-other');
     CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT NOT NULL UNIQUE REFERENCES sites(id),broadcaster_id TEXT NOT NULL,status TEXT NOT NULL,scopes_json TEXT NOT NULL,access_token_ciphertext TEXT NOT NULL,access_token_iv TEXT NOT NULL,refresh_token_ciphertext TEXT NOT NULL,refresh_token_iv TEXT NOT NULL,access_token_expires_at TEXT NOT NULL,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT);
     CREATE TABLE bot_connections(site_id TEXT PRIMARY KEY,status TEXT NOT NULL);
     CREATE TABLE chatbot_subscriptions(site_id TEXT PRIMARY KEY,status TEXT NOT NULL);`);
@@ -29,9 +31,9 @@ async function setup({correlation=true}={}){
   }};
   const env={DB,TWITCH_CLIENT_ID:"client",TWITCH_CLIENT_SECRET:"test_secret_"+(++seedCounter),TWITCH_TOKEN_ENCRYPTION_KEY:"tenant_encryption_key",TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY:"operator_separate_encryption_key_1234",TWITCH_MANAGED_BOT_ENABLED:"enabled",TWITCH_MANAGED_BOT_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:"d1",TWITCH_MANAGED_BOT_REGISTRATION_READY:"enabled",TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL:callback,TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET:root,TWITCH_MANAGED_BOT_USER_ID:"200"};
   const ciphertext=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,"tenant_access");
-  sqlite.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run("connection-a","site-a","100","connected",'["channel:bot"]',ciphertext.ciphertext,ciphertext.iv,"refresh-placeholder","iv-placeholder","2030-01-01T02:00:00.000Z",null,null,null);
+  sqlite.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run("connection-a","site-a","100","connected",'["channel:bot"]',ciphertext.ciphertext,ciphertext.iv,"refresh-placeholder","iv-placeholder",new Date(clock+7200000).toISOString(),null,null,null);
   sqlite.exec(migrations[0]);sqlite.exec(migrations[1]);if(correlation){sqlite.exec(migrations[2]);sqlite.exec(migrations[3]);sqlite.exec(migrations[4]);sqlite.exec(migrations[5]);sqlite.exec(migrations[6]);}
-  const initial=await prepareInitialManagedBotGrant(env,"operator_access","operator_refresh",async()=>Response.json(operator),now);
+  const initial=await prepareInitialManagedBotGrant(env,"operator_access","operator_refresh",async()=>Response.json(operator),clock);
   assert.equal(initial.code,"prepared");const r=initial.row;
   sqlite.prepare("INSERT INTO twitch_managed_bot_operator_grant VALUES(1,?,?,?,?,?,?,?,?,?,?)").run(r.generation,r.revision,r.status,r.clientId,r.botUserId,r.verifiedAt,r.expiresAt,r.nextValidationDueAt,r.ciphertext,r.iv);
   return {sqlite,env,reads,writes};
@@ -44,16 +46,16 @@ async function advanceOperator(env,at){
 }
 const subscription=(status="webhook_callback_verification_pending",overrides={})=>({id:"sub-1",status,type:"channel.chat.message",version:"1",condition:{broadcaster_user_id:"100",user_id:"200"},transport:{method:"webhook",callback},...overrides});
 const created=(status,overrides)=>Response.json({data:[subscription(status,overrides)]},{status:202});
-function stub(t,{onCreate=()=>created(),onGet=()=>Response.json({data:[subscription("enabled")]})}={}){
+function stub(t,{onCreate=()=>created(),onGet=()=>Response.json({data:[subscription("enabled")]}),onAppToken}={}){
   const calls=[];
   const old=globalThis.fetch;
   globalThis.fetch=async(url,input)=>{
     const target=new URL(url),method=input.method;assert.equal(input.redirect,"manual");assert.ok(input.signal);
     if(target.origin==="https://id.twitch.tv"&&target.pathname==="/oauth2/validate"){
-      const token=input.headers.Authorization;calls.push({kind:"validate",token});assert.equal(method,"GET");return Response.json(token.startsWith("OAuth operator_access")?operator:tenant);
+      const token=input.headers.Authorization;calls.push({kind:"validate",token});assert.equal(method,"GET");return Response.json(token.startsWith("OAuth operator_access")?operator:token==="OAuth peer_access"?{...tenant,user_id:"300"}:tenant);
     }
     if(target.origin==="https://id.twitch.tv"&&target.pathname==="/oauth2/token"){
-      calls.push({kind:"app-token"});assert.equal(method,"POST");assert.equal(new URLSearchParams(input.body).get("grant_type"),"client_credentials");return Response.json({access_token:"app_access",expires_in:7200,token_type:"bearer"});
+      calls.push({kind:"app-token"});assert.equal(method,"POST");assert.equal(new URLSearchParams(input.body).get("grant_type"),"client_credentials");onAppToken?.();return Response.json({access_token:"app_access",expires_in:7200,token_type:"bearer"});
     }
     assert.equal(target.origin,"https://api.twitch.tv");assert.equal(target.pathname,"/helix/eventsub/subscriptions");assert.equal(input.headers.Authorization,"Bearer app_access");
     if(method==="POST"){const body=JSON.parse(input.body);calls.push({kind:"create",body});return onCreate(body);}
@@ -334,4 +336,48 @@ test("0067 same-account OAuth reconnect requires explicit exact read-only recove
  assert.equal(count(calls,"create"),1);
  assert.equal((await signAndPersist(env,original,now+10000,true)).ok,true);
  assert.equal((await recoverManagedBotRegistration(env,"site-a",now+11000)).code,"operator_recovery_required");
+});
+
+test("two verified tenant hosts use their own actor/channel but the same configured platform EventSub callback",async t=>{
+ const clock=Date.now()-1000,{sqlite,env}=await setup({clock});t.after(()=>sqlite.close());
+ sqlite.exec(`ALTER TABLE sites ADD COLUMN name TEXT DEFAULT 'Creator';
+ CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
+ INSERT INTO site_domains VALUES('a.test','site-a','verified','2026-01-01'),('b.test','site-other','verified','2026-01-01');
+ CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
+ INSERT INTO users VALUES('actor-a','a@test','A','admin',1),('actor-b','b@test','B','admin',1);
+ CREATE TABLE sessions(token_hash TEXT PRIMARY KEY,user_id TEXT,expires_at TEXT);
+ CREATE TABLE site_memberships(user_id TEXT,site_id TEXT,role TEXT,status TEXT);
+ INSERT INTO site_memberships VALUES('actor-a','site-a','admin','active'),('actor-b','site-other','admin','active');`);
+ const enc=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,"peer_access");
+ sqlite.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run("connection-b","site-other","300","connected",'["channel:bot"]',enc.ciphertext,enc.iv,"refresh","iv",new Date(clock+7200000).toISOString(),null,null,null);
+ Object.assign(env,{SITE_HOST_BINDINGS:JSON.stringify({"a.test":"site-a","b.test":"site-other"}),SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled"});
+ const credentials=[];
+ for(const [actor,siteId,origin] of [["actor-a","site-a","https://a.test"],["actor-b","site-other","https://b.test"]]){
+  const cookie=generateTenantSessionToken(),url=origin+MANAGED_REGISTRATION_ADMIN_PATH;
+  sqlite.prepare("INSERT INTO sessions VALUES(?,?,?)").run(await hashTenantSessionToken(cookie,siteId,new Request(url)),actor,new Date(clock+7200000).toISOString());
+  credentials.push({cookie,url,origin,siteId});
+ }
+ const [a,b]=credentials;
+ const req=(tenant,actor=tenant,method="POST",origin=tenant.origin)=>new Request(tenant.url,{method,headers:{Cookie:"sanci9517_session="+actor.cookie,Origin:origin,"Content-Type":"application/json"},...(method==="POST"?{body:'{"confirm":true,"action":"register"}'}:{})});
+ const calls=stub(t,{onCreate:body=>{assert.equal(body.transport.callback,callback);const broadcaster=body.condition.broadcaster_user_id;return created("webhook_callback_verification_pending",{id:broadcaster==="100"?"sub-a":"sub-b",condition:body.condition});}});
+ assert.equal((await managedBotRegistrationRoute(req(b,a),env,b.siteId)).status,401);
+ assert.equal((await managedBotRegistrationRoute(req(b,b,"POST",a.origin),env,b.siteId)).status,403);
+ assert.equal((await managedBotRegistrationRoute(req(a),env,b.siteId)).status,404);
+ assert.equal(count(calls,"create"),0);
+ assert.equal((await managedBotRegistrationRoute(req(a),env,a.siteId)).status,200);
+ assert.equal((await (await managedBotRegistrationRoute(req(b,b,"GET"),env,b.siteId)).json()).code,"not_registered");
+ assert.equal((await managedBotRegistrationRoute(req(b),env,b.siteId)).status,200);
+ const createdBodies=calls.filter(c=>c.kind==="create").map(c=>c.body);
+ assert.deepEqual(createdBodies.map(body=>body.condition.broadcaster_user_id),["100","300"]);
+ assert.notEqual(createdBodies[0].transport.secret,createdBodies[1].transport.secret);
+ sqlite.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-other'");
+ assert.equal((await managedBotRegistrationRoute(req(b,b,"GET"),env,b.siteId)).status,403);
+ assert.equal((await managedBotRegistrationRoute(req(a,a,"GET"),env,a.siteId)).status,200);
+});
+test("membership loss while obtaining the app token blocks the actual EventSub POST",async t=>{
+ const {env}=await setup();let allowed=true;
+ const calls=stub(t,{onAppToken:()=>{allowed=false;}});
+ const result=await startManagedBotRegistration(env,"site-a",now,async()=>allowed);
+ assert.equal(result.phase,"uncertain");
+ assert.equal(count(calls,"app-token"),1);assert.equal(count(calls,"create"),0);
 });

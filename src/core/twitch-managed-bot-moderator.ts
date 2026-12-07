@@ -11,7 +11,8 @@ type Code="moderator_verified"|"moderator_missing"|"moderator_scope_required"|"r
 export type ManagedModeratorResult=Readonly<{code:Code;canGrant:boolean}>;
 const result=(code:Code,canGrant=false):ManagedModeratorResult=>Object.freeze({code,canGrant});
 
-export async function manageCentralBotModerator(env:Env,siteId:string,actorId:string,action:"check"|"grant"):Promise<ManagedModeratorResult>{
+export async function manageCentralBotModerator(env:Env,siteId:string,actorId:string,action:"check"|"grant",authorize?:()=>Promise<boolean>):Promise<ManagedModeratorResult>{
+  const authorized=async()=>{try{return !authorize||await authorize();}catch{return false;}};
   const prepared=await readManagedModeratorProof(env,siteId);
   if(!prepared.ok)return result(prepared.code);
   const proof=prepared.proof;
@@ -19,8 +20,9 @@ export async function manageCentralBotModerator(env:Env,siteId:string,actorId:st
   const input={clientId:proof.clientId,accessToken:proof.accessToken,broadcasterId:proof.channelId,kind:"moderators" as const};
   const read=async()=> (await readTwitchChannelRoles({...input,userIds:[proof.botId]})).items.some(row=>row.id===proof.botId);
   let already:boolean;
+  if(!await authorized())return result("connection_changed");
   try{already=await read();}catch{return result("provider_unavailable",proof.canGrant);}
-  if(!await proof.stillCurrent())return result("connection_changed");
+  if(!await proof.stillCurrent()||!await authorized())return result("connection_changed");
   if(already)return result("moderator_verified",proof.canGrant);
   if(action==="check")return result("moderator_missing",proof.canGrant);
   if(!proof.canGrant)return result("moderator_scope_required");
@@ -29,7 +31,7 @@ export async function manageCentralBotModerator(env:Env,siteId:string,actorId:st
     const audit=await auditStatement(env,actorId,"integration.twitch.managed_bot.moderator_requested","twitch_channel",siteId+":"+proof.channelId,{kind:"moderators",operation:"add",managedBot:true}).run();
     if(audit.meta.changes!==1)return result("storage_unavailable");
   }catch{return result("storage_unavailable");}
-  if(!await proof.stillCurrent())return result("connection_changed");
+  if(!await proof.stillCurrent()||!await authorized())return result("connection_changed");
   let rejected=false;
   try{await mutateTwitchChannelRole({...input,operation:"add",userId:proof.botId});}
   catch(cause){
@@ -37,10 +39,10 @@ export async function manageCentralBotModerator(env:Env,siteId:string,actorId:st
     rejected=cause instanceof Error&&["TWITCH_CHANNEL_ROLES_AUTHORIZATION_FAILED","TWITCH_CHANNEL_ROLES_FORBIDDEN","TWITCH_CHANNEL_ROLES_NOT_FOUND","TWITCH_CHANNEL_ROLES_PROVIDER_REJECTED","TWITCH_CHANNEL_ROLES_CONFLICT","TWITCH_CHANNEL_ROLES_RATE_LIMITED"].includes(cause.message);
   }
   // An HTTP success by itself is not role proof. Read the exact bot again.
-  if(!await proof.stillCurrent())return result("connection_changed");
+  if(!await proof.stillCurrent()||!await authorized())return result("connection_changed");
   try{
     const confirmed=await read();
-    if(!await proof.stillCurrent())return result("connection_changed");
+    if(!await proof.stillCurrent()||!await authorized())return result("connection_changed");
     if(confirmed)return result("moderator_verified",proof.canGrant);
   }catch{/* uncertain, never repeat the write */}
   return result(rejected?"provider_rejected":"role_result_unconfirmed",proof.canGrant);

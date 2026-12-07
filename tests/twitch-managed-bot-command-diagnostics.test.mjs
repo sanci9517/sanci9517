@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
-import {hashSessionToken} from "../src/core/auth/session.ts";
+import {hashSessionToken,hashTenantSessionToken,generateTenantSessionToken} from "../src/core/auth/session.ts";
 import {readManagedCommandDiagnostics} from "../src/core/twitch-managed-bot-command-diagnostics.ts";
 import {managedBotCommandDiagnosticsRoute,MANAGED_COMMAND_DIAGNOSTICS_ADMIN_PATH} from "../src/routes/admin/managed-bot-command-diagnostics.ts";
 const SITE="site-default",OTHER="other",NOW=Date.parse("2026-12-06T12:00:00Z"),DAY=86400000;
@@ -10,9 +10,13 @@ const CALLBACK="https://creator.test/api/integrations/twitch/chatbot/webhook";
 const MIGRATION=readFileSync(new URL("../scripts/pending/0058_twitch_managed_chatbot_commands.sql",import.meta.url),"utf8");
 async function setup(t,withSchema=true){
  const db=new DatabaseSync(":memory:");t.after(()=>db.close());
- db.exec(`PRAGMA foreign_keys=ON;CREATE TABLE sites(id TEXT PRIMARY KEY);INSERT INTO sites VALUES('site-default'),('other');
+ db.exec(`PRAGMA foreign_keys=ON;CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);INSERT INTO sites VALUES('site-default','Creator','active'),('other','Other','active');
+ CREATE TABLE site_domains(hostname TEXT,site_id TEXT,status TEXT,verified_at TEXT);
+ INSERT INTO site_domains VALUES('creator.test','site-default','verified','2026-01-01'),('other.test','other','verified','2026-01-01');
+ CREATE TABLE site_memberships(user_id TEXT,site_id TEXT,status TEXT,role TEXT);
+ INSERT INTO site_memberships VALUES('admin','site-default','active','admin'),('viewer','site-default','active','viewer'),('other-admin','other','active','admin');
  CREATE TABLE users(id TEXT PRIMARY KEY,email TEXT,display_name TEXT,role TEXT,is_active INTEGER);
- INSERT INTO users VALUES('admin','admin@test','Admin','admin',1),('viewer','viewer@test','Viewer','viewer',1);
+ INSERT INTO users VALUES('admin','admin@test','Admin','admin',1),('viewer','viewer@test','Viewer','viewer',1),('other-admin','other@test','Other Admin','admin',1);
  CREATE TABLE sessions(token_hash TEXT,user_id TEXT,expires_at TEXT);
  CREATE TABLE twitch_managed_bot_registrations(attempt_id TEXT PRIMARY KEY);
  INSERT INTO twitch_managed_bot_registrations VALUES('secret-attempt-site'),('secret-attempt-other');`);
@@ -72,10 +76,10 @@ test("24h/48h counts classify durable states, separate expired leases and accura
  assert.deepEqual(d.revisions.map(r=>[r.draftRevision,r.last24h.total,r.last48h.total]),[[2,1,3],[1,11,11]]);
  assert.equal(d.omittedRevisions,0);
  assert.doesNotMatch(JSON.stringify(d),/secret-|123456789|site-default|creator.test|other/);
- assert.equal(f.queries.length,2);
- assert.ok(f.queries[1].sql.includes("INDEXED BY twitch_managed_command_receipts_budget"));
- assert.ok(f.queries[1].sql.includes("LIMIT 4001"));
- const plan=f.db.prepare("EXPLAIN QUERY PLAN "+f.queries[1].sql).all(...f.queries[1].args);
+ assert.equal(f.queries.length,3);
+ assert.ok(f.queries[2].sql.includes("INDEXED BY twitch_managed_command_receipts_budget"));
+ assert.ok(f.queries[2].sql.includes("LIMIT 4001"));
+ const plan=f.db.prepare("EXPLAIN QUERY PLAN "+f.queries[2].sql).all(...f.queries[2].args);
  assert.ok(plan.some(p=>String(p.detail).includes("twitch_managed_command_receipts_budget")));
 });
 test("local schema/runtime gate state is honest and no provider API or writes happen",async t=>{
@@ -90,7 +94,7 @@ test("local schema/runtime gate state is honest and no provider API or writes ha
  const unavailable=await readManagedCommandDiagnostics(f.env,SITE,NOW);
  assert.equal(unavailable.code,"disabled");assert.equal(unavailable.windows,null);assert.equal(unavailable.quotas,null);assert.equal(unavailable.complete,false);
  assert.equal(f.queries.length,queries);
- assert.equal((await readManagedCommandDiagnostics(f.env,OTHER,NOW)).code,"invalid");
+ assert.equal((await readManagedCommandDiagnostics(f.env,"bad/site",NOW)).code,"invalid");
  assert.equal((await readManagedCommandDiagnostics(f.env,SITE,NaN)).code,"invalid");
  assert.equal(f.queries.length,queries);
  const missing=await setup(t,false);
@@ -121,7 +125,7 @@ test("top 20 revision aggregates preserve current active revision and report omi
  assert.equal(d.revisions[0].draftRevision,1);assert.equal(d.omittedRevisions,5);
  assert.equal(d.revisions.reduce((n,r)=>n+r.last48h.total,0),20);
 });
-test("admin route enforces HTTPS canonical site, exact path/no query, GET-only and no-cache output",async t=>{
+test("admin route enforces HTTPS active site, exact path/no query, GET-only and no-cache output",async t=>{
  const f=await setup(t);f.receipt();
  assert.equal((await f.call("")).status,401);
  assert.equal((await f.call("viewer")).status,403);
@@ -150,5 +154,31 @@ test("timer ledger shares exact rolling quota without altering command history; 
  assert.equal(d.quotas.scope,"commands_and_timers");assert.equal(d.quotas.receipts24h.used,1);
  assert.equal(d.quotas.sends24h.used,2);assert.equal(d.quotas.sendsMinute.used,1);assert.equal(d.quotas.rateLimitedLastMinute,true);
  assert.doesNotMatch(JSON.stringify(d),/secret-|123456789|site-default/);
- assert.equal(f.queries.length,2);
+ assert.equal(f.queries.length,3);
+});
+
+test("two tenants see only their own receipt diagnostics; site-bound sessions and revoked membership fail closed",async t=>{
+ const f=await setup(t);
+ f.receipt({site:SITE,state:"sent",at:Date.now()-1000});
+ f.receipt({site:OTHER,state:"sent",at:Date.now()-1000});
+ f.receipt({site:OTHER,state:"reserved",at:Date.now()-500});
+ Object.assign(f.env,{SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled",SITE_HOST_BINDINGS:JSON.stringify({"creator.test":SITE,"other.test":OTHER})});
+ const a=generateTenantSessionToken(),b=generateTenantSessionToken();
+ for(const [actor,token,site,origin] of [["admin",a,SITE,"https://creator.test"],["other-admin",b,OTHER,"https://other.test"]]){
+  const hash=await hashTenantSessionToken(token,site,new Request(origin));
+  f.db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(hash,actor,"2999-01-01T00:00:00Z");
+ }
+ const read=async(token,site,host)=>f.call(token,"GET","https://"+host+MANAGED_COMMAND_DIAGNOSTICS_ADMIN_PATH,site);
+ const first=await read(a,SITE,"creator.test"),second=await read(b,OTHER,"other.test");
+ assert.equal(first.status,200);assert.equal(second.status,200);
+ assert.equal((await first.json()).windows.last24h.total,1);
+ assert.equal((await second.json()).windows.last24h.total,2);
+ assert.equal((await read(a,OTHER,"other.test")).status,401);
+ assert.equal((await read(b,SITE,"creator.test")).status,401);
+ assert.equal((await read(a,OTHER,"creator.test")).status,401);
+ f.db.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='other-admin'");
+ assert.equal((await read(b,OTHER,"other.test")).status,403);
+ f.db.exec("UPDATE sites SET status='archived' WHERE id='other'");
+ assert.equal((await readManagedCommandDiagnostics(f.env,OTHER,Date.now())).code,"invalid");
+ assert.equal((await read(a,SITE,"creator.test")).status,200);
 });

@@ -13,7 +13,7 @@ import {deriveManagedTwitchEventSubSecret} from "../src/core/twitch-managed-bot-
 import {readManagedModerationDiagnostics} from "../src/core/twitch-managed-bot-moderation-diagnostics.ts";
 import {managedModerationReceiptNonce} from "../src/core/twitch-managed-bot-moderation-receipts.ts";
 import {managedBotModerationDiagnosticsRoute,MANAGED_MODERATION_DIAGNOSTICS_ADMIN_PATH} from "../src/routes/admin/managed-bot-moderation-diagnostics.ts";
-import {hashSessionToken} from "../src/core/auth/session.ts";
+import {hashSessionToken,hashTenantSessionToken,generateTenantSessionToken} from "../src/core/auth/session.ts";
 const migration=n=>readFileSync(new URL("../scripts/pending/"+n+".sql",import.meta.url),"utf8");
 const migrations=["0054_twitch_managed_bot_registration","0055_twitch_managed_bot_operator_grant","0057_twitch_managed_bot_registration_correlation","0058_twitch_managed_chatbot_commands","0060_twitch_managed_registration_recovery","0061_twitch_managed_registration_paired_recovery","0067_twitch_managed_registration_reconnect_recovery"].map(migration);
 const now=Date.parse("2030-01-01T00:00:00Z");
@@ -181,7 +181,7 @@ test('admin GET is tenant fenced, non-cacheable, exact route and read-only; disa
  f.env.TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY='disabled';assert.equal((await readManagedModerationDiagnostics(f.env,SITE,now)).runtimeGate,'disabled');
  delete f.env.TWITCH_MANAGED_BOT_SCHEMA_READY;const before=f.queries.length;
  assert.equal((await readManagedModerationDiagnostics(f.env,SITE,now)).code,'disabled');assert.equal(f.queries.length,before);
- assert.equal((await readManagedModerationDiagnostics(f.env,'site-other',now)).code,'invalid');
+ assert.equal((await readManagedModerationDiagnostics(f.env,'invalid/site',now)).code,'invalid');
  f.env.TWITCH_MANAGED_BOT_SCHEMA_READY='enabled';f.sqlite.exec('DROP TABLE chatbot_moderation_events');assert.equal((await call()).status,503);
 });
 test('shared legacy/private receipts consume managed observer sample caps without being misattributed',async t=>{
@@ -230,4 +230,30 @@ test('enhanced operator profile is redacted readiness only; generation change fe
  assert.equal(f.sqlite.prepare('SELECT count(*) n FROM twitch_managed_chatbot_command_receipts').get().n,0);
  const stale=await readManagedModerationDiagnostics(f.env,SITE,now+3601000);
  assert.equal(stale.enforcement.operatorGrantProfile,'moderation');assert.equal(stale.enforcement.operatorGrantReady,false);assert.equal(stale.enforcement.available,false);
+});
+
+test("tenant diagnostics require active host-bound admin membership; colliding receipt IDs do not expose another site's sample",async t=>{
+ const f=await fixture(t); const path=MANAGED_MODERATION_DIAGNOSTICS_ADMIN_PATH;
+ f.sqlite.exec(`CREATE TABLE site_memberships(user_id TEXT,site_id TEXT,role TEXT,status TEXT);
+  INSERT INTO site_memberships VALUES('admin','site-default','admin','active'),('viewer','site-other','admin','active');`);
+ Object.assign(f.env,{SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled"});
+ const a=generateTenantSessionToken(),b=generateTenantSessionToken();
+ for(const [token,user,site,url] of [[a,"admin",SITE,"https://example.test"],[b,"viewer","site-other","https://other.test"]]){
+  const h=await hashTenantSessionToken(token,site,new Request(url+path));f.sqlite.prepare("INSERT INTO sessions VALUES(?,?,?)").run(h,user,"2999-01-01T00:00:00Z");
+ }
+ const call=(token,origin,site)=>managedBotModerationDiagnosticsRoute(new Request(origin+path,{headers:{Cookie:"sanci9517_session="+token}}),f.env,site);
+ const at=Date.now()-1;
+ seed(f,{id:"collide",site:SITE,at});seed(f,{id:"collide",site:"site-other",at});seed(f,{id:"second-only",site:"site-other",at});
+ let r=await call(a,"https://example.test",SITE);assert.equal(r.status,200);assert.equal((await r.json()).sampledRows,1);
+ r=await call(b,"https://other.test","site-other");assert.equal(r.status,200);assert.equal((await r.json()).sampledRows,2);
+ assert.equal((await call(a,"https://other.test","site-other")).status,401);
+ assert.equal((await call(b,"https://example.test",SITE)).status,401);
+ f.sqlite.exec("UPDATE site_memberships SET role='viewer' WHERE site_id='site-other'");
+ assert.equal((await call(b,"https://other.test","site-other")).status,403);
+ f.sqlite.exec("UPDATE site_memberships SET role='admin',status='revoked' WHERE site_id='site-other'");
+ assert.equal((await call(b,"https://other.test","site-other")).status,403);
+ f.sqlite.exec("UPDATE site_memberships SET status='active' WHERE site_id='site-other'; UPDATE sites SET status='archived' WHERE id='site-other'");
+ assert.notEqual((await call(b,"https://other.test","site-other")).status,200);
+ assert.equal((await readManagedModerationDiagnostics(f.env,"site-other",now)).code,"invalid");
+ assert.equal((await call(a,"https://example.test",SITE)).status,200);
 });

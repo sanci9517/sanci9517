@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {createHmac} from "node:crypto";
+import worker from "../src/index.ts";
 import {twitchChatbotWebhook} from "../src/routes/integrations/twitch-chatbot.ts";
 import {readManagedRegistrationChannel,reserveManagedRegistration,submitManagedRegistration,persistCorrelatedManagedRegistrationObservation,readCurrentManagedRegistration,readManagedRegistrationCorrelation,isManagedRegistrationCorrelationComplete} from "../src/core/twitch-managed-bot-registration-store.ts";
 import {deriveManagedTwitchEventSubSecret} from "../src/core/twitch-managed-bot-eventsub-correlation.ts";
@@ -15,7 +16,7 @@ const ROOT="test-only-managed-eventsub-root-secret-not-production",PRIVATE="test
 const ATTEMPT="a".repeat(32),SUB="provider-sub";
 function fixture(t,{managedSchema=true,correlation=true}={}){
  const db=new DatabaseSync(":memory:");t.after(()=>db.close());
- db.exec(`PRAGMA foreign_keys=ON;CREATE TABLE sites(id TEXT PRIMARY KEY);INSERT INTO sites VALUES('site-default'),('other');
+ db.exec(`PRAGMA foreign_keys=ON;CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT NOT NULL DEFAULT 'active');INSERT INTO sites(id) VALUES('site-default'),('other');
  CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT NOT NULL UNIQUE REFERENCES sites(id),broadcaster_id TEXT NOT NULL,status TEXT NOT NULL,scopes_json TEXT NOT NULL,access_token_ciphertext TEXT NOT NULL,access_token_iv TEXT NOT NULL,refresh_token_ciphertext TEXT NOT NULL,refresh_token_iv TEXT NOT NULL,access_token_expires_at TEXT NOT NULL,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT);
  INSERT INTO site_twitch_connections VALUES('channel-a','site-default','100','connected','["channel:bot"]','fake-encrypted-token','iv','fake-refresh','iv','2999-01-01T01:00:00Z',NULL,NULL,NULL);
  INSERT INTO site_twitch_connections VALUES('channel-b','other','101','connected','["channel:bot"]','fake-token-b','iv','fake-refresh-b','iv','2999-01-01T01:00:00Z',NULL,NULL,NULL);`);
@@ -29,7 +30,7 @@ function fixture(t,{managedSchema=true,correlation=true}={}){
  if(managedSchema)db.prepare("INSERT INTO twitch_managed_bot_operator_grant VALUES(1,1,1,'ready','client','200',?,?,?,?,?)").run(start-1000,start+3600000,start+600000,"fake-operator","a".repeat(16));
  let onWrite,dispatch=0;const sqlLog=[];
  const DB={prepare(sql){sqlLog.push(sql);return {bind(...args){return {first:async()=>db.prepare(sql).get(...args)??null,run:async()=>{onWrite?.(sql);return {meta:{changes:Number(db.prepare(sql).run(...args).changes)}}},all:async()=>({results:db.prepare(sql).all(...args)})}}}},async batch(stmts){db.exec("BEGIN");try{const results=[];for(const stmt of stmts)results.push(await stmt.run());db.exec("COMMIT");return results}catch(e){db.exec("ROLLBACK");throw e}}};
- const env={DB,TWITCH_MANAGED_BOT_ENABLED:"enabled",TWITCH_MANAGED_BOT_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:"d1",TWITCH_MANAGED_BOT_REGISTRATION_READY:"enabled",TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL:CALLBACK,TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET:ROOT,TWITCH_CHATBOT_EVENTSUB_SECRET:PRIVATE};
+ const env={DB,TWITCH_CLIENT_ID:"client",TWITCH_MANAGED_BOT_USER_ID:"200",TWITCH_MANAGED_BOT_ENABLED:"enabled",TWITCH_MANAGED_BOT_SCHEMA_READY:"enabled",TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE:"d1",TWITCH_MANAGED_BOT_REGISTRATION_READY:"enabled",TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL:CALLBACK,TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET:ROOT,TWITCH_CHATBOT_EVENTSUB_SECRET:PRIVATE};
  const call=(req,siteId=SITE)=>twitchChatbotWebhook(req,env,siteId,{waitUntil(){dispatch++;throw Error("managed notification must not dispatch")}});
  const legacy=()=>db.prepare("INSERT INTO chatbot_subscriptions VALUES(?,?,?,?,?,?,?)").run(SITE,null,"100","200",CALLBACK,"registering",Date.now());
  return {db,DB,env,start,call,legacy,sqlLog,hook:fn=>{onWrite=fn},dispatch:()=>dispatch};
@@ -203,4 +204,69 @@ test("shared callback routing rejects oversize and missing schema without fallba
  // not authority after concurrent version changes.
  const changed={...env,DB:{prepare(sql){const stmt=f.DB.prepare(sql);if(!sql.includes("WHERE site_id=? AND state NOT IN"))return stmt;return {bind(...args){const bound=stmt.bind(...args);return {...bound,first:async()=>({...await bound.first(),version:record.version+1})};}};}}};
  assert.deepEqual(await resolveManagedWebhookIngress(request(secret),changed),{kind:"denied",code:"registration_changed"});
+});
+
+test("shared production handler uses signed target for two tenants, rejects cross-site signatures, and never falls back to private",async t=>{
+ const f=fixture(t),a=await submitted(f),b=await submitted(f,"other","b".repeat(32)),
+  sa=await deriveManagedTwitchEventSubSecret(ROOT,a.record),sb=await deriveManagedTwitchEventSubSecret(ROOT,b.record);
+ const gates={SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled"};
+ Object.assign(f.env,gates);
+ // Distinct immutable provider delivery IDs are globally unique (reusing
+ // an ID is fail-closed); per-attempt key determines the actual tenant.
+ const bRequest=(key=sb,opts={})=>request(key,{channel:"101",id:"provider-b",delivery:"delivery-b",...opts});
+ assert.equal((await f.call(request(sa))).status,200);
+ await assertEmpty(await f.call(bRequest(sb,{delivery:"delivery-proof"})),503);
+ assert.equal((await f.call(bRequest())).status,200);
+ const readA=()=>readManagedRegistrationCorrelation(f.DB,SITE,a.record.attemptId),
+  readB=()=>readManagedRegistrationCorrelation(f.DB,"other",b.record.attemptId);
+ assert.equal((await readA()).evidence.challengeSubscriptionId,SUB);
+ assert.equal((await readB()).evidence.challengeSubscriptionId,"provider-b");
+ await assertEmpty(await f.call(bRequest(sa)),403);
+ await assertEmpty(await f.call(bRequest(PRIVATE)),403);
+ await assertEmpty(await f.call(bRequest(sb,{url:CALLBACK.replace("creator.test","other.test")})),503);
+ await assertEmpty(await f.call(bRequest(),"other"),403);
+ assert.equal((await f.call(bRequest(sb,{delivery:"b-retry"}))).status,200);
+ const observed=await persistCorrelatedManagedRegistrationObservation(f.DB,b.record,b.snapshot,{...observation,attemptId:b.record.attemptId,id:"provider-b",broadcasterId:"101"},Date.now());
+ assert.equal(observed.record.state,"verified");
+ assert.equal((await f.call(bRequest(sb,{kind:"notification",completeNotification:true}))).status,204);
+ await assertEmpty(await f.call(bRequest(sa,{kind:"notification",completeNotification:true})),403);
+ f.db.exec("UPDATE sites SET status='inactive' WHERE id='other'");
+ await assertEmpty(await f.call(bRequest(sb,{kind:"notification",completeNotification:true})),503);
+ // Negative terminal evidence remains durable even while the tenant is
+ // inactive. It cannot grant dispatch after reactivation.
+ await assertEmpty(await f.call(bRequest(sb,{kind:"revocation",delivery:"revoke-b"})),204);
+ assert.equal((await readB()).evidence.revoked,true);
+ assert.equal((await readA()).evidence.revoked,false);
+ assert.equal(f.dispatch(),0);
+ assert.equal(f.db.prepare("SELECT count(*) n FROM chatbot_subscriptions").get().n,0);
+});
+test("secondary registration proof is denied until staged feature and tenant flags; private fallback stays canonical and exact",async t=>{
+ const f=fixture(t),b=await submitted(f,"other","b".repeat(32)),sb=await deriveManagedTwitchEventSubSecret(ROOT,b.record);
+ f.legacy(); // distinct canonical private binding, no canonical managed row
+ const managed=request(sb,{channel:"101",id:"provider-b"});
+ await assertEmpty(await f.call(managed),403);
+ await assertEmpty(await f.call(request(PRIVATE,{channel:"101",id:"provider-b"})),403);
+ assert.equal(f.db.prepare("SELECT subscription_id FROM chatbot_subscriptions").get().subscription_id,null);
+ assert.equal((await f.call(request(PRIVATE))).status,200);
+ assert.equal(f.db.prepare("SELECT subscription_id FROM chatbot_subscriptions").get().subscription_id,SUB);
+ assert.equal((await readManagedRegistrationCorrelation(f.DB,"other",b.record.attemptId)).evidence.challengeSubscriptionId,null);
+});
+
+test("full Worker shared callback authenticates an active secondary site even after first tenant deactivation, but private fallback fails closed",async t=>{
+ const f=fixture(t),b=await submitted(f,"other","b".repeat(32)),secret=await deriveManagedTwitchEventSubSecret(ROOT,b.record);
+ f.db.exec(`ALTER TABLE sites ADD COLUMN name TEXT DEFAULT 'Creator';
+ CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
+ INSERT INTO site_domains VALUES('creator.test','site-default','verified','2026-01-01'),('other.test','other','verified','2026-01-01');
+ UPDATE sites SET status='inactive' WHERE id='site-default';`);
+ Object.assign(f.env,{SITE_HOST_BINDINGS:JSON.stringify({"creator.test":"site-default","other.test":"other"}),SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled"});
+ const ctx={waitUntil(){throw Error("unexpected worker dispatch");}};
+ const response=await worker.fetch(request(secret,{channel:"101",id:"provider-b",delivery:"delivery-b"}),f.env,ctx);
+ assert.equal(response.status,200);assert.equal(await response.text(),"signed-challenge-text");
+ assert.equal((await readManagedRegistrationCorrelation(f.DB,"other",b.record.attemptId)).evidence.challengeSubscriptionId,"provider-b");
+ f.legacy();
+ const denied=await worker.fetch(request(PRIVATE),f.env,ctx);
+ assert.equal(denied.status,421);
+ assert.equal(f.db.prepare("SELECT subscription_id FROM chatbot_subscriptions").get().subscription_id,null);
+ assert.equal((await worker.fetch(request(PRIVATE,{channel:"101",id:"provider-b"}),f.env,ctx)).status,403);
+ assert.equal((await twitchChatbotWebhook(request(PRIVATE),f.env,"other",ctx,true)).status,403);
 });

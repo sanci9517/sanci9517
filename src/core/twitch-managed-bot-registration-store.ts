@@ -73,7 +73,7 @@ export async function readManagedRegistrationChannel(db:DB,siteId:string):Promis
       CASE WHEN EXISTS(SELECT 1 FROM bot_connections b WHERE b.site_id=t.site_id AND b.status<>'revoked')
       OR EXISTS(SELECT 1 FROM chatbot_subscriptions s WHERE s.site_id=t.site_id) THEN 1 ELSE 0 END AS conflict
       FROM site_twitch_connections t JOIN twitch_managed_channel_generations g ON g.site_id=t.site_id AND g.connection_id=t.id
-      WHERE t.site_id=?`).bind(siteId).first<ChannelSnapshot>();
+      WHERE t.site_id=? AND EXISTS(SELECT 1 FROM sites WHERE id=t.site_id AND status='active')`).bind(siteId).first<ChannelSnapshot>();
     return Object.freeze({ok:true,channel:row===null?null:Object.freeze({...row})});
   }catch{return Object.freeze({ok:false,code:"storage_unavailable"});}
 }
@@ -85,6 +85,7 @@ export async function readManagedRegistrationChannel(db:DB,siteId:string):Promis
 const LIVE_FENCE=`EXISTS(SELECT 1 FROM site_twitch_connections t
   JOIN twitch_managed_channel_generations g ON g.site_id=t.site_id AND g.connection_id=t.id
   WHERE t.site_id=? AND t.id=? AND t.broadcaster_id=? AND g.generation=? AND t.status='connected'
+    AND EXISTS(SELECT 1 FROM sites WHERE id=t.site_id AND status='active')
     AND t.refresh_lock_token IS NULL
     AND length(t.access_token_ciphertext)>0 AND length(t.access_token_iv)>0
     AND CAST(strftime('%s',t.access_token_expires_at) AS INTEGER)>?
@@ -163,6 +164,14 @@ const EXACT_RECORD=`EXISTS(SELECT 1 FROM twitch_managed_bot_registrations r
     AND r.bot_user_id=? AND r.client_id=? AND r.callback=? AND r.created_at_ms=? AND r.expires_at_ms=? AND r.updated_at_ms=?)`;
 function exactRecordValues(r:ManagedRegistrationRecord){
  return [r.siteId,r.attemptId,r.version,r.state,r.subscriptionId,r.channelConnectionId,r.channelUserId,r.channelGeneration,r.operatorGeneration,r.botUserId,r.clientId,r.callback,r.createdAtMs,r.expiresAtMs,r.updatedAtMs] as const;
+}
+/** Last pre-provider POST fence, after app-token acquisition. No new
+ * reservation is created and a changed connection cannot be dispatched. */
+export async function managedRegistrationSubmitStillCurrent(db:DB,r:ManagedRegistrationRecord,now=Date.now()):Promise<boolean>{
+ if(!validPersisted(r)||!safeMs(now)||r.state!=="submitted"||now<r.updatedAtMs||now>=r.expiresAtMs)return false;
+ try{
+  return Boolean(await db.prepare("SELECT 1 WHERE "+EXACT_RECORD+" AND "+LIVE_FENCE).bind(...exactRecordValues(r),...liveValues(r,now)).first());
+ }catch{return false;}
 }
 type Evidence=Readonly<{challengeSubscriptionId:string|null;revoked:boolean;conflict:boolean}>;
 type EvidenceResult=Readonly<{ok:true;evidence:Evidence|null}>|Readonly<{ok:false;code:"invalid"|"storage_unavailable"}>;

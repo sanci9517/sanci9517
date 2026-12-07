@@ -18,7 +18,11 @@ const tenant={client_id:"client",user_id:"100",login:"creator",scopes:["channel:
 let seedCounter=0;
 async function setup({correlation=true,activation=true}={}){
   const sqlite=new DatabaseSync(":memory:");sqlite.exec(`PRAGMA foreign_keys=ON;
-    CREATE TABLE sites(id TEXT PRIMARY KEY);INSERT INTO sites VALUES('site-default'),('other');
+    CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT NOT NULL DEFAULT 'active');INSERT INTO sites(id) VALUES('site-default'),('other');
+    CREATE TABLE users(id TEXT PRIMARY KEY,is_active INTEGER);
+    INSERT INTO users VALUES('admin-a',1),('admin-b',1);
+    CREATE TABLE site_memberships(user_id TEXT,site_id TEXT,role TEXT,status TEXT);
+    INSERT INTO site_memberships VALUES('admin-a','site-default','admin','active'),('admin-b','other','admin','active');
     CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT NOT NULL UNIQUE REFERENCES sites(id),broadcaster_id TEXT NOT NULL,status TEXT NOT NULL,scopes_json TEXT NOT NULL,access_token_ciphertext TEXT NOT NULL,access_token_iv TEXT NOT NULL,refresh_token_ciphertext TEXT NOT NULL,refresh_token_iv TEXT NOT NULL,access_token_expires_at TEXT NOT NULL,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT);
     CREATE TABLE bot_connections(site_id TEXT PRIMARY KEY,status TEXT NOT NULL);
     CREATE TABLE chatbot_subscriptions(site_id TEXT PRIMARY KEY,status TEXT NOT NULL);
@@ -51,20 +55,20 @@ function stub(t,{onCreate=()=>created(),onGet=()=>Response.json({data:[subscript
   globalThis.fetch=async(url,input)=>{
     const target=new URL(url),method=input.method;assert.equal(input.redirect,"manual");assert.ok(input.signal);
     if(target.origin==="https://id.twitch.tv"&&target.pathname==="/oauth2/validate"){
-      const token=input.headers.Authorization;calls.push({kind:"validate",token});assert.equal(method,"GET");return Response.json(token.startsWith("OAuth operator_access")?operator:tenant);
+      const token=input.headers.Authorization;calls.push({kind:"validate",token});assert.equal(method,"GET");return Response.json(token.startsWith("OAuth operator_access")?operator:token==="OAuth tenant_other"?{...tenant,user_id:"101",login:"other"}:tenant);
     }
     if(target.origin==="https://id.twitch.tv"&&target.pathname==="/oauth2/token"){
       calls.push({kind:"app-token"});assert.equal(method,"POST");assert.equal(new URLSearchParams(input.body).get("grant_type"),"client_credentials");return Response.json({access_token:"app_access",expires_in:7200,token_type:"bearer"});
     }
     assert.equal(target.origin,"https://api.twitch.tv");assert.equal(target.pathname,"/helix/eventsub/subscriptions");assert.equal(input.headers.Authorization,"Bearer app_access");
     if(method==="POST"){const body=JSON.parse(input.body);calls.push({kind:"create",body});return onCreate(body);}
-    assert.equal(method,"GET");assert.equal(target.searchParams.get("subscription_id"),"sub-1");calls.push({kind:"read"});return onGet();
+    assert.equal(method,"GET");const id=target.searchParams.get("subscription_id");assert.ok(["sub-1","sub-2"].includes(id));calls.push({kind:"read"});return onGet(id);
   };
   t.after(()=>{globalThis.fetch=old;});return calls;
 }
-async function signAndPersist(env,record,when){
+async function signAndPersist(env,record,when,sub=subscription()){
   const secret=await deriveManagedTwitchEventSubSecret(root,record),timestamp=new Date(when).toISOString(),delivery="delivery-"+record.attemptId.slice(0,8);
-  const body=JSON.stringify({challenge:"challenge-value",subscription:subscription()});
+  const body=JSON.stringify({challenge:"challenge-value",subscription:sub});
   const key=await crypto.subtle.importKey("raw",new TextEncoder().encode(secret),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
   const sig=Buffer.from(await crypto.subtle.sign("HMAC",key,new TextEncoder().encode(delivery+timestamp+body))).toString("hex");
   const request=new Request(callback,{method:"POST",headers:{"Twitch-Eventsub-Message-Id":delivery,"Twitch-Eventsub-Message-Timestamp":timestamp,"Twitch-Eventsub-Message-Signature":"sha256="+sig,"Twitch-Eventsub-Message-Type":"webhook_callback_verification","Twitch-Eventsub-Subscription-Type":"channel.chat.message","Twitch-Eventsub-Subscription-Version":"1"},body});
@@ -79,8 +83,8 @@ import {activateManagedCommands,pauseManagedCommands,readManagedCommandActivatio
  reserveManagedCommandSend,confirmManagedCommandSendCurrent,finalizeManagedCommandSend,recordManagedCommandReceipt,purgeManagedCommandReceipts} from "../src/core/twitch-managed-bot-command-activation.ts";
 const SITE="site-default";
 const command=(overrides={})=>({id:"hello",trigger:"hello",enabled:true,template:"Hello {{user.display_name}}",globalCooldownSeconds:0,userCooldownSeconds:0,...overrides});
-function draft(sqlite,raw={...emptyDraft,commands:[command()]},revision=1){
- sqlite.prepare("INSERT INTO chatbot_configs VALUES(?,?,?,7,'private-untouched',0,?) ON CONFLICT(site_id) DO UPDATE SET draft_revision=excluded.draft_revision,draft_json=excluded.draft_json").run(SITE,revision,JSON.stringify(raw),now);
+function draft(sqlite,raw={...emptyDraft,commands:[command()]},revision=1,siteId=SITE){
+ sqlite.prepare("INSERT INTO chatbot_configs VALUES(?,?,?,7,'private-untouched',0,?) ON CONFLICT(site_id) DO UPDATE SET draft_revision=excluded.draft_revision,draft_json=excluded.draft_json").run(siteId,revision,JSON.stringify(raw),now);
 }
 async function ready(t,options={}){
  const f=await setup(options);const calls=stub(t,options);draft(f.sqlite);
@@ -401,4 +405,54 @@ test("activation and send fences materialize the independent live proof to stay 
   assert.match(sql,/EXISTS\(WITH live_ready AS MATERIALIZED\(SELECT r\.attempt_id FROM twitch_managed_bot_registrations r WHERE r\.site_id=\? AND r\.attempt_id=\?/);
  }
  assert.equal(f.writes.filter(s=>s.includes("WITH live_ready AS MATERIALIZED")).length,3);
+});
+
+test("two connected tenants share no activation, draft, cooldown, deduplication, pause or authorization state",async t=>{
+ const secondSub=status=>subscription(status,{id:"sub-2",condition:{broadcaster_user_id:"101",user_id:"200"}});
+ let fixture, revokeOnGet=false;
+ const f=await ready(t,{
+  onCreate:body=>Response.json({data:[body.condition.broadcaster_user_id==="101"?secondSub("webhook_callback_verification_pending"):subscription()]},{status:202}),
+  onGet:id=>{
+   if(revokeOnGet)fixture.sqlite.exec("UPDATE site_memberships SET status='revoked' WHERE user_id='admin-b'");
+   return Response.json({data:[id==="sub-2"?secondSub("enabled"):subscription("enabled")]});
+  }
+ });fixture=f;
+ Object.assign(f.env,{SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled"});
+ const cipher=await encryptTwitchToken(f.env.TWITCH_TOKEN_ENCRYPTION_KEY,"tenant_other");
+ f.sqlite.prepare("INSERT INTO site_twitch_connections VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run("connection-b","other","101","connected",'["channel:bot"]',cipher.ciphertext,cipher.iv,"refresh","iv","2030-01-01T02:00:00.000Z",null,null,null);
+ draft(f.sqlite,{...emptyDraft,commands:[command({template:"Second tenant reply"})]},1,"other");
+ assert.equal((await startManagedBotRegistration(f.env,"other",now)).phase,"pending_verification");
+ const otherRegistration=(await readCurrentManagedRegistration(f.env.DB,"other")).record;
+ assert.equal((await signAndPersist(f.env,otherRegistration,now+2000,secondSub("webhook_callback_verification_pending"))).ok,true);
+ assert.equal((await activateManagedCommands(f.env,SITE,1,0,now+3000,"admin-a")).active,true);
+ const a=await readManagedCommandActivation(f.env.DB,SITE,now+3500);
+ assert.equal((await activateManagedCommands(f.env,"other",1,0,now+4000,"admin-a")).code,"authorization_changed","first tenant admin cannot mutate second");
+ revokeOnGet=true;
+ assert.equal((await activateManagedCommands(f.env,"other",1,0,now+4100,"admin-b")).code,"authorization_changed","revocation racing provider GET fences activation");
+ revokeOnGet=false;
+ f.sqlite.exec("UPDATE site_memberships SET status='active' WHERE user_id='admin-b'");
+ assert.equal((await activateManagedCommands(f.env,"other",1,0,now+4200,"admin-b")).active,true);
+ const b=await readManagedCommandActivation(f.env.DB,"other",now+5000);
+ assert.equal(b.config.commands[0].id,a.config.commands[0].id);
+ assert.notEqual(b.config.commands[0].template,a.config.commands[0].template);
+ const at=now+6000,event=evt(a,777,"300",at);
+ const ar=await reserveManagedCommandSend(f.env.DB,a,event,cmd(a),at),br=await reserveManagedCommandSend(f.env.DB,b,event,cmd(b),at);
+ assert.ok(ar.ok&&br.ok,"tenant-local identical IDs must reserve independently");
+ assert.equal(await confirmManagedCommandSendCurrent(f.env.DB,a,br.reservation,at+1),false);
+ assert.equal(await confirmManagedCommandSendCurrent(f.env.DB,a,ar.reservation,at+1),true);
+ assert.equal(await finalizeManagedCommandSend(f.env.DB,ar.reservation,"sent",at+2),true);
+ assert.equal((await pauseManagedCommands(f.env,"other",1,at+3,"admin-a")).code,"authorization_changed");
+ assert.equal((await pauseManagedCommands(f.env,"other",1,at+3,"admin-b")).code,"paused");
+ assert.equal(await confirmManagedCommandSendCurrent(f.env.DB,b,br.reservation,at+4),false);
+ assert.equal((await readManagedCommandActivationStatus(f.env,SITE,at+5)).active,true);
+ assert.equal((await readManagedCommandActivationStatus(f.env,"other",at+5)).paused,true);
+ assert.equal((await activateManagedCommands(f.env,"other",1,2,at+6,"admin-b")).active,true);
+ const b2=await readManagedCommandActivation(f.env.DB,"other",at+100);
+ const r=await reserveManagedCommandSend(f.env.DB,b2,evt(b2,778,"300",at+100),cmd(b2),at+100);assert.ok(r.ok);
+ f.sqlite.exec("UPDATE sites SET status='archived' WHERE id='other'");
+ assert.equal(await confirmManagedCommandSendCurrent(f.env.DB,b2,r.reservation,at+101),false);
+ assert.equal(await readManagedCommandActivation(f.env.DB,"other",at+101),null);
+ assert.equal((await readManagedCommandActivationStatus(f.env,"other",at+101)).code,"invalid");
+ assert.equal((await pauseManagedCommands(f.env,"other",3,at+101,"admin-b")).code,"invalid");
+ assert.equal((await readManagedCommandActivationStatus(f.env,SITE,at+101)).active,true);
 });

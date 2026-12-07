@@ -5,7 +5,8 @@
  * balances remain canonical and all successful earns use the same ledger.
  */
 import type {Env} from "../types/env";
-import {getCanonicalSiteContext} from "./site-context";
+import {isSiteId} from "./site-context";
+import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
 import {CHATBOT_POINTS_BALANCE_LIMIT,CHATBOT_POINTS_SITE_DAILY_EARN_ENTRIES_LIMIT,CHATBOT_POINTS_KIND} from "./chatbot-loyalty";
 import {managedCommandActivationFence,managedCommandRuntimeAvailability,type ManagedCommandActivation,type ManagedCommandEnv} from "./twitch-managed-bot-command-activation";
 import type {TwitchChatbotInboundEvent} from "./twitch-chatbot-eventsub";
@@ -23,10 +24,10 @@ const CONTROL=/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/u;
 const clock=(value:unknown):value is number=>typeof value==="number"&&Number.isSafeInteger(value)&&value>=0&&value<=Number.MAX_SAFE_INTEGER-MANAGED_LOYALTY_RETENTION_MS;
 type DB=Env["DB"];
 type LoyaltyEnv=ManagedCommandEnv & ManagedLoyaltyFlags;
-const site=(id:unknown):id is string=>typeof id==="string"&&id===getCanonicalSiteContext().siteId;
+const site=isSiteId;
 function enabled(env:LoyaltyEnv):boolean{return managedLoyaltyReady(env)&&managedCommandRuntimeAvailability(env)==="ready";}
 function validEvent(env:LoyaltyEnv,a:ManagedCommandActivation,e:TwitchChatbotInboundEvent,now:number):boolean{
- return enabled(env)&&clock(now)&&!!a&&!!e&&e.verified===true&&e.platform==="twitch"&&site(e.siteId)&&e.siteId===a.registration.siteId&&
+ return enabled(env)&&clock(now)&&!!a&&!!e&&e.verified===true&&e.platform==="twitch"&&managedTenantRuntimeAllowed(env,e.siteId)&&e.siteId===a.registration.siteId&&
   e.channelId===a.registration.channelUserId&&a.registration.callback===env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL&&
   a.registration.clientId===env.TWITCH_CLIENT_ID&&a.registration.botUserId===env.TWITCH_MANAGED_BOT_USER_ID&&
   (e.sourceChannelId===null||e.sourceChannelId===e.channelId)&&typeof e.userId==="string"&&USER.test(e.userId)&&typeof e.messageId==="string"&&ID.test(e.messageId)&&e.userId!==a.registration.botUserId&&

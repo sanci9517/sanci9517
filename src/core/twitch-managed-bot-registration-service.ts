@@ -13,7 +13,7 @@ import type { ManagedRegistrationRecord } from "./twitch-managed-bot-registratio
 import {
   readCurrentManagedRegistration,readManagedRegistrationAttempt,readManagedRegistrationCorrelation,reserveManagedRegistration,
   submitManagedRegistration,persistCorrelatedManagedRegistrationObservation,finalizeManagedCorrelation,
-  freezeManagedRegistration,cancelExpiredManagedReservation,isManagedRegistrationCorrelationComplete
+  freezeManagedRegistration,cancelExpiredManagedReservation,isManagedRegistrationCorrelationComplete,managedRegistrationSubmitStillCurrent
 } from "./twitch-managed-bot-registration-store.ts";
 
 type AvailabilityEnv = {
@@ -46,6 +46,10 @@ export function managedRegistrationAvailability(env:AvailabilityEnv):Availabilit
   if(!callback(env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL)||typeof root!=="string"||!ROOT.test(root)||
     [env.TWITCH_CHATBOT_EVENTSUB_SECRET,env.TWITCH_EVENTSUB_SECRET,env.TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY,env.TWITCH_TOKEN_ENCRYPTION_KEY].includes(root))return "configuration_invalid";
   return "ready";
+}
+type AuthorizationGuard=()=>Promise<boolean>;
+async function authorized(guard?:AuthorizationGuard):Promise<boolean>{
+ try{return !guard||await guard();}catch{return false;}
 }
 function gate(env:ManagedRegistrationServiceEnv,siteId:string,now:number):ManagedRegistrationServiceResult|null{
   const availability=managedRegistrationAvailability(env);
@@ -111,7 +115,7 @@ async function freezeAfterEffect(env:ManagedRegistrationServiceEnv,original:Mana
  * wins before the single Helix create call. The app token and per-attempt
  * secret exist only in process, never in the response or registration row.
  */
-export async function startManagedBotRegistration(env:ManagedRegistrationServiceEnv,siteId:string,now=Date.now()):Promise<ManagedRegistrationServiceResult>{
+export async function startManagedBotRegistration(env:ManagedRegistrationServiceEnv,siteId:string,now=Date.now(),authorize?:AuthorizationGuard):Promise<ManagedRegistrationServiceResult>{
   const blocked=gate(env,siteId,now);if(blocked)return blocked;
   const started=Date.now(),actualNow=()=>now+Math.max(0,Date.now()-started);
   const current=await readCurrentManagedRegistration(env.DB,siteId);
@@ -127,11 +131,13 @@ export async function startManagedBotRegistration(env:ManagedRegistrationService
   if(correlation.evidence)return result("storage_conflict");
   const proof=await readManagedRegistrationPreflight(env,siteId,fetch,actualNow());
   if(!proof.ok)return result(proof.code);
+  if(!await authorized(authorize))return result("connection_changed");
   const reserved=await reserveManagedRegistration(env.DB,proof.snapshot,proof.grant,id,actualNow());
   if(!reserved.ok)return result(reserved.code==="storage_unavailable"?"storage_unavailable":reserved.code==="storage_conflict"?"storage_conflict":"connection_changed");
   let secret:string;
   try{secret=await deriveManagedTwitchEventSubSecret(env.TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET!,reserved.record);}
   catch{return result("configuration_invalid","reserved");}
+  if(!await authorized(authorize))return result("connection_changed","reserved");
   const submitted=await submitManagedRegistration(env.DB,reserved.record,proof.snapshot,proof.grant,actualNow());
   if(!submitted.ok){
     // No create has happened in this invocation. An ambiguous DB submit
@@ -139,8 +145,9 @@ export async function startManagedBotRegistration(env:ManagedRegistrationService
     return result(submitted.code==="storage_unavailable"?"storage_unavailable":submitted.code==="storage_conflict"?"storage_conflict":"connection_changed","reserved");
   }
   const record=submitted.record,intent=submitted.intent;
+  if(!await authorized(authorize))return freezeAfterEffect(env,record,actualNow());
   try{
-    const observed=await createTwitchBotChatSubscription({env,broadcasterId:intent.broadcasterId,botUserId:intent.botUserId,callback:intent.callback,secret});
+    const observed=await createTwitchBotChatSubscription({env,broadcasterId:intent.broadcasterId,botUserId:intent.botUserId,callback:intent.callback,secret,beforeProviderRequest:async()=>await managedRegistrationSubmitStillCurrent(env.DB,record,actualNow())&&await authorized(authorize)});
     if(observed.status!=="webhook_callback_verification_pending"&&observed.status!=="enabled")return freezeAfterEffect(env,record,actualNow());
     const persisted=await persistCorrelatedManagedRegistrationObservation(env.DB,record,proof.snapshot,{
       attemptId:record.attemptId,id:observed.id,type:observed.type,version:observed.version,
@@ -156,7 +163,7 @@ export async function startManagedBotRegistration(env:ManagedRegistrationService
  * An expired reservation may be cancelled only while still pre-dispatch;
  * a new explicit start would then be required.
  */
-export async function reconcileManagedBotRegistration(env:ManagedRegistrationServiceEnv,siteId:string,now=Date.now()):Promise<ManagedRegistrationServiceResult>{
+export async function reconcileManagedBotRegistration(env:ManagedRegistrationServiceEnv,siteId:string,now=Date.now(),authorize?:AuthorizationGuard):Promise<ManagedRegistrationServiceResult>{
   const blocked=gate(env,siteId,now);if(blocked)return blocked;
   const started=Date.now(),actualNow=()=>now+Math.max(0,Date.now()-started);
   const read=await readCurrentManagedRegistration(env.DB,siteId);
@@ -165,6 +172,7 @@ export async function reconcileManagedBotRegistration(env:ManagedRegistrationSer
   let record=read.record;
   const status=await statusForRecord(env,record,actualNow());
   if(status.phase==="revoked"||status.phase==="uncertain"||status.code==="storage_unavailable"||status.code==="recovery_required"||record.callback!==env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL)return status;
+  if(!await authorized(authorize))return result("connection_changed",record.state);
   if(record.state==="reserved"){
     if(actualNow()<record.expiresAtMs)return result("existing_attempt","reserved");
     const cancelled=await cancelExpiredManagedReservation(env.DB,record,actualNow());
@@ -182,11 +190,13 @@ export async function reconcileManagedBotRegistration(env:ManagedRegistrationSer
   const proof=await readManagedRegistrationPreflight(env,siteId,fetch,actualNow());
   if(!proof.ok)return result(proof.code,record.state);
   if(!await verifyManagedRegistrationCurrentGrant(env.DB,record,proof.snapshot,proof.grant,actualNow())||!await isManagedRegistrationCorrelationComplete(env.DB,record,actualNow()))return result("connection_changed","verified");
+  if(!await authorized(authorize))return result("connection_changed",record.state);
   try{
-    const provider=await readTwitchBotChatSubscription({env,broadcasterId:record.channelUserId,botUserId:record.botUserId,callback:record.callback,subscriptionId:record.subscriptionId});
+    const provider=await readTwitchBotChatSubscription({env,broadcasterId:record.channelUserId,botUserId:record.botUserId,callback:record.callback,subscriptionId:record.subscriptionId,beforeProviderRequest:()=>authorized(authorize)});
     const latest=await readManagedRegistrationAttempt(env.DB,siteId,record.attemptId);
     if(!latest.ok)return result("storage_unavailable","verified");
     if(!latest.record||!exactRecord(record,latest.record)||!await verifyManagedRegistrationCurrentGrant(env.DB,latest.record,proof.snapshot,proof.grant,actualNow())||!await isManagedRegistrationCorrelationComplete(env.DB,latest.record,actualNow()))return result("connection_changed","verified");
+    if(!await authorized(authorize))return result("connection_changed","verified");
     const checked=result(provider?.status==="enabled"?"provider_enabled":"provider_not_enabled","verified");
     if(checked.code==="provider_enabled")reconciledEpochs.set(checked,Object.freeze({channelGeneration:proof.snapshot.channelGeneration,operatorGeneration:proof.snapshot.operatorGeneration}));
     return checked;
@@ -196,7 +206,7 @@ export async function reconcileManagedBotRegistration(env:ManagedRegistrationSer
 /** Explicit re-attestation; no create/delete/role change or live dispatch.
  * Keep historical signed proof immutable and stop the previous command
  * release atomically with the new proof. A failed/uncertain write is not replayed. */
-export async function recoverManagedBotRegistration(env:ManagedRegistrationServiceEnv,siteId:string,now=Date.now()):Promise<ManagedRegistrationServiceResult>{
+export async function recoverManagedBotRegistration(env:ManagedRegistrationServiceEnv,siteId:string,now=Date.now(),authorize?:AuthorizationGuard):Promise<ManagedRegistrationServiceResult>{
  const blocked=gate(env,siteId,now);if(blocked)return blocked;
  const started=Date.now(),actualNow=()=>now+Math.max(0,Date.now()-started);
  const read=await readCurrentManagedRegistration(env.DB,siteId);
@@ -210,12 +220,14 @@ export async function recoverManagedBotRegistration(env:ManagedRegistrationServi
  const proof=await readManagedRegistrationPreflight(env,siteId,fetch,actualNow());
  if(!proof.ok)return result(proof.code,r.state);
  if(!sameManagedEpochPair(proof.snapshot,candidate.pair)||!validManagedRecoveryGrant(r,proof.snapshot,proof.grant,actualNow()))return result("connection_changed",r.state);
+ if(!await authorized(authorize))return result("connection_changed",r.state);
  try{
-  const provider=await readTwitchBotChatSubscription({env,broadcasterId:r.channelUserId,botUserId:r.botUserId,callback:r.callback,subscriptionId:r.subscriptionId});
+  const provider=await readTwitchBotChatSubscription({env,broadcasterId:r.channelUserId,botUserId:r.botUserId,callback:r.callback,subscriptionId:r.subscriptionId,beforeProviderRequest:()=>authorized(authorize)});
   if(provider?.status!=="enabled")return result("provider_not_enabled",r.state);
   const latest=await readManagedRegistrationAttempt(env.DB,siteId,r.attemptId);
   if(!latest.ok)return result("storage_unavailable",r.state);
   if(!latest.record||!exactRecord(r,latest.record))return result("connection_changed",r.state);
+  if(!await authorized(authorize))return result("connection_changed",r.state);
   const recovered=await attestManagedRegistrationRecovery(env.DB,r,proof.snapshot,proof.grant,actualNow());
   return result(recovered,r.state);
  }catch{return result("provider_unavailable",r.state);}

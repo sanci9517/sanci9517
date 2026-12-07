@@ -1,12 +1,14 @@
 /**
- * Gated managed EventSub handshake/revocation routing. The site is resolved
- * by the canonical host router before reaching this function; no request
- * header/body/ID can choose a target or derived secret. Notifications are
+ * Gated shared managed EventSub ingress. The platform callback is on the
+ * canonical host, but each target site comes only from the registered durable
+ * tuple authenticated with its exact per-attempt HMAC. Notifications are
  * never dispatched to the private bot. Managed command execution has its own
  * independent, explicit activation gate and durable at-most-once admission.
  */
 import type {Env} from "../../types/env.ts";
+import {managedTenantRuntimeAllowed} from "../../core/twitch-managed-bot-tenant-policy.ts";
 import {getCanonicalSiteContext} from "../../core/site-context";
+import {resolveSharedManagedWebhookIngress,sameManagedWebhookRegistration} from "../../core/twitch-managed-bot-webhook-routing.ts";
 import {managedRegistrationAvailability} from "../../core/twitch-managed-bot-registration-service.ts";
 import {readCurrentManagedRegistration,readManagedRegistrationCorrelation,persistCorrelatedManagedRegistrationChallenge,persistCorrelatedManagedRegistrationRevocation} from "../../core/twitch-managed-bot-registration-store.ts";
 import {verifyTwitchChatbotEventSub,projectTwitchChatbotEventSub} from "../../core/twitch-chatbot-eventsub.ts";
@@ -20,22 +22,41 @@ function denied(code:string):Response {
  // failure. Never leak provider payload, credentials, ids or proof details.
  return empty(code==="storage_unavailable"||code==="storage_conflict"?503:403);
 }
-/** null => only the pre-existing private path may continue. Once an unresolved
- * managed row is observed, all failures terminate this request; never retry
- * with the legacy shared secret. The schema flag is intentionally separate
- * from feature enablement so pausing the feature does not erase its fence. */
-export async function routeManagedTwitchChatbotWebhook(request:Request,env:WebhookEnv,siteId:string,ctx?:ExecutionContext):Promise<Response|null>{
+/** null or byte-identical Request => only the pre-existing private path may
+ * continue, and only on the canonical host without a managed binding. Once
+ * a managed candidate is observed, all failures terminate this request.
+ * Schema readiness remains separate from feature enablement. */
+export async function routeManagedTwitchChatbotWebhook(request:Request,env:WebhookEnv,hostSiteId:string,ctx?:ExecutionContext):Promise<Response|Request|null>{
+ if(hostSiteId!==getCanonicalSiteContext().siteId)return empty(403);
  if(env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled")return null;
- if(siteId!==getCanonicalSiteContext().siteId)return empty(403);
  if(request.method!=="POST")return empty(405);
- const current=await readCurrentManagedRegistration(env.DB,siteId);
- if(!current.ok)return empty(503);
- const r=current.record;
- if(!r)return null;
+ // This read is solely the reciprocal legacy fence, not tenant selection.
+ const hostBinding=await readCurrentManagedRegistration(env.DB,hostSiteId);
+ if(!hostBinding.ok)return empty(503);
  const callback=env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL,root=env.TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET;
  if(managedRegistrationAvailability(env)!=="ready"||!callback||!root||
-   root===env.TWITCH_CHATBOT_EVENTSUB_SECRET||root===env.TWITCH_EVENTSUB_SECRET||
-   r.siteId!==siteId||r.callback!==callback||request.url!==callback)return empty(503);
+   !env.TWITCH_CLIENT_ID||!env.TWITCH_MANAGED_BOT_USER_ID||request.url!==callback){
+  if(hostBinding.record)return empty(503);
+  // A disabled/misconfigured shared ingress is never an implicit legacy
+  // path if any unresolved managed registration exists.
+  try{
+   const any=await env.DB.prepare("SELECT 1 FROM twitch_managed_bot_registrations WHERE state NOT IN ('cancelled','revoked') LIMIT 1").bind().first();
+   return any?empty(503):null;
+  }catch{return empty(503);}
+ }
+ const ingress=await resolveSharedManagedWebhookIngress(request,env,!hostBinding.record);
+ if(ingress.kind==="denied")return empty(ingress.code==="storage_unavailable"||ingress.code==="disabled"||ingress.code==="registration_changed"?503:403);
+ if(ingress.kind==="unclaimed")return hostBinding.record?empty(403):ingress.request;
+ // Re-read and compare the entire record before the existing handler. The
+ // proof CAS and notification reservation separately re-authenticate/fence.
+ const siteId=ingress.record.siteId;
+ // Staged tenant feature flags do not undo a signed revocation. A
+ // signature-verified idle notification can be acknowledged without effects.
+ if(ingress.messageKind!=="revocation"&&!managedTenantRuntimeAllowed(env,siteId))return empty(ingress.messageKind==="notification"?204:403);
+ const current=await readCurrentManagedRegistration(env.DB,siteId);
+ if(!current.ok||!current.record||!sameManagedWebhookRegistration(current.record,ingress.record))return empty(503);
+ const r=current.record;
+ request=ingress.request;
  // Header type only chooses the appropriate signature-verified parser.
  // The selected registration is already fixed by trusted site storage.
  const kind=request.headers.get("Twitch-Eventsub-Message-Type");

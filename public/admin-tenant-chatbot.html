@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="hu">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow"><meta name="color-scheme" content="dark">
+  <title>Creator Platform — Saját chatbot</title>
+  <link rel="stylesheet" href="/assets/admin-tenant-home.css?v=1">
+  <link rel="stylesheet" href="/admin-chatbot.css?v=18">
+  <link rel="stylesheet" href="/assets/admin-tenant-chatbot.css?v=1">
+  <script defer src="/assets/admin-tenant-chatbot.js?v=1"></script>
+  <script defer src="/admin-managed-bot-registration.js?v=12"></script>
+  <script defer src="/admin-chatbot-health.js?v=4"></script>
+</head>
+<body data-tenant-managed-chatbot="true">
+<header><div class="wrap top"><a href="/admin" class="brand">Creator Platform</a><a href="/admin">Saját munkaterület</a></div></header>
+<main class="wrap" id="main">
+  <p class="eyebrow">AUTOMATIZÁCIÓ · CHATBOT</p><h1>Saját chatbot</h1>
+  <p>A központi bot a saját Twitch-csatornádon használható. A mentett beállítások, az éles kiadások és az állapotjelentések ehhez a munkaterülethez tartoznak.</p>
+  <nav class="tenant-bot-nav" aria-label="Chatbot funkciók"><a href="#bot-overview-panel" id="bot-overview-tab">Kapcsolat</a><a href="#bot-commands-panel" id="bot-commands-tab">Parancsok</a><a href="#bot-timers-panel" id="bot-timers-tab">Időzítők</a><a href="#bot-health-panel" id="bot-health-tab">Diagnosztika</a></nav>
+  <p id="status" role="status" aria-live="polite">Állapot betöltése…</p>
+  <div id="bot-overview-panel">
+    <section class="bot-panel" id="tenant-channel" aria-labelledby="tenant-channel-title">
+      <h2 id="tenant-channel-title">Saját Twitch-csatorna</h2>
+      <p id="tenant-channel-state">A csatorna állapota még nem ismert.</p>
+      <p id="tenant-oauth-state" class="note">A csatlakozás ellenőrzése folyamatban.</p>
+      <label for="tenant-redirect">Ehhez a webhelyhez tartozó OAuth-visszahívási cím</label><input id="tenant-redirect" readonly autocomplete="off" spellcheck="false">
+      <div class="bot-actions"><button type="button" id="tenant-copy-redirect">Cím másolása</button><button type="button" id="tenant-connect" hidden disabled>Csatornaengedély megadása</button><button type="button" id="tenant-connect-moderator" hidden disabled>Csatorna- és moderátorengedély megadása</button><button type="button" id="tenant-verify" disabled>Twitch-engedélyek ellenőrzése</button></div>
+      <p class="note">A moderátori API-engedély opcionális. A csatlakozás csak a saját streamerfiókod jóváhagyásával történik, és nem indítja el a bot üzenetküldését. A Twitch-alkalmazás visszahívási címét előbb a platform üzemeltetőjének kell regisztrálnia.</p>
+    </section>
+  </div>
+  <section class="bot-panel" id="bot-commands-panel" aria-labelledby="tenant-draft-title">
+    <h2 id="tenant-draft-title">Parancsok és mentett piszkozat</h2>
+    <p class="draft-indicator" id="draft-indicator" data-dirty="true" role="status">Betöltés…</p>
+    <div class="bot-actions"><button type="button" id="save" disabled>Piszkozat mentése</button><button type="button" id="reload">Mentett állapot újratöltése</button></div>
+    <label for="tenant-prefix">Parancselőtag</label><input id="tenant-prefix" maxlength="1" placeholder="!" disabled>
+    <div id="tenant-command-list" class="bot-cards" aria-live="polite"></div>
+    <form id="tenant-command-form" class="tenant-edit-form">
+      <h3 id="tenant-command-form-title">Új szöveges parancs</h3>
+      <label for="tenant-command-trigger">Parancs neve (előtag nélkül)</label><input id="tenant-command-trigger" required maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,31}" placeholder="szia">
+      <label for="tenant-command-template">Chatválasz</label><textarea id="tenant-command-template" rows="3" required maxlength="500" placeholder="Szia, {{user.display_name}}!"></textarea>
+      <div class="bot-actions"><button type="submit" id="tenant-add-command" disabled>Hozzáadás a piszkozathoz</button><button type="button" id="tenant-cancel-command" hidden>Mégse</button></div>
+    </form>
+    <details><summary>Teljes konfiguráció · JSON</summary><p class="note">Itt szerkeszthetők a haladó parancsok, szerepkörök, időzítők, próbaüzemű moderáció, virtuális pontszerzés és egyéb piszkozatbeállítások. Az éles központi bot csak az aktiváláskor ellenőrzött, támogatott funkciókat használja.</p><label for="draft">Verziózott piszkozat</label><textarea id="draft" rows="18" maxlength="65536" spellcheck="false" disabled></textarea></details>
+    <section class="tenant-simulation" aria-labelledby="tenant-simulation-title"><h3 id="tenant-simulation-title">Szimulátor — nincs élő küldés</h3><label for="tenant-sim-message">Tesztüzenet</label><input id="tenant-sim-message" value="!szia" maxlength="500">
+      <div class="fields"><div><label for="tenant-sim-role">Szerepkör</label><select id="tenant-sim-role"><option value="">Néző</option><option value="subscriber">Feliratkozó</option><option value="vip">VIP</option><option value="moderator">Moderátor</option><option value="broadcaster">Csatornatulajdonos</option></select></div><div><label for="tenant-sim-live">Adásállapot</label><select id="tenant-sim-live"><option value="unknown">Ismeretlen</option><option value="live">Élő</option><option value="offline">Offline</option></select></div></div>
+      <button type="button" id="tenant-simulate" disabled>Szimuláció futtatása</button><pre id="tenant-sim-result" aria-live="polite">Nincs futtatott próba.</pre>
+    </section>
+  </section>
+  <div id="bot-timers-panel">
+    <section class="bot-panel" aria-labelledby="tenant-timers-title">
+      <h2 id="tenant-timers-title">Időzítőpiszkozat</h2><p class="note">A hozzáadás nem élesít. Mentsd a piszkozatot, aktiváld a mentett parancskiadást, majd külön erősítsd meg az időzítők engedélyezését.</p>
+      <div id="tenant-timer-list" class="bot-cards" aria-live="polite"></div>
+      <form id="tenant-timer-form" class="tenant-edit-form">
+        <h3>Új ismétlődő szöveges időzítő</h3>
+        <label for="tenant-timer-message">Chatüzenet</label><textarea id="tenant-timer-message" required maxlength="500" rows="3"></textarea>
+        <div class="fields"><div><label for="tenant-timer-minutes">Ismétlés percekben</label><input id="tenant-timer-minutes" type="number" min="1" max="10080" step="1" value="15" required></div><div><label for="tenant-timer-live">Adásfeltétel</label><select id="tenant-timer-live"><option value="always">Mindig</option><option value="live-only">Csak élő adásban</option><option value="offline-only">Csak offline</option></select></div></div>
+        <button type="submit" id="tenant-add-timer" disabled>Időzítő a piszkozathoz</button>
+      </form>
+    </section>
+  </div>
+  <div id="bot-health-panel" aria-label="Közös bot diagnosztikája"><section id="chatbot-health" hidden></section></div>
+  <noscript>A chatbot kezelőfelületéhez JavaScript szükséges. A bot állapota ettől még nem változik.</noscript>
+</main>
+</body>
+</html>

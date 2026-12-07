@@ -36,7 +36,7 @@
   const confirmText=make("span");confirmRow.append(confirm,confirmText);
   const actions=make("div","","bot-actions"),action=make("button"),refresh=make("button","Rögzített állapot frissítése");
   action.type=refresh.type="button";action.id="managed-registration-action";refresh.id="managed-registration-refresh";
-  const permissions=make("a","Twitch-fiók és engedélyek","action");permissions.href="/admin/integrations?provider=twitch";
+  const permissions=make("a","Twitch-fiók és engedélyek","action");permissions.href=document.body.dataset.tenantManagedChatbot==="true"?"#tenant-channel":"/admin/integrations?provider=twitch";
   actions.append(action,refresh,permissions);
   panel.append(heading,make("p","A platform közös botját ezen a csatornán használhatod, külön saját botfiók nélkül. A kapcsolat regisztrációja nem kapcsolja be az üzenetküldést vagy az automatizációt.","note"),phase,status,confirmRow,actions);
   const parent=document.getElementById("bot-overview-panel")||document.querySelector("main");if(!parent)return;parent.append(panel);
@@ -59,7 +59,7 @@
   roleConfirmRow.append(roleConfirm,make("span"," Engedélyezem, hogy a központi bot normál Twitch-moderátor legyen a saját csatornámon. A szerepkört a Twitch-en később visszavonhatom."));
   const roleActions=make("div","","bot-actions"),roleGrant=make("button","Moderátori jogosultság megadása"),roleCheck=make("button","Moderátori állapot ellenőrzése");
   roleGrant.type=roleCheck.type="button";roleGrant.id="managed-moderator-grant";roleCheck.id="managed-moderator-check";
-  const rolePermissions=make("a","Szükséges Twitch-engedély megadása","action");rolePermissions.href="/admin/integrations?provider=twitch&permission=roles&setup=managed-bot-moderator#twitch-permission-title";
+  const rolePermissions=make("a","Szükséges Twitch-engedély megadása","action");rolePermissions.href=document.body.dataset.tenantManagedChatbot==="true"?"#tenant-channel":"/admin/integrations?provider=twitch&permission=roles&setup=managed-bot-moderator#twitch-permission-title";
   roleActions.append(roleGrant,roleCheck,rolePermissions);
   const roleHint=make("p","","note");roleHint.id="managed-moderator-next-step";
   rolePanel.append(roleHeading,make("p","A Twitch moderátorai mentesülnek a követő- és feliratkozói chatkorlátozás alól. Egyéni botfiók vagy kézi /mod parancs nem szükséges. Ha nem szeretnél moderátori jogot adni, a csatornaengedélyes módot is választhatod. A szerepkör megadása nem kapcsolja be az üzenetküldést.","note"),roleStatus,roleConfirmRow,roleHint,roleActions);
@@ -380,10 +380,10 @@
     const cards=make("div","","bot-cards");
     const countCard=(title,n)=>{const card=make("div","","bot-card");card.append(make("span",title),make("strong",String(n)));return card;};
     for(const [name,title] of Object.entries(labels))cards.append(countCard(title,c[name]));
-    result.append(cards,make("h3","Biztonsági limitek (gördülő időablak)"),make("p",data.quotas.scope==="commands_and_timers"?"A küldési foglalások a parancsok és időzítők közös kvótáját mutatják. A döntések száma csak a parancsnaplóé.":"A küldési foglalások a parancsnapló kvótáját mutatják.","note"));
+    result.append(cards,make("h3","Helyi biztonsági limitek (gördülő időablak)"),make("p",data.quotas.scope==="commands_and_timers"?"A küldési foglalások a saját webhely parancsainak és időzítőinek közös kvótáját mutatják. A döntések száma csak a saját parancsnaplóé.":"A küldési foglalások a saját webhely parancsnaplójának kvótáját mutatják.","note"),make("p","Külön platformszintű biztonsági korlát: a közös bot összes csatornáján együtt legfeljebb 10 küldési foglalás / 60 mp és 500 / 24 óra. A helyi maradék nem garantálja a küldést; más munkaterületek használata itt nem jelenik meg.","note"));
     const limits=make("div","","bot-cards");
     for(const [name,title] of Object.entries(limitLabels)){const q=data.quotas[name],card=make("div","","bot-card");card.append(make("strong",title),make("p",q.used+" / "+q.limit+" · "+(q.remaining===null?"pontos maradék nem igazolt":"maradék: "+q.remaining)));limits.append(card);}
-    result.append(limits,make("p",data.quotas.rateLimitedLastMinute===true?"Az elmúlt percben Twitch-küldési korlátozás került rögzítésre. Új foglalás a korlátozási ablakban nem indulhat.":data.quotas.rateLimitedLastMinute===false?"Az elmúlt percben nincs rögzített Twitch-küldési limit.":"A limit állapota a hiányos adatokból nem igazolható.","note"));
+    result.append(limits,make("p",data.quotas.rateLimitedLastMinute===true?"A saját webhelyen az elmúlt percben Twitch-küldési korlátozás került rögzítésre. Új foglalás a korlátozási ablakban nem indulhat.":data.quotas.rateLimitedLastMinute===false?"A saját webhelyen az elmúlt percben nincs rögzített Twitch-küldési limit; a platform közös korlátja ettől még blokkolhat.":"A limit állapota a hiányos adatokból nem igazolható.","note"));
     result.append(make("h3","Kiadásonkénti eredmények"));
     if(!data.revisions.some(r=>r[key].total>0))result.append(make("p","Ebben az időablakban nincs rögzített parancsdöntés.","note"));
     const revisions=make("div","","bot-cards");

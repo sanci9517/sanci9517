@@ -1,10 +1,8 @@
 import {tenantAdministrationAllowed,isTenantAdministrationSurface} from "./core/tenant-admin-boundary";
 import {requireSiteGrant} from "./core/auth/site-access";
-import { purgeManagedLoyaltyReceipts } from "./core/twitch-managed-bot-loyalty";
-import { purgeManagedTimerReceipts, purgeManagedTimerActivity } from "./core/twitch-managed-bot-timer-store";
-import { runDueManagedChatbotTimers } from "./core/twitch-managed-bot-timer-runtime";
+import {runManagedTenantTimers,maintainManagedTenantRetention} from "./core/twitch-managed-bot-tenant-cron";
+import {managedTenantOAuthRedirectConfigured} from "./core/twitch-managed-bot-tenant-policy";
 import { managedTimerFeatureReady } from "./core/twitch-managed-bot-timer-capability";
-import { purgeManagedCommandReceipts } from "./core/twitch-managed-bot-command-activation";
 import { runScheduledManagedOperatorMaintenance } from "./core/twitch-managed-bot-maintenance-runner";
 import { adminChatbotHistoryRoute } from "./routes/admin/chatbot-history";
 import { managedBotCommandRuntimeRoute, MANAGED_COMMAND_RUNTIME_ADMIN_PATH } from "./routes/admin/managed-bot-command-runtime";
@@ -38,6 +36,7 @@ import { purgeChatbotModerationData } from "./core/chatbot-moderation-runtime";
 import { readChatbotCommunityOverlay } from "./core/chatbot-community";
 import { readChatbotOverlay } from "./core/chatbot-overlay";
 import { twitchChatbotCallback,twitchChatbotWebhook } from "./routes/integrations/twitch-chatbot";
+import {routeManagedTwitchChatbotWebhook} from "./routes/integrations/twitch-managed-bot-webhook";
 import { validateDueTwitchBotConnections } from "./core/twitch-chatbot-oauth";
 import { validateDueTwitchChannelConnections } from "./core/twitch-oauth";
 import { purgeChatbotData } from "./core/chatbot-runtime";
@@ -87,9 +86,12 @@ import type { Env } from "./types/env";
 
 export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    if(_controller.cron==="* * * * *"){if(managedTimerFeatureReady(env))ctx.waitUntil(runDueManagedChatbotTimers(env,getCanonicalSiteContext().siteId).catch(()=>console.error("Managed timer runner unavailable")));ctx.waitUntil((async()=>{const recovered=await maintainChatbotInbox(env,getCanonicalSiteContext().siteId,chatbotInboxProcessor(env)).catch(()=>false);if(!recovered)await runDueChatbotTimers(env);})().catch(()=>console.error("Chatbot minute runner unavailable")));if(Math.floor(_controller.scheduledTime/60000)%5===0){ctx.waitUntil(purgeChatbotModerationData(env).catch(()=>console.error("Chatbot moderation retention unavailable")));if(env.TWITCH_MANAGED_BOT_MAINTENANCE_READY==="enabled"&&env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled"&&env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE==="d1")ctx.waitUntil(runScheduledManagedOperatorMaintenance(env,_controller.scheduledTime).then(code=>{if(["storage_uncertain","storage_unavailable","provider_uncertain","reauthorization_required","operator_recovery_required"].includes(code))console.warn("Managed operator maintenance requires attention:",code);}).catch(()=>console.error("Managed operator maintenance unavailable")));}return;}
+    if(_controller.cron==="* * * * *"){if(managedTimerFeatureReady(env))ctx.waitUntil(runManagedTenantTimers(env,_controller.scheduledTime).catch(()=>console.error("Managed timer runner unavailable")));ctx.waitUntil((async()=>{const recovered=await maintainChatbotInbox(env,getCanonicalSiteContext().siteId,chatbotInboxProcessor(env)).catch(()=>false);if(!recovered)await runDueChatbotTimers(env);})().catch(()=>console.error("Chatbot minute runner unavailable")));if(Math.floor(_controller.scheduledTime/60000)%5===0){ctx.waitUntil(purgeChatbotModerationData(env).catch(()=>console.error("Chatbot moderation retention unavailable")));if(env.TWITCH_MANAGED_BOT_MAINTENANCE_READY==="enabled"&&env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled"&&env.TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE==="d1")ctx.waitUntil(runScheduledManagedOperatorMaintenance(env,_controller.scheduledTime).then(code=>{if(["storage_uncertain","storage_unavailable","provider_uncertain","reauthorization_required","operator_recovery_required"].includes(code))console.warn("Managed operator maintenance requires attention:",code);}).catch(()=>console.error("Managed operator maintenance unavailable")));}return;}
     if(_controller.cron==="*/2 * * * *"){ctx.waitUntil(runDueChatbotFlows(env).catch(()=>console.error("Chatbot flow runner unavailable")));return;}
-    if(_controller.cron==="*/30 * * * *"){if(env.TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY==="enabled")ctx.waitUntil(purgeManagedLoyaltyReceipts(env.DB,getCanonicalSiteContext().siteId,_controller.scheduledTime).catch(()=>console.error("Managed loyalty retention unavailable")));if(env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY==="enabled")ctx.waitUntil(purgeManagedTimerReceipts(env.DB,getCanonicalSiteContext().siteId,_controller.scheduledTime));if(env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY==="enabled")ctx.waitUntil(purgeManagedTimerActivity(env.DB,getCanonicalSiteContext().siteId,_controller.scheduledTime).catch(()=>console.error("Managed timer activity retention unavailable")));ctx.waitUntil(validateDueTwitchBotConnections(env).catch(()=>console.error("Chatbot token maintenance unavailable")));ctx.waitUntil(validateDueTwitchChannelConnections(env,_controller.scheduledTime).then(result=>{if(result.failed||result.remaining)console.warn("Twitch channel maintenance needs attention",result.failed,result.remaining);}).catch(()=>console.error("Twitch channel maintenance unavailable")));if(env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled")ctx.waitUntil(purgeManagedCommandReceipts(env.DB,getCanonicalSiteContext().siteId,_controller.scheduledTime));return;}
+    if(_controller.cron==="*/30 * * * *"){
+      if([env.TWITCH_MANAGED_BOT_SCHEMA_READY,env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY,env.TWITCH_MANAGED_BOT_TIMER_ACTIVITY_SCHEMA_READY,env.TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY].includes("enabled"))ctx.waitUntil(maintainManagedTenantRetention(env,_controller.scheduledTime).catch(()=>console.error("Managed retention unavailable")));
+      ctx.waitUntil(validateDueTwitchBotConnections(env).catch(()=>console.error("Chatbot token maintenance unavailable")));
+      ctx.waitUntil(validateDueTwitchChannelConnections(env,_controller.scheduledTime).then(result=>{if(result.failed||result.remaining)console.warn("Twitch channel maintenance needs attention",result.failed,result.remaining);}).catch(()=>console.error("Twitch channel maintenance unavailable")));return;}
     if(_controller.cron==="19 3 * * *"){
     ctx.waitUntil(purgeExpiredChatbotFlowRuns(env.DB).catch(()=>console.error("Chatbot flow retention unavailable")));
     ctx.waitUntil(purgeChatbotTimerData(env).catch(()=>console.error("Chatbot timer retention unavailable")));
@@ -118,6 +120,18 @@ export default {
     const url = new URL(request.url);
     const pathname = url.pathname.replace(/\/+$/, "") || "/";
     if (pathname === "/api/health") return healthRoute();
+    // The operator's registered callback is platform ingress: the first
+    // tenant's active site/session is not a prerequisite for another
+    // tenant's signed EventSub delivery. Only the exact configured URL can
+    // bypass ordinary host resolution, and only authenticated managed
+    // routing may select a target. Private fallback still resolves its host.
+    let managedWebhookChecked=false;
+    if(pathname==="/api/integrations/twitch/chatbot/webhook"&&request.url===env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL&&env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled"){
+      const managed=await routeManagedTwitchChatbotWebhook(request,env,getCanonicalSiteContext().siteId,ctx);
+      if(managed instanceof Response)return managed;
+      if(managed instanceof Request)request=managed;
+      managedWebhookChecked=true;
+    }
     const preview=isDraftPreviewRequested(url),previewHtml=preview&&(pathname==="/"||pathname==="/index.html"||pathname.startsWith("/p/")||pathname==="/visual-page.html"),previewApi=preview&&(pathname==="/api/public/pages"||pathname==="/api/public/presentation");
     const previewSurface=previewHtml||previewApi;
     const previewFailure=(response:Response)=>previewHtml?draftPreviewErrorHtml(response.status):previewApi?withDraftPreviewHeaders(response):response;
@@ -127,7 +141,8 @@ export default {
     const { siteId } = site;
     if (pathname === "/api/public/chatbot-overlay") return readChatbotOverlay(request,env.DB,siteId,"main",Date.now(),()=>readChatbotCommunityOverlay(env,siteId));
     if (pathname === "/overlay/chatbot") {const page=await env.ASSETS.fetch(assetRequest("/chatbot-overlay.html",request));const headers=new Headers(page.headers);headers.set("Cache-Control","no-store");headers.set("Referrer-Policy","no-referrer");headers.set("X-Robots-Tag","noindex, nofollow");headers.set("Content-Security-Policy","default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'");return new Response(page.body,{status:page.status,headers});}
-    if (pathname === "/api/integrations/twitch/chatbot/webhook" && siteId===getCanonicalSiteContext().siteId) return twitchChatbotWebhook(request,env,siteId,ctx);
+    // The registered provider callback lives on the platform host; signed managed routing selects the actual registered tenant.
+    if (pathname === "/api/integrations/twitch/chatbot/webhook" && siteId===getCanonicalSiteContext().siteId) return twitchChatbotWebhook(request,env,siteId,ctx,managedWebhookChecked);
     if(pathname==="/api/integrations/twitch/automod-review/webhook")return siteId===getCanonicalSiteContext().siteId?twitchAutoModReviewWebhookRoute(request,env,siteId):new Response(null,{status:404});
     if(pathname===CHATBOT_PROVIDER_EVENT_CALLBACK_PATH)return siteId===getCanonicalSiteContext().siteId?chatbotProviderEventsWebhook(request,env,siteId):new Response(null,{status:404});
     if (pathname === "/api/integrations/twitch/eventsub/webhook") return twitchEventSubWebhookRoute(request, env, siteId);
@@ -186,6 +201,15 @@ export default {
     if (pathname === "/api/public/community-participation") return publicCommunityRoute(request, env, siteId);
     if (pathname === "/api/public/schedule") return publicScheduleRoute(request, env, siteId);
     if (pathname === "/api/integrations/twitch/chatbot/callback") return twitchChatbotCallback(request,env,siteId);
+    if(siteId!==getCanonicalSiteContext().siteId&&(pathname==="/api/integrations/twitch/connect"||pathname==="/api/integrations/twitch/callback")){
+      if(!managedTenantOAuthRedirectConfigured(env,request))return new Response("Twitch redirect not configured for this site",{status:403,headers:{"Cache-Control":"no-store"}});
+      if(pathname.endsWith("/connect")){
+        const scopes=url.searchParams.getAll("scope");
+        if(url.searchParams.getAll("preset").length!==1||url.searchParams.get("preset")!=="custom"||!scopes.includes("channel:bot")||scopes.some(scope=>!["channel:bot","channel:manage:moderators"].includes(scope)))return new Response("Managed bot scopes required",{status:400,headers:{"Cache-Control":"no-store"}});
+        return twitchConnectRoute(request,env,siteId);
+      }
+      return twitchCallbackRoute(request,env,siteId);
+    }
     if (pathname === "/api/integrations/twitch/diagnostic") return twitchConfigDiagnosticRoute(request, env, siteId);
     if (pathname === "/api/integrations") return integrationsOverviewRoute(request, env, siteId);
     const integrationRoute = pathname.match(/^\/api\/integrations\/(twitch|youtube|tiktok)\/(connect|callback|connection|validation|disconnect|disconnect-reconcile|insights|broadcast|categories|markers|commercial|ads|clips|vod-clips|schedule|schedule-vacation|polls|predictions|channel-points|chat-settings|chatters|chat-message|chat-announcement|moderation-bans|moderation-controls|moderation-blocked-terms|unban-requests|channel-roles|eventsub|chat-actions|moderation-extra|discovery|account-tools|guest-star|channel-policy|user-extras|audience)$/);
@@ -204,7 +228,7 @@ export default {
         // A separate minimal, honest tenant landing exposes only audited
         // modules. Never render the first creator's content or integrations.
         const page=await tenantAdminAsset(request,env,"/admin-tenant-home.html");
-        return tenantAdminHtml(page,html=>html.replace("__TENANT_SITE_NAME__",escapeHtml(site.siteName)).replace("__TENANT_ROLE__",escapeHtml(grant.role)));
+        return tenantAdminHtml(page,html=>html.replace("__TENANT_SITE_NAME__",escapeHtml(site.siteName)).replace("__TENANT_ROLE__",escapeHtml(grant.role)).replace('data-managed-chatbot="disabled"',tenantAdministrationAllowed(env,siteId,"/admin/chatbot","GET")&&grant.role==="admin"?'data-managed-chatbot="enabled"':'data-managed-chatbot="disabled"'));
       }
       const user = await getAuthenticatedUser(request, env);
       if (!user) return Response.redirect(new URL("/admin/login", request.url).toString(), 302);
@@ -247,6 +271,10 @@ export default {
     if (pathname === "/admin/chatbot") {
       const access = await requireSiteAdminAccess(request, env, siteId);
       if (access instanceof Response) return access.status === 401 ? Response.redirect(new URL("/admin/login", request.url).toString(), 302) : access;
+      if(siteId!==getCanonicalSiteContext().siteId){
+        const page=await tenantAdminAsset(request,env,"/admin-tenant-chatbot.html");
+        return tenantAdminHtml(page,html=>html.replace("__TENANT_SITE_NAME__",escapeHtml(site.siteName)));
+      }
       const page = await env.ASSETS.fetch(assetRequest("/admin-chatbot.html", request));
       const headers = new Headers(page.headers);headers.set("Cache-Control", "private, no-store");headers.set("X-Robots-Tag", "noindex, nofollow");
       return new Response(page.body, {status:page.status,headers});
@@ -277,7 +305,7 @@ export default {
     // let the new tenant admin backing template bypass its authenticated route.
     let decodedBackingPath=pathname;
     try{decodedBackingPath=decodeURIComponent(pathname);}catch{/* invalid encodings cannot match */}
-    if(/^\/admin-tenant-home(?:\.html)?\/?$/u.test(decodedBackingPath))return new Response("Gone",{status:410,headers:{"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}});
+    if(/^\/admin-tenant-(?:home|chatbot)(?:\.html)?\/?$/u.test(decodedBackingPath))return new Response("Gone",{status:410,headers:{"Cache-Control":"no-store","X-Robots-Tag":"noindex, nofollow"}});
     // Retired entry points must not expose the backing HTML assets directly.
     if (["/admin-media", "/admin-schedule", "/admin-design", "/admin-login", "/admin-home", "/admin-integrations", "/admin-media.html", "/admin-schedule.html", "/admin-forms.html", "/admin-design.html", "/admin-login.html", "/admin-home.html", "/admin-tenant-home.html", "/admin-integrations.html", "/admin.html", "/admin/home", "/editor-v2", "/editor-v2/index.html", "/about.html", "/community.html", "/contact.html", "/schedule.html", "/tiktok.html", "/twitch.html", "/vod.html", "/youtube.html"].includes(pathname)) {
       return new Response("Gone", { status: 410 });

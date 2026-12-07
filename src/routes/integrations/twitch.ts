@@ -1,4 +1,5 @@
 import { error, ok } from "../../core/response";
+import {DEFAULT_SITE_ID} from "../../core/site-context";
 import { requireSiteAdminAccess } from "../../core/auth/schedule-editor-access";
 import { auditStatement } from "../../core/audit";
 import {
@@ -12,8 +13,8 @@ import type { Env } from "../../types/env";
 import { hashTwitchOAuthState } from "../../core/twitch-crypto.ts";
 import { assertTwitchConnectionOwnership, getOwnedTwitchConnection } from "../../core/twitch-site-ownership.ts";
 
-function redirect(request: Request, status: string): Response {
-  const url = new URL("/admin/integrations", request.url);
+function redirect(request: Request, status: string, siteId: string): Response {
+  const url = new URL(siteId===DEFAULT_SITE_ID?"/admin/integrations":"/admin/chatbot", request.url);
   url.searchParams.set("provider", "twitch");
   url.searchParams.set("status", status);
   return new Response(null, { status: 303, headers: { Location: url.toString(), "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" } });
@@ -60,8 +61,8 @@ export async function twitchCallbackRoute(request: Request, env: Env, siteId: st
   const state = url.searchParams.get("state");
   const oauthError = url.searchParams.get("error");
 
-  if (oauthError) return redirect(request, "denied");
-  if (!code || !state || code.length>4096 || state.length>128) return redirect(request, "invalid");
+  if (oauthError) return redirect(request, "denied", siteId);
+  if (!code || !state || code.length>4096 || state.length>128) return redirect(request, "invalid", siteId);
 
   try {
     const stateHash = await hashTwitchOAuthState(state);
@@ -83,11 +84,11 @@ export async function twitchCallbackRoute(request: Request, env: Env, siteId: st
         .bind(crypto.randomUUID(), user.id, "integration.twitch.connect", "twitch_connection", connection.id, JSON.stringify({ broadcasterId: connection.broadcasterId }))
         .run();
     }
-    return redirect(request, "connected");
+    return redirect(request, "connected", siteId);
   } catch (err) {
     const codeName = err instanceof Error ? err.message : "TWITCH_OAUTH_UNKNOWN";
     const status = codeName === "TWITCH_OAUTH_STATE_INVALID" ? "invalid" : codeName === "TWITCH_PERMISSION_GRANT_MISMATCH" ? "permission-mismatch" : codeName === "TWITCH_PERMISSION_ACCOUNT_MISMATCH" ? "account-mismatch" : codeName === "TWITCH_PERMISSION_REDUCTION_UNSUPPORTED" ? "permission-reduction" : "error";
-    return redirect(request, status);
+    return redirect(request, status, siteId);
   }
 }
 

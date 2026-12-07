@@ -21,7 +21,7 @@ const operator={client_id:"client",user_id:"200",login:"managedbot",scopes:["use
 const subscription={id:"sub-1",status:"enabled",type:"channel.chat.message",version:"1",condition:{broadcaster_user_id:"100",user_id:"200"},transport:{method:"webhook",callback}};
 let seedCounter=0;
 const policy={enabled:true,award:5,dailyCap:10,minIntervalSeconds:30};
-async function setup(t,{active=true,loyalty=policy,gate=true,schema=true,command={}}={}){
+async function setup(t,{active=true,loyalty=policy,gate=true,schema=true,command={},second=false}={}){
   const sqlite=new DatabaseSync(":memory:");sqlite.exec(`PRAGMA foreign_keys=ON;
     CREATE TABLE sites(id TEXT PRIMARY KEY,name TEXT,status TEXT);INSERT INTO sites VALUES('site-default','Creator','active'),('site-other','Other','active');
     CREATE TABLE site_domains(hostname TEXT PRIMARY KEY,site_id TEXT,status TEXT,verified_at TEXT);
@@ -61,6 +61,22 @@ async function setup(t,{active=true,loyalty=policy,gate=true,schema=true,command
   sqlite.prepare("INSERT INTO chatbot_configs VALUES(?,1,?,NULL,NULL,1,?)").run("site-default",JSON.stringify(compiled.draft),baseTime);
   if(active)sqlite.prepare("INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms) VALUES(?,?,?,4,1,1,?,?,?,?,?,?,?, ?,0,?,?)").run("site-default",attemptId,"sub-1","connection-a","100",generation,"1","200","client",callback,serializeManagedCommandConfig(compiled.commands,[],null,compiled.draft.loyalty.enabled?compiled.draft.loyalty:null),activatedAt,activatedAt);
   const registration=(await readCurrentManagedRegistration(DB,"site-default")).record;
+  if(second){
+   Object.assign(env,{SITE_MEMBERSHIP_ENFORCEMENT:"enabled",SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled"});
+   const otherAttempt="b".repeat(32),otherCiphertext=await encryptTwitchToken(env.TWITCH_TOKEN_ENCRYPTION_KEY,"tenant_access_b");
+   sqlite.prepare("INSERT INTO site_twitch_connections(id,site_id,broadcaster_id,status,scopes_json,access_token_ciphertext,access_token_iv,refresh_token_ciphertext,refresh_token_iv,access_token_expires_at,last_validated_at,updated_at,refresh_lock_token,broadcaster_login) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
+    .run("connection-b","site-other","101","connected",'["channel:bot"]',otherCiphertext.ciphertext,otherCiphertext.iv,"refresh-placeholder","iv-placeholder","2030-01-01T02:00:00.000Z",new Date(baseTime).toISOString(),null,null,"creator2");
+  const generation=sqlite.prepare("SELECT generation FROM twitch_managed_channel_generations WHERE site_id='site-other'").get().generation;
+  sqlite.prepare("INSERT INTO twitch_managed_bot_registrations(attempt_id,site_id,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,version,state,created_at_ms,expires_at_ms,updated_at_ms,subscription_id) VALUES(?,?,?,?,?,?,?,?,?,1,'reserved',?,?,?,NULL)").run(otherAttempt,"site-other","connection-b","101",generation,"1","200","client",callback,baseTime,baseTime+120000,baseTime);
+  sqlite.prepare("UPDATE twitch_managed_bot_registrations SET version=2,state='submitted',updated_at_ms=? WHERE attempt_id=?").run(baseTime+1,otherAttempt);
+  sqlite.prepare("INSERT INTO twitch_managed_registration_challenge_proofs VALUES(?,?,?,?,?,?,?)").run(otherAttempt,"site-other","sub-2","challenge-delivery-b",2,baseTime+2,baseTime+2);
+  sqlite.prepare("UPDATE twitch_managed_bot_registrations SET version=3,state='pending_verification',subscription_id='sub-2',updated_at_ms=? WHERE attempt_id=?").run(baseTime+3,otherAttempt);
+  sqlite.prepare("UPDATE twitch_managed_bot_registrations SET version=4,state='verified',updated_at_ms=? WHERE attempt_id=?").run(baseTime+4,otherAttempt);
+  const compiled=compileDraft({...emptyDraft,loyalty:{...policy,award:7,dailyCap:14},commands:[{id:"greet",trigger:"hello",aliases:["hi"],template:"Hello {{user.display_name}} {{args[0]}}",replyMode:"reply",...command}]},{siteId:"site-other",channelId:"101",botUserId:"200"},1);
+  assert.equal(compiled.ok,true);
+  sqlite.prepare("INSERT INTO chatbot_configs VALUES(?,1,?,NULL,NULL,1,?)").run("site-other",JSON.stringify(compiled.draft),baseTime);
+  sqlite.prepare("INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms) VALUES(?,?,?,4,1,1,?,?,?,?,?,?,?, ?,0,?,?)").run("site-other",otherAttempt,"sub-2","connection-b","101",generation,"1","200","client",callback,serializeManagedCommandConfig(compiled.commands,[],null,compiled.draft.loyalty.enabled?compiled.draft.loyalty:null),activatedAt,activatedAt);
+  }
   return {sqlite,env,registration,reads,writes};
 }
 async function request(registration,{messageId="msg-a",deliveryId="delivery-a",text="ordinary signed chat",userId="300",displayName="Viewer",when=now,sourceChannelId,callbackUrl=callback,sub="sub-1",secretOverride,badges=[]}={}){
@@ -104,7 +120,7 @@ test("authenticity, source/site binding, bot-loop, grant, and policy gates fail 
   const req=await request(f.registration,options);
   assert.notEqual((await prepareManagedBotCommandNotification(f.env,SITE,req,now)).code,"reserved");
  }
- assert.equal((await prepareManagedBotCommandNotification(f.env,"site-other",await request(f.registration),now)).code,"invalid");
+ assert.equal((await prepareManagedBotCommandNotification(f.env,"site-other",await request(f.registration),now)).code,"disabled");
  assert.equal(ledger(f).length,0);assert.equal(receipts(f).length,0);
  f.env.TWITCH_MANAGED_BOT_LOYALTY_SCHEMA_READY="disabled";
  assert.equal((await deliver(f)).code,"ignored");assert.equal(receipts(f).length,0);assert.ok(!f.reads.some(s=>s.includes("twitch_managed_chatbot_loyalty_limits")));
@@ -262,4 +278,30 @@ test("balance change during verified provider preflight cancels the command's st
  const calls=provider(t,{onRead:()=>{seedEarn(f,"300","other-act",7,now+1000);return Response.json({data:[subscription]});}});
  const res=await deliver(f,{messageId:"check-points",deliveryId:"check-points",text:"!points"});assert.equal(res.code,"reserved");
  await res.dispatch();assert.equal(calls.filter(c=>c.kind==="send").length,0);assert.equal(await points(f,"300"),12);assert.ok(ledger(f).every(row=>row.kind==="earn"));
+});
+
+test("two verified tenants award the same logical message and viewer IDs independently; balance, retention and archive are isolated",async t=>{
+ const f=await setup(t,{second:true});noProvider(t);
+ const a=await readManagedCommandActivation(f.env.DB,SITE,now),b=await readManagedCommandActivation(f.env.DB,"site-other",now);
+ assert.ok(a);assert.ok(b);
+ assert.notEqual((await prepareManagedBotCommandNotification(f.env,"site-other",await request(f.registration),now)).code,"reserved");
+ assert.equal(ledger(f).length,0);
+ const ea=event("same-message","300",now),eb={...ea,siteId:"site-other",channelId:"101"};
+ assert.equal((await awardManagedBotLoyaltyActivity(f.env,a,ea,"same-delivery",now)).status,"applied");
+ assert.equal((await awardManagedBotLoyaltyActivity(f.env,b,eb,"same-delivery",now)).status,"applied");
+ assert.equal(await readManagedLoyaltyBalance(f.env,a,ea,now+100),5);
+ assert.equal(await readManagedLoyaltyBalance(f.env,b,eb,now+100),7);
+ assert.equal(await readManagedLoyaltyBalance(f.env,a,eb,now+100),undefined);
+ assert.equal((await awardManagedBotLoyaltyActivity(f.env,a,eb,"foreign-delivery",now+100)).status,"blocked");
+ assert.equal(await points(f,"300"),5);
+ assert.equal(await readChatbotPoints(f.env.DB,{siteId:"site-other",platform:"twitch",userId:"300"}),7);
+ const rows=receipts(f);assert.equal(rows.length,2);
+ assert.notEqual(rows[0].delivery_hash,rows[1].delivery_hash);
+ const expiry=rows.find(r=>r.site_id===SITE).expires_at_ms;
+ assert.equal(await purgeManagedLoyaltyReceipts(f.env.DB,SITE,expiry),1);
+ assert.equal(receipts(f).length,1);assert.equal(receipts(f)[0].site_id,"site-other");
+ f.sqlite.exec("UPDATE sites SET status='archived' WHERE id='site-other'");
+ assert.equal(await readManagedLoyaltyBalance(f.env,b,eb,now+100),undefined);
+ assert.equal((await awardManagedBotLoyaltyActivity(f.env,b,{...eb,messageId:"after-archive",occurredAtMs:now+31000},"new-delivery",now+31000)).status,"blocked");
+ assert.equal(ledger(f).length,2);
 });

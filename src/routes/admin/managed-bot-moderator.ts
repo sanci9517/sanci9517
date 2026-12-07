@@ -1,6 +1,7 @@
 import type {Env} from "../../types/env.ts";
 import {requireSiteAdminAccess} from "../../core/auth/schedule-editor-access.ts";
-import {getCanonicalSiteContext} from "../../core/site-context.ts";
+import {resolvedRequestSite,resolveRequestSite} from "../../core/site-domain.ts";
+import {managedTenantRuntimeAllowed} from "../../core/twitch-managed-bot-tenant-policy.ts";
 import {managedRegistrationAvailability} from "../../core/twitch-managed-bot-registration-service.ts";
 import {manageCentralBotModerator} from "../../core/twitch-managed-bot-moderator.ts";
 
@@ -18,20 +19,21 @@ async function readAction(request:Request):Promise<"check"|"grant"|null>{
 }
 export async function managedBotModeratorRoute(request:Request,env:Env,siteId:string):Promise<Response>{
   try{
-    // Keep the existing canonical-site production administration boundary.
-    // The operation itself is site scoped; do not unlock other tenants here.
-    if(siteId!==getCanonicalSiteContext().siteId||managedRegistrationAvailability(env)!=="ready")return reject(404);
-    const url=new URL(request.url),origin=new URL(env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL!).origin;
-    if(url.origin!==origin||url.pathname!==MANAGED_MODERATOR_ADMIN_PATH||url.search)return reject(404);
+    if(!managedTenantRuntimeAllowed(env,siteId)||managedRegistrationAvailability(env)!=="ready")return reject(404);
+    const url=new URL(request.url),origin=url.origin;
+    if(url.protocol!=="https:"||url.pathname!==MANAGED_MODERATOR_ADMIN_PATH||url.search)return reject(404);
+    const tenant=resolvedRequestSite(request,env)??await resolveRequestSite(request,env);
+    if(!tenant||tenant.siteId!==siteId)return reject(404);
     const actor=await requireSiteAdminAccess(request,env,siteId);
     if(actor instanceof Response)return reject(actor.status);
     if(request.method!=="POST")return reject(405);
-    if(request.headers.get("Origin")!==origin||request.headers.get("Sec-Fetch-Site")==="cross-site"||
+    if(request.headers.get("Origin")!==origin||![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site"))||
         !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")??""))return reject(403);
     let action:Awaited<ReturnType<typeof readAction>>;
     try{action=await readAction(request);}catch{return reject(400);}
     if(!action)return reject(400);
-    const result=await manageCentralBotModerator(env,siteId,actor.id,action);
+    const stillAuthorized=async()=>{const fresh=await requireSiteAdminAccess(request,env,siteId);return !(fresh instanceof Response)&&fresh.id===actor.id;};
+    const result=await manageCentralBotModerator(env,siteId,actor.id,action,stillAuthorized);
     const status=["moderator_verified","moderator_missing"].includes(result.code)?200:result.code==="moderator_scope_required"?403:
       ["provider_unavailable","storage_unavailable","role_result_unconfirmed"].includes(result.code)?503:409;
     return Response.json(result,{status,headers});

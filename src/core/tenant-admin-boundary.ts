@@ -1,4 +1,5 @@
 import {DEFAULT_SITE_ID} from "./site-context";
+import {managedTenantRuntimeAllowed,type ManagedTenantFlags} from "./twitch-managed-bot-tenant-policy";
 
 /**
  * Migration-stage route eligibility, NOT authorization. The Worker resolves
@@ -7,7 +8,7 @@ import {DEFAULT_SITE_ID} from "./site-context";
  * non-default site until its storage, UI, auth and negative tests are proven.
  * SITE_TENANT_ADMIN_ENABLED is independent from provisioning a tenant.
  */
-type Flags={SITE_TENANT_ADMIN_ENABLED?:string;SITE_MEMBERSHIP_ENFORCEMENT?:string;SITE_SCOPED_SETTINGS_ENABLED?:string};
+type Flags=ManagedTenantFlags;
 const BOOTSTRAP_SAFE=new Map<string,readonly string[]>([
  ["/admin/login",["GET"]],["/admin",["GET"]],
  ["/api/auth/login",["POST"]],["/api/auth/logout",["POST"]],["/api/auth/session",["GET"]],
@@ -15,6 +16,22 @@ const BOOTSTRAP_SAFE=new Map<string,readonly string[]>([
  ["/api/admin/schedule",["GET","POST","PUT","DELETE"]],
  ["/api/admin/schedule/media",["PUT"]],
  ["/api/admin/link-report",["GET"]]
+]);
+// Managed-only slice; private bot OAuth, legacy live sends, provider-event
+// registration, and platform operator controls remain explicitly unavailable.
+const MANAGED_CHATBOT_SAFE=new Map<string,readonly string[]>([
+ ["/admin/chatbot",["GET"]],
+ ["/api/admin/chatbot/status",["GET"]],["/api/admin/chatbot/health",["GET"]],
+ ["/api/admin/chatbot/save",["POST"]],["/api/admin/chatbot/simulate",["POST"]],
+ ["/api/admin/chatbot/managed-bot-verify",["POST"]],
+ ["/api/admin/chatbot/managed-registration",["GET","POST"]],
+ ["/api/admin/chatbot/managed-moderator",["POST"]],
+ ["/api/admin/chatbot/managed-command-runtime",["GET","POST"]],
+ ["/api/admin/chatbot/managed-command-diagnostics",["GET"]],
+ ["/api/admin/chatbot/managed-moderation-diagnostics",["GET"]],
+ ["/api/admin/chatbot/managed-timer-runtime",["GET","POST"]],
+ ["/api/integrations/twitch/connect",["GET"]],
+ ["/api/integrations/twitch/callback",["GET"]]
 ]);
 export function isTenantAdministrationSurface(pathname:string,previewSurface=false):boolean{
  return pathname.startsWith("/api/admin/")||pathname.startsWith("/api/auth/")||
@@ -27,5 +44,6 @@ export function tenantAdministrationAllowed(env:Flags,siteId:string,pathname:str
  if(env.SITE_TENANT_ADMIN_ENABLED!=="enabled"||env.SITE_MEMBERSHIP_ENFORCEMENT!=="enabled"||env.SITE_SCOPED_SETTINGS_ENABLED!=="enabled")return false;
  // Draft preview and broader editor/provider routes are independently gated;
  // no alternate path, query parameter or client role can enable them.
- return !previewSurface&&!!BOOTSTRAP_SAFE.get(pathname)?.includes(method);
+ return !previewSurface&&(!!BOOTSTRAP_SAFE.get(pathname)?.includes(method)||
+  managedTenantRuntimeAllowed(env,siteId)&&!!MANAGED_CHATBOT_SAFE.get(pathname)?.includes(method));
 }

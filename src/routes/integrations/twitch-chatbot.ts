@@ -1,3 +1,4 @@
+import {DEFAULT_SITE_ID} from "../../core/site-context.ts";
 import {routeManagedTwitchChatbotWebhook} from "./twitch-managed-bot-webhook.ts";
 import {assertPrivateTwitchBotAllowed} from "../../core/twitch-managed-bot-private-fence.ts";
 import {verifyTwitchChatbotEventSub,projectTwitchChatbotEventSub} from "../../core/twitch-chatbot-eventsub";
@@ -40,11 +41,19 @@ export const chatbotInboxProcessor=(env:Env):InboxProcessor=>async(event,verifie
  else await startChatbotKeywordFlows(env,event,sub,revision,verified);
  return "done";
 };
-export async function twitchChatbotWebhook(request:Request,env:Env,siteId:string,ctx:ExecutionContext):Promise<Response>{
+export async function twitchChatbotWebhook(request:Request,env:Env,siteId:string,ctx:ExecutionContext,managedAlreadyChecked=false):Promise<Response>{
+ if(siteId!==DEFAULT_SITE_ID)return new Response(null,{status:403});
  if(request.method!=="POST")return new Response(null,{status:405});
  // Select the durable managed binding before reading the request body or
  // trying a legacy signature. Never fall back after selecting managed.
- const managed=await routeManagedTwitchChatbotWebhook(request,env,siteId,ctx);if(managed)return managed;
+ // Shared ingress may have already performed the managed check before
+ // canonical host resolution. A byte-identical unclaimed handoff still
+ // requires the independent legacy signature and durable private fence.
+ if(!managedAlreadyChecked){
+  const managed=await routeManagedTwitchChatbotWebhook(request,env,siteId,ctx);
+  if(managed instanceof Response)return managed;
+  if(managed instanceof Request)request=managed;
+ }
  const secret=env.TWITCH_CHATBOT_EVENTSUB_SECRET||env.TWITCH_EVENTSUB_SECRET;if(!secret)return new Response(null,{status:503});
  let verified;try{verified=await verifyTwitchChatbotEventSub(request,secret);}catch{return new Response(null,{status:403});}
  try{

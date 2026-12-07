@@ -21,7 +21,7 @@ const obs=n=>({attemptId:attempt(n),id:"sub-"+n,type:"channel.chat.message",vers
 function adapter(db) {return {prepare(sql){return {bind(...values){return {first:async()=>db.prepare(sql).get(...values)??null,run:async()=>({meta:{changes:Number(db.prepare(sql).run(...values).changes)}})}}}}}}
 function setup(withCorrelation=false){
   const db=new DatabaseSync(":memory:");db.exec("PRAGMA foreign_keys=ON");
-  db.exec(`CREATE TABLE sites(id TEXT PRIMARY KEY);INSERT INTO sites VALUES('site-a'),('site-b'),('site-c');
+  db.exec(`CREATE TABLE sites(id TEXT PRIMARY KEY,status TEXT NOT NULL DEFAULT 'active');INSERT INTO sites(id) VALUES('site-a'),('site-b'),('site-c');
     CREATE TABLE site_twitch_connections(id TEXT PRIMARY KEY,site_id TEXT NOT NULL UNIQUE REFERENCES sites(id),broadcaster_id TEXT NOT NULL,status TEXT NOT NULL,scopes_json TEXT NOT NULL,access_token_ciphertext TEXT NOT NULL,access_token_iv TEXT NOT NULL,refresh_token_ciphertext TEXT NOT NULL,refresh_token_iv TEXT NOT NULL,access_token_expires_at TEXT NOT NULL,last_validated_at TEXT,updated_at TEXT,refresh_lock_token TEXT);
     INSERT INTO site_twitch_connections VALUES('connection-a','site-a','100','connected','["channel:bot"]','encrypted-token-a','iv-a','refresh-a','refresh-iv-a','2026-12-06T13:00:00Z',NULL,NULL,NULL),
     ('connection-b','site-b','100','connected','["channel:bot"]','encrypted-token-b','iv-b','refresh-b','refresh-iv-b','2026-12-06T13:00:00Z',NULL,NULL,NULL),

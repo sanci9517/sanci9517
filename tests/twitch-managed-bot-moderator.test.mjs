@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import worker from "../src/index.ts";
-import {hashSessionToken} from "../src/core/auth/session.ts";
+import {hashSessionToken,hashTenantSessionToken,generateTenantSessionToken} from "../src/core/auth/session.ts";
 import {encryptTwitchToken} from "../src/core/twitch-crypto.ts";
 import {prepareInitialManagedBotGrant} from "../src/core/twitch-managed-bot-renewal.ts";
 import {manageCentralBotModerator} from "../src/core/twitch-managed-bot-moderator.ts";
@@ -115,4 +115,35 @@ test("definite role conflict does not remove a VIP, unban or retry",async t=>{
  const f=await fixture(t,{onPost:()=>new Response("private VIP or channel eligibility response",{status:422})});
  assert.deepEqual(await (await f.route("grant")).json(),{code:"provider_rejected",canGrant:true});
  assert.deepEqual(effects(f),[{kind:"read",broadcaster:"100"},{kind:"grant",broadcaster:"100"},{kind:"read",broadcaster:"100"}]);assert.equal(f.audit().length,1);
+});
+
+test("two verified tenants with site-bound sessions grant only their own channel; peer cookies and revoked memberships fail",async t=>{
+ const f=await fixture(t);const otherPath="https://other.test"+MANAGED_MODERATOR_ADMIN_PATH;
+ Object.assign(f.env,{SITE_TENANT_ADMIN_ENABLED:"enabled",SITE_SCOPED_SETTINGS_ENABLED:"enabled",TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY:"enabled"});
+ const firstCookie=generateTenantSessionToken(),secondCookie=generateTenantSessionToken();
+ for(const [id,token,url,tenant] of [["admin",firstCookie,path,site],["outsider",secondCookie,otherPath,"site-other"]]){
+  const hash=await hashTenantSessionToken(token,tenant,new Request(url));
+  f.db.prepare("INSERT INTO sessions VALUES(?,?,?)").run(hash,id,"2999-01-01T00:00:00Z");
+ }
+ const opts=(user,url=otherPath,requestOrigin="https://other.test")=>({user,url,headers:{Origin:requestOrigin}});
+ assert.equal((await f.route("grant",opts(firstCookie))).status,401);
+ assert.equal((await f.route("grant",opts(secondCookie,path,origin))).status,401);
+ assert.equal((await f.route("grant",opts(secondCookie,otherPath,origin))).status,403);
+ assert.equal((await f.route("grant",opts(secondCookie))).status,200);
+ assert.deepEqual(effects(f),[{kind:"read",broadcaster:"300"},{kind:"grant",broadcaster:"300"},{kind:"read",broadcaster:"300"}]);
+ assert.equal(f.mods.has("100"),false);
+ assert.equal(f.audit()[0].entity_id,"site-other:300");
+ f.db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-other' AND user_id='outsider'");
+ assert.equal((await f.route("check",opts(secondCookie))).status,403);
+ assert.equal(effects(f).length,3);
+ assert.equal((await f.route("grant",opts(firstCookie,path,origin))).status,200);
+ assert.equal(f.mods.has("100"),true);
+});
+test("membership revocation between moderator proof and provider mutation stops the write",async t=>{
+ const f=await fixture(t,{onRead:({db})=>{db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-default' AND user_id='admin'");}});
+ const response=await f.route("grant");
+ assert.equal(response.status,409);
+ assert.deepEqual(await response.json(),{code:"connection_changed",canGrant:false});
+ assert.deepEqual(effects(f),[{kind:"read",broadcaster:"100"}]);
+ assert.deepEqual(f.writes,[]);
 });

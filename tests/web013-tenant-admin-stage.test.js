@@ -46,7 +46,7 @@ async function fixture(t){
  let assetCalls=[];
  const env={SITE_TENANT_ADMIN_ENABLED:'enabled',SITE_MEMBERSHIP_ENFORCEMENT:'enabled',SITE_SCOPED_SETTINGS_ENABLED:'enabled',SITE_HOST_BINDINGS:JSON.stringify({'a.example.test':'site-a','a2.example.test':'site-a','b.example.test':'site-b','pending.example.test':'site-a'}),
  DB:{beforeBatch:null,prepare(sql){const stmt=db.prepare(sql);let params=[];return {bind(...args){params=args;return this;},async first(){return stmt.get(...params)??null;},async all(){return {results:stmt.all(...params)};},async run(){return this._run();},_run(){return {meta:{changes:Number(stmt.run(...params).changes)}};}};},async batch(stmts){if(this.beforeBatch){const hook=this.beforeBatch;this.beforeBatch=null;hook();}db.exec('BEGIN');try{const results=stmts.map(s=>s._run());db.exec('COMMIT');return results;}catch(e){db.exec('ROLLBACK');throw e;}}},
- ASSETS:{async fetch(req){assetCalls.push(req);const path=new URL(req.url).pathname;assert.ok(['/admin-tenant-home.html','/admin-login.html'].includes(path));return new Response(file('public'+path),{headers:{'Content-Type':'text/html','ETag':'"shared"','Cache-Control':'public,max-age=600'}});}}};
+ ASSETS:{async fetch(req){assetCalls.push(req);const path=new URL(req.url).pathname;assert.ok(['/admin-tenant-home.html','/admin-login.html','/admin-tenant-chatbot.html'].includes(path));return new Response(file('public'+path),{headers:{'Content-Type':'text/html','ETag':'"shared"','Cache-Control':'public,max-age=600'}});}}};
  const fetch=(host,path,who='',method='GET',body,headers={})=>worker.fetch(new Request(host+path,{method,headers:{...(who?{Cookie:'sanci9517_session='+tokens[who]}:{}),...(method==='GET'?{}:{Origin:host,'Content-Type':'application/json','Sec-Fetch-Site':'same-origin'}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,{});
  return {env,db,fetch,assetCalls,tokens};
 }
@@ -129,4 +129,27 @@ test('site settings, schedule CRUD, artwork and report are independently scoped,
  assert.equal((await fetch(a,'/api/admin/schedule/media','editor','PUT',{itemId:'1d084f6e-12f2-45f7-9154-007bdb0b1833',assetId:'2c969288-284e-4491-aa3c-49767a75da8d'})).status,409);
  const report=JSON.stringify(await data(await fetch(a,'/api/admin/link-report','editor')));assert.match(report,/A missing/);assert.doesNotMatch(report,/B private report|b-absent/);
  assert.equal(db.prepare("SELECT COUNT(*) n FROM audit_log WHERE entity_id='b-row'").get().n,0);
+});
+
+test("managed chatbot is an exact independently staged tenant surface, auth and origin bound",async t=>{
+ const {fetch,env,db}=await fixture(t);
+ env.TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY="enabled";
+ for(const suffix of ["/admin/chatbot","/api/admin/chatbot/status","/api/admin/chatbot/managed-registration"]){
+  assert.equal((await fetch(a,suffix,"bob")).status,[ "/admin/chatbot"].includes(suffix)?302:401);
+  assert.equal((await fetch(a,suffix,"reader")).status,403);
+  assert.equal((await fetch(a,suffix,"editor")).status,403);
+ }
+ const shell=await fetch(a,"/admin/chatbot","alice");assert.equal(shell.status,200);assert.equal(shell.headers.get("Cache-Control"),"private, no-store");
+ assert.doesNotMatch(await shell.text(),/SANCI9517|Bob-only|__TENANT_SITE_NAME__/);
+ assert.equal((await fetch(a,"/api/admin/chatbot/save","alice","POST",{},{Origin:b})).status,403);
+ for(const path of ["/api/admin/chatbot/connect","/api/admin/chatbot/activate","/api/admin/chatbot/provider-events-list","/api/admin/managed-bot-operator/connect","/api/integrations/twitch/chatbot/callback","/admin/integrations","/admin-tenant-chatbot.html"])assert.equal((await fetch(a,path,"alice")).status,403);
+ assert.equal((await fetch(first,"/admin-tenant-chatbot.html","first")).status,410);
+ assert.equal((await fetch(a,"/api/integrations/twitch/connect?preset=custom&scope=channel:bot","alice")).status,403);
+ env.TWITCH_MANAGED_BOT_TENANT_OAUTH_REDIRECTS=JSON.stringify([b+"/api/integrations/twitch/callback"]);
+ assert.equal((await fetch(a,"/api/integrations/twitch/connect?preset=custom&scope=channel:bot","alice")).status,403);
+ env.TWITCH_MANAGED_BOT_TENANT_OAUTH_REDIRECTS=JSON.stringify([a+"/api/integrations/twitch/callback"]);
+ assert.equal((await fetch(a,"/api/integrations/twitch/connect?preset=custom&scope=user:write:chat","alice")).status,400);
+ db.exec("UPDATE site_memberships SET status='revoked' WHERE site_id='site-a' AND user_id='alice'");
+ assert.equal((await fetch(a,"/admin/chatbot","alice")).status,403);
+ assert.equal((await fetch(a,"/api/integrations/twitch/connect?preset=custom&scope=channel:bot","alice")).status,403);
 });

@@ -178,5 +178,10 @@
     "name": "0067_twitch_managed_registration_reconnect_recovery.sql",
     "path": "scripts/pending/0067_twitch_managed_registration_reconnect_recovery.sql",
     "sha256": "f8026edf3bb877b3164e34eff4087524bcbefddde0f48796dcbbe12fa2063c1a"
+  },
+  {
+    "name": "0068_twitch_managed_global_send_budget.sql",
+    "path": "scripts/pending/0068_twitch_managed_global_send_budget.sql",
+    "sha256": "b7b39a3ea200c32fc90e2567cad5db9b668597efa352d2774839d893ad67fa65"
   }
 ]

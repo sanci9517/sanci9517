@@ -1,4 +1,4 @@
-/** Multi-site ingress prerequisite, deliberately not wired to public routes.
+/** Authenticated multi-site ingress prerequisite.
  * One operator callback and bot can represent many channels. The unsigned
  * condition is only an indexed candidate hint; it never grants authority or
  * exposes a tenant identifier until the exact per-attempt HMAC and binding
@@ -15,11 +15,17 @@ const MAX_BYTES=64*1024,ID=/^[A-Za-z0-9_-]{1,128}$/u,USER=/^\d{1,32}$/u;
 const text=(value:unknown,re:RegExp):value is string=>typeof value==="string"&&re.test(value);
 const obj=(value:unknown):value is Record<string,unknown>=>!!value&&typeof value==="object"&&!Array.isArray(value);
 const clock=(value:unknown):value is number=>typeof value==="number"&&Number.isSafeInteger(value)&&value>=0&&value<=Number.MAX_SAFE_INTEGER-120000;
-const same=(a:ManagedRegistrationRecord,b:ManagedRegistrationRecord)=>a.schema===b.schema&&a.siteId===b.siteId&&a.attemptId===b.attemptId&&a.channelConnectionId===b.channelConnectionId&&a.channelUserId===b.channelUserId&&a.channelGeneration===b.channelGeneration&&a.operatorGeneration===b.operatorGeneration&&a.botUserId===b.botUserId&&a.clientId===b.clientId&&a.callback===b.callback&&a.createdAtMs===b.createdAtMs&&a.expiresAtMs===b.expiresAtMs&&a.state===b.state&&a.version===b.version&&a.subscriptionId===b.subscriptionId&&a.updatedAtMs===b.updatedAtMs;
+export const sameManagedWebhookRegistration=(a:ManagedRegistrationRecord,b:ManagedRegistrationRecord)=>a.schema===b.schema&&a.siteId===b.siteId&&a.attemptId===b.attemptId&&a.channelConnectionId===b.channelConnectionId&&a.channelUserId===b.channelUserId&&a.channelGeneration===b.channelGeneration&&a.operatorGeneration===b.operatorGeneration&&a.botUserId===b.botUserId&&a.clientId===b.clientId&&a.callback===b.callback&&a.createdAtMs===b.createdAtMs&&a.expiresAtMs===b.expiresAtMs&&a.state===b.state&&a.version===b.version&&a.subscriptionId===b.subscriptionId&&a.updatedAtMs===b.updatedAtMs;
 type RoutingEnv=Pick<ManagedRegistrationServiceEnv,"DB"|"TWITCH_CLIENT_ID"|"TWITCH_MANAGED_BOT_USER_ID"|"TWITCH_MANAGED_BOT_ENABLED"|"TWITCH_MANAGED_BOT_SCHEMA_READY"|"TWITCH_MANAGED_BOT_CREDENTIAL_SOURCE"|"TWITCH_MANAGED_BOT_REGISTRATION_READY"|"TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL"|"TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET"|"TWITCH_CHATBOT_EVENTSUB_SECRET"|"TWITCH_EVENTSUB_SECRET"|"TWITCH_TOKEN_ENCRYPTION_KEY"|"TWITCH_MANAGED_BOT_TOKEN_ENCRYPTION_KEY">;
 type Denied=Readonly<{kind:"denied";code:"disabled"|"invalid"|"storage_unavailable"|"registration_changed"}>;
 export type AuthenticatedManagedWebhookIngress=Readonly<{kind:"authenticated";messageKind:"challenge"|"revocation"|"notification";record:ManagedRegistrationRecord;request:Request}>;
 export type ManagedWebhookIngress=Denied|AuthenticatedManagedWebhookIngress;
+// Internal private-path handoff only. The unsigned tuple has no unresolved
+// registration under the configured app. It grants NO authorization; the
+// canonical-only legacy handler must independently verify its secret and exact
+// private subscription, and the canonical managed fence must still be empty.
+type Unclaimed=Readonly<{kind:"unclaimed";request:Request}>;
+type SharedIngress=ManagedWebhookIngress|Unclaimed;
 const deny=(code:Denied["code"]):Denied=>Object.freeze({kind:"denied",code});
 async function boundedBytes(request:Request):Promise<Uint8Array<ArrayBuffer>>{
  const declared=request.headers.get("content-length");
@@ -37,11 +43,11 @@ async function boundedBytes(request:Request):Promise<Uint8Array<ArrayBuffer>>{
 /** Consumes the original body once. A successful result carries a new
  * byte-identical Request only for a later trusted handler, which MUST still
  * re-authenticate, re-read registration, and atomically fence effects. No
- * result (including absence) is an instruction to try a legacy key. The
- * original canonical handler remains unchanged until multi-site dispatch,
- * authentication/authorization and global budgets have passed acceptance.
+ * result is an instruction to try a legacy key. Only the internal canonical
+ * shared ingress wrapper may request a handoff for an entirely unclaimed
+ * tuple; malformed, ambiguous, stale or failed signatures NEVER hand off.
  */
-export async function resolveManagedWebhookIngress(request:Request,env:RoutingEnv,now=Date.now()):Promise<ManagedWebhookIngress>{
+async function resolveIngress(request:Request,env:RoutingEnv,allowUnclaimed:boolean,now:number):Promise<SharedIngress>{
  if(managedRegistrationAvailability(env)!=="ready")return deny("disabled");
  const clientId=env.TWITCH_CLIENT_ID,botUserId=env.TWITCH_MANAGED_BOT_USER_ID,callback=env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL!,root=env.TWITCH_MANAGED_BOT_EVENTSUB_ROOT_SECRET!;
  if(!clock(now)||request.method!=="POST"||request.url!==callback||!text(clientId,ID)||!text(botUserId,USER))return deny("invalid");
@@ -57,11 +63,13 @@ export async function resolveManagedWebhookIngress(request:Request,env:RoutingEn
   const body:unknown=JSON.parse(new TextDecoder("utf-8",{fatal:true,ignoreBOM:false}).decode(bytes));
   if(!obj(body)||!obj(body.subscription))return deny("invalid");
   const sub=body.subscription;
-  if(sub.type!==TWITCH_CHATBOT_SUBSCRIPTION_TYPE||sub.version!==TWITCH_CHATBOT_SUBSCRIPTION_VERSION||!text(sub.id,ID)||!obj(sub.condition)||!obj(sub.transport)||sub.transport.method!=="webhook"||sub.transport.callback!==callback||sub.condition.user_id!==botUserId||!text(sub.condition.broadcaster_user_id,USER)||sub.condition.broadcaster_user_id===botUserId)return deny("invalid");
-  const candidate=await readManagedRegistrationIngressCandidate(env.DB,{clientId,channelUserId:sub.condition.broadcaster_user_id,botUserId,callback});
+  if(sub.type!==TWITCH_CHATBOT_SUBSCRIPTION_TYPE||sub.version!==TWITCH_CHATBOT_SUBSCRIPTION_VERSION||!text(sub.id,ID)||!obj(sub.condition)||!obj(sub.transport)||sub.transport.method!=="webhook"||sub.transport.callback!==callback||!text(sub.condition.user_id,USER)||!text(sub.condition.broadcaster_user_id,USER)||sub.condition.broadcaster_user_id===sub.condition.user_id)return deny("invalid");
+  const candidate=await readManagedRegistrationIngressCandidate(env.DB,{clientId,channelUserId:sub.condition.broadcaster_user_id,botUserId:sub.condition.user_id,callback});
   if(!candidate.ok)return deny(candidate.code==="storage_unavailable"?"storage_unavailable":"invalid");
-  const r=candidate.record;if(!r)return deny("invalid");
   const newRequest=()=>new Request(callback,{method:"POST",headers,body:bytes});
+  const r=candidate.record;
+  if(!r)return allowUnclaimed?Object.freeze({kind:"unclaimed",request:newRequest()}):deny("invalid");
+  if(r.botUserId!==botUserId)return deny("invalid");
   let messageKind:AuthenticatedManagedWebhookIngress["messageKind"];
   if(kind==="webhook_callback_verification"){
    await verifyManagedTwitchRegistrationChallenge(newRequest(),root,r,now);
@@ -85,7 +93,28 @@ export async function resolveManagedWebhookIngress(request:Request,env:RoutingEn
   }
   const current=await readCurrentManagedRegistration(env.DB,r.siteId);
   if(!current.ok)return deny("storage_unavailable");
-  if(!current.record||!same(current.record,r))return deny("registration_changed");
+  if(!current.record||!sameManagedWebhookRegistration(current.record,r))return deny("registration_changed");
+  // A verified terminal revocation is negative evidence, not a grant. Keep
+  // accepting it after disconnect/inactivation so reactivation cannot revive
+  // a revoked provider object. All positive evidence requires an active site.
+  if(messageKind!=="revocation"){
+   let active:{id:string}|null;
+   try{active=await env.DB.prepare("SELECT id FROM sites WHERE id=? AND status='active'").bind(r.siteId).first<{id:string}>();}
+   catch{return deny("storage_unavailable");}
+   if(active?.id!==r.siteId)return deny("registration_changed");
+  }
   return Object.freeze({kind:"authenticated",messageKind,record:r,request:newRequest()});
  }catch{return deny("invalid");}
+}
+
+/** Public-to-module prerequisite: an unclaimed tuple is still denied. */
+export async function resolveManagedWebhookIngress(request:Request,env:RoutingEnv,now=Date.now()):Promise<ManagedWebhookIngress>{
+ const result=await resolveIngress(request,env,false,now);
+ return result.kind==="unclaimed"?deny("invalid"):result;
+}
+/** Only call from the canonical shared callback after checking the legacy
+ * binding fence. Unclaimed is not authentication; the legacy signature and
+ * exact canonical subscription are still mandatory. */
+export function resolveSharedManagedWebhookIngress(request:Request,env:RoutingEnv,allowUnclaimed:boolean,now=Date.now()):Promise<SharedIngress>{
+ return resolveIngress(request,env,allowUnclaimed,now);
 }

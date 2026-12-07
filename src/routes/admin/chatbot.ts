@@ -9,6 +9,10 @@ import {compileDraft,emptyDraft,readWorkspace,saveDraft,simulateDraft,syntheticI
 import {createTwitchBotAuthorizationUrl,ensureValidTwitchBotConnection,createTwitchBotChatSubscription,readTwitchBotChatSubscription,deleteTwitchBotChatSubscription,revokeTwitchBotConnection,getTwitchBotModerationToken,TWITCH_BOT_MODERATION_SCOPES,TWITCH_BOT_OAUTH_CALLBACK_PATH,TWITCH_BOT_EVENTSUB_CALLBACK_PATH} from "../../core/twitch-chatbot-oauth";
 import {verifyChatbotModeratorRole} from "../../core/chatbot-moderation-dispatch";
 import {getCanonicalSiteContext} from "../../core/site-context";
+import {resolveRequestSite,resolvedRequestSite} from "../../core/site-domain";
+import {getSessionToken} from "../../core/auth/session";
+import {sessionLookupHash} from "../../core/auth/require-auth";
+import {managedTenantOAuthRedirectConfigured,managedTenantRuntimeAllowed} from "../../core/twitch-managed-bot-tenant-policy";
 import {CHATBOT_PROVIDER_EVENT_CALLBACK_PATH,CHATBOT_PROVIDER_EVENT_TYPES,readChatbotProviderEvents,subscribeChatbotProviderEvent,reconcileChatbotProviderEvent,unsubscribeChatbotProviderEvent} from "../../core/chatbot-provider-events";
 import {compileChatbotFlow} from "../../core/chatbot-flows";
 import {broadcasterGrant,readSubscription} from "../../core/chatbot-runtime";
@@ -23,6 +27,16 @@ export async function readChatbotBody(request:Request):Promise<Record<string,unk
  try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>65536){await reader.cancel();return null;}body+=decoder.decode(value,{stream:true});}body+=decoder.decode();const parsed=JSON.parse(body);return parsed&&typeof parsed==="object"&&!Array.isArray(parsed)?parsed:null;}catch{return null;}
 }
 export async function adminChatbotRoute(request:Request,env:Env,siteId:string,action:string):Promise<Response>{
+ const secondary=siteId!==getCanonicalSiteContext().siteId;
+ // Only the managed, site-scoped surface is exposed to secondary tenants.
+ // Reject legacy/private activation, credentials, overlays and reward writes
+ // before loading their data, even if a future Worker caller misroutes them.
+ if(secondary){
+  const allowed=action==="status"||action==="health"?request.method==="GET":["save","simulate","managed-bot-verify"].includes(action)&&request.method==="POST";
+  if(!allowed||!managedTenantRuntimeAllowed(env,siteId))return error("SITE_FEATURE_UNAVAILABLE",403);
+  try{const site=resolvedRequestSite(request,env)??await resolveRequestSite(request,env);if(site?.siteId!==siteId)return error("SITE_ACCESS_DENIED",403);}catch{return error("SITE_ACCESS_UNAVAILABLE",503);}
+  if(request.method==="POST"&&![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site")))return error("INVALID_ORIGIN_OR_JSON",400);
+ }
  const user=await requireSiteAdminAccess(request,env,siteId);if(user instanceof Response)return user;
  try{
   if(action==="health"&&request.method==="GET")return ok(await readChatbotHealth(env,siteId));
@@ -35,6 +49,16 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
   const row=await readWorkspace(env,siteId);
   if(action==="status"&&request.method==="GET"){
    const broadcaster=await getOwnedTwitchConnection(env,siteId,user.id);
+   if(secondary){
+    const connection=await env.DB.prepare("SELECT scopes_json FROM site_twitch_connections WHERE site_id=? AND id=?").bind(siteId,broadcaster?.id??"").first<{scopes_json:string}>();
+    const scopes:unknown=connection?JSON.parse(connection.scopes_json):[];
+    const known=Array.isArray(scopes)&&scopes.every(x=>typeof x==="string");
+    const narrow=known&&scopes.every(x=>["channel:bot","channel:manage:moderators"].includes(x));
+    return ok({managedBot:await readManagedTwitchBotReadiness(env,siteId),draftRevision:row?.draft_revision??0,draft:row?JSON.parse(row.draft_json):emptyDraft,
+     broadcaster:broadcaster?{id:broadcaster.broadcasterId,login:broadcaster.broadcasterLogin,status:broadcaster.status}:null,
+     tenantOAuthRedirectConfigured:managedTenantOAuthRedirectConfigured(env,request),tenantOAuthRedirect:new URL("/api/integrations/twitch/callback",request.url).toString(),
+     tenantOAuthScopeExpansionSupported:!connection||narrow,channelBotScopeRecorded:known&&scopes.includes("channel:bot"),moderatorScopeRecorded:known&&scopes.includes("channel:manage:moderators")});
+   }
    const bot=await env.DB.prepare("SELECT bot_user_id,bot_login,channel_id,status,last_validated_at,scopes_json FROM bot_connections WHERE site_id=?").bind(siteId).first<{bot_user_id:string;bot_login:string;channel_id:string;status:string;last_validated_at:string|null;scopes_json:string}>();
    const botScopes:unknown=JSON.parse(bot?.scopes_json??"[]");
    const moderationScopes=TWITCH_BOT_MODERATION_SCOPES.filter(scope=>Array.isArray(botScopes)&&botScopes.includes(scope));
@@ -207,7 +231,8 @@ export async function adminChatbotRoute(request:Request,env:Env,siteId:string,ac
     if(typeof body.text!=="string"||body.text.length>2000||!Array.isArray(body.badges)||body.badges.some(x=>typeof x!=="string")||!["live","offline","unknown"].includes(String(body.liveStatus)))return error("INVALID_SIMULATION",400);
     return ok(simulateDraft(result.draft,siteId,rev+1,body.text,body.badges as string[],body.liveStatus as "live"|"offline"|"unknown"));
    }
-   if(!await saveDraft(env,siteId,rev,result.draft))return error("REVISION_CONFLICT",409,"Reload the saved draft before editing");
+   const session=getSessionToken(request),sessionHash=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"&&session?await sessionLookupHash(request,env,session,siteId):null;
+   if(!await saveDraft(env,siteId,rev,result.draft,sessionHash?{userId:user.id,sessionHash}:undefined))return error("REVISION_CONFLICT",409,"Reload the saved draft before editing");
    return ok({revision:rev+1,draft:result.draft});
   }
   return error("NOT_FOUND",404);

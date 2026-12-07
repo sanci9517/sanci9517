@@ -1,5 +1,6 @@
 import type {Env} from "../../types/env.ts";
-import {getCanonicalSiteContext} from "../../core/site-context.ts";
+import {managedTenantRuntimeAllowed} from "../../core/twitch-managed-bot-tenant-policy";
+import {isSiteId} from "../../core/site-context.ts";
 import {requireSiteAdminAccess} from "../../core/auth/schedule-editor-access.ts";
 import {readManagedCommandActivationStatus,activateManagedCommands,pauseManagedCommands} from "../../core/twitch-managed-bot-command-activation.ts";
 
@@ -27,11 +28,11 @@ async function readAction(request:Request):Promise<Action|null>{
  return null;
 }
 export async function managedBotCommandRuntimeRoute(request:Request,env:Env,siteId:string):Promise<Response>{
- // The production site router resolved the canonical site/host before this
+ // The production site router resolved the active site/host before this
  // route; a stale/disabled grant must not prevent a site's admin from pausing.
  try{
   const url=new URL(request.url);
-  if(siteId!==getCanonicalSiteContext().siteId||env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled"||
+  if(!isSiteId(siteId)||!managedTenantRuntimeAllowed(env,siteId)||env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled"||
     url.protocol!=="https:"||url.pathname!==MANAGED_COMMAND_RUNTIME_ADMIN_PATH||url.search)return reject();
   const actor=await requireSiteAdminAccess(request,env,siteId);
   if(actor instanceof Response)return reject(actor.status);
@@ -41,11 +42,13 @@ export async function managedBotCommandRuntimeRoute(request:Request,env:Env,site
     !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")??""))return reject(403);
   let action:Action|null;try{action=await readAction(request);}catch{return reject(400);}
   if(!action)return reject(400);
+  const actorId=env.SITE_MEMBERSHIP_ENFORCEMENT==="enabled"?actor.id:undefined;
+  const now=Date.now();
   const result=await (action.action==="activate"
-    ?activateManagedCommands(env,siteId,action.expectedDraftRevision,action.expectedActivationVersion)
-    :pauseManagedCommands(env,siteId,action.expectedActivationVersion));
+    ?activateManagedCommands(env,siteId,action.expectedDraftRevision,action.expectedActivationVersion,now,actorId)
+    :pauseManagedCommands(env,siteId,action.expectedActivationVersion,now,actorId));
   const success=action.action==="activate"?result.active:result.code==="paused";
-  const status=success?200:["storage_unavailable","provider_unavailable"].includes(result.code)?503:409;
+  const status=success?200:result.code==="authorization_changed"?403:["storage_unavailable","provider_unavailable"].includes(result.code)?503:409;
   return Response.json(result,{status,headers});
  }catch{return reject(503);}
 }

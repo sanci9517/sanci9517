@@ -9,7 +9,7 @@ function setup(role="admin"){
  return {env,reads:()=>reads};
 }
 const request=(method="GET",body,extra={},url=path)=>new Request(url,{method,headers:{Cookie:"sanci9517_session=fixture",Origin:origin,"Content-Type":"application/json",...extra},...(body===undefined?{}:{body})});
-test("managed command admin requires canonical site, installed schema gate and admin session",async()=>{
+test("managed command admin rejects unresolved or unauthorized sites, installed schema gate and admin session",async()=>{
  const {env,reads}=setup();
  assert.equal((await managedBotCommandRuntimeRoute(request(),{...env,TWITCH_MANAGED_BOT_SCHEMA_READY:undefined},site)).status,404);
  assert.equal((await managedBotCommandRuntimeRoute(request(),env,"other")).status,404);

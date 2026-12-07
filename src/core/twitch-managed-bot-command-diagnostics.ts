@@ -2,7 +2,8 @@
  * Counts observations in the durable ledger, not Twitch delivery guarantees.
  * No provider calls, writes, credentials, command text or individual IDs. */
 import type {Env} from "../types/env";
-import {getCanonicalSiteContext} from "./site-context";
+import {isSiteId} from "./site-context";
+import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
 import {managedCommandRuntimeAvailability} from "./twitch-managed-bot-command-activation";
 const DAY=86400000,MINUTE=60000,MAX_ROWS=4001,MAX_REVISIONS=20;
 const KEYS=["ignored","reservedPending","reservedExpired","sendingPending","sendingExpired","sent","dropped","rejected","rateLimited","uncertain","cancelled"] as const;
@@ -87,12 +88,14 @@ function countRow(row:Row,into:{last24h:MutableCounts;last48h:MutableCounts}):bo
 type DiagnosticEnv=Env;
 export async function readManagedCommandDiagnostics(env:DiagnosticEnv,siteId:string,now=Date.now()):Promise<ManagedCommandDiagnostics>{
  const runtimeGate=managedCommandRuntimeAvailability(env);
- if(siteId!==getCanonicalSiteContext().siteId||!safeInt(now,0,Number.MAX_SAFE_INTEGER-DAY))return failure("invalid",runtimeGate);
+ if(!isSiteId(siteId)||!safeInt(now,0,Number.MAX_SAFE_INTEGER-DAY))return failure("invalid",runtimeGate);
+ if(!managedTenantRuntimeAllowed(env,siteId))return failure("disabled",runtimeGate);
  // A disabled runtime may still have retained receipts. Schema-ready is the
  // sole read gate; do not query tables that do not exist on legacy installs.
  if(env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled")return failure("disabled",runtimeGate);
  try{
-  const snapshot=await env.DB.prepare("SELECT activation_version AS activationVersion,draft_revision AS draftRevision,paused FROM twitch_managed_chatbot_command_activations WHERE site_id=?").bind(siteId).first<{activationVersion:number;draftRevision:number;paused:number}>();
+  if(!await env.DB.prepare("SELECT 1 AS active FROM sites WHERE id=? AND status='active'").bind(siteId).first())return failure("invalid",runtimeGate);
+  const snapshot=await env.DB.prepare("SELECT activation_version AS activationVersion,draft_revision AS draftRevision,paused FROM twitch_managed_chatbot_command_activations a JOIN sites s ON s.id=a.site_id AND s.status='active' WHERE a.site_id=?").bind(siteId).first<{activationVersion:number;draftRevision:number;paused:number}>();
   if(snapshot&&(!safeInt(snapshot.activationVersion,1)||!safeInt(snapshot.draftRevision,1)||(snapshot.paused!==0&&snapshot.paused!==1)))return failure("storage_unavailable",runtimeGate);
   const activation:Activation|null=snapshot?Object.freeze({activationVersion:snapshot.activationVersion,draftRevision:snapshot.draftRevision,paused:snapshot.paused===1}):null;
   const combined=env.TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY==="enabled";

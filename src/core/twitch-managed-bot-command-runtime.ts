@@ -7,6 +7,7 @@
  */
 import {observeManagedModeration} from "./twitch-managed-bot-moderation-observer";
 import {recordManagedTimerActivity} from "./twitch-managed-bot-timer-store.ts";
+import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
 import type { Env } from "../types/env.ts";
 import { managedRegistrationAvailability } from "./twitch-managed-bot-registration-service.ts";
 import { readCurrentManagedRegistration } from "./twitch-managed-bot-registration-store.ts";
@@ -51,6 +52,7 @@ function exactRegistration(a:ManagedRegistrationRecord,b:ManagedRegistrationReco
 export async function prepareManagedBotCommandNotification(env:Env,siteId:string,request:Request,now=Date.now()):Promise<ManagedCommandAdmission>{
   if(!enabled(env))return blocked("disabled");
   if(typeof siteId!=="string"||!SITE.test(siteId)||!clock(now)||request.method!=="POST"||request.url!==env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL)return blocked("invalid");
+  if(!managedTenantRuntimeAllowed(env,siteId))return blocked("disabled");
   const started=Date.now(),actualNow=()=>now+Math.max(0,Date.now()-started);
   const current=await readCurrentManagedRegistration(env.DB,siteId);
   if(!current.ok)return blocked("storage_unavailable");
@@ -123,7 +125,7 @@ export async function prepareManagedBotCommandNotification(env:Env,siteId:string
     if(used)return;used=true;
     let status:"sent"|"dropped"|"rejected"|"rate_limited"|"uncertain"|"cancelled"="cancelled";
     try{
-      const fresh=()=>enabled(env)&&(!context.names.has("points.balance")||managedLoyaltyReady(env))&&actualNow()<reservedAt+DISPATCH_WINDOW_MS;
+      const fresh=()=>enabled(env)&&managedTenantRuntimeAllowed(env,registration.siteId)&&(!context.names.has("points.balance")||managedLoyaltyReady(env))&&actualNow()<reservedAt+DISPATCH_WINDOW_MS;
       if(!fresh())return;
       // Re-evaluate the exact in-memory local context after admission.
       // A placeholder of zero at admission only validates template structure.
@@ -191,7 +193,7 @@ async function prepareKeywordReply(env:Env,active:ManagedCommandActivation,event
  let used=false;
  return Object.freeze({code:"reserved",dispatch:async()=>{
   if(used)return;used=true;
-  const fresh=()=>enabled(env)&&actualNow()<reservation.leaseUntilMs;
+  const fresh=()=>enabled(env)&&managedTenantRuntimeAllowed(env,registration.siteId)&&actualNow()<reservation.leaseUntilMs;
   let status:"sent"|"dropped"|"rejected"|"rate_limited"|"uncertain"|"cancelled"="cancelled";
   try{
    if(!fresh())return;

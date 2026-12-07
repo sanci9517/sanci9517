@@ -10,7 +10,7 @@ function setup(role="admin"){
 }
 const request=(method="GET",body,extra={},url=path)=>new Request(url,{method,headers:{Cookie:"sanci9517_session=fixture",Origin:origin,"Content-Type":"application/json",...extra},...(body===undefined?{}:{body})});
 const activation='{"confirm":true,"action":"activate","expectedDraftRevision":1,"expectedCommandActivationVersion":1,"expectedTimerActivationVersion":0}';
-test("managed timer route requires exact canonical HTTPS, schema, admin and GET or POST only",async()=>{
+test("managed timer route requires exact tenant HTTPS, schema, admin and GET or POST only",async()=>{
  const {env,reads}=setup();
  assert.equal((await managedBotTimerRuntimeRoute(request(),{...env,TWITCH_MANAGED_BOT_TIMER_SCHEMA_READY:undefined},site)).status,404);
  assert.equal((await managedBotTimerRuntimeRoute(request(),env,"other")).status,404);

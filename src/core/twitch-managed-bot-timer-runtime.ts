@@ -3,7 +3,7 @@
  * row. A claimed occurrence is not retried, even when dispatch is uncertain.
  */
 import type { Env } from "../types/env.ts";
-import { getCanonicalSiteContext } from "./site-context.ts";
+import { managedTenantRuntimeAllowed } from "./twitch-managed-bot-tenant-policy.ts";
 import { decideChatbotTimerRun } from "./chatbot-timers.ts";
 import { managedTimerFeatureReady, managedTimerSupported, managedTimerActivityReady, managedTimerLocalPolicy, managedTimerProvisionalPolicy, managedTimerNeedsStream, renderManagedTimerText, resolveManagedTimerRotationItem } from "./twitch-managed-bot-timer-capability.ts";
 import { readChatbotStreamContext, isFreshChatbotStreamContext, type ChatbotStreamContext } from "./chatbot-stream-context.ts";
@@ -19,7 +19,6 @@ import {
 
 const MAX_BATCH = 3;
 const MAX_RUN_MS = 20_000;
-const SITE = /^[A-Za-z0-9_-]{1,128}$/u;
 const clock = (value: number): boolean => Number.isSafeInteger(value) && value >= 0 && value <= Number.MAX_SAFE_INTEGER - 86_400_000;
 const enabled = (env: Env): boolean => managedTimerFeatureReady(env) && managedRegistrationAvailability(env) === "ready";
 type Outcome = "sent" | "skipped" | "failed";
@@ -28,7 +27,7 @@ export type ManagedTimerRunSummary = Readonly<{ considered: number; sent: number
 
 async function processTimer(env: Env, siteId: string, row: ManagedDueTimer, actualNow: () => number, deadline: number): Promise<Outcome> {
   const registration = row.activation.registration;
-  const fresh = () => enabled(env) && (!row.timer.activity||managedTimerActivityReady(env)) && actualNow() < deadline && !!env.TWITCH_CLIENT_ID &&
+  const fresh = () => enabled(env) && managedTenantRuntimeAllowed(env,siteId) && (!row.timer.activity||managedTimerActivityReady(env)) && actualNow() < deadline && !!env.TWITCH_CLIENT_ID &&
     registration.siteId === siteId && registration.clientId === env.TWITCH_CLIENT_ID &&
     registration.botUserId === env.TWITCH_MANAGED_BOT_USER_ID && registration.callback === env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL;
   if (!fresh() || registration.state !== "verified" || !registration.subscriptionId || !managedTimerSupported(row.timer,row.activation.config,managedTimerActivityReady(env))) return "skipped";
@@ -106,7 +105,7 @@ async function processTimer(env: Env, siteId: string, row: ManagedDueTimer, actu
  */
 export async function runDueManagedChatbotTimers(env: Env, siteId: string, now = Date.now()): Promise<ManagedTimerRunSummary> {
   const summary = { considered: 0, sent: 0, skipped: 0, failed: 0, remaining: false };
-  if (!enabled(env) || typeof siteId !== "string" || !SITE.test(siteId) || siteId !== getCanonicalSiteContext().siteId || !clock(now)) return summary;
+  if (!enabled(env) || !managedTenantRuntimeAllowed(env,siteId) || !clock(now)) return summary;
   const wallStart = Date.now(), monotonicStart = performance.now();
   const actualNow = () => now + Math.max(0, Date.now() - wallStart, Math.floor(performance.now() - monotonicStart));
   const deadline = now + MAX_RUN_MS;
@@ -114,7 +113,7 @@ export async function runDueManagedChatbotTimers(env: Env, siteId: string, now =
     const due = await readDueManagedTimers(env, siteId, actualNow(), MAX_BATCH);
     summary.remaining = due.length >= MAX_BATCH;
     for (const row of due.slice(0, MAX_BATCH)) {
-      if (!enabled(env) || actualNow() >= deadline) { summary.remaining = true; break; }
+      if (!enabled(env) || !managedTenantRuntimeAllowed(env,siteId) || actualNow() >= deadline) { summary.remaining = true; break; }
       summary.considered++;
       try { summary[await processTimer(env, siteId, row, actualNow, deadline)]++; }
       catch { summary.failed++; }

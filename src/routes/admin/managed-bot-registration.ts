@@ -1,6 +1,7 @@
 import type { Env } from "../../types/env.ts";
 import { requireSiteAdminAccess } from "../../core/auth/schedule-editor-access.ts";
-import { getCanonicalSiteContext } from "../../core/site-context.ts";
+import {resolvedRequestSite,resolveRequestSite} from "../../core/site-domain.ts";
+import {managedTenantRuntimeAllowed} from "../../core/twitch-managed-bot-tenant-policy.ts";
 import {
   managedRegistrationAvailability, readManagedBotRegistrationStatus,
   startManagedBotRegistration, reconcileManagedBotRegistration, recoverManagedBotRegistration
@@ -30,19 +31,22 @@ async function readAction(request:Request):Promise<"register"|"reconcile"|"recov
 
 export async function managedBotRegistrationRoute(request:Request,env:Env,siteId:string):Promise<Response>{
   try{
-    if(siteId!==getCanonicalSiteContext().siteId||managedRegistrationAvailability(env)!=="ready")return reject();
-    const url=new URL(request.url),origin=new URL(env.TWITCH_MANAGED_BOT_REGISTRATION_CALLBACK_URL!).origin;
-    if(url.origin!==origin||url.pathname!==MANAGED_REGISTRATION_ADMIN_PATH||url.search)return reject();
+    if(!managedTenantRuntimeAllowed(env,siteId)||managedRegistrationAvailability(env)!=="ready")return reject();
+    const url=new URL(request.url),origin=url.origin;
+    if(url.protocol!=="https:"||url.pathname!==MANAGED_REGISTRATION_ADMIN_PATH||url.search)return reject();
+    const tenant=resolvedRequestSite(request,env)??await resolveRequestSite(request,env);
+    if(!tenant||tenant.siteId!==siteId)return reject();
     const actor=await requireSiteAdminAccess(request,env,siteId);
     if(actor instanceof Response)return reject(actor.status);
     if(request.method==="GET")return Response.json(await readManagedBotRegistrationStatus(env,siteId),{headers});
     if(request.method!=="POST")return reject(405);
-    if(request.headers.get("Origin")!==origin||request.headers.get("Sec-Fetch-Site")==="cross-site"||
+    if(request.headers.get("Origin")!==origin||![null,"same-origin","none"].includes(request.headers.get("Sec-Fetch-Site"))||
       !/^application\/json(?:;|$)/i.test(request.headers.get("Content-Type")??""))return reject(403);
     let action:Awaited<ReturnType<typeof readAction>>;
     try{action=await readAction(request);}catch{return reject(400);}
     if(!action)return reject(400);
-    const result=await (action==="register"?startManagedBotRegistration(env,siteId):action==="recover"?recoverManagedBotRegistration(env,siteId):reconcileManagedBotRegistration(env,siteId));
+    const stillAuthorized=async()=>{const fresh=await requireSiteAdminAccess(request,env,siteId);return !(fresh instanceof Response)&&fresh.id===actor.id;};
+    const result=await (action==="register"?startManagedBotRegistration(env,siteId,Date.now(),stillAuthorized):action==="recover"?recoverManagedBotRegistration(env,siteId,Date.now(),stillAuthorized):reconcileManagedBotRegistration(env,siteId,Date.now(),stillAuthorized));
     const status=["registration_pending","provider_enabled","provider_not_enabled","recovered","cancelled"].includes(result.code)?200:
       ["storage_unavailable","provider_unavailable"].includes(result.code)?503:409;
     return Response.json(result,{status,headers});

@@ -4,7 +4,8 @@ import { MANAGED_VERIFIED_EPOCH_MATCH,type ManagedRegistrationEpochPair } from "
  * No private active fields, Twitch chat writes, provider retries or runtime
  * dispatch here. Server-internal calls must already be site-authorized. */
 import type {Env} from "../types/env";
-import {getCanonicalSiteContext} from "./site-context";
+import {isSiteId} from "./site-context";
+import {managedTenantRuntimeAllowed} from "./twitch-managed-bot-tenant-policy";
 import {compileDraft} from "./chatbot-workspace";
 import {chatbotTemplateVariableNames,type ChatbotConfig,type ChatbotCommand} from "./chatbot-commands";
 import {managedRegistrationAvailability,reconcileManagedBotRegistration,managedReconciledEpoch,type ManagedRegistrationServiceEnv} from "./twitch-managed-bot-registration-service.ts";
@@ -17,8 +18,8 @@ import type {ChatbotLoyaltyPolicy} from "./chatbot-loyalty";
 import {managedLoyaltyReady,type ManagedLoyaltyFlags} from "./twitch-managed-bot-loyalty-capability";
 import type {ChatbotModerationPolicy} from "./chatbot-moderation";
 type DB=Env["DB"];
-export type ManagedCommandEnv=ManagedRegistrationServiceEnv & ManagedTimerFlags & ManagedLoyaltyFlags;
-const SITE=/^[A-Za-z0-9_-]{1,128}$/u, ID=/^[A-Za-z0-9_-]{1,128}$/u, USER=/^\d{1,32}$/u;
+export type ManagedCommandEnv=ManagedRegistrationServiceEnv & ManagedTimerFlags & ManagedLoyaltyFlags & Pick<Env,"SITE_TENANT_ADMIN_ENABLED"|"SITE_MEMBERSHIP_ENFORCEMENT"|"SITE_SCOPED_SETTINGS_ENABLED"|"TWITCH_MANAGED_BOT_TENANT_RUNTIME_READY">;
+const ID=/^[A-Za-z0-9_-]{1,128}$/u, USER=/^\d{1,32}$/u;
 const MINUTE=60000,DAY=86400000,RETENTION=2*DAY,LEASE=30000;
 const id=(value:unknown,re=ID):value is string=>typeof value==="string"&&re.test(value);
 const clock=(value:unknown):value is number=>typeof value==="number"&&Number.isSafeInteger(value)&&value>=0&&value<=Number.MAX_SAFE_INTEGER-RETENTION;
@@ -77,6 +78,7 @@ const LIVE=`r.state='verified' AND r.subscription_id IS NOT NULL
  AND NOT EXISTS(SELECT 1 FROM twitch_managed_registration_conflicts p WHERE p.attempt_id=r.attempt_id)
  AND EXISTS(SELECT 1 FROM site_twitch_connections t JOIN twitch_managed_channel_generations g ON g.site_id=t.site_id AND g.connection_id=t.id
  JOIN twitch_managed_bot_operator_grant o ON o.id=1 AND o.client_id=r.client_id AND o.bot_user_id=r.bot_user_id
+ JOIN sites s ON s.id=t.site_id AND s.status='active'
  WHERE t.site_id=r.site_id AND t.broadcaster_id=r.channel_user_id AND ${MANAGED_VERIFIED_EPOCH_MATCH}
  AND t.status='connected' AND t.refresh_lock_token IS NULL AND length(t.access_token_ciphertext)>0 AND length(t.access_token_iv)>0
  AND CAST(strftime('%s',t.access_token_expires_at) AS INTEGER)>?
@@ -130,8 +132,8 @@ function decodeActive(a:ActiveRow):ManagedCommandActivation|null{
   trusted.set(result,{json:a.configJson,pair:Object.freeze(currentPair)});return result;
  }catch{return null;}
 }
-/** Only the server's canonical site is routed to this initial runtime.
- * No API/provider calls or writes in lookup. */
+/** Only the explicitly resolved site and its current active registration
+ * can enter the runtime. No API/provider calls or writes in lookup. */
 async function lookupManagedCommandActivation(db:DB,siteId:string,now:number):Promise<ManagedCommandActivation|null>{
  const row=await db.prepare(`SELECT ${COLS},r.created_at_ms AS createdAtMs,r.expires_at_ms AS expiresAtMs,r.updated_at_ms AS registrationUpdatedAtMs,
    (SELECT g.generation FROM twitch_managed_channel_generations g WHERE g.site_id=r.site_id) AS currentChannelGeneration,
@@ -141,23 +143,39 @@ async function lookupManagedCommandActivation(db:DB,siteId:string,now:number):Pr
  return row?decodeActive(row):null;
 }
 export async function readManagedCommandActivation(db:DB,siteId:string,now=Date.now()):Promise<ManagedCommandActivation|null>{
- if(siteId!==getCanonicalSiteContext().siteId||!clock(now))return null;
+ if(!isSiteId(siteId)||!clock(now))return null;
  try{return await lookupManagedCommandActivation(db,siteId,now);}catch{return null;}
 }
+// HTTP authorization supplies the actor after the membership gate. An
+// explicit active membership is required under membership enforcement. A
+// revocation racing provider reconciliation must prevent the resulting CAS.
+function adminFence(siteId:string,actorId?:string){
+ return actorId===undefined?{sql:"1",values:[]}:{sql:"EXISTS(SELECT 1 FROM site_memberships m JOIN users u ON u.id=m.user_id AND u.is_active=1 WHERE m.site_id=? AND m.user_id=? AND m.role='admin' AND m.status='active')",values:[siteId,actorId]};
+}
+async function adminStillAllowed(env:ManagedCommandEnv,siteId:string,actorId?:string):Promise<boolean>{
+ if(actorId===undefined)return env.SITE_MEMBERSHIP_ENFORCEMENT!=="enabled";
+ const authorization=adminFence(siteId,actorId);
+ return !!await env.DB.prepare("SELECT 1 AS authorized WHERE "+authorization.sql).bind(...authorization.values).first();
+}
+async function siteActive(db:DB,siteId:string):Promise<boolean>{
+ return !!await db.prepare("SELECT 1 AS active FROM sites WHERE id=? AND status='active'").bind(siteId).first();
+}
 async function rawRead(db:DB,siteId:string):Promise<ActivationRow|null>{
- return db.prepare("SELECT "+COLS+" FROM twitch_managed_chatbot_command_activations a WHERE a.site_id=?").bind(siteId).first<ActivationRow>();
+ return db.prepare("SELECT "+COLS+" FROM twitch_managed_chatbot_command_activations a JOIN sites s ON s.id=a.site_id AND s.status='active' WHERE a.site_id=?").bind(siteId).first<ActivationRow>();
 }
 type DraftRow={draftRevision:number;draftJson:string};
 async function draftRead(db:DB,siteId:string):Promise<DraftRow|null>{
- return db.prepare("SELECT draft_revision AS draftRevision,draft_json AS draftJson FROM chatbot_configs WHERE site_id=?").bind(siteId).first<DraftRow>();
+ return db.prepare("SELECT c.draft_revision AS draftRevision,c.draft_json AS draftJson FROM chatbot_configs c JOIN sites s ON s.id=c.site_id AND s.status='active' WHERE c.site_id=?").bind(siteId).first<DraftRow>();
 }
 export type ManagedCommandStatus=Readonly<{status:"active"|"paused"|"unavailable";active:boolean;paused:boolean;activationVersion:number;draftRevision:number;activeRevision:number|null;code:string;canActivate:boolean;eligibilityCode:string;issues:readonly ManagedDraftIssue[]}>;
 const status=(code:string,d:DraftRow|null=null,a:ActivationRow|null=null,active=false,canActivate=false,eligibilityCode=code,issues:readonly ManagedDraftIssue[]=[]):ManagedCommandStatus=>Object.freeze({code,canActivate,eligibilityCode,issues,status:active?"active":a?.paused===1?"paused":"unavailable",active,paused:a?.paused!==0,activationVersion:a?.activationVersion??0,draftRevision:d?.draftRevision??0,activeRevision:a?.draftRevision??null});
 /** Stored unpaused is NOT proof of eligibility; stale bindings report active
  * false, while pause remains possible against the persisted version. */
 export async function readManagedCommandActivationStatus(env:ManagedCommandEnv,siteId:string,now=Date.now()):Promise<ManagedCommandStatus>{
- if(siteId!==getCanonicalSiteContext().siteId||!clock(now))return status("invalid");
+ if(!isSiteId(siteId)||!clock(now))return status("invalid");
+ if(!managedTenantRuntimeAllowed(env,siteId))return status("disabled");
  try{
+  if(!await siteActive(env.DB,siteId))return status("invalid");
   const d=await draftRead(env.DB,siteId);
   if(env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled"||env.TWITCH_MANAGED_BOT_COMMAND_RUNTIME_READY!=="enabled"){
    const a=env.TWITCH_MANAGED_BOT_SCHEMA_READY==="enabled"?await rawRead(env.DB,siteId):null;
@@ -186,11 +204,15 @@ export async function readManagedCommandActivationStatus(env:ManagedCommandEnv,s
   return status(active?"active":"connection_changed",d,a,active,eligible&&(!active||a.draftRevision!==d?.draftRevision),active&&a.draftRevision===d?.draftRevision&&eligible?"already_active":reason,issues);
  }catch{return status("storage_unavailable");}
 }
-export async function activateManagedCommands(env:ManagedCommandEnv,siteId:string,expectedDraftRevision:number,expectedActivationVersion:number,now=Date.now()):Promise<ManagedCommandStatus>{
- if(siteId!==getCanonicalSiteContext().siteId||!clock(now)||!version(expectedDraftRevision)||!version(expectedActivationVersion,0))return status("invalid");
+export async function activateManagedCommands(env:ManagedCommandEnv,siteId:string,expectedDraftRevision:number,expectedActivationVersion:number,now=Date.now(),actorId?:string):Promise<ManagedCommandStatus>{
+ if(!isSiteId(siteId)||!clock(now)||!version(expectedDraftRevision)||!version(expectedActivationVersion,0))return status("invalid");
+ if(!managedTenantRuntimeAllowed(env,siteId))return status("disabled");
  const gate=managedCommandRuntimeAvailability(env);if(gate!=="ready")return status(gate);
  const started=Date.now(),actualNow=()=>now+Math.max(0,Date.now()-started);
  try{
+  if(!await siteActive(env.DB,siteId))return status("invalid");
+  if(!await adminStillAllowed(env,siteId,actorId))return status("authorization_changed");
+  const authorization=adminFence(siteId,actorId);
   const d=await draftRead(env.DB,siteId),previous=await rawRead(env.DB,siteId);
   if(!d||d.draftRevision!==expectedDraftRevision||(previous?.activationVersion??0)!==expectedActivationVersion)return status("revision_conflict",d,previous);
   const current=await readCurrentManagedRegistration(env.DB,siteId);
@@ -214,6 +236,7 @@ export async function activateManagedCommands(env:ManagedCommandEnv,siteId:strin
   const newVersion=expectedActivationVersion+1;
   const insert=await env.DB.prepare(`INSERT INTO twitch_managed_chatbot_command_activations(site_id,attempt_id,subscription_id,registration_version,activation_version,draft_revision,channel_connection_id,channel_user_id,channel_generation,operator_generation,bot_user_id,client_id,callback,compiled_commands_json,paused,activated_at_ms,updated_at_ms)
    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,? WHERE EXISTS(SELECT 1 FROM twitch_managed_bot_registrations r WHERE ${EXACT_REG} AND ${EXACT_CURRENT_PAIR}) AND ${LIVE_REGISTRATION_CHECK}
+   AND ${authorization.sql}
    AND EXISTS(SELECT 1 FROM chatbot_configs WHERE site_id=? AND draft_revision=? AND draft_json=?)
    AND ((?=0 AND NOT EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_activations WHERE site_id=?))
     OR EXISTS(SELECT 1 FROM twitch_managed_chatbot_command_activations WHERE site_id=? AND activation_version=?))
@@ -223,21 +246,25 @@ export async function activateManagedCommands(env:ManagedCommandEnv,siteId:strin
    compiled_commands_json=excluded.compiled_commands_json,paused=0,activated_at_ms=excluded.activated_at_ms,updated_at_ms=excluded.updated_at_ms
    WHERE twitch_managed_chatbot_command_activations.activation_version=?`)
    .bind(siteId,r.attemptId,r.subscriptionId,r.version,newVersion,d.draftRevision,r.channelConnectionId,r.channelUserId,r.channelGeneration,r.operatorGeneration,r.botUserId,r.clientId,r.callback,configJson,at,at,
-    ...registrationValues(r),...pairValues(verifiedEpoch),...liveRegistrationValues(r,at),siteId,d.draftRevision,d.draftJson,expectedActivationVersion,siteId,siteId,expectedActivationVersion,expectedActivationVersion).run();
-  if(insert.meta.changes!==1)return status("revision_conflict",await draftRead(env.DB,siteId),await rawRead(env.DB,siteId));
+    ...registrationValues(r),...pairValues(verifiedEpoch),...liveRegistrationValues(r,at),...authorization.values,siteId,d.draftRevision,d.draftJson,expectedActivationVersion,siteId,siteId,expectedActivationVersion,expectedActivationVersion).run();
+  if(insert.meta.changes!==1)return await adminStillAllowed(env,siteId,actorId)?status("revision_conflict",await draftRead(env.DB,siteId),await rawRead(env.DB,siteId)):status("authorization_changed");
   return readManagedCommandActivationStatus(env,siteId,actualNow());
  }catch{return status("storage_unavailable");}
 }
-export async function pauseManagedCommands(env:ManagedCommandEnv,siteId:string,expectedActivationVersion:number,now=Date.now()):Promise<ManagedCommandStatus>{
- if(siteId!==getCanonicalSiteContext().siteId||!clock(now)||!version(expectedActivationVersion))return status("invalid");
+export async function pauseManagedCommands(env:ManagedCommandEnv,siteId:string,expectedActivationVersion:number,now=Date.now(),actorId?:string):Promise<ManagedCommandStatus>{
+ if(!isSiteId(siteId)||!clock(now)||!version(expectedActivationVersion))return status("invalid");
+ if(!managedTenantRuntimeAllowed(env,siteId))return status("disabled");
  if(env.TWITCH_MANAGED_BOT_SCHEMA_READY!=="enabled")return status("disabled");
  try{
+  if(!await siteActive(env.DB,siteId))return status("invalid");
+  if(!await adminStillAllowed(env,siteId,actorId))return status("authorization_changed");
+  const authorization=adminFence(siteId,actorId);
   const d=await draftRead(env.DB,siteId),a=await rawRead(env.DB,siteId);
   if(!a||a.activationVersion!==expectedActivationVersion||now<a.updatedAtMs)return status("revision_conflict",d,a);
   if(a.paused===1){const read=await readManagedCommandActivationStatus(env,siteId,now);return Object.freeze({...read,code:"paused",status:"paused",active:false,paused:true});}
-  const changed=await env.DB.prepare("UPDATE twitch_managed_chatbot_command_activations SET paused=1,activation_version=activation_version+1,updated_at_ms=? WHERE site_id=? AND activation_version=? AND paused=0 AND updated_at_ms=?")
-   .bind(now,siteId,expectedActivationVersion,a.updatedAtMs).run();
-  if(changed.meta.changes!==1)return status("revision_conflict",d,await rawRead(env.DB,siteId));
+  const changed=await env.DB.prepare("UPDATE twitch_managed_chatbot_command_activations SET paused=1,activation_version=activation_version+1,updated_at_ms=? WHERE site_id=? AND activation_version=? AND paused=0 AND updated_at_ms=? AND EXISTS(SELECT 1 FROM sites WHERE id=? AND status='active') AND "+authorization.sql)
+   .bind(now,siteId,expectedActivationVersion,a.updatedAtMs,siteId,...authorization.values).run();
+  if(changed.meta.changes!==1)return await adminStillAllowed(env,siteId,actorId)?status("revision_conflict",d,await rawRead(env.DB,siteId)):status("authorization_changed");
   const read=await readManagedCommandActivationStatus(env,siteId,now);
   // If another explicit activation raced after the pause, report conflict
   // rather than pretending the newer snapshot is still paused.
@@ -276,7 +303,7 @@ function exactActivationValues(a:ManagedCommandActivation,now:number){
  * timer storage. Only an immutable verified snapshot from our own reader may
  * build this predicate; a fabricated caller object always fails closed. */
 export function managedCommandActivationFence(a:ManagedCommandActivation,now:number){
- if(!trusted.has(a)||!clock(now)||a.registration.siteId!==getCanonicalSiteContext().siteId)return {sql:"0",values:[] as readonly unknown[]};
+ if(!trusted.has(a)||!clock(now)||!isSiteId(a.registration.siteId))return {sql:"0",values:[] as readonly unknown[]};
  return {sql:exactActivation,values:exactActivationValues(a,now)};
 }
 
@@ -354,7 +381,7 @@ export async function finalizeManagedCommandSend(db:DB,r:ManagedCommandSendReser
 /** Bounded, site-scoped retention; every deleted event is >48h stale and can
  * never be admitted again. No provider-effect retry or lease transfer. */
 export async function purgeManagedCommandReceipts(db:DB,siteId:string,now=Date.now()):Promise<number>{
- if(siteId!==getCanonicalSiteContext().siteId||!clock(now))return 0;
+ if(!isSiteId(siteId)||!clock(now))return 0;
  try{
   const result=await db.prepare("DELETE FROM twitch_managed_chatbot_command_receipts WHERE rowid IN (SELECT rowid FROM twitch_managed_chatbot_command_receipts WHERE site_id=? AND expires_at_ms<=? ORDER BY expires_at_ms LIMIT 200)").bind(siteId,now).run();
   return Number(result.meta.changes)||0;
